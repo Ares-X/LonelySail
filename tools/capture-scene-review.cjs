@@ -100,6 +100,34 @@ async function checkControls(context, base, record) {
     assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);
     assert.match(await free.locator('#route').textContent(), new RegExp(name));
   }
+  // Put the breeze directly on the selected bearing. The clock is stopped, so
+  // changing the first leg must move the compass bug without moving the hull.
+  await free.locator('#chart-coasts').click();
+  await free.getByRole('button',{name:/达贡碑礁/}).click();
+  const beforeTack = await free.evaluate(() => {
+    const bearing = courseTo(Chart.target).bearing * Math.PI / 180;
+    Boat.tw = [6*Math.sin(bearing),-6*Math.cos(bearing)];
+    Chart.draw();
+    return Boat.heading;
+  });
+  assert.ok(await free.locator('#tack-options').isVisible());
+  const bugs = [];
+  for (const side of ['port','starboard']) {
+    const button=free.locator('#tack-'+side);
+    await button.click();
+    assert.equal(await button.getAttribute('aria-pressed'),'true');
+    const leg=await free.evaluate(() => {
+      const {turn,aim}=Chart.pilotage();
+      return {aim, plotted:bearingDeg(Math.atan2(Weather.absX()-turn.x,turn.z-Weather.absZ()))};
+    });
+    assert.ok(Math.abs(leg.aim-leg.plotted)<.01);
+    bugs.push(await free.locator('#course-bug').getAttribute('transform'));
+  }
+  assert.notEqual(bugs[0],bugs[1]);
+  assert.equal(await free.evaluate(()=>Boat.heading),beforeTack);
+  await free.locator('#clear-target').click();
+  assert.ok(await free.locator('#route').isHidden());
+  record.push('将真风设在目标来向后，两种换舷选择分别更新图上线段和罗盘菱标。船首未被自动转向，撤标后航线提示消失。');
   await free.locator('#chart .panel-close').click();
   await selectCourse(free, '04');
   const values = await free.locator('#scene-course option').evaluateAll(options => options.map(o => o.value).filter(v => /^\d{2}$/.test(v)));
