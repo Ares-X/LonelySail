@@ -89,6 +89,7 @@ async function main() {
     }
     async function cast(expected) {
       await page.locator('#fish-action').click();
+      await page.waitForFunction(()=>Fishing.phase==='cast');
       assert.equal(await page.evaluate(()=>{GAME.warm(.8);return Fishing.phase}),expected);
       await sample(.7); // let the casting swish and lure landing finish
     }
