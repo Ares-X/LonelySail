@@ -53,6 +53,8 @@ canvas#c:active{cursor:grabbing}
 #sail-trim{position:absolute;right:max(23px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:156px;text-align:center;text-shadow:0 1px 5px #102832,0 1px 9px #102832}
 #gauge{display:block;width:103px;height:102px;margin:auto;filter:drop-shadow(0 1px 3px #0b2733)}
 #speed-read{font:600 18px var(--sans);font-variant-numeric:tabular-nums}#speed-read small{font-size:10px;color:var(--paper)}
+#manual-pace{pointer-events:auto;vertical-align:middle;margin-left:4px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--paper);font:11px var(--sans)}
+@media(pointer:coarse){#manual-pace{min-height:32px;min-width:50px}}
 #trim-read,#rig-read{font:11px/1.5 var(--sans)}#trim-read{color:#f4dc9a}#rig-read{color:#eee7da}
 #launch{position:absolute;bottom:7.5%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:10px 20px;background:#e6c68b;color:#1b3134;border:1px solid #f4dfb5;border-radius:4px;box-shadow:0 3px 20px #142d3a50;font-size:16px;letter-spacing:.15em}
 #launch:hover{background:#f6dab1}
@@ -829,7 +831,7 @@ SOFTWARE. -->
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
-  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
+  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-label="三倍手操航行" aria-pressed="true" title="切换手操航行节奏，航速表显示实际船速">快航 3×</button></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
     <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
     <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
   <div id="helm" role="group" aria-label="船舵"><button type="button" data-steer="KeyA" aria-label="向左掌舵">◀</button>
@@ -994,6 +996,7 @@ SOFTWARE. -->
   <h3>场景航线</h3>
   <label>起航场景 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a>
+  <p>普通启航默认三倍快航。点航速旁的「快航 3×」可切回原速，适合靠岸和精细操船。</p>
   <p><kbd>A</kbd> <kbd>D</kbd> 轻点微调、按住加大舵角。触屏可在左下角拖动舵柄，松手回中。<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
@@ -12389,7 +12392,7 @@ const Boat = {
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
   get backing() { return this.u < -.1; },
   fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; },
-  update(dt, input, W, gust) {
+  update(dt, input, W, gust, helmDt=dt) {
     const f = this.fwd(), sx = [Math.cos(this.heading), -Math.sin(this.heading)]; // sx = port (+x local)
     // wind (air velocity)
     const wa = Waves.windAng + gust.dir, ws = W.wind * gust.k;
@@ -12412,10 +12415,10 @@ const Boat = {
     // Horizontal force coefficients are calibrated at the design displacement.
     const massRatio = sections.hydro.dryMassKg / massKg;
     // controls
-    this.sheet = clamp(this.sheet + input.sheet * dt * 0.55, 0.14, 1.45);
+    this.sheet = clamp(this.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
-    this.area = clamp(this.area + input.sail * dt * 0.3, 0, 1);
+    this.area = clamp(this.area + input.sail * helmDt * 0.3, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
     // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
     // On square rigs the crew works the course clewlines, with a longer haul.
@@ -14601,6 +14604,20 @@ for (const region of SeaRegions.places) {
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
 let underway = !!voyage || QS.has('nostart');
+// Scripted scenes open at their authored pace. The helm can switch pace once aboard.
+const manualPace = {
+  fast: !voyage && !fromRlyeh,
+  available() {
+    return underway && !PassagePilot.target && Fishing.phase==='off' &&
+      !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
+  },
+  sync() {
+    const button=byId('manual-pace');
+    button.hidden=!this.available();
+    button.textContent=this.fast?'快航 3×':'原速 1×';
+    button.setAttribute('aria-pressed',String(this.fast));
+  }
+};
 const PR = {
   sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
   reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
@@ -15971,8 +15988,9 @@ const Storm = {
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
-  update(dt) {
-    this.idle += dt;
+  helmFollow: 0,
+  update(dt, helmDt=dt) {
+    this.idle += helmDt;
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     // Some routes compose the boat and a landmark across the horizon.
@@ -16001,24 +16019,34 @@ const Cam = {
       this.tgt = add3(this.pos, [-sx*Math.cos(tilt), Math.sin(tilt), -cz*Math.cos(tilt)]);
       this.up = [0,1,0]; this.fov = 2*Math.atan(tanY);
     } else if (this.mode === 0) {
-      if (!Naturalist.active && this.idle > 6) this.yawOff = this.yawRest + angWrap(this.yawOff - this.yawRest) * Math.exp(-dt * 0.2);
+      if (!Naturalist.active && this.idle > 6) this.yawOff = this.yawRest + angWrap(this.yawOff - this.yawRest) * Math.exp(-helmDt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
       const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
-      const yaw = Boat.heading + Math.PI + this.yawOff + followQuarter - .52*(this.frameX || 0)*narrow, hs = Waves.Hs;
+      const atHelm = !voyage && underway && !PassagePilot.target && !Naturalist.active;
+      this.helmFollow = lerp(this.helmFollow, atHelm ? 1 : 0, 1-Math.exp(-dt*2.6));
+      const helm = this.helmFollow * smooth(7,15,this.dist) * (1-smooth(19,34,this.dist));
+      // Tall rigs need more frame room, especially when the bowsprit spans a portrait display.
+      const room = 1-smooth(3.9,10.5,Boat.airRig?.height || 0)*lerp(.78,.98,narrow);
+      const turn = clamp(Boat.yawRate*.75,-.22,.22)*smooth(.3,1.5,Math.abs(Boat.u))*smooth(.25,1.1,this.idle);
+      const yaw = Boat.heading + Math.PI + this.yawOff + followQuarter + helm*(.27*room-turn) - .52*(this.frameX || 0)*narrow, hs = Waves.Hs;
       // Let the wave face rise into the storm view. Looking down by hand still clears the rig.
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));
       // Fade the automatic swell pullback as the player wheels in to see the cockpit.
       const seaRoom=smooth(7,16,this.dist);
       // A tall square rig needs room above the truck and a low view across the rail.
       const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
-      const dd=this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom, p=this.pitch+hs*lerp(.035,-.006,rough);
+      const dd=(this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom)*(1-.32*helm*room);
+      const p=this.pitch+hs*lerp(.035,-.006,rough)-.065*helm*room;
       const rigCentre=.405*rigRoom;
       const eyeDrop=.30*rigRoom*(1-smooth(.16,.75,this.pitch));
       const eyeBase=this.ty+Math.max(lerp(1.75,2.6,seaRoom)*scale,rigCentre)+hs*.35*seaRoom;
       const side = rough * smooth(.8,1.6,aspect) * dd * .13;
-      const tgt = [Boat.x + Math.cos(yaw)*side, eyeBase + rough*1.45*scale, Boat.z - Math.sin(yaw)*side];
-      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 - eyeDrop,
+      // Lead the bow along the arc the hull is actually turning through.
+      const lead = helm*room*Boat.ship.length*.19*smooth(.3,3.8,Boat.u);
+      const tgt = [Boat.x + Math.cos(yaw)*side + Math.sin(Boat.heading+turn)*lead, eyeBase + rough*1.45*scale,
+        Boat.z - Math.sin(yaw)*side + Math.cos(Boat.heading+turn)*lead];
+      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 - eyeDrop - .6*scale*helm*room,
         Boat.z + Math.cos(yaw)*Math.cos(p)*dd];
       this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 3)); this.tgt = tgt; this.up = [0, 1, 0];
       // Preserve the view to either side of the bow in portrait.
@@ -17620,6 +17648,16 @@ const UI = {
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('trim-mode').onclick = () => this.toggleTrim();
+    if (!voyage && !fromRlyeh) {
+      try { manualPace.fast=localStorage.getItem('lone-sail.manual-pace')!=='1'; } catch {}
+    }
+    byId('manual-pace').onclick=()=>{
+      manualPace.fast=!manualPace.fast;
+      if (!voyage && !fromRlyeh) {
+        try { localStorage.setItem('lone-sail.manual-pace',manualPace.fast?'3':'1'); } catch {}
+      }
+      manualPace.sync();
+    };
     TouchHelm.init();
     for (const button of document.querySelectorAll('[data-steer]')) {
       const key = button.dataset.steer;
@@ -17841,7 +17879,7 @@ const UI = {
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
     byId('status').textContent = (SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海') + ' · ' + windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2);
-    Chart.updateRoute(pilot); this.gauge(); this.trialReadout();
+    Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
   },
   gauge() {
     const c = this.cx, cx = 95, cy = 92, R = 70;
@@ -20734,7 +20772,7 @@ function common(P, eye=Cam.pos) {
 
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
-function step(dt, presentDt=dt) {
+function step(dt, presentDt=dt, helmDt=dt) {
   if (PortOffice.panel.open) return;
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
@@ -20760,7 +20798,7 @@ function step(dt, presentDt=dt) {
   S.windTravel[0] = (S.windTravel[0] + wv[0]*.14*dt) % 147456;
   S.windTravel[1] = (S.windTravel[1] + wv[1]*.14*dt) % 147456;
   S.cloudOff[0] += (wv[0] * 0.0006 + 0.0008) * dt; S.cloudOff[1] += (wv[1] * 0.0006 + 0.0005) * dt;
-  input.steer = keyHelm.sample(dt);
+  input.steer = keyHelm.sample(helmDt);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!(Keys.KeyX || Keys.spillButton);
@@ -20769,7 +20807,7 @@ function step(dt, presentDt=dt) {
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
-    slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust));
+    slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust, helmDt / n));
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
   S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
@@ -20813,7 +20851,7 @@ function step(dt, presentDt=dt) {
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   Storm.update(dt, W);
   TempleView.update();
-  Cam.update(dt);
+  Cam.update(dt,helmDt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
   if (!presentDt) return;
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
@@ -22420,10 +22458,11 @@ WMap.build();
 let last = null, running = true;
 function advanceFrame(dt) {
   if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
-    // A slow draw still represents real sailing time. Step the sea and controls
-    // in short intervals, then present the accumulated audio and UI once.
-    const steps=Math.ceil(dt/.05);
-    for(let i=0;i<steps;i++) step(dt/steps,i===steps-1?dt:0);
+    // Sail the same physical trajectory in either mode, including wave encounters,
+    // harbour contacts and gate crossings. Only the time between draws changes.
+    const voyageDt=dt*(manualPace.fast && manualPace.available()?3:1);
+    const steps=Math.ceil(voyageDt/.05);
+    for(let i=0;i<steps;i++) step(voyageDt/steps,i===steps-1?dt:0,dt/steps);
     return;
   }
   let remaining=dt, batches=0;
@@ -22477,7 +22516,7 @@ function activateVoyageAudio(castOff=false) {
 function setSail() {
   if (underway && Snd.ready) return;
   if (!underway) {
-    underway=true; Boat.u=2; launch.hidden=true; byId('keeper-call').hidden=true;
+    underway=true; Boat.u=2; launch.hidden=true; byId('keeper-call').hidden=true; manualPace.sync();
     if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
   }
   activateVoyageAudio(true);
