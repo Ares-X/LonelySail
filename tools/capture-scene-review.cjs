@@ -236,6 +236,7 @@ function reviewHTML(scenes, report) {
   <header>
     <h1>孤帆 · 实机画面对照</h1>
     <p>第一批 20 个航行场景。点击图片可打开原图。实机由 ${escape(report.browser)} 以 ${viewport.width} × ${viewport.height} 横屏渲染。</p>
+    <p><a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a></p>
     <p>游戏源码版本 <code>${escape(report.gitCommit)}</code></p>
     <nav aria-label="选择场景">${nav}</nav>
     <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
@@ -249,24 +250,53 @@ function reviewHTML(scenes, report) {
 }
 function formatHour(h) { const m=Math.floor(h*60)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 
-async function overview(browser, scenes, dir, output) {
-  const page=await browser.newPage();
+async function overview(browser, scenes, dir, output, paired = false) {
+  const page = await browser.newPage();
+  const width = paired ? 400 : 320;
+  const height = width*9/16;
+  const columns = Math.min(paired ? 2 : 4, scenes.length);
+  const gutter = paired ? 20 : 0;
+  const cellWidth = paired ? 2*width+4 : width;
+  const caption = paired ? 36 : 29;
+  const header = paired ? 63 : 0;
+  const layout = {width,height,columns,gutter,cellWidth,caption,header,paired};
   try {
-    const tiles=[];
-    for(const scene of scenes) {
-      const bytes=await fs.readFile(path.join(dir,scene.id+'.png'));
-      tiles.push({label:scene.id+'  '+scene.title,src:'data:image/png;base64,'+bytes.toString('base64')});
-    }
-    const jpeg=await page.evaluate(async tiles=>{
-      const width=320,height=180,caption=29,cols=Math.min(4,tiles.length);
-      const canvas=document.createElement('canvas');canvas.width=width*cols;canvas.height=(height+caption)*Math.ceil(tiles.length/cols);
-      const ctx=canvas.getContext('2d');ctx.fillStyle='#132022';ctx.fillRect(0,0,canvas.width,canvas.height);
-      for(const [i,tile] of tiles.entries()){
-        const x=(i%cols)*width,y=Math.floor(i/cols)*(height+caption),image=new Image();image.src=tile.src;await image.decode();
-        ctx.drawImage(image,x,y,width,height);ctx.fillStyle='#e5e7dc';ctx.font='15px system-ui';ctx.fillText(tile.label,x+7,y+height+20);
+    await page.evaluate(({width,height,columns,gutter,cellWidth,caption,header,paired,rows}) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = gutter*(columns+1)+cellWidth*columns;
+      canvas.height = header+(height+caption)*rows+(paired?12:0);
+      document.body.append(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle='#132022';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      if (paired) {
+        ctx.fillStyle='#e9eadf'; ctx.font='600 25px system-ui';
+        ctx.fillText('孤帆 · 概念与实机总对照',gutter,34);
+        ctx.fillStyle='#becbc5'; ctx.font='16px system-ui'; ctx.textAlign='right';
+        ctx.fillText('每组左侧为效果图，右侧为实机画面',canvas.width-gutter,33);
       }
-      return canvas.toDataURL('image/jpeg',.88).split(',')[1];
-    },tiles);
+    },{...layout,rows:Math.ceil(scenes.length/columns)});
+
+    for (const [i,scene] of scenes.entries()) {
+      const files = [path.join(dir,scene.id+'.png')];
+      if (paired) files.unshift(path.join(targets,scene.src));
+      const sources = await Promise.all(files.map(async file =>
+        'data:image/png;base64,'+(await fs.readFile(file)).toString('base64')
+      ));
+      const label = scene.id+'  '+scene.title;
+      await page.evaluate(async ({i,sources,label,width,height,columns,gutter,cellWidth,caption,header,paired}) => {
+        const ctx = document.querySelector('canvas').getContext('2d');
+        const x = gutter+(i%columns)*(cellWidth+gutter);
+        const y = header+Math.floor(i/columns)*(height+caption);
+        for (const [index,src] of sources.entries()) {
+          const image = new Image(); image.src=src; await image.decode();
+          ctx.drawImage(image,x+index*(width+4),y,width,height);
+        }
+        ctx.textAlign='left'; ctx.fillStyle='#e5e7dc'; ctx.font=paired?'17px system-ui':'15px system-ui';
+        ctx.fillText(label,x+(paired?0:7),y+height+(paired?23:20));
+      },{...layout,i,sources,label});
+    }
+    const jpeg=await page.evaluate(()=>document.querySelector('canvas').toDataURL('image/jpeg',.90).split(',')[1]);
     await fs.writeFile(output,Buffer.from(jpeg,'base64'));
   } finally { await page.close(); }
 }
@@ -337,15 +367,18 @@ async function main() {
     report.captureMethod='从独立场景入口进入，隐藏 HUD。10 航行 10 秒，14 航行 8.5 秒，15 在呼气开始后的可见时段取样，其余推进一帧。';
     report.measurement='32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。';
     await overview(browser,scenes,dir,path.join(pending,'实机总览.jpg'));
+    await overview(browser,scenes,dir,path.join(pending,'概念与实机总对照.jpg'),true);
     await fs.writeFile(path.join(pending,'index.html'),reviewHTML(scenes,report));
     await fs.writeFile(path.join(pending,'validation.json'),JSON.stringify(report,null,2)+'\n');
     const review=await browser.newPage();
     // Bundling uses relative sibling directories. Verify those links after installing the captures.
     await fs.mkdir(path.join(out,'frames'),{recursive:true});
     for(const s of scenes) await fs.rename(path.join(dir,s.id+'.png'),path.join(out,'frames',s.id+'.png'));
-    for(const file of ['index.html','validation.json','实机总览.jpg']) await fs.rename(path.join(pending,file),path.join(out,file));
+    for(const file of ['index.html','validation.json','实机总览.jpg','概念与实机总对照.jpg']) await fs.rename(path.join(pending,file),path.join(out,file));
     await review.goto(pathToFileURL(path.join(out,'index.html')).href);
     assert.equal(await review.locator('article').count(),20);
+    const pairedLink=review.getByRole('link',{name:'查看 20 组概念与实机总对照'});
+    assert.equal(await pairedLink.getAttribute('href'),'概念与实机总对照.jpg');
     const launches=await review.locator('article .sail').evaluateAll(links=>links.map(l=>l.href));
     assert.deepEqual(launches,scenes.map(s=>pathToFileURL(filename).href+'?scene='+s.id));
     assert.equal(await review.getByRole('link',{name:'返回概念评图页'}).getAttribute('href'),'../场景天气-第一批/index.html');
