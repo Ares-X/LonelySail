@@ -1,7 +1,7 @@
 {
-  "gitCommit": "2ec676c0e629f2471671b8ca31ac7d932c0a15d8",
+  "gitCommit": "175ceef9761e0dbc17958f2f828d91f187e6b08d",
   "gameMatchesCommit": true,
-  "gameSha256": "de54ca13953376c72d41a18100a7a8d42a9edee8c867ac8f3fa664598cf4ff68",
+  "gameSha256": "f648284cb490df6dbad47e8ee9fbaa0ab5892ecaf7c52ec34619e0cbb9136c9b",
   "browser": "chrome 158.0.8127.107",
   "platform": "darwin",
   "viewport": {
@@ -9,11 +9,12 @@
     "height": 810
   },
   "deviceScaleFactor": 1,
-  "capturedAt": "2026-12-05T09:32:38.570Z",
+  "capturedAt": "2026-12-05T10:05:38.191Z",
   "checks": [
     "普通入口点击启航后，启航按钮收起，实时帧循环持续推进。",
     "船坞中切换至第五艘黑珍珠号，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。",
     "左右操舵均改变舵角，船首朝向改变。C 连续切换追随、远景、甲板并返回。",
+    "将真风设在目标来向后，两种换舷选择分别更新图上线段和罗盘菱标。船首未被自动转向，撤标后航线提示消失。",
     "自由航行手册列出 20 项，点击 04 在独立标签启航，原标签保留原船与航行状态。",
     "在 04 航程中可从暴雨换至晴朗，再用 0 撤回自然天气。",
     "场景页通过手册连续切换 19、20、01，再次进入 01，均在当前标签完成。19 和 20 进入水下潜望。",
@@ -32,14 +33,14 @@
       "hour": 14.290555555555692,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.506464160848385,
-      "speed": 2.302906346146424,
+      "sailedMetres": 5.52612453285747,
+      "speed": 2.3080430404846237,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.189852447981277,
+      "wind": 5.189842122882585,
       "rain": 0,
       "fog": 0,
-      "swell": 1.3428379083206516,
+      "swell": 1.3446677467791925,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -52,12 +53,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "758d86251e9bfc64c094de8708825250b6c1c53fdfc81f91f904d2e65d422004",
+      "sha256": "27850b6ff87c8706284acc29f424c831e840cfa4e8998a36a01185863231d360",
       "targetSha256": "72ab720a0c7232713f403fdecb6816638c612059d347f852d42c98b6a00a3e87",
       "sample": {
-        "low": 42.8,
-        "high": 210.9,
-        "rgbMAE": 21.9
+        "low": 33.9,
+        "high": 206.4,
+        "rgbMAE": 20.8
       }
     },
     {
@@ -70,14 +71,14 @@
       "hour": 14.290555555555692,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 1.2511840224212534,
-      "speed": 0.48227574352491603,
+      "sailedMetres": 1.2622793754890498,
+      "speed": 0.4894072251121285,
       "weather": 1,
       "weatherName": "无风",
       "wind": 0.4500000000000002,
       "rain": 0,
       "fog": 0,
-      "swell": 0.3796512078917435,
+      "swell": 0.37985454917741707,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -90,12 +91,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "65d7b70a0b1f7d099b6f1db813218bc3f3113c325fa3c249ef8389d3978bf2a8",
+      "sha256": "acd90d8b3adb97914f8920687428e8cd635e66f776760bc764f6e98fcea0a5e9",
       "targetSha256": "cee49ab703d8ddafcbb022be9c8c72f28e546f0b79b346db24df84f16b3f2c84",
       "sample": {
-        "low": 48.4,
-        "high": 211.5,
-        "rgbMAE": 25.3
+        "low": 45,
+        "high": 211.7,
+        "rgbMAE": 24.8
       }
     },
     {
@@ -108,14 +109,14 @@
       "hour": 14.290555555555692,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 6.419082032913387,
-      "speed": 3.157746600444157,
+      "sailedMetres": 6.487803864218163,
+      "speed": 3.2158269109043993,
       "weather": 4,
       "weatherName": "阴天",
-      "wind": 8.3161407583229,
+      "wind": 8.316125424067938,
       "rain": 0,
       "fog": 0,
-      "swell": 2.1802803321166966,
+      "swell": 2.217485728991944,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -128,12 +129,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "af4e2c9312ce2756d70dcee54878d7bb91c3659b727db154845bd9467ca61f4d",
+      "sha256": "7b2eab0768b6cecd93a5a40f34c98251291a3131748781f4c6192afb5971d7da",
       "targetSha256": "6389a0a45a20b583dec25ef82a3d1a7de9b80fb157b7132bc6365af2797bb1ea",
       "sample": {
-        "low": 43.1,
-        "high": 182.5,
-        "rgbMAE": 14.8
+        "low": 40,
+        "high": 170.4,
+        "rgbMAE": 18.9
       }
     },
     {
@@ -146,14 +147,14 @@
       "hour": 14.290555555555692,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.872732379494537,
-      "speed": 2.6688399514837986,
+      "sailedMetres": 5.810856600112663,
+      "speed": 2.700104528357052,
       "weather": 2,
       "weatherName": "暴雨",
       "wind": 11,
       "rain": 1,
       "fog": 0,
-      "swell": 5.883952711163675,
+      "swell": 6.1153072292370405,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -166,12 +167,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "f33205d08db16b8cb95e731ea895a48de7ac2f3180d35f836c68ff401ca0e5a7",
+      "sha256": "3af18b0f75da7979cc40475671f3d6430723b9a9e5a818b85f80c3836d7ada74",
       "targetSha256": "80d2686f689a44747eae4d300a845ac82dcfd348a824f85e48d25996f1e8b6cf",
       "sample": {
-        "low": 26,
-        "high": 153.7,
-        "rgbMAE": 32.2
+        "low": 21.7,
+        "high": 122,
+        "rgbMAE": 27.4
       }
     },
     {
@@ -184,14 +185,14 @@
       "hour": 14.290555555555692,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 2.7770580565522027,
-      "speed": 1.2403422517818197,
+      "sailedMetres": 2.775429317697958,
+      "speed": 1.2428907643185594,
       "weather": 3,
       "weatherName": "浓雾",
-      "wind": 3.9104712109906044,
+      "wind": 3.9104678311465335,
       "rain": 0,
       "fog": 0.95,
-      "swell": 1.6410407348079679,
+      "swell": 1.6436378295592151,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -204,12 +205,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "691d3febad671e7377e1780f531e4c9b1422f434ba6ff8ed1f66c3f972e13fd1",
+      "sha256": "84e6e71a3ffb4ca6189f7e684683bc0a24ed714092ab1a755e7d41e89d2883f9",
       "targetSha256": "210dfe05b342a8ffb63afd3ab436a0021356ca0fb4820aa5979a9634b480d501",
       "sample": {
-        "low": 57.5,
-        "high": 200.2,
-        "rgbMAE": 16.8
+        "low": 54.1,
+        "high": 193.5,
+        "rgbMAE": 17.2
       }
     },
     {
@@ -219,19 +220,19 @@
       "camera": 0,
       "specialCamera": false,
       "undersea": false,
-      "hour": 17.740555555555176,
+      "hour": 18.00055555555518,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.363412658394417,
-      "speed": 2.0654027640806616,
+      "sailedMetres": 5.217348016592783,
+      "speed": 2.064347539607464,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.352775713401458,
+      "wind": 5.458060846103725,
       "rain": 0,
       "fog": 0,
-      "swell": 1.3560212554302866,
+      "swell": 1.3507074482119212,
       "rainbow": 0,
-      "bioluminescence": 0.0020018624920853795,
+      "bioluminescence": 0.07839026186092966,
       "whales": 0,
       "breathAge": null,
       "birds": 80,
@@ -242,12 +243,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "73a6b0fbee3da6f0a638700f0dcbca4d0907a32a398cbb553c9ba285b20928ba",
+      "sha256": "9a33cd30aa6a9c0fa9f61d2867ddfaa6e5ff60f6a896acdfd063757e9b7b0855",
       "targetSha256": "f8eadc9b5ace69a34b4c9faafe4669954572068c55a01ccab5d92075a039d84d",
       "sample": {
-        "low": 32.6,
-        "high": 187.4,
-        "rgbMAE": 30.2
+        "low": 44.1,
+        "high": 186.7,
+        "rgbMAE": 27.3
       }
     },
     {
@@ -260,14 +261,14 @@
       "hour": 7.180555555555685,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.246162997265558,
-      "speed": 1.8675966128095915,
+      "sailedMetres": 5.3069640659700275,
+      "speed": 1.994387148280763,
       "weather": 4,
       "weatherName": "阴天",
-      "wind": 8.239207588674223,
+      "wind": 8.239208139493215,
       "rain": 0,
       "fog": 0,
-      "swell": 2.083035033882888,
+      "swell": 2.1132603511839982,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -280,12 +281,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "58a79a0e44fdbd1fa3916203cf9384430fe4e20c428ae87228661589cf118f63",
+      "sha256": "b4199f8e267cff7ab2f9808c471ac519e687e3c1cd2171c729890866adf2025e",
       "targetSha256": "640d4bb1b8e3c33ebc83c85d337ac14969d7272df86e89d74700a66e1d8b945d",
       "sample": {
-        "low": 23.1,
+        "low": 24.1,
         "high": 194.8,
-        "rgbMAE": 28.7
+        "rgbMAE": 26.5
       }
     },
     {
@@ -295,17 +296,17 @@
       "camera": 0,
       "specialCamera": false,
       "undersea": false,
-      "hour": 6.420555555555687,
+      "hour": 6.450555555555688,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 4.633685307199894,
-      "speed": 1.5327758543841061,
+      "sailedMetres": 4.830056065879469,
+      "speed": 1.7824693396433902,
       "weather": 13,
       "weatherName": "晨间薄雾",
-      "wind": 4.337148147928963,
+      "wind": 4.333470345673099,
       "rain": 0,
       "fog": 0.304,
-      "swell": 1.097213716791938,
+      "swell": 1.0940214138421847,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -318,12 +319,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "f08237db5cf23590b894075e38a10a788931c675b6080f9e2aa8f6fd6a735544",
+      "sha256": "e63f85366dd11483488d4e0e30ca47ac5dcffd8e8ea5fe31df48989cca9bdb62",
       "targetSha256": "9397824a1991d6957ce82126e8442dcf5f8c38d58647a115cd6eb4f637c4420a",
       "sample": {
-        "low": 37.7,
-        "high": 193,
-        "rgbMAE": 28.7
+        "low": 25.5,
+        "high": 220.2,
+        "rgbMAE": 25.6
       }
     },
     {
@@ -336,16 +337,16 @@
       "hour": 23.040555555555173,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.346497329030232,
-      "speed": 2.1007785360323283,
+      "sailedMetres": 5.209999138274377,
+      "speed": 2.014734531214746,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.2377867704829475,
+      "wind": 5.237804288525933,
       "rain": 0,
       "fog": 0,
-      "swell": 1.328144209875356,
+      "swell": 1.3298187066017009,
       "rainbow": 0,
-      "bioluminescence": 0.004682128609821772,
+      "bioluminescence": 0.0046842832478833744,
       "whales": 0,
       "breathAge": null,
       "birds": 0,
@@ -356,11 +357,11 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "31c7bd980623df0d6a62f7ca2cbdf396eb96f3760bbc08dbd9a0ac47c5f48989",
+      "sha256": "55b0bd39efc334d99f22a91d3e0615c0daadbd504b1dd373bf616db830084f72",
       "targetSha256": "412d476fe2851a8c366c39b307916c6e41cb781316d7d858f96cae0ab40c0293",
       "sample": {
-        "low": 10.2,
-        "high": 129.2,
+        "low": 10.5,
+        "high": 123,
         "rgbMAE": 14.9
       }
     },
@@ -374,19 +375,19 @@
       "hour": 16.206666666664717,
       "simTime": 12.399999999999967,
       "elapsedAfterEntry": 10,
-      "sailedMetres": 21.07015099738693,
-      "speed": 1.3719769759410962,
+      "sailedMetres": 20.607207968481497,
+      "speed": 1.3463957660332715,
       "weather": -1,
       "weatherName": "自然天气",
-      "wind": 4.610830033797744,
+      "wind": 4.610729916070382,
       "rain": 0,
       "fog": 0,
-      "swell": 1.252873842481386,
-      "rainbow": 0.9998620165509621,
+      "swell": 1.2548865686292447,
+      "rainbow": 0.9998651150083467,
       "bioluminescence": 0,
       "whales": 0,
       "breathAge": null,
-      "birds": 31,
+      "birds": 32,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -394,12 +395,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "7f9f7d1c2d14cdbf690fab8922e53ada675af4a40e6931d4f35a2a1fc1c21571",
+      "sha256": "ac425fd0c775d57410321e8537a869324b6bccdce401a6dc19f96c1f17d4ac36",
       "targetSha256": "9ecbde361000426da7609ee2c66059a1fe01f8753c1bb7f4261db5f28b2d191b",
       "sample": {
-        "low": 41,
-        "high": 201.2,
-        "rgbMAE": 31.8
+        "low": 43,
+        "high": 201.1,
+        "rgbMAE": 34.1
       }
     },
     {
@@ -412,19 +413,19 @@
       "hour": 14.340555555555689,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 8.498933792832194,
-      "speed": 3.1266031834668246,
+      "sailedMetres": 8.530949267101853,
+      "speed": 3.16385315878882,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.434391138481813,
+      "wind": 5.434393486535536,
       "rain": 0,
       "fog": 0,
-      "swell": 1.2991299451137948,
+      "swell": 1.3010020162738423,
       "rainbow": 0,
-      "bioluminescence": 0.4955989450018339,
+      "bioluminescence": 0.49558104351056753,
       "whales": 0,
       "breathAge": null,
-      "birds": 73,
+      "birds": 80,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -432,12 +433,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "a7e17845b5a788779775feea2de40e673c4756ab154c0f6fb773b991d325052e",
+      "sha256": "b8787f784de0ea60ecb98208ee0b574169ea08f4625542d0371b9b4db46b7e1b",
       "targetSha256": "260cc138e2c7ca336399e6218cb358ebab69c36fd77c859c9bd3d347bafc0484",
       "sample": {
-        "low": 48.6,
-        "high": 205.4,
-        "rgbMAE": 36.2
+        "low": 42.5,
+        "high": 207.3,
+        "rgbMAE": 34.3
       }
     },
     {
@@ -450,16 +451,16 @@
       "hour": 17.770555555555177,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.650374448152832,
-      "speed": 2.3487791533945455,
+      "sailedMetres": 5.48602870139554,
+      "speed": 2.124002046348019,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.307768384705754,
+      "wind": 5.307763690782356,
       "rain": 0,
       "fog": 0,
-      "swell": 1.411325657641624,
+      "swell": 1.4134272666066947,
       "rainbow": 0,
-      "bioluminescence": 0.8681271555076713,
+      "bioluminescence": 0.8681076084139212,
       "whales": 0,
       "breathAge": null,
       "birds": 80,
@@ -470,12 +471,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "8b9eb683bfc2c551f4310965c3acb0c5220de11210c5707ba75912a8bb49b8ec",
+      "sha256": "79995c05b63072e373a8027a5279ad762fac713f5e9b004481138a7e68872502",
       "targetSha256": "a59f7eda732de534ea51607dcd028e0f3cd190069cce394620e2c0a239385dc7",
       "sample": {
-        "low": 25.1,
-        "high": 195.1,
-        "rgbMAE": 33.1
+        "low": 21.1,
+        "high": 194.5,
+        "rgbMAE": 33.6
       }
     },
     {
@@ -488,14 +489,14 @@
       "hour": 3.8405555555556887,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.264515867845992,
-      "speed": 2.018383101392277,
+      "sailedMetres": 5.070719926765045,
+      "speed": 1.9640325377442878,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 4.819606841942394,
+      "wind": 4.819606011473605,
       "rain": 0,
       "fog": 0,
-      "swell": 1.245851182592336,
+      "swell": 1.2472067222946601,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
@@ -508,11 +509,11 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "4840f8c0d83dea9c669ffb185aea9a6ef22ab4a6a347ff8bee6a2eb9723d565f",
+      "sha256": "bbbaff5b47ed38bf02540d735d4c1adbd90170036e1c35bbe1c156ea84de44d8",
       "targetSha256": "f9dbbc7218f04ed943f8cfad34d54fda97cdc69a8256230e64f3fc9e8d6cad1d",
       "sample": {
-        "low": 10.6,
-        "high": 173.3,
+        "low": 8.9,
+        "high": 158.3,
         "rgbMAE": 14.9
       }
     },
@@ -526,16 +527,16 @@
       "hour": 3.981666666667273,
       "simTime": 10.899999999999972,
       "elapsedAfterEntry": 8.5,
-      "sailedMetres": 29.469670653176852,
-      "speed": 2.515106031636442,
+      "sailedMetres": 29.511803483418163,
+      "speed": 2.5301114022353612,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.473628228375624,
+      "wind": 5.473621523504807,
       "rain": 0,
       "fog": 0,
-      "swell": 1.3997199406418919,
+      "swell": 1.4018266978148037,
       "rainbow": 0,
-      "bioluminescence": 0.9903105367230063,
+      "bioluminescence": 0.9903098975277185,
       "whales": 0,
       "breathAge": null,
       "birds": 0,
@@ -546,12 +547,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "4787416e0961722a913f89f64cda19915fa99f977f087812303ef6ea1cce9723",
+      "sha256": "620b6e73c1ccf6dc63d62153a725f6f31fa86e236fac3c081c538899680fe59a",
       "targetSha256": "f3242150fb89fdac982af7cf11053eb53c57cfe7838ee1bf3e9cd49266dc35e3",
       "sample": {
-        "low": 8.4,
-        "high": 91,
-        "rgbMAE": 10.3
+        "low": 7.8,
+        "high": 90,
+        "rgbMAE": 9.8
       }
     },
     {
@@ -564,19 +565,19 @@
       "hour": 6.336666666666851,
       "simTime": 3.3999999999999977,
       "elapsedAfterEntry": 1,
-      "sailedMetres": 6.38607209432947,
-      "speed": 1.4879329156746492,
+      "sailedMetres": 6.499605455085486,
+      "speed": 1.5647677055005684,
       "weather": 12,
       "weatherName": "微风",
-      "wind": 2.162050608855832,
+      "wind": 2.1620452745907364,
       "rain": 0,
       "fog": 0,
-      "swell": 0.6407720490717345,
+      "swell": 0.6411234721969483,
       "rainbow": 0,
-      "bioluminescence": 0.933593986382307,
+      "bioluminescence": 0.9336216909986629,
       "whales": 1,
       "breathAge": 1.5500000000000016,
-      "birds": 80,
+      "birds": 74,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -584,12 +585,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "3a353aa85f41875505d6d08ec4116f95ba0e52914d9705619db335214dce3ae6",
+      "sha256": "4c303de13a1df4b993b3eb665e6158303b6e53d89deca708ac34ee3581456431",
       "targetSha256": "aa6c221e63a9d6e2ecd471e86094f39da70b3729c782bf326f92b36a86d3cfec",
       "sample": {
-        "low": 16.6,
-        "high": 210.3,
-        "rgbMAE": 48.7
+        "low": 15.1,
+        "high": 209.1,
+        "rgbMAE": 49.6
       }
     },
     {
@@ -602,14 +603,14 @@
       "hour": 5.900555555555691,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 4.987702620078434,
-      "speed": 1.8472049635805714,
+      "sailedMetres": 5.07949620037187,
+      "speed": 1.845457325411389,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.155951432943349,
+      "wind": 5.155953737424111,
       "rain": 0,
       "fog": 0,
-      "swell": 1.2110255427337264,
+      "swell": 1.2124950628327325,
       "rainbow": 0,
       "bioluminescence": 1,
       "whales": 0,
@@ -622,12 +623,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "fe30f05532a165a54935f1713e4c2b5231e24907d672d4244cc1c750d2ca0053",
+      "sha256": "f5d5ab8059834e82c1d90b9390f5fb36c0bec997c251f0e6ca103cb49e20cad2",
       "targetSha256": "c376103cd8e168ecba1d4b19051301bd1ec6fe36202932ffc90a7654c2892ed4",
       "sample": {
-        "low": 35.6,
-        "high": 196.2,
-        "rgbMAE": 26.9
+        "low": 36.5,
+        "high": 199.2,
+        "rgbMAE": 27.2
       }
     },
     {
@@ -640,19 +641,19 @@
       "hour": 7.490555555555687,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 4.210936950178548,
-      "speed": 1.2004276864596783,
+      "sailedMetres": 4.371451811957486,
+      "speed": 1.3628242377203201,
       "weather": 14,
       "weatherName": "雾中长涌",
-      "wind": 8.56850814529915,
+      "wind": 8.568503951654876,
       "rain": 0,
       "fog": 0.8759,
-      "swell": 3.260576302792863,
+      "swell": 3.307248520579181,
       "rainbow": 0,
       "bioluminescence": 0,
       "whales": 0,
       "breathAge": null,
-      "birds": 80,
+      "birds": 75,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -660,12 +661,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "67a37b9b5938e105bd2bf262e3c7aab8eb157ca7ac85b51b87dd979fda767977",
+      "sha256": "1587dc7f9a0fa4a2e0edd71571cec271dc1f6fe47ea433958035070621789e3e",
       "targetSha256": "ac9f790c54f629eaf965e75c4356b6b51f1c148899e73d292d8910ae5014db96",
       "sample": {
         "low": 40.4,
-        "high": 188.5,
-        "rgbMAE": 27.7
+        "high": 188.7,
+        "rgbMAE": 23.6
       }
     },
     {
@@ -678,16 +679,16 @@
       "hour": 13.540555555555692,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 6.415375627082981,
-      "speed": 2.9315374029471184,
+      "sailedMetres": 6.1937037175264225,
+      "speed": 3.132129834630621,
       "weather": 2,
       "weatherName": "暴雨",
       "wind": 11,
       "rain": 1,
       "fog": 0,
-      "swell": 5.817442329224464,
+      "swell": 6.044072191635929,
       "rainbow": 0,
-      "bioluminescence": 0.3117851896834112,
+      "bioluminescence": 0.31180170045127226,
       "whales": 0,
       "breathAge": null,
       "birds": 80,
@@ -698,12 +699,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "90c4c35501219b2870e9a9c5c26832dfb3975a05d20080a3e92571c1769bd3d6",
+      "sha256": "5a7b51318b476127e8c5f9a4c909e736eb194e173a6b5d5ca15b16c52cb39513",
       "targetSha256": "2ad610de9382c8a7249ec462a9952e0515085661c4c1f53a948bd5c214510f4e",
       "sample": {
-        "low": 19.2,
-        "high": 186.7,
-        "rgbMAE": 34.4
+        "low": 18.8,
+        "high": 192.1,
+        "rgbMAE": 38.2
       }
     },
     {
@@ -716,16 +717,16 @@
       "hour": 12.640555555555693,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.473833745385714,
-      "speed": 2.259878549653017,
+      "sailedMetres": 5.444639159780215,
+      "speed": 2.2248635150510303,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.374335276111046,
+      "wind": 5.374340076046227,
       "rain": 0,
       "fog": 0,
-      "swell": 1.3449407068022856,
+      "swell": 1.3468479556133102,
       "rainbow": 0,
-      "bioluminescence": 0.0006139889360098031,
+      "bioluminescence": 0.0006138200946825266,
       "whales": 0,
       "breathAge": null,
       "birds": 80,
@@ -736,7 +737,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "1fade76491853835420c4ac033db139ca1951efbf33176cc9f6b786fafd56100",
+      "sha256": "e6409566e0bd125726e9584418092c4347ef01705041355aaa7a91e60ff7a639",
       "targetSha256": "f69518294104aae2f6f8b32e8e5669e5e2446a4cd307bdf6c705700b01eeecd6",
       "sample": {
         "low": 27.4,
@@ -754,16 +755,16 @@
       "hour": 12.640555555555693,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 7.035960997172616,
-      "speed": 3.4433340151938765,
+      "sailedMetres": 6.606008160737508,
+      "speed": 3.1415646810031537,
       "weather": 2,
       "weatherName": "暴雨",
       "wind": 11,
       "rain": 1,
       "fog": 0,
-      "swell": 5.625899539284988,
+      "swell": 5.789825948751289,
       "rainbow": 0,
-      "bioluminescence": 0.0006254722715731724,
+      "bioluminescence": 0.0006228523103683804,
       "whales": 0,
       "breathAge": null,
       "birds": 80,
@@ -774,7 +775,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "d790e264f963bb97a0ea13d632c216ef113b8bdf65d8c6767ff550f43ea973f6",
+      "sha256": "dff780ddcb77c702c8f1b177bc705d4b457dfe5b37a2a272e9906585377ce4e7",
       "targetSha256": "caa46eb6259b4479496d5782f29b30ef34f45e969053e57c771b24fd8faa2dd5",
       "sample": {
         "low": 20.4,
@@ -787,67 +788,91 @@
   "captureMethod": "从独立场景入口进入，隐藏 HUD。10 航行 10 秒，14 航行 8.5 秒，15 在呼气开始后的可见时段取样，其余推进一帧。",
   "measurement": "32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。",
   "detailComparison": {
-    "previousCaptureCommit": "9bccd9af82545c9a85de14f1fb05e39035c1df07",
-    "currentGameCommit": "2ec676c0e629f2471671b8ca31ac7d932c0a15d8",
+    "previousCaptureCommit": "f9a7bc69c5924055833799672bf8673762857125",
+    "currentGameCommit": "175ceef9761e0dbc17958f2f828d91f187e6b08d",
     "regions": [
       {
-        "id": "04",
-        "subject": "近浪的浪脊、白沫与水纹",
+        "id": "06",
+        "subject": "丹霞的主帆、前帆与帆索",
         "rect": [
-          735,
-          430,
-          600,
-          338
+          150,
+          0,
+          864,
+          486
+        ],
+        "currentRect": [
+          48,
+          68,
+          864,
+          486
+        ]
+      },
+      {
+        "id": "06",
+        "subject": "岩拱内缘与透光的水道",
+        "rect": [
+          740,
+          108,
+          640,
+          360
+        ],
+        "currentRect": [
+          800,
+          165,
+          640,
+          360
+        ]
+      },
+      {
+        "id": "07",
+        "subject": "潮水碰到岩脚时的浪沫",
+        "rect": [
+          435,
+          375,
+          560,
+          315
+        ]
+      },
+      {
+        "id": "07",
+        "subject": "峰面与近水处的湿岩",
+        "rect": [
+          948,
+          330,
+          480,
+          270
         ]
       },
       {
         "id": "08",
-        "subject": "松冠、浅岸与雾层",
+        "subject": "朝光穿过松冠与岸雾",
         "rect": [
-          82,
-          102,
-          600,
-          338
-        ]
-      },
-      {
-        "id": "11",
-        "subject": "双舟甲板、绑缚与木船体",
-        "rect": [
-          460,
-          337,
+          65,
+          62,
+          640,
+          360
+        ],
+        "currentRect": [
+          0,
+          92,
           640,
           360
         ]
       },
       {
         "id": "12",
-        "subject": "横帆、索具与桅杆",
+        "subject": "后甲板下方的艉窗与灯",
         "rect": [
-          625,
-          130,
-          560,
-          315
-        ]
-      },
-      {
-        "id": "14",
-        "subject": "艉灯、舷边与水上反光",
-        "rect": [
-          140,
-          459,
-          560,
-          315
-        ]
-      },
-      {
-        "id": "19",
-        "subject": "海床石棱和裂口附近的光",
-        "rect": [
-          556,
-          312,
-          600,
-          338
+          486,
+          448,
+          432,
+          243
+        ],
+        "currentRect": [
+          504,
+          492,
+          432,
+          243
         ]
       }
     ]
