@@ -21394,7 +21394,7 @@ const Freight = {
   voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
   job(kind, origin) {
     if (kind==='mail') return {name:'港口急信',note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
-    return origin==='home' ? {name:'灯塔透镜',note:'横摇、拍浪和触礁会损坏透镜。完好度达到六成，即可点亮灯岬栈桥。'} :
+    return origin==='home' ? {name:'灯塔透镜',note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留块备用透镜，下次起风时就能换上。':'阿岚在栈桥等这块透镜。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
   lots:{
@@ -21684,7 +21684,7 @@ const PortOffice = {
   },
   keeperWaiting(port) {
     const ledger=Ledger.state?.freight;
-    return port?.id==='home' && ledger && !ledger.cargo && !ledger.completed && !ledger.lensInstalled;
+    return port?.id==='home' && ledger && !ledger.cargo && !ledger.lensInstalled;
   },
   refresh() {
     const port=this.atPort();
