@@ -617,6 +617,24 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .cargo-fee .office-icon{width:17px;height:17px}
 .freight-entry>.office-icon{width:21px;height:21px;color:#736844;margin-inline:3px}
 .freight-entry .port-copy{flex:1}
+#port-office:has(.keeper-letter):not(:has(.freight-counter[open])){height:auto}
+#keeper-call{min-height:44px;border-color:#c7ae7e;background:#efe4c9;color:#2e453b;font:600 14px var(--serif)}
+#keeper-call[hidden]{display:none}
+.keeper-letter{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;column-gap:25px;padding:18px 20px 16px;margin:15px 0 13px;background:#fffaed;border:1px solid #c6b994;border-left:3px solid #89744b;border-radius:2px}
+#office-content .keeper-letter h3{margin:0 0 8px;font:650 24px/1.3 var(--serif);color:#2a4438}
+.keeper-letter blockquote{margin:0;color:#3e4539;font:16px/1.75 var(--serif)}
+.keeper-letter cite{display:block;margin-top:6px;text-align:right;color:#675540;font:14px/1.5 var(--serif)}
+.keeper-letter .cargo-art{width:118px;height:118px}
+.keeper-letter footer{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #d5c7a9;margin-top:14px;padding-top:12px}
+.keeper-letter footer small{color:#675f4e;font:13px/1.5 var(--sans)}
+.freight-counter{margin:8px 0 6px}
+.freight-counter>summary{cursor:pointer;min-height:44px;align-content:center;padding:6px 5px;color:#355748;font:600 15px/1.45 var(--serif);border-block:1px solid var(--ledger-rule)}
+@media(max-width:600px){
+  .keeper-letter{position:relative;display:block;margin:12px 0 8px;padding:14px}
+  #office-content .keeper-letter h3{font-size:20px;padding-right:50px;min-height:42px;align-content:center}
+  .keeper-letter .cargo-art{position:absolute;right:12px;top:9px;width:50px;height:50px}
+  .keeper-letter blockquote{font-size:15px}.keeper-letter footer{margin-top:10px}
+}
 .freight-summary{color:#62705d;font:12px/1.5 var(--sans)}
 .trade-offer{display:grid;gap:8px;border:1px solid #baa981;border-left:3px solid #a17a39;border-radius:4px;padding:13px 14px;background:#fbf6e9}
 .trade-offer>strong{font:650 17px/1.35 var(--serif)}
@@ -765,6 +783,7 @@ SOFTWARE. -->
   </nav>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>灯岬来信</button>
     <section id="trial-panel" aria-label="绕标试航">
       <button id="trial-start" class="hud-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</button>
       <div id="trial-card" hidden>
@@ -850,6 +869,16 @@ SOFTWARE. -->
   </div>
 </dialog>
 </div>
+<template id="keeper-letter">
+  <article class="keeper-letter">
+    <div><h3>给灯岬捎一盏灯</h3>
+      <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。新磨的透镜搁在你那边的驳船上。船长，路过时能帮我捎来吗？</blockquote>
+      <cite>灯岬栈桥　阿岚</cite>
+    </div>
+    <span class="cargo-art" data-goods="lens" aria-hidden="true"></span>
+    <footer><small>送到栈桥<br>按完好度付 24–96 银币</small></footer>
+  </article>
+</template>
 <dialog id="port-office" aria-labelledby="office-title">
   <header class="panel-head">
     <div class="office-heading">
@@ -21488,6 +21517,7 @@ const PortOffice = {
     this.content=byId('office-content');
     this.status=byId('office-status');
     byId('port-open').onclick=()=>this.open();
+    byId('keeper-call').onclick=()=>this.open('freight');
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
     this.panel.addEventListener('click',e=>{
       if (e.target===this.panel) {
@@ -21511,9 +21541,14 @@ const PortOffice = {
     this.status.textContent='';
     this.refresh();
   },
+  keeperWaiting(port) {
+    const ledger=Ledger.state?.freight;
+    return port?.id==='home' && ledger && !ledger.cargo && !ledger.completed && !ledger.lensInstalled;
+  },
   refresh() {
-    if (!this.panel?.open || !Ledger.state) return;
     const port=this.atPort();
+    byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
+    if (!this.panel?.open || !Ledger.state) return;
     byId('office-place').textContent=port ? port.name+' · 靠泊' : '航行中 · 海上查阅';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
@@ -21558,20 +21593,20 @@ const PortOffice = {
   },
   freight(port) {
     const root=this.content, ledger=Ledger.state.freight;
-    const heading=(title,icon)=>{
+    const heading=(title,icon,parent=root)=>{
       const h=document.createElement('h3');
-      h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); root.append(h);
+      h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); parent.append(h);
     };
     const button=(key,label,action,disabled=false)=>{
       const b=document.createElement('button');
       b.type='button'; b.dataset.officeKey=key; b.textContent=label; b.disabled=disabled; b.onclick=action;
       return b;
     };
-    const entry=(icon,title,detail,action)=>{
+    const entry=(icon,title,detail,action,parent=root)=>{
       const row=document.createElement('div'), copy=document.createElement('div');
       row.className='port-row freight-entry'; copy.className='port-copy';
       const name=document.createElement('strong'), note=document.createElement('small');
-      name.textContent=title; note.textContent=detail; copy.append(name,note); row.append(officeIcon(icon),copy,action); root.append(row);
+      name.textContent=title; note.textContent=detail; copy.append(name,note); row.append(officeIcon(icon),copy,action); parent.append(row);
     };
     const parcel=(list,kind,origin,detail,fee,action)=>{
       const job=Freight.job(kind,origin), card=document.createElement('article');
@@ -21586,7 +21621,16 @@ const PortOffice = {
       footer.append(money,action); card.append(art,copy,footer); list.append(card);
     };
 
+    const counter=label=>{
+      const details=document.createElement('details'), summary=document.createElement('summary');
+      details.className='freight-counter'; details.open=!!this.browsingFreight;
+      summary.dataset.officeKey='freight-counter'; summary.textContent=label;
+      details.ontoggle=()=>{if (details.isConnected) this.browsingFreight=details.open;};
+      details.append(summary); root.append(details); return details;
+    };
+
     const live=Freight.current(), cargo=live || ledger.cargo;
+    let berths=root;
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       heading(cargo.kind==='trade'?'自营玻璃 · 在途':'在途运单','route');
@@ -21623,21 +21667,33 @@ const PortOffice = {
       entry('back',merchant?'弃货止航':'撤回运单',merchant?'弃货损失全部货本与保费，无法领取赔付。':'本票运费将作废。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
-      heading('发往'+dest.name,'crate'); offers.className='freight-offers'; root.append(offers);
-      for (const kind of ['mail','glass']) {
+      const letter=this.keeperWaiting(port) && Fishing.phase==='off' && !Naturalist.active && SailTrial.phase!=='sailing';
+      let other;
+      if (letter) {
+        const card=byId('keeper-letter').content.cloneNode(true);
+        card.querySelector('footer').append(button('accept-glass','捎上透镜，出港',()=>this.run(async()=>{
+          await Freight.start('glass');
+          this.panel.close(); setSail();
+          UI.toast('透镜装好了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+        })));
+        root.append(card);
+        other=counter('看看别的货与生意'); berths=other;
+      } else heading('发往'+dest.name,'crate');
+      offers.className='freight-offers'; (other || root).append(offers);
+      for (const kind of letter?['mail']:['mail','glass']) {
         parcel(offers,kind,port.id,'',kind==='mail'?'40–72':'24–96',
           button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
       }
-      heading('自营玻璃行','store');
-      this.tradeOffer(root,port,dest,button);
+      this.tradeOffer(other || counter('自营玻璃 · 看进货价'),port,dest,button);
     }
-    heading('沿岸泊位','anchor');
+    heading('沿岸泊位','anchor',berths);
     for (const p of HARBOURS) {
       const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'已靠泊':'设为航标',()=>this.mark(p),here);
       action.className='office-secondary';
       entry(here?'anchor':'pin',p.name,here ? '可在此装卸、交易与补给。' :
-        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action);
+        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action,berths);
     }
+    if (!ledger.completed) return;
     const total=document.createElement('p'); total.className='freight-summary';
     total.textContent='已完成 '+ledger.completed+' 票运单'+(ledger.lensInstalled?' · 灯岬栈桥引航灯已启用':'');
     root.append(total);
@@ -21758,7 +21814,7 @@ addEventListener('pointerdown', resumeVoyageAudio, true);
 addEventListener('keydown', resumeVoyageAudio, true);
 function setSail() {
   if (underway && Snd.ready) return;
-  if (!underway) { underway = true; Boat.u = 2; launch.hidden = true; }
+  if (!underway) { underway = true; Boat.u = 2; launch.hidden = true; byId('keeper-call').hidden=true; }
   try { Snd.init(); resumeVoyageAudio(); UI.applyVol(); Snd.castOff(); } catch (e) { console.warn('audio', e); }
   UI.toast('自动调帆已开启 · 打开海图选择航标');
 }
