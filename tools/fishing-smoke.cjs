@@ -117,6 +117,50 @@ async function checkFrame(page) {
   assert.deepEqual(state, [0, false, '']);
 }
 
+async function checkLurePresentations(page) {
+  await page.evaluate(() => {
+    Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(w=>w.name==='无风')); Fishing.findSchool();
+  });
+  await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
+  await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').click();
+  const favorites={swim:'rainbow-runner',pause:'redtail-scad',twitch:'flying-fish'};
+  for (const [style,favorite] of Object.entries(favorites)) {
+    await page.locator('#fish-action').click(); assert.equal(await advance(page,1,'cast'),'retrieve');
+    await page.keyboard.down('Space'); await advance(page,.8,'retrieve');
+    if (style==='swim') {
+      const cue=await page.evaluate(() => {
+        for (let i=0;i<450 && Fishing.phase==='retrieve' && Fishing.interest/Fishing.threshold<.66;i++) GAME.step(1/30);
+        FishingHUD.update(0); return byId('fish-message').textContent;
+      });
+      assert.match(cue,/有鱼跟/,'正常匀收时能读到跟饵信号');
+    } else {
+      await page.keyboard.up('Space'); await advance(page,.3,'retrieve');
+      if (style==='twitch') { await page.keyboard.down('Space'); await advance(page,.2,'retrieve'); }
+    }
+    const result=await page.evaluate(() => {
+      const ratios={}, original=Fishing.biteWeight, motion=Fishing.retrieveMotion;
+      Fishing.biteWeight=function(f,ground,c,school,near,edge,action) {
+        const actual=original.call(this,f,ground,c,school,near,edge,action);
+        if (action) ratios[f.id]=actual/original.call(this,f,ground,c,school,near,edge);
+        return actual;
+      };
+      // Open the strike on the next simulation tick, retaining the real pool, weights and random draw.
+      try { Fishing.threshold=Fishing.interest+.0001; GAME.step(1/30); } finally { Fishing.biteWeight=original; }
+      const sailfish=Fishing.species.find(f=>f.id==='sailfish');
+      const weight=(ground,period,weather,bait)=>original.call({baitId:bait},sailfish,ground,{period,weather},null,0,0,motion);
+      const windows=[weight('flying-fish','day','wind','feather'),weight('coast','day','wind','feather'),
+        weight('flying-fish','night','wind','feather'),weight('flying-fish','day','clear','feather'),weight('flying-fish','day','wind','spoon')];
+      return {motion,ratios,windows,phase:Fishing.phase};
+    });
+    assert.equal(result.motion,style); assert.equal(result.phase,'bite');
+    for (const id of Object.values(favorites)) {
+      assert.ok(id===favorite ? result.ratios[id]>1 : result.ratios[id]===1,style+' · '+id);
+    }
+    assert.ok(result.windows[0]>0 && result.windows.slice(1).every(weight=>weight===0),'手法保留稀有鱼的海域、时段、天气和饵料限制');
+    await page.keyboard.up('Space'); await page.keyboard.press('Escape'); await page.locator('#fish-open').click();
+  }
+}
+
 async function main() {
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
     headless: true, args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
@@ -191,6 +235,7 @@ async function main() {
       assert.equal(spot.id, region);
       assert.ok(spot.weights.length > 0 && spot.weights.every(w => w > 0), region + ' 有适应该海域的鱼群');
       assert.ok(spot.hunter > 0, region + ' 的鱼群外缘有当地掠食鱼');
+      if (region==='flying-fish') await checkLurePresentations(page);
     }
     await desktop.close();
 
