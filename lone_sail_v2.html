@@ -347,7 +347,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
-  <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。鱼获手记保存各鱼种的尾数和纪录。再按 <kbd>F</kbd> 收竿返航。</p>
+  <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
+  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼获手记可按海域查看。再按 <kbd>F</kbd> 收竿返航。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
@@ -15048,7 +15049,7 @@ const FishingVisual = {
   release(fish){
     if(!Fishing.alongside(fish))return;
     const pose=this.specimenPose();
-    this.departing={...pose,x:pose.p[0]+Waves.originX,z:pose.p[2]+Waves.originZ,at:S.t};
+    this.departing={...pose,eye:[...Cam.pos],x:pose.p[0]+Waves.originX,z:pose.p[2]+Waves.originZ,at:S.t};
     fishingSplash(this.departing.x,this.departing.z,Math.min(1.6,.55+.22*fish.length));
   },
   freeSwimmer(){
@@ -15294,6 +15295,17 @@ const FishingStation = {
       if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
       if (Fishing.phase === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.2,.85,Fishing.age));
     }
+    if (Fishing.phase === 'ready' && FishingVisual.departing) {
+      const released = FishingVisual.departing, elapsed = S.t - released.at;
+      const follow = 1 - smooth(.65, 1.9, elapsed);
+      if (follow > 0) {
+        const drift = released.length * .26 * Math.max(0, elapsed);
+        const subject = [released.x - Waves.originX + Math.sin(released.yaw) * drift,
+          released.p[1], released.z - Waves.originZ + Math.cos(released.yaw) * drift];
+        desiredEye = mix3(desiredEye, released.eye, follow);
+        focus = mix3(focus, subject, follow);
+      }
+    }
     const track = cam.first ? 1 : -Math.expm1(-dt * 6.4);
     cam.pos = mix3(cam.pos, desiredEye, track);
     cam.tgt = mix3(cam.tgt, focus, track);
@@ -15521,7 +15533,7 @@ const FishingHUD = {
     }
     action.disabled = phase === 'cast';
     action.dataset.held = String(Fishing.held);
-    byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流，再抛一竿' : verbs[phase];
+    byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[phase];
   }
 };
 
