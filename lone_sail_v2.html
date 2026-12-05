@@ -12093,34 +12093,62 @@ const Snd = {
       return buf;
     };
     this.white = noise('white'); this.pink = noise('pink'); this.brown = noise('brown');
-    // Render beds of separate droplets once. Each landing has a position and a
-    // short decay. Larger drops thump lower and throw a little spray after impact.
-    const rainDrops = (seconds, perSecond, heavy) => {
+    // Bake the individual landings into stereo loops; no per-drop audio nodes during a squall.
+    const rainDrops = (seconds, perSecond, surface, heavy = false) => {
       const rate = Math.min(sr, 24000);
       const buffer = C.createBuffer(2, Math.ceil(seconds * rate), rate);
       const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+      const water = surface === 'water';
       for (let k = 0; k < seconds * perSecond; k++) {
         const at = Math.floor(Math.random() * left.length), pan = .08 + .84 * Math.random();
-        const size = Math.random(), hz = (heavy ? 460 : 1030) + 1750 * (1-size)**2;
-        const decay = Math.exp(-1 / (rate * (.004 + (heavy ? .014 : .009) * size)));
-        const step = TAU * hz / rate, l = Math.sqrt(1-pan), r = Math.sqrt(pan);
-        let amp = .08 + .44 * size**2;
-        for (let j = 0; amp > .0006; j++, amp *= decay) {
-          const phase = step * j, ring = Math.sin(phase) + .28 * Math.sin(2.43 * phase);
-          const spray = heavy ? .24 * (Math.random() * 2 - 1) : 0;
-          const sample = amp * (ring + spray) * Math.min(1, j / (rate * .0009));
+        const size = Math.random(), l = Math.sqrt(1-pan), r = Math.sqrt(pan);
+        const hz = water ? 1250 + 2300 * (1-size)**2 : (heavy ? 205 : 320) + 215 * (1-size);
+        const step = TAU * hz / rate, level = .11 + .43 * size**2;
+        const decay = Math.exp(-1 / (rate * (water ? .004 + .005*size : .010 + .011*size)));
+        const tickDecay = Math.exp(-1 / (rate * (water ? .0018 : .0011)));
+        const bubbleAt = Math.round(rate * (.0015 + .0025*size));
+        let amp = level, tick = level, phase = 0, previousNoise = 0;
+        for (let j = 0; amp > .0005; j++, amp *= decay, tick *= tickDecay) {
+          const noise = Math.random() * 2 - 1;
+          const contact = tick * (noise - previousNoise) * .36;
+          previousNoise = noise;
+          let body = 0;
+          if (water) {
+            // The splash crown comes first. The entrained bubble starts a little later
+            // and bends upward as it rings out; the water has no fixed resonant board.
+            if (j >= bubbleAt) {
+              body = amp * Math.sin(phase);
+              phase += step * (.76 + .38*Math.min(1, (j-bubbleAt)/(rate*.008)));
+            }
+          } else {
+            // A short knock excites several inharmonic plank modes. The upper modes die first.
+            body = amp * (.77*Math.sin(phase) + .43*(amp/level)*Math.sin(2.74*phase)
+                         + .22*(amp/level)**2*Math.sin(4.36*phase));
+            phase += step;
+          }
+          const sample = (body + contact) * Math.min(1, j / (rate * .0004));
           const i = (at + j) % left.length;
           left[i] += l * sample; right[i] += r * sample;
         }
       }
       return buffer;
     };
+    const layer = (type, hz, q, dest) => {
+      const filter = this.flt(type, hz, q), gain = this.g(0);
+      filter.connect(gain); gain.connect(dest);
+      return {filter, gain: gain.gain};
+    };
     const bed = (buffer, type, hz, q, dest = this.amb, rate = 1) => {
-      const source = C.createBufferSource(), filter = this.flt(type, hz, q), gain = this.g(0);
+      const sound = layer(type, hz, q, dest), source = C.createBufferSource();
       source.buffer = buffer; source.loop = true; source.playbackRate.value = rate;
-      source.connect(filter); filter.connect(gain); gain.connect(dest);
-      source.start(0, Math.random() * buffer.duration);
-      return {filter, gain: gain.gain, rate: source.playbackRate};
+      source.connect(sound.filter); source.start(0, Math.random() * buffer.duration);
+      return {...sound, rate: source.playbackRate};
+    };
+    this.rainLayers = [];
+    const rainBed = (buffer, type, hz, q, dest) => {
+      const sound = {...layer(type, hz, q, dest), buffer, source: null};
+      this.rainLayers.push(sound);
+      return sound;
     };
     this.weatherBed = this.g(1); this.weatherBed.connect(this.amb);
     this.windPan = this.fxPan(0, 0, this.weatherBed); this.shorePan = this.fxPan(0, .16);
@@ -12130,9 +12158,11 @@ const Snd = {
     this.wind = bed(this.pink, 'bandpass', 660, .85, this.windPan, 1.13);
     this.windBuffet = bed(this.brown, 'bandpass', 140, .80, this.windPan, .69);
     this.rigWind = bed(this.white, 'bandpass', 1150, 9, this.windPan);
-    this.rain = bed(this.white, 'bandpass', 3100, .60, this.weatherBed);
-    this.deckRain = bed(rainDrops(6.73, 3.5, false), 'lowpass', 4900, .64, this.weatherBed);
-    this.heavyDrops = bed(rainDrops(4.19, 27, true), 'lowpass', 3900, .64, this.weatherBed);
+    this.rain = rainBed(this.white, 'bandpass', 3100, .60, this.weatherBed);
+    this.waterDrops = rainBed(rainDrops(5.83, 17, 'water'), 'lowpass', 5600, .62, this.weatherBed);
+    this.deckRainPan = this.fxPan(0, 0, this.weatherBed);
+    this.deckRain = rainBed(rainDrops(6.73, 3.5, 'wood'), 'lowpass', 4900, .64, this.deckRainPan);
+    this.heavyDrops = rainBed(rainDrops(4.19, 27, 'wood', true), 'lowpass', 3900, .64, this.deckRainPan);
     this.shore = bed(this.pink, 'bandpass', 800, .68, this.shorePan, .73);
     this.deep = bed(this.brown, 'bandpass', 104, 1.2);
     this.surgePan = this.fxPan(0, .18);
@@ -12177,6 +12207,44 @@ const Snd = {
     }
     return node;
   },
+  mixRain(amount, gust, gale, eddy) {
+    const t = this.ctx.currentTime, wet = amount > .001;
+    if (wet) this.lastRainTime = t;
+    if (!this.rain.source) {
+      if (!wet) return;
+      for (const sound of this.rainLayers) {
+        const source = this.ctx.createBufferSource();
+        source.buffer = sound.buffer; source.loop = true;
+        source.connect(sound.filter); source.start(t, Math.random() * sound.buffer.duration);
+        sound.source = source;
+      }
+    } else if (!wet && t - this.lastRainTime > 1.2) {
+      // Let the gain envelopes reach silence before retiring the four looping sources.
+      for (const sound of this.rainLayers) {
+        sound.source.stop(); sound.source.disconnect(); sound.source = null;
+      }
+      return;
+    }
+    const rain = wet ? clamp(amount, 0, 1) : 0, shower = smooth(.13, .82, rain);
+    const sheet = .76 + .24 * gust + .10 * (eddy - .5);
+    // The deck is a finite emitter. The sea surrounds the listener even when
+    // the vessel is a distant silhouette or when the camera moves out fishing.
+    const ship = Boat.ship, ear = M4.xform(Boat.inv, Cam.pos);
+    const station = clamp(ear[2], -.46*ship.length, .46*ship.length);
+    const side = Math.max(0, Math.abs(ear[0]) - fleetHalfBeam(ship, station) - ship.hullOffset);
+    const distance = Math.hypot(side, ear[2]-station, ear[1]-fleetDeck(ship, station));
+    const deck = (TempleView.active ? .08 : 1) / (1 + (distance / 8)**1.55);
+    const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
+    this.P(this.deckRainPan.pan, .62 * (1-deck) * this.directionPan(Boat.x-Cam.pos[0], Boat.z-Cam.pos[2]), .18);
+    this.P(this.deckRain.gain, .53 * smooth(0, .14, rain) * (1 - .49 * shower) * deck);
+    this.P(this.deckRain.source.playbackRate, .61 + .87 * Math.sqrt(rain), .25);
+    this.P(this.heavyDrops.gain, .77 * shower * sheet * deck);
+    this.P(this.heavyDrops.source.playbackRate, .57 + .79 * rain + .17 * rain * gust, .25);
+    this.P(this.waterDrops.gain, (.36 * smooth(0, .23, rain) + .36*shower) * sea * sheet);
+    this.P(this.waterDrops.source.playbackRate, .53 + .82*Math.sqrt(rain), .25);
+    this.P(this.rain.gain, .20 * rain**1.55 * sheet * sea);
+    this.P(this.rain.filter.frequency, 1900 + 2100 * rain + 610 * gale);
+  },
   update(dt, s) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const H = s.waveH, relativeWind = Boat.aws, near = this.deckLevel();
@@ -12207,14 +12275,7 @@ const Snd = {
       this.P(this.windPan.pan, .52 * this.directionPan(-Boat.tw[0], -Boat.tw[1]), .22);
       this.P(this.rigWind.gain, .31 * smooth(4, 20, relativeWind) * near * (.48 + .52 * gust));
       this.P(this.rigWind.filter.frequency, (490 + 52 * relativeWind + 90 * eddy) * this.hullPitch(), .18);
-      const rain = clamp(s.rain, 0, 1), shower = smooth(.13, .82, rain);
-      const sheet = .76 + .24 * gust + .10 * (eddy - .5);
-      this.P(this.deckRain.gain, .46 * smooth(0, .14, rain) * (1 - .49 * shower) * near);
-      this.P(this.deckRain.rate, .61 + .87 * Math.sqrt(rain), .25);
-      this.P(this.heavyDrops.gain, .64 * shower * sheet * near);
-      this.P(this.heavyDrops.rate, .57 + .79 * rain + .17 * rain * gust, .25);
-      this.P(this.rain.gain, .19 * rain**1.55 * sheet);
-      this.P(this.rain.filter.frequency, 1900 + 2100 * rain + 610 * gale);
+      this.mixRain(s.rain, gust, gale, eddy);
       const breaker = (.5 + .5 * Math.sin(this.shorePhase + .63 * Math.sin(.47 * this.shorePhase)))**3;
       const coast = Math.exp(-Math.max(0, s.shore) / 175);
       this.P(this.shore.gain, coast * (.26 + .46 * swell) * (.18 + .82 * breaker), .25);
