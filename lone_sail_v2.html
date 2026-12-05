@@ -14124,8 +14124,15 @@ const Chart = {
     }
     this.plot.onclick = e => {
       const rect = this.plot.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const h = this.hits.find(hit => (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) || Math.hypot(x - hit.x, y - hit.y) <= hit.r);
-      if (h) { this.select(h.I); return; }
+      // At pocket-chart scale a text label can lie over another basin's icon.
+      // The nearest inked icon takes precedence over a touching label.
+      let icon=null,nearest=Infinity;
+      for(const hit of this.hits){
+        const d=Math.hypot(x-hit.x,y-hit.y);
+        if(d<=hit.r && d<nearest){icon=hit;nearest=d;}
+      }
+      const marker=icon || this.hits.find(hit=>x>=hit.left && x<=hit.right && y>=hit.top && y<=hit.bottom);
+      if (marker) { this.select(marker.I); return; }
       const v=this.view;
       if (!v || x<v.l || x>v.r || y<v.t || y>v.b) return;
       const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,v.cz-(y-v.h/2)/v.scale);
