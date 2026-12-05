@@ -15989,6 +15989,14 @@ const Storm = {
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
   helmFollow: 0,
+  enterPassage() {
+    this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
+    this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
+  },
+  leavePassage() {
+    Object.assign(this,this.beforePassage);
+    this.beforePassage=null; this.first=true;
+  },
   update(dt, helmDt=dt) {
     this.idle += helmDt;
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
@@ -15996,7 +16004,9 @@ const Cam = {
     // Some routes compose the boat and a landmark across the horizon.
     // On narrow displays open the vertical field to keep both.
     const fishing = Fishing.phase !== 'off';
-    const frameAspect = TempleView.active || fishing ? aspect : Math.max(aspect, this.minFrameAspect || 0);
+    const passage = !!PassagePilot.target;
+    const sceneFrame = !TempleView.active && !fishing && !passage;
+    const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
     if (fishing) {
       FishingStation.camera(this, dt);
     } else if (TempleView.active) {
@@ -16019,7 +16029,8 @@ const Cam = {
       this.tgt = add3(this.pos, [-sx*Math.cos(tilt), Math.sin(tilt), -cz*Math.cos(tilt)]);
       this.up = [0,1,0]; this.fov = 2*Math.atan(tanY);
     } else if (this.mode === 0) {
-      if (!Naturalist.active && this.idle > 6) this.yawOff = this.yawRest + angWrap(this.yawOff - this.yawRest) * Math.exp(-helmDt * 0.2);
+      const rest = passage ? 0 : this.yawRest;
+      if (!Naturalist.active && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
       const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
@@ -16029,7 +16040,8 @@ const Cam = {
       // Tall rigs need more frame room, especially when the bowsprit spans a portrait display.
       const room = 1-smooth(3.9,10.5,Boat.airRig?.height || 0)*lerp(.78,.98,narrow);
       const turn = clamp(Boat.yawRate*.75,-.22,.22)*smooth(.3,1.5,Math.abs(Boat.u))*smooth(.25,1.1,this.idle);
-      const yaw = Boat.heading + Math.PI + this.yawOff + followQuarter + helm*(.27*room-turn) - .52*(this.frameX || 0)*narrow, hs = Waves.Hs;
+      const quarter = passage ? 0 : followQuarter + helm*(.27*room-turn) - .52*(this.frameX || 0)*narrow;
+      const yaw = Boat.heading + Math.PI + this.yawOff + quarter, hs = Waves.Hs;
       // Let the wave face rise into the storm view. Looking down by hand still clears the rig.
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));
       // Fade the automatic swell pullback as the player wheels in to see the cockpit.
@@ -16041,16 +16053,19 @@ const Cam = {
       const rigCentre=.405*rigRoom;
       const eyeDrop=.30*rigRoom*(1-smooth(.16,.75,this.pitch));
       const eyeBase=this.ty+Math.max(lerp(1.75,2.6,seaRoom)*scale,rigCentre)+hs*.35*seaRoom;
-      const side = rough * smooth(.8,1.6,aspect) * dd * .13;
+      const side = passage ? 0 : rough * smooth(.8,1.6,aspect) * dd * .13;
       // Lead the bow along the arc the hull is actually turning through.
-      const lead = helm*room*Boat.ship.length*.19*smooth(.3,3.8,Boat.u);
+      const lead = passage ? 0 : helm*room*Boat.ship.length*.19*smooth(.3,3.8,Boat.u);
       const tgt = [Boat.x + Math.cos(yaw)*side + Math.sin(Boat.heading+turn)*lead, eyeBase + rough*1.45*scale,
         Boat.z - Math.sin(yaw)*side + Math.cos(Boat.heading+turn)*lead];
       const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 - eyeDrop - .6*scale*helm*room,
         Boat.z + Math.cos(yaw)*Math.cos(p)*dd];
-      this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 3)); this.tgt = tgt; this.up = [0, 1, 0];
+      this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 3));
+      // Keep the camera on the keel line through a turn, damping only its height.
+      if (passage) { this.pos[0]=want[0]; this.pos[2]=want[2]; }
+      this.tgt = tgt; this.up = [0, 1, 0];
       // Preserve the view to either side of the bow in portrait.
-      this.fov = 2 * Math.atan(Math.max(Math.tan(26 * Math.PI / 180), (this.frameX ? .66 : .5) / frameAspect));
+      this.fov = 2 * Math.atan(Math.max(Math.tan(26 * Math.PI / 180), (sceneFrame && this.frameX ? .66 : .5) / frameAspect));
     } else if (this.mode === 1) {
       // distant, low, slow: a small boat in a big sea
       this.cin += dt;
@@ -16078,8 +16093,8 @@ const Cam = {
     this.proj = M4.persp(this.fov, aspect, 0.3, 60000);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.
-    if (this.frameX && !TempleView.active && !fishing) this.proj[8] = this.frameX * smooth(.85,1.65,frameAspect);
-    if (this.frameY && !TempleView.active && !fishing) this.proj[9] = this.frameY;
+    if (sceneFrame && this.frameX) this.proj[8] = this.frameX * smooth(.85,1.65,frameAspect);
+    if (sceneFrame && this.frameY) this.proj[9] = this.frameY;
     this.view = M4.lookAt(this.pos, this.tgt, this.up);
     this.vp = M4.mul(this.proj, this.view);
     const vr = this.view.slice(); vr[12] = vr[13] = vr[14] = 0;
@@ -17151,13 +17166,13 @@ const PassagePilot = {
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
-    Boat.autoTrim=true;
+    Boat.autoTrim=true; Cam.enterPassage();
     byId('chart').close(); setSail(); this.sync();
     UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
     if(!this.target) return;
-    this.target=null; this.effectiveRate=1; Boat.autoTrim=this.savedTrim;
+    this.target=null; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) UI.toast(reason);
   },
   steer(dt) {
@@ -17382,10 +17397,12 @@ addEventListener('keydown', e => {
   if (k === 'r') UI.toggleTrim();
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') {
-    Cam.frameX = 0; Cam.frameY = 0; Cam.minFrameAspect = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
+    if (!PassagePilot.target) {
+      Cam.frameX = 0; Cam.frameY = 0; Cam.minFrameAspect = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
+    }
     Cam.mode = Cam.encounter ? 0 : (Cam.mode + 1) % 3;
     if (Cam.encounter) { Cam.encounter = false; Cam.pitch = .1; Cam.dist = 16; }
-    Cam.yawOff = Cam.mode === 0 ? Cam.yawRest : 0;
+    Cam.yawOff = Cam.mode === 0 && !PassagePilot.target ? Cam.yawRest : 0;
     Cam.first = true;
     UI.toast(['追随镜头','远景镜头','甲板视角'][Cam.mode]);
   }
@@ -20772,7 +20789,7 @@ function common(P, eye=Cam.pos) {
 
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
-function step(dt, presentDt=dt, helmDt=dt) {
+function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (PortOffice.panel.open) return;
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
@@ -20851,7 +20868,7 @@ function step(dt, presentDt=dt, helmDt=dt) {
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   Storm.update(dt, W);
   TempleView.update();
-  Cam.update(dt,helmDt);
+  Cam.update(dt,viewDt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
   if (!presentDt) return;
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
@@ -22474,7 +22491,7 @@ function advanceFrame(dt) {
     // One render, audio update and GPU upload per frame. Leave time for input
     // on slower devices instead of queuing unbounded catch-up frames.
     const last=remaining<=1e-7 || ++batches>=10 || performance.now()-started>=7;
-    step(sim,last?dt:0);
+    step(sim,last?dt:0,sim,sim/rate);
     if(last) break;
   }
 }
