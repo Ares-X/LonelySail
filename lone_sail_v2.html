@@ -26,7 +26,7 @@ canvas#c:active{cursor:grabbing}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .shortcut,#help kbd{font:11px var(--mono);color:#e6d7b8;border:1px solid var(--line);border-radius:3px;padding:1px 4px}
 #route{position:absolute;top:89px;left:30px;display:flex;align-items:center;gap:8px;background:var(--panel);border-left:2px solid var(--brass);border-radius:2px;padding:7px 10px;font:12px var(--sans)}
-#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
+#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:13px var(--sans);color:var(--paper);background:var(--panel);padding:8px 14px;border-radius:3px;max-width:80vw;opacity:0;transition:opacity .4s;text-align:center}
 #instruments{position:absolute;left:max(30px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));text-align:center}
 #dials{display:flex;align-items:flex-start;gap:12px}
@@ -120,6 +120,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .chart-key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .chart-key b{font:700 13px Georgia;color:var(--red-ink);margin-right:3px}
 .chart-key .wind-key{color:var(--sea-ink)}
+#passage-helm{pointer-events:auto;flex:none;font:inherit;color:var(--gold,#f4d492);background:transparent;border:1px solid var(--line);border-radius:3px;padding:4px 7px;cursor:pointer}
 #route{max-width:calc(100vw - 32px);line-height:1.5}
 #help{width:570px}
 #help-body{padding:14px 23px 22px;overflow:auto;font:13px/1.85 var(--sans)}
@@ -265,7 +266,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <div id="hud">
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><h1>孤帆</h1><div class="engraved" lang="en">LONE SAIL</div></div></header>
   <nav id="actions" aria-label="航行工具"><button id="temple-look" class="hud-button" hidden>潜望海底</button><button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button><button id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）">船坞 <span class="shortcut" aria-hidden="true">B</span></button><button id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>海图 <span class="shortcut" aria-hidden="true">G</span></button><button id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button></nav>
-  <div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><span></span></div>
+  <div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><span></span></div>
   <div id="toast" role="status"></div>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">罗盘</span><span id="course-read" class="inst-value"></span></div>
@@ -335,7 +336,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。鱼获手记保存各鱼种的尾数和纪录。再按 <kbd>F</kbd> 收竿返航。</p>
-  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。</p>
+  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可选原速、8 倍或 24 倍，近岸会降速。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
   <h3>天气与时间</h3><p>船钟和天气表随航行更新。<kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调整时间流速　<kbd>M</kbd> 音乐　<kbd>U</kbd> 隐藏界面。</p>
@@ -13616,6 +13617,79 @@ const Chart = {
   }
 };
 
+// The pilot commands the same rudder, sheet and halyards as the helmsman.
+const PassagePilot = {
+  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0,
+  init() {
+    this.button=byId('passage-start'); this.picker=byId('passage-rate');
+    this.helm=byId('passage-helm');
+    this.helm.onclick=()=>this.stop('已接管船舵');
+    if(!this.button || !this.picker) return;
+    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍航速',String(rate)));
+    this.picker.value=String(this.rate);
+    this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
+    this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
+    byId('chart').addEventListener('click',()=>this.sync());
+  },
+  sync() {
+    if(this.target && Chart.target!==this.target) this.stop('航标已更换，船舵已交还');
+    if(this.button && this.picker) {
+      this.picker.hidden=this.button.hidden=!Chart.target;
+      this.button.textContent=this.target?'结束循标远航':'循标远航';
+    }
+    this.helm.hidden=!this.target;
+    if(this.target) this.helm.textContent='远航 '+this.effectiveRate+'× · 接管';
+  },
+  start() {
+    const p=Chart.pilotage();
+    if(!Chart.target || !['direct','tack'].includes(p.mode)){
+      UI.toast(p.mode==='arrived'?'已抵达航标附近':p.mode==='calm'?'风力不足，等待来风':'当前没有安全航段');
+      return;
+    }
+    if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先返回水面航行');return;}
+    this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
+    this.sail=Boat.area>.12?Boat.area:1;
+    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate;
+    Boat.autoTrim=true;
+    byId('chart').close(); setSail(); this.sync();
+    UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
+  },
+  stop(reason) {
+    if(!this.target) return;
+    this.target=null; this.effectiveRate=1; Boat.autoTrim=this.savedTrim;
+    this.sync(); UI.toast(reason);
+  },
+  steer(dt) {
+    if(!this.target) return;
+    if(input.steer || input.sheet || input.sail || Fishing.phase!=='off' || TempleView.active ||
+       Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
+    this.nextFix-=dt;
+    if(this.nextFix<=0) {
+      this.nextFix=.65;
+      let p=Chart.pilotage();
+      if(p.mode==='arrived') {this.stop('已抵达'+this.target.name+'，船舵已交还');return;}
+      if(p.mode==='calm' || p.aim==null) {this.stop(p.mode==='calm'?'风力不足，船舵已交还':'前方没有安全航段，请手动掌舵');return;}
+      const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
+      if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(p.turn.x-x,p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
+        Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
+      }
+      this.heading=-p.aim*radiansPerDegree;
+      // Check the actual drift direction as well as the drawn route: a hull takes
+      // time to answer the helm, and can make sternway during a change of tack.
+      const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
+      const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
+      const clear=distance=>typeof Globe!=='undefined' ? Globe.clearLeg(x,z,x+dx*distance,z+dz*distance) :
+        Islands.heightAt(Boat.x+dx*distance,Boat.z+dz*distance) < -Boat.ship.depth*.65;
+      if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
+      this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
+    }
+    const drift=clamp(Math.atan2(Boat.v,Math.max(.7,Boat.u)),-.20,.20);
+    const error=angWrap(this.heading-Boat.heading-drift);
+    input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(Boat.backing?-1:1);
+    if(Boat.area<this.sail-.008) input.sail=1;
+  },
+};
+
 /* ---------- input ---------- */
 const Keys = {};
 const input = { steer: 0, sail: 0, sheet: 0 };
@@ -13665,7 +13739,7 @@ addEventListener('keydown', e => {
   if (k === '7') { Weather.jumpHour(6.1); UI.toast('时间 → 清晨'); }
   if (k === '8') { Whales.spawn(true); UI.toast('附近出现了鲸鱼'); }
   if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); UI.toast('海鸟飞来'); }
-  if (k === 'r') { Boat.autoTrim = !Boat.autoTrim; UI.toast(Boat.autoTrim ? '自动调帆：开' : '自动调帆：关（Q / E 手动收放帆索）'); }
+  if (k === 'r') { PassagePilot.stop('已接管调帆'); Boat.autoTrim = !Boat.autoTrim; UI.toast(Boat.autoTrim ? '自动调帆：开' : '自动调帆：关（Q / E 手动收放帆索）'); }
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') {
     Cam.frameX = 0; Cam.frameY = 0; Cam.minFrameAspect = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
@@ -13807,7 +13881,7 @@ const UI = {
     };
     OVR.forEach((preset,i) => mode.add(new Option(preset.name, i)));
     mode.onchange = () => { this.previewWeather(+mode.value); byId('help').close(); };
-    this.initFleet(); Chart.init();
+    this.initFleet(); Chart.init(); PassagePilot.init();
   },
   initFleet() {
     const list = byId('fleet-list');
@@ -13870,6 +13944,7 @@ const UI = {
     const [sign, name] = skyReading(W);
     if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; byId('weather-read').textContent = name; }
     const pilot = Chart.pilotage();
+    PassagePilot.sync();
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
     byId('status').textContent = windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
     Chart.updateRoute(pilot); this.gauge();
@@ -15077,7 +15152,7 @@ function common(P) {
 
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
-function step(dt) {
+function step(dt, presentDt=dt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
@@ -15107,6 +15182,7 @@ function step(dt) {
   input.steer = (Keys.KeyA || Keys.ArrowLeft ? 1 : 0) - (Keys.KeyD || Keys.ArrowRight ? 1 : 0);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
+  PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const n = Math.ceil(dt / 0.02); let slam = 0; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
@@ -15144,20 +15220,21 @@ function step(dt) {
   Spray.bow(dt, slam);
   if (slam > 0) Spray.overBow(Boat.bowHit);
   Spray.update(dt, [wv[0] * 0.5, wv[1] * 0.5]);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   Fishing.update(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   Storm.update(dt, W);
   TempleView.update();
   Cam.update(dt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  if (!presentDt) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]);
-    Snd.update(dt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, speed: Math.max(Boat.u, 0), foam: clamp((W.chop - 0.4) * Waves.Hs, 0, 2), slam, entry: Boat.bowHit.entry, impactSide: Boat.bowHit.side, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
+    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, speed: Math.max(Boat.u, 0), foam: clamp((W.chop - 0.4) * Waves.Hs, 0, 2), slam, entry: Boat.bowHit.entry, impactSide: Boat.bowHit.side, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
   }
   Boat.gybe = 0;
-  UI.update(dt, W); FishingHUD.update(dt);
+  UI.update(presentDt, W); FishingHUD.update(presentDt);
 }
 
 /* ---------- render ---------- */
@@ -15769,9 +15846,24 @@ if (voyage) {
 }
 WMap.build();
 let last = performance.now(), running = true;
+function advanceFrame(dt) {
+  if(!PassagePilot.target || PassagePilot.effectiveRate===1) {step(dt);return;}
+  let remaining=dt, batches=0;
+  const started=performance.now();
+  while(remaining>1e-7){
+    const rate=PassagePilot.effectiveRate;
+    const sim=Math.min(remaining*rate,.12);
+    remaining-=sim/rate;
+    // One render, audio update and GPU upload per frame. Leave time for input
+    // on slower devices instead of queuing unbounded catch-up frames.
+    const last=remaining<=1e-7 || ++batches>=10 || performance.now()-started>=7;
+    step(sim,last?dt:0);
+    if(last) break;
+  }
+}
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
-  try { step(dt); render(); } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
+  try { advanceFrame(dt); render(); } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
   if (running) requestAnimationFrame(frame);
 }
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
