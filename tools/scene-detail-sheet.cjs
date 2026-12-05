@@ -4,14 +4,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 // The merge that contains the previous round's delivered 1440 × 810 game captures.
-const previous = '9bccd9af82545c9a85de14f1fb05e39035c1df07';
+const previous = 'f9a7bc69c5924055833799672bf8673762857125';
 const regions = [
-  {id:'04', subject:'近浪的浪脊、白沫与水纹', rect:[735,430,600,338]},
-  {id:'08', subject:'松冠、浅岸与雾层', rect:[82,102,600,338]},
-  {id:'11', subject:'双舟甲板、绑缚与木船体', rect:[460,337,640,360]},
-  {id:'12', subject:'横帆、索具与桅杆', rect:[625,130,560,315]},
-  {id:'14', subject:'艉灯、舷边与水上反光', rect:[140,459,560,315]},
-  {id:'19', subject:'海床石棱和裂口附近的光', rect:[556,312,600,338]}
+  {id:'06', subject:'丹霞的主帆、前帆与帆索', rect:[185,40,560,315]},
+  {id:'06', subject:'岩拱内缘与透光的水道', rect:[740,108,640,360]},
+  {id:'07', subject:'潮水碰到岩脚时的浪沫', rect:[680,402,560,315]},
+  {id:'07', subject:'峰面与近水处的湿岩', rect:[948,274,480,270]},
+  {id:'08', subject:'朝光穿过松冠与岸雾', rect:[65,62,640,360]},
+  {id:'12', subject:'后甲板下方的艉窗与灯', rect:[486,448,432,243]}
 ];
 
 async function detailSheet(browser, root, frames, output, revision) {
