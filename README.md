@@ -4,7 +4,9 @@
 
 按 **B** 打开船坞，选择「黑珍珠号」即可驾驶这艘三桅黑帆海盗船。**W / S** 升帆、收帆，**A / D** 掌舵，**C** 切换镜头，**U** 隐藏仪表。抵近沉没神殿时按 **V** 切换水面与水下视角。
 
-[黑珍珠号实航](./output/船坞/黑珍珠号实航.jpg) · [材质前后对照](./output/船坞/黑珍珠号材质前后对照.jpg) · [风暴转舵](./output/船坞/黑珍珠号风暴转舵.jpg) · [艏艉雕饰近照](./output/船坞/黑珍珠号艏艉细节.jpg)
+黑珍珠号的三桅十二帆、举鸟艏像和三灯艉楼都由代码生成。船形参考了电影制作团队的[拍摄模型](https://www.jduncandesign.com/work/project-two-8wzh7)、[帆装记录](https://www.courtneyjohnandersen.com/past-projects/black-pearl)和[第一部的艉楼模型](https://propstore.com/product/pirates-of-the-caribbean-the-curse-of-the-black-pearl/black-pearl-light-up-model-stern/)。
+
+[黑珍珠号实航](./output/船坞/黑珍珠号实航.jpg) · [同机位船型对照](./output/船坞/黑珍珠号船型前后对照.jpg) · [艏艉雕饰近照](./output/船坞/黑珍珠号艏艉细节.jpg) · [风暴转舵](./output/船坞/黑珍珠号风暴转舵.jpg)
 
 [查看概念图](./output/场景天气-第一批/index.html) · [逐场对照实机](./output/实机对照-第一批/index.html)
 
