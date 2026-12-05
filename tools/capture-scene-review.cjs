@@ -1,0 +1,356 @@
+/* Run from any directory with Node and an installed Playwright.
+   If Playwright is outside Node's lookup path, point PLAYWRIGHT_PATH at its package.
+   CHROME_CHANNEL defaults to chrome. The game runs in a disposable browser context. */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const http = require('node:http');
+const os = require('node:os');
+const { createHash } = require('node:crypto');
+const { pathToFileURL } = require('node:url');
+
+const root = path.resolve(__dirname, '..');
+const targets = path.join(root, 'output', '场景天气-第一批');
+const out = path.join(root, 'output', '实机对照-第一批');
+const viewport = { width: 1440, height: 810 };
+const sha = data => createHash('sha256').update(data).digest('hex');
+const escape = text => String(text).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// Every navigation receives identical game bytes, even if the workspace changes mid-run.
+async function serveGame(bytes) {
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
+    if (pathname !== '/lone_sail_v2.html') { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+    res.end(bytes);
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  return { url: 'http://127.0.0.1:' + server.address().port + '/lone_sail_v2.html', close: () => {
+    server.closeAllConnections();
+    return new Promise(resolve => server.close(resolve));
+  }};
+}
+
+async function ready(page) {
+  assert.ok(await page.evaluate(() => !!window.GAME), '游戏启动失败 '+page.url());
+  assert.equal((await page.locator('#err').textContent()).trim(), '');
+}
+async function progress(page, seconds) {
+  return page.evaluate(s => { GAME.warm(s); GAME.render(); return GAME.S.simT; }, seconds);
+}
+async function selectCourse(page, id) {
+  await page.locator('#help-open').click();
+  await page.locator('#scene-course').selectOption(id);
+  assert.equal(await page.locator('#scene-course').inputValue(), id);
+}
+
+async function checkControls(context, base, record) {
+  const free = await context.newPage();
+  await free.goto(base);
+  await ready(free);
+  assert.ok(await free.locator('#launch').isVisible());
+  await free.locator('#launch').click();
+  await free.locator('#launch').waitFor({state:'hidden'});
+  const start = await free.evaluate(() => GAME.S.simT);
+  await free.waitForFunction(t => GAME.S.simT > t + .04, start);
+  record.push('普通入口点击启航后，启航按钮收起，实时帧循环持续推进。');
+  // Use the test clock for repeatable input and isolation checks in the handoff.
+  await free.goto(base + '?test');
+  await ready(free);
+  await free.locator('#launch').click();
+  const startShip = await free.evaluate(() => GAME.Boat.ship.id);
+  const controls = await free.evaluate(() => ({mode:GAME.Cam.mode, rudder:GAME.Boat.rudder, heading:GAME.Boat.heading}));
+  await free.keyboard.down('a');
+  await progress(free, 1.5);
+  await free.keyboard.up('a');
+  const left = await free.evaluate(() => ({rudder:GAME.Boat.rudder,heading:GAME.Boat.heading}));
+  assert.ok(left.rudder > controls.rudder + .1 && Math.abs(left.heading - controls.heading) > .0001);
+  await free.keyboard.down('d');
+  await progress(free, 1.5);
+  await free.keyboard.up('d');
+  assert.ok(await free.evaluate(() => GAME.Boat.rudder < -.1));
+  for (let i = 1; i <= 3; i++) {
+    await free.keyboard.press('c');
+    assert.equal(await free.evaluate(() => GAME.Cam.mode), (controls.mode+i)%3);
+  }
+  record.push('左右操舵均改变舵角，船首朝向改变。C 连续切换追随、远景、甲板并返回。');
+  await selectCourse(free, '04');
+  const values = await free.locator('#scene-course option').evaluateAll(options => options.map(o => o.value).filter(v => /^\d{2}$/.test(v)));
+  assert.deepEqual(values, Array.from({length:20}, (_,i) => String(i+1).padStart(2,'0')));
+  const opened = context.waitForEvent('page');
+  await free.locator('#scene-sail').click();
+  const scene = await opened;
+  await scene.waitForURL(u => u.searchParams.get('scene') === '04');
+  await ready(scene);
+  assert.ok(new URL(scene.url()).searchParams.has('test'));
+  assert.equal(new URL(free.url()).searchParams.has('scene'), false);
+  assert.equal(await free.evaluate(() => GAME.Boat.ship.id), startShip);
+  assert.ok(await free.locator('#launch').isHidden());
+  record.push('自由航行手册列出 20 项，点击 04 在独立标签启航，原标签保留原船与航行状态。');
+  await scene.keyboard.press('1');
+  assert.equal(await scene.evaluate(() => GAME.Weather.ovr), 0);
+  await scene.keyboard.press('0');
+  assert.equal(await scene.evaluate(() => GAME.Weather.ovr), -1);
+  await progress(scene, 2);
+  record.push('在 04 航程中可从暴雨换至晴朗，再用 0 撤回自然天气。');
+  for (const id of ['19','20','01','01']) {
+    await selectCourse(scene, id);
+    const navigated = scene.waitForEvent('domcontentloaded');
+    await scene.locator('#scene-sail').click();
+    await navigated;
+    await ready(scene);
+    assert.equal(new URL(scene.url()).searchParams.get('scene'), id);
+    assert.equal(context.pages().length, 2);
+    if (id === '19' || id === '20') {
+      assert.equal(await scene.locator('#temple-look').getAttribute('aria-pressed'), 'true');
+    }
+  }
+  record.push('场景页通过手册连续切换 19、20、01，再次进入 01，均在当前标签完成。19 和 20 进入水下潜望。');
+  await scene.close();
+  await free.goto(base + '?test&encounter=rlyeh');
+  await ready(free);
+  assert.ok(await free.evaluate(() => GAME.Cam.encounter));
+  await progress(free, .1);
+  record.push('原拉莱耶独立入口仍能启动并渲染。');
+  await free.close();
+}
+
+async function takeFrame(page, base, scene, dir) {
+  await page.goto(base + '?test&scene=' + scene.id);
+  await ready(page);
+  await page.keyboard.press('u');
+  assert.ok(await page.locator('#hud').evaluate(el => el.classList.contains('hud-hidden')));
+  // These events develop in the simulation after entry. Keep all other scenes at the first navigable frame.
+  const seconds = ({'10':10,'14':8.5,'15':1})[scene.id] || 1/30;
+  const state = await page.evaluate(seconds => {
+    const {Boat,Weather,Cam,Waves,Whales,Birds,S} = GAME;
+    GAME.warm(seconds);
+    GAME.render();
+    const canvas = document.querySelector('#c'), gl = canvas.getContext('webgl2');
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      ship:Boat.ship.name, camera:Cam.mode, specialCamera:Cam.encounter, undersea:document.querySelector('#temple-look').getAttribute('aria-pressed')==='true',
+      hour:Weather.hour, simTime:S.simT, elapsedAfterEntry:seconds, sailedMetres:S.dist, speed:Boat.u, weather:Weather.ovr, weatherName:document.querySelector('#weather-mode').selectedOptions[0]?.textContent,
+      wind:Weather.cur.wind, rain:Weather.cur.rain, fog:Weather.cur.fogA, swell:Waves.Hs, rainbow:Weather.cur.rainbow, bioluminescence:Weather.cur.bio,
+      whales:Whales.list.length, breathAge:Whales.list.find(w=>w.pass)?.breath?.age ?? null, birds:Birds.list.length, crossingBirds:Birds.list.filter(b=>b.pass).length, width:canvas.width, height:canvas.height,
+      renderer:debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      glError:gl.getError(), contextLost:gl.isContextLost(), error:document.querySelector('#err').textContent
+    };
+  }, seconds);
+  assert.equal(state.error.trim(), ''); assert.equal(state.glError, 0); assert.equal(state.contextLost, false);
+  assert.ok(Number.isFinite(state.hour) && Number.isFinite(state.swell));
+  if (scene.ship !== '—') assert.equal(state.ship, scene.ship, '船型 ' + scene.id);
+  assert.equal(state.undersea, scene.camera === '水下潜望', '潜望 ' + scene.id);
+  if (scene.id === '15') assert.ok(state.breathAge > 0 && state.breathAge < 5, '鲸息时段');
+  if (scene.id === '16') assert.ok(state.crossingBirds > 0, '掠帆鸟群');
+  const frame = await page.screenshot({path:path.join(dir,scene.id+'.png')});
+  assert.equal(frame.readUInt32BE(16),viewport.width); assert.equal(frame.readUInt32BE(20),viewport.height);
+  return {id:scene.id, title:scene.title, ...state, sha256:sha(frame)};
+}
+
+// Decode the actual PNG independently. A compressed image containing a blank render is still a PNG.
+async function inspectImages(browser, scenes, frames, dir) {
+  const page = await browser.newPage();
+  try {
+    for (const [i, scene] of scenes.entries()) {
+      const [reference, actual] = await Promise.all([fs.readFile(path.join(targets,scene.src)),fs.readFile(path.join(dir,scene.id+'.png'))]);
+      const sample = await page.evaluate(async urls => {
+        const canvas = document.createElement('canvas'); canvas.width=32; canvas.height=18;
+        const ctx = canvas.getContext('2d',{willReadFrequently:true});
+        const pixels = [];
+        for (const url of urls) {
+          const image = new Image(); image.src=url; await image.decode();
+          ctx.drawImage(image,0,0,32,18);
+          pixels.push(ctx.getImageData(0,0,32,18).data);
+        }
+        const [expected,actual] = pixels;
+        let low=255, high=0, difference=0;
+        for(let i=0;i<actual.length;i+=4) {
+          const light=.2126*actual[i]+.7152*actual[i+1]+.0722*actual[i+2];
+          low=Math.min(low,light); high=Math.max(high,light);
+          for(let c=0;c<3;c++) difference+=Math.abs(expected[i+c]-actual[i+c]);
+        }
+        return {low:+low.toFixed(1),high:+high.toFixed(1),rgbMAE:+(difference/(32*18*3)).toFixed(1)};
+      },[reference,actual].map(bytes=>'data:image/png;base64,'+bytes.toString('base64')));
+      assert.ok(sample.high-sample.low>3,'截图缺少明暗变化 '+scene.id);
+      assert.notEqual(frames[i].sha256,sha(reference),'场景实机图与概念图字节相同');
+      Object.assign(frames[i],{targetSha256:sha(reference),sample});
+    }
+  } finally { await page.close(); }
+}
+
+function runtimeCamera(frame) {
+  if (frame.undersea) return '水下潜望';
+  if (frame.specialCamera) return '遭遇远景';
+  return ['追随','远景','甲板'][frame.camera] || '自由镜头';
+}
+
+function reviewHTML(scenes, report) {
+  function figure(src, label, title) {
+    return `<figure>
+      <figcaption>${label}</figcaption>
+      <a href="${escape(src)}" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="${escape(src)}" alt="${escape(title+' · '+label)}">
+      </a>
+    </figure>`;
+  }
+  const cards = scenes.map((scene, i) => {
+    const {id,title,place,weather,camera,focus,src} = scene;
+    const frame = report.frames[i];
+    return `<article id="s${id}">
+      <div class="scene-head">
+        <h2><b>${id}</b> ${escape(title)}</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=${id}" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>${escape(place)}　·　${escape(weather)}　·　目标镜头 ${escape(camera)}</p>
+      <div class="pair">${figure('../场景天气-第一批/'+src,'目标效果图',title)}${figure('frames/'+id+'.png','实机 WebGL 截图',title)}</div>
+      <p>${escape(focus)}</p>
+      <small>实机镜头 ${runtimeCamera(frame)}　·　船钟 ${formatHour(frame.hour)}　·　风速 ${frame.wind.toFixed(1)} m/s　·　浪高 ${frame.swell.toFixed(1)} m</small>
+    </article>`;
+  }).join('\n');
+  const nav = scenes.map(s => `<a href="#s${s.id}">${s.id}</a>`).join('');
+  return `<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>孤帆 · 实机画面对照</title>
+<style>
+  * { box-sizing: border-box } html { color-scheme:dark; scroll-behavior:smooth }
+  body { margin:0; background:#10191b; color:#eff0e7; font:16px/1.55 system-ui,sans-serif }
+  main { max-width:1600px; margin:auto; padding:2rem clamp(14px,3vw,50px) 5rem }
+  header { margin-bottom:2rem } h1 { font-size:clamp(1.8rem,4vw,3rem); margin:.2em 0 }
+  header p,article p,small { color:#c2cdc6 } a { color:#c3dbcc }
+  nav,.scene-head { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem }
+  nav { margin:1rem 0 } nav a,.sail { border:1px solid #456262; padding:.15em .6em; text-decoration:none }
+  article { scroll-margin-top:1rem; border-top:1px solid #415150; padding:1.15rem 0 2rem }
+  h2 { font-weight:550; margin:0 } h2 b { color:#c6ac7d; font:500 .78em ui-monospace,monospace }
+  .sail { margin-left:auto; font-size:.88rem } article p { margin:.35em 0 .75em }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px } figure { margin:0 }
+  figcaption,small { font-size:.85rem } figcaption { color:#cfd2c5 }
+  img { width:100%; height:auto; display:block; border:1px solid #344446 }
+  @media(max-width:660px) { .pair { grid-template-columns:1fr } main { padding-top:1rem } }
+</style>
+<main>
+  <header>
+    <h1>孤帆 · 实机画面对照</h1>
+    <p>第一批 20 个航行场景。点击图片可打开原图。实机由 ${escape(report.browser)} 以 ${viewport.width} × ${viewport.height} 横屏渲染。</p>
+    <nav aria-label="选择场景">${nav}</nav>
+    <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
+    <details><summary>调整前的灯岬基线</summary><p>原启航位置，午后 14:00，浮泊状态。
+      <a href="baseline/01.png">晴朗</a>　<a href="baseline/04.png">暴雨</a>　<a href="baseline/05.png">浓雾</a></p>
+    </details>
+  </header>
+  ${cards}
+</main>
+</html>`;
+}
+function formatHour(h) { const m=Math.floor(h*60)%1440; return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+
+async function overview(browser, scenes, dir, output) {
+  const page=await browser.newPage();
+  try {
+    const tiles=[];
+    for(const scene of scenes) {
+      const bytes=await fs.readFile(path.join(dir,scene.id+'.png'));
+      tiles.push({label:scene.id+'  '+scene.title,src:'data:image/png;base64,'+bytes.toString('base64')});
+    }
+    const jpeg=await page.evaluate(async tiles=>{
+      const width=320,height=180,caption=29,cols=Math.min(4,tiles.length);
+      const canvas=document.createElement('canvas');canvas.width=width*cols;canvas.height=(height+caption)*Math.ceil(tiles.length/cols);
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#132022';ctx.fillRect(0,0,canvas.width,canvas.height);
+      for(const [i,tile] of tiles.entries()){
+        const x=(i%cols)*width,y=Math.floor(i/cols)*(height+caption),image=new Image();image.src=tile.src;await image.decode();
+        ctx.drawImage(image,x,y,width,height);ctx.fillStyle='#e5e7dc';ctx.font='15px system-ui';ctx.fillText(tile.label,x+7,y+height+20);
+      }
+      return canvas.toDataURL('image/jpeg',.88).split(',')[1];
+    },tiles);
+    await fs.writeFile(output,Buffer.from(jpeg,'base64'));
+  } finally { await page.close(); }
+}
+
+async function main() {
+  const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+  const filename=path.join(root,'lone_sail_v2.html');
+  const html=await fs.readFile(filename);
+  const sceneData=await fs.readFile(path.join(targets,'scenes.js'),'utf8');
+  const scenes=JSON.parse(sceneData.trim().replace(/^window\.SCENES\s*=\s*/,'').replace(/;$/,''));
+  assert.deepEqual(scenes.map(s=>s.id),Array.from({length:20},(_,i)=>String(i+1).padStart(2,'0')));
+  await fs.mkdir(out,{recursive:true});
+  const pending=await fs.mkdtemp(path.join(out,'.capture-'));
+  const dir=path.join(pending,'frames'); await fs.mkdir(dir);
+  const draft=process.argv.find(arg=>arg==='--draft' || arg.startsWith('--draft='));
+  const customDir=process.argv.find(arg=>arg.startsWith('--dir='));
+  const server=await serveGame(html);
+  let browser;
+  try {
+    const channel=process.env.CHROME_CHANNEL || 'chrome';
+    browser=await chromium.launch({headless:true,channel,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+    const context=await browser.newContext({viewport,deviceScaleFactor:1});
+    context.setDefaultTimeout(30000); context.setDefaultNavigationTimeout(90000);
+    const errors=[];
+    context.on('page',page=>{
+      page.on('pageerror',e=>{console.error(page.url(),e.message);errors.push({url:page.url(),message:e.message});});
+      page.on('console',msg=>{ if(msg.type()==='error') errors.push({url:page.url(),message:msg.text()}); });
+    });
+    const report={gameSha256:sha(html),browser:channel+' '+browser.version(),platform:process.platform,viewport,deviceScaleFactor:1,capturedAt:new Date().toISOString(),checks:[],frames:[]};
+    if (draft) {
+      const requested=draft.includes('=') ? new Set(draft.slice(8).split(',')) : new Set(scenes.map(s=>s.id));
+      const chosen=scenes.filter(s=>requested.has(s.id));
+      assert.ok(chosen.length>0 && chosen.length===requested.size,'填入 01 至 20 的编号');
+      const dest=customDir?path.resolve(customDir.slice(6)):await fs.mkdtemp(path.join(os.tmpdir(),'lone-sail-draft-'));
+      await fs.mkdir(dest,{recursive:true});
+      console.log('候选截图目录',dest);
+      const page=await context.newPage();
+      for(const scene of chosen) {
+        const frame=await takeFrame(page,server.url,scene,dest);
+        assert.deepEqual(errors,[]);
+        report.frames.push(frame); console.log(scene.id,scene.title,frame.ship,formatHour(frame.hour));
+      }
+      await overview(browser,chosen,dest,path.join(dest,'实机总览.jpg'));
+      await fs.writeFile(path.join(dest,'capture.json'),JSON.stringify(report,null,2)+'\n');
+      return;
+    }
+    await checkControls(context,server.url,report.checks);
+    assert.deepEqual(errors,[]);
+    if(process.argv.includes('--check')) { console.log(report.checks.join('\n')); return; }
+    const page=await context.newPage();
+    for(const s of scenes) {
+      const frame=await takeFrame(page,server.url,s,dir);
+      assert.deepEqual(errors,[]);
+      report.frames.push(frame);
+      console.log(s.id,s.title,frame.ship,formatHour(frame.hour));
+    }
+    await context.close();
+    assert.equal(new Set(report.frames.map(f=>f.sha256)).size,20);
+    await inspectImages(browser,scenes,report.frames,dir);
+    report.checks.push('逐场验证船型、水下状态、WebGL 错误、非空画面和 20 个独立截图指纹。');
+    report.consoleErrors=errors;
+    report.captureMethod='从独立场景入口进入，隐藏 HUD。10 航行 10 秒，14 航行 8.5 秒，15 在呼气开始后的可见时段取样，其余推进一帧。';
+    report.measurement='32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。';
+    await overview(browser,scenes,dir,path.join(pending,'实机总览.jpg'));
+    await fs.writeFile(path.join(pending,'index.html'),reviewHTML(scenes,report));
+    await fs.writeFile(path.join(pending,'validation.json'),JSON.stringify(report,null,2)+'\n');
+    const review=await browser.newPage();
+    // Bundling uses relative sibling directories. Verify those links after installing the captures.
+    await fs.mkdir(path.join(out,'frames'),{recursive:true});
+    for(const s of scenes) await fs.rename(path.join(dir,s.id+'.png'),path.join(out,'frames',s.id+'.png'));
+    for(const file of ['index.html','validation.json','实机总览.jpg']) await fs.rename(path.join(pending,file),path.join(out,file));
+    await review.goto(pathToFileURL(path.join(out,'index.html')).href);
+    assert.equal(await review.locator('article').count(),20);
+    const launches=await review.locator('article .sail').evaluateAll(links=>links.map(l=>l.href));
+    assert.deepEqual(launches,scenes.map(s=>pathToFileURL(filename).href+'?scene='+s.id));
+    assert.equal(await review.getByRole('link',{name:'返回概念评图页'}).getAttribute('href'),'../场景天气-第一批/index.html');
+    const valid=await review.locator('article img').evaluateAll(async images=>{
+      await Promise.all(images.map(async image=>{image.loading='eager';await image.decode();}));
+      return images.every(image=>image.naturalWidth>0);
+    });
+    assert.ok(valid);
+    console.log('已核对 20 组共 40 张图片，可开启 '+path.join(out,'index.html'));
+  } finally {
+    if(browser) await browser.close();
+    await server.close();
+    await fs.rm(pending,{recursive:true,force:true});
+  }
+}
+main().catch(error=>{console.error(error);process.exitCode=1});
