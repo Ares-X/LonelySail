@@ -1061,13 +1061,15 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     float grit=bankNoise(q*36.+vec3(near,-curl,fold)*4.3);
     float farCloud=bankCloudShape(q*1.43+vec3(-6.1,8.3,2.4)+vec3(fold,-curl,near)*.86);
     float clump=.61*cloud+.27*near+.12*fold;
-    vec3 west=normalize(vec3(uCoastalBank.x-248.,170.,uCoastalBank.y+90.));
+    // The inner shelf catches light along two eroded breaks in the offshore front.
+    float inner=1.-smoothstep(735.,846.,length(uCoastalBank.xy));
+    vec3 west=normalize(vec3(uCoastalBank.x+mix(-248.,-172.,inner),170.,uCoastalBank.y+mix(90.,186.,inner)));
     float reach=uCoastalBank.w;
     vec3 east=normalize(vec3(uCoastalBank.x-mix(7.,230.,reach),mix(275.,258.,reach),uCoastalBank.y+mix(-97.,135.,reach)));
     vec3 wr=normalize(vec3(-west.z,0.,west.x)), er=normalize(vec3(-east.z,0.,east.x));
     vec2 w=vec2(dot(d,wr),dot(d,normalize(cross(wr,west))));
     vec2 e=vec2(dot(d,er),dot(d,normalize(cross(er,east))));
-    w=vec2(w.x/.103,(w.y-.55*w.x)/.037);
+    w=vec2(w.x/mix(.103,.089,inner),(w.y-mix(.55,-.41,inner)*w.x)/mix(.037,.043,inner));
     e=vec2(e.x/mix(.111,.141,reach),(e.y-mix(.63,.31,reach)*e.x)/mix(.046,.080,reach));
     float western=exp(-dot(w,w)), eastern=exp(-dot(e,e));
     float rift=max(.81*western,eastern);
@@ -1092,6 +1094,60 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     // narrow, deeply recessed opening lights the edges of only the nearest tufts.
     float lee=smoothstep(.10,.39,d.y)*(1.-smoothstep(.10,.32,dot(d,wr)));
     bed*=mix(.78,.52,lee);
+    // The opaque roof slopes down from the inland side. Its seams are finer
+    // where the offshore opening catches their recessed, wind-frayed edges.
+    float roof=(1.-smoothstep(-.76,.46,w.x+.32*(fold-.5)))*smoothstep(-1.2,.6,w.y);
+    bed*=1.-inner*roof*.33;
+    // Thin, wind-torn skin on the dark western shelf. Through gaps in its
+    // near surface, skylight reaches the more distant rolls from above.
+    float westMouth=western*smoothstep(-1.12,-.42,w.x);
+    float scudZone=inner*(1.-smoothstep(1.25,2.40,w.x))*(1.-smoothstep(.13,.59,westMouth))
+                  *smoothstep(.035,.19,d.y)*smoothstep(.79,.94,dot(d,west))*(1.-smoothstep(.007,.05,eastern));
+    if(scudZone>.002){
+      vec3 layer=origin+d*1090.;
+      vec3 p=vec3(dot(layer.xz,vec2(.77,-.638))*.014,
+                  layer.y*.017-.0039*dot(layer.xz,vec2(.77,-.638)),
+                  dot(layer.xz,vec2(.638,.77))*.014)
+             -vec3(uCloudOff.x,0.,uCloudOff.y)*1.24;
+      float core=bankCloudShape(p*.61+vec3(3.8,1.6,-1.1));
+      p+=(vec3(core,farCloud,near)-.5)*.84;
+      float elevation=w.y-.85*w.x;
+      float skyward=smoothstep(.17,2.11,elevation+.95*(core-.5));
+      float inland=1.-smoothstep(-2.20,-1.02,w.x+.61*(fold-.5));
+      vec2 edgeRay=vec2(w.x-1.08,elevation-1.55)+vec2(near-.48,core-.54)*1.83;
+      float lighting=.72*skyward*inland+1.20*exp(-dot(edgeRay,edgeRay*vec2(3.30,.66)));
+      vec3 march=.30*vec3(dot(d.xz,vec2(.77,-.638)),1.13*d.y-.26*dot(d.xz,vec2(.77,-.638)),.93*dot(d.xz,vec2(.638,.77)));
+      float trans=1.,scatter=0.;
+      for(int layerIndex=0;layerIndex<5;layerIndex++){
+        vec3 cell=p*2.18+vec3(2.1,-1.8,3.7);
+        float dome=bankNoise(cell);
+        vec3 erosion=cell*2.67+vec3(dome,fold,core)*1.43;
+        float ripple=bankNoise(erosion);
+        float fray=bankNoise(erosion*3.46+vec3(ripple,near,dome)*1.86);
+        // Interlocking lobes carry a soft self-shadow. Erosion distorts
+        // their outer skin before the layers are integrated front to back.
+        vec3 crest=cell*.91+vec3(.65*core,.87*ripple,.79*dome);
+        vec3 outer=fract(crest+.5)-.5,innerRoll=fract(crest)-.5;
+        float da=dot(outer,outer),db=dot(innerRoll,innerRoll);
+        vec3 normal=mix(innerRoll,outer,smoothstep(-.06,.06,db-da));
+        float billow=1.-smoothstep(.23,.58,sqrt(min(da,db))+.11*(fray-.5));
+        float density=.44*dome+.20*ripple+.14*fray+.22*billow+.43*(core-.5);
+        float thickness=.67*smoothstep(.41,.58,density);
+        float lightPath=bankNoise(cell+vec3(.18,.41,-.19));
+        float erosionLight=bankNoise(erosion+vec3(.32,.46,-.12));
+        normal*=1.-smoothstep(vec3(.32),vec3(.49),abs(normal));
+        float downlight=dot(normal,vec3(-.34,.80,-.47));
+        float slope=clamp(.30+1.84*(dome-lightPath)+.81*(ripple-erosionLight)+.51*(fray-.50)+.68*downlight,.0,1.32);
+        float diffuse=.191+lighting*(.085+1.41*slope*slope);
+        scatter+=trans*thickness*diffuse;
+        trans*=1.-thickness;
+        p+=march;
+      }
+      float veil=.063*(1.-smoothstep(-.95,-.25,w.x))*(.18+.82*skyward);
+      vec3 ash=uFogCol*(veil+scatter+trans*(.183+lighting*1.76));
+      bed=mix(bed,ash,scudZone*.88);
+    }
+    vec3 unlit=bed;
     bed+=silver*rift*(.055+aperture*(.19+4.10*skylight*skylight)
                     +1.89*scallop*turrets);
     float thin=smoothstep(.20,.76,.48-farDepth+aperture*.67+rim*.24);
@@ -1122,6 +1178,62 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
       bed=mix(bed,lining,curtain)+silver*rift*lip*flicker*.81;
       // Uncovered filaments remain optically bright as ragged rolls pass across them.
       bed+=silver*eastern*(.94*(1.-mass)+lip*(.87+5.24*flicker));
+      if(inner>.0){
+        // Two drifting cloud banks overlap in front of the light. The narrow
+        // gaps show silver when their thinner lips face the open water.
+        vec3 swirled=scud*2.71+vec3(fold,front,curlFront)*2.7;
+        float fleece=bankCloudShape(swirled+vec3(3.1,-6.0,1.2));
+        float tooth=bankNoise(swirled*7.3+vec3(2.2*spall,1.2*fleece,fold));
+        float leeLobe=3.8*(near-.5)+2.5*(farCloud-.5)+1.08*(fold-.5);
+        float rag=1.6*(fleece-.5)+.42*(tooth-.5);
+        // Gaps between two uneven cloud walls taper independently. Extra
+        // optical depth on either side shadows the light behind each opening.
+        float westAxis=w.y+.75*leeLobe+rag;
+        float westDepth=abs(westAxis)-.12;
+        float westLight=exp(-1.9*w.x*w.x-3.1*max(westDepth,0.));
+        float rivulet=e.y+1.10*(front-.49)+.57*leeLobe+1.17*(fleece-.5)+.36*(tooth-.5);
+        float eastLight=exp(-.95*e.x*e.x-2.7*abs(rivulet));
+        float cap=smoothstep(.34,.64,.55*farCloud+.27*fold+.18*spall);
+        float ruffle=smoothstep(.29,.7,.43*front+.32*fleece+.25*spall);
+        float westLip=exp(-5.3*w.x*w.x-12.*abs(westAxis-.10));
+        float silverEdge=exp(-2.3*e.x*e.x-14.*abs(rivulet+.09));
+        float leeFork=exp(-3.1*(e.x+.28)*(e.x+.28)-13.*abs(rivulet-.48+.37*e.x+1.35*(spall-.5)));
+        float westScatter=exp(-1.51*(w.x-.43)*(w.x-.43)-.91*(westAxis+.18)*(westAxis+.18));
+        vec2 wa=w+vec2(.56*(farCloud-.51)+.29*(spall-.49),.75*(fleece-.49)) - vec2(-.03,.07);
+        float throat=exp(-12.*dot(wa,wa));
+        vec2 ea=e+vec2(.42*(front-.49),1.20*(fleece-.50)+.40*(tooth-.50));
+        vec2 ridgeA=ea-vec2(-.09,.26),ridgeB=ea-vec2(.30,-.32);
+        float breaks=exp(-dot(ridgeA,ridgeA*vec2(13.,5.)))+.81*exp(-dot(ridgeB,ridgeB*vec2(27.,12.)));
+        float upwind=smoothstep(.01,.62,-w.x+.49*w.y+.83*(farCloud-.49)+.42*(fold-.5));
+        vec3 lit=unlit
+            +silver*((1.-.79*upwind)*(western*(.02+.17*ruffle)+westScatter*(.18+1.85*cap*cap)+westLight*(.22+5.6*cap)*(.24+.79*ruffle)
+                    +westLip*(.6+5.5*cap)*(.41+.57*ruffle)+throat*(.79+5.0*ruffle))
+                    +eastern*(.52+.85*(1.-cap)+1.04*ruffle)+eastLight*(.62+15.*cap*cap)+breaks*(1.2+6.7*ruffle)*(.27+cap)
+                    +(silverEdge+.72*leeFork)*(.89+33.*ruffle*ruffle));
+        // The leading edge of the lower cloud catches the light through
+        // the rift. Its two fine margins shift with the intervening scud.
+        float slip=e.x+.037*(front-.5);
+        float bend=.062*(1.-smoothstep(0.,.085,abs(slip-.207)))
+                  -.075*(1.-smoothstep(0.,.048,abs(slip-.296)));
+        float run=e.y-1.22*slip+.89+bend+.13*(fleece-.5)+.059*(tooth-.5);
+        float span=1.-smoothstep(.123,.273,abs(slip-.231));
+        float lipDepth=abs(run);
+        float filament=exp(-lipDepth*41.)+.039*exp(-lipDepth*8.);
+        float branch=exp(-37.*abs(run-.19+.82*(slip-.25)+.23*(fold-.5)))
+                    *exp(-pow(abs((slip-.126)/.133),2.));
+        float hole=exp(-pow(abs((e.x-.025)/.175),2.)-pow(abs((e.y+.010+.54*(fleece-.5))/.32),2.));
+        float shade=smoothstep(.048,.22,lipDepth)*exp(-1.6*(e.x-.34)*(e.x-.34)-1.35*(e.y+.39)*(e.y+.39));
+        lit=mix(lit,unlit+.35*silver,.68*shade*(.57+.57*ruffle));
+        lit+=silver*(span*(118.*filament+15.*branch)*(.53+1.5*cap)*(1.+1.3*uFlash)
+                    +hole*(13.+18.*ruffle)*(.46+.77*(1.-mass)));
+        // At the western end of this gap, unlit scud passes in front of
+        // the light. Broken edges show through as the cloud turns in the wind.
+        vec2 leeCloud=vec2((e.x+.59)/.35,(e.y-.75)/.98);
+        float shadeLobe=exp(-dot(leeCloud,leeCloud))*(.50+.48*mass);
+        vec3 shadowed=unlit+silver*(.14+.58*fleece+.54*ruffle*(1.-mass));
+        lit=mix(lit,shadowed,shadeLobe);
+        bed=mix(bed,lit,inner*smoothstep(.007,.09,rift));
+      }
     }
     vec3 softDeck=uFogCol*mix(.70,.29,smoothstep(.36,.67,clump))
         +silver*eastern*(.29+1.58*(1.-smoothstep(.34,.60,farCloud)));
@@ -2592,7 +2704,7 @@ void main(){
 `;
 const SLEEPER_MEDIUM = VEIL_AIR + `
 // x = opacity; y = source radiance relative to uMist; z = extinction-weighted ray distance.
-vec3 sleeperSpindrift(vec3 ro,vec3 rd,float start,float end,vec2 wind,float time) {
+vec3 sleeperSpindrift(vec3 ro,vec3 rd,float start,float end,vec2 wind,float time,float nearReef) {
   vec2 span=veilInterval(ro,rd,vec3(-1.38,-.009,-1.02),vec3(1.46,.139,1.05));
   float a=max(start,span.x), b=min(end,span.y);
   if(b<=a) return vec3(0.);
@@ -2627,6 +2739,31 @@ vec3 sleeperSpindrift(vec3 ro,vec3 rd,float start,float end,vec2 wind,float time
                *smoothstep(.40,.76,torn);
     float dm=depth*(.18+.82*spray+.46*crest)*(.82+.35*swell);
     float silver=.71+.37*smoothstep(-.48,.74,m.y)+.40*crest;
+    if(nearReef>.001){
+      // When a swell breaks, the crest blows into a brief fan of drops. The
+      // foot stays at the reef while the finest droplets outrun the foam.
+      float burst=smoothstep(.28,.87,swell);
+      vec2 plume=vec2(dot(p.xz-foot,tangent),p.y+.016*sin(14.*p.x-3.1*k));
+      vec3 shred=vec3(plume.x*52.-time*.24,(plume.y-.51*plume.x)*86.-time*.37,
+                     dot(p.xz-foot,radial)*36.+k);
+      float wisps=veilNoise(shred+vec3(1.4*curl,1.8*torn,-1.6*curl));
+      float droplets=veilNoise(2.4*shred+vec3(wisps*2.,k,2.4*torn));
+      float sprayTip=smoothstep(.38,.79,.55*wisps+.45*droplets)
+                    *smoothstep(-.4,.60,m.y+1.15*(curl-.5));
+      // A breaker has a narrow jet at its foot, and a broader fan where
+      // the wind tears it apart. The finest drops catch light high in the fan.
+      float heightInFan=clamp(p.y/(2.*height+.013),0.,1.);
+      float along=dot(p.xz-foot,tangent)-(.22+.18*curl)*p.y;
+      float fanWidth=.042+.094*heightInFan;
+      float spread=(along+.026*(wisps-.5))/fanWidth;
+      float jet=exp(-2.2*spread*spread)*(1.-smoothstep(.62,.98,heightInFan+.20*(.5-wisps)));
+      float grains=veilNoise(shred*4.7+vec3(3.1*droplets,-1.3*torn,k));
+      float atomized=smoothstep(.43,.74,.48*droplets+.52*grains);
+      dm+=nearReef*depth*burst*jet*(2.6+4.2*wisps);
+      silver+=nearReef*burst*jet*(1.9+7.8*atomized)*(.51+.78*heightInFan);
+      dm*=1.+nearReef*burst*.90*sprayTip;
+      silver+=nearReef*burst*sprayTip*1.2*crest;
+    }
     sum+=dm*vec3(1.,silver,mid);
   }
   if(sum.x<=.0001) return vec3(0.);
@@ -2646,6 +2783,66 @@ float saltMist(vec3 p) {
   float fray=veilNoise(q*6.13+vec3(-skin*2.,core*1.7,roll));
   return .51*core+.31*skin+.18*fray;
 }
+// Wind shear turns the tops of the billows over their slower bases. The
+// projected thickness, transmitted light and underside shade share one field.
+vec2 sleeperRoll(vec3 p,float field,float time){
+  float down=p.x+.13*p.z;
+  vec3 flow=vec3(3.65*down-.033*time,4.1*p.z+.023*time,5.8*(p.y-.18*down)-.042*time);
+  float eddy=veilNoise(flow+vec3(2.6,5.1,-2.3));
+  float swing=.029*sin(3.4*down+.42*p.z-.042*time)+.22*(eddy-.5);
+  float slope=p.y-.23*down+.11*down*down-swing-.21*(field-.50);
+  float bow=.115*sin(3.1*down+.051*time)+.065*sin(7.7*down-.25*time);
+  // Air follows the outer hanging arms, lifts around the near shoulder,
+  // then loses height as it spills into the hollow on the far side.
+  float lift=.082+.077*exp(-pow(abs((down+.58)/.22),2.))+.060*exp(-pow(abs((down+.11)/.23),2.));
+  float shoulderLee=.084*exp(-pow(abs((down-.09)/.39),2.))-lift;
+  vec2 upper=vec2((slope-.392+shoulderLee-.024*sin(3.*down+.04*time))/.106,
+                  (p.z-.43-bow)/.32);
+  vec2 lower=vec2((slope-.232+.025*cos(3.85*down))/.12,
+                  (p.z-.64+.7*bow)/.37);
+  // The shear tears the condensate into ribbons several metres thick. Its
+  // transverse displacement is shared by the dense core and the sunlit lip.
+  vec3 thread=vec3(12.*down+.61*p.z,29.*slope,9.2*p.z)
+              +vec3(.86*eddy,1.9*field,-.8*eddy)-vec3(.104,.033,.070)*time;
+  float fray=veilNoise(thread);
+  float lint=veilNoise(thread*2.05+vec3(1.5*fray,-.84*eddy,1.42*field));
+  float billow=.58*eddy+.31*fray+.11*lint;
+  float top=max(0.,1.-dot(upper,upper)+1.64*(billow-.50));
+  float low=max(0.,1.-dot(lower,lower)+1.05*(billow-.48));
+  vec2 rayUp=upper+vec2(1.,-.18);
+  vec2 rayLow=lower+vec2(.86,-.17);
+  float shade=top*max(0.,1.-dot(rayUp,rayUp))+.65*low*max(0.,1.-dot(rayLow,rayLow));
+  float diffuse=exp(-2.7*shade);
+  float crown=smoothstep(-.26,1.1,upper.x+.44*(fray-.46));
+  float rim=smoothstep(.13,.82,fray+.43*(lint-.49));
+  float tuft=smoothstep(.22,.70,.57*field+.24*fray+.19*lint);
+  float heel=exp(-pow(abs((p.z-.66+.13*p.x)/.44),2.))*(1.-smoothstep(.01,.31,p.y-.12*down+.115*(fray-.48)));
+  // The forelimb shelters a strip of air from blown water
+  // near the skin. Higher spray can still cross in front of the shoulder.
+  vec3 foreLee=vec3((p.x-.045-.065*p.z)/.275,(p.y+.31*p.z-.685)/.24,(p.z-.57)/.52);
+  float shelter=exp(-dot(foreLee,foreLee));
+  float leeDepth=(down+.049)/.45;
+  float hollow=exp(-leeDepth*leeDepth)*smoothstep(.25,.53,p.y+.13*max(0.,p.z-.22)+.24*(.52-field));
+  float density=(3.5*top*top+3.8*low*low+3.3*heel)*(.078+1.23*tuft)*(1.-.94*hollow);
+  // The low sun exposes the top of each roll while its undercut stays dark.
+  float right=smoothstep(-.18,.74,down);
+  float light=.20+.32*eddy+.21*tuft+(.29+.74*crown*rim+.21*right)*diffuse+.46*right;
+  float western=exp(-pow(abs((down+.65)/.40),2.))*(1.-smoothstep(.29,.51,p.y));
+  light+=.38*right*crown*diffuse*rim+.20*lint*diffuse*tuft+western*(.17+.52*rim)*(.25+.75*diffuse);
+  // The high opening behind the scapula only illuminates air with a
+  // clear path past the head. A broad source leaves a soft penumbra in
+  // the descending spray; the tips of the lit eddies can cross it.
+  vec3 shadowCoord=(p-vec3(-.34,.81,.12))/vec3(.31,.32,.42);
+  vec3 skyRay=vec3(.35,.67,-.66)/vec3(.31,.32,.42);
+  float toBrow=clamp(-dot(shadowCoord,skyRay)/dot(skyRay,skyRay),0.,.95);
+  vec3 miss=shadowCoord+skyRay*toBrow;
+  float penumbra=(1.-smoothstep(.57,1.58,dot(miss,miss)))*smoothstep(.03,.25,toBrow);
+  light*=1.-.51*penumbra*(1.-.23*rim*crown);
+  density*=(1.-.23*penumbra*(1.-tuft))*(1.-.50*shelter);
+  light*=1.-.21*shelter;
+  return vec2(density,light);
+}
+
 void main(){
   vec3 ro=uLocalEye,dir=normalize(vBound-ro);
   vec2 air=veilInterval(ro,dir,veilMin,veilMax);
@@ -2666,6 +2863,7 @@ void main(){
   float optical=0.,moment=0.,scatterLight=0.;
   float localBody=(1.-smoothstep(695.,900.,length(ro.xz)*uScale))*(1.-uFogReach);
   vec3 highMist=vec3(0.); // optical mass, incident light, first moment
+  float bankThrough=1.,bankLight=0.,bankDepth=0.;
   for(int j=0;j<12;j++){
     float at=air.x+(float(j)+.5)*stride;
     vec3 p=ro+dir*at;
@@ -2688,16 +2886,15 @@ void main(){
     float lip=shelf*smoothstep(.36,.77,.66*field+.34*fibres);
     scatterLight+=dm*(.37+.64*fibres+.43*field-.32*lee+.94*lip);
     optical+=dm; moment+=dm*at;
-    // A crest of advecting sea fog passes in front of the arms and flank.
-    // Intersect the whole volume so a foreground arm can still break through it.
-    if(localBody>.01 && p.y<.62 && p.z>.10){
-      float crest=.245+.10*p.x+.084*sin(3.3*p.x+1.7*p.z-uT*.095)
-                 +.060*sin(5.5*p.z+uT*.069)+.30*(field-.5);
-      float layer=(p.y-crest)/.128;
-      float across=(p.z-.57+.125*p.x+.11*sin(3.3*p.x-uT*.073))/.38;
-      float shred=smoothstep(.26,.74,.56*field+.44*fibres);
-      float mass=stride*localBody*edge*exp(-layer*layer-across*across)*(.22+.95*shred)*4.9;
-      highMist+=mass*vec3(1.,.73+.36*fibres+.20*field,at);
+    // The seawind lifts two rolls off the bank. Their cores travel along the
+    // swell, while shallower wisps blow through the gaps on the near side.
+    if(localBody>.001 && p.y<.85){
+      vec2 roll=sleeperRoll(p,field,uT);
+      float mass=stride*edge*localBody*roll.x;
+      float through=exp(-mass);
+      bankLight+=bankThrough*(1.-through)*roll.y;
+      bankDepth+=bankThrough*(1.-through)*at;
+      bankThrough*=through;
     }
     if(p.y>.54 && p.y<1.24){
       // Air crosses the brow at a different depth from the wisps that wrap the
@@ -2716,8 +2913,23 @@ void main(){
       float eddy=veilNoise(braid+vec3(field*1.8,-1.5*field,fibres*.9));
       float filigree=veilNoise(braid*2.41+vec3(2.*eddy,field,0.));
       float thread=smoothstep(.32,.68,.51*eddy+.31*field+.18*filigree);
-      float amount=stride*edge*thread*(.97*face+1.61*crownHaze+1.53*pinion);
-      highMist+=amount*vec3(1.,.69+.65*filigree+.39*eddy,at);
+      // The open lee beneath the brow stays in shadow. Behind the ear a
+      // receding skein crosses the nape and scatters the cloud opening.
+      float nearBrow=smoothstep(.17,.42,p.z)*(1.-smoothstep(-.21,-.04,p.x));
+      float slip=p.y-.746-.12*p.x+.21*(p.z-.36)+.035*sin(3.*p.x-.039*uT);
+      vec3 pocket=vec3((p.x+.055)/.177,(p.z-.39)/.32,
+                       (slip-.20*(field-.5)-.035*(filigree-.5))/.097);
+      float nape=exp(-dot(pocket,pocket));
+      float amount=stride*edge*thread*(.97*face*(1.-.86*localBody*nearBrow)
+         +1.61*crownHaze*(1.-.67*localBody*nearBrow)+1.53*pinion);
+      // A window in front of the collar exposes the weighted shoulder and
+      // cheeks; the higher skein still crosses behind the skull.
+      float leeWindow=exp(-pow(abs((p.x+.08)/.32),2.))*smoothstep(.13,.35,p.z)
+                         *(1.-smoothstep(.72,.89,p.y+.18*(field-.5)));
+      amount*=1.-.69*localBody*leeWindow;
+      float leeScud=stride*edge*localBody*nape*(.73+4.4*thread);
+      highMist+=amount*vec3(1.,.69+.65*filigree+.39*eddy,at)
+               +leeScud*vec3(1.,.30+.66*eddy+.39*filigree,at);
     }
   }
   float strength=uWeather*uPassFade*(1.-.68*uFogReach);
@@ -2807,7 +3019,27 @@ void main(){
     depth=(depth*alpha*(1.-cover)+highMist.z/highMist.x*cover)/combined;
     alpha=combined;
   }
-  vec3 spray=sleeperSpindrift(ro,dir,air.x,end,uDrift,uT);
+  float bankCover=(1.-bankThrough)*strength;
+  if(bankCover>.001){
+    vec3 source=mix(uMist*vec3(.67,.71,.71),uOverhead,.14)*(bankLight/(1.-bankThrough));
+    // At the optically visible depth, wind combs the exposed cloud edge
+    // into fine streamers. They advect with the cloud and cross the arms.
+    vec3 cloudPoint=ro+dir*(bankDepth/(1.-bankThrough));
+    float lift=cloudPoint.y-.43*cloudPoint.x+.07*cloudPoint.z;
+    vec3 filament=vec3(49.*cloudPoint.x+9.8*cloudPoint.z,97.*lift,41.*cloudPoint.z)
+                 -vec3(.23,-.045,.16)*uT;
+    float curl=veilNoise(filament*.195);
+    filament+=vec3(curl,3.9*curl-.71*sin(4.3*cloudPoint.x),-.7*curl);
+    float fibre=veilNoise(filament);
+    float droplets=veilNoise(filament*3.1+vec3(1.8*fibre,curl,1.6*fibre));
+    float skin=smoothstep(.10,.53,bankCover)*(1.-smoothstep(.79,.99,bankCover));
+    source*=1.+skin*(.45*(fibre-.5)+.24*(droplets-.5));
+    rgb=mix(rgb,source+vec3(.12,.15,.16)*uFlash,bankCover);
+    float combined=alpha*(1.-bankCover)+bankCover;
+    depth=(depth*alpha*(1.-bankCover)+bankDepth*strength)/combined;
+    alpha=combined;
+  }
+  vec3 spray=sleeperSpindrift(ro,dir,air.x,end,uDrift,uT,localBody);
   float sprayAlpha=spray.x*strength;
   if(sprayAlpha>.001){
     vec3 source=(uMist*vec3(.91,.96,1.04)+vec3(.13,.16,.19)*uFlash)*spray.y;
@@ -2873,7 +3105,7 @@ float slCurve(vec3 p,vec3 a,vec3 b,vec3 c,vec3 e,float ra,float rb) {
   return length(v)-mix(ra,rb,smoothstep(.04,1.,t));
 }
 // Both the distance query and the hit-point chart visit these same curves.
-struct slArmSample { float distance; float arc; vec3 along; float ventral; };
+struct slArmSample { float distance; float arc; vec3 along; float ventral; vec3 radial; };
 float slArmArc(vec3 u,vec3 v,vec3 w,float t) {
   // Integrate the cubic speed twice on [0,t] (two-point Gaussian quadrature).
   float a=t*.2113249,b=t*.7886751;
@@ -2905,54 +3137,56 @@ float slFeeler(inout slArmSample best,vec3 p,vec3 a,vec3 b,vec3 c,vec3 e,
     best.distance=sd;
     if(chart){
       best.arc=arcBase+slArmArc(u,dv,ddv,t);
+      best.radial=v-tangent*axial;
       best.along=tangent;best.ventral=1.-smoothstep(-.63,.41,belly);
     }
   }
   return nextArc;
 }
 slArmSample slArms(vec3 p,float time,bool chart) {
-  slArmSample arm=slArmSample(2.,0.,vec3(0.,-1.,0.),0.);
+  slArmSample arm=slArmSample(2.,0.,vec3(0.,-1.,0.),0.,vec3(0.));
   float sway=.009*sin(time*.073),arc;
-  // Observer-facing arm and its return into the spray.
-  arc=slFeeler(arm,p,vec3(-.405,.666,.312),vec3(-.369,.524,.419),
-      vec3(-.397,.393,.440),vec3(-.456,.325,.414),.048,.032,.08,0.,chart);
-  slFeeler(arm,p,vec3(-.456,.325,.414),vec3(-.518,.253,.401),
-      vec3(-.567,.150,.412),vec3(-.650+sway,.141,.375),.032,.004,1.56,arc,chart);
-  // A second arm passes behind it and turns its tip seaward.
-  arc=slFeeler(arm,p,vec3(-.494,.656,.287),vec3(-.474,.531,.330),
-      vec3(-.571,.444,.408),vec3(-.608,.388,.403),.046,.030,2.89,0.,chart);
-  slFeeler(arm,p,vec3(-.608,.388,.403),vec3(-.643,.322,.403),
-      vec3(-.675,.221,.359),vec3(-.625,.218,.336),.030,.004,4.37,arc,chart);
-  // The shorter rear arm is half covered by the near cheek.
-  slFeeler(arm,p,vec3(-.363,.652,.242),vec3(-.282,.568,.349),
-      vec3(-.249,.433,.329),vec3(-.333,.288,.207),.044,.015,2.22,0.,chart);
-  // The thin outer arm rolls over in the gap beside the face.
-  arc=slFeeler(arm,p,vec3(-.536,.636,.240),vec3(-.567,.500,.279),
-      vec3(-.726,.503,.289),vec3(-.777,.407,.299),.030,.012,4.23,0.,chart);
-  slFeeler(arm,p,vec3(-.777,.407,.299),vec3(-.802,.354,.303),
-      vec3(-.783,.314,.295),vec3(-.752,.340,.281),.012,.0021,5.71,arc,chart);
-  // Two partly buried, more distant cords.
-  slFeeler(arm,p,vec3(-.533,.623,.182),vec3(-.592,.515,.155),
-      vec3(-.792,.438,.246),vec3(-.847,.306,.222),.024,.0032,1.42,0.,chart);
-  slFeeler(arm,p,vec3(-.465,.590,.139),vec3(-.365,.492,.154),
-      vec3(-.478,.330,.287),vec3(-.547,.353,.277),.033,.004,4.32,0.,chart);
-  // A narrow fray lifted from the outside edge of the main fan.
-  slFeeler(arm,p,vec3(-.529,.510,.325),vec3(-.603,.483,.359),
-      vec3(-.735,.358,.395),vec3(-.695,.310,.381),.013,.0025,.45,0.,chart);
-  // Two tapered pieces peel from the loaded arm's trailing edge. Unlike
-  // the main axial folds, their free ends fall almost straight down.
-  slFeeler(arm,p,vec3(-.546,.478,.364),vec3(-.563,.459,.371),
-    vec3(-.567,.425,.375),vec3(-.584,.406,.373),.0080,.0014,.61,0.,chart);
-  slFeeler(arm,p,vec3(-.652,.484,.278),vec3(-.673,.466,.282),
-    vec3(-.665,.446,.285),vec3(-.680,.434,.279),.0055,.0011,1.94,0.,chart);
+  // The foremost arm bows towards the observer, then rolls back into the water.
+  arc=slFeeler(arm,p,vec3(-.436,.653,.350),vec3(-.409,.551,.426),
+      vec3(-.429,.450,.468),vec3(-.429,.397,.451),.037,.026,.36,0.,chart);
+  slFeeler(arm,p,vec3(-.429,.397,.451),vec3(-.429,.302,.421),
+      vec3(-.394,.210,.427),vec3(-.458+sway,.171,.358),.026,.012,1.84,arc,chart);
+  // Its left neighbour crosses the deeper oblique arm. The two never share a centreline.
+  arc=slFeeler(arm,p,vec3(-.494,.662,.307),vec3(-.483,.583,.353),
+      vec3(-.527,.463,.426),vec3(-.569,.424,.374),.04,.027,2.45,0.,chart);
+  slFeeler(arm,p,vec3(-.569,.424,.374),vec3(-.600,.395,.335),
+      vec3(-.582,.313,.300),vec3(-.636,.237,.246),.027,.01,3.93,arc,chart);
+  // Shorter cheek arm turned almost edge-on in front of the rear curtain.
+  arc=slFeeler(arm,p,vec3(-.407,.656,.321),vec3(-.356,.574,.398),
+      vec3(-.363,.519,.375),vec3(-.377,.434,.297),.029,.018,4.1,0.,chart);
+  slFeeler(arm,p,vec3(-.377,.434,.297),vec3(-.387,.369,.237),
+      vec3(-.424,.328,.197),vec3(-.395,.270,.145),.018,.0035,5.58,arc,chart);
+  // The exposed outer filament falls in a hook, well behind the thick arm.
+  arc=slFeeler(arm,p,vec3(-.520,.651,.246),vec3(-.530,.567,.242),
+      vec3(-.639,.527,.278),vec3(-.680,.484,.288),.021,.012,2.8,0.,chart);
+  slFeeler(arm,p,vec3(-.680,.484,.288),vec3(-.722,.439,.298),
+      vec3(-.727,.376,.251),vec3(-.713,.373,.240),.012,.0016,4.28,arc,chart);
+  // The rear skirt runs diagonally from the roots into the low spray.
+  slFeeler(arm,p,vec3(-.496,.677,.185),vec3(-.400,.459,.260),
+      vec3(-.586,.345,.359),vec3(-.617,.229,.283),.032,.013,2.07,0.,chart);
+  // The outer lip of the receding cheek turns behind the slender third arm.
+  slFeeler(arm,p,vec3(-.404,.690,.236),vec3(-.268,.573,.344),
+      vec3(-.256,.485,.208),vec3(-.377,.386,.149),.029,.004,4.72,0.,chart);
+  // A lighter cord and two torn slips in the negative space below the snout.
+  slFeeler(arm,p,vec3(-.561,.609,.206),vec3(-.576,.526,.211),
+      vec3(-.703,.398,.303),vec3(-.704,.335,.232),.016,.0037,1.12,0.,chart);
+  slFeeler(arm,p,vec3(-.584,.535,.278),vec3(-.632,.503,.293),
+      vec3(-.643,.458,.317),vec3(-.644,.449,.290),.0062,.0013,.87,0.,chart);
+  slFeeler(arm,p,vec3(-.558,.460,.359),vec3(-.566,.436,.372),
+      vec3(-.588,.398,.349),vec3(-.589,.386,.332),.0065,.0014,2.43,0.,chart);
   return arm;
 }
-float slShaftFrame(vec3 posedPoint,float time,out float arc,out vec3 along,out float innerFace) {
-  arc=0.;along=vec3(0.,-1.,0.);innerFace=0.;
+float slShaftFrame(vec3 posedPoint,float time,out float arc,out vec3 along,out float innerFace,out vec3 radial) {
+  arc=0.;along=vec3(0.,-1.,0.);innerFace=0.;radial=vec3(0.);
   if(posedPoint.x<-.94 || posedPoint.x>-.17 || posedPoint.y>.72 ||
      posedPoint.y<.065 || posedPoint.z<.06 || posedPoint.z>.60) return 0.;
   slArmSample arm=slArms(posedPoint,time,true);
-  arc=arm.arc;along=arm.along;innerFace=arm.ventral;
+  arc=arm.arc;along=arm.along;innerFace=arm.ventral;radial=arm.radial;
   return (1.-smoothstep(.007,.037,abs(arm.distance)))*(1.-smoothstep(.608,.700,posedPoint.y));
 }
 vec3 slSkullAxes(vec3 p) {
@@ -2961,8 +3195,8 @@ vec3 slSkullAxes(vec3 p) {
     dot(q,vec3(.177,.114,.977)));
 }
 vec3 slOrbit(vec3 p) {
-  vec3 o=p-vec3(-.401,.671,.379);
-  return vec3(.930*o.x+.368*o.y,-.368*o.x+.930*o.y,o.z+.23*o.x-.10*o.y);
+  vec3 o=p-vec3(-.418,.651,.417);
+  return vec3(.947*o.x+.322*o.y,-.322*o.x+.947*o.y,o.z+.23*o.x-.10*o.y);
 }
 float slWingZ(vec2 p) {
   return -.254-.163*(p.x-.25)-.106*(p.y-.59)-.065*abs(p.x-.52);
@@ -2994,22 +3228,32 @@ float contactDistance(vec3 p,float time) {
   // ridge and both descend into a single broad flank as the back turns away.
   // Loaded bundles spread from the upper scapular blade. Their low
   // creases curve apart as the upper arm rotates forward beneath the mantle.
-  float muscleZone=smoothstep(-.13,.015,p.x)*(1.-smoothstep(.31,.48,p.x))
-    *smoothstep(.025,.19,p.z)*smoothstep(.14,.34,p.y)*(1.-smoothstep(.69,.83,p.y));
+  float muscleZone=smoothstep(-.16,-.018,p.x)*(1.-smoothstep(.29,.49,p.x))
+    *smoothstep(.025,.19,p.z)*smoothstep(.14,.34,p.y)*(1.-smoothstep(.69,.82,p.y));
   if(muscleZone>.0){
     float drop=.73-p.y;
-    float stream=p.x+.21*drop+.54*drop*drop;
-    float anterior=(stream-.059)*24., middle=(stream-.158-.19*drop)*22.;
-    float rear=(stream-.261-.31*drop)*21.;
-    float fascia=.042/(1.+anterior*anterior)+.039/(1.+middle*middle)+.025/(1.+rear*rear);
-    p.z-=(fascia-.023)*muscleZone;
+    float stream=p.x+.19*drop+.47*drop*drop;
+    float forward=(stream-.047+.025*drop)*33.,middle=(stream-.139-.13*drop)*29.;
+    float aft=(stream-.242-.26*drop)*25.,crease=(stream-.089-.042*drop)*43.;
+    float fascia=.049/(1.+forward*forward)+.043/(1.+middle*middle)
+      +.030/(1.+aft*aft)-.013/(1.+crease*crease);
+    p.z-=(fascia-.022)*muscleZone;
   }
+  // Past the left summit the thorax settles down toward the distant pinion.
+  // The shoulder blade, its connecting muscle and the arm descend together
+  // so the surface stays closed through the broad concavity.
+  float restY=p.y;
+  float bend=(p.x-.137)*64.;
+  float fall=.016*smoothstep(.021,.083,p.x)+.039*smoothstep(.072,.164,p.x)
+    -.014*smoothstep(.178,.267,p.x)-.019*smoothstep(.270,.47,p.x)
+    -.0033/(1.+bend*bend);
+  p.y+=fall*smoothstep(.52,.744,p.y);
   float x=p.x+.09*p.z;
-  float back=.654+.273*smoothstep(-.51,-.22,x);
-  back+=.029*(1.-smoothstep(.045,.17,abs(x+.174)));
-  back-=.032*(1.-smoothstep(.015,.14,abs(x+.042)));
-  back+=.016*(1.-smoothstep(.015,.13,abs(x-.075)));
-  back-=.037*smoothstep(-.20,-.025,x);
+  // The thorax lies under the scapular blades. Its shallow saddle gives the
+  // high, rearward crest and the lower, nearer arch separate silhouettes.
+  float back=.654+.256*smoothstep(-.51,-.22,x);
+  float neck=smoothstep(-.28,-.095,x)*(1.-smoothstep(.18,.42,x));
+  back-=.062*neck+.035*smoothstep(-.20,-.025,x);
   back-=.071*smoothstep(.055,.37,x)+.203*smoothstep(.31,.85,x)+.123*smoothstep(.79,1.47,x);
   float zBack=-.109-.198*smoothstep(.08,1.10,x);
   float girth=.220+.119*smoothstep(-.22,.48,x);
@@ -3030,62 +3274,86 @@ float contactDistance(vec3 p,float time) {
   d=slJoin(d,slOval(q,vec3(.230,.470,.175)),.103);
   float nearShoulder=max(max(-.515-p.x,p.x-.630),max(p.y-.990,-p.z-.278));
   if(nearShoulder<d+.13){
-    // Sinews run from the rear of the skull over the nape and down across the
-    // scapula. The second ridge appears a little higher in the distance.
-    float nape=slCurve(p,vec3(-.306,.719,.078),vec3(-.190,.828,.108),
-      vec3(-.103,.828,.020),vec3(.053,.829,-.057),.075,.055);
-    d=slJoin(d,nape,.052);
-    vec3 ridgeP=p;
-    ridgeP.y+=.038*smoothstep(-.20,-.026,p.x);
-    ridgeP.y-=.014*sin(17.*p.x+4.*p.z)*smoothstep(-.21,.19,p.x);
-    float scapula=slCurve(ridgeP,vec3(-.207,.787,-.062),vec3(-.009,.929,-.122),
-      vec3(.166,.930,-.141),vec3(.311,.807,-.186),.045,.039);
-    d=slJoin(d,scapula,.025);
-    // The near shoulder descends from a high scapular crest to an oblique
-    // humerus. Its forward and rear slips turn away on different planes.
-    q=p-vec3(.120,.586,.103);
-    q.y+=.33*q.x+.55*q.x*q.x-.11*q.z;
-    q.z+=.35*q.x;
-    float belt=q.y+.31*q.x-.21*q.z;
-    float tuck=(belt-.018)*21.;
-    q.z+=.037/(1.+tuck*tuck);
-    float deltoid=slOval(q,vec3(.355,.146,.169));
-    float slip=p.x+.37*(.64-p.y)+.12*p.z;
-    float chest=.146+.071*smoothstep(.40,.70,p.y)-.18*(p.y-.63)-.39*(slip-.105);
-    deltoid=-slJoin(-deltoid,-(p.z-chest),.046);
-    d=slJoin(d,deltoid,.086);
-    float shoulder=slCurve(p,vec3(-.326,.608,.189),vec3(-.211,.710,.192),
-      vec3(-.052,.816,.130),vec3(.105,.763,.122),.066,.040);
-    shoulder=slJoin(shoulder,slCurve(p,vec3(.076,.758,.112),vec3(.180,.754,.153),
-      vec3(.341,.609,.133),vec3(.525,.484,.013),.047,.018),.030);
-    d=slJoin(d,shoulder,.057);
-    q=p;
-    q.x+=.092*(p.y-.44)*(p.y-.67);
-    q.z+=.15*(p.x+.02)-.09*(p.y-.47);
-    float muscle=slCurve(q,vec3(.089,.684,.159),vec3(.080,.588,.251),
-      vec3(-.161,.323,.274),vec3(-.212,-.149,.112),.128,.076);
-    d=slJoin(d,muscle,.069);
-    float tendon=slCurve(p,vec3(.063,.730,.154),vec3(-.017,.670,.273),
-      vec3(-.120,.412,.325),vec3(-.168,.165,.263),.041,.019);
-    tendon=slJoin(tendon,slCurve(p,vec3(.138,.736,.118),vec3(.231,.679,.217),
-      vec3(.228,.523,.227),vec3(-.013,.171,.133),.049,.009),.028);
-    float shoulderFront=max(max(-.24-p.x,p.x-.39),max(.11-p.y,-p.z+.08));
-    if(shoulderFront<d+.062){
-      float u=clamp((.744-p.y)/.573,0.,1.),bow=4.*u*(1.-u);
-      vec2 a=mix(vec2(.089,.199),vec2(-.125,.200),u)+bow*vec2(.011,.125);
-      vec2 b=mix(vec2(.154,.159),vec2(-.025,.112),u)+bow*vec2(.067,.106);
-      vec3 v=vec3(p.x-a.x,p.y-(.744-.573*u),p.z-a.y);
-      float ridge=length(v*vec3(.86,1.,1.09))-mix(.042,.013,u);
-      v=vec3(p.x-b.x,p.y-(.744-.573*u),p.z-b.y);
-      ridge=slJoin(ridge,length(v*vec3(.82,1.,1.07))-mix(.044,.010,u),.024);
-      tendon=slJoin(tendon,ridge,.054);
-    }
-    d=slJoin(d,tendon,.035);
+    vec3 ridge=p;
+    float along=p.x+.05*p.z;
+    // The blade nearer the far wing rises first. It continues past the near
+    // shoulder and turns away, so the sky lights the edge before the flank.
+    float crown=(along-.064)/.128;
+    float posterior=.883+.058*exp(-crown*crown)-.215*max(along-.115,0.);
+    ridge.y=p.y-posterior+.092;
+    ridge.z=p.z+.196+.19*along;
+    float blade=(length(ridge.yz/vec2(.092,.126))-1.)*.090;
+    blade=-slJoin(-blade,-max(-.217-along,along-.502),.072);
+    d=slJoin(d,blade,.058);
+    // The second scapular arch crosses the first in projection, with its
+    // highest, broadest part farther aft and closer to the observer.
+    crown=(along-.172)/.185;
+    float middle=.798+.036*exp(-crown*crown)-.215*max(along-.210,0.);
+    ridge.y=p.y-middle+.094;
+    ridge.z=p.z+.015+.21*(along-.17);
+    float mid=(length(ridge.yz/vec2(.094,.114))-1.)*.092;
+    mid=-slJoin(-mid,-max(-.198-along,along-.564),.098);
+    d=slJoin(d,mid,.063);
+    // The deltoid cap is low and wide. It rolls toward the neck on the left
+    // before turning over the broad, downward-pulled anterior arm.
+    float turn=along+.018;
+    float anterior=.757-.88*turn*turn-.25*max(turn-.055,0.)-1.45*pow(max(turn-.096,0.),2.);
+    ridge.y=p.y-anterior+.152;
+    ridge.z=p.z-.208+.23*turn;
+    float cap=(length(ridge.yz/vec2(.152,.140))-1.)*.132;
+    cap=-slJoin(-cap,-max(-.275-along,along-.377),.10);
+    d=slJoin(d,cap,.097);
+    // The anterior lip overhangs the upper arm. Its curved edge sees the sky
+    // across the grain; underneath it, the humerus turns down into the water.
+    ridge.y=p.y-anterior+.036;
+    ridge.z=p.z-.243+.21*turn;
+    float lip=(length(ridge.yz/vec2(.039,.060))-1.)*.039;
+    lip=-slJoin(-lip,-max(-.245-along,along-.315),.071);
+    d=slJoin(d,lip,.038);
+    // A continuous sheet of trapezius carries the three ridges. Its upper
+    // surface follows the space between them as the neck turns into the back.
+    float seat=mix(posterior-.010,middle+.006,smoothstep(-.198,-.008,p.z));
+    seat=mix(seat,anterior-.009,smoothstep(.006,.202,p.z));
+    float saddle=(p.z-.042)/.128;
+    float bridge=(along-.082)/.224;
+    seat+=.052*exp(-saddle*saddle-bridge*bridge);
+    vec3 deep=vec3(max(abs(along-.073)-.258,0.)/.202,(p.y-seat+.146)/.146,(p.z+.015)/.352);
+    float trapezius=(length(deep)-1.)*.144;
+    d=slJoin(d,trapezius,.037);
+    float course=(.704-p.y)/.718;
+    // A rounded turn through the top of the humerus keeps its cap tangent
+    // to the loaded bundles beneath it as their centreline starts to bend.
+    float u=slJoin(-slJoin(-course,0.,.18),1.,.14);
+    float arch=4.*u*(1.-u),sag=.704-.718*u;
+    vec2 front=mix(vec2(.066,.172),vec2(-.162,.181),u)+arch*vec2(.006,.100);
+    vec3 v=vec3((p.x-front.x)*.89,p.y-sag,(p.z-front.y)*.91);
+    float belly=length(v)-(mix(.041,.067,u)+.057*arch);
+    vec2 outer=mix(vec2(.137,.153),vec2(.026,.167),u)+arch*vec2(.040,.105);
+    v=vec3((p.x-outer.x)*.97,p.y-sag,(p.z-outer.y)*1.07);
+    float lateral=length(v)-(mix(.042,.024,u)+.053*arch);
+    vec2 tail=mix(vec2(.224,.113),vec2(.210,.089),u)+arch*vec2(.077,.095);
+    v=vec3((p.x-tail.x)*.96,p.y-sag,(p.z-tail.y)*1.14);
+    float rear=length(v)-(mix(.046,.023,u)+.051*arch);
+    float muscle=slJoin(belly,lateral,.061);
+    muscle=slJoin(muscle,rear,.079);
+    d=slJoin(d,muscle,.091);
+    // These swept sections use their shortest semi-axis for their distance
+    // bound. Across the broad outer shoulder the residual is too conservative
+    // for a grazing ray to traverse the two rounded caps in its allotted steps.
+    float broad=smoothstep(-.19,-.075,p.x)*(1.-smoothstep(.21,.37,p.x))
+      *smoothstep(.65,.76,p.y)*smoothstep(-.20,-.058,p.z);
+    d+=broad*.59*min(max(d,0.),.029)*smoothstep(.0008,.0037,d);
 
   }
+  p.y=restY;
   float nearHead=max(max(-.68-p.x,p.x-.093),max(.485-p.y,-.204-p.z));
   if(nearHead<d+.092){
-    vec3 h=slSkullAxes(p);
+    // The calvarium rises from a blunt nasal brow, turns over a broad
+    // dorsal arc and shortens behind the parietal shelf.
+    vec3 h=slSkullAxes(p-vec3(0.0173,0.0003,0.));
+    vec2 section=h.xy;
+    h.x=section.x-0.2931*section.y;
+    h.y=section.y+0.2931*section.x-0.1355*section.x*section.x;
     h.y+=.138*abs(h.z+.048)+.093*max(-h.x,0.);
     h.z-=.064*h.x;
     // The pressure hood overhangs the maxilla on the nearer side. A single
@@ -3100,8 +3368,13 @@ float contactDistance(vec3 p,float time) {
     float seam=h.x-.48*h.z+.72*h.z*h.z;
     float s0=abs(seam+.178)*28., s1=abs(seam+.056)*27.,s2=abs(seam-.089)*22.;
     float crown=.018/(1.+s0*s0)+.022/(1.+s1*s1)+.018/(1.+s2*s2);
-    h.y-=crown*smoothstep(-.07,.07,h.y);
-    h.z-=crown*smoothstep(.05,.17,h.z);
+    h.y-=.43*crown*smoothstep(-.07,.07,h.y);
+    h.z-=.48*crown*smoothstep(.05,.17,h.z);
+    float course=h.y+.31*(h.z-.13)-.18*h.x+.63*h.x*h.x;
+    float ridgeA=(course-.058)*56.,ridgeB=(course-.106-.069*h.x)*48.;
+    float keel=.023/(1.+ridgeA*ridgeA)+.018/(1.+ridgeB*ridgeB);
+    float shell=smoothstep(.043,.16,h.z)*(1.-smoothstep(.095,.28,h.x));
+    h.z-=keel*shell;h.y-=.44*keel*shell;
     // The posterior shield narrows and dives into the nuchal shelf. The front
     // orbit and the bearing surface of the forward scutes retain their position.
     float fold=h.y-.18*h.x+.19*h.z+.75*h.x*h.x;
@@ -3110,10 +3383,11 @@ float contactDistance(vec3 p,float time) {
     h.z-=hood*(.031/(1.+hem*hem)-.012/(1.+browSeam*browSeam));
     h.y-=hood*.014/(1.+hem*hem);
     float heel=smoothstep(.080,.342,h.x);
-    h.y+=.063*heel;
+    h.y+=0.0657*heel;
     h.x+=.414*max(h.x-.083,0.)+heel*(.040+.30*h.y);
+    h.x-=0.0900*max(-h.x-.153,0.);
     h.z*=1.+.110*heel;
-    float skull=slOval(h,vec3(.349,.157,.216));
+    float skull=slOval(h,vec3(0.3566,0.2196,.216));
     q=p-vec3(-.464,.636,.173);
     q.x-=.39*q.y; q.z+=.39*q.y;
     skull=slJoin(skull,slOval(q,vec3(.127,.104,.151)),.043);
@@ -3122,35 +3396,51 @@ float contactDistance(vec3 p,float time) {
     q=p-vec3(-.419,.681,.247);
     q.y-=.24*q.x; q.z+=.21*q.x;
     skull=slJoin(skull,slOval(q,vec3(.144,.086,.127)),.040);
-    float faceRidge=slCurve(p,vec3(-.554,.653,.267),vec3(-.551,.762,.261),
-      vec3(-.367,.901,.258),vec3(-.211,.958,.197),.025,.011);
-    skull=slJoin(skull,faceRidge,.037);
-    float brow=slCurve(p,vec3(-.558,.639,.283),vec3(-.527,.692,.364),
-      vec3(-.469,.730,.383),vec3(-.341,.760,.324),.046,.033);
-    skull=slJoin(skull,brow,.032);
+    // The nasal flange turns under the cap and meets the outer row of arms.
+    // The surface behind it withdraws, leaving an overhang rather than a bulb.
+    float nose=-.557-p.x+.51*(.648-p.y)+1.8*(p.z-.286)*(p.z-.286);
+    skull=-slJoin(-skull,-nose,.022);
+    float faceRidge=slCurve(p,vec3(-.529,.649,.298),vec3(-.546,.750,.296),
+        vec3(-.430,.913,.209),vec3(-.285,.990,.149),.017,.010);
+    skull=slJoin(skull,faceRidge,.026);
+    float brow=slCurve(p,vec3(-.533,.640,.319),vec3(-.537,.704,.363),
+        vec3(-.450,.752,.383),vec3(-.370,.725,.347),.021,.019);
+    skull=slJoin(skull,brow,.023);
+    // The paranasal ridges widen toward the nose. They end above the
+    // buccal web, leaving the rounded end of the brow visible in profile.
+    skull=slJoin(skull,slCurve(p,vec3(-.521,.635,.361),vec3(-.522,.660,.391),
+      vec3(-.501,.749,.361),vec3(-.463,.792,.323),.014,.006),.009);
+    skull=slJoin(skull,slCurve(p,vec3(-.512,.644,.367),vec3(-.463,.631,.549),
+      vec3(-.457,.769,.316),vec3(-.404,.773,.385),.017,.008),.012);
+    skull=slJoin(skull,slCurve(p,vec3(-.478,.646,.409),vec3(-.483,.678,.448),
+      vec3(-.381,.731,.445),vec3(-.375,.704,.420),.012,.006),.009);
+    // The shallow eye lies under a heavy, slanting lid. The upper fold
+    // disappears into the brow; the lower one runs into the malar pad.
     vec3 orbit=slOrbit(p);
-    // The buried eye peers sideways between overlapping hood and cheek.
-    // Both lids are continuous with the surrounding mantle.
-    vec3 socket=orbit;
-    socket.y+=.18*abs(socket.x+.008)+2.2*socket.x*socket.x;
-    socket.z+=.018+.26*socket.x;
-    skull=-slJoin(-skull,slOval(socket,vec3(.045,.017,.039)),.004);
-    vec3 lid=orbit-vec3(.004,.028,-.017);
-    lid.y+=.14*abs(lid.x+.006)+1.4*lid.x*lid.x;
-    skull=slJoin(skull,slOval(lid,vec3(.066,.027,.043)),.013);
-    lid=orbit-vec3(.002,-.026,-.033);
-    lid.y-=1.4*lid.x*lid.x-.14*lid.x;
-    skull=slJoin(skull,slOval(lid,vec3(.051,.019,.040)),.014);
-    // The low forward corner stays buried; the deeper rear pocket remains
-    // visible beneath the heavy overhang, as a single asymmetrical wedge.
-    vec3 fissure=orbit-vec3(.007,-.001,.003);
-    fissure.y+=.23*max(-fissure.x-.001,0.)-.14*fissure.x+2.4*fissure.x*fissure.x;
-    fissure.z+=.31*fissure.x-.13*fissure.y;
-    float recess=slOval(fissure,vec3(.053,.025,.056));
-    vec3 hollow=fissure-vec3(.013,-.004,-.009);
-    hollow.y-=.24*hollow.x;
-    recess=slJoin(recess,slOval(hollow,vec3(.029,.024,.055)),.004);
-    skull=-slJoin(-skull,recess,.005);
+    vec3 hollow=orbit-vec3(.002,-.001,.012);
+    hollow.y-=.18*hollow.x-1.9*hollow.x*hollow.x;
+    hollow.z+=.24*hollow.x+.18*hollow.y;
+    skull=-slJoin(-skull,slOval(hollow,vec3(.046,.036,.060)),.014);
+    vec3 globe=orbit-vec3(.003,-.005,-.015);
+    globe.y-=.15*globe.x;globe.z+=.21*globe.x;
+    skull=slJoin(skull,slOval(globe,vec3(.044,.032,.032)),.008);
+    vec3 upper=orbit-vec3(-.009,.034,.011);
+    upper.y-=.19*upper.x-2.7*upper.x*upper.x;
+    upper.z+=.19*upper.x+.14*upper.y;
+    float upperFold=slOval(upper,vec3(.067,.032,.025));
+    float lidEdge=.015+.24*orbit.x-2.9*orbit.x*orbit.x-.15*(orbit.z-.024)-orbit.y;
+    upperFold=-slJoin(-upperFold,-lidEdge,.016);
+    skull=slJoin(skull,upperFold,.024);
+    vec3 malar=orbit-vec3(.025,-.038,.005);
+    malar.y-=.40*malar.x+3.2*malar.x*malar.x;
+    malar.z+=.16*malar.x-.15*malar.y;
+    skull=slJoin(skull,slOval(malar,vec3(.065,.028,.035)),.024);
+    // Only the outside half of the lower fold turns up to meet the eye.
+    // Behind it the cheek stays full and has no free, circular edge.
+    vec3 ledge=orbit-vec3(.005,-.036,.020);
+    ledge.y-=.18*ledge.x+6.6*ledge.x*ledge.x;
+    ledge.z+=.17*ledge.x-.010*smoothstep(-.038,.022,ledge.x);
+    skull=slJoin(skull,slOval(ledge,vec3(.044,.013,.021)),.014);
     float temple=slCurve(p,vec3(-.388,.698,.351),vec3(-.293,.780,.366),
       vec3(-.194,.858,.314),vec3(-.092,.896,.217),.035,.012);
     skull=slJoin(skull,temple,.021);
@@ -3161,101 +3451,127 @@ float contactDistance(vec3 p,float time) {
   if(nearFace<d+.075){
     // The buccal skirt recedes deeply between the two near arms. Only the
     // anterior cheek is full enough to conceal where the longest arm attaches.
-    vec3 palate=p-vec3(-.419,.553,.176);
+    vec3 palate=p-vec3(-.421,.575,.176);
     palate.x-=.30*palate.y;palate.z+=.39*palate.y;
-    float mouth=slOval(palate,vec3(.145,.164,.134));
-    vec3 cheek=p-vec3(-.394,.580,.301);
+    float mouth=slOval(palate,vec3(.137,.122,.122));
+    vec3 cheek=p-vec3(-.401,.596,.280);
     cheek.x-=.24*cheek.y;cheek.z+=.32*cheek.y-.13*cheek.x;
-    mouth=slJoin(mouth,slOval(cheek,vec3(.084,.124,.071)),.052);
-    vec3 farCheek=p-vec3(-.490,.607,.263);
+    mouth=slJoin(mouth,slOval(cheek,vec3(.092,.102,.062)),.052);
+    vec3 farCheek=p-vec3(-.486,.624,.242);
     farCheek.x-=.49*farCheek.y;farCheek.z-=.21*farCheek.y;
-    mouth=slJoin(mouth,slOval(farCheek,vec3(.096,.102,.074)),.035);
+    mouth=slJoin(mouth,slOval(farCheek,vec3(.077,.087,.065)),.035);
+    // The continuous lower zygomatic fold bears the orbit. The nasal end
+    // enters the first arm while its outer end returns beneath the cheek.
+    float arcade=slCurve(p,vec3(-.491,.642,.366),vec3(-.456,.572,.452),
+      vec3(-.380,.614,.440),vec3(-.382,.671,.378),.021,.014);
+    mouth=slJoin(mouth,arcade,.023);
+    mouth=slJoin(mouth,slCurve(p,vec3(-.487,.640,.361),vec3(-.477,.606,.379),
+      vec3(-.493,.597,.342),vec3(-.504,.553,.363),.014,.008),.018);
     // Two near arms have separate, thick distal bends. The outer of the
     // pair slips behind its neighbour as the nearer hand sweeps into the sea.
     slArmSample arms=slArms(p,time,false);
-    d=slJoin(d,slJoin(mouth,arms.distance,.051),.044);
+    d=slJoin(d,slJoin(mouth,arms.distance,.041),.048);
+    // Below the lid the near cheek turns back onto the eye. Form this
+    // crease after the cheek has joined the skull, so the join cannot fill it.
+    if(p.y>.575 && p.z>.36){
+      vec3 slit=slOrbit(p)-vec3(.002,-.007,.049);
+      slit.y-=.20*slit.x-3.2*slit.x*slit.x;
+      slit.z+=.19*slit.x+.12*slit.y;
+      float underLid=slOval(slit,vec3(.039,.020,.034));
+      d=-slJoin(-d,underLid,.008);
+    }
   }
 
-  float nearWing=max(max(.09-p.x,p.x-1.292),max(.40-p.y,p.z+.159));
+  float nearWing=max(max(.13-p.x,p.x-1.292),max(.46-p.y,p.z+.154));
   if(nearWing<d+.069){
-    p.xy=slPinionSheet(p.xy);
-    // A bent wrist and finger bones pull a fan of sagging skin above the shoulder.
-    // The receding sheet changes plane past the wrist and frays between the bones.
     vec2 w=p.xy;
-    float s=clamp((w.x-.457)/.491,0.,1.);
-    float top=1.006-.245*s-.044*s*(1.-s)-.38*max(.457-w.x,0.);
-    // The spar is the inner margin of the wing. On the membrane side a
-    // stripped tendon still holds, admitting a seam of sky between the two.
-    vec3 root=vec3(.125,.595,-.230), elbow=vec3(.180,.705,-.261);
-    vec3 palm=vec3(.584,.844,-.314), wrist=vec3(.457,1.001,slWingZ(vec2(.457,1.001)));
+    vec2 root=vec2(.224,.805), elbow=vec2(.438,.852);
+    vec2 knuckle=vec2(.488,1.016), wrist=vec2(.391,1.103);
     float grip;
-    vec2 offset=slCurveOffset(vec3(w,0.),vec3(root.xy,0.),vec3(elbow.xy,0.),
-        vec3(palm.xy,0.),vec3(wrist.xy,0.),grip).xy;
-    vec2 tangent=mix(mix(elbow.xy-root.xy,palm.xy-elbow.xy,grip),
-                     mix(palm.xy-elbow.xy,wrist.xy-palm.xy,grip),grip);
-    float side=dot(offset,normalize(vec2(tangent.y,-tangent.x)));
-    float joint=mix(.023,.010,smoothstep(.02,.98,grip));
-    float gap=smoothstep(.13,.37,grip)*(1.-smoothstep(.861,.972,grip));
-    float ties=smoothstep(.008,.057,abs(grip-.41))*smoothstep(.007,.043,abs(grip-.72));
-    float stripped=(joint+.029+.006*sin(16.*grip))*gap*ties;
-    float edge=max(max(stripped-side-.004,w.x-.944),max(.495-w.y,w.y-top));
-    // The lower edge hangs from three finger rays. The gaps open progressively
-    // into the fractured bays, leaving a few tapered scraps attached to bone.
-    float drop=1.001-w.y,spread=w.x-.457;
-    float rayA=(spread-.41*drop)*76.,rayB=(spread-.99*drop)*57.,rayC=(spread-1.83*drop)*44.;
-    float hem=top-.130-.021*s-.140/(1.+rayA*rayA)-.105/(1.+rayB*rayB)-.081/(1.+rayC*rayC);
-    float fray=smoothstep(.455,.55,w.x);
-    float rent=(w.x-.626+.29*(w.y-.78))*78.;
-    float notch=(w.x-.787+.46*(w.y-.74))*97.;
-    hem+=fray*(.034/(1.+rent*rent)+.026/(1.+notch*notch));
-    hem+=fray*(.006*sin(93.*w.x+26.*w.y)+.004*sin(191.*w.x-39.*w.y));
-    edge=max(edge,mix(.5,hem,smoothstep(.448,.525,w.x))-w.y);
-    // Distinct punctures occur just above the surviving hem. They are cut in
-    // the same three-dimensional membrane from both sides of the wing.
-    edge=max(edge,slPinionRent(w,vec2(.524,.846),vec2(.014,.041),.46));
-    edge=max(edge,slPinionRent(w,vec2(.568,.832),vec2(.023,.020),.49));
-    edge=max(edge,slPinionRent(w,vec2(.596,.811),vec2(.009,.028),-.17));
-    edge=max(edge,slPinionRent(w,vec2(.657,.812),vec2(.026,.036),1.00));
-    edge=max(edge,slPinionRent(w,vec2(.697,.786),vec2(.011,.029),.57));
-    edge=max(edge,slPinionRent(w,vec2(.764,.744),vec2(.027,.037),1.39));
-    edge=max(edge,slPinionRent(w,vec2(.819,.724),vec2(.010,.024),.77));
-    // Splits under the leading finger follow its load; one side remains
-    // raised as the thin aft web catenaries between the supporting rays.
-    vec2 cut=vec2(w.x-.642,w.y-top+.030+.054*(w.x-.642));
-    edge=max(edge,.014-length(cut*vec2(.41,2.5)));
-    cut=vec2(w.x-.741,w.y-top+.031-.060*(w.x-.741));
-    edge=max(edge,.011-length(cut*vec2(.45,2.8)));
-    cut=vec2(w.x-.553,w.y-top+.019-.040*(w.x-.553));
-    edge=max(edge,.007-length(cut*vec2(.51,2.3)));
-    float finger=atan(w.y-1.001,w.x-.457);
-    float span=length(w-vec2(.457,1.001));
-    float pleat=.072*cos(15.*finger+.54*span)-.016*abs(sin(27.*finger+1.1*span));
-    float layer=slWingZ(w)+span*pleat;
-    // Hanging tongues taper along the torn web; their ribs curl out of plane.
-    vec2 tongue=w-vec2(.648,.798);float fall=clamp(-tongue.y/.113,0.,1.);
-    float scrap=max(abs(tongue.x-.051*fall+.018*fall*(1.-fall))-.012*(1.-fall),
-                    max(tongue.y,-.113-tongue.y));
-    tongue=w-vec2(.755,.780);fall=clamp(-tongue.y/.139,0.,1.);
-    scrap=min(scrap,max(abs(tongue.x-.097*fall+.031*fall*(1.-fall))-.015*(1.-fall),
-                        max(tongue.y,-.139-tongue.y)));
-    float wing=max(min(edge,scrap),abs(p.z-layer)-mix(.011,.0055,s));
-    float spar=slCurve(p,root,elbow,palm,wrist,.023,.010);
-    // The exposed inner tendon bows away from the heavier forearm and
-    // rejoins beneath the wrist. Real sky is visible in the narrow cleft.
-    vec3 ligament=vec3(-.072,.014,-.018);
-    spar=min(spar,slCurve(p,root,elbow+vec3(-.054,-.002,-.005),
-      palm+ligament,wrist,.010,.0055));
-    spar=min(spar,slBone(p,vec3(.391,.824,-.297),vec3(.366,.830,-.305),.008,.003));
-    vec3 claw=vec3(.439,1.021,-.318),hook=vec3(.422,1.014,-.323);
-    spar=min(spar,slBone(p,wrist,claw,.018,.0115));
-    spar=min(spar,slBone(p,claw,hook,.0115,.006));
-    spar=min(spar,slBone(p,hook,vec3(.418,.993,-.324),.006,.0013));
-    spar=min(spar,slBone(p,wrist,vec3(.934,.77,slWingZ(vec2(.934,.77))),.020,.006));
-    spar=min(spar,slCurve(p,vec3(.474,.980,-.341),vec3(.551,.948,-.359),
-      vec3(.752,.823,-.392),vec3(.889,.744,slWingZ(vec2(.889,.744))),.012,.003));
-    spar=min(spar,slCurve(p,wrist,vec3(.521,.879,-.313),vec3(.599,.716,-.324),
-      vec3(.615,.641,slWingZ(vec2(.615,.641))),.014,.003));
-    d=slJoin(d,min(wing,spar),.047);
+    vec2 margin=slCurveOffset(vec3(w,0.),vec3(root,0.),vec3(elbow,0.),
+      vec3(knuckle,0.),vec3(wrist,0.),grip).xy;
+    vec2 tangent=mix(mix(elbow-root,knuckle-elbow,grip),mix(knuckle-elbow,wrist-knuckle,grip),grip);
+    float side=dot(margin,normalize(vec2(tangent.y,-tangent.x)));
+    vec2 span=w-wrist;
+    float tip=max(span.x,0.),drop=-span.y;
+    float top=1.102-.263*tip-.539*tip*tip;
+    // Wind pulls the leading finger out; the hanging fingers curve in under its load.
+    float hem=.815+.067*smoothstep(.38,.462,w.x)-.032*smoothstep(.54,.737,w.x)
+      -.047*smoothstep(.80,1.07,w.x);
+    float bend=drop*drop;
+    float rayA=(span.x-.293*drop-.032*bend)*74.;
+    float rayB=(span.x-.657*drop+.245*bend)*90.;
+    float rayC=(span.x-.96*drop+.44*bend)*68.;
+    float rayD=(span.x-1.61*drop+.77*bend)*47.;
+    float rayE=(span.x-2.48*drop+.82*bend)*37.;
+    hem-=.026/(1.+rayA*rayA)+.091/(1.+rayB*rayB)+.072/(1.+rayC*rayC)
+        +.090/(1.+rayD*rayD)+.059/(1.+rayE*rayE);
+    float nick=(w.x-.585+.17*(w.y-.82))*147.,tat=(w.x-.651+.23*(w.y-.81))*122.;
+    hem-=.032/(1.+nick*nick)+.024/(1.+tat*tat);
+    hem+=.008*sin(144.*w.x+24.*w.y)+.0043*sin(349.*w.x-77.*w.y);
+    float fray=smoothstep(.37,.436,w.x);
+    float edge=max(max(-side-.002,w.x-1.02),max(w.y-top,mix(.48,hem,fray)-w.y));
+    // Thin scraps between the hanging fingers open into the torn lower margin.
+    if(w.y<hem+.107){
+      edge=max(edge,slPinionRent(w,vec2(.422,.865),vec2(.017,.033),.48));
+      edge=max(edge,slPinionRent(w,vec2(.462,.886),vec2(.022,.024),.59));
+      edge=max(edge,slPinionRent(w,vec2(.504,.881),vec2(.015,.023),1.25));
+      edge=max(edge,slPinionRent(w,vec2(.535,.839),vec2(.009,.032),.71));
+      edge=max(edge,slPinionRent(w,vec2(.586,.865),vec2(.022,.026),1.15));
+      edge=max(edge,slPinionRent(w,vec2(.648,.850),vec2(.012,.022),.64));
+      edge=max(edge,slPinionRent(w,vec2(.694,.864),vec2(.022,.014),1.08));
+      edge=max(edge,slPinionRent(w,vec2(.743,.823),vec2(.015,.025),1.49));
+      edge=max(edge,slPinionRent(w,vec2(.802,.818),vec2(.021,.017),1.76));
+      edge=max(edge,slPinionRent(w,vec2(.434,.885),vec2(.009,.016),.19));
+      edge=max(edge,slPinionRent(w,vec2(.530,.880),vec2(.011,.018),.91));
+      edge=max(edge,slPinionRent(w,vec2(.618,.865),vec2(.015,.023),1.26));
+      edge=max(edge,slPinionRent(w,vec2(.770,.839),vec2(.009,.017),1.58));
+    }
+    vec2 cut=vec2(w.x-.544,w.y-top+.013-.10*(w.x-.544));
+    edge=max(edge,.0075-length(cut*vec2(.35,2.8)));
+    cut=vec2(w.x-.716,w.y-top+.022-.19*(w.x-.716));
+    edge=max(edge,.009-length(cut*vec2(.38,2.3)));
+    // The thick edge and membrane share their surface all along the bow. Short
+    // ripped slits just inside it leave an occasional glimpse through the hide.
+    float curls=.005*sin(24.*grip)*smoothstep(.2,.57,grip);
+    vec2 z=vec2(side-.023-curls,(grip-.61)*.16);
+    edge=max(edge,.0040-length(z*vec2(1.,.20)));
+    z=vec2(side-.029-curls,(grip-.35)*.16);
+    edge=max(edge,.0044-length(z*vec2(1.,.25)));
+    float finger=min(min(abs(rayA)/74.,abs(rayB)/90.),min(abs(rayC)/75.,min(abs(rayD)/75.,abs(rayE)/76.)));
+    // Each panel bellies a different amount. The membrane runs continuously
+    // over a finger, then falls away through the full width of the next bay.
+    float angle=atan(span.x,max(.003,drop));
+    vec2 bay=angle<.29?vec2(-.45,.29):(angle<.57?vec2(.29,.57):
+        (angle<.77?vec2(.57,.77):(angle<1.01?vec2(.77,1.01):(angle<1.19?vec2(1.01,1.19):vec2(1.19,1.53)))));
+    float along=clamp((angle-bay.x)/(bay.y-bay.x),0.,1.);
+    float billow=along*(1.-along)*length(span)*(.33+.08*sin(bay.y*3.));
+    float layer=slWingZ(slPinionSheet(w))-billow;
+    float fingerBone=(.002+.005*(1.-smoothstep(.07,.43,drop+.27*tip)))*(1.-smoothstep(.001,.010,finger));
+    float upperRim=(1.-smoothstep(.001,.021,abs(w.y-top)))*max(.003,.012-.014*tip);
+    float wing=max(edge,abs(p.z-layer)-(.006+fingerBone+upperRim));
+    float knuckleZ=slWingZ(slPinionSheet(wrist));
+    float beam=length(vec2(length(margin),p.z-slWingZ(slPinionSheet(w))))-mix(.019,.010,grip);
+    float spar=1.;
+    if(w.x<.52 && w.y>1.035){
+      // The keratin point curls back under its root. A shorter process rises
+      // from the opposite face of the wrist, leaving the notch between them.
+      vec3 hinge=vec3(wrist,knuckleZ);
+      vec3 base=vec3(.382,1.115,knuckleZ);
+      spar=slBone(p,hinge,base,.011,.007);
+      spar=min(spar,slCurve(p,base,vec3(.377,1.120,knuckleZ-.001),
+        vec3(.371,1.104,knuckleZ-.002),vec3(.373,1.096,knuckleZ),.0059,.0008));
+      spar=min(spar,slCurve(p,base,vec3(.384,1.119,knuckleZ-.002),
+        vec3(.389,1.129,knuckleZ-.004),vec3(.395,1.125,knuckleZ-.005),.0062,.0007));
+      // The first two articulations rise out of the leading finger and taper
+      // into the membrane. Their axes turn away from the viewer with the wing.
+      vec3 first=p-vec3(.417,1.101,slWingZ(slPinionSheet(vec2(.417,1.101))));
+      first.y+=.18*first.x;
+      vec3 next=p-vec3(.455,1.084,slWingZ(slPinionSheet(vec2(.455,1.084))));
+      next.y+=.25*next.x;
+      wing=slJoin(wing,min(slOval(first,vec3(.018,.008,.016)),slOval(next,vec3(.016,.005,.012))),.007);
+    }
+    d=slJoin(d,min(wing,min(beam,spar)),.036);
   }
   return max(d,-p.y-.195);
 }
@@ -3439,12 +3755,58 @@ vec4 hideGrain(vec3 p,vec3 axis){
   grit.xyz=92.*grit.xyz-39.*axis*dot(grit.xyz,axis);
   return grit;
 }
+// Water collects on exposed fascia. Project the cubic ridge through the
+// local tangent plane so the film keeps its width as the surface turns.
+float saltRidge(vec3 p,vec3 normal,vec3 a,vec3 b,vec3 c,vec3 d,float width){
+  float u;
+  vec3 q=slCurveOffset(p,a,b,c,d,u);
+  float depth=dot(q,normal);
+  vec3 sideways=q-normal*depth;
+  float ends=smoothstep(.0,.085,u)*(1.-smoothstep(.89,1.,u));
+  return exp(-dot(sideways,sideways)/(width*width))*ends*
+    (1.-smoothstep(.014,.033,abs(depth)));
+}
+// Linear brine films spread across a fibre and remain sharp along its
+// axis. Their highlight slides across the surface as the boat circles it.
+float fibreReflection(vec3 n,vec3 v,vec3 light,vec3 strand,vec2 spread){
+  vec3 h=normalize(light+v),t=strand-n*dot(strand,n);
+  t*=inversesqrt(max(dot(t,t),.0001));
+  vec2 slope=vec2(dot(h,t),dot(h,cross(n,t)))/spread;
+  float nh=max(0.,dot(n,h)),denom=dot(slope,slope)+nh*nh;
+  float fresnel=.024+.976*pow(1.-max(0.,dot(v,h)),5.);
+  return fresnel*smoothstep(.0,.24,dot(n,light))/
+   max(.035,12.566*spread.x*spread.y*denom*denom*max(.18,dot(n,v)));
+}
+// Long fibres move with each curved shaft. Sampling a circle in noise
+// space joins both sides at the same angle without a texture seam.
+vec4 shaftStrand(vec2 ring,float arc,float bands,float drift,float offset){
+  vec3 q=vec3(ring*bands,arc*drift)+vec3(1.32,-3.7,.54)*offset;
+  vec4 value=tissueNoise(q,vec3(0.,0.,1.),1.,1.);
+  return vec4(dot(value.xy,vec2(-ring.y,ring.x))*bands,value.z*drift,0.,value.w);
+}
+// Distance to the nearest dividing crease and its orientation
+// in the two tissue directions. Weak end walls let neighbouring folds merge.
+vec3 slipCrease(vec2 q){
+  vec2 cell=floor(q),f=fract(q),first=vec2(0.),second=vec2(0.);
+  float a=8.,b=8.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 id=vec2(i,j);
+    vec2 jitter=vec2(slHash(vec3(cell+id,.37)),slHash(vec3(cell+id,9.17)));
+    vec2 delta=id+.13+.74*jitter-f;
+    float dist=dot(delta,delta);
+    if(dist<a){b=a;second=first;a=dist;first=delta;}
+    else if(dist<b){b=dist;second=delta;}
+  }
+  vec2 span=first-second;
+  float inv=inversesqrt(max(dot(span,span),.00001));
+  return vec3(span*inv,.5*(b-a)*inv);
+}
 vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flash,out float reliefHeight){
   vec3 p=sleeperPose(objectPoint,t),g=normalize(normal),v=normalize(viewDir);
   vec3 axis=tissueAxis(p);
   float arc,ventral;
-  vec3 alongArm;
-  float arm=slShaftFrame(p,t,arc,alongArm,ventral);
+  vec3 alongArm,radial;
+  float arm=slShaftFrame(p,t,arc,alongArm,ventral,radial);
   axis=normalize(mix(axis,dot(axis,alongArm)<0.?-alongArm:alongArm,arm));
   float wing=smoothstep(.22,.46,p.x)*smoothstep(.53,.78,p.y)*(1.-smoothstep(-.22,-.12,p.z));
   float mottling=slGrain(p*12.+vec3(2.1,-.4,4.3));
@@ -3481,7 +3843,12 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   // The skin stretched over the crest splits lengthwise. The banks fray
   // into shorter wrinkles where they pass behind the leading hood.
   float hood=(1.-smoothstep(-.17,.045,p.x))*smoothstep(.63,.78,p.y);
-  float seamHeight=0.,seamLip=0.;
+  float seamHeight=0.,seamLip=0.,crownInk=0.;
+  float folded=(1.-smoothstep(-.11,.04,p.x))*smoothstep(.16,.32,p.z)*
+    smoothstep(.46,.62,p.y)*(1.-.87*arm);
+  folded*=smoothstep(.72,1.21,length(slOrbit(p).xy/vec2(.104,.073)));
+  float crossCut=0.,crossBank=0.,wristPad=0.;
+  vec3 creaseSlope=vec3(0.);
   vec3 seamSlope=vec3(0.);
   if(hood>.001){
     vec3 crownAxis=normalize(vec3(.82,.47+.19*p.x,-.32+.53*(p.y-.76)));
@@ -3491,19 +3858,126 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
     float rise=hood*(.0036+.0023*mottling);
     seamHeight=rise*crease.x;
     seamSlope=rise*crease.y*(strand.xyz+.22*grain.xyz);
-    seamLip=hood*smoothstep(.12,.64,crease.y*.10)*smoothstep(.30,.70,branch.w);
+    vec4 split=tissueNoise(samplePos+.009*strand.w*vec3(.4,-.7,.3),crownAxis,108.,11.);
+    vec2 cut=hidePleat(split.w+.20*strand.w-.55,.118);
+    seamSlope+=.00115*hood*cut.y*(split.xyz+.20*strand.xyz);
+    crownInk=hood*clamp(-.72*crease.x-.36*cut.x,0.,1.);
+    seamLip=hood*smoothstep(.18,.75,crease.y*.10)*smoothstep(.34,.72,split.w);
+  }
+  if(folded>.001){
+    vec3 h=p-vec3(-.31,.73,.36);
+    vec3 u=vec3(.86,.46,-.23),w=vec3(-.45,.84,.28);
+    float x=dot(h,u),y=dot(h,w)+1.12*h.x*h.x-.72*h.x*h.z;
+    w+=vec3(2.24*h.x-.72*h.z,0.,-.72*h.x);
+    float sweep=31.*x+12.*y;
+    float twist=48.*x-17.*y+.37*sin(sweep);
+    vec2 q=vec2(17.*x+.37*sin(29.*y),62.*y+1.25*sin(sweep)+.36*sin(twist));
+    vec3 gradX=17.*u+10.73*cos(29.*y)*w;
+    vec3 gradY=62.*w+1.25*cos(sweep)*(31.*u+12.*w)+
+      .36*cos(twist)*(48.*u-17.*w+.37*cos(sweep)*(31.*u+12.*w));
+    vec3 split=slipCrease(q);
+    float sd=split.z,wid=.075+.047*mottling;
+    float trench=exp(-sd*sd/(wid*wid));
+    float bevel=(sd-1.72*wid)/(1.26*wid);
+    float bank=exp(-bevel*bevel);
+    float extent=folded*(.31+.69*smoothstep(.60,.76,p.y))*(.16+.84*smoothstep(.10,.65,abs(split.y)))*
+      (.32+.68*smoothstep(.23,.72,.58*grain.w+.42*branch.w));
+    crossCut=extent*trench;crossBank=extent*bank;
+    float slope=2.*sd/(wid*wid)*trench-.78*bevel/(1.26*wid)*bank;
+    creaseSlope=.0011*extent*slope*(gradX*split.x+gradY*split.y);
+    // Transverse wrinkles stop and fork at the walls of the longer folds.
+    vec3 crossAxis=normalize(vec3(-.44,.78,.34));
+    vec4 crossField=tissueNoise(h+.006*grain.w*vec3(.3,-.6,.5),crossAxis,43.,12.);
+    vec2 wrinkle=hidePleat(crossField.w+.16*branch.w-.57,.115);
+    float crossed=folded*smoothstep(.29,.71,grain.w)*(1.-smoothstep(.50,.78,branch.w))*
+      (1.-smoothstep(.30,.64,split.z));
+    creaseSlope+=.00118*crossed*wrinkle.y*(crossField.xyz+.16*branch.xyz);
+    crossCut=clamp(crossCut-.54*crossed*min(wrinkle.x,0.),0.,1.);
+    crossBank=max(crossBank,.76*crossed*smoothstep(.14,.78,wrinkle.y*.1));
   }
   // Wet patches retain the wide tissue folds but bridge the finest pores.
   vec3 large=.72*cords.xyz+.78*pad.xyz/(1.+.68*length(pad.xyz));
+  large-=arm*.81*alongArm*dot(large,alongArm);
   large-=g*dot(g,large);
-  vec3 small=seamSlope+wrinkled+ringSlope+gritH*papilla.xyz+.0010*(pores.w-.15)*pores.xyz;
+  float shaftInk=0.,shaftLip=0.;
+  float scapula=smoothstep(-.18,.01,p.x)*(1.-smoothstep(.29,.49,p.x))*smoothstep(.015,.20,p.z);
+  float fasciaInk=0.,fasciaLip=0.,soaked=0.,freckles=.5;
+  vec3 strings=vec3(0.);
+  if(arm>.001){
+    vec3 right=normalize(cross(vec3(.05,0.,1.),alongArm)),front=cross(alongArm,right);
+    float radius=max(length(radial),.008);
+    vec2 ring=vec2(dot(radial,right),dot(radial,front))/radius;
+    vec3 crossArm=cross(alongArm,radial/radius);
+    float ramp=clamp((arc-.08)*5.,0.,1.);
+    float crimp=ramp*ramp*(3.-2.*ramp);
+    float wind=.19*sin(10.5*arc)+.33*arc+.12*crimp*sin(24.*arc+.76);
+    ring=mat2(cos(wind),sin(wind),-sin(wind),cos(wind))*ring;
+    vec4 bundle=shaftStrand(ring,arc,3.8,4.2,1.);
+    vec4 thread=shaftStrand(ring,arc,8.8,9.2,2.);
+    vec4 skinGrain=shaftStrand(ring,arc,22.,84.,4.);
+    freckles=skinGrain.w;
+    vec2 cord=hidePleat(bundle.w+.14*thread.w-.51,.14+.038*crimp);
+    vec2 slit=hidePleat(thread.w+.19*bundle.w-.57,.11);
+    float twistRate=2.*cos(10.5*arc)+.33+2.88*crimp*cos(24.*arc+.76)+
+      3.6*ramp*(1.-ramp)*sin(24.*arc+.76);
+    vec2 grade=.030*cord.y*(bundle.xy+.11*thread.xy)+.009*slit.y*(thread.xy+.19*bundle.xy);
+    grade+=.0029*(skinGrain.w-.27)*skinGrain.xy*smoothstep(.011,.034,radius);
+    strings=arm*(crossArm*grade.x+alongArm*(grade.y+grade.x*twistRate)*radius);
+    // Short oblique compression lines end at the next longitudinal bundle.
+    float flex=arm*(.30+.59*ventral)*smoothstep(.28,.68,bundle.w)*(1.-smoothstep(.35,.73,thread.w));
+    float slack=172.*arc+3.7*ring.x+2.3*thread.w;
+    float crease=exp(-2.9*(1.-cos(slack)));
+    strings+=alongArm*(.00142*flex*2.9*crease*sin(slack)*172.);
+    float drape=17.*arc+1.8*ring.y;
+    float pressure=322.*arc+133.*arc*arc+4.5*ring.x+1.8*ring.y+2.3*thread.w+1.36*sin(drape);
+    float roll=exp(-1.85*(1.-cos(pressure)));
+    float shortFold=arm*smoothstep(.18,.70,bundle.w+.19*thread.w)*
+      smoothstep(.09,.67,.46+.44*ring.y+.17*skinGrain.w);
+    float foldId=floor(pressure/6.283185+.5);
+    float end=slHash(vec3(foldId,12.3,7.7));
+    float side=ring.x*cos(6.283185*end)+ring.y*sin(6.283185*end);
+    shortFold*=(.20+.80*smoothstep(-.63,.65,side+.39*end))*(.55+.52*end);
+    wristPad=shortFold*roll;
+    strings+=alongArm*(.00148*shortFold*1.85*roll*sin(pressure)*(322.+266.*arc+23.12*cos(drape)));
+    shaftInk=arm*clamp(-.76*cord.x-.31*slit.x,0.,1.)+.27*flex*crease;
+    shaftLip=arm*smoothstep(.18,.75,cord.y*.12+.36*slit.y*.1);
+  }
+  if(scapula>.001){
+    float drop=.72-p.y;
+    vec3 chart=vec3(p.x+.27*drop+.61*drop*drop,p.z-.22*drop+.16*drop*drop,p.y);
+    vec4 layers=tissueNoise(chart,vec3(0.,0.,1.),26.,5.8);
+    vec2 contact=vec2((chart.x-.068)/.083,(p.y-.625)/.13);
+    soaked=scapula*(1.-smoothstep(.19,1.57,length(contact)))*smoothstep(.18,.32,p.z);
+    vec4 shreds=tissueNoise(chart+.003*layers.w*vec3(1.,-.6,.4),vec3(0.,0.,1.),118.,15.);
+    vec2 rimFold=hidePleat(layers.w+.14*shreds.w-.54,.148);
+    vec2 torn=hidePleat(shreds.w+.19*layers.w-.57,.123);
+    vec3 grad=.0025*rimFold.y*(layers.xyz+.14*shreds.xyz)+.00076*torn.y*(shreds.xyz+.19*layers.xyz);
+    strings+=scapula*vec3(grad.x,grad.z-grad.x*(.27+1.22*drop)+grad.y*(.22-.32*drop),grad.y);
+    fasciaInk=scapula*clamp(-.83*rimFold.x-.25*torn.x,0.,1.);
+    fasciaLip=scapula*smoothstep(.21,.82,rimFold.y*.125+.29*torn.y*.1);
+  }
+  large*=1.-.76*scapula;
+  vec3 small=seamSlope+creaseSlope+wrinkled*(1.-.68*arm)*(1.-.47*scapula)+strings
+            +ringSlope*(.16+.49*ventral)*smoothstep(.26,.72,grain.w)
+            +gritH*papilla.xyz*(1.-.38*arm)+.00085*(pores.w-.15)*pores.xyz;
   small-=g*dot(g,small);
   float poreLOD=smoothstep(.04,.40,dot(g,v));
-  vec3 n=normalize(g-large-small*mix(.52,1.,poreLOD));
+  float drop=.73-p.y,stripe=p.x+.29*drop+.62*drop*drop;
+  vec3 bins=(stripe-vec3(.043+.03*drop,.162-.08*drop,.276-.11*drop))/vec3(.058,.056,.080);
+  vec3 lobes=exp(-1.15*bins*bins);
+  float muscle=clamp(dot(lobes,vec3(1.,.55,.39)),0.,1.);
+  float gutter=scapula*(1.-muscle)*smoothstep(.26,.43,p.y);
+  // The broad fascia rolls around each loaded belly; fine pores perturb that
+  // continuous surface without making each individual fold a flat plate.
+  float slope=dot(lobes,bins)/max(.14,lobes.x+lobes.y+lobes.z);
+  vec3 dome=normalize(vec3(.88*slope+.08,1.78*(p.y-.58)-slope*(.28+1.14*drop),.83));
+  float belly=scapula*smoothstep(.18,.53,g.z)*smoothstep(.24,.53,p.y)*(1.-smoothstep(.75,.82,p.y));
+  vec3 macroNormal=normalize(mix(g,dome,.82*belly));
+  vec3 n=normalize(macroNormal-large-small*mix(.45,.89,poreLOD));
   // Water drains along the larger creases; exposed pore walls break a
   // continuous highlight up into much smaller glints on the films between them.
   vec3 poreSlope=pores.xyz-g*dot(g,pores.xyz);
-  vec3 filmN=normalize(g-large-small*mix(.34,.67,poreLOD)-.0028*poreSlope*poreLOD);
+  vec3 filmN=normalize(macroNormal-large-small*mix(.32,.60,poreLOD)-.0028*poreSlope*poreLOD);
   reliefHeight=clamp(.66*cords.w+seamHeight+pad.w+broadH*broad.x+fineH*fine.x+ringH*(.41*rim-furrow)+gritH*papilla.w,-.025,.032);
 
   vec3 west=normalize(vec3(-.33,.67,-.67)),east=normalize(vec3(.11,.76,-.64));
@@ -3514,7 +3988,10 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   float deep=smoothstep(.19,.88,-broad.x)*(.52+.48*smoothstep(.13,.85,-fine.x));
   float lip=smoothstep(.20,.82,broad.y*.07)*smoothstep(.27,.75,branch.w);
   vec3 orbit=slOrbit(p);
-  float socket=(1.-smoothstep(.30,1.34,length(orbit.xy/vec2(.067,.037))))*smoothstep(.24,.37,p.z);
+  vec2 eyeUV=orbit.xy-vec2(.003,-.005);
+  eyeUV.y-=.19*eyeUV.x-2.9*eyeUV.x*eyeUV.x;
+  float socket=(1.-smoothstep(.63,1.23,length(eyeUV/vec2(.045,.033))))*
+    (1.-smoothstep(.010,.025,eyeUV.y))*smoothstep(.29,.36,p.z);
   // The pigmented dorsal mantle thickens over the skull. Softer tissue on
   // the hanging arms and the near scapula is thinner and transmits more skylight.
   vec3 headFrame=slSkullAxes(p);
@@ -3523,13 +4000,13 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   float shoulder=smoothstep(-.19,.12,p.x)*(1.-smoothstep(.29,.58,p.x))*smoothstep(.02,.22,p.z);
   float flesh=max(cheek,shoulder);
   // The cheek wall beneath the supraorbital shelf sits in its penumbra.
-  float underBrow=1.-smoothstep(.43,1.58,length((orbit.xy-vec2(-.063,-.052))/vec2(.089,.061)));
+  float underBrow=1.-smoothstep(.43,1.58,length((orbit.xy-vec2(-.026,-.014))/vec2(.061,.036)));
   underBrow*=smoothstep(.25,.35,p.z)*mix(1.,smoothstep(.49,.59,p.y),arm);
   float age=slGrain(vec3(headFrame.x*19.+grain.w,headFrame.y*31.,headFrame.z*23.)+vec3(4.,2.,5.));
   float stain=.48*mottling+.23*grain.w+.16*branch.w+.13*age;
   float pools=smoothstep(.36,.68,.38*stain+.29*pores.w+.38*grain.w+.16*lip-.11*deep);
   vec3 hide=mix(vec3(.022,.029,.026),vec3(.101,.118,.108),smoothstep(.25,.79,stain));
-  hide*=mix(.76,1.19,pores.w)*(1.-.49*deep)*(1.-.42*pools)*(1.-.69*socket);
+  hide*=mix(.76,1.19,pores.w)*(1.-.49*deep)*(1.-.42*pools)*(1.-.34*socket);
   hide*=(.96+.34*papilla.w)*(1.-.42*underBrow);
   hide*=mix(1.,.47+.17*age,dorsal);
   hide*=mix(vec3(1.),mix(vec3(1.20,1.26,1.23),vec3(1.62,1.70,1.68),arm),flesh);
@@ -3537,8 +4014,10 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   // carries thicker, more opaque tissue than the recessed translucent wall.
   float innerFold=smoothstep(.22,.82,-fine.x)*(.29+.71*deep);
   hide*=mix(vec3(1.),vec3(.34,.42,.41),innerFold);
-  float ringValley=arm*furrow*(.24+.76*ventral)*(.37+.63*branch.w);
-  hide*=1.-.40*ringValley;
+  float ringValley=.19*compressed*furrow;
+  hide*=1.-.29*underBrow;
+  hide*=(1.-.29*shaftInk)*(1.-.36*crownInk)*(1.-.23*ringValley);
+  hide*=mix(vec3(1.),vec3(.93,.98,.97),shoulder)*(1.-.33*fasciaInk);
   float hemi=.25+.45*smoothstep(-.55,.91,n.y);
   float backA=max(0.,dot(n,west))*left,backB=max(0.,dot(n,east))*right;
   vec3 skim=normalize(vec3(-.60,.59,.53));
@@ -3566,36 +4045,195 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   // Diffuse transmission falls into shadow beneath the loaded folds.
   float backscatter=.12+.88*max(0.,dot(-g,west));
   vec3 scattered=vec3(.052,.064,.061)*flesh*backscatter*(.48+.52*age)*(.28+.72*cavity);
+  vec3 leftSky=normalize(vec3(-.53,.83,-.17));
+  vec3 shoulderSky=normalize(vec3(.77,.58,.23));
+  // Wetness on the hood follows the rim and the two raised oblique banks.
+  float crownSide=1.-smoothstep(.09,.48,dot(g,v));
+  float cape=p.y-.62*(p.x+.39)+.23*(p.z-.35)+.009*(grain.w-.5);
+  vec2 crownOffsets=(cape-vec2(.776+.046*(p.x+.42),.842-.086*(p.x+.36)))/vec2(.0068,.0062);
+  vec2 crownBanks=exp(-crownOffsets*crownOffsets);
+  float coating=clamp(.72*crownSide+.69*crownBanks.x+.55*crownBanks.y,0.,1.);
+  coating*=.69+.31*smoothstep(.22,.69,branch.w);
+  float cranial=hood*smoothstep(-.01,.54,-g.x)*coating;
+  float crestEdge=0.,muscleEdge=0.;
+  if(p.x>-.13 && p.x<.32 && p.y>.43 && p.y<.835 && p.z>.10){
+    float w=.0023+.0011*grain.w;
+    crestEdge=saltRidge(p,g,vec3(-0.051,0.710,0.318),vec3(-0.011,0.756,0.271),
+      vec3(0.014,0.730,0.333),vec3(0.067,0.757,0.239),w);
+    crestEdge=max(crestEdge,saltRidge(p,g,vec3(0.067,0.757,0.239),vec3(0.101,0.732,0.256),
+      vec3(0.157,0.741,0.229),vec3(0.200,0.718,0.192),.86*w));
+    muscleEdge=saltRidge(p,g,vec3(0.043,0.671,0.341),vec3(0.024,0.641,0.402),
+      vec3(-0.011,0.556,0.393),vec3(-0.051,0.498,0.373),1.04*w);
+  }
+  crestEdge*=smoothstep(-.059,.014,p.x);
+  float exposed=scapula*muscle*smoothstep(.23,.69,g.z)*(.18+.48*cloudFill);
+  float innerArm=arm*(.12+.88*ventral)*(1.-.89*underBrow);
+  illumination+=vec3(.95,.98,.96)*((2.1*cranial+1.50*innerArm)*max(0.,dot(n,leftSky))+
+     (1.75*exposed+1.64*soaked)*max(0.,dot(n,skim))*(1.-.45*fasciaInk))*cavity;
+  hide*=(1.-.25*arm*(1.-ventral))*(1.-.22*scapula*(1.-soaked));
+  hide*=1.-.76*gutter;
+  hide*=1.-.53*hood*(1.-coating);
+  float skyGap=exposed*soaked*(.05+.74*muscleEdge+.40*fasciaLip);
+  if(skyGap>.018) skyGap*=hideLight(objectPoint,g,shoulderSky,t);
   vec3 skin=(hide*illumination+scattered)*dampShade;
   // Broken patches of brine catch the two openings in the real cloud deck.
   // The intervening rough hide scatters light over a much wider solid angle.
-  float rough=mix(.52,.28,pools)+wing*.055;
+  float rough=mix(.56,.36,pools)+wing*.055;
   float sheen=wetReflection(filmN,v,west,rough,.15)*left*1.62
              +wetReflection(filmN,v,east,rough,.16)*right*2.55;
   sheen*=crownShade;
   sheen+=wetReflection(filmN,v,skim,rough+.022,.225)*cavity*.61;
-  sheen+=wetReflection(filmN,v,cloud,rough*.87,.091)*cloudFill*9.3;
-  float streak=wetReflection(filmN,v,side,rough,.093)*reveal*23.;
-  streak+=wetReflection(filmN,v,skim,rough*.88,.105)*arm*(.24+.76*rim*compressed)*cavity*(1.-underBrow)*15.;
+  sheen+=wetReflection(filmN,v,cloud,rough*.93,.133)*cloudFill*(2.9+2.65*soaked);
+  float streak=wetReflection(filmN,v,side,rough,.13)*reveal*9.0;
+  streak+=wetReflection(filmN,v,skim,rough,.13)*shaftLip*cavity*(1.-underBrow)*16.;
   float runoff=smoothstep(.41,.66,.57*branch.w+.25*mottling+.18*pores.w+.09*papilla.w);
   float wetCover=mix(.085,1.08,pools)*(.71+.29*pores.w)*(1.-.57*deep);
   // Thin irregular films remain in the troughs; raised pads drain water.
   wetCover*=mix(.80+.34*lip,1.23,flesh)*(.81+.19*age);
   wetCover*=.13+1.28*runoff;
   // Brine beads on loaded fold banks and the outer rims of flexing shafts.
-  float foldBank=max(lip,arm*rim*(.48+.52*ventral));
+  float foldBank=max(lip*(1.-.76*arm),shaftLip);
   float bead=smoothstep(.12,.79,foldBank+.43*(1.-dot(filmN,g))+.18*runoff);
-  wetCover*=mix(1.,.43+3.4*bead+2.2*arm*rim*runoff,max(flesh,reveal));
-  wetCover*=1.-.50*underBrow;
-  wetCover+=.75*seamLip;
+  wetCover*=mix(1.,.39+1.65*bead+.92*shaftLip*runoff,max(flesh,reveal));
+  wetCover*=(1.-.64*underBrow)*(1.-.27*arm*(1.-ventral));
+  wetCover+=.39*seamLip+.19*fasciaLip;
+  wetCover+=.43*arm*(.18+.82*shaftLip)*smoothstep(.48,.76,freckles);
+  float rearHide=smoothstep(-.1,.13,p.x)*smoothstep(.64,.74,p.y)*
+    (1.-smoothstep(.11,.22,p.z))*(1.-wing);
+  wetCover*=1.-rearHide*(.85-.37*crownSide);
+  wetCover*=mix(1.,.045+.74*coating+.29*seamLip,hood);
+  wetCover*=1.-.67*gutter;
   float filmBreak=smoothstep(.24,.76,.69*pores.w+.22*branch.w+.19*papilla.w);
   wetCover*=.24+1.22*filmBreak;
   float nv=max(0.,dot(filmN,v));
   float fresnel=.021+.979*pow(1.-nv,5.);
   vec3 reflected=reflect(-v,filmN);
   float sky=.065+.43*smoothstep(.08,.78,reflected.y);
-  sheen=sheen/(1.+.54*sheen)+streak/(1.+.16*streak);
-  skin+=vec3(1.,.990,.965)*(sheen+.30*fresnel*sky)*wetCover*(1.-.83*socket);
+  sheen=sheen/(1.+.76*sheen)+streak/(1.+.51*streak);
+  wetCover*=1.-.53*scapula*(1.-soaked);
+  skin+=vec3(1.,.990,.965)*(sheen+.30*fresnel*sky)*wetCover*(1.-.61*socket);
+  // Overcast sky scatters across the exposed membrane under the upper lid.
+  float eyeSky=.38+.62*smoothstep(-.55,.52,reflect(-v,g).y);
+  skin=mix(skin,vec3(.026,.035,.032)*eyeSky,.70*socket);
+  // The nasal fold reflects a strip of overcast sky above its buried corner.
+  vec2 bank=orbit.xy-vec2(-.032,.019);
+  bank.x-=.61*bank.y+5.2*bank.y*bank.y;
+  float bankWet=(1.-smoothstep(.31,1.06,length(bank/vec2(.027,.049))))*
+    smoothstep(.012,.044,orbit.z)*(1.-socket);
+  float lidSky=.21+.79*max(dot(filmN,normalize(vec3(-.73,.59,.34))),0.);
+  skin+=vec3(.17,.18,.17)*bankWet*lidSky*(.35+.65*runoff);
+  // A thick upper lid continues the side of the forehead. Veiled skylight
+  // reaches this swelling while the narrow opening beneath it stays in shade.
+  vec2 lidPad=orbit.xy-vec2(.003,.031);
+  lidPad.y-=.27*lidPad.x-2.6*lidPad.x*lidPad.x;
+  float lidFlesh=(1.-smoothstep(.38,1.28,length(lidPad/vec2(.074,.033))))*
+    smoothstep(.010,.035,orbit.z)*(1.-.95*socket);
+  float grainDamp=.50+.50*smoothstep(.23,.77,.58*papilla.w+.42*pores.w);
+  skin+=vec3(.068,.076,.069)*lidFlesh*(.53+.47*lidSky)*grainDamp;
+  // The lower membrane edge emerges for a short stretch by the temporal
+  // corner. A soaked fold breaks its reflection before it reaches the nose.
+  float edgeCourse=orbit.y+.034-.20*orbit.x-6.4*orbit.x*orbit.x;
+  float lowerTurn=(1.-smoothstep(.002,.012,abs(edgeCourse)))*
+    smoothstep(-.028,.006,orbit.x)*(1.-smoothstep(.032,.054,orbit.x))*
+    smoothstep(.017,.042,orbit.z);
+  skin+=vec3(.042,.050,.046)*lowerTurn*(.12+.88*smoothstep(.35,.76,.43*pores.w+.57*branch.w))*(.38+.62*lidSky);
+  vec3 tissueDirection=axis;
+  float wristEnd=arm*smoothstep(.085,.27,arc);
+  float grainLight=fibreReflection(filmN,v,leftSky,tissueDirection,mix(vec2(.13,.28),vec2(.185,.35),wristEnd));
+  float forward=arm*(.42+.58*smoothstep(.25,.75,grain.w))*(1.-.75*underBrow);
+  float flankLight=0.;
+  if(skyGap>.005){
+    vec4 grainlet=tissueNoise(samplePos,axis,356.,244.);
+    vec3 micro=grainlet.xyz-filmN*dot(filmN,grainlet.xyz);
+    vec3 wetNormal=normalize(filmN-.0011*micro);
+    float drops=smoothstep(.48,.78,.52*grainlet.w+.26*pores.w+.22*branch.w+.15*fasciaLip);
+    flankLight=fibreReflection(wetNormal,v,shoulderSky,axis,vec2(.115,.225))*drops;
+  }
+  float line=grainLight*(forward*(.30+.70*ventral)*(.36+.82*shaftLip)+cranial*(.34+.85*seamLip))*11.5;
+  line+=flankLight*skyGap*(.08+1.95*fasciaLip)*29.;
+  float droplets=.34+.91*smoothstep(.24,.76,.51*pores.w+.30*papilla.w+.30*branch.w);
+  droplets*=mix(1.,.66+.74*smoothstep(.28,.75,freckles),arm);
+  skin+=vec3(.97,.99,.98)*(line/(1.+.46*line))*droplets*cavity;
+  float saltBreak=.22+.78*smoothstep(.25,.78,.56*branch.w+.26*pores.w+.18*mottling);
+  vec3 overhead=normalize(vec3(-.14,.86,.49));
+  float ridgeLight=.28+.72*max(dot(n,overhead),0.);
+  float wetCrest=crestEdge*ridgeLight*(.50+.50*smoothstep(-.12,.70,reflected.y));
+  if(wetCrest>.025) wetCrest*=hideLight(objectPoint,g,overhead,t);
+  float muscleLight=.22+.78*max(dot(n,skim),0.);
+  float beadBreak=smoothstep(.37,.70,.30*grain.w+.31*branch.w+.39*pores.w);
+  float skyMirror=smoothstep(-.05,.82,dot(reflected,normalize(vec3(-.21,.84,-.38))));
+  float sideMirror=smoothstep(.16,.86,dot(reflected,shoulderSky));
+  skin+=vec3(.92,.98,.97)*cavity*(3.6*wetCrest*(.075+.925*beadBreak)*(.20+.80*skyMirror)+
+    2.5*muscleEdge*muscleLight*(.04+.96*beadBreak)*(.08+.92*sideMirror));
+  float shelter=cavity*(1.-.81*underBrow);
+  // The leeward walls receive weak reflected sky. Their bevels remain
+  // distinguishable in the shadow of the crown and buccal folds.
+  float facing=max(0.,dot(n,normalize(vec3(-.58,.69,.44))));
+  float facet=clamp(.4+.64*dot(n,normalize(vec3(-.45,.62,.64))),0.,1.);
+  skin*=1.-.36*crossCut;
+  float cheekRoll=(1.-smoothstep(-.31,-.16,p.x))*(1.-smoothstep(.73,.83,p.y));
+  skin+=vec3(.86,.96,.92)*folded*cavity*((.009+(.060+.035*smoothstep(.685,.729,p.y))*cheekRoll)*facet*(1.-.56*crossCut)+
+    .088*crossBank*(.23+.77*facing));
+  vec3 acrossPad=normalize(mix(filmN,g,.76));
+  float satin=fibreReflection(acrossPad,v,skim,axis,vec2(.21,.31))*24.;
+  skin+=vec3(.91,.98,.95)*wristPad*shelter*
+    (.070*(.29+.71*max(dot(n,skim),0.))+satin/(1.+.88*satin));
+  skin*=1.-.30*arm*(.26+.74*smoothstep(.06,.21,arc))*(1.-.68*wristPad);
+  float velvet=arm*shelter*(.41+.59*max(dot(n,skim),0.))*(1.-.56*shaftInk);
+  skin+=vec3(.045,.055,.052)*velvet;
+  skin+=vec3(.034,.043,.039)*hood*(1.-.67*crownInk)*max(.14,dot(n,leftSky));
+  float wrap=clamp(.27+.73*dot(macroNormal,normalize(vec3(-.28,.64,.72))),0.,1.);
+  skin+=vec3(.89,1.,.95)*.215*scapula*cavity*wrap*(.18+.82*muscle)*(1.-.44*fasciaInk);
+  skin*=1.-.58*gutter;
+  // Parallel slips leave the curved anterior section and stretch down the
+  // humerus. Their recessed side darkens while the exposed side holds brine.
+  float descent=.73-p.y,course=p.x+.19*descent+.47*descent*descent;
+  float traction=scapula*smoothstep(.25,.334,p.z)*smoothstep(.26,.44,p.y)*
+    (1.-smoothstep(.619,.695,p.y))*(1.-smoothstep(.073,.126,abs(course-.084)));
+  if(traction>.002){
+    float row=floor(course/.022);
+    float fold=0.,wet=0.,slope=0.;
+    for(int i=-1;i<=1;i++){
+      float lane=row+float(i),seed=slHash(vec3(lane,2.17,-.89)),phi=6.283185*seed;
+      float bend=.0051*sin(17.*descent+phi)+.0018*sin(39.*descent+2.63*phi);
+      float across=(course-(lane+.21+.58*seed)*.022-bend)/(.0028*(.77+.53*seed));
+      float tip=smoothstep(.04,.59,.34+.32*sin(36.*descent+1.83*phi)+.42*branch.w);
+      float hollow=exp(-across*across),rim=across-1.55;
+      float bead=exp(-.78*rim*rim);
+      fold=max(fold,hollow*tip);
+      wet=max(wet,bead*tip*(.42+.58*seed));
+      slope+=tip*(1.10*across*hollow-.48*rim*bead);
+    }
+    float torn=slGrain(vec3(86.*course-27.*descent,133.*descent+48.*course,15.*p.z));
+    float pieces=smoothstep(.30,.75,.42*torn+.26*branch.w+.32*pores.w);
+    float anterior=(course-.066-.055*descent)/.043;
+    float middle=(course-.135-.11*descent)/.032;
+    float mass=exp(-anterior*anterior),secondary=exp(-middle*middle);
+    float peak=(descent-.106)/.048;
+    float loading=.18+.76*mass+.22*secondary+2.04*mass*exp(-peak*peak);
+    vec3 across=vec3(1.,-.19-.94*descent,0.);
+    vec3 dampNormal=normalize(filmN-.52*slope*(across-filmN*dot(across,filmN)));
+    float outer=max(dot(dampNormal,skim),0.);
+    float mirror=smoothstep(-.16,.72,dot(reflect(-v,dampNormal),shoulderSky));
+    float spray=smoothstep(.33,.73,.48*pores.w+.22*papilla.w+.28*torn+.17*branch.w);
+    skin*=1.-traction*(.26+.49*fold);
+    skin+=vec3(.88,.95,.92)*traction*sqrt(cavity)*loading*wet*
+       (.37*(.15+.85*outer)+1.36*mirror*(.09+.91*pieces)*(.21+1.42*spray))*(.19+.81*pieces);
+  }
+  skin*=1.-.40*scapula*smoothstep(.606,.678,p.y)*smoothstep(.25,.334,p.z);
+  // The moist cheek rolls inward under the orbit. Its two narrow rims cut
+  // the recessed wall, leaving the eyelids and the depths in shadow.
+  float buccal=smoothstep(-.53,-.43,p.x)*(1.-smoothstep(-.24,-.13,p.x))
+    *smoothstep(.24,.36,p.z)*(.30+.70*smoothstep(.53,.65,p.y))*(1.-socket);
+  float oblique=p.y+.30*(p.x+.37)-1.22*(p.x+.36)*(p.x+.36)+.12*(p.z-.36);
+  vec2 cheekOff=(oblique-vec2(.596,.642+.14*(p.x+.38)))/vec2(.006,.008);
+  vec2 cheekRims=exp(-cheekOff*cheekOff);
+  float cheekWet=buccal*dot(cheekRims,vec2(.59,.41))*(.24+.76*max(dot(n,skim),0.));
+  skin+=vec3(.31,.36,.34)*1.45*cheekWet*saltBreak*cavity;
+  float cheekShelf=buccal*smoothstep(.48,.58,p.y)*(1.-smoothstep(.65,.71,p.y));
+  float bounce=fibreReflection(filmN,v,skim,axis,vec2(.24,.37));
+  skin+=vec3(.79,.86,.83)*cheekShelf*(.22+.58*lip)*saltBreak*cavity*
+        min(.30,3.0*bounce);
   if(wing>.001){
     vec2 sheet=slPinionSheet(p.xy),span=sheet-vec2(.457,1.001);
     float drop=-span.y,spread=span.x,radial=length(span);
@@ -3607,6 +4245,16 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
     float transmitted=exp(-1.8*(.52+.72*vein+.65*(1.-web)+.55*(mottling-.34)));
     float incidence=abs(dot(g,east));
     skin+=wing*web*transmitted*(.20+1.05*incidence)*vec3(.238,.270,.245);
+    if(p.y>1.080 && p.x<.464){
+      // The cloud opening catches only the exposed curve of the horn and the
+      // upper facet of its first joint as the viewing angle changes.
+      float horn=(1.-smoothstep(.391,.414,p.x))*smoothstep(1.084,1.103,p.y);
+      vec3 plateN=normalize(mix(g,n,.16));
+      float glance=max(0.,dot(plateN,normalize(vec3(-.76,.54,.32))));
+      float wet=pow(glance,5.)*(.71+.29*saltBreak);
+      float rim=1.-smoothstep(.32,.91,max(0.,dot(plateN,v)));
+      skin+=vec3(.53,.60,.58)*wet*rim*(.10+.90*horn);
+    }
   }
   return skin*(1.+.22*flash)+vec3(.036,.044,.045)*flash*(.23+.77*backB);
 }
@@ -5161,7 +5809,7 @@ void main(){
     float spume=smoothstep(.30,.77,vapour)*(1.-smoothstep(1.4,5.8,z));
     float bank=uFogBank.z*(1.-smoothstep(620.,1100.,length(coast)))
         *mix(foreground,1.-.48*(1.-foreground)*spume,innerReef);
-    float seam=0., wisp=0., coastLight=0.;
+    float seam=0., wisp=0., coastLight=0., innerGlint=0.;
     if(bank>.001){
       // Oblique advected sheets rise in the lee of this bank. Restrict their
       // fetch in 3D so a horizontal horizon ray cannot accumulate an unbroken wall.
@@ -5192,6 +5840,20 @@ void main(){
       float apron=exp(-pow((downwind-282.)/122.,2.))*smoothstep(.36,.66,lint)
                  *smoothstep(-3.,3.5,z)*(1.-smoothstep(14.,74.,z));
       float lifted=fetch*(.017*seam+.021*wisp+.022*brine+.013*apron);
+      // On the inner approach, a passing gap exposes the shaded hollow
+      // behind each windward roll. Spray curls over its sun-facing lip.
+      if(innerReef>.001){
+        vec3 lipUVW=vec3(crosswind/43.,(z-.34*crosswind+.035*downwind)/14.,downwind/79.)
+                    +vec3(-uTravel.x*.033,1.33*curl,uTravel.y*.020);
+        float sprayRoll=noise3(lipUVW+bend*1.9);
+        float fillet=noise3(lipUVW*2.83+vec3(2.1*sprayRoll,lint,-fibre));
+        float breaking=smoothstep(.36,.80,noise3(lipUVW*6.8+vec3(1.4*fillet,1.9*fibre,lint)));
+        float airPocket=smoothstep(.34,.73,.56*sprayRoll+.29*lint+.15*fillet);
+        float surf=smoothstep(2.,13.,z)*smoothstep(43.,145.,t);
+        lifted*=mix(1.,.10+1.57*airPocket,innerReef*surf);
+        innerGlint=innerReef*surf*((airPocket-.51)*(.53+.53*fillet+.37*breaking)
+                    -.29*(1.-smoothstep(12.,52.,z))*(1.-.84*exp(-pow(abs((crosswind+120.)/62.),2.))));
+      }
       float seaAir=(crestAir+lifted)*smoothstep(-4.,1.,z+uSea*.42);
       density=mix(density,seaAir,bank);
       float exposed=smoothstep(.35,.71,lint+.13*fibre-.09*ridge);
@@ -5221,7 +5883,8 @@ void main(){
     if(bank>.001){
       vec3 shade=uShade*vec3(.49,.51,.49);
       vec3 gleam=uLit*vec3(.65,.66,.63);
-      radiance=mix(radiance,mix(shade,gleam,clamp(coastLight+.12*wisp,0.,1.)),bank);
+      gleam*=1.+.54*max(0.,innerGlint);
+      radiance=mix(radiance,mix(shade,gleam,clamp(coastLight+.12*wisp+innerGlint,0.,1.)),bank);
     }
     if(pineAir>.001){
       // The projected heights give the highest terrain and crown along this solar ray.
@@ -11602,95 +12265,95 @@ const mantleStrokes = [
   [463,-3584,6648,3616,-3521,6648,3660,-3463,6656,3674,-3389,6742,3711],
   [171,-4501,6209,3825,-4445,6317,3838,-4408,6417,3829],
   [328,-4898,6474,3809,-4948,6361,3764,-4938,6296,3743],
-  [487,-3660,6934,3746,-3662,6910,3734,-3670,6849,3613,-3635,6804,3573],
+  [487,-3515,6806,3911,-3506,6791,3901,-3447,6689,3749,-3428,6647,3694],
   // shoulder
   [191,-58,6915,2888,69,7136,2860,88,7217,2814,114,7282,2793,131,7389,2734,122,7625,2567,175,7706,2533,422,7896,2440,476,7894,2469,518,7914,2457,581,7907,2489,626,7924,2475,695,7912,2503,738,7925,2485,782,7913,2501,841,7916,2489,879,7900,2504,1006,7774,2618,1114,7726,2625,1140,7741,2599,1166,7733,2597,1220,7766,2537,1246,7759,2532,1316,7815,2427,1368,7803,2410,1394,7774,2431,1459,7762,2402,1484,7735,2417,1511,7732,2402,1549,7704,2405,1601,7698,2368],
-  [348,-414,5764,3270,-354,5883,3222,-219,6094,3226,-245,6258,3116,-169,6443,3076,-109,6538,3074,-64,6591,3082,52,6826,3045,123,6935,3041,177,7074,3001,243,7293,2901,403,7590,2777,546,7690,2751],
-  [446,115,5220,3689,21,5653,3652,194,5860,3656,229,6100,3596,347,6189,3580,471,6422,3501,574,6533,3430,638,6734,3352,784,6898,3213,933,7049,3056],
+  [554,-597,5098,3609,-568,5456,3565,-475,5625,3582,-394,5897,3566,-329,5993,3569,-170,6293,3534,-129,6446,3474,16,6612,3454,172,6693,3522],
+  [305,-168,4878,3908,45,5641,3926,202,5904,3835,270,6091,3784,406,6319,3606,674,6692,3125],
   [243,467,5109,3415,723,5844,3408,751,5915,3397,852,6089,3304,968,6366,3225,1140,6588,3111,1308,6730,3002,1382,6856,2916],
   [328,568,4936,3241,601,4988,3236,611,5045,3254,598,5086,3286,665,5216,3281,797,5383,3237,913,5434,3182,1168,5909,3161,1283,6118,3127,1300,6202,3117,1282,6327,3110,1338,6433,3070,1421,6474,3020,1506,6605,2926],
-  [160,1152,5116,2998,1206,5193,3007,1318,5261,2991,1314,5301,3000,1475,5721,2990,1520,5937,2980,1555,6020,2955,1561,6237,2946,1576,6335,2923],
-  [317,1862,7136,2511,1949,7115,2432,2021,7128,2357,2108,7115,2283,2189,7142,2194,2321,7128,2057,2348,7035,2072,2463,7034,1910,2567,7068,1744,2613,7031,1715],
-  [283,2860,7337,631,2978,7195,732,3034,7052,850],
-  [247,2775,6675,1725,2620,6536,1839,2644,6501,1826,2700,6291,1832,2964,5880,1932],
+  [160,1453,5011,3594,1540,5127,3570,1663,5260,3506,1664,5310,3492,1681,5814,3180,1642,6002,3079,1644,6069,3030,1589,6251,2967,1576,6335,2923],
+  [215,1464,8044,614,1603,8028,553,1839,7972,536,2396,7741,585,2595,7669,564,2684,7660,528,3022,7469,514,3102,7383,542],
+  [283,2873,7356,658,2978,7195,732,3017,7029,826],
+  [247,2733,6638,1685,2639,6553,1859,2670,6523,1852,2765,6346,1899,3029,5955,2014],
   [287,1614,7698,2355,1651,7647,2379,1676,7646,2356,1744,7567,2331,1773,7575,2304,1843,7549,2287,1872,7559,2254,2027,7473,2137,2109,7444,2068,2200,7429,1975,2272,7489,1878],
-  [428,2465,8097,-106,2532,8118,-179,2538,8054,-81,2566,8031,-61,2615,7821,198],
-  [329,2652,7751,266,2693,7708,300,2702,7661,350,2730,7640,362,2737,7571,434],
+  [428,2465,8097,-106,2520,8082,-177,2547,8078,-83,2580,8065,-63,2680,7950,261],
+  [329,2712,7859,346,2748,7801,381,2751,7741,432,2775,7715,442,2774,7629,508],
   [415,1401,7233,2852,1383,7086,2894,1396,6858,2908],
   [382,1553,6752,2839,1562,6829,2824,1628,6913,2781,1726,7087,2707,1833,7350,2436],
-  [459,447,5453,3510,537,5751,3483,553,5937,3481,644,6218,3417,712,6416,3355,770,6494,3308,812,6590,3266,853,6742,3207,865,6888,3159],
+  [418,5,4697,3700,32,4778,3694,8,4859,3732,61,4994,3718,166,5166,3669,269,5224,3602,457,5659,3549,581,5955,3464,597,6044,3435,574,6168,3422,632,6290,3331,727,6344,3244,825,6485,3136],
   [329,538,5185,3381,791,5614,3303,930,5954,3264,972,6012,3245,1155,6162,3169,1268,6325,3115],
-  [262,1141,6161,3175,1134,6257,3171,1208,6393,3127,1218,6560,3089],
-  [335,1147,5219,3029,1200,5360,3051,1264,5493,3059,1302,5534,3052,1327,5640,3061,1377,5736,3052,1401,5882,3056,1406,6082,3066,1444,6141,3042,1513,6177,2990],
+  [262,1124,6295,3336,1114,6352,3288,1209,6459,3218,1220,6585,3119],
+  [335,1447,5146,3611,1522,5353,3559,1590,5532,3448,1619,5589,3393,1603,5711,3328,1607,5815,3250,1573,5955,3187,1514,6130,3144,1525,6175,3100,1567,6201,3030],
   [288,708,4961,3136,1050,5243,3073,1160,5257,3036],
   [375,1420,7148,2872,1333,7146,2892,1223,7037,2929,1165,6831,3039,1171,6638,3086],
   [247,1655,6978,2757,1694,6875,2725,1703,6627,2742,1723,6570,2737,1717,6495,2760,1728,6467,2755,1722,6367,2778,1681,6293,2829,1677,6129,2844,1652,6045,2870,1665,6021,2858,1657,5835,2858],
-  [225,1327,6463,3069,1332,6539,3049,1390,6670,2982,1430,6722,2942],
+  [225,1362,6495,3113,1352,6558,3071,1363,6648,2965,1373,6680,2912],
   [360,953,7116,3013,1148,7259,2905,1243,7275,2875],
   [167,631,5028,3227,725,5137,3199,766,5248,3212,943,5424,3165],
-  [438,382,7018,3230,547,7170,3201,628,7264,3132,773,7326,3054,832,7536,2903,896,7683,2751,1009,7723,2670],
-  [251,1777,6693,2657,1970,6876,2473],
+  [438,395,7083,3329,518,7155,3182,549,7216,3086,623,7219,2959,630,7361,2751,649,7440,2560,733,7415,2447],
+  [251,1657,6543,2568,1859,6568,2256],
   [314,354,4671,3327,391,4727,3317,475,4906,3323,575,5068,3300],
-  [351,-210,6083,3239,-135,6169,3260,-57,6380,3215,-8,6473,3207,40,6601,3218,68,6663,3194,153,6755,3191,180,6814,3180,196,7040,3044],
-  [464,-219,5712,3409,-133,5907,3396,-15,6097,3412,57,6270,3387,185,6422,3421,254,6581,3389,351,6688,3400,582,6750,3381],
-  [281,1677,6009,2846,1757,6056,2773,1786,6277,2729],
+  [351,-360,6183,3505,-289,6277,3491,-194,6502,3415,-136,6593,3382,-57,6699,3343,-27,6762,3313,58,6852,3297,89,6903,3280,110,7118,3145],
+  [554,-250,5222,3934,-170,5537,3883,-167,5703,3809,-127,5842,3786,-7,6142,3751,84,6254,3771,127,6458,3671,117,6570,3575],
+  [281,1754,6065,2929,1817,6107,2846,1786,6277,2729],
   [458,1401,6939,2896,1484,6946,2864,1586,7072,2771,1713,7102,2705],
-  [267,2346,6935,2116,2316,6828,2183,2303,6731,2220,2315,6721,2208,2257,6563,2296,2266,6452,2300,2279,6399,2288,2297,6379,2267,2321,6275,2237],
+  [305,1551,7390,1222,1657,7389,1133,1753,7321,1156,1792,7185,1322,1961,7072,1437,2035,6915,1667,2156,6719,1880,2206,6576,2023,2132,6372,2297,2169,6138,2581,2274,5701,2957],
   [395,1464,6479,2991,1518,6501,2943,1628,6603,2819,1676,6779,2740],
   [277,989,6474,3197,968,6605,3198,1044,6876,3041,1156,7032,2944,1211,7036,2931,1241,7060,2923],
-  [260,1157,7489,2801,1344,7641,2606,1375,7683,2548,1444,7718,2467],
-  [327,-1075,6540,3022,-1019,6626,3021,-991,6639,3023,-838,6630,3051,-672,6697,3058,-590,6789,3035,-412,6897,3002,-330,6964,2968,-262,7054,2907,-127,7262,2700,-30,7283,2672,-2,7308,2639,26,7307,2642,67,7332,2608,123,7327,2620,137,7297,2666],
-  [260,204,7043,3050,270,7047,3112,311,7147,3076,317,7380,2894],
+  [260,932,7138,2589,1033,7213,2351,1029,7246,2289,1054,7272,2197],
+  [418,-1054,5556,3578,-1013,5710,3598,-908,5899,3590,-970,6039,3613,-892,6255,3563,-633,6607,3390,-290,6954,3164,-51,7096,3101],
+  [215,-762,6682,3406,-381,7070,3142,-141,7224,3046,21,7259,3029,150,7270,3060,226,7191,3166,354,7165,3257,434,7202,3217,512,7285,3059],
   [235,278,4590,3366,288,4680,3401,338,4796,3408],
-  [474,165,5321,3676,246,5418,3641,335,5473,3589],
-  [439,-1230,6338,2986,-1007,6236,3040,-923,6228,3066,-839,6276,3094,-741,6268,3123,-658,6317,3145,-465,6495,3162,-451,6524,3158,-204,6680,3150],
+  [474,183,5316,3694,246,5418,3641,335,5473,3589],
+  [418,-1643,6166,3803,-1566,6263,3778,-1426,6270,3740,-1274,6352,3679,-955,6639,3494,-761,6894,3337,-513,6962,3219],
   [433,177,5673,3453,284,5698,3457,498,5825,3438],
   // skull
   [171,-5052,6478,3804,-5025,6641,3871,-5019,6785,3907,-4915,6870,3944,-4890,6968,3943,-4875,7138,3954],
-  [188,-5109,7501,2892,-5043,7595,2874,-5021,7677,2849,-4904,7731,2856,-4881,7812,2837,-4886,7863,2818,-4848,7944,2797,-4724,8112,2780,-4636,8196,2789,-4625,8232,2773,-4593,8240,2789,-4546,8331,2742,-4547,8388,2668],
+  [188,-5251,7602,3017,-5191,7703,3000,-5156,7780,2975,-5065,7858,2998,-5029,7933,2972,-5022,7976,2945,-4977,8055,2920,-4841,8223,2897,-4748,8307,2905,-4735,8342,2886,-4704,8352,2905,-4658,8445,2856,-4666,8509,2784],
   [163,-4964,6512,3826,-4945,6561,3849,-4847,6572,3854,-4761,6621,3872,-4662,6804,3957,-4643,6893,3986,-4614,6986,4000,-4511,7171,3987,-4454,7284,3940,-4439,7344,3888],
-  [199,-4626,7680,3065,-4598,7707,3073,-4592,7761,3034,-4532,7806,3072,-4491,7874,3080,-4458,7894,3111,-4443,7922,3115,-4408,7921,3160,-4392,7949,3165,-4324,7969,3238,-4309,7998,3242,-4182,8111,3309,-4168,8155,3279,-4135,8171,3287,-4078,8271,3157,-4079,8342,3012,-4052,8407,2930,-4028,8443,2905,-4000,8456,2911,-3975,8490,2893,-3947,8501,2904,-3893,8563,2886,-3864,8572,2904,-3853,8607,2881,-3807,8609,2925,-3751,8662,2935,-3718,8664,2972,-3580,8578,3194,-3549,8583,3219,-3521,8607,3227,-3445,8611,3295,-3416,8633,3309],
+  [305,-4543,7769,3488,-4452,7869,3472,-4484,8053,3316,-4421,8145,3290,-4168,8321,3331,-4157,8454,3245,-4086,8504,3258,-3974,8479,3349,-3863,8550,3365,-3759,8640,3333,-3665,8755,3240,-3443,8831,3228,-3082,8912,3300,-3001,8970,3291,-2794,8934,3429],
   [238,-4696,6730,3925,-4560,6931,3994,-4451,7136,4005,-4427,7195,3993,-4283,7300,3966,-4243,7391,3903,-4229,7441,3839],
-  [260,-4416,7727,3346,-4357,7767,3375,-4334,7799,3358,-4304,7818,3378,-4248,7891,3382,-4197,7940,3408,-4165,7950,3438,-4098,8005,3469,-4064,8038,3476,-4047,8078,3454,-4013,8076,3483,-3981,8096,3484,-3875,8154,3462,-3858,8197,3408,-3813,8232,3381,-3704,8307,3353,-3681,8338,3335,-3654,8349,3342,-3612,8463,3265,-3474,8588,3285,-3461,8617,3277,-3415,8616,3320,-3358,8661,3347,-3328,8666,3373,-3101,8665,3591,-3025,8706,3642],
-  [191,-4626,7680,3065,-4598,7707,3073,-4588,7741,3054,-4497,7807,3115,-4485,7836,3112,-4453,7855,3140,-4439,7883,3141,-4358,7949,3208,-4343,7978,3212,-4308,7980,3252,-4294,8010,3254,-4259,8014,3292,-4245,8048,3288,-4211,8054,3320,-4182,8111,3309,-4157,8206,3217,-4102,8247,3187,-4124,8333,2988,-4099,8351,2977,-4080,8393,2928,-4052,8407,2930,-4044,8447,2887,-3962,8505,2887,-3868,8613,2861,-3753,8683,2913,-3707,8697,2954,-3674,8698,2993,-3554,8621,3185,-3524,8643,3198,-3478,8641,3245,-3388,8690,3301,-3343,8688,3347,-3148,8798,3478,-3064,8866,3497,-3018,8922,3458,-2977,8975,3370,-2987,9066,3143],
-  [200,-3043,9252,2628,-3022,9299,2559,-2996,9319,2542,-2856,9388,2518,-2827,9382,2546,-2795,9350,2618,-2731,9260,2835,-2689,9274,2841,-2580,9351,2789,-2576,9416,2678],
-  [293,-4264,8076,3249,-4232,8105,3262,-4218,8149,3237,-4185,8161,3256,-4176,8213,3190,-4209,8307,2970,-4197,8332,2879,-4220,8446,2773,-4177,8562,2701,-4118,8588,2707,-4109,8628,2680,-4049,8652,2692,-3951,8747,2674,-3920,8757,2686,-3914,8819,2641,-3927,8876,2572],
-  [351,-3856,8953,2566,-3859,9020,2471,-3784,8951,2642,-3710,8936,2764,-3439,9047,2998],
-  [269,-3665,8520,3164,-3605,8533,3208,-3578,8559,3211,-3488,8577,3280,-3373,8667,3329,-3313,8694,3372,-3225,8771,3419,-3148,8798,3478,-3114,8842,3479,-3024,8895,3491,-2944,8951,3423,-2902,8987,3340,-2926,9084,3101],
-  [331,-2964,9230,2721,-2946,9285,2626,-2896,9349,2552,-2867,9343,2580,-2789,9254,2804,-2755,9239,2857,-2689,9274,2841,-2647,9286,2852,-2616,9274,2893,-2591,9325,2827,-2538,9367,2792,-2517,9424,2707,-2463,9470,2661,-2353,9436,2795,-2232,9417,2893,-2187,9443,2872,-2015,9448,2923,-1977,9482,2846,-1920,9488,2794,-1824,9428,2928,-1712,9362,2996,-1662,9358,2909,-1623,9319,2934],
+  [260,-4509,7835,3460,-4441,7866,3482,-4420,7900,3469,-4384,7912,3483,-4319,7973,3480,-4256,8009,3493,-4218,8012,3515,-4141,8054,3532,-4104,8082,3535,-4089,8123,3516,-4052,8120,3541,-4022,8141,3545,-3935,8218,3547,-3930,8276,3511,-3893,8329,3500,-3772,8444,3491,-3741,8483,3475,-3708,8495,3479,-3652,8605,3395,-3500,8670,3366,-3485,8690,3351,-3435,8674,3380,-3369,8693,3381,-3336,8688,3396,-3084,8625,3544,-2997,8644,3566],
+  [215,-4572,7654,3567,-4467,7779,3533,-4435,7863,3487,-3986,8235,3502,-3914,8266,3527,-3800,8204,3641,-3629,8299,3672,-3399,8512,3541,-3362,8639,3432,-3304,8670,3422,-3188,8726,3413,-3072,8603,3569,-2961,8631,3595,-2925,8684,3566],
+  [200,-3106,9467,2746,-3045,9532,2660,-3009,9546,2635,-2861,9564,2591,-2831,9552,2619,-2797,9517,2693,-2726,9400,2908,-2684,9397,2907,-2581,9435,2837,-2580,9501,2725],
+  [293,-4333,8150,3345,-4296,8173,3352,-4283,8218,3329,-4248,8227,3345,-4254,8292,3295,-4340,8442,3124,-4361,8502,3059,-4378,8620,2941,-4319,8761,2860,-4249,8813,2870,-4230,8859,2836,-4158,8898,2850,-4039,8977,2816,-4006,8982,2827,-3995,9023,2767,-4006,9067,2686],
+  [351,-3925,9110,2663,-3929,9170,2559,-3847,9095,2737,-3759,9052,2848,-3439,9047,2998],
+  [305,-3889,8086,3667,-3733,8159,3717,-3641,8256,3700,-3536,8403,3614,-3319,8539,3538,-3227,8693,3428,-3099,8589,3570,-2973,8613,3605,-2827,8710,3596,-2385,8460,4166,-2269,8388,4235,-2143,8373,4195],
+  [331,-2995,9443,2834,-2957,9507,2723,-2899,9546,2633,-2869,9534,2660,-2785,9417,2886,-2750,9386,2935,-2684,9397,2907,-2644,9392,2911,-2612,9367,2948,-2590,9411,2877,-2540,9437,2834,-2521,9491,2746,-2468,9526,2693,-2355,9459,2810,-2232,9417,2893,-2187,9443,2872,-2016,9413,2898,-1978,9458,2830,-1920,9488,2794,-1827,9399,2908,-1713,9343,2984,-1660,9378,2921,-1619,9354,2954],
   [272,-3114,8545,3450,-2982,8653,3498,-2949,8627,3525,-2859,8606,3573,-2803,8634,3571,-2757,8701,3508,-2730,8704,3499,-2677,8778,3382,-2651,8783,3366,-2604,8908,3196,-2471,8973,3133,-2359,9003,3125,-2306,9043,3095,-2262,9037,3106,-2195,9077,3076,-2008,9059,3105,-1977,9034,3127,-1949,9033,3128,-1918,8989,3161,-1829,8926,3202,-1729,8869,3226,-1628,8763,3265,-1544,8700,3272],
   [233,-3150,8157,3558,-3122,8185,3559,-2991,8238,3601,-2843,8252,3666,-2727,8335,3704,-2584,8316,3744,-2517,8347,3733,-2429,8413,3665,-2223,8453,3546,-2150,8353,3578,-1934,8260,3541,-1797,8072,3534],
   [294,-2024,7612,3721,-1923,7764,3645,-1847,7810,3590,-1744,7975,3522,-1638,8032,3474,-1520,8259,3399,-1496,8435,3352,-1445,8574,3290,-1381,8670,3225,-1343,8736,3167,-1311,8843,3041,-1286,8967,2799],
-  [169,-3018,6755,3803,-2721,6969,3795,-2445,7189,3852,-2281,7290,3881,-2035,7378,3875],
-  [162,-3196,6681,3714,-3137,6729,3739,-3145,6869,3784,-3024,6899,3772,-2920,6949,3741,-2708,7156,3697],
-  [168,-3193,6522,3635,-3075,6629,3695,-2990,6722,3751,-2793,6868,3752],
+  [169,-3002,6767,3741,-2722,6951,3833,-2439,7154,3914,-2274,7250,3944,-2015,7323,3955],
+  [162,-3185,6689,3672,-3127,6738,3703,-3142,6879,3767,-3024,6899,3772,-2922,6912,3806,-2698,7037,3872],
+  [168,-3193,6522,3635,-3075,6629,3695,-2990,6722,3751,-2797,6853,3794],
   [178,-2768,6611,3546,-2569,6762,3501,-2330,6985,3573,-2149,7096,3601],
   [254,-2433,6849,3487,-2157,7022,3503,-2113,7082,3535,-2003,7135,3541,-1962,7162,3582,-1898,7210,3591,-1793,7275,3553,-1624,7380,3447],
-  [338,-1800,7427,3734,-1603,7577,3646,-1391,7851,3678],
+  [338,-1737,7338,3861,-1503,7472,3818,-1314,7897,3782],
   [290,-3943,7446,3886,-3939,7489,3842,-3954,7591,3631,-3948,7632,3593,-3876,7712,3606,-3837,7814,3600,-3850,7923,3539,-3869,8029,3447],
   [241,-4971,6587,3859,-4860,6745,3933,-4827,6848,3962,-4714,6992,3987,-4676,7078,3981,-4646,7190,3939,-4661,7252,3879],
-  [342,-4878,7628,2896,-4888,7729,2861],
-  [386,-3869,7517,3921,-3883,7694,3841,-3860,7735,3837,-3844,7800,3816,-3748,7921,3799,-3724,7962,3771,-3603,8054,3705,-3489,8071,3736,-3462,8162,3653,-3438,8188,3642,-3390,8224,3640,-3278,8278,3674],
-  [197,-4567,8038,2893,-4511,8141,2892,-4516,8179,2870,-4491,8228,2856],
+  [342,-5068,7779,3054,-5053,7861,3007],
+  [386,-3983,7658,4006,-3945,7781,3910,-3914,7808,3895,-3887,7855,3864,-3783,7963,3840,-3763,8007,3817,-3664,8136,3782,-3546,8179,3820,-3508,8278,3743,-3479,8302,3730,-3425,8327,3720,-3304,8350,3731],
+  [197,-4712,8180,3049,-4639,8270,3033,-4639,8303,3005,-4611,8350,2987],
   [264,-3679,7501,3832,-3531,7575,3812,-3473,7678,3757,-3469,7865,3632,-3443,7882,3623],
   [256,-2743,8369,3693,-2687,8407,3702,-2648,8471,3682,-2609,8489,3669,-2417,8658,3445,-2289,8750,3348,-2021,8688,3375,-1856,8676,3355,-1661,8567,3360,-1594,8590,3332,-1542,8647,3294],
   [402,-2831,6447,3485,-2864,6488,3540,-2847,6549,3569,-2867,6618,3623,-2757,6798,3628,-2620,6861,3626,-2546,6962,3680,-2512,7063,3763,-2441,7118,3779,-2353,7140,3756,-2152,7226,3754,-1951,7345,3792,-1867,7404,3786,-1771,7446,3717],
-  [184,-4888,7729,2861,-4783,7750,2880,-4727,7825,2875,-4664,7830,2899],
-  [750,-1491,8727,3358,-1414,8888,3189,-1398,8985,3050,-1406,9047,2956],
-  [412,-1787,8510,3622,-1607,8618,3472],
+  [184,-5053,7861,3007,-4967,7907,3047,-4904,7983,3044,-4849,8000,3079],
+  [750,-1364,8817,3516,-1340,9001,3283,-1326,9097,3124,-1329,9161,3019],
+  [412,-1649,8543,3891,-1443,8670,3696],
   [251,-3080,6556,3656,-3051,6438,3577,-2981,6336,3487],
   [423,-3187,6845,3776,-3155,6988,3809,-2971,7082,3769,-2774,7275,3725,-2652,7373,3719,-2583,7482,3727,-2554,7645,3745,-2385,7785,3780],
-  [731,-963,8041,3338,-834,8134,3172,-799,8224,3079,-759,8306,2933,-722,8456,2667,-694,8627,2245],
+  [731,-963,8041,3338,-870,8113,3151,-855,8192,3048,-821,8271,2902,-784,8421,2643,-749,8595,2231],
   [286,-1342,8712,3304,-1311,8589,3391,-1321,8453,3508,-1239,8343,3555],
-  [479,-1415,7520,3358,-1273,7619,3309,-1188,7712,3316,-1118,7736,3262,-872,7951,3171,-815,8149,3135],
+  [479,-1235,7377,3596,-1076,7525,3529,-997,7679,3508,-927,7724,3441,-824,7974,3201,-855,8126,3112],
   [235,-2242,8528,3503,-2202,8531,3492,-2151,8573,3456,-2014,8577,3435,-1928,8476,3464,-1831,8416,3463],
   [262,-3387,7462,3842,-3328,7591,3793,-3252,7659,3756],
   [256,-1859,7534,3608,-1771,7530,3530,-1641,7641,3448,-1522,7757,3396,-1401,7969,3358,-1387,8247,3346],
   [328,-3142,7140,3817,-2987,7323,3765,-2897,7586,3736],
-  [301,-740,8709,2188,-731,8502,2615],
+  [301,-796,8690,2177,-791,8469,2593],
   // tendril
-  [346,-4501,6181,3825,-4611,6007,3752,-4643,5904,3722,-4717,5775,3632,-4755,5688,3642,-4799,5567,3679,-4834,5397,3749,-4933,5183,3838,-4999,5009,3945,-5085,4791,4017,-5166,4625,4113,-5221,4499,4148,-5283,4339,4158],
-  [248,-4396,6196,3865,-4392,6027,3871,-4375,5982,3882,-4362,5857,3933,-4377,5748,3979,-4422,5562,4010,-4514,5317,4002,-4529,5292,3993,-4619,5249,3836,-4716,5294,3537,-4766,5180,3611,-4834,5031,3659,-4926,4829,3834,-5008,4673,3876],
+  [305,-4784,5781,3804,-4923,5200,3979,-4996,5053,4039,-5167,4750,4119,-5359,4478,4126],
+  [418,-4189,5878,4551,-4243,5713,4476,-4269,5587,4474,-4321,5134,4603,-4255,5025,4665,-4274,4464,4808],
   [457,-4122,5983,3913,-4080,5716,4032,-4056,5569,4070,-4087,5463,4111,-4088,5259,4220,-4110,5068,4290,-4078,4785,4425,-4065,4630,4474,-4004,4455,4499,-3967,4394,4482,-3964,4352,4497,-3938,4251,4487,-3928,4229,4467,-3927,4190,4470,-3912,4150,4410,-3913,4125,4406,-3913,4099,4337],
   [585,-4630,4745,747,-4587,4673,805,-4616,4567,807,-4570,4479,876],
   [356,-4061,6101,3888,-4067,5954,3915,-4041,5718,4024,-4027,5511,4079,-4034,5340,4163,-3962,5241,4177,-3959,4984,4243,-3935,4697,4339],
@@ -11698,19 +12361,19 @@ const mantleStrokes = [
   [379,-2881,6326,3419,-2688,6295,3214,-2594,6244,3085,-2392,6062,2793,-2299,5899,2482,-2285,5836,2307,-2300,5798,2164,-2330,5758,1932],
   [100,-5299,5191,3830,-5386,5110,3861,-5508,5052,3859,-5631,5049,3791,-5678,5066,3729],
   [100,-5893,5206,3369,-6091,5048,3454,-6169,5003,3473,-6235,5000,3487,-6245,4875,3489,-6342,4730,3525,-6409,4527,3517],
-  [159,-5248,4926,4085,-5356,4849,4135,-5390,4715,4197,-5432,4576,4229,-5403,4523,4231,-5592,4312,4311,-5668,4207,4318,-5664,4128,4323,-5786,3906,4347,-5893,3704,4331],
-  [338,-4052,4618,4471,-4079,4314,4631,-4157,4090,4738,-4205,4074,4756,-4285,4077,4747,-4315,3995,4782,-4353,3957,4782,-4382,3948,4766,-4406,3897,4771,-4402,3868,4789,-4443,3796,4773],
+  [418,-4936,5895,3890,-5002,5747,3886,-5162,5182,4062,-5326,4860,4121,-5500,4579,4104,-5762,4230,3947],
+  [418,-4888,4616,2986,-4993,4308,3028,-5116,4280,3071,-5401,3736,3195,-5358,3593,3182,-5444,3433,3194],
   [193,-4222,5892,3949,-4235,6044,3901,-4195,6086,3900,-4199,6149,3933],
-  [251,-5408,4490,4129,-5318,4586,4081,-5253,4746,4020,-5122,4845,3950],
+  [251,-5408,4490,4129,-5314,4581,4135,-5230,4742,4131,-5002,4799,4046],
   [163,-4752,6002,3679,-4753,6057,3682,-4725,6098,3683,-4611,6214,3767],
-  [254,-5258,4878,3974,-5205,4988,3923,-5129,5289,3782,-5040,5548,3664,-4986,5671,3630],
+  [254,-5248,4892,4120,-5168,5008,4097,-5244,5411,4000,-5020,5666,3911,-4857,5734,3840],
   [348,-5510,4108,4005,-5483,4150,4068,-5451,4222,4113,-5441,4248,4122,-5353,4360,4096],
-  [469,-5565,4346,4199,-5579,4425,4175,-5462,4592,4105],
+  [469,-5528,4361,4086,-5544,4430,4087,-5462,4592,4105],
   [454,-4607,4485,844,-4449,4335,1010,-4390,4235,1074,-4361,3834,1198,-4305,3710,1247,-4373,3505,1272],
   [383,-4000,5690,4022,-3905,5733,3959,-3866,5821,3884,-3928,5995,3859,-3945,6122,3853,-3887,6273,3810],
   [220,-4309,4051,4751,-4338,4139,4689,-4223,4253,4686,-4205,4436,4602,-4108,4570,4515],
-  [326,-6389,4479,3484,-6429,4411,3487,-6446,4347,3470,-6476,4236,3408,-6485,4215,3375],
-  [264,-3704,6332,3693,-3728,6245,3705,-3690,6125,3679],
+  [215,-6248,4970,2455,-6291,4788,2537,-6279,4722,2523,-6565,4386,2625,-6567,4308,2608,-6815,3869,2573],
+  [418,-3677,6157,4215,-3683,6023,4013,-3583,5781,3933,-3525,5729,3884,-3485,5581,3804],
   [455,-4270,3843,4852,-4211,3896,4833,-4168,3965,4798,-4132,4078,4734],
   [260,-3703,6193,3686,-3704,6222,3685,-3632,6305,3633,-3592,6376,3628],
   [159,-4829,5981,3707,-4803,5777,3682,-4742,5731,3641],
@@ -11722,8 +12385,8 @@ const mantleStrokes = [
   [299,-2768,6471,3446,-2752,6384,3357,-2770,6336,3327],
   [449,-2952,5694,3738,-2828,5420,3834,-2746,5227,3837,-2775,5115,3909,-2774,5074,3912,-2797,5015,3934,-2834,4984,3955],
   [343,-3873,5899,3854,-3846,5858,3850,-3810,5837,3823,-3769,5741,3816],
-  [172,-5475,4936,3936,-5440,4988,3916,-5335,5067,3890,-5292,5115,3869],
-  [315,-3262,6524,3633,-3225,6461,3604,-3147,6412,3575,-3125,6351,3540],
+  [172,-5567,4970,3992,-5560,5033,3973,-5506,5141,3986,-5491,5203,3972],
+  [315,-3262,6524,3633,-3225,6461,3604,-3170,6402,3650,-3155,6330,3646],
   [255,-3445,6450,3609,-3337,6410,3594,-3207,6242,3535,-3153,6159,3525,-3026,6064,3455,-3003,6059,3418],
   [229,-4004,4765,4393,-3997,4654,4421,-4015,4581,4457],
   [326,-2510,5403,1104,-2486,5516,1155,-2426,5562,1150],
@@ -11817,177 +12480,177 @@ function bindSleeperRelief(prog) {
 // Per row: centre xyz (1/10000), oct-normal, oct-tangent, bend, half-axes and height (1/10000).
 const mantleForms=[
   // skull
-  [-3681,8338,3335,45407,18519,191,191,72,11],
-  [-4689,6863,3907,26496,12608,140,171,33,-16],
+  [-3741,8483,3475,44391,17752,191,191,72,11],
+  [-4703,6866,3929,36693,12607,140,171,33,-16],
   [-4561,7085,3945,28812,12362,203,173,38,-6],
-  [-3546,8259,3506,44896,19016,155,183,63,-81],
+  [-3592,8384,3615,45676,20807,155,183,63,-81],
   [-3283,8718,3389,39502,13866,35,181,66,5],
-  [-3544,8528,3267,42582,15436,95,181,78,9],
-  [-3353,8248,3644,43613,18221,207,173,53,4],
+  [-3577,8642,3375,47219,21830,95,181,78,9],
+  [-3385,8341,3717,47472,24614,207,173,53,4],
   [-3364,8862,3229,40013,14367,71,195,73,-24],
-  [-4044,7675,3775,43882,16012,151,477,53,46],
+  [-4126,7762,3862,41807,17031,151,477,53,46],
   [-4260,7305,3917,36233,12381,196,152,45,21],
-  [-2815,8463,3960,39246,13366,45,171,44,9],
-  [-4765,8050,2787,40797,13914,232,164,62,4],
-  [-3827,8535,2985,44629,17224,45,185,116,-4],
-  [-3301,8437,3539,41558,16670,206,185,54,-43],
-  [-3568,8055,3717,47723,23091,152,162,58,4],
-  [-4332,7811,3345,43596,14656,152,148,77,77],
-  [-4337,8240,2984,46942,19577,58,407,60,-31],
+  [-2791,8418,3916,46177,20781,45,171,44,9],
+  [-4888,8163,2908,42839,15704,232,164,62,4],
+  [-3909,8762,3158,46440,20803,45,185,116,-4],
+  [-3319,8487,3587,46703,25104,206,185,54,-43],
+  [-3630,8146,3797,43614,18487,152,162,58,4],
+  [-4420,7914,3459,42845,17468,152,148,77,77],
+  [-4448,8352,3115,43098,15747,58,407,60,-31],
   [-4684,7144,3952,42345,12663,57,137,42,52],
   [-4165,7234,3940,44408,18009,181,125,36,-56],
-  [-3999,8386,3011,47709,20599,242,447,66,-4],
-  [-3785,7893,3800,42845,16467,106,130,50,4],
-  [-3451,8431,3422,42584,15952,86,144,63,-26],
-  [-3774,7743,3896,39764,16159,168,138,55,-8],
-  [-1998,7673,3707,34221,18772,115,188,34,2],
-  [-3713,8164,3519,47978,62769,13,281,35,16],
-  [-4927,7925,2771,41570,18482,13,123,67,21],
-  [-3438,7993,3849,47209,20311,13,171,45,-27],
-  [-3054,8919,3446,47720,21071,241,124,88,16],
+  [-4134,8559,3185,42586,15493,242,447,66,-4],
+  [-3819,7934,3840,43868,17490,106,130,50,4],
+  [-3479,8525,3510,47218,21579,86,144,63,-26],
+  [-3829,7814,3951,45148,18459,168,138,55,-8],
+  [-1854,7655,4100,26013,17727,115,188,34,2],
+  [-3782,8253,3619,42589,60987,13,281,35,16],
+  [-5041,8025,2889,42581,16180,13,123,67,21],
+  [-3495,8101,3927,45409,18521,13,171,45,-27],
+  [-3023,8859,3371,44389,18258,241,124,88,16],
   [-3610,7514,3830,41849,16725,187,124,40,3],
-  [-2625,8900,3516,54143,21890,65,559,34,16],
+  [-2629,8911,3527,46443,17541,65,559,34,16],
   [-4820,6693,3862,25723,12859,242,149,33,-33],
-  [-3651,8783,2951,41291,13606,242,192,95,-4],
-  [-4565,8272,2783,42331,13942,202,102,59,-49],
-  [-3841,8237,3359,48232,23588,64,125,111,32],
+  [-3698,8912,3055,47982,24592,242,192,95,-4],
+  [-4676,8384,2899,43607,15986,202,102,59,-49],
+  [-3923,8332,3479,42076,17708,64,125,111,32],
   [-4960,6765,3920,28267,919,79,89,36,-3],
-  [-4561,7690,3142,43853,14110,242,81,103,-4],
-  [-3208,8177,3806,43356,17963,55,172,48,-32],
-  [-4040,7944,3570,41811,15159,213,147,64,-26],
+  [-4786,7851,3263,43077,12067,242,81,103,-4],
+  [-3239,8257,3862,47980,24354,55,172,48,-32],
+  [-4076,7987,3622,43102,18228,213,147,64,-26],
   [-5002,6563,3845,23926,17955,84,85,32,32],
-  [-4895,7797,2837,39532,22555,131,85,47,-40],
-  [-4858,6811,3902,24708,1626,161,97,35,54],
-  [-4773,6936,3935,26503,11078,242,170,39,7],
+  [-5044,7917,2972,42326,16417,131,85,47,-40],
+  [-4853,6806,3882,37736,7796,161,97,35,54],
+  [-4760,6935,3895,33115,10821,242,170,39,7],
   [-3707,7355,3889,36246,17998,13,111,34,2],
-  [-4460,8239,2865,43361,16979,94,124,76,91],
-  [-4454,8053,3029,39497,12841,92,193,82,-4],
-  [-4599,7847,2932,38997,11398,13,241,50,-3],
-  [-3161,8349,3713,41557,16670,167,154,48,3],
-  [-2107,7358,3882,18838,15405,242,143,33,2],
+  [-4582,8363,2999,43352,16468,94,124,76,91],
+  [-4570,8172,3167,42842,17442,92,193,82,-4],
+  [-4784,8023,3117,42583,14458,13,241,50,-3],
+  [-3175,8383,3742,46954,23825,167,154,48,3],
+  [-2096,7306,3957,21128,15406,242,143,33,2],
   [-2267,8506,3526,43924,29487,194,153,57,22],
-  [-4962,7704,2853,39533,12641,192,166,44,-61],
-  [-2997,7065,3777,32159,20802,168,121,33,2],
-  [-2839,9416,2438,47208,23198,242,139,46,-3],
+  [-5114,7819,2984,42069,14687,192,166,44,-61],
+  [-2990,7008,3855,20352,18211,168,121,33,2],
+  [-2850,9598,2513,55165,25501,242,139,46,-3],
   [-2522,8418,3697,43665,19549,237,189,38,-59],
-  [-4419,7856,3183,40008,11840,23,176,92,-55],
-  [-2656,8187,4192,38761,22041,69,153,39,-15],
-  [-1517,8695,3390,43925,19298,104,193,36,11],
-  [-4627,7774,2989,40785,12893,108,164,148,-47],
+  [-4538,7985,3329,42588,16955,23,176,92,-55],
+  [-2659,8222,4254,46693,21530,69,153,39,-15],
+  [-1374,8774,3566,43175,21095,104,193,36,11],
+  [-4804,7943,3164,42583,15194,108,164,148,-47],
   [-4564,7024,3935,29314,12105,107,298,67,-28],
-  [-4745,8137,2751,41050,14420,242,179,136,54],
-  [-3585,8490,3263,43096,15958,196,336,139,56],
-  [-3702,8832,2849,41037,14122,126,352,173,-28],
-  [-3303,8254,3674,43355,17964,65,327,96,21],
-  [-4387,8076,3099,40264,12097,128,238,195,-8],
-  [-2882,8412,3922,39503,14628,71,308,81,6],
-  [-4006,8497,2862,44638,17502,93,322,140,-49],
-  [-3195,8762,3452,39502,13866,117,260,118,56],
-  [-3327,8444,3512,41814,16671,98,322,104,-95],
+  [-4858,8245,2863,43351,16210,242,179,136,54],
+  [-3622,8622,3385,47219,20817,196,336,139,56],
+  [-3757,8973,2955,48492,24599,126,352,173,-28],
+  [-3332,8336,3738,47471,24868,65,327,96,21],
+  [-4485,8179,3223,42843,17212,128,238,195,-8],
+  [-2869,8387,3900,46434,20506,71,308,81,6],
+  [-4137,8730,3045,43610,16480,93,322,140,-49],
+  [-3182,8729,3414,45418,22559,117,260,118,56],
+  [-3347,8501,3567,46703,25360,98,322,104,-95],
   [-5010,6640,3874,25456,2901,146,115,67,-5],
-  [-2802,8843,3638,52859,23141,102,560,87,-79],
-  [-3995,7741,3751,42336,14189,13,342,111,74],
-  [-4156,7834,3549,44117,16961,162,179,116,-57],
-  [-3591,8055,3709,47980,23851,242,227,114,33],
-  [-2217,7214,3770,18583,15661,188,271,61,16],
+  [-2767,8788,3565,44129,16237,102,560,87,-79],
+  [-4046,7826,3813,52843,24669,13,342,111,74],
+  [-4203,7893,3614,43358,17984,162,179,116,-57],
+  [-3652,8140,3787,43357,18225,242,227,114,33],
+  [-2201,7147,3881,23178,15667,188,271,61,16],
   [-4314,7151,3955,41833,15197,122,230,70,30],
-  [-3316,8986,3188,44377,17717,125,152,193,-89],
-  [-2997,7079,3778,32415,19015,215,229,62,13],
-  [-2350,7274,3893,19349,7991,242,250,62,-49],
+  [-3304,8960,3160,45672,21809,125,152,193,-89],
+  [-2989,7017,3861,20353,16168,215,229,62,13],
+  [-2344,7241,3948,22152,7746,242,250,62,-49],
   [-2355,8450,3601,43930,26183,152,397,97,8],
-  [-1780,7626,3903,23472,13128,58,261,64,30],
-  [-4790,7834,2852,38761,61010,15,226,76,51],
-  [-2599,8817,3678,53636,22149,13,431,65,35],
-  [-3408,7944,3921,47466,21825,13,268,87,-35],
-  [-2698,6973,3784,21150,11834,100,169,64,-23],
-  [-1532,8709,3386,43670,20063,242,336,66,32],
+  [-1730,7579,4005,23711,13632,58,261,64,30],
+  [-4953,7974,3006,42325,64837,15,226,76,51],
+  [-2590,8798,3659,45926,18312,13,431,65,35],
+  [-3463,8054,4001,45663,19524,13,268,87,-35],
+  [-2699,6950,3834,23933,11834,100,169,64,-23],
+  [-1404,8806,3561,43942,22373,242,336,66,32],
   [-4875,6572,3855,22145,24854,242,119,64,19],
-  [-3591,8203,3537,46180,19037,75,279,103,-90],
-  [-3135,8141,3890,43355,17713,202,324,85,-28],
-  [-4913,7666,2874,39790,9348,159,110,72,72],
-  [-2164,7482,4028,19345,11826,217,295,65,-27],
+  [-3649,8321,3645,44133,16991,75,279,103,-90],
+  [-3166,8219,3943,48234,23594,202,324,85,-28],
+  [-5087,7801,3021,42069,14202,159,110,72,72],
+  [-2162,7460,4062,20355,11827,217,295,65,-27],
   [-608,8042,2735,34510,24416,93,388,63,4],
-  [-1795,7438,3739,22192,30023,242,223,65,29],
-  [-1430,8581,3446,44948,26433,56,336,72,-5],
-  [-790,8231,3057,37578,21612,213,456,66,4],
-  [-4885,7043,3955,30841,20266,242,135,107,-61],
-  [-2071,8348,3865,37039,25675,89,395,77,-25],
-  [-2733,7331,3723,30348,21808,188,212,64,27],
-  [-1359,7944,3706,25778,9555,242,214,65,38],
+  [-1732,7349,3865,23709,34608,242,223,65,29],
+  [-1301,8596,3570,35518,28748,56,336,72,-5],
+  [-847,8199,3027,41404,21617,213,456,66,4],
+  [-4863,7040,3865,31589,17957,242,135,107,-61],
+  [-1945,8379,4087,35499,25157,89,395,77,-25],
+  [-2711,7173,3942,21636,20002,188,212,64,27],
+  [-1331,7972,3744,42917,14987,242,214,65,38],
   [-3635,7482,3842,42111,13164,13,143,67,4],
   [-1808,7774,3568,33712,2441,13,177,71,-5],
-  [-648,8273,2710,39621,21361,179,522,66,-85],
-  [-1115,7747,3270,21932,22594,55,333,63,4],
-  [-2580,9351,2789,49253,50699,13,453,211,-25],
-  [-1615,8442,3611,46478,21594,215,283,64,-4],
+  [-703,8240,2686,41919,21623,179,522,66,-85],
+  [-929,7742,3444,32707,21081,55,333,63,4],
+  [-2581,9435,2837,52864,50972,13,453,211,-25],
+  [-1490,8453,3778,34998,20822,215,283,64,-4],
   [-1435,8428,3574,45715,16524,79,195,66,67],
-  [-1561,7561,3578,21677,24899,13,376,64,63],
+  [-1446,7441,3767,24227,26166,13,376,64,63],
   [-2043,8595,3428,43145,27942,106,280,92,32],
-  [-1507,7795,3753,23213,7899,66,250,77,-4],
-  [-4813,6930,3970,33129,60262,13,124,71,64],
+  [-1426,7823,3894,37037,14548,66,250,77,-4],
+  [-4778,6924,3888,33630,60771,13,124,71,64],
   [-2666,8147,3742,33378,21268,173,287,76,-29],
-  [-2412,8125,4137,36766,30507,191,327,67,-9],
+  [-2382,8166,4298,36758,29989,191,327,67,-9],
   [-1639,8262,3788,47245,17020,242,307,64,-4],
-  [-4861,6735,3875,24448,18729,242,177,61,-40],
+  [-4870,6742,3896,39522,18473,242,177,61,-40],
   [-2556,7363,4047,21146,10810,13,298,64,50],
   [-3157,7644,3752,39046,19270,242,286,72,-4],
-  [-1181,8371,3496,42915,14996,75,203,67,-14],
-  [-2452,8896,3540,51575,20350,13,361,64,-61],
-  [-4242,8560,2671,44388,55076,242,167,75,88],
-  [-3856,8284,3284,47973,56092,242,309,88,30],
+  [-1252,8366,3442,33477,5496,75,203,67,-14],
+  [-2453,8920,3557,51069,19070,13,361,64,-61],
+  [-4385,8738,2821,43862,56349,242,167,75,88],
+  [-3948,8398,3420,42076,54821,242,309,88,30],
   [-1979,8013,3630,37541,19696,13,259,78,-7],
   [-3507,7360,3860,32647,5228,242,136,63,-44],
-  [-4360,7758,3387,47184,19796,46,96,130,110],
-  [-1578,8957,3264,39859,17774,229,251,66,-48],
-  [-893,8448,3059,43194,22389,242,466,63,-44],
-  [-3816,7735,3868,39509,26549,102,249,93,-52],
-  [-2562,7980,4215,36509,26678,167,326,72,-4],
-  [-1238,8070,3636,29367,41556,13,116,72,23],
+  [-4441,7854,3491,43101,15963,46,96,130,110],
+  [-1483,9063,3369,47005,19833,229,251,66,-48],
+  [-960,8417,3025,40638,21870,242,466,63,-44],
+  [-3871,7808,3925,44892,27824,102,249,93,-52],
+  [-2534,8042,4368,38296,26677,167,326,72,-4],
+  [-1253,8055,3617,42918,40507,13,116,72,23],
   [-3398,7277,3847,28803,6235,242,169,65,-24],
-  [-4598,7799,3002,40526,12871,69,265,282,-22],
-  [-4099,8351,2977,48481,21102,148,910,254,-29],
+  [-4768,7965,3175,42584,15940,69,265,282,-22],
+  [-4244,8505,3146,42586,14459,148,910,254,-29],
   [-4977,6714,3904,26734,2906,127,198,117,-26],
   [-3944,7342,3944,40075,21824,124,305,131,17],
-  [-3648,8942,2833,41291,13861,149,265,332,-73],
-  [-3704,8046,3678,48750,19569,57,737,128,9],
-  [-1744,7481,3720,22449,25927,118,577,108,10],
-  [-3023,7105,3786,32926,19526,191,353,106,38],
-  [-2508,8062,4183,35999,29740,242,579,114,-27],
-  [-469,8286,2333,41659,26468,127,477,137,20],
+  [-3687,9036,2905,47977,23314,149,265,332,-73],
+  [-3756,8106,3743,42844,14457,57,737,128,9],
+  [-1673,7385,3857,23710,28974,118,577,108,10],
+  [-3008,7033,3872,19844,16935,191,353,106,38],
+  [-2475,8106,4335,37527,29224,242,579,114,-27],
+  [-550,8230,2305,42945,27758,127,477,137,20],
   [-3157,7659,3748,39044,19014,230,494,129,-18],
-  [-4801,6861,3915,25222,11585,242,471,120,-27],
-  [-2698,8393,4093,39766,16417,130,372,136,35],
-  [-3485,8164,3638,45667,19781,242,591,178,47],
-  [-2179,7221,3761,18582,15149,108,364,112,8],
+  [-4794,6856,3889,36196,13128,242,471,120,-27],
+  [-2679,8361,4067,46175,19484,130,372,136,35],
+  [-3533,8280,3731,45930,20548,242,591,178,47],
+  [-2160,7150,3877,23179,15156,108,364,112,8],
   [-2043,7985,3673,37799,47092,30,486,125,-48],
   [-2256,8527,3507,44178,29230,215,452,179,60],
-  [-4889,7991,2751,41823,12921,208,157,188,101],
-  [-1381,8560,3445,44694,28983,242,467,126,-43],
-  [-1084,7777,3267,22189,23619,40,622,111,37],
-  [-2581,9239,2971,48486,28339,162,548,252,-113],
-  [-1941,8400,3759,38568,24907,50,638,125,-43],
-  [-2700,6964,3777,21150,6718,91,200,108,-61],
-  [-1579,7725,3767,22957,5330,242,256,137,-65],
-  [-1773,7648,3914,23728,13129,13,404,110,28],
-  [-3533,7846,3986,46952,30666,242,219,149,-51],
-  [-3385,8588,3366,40786,13393,99,459,213,99],
-  [-1467,8826,3277,43932,20833,13,221,118,68],
+  [-5003,8093,2867,42838,15476,208,157,188,101],
+  [-1270,8567,3541,35774,32071,242,467,126,-43],
+  [-913,7792,3421,35264,22108,40,622,111,37],
+  [-2577,9317,3020,51334,24242,162,548,252,-113],
+  [-1804,8423,3998,34988,24390,50,638,125,-43],
+  [-2701,6940,3830,24188,6474,91,200,108,-61],
+  [-1488,7707,3930,28072,9417,242,256,137,-65],
+  [-1722,7608,4017,24479,13634,13,404,110,28],
+  [-3590,7919,4043,44633,33731,242,219,149,-51],
+  [-3403,8640,3420,46447,20810,99,459,213,99],
+  [-1384,8947,3396,44202,22888,13,221,118,68],
   [-1442,8348,3648,45716,54838,242,238,122,67],
-  [-2312,7816,4210,33648,14912,13,404,111,-49],
-  [-691,8473,2567,43196,29283,13,461,186,67],
-  [-735,7885,2934,27841,26195,172,605,121,7],
-  [-824,8162,3150,34511,22372,37,376,114,17],
-  [-1692,7342,3493,22449,9283,50,202,137,-70],
-  [-4360,7967,3197,38726,11574,123,414,492,-74],
-  [-1715,7481,3681,22193,24391,73,1156,176,12],
-  [-3744,8756,2862,41808,14883,196,570,475,-79],
-  [-454,8385,2181,43448,27749,167,640,314,119],
-  [-2267,8180,4060,40351,27708,228,866,199,-18],
+  [-2290,7798,4241,24484,15172,13,404,111,-49],
+  [-755,8436,2544,42178,29541,13,461,186,67],
+  [-665,7913,2970,40639,26212,172,605,121,7],
+  [-868,8137,3125,41403,22637,37,376,114,17],
+  [-1582,7193,3720,26014,8016,50,202,137,-70],
+  [-4455,8070,3323,42588,17711,123,414,492,-74],
+  [-1635,7374,3832,23710,26929,73,1156,176,12],
+  [-3808,8931,2991,48749,24336,196,570,475,-79],
+  [-553,8314,2154,43459,29294,167,640,314,119],
+  [-2223,8235,4244,35740,26420,228,866,199,-18],
   [-3958,7341,3946,40587,25393,242,336,219,26],
-  [-3741,7800,3891,41047,12661,242,527,214,58],
-  [-4847,6722,3870,24703,4435,13,432,198,-17],
-  [-926,7913,3212,24499,25417,175,510,181,49],
-  [-3023,7105,3786,32926,23865,242,649,180,14],
+  [-3787,7858,3938,44635,17260,242,527,214,58],
+  [-4861,6734,3902,40033,12389,13,432,198,-17],
+  [-850,7946,3264,40123,24931,175,510,181,49],
+  [-3008,7033,3872,19844,22299,242,649,180,14],
   [-3267,7452,3821,37014,17235,242,621,181,-64],
   [-1213,8542,3372,44194,26193,26,484,204,-78],
   // orbit
@@ -11999,7 +12662,7 @@ const mantleForms=[
   [-4087,7098,3966,25750,18999,103,170,33,2],
   [-4459,6846,3944,22161,6212,151,173,33,-18],
   [-4367,7036,4004,28041,10317,167,115,33,-39],
-  [-4980,6201,3733,31364,61815,97,72,34,10],
+  [-5066,6012,3886,23652,52595,97,72,34,10],
   [-3640,6384,3925,30122,22851,222,145,33,18],
   [-4692,6514,3803,22917,6982,111,146,36,20],
   [-4955,6450,3799,23167,10556,13,138,36,14],
@@ -12007,7 +12670,7 @@ const mantleForms=[
   [-3482,6368,3822,32438,35902,218,112,34,15],
   [-3633,6611,3648,41877,18271,206,159,36,2],
   [-3942,7159,3941,26265,30756,242,131,33,2],
-  [-4686,6810,3897,29549,14389,181,123,32,38],
+  [-4712,6819,3937,38997,14389,181,123,32,38],
   [-4154,6811,3905,20150,10042,51,112,65,-8],
   [-4015,6929,3929,17299,14633,13,144,43,-21],
   [-3579,6829,3814,37978,48404,242,132,37,2],
@@ -12024,7 +12687,7 @@ const mantleForms=[
   [-3727,6435,3725,31148,22342,242,347,61,7],
   [-4675,6257,3837,25957,17688,13,288,67,-37],
   [-3728,7118,3837,22930,43342,242,250,67,4],
-  [-5007,6297,3745,27261,29448,242,224,63,-3],
+  [-5114,6046,3885,23393,44039,242,224,63,-3],
   [-3636,6644,3632,42390,17763,13,337,65,3],
   [-3171,6922,3797,26750,16690,235,218,64,3],
   [-3462,6669,3679,25205,16426,173,331,62,3],
@@ -12054,16 +12717,16 @@ const mantleForms=[
   [-4112,7122,3980,27540,21300,139,336,104,6],
   [-3776,7162,3877,24217,41030,242,291,107,13],
   [-4484,6857,3956,22671,16179,80,432,106,18],
-  [-4925,6243,3733,29065,32012,190,260,114,-39],
+  [-5045,5993,3885,24674,43786,190,260,114,-39],
   [-3572,6844,3816,34386,10055,90,387,184,12],
   [-3830,6945,3724,15728,15379,99,261,112,-32],
-  [-4367,6472,3829,36210,17976,83,293,122,-32],
+  [-4383,6566,4046,36792,23384,83,293,122,-32],
   [-3184,6935,3800,27005,17455,227,378,107,6],
   [-3321,6462,3607,24705,19496,50,341,106,-6],
   [-3814,6395,3771,31657,18254,139,501,111,6],
   [-3536,6932,3745,26746,48715,160,292,117,23],
   [-3072,6678,3751,19609,12083,75,230,108,-5],
-  [-3633,6183,3618,32185,48632,13,229,111,-65],
+  [-3405,6122,3646,31672,48632,13,229,111,-65],
   [-3485,7148,3816,24704,10816,242,200,120,-31],
   [-4604,6575,3827,23683,56191,13,257,108,54],
   [-4073,7125,3970,26774,24621,242,333,174,14],
@@ -12076,69 +12739,69 @@ const mantleForms=[
   [-3657,7196,3854,25491,44362,13,372,201,32],
   [-4314,6851,3784,22724,3303,13,417,203,-77],
   // cheek
-  [276,8623,176,45967,23375,175,208,53,22],
-  [-226,7748,2433,41105,19285,13,196,35,2],
+  [268,8693,178,60786,30026,175,208,53,22],
+  [-213,7771,2442,49571,28261,13,196,35,2],
   [539,8682,78,47496,47138,242,153,73,4],
   [-2553,6147,2967,21409,40534,213,202,35,2],
-  [-47,7840,2352,48255,40176,183,156,54,-5],
+  [-79,7754,2324,52889,20461,183,156,54,-5],
   [-2712,6201,3143,21671,37198,142,211,35,2],
   [-2446,6043,2811,21406,43618,240,199,34,2],
-  [47,8040,2099,51081,23394,46,196,43,3],
+  [-46,7810,2046,53662,30564,46,196,43,3],
   [-317,7669,2481,36761,30502,138,178,48,8],
-  [-68,6607,3200,41075,15193,150,193,37,51],
-  [-368,7777,2483,36522,48621,170,251,40,-2],
-  [-119,6210,3252,40016,12616,198,173,36,-2],
+  [-129,6691,3320,43882,17241,150,193,37,51],
+  [-330,7822,2505,47021,12542,170,251,40,-2],
+  [-271,6322,3479,40810,16711,198,173,36,-2],
   [-2903,6230,3359,23724,32574,13,203,34,6],
-  [68,6797,3126,43896,19023,238,183,42,56],
-  [15,8658,231,46996,43770,220,165,86,-51],
-  [122,6661,3201,42359,19271,200,126,40,-2],
+  [-8,6887,3233,43107,16975,238,183,42,56],
+  [24,8627,227,56166,45797,220,165,86,-51],
+  [10,6770,3327,43103,17479,200,126,40,-2],
   [-3077,6254,3485,27297,42828,148,159,34,16],
-  [137,7271,2703,51066,21606,124,349,51,-3],
-  [-1,6477,3258,40051,15697,156,183,37,-2],
+  [61,7451,2881,49537,20070,124,349,51,-3],
+  [-111,6577,3402,42852,16721,156,183,37,-2],
   [-2935,6410,3522,21402,7375,242,156,34,-7],
-  [193,7149,2857,49019,21338,126,181,51,62],
-  [-55,7082,2900,47736,21331,81,228,52,-3],
+  [73,7276,3028,44143,17499,126,181,51,62],
+  [-84,7161,3068,42365,18002,81,228,52,-3],
   [-2278,6029,2692,20638,5325,168,173,34,-43],
   [-202,7651,2467,40835,15452,78,156,35,-18],
   [354,8699,91,47754,24395,215,389,126,30],
-  [207,7953,2250,50802,25141,104,218,129,-8],
-  [42,8023,2124,51080,23392,13,225,81,40],
+  [171,7745,2195,57992,32297,104,218,129,-8],
+  [-45,7805,2072,53661,30818,13,225,81,40],
   [-2905,6206,3342,23982,37199,74,396,63,24],
   [585,8660,92,46984,45087,242,154,135,20],
   [-2630,6147,3023,21668,38223,134,358,68,4],
-  [192,7086,2921,48251,20316,201,337,85,5],
-  [-336,8354,2003,44979,26474,242,390,92,6],
-  [-143,8099,2111,45985,23397,27,326,73,-79],
-  [122,6644,3208,42103,17489,129,246,74,-4],
+  [72,7199,3076,42857,15710,201,337,85,5],
+  [-466,8249,1975,43972,28277,242,390,92,6],
+  [-281,7958,2069,46774,27507,27,326,73,-79],
+  [7,6755,3337,43103,16721,129,246,74,-4],
   [-570,8038,2669,35274,24160,123,465,63,4],
-  [-42,7122,2862,48505,21334,13,457,99,-6],
+  [-73,7207,3048,42879,17749,13,457,99,-6],
   [-814,5764,2918,39503,61355,168,171,75,17],
   [-2950,6734,3710,26781,14407,16,220,64,-4],
-  [-491,7769,2507,36029,26961,242,493,69,-7],
-  [-38,7810,2379,47227,36851,222,215,116,-16],
-  [-1330,6306,2951,28773,47919,168,345,64,43],
+  [-393,7852,2558,45489,29279,242,493,69,-7],
+  [-62,7739,2356,53143,22252,222,215,116,-16],
+  [-1147,6538,3597,37534,44606,168,345,64,43],
   [-1817,6427,3043,22163,29216,69,254,68,15],
   [-697,5701,3050,39763,16662,59,248,69,-4],
-  [-181,6138,3236,39761,12372,106,240,68,-21],
+  [-330,6245,3492,39789,15187,106,240,68,-21],
   [-3191,6546,3648,21883,15657,138,228,65,-4],
-  [-43,6388,3277,38768,16455,183,261,70,-4],
-  [-233,7706,2451,40334,18515,242,416,66,4],
+  [-160,6487,3436,42085,17479,183,261,70,-4],
+  [-209,7757,2470,49826,28004,242,416,66,4],
   [-1005,5690,2904,27985,46850,241,290,63,-38],
   [-2574,6315,3137,21668,15346,54,320,65,-51],
-  [41,6816,3112,44152,16990,120,382,75,4],
-  [-1906,7029,3422,21917,13626,13,322,68,-4],
+  [-25,6901,3217,43110,15966,120,382,75,4],
+  [-1785,6918,3744,33181,14677,13,322,68,-4],
   [-2466,5794,2405,16809,4647,75,287,73,15],
-  [-3124,6364,3546,23440,45139,13,234,65,49],
+  [-3154,6345,3649,29797,52296,13,234,65,49],
   [-2462,6019,2797,21150,45161,242,349,69,4],
-  [-1327,6457,2972,31337,17449,13,174,67,-80],
+  [-1137,6694,3552,38047,24131,13,174,67,-80],
   [-878,5571,2986,31303,62063,13,120,85,5],
-  [-1452,6646,2967,30077,17716,20,258,64,14],
-  [434,8885,-170,52351,24147,157,279,317,36],
-  [292,7691,2167,47483,29709,105,238,224,-29],
+  [-1268,6864,3568,36512,21322,20,258,64,14],
+  [391,8653,-182,62353,34895,157,279,317,36],
+  [303,7731,2174,54425,38185,105,238,224,-29],
   [-2893,6209,3331,23726,37971,163,542,109,24],
-  [54,8028,2116,51335,22123,182,405,126,55],
+  [-33,7802,2063,53916,29295,182,405,126,55],
   [-3148,6569,3663,21628,18466,112,304,106,-7],
-  [-506,8105,2537,37827,25695,123,598,119,7],
+  [-543,8082,2521,42431,26731,123,598,119,7],
   [-1820,6402,3028,21906,26146,242,479,125,41],
   [-914,5928,3024,28763,56417,212,325,122,60],
   [-2466,5794,2405,16809,5928,94,374,130,53],
@@ -12146,233 +12809,233 @@ const mantleForms=[
   [-2479,5981,2775,21151,46190,242,451,112,6],
   [-1322,6305,2822,26006,42050,242,453,111,39],
   [-257,7610,2481,38280,15446,141,604,112,35],
-  [-478,7791,2487,36284,25429,119,753,122,-41],
-  [-211,6147,3205,40018,13126,54,440,120,-7],
+  [-391,7865,2530,45490,28006,119,753,122,-41],
+  [-352,6256,3484,40049,17223,54,440,120,-7],
   [-907,5563,2958,31046,62068,166,346,151,18],
-  [-2295,7085,3663,19097,12594,125,259,107,58],
-  [-2326,6733,3348,21403,26157,13,569,116,-39],
-  [-1906,7029,3422,21917,17462,13,472,118,-22],
+  [-2279,6996,3834,26505,12610,125,259,107,58],
+  [-2382,6696,3822,34432,26393,13,569,116,-39],
+  [-1785,6918,3744,33181,18250,13,472,118,-22],
   [-2367,6193,2892,21150,22323,13,390,126,12],
   [-1038,5687,2717,35141,15877,237,501,113,-54],
   [-2188,5837,1140,26766,4697,13,168,120,-34],
   [-1901,5735,1169,32348,15658,116,195,130,-36],
-  [-81,7015,2804,41558,15418,13,309,200,-14],
+  [-129,7158,3070,41604,22077,13,309,200,-14],
   [-533,6044,3003,40021,22951,242,419,108,-29],
-  [-2840,6787,3713,21667,14907,13,388,118,-6],
-  [-1043,7502,2979,26278,27703,210,625,109,-6],
+  [-2849,6774,3770,29039,14645,13,388,118,-6],
+  [-745,7403,3270,34481,27456,210,625,109,-6],
   [277,7565,2282,47990,27917,242,345,456,-146],
   [-2679,6162,3076,21413,36940,171,525,185,11],
-  [-1833,6959,3323,22693,23867,13,913,196,-64],
+  [-1688,6874,3715,34972,23868,13,913,196,-64],
   [-1993,5758,1141,32363,14396,76,245,234,-109],
   [-2462,5890,2682,21152,49539,242,386,195,33],
   [-1868,6371,3020,21134,23330,69,674,197,28],
   [-920,5607,2954,30026,60272,165,500,243,118],
   [-604,5876,3034,40020,17168,13,366,188,-79],
   [-1280,5788,2625,23917,17182,201,584,184,-99],
-  [-198,6097,3243,39761,14888,88,485,212,-31],
-  [-144,7782,2402,44424,16235,141,502,211,64],
+  [-349,6199,3503,39277,21541,88,485,212,-31],
+  [-154,7760,2394,51103,25464,141,502,211,64],
   [-2906,6601,3636,24736,27442,242,650,180,-57],
-  [192,7007,2991,46971,22089,90,519,312,-81],
+  [75,7115,3129,42339,17226,90,519,312,-81],
   [-1160,6236,2764,27537,46925,242,557,194,31],
-  [-596,7430,2598,30123,14300,13,447,276,-151],
+  [-312,7607,2835,45984,19680,13,447,276,-151],
   [-1431,6050,2740,22665,14133,186,574,184,-95],
   // shoulder
-  [1788,7579,2291,46237,44078,120,176,101,6],
-  [1538,7777,2320,46753,36407,96,187,98,34],
-  [620,6158,3436,33712,14687,181,185,33,9],
-  [2045,7482,2111,41137,35908,136,231,105,30],
-  [551,6193,3479,33713,13666,147,186,33,-2],
-  [1071,8059,2158,52369,50462,236,204,96,19],
-  [764,6694,3275,36525,18268,144,200,36,-53],
-  [1082,7916,2412,49043,23490,191,169,81,-4],
-  [1520,7617,2526,44961,28489,84,182,57,-58],
-  [726,6810,3276,36782,20312,170,199,37,13],
-  [216,5965,3633,38771,12639,209,178,34,11],
-  [910,7936,2444,50572,29745,201,160,82,-4],
-  [1197,5910,3152,31389,7780,47,177,35,42],
+  [1479,7110,1927,46770,46656,120,176,101,6],
+  [1181,7267,2017,49829,37951,96,187,98,34],
+  [599,6148,3405,37296,15465,181,185,33,9],
+  [1767,7279,1202,47258,19613,155,567,134,-83],
+  [532,6189,3461,35517,13932,147,186,33,-2],
+  [708,7601,1943,51365,51236,236,204,96,19],
+  [674,6613,3154,37817,19046,144,200,36,-53],
+  [732,7519,2187,49066,20925,191,169,81,-4],
+  [1132,7203,2248,49059,31820,84,182,57,-58],
+  [618,6754,3181,36291,20836,170,199,37,13],
+  [214,5935,3829,30654,57780,122,615,142,-100],
+  [625,7574,2236,49834,38214,201,160,82,-4],
+  [1286,6091,3460,41897,13697,47,177,35,42],
   [858,5574,3250,28586,6751,18,159,34,-7],
-  [1774,7405,2470,44444,21237,89,159,65,-29],
-  [913,7052,3069,39337,21592,111,250,41,18],
-  [955,7701,2712,46228,24147,174,197,53,79],
-  [1010,7001,3030,39844,20570,175,219,38,-56],
+  [1465,7035,2134,46004,13025,89,159,65,-29],
+  [814,6890,2907,40871,22107,111,250,41,18],
+  [692,7426,2503,46513,30558,174,197,53,79],
+  [961,6843,2895,46725,20570,175,219,38,-56],
   [769,5437,3275,28077,17486,98,151,33,-5],
   [705,5463,3329,28591,12376,213,175,33,22],
   [955,5787,3235,30119,11610,134,178,34,-2],
-  [1069,6296,3192,35233,16470,180,136,32,-48],
+  [1050,6357,3268,45424,18522,180,136,32,-48],
   [1088,7220,2934,37532,23107,179,178,50,68],
-  [645,6453,3394,34991,15712,185,198,34,-3],
+  [583,6427,3336,37054,16238,185,198,34,-3],
   [961,5475,3169,28065,10836,65,173,35,20],
   [826,6059,3318,33195,10598,50,116,33,34],
-  [1673,7599,2408,43690,28496,13,162,55,18],
-  [724,6432,3345,35245,18775,242,165,34,21],
+  [1362,7149,2075,48553,31830,13,162,55,18],
+  [677,6379,3254,39596,19809,242,165,34,21],
   [302,6150,3593,39295,13915,170,181,34,15],
-  [946,7301,2974,38562,21074,201,263,51,-3],
+  [809,7041,2815,41393,23393,201,263,51,-3],
   [463,5988,3542,32690,11620,13,181,33,-2],
-  [1728,6467,2755,35769,64157,242,196,40,3],
-  [1312,6417,3085,36767,9330,200,199,36,2],
+  [1673,6411,2714,43441,59711,242,196,40,3],
+  [1354,6459,3148,41392,13957,200,199,36,2],
   [883,5832,3280,30890,10847,50,178,33,34],
-  [464,5523,3508,30383,7271,136,178,32,4],
-  [1498,7297,2786,40865,19949,143,173,54,-4],
-  [1212,5374,3050,27802,12620,188,173,38,55],
+  [472,5523,3539,32917,7528,136,178,32,4],
+  [1141,7021,2599,48796,20205,143,173,54,-4],
+  [1541,5372,3542,37035,15461,188,173,38,55],
   [1126,7072,2948,35481,19274,220,250,43,-52],
-  [1088,7737,2625,46485,29749,177,137,69,94],
-  [1709,7280,2596,43419,20963,141,328,111,-21],
-  [1677,7672,2326,44712,41533,160,332,189,40],
-  [1978,7451,2204,40625,42055,141,344,199,48],
-  [1447,7365,2774,42139,20967,59,323,106,-7],
+  [791,7385,2395,46001,37197,177,137,69,94],
+  [1399,7012,2320,46257,14807,141,328,111,-21],
+  [1366,7179,1989,48809,41533,160,332,189,40],
+  [1778,6957,1757,47524,39992,141,344,199,48],
+  [1093,7057,2576,48542,20197,59,323,106,-7],
   [1541,6983,2831,41366,30758,242,266,83,46],
   [502,6107,3515,33457,10600,83,322,61,-4],
-  [346,7923,2359,49514,23314,124,227,157,-8],
-  [1394,7799,2398,47260,44587,13,313,174,76],
-  [845,6760,3207,37290,21842,228,364,71,-5],
-  [323,6927,3242,41044,13899,199,318,81,-72],
+  [249,7717,2294,57479,37643,124,227,157,-8],
+  [1021,7324,2127,48297,45620,13,313,174,76],
+  [795,6639,3048,41881,21842,228,364,71,-5],
+  [293,7009,3360,43616,17735,199,318,81,-72],
   [1679,6857,2737,32698,48733,242,251,88,6],
-  [801,7929,2475,51589,29734,13,287,156,-17],
-  [1145,7466,2819,42391,35878,37,324,115,-84],
+  [588,7585,2281,50088,39489,13,287,156,-17],
+  [928,7123,2613,46244,38458,37,324,115,-84],
   [1025,5592,3168,28831,6238,111,223,66,47],
   [857,5562,3248,28586,8285,143,276,67,-10],
-  [1007,6552,3173,37281,18008,13,336,63,4],
+  [1014,6523,3134,44914,18265,13,336,63,4],
   [697,5486,3341,28847,5475,127,275,62,55],
-  [1957,7168,2402,38579,16378,13,416,98,-41],
-  [798,6915,3198,37549,23887,242,390,81,10],
-  [1311,6402,3088,36511,8054,242,370,65,10],
-  [2539,6974,1836,38330,35658,157,166,180,8],
-  [1209,5631,3111,28576,8793,13,275,68,-17],
+  [1755,6804,2037,45995,14838,13,416,98,-41],
+  [682,6822,3072,36799,24666,242,390,81,10],
+  [1356,6447,3155,41392,13960,242,370,65,10],
+  [2055,6880,1709,49798,20890,117,567,141,-98],
+  [1427,5725,3514,38841,11136,13,275,68,-17],
   [585,5519,3454,34452,10594,93,283,61,-24],
-  [1494,5160,2882,29101,21320,126,270,64,4],
-  [139,5838,3650,38758,9839,76,339,61,7],
-  [1294,5208,2988,28312,15175,13,278,75,-42],
-  [654,6217,3410,33967,14177,229,246,61,60],
+  [1754,5219,3484,38810,21578,126,270,64,4],
+  [-342,5962,3571,37983,53680,108,501,142,100],
+  [1637,5181,3531,35997,17237,13,278,75,-42],
+  [629,6198,3367,38316,15212,229,246,61,60],
   [240,6159,3579,39525,12385,242,343,63,17],
-  [1152,5816,3158,30620,14160,242,288,65,64],
-  [1300,6807,3013,42390,20822,75,416,66,4],
-  [1727,6453,2759,35769,65174,242,307,76,5],
-  [1758,5665,2760,31158,58229,45,294,74,12],
-  [1094,4739,3012,26032,20298,105,332,77,5],
+  [1164,6023,3564,46722,19293,242,288,65,64],
+  [1255,6732,2960,47256,24156,75,416,66,4],
+  [1676,6401,2720,43441,58944,242,307,76,5],
+  [1926,5828,2989,43678,55870,45,294,74,12],
+  [1313,4599,3543,27036,20795,105,332,77,5],
   [2334,7194,1997,40376,55531,128,384,92,-114],
   [2095,5391,2405,28080,26690,76,230,63,4],
   [468,6664,3439,40327,17491,147,373,69,29],
-  [1082,8102,2045,53393,55582,242,185,144,92],
+  [723,7621,1828,51619,55840,242,185,144,92],
   [1000,5856,3221,30630,13654,225,288,63,-19],
-  [214,7026,3072,41297,13660,195,264,84,36],
-  [119,5189,3681,29353,2408,99,284,61,12],
+  [-339,6903,3194,41361,52944,134,550,135,-86],
+  [-66,5242,3924,28852,58010,128,615,135,-86],
   [530,5780,3490,31664,17492,13,172,61,49],
-  [169,6622,3290,40528,12629,134,248,73,-17],
-  [1523,6546,2929,36787,7572,13,297,77,-36],
-  [1563,5694,2923,30644,2416,13,269,73,-22],
-  [934,7304,2979,38563,25156,242,342,126,-8],
-  [2623,6787,1810,36276,64360,242,401,182,8],
-  [953,6322,3237,35492,6264,242,238,65,19],
-  [1112,6342,3170,35743,16726,121,197,61,-60],
+  [-66,6517,3465,42333,51136,128,501,135,86],
+  [1482,6519,2907,41659,13728,13,297,77,-36],
+  [1751,5807,3125,42663,15256,13,269,73,-22],
+  [796,7053,2822,41140,27732,242,342,126,-8],
+  [2573,6739,1760,43688,59200,242,401,182,8],
+  [948,6339,3259,45426,14463,242,238,65,19],
+  [1095,6401,3245,45424,18521,121,197,61,-60],
   [304,5302,3582,29358,6756,140,283,60,-56],
-  [646,6470,3392,35247,15457,185,347,69,-6],
+  [536,6485,3382,36293,58071,128,615,135,-86],
   [473,5222,3444,28592,10332,80,328,62,-4],
-  [1756,6124,2770,33723,54631,13,296,81,83],
+  [1798,6160,2818,42920,52802,13,296,81,83],
   [629,5017,3224,26032,15183,100,307,65,-33],
-  [451,5495,3513,30127,9570,242,283,60,27],
+  [459,5494,3542,32663,9569,242,283,60,27],
   [1056,4404,2841,28780,12347,81,219,69,-55],
   [410,5780,3571,31665,7020,140,230,66,-27],
-  [2714,5945,2007,44439,19125,66,171,71,-43],
-  [872,6539,3241,40845,25905,242,265,73,4],
+  [2811,6036,2117,42921,16050,66,171,71,-43],
+  [876,6469,3150,45432,24366,242,265,73,4],
   [1008,5018,3008,25757,14148,137,236,77,-51],
   [1670,5200,2755,29107,28992,242,283,63,15],
-  [1174,5283,3039,27288,1633,225,146,74,91],
-  [1447,7365,2774,42139,20965,70,558,183,-12],
-  [655,8964,-321,53118,23395,105,262,259,72],
+  [1488,5241,3591,33708,1669,225,146,74,91],
+  [1093,7057,2576,48542,20452,70,558,183,-12],
+  [579,8637,-411,55699,30049,105,262,259,72],
   [1454,6892,2907,42649,25158,182,517,132,16],
   [393,7847,2495,47976,21765,100,412,267,-23],
-  [996,7530,2839,43417,37418,186,519,216,-14],
+  [788,7246,2633,43701,41548,186,519,216,-14],
   [2068,5366,2420,27826,27459,199,396,112,11],
   [1673,6826,2743,32697,40009,242,363,146,72],
-  [1045,6537,3161,37280,19793,54,518,120,8],
-  [1512,6545,2938,36786,6784,65,448,124,-55],
-  [1396,4999,2936,28318,22841,13,581,108,7],
-  [1086,6896,3017,44431,45352,97,297,169,79],
-  [1874,7224,2461,39093,14827,242,460,191,-62],
-  [10,5593,3666,38232,13631,53,259,120,20],
-  [758,6643,3290,36269,12906,183,380,106,-42],
-  [2540,6872,1871,36541,39758,189,334,287,26],
-  [1301,7970,2193,49817,25445,13,478,161,-113],
-  [1782,5706,2743,31415,55919,116,316,137,74],
-  [1245,5272,3015,27799,21813,176,475,115,-84],
-  [1261,6412,3105,36510,7288,200,370,117,7],
-  [1529,5649,2943,30386,9060,14,475,124,-50],
+  [1049,6523,3142,44913,19280,54,518,120,8],
+  [1475,6521,2918,41659,14740,65,448,124,-55],
+  [1628,4972,3545,32145,22579,13,581,108,7],
+  [1064,6794,2931,48003,45596,97,297,169,79],
+  [1625,6872,2118,45488,14058,242,460,191,-62],
+  [-573,5392,3570,35675,61080,138,501,135,86],
+  [676,6565,3171,38327,13684,183,380,106,-42],
+  [2475,6787,1786,45467,36140,189,334,287,26],
+  [954,7449,1924,48556,28779,13,478,161,-113],
+  [1937,5866,2953,43677,54589,116,316,137,74],
+  [1601,5242,3536,36002,22853,176,475,115,-84],
+  [1288,6472,3191,43676,14727,200,370,117,7],
+  [1741,5758,3172,42663,14728,14,475,124,-50],
   [963,4679,2887,24716,26653,13,559,130,8],
   [246,4750,3470,27054,8535,41,466,110,-46],
-  [1464,6049,3027,32180,14685,71,521,113,-35],
-  [411,5632,3557,30896,29498,242,385,119,36],
-  [152,6232,3494,40019,12380,242,377,110,72],
-  [2288,5655,2311,34477,17900,242,322,122,-37],
-  [435,5237,3495,33682,14929,242,406,104,-8],
+  [1565,6095,3101,40374,15991,71,521,113,-35],
+  [444,5627,3555,31663,57008,129,588,142,100],
+  [-741,6458,3470,38554,54983,127,550,142,-100],
+  [2204,5968,2751,46741,18062,121,567,134,-83],
+  [429,5241,3549,34422,13389,242,406,104,-8],
   [479,4404,3024,25000,15342,193,371,106,-48],
   [1032,5937,3214,31397,19179,242,398,115,-59],
   [1515,4814,2776,27824,27456,84,518,110,6],
-  [358,5946,3605,33705,31534,121,368,115,-81],
-  [2556,6555,1887,32700,63612,242,566,155,22],
-  [564,6223,3469,33969,7537,242,523,105,-26],
-  [955,4354,2957,26541,47864,128,474,109,-63],
+  [388,5943,3631,31679,31557,121,368,115,-81],
+  [2571,6571,1907,42664,57668,242,566,155,22],
+  [540,6217,3446,35773,8058,242,523,105,-26],
+  [1064,4213,3559,27820,47097,128,474,109,-63],
   [1998,5621,2551,30135,23117,242,383,110,-75],
   [2215,6790,2292,36277,29253,122,630,136,55],
-  [276,6843,3254,40786,13638,131,322,138,-36],
-  [1773,6531,2698,36279,55393,235,266,155,64],
-  [2031,6532,2483,36528,6275,175,530,157,-122],
-  [3134,6096,1672,41120,22357,13,716,112,-43],
-  [946,6205,3252,34470,14684,128,422,108,33],
-  [2628,5697,2225,45192,17512,112,292,126,147],
-  [254,7171,3004,41811,56867,242,310,147,138],
-  [3329,7423,391,47251,36642,93,526,286,207],
-  [117,5205,3685,29608,60544,13,307,105,26],
+  [222,6934,3369,42840,16196,131,322,138,-36],
+  [1698,6443,2641,43952,52545,235,266,155,64],
+  [2152,6428,2213,48022,20086,97,567,141,-98],
+  [3174,6141,1711,44710,25182,13,716,112,-43],
+  [929,6257,3319,45425,17505,128,422,108,33],
+  [2768,5810,2362,42670,20080,112,292,126,147],
+  [194,7251,3098,43873,56102,242,310,147,138],
+  [3340,7447,423,44180,36642,93,526,286,207],
+  [78,5023,3710,29111,55735,137,588,135,86],
   [807,4865,3044,25761,36923,13,485,106,6],
   [199,4354,3309,25013,9958,146,234,108,-45],
-  [2820,5814,2069,44698,18347,68,272,131,-54],
+  [2898,5894,2165,43430,16553,68,272,131,-54],
   [561,4725,3132,25517,28223,13,475,105,10],
   [806,5207,3170,26791,21058,242,413,112,-37],
-  [1054,7581,2777,44439,30002,159,680,357,-50],
-  [639,8968,-332,52602,23899,130,344,560,161],
-  [1421,6755,2935,39078,24651,127,696,213,14],
+  [820,7261,2558,44722,36684,159,680,357,-50],
+  [558,8645,-427,55188,30551,130,344,560,161],
+  [1358,6705,2901,44463,28251,127,696,213,14],
   [1741,5148,2679,28598,22349,41,850,205,69],
-  [1496,5894,2994,31411,19793,30,970,187,-50],
-  [959,6205,3246,34469,15705,95,628,175,22],
-  [0,5532,3679,37977,15154,89,427,204,71],
+  [1638,5968,3107,41391,21351,30,970,187,-50],
+  [941,6261,3318,45425,18269,95,628,175,22],
+  [-923,5872,3593,30878,59285,91,550,135,-86],
   [327,4898,3459,27311,11862,32,590,173,-68],
-  [884,6740,3189,37544,42048,242,555,264,61],
-  [2531,6852,1887,36030,42579,192,463,483,106],
+  [868,6625,3045,45439,42006,242,555,264,61],
+  [2471,6771,1804,45466,39213,192,463,483,106],
   [2281,5875,2300,33473,13806,70,636,220,-130],
   [969,4880,2968,25243,34604,242,652,192,31],
   [287,4432,3250,25015,7645,136,344,183,-95],
-  [1818,5532,2694,30390,51303,13,341,214,77],
+  [2030,5731,3014,44440,51253,13,341,214,77],
   [733,4637,2981,24996,21821,13,720,206,60],
-  [1718,6645,2722,36790,34113,242,668,255,14],
-  [3970,7422,107,47257,20657,138,788,560,-288],
-  [3570,6622,1079,47000,22882,125,884,215,-137],
-  [574,6070,3468,33202,9402,13,441,191,-21],
-  [1217,4527,2862,27031,6742,13,336,178,82],
+  [1615,6531,2652,43701,35919,242,668,255,14],
+  [3990,7468,127,49564,22195,138,788,560,-288],
+  [3492,6507,943,44697,21600,125,884,215,-137],
+  [617,6259,3355,37813,57041,157,588,135,87],
+  [1343,4458,3496,27541,6743,13,336,178,82],
   // tendril
   [-4679,5859,3681,32578,7748,64,174,60,3],
-  [-4187,5538,4089,40313,9846,89,191,34,-2],
+  [-4258,5652,4468,33641,5482,107,404,70,-52],
   [-4101,5258,4223,41867,13168,113,201,33,2],
-  [-4800,5596,3677,34234,15459,208,198,35,14],
+  [-4714,5604,3735,33985,15462,208,198,35,14],
   [-4122,5053,4297,41098,13420,205,191,33,2],
   [-4088,5477,4107,41356,11383,111,202,32,2],
   [-4594,6018,3765,32077,8518,88,146,48,3],
   [-4176,5248,4179,37472,8559,161,194,36,-13],
   [-4912,6202,3727,30861,27678,32,103,33,2],
-  [-4990,5039,3930,36536,18530,38,209,32,28],
-  [-4279,4674,4462,39521,13650,152,151,45,3],
-  [-4424,4506,4396,36924,11541,100,109,63,24],
+  [-4926,5035,4000,33715,18008,38,209,32,28],
+  [-4466,4665,4416,33586,4693,152,151,45,3],
+  [-4264,4723,4750,39790,8827,128,404,70,-52],
   [-4777,5916,3683,31140,8548,85,162,33,-20],
-  [-4873,5655,3726,35756,12905,118,193,33,-2],
+  [-4805,5676,3812,34482,12648,118,193,33,-2],
   [-6394,4607,3529,28578,13648,197,169,33,-40],
-  [-4922,5227,3827,33465,14690,54,187,34,12],
-  [-5311,4815,4005,41608,18769,100,178,35,10],
+  [-4824,5224,3900,34236,14693,54,187,34,12],
+  [-5320,4828,4126,35702,14665,100,178,35,10],
   [-4203,5057,4208,36447,6517,145,171,38,-9],
   [-4387,4780,4344,39242,11589,139,163,80,-3],
   [-6245,4875,3489,31907,18507,146,174,32,-26],
   [-6003,5110,3422,29608,21573,169,149,34,-2],
   [-3518,5375,2959,29079,10835,227,74,33,3],
-  [-5557,4479,4153,42112,16474,64,133,37,2],
+  [-5533,4480,4093,32348,8784,64,133,37,2],
   [-4111,4857,4400,43150,14450,13,195,32,2],
-  [-4287,3714,4883,39292,12896,19,161,33,2],
+  [-4334,3765,4749,24190,7496,19,161,33,2],
   [-4938,5398,3708,40847,15204,144,193,32,-2],
   [-4773,6338,3736,24970,5456,88,90,33,40],
   [-6496,4427,3546,29611,8289,148,168,33,-2],
@@ -12382,38 +13045,38 @@ const mantleForms=[
   [-4515,6100,3816,32084,14122,241,171,42,2],
   [-4203,5732,4030,41336,9858,79,205,34,-2],
   [-5359,4456,4115,33959,16725,128,133,32,-20],
-  [-5453,4696,4061,42621,17747,120,172,38,2],
+  [-5470,4701,4107,34912,11084,120,172,38,2],
   [-5069,5078,3859,40085,15969,212,174,32,-6],
   [-4867,6335,3750,25481,12097,88,62,34,-2],
   [-4626,6139,3803,24677,14371,212,134,39,-47],
   [-6329,4957,3499,39549,18502,129,117,39,16],
-  [-4884,6257,3730,27787,11711,242,61,33,-14],
+  [-5028,5973,3884,25952,12213,242,61,33,-14],
   [-6171,4855,3448,28331,19529,177,175,33,-30],
   [-6583,4022,3405,29092,663,180,51,33,-2],
   [-4074,5641,4056,38799,7039,15,190,32,2],
   [-3366,5709,3703,36183,62814,209,191,40,2],
   [-4652,6215,3828,24934,17688,13,156,37,39],
   [-3694,5787,3636,30937,1967,70,171,66,-4],
-  [-5428,4631,4088,41350,18767,154,168,35,2],
+  [-5436,4632,4122,33895,12868,154,168,35,2],
   [-6455,4826,3535,39800,15698,163,100,39,7],
   [-6182,4894,3464,29349,18249,172,326,62,-18],
   [-4078,5142,4259,39315,12652,130,354,60,3],
   [-6457,4536,3544,29345,11862,185,318,61,-10],
   [-4082,4828,4406,41879,14704,175,360,60,16],
   [-4041,5540,4074,39061,10356,79,364,60,6],
-  [-5439,4643,4084,41859,19786,78,243,69,4],
+  [-5448,4645,4118,34149,13887,78,243,69,4],
   [-3331,5438,3733,27982,2898,63,247,90,5],
   [-4866,5774,3618,32131,8032,54,336,62,-24],
   [-4717,5761,3629,31556,9779,160,359,100,6],
   [-4223,5370,4160,43121,13680,153,391,71,-4],
   [-4986,5372,3727,41102,16224,21,323,61,-7],
   [-4952,6174,3730,32650,29461,13,219,64,31],
-  [-5464,4977,3916,42862,24592,163,265,78,-10],
+  [-5574,5017,3962,38208,11297,163,265,78,-10],
   [-4211,5672,4049,39798,8825,49,361,65,-4],
   [-4090,5810,3991,43147,62284,242,428,62,3],
   [-4316,4876,4186,34635,12337,150,168,135,-19],
   [-3368,5739,3697,35931,61788,242,360,73,4],
-  [-4323,4537,4494,40022,14144,69,167,112,55],
+  [-4448,4541,4467,33815,2384,69,167,112,55],
   [-3671,5680,3452,15239,2100,22,408,62,-36],
   [-3505,5334,2951,29850,6497,149,140,65,23],
   [-4834,5383,3750,33981,13928,22,367,66,37],
@@ -12430,20 +13093,20 @@ const mantleForms=[
   [-5010,5058,3848,38809,18263,13,403,60,56],
   [-3511,6033,3597,35691,54854,182,309,63,35],
   [-3118,6034,3568,41127,14254,59,292,86,-10],
-  [-5261,5149,3854,43390,20040,32,335,75,-5],
-  [-4911,6270,3736,27527,8370,242,115,64,-22],
+  [-5476,5247,3966,38990,11847,32,335,75,-5],
+  [-5042,5990,3885,24674,8372,242,115,64,-22],
   [-5112,5610,3644,40059,14172,13,312,70,34],
-  [-5544,4452,4163,41093,18765,186,265,74,4],
-  [-5768,4200,4261,41341,18761,189,209,82,38],
+  [-5520,4455,4097,31584,11839,186,265,74,4],
+  [-5636,4179,4009,27492,11319,189,209,82,38],
   [-4453,6163,3882,26721,13863,97,177,72,51],
   [-3689,5460,3032,17782,4406,242,392,64,-4],
-  [-5254,4773,4012,39570,25143,242,276,70,4],
-  [-4274,3713,4883,39296,13661,45,257,61,14],
+  [-5232,4772,4130,34186,23597,242,276,70,4],
+  [-4329,3765,4749,24193,8773,45,257,61,14],
   [-3657,4887,2936,30091,116,13,325,63,-4],
   [-4727,6358,3843,29533,26570,226,164,62,-3],
   [-4084,4069,4711,38826,11171,92,112,68,-37],
   [-3669,5176,2968,30342,8104,64,278,66,-3],
-  [-4222,4889,4379,43375,23737,13,153,66,-37],
+  [-4316,5168,4595,39003,10629,68,404,73,-60],
   [-4761,6312,3726,25221,4692,13,116,65,73],
   [-3443,4884,2872,28839,55410,48,274,67,28],
   [-6668,4282,3608,30873,1395,188,190,66,65],
@@ -12461,16 +13124,16 @@ const mantleForms=[
   [-4358,4943,4121,33583,7977,119,186,218,-93],
   [-4030,5734,4014,40852,9856,68,573,111,53],
   [-6433,4525,3530,28325,11094,162,468,107,-31],
-  [-5452,4990,3912,42863,25610,216,235,136,-39],
+  [-5570,5033,3959,38464,11549,216,235,136,-39],
   [-5603,4160,4225,29099,17997,111,279,101,-50],
   [-3462,5923,3639,37729,56383,241,450,110,10],
   [-3042,5990,3520,39866,11190,13,395,200,-104],
   [-4966,6159,3731,33159,32776,13,339,112,67],
   [-3794,5329,2986,28543,1897,242,445,117,-29],
-  [-5079,5258,3790,41612,20556,16,422,113,-12],
+  [-4855,5229,3927,34997,21844,16,422,113,-12],
   [-4002,4327,4562,38073,53851,13,243,153,94],
   [-4741,6377,3840,30045,28623,77,277,113,-6],
-  [-5177,4795,3983,38298,23363,168,387,112,26],
+  [-5103,4772,4100,32162,22847,168,387,112,26],
   [-3479,5155,2926,30623,3182,237,220,119,75],
   [-4515,6086,3815,32084,17938,57,314,131,15],
   [-4851,5883,3629,27774,3425,64,328,117,-14],
@@ -12481,14 +13144,14 @@ const mantleForms=[
   [-4094,4698,4465,39574,13675,20,1007,170,9],
   [-4373,5525,4042,37725,9827,79,441,240,-115],
   [-4003,5528,4065,38556,10867,104,889,180,29],
-  [-5583,4506,4141,42618,20544,187,417,226,53],
+  [-5556,4505,4083,33111,12854,187,417,226,53],
   [-3703,5548,3643,31986,6011,133,237,560,-207],
   [-4868,5979,3717,32409,27944,231,333,183,32],
   [-3270,5399,3774,30791,61822,188,314,280,88],
   [-4640,6239,3842,25446,9396,84,413,212,-27],
   [-5920,5122,3366,27824,48119,73,240,180,-66],
   [-3782,5108,2958,29302,3223,13,571,199,-71],
-  [-5102,5038,3883,40084,25657,74,406,192,-82],
+  [-4933,4996,4007,33205,26692,74,406,192,-82],
   [-6259,4686,3468,27824,43866,95,205,196,117],
   [-6506,4261,3497,25528,7385,13,177,182,-40],
   // wing
@@ -12496,29 +13159,29 @@ const mantleForms=[
   [4719,9157,-2876,35505,17246,88,174,37,-1],
   [4879,9790,-3137,26701,4419,70,195,37,18],
   [4790,9542,-3019,36290,18280,119,342,45,27],
-  [4462,9171,-2778,37259,20544,197,127,38,-1],
+  [4474,9173,-3104,38079,24416,197,127,38,-1],
   [4651,10986,-3194,39331,15039,108,86,56,-7],
   [4426,8983,-2741,37254,16972,150,132,37,18],
   [6760,8924,-3496,38299,48451,114,94,49,2],
   [4947,9734,-3078,26956,2380,28,195,38,-9],
-  [4592,11102,-3224,41382,13194,224,68,52,-19],
+  [4505,10844,-3224,57503,29356,224,68,52,-19],
   [4838,10046,-3059,28504,3415,75,220,65,-12],
-  [4690,9602,-2938,36270,15715,81,329,70,-21],
+  [4435,9630,-3149,30911,15710,81,329,70,-21],
   [4876,10562,-3212,38056,8584,13,339,82,-3],
   [4422,9154,-2772,37763,16206,160,253,67,-2],
   [4816,9270,-2993,35779,22111,187,380,73,-9],
   [5565,9233,-3251,41396,61513,129,227,156,14],
   [4938,9560,-3150,33404,6504,13,281,61,-9],
-  [6609,9074,-3482,38038,18258,97,198,65,-45],
-  [6892,8861,-3524,37529,31777,187,206,82,3],
+  [6637,9161,-3662,21101,11305,97,198,65,-45],
+  [6941,8974,-3710,23417,35328,187,206,82,3],
   [4836,10825,-3240,39595,12980,13,197,209,-59],
   [4909,10224,-3059,38049,9846,56,516,121,-13],
   [4770,9272,-2939,35516,19806,139,574,125,-4],
   [4761,9566,-2990,35520,17766,64,862,141,-11],
-  [4399,8967,-2737,37759,15949,96,429,118,-10],
+  [4162,9073,-3050,27564,16206,96,429,118,-10],
   [5606,9219,-3265,35001,50781,112,258,204,46],
   [5971,9414,-3313,38559,9615,135,336,130,-54],
-  [6997,8813,-3544,37271,37415,210,262,145,21],
+  [7065,8949,-3712,21871,40985,210,262,145,21],
   [5502,9599,-3255,29050,59253,94,303,102,12],
   [6427,9225,-3514,20579,46931,65,293,116,37],
   [4573,9020,-2779,36254,17238,143,720,187,-26],
@@ -14480,15 +15143,17 @@ function finishScene(W,sceneResolved=false) {
 Spray.init(); Fish.init(); Birds.init(); UI.init(); WMap.init();
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
-Waves.originX = fromRlyeh ? sleeperBank.x + sleeperBank.sin*660 : station.x + (voyage?.dx || 0);
-Waves.originZ = fromRlyeh ? sleeperBank.z + sleeperBank.cos*660 : station.z + (voyage?.dz || 0);
+// Enter on the western shoulder of the swell, crossing the reef on a reach.
+const approachBearing = sleeperBank.yaw - 12 / 660;
+Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
+Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : station.z + (voyage?.dz || 0);
 Islands.update(0);
 Weather.hour = voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
 Weather.init(fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = 0.4 * Math.sin(0) + 0.6 * (Weather.F.windN - 0.5);
 // Begin on a beam reach through the water between the light and the needles.
-Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .73 : Waves.windAng - Math.PI / 2 - .07;
+Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : Waves.windAng - Math.PI / 2 - .07;
 if (fromRlyeh) Cam.yawOff = 0;
 Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
 if (voyage) {
