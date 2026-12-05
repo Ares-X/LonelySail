@@ -626,7 +626,17 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .cargo-fee .office-icon{width:17px;height:17px}
 .freight-entry>.office-icon{width:21px;height:21px;color:#736844;margin-inline:3px}
 .freight-entry .port-copy{flex:1}
-#port-office:has(.keeper-letter):not(:has(.freight-counter[open])){height:auto}
+#port-office:has(.keeper-letter):not(:has(.freight-counter[open])){height:fit-content}
+#port-office:has(.keeper-letter):not(:has(.freight-counter[open])) #office-content{flex:0 1 auto}
+#port-office .keeper-postmark{display:none}
+#port-office.reading-letter{width:min(515px,calc(100vw - 24px));height:fit-content}
+#port-office.reading-letter .panel-head{height:auto;min-height:50px;padding:5px 12px 5px 20px;align-items:center;background:#22473e;border-bottom:1px solid #b8a476}
+#port-office.reading-letter .keeper-postmark{display:flex;align-items:center;gap:7px;color:#f2dfb1;font:600 13px/1.4 var(--serif)}
+#port-office.reading-letter :is(.office-heading,#office-tabs,.freight-counter){display:none}
+#port-office.reading-letter #office-content{padding:0}
+#port-office.reading-letter .keeper-letter{margin:0;padding:22px;border:0;grid-template-columns:minmax(0,1fr) 83px;gap:12px}
+#port-office.reading-letter .cargo-art{width:80px;height:80px}
+@media(max-width:600px){#port-office.reading-letter .keeper-letter{padding:17px}#port-office.reading-letter .cargo-art{width:50px;height:50px}}
 #keeper-call{min-height:44px;border-color:#c7ae7e;background:#efe4c9;color:#2e453b;font:600 14px var(--serif)}
 #keeper-call[hidden]{display:none}
 .keeper-letter{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;column-gap:25px;padding:18px 20px 16px;margin:15px 0 13px;background:#fffaed;border:1px solid #c6b994;border-left:3px solid #89744b;border-radius:2px}
@@ -880,7 +890,7 @@ SOFTWARE. -->
 </div>
 <template id="keeper-letter">
   <article class="keeper-letter">
-    <div><h3>给灯岬捎一盏灯</h3>
+    <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
       <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。新磨的透镜搁在你那边的驳船上。船长，路过时能帮我捎来吗？</blockquote>
       <cite>灯岬栈桥　阿岚</cite>
     </div>
@@ -890,6 +900,7 @@ SOFTWARE. -->
 </template>
 <dialog id="port-office" aria-labelledby="office-title">
   <header class="panel-head">
+    <span class="keeper-postmark"><svg class="office-icon" aria-hidden="true"><use href="#pi-anchor"/></svg>鸬鹚灯岬　托驳船转交</span>
     <div class="office-heading">
       <div class="office-location"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-pin"/></svg><span id="office-place"></span></div>
       <h2 id="office-title">港务与手记</h2>
@@ -21647,7 +21658,7 @@ const PortOffice = {
     this.content=byId('office-content');
     this.status=byId('office-status');
     byId('port-open').onclick=()=>this.open();
-    byId('keeper-call').onclick=()=>this.open('freight');
+    byId('keeper-call').onclick=()=>{this.open('freight',true); Snd.unfoldPaper(false);};
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
     this.panel.addEventListener('click',e=>{
       if (e.target===this.panel) {
@@ -21665,8 +21676,8 @@ const PortOffice = {
     document.addEventListener('visibilitychange',()=>{if (document.hidden) Freight.checkpoint();});
     addEventListener('pagehide',()=>Freight.checkpoint());
   },
-  open(tab=this.tab) {
-    this.tab=tab;
+  open(tab=this.tab,readLetter=false) {
+    this.tab=tab; this.readLetter=readLetter;
     if (!this.panel.open) {Freight.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
@@ -21679,6 +21690,10 @@ const PortOffice = {
     const port=this.atPort();
     byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
     if (!this.panel?.open || !Ledger.state) return;
+    this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));
+    this.panel.classList.toggle('reading-letter',this.readLetter);
+    this.panel.setAttribute('aria-labelledby',this.readLetter?'keeper-subject':'office-title');
+    this.panel.querySelector('.panel-close').setAttribute('aria-label',this.readLetter?'收起信纸':'关闭港务');
     byId('office-place').textContent=port ? port.name+' · 靠泊' : '航行中 · 海上查阅';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
@@ -21686,6 +21701,8 @@ const PortOffice = {
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
     const previous=restoreFocus && key(active);
+    const desk=this.content.querySelector('.freight-counter');
+    if (desk) this.browsingFreight=desk.open;
     const share=this.content.querySelector('.treasury-share'), shareOpen=share?.open;
     const focusInShare=share?.contains(active);
     this.content.replaceChildren();
@@ -21755,7 +21772,6 @@ const PortOffice = {
       const details=document.createElement('details'), summary=document.createElement('summary');
       details.className='freight-counter'; details.open=!!this.browsingFreight;
       summary.dataset.officeKey='freight-counter'; summary.textContent=label;
-      details.ontoggle=()=>{if (details.isConnected) this.browsingFreight=details.open;};
       details.append(summary); root.append(details); return details;
     };
 
@@ -21802,7 +21818,10 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer').append(button('accept-glass','捎上透镜，出港',()=>this.run(async()=>{
+          // Open audio on the actual touch, before waiting on the cargo transaction.
+          activateVoyageAudio();
           await Freight.start('glass');
+          if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
           UI.toast('透镜装好了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
         })));
@@ -21942,10 +21961,14 @@ document.addEventListener('visibilitychange', () => {
 // A mobile browser can require another gesture after an interruption.
 addEventListener('pointerdown', resumeVoyageAudio, true);
 addEventListener('keydown', resumeVoyageAudio, true);
+function activateVoyageAudio(castOff=false) {
+  try { Snd.init(); resumeVoyageAudio(); UI.applyVol(); if (castOff) Snd.castOff(); }
+  catch (e) { console.warn('audio',e); }
+}
 function setSail() {
   if (underway && Snd.ready) return;
   if (!underway) { underway = true; Boat.u = 2; launch.hidden = true; byId('keeper-call').hidden=true; }
-  try { Snd.init(); resumeVoyageAudio(); UI.applyVol(); Snd.castOff(); } catch (e) { console.warn('audio', e); }
+  activateVoyageAudio(true);
   UI.toast('自动调帆已开启 · 打开海图选择航标');
 }
 launch.addEventListener('click', setSail);
