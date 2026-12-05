@@ -1,0 +1,153 @@
+// Paired sailing runs with the same departure, wind, waves and sheet setting.
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+const url = pathToFileURL(file).href + '?test';
+
+async function advance(page, seconds) {
+  return page.evaluate(seconds => {
+    let heel = 0, drive = 0, speed = 0, ground = false;
+    const frames = Math.round(seconds * 30);
+    for (let i = 0; i < frames; i++) {
+      GAME.step(1 / 30);
+      heel += Math.abs(Boat.roll) * 180 / Math.PI;
+      drive += Boat.drive;
+      speed += Boat.u * 1.944;
+      ground ||= Boat.ground > 0;
+    }
+    const square = Boat.airRig.panels.filter(p => p.sail.rig === 'square');
+    return {heel: heel / frames, drive: drive / frames, speed: speed / frames, ground,
+      roll: Math.abs(Boat.roll) * 180 / Math.PI, spill: Boat.spill,
+      sheet: Boat.sheet, area: Boat.area, auto: Boat.autoTrim,
+      courses: square.filter(p => p.sail.reefBand[0] === 0).map(p => p.open),
+      topsails: square.filter(p => p.sail.reefBand[0] > 0).map(p => p.open)};
+  }, seconds);
+}
+
+async function passage(page, ship, hold, auto, windAngle = 65) {
+  await page.goto(url);
+  await page.locator('#launch').click();
+  await page.keyboard.press('b');
+  await page.locator('[data-ship="' + ship + '"]').click();
+  // Start on a close reach. Use the game's wind, waves, heel and speed
+  // integration throughout. Leave the rudder free equally on both runs.
+  await page.evaluate(windAngle => {
+    Weather.init(OVR.find(preset => preset.name === '大风'));
+    Waves.windAng = Weather.windBearing(Weather.cur.storm);
+    Boat.heading = Waves.windAng + Math.PI - windAngle * Math.PI / 180;
+    Boat.sheet = .66; Boat.u = 3.2;
+  }, windAngle);
+  if (!auto) await page.keyboard.press('r');
+  const entry = await advance(page, 2);
+  if (hold) await page.keyboard.down('x');
+  const gust = await advance(page, 3);
+  const held = await advance(page, 3);
+  if (hold) await page.keyboard.up('x');
+  const free = await advance(page, 9);
+  const error = await page.evaluate(() => {
+    GAME.render();
+    return [gl.getError(), gl.isContextLost(), document.querySelector('#err').textContent.trim()];
+  });
+  assert.deepEqual(error, [0, false, '']);
+  return {entry, gust, held, free};
+}
+
+// Two patches in the same clear-water scene, close enough to share the weather.
+async function crossPatch(page, dx, dz) {
+  await page.goto(url + '&scene=11');
+  return page.evaluate(({dx, dz}) => {
+    Boat.x += dx; Boat.z += dz;
+    Boat.heading = Waves.windAng + Math.PI - 1.6;
+    Boat.u = 2; Boat.sheet = .85; Boat.autoTrim = false;
+    GAME.warm(1); GAME.render();
+    const [offsetX, offsetZ, storm, visible] = gl.getUniform(PR.ocean.p, PR.ocean.u.uGustWater);
+    const patch = windPatch(Boat.x + offsetX, Boat.z + offsetZ, storm);
+    return {surface: patch.base + storm * patch.shear, visible, wind: Math.hypot(...Boat.tw),
+      drive: Boat.drive, speed: Boat.u, grounded: Boat.ground, gl: gl.getError()};
+  }, {dx, dz});
+}
+
+async function touchRecovery(browser) {
+  const context = await browser.newContext({viewport: {width: 390, height: 844},
+    hasTouch: true, isMobile: true, deviceScaleFactor: 1});
+  try {
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator('#launch').tap();
+    const button = page.locator('#spill-wind');
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    assert.ok(box && box.width > 0 && box.height > 0, 'touch control visible');
+    const touchPoints = [{x: box.x + box.width / 2, y: box.y + box.height / 2}];
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints});
+    assert.ok((await advance(page, 2)).spill > .2, 'touch hold spills wind');
+    const helm = await page.locator('[data-steer="KeyA"]').boundingBox();
+    const helmTouch = {x: helm.x + helm.width / 2, y: helm.y + helm.height / 2, id: 2};
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...touchPoints[0], id: 0}, helmTouch]});
+    await advance(page, .5);
+    assert.ok(await page.evaluate(() => Boat.rudder > .15 && Boat.spill > .3), 'can steer and ease together');
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+    assert.ok((await advance(page, 9)).spill < .04, 'touch release trims back in');
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints});
+    assert.ok((await advance(page, 2)).spill > .2);
+    await cdp.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
+    assert.ok((await advance(page, 9)).spill < .04, 'interrupted touch releases sail');
+    await page.keyboard.down('x');
+    assert.ok((await advance(page, 2)).spill > .2);
+    await page.evaluate(() => dispatchEvent(new Event('blur')));
+    assert.ok((await advance(page, 9)).spill < .04, 'lost window focus releases sail');
+    await page.keyboard.up('x');
+  } finally { await context.close(); }
+}
+
+async function main() {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
+    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  try {
+    const page = await browser.newPage({viewport: {width: 800, height: 500}});
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    // A previous dock selection must not change the starting physics of the other run.
+    await page.addInitScript(() => localStorage.removeItem('lone-sail.ship'));
+    for (const ship of ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl']) {
+      const auto = ship === 'junk' || ship === 'black-pearl';
+      const baseline = await passage(page, ship, false, auto);
+      const trial = await passage(page, ship, true, auto);
+      assert.ok(Math.abs(baseline.entry.speed - trial.entry.speed) < .01, 'matched entry speed');
+      assert.ok(trial.held.spill > .2 && trial.free.spill < .05, ship + ' responds and recovers');
+      assert.ok(!trial.gust.ground && !trial.held.ground && !trial.free.ground, 'clear of shoals');
+      assert.equal(trial.free.auto, auto);
+      assert.equal(trial.free.area, trial.entry.area);
+      if (!auto) assert.equal(trial.free.sheet, trial.entry.sheet);
+      assert.ok(trial.held.heel < baseline.held.heel - .2, ship + ' heels less under the same wind');
+      assert.ok(trial.held.speed < baseline.held.speed - .1, ship + ' sacrifices speed by holding the line out');
+      if (ship === 'corsair' || ship === 'black-pearl') {
+        assert.ok(trial.held.courses.length > 0 && trial.held.topsails.length > 0);
+        assert.ok(trial.held.courses.every((open, i) => open < baseline.held.courses[i] - .05), 'courses gather');
+        assert.deepEqual(trial.held.topsails, baseline.held.topsails, 'upper canvas stays spread');
+        assert.ok(trial.free.courses.every((open, i) => open > trial.held.courses[i]), 'courses reopen');
+      }
+      console.log(ship, 'mean heel', baseline.held.heel.toFixed(2), trial.held.heel.toFixed(2),
+        'degrees; forward speed', baseline.held.speed.toFixed(2), trial.held.speed.toFixed(2), 'knots');
+    }
+    // Opposite tack and a different point of sail.
+    const beam = await passage(page, 'sloop', false, false, -90);
+    const eased = await passage(page, 'sloop', true, false, -90);
+    assert.ok(eased.held.heel < beam.held.heel && eased.held.drive < beam.held.drive, 'opposite beam reach spills wind');
+    console.log('opposite beam reach, mean heel', beam.held.heel.toFixed(2), eased.held.heel.toFixed(2), 'degrees');
+    const lull = await crossPatch(page, -20, -56), puff = await crossPatch(page, 60, 40);
+    assert.ok(lull.visible > .5 && puff.visible > .5 && lull.surface < -.7 && puff.surface > .7);
+    assert.ok(puff.wind > lull.wind + 1 && puff.drive > lull.drive && puff.speed > lull.speed);
+    assert.deepEqual([lull.grounded, puff.grounded, lull.gl, puff.gl], [0, 0, 0, 0]);
+    console.log('Adjacent wind patches (m/s)', lull.wind.toFixed(2), puff.wind.toFixed(2));
+    await touchRecovery(browser);
+    assert.deepEqual(errors, []);
+    console.log('Touch hold, release, interruption and focus loss passed.');
+  } finally { await browser.close(); }
+}
+main().catch(err => { console.error(err); process.exitCode = 1; });
