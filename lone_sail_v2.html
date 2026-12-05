@@ -13491,9 +13491,9 @@ function chartLeg(x,z,toX,toZ) {
 function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   const centre=chartLeg(x,z,I.x,I.z);
   if (I.kind !== 'sea') return {...centre,inside:false};
-  const inside=SeaRegions.metric(I,x,z)<=I.R;
-  if (inside) return {x,z,range:0,bearing:centre.bearing,inside:true};
-  const rim=seaRim(I), bx=x-centre.x, bz=z-I.z;
+  const metric=SeaRegions.metric(I,x,z), inside=metric<=I.R, core=metric<=I.inner;
+  if (core) return {x,z,range:0,bearing:centre.bearing,inside,core};
+  const inner=I.inner/I.R, rim=seaRim(I), bx=(x-centre.x)/inner, bz=(z-I.z)/inner;
   let nearX=0,nearZ=0,min=Infinity;
   for (let i=0;i<rim.length;i++) {
     const a=rim[i], b=rim[(i+1)%rim.length], dx=b.x-a.x,dz=b.z-a.z;
@@ -13501,16 +13501,17 @@ function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
     const px=a.x+t*dx,pz=a.z+t*dz,dist=(px-bx)**2+(pz-bz)**2;
     if (dist<min) { min=dist; nearX=px; nearZ=pz; }
   }
-  return {...chartLeg(x,z,centre.x+nearX,I.z+nearZ),inside:false};
+  return {...chartLeg(x,z,centre.x+nearX*inner,I.z+nearZ*inner),inside,core};
 }
 function chartApproaches(I,nav,x,z) {
   if (I === templeSite) return [nav];
   const centreX=Globe.xNear(I.x,x);
   if (I.kind==='sea') {
-    // A few metres inside the limit gives a drifting boat room to enter.
-    const inset=1-Math.min(.04,30/I.R);
-    return [nav,...seaRim(I).filter((_,i)=>i%8===0).map(p=>({x:centreX+p.x,z:I.z+p.z}))]
-      .map(p=>chartLeg(x,z,centreX+Globe.dx(p.x-centreX)*inset,I.z+(p.z-I.z)*inset))
+    // Approach the full-strength habitat. Hitting a faint outer wash is not
+    // arrival, and a cove's nearest shore may require another water approach.
+    const inner=I.inner/I.R;
+    return [nav,...seaRim(I).filter((_,i)=>i%8===0).map(p=>({x:centreX+p.x*inner,z:I.z+p.z*inner})),I]
+      .map(p=>chartLeg(x,z,centreX+Globe.dx(p.x-centreX)*.94,I.z+(p.z-I.z)*.94))
       .sort((a,b)=>a.range-b.range);
   }
   const angle=Math.atan2(z-I.z,x-centreX);
@@ -13701,7 +13702,7 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.inside || (I===templeSite ? TempleView.near : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+    if (nav.core || (I===templeSite ? TempleView.near : I.kind!=='sea' && nav.range<islandSightRange(I))) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     let plan=this.passage;
@@ -13782,8 +13783,8 @@ const Chart = {
     if (p.nav) {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
-        route = p.nav.inside ? '已进入海域' : '已抵近 · ' + distanceText(p.nav.range);
-        note = p.nav.inside ? '已越过虚线，进入' + I.name + '。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        route = p.nav.core ? '已到观景水域' : '已抵近 · ' + distanceText(p.nav.range);
+        note = p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {
         route='航道受阻'; note='当前船位没有可安全通过的航路。先驶向开阔水面，或另选航标。';
       } else if (p.mode === 'tack') {
@@ -13800,6 +13801,7 @@ const Chart = {
         route += '　' + steer;
         note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
       }
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续驶向观景水域。'+note;
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
       }
@@ -14001,8 +14003,8 @@ const Chart = {
     let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
       const row = this.rows.get(I.id), nav = courseTo(I);
-      if(I.kind==='sea' && !nav.inside && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
-      row.querySelector('.place-range').textContent = nav.inside ? '已在海域内' : bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
+      if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
+      row.querySelector('.place-range').textContent = nav.core ? '已在观景水域' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
       row.setAttribute('aria-pressed', String(I === this.target));
     }
     this.nearest=nearest;
