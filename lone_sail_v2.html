@@ -1403,6 +1403,7 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
   return max(col,vec3(0.));
 }
 `;
+const shoreEncoding={span:3.4, bedFloor:-9, bedRange:20, distanceRange:80};
 const FS_OCEAN = PREC + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + `
 in vec3 vWorld; in vec2 vXZ; in float vH;
 // Relative metres retain precision as the simulation shifts its floating origin.
@@ -1419,6 +1420,8 @@ uniform vec3 uCamPos, uWaterCol, uSSSCol, uBioCol, uLanternPos, uLanternCol;
 uniform float uDetail, uFoamTh, uFoamAmt, uStreak, uBio, uRain, uWaveH, uRough, uMirror, uWorldT;
 uniform vec4 uTrail[40],uTrailBounds; uniform highp uvec4 uTrailFlow[10]; uniform float uTrailN;
 uniform vec4 uIslA[6], uIslB[6], uIslC[6]; uniform float uIslN; uniform vec3 uShallow;
+uniform highp sampler2DArray uShoreSurvey;
+uniform int uSurveyLayer[6];
 uniform vec4 uSchool[3]; uniform vec4 uWhale;
 uniform sampler2D uSwimmerMap;
 uniform vec4 uSwimmerArea; // local XZ centre, inverse footprint, night visibility
@@ -1653,7 +1656,8 @@ void main(){
   N=normalize(N);
 
   // --- islands: shallows & shore surf ---
-  float shallow=0., shore=0., blackSilt=0.;
+  float shallow=0., shore=0., blackSilt=0., rockFoam=0., rockBottom=0.;
+  vec2 shoalingSlope=vec2(0.);
   for(int i=0;i<6;i++){
     if(float(i)>=uIslN) break;
     vec2 dv=xz-uIslA[i].xy; float R=uIslA[i].z; float r=length(dv);
@@ -1664,6 +1668,52 @@ void main(){
     // A negative height in this ocean-only payload marks dredged mud around the ruins.
     if(uIslA[i].w<0.) blackSilt=max(blackSilt,exp(-max(dd,0.)/(23.+R*.36)));
     shallow=max(shallow,exp(-max(dd,0.)/(18.+R*.07)));
+    if(uSurveyLayer[i]>0){
+      if(r>.5*${shoreEncoding.span}*R)continue;
+      // Horizontal displacement moves water through a fixed rock survey.
+      // Sample at the actual surface position, including inside the arch.
+      vec2 local=vWorld.xz-uIslA[i].xy;
+      vec4 survey=textureLod(uShoreSurvey,vec3(local/(${shoreEncoding.span}*R)+.5,float(uSurveyLayer[i]-1)),0.);
+      float bed=survey.r*${shoreEncoding.bedRange}. + (${shoreEncoding.bedFloor}.);
+      float d=(survey.g-.5)*${shoreEncoding.distanceRange}.;
+      float depth=max(0.,vWorld.y-bed);
+      rockBottom=max(rockBottom,exp(-depth*.22)*(1.-smoothstep(19.,37.,d)));
+      float run=clamp(uWaveH,.08,3.), width=5.6+3.4*run;
+      if(abs(d)<3.*width){
+        vec2 seaward=survey.ba*2.-1.; seaward/=max(length(seaward),.01);
+        float facing=smoothstep(-.73,.68,-dot(seaward,uW[0].xy));
+        float exposure=.28+.72*facing;
+        vec2 foot=vWorld.xz-d*seaward;
+        float swell=uW[0].z*dot(uW[0].xy,foot)+uW2[0].z;
+        float crossing=uW[1].z*dot(uW[1].xy,foot)+uW2[1].z;
+        float fissures=pnoise((local+warp*.91)*.1875,vec2(64.));
+        float cove=pnoise(local*.0625,vec2(64.));
+        float advance=(swell*.15915494-d/(width*1.48)+.15*sin(crossing)
+                     +.28*(cove-.5)+.10*(fissures-.5));
+        float cycle=fract(advance);
+        float crest=abs(fract(advance+.5)-.5);
+        float pixel=min(.075,fp/(width*1.48));
+        float front=1.-smoothstep(.026+pixel,.105+pixel,crest);
+        // Retreating water tears the sheet into thin, intermittent cells.
+        vec2 runoff=seaward*(cycle*(1.-cycle)*6.2+uWaveH*.60*sin(swell));
+        vec2 uv=(local-runoff+warp*.75)*.25;
+        vec4 film=textureGrad(uSeaFilm,uv,waterDx*.25,waterDy*.25);
+        float pockets=smoothstep(.25,.74,.45*cove+.33*fissures+.22*film.a);
+        float web=clamp(.94*film.b+.43*film.a,0.,1.);
+        float reach=exp(-max(d,0.)/(width*(.60+.61*facing)));
+        float wash=smoothstep(.035,.18,cycle)*(1.-smoothstep(.25,.81,cycle))*(.10+.90*web);
+        float contact=exp(-abs(d-vWorld.y*1.7)/(2.4+run))*smoothstep(.13,.71,pockets+.24*sin(swell))*(.35+.65*web);
+        float veil=reach*exposure*(1.38*front*(.24+.76*pockets)+wash*(.24+.91*pockets))+contact*1.10;
+        float waterline=1.-smoothstep(2.5+2.1*run,5.+2.8*run,depth);
+        float energy=waterline*smoothstep(.045,.43,run)*(1.-smoothstep(16.,54.,fp));
+        rockFoam=max(rockFoam,clamp(veil,0.,1.)*energy*mix(1.,.60,smoothstep(1.4,7.5,fp)));
+        // A shoaling crest leans toward its bank; the longer rear shoulder
+        // reflects the sky again as the film drains away.
+        float phase=6.2831853*advance;
+        shoalingSlope+=seaward*(sin(phase)+.40*sin(2.*phase))*.19*reach*exposure*energy;
+      }
+      continue;
+    }
     // Incoming swell breaks early on exposed shores and washes up in broken bands.
     float facing=clamp(-dot(dv/max(r,.01),uW[0].xy),0.,1.);
     float surfHeight=clamp(uWaveH,.10,3.)*(.54+.63*facing);
@@ -1679,6 +1729,8 @@ void main(){
     }
   }
 
+
+  if(rockBottom>0.) N=normalize(N+vec3(shoalingSlope.x,0.,shoalingSlope.y));
 
   // --- foam ---
   float foamJ=1.-smoothstep(uFoamTh-.16,uFoamTh+.24,J);
@@ -1734,7 +1786,7 @@ void main(){
     spiller=uGaleSea.x*clamp(max(fresh,spent*.90)+bulk+flecks*.68,0.,1.);
     foam=max(foam,spiller);
   }
-  foam=clamp(foam+streak+wakeFoam+shore*(.16+.84*lace),0.,1.);
+  foam=clamp(foam+streak+wakeFoam+max(shore*(.16+.84*lace),rockFoam),0.,1.);
   foam*=exp(-dist*.0006);
 
   // --- lighting ---
@@ -1871,9 +1923,9 @@ void main(){
   sss+=uSSSCol*amb*(uDaySea.x*uDaySea.y*.105*aerated*resolvedCrests);
   body+=amb*vec3(.026,.064,.060)*wakeC*(1.-wakeFoam);
   // shallow water over sand / reef
-  body=mix(body,uShallow*(amb*.8+sunlight*max(L.y,0.)*.45+moonlight*.2),shallow*.85);
+  body=mix(body,mix(uShallow,uWaterCol,rockBottom*.80)*(amb*.8+sunlight*max(L.y,0.)*.45+moonlight*.2),shallow*.85);
   body=mix(body,vec3(.017,.062,.065)*(amb*.74+sunlight*.16+moonlight*.12),blackSilt*.91);
-  sss*=(1.+shallow*1.5)*(1.-blackSilt*.76);
+  sss*=(1.+shallow*(1.-.85*rockBottom)*1.5)*(1.-blackSilt*.76);
   body=mix(body,body*vec3(.82,.77,.76),lowSun);
   sss*=1.-.48*lowSun;
   if(uTempleVis>0. && distance(vWorld.xz,uTempleXZ)<76. && NV>.10){
@@ -2004,6 +2056,7 @@ void main(){
   // coats the water further downslope and has very little diffuse return.
   foamCol+=crestLight*(1.28*sqrt(spiller)+2.25*freshBubbles);
   foamCol+=crestLight*(.48*wakeFoam);
+  foamCol+=crestLight*(1.75*sqrt(rockFoam));
   foamCol*=mix(1.,rim*(1.05+.58*spiller),uGaleSea.x);
   if(uCoastalBank.z>.002){
     // A break in the low deck reflects as scattered silver facets on the windward slopes.
@@ -2024,7 +2077,7 @@ void main(){
   if(uBio>.001){
     float vesselShear=max(wakeC*.73,wakeFoam*1.47);
     float breakers=max(freshBubbles*.85,foamJ*uFoamAmt*.60);
-    float agitation=max(vesselShear,max(breakers,shore*.64));
+    float agitation=max(vesselShear,max(breakers,max(shore,rockFoam)*.64));
     if(agitation>.008){
       // The two scales are sampled in water coordinates so the flashes move
       // with the surface, including when the floating origin is shifted.
@@ -8304,9 +8357,13 @@ const Islands = {
     const ax = Weather.absX(), az = Weather.absZ();
     const waterline = this.active.filter(I => !I.outerSkerry || inView(Cam.vp,I.x-Waves.originX,I.z-Waves.originZ,1.65*I.R+8,I.H*2+8));
     const list = waterline.map(I => ({ I, d: Math.hypot(I.x - ax, I.z - az) - I.R })).sort((a, b) => a.d - b.d).slice(0, 6);
-    const A = new Float32Array(24), B = new Float32Array(24), C = new Float32Array(24);
-    list.forEach((e, k) => { const I = e.I; A.set([I.x - Waves.originX, I.z - Waves.originZ, I.R, I.silt ? -I.H : I.H], k * 4); B.set(I.a, k * 4); C.set(I.p, k * 4); });
-    return { A, B, C, n: list.length };
+    const A = new Float32Array(24), B = new Float32Array(24), C = new Float32Array(24), survey=new Int32Array(6);
+    list.forEach(({I}, k) => {
+      survey[k]=I.shoreLayer || 0;
+      A.set([I.x-Waves.originX,I.z-Waves.originZ,I.R,I.silt?-I.H:I.H],k*4);
+      B.set(I.a,k*4); C.set(I.p,k*4);
+    });
+    return { A, B, C, survey, n: list.length };
   }
 };
 {
@@ -11653,6 +11710,57 @@ void main(){
 }
 const seaFilm = bakeSeaFilm();
 
+// Bake the same bed used by the rock meshes and keel soundings. A two-pass
+// distance transform finds both banks of a tidal cut or a detached rock.
+function bakeShoreSurvey(){
+  const islands=Islands.landmarks.filter(I=>I.kind==='arch' || I.kind==='needles');
+  const n=256, pixels=new Uint8Array(islands.length*n*n*4);
+  islands.forEach((I,layer)=>{
+    I.shoreLayer=layer+1;
+    const cell=shoreEncoding.span*I.R/n, bed=new Float32Array(n*n), dist=new Float32Array(n*n);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++)
+      bed[y*n+x]=islHeightJ(I,(x+.5-n*.5)*cell,(y+.5-n*.5)*cell);
+    dist.fill(shoreEncoding.distanceRange);
+    for(let k=0;k<bed.length;k++){
+      const h=bed[k];
+      for(const j of [k+1,k+n]){
+        if(j>=bed.length || j===k+1 && j%n===0 || (h>=0)===(bed[j]>=0)) continue;
+        const portion=Math.abs(h/(h-bed[j]));
+        dist[k]=Math.min(dist[k],cell*portion);
+        dist[j]=Math.min(dist[j],cell*(1-portion));
+      }
+    }
+    for(const step of [1,-1]){
+      const first=step>0?1:n-2, stop=step>0?n-1:0;
+      for(let y=first;y!==stop;y+=step)for(let x=first;x!==stop;x+=step){
+        const k=y*n+x, prev=k-step*n;
+        dist[k]=Math.min(dist[k],dist[k-step]+cell,dist[prev]+cell,
+          Math.min(dist[prev-step],dist[prev+step])+cell*Math.SQRT2);
+      }
+    }
+    for(let k=0;k<dist.length;k++)if(bed[k]>0)dist[k]=-dist[k];
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const k=y*n+x, p=4*(layer*n*n+k);
+      const gx=dist[k+(x<n-1?1:0)]-dist[k-(x>0?1:0)];
+      const gz=dist[k+(y<n-1?n:0)]-dist[k-(y>0?n:0)], m=Math.hypot(gx,gz)||1;
+      pixels[p]=Math.round(255*clamp((bed[k]-shoreEncoding.bedFloor)/shoreEncoding.bedRange,0,1));
+      pixels[p+1]=Math.round(255*clamp(.5+dist[k]/shoreEncoding.distanceRange,0,1));
+      pixels[p+2]=Math.round(127.5*(1+gx/m));
+      pixels[p+3]=Math.round(127.5*(1+gz/m));
+    }
+  });
+  const tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,n,n,islands.length,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
+  return tex;
+}
+const shoreSurvey=bakeShoreSurvey();
+
 const shadowSize = 512;
 const shadowTex = gl.createTexture();
 gl.bindTexture(gl.TEXTURE_2D, shadowTex);
@@ -13015,6 +13123,8 @@ function render() {
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   gl.uniform2fv(P.u.uBowHead,bowHead);
   const IU = Islands.uniforms();
+  gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D_ARRAY,shoreSurvey); gl.uniform1i(P.u.uShoreSurvey,11);
+  gl.uniform1iv(P.u.uSurveyLayer,IU.survey); gl.activeTexture(gl.TEXTURE0);
   if (P.u.uIslA) { gl.uniform4fv(P.u.uIslA, IU.A); gl.uniform4fv(P.u.uIslB, IU.B); gl.uniform4fv(P.u.uIslC, IU.C); } setU(P, 'uIslN', IU.n);
   if (P.u.uSchool) gl.uniform4fv(P.u.uSchool, Schools.u);
   setU(P, 'uWhale', Whales.shadow());
