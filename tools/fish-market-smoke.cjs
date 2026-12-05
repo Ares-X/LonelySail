@@ -38,10 +38,13 @@ async function main() {
     await page.locator('#market-order-soup').click();
     await page.waitForFunction(()=>Ledger.state.fishMarket.order?.recipe==='soup');
     assert.ok(await page.locator('#market-deliver').isDisabled(),'缺少原料时不能交付');
+    assert.match(await page.locator('.market-active-order').innerText(),/赏金 12 银币/,'接单后仍可查看赏金');
     await page.locator('#market-buy-selectedRod').click();
     await page.waitForFunction(()=>Ledger.state.fishMarket.rods.includes('surf'));
     assert.ok(await page.locator('#market-buy-selectedRod').isDisabled(),'同一根竿只购买一次');
+    await page.locator('#market-selectedBait').focus();
     await page.locator('#market-selectedBait').selectOption('worm');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'market-selectedBait','换饵后保留键盘焦点');
     await page.locator('#market-buy-selectedBait').click();
     await page.waitForFunction(()=>Ledger.state.fishMarket.bait.worm===12);
     const afterShop=await page.evaluate(()=>Ledger.state.coins);
