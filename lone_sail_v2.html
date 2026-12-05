@@ -60,6 +60,7 @@ canvas#c:active{cursor:grabbing}
 #trial-stop{font:21px/1 var(--sans);min-width:30px;min-height:28px}
 .trial-body{display:flex;align-items:center;gap:9px}.trial-body>div{flex:1}
 #trial-plot{width:76px;height:54px;flex:none;border-right:1px solid #b99b6d50;padding-right:7px}
+@media(min-height:460px){#trial-card:has(#trial-again:not([hidden])) #trial-plot{width:126px;height:88px}}
 #trial-fix{font:12px/1.6 var(--sans);font-variant-numeric:tabular-nums}
 #trial-tip{margin:3px 0 0;font:12px/1.55 var(--sans);color:#e2cfac}
 #trial-again,#spill-wind,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
@@ -156,7 +157,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #help input{vertical-align:middle;max-width:24vw;width:100px;accent-color:#d6b97f}
 #help label{display:inline-flex;align-items:center;gap:6px;margin:3px 12px 0 0}
 #err{position:fixed;left:10px;top:10px;color:#f88;font:12px monospace;white-space:pre-wrap;z-index:20}
-@media(pointer:coarse){#helm{display:flex;gap:8px;position:absolute;right:18px;bottom:max(18px,env(safe-area-inset-bottom))}#helm button{width:44px;height:42px;border:1px solid var(--line);background:var(--panel);border-radius:5px;touch-action:none}#sail-trim{bottom:69px}}
+
 @media(max-width:680px){#masthead{top:16px;left:15px;gap:8px}#brand-mark{width:33px;height:38px}#masthead h1{font-size:21px}#masthead .engraved{font-size:8px}#actions{right:14px;top:17px;gap:5px}.hud-button{min-height:36px;padding:0 9px}.shortcut{display:none}#sail-orders{left:15px;top:71px}#dials{gap:5px}.instrument{width:51px}.dial{width:47px;height:47px}.inst-value{font-size:11px}.inst-label{font-size:10px}#instruments{left:13px;bottom:16px}#status{max-width:200px;font-size:10px;line-height:1.4}#sail-trim{right:10px;width:108px}#gauge{width:76px;height:75px}#speed-read{font-size:15px}#rig-read{font-size:10px}#launch{bottom:24%;font-size:14px}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
 @media(min-width:741px) and (min-height:541px){
   #chart:has(#chart-world[aria-pressed=true]) .chart-body{height:clamp(335px,min(47vw,61dvh),595px)}
@@ -192,6 +193,31 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #chart-detail h3{display:none}#chart-note{font-size:11px}#chart-detail p{margin:2px 0}
   #chart-foot{padding:5px 15px}.place{min-height:34px;padding:3px 5px}
   #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
+}
+@media(pointer:coarse){
+  #helm{display:flex;align-items:stretch;position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));
+    width:clamp(176px,54vw,220px);height:46px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;
+    border:1px solid var(--line);border-radius:7px;background:var(--panel);color:#f3dfb5}
+  #helm button{width:44px;flex:none;border:0;border-radius:6px;background:transparent;color:inherit;font-size:13px;touch-action:none}
+  #helm button:active{background:#47605a}
+  #helm-axis{position:relative;flex:1;touch-action:none;cursor:ew-resize}
+  #helm-axis:focus-visible{outline:2px solid var(--brass);outline-offset:-3px}
+  #helm-rail{position:absolute;inset:50% 7px auto;height:3px;transform:translateY(-50%);border-radius:2px;
+    background:linear-gradient(to right,#81745c,#cfc2a2 50%,#81745c);pointer-events:none}
+  #helm-rail::before{content:"";position:absolute;left:50%;top:-6px;height:15px;border-left:1px solid #e4c488}
+  #helm-rail::after{content:"";position:absolute;left:var(--grip,50%);top:50%;width:14px;height:20px;transform:translate(-50%,-50%);
+    border:1px solid #f2daaa;border-radius:5px;background:linear-gradient(90deg,#9a7953,#dcc393 47%,#b7976a);box-shadow:0 1px 3px #132826}
+  #helm-axis:active #helm-rail::after{border-color:#fff4d4}
+  #instruments{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 54px)}
+  #sail-trim{bottom:max(14px,env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:540px){
+  #instruments{left:max(13px,env(safe-area-inset-left))}
+  #dials{gap:5px}.dial{width:34px;height:34px}.instrument{width:52px;gap:1px}.inst-label{font-size:10px;line-height:12px}.inst-value{font-size:11px;line-height:13px}
+  #status{max-width:220px;font-size:10px;line-height:12px;margin-top:4px;padding-top:3px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:360px){
+  #hud:has(#trial-card:not([hidden])) #instruments{left:calc(max(13px,env(safe-area-inset-left)) + 232px);bottom:max(14px,env(safe-area-inset-bottom))}
 }
 @media(max-width:520px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -391,7 +417,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
       <button id="trial-start" class="hud-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</button>
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
-        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
+        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
     <div id="toast" role="status"></div></div>
@@ -409,7 +435,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
     <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
     <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
-  <div id="helm"><button data-steer="KeyA" aria-label="向左掌舵">◀</button><button data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
+  <div id="helm" role="group" aria-label="船舵"><button type="button" data-steer="KeyA" aria-label="向左掌舵">◀</button>
+    <div id="helm-axis" role="slider" tabindex="0" aria-label="左右拖动掌舵，松手回中" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="中舵"><span id="helm-rail" aria-hidden="true"></span></div>
+    <button type="button" data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
   <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg>启航 <span aria-hidden="true">→</span></button>
   <span id="launch-hint"><span class="key-hint">A / D 掌舵 · 拖拽环视</span><span class="touch-hint">长按方向键掌舵 · 拖动环视</span></span>
 <section id="fishing-hud" aria-label="船钓" hidden>
@@ -504,7 +532,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>场景航线</h3>
   <label>起航场景 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a>
-  <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
+  <p><kbd>A</kbd> <kbd>D</kbd> 轻点微调、按住加大舵角。触屏可在左下角拖动舵柄，松手回中。<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
@@ -512,7 +540,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿。竿尖猛点时，正按住收饵就松手扬竿，正在停饵就按下扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。选好抛距后，「此刻可钓」会按拟投落点筛出吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
-  <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
+  <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
@@ -603,6 +631,25 @@ if (!gl) { document.getElementById('err').textContent = '需要支持 WebGL2 的
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
 
+const COLOR_FORMAT = HAS_FLOAT ? gl.RGBA16F : gl.SRGB8_ALPHA8;
+const COLOR_STORAGE = HAS_FLOAT ? '' : 'layout(std140) uniform ColorStorage { vec3 storageScale; };\n';
+const colorStorageBinding = 5, colorStorage = HAS_FLOAT ? null : gl.createBuffer();
+// RGB write scale, scene read scale, cached sky read scale, then std140 padding.
+const storageScale = new Float32Array([1,1,1,0]);
+if (colorStorage) {
+  gl.bindBuffer(gl.UNIFORM_BUFFER,colorStorage);
+  gl.bufferData(gl.UNIFORM_BUFFER,storageScale,gl.DYNAMIC_DRAW);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER,colorStorageBinding,colorStorage);
+  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+}
+function setStorageRange(range, skyRange=storageScale[2]) {
+  if (storageScale[1] === range && storageScale[2] === skyRange) return;
+  storageScale[0] = 1/range; storageScale[1] = range; storageScale[2] = skyRange;
+  gl.bindBuffer(gl.UNIFORM_BUFFER,colorStorage);
+  gl.bufferSubData(gl.UNIFORM_BUFFER,0,storageScale);
+  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+}
+
 function compile(type, src, name) {
   const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
@@ -619,9 +666,20 @@ function program(vs, fs, name) {
   gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs, name + '.fs'));
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link ' + name + ': ' + gl.getProgramInfoLog(p));
+  if (!HAS_FLOAT && fs.includes(COLOR_STORAGE))
+    gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
   const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
   return { p, u };
+}
+// All scene layers share one linear exposure before the hardware sRGB write.
+// Leaving alpha in its original units preserves coverage and premultiplied blending.
+function sceneProgram(vs, fs, name) {
+  if (!HAS_FLOAT) {
+    fs = fs.replace(PREC, PREC + COLOR_STORAGE + '#define main shadeScene\n')
+      + '\n#undef main\nvoid main(){shadeScene();o.rgb*=storageScale.x;}';
+  }
+  return program(vs,fs,name);
 }
 // generic uniform setter by value shape
 function setU(prog, name, v) {
@@ -647,10 +705,10 @@ function makeVAO(attribs, index) {
   gl.bindVertexArray(null);
   return { vao, bufs, ib };
 }
-function makeTex(w, h, float) {
+function makeTex(w, h, color) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
-  if (float && HAS_FLOAT) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D,0,color ? COLOR_FORMAT : gl.RGBA8,w,h,0,gl.RGBA,
+    color && HAS_FLOAT ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
@@ -662,8 +720,12 @@ function makeFBO(tex) { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.
    ============================================================ */
 const SWELL_BANDS = 3, WIND_SET_END = 12, SURGE_WAVE = 16, NW = SURGE_WAVE + 1, ND = 16; // surface waves, then normal-only detail
 
-const CLOUD_LIGHT = `
+const SKY_RADIANCE = `
 uniform highp sampler2D uSkyReflection;
+vec3 skyRadianceAt(vec2 uv,float lod){
+  return textureLod(uSkyReflection,uv,lod).rgb${HAS_FLOAT ? '' : '*storageScale.z'};
+}`;
+const CLOUD_LIGHT = SKY_RADIANCE + `
 uniform float uCloudBase;
 vec2 skyProbeUV(vec3 d){
   float az=dot(d.xz,d.xz)>.00000001?atan(d.x,d.z):0.;
@@ -2590,7 +2652,7 @@ void main(){
   float skyWidth=.68+1.6*packetCover+min(fp*.83,2.7);
   lobe=mix(lobe,skyWidth,resolvedWind);
   lobe=mix(lobe,.26+min(fp*.62,1.85),slick);
-  vec3 reflectedSky=textureLod(uSkyReflection,skyUv,lobe).rgb;
+  vec3 reflectedSky=skyRadianceAt(skyUv,lobe);
   // Around sunrise and sunset only facets returning the lit part of the
   // horizon acquire its warm radiance. Swell faces below that band stay cool.
   float lowSun=(1.-smoothstep(.13,.37,uSunDir.y))*uDaySea.x*(1.-uDaySea.z);
@@ -2622,7 +2684,7 @@ void main(){
                                     swellNormal.z*.94+uWindDir.y*.13));
     vec2 uv=vec2(atan(towardDeck.x,towardDeck.z)/6.2831853+.5,
                  asin(clamp(towardDeck.y,0.,1.))/1.5707963);
-    deckRadiance=textureLod(uSkyReflection,uv,5.2).rgb;
+    deckRadiance=skyRadianceAt(uv,5.2);
     vec3 fill=uAmbTop*.36+deckRadiance*.78;
     diffuseSea=mix(diffuseSea,fill*vec3(.34,.64,.61)*(.21+.58*crestDepth),deckLight*.72);
   }
@@ -2665,6 +2727,7 @@ void main(){
   float shoreWindow=smoothstep(-.048,.039,swellFace+.024)+.19;
   inView*=mix(1.,visibleHorizon*mix(1.,min(1.,shoreWindow),slack),uDaySea.x*coast*.94*resolvedCrests);
   // Linear filtering and mipmaps average covered radiance and coverage together.
+  ${HAS_FLOAT ? '' : 'reflectedScene.rgb*=storageScale.y;'}
   float cover=reflectedScene.a*inView;
   refl=refl*(1.-cover)+reflectedScene.rgb*inView;
   float NV=clamp(dot(envN,V)*.68+max(V.y,0.)*.32,0.,1.);
@@ -4688,7 +4751,7 @@ vec3 ledgeSky(vec3 normal,vec3 view,float wet){
   vec3 r=reflect(-view,normal);
   vec2 uv=vec2(atan(r.x,r.z)/6.2831853+.5,asin(clamp(r.y,0.,1.))/1.5707963);
   float rim=pow(1.-max(dot(normal,view),0.),3.);
-  return textureLod(uSkyReflection,uv,3.6).rgb*wet*(.025+.21*rim)*smoothstep(-.2,.32,r.y);
+  return skyRadianceAt(uv,3.6)*wet*(.025+.21*rim)*smoothstep(-.2,.32,r.y);
 }`;
 // A warm horizon lights upright faces from one side. A lightning flash also
 // has a bearing, shared with the bolt in the sky and its return on the waves.
@@ -4721,7 +4784,7 @@ float patchEdge(vec2 uv,vec2 centre,vec2 halfSize,float skew){
 vec3 wetTimberLight(vec3 N,vec3 V,float film){
   vec3 ray=reflect(-V,N);
   vec2 uv=vec2(atan(ray.x,ray.z)/6.2831853+.5,asin(clamp(ray.y,0.,1.))/1.5707963);
-  vec3 sky=textureLod(uSkyReflection,uv,mix(4.4,2.1,film)).rgb;
+  vec3 sky=skyRadianceAt(uv,mix(4.4,2.1,film));
   vec3 env=mix(uAmbBot*.35,sky,smoothstep(-.29,.11,ray.y));
   float fresnel=.022+.34*pow(1.-max(dot(V,N),0.),4.);
   return env*fresnel*film;
@@ -5131,7 +5194,7 @@ void main(){
     vec2 skyUv=vec2(atan(skyRay.x,skyRay.z)/6.2831853+.5,asin(clamp(skyRay.y,0.,1.))/1.5707963);
     float slick=stoneNoise(vUV*vec2(1.6,.64));
     float skinReflection=(.065+.42*pow(1.-max(dot(N,V),0.),3.))*(.78+.47*slick);
-    emit=textureLod(uSkyReflection,skyUv,2.4).rgb*skinReflection;
+    emit=skyRadianceAt(skyUv,2.4)*skinReflection;
     if(uWhaleGlow>.001){
       float sheet=stoneNoise(vUV*vec2(4.3,.95)+1.4*slick);
       float grazing=1.-clamp(dot(V,N),0.,1.);
@@ -5749,10 +5812,11 @@ void main(){
 }`;
 
 /* ---------- post ---------- */
-const FS_BRIGHT = PREC + `in vec2 vUv; uniform sampler2D uTex; uniform float uTh; out vec4 o;
+const FS_BRIGHT = PREC + COLOR_STORAGE + `in vec2 vUv; uniform sampler2D uTex; uniform float uTh; out vec4 o;
 void main(){ vec2 t=1./vec2(textureSize(uTex,0));
  vec3 c=(texture(uTex,vUv+t*vec2(-.5,-.5)).rgb+texture(uTex,vUv+t*vec2(.5,-.5)).rgb+texture(uTex,vUv+t*vec2(-.5,.5)).rgb+texture(uTex,vUv+t*vec2(.5,.5)).rgb)*.25;
- c=min(c,vec3(60.)); float l=max(c.r,max(c.g,c.b)); float k=max(l-uTh,0.); k=k*k/(k+.6); o=vec4(c*(k/max(l,1e-4)),1.); }`;
+ ${HAS_FLOAT ? '' : 'c*=storageScale.y;'}
+ c=min(c,vec3(60.)); float l=max(c.r,max(c.g,c.b)); float k=max(l-uTh,0.); k=k*k/(k+.6); o=vec4(c*(k/max(l,1e-4))${HAS_FLOAT ? '' : '*storageScale.x'},1.); }`;
 const FS_DOWN = PREC + `in vec2 vUv; uniform sampler2D uTex; out vec4 o;
 void main(){ vec2 t=1./vec2(textureSize(uTex,0));
  vec3 c=texture(uTex,vUv).rgb*.5;
@@ -5832,7 +5896,7 @@ void main(){
                             deckTransmission(ray*end,key,2.3));
   }
   // Diffuse forward scatter receives the broad sky behind the banks, even under an opaque deck.
-  vec3 skyFill=textureLod(uSkyReflection,skyProbeUV(normalize(vec3(ray.x,.32+.32*max(ray.y,0.),ray.z))),3.6).rgb;
+  vec3 skyFill=skyRadianceAt(skyProbeUV(normalize(vec3(ray.x,.32+.32*max(ray.y,0.),ray.z))),3.6);
   vec3 skyRim=min(skyFill*1.15,uLit*1.90);
   float pinePhase=uPineMist.z>.001 ? pow(max(dot(ray,uSunDir),0.),12.) : 0.;
   // Integrate front to back through stretched shallow streamers and higher, billowing banks.
@@ -6049,7 +6113,7 @@ void main(){
   float amount=1.-pow(max(1.-nearest.a,.001),path);
   o=vec4(nearest.rgb*amount/max(.0001,nearest.a),amount);
 }`;
-const FS_COMP = PREC + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
+const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
 uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
 uniform vec3 uLift,uGain,uSunDir,uShaftLight,uForward;
 uniform mat4 uInvRotationVP; out vec4 o;
@@ -6060,6 +6124,7 @@ void main(){
   vec3 c=texture(uScene,vUv).rgb;
   vec3 b=texture(uBloom,vUv).rgb;
   c+=b*uBloomK;
+  ${HAS_FLOAT ? '' : 'c*=storageScale.y;'}
   if(uAir>0.){
     vec4 clip=uInvRotationVP*vec4(vUv*2.-1.,1.,1.);
     vec3 ray=normalize(clip.xyz/clip.w);
@@ -11934,7 +11999,7 @@ const Fish = {
     fin([0,.018,-.224],[0,.093,-.320],[0,.004,-.281],[.22,.44,.47]);
     fin([0,-.011,-.224],[0,-.114,-.344],[0,.003,-.277],[.25,.45,.49]);
     this.mesh=B.build();
-    this.shader=program(PREC+`
+    this.shader=sceneProgram(PREC+`
       layout(location=0) in vec3 aP;layout(location=1) in vec3 aN;layout(location=2) in vec3 aC;layout(location=3) in float aFin;
       layout(location=4) in vec4 aPose;layout(location=5) in vec4 aForward;layout(location=6) in vec4 aBank;
       uniform mat4 uVP;out vec3 vP,vN,vC;out float vFin;
@@ -11972,7 +12037,7 @@ const Fish = {
     this.ringMesh=makeVAO([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices));
     this.ringMesh.count=indices.length;
     this.ringInstances=this.instanceBuffer(this.ringMesh.vao,this.contacts,1,2);
-    this.ringShader=program(PREC+OCEAN_UNI+`
+    this.ringShader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aSource;layout(location=2) in vec4 aDir;
       uniform mat4 uVP;out vec2 vXZ;flat out vec4 vShape;
       void main(){
@@ -12107,7 +12172,7 @@ const LanternJellies = {
     this.mesh.count=indices.length;
     // A seven-by-seven neighborhood with at most four animals per cell.
     this.poses=new Float32Array(49*4*8);this.buffer=Fish.instanceBuffer(this.mesh.vao,this.poses,1,2);
-    this.shader=program(PREC+OCEAN_UNI+`
+    this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
       uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
       out vec3 vWater;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
@@ -13655,21 +13720,21 @@ const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
 let underway = !!voyage || QS.has('nostart');
 const PR = {
-  sky: program(VS_FS, FS_SKY, 'sky'), ocean: program(VS_OCEAN, FS_OCEAN, 'ocean'), boat: program(VS_BOAT, FS_BOAT, 'boat'),
-  reflection: program(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
-  spindrift: program(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
-  rigging: program(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
-  whaleBreath: program(VS_BREATH, FS_BREATH, 'whale exhalation'),
-  sleeper: program(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
-  deepOne: program(VS_VEIL, FS_DAGON, 'reef apparition'),
-  undersea: program(VS_FS, FS_UNDERSEA, 'water column'),
-  plankton: program(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
+  sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
+  reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
+  spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
+  rigging: sceneProgram(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
+  whaleBreath: sceneProgram(VS_BREATH, FS_BREATH, 'whale exhalation'),
+  sleeper: sceneProgram(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
+  deepOne: sceneProgram(VS_VEIL, FS_DAGON, 'reef apparition'),
+  undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),
+  plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
   shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
-  isl: program(VS_ISL, FS_ISL, 'island'), glow: program(VS_GLOW, FS_GLOW, 'glow'),
-  rain: program(VS_RAIN, FS_RAIN, 'rain'), pts: program(VS_PTS, FS_PTS, 'pts'), bowSheets: program(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
-  overBow: program(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
+  isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
+  rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
+  overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
   pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
-  mist: program(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
+  mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
   bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
 };
 // Crease centrelines on the sculpt, in signed 1/10000 body-height units.
@@ -14880,8 +14945,9 @@ function resize() {
   const w = Math.max(16, Math.floor(canvas.clientWidth * dpr)), h = Math.max(16, Math.floor(canvas.clientHeight * dpr));
   if (w === RT.w && h === RT.h) return;
   RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
-  const fmt = HAS_FLOAT ? gl.RGBA16F : gl.RGBA8;
-  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+  const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+  const colorSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
+  const samples = Math.max(0,...colorSamples.filter(n => n<=4 && depthSamples.includes(n)));
   if (RT.ms) { gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD); gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
   if (RT.mistFBO) { gl.deleteTexture(RT.sceneDepth); gl.deleteTexture(RT.mistTex); gl.deleteFramebuffer(RT.mistFBO); gl.deleteFramebuffer(RT.mistComposite); }
   if (RT.mirrorFBO) {
@@ -14895,7 +14961,7 @@ function resize() {
   RT.mirrorDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.mirrorDepth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, RT.mirrorW, RT.mirrorH);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
-  RT.msC = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msC); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, fmt, w, h);
+  RT.msC = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msC); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, COLOR_FORMAT, w, h);
   RT.msD = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msD); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
   RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
@@ -16033,12 +16099,23 @@ const SailTrial = {
     this.previous=comparable ? {elapsed:this.elapsed,splits:this.splits.slice()} : null;
     this.phase='sailing'; this.ship=ship; this.gates=gates; this.index=0;
     this.elapsed=0; this.splits=[]; this.lastCross=0; this.missed=false;
+    this.track=[[x,z]]; this.trackSpacing=Math.max(1.5,.12*ship.length);
     this.lastX=x; this.lastZ=z; this.readMark(x,z);
     return '';
   },
   stop() {
     this.phase='idle'; this.gates=[]; this.index=0; this.splits=[]; this.elapsed=0; this.previous=null;
     this.range=0; this.bearing=0; this.vmg=0; this.missed=false;
+  },
+  plotFix(x,z) {
+    const last=this.track.at(-1);
+    if (Math.hypot(Globe.dx(x-last[0]),z-last[1])<this.trackSpacing) return;
+    this.track.push([x,z]);
+    // Keep long detours on the same chart without growing the log indefinitely.
+    if (this.track.length>=129) {
+      this.track=this.track.filter((_,i)=>i%2===0);
+      this.trackSpacing*=2;
+    }
   },
   readMark(x,z) {
     const gate=this.currentGate, dx=Globe.dx(gate.x-x), dz=gate.z-z;
@@ -16067,10 +16144,11 @@ const SailTrial = {
       this.missed=false; cursor=t;
       if (this.index===this.gates.length) {
         this.phase='finished'; this.elapsed=time; this.range=0; this.vmg=0;
+        this.lastX+=t*mx; this.lastZ+=t*mz; this.finishHeading=Boat.heading;
         return;
       }
     }
-    this.elapsed+=dt; this.lastX=x; this.lastZ=z; this.readMark(x,z);
+    this.elapsed+=dt; this.lastX=x; this.lastZ=z; this.plotFix(x,z); this.readMark(x,z);
   }
 };
 
@@ -16178,8 +16256,89 @@ const PassagePilot = {
 /* ---------- input ---------- */
 const Keys = {};
 const input = { steer: 0, sail: 0, sheet: 0, spill: false };
+// The helm command builds with a sustained press. The blade and the hull
+// still answer through the same rudder actuator and stern water flow.
+const keyHelm = {
+  side:0, held:0, pending:0,
+  pressedSide() {
+    return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
+  },
+  sample(dt) {
+    const side = this.pressedSide() || this.pending;
+    this.pending = 0;
+    if (TouchHelm.axis !== null || !side) {
+      this.side = this.held = 0;
+      return TouchHelm.axis ?? 0;
+    }
+    if (side !== this.side) {
+      // Start counterhelm promptly when the blade is still over to the other side.
+      this.held = .55 * smooth(.08,.48,-side*Boat.rudder);
+      this.side = side;
+    }
+    const fraction = .40 + .60*smooth(.10,.62,this.held+dt*.5);
+    this.held = Math.min(.62,this.held+dt);
+    return side*fraction;
+  }
+};
+function pressSailingKey(code) {
+  // A complete tap can land between two rendered frames.
+  const before = keyHelm.pressedSide();
+  Keys[code] = true;
+  const after = keyHelm.pressedSide();
+  if (after !== before) keyHelm.pending = after;
+}
+const TouchHelm = {
+  axis: null, pointer: null,
+  set(fraction) {
+    const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
+    this.axis=-value; // Screen left is positive in the boat's steering frame.
+    thumb.style.setProperty('--grip',(50+50*value)+'%');
+    thumb.setAttribute('aria-valuenow',String(percent));
+    thumb.setAttribute('aria-valuetext',percent===0 ? '中舵' : (percent<0?'左舵 ':'右舵 ')+Math.abs(percent)+'%');
+  },
+  release() {
+    if(this.axis===null) return;
+    const thumb=byId('helm-axis'), id=this.pointer;
+    this.pointer=null;
+    this.set(0); this.axis=null;
+    if(id!==null && thumb.hasPointerCapture(id)) thumb.releasePointerCapture(id);
+  },
+  init() {
+    const thumb=byId('helm-axis'), rail=byId('helm-rail');
+    const move=e=>{
+      if(e.pointerId!==this.pointer) return;
+      const box=rail.getBoundingClientRect();
+      this.set(2*(e.clientX-box.left)/box.width-1);
+    };
+    thumb.onpointerdown=e=>{
+      if(this.pointer!==null || e.button!==0) return;
+      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail();
+      this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
+    };
+    thumb.onpointermove=move;
+    thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
+      if(e.pointerId===this.pointer) this.release();
+    };
+    thumb.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer!==null) return;
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail();}
+      if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
+      else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
+    };
+    thumb.onkeyup=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer===null) this.release();
+    };
+    thumb.onblur=()=>{if(this.pointer===null) this.release();};
+  }
+};
 function resetInput() {
+  TouchHelm.release();
   for (const code in Keys) Keys[code] = false;
+  keyHelm.side = keyHelm.held = keyHelm.pending = 0;
   drag = null;
   FishingHUD.release();
   if (Fishing.held) Fishing.actionUp();
@@ -16226,7 +16385,7 @@ addEventListener('keydown', e => {
   if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail();
   }
-  Keys[e.code] = true;
+  pressSailingKey(e.code);
   if (e.repeat) return;
   if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
   if (k === 'escape' && Naturalist.active) Naturalist.close();
@@ -16470,10 +16629,12 @@ const UI = {
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('trim-mode').onclick = () => this.toggleTrim();
+    TouchHelm.init();
     for (const button of document.querySelectorAll('[data-steer]')) {
       const key = button.dataset.steer;
-      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
+      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); pressSailingKey(key); };
       button.onlostpointercapture = () => { Keys[key] = false; };
+      if (key === 'KeyA' || key === 'KeyD') button.onpointercancel = () => { keyHelm.pending = 0; };
     }
     const spillButton = byId('spill-wind');
     for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
@@ -16603,18 +16764,22 @@ const UI = {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
     ctx.clearRect(0,0,w,h);
     const local = (x,z) => [-Globe.dx(x-trial.startX), trial.startZ-z];
-    const hull = local(Weather.absX(), Weather.absZ());
+    const hull = local(trial.lastX, trial.lastZ);
+    const sailed = trial.track.map(([x,z]) => local(x,z));
     const gates = trial.gates.map(g => {
       const c = local(g.x,g.z), px = -g.dz*g.half, py = g.dx*g.half;
       return {c, port:[c[0]+px,c[1]+py], star:[c[0]-px,c[1]-py]};
     });
-    const points = [[0,0],hull,...gates.flatMap(g => [g.port,g.star])];
+    const points = [[0,0],...sailed,hull,...gates.flatMap(g => [g.port,g.star])];
     const xs = points.map(p=>p[0]), ys = points.map(p=>p[1]);
     const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
     const scale=Math.min((w-22)/Math.max(1,x1-x0),(h-24)/Math.max(1,y1-y0));
     ctx.save(); ctx.translate(w/2-(x0+x1)*scale/2,h/2-(y0+y1)*scale/2); ctx.scale(scale,scale);
     ctx.beginPath(); ctx.moveTo(0,0); for (const g of gates) ctx.lineTo(...g.c);
     ctx.strokeStyle='#b8b59c'; ctx.setLineDash([4/scale,4/scale]); ctx.lineWidth=1.5/scale; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(...sailed[0]);
+    for (let i=1;i<sailed.length;i++) ctx.lineTo(...sailed[i]);
+    ctx.lineTo(...hull); ctx.strokeStyle='#83dbc5'; ctx.lineWidth=2.3/scale; ctx.lineJoin='round'; ctx.stroke();
     gates.forEach((g,i)=>{
       const active = i===trial.index;
       ctx.strokeStyle=active?'#ffde99':i<trial.index?'#65988d':'#9aa593'; ctx.lineWidth=(active?3:2)/scale;
@@ -16623,7 +16788,7 @@ const UI = {
         ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(...end,3.4/scale,0,TAU); ctx.fill();
       }
     });
-    ctx.translate(...hull); ctx.rotate(-Boat.heading); ctx.scale(1/scale,1/scale);
+    ctx.translate(...hull); ctx.rotate(trial.phase==='finished' ? -trial.finishHeading : -Boat.heading); ctx.scale(1/scale,1/scale);
     ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(4.5,5); ctx.lineTo(0,3); ctx.lineTo(-4.5,5); ctx.closePath();
     ctx.fillStyle='#fff5d8'; ctx.fill(); ctx.strokeStyle='#173c40'; ctx.lineWidth=1.4; ctx.stroke(); ctx.restore();
   },
@@ -17760,7 +17925,7 @@ const FishingVisual = {
       eel:[.041,.039,0,0],cod:[.077,.119,.106,.027],ribbon:[.020,.087,.031,.014],needle:[.027,.044,.066,.036],gurnard:[.079,.110,.119,.051]},
   models:new Map(), schoolUniforms:new Float32Array(120), visibleShoal:[],
   init() {
-    this.shader=program(PREC+EEL_SWIM+`
+    this.shader=sceneProgram(PREC+EEL_SWIM+`
       layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
       layout(location=2) in vec3 aC; layout(location=3) in float aM;
       uniform mat4 uVP,uModel; uniform vec4 uPose; uniform vec3 uLineA,uLineB;
@@ -17795,7 +17960,7 @@ const FishingVisual = {
       uniform vec3 uEye,uSun,uMoon,uDirect,uMoonlight,uAmbient,uLower,uFog;
       uniform vec4 uLamp,uSkinWater;uniform vec3 uSeaTint;
       uniform float uMirror,uDensity,uPattern,uKind;
-      uniform highp sampler2D uSkyReflection;
+      ${SKY_RADIANCE}
       out vec4 o;
       void main(){
         if(uMirror>.5 && vP.y<0.)discard;
@@ -17870,7 +18035,7 @@ const FishingVisual = {
           vec3 refl=reflect(-V,N);
           float silver=smoothstep(-.05,.09,-vLocal.y)*(.5+.5*edge);
           vec2 uv=vec2(atan(refl.x,refl.z)/6.2831853+.5,asin(clamp(refl.y,0.,1.))/1.5707963);
-          vec3 sky=textureLod(uSkyReflection,uv,2.8).rgb;
+          vec3 sky=skyRadianceAt(uv,2.8);
           c+=mix(.28*uLower,sky,smoothstep(-.08,.40,refl.y))*(.037+.095*silver+.045*edge);
         }
         if(vM==6.)c+=vC*(.30+.45*(1.-smoothstep(-.08,.08,uSun.y))); // lacquered float tip catches the light
@@ -19487,7 +19652,7 @@ function step(dt, presentDt=dt) {
   S.windTravel[0] = (S.windTravel[0] + wv[0]*.14*dt) % 147456;
   S.windTravel[1] = (S.windTravel[1] + wv[1]*.14*dt) % 147456;
   S.cloudOff[0] += (wv[0] * 0.0006 + 0.0008) * dt; S.cloudOff[1] += (wv[1] * 0.0006 + 0.0005) * dt;
-  input.steer = (Keys.KeyA || Keys.ArrowLeft ? 1 : 0) - (Keys.KeyD || Keys.ArrowRight ? 1 : 0);
+  input.steer = keyHelm.sample(dt);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!(Keys.KeyX || Keys.spillButton);
@@ -19769,6 +19934,8 @@ function updateSkyReflection() {
   const age = S.t - skyCapture.time;
   if (age >= 0 && age < 1/12 && dot3(Sky.sunDir, skyCapture.sun) > .999998 && Math.abs(Weather.cur.cloud - skyCapture.cloud) < .015 &&
       Storm.flash === skyCapture.flash && Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
+  // The probe is cached between frames. Decode its RGB with its last captured range.
+  if (!HAS_FLOAT) setStorageRange(storageScale[1], storageScale[1]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO); gl.viewport(0,0,reflectionW,reflectionH);
   gl.useProgram(PR.reflection.p); common(PR.reflection); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -20040,11 +20207,17 @@ function drawSeaMist(W) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
   return true;
 }
+function sceneStorageRange(W) {
+  const direct = smooth(.02,.20,Sky.sunDir[1]) * (1-smooth(.30,.78,Math.max(W.fogA,W.rain)));
+  // A flash can cross the clipping threshold even under a dense rain deck.
+  return 1.25+6.75*Math.max(direct,clamp(Storm.flash,0,1));
+}
 function render(omit) {
   resize();
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   if (TempleView.active) {
+    if (!HAS_FLOAT) setStorageRange(1.25);
     drawUndersea(templeX,templeZ); finishScene(W); return;
   }
   StarTide.update(W);
@@ -20053,6 +20226,7 @@ function render(omit) {
   gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, cloudNoise);
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, WMap.tex); gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+  if (!HAS_FLOAT) setStorageRange(sceneStorageRange(W));
   updateSkyReflection();
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
   const lightProj = M4.ident();
@@ -20268,6 +20442,8 @@ function finishScene(W,sceneResolved=false) {
   setU(P, 'uExpo', Sky.expo); setU(P, 'uBloomK', 0.06); setU(P, 'uSat', W.sat);
   setU(P, 'uLift', W.lift); setU(P, 'uGain', W.gain);
   drawFS();
+  // Independently rendered shipyard cards use unit exposure.
+  if (!HAS_FLOAT) setStorageRange(1);
 }
 
 // The balance, inventory and contracts commit together. IndexedDB serializes
