@@ -13,6 +13,40 @@ async function main() {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     const url = pathToFileURL(path.join(__dirname, '..', 'lone_sail_v2.html'));
+    // Render only the apparition. Hold the fog at the first instant so that
+    // drifting mist or a rolling camera cannot make an immobile body pass.
+    for (const route of ['encounter=rlyeh','scene=17']) {
+      await page.goto(url.href + '?test&' + route);
+      const motion = await page.evaluate(() => {
+        const width=320, height=180, start=S.simT;
+        const uniform1f=gl.uniform1f;
+        gl.uniform1f=function(location,value) {
+          if(location===PR.sleeper.u.uT) value=start+sleeperBank.phase;
+          return uniform1f.call(this,location,value);
+        };
+        function bodyFrame(time) {
+          S.simT=time;
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+          gl.viewport(0,0,width,height);
+          gl.clearColor(.30,.35,.39,1);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          drawVeils(Cam.vp,Cam.pos,false,elderWeather(Weather.cur));
+          const pixels=new Uint8Array(width*height*4);
+          gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          return pixels;
+        }
+        try {
+          const a=bodyFrame(start), b=bodyFrame(start+4);
+          let changed=0;
+          for(let i=0;i<a.length;i+=4) {
+            if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>12) changed++;
+          }
+          return {fraction:changed/(width*height), glError:gl.getError()};
+        } finally { S.simT=start; delete gl.uniform1f; }
+      });
+      assert.ok(motion.fraction>.012, route+' '+JSON.stringify(motion));
+      assert.equal(motion.glError, 0);
+    }
     await page.goto(url.href + '?test&encounter=rlyeh');
 
     async function advance(frames) {
