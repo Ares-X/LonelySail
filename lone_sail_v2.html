@@ -132,7 +132,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #err{position:fixed;left:10px;top:10px;color:#f88;font:12px monospace;white-space:pre-wrap;z-index:20}
 @media(pointer:coarse){#helm{display:flex;gap:8px;position:absolute;right:18px;bottom:max(18px,env(safe-area-inset-bottom))}#helm button{width:44px;height:42px;border:1px solid var(--line);background:var(--panel);border-radius:5px;touch-action:none}#sail-trim{bottom:69px}}
 @media(max-width:680px){#masthead{top:16px;left:15px;gap:8px}#brand-mark{width:33px;height:38px}#masthead h1{font-size:21px}#masthead .engraved{font-size:8px}#actions{right:14px;top:17px;gap:5px}.hud-button{min-height:36px;padding:0 9px}.shortcut{display:none}#route{left:15px;top:71px}#dials{gap:5px}.instrument{width:51px}.dial{width:47px;height:47px}.inst-value{font-size:11px}.inst-label{font-size:10px}#instruments{left:13px;bottom:16px}#status{max-width:200px;font-size:10px;line-height:1.4}#sail-trim{right:10px;width:108px}#gauge{width:76px;height:75px}#speed-read{font-size:15px}#rig-read{font-size:10px}#launch{bottom:24%;font-size:14px}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
-@media(max-width:740px){
+@media(max-width:740px) and (orientation:portrait), (max-width:560px){
   #chart{max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px)}
   #chart .panel-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px 10px;padding:9px 13px}
   .chart-title-block{gap:8px}.chart-seal{width:31px;height:31px}#chart-title{font-size:22px;margin:1px 0 0}
@@ -151,10 +151,15 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .chart-tools{bottom:13px;right:12px}
 }
 @media(pointer:coarse){.chart-control{min-width:40px;min-height:40px}#tack-options button,#clear-target,#chart-detail a{min-height:36px}}
-@media(max-height:540px) and (min-width:741px){
+@media(max-height:540px) and (min-width:561px){
+  #chart{max-height:calc(100dvh - 12px)}
   .panel-head,#chart .panel-head{padding:6px 15px}.panel-head h2,#chart-title{font-size:18px}
-  .chart-body{height:calc(100dvh - 118px);min-height:210px}.chart-aside{padding:6px 10px;overflow:auto}
-  #places{flex-shrink:0;max-height:35%}#chart-detail{padding-top:5px}.place{min-height:34px;padding:3px 5px}
+  .chart-body{height:calc(100dvh - 107px);min-height:165px;grid-template-columns:minmax(0,1fr) clamp(194px,28vw,240px)}
+  .chart-aside{padding:6px 10px;overflow:auto}.chart-aside>h3{display:none}
+  .chart-catalog{margin:0 0 3px}.chart-catalog button{min-height:28px}
+  #places{flex:1 1 auto;min-height:35px}#chart-detail{padding-top:5px;font-size:12px}
+  #chart-detail h3{display:none}#chart-note{font-size:11px}#chart-detail p{margin:2px 0}
+  #chart-foot{padding:5px 15px}.place{min-height:34px;padding:3px 5px}
   #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
 }
 @media(max-width:420px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
@@ -203,7 +208,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><span></span></div>
   <div id="toast" role="status"></div>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
-    <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">罗盘</span><span id="course-read" class="inst-value"></span></div>
+    <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">罗盘</span><span id="course-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
@@ -242,7 +247,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
-  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后用舵把罗盘的金色菱形转到顶部刻线，留意风变和沿途浅滩。</p>
+  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
   <h3>天气与时间</h3><p>船钟和天气表随航行更新。<kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调整时间流速　<kbd>M</kbd> 音乐　<kbd>U</kbd> 隐藏界面。</p>
@@ -8747,6 +8752,7 @@ const Boat = {
   bowArmed: false, bowHit: {strength: 0, side: 0, entry: 0, x: 0, y: 0, z: 0},
   bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
+  get backing() { return this.u < -.1; },
   fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; },
   update(dt, input, W, gust) {
     const f = this.fwd(), sx = [Math.cos(this.heading), -Math.sin(this.heading)]; // sx = port (+x local)
@@ -12045,7 +12051,7 @@ function paperGrain() {
   for (let i=0;i<image.data.length;i+=4) {
     const pale = ink() < .49;
     image.data[i] = pale ? 255 : 91; image.data[i+1] = pale ? 248 : 56;
-    image.data[i+2] = pale ? 213 : 24; image.data[i+3] = Math.round(ink()*25);
+    image.data[i+2] = pale ? 213 : 24; image.data[i+3] = Math.round(ink()*19);
   }
   ctx.putImageData(image,0,0);
   for (let n=0;n<550;n++) {
@@ -12117,21 +12123,25 @@ const Chart = {
   },
   select(I) {
     if (this.target !== I) {
+      this.zoom = 0;
       Snd.markChart(!I);
       this.firstTack = null;
     }
     this.target = I;
     if (I && (I.kind === 'sea') !== this.waters) this.catalog(I.kind === 'sea');
-    if (I && !this.hits.some(h => h.I === I)) this.focus = I;
-    if (!I) this.focus = null;
+    this.focus = I;
     byId('rlyeh-depart').hidden = I?.kind !== 'rlyeh';
     const launch = byId('sea-depart');
     launch.hidden = I?.kind !== 'sea';
     if (!launch.hidden) launch.href = '?scene=' + encodeURIComponent(I.id);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
     byId('chart-note').textContent = I ? I.description : '';
-    this.updateRoute();
     this.draw();
+    if (I) {
+      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id).getBoundingClientRect();
+      if (row.top < bounds.top) list.scrollTop += row.top-bounds.top;
+      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom-bounds.bottom;
+    }
   },
   pilotage() {
     const I = this.target, nav = I && courseTo(I);
@@ -12191,12 +12201,17 @@ const Chart = {
   updateRoute(p = this.pilotage()) {
     const el = byId('route'), I = this.target;
     el.hidden = !I;
+    const windBug = byId('wind-bug');
+    windBug.setAttribute('visibility',p.windFrom === null ? 'hidden' : 'visible');
+    if (p.windFrom !== null) windBug.setAttribute('transform','rotate(' + (p.windFrom-p.heading) + ' 32 32)');
     const bug = byId('course-bug');
     bug.setAttribute('visibility', p.aim === null ? 'hidden' : 'visible');
     let steer = '', note = '在图上或目录中点选一处，标下目的地。';
     if (p.aim !== null) {
       const error = angWrap((p.aim - p.heading) * radiansPerDegree) / radiansPerDegree;
-      steer = Math.abs(error) < 4 ? '保持航向' : (error > 0 ? '右转 ' : '左转 ') + Math.round(Math.abs(error)) + '°';
+      if (Math.abs(error) < 4) steer = '保持航向';
+      else if (Boat.backing) steer = error > 0 ? '倒航 · 压左舵' : '倒航 · 压右舵';
+      else steer = (error > 0 ? '右转 ' : '左转 ') + Math.round(Math.abs(error)) + '°';
       bug.setAttribute('transform', 'rotate(' + error + ' 32 32)');
     }
     if (p.nav) {
@@ -12206,9 +12221,11 @@ const Chart = {
         note = p.nav.inside ? '已越过虚线，进入' + I.name + '。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'tack') {
         const tack = p.tack === 'port' ? '左舷' : '右舷';
-        route += '　' + tack + '受风 ' + bearingText(p.aim);
-        note = p.turn ? '先驶 ' + bearingText(p.aim) + '，约 ' + distanceText(p.turn.range) + ' 后换舷。' :
+        route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
+          (p.turn ? ' · ' + distanceText(p.turn.range) + '后换舷' : ' · 一舷入海');
+        note = p.turn ? '先驶 ' + bearingText(p.aim) + '，约 ' + distanceText(p.turn.range) + '后换舷。' :
           '靠' + tack + '受风，沿 ' + bearingText(p.aim) + ' 可驶入海域。';
+        if (Boat.backing) { route += '　' + steer; note += steer + '。'; }
       } else if (p.mode === 'calm') {
         route += '　等风';
         note = '风太轻，等帆吃风后再定航向。';
@@ -12246,15 +12263,25 @@ const Chart = {
     if (!sheet.getPropertyValue('--chart-grain')) sheet.setProperty('--chart-grain',paperGrain());
     const ax = Weather.absX(), az = Weather.absZ();
     const overview = this.waters && !this.focus;
-    const baseScale = overview ? Math.min((w-54)/this.extent.width,(h-70)/this.extent.height) : Math.min(w/1460,h/1390);
+    let baseScale = Math.min(w/1460,h/1390), cx = ax, cz = az;
+    if (overview) {
+      baseScale = Math.min((w-54)/this.extent.width,(h-70)/this.extent.height);
+      cx = this.extent.x; cz = this.extent.z;
+    } else if (this.target && this.focus === this.target) {
+      const xs=[ax,this.target.x], zs=[az,this.target.z];
+      if (pilot.turn) { xs.push(pilot.turn.x); zs.push(pilot.turn.z); }
+      if (pilot.end) { xs.push(pilot.end.x); zs.push(pilot.end.z); }
+      const west=Math.max(...xs), east=Math.min(...xs), north=Math.max(...zs), south=Math.min(...zs);
+      cx=(west+east)/2; cz=(north+south)/2;
+      baseScale=Math.min(baseScale,(w-100)/Math.max(1,west-east),(h-112)/Math.max(1,north-south));
+    }
     const scale = baseScale * Math.pow(1.65,this.zoom);
-    const center = overview ? this.extent : this.focus;
-    const cx = center && center !== Boat ? center.x : ax, cz = center && center !== Boat ? center.z : az;
     const X = wx => w / 2 - (wx - cx) * scale, Y = wz => h / 2 - (wz - cz) * scale;
     const gx = X(DEPARTURE.x), gy = Y(DEPARTURE.z);
     c.clearRect(0,0,w,h);
     // Grid is anchored to the departure datum in metres at every chart scale.
-    const unit = [25,50,100,250,500,1000,2500,5000].find(n => n * scale >= 49) || 10000;
+    const minUnit = 49/scale, decade = 10**Math.floor(Math.log10(minUnit));
+    const unit = [1,2,5,10].find(n => n*decade >= minUnit)*decade;
     const grid = unit * scale;
     c.strokeStyle = 'rgba(107,80,43,.17)'; c.lineWidth = .7; c.beginPath();
     for (let x = ((gx % grid) + grid) % grid; x < w; x += grid) { c.moveTo(x, 0); c.lineTo(x, h); }
@@ -12283,7 +12310,8 @@ const Chart = {
     this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
     const rx = w / (2 * scale), rz = h / (2 * scale);
     const islands = [...this.places, ...outerSkerries];
-    for (let i = Math.floor((cx-rx)/ISL_CELL)-1; i <= Math.floor((cx+rx)/ISL_CELL)+1; i++) {
+    // Beyond the coastal scale, the sheet is a passage plot of the charted waters.
+    if (ISL_CELL*scale >= 40) for (let i = Math.floor((cx-rx)/ISL_CELL)-1; i <= Math.floor((cx+rx)/ISL_CELL)+1; i++) {
       for (let j = Math.floor((cz-rz)/ISL_CELL)-1; j <= Math.floor((cz+rz)/ISL_CELL)+1; j++) {
         const island = Islands.gen(i, j); if (island) islands.push(island);
       }
@@ -12338,7 +12366,7 @@ const Chart = {
       c.restore();
     }
     if (pilot.nav && pilot.aim != null) {
-      const end = pilot.end || pilot.nav, endX=X(end.x), endY=Y(end.z);
+      const endX=X(pilot.end.x), endY=Y(pilot.end.z);
       c.save(); c.beginPath(); c.rect(8,8,w-16,h-16); c.clip();
       c.strokeStyle='#924931'; c.fillStyle='#924931'; c.lineWidth=1.7; c.setLineDash([7,4]);
       c.beginPath(); c.moveTo(X(ax),Y(az));
@@ -12347,19 +12375,32 @@ const Chart = {
       if (pilot.turn) {
         const x=X(pilot.turn.x), y=Y(pilot.turn.z);
         c.beginPath(); c.arc(x,y,4,0,TAU); c.fillStyle='#f4dfb3'; c.fill(); c.stroke();
+        c.font='600 12px "Songti SC",serif'; c.textAlign='left'; c.textBaseline='middle';
+        c.strokeStyle='#edd8ad'; c.lineWidth=3; c.strokeText('换舷',x+7,y);
+        c.fillStyle='#863f2d'; c.fillText('换舷',x+7,y);
       }
       c.fillStyle='#924931'; c.beginPath(); c.arc(endX,endY,3.2,0,TAU); c.fill();
       c.restore();
     }
     const labelSize = compact ? 13 : 17, placed = [];
+    const reserve=(x,y,half,height)=>placed.push({x,y,half,height});
+    reserve(X(ax),Y(az),14,14);
+    if (pilot.turn) reserve(X(pilot.turn.x)+14,Y(pilot.turn.z),23,8);
+    reserve(roseX,roseY,roseSize+11,roseSize+11);
+    for (const hit of this.hits) reserve(hit.x,hit.y,hit.r,hit.r);
     c.font = '600 ' + labelSize + 'px "Songti SC", Georgia, serif'; c.textAlign = 'center'; c.textBaseline='middle';
+    this.hits.sort((a,b)=>Number(b.I===this.target)-Number(a.I===this.target));
     for (const hit of this.hits) {
-      const half = c.measureText(hit.I.name).width / 2 + 4, tx = clamp(hit.x, half+8, w-half-8);
-      let ty = clamp(hit.y + hit.r + 9, 15, h-17);
-      for (const b of placed) if (Math.abs(tx-b.x) < half+b.half && Math.abs(ty-b.y) < labelSize+3) ty = b.y - labelSize-4;
+      const half=c.measureText(hit.I.name).width/2+4, gap=hit.r+labelSize/2+3;
+      const spots=[[0,gap],[0,-gap],[hit.r+half+2,0],[-hit.r-half-2,0]];
+      let tx,ty;
+      for (const [dx,dy] of spots) {
+        tx=clamp(hit.x+dx,half+8,w-half-8); ty=clamp(hit.y+dy,15,h-17);
+        if (!placed.some(b=>Math.abs(tx-b.x)<half+b.half && Math.abs(ty-b.y)<labelSize/2+b.height)) break;
+      }
       c.lineJoin='round'; c.strokeStyle='#ebd7ac'; c.lineWidth=3.2; c.strokeText(hit.I.name,tx,ty);
       c.fillStyle=hit.I === this.target ? '#893923' : '#3b3527'; c.fillText(hit.I.name,tx,ty);
-      placed.push({x:tx,y:ty,half}); Object.assign(hit,{left:tx-half,right:tx+half,top:ty-labelSize/2,bottom:ty+labelSize/2});
+      reserve(tx,ty,half,labelSize/2+2); Object.assign(hit,{left:tx-half,right:tx+half,top:ty-labelSize/2,bottom:ty+labelSize/2});
     }
     // With north up the bow rotates clockwise with compass bearing.
     c.save(); c.translate(X(ax),Y(az)); c.rotate(-Boat.heading);
@@ -12642,8 +12683,10 @@ const UI = {
     byId('clock-read').textContent = hh + ':' + mm + (Weather.paused ? ' Ⅱ' : '');
     const [sign, name] = skyReading(W);
     if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; byId('weather-read').textContent = name; }
-    byId('status').textContent = '风力 ' + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
-    Chart.updateRoute(); this.gauge();
+    const pilot = Chart.pilotage();
+    const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
+    byId('status').textContent = windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
+    Chart.updateRoute(pilot); this.gauge();
   },
   gauge() {
     const c = this.cx, cx = 95, cy = 92, R = 70;
@@ -12705,8 +12748,8 @@ const UI = {
     }
     c.stroke();
     c.restore();
-    byId('speed-read').firstElementChild.textContent = (Math.max(Boat.u,0) * 1.944).toFixed(1);
-    byId('trim-read').textContent = Boat.area < .02 ? '帆已落下' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索' : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : Boat.awa < noGo ? '船头偏离风向' : '帆形良好';
+    byId('speed-read').firstElementChild.textContent = Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
+    byId('trim-read').textContent = Boat.area < .02 ? '帆已落下' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索' : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : Boat.awa < noGo ? '迎风失速 · 偏离来风' : '帆形良好';
     this.cv.title = (ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°';
     byId('rig-read').firstElementChild.textContent = (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%';
     byId('rig-read').lastElementChild.textContent = this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°';
