@@ -30,7 +30,7 @@ async function advance(page, seconds) {
 
 async function passage(page, ship, hold, auto, windAngle = 65) {
   await page.goto(url);
-  await page.locator('#launch').click();
+  await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
   // Start on a close reach. Use the game's wind, waves, heel and speed
