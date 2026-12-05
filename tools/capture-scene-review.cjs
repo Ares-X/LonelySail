@@ -91,12 +91,12 @@ async function checkControls(context, base, record) {
     assert.equal(await free.evaluate(() => GAME.Cam.mode), (controls.mode+i)%3);
   }
   record.push('左右操舵均改变舵角，船首朝向改变。C 连续切换追随、远景、甲板并返回。');
-  const waters = [['cloud-mirror','云镜海'], ['rose-swell','晚霞海'], ['star-tide','星潮海'], ['flying-fish','飞鱼海']];
+  const waters = await free.evaluate(() => SeaRegions.places.map(sea => [sea.id, sea.name]));
   await free.keyboard.press('g');
   const listings = free.locator('#places .place:visible .place-name');
   assert.deepEqual(await listings.allTextContents(), waters.map(([,name]) => name));
   for (const [id,name] of waters) {
-    await free.getByRole('button', {name:new RegExp(name)}).click();
+    await free.locator('#places').getByRole('button', {name:new RegExp(name)}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);
     assert.match(await free.locator('#route').textContent(), new RegExp(name));
   }
@@ -174,7 +174,7 @@ async function checkControls(context, base, record) {
     assert.ok(local.speed > 0);
     assert.equal(local.error, 0);
   }
-  record.push('海图上的四片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
+  record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
   await scene.close();
   await free.goto(base + '?test&encounter=rlyeh');
   await ready(free);
