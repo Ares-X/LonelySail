@@ -9385,6 +9385,13 @@ const Weather = {
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: { amount: 0, cover: 0, storm: 0, fog: 0, calm: 0, windOffset: 0, swellOffset: 0, electric: 0 }, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
+  windBearing(storm) {
+    const offshore=.4*Math.sin(S.wt/900)+.6*(this.F.windN-.5)+.32*storm;
+    const passage=SeaRegions.places[5];
+    // X increases westward. Westerlies drive along the eastbound strait axis.
+    const eastbound=Math.atan2(-passage.cos,-passage.sin);
+    return offshore+SeaRegions.weights[5]*(eastbound-.65*offshore);
+  },
   sampleNatural() {
     const x = this.absX(), z = this.absZ(), d = Field.drift(S.wt);
     this.natural = Field.sample(x,z,S.wt);
@@ -9419,7 +9426,8 @@ const Weather = {
     }
     if(passage>0){
       const port=SeaRegions.places[5], dx=Globe.dx(x-port.x), dz=z-port.z;
-      const along=.8*dx+.6*dz, cross=-.6*dx+.8*dz, travel=S.wt*10.6;
+      const travelX=-port.cos, travelZ=-port.sin;
+      const along=travelX*dx+travelZ*dz, cross=-travelZ*dx+travelX*dz, travel=S.wt*10.6;
       let rain=0, shield=0;
       // A train of finite showers crosses the passage. The first gaps still
       // carry swell left by the preceding storm. The shafts in the sky use
@@ -9429,7 +9437,7 @@ const Weather = {
         const jitter=ihash(i,j,1907);
         const a=i*2700+travel+440*(jitter-.5)+380*Math.sin(j*1.9);
         const b=j*2240+600*(ihash(i,j,571)-.5)+240*Math.sin(a*.00047);
-        const offsetX=.8*a-.6*b-dx, offsetZ=.6*a+.8*b-dz;
+        const offsetX=travelX*a-travelZ*b-dx, offsetZ=travelZ*a+travelX*b-dz;
         const range=Math.hypot(offsetX,offsetZ), width=550+440*ihash(i,j,814);
         const strength=.69+.24*jitter;
         rain=Math.max(rain,(1-smooth(width*.18,width*1.8,range))*strength);
@@ -16839,7 +16847,7 @@ function step(dt, presentDt=dt) {
   Weather.update(dt);
   const W = Weather.cur;
   Sky.update(W, Weather.hour);
-  const windBearing = .4 * Math.sin(S.wt / 900) + .6 * (Weather.F.windN - .5) + .32 * W.storm;
+  const windBearing = Weather.windBearing(W.storm);
   Waves.windAng += angWrap(windBearing - Waves.windAng) * -Math.expm1(-dt / 5);
 
   // Advect gust bands past the hull. The wavelengths divide the wind travel
@@ -17517,7 +17525,7 @@ Islands.update(0);
 Weather.hour = voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
 Weather.init(fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
 byId('weather-mode').value = String(Weather.ovr);
-Waves.windAng = 0.4 * Math.sin(0) + 0.6 * (Weather.F.windN - 0.5);
+Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
 Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .73 : Waves.windAng - Math.PI / 2 - .07;
 if (fromRlyeh) Cam.yawOff = 0;
