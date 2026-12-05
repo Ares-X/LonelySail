@@ -16,7 +16,9 @@ async function load(page,scene='') {
 }
 async function deliverMail(page,destination) {
   await openOffice(page,'freight');
-  await page.locator('[data-office-key=accept-mail]').click();
+  const mail=page.locator('[data-office-key=accept-mail]');
+  if (!await mail.isVisible()) await page.locator('.freight-counter summary').click();
+  await mail.click();
   await page.locator('[data-office-key=pilot]').click();
   const landed=await page.evaluate(destination=>{
     for (let t=0;t<180*30;t++) {
