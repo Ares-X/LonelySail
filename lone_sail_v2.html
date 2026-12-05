@@ -172,7 +172,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #chart-foot{padding:5px 15px}.place{min-height:34px;padding:3px 5px}
   #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
 }
-@media(max-width:420px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
+@media(max-width:520px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #fleet{width:650px}
 #fleet-list{padding:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -266,6 +266,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(pointer:coarse){.fish-controls button,.fish-methods button{min-height:44px}#fish-aim button{min-width:40px}#fish-action kbd{display:none}}
 @media(max-width:680px){#fishing-hud{left:max(12px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));padding:10px 12px;width:min(345px,calc(100vw - 24px))}#fish-book .panel-head h2{font-size:20px}#fish-fitting,#fish-folio{padding:12px 15px 16px}#fish-open .icon{display:none}}
 @media(max-height:480px){#fishing-hud{bottom:max(7px,env(safe-area-inset-bottom));padding:7px 11px 8px;width:min(345px,calc(100vw - 24px))}.fish-heading{margin:1px 0}#fish-stage{font-size:17px}#fish-message{margin:2px 0 5px}#fish-load{margin:2px 0 6px}}
+@media(max-width:400px){#hud:not(.fishing-active) #brand-mark{display:none}}
 @media(max-width:370px){#actions{gap:4px}#actions .hud-button{padding-inline:7px}#chart-open .icon{display:none}}
 
 #nature-camera{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-align:center;pointer-events:auto}
