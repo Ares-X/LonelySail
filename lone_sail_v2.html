@@ -16431,7 +16431,10 @@ const Fishing = {
     const lastStroke=this.tailPhase;
     const cadence=(6.6+7.4*this.burst+.95*Math.sin(this.age*2.1+fish.length))*(.62+.38*this.stamina);
     this.tailPhase+=dt*cadence/(1+.16*fish.length);
-    const atStroke=Math.floor((lastStroke+2.2)/TAU)!==Math.floor((this.tailPhase+2.2)/TAU);
+    // eelWave uses the world clock for both mesh and shadow. Sample it at the tail (z = -.44).
+    const eel=fish.species.shape==='eel', stroke=eel?4.5*S.simT-12*.84:this.tailPhase+2.2;
+    const previousStroke=eel?stroke-4.5*dt:lastStroke+2.2;
+    const atStroke=Math.floor(previousStroke/TAU)!==Math.floor(stroke/TAU);
     if (clear!==wasClear) {
       fishingSplash(this.target.x,this.target.z,(clear?.48:.86)+fish.length*.65,clear?'breach':'entry');
     } else if (atStroke && !clear && this.fishDepth-this.leap<.16+.19*Math.min(3,fish.length)) {
