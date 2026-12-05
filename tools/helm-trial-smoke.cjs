@@ -56,6 +56,14 @@ async function run() {
       steer('');
       for (let i=0; i<8; i++) GAME.step(1/30); // allow the instrument refresh at 10 Hz
       GAME.render();
+      const chart = document.querySelector('#trial-plot');
+      const logAtFinish = chart.toDataURL(), x = Weather.absX(), z = Weather.absZ();
+      GAME.warm(2);
+      if (SailTrial.phase === 'finished') {
+        if (SailTrial.track.length < 5 || Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z)<.1)
+          throw new Error('missing sailed track or run-out');
+        if (chart.toDataURL() !== logAtFinish) throw new Error('finished chart moved after crossing');
+      }
       return {phase:SailTrial.phase, splits:SailTrial.splits, seconds:SailTrial.elapsed,
         inputs, grounded, gl:gl.getError(), error:document.querySelector('#err').textContent.trim()};
     });
