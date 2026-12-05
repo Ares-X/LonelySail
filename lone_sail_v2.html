@@ -5863,6 +5863,18 @@ const Sky = {
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
+    // Outside the home archipelago, a low polar sun grazes the swells even
+    // at noon. Use a fixed northern spring declination for this voyage.
+    const latitude=Globe.latitude(Weather.absZ());
+    const highLat=smooth(.18,.61,Math.abs(latitude));
+    if(highLat>0){
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const meridian=Math.cos(dec)*Math.cos(hourAngle);
+      const solar=[Math.cos(dec)*Math.sin(hourAngle),
+        Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
+        Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*meridian];
+      this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
+    }
     const s = this.sunDir[1];
     let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
@@ -9223,6 +9235,7 @@ const Weather = {
     return o;
   },
   init(preset) {
+    this.lastSolarX=this.absX();
     if (preset) {
       this.setOverride(OVR.indexOf(preset));
       Object.assign(this.preview, preset.f, {amount:1});
@@ -9243,11 +9256,13 @@ const Weather = {
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
+    const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
+    this.lastSolarX=solarX;
     if (this.hourTgt !== null) {
       let d = this.hourTgt - this.hour; if (d < 0) d += 24;
       const step = this.hourRate * dt;
       if (d <= step || d > 23.9) { this.hour = this.hourTgt; this.hourTgt = null; } else this.hour += step;
-    } else if (!this.paused) this.hour += this.timeFlow * dt;
+    } else if (!this.paused) this.hour += this.timeFlow * dt+longitudeHours;
     this.hour = (this.hour + 24) % 24;
     // musical mood from the conditions
     const c = this.cur, sy = Sky.sunDir[1];
