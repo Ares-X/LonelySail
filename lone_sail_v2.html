@@ -2925,30 +2925,69 @@ void main(){
   float crestLoad=smoothstep(.018,.24,1.-J);
   float packetCover=smoothstep(.26,.75,gust+.15*(windFace-.5)+.12*crestLoad);
   float capRidge=0.;
+  vec2 packetDx=dFdx(shortXZ), packetDy=dFdy(shortXZ);
   for(int i=${NW};i<${NW + ND};i++){
     vec4 w=uW[i],w2=uW2[i];
-    float lod=smoothstep(2.5*fp,9.*fp,w2.w);
-    float th=w.z*dot(w.xy,shortXZ)+w2.z; float c=cos(th);
-    float kA=w.z*w.w*lod*(capillary+wake*.70+wakeC*.45);
+    // At a grazing angle the pixel is long in depth but narrow across a
+    // crest. Integrate only the phase change projected onto the wave bearing.
+    vec2 cycles=vec2(dot(w.xy,packetDx),dot(w.xy,packetDy))/w2.w;
+    float frequency=max(abs(cycles.x),abs(cycles.y)), power=dot(cycles,cycles);
+    float directionalLod=exp2(-2.37*power)*(1.-smoothstep(.29,.59,frequency));
+    // Centimetre packets end across their crests as well as along their
+    // bearing. Filter them over the full pixel before their intersections
+    // resolve into rows of dots; longer trains retain a directional response.
+    float capillaryLod=smoothstep(2.5*fp,9.*fp,w2.w);
+    float lod=mix(capillaryLod,directionalLod,smoothstep(.22,.58,w2.w));
+    // Neighbouring ripples arrive as separate packets in the advected wind
+    // field. Their crests can end or bend before meeting the next train.
+    float band=float(i-${NW});
+    vec2 acrossWave=vec2(-w.y,w.x);
+    float bend=dot(acrossWave,warp);
+    float packetPhase=.618034*band+1.43*dot(w.xy,warp)+.49*bend+uWorldT*(.009+.0007*band);
+    float packet=smoothstep(.10,.90,abs(2.*fract(packetPhase)-1.));
+    float th=w.z*dot(w.xy,shortXZ)+w2.z+2.1*bend*(.35+.65*packet);
+    float c=cos(th);
+    float kA=w.z*w.w*lod*(capillary+wake*.70+wakeC*.45)*(.30+1.20*packet);
     // Parasitic ripples ride on the several-metre carriers. The bound
     // harmonic steepens their advancing faces only where the carrier resolves.
     if(i<${NW+5}){
       float carrier=sin(th);
       float bound=.28*movingSea*(.2+.8*packetCover)*smoothstep(.03,.58,carrier+.19);
       capRidge+=kA*lod*max(0.,carrier)*(.2+.8*windFace);
-      c+=bound*(2.*carrier*c);
+      float harmonic=exp2(-7.11*power)*(1.-smoothstep(.29,.59,2.*frequency));
+      c+=bound*harmonic*(2.*carrier*c);
     }
     N.x-=w.x*kA*c; N.z-=w.y*kA*c;
   }
   mat2 rippleAxes=mat2(1.5,.75,-.75,1.5);
-  vec2 fine=rippleSlope(rippleAxes*(shortXZ-uWindTravel*.50));
-  N.xz-=mix(.76,1.50,catspaw)*transpose(rippleAxes)*fine*uW[${NW}].z*uW[${NW}].w*1.45*(1.-smoothstep(.12,.55,fp));
+  vec2 rippleUV=rippleAxes*(shortXZ-uWindTravel*.50);
+  vec2 du=rippleAxes*packetDx, dv=rippleAxes*packetDy;
+  vec2 longAxis=dot(du,du)>dot(dv,dv)?du:dv;
+  float span=max(.001,length(longAxis)), narrow=abs(du.x*dv.y-du.y*dv.x)/span;
+  float fineLod=(1.-smoothstep(.25,.96,narrow))*(1.-smoothstep(.87,2.10,span));
+  if(fineLod>.001){
+    // Integrate along the long pixel axis before small bends disappear at
+    // grazing angles. Both taps coincide at the nearest, resolved ripples.
+    vec2 fine;
+    if(span>.22){
+      vec2 offset=longAxis*(.289*smoothstep(.22,.72,span));
+      fine=.5*(rippleSlope(rippleUV-offset)+rippleSlope(rippleUV+offset));
+    }else fine=rippleSlope(rippleUV);
+    N.xz-=mix(.76,1.50,catspaw)*transpose(rippleAxes)*fine*uW[${NW}].z*uW[${NW}].w*1.45*fineLod;
+  }
   // At 1024 texels over 16 m the smallest resolved facets are centimetres
   // across. Mip filtering averages their slopes rather than glittering at distance.
   vec4 wavelet=vec4(.5), folded=vec4(.5);
   vec2 facetSlope=vec2(0.);
   vec2 sheetUV=(xz-uWindTravel*.25+warp*.74-swellNormal.xz*.63)*.0625;
-  if(max(uDaySea.x,uGaleSea.x)>.001) wavelet=texture(uSeaFilm,sheetUV);
+  if(max(uDaySea.x,uGaleSea.x)>.001){
+    // Keep deposited foam at its existing world position. The travelling
+    // capillaries have their own bearing and refract through a curved packet.
+    wavelet=texture(uSeaFilm,sheetUV);
+    mat2 rippleBasis=mat2(.9375,.3125,-.3125,.9375);
+    vec2 skinUV=rippleBasis*sheetUV+warp*.084+vec2(.19,.63);
+    wavelet.rg=.5+1.01193*transpose(rippleBasis)*(texture(uSeaFilm,skinUV).rg-.5);
+  }
   if(uDaySea.x>.001){
     // Short wavelets survive in wind lanes, with smoother water in their lee.
     // Long swell and the wake still move the surface when the wind dies.
@@ -2957,10 +2996,12 @@ void main(){
     float shortWeight=.41+.55*lane+.13*min(1.,wake+wakeC);
     N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
     // Capillary packets propagate obliquely through the longer wind chop.
-    // Both transforms wrap on the same 256 m floating-origin boundary.
-    mat2 oblique=mat2(1.,2.,-2.,1.);
-    vec4 packet=texture(uSeaFilm,oblique*sheetUV+vec2(.31,.69)-uWindTravel*.015625);
-    vec2 crossSlope=transpose(oblique)*(packet.rg-.5)*.4472;
+    // At the 16 m boundary of one patch the crossing train has a different
+    // phase. Both still wrap exactly after a 256 m change of floating origin.
+    mat2 oblique=mat2(1.4375,1.6875,-1.6875,1.4375);
+    vec2 crossingUV=oblique*sheetUV+vec2(.31,.69)-uWindTravel*.015625+.10*warp;
+    vec4 packet=texture(uSeaFilm,crossingUV);
+    vec2 crossSlope=transpose(oblique)*(packet.rg-.5)*.4511;
     // Protect the calm region. Elsewhere a fine crossing train fragments
     // exposed faces. A sheltered trough carries mostly the longer slopes.
     float exposure=mix(.22,1.27,packetCover)*(.65+.35*crestLoad);
@@ -3191,10 +3232,14 @@ void main(){
   vec3 envN=normalize(mix(swellNormal,N,mix(.65,.91,uGaleSea.x)));
   // Glassy patches shed the short wind scales. Swell, the wake and wind
   // lanes still bend the same sky that is visible above the horizon.
-  float slick=max(glass*.96,evening*.68)*(1.-.85*clamp(wake+wakeC,0.,1.));
+  float slick=max(glass*(2.-glass),evening*.68)*(1.-.85*clamp(wake+wakeC,0.,1.));
   if(slick>.001){
     vec3 longFace=normalize(oceanSwell);
-    vec3 mirrorFace=normalize(mix(longFace,swellNormal,.17+.34*gust));
+    // Swell passes under a slick. Wind waves roughen its reflection in
+    // patches as the breeze picks up; the wake cuts through the slick below.
+    float ruffle=.44*smoothstep(.09,.50,uDaySea.y)*smoothstep(.27,.79,gust+warp.x*.55);
+    vec3 mirrorFace=normalize(mix(longFace,swellNormal,ruffle));
+    mirrorFace.xz+=warp*(.025*sqrt(uDaySea.y));
     envN=normalize(mix(envN,mirrorFace,slick));
   }
   float resolvedWind=movingSea*(1.-smoothstep(.11,.82,fp));
@@ -3207,14 +3252,20 @@ void main(){
     envN=normalize(envN);
   }
   vec3 R=reflect(-V,envN);
+  vec3 rayDx=dFdx(R),rayDy=dFdy(R);
   float openSky=smoothstep(-.16,.19,R.y);
   // In a trough the water ahead occludes the lower sky and also the lower
   // part of the distant coast. A sloping facet can see above the next crest.
   float crestAngle=clamp(-dot(swellNormal.xz,R.xz)*.32+(.29-vH/(uWaveH+.06))*.027,.003,.13);
   // At the horizon, a distribution of short slopes reflects a mixture of
   // adjacent waves and sky. A hard sky/water cut produces silver flat spots.
-  float horizonSpread=.025+.144*uDaySea.x*uDaySea.y;
-  float visibleHorizon=smoothstep(crestAngle-horizonSpread,crestAngle+.038+horizonSpread,R.y);
+  float windCover=uDaySea.x*uDaySea.y;
+  float unresolved=smoothstep(.10,.60,fp);
+  float slopeSpread=.025+(.144+.026*unresolved)*windCover;
+  float horizonSpread=sqrt(slopeSpread*slopeSpread+.25*unresolved*(rayDx.y*rayDx.y+rayDy.y*rayDy.y));
+  vec3 longRay=reflect(-V,swellNormal);
+  float crestRay=mix(R.y,longRay.y,.50*windCover*unresolved);
+  float visibleHorizon=smoothstep(crestAngle-horizonSpread,crestAngle+.038+horizonSpread,crestRay);
   float resolvedCrests=1.-smoothstep(130.,650.,dist);
   openSky=mix(openSky,visibleHorizon,uDaySea.x*.78*resolvedCrests);
   vec2 skyUv=vec2(atan(R.x,R.z)/6.2831853+.5,asin(clamp(R.y,0.,1.))/1.5707963);
@@ -3224,6 +3275,14 @@ void main(){
   float skyWidth=.68+1.6*packetCover+min(fp*.83,2.7);
   lobe=mix(lobe,skyWidth,resolvedWind);
   lobe=mix(lobe,.26+min(fp*.62,1.85),slick);
+  // Filter the solid angle subtended by this water pixel. Differentiate
+  // the ray rather than the wrapped longitude at the probe's meridian.
+  float radial=max(.035,length(R.xz));
+  vec2 azimuth=vec2(R.z,-R.x)/(radial*radial);
+  vec2 texelsPerRadian=vec2(textureSize(uSkyReflection,0))*vec2(.15915494,.63661977);
+  vec2 probeDx=texelsPerRadian*vec2(dot(azimuth,rayDx.xz),rayDx.y/radial);
+  vec2 probeDy=texelsPerRadian*vec2(dot(azimuth,rayDy.xz),rayDy.y/radial);
+  lobe=max(lobe,log2(max(1.,max(length(probeDx),length(probeDy)))));
   vec3 reflectedSky=skyRadianceAt(skyUv,lobe);
   // Around sunrise and sunset only facets returning the lit part of the
   // horizon acquire its warm radiance. Swell faces below that band stay cool.
@@ -3273,6 +3332,13 @@ void main(){
   // At a grazing angle the clustered steep facets hide more of the
   // bright horizon. Up close the resolved capillary highlights break it up.
   openSky*=1.-.28*catspaw*(1.-smoothstep(.08,.43,V.y))*(1.-.70*uRain);
+  // At grazing incidence the next wave face returns diffuse skylight,
+  // especially when many short facets lie inside one pixel.
+  if(uDaySea.x>.001){
+    float grazing=1.-smoothstep(.035,.34,max(V.y,0.));
+    vec3 bounce=skyRadianceAt(vec2(skyUv.x,.075+.18*abs(R.y)),max(4.2,lobe));
+    reflectedTrough=mix(reflectedTrough,bounce,uDaySea.x*grazing*(.15+.28*unresolved));
+  }
   vec3 refl=mix(reflectedTrough,reflectedSky,openSky);
   // Project the outgoing ray into the mirrored scene. Near the hull its
   // finite distance limits parallax. Distant silhouettes follow the wave slope.
@@ -3282,12 +3348,10 @@ void main(){
   // calm water can still split a headland's reflection into moving strips.
   float coast=smoothstep(7.,65.,length(bd));
   vec3 coastRay=mix(flatRay,R,bend);
-  // A near-planar sea magnifies small slope changes in distant features.
-  // Intersect the far coast along the long-wave normal, then add the
-  // resolved wind ruffles. This separates successive curved swell faces.
+  // R already includes the long swell. Counting it again would stretch
+  // the shoreline into dark parallel bands beneath the island.
   float slack=(1.-uDaySea.y)*coast;
-  vec3 longRay=reflect(-V,swellNormal);
-  vec3 dayRay=mix(flatRay,R,mix(.50,1.4,coast))+(longRay-flatRay)*slack*1.75;
+  vec3 dayRay=mix(flatRay,R,mix(.50,.92,coast));
   vec4 rc=uReflectionVP*vec4(mix(coastRay,dayRay,uDaySea.x),0.);
   vec2 coastUV=.5+.5*rc.xy/max(rc.w,.001);
   vec2 border=min(coastUV,1.-coastUV);
@@ -15660,9 +15724,15 @@ void main(){
     float n=float(i); vec2 rnd=seed(vec2(n+2.1,7.7));
     float band=exp2(n*.165);
     vec2 wave=vec2(floor((rnd.x-.5)*14.*band+.5),floor((3.+rnd.y*6.)*band+.5));
-    float phase=6.2831853*(dot(wave,creases)+rnd.x+.21*strands);
-    float envelope=.38+.62*noiseAt(uv+vec2(rnd.y,rnd.x),3.+float(i%5));
-    slope+=normalize(wave)*(.093*envelope)*(.83*cos(phase)+.32*cos(2.*phase-.6));
+    // Each train bends and fades on its own packet instead of crossing the
+    // entire patch at the same bearing. RG follows the bent crest normal.
+    float bend=noiseAt(uv+rnd.yx,5.+float(i%7))-.5;
+    float phase=6.2831853*(dot(wave,creases)+rnd.x+(.94+.62*rnd.y)*bend+.18*strands);
+    float puff=noiseAt(uv+vec2(rnd.y+.23,rnd.x-.41),3.+float(i%5));
+    float envelope=.20+.86*smoothstep(.20,.78,puff);
+    vec2 gradient=vec2(dFdx(phase),dFdy(phase));
+    vec2 direction=gradient*inversesqrt(max(dot(gradient,gradient),1.e-10));
+    slope+=direction*(.095*envelope)*(.83*cos(phase)+.32*cos(2.*phase-.6));
   }
   o=vec4(clamp(.5+slope,0.,1.),membranes,aeration);
 }`, 'sea surface film');
