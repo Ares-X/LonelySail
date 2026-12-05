@@ -1235,6 +1235,20 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
         bed=mix(bed,lit,inner*smoothstep(.007,.09,rift));
       }
     }
+    // Skylight diffuses through the thinner, seaward wall beyond the
+    // right-hand break. The moving low rolls remain dark in its foreground.
+    vec2 seaward=vec2((e.x-1.52)/1.48,(e.y+1.42*e.x-.40)/2.29);
+    float seaGate=inner*smoothstep(.74,1.55,e.x)*exp(-dot(seaward,seaward));
+    if(seaGate>.001){
+      vec3 mantle=nearQ*2.73+vec3(fold*1.83,near*1.61,cloud*1.15);
+      float field=bankCloudShape(mantle);
+      float torn=bankNoise(7.2*mantle+vec3(2.6*field,fold,grit));
+      float lip=smoothstep(.28,.72,.54*field+.28*torn+.18*farCloud);
+      float openAir=.42+.51*(1.-density)+.65*lip;
+      float nearOpening=(e.x-1.38)/.43;
+      bed+=silver*seaGate*(.25+.72*openAir)*(.54+.48*lip)
+                     *(1.+1.17*exp(-nearOpening*nearOpening));
+    }
     vec3 softDeck=uFogCol*mix(.70,.29,smoothstep(.36,.67,clump))
         +silver*eastern*(.29+1.58*(1.-smoothstep(.34,.60,farCloud)));
     bed=mix(bed,softDeck,.84*reach);
@@ -2840,6 +2854,16 @@ vec2 sleeperRoll(vec3 p,float field,float time){
   light*=1.-.51*penumbra*(1.-.23*rim*crown);
   density*=(1.-.23*penumbra*(1.-tuft))*(1.-.50*shelter);
   light*=1.-.21*shelter;
+  // At the seaward edge, spray crosses the opening below the pinion.
+  // Light penetrates its blowing tops; the hollow beneath stays shaded.
+  float access=smoothstep(-.27,.50,down+.17*(eddy-.5));
+  float slit=exp(-4.8*(p.z-.45)*(p.z-.45));
+  light+=access*slit*(.72+.28*tuft)*(.73+.36*diffuse);
+  // A separate upwind break lets the low cloud tongue cross the outer arms.
+  vec3 driftLip=vec3((down+.72)/.24,(p.z-.49)/.37,(p.y-.29-.22*(field-.5))/.18);
+  float sunward=exp(-dot(driftLip,driftLip));
+  light+=sunward*(.94+.53*tuft)*(.53+.47*diffuse);
+  density+=sunward*tuft*(1.25+.80*rim);
   return vec2(density,light);
 }
 
@@ -2921,7 +2945,7 @@ void main(){
                        (slip-.20*(field-.5)-.035*(filigree-.5))/.097);
       float nape=exp(-dot(pocket,pocket));
       float amount=stride*edge*thread*(.97*face*(1.-.86*localBody*nearBrow)
-         +1.61*crownHaze*(1.-.67*localBody*nearBrow)+1.53*pinion);
+         +1.61*crownHaze*(1.-.67*localBody*nearBrow)+1.53*pinion*(1.-.63*localBody*smoothstep(.64,.96,p.y)));
       // A window in front of the collar exposes the weighted shoulder and
       // cheeks; the higher skein still crosses behind the skull.
       float leeWindow=exp(-pow(abs((p.x+.08)/.32),2.))*smoothstep(.13,.35,p.z)
@@ -3124,8 +3148,14 @@ float slFeeler(inout slArmSample best,vec3 p,vec3 a,vec3 b,vec3 c,vec3 e,
   float turn=roll+.82*t+.66*t*t;
   float lateral=dot(v,wide)*cos(turn)+dot(v,face)*sin(turn);
   float deep=dot(v,face)*cos(turn)-dot(v,wide)*sin(turn);
-  float muscle=1.+4.*t*(1.-t)*(.10*sin(roll*1.7+6.2*t)-.065);
+  float contraction=sin(roll*1.7+6.2*t);
+  float muscle=1.+4.*t*(1.-t)*(.10*contraction-.065);
   float r=mix(ra,rb,smoothstep(0.,1.,t))*muscle;
+  float distal=(1.-smoothstep(.348,.470,p.y))*smoothstep(.24,.76,1.-rb/ra);
+  float blade=distal*(4.*t*(1.-t));
+  lateral*=1.-.13*blade;
+  deep*=1.+.32*blade;
+  r*=1.-.13*blade*(.55+.45*contraction);
   float axial=dot(v,tangent);
   // The outer lip is rounder than the compressed belly. A long cleft passes
   // diagonally between the primary muscular slips as the arm turns.
@@ -3149,13 +3179,18 @@ slArmSample slArms(vec3 p,float time,bool chart) {
   // The foremost arm bows towards the observer, then rolls back into the water.
   arc=slFeeler(arm,p,vec3(-.436,.653,.350),vec3(-.409,.551,.426),
       vec3(-.429,.450,.468),vec3(-.429,.397,.451),.037,.026,.36,0.,chart);
-  slFeeler(arm,p,vec3(-.429,.397,.451),vec3(-.429,.302,.421),
+  arc=slFeeler(arm,p,vec3(-.429,.397,.451),vec3(-.429,.302,.421),
       vec3(-.394,.210,.427),vec3(-.458+sway,.171,.358),.026,.012,1.84,arc,chart);
+  // The near arm rolls away behind the spray; only the folded edge reaches its tip.
+  slFeeler(arm,p,vec3(-.458+sway,.171,.358),vec3(-.487+sway,.153,.327),
+      vec3(-.571,.163,.216),vec3(-.569,.123,.186),.012,.0011,3.32,arc,chart);
   // Its left neighbour crosses the deeper oblique arm. The two never share a centreline.
   arc=slFeeler(arm,p,vec3(-.494,.662,.307),vec3(-.483,.583,.353),
       vec3(-.527,.463,.426),vec3(-.569,.424,.374),.04,.027,2.45,0.,chart);
-  slFeeler(arm,p,vec3(-.569,.424,.374),vec3(-.600,.395,.335),
+  arc=slFeeler(arm,p,vec3(-.569,.424,.374),vec3(-.600,.395,.335),
       vec3(-.582,.313,.300),vec3(-.636,.237,.246),.027,.01,3.93,arc,chart);
+  slFeeler(arm,p,vec3(-.636,.237,.246),vec3(-.657,.208,.225),
+      vec3(-.705,.227,.182),vec3(-.743,.167,.148),.010,.0011,5.41,arc,chart);
   // Shorter cheek arm turned almost edge-on in front of the rear curtain.
   arc=slFeeler(arm,p,vec3(-.407,.656,.321),vec3(-.356,.574,.398),
       vec3(-.363,.519,.375),vec3(-.377,.434,.297),.029,.018,4.1,0.,chart);
@@ -3164,21 +3199,46 @@ slArmSample slArms(vec3 p,float time,bool chart) {
   // The exposed outer filament falls in a hook, well behind the thick arm.
   arc=slFeeler(arm,p,vec3(-.520,.651,.246),vec3(-.530,.567,.242),
       vec3(-.639,.527,.278),vec3(-.680,.484,.288),.021,.012,2.8,0.,chart);
-  slFeeler(arm,p,vec3(-.680,.484,.288),vec3(-.722,.439,.298),
-      vec3(-.727,.376,.251),vec3(-.713,.373,.240),.012,.0016,4.28,arc,chart);
+  arc=slFeeler(arm,p,vec3(-.680,.484,.288),vec3(-.700,.463,.293),
+      vec3(-.711,.438,.285),vec3(-.717,.417,.274),.012,.0088,4.28,arc,chart);
+  arc=slFeeler(arm,p,vec3(-.717,.417,.274),vec3(-.721,.401,.266),
+      vec3(-.714,.396,.253),vec3(-.712,.386,.250),.0088,.0043,5.76,arc,chart);
+  slFeeler(arm,p,vec3(-.712,.386,.250),vec3(-.711,.382,.249),
+      vec3(-.710,.383,.248),vec3(-.708,.381,.241),.0043,.0008,7.24,arc,chart);
   // The rear skirt runs diagonally from the roots into the low spray.
-  slFeeler(arm,p,vec3(-.496,.677,.185),vec3(-.400,.459,.260),
+  arc=slFeeler(arm,p,vec3(-.496,.677,.185),vec3(-.400,.459,.260),
       vec3(-.586,.345,.359),vec3(-.617,.229,.283),.032,.013,2.07,0.,chart);
+  slFeeler(arm,p,vec3(-.617,.229,.283),vec3(-.625,.200,.264),
+      vec3(-.695,.169,.228),vec3(-.711,.130,.172),.013,.0014,3.55,arc,chart);
   // The outer lip of the receding cheek turns behind the slender third arm.
   slFeeler(arm,p,vec3(-.404,.690,.236),vec3(-.268,.573,.344),
       vec3(-.256,.485,.208),vec3(-.377,.386,.149),.029,.004,4.72,0.,chart);
   // A lighter cord and two torn slips in the negative space below the snout.
-  slFeeler(arm,p,vec3(-.561,.609,.206),vec3(-.576,.526,.211),
-      vec3(-.703,.398,.303),vec3(-.704,.335,.232),.016,.0037,1.12,0.,chart);
+  arc=slFeeler(arm,p,vec3(-.561,.609,.206),vec3(-.576,.526,.211),
+      vec3(-.703,.398,.303),vec3(-.704,.335,.232),.016,.0076,1.12,0.,chart);
+  slFeeler(arm,p,vec3(-.704,.335,.232),vec3(-.705,.299,.192),
+      vec3(-.752,.295,.180),vec3(-.774,.244,.161),.0076,.001,2.60,arc,chart);
   slFeeler(arm,p,vec3(-.584,.535,.278),vec3(-.632,.503,.293),
       vec3(-.643,.458,.317),vec3(-.644,.449,.290),.0062,.0013,.87,0.,chart);
   slFeeler(arm,p,vec3(-.558,.460,.359),vec3(-.566,.436,.372),
       vec3(-.588,.398,.349),vec3(-.589,.386,.332),.0065,.0014,2.43,0.,chart);
+  float looseBounds=max(p.y-.505,p.x+.500);
+  if(looseBounds<arm.distance+.025){
+    // A band behind the two near arms turns edge-on and divides in the low spray.
+    arc=slFeeler(arm,p,vec3(-.639,.462,.244),vec3(-.667,.400,.154),
+        vec3(-.788,.354,.120),vec3(-.810,.348,.145),.0113,.0082,1.87,0.,chart);
+    slFeeler(arm,p,vec3(-.810,.348,.145),vec3(-.837,.340,.175),
+        vec3(-.887,.272,.106),vec3(-.905,.254,.100),.0082,.00095,3.35,arc,chart);
+    slFeeler(arm,p,vec3(-.721,.386,.155),vec3(-.747,.353,.177),
+        vec3(-.779,.333,.179),vec3(-.792,.296,.144),.0046,.00085,3.7,0.,chart);
+    // Torn marginal slips trail the outer hook and the darker face of the main shaft.
+    slFeeler(arm,p,vec3(-.678,.491,.285),vec3(-.674,.474,.303),
+        vec3(-.663,.468,.307),vec3(-.680,.465,.287),.0034,.0008,.91,0.,chart);
+    slFeeler(arm,p,vec3(-.697,.454,.285),vec3(-.690,.444,.305),
+        vec3(-.681,.435,.295),vec3(-.700,.437,.277),.0028,.00065,2.18,0.,chart);
+    slFeeler(arm,p,vec3(-.532,.456,.389),vec3(-.515,.423,.417),
+        vec3(-.542,.394,.396),vec3(-.532,.383,.375),.0044,.0008,1.31,0.,chart);
+  }
   return arm;
 }
 float slShaftFrame(vec3 posedPoint,float time,out float arc,out vec3 along,out float innerFace,out vec3 radial) {
@@ -3212,6 +3272,35 @@ float slPinionRent(vec2 w,vec2 centre,vec2 extent,float lean){
   float right=.88-.42*abs(y)-1.10*max(y-.20,0.)-.96*max(-y-.42,0.)+uneven;
   float left=.76-.62*abs(y+.18)-1.37*max(-y-.37,0.)-.72*max(y-.38,0.)-.5*uneven;
   return min(min(right-x,x+left)*extent.x,cap);
+}
+// True separation from the five curved finger rays that support the distal web.
+float slFingerGap(vec2 w){
+  float across=w.x-.391, fall=1.103-w.y,bend=fall*fall;
+  vec4 ray=across-fall*vec4(.293,.657,.96,1.61)+bend*vec4(-.032,.245,.44,.77);
+  ray=abs(ray)*vec4(.96,.85,.72,.54);
+  return min(min(ray.x,ray.y),min(min(ray.z,ray.w),abs(across-2.48*fall+.82*bend)*.38));
+}
+float slExposedDigit(vec3 p,vec2 arc,float end,float z){
+  float drop=1.103-p.y, u=clamp((drop-.126)/(end-.126),0.,1.);
+  float across=p.x-.391-drop*(arc.x+arc.y*drop);
+  float pitch=arc.x+2.*arc.y*drop;
+  float shoulder=across*inversesqrt(1.+pitch*pitch);
+  float radius=mix(.0082,.00115,u*u);
+  float axial=max(max(.126-drop,drop-end),0.);
+  return length(vec3(shoulder,p.z-z,axial))-radius;
+}
+float slWingLigament(vec2 w,vec2 a,vec2 b,float sag,float radius){
+  vec2 ab=b-a;
+  float u=clamp(dot(w-a,ab)/dot(ab,ab),0.,1.);
+  vec2 bowed=a+u*ab+vec2(.12,1.)*sag*(4.*u*(1.-u));
+  return length(w-bowed)-radius*(.74+.26*abs(2.*u-1.));
+}
+float slHangingWeb(vec2 w,vec2 root,vec2 size,float rake){
+  vec2 q=w-root;
+  float u=clamp(-q.y/size.y,0.,1.);
+  float curl=q.x-rake*u-.006*u*(1.-u);
+  float width=size.x*(1.-u*(.73+.27*u))*(1.+.07*sin(13.*u));
+  return max(abs(curl)-width,max(q.y,-q.y-size.y));
 }
 vec2 slPinionSheet(vec2 xy){
   float tip=smoothstep(.60,1.055,xy.y);
@@ -3510,7 +3599,17 @@ float contactDistance(vec3 p,float time) {
     hem-=.032/(1.+nick*nick)+.024/(1.+tat*tat);
     hem+=.008*sin(144.*w.x+24.*w.y)+.0043*sin(349.*w.x-77.*w.y);
     float fray=smoothstep(.37,.436,w.x);
-    float edge=max(max(-side-.002,w.x-1.02),max(w.y-top,mix(.48,hem,fray)-w.y));
+    float hemEdge=mix(.48,hem,fray)-w.y;
+    // At three surviving bays, the heavier radial cables support an extra
+    // drape of skin below the hem. The rents also pierce these remnants.
+    if(w.y<.914 && w.y>.760 && w.x>.408 && w.x<.828){
+      float drape=slHangingWeb(w,vec2(.451,.907),vec2(.045,.076),.016);
+      drape=min(drape,slHangingWeb(w,vec2(.535,.897),vec2(.047,.092),.031));
+      drape=min(drape,slHangingWeb(w,vec2(.651,.886),vec2(.053,.093),.041));
+      drape=min(drape,slHangingWeb(w,vec2(.758,.879),vec2(.045,.070),.035));
+      hemEdge=min(hemEdge,drape);
+    }
+    float edge=max(max(-side-.002,w.x-1.02),max(w.y-top,hemEdge));
     // Thin scraps between the hanging fingers open into the torn lower margin.
     if(w.y<hem+.107){
       edge=max(edge,slPinionRent(w,vec2(.422,.865),vec2(.017,.033),.48));
@@ -3526,6 +3625,41 @@ float contactDistance(vec3 p,float time) {
       edge=max(edge,slPinionRent(w,vec2(.530,.880),vec2(.011,.018),.91));
       edge=max(edge,slPinionRent(w,vec2(.618,.865),vec2(.015,.023),1.26));
       edge=max(edge,slPinionRent(w,vec2(.770,.839),vec2(.009,.017),1.58));
+      // These adjacent oblique splits leave only a marred thread of skin
+      // across their ends. The intact bases of the fingers stay load-bearing.
+      vec2 slit=w+.0015*vec2(sin(239.*w.y-78.*w.x),sin(275.*w.x+61.*w.y));
+      if(w.x>.430 && w.x<.630){
+        edge=max(edge,slPinionRent(slit,vec2(.449,.889),vec2(.008,.013),.61));
+        edge=max(edge,slPinionRent(slit,vec2(.476,.905),vec2(.010,.012),.36));
+        edge=max(edge,slPinionRent(slit,vec2(.512,.890),vec2(.008,.010),1.08));
+        edge=max(edge,slPinionRent(slit,vec2(.552,.885),vec2(.009,.011),1.15));
+        edge=max(edge,slPinionRent(slit,vec2(.575,.855),vec2(.007,.009),.65));
+        edge=max(edge,slPinionRent(slit,vec2(.605,.888),vec2(.010,.010),1.15));
+      }
+      // Several tears run across each bay. The skewed windows overlap
+      // the edge of the hanging skin in places, leaving forked ligaments.
+      vec2 knot=w+.0025*vec2(sin(210.*w.y+89.*w.x),sin(185.*w.x-69.*w.y));
+      if(w.x<.537){
+        edge=max(edge,slPinionRent(knot,vec2(.419,.875),vec2(.007,.012),-.26));
+        edge=max(edge,slPinionRent(knot,vec2(.445,.909),vec2(.007,.010),.58));
+        edge=max(edge,slPinionRent(knot,vec2(.463,.853),vec2(.016,.012),-.72));
+        edge=max(edge,slPinionRent(knot,vec2(.489,.909),vec2(.011,.008),.75));
+        edge=max(edge,slPinionRent(knot,vec2(.503,.856),vec2(.011,.011),-.37));
+        edge=max(edge,slPinionRent(knot,vec2(.523,.844),vec2(.009,.010),.87));
+      }else if(w.x<.683){
+        edge=max(edge,slPinionRent(knot,vec2(.545,.865),vec2(.012,.008),-.48));
+        edge=max(edge,slPinionRent(knot,vec2(.552,.828),vec2(.010,.010),.93));
+        edge=max(edge,slPinionRent(knot,vec2(.573,.889),vec2(.008,.011),.84));
+        edge=max(edge,slPinionRent(knot,vec2(.605,.842),vec2(.014,.011),.98));
+        edge=max(edge,slPinionRent(knot,vec2(.634,.879),vec2(.008,.010),.64));
+        edge=max(edge,slPinionRent(knot,vec2(.663,.832),vec2(.013,.012),1.24));
+      }else{
+        edge=max(edge,slPinionRent(knot,vec2(.686,.834),vec2(.012,.013),-.42));
+        edge=max(edge,slPinionRent(knot,vec2(.716,.883),vec2(.016,.009),1.14));
+        edge=max(edge,slPinionRent(knot,vec2(.738,.858),vec2(.011,.012),.72));
+        edge=max(edge,slPinionRent(knot,vec2(.774,.870),vec2(.010,.009),1.07));
+        edge=max(edge,slPinionRent(knot,vec2(.791,.840),vec2(.009,.010),1.32));
+      }
     }
     vec2 cut=vec2(w.x-.544,w.y-top+.013-.10*(w.x-.544));
     edge=max(edge,.0075-length(cut*vec2(.35,2.8)));
@@ -3538,7 +3672,9 @@ float contactDistance(vec3 p,float time) {
     edge=max(edge,.0040-length(z*vec2(1.,.20)));
     z=vec2(side-.029-curls,(grip-.35)*.16);
     edge=max(edge,.0044-length(z*vec2(1.,.25)));
-    float finger=min(min(abs(rayA)/74.,abs(rayB)/90.),min(abs(rayC)/75.,min(abs(rayD)/75.,abs(rayE)/76.)));
+    float rootGap=min(min(abs(rayA)/74.,abs(rayB)/90.),min(abs(rayC)/75.,min(abs(rayD)/75.,abs(rayE)/76.)));
+    float hanging=smoothstep(.090,.207,drop)*(1.-smoothstep(.39,.48,drop));
+    float finger=mix(rootGap,slFingerGap(w),hanging);
     // Each panel bellies a different amount. The membrane runs continuously
     // over a finger, then falls away through the full width of the next bay.
     float angle=atan(span.x,max(.003,drop));
@@ -3547,9 +3683,36 @@ float contactDistance(vec3 p,float time) {
     float along=clamp((angle-bay.x)/(bay.y-bay.x),0.,1.);
     float billow=along*(1.-along)*length(span)*(.33+.08*sin(bay.y*3.));
     float layer=slWingZ(slPinionSheet(w))-billow;
-    float fingerBone=(.002+.005*(1.-smoothstep(.07,.43,drop+.27*tip)))*(1.-smoothstep(.001,.010,finger));
+    float fingerWidth=.010-.005*smoothstep(.11,.35,drop);
+    float bone=1.-smoothstep(.001,mix(.010,fingerWidth,hanging),finger);
+    float curlBack=hanging*smoothstep(.011,.033,finger);
+    float pull=sin(54.*drop+15.*tip+1.83*sin(15.*tip));
+    layer+=hanging*.011*bone+.0036*curlBack*pull;
+    float fingerBone=(.002+.005*(1.-smoothstep(.07,.43,drop+.27*tip)))*bone+.005*hanging*bone;
     float upperRim=(1.-smoothstep(.001,.021,abs(w.y-top)))*max(.003,.012-.014*tip);
     float wing=max(edge,abs(p.z-layer)-(.006+fingerBone+upperRim));
+    if(w.y>.795 && w.y<.888 && w.x>.415 && w.x<.815){
+      // Some cross fibres survive under a rent after the sheet on either side
+      // has fallen away. Their ends run into a finger or an unbroken patch.
+      float cord=slWingLigament(w,vec2(.435,.870),vec2(.475,.852),-.007,.0021);
+      cord=min(cord,slWingLigament(w,vec2(.472,.855),vec2(.501,.870),-.005,.0018));
+      cord=min(cord,slWingLigament(w,vec2(.547,.842),vec2(.617,.836),-.012,.0025));
+      cord=min(cord,slWingLigament(w,vec2(.575,.829),vec2(.600,.852),-.004,.0018));
+      cord=min(cord,slWingLigament(w,vec2(.655,.835),vec2(.694,.818),-.006,.0020));
+      cord=min(cord,slWingLigament(w,vec2(.742,.840),vec2(.800,.826),-.008,.0019));
+      float cordZ=mix(layer,slWingZ(slPinionSheet(w)),1.-smoothstep(.002,.019,finger));
+      wing=min(wing,max(cord,abs(p.z-cordZ)-.0028));
+    }
+    if(drop>.109 && drop<.386 && tip>.045){
+      // The hide is torn away from the last part of three fingers. The pale
+      // sky can show on both sides of a tip even when it runs beyond the web.
+      float baseZ=slWingZ(slPinionSheet(w));
+      float curl=smoothstep(.225,.35,drop);
+      float digit=slExposedDigit(p,vec2(.657,-.245),.345,baseZ+.005+.018*curl);
+      digit=min(digit,slExposedDigit(p,vec2(.96,-.44),.350,baseZ-.003-.021*curl));
+      digit=min(digit,slExposedDigit(p,vec2(1.61,-.77),.323,baseZ+.003+.014*curl));
+      wing=slJoin(wing,digit,.0065);
+    }
     float knuckleZ=slWingZ(slPinionSheet(wrist));
     float beam=length(vec2(length(margin),p.z-slWingZ(slPinionSheet(w))))-mix(.019,.010,grip);
     float spar=1.;
@@ -4056,16 +4219,18 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   coating*=.69+.31*smoothstep(.22,.69,branch.w);
   float cranial=hood*smoothstep(-.01,.54,-g.x)*coating;
   float crestEdge=0.,muscleEdge=0.;
-  if(p.x>-.13 && p.x<.32 && p.y>.43 && p.y<.835 && p.z>.10){
-    float w=.0023+.0011*grain.w;
-    crestEdge=saltRidge(p,g,vec3(-0.051,0.710,0.318),vec3(-0.011,0.756,0.271),
-      vec3(0.014,0.730,0.333),vec3(0.067,0.757,0.239),w);
-    crestEdge=max(crestEdge,saltRidge(p,g,vec3(0.067,0.757,0.239),vec3(0.101,0.732,0.256),
-      vec3(0.157,0.741,0.229),vec3(0.200,0.718,0.192),.86*w));
+  // Saltwater gathers on the two exposed scapular lips. The deep
+  // interruption between them follows the change in surface depth.
+  if(p.x>-.13 && p.x<.32 && p.y>.43 && p.y<.835 && p.z>.053){
+    float w=.0022+.0019*grain.w;
+    crestEdge=saltRidge(p,g,vec3(-.0695,.7224,.3252),vec3(-.0279,.7721,.2882),
+      vec3(-.0062,.7700,.2404),vec3(.0321,.7709,.2271),w);
+    crestEdge=max(crestEdge,saltRidge(p,g,vec3(.0390,.8155,.1040),vec3(.0826,.8027,.1088),
+      vec3(.1341,.7990,.0684),vec3(.1771,.7704,.0775),.94*w));
     muscleEdge=saltRidge(p,g,vec3(0.043,0.671,0.341),vec3(0.024,0.641,0.402),
       vec3(-0.011,0.556,0.393),vec3(-0.051,0.498,0.373),1.04*w);
   }
-  crestEdge*=smoothstep(-.059,.014,p.x);
+  crestEdge*=.32+.68*smoothstep(-.059,.014,p.x);
   float exposed=scapula*muscle*smoothstep(.23,.69,g.z)*(.18+.48*cloudFill);
   float innerArm=arm*(.12+.88*ventral)*(1.-.89*underBrow);
   illumination+=vec3(.95,.98,.96)*((2.1*cranial+1.50*innerArm)*max(0.,dot(n,leftSky))+
@@ -4155,15 +4320,15 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
   droplets*=mix(1.,.66+.74*smoothstep(.28,.75,freckles),arm);
   skin+=vec3(.97,.99,.98)*(line/(1.+.46*line))*droplets*cavity;
   float saltBreak=.22+.78*smoothstep(.25,.78,.56*branch.w+.26*pores.w+.18*mottling);
-  vec3 overhead=normalize(vec3(-.14,.86,.49));
+  vec3 overhead=normalize(vec3(.27,.86,-.39));
   float ridgeLight=.28+.72*max(dot(n,overhead),0.);
   float wetCrest=crestEdge*ridgeLight*(.50+.50*smoothstep(-.12,.70,reflected.y));
-  if(wetCrest>.025) wetCrest*=hideLight(objectPoint,g,overhead,t);
+  if(wetCrest>.025) wetCrest*=.29+.71*hideLight(objectPoint,g,overhead,t);
   float muscleLight=.22+.78*max(dot(n,skim),0.);
   float beadBreak=smoothstep(.37,.70,.30*grain.w+.31*branch.w+.39*pores.w);
   float skyMirror=smoothstep(-.05,.82,dot(reflected,normalize(vec3(-.21,.84,-.38))));
   float sideMirror=smoothstep(.16,.86,dot(reflected,shoulderSky));
-  skin+=vec3(.92,.98,.97)*cavity*(3.6*wetCrest*(.075+.925*beadBreak)*(.20+.80*skyMirror)+
+  skin+=vec3(.92,.98,.97)*cavity*(6.8*wetCrest*(.09+.91*beadBreak)*(.20+.80*skyMirror)+
     2.5*muscleEdge*muscleLight*(.04+.96*beadBreak)*(.08+.92*sideMirror));
   float shelter=cavity*(1.-.81*underBrow);
   // The leeward walls receive weak reflected sky. Their bevels remain
@@ -4244,7 +4409,28 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
     float web=smoothstep(.007,.030,ribs)*smoothstep(.018,.085,radial);
     float transmitted=exp(-1.8*(.52+.72*vein+.65*(1.-web)+.55*(mottling-.34)));
     float incidence=abs(dot(g,east));
-    skin+=wing*web*transmitted*(.20+1.05*incidence)*vec3(.238,.270,.245);
+    vec3 membrane=wing*web*transmitted*(.20+1.05*incidence)*vec3(.238,.270,.245);
+    // The web thins between the actual fingers; the bones block the sky.
+    // Its finer creases branch from the bone and run out through the rents.
+    float fall=1.103-p.y;
+    float distal=smoothstep(.080,.20,fall)*(1.-smoothstep(.39,.47,fall))
+                 *smoothstep(.385,.425,p.x);
+    float gap=slFingerGap(p.xy),fingerWidth=.013-.006*smoothstep(.12,.36,fall);
+    float bone=1.-smoothstep(.002,fingerWidth,gap);
+    float radialAngle=atan(p.x-.391,max(.003,fall));
+    float fibre=sin(radialAngle*(78.+19.*fall)+17.*fall+2.4*branch.w);
+    float weft=smoothstep(.80,.995,abs(fibre))*(.43+.57*pores.w);
+    skin*=1.-distal*(.59*bone+.22*weft);
+    membrane*=mix(1.,(.75+.28*branch.w)*(1.-.91*bone)*(1.-.54*weft),distal);
+    // Moist stretched hide still picks up the backlight between opaque
+    // fingers. Only the facets that actually turn across an open tear glint.
+    vec3 webNormal=normalize(vec3(.15,.11,1.));
+    float cutSide=smoothstep(.30,.80,1.-abs(dot(g,webNormal)));
+    float cloudy=smoothstep(.32,.69,.47*grain.w+.32*branch.w+.21*pores.w);
+    float streaked=distal*(1.-bone)*(.35+.65*cloudy)*(.62+.38*abs(fibre));
+    vec3 through=vec3(.084,.099,.092)*streaked*(.30+.70*incidence);
+    vec3 edgeWet=vec3(.18,.21,.20)*distal*cutSide*(.16+.84*max(dot(g,west),0.))*(.36+.64*cloudy);
+    skin+=membrane+through+edgeWet;
     if(p.y>1.080 && p.x<.464){
       // The cloud opening catches only the exposed curve of the horn and the
       // upper facet of its first joint as the viewing angle changes.
