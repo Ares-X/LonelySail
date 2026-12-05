@@ -5102,6 +5102,7 @@ const pearlSideLamp = [2.27,6.44,-14.06];
 const pearlDeckMaterial = 31;
 const pearlMastMaterial = 34;
 const pearlCordMaterial = 35;
+const wheelWood = {felloe:36, spoke:37};
 // Mean albedo of the tarred hemp, shared by the tubes and the filtered sailing rig.
 const pearlHemp = [.8439,.7395,.5916], pearlSheetTone = .15;
 const pearlYardZ = .34;
@@ -5110,12 +5111,43 @@ layout(location=4) in vec2 aSleeveUV;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in float aMat;
 layout(location=5) in vec2 aBatten; // junk sail: batten centre height and rake
 uniform mat4 uVP,uModel; uniform float uBillow,uLuff,uT,uRigKind,uBend,uFluke;
-uniform vec2 uReef,uApparent,uCamXZ,uCanvasMetres,uGaskets; uniform vec3 uJib;
+uniform vec2 uReef,uApparent,uCamXZ,uCanvasMetres,uGaskets,uSailSize; uniform vec3 uJib;
 uniform vec3 uSailFlow; // signed twist, convected flutter phase, flow along the chord
 uniform vec4 uGaffFoot,uGaffHead,uGaffShift;
 float leechWave(float path){
   float phase=uSailFlow.y-6.6*path;
   return .74*sin(phase)+.26*sin(2.17*phase+.8);
+}
+// Offsets from the cut of a square sail. Use this same continuous surface
+// for the silhouette and for the tangents passed to the lighting shader.
+vec2 squareDrape(vec2 uv,float span,float x,out vec2 slope){
+  float u=uv.x,v=uv.y,area=uReef.y,arc=4.*u*(1.-u),loose=1.-v;
+  float mid=sin(3.14159*v),across=(u-.5)*uSailFlow.z;
+  float belly=(.26+.74*arc)*mid+.32*arc*loose, shear=1.-.53*across;
+  float draft=.37*span*uBillow/(.34+abs(uBillow));
+  float looseEdge=mid*(.24+.76*abs(2.*u-1.))*(1.+1.1*across)+.32*loose*arc;
+  float load=draft*sqrt(area),twist=sin(uSailFlow.x)*area;
+  float depth=load*belly*shear-twist*x*mid;
+  depth+=min(.32,.072*span)*uLuff*looseEdge*leechWave(across+.48*loose);
+  depth+=(1.-area)*.105*arc*loose*sin(v*28.+u*2.);
+  // Fullness between the head lashings runs out before the sheeted clews.
+  float slack=1.-smoothstep(.08,.9,abs(uBillow)),phase=fract(uReef.x*.325);
+  float fluteRate=3.65+.85*phase-.79*v;
+  float flute=u*fluteRate+.24*sin(3.8*v+4.*phase)+.4108*v+phase;
+  float ribs=sin(6.28318*flute)+.21*sin(12.56636*flute-.7);
+  float cutDepth=min(uSailSize.x,uSailSize.y)*(uCanvasMetres.x>0.?.081:.064);
+  float amplitude=cutDepth*(.60+.40*slack)*sqrt(area),hem=mid+.32*loose;
+  depth+=amplitude*arc*hem*ribs;
+  // Differentiate the pressure belly and the large hanging folds directly.
+  // The fine edge flutter stays in the silhouette and the torn lips in aNor.
+  float arcU=4.-8.*u,midV=3.14159*cos(3.14159*v);
+  slope=load*(shear*vec2(arcU*(.74*mid+.32*loose),(.26+.74*arc)*midV-.32*arc)
+                  -vec2(.53*uSailFlow.z*belly,0.));
+  slope-=twist*vec2(uSailSize.x*mid,x*midV);
+  float ribsD=6.28318*(cos(6.28318*flute)+.42*cos(12.56636*flute-.7));
+  slope+=amplitude*(vec2(arcU*hem,arc*(midV-.32))*ribs+
+    arc*hem*ribsD*vec2(fluteRate,.912*cos(3.8*v+4.*phase)+(.52-u)*.79));
+  return vec2(.10*abs(draft)*arc*loose*area,depth);
 }
 vec3 gaffSurface(vec2 uv){
   float u=uv.x,v=uv.y,area=uReef.y,gathered=1.-area;
@@ -5186,6 +5218,12 @@ void main(){
   }
   bool canvas=aMat>.5 && aMat<1.5;
   if(aMat==${vesselMaterial.reedMat}.) vUV=aCol.xy;
+  // Felloe grain follows the ring. The grain of each turned handle runs out along its spoke.
+  if(aMat==${wheelWood.felloe}.) vUV=vec2(aPos.x+.63*aPos.y,length(aPos.xy)+.58*aPos.z);
+  if(aMat==${wheelWood.spoke}.){
+    float a=floor(atan(aPos.x,aPos.y)/.78539816+.5)*.78539816;
+    vUV=vec2(dot(aPos.xy,vec2(sin(a),cos(a))),dot(aPos.xy,vec2(cos(a),-sin(a)))+.65*aPos.z);
+  }
   if(aMat==${vesselMaterial.cabinPane}.) vUV=aPos.xy;
   // Sail vertices carry the chord and hoist fractions. Bamboo battens move with
   // the hard sail; the booms and square yards keep their section when reefed.
@@ -5249,26 +5287,16 @@ void main(){
         // The head and clews are tied down. The loose leeches and middle of a
         // broad square course can bow much farther than those of a narrow topsail.
         float loose=1.-v;
-        float mid=sin(3.14159*v), across=(u-.5)*uSailFlow.z;
-        float belly=((.26+.74*arc)*mid+.32*arc*loose)*(1.-.53*across);
-        float draft=.37*aCol.z*uBillow/(.34+abs(uBillow));
-        // Oblique flow moves the draft towards the incident edge. It can
-        // shake the opposite leech, but never the yard or a sheeted clew.
-        float looseEdge=mid*(.24+.76*abs(2.*u-1.))*(1.+1.1*across)+.32*loose*arc;
-        p.z+=draft*belly*sqrt(area)-sin(uSailFlow.x)*aPos.x*mid*area;
-        p.z+=min(.32,.072*aCol.z)*uLuff*looseEdge*leechWave(across+.48*loose);
-        p.y+=.10*abs(draft)*arc*loose*area;
-        p.z+=gather*.105*arc*loose*sin(v*28.+u*2.);
+        vec2 depthSlope;
+        p.yz+=squareDrape(vec2(u,v),aCol.z,aPos.x,depthSlope);
+        // The normal of the cut includes scallops, raised lips and the original
+        // wrinkles. Add the wind deformation's two tangents before interpolation.
+        if(area>.88 && abs(aNor.z)>.04){
+          vec2 size=max(vec2(.01),uSailSize*vec2(1.,hoist));
+          n=normalize(vec3(aNor.xy/aNor.z-depthSlope/size,1.));
+        }
         if(uCanvasMetres.x>0.){
-          // The loose depth between head lashings draws out into the belly.
-          // Wind takes up the broad folds first. The head and both clews stay pinned.
-          float slack=1.-smoothstep(.08,.9,abs(uBillow));
           float phase=fract(uReef.x*.325);
-          float flute=u*(3.65+.85*phase)+.24*sin(3.8*v+4.*phase)+(.52-u)*v*.79+phase;
-          float hem=sin(3.14159*v)+.32*loose;
-          float ribs=sin(6.28318*flute)+.21*sin(12.56636*flute-.7);
-          float clothDepth=min(uCanvasMetres.x,uCanvasMetres.y)*.081;
-          p.z+=clothDepth*arc*hem*ribs*(.60+.40*slack)*sqrt(area);
           if(gather>.0001){
             // Bring part of the original cloth up to the head. It pleats
             // under the yard in scallops between the tied rope gaskets.
@@ -5308,6 +5336,13 @@ void main(){
         // A batten stays straight while the short cloth panels form deeper pockets.
         float pocket=uRigKind==3.?1.55:.76;
         float flex=freedom*(uBillow*pocket*draft+flutter);
+        if(uRigKind==3.){
+          // Each batten takes the load along its full span. Only the canvas
+          // between spars can pocket; pressure reverses when the sail gybes.
+          float bay=fract(v*6.);
+          float round=sin(3.14159*bay)*(1.18-.36*bay);
+          flex+=.047*uSailSize.y*uBillow*arc*round;
+        }
         if(uRigKind==1. && uCanvasMetres.x>0.){
           // Bias folds radiate from the free clew of the triangular sail.
           // They fade into the head and the fixed stay as the sheet comes in.
@@ -5346,7 +5381,7 @@ void main(){
     p.y+=uBend*zt*zt*.035+uFluke*smoothstep(4.,7.6,-p.z)*(-p.z-4.)*.35;
   }
   vec4 w=uModel*vec4(p,1.);
-  vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=uRigKind==4. && aMat==16.?15.:aMat;
+  vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=(uRigKind==4. && aMat==16.) || aMat==${wheelWood.spoke}. || aMat==${wheelWood.felloe}. ? 15. : aMat;
   if(aMat==${vesselMaterial.boltRope}.) vM=2.;
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*w;
@@ -5410,7 +5445,7 @@ const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT
 in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
 uniform vec4 uBolt,uSecondLamp;
-uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
+uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres,uReef,uSailSize;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
 // Signed distance in cloth coordinates to an off-square piece of sailcloth.
@@ -5440,7 +5475,12 @@ vec3 lampRadiance(vec3 delta,float power,vec3 N,vec3 V,vec3 alb,float gloss,floa
 void main(){
   if(uReflectionPass>.5 && vW.y<0.) discard;
   vec3 N=normalize(vN);
-  if((vM>.5&&vM<1.5 && uRigKind!=5.) || vM==14.) N=normalize(cross(dFdx(vW),dFdy(vW)));
+  if((vM>.5&&vM<1.5 && uRigKind!=5.) || vM==14.){
+    vec3 face=normalize(cross(dFdx(vW),dFdy(vW)));
+    // At the yard the gathered bundle can turn back on itself. Keep those
+    // deep folds, then blend into the rounded belly as the sail is set.
+    N=uRigKind==2. ? normalize(mix(face,faceforward(N,-face,N),smoothstep(.88,.98,uReef.y))) : face;
+  }
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
   float vaultShade=0.; vec2 vaultLight=vec2(1.);
@@ -5454,18 +5494,32 @@ void main(){
     float hand=stoneHash(floor(panel)+7.2), wear=stoneNoise(loom*3.5+2.*hand);
     vec2 edge=abs(fract(panel+.5)-.5);
     float lap=1.-smoothstep(.004,.016+clamp(max(fwidth(panel.x),fwidth(panel.y)),0.,.038),min(edge.x,edge.y));
-    vec2 reed=(loom+vec2(.009*sin(loom.y*7.+hand*8.),.013*sin(loom.x*5.+wear)))*vec2(25.,29.);
+    // The strips in a plaited mat cross on the bias. Their cut ends stop at
+    // the sewn edge; successive pieces need not share exactly the same grain.
+    float angle=.68+.24*(hand-.5), ca=cos(angle), sa=sin(angle);
+    vec2 bias=mat2(ca,-sa,sa,ca)*loom;
+    vec2 reed=(bias+vec2(.009*sin(bias.y*7.+hand*8.),.013*sin(bias.x*5.+wear)))*vec2(25.,29.);
     vec2 visible=1.-smoothstep(vec2(.18),vec2(.66),fwidth(reed));
-    vec2 relief=cos(reed*6.28318)*visible;
+    vec2 plait=cos(reed*6.28318)*visible;
     float over=mod(floor(reed.x)+floor(reed.y),2.);
-    float crossing=mix(relief.x,relief.y,over), split=stoneNoise(loom*vec2(58.,15.));
+    float crossing=mix(plait.x,plait.y,over), split=stoneNoise(loom*vec2(58.,15.));
     float band=stoneHash(vec2(floor(reed.x),floor(panel.y)))-.5;
     float reefWear=stoneNoise(loom*vec2(3.3,6.2)+.78*wear);
     float foxing=stoneNoise(loom*vec2(1.9,3.7)+2.*reefWear);
     float fibre=.30+.15*hand+.39*reefWear+.30*foxing+.22*crossing+.19*band*visible.x+.16*(split-.5);
     alb=uCanvasColor*fibre*mix(1.,.76,lap);
     alb=mix(alb,alb*vec3(1.18,1.11,.81),wear*.39);
-    gloss=4.; specK=.017; trans=(.29+.38*wear+.10*split)*(1.-.5*lap)*(1.-.46*uWet);
+    // The top mat covers the cut ends of the one below. Light picks up
+    // its folded lip and the diagonal plait before dying in the overlap.
+    float alongLap=fract(panel.y);
+    float hem=1.-smoothstep(.018,.045,min(vC.x,1.-vC.x)*vC.y);
+    float overlap=1.-smoothstep(.018,.085,alongLap);
+    float binding=1.-smoothstep(.008,.022+min(fwidth(panel.y),.035),abs(alongLap-.048));
+    float whip=.5+.5*cos(85.*loom.x+vC.y*15.);
+    alb*=1.-.18*overlap-.15*hem;
+    alb+=uCanvasColor*.16*binding*whip*(1.-smoothstep(.025,.065,fwidth(loom.x)));
+    relief=.014*overlap+.012*hem+.0018*crossing;
+    gloss=4.; specK=.012; trans=(.29+.38*wear+.10*split)*(1.-.5*lap)*(1.-.61*overlap)*(1.-.55*hem)*(1.-.46*uWet);
   } else if(vM>.5 && vM<1.5 && uCanvasMetres.x>0.){
     // Measured in the unreefed cloth: bolt widths, selvedges and sailmaker's
     // stitches keep their size from the lower courses to the topgallants.
@@ -5540,10 +5594,11 @@ void main(){
     // Canvas is cut from long bolts. Only the overlapped, double-stitched
     // selvedges interrupt a width of fabric, with no transverse tile pattern.
     float strips=uv.x*(4.1+.75*uv.y)-.42*uv.y+.025*(age-.5);
+    if(uRigKind==3.) strips+=.38*mod(floor(uv.y*6.),2.);
     float seamDist=abs(fract(strips+.5)-.5);
     float lap=1.-smoothstep(.015,.047+fwidth(strips),seamDist);
     lap*=1.-smoothstep(.045,.20,fwidth(strips));
-    float stripTone=stoneHash(vec2(floor(strips+.5),uClothSeed));
+    float stripTone=stoneHash(vec2(floor(strips),uClothSeed));
     // A hand-sewn tear: a wandering cut tapers away at both ends and
     // crosses the original weave. Worn fibres show through beside the seam.
     vec2 m=uv-vec2(.48+.22*(stoneHash(seed)-.5),.37+.24*(stoneHash(seed+2.)-.5));
@@ -5554,18 +5609,33 @@ void main(){
       smoothstep(.18,.73,cos(m.x*440.+tearLine*220.));
     float faded=smoothstep(.40,.77,.47*age+.32*mottling+.21*wick);
     float footStain=(1.-smoothstep(.01,.42,uv.y))*(.32+.68*wick);
-    float grime=smoothstep(.47,.76,.43*(1.-age)+.34*mottling+.23*wick)*(.49+.51*bloom);
+    // Salt and dirt wick along warp threads and accumulate in the sheltered
+    // folded edges. Away from a join the flax keeps a more even body colour.
+    float seamDirt=1.-smoothstep(.02,.38,seamDist);
+    float grime=smoothstep(.45,.81,.15*(1.-age)+.26*mottling+.59*wick)*
+      (.41+.36*bloom)*(.42+.45*seamDirt+.26*footStain);
     float ply=max(hem,lap*.75);
-    alb=uCanvasColor*(.66+.42*faded+.058*stripTone-.36*grime-.24*footStain);
+    // Different bolts have slightly different flax and bleaching histories.
+    // Keep each change of tone on the sewn join, and keep stains near the foot.
+    alb=uCanvasColor*(.69+.28*faded+.20*(stripTone-.32)-.24*grime-.26*footStain);
     alb=mix(alb,alb*vec3(.64,.54,.41),grime*.54+footStain*.34);
     alb*=1.-.13*ply-.46*mend; alb+=vec3(.052,.040,.025)*twine;
+    // Two rows of handwork straddle each overlapped selvedge. Thread size
+    // stays in metres, while its contrast disappears below a screen pixel.
+    vec2 lengthwise=uv*uSailSize;
+    float seamM=seamDist*uSailSize.x/4.45;
+    float thread=1.-smoothstep(.0015,.0045+.45*fwidth(seamM),abs(seamM-.017));
+    float stitchPhase=(lengthwise.y+.33*lengthwise.x)/.039;
+    thread*= (.55+.45*cos(6.28318*stitchPhase))*(1.-smoothstep(.29,.88,fwidth(stitchPhase)));
+    alb+=uCanvasColor*thread*.22;
     // Slubs disappear below pixel scale. Thin bleached areas transmit more
     // light; the rolled hem, doubled seams and damp foot stay dense in silhouette.
     vec2 weave=uv*vec2(177.,213.)+vec2(.31*mottling,.34*wick);
     vec2 resolved=1.-smoothstep(vec2(.17),vec2(.65),fwidth(weave));
     alb*=1.+.028*dot(resolved,cos(weave*6.28318));
     gloss=3.5; specK=.016;
-    trans=(.15+.52*faded)*(1.-.67*ply)*(1.-.60*grime)*(1.-.58*footStain)*(1.-.50*uWet);
+    trans=(.23+.33*faded+.05*stripTone)*(1.-.67*ply)*(1.-.60*grime)*(1.-.58*footStain)*(1.-.50*uWet);
+    float repairLip=0.;
     if(uRigKind==5.){
       // The old main has been mended with separate pieces of heavier cloth.
       // Patches interrupt the bolt seams and pass less light than their surround.
@@ -5578,17 +5648,53 @@ void main(){
       float rim=1.-smoothstep(.001,.004+aa,abs(edge+.005));
       float stitches=.5+.5*cos((uv.x+uv.y)*513.);
       stitches=mix(stitches,.5,smoothstep(.09,.42,fwidth((uv.x+uv.y)*81.65)));
-      vec3 replacement=uCanvasColor*vec3(.64,.604,.519)*(.91+.19*wick);
+      // Mending canvas is cut on a different grain. A little of the original
+      // seam shows through the single cloth; the turned rim is two plies thick.
+      vec2 bias=mat2(.93,-.37,.37,.93)*lengthwise;
+      float repairYarn=stoneNoise(bias*vec2(31.,5.)+seed);
+      vec3 replacement=uCanvasColor*vec3(.69,.655,.59)*(.88+.24*repairYarn+.08*wick);
+      repairLip=.009*repairMask+.006*rim;
+      replacement*=1.-.09*lap;
       alb=mix(alb,replacement,repairMask)*(1.-rim*.26);
       alb+=uCanvasColor*(.095*rim*stitches);
-      trans*=1.-repairMask*.73;
+      trans*=1.-repairMask*.67;
       // Cross joins end at the next bolt. They leave a fine seam at height,
       // while the heavier selvages still read from the following camera.
-      float join=abs(fract(uv.y*2.85+.51*floor(strips+.5)+.032*age)-.5);
+      float join=abs(fract(uv.y*2.85+.51*floor(strips)+.032*age)-.5);
       float crossLap=(1.-smoothstep(.003,.010+fwidth(join),join))*(1.-smoothstep(.03,.11,fwidth(join)));
       alb*=1.-.23*lap-.19*crossLap;
       trans*=1.-.35*crossLap;
+      // The two reef bands follow the rows of real nettles on the main.
+      float level=uv.y+.035*uv.x;
+      float toBand=min(abs(level-.24),abs(level-.46));
+      float band=1.-smoothstep(.009,.014+fwidth(level),toBand);
+      float reefEye=length(vec2((fract(uv.x*6.+.5)-.5)/6.,toBand)*uSailSize);
+      float eyeTab=(1.-smoothstep(.048,.063,reefEye))*smoothstep(.03,.08,min(uv.x,1.-uv.x));
+      alb*=1.-band*(.12+.12*wick)-.18*eyeTab; trans*=1.-.46*band-.24*eyeTab;
     }
+    if(uRigKind==3.){
+      // Tanbark is sheltered under the sewn batten pockets. Their outer folds
+      // and the thread that fixes them follow the six individual sail bays.
+      float toSpar=abs(fract(uv.y*6.+.5)-.5)*uSailSize.y/6.;
+      float sleeve=1.-smoothstep(.045,.083,toSpar);
+      alb=mix(alb,alb*vec3(.72,.60,.50),sleeve);
+      trans*=1.-.66*sleeve;
+    }
+    // Corner doublings spread the pull of the sheet and halyard. Each
+    // smaller triangle laps the one below, with whipped thread at the edge.
+    float corner=min(uv.x,1.-uv.x)*(uv.y>.54?1.28:1.);
+    float diagonal=corner+min(uv.y,1.-uv.y)*.87;
+    float aa=max(.001,fwidth(diagonal));
+    float layers=1.-smoothstep(.135-aa,.135+aa,diagonal);
+    layers+=1.-smoothstep(.074-aa,.074+aa,diagonal);
+    float welt=1.-smoothstep(.001,.003+aa,min(abs(diagonal-.129),abs(diagonal-.068)));
+    alb*=1.-.10*layers+.060*welt;
+    trans*=1.-.32*layers;
+    // The folded selvedge and the draw of the stitching cast a very shallow
+    // shadow in raking light; the centre of a width of flax stays smooth.
+    float shoulder=.010*(1.-smoothstep(.012,.055,seamDist));
+    float pucker=.013*exp(-seamDist*11.)*sin(uv.y*31.+sin(uv.y*7.+uClothSeed)+floor(strips)*.44);
+    relief=(shoulder+pucker+repairLip)*(1.-smoothstep(.035,.17,fwidth(strips)));
   } else if(vM==${vesselMaterial.forgedIron}.){
     float scale=stoneNoise(vUV*8.3), pitting=stoneNoise(vUV*64.+scale*2.);
     float rust=smoothstep(.49,.79,.69*scale+.31*pitting);
@@ -5704,24 +5810,35 @@ void main(){
     float latewood=smoothstep(.44,.95,cos(6.283*sweep))*resolved;
     alb*=(.67+.44*grain+.19*pores+.048*lines*fibres-.25*knot-.16*latewood)*(1.-.45*wet);
     relief=(.00078*latewood+.0015*grain+.00041*pores)*resolved;
+    if(vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.){
+      // The drawknife leaves overlapping shallow scoops. Salt first picks
+      // out their exposed lips, while deeper runnels darken under a wash.
+      vec2 tool=vec2(vUV.x*3.8+.56*bend,vUV.y*14.+1.6*bend+.6*grain);
+      float hollow=stoneNoise(tool);
+      float lip=smoothstep(.50,.70,hollow)*(1.-smoothstep(.70,.82,hollow));
+      float reach=1.-smoothstep(.22,.68,max(fwidth(tool.x),fwidth(tool.y)));
+      float wear=lip*reach*smoothstep(.32,.73,salt)*(.93-.76*wet);
+      alb=mix(alb,vec3(.235,.178,.126)*(.71+.40*grain),.40*wear);
+      relief+=reach*(.0014*lip-.0037*hollow);
+    }
     timberFilm=max(.62*wet,uWet*(.20+.48*pores+.14*grain));
     gloss=mix(10.,67.,wet);
     specK=mix(.039,.27,wet);
   } else if(vM==${vesselMaterial.reedMat}.){
-    // Split reeds pass over and under the longitudinal warp in pairs.
-    // The woven surface rolls around the bamboo hoops without a UV seam.
-    vec2 cell=vUV*vec2(15.,23.);
-    vec2 ij=floor(cell), grain=fract(cell)-.5;
-    float warp=mod(ij.x+floor(ij.y*.5),2.);
-    vec2 ribs=max(vec2(0.),1.-4.*grain*grain);
-    float relief=mix(ribs.x,ribs.y,warp);
-    vec2 span=fwidth(cell);
-    float visible=1.-smoothstep(.25,1.10,max(span.x,span.y));
-    float straw=mix(stoneHash(vec2(ij.x,0.)),stoneHash(vec2(0.,ij.y)),warp);
-    float aged=stoneNoise(vUV*vec2(1.8,3.1))*.61+stoneNoise(vUV*vec2(5.4,1.65))*.39;
-    alb=mix(vec3(.100,.061,.025),vec3(.262,.176,.080),aged);
-    alb*=mix(.91,.59+.42*relief+.20*straw,visible);
-    gloss=8.; specK=.021;
+    // Two-over, two-under split bamboo. The reed lifts over its neighbour,
+    // with finer longitudinal grain across each broad polished face.
+    vec2 loom=vUV+.004*vec2(sin(vUV.y*9.),sin(vUV.x*11.));
+    vec2 cell=loom*vec2(32.,38.), ij=floor(cell), rib=2.*abs(fract(cell)-.5);
+    float pick=step(2.,mod(ij.x+ij.y,4.));
+    float crown=mix(1.-pow(rib.x,3.),1.-pow(rib.y,3.),pick);
+    float visible=1.-smoothstep(.20,.76,max(fwidth(cell.x),fwidth(cell.y)));
+    float strand=mix(stoneHash(vec2(ij.x,2.)),stoneHash(vec2(5.,ij.y)),pick);
+    float aged=stoneNoise(loom*vec2(2.4,3.3))*.61+stoneNoise(loom*vec2(6.1,2.2))*.39;
+    float grain=mix(sin(cell.x*16.+cell.y*.32),sin(cell.y*15.+cell.x*.28),pick);
+    float fibre=grain*(1.-smoothstep(.08,.32,max(fwidth(cell.x),fwidth(cell.y))));
+    alb=mix(vec3(.105,.060,.026),vec3(.337,.240,.127),aged+.18*vC.z);
+    alb*=1.+visible*(.31*(crown-.68)+.23*(strand-.5))+.045*fibre;
+    relief=.0015*(crown-.68)*visible; gloss=10.;specK=.038;
   } else if(vM==${vesselMaterial.skin}.){ // weathered hands and face
     float shade=stoneNoise(vUV*vec2(118.,95.))*.55+stoneNoise(vUV*43.)*.45;
     alb*=.88+.18*shade; gloss=13.; specK=.019;
@@ -5902,7 +6019,7 @@ void main(){
     gloss=mix(5.,39.,tide); specK=mix(.014,.095,tide);
   } else if(vM>6.5){ gloss=4.; specK=.02; }
   // Convert the fibre or timber relief in metres into a geometric normal.
-  if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}.){
+  if((vM==1. && uCanvasMetres.x==0.) || vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.reedMat}.){
     vec3 dx=dFdx(vW),dy=dFdy(vW),across=cross(dy,N),along=cross(N,dx);
     float det=dot(dx,across);
     vec3 slope=dFdx(relief)*across+dFdy(relief)*along;
@@ -7532,6 +7649,29 @@ class MeshBuilder {
       }
     }
   }
+  cord(points, radius, tone, sides=6) {
+    // Transport one cross-section along the rope so bends share vertices and yarn phase.
+    let lastRing, lastAxis, turns=0;
+    const delta=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+    for(let i=0;i<points.length;i++){
+      const p=points[i], before=points[Math.max(0,i-1)], after=points[Math.min(points.length-1,i+1)];
+      const tangent=norm3(delta(after,before));
+      const seed=lastAxis || (Math.abs(tangent[1])<.9?[0,1,0]:[1,0,0]);
+      const axis=norm3(delta(seed,scale3(tangent,dot3(seed,tangent)))), across=cross3(tangent,axis);
+      const ring=[];
+      turns+=Math.hypot(...delta(p,before))/(4*radius);
+      for(let k=0;k<=sides;k++){
+        const a=TAU*k/sides, n=add3(scale3(axis,Math.cos(a)),scale3(across,Math.sin(a)));
+        ring.push({p:add3(p,scale3(n,radius)),n,uv:[k/sides,turns,tone]});
+      }
+      if(lastRing) for(let k=0;k<sides;k++){
+        const a=lastRing[k],b=lastRing[k+1],c=ring[k+1],d=ring[k];
+        this.tri(a.p,b.p,c.p,[a.uv,b.uv,c.uv],pearlCordMaterial,[a.n,b.n,c.n]);
+        this.tri(a.p,c.p,d.p,[a.uv,c.uv,d.uv],pearlCordMaterial,[a.n,c.n,d.n]);
+      }
+      lastRing=ring; lastAxis=axis;
+    }
+  }
   stay(...segment) {
     (this.stays ||= []).push(segment);
   }
@@ -7596,7 +7736,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
   }
   const tarred = palette.tarred, sideWood = tarred ? vesselMaterial.tarredPlank : vesselMaterial.planking;
   const endWood = tarred ? vesselMaterial.tarredTransom : vesselMaterial.transom;
-  const face = tarred ? [0,.055,.48,.945,1] : [0,.5,1];
+  const easedFace = tarred ? [0,.055,.48,.945,1] : [0,.09,.92,1];
   const crown = (z,s,f) => .024*Math.sin(Math.PI*f)*smooth(0,.22,s)*smooth(0,.82,ship.length/2-Math.abs(z));
   const stain = [.044,.042,.036];
   // Each board has its own face. The lower edge of a clinker plank stands
@@ -7604,21 +7744,39 @@ function addFleetHull(B, ship, centerX, palette, battery) {
   const levels = [0,.19,.32,.44,.55,.64,.72,.80,.873,.94,1];
   const lapAt = (z, band) => fishing && band ? .026 * Math.min(1, (ship.length/2-z)*1.9) : 0;
   for (const side of [-1,1]) {
+    if (ship.hullOffset) {
+      // The canoe bottom is hewn from a trunk. Carry its grain through the
+      // whole turn of the bilge up to the separate sewn-on washstrake.
+      const rows=stationsZ.map(z=>levels.map(s=>section(z,s,side)));
+      const colors=rows.map(row=>row.map(p=>mix3(palette.bottom,palette.side,smooth(-.26,.18,p[1]/ship.depth))));
+      B.grid(rows,colors,sideWood,side>0);
+      continue;
+    }
     for(let band=0;band<levels.length-1;band++){
       const low=levels[band],high=levels[band+1], rows=[], colors=[];
+      const face=tarred || band>=4 ? easedFace : [0,.5,1];
+      // Clinker has an overhanging land; carvel has two eased arrises
+      // either side of the caulking. Both lose their moulding in the stem.
+      const mould=(z,f)=>{
+        const s=lerp(low,high,f);
+        if(tarred) return crown(z,s,f);
+        const shoulder=Math.min(1,f/.09,(1-f)/.08);
+        const eased=.009*ship.depth*shoulder*smooth(0,.32,s)*smooth(0,.34,ship.length/2-z);
+        return lapAt(z,band)*(1-f)+eased;
+      };
       const timber=mix3(palette.sideAlt,palette.side,.5+.37*Math.sin(band*8.84+side*1.6));
       // A staggered scarf between board ends accommodates the hull's changing girth.
       const joint=11+(band*11+(side+1)*3)%24;
       const pierced=battery && low>=battery.sill && high<=battery.head;
       for(let i=0;i<stationsZ.length;i++){
-        const z=stationsZ[i], lap=lapAt(z,band);
+        const z=stationsZ[i];
         const plank=[], tint=[];
         for(const f of face){
           const level=lerp(low,high,f);
-          const pos=section(z,level,side,tarred ? crown(z,level,f) : lap*(1-f));
+          const pos=section(z,level,side,mould(z,f));
           const wetWood=mix3(palette.bottom,timber,smooth(-.30,.17,pos[1]/ship.depth));
           plank.push(pos);
-          const bevel=tarred && (f===0 || f===1) ? .42 : 1;
+          const bevel=f===0 || f===1 ? (tarred ? .42 : band>=4 ? .56 : 1) : 1;
           tint.push(scale3(wetWood,bevel*(i<=joint?.91:1.065)*(.94+.06*f)));
         }
         rows.push(plank); colors.push(tint);
@@ -7647,27 +7805,87 @@ function addFleetHull(B, ship, centerX, palette, battery) {
             }
           }
         }
-        if(fishing && band>=4 && i===joint){
-          const seamPoint=(s,d)=>{
-            const f=(s-low)/(high-low), at=z+.16*(f-.5)+d;
-            return section(at,s,side,lapAt(at,band)*(1-f)+.002);
+        if(!tarred && band>=4 && i===joint){
+          const width=.008*ship.depth, rake=(fishing?.16:.072)*ship.depth;
+          const at=(dz,f)=>{
+            const zz=z+dz+rake*(f-.5);
+            return section(zz,lerp(low,high,f),side,mould(zz,f)+.002);
           };
-          B.quad(seamPoint(low,0),seamPoint(low,.011),seamPoint(high,.011),seamPoint(high,0),stain,vesselMaterial.planking);
+          for(let j=1;j<face.length;j++){
+            const a=face[j-1], b=face[j];
+            B.quad(at(-width/2,a),at(width/2,a),at(width/2,b),at(-width/2,b),stain,0);
+          }
+          for(const [d,f] of [[-.055,.34],[.055,.68]]){
+            const plug=scale3(timber,fishing?.40:1.19);
+            const ring=k=>at(ship.depth*(d+.012*Math.cos(k*TAU/6)),f+.065*Math.sin(k*TAU/6));
+            for(let k=0;k<6;k++) B.tri(at(d*ship.depth,f),ring(k),ring(k+1),plug,sideWood);
+          }
         }
       }
       if(pierced){
         for(const [a,b] of solidRuns) B.grid(rows.slice(a,b),colors.slice(a,b),sideWood,side>0);
       } else B.grid(rows,colors,sideWood,side>0);
     }
+    if(fishing || ship.id==='junk'){
+      // A replaceable rubbing strake stands off the working side below the
+      // gunwale. Dock contact polishes the rounded nose, mostly amidships.
+      const rows=[], colors=[], level=fishing?.922:.865;
+      const bead=[[0,0],[.18,.57],[.50,1],[.84,.80],[1,.16]];
+      for(const z of stationsZ){
+        const run=z*2/ship.length;
+        const fair=smooth(0,.32,1-run)*(.86+.14*(1-run*run));
+        const rubbed=(1-run*run)*smooth(-.35,.66,.58*Math.sin(z*1.7+side)+.42*Math.cos(z*.83-side));
+        const stock=mix3(palette.sideAlt,palette.side,z<.16*ship.length?.30:.78);
+        rows.push(bead.map(([f,r])=>section(z,level+(f-.5)*.026,side,fair*ship.depth*(.014+.032*r))));
+        colors.push(bead.map(([f,r])=>mix3(scale3(stock,.54+.18*f),[.26,.190,.127],r*r*(.14+.57*rubbed))));
+      }
+      B.grid(rows,colors,sideWood,side>0);
+    }
   }
-  // The transom is faced with transverse boards. Their edges, end grain and
-  // shallow caulking channels remain visible between the rudder straps.
-  for(let k=0;k<9;k++){
-    const a=k/9, b=(k+1)/9, joint=a+.012;
-    const point=(s,side,out=0)=>{const p=section(stern,s,side);p[2]-=out;return p;};
-    const col=mix3(palette.bottom,palette.side,.22+.68*a);
-    B.quad(point(a,1),point(a,-1),point(joint,-1),point(joint,1),stain,endWood);
-    B.quad(point(joint,1),point(joint,-1),point(b,-1),point(b,1),scale3(col,k%3===1?1.12:.96),endWood);
+  // Bevelled transom boards between the exposed ends of the side planks.
+  // A shallow camber rolls the light across the stern while the rudder
+  // hardware retains its original clearance along the centreline.
+  if (!ship.hullOffset) {
+    const faceAt=(s,x,proud)=>{
+      const p=section(stern,s,x<0?-1:1);
+      p[0]=lerp(centerX,p[0],Math.abs(x));
+      p[2]-=proud+.014*ship.depth*(1-x*x)*Math.sin(Math.PI*s);
+      return p;
+    };
+    const across=[-1,-.5,0,.5,1], edge=.013*ship.depth;
+    for(let k=0;k<9;k++){
+      const board=mix3(palette.bottom,palette.side,.22+.68*k/9);
+      const stock=scale3(board,1+.12*Math.sin(3.8*k+.46));
+      const slice=(f,x,depth)=>faceAt((k+f)/9,x,depth);
+      // The upper arris catches skylight; the recessed lower land is dark.
+      const face=[[0,0],[.065,0],[.15,edge],[.89,edge],[1,0]];
+      for(let j=1;j<face.length;j++){
+        const [a,lo]=face[j-1],[b,hi]=face[j];
+        const tint=j===1?scale3(stain,.80):j===2?scale3(stock,.69):stock;
+        for(let i=1;i<across.length;i++){
+          const x=across[i-1],next=across[i];
+          B.quad(slice(a,next,lo),slice(a,x,lo),slice(b,x,hi),slice(b,next,hi),tint,endWood);
+        }
+      }
+    }
+    // At each quarter the after ends of the side strakes show their cut
+    // thickness, with a pitch line where they seat against the transom.
+    for(const side of [-1,1]) for(let band=3;band<levels.length-1;band++){
+      const end=(f,inset,depth)=>{
+        const p=section(stern,lerp(levels[band],levels[band+1],f),side,lapAt(stern,band)*(1-f));
+        p[0]-=side*inset; p[2]-=depth;
+        return p;
+      };
+      const t=.032*ship.depth, proud=edge+.006;
+      const stock=scale3(mix3(palette.side,palette.sideAlt,.5+.36*Math.sin(band*4.3)),1.31);
+      B.quad(end(0,0,0),end(0,0,proud),end(.96,0,proud),end(.96,0,0),stock,sideWood);
+      B.quad(end(.03,0,proud),end(.03,t,proud),end(.96,t,proud),end(.96,0,proud),stock,endWood);
+      B.quad(end(.03,t,proud),end(.03,t+.005,0),end(.96,t+.005,0),end(.96,t,proud),stain,0);
+    }
+  } else {
+    // The carved counter closes the after end of each canoe.
+    for(let j=0;j<levels.length-1;j++) B.quad(section(stern,levels[j],1),section(stern,levels[j],-1),
+      section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,endWood);
   }
   const deckPoint=(z,f)=>[centerX+f*fleetHalfBeam(ship,z)*.985,fleetDeck(ship,z)-.015,z];
   const cockpitStart=-3.30, cockpitEnd=-.44;
@@ -7751,17 +7969,23 @@ function addPennant(mesh, z, top, length, height, color, notch) {
 }
 function buildShipsWheel(oak, brass) {
   const wheel = new MeshBuilder();
-  const rim = [], finish = [];
-  for (let i = 0; i <= 64; i++) {
-    const a = TAU * i / 64, profile = [], colors = [];
-    for (let j = 0; j <= 10; j++) {
-      const b = TAU*j/10, r = .47+.045*Math.cos(b);
-      profile.push([Math.sin(a)*r, Math.cos(a)*r, .048*Math.sin(b)]);
-      colors.push(oak);
+  // Eight felloe pieces, each with a scarf and rounded, hand-worn arrises.
+  const profile=[[.426,-.026],[.437,-.043],[.449,-.049],[.495,-.049],[.508,-.037],
+    [.516,-.019],[.516,.022],[.499,.047],[.444,.047],[.427,.031],[.426,-.026]];
+  for (let piece=0;piece<8;piece++) {
+    const rim=[], finish=[];
+    for (const t of [0,.022,.20,.40,.60,.80,.978,1]) {
+      const row=[], tones=[];
+      for (const [r,z] of profile) {
+        const a=(piece+t)*TAU/8+.29+(r-.47)*1.6;
+        row.push([r*Math.sin(a),r*Math.cos(a),z]);
+        const joint=t===0 || t===1, rubbed=r>.495 || z<-.04;
+        tones.push(scale3(oak,(joint?.60:rubbed?1.19:1)*(.77+.07*Math.sin(piece*2.6))));
+      }
+      rim.push(row); finish.push(tones);
     }
-    rim.push(profile); finish.push(colors);
+    wheel.grid(rim,finish,wheelWood.felloe,false);
   }
-  wheel.grid(rim,finish,15,false);
   const grip = (angle,r) => [Math.sin(angle)*r,Math.cos(angle)*r,0];
   const turns = [[.065,.035],[.31,.025],[.42,.043],[.51,.035],[.54,.027],[.59,.045],[.63,.044],[.655,.030],[.662,.014]];
   for (let i = 0; i < 8; i++) {
@@ -7769,12 +7993,50 @@ function buildShipsWheel(oak, brass) {
     for (let j = 1; j < turns.length; j++) {
       const [r0,w0] = turns[j-1], [r1,w1] = turns[j];
       const band = i === 0 && j >= 6;
-      wheel.cyl(grip(a,r0),grip(a,r1),w0,w1,12,band ? brass : oak,band ? 2 : 15,j===turns.length-1);
+      wheel.cyl(grip(a,r0),grip(a,r1),w0,w1,12,band ? brass : oak,band ? 2 : wheelWood.spoke,j===turns.length-1);
     }
   }
-  wheel.cyl([0,0,-.071],[0,0,.072],.122,.122,24,brass,2,true);
-  wheel.cyl([0,0,-.096],[0,0,-.071],.093,.122,24,brass,2,true);
+  // The iron spindle passes through a timber nave and turns the barrel ahead of it.
+  wheel.cyl([0,0,-.095],[0,0,.082],.103,.133,16,oak,15,true);
+  wheel.cyl([0,0,-.074],[0,0,-.049],.113,.117,16,brass,2,true);
+  wheel.cyl([0,0,-.107],[0,0,-.095],.043,.047,8,brass,2,true);
+  wheel.cyl([0,0,.075],[0,0,.545],.048,.048,12,brass,2,true);
+  wheel.cyl([0,0,.177],[0,0,.407],.115,.115,18,oak,15,true);
+  for (const z of [.169,.404]) wheel.cyl([0,0,z],[0,0,z+.012],.133,.133,18,oak,15,true);
   return wheel.build();
+}
+
+function addWheelBitts(B, hub, deckY, oak, bronze) {
+  const [x,y,z]=hub;
+  const foot=deckY-y, at=(side,h,d)=>[x+side,y+h,z+d];
+  const iron=[.076,.069,.054], ropeTone=.156;
+  B.box(x-.193,deckY,z+.065,x+.193,deckY+.044,z+.54,oak,15);
+  // Bearing cheeks stand clear of the turns of rope between them.
+  for (const d of [.116,.469]) {
+    const levels=[[foot+.04,.151],[foot+.115,.151],[-.22,.079],[-.088,.090],[.02,.076],[.065,.038]];
+    for (let i=1;i<levels.length;i++) {
+      const [a,wa]=levels[i-1], [b,wb]=levels[i];
+      for (const face of [-.032,.032])
+        B.quad(at(-wa,a,d+face),at(wa,a,d+face),at(wb,b,d+face),at(-wb,b,d+face),oak,15);
+      for (const side of [-1,1])
+        B.quad(at(wa*side,a,d-.032),at(wa*side,a,d+.032),at(wb*side,b,d+.032),at(wb*side,b,d-.032),oak,15);
+    }
+    B.quad(at(-.038,.065,d-.032),at(.038,.065,d-.032),at(.038,.065,d+.032),at(-.038,.065,d+.032),oak,15);
+    B.cyl(at(0,0,d-.038),at(0,0,d+.038),.061,.061,14,bronze,2,true);
+    for(const side of [-1,1]) B.cyl(at(side*.101,foot+.09,d-.038),at(side*.101,foot+.09,d+.038),.015,.015,7,iron,2,true);
+  }
+  // Each end leaves the barrel tangentially and descends into a deck fairlead.
+  // The axle turns inside the rope as one fall pays out and the other hauls in.
+  const wrap=t=>at(.135*Math.cos(t*9*Math.PI),.135*Math.sin(t*9*Math.PI),.195+.193*t);
+  const falls=Array.from({length:73},(_,i)=>wrap(i/72));
+  for(const t of [0,1]) {
+    const [sx,,sz]=wrap(t), offset=t?-.018:.018;
+    const foot=[sx+offset,deckY+.075,sz];
+    if(t===0) falls.unshift(foot); else falls.push(foot);
+    B.cyl([sx+offset,deckY+.044,sz],[sx+offset,deckY+.078,sz],.051,.042,10,iron,2,true);
+    B.cyl([sx+offset,deckY+.078,sz],[sx+offset,deckY+.080,sz],.027,.027,10,scale3(iron,.41),0,true);
+  }
+  B.cord(falls,.021,ropeTone);
 }
 
 function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
@@ -7912,14 +8174,24 @@ function buildCorsair(ship) {
   }
   const lantern = [cabinBeam, cabinTop + .63, aftZ + .24];
   const [lx, ly, lz] = lantern;
-  B.cyl([lx, cabinTop, lz], [lx, ly - .15, lz], .045, .037, 8, tar, 2);
-  B.box(lx-.102, ly - .13, lz - .102, lx+.102, ly + .13, lz + .102, glass, 3);
-  B.cyl([lx, ly + .15, lz], [lx, ly + .29, lz], .21, .025, 8, brass, 2);
+  const lamp=(r,h,a)=>[lx+r*Math.sin(a),ly+h,lz+r*Math.cos(a)];
+  B.cyl([lx,cabinTop,lz],lamp(0,-.17,0),.048,.039,8,tar,2);
+  for(const [lo,hi,r0,r1,tone] of [
+    [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,tar],[.130,.148,.142,.158,brass],
+    [.148,.209,.158,.087,tar],[.209,.242,.082,.061,brass],[.253,.269,.081,.042,tar]]) {
+    B.cyl(lamp(0,lo,0),lamp(0,hi,0),r0,r1,8,tone,2,true);
+  }
+  for(let i=0;i<8;i++){
+    const a=i*TAU/8, b=(i+1)*TAU/8;
+    const low=lamp(.099,-.124,a), high=lamp(.14,.130,a);
+    B.quad(low,lamp(.099,-.124,b),lamp(.14,.130,b),high,scale3(glass,.89+.09*Math.cos(i*2)),3);
+    B.cyl(low,high,.009,.008,6,brass,2);
+    if(i%2===0) B.cyl(lamp(.055,.23,a),lamp(.055,.259,a),.008,.008,5,brass,2);
+  }
 
   // The wheel stands on the raised quarterdeck. A brass-bound king spoke marks amidships.
   const wheelHub = [0, cabinTop + .94, -4.13];
-  B.box(-.15, cabinTop + .10, -4.06, .15, wheelHub[1] + .12, -3.87, oak,15);
-  B.cyl(wheelHub, [0, wheelHub[1], -3.90], .10, .10, 10, brass, 2);
+  addWheelBitts(B,wheelHub,cabinTop+.10,oak,brass);
   const rudder = new MeshBuilder(), rudderPivot = [0, deck(aftZ) - .35, aftZ - .17];
   addRudderBlade(rudder, [[.53, .045], [.45, -.32], [-.28, -.69], [-1.35, -.60], [-1.43, -.18], [-.61, .045]], .145, oak);
   for (const y of [-.24, .27]) {
@@ -9140,8 +9412,7 @@ function buildBlackPearl(ship) {
   addPearlProw(hull,ship);
   const sails=addPearlRig(hull,ship,tip);
   const hub=[0,quarterLevel+.94,-8.4],pivot=[0,deck(-13)-.24,-13.09];
-  hull.box(-.16,quarterLevel,-8.32,.16,hub[1]+.11,-8.08,oak,15);
-  hull.cyl(hub,[0,hub[1],-8.08],.112,.112,10,bronze,2);
+  addWheelBitts(hull,hub,quarterLevel,oak,bronze);
   addRudderBlade(rudder,[[.78,.10],[.64,-.52],[-1.08,-1.02],[-2.43,-.85],[-2.66,-.30],[-1.47,.08]],.28,oak);
   for(const y of [-.57,.22]){
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
@@ -9271,21 +9542,43 @@ function buildJunk(ship) {
     const bowing=1+.038*Math.sin(Math.PI*(z-roofStart)/(roofEnd-roofStart));
     return [1.14*bowing*Math.sin(angle),1.17+1.10*bowing*Math.cos(angle),z];
   };
-  const roofGrid=[], roofUV=[];
-  for (let i=0; i<=24; i++) {
-    const angle=lerp(-eave,eave,i/24), points=[], coords=[];
-    for (let j=0; j<=12; j++) {
-      const z=lerp(roofStart,roofEnd,j/12);
-      points.push(roof(angle,z)); coords.push([z-roofStart,1.12*(angle+eave),0]);
+  // Three removable mats overlap the hoops. Each weather edge lifts off the
+  // next mat, then settles into the dip between its supporting bows.
+  const hoops=[roofStart,-3.54,-2.57,roofEnd];
+  for(let bay=0;bay<3;bay++){
+    const from=hoops[bay]-(bay?.074:0), to=hoops[bay+1], rows=[], coords=[];
+    for(let i=0;i<=24;i++){
+      const angle=lerp(-eave,eave,i/24), points=[], uv=[];
+      for(const t of [0,.045,.12,.35,.65,.87,1]){
+        const overhang=.024*smooth(1.10,eave,Math.abs(angle))*Math.sin(6.2*t+1.7*bay);
+        const a=angle+Math.sign(angle)*overhang;
+        const z=lerp(from,to,t), spring=.010+(bay?.038*(1-smooth(0,.13,t)):0)-.024*Math.sin(t*Math.PI);
+        const v=roof(a,z);
+        points.push([v[0]+spring*Math.sin(a),v[1]+spring*Math.cos(a),z]);
+        uv.push([z-from+bay*.337,1.12*(a+eave)+bay*.079,0]);
+      }
+      rows.push(points);coords.push(uv);
     }
-    roofGrid.push(points); roofUV.push(coords);
-    if (i===0) continue;
-    for (const z of [roofStart,-3.54,-2.57,roofEnd]) {
-      const edge=z===roofStart || z===roofEnd, radius=edge ? .046 : .032;
-      hull.cyl(roof(angle-2*eave/24,z),roof(angle,z),radius,radius,7,bamboo,15);
+    hull.grid(rows,coords,vesselMaterial.reedMat,true);
+    for(let i=1;i<rows.length;i++){
+      const a=rows[i-1][0],b=rows[i][0];
+      hull.quad(a,b,[b[0]*.991,b[1]-.008,b[2]+.016],[a[0]*.991,a[1]-.008,a[2]+.016],worn,0);
     }
   }
-  hull.grid(roofGrid,roofUV,vesselMaterial.reedMat,false);
+  for(const z of hoops){
+    const radius=z===roofStart || z===roofEnd ? .046 : .033;
+    for(let i=0;i<24;i++) hull.cyl(roof(lerp(-eave,eave,i/24),z),roof(lerp(-eave,eave,(i+1)/24),z),radius,radius,8,bamboo,15);
+    // Split cane binds the mat to each hoop, with an outside turn crossed
+    // over the two inner turns at the eaves.
+    for(const angle of [-1.32,1.32]){
+      const winding=(t,edge)=>{
+        const a=angle+.061*t+.009*edge, phase=t*TAU*2.5;
+        const v=roof(a,z), r=radius+.009;
+        return [v[0]+r*Math.sin(phase)*Math.sin(a),v[1]+r*Math.sin(phase)*Math.cos(a),z+r*Math.cos(phase)];
+      };
+      for(let j=0;j<20;j++) hull.quad(winding(j/20,-1),winding((j+1)/20,-1),winding((j+1)/20,1),winding(j/20,1),cord,0);
+    }
+  }
   // The woven hood is open at the stern. A slatted partition and a bench
   // inside the arch give it depth when looking forward along the deck.
   for (let i=-7; i<=7; i++) {
@@ -9535,22 +9828,82 @@ function buildCatamaran(ship) {
       hull.cyl(a,b,.012,.014,5,coir,0); hull.cyl(b,c,.014,.012,5,coir,0);
     }
   }
-  // A lidded provisions basket and a spare rolled sleeping mat ride forward.
-  const cargoY=beamY+.24, basketX=.55, basketZ=.76;
-  for (let j=0;j<8;j++) {
-    const t=j/8, next=(j+1)/8, radius=v=>.19+.13*Math.sin(v*2.36);
-    hull.cyl([basketX,cargoY+t*.43,basketZ],[basketX,cargoY+next*.43,basketZ],
-      radius(t),radius(next),14,j%2?rubbed:coir,0);
+  // The belly is one fair woven skin. The reed shader follows the circumference
+  // so the slender wefts keep continuous light as they turn around the basket.
+  const cargoY=beamY+.24, basketX=.55, basketZ=.76, straw=[.42,.30,.154];
+  const basketSkin=[], bodyUV=[], lid=[], lidUV=[], basketRim=[], bindingUV=[];
+  const mouth=.270, rimSteps=56;
+  for(let k=0;k<=rimSteps;k++){
+    const u=k/rimSteps, a=TAU*u, at=(r,y)=>[basketX+1.05*r*Math.sin(a),cargoY+y,basketZ+.91*r*Math.cos(a)];
+    const rows=[], uv=[];
+    for(let j=0;j<=15;j++){
+      const h=j/15;
+      rows.push(at(.192+.120*Math.sin(Math.PI*.78*h),.425*h));
+      uv.push([u*1.75,h*.51,-.64]);
+    }
+    basketSkin.push(rows);bodyUV.push(uv);
+    // A split hoop wraps the rim and a second bead under the lid sits into
+    // its shoulder. Rounded sections give the edge a narrow, continuous glint.
+    const lip=[[.267,.410],[.273,.412],[.276,.417],[.276,.422],[.272,.427],
+      [.267,.429],[.266,.432],[.275,.435],[.277,.440],[.275,.446],[mouth,.450]];
+    basketRim.push(lip.map(([r,y])=>at(r,y)));
+    bindingUV.push(lip.map(([,y])=>[u*1.75,(y-.410)*.7,-.94]));
+    const cover=[[mouth,.450],[.266,.453],[.240,.460],[.18,.470],[.08,.479],[.002,.481]];
+    const coverRow=cover.map(([r,y])=>at(r,y));
+    lid.push(coverRow);lidUV.push(coverRow.map(v=>[v[0]-basketX+.31,v[2]-basketZ+.31,-.42]));
   }
-  hull.cyl([basketX,cargoY+.43,basketZ],[basketX,cargoY+.48,basketZ],.29,.22,14,coir,0,true);
-  for (let k=0;k<8;k++) {
-    const a=TAU*k/8, p=r=>[basketX+r*Math.cos(a),basketZ+r*Math.sin(a)], base=p(.18), mid=p(.31), top=p(.27);
-    hull.cyl([base[0],cargoY,base[1]],[mid[0],cargoY+.27,mid[1]],.012,.014,5,tar,0);
-    hull.cyl([mid[0],cargoY+.27,mid[1]],[top[0],cargoY+.45,top[1]],.014,.012,5,tar,0);
+  hull.grid(basketSkin,bodyUV,vesselMaterial.reedMat,false);
+  hull.grid(basketRim,bindingUV,vesselMaterial.reedMat,false);
+  hull.grid(lid,lidUV,vesselMaterial.reedMat,false);
+  // One bent split cane: the broad face curves over the hand, and flares
+  // as each end passes through the cover. The two roots emerge from slots.
+  const handle=[], handleUV=[];
+  for(let i=0;i<=24;i++){
+    const t=lerp(-.11,Math.PI+.11,i/24), c=Math.cos(t), s=Math.sin(t);
+    const centre=[basketX+.158*c,cargoY+.467+.115*s,basketZ+.026*c];
+    const outward=norm3([.115*c,.160*s,.019*c]), side=[-.162,0,.987];
+    const width=.011+.004*(1-s), ring=[], uv=[];
+    for(let k=0;k<=10;k++){
+      const a=TAU*k/10, w=width*Math.cos(a), d=.0055*Math.sin(a);
+      ring.push(add3(centre,add3(scale3(side,w),scale3(outward,d))));
+      uv.push([.49*i/24,.063*k/10,-.96]);
+    }
+    handle.push(ring);handleUV.push(uv);
   }
-  const matPoint=z=>[-.61,cargoY+.15,z];
-  hull.cyl(matPoint(.37),matPoint(1.42),.153,.166,12,[.39,.29,.16],0,true);
-  for (const z of [.56,1.22]) hull.cyl(matPoint(z),matPoint(z+.047),.167,.167,12,tar,0,true);
+  hull.grid(handle,handleUV,vesselMaterial.reedMat,false);
+  // The rolled mat exposes its spiral at the cut ends. The outside wrap
+  // is pinched under its two ties and opens slightly along the free edge.
+  const matZ=[.37,.50,.55,.61,.80,1.16,1.22,1.28,1.42];
+  const mat=(turn,z)=>{
+    const a=TAU*turn-.65, tie=Math.max(0,1-Math.min(Math.abs(z-.55),Math.abs(z-1.22))/.060);
+    const r=.032+.030*turn-.013*tie*turn/4;
+    return [-.61+r*Math.cos(a),cargoY+.157+.94*r*Math.sin(a),z+.007*Math.sin(3*a+z)];
+  };
+  for(const [first,last,stations] of [[0,3,[matZ[0],matZ[matZ.length-1]]],[3,4,matZ]]){
+    // Only the outer winding needs stations at the cinched ties. Deep in
+    // the roll the reeds run straight between the two exposed end cuts.
+    const roll=[],rollUV=[];
+    for(let i=first*24;i<=last*24;i++){
+      const turn=i/24, ring=stations.map(z=>mat(turn,z));
+      const previous=roll[roll.length-1];
+      roll.push(ring);
+      rollUV.push(stations.map(z=>[z-.37,TAU*turn*(.032+.015*turn),.63]));
+      if(!previous) continue;
+      for(const k of [0,stations.length-1]){
+        const a=previous[k],b=ring[k];
+        const cut=v=>[-.61+.93*(v[0]+.61),cargoY+.157+.93*(v[1]-cargoY-.157),v[2]];
+        hull.quad(a,b,cut(b),cut(a),straw,0);
+      }
+    }
+    hull.grid(roll,rollUV,vesselMaterial.reedMat,false);
+  }
+  for(const z of [.55,1.22]){
+    const tie=(i,edge)=>{
+      const a=TAU*i/24;
+      return [-.61+.143*Math.cos(a),cargoY+.157+.136*Math.sin(a),z+.007*Math.sin(2*a)+.012*edge];
+    };
+    for(let i=0;i<24;i++) hull.quad(tie(i,-1),tie(i+1,-1),tie(i+1,1),tie(i,1),coir,0);
+  }
   const mastZ=.42, tackZ=1.22, footY=1.46, headZ=-2.30, headY=4.70;
   const upperLength=Math.hypot(headZ,headY), alpha=Math.atan2(-headZ,headY);
   const slingY=footY+headY*tackZ/-headZ, heel=[0,beamY+.19,mastZ];
@@ -10194,6 +10547,40 @@ function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
   return createTillerSleeve(seatPoint(.217,.545,.054),wrist,oilskin);
 }
 
+function addCoirFender(hull,ship,station) {
+  // A two-eyed rope fender is seized to adjacent frames, keeping it clear of the water.
+  const middle=t=>{
+    const z=station+(t-.5)*.59, sag=Math.sin(Math.PI*t);
+    return [-fleetHalfBeam(ship,z)-.042-.063*sag,fleetDeck(ship,z)+.08-.071*sag,z];
+  };
+  const radius=t=>.025+.078*Math.pow(Math.max(0,Math.sin(Math.PI*t)),.62);
+  const rings=10;
+  for(let i=0;i<rings;i++) {
+    const t=i/rings,u=(i+1)/rings;
+    hull.cyl(middle(t),middle(u),radius(t)*.95,radius(u)*.95,12,[.125,.089,.052],0,true);
+  }
+  // Two counterwound sets pass alternately over and under at every crossing.
+  for(const hand of [-1,1]) for(let strand=0;strand<6;strand++) {
+    const path=t=>{
+      const c=middle(t), a=TAU*(strand/6+hand*1.5*t);
+      const r=radius(t)+.007*hand*Math.cos(18*Math.PI*t);
+      return [c[0]+r*Math.cos(a),c[1]+r*Math.sin(a),c[2]];
+    };
+    hull.cord(Array.from({length:37},(_,j)=>path(j/36)),.014,hand<0?.131:.157,5);
+  }
+  for(const t of [0,1]) {
+    const [cx,cy,z]=middle(t), end=t?1:-1;
+    const railX=-fleetHalfBeam(ship,z), cap=fleetDeck(ship,z)+.218;
+    const line=[[cx,cy,z],[cx+.006,cy+.045,z+end*.038],[railX-.029,cap,z+end*.064],
+      [railX+.064,cap+.014,z+end*.074],[railX+.095,cap-.04,z+end*.069],[railX+.085,cap-.138,z+end*.024]];
+    hull.cord(line,.012,.153);
+    for(let i=0;i<3;i++){
+      const p=add3(line[1],[0,(i-1)*.014,0]);
+      hull.cyl(p,add3(p,[0,.012,0]),.022,.021,8,[.161,0,0],pearlCordMaterial,true);
+    }
+  }
+}
+
 function buildBoat(ship) {
   const hull = new MeshBuilder(), sail = new MeshBuilder(), rudder = new MeshBuilder();
   const oak = [.120,.078,.047], wornOak = [.223,.154,.094], tar = [.036,.030,.023];
@@ -10226,6 +10613,7 @@ function buildBoat(ship) {
       }
     }
   }
+  addCoirFender(hull,ship,-1.96);
   const transomY=fleetDeck(ship,stern), sternBeam=fleetHalfBeam(ship,stern);
   const back=(x,y)=>[x*sternBeam,y,stern-.014];
   hull.quad(back(-1,transomY-.015),back(1,transomY-.015),back(1,transomY+.178),back(-1,transomY+.178),oak,vesselMaterial.transom);
@@ -10298,9 +10686,37 @@ function buildBoat(ship) {
     const y=roof(x,-.30)+.044;
     hull.box(x-.024,y,-.40,x+.024,y+.039,.41,oak,15);
   }
-  // The hatch is slid halfway forward, leaving light on the top washboard.
-  hull.box(-.237,1.277,-.17,.237,1.326,.38,oak,15);
-  hull.cyl([-.085,1.339,-.095],[.085,1.339,-.095],.017,.017,6,wornOak,15,true);
+  // A cambered sliding cover rides on the companionway rails.
+  const hatch=(x,z,h)=>[x,1.325+.047*z-.029*(x/.237)**2+h,z];
+  for(let i=0;i<5;i++) {
+    const za=-.17+i*.11, zb=za+.109;
+    const tint=scale3(wornOak,.85+.10*Math.sin(i*2.8));
+    for(let j=0;j<6;j++) {
+      const a=.237*(j/3-1),b=.237*((j+1)/3-1);
+      hull.quad(hatch(a,za,0),hatch(b,za,0),hatch(b,zb,0),hatch(a,zb,0),tint,vesselMaterial.transom);
+      for(const z of [za,zb]) hull.quad(hatch(a,z,-.034),hatch(b,z,-.034),hatch(b,z,0),hatch(a,z,0),oak,vesselMaterial.transom);
+    }
+    for(const x of [-.237,.237])
+      hull.quad(hatch(x,za,0),hatch(x,zb,0),hatch(x,zb,-.034),hatch(x,za,-.034),oak,15);
+  }
+  for(const x of [-.085,.085]) hull.cyl(hatch(x,-.092,0),hatch(x,-.092,.041),.014,.012,7,iron,2);
+  hull.cyl(hatch(-.09,-.092,.041),hatch(.09,-.092,.041),.016,.016,8,wornOak,vesselMaterial.transom,true);
+  // The grab rail is sawn from a single piece. Two clear handholes span its three feet.
+  const gripRows=[],gripTones=[];
+  for(let i=0;i<=32;i++){
+    const t=i/32,z=-.255+1.43*t,x=-.361+.016*t,base=roof(x,z)+.03;
+    const foot=Math.min(t,1-t,Math.abs(t-.52));
+    const lo=.074*smooth(.045,.115,foot), hi=.026+.094*smooth(0,.095,Math.min(t,1-t));
+    const section=[[-.027,lo+.008],[-.019,lo],[.018,lo],[.027,lo+.01],[.026,hi-.011],
+      [.015,hi],[-.014,hi],[-.026,hi-.009],[-.027,lo+.008]];
+    gripRows.push(section.map(([dx,h])=>[x+dx,base+h,z]));
+    gripTones.push(section.map((_,j)=>j===5 || j===6 ? wornOak : oak));
+  }
+  hull.grid(gripRows,gripTones,15,false);
+  for(const i of [0,32]){
+    const row=gripRows[i];
+    for(let j=1;j<7;j++) hull.tri(row[0],row[j],row[j+1],oak,vesselMaterial.transom);
+  }
   for(const side of [-1,1]){
     const x=side*.474;
     hull.cyl([x,.765,cabinA-.013],[x,.765,cabinA-.028],.023,.019,7,iron,2,true);
@@ -15624,7 +16040,11 @@ const emptyVAO = gl.createVertexArray();
 const oceanMesh = buildOcean();
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
-  if (!fleetMeshes.has(ship)) fleetMeshes.set(ship, ship.build(ship));
+  if (!fleetMeshes.has(ship)) {
+    const parts=ship.build(ship);
+    for(const sail of parts.sails) sail.cutSize=sail.clothSize || [sail.plan.chord,sail.plan.high-sail.plan.low];
+    fleetMeshes.set(ship,parts);
+  }
   return fleetMeshes.get(ship);
 }
 if (voyage) {
@@ -21025,6 +21445,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     setU(P, 'uLuff', (load?.luff ?? (jib ? state.jibLuff : state.luff)) * area);
     setU(P, 'uSailFlow', load ? [load.twist*area,load.phase,load.crossFlow] : [0,0,0]);
     if(sail.gaskets) setU(P,'uGaskets',sail.gaskets);
+    setU(P, 'uSailSize', sail.cutSize);
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
