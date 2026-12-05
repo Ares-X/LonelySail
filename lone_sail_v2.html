@@ -15874,7 +15874,7 @@ const radiansPerDegree = Math.PI / 180;
 const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
-const distanceText = m => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(1) + ' 海里';
+const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
@@ -16692,7 +16692,7 @@ const Chart = {
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.hidden=!!this.target||!nearest;
     if(nearest) nearestButton.textContent='标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best);
-    byId('chart-log').textContent = '航程 ' + (S.dist / 1852).toFixed(2) + ' 海里 · 已遇岛屿 ' + Islands.found.size;
+    byId('chart-log').textContent = '航程 ' + distanceText(S.dist,2) + ' · 已遇岛屿 ' + Islands.found.size;
   },
   drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
     const period=Globe.width*scale,labels=[];
@@ -16888,7 +16888,7 @@ const SailTrial = {
 
 // The pilot commands the same rudder, sheet and halyards as the helmsman.
 const PassagePilot = {
-  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0,
+  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, departureHeading:null,
   init() {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
@@ -16935,6 +16935,17 @@ const PassagePilot = {
     this.sync(); if (reason) UI.toast(reason);
   },
   steer(dt) {
+    // The helmsman trims the tiller on the departure reach. Manual helm input
+    // releases it for the rest of the voyage, including taps between frames.
+    if(this.departureHeading!==null){
+      if(this.target || SailTrial.phase==='sailing' ||
+         Fishing.phase!=='off' || TempleView.active || Boat.ground>0) this.departureHeading=null;
+      else {
+        const error=angWrap(this.departureHeading-Boat.heading);
+        const ahead=Boat.u-Boat.waterFlow[5];
+        input.steer=clamp(2.8*error-2.4*Boat.yawRate,-.55,.55)*(ahead<-.06?-1:1);
+      }
+    }
     if(!this.target) return;
     if(input.steer || input.sheet || input.sail || Fishing.phase!=='off' || TempleView.active ||
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
@@ -17022,12 +17033,16 @@ function pressSailingKey(code) {
   const before = keyHelm.pressedSide();
   Keys[code] = true;
   const after = keyHelm.pressedSide();
-  if (after !== before) keyHelm.pending = after;
+  if (after !== before) {
+    keyHelm.pending = after;
+    PassagePilot.departureHeading=null;
+  }
 }
 const TouchHelm = {
   axis: null, pointer: null,
   set(fraction) {
     const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
+    PassagePilot.departureHeading=null;
     this.axis=-value; // Screen left is positive in the boat's steering frame.
     thumb.style.setProperty('--grip',(50+50*value)+'%');
     thumb.setAttribute('aria-valuenow',String(percent));
@@ -17627,7 +17642,7 @@ const UI = {
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
-    byId('status').textContent = (SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海') + ' · ' + windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
+    byId('status').textContent = (SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海') + ' · ' + windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2);
     Chart.updateRoute(pilot); this.gauge(); this.trialReadout();
   },
   gauge() {
@@ -17699,7 +17714,7 @@ const UI = {
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
-      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : ' · 帆已吃风');
+      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 出港稳舵' : ' · 帆已吃风');
     this.cv.title = (ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°';
     byId('trim-mode').setAttribute('aria-pressed', String(Boat.autoTrim));
     byId('trim-mode').textContent = (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%';
@@ -22174,9 +22189,15 @@ if (voyage) {
   }
 }
 WMap.build();
-let last = performance.now(), running = true;
+let last = null, running = true;
 function advanceFrame(dt) {
-  if(!PassagePilot.target || PassagePilot.effectiveRate===1) {step(dt);return;}
+  if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
+    // A slow draw still represents real sailing time. Step the sea and controls
+    // in short intervals, then present the accumulated audio and UI once.
+    const steps=Math.ceil(dt/.05);
+    for(let i=0;i<steps;i++) step(dt/steps,i===steps-1?dt:0);
+    return;
+  }
   let remaining=dt, batches=0;
   const started=performance.now();
   while(remaining>1e-7){
@@ -22191,8 +22212,15 @@ function advanceFrame(dt) {
   }
 }
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, 0.05); last = now;
-  try { advanceFrame(dt); render(); } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
+  const elapsed=last===null ? 0 : (now-last)/1000;
+  last=document.hidden ? null : now;
+  try {
+    if (!document.hidden) {
+      // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
+      if (elapsed>0 && elapsed<5) advanceFrame(Math.min(elapsed,.5));
+      render();
+    }
+  } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
   if (running) requestAnimationFrame(frame);
 }
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
@@ -22205,6 +22233,7 @@ function resumeVoyageAudio() {
   }
 }
 document.addEventListener('visibilitychange', () => {
+  last=null;
   if (document.hidden) resetInput();
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
@@ -22219,9 +22248,12 @@ function activateVoyageAudio(castOff=false) {
 }
 function setSail() {
   if (underway && Snd.ready) return;
-  if (!underway) { underway = true; Boat.u = 2; launch.hidden = true; byId('keeper-call').hidden=true; }
+  if (!underway) {
+    underway=true; Boat.u=2; launch.hidden=true; byId('keeper-call').hidden=true;
+    if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
+  }
   activateVoyageAudio(true);
-  UI.toast('自动调帆已开启 · 打开海图选择航标');
+  UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
 launch.addEventListener('click', setSail);
 resize();
