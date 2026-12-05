@@ -23,7 +23,7 @@ async function advance(page, frames) {
 
 async function measure(page, ship, left) {
   await page.goto(url);
-  await page.locator('#launch').click();
+  await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
   await page.evaluate(() => {
