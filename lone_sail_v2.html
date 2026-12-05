@@ -272,6 +272,25 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #fish-range-control[hidden]{display:none}
 #fish-range{flex:1;min-width:0;height:18px;accent-color:#ddc495;margin:0;cursor:pointer}
 #fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}
+#port-office{width:650px;overflow:hidden}
+#port-office[open]{display:flex;flex-direction:column}
+#office-balance{margin:0 16px 0 auto;color:var(--brass);font:600 17px var(--serif);white-space:nowrap}
+#office-place{letter-spacing:.09em;font-size:11px}
+#office-tabs{display:flex;gap:4px;flex:none;padding:5px 18px 0;border-bottom:1px solid var(--line)}
+#office-tabs button{border:0;background:transparent;font:600 14px var(--serif);color:#bccdc2;padding:11px 14px;border-bottom:2px solid transparent}
+#office-tabs button[aria-pressed=true]{color:var(--brass);border-bottom-color:var(--brass)}
+#office-content{overflow:auto;min-height:0;padding:6px 22px 16px;font:14px/1.55 var(--sans);scrollbar-width:thin}
+#office-content h3{color:var(--brass);font:600 17px var(--serif);margin:18px 0 7px}
+#office-content p{line-height:1.55;margin:8px 0}
+#office-content button,#office-content select{border:1px solid #79918b;background:#244347;border-radius:4px;padding:7px 10px;font:500 13px var(--sans);color:#f6ead0}
+#office-content button:disabled{opacity:.55;cursor:default}
+#office-content button:hover:not(:disabled){border-color:var(--brass);background:#31575a}
+.port-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #47605c}
+.port-row>button{flex-shrink:0}.port-copy{min-width:0}.port-copy strong,.port-copy small{display:block}
+.port-copy strong{font:600 15px/1.5 var(--serif)}.port-copy small{margin-top:3px;font:12px/1.55 var(--sans);color:#c1d0c9}
+#office-status{flex:none;font:13px/1.5 var(--sans);color:#f2d79e;padding:8px 22px;border-top:1px solid var(--line)}
+#office-status:empty{display:none}
+@media(max-width:680px){#office-tabs{padding:2px 7px 0}#office-tabs button{flex:1;padding:10px 3px;white-space:nowrap}#office-content{padding:3px 13px 12px}#office-balance{font-size:15px}#office-status{padding:7px 13px}}
 </style>
 </head>
 <body>
@@ -281,6 +300,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <symbol id="i-fish-rod" viewBox="0 0 24 24"><path d="m3 21 3-4m-1 1C9 9 15 4 20 3l-1 12m0-1v3a2 2 0 0 1-4 0v-2l2 1"/><circle cx="8" cy="16" r="2"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 3 5 3 2 4v14c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2zm0 0v14"/></symbol>
+<symbol id="i-harbour" viewBox="0 0 24 24"><path d="M12 5v14m-4-9h8M4 13c0 7 8 7 8 7s8 0 8-7M2 15l2-3 3 2m10 0 3-2 2 3"/><circle cx="12" cy="4" r="2"/></symbol>
 <symbol id="i-lighthouse" viewBox="0 0 24 24"><path d="m4 21 4-2 2-10h4l2 10 4 2zM9 9h6M10 7V5h4v2M8 5l4-3 4 3M9 14h6"/></symbol>
 <symbol id="i-arch" viewBox="0 0 24 24"><path d="m2 20 2-9 4-5 7-2 5 4 2 12h-6l-1-7-3-3-3 2-2 8z"/></symbol>
 <symbol id="i-needles" viewBox="0 0 24 24"><path d="m2 20 4-12 3 12m-1 0 5-18 3 18m0 0 3-9 3 9M2 21h20"/></symbol>
@@ -302,7 +322,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <canvas id="c" aria-label="航行海景"></canvas>
 <div id="hud">
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><h1>孤帆</h1><div class="engraved" lang="en">LONE SAIL</div></div></header>
-  <nav id="actions" aria-label="航行工具"><button id="temple-look" class="hud-button" hidden>潜望海底</button><button type="button" id="fish-view" class="hud-button" hidden><span>船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button><button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button><button id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）">船坞 <span class="shortcut" aria-hidden="true">B</span></button><button id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>海图 <span class="shortcut" aria-hidden="true">G</span></button><button id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button></nav>
+  <nav id="actions" aria-label="航行工具"><button id="temple-look" class="hud-button" hidden>潜望海底</button><button type="button" id="fish-view" class="hud-button" hidden><span>船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button><button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button><button id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）">港务 <span class="shortcut" aria-hidden="true">K</span></button><button id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）">船坞 <span class="shortcut" aria-hidden="true">B</span></button><button id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>海图 <span class="shortcut" aria-hidden="true">G</span></button><button id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button></nav>
   <div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><span></span></div>
   <div id="toast" role="status"></div>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
@@ -354,6 +374,18 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   </div>
 </dialog>
 </div>
+<dialog id="port-office" aria-labelledby="office-title">
+  <header class="panel-head">
+    <div><div class="engraved" id="office-place"></div><h2 id="office-title">港务与手记</h2></div>
+    <strong id="office-balance"></strong><button type="button" class="panel-close" aria-label="关闭港务">×</button>
+  </header>
+  <nav id="office-tabs" aria-label="港务业务">
+    <button type="button" data-office="freight">货运</button><button type="button" data-office="market">鱼市饭馆</button>
+    <button type="button" data-office="shipyard">船匠</button><button type="button" data-office="journal">博物手记</button>
+  </nav>
+  <div id="office-content"></div>
+  <div id="office-status" role="status" aria-live="polite"></div>
+</dialog>
 <dialog id="fleet" aria-labelledby="fleet-title">
   <header class="panel-head"><h2 id="fleet-title">船坞选船</h2><button class="panel-close" aria-label="关闭船坞">×</button></header>
   <div id="fleet-list"></div>
@@ -386,6 +418,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
+  <h3>港口生计与博物手记</h3><p>按 <kbd>K</kbd> 打开港务，在起航港和鸬鹚灯岬泊位接送货物、买卖鱼获、向饭馆交鱼或到船匠处改装。海上可查看运单，取出博物手记的相机观察海兽。交完灯塔透镜，入夜可回望栈桥引航灯。</p>
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼获手记可查鱼名、海域和稀有度。勾选「只看此地此刻能钓的鱼」可查看当前钓位、饵料和鱼情下会咬钩的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
@@ -14672,8 +14705,13 @@ function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   }
   return {...chartLeg(x,z,centre.x+nearX*inner,I.z+nearZ*inner),inside,core};
 }
+// Centres are navigable water alongside each berth, also used for trading and pilotage.
+const HARBOURS = [
+  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
+  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'沿红白灯塔驶入港外泊位，靠近栈桥办理交接。'}
+].map(port=>({...port, kind:'harbour', R:8, radius:40}));
 function chartApproaches(I,nav,x,z) {
-  if (I === templeSite) return [nav];
+  if (I === templeSite || I.kind==='harbour') return [nav];
   const centreX=Globe.xNear(I.x,x);
   if (I.kind==='sea') {
     // Approach the full-strength habitat. Hitting a faint outer wash is not
@@ -14865,7 +14903,7 @@ byId('temple-look').onclick = () => TempleView.toggle();
 
 // One repeatable tile for the fibres. It is prepared when the chart first opens.
 const Chart = {
-  places: [...SeaRegions.places, ...Islands.landmarks, templeSite],
+  places: [...SeaRegions.places, ...Islands.landmarks, templeSite, ...HARBOURS],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
@@ -14987,7 +15025,7 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.core || (I===templeSite ? TempleView.near : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+    if (nav.core || (I===templeSite ? TempleView.near : I.kind==='harbour' ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     let plan=this.passage;
@@ -15077,7 +15115,7 @@ const Chart = {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
         route = p.nav.core ? '已到观景水域' : '已抵近 · ' + distanceText(p.nav.range);
-        note = p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        note = p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I.kind==='harbour' ? '已到泊位，打开港务可交接货物与补给。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {
         route='航道受阻'; note='当前船位没有可安全通过的航路。先驶向开阔水面，或另选航标。';
       } else if (p.mode === 'tack') {
@@ -15219,7 +15257,7 @@ const Chart = {
       if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
       c.save();c.translate(x,y);
       const sea=I.kind==='sea',art=this.landmarkArt[I.kind];
-      if(!overview && !sea && I!==templeSite)drawChartLand(c,I,rad);
+      if(!overview && !sea && I!==templeSite && I.kind!=='harbour')drawChartLand(c,I,rad);
       let rise=0;
       if(!overview && art && rad>=8 && this.paintings.naturalWidth){
         const size=this.paintings.naturalWidth/2,width=Math.min(art.maxWidth,rad*art.span);
@@ -15522,6 +15560,10 @@ addEventListener('keydown', e => {
   }
   if (k === 'f' && !document.querySelector('dialog[open]')) {
     if (!e.repeat) toggleFishing();
+    e.preventDefault(); return;
+  }
+  if (k==='k' && (!document.querySelector('dialog[open]') || PortOffice.panel.open)) {
+    if (!e.repeat) {if (PortOffice.panel.open) PortOffice.panel.close(); else PortOffice.open();}
     e.preventDefault(); return;
   }
   if (k === 'g' || k === 'h' || k === 'b') {
@@ -17810,6 +17852,7 @@ function common(P) {
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
 function step(dt, presentDt=dt) {
+  if (PortOffice.panel.open) return;
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
@@ -17847,6 +17890,7 @@ function step(dt, presentDt=dt) {
     slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust));
   }
   S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
+  Freight.update(dt,slam);
   S.slam = slam;
   if (Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512) {
     const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
@@ -18487,7 +18531,268 @@ function finishScene(W,sceneResolved=false) {
   drawFS();
 }
 
+// The balance, inventory and contracts commit together. IndexedDB serializes
+// read/write transactions on this store across voyages opened in separate tabs.
+const Ledger = {
+  state:null, ready:null, db:null, channel:null, error:'',
+  fresh() {
+    return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
+      fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh()};
+  },
+  init() {
+    this.state=this.fresh();
+    this.ready=new Promise((resolve,reject)=>{
+      const req=indexedDB.open('lone-sail.harbour',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('accounts');
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=()=>{this.db=req.result; resolve();};
+    }).then(()=>this.reload());
+    this.ready.catch(err=>{
+      this.error='港务存档无法打开 · '+err.message;
+      PortOffice.refresh();
+    });
+    if (typeof BroadcastChannel==='function') {
+      this.channel=new BroadcastChannel('lone-sail.harbour');
+      this.channel.onmessage=()=>this.sync();
+    }
+    addEventListener('focus',()=>this.sync());
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
+  },
+  sync() {
+    if (this.db) this.reload().catch(err=>UI.toast('港务存档读取失败 · '+err.message));
+  },
+  publish(state) {
+    if (state.revision<this.state.revision) return;
+    this.state=state;
+    dispatchEvent(new Event('ledgerchange'));
+  },
+  reload() {
+    return new Promise((resolve,reject)=>{
+      const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
+      req.onsuccess=()=>{this.publish(req.result || this.fresh()); resolve();};
+      req.onerror=()=>reject(req.error);
+    });
+  },
+  async change(edit) {
+    await this.ready;
+    return new Promise((resolve,reject)=>{
+      const tx=this.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
+      const req=store.get('captain');
+      let draft, result, cause;
+      req.onsuccess=()=>{
+        try {
+          draft=req.result || this.fresh();
+          result=edit(draft);
+          if (!Number.isSafeInteger(draft.coins) || draft.coins<0) throw Error('银币余额无效');
+          draft.revision++;
+          store.put(draft,'captain');
+        } catch (err) {cause=err; tx.abort();}
+      };
+      tx.onabort=()=>reject(cause || tx.error || Error('存档事务中断'));
+      tx.oncomplete=()=>{
+        this.publish(draft);
+        this.channel?.postMessage(draft.revision);
+        resolve(result);
+      };
+    });
+  }
+};
+
+const Freight = {
+  owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  voyage:null, sinceSave:0, saving:false,
+  job(kind, origin) {
+    if (kind==='mail') return {name:'港口急信',note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
+    return origin==='home' ? {name:'灯塔透镜',note:'横摇、拍浪和触礁会损坏透镜。完好度达到六成，即可点亮灯岬栈桥。'} :
+      {name:'手工玻璃浮球',note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
+  },
+  payment(cargo) {
+    return cargo.kind==='mail' ? (cargo.elapsed<=180 ? 72 : 40) : 24+Math.round(72*cargo.condition);
+  },
+  start(kind) {
+    return Ledger.change(draft=>{
+      const from=PortOffice.atPort();
+      if (!from || draft.freight.cargo) throw Error('需在始发港空舱接单');
+      const to=HARBOURS.find(p=>p!==from);
+      draft.freight.cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
+        owner:this.owner, kind, origin:from.id, destination:to.id,
+        x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
+    }).then(()=>this.markDestination());
+  },
+  current() {
+    const saved=Ledger.state.freight.cargo;
+    if (!saved || saved.owner!==this.owner) {this.voyage=null; return null;}
+    if (this.voyage?.id!==saved.id) {this.voyage={...saved}; this.sinceSave=0;}
+    return this.voyage;
+  },
+  markDestination() {
+    const cargo=Ledger.state.freight.cargo;
+    if (cargo) PortOffice.mark(HARBOURS.find(p=>p.id===cargo.destination));
+  },
+  update(dt, slam) {
+    const c=this.current();
+    if (!c || !underway) return;
+    c.elapsed+=dt;
+    if (c.kind==='glass') {
+      const heel=Math.max(0,Math.abs(Boat.roll)-.24);
+      const strain=heel*.025+Math.max(0,slam-.6)*.018+(Boat.ground>0 ? .018 : 0);
+      c.condition=Math.max(0,c.condition-dt*strain*Shipyard.impactFactor());
+    }
+    c.x=Weather.absX(); c.z=Weather.absZ();
+    this.sinceSave+=dt;
+    if (this.sinceSave>=10) this.checkpoint();
+  },
+  checkpoint() {
+    const live=this.current();
+    if (!live || this.saving || this.sinceSave<=0) return;
+    this.saving=true; this.sinceSave=0;
+    const {id,x,z,elapsed,condition}=live;
+    Ledger.change(d=>{
+      const c=d.freight.cargo;
+      if (c?.id===id && c.owner===this.owner) Object.assign(c,{x,z,elapsed,condition});
+    }).catch(err=>UI.toast('货运进度保存失败 · '+err.message)).finally(()=>{this.saving=false;});
+  },
+  resume(id) {
+    return Ledger.change(d=>{
+      const c=d.freight.cargo;
+      if (c?.id!==id || chartLeg(Weather.absX(),Weather.absZ(),c.x,c.z).range>40) throw Error('靠近货物上次记录的船位后可接续');
+      c.owner=this.owner;
+    }).then(()=>this.markDestination());
+  },
+  deliver(id) {
+    return Ledger.change(d=>{
+      const saved=d.freight.cargo, live=this.current();
+      if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
+          PortOffice.atPort()?.id!==saved.destination) throw Error('请将这票货物运到收货港');
+      const fee=this.payment(live);
+      const lit=live.kind==='glass' && live.destination==='cape' && live.condition>=.60;
+      d.coins+=fee;
+      d.freight.completed++;
+      d.freight.lensInstalled ||= lit;
+      d.freight.cargo=null;
+      return '交货入账 '+fee+' 银币'+(lit?' · 灯岬栈桥已换上透镜，入夜亮灯':'');
+    });
+  },
+  cancel(id) {
+    return Ledger.change(d=>{
+      if (d.freight.cargo?.id!==id) throw Error('运单已经变更');
+      d.freight.cargo=null;
+    });
+  }
+};
+
+const PortOffice = {
+  tab:'freight', busy:false,
+  atPort() {
+    return HARBOURS.find(p=>chartLeg(Weather.absX(),Weather.absZ(),p.x,p.z).range<=p.radius) || null;
+  },
+  init() {
+    this.panel=byId('port-office');
+    this.content=byId('office-content');
+    this.status=byId('office-status');
+    byId('port-open').onclick=()=>this.open();
+    this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
+    this.panel.addEventListener('click',e=>{
+      if (e.target===this.panel) {
+        const r=this.panel.getBoundingClientRect();
+        if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) this.panel.close();
+      }
+    });
+    for (const b of this.panel.querySelectorAll('[data-office]')) b.onclick=()=>{
+      this.tab=b.dataset.office;
+      this.status.textContent='';
+      this.refresh();
+      this.content.scrollTop=0;
+    };
+    addEventListener('ledgerchange',()=>this.refresh());
+    document.addEventListener('visibilitychange',()=>{if (document.hidden) Freight.checkpoint();});
+    addEventListener('pagehide',()=>Freight.checkpoint());
+  },
+  open(tab=this.tab) {
+    this.tab=tab;
+    if (!this.panel.open) UI.togglePanel('port-office');
+    this.status.textContent='';
+    this.refresh();
+  },
+  refresh() {
+    if (!this.panel?.open || !Ledger.state) return;
+    const port=this.atPort();
+    byId('office-place').textContent=port ? port.name+' · 靠泊' : '航行中 · 海上查阅';
+    byId('office-balance').textContent=Ledger.state.coins+' 银币';
+    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
+    this.content.replaceChildren();
+    if (Ledger.error) this.status.textContent=Ledger.error;
+    if (this.tab==='market') FishMarket.render(this.content);
+    else if (this.tab==='shipyard') Shipyard.render(this.content);
+    else if (this.tab==='journal') Naturalist.render(this.content);
+    else this.freight(port);
+  },
+  async run(action, successMessage) {
+    if (this.busy) return;
+    this.busy=true;
+    try {
+      const message=await action();
+      this.status.textContent=successMessage || (typeof message==='string' ? message : '');
+    } catch (err) {this.status.textContent=err.message;}
+    finally {this.busy=false; this.refresh();}
+  },
+  mark(port) {
+    Chart.select(port);
+    Chart.updateRoute();
+    this.status.textContent='已在罗盘标出'+port.name;
+  },
+  freight(port) {
+    const root=this.content, data=Ledger.state.freight;
+    const heading=title=>{const h=document.createElement('h3'); h.textContent=title; root.append(h);};
+    const row=(title,detail,label,action,disabled=false)=>{
+      const line=document.createElement('div'), copy=document.createElement('div'), strong=document.createElement('strong');
+      line.className='port-row'; copy.className='port-copy'; strong.textContent=title; copy.append(strong);
+      const sub=document.createElement('small'); sub.textContent=detail; copy.append(sub); line.append(copy);
+      if (label) {
+        const b=document.createElement('button'); b.type='button'; b.textContent=label; b.disabled=disabled;
+        b.onclick=action; line.append(b);
+      }
+      root.append(line);
+    };
+    const live=Freight.current(), cargo=live || data.cargo;
+    if (cargo) {
+      const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
+      const job=Freight.job(cargo.kind,cargo.origin);
+      heading('在途运单');
+      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : '货物完好度 '+Math.round(cargo.condition*100)+'%';
+      row(job.name+'　'+from.name+' → '+dest.name,status+' · 现值 '+Freight.payment(cargo)+' 银币',
+        '交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest);
+      if (!live) {
+        const back=chartLeg(Weather.absX(),Weather.absZ(),cargo.x,cargo.z);
+        row('接回在途货物','上次船位在 '+bearingText(back.bearing)+' · '+distanceText(back.range)+'。靠近 40 米可接续，也可撤单回始发港重接。',
+          '接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40);
+      }
+      row('收货泊位',dest.description,'标往收货港',()=>this.mark(dest));
+      row('撤回运单','本票运费将作废。','撤单',()=>this.run(()=>Freight.cancel(cargo.id),'运单已撤回'));
+    } else if (port) {
+      const dest=HARBOURS.find(p=>p!==port);
+      heading('发往'+dest.name);
+      for (const kind of ['mail','glass']) {
+        const job=Freight.job(kind,port.id);
+        row(job.name+'　'+(kind==='mail'?'40–72':'24–96')+' 银币',job.note,'装货接单',
+          ()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上'));
+      }
+    }
+    heading('沿岸泊位');
+    for (const p of HARBOURS) {
+      const nav=courseTo(p);
+      row(p.name,p===port ? '船已在交易水域，可以装卸与补给。' :
+        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,
+        p===port ? '已靠泊' : '设为航标',()=>this.mark(p),p===port);
+    }
+    const total=document.createElement('p');
+    total.textContent='已完成 '+data.completed+' 票运单'+(data.lensInstalled?' · 灯岬栈桥引航灯已启用':'');
+    root.append(total);
+  }
+};
+
 /* ---------- boot ---------- */
+PortOffice.init(); Ledger.init();
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
