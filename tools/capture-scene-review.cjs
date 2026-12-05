@@ -8,6 +8,7 @@ const path = require('node:path');
 const http = require('node:http');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
@@ -235,6 +236,7 @@ function reviewHTML(scenes, report) {
   <header>
     <h1>孤帆 · 实机画面对照</h1>
     <p>第一批 20 个航行场景。点击图片可打开原图。实机由 ${escape(report.browser)} 以 ${viewport.width} × ${viewport.height} 横屏渲染。</p>
+    <p>游戏源码版本 <code>${escape(report.gitCommit)}</code></p>
     <nav aria-label="选择场景">${nav}</nav>
     <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
     <details><summary>调整前的灯岬基线</summary><p>原启航位置，午后 14:00，浮泊状态。
@@ -273,13 +275,19 @@ async function main() {
   const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
   const filename=path.join(root,'lone_sail_v2.html');
   const html=await fs.readFile(filename);
+  const gitCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  const committedGame=execFileSync('git',['show',gitCommit+':lone_sail_v2.html'],{cwd:root,maxBuffer:16*1024*1024});
+  const gameMatchesCommit=html.equals(committedGame);
+  const draft=process.argv.find(arg=>arg==='--draft' || arg.startsWith('--draft='));
+  if (!draft && !process.argv.includes('--check')) {
+    assert.ok(gameMatchesCommit,'正式截图需要游戏文件与当前 Git 提交一致');
+  }
   const sceneData=await fs.readFile(path.join(targets,'scenes.js'),'utf8');
   const scenes=JSON.parse(sceneData.trim().replace(/^window\.SCENES\s*=\s*/,'').replace(/;$/,''));
   assert.deepEqual(scenes.map(s=>s.id),Array.from({length:20},(_,i)=>String(i+1).padStart(2,'0')));
   await fs.mkdir(out,{recursive:true});
   const pending=await fs.mkdtemp(path.join(out,'.capture-'));
   const dir=path.join(pending,'frames'); await fs.mkdir(dir);
-  const draft=process.argv.find(arg=>arg==='--draft' || arg.startsWith('--draft='));
   const customDir=process.argv.find(arg=>arg.startsWith('--dir='));
   const server=await serveGame(html);
   let browser;
@@ -293,7 +301,7 @@ async function main() {
       page.on('pageerror',e=>{console.error(page.url(),e.message);errors.push({url:page.url(),message:e.message});});
       page.on('console',msg=>{ if(msg.type()==='error') errors.push({url:page.url(),message:msg.text()}); });
     });
-    const report={gameSha256:sha(html),browser:channel+' '+browser.version(),platform:process.platform,viewport,deviceScaleFactor:1,capturedAt:new Date().toISOString(),checks:[],frames:[]};
+    const report={gitCommit,gameMatchesCommit,gameSha256:sha(html),browser:channel+' '+browser.version(),platform:process.platform,viewport,deviceScaleFactor:1,capturedAt:new Date().toISOString(),checks:[],frames:[]};
     if (draft) {
       const requested=draft.includes('=') ? new Set(draft.slice(8).split(',')) : new Set(scenes.map(s=>s.id));
       const chosen=scenes.filter(s=>requested.has(s.id));
