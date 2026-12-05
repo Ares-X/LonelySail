@@ -574,12 +574,15 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     col=mix(col,cc,ci*.7);
     clearSun*=1.-ci*.45;
   }
-  float rainWater=0.;
+  float fairCover=0., rainWater=0.;
+  if(withClouds && uSquall.x<.999 && uStratus<.999 && y>0.){
+    vec4 c=cloudLayer(d); col=mix(col,c.rgb,c.a); clearSun*=1.-c.a; fairCover=c.a;
+  }
   // Integrate finite showers from far to near. The two sides of a shaft
   // converge into one cloud base; the rest of the horizon remains open.
   if(withClouds && uSquall.x<.999 && uWeatherMix.z<.998 && y>-.019 && y<.68){
     vec2 hd=normalize(d.xz+1e-6), right=vec2(hd.y,-hd.x);
-    float elevation=y/max(length(d.xz),.15);
+    float elevation=y/max(length(d.xz),.15), fairRange=uCloudBase/max(elevation+.025,.035);
     for(int i=0;i<6;i++){
       vec4 cell=uShower[i];
       if(cell.w<.01) continue;
@@ -587,46 +590,49 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
       float dist=dot(offset,hd), radius=cell.z;
       if(dist<400.) continue;
       float across=-dot(offset,right)/radius, alt=elevation*dist;
-      if(abs(across)>1.7 || alt>radius*1.88) continue;
+      if(abs(across)>1.88 || alt>radius*2.55) continue;
       vec2 seed=fract((offset+uCloudOrigin)/2048.);
       vec3 q=vec3(seed+vec2(across*.32,alt/radius*.44),.45)-vec3(uCloudOff*.085,0.);
       vec4 billow=texture(uCloudNoise,q);
       vec4 flecks=texture(uCloudNoise,q*3.+billow.abg*.15);
-      float base=radius*(.40+.14*billow.g);
+      float base=radius*(.64+.15*billow.g+.10*flecks.b);
+      float cumulus=texture(uCloudNoise,q.yzx*7.3+flecks.gab*.23).b;
       float edge=abs(across+.18*(billow.a-.5));
-      float top=base+radius*(.72+.43*billow.b+.24*flecks.g)*max(0.,1.-.38*edge*edge);
-      float cloud=(1.-smoothstep(.78,1.56,edge))*(1.-smoothstep(top-.13*radius,top+.15*radius,alt))
+      float top=base+radius*(.81+.49*billow.b+.40*flecks.b+.18*cumulus)*max(0.,1.-.32*edge*edge);
+      float cloud=(1.-smoothstep(.93,1.78,edge))*(1.-smoothstep(top-.11*radius,top+.09*radius,alt))
                 *smoothstep(base-.18*radius,base+.06*radius,alt);
       float fall=max(base-alt,0.);
-      float trail=across-dot(uCloudWind,right)*fall*.45/radius;
-      vec3 streak=vec3(seed+vec2(trail*.40,alt/radius*.04),.73)-vec3(uCloudOff*.08,0.);
-      float folds=texture(uCloudNoise,streak).g, threads=texture(uCloudNoise,streak*7.+.25).g;
-      float shaft=(1.-smoothstep(.46+.14*folds,1.13,abs(trail)))*(.60+.29*folds+.11*threads)
+      float trail=across-(.13+.86*dot(uCloudWind,right))*fall/radius;
+      vec2 fallNoise=vec2(trail*5.4,alt/radius*1.22)+seed*35.-uCloudOff*.13;
+      float folds=vnoise(fallNoise+.61*flecks.ab);
+      float threads=vnoise(fallNoise*vec2(3.7,1.8)+1.44*folds+9.2);
+      float wetCore=smoothstep(.14,.91,.63*folds+.37*threads);
+      float shaft=(1.-smoothstep(.43+.24*folds,1.06,abs(trail)))*(.49+.45*wetCore)
                  *(1.-smoothstep(base-.08*radius,base+.25*radius,alt));
-      float haze=exp(-dist*.000047);
+      float haze=exp(-dist*.000025);
       float opacity=cell.w*haze*(1.-uWeatherMix.z)*(1.-.83*uNight)*smoothstep(-.019,.010,y);
+      opacity*=1.-fairCover*smoothstep(.80*fairRange,1.22*fairRange,dist);
       float ink=dot(uAmbTop,vec3(.24,.62,.14));
-      float side=clamp(.52+.22*across+.37*(flecks.b-.5),0.,1.);
-      vec3 rainCol=vec3(.73,.82,.89)*ink*(.16+.11*threads);
+      float side=clamp(.46+.12*across+.68*(flecks.b-.5)+.31*(billow.a-.5),0.,1.);
+      vec3 rainCol=vec3(.75,.84,.93)*ink*(.12+.12*threads);
       vec3 baseCol=vec3(.70,.77,.83)*ink*(.13+.065*billow.g);
       float lit=smoothstep(base-.11*radius,top,alt)*(.46+.54*side);
-      vec3 cloudCol=mix(baseCol,uAmbTop*.60+uSunCol*.065,lit);
+      vec3 cloudCol=mix(baseCol,uAmbTop*.51+uSunCol*.092,(lit*side+.15*lit)*(.64+.60*cumulus));
       float wet=opacity*shaft, cap=opacity*cloud;
       col=mix(col,rainCol,wet); col=mix(col,cloudCol,cap);
       float cover=max(wet,cap); clearSun*=1.-cover;
       rainWater=max(rainWater,wet);
     }
   }
-  // A nearby low deck obscures the distant towers and their rain shafts.
-  if(withClouds && uSquall.x<.999 && uStratus<.999 && y>0.){ vec4 c=cloudLayer(d); col=mix(col,c.rgb,c.a); clearSun*=1.-c.a; }
+  // Continuous stratus and the local rain deck extend down in front of the showers.
   if(withClouds && uStratus>.001 && y>-.015){
     float cover=uStratus*smoothstep(-.015,.028,y);
-    col=mix(col,stratusDeck(d),cover); clearSun*=1.-cover*.98;
+    col=mix(col,stratusDeck(d),cover); clearSun*=1.-cover*.98; rainWater*=1.-cover;
   }
   if(withClouds && uSquall.x>.001 && y>-.025){
     vec4 c=rainDeck(d);
     float k=uSquall.x*smoothstep(-.025,.012,y);
-    col=mix(col,c.rgb,k); clearSun=mix(clearSun,c.a,k);
+    col=mix(col,c.rgb,k); clearSun=mix(clearSun,c.a,k); rainWater*=1.-k;
   }
   // The primary bow scatters light in droplets in front of the dark bank.
   // Angle is measured around the antisolar point: red outside, violet inside.
@@ -634,8 +640,8 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     float angle=degrees(acos(clamp(-sd,-1.,1.)));
     vec3 spectral=(angle-vec3(42.19,41.37,40.55))/vec3(.62,.54,.62);
     vec3 bow=exp(-.5*spectral*spectral)*vec3(1.,.79,.86);
-    float droplets=smoothstep(.10,.58,rainWater)*smoothstep(.001,.095,y);
-    col+=bow*uRainbow*droplets*(.077+.086*rainWater);
+    float droplets=smoothstep(.10,.58,rainWater)*smoothstep(.001,.059,y);
+    col+=bow*uRainbow*droplets*(.059+.069*rainWater);
   }
   // lightning bolt
   if(uBolt.z>0. && y>0. && y<.42){
@@ -2974,7 +2980,8 @@ void main(){
   float t=max(0.,age-release);
   // A short, irregular front releases the water progressively along its length.
   vec2 across=vec2(uWind.y,-uWind.x);
-  vec2 source=site+across*((along-.5)*3.9+(family-.5)*.85)*scale
+  float crestSpan=mix(3.2,6.8,random.y);
+  vec2 source=site+across*((along-.5)*crestSpan+(family-.5)*.85)*scale
                   +uWind*(.38*sin(along*5.+6.28*random.y)+family*.46)*scale;
   vec2 offset=vec2(0.); float elevation=0.,jxx=1.,jzz=1.,jxz=0.,orbital=0.;
   float footprint=mix(max(.4,.019635*range),.034*range,smoothstep(25.,28.,range));
@@ -2996,10 +3003,13 @@ void main(){
   breaking*=smoothstep(-.14,.34,elevation/max(.5,.43*uSeaHeight))*mix(smoothstep(.48,.90,random.y),1.,stripping);
   float gust=.76+.24*sin(3.8*along+6.28*random.y);
   float lift=(1.25+1.06*breaking+.065*uWindSpeed+.55*random.y*random.y)*gust*sqrt(scale);
-  lift*=mix(.36,1.,stripping);
-  float kick=mix(.72,1.40,c), gravity=drops?7.:4.6;
+  // Heavy drops arc back into the crest. Fine spray is stripped off lower
+  // and catches the gust faster, stretching the cloud along the wave face.
+  lift*=mix(.36,1.,stripping)*(drops?1.:mix(.60,.91,family));
+  float kick=mix(.72,1.40,c), gravity=drops?7.:3.6;
   float y=elevation+.06+lift*kick*t-.5*gravity*t*t;
-  float forward=.14*uWindSpeed+max(0.,orbital)*.33, drag=(.13+.07*family)*uWindSpeed;
+  float forward=(drops?.14:.23)*uWindSpeed+max(0.,orbital)*.33;
+  float drag=((drops?.13:.21)+.07*family)*uWindSpeed;
   float lateral=((along-.5)*.74+(b-.5)*.83)*scale;
   vec2 drift=uWind*(forward*t+drag*t*t)+across*lateral*t;
   vec2 world=source+offset+drift;
@@ -3048,7 +3058,7 @@ void main(){
   vec3 uv=vec3(q*vec2(2.7,1.7),t*.62)+vec3(seed*1.7,seed,seed*.71);
   float roll=texture(uCloudNoise,uv/32.).r;
   q.x+=(roll-.5)*.39;
-  float width=mix(.45,.83,vJet.w)*(.91-.20*q.y);
+  float width=mix(.35,.74,vJet.w)*(.89-.22*q.y);
   float r=length(q/vec2(width,1.));
   float edge=(1.-smoothstep(.25+.20*roll,.78+.21*roll,r));
   if(edge<.015)discard;
@@ -3056,7 +3066,7 @@ void main(){
   float strands=smoothstep(.30,.76,.62*filaments+.38*roll);
   vec2 grainUV=q*vec2(17.,22.)+seed*17.;
   float grain=droplets(grainUV)+.55*droplets(grainUV*1.68+6.);
-  alpha*=edge*(.10+.30*strands+.46*grain)*(1.-.3*t);
+  alpha*=edge*(.073+.25*strands+.52*grain)/(1.+.59*t*t);
   o=vec4(uTint*(.90+.40*strands+.32*min(grain,1.))*alpha,alpha);
 }`;
 
