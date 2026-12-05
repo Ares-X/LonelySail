@@ -93,10 +93,19 @@ async function touchRecovery(browser) {
     assert.ok(await page.evaluate(() => Boat.rudder > .15 && Boat.spill > .3), 'can steer and ease together');
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     assert.ok((await advance(page, 9)).spill < .04, 'touch release trims back in');
-    await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints});
-    assert.ok((await advance(page, 2)).spill > .2);
+    const rail = await page.locator('#helm-rail').boundingBox();
+    assert.ok(rail.x + rail.width < box.x, 'the helm and the sheets sit under separate thumbs');
+    const hands = fraction => [{...touchPoints[0], id:0},
+      {x:rail.x + rail.width*fraction, y:rail.y + rail.height/2, id:2}];
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:hands(.75)});
+    assert.ok((await advance(page, 1)).spill > .2);
+    assert.ok(await page.evaluate(() => Boat.rudder < -.25 && Boat.rudder > -.32), 'hold partial starboard helm');
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:hands(.25)});
+    await advance(page, 1);
+    assert.ok(await page.evaluate(() => Boat.rudder > .25 && Boat.rudder < .32 && Boat.spill > .9), 'slide through centre while spilling');
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
     assert.ok((await advance(page, 9)).spill < .04, 'interrupted touch releases sail');
+    assert.ok(await page.evaluate(() => TouchHelm.axis === null && Math.abs(Boat.rudder) < .01));
     await page.keyboard.down('x');
     assert.ok((await advance(page, 2)).spill > .2);
     await page.evaluate(() => dispatchEvent(new Event('blur')));
