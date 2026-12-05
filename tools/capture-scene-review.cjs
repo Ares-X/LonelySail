@@ -48,6 +48,47 @@ async function selectCourse(page, id) {
   assert.equal(await page.locator('#scene-course').inputValue(), id);
 }
 
+async function checkChartSeam(page,base) {
+  await page.goto(base+'?test');
+  await ready(page);
+  const result=await page.evaluate(()=>{
+    const sea=SeaRegions.places.find(a=>a.id==='polar-drift');
+    const startX=DEPARTURE.x-35000,startZ=DEPARTURE.z+11200;
+    function setPosition(x,z) {
+      Chart.select(null);
+      Boat.x=x-Waves.originX;Boat.z=z-Waves.originZ;
+      Chart.select(sea);
+    }
+    function sound(x) {
+      setPosition(x,startZ);Boat.tw=[0,-6];
+      const next=Chart.pilotage().points[0],first=chartLeg(x,startZ,next.x,next.z).bearing*Math.PI/180;
+      Boat.tw=[6*Math.sin(first),-6*Math.cos(first)];
+      return ['port','starboard'].map(side=>{
+        Chart.firstTack=side;
+        const p=Chart.pilotage(),points=[{x,z:startZ},p.turn,...p.points];
+        const legs=points.slice(1).map((q,i)=>chartLeg(points[i].x,points[i].z,q.x,q.z));
+        return {mode:p.mode,tack:p.tack,aim:p.aim,range:p.nav.range,length:legs.reduce((n,q)=>n+q.range,0),
+          safe:points.slice(1).every((q,i)=>Globe.clearLeg(points[i].x,points[i].z,q.x,q.z)),
+          destination:p.points.at(-1)};
+      });
+    }
+    const a=sound(startX),b=sound(startX+Globe.width);
+    const rim=SeaRegions.rim(sea,0), fraction=(sea.R+sea.inner)/(2*sea.R);
+    setPosition(sea.x+Globe.dx(rim.x-sea.x)*fraction,sea.z+(rim.z-sea.z)*fraction);
+    const fringe=Chart.pilotage();
+    setPosition(a[0].destination.x,a[0].destination.z);
+    return {a,b,fringe:[fringe.nav.inside,fringe.nav.core,fringe.mode],arrived:Chart.pilotage().mode};
+  });
+  for(const [i,leg] of result.a.entries()){
+    const twin=result.b[i];
+    assert.equal(leg.mode,'tack'); assert.equal(leg.tack,['port','starboard'][i]); assert.ok(leg.safe && twin.safe);
+    assert.ok(Math.abs(leg.range-leg.length)<.01 && leg.range<38400);
+    assert.ok(Math.abs(leg.range-twin.range)<.01 && Math.abs(leg.aim-twin.aim)<.001);
+  }
+  assert.deepEqual(result.fringe.slice(0,2),[true,false]);assert.notEqual(result.fringe[2],'arrived');
+  assert.equal(result.arrived,'arrived');
+}
+
 async function checkControls(context, base, record) {
   const free = await context.newPage();
   await free.goto(base);
@@ -177,6 +218,8 @@ async function checkControls(context, base, record) {
   }
   record.push('海图上的八片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
   await scene.close();
+  await checkChartSeam(free,base);
+  record.push('过经线同一物理船位的双舷航向和里程一致，两段实测可通航。外缘继续领航，进入观景核心才抵达。');
   await free.goto(base + '?test&encounter=rlyeh');
   await ready(free);
   assert.ok(await free.evaluate(() => GAME.Cam.encounter));
