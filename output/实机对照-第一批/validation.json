@@ -1,7 +1,7 @@
 {
-  "gitCommit": "4fece248987df8a3a2a90512c060834100e3cc18",
+  "gitCommit": "2ec676c0e629f2471671b8ca31ac7d932c0a15d8",
   "gameMatchesCommit": true,
-  "gameSha256": "7440247b6b36c401c0e6d6b793552e160b5c949288f04878cc1fb38e2a268b77",
+  "gameSha256": "de54ca13953376c72d41a18100a7a8d42a9edee8c867ac8f3fa664598cf4ff68",
   "browser": "chrome 158.0.8127.107",
   "platform": "darwin",
   "viewport": {
@@ -9,7 +9,7 @@
     "height": 810
   },
   "deviceScaleFactor": 1,
-  "capturedAt": "2026-12-05T09:23:27.185Z",
+  "capturedAt": "2026-12-05T09:32:38.570Z",
   "checks": [
     "普通入口点击启航后，启航按钮收起，实时帧循环持续推进。",
     "船坞中切换至第五艘黑珍珠号，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。",
@@ -52,7 +52,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "b16862e8604364771636a5f92b6ae34e62b4f138f378fd7d45caf7917371d837",
+      "sha256": "758d86251e9bfc64c094de8708825250b6c1c53fdfc81f91f904d2e65d422004",
       "targetSha256": "72ab720a0c7232713f403fdecb6816638c612059d347f852d42c98b6a00a3e87",
       "sample": {
         "low": 42.8,
@@ -90,7 +90,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "db5e34e9f17f197148f213bba24befa896af26073c46bb9353087b1ac0576119",
+      "sha256": "65d7b70a0b1f7d099b6f1db813218bc3f3113c325fa3c249ef8389d3978bf2a8",
       "targetSha256": "cee49ab703d8ddafcbb022be9c8c72f28e546f0b79b346db24df84f16b3f2c84",
       "sample": {
         "low": 48.4,
@@ -128,7 +128,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "59a3219098390846a4c7d9e12c031a6aa143cb6234cca08c43e099dca8b96685",
+      "sha256": "af4e2c9312ce2756d70dcee54878d7bb91c3659b727db154845bd9467ca61f4d",
       "targetSha256": "6389a0a45a20b583dec25ef82a3d1a7de9b80fb157b7132bc6365af2797bb1ea",
       "sample": {
         "low": 43.1,
@@ -166,7 +166,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "d9d7aa87f2ba84b00c600cbcf8b3b28d2455fa9d75866470aa74372b4e83b6a1",
+      "sha256": "f33205d08db16b8cb95e731ea895a48de7ac2f3180d35f836c68ff401ca0e5a7",
       "targetSha256": "80d2686f689a44747eae4d300a845ac82dcfd348a824f85e48d25996f1e8b6cf",
       "sample": {
         "low": 26,
@@ -204,7 +204,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "8a8c7c5d481530b4083f06c507934eda3b05dcb183b108a34167c8df09e6271e",
+      "sha256": "691d3febad671e7377e1780f531e4c9b1422f434ba6ff8ed1f66c3f972e13fd1",
       "targetSha256": "210dfe05b342a8ffb63afd3ab436a0021356ca0fb4820aa5979a9634b480d501",
       "sample": {
         "low": 57.5,
@@ -242,7 +242,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "a9bdbd585a1031cd86d5aa4323a2b3215259951043cce9f06d15cb9917482acd",
+      "sha256": "73a6b0fbee3da6f0a638700f0dcbca4d0907a32a398cbb553c9ba285b20928ba",
       "targetSha256": "f8eadc9b5ace69a34b4c9faafe4669954572068c55a01ccab5d92075a039d84d",
       "sample": {
         "low": 32.6,
@@ -280,7 +280,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "a3cc185b74b6d9150a93370725d122f0530f14ca562c84014aeae903db8617fb",
+      "sha256": "58a79a0e44fdbd1fa3916203cf9384430fe4e20c428ae87228661589cf118f63",
       "targetSha256": "640d4bb1b8e3c33ebc83c85d337ac14969d7272df86e89d74700a66e1d8b945d",
       "sample": {
         "low": 23.1,
@@ -318,12 +318,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "5eaa2c84e22a3c93f14420e2b008f3ee008949cfc2071915a1fb4e7c3e5e94de",
+      "sha256": "f08237db5cf23590b894075e38a10a788931c675b6080f9e2aa8f6fd6a735544",
       "targetSha256": "9397824a1991d6957ce82126e8442dcf5f8c38d58647a115cd6eb4f637c4420a",
       "sample": {
         "low": 37.7,
         "high": 193,
-        "rgbMAE": 28.4
+        "rgbMAE": 28.7
       }
     },
     {
@@ -336,16 +336,16 @@
       "hour": 23.040555555555173,
       "simTime": 2.4333333333333345,
       "elapsedAfterEntry": 0.03333333333333333,
-      "sailedMetres": 5.4633719491327755,
-      "speed": 2.2007514711282825,
+      "sailedMetres": 5.346497329030232,
+      "speed": 2.1007785360323283,
       "weather": 0,
       "weatherName": "晴朗",
-      "wind": 5.237964104189155,
+      "wind": 5.2377867704829475,
       "rain": 0,
       "fog": 0,
-      "swell": 1.328160240867559,
+      "swell": 1.328144209875356,
       "rainbow": 0,
-      "bioluminescence": 0.004877518698926733,
+      "bioluminescence": 0.004682128609821772,
       "whales": 0,
       "breathAge": null,
       "birds": 0,
@@ -356,12 +356,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "be66ad85a6b07238fe25f9297836620f89dcf563c28ca1146d84499b6d5a2f92",
+      "sha256": "31c7bd980623df0d6a62f7ca2cbdf396eb96f3760bbc08dbd9a0ac47c5f48989",
       "targetSha256": "412d476fe2851a8c366c39b307916c6e41cb781316d7d858f96cae0ab40c0293",
       "sample": {
-        "low": 5.6,
-        "high": 76.5,
-        "rgbMAE": 17.4
+        "low": 10.2,
+        "high": 129.2,
+        "rgbMAE": 14.9
       }
     },
     {
@@ -386,7 +386,7 @@
       "bioluminescence": 0,
       "whales": 0,
       "breathAge": null,
-      "birds": 23,
+      "birds": 31,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -394,12 +394,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "df1551d60eaf67c791003336fe9aa1f5d95be74074088931ca5287d97e373df5",
+      "sha256": "7f9f7d1c2d14cdbf690fab8922e53ada675af4a40e6931d4f35a2a1fc1c21571",
       "targetSha256": "9ecbde361000426da7609ee2c66059a1fe01f8753c1bb7f4261db5f28b2d191b",
       "sample": {
         "low": 41,
         "high": 201.2,
-        "rgbMAE": 31.7
+        "rgbMAE": 31.8
       }
     },
     {
@@ -424,7 +424,7 @@
       "bioluminescence": 0.4955989450018339,
       "whales": 0,
       "breathAge": null,
-      "birds": 80,
+      "birds": 73,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -432,7 +432,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "3f510022dc3d7fb7dfa2519dac643cb7f1f4d4387d0a3dc32a68988145f06e51",
+      "sha256": "a7e17845b5a788779775feea2de40e673c4756ab154c0f6fb773b991d325052e",
       "targetSha256": "260cc138e2c7ca336399e6218cb358ebab69c36fd77c859c9bd3d347bafc0484",
       "sample": {
         "low": 48.6,
@@ -470,7 +470,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "9dd62a7275a01b419541f7290581906dd8b0adc40588ca447506751b6ae9c826",
+      "sha256": "8b9eb683bfc2c551f4310965c3acb0c5220de11210c5707ba75912a8bb49b8ec",
       "targetSha256": "a59f7eda732de534ea51607dcd028e0f3cd190069cce394620e2c0a239385dc7",
       "sample": {
         "low": 25.1,
@@ -508,7 +508,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "f2929e2411cee1c2ab693beef3770f9bf9c88590abffdf7e5bfdcfa6480a7f3e",
+      "sha256": "4840f8c0d83dea9c669ffb185aea9a6ef22ab4a6a347ff8bee6a2eb9723d565f",
       "targetSha256": "f9dbbc7218f04ed943f8cfad34d54fda97cdc69a8256230e64f3fc9e8d6cad1d",
       "sample": {
         "low": 10.6,
@@ -546,7 +546,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "509c115692374004d2eb646139c9ee1dbe5afcc22221004247f40d47c4b2cdef",
+      "sha256": "4787416e0961722a913f89f64cda19915fa99f977f087812303ef6ea1cce9723",
       "targetSha256": "f3242150fb89fdac982af7cf11053eb53c57cfe7838ee1bf3e9cd49266dc35e3",
       "sample": {
         "low": 8.4,
@@ -576,7 +576,7 @@
       "bioluminescence": 0.933593986382307,
       "whales": 1,
       "breathAge": 1.5500000000000016,
-      "birds": 63,
+      "birds": 80,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -622,7 +622,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "22b6b75627dea81fc7868dc277f6b5a4b8f17148e442801ffae6f66f2ff8cc6e",
+      "sha256": "fe30f05532a165a54935f1713e4c2b5231e24907d672d4244cc1c750d2ca0053",
       "targetSha256": "c376103cd8e168ecba1d4b19051301bd1ec6fe36202932ffc90a7654c2892ed4",
       "sample": {
         "low": 35.6,
@@ -660,7 +660,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "78325bc8ada539add0694f5c98a2f3b4bc71546740f0c3982360a1a0613c4619",
+      "sha256": "67a37b9b5938e105bd2bf262e3c7aab8eb157ca7ac85b51b87dd979fda767977",
       "targetSha256": "ac9f790c54f629eaf965e75c4356b6b51f1c148899e73d292d8910ae5014db96",
       "sample": {
         "low": 40.4,
@@ -690,7 +690,7 @@
       "bioluminescence": 0.3117851896834112,
       "whales": 0,
       "breathAge": null,
-      "birds": 76,
+      "birds": 80,
       "crossingBirds": 0,
       "width": 1440,
       "height": 810,
@@ -698,7 +698,7 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "073573d4b7cf6ede0cd833459a2cbe736578628ac48012374f80980504b9de2e",
+      "sha256": "90c4c35501219b2870e9a9c5c26832dfb3975a05d20080a3e92571c1769bd3d6",
       "targetSha256": "2ad610de9382c8a7249ec462a9952e0515085661c4c1f53a948bd5c214510f4e",
       "sample": {
         "low": 19.2,
@@ -736,12 +736,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "adb3bece4a7961fb893527f4cd28fe2d5c1ca51a6ba84295144db4179bdd4dc1",
+      "sha256": "1fade76491853835420c4ac033db139ca1951efbf33176cc9f6b786fafd56100",
       "targetSha256": "f69518294104aae2f6f8b32e8e5669e5e2446a4cd307bdf6c705700b01eeecd6",
       "sample": {
         "low": 27.4,
-        "high": 161.8,
-        "rgbMAE": 21.9
+        "high": 161,
+        "rgbMAE": 21.6
       }
     },
     {
@@ -774,12 +774,12 @@
       "glError": 0,
       "contextLost": false,
       "error": "",
-      "sha256": "4667240125bb59d705459789fb422091cf4742ea630f6244e8159793bcb1473c",
+      "sha256": "d790e264f963bb97a0ea13d632c216ef113b8bdf65d8c6767ff550f43ea973f6",
       "targetSha256": "caa46eb6259b4479496d5782f29b30ef34f45e969053e57c771b24fd8faa2dd5",
       "sample": {
         "low": 20.4,
-        "high": 100.1,
-        "rgbMAE": 12.9
+        "high": 96.6,
+        "rgbMAE": 12.4
       }
     }
   ],
@@ -788,7 +788,7 @@
   "measurement": "32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。",
   "detailComparison": {
     "previousCaptureCommit": "9bccd9af82545c9a85de14f1fb05e39035c1df07",
-    "currentGameCommit": "4fece248987df8a3a2a90512c060834100e3cc18",
+    "currentGameCommit": "2ec676c0e629f2471671b8ca31ac7d932c0a15d8",
     "regions": [
       {
         "id": "04",
