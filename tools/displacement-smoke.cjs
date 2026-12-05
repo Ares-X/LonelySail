@@ -80,12 +80,14 @@ function checkRest(reading) {
   assert.ok(reading.lateMotion<.012, 'flat-water heave settles '+JSON.stringify(reading));
 }
 
-async function acceptCargo(page, kind, label) {
+async function acceptCargo(page, kind) {
   await page.locator('#port-open').click();
   await page.locator('[data-office=freight]').click();
-  await page.locator('.port-row').filter({hasText:label}).getByRole('button',{name:'装货接单'}).click();
+  const accept=page.locator('[data-office-key=accept-'+kind+']');
+  if (!await accept.isVisible()) await page.locator('.freight-counter summary').click();
+  await accept.click();
   await page.waitForFunction(kind=>Freight.current()?.kind===kind,kind);
-  await page.keyboard.press('Escape');
+  if (await page.locator('#port-office').isVisible()) await page.keyboard.press('Escape');
 }
 
 // From the same stationary attitude and sail trim in the flat-water tank,
@@ -181,7 +183,7 @@ async function main() {
     assert.ok(empty['black-pearl'].mass>empty.sloop.mass*5);
     await switchShip(page,'sloop');
     await page.locator('#launch').click();
-    await acceptCargo(page,'mail','港口急信');
+    await acceptCargo(page,'mail');
     await tankRun(page);
     const lightImpulse=await firstWindImpulse(page);
     await page.locator('#port-open').click();
@@ -189,7 +191,7 @@ async function main() {
     await page.getByRole('button',{name:'撤单',exact:true}).click();
     await page.waitForFunction(()=>!Freight.current() && Freight.cargoKg===0);
     await page.keyboard.press('Escape');
-    await acceptCargo(page,'glass','灯塔透镜');
+    await acceptCargo(page,'glass');
     const loaded=await tankRun(page);
     console.log('cargo',JSON.stringify(loaded));
     checkRest(loaded);

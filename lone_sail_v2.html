@@ -36,7 +36,7 @@ canvas#c:active{cursor:grabbing}
 .shortcut,#help kbd{font:11px var(--mono);color:#e6d7b8;border:1px solid var(--line);border-radius:3px;padding:1px 4px}
 #sail-orders{position:absolute;top:89px;left:30px;max-width:calc(100vw - 32px);display:grid;justify-items:start;gap:8px}
 #route{display:flex;align-items:center;gap:8px;background:var(--panel);border-left:2px solid var(--brass);border-radius:2px;padding:7px 10px;font:12px var(--sans)}
-#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
+#quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:13px var(--sans);color:var(--paper);background:var(--panel);padding:8px 14px;border-radius:3px;max-width:80vw;opacity:0;transition:opacity .4s;text-align:center}
 @media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #instruments{position:absolute;left:max(30px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));text-align:center}
@@ -155,6 +155,15 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .chart-key .wind-key{color:var(--sea-ink)}
 #passage-helm{pointer-events:auto;flex:none;font:inherit;color:var(--gold,#f4d492);background:transparent;border:1px solid var(--line);border-radius:3px;padding:4px 7px;cursor:pointer}
 #route{max-width:calc(100vw - 32px);line-height:1.5}
+#quay-deliver{order:1;pointer-events:auto;min-height:44px;flex:none;padding:0 12px;background:#e8cd97;color:#1a3630;border:1px solid #f7e3ba;border-radius:3px;font:600 14px var(--sans)}
+#quay-deliver .shortcut{color:inherit;border-color:#887e62}
+#quay-reply{max-width:min(30em,calc(100vw - 32px));padding:8px 12px;background:var(--panel);border-left:2px solid var(--brass);font:14px/1.55 var(--serif)}
+#quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
+#hud.fishing-active #quay-reply{display:none}
+#sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}
+@media(max-width:760px), (max-height:440px){
+  #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+}
 #help{width:570px}
 #help-body{padding:14px 23px 22px;overflow:auto;font:13px/1.85 var(--sans)}
 #help h3{font:17px var(--serif);color:var(--brass);margin:12px 0 3px}
@@ -469,11 +478,16 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .market-group,.yard-section{min-width:0}
 #office-content .market-group h3{display:flex;align-items:center;gap:9px}
 .market-group h3 svg{flex:none;width:19px;height:19px}
-.market-note{margin-left:auto;font:500 12px/1.35 var(--sans);color:#655b45;letter-spacing:0}
-.market-bonus{display:inline-flex;align-items:center;gap:4px;color:#76521e;white-space:nowrap;font:600 13px/1.3 var(--sans);font-variant-numeric:tabular-nums}
-.market-bonus svg{width:15px;height:15px}
-#office-content .market-menu .market-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px}
+#office-content .market-menu .market-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
+#office-content .market-menu .market-row:first-child{border:1px solid #ba9c6d;border-left:4px solid #a16c3d;border-radius:3px;padding:12px;background:#fcf4dd}
+#office-content .market-menu .market-row+.market-row{margin-top:2px}
+#office-content .market-menu .market-pay{color:#725528;font:600 12px/1.5 var(--sans);margin-top:4px}
+.market-actions{display:flex;gap:6px;align-items:center}
 #office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
+#office-content .market-served{margin:0 0 8px;color:#665337;font:14px/1.5 var(--serif)}
+.market-details{margin:6px 0;border-bottom:1px solid var(--ledger-rule)}
+.market-details summary{padding:8px 0;color:#4d634e;cursor:pointer;font:600 13px/1.5 var(--sans)}
+@media(pointer:coarse){.market-details summary{min-height:44px;align-content:center}}
 .market-quotes{border-collapse:collapse;width:100%;font:13px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .market-quotes :is(td,th){padding:6px 8px;text-align:right;border-bottom:1px solid var(--ledger-rule)}
 .market-quotes th:first-child{text-align:left}.market-quotes thead{color:#52614f;background:#dedfc9}
@@ -501,9 +515,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #office-content .yard-dyes .yard-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:0;border:0}
   .yard-dyes .yard-swatch{width:100%;height:24px}
 }
-@media(max-width:420px){#office-content .market-menu .market-row{gap:7px}.market-bonus{font-size:12px}.market-bonus svg{display:none}
+@media(max-width:420px){#office-content .market-menu .market-row{gap:7px}#office-content .market-active-order{grid-template-columns:1fr}.market-actions{flex-wrap:wrap}
   #office-content .yard-row{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}.yard-row>svg,.yard-swatch{width:20px;height:20px}
-  .market-shop .port-list{gap:8px}.yard-rank i{width:6px}.market-note{font-size:11px}}
+  .market-shop .port-list{gap:8px}.yard-rank i{width:6px}}
 #fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}
 /* The captain's cashbook and the port credit note. */
 .treasury-sheet header,.treasury-loan header,.treasury-log header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
@@ -612,6 +626,34 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .cargo-fee .office-icon{width:17px;height:17px}
 .freight-entry>.office-icon{width:21px;height:21px;color:#736844;margin-inline:3px}
 .freight-entry .port-copy{flex:1}
+#port-office:has(.keeper-letter):not(:has(.freight-counter[open])){height:fit-content}
+#port-office:has(.keeper-letter):not(:has(.freight-counter[open])) #office-content{flex:0 1 auto}
+#port-office .keeper-postmark{display:none}
+#port-office.reading-letter{width:min(515px,calc(100vw - 24px));height:fit-content}
+#port-office.reading-letter .panel-head{height:auto;min-height:50px;padding:5px 12px 5px 20px;align-items:center;background:#22473e;border-bottom:1px solid #b8a476}
+#port-office.reading-letter .keeper-postmark{display:flex;align-items:center;gap:7px;color:#f2dfb1;font:600 13px/1.4 var(--serif)}
+#port-office.reading-letter :is(.office-heading,#office-tabs,.freight-counter){display:none}
+#port-office.reading-letter #office-content{padding:0}
+#port-office.reading-letter .keeper-letter{margin:0;padding:22px;border:0;grid-template-columns:minmax(0,1fr) 83px;gap:12px}
+#port-office.reading-letter .cargo-art{width:80px;height:80px}
+@media(max-width:600px){#port-office.reading-letter .keeper-letter{padding:17px}#port-office.reading-letter .cargo-art{width:50px;height:50px}}
+#keeper-call{min-height:44px;border-color:#c7ae7e;background:#efe4c9;color:#2e453b;font:600 14px var(--serif)}
+#keeper-call[hidden]{display:none}
+.keeper-letter{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;column-gap:25px;padding:18px 20px 16px;margin:15px 0 13px;background:#fffaed;border:1px solid #c6b994;border-left:3px solid #89744b;border-radius:2px}
+#office-content .keeper-letter h3{margin:0 0 8px;font:650 24px/1.3 var(--serif);color:#2a4438}
+.keeper-letter blockquote{margin:0;color:#3e4539;font:16px/1.75 var(--serif)}
+.keeper-letter cite{display:block;margin-top:6px;text-align:right;color:#675540;font:14px/1.5 var(--serif)}
+.keeper-letter .cargo-art{width:118px;height:118px}
+.keeper-letter footer{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #d5c7a9;margin-top:14px;padding-top:12px}
+.keeper-letter footer small{color:#675f4e;font:13px/1.5 var(--sans)}
+.freight-counter{margin:8px 0 6px}
+.freight-counter>summary{cursor:pointer;min-height:44px;align-content:center;padding:6px 5px;color:#355748;font:600 15px/1.45 var(--serif);border-block:1px solid var(--ledger-rule)}
+@media(max-width:600px){
+  .keeper-letter{position:relative;display:block;margin:12px 0 8px;padding:14px}
+  #office-content .keeper-letter h3{font-size:20px;padding-right:50px;min-height:42px;align-content:center}
+  .keeper-letter .cargo-art{position:absolute;right:12px;top:9px;width:50px;height:50px}
+  .keeper-letter blockquote{font-size:15px}.keeper-letter footer{margin-top:10px}
+}
 .freight-summary{color:#62705d;font:12px/1.5 var(--sans)}
 .trade-offer{display:grid;gap:8px;border:1px solid #baa981;border-left:3px solid #a17a39;border-radius:4px;padding:13px 14px;background:#fbf6e9}
 .trade-offer>strong{font:650 17px/1.35 var(--serif)}
@@ -758,7 +800,9 @@ SOFTWARE. -->
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span><span class="shortcut" aria-hidden="true">G</span></button>
     <button type="button" id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">手册</span><span class="shortcut" aria-hidden="true">H</span></button>
   </nav>
-  <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><span></span></div>
+  <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
+    <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>灯岬来信</button>
     <section id="trial-panel" aria-label="绕标试航">
       <button id="trial-start" class="hud-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</button>
       <div id="trial-card" hidden>
@@ -844,8 +888,19 @@ SOFTWARE. -->
   </div>
 </dialog>
 </div>
+<template id="keeper-letter">
+  <article class="keeper-letter">
+    <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
+      <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。新磨的透镜搁在你那边的驳船上。船长，路过时能帮我捎来吗？</blockquote>
+      <cite>灯岬栈桥　阿岚</cite>
+    </div>
+    <span class="cargo-art" data-goods="lens" aria-hidden="true"></span>
+    <footer><small>送到栈桥<br>按完好度付 24–96 银币</small></footer>
+  </article>
+</template>
 <dialog id="port-office" aria-labelledby="office-title">
   <header class="panel-head">
+    <span class="keeper-postmark"><svg class="office-icon" aria-hidden="true"><use href="#pi-anchor"/></svg>鸬鹚灯岬　托驳船转交</span>
     <div class="office-heading">
       <div class="office-location"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-pin"/></svg><span id="office-place"></span></div>
       <h2 id="office-title">港务与手记</h2>
@@ -4861,7 +4916,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 /* ---------- boat / props ---------- */
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
-const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26};
+const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27};
 const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
@@ -5531,6 +5586,14 @@ void main(){
     alb=vC*mix(vec3(.59,.68,.65),vec3(1.20,1.13,.94),tarnish)*(.88+.22*fleck);
     gloss=25.+18.*tarnish; specK=.023+.037*tarnish;
     emit+=alb*uLanternCol*uLanternOn*vWash;
+  } else if(vM==${vesselMaterial.parcelGlass}.) {
+    // Refraction and reflection use the same sky and horizon as the sea.
+    vec3 ray=reflect(-V,N), through=refract(-V,N,1./1.52);
+    vec2 uv=vec2(atan(ray.x,ray.z)/6.2831853+.5,asin(clamp(ray.y,-1.,1.))/3.1415927+.5);
+    float fresnel=.05+.65*pow(1.-clamp(dot(V,N),0.,1.),4.);
+    vec3 refracted=mix(uFogCol*.19,uAmbTop*.86,smoothstep(-.21,.42,through.y));
+    emit=mix(refracted*vC,skyRadianceAt(uv,.65),fresnel);
+    alb*=.24; gloss=110.; specK=.63;
   } else if(vM==${pearlGlass.sash}.){
     // Reflected sky picks up small ripples in the hand-blown pane. The
     // warm interior remains behind it, even as the viewing angle changes.
@@ -7785,7 +7848,7 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails, lantern, eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
+  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
@@ -8904,7 +8967,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,lantern,eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
       {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
@@ -9181,7 +9244,7 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25], helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
@@ -9513,7 +9576,7 @@ function buildCatamaran(ship) {
     hull.cyl([x,lightY-.07,z],[x,lightY+.11,z],.012,.014,5,coir,0);
   }
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
-  return {hull:hull.build(),sails,lantern,eye:[-.69,beamY+1.38,-2.10],
+  return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
@@ -10223,7 +10286,7 @@ function buildBoat(ship) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  return {hull:hull.build(), lantern, eye:[.22,1.94,-2.15], sprayPlatform:[.56,1.265,-.45,1.72],
+  return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye:[.22,1.94,-2.15], sprayPlatform:[.56,1.265,-.45,1.72],
     helmParts:[{mesh:rudder.build(),pivot:[0,stockY,stockZ],axis:'rudder',gain:-1,sleeve}],
     sails:[{mesh:sail.build(),plan:measureCanvas(false,sail),z:mastZ,footY,rig:'gaff',color:flax,sheetLeads:leads,
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
@@ -11081,7 +11144,7 @@ const Islands = {
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name);
+      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name,'landmark');
     }
   },
   // local (rebased) coordinates
@@ -14135,6 +14198,12 @@ const Snd = {
       this.burst(this.pink, at, 1.3+.18*i, hz, .78, (.9-.11*i)*level, 'lowpass', sky, .11+.025*i, 74);
     }
   },
+  glassTap() {
+    if (!this.ready || this.ctx.state!=='running') return;
+    const t=this.ctx.currentTime;
+    this.tone(t,.18,1180,1175,.055);
+    this.tone(t+.075,.27,1755,1746,.04);
+  },
   trialBell(gate) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const x=Boat.x+Globe.dx(gate.x-Weather.absX())+gate.dz*gate.half;
@@ -16347,7 +16416,17 @@ const Chart = {
   },
   updateRoute(p = this.pilotage()) {
     const el = byId('route'), I = this.target;
-    el.hidden = !I || SailTrial.phase === 'sailing';
+    const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
+    const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const unload=byId('quay-deliver'), reply=byId('quay-reply');
+    const arrived=sailing && cargo && berth?.id===cargo.destination;
+    unload.hidden=!arrived;
+    if (arrived) {
+      const label=cargo.kind==='mail'?'递交急信':cargo.kind==='trade'?'卸下玻璃':cargo.origin==='home'?'递上透镜':'递上浮球';
+      unload.firstElementChild.textContent=label;
+    }
+    reply.hidden=!sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until;
+    el.hidden=(!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing';
     const windBug = byId('wind-bug');
     windBug.setAttribute('visibility',p.windFrom === null ? 'hidden' : 'visible');
     if (p.windFrom !== null) windBug.setAttribute('transform','rotate(' + (p.windFrom-p.heading) + ' 32 32)');
@@ -16387,14 +16466,15 @@ const Chart = {
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
       }
-      const cargo=Freight.current();
       if (cargo && I.id===cargo.destination) {
-        if (p.mode==='arrived') route+=' · 打开港务交货';
+        if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
         else if (cargo.kind==='mail') route+=cargo.elapsed<=180 ? ' · 急信余 '+Math.ceil(180-cargo.elapsed)+' 秒' : ' · 急信已逾时';
+        else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
         else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
       }
       el.lastElementChild.textContent = I.name + '　' + route;
     }
+    if (arrived) el.lastElementChild.textContent=berth.name+' · 栈桥有人接船';
     if (byId('chart').open) {
       const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
       byId('wind-reading').textContent = (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed;
@@ -16852,7 +16932,7 @@ const PassagePilot = {
   stop(reason) {
     if(!this.target) return;
     this.target=null; this.effectiveRate=1; Boat.autoTrim=this.savedTrim;
-    this.sync(); UI.toast(reason);
+    this.sync(); if (reason) UI.toast(reason);
   },
   steer(dt) {
     if(!this.target) return;
@@ -16862,7 +16942,10 @@ const PassagePilot = {
     if(this.nextFix<=0) {
       this.nextFix=.65;
       let p=Chart.pilotage();
-      if(p.mode==='arrived') {this.stop('已抵达'+this.target.name+'，船舵已交还');return;}
+      if(p.mode==='arrived') {
+        this.stop(Freight.current()?.destination===this.target.id ? '' : '已抵达'+this.target.name+'，船舵已交还');
+        return;
+      }
       if(!this.entered && p.nav?.inside) {
         this.entered=true; UI.toast('已进入'+this.target.name+'，继续驶向观景水域');
       }
@@ -17035,6 +17118,10 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (document.querySelector('dialog[open]')) return;
+  if (k==='j' && !UI.hidden && !byId('quay-deliver').hidden) {
+    if (!e.repeat) byId('quay-deliver').click();
+    e.preventDefault(); return;
+  }
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail();
@@ -17516,7 +17603,7 @@ const UI = {
     if (id === 'fleet') { this.markShip(); panel.querySelector('[aria-pressed=true]').focus(); showDockModels(); }
   },
   applyVol() { Snd.setVol(+byId('volM').value, +byId('volA').value); },
-  toast(s) { const c = byId('toast'); c.textContent = s; c.style.opacity = 1; this.toastT = 2.4; },
+  toast(s,kind='') { const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; this.toastT=2.4; },
   update(dt, W) {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) byId('toast').style.opacity = 0; }
     this.chartT -= dt;
@@ -18447,11 +18534,11 @@ const Fishing = {
 
 /* The hold tracks retained fish separately from the lifetime angling journal. */
 const FishMarket = {
-  packSize:6, selectedBait:'shrimp', selectedRod:'surf',
+  packSize:6, selectedBait:'shrimp', selectedRod:'surf', showQuotes:false,
   menu:[
-    {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12},
-    {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32},
-    {id:'stew',name:'味噌青花鲭',species:'mackerel',quantity:2,bonus:40},
+    {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12,request:'给刚靠岸的船工煮锅热汤，捎一尾小鱼就成。'},
+    {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32,request:'客人要一人一尾的盐烤，正差两尾竹荚鱼。'},
+    {id:'stew',name:'味噌青花鲭',species:'mackerel',quantity:2,bonus:40,request:'味噌汤底备好了，等两尾青花鲭切段入锅。'},
   ],
   fresh() {
     const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
@@ -18599,9 +18686,13 @@ const FishMarket = {
         lot.kg=this.lotKg(item.id,lot)*(lot.count-recipe.quantity)/lot.count;
         lot.count-=recipe.quantity; lot.value-=item.value;
         if (!lot.count) delete market.hold[item.id];
-        const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆交鱼');
+        const fish=Fishing.species.find(f=>f.id===item.id);
+        const dish=recipe.id==='soup'?fish.name+'鲜汤':recipe.name;
+        const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
+        (market.lastDish ||= {})[order.port]=dish;
         market.order=null;
-        return '饭馆付 '+receipt.gross+' 银币'+(receipt.withheld?'，扣还船贷 '+receipt.withheld+'，实收 '+receipt.net:'')+'。';
+        return dish+'端上桌了。掌勺付了 '+receipt.gross+' 银币'+
+          (receipt.withheld?'，其中 '+receipt.withheld+' 还了船贷，实收 '+receipt.net:'')+'。';
       }
       market.order=null;
     });
@@ -18616,7 +18707,6 @@ const FishMarket = {
     const group=(title,icon,kind)=>{
       const section=el('section','','market-group market-'+kind);
       const heading=el('h3'); heading.append(officeIcon(icon),title);
-      if (kind==='menu') heading.append(el('small','赏金 · 鱼价另计','market-note'));
       const list=el('div','','port-list'); section.append(heading,list); root.append(section); return list;
     };
     const row=(list,title,detail)=>{
@@ -18630,29 +18720,39 @@ const FishMarket = {
       line.append(btn); return btn;
     };
     const species=id=>Fishing.species.find(f=>f.id===id);
-    const recipes=group('饭馆今日菜单','soup','menu');
-    if (!port) root.prepend(el('p','海上可查订单和鱼舱，到港后即可补给、交易。'));
+    const recipes=group(port?port.name+'的小饭馆':'码头小饭馆','soup','menu');
+    if (!port) root.prepend(el('p','靠港后可交鱼、卖鱼或补给。'));
+    const lastDish=market.lastDish?.[portId];
+    if (lastDish) recipes.before(el('p','上回你送来的鱼，做了'+lastDish+'。','market-served'));
+    const quoteNotes=[];
     if (market.order) {
       const order=market.order, recipe=this.menu.find(entry=>entry.id===order.recipe);
       const terms=this.contract(order,recipe), item=this.ingredients(recipe,market.hold);
-      const progress=item?'可交 '+species(item.id).name+' ×'+recipe.quantity+' · 共 '+this.mealValue(item,terms)+' 银币':
-        (recipe.species?species(recipe.species).name:'任意入舱鱼获')+' '+(market.hold[recipe.species]?.count || 0)+' / '+recipe.quantity+' 尾';
-      const detail=progress+' · 签约鱼价 '+terms.rate+'% · 赏金 '+terms.bonus+' 银币';
-      const line=row(recipes,recipe.name+' · '+order.place+'取鱼',detail);
-      line.classList.add('market-active-order');
-      button(line,'交鱼',()=>this.finish(order.ticket,true,item),!item || portId!==order.port,'market-deliver');
-      button(line,'退单',()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel','已退回饭馆委托。');
-    } else for (const recipe of this.menu) {
-      const fish=species(recipe.species), item=this.ingredients(recipe,market.hold);
-      const terms=port && this.terms(Ledger.state,portId,recipe);
-      let detail=(fish?fish.name:'任一鱼种')+' × '+recipe.quantity+' 尾';
-      if (terms) {
-        detail+=' · 锁价 '+terms.rate+'%';
-        if (item) detail+=' · 现货可交 '+this.mealValue(item,terms)+' 银币';
-      }
+      const fish=species(recipe.species);
+      const remaining=recipe.quantity-(market.hold[recipe.species]?.count || 0);
+      const need=fish?'还差 '+remaining+' 尾'+fish.name+'，可在'+fish.habitat+'找找。':'还差一尾能抄上船的小鱼。';
+      const detail=item?'从舱里取 '+recipe.quantity+' 尾'+species(item.id).name+'，共 '+this.mealValue(item,terms)+' 银币。':need;
       const line=row(recipes,recipe.name,detail);
-      const bonus=el('span','','market-bonus'); bonus.append(officeIcon('coin'),terms?'+'+terms.bonus+' 银币':'靠港报价'); line.append(bonus);
-      button(line,'接单',()=>this.accept(recipe,portId,terms),!port,'market-order-'+recipe.id,'已接下「'+recipe.name+'」。请回本港交鱼。');
+      line.classList.add('market-active-order');
+      line.querySelector('.port-copy').append(el('small',order.place+'交鱼 · 赏金 '+terms.bonus+' 银币，另付鱼钱。','market-pay'));
+      const actions=el('div','','market-actions'); line.append(actions);
+      button(actions,'把鱼递给掌勺',()=>this.finish(order.ticket,true,item),!item || portId!==order.port,'market-deliver');
+      button(actions,'退单',()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel','已经跟掌勺说好，这道菜另找鱼。');
+      quoteNotes.push(recipe.name+' · 签约鱼价 '+terms.rate+'% · 赏金 '+terms.bonus+' 银币');
+    } else {
+      // When the hold could supply several dishes, show the matching house specialty before the all-fish soup.
+      const choices=this.menu.map(recipe=>({recipe,item:this.ingredients(recipe,market.hold)}));
+      choices.sort((a,b)=>(b.item?b.recipe.quantity:0)-(a.item?a.recipe.quantity:0));
+      for (const {recipe,item} of choices) {
+        const terms=port && this.terms(Ledger.state,portId,recipe);
+        const detail=item?'舱里有 '+recipe.quantity+' 尾'+species(item.id).name+'可做这道菜。':recipe.request;
+        const line=row(recipes,recipe.name,detail);
+        const pay=terms?(item?'连鱼钱共 '+this.mealValue(item,terms)+' 银币':'另给 '+terms.bonus+' 银币赏金'):'靠港问价';
+        line.querySelector('.port-copy').append(el('small',pay,'market-pay'));
+        if (terms) quoteNotes.push(recipe.name+' · 鱼价 '+terms.rate+'% · 赏金 '+terms.bonus+' 银币');
+        button(line,item?'留给这道菜':'我来捎鱼',()=>this.accept(recipe,portId,terms),!port,'market-order-'+recipe.id,
+          item?'掌勺已备好灶，等你把鱼递过来。':'掌勺记下了，回本港时把鱼捎来。');
+      }
     }
     const hold=group('随船鱼舱','fish','hold');
     const quotes=el('table','','market-quotes');
@@ -18666,8 +18766,7 @@ const FishMarket = {
       const tr=body.insertRow(), th=el('th',harbour.name+(harbour===port?' · 本港':'')); th.scope='row'; tr.append(th);
       for (const grade of Object.keys(this.grades)) tr.insertCell().textContent=this.rate(Ledger.state,harbour.id,grade)+'%';
     }
-    hold.append(quotes,el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。按鱼重与稀有度定基价，同类每卖一尾降 '+this.discount+' 个百分点，整批逐尾计价。每完成一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
-    if (!Object.keys(market.hold).length) hold.append(el('p','鱼舱是空的。抄网上船的鱼可卖，大鱼在舷侧量毕放流。'));
+    if (!Object.keys(market.hold).length) hold.append(el('p','舱里还没有鱼。用抄网带上船的小鱼可以交给饭馆，也能卖给鱼贩。'));
     for (const [id,lot] of Object.entries(market.hold)) {
       const grade=this.grade(id);
       const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
@@ -18675,6 +18774,14 @@ const FishMarket = {
       const offer=port && this.bid(Ledger.state,portId,grade,lot);
       button(line,port?'卖出 · '+offer+' 银币':'靠港卖鱼',()=>this.sell(id,lot,offer,portId),!port,'market-sell-'+id);
     }
+    const details=el('details','','market-details');
+    details.open=this.showQuotes;
+    details.ontoggle=()=>{if (details.isConnected) this.showQuotes=details.open;};
+    const summary=el('summary','两港行情与饭馆约价'); summary.dataset.officeKey='market-quotes';
+    details.append(summary,quotes,el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。按鱼重与稀有度定基价，同类每卖一尾降 '+this.discount+
+      ' 个百分点，整批逐尾计价。每完成一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+    if (quoteNotes.length) details.append(el('p',quoteNotes.join('。')+'。接单时锁价。','market-explain'));
+    hold.append(details);
     const shop=group('码头钓具铺','store','shop');
     const shelf=(list,selected,key,caption,detail)=>{
       const item=list.find(x=>x.id===selected), select=el('select');
@@ -20514,12 +20621,102 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
 const dryWash=[-8,-8,-8], plainCanvas=[0,0];
+// Freight is loaded into the hull model's local frame. One immutable mesh per
+// parcel serves the water reflection, the sun shadow and the player's boat.
+const freightMeshes=new Map();
+function deckParcel(kind) {
+  if (freightMeshes.has(kind)) return freightMeshes.get(kind);
+  const b=new MeshBuilder(), wood=[.28,.14,.06], end=[.18,.082,.032];
+  const rope=[.39,.28,.14], brass=[.36,.222,.078], rim=[.165,.113,.058];
+  const cord=(a,c,r=.012)=>b.cyl(a,c,r,r,6,rope,0);
+  // A lathed rim can turn inwards across the lip. Its slope supplies the
+  // optical normals for the prism steps and the curved shoulders of a float.
+  const stave=(y0,y1,r0,r1,color,mat=pearlFinish.bronze)=>{
+    for (let j=0;j<32;j++) {
+      const a=j*TAU/32,c=(j+1)*TAU/32;
+      const point=(angle,y,r)=>[r*Math.cos(angle),y,r*Math.sin(angle)];
+      const normal=angle=>norm3([(y1-y0)*Math.cos(angle),r0-r1,(y1-y0)*Math.sin(angle)]);
+      const p=point(a,y0,r0),q=point(c,y0,r0),u=point(a,y1,r1),v=point(c,y1,r1),n=normal(a),m=normal(c);
+      b.tri(p,u,v,color,mat,[n,n,m]); b.tri(p,v,q,color,mat,[n,m,m]);
+    }
+  };
+  if (kind==='mail') {
+    // Waxed chart case with a rolled seam, two tie straps and a sealed docket.
+    b.box(-.25,0,-.16,.25,.115,.16,[.33,.125,.046],vesselMaterial.oilskin);
+    b.box(-.26,.095,-.157,.26,.128,.045,[.50,.236,.075],vesselMaterial.oilskin);
+    b.box(-.09,.128,-.072,.099,.136,.12,[.74,.64,.43],0);
+    b.cyl([.04,.136,.078],[.04,.146,.078],.031,.027,12,[.38,.03,.018],0,true);
+    for (const x of [-.17,.17]) {
+      cord([x,.014,-.166],[x,.135,-.151]); cord([x,.135,-.151],[x,.130,.156]); cord([x,.130,.156],[x,.014,.163]);
+    }
+  } else {
+    // Open-sided wooden carrier: the glass is visible between the uprights.
+    b.box(-.30,.005,-.28,.30,.075,.28,wood,15);
+    for (const x of [-.27,.27]) for (const z of [-.25,.25]) {
+      b.box(x-.025,.014,z-.025,x+.025,.345,z+.025,end,15);
+    }
+    for (const z of [-.253,.253]) b.box(-.29,.158,z-.023,.29,.219,z+.023,wood,15);
+    for (const x of [-.271,.271]) b.box(x-.024,.105,-.275,x+.024,.167,.275,wood,15);
+    if (kind==='lens') {
+      stave(.075,.154,.195,.230,rim); stave(.154,.184,.233,.235,brass);
+      // Stepped facets catch different sky and sun angles on each glass prism.
+      for (let i=0;i<7;i++) {
+        const y=.184+i*.048, r=.190+.022*Math.sin(Math.PI*(i+.5)/7);
+        stave(y,y+.033,r-.014,r+.008,[.38,.76,.64],vesselMaterial.parcelGlass);
+        stave(y+.033,y+.048,r+.008,r-.014,[.39,.69,.52],vesselMaterial.parcelGlass);
+      }
+      stave(.520,.55,.22,.229,brass); stave(.55,.565,.229,.184,rim);
+      stave(.565,.549,.184,.172,rim);
+      // A shallow convex optical crown closes the drum, within its metal rim.
+      for(let i=0;i<5;i++) {
+        const r=.172*(1-i/5),next=.172*(1-(i+1)/5);
+        const top=r=>.55+.077*Math.sqrt(Math.max(0,1-(r/.172)**2));
+        stave(top(r),top(next),r,next,[.34,.68,.53],vesselMaterial.parcelGlass);
+      }
+      for (let i=0;i<14;i++) {
+        const bail=a=>[.04,.548+.147*Math.sin(a),.20*Math.cos(a)];
+        b.cyl(bail(i*Math.PI/14),bail((i+1)*Math.PI/14),.011,.011,7,rim,pearlFinish.bronze);
+      }
+      for (let j=0;j<4;j++) {
+        const a=(j+.5)*TAU/4, x=.214*Math.cos(a),z=.214*Math.sin(a);
+        b.cyl([x,.167,z],[x,.538,z],.012,.012,8,brass,pearlFinish.bronze);
+      }
+    } else {
+      const radius=.222, middle=.298;
+      const at=(lat,lon,r=radius)=>[r*Math.cos(lat)*Math.cos(lon),middle+r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
+      for (let i=0;i<12;i++) {
+        const a=(i/12-.5)*Math.PI,c=((i+1)/12-.5)*Math.PI;
+        stave(middle+radius*Math.sin(a),middle+radius*Math.sin(c),radius*Math.cos(a),radius*Math.cos(c),[.11,.54,.37],vesselMaterial.parcelGlass);
+      }
+      // Knotted diamond net hugs the sphere down to its supporting tray.
+      for (let band=0;band<4;band++) for (let j=0;j<8;j++) {
+        const a=(band-2)*.55,angle=(j+(band%2)*.5)*TAU/8;
+        for (const sign of [-1,1]) {
+          const to=angle+sign*TAU/16, half=at(a+.275,(angle+to)/2,radius+.007);
+          cord(at(a,angle,radius+.007),half,.0075); cord(half,at(a+.55,to,radius+.007),.0075);
+        }
+      }
+      stave(.512,.536,.053,.044,[.10,.29,.20],4);
+    }
+    for (const z of [-.24,.24]) {
+      cord([-.325,.006,z],[0,.160,z+.03]); cord([0,.160,z+.03],[.325,.006,z]);
+    }
+  }
+  const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
+}
+
 function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uPortWash',state.portWash || dryWash); setU(P,'uStarWash',state.starWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent;
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   gl.bindVertexArray(parts.hull.vao); gl.drawArrays(gl.TRIANGLES, 0, filtered ? parts.hull.solidCount : parts.hull.count);
+  const cargo=state===Boat && Ledger.state?.freight.cargo;
+  if (cargo && cargo.owner===Freight.owner) {
+    const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');
+    setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
+    gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);
+  }
   for (const part of parts.helmParts) {
     const angle = state.rudder * part.gain;
     const [x,y,z] = part.pivot;
@@ -20899,11 +21096,12 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     const lit=floating || Ledger.state?.freight?.lensInstalled;
     const colour=floating?[1,.59,.22]:[.19,1,.60];
     const lamps=work.lamps.map(p=>M4.xform(model,p));
-    const intensity=lit?S.lanternOn:0;
+    const signal=floating?0:Freight.lampSignal();
+    const intensity=lit?S.lanternOn+signal:0;
     setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',intensity);
     setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],intensity]:[0,0,0,0]);
     gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
-    if(!mirrored && intensity>.05) for(const p of lamps) lights.push({harbour:true,p,colour});
+    if(!mirrored && intensity>.05) for(const p of lamps) lights.push({harbour:true,p,colour,intensity});
   }
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P,'uLanternCol',[1,.79,.48]);
@@ -21128,7 +21326,7 @@ function render(omit) {
   drawSpindrift(W);
   // glows
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
-  if (beacon > .05) {
+  if (beacon > .05 || lights.some(light=>light.harbour)) {
     P = PR.glow; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
     const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
     setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
@@ -21144,7 +21342,7 @@ function render(omit) {
         const delta=Cam.pos.map((value,axis)=>value-L.p[axis]),d=Math.hypot(...delta);
         setU(P,'uP',add3(L.p,scale3(delta,.32/Math.max(1,d))));
         setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
-        setU(P,'uCol',scale3(L.colour,beacon*2.8*Math.exp(-d*W.fog)));
+        setU(P,'uCol',scale3(L.colour,L.intensity*2.8*Math.exp(-d*W.fog)));
         gl.drawArrays(gl.POINTS,0,1);
         continue;
       }
@@ -21430,14 +21628,11 @@ const Ledger = {
 
 const Freight = {
   owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
-  voyage:null, sinceSave:0, saving:false,
-  goods:{
-    mail:{name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'},
-    lens:{name:'灯塔透镜',kg:140,note:'横摇、拍浪和触礁会损坏透镜。完好度达到六成，即可点亮灯岬栈桥。'},
-    floats:{name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'}
-  },
+  voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
   job(kind, origin) {
-    return kind==='mail' ? this.goods.mail : origin==='home' ? this.goods.lens : this.goods.floats;
+    if (kind==='mail') return {name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
+    return origin==='home' ? {name:'灯塔透镜',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留块备用透镜，下次起风时就能换上。':'阿岚在栈桥等这块透镜。保住六成完好，两盏引航灯就能亮起来。'} :
+      {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
   manifestKg(cargo) {
     return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin).kg;
@@ -21513,10 +21708,18 @@ const Freight = {
     c.elapsed+=dt;
     if (c.kind!=='mail') {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
+      const previous=c.condition;
       const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
       // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
       const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018);
       c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor());
+      const impacts=slam>1.15 || heel>.13;
+      if (impacts && !c.rattling && c.condition<previous && S.simT>=(c.nextClink || 0)) {
+        c.clinkHint=landing?'船底拍进浪里，玻璃箱跟着一震':slam>1.15?'箱里叮地一碰，船头正在拍浪':'玻璃碰着箱边了，试着收一点帆';
+        c.clinkUntil=S.simT+4; c.nextClink=S.simT+14;
+        if (Fishing.phase==='off' && !Naturalist.active && !TempleView.active) Snd.glassTap();
+      }
+      c.rattling=impacts;
     }
     c.x=Weather.absX(); c.z=Weather.absZ();
     this.sinceSave+=dt;
@@ -21539,7 +21742,13 @@ const Freight = {
       c.owner=this.owner;
     }).then(()=>{this.voyage=null; this.markDestination();});
   },
-  deliver(id) {
+  lampSignal() {
+    const t=S.simT-this.litAt;
+    if (t<0 || t>=4) return 0;
+    const phase=t%2;
+    return 1.6*smooth(0,.16,phase)*(1-smooth(.85,1.16,phase));
+  },
+  deliver(id,fromDeck=false) {
     return Ledger.change(d=>{
       const saved=d.freight.cargo, live=this.current();
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
@@ -21547,13 +21756,27 @@ const Freight = {
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
       const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'自营玻璃交割':'港口运费');
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
+      const firstLight=lit && !d.freight.lensInstalled;
       d.freight.completed++;
       d.freight.lensInstalled ||= lit;
       d.freight.cargo=null;
       const amount=trade?'货款 '+trade.sale+' · 赔付 '+trade.claim+' · 本航'+
         (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':'交货收入 '+receipt.gross+' 银币';
-      return amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')+
-        (lit?' · 灯岬栈桥已换上透镜，入夜亮灯':'');
+      let words;
+      if (firstLight) words='阿岚举起透镜。「朝栈桥看，我试两下灯。」';
+      else if (saved.kind==='mail') words=live.elapsed<=180?'「来得正好！」岸上的人接过信，拆开了封蜡。':'「还以为信丢了。」收信人把信揣进了怀里。';
+      else if (trade) words=live.condition<.6?'货商拨开碎玻璃，逐件验了剩下的货。':'货商揭开草垫，招呼伙计把玻璃抬上岸。';
+      else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这块备用，下回起风我就放心了。」':'阿岚捧起裂了的透镜。「可惜，这一块装不上。」';
+      else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';
+      return {firstLight,words,amount:amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};
+    }).then(result=>{
+      if (result.firstLight) this.litAt=S.simT;
+      if (fromDeck) {
+        const el=byId('quay-reply');
+        el.firstElementChild.textContent=result.words; el.lastElementChild.textContent=result.amount;
+        this.reply={until:S.t+7}; Chart.updateRoute();
+      }
+      return result.words+' '+result.amount;
     });
   },
   cancel(id) {
@@ -21686,6 +21909,7 @@ const PortOffice = {
     this.content=byId('office-content');
     this.status=byId('office-status');
     byId('port-open').onclick=()=>this.open();
+    byId('keeper-call').onclick=()=>{this.open('freight',true); Snd.unfoldPaper(false);};
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
     this.panel.addEventListener('click',e=>{
       if (e.target===this.panel) {
@@ -21703,15 +21927,24 @@ const PortOffice = {
     document.addEventListener('visibilitychange',()=>{if (document.hidden) Freight.checkpoint();});
     addEventListener('pagehide',()=>Freight.checkpoint());
   },
-  open(tab=this.tab) {
-    this.tab=tab;
+  open(tab=this.tab,readLetter=false) {
+    this.tab=tab; this.readLetter=readLetter;
     if (!this.panel.open) {Freight.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
   },
+  keeperWaiting(port) {
+    const ledger=Ledger.state?.freight;
+    return port?.id==='home' && ledger && !ledger.cargo && !ledger.lensInstalled;
+  },
   refresh() {
-    if (!this.panel?.open || !Ledger.state) return;
     const port=this.atPort();
+    byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
+    if (!this.panel?.open || !Ledger.state) return;
+    this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));
+    this.panel.classList.toggle('reading-letter',this.readLetter);
+    this.panel.setAttribute('aria-labelledby',this.readLetter?'keeper-subject':'office-title');
+    this.panel.querySelector('.panel-close').setAttribute('aria-label',this.readLetter?'收起信纸':'关闭港务');
     byId('office-place').textContent=port ? port.name+' · 靠泊' : '航行中 · 海上查阅';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
@@ -21719,6 +21952,8 @@ const PortOffice = {
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
     const previous=restoreFocus && key(active);
+    const desk=this.content.querySelector('.freight-counter');
+    if (desk) this.browsingFreight=desk.open;
     const share=this.content.querySelector('.treasury-share'), shareOpen=share?.open;
     const focusInShare=share?.contains(active);
     this.content.replaceChildren();
@@ -21756,20 +21991,20 @@ const PortOffice = {
   },
   freight(port) {
     const root=this.content, ledger=Ledger.state.freight;
-    const heading=(title,icon)=>{
+    const heading=(title,icon,parent=root)=>{
       const h=document.createElement('h3');
-      h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); root.append(h);
+      h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); parent.append(h);
     };
     const button=(key,label,action,disabled=false)=>{
       const b=document.createElement('button');
       b.type='button'; b.dataset.officeKey=key; b.textContent=label; b.disabled=disabled; b.onclick=action;
       return b;
     };
-    const entry=(icon,title,detail,action)=>{
+    const entry=(icon,title,detail,action,parent=root)=>{
       const row=document.createElement('div'), copy=document.createElement('div');
       row.className='port-row freight-entry'; copy.className='port-copy';
       const name=document.createElement('strong'), note=document.createElement('small');
-      name.textContent=title; note.textContent=detail; copy.append(name,note); row.append(officeIcon(icon),copy,action); root.append(row);
+      name.textContent=title; note.textContent=detail; copy.append(name,note); row.append(officeIcon(icon),copy,action); parent.append(row);
     };
     const parcel=(list,kind,origin,detail,fee,action)=>{
       const job=Freight.job(kind,origin), card=document.createElement('article');
@@ -21784,7 +22019,15 @@ const PortOffice = {
       footer.append(money,action); card.append(art,copy,footer); list.append(card);
     };
 
+    const counter=label=>{
+      const details=document.createElement('details'), summary=document.createElement('summary');
+      details.className='freight-counter'; details.open=!!this.browsingFreight;
+      summary.dataset.officeKey='freight-counter'; summary.textContent=label;
+      details.append(summary); root.append(details); return details;
+    };
+
     const live=Freight.current(), cargo=live || ledger.cargo;
+    let berths=root;
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       heading(cargo.kind==='trade'?'自营玻璃 · 在途':'在途运单','route');
@@ -21821,21 +22064,37 @@ const PortOffice = {
       entry('back',merchant?'弃货止航':'撤回运单',merchant?'弃货损失全部货本与保费，无法领取赔付。':'本票运费将作废。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
-      heading('发往'+dest.name,'crate'); offers.className='freight-offers'; root.append(offers);
-      for (const kind of ['mail','glass']) {
+      const letter=this.keeperWaiting(port) && Fishing.phase==='off' && !Naturalist.active && SailTrial.phase!=='sailing';
+      let other;
+      if (letter) {
+        const card=byId('keeper-letter').content.cloneNode(true);
+        card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
+        card.querySelector('footer').append(button('accept-glass','捎上透镜，出港',()=>this.run(async()=>{
+          // Open audio on the actual touch, before waiting on the cargo transaction.
+          activateVoyageAudio();
+          await Freight.start('glass');
+          if (!this.panel.open || this.tab!=='freight') return;
+          this.panel.close(); setSail();
+          UI.toast('透镜装好了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+        })));
+        root.append(card);
+        other=counter('看看别的货与生意'); berths=other;
+      } else heading('发往'+dest.name,'crate');
+      offers.className='freight-offers'; (other || root).append(offers);
+      for (const kind of letter?['mail']:['mail','glass']) {
         parcel(offers,kind,port.id,'',kind==='mail'?'40–72':'24–96',
           button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
       }
-      heading('自营玻璃行','store');
-      this.tradeOffer(root,port,dest,button);
+      this.tradeOffer(other || counter('自营玻璃 · 看进货价'),port,dest,button);
     }
-    heading('沿岸泊位','anchor');
+    heading('沿岸泊位','anchor',berths);
     for (const p of HARBOURS) {
       const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'已靠泊':'设为航标',()=>this.mark(p),here);
       action.className='office-secondary';
       entry(here?'anchor':'pin',p.name,here ? '可在此装卸、交易与补给。' :
-        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action);
+        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action,berths);
     }
+    if (!ledger.completed) return;
     const total=document.createElement('p'); total.className='freight-summary';
     total.textContent='已完成 '+ledger.completed+' 票运单'+(ledger.lensInstalled?' · 灯岬栈桥引航灯已启用':'');
     root.append(total);
@@ -21876,6 +22135,17 @@ const PortOffice = {
 
 /* ---------- boot ---------- */
 PortOffice.init(); Ledger.init();
+byId('quay-deliver').onclick=async function() {
+  const cargo=Freight.current();
+  if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
+      Naturalist.active || TempleView.active || SailTrial.phase==='sailing') return;
+  this.disabled=true;
+  try {
+    if (PassagePilot.target) PassagePilot.stop();
+    await Freight.deliver(cargo.id,true);
+  } catch (error) { UI.toast(error.message); }
+  finally { this.disabled=false; }
+};
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
@@ -21943,10 +22213,14 @@ document.addEventListener('visibilitychange', () => {
 // A mobile browser can require another gesture after an interruption.
 addEventListener('pointerdown', resumeVoyageAudio, true);
 addEventListener('keydown', resumeVoyageAudio, true);
+function activateVoyageAudio(castOff=false) {
+  try { Snd.init(); resumeVoyageAudio(); UI.applyVol(); if (castOff) Snd.castOff(); }
+  catch (e) { console.warn('audio',e); }
+}
 function setSail() {
   if (underway && Snd.ready) return;
-  if (!underway) { underway = true; Boat.u = 2; launch.hidden = true; }
-  try { Snd.init(); resumeVoyageAudio(); UI.applyVol(); Snd.castOff(); } catch (e) { console.warn('audio', e); }
+  if (!underway) { underway = true; Boat.u = 2; launch.hidden = true; byId('keeper-call').hidden=true; }
+  activateVoyageAudio(true);
   UI.toast('自动调帆已开启 · 打开海图选择航标');
 }
 launch.addEventListener('click', setSail);
