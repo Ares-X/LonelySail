@@ -115,6 +115,7 @@ async function attempt(page, target, conditions, land) {
     };
   },target.id);
   await page.locator('#fish-action').click();
+  await page.waitForFunction(()=>Fishing.phase==='cast');
   if(land){
     // The float is already in the water when the clock moves into the feeding window.
     const closed=await page.evaluate(({id,hour})=>{
@@ -176,6 +177,7 @@ async function main() {
       await page.locator('#fish-kit').click(); await page.locator('#fish-method-'+method).click();
       await page.locator('#fish-bait').selectOption(bait); await page.locator('#fish-kit-done').click();
       await page.locator('#fish-action').click();
+      await page.waitForFunction(()=>Fishing.phase==='cast');
       await page.evaluate(()=>{for(let i=0;i<180 && Fishing.phase==='cast';i++)GAME.step(1/30);GAME.render()});
       if(method==='lure'){
         await page.keyboard.down('Space');await page.evaluate(()=>GAME.warm(.35));await page.keyboard.up('Space');
