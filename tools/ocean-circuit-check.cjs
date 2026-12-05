@@ -44,6 +44,7 @@ function sailLeg({start, width}) {
 }
 
 async function main() {
+  const source = fs.readFileSync(gameFile);
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome',
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : [] });
   try {
@@ -76,8 +77,9 @@ async function main() {
     assert.equal(start.region, 'star-tide');
     assert.equal(last.region, start.region);
     assert.deepEqual(errors, []);
+    assert.ok(fs.readFileSync(gameFile).equals(source), '测试期间源码已更改');
     console.log(JSON.stringify({
-      sourceSHA256:createHash('sha256').update(fs.readFileSync(gameFile)).digest('hex'),
+      sourceSHA256:createHash('sha256').update(source).digest('hex'),
       departure:start.region, arrival:last.region, worldWidthMetres:width,
       distanceSailedMetres:last.distance-start.distance,
       eastWestDisplacementMetres:last.x-start.x, distanceFromDepartureMetres:closure,
