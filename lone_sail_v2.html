@@ -1832,7 +1832,7 @@ void main(){
   // Wind roughness and rain progressively restore the open-ocean surface.
   float fairSea=(1.-smoothstep(.18,.88,max(uGaleSea.x,uGaleSea.y)))
                 *(1.-smoothstep(.32,.86,uSkyFog));
-  float glass=localSea.x*fairSea*smoothstep(-.12,.095,uSunDir.y)*(1.-.50*uDaySea.y);
+  float glass=localSea.x*fairSea*(.43+.57*smoothstep(-.12,.095,uSunDir.y))*(1.-.50*uDaySea.y);
   float evening=localSea.y*fairSea*smoothstep(-.18,-.025,uSunDir.y)
                *(1.-smoothstep(.14,.46,uSunDir.y))*smoothstep(-.34,.37,uSunDir.x)*(1.-.82*uDaySea.z);
   float clearSea=localSea.w*uDaySea.x*fairSea;
@@ -9140,7 +9140,8 @@ const Weather = {
     local.calm=lerp(local.calm,.72,mirror*fair);
     local.swellN=lerp(local.swellN,.13,mirror*fair);
     local.windN=lerp(local.windN,.27,mirror*fair);
-    local.warm=lerp(local.warm,1,Math.max(tide,shoal));
+    // Cool, nutrient-rich upwelling distinguishes the ray grounds from the warm flying-fish current even in daylight.
+    local.warm=lerp(lerp(local.warm,.36,tide),1,shoal);
     local.bio=lerp(local.bio,1,tide);
     local.swellN=lerp(local.swellN,.70,sunset*fair);
     for (const bank of elderBanks) {
@@ -9406,11 +9407,11 @@ const SeaRegions = {
     chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'背风岸围出静水。清晨看云影，起风后镜面会碎成细纹。',
       {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
     chartedSea('rose-swell','晚霞海',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
-      {hour:17.74,course:255,orbit:28,distance:16,pitch:.12,frameX:.27,speed:2.7}),
+      {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),
     chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'上涌的深水滋养浮游生物。晴夜有星河倒影，鳐群翻身和船尾扰动会唤起蓝光。',
       {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
     chartedSea('flying-fish','飞鱼海',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
-      {hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
+      {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
     chartedSea('lantern-gyre','灯水母海',15200,-7300,1600,4700,.78,-.55,1.83,'深海暖涡把浮游生物聚在一起。入夜可近看透明水母，有时鲸会在磷光间跃出。',
       {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
     chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'外洋长涌挤入岬角之间，西风送来间歇雨墙。驶出风口，长浪还会相伴一程。',
