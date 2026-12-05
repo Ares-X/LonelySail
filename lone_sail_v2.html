@@ -592,6 +592,15 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .freight-entry>.office-icon{width:21px;height:21px;color:#736844;margin-inline:3px}
 .freight-entry .port-copy{flex:1}
 .freight-summary{color:#62705d;font:12px/1.5 var(--sans)}
+.trade-offer{display:grid;gap:8px;border:1px solid #baa981;border-left:3px solid #a17a39;border-radius:4px;padding:13px 14px;background:#fbf6e9}
+.trade-offer>strong{font:650 17px/1.35 var(--serif)}
+.trade-choices{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.trade-choices .office-icon{width:15px;height:15px;margin-right:4px}
+#office-content .trade-choices button[aria-pressed=true]{background:#21564a;color:#fff1cf}
+#office-content .trade-offer p{margin:0}
+.trade-offer small,.trade-terms{font:13px/1.5 var(--sans);color:var(--ledger-muted)}
+.trade-forecast{border-top:1px solid #d6cbb1;padding-top:8px;color:#574a2a;font-weight:600}
+.trade-offer>button{justify-self:start}
 @media(max-width:600px){
   #port-office{width:calc(100vw - 16px);height:min(740px,calc(100dvh - 26px));max-height:calc(100dvh - 16px)}
   #port-office .panel-head{height:122px;padding:15px 16px;background-size:100% 100%,auto 115%;background-position:center,right center}
@@ -21073,17 +21082,48 @@ const Freight = {
     return origin==='home' ? {name:'灯塔透镜',note:'横摇、拍浪和触礁会损坏透镜。完好度达到六成，即可点亮灯岬栈桥。'} :
       {name:'手工玻璃浮球',note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
+  lots:{
+    small:{name:'小批',turn:0,cost:72,full:192,salvage:12,premium:8,limit:45},
+    large:{name:'整舱',turn:3,cost:184,full:364,salvage:20,premium:18,limit:114}
+  },
+  terms(size,insured) {
+    const lot=this.lots[size];
+    return {size,cost:lot.cost,full:lot.full,salvage:lot.salvage,
+      premium:insured?lot.premium:0,limit:insured?lot.limit:0,deductible:10};
+  },
+  proceeds(terms,condition) {
+    const sale=terms.salvage+Math.round((terms.full-terms.salvage)*condition);
+    const coveredRange=1-terms.deductible/100;
+    const claim=Math.round(terms.limit*Math.max(0,coveredRange-condition)/coveredRange);
+    return {sale,claim,gross:sale+claim,profit:sale+claim-terms.cost-terms.premium};
+  },
+  breakEven(terms) {
+    let percent=0;
+    while (percent<100 && this.proceeds(terms,percent/100).profit<0) percent++;
+    return percent;
+  },
   payment(cargo) {
+    if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
     return cargo.kind==='mail' ? (cargo.elapsed<=180 ? 72 : 40) : 24+Math.round(72*cargo.condition);
   },
-  start(kind) {
+  start(kind,order) {
     return Ledger.change(draft=>{
       const from=PortOffice.atPort();
       if (!from || draft.freight.cargo) throw Error('需在始发港空舱接单');
       const to=HARBOURS.find(p=>p!==from);
-      draft.freight.cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
+      const cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
         owner:this.owner, kind, origin:from.id, destination:to.id,
         x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
+      if (kind==='trade') {
+        const lot=this.lots[order.size];
+        if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('本港尚不能承接这批货。');
+        const terms=this.terms(order.size,order.insured);
+        if (draft.coins<terms.cost+terms.premium) throw Error('购货与保费合计超出随身银币。');
+        Treasury.post(draft,-terms.cost,'自营玻璃进货');
+        if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
+        cargo.terms=terms;
+      }
+      draft.freight.cargo=cargo;
     }).then(()=>this.markDestination());
   },
   current() {
@@ -21100,7 +21140,7 @@ const Freight = {
     const c=this.current();
     if (!c || !underway) return;
     c.elapsed+=dt;
-    if (c.kind==='glass') {
+    if (c.kind!=='mail') {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
       const strain=heel*.025+Math.max(0,slam-.6)*.018+(Boat.ground>0 ? .018 : 0);
       c.condition=Math.max(0,c.condition-dt*strain*Shipyard.impactFactor());
@@ -21131,13 +21171,16 @@ const Freight = {
       const saved=d.freight.cargo, live=this.current();
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
           PortOffice.atPort()?.id!==saved.destination) throw Error('请将这票货物运到收货港');
-      const fee=this.payment(live);
-      const lit=live.kind==='glass' && live.destination==='cape' && live.condition>=.60;
-      d.coins+=fee;
+      const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
+      const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'自营玻璃交割':'港口运费');
+      const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
       d.freight.completed++;
       d.freight.lensInstalled ||= lit;
       d.freight.cargo=null;
-      return '交货入账 '+fee+' 银币'+(lit?' · 灯岬栈桥已换上透镜，入夜亮灯':'');
+      const amount=trade?'货款 '+trade.sale+' · 赔付 '+trade.claim+' · 本航'+
+        (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':'交货收入 '+receipt.gross+' 银币';
+      return amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')+
+        (lit?' · 灯岬栈桥已换上透镜，入夜亮灯':'');
     });
   },
   cancel(id) {
@@ -21313,10 +21356,17 @@ const PortOffice = {
     const live=Freight.current(), cargo=live || ledger.cargo;
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
-      heading('在途运单','route');
+      heading(cargo.kind==='trade'?'自营玻璃 · 在途':'在途运单','route');
       const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : '货物完好度 '+Math.round(cargo.condition*100)+'%';
       parcel(root,cargo.kind,cargo.origin,from.name+' → '+dest.name+' · '+status,Freight.payment(cargo),
         button('deliver','交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest));
+      if (cargo.kind==='trade') {
+        const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
+        const note=document.createElement('p'); note.className='trade-terms';
+        note.textContent='已付货本 '+cost+' · 保费 '+premium+'。当前货款 '+sale+'、赔付 '+claim+'，抵港预计'+
+          (profit>=0?'赚 ':'亏 ')+Math.abs(profit)+' 银币。';
+        root.append(note);
+      }
       if (!live) {
         const back=chartLeg(Weather.absX(),Weather.absZ(),cargo.x,cargo.z);
         entry('compass','接回在途货物','上次船位在 '+bearingText(back.bearing)+' · '+distanceText(back.range)+'。靠近 40 米可接续，也可撤单回始发港重接。',
@@ -21331,9 +21381,13 @@ const PortOffice = {
           this.panel.close(); PassagePilot.start();
         }));
       } else entry('pin','收货泊位',dest.description,button('mark-receiver','标往收货港',()=>this.mark(dest)));
-      const cancel=button('cancel','撤单',()=>this.run(()=>Freight.cancel(cargo.id),'运单已撤回'));
+      const merchant=cargo.kind==='trade';
+      const cancel=button('cancel',merchant?'放弃货物':'撤单',()=>{
+        if (merchant && !confirm('放弃本批玻璃？已付的货本与保费不会退回，弃货也没有赔付。')) return;
+        this.run(()=>Freight.cancel(cargo.id),merchant?'已弃货，货本与保费计作损失。':'运单已撤回');
+      });
       cancel.className='office-cancel';
-      entry('back','撤回运单','本票运费将作废。',cancel);
+      entry('back',merchant?'弃货止航':'撤回运单',merchant?'弃货损失全部货本与保费，无法领取赔付。':'本票运费将作废。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       heading('发往'+dest.name,'crate'); offers.className='freight-offers'; root.append(offers);
@@ -21341,6 +21395,8 @@ const PortOffice = {
         parcel(offers,kind,port.id,'',kind==='mail'?'40–72':'24–96',
           button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
       }
+      heading('自营玻璃行','store');
+      this.tradeOffer(root,port,dest,button);
     }
     heading('沿岸泊位','anchor');
     for (const p of HARBOURS) {
@@ -21352,6 +21408,38 @@ const PortOffice = {
     const total=document.createElement('p'); total.className='freight-summary';
     total.textContent='已完成 '+ledger.completed+' 票运单'+(ledger.lensInstalled?' · 灯岬栈桥引航灯已启用':'');
     root.append(total);
+  },
+  tradeOffer(root,port,dest,button) {
+    const lotId=this.tradeSize || 'small', insured=!!this.tradeInsured;
+    const terms=Freight.terms(lotId,insured), lot=Freight.lots[lotId];
+    const card=document.createElement('section'); card.className='trade-offer'; root.append(card);
+    const title=document.createElement('strong'); title.textContent=Freight.job('glass',port.id).name+' · '+dest.name+'收货';
+    const choices=document.createElement('div'); choices.className='trade-choices';
+    const size=document.createElement('select'); size.id='trade-size'; size.setAttribute('aria-label','采购批量');
+    for (const [id,l] of Object.entries(Freight.lots)) {
+      const locked=Ledger.state.finance.turn<l.turn;
+      const option=new Option(l.name+(locked?' · 第 '+l.turn+' 笔履约后开放':''),id);
+      option.disabled=locked; size.add(option);
+    }
+    size.value=lotId;
+    size.onchange=()=>{this.tradeSize=size.value; this.refresh();};
+    const insure=button('trade-insure',(insured?'已选互保':'加购互保')+' · '+lot.premium+' 银币',()=>{
+      this.tradeInsured=!insured; this.refresh();
+    });
+    insure.className='office-secondary'; insure.setAttribute('aria-pressed',String(insured));
+    insure.prepend(officeIcon('hull')); choices.append(size,insure);
+    const pricing=document.createElement('p');
+    pricing.textContent='货本 '+terms.cost+' · 完好收购 '+terms.full+' · 全损残值 '+terms.salvage+' 银币。';
+    const policy=document.createElement('small');
+    policy.textContent='货损超过 '+terms.deductible+'% 的部分按比例赔付，全损最高赔 '+lot.limit+' 银币。';
+    const quote=document.createElement('p'); quote.className='trade-forecast';
+    quote.textContent='完好赚 '+Freight.proceeds(terms,1).profit+' · 全损亏 '+(-Freight.proceeds(terms,0).profit)+
+      ' · 保本需完好 '+Freight.breakEven(terms)+'%';
+    const total=terms.cost+terms.premium, enough=Ledger.state.coins>=total;
+    const buy=button('buy-glass',enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
+      this.run(()=>Freight.start('trade',{size:lotId,insured,origin:port.id}),'货本已付，抵港按实际完好度结算。');
+    },!enough);
+    card.append(title,pricing,choices,policy,quote,buy);
   }
 };
 
