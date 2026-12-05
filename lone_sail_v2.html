@@ -14362,8 +14362,15 @@ const Chart = {
     }
     this.plot.onclick = e => {
       const rect = this.plot.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const h = this.hits.find(hit => (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) || Math.hypot(x - hit.x, y - hit.y) <= hit.r);
-      if (h) { this.select(h.I); return; }
+      // At pocket-chart scale a text label can lie over another basin's icon.
+      // The nearest inked icon takes precedence over a touching label.
+      let icon=null,nearest=Infinity;
+      for(const hit of this.hits){
+        const d=Math.hypot(x-hit.x,y-hit.y);
+        if(d<=hit.r && d<nearest){icon=hit;nearest=d;}
+      }
+      const marker=icon || this.hits.find(hit=>x>=hit.left && x<=hit.right && y>=hit.top && y<=hit.bottom);
+      if (marker) { this.select(marker.I); return; }
       const v=this.view;
       if (!v || x<v.l || x>v.r || y<v.t || y>v.b) return;
       const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,v.cz-(y-v.h/2)/v.scale);
@@ -14474,7 +14481,12 @@ const Chart = {
     if (!choice) { p.mode='blocked';return p; }
     this.firstTack=key;p.mode='tack';p.tack=key;
     p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
-    p.options=tacks;p.aim=p[key];p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;
+    p.options=tacks;p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;p.aim=p.turn.bearing;
+    for(const side of ['port','starboard']){
+      const option=tacks[side];
+      if(option)p[side]=chartLeg(x,z,option.turn.x,option.turn.z).bearing;
+    }
+    p.nav.range+=p.turn.range+chartLeg(p.turn.x,p.turn.z,p.end.x,p.end.z).range-chartLeg(x,z,p.end.x,p.end.z).range;
     if (choice.short) p.points=[choice.end,...points];
     return p;
   },
@@ -14661,6 +14673,16 @@ const Chart = {
     }
     c.restore();
     this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
+    if(overview && !this.zoom){
+      // Printed graticule labels sit in the map margin, clear of sea names.
+      c.save();c.fillStyle='#6a604b';c.strokeStyle='#8f835f';c.lineWidth=.75;
+      c.font=(compact?'9':'11')+'px Georgia,serif';c.textAlign='center';c.textBaseline='top';
+      for(const lon of [-120,-60,0,60,120]){
+        const x=X(DEPARTURE.x-lon*Globe.width/360);c.beginPath();c.moveTo(x,b);c.lineTo(x,b+4);c.stroke();
+        c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,b+5);
+      }
+      c.restore();
+    }
     if (pilot.points.length) {
       c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
       c.strokeStyle='#914b36';c.fillStyle='#914b36';c.lineWidth=1.75;c.setLineDash([7,4]);
@@ -14682,7 +14704,7 @@ const Chart = {
       }
       c.restore();
     }
-    const labelSize = overview ? (compact?10.5:14) : (compact?13:17), placed = [];
+    const labelSize = overview ? (compact?11:14) : (compact?13:17), placed = [];
     const reserve=(x,y,half,height)=>placed.push({x,y,half,height});
     reserve(X(ax),Y(az),14,14);
     if (pilot.turn) reserve(X(pilot.turn.x)+14,Y(pilot.turn.z),23,8);
@@ -14729,7 +14751,7 @@ const Chart = {
   drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
     const ground=new Path2D(),ice=new Path2D(),labels=[], reliefs=[];
     this.landShapes ||= new Map();
-    for(const I of Islands.worldLand || []) {
+    for(const I of Islands.worldLand) {
       const radius=I.R*scale, y=h/2-(I.z-cz)*scale;
       if(y+radius*1.6<t||y-radius*1.6>b)continue;
       for(const copy of [-1,0,1]){
@@ -14749,7 +14771,7 @@ const Chart = {
         if (I.labelLand && radius>14) {
           if (!this.relief.has(I.id)) this.relief.set(I.id,chartRelief(I));
           reliefs.push([this.relief.get(I.id),mat]);
-          if(this.world && x>l+32&&x<r-32&&y>t+13&&y<b-13)labels.push({I,x,y});
+          if(this.world && x>l-8&&x<r+8&&y>t+13&&y<b-13)labels.push({I,x:clamp(x,l+27,r-27),y});
         }
       }
     }
