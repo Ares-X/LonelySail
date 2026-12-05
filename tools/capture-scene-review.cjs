@@ -48,6 +48,66 @@ async function selectCourse(page, id) {
   assert.equal(await page.locator('#scene-course').inputValue(), id);
 }
 
+async function checkChartSeam(page,base) {
+  await page.goto(base+'?test');
+  await ready(page);
+  const result=await page.evaluate(()=>{
+    const sea=SeaRegions.places.find(a=>a.id==='polar-drift');
+    const startX=DEPARTURE.x-35000,startZ=DEPARTURE.z+11200;
+    function setPosition(x,z) {
+      Chart.select(null);
+      Boat.x=x-Waves.originX;Boat.z=z-Waves.originZ;
+      Chart.select(sea);
+    }
+    function sound(x) {
+      setPosition(x,startZ);Boat.tw=[0,-6];
+      const next=Chart.pilotage().points[0],first=chartLeg(x,startZ,next.x,next.z).bearing*Math.PI/180;
+      Boat.tw=[6*Math.sin(first),-6*Math.cos(first)];
+      return ['port','starboard'].map(side=>{
+        Chart.firstTack=side;
+        const p=Chart.pilotage(),points=[{x,z:startZ},p.turn,...p.points];
+        const legs=points.slice(1).map((q,i)=>chartLeg(points[i].x,points[i].z,q.x,q.z));
+        return {mode:p.mode,tack:p.tack,aim:p.aim,range:p.nav.range,length:legs.reduce((n,q)=>n+q.range,0),
+          safe:points.slice(1).every((q,i)=>Globe.clearLeg(points[i].x,points[i].z,q.x,q.z)),
+          destination:p.points.at(-1)};
+      });
+    }
+    const a=sound(startX),b=sound(startX+Globe.width);
+    const rim=SeaRegions.rim(sea,0), fraction=(sea.R+sea.inner)/(2*sea.R);
+    setPosition(sea.x+Globe.dx(rim.x-sea.x)*fraction,sea.z+(rim.z-sea.z)*fraction);
+    const fringe=Chart.pilotage();
+    setPosition(a[0].destination.x,a[0].destination.z);
+    return {a,b,fringe:[fringe.nav.inside,fringe.nav.core,fringe.mode],arrived:Chart.pilotage().mode};
+  });
+  for(const [i,leg] of result.a.entries()){
+    const twin=result.b[i];
+    assert.equal(leg.mode,'tack'); assert.equal(leg.tack,['port','starboard'][i]); assert.ok(leg.safe && twin.safe);
+    assert.ok(Math.abs(leg.range-leg.length)<.01 && leg.range<38400);
+    assert.ok(Math.abs(leg.range-twin.range)<.01 && Math.abs(leg.aim-twin.aim)<.001);
+  }
+  assert.deepEqual(result.fringe.slice(0,2),[true,false]);assert.notEqual(result.fringe[2],'arrived');
+  assert.equal(result.arrived,'arrived');
+}
+
+async function checkPocketChart(browser,base) {
+  const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:3});
+  try {
+    const page=await touch.newPage();
+    await page.goto(base+'?test');await ready(page);await page.locator('#chart-open').tap();
+    const ids=await page.evaluate(()=>SeaRegions.places.map(a=>a.id));
+    for(const id of ids){
+      const point=await page.evaluate(id=>{
+        const hit=Chart.hits.find(h=>h.I.id===id),bounds=Chart.plot.getBoundingClientRect();
+        return {x:bounds.left+hit.x,y:bounds.top+hit.y};
+      },id);
+      await page.touchscreen.tap(point.x,point.y);
+      assert.equal(await page.evaluate(()=>Chart.target?.id),id,'触屏海盆符号 '+id);
+    }
+    await page.locator('#chart-center').tap();
+    assert.equal(await page.locator('#chart-local').getAttribute('aria-pressed'),'true');
+  } finally {await touch.close();}
+}
+
 async function checkControls(context, base, record) {
   const free = await context.newPage();
   await free.goto(base);
@@ -91,12 +151,12 @@ async function checkControls(context, base, record) {
     assert.equal(await free.evaluate(() => GAME.Cam.mode), (controls.mode+i)%3);
   }
   record.push('左右操舵均改变舵角，船首朝向改变。C 连续切换追随、远景、甲板并返回。');
-  const waters = [['cloud-mirror','云镜海'], ['rose-swell','晚霞海'], ['star-tide','星潮海'], ['flying-fish','飞鱼海']];
+  const waters = await free.evaluate(() => SeaRegions.places.map(sea => [sea.id, sea.name]));
   await free.keyboard.press('g');
   const listings = free.locator('#places .place:visible .place-name');
   assert.deepEqual(await listings.allTextContents(), waters.map(([,name]) => name));
   for (const [id,name] of waters) {
-    await free.getByRole('button', {name:new RegExp(name)}).click();
+    await free.locator('#places').getByRole('button', {name:new RegExp(name)}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);
     assert.match(await free.locator('#route').textContent(), new RegExp(name));
   }
@@ -174,8 +234,12 @@ async function checkControls(context, base, record) {
     assert.ok(local.speed > 0);
     assert.equal(local.error, 0);
   }
-  record.push('海图上的四片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
+  record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
   await scene.close();
+  await checkPocketChart(context.browser(),base);
+  record.push('390×844 触屏图上八个海盆符号逐个点中正确航标，并可回到本船近海图。');
+  await checkChartSeam(free,base);
+  record.push('过经线同一物理船位的双舷航向和里程一致，两段实测可通航。外缘继续领航，进入观景核心才抵达。');
   await free.goto(base + '?test&encounter=rlyeh');
   await ready(free);
   assert.ok(await free.evaluate(() => GAME.Cam.encounter));

@@ -1,0 +1,326 @@
+/* Run with Node, Playwright, Chrome, Python 3 and Pillow. --capture also publishes
+   the eight atlas JPGs, the contact sheet, and atlas-check.json.
+   PLAYWRIGHT_PATH and CHROME_CHANNEL work as in capture-scene-review.cjs. */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const {createHash} = require('node:crypto');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+const root = path.resolve(__dirname, '..');
+const atlas = path.join(root, 'output', '奇幻海域');
+const gallery = pathToFileURL(path.join(atlas, 'index.html')).href;
+const gameFile = path.join(root, 'lone_sail_v2.html');
+const game = pathToFileURL(gameFile).href;
+const ids = ['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
+const viewport = {width:1440, height:858};
+const capture = process.argv.includes('--capture');
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function terrainSurvey({port, rows, columns}) {
+  const {Globe, Islands, SeaRegions} = GAME;
+  const width=Globe.width, height=2*Globe.pole;
+  const x0=DEPARTURE.x-width/2, z0=DEPARTURE.z-height/2;
+  const sx=width/columns, sz=height/rows, threshold=-4;
+  const cellCount=rows*columns, accessible=new Uint8Array(cellCount);
+  const east=new Uint8Array(cellCount), south=new Uint8Array(cellCount);
+  const mod=(i,n)=>(i%n+n)%n;
+  const point=(col,row)=>[x0+(col+.5)*sx,z0+(row+.5)*sz];
+  const depth=(x,z)=>Islands.chartDepth(x,z);
+  const wet=(x,z)=>depth(x,z)<=threshold;
+  const clear=(x,z,dx,dz,spacing)=>{
+    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/spacing));
+    for(let i=1;i<steps;i++) if(!wet(x+dx*i/steps,z+dz*i/steps)) return false;
+    return true;
+  };
+  let landCells=0, periodicSamples=0, maxWrapDifference=0;
+  for(let row=0;row<rows;row++) for(let col=0;col<columns;col++){
+    const [x,z]=point(col,row), elevation=depth(x,z);
+    accessible[row*columns+col]=elevation<=threshold;
+    if(elevation>=0) landCells++;
+    if(row%6===0 && col%7===0){
+      maxWrapDifference=Math.max(maxWrapDifference,Math.abs(elevation-depth(x+width,z)));
+      periodicSamples++;
+    }
+  }
+  for(let row=0;row<rows;row++) for(let col=0;col<columns;col++){
+    const id=row*columns+col;
+    if(!accessible[id]) continue;
+    const [x,z]=point(col,row);
+    if(accessible[row*columns+(col+1)%columns]) east[id]=clear(x,z,sx,0,100);
+    if(row+1<rows && accessible[id+columns]) south[id]=clear(x,z,0,sz,100);
+  }
+  function attachment(x,z) {
+    if(!wet(x,z)) return -1;
+    const c=Math.floor((x-x0)/sx), r=Math.floor((z-z0)/sz), candidates=[];
+    for(let j=Math.max(0,r-2);j<=Math.min(rows-1,r+2);j++) for(let i=c-2;i<=c+2;i++){
+      const index=j*columns+mod(i,columns), [cx,cz]=point(i,j);
+      if(accessible[index]) candidates.push({index,dx:cx-x,dz:cz-z,distance:Math.hypot(cx-x,cz-z)});
+    }
+    return candidates.sort((a,b)=>a.distance-b.distance).find(p=>clear(x,z,p.dx,p.dz,40))?.index ?? -1;
+  }
+  const start=attachment(port.x,port.z);
+  if(start<0) throw Error('离港水面无法接到取样网格');
+  const visited=new Uint8Array(cellCount), queue=new Int32Array(cellCount);
+  visited[start]=1; queue[0]=start; let head=0,tail=1;
+  function add(i,open){ if(open && !visited[i]) {visited[i]=1; queue[tail++]=i;} }
+  while(head<tail){
+    const i=queue[head++], col=i%columns, row=Math.floor(i/columns);
+    const w=row*columns+mod(col-1,columns);
+    add(w,east[w]); add(row*columns+(col+1)%columns,east[i]);
+    if(row>0) add(i-columns,south[i-columns]);
+    if(row+1<rows) add(i+columns,south[i]);
+  }
+  let seamCrossings=0;
+  const unwrappedColumns=new Set();
+  for(let i=0;i<cellCount;i++) if(visited[i]){
+    unwrappedColumns.add(i%columns);
+    if(i%columns===columns-1 && east[i]) seamCrossings++;
+  }
+  return {rows,columns,spacing:[sx,sz],maxEdgeSampleGap:100,maximumTerrainHeight:threshold,
+    reachableCells:tail,wetCells:accessible.reduce((a,b)=>a+b,0),landCells,seamCrossings,periodicSamples,maxWrapDifference,
+    longitudeColumnsReached:unwrappedColumns.size,
+    regions:SeaRegions.places.map(p=>{
+      const i=attachment(p.x,p.z);
+      return {id:p.id,x:p.x,z:p.z,terrainHeight:depth(p.x,p.z),connected:i>=0 && !!visited[i]};
+    })};
+}
+
+async function state(page) {
+  return page.evaluate(()=>{
+    const {S,Boat,Weather,Sky,SeaRegions}=GAME;
+    const gl=document.querySelector('#c').getContext('webgl2');
+    const info=gl.getExtension('WEBGL_debug_renderer_info');
+    const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
+    return {sim:S.simT,x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,
+      region:SeaRegions.places[index].id,weight:SeaRegions.weights[index],ship:Boat.ship.id,
+      heading:Boat.heading,speed:Boat.u,rudder:Boat.rudder,weather:Weather.ovr,
+      rain:Weather.cur.rain,bio:Weather.cur.bio,wind:Weather.cur.wind,sunY:Sky.sunDir[1],
+      glError:gl.getError(),contextLost:gl.isContextLost(),error:document.querySelector('#err').textContent.trim(),
+      renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};
+  });
+}
+
+async function midnightAndNoon(page) {
+  // Use the same clock-speed control a player can use; never move the ship or assign the time.
+  for(let i=0;i<5;i++) await page.keyboard.press(']');
+  return page.evaluate(()=>{
+    const {Weather,Sky,S,SeaRegions}=GAME;
+    let midnight;
+    function observation() {
+      const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
+      return {hour:Weather.hour,sim:S.simT,x:Weather.absX(),z:Weather.absZ(),
+        region:SeaRegions.places[index].id,weight:SeaRegions.weights[index],sunY:Sky.sunDir[1],
+        rain:Weather.cur.rain,bio:Weather.cur.bio,water:Array.from(Weather.cur.water)};
+    }
+    for(let tick=0;tick<30*90;tick++){
+      const previous=Weather.hour; GAME.step(1/30);
+      if(!midnight && previous>23 && Weather.hour<1) {GAME.render();midnight=observation();}
+      if(midnight && Weather.hour>=12) {GAME.render();return {midnight,noon:observation()};}
+    }
+    throw Error('同一航程未跨过午夜和次日正午');
+  });
+}
+
+async function captureSea(page,id,stage) {
+  await page.goto(game+'?test&scene='+id);
+  // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
+  const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
+  const jpeg=await page.evaluate(total=>{
+    for(let i=0;i<Math.min(20,total);i++) GAME.step(1/60);
+    GAME.render();
+    if(total>20){for(let i=20;i<total;i++) GAME.step(1/60); GAME.render();}
+    return document.querySelector('#c').toDataURL('image/jpeg',.965).split(',')[1];
+  },total);
+  const snapshot=await state(page);
+  assert.equal(snapshot.region,id); assert.ok(snapshot.weight>.8,id+' 不在目标海区核心');
+  assert.equal(snapshot.weather,-1); assert.deepEqual([snapshot.glError,snapshot.contextLost,snapshot.error],[0,false,'']);
+  const target=path.join(stage,id+'.jpg');
+  execFileSync('python3',['-c',
+    "from PIL import Image; import io,sys; im=Image.open(io.BytesIO(sys.stdin.buffer.read())); assert im.size==(1440,858); im.resize((1280,763),Image.Resampling.LANCZOS).save(sys.argv[1],quality=91,optimize=True,subsampling=0)",target],
+    {input:Buffer.from(jpeg,'base64')});
+  const cycle=await midnightAndNoon(page);
+  assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
+  assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
+  assert.ok(cycle.noon.sim>cycle.midnight.sim && cycle.midnight.sim>snapshot.sim);
+  return {id,stepsAfterEntry:total,secondsAfterEntry:total/60,sha256:hash(await fs.readFile(target)),snapshot,cycle};
+}
+
+// Sail out of the ordinary harbor, passing north of the lighthouse before making
+// for the basin. The test sends helm keys to the game's normal event handlers.
+function harborPassage(){
+  const {Boat,Weather,S,SeaRegions,Islands,Globe}=GAME;
+  const sea=SeaRegions.places.find(p=>p.id==='cloud-mirror'), index=SeaRegions.places.indexOf(sea);
+  function position(){return {x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,sim:S.simT,
+    sailed:S.dist,heading:Boat.heading,weight:SeaRegions.weights[index]};}
+  const start=position(),track=[start],origin=performance.timeOrigin,url=location.href;
+  let clearingCape=true,held='',helmChanges=0,peakRudder=0,highestBottom=-Infinity;
+  function steer(key){
+    if(key===held)return;
+    if(held)dispatchEvent(new KeyboardEvent('keyup',{key:held,code:'Key'+held.toUpperCase(),bubbles:true}));
+    if(key)dispatchEvent(new KeyboardEvent('keydown',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+    held=key;helmChanges++;
+  }
+  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+  try{
+    for(let sec=0;sec<2400;sec++){
+      const x=Weather.absX(),z=Weather.absZ();
+      if(z>start.z+370)clearingCape=false;
+      const aimX=clearingCape?start.x+55:sea.x, aimZ=clearingCape?start.z+435:sea.z;
+      let course=Math.atan2(Globe.dx(aimX-x),aimZ-z);
+      const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]),angle=wrap(course-windFrom);
+      if(Math.abs(angle)<.76)course=windFrom+(angle<0?-.76:.76);
+      const error=wrap(course-Boat.heading)-1.6*Boat.yawRate;
+      steer(Math.abs(error)<.025?'':error>0?'a':'d');
+      for(let f=0;f<30;f++) GAME.step(1/30);
+      peakRudder=Math.max(peakRudder,Math.abs(Boat.rudder));
+      highestBottom=Math.max(highestBottom,Islands.chartDepth(Weather.absX(),Weather.absZ()));
+      if((sec+1)%60===0)track.push(position());
+      if(SeaRegions.weights[index]>.6){
+        GAME.render();const finish=position();track.push(finish);
+        return {start,finish,track,helmChanges,peakRudder,highestBottom,stepSeconds:1/30,
+          sameDocument:performance.timeOrigin===origin && url===location.href,sceneInUrl:new URL(url).searchParams.get('scene')};
+      }
+    }
+    throw Error('港口至云镜海未抵达：'+JSON.stringify(position())+' 上个轨迹 '+JSON.stringify(track.slice(-3)));
+  }finally{steer('');}
+}
+
+async function realEntrances(page,stage) {
+  // Serve only the pending JPEGs while the actual gallery and game run from their own files.
+  await page.route('**/*.jpg',async route=>{
+    const name=path.basename(new URL(route.request().url()).pathname);
+    if(ids.includes(name.slice(0,-4))) await route.fulfill({path:path.join(stage,name)});
+    else await route.continue();
+  });
+  await page.goto(gallery);
+  const links=await page.locator('a.depart').evaluateAll(a=>a.map(el=>({
+    id:new URL(el.href).searchParams.get('scene'),url:el.href,name:el.querySelector('h2').textContent
+  })));
+  assert.deepEqual(links.map(l=>l.id),ids);
+  const images=await page.locator('article img').evaluateAll(async list=>Promise.all(list.map(async im=>{
+    await im.decode(); return [im.naturalWidth,im.naturalHeight,im.src===im.closest('article').lastElementChild.href];
+  })));
+  assert.deepEqual(images,ids.map(()=>[1280,763,true]));
+  await page.locator('header a').click(); await page.locator('#launch').click();
+  const port=await state(page); await page.keyboard.down('d');
+  try{await page.waitForFunction(start=>GAME.S.simT>start+.55,port.sim);}finally{await page.keyboard.up('d');}
+  const moved=await state(page);
+  assert.ok(moved.rudder<-.04 && Math.hypot(moved.x-port.x,moved.z-port.z)>.05);
+  await page.keyboard.press('g');
+  const entries=await page.locator('#places .place:visible .place-name').allTextContents();
+  assert.deepEqual(new Set(entries),new Set(links.map(l=>l.name)));
+  for(const l of links){
+    await page.locator('#places').getByRole('button',{name:new RegExp(l.name)}).click();
+    assert.equal(await page.locator('#sea-depart').getAttribute('href'),'?scene='+l.id);
+    assert.match(await page.locator('#route').textContent(),new RegExp(l.name));
+  }
+  await page.locator('#places').getByRole('button',{name:new RegExp(links[0].name)}).click();
+  await page.locator('#chart .panel-close').click();
+  const passage=await page.evaluate(harborPassage);
+  assert.ok(passage.sameDocument && passage.sceneInUrl===null && passage.start.weight<.1 && passage.finish.weight>.6);
+  assert.ok(passage.finish.sailed>passage.start.sailed+1000 && passage.peakRudder>.1 && passage.helmChanges>1);
+  console.log('普通港口连续驶入云镜海',Math.round(passage.finish.sailed-passage.start.sailed),'米',passage.finish.weight);
+  const realtime=[];
+  for(const l of links){
+    await page.goto(gallery); await page.locator('a.depart[href$="?scene='+l.id+'"]').click();
+    assert.equal(page.url(),game+'?scene='+l.id);
+    const before=await state(page); await page.waitForFunction(t=>GAME.S.simT>t+.08,before.sim);
+    const after=await state(page);
+    assert.equal(after.region,l.id);assert.ok(after.weight>.8 && after.speed>0);
+    assert.equal(after.weather,-1);assert.deepEqual([after.glError,after.contextLost,after.error],[0,false,'']);
+    assert.ok(await page.locator('#launch').isHidden());realtime.push({id:l.id,name:l.name,hour:after.hour,ship:after.ship});
+  }
+  const world=await page.evaluate(terrainSurvey,{port,rows:96,columns:192});
+  assert.ok(world.landCells>0 && world.maxWrapDifference<.01);
+  assert.equal(world.longitudeColumnsReached,world.columns);
+  assert.ok(world.seamCrossings>0); assert.ok(world.regions.every(r=>r.connected),JSON.stringify(world.regions));
+  return {port,moved,passage,realtime,world};
+}
+
+async function contactSheet(browser,stage,frames,names) {
+  const page=await browser.newPage();
+  try{
+    const photos=await Promise.all(frames.map(async f=>({
+      name:names.get(f.id),hour:f.snapshot.hour,
+      image:'data:image/jpeg;base64,'+(await fs.readFile(path.join(stage,f.id+'.jpg'))).toString('base64')
+    })));
+    const data=await page.evaluate(async photos=>{
+      const w=640,h=382,gutter=20,caption=42;
+      const canvas=document.createElement('canvas');canvas.width=2*w+3*gutter;canvas.height=87+4*(h+caption)+gutter;
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#101d23';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle='#ebe8d9';ctx.font='500 33px system-ui';ctx.fillText('孤帆 · 八海航行图册',gutter,50);
+      for(const [i,photo] of photos.entries()){
+        const img=new Image();img.src=photo.image;await img.decode();
+        const x=gutter+(i%2)*(w+gutter),y=87+Math.floor(i/2)*(h+caption);
+        ctx.drawImage(img,x,y,w,h);ctx.fillStyle='#ebe8d9';ctx.font='500 20px system-ui';ctx.fillText(photo.name,x,y+h+28);
+        const m=Math.floor(photo.hour*60)%1440;
+        const clock=[Math.floor(m/60),m%60].map(v=>String(v).padStart(2,'0')).join(':');
+        ctx.textAlign='right';ctx.fillStyle='#c0c9c4';ctx.font='18px monospace';ctx.fillText(clock,x+w,y+h+27);ctx.textAlign='left';
+      }
+      return canvas.toDataURL('image/jpeg',.95).split(',')[1];
+    },photos);
+    await fs.writeFile(path.join(stage,'八海实机总览.jpg'),Buffer.from(data,'base64'));
+  }finally{await page.close();}
+}
+
+async function publish(stage) {
+  const files=[...ids.map(id=>id+'.jpg'),'八海实机总览.jpg','atlas-check.json'];
+  const replaced=[];
+  try{
+    for(const name of files){
+      const destination=path.join(atlas,name), backup=path.join(stage,'previous-'+name);
+      let hadPrevious=true;
+      try{await fs.link(destination,backup);}catch(e){if(e.code!=='ENOENT') throw e;hadPrevious=false;}
+      await fs.rename(path.join(stage,name),destination);
+      replaced.push({destination,backup,hadPrevious});
+    }
+  }catch(e){
+    for(const file of replaced.reverse()){
+      if(file.hadPrevious) await fs.rename(file.backup,file.destination);
+      else await fs.unlink(file.destination);
+    }
+    throw e;
+  }
+}
+
+async function main() {
+  const revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+  const source=await fs.readFile(gameFile);
+  const recorded=execFileSync('git',['show',revision+':lone_sail_v2.html'],{cwd:root,maxBuffer:8e6});
+  if(capture) assert.ok(source.equals(recorded),'正式出图需锁定游戏源码');
+  const stage=await fs.mkdtemp(path.join(atlas,'.atlas-check-'));
+  let browser;
+  try{
+    browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
+      args:process.platform==='darwin'?['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']:[]});
+    const shots=await browser.newContext({viewport,deviceScaleFactor:1});
+    await shots.addInitScript(()=>{let n=9848;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);});
+    const errors=[];
+    function watch(p) {
+      p.on('pageerror',e=>errors.push(e.message));
+      p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+    }
+    const still=await shots.newPage();watch(still);const frames=[];
+    for(const id of ids){frames.push(await captureSea(still,id,stage));console.log('已验证海区及跨日',id);}
+    assert.equal(new Set(frames.map(f=>f.sha256)).size,ids.length);await shots.close();
+    const sailing=await browser.newContext({viewport,deviceScaleFactor:1});const normal=await sailing.newPage();watch(normal);
+    const checks=await realEntrances(normal,stage);
+    assert.deepEqual(errors,[]);await sailing.close();
+    const report={gameCommit:revision,gameSha256:hash(source),browser:browser.version(),viewport,
+      outputSize:[1280,763],seed:9848,frames,checks,errors};
+    if(capture){
+      assert.ok(source.equals(await fs.readFile(gameFile)),'取图期间游戏文件发生变化');
+      await contactSheet(browser,stage,frames,new Map(checks.realtime.map(s=>[s.id,s.name])));
+      await fs.writeFile(path.join(stage,'atlas-check.json'),JSON.stringify(report,null,2)+'\n');
+      await publish(stage);
+    }
+    console.log('八片海区的直达和离港航标均通过。经度接缝开放边数',checks.world.seamCrossings,'；海域连通',checks.world.regions.filter(r=>r.connected).length);
+  }finally{
+    try{if(browser)await browser.close();}finally{await fs.rm(stage,{recursive:true,force:true});}
+  }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

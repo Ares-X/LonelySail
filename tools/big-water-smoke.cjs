@@ -1,0 +1,177 @@
+/* Real casts on the game's fixed-step clock. Seed the bite draw so the hull and
+   brake comparisons get the same fish regardless of the ship's spray particles. */
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html')));
+const legacy = {count: 3, bestLength: .36, bestWeight: .51};
+
+async function rig(page, ship, size) {
+  const trophy = size !== 'small';
+  await page.goto(game.href + '?test&scene=flying-fish');
+  await page.locator('#fleet-open').click();
+  await page.locator('[data-ship="' + ship + '"]').click();
+  await page.evaluate(({legacy, seed}) => {
+    localStorage.setItem('lone-sail.fishing-log.older-voyage', JSON.stringify({scad: legacy}));
+    const selectBite = Fishing.beginBite;
+    Fishing.beginBite = function () {
+      const previous = Math.random;
+      Math.random = mulberry32(seed);
+      try { return selectBite.call(this); } finally { Math.random = previous; }
+    };
+  }, {legacy, seed: {small:3, large:1, giant:111}[size]});
+  await page.locator('#fish-open').click();
+  // Keep the same midday, settled calm sea for the small fish, hull and brake trials.
+  await page.evaluate(() => {
+    Weather.hour=12.5; Weather.paused=true;
+    Weather.init(OVR.find(p=>p.name==='无风'));
+    const w=Weather.cur;
+    Waves.setSea(w.wind,w.swell,w.chop,w.ripple);
+    GAME.warm(3);
+  });
+  const first = await page.evaluate(() => ({
+    position: [Weather.absX(), Weather.absZ()],
+    sea:{height:Waves.Hs,wind:Weather.cur.wind,storm:Weather.cur.storm,hour:Weather.hour},
+    schools: Fishing.shoals.map(s => ({x:s.x,z:s.z,formation:s.formation})),
+    log: Fishing.records.scad
+  }));
+  assert.ok(first.sea.height<.6 && first.sea.wind<.7 && first.sea.storm<.01, JSON.stringify(first.sea));
+  assert.ok(first.log.count >= legacy.count && first.log.bestLength >= legacy.bestLength && first.log.bestWeight >= legacy.bestWeight,
+    '旧航程的竹荚鱼纪录可在新鱼谱读取');
+  assert.ok(first.schools.length >= 2 && new Set(first.schools.map(s => s.formation)).size >= 2, '有不同队形的可钓鱼群');
+  await page.evaluate(() => GAME.warm(1));
+  assert.ok(await page.evaluate(initial => Fishing.shoals.some((s,i) =>
+    Math.hypot(s.x-initial[i].x,s.z-initial[i].z) > .015), first.schools), '鱼群随时间移动');
+  await page.locator('#fish-kit').click();
+  await page.locator('#fish-rod').selectOption('boat');
+  await page.locator('#fish-bait').selectOption(trophy ? 'live-scad' : 'worm');
+  await page.locator('#fish-kit-done').click();
+  const aim = await page.evaluate(trophy => {
+    const s = (trophy && Fishing.shoals.find(s => s.predator?.id === 'black-marlin')) || Fishing.school;
+    const o=FishingStation.origin,dx=s.x-o.x,dz=s.z-o.z;
+    return {angle:angWrap(Math.atan2(dx,dz)-FishingStation.bearing),range:Math.min(Fishing.rod.range,Math.round(Math.hypot(dx,dz)))};
+  }, trophy);
+  const direction = aim.angle > 0 ? '#fish-left' : '#fish-right';
+  for (let i=0; i<Math.round(Math.abs(aim.angle)/(Math.PI/24)); i++) await page.locator(direction).click();
+  const range = page.locator('#fish-range');
+  await range.press('End');
+  for (let i=Number(await range.inputValue()); i>aim.range; i--) await range.press('ArrowLeft');
+  await page.evaluate(() => { Math.random = mulberry32(83); });
+  await page.locator('#fish-action').click();
+  const bite = await page.evaluate(() => {
+    let frames=0;
+    while (frames<1800 && Fishing.phase!=='bite') { GAME.step(1/30); frames++; }
+    return {seconds:frames/30,phase:Fishing.phase, name:Fishing.catchFish?.species.id, size:Fishing.fightClass, previousCount:Fishing.records[Fishing.catchFish?.species.id]?.count||0, kg:Fishing.catchFish?.weight, position:[Weather.absX(),Weather.absZ()]};
+  });
+  assert.equal(bite.phase, 'bite');
+  assert.deepEqual(bite.position,first.position,'候漂期间船保持停泊');
+  assert.equal(bite.size, size, '钓获体量与预期一致 ' + JSON.stringify(bite));
+  await page.evaluate(() => { Math.random = mulberry32(707); });
+  await page.keyboard.press('Space');
+  assert.equal(await page.evaluate(() => Fishing.phase), 'fight');
+  return {...bite,cast:aim,sea:first.sea};
+}
+
+async function fight(page, seconds, mode) {
+  // Send keyboard events through the regular controls. Sampling actual world
+  // transforms catches regressions where only the camera or HUD moves.
+  return page.evaluate(({seconds, mode}) => {
+    const key=(pressed) => window.dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',
+      {code:'Space',key:' ',bubbles:true,cancelable:true}));
+    const x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading, initialRange=Fishing.distance, initialLine=Fishing.lineOut;
+    let travel=0, maxRoll=0, yaw=0, peakLoad=0, peakTension=0, elapsed=0;
+    for (let i=0; i<seconds*30 && Fishing.phase==='fight'; i++) {
+      if (mode==='hold' && !Fishing.held) key(true);
+      if (mode==='play') {
+        if (Fishing.held && Fishing.tension>.72) key(false);
+        else if (!Fishing.held && Fishing.tension<.46) key(true);
+      }
+      const px=Weather.absX(),pz=Weather.absZ();
+      GAME.step(1/30); elapsed+=1/30;
+      travel+=Math.hypot(Weather.absX()-px,Weather.absZ()-pz);
+      maxRoll=Math.max(maxRoll,Math.abs(Boat.roll)*180/Math.PI);
+      yaw=Math.max(yaw,Math.abs(angWrap(Boat.heading-heading))*180/Math.PI);
+      peakLoad=Math.max(peakLoad,Fishing.towLoad);
+      peakTension=Math.max(peakTension,Fishing.tension);
+    }
+    key(false);
+    GAME.render();
+    return {travel,maxRoll,yaw,peakLoad,peakTension,elapsed,net:Math.hypot(Weather.absX()-x,Weather.absZ()-z),
+      rangeChange:Fishing.distance-initialRange,lineChange:Fishing.lineOut-initialLine,phase:Fishing.phase,message:Fishing.message,
+      gl:document.querySelector('#c').getContext('webgl2').getError(),error:document.querySelector('#err').textContent};
+  }, {seconds, mode});
+}
+
+async function main() {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+    headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    const page=await browser.newPage({viewport:{width:920,height:600}});
+    const errors=[]; page.on('pageerror',e=>errors.push(e.message));
+    const trial=async (ship, size, drag, seconds, mode) => {
+      const bite=await rig(page,ship,size);
+      if(size==='giant') {
+        assert.ok(await page.evaluate(()=>FishingStation.chaseActive()),'巨鱼自动进入船尾视角');
+        await page.locator('#fish-view').click();
+        const rail = await page.evaluate(()=>({eye:[...Cam.pos],chase:FishingStation.chaseActive()}));
+        assert.equal(rail.chase,false);
+        await page.keyboard.press('c');
+        const stern = await page.evaluate(()=>({eye:[...Cam.pos],chase:FishingStation.chaseActive()}));
+        assert.ok(stern.chase && Math.hypot(...stern.eye.map((v,i)=>v-rail.eye[i]))>2,'船体全景与船舷机位不同');
+        if (drag!==1) await page.locator('#fish-drag').press(drag===0?'Home':'End');
+        assert.equal(await page.evaluate(()=>Fishing.dragIndex),drag);
+        await page.locator('#fish-action').focus();
+      }
+      const result=await fight(page,seconds,mode);
+      assert.equal(result.gl,0); assert.equal(result.error,'');
+      return {...result,fish:bite.name,kg:bite.kg,previousCount:bite.previousCount,cast:bite.cast,biteSeconds:bite.seconds,sea:bite.sea};
+    };
+    const ordinary=await trial('sloop','small',1,120,'play');
+    assert.equal(ordinary.phase,'landed',ordinary.message);
+    assert.ok(ordinary.travel<.05,'小鱼不会拖船');
+    const large=await trial('sloop','large',1,80,'play');
+    assert.ok(large.phase==='landed' && large.travel>1, JSON.stringify(large));
+    const light=await trial('sloop','giant',1,240,'play');
+    assert.equal(light.phase,'landed',JSON.stringify(light));
+    assert.ok(light.travel>3 && light.net>2 && light.maxRoll>ordinary.maxRoll+5 && light.yaw>2,JSON.stringify(light));
+    assert.equal(await page.evaluate(() => Fishing.records[Fishing.catchFish.species.id].count),light.previousCount+1);
+    await page.locator('#fish-action').click();
+    assert.equal(await page.evaluate(()=>Fishing.phase),'ready','舷边放流后可再抛竿');
+    await page.keyboard.press('Escape');
+    await page.keyboard.down('a'); await page.evaluate(()=>GAME.warm(.5)); await page.keyboard.up('a');
+    assert.ok(await page.evaluate(()=>Fishing.phase==='off' && Boat.rudder>.08),'收竿后恢复舵效');
+    const heavy=await trial('black-pearl','giant',1,240,'play');
+    assert.equal(heavy.phase,'landed',JSON.stringify(heavy));
+    assert.equal(heavy.kg,light.kg);
+    assert.ok(heavy.travel<light.travel && heavy.maxRoll<light.maxRoll,JSON.stringify({light,heavy}));
+    const loose=await trial('sloop','giant',0,1.6,'hold');
+    const free=await trial('sloop','giant',1,1.6,'release');
+    const tight=await trial('sloop','giant',2,1.6,'hold');
+    assert.equal(loose.kg,tight.kg);
+    assert.ok(loose.peakLoad<tight.peakLoad && loose.peakTension<tight.peakTension,JSON.stringify({loose,tight}));
+    assert.ok(loose.lineChange>tight.lineChange && loose.rangeChange>tight.rangeChange,JSON.stringify({loose,tight}));
+    assert.ok(free.peakLoad<loose.peakLoad && free.travel<loose.travel,JSON.stringify({free,loose}));
+    await page.keyboard.press('Escape');
+    await page.locator('#fish-open').click();
+    await page.locator('#fish-journal').click();
+    const waters=page.locator('#fish-waters');
+    const regions=await waters.locator('option').evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean));
+    assert.ok(regions.length>=10);
+    const listings={};
+    for (const region of regions) {
+      await waters.selectOption(region);
+      listings[region]=await page.locator('#fish-records [data-species]').evaluateAll(rows=>rows.map(r=>r.dataset.species).sort());
+    }
+    assert.equal(new Set(Object.values(listings).map(ids=>ids.join(','))).size,regions.length,'每片海域有不同的鱼谱');
+    assert.ok(listings.coast.includes('giant-grouper') && listings.offshore.includes('bluefin') && listings['flying-fish'].includes('black-marlin'));
+    assert.ok(listings['polar-drift'].includes('capelin') && listings['verdant-atoll'].includes('fusilier') &&
+      listings['squall-passage'].includes('yellowfin') && listings['lantern-gyre'].includes('oilfish'));
+    assert.deepEqual(errors,[]);
+    const speciesByRegion=Object.fromEntries(Object.entries(listings).map(([region,ids])=>[region,ids.length]));
+    console.log(JSON.stringify({ordinary,large,light,heavy,loose,tight,free,speciesByRegion},null,2));
+  } finally { await browser.close(); }
+}
+main().catch(error => { console.error(error); process.exitCode=1; });

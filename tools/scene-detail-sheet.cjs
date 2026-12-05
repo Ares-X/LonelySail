@@ -8,10 +8,10 @@ const previous = 'f9a7bc69c5924055833799672bf8673762857125';
 const regions = [
   {id:'06', subject:'丹霞的主帆、前帆与帆索', rect:[150,0,864,486], currentRect:[48,68,864,486]},
   {id:'06', subject:'岩拱内缘与透光的水道', rect:[740,108,640,360], currentRect:[800,165,640,360]},
-  {id:'07', subject:'潮水碰到岩脚时的浪沫', rect:[680,402,560,315]},
-  {id:'07', subject:'峰面与近水处的湿岩', rect:[948,274,480,270]},
+  {id:'07', subject:'潮水碰到岩脚时的浪沫', rect:[435,375,560,315]},
+  {id:'07', subject:'峰面与近水处的湿岩', rect:[948,330,480,270]},
   {id:'08', subject:'朝光穿过松冠与岸雾', rect:[65,62,640,360], currentRect:[0,92,640,360]},
-  {id:'12', subject:'后甲板下方的艉窗与灯', rect:[486,448,432,243], currentRect:[504,432,432,243]}
+  {id:'12', subject:'后甲板下方的艉窗与灯', rect:[486,448,432,243], currentRect:[504,492,432,243]}
 ];
 
 async function detailSheet(browser, root, frames, output, revision) {
