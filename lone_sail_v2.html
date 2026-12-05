@@ -9553,10 +9553,9 @@ const Shipyard = {
       else if (balance<price) button.title='银币不足';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
         if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('请在当前船只停靠的港口办理。');
-        if (draft.coins<price) throw Error('银币不足。');
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
-        draft.coins-=price;
+        Treasury.post(draft,-price,ship.name+' · '+name);
       }),'船匠已为'+ship.name+'完成施工。');
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
@@ -20915,13 +20914,91 @@ function finishScene(W,sceneResolved=false) {
   if (!HAS_FLOAT) setStorageRange(1);
 }
 
+// A trading period closes on delivery of a freight or restaurant contract.
+const Treasury = {
+  creditTiers:[
+    {turn:0,rank:'初航船主',limit:80,rate:10},
+    {turn:4,rank:'往来熟客',limit:140,rate:8},
+    {turn:12,rank:'商会船主',limit:220,rate:6}
+  ],
+  fresh(turn=0) {
+    return {turn,debt:0,loanId:0,income:0,expense:0,entries:[]};
+  },
+  terms(draft) {
+    const next=this.creditTiers.findIndex(tier=>tier.turn>draft.finance.turn);
+    const tier=next<0 ? this.creditTiers[this.creditTiers.length-1] : this.creditTiers[next-1];
+    return {...tier,nextTurn:next<0 ? null : this.creditTiers[next].turn};
+  },
+  quote(draft,principal) {
+    const fee=Math.ceil(principal*this.terms(draft).rate/100);
+    return {principal,fee,total:principal+fee};
+  },
+  post(draft,amount,label,operating=true) {
+    if (!Number.isSafeInteger(amount)) throw Error('账款须为整枚银币。');
+    if (amount===0) return;
+    const balance=draft.coins+amount, book=draft.finance;
+    if (balance<0 || !Number.isSafeInteger(balance)) throw Error('银币不足或超出账本范围。');
+    draft.coins=balance;
+    if (operating) {
+      if (amount>0) book.income+=amount;
+      else book.expense-=amount;
+    }
+    book.entries.unshift({turn:book.turn,label,amount,balance});
+    if (book.entries.length>32) book.entries.pop();
+  },
+  payDebt(draft,amount,label) {
+    const book=draft.finance;
+    this.post(draft,-amount,label,false);
+    book.debt-=amount;
+    if (!book.debt) book.loanId=0;
+  },
+  settle(draft,gross,label) {
+    if (!Number.isSafeInteger(gross) || gross<=0) throw Error('结算货款无效。');
+    const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
+    book.turn++;
+    this.post(draft,gross,label);
+    if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
+    return {gross,withheld,net:gross-withheld};
+  },
+  requirePort(portId) {
+    if (!portId || PortOffice.atPort()?.id!==portId) throw Error('请靠泊后到本港钱庄办理。');
+  },
+  borrow(portId,principal) {
+    return Ledger.change(draft=>{
+      this.requirePort(portId);
+      const book=draft.finance, terms=this.terms(draft);
+      if (book.debt) throw Error('先结清现有船贷，再开新借据。');
+      if (principal!==40 && principal!==terms.limit) throw Error('授信额度已变，请重看借据。');
+      const {fee,total}=this.quote(draft,principal);
+      this.post(draft,principal,'借入船贷 · 票费 '+fee+' 计入欠款',false);
+      book.debt=total; book.loanId=draft.revision+1;
+      return '已收到 '+principal+' 银币，含票费共需归还 '+total+' 银币。';
+    });
+  },
+  repay(portId,amount,loanId=Ledger.state.finance.loanId,debt=Ledger.state.finance.debt) {
+    return Ledger.change(draft=>{
+      this.requirePort(portId);
+      const book=draft.finance;
+      if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error('借据余额已变，请查看最新借据。');
+      if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error('还款金额超出借据余额。');
+      this.payDebt(draft,amount,'主动归还船贷');
+      return book.debt ? '已还 '+amount+' 银币，尚欠 '+book.debt+' 银币。' : '船贷已结清。';
+    });
+  }
+};
+
 // The balance, inventory and contracts commit together. IndexedDB serializes
 // read/write transactions on this store across voyages opened in separate tabs.
 const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh()};
+      fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
+  },
+  readAccount(saved) {
+    if (!saved) return this.fresh();
+    saved.finance ??= Treasury.fresh(saved.freight.completed);
+    return saved;
   },
   init() {
     this.state=this.fresh();
@@ -20956,7 +21033,7 @@ const Ledger = {
   reload() {
     return new Promise((resolve,reject)=>{
       const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
-      req.onsuccess=()=>{this.publish(req.result || this.fresh()); resolve();};
+      req.onsuccess=()=>{this.publish(this.readAccount(req.result)); resolve();};
       req.onerror=()=>reject(req.error);
     });
   },
@@ -20971,7 +21048,7 @@ const Ledger = {
       let draft, result, cause;
       req.onsuccess=()=>{
         try {
-          draft=req.result || this.fresh();
+          draft=this.readAccount(req.result);
           result=edit(draft);
           if (!Number.isSafeInteger(draft.coins) || draft.coins<0) throw Error('银币余额无效');
           draft.revision++;
