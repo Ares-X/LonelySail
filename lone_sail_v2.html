@@ -323,7 +323,7 @@ uniform float uStratus;
 uniform vec4 uShower[6]; // offset from boat, half-width and rain strength
 float clearSun=1.;
 uniform vec4 uWeatherMix;
-uniform vec3 uCoastalBank; // horizontal offset to the fog bank in metres, local strength
+uniform vec4 uCoastalBank; // offset in metres, local strength, outer marine layer
 uniform vec2 uCamFromBoat;
 vec2 wmap(vec2 P){
   vec2 natural=texture(uWMap,(P+uCamMap)/uMapSize+.5).rg;
@@ -668,12 +668,13 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     float farCloud=bankCloudShape(q*1.43+vec3(-6.1,8.3,2.4)+vec3(fold,-curl,near)*.86);
     float clump=.61*cloud+.27*near+.12*fold;
     vec3 west=normalize(vec3(uCoastalBank.x-248.,170.,uCoastalBank.y+90.));
-    vec3 east=normalize(vec3(uCoastalBank.x-7.,275.,uCoastalBank.y-97.));
+    float reach=uCoastalBank.w;
+    vec3 east=normalize(vec3(uCoastalBank.x-mix(7.,230.,reach),mix(275.,258.,reach),uCoastalBank.y+mix(-97.,135.,reach)));
     vec3 wr=normalize(vec3(-west.z,0.,west.x)), er=normalize(vec3(-east.z,0.,east.x));
     vec2 w=vec2(dot(d,wr),dot(d,normalize(cross(wr,west))));
     vec2 e=vec2(dot(d,er),dot(d,normalize(cross(er,east))));
     w=vec2(w.x/.103,(w.y-.55*w.x)/.037);
-    e=vec2(e.x/.111,(e.y-.63*e.x)/.046);
+    e=vec2(e.x/mix(.111,.141,reach),(e.y-mix(.63,.31,reach)*e.x)/mix(.046,.080,reach));
     float western=exp(-dot(w,w)), eastern=exp(-dot(e,e));
     float rift=max(.81*western,eastern);
     float ragged=(.60-near)*.12+(fold-.5)*.17+(grit-.5)*.029;
@@ -689,7 +690,7 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     vec3 bed=mix(underside,filtered,aperture*.72);
     // Silver light catches the exposed turrets; dense fragments continue
     // through the opening and interrupt the broad skylight.
-    vec3 silver=uFogCol*vec3(.96,1.0,1.01)+uSunCol*.024;
+    vec3 silver=uFogCol*mix(vec3(.96,1.0,1.01),vec3(1.72,1.16,.64),reach)+uSunCol*.024;
     float farDepth=.65*farCloud+.35*fold+.12*(grit-.50);
     float skylight=1.-smoothstep(.255,.536,farDepth);
     float turrets=smoothstep(.05,.51,1.77*(near-farCloud)+.30*rim+turbulent*.67);
@@ -728,6 +729,9 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
       // Uncovered filaments remain optically bright as ragged rolls pass across them.
       bed+=silver*eastern*(.94*(1.-mass)+lip*(.87+5.24*flicker));
     }
+    vec3 softDeck=uFogCol*mix(.70,.29,smoothstep(.36,.67,clump))
+        +silver*eastern*(.29+1.58*(1.-smoothstep(.34,.60,farCloud)));
+    bed=mix(bed,softDeck,.84*reach);
     float deck=uCoastalBank.z*(1.-uSquall.x)*smoothstep(-.014,.13,y);
     col=mix(col,bed,deck*.97);
     clearSun*=1.-deck*(.55+.41*density);
@@ -1627,7 +1631,7 @@ void main(){
 }`;
 const VEIL_AIR = `
 in vec3 vBound; out vec4 o;
-uniform float uT,uWeather,uRain,uFlash,uFogDen,uPassFade;
+uniform float uT,uWeather,uRain,uFlash,uFogDen,uPassFade,uFogReach;
 uniform vec2 uDrift;
 uniform vec3 uMist;
 float veilHash(vec3 p){
@@ -1841,7 +1845,7 @@ void main(){
       highMist+=amount*vec3(1.,.69+.65*filigree+.39*eddy,at);
     }
   }
-  float strength=uWeather*uPassFade;
+  float strength=uWeather*uPassFade*(1.-.68*uFogReach);
   float mist=(1.-exp(-optical*1.16))*strength*.77;
   float elevation=smoothstep(.015,.48,dir.y);
   vec3 vapour=mix(uMist*vec3(.51,.60,.61),uOverhead*vec3(.46,.57,.60),elevation*.89)+vec3(.17,.21,.25)*uFlash;
@@ -1879,6 +1883,7 @@ void main(){
       // Correct the interface before resolving relief. Changing the viewpoint
       // exposes the ridges at a different depth and under a different light.
       float incidence=max(.17,dot(n,-dir));
+      coverage*=1.-uFogReach*(.10+.48*smoothstep(.32,1.12,p.x)+.18*(1.-smoothstep(.05,.65,incidence)));
       t+=clamp(contactDistance(p,uT)/incidence,-.012,.020);
       p=ro+dir*t;
       // Intersect the raised plates before evaluating their fibre normals.
@@ -1895,6 +1900,7 @@ void main(){
       // The traced mist already ends at the skin. Composite its in-scattering
       // in front of the filled silhouette, including when the body is in shade.
       vec3 lit=mix(vapour*(.67+.18*field),skin,smoothstep(.035,.73,transmission));
+      lit=mix(lit,uMist*vec3(.22,.24,.23)*(.89+.20*field),.66*uFogReach);
       rgb+=(1.-mist)*coverage*lit; alpha+=(1.-mist)*coverage; depth=t;
     }
   }
@@ -3296,7 +3302,7 @@ uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
 uniform vec3 uEye,uForward,uLight,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind,uMist;
-uniform vec3 uFogBank; // rebased island centre and local weather strength
+uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
 uniform vec4 uSwell0,uSwell1,uSwell2;
 uniform vec3 uPhase;
@@ -3428,6 +3434,8 @@ void main(){
       coastLight=.07+.18*curl+.12*fibre+.28*exposed
          +.49*smoothstep(.32,.70,fibre)*shelf+.17*brine+.20*apron*exposed;
     }
+    float clearWaterline=uFogBank.w*(1.-smoothstep(950.,1520.,length(coast)));
+    density*=mix(1.,mix(.21,.84,smoothstep(8.,52.,z)),clearWaterline);
     float attenuation=exp(-density*ds);
     float rim=clamp(.56-.74*cloud+.38*curl+.30*heightBand*roll+backlight*.42,0.,1.);
     vec3 radiance=mix(uShade,uLit,rim);
@@ -3814,7 +3822,7 @@ const SKYKEYS = [
   { s: 1.00, zen: [0.041, 0.19, 0.52], hor: [0.45, 0.64, 0.79], glow: [0.67, 0.69, 0.65] },
 ];
 const Sky = {
-  sunDir: [0, 1, 0], moonDir: [0, -1, 0], zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sunCol: [0, 0, 0], sunDisk: [0, 0, 0],
+  fogReach: 0, sunDir: [0, 1, 0], moonDir: [0, -1, 0], zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sunCol: [0, 0, 0], sunDisk: [0, 0, 0],
   moonCol: [0, 0, 0], moonDisk: [0, 0, 0], fogCol: [0, 0, 0], ambTop: [0, 0, 0], ambBot: [0, 0, 0], night: 0, expo: 1, stars: 0, cloudBase: 1250,
   update(W, hour) {
     const maxE = 62 * Math.PI / 180;
@@ -3844,7 +3852,9 @@ const Sky = {
     // A non-convective marine layer scatters skylight from every bearing.
     // Reserve the deep local shelf for the actual fog bank at the offshore ruins.
     const marineLayer=smooth(.38,.91,W.fogA)*(1-smooth(.08,.43,W.storm));
-    this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange));
+    // Only the outer approach catches low sun through the advecting marine layer.
+    this.fogReach=marineLayer*smooth(690,956,bankRange)*(1-smooth(1410,1940,bankRange));
+    this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
     const grey = (c, d) => {
       const lum = c[0] * .30 + c[1] * .55 + c[2] * .15;
       return scale3([.84, .95, 1.07], lum * (1 - .56 * d));
@@ -3866,6 +3876,10 @@ const Sky = {
     zen=mix3(zen,scale3(diffuse,.76),marineLayer*.96);
     hor=mix3(hor,diffuse,marineLayer*.98);
     glow=scale3(glow,1-.97*marineLayer);
+    const mistLight=this.fogReach*smooth(-.02,.10,s)*(1-smooth(.31,.68,s));
+    zen=mix3(zen,[.36,.30,.22],.72*mistLight);
+    hor=mix3(hor,[.093,.099,.097],.90*mistLight);
+    glow=add3(glow,scale3([.43,.25,.095],.56*mistLight));
     const transmission = Math.exp(-.25 * W.cloud - 1.7 * ov - 1.55 * wet - 2.6*this.bankCloud - 3.2*marineLayer);
     sunI *= transmission * (1 - .5 * W.skyFog) * (1 - .66*this.stratus);
     this.sunCol = scale3(sun, sunI);
@@ -5720,6 +5734,7 @@ const OVR = [
   { name: '大风', f: { storm: 0, cover: .42, windOffset: 11.5 } },
   { name: '微风', f: { storm: 0, cover: .20, calm: .70 } },
   { name: '晨间薄雾', f: { storm: 0, cover: .36, fog: .32, calm: .20 } },
+  { name: '雾中长涌', f: { storm:.13, cover:.76, fog:1, calm:.27, windOffset:1.7, swellOffset:.9 } },
 ];
 const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
@@ -5990,7 +6005,7 @@ const Islands = {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
     const ax = Weather.absX(), az = Weather.absZ(), RAD = 26000;
     const c0 = Math.floor((ax - RAD) / ISL_CELL), c1 = Math.floor((ax + RAD) / ISL_CELL), r0 = Math.floor((az - RAD) / ISL_CELL), r1 = Math.floor((az + RAD) / ISL_CELL);
-    const out = this.landmarks.filter(I => Math.hypot(I.x - ax, I.z - az) < RAD + I.R);
+    const out = this.landmarks.concat(outerSkerries).filter(I => Math.hypot(I.x - ax, I.z - az) < RAD + I.R);
     for (let i = c0; i <= c1; i++) for (let j = r0; j <= r1; j++) { const I = this.gen(i, j); if (I && Math.hypot(I.x - ax, I.z - az) < RAD + I.R) out.push(I); }
     this.active = out;
     for (const I of out) {
@@ -6013,7 +6028,8 @@ const Islands = {
   // nearest N for ocean shading (local coords)
   uniforms() {
     const ax = Weather.absX(), az = Weather.absZ();
-    const list = this.active.map(I => ({ I, d: Math.hypot(I.x - ax, I.z - az) - I.R })).sort((a, b) => a.d - b.d).slice(0, 6);
+    const waterline = this.active.filter(I => !I.outerSkerry || inView(Cam.vp,I.x-Waves.originX,I.z-Waves.originZ,1.65*I.R+8,I.H*2+8));
+    const list = waterline.map(I => ({ I, d: Math.hypot(I.x - ax, I.z - az) - I.R })).sort((a, b) => a.d - b.d).slice(0, 6);
     const A = new Float32Array(24), B = new Float32Array(24), C = new Float32Array(24);
     list.forEach((e, k) => { const I = e.I; A.set([I.x - Waves.originX, I.z - Waves.originZ, I.R, I.silt ? -I.H : I.H], k * 4); B.set(I.a, k * 4); C.set(I.p, k * 4); });
     return { A, B, C, n: list.length };
@@ -6032,6 +6048,11 @@ const elderBanks = Islands.landmarks.filter(i=>i.silt).map(island=>{
     phase:sleeper?8:39, x:island.x+(sleeper?-155:110), z:island.z+(sleeper?-190:-162) };
 });
 const sleeperBank=elderBanks.find(site=>site.sleeper);
+// Unmarked outcrops on the seaward side of the inner approach, drawn and surveyed as land.
+const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]].map(([x,z,r,h,seed])=>{
+  const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
+  return {...I,silt:true, outerSkerry:true};
+});
 function buildIslandMesh(seg, rings) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
@@ -6906,7 +6927,7 @@ const Birds = {
     // colonies over islands
     for (const I of Islands.active) {
       const d = Math.hypot(I.x - Weather.absX(), I.z - Weather.absZ()) - I.R;
-      if (d < 3500 && !this.flocked.has(I.id) && day) { this.flocked.add(I.id); this.spawnFlock(I); }
+      if (d < 3500 && !I.outerSkerry && !this.flocked.has(I.id) && day) { this.flocked.add(I.id); this.spawnFlock(I); }
     }
     const ax = Weather.absX(), az = Weather.absZ();
     for (const id of [...this.flocked]) {
@@ -7795,7 +7816,7 @@ const voyages = [
   { id:'14', title:'夜光 · 生物发光尾迹', dx:-200, dz:1400, weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
   { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.3, course:6, view:2, orbit:-75, deckEye:[.78,1.90,-3.35] },
   { id:'16', title:'晨航 · 海鸟掠帆', dx:1830, dz:2100, ship:'junk', weather:'晴朗', hour:6.4, course:148, orbit:143, view:1, vistaRange:41, frameX:.20 },
-  { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:615, dz:826, weather:'雾海风涌', hour:10.4, course:101, orbit:-22, distance:12, frameX:.44 },
+  { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:591, dz:782, weather:'雾中长涌', hour:7.45, course:205, orbit:156, view:1, vistaRange:19, vistaEye:3.3, frameX:.55, frameY:-.02 },
   { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72 },
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
@@ -8814,6 +8835,11 @@ if (voyage) {
   try { Boat.ship = FLEET.find(ship => ship.id === localStorage.getItem('lone-sail.ship')) || FLEET[0]; } catch {}
 }
 let vessel = vesselMeshes(Boat.ship);
+for (const I of outerSkerries) {
+  const b = new MeshBuilder();
+  addShoreRocks(b,I,[.077,.084,.078],Math.round(I.R*29),180);
+  I.scenery=b.build();
+}
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
@@ -9126,7 +9152,7 @@ const Cam = {
       const yaw = Boat.heading + 1.9 + this.cin * 0.012 + this.yawOff;
       const d = (120 + 40*Math.sin(this.cin*.02) + Waves.Hs*8) * (this.vistaRange ?? 120) / 120;
       const tgt = [Boat.x, this.ty + 4.5, Boat.z];
-      const want = [tgt[0] + Math.sin(yaw) * d, 2.5 + Waves.Hs * 1.2 + Math.max(this.pitch - 0.1, 0) * 60, tgt[2] + Math.cos(yaw) * d];
+      const want = [tgt[0] + Math.sin(yaw) * d, (this.vistaEye ?? (2.5 + Waves.Hs * 1.2)) + Math.max(this.pitch - 0.1, 0) * 60, tgt[2] + Math.cos(yaw) * d];
       this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 0.8)); this.tgt = tgt; this.up = [0, 1, 0];
       this.fov = 2*Math.atan(Math.max(Math.tan(Math.PI/12), .44/(RT.w/RT.h)));
     } else if (this.mode === 3) {
@@ -9435,7 +9461,7 @@ addEventListener('keydown', e => {
   if (k === 'r') { Boat.autoTrim = !Boat.autoTrim; UI.toast(Boat.autoTrim ? '自动调帆：开' : '自动调帆：关（Q / E 手动收放帆索）'); }
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') {
-    Cam.frameX = 0; Cam.frameY = 0; Cam.vistaRange = undefined; Cam.deckEye = null;
+    Cam.frameX = 0; Cam.frameY = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
     Cam.mode = Cam.encounter ? 0 : (Cam.mode + 1) % 3;
     if (Cam.encounter) { Cam.encounter = false; Cam.pitch = .1; Cam.dist = 16; }
     Cam.yawOff = Cam.mode === 0 ? Cam.yawRest : 0;
@@ -9710,7 +9736,7 @@ function common(P) {
   setU(P, 'uNight', Sky.night); setU(P, 'uCloudOff', S.cloudOff); setU(P, 'uBolt', Storm.bolt); setU(P, 'uCamPos', Cam.pos);
   const ax = Cam.pos[0] + Waves.originX, az = Cam.pos[2] + Waves.originZ;
   const drift = Field.drift(S.wt);
-  setU(P, 'uCoastalBank', [sleeperBank.x-ax,sleeperBank.z-az,Sky.bankCloud]);
+  setU(P, 'uCoastalBank', [sleeperBank.x-ax,sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uCamFromBoat', [Cam.pos[0]-Boat.x, Cam.pos[2]-Boat.z]);
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
@@ -9959,7 +9985,7 @@ function drawVeils(vp, eye, mirrored, weather) {
     setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
     setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
     setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog); setU(p,'uRain',w.rain);
-    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade);
+    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',site.sleeper?Sky.fogReach:0);
     setU(p,'uT',S.simT+site.phase);
     setU(p,'uDrift',[Math.sin(Waves.windAng-site.yaw),Math.cos(Waves.windAng-site.yaw)]);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(!site.sleeper);
@@ -10093,7 +10119,7 @@ function drawSeaMist(W) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   let P=PR.mist; gl.useProgram(P.p);
-  setU(P,'uFogBank',[sleeperBank.x-Waves.originX,sleeperBank.z-Waves.originZ,Sky.bankCloud]);
+  setU(P,'uFogBank',[sleeperBank.x-Waves.originX,sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
   gl.uniform1i(P.u.uNoise,7);
   const clip=[Cam.proj[10],Cam.proj[14]];
@@ -10300,7 +10326,7 @@ if (voyage) {
     Cam.yawRest = Cam.yawOff = (voyage.orbit ?? 24) * Math.PI / 180;
     Cam.dist = voyage.distance ?? 16; Cam.pitch = voyage.pitch ?? .10;
     Cam.frameX = voyage.frameX || 0; Cam.frameY = voyage.frameY || 0;
-    Cam.vistaRange = voyage.vistaRange; Cam.deckEye = voyage.deckEye;
+    Cam.vistaRange = voyage.vistaRange; Cam.vistaEye = voyage.vistaEye; Cam.deckEye = voyage.deckEye;
   }
 }
 WMap.build();
