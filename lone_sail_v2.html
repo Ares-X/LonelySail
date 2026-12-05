@@ -18267,11 +18267,6 @@ const FishMarket = {
     // If the browser denies cleanup, the committed receipt still prevents re-credit.
     try { for (const key of settled) localStorage.removeItem(key); } catch {}
   },
-  requirePort(id) {
-    const port=PortOffice.atPort();
-    if (!port || port.id!==id) throw new Error('请回到这份报价所在的港口。');
-    return port;
-  },
   // The buyer pays the blended price for an entire lot. Each successive fish
   // uses the next demand step, including when one boat unloads the whole hold.
   grades:{coast:{name:'近岸鱼',home:100,cape:130}, offshore:{name:'外海鱼',home:130,cape:100}},
@@ -18305,10 +18300,9 @@ const FishMarket = {
     const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
     const rod=Fishing.rods.find(r=>r.id===id && r.price);
     return Ledger.change(draft=>{
-      this.requirePort(portId);
+      PortOffice.requirePort(portId);
       const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
       if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
-      if (draft.coins<price) throw new Error('银币不足。');
       Treasury.post(draft,-price,'购入'+(bait || rod).name);
       if (bait) market.bait[id]+=this.packSize;
       else market.rods.push(id);
@@ -18316,7 +18310,7 @@ const FishMarket = {
   },
   sell(id,lot,offer,portId) {
     return Ledger.change(draft=>{
-      this.requirePort(portId);
+      PortOffice.requirePort(portId);
       const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
       if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
         throw new Error('鱼舱或收购价已有变动，请查看新报价。');
@@ -18330,7 +18324,7 @@ const FishMarket = {
   },
   accept(recipe,portId,offer) {
     return Ledger.change(draft=>{
-      const port=this.requirePort(portId), market=draft.fishMarket;
+      const port=PortOffice.requirePort(portId), market=draft.fishMarket;
       if (market.order) throw new Error('已有一份饭馆委托待交。');
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
@@ -18350,7 +18344,7 @@ const FishMarket = {
     return Ledger.change(draft=>{
       const market=draft.fishMarket, order=market.order;
       if (!order || order.ticket!==ticket) throw new Error('这份饭馆委托已结束。');
-      this.requirePort(order.port);
+      PortOffice.requirePort(order.port);
       if (deliver) {
         const recipe=this.menu.find(entry=>entry.id===order.recipe);
         const item=this.ingredients(recipe,market.hold);
@@ -21001,7 +20995,7 @@ const Treasury = {
     {id:'fleet',name:'船队整份',capital:240,periods:6,percent:5,cap:42,early:216}
   ],
   fresh(turn=0) {
-    return {turn,debt:0,loanId:0,income:0,expense:0,entries:[],share:null};
+    return {turn,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null};
   },
   terms(draft) {
     const next=this.creditTiers.findIndex(tier=>tier.turn>draft.finance.turn);
@@ -21030,7 +21024,7 @@ const Treasury = {
     const book=draft.finance;
     this.post(draft,-amount,label,false);
     book.debt-=amount;
-    if (!book.debt) book.loanId=0;
+    if (!book.debt) { book.loanId=0; book.loan=null; }
   },
   settle(draft,gross,label) {
     if (!Number.isSafeInteger(gross) || gross<=0) throw Error('结算货款无效。');
@@ -21042,9 +21036,6 @@ const Treasury = {
     if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
     return {gross,withheld,net:gross-withheld};
   },
-  requirePort(portId) {
-    if (!portId || PortOffice.atPort()?.id!==portId) throw Error('请靠泊后到本港钱庄办理。');
-  },
   position(account) {
     const book=account.finance, share=book.share;
     if (!share) return null;
@@ -21054,7 +21045,7 @@ const Treasury = {
   },
   subscribe(portId,id) {
     return Ledger.change(draft=>{
-      this.requirePort(portId);
+      PortOffice.requirePort(portId);
       if (draft.finance.share) throw Error('已有合伙份额，结清后再认购。');
       const share=this.shares.find(s=>s.id===id);
       if (!share) throw Error('没有这档份额。');
@@ -21065,7 +21056,7 @@ const Treasury = {
   },
   redeem(portId,ticket,expectedPayout) {
     return Ledger.change(draft=>{
-      this.requirePort(portId);
+      PortOffice.requirePort(portId);
       const pos=this.position(draft);
       if (!pos || pos.ticket!==ticket || pos.payout!==expectedPayout) throw Error('份额或可领金额已变，请查看最新结算。');
       this.post(draft,pos.payout,pos.mature?'合伙到期 · 含分红 '+pos.dividend:'提前退伙 · 折损 '+(pos.capital-pos.payout),false);
@@ -21075,19 +21066,19 @@ const Treasury = {
   },
   borrow(portId,principal) {
     return Ledger.change(draft=>{
-      this.requirePort(portId);
+      PortOffice.requirePort(portId);
       const book=draft.finance, terms=this.terms(draft);
       if (book.debt) throw Error('先结清现有船贷，再开新借据。');
       if (principal!==40 && principal!==terms.limit) throw Error('授信额度已变，请重看借据。');
       const {fee,total}=this.quote(draft,principal);
       this.post(draft,principal,'借入船贷 · 票费 '+fee+' 计入欠款',false);
-      book.debt=total; book.loanId=draft.revision+1;
+      book.debt=total; book.loanId=draft.revision+1; book.loan={principal,fee,total};
       return '已收到 '+principal+' 银币，含票费共需归还 '+total+' 银币。';
     });
   },
   repay(portId,amount,loanId=Ledger.state.finance.loanId,debt=Ledger.state.finance.debt) {
     return Ledger.change(draft=>{
-      this.requirePort(portId);
+      PortOffice.requirePort(portId);
       const book=draft.finance;
       if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error('借据余额已变，请查看最新借据。');
       if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error('还款金额超出借据余额。');
@@ -21353,6 +21344,11 @@ function renderTreasury(root) {
 
 const PortOffice = {
   tab:'freight', busy:false,
+  requirePort(id) {
+    const port=this.atPort();
+    if (!port || port.id!==id) throw Error('请回到办理这笔交易的港口。');
+    return port;
+  },
   atPort() {
     return HARBOURS.find(p=>chartLeg(Weather.absX(),Weather.absZ(),p.x,p.z).range<=p.radius) || null;
   },
