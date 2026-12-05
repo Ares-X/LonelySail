@@ -3512,17 +3512,55 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*w;
 }`;
-const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + `
-in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
-uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
-uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
-uniform mat4 uModel; uniform float uT;
-out vec4 o;
+// Damp ledges and their reflection use the same island-local metres as the rock mesh.
+const COASTAL_STONE = `
+uniform float uBreakerReach;
 float stoneHash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float stoneNoise(vec2 p){
   vec2 cell=floor(p), t=fract(p); t=t*t*(3.-2.*t);
   return mix(mix(stoneHash(cell),stoneHash(cell+vec2(1,0)),t.x),mix(stoneHash(cell+vec2(0,1)),stoneHash(cell+1.),t.x),t.y);
 }
+float wetLedge(vec2 local,float height,float up,float grain){
+  if(height>1.6+uBreakerReach) return 0.;
+  float pools=stoneNoise(local*.32+vec2(.43,-.56)*grain);
+  float drain=height+.35*grain-.50*pools-.27*max(0.,up);
+  return 1.-smoothstep(.08,.69+uBreakerReach,drain);
+}
+// Beds cross the crown, vault and low shelves at the same elevation.
+// The lip thins out on exposed faces, leaving pale carbonate between beds.
+float limestoneBeds(vec2 local,float height,inout vec3 albedo){
+  float strike=dot(local,vec2(.91,.413));
+  vec2 face=vec2(strike,height+.24*dot(local,vec2(-.413,.91)));
+  float warp=stoneNoise(face*.23), grain=stoneNoise(face*vec2(1.1,1.8)+.73*warp);
+  float course=.68*height+.080*strike+.72*warp+.17*grain;
+  float layer=floor(course), edge=abs(fract(course)-.46);
+  float span=fwidth(course), resolve=1.-smoothstep(.24,.66,span);
+  float split=stoneNoise(vec2(strike*.49,layer*1.43)+warp*.41);
+  float lip=(1.-smoothstep(.022,.11+min(span,.15),edge))*resolve*smoothstep(.29,.65,split);
+  float seam=abs(fract(strike*.29+.12*face.y+.82*stoneHash(vec2(layer,6.2))+.24*grain)-.48);
+  float fault=(1.-smoothstep(.024,.12+min(fwidth(seam),.16),seam))*resolve*smoothstep(.46,.77,warp+.23*grain);
+  float tone=(.5-stoneHash(vec2(layer,3.7)))*resolve*smoothstep(.02,.19,min(fract(course),1.-fract(course)));
+  float gravel=(grain-.5)*(1.-smoothstep(.40,1.4,fwidth(face.x)+fwidth(face.y)));
+  float rub=stoneNoise(face*vec2(.59,.72)+vec2(.84,.54)*warp);
+  float slip=smoothstep(.50,.72,rub+.19*(grain-.5));
+  albedo*=(.89+.28*tone+.44*gravel+.21*slip-.36*lip-.39*fault)
+          *mix(vec3(1.),vec3(.87,.77,.68),.48*smoothstep(.43,.76,split+.26*tone));
+  // Keep this height independent of screen derivatives: the caller takes
+  // its surface gradient to bend the light across a fractured face.
+  return .29*warp+.18*slip+.09*(grain-.5);
+}
+vec3 ledgeSky(vec3 normal,vec3 view,float wet){
+  vec3 r=reflect(-view,normal);
+  vec2 uv=vec2(atan(r.x,r.z)/6.2831853+.5,asin(clamp(r.y,0.,1.))/1.5707963);
+  float rim=pow(1.-max(dot(normal,view),0.),3.);
+  return textureLod(uSkyReflection,uv,3.6).rgb*wet*(.025+.21*rim)*smoothstep(-.2,.32,r.y);
+}`;
+const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + `
+in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
+uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
+uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
+uniform mat4 uModel; uniform float uT;
+out vec4 o;
 // Signed distance in cloth coordinates to an off-square piece of sailcloth.
 float patchEdge(vec2 uv,vec2 centre,vec2 halfSize,float skew){
   vec2 p=uv-centre;
@@ -3536,6 +3574,7 @@ void main(){
   if((vM>.5&&vM<1.5 && uRigKind!=5.) || vM==14.) N=normalize(cross(dFdx(vW),dFdy(vW)));
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
+  float vaultShade=0., vaultSun=1.;
   vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0.; vec3 emit=vec3(0.);
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
@@ -3828,23 +3867,26 @@ void main(){
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
-    float bedFace=vM>8.1 ? 1. : .36;
-    float breakdown=stoneNoise(uv*.185+vec2(erosion,-erosion));
-    float bedding=vW.y*.37+.052*vUV.x-.032*vUV.y+.72*stoneNoise(uv*.16);
-    float course=floor(bedding), joint=abs(fract(bedding)-.5);
-    float ledge=(1.-smoothstep(.023,.14+fwidth(bedding),joint))*smoothstep(.35,.68,breakdown)*bedFace;
-    float split=abs(fract(uv.x*.19+.14*vW.y+.66*stoneHash(vec2(course,4.))+.24*chip)-.5);
-    float fissure=(1.-smoothstep(.02,.11+fwidth(split),split))*smoothstep(.16,.55,erosion);
-    float relief=.35*erosion+.082*chip-.11*ledge-.05*fissure;
+    if(vM==8.375){
+      // Each section carries its shelter and distance to the two mouths.
+      // A low sun can enter along the axis from either end of the vault.
+      alb=vec3(.56,.53,.426)*vC.r;
+      vaultShade=vC.g;
+      vec3 key=uSunDir.y>.01?uSunDir:uMoonDir;
+      float fromMouth=dot(key.xz,vec2(.470626,.882333))*vC.b;
+      vaultSun=mix(1.,smoothstep(.03,.74,fromMouth-.8*key.y),vaultShade);
+    }
+    float relief=.17*erosion+.09*chip;
+    if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,alb);
     vec3 dx=dFdx(vW), dy=dFdy(vW), tx=cross(dy,N), ty=cross(N,dx);
     float det=dot(dx,tx);
     vec3 slope=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.00001,abs(det));
     N=normalize(N-slope/(1.+.55*length(slope)));
-    float tide=1.-smoothstep(.4,2.4,vW.y+.86*erosion);
-    vec3 damp=mix(vec3(.31,.38,.34),vec3(.67,.71,.63),erosion);
-    alb*=mix(vec3(1.),damp,tide);
-    alb*=(.68+.31*erosion+.20*chip-.20*ledge-.27*fissure)*mix(vec3(.28,.42,.39),vec3(1.),smoothstep(-.82,.35,N.y));
-    gloss=mix(5.,27.,tide); specK=mix(.02,.10,tide);
+    float tide=wetLedge(vUV,vW.y,N.y,erosion);
+    vec3 damp=mix(vec3(.20,.28,.245),vec3(.54,.61,.54),erosion);
+    alb*=mix(vec3(1.),damp,tide)*(.75+.27*erosion+.18*chip);
+    if(tide>.001) emit=ledgeSky(N,V,tide)*(1.-.75*vaultShade);
+    gloss=mix(5.,39.,tide); specK=mix(.014,.095,tide);
   } else if(vM>6.5){ gloss=4.; specK=.02; }
   // Convert the fibre or timber relief in metres into a geometric normal.
   if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}.){
@@ -3865,11 +3907,13 @@ void main(){
   vec3 L=uSunDir;
   float ndl=max(dot(N,L),0.);
   vec3 hemi=mix(uAmbBot,uAmbTop,N.y*.5+.5);
+  hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
   bool moonlit=L.y<=.01;
   vec3 keyDir=moonlit?uMoonDir:L;
   float clouds=cloudLightAt(vW-uCamPos,keyDir);
   float direct=keyDir.y>.01?clouds*vesselLightAt(vW):clouds;
   vec3 sunlight=uSunCol*(moonlit?1.:direct), moonlight=uMoonCol*(moonlit?direct:1.);
+  sunlight*=vaultSun; moonlight*=vaultSun;
   // Sunlight is an irradiance; dark dyed flax and cured palm scatter only
   // part of it back from the fibres. Keep skylight lifting the shaded folds.
   float dye=cloth?smoothstep(.12,.45,(uCanvasColor.r-uCanvasColor.b)/max(.035,uCanvasColor.r)):0.;
@@ -4686,7 +4730,7 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
-const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
+const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
@@ -4740,8 +4784,12 @@ void main(){
     float recess=smoothstep(.77,.97,seam)*(1.-smoothstep(.35,1.25,fwidth(seam)));
     rock=mix(vec3(.13,.115,.093),vec3(.34,.285,.21),.57*n1+.43*n2)*(.99-.29*recess);
   } else if(uLimestone>.5) {
-    float seam=.5+.5*cos(vH*1.9+vLP.x*.14+n3*3.2);
-    rock=mix(vec3(.32,.30,.251),vec3(.59,.54,.423),.52*n1+.48*n2)*(.93-.15*smoothstep(.8,.98,seam));
+    rock=mix(vec3(.24,.218,.172),vec3(.54,.50,.401),.52*n1+.48*n2);
+    float relief=limestoneBeds(vLP,vH,rock);
+    vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
+    float det=dot(dx,tx);
+    vec3 reliefSlope=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.0001,abs(det));
+    N=normalize(N-reliefSlope/(1.+.75*length(reliefSlope)));
   }
   rock*=.9+.1*sin(vH*.35+n1*2.); rock*=mix(1.,.7,smoothstep(.6,.95,slope)*n2);
   vec3 grass=mix(vec3(.13,.15,.07),vec3(.09,.15,.05),uWarm)*(.7+.6*n3);
@@ -4774,7 +4822,7 @@ void main(){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
   }
-  float tide=1.-smoothstep(.26,1.54,vH+.69*n1-.39*n3);
+  float tide=wetLedge(vLP,vH,N.y,n1);
   float wrack=tide*smoothstep(.30,.70,n3+.18*n2)*smoothstep(.15,.67,slope);
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
@@ -4784,6 +4832,7 @@ void main(){
   vec3 sunlight=uSunCol*(moonlit?1.:clouds), moonlight=uMoonCol*(moonlit?clouds:1.);
   vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+mix(uAmbBot,uAmbTop,N.y*.5+.5)*.9;
   vec3 col=alb*lit;
+  if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
   col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),mix(20.,46.,tide))*(.04+.13*tide)*(1.-veg);
   // aerial perspective
   vec3 hd=normalize(vec3(-V.x,.015+max(-V.y,0.)*.5,-V.z));
@@ -8448,22 +8497,29 @@ function addShoreRocks(B,I,color,seed,count) {
     const x=fromCenter*Math.cos(a), z=fromCenter*Math.sin(a);
     const y=islHeightJ(I,x,z), w=.90+4.1*r()**2, d=w*(.33+.33*r()), h=w*(.19+.34*r());
     if(y<.12 || y>8.5) continue;
-    const base=[], rim=[], shade=[], stance=.50+.82*(r()-.5)+.3*Math.sin(x*.04), co=Math.cos(stance), si=Math.sin(stance);
+    const base=[], shoulder=[], rim=[], crown=[], shade=[], stance=.50+.82*(r()-.5)+.3*Math.sin(x*.04), co=Math.cos(stance), si=Math.sin(stance);
     let lowest=y;
     for(let j=0;j<7;j++){
       const angle=j/7*TAU+.32*r(), along=w*Math.cos(angle)*(.76+.27*r()), across=d*Math.sin(angle)*(.68+.4*r());
       const lx=along*co-across*si, lz=along*si+across*co, ground=islHeightJ(I,x+lx,z+lz);
       lowest=Math.min(lowest,ground);
-      base.push([x+lx,ground-.31,z+lz]);
-      rim.push([x+.81*lx,y+h*(.33+.53*r())+.16*along,z+.80*lz]);
+      const rimY=y+h*(.33+.53*r())+.16*along;
+      base.push([x+.91*lx,ground-.31,z+.91*lz]);
+      shoulder.push([x+lx,lerp(ground,rimY,.44),z+lz]);
+      rim.push([x+.79*lx,rimY,z+.78*lz]);
+      crown.push([x+.47*lx+.17*w*co,lerp(rimY,y+h,.73)+.06*along,z+.45*lz+.17*w*si]);
       shade.push(scale3(color,.55+.43*r()));
     }
     if(lowest<-.35) continue;
-    const top=[x+.29*w*co,y+h,z+.29*w*si], up=scale3(color,.91);
+    const up=shade.map(c=>scale3(c,1.18));
+    const rows=[base,shoulder,rim,crown];
+    const colors=[shade.map(c=>scale3(c,.52)),shade.map(c=>scale3(c,.79)),shade,up];
+    for(const ring of [...rows,...colors]) ring.push(ring[0]);
+    B.grid(rows,colors,8,false);
+    const top=[x+.20*w*co,y+h,z+.20*w*si];
     for(let j=0;j<7;j++){
       const k=(j+1)%7;
-      B.quad(base[j],rim[j],rim[k],base[k],shade[j],8);
-      B.tri(rim[k],rim[j],top,up,8);
+      B.tri(crown[k],crown[j],top,[up[k],up[j],scale3(color,.87)],8);
     }
   }
 }
@@ -8494,13 +8550,14 @@ function buildStoneArch(I) {
       const y=lerp(vaultY,outerY,height)+.62*Math.sin(t*7+side)+4.0*(strata-.5)-1.5*crack;
       rings[i].push([co*xx+si*zz,y,-si*xx+co*zz]);
       const exposure=.48+.46*height+.19*strata-.13*crack;
-      shades[i].push(scale3([.56,.53,.426],exposure));
+      const shelter=(1-smooth(.055,.44,height))*(1-.52*smooth(.42,1.04,Math.abs(side)));
+      shades[i].push([exposure,shelter,side]);
     }
   }
   // The two open ends are buried beneath the shelf.
   rings.forEach(row => row.push(row[0]));
   shades.forEach(row => row.push(row[0]));
-  B.grid(rings, shades, 8.25, false);
+  B.grid(rings, shades, 8.375, false);
   // Broken abutments taper into the shelf on each side of the opening.
   for (const [cx, cz, rx, rz, h] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
     [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6]]) {
@@ -12819,6 +12876,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
   const W = Weather.cur, lights = [], scenery = [];
   let P = PR.isl;
   gl.useProgram(P.p); common(P); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
+  const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
+  setU(P,'uBreakerReach',breakerReach);
   setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uWet',W.rain); setU(P,'uReflectionPass',+mirrored);
   const focalPixels = (mirrored ? RT.mirrorH * .84 : RT.h) / (2 * Math.tan(Cam.fov / 2));
   for (const I of Islands.active) {
@@ -12838,6 +12897,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
+  setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
