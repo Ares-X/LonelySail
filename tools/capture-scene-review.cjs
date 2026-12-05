@@ -77,6 +77,16 @@ async function checkControls(context, base, record) {
     assert.equal(await free.evaluate(() => GAME.Cam.mode), (controls.mode+i)%3);
   }
   record.push('左右操舵均改变舵角，船首朝向改变。C 连续切换追随、远景、甲板并返回。');
+  const waters = [['cloud-mirror','云镜海'], ['rose-swell','晚霞海'], ['star-tide','星潮海'], ['flying-fish','飞鱼海']];
+  await free.keyboard.press('g');
+  const listings = free.locator('#places .place:visible .place-name');
+  assert.deepEqual(await listings.allTextContents(), waters.map(([,name]) => name));
+  for (const [id,name] of waters) {
+    await free.getByRole('button', {name:new RegExp(name)}).click();
+    assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);
+    assert.match(await free.locator('#route').textContent(), new RegExp(name));
+  }
+  await free.locator('#chart .panel-close').click();
   await selectCourse(free, '04');
   const values = await free.locator('#scene-course option').evaluateAll(options => options.map(o => o.value).filter(v => /^\d{2}$/.test(v)));
   assert.deepEqual(values, Array.from({length:20}, (_,i) => String(i+1).padStart(2,'0')));
@@ -109,6 +119,20 @@ async function checkControls(context, base, record) {
     }
   }
   record.push('场景页通过手册连续切换 19、20、01，再次进入 01，均在当前标签完成。19 和 20 进入水下潜望。');
+  for (const [index,[id]] of waters.entries()) {
+    await scene.goto(base + '?test&scene=' + id);
+    await ready(scene);
+    await progress(scene, 1);
+    const local = await scene.evaluate(() => ({
+      weights:Array.from(SeaRegions.weights), weather:GAME.Weather.ovr,
+      speed:GAME.Boat.u, error:document.querySelector('#c').getContext('webgl2').getError()
+    }));
+    assert.equal(local.weights[index], 1);
+    assert.equal(local.weather, -1);
+    assert.ok(local.speed > 0);
+    assert.equal(local.error, 0);
+  }
+  record.push('海图上的四片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
   await scene.close();
   await free.goto(base + '?test&encounter=rlyeh');
   await ready(free);
