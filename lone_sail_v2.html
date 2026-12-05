@@ -1734,7 +1734,7 @@ uniform vec4 uTrail[40],uTrailBounds; uniform highp uvec4 uTrailFlow[10]; unifor
 uniform vec4 uIslA[6], uIslB[6], uIslC[6]; uniform float uIslN; uniform vec3 uShallow;
 uniform highp sampler2DArray uShoreSurvey;
 uniform int uSurveyLayer[6];
-uniform vec4 uSchool[4]; uniform vec4 uWhale, uHookFish; uniform vec2 uHookHeading;
+uniform vec4 uSchool[4]; uniform vec4 uWhale, uHookFish, uWhaleImpact; uniform vec2 uHookHeading; uniform float uWhaleGlow;
 uniform sampler2D uSwimmerMap;
 uniform vec4 uSwimmerArea; // local XZ centre, inverse footprint, night visibility
 uniform highp sampler2D uSeaFilm;
@@ -2364,7 +2364,7 @@ void main(){
     body*=1.-shadow*.82; sss*=1.-shadow*.69;
   }
   // whale shadow beneath the surface
-  float whale=0.;
+  float whale=0.,whaleShear=0.;
   vec2 fromWhale=xz-uWhale.xy;
   if(uWhale.w> -64. && dot(fromWhale,fromWhale)<196.){
     float immersion=uWhale.w+vH;
@@ -2393,6 +2393,7 @@ void main(){
       float shoulder=exp(-offset*offset);
       float trace=shoulder*smoothstep(-7.,-3.3,lf)*(1.-smoothstep(4.5,7.2,lf));
       foam=max(foam,wet*trace*(.17+.60*smoothstep(.28,.64,broken)));
+      whaleShear=uWhaleGlow*wet*(trace+.12*sh)*(.31+.69*broken);
     }
   }
   vec3 col=mix(body+sss,refl,F);
@@ -2508,6 +2509,19 @@ void main(){
   }
   col+=rainSheen*(.38*uFogCol+.34*amb+.18*sunlight+.24*moonlight);
   col=mix(col,foamCol*.92,foam);
+  // Phosphor fires where flanks push water or a landing has just displaced it.
+  if(uWhaleImpact.w>.001){
+    vec2 d=xz-uWhaleImpact.xy;
+    float age=uWhaleImpact.z, radius=2.1+1.38*age;
+    if(dot(d,d)<(radius+4.)*(radius+4.)){
+      float grain=texture(uSeaFilm,(xz+N.xz*.75)*.065).g;
+      float gap=length(d)-radius+(grain-.5)*2.2;
+      float ring=exp(-gap*gap/(.64+.20*age));
+      float foamCloud=exp(-dot(d,d)/(7.+3.2*age))*(1.-smoothstep(.2,4.7,age));
+      whaleShear+=uWhaleImpact.w*(.76*ring+.52*foamCloud)*(.12+.88*smoothstep(.26,.72,grain));
+    }
+  }
+  col+=vec3(.012,.29,.39)*whaleShear;
   // Plankton flash where water is sheared. Churn follows the emitted stern
   // track; bow lips, spilling crests and shore breaks can also fire a patch.
   if(uBio>.001){
@@ -4108,7 +4122,7 @@ vec3 ledgeSky(vec3 normal,vec3 view,float wet){
 const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + `
 in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
-uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
+uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
 // Signed distance in cloth coordinates to an off-square piece of sailcloth.
@@ -4525,6 +4539,12 @@ void main(){
     float slick=stoneNoise(vUV*vec2(1.6,.64));
     float skinReflection=(.065+.42*pow(1.-max(dot(N,V),0.),3.))*(.78+.47*slick);
     emit=textureLod(uSkyReflection,skyUv,2.4).rgb*skinReflection;
+    if(uWhaleGlow>.001){
+      float sheet=stoneNoise(vUV*vec2(4.3,.95)+1.4*slick);
+      float grazing=1.-clamp(dot(V,N),0.,1.);
+      float wet=(.78+.22*sheet)*(.17+.64*grazing*grazing+.26*clamp(vC.r,0.,1.));
+      emit+=vec3(.0018,.026,.044)*wet*uWhaleGlow;
+    }
     gloss=62.; specK=.30;
   } else if(vM==${coastMaterial.flightFeathers}){ // Skylight scattered through the thinner flight feathers.
     emit=alb*(.28*uAmbTop+.12*uFogCol); trans=.25; gloss=6.; specK=.018;
@@ -4897,25 +4917,28 @@ const VS_PTS = PREC + `
 layout(location=0) in vec4 aP; // xyz, life 0..1
 layout(location=1) in float aS; // diameter; a negative sign selects flying bow droplets
 layout(location=2) in vec3 aVelocity;
-uniform mat4 uVP; uniform vec3 uCamPos; uniform vec2 uViewport; uniform float uPixH;
+uniform mat4 uVP; uniform vec3 uCamPos; uniform vec2 uViewport; uniform float uPixH;uniform vec4 uWhaleImpact;
+flat out float vPhosphor;
 out float vL; out float vBig; out vec3 vEllipse; flat out float vSeed;
 void main(){
   vL=aP.w; vBig=aS<0.?(aS<-.17?-2.:-1.):step(.3,aS);
+  vPhosphor=uWhaleImpact.w>0.?uWhaleImpact.w*(1.-smoothstep(4.,10.,length(aP.xz-uWhaleImpact.xy)))
+    *(1.-smoothstep(1.3,3.3,uWhaleImpact.z))*exp(-.18*max(aP.y,0.)):0.;
   vSeed=fract(sin(float(gl_VertexID)*.7231)*3672.418);
   vec4 c=uVP*vec4(aP.xyz,1.); gl_Position=c;
   float d=length(aP.xyz-uCamPos), sz=abs(aS)*(.6+.9*(1.-aP.w));
   vEllipse=vec3(1.,0.,1.);
-  if(aS<0. && aP.w>.001 && c.w>.1){
+  if((aS<0. || vPhosphor>.002) && aP.w>.001 && c.w>.1){
     vec4 dc=uVP*vec4(aVelocity,0.);
     vec2 velocity=(dc.xy-dc.w*c.xy/c.w)*uViewport/(2.*c.w);
     float motion=length(velocity);
     if(motion>.01) vEllipse.xy=velocity/motion;
     vEllipse.z=vBig< -1.5?1.36:1.35+min(2.,motion*.012/max(1.,uPixH*sz/d));
-    sz*=vEllipse.z;
+    if(aS<0.)sz*=vEllipse.z;
   }
   gl_PointSize=clamp(uPixH*sz/max(d,.5),1.,90.)*step(.001,aP.w);
 }`;
-const FS_PTS = PREC + `in float vL; in float vBig; in vec3 vEllipse; flat in float vSeed; uniform vec3 uCol, uBowCol; out vec4 o;
+const FS_PTS = PREC + `in float vL; in float vBig; in vec3 vEllipse; flat in float vSeed,vPhosphor; uniform vec3 uCol, uBowCol; out vec4 o;
 void main(){
   vec2 q=gl_PointCoord*2.-1.; q.y=-q.y;
   vec2 aligned=vec2(dot(q,vEllipse.xy),dot(q,vec2(-vEllipse.y,vEllipse.x))*vEllipse.z);
@@ -4940,7 +4963,7 @@ void main(){
   }
   float r=dot(aligned,aligned); if(r>1.) discard;
   float a=mix((1.-r)*vL*.55,(1.-r)*(1.-r)*(1.-r)*vL*.22,vBig);
-  o=vec4(uCol*a,a);
+  o=vec4((uCol+vPhosphor*vec3(.012,.61,.82)*(.16+.58*vSeed))*a,a);
 }`;
 
 // A pair of short-lived water sheets sheds spray from the bow shoulders.
@@ -9758,7 +9781,8 @@ function buildWhale() {
       const flat = z > 3 ? 0.78 : 0.9;
       const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
       const y = cy*r*flat*(cy<0?.95:1)+arch*Math.max(cy,0)**2+(z>4?(z-4)*-.06:0);
-      P[i][j] = [cx * r * 1.05, y, z];
+      const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
+      P[i][j] = [cx*(r*1.05+rostrum), y, z];
       const belly = smooth(-0.1, -0.6, cy);
       let col = mix3([0.022, 0.024, 0.028], [0.5, 0.5, 0.52], belly * 0.85);
       if (cy < -0.4 && z > -2 && z < 5) col = mix3(col, [0.35, 0.36, 0.38], 0.5 * Math.abs(Math.sin(a * 14))); // throat grooves
@@ -9767,16 +9791,26 @@ function buildWhale() {
   }
   B.grid(P, C, 6, true);
   const D = [0.022, 0.024, 0.028], Wt = [0.55, 0.55, 0.57];
-  // pectoral fins (long, humpback)
+  // Cambered pectorals and flukes have a thick root and a tapering,
+  // recurved tip. Their pale undersides emerge as the breaching whale rolls.
+  const pectoral=[[1.10,-.47,2.67,1.30,.18],[1.73,-.62,2.79,.92,.19],[2.42,-.83,2.54,.44,.17],
+    [3.15,-1.11,2.07,.13,.13],[3.96,-1.43,1.30,-.12,.09],[4.73,-1.76,.61,-.36,.06],[5.28,-2.10,-.19,-.30,.018]];
+  const fluke=[[.01,0,-6.95,-8.21,.22],[.36,.012,-7.07,-8.70,.22],[1.08,.05,-7.20,-8.91,.18],
+    [1.84,.14,-7.69,-9.15,.13],[2.59,.22,-8.26,-9.30,.073],[3.10,.32,-8.95,-9.13,.022]];
   for (const sx of [1, -1]) {
-    const root = [1.3 * sx, -0.6, 2.6], tipF = [5.4 * sx, -2.2, 0.4], tipB = [5.2 * sx, -2.25, -0.1], rootB = [1.2 * sx, -0.7, 1.4];
-    B.quad(root, tipF, tipB, rootB, Wt, 6); B.quad(rootB, tipB, tipF, root, D, 6);
-  }
-  // flukes
-  for (const sx of [1, -1]) {
-    const a = [0, 0, -7.2], b = [2.9 * sx, 0.05, -8.6], c = [2.4 * sx, 0.05, -9.3], d = [0.3 * sx, 0, -8.5], m = [0, 0, -8.2];
-    B.tri(a, b, c, D, 6); B.tri(a, c, d, D, 6); B.tri(a, d, m, D, 6);
-    B.tri(c, b, a, Wt, 6); B.tri(d, c, a, Wt, 6); B.tri(m, d, a, Wt, 6);
+    for(const section of [pectoral,fluke]){
+      const fins=[],tones=[];
+      for(const [x,y,front,aft,h] of section){
+        const ring=[],colors=[];
+        for(let i=0;i<=12;i++){
+          const angle=TAU*i/12, side=Math.sin(angle);
+          ring.push([x*sx,y+h*side,lerp(aft,front,.5+.5*Math.cos(angle))]);
+          colors.push(mix3(D,Wt,smooth(.14,-.85,side)*(section===fluke?.78:.92)));
+        }
+        fins.push(ring);tones.push(colors);
+      }
+      B.grid(fins,tones,6,sx<0);
+    }
   }
   // The short recurved dorsal rises from a long, low hump behind mid-back.
   const finTip=[0,2.13,-3.57], crest=[0,1.90,-2.99], root=[0,1.45,-1.55], notch=[0,1.47,-3.29], aft=[0,1.13,-4.13];
@@ -10692,6 +10726,142 @@ const Fish = {
   }
 };
 
+/* ---------------- lantern jelly bloom ---------------- */
+// Each patch samples a submerged animal through its own piece of moving water.
+// The same seeded colony is present if the ship turns back or returns by another route.
+const LanternJellies = {
+  cells:[], cx:NaN, cz:NaN, spacing:15,
+  init(){
+    const points=[], indices=[];
+    for(let z=0;z<5;z++)for(let x=0;x<5;x++){
+      points.push(x*.5-1,z*.5-1);
+      if(x<4&&z<4){const k=z*5+x;indices.push(k,k+5,k+1,k+1,k+5,k+6);}
+    }
+    this.mesh=makeVAO([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices));
+    this.mesh.count=indices.length;
+    // A seven-by-seven neighborhood with at most four animals per cell.
+    this.poses=new Float32Array(49*4*8);this.buffer=Fish.instanceBuffer(this.mesh.vao,this.poses,1,2);
+    this.shader=program(PREC+OCEAN_UNI+`
+      layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
+      uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
+      out vec3 vWater;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
+      void main(){
+        float t=uTime, seed=aLife.x, r=aHead.z;
+        vec2 anchor=uOffset+aHead.xy;
+        vec2 drift=vec2(1.7*sin(seed+.084*t)+.38*sin(seed*2.+t*.22),1.25*cos(seed+.079*t));
+        vec3 water=nearWavePoint(anchor+drift,0.);
+        float cycle=t*aLife.y+seed, impulse=pow(.5+.5*cos(cycle),3.);
+        vCenter=water-vec3(0.,aHead.w+r*(.66+.16*impulse),0.);
+        vLife=vec4(cycle,seed,impulse,aLife.w);vRadius=r;
+        vWater=nearWavePoint(anchor+drift+aGrid*(3.7*r+1.25),0.);
+        gl_Position=uVP*vec4(vWater+vec3(0.,.045,0.),1.);
+      }`,PREC+`
+      in vec3 vWater;flat in vec3 vCenter;flat in vec4 vLife;flat in float vRadius;
+      uniform vec3 uEye,uAmbient,uSunlight; uniform vec2 uVis;out vec4 o;
+      float armSegment(vec3 ro,vec3 rd,vec3 a,vec3 b,float width){
+        vec3 axis=b-a,w=a-ro;
+        vec3 across=axis-rd*dot(rd,axis), off=w-rd*dot(rd,w);
+        float t=clamp(-dot(off,across)/max(.0001,dot(across,across)),0.,1.);
+        vec3 delta=off+across*t;
+        return exp(-dot(delta,delta)/(width*width));
+      }
+      void main(){
+        vec3 eye=uEye-vWater;float range=length(eye);eye/=range;
+        vec3 waterN=normalize(cross(dFdx(vWater),dFdy(vWater)));if(waterN.y<0.)waterN=-waterN;
+        vec3 rd=refract(-eye,normalize(mix(vec3(0,1,0),waterN,.73)),.750);
+        vec3 ro=(vWater-vCenter)/vRadius;
+        float seed=vLife.y, pulse=vLife.z, width=1.-.20*pulse, height=.56+.24*pulse;
+        // Tilt the drifting bell and arms into the same current. The field is in animal space.
+        float lean=.46+.35*sin(1.8*seed+.16*vLife.x),yaw=seed*2.4;
+        mat2 turn=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw));
+        ro.xz=turn*ro.xz;rd.xz=turn*rd.xz;ro.x+=lean*ro.y;rd.x+=lean*rd.y;rd=normalize(rd);
+        vec3 scaled=vec3(1./width,1./height,1./width), a=rd*scaled, b=ro*scaled;
+        float A=dot(a,a), B=dot(a,b), disc=B*B-A*(dot(b,b)-1.);
+        float membrane=0.,rim=0.,canals=0.,organs=0.;
+        if(disc>0.){
+          float root=sqrt(disc);
+          for(int i=0;i<2;i++){
+            float t=(-B+(i==0?-root:root))/A;vec3 p=ro+t*rd;
+            if(p.y<-.09||t<0.)continue;
+            float angle=atan(p.z,p.x),lace=cos(16.*angle+.35*sin(4.*angle+seed));
+            float edge=exp(-abs(p.y+.015+.029*lace)*15.);
+            float radial=clamp(length(p.xz)/width,0.,1.);
+            float facing=abs(dot(normalize(p*scaled*scaled),normalize(rd)));
+            membrane+=.115+.26*pow(1.-facing,2.);
+            rim+=edge*(.55+.45*lace*lace);
+            float stripe=pow(max(0.,cos(12.*angle+.38*sin(5.*radial+seed))),16.);
+            canals+=stripe*smoothstep(.18,.62,radial)*(.24+.53*edge);
+          }
+          vec2 core=(ro+rd*((.15-ro.y)/rd.y)).xz/width;
+          float a0=atan(core.y,core.x)+seed,quarter=1.5707963;
+          float angle=mod(a0+.5*quarter,quarter)-.5*quarter;
+          vec2 q=length(core)*vec2(cos(angle),sin(angle))-vec2(.27,0.);
+          float ring=abs(length(q/vec2(.127,.106))-1.);
+          organs=(1.-smoothstep(.11,.43,ring))*smoothstep(-.12,-.035,q.x)*.72;
+        }
+        float arms=0.;vec2 foot=(ro+rd*((-.75-ro.y)/rd.y)).xz;
+        if(length(foot)<2.2){
+          for(int i=0;i<7;i++){
+            float angle=seed+float(i)*2.39996,inner=step(3.5,float(i));
+            vec2 axis=vec2(cos(angle),sin(angle));
+            vec3 tip=vec3(axis.x,0.,axis.y)*mix(.79,.32,inner)*width;
+            float len=mix(1.48,2.15,inner)*(.85+.22*sin(seed+float(i)*5.));
+            for(int j=1;j<=4;j++){
+              float d=float(j)*.25;
+              vec2 curl=axis*(mix(.79,.32,inner)*width+.09*sin(7.*d+vLife.x-angle));
+              curl+=vec2(.86*d*d+.24*d*sin(6.*d-.6*vLife.x+angle),.26*d*cos(4.*d-.7*vLife.x+angle));
+              vec3 end=vec3(curl.x,-len*d,curl.y);
+              arms=max(arms,armSegment(ro,rd,tip,end,mix(.035,.082,inner)*(1.-.58*d))*(1.-.52*d));
+              tip=end;
+            }
+          }
+        }
+        float trans=(1.-smoothstep(19.,42.,range))*vLife.w*uVis.y*(.40+.60*max(eye.y,0.));
+        float tissue=.64*membrane+.39*rim+.26*canals+.50*organs+.50*arms;
+        if(tissue*trans<.002)discard;
+        float glow=(.59+.41*pulse)*(.36*membrane+.59*rim+.44*canals+.77*organs+.62*arms);
+        vec3 pigment=mix(vec3(.060,.63,.56),vec3(.25,.40,.74),.5+.5*sin(seed*5.));
+        vec3 reflected=(uAmbient*.64+.22*uSunlight)*vec3(.44,.71,.69)*tissue;
+        float alpha=min(.54,tissue*.57)*trans;
+        vec3 light=reflected+uVis.x*pigment*(1.32*glow+.09*tissue);
+        o=vec4(light*trans,alpha);
+      }`,'lantern jellyfish');
+  },
+  populate(gx,gz,area){
+    this.cells.length=0;this.cx=gx;this.cz=gz;
+    for(let z=gz-3;z<=gz+3;z++)for(let x=gx-3;x<=gx+3;x++){
+      const r=mulberry32(Math.imul(x,78233)^Math.imul(z,191891)^548725);
+      const ax=(x+.19+.40*r())*this.spacing,az=(z+.42+.40*r())*this.spacing;
+      const n=2+Math.floor(3*r());
+      for(let i=0;i<n;i++){
+        const dx=ax+(r()-.5)*7.6,dz=az+(r()-.5)*7.6;
+        const reach=SeaRegions.metric(area,area.x+dx,area.z+dz);
+        const edge=1-smooth(area.inner*area.inner,area.R*area.R,reach*reach);
+        const pose=[dx,dz,(.49+.52*r())*(i?.80:1.18),.14+.44*r(),TAU*r(),1.78+.92*r(),0,edge];
+        if(edge>.015 && Islands.chartDepth(area.x+dx,area.z+dz)<-2.5)this.cells.push(pose);
+      }
+    }
+  },
+  draw(W){
+    if(!SeaRegions.weights[4])return;
+    const area=SeaRegions.places[4];
+    const ox=Globe.dx(area.x-Waves.originX),oz=area.z-Waves.originZ, x=Boat.x-ox,z=Boat.z-oz;
+    if(!this.shader)this.init();
+    const ix=Math.floor(x/this.spacing),iz=Math.floor(z/this.spacing);
+    if(ix!==this.cx||iz!==this.cz)this.populate(ix,iz,area);
+    let n=0;
+    for(const pose of this.cells)if(Math.hypot(pose[0]-x,pose[1]-z)<50)this.poses.set(pose,8*n++);
+    if(!n)return;
+    const P=this.shader;gl.useProgram(P.p);Waves.bind(P);setU(P,'uVP',Cam.vp);setU(P,'uEye',Cam.pos);
+    setU(P,'uTime',S.simT);setU(P,'uOffset',[ox,oz]);setU(P,'uAmbient',Sky.ambTop);setU(P,'uSunlight',Sky.sunCol);
+    setU(P,'uVis',[1-smooth(-.13,.08,Sky.sunDir[1]),1-.76*Math.max(W.storm,.70*W.rain,.70*W.fogA)]);
+    gl.bindVertexArray(this.mesh.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.poses,0,8*n);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,n);
+    gl.depthMask(true);gl.disable(gl.BLEND);
+  }
+};
+
 /* ---------------- fish schools (bait balls) ---------------- */
 // Night swimmers belong to world-space shoals. Sample their continuous swim
 // paths at earlier simulation times to recover each animal's own phosphor trail.
@@ -11176,7 +11346,7 @@ void main(){
   o=vec4(uTint*a,a);
 }`;
 const Whales = {
-  list: [], timer: 120, songT: 30,
+  list: [], timer: 120, songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
     return { x,z,y:-8, heading:Math.atan2(wp[0]-x,wp[1]-z), spd:2.2, pitch:0, roll:0, bend:0, fluke:0,
       state:'approach', t:0, wp, surf:0, surfMax, breach, blown:false, breath:null, splashed:false, vy:0, life:0, model:M4.ident() };
@@ -11201,6 +11371,23 @@ const Whales = {
     this.list=this.list.filter(old=>!old.pass); this.list.push(w);
   },
   update(dt, W) {
+    const gyre=SeaRegions.places[4], weight=SeaRegions.weights[4]||0;
+    const dark=(1-smooth(-.13,.06,Sky.sunDir[1]))*(1-.78*Math.max(W.storm,.65*W.rain,.70*W.fogA));
+    const impact=this.impact;
+    if(impact[3]>0){impact[2]+=dt;impact[3]=this.impactStrength*dark*(1-smooth(.55,7.4,impact[2]));}
+    // The migrating whale crosses the ship's course. The surface encounter then
+    // uses the same breathing, dive, ballistic breach and return as wild whales.
+    if(weight<.035)this.gyreIn=1.3;
+    else if(W.storm<.66 && (this.gyreIn-=dt*weight)<=0 && !this.list.length){
+      const f=Boat.fwd(), n=this.passes++, side=n%2?-1:1, fore=25+3*Math.sin(n*4.19), across=side*(16+3*Math.sin(n));
+      const x=Boat.x+f[0]*fore+f[1]*across,z=Boat.z+f[1]*fore-f[0]*across;
+      const dx=.84*f[0]-.58*side*f[1],dz=.84*f[1]+.58*side*f[0];
+      if([0,15,30,45,60,75,90].every(s=>Islands.heightAt(x+s*dx,z+s*dz)<-30)){
+        const w=this.newWhale(x,z,[x+90*dx,z+90*dz],true,2);
+        w.state='surface';w.t=4.4;w.blown=true;w.y=Waves.height(x,z)-.49;w.pitch=.07;w.gyre=true;
+        this.list.push(w);this.gyreIn=56+9*Math.sin(n*2.41)+(1-dark)*17;
+      }else this.gyreIn=8;
+    }
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = 60;
@@ -11208,6 +11395,8 @@ const Whales = {
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const w = this.list[i]; w.t += dt; w.life += dt;
+      const range=SeaRegions.metric(gyre,w.x+Waves.originX,w.z+Waves.originZ);
+      w.glow=dark*(1-smooth(gyre.inner*gyre.inner,gyre.R*gyre.R,range*range));
       if (w.breath && (w.breath.age+=dt)>5.05) w.breath=null;
       const sw = Math.sin(w.life * 1.1);
       let yT = w.y, pT = 0, k = 1.2;
@@ -11247,9 +11436,13 @@ const Whales = {
         w.pitch = clamp(Math.atan2(w.vy, 3.5), -1.3, 1.35);
         if (w.y > -6) w.roll = Math.min(w.roll + dt * 0.5, 0.55);
         w.fluke = Math.sin(w.t * 3) * 0.3;
-        if (w.vy > 0 && w.y > -3 && !w.splashed) { w.splashed = true; splash(w.x, w.z, 320, 5, 4, 1.6, 0.35); }
+        if (w.vy > 0 && w.y > -3 && !w.splashed) {
+          w.splashed = true; splash(w.x, w.z, 320, 5, 4, 1.6, 0.35);
+          if(w.glow>.01){this.impactStrength=.65*w.glow/dark;impact.set([w.x,w.z,0,.65*w.glow]);}
+        }
         if (w.vy < 0 && w.y < -1 && w.splashed !== 2) {
           w.splashed = 2; const m = M4.xform(w.model, [0, 0, 2]);
+          if(w.glow>.01){this.impactStrength=w.glow/dark;impact.set([m[0],m[2],0,w.glow]);}
           for (let j = 0; j < 900; j++) { const a = Math.random() * TAU, r = Math.random() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + Math.random() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + Math.random() * 0.45); }
           if (Snd.ready) Snd.breach(...Snd.location(...m));
         }
@@ -11290,10 +11483,11 @@ const Whales = {
   shadow() {
     let best = null, bd = 1e9;
     for (const w of this.list) { const d = Math.hypot(w.x - Cam.pos[0], w.z - Cam.pos[2]); if (d < bd) { bd = d; best = w; } }
+    this.nearGlow=best?.glow || 0;
     if (!best) return [0,0,0,-100];
     return [best.x,best.z,best.heading,-best.y];
   },
-  shift(dx, dz) { this.list.forEach(w => { w.x -= dx; w.z -= dz; w.wp[0] -= dx; w.wp[1] -= dz;
+  shift(dx, dz) { this.impact[0]-=dx;this.impact[1]-=dz;this.list.forEach(w => { w.x -= dx; w.z -= dz; w.wp[0] -= dx; w.wp[1] -= dz;
     if (w.breath) { w.breath.p[0]-=dx; w.breath.p[2]-=dz; }
   }); }
 };
@@ -15685,6 +15879,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
   if (Fishing.phase !== 'off') FishingVisual.draw(P,mirrored,vp,eye);
   if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
   for (const whale of Whales.list) {
+    setU(P,'uWhaleGlow',whale.glow || 0);
     setU(P,'uModel',whale.model); setU(P,'uBend',whale.bend); setU(P,'uFluke',whale.fluke);
     gl.bindVertexArray(whaleMesh.vao); gl.drawArrays(gl.TRIANGLES,0,whaleMesh.count);
   }
@@ -15879,7 +16074,9 @@ function render() {
     setU(P, 'uHookHeading', [Math.sin(pose.yaw),Math.cos(pose.yaw)]);
   } else setU(P, 'uHookFish', [0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
+  setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
   gl.bindVertexArray(oceanMesh.vao); gl.drawElements(gl.TRIANGLES, oceanMesh.count, gl.UNSIGNED_INT, 0);
+  LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, false);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   gl.depthMask(false);
@@ -15948,6 +16145,7 @@ function render() {
   Spray.drawOverBow(sprayLight);
   Whales.drawBreaths();
   P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
+  setU(P,'uWhaleImpact',Whales.impact);
   setU(P, 'uViewport', [RT.w, RT.h]);
   setU(P, 'uCol', mistColor); setU(P, 'uBowCol', sprayLight);
   gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
