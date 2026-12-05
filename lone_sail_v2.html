@@ -1207,13 +1207,20 @@ vec3 nearWavePoint(vec2 q,float age){
 `;
 // Each pressure wave starts at the intersection of the incident water and its
 // own hull. The two canoes each have an inboard and an outboard shoulder.
-const BOW_WAVE = `
+const waistStations=[-6.55,-3.8,7.4,10.0];
+const WAIST_SHEER=`
+uniform float uWaistRise;
+float waistRiseAt(float z){
+  const vec4 ends=vec4(${waistStations.map(z=>z.toFixed(2)).join(',')});
+  return uWaistRise*smoothstep(ends.x,ends.y,z)*(1.-smoothstep(ends.z,ends.w,z));
+}`;
+const BOW_WAVE = WAIST_SHEER + `
 uniform mat4 uBoatInv; uniform vec4 uHullSize; uniform vec3 uBoatPos;
 uniform vec2 uBowHead; uniform float uAftTaper;
 vec2 wettedBeam(float z,float y,float L,float halfBeam){
   float t=clamp(2.*z/L,-1.,1.), depth=uHullSize.y;
   float beam=halfBeam*(t>0.?pow(max(0.,1.-t*t),.62):sqrt(max(0.,1.-uAftTaper*t*t)));
-  float deck=(.62+.36*pow(max(t,0.),2.)+.08*pow(max(-t,0.),2.))*depth;
+  float deck=(.62+.36*pow(max(t,0.),2.)+.08*pow(max(-t,0.),2.))*depth+waistRiseAt(z);
   float keel=(-.62*(1.-pow(abs(t)*3.5/3.62,3.))-.02)*depth;
   float section=pow(clamp((y-keel)/(deck-keel),0.,1.),1./.85);
   return vec2(beam*pow(section*(2.-section),.30),smoothstep(-.07*depth,.12*depth,y-keel));
@@ -1707,7 +1714,7 @@ void main(){
   vec3 bl=vec3((abs(hullLocal.x)-uHullSize.w)/uHullSize.x,hullLocal.y/uHullSize.y,hullLocal.z/uHullSize.z);
   if(abs(bl.z)<3.497 && bl.y<1.2){
     float t=bl.z/3.5, keel=-.62*(1.-pow(abs(bl.z)/3.62,3.))-.02;
-    float deck=.62+max(t,0.)*max(t,0.)*.36+min(t,0.)*min(t,0.)*.08;
+    float deck=.62+max(t,0.)*max(t,0.)*.36+min(t,0.)*min(t,0.)*.08+waistRiseAt(hullLocal.z)/uHullSize.y;
     if(bl.y>keel && bl.y<deck+uCoaming){
       float hullT=pow(clamp((bl.y-keel)/(deck-keel),0.,1.),1./.85);
       float beam=hullHB(bl.z)*pow(max(hullT*(2.-hullT),0.),.30);
@@ -3696,12 +3703,20 @@ const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26};
 const coastMaterial={flightFeathers:7.25,pineNeedles:7.375};
 const pearlGlass = {sash:28, lantern:29};
+const pearlFinish = {carved:30, bronze:32, shingle:33};
+const pearlSideLamp = [2.27,6.44,-14.06];
+const pearlDeckMaterial = 31;
+const pearlMastMaterial = 34;
+const pearlCordMaterial = 35;
+// Mean albedo of the tarred hemp, shared by the tubes and the filtered sailing rig.
+const pearlHemp = [.8439,.7395,.5916], pearlSheetTone = .15;
+const pearlYardZ = .34;
 const VS_BOAT = PREC + `
 layout(location=4) in vec2 aSleeveUV;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in float aMat;
 layout(location=5) in vec2 aBatten; // junk sail: batten centre height and rake
 uniform mat4 uVP,uModel; uniform float uBillow,uLuff,uT,uRigKind,uBend,uFluke;
-uniform vec2 uReef,uApparent,uCamXZ; uniform vec3 uJib;
+uniform vec2 uReef,uApparent,uCamXZ,uCanvasMetres,uGaskets; uniform vec3 uJib;
 uniform vec4 uGaffFoot,uGaffHead,uGaffShift;
 vec3 gaffSurface(vec2 uv){
   float u=uv.x,v=uv.y,area=uReef.y,gathered=1.-area;
@@ -3739,6 +3754,17 @@ void main(){
   vec3 p=aPos; vec3 n=aNor; vUV=aMat==${coastMaterial.pineNeedles} ? aCol.xy : aPos.xz;
   vWash=-1.;
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
+  if(aMat==${pearlFinish.carved}. || aMat==${pearlFinish.bronze}. || aMat==${pearlFinish.shingle}.) {
+    // Oblique stock coordinates stay continuous across the cheeks of a carving,
+    // the bent lip of a roof tile and all eight facets of a lamp.
+    vUV=vec2(aPos.x+.43*aPos.z,aPos.y+.31*aPos.z-.19*aPos.x);
+    // The main point light is the centre lantern. Bake the adjacent side
+    // lantern's falloff into its fixed carvings; the flame intensity stays live.
+    vec3 lamp=vec3(${pearlSideLamp.join(',')});
+    lamp.x*=aPos.x<0.?-1.:1.;
+    vec3 toLamp=lamp-aPos; float r2=dot(toLamp,toLamp);
+    vWash=(.24+.76*abs(dot(aNor,toLamp)*inversesqrt(max(.001,r2))))/(1.+2.5*r2);
+  }
   if(aMat==${vesselMaterial.oilskin}. || aMat==${vesselMaterial.skin}.){
     // Woven oilskin. The articulated sleeve carries its own rest coordinates.
     vUV=aSleeveUV.y>0. ? aSleeveUV : vec2(aPos.x*.87+aPos.z*.52,aPos.y+aPos.z*.38);
@@ -3824,6 +3850,36 @@ void main(){
         p.z+=draft*belly*sqrt(area)+.11*uLuff*loose*arc*sin(t);
         p.y+=.10*abs(draft)*arc*loose*area;
         p.z+=gather*.105*arc*loose*sin(v*28.+u*2.);
+        if(uCanvasMetres.x>0.){
+          // The loose depth between head lashings draws out into the belly.
+          // Wind takes up the broad folds first. The head and both clews stay pinned.
+          float slack=1.-smoothstep(.08,.9,abs(uBillow));
+          float phase=fract(uReef.x*.325);
+          float flute=u*(3.65+.85*phase)+.24*sin(3.8*v+4.*phase)+(.52-u)*v*.79+phase;
+          float hem=sin(3.14159*v)+.32*loose;
+          float ribs=sin(6.28318*flute)+.21*sin(12.56636*flute-.7);
+          float clothDepth=min(uCanvasMetres.x,uCanvasMetres.y)*.081;
+          p.z+=clothDepth*arc*hem*ribs*(.60+.40*slack)*sqrt(area);
+          if(gather>.0001){
+            // Bring part of the original cloth up to the head. It pleats
+            // under the yard in scallops between the tied rope gaskets.
+            float free=max(.08,1.-.92*gather);
+            float bunchedV=clamp((v-free)/(1.-free+.00001),0.,1.);
+            float exposed=clamp(1.-v/free,0.,1.);
+            p.y=uReef.x+(p.y-uReef.x)*exposed/max(.0001,1.-v);
+            float span=u*uGaskets.x, bay=fract(span);
+            float offset=.20*sin(floor(span)*2.33+phase*5.3);
+            float pocket=pow(max(sin(3.14159*(bay+offset*bay*(1.-bay))),0.),.70);
+            float fullness=pocket*(.81+.26*sin(floor(span)*1.97+phase*4.));
+            float depth=uGaskets.y*(.16+.84*fullness)*gather;
+            float loop=sin(3.14159*bunchedV);
+            float fold=sin(9.42478*bunchedV+1.9*pocket+.45*sin(span*2.));
+            p.x=mix(p.x,(u-.5)*uCanvasMetres.x,gather*(1.-exposed));
+            p.y-=depth*loop*(1.+.085*fold);
+            p.z=mix(p.z,aPos.z,smoothstep(free-.045*gather,free,v));
+            p.z+=depth*(.52*sin(6.28318*bunchedV)+.23*loop*fold);
+          }
+        }
       } else {
         float luffZ=uJib.y*v, chord=p.z-luffZ;
         if(uRigKind==1.){
@@ -3843,12 +3899,24 @@ void main(){
         // A batten stays straight while the short cloth panels form deeper pockets.
         float pocket=uRigKind==3.?1.55:.76;
         float flex=freedom*(uBillow*pocket*draft+flutter);
+        if(uRigKind==1. && uCanvasMetres.x>0.){
+          // Bias folds radiate from the free clew of the triangular sail.
+          // They fade into the head and the fixed stay as the sheet comes in.
+          float ray=atan(v,.14+1.-u);
+          float ridge=sin(16.*ray+2.*v)+.22*sin(27.*ray-.75);
+          float clothDepth=min(uCanvasMetres.x,uCanvasMetres.y)*.089;
+          flex+=clothDepth*arc*(1.-v)*(.18+.82*mid)*ridge*area;
+        }
         if(uRigKind==0.) flex+=gather*.09*arc*sin(v*32.);
         float localX=p.x+flex;
         p.x=cos(twist)*localX+sin(twist)*chord;
         p.z=luffZ-sin(twist)*localX+cos(twist)*chord;
       }
     }
+  }
+  if(aMat==${vesselMaterial.boltRope}. && uRigKind==2. && uCanvasMetres.x>0.){
+    vec2 spar=vec2(uReef.x+.035,${pearlYardZ});
+    p.yz=mix(spar,p.yz,1.-uReef.y);
   }
   if(aMat==14.){
     // aNor stores distance along the pennant, cloth length, and hem fraction.
@@ -3930,6 +3998,16 @@ float patchEdge(vec2 uv,vec2 centre,vec2 halfSize,float skew){
   vec2 q=abs(p)-halfSize;
   return max(q.x,q.y);
 }
+// The reflection field is rendered by the game's sky. Below the horizon a
+// glossy board faces water, so a downward ray should not return bright sky.
+vec3 wetTimberLight(vec3 N,vec3 V,float film){
+  vec3 ray=reflect(-V,N);
+  vec2 uv=vec2(atan(ray.x,ray.z)/6.2831853+.5,asin(clamp(ray.y,0.,1.))/1.5707963);
+  vec3 sky=textureLod(uSkyReflection,uv,mix(4.4,2.1,film)).rgb;
+  vec3 env=mix(uAmbBot*.35,sky,smoothstep(-.29,.11,ray.y));
+  float fresnel=.022+.34*pow(1.-max(dot(V,N),0.),4.);
+  return env*fresnel*film;
+}
 void main(){
   if(uReflectionPass>.5 && vW.y<0.) discard;
   vec3 N=normalize(vN);
@@ -3963,14 +4041,21 @@ void main(){
     // Measured in the unreefed cloth: bolt widths, selvedges and sailmaker's
     // stitches keep their size from the lower courses to the topgallants.
     vec2 uv=vUV, metres=uv*uCanvasMetres, seed=vec2(uClothSeed,-.73*uClothSeed);
+    // The staysail narrows toward the head. Fixed-width bolts terminate at
+    // the leech; measuring the local chord keeps the weave at its true scale.
+    if(uRigKind==1.) metres.x*=1.-uv.y;
     float bleach=stoneNoise(metres*vec2(.68,.41)+seed);
     float slub=stoneNoise(metres*vec2(15.,2.7)+seed);
-    float bolt=metres.x/.76+.14*(uv.y-.5)+.018*(bleach-.5);
+    float boltWidth=.74+.15*stoneHash(seed);
+    float bolt=metres.x/boltWidth+.18*(uv.y-.5)+.022*(bleach-.5);
     float piece=floor(bolt), stock=stoneHash(vec2(piece,uClothSeed));
-    float joint=mod(metres.y+.72*stock,2.85);
-    float seam=min(fract(bolt),1.-fract(bolt))*.76;
-    float crossSeam=min(joint,2.85-joint);
-    float outer=min(min(metres.x,uCanvasMetres.x-metres.x),min(metres.y,uCanvasMetres.y-metres.y));
+    float lengthOfCut=2.75+2.6*stock;
+    float along=(metres.y+.14*fract(bolt)+5.8*stock)/lengthOfCut;
+    float cutStock=stoneHash(vec2(piece+31.*floor(along),uClothSeed+17.));
+    float seam=min(fract(bolt),1.-fract(bolt))*boltWidth;
+    float crossSeam=min(fract(along),1.-fract(along))*lengthOfCut;
+    float widthAtHeight=uCanvasMetres.x*(uRigKind==1. ? 1.-uv.y : 1.);
+    float outer=min(min(metres.x,widthAtHeight-metres.x),min(metres.y,uCanvasMetres.y-metres.y));
     float seamDistance=min(min(seam,crossSeam),outer);
     float pixel=max(fwidth(metres.x),fwidth(metres.y));
     float aa=max(.002,min(pixel,.12));
@@ -3986,10 +4071,18 @@ void main(){
     // Pressure and the pull from the corner cringles have abraded the dye.
     float corner=min(uv.x,1.-uv.x);
     float doubler=1.-smoothstep(.88,1.03,corner*uCanvasMetres.x/1.02+metres.y/1.18);
-    float thin=smoothstep(.41,.84,bleach*.70+slub*.30)*(1.-repair)*(1.-doubler);
-    float body=.84+.44*stock+.36*(bleach-.5)+.13*(slub-.5);
-    alb=uCanvasColor*body*mix(vec3(.90,.96,1.05),vec3(1.14,1.06,.97),bleach);
-    alb=mix(alb,uCanvasColor*vec3(.66,.73,.84)*(.79+.33*slub),repair);
+    // A replacement length runs from selvedge to selvedge up to its scarf.
+    // The oldest exposed stock has lost most of its black dressing; a fresh
+    // overlap stays dark and thick even when the sun is behind the sail.
+    float oldCut=smoothstep(.78,.96,cutStock);
+    float weathered=stoneNoise(metres*vec2(.26,.42)+seed*.5+bleach*.8);
+    float chafe=smoothstep(.30,.82,weathered*.60+bleach*.40);
+    float thin=smoothstep(.35,.88,.32*slub+.38*chafe+.30*stock)*(1.-repair)*(1.-doubler);
+    float body=.78+.50*stock+.33*(bleach-.5)+.12*(slub-.5);
+    alb=uCanvasColor*body*mix(vec3(.85,.92,1.00),vec3(1.26,1.14,.96),chafe);
+    alb+=vec3(.021,.022,.020)*chafe;
+    alb=mix(alb,vec3(.133,.118,.099)*(.61+.59*chafe),oldCut*(.67+.27*bleach));
+    alb=mix(alb,uCanvasColor*vec3(.63,.65,.69)*(.82+.32*slub),repair);
     alb*=1.-.34*lap-.23*doubler;
     alb+=vec3(.023,.022,.020)*stitch+vec3(.012,.013,.014)*thin;
     vec2 yarn=metres*vec2(42.,55.)+.21*slub;
@@ -3998,12 +4091,15 @@ void main(){
     alb*=1.+.042*ridges.x+.027*ridges.y;
     // A lifted lap has a narrow lit shoulder on one side. Derivatives
     // keep the relief on the same side when the sail is viewed from astern.
-    float relief=.0045*lap+.0035*repair+.00024*(ridges.x+ridges.y);
+    // Stitch tension puckers the cloth on both sides of the lap, strongest
+    // between stitches and falling away before the middle of the next bolt.
+    float pucker=exp(-seam*13.)*sin(metres.y*9.+stock*3.)*(1.-smoothstep(.06,.24,pixel));
+    float relief=.0075*lap+.0055*repair+.014*pucker+.00032*(ridges.x+ridges.y);
     vec3 du=dFdx(vW), dv=dFdy(vW), across=cross(dv,N), up=cross(N,du);
     float det=dot(du,across);
     N=normalize(max(abs(det),1e-8)*N-sign(det)*(across*dFdx(relief)+up*dFdy(relief)));
-    gloss=13.; specK=.003+.003*thin;
-    trans=(.08+.65*thin)*(1.-.64*lap)*(1.-.75*repair)*(1.-.72*doubler)*(1.-.61*uWet);
+    gloss=4.; specK=.0009+.0011*thin;
+    trans=(.09+1.39*thin+.21*oldCut)*(1.-.76*lap)*(1.-.88*repair)*(1.-.77*doubler)*(1.-.64*uWet);
   } else if(vM>.5&&vM<1.5){ // canvas sail
     vec2 uv=vUV, seed=vec2(uClothSeed,-1.73*uClothSeed);
     float age=stoneNoise(uv*vec2(3.7,4.8)+seed);
@@ -4070,33 +4166,93 @@ void main(){
     alb=mix(vC,vec3(.116,.054,.026),.70*rust)*(.73+.34*pitting);
     gloss=mix(48.,11.,rust); specK=.036-.022*rust;
   } else if(vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}.){
-    // Uneven coats of pine tar wear off along the oak's spring grain. Weathering
-    // is fixed to the surface; only the wet edge follows the last wash of water.
     vec2 uv=vUV;
-    float sweep=stoneNoise(uv*vec2(.55,2.4));
-    float rings=stoneNoise(vec2(uv.x*.65,uv.y*17.+4.6*sweep));
-    float pores=stoneNoise(uv*vec2(2.9,78.)+vec2(rings,3.2*rings));
-    float worn=smoothstep(.36,.81,.51*rings+.30*sweep+.19*pores);
-    float checks=1.-smoothstep(.025,.135,abs(pores-.35));
-    float fibres=1.-smoothstep(.19,.78,fwidth(uv.y)*78.);
-    float shore=vWash+.12*(sweep-.5)+.065*(pores-.5);
-    float wet=smoothstep(-.12,.065,shore);
-    float tide=(1.-smoothstep(.075,.28,abs(shore+.16)))*worn;
-    alb=mix(alb*vec3(.50,.55,.62),alb*vec3(1.36,1.24,1.06)+vec3(.017,.015,.011),worn);
-    alb*=1.-.21*checks*fibres;
-    alb=mix(alb,vec3(.21,.213,.192),.22*tide);
-    alb*=1.-.41*wet;
-    // World-space surface gradient of the milled relief; it tips the
-    // specular only as far as the projected grain can actually resolve.
-    float relief=.0035*rings+.0018*pores*fibres;
+    // Pitch clings in the deeper oak grain. The high fibres wear back to
+    // silver in long runs; their ends feather into the intact black coating.
+    float sweep=stoneNoise(uv*vec2(.33,1.58));
+    float rings=stoneNoise(vec2(uv.x*.94,uv.y*21.+2.6*sweep));
+    float pores=stoneNoise(uv*vec2(3.7,83.)+vec2(rings,2.9*rings));
+    float fibres=1.-smoothstep(.23,.84,fwidth(uv.y)*83.);
+    float exposed=smoothstep(.34,.80,.51*sweep+.33*rings+.16*pores);
+    float face=smoothstep(.010,.050,vC.r);
+    vec3 pitch=vC*vec3(.57,.64,.66);
+    vec3 greyOak=vec3(.121,.126,.121)*(.78+.23*sweep+.15*rings);
+    alb=mix(pitch,greyOak,exposed*(.31+.55*face));
+    float split=1.-smoothstep(.020,.125,abs(pores-.36));
+    alb*=1.-.29*split*exposed*fibres;
+    // Vertical runs drain through the porous wood. Only the fresh film
+    // travels with a passing crest. Dried salt holds to its old dry line.
+    float run=stoneNoise(uv*vec2(8.1,.69)+.55*sweep);
+    float shore=vWash+.24*(run-.5)+.09*(pores-.5);
+    float wash=smoothstep(-.17,.085,shore);
+    float film=max(wash,uWet*(.32+.53*run))*(.61+.36*(1.-exposed));
+    float salt=(1.-smoothstep(.075,.42,abs(uv.y-.21+.21*sweep)))*smoothstep(.48,.69,run)*exposed;
+    alb=mix(alb,vec3(.206,.200,.166),salt*.46*(1.-wash));
+    // The shooting hull has a rough, pale boot-top. Shells sit in patches
+    // on the old immersed timber, revealed as the ship climbs out of a wave.
+    float boot=uv.y+.29*(sweep-.5)+.13*(pores-.5);
+    float crust=stoneNoise(uv*vec2(2.7,3.4)+.81*sweep);
+    float speck=stoneNoise(uv*vec2(15.7,17.3)+1.7*crust);
+    float colony=smoothstep(-1.12,-.64,boot)*(1.-smoothstep(-.19,.11,boot))*
+                 smoothstep(.31,.70,.57*crust+.34*speck+.09*rings);
+    vec2 bed=uv*vec2(24.,30.), cell=floor(bed);
+    vec2 centre=.26+.48*vec2(stoneHash(cell),stoneHash(cell+4.7));
+    float shellDist=length(fract(bed)-centre);
+    float fine=1.-smoothstep(.23,.69,max(fwidth(bed.x),fwidth(bed.y)));
+    float shell=(1.-smoothstep(.05,.24,shellDist))*.8-smoothstep(.0,.08,.10-shellDist)*.6;
+    vec3 chalk=mix(vec3(.090,.090,.058),vec3(.30,.285,.218),.39+.33*pores+shell*fine*.30);
+    alb=mix(alb,chalk,.87*colony);
+    alb*=1.-film*.47;
+    float relief=.0047*rings+.0021*pores*fibres-.0026*split*fibres+.006*shell*fine*colony;
     vec3 dx=dFdx(vW), dy=dFdy(vW), tx=cross(dy,N), ty=cross(N,dx);
     float det=dot(dx,tx);
-    N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(abs(det),.00001));
-    float slick=wet*(.68+.32*rings);
-    gloss=mix(14.,83.,slick);
-    specK=mix(.017,.13,slick);
-    vec3 sky=mix(uAmbBot,uAmbTop,smoothstep(-.08,.65,reflect(-V,N).y));
-    emit+=sky*slick*(.016+.22*pow(1.-max(dot(N,V),0.),3.));
+    N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)*(1.-.46*film)/max(abs(det),.00001));
+    gloss=mix(12.,71.,film);
+    specK=mix(.014,.078,film);
+    emit=wetTimberLight(N,V,film);
+  } else if(vM==${pearlCordMaterial}.){
+    // Three hemp strands turn around a standing line. At sailing distance
+    // their ridges merge into the diffuse colour of the tarred fibres.
+    float turn=3.*vC.x+vC.y;
+    float twist=cos(6.2831853*turn)*(1.-smoothstep(.16,.53,fwidth(turn)))*step(0.,vC.x);
+    alb=vec3(${pearlHemp})*vC.z*(1.+.23*twist);
+    gloss=8.; specK=.009;
+  } else if(vM==${pearlMastMaterial}.){
+    // Use a longitudinal cut through the timber. Grain continues around the
+    // round spar, with only a slow turn along its height as the tree grew.
+    float h=dot(vW-uModel[3].xyz,uModel[1].xyz);
+    vec2 section=vUV*mat2(.93,.37,-.37,.93);
+    float sweep=stoneNoise(section*4.2+vec2(.52,-.25)*h);
+    float fibre=stoneNoise(section*41.+vec2(.95,.57)*h+2.3*sweep);
+    float split=1.-smoothstep(.010,.084,abs(fibre-.33));
+    float fine=1.-smoothstep(.22,.75,41.*max(fwidth(section.x),fwidth(section.y)));
+    float bare=smoothstep(.38,.77,.61*sweep+.39*fibre);
+    alb=mix(vC*vec3(.64,.69,.71),vec3(.237,.201,.147),bare*.84);
+    alb*=1.-.29*split*fine;
+    gloss=10.; specK=.012;
+  } else if(vM==${pearlDeckMaterial}.){
+    // Straight deck planks run fore and aft. Oakum and staggered butts
+    // stay fixed at their physical widths across the narrowing bow.
+    vec2 uv=vUV; // athwartships, fore-and-aft in hull metres
+    float plank=floor(uv.x/.28), side=mod(uv.x,.28);
+    float phase=mod(plank,4.)*1.21;
+    float butt=mod(uv.y+phase,4.84), piece=floor((uv.y+phase)/4.84);
+    float stock=stoneHash(vec2(plank,piece));
+    float sweep=stoneNoise(uv*vec2(6.,.78)+stock*2.);
+    float grain=stoneNoise(uv*vec2(86.,3.)+vec2(2.2*sweep,stock));
+    float seam=min(min(side,.28-side),min(butt,4.84-butt));
+    float aa=max(.001,fwidth(uv.x)+fwidth(uv.y)*.18);
+    float oakum=(1.-smoothstep(.002,.006+aa,seam))*.008/(.008+aa);
+    vec2 plugs=vec2(min(side,.28-side)-.058,min(butt,4.84-butt)-.079);
+    float plug=1.-smoothstep(.009,.014+min(.004,aa),length(plugs));
+    plug*=1.-smoothstep(.010,.045,aa);
+    vec3 greyOak=vC*vec3(.96,1.02,1.06)+vec3(.034,.031,.025);
+    alb=greyOak*(.65+.31*stock+.23*sweep+.17*grain)*(1.-.30*plug);
+    alb=mix(alb,vec3(.027,.026,.023),oakum);
+    float film=uWet*smoothstep(.23,.78,.5*sweep+.27*(1.-stock)+.23*grain);
+    alb*=1.-.38*film;
+    gloss=mix(7.,62.,film); specK=mix(.012,.084,film);
+    emit=wetTimberLight(N,V,film);
   } else if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.){
     float bend=stoneNoise(vUV*vec2(.94,3.1)), pores=stoneNoise(vUV*vec2(4.1,70.)+2.6*bend);
     vec2 cut=vUV*vec2(.74,3.9), cell=floor(cut);
@@ -4151,27 +4307,55 @@ void main(){
     relief=(.0011*wear+.0006*streak)*(1.-smoothstep(.2,.55,fwidth(vUV.y)*47.))+.000042*weave;
     gloss=7.+6.*wear; specK=.010+.012*raised;
   } else if(vM>1.5&&vM<2.5){ gloss=40.; specK=.3; }        // rope / metal / dark
-  else if(vM==${pearlGlass.sash}.){
-    // Each hand-cut light has its own crown, puttied edge and interior exposure.
+  else if(vM==${pearlFinish.carved}.){
+    // The thin, soot-dark finish survives in the gouges. Where it has lifted,
+    // long earlywood fibres and short chisel facets catch the sidelight.
+    vec2 uv=vUV;
+    float patchiness=stoneNoise(uv*4.7);
+    float fibre=stoneNoise(uv*vec2(63.,5.6)+vec2(2.6*patchiness,0.));
+    float facet=stoneNoise(uv*vec2(17.,24.)+.92*fibre);
+    float bare=smoothstep(.36,.78,.52*patchiness+.32*fibre+.16*facet);
+    float incised=(1.-smoothstep(.12,.29,fibre))*(1.-smoothstep(.22,.80,fwidth(uv.x)*63.));
+    alb=vC*mix(vec3(.47,.48,.48),vec3(1.11,1.01,.87),bare)*(.88+.28*facet-.28*incised);
+    float cut=.0041*facet-.0016*incised;
+    vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
+    float det=dot(dx,tx);
+    N=normalize(N-sign(det)*(dFdx(cut)*tx+dFdy(cut)*ty)/max(.00001,abs(det)));
+    gloss=mix(15.,9.,bare); specK=mix(.018,.008,bare);
+    emit+=alb*uLanternCol*uLanternOn*vWash*1.45;
+  } else if(vM==${pearlFinish.bronze}.){
+    float oxide=stoneNoise(vUV*9.2);
+    float pit=stoneNoise(vUV*37.+oxide);
+    float exposed=smoothstep(.47,.80,.62*oxide+.38*pit);
+    alb=mix(vC*vec3(.55,.68,.67),vC*vec3(1.32,1.13,.82),exposed)*(.89+.19*pit);
+    gloss=mix(18.,55.,exposed); specK=mix(.027,.12,exposed);
+  } else if(vM==${pearlFinish.shingle}.){
+    float tarnish=stoneNoise(vUV*vec2(4.7,8.1)), fleck=stoneNoise(vUV*59.);
+    alb=vC*mix(vec3(.59,.68,.65),vec3(1.20,1.13,.94),tarnish)*(.88+.22*fleck);
+    gloss=25.+18.*tarnish; specK=.023+.037*tarnish;
+    emit+=alb*uLanternCol*uLanternOn*vWash;
+  } else if(vM==${pearlGlass.sash}.){
+    // Reflected sky picks up small ripples in the hand-blown pane. The
+    // warm interior remains behind it, even as the viewing angle changes.
     vec2 uv=vC.xy, edge=min(uv,1.-uv);
-    float veil=stoneNoise(uv*vec2(5.,1.9)+vC.z*8.);
-    float margin=smoothstep(.012,.14,min(edge.x,edge.y));
+    float veil=stoneNoise(uv*vec2(2.5,5.3)+vC.z*13.);
+    float clear=smoothstep(.008,.14,min(edge.x,edge.y))*(.69+.30*veil);
     float evening=1.-smoothstep(-.085,.18,uSunDir.y);
-    float warm=vC.z*evening*(.60+.40*margin)*(.80+.23*veil);
-    float grazing=pow(1.-max(0.,dot(N,V)),2.);
-    float ripple=.5+.5*sin(uv.y*13.+1.3*sin(uv.x*4.)+veil*3.);
-    alb=vec3(.071,.090,.090)*(.73+.31*margin+.12*ripple);
-    emit=vec3(.77,.273,.072)*warm
-       +mix(uAmbBot,uAmbTop,.60)*(.023+.12*grazing)*(.63+.37*ripple);
-    gloss=43.+25.*margin; specK=.16;
+    float grazing=pow(1.-max(0.,dot(N,V)),3.);
+    float lamp=vC.z*vC.z*(.023+.59*evening)*(.50+.50*clear);
+    float reflected=smoothstep(-.09,.35,reflect(-V,N).y+.12*(veil-.5));
+    alb=vec3(.042,.034,.026)*(.66+.38*clear);
+    emit=vec3(.88,.367,.107)*lamp
+       +mix(uAmbBot,uAmbTop,reflected)*(.009+.105*grazing)*(.46+.54*clear);
+    gloss=65.; specK=.048+.044*clear;
   } else if(vM==${pearlGlass.lantern}.){
     // Trace the wick inside the octagonal cage. Adjacent panes see the same
     // flame through different angles; the sooty glass remains visible around it.
     vec2 uv=vC.xy, edge=min(uv,1.-uv);
-    float a=vC.z, r=mix(.223,.296,uv.y), c=cos(a), sn=sin(a);
+    float a=vC.z, r=mix(.178,.316,uv.y), c=cos(a), sn=sin(a);
     vec3 view=transpose(mat3(uModel))*V;
     vec3 ray=vec3(dot(view.xz,vec2(c,sn)),view.y,dot(view.xz,vec2(sn,-c)));
-    vec3 glass=vec3((uv.x-.5)*.76537*r,mix(-.30,.27,uv.y),.92388*r);
+    vec3 glass=vec3((uv.x-.5)*.76537*r,mix(-.35,.36,uv.y),.92388*r);
     float pulse=1.+.029*sin(8.2*uT+1.7*vUV.x)+.018*sin(12.7*uT);
     vec3 bulb=vec3(.043,.116*pulse,.043);
     vec3 p=(glass-vec3(0.,-.048,0.))/bulb, d=ray/bulb;
@@ -4179,12 +4363,14 @@ void main(){
     float dist2=dot(nearest,nearest);
     float lit=max(uLanternOn,.40*(1.-smoothstep(-.09,.105,uSunDir.y)));
     float rim=smoothstep(.0,.16,min(edge.x,edge.y));
-    float soot=.72+.24*rim-.23*smoothstep(.68,.98,uv.y);
+    float veil=stoneNoise(uv*vec2(4.1,2.7)+vec2(8.7*a,0.));
+    float soot=(.57+.37*rim-.28*smoothstep(.58,.97,uv.y+.13*veil))*(.87+.20*veil);
     float wick=exp(-1.85*dist2), halo=exp(-.16*dist2);
-    alb=vec3(.108,.091,.064)*soot;
-    emit=(vec3(.125,.057,.014)*soot+vec3(1.25,.48,.090)*halo+
-          vec3(3.25,2.53,1.42)*wick)*lit*pulse;
-    gloss=65.; specK=.22;
+    alb=vec3(.062,.047,.031)*soot;
+    float reflected=smoothstep(-.10,.40,reflect(-V,N).y+.12*(veil-.5));
+    emit=vec3(.019,.014,.008)*soot+mix(uAmbBot,uAmbTop,reflected)*.045*rim
+        +(vec3(.19,.080,.022)+vec3(1.20,.48,.095)*halo+vec3(3.55,2.52,1.35)*wick)*lit*soot*pulse;
+    gloss=67.; specK=.13;
   }
   else if(vM==${vesselMaterial.cabinPane}.){
     // One lamp inside the stern cabin throws an uneven pool through the five sashes.
@@ -4267,8 +4453,11 @@ void main(){
   }
   // wetness
   float surfaceWet=vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.skin}. ? .13*uWet : uWet;
-  if(vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}.) surfaceWet*=.32;
+  if(vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}. || vM==${pearlDeckMaterial}.) surfaceWet=0.;
   if(vM==${vesselMaterial.forgedIron}.) surfaceWet*=.27;
+  if(vM==${pearlMastMaterial}. || vM==${pearlCordMaterial}.) surfaceWet*=.19;
+  if(vM==${pearlFinish.carved}. || vM==${pearlFinish.bronze}. || vM==${pearlFinish.shingle}. ||
+     vM==${pearlGlass.sash}. || vM==${pearlGlass.lantern}.) surfaceWet*=.24;
   bool cloth=vM>.5 && vM<1.5;
   // Rain darkens fibres through their thickness. A soaked sail does not
   // acquire the broad bright reflection of an oiled plank.
@@ -4636,7 +4825,7 @@ void main(){
 // A pair of short-lived water sheets sheds spray from the bow shoulders.
 // Each cross section follows a ballistic path from its own time of release.
 const BOW_RIBS = 22, BOW_LAYERS = 7, BOW_SHEET_VERTS = 2 * BOW_RIBS * BOW_LAYERS * 6;
-const VS_BOW_SPRAY = PREC + `
+const VS_BOW_SPRAY = PREC + WAIST_SHEER + `
 uniform mat4 uVP, uInvBoat;
 uniform vec4 uOrigin, uSide, uFore, uShape, uHit;
 uniform vec3 uVelocity, uAir, uRight, uUp; uniform vec2 uWaterY; uniform vec4 uPlatform; uniform float uAftTaper;
@@ -4684,6 +4873,7 @@ void main(){
   vOpacity*=mix(.46,1.,smoothstep(.05,1.,power))*(1.-.57*max(-bias,0.));
   vec3 local=(uInvBoat*vec4(p,1.)).xyz;
   float station=2.*local.z/uShape.x, deck=(.62+.36*pow(max(station,0.),2.)+.08*pow(max(-station,0.),2.))*uShape.z;
+  deck+=waistRiseAt(local.z);
   float rail=.5*uShape.y*(station>0.?pow(max(0.,1.-station*station),.62):sqrt(max(0.,1.-uAftTaper*station*station)));
   bool overDeck=abs(station)<1. && abs(abs(local.x)-uShape.w)<rail;
   if(abs(local.x)<uPlatform.x && local.z>uPlatform.z && local.z<uPlatform.w){
@@ -5709,11 +5899,14 @@ class MeshBuilder {
   cyl(a, b, r0, r1, seg, col, mat, capped = false) {
     const ax = norm3([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
     const t = norm3(cross3(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), u = cross3(ax, t);
+    const cord=mat===pearlCordMaterial, turns=cord ? Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])/(4*r0) : 0;
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * TAU, a1 = (i + 1) / seg * TAU;
       const d0 = add3(scale3(t, Math.cos(a0)), scale3(u, Math.sin(a0))), d1 = add3(scale3(t, Math.cos(a1)), scale3(u, Math.sin(a1)));
       const p00 = add3(a, scale3(d0, r0)), p01 = add3(a, scale3(d1, r0)), p10 = add3(b, scale3(d0, r1)), p11 = add3(b, scale3(d1, r1));
-      this.tri(p00, p01, p11, col, mat, [d0, d1, d1]); this.tri(p00, p11, p10, col, mat, [d0, d1, d0]);
+      const first=cord ? [[i/seg,0,col[0]],[(i+1)/seg,0,col[0]],[(i+1)/seg,turns,col[0]]] : col;
+      const second=cord ? [first[0],first[2],[i/seg,turns,col[0]]] : col;
+      this.tri(p00,p01,p11,first,mat,[d0,d1,d1]); this.tri(p00,p11,p10,second,mat,[d0,d1,d0]);
       if (capped) {
         this.tri(a,p01,p00,col,mat,scale3(ax,-1));
         this.tri(b,p10,p11,col,mat,ax);
@@ -5731,7 +5924,10 @@ class MeshBuilder {
     m.count = this.p.length / 3;
     m.solidCount = solidCount;
     if (this.stays) {
-      const spans = this.stays.flatMap(([a,b,r0,r1,sides,color]) => [...a,r0,...b,r1,...color,0]);
+      const spans = this.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
+        const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
+        return [...a,r0,...b,r1,...fiber,0];
+      });
       m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
       this.p.length=this.n.length=this.c.length=solidCount*3;
       this.m.length=solidCount;
@@ -5743,7 +5939,10 @@ function fleetHalfBeam(ship, z) {
   return HULL.hb(z * 7 / ship.length, ship.sternTaper) * ship.beam / 2.24;
 }
 function fleetDeck(ship, z) {
-  return HULL.deck(z * 7 / ship.length) * ship.depth;
+  const deck=HULL.deck(z * 7 / ship.length) * ship.depth;
+  // The frigate's enclosed lower deck needs headroom through the waist.
+  // The offsets run fair into the original stem and quarter-gallery landings.
+  return ship.waistRise ? deck+ship.waistRise*smooth(waistStations[0],waistStations[1],z)*(1-smooth(waistStations[2],waistStations[3],z)) : deck;
 }
 // Intersect a vertical line in the tilted hull frame with the travelling sea.
 // The previous local height can seed a second sample near a heeled shoulder.
@@ -5759,9 +5958,23 @@ function fleetHullSection(ship, centerX, z, s, side, relief) {
   const y = lerp(keel, fleetDeck(ship, z), Math.pow(1 - Math.cos(s * Math.PI / 2), .85));
   return [centerX + side * (x + relief), y, z];
 }
-function addFleetHull(B, ship, centerX, palette) {
+function addFleetHull(B, ship, centerX, palette, battery) {
   const stations = 44, stern = -ship.length / 2, fishing = ship.build === buildBoat;
   const section = (z,s,side,relief=0) => fleetHullSection(ship,centerX,z,s,side,relief);
+  const stationsZ=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
+  const solidRuns=[];
+  if(battery){
+    // Keep both jambs as real section planes; the other strakes continue
+    // unbroken alongside them. No underlying face closes an open embrasure.
+    for(const z of battery.centres) stationsZ.push(z-battery.halfWidth,z+battery.halfWidth);
+    stationsZ.sort((a,b)=>a-b);
+    let first=0;
+    for(const z of battery.centres){
+      solidRuns.push([first,stationsZ.indexOf(z-battery.halfWidth)+1]);
+      first=stationsZ.indexOf(z+battery.halfWidth);
+    }
+    solidRuns.push([first,stationsZ.length]);
+  }
   const tarred = palette.tarred, sideWood = tarred ? vesselMaterial.tarredPlank : vesselMaterial.planking;
   const endWood = tarred ? vesselMaterial.tarredTransom : vesselMaterial.transom;
   const face = tarred ? [0,.055,.48,.945,1] : [0,.5,1];
@@ -5777,8 +5990,9 @@ function addFleetHull(B, ship, centerX, palette) {
       const timber=mix3(palette.sideAlt,palette.side,.5+.37*Math.sin(band*8.84+side*1.6));
       // A staggered scarf between board ends accommodates the hull's changing girth.
       const joint=11+(band*11+(side+1)*3)%24;
-      for(let i=0;i<=stations;i++){
-        const z=stern+ship.length*i/stations, lap=lapAt(z,band);
+      const pierced=battery && low>=battery.sill && high<=battery.head;
+      for(let i=0;i<stationsZ.length;i++){
+        const z=stationsZ[i], lap=lapAt(z,band);
         const plank=[], tint=[];
         for(const f of face){
           const level=lerp(low,high,f);
@@ -5794,7 +6008,8 @@ function addFleetHull(B, ship, centerX, palette) {
         if(lapAt(z0,band)>0){
           B.quad(section(z0,low,side),section(z,low,side),plank[0],prev[0],scale3(timber,.40),vesselMaterial.planking);
         }
-        if(tarred && band>=4 && i>=2 && i<stations-1 && i%10===joint%10){
+        if(tarred && band>=4 && i>=2 && i<stationsZ.length-2 && i%10===joint%10
+           && !(pierced && battery.centres.some(c=>Math.abs(c-z)<battery.halfWidth+.18))){
           // A sloping plank butt and two sunken wooden plugs cross the fair
           // curve of the board. The plugs are flush, including at the bow.
           const at=(dz,f) => {
@@ -5821,7 +6036,9 @@ function addFleetHull(B, ship, centerX, palette) {
           B.quad(seamPoint(low,0),seamPoint(low,.011),seamPoint(high,.011),seamPoint(high,0),stain,vesselMaterial.planking);
         }
       }
-      B.grid(rows,colors,sideWood,side>0);
+      if(pierced){
+        for(const [a,b] of solidRuns) B.grid(rows.slice(a,b),colors.slice(a,b),sideWood,side>0);
+      } else B.grid(rows,colors,sideWood,side>0);
     }
   }
   // The transom is faced with transverse boards. Their edges, end grain and
@@ -5841,6 +6058,10 @@ function addFleetHull(B, ship, centerX, palette) {
   cuts.sort((a,b)=>a-b);
   for(let i=0;i<cuts.length-1;i++){
     const z0=cuts[i],z1=cuts[i+1], open=fishing && z0>=cockpitStart && z1<=cockpitEnd;
+    if(tarred){
+      B.quad(deckPoint(z0,1),deckPoint(z0,-1),deckPoint(z1,-1),deckPoint(z1,1),palette.deck,pearlDeckMaterial);
+      continue;
+    }
     for(let p=0;p<10;p++){
       if(open && p>=1 && p<=8)continue;
       const a=-1+p*.2, b=(p+1)*.2-1, seam=p?.008:0;
@@ -6195,12 +6416,13 @@ function buildCorsair(ship) {
 }
 
 function addPearlGallery(B, ship, top) {
-  const oak = [.049,.043,.038], pitch = [.024,.024,.023], carving = [.095,.079,.062];
-  const rubbed = [.162,.154,.134], iron = [.042,.048,.047], deck = [.174,.143,.108];
+  const oak = [.049,.043,.038], pitch = [.024,.024,.023], carving = [.099,.078,.052];
+  const rubbed = [.173,.143,.099], iron = [.042,.045,.041], deck = [.174,.143,.108];
+  const cutWood=pearlFinish.carved;
   const wood = vesselMaterial.planking, endwood = vesselMaterial.transom;
   // The quarter galleries project beyond the stern timbers, then turn inwards
   // around the two companion ladders at the forward end of the quarterdeck.
-  const stations = [[-12.68,2.16],[-12.03,2.87],[-9.84,3.04],[-8.92,2.78],[-8.40,1.74],[-6.64,1.74]];
+  const stations = [[-14.06,2.85],[-13.40,3.17],[-9.28,3.08],[-8.92,2.78],[-8.40,1.74],[-6.64,1.74]];
   const outline = [
     ...stations.slice().reverse().map(([z,x])=>[-x,z]),
     ...stations.map(([z,x])=>[x,z])
@@ -6225,12 +6447,13 @@ function addPearlGallery(B, ship, top) {
               y,lerp(p[1],q[1],f)+lerp(miters[i][1],miters[j][1],f)*d];
     }};
   });
-  function bead(at, path, radius, color, material=15) {
+  function bead(at, path, radius, color, material=cutWood) {
     for(let i=1;i<path.length;i++) {
       B.cyl(at(...path[i-1]),at(...path[i]),radius,radius,5,color,material);
     }
   }
-  function windowBay(at, s, half, sill, spring, crown, roomLight, heavy) {
+  function windowBay(at, s, half, sill, spring, crown, roomLight) {
+    const lit=roomLight>0;
     // A recessed sash, arched head and carved jamb form a continuous reveal.
     const arch=(w,foot,shoulder,peak)=>{
       const v=[[s-w,foot],[s+w,foot]];
@@ -6240,12 +6463,21 @@ function addPearlGallery(B, ship, top) {
       }
       return v;
     };
-    const inner=arch(half,sill,spring,crown), rim=heavy?.074:.047;
+    const inner=arch(half,sill,spring,crown), rim=.062;
     const outer=arch(half+rim,sill-rim,spring,crown+rim);
     // Slightly bowed, individually set lights. The transmitted lantern light
     // falls away across the cabin instead of making every pane equally bright.
-    const cuts=heavy?[sill,sill+.30,spring,crown]:[sill,spring,crown];
-    for(let col=0;col<2;col++) for(let row=1;row<cuts.length;row++) {
+    const cuts=[sill,lerp(sill,spring,.5),spring,crown];
+    if(!lit){
+      for(let j=1;j<inner.length-1;j++) B.tri(at(...inner[0],-.046),at(...inner[j],-.046),at(...inner[j+1],-.046),pitch,endwood);
+      for(const sign of [-1,1]){
+        const motif=[[.08,.08],[.31,.13],[.41,.23],[.35,.31],[.19,.34],[.08,.29],
+                     [.11,.24],[.21,.23],[.13,.37],[.30,.46],[.42,.53],[.42,.66],[.34,.73],
+                     [.23,.74],[.19,.69],[.22,.65],[.29,.64],[.17,.81],[0,.90]];
+        bead(at,motif.map(([u,v])=>[s+sign*u*half,lerp(sill,crown,v),.006]),.023,carving);
+      }
+    }
+    if(lit) for(let col=0;col<2;col++) for(let row=1;row<cuts.length;row++) {
       const low=cuts[row-1], high=cuts[row], left=s+(col-1)*half, right=left+half;
       const head=row===cuts.length-1, points=[[left,low],[right,low]];
       if(head){
@@ -6273,10 +6505,12 @@ function addPearlGallery(B, ship, top) {
         i>=3?carving:oak,15);
       B.quad(at(...outer[i],.052),at(...outer[j],.052),at(...outer[j],-.084),at(...outer[i],-.084),pitch,15);
     }
-    const rail=(x0,y0,x1,y1,r)=>B.cyl(at(x0,y0,-.012),at(x1,y1,-.012),r,r,5,iron,2);
-    rail(s,sill,s,crown,.018);
-    rail(s-half,spring,s+half,spring,.021);
-    if(heavy) rail(s-half,sill+.30,s+half,sill+.30,.019);
+    const rail=(x0,y0,x1,y1,r)=>B.cyl(at(x0,y0,-.012),at(x1,y1,-.012),r,r,5,iron,pearlFinish.bronze);
+    if(lit){
+      for(const k of [-.64,-.21,.21,.64])
+        rail(s+k*half,sill,s+k*half,spring+(crown-spring)*Math.sqrt(1-k*k),.015);
+      for(let j=1;j<=4;j++){const y=lerp(sill,spring,j/4);rail(s-half,y,s+half,y,.015);}
+    }
   }
   for(let i=0;i<faces.length;i++) {
     const {length,at}=faces[i], rear=i===5, corner=i===4||i===6;
@@ -6284,9 +6518,7 @@ function addPearlGallery(B, ship, top) {
     const bottom=fleetDeck(ship,outline[i][1])-.085, end=fleetDeck(ship,outline[(i+1)%outline.length][1])-.085;
     const siding=rear?endwood:wood;
     B.quad(at(0,bottom,-.085),at(length,end,-.085),at(length,top,-.085),at(0,top,-.085),oak,siding);
-    const bands=bank?
-      [[2.01,2.10,.155],[2.67,2.75,.16],[2.76,2.85,.085],[4.16,4.24,.15],[4.24,4.43,.19]]:
-      [[2.68,2.76,.082],[4.24,4.43,i===11?.06:.14]];
+    const bands=bank?[[1.88,2.04,.17],[3.49,3.59,.15],[3.60,3.67,.23]]:[[3.56,3.65,.07]];
     for(const [lo,hi,d] of bands) {
       B.quad(at(0,lo,-.085),at(length,lo,-.085),at(length,lo,d*.70),at(0,lo,d*.70),pitch,siding);
       B.quad(at(0,lo,d*.70),at(length,lo,d*.70),at(length,hi-.035,d),at(0,hi-.035,d),carving,siding);
@@ -6294,26 +6526,46 @@ function addPearlGallery(B, ship, top) {
       B.quad(at(0,hi,d*.80),at(length,hi,d*.80),at(length,hi,-.086),at(0,hi,-.086),oak,siding);
     }
     if(!bank) continue;
-    const count=rear?5:(corner?1:3);
-    for(let b=0;b<count;b++) {
-      const s=(b+.5)*length/count, mid=1-Math.abs((b+.5)/count*2-1);
-      const w=Math.min(.324,length/count*.36), crown=3.97+.137*mid;
-      const light=rear ? .45+.54*Math.exp(-.47*(b-1.15)**2)
-                       : corner ? .53 : .39+.33*Math.exp(-.64*(b-1)**2);
-      windowBay(at,s,w,2.91,crown-.236,crown,light,true);
-      windowBay(at,s,w*.87,2.19,2.48,2.55+.046*mid,light*.56,false);
-      // Timber corbels spring from the shell and flare out under the glazing.
-      if(rear||corner||b===1) {
-        const h=rear?1.03:1.53;
-        const d=rear?.207:.17, x=s-.026;
-        bead(at,[[x,h,-d],[x,1.73,-.1],[x,1.90,.024],[x,2.01,.128]],.074,carving);
+    const sill=2.095,spring=3.10,crown=3.36;
+    if(!corner){
+      const count=rear?5:3;
+      for(let j=0;j<count;j++) {
+        const s=(j+.5)*length/count,half=.397*length/count;
+        const blind=rear&&(j===0||j===count-1);
+        const light=rear ? .65+.30*Math.exp(-.60*(j-1.1)**2) : .45+.32*Math.exp(-.62*(j-1.4)**2);
+        windowBay(at,s,half,sill,spring,crown,blind?0:light);
+        // A pair of carved brackets holds the projecting sill over the counter.
+        const support=(f,y,d)=>at(s+f,y,d), color=j%2?oak:carving;
+        B.cyl(support(0,1.43,-.08),support(0,1.79,.07),.065,.122,7,color,15,true);
+        for(const side of [-1,1])
+          bead(at,[[s,1.45,-.07],[s+side*.073,1.65,.02],[s+side*.12,1.86,.14],[s+side*.15,1.92,.15]],.046,carving);
+        B.cyl(at(s-half-.065,sill-.04,.033),at(s-half-.065,spring+.14,.056),.051,.079,8,carving,15);
       }
     }
-    for(let b=0;b<=count;b++) {
-      if(b===0&&i>3) continue;
-      const s=length*b/count;
-      B.cyl(at(s,2.76,.018),at(s,4.20,.029),.070,.091,6,carving,15);
-      B.cyl(at(s,3.87,.03),at(s,4.08,.04),.085,.117,6,oak,15);
+    // The round shoulder of the tile roof sweeps continuously around the
+    // corners. Scallop the free ends of the slate shingles in staggered courses.
+    const roof=(u,t,lift=0)=>at(u,3.665+.78*t,.230-.508*(1-Math.cos(1.42*t))+lift);
+    const roofNormal=(u,t)=>{
+      const p=roof(u,t),a=roof(u+.02,t),b=roof(u,t+.012);
+      return norm3(cross3(a.map((v,k)=>v-p[k]),b.map((v,k)=>v-p[k])));
+    };
+    for(let row=0;row<7;row++){
+      const lo=row/7,hi=(row+1)/7;
+      B.quad(roof(0,lo),roof(length,lo),roof(length,hi),roof(0,hi),pitch,13);
+      const count=Math.max(2,Math.round(length/.145)),width=length/count;
+      for(let j=(row%2?-1:0);j<count;j++){
+        const x=(j+(row%2)*.5)*width,left=Math.max(0,x),right=Math.min(length,x+width);
+        if(right<=left+.002)continue;
+        const scallop=u=>lo+.045*(1-Math.sin(Math.PI*(u-x)/width));
+        const mid=(left+right)*.5,tint=scale3([.069,.074,.065],.80+.24*Math.cos(j*6.79+row*2.30+i));
+        for(const [a,b] of [[left,mid],[mid,right]]){
+          const parameters=[[a,scallop(a),.007],[b,scallop(b),.007],[b,hi,.004],[a,hi,.004]];
+          const q=parameters.map(v=>roof(...v)),n=parameters.map(v=>roofNormal(v[0],v[1]));
+          const lip=scale3(tint,1.39), body=scale3(tint,.90), material=pearlFinish.shingle;
+          B.tri(q[0],q[1],q[2],[lip,lip,body],material,[n[0],n[1],n[2]]);
+          B.tri(q[0],q[2],q[3],[lip,body,body],material,[n[0],n[2],n[3]]);
+        }
+      }
     }
   }
 
@@ -6329,11 +6581,22 @@ function addPearlGallery(B, ship, top) {
     B.quad(cap(u,stern,.089),cap(u,stern+.072,.086),cap(v,stern+.072,.086),cap(v,stern,.089),carving,endwood);
   }
 
+  // The raked counter lands against the real transom at the rudder head,
+  // leaving the overhanging cabin sill and the rudder on separate planes.
+  const backFace=faces[5],counter=(u,t)=>{
+    const foot=[u*fleetHalfBeam(ship,stern)*.90,1.02+.21*u*u,stern-.012];
+    return mix3(foot,backFace.at((u+1)*backFace.length*.5,1.905,.058),t);
+  };
+  for(let j=0;j<18;j++) for(let row=0;row<3;row++){
+    const a=j/9-1,b=(j+1)/9-1,lo=row/3,hi=(row+1)/3;
+    B.quad(counter(a,lo),counter(b,lo),counter(b,hi),counter(a,hi),row%2?oak:pitch,endwood);
+  }
+
   // Quarterdeck boards meet the projecting galleries at the actual deck edge.
   for(let i=0;i<stations.length-1;i++) {
     const [za,wa]=stations[i], [zb,wb]=stations[i+1];
     B.quad([-wa,top-.030,za],[-wb,top-.030,zb],[wb,top-.030,zb],[wa,top-.030,za],pitch,5);
-    for(let k=-11;k<11;k++) {
+    for(let k=-12;k<12;k++) {
       const a=k*.28+.005, b=(k+1)*.28-.005;
       if(a>=Math.max(wa,wb)||b<=-Math.max(wa,wb)) continue;
       const strip=(z,w)=>[clamp(a,-w,w),clamp(b,-w,w)].map(x=>[x,top,z]);
@@ -6349,8 +6612,8 @@ function addPearlGallery(B, ship, top) {
         const first=cuts[j-1],last=cuts[j], half=z=>lerp(wa,wb,(z-za)/(zb-za));
         const [pa,pb]=strip(first,half(first)),[pc,pd]=strip(last,half(last));
         const tint=scale3(deck,.88+.11*Math.cos(k*8.3+i*.7));
-        if(pb[0]>pa[0]+.0001) B.tri(pa,pd,pb,tint,5);
-        if(pd[0]>pc[0]+.0001) B.tri(pa,pc,pd,tint,5);
+        if(pb[0]>pa[0]+.0001) B.tri(pa,pd,pb,tint,pearlDeckMaterial);
+        if(pd[0]>pc[0]+.0001) B.tri(pa,pc,pd,tint,pearlDeckMaterial);
       }
     }
   }
@@ -6379,123 +6642,214 @@ function addPearlGallery(B, ship, top) {
     [center+.45,4.11,.065],[center+.66,3.91,.065],[center+.66,threshold,.065]],.077,oak);
   for(const s of [-1,1]) B.cyl(door(s*.137,2.80,.011),door(s*.137,2.80,.099),.038,.052,7,rubbed,2,true);
 
-  // The raised taffrail is pierced between scrolls. It reads as a dark,
-  // scalloped silhouette above the windows with a rubbed edge catching light.
-  const back=faces[5], backAt=(x,y,d=0)=>back.at(x+back.length/2,y,d);
-  for(const sign of [-1,1]) {
-    const crown=[[0,5.54],[.25,5.51],[.52,5.34],[.79,5.09],[1.04,4.98],[1.31,5.01],
-      [1.56,5.19],[1.80,5.37],[2.05,5.39],[2.16,5.32]];
-    for(let j=1;j<crown.length;j++) {
-      const [a,h]=crown[j-1],[b,k]=crown[j], neck=x=>4.56+.10*Math.cos(x*2.78);
-      B.quad(backAt(sign*a,h,.046),backAt(sign*b,k,.046),backAt(sign*b,k,-.085),backAt(sign*a,h,-.085),rubbed,15);
-      B.quad(backAt(sign*a,h-.145,.051),backAt(sign*b,k-.145,.051),backAt(sign*b,k,.046),backAt(sign*a,h,.046),carving,15);
-      B.quad(backAt(sign*a,h-.145,-.084),backAt(sign*b,k-.145,-.084),backAt(sign*b,k,-.085),backAt(sign*a,h,-.085),oak,15);
-      B.quad(backAt(sign*a,4.40,.029),backAt(sign*b,4.40,.029),backAt(sign*b,neck(b),.029),backAt(sign*a,neck(a),.029),oak,endwood);
+  // A high, raked taffrail stands behind the helm. It is distinct from the
+  // broader window gallery below. Its cheeks sweep down to the quarterdeck.
+  const screen=(x,y,d=0)=>[x,y,-13.61-.235*(y-top)-d];
+  const crestY=x=>5.83-.32*(x/2.30)**2, endX=2.30;
+  for(let j=0;j<20;j++){
+    const a=lerp(-endX,endX,j/20),b=lerp(-endX,endX,(j+1)/20);
+    for(let row=0;row<5;row++){
+      const low=x=>lerp(top,crestY(x),row/5), high=x=>lerp(top,crestY(x),(row+1)/5);
+      const front=row%2?.015:.020;
+      B.quad(screen(a,low(a),front),screen(b,low(b),front),screen(b,high(b)-.011,front),screen(a,high(a)-.011,front),row%2?oak:pitch,endwood);
+      B.quad(screen(b,low(b),-.17),screen(a,low(a),-.17),screen(a,high(a),-.17),screen(b,high(b),-.17),oak,endwood);
     }
-    const curl=[[.15,5.42],[.25,5.12],[.46,4.88],[.72,4.72],[1.02,4.66],[1.33,4.70],
-      [1.51,4.82],[1.54,4.96],[1.45,5.045],[1.32,5.015],[1.30,4.925]];
-    // A gouged scroll has a broad shoulder near the crest, two bevels and
-    // a narrowing return at its tip. Follow the curve through each section.
-    const path=curl.flatMap((point,j)=>{
-      if(j===curl.length-1) return [point];
-      const next=curl[j+1], before=curl[Math.max(0,j-1)], after=curl[Math.min(j+2,curl.length-1)];
-      // The midpoint of the cubic span rounds a gouge around the tight volute.
-      const middle=point.map((v,k)=>(9*(v+next[k])-before[k]-after[k])/16);
-      return [point,middle];
-    });
-    const sections=path.map(([x,y],j)=>{
-      const before=path[Math.max(j-1,0)],after=path[Math.min(j+1,path.length-1)];
-      const dx=after[0]-before[0],dy=after[1]-before[1],mag=Math.hypot(dx,dy);
-      const radius=.125-.072*(j/(path.length-1))**1.3;
-      return [[-1,-.030],[-.80,.055],[-.38,.096],[.05,.066],[.47,.097],[.80,.042],[1,-.027]].map(([u,d])=>
-        backAt(sign*(x-u*radius*dy/mag),y+u*radius*dx/mag,d+.018));
-    });
-    for(let j=1;j<sections.length;j++){
-      const a=sections[j-1],b=sections[j];
-      for(let k=1;k<a.length;k++) B.quad(a[k-1],b[k-1],b[k],a[k],
-        k===2||k===4?carving:k===3?scale3(carving,.73):oak,15);
-      B.quad(a.at(-1),b.at(-1),b[0],a[0],oak,15);
+    for(const [dy,r,c] of [[0,.079,carving],[-.13,.036,rubbed],[-1.0,.028,oak]]){
+      B.cyl(screen(a,crestY(a)+dy,.052),screen(b,crestY(b)+dy,.052),r,r,7,c,15);
     }
-    const end=sections.at(-1);
-    for(let k=1;k<end.length-1;k++) B.tri(end[0],end[k],end[k+1],carving,15);
-
-    bead(backAt,[[sign*1.61,4.50,.018],[sign*1.68,4.79,.036],[sign*1.84,5.05,.035],[sign*2.04,5.30,.025]],.099,oak);
+    B.quad(screen(a,crestY(a),-.18),screen(b,crestY(b),-.18),screen(b,crestY(b),.063),screen(a,crestY(a),.063),oak,15);
   }
-  // A scallop shell encloses a dark, polished pearl under the centre light.
-  const scallop=(t,lobe)=>{
-    const a=Math.PI*(.09+.82*lobe/16), ridge=lobe%2;
-    const radius=1.+.047*ridge;
-    return backAt(.48*t*radius*Math.cos(a),4.65+t*(.24+.49*radius*Math.sin(a)),
-                  .124+.126*Math.sin(t*2.5)+.059*t*ridge);
-  };
-  for(let k=0;k<16;k++){
-    const face=k%2?carving:rubbed;
-    B.tri(scallop(0,k),scallop(.42,k),scallop(.42,k+1),face,15);
-    for(const [r0,r1] of [[.42,.80],[.80,1.]])
-      B.quad(scallop(r0,k),scallop(r1,k),scallop(r1,k+1),scallop(r0,k+1),face,15);
-  }
-  // Round, dark bead held forward of the shell by a rubbed retaining ring.
-  const beadRing=(r,d,a)=>backAt(r*Math.cos(a),4.91+r*Math.sin(a),d);
-  const profile=[[.098,.181],[.183,.235],[.177,.279],[.151,.305],[.162,.331],[.140,.388],[.095,.429]];
-  for(let j=0;j<14;j++){
-    const a=TAU*j/14,b=TAU*(j+1)/14;
-    for(let k=1;k<profile.length;k++){
-      const p=profile[k-1],q=profile[k];
-      B.quad(beadRing(...p,a),beadRing(...p,b),beadRing(...q,b),beadRing(...q,a),
-             k<4?rubbed:[.022,.034,.034],2);
-    }
-    B.tri(beadRing(...profile[6],a),beadRing(...profile[6],b),backAt(0,4.91,.453),[.022,.034,.034],2);
-  }
-  for(const side of [-1,1]) {
-    const station=z=>stations.find(p=>p[0]===z)[1];
-    const edges=[-12.68,-12.03,-9.84,-8.92];
-    for(let i=1;i<edges.length;i++) {
-      const za=edges[i-1],zb=edges[i],ha=i===1?5.32:5.13,hb=5.13;
-      const point=(f,y)=>[side*lerp(station(za),station(zb),f),y,lerp(za,zb,f)];
-      const n=Math.max(2,Math.round(Math.hypot(station(zb)-station(za),zb-za)/.49));
-      for(let j=0;j<=n;j++) {
-        if(j===0&&i>1) continue;
-        const f=j/n, h=lerp(ha,hb,f);
-        B.cyl(point(f,top),point(f,top+.21),.066,.095,6,oak,15);
-        B.cyl(point(f,top+.21),point(f,h),.090,.051,6,carving,15);
+  for(const side of [-1,1]){
+    const contour=[[-13.86,2.30,crestY(2.30)],[-13.52,2.51,5.24],[-13.05,2.69,5.02],[-12.01,2.77,4.94],
+                   [-9.40,2.78,4.72],[-9.04,2.65,4.69]];
+    const cheek=(p,v,inset=0)=>[side*(p[1]-inset),lerp(top-.015,p[2],v),p[0]];
+    for(let j=1;j<contour.length;j++){
+      const a=contour[j-1],b=contour[j];
+      for(let row=0;row<3;row++){
+        const lo=row/3,hi=(row+1)/3;
+        B.quad(cheek(a,lo),cheek(b,lo),cheek(b,hi-.007),cheek(a,hi-.007),row%2?carving:oak,wood);
       }
-      B.cyl(point(0,ha),point(1,hb),.089,.089,7,carving,15,true);
+      B.quad(cheek(a,1,.105),cheek(b,1,.105),cheek(b,0,.105),cheek(a,0,.105),oak,wood);
+      B.cyl(cheek(a,1),cheek(b,1),.068,.068,7,carving,15,true);
     }
   }
-  function sternLamp(x,y,z,size) {
+  // The scrolling relief is broad enough to cast a shadow across the screen.
+  // The small leaves fork from each continuous S-shaped stem.
+  function relief(sign,path,radii,shade) {
+    const samples=[],widths=[];
+    for(let j=0;j+1<path.length;j++){
+      const p=path[Math.max(0,j-1)],a=path[j],b=path[j+1],q=path[Math.min(path.length-1,j+2)];
+      for(let i=0;i<3;i++){
+        const t=i/3;
+        samples.push(a.map((v,k)=>((2*v+(-p[k]+b[k])*t+
+          (2*p[k]-5*v+4*b[k]-q[k])*t*t+(-p[k]+3*v-3*b[k]+q[k])*t*t*t)/2)));
+        widths.push(lerp(radii[j],radii[j+1],t));
+      }
+    }
+    samples.push(path.at(-1));widths.push(radii.at(-1));
+    const rib=samples.map(([x,y],j)=>{
+      const before=samples[Math.max(0,j-1)],after=samples[Math.min(samples.length-1,j+1)];
+      const dx=after[0]-before[0],dy=after[1]-before[1],len=Math.hypot(dx,dy);
+      // A tapered gouge has a narrow cut beside its raised arris. Its point
+      // dies into the ground of the panel, including on the smallest leaves.
+      return [[-1,.0],[-.73,.34],[-.51,.75],[-.32,.52],[.08,1.],[.61,.48],[1,.0]].map(([u,d])=>
+        screen(sign*(x-u*widths[j]*dy/len),y+u*widths[j]*dx/len,.032+d*Math.min(.139,widths[j]*1.45)));
+    });
+    const flanks=[oak,carving,shade,carving,shade,oak];
+    for(let j=1;j<rib.length;j++) for(let k=1;k<rib[j].length;k++){
+      const a=rib[j-1],b=rib[j];
+      B.quad(a[k-1],b[k-1],b[k],a[k],flanks[k-1],cutWood);
+    }
+  }
+  for(const sign of [-1,1]){
+    const flourish=[[.025,4.59],[.33,4.63],[.69,4.75],[.93,4.93],[1.11,5.10],[1.36,5.15],
+                    [1.55,5.04],[1.57,4.86],[1.43,4.78],[1.32,4.86],[1.37,4.94]];
+    relief(sign,flourish,[.041,.075,.094,.12,.15,.16,.145,.125,.092,.065,.024],rubbed);
+    const vine=[[.04,5.40],[.32,5.57],[.65,5.59],[.91,5.47],[1.13,5.38],[1.36,5.40],
+                [1.59,5.50],[1.83,5.43],[2.07,5.25],[2.14,5.04],[2.08,4.96],[1.99,5.01]];
+    relief(sign,vine,[.038,.068,.070,.09,.098,.104,.11,.101,.083,.065,.05,.02],carving);
+    relief(sign,[[.01,5.06],[.21,5.18],[.46,5.21],[.70,5.15],[.84,5.03],[.77,4.97],[.68,5.02]],
+      [.051,.074,.068,.063,.054,.032,.011],carving);
+    relief(sign,[[.01,5.32],[.09,5.18],[.20,5.09],[.40,5.05],[.54,5.07],[.57,5.14],[.52,5.16]],
+      [.045,.057,.049,.048,.035,.023,.007],carving);
+    for(const [x,y,size] of [[.33,5.52,.39],[.70,5.51,.27],[1.86,5.35,.29],[.45,4.69,.38],[1.87,4.60,.32]]){
+      const leaf=[[x,y],[x+.16*size,y+.20*size],[x+.42*size,y+.33*size],[x+.64*size,y+.59*size],[x+.76*size,y+.80*size]];
+      relief(sign,leaf,[.018,.044,.063,.043,.007],rubbed);
+    }
+    // Each acanthus leaf grows out of a scroll, splits into lobes and
+    // folds along its midrib. A gouged vein separates the two bevels.
+    for(const [x,y,dx,dy,w] of [[.30,5.57,.34,-.29,.10],[.69,5.58,.38,-.31,.11],
+      [1.08,5.39,-.12,.24,.074],[1.44,5.41,.34,-.24,.09],[1.79,5.46,.25,-.28,.085],
+      [.40,4.66,.05,.29,.074],[.69,4.77,-.04,.30,.078],[1.10,5.05,.02,-.26,.082],
+      [1.56,4.89,.21,.19,.077],[.18,5.10,.19,.20,.068]]){
+      const len=Math.hypot(dx,dy), ribs=[];
+      for(const [t,spread] of [[0,.17],[.26,.68],[.44,1],[.53,.70],[.63,.94],[.72,.55],[.81,.70],[1,.035]]){
+        const bias=.028*Math.sin(Math.PI*t);
+        ribs.push([[-1,.0],[-.30,.61],[-.06,.38],[.13,.93],[.57,.44],[1,.0]].map(([u,lift])=>{
+          const away=w*spread*u+bias;
+          return screen(sign*(x+dx*t-dy*away/len),y+dy*t+dx*away/len,.043+lift*spread*.094);
+        }));
+      }
+      const faces=[carving,rubbed,oak,rubbed,carving];
+      for(let j=1;j<ribs.length;j++) for(let k=0;k<faces.length;k++)
+        B.quad(ribs[j-1][k],ribs[j][k],ribs[j][k+1],ribs[j-1][k+1],faces[k],cutWood);
+    }
+  }
+
+  // Sculptural groups restored on the ILM model show a sea god and an
+  // upturned whale on each side of the tall centre light. All are solid
+  // carvings, with the tails and raised arms breaking the sky silhouette.
+  const patina=[.153,.153,.124], highWood=[.221,.205,.153], darkWood=[.068,.070,.057];
+  for(const sign of [-1,1]){
+    const place=(x,y,d)=>screen(sign*x,y,d);
+    const spar=(a,b,r0,r1,c=patina)=>B.cyl(place(...a),place(...b),r0,r1,8,c,cutWood,true);
+    const form=(spine,col)=>{
+      const rows=[],cols=[];
+      for(let j=0;j<spine.length;j++){
+        const [x,y,d,r,g]=spine[j],before=spine[Math.max(0,j-1)],after=spine[Math.min(spine.length-1,j+1)];
+        const dx=after[0]-before[0],dy=after[1]-before[1],len=Math.max(.001,Math.hypot(dx,dy)), pts=[],tints=[];
+        for(let k=0;k<=10;k++){
+          const a=TAU*k/10,offset=r*Math.cos(a);
+          pts.push(place(x-offset*dy/len,y+offset*dx/len,d+g*Math.sin(a)));
+          tints.push(scale3(col,.88+.17*Math.cos(a-.8)));
+        }
+        rows.push(pts);cols.push(tints);
+      }
+      B.grid(rows,cols,cutWood,false);
+      for(const j of [0,spine.length-1]){
+        const center=place(...spine[j].slice(0,3)),ring=rows[j];
+        for(let k=0;k<10;k++) B.tri(center,ring[k],ring[k+1],col,cutWood);
+      }
+    };
+    const fin=(points,col)=>{
+      const mid=points.reduce((v,p)=>v.map((s,k)=>s+p[k]/points.length),[0,0,0]), tip=place(mid[0],mid[1],mid[2]+.041);
+      for(let j=0;j<points.length;j++) B.tri(tip,place(...points[j]),place(...points[(j+1)%points.length]),col,cutWood);
+    };
+    // The outside head bears down on the scroll. Its tail folds up toward
+    // the central lamp, leaving a separate fork visible against the sky.
+    form([[2.11,5.69,.14,.07,.10],[2.01,5.78,.14,.19,.195],[1.80,5.77,.14,.235,.245],
+          [1.60,5.83,.14,.19,.21],[1.39,5.98,.14,.14,.15],[1.25,6.18,.13,.10,.10],[1.22,6.33,.13,.050,.05]],patina);
+    fin([[1.22,6.26,.13],[1.15,6.42,.16],[1.10,6.60,.15],[1.24,6.54,.14],[1.29,6.45,.14],[1.56,6.55,.13],[1.48,6.39,.14],[1.28,6.28,.13]],highWood);
+    fin([[1.85,5.81,.28],[1.77,5.70,.35],[1.62,5.66,.36],[1.70,5.78,.29]],highWood);
+    spar([1.95,5.82,.31],[1.95,5.82,.36],.055,.038,darkWood);
+    for(const [a,b] of [[[2.08,5.68,.21],[1.98,5.67,.304]],[[1.98,5.67,.304],[1.87,5.70,.34]],
+                         [[1.76,5.80,.35],[1.67,5.87,.32]]]) spar(a,b,.020,.010,darkWood);
+    for(let j=0;j<4;j++){
+      const x=1.47+.105*j,y=6.09-.062*j;
+      fin([[x-.10,y,.13],[x-.07,y+.087,.13],[x+.042,y-.01,.14]],patina);
+    }
+    for(let j=0;j<5;j++){
+      const x=.24+j*.365,y=crestY(x)+.028;
+      form([[x,y,.106,.014,.013],[x+.05,y+.086,.116,.045,.05],[x+.13,y+.13,.116,.066,.074],
+            [x+.23,y+.127,.109,.064,.061],[x+.30,y+.086,.103,.044,.034]],patina);
+    }
+    form([[.24,5.79,.085,.070,.072],[.49,5.85,.085,.23,.185],[.73,5.97,.085,.20,.163],
+          [.79,6.11,.083,.129,.14],[.81,6.29,.065,.18,.153],[.92,6.44,.058,.205,.155],
+          [.97,6.50,.054,.09,.10]],patina);
+    form([[.99,6.48,.065,.076,.085],[1.02,6.60,.075,.146,.139],[1.045,6.70,.105,.155,.151],
+          [1.03,6.82,.104,.128,.117],[1.005,6.86,.085,.061,.060]],highWood);
+    form([[1.05,6.81,.11,.066,.059],[1.14,6.72,.116,.100,.090],[1.14,6.58,.16,.082,.070],
+          [1.08,6.50,.179,.048,.047]],patina);
+    spar([.82,6.39,.095],[.64,6.56,.143],.087,.069);
+    spar([.64,6.56,.143],[.85,6.75,.156],.069,.049,highWood);
+    spar([1.03,6.40,.10],[1.15,6.53,.12],.083,.062);
+    spar([1.15,6.53,.12],[1.00,6.97,.16],.064,.048,highWood);
+    for(let j=0;j<6;j++){
+      const x=.941+j*.032;
+      spar([x,6.79,.20],[x+.031,6.70,.234],.022,.025,patina);
+      spar([x+.031,6.70,.234],[x+.05,6.55+.033*Math.sin(2*j),.229],.025,.011,patina);
+    }
+    spar([.58,6.37,.13],[1.125,7.14,.15],.021,.018,darkWood);
+    for(const k of [-1,0,1]){
+      const u=1.12+k*.067;
+      spar([1.08,7.08,.15],[u,7.14-k*.044,.15],.019,.014,darkWood);
+      spar([u,7.14-k*.044,.15],[u+.071,7.265-k*.043,.15],.014,.006,darkWood);
+    }
+  }
+  function sternLamp(x,y,z,size){
     const p=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z-size*r*Math.cos(a)];
     const spin=(h0,r0,h1,r1,shade,mat,caps=false)=>B.cyl(p(0,h0),p(0,h1),size*r0,size*r1,8,shade,mat,caps);
-    spin(-.98,.091,-.43,.106,iron,2); spin(-.44,.092,-.30,.237,iron,2);
-    const bronze=[.190,.141,.081];
-    spin(-.395,.147,-.348,.240,bronze,2);
-    for(let i=0;i<8;i++) {
-      const a=i*Math.PI/4, b=(i+1)*Math.PI/4, middle=(a+b)*.5;
+    const bronze=[.108,.106,.082], rubbedMetal=[.157,.138,.098], metal=pearlFinish.bronze;
+    spin(-.73,.075,-.49,.100,iron,metal);spin(-.49,.100,-.41,.168,bronze,metal);spin(-.41,.168,-.33,.200,iron,metal);
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,b=(i+1)*Math.PI/4,middle=(a+b)*.5;
       const pane=[[0,0,middle],[1,0,middle],[1,1,middle],[0,1,middle]];
-      const q=[p(.223,-.30,a),p(.223,-.30,b),p(.296,.27,b),p(.296,.27,a)];
+      const q=[p(.178,-.35,a),p(.178,-.35,b),p(.316,.36,b),p(.316,.36,a)];
       B.tri(q[0],q[1],q[2],pane.slice(0,3),pearlGlass.lantern);
       B.tri(q[0],q[2],q[3],[pane[0],pane[2],pane[3]],pearlGlass.lantern);
-      B.cyl(p(.225,-.31,a),p(.300,.27,a),.023*size,.023*size,5,iron,2);
-      B.cyl(p(.345,.318,a),p(.114,.535,a),.013*size,.009*size,5,bronze,2);
+      B.cyl(p(.181,-.35,a),p(.323,.365,a),.012*size,.014*size,5,iron,metal);
     }
-    spin(-.32,.250,-.267,.247,iron,2); spin(-.025,.267,.004,.268,iron,2);
-    spin(.26,.330,.32,.342,carving,2); spin(.32,.342,.53,.113,iron,2);
-    spin(.53,.113,.63,.057,rubbed,2); spin(.63,.057,.73,.009,iron,2,true);
+    for(const t of [.20,.42,.67,.96]){
+      const h=lerp(-.35,.36,t),r=lerp(.178,.316,t);
+      spin(h,r+.005,h+.017,r+.009,iron,metal);
+    }
+    spin(.35,.333,.383,.357,rubbedMetal,metal);
+    for(const [h0,r0,h1,r1] of [[.383,.337,.47,.304],[.47,.304,.54,.208],[.54,.208,.57,.112],
+      [.57,.112,.605,.110],[.605,.11,.641,.080],[.641,.080,.675,.048],[.675,.048,.711,.060],[.711,.06,.837,.006]])
+      spin(h0,r0,h1,r1,bronze,metal);
+    // Raised seams catch the light on the eight folded pieces of the hood.
+    for(let i=0;i<8;i++){
+      const a=TAU*i/8;
+      B.cyl(p(.335,.387,a),p(.304,.471,a),.006*size,.006*size,5,rubbedMetal,metal);
+      B.cyl(p(.304,.471,a),p(.209,.540,a),.006*size,.004*size,5,rubbedMetal,metal);
+    }
   }
-  const lantern=[0,6.19,-12.64];
-  sternLamp(...lantern,1.04);
-  for(const side of [-1,1]) sternLamp(side*2.52,5.97,-12.36,.93);
+  const lantern=[0,6.92,-14.19];
+  sternLamp(...lantern,1.53);
+  for(const side of [-1,1]) sternLamp(side*pearlSideLamp[0],pearlSideLamp[1],pearlSideLamp[2],1.30);
   return lantern;
 }
 
 function addPearlProw(B, ship) {
   const stem=ship.length/2, P=(x,y,run)=>[x,y,stem+run];
-  const pitch=[.047,.041,.035], edge=[.113,.090,.066], shadow=[.101,.084,.064];
-  const dress=[.163,.113,.075], fold=[.270,.203,.139], oak=[.283,.205,.141];
-  const skin=[.346,.267,.192], hair=[.153,.102,.063], ash=[.370,.326,.255];
-  const timber=15;
+  const pitch=[.041,.044,.045], edge=[.084,.085,.078];
+  const dress=[.080,.086,.081], fold=[.151,.151,.129], oak=[.134,.139,.126];
+  const skin=[.173,.176,.159], hair=[.068,.070,.064], ash=[.195,.193,.163];
+  const figure=(x,y,z)=>P(1.12*x,1.04+1.04*y,1.22+.76*z+.11*(y-2));
+  const timber=pearlFinish.carved;
   // A section is given in metres from the stem: x, height, run, and two radii.
   // Pawls, drapery, limbs and quills all have a back and a cut end in silhouette.
-  function carve(rows,color,sides=12,upright=false) {
+  function carve(rows,color,sides=12,upright=false,map=figure) {
     const rings=rows.map(([x,y,z,w,h],i)=>{
       const a=rows[Math.max(0,i-1)],b=rows[Math.min(i+1,rows.length-1)];
       const tangent=upright?[0,1,0]:norm3([b[0]-a[0],b[1]-a[1],b[2]-a[2]]);
@@ -6503,7 +6857,7 @@ function addPearlProw(B, ship) {
       const v=norm3(cross3(tangent,ref)), u=cross3(v,tangent);
       return Array.from({length:sides},(_,j)=>{
         const t=TAU*j/sides, cu=w*Math.cos(t),sv=h*Math.sin(t);
-        return P(x+u[0]*cu+v[0]*sv,y+u[1]*cu+v[1]*sv,z+u[2]*cu+v[2]*sv);
+        return map(x+u[0]*cu+v[0]*sv,y+u[1]*cu+v[1]*sv,z+u[2]*cu+v[2]*sv);
       });
     });
     const points=[],colors=[];
@@ -6513,66 +6867,78 @@ function addPearlProw(B, ship) {
     }
     B.grid(points,colors,timber,false);
     for(const end of [0,rows.length-1]){
-      const [x,y,z]=rows[end],center=P(x,y,z);
+      const [x,y,z]=rows[end],center=map(x,y,z);
       for(let j=0;j<sides;j++){
         const a=rings[end][j], b=rings[end][(j+1)%sides];
         B.tri(center,end? a:b,end? b:a,color,timber);
       }
     }
   }
-  // The curved knee is scarfed into the outside of the stem. The carved hem
-  // grows out of its throat; both head rails meet the knee below the waist.
-  carve([[0,.40,-.36,.21,.20],[0,.63,-.16,.22,.23],[0,.90,.13,.21,.24],
-    [0,1.10,.50,.185,.21],[0,1.29,.84,.15,.18],[0,1.56,1.08,.12,.13],[0,1.82,1.20,.09,.08]],pitch,8);
-  const footX=fleetHalfBeam(ship,stem-1.59);
-  for(const side of [-1,1]){
-    carve([[side*footX,2.28,-1.59,.10,.085],[side*.96,2.03,-.69,.092,.087],
-      [side*.71,1.81,.02,.087,.077],[side*.45,1.67,.57,.073,.060],
-      [side*.23,1.64,.97,.053,.047],[side*.13,1.76,1.19,.035,.026]],edge,9);
-    carve([[side*(footX-.09),1.82,-1.55,.072,.073],[side*.79,1.53,-.68,.078,.074],
-      [side*.50,1.39,.01,.062,.063],[side*.24,1.42,.67,.043,.042]],pitch,8);
-    carve([[side*.17,.70,-.12,.025,.034],[side*.17,.96,.24,.029,.044],
-      [side*.16,1.13,.62,.031,.040],[side*.12,1.40,.94,.018,.030]],edge,7);
-  }
-  // Narrow at the waist and broader across the hips. The forward shoulder
-  // carries the raised arm; the opposite side falls away below it.
-  carve([[0,1.19,.64,.11,.17],[-.02,1.36,.79,.19,.23],[-.04,1.59,.94,.27,.27],
-    [-.05,1.89,1.03,.32,.275],[-.035,2.12,1.13,.25,.20],
-    [-.012,2.30,1.22,.20,.175],[.005,2.53,1.31,.235,.18],
-    [.02,2.70,1.42,.275,.213],[.014,2.88,1.47,.325,.19],
-    [.015,3.015,1.48,.278,.142],[.01,3.075,1.51,.146,.097]],dress,18,true);
-  for(const side of [-1,1]){
-    // Carve the mantle as a continuous piece rooted at shoulder and hip.
-    // Its pleats gather at the clasp and fan out into scallops along the free hem.
-    const shell=[], lining=[], finish=[], liningColor=[];
-    for(let i=0;i<=9;i++) {
-      const t=i/9, exterior=[], interior=[], tint=[], shade=[];
-      for(let j=0;j<=24;j++) {
-        const v=j/24, flute=TAU*(2.55*v+.16*Math.sin(Math.PI*t)-.08*t*v);
-        const wave=Math.cos(flute), swell=Math.sin(Math.PI*t);
-        const reach=(.74+.73*v+.15*Math.sin(8.2*v+.3))*t;
-        const z=1.09+.43*v-reach-(.13*wave+.14*Math.sin(4.7*v))*t*t;
-        const y=1.78+1.20*v-.30*swell*(.49+.51*v)+(.52-.69*v)*t*t
-          +(.08*Math.sin(6.1*v)-.05*side)*t+.074*t*t*wave;
-        const x=.13+.065*v+.43*t+.105*swell+.115*t*wave;
-        exterior.push(P(side*x,y,z));
-        interior.push(P(side*(x-.045+.024*t),y+.008,z+.008));
-        tint.push(mix3(dress,fold,.20+.44*(.5+.5*wave)+.18*t*t));
-        shade.push(scale3(dress,.78));
+  // The cutwater rises out of the forefoot as one thick timber under the angel.
+  // Its full-thickness cheeks are visible through the sweep of the head rails.
+  const knee=[[-1.14,-.39,2.49,.28],[-.48,-.21,2.14,.29],[.10,.12,1.97,.26],
+    [.77,.49,1.94,.22],[1.38,.88,2.13,.20],[1.91,1.36,2.43,.18],
+    [2.32,1.87,2.96,.16],[2.57,2.45,3.63,.12],[2.65,3.18,3.95,.07]];
+  for(let i=0;i<knee.length-1;i++){
+    const board=(j,u,v)=>{const [z,b,t,w]=knee[j];return P(u*w,lerp(b,t,v),z);};
+    for(const side of [-1,1]){
+      for(let k=0;k<4;k++){
+        const a=k/4,b=(k+1)/4, col=scale3(pitch,.88+.13*Math.sin(k*3.8));
+        B.quad(board(i,side,a),board(i+1,side,a),board(i+1,side,b),board(i,side,b),col,timber);
       }
-      shell.push(exterior); lining.push(interior); finish.push(tint); liningColor.push(shade);
     }
-    B.grid(shell,finish,vesselMaterial.planking,side<0); B.grid(lining,liningColor,vesselMaterial.planking,side>0);
-    for(let i=1;i<shell.length;i++) for(const j of [0,24])
-      B.quad(shell[i-1][j],shell[i][j],lining[i][j],lining[i-1][j],fold,timber);
-    for(let j=1;j<=24;j++) for(const i of [0,9])
-      B.quad(shell[i][j-1],shell[i][j],lining[i][j],lining[i][j-1],i?oak:dress,timber);
-    // A rolled edge connects the gathering at the throat to the shoulder clasp.
-    carve([[side*.085,2.987,1.557,.025,.025],[side*.165,2.970,1.541,.041,.032],
-      [side*.226,2.895,1.461,.042,.034],[side*.264,2.830,1.365,.025,.023]],fold,8);
-    carve([[side*.10,1.27,.76,.021,.036],[side*.22,1.62,.92,.035,.055],
-      [side*.272,1.90,1.05,.036,.063],[side*.205,2.19,1.25,.029,.046],
-      [side*.14,2.39,1.34,.014,.019]],fold,8);
+    for(const v of [0,1]) B.quad(board(i,-1,v),board(i,1,v),board(i+1,1,v),board(i+1,-1,v),v?edge:pitch,timber);
+  }
+  // The three cheek rails sweep down from the forecastle, then return
+  // sharply up the stem. The spaces between them are open all the way through.
+  function rail(side,t,tier) {
+    const z=lerp(-3.07,2.62,t), back=[2.53,3.33,4.16][tier], head=[2.98,3.65,4.45][tier];
+    const y=lerp(back,head,t)-Math.sin(Math.PI*t)*[.92,1.20,1.55][tier];
+    const w=Math.max(fleetHalfBeam(ship,Math.min(stem,z+stem))+.09,
+      2.08*(1-t)+.11*t+.08*Math.sin(Math.PI*t));
+    return [side*(w+(.060*tier)*Math.sin(Math.PI*t)),y,z];
+  }
+  for(const side of [-1,1]){
+    for(let tier=0;tier<3;tier++){
+      const rows=Array.from({length:22},(_,i)=>{
+        const t=i/21;
+        return [...rail(side,t,tier),(.080+.018*tier)*(.82+.18*Math.sin(Math.PI*t)),.087+.013*tier];
+      });
+      carve(rows,tier===2?edge:pitch,8,false,P);
+      const beading=rows.map(([x,y,z])=>[x+side*.045,y+.064,z,.035,.028]);
+      carve(beading,edge,7,false,P);
+    }
+    for(let j=1;j<9;j++){
+      const t=j/9,a=rail(side,t,0),b=rail(side,t-.040,2);
+      const mid=mix3(a,b,.53); mid[0]-=side*.047;
+      carve([[...a,.059,.066],[...mid,.055,.063],[...b,.064,.066]],pitch,7,false,P);
+    }
+  }
+  // A close-wrapped peplos follows the figure and flows back into the stem,
+  // keeping a single raked outline from the waterline to the raised hand.
+  carve([[-.04,2.09,1.12,.235,.19],[-.02,2.31,1.22,.208,.18],
+    [.004,2.52,1.32,.232,.18],[.012,2.71,1.42,.28,.206],[.014,2.89,1.47,.318,.19],
+    [.015,3.015,1.48,.278,.142],[.01,3.075,1.51,.146,.097]],dress,18,true);
+  const robe=[],finish=[];
+  for(let i=0;i<=21;i++){
+    const v=i/21, radius=.19+.145*Math.sin(v*Math.PI), ring=[],colors=[];
+    for(let j=0;j<=40;j++){
+      const a=j*TAU/40, sin=Math.sin(a),cos=Math.cos(a);
+      const sweep=TAU*(3.35*v+.20*sin-.19*cos+.10*Math.sin(v*9.+a));
+      const deep=.5+.5*Math.cos(sweep), curl=deep**2.5, loose=(1-.63*v)*(.60+.22*sin+.17*cos);
+      const x=(radius+.12*loose*curl)*cos;
+      const z=.50+.88*v+.09*Math.sin(v*Math.PI)+(.21+.08*loose*curl)*sin;
+      ring.push(figure(x,1.07+1.74*v+.105*(1-v)**3*(1+Math.cos(3*a)),z));
+      colors.push(mix3(dress,fold,.08+.52*loose*curl));
+    }
+    robe.push(ring);finish.push(colors);
+  }
+  B.grid(robe,finish,timber,false);
+  for(const side of [-1,1]){
+    carve([[side*.090,2.99,1.56,.025,.026],[side*.168,2.97,1.54,.043,.032],
+      [side*.231,2.88,1.47,.044,.034],[side*.259,2.81,1.38,.023,.019]],fold,8);
+    carve([[side*.074,1.34,.59,.018,.027],[side*.252,1.57,.80,.041,.042],
+      [side*.291,1.93,1.03,.041,.052],[side*.231,2.20,1.26,.034,.051],[side*.12,2.35,1.43,.016,.022]],fold,8);
   }
   // A diagonal swathe across the bodice catches grazing light on the shoulder.
   carve([[-.237,2.54,1.34,.036,.050],[-.17,2.63,1.53,.056,.071],
@@ -6602,92 +6968,94 @@ function addPearlProw(B, ship) {
   }
   carve([[-.043,3.340,1.858,.006,.006],[-.015,3.344,1.873,.009,.009],
     [.003,3.341,1.879,.009,.006],[.022,3.345,1.870,.009,.007],[.050,3.341,1.852,.005,.005]],oak,8);
-  // The nape is backed by solid wood. Fluting resolves into free curls
-  // below the ear, then the lowest lock returns to the shoulder of the cloak.
-  carve([[.01,2.91,1.255,.055,.036],[0,3.052,1.267,.105,.085],
-    [-.01,3.187,1.338,.126,.081],[-.013,3.371,1.451,.146,.095],
-    [-.015,3.543,1.488,.148,.106],[-.012,3.641,1.534,.154,.111],
-    [-.009,3.70,1.60,.113,.091],[-.005,3.712,1.624,.054,.043]],hair,16,true);
-  for(const side of [-1,1]) for(let i=0;i<3;i++){
-    const shift=.037*i, tint=mix3(hair,oak,.15+.11*(i%2));
-    carve([[side*(.037+shift),3.680-.020*i,1.645,.031,.035],
-      [side*(.119+.012*i),3.590-.027*i,1.571+shift,.050,.043],
-      [side*(.139+.010*i),3.458-.029*i,1.486+shift,.044,.040],
-      [side*(.157+.016*i),3.337-.037*i,1.384+shift,.047,.041],
-      [side*(.174+.022*i),3.289-.058*i,1.231+shift,.040,.035],
-      [side*(.217+.022*i),3.324-.073*i,1.120+shift,.025,.026],
-      [side*(.238+.015*i),3.335-.091*i,1.037+1.8*shift,.008,.008]],tint,9);
-    if(i===1) carve([[side*.128,3.423,1.498,.036,.042],[side*.156,3.296,1.415,.047,.043],
-      [side*.145,3.20,1.332,.045,.041],[side*.136,3.105,1.266,.032,.038],
-      [side*.122,3.003,1.241,.025,.023],[side*.099,2.942,1.259,.009,.008]],tint,9);
+  // A compact cap of curls frames the face without changing its classical profile.
+  carve([[0,3.08,1.45,.081,.049],[-.008,3.22,1.44,.107,.066],[-.015,3.44,1.50,.155,.087],
+    [-.012,3.60,1.53,.157,.105],[-.006,3.70,1.60,.117,.089],[0,3.73,1.66,.056,.053]],hair,16,true);
+  for(let i=0;i<14;i++){
+    const a=(i/13)*Math.PI*1.70+.65, sn=Math.sin(a),cs=Math.cos(a);
+    const h=3.56+.047*Math.cos(i*2.18), x=.137*cs, z=1.62+.123*sn;
+    carve([[x*.65,h+.146,1.64+.074*sn,.033,.033],[x*1.04,h+.077,z,.047,.045],
+      [x*1.11,h+.018,z+.017,.040,.041],[x*1.04,h-.036,z-.004,.022,.024]],
+      mix3(hair,oak,.28+.14*Math.sin(i*3.13)),9);
   }
-  // Releasing hand above, gathering hand below. Each arm narrows at the elbow
-  // and wrist before opening into a palm with separate curled fingertips.
-  carve([[.22,2.96,1.49,.105,.107],[.28,2.986,1.57,.116,.12],
-    [.325,3.057,1.82,.099,.092],[.339,3.119,2.007,.079,.075],
-    [.322,3.163,2.068,.088,.078],[.291,3.29,2.228,.085,.073],
-    [.238,3.477,2.444,.052,.047],[.210,3.529,2.514,.054,.049]],oak,12);
-  carve([[.208,3.525,2.505,.052,.046],[.183,3.562,2.575,.064,.043],
-    [.145,3.587,2.643,.063,.035],[.125,3.600,2.681,.049,.028]],skin,12);
+  // One arm crosses the bodice, one rises well above the head. The wrist is
+  // straight under the bird, with daylight between face and forearm.
+  carve([[.22,2.96,1.45,.107,.112],[.31,2.99,1.50,.113,.112],
+    [.42,3.14,1.57,.096,.086],[.51,3.29,1.66,.077,.077],[.55,3.37,1.69,.089,.076],
+    [.59,3.58,1.77,.083,.070],[.62,3.84,1.87,.054,.049],[.64,4.04,1.99,.044,.038]],oak,13);
+  carve([[.638,4.01,1.98,.045,.043],[.651,4.096,2.025,.062,.051],
+    [.665,4.14,2.080,.070,.045],[.676,4.18,2.12,.051,.034]],skin,12);
   for(let j=0;j<4;j++){
-    const x=.079+.032*j, h=.014*Math.sin(Math.PI*j/3);
-    carve([[x+.021,3.594+h,2.65,.017,.017],[x+.006,3.617+h,2.709,.018,.015],
-      [x-.011,3.653+h,2.754-.014*j,.014,.013],[x-.006,3.678+h-.009*j,2.752-.014*j,.011,.009]],skin,7);
+    const x=.625+.031*j;
+    carve([[x,4.154,2.08,.021,.019],[x+.005,4.206,2.126,.020,.016],
+      [x+.008,4.242+.008*(1-j),2.132,.014,.013],[x+.013,4.257,2.106,.010,.009]],skin,8);
   }
-  carve([[.191,3.556,2.58,.030,.022],[.218,3.581,2.64,.024,.021],[.208,3.628,2.69,.013,.013]],oak,8);
-  carve([[-.22,2.931,1.42,.106,.106],[-.315,2.895,1.54,.112,.103],
-    [-.390,2.805,1.77,.082,.083],[-.408,2.795,1.89,.077,.078],
-    [-.384,2.843,1.97,.086,.077],[-.335,2.999,2.106,.068,.058],
-    [-.274,3.151,2.236,.046,.045],[-.252,3.198,2.275,.048,.047]],oak,12);
-  carve([[-.261,3.171,2.25,.046,.040],[-.243,3.237,2.293,.061,.042],
-    [-.203,3.276,2.331,.054,.034],[-.17,3.321,2.347,.026,.022]],skin,11);
-  for(let j=0;j<3;j++) carve([[-.244+j*.029,3.262,2.307,.016,.016],
-    [-.210+j*.029,3.311+.009*j,2.341,.016,.014],[-.190+j*.029,3.349+.010*j,2.340,.010,.010]],oak,7);
+  carve([[.622,4.08,2.03,.025,.025],[.595,4.14,2.08,.021,.019],[.611,4.204,2.10,.016,.013]],skin,8);
+  carve([[-.215,2.95,1.43,.110,.110],[-.287,2.904,1.51,.115,.100],
+    [-.31,2.75,1.62,.089,.085],[-.291,2.68,1.68,.085,.079],[-.22,2.70,1.72,.093,.076],
+    [-.12,2.80,1.75,.071,.059],[-.028,2.938,1.708,.050,.043]],oak,12);
+  carve([[-.045,2.91,1.71,.052,.042],[-.01,2.986,1.709,.059,.036],
+    [.034,3.032,1.669,.054,.035],[.06,3.078,1.633,.021,.017]],skin,10);
 
-  // The tail and one extended foot meet the fingertips. The two wings fan
-  // apart in both height and rake, so the carved bird reads from the beam.
-  carve([[.089,3.668,2.740,.021,.019],[.092,3.706,2.765,.029,.021],
-    [.080,3.782,2.899,.025,.023],[.063,3.828,2.976,.025,.023]],shadow,8);
-  carve([[.083,3.696,2.72,.059,.029],[.061,3.756,2.83,.092,.047],
-    [.037,3.838,2.99,.126,.089],[.025,3.905,3.108,.119,.108],
-    [.016,3.963,3.218,.067,.065],[.010,4.003,3.280,.081,.078],
-    [.006,4.015,3.329,.074,.068],[.004,3.999,3.369,.048,.045]],ash,14);
-  carve([[.004,3.999,3.347,.039,.032],[.003,3.995,3.405,.027,.025],
-    [.002,3.983,3.460,.011,.011],[.002,3.974,3.468,.005,.006]],oak,8);
-  for(let j=-1;j<=1;j++){
-    carve([[.057+j*.082,3.693,2.619+.075*Math.abs(j),.018,.010],
-      [.058+j*.067,3.729,2.764,.042,.016],
-      [.050+j*.027,3.794,2.916,.051,.022],[.041+j*.012,3.838,3.010,.032,.025]],j===0?ash:oak,8);
-  }
+  // Long overlapping primaries grow from a raised wrist. Each feather has
+  // a convex front and a quill catching a thin strip of rubbed-through gilt.
+  const feather=(root,tip,width,depth,col)=>{
+    const axis=norm3(tip.map((v,i)=>v-root[i])), vane=norm3(cross3(axis,[0,0,1])), normal=cross3(vane,axis);
+    const shape=[[.035,.16],[.18,.75],[.38,1],[.69,.84],[.89,.50],[.992,.035]];
+    const points=[],tones=[];
+    for(const [t,f] of shape){
+      const centre=mix3(root,tip,t), row=[], shade=[];
+      for(const [w,h] of [[1,0],[.29,.68],[0,1],[-.41,.50],[-1,0],[-.18,-.55],[.48,-.30],[1,0]]){
+        const v=add3(centre,add3(scale3(vane,w*width*f),scale3(normal,h*depth*f)));
+        row.push(figure(...v));shade.push(scale3(col,.82+.19*Math.max(h,0)));
+      }
+      points.push(row);tones.push(shade);
+    }
+    B.grid(points,tones,timber,false);
+  };
   for(const side of [-1,1]){
-    carve([[side*.055,4.036,3.314,.011,.009],[side*.076,4.031,3.323,.012,.011]],hair,8);
-    // The gull is banking. The high wrist leads, the lower wing sweeps aft.
-    // The inner wing is solid. Each long primary has a convex rib and
-    // sharply bevelled vanes that taper to a single chisel cut at the tip.
-    const wing=(span,rise,run)=>P(.04+side*span,3.902+(side>0?rise:.20*rise)-.06*span,run+(side>0?0:.17*span));
-    const wood=(rows,color)=>{
-      const faces=[],tones=[];
-      for(const [span,rise,run,chord,depth] of rows) {
-        const ring=[[.54,.02],[.36,.69],[.08,1],[-.37,.45],[-.56,0],[-.29,-.45],[.11,-.74],[.39,-.39],[.54,.02]];
-        faces.push(ring.map(([v,h])=>wing(span,rise+h*depth,run+v*chord)));
-        tones.push(ring.map(([v,h])=>scale3(color,.79+.21*(h+.48)/1.48+.06*v)));
+    const S=(x,y,z)=>[side*x,y,z];
+    // The primaries overlap a continuous fan; only the last few centimetres
+    // of each tip part against the sky.
+    const fan=[],fanTones=[];
+    for(let row=0;row<2;row++){
+      const r=[],tints=[];
+      for(let i=0;i<=10;i++){
+        const t=i/10;
+        const root=S(.18+.57*t,2.96+.24*Math.sin(t*Math.PI*.86),1.30-.59*t);
+        const tip=S(.49+.75*t,2.64+.155*t-.10*Math.sin(t*Math.PI),.705-.576*t);
+        const v=mix3(root,tip,row?.81:0);
+        r.push(figure(...v));tints.push(mix3(dress,fold,.14+.31*t));
       }
-      B.grid(faces,tones,timber,side<0);
-      for(const i of [0,faces.length-1]) {
-        const c=wing(rows[i][0],rows[i][1],rows[i][2]);
-        for(let j=1;j<faces[i].length;j++) B.tri(c,faces[i][j-1],faces[i][j],color,timber);
-      }
-    };
-    wood([[.021,.022,3.045,.231,.072],[.155,.085,3.061,.328,.079],
-      [.311,.224,3.102,.387,.071],[.438,.287,3.123,.302,.053],
-      [.546,.314,3.100,.192,.043],[.629,.326,3.055,.117,.020]],ash);
-    for(let j=0;j<6;j++){
-      const t=j/5, outer=1-t, span=.475+.452*outer;
-      wood([[.22,.158-.015*t,3.118-.185*t,.106,.038],
-        [.34+.10*outer,.224,3.154-.244*t,.133,.039],
-        [.408+.19*outer,.262+.095*outer,3.149-.368*t,.121,.033],
-        [.439+.33*outer,.242+.186*outer,3.077-.396*t,.085,.025],
-        [span,.175+.354*outer,2.913-.340*t,.014,.007]],mix3(oak,ash,.50+.46*outer));
+      fan.push(r);fanTones.push(tints);
+    }
+    B.grid(fan,fanTones,timber,side<0);
+    carve([[...S(.19,2.91,1.35),.11,.13],[...S(.37,3.04,1.18),.14,.14],
+      [...S(.59,3.23,.979),.144,.11],[...S(.77,3.16,.75),.11,.080],
+      [...S(.98,2.96,.45),.084,.057],[...S(1.22,2.78,.17),.018,.019]],fold,12);
+    for(let j=0;j<8;j++){
+      const t=j/7;
+      feather(S(.26+.53*t,2.996+.162*Math.sin(Math.PI*t),1.27-.54*t),
+        S(.50+.75*t,2.59+.16*t-.11*Math.sin(t*Math.PI),.70-.59*t),.117+.029*t,.041,mix3(dress,fold,.40+.52*t));
+      if(j<7) feather(S(.28+.47*t,3.05+.145*Math.sin(Math.PI*t),1.26-.47*t),
+        S(.46+.57*t,2.81+.16*t,.88-.45*t),.084,.049,mix3(fold,ash,.15+.20*Math.sin(t*Math.PI)));
+    }
+  }
+  // A small bird balances on the upturned fingers. Its horizontal wingspan
+  // contrasts with the long, lowered wings of the figure itself.
+  carve([[.66,4.23,2.10,.019,.018],[.66,4.278,2.12,.019,.017],
+    [.65,4.314,2.17,.025,.021]],oak,8);
+  carve([[.66,4.262,1.89,.063,.025],[.66,4.292,2.012,.059,.046],
+    [.66,4.336,2.152,.076,.060],[.66,4.348,2.220,.058,.059],
+    [.66,4.404,2.27,.045,.044],[.66,4.419,2.32,.055,.047],[.66,4.413,2.365,.033,.026]],ash,12);
+  carve([[.66,4.416,2.35,.030,.021],[.66,4.405,2.41,.014,.009],[.66,4.394,2.44,.004,.005]],oak,8);
+  for(const side of [-1,1]){
+    const V=(span,y,z)=>[.66+side*span,y,z];
+    for(let i=0;i<6;i++){
+      const t=i/5;
+      feather(V(.025+.10*t,4.342+.029*t,2.18-.04*t),
+        V(.21+.34*t,4.40+.12*t+(side>0?.07:-.06)*t,2.04-.14*t),
+        .045,.023,mix3(oak,ash,.49+.45*t));
     }
   }
 }
@@ -6726,18 +7094,22 @@ function addPearlRig(B, ship, tip) {
   const spar = [.135,.110,.084], wornWood = [.194,.157,.115], pitch = [.036,.033,.030];
   const standing = [.061,.058,.052], braid = [.143,.120,.090];
   const deck = z => fleetDeck(ship,z), beam = z => fleetHalfBeam(ship,z);
-  const fore = {z:6.85, top:19, partners:deck(6.85), platform:10.48, radius:.27};
-  const main = {z:.5, top:ship.rigHeight, partners:deck(.5), platform:12.02, radius:.315};
-  const mizzen = {z:-6.4, top:16, partners:deck(-6.4), platform:10.30, radius:.215};
+  const fore = {z:7.15, top:21.35, partners:deck(7.15), platform:10.89, radius:.27};
+  const main = {z:-1.30, top:ship.rigHeight, partners:deck(-1.30), platform:12.22, radius:.315};
+  const mizzen = {z:-7.25, top:17.15, partners:4.45, platform:11.08, radius:.215};
   const point = (m,y,dz=0) => [0,y,m.z+dz];
-  const line = (a,b,r,color=standing) => B.stay(a,b,r,r*.94,6,color,2);
+  const line = (a,b,r,color=standing) => B.stay(a,b,r,r*.94,6,color,pearlCordMaterial);
   for (const m of [fore,main,mizzen]) {
     const p = m.platform, r = m.radius;
     // The lower mast and topmast overlap through the trestletrees. The
     // bindings and the top's underside read in silhouette from the deck.
-    B.cyl(point(m,m.partners-.30),point(m,p+.92),r,r*.71,14,spar,15,true);
-    B.cyl(point(m,p+.18),point(m,m.top-.93),r*.67,r*.27,12,wornWood,15,true);
-    B.cyl(point(m,m.top-.97),point(m,m.top+.06),r*.28,r*.18,10,spar,15,true);
+    B.cyl(point(m,m.partners-.30),point(m,p+.92),r,r*.71,14,spar,pearlMastMaterial,true);
+    B.cyl(point(m,p+.18),point(m,m.top-.93),r*.67,r*.27,12,wornWood,pearlMastMaterial,true);
+    B.cyl(point(m,m.top-.97),point(m,m.top+.06),r*.28,r*.18,10,spar,pearlMastMaterial,true);
+    // A pitched mast coat laps over the wooden wedges where the spar
+    // passes through the deck. Its foot remains visible from the helm.
+    B.cyl(point(m,m.partners+.006),point(m,m.partners+.069),r*1.86,r*1.70,16,pitch,2,true);
+    B.cyl(point(m,m.partners+.068),point(m,m.partners+.27),r*1.70,r*1.04,16,standing,2);
     for (const y of [m.partners+.32,p-.80,p-.61,p+.46,p+.79]) {
       const rad=r*(y<p-1 ? 1.04 : .79);
       B.cyl(point(m,y),point(m,y+.095),rad,rad,12,pitch,2);
@@ -6764,7 +7136,7 @@ function addPearlRig(B, ship, tip) {
       const offsets=[-1.38,-.76,-.15,.47];
       for (const dz of offsets) {
         const z=m.z+dz, foot=base(z);
-        line([side*beam(z)*.991,deck(z)-.57,z],foot,.055,pitch);
+        B.cyl([side*beam(z)*.991,deck(z)-.57,z],foot,.055,.050,6,pitch,vesselMaterial.forgedIron);
         const tarredElm=[.085,.065,.046];
         const low=addPearlDeadeye(B,boardX,boardY+.19,z,1,tarredElm,pitch);
         const high=addPearlDeadeye(B,boardX,boardY+.64,z,-1,tarredElm,standing);
@@ -6788,11 +7160,21 @@ function addPearlRig(B, ship, tip) {
       line([side*topWidth*.78,p+.14,m.z+.18],point(m,m.top-2.02),.023);
     }
   }
-  line(point(main,main.top-.82),point(fore,fore.platform+.77),.045);
-  line(point(main,main.platform+.49),point(fore,deck(fore.z)+1.0),.063);
+  // The two stays between fore and main carry the main staysails. The
+  // sister stays continue above the sails as fine, slack catenaries.
+  const spanLine=(a,b,r,sag)=>{
+    let last=a;
+    for(let i=1;i<=8;i++){
+      const t=i/8, next=mix3(a,b,t); next[1]-=4*sag*t*(1-t);
+      line(last,next,r); last=next;
+    }
+  };
+  spanLine(point(main,main.top-.47),point(fore,fore.top-.56),.025,.48);
+  spanLine(point(main,main.platform+4.9),point(fore,fore.platform+3.03),.028,.37);
+  spanLine(point(mizzen,mizzen.top-.48),point(main,main.platform+4.2),.024,.38);
   line(point(mizzen,mizzen.top-.81),point(main,main.platform+.63),.039);
   line(point(mizzen,mizzen.platform+.4),point(main,deck(main.z)+1.0),.046);
-  line(point(fore,fore.top-1.00),tip,.046);
+
   for (const side of [-1,1]) {
     line(point(mizzen,mizzen.top-1.04),[side*beam(-10.55)*.89,4.62,-10.55],.039);
     line(point(main,main.top-1.15),[side*beam(-3.98),deck(-3.98)+.22,-3.98],.036);
@@ -6807,17 +7189,17 @@ function addPearlRig(B, ship, tip) {
     const knuckles = [-1,1].some(side=>oval(.30,.705+side*.122,.031,.027)||oval(.327,.705+side*.087,.028,.028));
     return ((head && !gaps) || crossed || knuckles) ? [.54,.49,.37] : [.027,.026,.025];
   };
-  addPennant(B,main.z,main.top,3.04,1.80,ensign,.09);
-  addPennant(B,fore.z,fore.top,2.03,.26,[.045,.042,.040],.33);
+  addPennant(B,main.z,main.top,3.62,1.83,ensign,.045);
+
 
   // The hems are actually cut: each notch removes a short, irregular wedge.
   // Re-opening a panel seam separates the mesh on its two sides, so daylight
   // can come through the tear without a decal or an extra material pass.
   const canvas = [[.031,.030,.029],[.043,.041,.039],[.056,.053,.051],
                   [.033,.036,.038],[.044,.045,.045],[.064,.061,.056]];
-  const yardZ=.30, chordSteps=32, hoistSteps=18;
+  const yardZ=pearlYardZ, chordSteps=36, hoistSteps=18;
   function square(m,top,foot,half,lower,layer,ink,wear) {
-    const part=new MeshBuilder(), height=top-foot, footHalf=half*(lower ? 1.105 : 1.045);
+    const part=new MeshBuilder(), height=top-foot, footHalf=lower ? Math.min(lower.half-.20,half*1.39) : half*.95;
     const r=half*.022+.025, braceZ=m.z-(m===mizzen ? 3.73 : 4.12);
     for(const side of [-1,1]) {
       const end=side*(half+.24);
@@ -6838,24 +7220,37 @@ function addPearlRig(B, ship, tip) {
         part.cyl([0,lower.top+1.55,0],end,.026,.024,5,standing,2);
       }
     }
+    // Short rope gaskets turn around the pinched cloth and the yard.
+    // Their stations coincide with grid columns at every tier of sail.
+    const bays=half>=5 ? 6 : half>=3.5 ? 4 : 3;
+    const bundleDrop=Math.min(1.01,.19+.094*height);
+    for(let i=1;i<bays;i++){
+      const u=i/bays,x=(2*u-1)*half;
+      const woodRadius=r*lerp(1,.40,Math.abs(x)/(half+.24));
+      const lowerRadius=bundleDrop*.16+.048;
+      const around=t=>[x+.055*Math.sin(t),
+        top+.035+Math.cos(t)*(Math.cos(t)>0?woodRadius+.018:lowerRadius),
+        yardZ+Math.sin(t)*(woodRadius+.022)];
+      for(let j=0;j<12;j++) part.cyl(around(TAU*j/12),around(TAU*(j+1)/12),.024,.024,5,braid,vesselMaterial.boltRope);
+    }
     const notchAt=wear<.5 ? .26+.06*ink : .75-.035*ink;
     const seam=wear>.67 ? (ink%2===0 ? 21 : 11) : -1;
     const seamRows=seam<0 ? [0,chordSteps] : [0,seam,chordSteps];
     function clothPoint(i,j,lip) {
       const u=i/chordSteps, v=j/hoistSteps, centre=Math.sin(Math.PI*u), mid=Math.sin(Math.PI*v);
       const loose=1-v, side=Math.min(u,1-u), crease=centre*(mid+.32*loose);
-      const x=(2*u-1)*(lerp(footHalf,half,v)-half*.060*mid);
+      const x=(2*u-1)*(lerp(footHalf,half,v)-half*(lower?.064:.088)*mid);
       const split=i===seam ? Math.max(0,1-Math.abs((v-.32)/.24)) : 0;
       const notch=Math.max(0,1-Math.abs((u-notchAt)/.067));
       const nick=Math.max(0,1-Math.abs((u-(1-notchAt*.82))/.044));
-      const fray=centre*(.036*Math.sin(i*2.82+ink)+wear*(.44*notch+.225*nick));
-      const y=lerp(foot,top,v)+height*.125*centre*loose+fray*loose**4;
+      const fray=centre*(.052*Math.sin(i*2.82+ink)+wear*(.92*notch+.41*nick));
+      const y=lerp(foot,top,v)+height*(lower?.084:.210)*centre*loose+fray*loose**4;
       // Radial creases concentrate near a loaded clew. The split selvedges
       // curl in opposite directions while the head and clews stay pinned.
       const fan=Math.sin(13*Math.atan2(v+.04,side+.08)+3*side)*Math.exp(-4*side-2.6*v);
       const ripple=.062*crease*Math.sin(32*u+3.4*v+.65*Math.sin(7*v)+ink);
-      const curl=.12*lip*split+.085*wear*notch*loose**5;
-      return {p:[x+.11*split*lip,y,yardZ+ripple+.20*fan*mid+curl],uv:[u,v,half]};
+      const curl=.16*lip*split+.155*wear*notch*loose**5;
+      return {p:[x+.17*split*lip,y,yardZ+ripple+.24*fan*mid+curl],uv:[u,v,half*(lower?1.23:1.35)]};
     }
     for(let strip=1;strip<seamRows.length;strip++) {
       const P=[], UV=[];
@@ -6884,65 +7279,88 @@ function addPearlRig(B, ship, tip) {
     }
     const sheetLeads=[];
     for(const side of [-1,1]) {
-      if(!lower || m===mizzen) sheetLeads.push({spars:[[side*(half+.13),top+.06,yardZ]],
-        deck:[side*beam(braceZ)*(m===mizzen ? .85 : .975),m===mizzen ? 4.58 : deck(braceZ)+.39,braceZ]});
+      const after=m===fore ? main : mizzen;
+      const brace=lower && m!==mizzen
+        ? [side*.29,Math.min(top-1.65,after.platform+.95),after.z-.12]
+        : [side*beam(braceZ)*(m===mizzen?.85:.975),m===mizzen?4.58:deck(braceZ)+.39,braceZ];
+      sheetLeads.push({spars:[[side*(half+.13),top+.06,yardZ]],deck:brace});
       const z=braceZ+.78;
       sheetLeads.push({squareClew:true,toYard:!!lower,spars:[[side*footHalf,foot,yardZ]],
         deck:lower ? [side*(lower.half-.06),lower.top+.07,yardZ] : [side*beam(z)*.97,deck(z)+.40,z]});
     }
-    sails.push({rig:'square',z:m.z,footY:top,reefBand:layer,clothSize:[2*half,height],color:canvas[ink],sheetLeads,mesh:part.build()});
+    sails.push({rig:'square',z:m.z,footY:top,reefBand:layer,clothSize:[2*half,height],gaskets:[bays,bundleDrop],color:canvas[ink],sheetLeads,mesh:part.build()});
     return {top,half};
   }
   const courses=[0,.52], topsails=[.52,.84], topgallants=[.84,1];
-  const foresail=square(fore,9.95,4.38,5.20,null,courses,1,.78);
-  const foretop=square(fore,14.24,10.25,4.04,foresail,topsails,3,.35);
-  square(fore,17.73,14.46,2.77,foretop,topgallants,5,.24);
-  const mainsail=square(main,11.37,4.45,6.05,null,courses,0,.94);
-  const maintop=square(main,16.62,11.57,4.76,mainsail,topsails,2,.43);
-  square(main,20.92,16.89,3.26,maintop,topgallants,4,.81);
-  square(mizzen,14.66,10.57,2.47,{top:10.13,half:3.06},topsails,2,.34);
+  const foresail=square(fore,10.43,4.06,5.82,null,courses,1,.75);
+  const foretop=square(fore,15.44,10.77,4.34,foresail,topsails,3,.41);
+  square(fore,19.48,15.83,2.94,foretop,topgallants,5,.38);
+  const mainsail=square(main,11.80,4.10,6.48,null,courses,0,.96);
+  const maintop=square(main,17.74,12.10,4.93,mainsail,topsails,2,.43);
+  square(main,21.90,18.06,3.37,maintop,topgallants,4,.77);
+  square(mizzen,15.63,11.45,2.72,{top:10.97,half:3.34},topsails,2,.37);
 
-  // The spanker swings abaft the mizzen. Its gaff, head and two halyards
-  // share the same throat and peak positions throughout the hoist.
-  const spanker=new MeshBuilder();
-  const tack=[0,6.80,-.24], clew=[0,7.14,-6.28], throat=[0,10.32,-.22], peak=[0,13.68,-4.85];
-  const P=[],UV=[];
-  for(let i=0;i<=24;i++) {
-    const u=i/24, row=[], cols=[];
-    for(let j=0;j<=16;j++) {
-      const v=j/16, pt=mix3(mix3(tack,clew,u),mix3(throat,peak,u),v);
-      pt[2]+=(.16+.045*Math.sin(18*v))*u**6*Math.sin(Math.PI*v);
-      row.push(pt);cols.push([u,v,0]);
+  // A staysail lies along a fixed diagonal stay. Its free clew swings to
+  // leeward and gathers along that stay. The mizzen is laced to a lateen
+  // yard, so its leading edge uses exactly the same geometry and motion.
+  function triangle(rig,tack,head,clew,colour,reefBand,leadZ) {
+    const part=new MeshBuilder(), columns=24, rows=27, mesh=[];
+    const length=tack[2]-clew[2], height=head[1]-tack[1];
+    const scarRow=6+Math.floor(13*(.5+.5*Math.sin(head[1]*2.61)));
+    const weathered=rig==='lateen' || height>6.5;
+    for(let i=0;i<=columns;i++){
+      const u=i/columns, hem=mix3(tack,clew,u), col=[];
+      hem[1]+=.30*Math.sin(Math.PI*u);
+      for(let j=0;j<=rows;j++){
+        const v=j/rows, p=mix3(hem,head,v);
+        const body=Math.sin(Math.PI*u)*(1-v);
+        p[0]+=.18*body*(.35+.65*Math.sin(Math.PI*v));
+        const leech=u**4*Math.sin(Math.PI*v);
+        // The longest free leeches have a split hem. The bitten edge and
+        // its turned lip cast the same silhouette into the shadow pass.
+        const bite=weathered ? Math.max(0,1-Math.abs(j-scarRow)/1.65) : 0;
+        p[2]-=tack[2]-(.35+.46*bite+.045*Math.sin(j*2.7))*leech;
+        p[0]+=.095*bite*leech;
+        col.push({p,uv:[u,v,0]});
+      }
+      mesh.push(col);
     }
-    P.push(row);UV.push(cols);
-  }
-  spanker.grid(P,UV,1,false);
-  for(const [a,b,r] of [[tack,clew,.119],[throat,peak,.108]]) {
-    spanker.cyl(mix3(a,b,-.04),mix3(a,b,1.055),r,r*.62,10,spar,15,true);
-    for(let i=0;i<8;i++) {
-      const knot=mix3(a,b,.045+.13*i);
-      spanker.cyl([-.06,knot[1]-.052,knot[2]],[.06,knot[1]+r,knot[2]],.026,.022,5,braid,2);
+    const face=(a,b,c)=>part.tri(a.p,b.p,c.p,[a.uv,b.uv,c.uv],1);
+    for(let i=0;i<columns;i++) for(let j=0;j<rows;j++){
+      face(mesh[i][j],mesh[i+1][j],mesh[i+1][j+1]);
+      if(j+1<rows) face(mesh[i][j],mesh[i+1][j+1],mesh[i][j+1]);
     }
+    const fairlead=rig==='lateen'?4.78:deck(leadZ)+.76;
+    const sheetLeads=[-1,1].map(side=>({stayClew:true,spars:[[0,clew[1],-length]],
+      deck:[side*beam(leadZ)*.92,fairlead,leadZ]}));
+    sails.push({rig,z:tack[2],footY:tack[1],headY:head[1],headZ:head[2]-tack[2],reefBand,
+      sheetTravel:rig==='lateen'?.37:.56,
+      clothSize:[length,height],color:colour,sheetLeads,mesh:part.build()});
   }
-  const peakU=.74, leads=[{spars:[throat],gaffHeadU:0,deck:point(mizzen,14.49)},
-    {spars:[mix3(throat,peak,peakU)],gaffHeadU:peakU,deck:point(mizzen,15.37)}];
-  for(const side of [-1,1]) leads.push({spars:[mix3(tack,clew,.80)],deck:[side*beam(-11.12)*.84,4.56,-11.12]});
-  sails.push({rig:'gaff',z:mizzen.z,footY:tack[1],foot:[tack[1],tack[2],clew[1],clew[2]],
-    head:[throat[1],throat[2],peak[1],peak[2]],sheetLeads:leads,clothSize:[6.04,4.95],color:[.046,.044,.042],mesh:spanker.build()});
-
-  const jib=new MeshBuilder(), JP=[], JC=[], head=point(fore,fore.platform+.48,.13);
-  line(head,tip,.039);
-  for(let i=0;i<=15;i++) {
-    const u=i/15,row=[],cols=[];
-    for(let j=0;j<=18;j++) {
-      const v=j/18;
-      row.push([.16*Math.sin(Math.PI*u)*(1-v),lerp(tip[1]+u*.39,head[1],v),lerp(-u*7.05,head[2]-tip[2],v)]);
-      cols.push([u,v,0]);
-    }
-    JP.push(row);JC.push(cols);
+  function staysail(from,to,lo,hi,length,rise,colour,reef,leadZ){
+    line(from,to,.039);
+    const tack=mix3(from,to,lo), head=mix3(from,to,hi);
+    triangle('jib',tack,head,[0,tack[1]+rise,tack[2]-length],colour,reef,leadZ);
   }
-  jib.grid(JP,JC,1,false);
-  sails.push({rig:'jib',z:tip[2],footY:tip[1],headY:head[1],headZ:head[2]-tip[2],clothSize:[7.05,head[1]-tip[1]],color:[.085,.086,.084],mesh:jib.build()});
+  // Two headsails on the long bowsprit; two more triangles span fore and
+  // main. Their differing heights leave daylight above the waist of the ship.
+  staysail(tip,point(fore,fore.top-2.03),.10,.73,6.22,-.63,[.054,.052,.048],[.27,.89],9.65);
+  staysail([0,deck(12.55)+.94,12.55],point(fore,fore.platform+.54),.06,.83,4.31,.36,[.040,.039,.038],courses,6.53);
+  staysail(point(fore,deck(fore.z)+.95,-.20),point(main,main.platform+.55,.27),
+    .09,.626,6.62,.29,[.035,.034,.033],courses,-1.94);
+  staysail(point(fore,fore.platform+.72,-.20),point(main,main.top-2.24,.27),
+    .06,.625,6.76,-.22,[.045,.043,.040],topsails,-2.48);
+  const heel=point(mizzen,6.12,3.16), peak=point(mizzen,14.18,-5.43);
+  B.cyl(heel,peak,.117,.055,12,spar,15,true);
+  for(let j=0;j<11;j++){
+    const t=(j+.28)/11,r=lerp(.117,.055,t)+.012;
+    B.cyl(mix3(heel,peak,t),mix3(heel,peak,t+.014),r,r,9,braid,2);
+  }
+  const sling=mix3(heel,peak,.39);
+  line(point(mizzen,mizzen.platform+.28),sling,.053);
+  line(point(mizzen,mizzen.top-.61),mix3(heel,peak,.82),.031);
+  const lateenTack=mix3(heel,peak,.035), lateenHead=mix3(heel,peak,.96);
+  triangle('lateen',lateenTack,lateenHead,point(mizzen,6.55,-4.92),[.044,.041,.037],courses,-11.80);
   return sails;
 }
 
@@ -6978,79 +7396,93 @@ function addPearlAnchor(B,ship,side) {
 }
 function buildBlackPearl(ship) {
   const hull = new MeshBuilder(), rudder = new MeshBuilder();
-  const pitch = [.032,.033,.034], oak = [.091,.068,.050], edges = [.145,.117,.085];
-  const iron = [.049,.050,.052], bronze = [.173,.144,.094], shadow = [.014,.016,.018];
-  const deck = z => fleetDeck(ship,z), half = z => fleetHalfBeam(ship,z);
-  addFleetHull(hull,ship,0,{tarred:true,bottom:[.046,.043,.039],side:[.071,.062,.058],sideAlt:[.038,.039,.041],
-    deck:[.154,.124,.093],deckAlt:[.119,.096,.073]});
-  const darkRail = [.044,.041,.038], rubbing = [.079,.075,.068];
-  const forecastleStart=8.15, forecastleRise=.75, quarterStart=-6.5, quarterLevel=4.45;
-  const railH=z=>1.16+forecastleRise*smooth(forecastleStart-.55,forecastleStart+.63,z);
-  const ports=Array.from({length:9},(_,i)=>-5.65+1.62*i);
-  const stops=[quarterStart,...ports.flatMap(z=>[z-.365,z+.365]),forecastleStart-.55,
-    forecastleStart,forecastleStart+.63,9.65,10.6,11.45,12.1,12.55,12.82,13].sort((a,b)=>a-b);
+  const pitch=[.025,.028,.028], oak=[.064,.059,.052], edges=[.106,.098,.080];
+  const iron=[.049,.050,.052], bronze=[.146,.125,.084], shadow=[.008,.010,.011];
+  const deck=z=>fleetDeck(ship,z), half=z=>fleetHalfBeam(ship,z);
+  const battery={centres:[-10.46,-7.89,-5.32,-2.75,-.18,2.39,4.96,7.53,10.10],halfWidth:.34,sill:.80,head:.94};
+  addFleetHull(hull,ship,0,{tarred:true,bottom:[.048,.045,.036],side:[.048,.050,.047],sideAlt:[.028,.031,.034],
+    deck:[.124,.109,.084],deckAlt:[.097,.083,.066]},battery);
+  const darkRail=[.037,.040,.037], rubbing=[.067,.068,.057];
+  const forecastleStart=7.50, forecastleRise=.73, forecastleEnd=10.28, quarterLevel=4.45;
+  const wallHeight=z=>.51+1.63*(1-smooth(-8.9,-3.9,z))+.81*smooth(5.1,7.9,z)-1.26*smooth(9.90,11.75,z);
+  const notches=[-6.61,-4.04,-1.47,1.10,3.67,6.24,8.81];
+  const railStations=[-9.10,-8.5,-7.83,-5.51,-3.5,-.70,2.72,4.71,5.3,7.3,8.12,9.5,10.05,10.65,11.25,11.80,12.36,12.75,13,
+    ...notches.flatMap(z=>[z-.29,z+.29])].sort((a,b)=>a-b);
   for(const side of [-1,1]){
-    const wall=(z,h,inset=0)=>[side*Math.max(0,half(z)-inset),deck(z)+h,z];
+    // The topsides turn back inboard over the round of the bilge.
+    const wall=(z,h,inset=0)=>[side*Math.max(0,half(z)-inset-.12*Math.max(0,h)),deck(z)+h,z];
     const shell=(z,level,relief)=>fleetHullSection(ship,0,z,level,side,
       relief*smooth(0,.75,ship.length/2-Math.abs(z)));
-    // The wales follow the same moulded section as the strakes underneath.
     for(let j=0;j<54;j++){
       const z=ship.length*(j/54-.5),next=ship.length*((j+1)/54-.5);
-      for(const band of [.670,.790,.923]){
-        const foot=band-.014,top=band+.037;
-        hull.quad(shell(z,foot,.006),shell(next,foot,.006),shell(next,band,.080),shell(z,band,.080),pitch,15);
-        hull.quad(shell(z,band,.080),shell(next,band,.080),shell(next,top,.079),shell(z,top,.079),darkRail,vesselMaterial.tarredPlank);
-        hull.quad(shell(z,top,.079),shell(next,top,.079),shell(next,top+.012,.005),shell(z,top+.012,.005),rubbing,15);
+      for(const band of [.651,.748,.948]){
+        const foot=band-.009,top=band+.022;
+        hull.quad(shell(z,foot,.003),shell(next,foot,.003),shell(next,band,.049),shell(z,band,.049),pitch,15);
+        hull.quad(shell(z,band,.049),shell(next,band,.049),shell(next,top,.050),shell(z,top,.050),darkRail,vesselMaterial.tarredPlank);
+        hull.quad(shell(z,top,.050),shell(next,top,.050),shell(next,top+.008,.005),shell(z,top+.008,.005),rubbing,15);
       }
     }
-    // Open ports have thickness, a dark inner lining, and individual hinged lids.
-    for(let i=0;i+1<stops.length;i++){
-      const a=stops[i],b=stops[i+1],lo=.27,hi=.88,h0=railH(a),h1=railH(b);
-      const port=ports.findIndex(z=>Math.abs((a+b)*.5-z)<.365);
-      const panel=(low,upperA,upperB,inset,col,mat)=>hull.quad(wall(a,low,inset),wall(b,low,inset),
-        wall(b,upperB,inset),wall(a,upperA,inset),col,mat);
-      panel(-.012,lo,lo,0,oak,vesselMaterial.tarredPlank);
-      panel(hi,h0,h1,0,darkRail,vesselMaterial.tarredPlank);
-      panel(hi,h0,h1,.15,oak,15);
-      panel(-.012,lo,lo,.15,oak,15);
-      if(port<0){
-        panel(lo,hi,hi,0,i%3===0?pitch:darkRail,vesselMaterial.tarredPlank);
-        panel(lo,hi,hi,.15,oak,15);
-      } else {
-        const outside=[wall(a,lo),wall(b,lo),wall(b,hi),wall(a,hi)];
-        const inside=[wall(a,lo,.15),wall(b,lo,.15),wall(b,hi,.15),wall(a,hi,.15)];
-        for(let e=0;e<4;e++){
-          const n=(e+1)%4; hull.quad(outside[e],outside[n],inside[n],inside[e],e===0?edges:oak,15);
+    for(const z of battery.centres){
+      const a=z-battery.halfWidth,b=z+battery.halfWidth;
+      const opening=inset=>[shell(a,battery.sill,-inset),shell(b,battery.sill,-inset),
+        shell(b,battery.head,-inset),shell(a,battery.head,-inset)];
+      const lip=opening(0), jamb=opening(.29);
+      for(let i=0;i<4;i++) hull.quad(lip[i],lip[(i+1)%4],jamb[(i+1)%4],jamb[i],i===0?edges:pitch,15);
+      hull.quad(...opening(.41),shadow,0);
+      // A short blind casting reads as a dark circle inside the model's port.
+      const centre=shell(z,(battery.sill+battery.head)*.5,-.11);
+      const axis=[side,0,-(half(z+.05)-half(z-.05))/.10];
+      const face=add3(centre,scale3(axis,.18));
+      hull.cyl(add3(centre,scale3(axis,-.19)),face,.103,.113,10,iron,vesselMaterial.forgedIron,true);
+      hull.cyl(face,add3(face,scale3(axis,.003)),.073,.073,10,shadow,0,true);
+    }
+    for(let i=0;i+1<railStations.length;i++){
+      const a=railStations[i],b=railStations[i+1],mid=(a+b)*.5;
+      // Small openings cut the upper edge of the waist between continuous rails.
+      const cut=notches.some(z=>Math.abs(mid-z)<.285);
+      const ha=wallHeight(a), hb=wallHeight(b);
+      const topA=cut ? Math.max(.13,ha-.35) : ha, topB=cut ? Math.max(.13,hb-.35) : hb;
+      hull.quad(wall(a,-.012),wall(b,-.012),wall(b,topB),wall(a,topA),darkRail,vesselMaterial.tarredPlank);
+      hull.quad(wall(a,-.012,.13),wall(b,-.012,.13),wall(b,topB,.13),wall(a,topA,.13),oak,15);
+      hull.quad(wall(a,topA,-.023),wall(b,topB,-.023),wall(b,topB,.15),wall(a,topA,.15),edges,15);
+      if(cut){
+        for(const z of [a,b]) hull.quad(wall(z,wallHeight(z)-.35),wall(z,wallHeight(z)),wall(z,wallHeight(z),.13),wall(z,wallHeight(z)-.35,.13),oak,15);
+      }
+      if(b<=10.05){
+        // One sweep from the quarter to the waist and back over the forecastle.
+        const rail=(z,h)=>wall(z,wallHeight(z)+h,.085);
+        hull.cyl(rail(a,.32),rail(b,.32),.061,.061,6,darkRail,15);
+        const n=Math.max(1,Math.round((b-a)/.48));
+        for(let k=0;k<n;k++){
+          const z=lerp(a,b,(k+.5)/n);
+          hull.cyl(wall(z,cut?Math.max(.13,wallHeight(z)-.35):wallHeight(z),.084),rail(z,.32),.037,.033,7,oak,15);
         }
-        // The inner shadow and the sloped lid leave a readable port even at sea distance.
-        panel(lo-.01,hi+.02,hi+.02,.30,shadow,0);
-        const open=port%4!==1;
-        const lid=(z,t)=>wall(z,hi+.025+(open?.28:-.60)*t,-.04-(open?.42:.018)*t);
-        hull.quad(lid(a,0),lid(b,0),lid(b,1),lid(a,1),open?oak:pitch,15);
-        for(const z of [a+.13,b-.13])hull.cyl(lid(z,0),lid(z,.82),.023,.016,5,iron,2);
-        if(open) hull.cyl(lid((a+b)*.5,1),wall((a+b)*.5,h0-.015,-.012),.011,.009,4,darkRail,2);
       }
-      hull.quad(wall(a,h0,-.035),wall(b,h1,-.035),wall(b,h1,.205),wall(a,h0,.205),edges,15);
-      hull.quad(wall(a,h0-.073,-.035),wall(b,h1-.073,-.035),wall(b,h1,-.035),wall(a,h0,-.035),oak,15);
     }
-    for(const z of [-6.12,-4.84,-3.22,-1.60,.02,1.64,3.26,4.88,6.50,8.12,9.35,10.72,11.85]){
-      hull.cyl(wall(z,.03,.25),wall(z,railH(z)-.025,.17),.082,.061,6,oak,15);
+    // Boarding battens break the long waist halfway between the channels.
+    for(let i=0;i<9;i++){
+      const level=lerp(.72,.992,i/9);
+      const step=shell(.91,level,.023);
+      hull.box(Math.min(step[0],step[0]+side*.104),step[1]-.019,.63,
+               Math.max(step[0],step[0]+side*.104),step[1]+.035,1.19,edges,15);
     }
-    hull.cyl([side*.10,2.89,10.18],[side*.02,4.98,18.71],.045,.016,6,oak,15);
-    hull.cyl(wall(10.35,1.02),[0,4.63,17.14],.033,.021,6,iron,2);
   }
   for(let j=0;j<12;j++){
-    const z=lerp(forecastleStart,13,j/12),next=lerp(forecastleStart,13,(j+1)/12);
+    const z=lerp(forecastleStart,forecastleEnd,j/12),next=lerp(forecastleStart,forecastleEnd,(j+1)/12);
     const surface=(station,u)=>[half(station)*u,deck(station)+forecastleRise,station];
-    for(let k=0;k<8;k++){
-      const a=k/4-1,b=(k+1)/4-1;
-      hull.quad(surface(z,a),surface(next,a),surface(next,b),surface(z,b),k%2?oak:edges,15);
-    }
+    hull.quad(surface(z,-1),surface(next,-1),surface(next,1),surface(z,1),[.139,.119,.095],pearlDeckMaterial);
+  }
+  const breakY=deck(forecastleEnd), breakBeam=half(forecastleEnd);
+  hull.box(-breakBeam,breakY-.045,forecastleEnd-.12,breakBeam,breakY+forecastleRise,forecastleEnd,oak,vesselMaterial.tarredTransom);
+  for(const sign of [-1,1]){
+    const x=sign*breakBeam*.45;
+    hull.box(x-.209,breakY+.015,forecastleEnd,x+.209,breakY+.61,forecastleEnd+.023,pitch,vesselMaterial.tarredTransom);
+    hull.box(x-.235,breakY+.59,forecastleEnd+.018,x+.235,breakY+.65,forecastleEnd+.047,edges,15);
   }
   const frontY=deck(forecastleStart),frontBeam=half(forecastleStart);
   hull.box(-frontBeam,frontY-.02,forecastleStart,frontBeam,frontY+forecastleRise,forecastleStart+.11,oak,vesselMaterial.transom);
   for(let i=0;i<3;i++){const z=forecastleStart-.68+i*.22;hull.box(-.52,frontY-.03,z,.52,frontY+(i+1)*.18,z+.235,edges,15);}
-  for(const z of [-2.45,3.68]){
+  for(const z of [-3.15,3.68]){
     const y=deck(z), halfHatch=z<0?.90:.76;
     hull.box(-halfHatch,y-.02,z-.72,halfHatch,y+.105,z+.72,shadow,0);
     for(const edge of [-1,1]){
@@ -7070,13 +7502,19 @@ function buildBlackPearl(ship) {
     }
     hull.cyl([side*.73,deck(9)+1.12,8.73],[side*.73,deck(10)+1.12,10.28],.073,.073,7,edges,15,true);
   }
-  const heel=[0,2.90,10.15],tip=[0,5.05,18.90];
-  hull.cyl(heel,tip,.243,.086,12,oak,15,true);
-  for(const t of [.13,.18,.26,.52,.72,.91]){
-    const radius=lerp(.243,.086,t)+.017;
-    hull.cyl(mix3(heel,tip,t),mix3(heel,tip,t+.012),radius,radius,10,iron,2);
+  // The bowsprit and flying jib-boom overlap at the cap. The stays attach
+  // to the timber below its iron traveller and run forward from both bows.
+  const heel=[0,3.05,9.0],tip=[0,8.35,21.2],spar=t=>mix3(heel,tip,t);
+  hull.cyl(heel,spar(.72),.305,.165,14,oak,15,true);
+  hull.cyl(add3(spar(.58),[0,.22,-.08]),tip,.141,.066,12,darkRail,15,true);
+  for(const t of [.15,.30,.45,.57,.64,.698,.79,.93]){
+    const foot=t<.57,radius=foot?lerp(.305,.165,t/.72)+.022:t<.72?.192:lerp(.14,.066,(t-.58)/.42)+.018;
+    const at=u=>foot?spar(u):add3(spar(u),[0,.12*(1-u)/.42,0]);
+    hull.cyl(at(t),at(t+.011),radius,radius,12,iron,2);
   }
-  hull.cyl([0,.50,12.91],mix3(heel,tip,.77),.046,.026,7,iron,2);
+  hull.cyl([0,2.56,15.54],spar(.72),.044,.029,7,iron,2);
+  for(const side of [-1,1]) hull.cyl([side*(half(10.37)+.035),deck(10.37)+.65,10.37],
+    spar(.84),.032,.025,6,iron,2);
   addCapstan(hull,1.96,deck(1.96),oak,iron,bronze);
   for(const side of [-1,1]) addPearlAnchor(hull,ship,side);
   const lantern=addPearlGallery(hull,ship,quarterLevel);
@@ -7719,7 +8157,7 @@ const FLEET = [
     length: 8.1, beam: .78, loadDraft: 0, sternTaper: .3, depth: .78, hullOffset: 1.36, inertia: .86, drive: 1.43, hullSpeed: 4.1, helm: 1.05, heel: .40, jibShare: 0, build: buildCatamaran },
   { id: 'black-pearl', name: '黑珍珠号', type: '三桅黑帆海盗船', note: '黑帆自桅顶逐层收起。艏像托着一只飞鸟，艉廊点着三盏灯。顺风跑得快，转向要提前压舵。',
     motion: {heave: 4.95, pitch: 5.65, roll: 7.05, damping: .73, rollCoupling: .89},
-    length: 26, beam: 6.5, depth: 2.7, loadDraft: .21, sternTaper: .40, hullOffset: 0, rigHeight: 22.8,
+    length: 26, beam: 6.5, depth: 2.7, loadDraft: .21, sternTaper: .40, waistRise: .51, hullOffset: 0, rigHeight: 24.15, followQuarter: .62,
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true, jibShare: .17, build: buildBlackPearl }
 ];
 
@@ -8327,7 +8765,7 @@ function rigSpanBuffer(data, usage) {
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
 const RIG_SPANS = 7, RIG_SIDES = 4;
-function createRunningRig(parts) {
+function createRunningRig(parts, ship) {
   const leads = [];
   let count = 0;
   for (const sail of parts.sails) for (const lead of sail.sheetLeads || []) {
@@ -8347,9 +8785,8 @@ function createRunningRig(parts) {
   const mesh = makeVAO([{loc: 0, size: 3, data: positions, usage: gl.DYNAMIC_DRAW},
     {loc: 1, size: 3, data: normals, usage: gl.DYNAMIC_DRAW}], new Uint16Array(indices));
   const spans = new Float32Array(count * RIG_SPANS * 12);
-  for (let i=0;i<spans.length;i+=12) {
-    spans[i+8]=.24; spans[i+9]=.17; spans[i+10]=.102;
-  }
+  const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : [.24,.17,.102];
+  for (let i=0;i<spans.length;i+=12) spans.set(fiber,i+8);
   return {leads, positions, normals, mesh, count: indices.length, spans, strokes:rigSpanBuffer(spans,gl.DYNAMIC_DRAW)};
 }
 // Lower the throat and ease the peak halyard while keeping the wooden gaff
@@ -8396,11 +8833,15 @@ function updateRunningRig(rig, state) {
       }
     }
   }
-  for (const {sail, spars, deck, clawSpar=1, gaffHeadU,battenRakes,squareClew,toYard} of rig.leads) {
+  for (const {sail, spars, deck, clawSpar=1, gaffHeadU,battenRakes,squareClew,stayClew,toYard} of rig.leads) {
     const yaw = sail.rig === 'square' ? state.yard : state.boom;
     const c = Math.cos(yaw), s = Math.sin(yaw), gathered = spars.length > 1;
     const hoist = squareClew ? .035+.965*sailArea(sail,state.area) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
+      if (stayClew) {
+        const area=sailArea(sail,state.area), angle=state.jib*sail.sheetTravel, reach=z*area;
+        return [Math.sin(angle)*reach,lerp(sail.footY,y,area),sail.z+Math.cos(angle)*reach];
+      }
       if (battenRakes) z*=Math.sqrt(1+battenRakes[i]**2*(1-hoist*hoist));
       if (gaffHeadU !== undefined) {
         const shift=gaffHeadShift(sail,state.area);
@@ -8430,15 +8871,19 @@ function updateRunningRig(rig, state) {
   }
 }
 function drawRunningRig(P, parts, state, filtered) {
-  const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts));
-  if (state.boom !== rig.boom || state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow) {
+  const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));
+  if (state.boom !== rig.boom || state.jib !== rig.jib || state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow) {
     updateRunningRig(rig, state);
-    rig.boom = state.boom; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
+    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
   }
   if (filtered) return;
   setU(P, 'uModel', state.model);
   gl.bindVertexArray(rig.mesh.vao);
-  gl.vertexAttrib3f(2, .24, .17, .102); gl.vertexAttrib1f(3, 2);
+  if(state.ship.id==='black-pearl'){
+    gl.vertexAttrib3f(2,-1,0,pearlSheetTone); gl.vertexAttrib1f(3,pearlCordMaterial);
+  } else {
+    gl.vertexAttrib3f(2,.24,.17,.102); gl.vertexAttrib1f(3,2);
+  }
   gl.drawElements(gl.TRIANGLES, rig.count, gl.UNSIGNED_SHORT, 0);
 }
 /* ---------------- World fields: climate & weather tied to position ---------------- */
@@ -9612,7 +10057,7 @@ const Spray = {
     const P = PR.overBow, view = Cam.view;
     gl.useProgram(P.p); gl.bindVertexArray(emptyVAO);
     setU(P, 'uVP', Cam.vp); setU(P, 'uInvBoat', Boat.inv);
-    setU(P, 'uPlatform', vessel.sprayPlatform || [0,0,0,0]); setU(P, 'uAftTaper', Boat.ship.sternTaper);
+    setU(P, 'uPlatform', vessel.sprayPlatform || [0,0,0,0]); setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
     setU(P, 'uRight', [view[0],view[4],view[8]]); setU(P, 'uUp', [view[1],view[5],view[9]]);
     setU(P, 'uFoam', foamColor);
     setU(P, 'uWater', mix3(scale3(Sky.ambTop,.26), Weather.cur.water, .32));
@@ -12492,17 +12937,21 @@ const Cam = {
       if (this.idle > 6) this.yawOff = this.yawRest + angWrap(this.yawOff - this.yawRest) * Math.exp(-dt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
-      const yaw = Boat.heading + Math.PI + this.yawOff - .52*(this.frameX || 0)*narrow, hs = Waves.Hs;
+      const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
+      const yaw = Boat.heading + Math.PI + this.yawOff + followQuarter - .52*(this.frameX || 0)*narrow, hs = Waves.Hs;
       // Let the wave face rise into the storm view. Looking down by hand still clears the rig.
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));
       // Fade the automatic swell pullback as the player wheels in to see the cockpit.
       const seaRoom=smooth(7,16,this.dist);
-      const dd=this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom, p=this.pitch+hs*lerp(.035,-.006,rough);
-      const rigCentre=(Boat.ship.rigHeight || 0)*.38*seaRoom;
+      // A tall square rig needs room above the truck and a low view across the rail.
+      const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
+      const dd=this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom, p=this.pitch+hs*lerp(.035,-.006,rough);
+      const rigCentre=.405*rigRoom;
+      const eyeDrop=.30*rigRoom*(1-smooth(.16,.75,this.pitch));
       const eyeBase=this.ty+Math.max(lerp(1.75,2.6,seaRoom)*scale,rigCentre)+hs*.35*seaRoom;
       const side = rough * smooth(.8,1.6,aspect) * dd * .13;
       const tgt = [Boat.x + Math.cos(yaw)*side, eyeBase + rough*1.45*scale, Boat.z - Math.sin(yaw)*side];
-      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7,
+      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 - eyeDrop,
         Boat.z + Math.cos(yaw)*Math.cos(p)*dd];
       this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 3)); this.tgt = tgt; this.up = [0, 1, 0];
       // Preserve the view to either side of the bow in portrait.
@@ -13311,14 +13760,15 @@ const UI = {
       if (masts.has(rigKey)) continue;
       masts.add(rigKey);
       const y = clamp(-sail.z * 64 / ship.length,-40,30);
-      const length = (sail.rig === 'jib' ? 20 : 31) * (.4 + .6 * Boat.area);
-      c.lineWidth = sail.rig === 'jib' ? 2.5 : 3.5;
+      const onStay=sail.rig === 'jib' || sail.rig === 'lateen';
+      const length = (onStay ? 20 : 31) * (.4 + .6 * Boat.area);
+      c.lineWidth = onStay ? 2.5 : 3.5;
       c.beginPath();
       if (sail.rig === 'square') {
         const x = Math.cos(Boat.yard)*length, dy = Math.sin(Boat.yard)*length;
         c.moveTo(-x,y+dy); c.lineTo(x,y-dy);
       } else {
-        const angle = sail.rig === 'jib' ? Boat.jib : Boat.boom;
+        const angle = onStay ? Boat.jib*(sail.sheetTravel ?? 1) : Boat.boom;
         c.moveTo(0,y); c.lineTo(Math.sin(angle)*length,y+Math.cos(angle)*length);
       }
       c.stroke();
@@ -13486,7 +13936,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   for (const sail of parts.sails) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state.area);
-    const jib = sail.rig === 'jib', square = sail.rig === 'square';
+    const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
     const yaw = square ? state.yard : jib ? 0 : state.boom;
     const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
     setU(P, 'uModel', M4.mul(model,mast));
@@ -13496,9 +13946,10 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
       setU(P, 'uGaffFoot', sail.foot); setU(P, 'uGaffHead', sail.head);
       setU(P, 'uGaffShift', gaffHeadShift(sail, area));
     }
-    setU(P, 'uJib', jib ? [state.jib, sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
+    setU(P, 'uJib', jib ? [state.jib*(sail.sheetTravel ?? 1), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
     setU(P, 'uBillow', (jib ? state.jibBillow : state.billow) * area);
     setU(P, 'uLuff', (jib ? state.jibLuff : state.luff) * area);
+    if(sail.gaskets) setU(P,'uGaskets',sail.gaskets);
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
     setU(P, 'uCanvasColor', sail.color); setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
     gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
@@ -13745,6 +14196,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
 function drawFilteredRigging(W, lightVP, lantern) {
   const p=PR.rigging; gl.useProgram(p.p);
   boatCommon(p,W,lantern);
+  if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
   setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
   gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);
   setU(p,'uViewport',[RT.w,RT.h]); setU(p,'uFocalPixels',.5*RT.h/Math.tan(Cam.fov*.5));
@@ -13900,7 +14352,7 @@ function render() {
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind));
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   gl.uniform4fv(P.u.uTrail, Trail.u); gl.uniform4uiv(P.u.uTrailFlow, Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
-  setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P, 'uCoaming', Boat.ship.coaming || 0);
+  setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0); setU(P, 'uCoaming', Boat.ship.coaming || 0);
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   gl.uniform2fv(P.u.uBowHead,bowHead);
