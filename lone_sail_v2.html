@@ -13377,6 +13377,100 @@ const compassPoint = deg => ['北','东北','东','东南','南','西南','西',
 const distanceText = m => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(1) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
+// The frigate grounds in 3.72 m. Sound the centreline and both sides of a
+// turning ship, using the same seabed as the keel, including across 180°.
+Globe.clearLeg = function(x, z, goalX, goalZ) {
+  if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
+  const beamRoom = 16;
+  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + beamRoom > this.pole) return false;
+  const dx = this.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
+  const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
+  if (!length) {
+    return deep(x,z) && deep(x-beamRoom,z) && deep(x+beamRoom,z) &&
+      deep(x,z-beamRoom) && deep(x,z+beamRoom);
+  }
+  const sideX = -beamRoom*dz/length, sideZ = beamRoom*dx/length;
+  const steps = Math.ceil(length/20);
+  for (let i=0;i<=steps;i++) {
+    const atX=x+dx*i/steps, atZ=z+dz*i/steps;
+    if (!deep(atX,atZ) || !deep(atX+sideX,atZ+sideZ) || !deep(atX-sideX,atZ-sideZ)) return false;
+  }
+  return true;
+};
+
+Globe.passage = function(x, z, goalX, goalZ) {
+  if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
+  const goal = {x:this.xNear(goalX,x),z:goalZ};
+  if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
+  const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
+  const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+  // Recheck each proposed straightening against the seabed. Keep intermediate
+  // longitudes continuous even when the usable passage takes the longer way round.
+  const smoothRoute = end => {
+    const chain = [goal];
+    for (let p=end; p.parent; p=p.parent) chain.push(p);
+    chain.reverse();
+    const route = [];
+    let from=start, next=0;
+    while (next<chain.length) {
+      let far=chain.length-1;
+      while (far>next && !this.clearLeg(from.x,from.z,chain[far].x,chain[far].z)) far--;
+      from={x:this.xNear(chain[far].x,from.x),z:chain[far].z};
+      route.push(from); next=far+1;
+    }
+    return route;
+  };
+  const search = (cell, maxLength) => {
+    const columns=this.width/cell, south=DEPARTURE.z-this.pole+16, north=DEPARTURE.z+this.pole-16;
+    const rowsSouth=Math.ceil((south-z)/cell);
+    const best=new Map(), heap=[];
+    const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
+    const push = n => {
+      let i=heap.length;
+      while (i && heap[(i-1)>>1].f>n.f) {
+        heap[i]=heap[(i-1)>>1]; i=(i-1)>>1;
+      }
+      heap[i]=n;
+    };
+    const pop = () => {
+      const first=heap[0], last=heap.pop();
+      if (heap.length) {
+        let i=0;
+        while (2*i+1<heap.length) {
+          let child=2*i+1;
+          if (child+1<heap.length && heap[child+1].f<heap[child].f) child++;
+          if (heap[child].f>=last.f) break;
+          heap[i]=heap[child]; i=child;
+        }
+        heap[i]=last;
+      }
+      return first;
+    };
+    const origin={x,z,col:0,row:0,g:0,f:distance,h:distance,parent:null};
+    best.set(key(0,0),0); push(origin);
+    while (heap.length) {
+      const p=pop();
+      if (p.g!==best.get(key(p.col,p.row))) continue;
+      if (p.h<=cell*2 && this.clearLeg(p.x,p.z,goal.x,goal.z)) return smoothRoute(p);
+      for (const [dc,dr] of steps) {
+        const col=p.col+dc, row=p.row+dr, nx=x+col*cell, nz=z+row*cell;
+        if (nz<south || nz>north) continue;
+        const id=key(col,row), g=p.g+cell*(dc && dr ? Math.SQRT2 : 1);
+        if (g>=(best.get(id)??Infinity)) continue;
+        const h=Math.hypot(this.dx(goal.x-nx),goal.z-nz), f=g+h;
+        if (f>maxLength || !this.clearLeg(p.x,p.z,nx,nz)) continue;
+        best.set(id,g); push({x:nx,z:nz,col,row,g,h,f,parent:p});
+      }
+    }
+    return null;
+  };
+  if (distance<=3000) {
+    const coastal=search(60,distance+1600);
+    if (coastal) return coastal;
+  }
+  return search(600,Infinity) || search(150,Infinity);
+};
+
 // Store the very same boundary the climate model samples, in metres from the
 // area's centre. The map and its approach choices share this contour.
 const chartedRims = new WeakMap();
