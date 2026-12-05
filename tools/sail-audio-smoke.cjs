@@ -1,0 +1,74 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+async function main() {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
+    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+    await page.goto(pathToFileURL(file).href + '?test');
+    await page.locator('#launch').click();
+    await page.waitForFunction(() => Snd.ready && Snd.ctx.state === 'running');
+    await page.keyboard.press('b');
+    const ship = process.argv[3] || 'black-pearl';
+    await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
+    const result = await page.evaluate(async () => {
+      const probe = Snd.ctx.createAnalyser(), wave = new Float32Array(2048);
+      Snd.canvasBus.connect(probe); // upstream of the sea, score and master fader
+      const counts = {flap: 0, fill: 0}, sound = Snd.soundCanvas;
+      Snd.soundCanvas = function(panel, level, fill, pan) {
+        counts[fill ? 'fill' : 'flap']++;
+        sound.call(this, panel, level, fill, pan);
+      };
+      Object.assign(Boat, {heading: 0, sheet: .83, area: 1, autoTrim: true});
+      Islands.active = [];
+      Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
+      Cam.mode = 2;
+      const dt = .025, input = {steer: 0, sail: 0, sheet: 0}, gust = {k: 1, dir: 0};
+      async function measure(seconds, wind, area) {
+        const start = Snd.ctx.currentTime;
+        let peak = 0;
+        counts.fill = counts.flap = 0;
+        for (let elapsed = 0; elapsed < seconds; elapsed = Snd.ctx.currentTime - start) {
+          // A controlled tow through a tack holds translation fixed. The
+          // sails, the yards, the spatial mix and the audio clock run normally.
+          Boat.heading = Boat.u = Boat.v = Boat.yawRate = 0; Boat.area = area;
+          Waves.windAng = (108 + 144 * smooth(.65, 2.9, elapsed)) * Math.PI / 180;
+          Boat.update(dt, input, {...Weather.cur, wind, rain: 0}, gust);
+          Cam.update(dt);
+          Snd.update(dt, {waveH: 0, wind, gust: 1, rain: 0, vy: Boat.vy, speed: 0, foam: 0,
+            slam: 0, rv: Boat.rv, shore: 1200, island: null, gybe: Boat.gybe});
+          // Allow the previous stroke to decay before checking for silence.
+          if (elapsed > .55) {
+            probe.getFloatTimeDomainData(wave);
+            for (const value of wave) peak = Math.max(peak, Math.abs(value));
+          }
+          await new Promise(done => setTimeout(done, dt * 1000));
+        }
+        return {...counts, peak};
+      }
+      const tack = await measure(4.4, 11, 1);
+      const furled = await measure(1.1, 11, 0);
+      Object.assign(Boat, {rv: 0, pv: 0, vy: 0, y: -.02-Boat.ship.loadDraft, roll: 0, pitch: 0});
+      const calm = await measure(1.1, 0, 1);
+      Snd.canvasBus.disconnect(probe);
+      return {tack, furled, calm};
+    });
+    assert.ok(result.tack.flap && result.tack.fill && result.tack.peak > .001, JSON.stringify(result.tack));
+    for (const silent of [result.furled, result.calm]) {
+      assert.equal(silent.flap + silent.fill, 0);
+      assert.ok(silent.peak < .0001, JSON.stringify(silent));
+    }
+    assert.deepEqual(errors, []);
+    console.log(ship, JSON.stringify(result));
+  } finally {
+    await browser.close();
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
