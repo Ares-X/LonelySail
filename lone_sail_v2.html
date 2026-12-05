@@ -181,7 +181,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(max-height:540px){.fleet-ship{grid-template-rows:62px auto 1fr}#fleet-list{padding:8px}.ship-note{line-height:1.25}}
 /* The rod takes the helm's place while the player faces the water. */
 #hud.fishing-active :is(#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
-#hud.fishing-active #actions > :not(#fish-open){display:none}
+#hud.fishing-active #actions > :not(#fish-open):not(#fish-view),#fish-view[hidden]{display:none}
 #fishing-hud[hidden],#fishing-hud [hidden],#fish-book [hidden]{display:none}
 #fishing-hud{pointer-events:auto;position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:max(30px,env(safe-area-inset-left));width:min(355px,calc(100vw - 32px));padding:13px 16px 14px;border:1px solid var(--line);border-top:2px solid #c7ac74;border-radius:3px 3px 6px 6px;background:linear-gradient(110deg,rgba(13,39,43,.97),rgba(12,35,39,.9));box-shadow:0 3px 22px #0723254d;color:var(--paper)}
 .fish-logline,.fish-gauge-label,.fish-heading,.fish-controls{display:flex;align-items:center}
@@ -222,7 +222,16 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fish-fit-row p,.fish-water-note span{display:block;margin:5px 0 0;font:12px/1.55 var(--sans);color:#cddbd2}
 .fish-water-note{border-top:1px solid var(--line);padding-top:12px;margin:16px 0}
 #fish-kit-done{width:100%}
-#fish-tally{color:var(--brass);margin:0 0 8px}
+.fish-folio-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.fish-folio-head label{color:var(--brass)}
+#fish-waters{padding:5px 7px;border-radius:3px;border:1px solid #77877a;color:var(--paper);background:#203d42;font:13px var(--sans)}
+#fish-tally{margin:0 0 0 auto;color:var(--brass);font-size:12px}
+#fish-tow{margin:-3px 0 9px;padding-top:7px;border-top:1px solid var(--line)}
+#fish-tow b{font-weight:600;font-variant-numeric:tabular-nums}
+#fish-tow label{display:flex;align-items:center;gap:12px;margin-top:5px;font:12px var(--sans)}
+#fish-drag{flex:1;min-width:0;accent-color:#ddc495;margin:0;height:21px}
+#fish-drag-read{min-width:18px;text-align:right;color:var(--brass)}
+
 #fish-records{padding:0;list-style:none;margin:0;overflow:auto;max-height:55dvh;scrollbar-width:thin;scrollbar-color:#69867d transparent}
 #fish-records li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 10px;border-top:1px solid #91a08a4a;padding:8px 0}
 #fish-records strong{font:500 16px var(--serif);letter-spacing:.045em}
@@ -258,13 +267,17 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <symbol id="i-rose-swell" viewBox="0 0 24 24"><path d="M2 15c4 0 5-8 12-8 3 0 5 2 5 4-2-1-4-1-5 1-1 3 3 4 7 3M2 19q4-3 9 0t11 0M4 6l3-2m10 0 3 1"/></symbol>
 <symbol id="i-star-tide" viewBox="0 0 24 24"><path d="m12 2 1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5zM2 17q3-2 6 0t6 0 8 0M5 21q3-2 6 0t8 0"/></symbol>
 <symbol id="i-flying-fish" viewBox="0 0 24 24"><path d="M5 14c3-5 8-8 15-7-1 5-6 8-11 8l-5 4 1-5-3-2zM10 12l-1-7 6 3M11 15l4 2 1-4M2 22q4-2 7-1m7 0 5-2"/></symbol>
+<symbol id="i-lantern-gyre" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 18 0c-4 2-14 2-18 0zm4 2c2 3-2 4 0 7m4-7c2 3-1 4 0 8m4-8c3 3-1 5 1 7m3-8c3 3 0 4 2 6"/></symbol>
+<symbol id="i-squall-passage" viewBox="0 0 24 24"><path d="M2 9h11q3 0 3-3t-4-1m-8 7h15q4 0 3-4M4 17q3-3 6 0t6 0l5-2m-18 6 3-2m6 3 3-3"/></symbol>
+<symbol id="i-verdant-atoll" viewBox="0 0 24 24"><path d="m3 19 4-2 8-1 6 2M7 17l3-8m-8 0q3-5 8-2 4-5 9-2-5 0-7 4 5-1 7 4-5-3-9-3-4 0-7 3m9 8q4 1 8-1"/></symbol>
+<symbol id="i-polar-drift" viewBox="0 0 24 24"><path d="m2 15 6-7 3 3 4-8 7 12-8 3zm8-3 3 2 2-8m-6 5-1 4-4 1m0 4q5-2 8 0t8-1"/></symbol>
 <symbol id="i-course" viewBox="0 0 24 24"><path d="m21 3-6 18-3-9-9-3z"/></symbol>
 <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
 </defs></svg>
 <canvas id="c" aria-label="航行海景"></canvas>
 <div id="hud">
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><h1>孤帆</h1><div class="engraved" lang="en">LONE SAIL</div></div></header>
-  <nav id="actions" aria-label="航行工具"><button id="temple-look" class="hud-button" hidden>潜望海底</button><button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button><button id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）">船坞 <span class="shortcut" aria-hidden="true">B</span></button><button id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>海图 <span class="shortcut" aria-hidden="true">G</span></button><button id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button></nav>
+  <nav id="actions" aria-label="航行工具"><button id="temple-look" class="hud-button" hidden>潜望海底</button><button type="button" id="fish-view" class="hud-button" hidden><span>船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button><button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button><button id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）">船坞 <span class="shortcut" aria-hidden="true">B</span></button><button id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>海图 <span class="shortcut" aria-hidden="true">G</span></button><button id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button></nav>
   <div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><span></span></div>
   <div id="toast" role="status"></div>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
@@ -284,6 +297,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <div id="fish-load" hidden><div class="fish-gauge-label"><span>线张力</span><span id="fish-force"></span></div>
     <div class="fish-line-track" role="meter" aria-label="线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
   </div>
+  <div id="fish-tow" hidden>
+    <div class="fish-gauge-label"><span>船已拖行 <b id="fish-haul">0 米</b></span><span id="fish-heel"></span></div>
+    <label for="fish-drag"><span title="调低可让鱼带线，调高更容易收线">线轮泄力</span><input id="fish-drag" type="range" min="0" max="2" step="1" value="1" aria-label="线轮泄力"><output for="fish-drag" id="fish-drag-read">中</output></label>
+  </div>
   <div class="fish-controls">
     <div id="fish-aim" role="group" aria-label="抛投方向"><button id="fish-left" title="向左瞄准（←）" aria-label="向左瞄准">‹</button><button id="fish-right" title="向右瞄准（→）" aria-label="向右瞄准">›</button></div>
     <button type="button" id="fish-action"><span id="fish-verb"></span><kbd aria-hidden="true">空格</kbd></button>
@@ -300,7 +317,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
     <div class="fish-water-note"><strong id="fish-water-title"></strong><span id="fish-water-note"></span></div>
     <button type="button" class="hud-button" id="fish-kit-done">拿起钓竿</button>
   </div>
-  <div id="fish-folio" hidden><p id="fish-tally"></p><ul id="fish-records"></ul></div>
+  <div id="fish-folio" hidden><div class="fish-folio-head"><label for="fish-waters">渔场</label><select id="fish-waters"><option value="">全部海域</option></select><p id="fish-tally"></p></div><ul id="fish-records"></ul></div>
 </dialog>
 </div>
 <dialog id="fleet" aria-labelledby="fleet-title">
@@ -334,7 +351,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
-  <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。鱼获手记保存各鱼种的尾数和纪录。再按 <kbd>F</kbd> 收竿返航。</p>
+  <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
+  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼获手记可按海域查看。再按 <kbd>F</kbd> 收竿返航。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
@@ -496,8 +514,11 @@ float deckTransmission(vec3 rel,vec3 key,float lod){
   vec3 hit=rel+key*reach;
   return textureLod(uSkyReflection,skyProbeUV(normalize(hit)),lod).a;
 }
-float cloudLightAt(vec3 rel,vec3 sun){
-  return mix(.14,1.,deckTransmission(rel,sun,1.6));
+vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
+  vec2 vis=vec2(1.);
+  if(radiance.x>0.) vis.x=mix(.14,1.,deckTransmission(rel,sun,1.6));
+  if(radiance.y>0.) vis.y=mix(.14,1.,deckTransmission(rel,moon,1.6));
+  return vis;
 }`;
 
 const GLSL_COMMON = CLOUD_LIGHT + `
@@ -1254,14 +1275,19 @@ void main(){
 
 const BOAT_SHADOW = `
 uniform mat4 uLightVP; uniform highp sampler2DShadow uBoatShadow;
-float vesselLightAt(vec3 world){
+// One depth map follows the higher light. At the horizon its contrast fades
+// to zero before the map changes direction, leaving diffuse twilight.
+vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
+  float contrast=smoothstep(0.,.046,max(sun.y,moon.y));
+  if(contrast==0.) return vec2(1.);
   vec3 p=(uLightVP*vec4(world,1.)).xyz*.5+.5;
-  if(any(lessThanEqual(p,vec3(0.))) || any(greaterThanEqual(p,vec3(1.)))) return 1.;
+  if(any(lessThanEqual(p,vec3(0.))) || any(greaterThanEqual(p,vec3(1.)))) return vec2(1.);
   vec2 texel=1./vec2(textureSize(uBoatShadow,0));
   float vis=0.;
   for(int x=-1;x<=1;x+=2) for(int y=-1;y<=1;y+=2)
     vis+=texture(uBoatShadow,vec3(p.xy+vec2(x,y)*texel*.73,p.z-.00035));
-  return vis*.25;
+  float beam=mix(1.,vis*.25,contrast);
+  return sun.y>=moon.y ? vec2(beam,1.) : vec2(1.,beam);
 }`;
 
 /* ---------- ocean ---------- */
@@ -1703,14 +1729,20 @@ vec4 rainStrike(vec2 cell,float time,float period,uint salt){
 const FS_OCEAN = PREC + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
 in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH;
 // Relative metres retain precision as the simulation shifts its floating origin.
-uniform vec4 uSeaArea[4];
-vec4 seaRegionAt(vec2 localXZ){
-  vec4 weight;
-  for(int i=0;i<4;i++){
-    vec2 delta=localXZ-uSeaArea[i].xy;
-    weight[i]=1.-smoothstep(uSeaArea[i].z,uSeaArea[i].w,dot(delta,delta));
-  }
-  return weight;
+uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
+float basinWeight(vec2 xz,vec4 area,vec4 shape){
+  vec2 d=xz-area.xy;
+  if(dot(d,d)>area.w*1.46) return 0.;
+  vec2 p=vec2(dot(d,shape.xy),dot(d,vec2(-shape.y,shape.x))*shape.z);
+  float heading=dot(p,p)<.0001 ? 0. : atan(p.y,p.x);
+  float edge=1.+.12*sin(2.*heading+shape.w)+.07*sin(3.*heading-shape.w);
+  return 1.-smoothstep(area.z,area.w,dot(p,p)/(edge*edge));
+}
+vec4 seaRegionAt(vec2 xz){
+  vec4 w; for(int i=0;i<4;i++) w[i]=basinWeight(xz,uSeaArea[i],uSeaShape[i]); return w;
+}
+vec4 farSeaRegionAt(vec2 xz){
+  vec4 w; for(int i=0;i<4;i++) w[i]=basinWeight(xz,uFarSeaArea[i],uSeaShape[i+4]); return w;
 }
 uniform vec3 uCamPos, uWaterCol, uSSSCol, uBioCol, uLanternPos, uLanternCol;
 uniform float uDetail, uFoamTh, uFoamAmt, uStreak, uBio, uRain, uWaveH, uRough, uMirror, uWorldT;
@@ -1718,7 +1750,8 @@ uniform vec4 uTrail[40],uTrailBounds; uniform highp uvec4 uTrailFlow[10]; unifor
 uniform vec4 uIslA[6], uIslB[6], uIslC[6]; uniform float uIslN; uniform vec3 uShallow;
 uniform highp sampler2DArray uShoreSurvey;
 uniform int uSurveyLayer[6];
-uniform vec4 uSchool[4]; uniform vec4 uWhale, uHookFish; uniform vec2 uHookHeading;
+uniform vec4 uSchool[6]; uniform vec2 uSchoolAxis[6]; uniform vec4 uWhale, uHookFish, uHookHeading;
+uniform vec4 uAnglingShoal[30]; // three nearby schools, at most ten fish per school
 uniform sampler2D uSwimmerMap;
 uniform vec4 uSwimmerArea; // local XZ centre, inverse footprint, night visibility
 uniform highp sampler2D uSeaFilm;
@@ -2276,11 +2309,9 @@ void main(){
     F=mix(F,max(F,skyShare),max(glass*.97,evening*.87));
   }
   vec3 L=uSunDir;
-  bool moonlit=L.y<=.01;
-  vec3 keyDir=moonlit?uMoonDir:L;
-  float direct=cloudLightAt(vWorld-uCamPos,keyDir);
-  if(dot(bd,bd)<22500. && keyDir.y>.01) direct*=vesselLightAt(vWorld);
-  vec3 sunlight=uSunCol*(moonlit?1.:direct), moonlight=uMoonCol*(moonlit?direct:1.);
+  vec2 direct=cloudLightAt(vWorld-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  if(dot(bd,bd)<22500.) direct*=vesselLightAt(vWorld,L,uMoonDir);
+  vec3 sunlight=uSunCol*direct.x, moonlight=uMoonCol*direct.y;
   vec3 amb=uAmbTop;
   vec3 body=uWaterCol*(amb*.74+sunlight*max(dot(N,L),0.)*.29+moonlight*.15)*(1.-.6*uMirror);
   float crest=clamp(vH/(uWaveH+.05)*.6+.35,0.,1.);
@@ -2326,29 +2357,66 @@ void main(){
     body=mix(body,bed,tr); sss*=1.-tr*.74;
   }
   // fish schools: dark shifting mass + silver glints
-  float school=0.;
-  for(int i=0;i<4;i++){
+  float school=0., shoalInk=0., shoalFlash=0., shoalWake=0.;
+  for(int i=0;i<6;i++){
     vec4 S=uSchool[i]; if(S.w<.01) continue;
-    float r=length(xz-S.xy)/S.z; if(r>1.) continue;
+    vec2 delta=(xz-S.xy)/S.z;
+    if(dot(delta,delta)>2.4) continue;
+    vec2 axis=uSchoolAxis[i];
+    float r=length(vec2(dot(delta,axis),dot(delta,vec2(axis.y,-axis.x))/dot(axis,axis)));
+    if(r>1. && i<3) continue;
     float sp=smoothstep(.42,.75,pnoise((xz-S.xy)*1.7+vec2(uWorldT*.9,uWorldT*.4)+N.xz,vec2(4096.)));
     float fall=smoothstep(1.,.35,r)*S.w;
     school=max(school,fall*(.35+.65*sp));
+    if(i>=3){
+      // Read individual bodies only on the handful of near-water fragments inside a feeding ground.
+      for(int j=0;j<10;j++){
+        vec4 fish=uAnglingShoal[(i-3)*10+j];
+        float len=abs(fish.w);
+        if(len<.03)break;
+        vec2 d=vWorld.xz-fish.xy+N.xz*.032;
+        if(dot(d,d)>2.25*len*len)continue;
+        vec2 dir=vec2(sin(fish.z),cos(fish.z));
+        vec2 q=vec2(dot(d,dir),dot(d,vec2(dir.y,-dir.x)))/len;
+        float spine=.125*sqrt(max(0.,1.-4.*q.x*q.x));
+        spine*=mix(.22,1.,smoothstep(-.36,-.12,q.x));
+        float tail=.089*(1.-smoothstep(-.50,-.32,q.x));
+        float edge=abs(q.y)-max(spine,tail);
+        float bodyMask=(1.-smoothstep(-.018,.025,edge))*smoothstep(-.55,-.485,q.x)*
+                       (1.-smoothstep(.46,.51,q.x));
+        shoalInk=max(shoalInk,bodyMask);
+        // A pair of fine divergent shoulders trails each back that cuts the surface.
+        float stern=smoothstep(-1.35,-.78,q.x)*(1.-smoothstep(-.25,.22,q.x));
+        float ridge=abs(abs(q.y)-(.13+.21*max(-q.x,0.)));
+        float ripple=(1.-smoothstep(.024,.082,ridge))*stern;
+        shoalWake=max(shoalWake,ripple*(fish.w>0.?.9:.28));
+        shoalFlash=max(shoalFlash,bodyMask*float(fish.w>0.)*smoothstep(-.06,.10,q.y));
+      }
+    }
   }
   body*=1.-.6*school;
+  body*=1.-.60*shoalInk;
+  body+=shoalFlash*(amb*.25+sunlight*.085+uBio*uBioCol*.14);
   // Follow the hooked animal through the surface between breaches.
   if(uHookFish.w>0. && distance(vWorld.xz,uHookFish.xz)<uHookFish.w+1.5){
     float depth=vWorld.y-uHookFish.y;
     vec2 delta=vWorld.xz-uHookFish.xz+N.xz*clamp(depth,0.,1.)*.24;
     vec2 side=vec2(uHookHeading.y,-uHookHeading.x);
-    vec2 q=vec2(dot(delta,uHookHeading),dot(delta,side))/uHookFish.w;
+    vec2 q=vec2(dot(delta,uHookHeading.xy),dot(delta,side))/uHookFish.w;
     q.y+=.07*sin(uWorldT*9.+q.x*6.)*smoothstep(.05,.47,-q.x);
     float along=(q.x-.05)/.44;
-    float girth=.118*sqrt(max(0.,1.-along*along));
+    float girth=uHookHeading.z*sqrt(max(0.,1.-along*along));
+    if(uHookHeading.w>0.)girth*=mix(1.,.14,smoothstep(.20,.34,q.x));
     float tail=.09*(1.-smoothstep(-.51,-.32,q.x))*smoothstep(-.55,-.49,q.x);
     float inside=(1.-smoothstep(0.,.026,abs(q.y)-max(girth,tail)))*
       smoothstep(-.56,-.49,q.x)*(1.-smoothstep(.45,.50,q.x));
     float shadow=inside*exp(-max(depth,0.)*1.25)*smoothstep(-.07,.09,depth);
     body*=1.-shadow*.82; sss*=1.-shadow*.69;
+    float breaking=1.-smoothstep(.07,.30,abs(depth)/uHookFish.w);
+    float seam=abs(abs(q.y)-girth-.013*sin(22.*q.x+uWorldT*2.2));
+    float chop=smoothstep(.40,.65,texture(uSeaFilm,fract(vWorld.xz*1.45)).r);
+    foam=max(foam,breaking*(1.-smoothstep(.003,.016,seam))*smoothstep(-.48,-.25,q.x)*
+      (1.-smoothstep(.25,.46,q.x))*chop*.32);
   }
   // whale shadow beneath the surface
   float whale=0.;
@@ -2383,6 +2451,10 @@ void main(){
     }
   }
   vec3 col=mix(body+sss,refl,F);
+  // The submerged sides remain tinted by the water. Rising backs interrupt the reflected sky.
+  col*=1.-shoalInk*(.33+.22*F);
+  col+=shoalFlash*(amb*.34+sunlight*.20);
+  col=mix(col,col*.44+(amb*.61+sunlight*.24),shoalWake*.72);
   // The rising face receives a wider slice of sky than the sheltered trough.
   // Let coherent swell shape this illumination before adding sharp sun glints.
   float exposure=smoothstep(-.24,.26,.36*dot(swellNormal.xz,sunBearing)
@@ -2417,21 +2489,22 @@ void main(){
   float a2=sunRough*sunRough;
   vec3 H=normalize(L+V); float NH=clamp(dot(N,H),0.,1.);
   float denom=(1.-NH*NH)+a2*NH*NH;
-  if(resolvedWind>.001 && L.y>.015){
+  float sunlitWind=resolvedWind*smoothstep(0.,.035,L.y);
+  if(sunlitWind>.001){
     // The unresolved slope distribution is wider along the wind. Stretch
     // one GGX axis and compress the other by the same factor to retain energy.
     vec3 wind3=vec3(uWindDir.x,0.,uWindDir.y);
     vec3 along=wind3-N*dot(wind3,N);
     float hx=dot(H,along)*inversesqrt(max(.001,dot(along,along)));
     float cross2=max(0.,1.-NH*NH-hx*hx);
-    float stretch=1.+resolvedWind*(.32+.64*packetCover)*(.65+.35*windFace);
+    float stretch=1.+sunlitWind*(.32+.64*packetCover)*(.65+.35*windFace);
     float s2=stretch*stretch;
     denom=hx*hx/s2+cross2*s2+a2*NH*NH;
   }
   float D=a2/(3.14159*max(denom*denom,1.e-8));
   float Fh=.02+.98*pow(1.-max(dot(H,V),0.),5.);
   col+=sunlight*(1.-cover)*D*Fh*.14*smoothstep(-.02,.06,L.y)*smoothstep(-.04,.09,dot(N,L))*(1.-foam);
-  if(uMoonCol.r>.0001){
+  if(uMoonCol.r>0.){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
     vec3 halfMoon=normalize(V+uMoonDir);
@@ -4134,7 +4207,7 @@ void main(){
   if((vM>.5&&vM<1.5 && uRigKind!=5.) || vM==14.) N=normalize(cross(dFdx(vW),dFdy(vW)));
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
-  float vaultShade=0., vaultSun=1.;
+  float vaultShade=0.; vec2 vaultLight=vec2(1.);
   vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0.; vec3 emit=vec3(0.);
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
@@ -4548,9 +4621,9 @@ void main(){
       // A low sun can enter along the axis from either end of the vault.
       alb=vec3(.56,.53,.426)*vC.r;
       vaultShade=vC.g;
-      vec3 key=uSunDir.y>.01?uSunDir:uMoonDir;
-      float fromMouth=dot(key.xz,vec2(.470626,.882333))*vC.b;
-      vaultSun=mix(1.,smoothstep(.03,.74,fromMouth-.8*key.y),vaultShade);
+      vec2 axis=vec2(.470626,.882333)*vC.b;
+      vec2 mouth=vec2(dot(uSunDir.xz,axis),dot(uMoonDir.xz,axis))-.8*vec2(uSunDir.y,uMoonDir.y);
+      vaultLight=mix(vec2(1.),smoothstep(.03,.74,mouth),vaultShade);
     }
     float relief=.17*erosion+.09*chip;
     if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,alb);
@@ -4587,12 +4660,9 @@ void main(){
   float ndl=max(dot(N,L),0.);
   vec3 hemi=mix(uAmbBot,uAmbTop,N.y*.5+.5);
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
-  bool moonlit=L.y<=.01;
-  vec3 keyDir=moonlit?uMoonDir:L;
-  float clouds=cloudLightAt(vW-uCamPos,keyDir);
-  float direct=keyDir.y>.01?clouds*vesselLightAt(vW):clouds;
-  vec3 sunlight=uSunCol*(moonlit?1.:direct), moonlight=uMoonCol*(moonlit?direct:1.);
-  sunlight*=vaultSun; moonlight*=vaultSun;
+  vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  vec2 direct=clouds*vesselLightAt(vW,L,uMoonDir);
+  vec3 sunlight=uSunCol*direct.x*vaultLight.x, moonlight=uMoonCol*direct.y*vaultLight.y;
   // Sunlight is an irradiance; dark dyed flax and cured palm scatter only
   // part of it back from the fibres. Keep skylight lifting the shaded folds.
   float dye=cloth?smoothstep(.12,.45,(uCanvasColor.r-uCanvasColor.b)/max(.035,uCanvasColor.r)):0.;
@@ -4604,9 +4674,14 @@ void main(){
   lit+=uLanternCol*lamp*(1.38*max(dot(N,lv),0.)+.13);
   vec3 col=alb*lit;
   col+=uLanternCol*lamp*.50*specK*pow(max(dot(N,normalize(V+lv)),0.),gloss);
-  vec3 backlight=(moonlit?uMoonCol:uSunCol)*mix(direct,clouds,.24);
-  if(cloth) backlight*=mix(vec3(1.),mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47),dye);
-  col+=alb*backlight*max(dot(-N,keyDir),0.)*trans*pow(max(dot(-V,keyDir),0.)*.5+.5,2.);
+  if(trans>0.){
+    vec2 incidence=max(vec2(dot(-N,L),dot(-N,uMoonDir)),0.);
+    vec2 forward=.5+.5*max(vec2(dot(-V,L),dot(-V,uMoonDir)),0.);
+    vec2 through=mix(direct,clouds,.24)*incidence*forward*forward;
+    vec3 backlight=uSunCol*through.x+uMoonCol*through.y;
+    if(cloth) backlight*=mix(vec3(1.),mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47),dye);
+    col+=alb*backlight*trans;
+  }
   vec3 H=normalize(L+V);
   col+=sunlight*pow(max(dot(N,H),0.),gloss)*specK*ndl;
   vec3 Hm=normalize(uMoonDir+V); col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK;
@@ -4668,9 +4743,8 @@ void main(){
   float arc=clamp(d/max(r,.5),-.98,.98);
   vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
   vec3 light=mix(uAmbBot,uAmbTop,.5+.5*normal.y);
-  vec3 key=uSunDir.y>.01?uSunDir:uMoonDir;
-  float direct=cloudLightAt(vWorld-uCamPos,key)*vesselLightAt(vWorld);
-  light+=direct*(uSunCol*max(dot(normal,uSunDir),0.)+uMoonCol*max(dot(normal,uMoonDir),0.));
+  vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
+  light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
   vec3 lamp=uLanternPos-vWorld;
   light+=vec3(1.,.60,.26)*uLanternOn*.5*max(dot(normal,normalize(lamp)),0.)/(1.+1.5*dot(lamp,lamp));
   // A three-strand lay appears only while the projected fibres are resolved.
@@ -5154,7 +5228,7 @@ void main(){
 const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
-uniform vec3 uEye,uForward,uLight,uShade,uLit;
+uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind,uMist;
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
@@ -5175,17 +5249,24 @@ void main(){
   float a=(bottom-uEye.y)*invY,b=(ceiling-uEye.y)*invY;
   float begin=max(0.,min(a,b)), end=min(dist,max(a,b));
   if(end<=begin){o=vec4(0.);return;}
-  vec3 toward=normalize(uLight+vec3(0,.15,0));
-  float backlight=pow(max(dot(ray,toward),0.),2.6);
-  // Three stations span the same cloud shadows falling on the water. Only
-  // the low-frequency illumination is interpolated; extinction still follows every wisp.
-  vec3 cloudLight=vec3(deckTransmission(ray*begin,uLight,2.3),
-                       deckTransmission(ray*mix(begin,end,.5),uLight,2.3),
-                       deckTransmission(ray*end,uLight,2.3));
+  // The two horizons exchange light gradually while the mist retains its shape.
+  float day=smoothstep(-.13,-.016,uSunDir.y);
+  float backlight=0.; vec3 cloudLight=vec3(0.), scatterDir=vec3(0.);
+  for(int i=0;i<2;i++){
+    float weight=i==0?day:1.-day;
+    if(weight<=0.) continue;
+    vec3 key=i==0?uSunDir:uMoonDir;
+    vec3 toward=normalize(key+vec3(0,.15,0));
+    scatterDir+=weight*toward;
+    backlight+=weight*pow(max(dot(ray,toward),0.),2.6);
+    cloudLight+=weight*vec3(deckTransmission(ray*begin,key,2.3),
+                            deckTransmission(ray*mix(begin,end,.5),key,2.3),
+                            deckTransmission(ray*end,key,2.3));
+  }
   // Diffuse forward scatter receives the broad sky behind the banks, even under an opaque deck.
   vec3 skyFill=textureLod(uSkyReflection,skyProbeUV(normalize(vec3(ray.x,.32+.32*max(ray.y,0.),ray.z))),3.6).rgb;
   vec3 skyRim=min(skyFill*1.15,uLit*1.90);
-  float pinePhase=uPineMist.z>.001 ? pow(max(dot(ray,uLight),0.),12.) : 0.;
+  float pinePhase=uPineMist.z>.001 ? pow(max(dot(ray,uSunDir),0.),12.) : 0.;
   // Integrate front to back through stretched shallow streamers and higher, billowing banks.
   // Distances are denser at the eye. Tiny details lose contrast over long integration steps.
   vec3 waveOrigin=vec3(uSwell0.z*dot(uSwell0.xy,uEye.xz),uSwell1.z*dot(uSwell1.xy,uEye.xz),
@@ -5336,7 +5417,7 @@ void main(){
     vec3 radiance=mix(uShade,uLit,rim);
     radiance=mix(radiance,uLit*(1.+edge*.60),smoothstep(.045,.46,vapour)*.84);
     if(scud>.01){
-      vec4 upwind=texture(uNoise,cellUV+vec3(toward.x/128.,toward.z/192.,max(.35,toward.y)/50.)*6.);
+      vec4 upwind=texture(uNoise,cellUV+vec3(scatterDir.x/128.,scatterDir.z/192.,max(.35,scatterDir.y)/50.)*6.);
       float exposed=clamp(.56+(cells.b-upwind.b)*1.6+.40*(curl-.45)+backlight*.25,0.,1.);
       radiance=mix(radiance,mix(uShade*.85,uLit*1.23,exposed),smoothstep(.02,.65,scud));
     }
@@ -5537,7 +5618,7 @@ void main(){
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
   vec2 q=uv*vec2(.34,.09);
@@ -5624,6 +5705,18 @@ void main(){
     sand*=.75+.55*crust;
     alb=mix(sand,mix(litter,granite,outcrop)*(.61+.89*crust),smoothstep(.45,2.15,vH+.52*n1));
   }
+  if(uWorldCoast>.5){
+    if(uWorldCoast<1.5){
+      float shelf=smoothstep(.7,4.6,vH+.9*n1);
+      vec3 talus=mix(vec3(.08,.15,.14),vec3(.34,.38,.28),n1*.67+n2*.33);
+      vec3 canopy=mix(vec3(.027,.093,.042),vec3(.16,.30,.061),n3*.55+n1*.45);
+      alb=mix(mix(vec3(.67,.60,.39),talus,smoothstep(.11,.37,slope)),mix(canopy,talus,smoothstep(.20,.64,slope)),shelf);
+    }else{
+      float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
+      vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
+      alb=mix(ice,vec3(.81,.89,.92)*(.89+.11*n2),snow); veg=0.;
+    }
+  }
   if(uSilt>.5){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
@@ -5633,9 +5726,8 @@ void main(){
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
   float ndl=max(dot(N,uSunDir),0.);
-  bool moonlit=uSunDir.y<=.01;
-  float clouds=cloudLightAt(vW-uCamPos,moonlit?uMoonDir:uSunDir);
-  vec3 sunlight=uSunCol*(moonlit?1.:clouds), moonlight=uMoonCol*(moonlit?clouds:1.);
+  vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  vec3 sunlight=uSunCol*clouds.x, moonlight=uMoonCol*clouds.y;
   vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+mix(uAmbBot,uAmbTop,N.y*.5+.5)*.9;
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
@@ -5851,6 +5943,18 @@ const Sky = {
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
+    // Outside the home archipelago, a low polar sun grazes the swells even
+    // at noon. Use a fixed northern spring declination for this voyage.
+    const latitude=Globe.latitude(Weather.absZ());
+    const highLat=smooth(.18,.61,Math.abs(latitude));
+    if(highLat>0){
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const meridian=Math.cos(dec)*Math.cos(hourAngle);
+      const solar=[Math.cos(dec)*Math.sin(hourAngle),
+        Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
+        Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*meridian];
+      this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
+    }
     const s = this.sunDir[1];
     let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
@@ -5868,7 +5972,7 @@ const Sky = {
     const overhead = .65*smooth(-.17,.10,s)+.35*smooth(.02,.54,s);
     this.cloudIllumination = .009 + .96*overhead;
     this.cloudBase = 1250 - 360 * ov - 480 * wet;
-    const bankRange=Math.hypot(Weather.absX()-sleeperBank.x,Weather.absZ()-sleeperBank.z);
+    const bankRange=Math.hypot(Globe.dx(Weather.absX()-sleeperBank.x),Weather.absZ()-sleeperBank.z);
     // A non-convective marine layer scatters skylight from every bearing.
     // Reserve the deep local shelf for the actual fog bank at the offshore ruins.
     const marineLayer=smooth(.38,.91,W.fogA)*(1-smooth(.08,.43,W.storm));
@@ -5877,7 +5981,7 @@ const Sky = {
     this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
     // Long optical paths separate the cool upper sky from the warm marine
     // horizon. Evening aerosol carries more red light into the antisolar sky.
-    const pineDistance=Math.hypot(Weather.absX()-pineIsland.x,Weather.absZ()-pineIsland.z);
+    const pineDistance=Math.hypot(Globe.dx(Weather.absX()-pineIsland.x),Weather.absZ()-pineIsland.z);
     const dawn=hour<12;
     this.pineDawn=dawn ? smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
       (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance)) : 0;
@@ -5947,8 +6051,9 @@ const Sky = {
     // anti-solar horizon: cooler, pink-violet near sunset (belt of Venus), same as horizon at midday
     const low = smooth(0.35, 0.0, Math.abs(s)) * (1 - ov) * (1-this.bankCloud);
     const lum = hor[0] * 0.3 + hor[1] * 0.55 + hor[2] * 0.15;
-    const cool = s > -0.06 ? [lum * 0.78 + zen[0] * 0.6, lum * 0.62 + zen[1] * 0.6, lum * 0.82 + zen[2] * 0.8] : [lum * 0.55 + zen[0], lum * 0.55 + zen[1], lum * 0.7 + zen[2]];
-    this.horAnti = mix3(hor, cool, low);
+    const nightHaze = [lum * .55 + zen[0], lum * .55 + zen[1], lum * .70 + zen[2]];
+    const twilightHaze = [lum * .78 + zen[0] * .6, lum * .62 + zen[1] * .6, lum * .82 + zen[2] * .8];
+    this.horAnti = mix3(hor, mix3(nightHaze, twilightHaze, smooth(-.095, -.025, s)), low);
     if (twilight>0) {
       const anti=mix3(zen,hor,dawn ? .33 : .52);
       this.horAnti=mix3(this.horAnti,anti,twilight*.87);
@@ -9047,7 +9152,19 @@ const SEED = 7;
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
-  air(x, z) {
+  // Blend the two adjacent images near the date line. Weather can drift
+  // through that meridian without revealing a change of noise seed.
+  periodic(x,z,t,sampler){
+    const local=Globe.dx(x-DEPARTURE.x), center=DEPARTURE.x+local;
+    const first=sampler(center,z,t), blend=.5*smooth(.42,.50,Math.abs(local)/Globe.width);
+    if(blend>0){
+      const other=sampler(center-Math.sign(local)*Globe.width,z,t);
+      for(const k of Object.keys(first)) first[k]=lerp(first[k],other[k],blend);
+    }
+    return first;
+  },
+  air(x,z){return this.periodic(x,z,0,this.airBand);},
+  airBand(x, z) {
     const bend = fbmJ(x / 14500, z / 14500, SEED + 2, 3);
     const phase = ((x - DEPARTURE.x) * .48 + (z - DEPARTURE.z) * .88) / 8500 + .46 + .32 * (bend - .5);
     const edge = Math.abs(phase - Math.round(phase));
@@ -9059,10 +9176,14 @@ const Field = {
     return { cover, storm };
   },
   sample(wx, wz, t) {
-    const d = this.drift(t), air = this.air(wx - d[0], wz - d[1]);
+    const drift=this.drift(t);
+    return {...this.air(wx-drift[0],wz-drift[1]),...this.periodic(wx,wz,t,this.waterFields)};
+  },
+  waterFields(wx,wz,t){
+    const d=Field.drift(t), latitude=Math.abs(Globe.latitude(wz));
+    const current=smooth(.32,.68,fbmJ(wx/24000,wz/24000,SEED+1,3));
     return {
-      ...air,
-      warm: smooth(0.32, 0.68, fbmJ(wx / 24000, wz / 24000, SEED + 1, 3)),
+      warm: .68*(1-smooth(.16,.86,latitude))+.32*current,
       fog: smooth(0.58, 0.74, fbmJ((wx - d[0] * 0.5) / 4200, (wz - d[1] * 0.5) / 4200, SEED + 5, 3)),
       calm: smooth(0.6, 0.74, fbmJ(wx / 4600, wz / 4600, SEED + 6, 3)),
       cirr: fbmJ(wx / 7000 + t / 4000, wz / 7000, SEED + 7, 2),
@@ -9117,7 +9238,7 @@ const Weather = {
     local.bio=lerp(local.bio,1,tide);
     local.swellN=lerp(local.swellN,.70,sunset*fair);
     for (const bank of elderBanks) {
-      const range=Math.hypot(x-bank.x,z-bank.z);
+      const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
       if (range<1190) {
         const front=.58+.42*Math.cos(S.wt*.013+bank.phase);
         this.natural.fog=Math.max(this.natural.fog,front*(1-smooth(360,1190,range)));
@@ -9208,6 +9329,7 @@ const Weather = {
     return o;
   },
   init(preset) {
+    this.lastSolarX=this.absX();
     if (preset) {
       this.setOverride(OVR.indexOf(preset));
       Object.assign(this.preview, preset.f, {amount:1});
@@ -9228,11 +9350,13 @@ const Weather = {
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
+    const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
+    this.lastSolarX=solarX;
     if (this.hourTgt !== null) {
       let d = this.hourTgt - this.hour; if (d < 0) d += 24;
       const step = this.hourRate * dt;
       if (d <= step || d > 23.9) { this.hour = this.hourTgt; this.hourTgt = null; } else this.hour += step;
-    } else if (!this.paused) this.hour += this.timeFlow * dt;
+    } else if (!this.paused) this.hour += this.timeFlow * dt+longitudeHours;
     this.hour = (this.hour + 24) % 24;
     // musical mood from the conditions
     const c = this.cur, sy = Sky.sunDir[1];
@@ -9357,38 +9481,76 @@ function islHeightJ(I, lx, lz) {
 }
 // The charted group lies in the warm, open water used for departure.
 const DEPARTURE = { x: -275712, z: 54016 };
-function chartedSea(id, name, dx, dz, inner, radius, description, sailing) {
-  return {id, name, kind:'sea', x:DEPARTURE.x+dx, z:DEPARTURE.z+dz, inner, R:radius, description, sailing};
+// The navigation chart is an equidistant cylinder at game scale. The
+// simulation keeps continuous metres on deck; chart longitudes repeat.
+const Globe = {
+  width:76800, pole:19200,
+  dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
+  xNear(x,reference){return reference+this.dx(x-reference);},
+  latitude(z){return clamp((z-DEPARTURE.z)/this.pole,-1,1);}
+};
+function chartedSea(id,name,dx,dz,inner,radius,aspect,angle,phase,description,sailing){
+  return {id,name,kind:'sea',x:DEPARTURE.x+dx,z:DEPARTURE.z+dz,inner,R:radius,aspect,angle,phase,
+    cos:Math.cos(angle),sin:Math.sin(angle),description,sailing};
 }
-// These four open-water areas share the chart and the simulation's world coordinates.
-// A suggested starting time belongs to the chart departure only. Sailing across a boundary keeps the ship's clock.
+// Each shoal, front or gyre has its own extent across and along the current.
+// The two harmonics below describe the same boundary on the chart and on the water.
 const SeaRegions = {
-  places: [
-    chartedSea('cloud-mirror','云镜海',-880,590,245,560,'晨光最清。风纹渐息，白云倒映在缓缓起伏的蓝水里。',
-      {hour:8.15, course:270, orbit:23, distance:16, pitch:.115, frameX:-.23, speed:1.6}),
-    chartedSea('rose-swell','晚霞海',-1770,1380,340,750,'日落前后，长涌迎着西面的金光，背光的水面泛起紫色。',
-      {hour:17.74, course:255, orbit:28, distance:16, pitch:.12, frameX:.27, speed:2.7}),
-    chartedSea('star-tide','星潮海',-1190,2450,350,780,'入夜后，鱼群转向时在船边划出蓝色弧线，船尾也会留下一段亮潮。',
-      {hour:.80, course:76, orbit:50, distance:11, pitch:.15, frameX:.15, speed:3.4}),
-    chartedSea('flying-fish','飞鱼海',20,2800,330,760,'日光下的暖流呈孔雀蓝。飞鱼贴着船舷滑翔，入水后留下串串涟漪。',
-      {hour:14.40, course:92, orbit:35, distance:13, pitch:.13, frameX:.18, speed:3.0}),
+  places:[
+    chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'背风岸围出静水。清晨看云影，起风后镜面会碎成细纹。',
+      {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
+    chartedSea('rose-swell','晚霞海',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
+      {hour:17.74,course:255,orbit:28,distance:16,pitch:.12,frameX:.27,speed:2.7}),
+    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'上涌的深水滋养浮游生物。晴夜有星河倒影，鳐群翻身和船尾扰动会唤起蓝光。',
+      {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
+    chartedSea('flying-fish','飞鱼海',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
+      {hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
+    chartedSea('lantern-gyre','灯水母海',15200,-7300,1600,4700,.78,-.55,1.83,'深海暖涡把浮游生物聚在一起。入夜可近看透明水母，有时鲸会在磷光间跃出。',
+      {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
+    chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'外洋长涌挤入岬角之间，西风送来间歇雨墙。驶出风口，长浪还会相伴一程。',
+      {hour:14.20,course:249,orbit:29,distance:15,pitch:.065,frameX:.19,speed:2.7}),
+    chartedSea('verdant-atoll','绿藻浮岛海',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
+      {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
+    chartedSea('polar-drift','冰蓝寒流海',29200,14000,2150,6300,.50,.14,.72,'极岸外的冷流携来薄冰。冰间水道呈钢蓝色，海雾沿低处铺开。',
+      {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1})
   ],
-  weights:new Float32Array(4), bounds:new Float32Array(16),
+  weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
+  edge(a,theta){return 1+.12*Math.sin(2*theta+a.phase)+.07*Math.sin(3*theta-a.phase);},
+  metric(a,x,z){
+    const dx=Globe.dx(x-a.x), dz=z-a.z;
+    const along=a.cos*dx+a.sin*dz, across=(-a.sin*dx+a.cos*dz)/a.aspect;
+    return Math.hypot(along,across)/this.edge(a,Math.atan2(across,along));
+  },
+  rim(a,theta){
+    const radius=a.R*this.edge(a,theta), along=radius*Math.cos(theta), across=radius*a.aspect*Math.sin(theta);
+    return {x:a.x+along*a.cos-across*a.sin,z:a.z+along*a.sin+across*a.cos};
+  },
+  at(x,z){
+    let nearest=null,ratio=1;
+    for(const a of this.places){
+      const r=this.metric(a,x,z)/a.R;
+      if(r<ratio){nearest=a;ratio=r;}
+    }
+    return nearest;
+  },
   sample(x,z){
-    for(let i=0;i<this.places.length;i++){
-      const a=this.places[i], dx=x-a.x, dz=z-a.z;
-      this.weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,dx*dx+dz*dz);
+    for(const [i,a] of this.places.entries()){
+      const m=this.metric(a,x,z);
+      this.weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,m*m);
     }
   },
   relativeBounds(){
-    for(let i=0;i<this.places.length;i++){
-      const a=this.places[i], k=i*4;
-      this.bounds[k]=a.x-Waves.originX; this.bounds[k+1]=a.z-Waves.originZ;
-      this.bounds[k+2]=a.inner*a.inner; this.bounds[k+3]=a.R*a.R;
+    for(const [i,a] of this.places.entries()){
+      this.bounds[i*4]=Globe.dx(a.x-Waves.originX);this.bounds[i*4+1]=a.z-Waves.originZ;
     }
-    return this.bounds;
   }
 };
+for(const [i,a] of SeaRegions.places.entries()){
+  SeaRegions.bounds.set([0,0,a.inner*a.inner,a.R*a.R],i*4);
+  SeaRegions.shapes.set([a.cos,a.sin,1/a.aspect,a.phase],i*4);
+}
+const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
+const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
 function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrainSeeds) {
   const r = mulberry32(seed);
   return {
@@ -9401,8 +9563,63 @@ function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrai
     light: null,
   };
 }
+// Parts overlap at headlands and polar capes. Each part has the same actual
+// coastline in the chart, the terrain mesh, the keel survey and the breakers.
+function buildWorldLand() {
+  const parts=[];
+  function group(id,name,description,kind,rows) {
+    rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
+      const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
+      I.landGroup=id; I.labelLand=index===0;
+      if(amp) I.a=amp;
+      I.iceCap=kind==='ice'; I.grove=kind==='grove';
+      I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
+      parts.push(I);
+    });
+  }
+  group('west-fells','沉铜大陆','铜色断崖自西向东分岔，海船沿岬底的深水折向南湾。','continent',[
+    [-32600,-8300,5100,540,1,8121,[.31,.16,.095,.045]],[-35400,-10700,3700,395,0,8127],
+    [-29100,-6480,3150,390,1,8131],[-27400,-7100,1600,210,1,8136],[-36400,-6850,1700,141,0,8139]]);
+  group('north-reach','白脊大陆','花岗岩山脊向北伸进极岸，西岸由海峡割开。','continent',[
+    [-13200,12400,3890,675,0,9112,[.34,.14,.065,.048]],[-15900,13900,3410,475,1,9122],
+    [-11200,15150,3960,590,0,9129],[-17360,11800,1350,260,1,9132]]);
+  group('red-coast','赤湾大陆','红褐色海台围成背风的长湾，南面通向极地航道。','continent',[
+    [4700,-12700,4420,490,1,7130,[.33,.17,.09,.045]],[8500,-12600,3300,390,0,7132],
+    [10900,-14350,2660,305,1,7138],[360,-12200,1590,150,1,7142]]);
+  group('east-cape','千岬大陆','深湾和背风列岛从东端一直延至零经航道。','continent',[
+    [33800,2850,4030,590,0,6550,[.30,.13,.09,.05]],[36000,400,3420,420,1,6558],
+    [37700,-1850,2710,253,0,6561],[-37100,-2470,1700,160,1,6564]]);
+  group('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
+    [-25700,2100,740,187,0,5212],[-24600,2900,490,140,3,5217],[-23700,3660,345,67,1,5221],
+    [-22350,4100,410,84,3,5224],[-21200,4380,260,53,1,5228]]);
+  group('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
+    [23400,-11800,790,163,0,3913],[24800,-11100,470,90,1,3915],[26500,-9890,325,66,2,3919],
+    [27220,-9330,225,58,3,3922]]);
+  group('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
+    [19595,5320,173,30,1,7242,[.25,.14,.10,.055]],[19870,5530,125,22,1,7247],
+    [20122,5450,99,19,2,7251],[20315,5240,88,16,1,7257],[19380,5110,107,17,1,7260],
+    [19312,4930,61,12,2,7264]]);
+  for(const side of [-1,1]){
+    const rows=[];
+    for(let i=0;i<16;i++){
+      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(x-29200)<6400;
+      const z=side*(Globe.pole+1530+410*Math.sin(i*1.71+side));
+      const r=polarBay?4220:4750+410*Math.sin(i*1.37);
+      rows.push([x,z,r,180+105*(1+Math.sin(i*2.58+side)),i%3===0?0:1,13102+i+(side+1)*119,
+        [.115,.076,.040,.023]]);
+    }
+    group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
+      '连续的极地陆架升出水面，冰岬间有避风湾，陆架本身无法穿越。','ice',rows);
+  }
+  return parts;
+}
+function worldCellX(i) {
+  const n=Globe.width/ISL_CELL, first=Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5);
+  return first+((i-first)%n+n)%n;
+}
 const Islands = {
   cache: new Map(), active: [], timer: 0, found: new Set(),
+  worldLand:buildWorldLand(), chartCells:null, images:new WeakMap(),
   landmarks: [
     chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -238, 148, 1, 70, 24, 16),
     chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 290, 520, 2, 63, 4.8, 31),
@@ -9412,9 +9629,19 @@ const Islands = {
     chartedIsland('dagon', '达贡碑礁', '旧海图记作碑礁。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
   ],
   gen(ci, cj) {
+    ci=worldCellX(ci);
     const key = ci + ',' + cj; if (this.cache.has(key)) return this.cache.get(key);
     const r = mulberry32((Math.imul(ci, 73856093) ^ Math.imul(cj, 19349663) ^ 0x5bd1e995) >>> 0);
     const cxw = (ci + 0.5) * ISL_CELL, czw = (cj + 0.5) * ISL_CELL;
+    const east=Globe.dx(cxw-DEPARTURE.x), north=czw-DEPARTURE.z;
+    // A transoceanic belt, the southwest basin and the northern open fetch
+    // have no generated shoals. The old home waters keep their surveyed seed.
+    if(Math.abs(north)>Globe.pole-900 ||
+      ((east+16500)/9400)**2+((north+6700)/3900)**2<1 ||
+      ((east-12500)/5600)**2+((north-10300)/3700)**2<1 ||
+      Math.abs(east)>11500 && Math.abs(north+1350-640*Math.sin(east/Globe.width*TAU))<850){
+      this.cache.set(key,null); return null;
+    }
     const F = Field.sample(cxw, czw, 0);
     let I = null;
     if (r() < 0.02 + 0.3 * F.archi) {
@@ -9432,38 +9659,93 @@ const Islands = {
         p: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], s: [r() * TAU, r() * TAU, r() * TAU, r() * TAU],
         light: null,
       };
+      const padded=I.R*1.5+180;
+      const conflict=this.worldLand.some(land=>Math.hypot(Globe.dx(land.x-I.x),land.z-I.z)<land.R*1.44+padded) ||
+        SeaRegions.places.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
+      if(conflict){ this.cache.set(key,null); return null; }
       if ((type === 1 && r() < 0.6) || (type === 3 && r() < 0.25)) {
         let best = null;
         for (let k = 0; k < 24; k++) { const th = k / 24 * TAU; const rr = R * islShapeJ(I, th) * 0.86; const lx = Math.cos(th) * rr, lz = Math.sin(th) * rr; const h = islHeightJ(I, lx, lz); if (!best || h > best.h) best = { lx, lz, h }; }
         if (best.h > 8) I.light = { lx: best.lx, lz: best.lz, h: best.h - 0.5, ph: r() * 10 };
       }
     }
-    this.cache.set(key, I); if (this.cache.size > 4000) this.cache.clear();
+    this.cache.set(key,I);
     return I;
+  },
+  // Cache one nearest longitudinal image per survey. Active land carries
+  // ordinary local coordinates for the renderer, breakers, wildlife and keel.
+  imageNear(I,x) {
+    const nearest=Globe.xNear(I.x,x);
+    if(Math.abs(nearest-I.x)<.01) return I;
+    let image=this.images.get(I);
+    if(!image || Math.abs(image.x-nearest)>.01){
+      image=Object.create(I); image.x=nearest; this.images.set(I,image);
+    }
+    return image;
+  },
+  prepareChart() {
+    if(this.chartCells) return;
+    const cells=new Map(), sites=[...this.worldLand,...this.landmarks,...outerSkerries];
+    const first=worldCellX(Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5));
+    const south=Math.floor((DEPARTURE.z-Globe.pole)/ISL_CELL),north=Math.floor((DEPARTURE.z+Globe.pole)/ISL_CELL);
+    for(let i=first;i<first+Globe.width/ISL_CELL;i++) for(let j=south;j<=north;j++){
+      const generated=this.gen(i,j); if(generated) sites.push(generated);
+    }
+    for(const site of sites){
+      const reach=site.R*1.64+25;
+      for(let i=Math.floor((site.x-reach)/ISL_CELL);i<=Math.floor((site.x+reach)/ISL_CELL);i++){
+        for(let j=Math.floor((site.z-reach)/ISL_CELL);j<=Math.floor((site.z+reach)/ISL_CELL);j++){
+          const key=worldCellX(i)+','+j;
+          if(!cells.has(key)) cells.set(key,[]);
+          cells.get(key).push(site);
+        }
+      }
+    }
+    this.chartCells=cells;
+    this.allSites=sites;
+  },
+  chartDepth(x,z) {
+    this.prepareChart();
+    const key=worldCellX(Math.floor(x/ISL_CELL))+','+Math.floor(z/ISL_CELL);
+    let h=-999;
+    for(const I of this.chartCells.get(key)||[]){
+      const dx=Globe.dx(x-I.x),dz=z-I.z;
+      if(dx*dx+dz*dz<(I.R*1.64+25)**2) h=Math.max(h,islHeightJ(I,dx,dz));
+    }
+    return Math.abs(z-DEPARTURE.z)>Globe.pole ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
     const ax = Weather.absX(), az = Weather.absZ(), RAD = 26000;
     const c0 = Math.floor((ax - RAD) / ISL_CELL), c1 = Math.floor((ax + RAD) / ISL_CELL), r0 = Math.floor((az - RAD) / ISL_CELL), r1 = Math.floor((az + RAD) / ISL_CELL);
-    const out = this.landmarks.concat(outerSkerries).filter(I => Math.hypot(I.x - ax, I.z - az) < RAD + I.R);
-    for (let i = c0; i <= c1; i++) for (let j = r0; j <= r1; j++) { const I = this.gen(i, j); if (I && Math.hypot(I.x - ax, I.z - az) < RAD + I.R) out.push(I); }
+    const out=[];
+    const include=I=>{
+      if(Math.hypot(Globe.dx(I.x-ax),I.z-az)<RAD+I.R*1.65) out.push(this.imageNear(I,ax));
+    };
+    for(const I of this.landmarks) include(I);
+    for(const I of outerSkerries) include(I);
+    for(const I of this.worldLand) include(I);
+    for(let i=c0;i<=c1;i++) for(let j=r0;j<=r1;j++){ const I=this.gen(i,j); if(I) include(I); }
     this.active = out;
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && underway) UI.toast('抵近' + I.name);
+      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name);
     }
   },
   // local (rebased) coordinates
   heightAt(lx, lz) {
-    const ax = lx + Waves.originX, az = lz + Waves.originZ; let h = -999;
-    for (const I of this.active) { const dx = ax - I.x, dz = az - I.z; if (dx * dx + dz * dz < (I.R * 1.6) ** 2) h = Math.max(h, islHeightJ(I, dx, dz)); }
-    return h;
+    return this.chartDepth(lx+Waves.originX,lz+Waves.originZ);
   },
   nearestShore(lx, lz) {
+    this.prepareChart();
     const ax = lx + Waves.originX, az = lz + Waves.originZ; let best = 1e9, bi = null;
-    for (const I of this.active) { const dx = ax - I.x, dz = az - I.z; const r = Math.hypot(dx, dz); const d = r - I.R * islShapeJ(I, Math.atan2(dz, dx)); if (d < best) { best = d; bi = I; } }
-    return { d: best, I: bi };
+    for(const I of this.allSites){
+      const dx=Globe.dx(ax-I.x),dz=az-I.z,r=Math.hypot(dx,dz);
+      if(r-I.R*1.65>=best) continue;
+      const d=r-I.R*islShapeJ(I,Math.atan2(dz,dx)); if(d<best){best=d;bi=I;}
+    }
+    return {d:best,I:bi&&this.imageNear(bi,ax)};
   },
   // nearest N for ocean shading (local coords)
   uniforms() {
@@ -9523,6 +9805,38 @@ function buildIslandMesh(seg, rings, survey) {
     attributes.push({loc:1,size:4,data:samples});
   }
   const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length; return m;
+}
+
+// Buttressed roots stand in actual ground. Each tree ends in several
+// overlapping broadleaf crowns; the navigable gap between islets is open sea.
+function buildAtollGrove(I) {
+  const B=new MeshBuilder(), r=mulberry32(Math.floor(I.p[0]*5801)+717), bark=[.16,.111,.059];
+  const count=Math.ceil(I.R*.64);
+  for(let i=0;i<count;i++){
+    const a=r()*TAU,d=I.R*(.10+.82*Math.sqrt(r()))*islShapeJ(I,a);
+    const x=d*Math.cos(a),z=d*Math.sin(a),y=islHeightJ(I,x,z);
+    if(y<.4)continue;
+    const h=5.4+8.4*r(),lean=h*(.05+.15*r()),joint=[x,y+h*.23,z],top=[x+lean,y+h*.80,z+h*.07];
+    B.cyl([x,y-.44,z],top,h*.037,h*.022,6,bark,7);
+    for(let j=0;j<4;j++){
+      const dir=a+j*1.76,dx=Math.cos(dir),dz=Math.sin(dir);
+      const rx=x+2.4*dx,rz=z+2.4*dz;
+      B.cyl([rx,islHeightJ(I,rx,rz)-.32,rz],joint,h*.022,h*.032,5,bark,7);
+      const reach=h*(.13+.16*r()),bx=top[0]+dx*reach,bz=top[2]+dz*reach,by=top[1]+h*(.06+.22*r());
+      B.cyl([top[0],top[1]-.16*h,top[2]],[bx,by,bz],h*.023,h*.009,5,bark,7);
+      const radius=h*(.27+.14*r()),rim=[],light=.72+.48*r();
+      const upper=[bx+.2*radius,by+radius*.54,bz],under=[bx,by-radius*.31,bz];
+      for(let k=0;k<11;k++){
+        const ang=a+k/11*TAU,w=radius*(.78+.26*r());
+        rim.push([bx+w*Math.cos(ang),by+(.24*r()-.11)*radius,bz+.85*w*Math.sin(ang)]);
+      }
+      for(let k=0;k<11;k++){
+        const next=(k+1)%11,leaf=scale3([.074,.195,.066],light*(.84+.26*r()));
+        B.tri(rim[next],rim[k],upper,leaf,7); B.tri(rim[k],rim[next],under,scale3(leaf,.54),7);
+      }
+    }
+  }
+  return B.build();
 }
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
@@ -10101,6 +10415,24 @@ const Boat = {
     this.heel=Math.abs(heel); this.drive=Fz;
     const trimDelta=this.sheet-this.ideal;
     this.trimErr=this.area<.02||aws<.35?0:trimDelta<-.22?-1:trimDelta>.20&&this.alpha<.19?1:0;
+    const towing=Fishing.phase==='fight' && Fishing.fightClass!=='small';
+    let lineSide=0, lineFore=0, lineYaw=0, lineRoll=0, linePitch=0;
+    if (towing) {
+      const grip=FishingStation.grip, tx=Fishing.target.x-Waves.originX, tz=Fishing.target.z-Waves.originZ;
+      const dx=tx-grip[0], dz=tz-grip[2], drop=grip[1]-Waves.height(tx,tz)+Fishing.fishDepth-Fishing.leap;
+      const span=Math.max(.02,Math.hypot(dx,dz,drop));
+      const breadth=ship.beam+2*ship.hullOffset;
+      const displacement=(ship.length/7)**1.45*(breadth/2.24)**.65;
+      const pull=(.75+6.2*(1-Math.exp(-(Fishing.catchFish.weight-12)/85)))*Fishing.towLoad/displacement;
+      lineSide=pull*(dx*sx[0]+dz*sx[1])/span; lineFore=pull*(dx*f[0]+dz*f[1])/span;
+      const down=pull*drop/span, armY=grip[1]-this.y;
+      const armX=(grip[0]-this.x)*sx[0]+(grip[2]-this.z)*sx[1];
+      const armZ=(grip[0]-this.x)*f[0]+(grip[2]-this.z)*f[1];
+      // The keel resists spinning while the hull is pulled broadside.
+      lineYaw=armZ*lineSide-armX*lineFore-this.yawRate*ship.length**2*(.11+.035*Math.abs(this.v));
+      lineRoll=-.70*Math.tanh((armY*lineSide+armX*down)*.23*ship.heel/breadth);
+      linePitch=.27*Math.tanh((armY*lineFore+armZ*down)*.45/ship.length);
+    }
     const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
     const waveResistance=sampleHullFlow(this,sections,f[0],f[1]);
     const flow=this.waterFlow, accel=this.waterAcceleration;
@@ -10131,19 +10463,20 @@ const Boat = {
       drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
                .55*Math.max(0,ahead-ship.hullSpeed)**2);
     }
-    this.u += ((Fz + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
+    this.u += ((Fz + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
     this.u = meanAhead+clamp(this.u-meanAhead,-1.2,8);
     // The keel's lift acts near midships; the two ends can meet entirely
     // different crossflows when a crest strikes the quarter.
     const keelAhead=u-flow[3], keelSide=(this.v-flow[2])*(sameHull?this.sectionWet[1]:1);
-    this.v += ((Fx*.55+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
+    this.v += ((Fx*.55+lineSide+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
     const rigMoment=rigForce.yaw;
     const weatherMoment = -.13 * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
     const yawDamping = (.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(this.yawRate))*this.yawRate;
-    this.yawRate += (((rigMoment+weatherMoment-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
+    this.yawRate += (((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    if (!underway || Fishing.phase !== 'off') { this.u = 0; this.v = 0; this.yawRate = 0; }
+    const moored=!underway || (Fishing.phase !== 'off' && !towing);
+    if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
     // the lateral slip and gradually bends the track into the new heading.
     this.heading += this.yawRate * dt;
@@ -10151,7 +10484,7 @@ const Boat = {
     let vx = f[0] * this.u + sx[0] * this.v, vz = f[1] * this.u + sx[1] * this.v;
     let nx = this.x + vx * dt, nz = this.z + vz * dt;
     this.ground = Math.max(0, this.ground - dt);
-    const hit = underway && Fishing.phase === 'off' && keelContact(nx, nz, sinH, cosH, ship, sections);
+    const hit = !moored && keelContact(nx, nz, sinH, cosH, ship, sections);
     if (hit) {
       const stepReach = (Math.hypot(vx, vz) + Math.abs(this.yawRate) * ship.length + .7) * dt;
       const closing = vx * hit.nx + vz * hit.nz + this.yawRate * hit.lever;
@@ -10169,6 +10502,7 @@ const Boat = {
       const correction = Math.min(hit.depth, stepReach);
       nx -= hit.nx * correction; nz -= hit.nz * correction;
     }
+    if (towing) Fishing.towedMetres+=Math.hypot(nx-this.x,nz-this.z);
     this.x = nx; this.z = nz;
     this.u = vx * sinH + vz * cosH; this.v = vx * cosH - vz * sinH;
     this.speed = this.u;
@@ -10197,8 +10531,8 @@ const Boat = {
     this.waterShip = ship; this.waterHeight = waterHeight; this.waterPitch = waterPitch; this.waterRoll = waterRoll;
     const heaveRate = TAU / motion.heave, pitchResponse = TAU / motion.pitch, rollResponse = TAU / motion.roll;
     const damping = 2 * motion.damping;
-    const pT = waterPitch - .018 * smooth(0, ship.hullSpeed, this.u);
-    const rT = waterRoll - heel;
+    const pT = waterPitch - .018 * smooth(0, ship.hullSpeed, this.u) + linePitch;
+    const rT = waterRoll - heel + lineRoll;
     this.vy += (heaveRate * heaveRate * (waterHeight - .02 - ship.loadDraft - this.y) + damping * heaveRate * (.58 * rise - this.vy)) * dt;
     const pitchSlip=this.pv-.34*pitchRate, rollSlip=this.rv-.22*rollRate;
     this.pv += (pitchResponse*pitchResponse*Math.sin(pT-this.pitch) -
@@ -10830,24 +11164,31 @@ const StarTide = {
 };
 
 const Schools = {
-  list: [], timer: 25, u: new Float32Array(16),
+  list: [], timer: 18, u: new Float32Array(24), axes: new Float32Array(12),
   update(dt, W) {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
     if (this.timer <= 0) {
-      this.timer = 50 + Math.random() * 90;
-      if (this.list.length < 3 && W.storm < 0.5 && (day || W.bio > 0.4) && Math.random() < 0.35 + 0.5 * W.warm) {
-        const f = Boat.fwd(), a = (Math.random() - 0.5) * 2.2, d = 70 + Math.random() * 160;
+      this.timer = 24 + Math.random() * 42;
+      if (this.list.length < 3 && W.storm < .67 && Math.random() < (day || W.bio>.4 ? .72 : .36)+.18*W.warm) {
+        const f = Boat.fwd(), a = (Math.random() - 0.5) * 2.2, d = 32 + Math.random() * 96;
         const ca = Math.cos(a), sa = Math.sin(a);
         const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
         const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + Math.random() * 14, vx: (Math.random() - .5) * 1.2, vz: (Math.random() - .5) * 1.2, life: 140 + Math.random() * 120, t: 0, k: 0 };
-        this.list.push(sc);
-        if (day && Math.random() < 0.7) Birds.spawnHunters(sc);
+        if (Islands.heightAt(sc.x,sc.z)<-.38) {
+          const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
+          const ground=fishingGroundAt({x:gx,z:gz}).id;
+          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),Math.random()<.43));
+          this.list.push(sc);
+          if (day && Math.random()<.7) Birds.spawnHunters(sc);
+        }
       }
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i]; s.t += dt;
-      s.x += s.vx * dt; s.z += s.vz * dt;
+      const nx=s.x+s.vx*dt,nz=s.z+s.vz*dt;
+      if (Islands.heightAt(nx,nz)<-.38) { s.x=nx; s.z=nz; }
+      else { s.vx=-s.vx; s.vz=-s.vz; }
       s.vx += (Math.random() - .5) * dt * 0.6; s.vz += (Math.random() - .5) * dt * 0.6;
       s.R = Math.max(6, s.R + (Math.random() - .5) * dt * 2);
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
@@ -10855,9 +11196,15 @@ const Schools = {
       if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
     }
     this.u.fill(0);
-    this.list.forEach((s, i) => this.u.set([s.x, s.z, s.R, s.k], i * 4));
-    const school = Fishing.phase !== 'off' && Fishing.school;
-    if (school) this.u.set([school.x-Waves.originX, school.z-Waves.originZ, school.radius, .63], 12);
+    const write=(s,i,x,z,radius,opacity)=>{
+      const stretch=s.formation==='ribbon' ? 1.52 : s.formation==='ball' ? .95 : 1.13;
+      this.u.set([x,z,radius,opacity],i*4);
+      this.axes.set([Math.sin(s.heading)/stretch,Math.cos(s.heading)/stretch],i*2);
+    };
+    this.list.forEach((s,i)=>{
+      if (!Fishing.shoals.some(p=>p.source===s)) write(s,i,s.x,s.z,s.R,s.k);
+    });
+    Fishing.shoals.forEach((s,i)=>write(s,3+i,s.x-Waves.originX,s.z-Waves.originZ,s.radius,.66));
   },
   shift(dx, dz) { this.list.forEach(s => { s.x -= dx; s.z -= dz; }); }
 };
@@ -12929,6 +13276,8 @@ for (const I of outerSkerries) {
 }
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
+const mainlandCoast=buildIslandMesh(112,[30,26,3]);
+for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
@@ -13348,6 +13697,100 @@ const compassPoint = deg => ['北','东北','东','东南','南','西南','西',
 const distanceText = m => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(1) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
+// The frigate grounds in 3.72 m. Sound the centreline and both sides of a
+// turning ship, using the same seabed as the keel, including across 180°.
+Globe.clearLeg = function(x, z, goalX, goalZ) {
+  if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
+  const beamRoom = 16;
+  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + beamRoom > this.pole) return false;
+  const dx = this.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
+  const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
+  if (!length) {
+    return deep(x,z) && deep(x-beamRoom,z) && deep(x+beamRoom,z) &&
+      deep(x,z-beamRoom) && deep(x,z+beamRoom);
+  }
+  const sideX = -beamRoom*dz/length, sideZ = beamRoom*dx/length;
+  const steps = Math.ceil(length/20);
+  for (let i=0;i<=steps;i++) {
+    const atX=x+dx*i/steps, atZ=z+dz*i/steps;
+    if (!deep(atX,atZ) || !deep(atX+sideX,atZ+sideZ) || !deep(atX-sideX,atZ-sideZ)) return false;
+  }
+  return true;
+};
+
+Globe.passage = function(x, z, goalX, goalZ) {
+  if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
+  const goal = {x:this.xNear(goalX,x),z:goalZ};
+  if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
+  const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
+  const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+  // Recheck each proposed straightening against the seabed. Keep intermediate
+  // longitudes continuous even when the usable passage takes the longer way round.
+  const smoothRoute = end => {
+    const chain = [goal];
+    for (let p=end; p.parent; p=p.parent) chain.push(p);
+    chain.reverse();
+    const route = [];
+    let from=start, next=0;
+    while (next<chain.length) {
+      let far=chain.length-1;
+      while (far>next && !this.clearLeg(from.x,from.z,chain[far].x,chain[far].z)) far--;
+      from={x:this.xNear(chain[far].x,from.x),z:chain[far].z};
+      route.push(from); next=far+1;
+    }
+    return route;
+  };
+  const search = (cell, maxLength) => {
+    const columns=this.width/cell, south=DEPARTURE.z-this.pole+16, north=DEPARTURE.z+this.pole-16;
+    const rowsSouth=Math.ceil((south-z)/cell);
+    const best=new Map(), heap=[];
+    const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
+    const push = n => {
+      let i=heap.length;
+      while (i && heap[(i-1)>>1].f>n.f) {
+        heap[i]=heap[(i-1)>>1]; i=(i-1)>>1;
+      }
+      heap[i]=n;
+    };
+    const pop = () => {
+      const first=heap[0], last=heap.pop();
+      if (heap.length) {
+        let i=0;
+        while (2*i+1<heap.length) {
+          let child=2*i+1;
+          if (child+1<heap.length && heap[child+1].f<heap[child].f) child++;
+          if (heap[child].f>=last.f) break;
+          heap[i]=heap[child]; i=child;
+        }
+        heap[i]=last;
+      }
+      return first;
+    };
+    const origin={x,z,col:0,row:0,g:0,f:distance,h:distance,parent:null};
+    best.set(key(0,0),0); push(origin);
+    while (heap.length) {
+      const p=pop();
+      if (p.g!==best.get(key(p.col,p.row))) continue;
+      if (p.h<=cell*2 && this.clearLeg(p.x,p.z,goal.x,goal.z)) return smoothRoute(p);
+      for (const [dc,dr] of steps) {
+        const col=p.col+dc, row=p.row+dr, nx=x+col*cell, nz=z+row*cell;
+        if (nz<south || nz>north) continue;
+        const id=key(col,row), g=p.g+cell*(dc && dr ? Math.SQRT2 : 1);
+        if (g>=(best.get(id)??Infinity)) continue;
+        const h=Math.hypot(this.dx(goal.x-nx),goal.z-nz), f=g+h;
+        if (f>maxLength || !this.clearLeg(p.x,p.z,nx,nz)) continue;
+        best.set(id,g); push({x:nx,z:nz,col,row,g,h,f,parent:p});
+      }
+    }
+    return null;
+  };
+  if (distance<=3000) {
+    const coastal=search(60,distance+1600);
+    if (coastal) return coastal;
+  }
+  return search(600,Infinity) || search(150,Infinity);
+};
+
 function courseTo(I) {
   const dx = I.x - Weather.absX(), dz = I.z - Weather.absZ();
   const distance = Math.hypot(dx, dz), radius = I.kind === 'sea' ? I.R : 0;
@@ -13387,7 +13830,7 @@ function chartRelief(I) {
 const TempleView = {
   active: false, visited: false, near: false, yaw: .16, distance: 29,
   update() {
-    const distance = Math.hypot(Weather.absX()-templeSite.x, Weather.absZ()-templeSite.z);
+    const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
     const near = distance <= (this.active ? 105 : 80);
     if (near === this.near) return;
     this.near = near;
@@ -13407,7 +13850,7 @@ const TempleView = {
     this.distance = clamp(this.distance+metres, 11, 39);
   },
   camera(cam) {
-    const x = templeSite.x-Waves.originX, z = templeSite.z-Waves.originZ;
+    const x = Globe.dx(templeSite.x-Waves.originX), z = templeSite.z-Waves.originZ;
     const r = this.distance;
     // Travel inside the ravine with the surface above the viewer and both
     // silt shelves beneath. The bounded lateral arc stays between its walls.
@@ -13444,7 +13887,8 @@ function paperGrain() {
 
 const Chart = {
   places: [...SeaRegions.places, ...Islands.landmarks, templeSite],
-  seaInk: {'cloud-mirror':'#56796b', 'rose-swell':'#a26a4b', 'star-tide':'#726b81', 'flying-fish':'#557c79'},
+  seaInk: {'cloud-mirror':'#4c796d','rose-swell':'#a66648','star-tide':'#68658c','flying-fish':'#447f8a',
+    'lantern-gyre':'#9c7939','squall-passage':'#52637c','verdant-atoll':'#578453','polar-drift':'#597e99'},
   firstTack: null,
   target: null, focus: null, waters: true, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), relief: new Map(),
   init() {
@@ -13730,7 +14174,7 @@ const Chart = {
       }
       if (this.rows.has(I.id) && (!overview || I.kind === 'sea') && x > 5 && x < w-5 && y > 5 && y < h-5) {
         const sea = I.kind === 'sea';
-        const plate = sea && this.plates.naturalWidth && r >= 35;
+        const plate = sea && SeaRegions.places.indexOf(I)<4 && this.plates.naturalWidth && r>=35;
         const width = plate ? Math.min(compact ? 72 : 118,r*1.48) : 20;
         if (plate) {
           const index = SeaRegions.places.indexOf(I), sw = this.plates.naturalWidth/2, sh = this.plates.naturalHeight/2;
@@ -13853,14 +14297,18 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (Fishing.phase !== 'off') {
     if (document.querySelector('dialog[open]')) return;
-    if (e.target.id === 'fish-range' && e.code.startsWith('Arrow')) return;
+    if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
     if (k === 'f' || k === 'escape') {
       if (!e.repeat) toggleFishing();
     } else if (e.code === 'Space') {
       if (e.target.closest?.('button') && e.target.id !== 'fish-action') return;
       if (!e.repeat) Fishing.actionDown();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-      FishingStation.adjustAim((e.code === 'ArrowLeft' ? -1 : 1) * Math.PI / 24);
+      const direction = e.code === 'ArrowLeft' ? -1 : 1;
+      if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
+      else FishingStation.adjustAim(direction * Math.PI / 24);
+    } else if (k === 'c') {
+      if (!e.repeat) FishingStation.toggleView();
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       if (Fishing.phase === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
     } else return;
@@ -14168,33 +14616,67 @@ const UI = {
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
 const fishingGrounds = {
-  coast: { name:'近岸礁缘', hint:'礁脚藏着黑鲷和石斑，虾与铁板能探到深处。' },
-  offshore: { name:'近海潮线', hint:'浮沫聚处常有竹荚鱼，亮片掠过时也会引来青花鲭。' },
-  'cloud-mirror': { name:'云镜海', hint:'清晨留意小鱼翻身的银光，米诺从鱼群外缘游过容易招来花鲈。' },
-  'rose-swell': { name:'晚霞海', hint:'薄暮的长涌下有真鲷觅食，深处的鲣鱼追逐闪光。' },
-  'star-tide': { name:'星潮海', hint:'天黑后有星点鲹沿亮潮巡游，停收的亮片会慢慢飘落。' },
-  'flying-fish': { name:'飞鱼海', hint:'暖流托起飞鱼。鬼头刀和鲣鱼常在鱼群外侧截食。' }
+  coast: {name:'近岸礁缘', forage:['scad','sardine'], hunters:['giant-grouper'],
+    hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
+  offshore: {name:'近海潮线', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
+    hint:'浮沫下面有青花鲭和长鳍金枪鱼。用活竹荚鱼守被压紧的小鱼群，留意蓝鳍金枪鱼。'},
+  'cloud-mirror': {name:'云镜海', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
+    hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
+  'rose-swell': {name:'晚霞海', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
+    hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'},
+  'star-tide': {name:'星潮海', forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
+    hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'},
+  'lantern-gyre': {name:'灯水母海', forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
+    hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'},
+  'squall-passage': {name:'风暴海峡', forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
+    hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'},
+  'verdant-atoll': {name:'绿藻浮岛海', forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
+    hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'},
+  'polar-drift': {name:'冰蓝寒流海', forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
+    hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'},
+  'flying-fish': {name:'飞鱼海', forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
+    hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}
 };
 const fishingSpecies = [
   // Lengths are fork-length metres. The mass coefficient and fight are specific to the body plan.
-  {id:'sardine',name:'沙丁鱼',shape:'silver',color:'#5c878c',belly:'#e3e8d8',grounds:{coast:2,offshore:3,'cloud-mirror':3,'flying-fish':1},habitat:'近海潮线、静水与暖流',food:['shrimp','worm','spoon'],length:[.18,.29],mass:11,fight:'school',activity:'day'},
-  {id:'scad',name:'竹荚鱼',shape:'silver',color:'#4c7773',belly:'#ece0b7',grounds:{coast:2,offshore:4,'cloud-mirror':3,'star-tide':2},habitat:'近岸与清水潮线',food:['shrimp','worm','minnow','spoon'],length:[.22,.42],mass:13,fight:'school',activity:'twilight'},
+  {id:'sardine',name:'沙丁鱼',shape:'silver',color:'#5c878c',belly:'#e3e8d8',grounds:{coast:2,offshore:3,'cloud-mirror':3,'flying-fish':1,'lantern-gyre':2,'polar-drift':2},habitat:'近海潮线、静水与暖流',food:['shrimp','worm','spoon'],length:[.18,.29],mass:11,fight:'school',activity:'day'},
+  {id:'scad',name:'竹荚鱼',shape:'silver',color:'#4c7773',belly:'#ece0b7',grounds:{coast:2,offshore:4,'cloud-mirror':3,'star-tide':2,'rose-swell':1,'squall-passage':2,'verdant-atoll':2},habitat:'近岸与清水潮线',food:['shrimp','worm','minnow','spoon'],length:[.22,.42],mass:13,fight:'school',activity:'twilight'},
   {id:'black-bream',name:'黑鲷',shape:'bream',color:'#4c626a',belly:'#d1cec5',grounds:{coast:5,'cloud-mirror':1,'rose-swell':1},habitat:'岛礁边缘、镜海浅水',food:['shrimp','worm','jig'],length:[.26,.54],mass:23,fight:'dive',activity:'twilight'},
-  {id:'spotted-bass',name:'花鲈',shape:'bass',color:'#637e6f',belly:'#d8d8b8',grounds:{coast:3,offshore:1,'cloud-mirror':4,'rose-swell':1},habitat:'岬角回水、云镜海',food:['shrimp','sardine','minnow','jig'],length:[.35,.79],mass:12,fight:'jump',activity:'twilight'},
-  {id:'mackerel',name:'青花鲭',shape:'mackerel',color:'#26796f',belly:'#dce7db',grounds:{offshore:4,'cloud-mirror':2,'rose-swell':2,'flying-fish':2},habitat:'近海潮线与暖流边界',food:['shrimp','sardine','spoon','minnow'],length:[.28,.49],mass:13,fight:'dash',activity:'day'},
-  {id:'grouper',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3},habitat:'岛岸岩礁',food:['shrimp','sardine','jig'],length:[.28,.64],mass:20,fight:'dive',activity:'twilight'},
-  {id:'red-bream',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'star-tide':1},habitat:'晚霞海与礁缘',food:['shrimp','worm','jig'],length:[.34,.69],mass:20,fight:'dive',activity:'twilight'},
-  {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3},habitat:'外海长涌、飞鱼海',food:['sardine','minnow','spoon','jig'],length:[.46,.84],mass:18,fight:'dash',activity:'day'},
-  {id:'mahi',name:'鬼头刀',shape:'mahi',color:'#328c89',belly:'#e4c553',grounds:{'flying-fish':4,'rose-swell':1},habitat:'飞鱼海暖流',food:['sardine','minnow','spoon'],length:[.61,1.22],mass:8.1,fight:'jump',activity:'day'},
+  {id:'spotted-bass',name:'花鲈',shape:'bass',color:'#637e6f',belly:'#d8d8b8',grounds:{coast:3,offshore:1,'cloud-mirror':4,'rose-swell':1},habitat:'岬角回水、云镜海',food:['shrimp','sardine','minnow','jig','live-scad'],length:[.35,.79],mass:12,fight:'jump',activity:'twilight'},
+  {id:'mackerel',name:'青花鲭',shape:'mackerel',color:'#26796f',belly:'#dce7db',grounds:{offshore:4,'cloud-mirror':2,'rose-swell':2,'flying-fish':2,'polar-drift':5,'squall-passage':3},habitat:'近海潮线与暖流边界',food:['shrimp','sardine','spoon','minnow'],length:[.28,.49],mass:13,fight:'dash',activity:'day'},
+  {id:'grouper',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3,'verdant-atoll':5},habitat:'岛岸岩礁',food:['shrimp','sardine','jig'],length:[.28,.64],mass:20,fight:'dive',activity:'twilight'},
+  {id:'red-bream',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'star-tide':1,'verdant-atoll':2},habitat:'晚霞海与礁缘',food:['shrimp','worm','jig'],length:[.34,.69],mass:20,fight:'dive',activity:'twilight'},
+  {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3,'squall-passage':4,'lantern-gyre':1},habitat:'外海长涌、飞鱼海',food:['sardine','minnow','spoon','jig','live-scad'],length:[.46,.84],mass:18,fight:'dash',activity:'day'},
+  {id:'mahi',name:'鬼头刀',shape:'mahi',color:'#328c89',belly:'#e4c553',grounds:{'flying-fish':4,'rose-swell':1},habitat:'飞鱼海暖流',food:['sardine','minnow','spoon','live-scad'],length:[.61,1.22],mass:8.1,fight:'jump',activity:'day'},
   {id:'flying-fish',name:'斑鳍飞鱼',shape:'flying',color:'#527b9f',belly:'#e0e8dd',grounds:{'flying-fish':5},habitat:'飞鱼海表层',food:['shrimp','worm','spoon'],length:[.22,.39],mass:10,fight:'jump',activity:'day'},
-  {id:'star-trevally',name:'星点鲹',shape:'mackerel',color:'#315c75',belly:'#a4d6d0',grounds:{'star-tide':6},habitat:'星潮海夜间的亮潮',food:['shrimp','sardine','spoon','jig'],length:[.34,.67],mass:16,fight:'dash',activity:'night'}
+  {id:'star-trevally',name:'星点鲹',shape:'mackerel',color:'#315c75',belly:'#a4d6d0',grounds:{'star-tide':6,'lantern-gyre':5},habitat:'星潮海夜间的亮潮',food:['shrimp','sardine','spoon','jig'],length:[.34,.67],mass:16,fight:'dash',activity:'night'},
+  {id:'marbled-rockfish',name:'褐菖鲉',shape:'grouper',color:'#744e42',belly:'#d8b993',grounds:{coast:4},habitat:'礁壁阴面，晨昏贴底',food:['worm','shrimp','jig'],length:[.18,.36],mass:21,fight:'dive',activity:'twilight'},
+  {id:'japanese-flounder',name:'牙鲆',shape:'flatfish',color:'#777054',belly:'#dcdacc',grounds:{coast:4},habitat:'礁脚与沙底交界',food:['worm','shrimp','sardine','jig'],length:[.31,.84],mass:12,fight:'dive',activity:'day'},
+  {id:'giant-grouper',name:'龙趸',shape:'grouper',color:'#6f6653',belly:'#bdb294',grounds:{coast:1},habitat:'近岸深礁，大鱼守在饵鱼群下',food:['live-scad','sardine','jig'],length:[1.22,2.47],mass:22,fight:'dive',activity:'twilight',trophy:true},
+  {id:'albacore',name:'长鳍金枪鱼',shape:'tuna',color:'#2c536a',belly:'#cfdae1',grounds:{offshore:3,'squall-passage':2},habitat:'外海潮线的凉水一侧',food:['sardine','spoon','jig','live-scad'],length:[.66,1.18],mass:17,fight:'dash',activity:'day'},
+  {id:'bluefin',name:'蓝鳍金枪鱼',shape:'tuna',color:'#264361',belly:'#c4d1cf',grounds:{offshore:1},habitat:'外海潮线，沙丁鱼群外围',food:['live-scad','sardine','jig'],length:[1.5,2.96],mass:17,fight:'dash',activity:'day',trophy:true},
+  {id:'yellowtail',name:'黄尾鰤',shape:'mackerel',color:'#466d72',belly:'#d8d6ab',grounds:{'cloud-mirror':3,'rose-swell':3},habitat:'云镜与晚霞海相接的潮头',food:['sardine','spoon','minnow','live-scad'],length:[.46,1.08],mass:16,fight:'dash',activity:'day'},
+  {id:'halfbeak',name:'银针鱼',shape:'needle',color:'#6c969b',belly:'#dce6db',grounds:{'cloud-mirror':5},habitat:'云镜海的静水表层',food:['shrimp','worm','spoon'],length:[.21,.40],mass:4.8,fight:'jump',activity:'day'},
+  {id:'japanese-barracuda',name:'魣鱼',shape:'pike',color:'#668681',belly:'#d4d9c6',grounds:{'cloud-mirror':3},habitat:'云镜海的静水和小鱼外缘',food:['sardine','minnow','spoon','live-scad'],length:[.36,.79],mass:6.8,fight:'dash',activity:'twilight'},
+  {id:'gurnard',name:'红娘鱼',shape:'gurnard',color:'#b26c55',belly:'#e7c1a3',grounds:{'rose-swell':4},habitat:'晚霞海的沙砾底',food:['shrimp','worm','jig'],length:[.20,.47],mass:15,fight:'dive',activity:'day'},
+  {id:'greater-amberjack',name:'高体鰤',shape:'tuna',color:'#52635d',belly:'#d2c7a4',grounds:{'cloud-mirror':1,'rose-swell':2},habitat:'云镜清水和晚霞长涌的深侧',food:['live-scad','sardine','jig'],length:[1.05,1.92],mass:15,fight:'dive',activity:'twilight',trophy:true},
+  {id:'wahoo',name:'刺鲅',shape:'pike',color:'#386d89',belly:'#c1d2cf',grounds:{'rose-swell':3,'flying-fish':2},habitat:'暖水的长涌与浪峰外缘',food:['sardine','spoon','minnow','live-scad'],length:[.86,1.63],mass:7.9,fight:'dash',activity:'day'},
+  {id:'cutlassfish',name:'带鱼',shape:'ribbon',color:'#7693a3',belly:'#dfdfdf',grounds:{'star-tide':5,'lantern-gyre':2},habitat:'星潮海，入夜后浮到表层',food:['sardine','spoon','shrimp','jig'],length:[.61,1.25],mass:1.3,fight:'dive',activity:'night'},
+  {id:'bigeye-tuna',name:'大眼金枪鱼',shape:'tuna',color:'#304b62',belly:'#b6c9d0',grounds:{'star-tide':2},habitat:'星潮海深水，入夜随鱼群上浮',food:['live-scad','sardine','jig'],length:[1.22,2.16],mass:17,fight:'dive',activity:'night',trophy:true},
+  {id:'swordfish',name:'剑鱼',shape:'swordfish',color:'#3c5465',belly:'#c3c6bd',grounds:{'rose-swell':1,'star-tide':2,'lantern-gyre':1},habitat:'晚霞暮色与星潮海夜间的鱼群外缘',food:['live-scad','sardine','jig'],length:[1.65,3.15],mass:8.4,fight:'dash',activity:'night',trophy:true},
+  {id:'rainbow-runner',name:'纺锤鰤',shape:'mackerel',color:'#457f85',belly:'#d8d9a6',grounds:{'flying-fish':4,'verdant-atoll':2},habitat:'飞鱼海暖流表层',food:['shrimp','sardine','spoon','minnow'],length:[.32,.78],mass:13,fight:'dash',activity:'day'},
+  {id:'black-marlin',name:'黑枪鱼',shape:'marlin',color:'#2b5266',belly:'#bbcbd4',grounds:{'flying-fish':1},habitat:'飞鱼海的暖流深侧，追猎受惊的小鱼',food:['live-scad','sardine','minnow'],length:[2.08,3.72],mass:6.4,fight:'jump',activity:'day',trophy:true},
+  {id:'lanternbelly',name:'发光鲷',shape:'bream',color:'#9b7b73',belly:'#e8d3bd',grounds:{'lantern-gyre':5},habitat:'灯水母海，环流之夜的浮游生物层',food:['shrimp','worm','spoon'],length:[.11,.23],mass:18,fight:'school',activity:'night'},
+  {id:'oilfish',name:'棘鳞蛇鲭',shape:'pike',color:'#514e54',belly:'#b1aca6',grounds:{'lantern-gyre':2},habitat:'灯水母海暖涡深处，夜间升到鱼群下方',food:['live-scad','sardine','jig'],length:[1.12,2.3],mass:7.2,fight:'dive',activity:'night',trophy:true},
+  {id:'atlantic-herring',name:'大西洋鲱',shape:'silver',color:'#557b89',belly:'#dbded5',grounds:{'squall-passage':5},habitat:'风暴海峡，长涌穿过海岬的流带',food:['shrimp','worm','spoon'],length:[.21,.39],mass:11,fight:'school',activity:'twilight'},
+  {id:'yellowfin',name:'黄鳍金枪鱼',shape:'tuna',color:'#285c73',belly:'#d4cb85',grounds:{'squall-passage':2},habitat:'风暴海峡，雨墙之外的鲱群外缘',food:['live-scad','sardine','jig'],length:[1.22,2.28],mass:17,fight:'dash',activity:'day',trophy:true},
+  {id:'fusilier',name:'蓝黄梅鲷',shape:'silver',color:'#578dad',belly:'#dddca2',grounds:{'verdant-atoll':6},habitat:'绿藻浮岛海，外礁上方的水层',food:['shrimp','worm','spoon'],length:[.17,.34],mass:13,fight:'school',activity:'day'},
+  {id:'giant-trevally',name:'浪人鲹',shape:'tuna',color:'#526c73',belly:'#ced3bd',grounds:{'verdant-atoll':2},habitat:'绿藻浮岛海外礁，梅鲷和纺锤鰤群外围',food:['live-scad','sardine','minnow','jig'],length:[1.04,1.70],mass:16,fight:'dash',activity:'twilight',trophy:true},
+  {id:'capelin',name:'毛鳞鱼',shape:'silver',color:'#708c75',belly:'#d1d9c0',grounds:{'polar-drift':6},habitat:'冰蓝寒流海，薄冰外侧的冷水',food:['shrimp','worm','spoon'],length:[.13,.24],mass:8,fight:'school',activity:'day'},
+  {id:'pacific-halibut',name:'太平洋大比目鱼',shape:'flatfish',color:'#696c56',belly:'#dddcd0',grounds:{'polar-drift':2},habitat:'冰蓝寒流海，冰间水道的深槽',food:['live-scad','sardine','jig'],length:[1.20,2.68],mass:15,fight:'dive',activity:'day',trophy:true}
 ];
 function fishingGroundAt(point) {
-  let id = 'offshore', closest = 1;
-  for (const area of SeaRegions.places) {
-    const ratio = Math.hypot(point.x-area.x, point.z-area.z)/area.R;
-    if (ratio < closest) { closest = ratio; id = area.id; }
-  }
+  let id=SeaRegions.at(point.x,point.z)?.id || 'offshore';
   if (id === 'offshore' && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170) id = 'coast';
   return {id, ...fishingGrounds[id]};
 }
@@ -14205,24 +14687,48 @@ function feedingWeight(species, ground) {
     species.activity === 'twilight' ? (twilight ? 1.8 : .85) : (night ? .48 : 1.25);
   return (species.grounds[ground] || 0)*active;
 }
-function pickFeedingFish(weight, random) {
-  const weights = fishingSpecies.map(weight);
-  let roll = random()*weights.reduce((sum,n)=>sum+n,0);
-  for (let i=0; i<weights.length; i++) if ((roll -= weights[i]) < 0) return fishingSpecies[i];
-  return fishingSpecies[0];
+function pickFeedingFish(weight, random, pool=fishingSpecies) {
+  const weights=pool.map(weight), total=weights.reduce((sum,n)=>sum+n,0);
+  if (total<=0) return null;
+  let roll=random()*total;
+  for (let i=0;i<weights.length;i++) if ((roll-=weights[i])<0) return pool[i];
+  for (let i=weights.length-1;i>=0;i--) if (weights[i]>0) return pool[i];
 }
-
-// The same feeding turn exposes the fish's flank and disturbs the water.
-function feedingTurn(school, index, time) {
-  const phase=time*.48+index*2.41, beat=phase*2.2+index*.73;
-  return {phase,beat,roll:Math.sin(beat),
-    x:school.x+(1.05+.23*index)*Math.cos(phase)+index*.21,
-    z:school.z+.85*Math.sin(phase)-index*.17};
+function feedingCell(x,z,cellSize=1) {
+  // Hash the same fishing ground after a circumnavigation, while positions stay continuous on this lap.
+  const column=Globe.xNear(x*cellSize,DEPARTURE.x)/cellSize;
+  return Math.imul(column,73856093)^Math.imul(z,19349663)^0x9e3779b9;
+}
+function schoolProfile(ground, seed, hunting, previous=[]) {
+  const random=mulberry32(seed), water=fishingGrounds[ground];
+  const forage=fishingSpecies.filter(f=>water.forage.includes(f.id));
+  const species=pickFeedingFish(f=>feedingWeight(f,ground)*(previous.some(s=>s.species===f)?.12:1),random,forage);
+  const predator=hunting ? pickFeedingFish(f=>feedingWeight(f,ground),random,fishingSpecies.filter(f=>water.hunters.includes(f.id))) : null;
+  const formation=hunting ? 'ball' : previous.some(s=>s.formation==='ribbon') ? 'scatter' : 'ribbon';
+  const count=formation==='ball' ? 10 : formation==='ribbon' ? 7 : 5;
+  return {species,predator,formation,count,seed:random()*TAU,heading:random()*TAU,pressure:0};
+}
+function feedingTurn(school,index,time) {
+  const phase=school.seed+time*.48+index*2.41, beat=phase*2.2+index*.73;
+  const rank=(index+.5)/school.count, r=school.radius, h=school.heading;
+  let along,across,yaw;
+  if (school.formation==='ball') {
+    const angle=phase*.8, ring=(.28+.52*rank)*r;
+    along=ring*Math.cos(angle); across=ring*Math.sin(angle); yaw=h+angle+Math.PI/2;
+  } else if (school.formation==='ribbon') {
+    along=(rank-.5)*r*2.5+.23*Math.sin(phase);
+    across=(index%2-.5)*r*.26+.31*Math.sin(time*.8+3*rank+school.seed); yaw=h+.22*Math.cos(phase);
+  } else {
+    const offset=index*2.4+school.seed;
+    along=.76*r*Math.cos(offset)+.28*Math.cos(phase); across=.72*r*Math.sin(offset)+.3*Math.sin(phase); yaw=h-phase;
+  }
+  return {phase,beat,roll:Math.sin(beat),yaw,
+    x:school.x+along*Math.sin(h)+across*Math.cos(h),z:school.z+along*Math.cos(h)-across*Math.sin(h)};
 }
 const Fishing = {
   phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25,
   castFraction:1, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, leap:0,
-  target:null, school:null, ground:null, catchFish:null, records:{}, angle:0, message:'',
+  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
   logPrefix:'lone-sail.fishing-log.', voyageLog:{}, logId:crypto.getRandomValues(new Uint32Array(4)).join('-'),
   rods:[
@@ -14234,17 +14740,27 @@ const Fishing = {
     {id:'shrimp',method:'float',name:'南极虾',note:'小虾随漂悬游，竹荚鱼和鲷都爱吃。'},
     {id:'worm',method:'float',name:'沙蚕',note:'虫体在钩下舒展，适合礁边鲷类和小群鱼。'},
     {id:'sardine',method:'float',name:'沙丁鱼片',note:'油脂的气味能引来花鲈、石斑与外海猎手。'},
+    {id:'live-scad',method:'float',name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
     {id:'minnow',method:'lure',name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
     {id:'spoon',method:'lure',name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
     {id:'jig',method:'lure',name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
   ],
   species:fishingSpecies,
+  dragIndex:1, lineOut:0, towLoad:0, towedMetres:0, runHeading:0,
+  get fightClass() {
+    const weight=this.catchFish?.weight || 0;
+    return weight>=65 ? 'giant' : weight>=12 ? 'large' : 'small';
+  },
   get rod() { return this.rods.find(r=>r.id===this.rodId); },
   get castRange() { return clamp(Math.round(this.rod.range * this.castFraction), 5, this.rod.range); },
   setRange(metres) { this.castFraction = clamp(metres, 5, this.rod.range) / this.rod.range; },
   get bait() { return this.baits.find(b=>b.id===this.baitId); },
+  alongside(fish) { return !!fish && (fish.length > 1.10 || fish.weight >= 14); },
   location() { return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()}); },
-  transition(phase,message) { this.phase=phase; this.age=0; this.message=message; },
+  transition(phase,message) {
+    if (this.phase==='fight' && phase!=='fight') this.towLoad=0;
+    this.phase=phase; this.age=0; this.message=message;
+  },
   enter() {
     if (this.phase !== 'off') return;
     this.readLog();
@@ -14280,39 +14796,94 @@ const Fishing = {
   },
   findSchool() {
     const origin=FishingStation.origin, bearing=FishingStation.bearing;
-    const nearby=Schools.list.filter(s=>s.k>.2).map(s=>({x:s.x+Waves.originX,z:s.z+Waves.originZ,radius:clamp(s.R*.45,3.6,6)}))
-      .find(s=>Math.abs(angWrap(Math.atan2(s.x-origin.x,s.z-origin.z)-bearing))<.55 &&
-        Math.hypot(s.x-origin.x,s.z-origin.z)>7 && Math.hypot(s.x-origin.x,s.z-origin.z)<21 && this.overWater(s));
-    // Tidal patches are fixed to sea coordinates so returning on the same tide finds the same shoal.
-    const salt = (x,z) => Math.imul(x,73856093)^Math.imul(z,19349663)^0x9e3779b9;
-    const tide = Math.floor(Weather.hour/3);
-    const side = mulberry32(salt(Math.floor(origin.x/80),Math.floor(origin.z/80))+tide)()-.5;
-    const gx=origin.x+Math.sin(bearing+side*.64)*14, gz=origin.z+Math.cos(bearing+side*.64)*14;
-    let best=nearby, score=Infinity;
-    if (!nearby) for (let ix=-2;ix<=2;ix++) for (let iz=-2;iz<=2;iz++) {
-      const cellX=Math.floor(gx/7)+ix, cellZ=Math.floor(gz/7)+iz;
-      const random=mulberry32(salt(cellX,cellZ)+tide);
-      const site={x:(cellX+.16+.68*random())*7,z:(cellZ+.16+.68*random())*7,radius:3.5+random()*1.7};
-      const error=Math.hypot(site.x-gx,site.z-gz);
-      if (error < score && Math.hypot(site.x-origin.x,site.z-origin.z)>6 && this.overWater(site)) { best=site; score=error; }
+    this.surveyOrigin={x:Weather.absX(),z:Weather.absZ()};
+    this.ground=fishingGroundAt(origin);
+    const tide=Math.floor(Weather.hour/3), salt=feedingCell(Math.floor(origin.x/48),Math.floor(origin.z/48),48)+tide;
+    const shoals=[];
+    // Keep a passing, chart-space bait ball when it is within the casting arc.
+    const source=Schools.list.find(s=>{
+      const dx=s.x+Waves.originX-origin.x,dz=s.z+Waves.originZ-origin.z,range=Math.hypot(dx,dz);
+      return s.k>.15 && range>6 && range<16 && Math.abs(angWrap(Math.atan2(dx,dz)-bearing))<.94 &&
+        Islands.heightAt(s.x,s.z)<-.38;
+    });
+    if (source) shoals.push({...source,source,x:source.x+Waves.originX,z:source.z+Waves.originZ,radius:clamp(source.R*.40,2.6,4.5)});
+    const huntingIndex=Math.abs(salt)%3, spreads=[0,-.74,.74];
+    for (let lane=0;lane<3 && shoals.length<3;lane++) {
+      const angle=bearing+spreads[lane], distance=lane===1?12.5:lane===2?15:8.5;
+      const gx=origin.x+Math.sin(angle)*distance, gz=origin.z+Math.cos(angle)*distance;
+      let best=null, score=Infinity;
+      for (let ix=-2;ix<=2;ix++) for (let iz=-2;iz<=2;iz++) {
+        const cx=Math.floor(gx/4)+ix,cz=Math.floor(gz/4)+iz, seed=feedingCell(cx,cz,4)+tide;
+        const random=mulberry32(seed), x=(cx+.2+.6*random())*4,z=(cz+.2+.6*random())*4;
+        const error=Math.hypot(x-gx,z-gz), range=Math.hypot(x-origin.x,z-origin.z);
+        if (error>=score || range<6 || range>17 || Math.abs(angWrap(Math.atan2(x-origin.x,z-origin.z)-bearing))>1.04 ||
+            shoals.some(s=>Math.hypot(s.x-x,s.z-z)<6)) continue;
+        const radius=2.1+random()*.7, clearance=radius*1.5+1.0;
+        if (![[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>this.overWater({x:x+dx*clearance,z:z+dz*clearance}))) continue;
+        best={x,z,anchorX:x,anchorZ:z,radius,seed}; score=error;
+      }
+      if (best) shoals.push(best);
     }
-    this.ground=fishingGroundAt(best || origin);
-    if (best) {
-      const random=mulberry32(salt(Math.floor(best.x),Math.floor(best.z))+tide);
-      best.species=pickFeedingFish(s=>feedingWeight(s,this.ground.id),random);
-      best.pressure=0;
+    const assigned=shoals.filter(s=>s.source), local=shoals.filter(s=>!s.source);
+    const hunting=assigned.find(s=>s.predator) || (local.length ? local[huntingIndex%local.length] : null);
+    for (const s of shoals) {
+      if (s.source) continue;
+      const ground=fishingGroundAt(s).id;
+      Object.assign(s,schoolProfile(ground,s.seed,s===hunting,assigned)); assigned.push(s);
     }
-    this.school=best || null;
+    this.shoals=shoals;
+    this.school=this.aimedSchool();
+  },
+  closestSchool(x,z) {
+    let closest=null, best=Infinity;
+    for (const s of this.shoals) {
+      const distance=Math.hypot(s.x-x,s.z-z);
+      if (distance<best) { best=distance; closest=s; }
+    }
+    return closest;
+  },
+  aimedSchool() {
+    const p=FishingStation.origin,a=FishingStation.bearing;
+    return this.closestSchool(p.x+Math.sin(a)*this.castRange,p.z+Math.cos(a)*this.castRange);
+  },
+  updateShoals(dt) {
+    // A towed boat can reach a new fishing ground. Resurvey after that fight,
+    // while ordinary casts keep the same migrating fish and fishing pressure.
+    if (this.phase==='ready' && Math.hypot(Weather.absX()-this.surveyOrigin.x,Weather.absZ()-this.surveyOrigin.z)>9) this.findSchool();
+    for (const s of this.shoals) {
+      if (s.source && Schools.list.includes(s.source)) {
+        const x=s.source.x+Waves.originX,z=s.source.z+Waves.originZ;
+        if (this.overWater({x,z})) { s.x=x; s.z=z; }
+      } else if (!s.source) {
+        const a=S.t*.095+s.seed, along=.92*Math.sin(a),cross=.47*Math.cos(1.3*a);
+        s.x=s.anchorX+along*Math.sin(s.heading)+cross*Math.cos(s.heading);
+        s.z=s.anchorZ+along*Math.cos(s.heading)-cross*Math.sin(s.heading);
+      }
+      s.pressure=Math.max(0,s.pressure-dt*.004);
+      if (['ready','wait','retrieve'].includes(this.phase)) for (let i=0;i<s.count;i++){
+        const turn=feedingTurn(s,i,S.t);
+        if (turn.roll<.62 && Math.sin(turn.beat-dt*1.056)>=.62) {
+          Fish.surfaceRing(turn.x-Waves.originX,turn.z-Waves.originZ,Math.sin(turn.yaw),Math.cos(turn.yaw),0,i,.97);
+        }
+      }
+    }
+    if (this.phase==='ready') this.school=this.aimedSchool();
+    else if (['wait','retrieve'].includes(this.phase) && this.target) this.school=this.closestSchool(this.target.x,this.target.z);
   },
   overWater(point) { return Islands.heightAt(point.x-Waves.originX,point.z-Waves.originZ) < -.38; },
   exit() {
-    this.held=false; this.school=null; this.ground=null; this.target=null; this.catchFish=null;
+    FishingVisual.departing=null;
+    if (this.phase==='fight' && this.fightClass!=='small') {
+      Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
+    }
+    this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
   },
   reset() {
     if (this.phase==='off' && !this.ground) return;
     this.held=false; this.catchFish=null; this.target=null;
     this.distance=0; this.tension=0; this.stamina=1; this.burst=0; this.leap=0; this.fishDepth=0; this.flight=0;
+    this.lineOut=0; this.towLoad=0; this.towedMetres=0;
     this.transition('ready','朝水纹抛竿，落在鱼群外缘也有机会。');
   },
   setMethod(method) {
@@ -14335,13 +14906,19 @@ const Fishing = {
       FishingSound.play('reel');
     } else if (this.phase==='bite') {
       this.tension=.45; this.stamina=1; this.strain=0; this.slack=0;
+      this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
+      const grip=FishingStation.grip, x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ;
+      this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],Waves.height(x,z)-grip[1])-.25);
       this.runSide=Math.random()<.5?-1:1;
       this.newRun();
       this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
       fishingSplash(this.target.x,this.target.z,.8); FishingSound.play('hook');
     } else if (this.phase==='fight') {
       FishingSound.play('reel');
-    } else if (this.phase==='landed' || this.phase==='lost') this.reset();
+    } else if (this.phase==='landed' || this.phase==='lost') {
+      if (this.phase==='landed' && this.alongside(this.catchFish)) FishingVisual.release(this.catchFish);
+      this.reset();
+    }
   },
   actionUp() {
     if (this.held && this.phase==='retrieve') {
@@ -14356,8 +14933,16 @@ const Fishing = {
   },
   beginBite() {
     const school=this.school, ground=this.waterGround.id;
-    const species=pickFeedingFish(s=>feedingWeight(s,ground)*Number(s.food.includes(this.baitId))*
-      (school?.species===s ? 1+4*this.nearness() : 1),Math.random);
+    const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
+    // Passing just outside a compressed shoal crosses the hunter's patrol route.
+    const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
+    const species=pickFeedingFish(s=>{
+      if (!s.food.includes(this.baitId)) return 0;
+      const trophy=s.trophy ? (this.baitId==='live-scad' ? .8 : .032) : 1;
+      const local=school?.species===s ? 1+12*near : school?.predator===s ? 1+near*(7+12*edge) : 1;
+      return feedingWeight(s,ground)*trophy*local;
+    },Math.random);
+    if (!species) { this.lose('这片水域没有鱼追这种饵，换饵再试。'); return; }
     const length=lerp(...species.length,Math.random()**1.32);
     this.catchFish={species,length,weight:species.mass*length**3*(.92+Math.random()*.16)};
     this.transition('bite',this.method==='float'?'浮漂没入水下！现在扬竿。':'竿梢猛点！现在扬竿。');
@@ -14370,7 +14955,7 @@ const Fishing = {
   },
   advanceFeed(dt) {
     const near=this.nearness(), school=this.school;
-    const affinity=school?.species.food.includes(this.baitId) ? 1.18 : .82;
+    const affinity=school?.species.food.includes(this.baitId) || (school?.predator && this.baitId==='live-scad') ? 1.20 : .90;
     let attraction=1;
     if (this.method==='lure') {
       const tail=this.baitId==='jig' ? .94 : this.baitId==='spoon' ? .70 : .32;
@@ -14381,75 +14966,96 @@ const Fishing = {
     if (this.interest>=this.threshold) this.beginBite();
   },
   newRun() {
-    const type=this.catchFish.species.fight, power=clamp(Math.sqrt(this.catchFish.weight)/3,0,1);
+    const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     this.runClock=0; this.runSide*=-1;
-    this.runDuration=(type==='dash'?1.8:type==='dive'?2.4:1.3)+Math.random()*.5;
-    this.runPeriod=this.runDuration+1.7+Math.random()*1.4;
-    this.runPower=(type==='school'?.68:.9)+power*.32;
+    const sprint=type==='dive'?2.35:type==='dash'?1.90:1.38;
+    this.runDuration=sprint*(1+.82*bulk)+Math.random()*.55;
+    this.runPeriod=this.runDuration+1.7+1.45*bulk+Math.random()*1.35;
+    this.runPower=(type==='school'?.73:.96)+.25*bulk;
+    // Each run keeps its world heading as the boat heels, yaws and travels.
+    const sweep=type==='dash'?.88:type==='jump'?.67:.43;
+    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*Math.random());
   },
   fight(dt) {
-    const fish=this.catchFish, type=fish.species.fight, power=clamp(Math.sqrt(fish.weight)/3,0,1);
+    const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
+    const towing=this.fightClass!=='small', drag=towing?this.dragIndex-1:0;
     this.runClock+=dt;
     if (this.runClock>=this.runPeriod) {
       this.newRun();
       if (this.stamina>.22) {
         FishingSound.play('run');
-        if (type==='dash') fishingSplash(this.target.x,this.target.z,.39+power*.29);
+        if (type==='dash') fishingSplash(this.target.x,this.target.z,.40+.77*bulk);
       }
     }
     const cycle=clamp(this.runClock/this.runDuration,0,1);
-    this.burst=Math.min(1,Math.sin(Math.PI*cycle)*this.runPower*(.32+.68*this.stamina));
+    this.burst=Math.min(1,Math.sin(Math.PI*cycle)*this.runPower*(.20+.80*this.stamina));
     const wasClear=this.leap>this.fishDepth;
-    this.leap=type==='jump' ? this.burst*(.52+.8*fish.length)*smooth(.12,.28,this.stamina) : 0;
-    this.fishDepth=.12+(type==='dive'?1.4:type==='jump'?0:.38)*this.burst;
-    const pull=(this.held?.33+.60*this.burst:.11+.28*this.burst)+.09*power;
-    const load=this.held ? pull/this.rod.flex+.16 : pull*.83;
-    this.tension=clamp(this.tension+(load-this.tension)*Math.min(1,dt*2.1)+
-      (this.held && this.burst>.42 ? dt*.30*this.burst : 0),0,1);
+    this.leap=type==='jump' ? this.burst*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
+    this.fishDepth=.12+(type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk)*this.burst;
+
+    // Move the animal in ocean coordinates. Only a stretched line transfers
+    // the fish's outward momentum back to the moving rail.
+    const grip=FishingStation.grip, x=grip[0]+Waves.originX, z=grip[2]+Waves.originZ;
+    const dx=this.target.x-x, dz=this.target.z-z, range=Math.max(.01,Math.hypot(dx,dz));
+    const water=Waves.height(this.target.x-Waves.originX,this.target.z-Waves.originZ);
+    const drop=grip[1]-water+this.fishDepth-this.leap, span=Math.hypot(range,drop);
+    const reach=Fishing.alongside(fish)?Math.max(1.30,.75+.50*fish.length):1.28;
+    const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*bulk);
+    if (this.held) this.lineOut=Math.max(Math.hypot(reach*.38,drop),this.lineOut-gain*dt);
+    const overrun=Math.max(0,span-this.lineOut-(this.held?1.16:.19)-.23*drag);
+    this.lineOut+=dt*overrun*(this.held?.64:3.4)*(1-.33*drag);
+    const stretch=Math.max(0,span-this.lineOut);
+    const loaded=stretch/this.rod.flex;
+    const load=this.held ? .25+.52*loaded+.18*this.burst : .075+.39*loaded+.075*this.burst;
+    this.tension=lerp(this.tension,clamp(load,0,1),-Math.expm1(-dt*3.4));
     this.strain=this.tension>.91 ? this.strain+dt : Math.max(0,this.strain-dt*2);
-    this.slack=this.tension<.25 && !this.held ? this.slack+dt : Math.max(0,this.slack-dt*(this.held?2:.18));
-    if (this.strain>.48) { this.lose('鱼猛冲时线绷断了。下次看见竿尖压低，就松手让线。'); return; }
+    this.slack=this.tension<.23 && !this.held ? this.slack+dt : Math.max(0,this.slack-dt*(this.held?2:.24));
+    if (this.strain>.62) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。'); return; }
     if (this.slack>4.3) { this.lose('线松得太久，鱼甩头脱钩了。'); return; }
-    const working=this.held && this.tension>.26;
-    this.stamina=Math.max(0,this.stamina-dt*((working?.07:.015)+this.burst*.036)/(1+.55*power));
-    this.distance=Math.max(1.16,this.distance+dt*(this.burst*(this.held?.18:.92)-
-      (working?this.rod.reel*(1-.5*this.burst)/(1+.38*power):0)));
-    this.angle+=dt*.19*this.runSide*this.burst*(type==='dash'?1.7:1);
-    const o=FishingStation.origin;
-    const next={x:o.x+Math.sin(this.angle)*this.distance,z:o.z+Math.cos(this.angle)*this.distance};
-    if (this.overWater(next)) this.target=next;
-    else {
-      this.runSide=-this.runSide;
-      this.distance=Math.hypot(this.target.x-o.x,this.target.z-o.z);
-      this.angle=Math.atan2(this.target.x-o.x,this.target.z-o.z);
+    if (this.lineOut>this.rod.range+50) { this.lose('余线出尽了。趁鱼回头时收回一些线。'); return; }
+
+    const swim=this.burst*(1.45+3.55*bulk)*(type==='dive'?.74:1);
+    const give=stretch*(2.4+.65*(1-this.stamina)-.86*bulk*this.burst);
+    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim-dx/span*give),
+                z:this.target.z+dt*(Math.cos(this.runHeading)*swim-dz/span*give)};
+    if (towing) {
+      // The hull can swing across the line. Keep the fish on the wet side of
+      // the hull it approached, with clearance for the fish's shoulders.
+      const sx=Math.cos(Boat.heading), sz=-Math.sin(Boat.heading);
+      const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
+      const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
+      if (Math.abs(fore)<Boat.ship.length*.5) {
+        const width=Boat.ship.hullOffset+fleetHalfBeam(Boat.ship,fore)+.14+.15*fish.length;
+        if (Math.abs(across)<width) {
+          const oldAcross=across+(this.target.x-next.x)*sx+(this.target.z-next.z)*sz;
+          const correction=(oldAcross<0?-width:width)-across;
+          next.x+=sx*correction; next.z+=sz*correction;
+        }
+      }
     }
+    if (this.overWater(next)) this.target=next;
+    else this.runHeading=this.angle+Math.PI; // turn back into the water
+    this.angle=Math.atan2(this.target.x-x,this.target.z-z);
+    this.distance=Math.hypot(this.target.x-x,this.target.z-z);
+    this.towLoad=towing ? smooth(.04,.64,stretch)*this.tension*(.18+.82*this.burst) : 0;
+    const working=this.held && this.tension>.26;
+    this.stamina=Math.max(0,this.stamina-dt*((working?.074:.003)+this.burst*.028)/(1+2.0*bulk));
     const clear=this.leap>this.fishDepth;
     if (clear!==wasClear) fishingSplash(this.target.x,this.target.z,(clear?.48:.86)+fish.length*.65);
-    this.message=this.tension>.78?'竿尖压低，松手让线！':this.burst>.54?'鱼在冲刺，留一点线。':
-      this.tension<.25?'线肚松了，按住收紧。':'鱼在回头，按住收线。';
-    if (this.distance<=1.3 && this.stamina<.23) {
+    this.message=this.tension>.79?'竿尖压低，松手让线！':this.burst>.54?'鱼在冲刺，留一点线。':
+      this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，按住收线。';
+    if (this.distance<=reach && this.stamina<.23) {
       this.held=false; this.leap=0; this.fishDepth=0; this.burst=0; this.tension=.18;
-      this.transition('landed','抄网接住了鱼，已记入鱼获手记。');
+      this.transition('landed',Fishing.alongside(fish)?'鱼已遛至船边，量毕可放流。':'抄网接住了鱼，已记入鱼获手记。');
       if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.4);
       this.logCatch(fish);
-      fishingSplash(this.target.x,this.target.z,.68); FishingSound.play('land');
+      fishingSplash(this.target.x,this.target.z,.68+bulk*.72); FishingSound.play('land');
     }
   },
   update(dt) {
     if (this.phase==='off') return;
     this.age+=dt;
-    if (this.school) {
-      this.school.pressure=Math.max(0,this.school.pressure-dt*.004);
-      if (['ready','wait','retrieve'].includes(this.phase)) {
-        for (let i=0;i<5;i++) {
-          const turn=feedingTurn(this.school,i,S.t);
-          if (turn.roll<.62 && Math.sin(turn.beat-dt*.48*2.2)>=.62) {
-            const x=turn.x-Waves.originX,z=turn.z-Waves.originZ;
-            Fish.surfaceRing(x,z,-Math.sin(turn.phase),Math.cos(turn.phase),0,i,.97);
-          }
-        }
-      }
-    }
+    this.updateShoals(dt);
     if (this.phase==='cast') {
       this.flight=Math.min(1,this.age/.75); this.distance=this.flight*this.castRange;
       this.target.x=lerp(this.castFrom.x,this.castTo.x,this.flight); this.target.z=lerp(this.castFrom.z,this.castTo.z,this.flight);
@@ -14493,7 +15099,12 @@ const Fishing = {
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
 const FishingVisual = {
-  models:new Map(),
+  forms:{silver:[.067,.113,.117,.074],bass:[.081,.136,.145,.040],bream:[.077,.174,.146,.074],
+      mackerel:[.063,.092,.128,.080],tuna:[.084,.122,.158,.108],mahi:[.071,.136,.159,.094],
+      flying:[.052,.084,.119,.073],grouper:[.104,.150,.155,.008],
+      marlin:[.068,.119,.152,.110],swordfish:[.078,.144,.159,.112],pike:[.059,.081,.122,.079],
+      ribbon:[.020,.087,.031,.014],needle:[.027,.044,.066,.036],gurnard:[.079,.110,.119,.051]},
+  models:new Map(), schoolUniforms:new Float32Array(120), visibleShoal:[],
   init() {
     this.shader=program(PREC+`
       layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
@@ -14526,7 +15137,8 @@ const FishingVisual = {
       }`,PREC+`
       in vec3 vP,vN,vC,vLocal;flat in float vM;
       uniform vec3 uEye,uSun,uMoon,uDirect,uMoonlight,uAmbient,uLower,uFog;
-      uniform vec4 uLamp;uniform float uMirror,uDensity,uPattern;
+      uniform vec4 uLamp,uSkinWater;uniform vec3 uSeaTint;
+      uniform float uMirror,uDensity,uPattern,uKind;
       uniform highp sampler2D uSkyReflection;
       out vec4 o;
       void main(){
@@ -14539,6 +15151,13 @@ const FishingVisual = {
           float bars=sin(z*112.+2.2*sin(47.*y+z*19.)+1.3*sin(z*61.+y*25.));
           if(uPattern==1.)alb*=1.-.51*flank*smoothstep(.003,.065,y)*smoothstep(.34,.88,bars);
           if(uPattern==2.)alb*=1.-.36*flank*smoothstep(.12,.85,sin(46.*z+sin(y*19.)))*smoothstep(-.10,.01,y);
+          if(uPattern==7.)alb=mix(alb,alb*vec3(.46,.57,.66),flank*.52*smoothstep(.12,.87,sin(63.*z+14.*y)));
+          if(uPattern==8.)alb*=1.-.42*flank*smoothstep(.19,.85,cos(78.*z-25.*y))*smoothstep(-.066,.058,y);
+          if(uPattern==9.){ // broken camouflage across the ocular side of a flatfish
+            float patches=sin(57.*vLocal.x+15.*z+sin(39.*z))*sin(78.*z-22.*vLocal.x);
+            alb*=.78+.40*smoothstep(-.4,.85,patches)*smoothstep(-.01,.045,y);
+          }
+          if(uPattern==10.)alb*=vec3(.84,.94,1.06)*(.93+.07*sin(z*172.+28.*y));
           if(uPattern==5.)alb*=1.-.36*flank*(1.-smoothstep(-.07,.0,y))*smoothstep(.36,.89,cos(126.*y+z*5.));
           if(uPattern==3. || uPattern==4. || uPattern==6.){
             vec2 grid=vec2(z*39.,y*44.); grid.x+=.48*floor(grid.y);
@@ -14585,6 +15204,13 @@ const FishingVisual = {
           c+=mix(.28*uLower,sky,smoothstep(-.08,.40,refl.y))*(.037+.095*silver+.045*edge);
         }
         if(vM==6.)c+=vC*(.30+.45*(1.-smoothstep(-.08,.08,uSun.y))); // lacquered float tip catches the light
+        if(uKind==1. && uSkinWater.w>0.){
+          float immersion=dot(uSkinWater.xy,vP.xz)+uSkinWater.z-vP.y;
+          float wet=smoothstep(-.009,.02,immersion);
+          float submerged=smoothstep(0.,1.,immersion*uSkinWater.w);
+          c=mix(c,c*vec3(.36,.64,.68)+uSeaTint*(.36+submerged*.57),wet*(.81+.19*submerged));
+          c+=(1.-smoothstep(.0,.011+fwidth(immersion),abs(immersion)))*uAmbient*.16;
+        }
         float fog=1.-exp(-length(vP-uEye)*uDensity);
         o=vec4(mix(c,uFog,fog),1.);
       }`,'fishing tackle');
@@ -14595,6 +15221,11 @@ const FishingVisual = {
     }
     this.line=B.build();
     this.net=this.buildNet();
+    // In the quarter view the rod foot sits in a bronze swivel socket at the rail.
+    const holder=new MeshBuilder();
+    holder.cyl([0,-.85,-.67],[0,-.11,-.16],.033,.026,8,[.19,.144,.065],3,true);
+    holder.cyl([0,-.11,-.16],[0,-.045,.038],.048,.041,10,[.26,.19,.091],3,true);
+    this.rodSocket=holder.build();
     this.float=this.buildBait('float');
     this.rigs=new Map(Fishing.baits.map(b=>[b.id,this.buildBait(b.id)]));
   },
@@ -14605,16 +15236,22 @@ const FishingVisual = {
   fish(species){
     if(this.models.has(species.id))return this.models.get(species.id);
     const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
+    if(shape==='flatfish'){
+      const mesh=this.flatfish(b,back,belly);this.models.set(species.id,mesh);return mesh;
+    }
+    const billed=shape==='swordfish'||shape==='marlin';
     // Half-girth, half-depth, tail fan depth and fork depth. Rear-heavy groupers
     // carry a broad paddle, whereas tuna carry a narrow wrist and crescent tail.
-    const forms={silver:[.067,.113,.117,.074],bass:[.081,.136,.145,.040],bream:[.077,.174,.146,.074],
-      mackerel:[.063,.092,.128,.080],tuna:[.084,.122,.158,.108],mahi:[.071,.136,.159,.094],
-      flying:[.052,.084,.119,.073],grouper:[.104,.150,.155,.008]};
-    const [width,height,fan,fork]=forms[shape]||forms.silver;
+    const [width,height,fan,fork]=this.forms[shape]||this.forms.silver;
     const stations=[[-.345,.12,.15],[-.29,.18,.20],[-.21,.44,.47],[-.09,.78,.82],
       [.055,1,.99],[.18,1,1],[.285,.86,.84],[.375,.63,.61],[.438,.41,.42],[.478,.25,.22],[.495,.045,.055]];
     if(shape==='mahi'){
       stations[7]=[.375,.78,.82];stations[8]=[.438,.68,.77];stations[9]=[.478,.43,.56];
+    }else if(shape==='ribbon'){
+      stations[0]=[-.47,.03,.045];stations[1]=[-.38,.15,.23];stations[2]=[-.26,.34,.43];
+      stations[3]=[-.12,.69,.71];
+    }else if(shape==='gurnard'){
+      stations[7]=[.375,.84,.69];stations[8]=[.438,.68,.47];stations[9]=[.478,.49,.30];
     }else if(shape==='grouper'||shape==='bass'){
       stations[7]=[.375,.78,.72];stations[8]=[.438,.54,.52];stations[9]=[.478,.33,.30];
     }
@@ -14650,7 +15287,41 @@ const FishingVisual = {
       tailFin(-fan*.36,-.508+fork*.86),tailFin(-fan*.73,-.51+fork*.38),
       tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor);
     const dorsal=(z,h)=>{const p=section(z,1,1);return [0,p[1]+h,z];};
-    if(shape==='mahi'){
+    if(billed||shape==='needle'){
+      const blade=shape==='swordfish',jaw=shape==='needle';
+      const baseY=center(.48)+(jaw?-.014:.006),reach=jaw?.64:blade?.82:.73;
+      const rows=[],tints=[];
+      for(const [z,w,h] of [[.442,blade?.029:.020,.019],[.50,blade?.026:.014,.013],
+        [(reach+.50)/2,blade?.019:.009,.007],[reach,.0008,.0009]]){
+        const row=[],colors=[];
+        for(let j=0;j<=12;j++){
+          const angle=j*TAU/12,up=Math.cos(angle);
+          row.push([Math.sin(angle)*w,baseY+up*h+.022*(z-.44),z]);
+          colors.push(mix3(back,belly,.32-.22*up));
+        }
+        rows.push(row);tints.push(colors);
+      }
+      b.grid(rows,tints,1);
+    }
+    if(shape==='ribbon'||shape==='marlin'){
+      const n=27,tail=shape==='ribbon'?-.42:-.22;
+      const root=t=>dorsal(lerp(.28,tail,t),-.007);
+      const top=t=>{
+        const tall=shape==='marlin'?(.114*Math.exp(-5.2*t)+.030):.020+.014*(1-t);
+        return dorsal(lerp(.29,tail-.017,t),tall*smooth(0,.07,t)*(1-smooth(.86,1,t)));
+      };
+      const web=shape==='ribbon'?mix3(finColor,[.13,.103,.066],.38):scale3(back,1.12);
+      for(let j=0;j<n;j++){
+        const a=j/n,c=(j+1)/n,r=root(a),next=root(c),first=top(a),end=top(c),rib=mix3(first,end,.12);
+        b.tri(r,first,rib,rayColor,2);b.tri(r,rib,end,web,2);b.tri(r,end,next,web,2);
+      }
+    }else if(shape==='swordfish'||shape==='pike'||shape==='needle'){
+      const front=shape==='swordfish'?.20:shape==='pike'?.06:-.20;
+      const high=shape==='swordfish'?.18:shape==='needle'?.042:.065;
+      fin(dorsal(front-.03,-.016),[dorsal(front+.044,0),dorsal(front+.012,high*.59),
+        dorsal(front-.038,high),dorsal(front-.093,high*.36),dorsal(front-.137,.008)],finColor);
+      if(shape!=='needle')fin(dorsal(-.22,-.01),[dorsal(-.154,0),dorsal(-.20,.049),dorsal(-.28,.006)],finColor);
+    }else if(shape==='mahi'){
       // Long dorsal membrane supported by fine, swept rays from nape to tail.
       for(let i=0;i<32;i++){
         const a=i/32,c=(i+1)/32,root=t=>dorsal(lerp(.37,-.26,t),-.006);
@@ -14689,8 +15360,16 @@ const FishingVisual = {
           b.tri(root,a,rib,rayColor,2);
           b.tri(root,rib,tip,[mix3(membrane,rayColor,.4),scale3(membrane,.65),membrane],2);
         }
+      }else if(shape==='gurnard'){
+        const fan=[[.065,.18],[.14,.15],[.203,.074],[.236,-.012],[.219,-.107],[.158,-.165],[.097,-.113],[.066,-.005]];
+        const edge=fan.map(([x,z])=>[s*x,root[1]-.016-.18*x,z]);
+        fin(root,edge,mix3(finColor,[.027,.13,.16],.75));
+        for(let j=0;j<3;j++){
+          const from=[root[0],root[1]-.021,root[2]+.015*j],to=[s*(.125+.014*j),-.101,.08+.047*j];
+          b.cyl(from,to,.004,.0023,5,rayColor,2);
+        }
       }else{
-        const reach=shape==='tuna'?.12:.085;
+        const reach=billed?.162:shape==='tuna'?.12:shape==='needle'||shape==='ribbon'?.042:.085;
         fin(root,[outside(section(.12,s,-.20),s),[s*(width+reach*.58),root[1]-.055,-.006],
           [s*(width+reach),root[1]-.070,-.11],[s*(width+reach*.48),root[1]-.008,.015],outside(section(.195,s,-.09),s)],finColor);
       }
@@ -14722,7 +15401,48 @@ const FishingVisual = {
       disc(.0145,[.004,.009,.010],.0048);
       disc(.0028,[.50,.59,.58],.0058,.005,.004);
     }
+    // Recorded length includes the bill. Centre the finished animal and keep metre scale at the net.
+    if(billed||shape==='needle'){
+      const front=shape==='swordfish'?.82:shape==='marlin'?.73:.64;
+      const span=front+.51,mid=(front-.51)/2;
+      for(let i=0;i<b.p.length;i+=3){
+        b.p[i]/=span;b.p[i+1]/=span;b.p[i+2]=(b.p[i+2]-mid)/span;
+      }
+    }
     const mesh=b.build();this.models.set(species.id,mesh);return mesh;
+  },
+  flatfish(b,back,belly){
+    // A flounder rests on its blind side. Both eyes sit on the sand-coloured upper surface.
+    const profiles=[[-.37,.026,.015],[-.28,.077,.030],[-.16,.154,.050],[0,.186,.064],
+      [.18,.167,.066],[.32,.123,.057],[.42,.066,.037],[.49,.012,.017]],rows=[],colors=[];
+    for(const [z,w,h] of profiles){
+      const row=[],tints=[];
+      for(let j=0;j<=20;j++){
+        const a=TAU*j/20,y=Math.cos(a);
+        row.push([w*Math.sin(a)+.018*y*Math.max(0,z),h*y,z]);
+        tints.push(mix3(belly,back,smooth(-.17,.34,y)));
+      }
+      rows.push(row);colors.push(tints);
+    }
+    b.grid(rows,colors,1);
+    for(const s of [-1,1]){
+      for(let i=1;i<profiles.length-1;i++){
+        const [z,w]=profiles[i-1],[z1,w1]=profiles[i];
+        for(let j=0;j<4;j++){
+          const a=j/4,c=(j+1)/4,x=lerp(w,w1,a),next=lerp(w,w1,c),za=lerp(z,z1,a),zc=lerp(z,z1,c);
+          const fringe=.014+.052*Math.sin(Math.PI*(za+.37)/.87);
+          b.quad([s*x,0,za],[s*(x+fringe),-.006,za-.015],[s*(next+fringe),-.005,zc-.015],[s*next,0,zc],
+            mix3(back,belly,j%2?.20:.32),2);
+        }
+      }
+    }
+    b.quad([-.024,.0,-.345],[-.079,-.003,-.482],[.062,-.003,-.502],[.025,.0,-.346],mix3(back,belly,.24),2);
+    for(const [x,y,z] of [[-.041,.055,.302],[.013,.051,.360]]){
+      b.cyl([x,y-.012,z],[x,y+.006,z],.023,.017,12,back,1,true);
+      b.cyl([x,y+.005,z],[x,y+.009,z],.015,.013,12,[.17,.14,.067],3,true);
+      b.cyl([x,y+.009,z],[x,y+.011,z],.009,.009,12,[.010,.014,.014],3,true);
+    }
+    return b.build();
   },
   gripHand(b){
     // A seam runs across the knuckles of a salt-worn deck glove. The cuff
@@ -14794,8 +15514,9 @@ const FishingVisual = {
     b.cyl([0,-.086,.09],[-.054,-.090,.09],.011,.007,6,brass,3);
     b.cyl([-.054,-.090,.09],[-.065,-.135,.049],.007,.007,6,brass,3);
     b.cyl([-.06,-.135,.049],[-.091,-.135,.049],.013,.011,7,cork,4,true);
+    const bareRodCount=b.p.length/3;
     this.gripHand(b);
-    const mesh=b.build();this.models.set(key,mesh);return mesh;
+    const mesh=b.build();mesh.bareCount=bareRodCount;this.models.set(key,mesh);return mesh;
   },
   buildBait(kind){
     const b=new MeshBuilder();
@@ -14806,13 +15527,28 @@ const FishingVisual = {
         const color=i<3?[.15,.15,.092]:i<5?[.77,.69,.46]:i===6?[.88,.19,.044]:i===7?[.93,.83,.56]:[.89,.22,.044];
         b.cyl([0,a,0],[0,c,0],r0,r1,12,color,i>=6?6:0);
       }
-    }else if(['shrimp','worm','sardine'].includes(kind)){
+    }else if(['shrimp','worm','sardine','live-scad'].includes(kind)){
       // The baited leader is visible below the stem while the rig hangs free.
       b.cyl([0,-.179,0],[0,-.305,0],.0014,.0014,4,[.54,.57,.51],0);
       b.cyl([0,-.305,0],[0,-.347,.006],.0016,.0016,5,[.19,.18,.14],3);
       b.cyl([0,-.347,.006],[0,-.350,.016],.0016,.0016,5,[.19,.18,.14],3);
       b.cyl([0,-.350,.016],[0,-.340,.022],.0016,.0007,5,[.19,.18,.14],3);
-      if(kind==='sardine'){
+      if(kind==='live-scad'){
+        const rows=[],colors=[];
+        for(const [z,w,h] of [[-.085,.003,.005],[-.052,.012,.017],[.005,.019,.027],[.06,.015,.021],[.09,.003,.006]]){
+          const row=[],tints=[];
+          for(let j=0;j<=12;j++){
+            const a=TAU*j/12,up=Math.cos(a);
+            row.push([Math.sin(a)*w,-.346+h*up,z]);
+            tints.push(mix3([.61,.63,.49],[.045,.100,.101],smooth(-.43,.55,up)));
+          }
+          rows.push(row);colors.push(tints);
+        }
+        b.grid(rows,colors,1);
+        b.tri([0,-.346,-.08],[0,-.324,-.114],[0,-.346,-.102],[.12,.19,.16],2);
+        b.tri([0,-.346,-.08],[0,-.346,-.102],[0,-.368,-.111],[.12,.19,.16],2);
+        for(const side of [-1,1])b.cyl([side*.012,-.338,.052],[side*.018,-.338,.052],.004,.0035,8,[.018,.019,.012],3,true);
+      }else if(kind==='sardine'){
         const tip=[.006,-.404,.018],top=[-.005,-.314,-.011],fat=[.008,-.330,.027];
         b.tri(top,[.012,-.343,.017],tip,[.44,.53,.52],3);
         b.tri(top,fat,[.012,-.343,.017],[.78,.73,.60],0);
@@ -14892,6 +15628,88 @@ const FishingVisual = {
     b.cyl([.32,.1,0],[.42,.117,0],.022,.022,10,brass,3,true);
     return b.build();
   },
+  prepareSchools(){
+    const schools=Fishing.shoals;
+    if(this.schoolTime===S.t && this.schoolSource===schools)return;
+    this.schoolSource=schools;this.schoolTime=S.t;this.visibleShoal.length=0;this.schoolUniforms.fill(0);
+    for(let group=0;group<schools.length;group++){
+      const school=schools[group],species=school.species;
+      for(let i=0;i<school.count;i++){
+        const turn=feedingTurn(school,i,S.t),x=turn.x-Waves.originX,z=turn.z-Waves.originZ;
+        const length=Math.min(.72,lerp(species.length[0],species.length[1],.30+.66*((i*7+3)%11)/10));
+        this.schoolUniforms.set([x,z,turn.yaw,turn.roll>.40?length:-length],(group*10+i)*4);
+        if(turn.roll>-.38){
+          const leaper=species.shape==='flying'||species.shape==='needle';
+          const rise=Math.max(0,turn.roll),lift=leaper?.65:.25;
+          const h=Waves.height(x,z),y=h+length*(-.060+lift*rise*rise);
+          this.visibleShoal.push({species,x,y,z,length,turn,index:i});
+        }
+      }
+    }
+  },
+  specimenPose(){
+    const fish=Fishing.catchFish,g=FishingStation.grip,L=fish.length;
+    const a=Boat.heading,side=[Math.cos(a),0,-Math.sin(a)],fore=[Math.sin(a),0,Math.cos(a)];
+    const pos=add3(add3(g,scale3(side,.73+.27*L)),scale3(fore,L*.09*Math.sin(Fishing.age*.69)));
+    const yaw=a+.08*Math.sin(Fishing.age*.89),dx=Math.sin(yaw)*L*.32,dz=Math.cos(yaw)*L*.32;
+    const h=Waves.height(pos[0],pos[2]),nose=Waves.height(pos[0]+dx,pos[2]+dz),tail=Waves.height(pos[0]-dx,pos[2]-dz);
+    pos[1]=h+L*(-.021+.009*Math.sin(Fishing.age*2.1));
+    return {p:pos,yaw,pitch:clamp(-Math.atan2(nose-tail,L*.64),-.48,.48),
+      roll:-.38+.10*Math.sin(Fishing.age*1.29),species:fish.species,length:L};
+  },
+  trophyCamera(pose=this.specimenPose()){
+    // Stand off the port quarter so the real hull and waterline give the animal scale.
+    const L=pose.length,a=Boat.heading;
+    const side=[Math.cos(a),0,-Math.sin(a)],fore=[Math.sin(a),0,Math.cos(a)];
+    const range=Math.max(2.3,(1.35*L+1.12)/(2*Math.max(.285,.43*RT.w/RT.h)));
+    const eye=add3(add3(pose.p,scale3(side,range*.79)),scale3(fore,-range*.46));
+    eye[1]=Math.max(Waves.height(eye[0],eye[2])+.80,pose.p[1]+range*.56+.46);
+    const target=add3(pose.p,scale3(side,-(.11*L+.20)));
+    target[1]+=.12+.13*L;
+    return {eye,target};
+  },
+  release(fish){
+    if(!Fishing.alongside(fish))return;
+    const pose=this.specimenPose();
+    this.departing={...pose,x:pose.p[0]+Waves.originX,z:pose.p[2]+Waves.originZ,at:S.t};
+    fishingSplash(this.departing.x,this.departing.z,Math.min(1.6,.55+.22*fish.length));
+  },
+  freeSwimmer(){
+    if(Fishing.phase==='off')return null;
+    if(this.departing){
+      const last=this.departing,t=S.t-last.at;
+      if(t<2.7 && Fishing.phase==='ready'){
+        const L=last.length,yaw=last.yaw+.59*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
+        const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
+        return {...last,p:[x,Waves.height(x,z)+L*(-.021-.64*smooth(.0,2.5,t)),z],yaw,
+          pitch:last.pitch+.30*smooth(.14,1.4,t),roll:last.roll*(1-smooth(0,1.2,t))};
+      }
+      this.departing=null;
+    }
+    // A solitary hunter occasionally follows a short arc at the edge of its own bait school.
+    if(!['ready','wait','retrieve','bite'].includes(Fishing.phase))return null;
+    for(const school of Fishing.shoals){
+      const species=school.predator;
+      if(!species)continue;
+      const period=17,t=((S.t+school.seed%period)%period+period)%period;
+      if(t>4.8)continue;
+      const length=lerp(species.length[0],species.length[1],.44);
+      const angle=school.heading+.63*t,r=school.radius*.85;
+      const x=school.x-Waves.originX+r*Math.cos(angle),z=school.z-Waves.originZ+r*Math.sin(angle);
+      const surfacing=Math.sin(Math.PI*t/4.8)**2;
+      return {p:[x,Waves.height(x,z)-length*(.10+.71*(1-surfacing)),z],
+        yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length};
+    }
+    return null;
+  },
+  waterAnimal(){
+    if(Fishing.phase==='fight'){
+      const fish=Fishing.catchFish;
+      return {...this.fightPose(),species:fish.species,length:fish.length};
+    }
+    if(Fishing.phase==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
+    return this.freeSwimmer();
+  },
   landingPoint(){
     const g=FishingStation.grip,a=FishingStation.bearing,size=Fishing.catchFish?.length||.5;
     const x=g[0]+Math.sin(a)*.94,z=g[2]+Math.cos(a)*.94;
@@ -14899,9 +15717,12 @@ const FishingVisual = {
   },
   fightPose(){
     const f=Fishing,x=f.target.x-Waves.originX,z=f.target.z-Waves.originZ;
-    const twist=Math.sin(f.age*(2.7+f.burst));
+    const twist=Math.sin(f.age*(2.7+f.burst)),heavy=f.fightClass!=='small';
+    const tailing=heavy?smooth(.64,.15,f.stamina)*(1-f.burst):0;
+    const heading=f.runHeading+angWrap(f.angle+Math.PI-f.runHeading)*tailing;
     return {p:[x,Waves.height(x,z)+f.leap-f.fishDepth,z],
-      yaw:f.angle+2.15+.44*twist,pitch:-.66*f.leap+.16*twist*f.burst,
+      yaw:heavy?heading+.13*twist:f.angle+2.15+.44*twist,
+      pitch:clamp(-.66*f.leap/(heavy?f.catchFish.length:1)+.16*twist*f.burst,-.94,.30),
       roll:.13*Math.sin(f.age*4.1)+.60*f.burst*twist};
   },
   draw(boatShader,mirrored,vp,eye){
@@ -14914,49 +15735,68 @@ const FishingVisual = {
     setU(P,'uSun',Sky.sunDir);setU(P,'uDirect',Sky.sunCol);setU(P,'uMoon',Sky.moonDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
     setU(P,'uDensity',Weather.cur.fog);setU(P,'uFog',Sky.fogCol);
+    setU(P,'uSeaTint',mix3(scale3(Sky.ambTop,.26),Weather.cur.water,.32));
     const lamp=M4.xform(Boat.model,vessel.lantern);setU(P,'uLamp',[...lamp,S.lanternOn]);
-    const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern=0)=>{
+    const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern=0,count=mesh.count)=>{
       const model=M4.trs(pos,yaw,pitch,roll);
       for(let j=0;j<12;j++)model[j]*=scale;
       setU(P,'uModel',model);setU(P,'uKind',kind);setU(P,'uPose',pose);setU(P,'uPattern',pattern);
-      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,count);
       return model;
     };
     const drawFish=(s,pos,yaw,pitch,roll,length,swim,amplitude)=>{
-      const pattern=s.id==='star-trevally'?6:({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,tuna:5})[s.shape]||0;
+      const marks={'star-trevally':6,skipjack:5,wahoo:8,'bluefin':0,'yellowtail':0,'albacore':0};
+      const pattern=marks[s.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
+        flatfish:9,ribbon:10,pike:8,gurnard:4})[s.shape]??0;
+      if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+        const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
+        const dx=(Waves.height(x+d,z)-Waves.height(x-d,z))/(2*d);
+        const dz=(Waves.height(x,z+d)-Waves.height(x,z-d))/(2*d);
+        setU(P,'uSkinWater',[dx,dz,water-dx*x-dz*z,3/length]);
+      }else setU(P,'uSkinWater',[0,0,0,0]);
       draw(this.fish(s),pos,yaw,pitch,roll,length,1,[amplitude,swim,0,0],pattern);
     };
-    if(f.school && f.school.species && m!=='landed'){
-      const school=f.school;
-      const baitfish=school.species.fight==='dive' ? f.species[0] : school.species;
-      // Only the intermittent rolls enter the air; most of a shoal stays below the surface.
-      for(let i=0;i<5;i++){
-        const turn=feedingTurn(school,i,S.t), {phase,roll}=turn;
-        if(roll<.28)continue;
-        const x=turn.x-Waves.originX,z=turn.z-Waves.originZ;
-        drawFish(baitfish,[x,Waves.height(x,z)-.074+.12*roll,z],-phase-.86,
-          .15*Math.cos(phase*2.2),roll*.96,.24+i*.032,S.t*11+i,.13);
+    if(m!=='landed'){
+      this.prepareSchools();
+      for(const fish of this.visibleShoal){
+        const {x,y,z,turn,length}=fish;
+        drawFish(fish.species,[x,y,z],turn.yaw,-.31*Math.cos(turn.beat),
+          .18+turn.roll*1.13,length,S.t*11+fish.index,.20);
+      }
+      if(m!=='fight'){
+        const fish=this.freeSwimmer();
+        if(fish)drawFish(fish.species,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,S.t*4.6,.14);
       }
     }
     if(m==='landed' && f.catchFish){
+      if(Fishing.alongside(f.catchFish)){
+        const fish=this.specimenPose();
+        drawFish(fish.species,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,f.age*3.1,.08);
+        gl.useProgram(boatShader.p);return;
+      }
       const catchFish=f.catchFish,p=this.landingPoint(),deckYaw=FishingStation.bearing+Math.PI/2;
       const size=Math.max(.58,catchFish.length*1.14),sway=.045*Math.sin(S.t*2.5);
       draw(this.net,[p[0],p[1]+.012,p[2]],deckYaw,.045,-.12,size,0,[0,0,1,0]);
       const yaw=deckYaw+.19+.07*Math.sin(f.age*1.4),pitch=-.10+sway;
-      drawFish(catchFish.species,p,yaw,pitch,.42+sway,catchFish.length,
+      const presentationRoll=catchFish.species.shape==='flatfish'?-1.03:.42;
+      drawFish(catchFish.species,p,yaw,pitch,presentationRoll+sway,catchFish.length,
         f.age*9,.035+.09*Math.pow(Math.max(0,Math.sin(f.age*2)),5));
       gl.useProgram(boatShader.p);
       return;
     }
     const grip=FishingStation.grip,rod=f.rod,L=rod.length;
     const cast=m==='cast',inWater=['wait','retrieve','bite','fight'].includes(m);
-    const yaw=FishingStation.bearing+.105;
+    const heavy=m==='fight' && f.fightClass!=='small',chase=FishingStation.chaseActive();
+    const wrist=heavy?clamp(angWrap(f.angle-FishingStation.bearing),-1.10,1.10):0;
+    const yaw=FishingStation.bearing+.105+wrist;
     const stroke=cast?Math.sin(Math.PI*clamp(f.flight,0,1)):0;
-    const tilt=m==='fight'?.51+.16*(1-f.tension):.29;
+    const tilt=m==='fight'?.51+.16*(1-f.tension)-(heavy?.12*f.towLoad:0):.29;
     const pitch=-tilt+.36*stroke+.012*Math.sin(S.t*2.6);
-    const bend=.065+(m==='fight'?L*(.11+.26*f.tension+.035*f.burst*Math.sin(f.age*13)):
+    const bend=.065+(m==='fight'?L*(.11+.26*f.tension+(heavy?.14*f.towLoad:0)+.035*f.burst*Math.sin(f.age*13)):
       m==='bite'?.14+.07*Math.sin(f.age*15):cast?.24*Math.sin(f.flight*TAU):.0);
-    const rodModel=draw(this.rod(rod),grip,yaw,pitch,0,1,2,[bend,0,L,0]);
+    const rodMesh=this.rod(rod);
+    if(chase)draw(this.rodSocket,grip,Boat.heading+Math.PI/2,0,0,1,0,[0,0,1,0]);
+    const rodModel=draw(rodMesh,grip,yaw,pitch,0,1,2,[bend,0,L,0],0,chase?rodMesh.bareCount:rodMesh.count);
     const tip=M4.xform(rodModel,[0,-bend-.018,L]);
     let end,pose,nibble=0;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon';
@@ -14972,7 +15812,8 @@ const FishingVisual = {
         pose=this.fightPose();
         drawFish(f.catchFish.species,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           f.age*(8+6*f.burst),.18+.22*f.burst);
-        end=M4.xform(M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll),[0,0,.475*f.catchFish.length]);
+        const mouth=({swordfish:.251,marlin:.286,needle:.349})[f.catchFish.species.shape]||.475;
+        end=M4.xform(M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll),[0,0,mouth*f.catchFish.length]);
       }else{
         const arc=cast?(1-f.flight)*Math.max(.20,tip[1]-surface)+3.0*Math.sin(Math.PI*f.flight):0;
         const testing=m==='wait'?smooth(.62,.9,f.interest/f.threshold):0;
@@ -15011,7 +15852,14 @@ const FishingVisual = {
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
-  aim: 0, sailingArea: 1,
+  aim: 0, sailingArea: 1, fightView: null,
+  get heavyFight() { return Fishing.phase === 'fight' && Fishing.fightClass !== 'small'; },
+  chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
+  toggleView() {
+    if (!this.heavyFight) return;
+    this.fightView = !this.chaseActive();
+    Cam.first = true; Cam.update(0); FishingHUD.update(0);
+  },
   get bearing() { return Boat.heading + (Boat.ship.id === 'junk' ? 2.02 : 1.42) - this.aim; },
   get grip() {
     const ship = Boat.ship;
@@ -15036,8 +15884,10 @@ const FishingStation = {
     const distance = Math.hypot(dx, dz);
     const offset = angWrap(Math.atan2(dx, dz) - this.bearing);
     const direction = Math.abs(offset) < Math.atan2(school.radius * .7, distance)
-      ? '鱼群在正前方' : offset > 0 ? '鱼群在左侧' : '鱼群在右侧';
-    return direction + ' · ' + Math.round(distance) + ' 米';
+      ? '正前方' : offset > 0 ? '左侧' : '右侧';
+    const sign = {ball:'聚成密团',ribbon:'排成长列',scatter:'在水面散游'}[school.formation];
+    return direction + ' ' + Math.round(distance) + ' 米，' + school.species.name + sign +
+      (school.predator ? '，外缘有大鱼追猎。' : '。');
   },
   camera(cam, dt) {
     const grip = this.grip, bearing = this.bearing;
@@ -15049,7 +15899,23 @@ const FishingStation = {
     let focus = add3(grip, scale3(fore, 12));
     focus[1] = Waves.height(focus[0], focus[2]) + .55;
     let desiredEye = eye;
-    if (Fishing.phase === 'landed' && Fishing.catchFish) {
+    let up = [0,1,0], fov = 2 * Math.atan(Math.max(.43, .285 / (RT.w / RT.h)));
+    const alongside = Fishing.phase === 'landed' && Fishing.alongside(Fishing.catchFish);
+    if (alongside) {
+      const trophy = FishingVisual.trophyCamera();
+      desiredEye = trophy.eye; focus = trophy.target;
+    } else if (this.chaseActive()) {
+      // Look across the line from the stern quarter. Keep fish and gunwale on opposite
+      // sides of the frame as the ship follows a run, including on a portrait display.
+      const x = target.x - Waves.originX, z = target.z - Waves.originZ;
+      const dx = x - Boat.x, dz = z - Boat.z, range = Math.max(1, Math.hypot(dx,dz));
+      const sx = dx/range, sz = dz/range, aspect = RT.w / RT.h, ship = Boat.ship;
+      const reach = Math.max(ship.length*.94, (range*.60 + ship.beam*.63) / Math.max(.34,aspect*.47));
+      fov = 2*Math.atan(Math.max(.47,.34/aspect));
+      focus = [Boat.x+dx*.40,Boat.y+Math.min(2.1,.14*ship.length),Boat.z+dz*.40];
+      desiredEye = [focus[0]+(sz*.97-sx*.22)*reach,focus[1]+2.4+reach*.39,focus[2]-(sx*.97+sz*.22)*reach];
+      desiredEye[1] = Math.max(desiredEye[1], Waves.height(desiredEye[0],desiredEye[2])+1);
+    } else if (Fishing.phase === 'landed' && Fishing.catchFish) {
       focus = FishingVisual.landingPoint();
       const range = .20 + Fishing.catchFish.length * 1.27;
       desiredEye = add3(focus, scale3(fore, -range));
@@ -15058,13 +15924,21 @@ const FishingStation = {
       const x = target.x - Waves.originX, z = target.z - Waves.originZ;
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
+      if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
       if (Fishing.phase === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.2,.85,Fishing.age));
+    }
+    if (Fishing.phase === 'ready' && FishingVisual.departing) {
+      const follow = 1 - smooth(.65, 1.9, S.t - FishingVisual.departing.at);
+      if (follow > 0) {
+        const release = FishingVisual.trophyCamera(FishingVisual.freeSwimmer());
+        desiredEye = mix3(desiredEye, release.eye, follow);
+        focus = mix3(focus, release.target, follow);
+      }
     }
     const track = cam.first ? 1 : -Math.expm1(-dt * 6.4);
     cam.pos = mix3(cam.pos, desiredEye, track);
     cam.tgt = mix3(cam.tgt, focus, track);
-    cam.up = [0, 1, 0];
-    cam.fov = 2 * Math.atan(Math.max(.43, .285 / (RT.w / RT.h)));
+    cam.up = up; cam.fov = fov;
   }
 };
 
@@ -15132,6 +16006,12 @@ const FishingHUD = {
   phase: 'off', timer: 0, pointer: null,
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
+    for (const [id,ground] of Object.entries(fishingGrounds)) byId('fish-waters').add(new Option(ground.name,id));
+    byId('fish-waters').onchange = () => this.fillJournal();
+    byId('fish-view').onclick = () => { FishingStation.toggleView(); action.focus(); };
+    byId('fish-drag').oninput = e => {
+      Fishing.dragIndex = Number(e.target.value); this.update(0);
+    };
     byId('fish-range').oninput = e => {
       Fishing.setRange(Number(e.target.value)); this.update(0);
     };
@@ -15198,10 +16078,12 @@ const FishingHUD = {
   },
   fillJournal() {
     Fishing.readLog();
-    const list = byId('fish-records'), caught = Fishing.species.filter(s => Fishing.records[s.id]?.count);
-    byId('fish-tally').textContent = '已钓获 ' + caught.length + ' / ' + Fishing.species.length + ' 种';
+    const list = byId('fish-records'), water = byId('fish-waters').value;
+    const local = Fishing.species.filter(s => !water || s.grounds[water] > 0);
+    const caught = local.filter(s => Fishing.records[s.id]?.count);
+    byId('fish-tally').textContent = '已钓获 ' + caught.length + ' / ' + local.length + ' 种';
     list.replaceChildren();
-    for (const fish of [...caught, ...Fishing.species.filter(s => !Fishing.records[s.id]?.count)]) {
+    for (const fish of [...caught, ...local.filter(s => !Fishing.records[s.id]?.count)]) {
       const record = Fishing.records[fish.id];
       const row = document.createElement('li'), name = document.createElement('strong');
       const count = document.createElement('small'), detail = document.createElement('p');
@@ -15211,7 +16093,9 @@ const FishingHUD = {
         count.textContent = '已钓 ' + record.count + ' 尾';
         detail.textContent = '最长 ' + Math.round(record.bestLength * 100) + ' 厘米 · 最重 ' + this.weight(record.bestWeight);
       } else {
-        count.textContent = '尚未钓获'; detail.textContent = fish.habitat;
+        count.textContent = '尚未钓获';
+        const favored = Fishing.baits.filter(b=>fish.food.includes(b.id)).map(b=>b.name);
+        detail.textContent = fish.habitat + ' · 可用' + favored.join('、');
       }
       row.append(name, count, detail); list.append(row);
     }
@@ -15228,6 +16112,8 @@ const FishingHUD = {
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';
       nav.querySelector('.fish-nav-label').textContent = active ? '收竿返航' : '钓鱼';
+      if (phase === 'ready') FishingStation.fightView = null;
+      byId('fish-view').hidden = !FishingStation.heavyFight;
       if (!active) {
         if (byId('fish-book').open) byId('fish-book').close();
         this.release(); return;
@@ -15242,7 +16128,19 @@ const FishingHUD = {
     const titles = {ready: Fishing.method === 'float' ? '浮漂垂钓' : '路亚抛投', cast:'抛竿入水', wait:'候漂', retrieve:'引鱼追饵', bite:'咬钩了', fight:'遛鱼', lost:'空钩'};
     const verbs = {ready:'抛竿', cast:'出线中', wait:'提竿', retrieve:'按住收饵', bite:'扬竿刺鱼', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
-    const title = landed && catchFish ? catchFish.species.name : titles[phase];
+    const heavy = FishingStation.heavyFight;
+    const title = landed && catchFish ? catchFish.species.name : heavy
+      ? (Fishing.fightClass === 'giant' ? '巨物拖舟' : '大鱼走水') : titles[phase];
+    byId('fish-tow').hidden = !heavy;
+    if (heavy) {
+      byId('fish-view').firstElementChild.textContent = FishingStation.chaseActive() ? '回到船舷' : '船尾视角';
+      const drag = byId('fish-drag'), setting = ['松','中','紧'][Fishing.dragIndex];
+      drag.value = Fishing.dragIndex; drag.setAttribute('aria-valuetext',setting);
+      byId('fish-drag-read').value = setting;
+      byId('fish-haul').textContent = Fishing.towedMetres.toFixed(1) + ' 米';
+      const heel = Math.round(Boat.roll*180/Math.PI);
+      byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
+    }
     if (byId('fish-stage').textContent !== title) byId('fish-stage').textContent = title;
     byId('fish-rig').textContent = Fishing.rod.name + ' · ' + Fishing.bait.name;
     byId('fish-reading').textContent = landed && catchFish ? Math.round(catchFish.length * 100) + ' 厘米 · ' + this.weight(catchFish.weight)
@@ -15264,7 +16162,7 @@ const FishingHUD = {
     }
     action.disabled = phase === 'cast';
     action.dataset.held = String(Fishing.held);
-    byId('fish-verb').textContent = verbs[phase];
+    byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[phase];
   }
 };
 
@@ -15272,10 +16170,11 @@ const FishingHUD = {
 const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0 }, lanternOn: 0, slam: 0, dist: 0 };
 function common(P) {
   const W = Weather.cur;
-  setU(P,'uSeaRegion',SeaRegions.weights);
+  setU(P,'uSeaRegion',nearSeaWeights);
+  setU(P,'uFarSeaRegion',distantSeaWeights);
   if(P.u.uMirrorSkyCenter){
     const sea=SeaRegions.places[0];
-    setU(P,'uMirrorSkyCenter',[sea.x-Waves.originX-Cam.pos[0],sea.z-Waves.originZ-Cam.pos[2]]);
+    setU(P,'uMirrorSkyCenter',[Globe.dx(sea.x-Waves.originX-Cam.pos[0]),sea.z-Waves.originZ-Cam.pos[2]]);
   }
   setU(P, 'uSquall', [Sky.squall,Sky.cloudIllumination]);
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
@@ -15289,7 +16188,7 @@ function common(P) {
   setU(P, 'uNight', Sky.night); setU(P, 'uCloudOff', S.cloudOff); setU(P, 'uBolt', Storm.bolt); setU(P, 'uCamPos', Cam.pos);
   const ax = Cam.pos[0] + Waves.originX, az = Cam.pos[2] + Waves.originZ;
   const drift = Field.drift(S.wt);
-  setU(P, 'uCoastalBank', [sleeperBank.x-ax,sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
+  setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uCamFromBoat', [Cam.pos[0]-Boat.x, Cam.pos[2]-Boat.z]);
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
@@ -15541,7 +16440,7 @@ function drawVeils(vp, eye, mirrored, weather) {
   if (weather < .005) return;
   const w=Weather.cur;
   for (const site of elderBanks) {
-    const x=site.x-Waves.originX, z=site.z-Waves.originZ, scale=site.scale;
+    const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, scale=site.scale;
     const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
     // On entering the bank the outline dissolves before a hull could reach it.
     const fade=smooth(.90*scale,2.08*scale,dist)*(1-smooth(2700,4500,dist));
@@ -15627,13 +16526,18 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
+    setU(P,'uWorldCoast',I.iceCap?2:I.grove?1:0);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    const m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    if(I.landGroup && !I.grove){
+      const coastDistance=d-I.R*1.42;
+      m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
+    }
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
-    if (I.scenery && d<8000) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
@@ -15722,10 +16626,10 @@ function drawSeaMist(W) {
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
   let P=PR.mist; gl.useProgram(P.p);
-  setU(P,'uFogBank',[sleeperBank.x-Waves.originX,sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
+  setU(P,'uFogBank',[Globe.dx(sleeperBank.x-Waves.originX),sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
   gl.uniform1i(P.u.uNoise,7);
-  const pineX=pineIsland.x-Waves.originX, pineZ=pineIsland.z-Waves.originZ;
+  const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]); setU(P,'uPineSun',Sky.sunCol);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineShadowTex); gl.uniform1i(P.u.uPineShadow,2);
   const clip=[Cam.proj[10],Cam.proj[14]];
@@ -15736,9 +16640,8 @@ function drawSeaMist(W) {
   setU(P,'uMist',[spray,bank]);setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
   for(let i=0;i<3;i++)setU(P,'uSwell'+i,Waves.uW.subarray(i*4,i*4+4));
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);
-  const key=Sky.sunDir[1]>.015?Sky.sunDir:Sky.moonDir;
   const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
-  setU(P,'uLight',key); setU(P,'uCloudBase',Sky.cloudBase);
+  setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27+flash*.6)));
   setU(P,'uLit',add3(add3(scale3(fog,.91),scale3(amb,1.05)),add3(scale3(Sky.sunCol,.13),scale3([.56,.66,.79],flash))));
@@ -15754,7 +16657,7 @@ function drawSeaMist(W) {
 function render() {
   resize();
   const W = Weather.cur;
-  const templeX = templeSite.x-Waves.originX, templeZ = templeSite.z-Waves.originZ;
+  const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   if (TempleView.active) {
     drawUndersea(templeX,templeZ); finishScene(W); return;
   }
@@ -15765,13 +16668,13 @@ function render() {
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, WMap.tex); gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   updateSkyReflection();
-  const lightDir = Sky.sunDir[1] > .01 ? Sky.sunDir : Sky.moonDir;
+  const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
   const lightProj = M4.ident();
   const span = Math.max(10, Boat.ship.length * 1.2);
   lightProj[0]=lightProj[5]=1/span; lightProj[10]=-2/180; lightProj[14]=-1;
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
   const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
-  if (lightDir[1] > .01) {
+  if (lightDir[1] > 0) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
@@ -15802,7 +16705,10 @@ function render() {
   let P = PR.ocean; gl.useProgram(P.p); common(P);
   gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D,StarTide.tex || seaFilm); gl.uniform1i(P.u.uSwimmerMap,10);
   setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
-  if (P.u.uSeaArea) gl.uniform4fv(P.u.uSeaArea,SeaRegions.relativeBounds());
+  SeaRegions.relativeBounds();
+  gl.uniform4fv(P.u.uSeaArea,nearSeaBounds);
+  if(P.u.uFarSeaArea) gl.uniform4fv(P.u.uFarSeaArea,distantSeaBounds);
+  if(P.u.uSeaShape) gl.uniform4fv(P.u.uSeaShape,SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
   gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,seaFilm); gl.uniform1i(P.u.uSeaFilm,9);
   gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uBoatShadow, 5);
   gl.uniform1i(P.u.uSceneReflection,8); setU(P,'uReflectionVP',mirrorVP);
@@ -15833,11 +16739,18 @@ function render() {
   gl.uniform1iv(P.u.uSurveyLayer,IU.survey); gl.activeTexture(gl.TEXTURE0);
   if (P.u.uIslA) { gl.uniform4fv(P.u.uIslA, IU.A); gl.uniform4fv(P.u.uIslB, IU.B); gl.uniform4fv(P.u.uIslC, IU.C); } setU(P, 'uIslN', IU.n);
   if (P.u.uSchool) gl.uniform4fv(P.u.uSchool, Schools.u);
-  if (Fishing.phase === 'fight') {
-    const pose = FishingVisual.fightPose();
-    setU(P, 'uHookFish', [...pose.p, Fishing.catchFish.length]);
-    setU(P, 'uHookHeading', [Math.sin(pose.yaw),Math.cos(pose.yaw)]);
-  } else setU(P, 'uHookFish', [0,0,0,0]);
+  if (P.u.uSchoolAxis) gl.uniform2fv(P.u.uSchoolAxis, Schools.axes);
+  if(Fishing.phase!=='off'){
+    FishingVisual.prepareSchools();
+    gl.uniform4fv(P.u.uAnglingShoal,FishingVisual.schoolUniforms);
+  }
+  const swimmer=FishingVisual.waterAnimal();
+  if(swimmer){
+    const shape=swimmer.species.shape,width=FishingVisual.forms[shape]?.[0]??.186;
+    setU(P,'uHookFish',[...swimmer.p,swimmer.length]);
+    setU(P,'uHookHeading',[Math.sin(swimmer.yaw),Math.cos(swimmer.yaw),width,
+      Number(shape==='marlin'||shape==='swordfish'||shape==='needle')]);
+  }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   gl.bindVertexArray(oceanMesh.vao); gl.drawElements(gl.TRIANGLES, oceanMesh.count, gl.UNSIGNED_INT, 0);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, false);
@@ -15989,7 +16902,7 @@ function frame(now) {
   if (running) requestAnimationFrame(frame);
 }
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
-window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap };
+window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart };
 const launch = byId('launch');
 function resumeVoyageAudio() {
   const ctx = Snd.ctx;
