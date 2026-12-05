@@ -23,6 +23,58 @@ async function holdAccount(tab) {
     hold();
   });
 }
+// Several fish of equal base value isolate the price effects from catch weight.
+// Quote, accept and handover still go through the visible controls and IndexedDB.
+async function checkPrices(browser) {
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+  await page.goto(game.href+'?test');
+  await market(page);
+  await page.evaluate(()=>Ledger.change(({fishMarket})=>{
+    fishMarket.hold={sardine:{count:6,value:60},scad:{count:2,value:20},
+      'black-bream':{count:5,value:50},mackerel:{count:2,value:20}};
+  }));
+  const sardines=page.locator('.market-hold .market-row').filter({hasText:'沙丁鱼'});
+  assert.match(await sardines.innerText(),/起航港 53 银币 ／ 灯岬港 71 银币/,'整批按每尾的边际收购价报价');
+  const staleContract=await page.locator('#market-order-grill').elementHandle();
+  const staleSale=await page.locator('#market-sell-scad').elementHandle();
+  await page.locator('#market-sell-sardine').click();
+  await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine);
+  const homeRates=page.locator('.market-quotes tbody tr').first().locator('td');
+  assert.deepEqual(await homeRates.allTextContents(),['70%','130%'],'本港仅已卸货鱼类降价');
+  assert.deepEqual(await page.locator('.market-quotes tbody tr').last().locator('td').allTextContents(),['130%','100%']);
+  await staleSale.evaluate(b=>b.click());
+  await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('收购价已有变动'));
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),173,'旧报价不能收款');
+  await staleContract.evaluate(b=>b.click());
+  await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('菜单报价已更新'));
+  assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.order),null,'旧菜单不能签约');
+
+  await page.locator('#market-order-grill').click();
+  await page.waitForFunction(()=>Ledger.state.fishMarket.order?.recipe==='grill');
+  assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.order.terms),{rate:70,bonus:22});
+  await page.locator('#market-sell-black-bream').click();
+  await page.waitForFunction(()=>!Ledger.state.fishMarket.hold['black-bream']);
+  assert.equal(await homeRates.first().textContent(),'60%','大量供货在八档封底');
+  await page.reload(); await market(page);
+  assert.match(await page.locator('.market-active-order').innerText(),/共 36 银币 · 签约鱼价 70% · 赏金 22 银币/);
+  const before=await page.evaluate(()=>Ledger.state.coins);
+  await page.locator('#market-deliver').click();
+  await page.waitForFunction(()=>!Ledger.state.fishMarket.order);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),before+36,'按签订的合同付款');
+  assert.equal(await homeRates.first().textContent(),'70%','一次委托消化两尾库存');
+
+  // Directly seed the pre-finance order shape with a real port and valid menu.
+  await page.evaluate(()=>Ledger.change(({fishMarket})=>{
+    fishMarket.order={recipe:'stew',port:'home',place:'起航港',ticket:'legacy'};
+  }));
+  await page.reload(); await market(page);
+  assert.match(await page.locator('.market-active-order').innerText(),/共 60 银币 · 签约鱼价 100% · 赏金 40 银币/);
+  await page.locator('#market-deliver').click();
+  await page.waitForFunction(()=>!Ledger.state.fishMarket.order);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),before+36+60,'旧委托按原价交付');
+  await page.close();
+}
+
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -156,8 +208,9 @@ async function main() {
     });
     assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
     await phone.close();
+    await checkPrices(browser);
     assert.deepEqual(errors,[]);
-    console.log('两次真实收竿入舱；饭馆交鱼、卖鱼、购竿换装、饵料补给、离港限制与重载存档均通过。');
+    console.log('已验两次收竿入舱、购竿补饵、离港限制与重载。两港批价、供给冲击与恢复、旧报价拒绝、签约锁价和旧单交付均通过。');
   } finally { await browser.close(); }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
