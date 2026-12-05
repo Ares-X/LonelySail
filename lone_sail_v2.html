@@ -3213,18 +3213,33 @@ void main(){
   } else if(vM==7.25){ // Skylight scattered through the thinner flight feathers.
     emit=alb*(.28*uAmbTop+.12*uFogCol); trans=.25; gloss=6.; specK=.018;
   }
-  else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
-    vec2 uv=vec2(dot(vUV,vec2(.82,.55))+.13*vW.y,vW.y+.17*vUV.y);
-    float erosion=stoneNoise(uv*.37), grain=stoneNoise(uv*1.75+1.8*erosion);
-    float layer=vW.y*1.41+.12*vUV.x+.22*vUV.y+2.6*stoneNoise(uv*.16);
-    float bed=.5+.5*cos(layer);
-    float recess=smoothstep(.72,.973,bed)*(.43+.57*erosion);
-    float pits=smoothstep(.64,.91,grain)*smoothstep(.36,.72,erosion);
-    alb*=.76+.31*erosion+.17*grain-.27*recess-.24*pits;
-    alb=mix(alb,vec3(.21,.205,.167),.16*recess);
-    // A geometric underside has a restricted view of the sky through the vault.
-    alb*=mix(.60,1.,smoothstep(-.85,.18,N.y));
-    gloss=5.; specK=.014;
+  else if(vM>7.15&&vM<7.4){ // Maritime pine and low scrub, in island-local metres.
+    vec2 twigs=vUV+vec2(.19,-.14)*vW.y;
+    float sprays=stoneNoise(twigs*2.8), needles=stoneNoise(twigs*7.1);
+    if(.61*sprays+.39*needles<.28) discard;
+    alb*=.72+.47*sprays+.26*needles;
+    alb=mix(alb,alb*vec3(1.22,1.13,.86),smoothstep(.54,.84,sprays)*max(N.y,0.));
+    gloss=5.; specK=.018;
+  } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
+    vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
+    float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
+    float bedFace=vM>8.1 ? 1. : .36;
+    float breakdown=stoneNoise(uv*.185+vec2(erosion,-erosion));
+    float bedding=vW.y*.37+.052*vUV.x-.032*vUV.y+.72*stoneNoise(uv*.16);
+    float course=floor(bedding), joint=abs(fract(bedding)-.5);
+    float ledge=(1.-smoothstep(.023,.14+fwidth(bedding),joint))*smoothstep(.35,.68,breakdown)*bedFace;
+    float split=abs(fract(uv.x*.19+.14*vW.y+.66*stoneHash(vec2(course,4.))+.24*chip)-.5);
+    float fissure=(1.-smoothstep(.02,.11+fwidth(split),split))*smoothstep(.16,.55,erosion);
+    float relief=.35*erosion+.082*chip-.11*ledge-.05*fissure;
+    vec3 dx=dFdx(vW), dy=dFdy(vW), tx=cross(dy,N), ty=cross(N,dx);
+    float det=dot(dx,tx);
+    vec3 slope=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.00001,abs(det));
+    N=normalize(N-slope/(1.+.55*length(slope)));
+    float tide=1.-smoothstep(.4,2.4,vW.y+.86*erosion);
+    vec3 damp=mix(vec3(.31,.38,.34),vec3(.67,.71,.63),erosion);
+    alb*=mix(vec3(1.),damp,tide);
+    alb*=(.68+.31*erosion+.20*chip-.20*ledge-.27*fissure)*mix(vec3(.28,.42,.39),vec3(1.),smoothstep(-.82,.35,N.y));
+    gloss=mix(5.,27.,tide); specK=mix(.02,.10,tide);
   } else if(vM>6.5){ gloss=4.; specK=.02; }
   // wetness
   float surfaceWet=vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.skin}. ? .13*uWet : uWet;
@@ -3957,8 +3972,10 @@ float islHeight(vec2 lp){
   float h=f*H-.3;
   if(uLimestone>.5){
     // The surf has worn a shallow tidal cut through the two abutments.
-    float worn=e+.017*sin(lp.x*.33+lp.y*.17)+.012*sin(lp.y*.26);
+    float ribs=sin(.158*lp.x+.091*lp.y+1.38*sin(.073*lp.y));
+    float worn=e+.036*ribs+.017*sin(lp.x*.33+lp.y*.17)+.012*sin(lp.y*.26);
     h=H*(.41*smoothstep(.004,.075,worn)+.31*smoothstep(.107,.173,worn)+.28*smoothstep(.20,.38,worn))*(.8+.2*rid)-.30;
+    h+=smoothstep(.045,.17,e)*(.42*ribs+.19*sin(lp.x*.49-lp.y*.23));
     float along=dot(lp,vec2(.470626,.882333));
     float across=dot(lp,vec2(.882333,-.470626))+1.55*sin(along*.064);
     h=mix(min(h,-.64+.06*sin(along*.10)),h,smoothstep(8.,20.,abs(across)));
@@ -3968,14 +3985,19 @@ float islHeight(vec2 lp){
 `;
 const VS_ISL = PREC + GLSL_ISL + `
 layout(location=0) in vec2 aPos; // rho, theta
+layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
 uniform mat4 uVP; uniform vec2 uCamXZ;
 out vec3 vW, vN; out vec2 vLP; out float vH;
 void main(){
   float R=uIsl.z; float th=aPos.y;
   vec2 lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
-  float h=islHeight(lp); float e=max(R*.004,.6);
-  float hx=islHeight(lp+vec2(e,0.)), hz=islHeight(lp+vec2(0.,e));
-  vN=normalize(vec3(-(hx-h)/e,1.,-(hz-h)/e));
+  float h=aSurvey.w;
+  if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
+  else {
+    h=islHeight(lp); float e=max(R*.004,.6);
+    float hx=islHeight(lp+vec2(e,0.)), hz=islHeight(lp+vec2(0.,e));
+    vN=normalize(vec3(-(hx-h)/e,1.,-(hz-h)/e));
+  }
   vec3 w=vec3(uIsl.x+lp.x,h,uIsl.y+lp.y);
   vW=w; vLP=lp; vH=h;
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
@@ -3985,12 +4007,21 @@ const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
-  float pocket=vnoise(uv*vec2(.56,.37));
-  float line=abs(sin(uv.x*.90+2.1*vnoise(uv*vec2(.28,.093))));
-  float joint=1.-smoothstep(.035,.24+fwidth(line),line);
-  float split=abs(fract(uv.x*.19+.21*pocket)-.5);
-  float grit=fbm3(uv*vec2(1.15,.76));
-  return vec3(joint,.53*split+.19*pocket+.12*grit-.09*joint,.54*pocket+.46*grit);
+  vec2 q=uv*vec2(.34,.09);
+  q.x+=.21*vnoise(uv*.17)+.13*q.y;
+  vec2 cell=floor(q), within=fract(q);
+  float near=8., next=8., face=0.;
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){
+    vec2 offset=vec2(i,j), id=cell+offset;
+    float seed=hash12(id+2.79);
+    vec2 delta=offset+.15+.70*vec2(seed,hash12(id+17.6))-within;
+    float d=dot(delta,delta);
+    if(d<near){next=near;near=d;face=seed;}
+    else next=min(next,d);
+  }
+  float gap=next-near, joint=1.-smoothstep(.018,.11+fwidth(gap),gap);
+  float chips=fbm3(uv*vec2(.97,.62)+face);
+  return vec3(joint,.20*face+.19*chips-.21*joint,.45*face+.55*chips);
 }
 void main(){
   if(uReflectionPass>.5 && vH<0.) discard;
@@ -4003,17 +4034,21 @@ void main(){
     // The same fracture crosses several metres of height before it breaks.
     // Project along the strike of the wall (XZ projection alone would wrap
     // horizontal contour rings around the steep spires).
-    vec3 planes=mix(basaltFace(vec2(vLP.x-.10*vH,vH)+7.),basaltFace(vec2(vLP.y+.09*vH,vH)),
-                    smoothstep(-.23,.23,abs(N.x)-abs(N.z)));
+    vec2 wall=abs(N.x)>abs(N.z)?vec2(vLP.y+.13*vH,vH):vec2(vLP.x-.15*vH,vH)+7.;
+    vec3 planes=basaltFace(wall);
     float flake=smoothstep(.23,.72,planes.z), joint=planes.x;
-    float lichen=smoothstep(.40,.78,N.y)*smoothstep(.41,.79,flake);
-    rock=mix(vec3(.055,.060,.059),vec3(.24,.22,.161),n1*.18+flake*.82)*(.97-.31*joint);
-    rock=mix(rock,vec3(.30,.255,.125),.43*lichen);
+    float lichen=smoothstep(.27,.64,N.y)*smoothstep(.41,.79,flake);
+    float reach=dot(vLP,vec2(.48,-.88)), course=vH*.099+reach*.145+.45*n1;
+    float ledge=(1.-smoothstep(.035,.19+fwidth(course),abs(fract(course)-.53)));
+    float oxidation=smoothstep(.40,.71,vnoise(vec2(reach*.15,vH*.13)+.48*n1))*
+      smoothstep(.23,.66,planes.z);
+    rock=mix(vec3(.032,.042,.049),vec3(.195,.195,.179),.11*n1+.89*flake)*(.96-.46*joint);
+    rock=mix(rock,vec3(.31,.228,.117),oxidation*(.06+.37*ledge+.47*lichen));
     vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
-    N=normalize(mix(N,faceforward(facet,-N,facet),.30*smoothstep(.18,.8,slope)));
+    N=normalize(mix(N,faceforward(facet,-N,facet),.49*smoothstep(.18,.8,slope)));
     // Tilt the normal across the sides of a joint, so fracture planes react
     // to the sun direction and remain legible under diffuse skylight.
-    float relief=planes.y;
+    float relief=planes.y+.23*ledge*oxidation;
     vec3 tx=cross(dFdy(vW),N), tz=cross(N,dFdx(vW));
     float det=dot(dFdx(vW),tx);
     N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*tz)/max(.0001,abs(det)));
@@ -4042,7 +4077,9 @@ void main(){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
   }
-  alb*=mix(1.,.55,smoothstep(.5,-.3,vH)); // wet sand / waterline
+  float tide=1.-smoothstep(.26,1.54,vH+.69*n1-.39*n3);
+  float wrack=tide*smoothstep(.30,.70,n3+.18*n2)*smoothstep(.15,.67,slope);
+  alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
   float ndl=max(dot(N,uSunDir),0.);
   bool moonlit=uSunDir.y<=.01;
@@ -4050,7 +4087,7 @@ void main(){
   vec3 sunlight=uSunCol*(moonlit?1.:clouds), moonlight=uMoonCol*(moonlit?clouds:1.);
   vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+mix(uAmbBot,uAmbTop,N.y*.5+.5)*.9;
   vec3 col=alb*lit;
-  col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),20.)*.04*(1.-veg);
+  col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),mix(20.,46.,tide))*(.04+.13*tide)*(1.-veg);
   // aerial perspective
   vec3 hd=normalize(vec3(-V.x,.015+max(-V.y,0.)*.5,-V.z));
   vec3 hor=skyCol(hd,false,false);
@@ -7274,12 +7311,39 @@ const WMap = {
 const ISL_CELL = 3200;
 function islShapeJ(I, th) { const a = I.a, p = I.p; return 1 + a[0] * Math.sin(2 * th + p[0]) + a[1] * Math.sin(3 * th + p[1]) + a[2] * Math.sin(5 * th + p[2]) + a[3] * Math.sin(7 * th + p[3]); }
 const fract = x => x - Math.floor(x);
+// Each basalt stack has a steep seaward joint, a longer dipping back and
+// a splinter of the original dyke still attached on the weather side.
+const needleSpires = [[-35,27,55,1.10],[4,-9,70,1.20],[33,-43,44,.90]];
+function needleHeight(lx,lz,edge) {
+  let summit=0;
+  for (let k=0;k<needleSpires.length;k++) {
+    const [cx,cz,rise,scale]=needleSpires[k], x=(lx-cx)/scale, z=(lz-cz)/scale;
+    if(Math.abs(x)>34 || Math.abs(z)>28) continue;
+    const along=.89*x+.46*z, cross=-.46*x+.89*z+.13*(k-1)*x;
+    const joint=along*.17+cross+.9*Math.sin(.24*along+k);
+    const ridge=Math.max(-along/19.5,along/12,(cross+.26*along)/8.2,-joint/5.4);
+    const crown=Math.max(0,1-ridge);
+    const step=crown+.040*Math.sin(10*crown+k)*smooth(.08,.29,crown);
+    const fault=smooth(.12,.43,crown)*(1-smooth(.46,.74,crown))*
+      smooth(-1.7,.9,joint+.39*along);
+    const spine=rise*(step-.15*fault);
+    const back=1-Math.max(Math.abs(along+5.1)/14.5,(cross-6.6)/5.7,-(cross-6.6)/3.0);
+    const buttress=rise*.58*Math.max(0,back);
+    const tooth=1-Math.max(Math.abs(along-1.2)/10.5,(cross+4.7)/3.9,-(cross+4.7)/3.6);
+    const brokenTop=.67+.065*k+.015*along+.036*Math.sin(.61*along+k);
+    const slab=rise*Math.min(brokenTop,Math.max(0,tooth)*1.92);
+    summit=Math.max(summit,spine,buttress,slab);
+  }
+  const jointedFoot=.85+.74*Math.abs(Math.sin(.17*lx+.085*lz))+.59*Math.sin(.23*lz-.11*lx);
+  return smooth(0,.17,edge)*(jointedFoot+summit)-.30;
+}
 function islHeightJ(I, lx, lz) {
   const R = I.R, H = I.H, s = I.s;
   const r = Math.hypot(lx, lz), th = Math.atan2(lz, lx);
   const dn = r / (R * islShapeJ(I, th));
   if (dn >= 1) return -(dn - 1) * R * 0.18 - 0.3;
   const e = 1 - dn, px = lx / R, pz = lz / R;
+  if(I.kind==='needles') return needleHeight(lx,lz,e);
   const rid = Math.abs(Math.sin(px * 5.3 + pz * 2.1 + s[0])) * 0.5 + Math.abs(Math.sin(-px * 3.1 + pz * 6.7 + s[1])) * 0.3 + Math.abs(Math.sin(px * 11 + pz * -9 + s[2])) * 0.2;
   let f;
   if (I.type === 0) {
@@ -7306,8 +7370,10 @@ function islHeightJ(I, lx, lz) {
   }
   let h = f * H - 0.3;
   if (I.kind === 'arch') {
-    const worn=e+.017*Math.sin(lx*.33+lz*.17)+.012*Math.sin(lz*.26);
+    const ribs=Math.sin(.158*lx+.091*lz+1.38*Math.sin(.073*lz));
+    const worn=e+.036*ribs+.017*Math.sin(lx*.33+lz*.17)+.012*Math.sin(lz*.26);
     h=H*(.41*smooth(.004,.075,worn)+.31*smooth(.107,.173,worn)+.28*smooth(.20,.38,worn))*(.8+.2*rid)-.30;
+    h+=smooth(.045,.17,e)*(.42*ribs+.19*Math.sin(lx*.49-lz*.23));
     const along = lx*.470626 + lz*.882333;
     const across = lx*.882333 - lz*.470626 + 1.55*Math.sin(along*.064);
     return lerp(Math.min(h,-.64+.06*Math.sin(along*.10)),h,smooth(8,20,Math.abs(across)));
@@ -7420,7 +7486,7 @@ const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,
   const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
   return {...I,silt:true, outerSkerry:true};
 });
-function buildIslandMesh(seg, rings) {
+function buildIslandMesh(seg, rings, survey) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
@@ -7432,7 +7498,19 @@ function buildIslandMesh(seg, rings) {
     const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
     idx.push(a, c, b, b, c, d);
   }
-  const m = makeVAO([{ loc: 0, size: 2, data: new Float32Array(pos) }], new Uint32Array(idx)); m.count = idx.length; return m;
+  const attributes=[{loc:0,size:2,data:new Float32Array(pos)}];
+  if(survey){
+    const samples=new Float32Array(pos.length*2);
+    for(let i=0;i<pos.length;i+=2){
+      const a=pos[i+1], radius=pos[i]*survey.R*islShapeJ(survey,a);
+      const x=radius*Math.cos(a), z=radius*Math.sin(a), delta=.35;
+      const normal=norm3([islHeightJ(survey,x-delta,z)-islHeightJ(survey,x+delta,z),
+        delta*2,islHeightJ(survey,x,z-delta)-islHeightJ(survey,x,z+delta)]);
+      samples.set([...normal,islHeightJ(survey,x,z)],i*2);
+    }
+    attributes.push({loc:1,size:4,data:samples});
+  }
+  const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length; return m;
 }
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
@@ -7527,20 +7605,20 @@ function addShoreRocks(B,I,color,seed,count) {
   for(let i=0;i<count;i++){
     const a=r()*TAU, coast=I.R*islShapeJ(I,a), fromCenter=(.60+.36*r())*coast;
     const x=fromCenter*Math.cos(a), z=fromCenter*Math.sin(a);
-    const y=islHeightJ(I,x,z), w=.85+3.8*r()**2, d=w*(.44+.38*r()), h=w*(.28+.40*r());
+    const y=islHeightJ(I,x,z), w=.90+4.1*r()**2, d=w*(.33+.33*r()), h=w*(.19+.34*r());
     if(y<.12 || y>8.5) continue;
-    const base=[], rim=[], shade=[], stance=r()*TAU, co=Math.cos(stance), si=Math.sin(stance);
+    const base=[], rim=[], shade=[], stance=.50+.82*(r()-.5)+.3*Math.sin(x*.04), co=Math.cos(stance), si=Math.sin(stance);
     let lowest=y;
     for(let j=0;j<7;j++){
-      const angle=j/7*TAU+.19*r(), along=w*Math.cos(angle), across=d*Math.sin(angle);
+      const angle=j/7*TAU+.32*r(), along=w*Math.cos(angle)*(.76+.27*r()), across=d*Math.sin(angle)*(.68+.4*r());
       const lx=along*co-across*si, lz=along*si+across*co, ground=islHeightJ(I,x+lx,z+lz);
       lowest=Math.min(lowest,ground);
       base.push([x+lx,ground-.31,z+lz]);
-      rim.push([x+.72*lx,y+h*(.47+.46*r())+.17*lx,z+.76*lz]);
+      rim.push([x+.81*lx,y+h*(.33+.53*r())+.16*along,z+.80*lz]);
       shade.push(scale3(color,.55+.43*r()));
     }
     if(lowest<-.35) continue;
-    const top=[x+.17*w,y+h,z-.13*d], up=scale3(color,1.07);
+    const top=[x+.29*w*co,y+h,z+.29*w*si], up=scale3(color,.91);
     for(let j=0;j<7;j++){
       const k=(j+1)%7;
       B.quad(base[j],rim[j],rim[k],base[k],shade[j],8);
@@ -7555,30 +7633,33 @@ function buildStoneArch(I) {
   addShoreRocks(B,I,[.44,.375,.265],901,145);
   // The soffit follows the tidal cut. Sheet bedding gives the outside a broad,
   // sloping roof and undercut lips, independent of the curve inside the vault.
-  const section = [[0,-.72],[.1,-1.04],[.25,-.96],[.33,-1.07],[.67,-.98],
-    [.72,-1.04],[.96,-.71],[1,.05],[.94,.81],[.69,1.04],[.28,.94],[.12,1.04],[0,.72],[.035,0]];
-  for (let i = 0; i <= 30; i++) {
-    const t = Math.PI*i/30, sn = Math.sin(t), cs = Math.cos(t);
-    const vaultX = 17.6*cs+2.9*sn+1.45*Math.sin(2*t);
-    const vaultY = -1.6+14.6*Math.pow(sn,.58)+1.4*Math.sin(3*t-.32)+.58*Math.sin(8*t);
+  const section = [[0,-.80],[.08,-1.01],[.23,-.89],[.26,-1.08],[.43,-1.02],[.48,-.88],[.54,-1.03],
+    [.70,-.94],[.79,-1.06],[.92,-.85],[.97,-.50],[1,-.14],[.99,.24],[.95,.69],[.84,.96],
+    [.78,1.04],[.72,.90],[.52,.96],[.41,1.05],[.27,.90],[.18,1.04],[.06,.92],[0,.74],[-.02,.19],[.02,-.27]];
+  for (let i=0;i<=66;i++) {
+    const t=Math.PI*i/66, sn=Math.sin(t), cs=Math.cos(t);
+    const vaultX = 15.4*cs+2.1*sn+.84*Math.sin(2*t);
+    const vaultY = -1.6+16.3*Math.pow(sn,.83)+1.16*Math.sin(3*t-.32)+.61*Math.sin(8*t);
     const outerX = 41*cs+4.2*sn;
-    const outerY = .7 + 22*Math.pow(sn,.57) + 2.6*cs + 1.9*Math.sin(4*t+.6);
+    const outerY=.7+24.3*Math.pow(sn,.65)+4.1*cs+2.8*Math.sin(4*t+.6);
     const depth = 7.2+3.6*cs*cs+1.9*Math.cos(3*t);
     const drift = 2.1*Math.sin(2*t) + 1.6*cs;
     rings[i] = []; shades[i] = [];
     for (const [height, side] of section) {
-      const xx=lerp(vaultX,outerX,height)+.46*(r()-.5);
-      const zz=drift+side*depth+1.05*Math.sin(5*t+height*2)+.35*(r()-.5);
-      const y=lerp(vaultY,outerY,height)+.62*Math.sin(t*7+side)+.45*(r()-.5);
+      const strata=fbmJ(t*11.7+.42*side,height*5.8+side*1.7,440,3);
+      const crack=smooth(.58,.80,strata);
+      const xx=lerp(vaultX,outerX,height)+(strata-.5)*2.2;
+      const zz=drift+side*(depth+(strata-.5)*4.1-2.0*crack)+1.05*Math.sin(5*t+height*2);
+      const y=lerp(vaultY,outerY,height)+.62*Math.sin(t*7+side)+4.0*(strata-.5)-1.5*crack;
       rings[i].push([co*xx+si*zz,y,-si*xx+co*zz]);
-      const exposure=.56+.39*height+.10*r();
-      shades[i].push(scale3([.64,.545,.409],exposure));
+      const exposure=.48+.46*height+.19*strata-.13*crack;
+      shades[i].push(scale3([.56,.53,.426],exposure));
     }
   }
   // The two open ends are buried beneath the shelf.
   rings.forEach(row => row.push(row[0]));
   shades.forEach(row => row.push(row[0]));
-  B.grid(rings, shades, 8, false);
+  B.grid(rings, shades, 8.25, false);
   // Broken abutments taper into the shelf on each side of the opening.
   for (const [cx, cz, rx, rz, h] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
     [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6]]) {
@@ -7594,9 +7675,9 @@ function buildStoneArch(I) {
       }
       row.push(row[0]); color.push(color[0]); strata.push(row); colors.push(color);
     }
-    B.grid(strata, colors, 8, false);
+    B.grid(strata, colors, 8.25, false);
     const cap = strata[strata.length-1];
-    for (let i=1;i<cap.length-2;i++) B.tri(cap[0],cap[i],cap[i+1],[.45,.36,.26],8);
+    for (let i=1;i<cap.length-2;i++) B.tri(cap[0],cap[i],cap[i+1],[.45,.36,.26],8.25);
   }
   return B.build();
 }
@@ -7610,38 +7691,59 @@ function buildCoastalPines(I) {
     for (let i = 0; i < count; i++) {
       const phi = r() * TAU, rad = Math.sqrt(r()) * spread;
       const x = cx + rad * Math.cos(phi), z = cz + rad * Math.sin(phi);
-      const y = islHeightJ(I, x, z) - 0.27, h = 5.7 + 6.7 * r();
+      const y=islHeightJ(I,x,z)-.27, h=4.1+7.8*r()**1.25;
       if (y<1.6) continue;
       const lean = h * (.25 + .29*r()), bend=(r()-.5)*h*.18;
       const crotch=[x+.28*lean,y+.43*h,z+bend], tip=[x+lean,y+h*.91,z+.45*bend];
       B.cyl([x,y,z],crotch,.041*h,.028*h,7,bark,7);
       B.cyl(crotch,tip,.030*h,.010*h,6,bark,7);
       const phase = r() * TAU;
-      for (let tier = 0; tier < 5; tier++) {
-        const a=phase+tier*2.4, f=.51+tier*.093, radius=h*(.25-.011*tier)*(.84+.30*r());
-        const reach=h*(.30-.047*tier), px=x+lean*f+reach*(.56+Math.cos(a)), pz=z+bend*.52+Math.sin(a)*reach;
-        const py=y+h*f, twig=[px,py+.049*h,pz];
-        B.cyl([x+lean*(f-.17),py-.17*h,z+bend*.63],twig,.021*h,.006*h,5,bark,7);
-        const light=.83+.24*r()+.041*tier;
-        const crown=scale3([.048,.081,.039],light), rimCol=scale3(crown,.81), shadow=scale3(crown,.52);
-        // Windswept pines have broad, broken umbrellas with daylight between boughs.
-        const rim=[], shoulder=[], normals=[], top=[px+.09*h,py+h*(.096+.038*r()),pz];
-        const lobes=3+Math.floor(r()*3);
-        for(let k=0;k<16;k++){
-          const angle=a+k/16*TAU, c=Math.cos(angle), s=Math.sin(angle);
-          const len=radius*(.83+.17*Math.cos(lobes*angle+a)+.22*r());
-          rim.push([px+len*c*1.65,py+(.030*r()-.026)*h,pz+len*s*.89]);
-          shoulder.push([px+len*c*.97+.055*h,py+(.055+.034*r())*h,pz+len*s*.65]);
-          normals.push(norm3([c,.52,s]));
-        }
-        for(let k=0;k<rim.length;k++){
-          const j=(k+1)%rim.length;
-          B.tri(rim[k],shoulder[k],rim[j],rimCol,7,[normals[k],normals[k],normals[j]]);
-          B.tri(shoulder[k],shoulder[j],rim[j],crown,7,[normals[k],normals[j],normals[j]]);
-          B.tri(shoulder[k],top,shoulder[j],crown,7,[normals[k],[0,1,0],normals[j]]);
-          B.tri(rim[j],[px,py-.038*h,pz],rim[k],shadow,7);
+      for(let tier=0;tier<5;tier++){
+        const a=phase+2.39*tier, f=.44+.109*tier;
+        const span=h*(.38-.044*tier)*(.85+.34*r()), ax=.60+Math.cos(a), az=.76*Math.sin(a);
+        const axis=(f-.43)/(.91-.43);
+        const root=[lerp(crotch[0],tip[0],axis),y+h*f,lerp(crotch[2],tip[2],axis)];
+        const fork=[root[0]+ax*span*.51,root[1]+.032*h,root[2]+az*span*.51];
+        B.cyl(root,fork,.020*h,.010*h,5,bark,7);
+        // Needle sprays grow on the ends of separate, slightly upturned branchlets.
+        // The fork remains exposed through a gap at the windward side of the crown.
+        for(let twig=0;twig<4;twig++){
+          const side=(twig-1.5)*.48, reach=span*(.57+.23*r());
+          const tx=fork[0]+(ax-.73*side*az)*reach, tz=fork[2]+(az+side*ax)*reach;
+          const ty=fork[1]+h*(.049+.038*r()+.033*(twig%2));
+          B.cyl(fork,[tx,ty,tz],.009*h,.003*h,4,bark,7);
+          const size=h*(.119+.062*r())*(1.17-.065*tier), rim=[], normals=[];
+          const lit=scale3([.056,.093,.055],.72+.29*r()+.046*tier);
+          const crown=[tx+.23*size,ty+(.43+.27*r())*size,tz], belly=[tx,ty-.31*size,tz];
+          for(let k=0;k<11;k++){
+            const angle=k/11*TAU, feather=(k%2?.70:1.10)*(.77+.38*r());
+            const c=Math.cos(angle), s=Math.sin(angle);
+            rim.push([tx+1.54*size*feather*c,ty+size*(.31*r()-.17-.16*c),tz+size*feather*s]);
+            normals.push(norm3([c,.58,s]));
+          }
+          for(let k=0;k<rim.length;k++){
+            const j=(k+1)%rim.length;
+            B.tri(rim[j],rim[k],crown,scale3(lit,.87+.18*r()),7.25,[normals[j],normals[k],[0,1,0]]);
+            B.tri(rim[k],rim[j],belly,scale3(lit,.54),7.25);
+          }
         }
       }
+    }
+  }
+  // Prostrate scrub follows the exposed slopes below the pine stands.
+  for(let clump=0;clump<110;clump++){
+    const a=r()*TAU, radius=I.R*(.33+.60*r())*islShapeJ(I,a);
+    const x=radius*Math.cos(a), z=radius*Math.sin(a), size=.7+1.5*r();
+    for(let spray=0;spray<3;spray++){
+      const xx=x+size*(r()-.5)*2.8, zz=z+size*(r()-.5)*1.9, y=islHeightJ(I,xx,zz);
+      if(y<1.9) continue;
+      const cap=[xx+.28*size,y+.39*size,zz], shade=scale3([.096,.124,.060],.66+.44*r());
+      const rim=[];
+      for(let k=0;k<9;k++){
+        const t=k/9*TAU, len=size*(.55+.55*r()), px=xx+1.38*len*Math.cos(t), pz=zz+len*Math.sin(t);
+        rim.push([px,islHeightJ(I,px,pz)-.08,pz]);
+      }
+      for(let k=0;k<9;k++) B.tri(rim[(k+1)%9],rim[k],cap,shade,7.25);
     }
   }
   return B.build();
@@ -10259,6 +10361,7 @@ const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
   if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
+  if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
     addShoreRocks(b,I,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
@@ -11476,7 +11579,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
-    const m = radiusPixels < 36 ? islHorizon : radiusPixels < 210 || mirrored ? islLo : islHi;
+    const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
+    const m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
     if (I.scenery && d<8000) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
