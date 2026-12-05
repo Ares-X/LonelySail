@@ -268,6 +268,17 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(max-height:480px){#fishing-hud{bottom:max(7px,env(safe-area-inset-bottom));padding:7px 11px 8px;width:min(345px,calc(100vw - 24px))}.fish-heading{margin:1px 0}#fish-stage{font-size:17px}#fish-message{margin:2px 0 5px}#fish-load{margin:2px 0 6px}}
 @media(max-width:370px){#actions{gap:4px}#actions .hud-button{padding-inline:7px}#chart-open .icon{display:none}}
 
+#nature-camera{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-align:center;pointer-events:auto}
+#nature-camera[hidden],#hud.observing #launch,#hud.observing #launch-hint{display:none}
+#nature-camera p{margin:0 0 6px;max-width:35em;color:var(--paper);font:13px/1.45 var(--sans)}
+#nature-camera .hud-button{min-height:36px}#nature-shutter{background:#e6c68b;color:#1b3134}
+.nature-album{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin-top:12px}
+.nature-album figure{margin:0;border:1px solid var(--line);border-radius:4px;padding:7px}
+.nature-album img{display:block;width:100%;max-height:360px;object-fit:contain;background:#11272b}
+.nature-album figcaption{margin:8px 0;font:13px/1.5 var(--sans)}
+@media(max-width:720px){#nature-camera{bottom:max(16px,env(safe-area-inset-bottom));width:min(350px,calc(100vw - 28px))}#hud.observing #instruments,#hud.observing #sail-trim{display:none}}
+@media(pointer:coarse) and (max-width:720px){#nature-camera{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 50px)}}
+@media(max-height:480px) and (min-width:721px){#nature-camera{bottom:8px}#nature-camera p{margin-bottom:3px}}
 #fish-range-control{display:flex;align-items:center;gap:10px;margin:0 0 8px;font:11px var(--sans);color:#d6e2da}
 #fish-range-control[hidden]{display:none}
 #fish-range{flex:1;min-width:0;height:18px;accent-color:#ddc495;margin:0;cursor:pointer}
@@ -325,6 +336,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <nav id="actions" aria-label="航行工具"><button id="temple-look" class="hud-button" hidden>潜望海底</button><button type="button" id="fish-view" class="hud-button" hidden><span>船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button><button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button><button id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）">港务 <span class="shortcut" aria-hidden="true">K</span></button><button id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）">船坞 <span class="shortcut" aria-hidden="true">B</span></button><button id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>海图 <span class="shortcut" aria-hidden="true">G</span></button><button id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button></nav>
   <div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><span></span></div>
   <div id="toast" role="status"></div>
+  <section id="nature-camera" aria-label="海上取景" hidden>
+    <p id="nature-trace"></p>
+    <button type="button" id="nature-zoom" class="hud-button" aria-label="切换取景倍率">1×</button>
+    <button type="button" id="nature-shutter" class="hud-button">拍摄 <span class="shortcut" aria-hidden="true">P</span></button>
+    <button type="button" id="nature-stow" class="hud-button">收起相机</button>
+  </section>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">罗盘</span><span id="course-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
@@ -12323,7 +12340,8 @@ const Whales = {
       const dx=.84*f[0]-.58*side*f[1],dz=.84*f[1]+.58*side*f[0];
       if([0,15,30,45,60,75,90].every(s=>Islands.heightAt(x+s*dx,z+s*dz)<-30)){
         const w=this.newWhale(x,z,[x+90*dx,z+90*dz],true,2);
-        w.state='surface';w.t=4.4;w.blown=true;w.y=Waves.height(x,z)-.49;w.pitch=.07;w.gyre=true;
+        w.state='surface';w.t=4.4;w.y=Waves.height(x,z)-.49;w.pitch=.07;w.gyre=true;
+        w.model=M4.trs([x,w.y,z],w.heading,-w.pitch,0);
         this.list.push(w);this.gyreIn=56+9*Math.sin(n*2.41)+(1-dark)*17;
       }else this.gyreIn=8;
     }
@@ -12408,10 +12426,10 @@ const Whales = {
     w.breath={p,course,age};
     if (Snd.ready) Snd.blow(...Snd.location(...p));
   },
-  drawBreaths() {
+  drawBreaths(omit) {
     const P=PR.whaleBreath;
     for (const w of this.list) {
-      const b=w.breath; if (!b) continue;
+      const b=w.breath; if (!b || b===omit) continue;
       gl.useProgram(P.p); gl.bindVertexArray(emptyVAO);
       setU(P,'uVP',Cam.vp); setU(P,'uOrigin',b.p); setU(P,'uCourse',b.course);
       setU(P,'uAge',b.age); setU(P,'uFocal',RT.h/(2*Math.tan(.5*Cam.fov))); setU(P,'uWind',Boat.tw);
@@ -14578,7 +14596,7 @@ const Cam = {
       this.tgt = add3(this.pos, [-sx*Math.cos(tilt), Math.sin(tilt), -cz*Math.cos(tilt)]);
       this.up = [0,1,0]; this.fov = 2*Math.atan(tanY);
     } else if (this.mode === 0) {
-      if (this.idle > 6) this.yawOff = this.yawRest + angWrap(this.yawOff - this.yawRest) * Math.exp(-dt * 0.2);
+      if (!Naturalist.active && this.idle > 6) this.yawOff = this.yawRest + angWrap(this.yawOff - this.yawRest) * Math.exp(-dt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
       const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
@@ -14623,6 +14641,7 @@ const Cam = {
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
+    if (Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
     this.proj = M4.persp(this.fov, aspect, 0.3, 60000);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.
@@ -15657,6 +15676,8 @@ addEventListener('keydown', e => {
   }
   Keys[e.code] = true;
   if (e.repeat) return;
+  if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
+  if (k === 'escape' && Naturalist.active) Naturalist.close();
   if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
   if (k === 'y') UI.previewWeather(4);
   if (k === '0') UI.previewWeather(-1);
@@ -15707,6 +15728,136 @@ canvas.addEventListener('wheel', e => {
   else Cam.dist = clamp(Cam.dist*Math.exp(e.deltaY*.001), 7, 90);
   e.preventDefault();
 }, { passive: false });
+
+function shipClock() {
+  const minutes=Math.floor(Weather.hour*60);
+  return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
+
+/* ---------- field observations ---------- */
+const Naturalist = {
+  active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0, capacity:8,
+  fresh() { return {photos:[]}; },
+  open() {
+    if (Fishing.phase!=='off') { UI.toast('先收竿，再取出相机。'); return; }
+    byId('port-office')?.close();
+    if (TempleView.active) TempleView.toggle();
+    this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
+    UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');
+    byId('nature-camera').hidden=false; byId('nature-zoom').textContent='1×';
+    Cam.update(0); this.update(); byId('nature-shutter').focus();
+  },
+  close() {
+    this.active=false; byId('hud').classList.remove('observing'); byId('nature-camera').hidden=true;
+    Cam.update(0);
+  },
+  update() {
+    if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
+    const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
+    if (nearby) {
+      const from=compassPoint(bearingDeg(Math.atan2(Boat.x-nearby.x,nearby.z-Boat.z)));
+      const toward=compassPoint(bearingDeg(-nearby.heading));
+      this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
+    }
+    let text='拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    if (this.lastSighting && S.t-this.lastSighting.time<42) {
+      text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
+    }
+    byId('nature-trace').textContent=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
+  },
+  report(text) {
+    this.feedback=text; this.feedbackUntil=S.t+5;
+    byId('nature-trace').textContent=text;
+  },
+  subject() {
+    let best=null;
+    const vp=Cam.vp;
+    function consider(omit,title,p,span) {
+      const depth=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];
+      if (depth<1 || depth>280) return;
+      const q=M4.xform(vp,p), x=q[0]/depth, y=q[1]/depth;
+      const size=.5*vpixel*span/(Math.tan(Cam.fov/2)*depth);
+      if (Math.abs(x)>.96 || Math.abs(y)>.92 || size<7) return;
+      const score=Math.hypot(x,y)-Math.min(size,90)/240;
+      if (!best || score<best.score) best={omit,title,x,y,size,score};
+    }
+    const vpixel=canvas.height*Math.min(1,720/Math.max(canvas.width,canvas.height));
+    for (const w of Whales.list) {
+      const b=w.breath;
+      if (b && b.age>.18 && b.age<2.85) consider(b,'鲸息',[b.p[0],b.p[1]+1.6,b.p[2]],4);
+      if (w.state==='surface' || w.state==='fluke' || w.state==='breach') {
+        const fluke=w.state==='fluke';
+        const p=M4.xform(w.model,fluke?[0,.15,-8.4]:[0,1.35,-.8]);
+        if (p[1]>Waves.height(p[0],p[2])-.12) {
+          const title=fluke?'鲸尾入水':w.state==='breach'?'鲸跃':'鲸背出水';
+          if (!b || b.age>=2.85 || best?.omit!==b) consider(w,title,p,fluke?6:12);
+        }
+      }
+    }
+    for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    return best;
+  },
+  async capture() {
+    if (!this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
+    const subject=this.subject();
+    if (!subject) { this.report('镜头里没有清晰的动物，试着环视或放大。'); return; }
+    this.saving=true; byId('nature-shutter').disabled=true;
+    try {
+      const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));
+      picture.width=Math.max(1,Math.round(canvas.width*scale)); picture.height=Math.max(1,Math.round(canvas.height*scale));
+      const ctx=picture.getContext('2d',{willReadFrequently:true}), w=picture.width,h=picture.height;
+      // Compare the subject's patch with and without its rendered geometry at the exact
+      // shutter time. The sea, sails, rocks, fog and postprocessing can all obscure it.
+      const radius=Math.max(8,Math.ceil(subject.size*.68)), cx=Math.round((1+subject.x)*w*.5), cy=Math.round((1-subject.y)*h*.5);
+      const x=Math.max(0,cx-radius), y=Math.max(0,cy-radius), sw=Math.min(w,cx+radius)-x, sh=Math.min(h,cy+radius)-y;
+      render(subject.omit); ctx.drawImage(canvas,0,0,w,h);
+      const without=ctx.getImageData(x,y,sw,sh).data;
+      render(); ctx.drawImage(canvas,0,0,w,h);
+      const withSubject=ctx.getImageData(x,y,sw,sh).data;
+      let visible=0;
+      for (let i=0;i<without.length && visible<8;i+=4) {
+        if (Math.max(Math.abs(withSubject[i]-without[i]),Math.abs(withSubject[i+1]-without[i+1]),Math.abs(withSubject[i+2]-without[i+2]))>=8) visible++;
+      }
+      if (visible<8) { this.report('目标被遮住了，换个角度再拍。'); return; }
+      const photo={id:crypto.getRandomValues(new Uint32Array(4)).join('-'),title:subject.title,
+        water:SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海',clock:shipClock(),image:picture.toDataURL('image/jpeg',.82)};
+      await Ledger.change(draft=>{
+        if (draft.journal.photos.length>=this.capacity) throw new Error('相册已满，请在手记中移除一张照片。');
+        draft.journal.photos.unshift(photo);
+      });
+      this.report('已收入手记 · '+photo.title+' · '+photo.clock);
+    } catch(error) { this.report(error.message || '照片未能保存。'); }
+    finally { this.saving=false; byId('nature-shutter').disabled=false; }
+  },
+  render(root) {
+    const photos=Ledger.state.journal.photos;
+    const title=document.createElement('h3'); title.textContent='海上博物手记';
+    const guide=document.createElement('p'); guide.textContent='灯水母海常有鲸跃。听见鲸息，沿游向寻找下一次浮头或甩尾的时机。航行中按 P 取景，再按一次拍摄。';
+    const start=document.createElement('button'); start.type='button'; start.id='nature-open';
+    start.textContent=Fishing.phase==='off'?'取出相机':'先收竿再取景'; start.disabled=Fishing.phase!=='off'; start.onclick=()=>this.open();
+    const waters=document.createElement('button'); waters.type='button'; waters.textContent='海图上标记观鲸水域';
+    waters.onclick=()=>{ UI.togglePanel('chart'); Chart.select(SeaRegions.places.find(sea=>sea.id==='lantern-gyre')); };
+    const heading=document.createElement('h3'); heading.textContent='航海相册 · '+photos.length+' / '+this.capacity;
+    const gallery=document.createElement('div'); gallery.className='nature-album';
+    for (const entry of photos) {
+      const figure=document.createElement('figure'), img=document.createElement('img'), caption=document.createElement('figcaption');
+      img.src=entry.image; img.alt=entry.title; caption.textContent=entry.title+' · '+entry.water+' · '+entry.clock;
+      const remove=document.createElement('button'); remove.type='button'; remove.textContent='移除照片';
+      remove.onclick=async ()=>{
+        if (!confirm('从航海相册移除这张「'+entry.title+'」照片？')) return;
+        try { await Ledger.change(d=>{ d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); }); }
+        catch(error) { UI.toast(error.message); }
+      };
+      figure.append(img,caption,remove); gallery.append(figure);
+    }
+    root.replaceChildren(title,guide,start,waters,heading,gallery);
+  }
+};
+byId('nature-shutter').onclick=()=>Naturalist.capture();
+byId('nature-stow').onclick=()=>Naturalist.close();
+byId('nature-zoom').onclick=()=>{
+  Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').textContent=Naturalist.zoom+'×'; Cam.update(0);
+};
 
 /* ---------- HUD ---------- */
 const skySymbols = {
@@ -15858,8 +16009,7 @@ const UI = {
       this.surgeButton.disabled = false;
       this.surgeButton.textContent = '体验一次海啸长浪';
     }
-    const minutes = Math.floor(Weather.hour * 60);
-    const hh = String(Math.floor(minutes / 60)).padStart(2,'0'), mm = String(minutes%60).padStart(2,'0');
+    if (Naturalist.active) Naturalist.update();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
@@ -15867,7 +16017,7 @@ const UI = {
     byId('rose').setAttribute('transform','rotate(' + Boat.heading*180/Math.PI + ' 32 32)');
     byId('hour-hand').setAttribute('transform','rotate(' + Weather.hour*30 + ' 32 32)');
     byId('min-hand').setAttribute('transform','rotate(' + (Weather.hour%1)*360 + ' 32 32)');
-    byId('clock-read').textContent = hh + ':' + mm + (Weather.paused ? ' Ⅱ' : '');
+    byId('clock-read').textContent = shipClock() + (Weather.paused ? ' Ⅱ' : '');
     const [sign, name] = skyReading(W);
     if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; byId('weather-read').textContent = name; }
     const pilot = Chart.pilotage();
@@ -18561,7 +18711,7 @@ function inView(vp, x, z, radius, height) {
   return true;
 }
 
-function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
+function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   const W = Weather.cur, lights = [], scenery = [];
   let P = PR.isl;
   gl.useProgram(P.p); common(P); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
@@ -18600,11 +18750,12 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
-  if (Birds.soup.count) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
+  if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
   setU(P,'uWet',1);
   if (Fishing.phase !== 'off') FishingVisual.draw(P,mirrored,vp,eye);
   if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
   for (const whale of Whales.list) {
+    if (whale===omit) continue;
     setU(P,'uWhaleGlow',whale.glow || 0);
     setU(P,'uModel',whale.model); setU(P,'uBend',whale.bend); setU(P,'uFluke',whale.fluke);
     gl.bindVertexArray(whaleMesh.vao); gl.drawArrays(gl.TRIANGLES,0,whaleMesh.count);
@@ -18709,7 +18860,7 @@ function drawSeaMist(W) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
   return true;
 }
-function render() {
+function render(omit) {
   resize();
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
@@ -18811,7 +18962,7 @@ function render() {
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
   gl.bindVertexArray(oceanMesh.vao); gl.drawElements(gl.TRIANGLES, oceanMesh.count, gl.UNSIGNED_INT, 0);
   LanternJellies.draw(W);
-  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, false);
+  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, false, omit);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   gl.depthMask(false);
   P = PR.sky; gl.useProgram(P.p); common(P);
@@ -18877,7 +19028,7 @@ function render() {
   }
   Fish.drawRings(sprayLight);
   Spray.drawOverBow(sprayLight);
-  Whales.drawBreaths();
+  Whales.drawBreaths(omit);
   P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
   setU(P,'uWhaleImpact',Whales.impact);
   setU(P, 'uViewport', [RT.w, RT.h]);
