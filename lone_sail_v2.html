@@ -19132,7 +19132,9 @@ const PortOffice = {
   },
   mark(port) {
     Chart.select(port);
-    Chart.updateRoute();
+    const pilot=Chart.pilotage();
+    Chart.updateRoute(pilot);
+    PassagePilot.sync(pilot);
     this.status.textContent='已在罗盘标出'+port.name;
   },
   freight(port) {
