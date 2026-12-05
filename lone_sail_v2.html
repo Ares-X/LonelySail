@@ -14113,7 +14113,6 @@ const PassagePilot = {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
     this.helm.onclick=()=>this.stop('已接管船舵');
-    if(!this.button || !this.picker) return;
     for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍航速',String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
@@ -14121,12 +14120,10 @@ const PassagePilot = {
     byId('chart').addEventListener('click',()=>this.sync());
   },
   sync(p=Chart.pilotage()) {
-    if(this.target && Chart.target!==this.target) this.stop('航标已更换，船舵已交还');
-    if(this.button && this.picker) {
-      this.picker.hidden=this.button.hidden=!Chart.target;
-      this.button.disabled=!this.target && !['direct','tack'].includes(p.mode);
-      this.button.textContent=this.target?'结束循标远航':'循标远航';
-    }
+    if(this.target && Chart.target!==this.target) {this.stop('航标已更换，船舵已交还');return;}
+    this.picker.hidden=this.button.hidden=!Chart.target;
+    this.button.disabled=!this.target && !['direct','tack'].includes(p.mode);
+    this.button.textContent=this.target?'结束循标远航':'循标远航';
     this.helm.hidden=!this.target;
     if(this.target) this.helm.textContent='远航 '+this.effectiveRate+'× · 接管';
   },
@@ -14245,7 +14242,7 @@ addEventListener('keydown', e => {
   if (k === '7') { Weather.jumpHour(6.1); UI.toast('时间 → 清晨'); }
   if (k === '8') { Whales.spawn(true); UI.toast('附近出现了鲸鱼'); }
   if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); UI.toast('海鸟飞来'); }
-  if (k === 'r') { PassagePilot.stop('已接管调帆'); Boat.autoTrim = !Boat.autoTrim; UI.toast(Boat.autoTrim ? '自动调帆：开' : '自动调帆：关（Q / E 手动收放帆索）'); }
+  if (k === 'r') { const auto=!Boat.autoTrim; PassagePilot.stop('已接管调帆'); Boat.autoTrim=auto; UI.toast(Boat.autoTrim ? '自动调帆：开' : '自动调帆：关（Q / E 手动收放帆索）'); }
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') {
     Cam.frameX = 0; Cam.frameY = 0; Cam.minFrameAspect = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
