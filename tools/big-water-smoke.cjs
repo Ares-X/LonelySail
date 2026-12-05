@@ -148,6 +148,7 @@ async function main() {
     assert.equal(await page.evaluate(() => Fishing.records[Fishing.catchFish.species.id].count),light.previousCount+1);
     await page.locator('#fish-action').click();
     assert.equal(await page.evaluate(()=>Fishing.phase),'ready','舷边放流后可再抛竿');
+    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hold['black-marlin']),undefined,'放流的黑枪鱼不入舱贩卖');
     await page.keyboard.press('Escape');
     await page.keyboard.down('a'); await page.evaluate(()=>GAME.warm(.5)); await page.keyboard.up('a');
     assert.ok(await page.evaluate(()=>Fishing.phase==='off' && Boat.rudder>.08),'收竿后恢复舵效');
