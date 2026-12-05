@@ -89,11 +89,35 @@ async function checkChartSeam(page,base) {
   assert.equal(result.arrived,'arrived');
 }
 
+// Compare the rendered fold to intact paper, including when the sheet turns on a phone.
+async function checkChartTear(page) {
+  await page.evaluate(async()=>{await Chart.paper.decode();Chart.draw();});
+  const greens=[];
+  for(const backdrop of ['#ff00ff','#00ff00']){
+    const style=await page.addStyleTag({content:'#chart::backdrop{background:'+backdrop+'}'});
+    try {
+      const shot=await page.screenshot({scale:'css'});
+      greens.push(await page.evaluate(async png=>{
+        const frame=new Image();frame.src='data:image/png;base64,'+png;await frame.decode();
+        const cv=document.createElement('canvas');cv.width=frame.width;cv.height=frame.height;
+        const ctx=cv.getContext('2d');ctx.drawImage(frame,0,0);
+        return [[.63,.94],[.60,.90]].map(([u,v])=>{
+          const p=new DOMPoint(u,v).matrixTransform(Chart.face.getScreenCTM());
+          return ctx.getImageData(Math.round(p.x),Math.round(p.y),1,1).data[1];
+        });
+      },shot.toString('base64')));
+    } finally {await style.evaluate(el=>el.remove());}
+  }
+  assert.ok(greens[1][0]-greens[0][0]>40,'海面应能从旧纸的折口透出');
+  assert.ok(Math.abs(greens[1][1]-greens[0][1])<24,'完整的纸面应遮住海面');
+}
+
 async function checkPocketChart(browser,base) {
   const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:3});
   try {
     const page=await touch.newPage();
     await page.goto(base+'?test');await ready(page);await page.locator('#chart-open').tap();
+    await checkChartTear(page);
     const ids=await page.evaluate(()=>SeaRegions.places.map(a=>a.id));
     for(const id of ids){
       const point=await page.evaluate(id=>{
@@ -163,6 +187,7 @@ async function checkControls(context, base, record) {
   // Put the breeze directly on the selected bearing. The clock is stopped, so
   // changing the first leg must move the compass bug without moving the hull.
   await free.locator('#chart-coasts').click();
+  await checkChartTear(free);
   const islands=await free.evaluate(async()=>{
     await Promise.all([Chart.worldPlate.decode(),Chart.paintings.decode(),Chart.paper.decode()]);
     Chart.draw();
