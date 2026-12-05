@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>孤帆 · 实机画面对照</title>
+<style>
+  * { box-sizing: border-box } html { color-scheme:dark; scroll-behavior:smooth }
+  body { margin:0; background:#10191b; color:#eff0e7; font:16px/1.55 system-ui,sans-serif }
+  main { max-width:1600px; margin:auto; padding:2rem clamp(14px,3vw,50px) 5rem }
+  header { margin-bottom:2rem } h1 { font-size:clamp(1.8rem,4vw,3rem); margin:.2em 0 }
+  header p,article p,small { color:#c2cdc6 } a { color:#c3dbcc }
+  nav,.scene-head { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem }
+  nav { margin:1rem 0 } nav a,.sail { border:1px solid #456262; padding:.15em .6em; text-decoration:none }
+  article { scroll-margin-top:1rem; border-top:1px solid #415150; padding:1.15rem 0 2rem }
+  h2 { font-weight:550; margin:0 } h2 b { color:#c6ac7d; font:500 .78em ui-monospace,monospace }
+  .sail { margin-left:auto; font-size:.88rem } article p { margin:.35em 0 .75em }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px } figure { margin:0 }
+  figcaption,small { font-size:.85rem } figcaption { color:#cfd2c5 }
+  img { width:100%; height:auto; display:block; border:1px solid #344446 }
+  @media(max-width:660px) { .pair { grid-template-columns:1fr } main { padding-top:1rem } }
+</style>
+<main>
+  <header>
+    <h1>孤帆 · 实机画面对照</h1>
+    <p>第一批 20 个航行场景。点击图片可打开原图。实机由 chrome 158.0.8127.107 以 1440 × 810 横屏渲染。</p>
+    <p><a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a></p>
+    <p>游戏源码版本 <code>735b8f16b0e11e3c85a00d111c4a25b7fe2b7776</code></p>
+    <nav aria-label="选择场景"><a href="#s01">01</a><a href="#s02">02</a><a href="#s03">03</a><a href="#s04">04</a><a href="#s05">05</a><a href="#s06">06</a><a href="#s07">07</a><a href="#s08">08</a><a href="#s09">09</a><a href="#s10">10</a><a href="#s11">11</a><a href="#s12">12</a><a href="#s13">13</a><a href="#s14">14</a><a href="#s15">15</a><a href="#s16">16</a><a href="#s17">17</a><a href="#s18">18</a><a href="#s19">19</a><a href="#s20">20</a></nav>
+    <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
+    <details><summary>调整前的灯岬基线</summary><p>原启航位置，午后 14:00，浮泊状态。
+      <a href="baseline/01.png">晴朗</a>　<a href="baseline/04.png">暴雨</a>　<a href="baseline/05.png">浓雾</a></p>
+    </details>
+  </header>
+  <article id="s01">
+      <div class="scene-head">
+        <h2><b>01</b> 晴朗 · 看清来风</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=01" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>鸬鹚灯岬　·　晴朗 · 午后　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/01.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/01.png" alt="晴朗 · 看清来风 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/01.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/01.png" alt="晴朗 · 看清来风 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>用灰麻帆的迎光面、海上的风纹和岬角阴影，判断风从哪边来。</p>
+      <small>实机镜头 追随　·　船钟 14:17　·　风速 5.2 m/s　·　浪高 1.3 m</small>
+    </article>
+<article id="s02">
+      <div class="scene-head">
+        <h2><b>02</b> 无风 · 帆垂水缓</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=02" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>鸬鹚灯岬　·　无风 · 午后　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/02.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/02.png" alt="无风 · 帆垂水缓 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/02.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/02.png" alt="无风 · 帆垂水缓 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>看帆肚是否松下来，船尾是否只剩薄波，远岸倒影是否仍被长涌打断。</p>
+      <small>实机镜头 追随　·　船钟 14:17　·　风速 0.5 m/s　·　浪高 0.4 m</small>
+    </article>
+<article id="s03">
+      <div class="scene-head">
+        <h2><b>03</b> 阴天 · 银灰漫光</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=03" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>鸬鹚灯岬　·　阴天 · 午后　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/03.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/03.png" alt="阴天 · 银灰漫光 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/03.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/03.png" alt="阴天 · 银灰漫光 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>没有直射光时，补过的灰麻帆、云底和银灰海面还要分得开。</p>
+      <small>实机镜头 追随　·　船钟 14:17　·　风速 8.3 m/s　·　浪高 2.2 m</small>
+    </article>
+<article id="s04">
+      <div class="scene-head">
+        <h2><b>04</b> 暴雨 · 逆浪收帆</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=04" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>鸬鹚灯岬　·　暴雨 · 午后　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/04.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/04.png" alt="暴雨 · 逆浪收帆 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/04.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/04.png" alt="暴雨 · 逆浪收帆 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>看缩帆和横倾能否交代风力，斜雨、飞沫与浪峰能否保持同一风向。</p>
+      <small>实机镜头 追随　·　船钟 14:17　·　风速 11.0 m/s　·　浪高 5.9 m</small>
+    </article>
+<article id="s05">
+      <div class="scene-head">
+        <h2><b>05</b> 浓雾 · 地标将隐</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=05" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>鸬鹚灯岬　·　浓雾 · 午后　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/05.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/05.png" alt="浓雾 · 地标将隐 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/05.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/05.png" alt="浓雾 · 地标将隐 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>对照索具、近水和远塔的三层能见度，留意海天线在哪里消失。</p>
+      <small>实机镜头 追随　·　船钟 14:17　·　风速 3.9 m/s　·　浪高 1.6 m</small>
+    </article>
+<article id="s06">
+      <div class="scene-head">
+        <h2><b>06</b> 黄昏 · 拱洞里的海</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=06" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>月门岩　·　晴朗 · 黄昏　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/06.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/06.png" alt="黄昏 · 拱洞里的海 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/06.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/06.png" alt="黄昏 · 拱洞里的海 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>拱洞要能望见远海，岩台暗面与洞里的天光要有足够反差。</p>
+      <small>实机镜头 追随　·　船钟 17:44　·　风速 5.4 m/s　·　浪高 1.4 m</small>
+    </article>
+<article id="s07">
+      <div class="scene-head">
+        <h2><b>07</b> 阴浪 · 三针辨礁</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=07" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>三针礁　·　阴天 · 白昼　·　目标镜头 远景</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/07.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/07.png" alt="阴浪 · 三针辨礁 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/07.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/07.png" alt="阴浪 · 三针辨礁 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>在灰天里一眼数出同一暗礁上的三座峰，中央最高，外海仍有航道。</p>
+      <small>实机镜头 远景　·　船钟 15:50　·　风速 8.2 m/s　·　浪高 2.1 m</small>
+    </article>
+<article id="s08">
+      <div class="scene-head">
+        <h2><b>08</b> 清晨 · 顺风的松冠</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=08" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>风剪松岛　·　清晨 · 薄雾　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/08.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/08.png" alt="清晨 · 顺风的松冠 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/08.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/08.png" alt="清晨 · 顺风的松冠 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>用松冠朝向读风，用灰白沙岸区分可接近的浅水和后方山脊。</p>
+      <small>实机镜头 追随　·　船钟 06:25　·　风速 4.3 m/s　·　浪高 1.1 m</small>
+    </article>
+<article id="s09">
+      <div class="scene-head">
+        <h2><b>09</b> 深夜 · 循塔灯辨向</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=09" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>鸬鹚灯岬　·　晴朗 · 深夜　·　目标镜头 甲板</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/09.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/09.png" alt="深夜 · 循塔灯辨向 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/09.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/09.png" alt="深夜 · 循塔灯辨向 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>看向船首时，只靠远塔的一点闪光和身边的索具，仍能读出航向。</p>
+      <small>实机镜头 甲板　·　船钟 23:02　·　风速 5.2 m/s　·　浪高 1.3 m</small>
+    </article>
+<article id="s10">
+      <div class="scene-head">
+        <h2><b>10</b> 雨歇 · 背日淡虹</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=10" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>近海外海　·　自然天气 · 午后阵雨边缘　·　目标镜头 远景</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/10.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/10.png" alt="雨歇 · 背日淡虹 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/10.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/10.png" alt="雨歇 · 背日淡虹 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>近船处已见阳光，远处仍有雨脚；淡虹应当在背日的一侧。</p>
+      <small>实机镜头 追随　·　船钟 16:12　·　风速 4.6 m/s　·　浪高 1.3 m</small>
+    </article>
+<article id="s11">
+      <div class="scene-head">
+        <h2><b>11</b> 横风 · 双艏分水</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=11" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>暖水外海　·　晴朗 · 白昼横风　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/11.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/11.png" alt="横风 · 双艏分水 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/11.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/11.png" alt="横风 · 双艏分水 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>看两条细船体是否各自分水，两道尾迹能否说明提速，同时保留小横倾。</p>
+      <small>实机镜头 追随　·　船钟 14:20　·　风速 5.4 m/s　·　浪高 1.3 m</small>
+    </article>
+<article id="s12">
+      <div class="scene-head">
+        <h2><b>12</b> 顺风 · 烟褐横帆吃满</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=12" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>外海　·　晴朗 · 黄昏顺风　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/12.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/12.png" alt="顺风 · 烟褐横帆吃满 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/12.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/12.png" alt="顺风 · 烟褐横帆吃满 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>横帆的弧度显示顺风时的受力，烟褐帆、盐白前帆和船艉窗仍有清楚的明暗层次。</p>
+      <small>实机镜头 追随　·　船钟 17:46　·　风速 5.3 m/s　·　浪高 1.4 m</small>
+    </article>
+<article id="s13">
+      <div class="scene-head">
+        <h2><b>13</b> 深夜 · 月光水路</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=13" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>外海　·　晴朗 · 深夜　·　目标镜头 远景</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/13.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/13.png" alt="深夜 · 月光水路 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/13.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/13.png" alt="深夜 · 月光水路 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>月光在浪面上断续成路，远处的小船仍能凭帆缘和唯一艉灯辨认。</p>
+      <small>实机镜头 远景　·　船钟 03:50　·　风速 4.8 m/s　·　浪高 1.2 m</small>
+    </article>
+<article id="s14">
+      <div class="scene-head">
+        <h2><b>14</b> 夜光 · 船尾点亮的海</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=14" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>暖水外海　·　深夜 · 生物发光水域　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/14.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/14.png" alt="夜光 · 船尾点亮的海 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/14.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/14.png" alt="夜光 · 船尾点亮的海 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>比较受扰动的船尾、破浪处和未受扰动的暗水，荧光应有清楚的边界。</p>
+      <small>实机镜头 追随　·　船钟 03:58　·　风速 5.5 m/s　·　浪高 1.4 m</small>
+    </article>
+<article id="s15">
+      <div class="scene-head">
+        <h2><b>15</b> 鲸息 · 擦肩的水柱</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=15" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>外海　·　清晨 · 风浪较小　·　目标镜头 甲板</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/15.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/15.png" alt="鲸息 · 擦肩的水柱 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/15.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/15.png" alt="鲸息 · 擦肩的水柱 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>用鲸背、呼气水雾与船栏的尺度关系表现相遇，留出彼此之间的水面。</p>
+      <small>实机镜头 甲板　·　船钟 06:20　·　风速 2.2 m/s　·　浪高 0.6 m</small>
+    </article>
+<article id="s16">
+      <div class="scene-head">
+        <h2><b>16</b> 晨航 · 鸟群掠过帆尖</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=16" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>外海　·　晴朗 · 清晨　·　目标镜头 远景</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/16.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/16.png" alt="晨航 · 鸟群掠过帆尖 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/16.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/16.png" alt="晨航 · 鸟群掠过帆尖 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>鸟翼和帆尖应在同一片天空里各自可辨，鸟群的尺度要保留海的辽阔。</p>
+      <small>实机镜头 远景　·　船钟 05:54　·　风速 5.2 m/s　·　浪高 1.2 m</small>
+    </article>
+<article id="s17">
+      <div class="scene-head">
+        <h2><b>17</b> 断城 · 雾后的灰影</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=17" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>拉莱耶断城　·　雾海风涌 · 白昼　·　目标镜头 远景</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/17.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/17.png" alt="断城 · 雾后的灰影 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/17.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/17.png" alt="断城 · 雾后的灰影 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>先让人读到低礁，再在后方雾隙里发现比桅杆高得多的头肩轮廓。</p>
+      <small>实机镜头 远景　·　船钟 07:29　·　风速 8.6 m/s　·　浪高 3.3 m</small>
+    </article>
+<article id="s18">
+      <div class="scene-head">
+        <h2><b>18</b> 碑礁 · 雨里透光的背脊</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=18" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>达贡碑礁　·　暴雨 · 白昼　·　目标镜头 追随</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/18.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/18.png" alt="碑礁 · 雨里透光的背脊 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/18.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/18.png" alt="碑礁 · 雨里透光的背脊 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>用背脊下透出的一线远天识别异象，近浪与雨帘要能遮住它的一部分。</p>
+      <small>实机镜头 甲板　·　船钟 13:32　·　风速 11.0 m/s　·　浪高 5.8 m</small>
+    </article>
+<article id="s19">
+      <div class="scene-head">
+        <h2><b>19</b> 潜望 · 海床的斜裂</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=19" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>沉没神殿　·　晴朗 · 白昼水下　·　目标镜头 水下潜望</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/19.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/19.png" alt="潜望 · 海床的斜裂 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/19.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/19.png" alt="潜望 · 海床的斜裂 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>看斜裂、两段埋进泥沙的石棱与悬浮颗粒，确认遗迹的尺度和埋藏感。</p>
+      <small>实机镜头 水下潜望　·　船钟 12:38　·　风速 5.4 m/s　·　浪高 1.3 m</small>
+    </article>
+<article id="s20">
+      <div class="scene-head">
+        <h2><b>20</b> 潜望 · 暴雨遮光</h2>
+        <a class="sail" href="../../lone_sail_v2.html?scene=20" target="_blank" rel="noopener">从这里启航 ↗</a>
+      </div>
+      <p>沉没神殿　·　暴雨 · 白昼水下　·　目标镜头 水下潜望</p>
+      <div class="pair"><figure>
+      <figcaption>目标效果图</figcaption>
+      <a href="../场景天气-第一批/images/20.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="../场景天气-第一批/images/20.png" alt="潜望 · 暴雨遮光 · 目标效果图">
+      </a>
+    </figure><figure>
+      <figcaption>实机 WebGL 截图</figcaption>
+      <a href="frames/20.png" target="_blank" rel="noopener">
+        <img loading="lazy" width="1440" height="810" src="frames/20.png" alt="潜望 · 暴雨遮光 · 实机 WebGL 截图">
+      </a>
+    </figure></div>
+      <p>和 19 对照，观察暴雨减弱入水光后，弧影能否仅凭截断裂口的微光被察觉。</p>
+      <small>实机镜头 水下潜望　·　船钟 12:38　·　风速 11.0 m/s　·　浪高 5.6 m</small>
+    </article>
+</main>
+</html>
