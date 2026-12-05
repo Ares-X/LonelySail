@@ -1825,6 +1825,21 @@ float gyreMotes(vec2 q,float pixel,float t,float seed){
   float pulse=.26+.74*pow(.5+.5*sin(t*(.29+.44*rnd)+rnd*53.),2.);
   return glow*pulse*smoothstep(.73,.97,rnd)*(1.-smoothstep(.31,.95,pixel));
 }
+// Short sargassum fronds branch off a curved stipe in each raft. Once a
+// branch is smaller than a pixel, the mat retains its mean optical coverage.
+float algalFronds(vec2 water,float pixel){
+  vec2 q=water*vec2(2.1,3.0), h=mod(floor(q),2048.);
+  float seed=hash12(h+3.8);
+  vec2 leaf=fract(q)-.5;
+  leaf.y+=.18*(seed-.5)+.12*sin(leaf.x*4.+seed*5.);
+  float reach=.24+.18*hash12(h+15.);
+  float envelope=smoothstep(.0,.14,reach-abs(leaf.x));
+  float branch=fract(leaf.x*4.6+seed);
+  float pairs=abs(branch-.5)*2.;
+  float width=(.018+.11*pairs*pairs)*envelope;
+  float coverage=1.-smoothstep(-.008,.010+min(.06,pixel*.38),abs(leaf.y)-width);
+  return mix(envelope*coverage,.13, smoothstep(.034,.17,pixel));
+}
 // Brash ice is a loose skin on the water. Fractured corners and wet edges
 // share the elevation of the swell, and neighbouring pieces drift together.
 vec3 brashIce(vec2 q,float pixel){
@@ -2410,7 +2425,11 @@ void main(){
     blades=smoothstep(.31,.75,filament);
     float outliers=pnoise(drift*vec2(.19,.30)+2.1*meander,vec2(256.));
     float mass=.58*raft+.27*outliers+.15*filament;
-    algae=smoothstep(.565,.695,mass)*(.32+.68*blades);
+    float fronds=algalFronds(drift+.16*vec2(filament,meander),fp);
+    float heart=smoothstep(.57,.71,mass);
+    float fringe=smoothstep(.45,.60,mass)*fronds;
+    algae=heart*(.25+.57*blades)+fringe*.81;
+    blades=clamp(blades*.68+fronds*.45,0.,1.);
     algae*=farSea.z*(1.-smoothstep(.05,.72,max(wake,wakeC)))*(1.-.66*uRain)
            *(1.-smoothstep(.40,1.6,fp));
   }
@@ -2607,7 +2626,7 @@ void main(){
   }
   col+=rainSheen*(.38*uFogCol+.34*amb+.18*sunlight+.24*moonlight);
   if(algae>.001){
-    vec3 fronds=mix(vec3(.047,.087,.019),vec3(.158,.183,.043),blades);
+    vec3 fronds=mix(vec3(.030,.073,.018),vec3(.153,.180,.038),blades);
     vec3 wet=fronds*downLight+refl*(.09+.29*F);
     col=mix(col,wet,algae*.90);
   }
