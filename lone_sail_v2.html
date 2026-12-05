@@ -501,6 +501,34 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #office-content .yard-row{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}.yard-row>svg,.yard-swatch{width:20px;height:20px}
   .market-shop .port-list{gap:8px}.yard-rank i{width:6px}.market-note{font-size:11px}}
 #fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}
+/* The captain's cashbook and the port credit note. */
+.treasury-sheet header,.treasury-loan header,.treasury-log header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#office-content .treasury-sheet h3,#office-content .treasury-log h3{margin-bottom:6px}
+.treasury-sheet small,.treasury-standing,.treasury-totals,.treasury-empty{font-size:12px;color:var(--ledger-muted)}
+.treasury-cash{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 4px;padding:9px 0;border-block:1px solid var(--ledger-rule)}
+.treasury-cash div{min-width:0;padding-left:16px;border-left:1px solid var(--ledger-rule)}
+.treasury-cash div:first-child{border-left:0;padding-left:0}
+.treasury-cash dt{color:#495448;font-size:12px}
+.treasury-cash dd{margin:2px 0 0;color:#234c40;font:600 clamp(20px,4vw,29px)/1.15 var(--serif);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.treasury-cash [data-figure=debt][data-owing]{color:#85522f}
+.treasury-loan{margin-top:14px;padding:12px 16px 14px;background:#fffaf0a8;border:1px solid #beb08f;border-top:3px double #a3906a;border-radius:3px}
+#office-content .treasury-loan h3{margin:0}
+.treasury-rank{font:600 13px/1.4 var(--serif);color:#785825}
+#office-content .treasury-standing{margin:4px 0}
+#office-content .treasury-terms,#office-content .treasury-offshore{margin:6px 0;font-size:13px}
+.treasury-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px 12px;margin-top:8px}
+.treasury-option{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding-top:8px;border-top:1px dashed #c4b799}
+.treasury-option small{color:#554e40;font-size:12px;line-height:1.4}
+.treasury-option button{flex-shrink:0}
+.treasury-offshore{color:#82522f}
+.treasury-log table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.treasury-log th,.treasury-log td{padding:5px 4px;border-bottom:1px solid var(--ledger-rule);text-align:right}
+.treasury-log th{font:600 12px/1.5 var(--sans);color:var(--ledger-muted);background:#ded4bd66}
+.treasury-log :is(th,td):nth-child(-n+2){text-align:left}
+.treasury-log td[data-direction=in]{color:#255d4a}.treasury-log td[data-direction=out]{color:#825136}
+@media(max-width:470px){
+  .treasury-loan{padding:10px}.treasury-cash div{padding-left:10px}.treasury-log table{font-size:12px}
+}
 /* The harbour ledger. Dark engraved cover, brass tools and a warm reading surface. */
 #port-office{
   --ledger-ink:#253b32;--ledger-muted:#5d6052;--ledger-rule:#c9bfa6;--ledger-green:#21564a;--ledger-brass:#825d26;
@@ -526,7 +554,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .office-purse svg{width:18px;height:18px}
 #port-office .panel-close{margin-left:auto;width:42px;min-height:42px;color:#fff4d6;border-radius:50%;background:#13312ed9;border:1px solid #dfcf9f99}
 #port-office .panel-close:hover{background:#254d41}
-#office-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none;padding:7px 17px;background:#e1d9c4;border-bottom:1px solid #bdb397}
+#office-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;flex:none;padding:7px 17px;background:#e1d9c4;border-bottom:1px solid #bdb397}
 #office-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:39px;padding:4px 6px;border:1px solid transparent;border-radius:4px;background:transparent;color:#4c5142;font:600 15px/1.25 var(--serif)}
 #office-tabs button:hover{background:#eee7d3;color:#273d30}
 #office-tabs button[aria-pressed=true]{background:#214d43;border-color:#214b41;color:#fff0cb;box-shadow:inset 0 0 0 1px #e7d29a26}
@@ -576,7 +604,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .cargo-offer footer{padding-top:6px}.port-row{gap:8px}.freight-entry>.office-icon{width:17px;height:17px;margin:0}
   #office-status{padding:8px 13px}
 }
-@media(max-width:370px){
+@media(max-width:470px){
   #office-tabs button{flex-direction:column;gap:2px;white-space:nowrap}
 }
 @media(max-height:510px){
@@ -799,11 +827,39 @@ SOFTWARE. -->
     <button type="button" data-office="freight" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-crate"/></svg>货运</button>
     <button type="button" data-office="market" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-menu"/></svg>鱼市饭馆</button>
     <button type="button" data-office="shipyard" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-helm"/></svg>船匠</button>
+    <button type="button" data-office="finance" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg>钱庄</button>
     <button type="button" data-office="journal" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-book"/></svg>博物手记</button>
   </nav>
   <div id="office-content"></div>
   <div id="office-status" role="status" aria-live="polite"></div>
 </dialog>
+<template id="treasury-page">
+  <section class="treasury-sheet" aria-label="钱庄账户">
+    <header><h3>船主账面</h3><small>单位 · 银币</small></header>
+    <dl class="treasury-cash">
+      <div><dt>可用银币</dt><dd data-figure="cash"></dd></div>
+      <div><dt>待还本息</dt><dd data-figure="debt"></dd></div>
+      <div><dt>净现金</dt><dd data-figure="net"></dd></div>
+    </dl>
+    <small>净现金为钱包扣除欠款后的余额。</small>
+  </section>
+  <section class="treasury-loan" aria-labelledby="treasury-loan-title">
+    <header><h3 id="treasury-loan-title">出海周转借据</h3><strong class="treasury-rank"></strong></header>
+    <p class="treasury-standing"></p>
+    <p class="treasury-terms"></p>
+    <div class="treasury-options"></div>
+    <p class="treasury-offshore" hidden>海上可查账，靠港后可借还。</p>
+  </section>
+  <section class="treasury-log" aria-labelledby="treasury-log-title">
+    <header><h3 id="treasury-log-title">银币流水</h3></header>
+    <p class="treasury-totals"></p>
+    <table aria-label="最近银币流水">
+      <thead><tr><th scope="col">期次</th><th scope="col">摘要</th><th scope="col">收支</th><th scope="col">余额</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="treasury-empty" hidden>首次交易或借还后，收支会逐笔记在这里。</p>
+  </section>
+</template>
 <dialog id="fleet" aria-labelledby="fleet-title">
   <header class="panel-head"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><h2 id="fleet-title">船坞选船</h2><button class="panel-close" aria-label="关闭船坞">×</button></header>
   <div id="fleet-list"></div>
@@ -21092,6 +21148,63 @@ const Freight = {
   }
 };
 
+function renderTreasury(root) {
+  const account=Ledger.state, {finance,coins}=account, {debt,turn}=finance;
+  const port=PortOffice.atPort(), terms=Treasury.terms(account);
+  root.append(byId('treasury-page').content.cloneNode(true));
+  const field=selector=>root.querySelector(selector);
+  const number=value=>value.toLocaleString('zh-CN');
+  field('[data-figure=cash]').textContent=number(coins);
+  field('[data-figure=debt]').textContent=number(debt);
+  field('[data-figure=debt]').toggleAttribute('data-owing',debt>0);
+  field('[data-figure=net]').textContent=number(coins-debt);
+
+  field('.treasury-rank').textContent=terms.rank;
+  const next=terms.nextTurn==null?'已达最高商誉':'再履约 '+(terms.nextTurn-turn)+' 笔可升档';
+  field('.treasury-standing').textContent='信用额度 '+number(terms.limit)+' 银币 · 已履约 '+number(turn)+' 笔 · '+next;
+  field('.treasury-offshore').hidden=!!port;
+  const paymentRule='每笔货运或饭馆交单拨出收入的四分之一还款，向上取整，至还清为止。';
+  field('.treasury-terms').textContent=debt
+    ? paymentRule+' 靠港可提前归还，结清后可再借。'
+    : '借款一次收 '+terms.rate+'% 息费，离线期间欠款不变。'+paymentRule;
+
+  const option=(label,key,description,allowed,callback)=>{
+    const row=document.createElement('div'), note=document.createElement('small'), button=document.createElement('button');
+    row.className='treasury-option'; note.id='terms-'+key; note.textContent=description;
+    button.type='button'; button.dataset.officeKey=key; button.textContent=label;
+    button.disabled=!port || !allowed; button.setAttribute('aria-describedby',note.id);
+    button.onclick=()=>PortOffice.run(callback);
+    row.append(note,button); field('.treasury-options').append(row);
+  };
+  if (debt) {
+    for (const amount of new Set([Math.min(20,debt),debt])) {
+      const left=debt-amount, available=amount<=coins;
+      option((left?'还款 ':'结清 ')+number(amount),'repay-'+amount,
+        available ? (left?'还后欠 '+number(left)+' 银币':'还后欠款归零') : '钱包还差 '+number(amount-coins)+' 银币',
+        available,()=>Treasury.repay(port.id,amount));
+    }
+  } else {
+    for (const amount of new Set([40,terms.limit])) {
+      const quote=Treasury.quote(account,amount);
+      option('借入 '+number(quote.principal),'borrow-'+amount,
+        '息费 '+number(quote.fee)+' · 共还 '+number(quote.total),true,()=>Treasury.borrow(port.id,quote.principal));
+    }
+  }
+
+  field('.treasury-totals').textContent='累计经营收入 '+number(finance.income)+' · 支出 '+number(finance.expense)+' 银币';
+  const table=field('.treasury-log table'), body=table.tBodies[0];
+  table.hidden=!finance.entries.length;
+  field('.treasury-empty').hidden=!!finance.entries.length;
+  for (const entry of finance.entries) {
+    const row=body.insertRow(), incoming=entry.amount>0;
+    row.insertCell().textContent=number(entry.turn);
+    row.insertCell().textContent=entry.label;
+    const amount=row.insertCell(); amount.textContent=(incoming?'+':'')+number(entry.amount);
+    amount.dataset.direction=incoming?'in':'out';
+    row.insertCell().textContent=number(entry.balance);
+  }
+}
+
 const PortOffice = {
   tab:'freight', busy:false,
   atPort() {
@@ -21139,6 +21252,7 @@ const PortOffice = {
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     if (this.tab==='market') FishMarket.render(this.content);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
+    else if (this.tab==='finance') renderTreasury(this.content);
     else if (this.tab==='journal') Naturalist.render(this.content);
     else this.freight(port);
     if (restoreFocus) {
