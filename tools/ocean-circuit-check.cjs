@@ -13,18 +13,25 @@ const gameFile = path.resolve(__dirname, '../lone_sail_v2.html');
 function sailLeg({start, width}) {
   const dt = .12;
   let maxStep = 0, minDepth = Infinity, groundContacts = 0, seam = null;
-  const fairway = DEPARTURE.z + 7360;
+
   for (let i = 0; i < 2500; i++) {
     const x = Weather.absX(), z = Weather.absZ();
     const remaining = width - (x - start.x);
-    // Follow the open northern belt, then rejoin the departure parallel.
-    const lane = start.z + (fairway - start.z) * smooth(300, 3500, remaining);
-    const desired = Math.atan2(700, clamp(lane - z, -400, 400));
+    // Sail west in the northern ocean. Skirt the west wind in the strait on
+    // its southern side, then return to the original latitude for landfall.
+    const lookAhead = 500;
+    const straitDistance = Math.abs(Globe.dx(x + lookAhead - SeaRegions.places[5].x));
+    const fairway = DEPARTURE.z + 5100 + 2260 * smooth(1600, 5700, straitDistance);
+    const lane = start.z + (fairway - start.z) * smooth(300, 3500, remaining - lookAhead);
+    const desired = Math.atan2(lookAhead, clamp(lane - z, -620, 620));
     const slip = clamp(Math.atan2(Boat.v, Math.max(1, Boat.u)), -.14, .14);
     const turn = angWrap(desired - Boat.heading) - slip - Boat.yawRate * .9;
-    Keys.KeyA = turn > .055;
-    Keys.KeyD = turn < -.055;
-    Keys.KeyW = Boat.area < .95;
+    const helm = turn * (Boat.u - Boat.waterFlow[5] < -.06 ? -1 : 1);
+    Keys.KeyA = helm > .055;
+    Keys.KeyD = helm < -.055;
+    const sail = .95 - .56 * smooth(7, 17, Boat.aws);
+    Keys.KeyW = Boat.area < sail - .015;
+    Keys.KeyS = Boat.area > sail + .015;
     GAME.step(dt);
     const nextX = Weather.absX(), nextZ = Weather.absZ();
     const advance = Math.hypot(nextX - x, nextZ - z);
@@ -66,7 +73,8 @@ async function main() {
     for (let i = 0; i < 220; i++) {
       last = await page.evaluate(sailLeg, {start,width});
       log.push(last);
-      assert.deepEqual([last.sameDocument,last.groundContacts,last.glError],[true,0,0]);
+      if (i % 20 === 0) console.error('已向西航行', Math.round((last.x-start.x)/1000), '公里');
+      assert.deepEqual([last.sameDocument,last.groundContacts,last.glError],[true,0,0],JSON.stringify(last));
       assert.ok(last.maxStep < 5 && last.minDepth > 4, JSON.stringify(last));
       if (last.x - start.x >= width) break;
     }
@@ -80,7 +88,7 @@ async function main() {
     assert.ok(fs.readFileSync(gameFile).equals(source), '测试期间源码已更改');
     console.log(JSON.stringify({
       sourceSHA256:createHash('sha256').update(source).digest('hex'),
-      departure:start.region, arrival:last.region, worldWidthMetres:width,
+      departure:start.region, arrival:last.region, weather:'natural', direction:'westbound', worldWidthMetres:width,
       distanceSailedMetres:last.distance-start.distance,
       eastWestDisplacementMetres:last.x-start.x, distanceFromDepartureMetres:closure,
       simulatedSeconds:last.time-start.time, longitudeCrossings:crossings,
