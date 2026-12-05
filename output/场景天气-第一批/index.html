@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>孤帆 · 第一批场景天气评图</title>
+<style>
+  :root { --ink: #192d30; --soft: #526367; --rule: #bec8c4; --green: #235c4f; --paper: #f4f4ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 "PingFang SC", "Microsoft YaHei", sans-serif; }
+  button, input, a { font: inherit; }
+  button, a { touch-action: manipulation; }
+  button, .pick { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .45; }
+  :focus-visible { outline: 3px solid #558dad; outline-offset: 3px; }
+  .page { max-width: 1730px; margin: auto; padding: clamp(25px, 4vw, 70px) clamp(16px, 4vw, 72px) 64px; }
+  header { padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
+  h1, h2, p { margin: 0; }
+  h1 { font: 600 clamp(27px, 3.4vw, 48px)/1.26 "Songti SC", "STSong", "Noto Serif CJK SC", serif; }
+  header p { margin-top: 10px; color: var(--soft); }
+  header a { color: var(--green); text-underline-offset: .18em; }
+  .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 11px 0; margin-bottom: 18px; }
+  #count, .number { font-variant-numeric: tabular-nums; }
+  #selection { width: min(35vw, 26em); flex: 0 1 26em; min-width: 10em; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; padding: 7px 4px; }
+  .action { border: 1px solid var(--rule); border-radius: 4px; padding: 6px 13px; background: transparent; color: inherit; }
+  .action:hover:enabled { border-color: currentColor; }
+  #copy { background: var(--green); border-color: var(--green); color: white; }
+  #message { font-size: 13px; color: var(--soft); }
+  #gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 31px clamp(14px, 2vw, 32px); }
+  .frame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; padding: 0; background: #24302e; overflow: hidden; }
+  .frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .card-caption { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 4px; }
+  .number { color: var(--green); font: 600 13px/1.2 ui-monospace, "SFMono-Regular", monospace; letter-spacing: .03em; }
+  .card-caption h2 { flex: 1; min-width: 0; font: 600 17px/1.48 "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .pick { display: inline-flex; align-items: center; flex-shrink: 0; gap: 6px; font-size: 13px; user-select: none; }
+  .pick input { accent-color: var(--green); margin: 0; width: 16px; height: 16px; cursor: pointer; }
+  .meta { color: var(--soft); font-size: 13px; }
+  #viewer { width: min(96vw, 1650px); max-width: 100%; max-height: 96dvh; margin: auto; border: 1px solid #53615e; padding: 0; background: #19201f; color: #f5f4ef; }
+  #viewer::backdrop { background: rgb(12 18 19 / 85%); }
+  #viewer[open] { display: flex; flex-direction: column; }
+  .viewer-heading, .viewer-info, .nav { display: flex; align-items: center; gap: 12px; }
+  .viewer-heading, .viewer-info { padding: 12px clamp(12px, 2vw, 26px); }
+  .viewer-heading { flex-wrap: wrap; }
+  .viewer-heading h2 { flex: 1; font-size: clamp(16px, 1.7vw, 22px); }
+  #viewer .number { color: #a6d1bc; }
+  #viewer .action { border-color: #65706d; }
+  .stage { flex: 1; min-height: 0; display: flex; justify-content: center; background: #111716; }
+  #large-image { display: block; max-width: 100%; max-height: max(160px, calc(94dvh - 150px)); object-fit: contain; }
+  .viewer-info { justify-content: space-between; gap: 20px; }
+  #viewer-meta { color: #b7c1bc; font-size: 13px; }
+  #focus { margin-top: 2px; }
+  .nav a { color: inherit; white-space: nowrap; }
+  .nav { gap: 7px; flex-shrink: 0; }
+  @media (min-width: 1550px) { #gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 1000px) { #gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    #gallery { grid-template-columns: 1fr; gap: 25px; }
+    .tools { gap: 8px; }
+    #selection { flex: 1; min-width: 5em; }
+    #message:empty { display: none; }
+    .viewer-info { flex-wrap: wrap; gap: 8px; }
+    #large-image { max-height: max(120px, calc(92dvh - 240px)); }
+    .action { padding: 6px 10px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <h1>孤帆 · 场景与天气</h1>
+    <p>第一批 20 张候选图。点图放大，勾选你想作为实机画面标准的编号。</p>
+    <p>01–05 用同一张<a href="./实机-白鹭灯岬.png" target="_blank" rel="noopener">白鹭航行实机图</a>对照天气，19–20 对照暴雨前后的水下断层。<a href="../实机对照-第一批/index.html">查看当前实机对照</a></p>
+  </header>
+  <div class="tools" aria-label="评图选择">
+    <span id="count" aria-live="polite">已选 0 张</span>
+    <input id="selection" type="text" aria-label="已选编号，可手动复制" placeholder="尚未选图" readonly>
+    <button id="copy" type="button" class="action" disabled>复制编号</button>
+    <span id="message" role="status"></span>
+  </div>
+  <div id="gallery" aria-label="候选图"></div>
+</main>
+<dialog id="viewer" aria-labelledby="viewer-title">
+  <div class="viewer-heading">
+    <span id="viewer-number" class="number"></span>
+    <h2 id="viewer-title"></h2>
+    <label class="pick"><input id="viewer-pick" type="checkbox"> 入选</label>
+    <button type="button" id="close" class="action" autofocus>关闭</button>
+  </div>
+  <div class="stage"><img id="large-image" alt=""></div>
+  <div class="viewer-info">
+    <div><p id="viewer-meta"></p><p id="focus"></p></div>
+    <div class="nav">
+      <a id="original" target="_blank" rel="noopener">查看原图</a>
+      <a id="play-scene" target="_blank" rel="noopener">从这里启航</a>
+      <button type="button" id="prev" class="action">上一张</button>
+      <button type="button" id="next" class="action">下一张</button>
+    </div>
+  </div>
+</dialog>
+<script src="./scenes.js"></script>
+<script>
+  'use strict';
+  const scenes = Array.isArray(window.SCENES) ? window.SCENES : [];
+  const el = id => document.getElementById(id);
+  const storageKey = 'lone-sail.scene-weather.review.batch-01';
+  const known = new Set(scenes.map(s => s.id));
+  const selected = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    if (Array.isArray(saved)) saved.filter(id => known.has(id)).forEach(id => selected.add(id));
+  } catch {}
+  let current = 0;
+  const checks = new Map();
+  const meta = s => [s.place, s.weather, s.ship === '—' ? '' : s.ship, s.camera].filter(Boolean).join(' · ');
+
+  function refreshSelection() {
+    const ids = scenes.filter(s => selected.has(s.id)).map(s => s.id);
+    el('count').textContent = '已选 ' + ids.length + ' 张';
+    el('selection').value = ids.join('、');
+    el('copy').disabled = !ids.length;
+  }
+  function pick(id, checked) {
+    if (checked) selected.add(id); else selected.delete(id);
+    checks.get(id).checked = checked;
+    if (scenes[current].id === id) el('viewer-pick').checked = checked;
+    let saved = true;
+    try { localStorage.setItem(storageKey, JSON.stringify([...selected])); } catch { saved = false; }
+    el('message').textContent = saved ? '' : '本次选择仅在当前页面保留。';
+    refreshSelection();
+  }
+  function show(index) {
+    const s = scenes[index];
+    if (!s) return;
+    current = index;
+    el('viewer-number').textContent = s.id;
+    el('viewer-title').textContent = s.title;
+    el('viewer-meta').textContent = meta(s);
+    el('focus').textContent = s.focus || '';
+    el('large-image').src = s.src;
+    el('large-image').alt = s.title;
+    el('original').href = s.src;
+    el('play-scene').href = '../../lone_sail_v2.html?scene=' + encodeURIComponent(s.id);
+    el('viewer-pick').checked = selected.has(s.id);
+    el('prev').disabled = index === 0;
+    el('next').disabled = index === scenes.length - 1;
+    if (!el('viewer').open) el('viewer').showModal();
+  }
+
+  scenes.forEach((s, index) => {
+    const card = document.createElement('article');
+    card.innerHTML = '<button type="button" class="frame"><img alt=""></button><div class="card-caption"><span class="number"></span><h2></h2><label class="pick"><input type="checkbox"> 入选</label></div><p class="meta"></p>';
+    const frame = card.querySelector('.frame');
+    frame.setAttribute('aria-label', '放大 ' + s.id + ' ' + s.title);
+    frame.addEventListener('click', () => show(index));
+    const photo = frame.firstElementChild;
+    if (index > 3) photo.loading = 'lazy';
+    photo.decoding = 'async';
+    photo.src = s.thumb || s.src;
+    card.querySelector('.number').textContent = s.id;
+    card.querySelector('h2').textContent = s.title;
+    card.querySelector('.meta').textContent = meta(s);
+    const input = card.querySelector('input');
+    input.checked = selected.has(s.id);
+    input.setAttribute('aria-label', '入选 ' + s.id + ' ' + s.title);
+    input.addEventListener('change', () => pick(s.id, input.checked));
+    checks.set(s.id, input);
+    el('gallery').append(card);
+  });
+  if (!scenes.length) el('gallery').textContent = '未读取到图目。请将本页与 scenes.js 放在同一目录。';
+  refreshSelection();
+  el('viewer-pick').addEventListener('change', event => pick(scenes[current].id, event.target.checked));
+  el('prev').addEventListener('click', () => show(current - 1));
+  el('next').addEventListener('click', () => show(current + 1));
+  el('close').addEventListener('click', () => el('viewer').close());
+  el('viewer').addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      show(current + (event.key === 'ArrowLeft' ? -1 : 1));
+    }
+  });
+  el('copy').addEventListener('click', async () => {
+    const field = el('selection');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      el('message').textContent = '编号已复制。';
+    } catch {
+      field.focus();
+      field.select();
+      el('message').textContent = '已选中编号，可按 ⌘C 或 Ctrl+C 复制。';
+    }
+  });
+</script>
+</body>
+</html>

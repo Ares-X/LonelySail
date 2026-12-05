@@ -1,0 +1,222 @@
+window.SCENES = [
+  {
+    "id": "01",
+    "title": "晴朗 · 看清来风",
+    "place": "鸬鹚灯岬",
+    "weather": "晴朗 · 午后",
+    "camera": "追随",
+    "focus": "用灰麻帆的迎光面、海上的风纹和岬角阴影，判断风从哪边来。",
+    "src": "images/01.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/01.webp"
+  },
+  {
+    "id": "02",
+    "title": "无风 · 帆垂水缓",
+    "place": "鸬鹚灯岬",
+    "weather": "无风 · 午后",
+    "camera": "追随",
+    "focus": "看帆肚是否松下来，船尾是否只剩薄波，远岸倒影是否仍被长涌打断。",
+    "src": "images/02.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/02.webp"
+  },
+  {
+    "id": "03",
+    "title": "阴天 · 银灰漫光",
+    "place": "鸬鹚灯岬",
+    "weather": "阴天 · 午后",
+    "camera": "追随",
+    "focus": "没有直射光时，补过的灰麻帆、云底和银灰海面还要分得开。",
+    "src": "images/03.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/03.webp"
+  },
+  {
+    "id": "04",
+    "title": "暴雨 · 逆浪收帆",
+    "place": "鸬鹚灯岬",
+    "weather": "暴雨 · 午后",
+    "camera": "追随",
+    "focus": "看缩帆和横倾能否交代风力，斜雨、飞沫与浪峰能否保持同一风向。",
+    "src": "images/04.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/04.webp"
+  },
+  {
+    "id": "05",
+    "title": "浓雾 · 地标将隐",
+    "place": "鸬鹚灯岬",
+    "weather": "浓雾 · 午后",
+    "camera": "追随",
+    "focus": "对照索具、近水和远塔的三层能见度，留意海天线在哪里消失。",
+    "src": "images/05.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/05.webp"
+  },
+  {
+    "id": "06",
+    "title": "黄昏 · 拱洞里的海",
+    "place": "月门岩",
+    "weather": "晴朗 · 黄昏",
+    "camera": "追随",
+    "focus": "拱洞要能望见远海，岩台暗面与洞里的天光要有足够反差。",
+    "src": "images/06.png",
+    "ship": "丹霞",
+    "thumb": "thumbs/06.webp"
+  },
+  {
+    "id": "07",
+    "title": "阴浪 · 三针辨礁",
+    "place": "三针礁",
+    "weather": "阴天 · 白昼",
+    "camera": "远景",
+    "focus": "在灰天里一眼数出同一暗礁上的三座峰，中央最高，外海仍有航道。",
+    "src": "images/07.png",
+    "ship": "夜鸦",
+    "thumb": "thumbs/07.webp"
+  },
+  {
+    "id": "08",
+    "title": "清晨 · 顺风的松冠",
+    "place": "风剪松岛",
+    "weather": "清晨 · 薄雾",
+    "camera": "追随",
+    "focus": "用松冠朝向读风，用灰白沙岸区分可接近的浅水和后方山脊。",
+    "src": "images/08.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/08.webp"
+  },
+  {
+    "id": "09",
+    "title": "深夜 · 循塔灯辨向",
+    "place": "鸬鹚灯岬",
+    "weather": "晴朗 · 深夜",
+    "camera": "甲板",
+    "focus": "看向船首时，只靠远塔的一点闪光和身边的索具，仍能读出航向。",
+    "src": "images/09.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/09.webp"
+  },
+  {
+    "id": "10",
+    "title": "雨歇 · 背日淡虹",
+    "place": "近海外海",
+    "weather": "自然天气 · 午后阵雨边缘",
+    "camera": "远景",
+    "focus": "近船处已见阳光，远处仍有雨脚；淡虹应当在背日的一侧。",
+    "src": "images/10.png",
+    "ship": "丹霞",
+    "thumb": "thumbs/10.webp"
+  },
+  {
+    "id": "11",
+    "title": "横风 · 双艏分水",
+    "place": "暖水外海",
+    "weather": "晴朗 · 白昼横风",
+    "camera": "追随",
+    "focus": "看两条细船体是否各自分水，两道尾迹能否说明提速，同时保留小横倾。",
+    "src": "images/11.png",
+    "ship": "渡星",
+    "thumb": "thumbs/11.webp"
+  },
+  {
+    "id": "12",
+    "title": "顺风 · 烟褐横帆吃满",
+    "place": "外海",
+    "weather": "晴朗 · 黄昏顺风",
+    "camera": "追随",
+    "focus": "横帆的弧度显示顺风时的受力，烟褐帆、盐白前帆和船艉窗仍有清楚的明暗层次。",
+    "src": "images/12.png",
+    "ship": "夜鸦",
+    "thumb": "thumbs/12.webp"
+  },
+  {
+    "id": "13",
+    "title": "深夜 · 月光水路",
+    "place": "外海",
+    "weather": "晴朗 · 深夜",
+    "camera": "远景",
+    "focus": "月光在浪面上断续成路，远处的小船仍能凭帆缘和唯一艉灯辨认。",
+    "src": "images/13.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/13.webp"
+  },
+  {
+    "id": "14",
+    "title": "夜光 · 船尾点亮的海",
+    "place": "暖水外海",
+    "weather": "深夜 · 生物发光水域",
+    "camera": "追随",
+    "focus": "比较受扰动的船尾、破浪处和未受扰动的暗水，荧光应有清楚的边界。",
+    "src": "images/14.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/14.webp"
+  },
+  {
+    "id": "15",
+    "title": "鲸息 · 擦肩的水柱",
+    "place": "外海",
+    "weather": "清晨 · 风浪较小",
+    "camera": "甲板",
+    "focus": "用鲸背、呼气水雾与船栏的尺度关系表现相遇，留出彼此之间的水面。",
+    "src": "images/15.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/15.webp"
+  },
+  {
+    "id": "16",
+    "title": "晨航 · 鸟群掠过帆尖",
+    "place": "外海",
+    "weather": "晴朗 · 清晨",
+    "camera": "远景",
+    "focus": "鸟翼和帆尖应在同一片天空里各自可辨，鸟群的尺度要保留海的辽阔。",
+    "src": "images/16.png",
+    "ship": "丹霞",
+    "thumb": "thumbs/16.webp"
+  },
+  {
+    "id": "17",
+    "title": "断城 · 雾后的灰影",
+    "place": "拉莱耶断城",
+    "weather": "雾海风涌 · 白昼",
+    "camera": "远景",
+    "focus": "先让人读到低礁，再在后方雾隙里发现比桅杆高得多的头肩轮廓。",
+    "src": "images/17.png",
+    "ship": "白鹭",
+    "thumb": "thumbs/17.webp"
+  },
+  {
+    "id": "18",
+    "title": "碑礁 · 雨里透光的背脊",
+    "place": "达贡碑礁",
+    "weather": "暴雨 · 白昼",
+    "camera": "追随",
+    "focus": "用背脊下透出的一线远天识别异象，近浪与雨帘要能遮住它的一部分。",
+    "src": "images/18.png",
+    "ship": "丹霞",
+    "thumb": "thumbs/18.webp"
+  },
+  {
+    "id": "19",
+    "title": "潜望 · 海床的斜裂",
+    "place": "沉没神殿",
+    "weather": "晴朗 · 白昼水下",
+    "camera": "水下潜望",
+    "focus": "看斜裂、两段埋进泥沙的石棱与悬浮颗粒，确认遗迹的尺度和埋藏感。",
+    "src": "images/19.png",
+    "ship": "—",
+    "thumb": "thumbs/19.webp"
+  },
+  {
+    "id": "20",
+    "title": "潜望 · 暴雨遮光",
+    "place": "沉没神殿",
+    "weather": "暴雨 · 白昼水下",
+    "camera": "水下潜望",
+    "focus": "和 19 对照，观察暴雨减弱入水光后，弧影能否仅凭截断裂口的微光被察觉。",
+    "src": "images/20.png",
+    "ship": "—",
+    "thumb": "thumbs/20.webp"
+  }
+];
