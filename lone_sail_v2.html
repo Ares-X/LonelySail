@@ -1655,66 +1655,74 @@ float curtain(vec3 p){
   return .70*veilNoise(q)+.30*veilNoise(2.19*q+vec3(5.,uT*.019,1.));
 }
 `;
-const VEIL_MEDIUM = VEIL_AIR + `
+const DAGON_MEDIUM = VEIL_AIR + `
 void main(){
-  vec3 ro=uLocalEye,dir=normalize(vBound-ro);
-  vec2 span=veilInterval(ro,dir,veilMin,veilMax);
+  vec3 ro=uLocalEye, dir=normalize(vBound-ro);
+  vec2 span=veilInterval(ro,dir,vec3(-1.73,-.18,-1.02),vec3(1.73,1.18,.67));
   if(span.y<=span.x) discard;
-  float dt=(span.y-span.x)/8.,mistDepth=0.,mistMoment=0.;
-  for(int j=0;j<8;j++){
-    float t=span.x+(float(j)+.5)*dt; vec3 p=ro+dir*t;
-    float bankHeight=.30+.13*p.x+.08*sin(2.*p.z+p.x);
-    float edge=1.-smoothstep(.53,1.,length(vec3(p.x/1.69,(p.y-bankHeight)/1.08,p.z/1.22)));
-    if(edge<.002) continue;
-    float bank=curtain(p);
-    float vertical=exp(-max(0.,p.y)*mix(1.65,.54,uRain))*smoothstep(-.10,.07,p.y);
-    float dm=dt*edge*vertical*smoothstep(.22,.77,bank);
-    mistDepth+=dm; mistMoment+=t*dm;
+  float t=span.x, d=.1;
+  for(int j=0;j<62;j++){
+    if(t>span.y) break;
+    d=contactDistance(ro+dir*t,uT);
+    if(d<.0018) break;
+    t+=clamp(d*.77,.0017,.24);
   }
-  vec2 core=veilInterval(ro,dir,vec3(-1.,-.06,-.64),vec3(1.,1.09,.64));
-  float t=core.x,mass=0.,moment=0.,first=-1.;
-  for(int j=0;j<43;j++){
-    if(t>=core.y || mass>.55) break;
-    vec3 p=ro+t*dir;
-    float d=contactDistance(p,uT);
-    if(first<0. && d<.019 && p.y>-.018) first=t;
-    float stride=min(core.y-t,clamp(.79*abs(d)+.016,.016,.28));
-    float extinction=(1.-smoothstep(-.035,.022,d))*smoothstep(-.044,.13,p.y);
-    mass+=extinction*stride;
-    moment+=t*extinction*stride;
-    t+=stride;
+  bool hit=t<=span.y && d<.0018;
+  // A low patch of daylight beyond the arch is seen through real negative
+  // space; the near and far directions both see through it as the helm turns.
+  float rearT=abs(dir.z)<.0001 ? -1. : ((dir.z<0.?-.89:.60)-ro.z)/dir.z;
+  vec3 beyond=ro+dir*rearT;
+  vec2 aperture=(beyond.xy-vec2(.30,.125))/vec2(.86,.275);
+  float skyGate=(1.-smoothstep(.40,1.18,dot(aperture,aperture)))*smoothstep(-.015,.085,beyond.y);
+  float distant=veilNoise(vec3(beyond.x*4.+uT*.009,beyond.y*11.,3.));
+  skyGate*=smoothstep(.14,.81,.32+.69*distant)*uWeather*uPassFade;
+  float bankEdge=length(vec2(beyond.x/1.68,(beyond.y-.36)/1.02));
+  float air=(1.-smoothstep(.48,1.,bankEdge))*uRain*uWeather*uPassFade*(.26+.21*distant);
+  float skyAlpha=rearT>0.?1.-(1.-.83*skyGate)*(1.-air):0.;
+  if(!hit && skyAlpha<.003) discard;
+  vec3 at=hit?ro+dir*t:beyond;
+  float fog=curtain(at), low=1.-smoothstep(.015,.265,at.y);
+  float dist=length(at-ro)*uScale;
+  float aerial=exp(-max(0.,dist-65.)*uFogDen*.44);
+  float weight=(.998-.024*fog)*(.996-.22*low)*mix(.89,1.,aerial)*uWeather*uPassFade;
+  weight*=.986+.014*sin(uT*.16+.42*at.x);
+  float form=hit?weight:0.;
+  vec3 light=uMist*.62+mix(vec3(.15,.18,.18),vec3(.77,.82,.79),skyGate)+vec3(.23,.24,.25)*uFlash;
+  vec3 lit=uMist;
+  if(hit){
+    const float e=.003;
+    vec2 h=vec2(e,-e);
+    vec3 n=normalize(h.xyy*contactDistance(at+h.xyy,uT)+h.yyx*contactDistance(at+h.yyx,uT)
+      +h.yxy*contactDistance(at+h.yxy,uT)+h.xxx*contactDistance(at+h.xxx,uT));
+    float g=veilNoise(at*8.5), h2=veilNoise(at*25.+vec3(0.,0.,4.));
+    float diffuse=max(dot(n,normalize(vec3(-.35,.79,-.4))),0.);
+    float rim=pow(1.-abs(dot(n,-dir)),2.35)*smoothstep(.1,.82,n.y);
+    float folds=.055*max(0.,sin((at.y+.112*at.x*at.x+.11*at.z)*71.+g*4.))*diffuse;
+    lit=(uMist+vec3(.035,.044,.048))*(.059+.115*diffuse+folds+.026*h2)+(.055+.17*uFlash)*rim;
+    lit=mix(lit,uMist,.055+.05*fog+.13*low);
   }
-  if(mass<.0001 && mistDepth<.002) discard;
-  float depth=first>=0.?first:(mass>.001?moment/mass:mistMoment/max(.0001,mistDepth));
-  vec3 at=ro+depth*dir;
-  float veil=curtain(at+vec3(.03,.15,.38));
-  float swell=.50+.30*sin(uT*.126+uTurn.y*4.)+.20*sin(uT*.194+1.);
-  float window=smoothstep(.28,.69,.75*swell+.76*(.80-veil));
-  // The top of the fog bank is thinner than the wet air at hull level.
-  float high=smoothstep(.08,.78,at.y);
-  float distanceFade=exp(-max(0.,depth*uScale-100.)*uFogDen*mix(.31,.13,high));
-  float bankGap=mix(.36,1.,1.-smoothstep(.37,.70,veil-.12*high));
-  float form=(1.-exp(-mass*13.))*uWeather*uPassFade*distanceFade*bankGap;
-  form*=mix(.08,.91,window)*(1.+.27*uFlash);
-  form*=mix(.09,1.,smoothstep(-.035,.27,at.y+.075*(veil-.5)));
-  form=min(form,.82);
-  float mist=(1.-exp(-mistDepth*.83))*uWeather*uPassFade;
-  float scatter=mist*(1.-form*.58);
-  float filled=form+min(.27,form*.54)*(1.-form)*smoothstep(.07,.33,mass);
-  float alpha=scatter+(1.-scatter)*filled;
-  if(alpha<.002 || depth<=0.) discard;
-  vec3 vapour=uMist*mix(.80,1.08,veil)+uFlash*vec3(.18,.20,.24);
-  vec3 buried=uMist*vec3(.048,.069,.080);
-  if(first>=0. && form>.015){
-    vec3 sideLight=normalize(vec3(-.64,.42,.55));
-    float ridge=clamp((contactDistance(at+.035*sideLight,uT)-contactDistance(at,uT))/.035,0.,1.);
-    // Slant light separates the near folds from the shoulder behind them.
-    buried+=uMist*(.22+.35*uFlash)*ridge*ridge;
-  }
-  o=vec4(vapour*(scatter+(1.-scatter)*(filled-form))+buried*((1.-scatter)*form),alpha);
+  // Narrow rain curtains fall through the bank in world coordinates. Front
+  // droplets cross both the opening and the back; nearer waves still mask them.
+  float nearT=(abs(dir.z)<.01)?-1.:((dir.z<0.?.61:-.91)-ro.z)/dir.z;
+  vec3 wet=ro+nearT*dir;
+  float stream=(wet.x-.134*wet.y)*178.;
+  float track=floor(stream);
+  float width=clamp(fwidth(stream),.035,.74);
+  float streak=1.-smoothstep(.035,.055+width,abs(fract(stream)-.5));
+  float offset=veilHash(vec3(track,2.,3.));
+  float drops=fract(wet.y*(3.2+offset*5.)+uT*(.72+offset*.43)+offset*8.);
+  float edge=1.-smoothstep(.64,1.,length(vec2(wet.x/1.70,(wet.y-.43)/.94)));
+  float rain=nearT>0.?edge*streak*smoothstep(.57,.86,drops)*smoothstep(.45,.90,offset)*uRain*.049:0.;
+  lit=mix(lit,uMist+.15,rain);
+  float alpha=form+(1.-form)*skyAlpha;
+  o=vec4(lit*form+(1.-form)*skyAlpha*light,alpha);
   vec4 clip=uVP*vec4(veilWorld(at),1.);
-  gl_FragDepth=clamp(.5+.5*clip.z/clip.w,0.,1.);
-}`;
+  // Ramp optical range continuously while the bank materialises, so the
+  // subsequent depth-aware sea mist stops at the back when it is solid.
+  float solidDepth=smoothstep(.72,.98,uWeather*uPassFade);
+  gl_FragDepth=hit?mix(1.,clamp(.5+.5*clip.z/clip.w,0.,1.),solidDepth):1.;
+}
+`;
 const SLEEPER_MEDIUM = VEIL_AIR + `
 // x = opacity; y = source radiance relative to uMist; z = extinction-weighted ray distance.
 vec3 sleeperSpindrift(vec3 ro,vec3 rd,float start,float end,vec2 wind,float time) {
@@ -2450,74 +2458,37 @@ vec3 sleeperSurface(vec3 objectPoint,vec3 normal,vec3 viewDir,float t,float flas
 
 ` + SLEEPER_MEDIUM;
 const FS_DAGON = PREC + VEIL_SPACE + `
-// A low flank under the waterline, a nuchal arch and one wave-battered dorsal fan.
-float dgOval(vec3 q, vec3 axes) {
-  vec3 v = q / axes;
-  float k = length(v);
-  return (k - 1.) * max(k, .001) / max(length(v / axes), .004);
+// The broad back goes under at both ends. Its underside is a genuine opening
+// through the whole body and the small torn ray stands in the water behind it.
+float dgOval(vec3 p, vec3 r) {
+  vec3 v=p/r;
+  float k=length(v);
+  return (k-1.)*max(k,.001)/max(length(v/r),.003);
 }
-float dgTaper(vec3 p, vec3 a, vec3 b, float ra, float rb) {
-  vec3 ab = b - a, ap = p - a;
-  float t = clamp(dot(ap, ab) / dot(ab, ab), 0., 1.);
-  return length(ap - t * ab) - mix(ra, rb, t);
+float dgFin(vec3 p){
+  p.z+=.67+.13*p.x;
+  float tip=.295, t=clamp((p.y+.03)/tip,0.,1.);
+  float lead=-.11+.48*t+.08*t*t, trail=.54-.12*t;
+  float cut=length((p.xy-vec2(.56,.194))*vec2(.85,1.))-.116;
+  return max(max(max(lead-p.x,p.x-trail),max(-.12-p.y,p.y-tip)),max(abs(p.z)-mix(.059,.014,t),-cut));
 }
-float dgJoin(float a, float b, float width) {
-  float h = max(width - abs(a - b), 0.) / width;
-  return min(a, b) - .25 * width * h * h;
+float contactDistance(vec3 p,float t){
+  float breath=sin(.106*t);
+  p.y-=.011*breath;
+  vec3 q=p;
+  q.z+=.072*p.x+.048*p.x*p.x;
+  q.y+=.222+.091*p.x+.118*p.x*p.x+.019*sin(3.1*p.x+.8)-.010*sin(7.3*p.x-.4);
+  // A handful of long grooves follow the nape as it rounds into the sea.
+  float shell=dgOval(q,vec3(1.69,1.155,.46));
+  float crest=p.y+.093*p.x*p.x+.060*p.x+.145*p.z;
+  float crestLine=exp(-abs(crest-.922)*37.)+.57*exp(-abs(crest-.862-.024*p.x)*53.);
+  shell-=.014*crestLine*(1.-smoothstep(.95,1.58,abs(p.x)));
+  vec2 a=vec2(p.x-.31+.13*q.z,p.y+.054+.026*p.x+.04*q.z);
+  float vault=(length(a/vec2(.72,.349))-1.)*.349;
+  shell=max(shell,-vault);
+  return min(shell,dgFin(p));
 }
-float contactDistance(vec3 p, float time) {
-  vec3 q = p;
-  float breath = sin(time * .31 + .9 * p.x);
-  q.y -= (.007 + .011 * clamp(p.y, 0., .7)) * breath;
-  q.z -= .009 * breath * (p.y + .3);
-
-  // The cranium curls forwards but its underside disappears behind an arch
-  // of negative space. Viewed end-on, the ridge turns away from the observer.
-  float neck = q.x + .27;
-  vec3 skull = vec3(neck, q.y - .39 + neck * (.3 + 1.18 * neck), q.z + .09 - .36 * neck*neck);
-  float head = dgOval(skull, vec3(.39,.174,.242));
-  head = max(head, q.y + .17 * neck + .24 * abs(q.z+.07+.27*neck) - .551);
-  vec2 hollow = q.xy - vec2(-.48,.14);
-  hollow.y -= .24*hollow.x + .023*abs(hollow.x*9.+.12);
-  float undercut = length(hollow * vec2(.69,1.)) - .152;
-  head = max(head, -undercut);
-  vec3 flank = q - vec3(.17,-.018,-.076);
-  flank.y += .25 * flank.x + .28 * flank.x * flank.x;
-  float d = dgJoin(head, dgOval(flank, vec3(.57,.315,.285)), .13);
-
-  // The membrane narrows behind a bent leading ray; a missing segment
-  // leaves a concave notch in the lee edge and one isolated outer splinter.
-  vec3 root = vec3(-.025,.178,-.13), knee = vec3(.072,.605,-.167), peak = vec3(.193,.831,-.204);
-  float spine = min(dgTaper(q,root,knee,.112,.043), dgTaper(q,knee,peak,.044,.011));
-  float leadingEdge = max(-.975*q.x + .221*q.y - .064, -.882*q.x + .471*q.y - .220);
-  float fan = max(max(leadingEdge, .843*q.x + .536*q.y - .609), -.028-q.y);
-  float arc = length((q.xy - vec2(.543,.753)) * vec2(.97,1.)) - .328;
-  // The sheet twists back in depth as it rises.
-  float sheet = abs(q.z + .114 + .109*q.y + .043*q.x) - max(.018, .100-.104*q.y);
-  fan = max(max(fan, sheet), -arc);
-  float lowerTear = length((q.xy - vec2(.642,.398)) * vec2(1.,1.16)) - .194;
-  fan = max(fan,-lowerTear);
-  fan = min(fan, dgTaper(q, vec3(.38,.095,-.16),vec3(.526,.434,-.217),.086,.014));
-  d = dgJoin(d, min(spine,fan), .058);
-
-  // Only one elbow and a broad, partly webbed grip interrupt the water.
-  vec3 elbow=vec3(-.15,.122,.315), wrist=vec3(-.44,.078,.382), palm=vec3(-.613,.127,.34);
-  float arm = dgTaper(q,vec3(.058,-.084,.104),elbow,.13,.082);
-  arm = dgJoin(arm,dgTaper(q,elbow,wrist,.079,.048),.035);
-  arm = dgJoin(arm,dgTaper(q,wrist,palm,.048,.091),.032);
-  vec3 curl=vec3(-.722,.168,.319);
-  float grip = min(dgTaper(q,palm,curl,.077,.052), dgTaper(q,curl,vec3(-.805,.059,.267),.052,.018));
-  grip = min(grip,dgTaper(q,palm+vec3(.015,-.012,.052),vec3(-.746,.029,.435),.061,.018));
-  d = dgJoin(d, dgJoin(arm,grip,.036), .072);
-
-  // A sloping, drowned ledge under the claw, with a sheared landward face.
-  vec3 rock = p - vec3(-.691,-.052,.273);
-  float ledge = max(max(abs(rock.x + .34*rock.y)-.189, abs(rock.z+.15*rock.x)-.107),
-                    rock.y - .149 - .19*rock.x + .36*rock.z);
-  ledge = max(ledge, .74*rock.x-.65*rock.z-.148);
-  return max(min(d,ledge), -.21-p.y);
-}
-` + VEIL_MEDIUM;
+` + DAGON_MEDIUM;
 
 const VS_PLANKTON = PREC + `
 uniform mat4 uVP; uniform vec2 uSite; uniform float uT,uPixels,uLight;
@@ -6056,7 +6027,7 @@ const Islands = {
 // The shoal is solid land. The apparition is offshore, too large to read
 // at close quarters; a bank can pass while the chart mark stays put.
 const elderBanks = Islands.landmarks.filter(i=>i.silt).map(island=>{
-  const sleeper=island.kind==='rlyeh', yaw=sleeper?.64:-.78;
+  const sleeper=island.kind==='rlyeh', yaw=sleeper?.64:2.36;
   return { sleeper, yaw, cos:Math.cos(yaw), sin:Math.sin(yaw), scale:sleeper?270:200,
     phase:sleeper?8:39, x:island.x+(sleeper?-155:110), z:island.z+(sleeper?-190:-162) };
 });
@@ -7825,7 +7796,7 @@ const voyages = [
   { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.3, course:6, view:2, orbit:-75, deckEye:[.78,1.90,-3.35] },
   { id:'16', title:'晨航 · 海鸟掠帆', dx:1830, dz:2100, ship:'junk', weather:'晴朗', hour:6.4, course:148, orbit:143, view:1, vistaRange:41, frameX:.20 },
   { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:615, dz:826, weather:'雾海风涌', hour:10.4, course:101, orbit:-22, distance:12, frameX:.44 },
-  { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:-220, dz:218, ship:'junk', weather:'暴雨', hour:13.5, course:173, orbit:-33, area:.58, distance:13, frameX:.49 },
+  { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72 },
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
 ];
@@ -9991,7 +9962,7 @@ function drawVeils(vp, eye, mirrored, weather) {
     setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade);
     setU(p,'uT',S.simT+site.phase);
     setU(p,'uDrift',[Math.sin(Waves.windAng-site.yaw),Math.cos(Waves.windAng-site.yaw)]);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(!site.sleeper);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.CULL_FACE); gl.cullFace(mirrored?gl.BACK:gl.FRONT);
     gl.drawArrays(gl.TRIANGLES,0,36);
