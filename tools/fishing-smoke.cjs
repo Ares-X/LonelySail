@@ -176,16 +176,21 @@ async function main() {
       const entry = page.locator('#fish-records .fish-caught[data-species="' + fish.id + '"]');
       assert.ok((await entry.innerText()).includes(fish.name), fish.name + ' 已记为钓获');
     }
-    const waters = ['cloud-mirror', 'rose-swell', 'star-tide', 'flying-fish'];
+    const waters = await page.evaluate(() => SeaRegions.places.map(sea => sea.id));
+    await page.locator('#fish-waters').selectOption('polar-drift');
+    assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
+    assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '飞鱼海的黑枪鱼不列入寒流手记');
     for (const [scene,region] of [...waters.map(id => [id,id]), ['01','coast'], ['','offshore']]) {
       await page.goto(game.href + '?test&scene=' + scene);
       await page.locator('#fish-open').click();
       const spot = await page.evaluate(() => {
         const id = Fishing.location().id;
-        return {id, weight: Fishing.school?.species.grounds[id]};
+        return {id, weights: Fishing.shoals.map(s => s.species.grounds[id]),
+          hunter: Fishing.shoals.find(s => s.predator)?.predator.grounds[id]};
       });
       assert.equal(spot.id, region);
-      assert.ok(spot.weight > 0, region + ' 有适应该海域的鱼群');
+      assert.ok(spot.weights.length > 0 && spot.weights.every(w => w > 0), region + ' 有适应该海域的鱼群');
+      assert.ok(spot.hunter > 0, region + ' 的鱼群外缘有当地掠食鱼');
     }
     await desktop.close();
 
