@@ -461,6 +461,51 @@ vec3 stratusDeck(vec3 d){
   vec3 cloud=mix(shadow,silver,smoothstep(.16,.86,light));
   return mix(uFogCol*.85,cloud,smoothstep(-.015,.16,height));
 }
+// Rays cross an advected stratocumulus layer. Wide cells control the openings;
+// rolled and entrained edges pick up light before it reaches the flat cloud base.
+vec4 rollClouds(vec3 d,float overcast){
+  float y=max(d.y,0.);
+  float front=1560./(.52+y);
+  float facing=clamp(.5+.5*dot(d,normalize(uSunDir+vec3(0.,.04,0.))),0.,1.);
+  float dawnLight=smoothstep(-.080,-.018,uSunDir.y);
+  float high=smoothstep(.37,.70,uSunDir.y), sunUp=smoothstep(-.02,.12,uSunDir.y);
+  vec3 sunTint=mix(mix(vec3(1.04,.58,.45),vec3(1.37,.79,.38),sunUp),vec3(.85,.90,.94),high);
+  // Open cells receive skylight from the sides as well as from above.
+  vec3 fill=mix(uZenith*vec3(.89,1.06,1.12)+uAmbTop*.56,uAmbTop*vec3(.12,.27,.25),overcast);
+  vec3 sunward=normalize(vec3(uSunDir.xz,max(.28,uSunDir.y)));
+  float trans=1., thin=sunUp*(1.-overcast); vec3 scatter=vec3(0.);
+  for(int i=0;i<6;i++){
+    float h=(float(i)+.42)/6.;
+    float travel=front+h*530.;
+    vec2 P=(d.xz*travel+uCloudOrigin)/2048.-uCloudOff*(.43+.11*h);
+    vec3 p=vec3(P,d.y*travel/545.+h*.10+.37);
+    p+=(texture(uCloudNoise,p*.5+.18).abg-.5)*.32;
+    float mass=rainCloudMass(p);
+    float threshold=mix(mix(.461,.493,sunUp),.424,overcast)+.064*(h-.51)*(h-.51)*3.5;
+    float optical=max(mass-threshold,0.);
+    float density=1.-exp(-optical*mix(18.,23.,overcast));
+    float blocker=rainCloudMass(p+sunward*.075);
+    float lit=exp(-max(blocker-.40,0.)*12.-optical*7.);
+    float rim=smoothstep(-.027,.095,mass-blocker);
+    vec3 diffuse=fill*(.75+.46*h)*(.82+.28*rim);
+    vec3 radiance=diffuse+sunTint*(.053+.25*rim+.21*facing*facing+thin*(.20+.26*rim))*lit*dawnLight;
+    scatter+=trans*density*radiance; trans*=1.-density;
+    if(trans<.024) break;
+  }
+  float cover=1.-trans;
+  vec3 cloud=scatter/max(cover,.0001);
+  // Diffuse light from the higher thin veil shows between the lower rolls.
+  float veilLight=(.32+.68*facing*facing)*(1.-.43*high);
+  vec3 veil=uHorizon*.35+sunTint*(.21+1.12*veilLight)*dawnLight;
+  vec3 deck=mix(veil,cloud,cover);
+  vec3 horizon=uFogCol*.79+sunTint*overcast*(.032+.12*trans)*facing*dawnLight;
+  deck=mix(deck,horizon,exp(-y*14.)*.66);
+  float lift=smoothstep(-.012,.085,y);
+  deck=mix(deck,uAmbTop*.51+uHorizon*.21,.51*overcast*high);
+  // Even solid overcast keeps some transmission through its thinner upper veil.
+  float opacity=mix(cover*(1.-.39*sunUp),.73+.27*cover,overcast);
+  return vec4(mix(cloud,deck,overcast),opacity*lift);
+}
 vec4 cloudLayer(vec3 d){
   vec2 ray=d.xz/max(d.y+.025,.035);
   vec3 lightDir=mix(uSunDir,uMoonDir,uNight);
@@ -601,8 +646,15 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     clearSun*=1.-ci*.45;
   }
   float fairCover=0., rainWater=0.;
+  float twilightRolls=smoothstep(-.11,-.035,uSunDir.y)*(1.-smoothstep(.12,.31,uSunDir.y))*
+    (1.-smoothstep(.32,.65,uSkyFog))*(1.-smoothstep(.04,.28,uCoastalBank.z))*(1.-uStratus)*(1.-uSquall.x);
   if(withClouds && uSquall.x<.999 && uStratus<.999 && y>0.){
-    vec4 c=cloudLayer(d); col=mix(col,c.rgb,c.a); clearSun*=1.-c.a; fairCover=c.a;
+    vec4 fair=vec4(0.), rolls=vec4(0.);
+    if(twilightRolls<.999) fair=cloudLayer(d);
+    if(twilightRolls>.001) rolls=rollClouds(d,0.);
+    fairCover=mix(fair.a,rolls.a,twilightRolls);
+    col=col*(1.-fairCover)+mix(fair.rgb*fair.a,rolls.rgb*rolls.a,twilightRolls);
+    clearSun*=1.-fairCover;
   }
   // Integrate finite showers from far to near. The two sides of a shaft
   // converge into one cloud base; the rest of the horizon remains open.
@@ -652,8 +704,12 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   }
   // Continuous stratus and the local rain deck extend down in front of the showers.
   if(withClouds && uStratus>.001 && y>-.015){
-    float cover=uStratus*smoothstep(-.015,.028,y);
-    col=mix(col,stratusDeck(d),cover); clearSun*=1.-cover*.98; rainWater*=1.-cover;
+    float broken=smoothstep(-.11,-.03,uSunDir.y)*(1.-smoothstep(.36,.64,uSunDir.y));
+    vec4 c=vec4(0.);
+    if(broken<.999) c=vec4(stratusDeck(d),smoothstep(-.015,.028,y));
+    if(broken>.001) c=mix(c,rollClouds(d,1.),broken);
+    float cover=c.a*uStratus;
+    col=mix(col,c.rgb,cover); clearSun*=1.-cover*.98; rainWater*=1.-cover;
   }
   if(withClouds && uSquall.x>.001 && y>-.025){
     vec4 c=rainDeck(d);
@@ -9050,7 +9106,7 @@ const voyages = [
   { id:'04', title:'灯岬 · 暴雨', ...capeCourse, weather:'暴雨', area:.40 },
   { id:'05', title:'灯岬 · 浓雾', ...capeCourse, weather:'浓雾', speed:1.1 },
   { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:-64, dz:-137, ship:'junk', weather:'晴朗', hour:17.70, course:334, orbit:39, distance:10.3, frameX:.43, minFrameAspect:16/9 },
-  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:15.8, course:115, orbit:132, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
+  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:132, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
   { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:-8, dz:167, weather:'晨间薄雾', hour:6.38, course:193, orbit:-30, distance:10, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:94, view:2, orbit:-67, deckEye:[.87,2.12,-2.35] },
   { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-1850, dz:-5350, ship:'junk', hour:16, course:14, orbit:-46, pitch:-.03, distance:13, frameX:-.38 },
