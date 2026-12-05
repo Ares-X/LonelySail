@@ -6,7 +6,7 @@
 
 黑珍珠号的三桅十二帆、举鸟艏像和三灯艉楼都由代码生成。船形参考了电影制作团队的[拍摄模型](https://www.jduncandesign.com/work/project-two-8wzh7)、[帆装记录](https://www.courtneyjohnandersen.com/past-projects/black-pearl)和[第一部的艉楼模型](https://propstore.com/product/pirates-of-the-caribbean-the-curse-of-the-black-pearl/black-pearl-light-up-model-stern/)。
 
-[黑珍珠号实航](./output/船坞/黑珍珠号实航.jpg) · [同机位船型对照](./output/船坞/黑珍珠号船型前后对照.jpg) · [艏艉雕饰近照](./output/船坞/黑珍珠号艏艉细节.jpg) · [风暴转舵](./output/船坞/黑珍珠号风暴转舵.jpg)
+[黑珍珠号实航](./output/船坞/黑珍珠号实航.jpg) · [材质前后对照](./output/船坞/黑珍珠号材质前后对照.jpg) · [三档收帆](./output/船坞/黑珍珠号收帆.jpg) · [艏艉雕饰近照](./output/船坞/黑珍珠号艏艉细节.jpg) · [同机位船型对照](./output/船坞/黑珍珠号船型前后对照.jpg) · [风暴转舵](./output/船坞/黑珍珠号风暴转舵.jpg)
 
 [查看概念图](./output/场景天气-第一批/index.html) · [逐场对照实机](./output/实机对照-第一批/index.html)
 
