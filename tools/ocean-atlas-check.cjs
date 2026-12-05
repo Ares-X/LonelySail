@@ -127,10 +127,10 @@ async function midnightAndNoon(page) {
 
 async function captureSea(page,id,stage) {
   await page.goto(game+'?test&scene='+id);
-  // The whale clears the surface at 8.5 s; the boat crests a wave in the strait at 7.2 s.
-  const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':432})[id] || 120;
+  // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
+  const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
   const jpeg=await page.evaluate(total=>{
-    for(let i=0;i<20;i++) GAME.step(1/60);
+    for(let i=0;i<Math.min(20,total);i++) GAME.step(1/60);
     GAME.render();
     if(total>20){for(let i=20;i<total;i++) GAME.step(1/60); GAME.render();}
     return document.querySelector('#c').toDataURL('image/jpeg',.965).split(',')[1];
@@ -214,11 +214,11 @@ async function realEntrances(page,stage) {
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();
   assert.deepEqual(new Set(entries),new Set(links.map(l=>l.name)));
   for(const l of links){
-    await page.getByRole('button',{name:new RegExp(l.name)}).click();
+    await page.locator('#places').getByRole('button',{name:new RegExp(l.name)}).click();
     assert.equal(await page.locator('#sea-depart').getAttribute('href'),'?scene='+l.id);
     assert.match(await page.locator('#route').textContent(),new RegExp(l.name));
   }
-  await page.getByRole('button',{name:new RegExp(links[0].name)}).click();
+  await page.locator('#places').getByRole('button',{name:new RegExp(links[0].name)}).click();
   await page.locator('#chart .panel-close').click();
   const passage=await page.evaluate(harborPassage);
   assert.ok(passage.sameDocument && passage.sceneInUrl===null && passage.start.weight<.1 && passage.finish.weight>.6);
