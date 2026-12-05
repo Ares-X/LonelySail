@@ -144,6 +144,17 @@ async function main() {
     await market(page);
     assert.ok(await page.locator('#market-order-grill').isDisabled(),'海上只能查看饭馆委托');
     assert.ok(await page.locator('#market-buy-selectedBait').isDisabled(),'海上不能购买饵料');
+    const phone=await browser.newPage({viewport:{width:320,height:568},hasTouch:true});
+    await phone.goto(game.href+'?test');
+    await market(phone);
+    const layout=await phone.locator('#port-office').evaluate(panel=>{
+      const content=panel.querySelector('#office-content');
+      const targets=panel.querySelectorAll('#office-tabs button,select');
+      return {overflow:content.scrollWidth-content.clientWidth,
+        tappable:Array.from(targets).every(el=>el.offsetWidth>=44 && el.offsetHeight>=44)};
+    });
+    assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
+    await phone.close();
     assert.deepEqual(errors,[]);
     console.log('两次真实收竿入舱；饭馆交鱼、卖鱼、购竿换装、饵料补给、离港限制与重载存档均通过。');
   } finally { await browser.close(); }

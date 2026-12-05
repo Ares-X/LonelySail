@@ -586,7 +586,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .office-location{grid-column:1/-1}.office-purse{align-self:end}#office-title{font-size:23px;margin:0}
   #office-tabs{padding-block:3px}#office-tabs button{min-height:37px}#office-content{padding-bottom:9px}
 }
-@media(pointer:coarse){#port-office button,#office-content select{min-height:44px}#port-office .panel-close{min-width:44px;min-height:44px}}
+@media(pointer:coarse){
+  #office-tabs button,#port-office .panel-close,#port-office #office-content :is(button,select){min-width:44px;min-height:44px}
+}
 
 </style>
 </head>
