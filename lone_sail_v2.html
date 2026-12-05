@@ -60,6 +60,7 @@ canvas#c:active{cursor:grabbing}
 #trial-stop{font:21px/1 var(--sans);min-width:30px;min-height:28px}
 .trial-body{display:flex;align-items:center;gap:9px}.trial-body>div{flex:1}
 #trial-plot{width:76px;height:54px;flex:none;border-right:1px solid #b99b6d50;padding-right:7px}
+@media(min-height:460px){#trial-card:has(#trial-again:not([hidden])) #trial-plot{width:126px;height:88px}}
 #trial-fix{font:12px/1.6 var(--sans);font-variant-numeric:tabular-nums}
 #trial-tip{margin:3px 0 0;font:12px/1.55 var(--sans);color:#e2cfac}
 #trial-again,#spill-wind,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
@@ -154,7 +155,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #help input{vertical-align:middle;max-width:24vw;width:100px;accent-color:#d6b97f}
 #help label{display:inline-flex;align-items:center;gap:6px;margin:3px 12px 0 0}
 #err{position:fixed;left:10px;top:10px;color:#f88;font:12px monospace;white-space:pre-wrap;z-index:20}
-@media(pointer:coarse){#helm{display:flex;gap:8px;position:absolute;right:18px;bottom:max(18px,env(safe-area-inset-bottom))}#helm button{width:44px;height:42px;border:1px solid var(--line);background:var(--panel);border-radius:5px;touch-action:none}#sail-trim{bottom:69px}}
+
 @media(max-width:680px){#masthead{top:16px;left:15px;gap:8px}#brand-mark{width:33px;height:38px}#masthead h1{font-size:21px}#masthead .engraved{font-size:8px}#actions{right:14px;top:17px;gap:5px}.hud-button{min-height:36px;padding:0 9px}.shortcut{display:none}#sail-orders{left:15px;top:71px}#dials{gap:5px}.instrument{width:51px}.dial{width:47px;height:47px}.inst-value{font-size:11px}.inst-label{font-size:10px}#instruments{left:13px;bottom:16px}#status{max-width:200px;font-size:10px;line-height:1.4}#sail-trim{right:10px;width:108px}#gauge{width:76px;height:75px}#speed-read{font-size:15px}#rig-read{font-size:10px}#launch{bottom:24%;font-size:14px}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
 @media(min-width:741px) and (min-height:541px){
   #chart:has(#chart-world[aria-pressed=true]) .chart-body{height:clamp(335px,min(47vw,61dvh),595px)}
@@ -192,6 +193,31 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #chart-detail h3{display:none}#chart-note{font-size:11px}#chart-detail p{margin:2px 0}
   #chart-foot{padding:4px 7% 24px 3%}.place{min-height:34px;padding:3px 5px}
   #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
+}
+@media(pointer:coarse){
+  #helm{display:flex;align-items:stretch;position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));
+    width:clamp(176px,54vw,220px);height:46px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;
+    border:1px solid var(--line);border-radius:7px;background:var(--panel);color:#f3dfb5}
+  #helm button{width:44px;flex:none;border:0;border-radius:6px;background:transparent;color:inherit;font-size:13px;touch-action:none}
+  #helm button:active{background:#47605a}
+  #helm-axis{position:relative;flex:1;touch-action:none;cursor:ew-resize}
+  #helm-axis:focus-visible{outline:2px solid var(--brass);outline-offset:-3px}
+  #helm-rail{position:absolute;inset:50% 7px auto;height:3px;transform:translateY(-50%);border-radius:2px;
+    background:linear-gradient(to right,#81745c,#cfc2a2 50%,#81745c);pointer-events:none}
+  #helm-rail::before{content:"";position:absolute;left:50%;top:-6px;height:15px;border-left:1px solid #e4c488}
+  #helm-rail::after{content:"";position:absolute;left:var(--grip,50%);top:50%;width:14px;height:20px;transform:translate(-50%,-50%);
+    border:1px solid #f2daaa;border-radius:5px;background:linear-gradient(90deg,#9a7953,#dcc393 47%,#b7976a);box-shadow:0 1px 3px #132826}
+  #helm-axis:active #helm-rail::after{border-color:#fff4d4}
+  #instruments{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 54px)}
+  #sail-trim{bottom:max(14px,env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:540px){
+  #instruments{left:max(13px,env(safe-area-inset-left))}
+  #dials{gap:5px}.dial{width:34px;height:34px}.instrument{width:52px;gap:1px}.inst-label{font-size:10px;line-height:12px}.inst-value{font-size:11px;line-height:13px}
+  #status{max-width:220px;font-size:10px;line-height:12px;margin-top:4px;padding-top:3px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:360px){
+  #hud:has(#trial-card:not([hidden])) #instruments{left:calc(max(13px,env(safe-area-inset-left)) + 232px);bottom:max(14px,env(safe-area-inset-bottom))}
 }
 @media(max-width:520px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -391,7 +417,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
       <button id="trial-start" class="hud-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</button>
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
-        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
+        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
     <div id="toast" role="status"></div></div>
@@ -409,7 +435,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
     <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
     <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
-  <div id="helm"><button data-steer="KeyA" aria-label="向左掌舵">◀</button><button data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
+  <div id="helm" role="group" aria-label="船舵"><button type="button" data-steer="KeyA" aria-label="向左掌舵">◀</button>
+    <div id="helm-axis" role="slider" tabindex="0" aria-label="左右拖动掌舵，松手回中" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="中舵"><span id="helm-rail" aria-hidden="true"></span></div>
+    <button type="button" data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
   <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg>启航 <span aria-hidden="true">→</span></button>
   <span id="launch-hint"><span class="key-hint">A / D 掌舵 · 拖拽环视</span><span class="touch-hint">长按方向键掌舵 · 拖动环视</span></span>
 <section id="fishing-hud" aria-label="船钓" hidden>
@@ -517,15 +545,15 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>场景航线</h3>
   <label>起航场景 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a>
-  <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
+  <p><kbd>A</kbd> <kbd>D</kbd> 轻点微调、按住加大舵角。触屏可在左下角拖动舵柄，松手回中。<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>港口生计与博物手记</h3><p>按 <kbd>K</kbd> 打开港务，在起航港和鸬鹚灯岬泊位接送货物、买卖鱼获、向饭馆交鱼或到船匠处改装。海上可查看运单，取出博物手记的相机观察海兽。交完灯塔透镜，入夜可回望栈桥引航灯。</p>
-  <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
+  <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿。竿尖猛点时，正按住收饵就松手扬竿，正在停饵就按下扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
-  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。「此刻可钓」会筛出眼下吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
-  <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
+  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。选好抛距后，「此刻可钓」会按拟投落点筛出吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
+  <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
@@ -16093,12 +16121,23 @@ const SailTrial = {
     this.previous=comparable ? {elapsed:this.elapsed,splits:this.splits.slice()} : null;
     this.phase='sailing'; this.ship=ship; this.gates=gates; this.index=0;
     this.elapsed=0; this.splits=[]; this.lastCross=0; this.missed=false;
+    this.track=[[x,z]]; this.trackSpacing=Math.max(1.5,.12*ship.length);
     this.lastX=x; this.lastZ=z; this.readMark(x,z);
     return '';
   },
   stop() {
     this.phase='idle'; this.gates=[]; this.index=0; this.splits=[]; this.elapsed=0; this.previous=null;
     this.range=0; this.bearing=0; this.vmg=0; this.missed=false;
+  },
+  plotFix(x,z) {
+    const last=this.track.at(-1);
+    if (Math.hypot(Globe.dx(x-last[0]),z-last[1])<this.trackSpacing) return;
+    this.track.push([x,z]);
+    // Keep long detours on the same chart without growing the log indefinitely.
+    if (this.track.length>=129) {
+      this.track=this.track.filter((_,i)=>i%2===0);
+      this.trackSpacing*=2;
+    }
   },
   readMark(x,z) {
     const gate=this.currentGate, dx=Globe.dx(gate.x-x), dz=gate.z-z;
@@ -16127,10 +16166,11 @@ const SailTrial = {
       this.missed=false; cursor=t;
       if (this.index===this.gates.length) {
         this.phase='finished'; this.elapsed=time; this.range=0; this.vmg=0;
+        this.lastX+=t*mx; this.lastZ+=t*mz; this.finishHeading=Boat.heading;
         return;
       }
     }
-    this.elapsed+=dt; this.lastX=x; this.lastZ=z; this.readMark(x,z);
+    this.elapsed+=dt; this.lastX=x; this.lastZ=z; this.plotFix(x,z); this.readMark(x,z);
   }
 };
 
@@ -16238,8 +16278,89 @@ const PassagePilot = {
 /* ---------- input ---------- */
 const Keys = {};
 const input = { steer: 0, sail: 0, sheet: 0, spill: false };
+// The helm command builds with a sustained press. The blade and the hull
+// still answer through the same rudder actuator and stern water flow.
+const keyHelm = {
+  side:0, held:0, pending:0,
+  pressedSide() {
+    return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
+  },
+  sample(dt) {
+    const side = this.pressedSide() || this.pending;
+    this.pending = 0;
+    if (TouchHelm.axis !== null || !side) {
+      this.side = this.held = 0;
+      return TouchHelm.axis ?? 0;
+    }
+    if (side !== this.side) {
+      // Start counterhelm promptly when the blade is still over to the other side.
+      this.held = .55 * smooth(.08,.48,-side*Boat.rudder);
+      this.side = side;
+    }
+    const fraction = .40 + .60*smooth(.10,.62,this.held+dt*.5);
+    this.held = Math.min(.62,this.held+dt);
+    return side*fraction;
+  }
+};
+function pressSailingKey(code) {
+  // A complete tap can land between two rendered frames.
+  const before = keyHelm.pressedSide();
+  Keys[code] = true;
+  const after = keyHelm.pressedSide();
+  if (after !== before) keyHelm.pending = after;
+}
+const TouchHelm = {
+  axis: null, pointer: null,
+  set(fraction) {
+    const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
+    this.axis=-value; // Screen left is positive in the boat's steering frame.
+    thumb.style.setProperty('--grip',(50+50*value)+'%');
+    thumb.setAttribute('aria-valuenow',String(percent));
+    thumb.setAttribute('aria-valuetext',percent===0 ? '中舵' : (percent<0?'左舵 ':'右舵 ')+Math.abs(percent)+'%');
+  },
+  release() {
+    if(this.axis===null) return;
+    const thumb=byId('helm-axis'), id=this.pointer;
+    this.pointer=null;
+    this.set(0); this.axis=null;
+    if(id!==null && thumb.hasPointerCapture(id)) thumb.releasePointerCapture(id);
+  },
+  init() {
+    const thumb=byId('helm-axis'), rail=byId('helm-rail');
+    const move=e=>{
+      if(e.pointerId!==this.pointer) return;
+      const box=rail.getBoundingClientRect();
+      this.set(2*(e.clientX-box.left)/box.width-1);
+    };
+    thumb.onpointerdown=e=>{
+      if(this.pointer!==null || e.button!==0) return;
+      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail();
+      this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
+    };
+    thumb.onpointermove=move;
+    thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
+      if(e.pointerId===this.pointer) this.release();
+    };
+    thumb.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer!==null) return;
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail();}
+      if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
+      else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
+    };
+    thumb.onkeyup=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer===null) this.release();
+    };
+    thumb.onblur=()=>{if(this.pointer===null) this.release();};
+  }
+};
 function resetInput() {
+  TouchHelm.release();
   for (const code in Keys) Keys[code] = false;
+  keyHelm.side = keyHelm.held = keyHelm.pending = 0;
   drag = null;
   FishingHUD.release();
   if (Fishing.held) Fishing.actionUp();
@@ -16286,7 +16407,7 @@ addEventListener('keydown', e => {
   if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail();
   }
-  Keys[e.code] = true;
+  pressSailingKey(e.code);
   if (e.repeat) return;
   if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
   if (k === 'escape' && Naturalist.active) Naturalist.close();
@@ -16317,7 +16438,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => {
   Keys[e.code] = false;
   if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {
-    Fishing.actionUp(); FishingHUD.update(0);
+    if (FishingHUD.pointer === null) Fishing.actionUp(true);
+    FishingHUD.update(0);
   }
 });
 let drag = null;
@@ -16529,10 +16651,12 @@ const UI = {
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('trim-mode').onclick = () => this.toggleTrim();
+    TouchHelm.init();
     for (const button of document.querySelectorAll('[data-steer]')) {
       const key = button.dataset.steer;
-      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
+      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); pressSailingKey(key); };
       button.onlostpointercapture = () => { Keys[key] = false; };
+      if (key === 'KeyA' || key === 'KeyD') button.onpointercancel = () => { keyHelm.pending = 0; };
     }
     const spillButton = byId('spill-wind');
     for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
@@ -16662,18 +16786,22 @@ const UI = {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
     ctx.clearRect(0,0,w,h);
     const local = (x,z) => [-Globe.dx(x-trial.startX), trial.startZ-z];
-    const hull = local(Weather.absX(), Weather.absZ());
+    const hull = local(trial.lastX, trial.lastZ);
+    const sailed = trial.track.map(([x,z]) => local(x,z));
     const gates = trial.gates.map(g => {
       const c = local(g.x,g.z), px = -g.dz*g.half, py = g.dx*g.half;
       return {c, port:[c[0]+px,c[1]+py], star:[c[0]-px,c[1]-py]};
     });
-    const points = [[0,0],hull,...gates.flatMap(g => [g.port,g.star])];
+    const points = [[0,0],...sailed,hull,...gates.flatMap(g => [g.port,g.star])];
     const xs = points.map(p=>p[0]), ys = points.map(p=>p[1]);
     const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
     const scale=Math.min((w-22)/Math.max(1,x1-x0),(h-24)/Math.max(1,y1-y0));
     ctx.save(); ctx.translate(w/2-(x0+x1)*scale/2,h/2-(y0+y1)*scale/2); ctx.scale(scale,scale);
     ctx.beginPath(); ctx.moveTo(0,0); for (const g of gates) ctx.lineTo(...g.c);
     ctx.strokeStyle='#b8b59c'; ctx.setLineDash([4/scale,4/scale]); ctx.lineWidth=1.5/scale; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(...sailed[0]);
+    for (let i=1;i<sailed.length;i++) ctx.lineTo(...sailed[i]);
+    ctx.lineTo(...hull); ctx.strokeStyle='#83dbc5'; ctx.lineWidth=2.3/scale; ctx.lineJoin='round'; ctx.stroke();
     gates.forEach((g,i)=>{
       const active = i===trial.index;
       ctx.strokeStyle=active?'#ffde99':i<trial.index?'#65988d':'#9aa593'; ctx.lineWidth=(active?3:2)/scale;
@@ -16682,7 +16810,7 @@ const UI = {
         ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(...end,3.4/scale,0,TAU); ctx.fill();
       }
     });
-    ctx.translate(...hull); ctx.rotate(-Boat.heading); ctx.scale(1/scale,1/scale);
+    ctx.translate(...hull); ctx.rotate(trial.phase==='finished' ? -trial.finishHeading : -Boat.heading); ctx.scale(1/scale,1/scale);
     ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(4.5,5); ctx.lineTo(0,3); ctx.lineTo(-4.5,5); ctx.closePath();
     ctx.fillStyle='#fff5d8'; ctx.fill(); ctx.strokeStyle='#173c40'; ctx.lineWidth=1.4; ctx.stroke(); ctx.restore();
   },
@@ -16811,9 +16939,9 @@ const UI = {
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
 const fishingGrounds = {
-  coast: {name:'近岸礁缘', forage:['scad','sardine'], hunters:['giant-grouper'],
+  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
     hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
+  offshore: {name:'近海潮线', berth:'home', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
     hint:'浮沫下面有青花鲭和长鳍金枪鱼。用活竹荚鱼守被压紧的小鱼群，留意蓝鳍金枪鱼。'},
   'cloud-mirror': {name:'云镜海', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
     hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
@@ -17073,7 +17201,7 @@ function feedingTurn(school,index,time) {
 }
 const Fishing = {
   phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25,
-  castFraction:1, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, leap:0,
+  castFraction:1, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
   logPrefix:'lone-sail.fishing-log.', voyageLog:{}, logId:crypto.getRandomValues(new Uint32Array(4)).join('-'),
@@ -17091,11 +17219,11 @@ const Fishing = {
     {id:'clam',method:'float',packPrice:9,name:'蛤肉',note:'取带裙边的一小块蛤肉穿钩，等礁底和沙底觅食的鱼咬住。'},
     {id:'squid',method:'float',packPrice:11,name:'鱿鱼条',note:'细长的鱿鱼肉垂在钩下，潮流会拨动末端的薄片，适合守夜间猎手。'},
     {id:'live-scad',method:'float',packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
-    {id:'minnow',method:'lure',name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
-    {id:'spoon',method:'lure',name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
+    {id:'minnow',method:'lure',swimDepth:.20,restDepth:.012,restSpeed:.12,name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
+    {id:'spoon',method:'lure',swimDepth:.075,restDepth:.36,restSpeed:.20,name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
     {id:'popper',method:'lure',name:'波爬',note:'凹口在水面推起水花。短收、停一拍，再拨动它，引表层猎手追咬。'},
-    {id:'feather',method:'lure',name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
-    {id:'jig',method:'lure',name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
+    {id:'feather',method:'lure',swimDepth:.20,restDepth:.76,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
+    {id:'jig',method:'lure',swimDepth:.13,restDepth:.86,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
   ],
   species:fishingSpecies,
   dragIndex:1, lineOut:0, towLoad:0, towedMetres:0, runHeading:0,
@@ -17109,7 +17237,12 @@ const Fishing = {
   get bait() { return this.baits.find(b=>b.id===this.baitId); },
   get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
   alongside(fish) { return !!fish && (fish.length > 1.10 || fish.weight >= 14); },
+  castPoint(from=FishingStation.origin,angle=FishingStation.bearing) {
+    return {x:from.x+Math.sin(angle)*this.castRange,z:from.z+Math.cos(angle)*this.castRange};
+  },
   location() {
+    if (this.phase==='ready') return fishingGroundAt(this.castPoint());
+    if (this.phase==='cast') return fishingGroundAt(this.castTo);
     if (this.waterGround && ['wait','retrieve','bite','fight','landed'].includes(this.phase)) return this.waterGround;
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
@@ -17170,7 +17303,8 @@ const Fishing = {
       }
       r.count++; r.bestLength=Math.max(r.bestLength,fish.length);
     }
-    try { localStorage.setItem(this.logPrefix+this.logId,JSON.stringify(this.voyageLog)); } catch {}
+    try { localStorage.setItem(this.logPrefix+this.logId,JSON.stringify(this.voyageLog)); }
+    catch { UI.toast('图鉴未能保存，这一尾暂记在本次航程。'); }
   },
   findSchool() {
     const origin=FishingStation.origin, bearing=FishingStation.bearing;
@@ -17224,8 +17358,8 @@ const Fishing = {
     return closest;
   },
   aimedSchool() {
-    const p=FishingStation.origin,a=FishingStation.bearing;
-    return this.closestSchool(p.x+Math.sin(a)*this.castRange,p.z+Math.cos(a)*this.castRange);
+    const p=this.castPoint();
+    return this.closestSchool(p.x,p.z);
   },
   updateShoals(dt) {
     // A towed boat can reach a new fishing ground. Resurvey after that fight,
@@ -17280,7 +17414,7 @@ const Fishing = {
   },
   beginCast() {
     this.angle=FishingStation.bearing; this.castFrom=FishingStation.origin;
-    this.castTo={x:this.castFrom.x+Math.sin(this.angle)*this.castRange,z:this.castFrom.z+Math.cos(this.angle)*this.castRange};
+    this.castTo=this.castPoint(this.castFrom,this.angle);
     this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+Math.random()*2.2;
     this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0;
     this.transition('cast','饵线出手'); FishingSound.play('cast');
@@ -17295,11 +17429,15 @@ const Fishing = {
     Ledger.change(draft=>{
       if (this.pendingCast!==attempt || this.phase!=='ready' || this.bait!==bait) throw new Error('抛竿已取消。');
       if (!draft.fishMarket.bait[bait.id]) throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      // The accepted throw and its debit start together. While the store commits,
+      // the line may fly but the hook cannot start fishing.
       draft.fishMarket.bait[bait.id]--;
-    }).then(()=>{
-      if (this.pendingCast===attempt && this.phase==='ready') this.beginCast();
+      this.beginCast();
     }).catch(error=>{
-      if (this.pendingCast===attempt) this.castError=error.message;
+      if (this.pendingCast===attempt) {
+        if (this.phase==='cast') this.reset();
+        this.castError=error.message;
+      }
     }).finally(()=>{
       if (this.pendingCast===attempt) this.pendingCast=null;
       FishingHUD.update(0);
@@ -17315,20 +17453,33 @@ const Fishing = {
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
-      this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=0;
-      this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
-      const grip=FishingStation.grip, x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ;
-      this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],Waves.height(x,z)-grip[1])-.25);
-      this.runSide=Math.random()<.5?-1:1;
-      this.newRun();
-      this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
-      fishingSplash(this.target.x,this.target.z,.8,'hook'); FishingSound.play('hook');
+      this.setHook();
     } else if (this.phase==='landed' || this.phase==='lost') {
       if (this.phase==='landed' && this.alongside(this.catchFish)) FishingVisual.release(this.catchFish);
       this.reset();
     }
   },
-  actionUp() {
+  get biteDepth() {
+    const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ;
+    const bottom=Math.max(0,Waves.height(x,z)-Islands.heightAt(x,z)-.10);
+    return Math.min(bottom,this.lureDepth+.18*smooth(0,.38,this.age));
+  },
+  get strikeBlend() { return this.method==='lure' ? 1-smooth(0,1.2,this.age) : 0; },
+  setHook() {
+    this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=0;
+    this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
+    const grip=FishingStation.grip, x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ;
+    this.strikeDepth=this.method==='lure' ? this.biteDepth : 0;
+    this.fishDepth=this.strikeDepth;
+    this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],Waves.height(x,z)-this.strikeDepth-grip[1])-.25);
+    this.runSide=Math.random()<.5?-1:1;
+    this.newRun();
+    this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
+    if (this.strikeDepth<.22) fishingSplash(this.target.x,this.target.z,.8,'hook');
+    FishingSound.play('hook');
+  },
+  actionUp(playerRelease=false) {
+    if (this.held && this.phase==='bite' && playerRelease) this.setHook();
     if (this.held && this.phase==='retrieve') {
       if (this.reelAge>.32) this.flash=1;
       FishingSound.stopSpool();
@@ -17366,10 +17517,12 @@ const Fishing = {
     const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion),Math.random,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,Math.random()**1.32);
+    if (this.method==='float') this.held=false;
     this.catchFish={species,length,weight:species.mass*length**3*(.92+Math.random()*.16),
       bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId}};
     this.transition('bite',this.method==='float'?'浮漂没入水下！现在扬竿。':'竿梢猛点！现在扬竿。');
-    fishingSplash(this.target.x,this.target.z,.42); FishingSound.play('bite');
+    if (this.method==='float' || this.lureDepth<.22) fishingSplash(this.target.x,this.target.z,.42);
+    FishingSound.play('bite');
   },
   nearness() {
     if (!this.school) return 0;
@@ -17446,9 +17599,10 @@ const Fishing = {
     if (this.runClock>=this.runPeriod) this.newRun();
     const cycle=clamp(this.runClock/this.runDuration,0,1);
     this.burst=Math.min(1,Math.sin(Math.PI*cycle)*this.runPower*(.20+.80*this.stamina));
-    const wasClear=this.leap>this.fishDepth;
+    const wasClear=this.leap>Math.max(0,this.fishDepth);
     this.leap=type==='jump' ? this.burst*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
-    this.fishDepth=.12+(type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk)*this.burst;
+    const runDepth=.12+(type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk)*this.burst;
+    this.fishDepth=lerp(runDepth,this.strikeDepth,this.strikeBlend);
 
     // Move the animal in ocean coordinates. Only a stretched line transfers
     // the fish's outward momentum back to the moving rail.
@@ -17499,7 +17653,7 @@ const Fishing = {
     this.towLoad=towing ? smooth(.04,.64,stretch)*this.tension*(.18+.82*this.burst) : 0;
     const working=this.held && this.tension>.26;
     this.stamina=Math.max(0,this.stamina-dt*((working?.074:.003)+this.burst*.028)/(1+2.0*bulk));
-    const clear=this.leap>this.fishDepth;
+    const clear=this.leap>Math.max(0,this.fishDepth);
     // Advance the visible tail stroke continuously across a change of run. One lateral
     // sweep can break the surface; a diving or airborne fish cannot keep slapping it.
     const lastStroke=this.tailPhase;
@@ -17544,7 +17698,7 @@ const Fishing = {
     if (this.phase==='cast') {
       this.flight=Math.min(1,this.age/.75); this.distance=this.flight*this.castRange;
       this.target.x=lerp(this.castFrom.x,this.castTo.x,this.flight); this.target.z=lerp(this.castFrom.z,this.castTo.z,this.flight);
-      if (this.flight>=1) {
+      if (this.flight>=1 && !this.pendingCast) {
         if (!this.overWater(this.target)) { this.lose('饵落在岸石上。转向开阔水面再抛。'); return; }
         const isFloat=this.method==='float';
         this.transition(isFloat?'wait':'retrieve',isFloat?'等浮漂沉稳没入，再扬竿。':'按住收线，松手停顿，让拟饵游过鱼群。');
@@ -17560,22 +17714,31 @@ const Fishing = {
     } else if (this.phase==='retrieve') {
       this.flash=Math.max(0,this.flash-dt*.55);
       const origin=FishingStation.origin, dx=this.target.x-origin.x, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
-      const popper=this.baitId==='popper', feather=this.baitId==='feather';
+      const popper=this.baitId==='popper', feather=this.baitId==='feather', lastStroke=this.lureStroke;
+      const beforeDepth=this.lureDepth;
       if (this.held) {
-        const lastStroke=this.lureStroke;
         this.reelAge+=dt;
         const stroke=this.lureStroke;
         const speed=popper?.38+1.85*stroke:feather?.74+.88*stroke:1;
         const travel=Math.min(range,dt*(.9+.16*this.rod.reel)*speed)/Math.max(.001,range);
         this.target.x-=dx*travel; this.target.z-=dz*travel;
-        if (!this.overWater(this.target)) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
-        if (popper && lastStroke<.60 && stroke>=.60) {
+      } else this.pauseAge+=dt;
+      const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ, bed=Islands.heightAt(x,z);
+      if (bed>=-.38) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
+      if (popper) {
+        this.lureDepth=-.007-.05*this.lureStroke;
+        if (lastStroke<.60 && this.lureStroke>=.60) {
           fishingSplash(this.target.x,this.target.z,.28);
           this.flash=1;
         }
-      } else this.pauseAge+=dt;
-      if (feather) this.lureDepth=this.held ? lerp(this.lureDepth,.20-.17*this.lureStroke,-Math.expm1(-8*dt)) :
-        Math.min(.76,this.lureDepth+.30*dt);
+      } else {
+        // Metres below the moving surface. Tightening the line lifts a sunk lure over
+        // time; releasing the button leaves its height intact on the first frame.
+        const bait=this.bait, strokeLift=feather?.17*this.lureStroke:0;
+        const goal=this.held ? bait.swimDepth-strokeLift : bait.restDepth;
+        const step=dt*(this.held ? (feather?1.1:.60) : bait.restSpeed);
+        this.lureDepth=clamp(this.lureDepth+clamp(goal-this.lureDepth,-step,step),0,Math.max(0,Waves.height(x,z)-bed-.10));
+      }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
       if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift'); return; }
       if (dt>0) FishingSound.spool(this.held ? (range-this.distance)/dt : 0,.13+.15*this.lureDepth);
@@ -17583,9 +17746,10 @@ const Fishing = {
       if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
         feather?'短抽带起铅头，羽束猛地向上一蹿。':'短抽一下，拟饵突然向前蹿动。';
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
-      else if (feather) this.message=this.held?'羽毛钩上挑，松手让它飘落。':'羽毛钩正在下沉，短收提起铅头。';
-      else if (motion==='pause') this.message=this.baitId==='minnow'?'停半拍，米诺慢慢上浮。':'停半拍，金属饵正翻着光飘落。';
-      else this.message=this.held?'匀收引饵前游，留心线后的动静。':'拟饵停游，按住收线。';
+      else if (this.held) this.message=feather?'羽毛钩上挑，松手让它飘落。':'匀收引饵前游，留心线后的动静。';
+      else if (this.baitId==='minnow') this.message=this.lureDepth>.016?'米诺慢慢上浮，留心停顿时的追口。':'米诺在表层，匀收可让它下潜。';
+      else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
+      else this.message='拟饵沉稳，短收提起后可再让它飘落。';
       this.advanceFeed(dt);
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       this.lose('鱼吐出了饵。下一次漂没入或竿尖猛点时，立即扬竿。');
@@ -17610,12 +17774,46 @@ const FishMarket = {
     const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
     return {bait,rods:[],hold:{},order:null};
   },
+  receiptPrefix:'lone-sail.pending-fish.',
   stow(fish) {
-    const price={common:4,uncommon:9,rare:18}[fish.species.rarity]+Math.round(4*fish.weight);
-    return Ledger.change(({fishMarket})=>{
-      const lot=fishMarket.hold[fish.species.id] ||= {count:0,value:0};
-      lot.count++; lot.value+=price;
+    const species=fish.species.id, value={common:4,uncommon:9,rare:18}[fish.species.rarity]+Math.round(4*fish.weight);
+    const key=this.receiptPrefix+Fishing.logId+'.'+species+'.'+Fishing.voyageLog[species].count;
+    try { localStorage.setItem(key,JSON.stringify({species,value})); }
+    catch { return Ledger.change(({fishMarket})=>this.credit(fishMarket,species,value)); }
+    return Ledger.ready.then(()=>this.settle([key]));
+  },
+  credit(market,species,value) {
+    const lot=market.hold[species] ||= {count:0,value:0};
+    lot.count++; lot.value+=value;
+  },
+  async restore() {
+    let keys;
+    try { keys=Object.keys(localStorage).filter(key=>key.startsWith(this.receiptPrefix)); } catch { return; }
+    if (keys.length) await this.settle(keys);
+  },
+  async settle(keys) {
+    // A landed fish stays on the delivery slip through a reload. Its receipt
+    // and hold balance commit together, including when a second tab gets here first.
+    const settled=await Ledger.write(({fishMarket})=>{
+      const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
+      const done=[];
+      for (const key of keys) {
+        const raw=localStorage.getItem(key);
+        if (raw===null) continue;
+        if (!receipts.includes(key)) {
+          let slip;
+          try { slip=JSON.parse(raw); } catch { continue; }
+          if (!Fishing.species.some(f=>f.id===slip?.species) || !Number.isSafeInteger(slip.value) || slip.value<=0) continue;
+          this.credit(fishMarket,slip.species,slip.value);
+          receipts.push(key);
+        }
+        done.push(key);
+      }
+      fishMarket.receipts=receipts;
+      return done;
     });
+    // If the browser denies cleanup, the committed receipt still prevents re-credit.
+    try { for (const key of settled) localStorage.removeItem(key); } catch {}
   },
   requirePort(id) {
     const port=PortOffice.atPort();
@@ -18519,10 +18717,13 @@ const FishingVisual = {
     const twist=Math.sin(f.age*(2.7+f.burst)),heavy=f.fightClass!=='small';
     const tailing=heavy?smooth(.64,.15,f.stamina)*(1-f.burst):0;
     const heading=f.runHeading+angWrap(f.angle+Math.PI-f.runHeading)*tailing;
-    return {p:[x,Waves.height(x,z)+f.leap-f.fishDepth,z],
-      yaw:heavy?heading+.13*twist:f.angle+2.15+.44*twist,
-      pitch:clamp(-.66*f.leap/(heavy?f.catchFish.length:1)+.16*twist*f.burst,-.94,.30),
-      roll:.13*Math.sin(f.age*4.1)+.60*f.burst*twist};
+    const yaw=heavy?heading+.13*twist:f.angle+2.15+.44*twist;
+    const pitch=clamp(-.66*f.leap/(heavy?f.catchFish.length:1)+.16*twist*f.burst,-.94,.30);
+    const fish=f.catchFish, jaw=(({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
+    const forward=jaw*Math.cos(pitch), offset=[forward*Math.sin(yaw),-jaw*Math.sin(pitch),forward*Math.cos(yaw)];
+    // On the strike the jaw is at the lure. Let the body take over as the first run develops.
+    const p=add3([x,Waves.height(x,z)+f.leap-f.fishDepth,z],scale3(offset,-f.strikeBlend));
+    return {p,yaw,pitch,roll:.13*Math.sin(f.age*4.1)+.60*f.burst*twist,mouth:add3(p,offset)};
   },
   draw(boatShader,mirrored,vp,eye){
     const f=Fishing,m=f.phase;
@@ -18613,33 +18814,28 @@ const FishingVisual = {
         pose=this.fightPose();
         drawFish(f.catchFish.species,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           f.tailPhase,.18+.22*f.burst);
-        const mouth=({swordfish:.251,marlin:.286,needle:.349})[f.catchFish.species.shape]||.475;
-        end=M4.xform(M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll),[0,0,mouth*f.catchFish.length]);
+        end=pose.mouth;
       }else{
         const arc=cast?(1-f.flight)*Math.max(.20,tip[1]-surface)+3.0*Math.sin(Math.PI*f.flight):0;
         const testing=m==='wait'?smooth(.62,.9,f.interest/f.threshold):0;
         nibble=testing*Math.pow(Math.max(0,Math.sin(f.age*5.3+.65*Math.sin(f.age*2.1))),5);
         // The stem nods during tentative pecks, then disappears on a committed take.
-        let dip=m==='bite'?-.13-.25*smooth(0,.38,f.age)+.022*Math.sin(f.age*12):-.092*nibble;
-        if(m==='retrieve'){
-          const atRest=1-Math.exp(-pause*(jig?1.3:.81));
-          if(popper)dip=-.018+.050*f.lureStroke;
-          else if(feather)dip=-f.lureDepth;
-          else dip=jig?-.11-.72*atRest:spoon?-.028-.28*atRest:-.055+.070*atRest;
-        }
-        end=[x,surface+arc+dip+(f.method==='float'?.038:.025),z];
+        const take=m==='bite'?smooth(0,.38,f.age):0;
+        const dip=f.method==='float' ? .038-(m==='bite'?.13+.25*take-.022*Math.sin(f.age*12):.092*nibble) :
+          cast?.025*(1-f.flight):m==='bite'?-f.biteDepth:-f.lureDepth;
+        end=[x,surface+arc+dip,z];
       }
     }else{
       end=[tip[0]+.08*Math.cos(S.t*1.6),tip[1]-.60,tip[2]+.06*Math.sin(S.t*1.75)];
     }
     if(!pose && m!=='lost'){
       const floating=f.method==='float';
-      const a=(inWater||cast?f.angle:FishingStation.bearing)+(m==='retrieve' && (popper||feather)?Math.PI:0);
+      const a=(inWater||cast?f.angle:FishingStation.bearing)+((m==='retrieve' || m==='bite') && (popper||feather)?Math.PI:0);
       const beat=Math.sin(S.t*(jig?4.5:spoon?9.1:12.5)), moving=m==='retrieve' && f.held;
       const dart=moving&&!jig&&!spoon ? (popper?.42*f.lureStroke:feather?.17:.64)*beat : 0;
       let pitch=floating?-.065:jig?(moving?-.52:.94):spoon?.24:-.10;
       if(popper)pitch=m==='ready'? -1.15+.07*beat : .05-.30*f.lureStroke;
-      if(feather)pitch=m==='retrieve' ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
+      if(feather)pitch=(m==='retrieve' || m==='bite') ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
       const roll=floating?.09*Math.sin(S.t*2.3)+.48*nibble+(m==='bite'?.32*Math.sin(f.age*13):0):
         spoon?(moving?1.65:.8*Math.exp(-pause))*beat:.11*beat;
       // The line leads to the cup or the weighted eye while the lure dangles and swims.
@@ -18689,6 +18885,7 @@ const FishingStation = {
     if (Fishing.phase === 'ready') this.aim = clamp(this.aim + delta, -1.08, 1.08);
   },
   aimHint() {
+    if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
     const school = Fishing.school;
     if (!school) return '观察水面';
     const p = this.origin, dx = school.x - p.x, dz = school.z - p.z;
@@ -19024,7 +19221,7 @@ function drawFishPlate(canvas, fish, unlocked) {
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
 const FishGuide = {
-  selected:null, target:null, targetKey:'lone-sail.fishing-target',
+  selected:null, target:null, targetGround:'', targetKey:'lone-sail.fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
     for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));
@@ -19045,9 +19242,11 @@ const FishGuide = {
       list.querySelector('[aria-pressed=true]')?.focus();
     };
     byId('fish-track').onclick=()=>{
-      this.target=this.target===this.selected ? null : this.selected;
+      const ground=waters.value, alreadyHere=this.target===this.selected && (!ground || ground===this.targetGround);
+      this.target=alreadyHere ? null : this.selected;
+      this.targetGround=alreadyHere ? '' : ground;
       try {
-        if (this.target) localStorage.setItem(this.targetKey,this.target.id);
+        if (this.target) localStorage.setItem(this.targetKey,this.target.id+(ground?'@'+ground:''));
         else localStorage.removeItem(this.targetKey);
       } catch {}
       this.detail(); FishingHUD.update(0);
@@ -19056,10 +19255,10 @@ const FishGuide = {
       const bait=this.suggestBait(this.selected);
       if (!bait || Fishing.phase!=='ready' || Fishing.pendingCast) return;
       Fishing.setMethod(bait.method); Fishing.baitId=bait.id; Fishing.castError='';
-      byId('fish-book').close(); FishingHUD.update(0);
+      FishingHUD.closeBook(); FishingHUD.update(0);
     };
     byId('fish-mark-ground').onclick=()=>{
-      const place=SeaRegions.places.find(sea=>sea.id===this.primaryGround(this.selected));
+      const place=this.markFor(this.pageGround(this.selected));
       if (!place || !['off','ready'].includes(Fishing.phase) || Fishing.pendingCast) return;
       byId('fish-book').close();
       if (Fishing.phase==='ready') toggleFishing();
@@ -19076,7 +19275,11 @@ const FishGuide = {
     new ResizeObserver(()=>this.paint()).observe(byId('fish-plate'));
   },
   readTarget() {
-    try { const id=localStorage.getItem(this.targetKey); this.target=Fishing.species.find(f=>f.id===id) || null; } catch {}
+    try {
+      const [id,ground]=(localStorage.getItem(this.targetKey)||'').split('@');
+      this.target=Fishing.species.find(f=>f.id===id) || null;
+      this.targetGround=this.target?.grounds[ground]>0 ? ground : '';
+    } catch {}
   },
   open() {
     Fishing.readLog();
@@ -19100,7 +19303,7 @@ const FishGuide = {
     waters.disabled=now;
     if (now) waters.value=here;
     const ground=waters.value;
-    const empty=Fishing.outOfBait;
+    const empty=Fishing.outOfBait || (now && Fishing.phase==='ready' && !Fishing.overWater(Fishing.castPoint()));
     const kept=Fishing.species.filter(f=>{
       const found=!!Fishing.records[f.id];
       return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && f.name.includes(query) &&
@@ -19148,14 +19351,26 @@ const FishGuide = {
   primaryGround(fish) {
     return Object.entries(fish.grounds).reduce((best,g)=>g[1]>best[1] ? g : best)[0];
   },
+  pageGround(fish) {
+    const filter=byId('fish-waters').value, here=Fishing.location().id;
+    if (fish.grounds[filter]) return filter;
+    if (Fishing.phase==='landed' && fish===Fishing.catchFish.species) return Fishing.catchFish.bite.ground;
+    if (fish===this.target && this.targetGround) return this.targetGround;
+    return fish.grounds[here] ? here : this.primaryGround(fish);
+  },
+  markFor(ground) {
+    const id=fishingGrounds[ground].berth || ground;
+    return Chart.places.find(place=>place.id===id);
+  },
   detail() {
     const f=this.selected, el=byId('fish-detail');
     el.hidden=!f; if (!f) return;
-    const r=Fishing.records[f.id], found=!!r, pinned=this.target===f;
+    const r=Fishing.records[f.id], found=!!r, home=this.pageGround(f), filter=byId('fish-waters').value;
+    const pinned=this.target===f && (!filter || this.targetGround===filter);
     el.dataset.unlocked=String(found);
     byId('fish-name').textContent=f.name; byId('fish-seal').textContent=found?'已入册':'待发现';
     byId('fish-plate').setAttribute('aria-label',f.name+(found?'的彩色标本图':'的待发现轮廓'));
-    byId('fish-caption').textContent=fishingRarities[f.rarity]+' · '+fishingGrounds[this.primaryGround(f)].name;
+    byId('fish-caption').textContent=fishingRarities[f.rarity]+' · '+fishingGrounds[home].name;
     const facts=byId('fish-facts'), rows=document.createDocumentFragment();
     const add=(label,text)=>{
       const pair=document.createElement('div'), term=document.createElement('dt'), value=document.createElement('dd');
@@ -19183,18 +19398,21 @@ const FishGuide = {
       note.textContent='把鱼遛到船边，便能为这一页补上色彩和首获笔记。';
     }
     facts.replaceChildren(rows);
-    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':'追钓此鱼'; track.setAttribute('aria-pressed',String(pinned));
+    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.target===f?'改追此海域':'追钓此鱼'; track.setAttribute('aria-pressed',String(pinned));
     const bait=this.suggestBait(f), prepare=byId('fish-prepare');
     prepare.hidden=Fishing.phase!=='ready' || !bait || Fishing.baitId===bait.id || !!Fishing.pendingCast;
     if (!prepare.hidden) prepare.textContent='换用'+bait.name;
-    const mark=byId('fish-mark-ground'), home=this.primaryGround(f);
-    mark.hidden=!['off','ready'].includes(Fishing.phase) || !!Fishing.pendingCast ||
-      !!f.grounds[Fishing.location().id] || !SeaRegions.places.some(sea=>sea.id===home);
-    if (!mark.hidden) mark.textContent=(Fishing.phase==='ready'?'收竿标记':'海图标记')+fishingGrounds[home].name;
+    const mark=byId('fish-mark-ground'), destination=this.markFor(home);
+    mark.hidden=!['off','ready'].includes(Fishing.phase) || !!Fishing.pendingCast || Fishing.location().id===home;
+    if (!mark.hidden) mark.textContent=(Fishing.phase==='ready'?'收竿标记':'海图标记')+destination.name;
     this.paint();
   },
   targetHint(fish,here,c) {
-    if (!fish.grounds[here]) return '去'+fishingGrounds[this.primaryGround(fish)].name+'找它';
+    if (!fish.grounds[here] || (this.targetGround && this.targetGround!==here)) {
+      const ground=this.targetGround || this.primaryGround(fish), spot=fishingGrounds[ground];
+      return '去'+(spot.berth ? this.markFor(ground).name+'附近的' : '')+spot.name+'找它';
+    }
+    if (Fishing.phase==='ready' && !Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，移开竿尖';
     if (fish.rarity!=='common' && !fish.periods.includes(c.period)) return '等'+fish.periods.map(p=>fishingPeriods[p]).join('或')+'开口';
     if (fish.rarity==='rare' && !fish.weather.includes(c.weather)) return '等'+fish.weather.map(w=>fishingWeathers[w]).join('或');
     if (Fishing.outOfBait || !fish.food.includes(Fishing.baitId)) {
@@ -19207,7 +19425,7 @@ const FishGuide = {
     const d=Fishing.discovery, line=byId('fish-target-note');
     let text='';
     if (phase==='landed' && d) {
-      const target=this.target===Fishing.catchFish.species;
+      const target=this.target===Fishing.catchFish.species && (!this.targetGround || this.targetGround===Fishing.catchFish.bite.ground);
       text=[target?'追钓成功':'',d.isNew?'首次钓获 · 已解锁图鉴':d.lengthRecord || d.weightRecord?
         '个人新纪录 · '+[d.lengthRecord?'最长':'',d.weightRecord?'最重':''].filter(Boolean).join('、'):''].filter(Boolean).join('　');
     } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
@@ -19239,27 +19457,23 @@ const FishingHUD = {
     byId('fish-left').onclick = () => { aim(-Math.PI / 24); action.focus(); };
     byId('fish-right').onclick = () => { aim(Math.PI / 24); action.focus(); };
     action.onpointerdown = e => {
-      if (!e.isPrimary || e.button !== 0 || this.pointer !== null) return;
+      if (!e.isPrimary || e.button !== 0 || this.pointer !== null || Fishing.held) return;
       e.preventDefault(); action.focus(); action.setPointerCapture(e.pointerId);
       this.pointer = e.pointerId;
       Fishing.actionDown(); this.update(0);
     };
     action.onlostpointercapture = action.onpointercancel = action.onpointerup = e => {
-      if (e.pointerId === this.pointer) this.release();
+      if (e.pointerId === this.pointer) this.release(e.type==='pointerup');
     };
     // Keyboard Enter and assistive technology can activate without a pointer.
     action.onclick = e => {
-      if (e.detail !== 0) return;
+      if (e.detail !== 0 || Fishing.held) return;
       Fishing.actionDown(); Fishing.actionUp(); this.update(0);
     };
     byId('fish-kit').onclick = () => this.openBook(true);
     byId('fish-journal').onclick = () => this.openBook(false);
-    const closeBook = () => book.close();
-    book.onclose = () => {
-      if (Fishing.phase!=='off') action.focus({preventScroll:true});
-    };
-    byId('fish-book-close').onclick = byId('fish-kit-done').onclick = closeBook;
-    book.oncancel = e => { e.preventDefault(); closeBook(); };
+    byId('fish-book-close').onclick = byId('fish-kit-done').onclick = () => this.closeBook();
+    book.oncancel = e => { e.preventDefault(); this.closeBook(); };
     for (const method of ['float','lure']) byId('fish-method-' + method).onclick = () => {
       Fishing.castError=''; Fishing.setMethod(method); this.fillKit(); this.update(0);
     };
@@ -19270,13 +19484,17 @@ const FishingHUD = {
       Fishing.castError=''; Fishing.baitId = e.target.value; this.fillKit(); this.update(0);
     };
   },
-  release() {
+  release(playerRelease=false) {
     if (this.pointer === null) return;
-    this.pointer = null; Fishing.actionUp(); this.update(0);
+    this.pointer = null; Fishing.actionUp(playerRelease); this.update(0);
+  },
+  closeBook() {
+    byId('fish-book').close();
+    if (Fishing.phase!=='off') byId('fish-action').focus({preventScroll:true});
   },
   openBook(tackle) {
     const book = byId('fish-book');
-    if (tackle ? Fishing.pendingCast || Fishing.phase !== 'ready' : !['off','ready','landed','lost'].includes(Fishing.phase)) return;
+    if (Fishing.pendingCast || (tackle ? Fishing.phase!=='ready' : !['off','ready','landed','lost'].includes(Fishing.phase))) return;
     byId('fish-fitting').hidden = !tackle; byId('fish-folio').hidden = tackle;
     byId('fish-book-title').textContent = tackle ? '随船钓具' : '鱼类图鉴';
     byId('fish-guide-progress').hidden=tackle;
@@ -19315,7 +19533,8 @@ const FishingHUD = {
     const kit = byId('fish-water-title');
     if (!byId('fish-fitting').hidden && kit.textContent !== summary) kit.textContent = summary;
     if (!byId('fish-folio').hidden) {
-      const here = byId('fish-folio-now'), line = '所在钓位　' + summary + ' · ' + Fishing.bait.name;
+      const aiming=Fishing.phase==='ready', dry=aiming && !Fishing.overWater(Fishing.castPoint());
+      const here=byId('fish-folio-now'), line=(aiming?'预计落点　':'所在钓位　')+summary+' · '+(dry?'岸礁':Fishing.bait.name);
       if (here.textContent !== line) {
         here.textContent = line;
         if (byId('fish-open-now').checked) FishGuide.fill();
@@ -19351,7 +19570,7 @@ const FishingHUD = {
     this.updateConditions();
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
     const titles = {ready: Fishing.method === 'float' ? '浮漂垂钓' : '路亚抛投', cast:'抛竿入水', wait:'候漂', retrieve:'引鱼追饵', bite:'咬钩了', fight:'遛鱼', lost:'空钩'};
-    const verbs = {ready:'抛竿', cast:'出线中', wait:'提竿', retrieve:'按住收饵', bite:'扬竿刺鱼', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
+    const verbs = {ready:'抛竿', cast:'出线中', wait:'提竿', retrieve:'按住收饵', bite:Fishing.held?'松手扬竿':'扬竿刺鱼', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
     const title = landed && catchFish ? catchFish.species.name : heavy
@@ -19382,6 +19601,7 @@ const FishingHUD = {
     }
     byId('fish-aim').hidden = !ready;
     byId('fish-kit').hidden = !ready; byId('fish-journal').hidden = !(ready || result);
+    byId('fish-kit').disabled=byId('fish-journal').disabled=!!Fishing.pendingCast;
     byId('fish-load').hidden = phase !== 'fight';
     if (phase === 'fight') {
       const load = Math.round(Fishing.tension * 100), gauge = byId('fish-load').querySelector('[role=meter]');
@@ -19454,7 +19674,7 @@ function step(dt, presentDt=dt) {
   S.windTravel[0] = (S.windTravel[0] + wv[0]*.14*dt) % 147456;
   S.windTravel[1] = (S.windTravel[1] + wv[1]*.14*dt) % 147456;
   S.cloudOff[0] += (wv[0] * 0.0006 + 0.0008) * dt; S.cloudOff[1] += (wv[1] * 0.0006 + 0.0005) * dt;
-  input.steer = (Keys.KeyA || Keys.ArrowLeft ? 1 : 0) - (Keys.KeyD || Keys.ArrowRight ? 1 : 0);
+  input.steer = keyHelm.sample(dt);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!(Keys.KeyX || Keys.spillButton);
@@ -20263,7 +20483,10 @@ const Ledger = {
       req.onupgradeneeded=()=>req.result.createObjectStore('accounts');
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{this.db=req.result; resolve();};
-    }).then(()=>this.reload());
+    }).then(async()=>{
+      try { await FishMarket.restore(); } catch (err) { UI.toast('待入舱鱼获未能结算 · '+err.message); }
+      await this.reload();
+    });
     this.ready.catch(err=>{
       this.error='港务存档无法打开 · '+err.message;
       PortOffice.refresh();
@@ -20276,7 +20499,7 @@ const Ledger = {
     document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
   },
   sync() {
-    if (this.db) this.reload().catch(err=>UI.toast('港务存档读取失败 · '+err.message));
+    if (this.loaded) this.reload().catch(err=>UI.toast('港务存档读取失败 · '+err.message));
   },
   publish(state) {
     if (this.loaded && state.revision<=this.state.revision) return;
@@ -20292,6 +20515,9 @@ const Ledger = {
   },
   async change(edit) {
     await this.ready;
+    return this.write(edit);
+  },
+  write(edit) {
     return new Promise((resolve,reject)=>{
       const tx=this.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
       const req=store.get('captain');

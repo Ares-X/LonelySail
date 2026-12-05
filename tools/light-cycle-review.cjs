@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const {execFileSync} = require('node:child_process');
+const {execFileSync,spawn} = require('node:child_process');
+const {once} = require('node:events');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -28,7 +29,10 @@ const photos = [...clock,...weather];
 const pairs = ['dawn','sunset','midnight','overcast','clearing'];
 const digest = bytes=>createHash('sha256').update(bytes).digest('hex');
 const git = (...args)=>execFileSync('git',args,{cwd:root,maxBuffer:12*1024*1024});
-const hourText = h=>[Math.floor(h)%24,Math.round(h*60)%60].map(n=>String(n).padStart(2,'0')).join(':');
+const hourText = h=>{
+  const minutes=(Math.round(h*60)%1440+1440)%1440;
+  return [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
+};
 
 async function context(browser,options={},lowPrecision=false) {
   const ctx=await browser.newContext({viewport,deviceScaleFactor:1,...options});
@@ -58,7 +62,7 @@ function readState() {
     sim:S.simT,mode:Weather.ovr,wind:Weather.cur.wind,rain:Weather.cur.rain,fog:Weather.cur.fogA,
     cloud:Weather.cur.cloud,lightning:Weather.cur.lightning,flash:Storm.flash,wet:Boat.wet,
     sun:Sky.sunDir,moon:Sky.moonDir,zen:Sky.zen,horizon:Sky.hor,ambient:Sky.ambTop,sunColor:Sky.sunCol,
-    skyFog:Weather.cur.skyFog,glError:gl.getError(),contextLost:gl.isContextLost()};
+    skyFog:Weather.cur.skyFog,floatColor:HAS_FLOAT,glError:gl.getError(),contextLost:gl.isContextLost()};
 }
 
 async function photographs(browser,file,dest) {
@@ -177,6 +181,45 @@ async function checkPlayback(browser,file) {
       return {wraps,worst,atMidnight,step:1/30,clockRate:Weather.timeFlow};
     });
     assert.ok(result.continuity.wraps>=1&&Number.isFinite(result.continuity.worst));assert.ok(result.continuity.atMidnight<.1);
+    await page.goto(file+'?test');
+    result.polarContinuity=await page.evaluate(()=>{
+      const {Weather,Sky,Boat,Waves,Globe}=GAME;
+      const clear=Array.from(document.querySelector('#weather-mode').options).find(o=>o.textContent==='晴朗');
+      Weather.setOverride(Number(clear.value));GAME.warm(40);
+      const air=structuredClone(Weather.cur),samples=[];
+      for(const latitude of [83,90]){
+        Waves.originZ=DEPARTURE.z+Globe.pole*(latitude/90)-Boat.z;
+        for(const hour of [12,0]){
+          Weather.hour=(hour+24-10/60)%24;
+          const first=Weather.hour,check={latitude:Globe.latitude(Weather.absZ())*90,center:hour,first};
+          let prior,maxDelta=0;
+          for(let i=0;i<=20;i++){
+            if(i)Weather.update(1); // At the ordinary rate each step advances one minute of local time.
+            Sky.update(air,Weather.hour);
+            const sample=[...Sky.hor,...Sky.zen,...Sky.ambTop,...Sky.ambBot];
+            if(prior)maxDelta=Math.max(maxDelta,...sample.map((value,c)=>Math.abs(value-prior[c])));
+            if(i===10)check.crossing=Weather.hour;
+            prior=sample;
+          }
+          samples.push({...check,end:Weather.hour,minuteSteps:20,maxDelta});
+        }
+      }
+      return samples;
+    });
+    for(const s of result.polarContinuity){
+      assert.ok(Math.abs(((s.crossing-s.center+36)%24)-12)<1e-6);
+      assert.ok(Math.abs((s.end-s.first+24)%24-20/60)<1e-6);
+      assert.ok(Number.isFinite(s.maxDelta)&&s.maxDelta<.02,JSON.stringify(s));
+    }
+    await page.goto(file+'?test&scene=10');
+    result.naturalRainEdge=await page.evaluate(()=>{
+      GAME.warm(10);GAME.render();
+      const w=GAME.Weather;
+      return {mode:w.ovr,localRain:w.cur.rain,rainbow:w.cur.rainbow,farStorm:w.farStorm,
+        clock:w.hour,gl:document.querySelector('#c').getContext('webgl2').getError()};
+    });
+    const edge=result.naturalRainEdge;
+    assert.ok(edge.mode===-1&&edge.localRain<.2&&edge.rainbow>.2&&edge.farStorm>.2&&edge.gl===0,JSON.stringify(edge));
     assert.deepEqual(errors,[]);
   }finally{await ctx.close();}
   const mobile=await context(browser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true},true);
@@ -192,13 +235,34 @@ async function checkPlayback(browser,file) {
     result.mobile=await p.evaluate(()=>{
       GAME.render();const gl=document.querySelector('#c').getContext('webgl2');
       const programs=__lightPrograms.get(gl).filter(p=>gl.isProgram(p));
-      return {viewport:[innerWidth,innerHeight],floatColor:HAS_FLOAT,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
+      const prior=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
+      const rgbaBits=['RED','GREEN','BLUE','ALPHA'].map(c=>gl.getFramebufferAttachmentParameter(
+        gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl['FRAMEBUFFER_ATTACHMENT_'+c+'_SIZE']));
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,prior);
+      return {viewport:[innerWidth,innerHeight],floatColor:HAS_FLOAT,rgbaBits,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
         programs:programs.length,mode:GAME.Weather.ovr,rudder:GAME.Boat.rudder,sailed:GAME.S.dist,
         glError:gl.getError(),lost:gl.isContextLost()};
     });
     const m=result.mobile;
-    assert.equal(m.floatColor,false);assert.ok(m.programs>10&&m.linked===m.programs,JSON.stringify(m));assert.ok(m.sailed>0&&m.rudder<-.05);
-    assert.equal(m.glError,0);assert.equal(m.lost,false);assert.deepEqual(errors,[]);
+    assert.equal(m.floatColor,false);assert.deepEqual(m.rgbaBits,[8,8,8,8]);assert.ok(m.programs>10&&m.linked===m.programs,JSON.stringify(m));assert.ok(m.sailed>0&&m.rudder<-.05);
+    assert.equal(m.glError,0);assert.equal(m.lost,false);
+    // Let the actual storm settle, then read the low-precision framebuffer at night.
+    await p.keyboard.press('6');
+    m.nightStorm=await p.evaluate(()=>{
+      GAME.warm(40);GAME.render();
+      const cv=document.querySelector('#c'),tiny=document.createElement('canvas');tiny.width=32;tiny.height=56;
+      const ctx=tiny.getContext('2d',{willReadFrequently:true});ctx.drawImage(cv,0,0,32,56);
+      const pixels=ctx.getImageData(0,0,32,56).data;let sum=0,peak=0,black=0;
+      for(let i=0;i<pixels.length;i+=4){
+        const l=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
+        sum+=l;peak=Math.max(peak,l);if(l<1)black++;
+      }
+      return {hour:GAME.Weather.hour,rain:GAME.Weather.cur.rain,meanLuma:sum/(32*56),peak,blackFraction:black/(32*56),
+        gl:cv.getContext('webgl2').getError()};
+    });
+    assert.ok(m.nightStorm.rain>.65&&m.nightStorm.peak>8&&m.nightStorm.blackFraction<.98&&m.nightStorm.gl===0,JSON.stringify(m.nightStorm));
+    assert.deepEqual(errors,[]);
   }finally{await mobile.close();}
   return result;
 }
@@ -232,7 +296,8 @@ async function main() {
     const noon=frames.find(f=>f.id==='noon'),sunset=frames.find(f=>f.id==='sunset');
     const report={gameCommit:current,gameSha256:digest(source),baseline,baselineSha256:digest(archived),
       browser:browser.version(),viewport,camera,seed:9848,checks,globalFitNoonSunset:globalFit(noon.blocks,sunset.blocks),
-      frames:frames.map(({blocks,...frame})=>frame)};
+      frames:frames.map(({blocks,...frame})=>({...frame,sampledRgb:areas(blocks)}))};
+    report.timelapse=await timelapse(browser,url,newDir);
     await publishImages(browser,previous,newDir,report);
     console.log('已归档',frames.length,'幅同机位实机及前后图',output);
   }finally{try{if(browser)await browser.close();}finally{await fs.rm(tmp,{recursive:true,force:true});}}
@@ -276,10 +341,11 @@ function reviewPage() {
   };
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>全天候光影 · 孤帆</title><style>
-*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#102027;color:#f4eddd;font:16px/1.6 system-ui,sans-serif}main{max-width:1420px;margin:auto;padding:clamp(20px,4vw,60px)}h1,h2{font-family:"Songti SC",serif;font-weight:550}h1{font-size:clamp(34px,5vw,58px);margin:.1em 0}h2{margin:1.7em 0 .4em}p{max-width:55em;color:#c3cfcb}a{color:#edd9aa;text-underline-offset:.25em}nav{display:flex;gap:1.2em;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}figure{margin:0}figure img{display:block;width:100%;height:auto}figure a{text-decoration:none;color:inherit;cursor:zoom-in}figcaption{margin-top:.35em}a:focus-visible{outline:2px solid #f2d49a;outline-offset:3px}@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
-</style></head><body><main><h1>全天候光影</h1><p>白鹭系泊在出发港，镜头始终朝向同一片海。可对比帆布上的明暗、市集灯火、岛影和水面反射。点图打开原尺寸。</p>
-<nav><a href="全天候光影总览.jpg">十二幅实机总览</a><a href="同机位光影前后对照.jpg">五组前后对照</a><a href="取样记录.json">取样记录</a><a href="../../lone_sail_v2.html">从港口启航 ↗</a></nav>
-<h2>晴朗 · 六个船钟</h2><div class="grid">${clock.map(card).join('')}</div>
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#102027;color:#f4eddd;font:16px/1.6 system-ui,sans-serif}main{max-width:1420px;margin:auto;padding:clamp(20px,4vw,60px)}h1,h2{font-family:"Songti SC",serif;font-weight:550}h1{font-size:clamp(34px,5vw,58px);margin:.1em 0}h2{margin:1.7em 0 .4em}p{max-width:55em;color:#c3cfcb}a{color:#edd9aa;text-underline-offset:.25em}nav{display:flex;gap:1.2em;flex-wrap:wrap}video{display:block;width:100%;max-width:1040px;height:auto;background:#0a1219}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}figure{margin:0}figure img{display:block;width:100%;height:auto}figure a{text-decoration:none;color:inherit;cursor:zoom-in}figcaption{margin-top:.35em}a:focus-visible{outline:2px solid #f2d49a;outline-offset:3px}@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
+</style></head><body><main><h1>全天候光影</h1><p>白鹭系泊在出发港，镜头始终朝西。可对比帆布上的明暗、市集灯火、岛影和水面反射。点图打开原尺寸。</p>
+<nav><a href="全天候光影总览.jpg">十二幅实机总览</a><a href="同机位光影前后对照.jpg">五组前后对照</a><a href="无浮点夜航与日轮.png">无浮点夜航与日轮</a><a href="验收说明.md">验收说明</a><a href="取样记录.json">原始记录</a><a href="../../lone_sail_v2.html">从港口启航 ↗</a></nav>
+<h2>晴朗港口的一天</h2><video controls playsinline preload="metadata" width="1280" height="720" poster="原图/dawn.jpg" src="出发港-昼夜实机延时.mp4"></video><p>18 秒走过 24 个游戏小时。每一帧均为当前船钟的实机渲染，左上角显示船钟。</p>
+<h2>晴朗 · 六个船钟</h2><p>镜头朝西。黎明时，左侧低空的白色圆盘是落月。傍晚同一方向可见落日。</p><div class="grid">${clock.map(card).join('')}</div>
 <h2>17:15 · 六种天气状态</h2><p>雷暴取自实际闪光。雨歇取自暴雨转晴后 18 秒，水面和船体仍保留前一阵雨的痕迹。</p><div class="grid">${weather.map(card).join('')}</div></main></body></html>`;
 }
 
@@ -301,12 +367,13 @@ async function publishImages(browser,previous,newDir,report) {
   await sheet(browser,overview,path.join(newDir,'全天候光影总览.jpg'),false);
   await sheet(browser,[{title:baseline.slice(0,8)+'　→　'+report.gameCommit.slice(0,8),items:compare}],path.join(newDir,'同机位光影前后对照.jpg'),true);
   await fs.writeFile(path.join(newDir,'index.html'),reviewPage());
+  await fs.writeFile(path.join(newDir,'验收说明.md'),notes(report));
   await fs.writeFile(path.join(newDir,'取样记录.json'),JSON.stringify(report,null,2)+'\n');
   const prepared=await fs.mkdtemp(path.join(path.dirname(output),'.light-cycle-'));
   try{
     await fs.mkdir(path.join(prepared,'原图'));
     for(const item of photos)await fs.copyFile(path.join(newDir,item.id+'.jpg'),path.join(prepared,'原图',item.id+'.jpg'));
-    const files=['全天候光影总览.jpg','同机位光影前后对照.jpg','index.html','取样记录.json'];
+    const files=['全天候光影总览.jpg','同机位光影前后对照.jpg','出发港-昼夜实机延时.mp4','index.html','验收说明.md','取样记录.json'];
     for(const file of files)await fs.copyFile(path.join(newDir,file),path.join(prepared,file));
     const check=await browser.newPage();
     try{
@@ -316,8 +383,131 @@ async function publishImages(browser,previous,newDir,report) {
         return imgs.length===12&&imgs.every(im=>im.naturalWidth===1280&&im.naturalHeight===720&&im.closest('a').href===im.src);
       });
       assert.ok(valid);
+      const media=check.locator('video');
+      await media.evaluate(async v=>{v.muted=true;await v.play();});
+      await check.waitForFunction(()=>document.querySelector('video').currentTime>.05);
+      const video=await media.evaluate(v=>{v.pause();return [v.videoWidth,v.videoHeight,v.duration];});
+      assert.deepEqual(video,[1280,720,18]);
     }finally{await check.close();}
     await fs.mkdir(path.join(output,'原图'),{recursive:true});
-    for(const name of [...photos.map(i=>'原图/'+i.id+'.jpg'),...files])await fs.rename(path.join(prepared,name),path.join(output,name));
+    const installed=[];
+    try{
+      for(const name of [...photos.map(i=>'原图/'+i.id+'.jpg'),...files]){
+        const dest=path.join(output,name),backup=path.join(prepared,'prior-'+installed.length);
+        let existed=true;
+        try{await fs.link(dest,backup);}catch(err){if(err.code!=='ENOENT')throw err;existed=false;}
+        await fs.rename(path.join(prepared,name),dest);installed.push({dest,backup,existed});
+      }
+    }catch(err){
+      for(const f of installed.reverse()){
+        if(f.existed)await fs.rename(f.backup,f.dest);
+        else await fs.unlink(f.dest);
+      }
+      throw err;
+    }
   }finally{await fs.rm(prepared,{recursive:true,force:true});}
+}
+
+async function timelapse(browser,file,dest) {
+  const ctx=await context(browser);
+  const name='出发港-昼夜实机延时.mp4',frames=432;
+  let encoder;
+  try{
+    const page=await ctx.newPage();await page.goto(file+'?test');
+    await page.evaluate(camera=>{
+      const {Weather,Cam}=GAME;
+      const clear=Array.from(document.querySelector('#weather-mode').options).find(o=>o.textContent==='晴朗');
+      Weather.paused=true;Weather.jumpHour(4.50);Weather.setOverride(Number(clear.value));
+      Cam.mode=3;Cam.dbgPos=camera.eye;Cam.dbgTgt=camera.target;Cam.dbgFov=camera.fov;
+      GAME.warm(48);
+      const cv=document.createElement('canvas');cv.width=1280;cv.height=720;
+      window.__cycleCanvas=cv;
+    },camera);
+    for(let i=0;i<5;i++)await page.keyboard.press(']');
+    const initial=await page.evaluate(()=>({hour:GAME.Weather.hour,rate:GAME.Weather.timeFlow,sim:GAME.S.simT}));
+    assert.ok(Math.abs(initial.rate-32/60)<1e-8);
+    encoder=spawn('ffmpeg',['-hide_banner','-loglevel','error','-f','image2pipe','-framerate','24','-vcodec','mjpeg','-i','pipe:0',
+      '-an','-c:v','libx264','-preset','slow','-crf','24','-pix_fmt','yuv420p','-movflags','+faststart',path.join(dest,name)],
+      {stdio:['pipe','ignore','pipe']});
+    let log='';encoder.stderr.on('data',s=>{log+=s;});
+    let inputError;
+    encoder.stdin.on('error',err=>{inputError=err;});
+    const done=once(encoder,'close');
+    // At 32x, five 1/48-second game physics steps advance 3m20s of local clock.
+    let wraps=0,prevHour=initial.hour,minSun=1,maxSun=-1;
+    const samples=[];
+    for(let i=0;i<frames;i++){
+      const frame=await page.evaluate(()=>{
+        GAME.render();
+        const cv=window.__cycleCanvas,c=cv.getContext('2d');c.drawImage(document.querySelector('#c'),0,0);
+        const hour=GAME.Weather.hour,minutes=Math.floor(hour*60+.00001)%1440;
+        const label=[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,'0')).join(':');
+        c.fillStyle='rgba(9,21,27,.79)';c.fillRect(18,17,150,37);
+        c.fillStyle='#f4f0de';c.font='19px system-ui';c.fillText('船钟　'+label,30,42);
+        const bytes=cv.toDataURL('image/jpeg',.93).split(',')[1],sunY=GAME.Sky.sunDir[1];
+        for(let step=0;step<5;step++)GAME.step(1/48);
+        return {hour,sunY,bytes};
+      });
+      if(inputError)throw inputError;
+      if(!encoder.stdin.write(Buffer.from(frame.bytes,'base64')))await once(encoder.stdin,'drain');
+      if(prevHour>23&&frame.hour<1)wraps++;
+      prevHour=frame.hour;minSun=Math.min(minSun,frame.sunY);maxSun=Math.max(maxSun,frame.sunY);
+      if(i%48===0||i===frames-1)samples.push({frame:i,hour:frame.hour,sunY:frame.sunY});
+    }
+    encoder.stdin.end();const [status]=await done;assert.equal(status,0,log);encoder=null;
+    const end=await page.evaluate(()=>({hour:GAME.Weather.hour,sim:GAME.S.simT,gl:document.querySelector('#c').getContext('webgl2').getError()}));
+    assert.ok(wraps===1&&minSun<-.5&&maxSun>.5&&Math.abs(end.hour-initial.hour)<.01);
+    assert.equal(end.gl,0);
+    return {filename:name,frames,seconds:18,fps:24,step:1/48,stepsPerFrame:5,initial,end,wraps,minSun,maxSun,samples};
+  } finally {if(encoder){encoder.stdin.destroy();encoder.kill();}await ctx.close();}
+}
+
+function areas(blocks) {
+  const bounds={upperSky:[30,0,46,4],sail:[19,7,22,11],westWater:[6,15,10,24],openWater:[36,18,44,25]};
+  const regions={};
+  for(const [name,[left,top,right,bottom]] of Object.entries(bounds)){
+    const rgb=[0,0,0],count=(right-left)*(bottom-top);
+    for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+      const i=(48*y+x)*3;
+      for(let c=0;c<3;c++)rgb[c]+=blocks[i+c];
+    }
+    regions[name]={bounds:[left,top,right,bottom],rgb:rgb.map(v=>Math.round(v/count*10)/10)};
+  }
+  return regions;
+}
+
+function notes(report) {
+  const byId=Object.fromEntries(report.frames.map(f=>[f.id,f]));
+  const {checks,timelapse}=report,night=checks.mobile.nightStorm,edge=checks.naturalRainEdge;
+  const names=checks.presets.filter(p=>p.value>=0).map(p=>p.name).join('、');
+  const residual=report.globalFitNoonSunset.channels.map(c=>c.rmse.toFixed(1)).join(' / ');
+  const table=['noon','sunset','midnight','clearing'].map(id=>{
+    const f=byId[id],z=f.sampledRgb;
+    const rgb=a=>a.rgb.map(v=>Math.round(v)).join(' / ');
+    return '| '+f.name+' '+hourText(f.hour)+' | '+[z.upperSky,z.sail,z.westWater,z.openWater].map(rgb).join(' | ')+' |';
+  }).join('\n');
+  return `# 出发港 · 全天候光影验收
+
+游戏源码为 \`${report.gameCommit}\`，HTML SHA-256 为 \`${report.gameSha256}\`。前后对照从基线 \`${baseline}\` 的游戏源码重新渲染。[十二幅实机与播放器](./index.html) · [同机位前后对照](./同机位光影前后对照.jpg) · [原始记录](./取样记录.json)
+
+## 画面如何比较
+
+白鹭在出发港启航前的泊位。十二幅均使用游戏内的固定世界镜头，位置为 (-14, 4.9, 3)，朝向 (2, 2.6, 3)，竖直视角 46°。船的水平坐标保持 (0, 0)。波浪会改变船的吃水、横倾和帆形。六个船钟均为晴朗，六种天气状态均为 17:15。05:36 位于镜头左侧的是西沉的月亮，17:45 则是落日。雷暴在实际雷电强度达到 ${byId.thunder.state.flash.toFixed(3)} 时取样。雨歇先让暴雨充分形成，然后通过天气系统转晴 18 秒，局部雨量从 ${byId.clearing.before.rain.toFixed(3)} 降至 ${byId.clearing.state.rain.toFixed(3)}，船体湿度仍为 ${byId.clearing.state.wet.toFixed(3)}。
+
+画面上西侧水面的光路、背光帆和市集灯火随船钟有不同反应。下表在相同像素坐标取 48 × 27 分块的平均 RGB，数值范围为 0–255。对晴朗正午与落日两帧做全屏逐通道线性拟合，红、绿、蓝通道的均方根残差分别为 ${residual}。该值描述简单全屏增益和偏移无法解释的画面变化，包含太阳、光路、云和局部材质的共同作用。
+
+| 实机帧 | 上空 | 帆面 | 西侧水面 | 右侧近水 |
+| --- | --- | --- | --- | --- |
+${table}
+
+## 航行与渲染
+
+- 普通入口实际启航并转舵。手册当前有 ${checks.presets.length-1} 个手选天气，已逐项切换，再回到自然天气。每项连续步进 36 秒，检查云量、雨、雾与雷电的渐变和 WebGL 状态。手选项为${names}。
+- 同一航程使用时钟加速键完整跨过午夜，逐个物理步采样天顶、地平线与环境光。午夜边界相邻步最大通道差为 ${checks.continuity.atMidnight.toFixed(5)}。另在正式雨歇航线 10 推进十秒，自然模式的当地雨量为 ${edge.localRain.toFixed(3)}，远处雨胞强度为 ${edge.farStorm.toFixed(3)}，背日淡虹权重为 ${edge.rainbow.toFixed(3)}。
+- 在北纬 83° 和北极点各固定一份晴朗天气，按当地船钟逐分钟跨越正午及午夜前后各十分钟。四段的地平线、天顶和双向环境光中，任一线性 RGB 通道的每分钟最大变化为 ${Math.max(...checks.polarContinuity.map(s=>s.maxDelta)).toFixed(6)}，低于 0.02 的回归阈值。
+- 在 Mac 桌面 Chrome ${report.browser} 上另用 390 × 844 触摸视口关闭浮点颜色附件。普通入口触屏启航、触屏掌舵和选择雷暴均通过，${checks.mobile.linked}/${checks.mobile.programs} 个实际使用的程序链接成功。低精度夜间雷暴的抽样画面亮度峰值为 ${night.peak.toFixed(1)}/255，WebGL 错误为 0。该视口复核在 Mac 上完成。
+- 延时片固定保持晴朗。拍摄从 04:30 开始，船钟加速到 32 倍。五个 1/48 秒游戏步生成一幅画面，共 ${timelapse.frames} 幅，经过 45 秒模拟时间走完整个昼夜。成片时长 18 秒、24 fps，无声，角落文字显示当地船钟。[下载延时片](./出发港-昼夜实机延时.mp4)
+
+使用已经安装的 Node.js、Playwright、Chrome 和 FFmpeg，运行 \`node tools/light-cycle-review.cjs --capture\` 可以从当前提交与基线重建图册。[验收工具](../../tools/light-cycle-review.cjs)
+`;
 }
