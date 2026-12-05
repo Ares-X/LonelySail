@@ -1,0 +1,25 @@
+{
+  "sourceSHA256": "0bc2dc6238ad56b60a897a16132fafb169ba2a0c6feeeede289f24d239e811ab",
+  "departure": "star-tide",
+  "arrival": "star-tide",
+  "weather": "natural",
+  "direction": "westbound",
+  "worldWidthMetres": 76800,
+  "distanceSailedMetres": 81816.0426572698,
+  "eastWestDisplacementMetres": 76800.3802754049,
+  "distanceFromDepartureMetres": 5.858931843888186,
+  "simulatedSeconds": 37828.9200000196,
+  "longitudeCrossings": [
+    {
+      "from": 38399.95675556603,
+      "to": -38399.768642630894,
+      "advance": 0.27480168177291625,
+      "time": 24322.559999980767
+    }
+  ],
+  "maxPhysicsStepMetres": 0.8115821078408708,
+  "minSampledDepthMetres": 212.0819406816276,
+  "sameDocument": true,
+  "groundContacts": 0,
+  "webGLErrors": 0
+}
