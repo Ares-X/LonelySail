@@ -10588,6 +10588,162 @@ function buildLighthouse() {
   return B.build();
 }
 
+// Fixed landing stages use metres relative to their charted mooring. The
+// centre of each mooring stays clear for a frigate to swing alongside.
+const harbourWorks = {
+  home:{x:-21,z:-20,deck:1.10,halfWidth:2.45,halfLength:8.2,gangway:0},
+  cape:{x:-22,z:16,deck:1.76,halfWidth:3.1,halfLength:9.4,gangway:46},
+};
+// Test the oriented waterline against each fender face. Chart soundings use
+// point probes here as well, so the pilot leaves the same structures clear.
+function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
+  const reach=halfLength+halfBeam;
+  for(const port of HARBOURS){
+    const work=harbourWorks[port.id];
+    const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
+    if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
+    for(const box of work.fenders){
+      const dx=x-box.x,dz=z-box.z;
+      let depth=Infinity,nx=0,nz=0;
+      for(const [ax,az] of [[1,0],[0,1],[sinH,cosH],[cosH,-sinH]]){
+        const offset=dx*ax+dz*az;
+        const pier=box.width*Math.abs(ax)+box.length*Math.abs(az);
+        const hull=halfLength*Math.abs(ax*sinH+az*cosH)+halfBeam*Math.abs(ax*cosH-az*sinH);
+        const overlap=pier+hull-Math.abs(offset);
+        if(overlap<=0){depth=0;break;}
+        if(overlap<depth){depth=overlap;const toward=offset>0?-1:1;nx=toward*ax;nz=toward*az;}
+      }
+      if(depth>0){
+        const rx=clamp(dx,-box.width,box.width)-dx,rz=clamp(dz,-box.length,box.length)-dz;
+        return {nx,nz,depth,lever:rz*nx-rx*nz};
+      }
+    }
+  }
+  return null;
+}
+function buildHarbourWorks(id) {
+  const B=new MeshBuilder(), work=harbourWorks[id], {deck,halfWidth:w,halfLength:l}=work;
+  const wood=[.31,.185,.087], worn=[.47,.319,.169], tar=[.045,.047,.039];
+  const cream=[.78,.69,.47], teal=[.054,.238,.218], iron=[.085,.106,.101], brass=[.46,.29,.111];
+  const lamps=[], timber=5;
+  function signal(x,z,height){
+    const y=deck+height;
+    B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,cream,0,true);
+    B.cyl([x,y-.52,z],[x,y-.37,z],.35,.30,12,iron,vesselMaterial.forgedIron,true);
+    B.cyl([x,y-.36,z],[x,y+.24,z],.245,.245,12,[.43,.64,.48],3,true);
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2,px=x+.25*Math.sin(a),pz=z+.25*Math.cos(a);
+      B.cyl([px,y-.39,pz],[px,y+.28,pz],.024,.022,5,brass,2);
+    }
+    B.cyl([x,y+.25,z],[x,y+.48,z],.35,.09,12,iron,vesselMaterial.forgedIron,true);
+    lamps.push([x,y-.06,z]);
+  }
+  function crate(x,y,z,size){
+    const h=1.27*size, half=.72*size;
+    for(let i=0;i<5;i++){
+      const bx=x-size+2*size*i/5;
+      B.box(bx,y,z-half,bx+2*size/5-.012,y+h,z+half,scale3(worn,.72+.051*i),timber);
+    }
+    for(const side of [-1,1]){
+      const px=x+side*size;
+      for(const by of [y+.085,y+h-.085]) B.box(px-.025,by-.054,z-half,px+.025,by+.054,z+half,wood,timber);
+    }
+    for(const a of [-.74,.74]) B.box(x+size*a-.055,y-.012,z-size*.73,
+      x+size*a+.055,y+1.29*size,z+size*.73,tar,2);
+  }
+  if(id==='home'){
+    // A moored stores lighter: shallow hard-chined hull, painted boot stripe,
+    // raised stern and a canvas awning over the open delivery hatch.
+    const stations=[[-l,.44],[-l*.87,.87],[-l*.55,1],[l*.52,1],[l*.87,.71],[l,.08]];
+    for(let i=1;i<stations.length;i++){
+      const [z0,f0]=stations[i-1],[z1,f1]=stations[i];
+      for(const side of [-1,1]){
+        const point=(z,f,h,k)=>[side*w*f*k,h,z];
+        for(const [low,high,k0,k1,col] of [[-.58,.18,.68,.94,tar],[.18,.71,.94,1,teal],[.71,.84,1,1,cream],[.84,deck,1,1,wood]]){
+          B.quad(point(z0,f0,low,k0),point(z1,f1,low,k0),point(z1,f1,high,k1),point(z0,f0,high,k1),col,timber);
+        }
+      }
+      B.quad([-w*f0,deck,z0],[-w*f1,deck,z1],[w*f1,deck,z1],[w*f0,deck,z0],worn,timber);
+    }
+    for(const [z,f] of [stations[0],stations.at(-1)]) {
+      B.box(-w*f,-.30,z-.035,w*f,deck-.16,z+.035,teal,timber);
+      B.box(-w*f,deck-.16,z-.039,w*f,deck-.08,z+.039,cream,timber);
+    }
+    for(let z=-l+.32;z<l;z+=.31){
+      const i=stations.findIndex(point=>point[0]>z),a=stations[i-1],b=stations[i];
+      const wide=w*lerp(a[1],b[1],(z-a[0])/(b[0]-a[0]))-.018;
+      B.box(-wide,deck+.001,z-.009,wide,deck+.006,z+.009,tar,timber);
+    }
+    // Laced canvas cover and its contrasting hems cast a distinct silhouette.
+    const canopy=[.57,.303,.118], posts=[-4.9,.55];
+    for(const z of posts){
+      for(const x of [-1.73,1.73]) B.cyl([x,deck,z],[x,3.32,z],.076,.063,7,wood,timber);
+      B.cyl([-1.8,3.24,z],[1.8,3.24,z],.076,.076,7,worn,timber);
+    }
+    for(const side of [-1,1]){
+      for(let i=0;i<12;i++){
+        const z0=-5.3+i*.52,z1=z0+.52;
+        const cloth=(across,z)=>[side*2.01*across,3.94-.80*across-.18*Math.sin(across*Math.PI)
+          -.10*Math.sin(Math.PI*(z+5.3)/6.24),z];
+        for(let k=0;k<4;k++) B.quad(cloth(k/4,z0),cloth(k/4,z1),cloth((k+1)/4,z1),cloth((k+1)/4,z0),
+          i%4===1?cream:canopy,vesselMaterial.oilskin);
+        const hem=cloth(1,z0), next=cloth(1,z1);
+        B.quad(hem,next,[next[0],next[1]-.12,z1],[hem[0],hem[1]-.12,z0],cream,vesselMaterial.oilskin);
+      }
+      for(const z of posts) B.cyl([side*1.99,3.12,z],[side*2.31,deck+.06,z+.9],.025,.025,5,tar,2);
+      for(const z of [-4.9,-.6,3.5]){
+        // Hemp fenders hang over the painted side to receive arriving boats.
+        for(let i=0;i<5;i++) B.cyl([side*w,.43+.09*i,z],[side*w,.55+.09*i,z],.155,.178,10,scale3(worn,.68+.09*(i%2)),timber,true);
+        B.cyl([side*w,.87,z],[side*(w-.25),deck+.04,z+.18],.031,.031,6,wood,timber);
+      }
+    }
+    crate(-.91,deck,-3.1,.75); crate(.68,deck,-3.8,.71); crate(.60,deck,-2.27,.65);
+    crate(-.65,deck,1.7,.71); crate(.42,deck,3.4,.83);
+    const mastZ=4.75;
+    B.cyl([0,deck,mastZ],[0,5.16,mastZ],.115,.073,8,wood,timber,true);
+    B.tri([0,5.10,mastZ],[-1.75,4.86,mastZ+.21],[0,4.45,mastZ],teal,0);
+    signal(-1.42,-5.89,2.46);
+  } else {
+    const top=deck-.18;
+    for(let i=0;i<46;i++){
+      const z=-l+i*2*l/46;
+      B.box(-w,top,z,w,deck,z+2*l/46-.026,scale3(worn,.88+.11*Math.sin(i*13.74)),timber);
+    }
+    B.box(-work.gangway,top,-1.18,-w,deck,1.18,wood,timber);
+    for(let x=-5;x>=-work.gangway;x-=5){
+      for(const z of [-1.29,1.29]){
+        B.cyl([x,-5,z],[x,deck+1.12,z],.138,.11,7,wood,timber,true);
+        B.cyl([x,deck+.94,z],[Math.max(-work.gangway,x-5),deck+.94,z],.064,.064,7,worn,timber);
+      }
+    }
+    for(const side of [-1,1]){
+      const x=side*(w-.32);
+      B.box(x-.15,deck-.55,-l,x+.15,top,l,tar,0);
+      for(const z of [-8.4,-3,3,8.4]){
+        B.cyl([x,-6,z],[x,deck+.37,z],.19,.22,9,wood,timber,true);
+        B.cyl([x,deck+.18,z],[x,deck+.29,z],.225,.225,9,iron,vesselMaterial.forgedIron);
+      }
+    }
+    crate(-1.36,deck,-3.0,.77);crate(-1.38,deck,-4.39,.65);crate(-1.38,deck+.98,-3,.58);
+    // Braced unloading jib, head sheave and the slack return to the hand winch.
+    const z=1.85;
+    B.cyl([-1.32,deck,z],[-1.32,deck+4.6,z],.19,.145,9,wood,timber,true);
+    B.cyl([-1.32,deck+3.24,z],[2.72,deck+4.6,z],.141,.106,8,worn,timber,true);
+    B.cyl([-1.32,deck+1.02,z],[.92,deck+3.98,z],.12,.089,7,wood,timber);
+    B.cyl([-1.32,deck+4.54,z],[2.72,deck+4.60,z],.044,.044,6,tar,0);
+    B.cyl([2.63,deck+4.59,z-.14],[2.63,deck+4.59,z+.14],.21,.21,9,iron,vesselMaterial.forgedIron,true);
+    B.cyl([2.63,deck+4.41,z],[2.63,deck+1.68,z],.034,.034,6,tar,0);
+    for(const pz of [-7.08,7.08]) signal(w-.38,pz,3.30);
+  }
+  for(const z of [-l*.70,l*.69]) {
+    B.cyl([w-.56,deck,z],[w-.56,deck+.39,z],.12,.14,8,iron,vesselMaterial.forgedIron,true);
+    B.cyl([w-.56,deck+.37,z-.24],[w-.56,deck+.37,z+.24],.086,.086,8,iron,vesselMaterial.forgedIron,true);
+  }
+  const fenders=[{x:0,z:0,width:w,length:l}];
+  if(work.gangway) fenders.push({x:-(work.gangway+w)/2,z:0,width:(work.gangway-w)/2,length:1.18});
+  return {mesh:B.build(),lamps,fenders};
+}
+
 // Eroded arch on a low rock shelf. Each section joins inner wall, outer
 // crown and both faces, so the opening reads from either side of the island.
 function addShoreRocks(B,I,color,seed,count) {
@@ -11017,7 +11173,7 @@ function keelContact(x, z, sinH, cosH, ship, sections) {
       }
     }
   }
-  if (!contact) return null;
+  if (!contact) return harbourContact(wx,wz,sinH,cosH,ship.length*.48,sections[1].edge);
   const {I, count} = contact, rx = contact.rx / count, rz = contact.rz / count;
   const lx = wx - I.x + rx, lz = wz - I.z + rz;
   const gx = islHeightJ(I, lx + .5, lz) - islHeightJ(I, lx - .5, lz);
@@ -14244,6 +14400,7 @@ const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
+for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
   if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
@@ -14670,7 +14827,7 @@ Globe.clearLeg = function(x, z, goalX, goalZ) {
   if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
   if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + passageRoom > this.pole) return false;
   const dx = this.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
-  const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
+  const deep = (x,z) => Islands.chartDepth(x,z) <= -4 && !harbourContact(x,z,0,1,0,0);
   if (!length) {
     return deep(x,z) && deep(x-passageRoom,z) && deep(x+passageRoom,z) &&
       deep(x,z-passageRoom) && deep(x,z+passageRoom);
@@ -18764,8 +18921,27 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   for (const prop of scenery) {
     setU(P,'uModel',M4.trs(prop.p,0,0,0)); gl.bindVertexArray(prop.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,prop.mesh.count);
   }
+  // Fixed pier and moored lighter participate in the normal reflection pass.
+  // Warm running lamp at home, paired green leading lights after the lens arrives.
+  for(const port of HARBOURS){
+    const work=harbourWorks[port.id], floating=port.id==='home';
+    const x=Globe.dx(port.x-Waves.originX)+work.x,z=port.z-Waves.originZ+work.z;
+    if(Math.hypot(x-eye[0],z-eye[2])>1200 || !inView(vp,x,z,work.gangway+11,13)) continue;
+    const h=floating?Waves.height(x,z):0;
+    const roll=floating?clamp((Waves.height(x+2,z)-Waves.height(x-2,z))/4,-.13,.13):0;
+    const pitch=floating?clamp((Waves.height(x,z-6)-Waves.height(x,z+6))/12,-.13,.13):0;
+    const model=M4.trs([x,h,z],0,pitch,roll);
+    const lit=floating || Ledger.state?.freight?.lensInstalled;
+    const colour=floating?[1,.59,.22]:[.19,1,.60];
+    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',lit?S.lanternOn:0);
+    gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
+    if(lit && !mirrored && S.lanternOn>.05) for(const p of work.lamps){
+      lights.push({harbour:true,p:M4.xform(model,p),colour});
+    }
+  }
   setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
+    if(light.harbour) continue;
     const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
     // One sweep per revolution. The coast bears a faint pilot between flashes.
     light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
@@ -18986,6 +19162,14 @@ function render(omit) {
     setU(P,'uCol',scale3([1.,.46,.14],beacon*.44*Math.exp(-range*W.fog)));
     gl.drawArrays(gl.POINTS,0,1);
     for (const L of lights) {
+      if(L.harbour){
+        const delta=Cam.pos.map((value,axis)=>value-L.p[axis]),d=Math.hypot(...delta);
+        setU(P,'uP',add3(L.p,scale3(delta,.32/Math.max(1,d))));
+        setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
+        setU(P,'uCol',scale3(L.colour,beacon*2.8*Math.exp(-d*W.fog)));
+        gl.drawArrays(gl.POINTS,0,1);
+        continue;
+      }
       const gp=[L.p[0],L.p[1]+19.4,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
       if (L.d<2500) {
