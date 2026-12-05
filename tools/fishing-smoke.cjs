@@ -176,8 +176,9 @@ async function main() {
       const entry = page.locator('#fish-records .fish-caught[data-species="' + fish.id + '"]');
       assert.ok((await entry.innerText()).includes(fish.name), fish.name + ' 已记为钓获');
     }
-    for (const region of ['cloud-mirror', 'rose-swell', 'star-tide', 'flying-fish']) {
-      await page.goto(game.href + '?test&scene=' + region);
+    const waters = ['cloud-mirror', 'rose-swell', 'star-tide', 'flying-fish'];
+    for (const [scene,region] of [...waters.map(id => [id,id]), ['01','coast'], ['','offshore']]) {
+      await page.goto(game.href + '?test&scene=' + scene);
       await page.locator('#fish-open').click();
       const spot = await page.evaluate(() => {
         const id = Fishing.location().id;
