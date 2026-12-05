@@ -25,6 +25,8 @@
 
 按 **R** 切换自动调帆，手动时用 **Q / E** 收紧或放松帆索。换舷时，可以先看前支索帆卸力、拍动，再看它从另一面吃风。横浪主要让船身横摇，斜浪还能把船头推偏。可观看同一海况下的[黑珍珠号四向风浪实航对照](./output/船坞/黑珍珠号四向风浪实航.mp4)。
 
+点「启航」后就能听见帆声。按 **M** 可单独关闭音乐。雨天按 **C** 切到甲板，船板上的敲击会靠近；切到远景，可以听见海面上更细密的溅落声。[试听海雨、木甲板和换舷帆声](./output/船坞/海雨与风帆实机试听.m4a)。
+
 黑珍珠号的三桅十二帆、举鸟艏像和三灯艉楼都由代码生成。船形参考了电影制作团队的[拍摄模型](https://www.jduncandesign.com/work/project-two-8wzh7)、[帆装记录](https://www.courtneyjohnandersen.com/past-projects/black-pearl)和[第一部的艉楼模型](https://propstore.com/product/pirates-of-the-caribbean-the-curse-of-the-black-pearl/black-pearl-light-up-model-stern/)。
 
 [黑珍珠号实航](./output/船坞/黑珍珠号实航.jpg) · [材质前后对照](./output/船坞/黑珍珠号材质前后对照.jpg) · [三档收帆](./output/船坞/黑珍珠号收帆.jpg) · [艏艉雕饰近照](./output/船坞/黑珍珠号艏艉细节.jpg) · [同机位船型对照](./output/船坞/黑珍珠号船型前后对照.jpg) · [风暴转舵](./output/船坞/黑珍珠号风暴转舵.jpg)
@@ -58,6 +60,8 @@ node tools/capture-scene-review.cjs
 ```
 
 如果 Playwright 安装在其他位置，可通过 `PLAYWRIGHT_PATH` 指定它的包路径。验收记录包含源码提交、游戏文件的 SHA-256、截图的视角和航行状态。
+
+运行 `node tools/sail-audio-smoke.cjs` 可通过 Chrome 的真实音频输出检查拍帆、重新吃风、收帆静默、远近雨声混合与雨停后重新降雨。
 
 运行 `node tools/directional-sailing-smoke.cjs` 可检查黑珍珠号左右来风时的帆压、横倾，以及不同浪向下的纵摇频率和偏航。
 
