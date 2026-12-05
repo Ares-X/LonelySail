@@ -21025,7 +21025,7 @@ const Treasury = {
     const next=this.creditTiers.findIndex(tier=>tier.turn>draft.finance.turn);
     const tier=next<0 ? this.creditTiers[this.creditTiers.length-1] : this.creditTiers[next-1];
     const nextTier=this.creditTiers[next] || null;
-    return {...tier,nextTier,nextTurn:nextTier?.turn ?? null};
+    return {...tier,nextTier};
   },
   quote(draft,principal) {
     const fee=Math.ceil(principal*this.terms(draft).rate/100);
@@ -21078,11 +21078,12 @@ const Treasury = {
       return '已出资 '+share.capital+' 银币，完成 '+share.periods+' 笔交单后可收回本金和分红。';
     });
   },
-  redeem(portId,ticket,expectedPayout) {
+  redeem(portId,ticket,expectedPayout,expectedDividend) {
     return Ledger.change(draft=>{
       PortOffice.requirePort(portId);
       const pos=this.position(draft);
-      if (!pos || pos.ticket!==ticket || pos.payout!==expectedPayout) throw Error('份额或可领金额已变，请查看最新结算。');
+      if (!pos || pos.ticket!==ticket || pos.payout!==expectedPayout || (!pos.mature && pos.dividend!==expectedDividend))
+        throw Error('份额、分红或可领金额已变，请查看最新结算。');
       this.post(draft,pos.payout,pos.mature?'合伙到期 · 含分红 '+pos.dividend:'提前退伙 · 折损 '+(pos.capital-pos.payout),false);
       draft.finance.share=null;
       return (pos.mature?'合伙到期，收回':'已提前退伙，收回')+pos.payout+' 银币。';
@@ -21337,7 +21338,7 @@ function renderPartnership(details,account,port,wasOpen) {
       if (!share.mature) button.className='office-cancel';
       button.onclick=()=>{
         if (!share.mature && !confirm('提前退伙将收回 '+share.early+' 银币，损失 '+loss+' 银币本金，并放弃 '+share.dividend+' 银币分红。确定退伙？')) return;
-        PortOffice.run(()=>Treasury.redeem(port.id,share.ticket,share.payout));
+        PortOffice.run(()=>Treasury.redeem(port.id,share.ticket,share.payout,share.dividend));
       };
     } else {
       const shortfall=Math.max(0,share.capital-account.coins);
@@ -21362,7 +21363,7 @@ function renderTreasury(root,shareOpen) {
   field('[data-figure=net]').textContent=number(coins-debt);
 
   field('.treasury-rank').textContent=terms.rank;
-  const next=terms.nextTurn==null?'履约 '+number(turn)+' 笔，已达最高商誉':'升档进度 '+number(turn)+' / '+number(terms.nextTurn)+' 笔';
+  const next=!terms.nextTier?'履约 '+number(turn)+' 笔，已达最高商誉':'升档进度 '+number(turn)+' / '+number(terms.nextTier.turn)+' 笔';
   field('.treasury-standing').textContent='信用额度 '+number(terms.limit)+' 银币 · '+next;
   if (terms.nextTier) {
     const preview=field('.treasury-next'); preview.hidden=false;
@@ -21376,7 +21377,7 @@ function renderTreasury(root,shareOpen) {
   const paymentRule='交货或给饭馆交鱼记一期，用该笔收入的 25% 还款，零头进一币，至还清为止。';
   field('.treasury-terms').textContent=debt
     ? paymentRule+' 靠港可提前归还，结清后可再借。'
-    : '借款一次收 '+terms.rate+'% 票费，离线期间欠款不变。'+paymentRule;
+    : '借款一次收 '+terms.rate+'% 票费，零头向上取整，离线期间欠款不变。'+paymentRule;
 
   const option=(label,key,description,allowed,callback)=>{
     const row=document.createElement('div'), note=document.createElement('small'), button=document.createElement('button');
