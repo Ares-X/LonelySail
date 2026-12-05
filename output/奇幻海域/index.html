@@ -2,37 +2,42 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>奇幻海域 · 孤帆</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>八海航行图册 · 孤帆</title>
 <style>
   *{box-sizing:border-box} html{color-scheme:dark}
   body{margin:0;background:#0e1a20;color:#eee9d8;font:16px/1.6 "PingFang SC",system-ui,sans-serif}
   main{max-width:1330px;margin:auto;padding:clamp(22px,4vw,60px)}
   header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:1px solid #3d5155}
   h1,h2{font-family:"Songti SC","Noto Serif CJK SC",serif;font-weight:550}
-  h1{margin:0 0 .22em;font-size:clamp(34px,5vw,64px);letter-spacing:.08em}
-  header a{font-size:.92rem;color:#e3d1a6;text-underline-offset:.3em;white-space:nowrap}
-  p{margin:12px 0 26px;color:#becbc9}
-  section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(18px,3vw,40px)}
-  section a{display:block;color:inherit;text-decoration:none}
-  section a:hover h2,section a:focus-visible h2{color:#f4cf8e}
+  h1{margin:0 0 .22em;font-size:clamp(31px,5vw,64px);letter-spacing:.06em}
+  a{color:#e3d1a6;text-underline-offset:.3em} header a{white-space:nowrap}
+  main>p{max-width:48em;margin:12px 0 26px;color:#becbc9}
+  section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,3vw,40px)}
+  .depart{display:block;color:inherit;text-decoration:none}
+  .depart:hover h2,.depart:focus-visible h2{color:#f4cf8e}
   a:focus-visible{outline:2px solid #eed3a1;outline-offset:5px}
-  img{display:block;width:100%;height:auto;border:1px solid #35464c;aspect-ratio:1440/858}
+  img{display:block;width:100%;height:auto;border:1px solid #35464c;aspect-ratio:1280/763}
   h2{font-size:clamp(21px,2.3vw,28px);margin:.42em 0 .06em}
-  span{font-size:.9rem;color:#becccd}
-  @media(max-width:640px){section{grid-template-columns:1fr}p{font-size:.93rem}}
+  article p{margin:0;color:#becccd} article>a:last-child{font-size:.85rem}
+  @media(max-width:640px){section{grid-template-columns:1fr}main>p{font-size:.93rem}}
 </style>
 </head>
 <body>
 <main>
-  <header><h1>奇幻海域</h1><a href="../../lone_sail_v2.html">从港口启航 ↗</a></header>
-  <p>点选一片海，从它的观景时刻启航。也可以在自己的航程中按 G 打开海图，设下航标驶入。</p>
+  <header><h1>八海航行图册</h1><a href="../../lone_sail_v2.html">从港口启航 ↗</a></header>
+  <p>点选海景，从图中的海区与观景时刻直接启航。想亲自驶抵这些地方，可从港口出发，按 G 在海图上设航标，沿途掌舵。跨入下一片海时，船钟和航程会继续向前。</p>
   <section aria-label="选择启航海域">
-    <a href="../../lone_sail_v2.html?scene=cloud-mirror"><img src="cloud-mirror.jpg" width="1280" height="763" alt="帆船驶过蓝色云影，水面映出远处的积云和岛峰"><h2>云镜海</h2><span>清晨 · 白云落进海里，航迹从倒影中间分开。</span></a>
-    <a href="../../lone_sail_v2.html?scene=rose-swell"><img src="rose-swell.jpg" width="1280" height="763" alt="落日前的帆船，金粉色天空与长涌上的落日光路"><h2>晚霞海</h2><span>日落 · 朝着夕阳掌舵，看金光在紫红色长涌上时断时续。</span></a>
-    <a href="../../lone_sail_v2.html?scene=star-tide"><img src="star-tide.jpg" width="1280" height="763" alt="银河下的帆船，舷旁鳐鱼和船尾划开蓝色发光水迹"><h2>星潮海</h2><span>深夜 · 银河升起，鳐群掠过船舷，在暗水中留下蓝光。</span></a>
-    <a href="../../lone_sail_v2.html?scene=flying-fish"><img src="flying-fish.jpg" width="1280" height="763" alt="飞鱼跃出孔雀蓝的海面，横过船舷滑翔"><h2>飞鱼海</h2><span>午后 · 顺着暖流穿过鱼群，近舷看银色飞鱼展鳍滑翔。</span></a>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=cloud-mirror"><img src="cloud-mirror.jpg" width="1280" height="763" alt="清晨的白云映在蓝色海面上"><h2>云镜海</h2></a><p>清晨 · 背风岸围出的静水留得住云影，船尾的航迹会划开倒影。</p><a href="cloud-mirror.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=rose-swell"><img src="rose-swell.jpg" width="1280" height="763" alt="西沉的太阳在长涌间投下金色光路"><h2>晚霞海</h2></a><p>日落 · 长涌穿过开阔海盆，西边落日把浪峰照成金色，波谷仍是紫蓝色。</p><a href="rose-swell.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=star-tide"><img src="star-tide.jpg" width="1280" height="763" alt="星天下的帆船与蓝色发光尾迹"><h2>星潮海</h2></a><p>深夜 · 上涌的海水滋养浮游生物，船的尾流和经过舷边的鱼群会带起蓝光。</p><a href="star-tide.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=flying-fish"><img src="flying-fish.jpg" width="1280" height="763" alt="日光下的青蓝暖流与船舷"><h2>飞鱼海</h2></a><p>午后 · 暖流呈孔雀蓝，留意船舷外跃出水面的飞鱼和落水时的涟漪。</p><a href="flying-fish.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=lantern-gyre"><img src="lantern-gyre.jpg" width="1280" height="763" alt="夜色里的深水暖涡与浮游微光"><h2>灯水母海</h2></a><p>深夜 · 深水暖涡聚起发光的浮游生物，鲸也会经过这片水域。</p><a href="lantern-gyre.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=squall-passage"><img src="squall-passage.jpg" width="1280" height="763" alt="西风带风暴通道中的暗浪与雨幕"><h2>风暴海峡</h2></a><p>午后 · 西风推着涌浪穿过岬角间的水道，云底与浪峰提示了前方的风势。</p><a href="squall-passage.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=verdant-atoll"><img src="verdant-atoll.jpg" width="1280" height="763" alt="热带海湾中的绿藻与树岛"><h2>绿藻浮岛海</h2></a><p>午后 · 热带暖流在湾中汇聚，藻毯与树岛沿浅水铺开，深水湾留有航路。</p><a href="verdant-atoll.jpg">查看实机原图</a></article>
+    <article><a class="depart" href="../../lone_sail_v2.html?scene=polar-drift"><img src="polar-drift.jpg" width="1280" height="763" alt="高纬极岸外缘的冰蓝水面"><h2>冰蓝寒流海</h2></a><p>上午 · 高纬寒流贴着极岸流过，从浮冰之间望向冷色的海岸线。</p><a href="polar-drift.jpg">查看实机原图</a></article>
   </section>
+  <p><a href="八海实机总览.jpg">查看八海实机总览</a>　<a href="atlas-check.json">查看本次取图与航行记录</a></p>
 </main>
 </body>
 </html>
