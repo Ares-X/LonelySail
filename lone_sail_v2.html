@@ -13124,28 +13124,86 @@ const templeSite = {
   description: '月门岩南侧的旧神殿已埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
   x: DEPARTURE.x + 298, z: DEPARTURE.z + 375, R: 65,
 };
-// Sample the same land elevations used by grounding. Store the contours in
-// island-local metres so zooming the paper chart never resamples terrain.
-function chartRelief(I) {
-  const path = new Path2D(), cells = 36, extent = 1.45*I.R, step = 2*extent/cells;
-  const heights = Array.from({length: cells+1}, (_, j) =>
-    Array.from({length: cells+1}, (_, i) => islHeightJ(I, i*step-extent, j*step-extent)));
-  for (const level of [.18,.42,.67,.85]) {
-    const h = I.H*level;
-    for (let j=0; j<cells; j++) for (let i=0; i<cells; i++) {
-      const v = [heights[j][i], heights[j][i+1], heights[j+1][i+1], heights[j+1][i]];
-      let first = null;
-      for (let k=0; k<4; k++) {
-        const n=(k+1)%4;
-        if ((v[k] < h) === (v[n] < h)) continue;
-        const t=(h-v[k])/(v[n]-v[k]);
-        const x=(i+[t,1,1-t,0][k])*step-extent, y=(j+[0,t,1,1-t][k])*step-extent;
-        if (first) { path.moveTo(first[0],first[1]); path.lineTo(x,y); first=null; }
-        else first=[x,y];
-      }
-    }
+// A north-up survey in metres. Sampling the grounding surface also captures
+// intertidal cuts inside the nominal outline, including Moon Gate's channel.
+const chartLandTiles = new Map();
+let chartLandPixels = 0;
+function paintChartLand(I, size) {
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=size;
+  const ctx=tile.getContext('2d'), image=ctx.createImageData(size,size);
+  const stride=size+2, height=new Float32Array(stride*stride), step=4*I.R/size;
+  for (let j=0;j<stride;j++) {
+    const z=(size*.5+.5-j)*step;
+    for (let i=0;i<stride;i++) height[j*stride+i]=islHeightJ(I,(size*.5+.5-i)*step,z);
   }
-  return path;
+  const seed=Math.round(I.s[0]*1031), basalt=I.type===3, chalk=I.kind==='arch';
+  const turf=I.type===0 ? [88,119,72] : I.silt ? [124,123,90] : [138,143,88];
+  const rock=basalt ? [114,120,108] : chalk ? [204,184,141] : [175,158,122];
+  const sand=I.silt ? [157,151,119] : basalt ? [148,148,124] : [214,187,130];
+  const relief=1.65/Math.sqrt(.25+I.H/I.R);
+  const shadowStep=Math.max(1,Math.round(size*.019));
+  for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
+    const k=(j+1)*stride+i+1, h=height[k], depth=-h/I.R;
+    if (depth>=.075) continue;
+    const x=(i+.5)/size*4-2, y=(j+.5)/size*4-2;
+    const wash=vnJ(x*5.6,y*5.6,seed), grain=vnJ(37*x+10*y,52*y,seed+1);
+    const dst=(j*size+i)*4;
+    let red,green,blue,alpha=255;
+    if (h<0) {
+      const shoal=1-smooth(0,.063,depth);
+      const variation=6*(wash-.5)+4*(grain-.5);
+      // Windward breakers leave broken ivory strokes along the shallow shelf.
+      const crest=depth+.003*(grain-.5)+.005*(wash-.5);
+      const breaker=(1-smooth(.0006,.0026,Math.abs(crest-.012)))*smooth(.32,.74,wash);
+      red=70+84*shoal+48*breaker+variation;
+      green=138+44*shoal+28*breaker+variation;
+      blue=135+25*shoal+32*breaker+variation;
+      alpha=255*(1-smooth(.014,.064+.010*wash,depth));
+    } else {
+      const dx=relief*(height[k+1]-height[k-1])/(2*step);
+      const dy=relief*(height[k+stride]-height[k-stride])/(2*step);
+      const slope=Math.hypot(dx,dy), light=(.61*dx+.57*dy+.55)/Math.hypot(1,slope);
+      const nw=Math.max(0,j+1-shadowStep)*stride+Math.max(0,i+1-shadowStep);
+      const lee=clamp((height[nw]-h)*relief/(shadowStep*step)-.35,0,1);
+      const inland=smooth(.15,Math.min(2.9,I.H*.18),h+.35*(wash-.5));
+      const exposure=basalt || chalk ? 1 : smooth(.40,2.15,slope+.65*wash);
+      const high=smooth(.36,.83,h/I.H);
+      // Fine cross-slope brushwork is strongest on the shaded, stony faces.
+      const stroke=Math.cos(81*x+59*y+4*wash+1.7*grain);
+      const marks=smooth(.72,.98,stroke)*smooth(.2,1.7,slope)*(1-smooth(.05,.65,light));
+      const value=8+52*(light-.5)-24*lee+20*(wash-.5)+17*(grain-.5)-24*marks;
+      const coast=height[k-1]<0 || height[k+1]<0 || height[k-stride]<0 || height[k+stride]<0;
+      const edge=coast ? -21 : 0;
+      red=lerp(sand[0],lerp(turf[0],rock[0],exposure),inland)+value+13*high+edge;
+      green=lerp(sand[1],lerp(turf[1],rock[1],exposure),inland)+value+9*high+edge;
+      blue=lerp(sand[2],lerp(turf[2],rock[2],exposure),inland)+.82*value+3*high+edge;
+    }
+    image.data[dst]=red; image.data[dst+1]=green;
+    image.data[dst+2]=blue; image.data[dst+3]=alpha;
+  }
+  ctx.putImageData(image,0,0);
+  return tile;
+}
+function drawChartLand(c,I,r) {
+  if (r<.45) return;
+  // Far-out surveys need only a thumbnail. Promote a visible island when the
+  // player zooms in; all sizes keep the same registered shoreline.
+  const size=r<9 ? 28 : r<24 ? 72 : r<65 ? 160 : r<140 ? 256 : 384;
+  let tile=chartLandTiles.get(I.id);
+  if (tile) {
+    chartLandTiles.delete(I.id);
+    chartLandPixels-=tile.width*tile.height;
+  }
+  if (!tile || tile.width<size) tile=paintChartLand(I,size);
+  chartLandTiles.set(I.id,tile);
+  chartLandPixels+=tile.width*tile.height;
+  while (chartLandPixels>3*1024*1024) {
+    const oldest=chartLandTiles.keys().next().value, evicted=chartLandTiles.get(oldest);
+    chartLandPixels-=evicted.width*evicted.height;
+    chartLandTiles.delete(oldest);
+  }
+  c.drawImage(tile,-2*r,-2*r,4*r,4*r);
 }
 const TempleView = {
   active: false, visited: false, near: false, yaw: .16, distance: 29,
