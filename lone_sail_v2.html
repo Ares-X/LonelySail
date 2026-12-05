@@ -5492,7 +5492,7 @@ function addPearlAnchor(B,ship,side) {
   const eye=a=>[ring[0],ring[1]+.137*Math.cos(a),ring[2]+.137*Math.sin(a)];
   for(let i=0;i<12;i++) B.cyl(eye(TAU*i/12),eye(TAU*(i+1)/12),.029,.029,6,iron,metal);
   B.cyl(eye(Math.PI),crown,.066,.096,8,iron,metal,true);
-  for(const dz of [-.053,.053]) B.cyl(add3(tip,[0,-.025,dz]),eye(dz>0?.45:-.45),.028,.026,6,hemp,2);
+  for(const dz of [-.053,.053]) B.stay(add3(tip,[0,-.025,dz]),eye(dz>0?.45:-.45),.028,.026,6,hemp,2);
   const stock=along(.22);
   for(const sign of [-1,1]){
     const end=add3(stock,[sign*.64,-.03,sign*.14]);
@@ -5507,7 +5507,7 @@ function addPearlAnchor(B,ship,side) {
     B.tri(left,ridge,point,iron,metal);B.tri(point,ridge,right,iron,metal);B.tri(left,right,ridge,band,metal);
   }
   const belay=[side*(shoulder(8.78)-.09),fleetDeck(ship,8.78)+1.14,8.78];
-  B.cyl(belay,along(.83),.037,.034,7,hemp,2);
+  B.stay(belay,along(.83),.037,.034,7,hemp,2);
 }
 function buildBlackPearl(ship) {
   const hull = new MeshBuilder(), rudder = new MeshBuilder();
