@@ -15392,6 +15392,12 @@ const Chart = {
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
       }
+      const cargo=Freight.current();
+      if (cargo && I.id===cargo.destination) {
+        if (p.mode==='arrived') route+=' · 打开港务交货';
+        else if (cargo.kind==='mail') route+=cargo.elapsed<=180 ? ' · 急信余 '+Math.ceil(180-cargo.elapsed)+' 秒' : ' · 急信已逾时';
+        else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
+      }
       el.lastElementChild.textContent = I.name + '　' + route;
     }
     if (byId('chart').open) {
@@ -19271,7 +19277,7 @@ function finishScene(W,sceneResolved=false) {
 // The balance, inventory and contracts commit together. IndexedDB serializes
 // read/write transactions on this store across voyages opened in separate tabs.
 const Ledger = {
-  state:null, ready:null, db:null, channel:null, error:'',
+  state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
       fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh()};
@@ -19299,8 +19305,8 @@ const Ledger = {
     if (this.db) this.reload().catch(err=>UI.toast('港务存档读取失败 · '+err.message));
   },
   publish(state) {
-    if (state.revision<this.state.revision) return;
-    this.state=state;
+    if (this.loaded && state.revision<=this.state.revision) return;
+    this.loaded=true; this.state=state;
     dispatchEvent(new Event('ledgerchange'));
   },
   reload() {
@@ -19394,7 +19400,7 @@ const Freight = {
       const c=d.freight.cargo;
       if (c?.id!==id || chartLeg(Weather.absX(),Weather.absZ(),c.x,c.z).range>40) throw Error('靠近货物上次记录的船位后可接续');
       c.owner=this.owner;
-    }).then(()=>this.markDestination());
+    }).then(()=>{this.voyage=null; this.markDestination();});
   },
   deliver(id) {
     return Ledger.change(d=>{
@@ -19447,7 +19453,7 @@ const PortOffice = {
   },
   open(tab=this.tab) {
     this.tab=tab;
-    if (!this.panel.open) UI.togglePanel('port-office');
+    if (!this.panel.open) {Freight.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
   },
@@ -19455,10 +19461,10 @@ const PortOffice = {
     if (!this.panel?.open || !Ledger.state) return;
     const port=this.atPort();
     byId('office-place').textContent=port ? port.name+' · 靠泊' : '航行中 · 海上查阅';
-    byId('office-balance').textContent=Ledger.state.coins+' 银币';
+    byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
     this.content.replaceChildren();
-    if (Ledger.error) this.status.textContent=Ledger.error;
+    if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     if (this.tab==='market') FishMarket.render(this.content);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (this.tab==='journal') Naturalist.render(this.content);
