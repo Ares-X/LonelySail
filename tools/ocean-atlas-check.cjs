@@ -1,5 +1,5 @@
-/* Run with Node, Playwright, Chrome, Python 3 and Pillow. --capture also publishes
-   the eight atlas JPGs, the contact sheet, and atlas-check.json.
+/* Run with Node, Playwright, Chrome, Python 3 and Pillow. --capture uses FFmpeg to
+   publish a 12-second sailing clip alongside the eight JPGs, contact sheet and checks.
    PLAYWRIGHT_PATH and CHROME_CHANNEL work as in capture-scene-review.cjs. */
 'use strict';
 const assert = require('node:assert/strict');
@@ -267,8 +267,42 @@ async function contactSheet(browser,stage,frames,names) {
   }finally{await page.close();}
 }
 
+// Record an ordinary real-time voyage, with the game's own frame loop and no fixed-clock API.
+async function recordLantern(browser,stage) {
+  const context=await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:1});
+  try{
+    const page=await context.newPage();
+    await page.goto(game+'?scene=lantern-gyre');
+    const take=await page.evaluate(async()=>{
+      const stream=document.querySelector('#c').captureStream(24),chunks=[];
+      const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:7200000});
+      recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
+      const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error);});
+      const startSim=GAME.S.simT;
+      recorder.start();
+      try{await new Promise(resolve=>setTimeout(resolve,12400));recorder.stop();await stopped;}
+      finally{stream.getTracks().forEach(track=>track.stop());}
+      const endSim=GAME.S.simT;
+      const data=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
+        reader.readAsDataURL(new Blob(chunks,{type:'video/webm'}));
+      });
+      return {data,startSim,endSim,ship:GAME.Boat.ship.id,query:location.search};
+    });
+    assert.ok(take.endSim-take.startSim>10,'实时录屏期间游戏航行不足十秒');
+    const raw=path.join(stage,'recording.webm');
+    await fs.writeFile(raw,Buffer.from(take.data,'base64'));
+    const filename='灯水母海-鲸跃实航.mp4';
+    execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',raw,'-an','-t','12','-vf','fps=24',
+      '-c:v','libx264','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(stage,filename)]);
+    return {filename,query:take.query,ship:take.ship,startSim:take.startSim,sourceEndSim:take.endSim,
+      width:1280,height:720,framesPerSecond:24,seconds:12,audio:false};
+  }finally{await context.close();}
+}
+
 async function publish(stage) {
-  const files=[...ids.map(id=>id+'.jpg'),'八海实机总览.jpg','atlas-check.json'];
+  const files=[...ids.map(id=>id+'.jpg'),'八海实机总览.jpg','灯水母海-鲸跃实航.mp4','atlas-check.json'];
   const replaced=[];
   try{
     for(const name of files){
@@ -313,6 +347,7 @@ async function main() {
     const report={gameCommit:revision,gameSha256:hash(source),browser:browser.version(),viewport,
       outputSize:[1280,763],seed:9848,frames,checks,errors};
     if(capture){
+      report.clip=await recordLantern(browser,stage);
       assert.ok(source.equals(await fs.readFile(gameFile)),'取图期间游戏文件发生变化');
       await contactSheet(browser,stage,frames,new Map(checks.realtime.map(s=>[s.id,s.name])));
       await fs.writeFile(path.join(stage,'atlas-check.json'),JSON.stringify(report,null,2)+'\n');
