@@ -50,7 +50,7 @@ async function run() {
         const error = wrap(target-Boat.heading) - Boat.yawRate*(squareRig?4.2:1.9) - drift;
         const helm = error*(Boat.u-Boat.waterFlow[5]<-.07 ? -1 : 1);
         steer(Math.abs(helm)<.035 ? '' : helm>0 ? 'A' : 'D');
-        for (let j=0; j<3; j++) GAME.step(1/30);
+        advanceFrame(1/30); // one displayed frame at the normal hand-sailing pace
         grounded ||= Boat.ground>0;
       }
       steer('');

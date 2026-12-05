@@ -6,9 +6,11 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
 
-async function passage(page, interval) {
+async function passage(page, interval, rate) {
   await page.goto(url);
   await page.locator('#launch').click();
+  const pace=page.locator('#manual-pace');
+  if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
   return page.evaluate(ms=>{
     let now=performance.now();
     const tick=delta=>window.nextSailingFrame(now+=delta);
@@ -16,14 +18,16 @@ async function passage(page, interval) {
     const before=S.simT, x=Boat.x, z=Boat.z;
     const original=step;
     let maxStep=0, presentations=0;
-    step=(dt,present=dt)=>{
+    let helmTime=0, audioTime=0;
+    step=(dt,present=dt,helmDt=dt)=>{
+      helmTime+=helmDt; audioTime+=present;
       maxStep=Math.max(dt,maxStep);
       if (present>0) presentations++;
-      original(dt,present);
+      original(dt,present,helmDt);
     };
     const count=3000/ms;
     for(let i=0;i<count;i++) tick(ms);
-    const result={time:S.simT-before,metres:Math.hypot(Boat.x-x,Boat.z-z),maxStep,presentations,count};
+    const result={time:S.simT-before,metres:Math.hypot(Boat.x-x,Boat.z-z),maxStep,presentations,count,helmTime,audioTime};
     const stoppedAt=S.simT;
     Object.defineProperty(document,'hidden',{configurable:true,value:true});
     document.dispatchEvent(new Event('visibilitychange')); tick(200);
@@ -56,18 +60,50 @@ async function passage(page, interval) {
         return 0;
       };
     });
-    const distances=[];
-    for(const ms of [30,50,100,150,250]){
-      const r=await passage(page,ms);
-      assert.ok(Math.abs(r.time-3)<1e-6 && r.metres>1,JSON.stringify(r));
-      assert.ok(r.maxStep<=.050001 && r.presentations===r.count,JSON.stringify(r));
-      assert.ok(r.hiddenAdvance===0 && r.sleepAdvance===0 && Math.abs(r.resumeTime-.1)<1e-6 &&
-        Math.abs(r.wakeTime-.1)<1e-6,JSON.stringify(r));
-      assert.ok(r.stallTime>0 && r.stallTime<=.500001,JSON.stringify(r));
-      assert.deepEqual(r.errors,[0,'']); distances.push(r.metres);
-      console.log(ms+' ms/frame:',r.time.toFixed(3)+' s,',r.metres.toFixed(2)+' m');
+    const fastDistances={};
+    for(const rate of [3,1]){
+      const distances=[];
+      for(const ms of [30,50,100,150,250]){
+        const r=await passage(page,ms,rate);
+        assert.ok(Math.abs(r.time-3*rate)<1e-6 && r.metres>1,JSON.stringify(r));
+        assert.ok(r.maxStep<=.050001 && r.presentations===r.count,JSON.stringify(r));
+        assert.ok(Math.abs(r.helmTime-3)<1e-6 && Math.abs(r.audioTime-3)<1e-6,JSON.stringify(r));
+        assert.ok(r.hiddenAdvance===0 && r.sleepAdvance===0 && Math.abs(r.resumeTime-.1*rate)<1e-6 &&
+          Math.abs(r.wakeTime-.1*rate)<1e-6,JSON.stringify(r));
+        assert.ok(Math.abs(r.stallTime-.5*rate)<1e-6,JSON.stringify(r));
+        assert.deepEqual(r.errors,[0,'']); distances.push(r.metres);
+        if (rate===3) fastDistances[ms]=r.metres;
+        else assert.ok(fastDistances[ms]/r.metres>2.7,'distance sailed at threefold pace');
+        console.log(rate+'×, '+ms+' ms/frame:',r.time.toFixed(3)+' sim s,',r.metres.toFixed(2)+' m');
+      }
+      assert.ok(Math.max(...distances)-Math.min(...distances)<.05*Math.max(...distances));
     }
-    assert.ok(Math.max(...distances)-Math.min(...distances)<.05*Math.max(...distances));
+    const pace=page.locator('#manual-pace');
+    const elapsed=()=>page.evaluate(()=>{
+      const before=S.simT;
+      for(let i=0;i<10;i++) advanceFrame(.02);
+      return Math.round((S.simT-before)*1000);
+    });
+    await page.reload(); await page.locator('#launch').click();
+    assert.equal(await pace.textContent(),'原速 1×','normal launch remembers the helm setting');
+    await pace.click(); assert.equal(await elapsed(),600);
+    await page.keyboard.down('s'); await elapsed(); await page.keyboard.up('s');
+    assert.ok(Math.abs(await page.evaluate(()=>Boat.area)-.94)<1e-6,'halyard uses helm time');
+    await page.locator('#fish-open').click(); assert.equal(await elapsed(),200);
+    await page.keyboard.press('Escape'); assert.equal(await elapsed(),600);
+    await page.locator('#port-open').click(); assert.equal(await elapsed(),0);
+    await page.locator('[data-office=journal]').click(); await page.locator('#nature-open').click();
+    assert.equal(await elapsed(),200); await page.locator('#nature-stow').click();
+    if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
+    assert.equal(await elapsed(),600);
+    await page.locator('#chart-open').click();
+    await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+    await page.locator('#passage-rate').selectOption('1'); await page.locator('#passage-start').click();
+    assert.ok(await page.evaluate(()=>!!PassagePilot.target));
+    assert.equal(await elapsed(),200,'chart pilot keeps its own rate');
+    await page.locator('#passage-helm').click(); assert.equal(await elapsed(),600);
+    await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');
+    assert.equal(await pace.textContent(),'原速 1×');
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1});
