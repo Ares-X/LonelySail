@@ -3527,9 +3527,9 @@ void main(){
 const VS_GLOW = PREC + `uniform mat4 uVP; uniform vec3 uP; uniform float uSize; uniform vec2 uCamXZ;
 void main(){ vec3 p=uP; vec2 r=p.xz-uCamXZ; p.y-=dot(r,r)*7.848e-8; gl_Position=uVP*vec4(p,1.); gl_PointSize=uSize; }`;
 const FS_GLOW = PREC + `uniform vec3 uCol; out vec4 o;
-void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q); float a=exp(-r*r*5.)+.25*exp(-r*2.5)*(1.-r); if(r>1.) discard;
- float star=exp(-abs(q.x)*40.)*exp(-abs(q.y)*2.5)+exp(-abs(q.y)*40.)*exp(-abs(q.x)*2.5);
- o=vec4(uCol*(a+star*.5),1.); }`;
+void main(){ vec2 q=gl_PointCoord*2.-1.; float r2=dot(q,q); if(r2>1.) discard;
+ float core=exp(-44.*r2), halo=.16*exp(-5.5*r2)*(1.-r2);
+ o=vec4(uCol*(core+halo),1.); }`;
 
 /* ---------- islands ---------- */
 const GLSL_ISL = `
@@ -6048,7 +6048,7 @@ const Islands = {
 {
   const headland = Islands.landmarks[0];
   const lx = 12, lz = -9;
-  headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: 2.1 };
+  headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: -2.25 };
 }
 // The shoal is solid land. The apparition is offshore, too large to read
 // at close quarters; a bank can pass while the chart mark stays put.
@@ -6120,8 +6120,16 @@ function buildLighthouse() {
     B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i%2?[.49,.076,.048]:[.82,.79,.67],7);
   }
   B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], 2);
-  B.cyl([0, 18.4, 0], [0, 20.4, 0], 1.25, 1.25, 12, [1, 0.85, 0.6], 3);
   const iron = [0.047, 0.061, 0.061];
+  B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,2,true);
+  B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,2,true);
+  // The compact Fresnel optic is visible between the gallery uprights.
+  const glass=[.59,.66,.57];
+  for(let i=0;i<5;i++){
+    const y=18.94+i*.18, waist=.43+.13*Math.sin(Math.PI*(i+.5)/5);
+    B.cyl([0,y,0],[0,y+.13,0],waist*.89,waist,16,glass,3);
+    B.cyl([0,y+.13,0],[0,y+.18,0],waist,waist*.88,16,glass,3);
+  }
   // Recessed landings follow the spiral staircase around the striped shaft.
   for(let i=0;i<4;i++){
     const y=3.1+3.6*i, a=.47+i*1.79, rad=2.3-.14*y/3+.012;
@@ -10076,9 +10084,12 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
   for (const prop of scenery) {
     setU(P,'uModel',M4.trs(prop.p,0,0,0)); gl.bindVertexArray(prop.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,prop.mesh.count);
   }
+  setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
-    light.fl=Math.pow(Math.max(0,Math.sin((S.t+light.ph)*.8)),24);
-    setU(P,'uModel',M4.trs(light.p,0,0,0)); setU(P,'uLanternOn',S.lanternOn*(.3+1.5*light.fl));
+    const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
+    // One sweep per revolution. The coast bears a faint pilot between flashes.
+    light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
+    setU(P,'uModel',M4.trs(light.p,0,0,0)); setU(P,'uLanternOn',S.lanternOn*(.045+3.1*light.fl));
     gl.bindVertexArray(lightMesh.vao); gl.drawArrays(gl.TRIANGLES,0,lightMesh.count);
   }
   return lights;
@@ -10236,8 +10247,12 @@ function render() {
   if (beacon > 0.05 && lights.length) {
     P = PR.glow; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]);
     for (const L of lights) {
-      { const gp = [L.p[0], L.p[1] + 19.4, L.p[2]]; const dv = norm3([Cam.pos[0] - gp[0], Cam.pos[1] - gp[1], Cam.pos[2] - gp[2]]); setU(P, 'uP', add3(gp, scale3(dv, 3))); } setU(P, 'uSize', (12 + 46 * L.fl) * RT.h / 900);
-      setU(P, 'uCol', scale3([1.0, 0.75, 0.45], beacon * (0.45 + 1.8 * L.fl) * Math.exp(-L.d * W.fog * 0.6)));
+      const gp=[L.p[0],L.p[1]+19.4,L.p[2]];
+      const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
+      setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
+      const opticPixels=RT.h*.56/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
+      setU(P,'uSize',Math.max(2,Math.min(12,opticPixels)+(4+18*Math.sqrt(L.fl))*RT.h/900));
+      setU(P,'uCol',scale3([1,.79,.48],beacon*(.08+4.2*L.fl)*Math.exp(-L.d*W.fog*.8)));
       gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.POINTS, 0, 1);
     }
   }
