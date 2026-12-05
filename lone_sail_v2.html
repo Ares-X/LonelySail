@@ -62,8 +62,11 @@ canvas#c:active{cursor:grabbing}
 #trial-plot{width:76px;height:54px;flex:none;border-right:1px solid #b99b6d50;padding-right:7px}
 #trial-fix{font:12px/1.6 var(--sans);font-variant-numeric:tabular-nums}
 #trial-tip{margin:3px 0 0;font:12px/1.55 var(--sans);color:#e2cfac}
-#trial-again,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
+#trial-again,#spill-wind,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
 #trial-again{margin-top:8px}
+#spill-wind{pointer-events:auto;touch-action:none;user-select:none;margin:3px auto 0;padding:4px 9px}
+#spill-wind[aria-pressed=true]{background:#e6c68b;color:#1b3134}
+@media(pointer:coarse){#spill-wind{width:108px;min-height:36px}}
 #trim-mode{font:inherit;text-shadow:inherit;min-height:21px;padding:0 4px;text-decoration:underline dotted;text-underline-offset:3px}
 #hud.fishing-active #sail-orders{display:none}
 @media(pointer:coarse){#trial-start,#trial-again,#trial-stop{min-height:40px}#sheet-controls{display:grid;grid-template-columns:repeat(2, minmax(40px,52px));justify-content:center;gap:4px;margin-top:3px}#sheet-controls button{pointer-events:auto;touch-action:none;min-width:42px;height:37px;padding:0 6px}#trim-mode{min-height:28px}}
@@ -375,6 +378,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
+    <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
     <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
   <div id="helm"><button data-steer="KeyA" aria-label="向左掌舵">◀</button><button data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
   <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg>启航 <span aria-hidden="true">→</span></button>
@@ -462,6 +466,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a>
   <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
+  <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>港口生计与博物手记</h3><p>按 <kbd>K</kbd> 打开港务，在起航港和鸬鹚灯岬泊位接送货物、买卖鱼获、向饭馆交鱼或到船匠处改装。海上可查看运单，取出博物手记的相机观察海兽。交完灯塔透镜，入夜可回望栈桥引航灯。</p>
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
@@ -1549,11 +1554,47 @@ vec4 bowWave(vec3 p){
   return bowShoulder(port,mix(uBowHead.y,uBowHead.x,smoothstep(-.13,.13,port.x)),L,halfBeam)
        + bowShoulder(star,mix(uBowHead.z,uBowHead.w,smoothstep(-.13,.13,star.x)),L,halfBeam);
 }`;
+// The advected wind is periodic over 512 m. Its storm-dependent strength
+// is linear, so the ocean can interpolate two signed coefficients per site.
+function windPatch(x,z,storm){
+  const cross=TAU*(x-z)/512;
+  const phase=TAU*(x+2*z)/512+.85*Math.sin(cross);
+  const band=Math.sin(phase), shear=-.32*Math.sin(2*phase);
+  const eddy=Math.sin(TAU*(2*x-z)/128+.6*Math.sin(2*cross));
+  return {base:.72*band+.28*eddy, shear:.72*shear, turn:Math.sin(cross+band+storm*shear)};
+}
+function bindWindPatches(ocean){
+  const field=new Uint32Array(64*64);
+  for(let z=0;z<64;z++) for(let x=0;x<64;x++){
+    const {base,shear}=windPatch(8*x,8*z,0);
+    field[64*z+x]=(Math.round(32767*base)&65535)|(Math.round(32767*shear)<<16);
+  }
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
+  gl.bufferData(gl.UNIFORM_BUFFER,field,gl.STATIC_DRAW);
+  gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'WindPatches'),4);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER,4,buffer);
+  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+}
 const VS_OCEAN = PREC + OCEAN_UNI + BOW_WAVE + `
 float curveDrop(vec2 rel){ return dot(rel,rel)*7.848e-8; }
 layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec2 uCenter;
-out vec3 vWorld; out vec2 vXZ, vSetSlope; out float vH;
+out vec3 vWorld; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
+uniform vec4 uGustWater; // periodic origin in metres, storm fraction, visible ripple response
+layout(std140) uniform WindPatches { highp uvec4 uPatchGrid[1024]; };
+vec2 windCell(ivec2 cell){
+  ivec2 site=cell&ivec2(63);
+  int i=64*site.y+site.x;
+  return unpackSnorm2x16(uPatchGrid[i/4][i%4]);
+}
+float windPuffAt(vec2 xz){
+  vec2 grid=(xz+uGustWater.xy)*.125, uv=fract(grid);
+  ivec2 cell=ivec2(floor(grid));
+  vec2 field=mix(mix(windCell(cell),windCell(cell+ivec2(1,0)),uv.x),
+                 mix(windCell(cell+ivec2(0,1)),windCell(cell+ivec2(1,1)),uv.x),uv.y);
+  return dot(field,vec2(1.,uGustWater.z));
+}
 void main(){
   vec2 xz=aPos.xy+uCenter; float sp=aPos.z;
   vec3 P=vec3(xz.x,0.,xz.y);
@@ -1582,6 +1623,7 @@ void main(){
     P.y+=bowWave(local).x*(1.-smoothstep(.6,1.6,sp));
   }
   vWorld=P;
+  vWindPuff=windPuffAt(P.xz)*uGustWater.w*(1.-smoothstep(6.,24.,sp));
   P.y-=curveDrop(xz-uCenter);
   gl_Position=uVP*vec4(P,1.);
 }`;
@@ -1913,7 +1955,7 @@ vec2 eelWave(float z,float time,float vigor){
 }
 `;
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
-in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH;
+in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
 float basinWeight(vec2 xz,vec4 area,vec4 shape){
@@ -2150,9 +2192,11 @@ void main(){
     // At an earlier phase the crest was here. Streaks of spent foam remain down its back.
     shoulder+=w2.x*kA*(.39*s+.92*c);
   }
-  // Mottled patches of wind change the strength of short waves over otherwise continuous swell.
-  float gust=pnoise((xz-uWindTravel)*.0625,vec2(16.));
-  float capillary=uDetail*mix(.76,1.48,smoothstep(.19,.83,gust));
+  // The advected puff ruffles short waves ahead of the boat. Swell and
+  // emitted wake keep their energy as the front passes through them.
+  float gust=.5+.5*clamp(vWindPuff,-1.,1.);
+  float catspaw=smoothstep(.08,.68,vWindPuff);
+  float capillary=uDetail*mix(.55,1.73,smoothstep(.19,.83,gust));
   vec2 chopUV=xz*.25-uWindTravel*.0625;
   vec2 warp=vec2(pnoise(chopUV,vec2(64.)),pnoise(chopUV+22.7,vec2(64.)))-.5;
   vec2 shortXZ=xz+warp*1.75;
@@ -2185,7 +2229,7 @@ void main(){
   }
   mat2 rippleAxes=mat2(1.5,.75,-.75,1.5);
   vec2 fine=rippleSlope(rippleAxes*(shortXZ-uWindTravel*.50));
-  N.xz-=transpose(rippleAxes)*fine*uW[${NW}].z*uW[${NW}].w*1.45*(1.-smoothstep(.12,.55,fp));
+  N.xz-=mix(.76,1.50,catspaw)*transpose(rippleAxes)*fine*uW[${NW}].z*uW[${NW}].w*1.45*(1.-smoothstep(.12,.55,fp));
   // At 1024 texels over 16 m the smallest resolved facets are centimetres
   // across. Mip filtering averages their slopes rather than glittering at distance.
   vec4 wavelet=vec4(.5), folded=vec4(.5);
@@ -2197,7 +2241,7 @@ void main(){
     // Long swell and the wake still move the surface when the wind dies.
     float lane=smoothstep(.21,.78,gust);
     vec2 wrinkle=wavelet.rg-.5;
-    float shortWeight=.50+.37*lane+.13*min(1.,wake+wakeC);
+    float shortWeight=.41+.55*lane+.13*min(1.,wake+wakeC);
     N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
     // Capillary packets propagate obliquely through the longer wind chop.
     // Both transforms wrap on the same 256 m floating-origin boundary.
@@ -2495,6 +2539,9 @@ void main(){
     reflectedSky*=mix(vec3(1.),twilight,evening);
     reflectedTrough=mix(reflectedTrough,(uHorizon+uZenith)*vec3(.052,.040,.095),evening);
   }
+  // At a grazing angle the clustered steep facets hide more of the
+  // bright horizon. Up close the resolved capillary highlights break it up.
+  openSky*=1.-.28*catspaw*(1.-smoothstep(.08,.43,V.y))*(1.-.70*uRain);
   vec3 refl=mix(reflectedTrough,reflectedSky,openSky);
   // Project the outgoing ray into the mirrored scene. Near the hull its
   // finite distance limits parallax. Distant silhouettes follow the wave slope.
@@ -9550,8 +9597,10 @@ function gaffHeadShift(sail, area) {
   return [throat-throatY, 0, throat+span*rise-peakY,
     throatZ+Math.sign(peakZ-throatZ)*span*Math.sqrt(1-rise*rise)-peakZ];
 }
-function sailArea(sail, setting){
-  return sail.reefBand ? clamp((setting-sail.reefBand[0])/(sail.reefBand[1]-sail.reefBand[0]),0,1) : setting;
+function sailArea(sail, state){
+  const band=sail.reefBand, area=band ? clamp((state.area-band[0])/(band[1]-band[0]),0,1) : state.area;
+  // The crew brails up the courses. Topsails and staysails keep drawing.
+  return sail.rig==='square' && band?.[0]===0 ? area*(1-.76*state.spill) : area;
 }
 function updateRunningRig(rig, state) {
   let cursor = 0, span = 0;
@@ -9595,10 +9644,10 @@ function updateRunningRig(rig, state) {
   for (const {sail,sailIndex,spars,deck,clawSpar=1,gaffHeadU,battenRakes,squareClew,stayClew,toYard} of rig.leads) {
     const yaw = sail.rig === 'square' ? state.yard : state.boom;
     const c = Math.cos(yaw), s = Math.sin(yaw), gathered = spars.length > 1;
-    const hoist = squareClew ? .035+.965*sailArea(sail,state.area) : gathered || battenRakes ? .035+.965*state.area : 1;
+    const hoist = squareClew ? .035+.965*sailArea(sail,state) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
       if (stayClew) {
-        const area=sailArea(sail,state.area), angle=state.jib*sail.sheetTravel, reach=z*area;
+        const area=sailArea(sail,state), angle=state.jib*sail.sheetTravel, reach=z*area;
         return [Math.sin(angle)*reach,lerp(sail.footY,y,area),sail.z+Math.cos(angle)*reach];
       }
       if (battenRakes) z*=Math.sqrt(1+battenRakes[i]**2*(1-hoist*hoist));
@@ -9614,7 +9663,7 @@ function updateRunningRig(rig, state) {
     };
     const airLoad=state.sailLoads?.[sailIndex];
     const pressure=airLoad?.billow ?? state.billow;
-    const load=clamp(Math.abs(pressure)*sailArea(sail,state.area)/1.4,0,1);
+    const load=clamp(Math.abs(pressure)*sailArea(sail,state)/1.4,0,1);
     if (gathered) {
       const ends = spars.map(sparPoint), euphroe = mix3(ends[1], deck, .62);
       for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load));
@@ -11010,7 +11059,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
   for(const p of rig.panels) {
     const s=p.sail, cut=p.plan, square=s.rig==='square', stays=s.rig==='jib'||s.rig==='lateen';
     const yaw=square?boat.yard:stays?boat.jib*(s.sheetTravel??1):boat.boom;
-    const cy=Math.cos(yaw), sy=Math.sin(yaw), area=sailArea(s,boat.area);
+    const cy=Math.cos(yaw), sy=Math.sin(yaw), area=sailArea(s,boat);
     let arm=cut.z, stayZ=0;
     // A jib gathers to its sloping stay, unlike a square sail hoisted to its yard.
     if(stays){
@@ -11213,7 +11262,7 @@ function keelContact(x, z, sinH, cosH, ship, sections) {
 const Boat = {
   ship: FLEET[0], yard: 0,
   x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
-  sheet: 0.7, area: 1, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
+  sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
   get sailLoads() { return this.airRig?.loads; },
   heel: 0, trimErr: 0, ideal: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
@@ -11248,7 +11297,13 @@ const Boat = {
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
     this.area = clamp(this.area + input.sail * dt * 0.3, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
-    const bFree = Math.min(this.sheet, Math.max(awa - 0.02, 0.0));
+    // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
+    // On square rigs the crew works the course clewlines, with a longer haul.
+    const spillTarget = input.spill ? 1 : 0;
+    const spillRate = ship.squareRig ? (input.spill ? .52 : .36)/Math.sqrt(ship.inertia) : input.spill ? 3 : 1.25;
+    this.spill += clamp(spillTarget-this.spill, -dt*spillRate, dt*spillRate);
+    const workingSheet = ship.squareRig ? this.sheet : lerp(this.sheet,1.57,this.spill);
+    const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
     const bT = -lee * bFree;
     const swing = Math.abs(bT - this.boom) > 0.6;
     this.boom += (bT - this.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
@@ -12804,7 +12859,7 @@ const Snd = {
     this.canvasBus = this.g(1); this.canvasBus.connect(this.amb);
     this.fishingBus = this.g(1); this.fishingBus.connect(this.amb);
     this.washPhase = 0; this.shorePhase = .3; this.creakCD = 2;
-    this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area;
+    this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
     this.nextRipple = 0; this.mixClock = 1;
     this.ks = new Map(); this.phraseT = C.currentTime + 1.2; this.ci = 0;
     this.motif = null; this.mood = 'sunset'; this.lastDeg = 7;
@@ -12938,8 +12993,9 @@ const Snd = {
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
     this.creakCD -= dt;
-    this.ropeTravel += Math.abs(Boat.sheet-this.lastSheet) + 2 * Math.abs(Boat.area-this.lastArea);
-    this.lastSheet = Boat.sheet; this.lastArea = Boat.area;
+    const easedLine = Math.abs(Boat.spill-this.lastSpill) * Boat.area * (Boat.ship.squareRig ? .76 : 1.57-Boat.sheet);
+    this.ropeTravel += Math.abs(Boat.sheet-this.lastSheet) + easedLine + 2 * Math.abs(Boat.area-this.lastArea);
+    this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
     if (this.ropeTravel >= .13) { this.ropeTravel %= .13; this.haul(near); }
     const load = clamp(Math.abs(s.rv) * 1.9 + .22 * Math.abs(Boat.billow), 0, 1);
     if (this.creakCD <= 0 && load > .18) {
@@ -14413,6 +14469,7 @@ function bindMantleSculpt(prog){
   gl.bindBuffer(gl.UNIFORM_BUFFER,null);
 }
 
+bindWindPatches(PR.ocean);
 bindSleeperRelief(PR.sleeper);
 bindMantleSculpt(PR.sleeper);
 const emptyVAO = gl.createVertexArray();
@@ -15937,7 +15994,7 @@ const PassagePilot = {
 
 /* ---------- input ---------- */
 const Keys = {};
-const input = { steer: 0, sail: 0, sheet: 0 };
+const input = { steer: 0, sail: 0, sheet: 0, spill: false };
 function resetInput() {
   for (const code in Keys) Keys[code] = false;
   drag = null;
@@ -15982,7 +16039,7 @@ addEventListener('keydown', e => {
   }
   if (document.querySelector('dialog[open]')) return;
   if (e.code.startsWith('Arrow')) e.preventDefault();
-  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail();
   }
   Keys[e.code] = true;
@@ -16231,6 +16288,14 @@ const UI = {
       button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
       button.onlostpointercapture = () => { Keys[key] = false; };
     }
+    const spillButton = byId('spill-wind');
+    for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      e.preventDefault(); e.stopPropagation();
+      if (event === 'keydown' && !e.repeat) { PassagePilot.stop('已接管船舵'); setSail(); }
+      Keys.spillButton = event === 'keydown';
+    });
+    spillButton.addEventListener('blur', () => { Keys.spillButton = false; });
     ['volM', 'volA'].forEach(id => byId(id).addEventListener('input', () => this.applyVol()));
     const quality = byId('qual');
     try {
@@ -16282,7 +16347,7 @@ const UI = {
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas><span class="ship-name">${ship.name}<span class="ship-type">${ship.type}</span></span><span class="ship-note">${ship.note}</span>`;
       card.onclick = () => {
         if (ship !== Boat.ship) {
-          SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null;
+          SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
           Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
           Trail.reset();
           try { localStorage.setItem('lone-sail.ship', ship.id); } catch {}
@@ -16485,7 +16550,10 @@ const UI = {
     byId('speed-read').firstElementChild.textContent = Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
+    byId('spill-wind').setAttribute('aria-pressed', String(input.spill));
     byId('trim-read').textContent = Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+      : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
+      : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
       : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : ' · 帆已吃风');
     this.cv.title = (ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°';
@@ -18757,7 +18825,7 @@ const FishingHUD = {
 };
 
 /* ---------- uniforms ---------- */
-const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0 }, lanternOn: 0, slam: 0, dist: 0 };
+const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, dist: 0 };
 function common(P) {
   const W = Weather.cur;
   setU(P,'uSeaRegion',nearSeaWeights);
@@ -18802,14 +18870,12 @@ function step(dt, presentDt=dt) {
 
   // Advect gust bands past the hull. The wavelengths divide the wind travel
   // wrap exactly, so the boat and spray feel a continuous wind across rebases.
-  const pxWind = Weather.absX() - 4 * S.windTravel[0], pzWind = Weather.absZ() - 4 * S.windTravel[1];
-  const cross = TAU * (pxWind - pzWind) / 512;
-  const gustPhase = TAU * (pxWind + 2 * pzWind) / 512 + .85 * Math.sin(cross);
-  const band = Math.sin(gustPhase) - .32 * W.storm * Math.sin(2 * gustPhase);
-  const eddy = Math.sin(TAU * (2 * pxWind - pzWind) / 128 + .6 * Math.sin(cross * 2));
+  S.gust.shiftX=4*S.windTravel[0]%512;
+  S.gust.shiftZ=4*S.windTravel[1]%512;
+  const patch=windPatch(Weather.absX()%512-S.gust.shiftX,Weather.absZ()%512-S.gust.shiftZ,W.storm);
   const gustStrength = .11 + .12 * smooth(4, 16, W.wind) + .115 * W.storm;
-  S.gust.k = 1 + gustStrength * (.72 * band + .28 * eddy);
-  S.gust.dir = (.04 + .075 * W.storm) * Math.sin(cross + band);
+  S.gust.k = 1 + gustStrength * (patch.base + W.storm * patch.shear);
+  S.gust.dir = (.04 + .075 * W.storm) * patch.turn;
   const localBearing = Waves.windAng + S.gust.dir, localWind = W.wind * S.gust.k;
   const wv = [Math.sin(localBearing) * localWind, Math.cos(localBearing) * localWind];
   // Ripples feel each gust; larger waves respond to the wind over a wider fetch.
@@ -18821,6 +18887,7 @@ function step(dt, presentDt=dt) {
   input.steer = (Keys.KeyA || Keys.ArrowLeft ? 1 : 0) - (Keys.KeyD || Keys.ArrowRight ? 1 : 0);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
+  input.spill = !!(Keys.KeyX || Keys.spillButton);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const n = Math.ceil(dt / 0.02); let slam = 0; const px = Boat.x, pz = Boat.z;
@@ -18902,7 +18969,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   const dye=Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
-    const area = sailArea(sail,state.area);
+    const area = sailArea(sail,state);
     const load = state.sailLoads?.[i];
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
     const yaw = square ? state.yard : jib ? 0 : state.boom;
@@ -18932,7 +18999,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
 function drawDockedShip(ship, framebuffer, width, height) {
   const parts = vesselMeshes(ship);
   const state = {ship, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
-    area: 1, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
+    area: 1, spill: 0, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
   const span = Math.max(11.45, ship.length * 1.18);
   const target = [0, Math.max(3.50, ship.length * .37), ship.length * .026];
   const sun = norm3([-.60, 1, -.78]);
@@ -19433,6 +19500,8 @@ function render(omit) {
   setU(P, 'uGaleSea', [Math.max(smooth(8,16.5,breakingWind),fogSea*.92,spilling), Math.max(smooth(.20,.90,W.storm),fogSea*.83)]);
   const daySea=smooth(-.025,.17,Sky.sunDir[1])*(1-smooth(.18,.57,W.storm))*(1-smooth(.32,.83,W.fogA));
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);
+  setU(P,'uGustWater',[Waves.originX%512-S.gust.shiftX,Waves.originZ%512-S.gust.shiftZ,
+    W.storm,smooth(.8,4.2,W.wind)*(1-.43*smooth(11,24,W.wind))]);
   setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', smooth(1.5, 7, breakingWind));
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind));
@@ -19917,7 +19986,7 @@ function resumeVoyageAudio() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && Fishing.phase !== 'off') resetInput();
+  if (document.hidden) resetInput();
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
