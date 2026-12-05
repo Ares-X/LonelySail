@@ -199,6 +199,47 @@ async function selectEntry(page,id) {
   await entry.getByRole('button').click();
 }
 
+async function checkFishingDirections(page) {
+  for (const [fish,ground,mark] of [['striped-knifejaw','coast','cape'],['bluefin','offshore','home'],
+                                    ['black-bream','rose-swell','rose-swell']]) {
+    await enter(page,'flying-fish',12,presets.clear);
+    await page.locator('#fish-journal').click();
+    await page.locator('#fish-waters').selectOption(ground);
+    await selectEntry(page,fish);
+    await page.locator('#fish-track').click();
+    await page.locator('#fish-mark-ground').click();
+    const bearing=await page.evaluate(()=>({id:Chart.target.id,ground:fishingGroundAt(Chart.target).id,
+      open:byId('chart').open,phase:Fishing.phase,wet:Islands.chartDepth(Chart.target.x,Chart.target.z)<-.38}));
+    assert.deepEqual(bearing,{id:mark,ground,open:true,phase:'off',wet:true});
+  }
+  // This fish also inhabits the nearby reef. A deliberate choice of a different
+  // habitat in the catalogue should keep pointing there on the next voyage.
+  await enter(page,'coast',12,presets.clear);
+  assert.match(await page.locator('#fish-target-note').innerText(),/晚霞海/);
+
+  // Boat just seaward of the reef boundary, with its rod pointing back towards shore.
+  await enter(page,'offshore',12,presets.clear);
+  await page.evaluate(()=>{
+    Boat.heading=-1.42-Math.PI/2; Boat.x=DEPARTURE.x-Waves.originX-30; Boat.z=DEPARTURE.z-Waves.originZ;
+    Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,0,0);
+    Fishing.findSchool();
+  });
+  await page.locator('#fish-kit').click(); await page.locator('#fish-bait').selectOption('clam');
+  await page.locator('#fish-kit-done').click();
+  for (const [end,ground,rows] of [['Home','offshore',0],['End','coast',1]]) {
+    await page.locator('#fish-range').press(end);
+    await page.locator('#fish-journal').click();
+    await page.locator('#fish-open-now').check(); await page.locator('#fish-search').fill('条石鲷');
+    assert.equal(await page.locator('#fish-waters').inputValue(),ground);
+    assert.equal(await page.locator('#fish-records [data-species="striped-knifejaw"]').count(),rows);
+    await page.locator('#fish-book-close').click();
+  }
+  await page.locator('#fish-action').click(); await page.waitForFunction(()=>Fishing.phase==='cast');
+  await page.evaluate(()=>GAME.warm(1));
+  assert.equal(await page.evaluate(()=>Fishing.currentFeed.ground),'coast');
+  assert.ok(await page.evaluate(()=>Fishing.currentFeed.pool.some(f=>f.id==='striped-knifejaw')));
+}
+
 async function pursue(page,t) {
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   await page.evaluate(async bait=>{
@@ -253,6 +294,54 @@ async function checkFilters(page,t) {
   await page.locator('#fish-rarity').selectOption('common'); assert.equal(await row.count(),0);
 }
 
+// Read the rendered end of the line so a visual jump cannot hide behind smooth simulation data.
+async function checkLureDepth(page,bait) {
+  const depth=seconds=>page.evaluate(t=>{
+    GAME.warm(t); GAME.render();
+    const shader=FishingVisual.shader, [x,y,z]=gl.getUniform(shader.p,shader.u.uLineB);
+    return Waves.height(x,z)-y;
+  },seconds);
+  const resting=await depth(1.8);
+  await page.keyboard.down('Space');
+  assert.ok(Math.abs(await depth(0)-resting)<.005,bait+' 按下收线时拟饵应留在原水层');
+  const working=await depth(.4);
+  await page.keyboard.up('Space');
+  assert.ok(Math.abs(await depth(0)-working)<.005,bait+' 松手时线头应从当前位置开始飘落或上浮');
+  const paused=await depth(.3);
+  if(bait==='popper') assert.ok([resting,working,paused].every(d=>Math.abs(d)<.07),'波爬留在水面');
+  else if(bait==='minnow') assert.ok(working>resting+.05 && paused<working-.015 && paused>=0,'米诺收线下潜、停后向水面回浮');
+  else assert.ok(working<resting-.04 && paused>working+.02,bait+' 收线提起，松手下沉');
+}
+
+async function checkSubmergedStrike(page) {
+  const strike=await page.evaluate(()=>{
+    const space=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code:'Space',key:' ',bubbles:true,cancelable:true}));
+    for(let i=0;i<1500 && Fishing.phase==='retrieve';i++) {
+      const wind=i%36<12;
+      if(wind!==Fishing.held) space(wind);
+      GAME.step(1/30);
+    }
+    if (Fishing.phase!=='bite') throw Error('铁板未被咬住 · '+Fishing.phase);
+    const line=()=>{
+      GAME.render(); const p=FishingVisual.shader;
+      return Array.from(gl.getUniform(p.p,p.u.uLineB));
+    };
+    GAME.warm(.2);
+    const start=line(), depth=Waves.height(start[0],start[2])-start[1], grip=FishingStation.grip;
+    const expected=Math.hypot(...grip.map((v,i)=>v-start[i]))-.25;
+    let splashes=0, lifts=0; const water=FishingSound.contact, action=FishingSound.play;
+    FishingSound.contact=function(kind,...args){if(kind==='hook')splashes++; return water.call(this,kind,...args)};
+    FishingSound.play=function(kind){if(kind==='hook')lifts++; return action.call(this,kind)};
+    try {space(!Fishing.held)} finally {FishingSound.contact=water;FishingSound.play=action}
+    const set=line(), distance=Math.hypot(...set.map((v,i)=>v-start[i])), out=Fishing.lineOut;
+    GAME.step(1/30); const next=line();
+    if(Fishing.held) space(false);
+    return {depth,distance,out,expected,lifts,splashes,step:Math.hypot(...next.map((v,i)=>v-set[i])),phase:Fishing.phase};
+  });
+  assert.ok(strike.phase==='fight' && strike.depth>.22 && strike.distance<.005 && strike.step<.12 &&
+    Math.abs(strike.out-strike.expected)<.005 && strike.splashes===0 && strike.lifts===1,JSON.stringify(strike));
+}
+
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -264,26 +353,26 @@ async function main() {
       const sample=await enter(page,'flying-fish',12,preset);
       assert.equal(sample.weather,code,preset);samples[code]=sample.state;
     }
-    for(const [bait,method] of [['clam','float'],['squid','float'],['popper','lure'],['feather','lure']]){
+    for(const [bait,method] of [['clam','float'],['squid','float'],...['minnow','spoon','jig','popper','feather'].map(id=>[id,'lure'])]){
       await page.locator('#fish-kit').click(); await page.locator('#fish-method-'+method).click();
       await page.locator('#fish-bait').selectOption(bait); await page.locator('#fish-kit-done').click();
       await page.locator('#fish-action').click();
       await page.waitForFunction(()=>Fishing.phase==='cast');
       await page.evaluate(()=>{for(let i=0;i<180 && Fishing.phase==='cast';i++)GAME.step(1/30);GAME.render()});
-      if(method==='lure'){
-        await page.keyboard.down('Space');await page.evaluate(()=>GAME.warm(.35));await page.keyboard.up('Space');
-      }
+      if(method==='lure') await checkLureDepth(page,bait);
       const deployed=await page.evaluate(id=>{
         GAME.warm(.25);GAME.render();
         return {phase:Fishing.phase,count:FishingVisual.rigs.get(id)?.count,error:gl.getError()};
       },bait);
       assert.ok(deployed.count>0 && deployed.error===0 && deployed.phase===(method==='lure'?'retrieve':'wait'), JSON.stringify(deployed));
+      if (bait==='jig') await checkSubmergedStrike(page);
       await page.keyboard.press('Escape');await page.locator('#fish-open').click();
     }
     const report=await audit(page,samples), t=report.target;
     for(const [key,other] of [['ground',t.otherGround],['period',t.otherPeriod],['weather',t.otherWeather],['bait',t.otherBait]]){
       await attempt(page,t,{...t,[key]:other});
     }
+    await checkFishingDirections(page);
     const collection=await browser.newPage({viewport:{width:1100,height:760}});
     collection.on('pageerror',e=>errors.push(e.message));
     await pursue(collection,t);

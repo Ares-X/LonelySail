@@ -12,6 +12,17 @@ async function market(page) {
   await page.locator('[data-office="market"]').click();
   await page.locator('#market-selectedBait').waitFor();
 }
+// Hold a real IndexedDB writer in the other voyage through a navigation, then let
+// the queued cast or fish-market transaction resume on the normal storage clock.
+async function holdAccount(tab) {
+  await tab.evaluate(async()=>{
+    await Ledger.ready;
+    window.holdAccount=true;
+    const store=Ledger.db.transaction('accounts','readwrite').objectStore('accounts');
+    const hold=()=>{ if (window.holdAccount) store.get('unrelated-key').onsuccess=hold; };
+    hold();
+  });
+}
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -42,6 +53,39 @@ async function main() {
     await page.locator('#fish-rod').selectOption('surf');
     assert.equal(await page.evaluate(()=>Fishing.rod.range),22,'购买的远投竿实际装备');
     await page.locator('#fish-kit-done').click();
+    const other=await context.newPage();
+    other.on('pageerror',e=>errors.push(e.message));
+    await other.goto(game.href+'?test');
+    await holdAccount(other);
+    const startBait=await page.evaluate(()=>Ledger.state.fishMarket.bait[Fishing.baitId]);
+    await page.locator('#fish-action').click();
+    assert.equal(await page.evaluate(()=>Fishing.phase==='ready' && !!Fishing.pendingCast),true);
+    assert.ok(await page.locator('#fish-journal').isDisabled(),'等待扣饵期间不能把图鉴盖在抛竿画面上');
+    assert.ok(await page.locator('#fish-kit').isDisabled());
+    await page.locator('#fish-open').click();
+    await other.evaluate(()=>window.holdAccount=false);
+    await page.evaluate(()=>Ledger.reload());
+    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait[Fishing.baitId]),startBait,'排队中收竿不会消耗饵');
+    await page.locator('#fish-open').click();
+    // Force a store abort after the throw was accepted. No bait or fish can
+    // survive the rollback, and the actual reason is returned to the player.
+    await page.evaluate(()=>{
+      const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(...args) {
+        const request=put.apply(this,args);
+        IDBObjectStore.prototype.put=put;
+        this.transaction.abort();
+        return request;
+      };
+    });
+    await page.locator('#fish-action').click();
+    await page.waitForFunction(()=>Fishing.phase==='ready' && !Fishing.pendingCast && Fishing.castError);
+    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait[Fishing.baitId]),startBait);
+    const paidPhase=page.evaluate(()=>new Promise(resolve=>
+      addEventListener('ledgerchange',()=>resolve(Fishing.phase),{once:true})));
+    await page.locator('#fish-action').click();
+    assert.equal(await paidPhase,'cast','库存变更可见时钓线已经抛出');
+    await page.locator('#fish-open').click(); await page.locator('#fish-open').click();
     // Use the first positive interval of the normal weighted draw for a reproducible small fish.
     await page.evaluate(()=>{
       const draw=pickFeedingFish;
@@ -50,10 +94,25 @@ async function main() {
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
       await findBite(page,'float');
+      if (count===2) await holdAccount(other);
       const caught=await land(page);
       assert.equal(caught.id,'sardine');
-      await page.waitForFunction(n=>Ledger.state.fishMarket.hold.sardine?.count===n,count);
-      await page.locator('#fish-action').click();
+      if (count===2) {
+        const key=await page.evaluate(()=>Object.keys(localStorage).find(k=>k.startsWith(FishMarket.receiptPrefix)));
+        assert.ok(key,'鱼已上岸但鱼舱写入待结算');
+        // This voyage races the reopened tab to settle the same landed fish.
+        await other.evaluate(()=>{window.settling=FishMarket.restore()});
+        await page.reload({waitUntil:'domcontentloaded'});
+        await other.evaluate(()=>{window.holdAccount=false; return window.settling});
+        assert.equal(await page.evaluate(async()=>{await Ledger.ready; return Ledger.state.fishMarket.hold.sardine?.count}),2,
+          '航海账本就绪时已经加回待入舱鱼获');
+        await page.locator('#fish-open').click();
+        assert.equal(await page.evaluate(()=>Fishing.records.sardine.count),2,'立即重开，图鉴和鱼舱各有两尾');
+        assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null,'确认入舱后撤下凭据');
+      } else {
+        await page.waitForFunction(n=>Ledger.state.fishMarket.hold.sardine?.count===n,count);
+        await page.locator('#fish-action').click();
+      }
     }
     assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait.worm),10);
     await page.keyboard.press('Escape');
@@ -61,9 +120,7 @@ async function main() {
 
     await page.reload();
     await market(page);
-    const other=await context.newPage();
-    other.on('pageerror',e=>errors.push(e.message));
-    await other.goto(game.href+'?test'); await market(other);
+    await market(other);
     // Both tabs can see the same ticket before either submits it. Keep the two
     // original buttons so a quick cross-tab refresh cannot replace the second click.
     const deliverButtons=await Promise.all([page,other].map(tab=>tab.locator('#market-deliver').elementHandle()));
