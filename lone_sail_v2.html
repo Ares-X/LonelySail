@@ -6480,23 +6480,55 @@ void main(){
   float amount=1.-pow(max(1.-nearest.a,.001),path);
   o=vec4(nearest.rgb*amount/max(.0001,nearest.a),amount);
 }`;
+// Integrate the display footprint before storing a fixation. A direct scaled blit
+// would undersample spray and wires and leave a dotted outline across the mist.
+const FS_RETINA = PREC + `in vec2 vUv; uniform sampler2D uScene; out vec4 o;
+void main(){
+  vec3 mean=vec3(0.);
+  for(int j=0;j<4;j++) for(int i=0;i<4;i++){
+    vec2 offset=(vec2(i,j)-1.5)/vec2(768.,512.);
+    mean+=texture(uScene,vUv+offset).rgb;
+  }
+  float luminance=dot(mean,vec3(.2126,.7152,.0722))/16.;
+  o=vec4(clamp(.75+log2(.003+luminance)/12.,0.,1.),0.,0.,1.);
+}`;
 const FS_COMP = PREC + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
 uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
+uniform sampler2D uRetina;
+uniform vec4 uGaze; // pressure, slow contraction, optical motion, afterimage
+uniform vec2 uFixation;
+uniform vec4 uRetinalField; // centre and radii of the last sustained sighting, in display UV
 uniform vec3 uLift,uGain,uSunDir,uShaftLight,uForward;
 uniform mat4 uInvRotationVP; out vec4 o;
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 float h12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 void main(){
   float dither=h12(gl_FragCoord.xy);
-  vec3 c=texture(uScene,vUv).rgb;
-  vec3 b=texture(uBloom,vUv).rgb;
+  vec2 uv=vUv;
+  float rim=0., strain=0.;
+  if(uGaze.x>0.){
+    vec2 d=vUv-uFixation;
+    rim=smoothstep(.08,.70,length(d*vec2(1.22,.95)));
+    strain=uGaze.x*rim;
+    // The viewed detail stays registered. The horizon bows on either side of it.
+    float pull=strain*uGaze.z;
+    uv.x-=d.x*pull*(.012+.023*uGaze.y);
+    uv.y+=pull*(.039*d.x*d.x*(1.+uGaze.y)-.015*d.y);
+  }
+  vec3 c=texture(uScene,uv).rgb;
+  if(uGaze.z>0. && strain>.001){
+    vec2 slip=(uv-uFixation)*(.007+.013*uGaze.y)*strain*uGaze.z;
+    vec3 echo=texture(uScene,uv-slip).rgb;
+    c=mix(c,echo,vec3(.33,.18,.41)*strain*uGaze.z);
+  }
+  vec3 b=texture(uBloom,uv).rgb;
   c+=b*uBloomK;
   if(uAir>0.){
-    vec4 clip=uInvRotationVP*vec4(vUv*2.-1.,1.,1.);
+    vec4 clip=uInvRotationVP*vec4(uv*2.-1.,1.,1.);
     vec3 ray=normalize(clip.xyz/clip.w);
     float mu=dot(ray,uSunDir);
     if(mu>.25){
-      float reach=forwardDepth(vUv)/max(.17,dot(ray,uForward));
+      float reach=forwardDepth(uv)/max(.17,dot(ray,uForward));
       reach=min(reach,min(6500.,uCloudBase/max(.04,ray.y)));
       // Integrate sunlit aerosol in front of the actual water, sail or island.
       // Equal optical intervals concentrate the samples near the viewer on long rays.
@@ -6516,6 +6548,27 @@ void main(){
   c=pow(max(c,vec3(0.)),vec3(1./2.2));
   c=c*uGain+uLift*(1.-c);
   vec2 q=vUv-.5; c*=1.-dot(q,q)*.55;
+  if(uGaze.x>0.){
+    float luma=dot(c,vec3(.2126,.7152,.0722));
+    // Cold peripheral vision closes first. Leave the dim folds at fixation legible.
+    c=mix(c,vec3(luma),uGaze.x*(.25+.53*rim));
+    c*=1.-uGaze.x*vec3(.095,.027,.042)-strain*(.32+.18*uGaze.y);
+    if(uGaze.w>.001){
+      vec2 p=(vUv-uRetinalField.xy)/uRetinalField.zw;
+      float field=1.-smoothstep(.38,1.,dot(p,p));
+      if(field>0.){
+        // Opponent afterimage: local contrast from the last fixation, in eye space.
+        // Broad illumination cancels, so it leaves no rectangular piece of the scene.
+        float radius=min(uRetinalField.z*192.,uRetinalField.w*128.);
+        float here=textureLod(uRetina,vUv,.75).r;
+        float surround=textureLod(uRetina,vUv,clamp(log2(.42*radius),2.,4.1)).r;
+        float signal=12.*(surround-here);
+        float print=signal/(1.+abs(signal));
+        // A dim scene can briefly lighten, but its dark surround cannot black out.
+        c+=vec3(.102,.139,.116)*print*uGaze.w*field*(print<0.?min(.48,1.8*luma):1.);
+      }
+    }
+  }
   // Break up 8-bit gradient bands without introducing motion in a still sky.
   c+=(dither-.5)/255.;
   o=vec4(c,1.);
@@ -13502,6 +13555,7 @@ const PR = {
   rigging: program(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
   whaleBreath: program(VS_BREATH, FS_BREATH, 'whale exhalation'),
   sleeper: program(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
+  retina: program(VS_FS, FS_RETINA, 'retinal adaptation'),
   deepOne: program(VS_VEIL, FS_DAGON, 'reef apparition'),
   undersea: program(VS_FS, FS_UNDERSEA, 'water column'),
   plankton: program(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
@@ -17754,6 +17808,7 @@ function step(dt, presentDt=dt) {
   Cam.update(dt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
   if (!presentDt) return;
+  ElderGaze.update(presentDt,W);
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
@@ -17930,6 +17985,109 @@ function showDockModels() {
 function elderWeather(w) {
   return Math.max(smooth(.26,.50,w.fogA),smooth(.40,.86,w.rain),smooth(.46,.87,w.storm));
 }
+function elderRangeFade(scale,dist) {
+  return smooth(.90*scale,2.08*scale,dist)*(1-smooth(2700,4500,dist));
+}
+// Skin landmarks in the same local frame as the raymarched brow, shoulder and back.
+const sleeperFixations=[[-.49,.68,.27],[-.10,.64,.24],[-.35,.42,.29]];
+const dagonFixations=[[-.48,.61,.19],[.14,.48,.28],[.67,.49,.17]];
+const ElderGaze={
+  reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'), level:0, time:0,
+  site:null, samples:[], visible:null, pressure:0, steady:0, dir:[0,0,1],
+  focus:[.5,.5], field:[.5,.5,.3,.25], lastField:[.5,.5,.3,.25],
+  query:null, pending:null, testedAt:-Infinity, capturedAt:-Infinity, aspect:0,
+  update(dt,w){
+    this.time+=dt;
+    const prior=this.site;
+    this.site=null; this.pressure=0;
+    const weather=elderWeather(w), m=Cam.vp, eye=Cam.pos, aspect=RT.w/RT.h;
+    if(underway && !TempleView.active && !document.hidden && weather>.005){
+      for(const site of elderBanks){
+        const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, k=site.scale;
+        const dist=Math.hypot(x-eye[0],z-eye[2]);
+        const presence=weather*elderRangeFade(k,dist)*(1-.75*smooth(760,2700,dist))
+                       *(site.sleeper?1-.32*Sky.fogReach:.90);
+        if(presence<.018 || presence<=this.pressure) continue;
+        let weight=0, sx=0, sy=0, depth=0, best=0;
+        const samples=[];
+        for(const [a,b,c] of (site.sleeper ? sleeperFixations : dagonFixations)){
+          const p=[x+k*(site.cos*a+site.sin*c),k*b,z+k*(site.cos*c-site.sin*a)];
+          const y=p[1]-dist*dist*7.848e-8;
+          const cw=m[3]*p[0]+m[7]*y+m[11]*p[2]+m[15];
+          if(cw<=0) continue;
+          const u=(m[0]*p[0]+m[4]*y+m[8]*p[2]+m[12])/cw;
+          const v=(m[1]*p[0]+m[5]*y+m[9]*p[2]+m[13])/cw;
+          const notice=1-smooth(.52,1.,Math.max(Math.abs(u),Math.abs(v)));
+          if(notice<=.01) continue;
+          samples.push(p); weight+=notice; sx+=notice*u; sy+=notice*v; depth+=notice*cw;
+          best=Math.max(best,notice);
+        }
+        if(presence*best<=this.pressure) continue;
+        this.site=site; this.pressure=presence*best; this.samples=samples;
+        const radius=.5*k*weight/(depth*Math.tan(Cam.fov*.5));
+        this.field=[.5+.5*sx/weight,.5+.5*sy/weight,
+          clamp(radius*(site.sleeper ? .83 : 1.18)/aspect,.04,.53),clamp(radius*.51,.035,.43)];
+      }
+    }
+    if(this.site && document.querySelector('dialog[open]')) this.site=null;
+    if(this.site!==prior) this.visible=null;
+    const seen=this.site && this.visible===this.site;
+    const target=seen?this.pressure:0;
+    this.level+=(target-this.level)*-Math.expm1(-dt/(target>this.level?3.2:2.25));
+    if(!target && this.level<.003) this.level=0;
+    const follow=-Math.expm1(-dt/(seen ? .30 : 1.25));
+    for(let i=0;i<2;i++) this.focus[i]+=((seen?this.field[i]:.5)-this.focus[i])*follow;
+    const still=dot3(this.dir,Cam.dir)>Math.cos(.23*dt);
+    this.steady=seen && still && this.site===prior?this.steady+dt:0;
+    this.dir=Cam.dir;
+    if(!this.level || this.reducedMotion.matches || TempleView.active || Math.abs(aspect-this.aspect)>.05*this.aspect)
+      this.capturedAt=-Infinity;
+  },
+  testDepth(){
+    // The main opaque pass already contains islands, the sea, hull and sails.
+    // Poll a previous query without waiting for the GPU or reading pixels back.
+    if(this.pending && gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)){
+      if(this.pending===this.site) this.visible=gl.getQueryParameter(this.query,gl.QUERY_RESULT)?this.site:null;
+      this.pending=null;
+    }
+    if(!this.site || this.pending || this.time-this.testedAt<.16) return;
+    this.testedAt=this.time; this.pending=this.site;
+    this.query ||= gl.createQuery();
+    const p=PR.glow;
+    gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
+    setU(p,'uVP',Cam.vp); setU(p,'uEye',Cam.pos); setU(p,'uBeam',[0,0,0]);
+    setU(p,'uSize',clamp(RT.h*.008,2,9));
+    gl.colorMask(false,false,false,false);
+    gl.beginQuery(gl.ANY_SAMPLES_PASSED,this.query);
+    for(const point of this.samples){setU(p,'uP',point); gl.drawArrays(gl.POINTS,0,1);}
+    gl.endQuery(gl.ANY_SAMPLES_PASSED); gl.colorMask(true,true,true,true);
+  },
+  remember(){
+    if(this.reducedMotion.matches || this.steady<.5 || this.level<.28 || this.pressure<.34
+        || this.time-this.capturedAt<.38) return;
+    if(!this.texture){
+      this.texture=makeTex(192,128,false); this.framebuffer=makeFBO(this.texture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer); gl.viewport(0,0,192,128);
+    gl.useProgram(PR.retina.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,RT.sceneTex);
+    gl.uniform1i(PR.retina.u.uScene,0); drawFS();
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.bindTexture(gl.TEXTURE_2D,this.texture); gl.generateMipmap(gl.TEXTURE_2D);
+    this.lastField=this.field.slice(); this.lastDir=Cam.dir; this.aspect=RT.w/RT.h;
+    this.capturedAt=this.time;
+  },
+  bind(p){
+    const moving=!this.reducedMotion.matches, age=this.time-this.capturedAt;
+    const echo=moving && age<7?this.level*(1-smooth(2.2,7,age))
+      *smooth(.004,.13,1-dot3(this.lastDir,Cam.dir)):0;
+    const phase=this.time;
+    const breath=moving ? .49+.30*Math.sin(phase*1.42+.67*Math.sin(phase*.48))+.16*Math.sin(phase*2.18+.8) : .45;
+    setU(p,'uGaze',[this.level,breath,moving?1:0,echo]);
+    setU(p,'uFixation',this.focus); setU(p,'uRetinalField',this.lastField);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.texture || RT.sceneTex); gl.uniform1i(p.u.uRetina,3);
+  }
+};
 function drawVeils(vp, eye, mirrored, weather) {
   if (weather < .005) return;
   const w=Weather.cur;
@@ -17937,7 +18095,7 @@ function drawVeils(vp, eye, mirrored, weather) {
     const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, scale=site.scale;
     const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
     // On entering the bank the outline dissolves before a hull could reach it.
-    const fade=smooth(.90*scale,2.08*scale,dist)*(1-smooth(2700,4500,dist));
+    const fade=elderRangeFade(scale,dist);
     if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) continue;
     const co=site.cos, si=site.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
     gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
@@ -18255,6 +18413,7 @@ function render() {
   gl.depthMask(false);
   P = PR.sky; gl.useProgram(P.p); common(P);
   setU(P, 'uInvVP', Cam.invVProt); setU(P, 'uCamPos', [0,0,0]); drawFS();
+  ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   const beacon = S.lanternOn;
   drawFilteredRigging(W,lightVP,lanternPos);
@@ -18337,6 +18496,7 @@ function finishScene(W,sceneResolved=false) {
     gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0),gl.NEAREST);
   }
   gl.disable(gl.DEPTH_TEST);
+  ElderGaze.remember();
   const B = RT.bl;
   gl.bindFramebuffer(gl.FRAMEBUFFER, B[0].f); gl.viewport(0, 0, B[0].w, B[0].h);
   P = PR.bright; gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex); gl.uniform1i(P.u.uTex, 0); setU(P, 'uTh', 1.1 / Sky.expo); drawFS();
@@ -18349,6 +18509,7 @@ function finishScene(W,sceneResolved=false) {
   P = PR.comp; gl.useProgram(P.p);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex); gl.uniform1i(P.u.uScene, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B[0].t); gl.uniform1i(P.u.uBloom, 1);
+  ElderGaze.bind(P);
   setU(P,'uAir',air);
   gl.uniform1i(P.u.uDepth,2); gl.uniform1i(P.u.uSkyReflection,4);
   if(air>0){
