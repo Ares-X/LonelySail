@@ -12,14 +12,15 @@ async function office(page) {
   await page.locator('[data-office=freight]').click();
 }
 async function loadCargo(page,kind) {
-  const name=kind==='mail'?'港口急信':'灯塔透镜';
-  await page.locator('.port-row').filter({hasText:name}).getByRole('button',{name:'装货接单'}).click();
+  const accept=page.locator('[data-office-key=accept-'+kind+']');
+  if (!await accept.isVisible()) await page.locator('.freight-counter summary').click();
+  await accept.click();
   await page.waitForFunction(k=>Ledger.state.freight.cargo?.kind===k,kind);
 }
 async function sail(page,destination) {
   if (destination==='home') await page.getByRole('button',{name:'循标出港'}).click();
   else {
-    await page.keyboard.press('Escape');
+    if (await page.locator('#port-office').evaluate(el=>el.open)) await page.keyboard.press('Escape');
     await page.locator('#chart-open').click();
     await page.locator('#passage-start').click();
   }
@@ -55,6 +56,7 @@ async function pierView(page) {
 }
 async function merchantTrips(page,other,opening) {
   const buy=page.locator('[data-office-key=buy-glass]');
+  if (!await buy.isVisible()) await page.locator('.freight-counter summary').click();
   assert.ok(await page.locator('#trade-size option[value=large]').isDisabled());
   const stale=await other.evaluate(()=>Freight.start('trade',{size:'large',insured:false,origin:'home'}).then(()=>false,()=>true));
   assert.ok(stale,'未满三期不能买整舱');
@@ -88,6 +90,7 @@ async function merchantTrips(page,other,opening) {
   assert.equal(await page.evaluate(()=>Ledger.state.coins),opening+first.profit);
   assert.ok(first.profit>96,'安全自营航次比免费玻璃委托多获利');
 
+  if (!await buy.isVisible()) await page.locator('.freight-counter summary').click();
   await page.locator('#trade-size').selectOption('large');
   await page.locator('[data-office-key=trade-insure]').click();
   assert.match(await buy.innerText(),/202/);
@@ -138,7 +141,7 @@ async function main() {
     }
     await office(page);
     await loadCargo(page,'glass');
-    assert.ok(await page.getByRole('button',{name:'交货收款'}).isDisabled());
+    assert.ok(await page.locator('#quay-deliver').isHidden(),'刚出港不能把透镜交给对岸');
     await other.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='glass');
     await other.evaluate(()=>{
       Weather.init(OVR.find(p=>p.name==='晴朗'));
@@ -150,9 +153,24 @@ async function main() {
     assert.ok(await other.getByRole('button',{name:'交货收款'}).isDisabled());
     const id=await page.evaluate(()=>Ledger.state.freight.cargo.id);
     await sail(page,'cape');
-    await office(page);
+    await page.evaluate(()=>GAME.warm(.7));
+    await page.locator('#quay-deliver').waitFor();
+    assert.match(await page.locator('#quay-deliver').innerText(),/递上透镜/);
+    assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
     const lens=await page.evaluate(()=>({...Freight.current(),fee:Freight.payment(Freight.current())}));
-    await page.getByRole('button',{name:'交货收款'}).click();
+    await page.keyboard.press('j');
+    await page.locator('#quay-reply').waitFor();
+    assert.match(await page.locator('#quay-reply').innerText(),/阿岚.*试两下灯/);
+    assert.ok(await page.locator('#quay-deliver').isHidden(),'交出的货不能再交');
+    const signal=await page.evaluate(()=>{
+      const readings=[];
+      for (const time of [.3,1.4,2.3,4.2]) {
+        while (S.simT<Freight.litAt+time) GAME.step(1/30,0);
+        readings.push(Freight.lampSignal()>.5);
+      }
+      return readings;
+    });
+    assert.deepEqual(signal,[true,false,true,false],'守灯人的试灯有两次独立的明灭');
     await page.waitForFunction(()=>Ledger.state.freight.completed===1);
     assert.ok(await page.evaluate(()=>Ledger.state.freight.lensInstalled));
     await other.waitForFunction(()=>Ledger.state.freight.cargo===null);
@@ -165,6 +183,7 @@ async function main() {
     }
     const rejected=await other.evaluate(async id=>{try {await Freight.deliver(id);return false;} catch {return true;}},id);
     assert.ok(rejected,'已结清的运单不会重复入账');
+    await office(page);
     await loadCargo(page,'mail');
     await sail(page,'home');
     await office(page);
