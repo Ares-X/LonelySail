@@ -3401,6 +3401,7 @@ void main(){
   vec3 light=vec3(0);
   // The sample lattice stays fixed when a ray grazes a wave or leaves the layer.
   // Rescaling all samples to the hit distance would imprint bands across the horizon.
+  float innerReef=1.-smoothstep(735.,846.,length(uEye.xz-uFogBank.xy));
   for(int i=0;i<28;i++){
     // Keep the first 16 stations, including the foreground spray. The broad
     // offshore banks can be integrated over pairs of the original intervals.
@@ -3466,8 +3467,12 @@ void main(){
     // the distant tower remains visible through gaps in the moving bank.
     density*=mix(1.,mix(.085,.48,smoothstep(18.,115.,t)),uCoastalFog.y)*smoothstep(-4.,1.,z+uSea*.42);
     vec2 coast=local.xz-uFogBank.xy;
-    // Leave spray off the nearest crests in front of the offshore fog rolls.
-    float bank=uFogBank.z*(1.-smoothstep(620.,1100.,length(coast)))*smoothstep(25.,135.,t);
+    // In the lee of the inner reef only breaking crests contribute foreground
+    // spray. A uniform dense layer at eye height would hide the veiled anatomy.
+    float foreground=smoothstep(25.,135.,t);
+    float spume=smoothstep(.30,.77,vapour)*(1.-smoothstep(1.4,5.8,z));
+    float bank=uFogBank.z*(1.-smoothstep(620.,1100.,length(coast)))
+        *mix(foreground,1.-.48*(1.-foreground)*spume,innerReef);
     float seam=0., wisp=0., coastLight=0.;
     if(bank>.001){
       // Oblique advected sheets rise in the lee of this bank. Restrict their
