@@ -11536,7 +11536,9 @@ function drawDockedShip(ship, framebuffer, width, height) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer); gl.viewport(0, 0, width, height);
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const proj = M4.ident();
-  proj[0] = 2 * height / (width * span); proj[5] = -2 / span; proj[10] = -.04; proj[14] = -1; // top scanline first when read back
+  // Leave room for yards and mastheads before fitting the finished silhouette into its card.
+  const viewHeight=span*1.32;
+  proj[0] = 2 * height / (width * viewHeight); proj[5] = -2 / viewHeight; proj[10] = -.04; proj[14] = -1; // top scanline first when read back
   const P = PR.boat;
   gl.useProgram(P.p);
   setU(P, 'uVP', M4.mul(proj, M4.lookAt(eye, target, [0, 1, 0])));
@@ -11560,7 +11562,10 @@ function showDockModels() {
   const cards = [...panel.querySelectorAll('canvas:not([data-drawn])')];
   if (!cards.length || dockRendering) return;
   dockRendering = true;
-  const {width, height} = cards[0];
+  const width=cards[0].width*2, height=cards[0].height*2;
+  const plate=document.createElement('canvas');
+  plate.width=width; plate.height=height;
+  const plateCtx=plate.getContext('2d'), pixels=plateCtx.createImageData(width,height);
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   function attach(format, attachment) {
@@ -11581,11 +11586,25 @@ function showDockModels() {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       } else if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) {
-        const ctx = card.getContext('2d'), pixels = ctx.createImageData(width, height);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.data.buffer));
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-        ctx.putImageData(pixels, 0, 0); card.dataset.drawn = ''; cards.shift();
+        plateCtx.putImageData(pixels,0,0);
+        let left=width, right=-1, top=height, bottom=-1;
+        for(let y=0;y<height;y++) {
+          for(let x=0;x<width;x++) {
+            if(pixels.data[(y*width+x)*4+3]===0) continue;
+            left=Math.min(left,x); right=Math.max(right,x); top=Math.min(top,y); bottom=y;
+          }
+        }
+        if(right>=left) {
+          const cropW=right-left+1, cropH=bottom-top+1;
+          const scale=Math.min(card.width*.89/cropW,card.height*.86/cropH);
+          const w=cropW*scale, h=cropH*scale, ctx=card.getContext('2d');
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(plate,left,top,cropW,cropH,(card.width-w)/2,(card.height-h)/2,w,h);
+        }
+        card.dataset.drawn = ''; cards.shift();
         gl.deleteSync(fence); fence = null;
       }
       requestAnimationFrame(next); return;
