@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>风浪与云雨 · 孤帆</title>
+<style>
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:#101a1d;color:#f3ead8;font:16px/1.5 "PingFang SC",system-ui,sans-serif}
+main{max-width:1380px;margin:auto;padding:clamp(16px,3.8vw,54px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:1em;border-bottom:1px solid #48605f}
+h1{font:540 clamp(32px,4.6vw,58px)/1.25 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.08em;margin:0 0 .16em}
+header a{color:#ebc799;text-underline-offset:.28em;white-space:nowrap}
+nav{display:flex;flex-wrap:wrap;gap:.48em;margin:1em 0}
+button{font:inherit;color:#dce5e0;border:1px solid #526765;background:#172429;border-radius:3px;padding:.3em .86em;cursor:pointer}
+button[aria-pressed=true]{background:#cdd8cb;color:#18302f;border-color:#cdd8cb}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #f3ca9c;outline-offset:4px}
+figure{margin:0}
+#view{position:relative;aspect-ratio:16/9;background:#182b30;overflow:hidden;--split:50%}
+#view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#old{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#edge{position:absolute;top:0;bottom:0;left:var(--split);height:100%;border-left:2px solid #f7f0e0;box-shadow:0 0 5px #3337;pointer-events:none}
+#view span{position:absolute;top:.6rem;padding:.22em .58em;color:white;background:#061115b8;font-size:.85rem}
+#view .left{left:.6rem} #view .right{right:.6rem}
+input{display:block;width:100%;margin:.75em 0;accent-color:#bdd2c9;cursor:ew-resize}
+figcaption{color:#c2d0cd}
+@media(max-width:540px){main{padding:15px}nav{gap:.35rem}button{padding:.3em .55em}figcaption{font-size:.93rem}}
+</style>
+</head>
+<body><main>
+<header><h1>风浪与云雨</h1><a id="sail" href="../../lone_sail_v2.html?scene=04">驾驶这片海 ↗</a></header>
+<nav aria-label="对照海况">
+<button type="button" data-id="04" aria-pressed="true">暴雨</button>
+<button type="button" data-id="03" aria-pressed="false">阴天</button>
+<button type="button" data-id="01" aria-pressed="false">晴海</button>
+<button type="button" data-id="10" aria-pressed="false">阵雨边缘</button>
+<button type="button" data-id="rose-swell" aria-pressed="false">晚霞海</button>
+</nav>
+<figure>
+<div id="view"><img id="fresh" src="04-after.jpg" alt="新版暴雨实机"><img id="old" src="04-before.jpg" alt="原版暴雨实机"><i id="edge"></i><span class="left">调整前</span><span class="right">调整后</span></div>
+<input id="split" type="range" min="0" max="100" value="50" aria-label="两版分界，向左查看调整后，向右查看调整前">
+<figcaption>拖动滑杆比较同一航线、机位和时刻。选择「驾驶这片海」进入游戏。</figcaption>
+</figure></main>
+<script>
+const view=document.querySelector('#view'),split=document.querySelector('#split');
+split.addEventListener('input',()=>view.style.setProperty('--split',split.value+'%'));
+document.querySelector('nav').addEventListener('click',event=>{
+  const button=event.target.closest('button'); if(!button)return;
+  for(const option of document.querySelectorAll('nav button'))option.setAttribute('aria-pressed',String(option===button));
+  const id=button.dataset.id,name=button.textContent;
+  for(const [element,version,label] of [['fresh','after','新版'],['old','before','原版']]){
+    const image=document.getElementById(element);image.src=id+'-'+version+'.jpg';image.alt=label+name+'实机';
+  }
+  document.querySelector('#sail').href='../../lone_sail_v2.html?scene='+id;
+});
+</script></body></html>
