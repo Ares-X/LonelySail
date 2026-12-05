@@ -97,6 +97,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fleet-ship[aria-pressed=true]{border-color:#d3b27a}
 .fleet-ship[aria-pressed=true]:after{content:"驾驶中";position:absolute;right:9px;top:9px;color:#f3d59b;font:10px var(--sans);letter-spacing:.1em}
 .fleet-ship canvas{display:block;width:100%;height:100%;object-fit:contain}
+.fleet-ship:last-child:nth-child(odd){grid-column:1/-1;grid-template-columns:minmax(105px,35%) 1fr;grid-template-rows:auto auto;column-gap:12px;text-align:left;align-items:end}
+.fleet-ship:last-child:nth-child(odd) canvas{grid-row:1/3;height:104px}
+.fleet-ship:last-child:nth-child(odd) .ship-note{align-self:start}
 .ship-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:9px;font:500 22px var(--serif);letter-spacing:.10em}
 .ship-type{font:12px var(--sans);color:#dec69c;letter-spacing:.04em}
 .ship-note{margin-top:5px;font:12px/1.55 var(--sans);color:#cedcd4}
@@ -4203,17 +4206,60 @@ function addRudderBlade(mesh, outline, thickness, color) {
 
 function addPennant(mesh, z, top, length, height, color, notch) {
   // Both edges reach the tip; the midline is shortened for a swallowtail.
+  const painted = typeof color === 'function';
+  const columns = painted ? 48 : 12, rows = painted ? 32 : 2;
   const point = (station, hem) => {
-    const t = station / 12 * (1 - notch * (1 - Math.abs(hem * 2 - 1)));
-    return {pos: [0, top - height * hem, z - length * t], cloth: [t, length, hem]};
+    const t = station / columns * (1 - notch * (1 - Math.abs(hem * 2 - 1)));
+    return {pos: [0, top - height * hem, z - length * t], cloth: [t, length, hem], ink: painted ? color(t, hem) : color};
   };
-  for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) {
-    const a = point(i, j/2), b = point(i+1, j/2);
-    const c = point(i+1, (j+1)/2), d = point(i, (j+1)/2);
-    mesh.tri(a.pos,b.pos,c.pos,color,14,[a.cloth,b.cloth,c.cloth]);
-    mesh.tri(a.pos,c.pos,d.pos,color,14,[a.cloth,c.cloth,d.cloth]);
+  for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
+    const a = point(i, j/rows), b = point(i+1, j/rows);
+    const c = point(i+1, (j+1)/rows), d = point(i, (j+1)/rows);
+    mesh.tri(a.pos,b.pos,c.pos,[a.ink,b.ink,c.ink],14,[a.cloth,b.cloth,c.cloth]);
+    mesh.tri(a.pos,c.pos,d.pos,[a.ink,c.ink,d.ink],14,[a.cloth,c.cloth,d.cloth]);
   }
 }
+function buildShipsWheel(oak, brass) {
+  const wheel = new MeshBuilder();
+  const rim = [], finish = [];
+  for (let i = 0; i <= 64; i++) {
+    const a = TAU * i / 64, profile = [], colors = [];
+    for (let j = 0; j <= 10; j++) {
+      const b = TAU*j/10, r = .47+.045*Math.cos(b);
+      profile.push([Math.sin(a)*r, Math.cos(a)*r, .048*Math.sin(b)]);
+      colors.push(oak);
+    }
+    rim.push(profile); finish.push(colors);
+  }
+  wheel.grid(rim,finish,15,false);
+  const grip = (angle,r) => [Math.sin(angle)*r,Math.cos(angle)*r,0];
+  const turns = [[.065,.035],[.31,.025],[.42,.043],[.51,.035],[.54,.027],[.59,.045],[.63,.044],[.655,.030],[.662,.014]];
+  for (let i = 0; i < 8; i++) {
+    const a = TAU*i/8;
+    for (let j = 1; j < turns.length; j++) {
+      const [r0,w0] = turns[j-1], [r1,w1] = turns[j];
+      const band = i === 0 && j >= 6;
+      wheel.cyl(grip(a,r0),grip(a,r1),w0,w1,12,band ? brass : oak,band ? 2 : 15,j===turns.length-1);
+    }
+  }
+  wheel.cyl([0,0,-.071],[0,0,.072],.122,.122,24,brass,2,true);
+  wheel.cyl([0,0,-.096],[0,0,-.071],.093,.122,24,brass,2,true);
+  return wheel.build();
+}
+
+function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
+  // The capstan's bars cross above its bell, leaving room to walk around it.
+  B.cyl([0, capstanY, capstanZ], [0, capstanY + .11, capstanZ], .37, .31, 12, tar, 2);
+  B.cyl([0, capstanY + .10, capstanZ], [0, capstanY + .66, capstanZ], .30, .19, 12, oak,15);
+  B.cyl([0, capstanY + .64, capstanZ], [0, capstanY + .76, capstanZ], .285, .27, 12, brass, 2);
+  for (let i = 0; i < 12; i++) {
+    const rim = k => [.27 * Math.cos(k * TAU / 12), capstanY + .76, capstanZ + .27 * Math.sin(k * TAU / 12)];
+    B.tri([0, capstanY + .78, capstanZ], rim(i + 1), rim(i), oak,15);
+  }
+  for (const dx of [-1, 1]) B.cyl([-.57, capstanY + .70, capstanZ - .46 * dx],
+    [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
+}
+
 function buildCorsair(ship) {
   const B = new MeshBuilder(), sails = [];
   const oak = [.156, .101, .066], tar = [.046, .040, .033], brass = [.32, .235, .135];
@@ -4338,49 +4384,16 @@ function buildCorsair(ship) {
   B.cyl([lx, ly + .15, lz], [lx, ly + .29, lz], .21, .025, 8, brass, 2);
 
   // The wheel stands on the raised quarterdeck. A brass-bound king spoke marks amidships.
-  const wheelHub = [0, cabinTop + .94, -4.13], wheel = new MeshBuilder();
+  const wheelHub = [0, cabinTop + .94, -4.13];
   B.box(-.15, cabinTop + .10, -4.06, .15, wheelHub[1] + .12, -3.87, oak,15);
   B.cyl(wheelHub, [0, wheelHub[1], -3.90], .10, .10, 10, brass, 2);
-  const rim = [], finish = [];
-  for (let i = 0; i <= 64; i++) {
-    const a = TAU * i / 64, profile = [], colors = [];
-    for (let j = 0; j <= 10; j++) {
-      const b = TAU*j/10, r = .47+.045*Math.cos(b);
-      profile.push([Math.sin(a)*r, Math.cos(a)*r, .048*Math.sin(b)]);
-      colors.push(oak);
-    }
-    rim.push(profile); finish.push(colors);
-  }
-  wheel.grid(rim,finish,15,false);
-  const grip = (angle,r) => [Math.sin(angle)*r,Math.cos(angle)*r,0];
-  const turns = [[.065,.035],[.31,.025],[.42,.043],[.51,.035],[.54,.027],[.59,.045],[.63,.044],[.655,.030],[.662,.014]];
-  for (let i = 0; i < 8; i++) {
-    const a = TAU*i/8;
-    for (let j = 1; j < turns.length; j++) {
-      const [r0,w0] = turns[j-1], [r1,w1] = turns[j];
-      const band = i === 0 && j >= 6;
-      wheel.cyl(grip(a,r0),grip(a,r1),w0,w1,12,band ? brass : oak,band ? 2 : 15,j===turns.length-1);
-    }
-  }
-  wheel.cyl([0,0,-.071],[0,0,.072],.122,.122,24,brass,2,true);
-  wheel.cyl([0,0,-.096],[0,0,-.071],.093,.122,24,brass,2,true);
   const rudder = new MeshBuilder(), rudderPivot = [0, deck(aftZ) - .35, aftZ - .17];
   addRudderBlade(rudder, [[.53, .045], [.45, -.32], [-.28, -.69], [-1.35, -.60], [-1.43, -.18], [-.61, .045]], .145, oak);
   for (const y of [-.24, .27]) {
     B.cyl([0, rudderPivot[1] + y, aftZ + .035], [0, rudderPivot[1] + y, rudderPivot[2]], .093, .08, 8, tar, 2);
     rudder.box(-.082, y - .043, -.35, .082, y + .043, .012, tar, 2);
   }
-  // The capstan's bars cross above its bell, leaving room to walk around it.
-  const capstanZ = -.05, capstanY = deck(capstanZ);
-  B.cyl([0, capstanY, capstanZ], [0, capstanY + .11, capstanZ], .37, .31, 12, tar, 2);
-  B.cyl([0, capstanY + .10, capstanZ], [0, capstanY + .66, capstanZ], .30, .19, 12, oak,15);
-  B.cyl([0, capstanY + .64, capstanZ], [0, capstanY + .76, capstanZ], .285, .27, 12, brass, 2);
-  for (let i = 0; i < 12; i++) {
-    const rim = k => [.27 * Math.cos(k * TAU / 12), capstanY + .76, capstanZ + .27 * Math.sin(k * TAU / 12)];
-    B.tri([0, capstanY + .78, capstanZ], rim(i + 1), rim(i), oak,15);
-  }
-  for (const dx of [-1, 1]) B.cyl([-.57, capstanY + .70, capstanZ - .46 * dx],
-    [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
+  addCapstan(B, -.05, deck(-.05), oak, tar, brass);
 
   const masts = [{z:-2.51, h:9.34, lowerY:7.22, w:2.67}, {z:1.57, h:11.70, lowerY:6.61, w:3.32}];
   for (const [index, m] of masts.entries()) {
@@ -4483,9 +4496,702 @@ function buildCorsair(ship) {
   sails.push({mesh:J.build(),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
   return {hull: B.build(), sails, lantern, eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
-    {mesh: wheel.build(), pivot: wheelHub, axis: 'wheel', gain: -3.2},
+    {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
+}
+
+function addPearlGallery(B, ship, top) {
+  const oak = [.049,.043,.038], pitch = [.024,.024,.023], carving = [.095,.079,.062];
+  const rubbed = [.162,.154,.134], iron = [.042,.048,.047], deck = [.174,.143,.108];
+  const wood = vesselMaterial.planking, endwood = vesselMaterial.transom;
+  // The quarter galleries project beyond the stern timbers, then turn inwards
+  // around the two companion ladders at the forward end of the quarterdeck.
+  const stations = [[-12.68,2.16],[-12.03,2.87],[-9.84,3.04],[-8.92,2.78],[-8.40,1.74],[-6.64,1.74]];
+  const outline = [
+    ...stations.slice().reverse().map(([z,x])=>[-x,z]),
+    ...stations.map(([z,x])=>[x,z])
+  ];
+  const normal = (a,b) => {
+    const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+    return [dz/length,-dx/length];
+  };
+  const miters=outline.map((p,i)=>{
+    const before=normal(outline[(i+outline.length-1)%outline.length],p);
+    const after=normal(p,outline[(i+1)%outline.length]);
+    const k=1/(1+before[0]*after[0]+before[1]*after[1]);
+    return [(before[0]+after[0])*k,(before[1]+after[1])*k];
+  });
+  // Each moulding follows the same mitred footprint around the transom,
+  // the angled corner lights and the returning windows in the ship's sides.
+  const faces=outline.map((p,i)=>{
+    const j=(i+1)%outline.length, q=outline[j], length=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    return {length, at:(s,y,relief=0)=>{
+      const f=s/length, d=relief-.102*(top-y);
+      return [lerp(p[0],q[0],f)+lerp(miters[i][0],miters[j][0],f)*d,
+              y,lerp(p[1],q[1],f)+lerp(miters[i][1],miters[j][1],f)*d];
+    }};
+  });
+  function bead(at, path, radius, color, material=15) {
+    for(let i=1;i<path.length;i++) {
+      B.cyl(at(...path[i-1]),at(...path[i]),radius,radius,5,color,material);
+    }
+  }
+  function windowBay(at, s, half, sill, spring, crown, tint, heavy) {
+    // A recessed sash, arched head and carved jamb form a continuous reveal.
+    const arch=(w,foot,shoulder,peak)=>{
+      const v=[[s-w,foot],[s+w,foot]];
+      for(let i=0;i<=8;i++) {
+        const a=i*Math.PI/8;
+        v.push([s+w*Math.cos(a),shoulder+(peak-shoulder)*Math.sin(a)]);
+      }
+      return v;
+    };
+    const inner=arch(half,sill,spring,crown), rim=heavy?.074:.047;
+    const outer=arch(half+rim,sill-rim,spring,crown+rim);
+    const mat=vesselMaterial.cabinPane, center=at(s,(sill+crown)*.5,-.049);
+    for(let i=0;i<inner.length;i++) {
+      const j=(i+1)%inner.length, a=inner[i], b=inner[j];
+      B.tri(center,at(...b,-.049),at(...a,-.049),tint,mat);
+      B.quad(at(...a,-.051),at(...b,-.051),at(...b,.052),at(...a,.052),oak,15);
+      B.quad(at(...a,.052),at(...b,.052),at(...outer[j],.052),at(...outer[i],.052),
+        i>=3?carving:oak,15);
+      B.quad(at(...outer[i],.052),at(...outer[j],.052),at(...outer[j],-.084),at(...outer[i],-.084),pitch,15);
+    }
+    const rail=(x0,y0,x1,y1,r)=>B.cyl(at(x0,y0,-.012),at(x1,y1,-.012),r,r,5,iron,2);
+    rail(s,sill,s,crown,.018);
+    rail(s-half,spring,s+half,spring,.021);
+    if(heavy) rail(s-half,sill+.30,s+half,sill+.30,.019);
+  }
+  for(let i=0;i<faces.length;i++) {
+    const {length,at}=faces[i], rear=i===5, corner=i===4||i===6;
+    const quarter=i===3||i===7, bank=rear||corner||quarter;
+    const bottom=fleetDeck(ship,outline[i][1])-.085, end=fleetDeck(ship,outline[(i+1)%outline.length][1])-.085;
+    const siding=rear?endwood:wood;
+    B.quad(at(0,bottom,-.085),at(length,end,-.085),at(length,top,-.085),at(0,top,-.085),oak,siding);
+    const bands=bank?
+      [[2.01,2.10,.155],[2.67,2.75,.16],[2.76,2.85,.085],[4.16,4.24,.15],[4.24,4.43,.19]]:
+      [[2.68,2.76,.082],[4.24,4.43,i===11?.06:.14]];
+    for(const [lo,hi,d] of bands) {
+      B.quad(at(0,lo,-.085),at(length,lo,-.085),at(length,lo,d*.70),at(0,lo,d*.70),pitch,siding);
+      B.quad(at(0,lo,d*.70),at(length,lo,d*.70),at(length,hi-.035,d),at(0,hi-.035,d),carving,siding);
+      B.quad(at(0,hi-.035,d),at(length,hi-.035,d),at(length,hi,d*.80),at(0,hi,d*.80),rubbed,siding);
+      B.quad(at(0,hi,d*.80),at(length,hi,d*.80),at(length,hi,-.086),at(0,hi,-.086),oak,siding);
+    }
+    if(!bank) continue;
+    const count=rear?5:(corner?1:3);
+    for(let b=0;b<count;b++) {
+      const s=(b+.5)*length/count, mid=1-Math.abs((b+.5)/count*2-1);
+      const w=Math.min(.324,length/count*.36), crown=3.97+.137*mid;
+      const light=.80+.14*Math.cos((i+b)*2.55);
+      windowBay(at,s,w,2.91,crown-.236,crown,scale3([.54,.373,.173],light),true);
+      windowBay(at,s,w*.87,2.19,2.48,2.55+.046*mid,scale3([.41,.293,.135],light),false);
+      // Timber corbels spring from the shell and flare out under the glazing.
+      if(rear||corner||b===1) {
+        const h=rear?1.03:1.53;
+        const d=rear?.207:.17, x=s-.026;
+        bead(at,[[x,h,-d],[x,1.73,-.1],[x,1.90,.024],[x,2.01,.128]],.074,carving);
+      }
+    }
+    for(let b=0;b<=count;b++) {
+      if(b===0&&i>3) continue;
+      const s=length*b/count;
+      B.cyl(at(s,2.76,.018),at(s,4.20,.029),.070,.091,6,carving,15);
+      B.cyl(at(s,3.87,.03),at(s,4.08,.04),.085,.117,6,oak,15);
+    }
+  }
+
+  // The dark counter cap bridges the rake of the gallery and the square
+  // transom. Its thicker aft lip meets the hull above the rudder straps.
+  const stern=-ship.length/2;
+  for(let i=0;i<16;i++) {
+    const u=i/8-1, v=(i+1)/8-1;
+    const cap=(s,z,h)=>[s*fleetHalfBeam(ship,z),fleetDeck(ship,z)+h,z];
+    B.quad(cap(u,stern,.086),cap(u,-12.01,.021),cap(v,-12.01,.021),cap(v,stern,.086),
+      scale3(oak,.83+.13*Math.cos(i*2.3)),endwood);
+    B.quad(cap(v,stern,.004),cap(u,stern,.004),cap(u,stern,.086),cap(v,stern,.086),carving,endwood);
+    B.quad(cap(u,stern,.089),cap(u,stern+.072,.086),cap(v,stern+.072,.086),cap(v,stern,.089),carving,endwood);
+  }
+
+  // Quarterdeck boards meet the projecting galleries at the actual deck edge.
+  for(let i=0;i<stations.length-1;i++) {
+    const [za,wa]=stations[i], [zb,wb]=stations[i+1];
+    B.quad([-wa,top-.030,za],[-wb,top-.030,zb],[wb,top-.030,zb],[wa,top-.030,za],pitch,5);
+    for(let k=-11;k<11;k++) {
+      const a=k*.28+.005, b=(k+1)*.28-.005;
+      if(a>=Math.max(wa,wb)||b<=-Math.max(wa,wb)) continue;
+      const strip=(z,w)=>[clamp(a,-w,w),clamp(b,-w,w)].map(x=>[x,top,z]);
+      // Intersect a plank edge with the tapered waterway before clipping its
+      // ends. This keeps the two triangular ends from stretching sideways.
+      const cuts=[za,zb];
+      if(wa!==wb) for(const edge of [Math.abs(a),Math.abs(b)]) {
+        const f=(edge-wa)/(wb-wa);
+        if(f>0&&f<1) cuts.push(lerp(za,zb,f));
+      }
+      cuts.sort((x,y)=>x-y);
+      for(let j=1;j<cuts.length;j++) {
+        const first=cuts[j-1],last=cuts[j], half=z=>lerp(wa,wb,(z-za)/(zb-za));
+        const [pa,pb]=strip(first,half(first)),[pc,pd]=strip(last,half(last));
+        const tint=scale3(deck,.88+.11*Math.cos(k*8.3+i*.7));
+        if(pb[0]>pa[0]+.0001) B.tri(pa,pd,pb,tint,5);
+        if(pd[0]>pc[0]+.0001) B.tri(pa,pc,pd,tint,5);
+      }
+    }
+  }
+  // A paired flight of companion ladders gives access beside the narrower
+  // forward cabin wall. The coach door is tucked between their feet.
+  for(const sign of [-1,1]) {
+    const xa=sign*1.97, xb=sign*2.61, low=fleetDeck(ship,-6.55)+.014;
+    const railX=sign*2.67;
+    for(let j=0;j<10;j++) {
+      const z=lerp(-6.52,-8.94,j/10), z1=z-.259, y=lerp(low,top,(j+1)/10);
+      B.box(Math.min(xa,xb),y-.082,z1,Math.max(xa,xb),y,z,j%3===1?deck:carving,5);
+      if(j%3===0) B.cyl([railX,y-.11,z-.14],[railX,y+.71,z-.14],.047,.045,6,oak,15);
+    }
+    for(const x of [xa,xb]) B.cyl([x,low+.035,-6.58],[x,top-.08,-8.96],.095,.095,5,oak,15);
+    B.cyl([railX,low+.86,-6.56],[railX,top+.70,-8.96],.063,.068,7,carving,15);
+  }
+  const fore=faces[11], center=fore.length/2, threshold=fleetDeck(ship,stations.at(-1)[0]);
+  const door=(x,y,d)=>fore.at(center+x,y,d);
+  B.quad(door(-.59,threshold,-.03),door(.59,threshold,-.03),door(.59,4.07,-.03),door(-.59,4.07,-.03),pitch,15);
+  for(let i=0;i<6;i++) {
+    const x=-.53+i*.177;
+    B.quad(door(x,threshold+.038,.006),door(x+.163,threshold+.038,.006),
+      door(x+.163,3.93,.006),door(x,3.93,.006),i%2?carving:oak,endwood);
+  }
+  bead(fore.at,[[center-.66,threshold,.065],[center-.66,3.91,.065],[center-.45,4.11,.065],
+    [center+.45,4.11,.065],[center+.66,3.91,.065],[center+.66,threshold,.065]],.077,oak);
+  for(const s of [-1,1]) B.cyl(door(s*.137,2.80,.011),door(s*.137,2.80,.099),.038,.052,7,rubbed,2,true);
+
+  // The raised taffrail is pierced between scrolls. It reads as a dark,
+  // scalloped silhouette above the windows with a rubbed edge catching light.
+  const back=faces[5], backAt=(x,y,d=0)=>back.at(x+back.length/2,y,d);
+  for(const sign of [-1,1]) {
+    const crown=[[0,5.54],[.25,5.51],[.52,5.34],[.79,5.09],[1.04,4.98],[1.31,5.01],
+      [1.56,5.19],[1.80,5.37],[2.05,5.39],[2.16,5.32]];
+    for(let j=1;j<crown.length;j++) {
+      const [a,h]=crown[j-1],[b,k]=crown[j], neck=x=>4.56+.10*Math.cos(x*2.78);
+      B.quad(backAt(sign*a,h,.046),backAt(sign*b,k,.046),backAt(sign*b,k,-.085),backAt(sign*a,h,-.085),rubbed,15);
+      B.quad(backAt(sign*a,h-.145,.051),backAt(sign*b,k-.145,.051),backAt(sign*b,k,.046),backAt(sign*a,h,.046),carving,15);
+      B.quad(backAt(sign*a,h-.145,-.084),backAt(sign*b,k-.145,-.084),backAt(sign*b,k,-.085),backAt(sign*a,h,-.085),oak,15);
+      B.quad(backAt(sign*a,4.40,.029),backAt(sign*b,4.40,.029),backAt(sign*b,neck(b),.029),backAt(sign*a,neck(a),.029),oak,endwood);
+    }
+    const curl=[[.15,5.42],[.25,5.12],[.46,4.88],[.72,4.72],[1.02,4.66],[1.33,4.70],
+      [1.51,4.82],[1.54,4.96],[1.45,5.045],[1.32,5.015],[1.30,4.925]];
+    bead(backAt,curl.map(([x,y])=>[sign*x,y,.028]),.086,carving);
+    bead(backAt,[[sign*1.61,4.50,.018],[sign*1.68,4.79,.036],[sign*1.84,5.05,.035],[sign*2.04,5.30,.025]],.099,oak);
+  }
+  // A scallop shell encloses a dark, polished pearl under the centre light.
+  const ctr=backAt(0,4.97,.143);
+  for(let i=0;i<8;i++) {
+    const a=Math.PI*(.105+.79*i/8), b=Math.PI*(.105+.79*(i+1)/8);
+    B.tri(backAt(0,4.65,.13),backAt(.435*Math.cos(a),4.96+.36*Math.sin(a),.07),
+      backAt(.435*Math.cos(b),4.96+.36*Math.sin(b),.07),i%2?carving:rubbed,15);
+  }
+  B.cyl([ctr[0],ctr[1],ctr[2]+.024],[ctr[0],ctr[1],ctr[2]-.063],.167,.137,12,iron,2,true);
+  for(const side of [-1,1]) {
+    const station=z=>stations.find(p=>p[0]===z)[1];
+    const edges=[-12.68,-12.03,-9.84,-8.92];
+    for(let i=1;i<edges.length;i++) {
+      const za=edges[i-1],zb=edges[i],ha=i===1?5.32:5.13,hb=5.13;
+      const point=(f,y)=>[side*lerp(station(za),station(zb),f),y,lerp(za,zb,f)];
+      const n=Math.max(2,Math.round(Math.hypot(station(zb)-station(za),zb-za)/.49));
+      for(let j=0;j<=n;j++) {
+        if(j===0&&i>1) continue;
+        const f=j/n, h=lerp(ha,hb,f);
+        B.cyl(point(f,top),point(f,top+.21),.066,.095,6,oak,15);
+        B.cyl(point(f,top+.21),point(f,h),.090,.051,6,carving,15);
+      }
+      B.cyl(point(0,ha),point(1,hb),.089,.089,7,carving,15,true);
+    }
+  }
+  function sternLamp(x,y,z,size) {
+    const p=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z-size*r*Math.cos(a)];
+    const spin=(h0,r0,h1,r1,shade,mat,caps=false)=>B.cyl(p(0,h0),p(0,h1),size*r0,size*r1,8,shade,mat,caps);
+    spin(-.98,.091,-.43,.106,iron,2); spin(-.44,.092,-.30,.237,iron,2);
+    spin(-.30,.223,.27,.296,[.53,.399,.213],3);
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4;
+      B.cyl(p(.225,-.31,a),p(.300,.27,a),.023*size,.023*size,5,iron,2);
+    }
+    spin(-.32,.250,-.267,.247,iron,2); spin(-.025,.267,.004,.268,iron,2);
+    spin(.26,.330,.32,.342,carving,2); spin(.32,.342,.53,.113,iron,2);
+    spin(.53,.113,.63,.057,rubbed,2); spin(.63,.057,.73,.009,iron,2,true);
+  }
+  const lantern=[0,6.19,-12.64];
+  sternLamp(...lantern,1.04);
+  for(const side of [-1,1]) sternLamp(side*2.52,5.97,-12.36,.93);
+  return lantern;
+}
+
+function addPearlProw(B, ship) {
+  const stem=ship.length/2, P=(x,y,run)=>[x,y,stem+run];
+  const pitch=[.047,.041,.035], edge=[.113,.090,.066], shadow=[.101,.084,.064];
+  const dress=[.174,.149,.116], fold=[.249,.212,.157], oak=[.265,.218,.166];
+  const skin=[.318,.264,.198], hair=[.139,.112,.083], ash=[.353,.322,.263];
+  const timber=15;
+  // A section is given in metres from the stem: x, height, run, and two radii.
+  // Pawls, drapery, limbs and quills all have a back and a cut end in silhouette.
+  function carve(rows,color,sides=12,upright=false) {
+    const rings=rows.map(([x,y,z,w,h],i)=>{
+      const a=rows[Math.max(0,i-1)],b=rows[Math.min(i+1,rows.length-1)];
+      const tangent=upright?[0,1,0]:norm3([b[0]-a[0],b[1]-a[1],b[2]-a[2]]);
+      const ref=Math.abs(tangent[0])>.92?[0,0,1]:[1,0,0];
+      const v=norm3(cross3(tangent,ref)), u=cross3(v,tangent);
+      return Array.from({length:sides},(_,j)=>{
+        const t=TAU*j/sides, cu=w*Math.cos(t),sv=h*Math.sin(t);
+        return P(x+u[0]*cu+v[0]*sv,y+u[1]*cu+v[1]*sv,z+u[2]*cu+v[2]*sv);
+      });
+    });
+    const points=[],colors=[];
+    for(let j=0;j<=sides;j++){
+      points.push(rings.map(r=>r[j%sides]));
+      colors.push(rows.map((_,i)=>scale3(color,.955+.045*Math.cos(j*TAU/sides+.33*i))));
+    }
+    B.grid(points,colors,timber,false);
+    for(const end of [0,rows.length-1]){
+      const [x,y,z]=rows[end],center=P(x,y,z);
+      for(let j=0;j<sides;j++){
+        const a=rings[end][j], b=rings[end][(j+1)%sides];
+        B.tri(center,end? a:b,end? b:a,color,timber);
+      }
+    }
+  }
+  // The curved knee is scarfed into the outside of the stem. The carved hem
+  // grows out of its throat; both head rails meet the knee below the waist.
+  carve([[0,.40,-.36,.21,.20],[0,.63,-.16,.22,.23],[0,.90,.13,.21,.24],
+    [0,1.10,.50,.185,.21],[0,1.29,.84,.15,.18],[0,1.56,1.08,.12,.13],[0,1.82,1.20,.09,.08]],pitch,8);
+  const footX=fleetHalfBeam(ship,stem-1.59);
+  for(const side of [-1,1]){
+    carve([[side*footX,2.28,-1.59,.10,.085],[side*.96,2.03,-.69,.092,.087],
+      [side*.71,1.81,.02,.087,.077],[side*.45,1.67,.57,.073,.060],
+      [side*.23,1.64,.97,.053,.047],[side*.13,1.76,1.19,.035,.026]],edge,9);
+    carve([[side*(footX-.09),1.82,-1.55,.072,.073],[side*.79,1.53,-.68,.078,.074],
+      [side*.50,1.39,.01,.062,.063],[side*.24,1.42,.67,.043,.042]],pitch,8);
+    carve([[side*.17,.70,-.12,.025,.034],[side*.17,.96,.24,.029,.044],
+      [side*.16,1.13,.62,.031,.040],[side*.12,1.40,.94,.018,.030]],edge,7);
+  }
+  // Narrow at the waist and broader across the hips. The forward shoulder
+  // carries the raised arm; the opposite side falls away below it.
+  carve([[0,1.19,.64,.11,.17],[-.02,1.36,.79,.19,.23],[-.04,1.59,.94,.27,.27],
+    [-.05,1.89,1.03,.32,.275],[-.035,2.12,1.13,.25,.20],
+    [-.012,2.30,1.22,.20,.175],[.005,2.53,1.31,.235,.18],
+    [.02,2.70,1.42,.275,.213],[.014,2.88,1.47,.325,.19],
+    [.015,3.015,1.48,.278,.142],[.01,3.075,1.51,.146,.097]],dress,18,true);
+  for(const side of [-1,1]){
+    // Three thick folds peel away from the back of the gown. Their crests
+    // terminate at different heights and lengths, clear of the body above.
+    for(let k=0;k<3;k++){
+      const lift=.185*k, setback=.19*k;
+      carve([[side*.17,2.66-lift,1.42,.069,.115],[side*(.34+.014*k),2.63-lift,1.10,.080,.165],
+        [side*(.49+.023*k),2.64-lift,.72,.071,.177],[side*(.63+.027*k),2.73-lift,.38+setback*.22,.060,.151],
+        [side*(.74+.025*k),2.94-lift,.00+setback*.63,.048,.095],
+        [side*(.82+.018*k),3.17-lift,-.34+setback,.018,.021]],k===1?fold:dress,9);
+    }
+    carve([[side*.10,1.27,.76,.021,.036],[side*.22,1.62,.92,.035,.055],
+      [side*.272,1.90,1.05,.036,.063],[side*.205,2.19,1.25,.029,.046],
+      [side*.14,2.39,1.34,.014,.019]],fold,8);
+  }
+  // A diagonal swathe across the bodice catches grazing light on the shoulder.
+  carve([[-.237,2.54,1.34,.036,.050],[-.17,2.63,1.53,.056,.071],
+    [.012,2.74,1.61,.067,.082],[.182,2.89,1.62,.054,.072],[.254,3.01,1.48,.036,.064]],fold,9);
+  carve([[.015,2.99,1.48,.123,.102],[.016,3.115,1.55,.106,.10],
+    [.011,3.255,1.69,.109,.10]],oak,13,true);
+
+  // The lifted chin, brow and nose are distinct cuts in the side profile.
+  carve([[.012,3.227,1.713,.064,.071],[.010,3.267,1.748,.104,.112],
+    [.009,3.34,1.728,.136,.136],[.006,3.423,1.702,.154,.150],
+    [.002,3.512,1.686,.156,.153],[0,3.607,1.654,.144,.156],
+    [-.005,3.676,1.621,.115,.118],[-.007,3.710,1.60,.062,.068]],skin,19,true);
+  carve([[.005,3.508,1.828,.031,.018],[.005,3.464,1.856,.028,.024],
+    [.006,3.419,1.885,.037,.032],[.006,3.405,1.865,.039,.021]],oak,9,true);
+  for(const side of [-1,1]){
+    carve([[side*.031,3.498,1.837,.012,.012],[side*.078,3.501,1.822,.016,.011],
+      [side*.122,3.492,1.791,.007,.008]],oak,7);
+    carve([[side*.045,3.470,1.841,.006,.005],[side*.081,3.467,1.828,.008,.005],
+      [side*.108,3.469,1.814,.004,.004]],shadow,6);
+  }
+  carve([[-.051,3.340,1.850,.008,.007],[.004,3.338,1.868,.014,.009],[.058,3.341,1.849,.007,.006]],oak,7);
+  // Locks of hair sweep aft onto the neck and shoulders, out of the sightline to the bird.
+  carve([[-.004,3.218,1.381,.076,.060],[-.012,3.405,1.468,.133,.084],
+    [-.016,3.547,1.495,.146,.097],[-.015,3.648,1.537,.147,.102],
+    [-.009,3.700,1.600,.112,.088],[-.005,3.716,1.625,.054,.043]],hair,15,true);
+  for(const side of [-1,1]) for(let i=0;i<3;i++){
+    const shift=.042*i;
+    carve([[side*(.04+shift),3.681-.021*i,1.65,.029,.033],
+      [side*(.122+.016*i),3.597-.025*i,1.585+shift,.043,.040],
+      [side*(.143+.016*i),3.46-.035*i,1.508+shift,.040,.036],
+      [side*(.146+.013*i),3.36-.036*i,1.353+shift,.037,.031],
+      [side*(.175+.020*i),3.34-.050*i,1.201+shift,.031,.023],
+      [side*(.198+.015*i),3.35-.064*i,1.095+shift,.010,.011]],i===1?dress:hair,8);
+  }
+  // Releasing hand above, gathering hand below. Each arm narrows at the elbow
+  // and wrist before opening into a palm with separate curled fingertips.
+  carve([[.22,2.96,1.49,.105,.107],[.28,2.986,1.57,.116,.12],
+    [.325,3.057,1.82,.099,.092],[.339,3.119,2.007,.079,.075],
+    [.322,3.163,2.068,.088,.078],[.291,3.29,2.228,.085,.073],
+    [.238,3.477,2.444,.052,.047],[.210,3.529,2.514,.054,.049]],oak,12);
+  carve([[.208,3.525,2.505,.052,.046],[.183,3.562,2.575,.064,.043],
+    [.145,3.587,2.643,.063,.035],[.125,3.600,2.681,.049,.028]],skin,12);
+  for(let j=0;j<4;j++){
+    const x=.079+.032*j, h=.014*Math.sin(Math.PI*j/3);
+    carve([[x+.021,3.594+h,2.65,.017,.017],[x+.006,3.617+h,2.709,.018,.015],
+      [x-.011,3.653+h,2.754-.014*j,.014,.013],[x-.006,3.678+h-.009*j,2.752-.014*j,.011,.009]],skin,7);
+  }
+  carve([[.191,3.556,2.58,.030,.022],[.218,3.581,2.64,.024,.021],[.208,3.628,2.69,.013,.013]],oak,8);
+  carve([[-.22,2.931,1.42,.106,.106],[-.315,2.895,1.54,.112,.103],
+    [-.390,2.805,1.77,.082,.083],[-.408,2.795,1.89,.077,.078],
+    [-.384,2.843,1.97,.086,.077],[-.335,2.999,2.106,.068,.058],
+    [-.274,3.151,2.236,.046,.045],[-.252,3.198,2.275,.048,.047]],oak,12);
+  carve([[-.261,3.171,2.25,.046,.040],[-.243,3.237,2.293,.061,.042],
+    [-.203,3.276,2.331,.054,.034],[-.17,3.321,2.347,.026,.022]],skin,11);
+  for(let j=0;j<3;j++) carve([[-.244+j*.029,3.262,2.307,.016,.016],
+    [-.210+j*.029,3.311+.009*j,2.341,.016,.014],[-.190+j*.029,3.349+.010*j,2.340,.010,.010]],oak,7);
+
+  // The tail and one extended foot meet the fingertips. The two wings fan
+  // apart in both height and rake, so the carved bird reads from the beam.
+  carve([[.089,3.668,2.740,.021,.019],[.092,3.706,2.765,.029,.021],
+    [.080,3.782,2.899,.025,.023],[.063,3.828,2.976,.025,.023]],shadow,8);
+  carve([[.083,3.696,2.72,.064,.031],[.061,3.756,2.83,.092,.047],
+    [.037,3.838,2.99,.118,.079],[.025,3.905,3.112,.111,.097],
+    [.016,3.972,3.213,.068,.065],[.010,3.992,3.265,.073,.073],
+    [.005,3.990,3.319,.046,.049],[.002,3.984,3.385,.009,.012]],ash,14);
+  for(let j=-1;j<=1;j++){
+    carve([[.057+j*.082,3.693,2.619+.075*Math.abs(j),.018,.010],
+      [.058+j*.067,3.729,2.764,.042,.016],
+      [.050+j*.027,3.794,2.916,.051,.022],[.041+j*.012,3.838,3.010,.032,.025]],j===0?ash:oak,8);
+  }
+  for(const side of [-1,1]){
+    const lifted=side>0?1:.65;
+    carve([[.04+side*.046,3.919,3.104,.087,.049],[.04+side*.172,3.915+lifted*.120,3.100,.104,.056],
+      [.04+side*.345,3.895+lifted*.247,3.134,.095,.046],
+      [.04+side*.518,3.889+lifted*.337,3.141,.048,.032]],ash,10);
+    // Solid overlapping primaries have a sharp outer contour and protected,
+    // darker roots; a continuous leading edge joins them to the bird's back.
+    for(let j=0;j<5;j++){
+      const t=j/4, wing=(x,y,z,w,h)=>[.041+side*x,3.885+lifted*y,z,w,h];
+      carve([wing(.048,.036,3.100-.074*t,.050,.041),
+        wing(.176+.035*t,.105,3.156-.145*t,.077,.044),
+        wing(.357+.068*t,.231-.047*t,3.185-.225*t,.084,.038),
+        wing(.552+.135*t,.369-.101*t,3.162-.272*t,.063,.029),
+        wing(.634+.171*t,.451-.118*t,3.117-.408*t,.009,.009)],j%2?oak:ash,9);
+    }
+  }
+}
+
+function addPearlRig(B, ship, tip) {
+  const sails = [];
+  const spar = [.135,.110,.084], wornWood = [.194,.157,.115], pitch = [.036,.033,.030];
+  const standing = [.061,.058,.052], braid = [.143,.120,.090];
+  const deck = z => fleetDeck(ship,z), beam = z => fleetHalfBeam(ship,z);
+  const fore = {z:6.85, top:19, partners:deck(6.85), platform:10.48, radius:.27};
+  const main = {z:.5, top:ship.rigHeight, partners:deck(.5), platform:12.02, radius:.315};
+  const mizzen = {z:-6.4, top:16, partners:deck(-6.4), platform:10.30, radius:.215};
+  const point = (m,y,dz=0) => [0,y,m.z+dz];
+  const line = (a,b,r,color=standing) => B.cyl(a,b,r,r*.94,6,color,2);
+  for (const m of [fore,main,mizzen]) {
+    const p = m.platform, r = m.radius;
+    // The lower mast and topmast overlap through the trestletrees. The
+    // bindings and the top's underside read in silhouette from the deck.
+    B.cyl(point(m,m.partners-.30),point(m,p+.92),r,r*.71,14,spar,15,true);
+    B.cyl(point(m,p+.18),point(m,m.top-.93),r*.67,r*.27,12,wornWood,15,true);
+    B.cyl(point(m,m.top-.97),point(m,m.top+.06),r*.28,r*.18,10,spar,15,true);
+    for (const y of [m.partners+.32,p-.80,p-.61,p+.46,p+.79]) {
+      const rad=r*(y<p-1 ? 1.04 : .79);
+      B.cyl(point(m,y),point(m,y+.095),rad,rad,12,pitch,2);
+    }
+    const topWidth=r*4.0, corners=[];
+    for (let i=0;i<14;i++) {
+      const t=i*TAU/14;
+      corners.push([topWidth*Math.cos(t),p+.14,m.z-.10+.73*topWidth*Math.sin(t)]);
+    }
+    for (let i=0;i<corners.length;i++) {
+      const a=corners[i], b=corners[(i+1)%corners.length];
+      const under=v=>[v[0]*.83,v[1]-.24,m.z+(v[2]-m.z)*.83];
+      B.tri(point(m,p+.14,-.10),b,a,wornWood,15);
+      B.quad(a,b,under(b),under(a),spar,15);
+      B.tri(point(m,p-.10,-.10),under(a),under(b),pitch,15);
+    }
+    for (const side of [-1,1]) {
+      const boardX=side*(beam(m.z)+.18), boardY=deck(m.z)+.13;
+      const base=z=>[boardX,boardY+.05,z];
+      B.box(Math.min(boardX,boardX-side*.29),boardY-.105,m.z-1.52,
+            Math.max(boardX,boardX-side*.29),boardY+.04,m.z+.58,spar,15);
+      // Four shrouds fan from the aft-raked channel into the masthead.
+      const loft=[side*topWidth*.49,p-.13,m.z-.04];
+      const offsets=[-1.38,-.76,-.15,.47];
+      for (const dz of offsets) {
+        const z=m.z+dz, foot=base(z);
+        line([side*beam(z)*.991,deck(z)-.57,z],foot,.055,pitch);
+        B.cyl([boardX-side*.071,boardY+.18,z],[boardX+side*.071,boardY+.18,z],.157,.157,10,spar,15,true);
+        line([boardX,boardY+.26,z],[boardX,boardY+.48,z],.060,braid);
+        line([boardX,boardY+.46,z],[loft[0],loft[1],loft[2]+dz*.12],.041);
+      }
+      const rungCount=Math.round((p-boardY)/.49);
+      for (let j=1;j<rungCount;j++) {
+        const t=j/rungCount, at=dz=>mix3([boardX,boardY+.46,m.z+dz],[loft[0],loft[1],loft[2]+dz*.12],t);
+        line(at(offsets[0]),at(offsets[3]),.021);
+      }
+      line([side*topWidth*.92,p+.14,m.z-.22],point(m,m.top-.91),.030);
+      line([side*topWidth*.78,p+.14,m.z+.18],point(m,m.top-2.02),.023);
+    }
+  }
+  line(point(main,main.top-.82),point(fore,fore.platform+.77),.045);
+  line(point(main,main.platform+.49),point(fore,deck(fore.z)+1.0),.063);
+  line(point(mizzen,mizzen.top-.81),point(main,main.platform+.63),.039);
+  line(point(mizzen,mizzen.platform+.4),point(main,deck(main.z)+1.0),.046);
+  line(point(fore,fore.top-1.00),tip,.046);
+  for (const side of [-1,1]) {
+    line(point(mizzen,mizzen.top-1.04),[side*beam(-10.55)*.89,4.62,-10.55],.039);
+    line(point(main,main.top-1.15),[side*beam(-3.98),deck(-3.98)+.22,-3.98],.036);
+  }
+  // The skull and crossed bones are dyed into the wind-deformed flag mesh.
+  const ensign = (u,v) => {
+    const x = Math.abs((u-.49)*1.69);
+    const oval = (cx,cy,rx,ry) => ((x-cx)/rx)**2+((v-cy)/ry)**2<1;
+    const head = oval(0,.355,.193,.181) || oval(0,.455,.149,.106) || (x<.084 && v>.47 && v<.557);
+    const gaps = oval(.076,.39,.045,.039) || (v>.418 && v<.473 && x<(v-.41)*.41);
+    const crossed = Math.abs(Math.abs(v-.705)-.34*x)<.020 && x<.31;
+    const knuckles = [-1,1].some(side=>oval(.30,.705+side*.122,.031,.027)||oval(.327,.705+side*.087,.028,.028));
+    return ((head && !gaps) || crossed || knuckles) ? [.54,.49,.37] : [.027,.026,.025];
+  };
+  addPennant(B,main.z,main.top,3.04,1.80,ensign,.09);
+  addPennant(B,fore.z,fore.top,2.03,.26,[.045,.042,.040],.33);
+
+  // The hems are actually cut: each notch removes a short, irregular wedge.
+  // Re-opening a panel seam separates the mesh on its two sides, so daylight
+  // can come through the tear without a decal or an extra material pass.
+  const canvas = [[.031,.030,.029],[.043,.041,.039],[.056,.053,.051],
+                  [.033,.036,.038],[.044,.045,.045],[.064,.061,.056]];
+  const yardZ=.30, chordSteps=32, hoistSteps=18;
+  function square(m,top,foot,half,lower,layer,ink,wear) {
+    const part=new MeshBuilder(), height=top-foot, footHalf=half*(lower ? 1.105 : 1.045);
+    const r=half*.022+.025, braceZ=m.z-(m===mizzen ? 3.73 : 4.12);
+    for(const side of [-1,1]) {
+      const end=side*(half+.24);
+      part.cyl([0,top+.035,yardZ],[end,top+.035,yardZ],r,r*.40,10,spar,15,true);
+      part.cyl([side*half*.84,top+.035,yardZ],[side*half*.88,top+.035,yardZ],r*.60,r*.59,8,pitch,2);
+      part.cyl([0,Math.min(m.top-.21,top+half*.52+.57),0],[side*(half+.13),top+.06,yardZ],.031,.024,6,standing,2);
+      const footrope=t=>[side*(.25+(half-.17)*t),top-.21-.40*Math.sin(Math.PI*t),yardZ-.16];
+      for(let i=0;i<5;i++) part.cyl(footrope(i/5),footrope((i+1)/5),.023,.023,5,braid,2);
+      for(const t of [.04,.39,.74]) {
+        const foot=footrope(t);
+        part.cyl([foot[0],top+.015,yardZ],foot,.018,.018,5,standing,2);
+      }
+      if(m===mizzen) {
+        // The mizzen topsail sheets to a bare crossjack yard. The spanker
+        // passes abaft this spar instead of fouling sheets led to the deck.
+        const end=[side*(lower.half+.15),lower.top+.035,yardZ];
+        part.cyl([0,lower.top+.035,yardZ],end,.095,.038,9,spar,15,true);
+        part.cyl([0,lower.top+1.55,0],end,.026,.024,5,standing,2);
+      }
+    }
+    const notchAt=wear<.5 ? .26+.06*ink : .75-.035*ink;
+    const seam=wear>.67 ? (ink%2===0 ? 21 : 11) : -1;
+    const seamRows=seam<0 ? [0,chordSteps] : [0,seam,chordSteps];
+    for(let strip=1;strip<seamRows.length;strip++) {
+      const P=[], UV=[];
+      for(let i=seamRows[strip-1];i<=seamRows[strip];i++) {
+        const u=i/chordSteps, center=Math.sin(Math.PI*u), row=[], colors=[];
+        for(let j=0;j<=hoistSteps;j++) {
+          const v=j/hoistSteps, loose=1-v, mid=Math.sin(Math.PI*v);
+          const edge=(2*u-1)*(lerp(footHalf,half,v)-half*.060*mid);
+          const tear=i===seam ? (strip===1 ? -1 : 1)*.11*Math.max(0,1-Math.abs((v-.32)/.24)) : 0;
+          const notch=Math.max(0,1-Math.abs((u-notchAt)/.067));
+          const nick=Math.max(0,1-Math.abs((u-(1-notchAt*.82))/.044));
+          const fray=center*(.036*Math.sin(i*2.82+ink)+wear*(.44*notch+.225*nick));
+          const y=lerp(foot,top,v)+height*.125*center*loose+fray*loose**4;
+          const crease=.032*center*(mid+.32*loose)*Math.sin(24*u+2*v+ink);
+          row.push([edge+tear,y,yardZ+crease]); colors.push([u,v,half]);
+        }
+        P.push(row); UV.push(colors);
+      }
+      part.grid(P,UV,1,false);
+    }
+    const sheetLeads=[];
+    for(const side of [-1,1]) {
+      if(!lower || m===mizzen) sheetLeads.push({spars:[[side*(half+.13),top+.06,yardZ]],
+        deck:[side*beam(braceZ)*(m===mizzen ? .85 : .975),m===mizzen ? 4.58 : deck(braceZ)+.39,braceZ]});
+      const z=braceZ+.78;
+      sheetLeads.push({squareClew:true,toYard:!!lower,spars:[[side*footHalf,foot,yardZ]],
+        deck:lower ? [side*(lower.half-.06),lower.top+.07,yardZ] : [side*beam(z)*.97,deck(z)+.40,z]});
+    }
+    sails.push({rig:'square',z:m.z,footY:top,reefBand:layer,color:canvas[ink],sheetLeads,mesh:part.build()});
+    return {top,half};
+  }
+  const courses=[0,.52], topsails=[.52,.84], topgallants=[.84,1];
+  const foresail=square(fore,9.95,4.38,5.20,null,courses,1,.78);
+  const foretop=square(fore,14.24,10.25,4.04,foresail,topsails,3,.35);
+  square(fore,17.73,14.46,2.77,foretop,topgallants,5,.24);
+  const mainsail=square(main,11.37,4.45,6.05,null,courses,0,.94);
+  const maintop=square(main,16.62,11.57,4.76,mainsail,topsails,2,.43);
+  square(main,20.92,16.89,3.26,maintop,topgallants,4,.81);
+  square(mizzen,14.66,10.57,2.47,{top:10.13,half:3.06},topsails,2,.34);
+
+  // The spanker swings abaft the mizzen. Its gaff, head and two halyards
+  // share the same throat and peak positions throughout the hoist.
+  const spanker=new MeshBuilder();
+  const tack=[0,6.80,-.24], clew=[0,7.14,-6.28], throat=[0,10.32,-.22], peak=[0,13.68,-4.85];
+  const P=[],UV=[];
+  for(let i=0;i<=24;i++) {
+    const u=i/24, row=[], cols=[];
+    for(let j=0;j<=16;j++) {
+      const v=j/16, pt=mix3(mix3(tack,clew,u),mix3(throat,peak,u),v);
+      pt[2]+=(.16+.045*Math.sin(18*v))*u**6*Math.sin(Math.PI*v);
+      row.push(pt);cols.push([u,v,0]);
+    }
+    P.push(row);UV.push(cols);
+  }
+  spanker.grid(P,UV,1,false);
+  for(const [a,b,r] of [[tack,clew,.119],[throat,peak,.108]]) {
+    spanker.cyl(mix3(a,b,-.04),mix3(a,b,1.055),r,r*.62,10,spar,15,true);
+    for(let i=0;i<8;i++) {
+      const knot=mix3(a,b,.045+.13*i);
+      spanker.cyl([-.06,knot[1]-.052,knot[2]],[.06,knot[1]+r,knot[2]],.026,.022,5,braid,2);
+    }
+  }
+  const peakU=.74, leads=[{spars:[throat],gaffHeadU:0,deck:point(mizzen,14.49)},
+    {spars:[mix3(throat,peak,peakU)],gaffHeadU:peakU,deck:point(mizzen,15.37)}];
+  for(const side of [-1,1]) leads.push({spars:[mix3(tack,clew,.80)],deck:[side*beam(-11.12)*.84,4.56,-11.12]});
+  sails.push({rig:'gaff',z:mizzen.z,footY:tack[1],foot:[tack[1],tack[2],clew[1],clew[2]],
+    head:[throat[1],throat[2],peak[1],peak[2]],sheetLeads:leads,color:[.046,.044,.042],mesh:spanker.build()});
+
+  const jib=new MeshBuilder(), JP=[], JC=[], head=point(fore,fore.platform+.48,.13);
+  line(head,tip,.039);
+  for(let i=0;i<=15;i++) {
+    const u=i/15,row=[],cols=[];
+    for(let j=0;j<=18;j++) {
+      const v=j/18;
+      row.push([.16*Math.sin(Math.PI*u)*(1-v),lerp(tip[1]+u*.39,head[1],v),lerp(-u*7.05,head[2]-tip[2],v)]);
+      cols.push([u,v,0]);
+    }
+    JP.push(row);JC.push(cols);
+  }
+  jib.grid(JP,JC,1,false);
+  sails.push({rig:'jib',z:tip[2],footY:tip[1],headY:head[1],headZ:head[2]-tip[2],color:[.085,.086,.084],mesh:jib.build()});
+  return sails;
+}
+
+function buildBlackPearl(ship) {
+  const hull = new MeshBuilder(), rudder = new MeshBuilder();
+  const pitch = [.032,.033,.034], oak = [.091,.068,.050], edges = [.145,.117,.085];
+  const iron = [.049,.050,.052], bronze = [.173,.144,.094], shadow = [.014,.016,.018];
+  const deck = z => fleetDeck(ship,z), half = z => fleetHalfBeam(ship,z);
+  addFleetHull(hull,ship,0,{bottom:[.046,.043,.039],side:[.071,.062,.058],sideAlt:[.038,.039,.041],
+    deck:[.154,.124,.093],deckAlt:[.119,.096,.073]});
+  const darkRail = [.044,.041,.038], rubbing = [.079,.075,.068];
+  const forecastleStart=8.15, forecastleRise=.75, quarterStart=-6.5, quarterLevel=4.45;
+  const railH=z=>1.16+forecastleRise*smooth(forecastleStart-.55,forecastleStart+.63,z);
+  const ports=Array.from({length:9},(_,i)=>-5.65+1.62*i);
+  const stops=[quarterStart,...ports.flatMap(z=>[z-.365,z+.365]),forecastleStart-.55,
+    forecastleStart,forecastleStart+.63,9.65,10.6,11.45,12.1,12.55,12.82,13].sort((a,b)=>a-b);
+  for(const side of [-1,1]){
+    const wall=(z,h,inset=0)=>[side*Math.max(0,half(z)-inset),deck(z)+h,z];
+    const shell=(z,level,relief)=>{
+      const keel=HULL.keel(z*7/ship.length)*ship.depth;
+      return [side*(half(z)*Math.pow(Math.sin(level*Math.PI/2),.60)+relief),
+        lerp(keel,deck(z),level**.85),z];
+    };
+    // Proud black wales, with a worn upper edge and a narrow tarred seam below.
+    for(let j=0;j<54;j++){
+      const z=ship.length*(j/54-.5),next=ship.length*((j+1)/54-.5);
+      for(const band of [.52,.74,.93]){
+        const heel=band-.016,top=band+.038;
+        hull.quad(shell(z,heel,.006),shell(next,heel,.006),shell(next,band,.059),shell(z,band,.059),pitch,15);
+        hull.quad(shell(z,band,.059),shell(next,band,.059),shell(next,top,.060),shell(z,top,.060),darkRail,vesselMaterial.planking);
+        hull.quad(shell(z,top,.060),shell(next,top,.060),shell(next,top+.008,0),shell(z,top+.008,0),rubbing,15);
+      }
+    }
+    // Open ports have thickness, a dark inner lining, and individual hinged lids.
+    for(let i=0;i+1<stops.length;i++){
+      const a=stops[i],b=stops[i+1],lo=.27,hi=.88,h0=railH(a),h1=railH(b);
+      const port=ports.findIndex(z=>Math.abs((a+b)*.5-z)<.365);
+      const panel=(low,upperA,upperB,inset,col,mat)=>hull.quad(wall(a,low,inset),wall(b,low,inset),
+        wall(b,upperB,inset),wall(a,upperA,inset),col,mat);
+      panel(-.012,lo,lo,0,oak,vesselMaterial.planking);
+      panel(hi,h0,h1,0,darkRail,vesselMaterial.planking);
+      panel(hi,h0,h1,.15,oak,15);
+      panel(-.012,lo,lo,.15,oak,15);
+      if(port<0){
+        panel(lo,hi,hi,0,i%3===0?pitch:darkRail,vesselMaterial.planking);
+        panel(lo,hi,hi,.15,oak,15);
+      } else {
+        const outside=[wall(a,lo),wall(b,lo),wall(b,hi),wall(a,hi)];
+        const inside=[wall(a,lo,.15),wall(b,lo,.15),wall(b,hi,.15),wall(a,hi,.15)];
+        for(let e=0;e<4;e++){
+          const n=(e+1)%4; hull.quad(outside[e],outside[n],inside[n],inside[e],e===0?edges:oak,15);
+        }
+        // The inner shadow and the sloped lid leave a readable port even at sea distance.
+        panel(lo-.01,hi+.02,hi+.02,.30,shadow,0);
+        const open=port%4!==1;
+        const lid=(z,t)=>wall(z,hi+.025+(open?.28:-.60)*t,-.04-(open?.42:.018)*t);
+        hull.quad(lid(a,0),lid(b,0),lid(b,1),lid(a,1),open?oak:pitch,15);
+        for(const z of [a+.13,b-.13])hull.cyl(lid(z,0),lid(z,.82),.023,.016,5,iron,2);
+        if(open) hull.cyl(lid((a+b)*.5,1),wall((a+b)*.5,h0-.015,-.012),.011,.009,4,darkRail,2);
+      }
+      hull.quad(wall(a,h0,-.035),wall(b,h1,-.035),wall(b,h1,.205),wall(a,h0,.205),edges,15);
+      hull.quad(wall(a,h0-.073,-.035),wall(b,h1-.073,-.035),wall(b,h1,-.035),wall(a,h0,-.035),oak,15);
+    }
+    for(const z of [-6.12,-4.84,-3.22,-1.60,.02,1.64,3.26,4.88,6.50,8.12,9.35,10.72,11.85]){
+      hull.cyl(wall(z,.03,.25),wall(z,railH(z)-.025,.17),.082,.061,6,oak,15);
+    }
+    hull.cyl([side*.10,2.89,10.18],[side*.02,4.98,18.71],.045,.016,6,oak,15);
+    hull.cyl(wall(10.35,1.02),[0,4.63,17.14],.033,.021,6,iron,2);
+  }
+  for(let j=0;j<12;j++){
+    const z=lerp(forecastleStart,13,j/12),next=lerp(forecastleStart,13,(j+1)/12);
+    const surface=(station,u)=>[half(station)*u,deck(station)+forecastleRise,station];
+    for(let k=0;k<8;k++){
+      const a=k/4-1,b=(k+1)/4-1;
+      hull.quad(surface(z,a),surface(next,a),surface(next,b),surface(z,b),k%2?oak:edges,15);
+    }
+  }
+  const frontY=deck(forecastleStart),frontBeam=half(forecastleStart);
+  hull.box(-frontBeam,frontY-.02,forecastleStart,frontBeam,frontY+forecastleRise,forecastleStart+.11,oak,vesselMaterial.transom);
+  for(let i=0;i<3;i++){const z=forecastleStart-.68+i*.22;hull.box(-.52,frontY-.03,z,.52,frontY+(i+1)*.18,z+.235,edges,15);}
+  for(const z of [-2.45,3.68]){
+    const y=deck(z), halfHatch=z<0?.90:.76;
+    hull.box(-halfHatch,y-.02,z-.72,halfHatch,y+.105,z+.72,shadow,0);
+    for(const edge of [-1,1]){
+      hull.box(edge*halfHatch-.065,y+.078,z-.82,edge*halfHatch+.065,y+.24,z+.82,oak,15);
+      hull.box(-halfHatch,y+.078,z+edge*.75-.060,halfHatch,y+.24,z+edge*.75+.060,edges,15);
+    }
+    for(let i=1;i<9;i++){
+      const x=lerp(-halfHatch,halfHatch,i/9),v=lerp(z-.72,z+.72,i/9);
+      hull.box(x-.026,y+.146,z-.72,x+.026,y+.180,z+.72,oak,15);
+      hull.box(-halfHatch,y+.115,v-.026,halfHatch,y+.148,v+.026,edges,15);
+    }
+  }
+  for(const side of [-1,1]){
+    for(const z of [9.0,10.0]){
+      const y=deck(z)+forecastleRise;
+      hull.cyl([side*.73,y,z],[side*.73,y+.53,z],.098,.114,8,oak,15,true);
+    }
+    hull.cyl([side*.73,deck(9)+1.12,8.73],[side*.73,deck(10)+1.12,10.28],.073,.073,7,edges,15,true);
+  }
+  const heel=[0,2.90,10.15],tip=[0,5.05,18.90];
+  hull.cyl(heel,tip,.243,.086,12,oak,15,true);
+  for(const t of [.13,.18,.26,.52,.72,.91]){
+    const radius=lerp(.243,.086,t)+.017;
+    hull.cyl(mix3(heel,tip,t),mix3(heel,tip,t+.012),radius,radius,10,iron,2);
+  }
+  hull.cyl([0,.50,12.91],mix3(heel,tip,.77),.046,.026,7,iron,2);
+  addCapstan(hull,1.96,deck(1.96),oak,iron,bronze);
+  const lantern=addPearlGallery(hull,ship,quarterLevel);
+  addPearlProw(hull,ship);
+  const sails=addPearlRig(hull,ship,tip);
+  const hub=[0,quarterLevel+.94,-8.4],pivot=[0,deck(-13)-.24,-13.09];
+  hull.box(-.16,quarterLevel,-8.32,.16,hub[1]+.11,-8.08,oak,15);
+  hull.cyl(hub,[0,hub[1],-8.08],.112,.112,10,bronze,2);
+  addRudderBlade(rudder,[[.78,.10],[.64,-.52],[-1.08,-1.02],[-2.43,-.85],[-2.66,-.30],[-1.47,.08]],.28,oak);
+  for(const y of [-.57,.22]){
+    hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
+    rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
+  }
+  return {hull:hull.build(),sails,lantern,eye:[.82,quarterLevel+1.64,-9.26],
+    sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
+    helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
+      {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
 }
 
 function buildJunk(ship) {
@@ -5108,7 +5814,11 @@ const FLEET = [
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67, jibShare: 0, build: buildJunk },
   { id: 'catamaran', name: '渡星', type: '远洋木制双舟', note: '藤绳束住两条独木舟，蟹爪帆斜张在竹台之上。横风里走得轻快，靠艉侧长桨掌舵。',
     motion: {heave: 1.85, pitch: 2.48, roll: 2.68, damping: .89, rollCoupling: .43},
-    length: 8.1, beam: .78, loadDraft: 0, sternTaper: .3, depth: .78, hullOffset: 1.36, inertia: .86, drive: 1.43, hullSpeed: 4.1, helm: 1.05, heel: .40, jibShare: 0, build: buildCatamaran }
+    length: 8.1, beam: .78, loadDraft: 0, sternTaper: .3, depth: .78, hullOffset: 1.36, inertia: .86, drive: 1.43, hullSpeed: 4.1, helm: 1.05, heel: .40, jibShare: 0, build: buildCatamaran },
+  { id: 'black-pearl', name: '黑珍珠号', type: '三桅黑帆海盗船', note: '黑帆自桅顶逐层收起。艏像托着一只飞鸟，艉廊点着三盏灯。顺风跑得快，转向要提前压舵。',
+    motion: {heave: 4.95, pitch: 5.65, roll: 7.05, damping: .73, rollCoupling: .89},
+    length: 26, beam: 6.5, depth: 2.7, loadDraft: .21, sternTaper: .40, hullOffset: 0, rigHeight: 22.8,
+    inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true, jibShare: .17, build: buildBlackPearl }
 ];
 
 // Two bones guide a continuous, creased sleeve. The shoulder lives in hull space;
@@ -9239,7 +9949,8 @@ const Cam = {
       // Fade the automatic swell pullback as the player wheels in to see the cockpit.
       const seaRoom=smooth(7,16,this.dist);
       const dd=this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom, p=this.pitch+hs*lerp(.035,-.006,rough);
-      const eyeBase=this.ty+lerp(1.75,2.6,seaRoom)*scale+hs*.35*seaRoom;
+      const rigCentre=(Boat.ship.rigHeight || 0)*.38*seaRoom;
+      const eyeBase=this.ty+Math.max(lerp(1.75,2.6,seaRoom)*scale,rigCentre)+hs*.35*seaRoom;
       const side = rough * smooth(.8,1.6,aspect) * dd * .13;
       const tgt = [Boat.x + Math.cos(yaw)*side, eyeBase + rough*1.45*scale, Boat.z - Math.sin(yaw)*side];
       const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7,
@@ -9791,8 +10502,9 @@ const UI = {
     // Upper and lower square sails share the same yard angle in plan view.
     const masts = new Set();
     for (const sail of vessel.sails) {
-      if (masts.has(sail.z)) continue;
-      masts.add(sail.z);
+      const rigKey=sail.z+':'+sail.rig;
+      if (masts.has(rigKey)) continue;
+      masts.add(rigKey);
       const y = clamp(-sail.z * 64 / ship.length,-40,30);
       const length = (sail.rig === 'jib' ? 20 : 31) * (.4 + .6 * Boat.area);
       c.lineWidth = sail.rig === 'jib' ? 2.5 : 3.5;
