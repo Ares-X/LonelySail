@@ -58,13 +58,33 @@ async function main() {
       Object.assign(Boat, {rv: 0, pv: 0, vy: 0, y: -.02-Boat.ship.loadDraft, roll: 0, pitch: 0});
       const calm = await measure(1.1, 0, 1);
       Snd.canvasBus.disconnect(probe);
-      return {tack, furled, calm};
+
+      // Keep rain intensity fixed and move only the listener. Let the native
+      // AudioParams settle before comparing near/far material balances.
+      async function rainAt(listener) {
+        Cam.pos = M4.xform(Boat.model, listener);
+        Snd.mixRain(.6, .5, 0, .5);
+        await new Promise(done => setTimeout(done, 600));
+        return {wood: Snd.heavyDrops.gain.value, sea: Snd.waterDrops.gain.value};
+      }
+      const near = await rainAt([0, fleetDeck(Boat.ship, 0) + 1.6, 0]);
+      const far = await rainAt([120, 8, 0]);
+      Snd.mixRain(0, 0, 0, 0);
+      await new Promise(done => setTimeout(done, 1350));
+      Snd.mixRain(0, 0, 0, 0);
+      const stopped = Snd.rainLayers.every(layer => !layer.source);
+      Snd.mixRain(.3, .5, 0, .5);
+      const restarted = Snd.rainLayers.every(layer => layer.source?.buffer === layer.buffer);
+      return {tack, furled, calm, near, far, stopped, restarted};
     });
     assert.ok(result.tack.flap && result.tack.fill && result.tack.peak > .001, JSON.stringify(result.tack));
     for (const silent of [result.furled, result.calm]) {
       assert.equal(silent.flap + silent.fill, 0);
       assert.ok(silent.peak < .0001, JSON.stringify(silent));
     }
+    assert.ok(result.far.sea > .01 && result.near.wood > .01);
+    assert.ok(result.near.wood / result.near.sea > 10 * result.far.wood / result.far.sea);
+    assert.ok(result.stopped && result.restarted);
     assert.deepEqual(errors, []);
     console.log(ship, JSON.stringify(result));
   } finally {
