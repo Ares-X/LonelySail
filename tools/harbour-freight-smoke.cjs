@@ -53,6 +53,78 @@ async function pierView(page) {
     return {jpeg:canvas.toDataURL('image/jpeg',.94).split(',')[1],lamps};
   });
 }
+async function merchantTrips(page,other,opening) {
+  const buy=page.locator('[data-office-key=buy-glass]');
+  assert.ok(await page.locator('#trade-size option[value=large]').isDisabled());
+  const stale=await other.evaluate(()=>Freight.start('trade',{size:'large',insured:false,origin:'home'}).then(()=>false,()=>true));
+  assert.ok(stale,'未满三期不能买整舱');
+  await buy.click();
+  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
+  const terms=await page.evaluate(()=>Freight.current().terms);
+  assert.ok(await page.evaluate(()=>{
+    for (const size of Object.keys(Freight.lots)) {
+      const insured=Freight.terms(size,true);
+      let previous=-1;
+      for (let step=0;step<=10000;step++) {
+        const {gross}=Freight.proceeds(insured,step/10000);
+        if (gross<previous) return false;
+        previous=gross;
+      }
+    }
+    return true;
+  }),'任何完好度下故意增加货损都无法多领银币');
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),opening-terms.cost);
+  await page.reload();
+  await page.evaluate(()=>Ledger.ready);
+  await office(page);
+  await page.getByRole('button',{name:'接续运单'}).click();
+  await page.waitForFunction(()=>!!Freight.current());
+  assert.deepEqual(await page.evaluate(()=>Freight.current().terms),terms,'重开后保留锁定的买价与收购价');
+  await sail(page,'cape');
+  await office(page);
+  const first=await page.evaluate(()=>Freight.proceeds(Freight.current().terms,Freight.current().condition));
+  await page.getByRole('button',{name:'交货收款'}).click();
+  await page.waitForFunction(()=>Ledger.state.finance.turn===3);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),opening+first.profit);
+  assert.ok(first.profit>96,'安全自营航次比免费玻璃委托多获利');
+
+  await page.locator('#trade-size').selectOption('large');
+  await page.locator('[data-office-key=trade-insure]').click();
+  assert.match(await buy.innerText(),/202/);
+  await buy.click();
+  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
+  const insured=await page.evaluate(()=>Freight.current().terms);
+  assert.equal(insured.cost+insured.premium,202);
+  await sail(page,'home');
+  // Repeated heavy wave impacts run through the same cargo-damage function as a storm at sea.
+  const damaged=await page.evaluate(()=>{
+    for (let i=0;i<1500;i++) Freight.update(1/30,2.2);
+    const c=Freight.current(), result=Freight.proceeds(c.terms,c.condition);
+    return {id:c.id,condition:c.condition,...result};
+  });
+  assert.equal(damaged.condition,0);
+  assert.deepEqual([damaged.sale,damaged.claim,damaged.profit],[20,114,-68]);
+  await office(page);
+  assert.match(await page.locator('.trade-terms').innerText(),/预计亏 68/);
+  await page.getByRole('button',{name:'交货收款'}).click();
+  await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),opening+first.profit+damaged.profit);
+  assert.ok(await other.evaluate(id=>Freight.deliver(id).then(()=>false,()=>true),damaged.id),'货款与互保只付一次');
+
+  await page.locator('#trade-size').selectOption('small');
+  await buy.click();
+  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
+  const afterBuy=await page.evaluate(()=>Ledger.state.coins);
+  page.once('dialog',dialog=>dialog.dismiss());
+  await page.getByRole('button',{name:'放弃货物'}).click();
+  assert.ok(await page.evaluate(()=>!!Ledger.state.freight.cargo));
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'放弃货物'}).click();
+  await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),afterBuy,'弃货的货本和保费不能取回');
+  assert.equal(await page.evaluate(()=>Ledger.state.finance.turn),4,'弃货不增长商誉');
+  return {available:afterBuy,safeProfit:first.profit,wreckProfit:damaged.profit,indemnity:damaged.claim};
+}
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -115,19 +187,20 @@ async function main() {
     await page.getByRole('button',{name:'撤单',exact:true}).click();
     await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
     assert.equal(await page.evaluate(()=>Ledger.state.coins),coins);
+    const merchant=await merchantTrips(page,other,coins);
     // Competing quotes must read the committed balance, including when one sale is rejected.
     const spend=tab=>tab.evaluate(async price=>{
       try {
         await Ledger.change(d=>{if (d.coins<price) throw Error('余额不足'); d.coins-=price;});
         return true;
       } catch {return false;}
-    },coins);
+    },merchant.available);
     assert.deepEqual((await Promise.all([spend(page),spend(other)])).sort(),[false,true]);
     await other.waitForFunction(()=>Ledger.state.coins===0);
     await page.waitForFunction(()=>Ledger.state.coins===0);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({lensSeconds:lens.elapsed,lensCondition:lens.condition,lensFee:lens.fee,
-      mailSeconds:mail.elapsed,mailFee:mail.fee,coinsAfterTwoTrips:coins}));
+      mailSeconds:mail.elapsed,mailFee:mail.fee,coinsAfterTwoTrips:coins,merchant}));
   } finally {await browser.close();}
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

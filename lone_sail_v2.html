@@ -21159,8 +21159,10 @@ const Freight = {
   },
   proceeds(terms,condition) {
     const sale=terms.salvage+Math.round((terms.full-terms.salvage)*condition);
-    const coveredRange=1-terms.deductible/100;
-    const claim=Math.round(terms.limit*Math.max(0,coveredRange-condition)/coveredRange);
+    // Base the indemnity on the rounded sale value: another broken pane can never increase the total payout.
+    const coveredValue=Math.round((terms.full-terms.salvage)*(1-terms.deductible/100));
+    const insuredLoss=Math.max(0,terms.salvage+coveredValue-sale);
+    const claim=Math.round(terms.limit*insuredLoss/coveredValue);
     return {sale,claim,gross:sale+claim,profit:sale+claim-terms.cost-terms.premium};
   },
   breakEven(terms) {
