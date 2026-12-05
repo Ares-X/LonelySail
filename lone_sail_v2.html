@@ -12138,7 +12138,8 @@ const Snd = {
     this.surgePan = this.fxPan(0, .18);
     this.surgeRumble = bed(this.brown, 'bandpass', 82, .86, this.amb, .63);
     this.surgeWash = bed(this.pink, 'bandpass', 620, .66, this.surgePan, .83);
-    this.washPhase = 0; this.shorePhase = .3; this.creakCD = 2; this.flapCD = .4;
+    this.canvasBus = this.g(1); this.canvasBus.connect(this.amb);
+    this.washPhase = 0; this.shorePhase = .3; this.creakCD = 2;
     this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area;
     this.nextRipple = 0; this.mixClock = 1;
     this.ks = new Map(); this.phraseT = C.currentTime + 1.2; this.ci = 0;
@@ -12240,11 +12241,8 @@ const Snd = {
     }
     if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain);
     if (s.gybe) this.gybeSnd();
-    this.flapCD -= dt; this.creakCD -= dt;
-    const slack = Boat.area * Boat.luff * smooth(.6, 7, relativeWind);
-    if (slack > .08 && this.flapCD <= 0) {
-      this.flap(slack * near); this.flapCD = (.18 + .36 * Math.random()) / (.55 + slack);
-    }
+    this.updateCanvas(dt);
+    this.creakCD -= dt;
     this.ropeTravel += Math.abs(Boat.sheet-this.lastSheet) + 2 * Math.abs(Boat.area-this.lastArea);
     this.lastSheet = Boat.sheet; this.lastArea = Boat.area;
     if (this.ropeTravel >= .13) { this.ropeTravel %= .13; this.haul(near); }
@@ -12326,14 +12324,82 @@ const Snd = {
     this.burst(this.white, t+.225, .105, 1870, .9, .25*level, 'bandpass', boom, .005, 780);
     this.tone(t+.28, .12, 332*pitch, 253*pitch, .068*level, boom, 'triangle');
   },
-  flap(level) {
-    const t = this.ctx.currentTime, sail = this.fxPan(.32 * this.directionPan(Boat.lee*Math.cos(Boat.heading), -Boat.lee*Math.sin(Boat.heading)));
-    const pitch = this.hullPitch() * (.84 + .29*Math.random());
-    for (let i = 0; i < 2; i++) {
-      const at = t + i*(.055 + .035*Math.random());
-      this.burst(this.pink, at, .13, 960*pitch, .85, (.28-.07*i)*level, 'bandpass', sail, .009, 290*pitch);
-      this.tone(at, .074, 157*pitch, 93*pitch, .07*level, sail, 'triangle', .005);
+  updateCanvas(dt) {
+    // Patched panels share a physical sail in the rig. Listen at its centre of
+    // effort and use the same flutter phase and signed pressure as the cloth.
+    const rig = Boat.airRig;
+    if (!rig) return;
+    const now = this.ctx.currentTime;
+    if (this.canvasRig !== rig) {
+      this.canvasRig = rig;
+      this.canvasVoices = rig.panels.map(p => ({
+        beat: Math.floor(p.phase / TAU), pressure: p.pressure,
+        face: Math.abs(p.pressure) > 5 ? Math.sign(p.pressure) : 0,
+        restPressure: Math.abs(p.pressure), gustReady: true, fillLevel: 0, fillUntil: 0
+      }));
+      this.nextCanvasSound = now;
+      return;
     }
+    let selected, best = 0, pan = 0, filling = false;
+    for (let i = 0; i < rig.panels.length; i++) {
+      const p = rig.panels[i], voice = this.canvasVoices[i];
+      const beat = Math.floor(p.phase / TAU), turn = beat !== voice.beat;
+      const pressure = Math.abs(p.pressure), face = Math.sign(p.pressure);
+      const loading = (pressure - Math.abs(voice.pressure)) / Math.max(dt, .001);
+      voice.pressure = p.pressure; voice.beat = beat;
+      voice.restPressure += (pressure - voice.restPressure) * -Math.expm1(-dt / .55);
+      const gainInLoad = pressure - voice.restPressure;
+      if (gainInLoad < 4) voice.gustReady = true;
+      const air = p.appSpeed * p.windFactor;
+      if (p.open < .035 || air < .65) {
+        voice.face = 0; voice.fillLevel = 0;
+        continue;
+      }
+      if (pressure < 2.5 || (p.luff > .68 && pressure < .10*air*air)) voice.face = 0;
+      if (pressure > 6 && face !== voice.face && p.luff < .57) {
+        voice.face = face;
+        // A slow rise from calm has little attack. A backed sail taking up
+        // its slack rapidly gives a single broad intake on its new face.
+        voice.fillLevel = smooth(2, 55, loading) * smooth(1.4, 6.2, air);
+        voice.fillUntil = now + .15;
+        voice.gustReady = false;
+      } else if (voice.gustReady && face === voice.face && p.luff < .20 && gainInLoad > 13) {
+        // A gust can deepen a sail already drawing on the same face.
+        voice.fillLevel = .48 * smooth(3, 42, gainInLoad);
+        voice.fillUntil = now + .12;
+        voice.gustReady = false;
+      }
+      const fill = voice.fillLevel > 0 && now < voice.fillUntil;
+      const flap = turn ? p.luff * smooth(.75, 6, air) : 0;
+      if (now < this.nextCanvasSound || (!fill && flap < .065)) continue;
+      const depth = p.billow * .20 * p.plan.chord;
+      const point = M4.xform(Boat.model, [p.x + p.nx*depth, p.y, p.z + p.nz*depth]);
+      const [distance, bearing] = this.location(...point);
+      const reach = 11 + 2.1 * p.plan.chord;
+      const weight = Math.min(1.55, Math.sqrt(p.plan.area * p.open) / 3.5);
+      const level = (fill ? voice.fillLevel : flap) * weight / (1 + (distance / reach)**1.45);
+      if (level > Math.max(.013, best)) { best = level; selected = i; filling = fill; pan = bearing; }
+    }
+    if (selected === undefined) return;
+    this.soundCanvas(rig.panels[selected], best, filling, pan);
+    this.canvasVoices[selected].fillLevel = 0;
+    this.nextCanvasSound = now + (filling ? .095 : .105);
+  },
+  soundCanvas(panel, level, fill, pan) {
+    const out = this.fxPan(pan, 0, this.canvasBus), t = this.ctx.currentTime;
+    // A deep unsupported course moves more slowly than a short jib panel.
+    // The junk's bamboo battens split the cloth into shorter vibrating spans.
+    const span = panel.plan.chord * Math.sqrt(panel.open) * (Boat.ship.id === 'junk' ? .48 : 1);
+    const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.95 + .10*Math.random());
+    const duration = (fill ? .29 : .14) / Math.sqrt(pitch);
+    const body = this.burst(this.pink, t, duration, (fill ? 880 : 1550)*pitch, .79,
+      level*(fill ? .94 : .68), 'bandpass', out, fill ? .025 : .009, (fill ? 235 : 540)*pitch);
+    const flick = t + (fill ? .046 : .016) / Math.sqrt(pitch);
+    this.burst(this.white, flick, .062 / Math.sqrt(pitch), (fill ? 1400 : 2750)*pitch, .75,
+      level*(fill ? .19 : .30), 'bandpass', out, .004, 840*pitch);
+    if (fill) this.tone(t+.024, .122 / Math.sqrt(pitch), 112*pitch, 63*pitch,
+      .13*level, out, 'triangle', .010);
+    body.s.onended = () => out.disconnect();
   },
   haul(level) {
     const t = this.ctx.currentTime, line = this.fxPan(-.12);
