@@ -163,6 +163,20 @@ async function checkControls(context, base, record) {
   // Put the breeze directly on the selected bearing. The clock is stopped, so
   // changing the first leg must move the compass bug without moving the hull.
   await free.locator('#chart-coasts').click();
+  const islands=await free.evaluate(async()=>{
+    await Promise.all([Chart.worldPlate.decode(),Chart.paintings.decode(),Chart.paper.decode()]);
+    Chart.draw();
+    return Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
+  });
+  assert.deepEqual(islands,['arch','lighthouse','needles','pines']);
+  const plot=await free.locator('#chart-plot').boundingBox();
+  const x=plot.x+plot.width/2, y=plot.y+plot.height/2;
+  await free.mouse.move(x,y); await free.mouse.down();
+  await free.mouse.move(x+56,y+18,{steps:4}); await free.mouse.up();
+  assert.ok(await free.evaluate(()=>Chart.pan && Chart.target?.kind==='sea'));
+  await free.locator('#chart-center').click();
+  assert.ok(await free.evaluate(()=>!Chart.pan && Chart.focus===Boat));
+  record.push('近海可见四座岛的地标，拖图保留航标，定位键返回本船。');
   await free.getByRole('button',{name:/达贡碑礁/}).click();
   const beforeTack = await free.evaluate(() => {
     const bearing = courseTo(Chart.target).bearing * Math.PI / 180;
@@ -224,14 +238,19 @@ async function checkControls(context, base, record) {
   for (const [index,[id]] of waters.entries()) {
     await scene.goto(base + '?test&scene=' + id);
     await ready(scene);
+    const start=await scene.evaluate(()=>[Weather.absX(),Weather.absZ()]);
     await progress(scene, 1);
-    const local = await scene.evaluate(() => ({
+    const local = await scene.evaluate(([x,z]) => ({
       weights:Array.from(SeaRegions.weights), weather:GAME.Weather.ovr,
-      speed:GAME.Boat.u, error:document.querySelector('#c').getContext('webgl2').getError()
-    }));
+      travel:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z), ground:Boat.ground,
+      error:document.querySelector('#c').getContext('webgl2').getError()
+    }),start);
     assert.equal(local.weights[index], 1);
     assert.equal(local.weather, -1);
-    assert.ok(local.speed > 0);
+    // An ocean launch must make way in navigable water. A breaking sea can
+    // carry the hull astern even as its position changes by several metres.
+    assert.ok(local.travel>.1,id+' 启航后船位未移动');
+    assert.equal(local.ground,0,id+' 启航时搁浅');
     assert.equal(local.error, 0);
   }
   record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
