@@ -68,6 +68,7 @@ async function rig(page, ship, size) {
   for (let i=Number(await range.inputValue()); i>aim.range; i--) await range.press('ArrowLeft');
   await page.evaluate(() => { Math.random = mulberry32(83); });
   await page.locator('#fish-action').click();
+  await page.waitForFunction(()=>Fishing.phase==='cast');
   const bite = await page.evaluate(() => {
     let frames=0;
     while (frames<1800 && Fishing.phase!=='bite') { GAME.step(1/30); frames++; }
