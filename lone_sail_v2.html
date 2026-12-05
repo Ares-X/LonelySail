@@ -186,12 +186,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(max-height:540px) and (min-width:561px){
   #chart{max-height:calc(100dvh - 12px)}
   .panel-head{padding:6px 15px}#chart .panel-head{gap:clamp(10px,4vw,36px);padding:18px 4% 5px 9%}.chart-readings{gap:10px;margin:0 auto}.panel-head h2,#chart-title{font-size:18px}
-  .chart-body{height:calc(100dvh - 125px);min-height:140px;grid-template-columns:minmax(0,1fr) clamp(194px,28vw,240px)}
+  .chart-body{height:calc(100dvh - 158px);min-height:110px;grid-template-columns:minmax(0,1fr) clamp(194px,28vw,240px)}
   .chart-aside{padding:6px 10px;overflow:auto}.chart-aside>h3{display:none}
   .chart-catalog{margin:0 0 3px}.chart-catalog button{min-height:28px}
   #places{flex:1 1 auto;min-height:35px}#chart-detail{padding-top:5px;font-size:12px}
   #chart-detail h3{display:none}#chart-note{font-size:11px}#chart-detail p{margin:2px 0}
-  #chart-foot{padding:4px 7% 24px 3%}.place{min-height:34px;padding:3px 5px}
+  #chart-foot{padding:4px 7% 24px 3%}#chart-position{margin-left:0}.place{min-height:34px;padding:3px 5px}
   #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
 }
 @media(pointer:coarse){
@@ -218,6 +218,14 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:360px){
   #hud:has(#trial-card:not([hidden])) #instruments{left:calc(max(13px,env(safe-area-inset-left)) + 232px);bottom:max(14px,env(safe-area-inset-bottom))}
+}
+@media(min-width:741px) and (max-width:1040px), (min-width:561px) and (max-width:740px) and (orientation:landscape){
+  #chart .panel-head{display:grid;grid-template-columns:minmax(max-content,1.4fr) 1fr 36px;gap:3px 12px;padding:22px 4% 6px 10%}
+  .chart-title-block{gap:7px}.chart-seal{width:30px;height:30px}#chart-title{font-size:23px;white-space:nowrap}
+  #chart .engraved{font-size:11px}.chart-scales{grid-area:1/2/3/3;justify-self:start}
+  .chart-readings{grid-area:2/1;margin:0;gap:10px}.chart-readings div{display:flex;align-items:baseline;gap:4px;border:0;padding:0}
+  .chart-readings dt{margin:0;letter-spacing:0;font-size:10px}.chart-readings dd{font-size:12px}
+  #chart .panel-close{grid-area:1/3/3/4}
 }
 @media(max-width:520px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
