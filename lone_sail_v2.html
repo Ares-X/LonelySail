@@ -7917,8 +7917,8 @@ const voyages = [
   { id:'14', title:'夜光 · 生物发光尾迹', dx:-200, dz:1400, weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
   { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.28, course:160, view:2, orbit:69, deckEye:[-1.02,1.78,-2.51] },
   { id:'16', title:'晨航 · 海鸟掠帆', dx:8260, dz:-7914, ship:'junk', weather:'晴朗', hour:5.86, course:148, orbit:143, view:1, vistaRange:41, frameX:.20 },
-  { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:591, dz:782, weather:'雾中长涌', hour:7.45, course:205, orbit:156, view:1, vistaRange:19, vistaEye:3.3, frameX:.55, frameY:-.02 },
-  { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72 },
+  { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:591, dz:782, weather:'雾中长涌', hour:7.45, course:205, orbit:156, view:1, vistaRange:19, vistaEye:3.3, frameX:.55, frameY:-.02, minFrameAspect:16/9 },
+  { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72, minFrameAspect:1.4 },
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
 ];
@@ -9210,6 +9210,10 @@ const Cam = {
   update(dt) {
     this.idle += dt;
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
+    const aspect = RT.w / RT.h;
+    // These two encounter views compose the boat and a second subject across
+    // the horizon. On narrow displays open the vertical field to keep both.
+    const frameAspect = TempleView.active ? aspect : Math.max(aspect, this.minFrameAspect || 0);
     if (TempleView.active) {
       TempleView.camera(this);
     } else if (this.encounter) {
@@ -9255,7 +9259,7 @@ const Cam = {
       const tgt = [Boat.x, this.ty + 4.5, Boat.z];
       const want = [tgt[0] + Math.sin(yaw) * d, (this.vistaEye ?? (2.5 + Waves.Hs * 1.2)) + Math.max(this.pitch - 0.1, 0) * 60, tgt[2] + Math.cos(yaw) * d];
       this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 0.8)); this.tgt = tgt; this.up = [0, 1, 0];
-      this.fov = 2*Math.atan(Math.max(Math.tan(Math.PI/12), .44/(RT.w/RT.h)));
+      this.fov = 2*Math.atan(Math.max(Math.tan(Math.PI/12), .44/frameAspect));
     } else if (this.mode === 3) {
       this.pos = this.dbgPos.slice(); this.tgt = this.dbgTgt.slice(); this.up = [0, 1, 0]; this.fov = (this.dbgFov || 50) * Math.PI / 180;
     } else {
@@ -9269,10 +9273,11 @@ const Cam = {
     if (!TempleView.active && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
-    this.proj = M4.persp(this.fov, RT.w / RT.h, 0.3, 60000);
+    if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
+    this.proj = M4.persp(this.fov, aspect, 0.3, 60000);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.
-    if (this.frameX && !TempleView.active) this.proj[8] = this.frameX * smooth(.85,1.65,RT.w/RT.h);
+    if (this.frameX && !TempleView.active) this.proj[8] = this.frameX * smooth(.85,1.65,frameAspect);
     if (this.frameY && !TempleView.active) this.proj[9] = this.frameY;
     this.view = M4.lookAt(this.pos, this.tgt, this.up);
     this.vp = M4.mul(this.proj, this.view);
@@ -9562,7 +9567,7 @@ addEventListener('keydown', e => {
   if (k === 'r') { Boat.autoTrim = !Boat.autoTrim; UI.toast(Boat.autoTrim ? '自动调帆：开' : '自动调帆：关（Q / E 手动收放帆索）'); }
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') {
-    Cam.frameX = 0; Cam.frameY = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
+    Cam.frameX = 0; Cam.frameY = 0; Cam.minFrameAspect = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
     Cam.mode = Cam.encounter ? 0 : (Cam.mode + 1) % 3;
     if (Cam.encounter) { Cam.encounter = false; Cam.pitch = .1; Cam.dist = 16; }
     Cam.yawOff = Cam.mode === 0 ? Cam.yawRest : 0;
@@ -10434,6 +10439,7 @@ if (voyage) {
     Cam.yawRest = Cam.yawOff = (voyage.orbit ?? 24) * Math.PI / 180;
     Cam.dist = voyage.distance ?? 16; Cam.pitch = voyage.pitch ?? .10;
     Cam.frameX = voyage.frameX || 0; Cam.frameY = voyage.frameY || 0;
+    Cam.minFrameAspect = voyage.minFrameAspect;
     Cam.vistaRange = voyage.vistaRange; Cam.vistaEye = voyage.vistaEye; Cam.deckEye = voyage.deckEye;
   }
 }
