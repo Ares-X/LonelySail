@@ -133,8 +133,9 @@ async function main() {
     await other.close();
     await page.locator('#market-sell-sardine').click();
     await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine);
-    assert.equal(await page.evaluate(()=>Ledger.state.coins),afterShop+12+catchValue,
-      '饭馆与鱼贩只各消耗一尾，发放同批鱼的收购价与赏金');
+    const mealBase=Math.round(catchValue/2);
+    assert.equal(await page.evaluate(()=>Ledger.state.coins),afterShop+12+Math.round(mealBase*1.15)+catchValue-mealBase,
+      '饭馆按 115% 签约价交一尾，剩余一尾按本港现价出售');
     await page.reload();
     await page.evaluate(()=>Ledger.ready.then(()=>true));
     assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.hold),{});
