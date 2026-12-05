@@ -88,6 +88,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   box-shadow:inset 0 0 38px #865d261c}
 #chart-plot{display:block;width:100%;height:100%;touch-action:manipulation}
 .chart-tools{position:absolute;bottom:16px;right:16px;display:flex;gap:3px}
+.chart-scales{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 18px;border-bottom:1px solid #9a805586}
+.chart-scales .chart-catalog{flex:none;margin:0}.chart-scales button{min-width:61px}
+#chart-position{color:var(--faded);font:600 12px/1.4 var(--sans);text-align:right;font-variant-numeric:tabular-nums}
+#chart-detail #passage-start,#chart-detail #passage-rate{border:1px solid var(--rule);border-radius:2px;background:#efe1bd;color:var(--chart-ink);padding:4px 7px;font:600 12px var(--sans)}
 .chart-control{min-width:35px;min-height:34px;padding:0 8px;font:18px var(--sans)}
 .chart-control:disabled{opacity:.48;cursor:default}
 .chart-aside{display:flex;flex-direction:column;min-width:0;min-height:0;padding:17px 17px 13px;
@@ -114,7 +118,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #tack-options{display:flex;gap:5px;margin:6px 0}
 #tack-options button{flex:1;border:1px solid var(--rule);background:transparent;color:var(--chart-ink);padding:5px 1px;font:600 12px var(--sans);border-radius:2px}
 #tack-options button[aria-pressed=true]{background:var(--red-ink);border-color:var(--red-ink);color:#fff3d4}
-#chart-detail a,#clear-target{display:inline-block;margin-right:7px;background:none;border:0;padding:5px 0;color:var(--red-ink);font:600 12px/1.4 var(--sans);text-decoration:underline;text-underline-offset:3px}
+#chart-detail a,#clear-target,#chart-nearest{display:inline-block;margin-right:7px;background:none;border:0;padding:5px 0;color:var(--red-ink);font:600 12px/1.4 var(--sans);text-decoration:underline;text-underline-offset:3px}
 #chart-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:3px double var(--rule);
   padding:8px 20px 10px;font:11px/1.5 var(--sans);color:var(--faded);font-variant-numeric:tabular-nums}
 .chart-key{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -315,17 +319,19 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <dialog id="chart" aria-labelledby="chart-title">
   <header class="panel-head">
     <div class="chart-title-block"><svg class="chart-seal" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"><circle cx="24" cy="24" r="22" stroke-width="1.2"/><circle cx="24" cy="24" r="19.5" stroke-dasharray="1 2"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="13" r="2.5"/><path d="M24 16v20m-6-15h12M12 26q2 8 12 10 10-2 12-10m-24 0 .2 6m0-6 5 2m19-2-.2 6m0-6-5 2"/></g></svg>
-      <div><div class="engraved" lang="en">COASTAL CHART</div><h2 id="chart-title">近海航行图</h2></div>
+      <div><div class="engraved" id="chart-edition" lang="en">WORLD CHART</div><h2 id="chart-title">世界航海图</h2></div>
     </div>
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
     <button class="panel-close" aria-label="关闭海图">×</button>
   </header>
+  <div class="chart-scales"><div class="chart-catalog" role="group" aria-label="海图比例"><button id="chart-world" aria-pressed="true">世界</button><button id="chart-local" aria-pressed="false">近海</button></div><span id="chart-position"></span></div>
   <div class="chart-body"><div id="plot-wrap"><canvas id="chart-plot" aria-label="北向上的羊皮纸海图。罗盘青色风针指向来风，本船和航线用朱墨标注。也可在目录中选择航标。"></canvas>
     <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
       <section id="chart-detail" aria-label="领航手记"><h3>领航手记</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
-        <p id="chart-note"></p><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
+        <button id="passage-start" type="button" hidden>循标远航</button> <select id="passage-rate" aria-label="远航倍速" hidden></select>
+        <p id="chart-note"></p><button id="chart-nearest" type="button" hidden></button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
       </section>
     </aside>
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span>◌ 海域边界</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-log"></span></footer>
@@ -5540,7 +5546,7 @@ void main(){
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
   vec2 q=uv*vec2(.34,.09);
@@ -5626,6 +5632,18 @@ void main(){
     float crust=fbm3(bedding*vec2(.68,1.45));
     sand*=.75+.55*crust;
     alb=mix(sand,mix(litter,granite,outcrop)*(.61+.89*crust),smoothstep(.45,2.15,vH+.52*n1));
+  }
+  if(uWorldCoast>.5){
+    if(uWorldCoast<1.5){
+      float shelf=smoothstep(.7,4.6,vH+.9*n1);
+      vec3 talus=mix(vec3(.08,.15,.14),vec3(.34,.38,.28),n1*.67+n2*.33);
+      vec3 canopy=mix(vec3(.027,.093,.042),vec3(.16,.30,.061),n3*.55+n1*.45);
+      alb=mix(mix(vec3(.67,.60,.39),talus,smoothstep(.11,.37,slope)),mix(canopy,talus,smoothstep(.20,.64,slope)),shelf);
+    }else{
+      float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
+      vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
+      alb=mix(ice,vec3(.81,.89,.92)*(.89+.11*n2),snow); veg=0.;
+    }
   }
   if(uSilt>.5){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
@@ -5852,6 +5870,18 @@ const Sky = {
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
+    // Outside the home archipelago, a low polar sun grazes the swells even
+    // at noon. Use a fixed northern spring declination for this voyage.
+    const latitude=Globe.latitude(Weather.absZ());
+    const highLat=smooth(.18,.61,Math.abs(latitude));
+    if(highLat>0){
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const meridian=Math.cos(dec)*Math.cos(hourAngle);
+      const solar=[Math.cos(dec)*Math.sin(hourAngle),
+        Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
+        Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*meridian];
+      this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
+    }
     const s = this.sunDir[1];
     let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
@@ -9212,6 +9242,7 @@ const Weather = {
     return o;
   },
   init(preset) {
+    this.lastSolarX=this.absX();
     if (preset) {
       this.setOverride(OVR.indexOf(preset));
       Object.assign(this.preview, preset.f, {amount:1});
@@ -9232,11 +9263,13 @@ const Weather = {
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
+    const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
+    this.lastSolarX=solarX;
     if (this.hourTgt !== null) {
       let d = this.hourTgt - this.hour; if (d < 0) d += 24;
       const step = this.hourRate * dt;
       if (d <= step || d > 23.9) { this.hour = this.hourTgt; this.hourTgt = null; } else this.hour += step;
-    } else if (!this.paused) this.hour += this.timeFlow * dt;
+    } else if (!this.paused) this.hour += this.timeFlow * dt+longitudeHours;
     this.hour = (this.hour + 24) % 24;
     // musical mood from the conditions
     const c = this.cur, sy = Sky.sunDir[1];
@@ -9443,8 +9476,63 @@ function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrai
     light: null,
   };
 }
+// Parts overlap at headlands and polar capes. Each part has the same actual
+// coastline in the chart, the terrain mesh, the keel survey and the breakers.
+function buildWorldLand() {
+  const parts=[];
+  function group(id,name,description,kind,rows) {
+    rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
+      const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
+      I.landGroup=id; I.labelLand=index===0;
+      if(amp) I.a=amp;
+      I.iceCap=kind==='ice'; I.grove=kind==='grove';
+      I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
+      parts.push(I);
+    });
+  }
+  group('west-fells','沉铜大陆','铜色断崖自西向东分岔，海船沿岬底的深水折向南湾。','continent',[
+    [-32600,-8300,5100,540,1,8121,[.31,.16,.095,.045]],[-35400,-10700,3700,395,0,8127],
+    [-29100,-6480,3150,390,1,8131],[-27400,-7100,1600,210,1,8136],[-36400,-6850,1700,141,0,8139]]);
+  group('north-reach','白脊大陆','花岗岩山脊向北伸进极岸，西岸由海峡割开。','continent',[
+    [-13200,12400,3890,675,0,9112,[.34,.14,.065,.048]],[-15900,13900,3410,475,1,9122],
+    [-11200,15150,3960,590,0,9129],[-17360,11800,1350,260,1,9132]]);
+  group('red-coast','赤湾大陆','红褐色海台围成背风的长湾，南面通向极地航道。','continent',[
+    [4700,-12700,4420,490,1,7130,[.33,.17,.09,.045]],[8500,-12600,3300,390,0,7132],
+    [10900,-14350,2660,305,1,7138],[360,-12200,1590,150,1,7142]]);
+  group('east-cape','千岬大陆','深湾和背风列岛从东端一直延至零经航道。','continent',[
+    [33800,2850,4030,590,0,6550,[.30,.13,.09,.05]],[36000,400,3420,420,1,6558],
+    [37700,-1850,2710,253,0,6561],[-37100,-2470,1700,160,1,6564]]);
+  group('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
+    [-25700,2100,740,187,0,5212],[-24600,2900,490,140,3,5217],[-23700,3660,345,67,1,5221],
+    [-22350,4100,410,84,3,5224],[-21200,4380,260,53,1,5228]]);
+  group('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
+    [23400,-11800,790,163,0,3913],[24800,-11100,470,90,1,3915],[26500,-9890,325,66,2,3919],
+    [27220,-9330,225,58,3,3922]]);
+  group('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
+    [19595,5320,173,30,1,7242,[.25,.14,.10,.055]],[19870,5530,125,22,1,7247],
+    [20122,5450,99,19,2,7251],[20315,5240,88,16,1,7257],[19380,5110,107,17,1,7260],
+    [19312,4930,61,12,2,7264]]);
+  for(const side of [-1,1]){
+    const rows=[];
+    for(let i=0;i<16;i++){
+      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(x-29200)<6400;
+      const z=side*(Globe.pole+1530+410*Math.sin(i*1.71+side));
+      const r=polarBay?4220:4750+410*Math.sin(i*1.37);
+      rows.push([x,z,r,180+105*(1+Math.sin(i*2.58+side)),i%3===0?0:1,13102+i+(side+1)*119,
+        [.115,.076,.040,.023]]);
+    }
+    group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
+      '连续的极地陆架升出水面，冰岬间有避风湾，陆架本身无法穿越。','ice',rows);
+  }
+  return parts;
+}
+function worldCellX(i) {
+  const n=Globe.width/ISL_CELL, first=Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5);
+  return first+((i-first)%n+n)%n;
+}
 const Islands = {
   cache: new Map(), active: [], timer: 0, found: new Set(),
+  worldLand:buildWorldLand(), chartCells:null, images:new WeakMap(),
   landmarks: [
     chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -238, 148, 1, 70, 24, 16),
     chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 290, 520, 2, 63, 4.8, 31),
@@ -9454,9 +9542,19 @@ const Islands = {
     chartedIsland('dagon', '达贡碑礁', '旧海图记作碑礁。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
   ],
   gen(ci, cj) {
+    ci=worldCellX(ci);
     const key = ci + ',' + cj; if (this.cache.has(key)) return this.cache.get(key);
     const r = mulberry32((Math.imul(ci, 73856093) ^ Math.imul(cj, 19349663) ^ 0x5bd1e995) >>> 0);
     const cxw = (ci + 0.5) * ISL_CELL, czw = (cj + 0.5) * ISL_CELL;
+    const east=Globe.dx(cxw-DEPARTURE.x), north=czw-DEPARTURE.z;
+    // A transoceanic belt, the southwest basin and the northern open fetch
+    // have no generated shoals. The old home waters keep their surveyed seed.
+    if(Math.abs(north)>Globe.pole-900 ||
+      ((east+16500)/9400)**2+((north+6700)/3900)**2<1 ||
+      ((east-12500)/5600)**2+((north-10300)/3700)**2<1 ||
+      Math.abs(east)>11500 && Math.abs(north+1350-640*Math.sin(east/Globe.width*TAU))<850){
+      this.cache.set(key,null); return null;
+    }
     const F = Field.sample(cxw, czw, 0);
     let I = null;
     if (r() < 0.02 + 0.3 * F.archi) {
@@ -9474,38 +9572,93 @@ const Islands = {
         p: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], s: [r() * TAU, r() * TAU, r() * TAU, r() * TAU],
         light: null,
       };
+      const padded=I.R*1.5+180;
+      const conflict=this.worldLand.some(land=>Math.hypot(Globe.dx(land.x-I.x),land.z-I.z)<land.R*1.44+padded) ||
+        SeaRegions.places.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
+      if(conflict){ this.cache.set(key,null); return null; }
       if ((type === 1 && r() < 0.6) || (type === 3 && r() < 0.25)) {
         let best = null;
         for (let k = 0; k < 24; k++) { const th = k / 24 * TAU; const rr = R * islShapeJ(I, th) * 0.86; const lx = Math.cos(th) * rr, lz = Math.sin(th) * rr; const h = islHeightJ(I, lx, lz); if (!best || h > best.h) best = { lx, lz, h }; }
         if (best.h > 8) I.light = { lx: best.lx, lz: best.lz, h: best.h - 0.5, ph: r() * 10 };
       }
     }
-    this.cache.set(key, I); if (this.cache.size > 4000) this.cache.clear();
+    this.cache.set(key,I);
     return I;
+  },
+  // Cache one nearest longitudinal image per survey. Active land carries
+  // ordinary local coordinates for the renderer, breakers, wildlife and keel.
+  imageNear(I,x) {
+    const nearest=Globe.xNear(I.x,x);
+    if(Math.abs(nearest-I.x)<.01) return I;
+    let image=this.images.get(I);
+    if(!image || Math.abs(image.x-nearest)>.01){
+      image=Object.create(I); image.x=nearest; this.images.set(I,image);
+    }
+    return image;
+  },
+  prepareChart() {
+    if(this.chartCells) return;
+    const cells=new Map(), sites=[...this.worldLand,...this.landmarks,...outerSkerries];
+    const first=worldCellX(Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5));
+    const south=Math.floor((DEPARTURE.z-Globe.pole)/ISL_CELL),north=Math.floor((DEPARTURE.z+Globe.pole)/ISL_CELL);
+    for(let i=first;i<first+Globe.width/ISL_CELL;i++) for(let j=south;j<=north;j++){
+      const generated=this.gen(i,j); if(generated) sites.push(generated);
+    }
+    for(const site of sites){
+      const reach=site.R*1.64+25;
+      for(let i=Math.floor((site.x-reach)/ISL_CELL);i<=Math.floor((site.x+reach)/ISL_CELL);i++){
+        for(let j=Math.floor((site.z-reach)/ISL_CELL);j<=Math.floor((site.z+reach)/ISL_CELL);j++){
+          const key=worldCellX(i)+','+j;
+          if(!cells.has(key)) cells.set(key,[]);
+          cells.get(key).push(site);
+        }
+      }
+    }
+    this.chartCells=cells;
+    this.allSites=sites;
+  },
+  chartDepth(x,z) {
+    this.prepareChart();
+    const key=worldCellX(Math.floor(x/ISL_CELL))+','+Math.floor(z/ISL_CELL);
+    let h=-999;
+    for(const I of this.chartCells.get(key)||[]){
+      const dx=Globe.dx(x-I.x),dz=z-I.z;
+      if(dx*dx+dz*dz<(I.R*1.64+25)**2) h=Math.max(h,islHeightJ(I,dx,dz));
+    }
+    return Math.abs(z-DEPARTURE.z)>Globe.pole ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
     const ax = Weather.absX(), az = Weather.absZ(), RAD = 26000;
     const c0 = Math.floor((ax - RAD) / ISL_CELL), c1 = Math.floor((ax + RAD) / ISL_CELL), r0 = Math.floor((az - RAD) / ISL_CELL), r1 = Math.floor((az + RAD) / ISL_CELL);
-    const out = this.landmarks.concat(outerSkerries).filter(I => Math.hypot(I.x - ax, I.z - az) < RAD + I.R);
-    for (let i = c0; i <= c1; i++) for (let j = r0; j <= r1; j++) { const I = this.gen(i, j); if (I && Math.hypot(I.x - ax, I.z - az) < RAD + I.R) out.push(I); }
+    const out=[];
+    const include=I=>{
+      if(Math.hypot(Globe.dx(I.x-ax),I.z-az)<RAD+I.R*1.65) out.push(this.imageNear(I,ax));
+    };
+    for(const I of this.landmarks) include(I);
+    for(const I of outerSkerries) include(I);
+    for(const I of this.worldLand) include(I);
+    for(let i=c0;i<=c1;i++) for(let j=r0;j<=r1;j++){ const I=this.gen(i,j); if(I) include(I); }
     this.active = out;
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && underway) UI.toast('抵近' + I.name);
+      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name);
     }
   },
   // local (rebased) coordinates
   heightAt(lx, lz) {
-    const ax = lx + Waves.originX, az = lz + Waves.originZ; let h = -999;
-    for (const I of this.active) { const dx = ax - I.x, dz = az - I.z; if (dx * dx + dz * dz < (I.R * 1.6) ** 2) h = Math.max(h, islHeightJ(I, dx, dz)); }
-    return h;
+    return this.chartDepth(lx+Waves.originX,lz+Waves.originZ);
   },
   nearestShore(lx, lz) {
+    this.prepareChart();
     const ax = lx + Waves.originX, az = lz + Waves.originZ; let best = 1e9, bi = null;
-    for (const I of this.active) { const dx = ax - I.x, dz = az - I.z; const r = Math.hypot(dx, dz); const d = r - I.R * islShapeJ(I, Math.atan2(dz, dx)); if (d < best) { best = d; bi = I; } }
-    return { d: best, I: bi };
+    for(const I of this.allSites){
+      const dx=Globe.dx(ax-I.x),dz=az-I.z,r=Math.hypot(dx,dz);
+      if(r-I.R*1.65>=best) continue;
+      const d=r-I.R*islShapeJ(I,Math.atan2(dz,dx)); if(d<best){best=d;bi=I;}
+    }
+    return {d:best,I:bi&&this.imageNear(bi,ax)};
   },
   // nearest N for ocean shading (local coords)
   uniforms() {
@@ -9565,6 +9718,38 @@ function buildIslandMesh(seg, rings, survey) {
     attributes.push({loc:1,size:4,data:samples});
   }
   const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length; return m;
+}
+
+// Buttressed roots stand in actual ground. Each tree ends in several
+// overlapping broadleaf crowns; the navigable gap between islets is open sea.
+function buildAtollGrove(I) {
+  const B=new MeshBuilder(), r=mulberry32(Math.floor(I.p[0]*5801)+717), bark=[.16,.111,.059];
+  const count=Math.ceil(I.R*.64);
+  for(let i=0;i<count;i++){
+    const a=r()*TAU,d=I.R*(.10+.82*Math.sqrt(r()))*islShapeJ(I,a);
+    const x=d*Math.cos(a),z=d*Math.sin(a),y=islHeightJ(I,x,z);
+    if(y<.4)continue;
+    const h=5.4+8.4*r(),lean=h*(.05+.15*r()),joint=[x,y+h*.23,z],top=[x+lean,y+h*.80,z+h*.07];
+    B.cyl([x,y-.44,z],top,h*.037,h*.022,6,bark,7);
+    for(let j=0;j<4;j++){
+      const dir=a+j*1.76,dx=Math.cos(dir),dz=Math.sin(dir);
+      const rx=x+2.4*dx,rz=z+2.4*dz;
+      B.cyl([rx,islHeightJ(I,rx,rz)-.32,rz],joint,h*.022,h*.032,5,bark,7);
+      const reach=h*(.13+.16*r()),bx=top[0]+dx*reach,bz=top[2]+dz*reach,by=top[1]+h*(.06+.22*r());
+      B.cyl([top[0],top[1]-.16*h,top[2]],[bx,by,bz],h*.023,h*.009,5,bark,7);
+      const radius=h*(.27+.14*r()),rim=[],light=.72+.48*r();
+      const upper=[bx+.2*radius,by+radius*.54,bz],under=[bx,by-radius*.31,bz];
+      for(let k=0;k<11;k++){
+        const ang=a+k/11*TAU,w=radius*(.78+.26*r());
+        rim.push([bx+w*Math.cos(ang),by+(.24*r()-.11)*radius,bz+.85*w*Math.sin(ang)]);
+      }
+      for(let k=0;k<11;k++){
+        const next=(k+1)%11,leaf=scale3([.074,.195,.066],light*(.84+.26*r()));
+        B.tri(rim[next],rim[k],upper,leaf,7); B.tri(rim[k],rim[next],under,scale3(leaf,.54),7);
+      }
+    }
+  }
+  return B.build();
 }
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
@@ -12776,6 +12961,8 @@ for (const I of outerSkerries) {
 }
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
+const mainlandCoast=buildIslandMesh(112,[30,26,3]);
+for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
@@ -13191,12 +13378,148 @@ const compassPoint = deg => ['北','东北','东','东南','南','西南','西',
 const distanceText = m => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(1) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
-function courseTo(I) {
-  const dx = I.x - Weather.absX(), dz = I.z - Weather.absZ();
-  const distance = Math.hypot(dx, dz), radius = I.kind === 'sea' ? I.R : 0;
-  const offset = distance ? Math.min(radius / distance, 1) : 0;
-  return {range: Math.max(0, distance - radius), bearing: bearingDeg(Math.atan2(-dx, dz)),
-    inside: I.kind === 'sea' && distance <= radius, x: I.x - dx*offset, z: I.z - dz*offset};
+// The frigate grounds in 3.72 m. Sound the centreline and both sides of a
+// turning ship, using the same seabed as the keel, including across 180°.
+Globe.clearLeg = function(x, z, goalX, goalZ) {
+  if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
+  const beamRoom = 16;
+  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + beamRoom > this.pole) return false;
+  const dx = this.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
+  const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
+  if (!length) {
+    return deep(x,z) && deep(x-beamRoom,z) && deep(x+beamRoom,z) &&
+      deep(x,z-beamRoom) && deep(x,z+beamRoom);
+  }
+  const sideX = -beamRoom*dz/length, sideZ = beamRoom*dx/length;
+  const steps = Math.ceil(length/20);
+  for (let i=0;i<=steps;i++) {
+    const atX=x+dx*i/steps, atZ=z+dz*i/steps;
+    if (!deep(atX,atZ) || !deep(atX+sideX,atZ+sideZ) || !deep(atX-sideX,atZ-sideZ)) return false;
+  }
+  return true;
+};
+
+Globe.passage = function(x, z, goalX, goalZ) {
+  if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
+  const goal = {x:this.xNear(goalX,x),z:goalZ};
+  if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
+  const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
+  const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+  // Recheck each proposed straightening against the seabed. Keep intermediate
+  // longitudes continuous even when the usable passage takes the longer way round.
+  const smoothRoute = end => {
+    const chain = [goal];
+    for (let p=end; p.parent; p=p.parent) chain.push(p);
+    chain.reverse();
+    const route = [];
+    let from=start, next=0;
+    while (next<chain.length) {
+      let far=chain.length-1;
+      while (far>next && !this.clearLeg(from.x,from.z,chain[far].x,chain[far].z)) far--;
+      from={x:this.xNear(chain[far].x,from.x),z:chain[far].z};
+      route.push(from); next=far+1;
+    }
+    return route;
+  };
+  const search = (cell, maxLength) => {
+    const columns=this.width/cell, south=DEPARTURE.z-this.pole+16, north=DEPARTURE.z+this.pole-16;
+    const rowsSouth=Math.ceil((south-z)/cell);
+    const best=new Map(), heap=[];
+    const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
+    const push = n => {
+      let i=heap.length;
+      while (i && heap[(i-1)>>1].f>n.f) {
+        heap[i]=heap[(i-1)>>1]; i=(i-1)>>1;
+      }
+      heap[i]=n;
+    };
+    const pop = () => {
+      const first=heap[0], last=heap.pop();
+      if (heap.length) {
+        let i=0;
+        while (2*i+1<heap.length) {
+          let child=2*i+1;
+          if (child+1<heap.length && heap[child+1].f<heap[child].f) child++;
+          if (heap[child].f>=last.f) break;
+          heap[i]=heap[child]; i=child;
+        }
+        heap[i]=last;
+      }
+      return first;
+    };
+    const origin={x,z,col:0,row:0,g:0,f:distance,h:distance,parent:null};
+    best.set(key(0,0),0); push(origin);
+    while (heap.length) {
+      const p=pop();
+      if (p.g!==best.get(key(p.col,p.row))) continue;
+      if (p.h<=cell*2 && this.clearLeg(p.x,p.z,goal.x,goal.z)) return smoothRoute(p);
+      for (const [dc,dr] of steps) {
+        const col=p.col+dc, row=p.row+dr, nx=x+col*cell, nz=z+row*cell;
+        if (nz<south || nz>north) continue;
+        const id=key(col,row), g=p.g+cell*(dc && dr ? Math.SQRT2 : 1);
+        if (g>=(best.get(id)??Infinity)) continue;
+        const h=Math.hypot(this.dx(goal.x-nx),goal.z-nz), f=g+h;
+        if (f>maxLength || !this.clearLeg(p.x,p.z,nx,nz)) continue;
+        best.set(id,g); push({x:nx,z:nz,col,row,g,h,f,parent:p});
+      }
+    }
+    return null;
+  };
+  if (distance<=3000) {
+    const coastal=search(60,distance+1600);
+    if (coastal) return coastal;
+  }
+  return search(600,Infinity) || search(150,Infinity);
+};
+
+// Store the very same boundary the climate model samples, in metres from the
+// area's centre. The map and its approach choices share this contour.
+const chartedRims = new WeakMap();
+function seaRim(I) {
+  if (!chartedRims.has(I)) {
+    const outline = Array.from({length:96}, (_, i) => {
+      const point = SeaRegions.rim(I, TAU*i/96);
+      return {x:Globe.dx(point.x-I.x), z:point.z-I.z};
+    });
+    chartedRims.set(I,outline);
+  }
+  return chartedRims.get(I);
+}
+function chartLeg(x,z,toX,toZ) {
+  const dx=Globe.dx(toX-x), dz=toZ-z;
+  return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
+}
+function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
+  const centre=chartLeg(x,z,I.x,I.z);
+  if (I.kind !== 'sea') return {...centre,inside:false};
+  const metric=SeaRegions.metric(I,x,z), inside=metric<=I.R, core=metric<=I.inner;
+  if (core) return {x,z,range:0,bearing:centre.bearing,inside,core};
+  const inner=I.inner/I.R, rim=seaRim(I), bx=(x-centre.x)/inner, bz=(z-I.z)/inner;
+  let nearX=0,nearZ=0,min=Infinity;
+  for (let i=0;i<rim.length;i++) {
+    const a=rim[i], b=rim[(i+1)%rim.length], dx=b.x-a.x,dz=b.z-a.z;
+    const t=clamp(((bx-a.x)*dx+(bz-a.z)*dz)/(dx*dx+dz*dz),0,1);
+    const px=a.x+t*dx,pz=a.z+t*dz,dist=(px-bx)**2+(pz-bz)**2;
+    if (dist<min) { min=dist; nearX=px; nearZ=pz; }
+  }
+  return {...chartLeg(x,z,centre.x+nearX*inner,I.z+nearZ*inner),inside,core};
+}
+function chartApproaches(I,nav,x,z) {
+  if (I === templeSite) return [nav];
+  const centreX=Globe.xNear(I.x,x);
+  if (I.kind==='sea') {
+    // Approach the full-strength habitat. Hitting a faint outer wash is not
+    // arrival, and a cove's nearest shore may require another water approach.
+    const inner=I.inner/I.R;
+    return [nav,...seaRim(I).filter((_,i)=>i%8===0).map(p=>({x:centreX+p.x*inner,z:I.z+p.z*inner})),I]
+      .map(p=>chartLeg(x,z,centreX+Globe.dx(p.x-centreX)*.94,I.z+(p.z-I.z)*.94))
+      .sort((a,b)=>a.range-b.range);
+  }
+  const angle=Math.atan2(z-I.z,x-centreX);
+  return Array.from({length:12},(_,i)=>{
+    const a=angle+i*TAU/12, r=I.R*islShapeJ(I,a)+85;
+    return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
+  }).sort((a,b)=>a.range-b.range);
 }
 // A submerged chart mark has no shoreline or collision surface.
 const templeSite = {
@@ -13287,18 +13610,15 @@ function paperGrain() {
 
 const Chart = {
   places: [...SeaRegions.places, ...Islands.landmarks, templeSite],
-  seaInk: {'cloud-mirror':'#56796b', 'rose-swell':'#a26a4b', 'star-tide':'#726b81', 'flying-fish':'#557c79'},
+  seaInk: {'cloud-mirror':'#4c796d','rose-swell':'#a66648','star-tide':'#68658c','flying-fish':'#447f8a',
+    'lantern-gyre':'#9c7939','squall-passage':'#52637c','verdant-atoll':'#578453','polar-drift':'#597e99'},
   firstTack: null,
-  target: null, focus: null, waters: true, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), relief: new Map(),
+  target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), relief: new Map(),
   init() {
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.plates = byId('sea-plates');
     this.plates.addEventListener('load',() => this.draw(),{once:true});
-    const seas = SeaRegions.places;
-    const west = Math.max(DEPARTURE.x, ...seas.map(I => I.x+I.R)), east = Math.min(DEPARTURE.x, ...seas.map(I => I.x-I.R));
-    const north = Math.max(DEPARTURE.z, ...seas.map(I => I.z+I.R)), south = Math.min(DEPARTURE.z, ...seas.map(I => I.z-I.R));
-    this.extent = {x: (west+east)/2, z: (north+south)/2, width: west-east, height: north-south};
     for (const I of Islands.landmarks) this.relief.set(I.id, chartRelief(I));
     for (const I of this.places) {
       const button = document.createElement('button');
@@ -13312,12 +13632,15 @@ const Chart = {
       byId('places').appendChild(button);
       this.rows.set(I.id, button);
     }
-    byId('chart-in').onclick = () => { this.zoom = Math.min(3, this.zoom + 1); this.draw(); };
-    byId('chart-out').onclick = () => { this.zoom = Math.max(-3, this.zoom - 1); this.draw(); };
-    byId('chart-center').onclick = () => { this.focus = Boat; this.zoom = 0; this.draw(); };
+    byId('chart-in').onclick = () => { this.zoom = Math.min(3, this.zoom+1); this.draw(); };
+    byId('chart-out').onclick = () => { this.zoom = Math.max(this.world ? 0 : -3,this.zoom-1); this.draw(); };
+    byId('chart-center').onclick = () => this.setScale(false,Boat);
+    byId('chart-world').onclick = () => this.setScale(true);
+    byId('chart-local').onclick = () => this.setScale(false,Boat);
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
+    byId('chart-nearest').onclick = () => { if(this.nearest)this.select(this.nearest); };
     for (const side of ['port','starboard']) {
       byId('tack-' + side).onclick = () => {
         this.firstTack = side;
@@ -13327,27 +13650,34 @@ const Chart = {
     this.plot.onclick = e => {
       const rect = this.plot.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
       const h = this.hits.find(hit => (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) || Math.hypot(x - hit.x, y - hit.y) <= hit.r);
-      let picked = h, closest = 1;
-      if (!picked) for (const area of this.areas) {
-        const fraction = Math.hypot(x-area.x,y-area.y) / area.r;
-        if (fraction <= closest) { closest = fraction; picked = area; }
-      }
-      if (picked) this.select(picked.I);
+      if (h) { this.select(h.I); return; }
+      const v=this.view;
+      if (!v || x<v.l || x>v.r || y<v.t || y>v.b) return;
+      const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,v.cz-(y-v.h/2)/v.scale);
+      if (area) this.select(area);
     };
     new ResizeObserver(() => { if (byId('chart').open) this.draw(); }).observe(this.plot);
+  },
+  setScale(world,focus=null) {
+    this.world=world; this.focus=focus; this.zoom=0;
+    byId('chart-title').textContent=world ? '世界航海图' : '近海航行图';
+    byId('chart-edition').textContent=world ? 'WORLD CHART' : 'COASTAL CHART';
+    byId('chart-world').setAttribute('aria-pressed',String(world));
+    byId('chart-local').setAttribute('aria-pressed',String(!world));
+    this.draw();
   },
   catalog(waters) {
     this.waters = waters; this.focus = null; this.zoom = 0;
     byId('chart-waters').setAttribute('aria-pressed',String(waters));
     byId('chart-coasts').setAttribute('aria-pressed',String(!waters));
     for (const I of this.places) this.rows.get(I.id).hidden = (I.kind === 'sea') !== waters;
-    this.draw();
+    this.setScale(waters);
   },
   select(I) {
     if (this.target !== I) {
       this.zoom = 0;
       Snd.markChart(!I);
-      this.firstTack = null;
+      this.passage=null; this.tacking=null; this.firstTack = null;
     }
     this.target = I;
     if (I && (I.kind === 'sea') !== this.waters) this.catalog(I.kind === 'sea');
@@ -13367,58 +13697,72 @@ const Chart = {
     }
   },
   pilotage() {
-    const I = this.target, nav = I && courseTo(I);
-    const [wx,wz] = Boat.tw, windSpeed = Math.hypot(wx,wz);
-    // True wind is air velocity, east is -X, and the compass names its source.
-    const wind = Math.atan2(wx,-wz), windFrom = windSpeed >= .6 ? bearingDeg(wind) : null;
-    const heading = bearingDeg(-Boat.heading);
-    const p = {mode:'free', nav, heading, windFrom, windSpeed, aim:null, turn:null, end:nav, tack:null};
+    const I=this.target, x=Weather.absX(), z=Weather.absZ();
+    const nav=I && courseTo(I,x,z), [wx,wz]=Boat.tw, windSpeed=Math.hypot(wx,wz);
+    const wind=Math.atan2(wx,-wz), windFrom=windSpeed>=.6 ? bearingDeg(wind) : null;
+    const heading=bearingDeg(-Boat.heading);
+    const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.inside || (I === templeSite ? TempleView.near : I.kind !== 'sea' && nav.range < islandSightRange(I))) {
-      this.firstTack = null;
-      p.mode = 'arrived';
-      return p;
+    if (nav.core || (I===templeSite ? TempleView.near : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+      this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
-    if (windFrom === null) {
-      p.mode = 'calm';
-      return p;
+    let plan=this.passage;
+    const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
+    if (plan && moved>65) {
+      const next=plan.points[0];
+      if (!next || !Globe.clearLeg(x,z,next.x,next.z)) plan=null;
+      else { plan.x=x;plan.z=z; }
     }
-    // Leave some room for the apparent wind to draw ahead as the boat accelerates.
-    const closeHauled = noGoAngle(Boat.ship) + .22;
-    const offset = angWrap(nav.bearing * radiansPerDegree - wind);
-    // Use a small angular margin when entering a tack so a shifting gust
-    // cannot flip the helmsman's instruction on every frame near the layline.
-    const limit = closeHauled - (this.firstTack ? .015 : .085);
-    if (Math.abs(offset) >= limit) {
-      this.firstTack = null;
-      p.mode = 'direct'; p.aim = nav.bearing;
-      return p;
-    }
-    if (!this.firstTack) this.firstTack = angWrap(heading * radiansPerDegree - wind) >= 0 ? 'port' : 'starboard';
-    const side = this.firstTack === 'port' ? 1 : -1;
-    const first = wind + side * closeHauled;
-    const x = Weather.absX(), z = Weather.absZ();
-    const radius = I.kind === 'sea' ? I.R : 0, distance = nav.range + radius;
-    p.mode = 'tack'; p.tack = this.firstTack; p.aim = bearingDeg(first);
-    p.port = bearingDeg(wind + closeHauled); p.starboard = bearingDeg(wind - closeHauled);
-    if (radius) {
-      // The first leg can enter a wide sea without ever crossing its centreline.
-      const offCourse = offset - side * closeHauled;
-      const along = distance * Math.cos(offCourse), cross = distance * Math.sin(offCourse);
-      if (along > 0 && Math.abs(cross) <= radius) {
-        const entry = along - Math.sqrt(radius * radius - cross * cross);
-        p.end = {x:x - entry * Math.sin(first), z:z + entry * Math.cos(first)};
-        return p;
+    if (!plan) {
+      let points=[];
+      for (const goal of chartApproaches(I,nav,x,z)) {
+        if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
+        const path=Globe.passage(x,z,goal.x,goal.z);
+        if (path?.length) { points=path.slice(); break; }
       }
-      const second = wind - side * closeHauled;
-      p.end = {x:I.x + radius * Math.sin(second), z:I.z - radius * Math.cos(second)};
+      plan=this.passage={x,z,points};this.tacking=null;
     }
-    // Resolve the target displacement along the two close-hauled courses.
-    // Both make the same progress upwind, with opposing crosswind components.
-    const total = distance * Math.cos(offset) / Math.cos(closeHauled);
-    const across = distance * Math.sin(offset) / Math.sin(closeHauled);
-    const leg = (total + side * across) / 2;
-    p.turn = {x:x - leg * Math.sin(first), z:z + leg * Math.cos(first), range:leg};
+    const points=plan.points;
+    if (!points.length) { p.mode='blocked'; return p; }
+    if (points.length>1 && chartLeg(x,z,points[0].x,points[0].z).range<80 &&
+        Globe.clearLeg(x,z,points[1].x,points[1].z)) { points.shift();this.tacking=null; }
+    const next=points[0], leg=chartLeg(x,z,next.x,next.z);
+    p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
+    for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
+    if (windFrom===null) { p.mode='calm';return p; }
+    const angle=noGoAngle(Boat.ship)+.22, offset=angWrap(leg.bearing*radiansPerDegree-wind);
+    if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
+      this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
+    }
+    // Each close-hauled leg must clear the same land and shoals as the voyage.
+    // In a narrow passage, take a shorter pair of tacks along its safe axis.
+    let tacks=this.tacking;
+    if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
+        Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
+      tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+      for (const key of ['port','starboard']) {
+        const side=key==='port'?1:-1, first=wind+side*angle;
+        const total=leg.range*Math.cos(offset)/Math.cos(angle);
+        const across=leg.range*Math.sin(offset)/Math.sin(angle);
+        for (let part=1;part>.007;part*=.5) {
+          const length=(total+side*across)*part*.5;
+          if (length<9) break;
+          const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
+          const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
+          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z)) {
+            tacks[key]={turn,end,short:part<1};break;
+          }
+        }
+      }
+    }
+    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
+    const back=preferred==='port'?'starboard':'port';
+    const key=tacks[preferred]?preferred:back, choice=tacks[key];
+    if (!choice) { p.mode='blocked';return p; }
+    this.firstTack=key;p.mode='tack';p.tack=key;
+    p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
+    p.options=tacks;p.aim=p[key];p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;
+    if (choice.short) p.points=[choice.end,...points];
     return p;
   },
   updateRoute(p = this.pilotage()) {
@@ -13440,8 +13784,10 @@ const Chart = {
     if (p.nav) {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
-        route = p.nav.inside ? '已进入海域' : '已抵近 · ' + distanceText(p.nav.range);
-        note = p.nav.inside ? '已越过虚线，进入' + I.name + '。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        route = p.nav.core ? '已到观景水域' : '已抵近 · ' + distanceText(p.nav.range);
+        note = p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+      } else if (p.mode === 'blocked') {
+        route='航道受阻'; note='当前船位没有可安全通过的航路。先驶向开阔水面，或另选航标。';
       } else if (p.mode === 'tack') {
         const tack = p.tack === 'port' ? '左舷' : '右舷';
         route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
@@ -13456,16 +13802,22 @@ const Chart = {
         route += '　' + steer;
         note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
       }
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续驶向观景水域。'+note;
+      if (p.points.length>1 && p.mode!=='blocked') {
+        route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
+      }
       el.lastElementChild.textContent = I.name + '　' + route;
     }
     if (byId('chart').open) {
       const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
       byId('wind-reading').textContent = (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed;
       byId('heading-reading').textContent = compassPoint(p.heading) + ' ' + bearingText(p.heading);
+      if(!I && this.nearest) note='可从下方选择最近海区，也可点图中的航标。';
       byId('pilot-note').textContent = note;
       byId('tack-options').hidden = p.mode !== 'tack';
       if (p.mode === 'tack') for (const side of ['port','starboard']) {
         const btn = byId('tack-' + side);
+        btn.disabled=!p.options[side];
         btn.textContent = (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]);
         btn.setAttribute('aria-pressed', String(p.tack === side));
       }
@@ -13485,22 +13837,23 @@ const Chart = {
     const sheet = byId('chart').style;
     if (!sheet.getPropertyValue('--chart-grain')) sheet.setProperty('--chart-grain',paperGrain());
     const ax = Weather.absX(), az = Weather.absZ();
-    const overview = this.waters && !this.focus;
-    let baseScale = Math.min(w/1460,h/1390), cx = ax, cz = az;
+    const overview=this.world, localScale=Math.min(w/1460,h/1390);
+    let baseScale=localScale,cx=ax,cz=az;
     if (overview) {
-      baseScale = Math.min((w-54)/this.extent.width,(h-70)/this.extent.height);
-      cx = this.extent.x; cz = this.extent.z;
-    } else if (this.target && this.focus === this.target) {
-      const xs=[ax,this.target.x], zs=[az,this.target.z];
-      if (pilot.turn) { xs.push(pilot.turn.x); zs.push(pilot.turn.z); }
-      if (pilot.end) { xs.push(pilot.end.x); zs.push(pilot.end.z); }
-      const west=Math.max(...xs), east=Math.min(...xs), north=Math.max(...zs), south=Math.min(...zs);
-      cx=(west+east)/2; cz=(north+south)/2;
-      baseScale=Math.min(baseScale,(w-100)/Math.max(1,west-east),(h-112)/Math.max(1,north-south));
+      baseScale=Math.min((w-32)/Globe.width,(h-54)/(2*Globe.pole));
+      if (!this.zoom) {cx=DEPARTURE.x;cz=DEPARTURE.z;}
+      else if (this.focus && this.focus!==Boat) {cx=this.focus.x;cz=this.focus.z;}
+    } else if (this.focus && this.focus!==Boat && this.focus.kind!=='sea' && courseTo(this.focus,ax,az).range<3200) {
+      const targetX=Globe.xNear(this.focus.x,ax);
+      cx=(ax+targetX)/2;cz=(az+this.focus.z)/2;
+      baseScale=Math.min(localScale,(w-82)/Math.max(1,Math.abs(targetX-ax)),(h-90)/Math.max(1,Math.abs(this.focus.z-az)));
     }
-    const scale = baseScale * Math.pow(1.65,this.zoom);
-    const X = wx => w / 2 - (wx - cx) * scale, Y = wz => h / 2 - (wz - cz) * scale;
-    const gx = X(DEPARTURE.x), gy = Y(DEPARTURE.z);
+    const scale=baseScale*Math.pow(1.65,this.zoom), period=Globe.width*scale;
+    const X=wx=>w/2-Globe.dx(wx-cx)*scale, Y=wz=>h/2-(wz-cz)*scale;
+    const gx=X(DEPARTURE.x),gy=Y(DEPARTURE.z);
+    const l=overview ? Math.max(8,(w-period)/2):8,r=overview ? Math.min(w-8,(w+period)/2):w-8;
+    const t=Math.max(8,Y(DEPARTURE.z+Globe.pole)),b=Math.min(h-8,Y(DEPARTURE.z-Globe.pole));
+    this.view={cx,cz,scale,w,h,l,r,t,b};
     c.clearRect(0,0,w,h);
     // Grid is anchored to the departure datum in metres at every chart scale.
     const minUnit = 49/scale, decade = 10**Math.floor(Math.log10(minUnit));
@@ -13530,82 +13883,93 @@ const Chart = {
       c.lineTo(roseX+Math.cos(a)*(w+h),roseY+Math.sin(a)*(w+h));
     }
     c.stroke(); c.restore();
-    this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
-    const rx = w / (2 * scale), rz = h / (2 * scale);
-    const islands = [...this.places, ...outerSkerries];
-    // Beyond the coastal scale, the sheet is a passage plot of the charted waters.
-    if (ISL_CELL*scale >= 40) for (let i = Math.floor((cx-rx)/ISL_CELL)-1; i <= Math.floor((cx+rx)/ISL_CELL)+1; i++) {
-      for (let j = Math.floor((cz-rz)/ISL_CELL)-1; j <= Math.floor((cz+rz)/ISL_CELL)+1; j++) {
-        const island = Islands.gen(i, j); if (island) islands.push(island);
+    const rx=w/(2*scale), rz=h/(2*scale);
+    c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+    if (overview) {
+      c.fillStyle='rgba(83,126,132,.14)';c.fillRect(l,t,r-l,b-t);
+      c.strokeStyle='#807250';c.lineWidth=.8;c.strokeRect(l,t,r-l,b-t);
+    }
+    const islands=[...this.places,...outerSkerries];
+    if (!overview && ISL_CELL*scale>=40) for(let i=Math.floor((cx-rx)/ISL_CELL)-1;i<=Math.floor((cx+rx)/ISL_CELL)+1;i++) {
+      for(let j=Math.floor((cz-rz)/ISL_CELL)-1;j<=Math.floor((cz+rz)/ISL_CELL)+1;j++){
+        const island=Islands.gen(i,j);if(island)islands.push(island);
       }
     }
-    this.hits = []; this.areas = [];
+    this.hits=[];this.areas=[];
+    for (const I of SeaRegions.places) {
+      const ink=this.seaInk[I.id],rim=seaRim(I),y=Y(I.z),radius=I.R*scale;
+      for (const copy of [-1,0,1]) {
+        const x=X(I.x)+copy*period;
+        if(x+2*radius<l||x-2*radius>r||y+2*radius<t||y-2*radius>b)continue;
+        c.beginPath();
+        rim.forEach((p,k)=>{const px=x-p.x*scale,py=y-p.z*scale;k?c.lineTo(px,py):c.moveTo(px,py);});
+        c.closePath();c.fillStyle=ink+(overview?'42':'20');c.fill();
+        c.strokeStyle=ink;c.setLineDash([5,3,1,3]);c.lineWidth=I===this.target?2:1;c.stroke();c.setLineDash([]);
+        this.areas.push({I,x,y,r:radius});
+      }
+    }
+    this.drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b);
     for (const I of islands) {
-      const x = X(I.x), y = Y(I.z), r = I.R * scale;
-      if (x+r*2 < 0 || x-r*2 > w || y+r*2 < 0 || y-r*2 > h) continue;
-      c.save(); c.translate(x, y);
-      if (I.kind === 'sea') {
-        const ink = this.seaInk[I.id];
-        c.save(); c.beginPath(); c.arc(0,0,r,0,TAU);
-        const wash = c.createRadialGradient(0,0,0,0,0,r);
-        wash.addColorStop(0,ink+'06'); wash.addColorStop(.85,ink+'1c'); wash.addColorStop(1,ink+'37');
-        c.fillStyle=wash; c.fill(); c.setLineDash([6,3,1,3]); c.strokeStyle=ink;
-        c.lineWidth=I === this.target ? 1.8 : 1; c.stroke(); c.restore();
-        this.areas.push({I,x,y,r});
-      } else if (I === templeSite) {
-        c.save(); c.strokeStyle = '#52675a'; c.setLineDash([2,3]);
-        c.beginPath(); c.ellipse(0, 0, Math.max(10,r), Math.max(8,r*.8), -.3, 0, TAU); c.stroke(); c.restore();
-      } else {
-        const shore = new Path2D();
-        for (let k = 0; k <= 96; k++) {
-          const a = k / 96 * TAU, rr = r * islShapeJ(I, a);
-          const u = -Math.cos(a) * rr, v = -Math.sin(a) * rr;
-          if (k) shore.lineTo(u, v); else shore.moveTo(u, v);
+      const x=X(I.x),y=Y(I.z),rad=I.R*scale;
+      if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
+      c.save();c.translate(x,y);
+      if (I===templeSite && !overview) {
+        c.save();c.strokeStyle='#52675a';c.setLineDash([2,3]);c.beginPath();
+        c.ellipse(0,0,Math.max(10,rad),Math.max(8,rad*.8),-.3,0,TAU);c.stroke();c.restore();
+      } else if (I.kind!=='sea' && I!==templeSite && rad>.65) {
+        const shore=new Path2D();
+        for(let k=0;k<=96;k++){
+          const a=k/96*TAU,dr=rad*islShapeJ(I,a),px=-Math.cos(a)*dr,py=-Math.sin(a)*dr;
+          k?shore.lineTo(px,py):shore.moveTo(px,py);
         }
         shore.closePath();
-        for (const [factor, fill, stroke] of [[1.45,'#91a48b24','#869377'],[1.2,'#8c9d7230','#899478'],[1,'#c4b080','#665c40'],[.80,'#b8aa7d','#97865e'],[.57,'#ad9e70','#97855d']]) {
-          c.save(); c.scale(factor,factor); c.fillStyle = fill; c.strokeStyle = stroke; c.lineWidth = .9 / factor; c.fill(shore); c.stroke(shore); c.restore();
+        for(const [factor,fill,stroke] of [[1.45,'#91a48b24','#869377'],[1.2,'#8c9d7230','#899478'],[1,'#c4b080','#665c40'],[.80,'#b8aa7d','#97865e'],[.57,'#ad9e70','#97855d']]){
+          c.save();c.scale(factor,factor);c.fillStyle=fill;c.strokeStyle=stroke;c.lineWidth=.9/factor;c.fill(shore);c.stroke(shore);c.restore();
+        }
+        if(this.relief.has(I.id)){
+          c.save();c.scale(-scale,-scale);c.strokeStyle='#746640';c.lineWidth=.7/scale;c.stroke(this.relief.get(I.id));c.restore();
         }
       }
-      if (this.relief.has(I.id)) {
-        c.save(); c.scale(-scale,-scale); c.strokeStyle='#746640'; c.lineWidth=.7/scale;
-        c.stroke(this.relief.get(I.id)); c.restore();
-      }
-      if (this.rows.has(I.id) && (!overview || I.kind === 'sea') && x > 5 && x < w-5 && y > 5 && y < h-5) {
-        const sea = I.kind === 'sea';
-        const plate = sea && SeaRegions.places.indexOf(I)<4 && this.plates.naturalWidth && r>=35;
-        const width = plate ? Math.min(compact ? 72 : 118,r*1.48) : 20;
-        if (plate) {
-          const index = SeaRegions.places.indexOf(I), sw = this.plates.naturalWidth/2, sh = this.plates.naturalHeight/2;
-          c.drawImage(this.plates,(index%2)*sw,Math.floor(index/2)*sh,sw,sh,-width/2,-width*.46,width,width*sh/sw);
-        } else {
-          const symbol = this.symbols.get(sea ? I.id : I.kind);
-          c.lineJoin = 'round'; c.lineCap = 'round'; c.translate(-10,-10); c.scale(.84,.84);
-          c.strokeStyle = '#efdeb7'; c.lineWidth = 4; c.stroke(symbol);
-          c.strokeStyle = '#3f4535'; c.lineWidth = 1.85; c.stroke(symbol);
+      if(this.rows.has(I.id)&&(!overview||I.kind==='sea')&&x>l&&x<r&&y>t&&y<b){
+        const sea=I.kind==='sea',idx=SeaRegions.places.indexOf(I);
+        const plate=sea&&idx>=0&&idx<4&&this.plates.naturalWidth&&rad>=35;
+        const width=plate?Math.min(compact?58:88,rad*1.3):16;
+        if(plate){
+          const sw=this.plates.naturalWidth/2,sh=this.plates.naturalHeight/2;
+          c.drawImage(this.plates,(idx%2)*sw,Math.floor(idx/2)*sh,sw,sh,-width/2,-width*.46,width,width*sh/sw);
+        }else{
+          const symbol=this.symbols.get(sea?I.id:I.kind);
+          c.save();c.translate(-8.4,-8.4);c.scale(.7,.7);c.lineCap='round';c.lineJoin='round';
+          c.strokeStyle='#f2e4bb';c.lineWidth=4;c.stroke(symbol);c.strokeStyle=sea?this.seaInk[I.id]:'#3f4535';c.lineWidth=2;c.stroke(symbol);c.restore();
         }
-        this.hits.push({I,x,y,r: sea ? Math.max(14,width*.27) : Math.max(15,Math.min(r,32))});
+        this.hits.push({I,x,y,r:sea?Math.max(10,width*.27):Math.max(13,Math.min(rad,30))});
       }
       c.restore();
     }
-    if (pilot.nav && pilot.aim != null) {
-      const endX=X(pilot.end.x), endY=Y(pilot.end.z);
-      c.save(); c.beginPath(); c.rect(8,8,w-16,h-16); c.clip();
-      c.strokeStyle='#924931'; c.fillStyle='#924931'; c.lineWidth=1.7; c.setLineDash([7,4]);
-      c.beginPath(); c.moveTo(X(ax),Y(az));
-      if (pilot.turn) c.lineTo(X(pilot.turn.x),Y(pilot.turn.z));
-      c.lineTo(endX,endY); c.stroke(); c.setLineDash([]);
-      if (pilot.turn) {
-        const x=X(pilot.turn.x), y=Y(pilot.turn.z);
-        c.beginPath(); c.arc(x,y,4,0,TAU); c.fillStyle='#f4dfb3'; c.fill(); c.stroke();
-        c.font='600 12px "Songti SC",serif'; c.textAlign='left'; c.textBaseline='middle';
-        c.strokeStyle='#edd8ad'; c.lineWidth=3; c.strokeText('换舷',x+7,y);
-        c.fillStyle='#863f2d'; c.fillText('换舷',x+7,y);
+    c.restore();
+    this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
+    if (pilot.points.length) {
+      c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+      c.strokeStyle='#914b36';c.fillStyle='#914b36';c.lineWidth=1.75;c.setLineDash([7,4]);
+      const points=[{x:ax,z:az},...(pilot.turn?[pilot.turn]:[]),...pilot.points];
+      // Unwrap each leg relative to its predecessor, then clip repeated ink at
+      // the date line. A safe crossing at the edge never cuts across the map.
+      for(const copy of [-1,0,1]){
+        let prev=Globe.xNear(ax,cx),sx=w/2-(prev-cx)*scale+copy*period;
+        c.beginPath();c.moveTo(sx,Y(az));
+        for(const p of points.slice(1)){prev=Globe.xNear(p.x,prev);sx=w/2-(prev-cx)*scale+copy*period;c.lineTo(sx,Y(p.z));}
+        c.stroke();
       }
-      c.fillStyle='#924931'; c.beginPath(); c.arc(endX,endY,3.2,0,TAU); c.fill();
+      c.setLineDash([]);
+      for(const p of pilot.points){c.beginPath();c.arc(X(p.x),Y(p.z),2.6,0,TAU);c.fill();}
+      if(pilot.turn){
+        const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
+        c.font='600 12px "Songti SC",serif';c.textAlign='left';c.textBaseline='middle';
+        c.strokeStyle='#edd8ad';c.lineWidth=3;c.strokeText('换舷',x+7,y);c.fillStyle='#863f2d';c.fillText('换舷',x+7,y);
+      }
       c.restore();
     }
-    const labelSize = compact ? 13 : 17, placed = [];
+    const labelSize = overview ? (compact?10.5:14) : (compact?13:17), placed = [];
     const reserve=(x,y,half,height)=>placed.push({x,y,half,height});
     reserve(X(ax),Y(az),14,14);
     if (pilot.turn) reserve(X(pilot.turn.x)+14,Y(pilot.turn.z),23,8);
@@ -13633,13 +13997,60 @@ const Chart = {
     const sx=17, sy=h-17;
     c.fillStyle='#625338'; c.fillRect(sx,sy,grid/2,3); c.strokeStyle='#625338'; c.lineWidth=1; c.strokeRect(sx,sy,grid,3);
     c.textAlign='left'; c.font='11px Georgia'; c.fillText(unit+' m',sx,sy-6);
-    byId('chart-in').disabled = this.zoom === 3; byId('chart-out').disabled = this.zoom === -3;
+    byId('chart-in').disabled = this.zoom === 3; byId('chart-out').disabled = this.zoom === (this.world?0:-3);
+    const water=SeaRegions.at(ax,az), lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
+    byId('chart-position').textContent=(water?.name || '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
+      ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E');
+    let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
       const row = this.rows.get(I.id), nav = courseTo(I);
-      row.querySelector('.place-range').textContent = nav.inside ? '已在海域内' : bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
+      if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
+      row.querySelector('.place-range').textContent = nav.core ? '已在观景水域' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
       row.setAttribute('aria-pressed', String(I === this.target));
     }
+    this.nearest=nearest;
+    const nearestButton=byId('chart-nearest');nearestButton.hidden=!!this.target||!nearest;
+    if(nearest) nearestButton.textContent='标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best);
     byId('chart-log').textContent = '航程 ' + (S.dist / 1852).toFixed(2) + ' 海里 · 已遇岛屿 ' + Islands.found.size;
+  },
+  drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
+    const ground=new Path2D(),ice=new Path2D(),labels=[], reliefs=[];
+    this.landShapes ||= new Map();
+    for(const I of Islands.worldLand || []) {
+      const radius=I.R*scale, y=h/2-(I.z-cz)*scale;
+      if(y+radius*1.6<t||y-radius*1.6>b)continue;
+      for(const copy of [-1,0,1]){
+        const x=w/2-Globe.dx(I.x-cx)*scale+copy*Globe.width*scale;
+        if(x+radius*1.6<l||x-radius*1.6>r)continue;
+        let shape=this.landShapes.get(I.id);
+        if(!shape){
+          shape=new Path2D();
+          for(let k=0;k<=144;k++){
+            const a=k/144*TAU,rr=I.R*islShapeJ(I,a),u=rr*Math.cos(a),v=rr*Math.sin(a);
+            k?shape.lineTo(u,v):shape.moveTo(u,v);
+          }
+          shape.closePath();this.landShapes.set(I.id,shape);
+        }
+        const mat=new DOMMatrix([-scale,0,0,-scale,x,y]);
+        (I.iceCap?ice:ground).addPath(shape,mat);
+        if (I.labelLand && radius>14) {
+          if (!this.relief.has(I.id)) this.relief.set(I.id,chartRelief(I));
+          reliefs.push([this.relief.get(I.id),mat]);
+          if(this.world && x>l+32&&x<r-32&&y>t+13&&y<b-13)labels.push({I,x,y});
+        }
+      }
+    }
+    for(const [shape,fill] of [[ground,'#b8ad7c'],[ice,'#d7ded0']]){
+      // Stroke the union first. Filling the lobes together buries their seams.
+      c.lineJoin='round';c.strokeStyle='#a2b29a';c.lineWidth=5;c.stroke(shape);
+      c.strokeStyle='#6a7054';c.lineWidth=1.8;c.stroke(shape);c.fillStyle=fill;c.fill(shape);
+    }
+    c.save();c.lineWidth=.65;c.strokeStyle='#786c4c70';
+    for(const [path,mat] of reliefs){const lines=new Path2D();lines.addPath(path,mat);c.stroke(lines);}
+    c.restore();
+    c.save();c.font='italic 12px "Songti SC",serif';c.fillStyle='#64593f';c.textAlign='center';c.textBaseline='middle';
+    for(const {I,x,y} of labels)c.fillText(I.name,x,y);
+    c.restore();
   },
   drawRose(c,x,y,r,windFrom) {
     c.save(); c.translate(x,y);
@@ -14027,7 +14438,7 @@ const UI = {
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
-    byId('status').textContent = windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
+    byId('status').textContent = (SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海') + ' · ' + windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
     Chart.updateRoute(pilot); this.gauge();
   },
   gauge() {
@@ -15573,13 +15984,18 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
+    setU(P,'uWorldCoast',I.iceCap?2:I.grove?1:0);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    const m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    if(I.landGroup && !I.grove){
+      const coastDistance=d-I.R*1.42;
+      m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
+    }
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
-    if (I.scenery && d<8000) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
