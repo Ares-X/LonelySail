@@ -14257,9 +14257,13 @@ function paintChartLand(I, size) {
     for (let i=0;i<stride;i++) height[j*stride+i]=islHeightJ(I,(size*.5+.5-i)*step,z);
   }
   const seed=Math.round(I.s[0]*1031), basalt=I.type===3, chalk=I.kind==='arch';
-  const turf=I.type===0 ? [88,119,72] : I.silt ? [124,123,90] : [138,143,88];
-  const rock=basalt ? [114,120,108] : chalk ? [204,184,141] : [175,158,122];
-  const sand=I.silt ? [157,151,119] : basalt ? [148,148,124] : [214,187,130];
+  // Submerged edges of overlapping capes must not wash across their neighbour.
+  const neighbours=I.landGroup ? Islands.worldLand.filter(other=>other!==I).map(other=>({
+    other,x:Globe.dx(I.x-other.x),z:I.z-other.z,reach:other.R*1.64+25
+  })).filter(n=>Math.hypot(n.x,n.z)<2*I.R+n.reach) : [];
+  const turf=I.iceCap ? [198,211,207] : I.landGroup==='red-coast' ? [165,109,76] : I.type===0 ? [88,119,72] : I.silt ? [124,123,90] : [138,143,88];
+  const rock=I.iceCap ? [174,188,193] : I.landGroup==='west-fells' ? [168,126,81] : basalt ? [114,120,108] : chalk ? [204,184,141] : [175,158,122];
+  const sand=I.iceCap ? [217,222,211] : I.silt ? [157,151,119] : basalt ? [148,148,124] : [214,187,130];
   const relief=1.65/Math.sqrt(.25+I.H/I.R);
   const shadowStep=Math.max(1,Math.round(size*.019));
   for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
@@ -14270,6 +14274,10 @@ function paintChartLand(I, size) {
     const dst=(j*size+i)*4;
     let red,green,blue,alpha=255;
     if (h<0) {
+      if(neighbours.some(n=>{
+        const dx=n.x-x*I.R,dz=n.z-y*I.R;
+        return dx*dx+dz*dz<n.reach*n.reach && islHeightJ(n.other,dx,dz)>=0;
+      }))continue;
       const shoal=1-smooth(0,.063,depth);
       const variation=6*(wash-.5)+4*(grain-.5);
       // Windward breakers leave broken ivory strokes along the shallow shelf.
@@ -14788,6 +14796,11 @@ const Chart = {
       for (const [dx,dy] of spots) {
         tx=clamp(hit.x+dx,l+half+2,r-half-2); ty=clamp(hit.y+dy,t+labelSize/2+2,b-labelSize/2-2);
         if (!placed.some(b=>Math.abs(tx-b.x)<half+b.half && Math.abs(ty-b.y)<labelSize/2+b.height)) break;
+      }
+      if(overview && Math.hypot(tx-hit.x,ty-hit.y)>labelSize) {
+        c.strokeStyle='#d4c795a0';c.lineWidth=.9;c.beginPath();
+        c.moveTo(hit.x,hit.y);c.lineTo(clamp(hit.x,tx-half+2,tx+half-2),clamp(hit.y,ty-labelSize/2,ty+labelSize/2));c.stroke();
+        c.fillStyle='#e1d19e';c.beginPath();c.arc(hit.x,hit.y,1.8,0,TAU);c.fill();
       }
       c.lineJoin='round'; c.strokeStyle=overview?'#2a3c35':'#e8ddbb'; c.lineWidth=overview?3:2.5; c.strokeText(hit.I.name,tx,ty);
       c.fillStyle=overview?(hit.I===this.target?'#ffe2a4':'#ebe4c5'):(hit.I===this.target?'#883b27':'#3b3527'); c.fillText(hit.I.name,tx,ty);
