@@ -3146,10 +3146,11 @@ void main(){
   // At the horizon, a distribution of short slopes reflects a mixture of
   // adjacent waves and sky. A hard sky/water cut produces silver flat spots.
   float windCover=uDaySea.x*uDaySea.y;
-  float slopeSpread=.025+.17*windCover;
-  float horizonSpread=sqrt(slopeSpread*slopeSpread+.25*(rayDx.y*rayDx.y+rayDy.y*rayDy.y));
+  float unresolved=smoothstep(.10,.60,fp);
+  float slopeSpread=.025+(.144+.026*unresolved)*windCover;
+  float horizonSpread=sqrt(slopeSpread*slopeSpread+.25*unresolved*(rayDx.y*rayDx.y+rayDy.y*rayDy.y));
   vec3 longRay=reflect(-V,swellNormal);
-  float crestRay=mix(R.y,longRay.y,.50*windCover);
+  float crestRay=mix(R.y,longRay.y,.50*windCover*unresolved);
   float visibleHorizon=smoothstep(crestAngle-horizonSpread,crestAngle+.038+horizonSpread,crestRay);
   float resolvedCrests=1.-smoothstep(130.,650.,dist);
   openSky=mix(openSky,visibleHorizon,uDaySea.x*.78*resolvedCrests);
@@ -3221,7 +3222,6 @@ void main(){
   // especially when many short facets lie inside one pixel.
   if(uDaySea.x>.001){
     float grazing=1.-smoothstep(.035,.34,max(V.y,0.));
-    float unresolved=smoothstep(.06,.55,fp);
     vec3 bounce=skyRadianceAt(vec2(skyUv.x,.075+.18*abs(R.y)),max(4.2,lobe));
     reflectedTrough=mix(reflectedTrough,bounce,uDaySea.x*grazing*(.15+.28*unresolved));
   }
