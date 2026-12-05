@@ -9518,22 +9518,22 @@ function buildCatamaran(ship) {
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
 
-// Natural heave, pitch and roll periods in seconds, damping ratio and roll coupling.
+// Natural heave, pitch and roll periods in seconds and damping ratio.
 const FLEET = [
   { id: 'sloop', name: '白鹭', type: '单桅斜桁渔船', note: '掌舵人坐在艉板上，一面补过的灰麻帆撑开两根木桁。船轻，遇短浪抬头快。',
-    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71, rollCoupling: 1},
+    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71},
     length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1, build: buildBoat },
   { id: 'corsair', name: '夜鸦', type: '双桅海盗船', note: '烟褐横帆低悬，艏斜桅牵着一面盐白色前帆。顺风时张开横帆，沉重的船身需要提早转舵。',
-    motion: {heave: 4.10, pitch: 4.65, roll: 5.80, damping: .78, rollCoupling: .94},
+    motion: {heave: 4.10, pitch: 4.65, roll: 5.80, damping: .78},
     length: 11.6, beam: 3.35, loadDraft: 0, sternTaper: .3, depth: 1.45, hullOffset: 0, inertia: 1.65, drive: 1.48, hullSpeed: 3.25, helm: .68, heel: .77, squareRig: true, build: buildCorsair },
   { id: 'junk', name: '丹霞', type: '中式硬帆船', note: '旧赭主帆补过几幅布，灰麻前帆张在竹骨上。宽木壳遇到横浪，摇得缓。',
-    motion: {heave: 3.00, pitch: 3.35, roll: 3.75, damping: .94, rollCoupling: .73},
+    motion: {heave: 3.00, pitch: 3.35, roll: 3.75, damping: .94},
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67, build: buildJunk },
   { id: 'catamaran', name: '渡星', type: '远洋木制双舟', note: '藤绳束住两条独木舟，蟹爪帆斜张在竹台之上。横风里走得轻快，靠艉侧长桨掌舵。',
-    motion: {heave: 1.85, pitch: 2.48, roll: 2.68, damping: .89, rollCoupling: .43},
+    motion: {heave: 1.85, pitch: 2.48, roll: 2.68, damping: .89},
     length: 8.1, beam: .78, loadDraft: 0, sternTaper: .3, depth: .78, hullOffset: 1.36, inertia: .86, drive: 1.43, hullSpeed: 4.1, helm: 1.05, heel: .40, build: buildCatamaran },
   { id: 'black-pearl', name: '黑珍珠号', type: '三桅黑帆海盗船', note: '黑帆自桅顶逐层收起。艏像托着一只飞鸟，艉廊点着三盏灯。顺风跑得快，转向要提前压舵。',
-    motion: {heave: 4.95, pitch: 5.65, roll: 7.05, damping: .73, rollCoupling: .89},
+    motion: {heave: 4.95, pitch: 5.65, roll: 7.05, damping: .73},
     length: 26, beam: 6.5, depth: 2.7, loadDraft: .21, sternTaper: .40, waistRise: .51, hullOffset: 0, rigHeight: 24.15, followQuarter: .62,
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true, build: buildBlackPearl }
 ];
@@ -11839,6 +11839,194 @@ function sailForces(boat,sails,windX,windZ,dt) {
   boat.alpha=alpha/Math.max(.001,openArea); boat.sailLoadRevision++;
   return {side,drive,heel,yaw};
 }
+// Longitudinal strips and vertical columns integrate the enclosed hull shell.
+// Twin canoes have separate columns, so the deck between them displaces no sea.
+const seaDensity = 1025, gravity = 9.81;
+function hullHydrostatics(ship, sections) {
+  const rows=[], waterline=.02+ship.loadDraft;
+  const stations=[-.5,-.45,-.3375,-.225,-.1125,0,.1125,.225,.3375,.45,.5];
+  let designM3=0, waterplaneM2=0, firstZ=0, firstY=0;
+  for(let i=0;i<stations.length;i++){
+    const fraction=stations[i], z=ship.length*fraction, half=fleetHalfBeam(ship,z);
+    if(half<.0001) continue;
+    const dz=ship.length*((stations[i+1]??fraction)-(stations[i-1]??fraction))*.5;
+    const section=sections.findIndex(s=>Math.abs(s.z-z)<.0001);
+    const index=fraction>.16?0:fraction<-.16?2:1;
+    const row={z,section,index,support:ship.hullOffset||half*.60,columns:[],port:0,star:0};
+    const columns=ship.hullOffset?5:9;
+    for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
+      for(let j=0;j<columns;j++){
+        const offset=2*(j+.5)/columns-1;
+        const s=2/Math.PI*Math.asin(Math.abs(offset)**(1/.6));
+        const [x,bottom]=fleetHullSection(ship,centre,z,s,Math.sign(offset),0);
+        const top=fleetDeck(ship,z), area=2*half*dz/columns;
+        const depth=clamp(waterline-bottom,0,top-bottom), volume=area*depth;
+        designM3+=volume; firstZ+=volume*z; firstY+=volume*(bottom+.5*depth);
+        if(depth>0) waterplaneM2+=area;
+        row.columns.push({x,bottom,top,area});
+      }
+    }
+    rows.push(row);
+  }
+  // Resolve grazing contact on the render mesh's 44 station spans. At other
+  // displacements the cheaper strips above carry the load. A sharp stem and a
+  // gunwale get their adjacent half-cell's area for a small wet wedge.
+  const skin=[];
+  for(let i=0;i<=44;i++){
+    const z=ship.length*(i/44-.5), dz=ship.length/44*(i===0||i===44?.5:1);
+    const nearest=rows.reduce((a,b)=>Math.abs(a.z-z)<=Math.abs(b.z-z)?a:b);
+    const half=fleetHalfBeam(ship,z), top=fleetDeck(ship,z);
+    const cellHalf=half || fleetHalfBeam(ship,z-.25*ship.length/44);
+    const index=z>ship.length*.16?0:z<-.16*ship.length?2:1;
+    const row={z,index,nearest,columns:[]};
+    const outerBottom=fleetHullSection(ship,0,z,7.5/8,1,0)[1];
+    for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
+      for(let j=-8;j<=8;j++){
+        const [x,bottom]=fleetHullSection(ship,centre,z,Math.abs(j)/8,Math.sign(j),0);
+        const sideX=k=>Math.sign(k)*Math.sin(Math.abs(k)*Math.PI/16)**.6;
+        const dx=.5*(sideX(Math.min(8,j+1))-sideX(Math.max(-8,j-1)));
+        row.columns.push({x,bottom,top,area:dz*cellHalf*dx,edgeDepth:Math.abs(j)===8?top-outerBottom:0});
+      }
+    }
+    skin.push(row);
+  }
+  const dryMassKg=seaDensity*designM3, cgZ=firstZ/designM3;
+  // Low ballast provides a righting arm when most of the deck is underwater.
+  const cbY=firstY/designM3, cgY=cbY-.34*ship.depth;
+  let pitchAreaMoment=0, rollAreaMoment=0;
+  const sectionVolume=[0,0,0];
+  for(const row of rows) for(const col of row.columns){
+    if(col.bottom>=waterline) continue;
+    sectionVolume[row.index]+=col.area*(waterline-col.bottom);
+    pitchAreaMoment+=col.area*(row.z-cgZ)**2;
+    rollAreaMoment+=col.area*col.x**2;
+  }
+  const pitchK=seaDensity*gravity*(pitchAreaMoment+designM3*(cbY-cgY));
+  const rollK=seaDensity*gravity*(rollAreaMoment+designM3*(cbY-cgY));
+  // Use the measured design-line stiffness and the hull's natural periods
+  // to calibrate entrained water inertia. These terms disappear out of water.
+  const pitchRg2=(.26*ship.length)**2+(.35*ship.depth)**2;
+  const rollRg2=(.32*(ship.beam+2*ship.hullOffset))**2+(.38*ship.depth)**2;
+  const hm=seaDensity*gravity*waterplaneM2*(ship.motion.heave/TAU)**2;
+  const pitchAdded=Math.max(0,pitchK*(ship.motion.pitch/TAU)**2-dryMassKg*pitchRg2);
+  const rollAdded=Math.max(0,rollK*(ship.motion.roll/TAU)**2-dryMassKg*rollRg2);
+  return {rows,skin,designM3,dryMassKg,waterplaneM2,sectionVolume,cgZ,cgY,pitchK,rollK,pitchRg2,rollRg2,
+    heaveAdded:Math.max(0,hm-dryMassKg),pitchAdded,rollAdded,
+    dragPerArea:2*ship.motion.damping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/waterplaneM2};
+}
+function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll){
+  // Drift first so samples and contact events refer to the rendered end pose.
+  boat.y+=boat.vy*dt; boat.pitch+=boat.pv*dt; boat.roll+=boat.rv*dt;
+  const h=sections.hydro, ship=boat.ship;
+  const sp=Math.sin(boat.pitch),cp=Math.cos(boat.pitch),sr=Math.sin(boat.roll),cr=Math.cos(boat.roll);
+  const vertical=cp*cr, dryTime=boat.airTime, invStep=sameHull&&dt>0?1/dt:0;
+  let volume=0,lift=0,pitchMoment=0,rollMoment=0;
+  let hitWeight=0,hitX=0,hitZ=0,hitY=0,hitSide=0,hitSpeed=0;
+  const entering=sameHull && (dryTime>=.05 || boat.reentryAge>=0);
+  boat.sectionWet.fill(0);
+  function addWater(row,col,depth,middle,sea,waterVelocity,surfaceY){
+    if(depth<=0) return;
+    const displaced=col.area*depth;
+    volume+=displaced; boat.sectionWet[row.index]+=displaced;
+    // Virtual work of a world-up force for Ry(heading) Rx(pitch) Rz(roll).
+    const armP=-cp*(row.z-h.cgZ)-sp*(sr*col.x+cr*(middle-h.cgY));
+    const armR=cp*(cr*col.x-sr*(middle-h.cgY));
+    const closing=waterVelocity-boat.vy-armP*boat.pv-armR*boat.rv;
+    const immersed=smooth(0,.54*ship.depth,depth);
+    const drag=h.dragPerArea*immersed*closing;
+    const impact=.52*seaDensity*smooth(0,.12*ship.depth,depth)*
+      (1-smooth(.28*ship.depth,.92*ship.depth,depth))*Math.max(0,closing)**2;
+    const force=seaDensity*gravity*displaced+col.area*(drag+impact);
+    lift+=force; pitchMoment+=armP*force; rollMoment+=armR*force;
+    if(entering && impact>0){
+      const w=col.area*impact;
+      hitWeight+=w; hitSide+=w*col.x; hitY+=w*sea; hitSpeed+=w*closing;
+      hitX+=w*(cr*col.x-sr*surfaceY);
+      hitZ+=w*(cp*row.z+sp*(sr*col.x+cr*surfaceY));
+    }
+  }
+  for(const row of h.rows){
+    // Sample the displaced sea beneath both sides of this tilted section.
+    const half=row.support, rz=cp*row.z, dx=cr*half, dz=sp*sr*half;
+    const midX=boat.x+sinH*rz, midZ=boat.z+cosH*rz;
+    const offX=cosH*dx+sinH*dz, offZ=-sinH*dx+cosH*dz;
+    const port=Waves.height(midX+offX,midZ+offZ),star=Waves.height(midX-offX,midZ-offZ);
+    const portV=clamp((port-row.port)*invStep,-20,20),starV=clamp((star-row.star)*invStep,-20,20);
+    row.port=port; row.star=star; row.portV=portV; row.starV=starV;
+    if(row.section>=0){
+      const i=row.section, mean=(port+star)*.5;
+      if(i<3){boat.hullSea[i*2]=port; boat.hullSea[i*2+1]=star;}
+      if(i===0){boat.bowWater[0]=port;boat.bowWater[1]=star;boat.hb=mean;}
+      if(i===2) boat.hs=mean;
+    }
+    for(const col of row.columns){
+      const across=.5+.5*col.x/half;
+      const sea=lerp(star,port,across), base=boat.y+cp*sr*col.x-sp*row.z;
+      const reach=Math.abs(vertical)>.00001 ? (sea-base)/vertical : ((sea>=base)===(vertical>=0)?col.top:col.bottom);
+      const cut=clamp(reach,col.bottom,col.top);
+      const depth=vertical>=0 ? cut-col.bottom : col.top-cut;
+      const middle=vertical>=0 ? col.bottom+.5*depth : col.top-.5*depth;
+      addWater(row,col,depth,middle,sea,lerp(starV,portV,across),cut);
+    }
+  }
+  if(volume<.035*h.designM3){
+    // Near departure or first impact, sample the actual rotated skin and deck
+    // at both ends of each column. The sailing grid can miss the last touch
+    // on a pointed stem, a heeled rail or a short crest under the keel.
+    volume=lift=pitchMoment=rollMoment=hitWeight=hitX=hitZ=hitSide=hitY=hitSpeed=0;
+    boat.sectionWet.fill(0);
+    for(const row of h.skin){
+      const n=row.nearest;
+      for(const col of row.columns){
+        const bx=cr*col.x-sr*col.bottom,bz=cp*row.z+sp*(sr*col.x+cr*col.bottom);
+        const wx=boat.x+cosH*bx+sinH*bz,wz=boat.z-sinH*bx+cosH*bz;
+        const sea0=Waves.height(wx,wz), localHeight=col.top-col.bottom;
+        const gap0=boat.y+cp*sr*col.x-sp*row.z+vertical*col.bottom-sea0;
+        const dx=-sr*localHeight,dz=sp*cr*localHeight;
+        const sea1=localHeight>0 ? Waves.height(wx+cosH*dx+sinH*dz,wz-sinH*dx+cosH*dz) : sea0;
+        const gap1=gap0+vertical*localHeight+sea0-sea1;
+        if(gap0>=0 && gap1>=0) continue;
+        const fromBottom=gap0<=gap1;
+        const fraction=Math.max(gap0,gap1)<=0 ? 1 : -Math.min(gap0,gap1)/Math.abs(gap1-gap0);
+        const depth=localHeight>0 ? fraction*localHeight : Math.min(col.edgeDepth,-gap0);
+        const cut=fromBottom?col.bottom+depth:col.top-depth;
+        const middle=fromBottom?col.bottom+depth*.5:col.top-depth*.5;
+        const sea=lerp(sea0,sea1,fromBottom?fraction:1-fraction);
+        const across=.5+.5*col.x/n.support;
+        addWater(row,col,depth,middle,sea,lerp(n.starV,n.portV,across),cut);
+      }
+    }
+  }
+  const wet=clamp(volume/h.designM3,0,1.5);
+  for(let i=0;i<3;i++) boat.sectionWet[i]=clamp(boat.sectionWet[i]/h.sectionVolume[i],0,1);
+  boat.displacedM3=volume; boat.waterborne=volume>0;
+  boat.entryImpact=0;
+  // A transom corner brushing spray has very little momentum to transfer.
+  // Keep the first contact briefly armed until a finite footprint takes load.
+  boat.reentryAge=entering && boat.waterborne ? Math.max(0,boat.reentryAge)+dt : -1;
+  if(boat.reentryAge>=0 && wet>=.018 && hitWeight>0){
+    const entry=hitSpeed/hitWeight;
+    if(entry>.5){
+      const x=hitX/hitWeight,z=hitZ/hitWeight;
+      const p=boat.entryPoint;
+      p.x=boat.x+cosH*x+sinH*z;p.z=boat.z-sinH*x+cosH*z;p.y=hitY/hitWeight;
+      p.side=clamp(hitSide/hitWeight/(ship.hullOffset+ship.beam*.5),-1,1);p.entry=entry;
+      boat.entryImpact=clamp(.42*(entry-.35)*Math.sqrt(mass/h.dryMassKg),0,3);
+    }
+    boat.reentryAge=-1;
+  }
+  if(boat.reentryAge>.4) boat.reentryAge=-1;
+  boat.airTime=boat.waterborne?0:(sameHull?dryTime:0)+dt;
+  boat.vy+=(lift-mass*gravity)/(mass+h.heaveAdded*wet)*dt;
+  const trim=-.018*smooth(0,ship.hullSpeed,boat.u)*Math.min(1,wet);
+  boat.pv+=(pitchMoment+h.pitchK*Math.sin(linePitch+trim))/(mass*h.pitchRg2+h.pitchAdded*wet)*dt;
+  // Sail pressure acts at its own centre of effort. A wide twin hull has
+  // greater righting leverage without increasing the force from its sails.
+  const rollDrag=seaDensity*volume*(ship.hullOffset+.5*ship.beam)**2*
+    (1.5*Math.abs(boat.rv)+1.4*sr*sr)*boat.rv;
+  boat.rv+=(rollMoment-rollDrag+(h.rollK*Math.sin(lineRoll)-sailMoment)*cr)/(mass*h.rollRg2+h.rollAdded*wet)*dt;
+  boat.waterShip=ship;
+}
 // Bow, midships and stern also measure the wash. Two extra sections keep a
 // narrow passing crest from lifting the full length of a long hull.
 const waterplanes = new Map(FLEET.map(ship => {
@@ -11856,7 +12044,6 @@ const waterplanes = new Map(FLEET.map(ship => {
   for (const s of sections) {
     s.pitchWeight = s.weight * (s.z - centre) / pitchMoment;
     s.rollWeight = .5 * s.weight * s.support / rollMoment;
-    s.heightWeight = s.weight / sum - centre * s.pitchWeight;
   }
   // For horizontal pressure and crossflow integrate three wetted sections.
   // Their centroids lie inside the end probes. In twin hulls each strip
@@ -11876,6 +12063,7 @@ const waterplanes = new Map(FLEET.map(ship => {
     s.massFraction/=volume;
     s.flowArm=s.flowZ-firstMoment/volume;
   }
+  sections.hydro=hullHydrostatics(ship,sections);
   return [ship, sections];
 }));
 
@@ -11913,8 +12101,8 @@ function sampleHullFlow(state, sections, sinH, cosH) {
   }
   return waveResistance;
 }
-function keelContact(x, z, sinH, cosH, ship, sections) {
-  const draft = 1.3 * ship.depth + ship.loadDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
+function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
+  const draft = 1.3 * ship.depth + ship.loadDraft + extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
   let floor = -draft, contact = null;
   for (const I of Islands.active) {
     const dx = wx - I.x, dz = wz - I.z, reach = I.R * 1.6 + ship.length;
@@ -11950,9 +12138,11 @@ const Boat = {
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
   get sailLoads() { return this.airRig?.loads; },
   heel: 0, trimErr: 0, ideal: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
+  massKg: 0,
   hullSea: new Float32Array(6), portWash: new Float32Array(3), starWash: new Float32Array(3),
   waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
-  waterShip: null, waterHeight: 0, waterPitch: 0, waterRoll: 0,
+  waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
+  entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
   bowArmed: false, bowHit: {strength: 0, side: 0, entry: 0, x: 0, y: 0, z: 0},
   bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
@@ -11975,6 +12165,11 @@ const Boat = {
       this.lee = newLee;
     }
     const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id);
+    const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
+    const cargoKg = Freight.cargoKg;
+    const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
+    // Horizontal force coefficients are calibrated at the design displacement.
+    const massRatio = sections.hydro.dryMassKg / massKg;
     // controls
     this.sheet = clamp(this.sheet + input.sheet * dt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
@@ -12024,7 +12219,6 @@ const Boat = {
       lineRoll=-.70*Math.tanh((armY*lineSide+armX*down)*.23*ship.heel/breadth);
       linePitch=.27*Math.tanh((armY*lineFore+armZ*down)*.45/ship.length);
     }
-    const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
     const waveResistance=sampleHullFlow(this,sections,f[0],f[1]);
     const flow=this.waterFlow, accel=this.waterAcceleration;
     // The stern moves sideways as the hull yaws. Water pressure normal to the
@@ -12040,30 +12234,30 @@ const Boat = {
     const rudderSide = rudderLoad * rc;
     // Waterline drag rises sharply above each hull's displacement speed.
     const u = this.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig);
-    let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0;
+    let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0, wetHull=0;
     for(let i=0;i<3;i++){
       const s=sections[i], w=s.massFraction, wet=sameHull?this.sectionWet[i]:1, ahead=u-flow[2*i+1];
-      meanAhead+=w*flow[2*i+1];
+      wetHull+=w*wet; meanAhead+=w*flow[2*i+1];
       const lateral=this.v+this.yawRate*s.flowArm-flow[2*i];
       // First-order pressure integrates over the mean displaced volume.
       // Drag acts on the actually wetted section and opposes relative slip.
-      surge+=w*.78*accel[2*i+1];
-      const crossforce=.56*accel[2*i]-wet*(.58+.40*Math.abs(lateral)/s.flowDraft)*lateral/ship.inertia;
+      surge+=w*wet*.78*accel[2*i+1];
+      const crossforce=wet*(.56*accel[2*i]-(.58+.40*Math.abs(lateral)/s.flowDraft)*lateral/ship.inertia);
       sway+=w*crossforce;
       waterMoment+=w*s.flowArm*crossforce;
       drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
                .55*Math.max(0,ahead-hullSpeed)**2);
     }
-    this.u += ((Fz + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
-    this.u = meanAhead+clamp(this.u-meanAhead,-1.2,8);
+    this.u += massRatio*((Fz + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
+    this.u = lerp(this.u, meanAhead+clamp(this.u-meanAhead,-1.2,8), Math.min(1,wetHull));
     // The keel's lift acts near midships; the two ends can meet entirely
     // different crossflows when a crest strikes the quarter.
     const keelAhead=u-flow[3], keelSide=(this.v-flow[2])*(sameHull?this.sectionWet[1]:1);
-    this.v += ((Fx*.55+lineSide+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
+    this.v += massRatio*((Fx*.55+lineSide+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
     const rigMoment=rigForce.yaw;
-    const weatherMoment = -.13 * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
-    const yawDamping = (.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(this.yawRate))*this.yawRate;
-    this.yawRate += (((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
+    const weatherMoment = -.13 * wetHull * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
+    const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(this.yawRate))*this.yawRate;
+    this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
     const moored=!underway || (Fishing.phase !== 'off' && !towing);
@@ -12075,7 +12269,7 @@ const Boat = {
     let vx = f[0] * this.u + sx[0] * this.v, vz = f[1] * this.u + sx[1] * this.v;
     let nx = this.x + vx * dt, nz = this.z + vz * dt;
     this.ground = Math.max(0, this.ground - dt);
-    const hit = !moored && keelContact(nx, nz, sinH, cosH, ship, sections);
+    const hit = !moored && keelContact(nx, nz, sinH, cosH, ship, sections, cargoKg/(seaDensity*sections.hydro.waterplaneM2));
     if (hit) {
       const stepReach = (Math.hypot(vx, vz) + Math.abs(this.yawRate) * ship.length + .7) * dt;
       const closing = vx * hit.nx + vz * hit.nz + this.yawRate * hit.lever;
@@ -12099,39 +12293,19 @@ const Boat = {
     this.u = vx * sinH + vz * cosH; this.v = vx * cosH - vz * sinH;
     this.speed = this.u;
 
-    // Sample the displaced sea at the new hull position so contact, spray
-    // and buoyancy see the same crest, including the gap between twin bows.
-    let waterHeight = 0, alongSlope = 0, crossSlope = 0;
-    for (let i = 0; i < sections.length; i++) {
-      const s = sections[i], x = this.x + sinH * s.z, z = this.z + cosH * s.z;
-      const port = Waves.height(x + cosH * s.support, z - sinH * s.support);
-      const starboard = Waves.height(x - cosH * s.support, z + sinH * s.support);
-      if(i<3){ this.hullSea[2*i]=port; this.hullSea[2*i+1]=starboard; }
-      const mean = .5 * (port + starboard);
-      waterHeight += mean * s.heightWeight;
-      alongSlope += mean * s.pitchWeight;
-      crossSlope += (port - starboard) * s.rollWeight;
-      if (i === 0) { this.bowWater[0] = port; this.bowWater[1] = starboard; this.hb = mean; }
-      if (i === 2) this.hs = mean;
+    const rigLever=this.airRig.height/ship.inertia;
+    const maxHeelLever=.17*ship.beam+.25*ship.hullOffset;
+    const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*
+      Math.tanh(rigForce.heel*rigLever/(gravity*maxHeelLever));
+    floatHull(this,sections,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll);
+    const invStep=sameHull&&dt>0 ? 1/dt : 0;
+    let alongSlope=0,crossSlope=0;
+    for(const row of sections.hydro.rows){
+      if(row.section<0) continue;
+      const s=sections[row.section];
+      alongSlope+=.5*(row.port+row.star)*s.pitchWeight;
+      crossSlope+=(row.port-row.star)*s.rollWeight;
     }
-    const motion = ship.motion;
-    const waterPitch = -Math.atan(alongSlope), waterRoll = Math.atan(crossSlope) * motion.rollCoupling;
-    const invStep = sameHull && dt>0 ? 1/dt : 0;
-    const rise = (waterHeight-this.waterHeight)*invStep;
-    const pitchRate = (waterPitch-this.waterPitch)*invStep;
-    const rollRate = (waterRoll-this.waterRoll)*invStep;
-    this.waterShip = ship; this.waterHeight = waterHeight; this.waterPitch = waterPitch; this.waterRoll = waterRoll;
-    const heaveRate = TAU / motion.heave, pitchResponse = TAU / motion.pitch, rollResponse = TAU / motion.roll;
-    const damping = 2 * motion.damping;
-    const pT = waterPitch - .018 * smooth(0, ship.hullSpeed, this.u) + linePitch;
-    const rT = waterRoll - heel + lineRoll;
-    this.vy += (heaveRate * heaveRate * (waterHeight - .02 - ship.loadDraft - this.y) + damping * heaveRate * (.58 * rise - this.vy)) * dt;
-    const pitchSlip=this.pv-.34*pitchRate, rollSlip=this.rv-.22*rollRate;
-    this.pv += (pitchResponse*pitchResponse*Math.sin(pT-this.pitch) -
-      (damping*pitchResponse+.06*ship.length/ship.depth*Math.abs(pitchSlip))*pitchSlip)*dt;
-    this.rv += (rollResponse*rollResponse*Math.sin(rT-this.roll) -
-      (damping*rollResponse+.27*breadth/ship.depth*Math.abs(rollSlip))*rollSlip)*dt;
-    this.y += this.vy * dt; this.pitch += this.pv * dt; this.roll += this.rv * dt;
     // Waterline height uses the same pitch/roll order as the rendered hull.
     // The two floats can enter different crests even when their mean is flat.
     const bow = sections[0], bowY = this.y - Math.sin(this.pitch) * bow.z;
@@ -12139,7 +12313,7 @@ const Boat = {
     const previousDepth = (this.bowImmersion[0] + this.bowImmersion[1]) * .5;
     for (let i = 0; i < 2; i++) {
       const immersion = this.bowWater[i] - (bowY + (i === 0 ? bowHeel : -bowHeel));
-      const wet = smooth(-bow.draft, -.88 * bow.draft, immersion);
+      const wet = this.waterborne ? smooth(-bow.draft, -.88 * bow.draft, immersion) : 0;
       this.bowEntry[i] = Math.max(0,(immersion-this.bowImmersion[i])*invStep)*wet;
       this.bowWet[i] = wet; this.bowImmersion[i] = immersion;
     }
@@ -12151,7 +12325,7 @@ const Boat = {
     if (flooded < -.07 * ship.depth) this.bowArmed = true;
     this.slamCD = Math.max(0, this.slamCD - dt);
     let slamI = 0;
-    if (sameHull && this.bowArmed && this.slamCD === 0 && flooded > .015 * ship.depth) {
+    if (sameHull && this.waterborne && this.bowArmed && this.slamCD === 0 && flooded > .015 * ship.depth) {
       const [portRate, starRate] = this.bowEntry;
       const entry = (depth-previousDepth)*invStep + .20*Math.abs(portRate-starRate);
       const headSea = smooth(.012, .18, alongSlope) * clamp(alongSlope / Math.max(.04, Math.hypot(alongSlope, crossSlope)), 0, 1);
@@ -12177,14 +12351,11 @@ const Boat = {
       const section=sections[i], port=this.hullSea[2*i], star=this.hullSea[2*i+1];
       const mid=(port+star)*.5-this.y-this.model[9]*section.z;
       const across=(port-star)*.5*(section.edge/section.support)-this.model[1]*section.edge;
-      let immersed=0;
       for(let j=0;j<2;j++){
         const marks=j?this.starWash:this.portWash;
         const water=clamp((mid+(j?-across:across))/Math.max(.28,this.model[5]),-ship.depth,ship.depth);
-        immersed+=smooth(0,.84,(water+section.draft)/(section.draft+ship.loadDraft+.02));
         marks[i]=sameHull?Math.max(water,marks[i]-.091*ship.depth*dt):water;
       }
-      this.sectionWet[i]=.5*immersed;
     }
     return slamI;
   }
@@ -12218,6 +12389,7 @@ const Spray = {
       bowHead.fill(0);
       for (let i = 0; i < SPRAY_N; i++) if (this.sz[i] < 0) this.p[i * 4 + 3] = 0;
     }
+    if (!Boat.waterborne) { bowHead.fill(0); return; }
     const f = Boat.fwd(), fore = waterplanes.get(ship)[0].z, water=Boat.waterFlow;
     const shoulderZ=.32*ship.length, shoulderX=ship.hullOffset || .66*fleetHalfBeam(ship,shoulderZ);
     const shoulderKeel=HULL.keel(7*shoulderZ/ship.length)*ship.depth;
@@ -12293,6 +12465,32 @@ const Spray = {
           this.emit(pos,[f[0]*retained+f[1]*drift,vy,f[1]*retained-f[0]*drift],
             .22,.18*vy+(mist ? .27 : .14),mist ? .43 : 1,-size);
         }
+      }
+    }
+  },
+  reentry(hit) {
+    const ship = Boat.ship, f = Boat.fwd();
+    const volumeScale = Math.cbrt(Boat.massKg / seaDensity);
+    const span = Math.min(.22 * ship.length, .75 * volumeScale);
+    const surge = .24 * Boat.u + .76 * Boat.waterFlow[1];
+    const sway = .24 * Boat.v + .76 * Boat.waterFlow[0];
+    const strength = smooth(0, 3, hit.strength);
+    // The contact patch grows along the landing station. The first immersed side throws the wider fan.
+    for (const side of [-1, 1]) {
+      const bias = 1 + .35 * side * hit.side;
+      const fan = Math.min(8, hit.entry * .86) * bias, lift = Math.min(7, hit.entry * .72) * Math.sqrt(bias);
+      const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
+      if (this.sheetCount < this.sheets.length / 16) {
+        this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
+          0,clamp(2*lift/9.81,.18,1.4),Math.random()*TAU,.24+.76*strength],this.sheetCount++*16);
+      }
+      const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
+      for (let j = 0; j < drops; j++) {
+        const along = (Math.random()-.5)*span;
+        const drift = sway + side*fan*(.45+.8*Math.random()), vy = lift*(.5+.7*Math.random());
+        const fore = surge + (Math.random()-.5)*.65*fan;
+        this.emit([hit.x+f[0]*along,hit.y+.035,hit.z+f[1]*along],
+          [f[0]*fore+f[1]*drift,vy,f[1]*fore-f[0]*drift],.15,.10+2*vy/9.81,1,-(.022+.05*Math.random()));
       }
     }
   },
@@ -13673,7 +13871,7 @@ const Snd = {
       this.P(this.deep.gain, submerged ? .61 : 0, .27);
       this.P(this.deep.filter.frequency, 104 + 24 * Math.sin(this.shorePhase * .43), .32);
     }
-    if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain);
+    if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.landing);
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
     this.creakCD -= dt;
@@ -13711,17 +13909,18 @@ const Snd = {
     voice.connect(gain); gain.connect(dest); voice.start(t); voice.stop(t + dur + .012);
     return voice;
   },
-  slap(impact, entry = 0, side = 0, rain = 0) {
+  slap(impact, entry = 0, side = 0, rain = 0, landing = null) {
     const C = this.ctx, t = C.currentTime;
-    const weight = Math.pow(clamp(impact / 3, 0, 1), .62);
+    const [distance, pan] = landing ? this.location(landing.x, landing.y, landing.z)
+      : [0, .58 * side * this.directionPan(Boat.model[0], Boat.model[2])];
+    const pitch = landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : 1;
+    const weight = Math.pow(clamp(impact / 3, 0, 1), .62) / (1 + distance / 48);
     const speed = smooth(.3, 4.5, entry);
     const bed = this.weatherBed.gain;
     bed.cancelScheduledValues(t);
     bed.setTargetAtTime(1 - .32*weight*rain, t, .009);
     bed.setTargetAtTime(1, t+.095, .17);
-    // Project the struck side onto camera-right so the impact stays on the hull when orbiting.
-    const m = Boat.model;
-    const out = this.fxPan(.58 * side * this.directionPan(m[0],m[2]));
+    const out = this.fxPan(pan);
     // The initial sheet of water breaks sharply, then loses its high frequencies.
     const strike = this.burst(this.white, t, .13 + .14*weight, 1700 + 2300*speed, .78,
       1.1*weight, 'lowpass', out, .004);
@@ -13729,14 +13928,14 @@ const Snd = {
 
     const hull = C.createOscillator(), ring = this.g(0);
     hull.type = 'triangle';
-    hull.frequency.setValueAtTime(143 + 25*speed, t);
-    hull.frequency.exponentialRampToValueAtTime(83 - 18*weight, t + .095);
+    hull.frequency.setValueAtTime((143 + 25*speed)*pitch, t);
+    hull.frequency.exponentialRampToValueAtTime((83 - 18*weight)*pitch, t + .095);
     this.envelope(ring.gain,t,.20+.24*weight,.53*weight,.009);
     hull.connect(ring); ring.connect(out); hull.start(t); hull.stop(t + .45);
 
-    // Water arriving on deck swells after contact and drains back over the rail.
-    const arrival = t + .055 + .075*speed, duration = .48 + .85*weight;
-    const wash = this.burst(this.white, arrival, duration, 1850 + 800*speed, .73,
+    // A landing leaves a lower, longer wash around the hull as the displaced water spreads.
+    const arrival = t + .055 + .075*speed, duration = (.48 + .85*weight)/Math.sqrt(pitch);
+    const wash = this.burst(this.white, arrival, duration, (1850 + 800*speed)*pitch, .73,
       .87*weight, 'bandpass', out, .065 + .055*weight, 560);
     wash.s.onended = () => out.disconnect();
   },
@@ -15432,7 +15631,7 @@ const Trail = {
     const speed=Math.hypot(forward,across);
     while (this.pts.length && t - this.pts[this.pts.length-1].t >= 18) this.pts.pop();
     if (this.head && t - this.head.t >= 18) this.head = null;
-    if (Boat.u>.16 && forward>.12) {
+    if (Boat.waterborne && Boat.u>.16 && forward>.12) {
       const span = ship.hullOffset || .47*fleetHalfBeam(ship,z);
       const keel = HULL.keel(z*7/ship.length)*ship.depth;
       // Intersect each transom's tilted section with its own patch of water.
@@ -16503,7 +16702,8 @@ const SailTrial = {
     const upX=-wx, upZ=-wz, crossX=wz, crossZ=-wx;
     const firstSide=Math.sin(Boat.heading)*crossX+Math.cos(Boat.heading)*crossZ>=0 ? 1 : -1;
     const reach=34+.55*ship.length, beat=43+.70*ship.length, run=1.26*beat;
-    const close=(ship.squareRig?61:55)*radiansPerDegree, broad=119*radiansPerDegree;
+    // Leave the square-riggers room for leeway on the windward leg.
+    const close=(ship.squareRig?66:55)*radiansPerDegree, broad=119*radiansPerDegree;
     const half=6.5+.56*ship.length;
     for (const side of [firstSide,-firstSide]) {
       const cx=crossX*side, cz=crossZ*side;
@@ -17186,7 +17386,7 @@ const UI = {
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <span class="ship-name">${ship.name}</span>
-          <span class="ship-spec"><span class="ship-type">${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span></span>
+          <span class="ship-spec"><span class="ship-type">${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span>
         </span>`;
       card.onclick = () => {
@@ -17202,6 +17402,7 @@ const UI = {
       list.append(card);
     }
     this.markShip();
+    addEventListener('ledgerchange',()=>{ if (byId('fleet').open) this.markShip(); });
   },
   toggleTrim() {
     const auto = !Boat.autoTrim;
@@ -17294,7 +17495,13 @@ const UI = {
   },
   markShip() {
     const list=byId('fleet-list');
-    for (const card of list.children) card.setAttribute('aria-pressed', String(card.dataset.ship===Boat.ship.id));
+    for (const card of list.children) {
+      const aboard=card.dataset.ship===Boat.ship.id;
+      card.setAttribute('aria-pressed', String(aboard));
+      const load=card.querySelector('[data-load]');
+      load.hidden=!aboard || !Freight.cargoKg;
+      if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
+    }
     list.prepend(list.querySelector('[aria-pressed=true]'));
     byId('fleet-open').title = '船坞（B） · ' + Boat.ship.name + ' · ' + Boat.ship.type;
   },
@@ -17306,7 +17513,7 @@ const UI = {
     panel.showModal();
     if (id === 'chart' || id === 'help') Snd.unfoldPaper(id === 'chart');
     if (id === 'chart') Chart.draw();
-    if (id === 'fleet') { panel.querySelector('[aria-pressed=true]').focus(); showDockModels(); }
+    if (id === 'fleet') { this.markShip(); panel.querySelector('[aria-pressed=true]').focus(); showDockModels(); }
   },
   applyVol() { Snd.setVol(+byId('volM').value, +byId('volA').value); },
   toast(s) { const c = byId('toast'); c.textContent = s; c.style.opacity = 1; this.toastT = 2.4; },
@@ -18251,15 +18458,28 @@ const FishMarket = {
     return {bait,rods:[],hold:{},order:null};
   },
   receiptPrefix:'lone-sail.pending-fish.',
+  baseValue:{common:4,uncommon:9,rare:18},
+  lotKg(id,lot) {
+    if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;
+    // Old holds and delivery slips kept only the value rounded at four coins per kg.
+    const species=Fishing.species.find(f=>f.id===id);
+    // A fish that rounded to zero extra coins still weighed up to 0.125 kg.
+    return species ? Math.max(.0625*lot.count,(lot.value-this.baseValue[species.rarity]*lot.count)/4) : 0;
+  },
+  holdKg(market) {
+    return Object.entries(market.hold).reduce((kg,[id,lot])=>kg+this.lotKg(id,lot),0);
+  },
   stow(fish) {
-    const species=fish.species.id, value={common:4,uncommon:9,rare:18}[fish.species.rarity]+Math.round(4*fish.weight);
+    const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
+    const slip={species,value,kg};
     const key=this.receiptPrefix+Fishing.logId+'.'+species+'.'+Fishing.voyageLog[species].count;
-    try { localStorage.setItem(key,JSON.stringify({species,value})); }
-    catch { return Ledger.change(({fishMarket})=>this.credit(fishMarket,species,value)); }
+    try { localStorage.setItem(key,JSON.stringify(slip)); }
+    catch { return Ledger.change(({fishMarket})=>this.credit(fishMarket,slip)); }
     return Ledger.ready.then(()=>this.settle([key]));
   },
-  credit(market,species,value) {
-    const lot=market.hold[species] ||= {count:0,value:0};
+  credit(market,slip) {
+    const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
+    lot.kg=this.lotKg(species,lot)+this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
   },
   async restore() {
@@ -18280,7 +18500,7 @@ const FishMarket = {
           let slip;
           try { slip=JSON.parse(raw); } catch { continue; }
           if (!Fishing.species.some(f=>f.id===slip?.species) || !Number.isSafeInteger(slip.value) || slip.value<=0) continue;
-          this.credit(fishMarket,slip.species,slip.value);
+          this.credit(fishMarket,slip);
           receipts.push(key);
         }
         done.push(key);
@@ -18376,6 +18596,7 @@ const FishMarket = {
         if (item.id!==quotedFish.id || item.value!==quotedFish.value) throw Error('用于交单的鱼获已变，请重新确认。');
         const terms=this.contract(order,recipe);
         const lot=market.hold[item.id];
+        lot.kg=this.lotKg(item.id,lot)*(lot.count-recipe.quantity)/lot.count;
         lot.count-=recipe.quantity; lot.value-=item.value;
         if (!lot.count) delete market.hold[item.id];
         const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆交鱼');
@@ -20154,7 +20375,7 @@ const FishingHUD = {
 };
 
 /* ---------- uniforms ---------- */
-const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, dist: 0 };
+const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 function common(P) {
   const W = Weather.cur;
   setU(P,'uSeaRegion',nearSeaWeights);
@@ -20219,18 +20440,23 @@ function step(dt, presentDt=dt) {
   input.spill = !!(Keys.KeyX || Keys.spillButton);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
-  const n = Math.ceil(dt / 0.02); let slam = 0; const px = Boat.x, pz = Boat.z;
+  const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
     slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust));
+    if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
   S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
-  Freight.update(dt,slam);
-  S.slam = slam;
+  S.slam = Math.max(slam, landing?.strength || 0);
+  const settling = !landing && S.simT - S.lastLandingAt <= .30;
+  Freight.update(dt,settling ? 0 : S.slam,!!landing);
   if (Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512) {
     const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
     Boat.x -= dx; Boat.z -= dz;
     Boat.bowHit.x -= dx; Boat.bowHit.z -= dz;
+    Boat.entryPoint.x -= dx; Boat.entryPoint.z -= dz;
+    if (landing) { landing.x -= dx; landing.z -= dz; }
+    if (S.pendingHullSound) { S.pendingHullSound.x -= dx; S.pendingHullSound.z -= dz; }
     Boat.model[12] = Boat.x; Boat.model[14] = Boat.z; Boat.inv = M4.inv(Boat.model);
     Cam.pos[0] -= dx; Cam.pos[2] -= dz; Cam.tgt[0] -= dx; Cam.tgt[2] -= dz;
     Waves.originX += dx; Waves.originZ += dz;
@@ -20246,6 +20472,16 @@ function step(dt, presentDt=dt) {
   StarTide.sampleBoat();
   Spray.bow(dt, slam);
   if (slam > 0) Spray.overBow(Boat.bowHit);
+  if (landing) {
+    Spray.reentry(landing);
+    S.lastLandingAt = S.simT;
+  }
+  // Catch-up steps can run without presenting audio. Keep one strike until the next mix.
+  if (Snd.ready) {
+    if (landing && (!S.pendingHullSound?.landing || landing.strength > S.pendingHullSound.strength)) S.pendingHullSound = landing;
+    else if (slam > 0 && !settling && !S.pendingHullSound?.landing &&
+        slam > (S.pendingHullSound?.strength || 0)) S.pendingHullSound = { ...Boat.bowHit, strength: slam };
+  }
   Spray.update(dt, [wv[0] * 0.5, wv[1] * 0.5]);
   Fishing.update(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
@@ -20257,9 +20493,10 @@ function step(dt, presentDt=dt) {
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
-    const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]);
-    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, speed: Math.max(Boat.u, 0), foam: clamp((W.chop - 0.4) * Waves.Hs, 0, 2), slam, entry: Boat.bowHit.entry, impactSide: Boat.bowHit.side, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
+    const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
+    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, speed: Math.max(Boat.u, 0), foam: clamp((W.chop - 0.4) * Waves.Hs, 0, 2), slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, landing: hit?.landing ? hit : null, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
   }
+  S.pendingHullSound = null;
   Boat.gybe = 0;
   UI.update(presentDt, W); FishingHUD.update(presentDt);
 }
@@ -21194,14 +21431,29 @@ const Ledger = {
 const Freight = {
   owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
   voyage:null, sinceSave:0, saving:false,
+  goods:{
+    mail:{name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'},
+    lens:{name:'灯塔透镜',kg:140,note:'横摇、拍浪和触礁会损坏透镜。完好度达到六成，即可点亮灯岬栈桥。'},
+    floats:{name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'}
+  },
   job(kind, origin) {
-    if (kind==='mail') return {name:'港口急信',note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
-    return origin==='home' ? {name:'灯塔透镜',note:'横摇、拍浪和触礁会损坏透镜。完好度达到六成，即可点亮灯岬栈桥。'} :
-      {name:'手工玻璃浮球',note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
+    return kind==='mail' ? this.goods.mail : origin==='home' ? this.goods.lens : this.goods.floats;
+  },
+  manifestKg(cargo) {
+    return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin).kg;
+  },
+  get cargoKg() {
+    // Ledger publishes a new snapshot after each committed load, sale or handover.
+    if (this.weighedAccount !== Ledger.state) {
+      const cargo=this.current();
+      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+(cargo ? this.manifestKg(cargo) : 0);
+      this.weighedAccount=Ledger.state;
+    }
+    return this.loadedKg;
   },
   lots:{
-    small:{name:'小批',turn:0,cost:72,full:192,salvage:12,premium:8,limit:45},
-    large:{name:'整舱',turn:3,cost:184,full:364,salvage:20,premium:18,limit:114}
+    small:{name:'小批',kg:180,turn:0,cost:72,full:192,salvage:12,premium:8,limit:45},
+    large:{name:'整舱',kg:480,turn:3,cost:184,full:364,salvage:20,premium:18,limit:114}
   },
   terms(size,insured) {
     const lot=this.lots[size];
@@ -21255,14 +21507,16 @@ const Freight = {
     const cargo=Ledger.state.freight.cargo;
     if (cargo) PortOffice.mark(HARBOURS.find(p=>p.id===cargo.destination));
   },
-  update(dt, slam) {
+  update(dt, slam, landing = false) {
     const c=this.current();
     if (!c || !underway) return;
     c.elapsed+=dt;
     if (c.kind!=='mail') {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
-      const strain=heel*.025+Math.max(0,slam-.6)*.018+(Boat.ground>0 ? .018 : 0);
-      c.condition=Math.max(0,c.condition-dt*strain*Shipyard.impactFactor());
+      const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
+      // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
+      const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018);
+      c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor());
     }
     c.x=Weather.absX(); c.z=Weather.absZ();
     this.sinceSave+=dt;
@@ -21523,7 +21777,7 @@ const PortOffice = {
       const art=document.createElement('span'), copy=document.createElement('div');
       art.className='cargo-art'; art.dataset.goods=kind==='mail' ? 'mail' : origin==='home' ? 'lens' : 'float'; art.setAttribute('aria-hidden','true');
       const title=document.createElement('strong'), note=document.createElement('small');
-      title.textContent=job.name; note.textContent=detail || job.note;
+      title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
       copy.className='cargo-copy'; copy.append(title,note);
       const footer=document.createElement('footer'), money=document.createElement('span');
       money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(fee+' 银币'));
@@ -21535,7 +21789,7 @@ const PortOffice = {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       heading(cargo.kind==='trade'?'自营玻璃 · 在途':'在途运单','route');
       const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : '货物完好度 '+Math.round(cargo.condition*100)+'%';
-      parcel(root,cargo.kind,cargo.origin,from.name+' → '+dest.name+' · '+status,Freight.payment(cargo),
+      parcel(root,cargo.kind,cargo.origin,from.name+' → '+dest.name+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),
         button('deliver','交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest));
       if (cargo.kind==='trade') {
         const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
@@ -21606,7 +21860,7 @@ const PortOffice = {
     insure.className='office-secondary'; insure.setAttribute('aria-pressed',String(insured));
     insure.prepend(officeIcon('hull')); choices.append(size,insure);
     const pricing=document.createElement('p');
-    pricing.textContent='货本 '+terms.cost+' · 完好收购 '+terms.full+' · 全损残值 '+terms.salvage+' 银币。';
+    pricing.textContent='装载 '+lot.kg+' 公斤 · 货本 '+terms.cost+' · 完好收购 '+terms.full+' · 全损残值 '+terms.salvage+' 银币。';
     const policy=document.createElement('small');
     policy.textContent='货损超过 '+terms.deductible+'% 的部分按比例赔付，全损最高赔 '+lot.limit+' 银币。';
     const quote=document.createElement('p'); quote.className='trade-forecast';

@@ -12,6 +12,13 @@ async function market(page) {
   await page.locator('[data-office="market"]').click();
   await page.locator('#market-selectedBait').waitFor();
 }
+async function checkCargoMass(page,expected,reason) {
+  const cargo=await page.evaluate(()=>{
+    GAME.step(1/30);
+    return Boat.massKg-waterplanes.get(Boat.ship).hydro.dryMassKg;
+  });
+  assert.ok(Math.abs(cargo-expected)<1e-8,`${reason}：${cargo} / ${expected} kg`);
+}
 // Hold a real IndexedDB writer in the other voyage through a navigation, then let
 // the queued cast or fish-market transaction resume on the normal storage clock.
 async function holdAccount(tab) {
@@ -72,6 +79,16 @@ async function checkPrices(browser) {
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.order);
   assert.equal(await page.evaluate(()=>Ledger.state.coins),before+36+60,'旧委托按原价交付');
+  const oldHold=await page.evaluate(async()=>{
+    await Ledger.change(({fishMarket})=>{fishMarket.hold={sardine:{count:2,value:14}}});
+    const key=FishMarket.receiptPrefix+'pre-weight';
+    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5}));
+    await FishMarket.restore();
+    const market=Ledger.state.fishMarket;
+    return [market.hold.sardine,FishMarket.holdKg(market),localStorage.getItem(key)];
+  });
+  assert.deepEqual(oldHold,[{count:3,value:19,kg:1.75},1.75,null],'旧鱼舱和旧小票按原计价推算重量');
+  assert.equal(await page.evaluate(()=>FishMarket.holdKg({hold:{sardine:{count:4,value:16}}})),.25,'旧小鱼即使按底价计价也有重量');
   await page.close();
 }
 
@@ -146,21 +163,25 @@ async function main() {
       const draw=pickFeedingFish;
       pickFeedingFish=(weight,random,pool)=>draw(weight,()=>0,pool);
     });
+    let caughtKg=0;
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
       await findBite(page,'float');
       if (count===2) await holdAccount(other);
       const caught=await land(page);
       assert.equal(caught.id,'sardine');
+      caughtKg+=caught.weight;
       if (count===2) {
         const key=await page.evaluate(()=>Object.keys(localStorage).find(k=>k.startsWith(FishMarket.receiptPrefix)));
         assert.ok(key,'鱼已上岸但鱼舱写入待结算');
+        assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).kg,key),caught.weight);
         // This voyage races the reopened tab to settle the same landed fish.
         await other.evaluate(()=>{window.settling=FishMarket.restore()});
         await page.reload({waitUntil:'domcontentloaded'});
         await other.evaluate(()=>{window.holdAccount=false; return window.settling});
         assert.equal(await page.evaluate(async()=>{await Ledger.ready; return Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
+        await checkCargoMass(page,caughtKg,'跨页重开仅入舱一次，船体增加实际鱼重');
         await page.locator('#fish-open').click();
         assert.equal(await page.evaluate(()=>Fishing.records.sardine.count),2,'立即重开，图鉴和鱼舱各有两尾');
         assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null,'确认入舱后撤下凭据');
@@ -183,8 +204,13 @@ async function main() {
     await Promise.all([page,other].map(tab=>tab.waitForFunction(()=>!PortOffice.busy &&
       !Ledger.state.fishMarket.order && Ledger.state.fishMarket.hold.sardine?.count===1)));
     await other.close();
+    await page.keyboard.press('Escape');
+    await checkCargoMass(page,caughtKg/2,'并发交付一尾只扣该批平均重量一次');
+    await market(page);
     await page.locator('#market-sell-sardine').click();
     await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine);
+    await page.keyboard.press('Escape');
+    await checkCargoMass(page,0,'最后一尾售出后船体卸重');
     const mealBase=Math.round(catchValue/2);
     assert.equal(await page.evaluate(()=>Ledger.state.coins),afterShop+12+Math.round(mealBase*1.15)+catchValue-mealBase,
       '饭馆按 115% 签约价交一尾，剩余一尾按本港现价出售');
@@ -211,6 +237,7 @@ async function main() {
     await checkPrices(browser);
     assert.deepEqual(errors,[]);
     console.log('已验两次收竿入舱、购竿补饵、离港限制与重载。两港批价、供给冲击与恢复、旧报价拒绝、签约锁价和旧单交付均通过。');
+    console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。旧鱼舱与旧票据合计 1.75 kg。`);
   } finally { await browser.close(); }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
