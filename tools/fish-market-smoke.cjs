@@ -33,6 +33,7 @@ async function checkPrices(browser) {
     fishMarket.hold={sardine:{count:6,value:60},scad:{count:2,value:20},
       'black-bream':{count:5,value:50},mackerel:{count:2,value:20}};
   }));
+  assert.equal(await page.locator('.market-menu .market-row button').first().getAttribute('id'),'market-order-grill','舱内鱼可做的招牌菜排在鱼汤前');
   const sardines=page.locator('.market-hold .market-row').filter({hasText:'沙丁鱼'});
   assert.match(await sardines.innerText(),/起航港 53 银币 ／ 灯岬港 71 银币/,'整批按每尾的边际收购价报价');
   const staleContract=await page.locator('#market-order-grill').elementHandle();
@@ -40,6 +41,8 @@ async function checkPrices(browser) {
   await page.locator('#market-sell-sardine').click();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine);
   const homeRates=page.locator('.market-quotes tbody tr').first().locator('td');
+  assert.equal(await page.locator('.market-details').evaluate(el=>el.open),false,'行情默认收起');
+  await page.locator('.market-details summary').click();
   assert.deepEqual(await homeRates.allTextContents(),['70%','130%'],'本港仅已卸货鱼类降价');
   assert.deepEqual(await page.locator('.market-quotes tbody tr').last().locator('td').allTextContents(),['130%','100%']);
   await staleSale.evaluate(b=>b.click());
@@ -56,7 +59,9 @@ async function checkPrices(browser) {
   await page.waitForFunction(()=>!Ledger.state.fishMarket.hold['black-bream']);
   assert.equal(await homeRates.first().textContent(),'60%','大量供货在八档封底');
   await page.reload(); await market(page);
-  assert.match(await page.locator('.market-active-order').innerText(),/共 36 银币 · 签约鱼价 70% · 赏金 22 银币/);
+  assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾竹荚鱼，共 36 银币/);
+  await page.locator('.market-details summary').click();
+  assert.match(await page.locator('.market-details').innerText(),/签约鱼价 70% · 赏金 22 银币/);
   const before=await page.evaluate(()=>Ledger.state.coins);
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.order);
@@ -68,7 +73,9 @@ async function checkPrices(browser) {
     fishMarket.order={recipe:'stew',port:'home',place:'起航港',ticket:'legacy'};
   }));
   await page.reload(); await market(page);
-  assert.match(await page.locator('.market-active-order').innerText(),/共 60 银币 · 签约鱼价 100% · 赏金 40 银币/);
+  assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾青花鲭，共 60 银币/);
+  await page.locator('.market-details summary').click();
+  assert.match(await page.locator('.market-details').innerText(),/签约鱼价 100% · 赏金 40 银币/);
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.order);
   assert.equal(await page.evaluate(()=>Ledger.state.coins),before+36+60,'旧委托按原价交付');
@@ -87,6 +94,7 @@ async function main() {
       JSON.stringify({scad:{count:38,bestLength:.40,bestWeight:.74}})));
     await market(page);
     assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.hold),{},'旧鱼谱不兑换成货物');
+    assert.match(await page.locator('.market-menu .market-row').first().innerText(),/给刚靠岸的船工煮锅热汤/);
     await page.locator('#market-order-soup').click();
     await page.waitForFunction(()=>Ledger.state.fishMarket.order?.recipe==='soup');
     assert.ok(await page.locator('#market-deliver').isDisabled(),'缺少原料时不能交付');
@@ -182,6 +190,13 @@ async function main() {
     await Promise.all(deliverButtons.map(b=>b.evaluate(button=>button.click())));
     await Promise.all([page,other].map(tab=>tab.waitForFunction(()=>!PortOffice.busy &&
       !Ledger.state.fishMarket.order && Ledger.state.fishMarket.hold.sardine?.count===1)));
+    const seller=(await page.locator('#office-status').innerText()).includes('沙丁鱼鲜汤端上桌了')?page:other;
+    assert.match(await seller.locator('#office-status').innerText(),/沙丁鱼鲜汤端上桌了。掌勺付了 \d+ 银币/);
+    assert.match(await page.locator('.market-served').innerText(),/沙丁鱼鲜汤/);
+    if (process.env.MARKET_PHOTOS) {
+      await seller.setViewportSize({width:390,height:844});
+      await seller.screenshot({path:path.join(process.env.MARKET_PHOTOS,'饭馆端菜-竖屏.jpg'),quality:91});
+    }
     await other.close();
     await page.locator('#market-sell-sardine').click();
     await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine);
@@ -192,6 +207,7 @@ async function main() {
     await page.evaluate(()=>Ledger.ready.then(()=>true));
     assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.hold),{});
     assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.order),null);
+    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.lastDish.home),'沙丁鱼鲜汤');
     assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait.worm),10);
     await page.goto(game.href+'?test&scene=polar-drift');
     await market(page);
