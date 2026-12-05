@@ -4690,9 +4690,22 @@ vec3 ledgeSky(vec3 normal,vec3 view,float wet){
   float rim=pow(1.-max(dot(normal,view),0.),3.);
   return textureLod(uSkyReflection,uv,3.6).rgb*wet*(.025+.21*rim)*smoothstep(-.2,.32,r.y);
 }`;
-const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + `
+// A warm horizon lights upright faces from one side. A lightning flash also
+// has a bearing, shared with the bolt in the sky and its return on the waves.
+const SURFACE_LIGHT = `
+uniform vec3 uHorizonBias;
+vec3 diffuseSky(vec3 n,vec3 sun,vec3 lower,vec3 upper){
+  vec3 base=mix(lower,upper,.5+.5*n.y);
+  return max(.53*base,base+uHorizonBias*dot(n.xz,sun.xz));
+}
+vec3 boltDirection(float bearing){ return vec3(.88*sin(bearing),.475,.88*cos(bearing)); }
+vec3 flashIrradiance(vec3 n,vec3 strike){
+  return vec3(.54,.66,.86)*(.10+.68*max(dot(n,strike),0.)+.10*max(n.y,0.));
+}`;
+const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT + `
 in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
+uniform vec4 uBolt,uSecondLamp;
 uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
@@ -4713,6 +4726,13 @@ vec3 wetTimberLight(vec3 N,vec3 V,float film){
   float fresnel=.022+.34*pow(1.-max(dot(V,N),0.),4.);
   return env*fresnel*film;
 }
+vec3 lampRadiance(vec3 delta,float power,vec3 N,vec3 V,vec3 alb,float gloss,float specK){
+  float d2=dot(delta,delta);
+  vec3 incoming=delta*inversesqrt(max(.0001,d2));
+  float diffuse=1.38*max(dot(N,incoming),0.)+.13;
+  float specular=.50*specK*pow(max(dot(N,normalize(V+incoming)),0.),gloss);
+  return uLanternCol*(power/(.52+1.10*d2))*(alb*diffuse+specular);
+}
 void main(){
   if(uReflectionPass>.5 && vW.y<0.) discard;
   vec3 N=normalize(vN);
@@ -4720,7 +4740,7 @@ void main(){
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
   float vaultShade=0.; vec2 vaultLight=vec2(1.);
-  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0.; vec3 emit=vec3(0.);
+  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0., timberFilm=0.; vec3 emit=vec3(0.);
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
     // together. The pattern is measured across the expanded fan, before reefing.
@@ -4980,6 +5000,7 @@ void main(){
     float latewood=smoothstep(.44,.95,cos(6.283*sweep))*resolved;
     alb*=(.67+.44*grain+.19*pores+.048*lines*fibres-.25*knot-.16*latewood)*(1.-.45*wet);
     relief=(.00078*latewood+.0015*grain+.00041*pores)*resolved;
+    timberFilm=max(.62*wet,uWet*(.20+.48*pores+.14*grain));
     gloss=mix(10.,67.,wet);
     specK=mix(.039,.27,wet);
   } else if(vM==${vesselMaterial.reedMat}.){
@@ -5094,6 +5115,7 @@ void main(){
     gloss=54.; specK=.12;
   } else if(vM>2.5&&vM<3.5){
     vec3 glass=vW-uLanternPos;
+    if(uSecondLamp.w>0. && distance(vW,uSecondLamp.xyz)<length(glass)) glass=vW-uSecondLamp.xyz;
     if(length(glass)<.45){
       float offset=length(glass-V*max(dot(glass,V),0.));
       float wick=exp(-1120.*offset*offset);
@@ -5188,7 +5210,8 @@ void main(){
   specK+=surfaceWet*(cloth?.017:.25); alb*=1.-surfaceWet*(cloth?.34:.25);
   vec3 L=uSunDir;
   float ndl=max(dot(N,L),0.);
-  vec3 hemi=mix(uAmbBot,uAmbTop,N.y*.5+.5);
+  if(timberFilm>.005) emit+=wetTimberLight(N,V,timberFilm);
+  vec3 hemi=diffuseSky(N,L,uAmbBot,uAmbTop);
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
   vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   vec2 direct=clouds*vesselLightAt(vW,L,uMoonDir);
@@ -5198,12 +5221,9 @@ void main(){
   float dye=cloth?smoothstep(.12,.45,(uCanvasColor.r-uCanvasColor.b)/max(.035,uCanvasColor.r)):0.;
   float scatter=cloth && uCanvasMetres.x>0. ? .56 : mix(1.,uRigKind==4.?.88:.48,dye);
   vec3 lit=hemi+(sunlight*ndl+moonlight*max(dot(N,uMoonDir),0.))*scatter;
-  vec3 lv=uLanternPos-vW; float ld=length(lv); lv/=max(ld,.001);
-  // Diffuse globe light and a weak return from the cockpit boards.
-  float lamp=uLanternOn/(.52+ld*ld*1.10);
-  lit+=uLanternCol*lamp*(1.38*max(dot(N,lv),0.)+.13);
   vec3 col=alb*lit;
-  col+=uLanternCol*lamp*.50*specK*pow(max(dot(N,normalize(V+lv)),0.),gloss);
+  if(uLanternOn>0.) col+=lampRadiance(uLanternPos-vW,uLanternOn,N,V,alb,gloss,specK);
+  if(uSecondLamp.w>0.) col+=lampRadiance(uSecondLamp.xyz-vW,uSecondLamp.w,N,V,alb,gloss,specK);
   if(trans>0.){
     vec2 incidence=max(vec2(dot(-N,L),dot(-N,uMoonDir)),0.);
     vec2 forward=.5+.5*max(vec2(dot(-V,L),dot(-V,uMoonDir)),0.);
@@ -5217,9 +5237,13 @@ void main(){
   vec3 Hm=normalize(uMoonDir+V); col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK;
   float fr=pow(1.-max(dot(N,V),0.),5.); col+=hemi*fr*min(specK,.5)*.6;
   col+=emit;
+  if(uFlash>.001){
+    vec3 strike=boltDirection(uBolt.x);
+    float rim=pow(max(dot(N,normalize(V+strike)),0.),gloss)*specK*max(dot(N,strike),0.);
+    col+=uFlash*(alb*flashIrradiance(N,strike)+vec3(.54,.66,.86)*rim);
+  }
   float d=length(uCamPos-vW);
   col=mix(col,uFogCol,1.-exp(-d*uFogDen));
-  col+=vec3(.55,.6,.75)*uFlash*.4*alb;
   o=vec4(col,1.);
 }`;
 
@@ -5255,9 +5279,10 @@ void main(){
   vWorld=mix(a,b,t);
   vTurns=(aFiberRun.w+t*length(b-a))/(10.*mix(aStart.w,aEnd.w,t));
 }`;
-const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + `
+const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + SURFACE_LIGHT + `
 flat in vec4 vLine; flat in vec2 vRadii; flat in vec3 vAxis,vFiber; in vec3 vWorld; in float vTurns;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos;
+uniform vec4 uBolt;
 uniform float uFogDen,uWet,uFlash,uLanternOn; out vec4 o;
 void main(){
   vec2 line=vLine.zw-vLine.xy, from=gl_FragCoord.xy-vLine.xy;
@@ -5272,7 +5297,7 @@ void main(){
   side/=max(length(side),.001);
   float arc=clamp(d/max(r,.5),-.98,.98);
   vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
-  vec3 light=mix(uAmbBot,uAmbTop,.5+.5*normal.y);
+  vec3 light=diffuseSky(normal,uSunDir,uAmbBot,uAmbTop);
   vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
   light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
   vec3 lamp=uLanternPos-vWorld;
@@ -5280,7 +5305,8 @@ void main(){
   // A three-strand lay appears only while the projected fibres are resolved.
   float lay=3.*vTurns+.47746*asin(arc);
   float relief=cos(6.28318*lay)*smoothstep(1.3,3.3,r)*(1.-smoothstep(.16,.52,fwidth(lay)));
-  vec3 color=vFiber*(1.+.12*relief)*(1.-.28*uWet)*(light+vec3(.22,.24,.30)*uFlash);
+  if(uFlash>.001) light+=uFlash*flashIrradiance(normal,boltDirection(uBolt.x));
+  vec3 color=vFiber*(1.+.12*relief)*(1.-.28*uWet)*light;
   color=mix(uFogCol,color,exp(-length(uCamPos-vWorld)*uFogDen));
   o=vec4(color*cover,cover);
 }`;
@@ -6171,7 +6197,7 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
-const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + `
+const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
@@ -6356,7 +6382,8 @@ void main(){
   float ndl=max(dot(N,uSunDir),0.);
   vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   vec3 sunlight=uSunCol*clouds.x, moonlight=uMoonCol*clouds.y;
-  vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+mix(uAmbBot,uAmbTop,N.y*.5+.5)*.9;
+  vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+diffuseSky(N,uSunDir,uAmbBot,uAmbTop)*.9;
+  if(uFlash>.001) lit+=uFlash*flashIrradiance(N,boltDirection(uBolt.x));
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
   col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),mix(20.,46.,tide))*(.04+.13*tide)*(1.-veg);
@@ -6378,7 +6405,6 @@ void main(){
   // The depth-resolved mist already supplies the near pine shore's fog path.
   float localMist=uPineCoast*uPineDawn*(1.-smoothstep(360.,760.,dist));
   col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)*(1.-.52*dryHeight)));
-  col+=vec3(.55,.6,.75)*uFlash*.2*alb;
   o=vec4(col,1.);
 }`;
 
@@ -6709,6 +6735,8 @@ const Sky = {
     this.fogCol = add3(this.fogCol, scale3(glow, 0.12));
     this.ambTop = add3(scale3(zen, 0.95), scale3(mix3(hor,this.horAnti,.56*twilight), 0.45));
     this.ambBot = scale3(add3(hor, W.water), 0.18);
+    const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
+    this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
     this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));
   }
 };
@@ -10778,6 +10806,7 @@ function buildWhale() {
   }
   return B.build();
 }
+const lighthouseLensY=19.4;
 function buildLighthouse() {
   const B = new MeshBuilder();
   for (let i = 0; i < 6; i++) {
@@ -19419,6 +19448,8 @@ function step(dt, presentDt=dt) {
 /* ---------- render ---------- */
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 function boatCommon(P, W, lanternPos) {
+  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBolt',Storm.bolt);
+  setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
@@ -19510,6 +19541,7 @@ function drawDockedShip(ship, framebuffer, width, height) {
   setU(P, 'uMoonDir', norm3([-.62, .45, .83])); setU(P, 'uMoonCol', [.24, .29, .34]);
   setU(P, 'uAmbTop', [.57, .60, .62]); setU(P, 'uAmbBot', [.24, .26, .28]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.lantern);
+  setU(P, 'uHorizonBias', [0,0,0]); setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
   for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.uniform1i(P.u.uSkyReflection, 4);
@@ -19745,6 +19777,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   const W = Weather.cur, lights = [], scenery = [];
   let P = PR.isl;
   gl.useProgram(P.p); common(P); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
+  setU(P,'uHorizonBias',Sky.horizonBias);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uWet',W.rain); setU(P,'uReflectionPass',+mirrored);
@@ -19807,18 +19840,21 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     const model=M4.trs([x,h,z],0,pitch,roll);
     const lit=floating || Ledger.state?.freight?.lensInstalled;
     const colour=floating?[1,.59,.22]:[.19,1,.60];
-    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',lit?S.lanternOn:0);
+    const lamps=work.lamps.map(p=>M4.xform(model,p));
+    const intensity=lit?S.lanternOn:0;
+    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',intensity);
+    setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],intensity]:[0,0,0,0]);
     gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
-    if(lit && !mirrored && S.lanternOn>.05) for(const p of work.lamps){
-      lights.push({harbour:true,p:M4.xform(model,p),colour});
-    }
+    if(!mirrored && intensity>.05) for(const p of lamps) lights.push({harbour:true,p,colour});
   }
+  setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
     if(light.harbour) continue;
     const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
     // One sweep per revolution. The coast bears a faint pilot between flashes.
     light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
+    setU(P,'uLanternPos',[light.p[0],light.p[1]+lighthouseLensY,light.p[2]]);
     setU(P,'uModel',M4.trs(light.p,0,0,0)); setU(P,'uLanternOn',S.lanternOn*(.045+3.1*light.fl));
     gl.bindVertexArray(lightMesh.vao); gl.drawArrays(gl.TRIANGLES,0,lightMesh.count);
   }
@@ -20047,7 +20083,7 @@ function render(omit) {
         gl.drawArrays(gl.POINTS,0,1);
         continue;
       }
-      const gp=[L.p[0],L.p[1]+19.4,L.p[2]];
+      const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
       if (L.d<2500) {
         const bearing=(S.t+L.ph)*.8, reach=310/(1.+W.fog*210.);
