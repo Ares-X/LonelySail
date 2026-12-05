@@ -14,15 +14,22 @@ async function rig(page, ship, size) {
   await page.goto(game.href + '?test&scene=flying-fish');
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + ship + '"]').click();
-  await page.evaluate(({legacy, seed}) => {
+  await page.evaluate(({legacy, seed, target}) => {
     localStorage.setItem('lone-sail.fishing-log.older-voyage', JSON.stringify({scad: legacy}));
     const selectBite = Fishing.beginBite;
     Fishing.beginBite = function () {
-      const previous = Math.random;
-      Math.random = mulberry32(seed);
-      try { return selectBite.call(this); } finally { Math.random = previous; }
+      const previous=Math.random, draw=pickFeedingFish;
+      Math.random=mulberry32(seed);
+      pickFeedingFish=(weight,random,pool)=>{
+        const scores=pool.map(weight), i=pool.findIndex(f=>f.id===target);
+        if(i<0 || !scores[i]) throw new Error('对照鱼种不在当前咬钩范围 '+target);
+        const start=scores.slice(0,i).reduce((a,b)=>a+b,0), total=scores.reduce((a,b)=>a+b,0);
+        // Select a point in the actual CDF. Keep subsequent size and mass draws on the same seed.
+        return draw(weight,()=>{random();return (start+scores[i]/2)/total},pool);
+      };
+      try {return selectBite.call(this);} finally {Math.random=previous;pickFeedingFish=draw;}
     };
-  }, {legacy, seed: {small:3, large:1, giant:111}[size]});
+  }, {legacy, target:trophy?'black-marlin':'flying-fish',seed:{small:3,large:1,giant:111}[size]});
   await page.locator('#fish-open').click();
   // Keep the same midday, settled calm sea for the small fish, hull and brake trials.
   await page.evaluate(() => {
