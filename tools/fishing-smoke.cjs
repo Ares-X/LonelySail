@@ -80,7 +80,7 @@ async function findBite(page, method) {
   }
   for (let i = 0; i < 35 && await phase(page) === 'retrieve'; i++) {
     await page.keyboard.down('Space');
-    await advance(page, .9, 'retrieve');
+    if (await advance(page, .9, 'retrieve')==='bite') break;
     await page.keyboard.up('Space');
     await advance(page, .35, 'retrieve');
   }
@@ -88,7 +88,8 @@ async function findBite(page, method) {
 }
 
 async function land(page) {
-  await page.keyboard.press('Space');
+  if (await page.evaluate(()=>Fishing.held)) await page.keyboard.up('Space');
+  else await page.keyboard.press('Space');
   assert.equal(await phase(page), 'fight');
   let reeling = false;
   for (let i = 0; i < 360 && await phase(page) === 'fight'; i++) {
@@ -157,7 +158,34 @@ async function checkLurePresentations(page) {
       assert.ok(id===favorite ? result.ratios[id]>1 : result.ratios[id]===1,style+' · '+id);
     }
     assert.ok(result.windows[0]>0 && result.windows.slice(1).every(weight=>weight===0),'手法保留稀有鱼的海域、时段、天气和饵料限制');
-    await page.keyboard.up('Space'); await page.keyboard.press('Escape'); await page.locator('#fish-open').click();
+    assert.equal(await advance(page,.2,'bite'),'bite','咬钩仍须玩家扬竿');
+    if (style==='twitch') await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await page.keyboard.up('Space');
+    assert.equal(await phase(page),style==='swim'?'fight':'bite','匀收时松键扬竿，失焦和停饵时的松键不刺鱼');
+    await page.keyboard.press('Escape'); await page.locator('#fish-open').click();
+  }
+}
+
+async function checkTouchStrike(page) {
+  await page.goto(game.href+'?test&scene=flying-fish');
+  await page.locator('#fish-open').tap();
+  await page.evaluate(()=>{Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(w=>w.name==='无风')); Fishing.findSchool();});
+  await page.locator('#fish-kit').tap(); await page.locator('#fish-method-lure').tap();
+  await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').tap();
+  const action=page.locator('#fish-action'), cdp=await page.context().newCDPSession(page);
+  for (const ending of ['touchCancel','touchEnd']) {
+    await action.tap(); assert.equal(await advance(page,1,'cast'),'retrieve');
+    const r=await action.boundingBox();
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
+    assert.equal(await advance(page,25,'retrieve'),'bite');
+    assert.equal(await page.locator('#fish-verb').innerText(),'松手扬竿');
+    await cdp.send('Input.dispatchTouchEvent',{type:ending,touchPoints:[]});
+    assert.equal(await phase(page),ending==='touchEnd'?'fight':'bite','只有主动松指才扬竿');
+    if (ending==='touchCancel') {
+      assert.equal(await page.locator('#fish-verb').innerText(),'扬竿刺鱼');
+      assert.equal(await advance(page,3,'bite'),'lost');
+      await action.tap();
+    }
   }
 }
 
@@ -198,7 +226,10 @@ async function main() {
     assert.equal(await page.locator('#fish-range').inputValue(), '5');
     await page.locator('#fish-kit').click();
     await page.locator('#fish-rod').selectOption('boat');
+    await page.evaluate(()=>byId('fish-book-close').addEventListener('click',()=>byId('fish-range').focus(),{once:true}));
     await page.locator('#fish-book-close').click();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'fish-range','合上钓具后可立即用键盘调抛距');
     assert.equal(await page.evaluate(() => Fishing.castRange), 5, '切到短竿后仍满足最低抛距');
     await cast(page, 'float');
     await findBite(page, 'float');
@@ -249,7 +280,7 @@ async function main() {
     await findBite(mobile, 'float');
     await mobile.locator('#fish-action').tap();
     assert.equal(await phase(mobile), 'fight', '放开屏幕后可再次触控扬竿');
-    await checkFrame(mobile);
+    await checkTouchStrike(mobile); await checkFrame(mobile);
     assert.deepEqual(errors, []);
     console.log('浮钓与路亚均已上鱼，错过鱼口会脱钩，重新打开后保留渔获。收竿掌舵和手机触控抛竿、扬竿通过。');
   } finally { await browser.close(); }
