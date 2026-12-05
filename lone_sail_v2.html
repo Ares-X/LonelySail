@@ -367,6 +367,41 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #fish-range-control{display:flex;align-items:center;gap:10px;margin:0 0 8px;font:11px var(--sans);color:#d6e2da}
 #fish-range-control[hidden]{display:none}
 #fish-range{flex:1;min-width:0;height:18px;accent-color:#ddc495;margin:0;cursor:pointer}
+/* Printed shop lists, sail cloth samples and fitted hardware in the port ledger. */
+.market-group,.yard-section{min-width:0}
+#office-content .market-group h3{display:flex;align-items:center;gap:9px}
+.market-group h3 svg{flex:none;width:19px;height:19px}
+.market-note{margin-left:auto;font:500 12px/1.35 var(--sans);color:#655b45;letter-spacing:0}
+.market-bonus{display:inline-flex;align-items:center;gap:4px;color:#76521e;white-space:nowrap;font:600 13px/1.3 var(--sans);font-variant-numeric:tabular-nums}
+.market-bonus svg{width:15px;height:15px}
+#office-content .market-menu .market-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px}
+#office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
+.market-shop .port-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,212px),1fr));gap:12px}
+#office-content .market-shop .market-row{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:10px;padding:12px;border:1px solid #98856080;border-radius:4px;background:#fffcf43d}
+.market-field{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.market-field svg{width:18px;height:18px}.market-field label{font:600 12px/1.4 var(--sans);color:#514c3d}
+#office-content .market-field+select{max-width:100%;width:100%;min-height:40px}
+#office-content .yard-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px}
+.yard-row>svg{width:25px;height:25px;color:#346052}
+#office-content .yard-row .yard-item-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.yard-rank{display:inline-flex;align-items:center;gap:3px;color:#514c3d;font:600 11px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.yard-rank i{width:8px;height:7px;border:1px solid #826f50;border-radius:1px}
+.yard-rank i:last-of-type{margin-right:3px}
+.yard-rank .yard-filled{background:#356653;border-color:#356653}
+.yard-condition{width:64px;height:8px;border:0;border-radius:3px;appearance:none;background:#b7ac92}
+.yard-condition::-webkit-meter-bar{height:8px;border:0;border-radius:3px;background:#b7ac92}
+.yard-condition::-webkit-meter-optimum-value{background:#356653}
+.yard-condition::-webkit-meter-suboptimum-value{background:#a26232}
+.yard-condition::-moz-meter-bar{background:#356653}
+.yard-swatch{width:25px;height:25px;border:1px solid #51493680;border-radius:2px;box-shadow:inset 0 0 0 2px #ffffff25}
+#office-content .yard-dyes>p{margin:3px 0 10px;font:12px/1.55 var(--sans);color:#565346}
+@media(min-width:665px){.yard-dyes .port-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  #office-content .yard-dyes .yard-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:0;border:0}
+  .yard-dyes .yard-swatch{width:100%;height:24px}
+}
+@media(max-width:420px){#office-content .market-menu .market-row{gap:7px}.market-bonus{font-size:12px}.market-bonus svg{display:none}
+  #office-content .yard-row{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}.yard-row>svg,.yard-swatch{width:20px;height:20px}
+  .market-shop .port-list{gap:8px}.yard-rank i{width:6px}.market-note{font-size:11px}}
 #fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}
 #port-office{width:650px;overflow:hidden}
 #port-office[open]{display:flex;flex-direction:column}
@@ -9184,13 +9219,21 @@ const Shipyard = {
     const heading=document.createElement('h3');
     heading.textContent=ship.name+' · '+ship.type;
     root.append(heading);
-    const list=document.createElement('div');
-    list.className='port-list'; root.append(list);
-    const row=(id,name,detail,buttonText,price,available,change)=>{
+    const group=(title,kind)=>{
+      const section=document.createElement(title?'section':'div');
+      section.className='yard-section yard-'+kind;
+      if (title) {
+        const h=document.createElement('h3'); h.textContent=title; section.append(h);
+      }
+      const list=document.createElement('div'); list.className='port-list'; section.append(list);
+      root.append(section); return list;
+    };
+    const row=(list,id,mark,name,detail,buttonText,price,available,change)=>{
       const entry=document.createElement('div'), copy=document.createElement('div');
-      entry.className='port-row'; copy.className='port-copy';
+      entry.className='port-row yard-row'; copy.className='port-copy';
       const title=document.createElement('strong'), note=document.createElement('small'), button=document.createElement('button');
-      title.textContent=name; note.textContent=detail; button.type='button'; button.dataset.shipyard=id;
+      title.textContent=name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
+      button.type='button'; button.dataset.shipyard=id; button.setAttribute('aria-describedby',title.id);
       button.textContent=buttonText; button.disabled=!port || !available || balance<price;
       if (available && !port) button.title='请先驶入港口';
       else if (balance<price) button.title='银币不足';
@@ -9201,25 +9244,46 @@ const Shipyard = {
         draft.shipyard[ship.id]=change(current);
         draft.coins-=price;
       }),'船匠已为'+ship.name+'完成施工。');
-      copy.append(title,note); entry.append(copy,button); list.append(entry);
+      copy.append(title); if (detail) copy.append(note);
+      entry.append(mark,copy,button); list.append(entry);
+      return title;
     };
+    const repairs=group(null,'repairs');
     const repair=this.repairPrice(fit.condition);
-    row('repair','船况 '+fit.condition+'%', '触礁会损伤船板，完好度低于 70% 后推进力逐渐减弱。',
+    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '触礁会损伤船板，完好度低于 70% 后推进力逐渐减弱。',
       repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
         if (current.condition!==fit.condition || !repair) throw Error('船况已有变化，请查看新的报价。');
         return {...current,condition:100};
       });
+    const meter=document.createElement('meter');
+    meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
+    meter.setAttribute('aria-label','船身完好度'); conditionTitle.append(meter);
+    const upgrades=group('船体改装','upgrades');
+    const partIcons={helm:'helm',rig:'sail',hull:'hull'};
     for (const [id,part] of Object.entries(this.fittings)) {
       const level=fit[id], max=part.prices.length, price=part.prices[level];
-      row(id,part.name+' '+level+'/'+max,part.detail,level<max?'升级 · '+price+' 银币':'已满级',
+      const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,part.detail,level<max?'升级 · '+price+' 银币':'已满级',
         price || 0,level<max,current=>{
           if (level>=max || current[id]!==level) throw Error('该项升级已变更，请查看当前等级。');
           return {...current,[id]:level+1};
         });
+      const rank=document.createElement('span'); rank.className='yard-rank';
+      for (let i=0;i<max;i++) {
+        const pip=document.createElement('i'); if (i<level) pip.className='yard-filled';
+        pip.setAttribute('aria-hidden','true'); rank.append(pip);
+      }
+      rank.append(level+'/'+max); title.append(rank);
     }
+    const dyes=group('帆布装扮','dyes');
+    const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即换装。已收入本船帆柜的颜色可在港免费更换。';
+    dyes.before(dyeNote);
+    const mainSail=vessel.sails.find(s=>s.rig!=='jib' && s.rig!=='lateen') || vessel.sails[0];
     for (const [id,dye] of Object.entries(this.dyes)) {
       const equipped=fit.dye===id, owned=id==='original' || fit.wardrobe.includes(id);
-      row(id,dye.name,owned?'已收入本船帆柜，可随时在港换装。':'由船匠染制主帆和前帆，购买后立即换装。',
+      const swatch=document.createElement('span');
+      swatch.className='yard-swatch'; swatch.setAttribute('aria-hidden','true');
+      swatch.style.backgroundColor='color(srgb-linear '+(dye.cloth || mainSail.color).join(' ')+')';
+      row(dyes,id,swatch,dye.name,'',
         equipped?'使用中':owned?'换上':'染帆 · '+dye.price+' 银币',owned?0:dye.price,!equipped,current=>{
           if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆柜已变更，请查看当前装扮。');
           return {...current, dye:id, wardrobe:owned?current.wardrobe:[...current.wardrobe,id]};
@@ -17889,11 +17953,14 @@ const FishMarket = {
       if (cls) node.className=cls;
       return node;
     };
-    const group=title=>{
-      const list=el('div','','port-list'); root.append(el('h3',title),list); return list;
+    const group=(title,icon,kind)=>{
+      const section=el('section','','market-group market-'+kind);
+      const heading=el('h3'); heading.append(officeIcon(icon),title);
+      if (kind==='menu') heading.append(el('small','赏金 · 鱼价另计','market-note'));
+      const list=el('div','','port-list'); section.append(heading,list); root.append(section); return list;
     };
     const row=(list,title,detail)=>{
-      const line=el('div','','port-row'), copy=el('div','','port-copy');
+      const line=el('div','','port-row market-row'), copy=el('div','','port-copy');
       copy.append(el('strong',title),el('small',detail)); line.append(copy); list.append(line);
       return line;
     };
@@ -17903,7 +17970,7 @@ const FishMarket = {
       line.append(btn); return btn;
     };
     const species=id=>Fishing.species.find(f=>f.id===id);
-    const recipes=group('饭馆今日菜单');
+    const recipes=group('饭馆今日菜单','soup','menu');
     if (!port) root.prepend(el('p','海上可查订单和鱼舱，到港后即可补给、交易。'));
     if (market.order) {
       const order=market.order, recipe=this.menu.find(entry=>entry.id===order.recipe);
@@ -17911,28 +17978,32 @@ const FishMarket = {
       const detail=item?'可交 '+species(item.id).name+' ×'+recipe.quantity+' · 共 '+(item.value+recipe.bonus)+' 银币':
         (recipe.species?species(recipe.species).name:'任意入舱鱼获')+' '+(market.hold[recipe.species]?.count||0)+' / '+recipe.quantity+' 尾';
       const line=row(recipes,recipe.name+' · '+order.place+'取鱼',detail);
+      line.classList.add('market-active-order');
       button(line,'交鱼',()=>this.finish(order.ticket,true),!item || portId!==order.port,'market-deliver','饭馆收下鲜鱼，报酬已入账。');
       button(line,'退单',()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel','已退回饭馆委托。');
     } else for (const recipe of this.menu) {
       const fish=species(recipe.species);
-      const detail=(fish?fish.name:'任一鱼种')+' ×'+recipe.quantity+' · 鱼价另加 '+recipe.bonus+' 银币';
+      const detail=(fish?fish.name:'任一鱼种')+' × '+recipe.quantity+' 尾';
       const line=row(recipes,recipe.name,detail);
+      const bonus=el('span','','market-bonus'); bonus.append(officeIcon('coin'),'+'+recipe.bonus+' 银币'); line.append(bonus);
       button(line,'接单',()=>this.accept(recipe,portId),!port,'market-order-'+recipe.id,'已接下「'+recipe.name+'」。请回本港交鱼。');
     }
-    const hold=group('随船鱼舱');
+    const hold=group('随船鱼舱','fish','hold');
     if (!Object.keys(market.hold).length) hold.append(el('p','鱼舱是空的。抄网上船的鱼可卖，大鱼在舷侧量毕放流。'));
     for (const [id,lot] of Object.entries(market.hold)) {
       const line=row(hold,species(id).name+' ×'+lot.count,'本批收购价 '+lot.value+' 银币');
       button(line,'卖出这批',()=>this.sell(id,lot,portId),!port,'market-sell-'+id,'鱼贩已付 '+lot.value+' 银币。');
     }
-    const shop=group('码头钓具铺');
+    const shop=group('码头钓具铺','store','shop');
     const shelf=(list,selected,key,caption,detail)=>{
       const item=list.find(x=>x.id===selected), select=el('select');
       select.setAttribute('aria-label',caption);
       for (const entry of list) select.add(new Option(entry.name,entry.id));
       select.value=selected; select.id='market-'+key;
       const line=row(shop,'',detail(item));
-      line.querySelector('strong').replaceChildren(select);
+      const label=el('label',caption); label.htmlFor=select.id;
+      const field=el('span','','market-field'); field.append(officeIcon(item.price?'rod':'bait'),label);
+      line.querySelector('strong').replaceChildren(field,select);
       select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
       const owned=item.price && market.rods.includes(item.id);
       const price=item.price ?? item.packPrice;
