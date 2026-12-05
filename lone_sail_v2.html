@@ -5545,7 +5545,7 @@ void main(){
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
   vec2 q=uv*vec2(.34,.09);
@@ -5631,6 +5631,18 @@ void main(){
     float crust=fbm3(bedding*vec2(.68,1.45));
     sand*=.75+.55*crust;
     alb=mix(sand,mix(litter,granite,outcrop)*(.61+.89*crust),smoothstep(.45,2.15,vH+.52*n1));
+  }
+  if(uWorldCoast>.5){
+    if(uWorldCoast<1.5){
+      float shelf=smoothstep(.7,4.6,vH+.9*n1);
+      vec3 talus=mix(vec3(.08,.15,.14),vec3(.34,.38,.28),n1*.67+n2*.33);
+      vec3 canopy=mix(vec3(.027,.093,.042),vec3(.16,.30,.061),n3*.55+n1*.45);
+      alb=mix(mix(vec3(.67,.60,.39),talus,smoothstep(.11,.37,slope)),mix(canopy,talus,smoothstep(.20,.64,slope)),shelf);
+    }else{
+      float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
+      vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
+      alb=mix(ice,vec3(.81,.89,.92)*(.89+.11*n2),snow); veg=0.;
+    }
   }
   if(uSilt>.5){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
@@ -5857,6 +5869,18 @@ const Sky = {
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
+    // Outside the home archipelago, a low polar sun grazes the swells even
+    // at noon. Use a fixed northern spring declination for this voyage.
+    const latitude=Globe.latitude(Weather.absZ());
+    const highLat=smooth(.18,.61,Math.abs(latitude));
+    if(highLat>0){
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const meridian=Math.cos(dec)*Math.cos(hourAngle);
+      const solar=[Math.cos(dec)*Math.sin(hourAngle),
+        Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
+        Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*meridian];
+      this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
+    }
     const s = this.sunDir[1];
     let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
@@ -9217,6 +9241,7 @@ const Weather = {
     return o;
   },
   init(preset) {
+    this.lastSolarX=this.absX();
     if (preset) {
       this.setOverride(OVR.indexOf(preset));
       Object.assign(this.preview, preset.f, {amount:1});
@@ -9237,11 +9262,13 @@ const Weather = {
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
+    const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
+    this.lastSolarX=solarX;
     if (this.hourTgt !== null) {
       let d = this.hourTgt - this.hour; if (d < 0) d += 24;
       const step = this.hourRate * dt;
       if (d <= step || d > 23.9) { this.hour = this.hourTgt; this.hourTgt = null; } else this.hour += step;
-    } else if (!this.paused) this.hour += this.timeFlow * dt;
+    } else if (!this.paused) this.hour += this.timeFlow * dt+longitudeHours;
     this.hour = (this.hour + 24) % 24;
     // musical mood from the conditions
     const c = this.cur, sy = Sky.sunDir[1];
@@ -9448,8 +9475,63 @@ function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrai
     light: null,
   };
 }
+// Parts overlap at headlands and polar capes. Each part has the same actual
+// coastline in the chart, the terrain mesh, the keel survey and the breakers.
+function buildWorldLand() {
+  const parts=[];
+  function group(id,name,description,kind,rows) {
+    rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
+      const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
+      I.landGroup=id; I.labelLand=index===0;
+      if(amp) I.a=amp;
+      I.iceCap=kind==='ice'; I.grove=kind==='grove';
+      I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
+      parts.push(I);
+    });
+  }
+  group('west-fells','沉铜大陆','铜色断崖自西向东分岔，海船沿岬底的深水折向南湾。','continent',[
+    [-32600,-8300,5100,540,1,8121,[.31,.16,.095,.045]],[-35400,-10700,3700,395,0,8127],
+    [-29100,-6480,3150,390,1,8131],[-27400,-7100,1600,210,1,8136],[-36400,-6850,1700,141,0,8139]]);
+  group('north-reach','白脊大陆','花岗岩山脊向北伸进极岸，西岸由海峡割开。','continent',[
+    [-13200,12400,3890,675,0,9112,[.34,.14,.065,.048]],[-15900,13900,3410,475,1,9122],
+    [-11200,15150,3960,590,0,9129],[-17360,11800,1350,260,1,9132]]);
+  group('red-coast','赤湾大陆','红褐色海台围成背风的长湾，南面通向极地航道。','continent',[
+    [4700,-12700,4420,490,1,7130,[.33,.17,.09,.045]],[8500,-12600,3300,390,0,7132],
+    [10900,-14350,2660,305,1,7138],[360,-12200,1590,150,1,7142]]);
+  group('east-cape','千岬大陆','深湾和背风列岛从东端一直延至零经航道。','continent',[
+    [33800,2850,4030,590,0,6550,[.30,.13,.09,.05]],[36000,400,3420,420,1,6558],
+    [37700,-1850,2710,253,0,6561],[-37100,-2470,1700,160,1,6564]]);
+  group('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
+    [-25700,2100,740,187,0,5212],[-24600,2900,490,140,3,5217],[-23700,3660,345,67,1,5221],
+    [-22350,4100,410,84,3,5224],[-21200,4380,260,53,1,5228]]);
+  group('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
+    [23400,-11800,790,163,0,3913],[24800,-11100,470,90,1,3915],[26500,-9890,325,66,2,3919],
+    [27220,-9330,225,58,3,3922]]);
+  group('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
+    [19595,5320,173,30,1,7242,[.25,.14,.10,.055]],[19870,5530,125,22,1,7247],
+    [20122,5450,99,19,2,7251],[20315,5240,88,16,1,7257],[19380,5110,107,17,1,7260],
+    [19312,4930,61,12,2,7264]]);
+  for(const side of [-1,1]){
+    const rows=[];
+    for(let i=0;i<16;i++){
+      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(x-29200)<6400;
+      const z=side*(Globe.pole+1530+410*Math.sin(i*1.71+side));
+      const r=polarBay?4220:4750+410*Math.sin(i*1.37);
+      rows.push([x,z,r,180+105*(1+Math.sin(i*2.58+side)),i%3===0?0:1,13102+i+(side+1)*119,
+        [.115,.076,.040,.023]]);
+    }
+    group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
+      '连续的极地陆架升出水面，冰岬间有避风湾，陆架本身无法穿越。','ice',rows);
+  }
+  return parts;
+}
+function worldCellX(i) {
+  const n=Globe.width/ISL_CELL, first=Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5);
+  return first+((i-first)%n+n)%n;
+}
 const Islands = {
   cache: new Map(), active: [], timer: 0, found: new Set(),
+  worldLand:buildWorldLand(), chartCells:null, images:new WeakMap(),
   landmarks: [
     chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -238, 148, 1, 70, 24, 16),
     chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 290, 520, 2, 63, 4.8, 31),
@@ -9459,9 +9541,19 @@ const Islands = {
     chartedIsland('dagon', '达贡碑礁', '旧海图记作碑礁。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
   ],
   gen(ci, cj) {
+    ci=worldCellX(ci);
     const key = ci + ',' + cj; if (this.cache.has(key)) return this.cache.get(key);
     const r = mulberry32((Math.imul(ci, 73856093) ^ Math.imul(cj, 19349663) ^ 0x5bd1e995) >>> 0);
     const cxw = (ci + 0.5) * ISL_CELL, czw = (cj + 0.5) * ISL_CELL;
+    const east=Globe.dx(cxw-DEPARTURE.x), north=czw-DEPARTURE.z;
+    // A transoceanic belt, the southwest basin and the northern open fetch
+    // have no generated shoals. The old home waters keep their surveyed seed.
+    if(Math.abs(north)>Globe.pole-900 ||
+      ((east+16500)/9400)**2+((north+6700)/3900)**2<1 ||
+      ((east-12500)/5600)**2+((north-10300)/3700)**2<1 ||
+      Math.abs(east)>11500 && Math.abs(north+1350-640*Math.sin(east/Globe.width*TAU))<850){
+      this.cache.set(key,null); return null;
+    }
     const F = Field.sample(cxw, czw, 0);
     let I = null;
     if (r() < 0.02 + 0.3 * F.archi) {
@@ -9479,38 +9571,93 @@ const Islands = {
         p: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], s: [r() * TAU, r() * TAU, r() * TAU, r() * TAU],
         light: null,
       };
+      const padded=I.R*1.5+180;
+      const conflict=this.worldLand.some(land=>Math.hypot(Globe.dx(land.x-I.x),land.z-I.z)<land.R*1.44+padded) ||
+        SeaRegions.places.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
+      if(conflict){ this.cache.set(key,null); return null; }
       if ((type === 1 && r() < 0.6) || (type === 3 && r() < 0.25)) {
         let best = null;
         for (let k = 0; k < 24; k++) { const th = k / 24 * TAU; const rr = R * islShapeJ(I, th) * 0.86; const lx = Math.cos(th) * rr, lz = Math.sin(th) * rr; const h = islHeightJ(I, lx, lz); if (!best || h > best.h) best = { lx, lz, h }; }
         if (best.h > 8) I.light = { lx: best.lx, lz: best.lz, h: best.h - 0.5, ph: r() * 10 };
       }
     }
-    this.cache.set(key, I); if (this.cache.size > 4000) this.cache.clear();
+    this.cache.set(key,I);
     return I;
+  },
+  // Cache one nearest longitudinal image per survey. Active land carries
+  // ordinary local coordinates for the renderer, breakers, wildlife and keel.
+  imageNear(I,x) {
+    const nearest=Globe.xNear(I.x,x);
+    if(Math.abs(nearest-I.x)<.01) return I;
+    let image=this.images.get(I);
+    if(!image || Math.abs(image.x-nearest)>.01){
+      image=Object.create(I); image.x=nearest; this.images.set(I,image);
+    }
+    return image;
+  },
+  prepareChart() {
+    if(this.chartCells) return;
+    const cells=new Map(), sites=[...this.worldLand,...this.landmarks,...outerSkerries];
+    const first=worldCellX(Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5));
+    const south=Math.floor((DEPARTURE.z-Globe.pole)/ISL_CELL),north=Math.floor((DEPARTURE.z+Globe.pole)/ISL_CELL);
+    for(let i=first;i<first+Globe.width/ISL_CELL;i++) for(let j=south;j<=north;j++){
+      const generated=this.gen(i,j); if(generated) sites.push(generated);
+    }
+    for(const site of sites){
+      const reach=site.R*1.64+25;
+      for(let i=Math.floor((site.x-reach)/ISL_CELL);i<=Math.floor((site.x+reach)/ISL_CELL);i++){
+        for(let j=Math.floor((site.z-reach)/ISL_CELL);j<=Math.floor((site.z+reach)/ISL_CELL);j++){
+          const key=worldCellX(i)+','+j;
+          if(!cells.has(key)) cells.set(key,[]);
+          cells.get(key).push(site);
+        }
+      }
+    }
+    this.chartCells=cells;
+    this.allSites=sites;
+  },
+  chartDepth(x,z) {
+    this.prepareChart();
+    const key=worldCellX(Math.floor(x/ISL_CELL))+','+Math.floor(z/ISL_CELL);
+    let h=-999;
+    for(const I of this.chartCells.get(key)||[]){
+      const dx=Globe.dx(x-I.x),dz=z-I.z;
+      if(dx*dx+dz*dz<(I.R*1.64+25)**2) h=Math.max(h,islHeightJ(I,dx,dz));
+    }
+    return Math.abs(z-DEPARTURE.z)>Globe.pole ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
     const ax = Weather.absX(), az = Weather.absZ(), RAD = 26000;
     const c0 = Math.floor((ax - RAD) / ISL_CELL), c1 = Math.floor((ax + RAD) / ISL_CELL), r0 = Math.floor((az - RAD) / ISL_CELL), r1 = Math.floor((az + RAD) / ISL_CELL);
-    const out = this.landmarks.concat(outerSkerries).filter(I => Math.hypot(I.x - ax, I.z - az) < RAD + I.R);
-    for (let i = c0; i <= c1; i++) for (let j = r0; j <= r1; j++) { const I = this.gen(i, j); if (I && Math.hypot(I.x - ax, I.z - az) < RAD + I.R) out.push(I); }
+    const out=[];
+    const include=I=>{
+      if(Math.hypot(Globe.dx(I.x-ax),I.z-az)<RAD+I.R*1.65) out.push(this.imageNear(I,ax));
+    };
+    for(const I of this.landmarks) include(I);
+    for(const I of outerSkerries) include(I);
+    for(const I of this.worldLand) include(I);
+    for(let i=c0;i<=c1;i++) for(let j=r0;j<=r1;j++){ const I=this.gen(i,j); if(I) include(I); }
     this.active = out;
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && underway) UI.toast('抵近' + I.name);
+      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name);
     }
   },
   // local (rebased) coordinates
   heightAt(lx, lz) {
-    const ax = lx + Waves.originX, az = lz + Waves.originZ; let h = -999;
-    for (const I of this.active) { const dx = ax - I.x, dz = az - I.z; if (dx * dx + dz * dz < (I.R * 1.6) ** 2) h = Math.max(h, islHeightJ(I, dx, dz)); }
-    return h;
+    return this.chartDepth(lx+Waves.originX,lz+Waves.originZ);
   },
   nearestShore(lx, lz) {
+    this.prepareChart();
     const ax = lx + Waves.originX, az = lz + Waves.originZ; let best = 1e9, bi = null;
-    for (const I of this.active) { const dx = ax - I.x, dz = az - I.z; const r = Math.hypot(dx, dz); const d = r - I.R * islShapeJ(I, Math.atan2(dz, dx)); if (d < best) { best = d; bi = I; } }
-    return { d: best, I: bi };
+    for(const I of this.allSites){
+      const dx=Globe.dx(ax-I.x),dz=az-I.z,r=Math.hypot(dx,dz);
+      if(r-I.R*1.65>=best) continue;
+      const d=r-I.R*islShapeJ(I,Math.atan2(dz,dx)); if(d<best){best=d;bi=I;}
+    }
+    return {d:best,I:bi&&this.imageNear(bi,ax)};
   },
   // nearest N for ocean shading (local coords)
   uniforms() {
@@ -9570,6 +9717,38 @@ function buildIslandMesh(seg, rings, survey) {
     attributes.push({loc:1,size:4,data:samples});
   }
   const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length; return m;
+}
+
+// Buttressed roots stand in actual ground. Each tree ends in several
+// overlapping broadleaf crowns; the navigable gap between islets is open sea.
+function buildAtollGrove(I) {
+  const B=new MeshBuilder(), r=mulberry32(Math.floor(I.p[0]*5801)+717), bark=[.16,.111,.059];
+  const count=Math.ceil(I.R*.64);
+  for(let i=0;i<count;i++){
+    const a=r()*TAU,d=I.R*(.10+.82*Math.sqrt(r()))*islShapeJ(I,a);
+    const x=d*Math.cos(a),z=d*Math.sin(a),y=islHeightJ(I,x,z);
+    if(y<.4)continue;
+    const h=5.4+8.4*r(),lean=h*(.05+.15*r()),joint=[x,y+h*.23,z],top=[x+lean,y+h*.80,z+h*.07];
+    B.cyl([x,y-.44,z],top,h*.037,h*.022,6,bark,7);
+    for(let j=0;j<4;j++){
+      const dir=a+j*1.76,dx=Math.cos(dir),dz=Math.sin(dir);
+      const rx=x+2.4*dx,rz=z+2.4*dz;
+      B.cyl([rx,islHeightJ(I,rx,rz)-.32,rz],joint,h*.022,h*.032,5,bark,7);
+      const reach=h*(.13+.16*r()),bx=top[0]+dx*reach,bz=top[2]+dz*reach,by=top[1]+h*(.06+.22*r());
+      B.cyl([top[0],top[1]-.16*h,top[2]],[bx,by,bz],h*.023,h*.009,5,bark,7);
+      const radius=h*(.27+.14*r()),rim=[],light=.72+.48*r();
+      const upper=[bx+.2*radius,by+radius*.54,bz],under=[bx,by-radius*.31,bz];
+      for(let k=0;k<11;k++){
+        const ang=a+k/11*TAU,w=radius*(.78+.26*r());
+        rim.push([bx+w*Math.cos(ang),by+(.24*r()-.11)*radius,bz+.85*w*Math.sin(ang)]);
+      }
+      for(let k=0;k<11;k++){
+        const next=(k+1)%11,leaf=scale3([.074,.195,.066],light*(.84+.26*r()));
+        B.tri(rim[next],rim[k],upper,leaf,7); B.tri(rim[k],rim[next],under,scale3(leaf,.54),7);
+      }
+    }
+  }
+  return B.build();
 }
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
@@ -12781,6 +12960,8 @@ for (const I of outerSkerries) {
 }
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
+const mainlandCoast=buildIslandMesh(112,[30,26,3]);
+for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
@@ -15613,13 +15794,18 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
+    setU(P,'uWorldCoast',I.iceCap?2:I.grove?1:0);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    const m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    if(I.landGroup && !I.grove){
+      const coastDistance=d-I.R*1.42;
+      m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
+    }
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
-    if (I.scenery && d<8000) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
