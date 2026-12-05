@@ -18280,7 +18280,7 @@ const FishMarket = {
       const order=market.order, recipe=this.menu.find(entry=>entry.id===order.recipe);
       const item=this.ingredients(recipe,market.hold);
       const detail=item?'可交 '+species(item.id).name+' ×'+recipe.quantity+' · 共 '+(item.value+recipe.bonus)+' 银币':
-        (recipe.species?species(recipe.species).name:'任意入舱鱼获')+' '+(market.hold[recipe.species]?.count||0)+' / '+recipe.quantity+' 尾';
+        (recipe.species?species(recipe.species).name:'任意入舱鱼获')+' '+(market.hold[recipe.species]?.count||0)+' / '+recipe.quantity+' 尾 · 赏金 '+recipe.bonus+' 银币';
       const line=row(recipes,recipe.name+' · '+order.place+'取鱼',detail);
       line.classList.add('market-active-order');
       button(line,'交鱼',()=>this.finish(order.ticket,true),!item || portId!==order.port,'market-deliver','饭馆收下鲜鱼，报酬已入账。');
