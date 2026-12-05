@@ -16076,15 +16076,17 @@ const Fishing = {
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔软，缓冲冲刺，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
-    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32}
+    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32},
+    {id:'surf',name:'海燕远投竿',note:'长竿适合远投，最远 22 米，回收路亚更快。',price:68,length:3.1,color:'#496862',range:22,flex:1.13,reel:2.42},
+    {id:'deep',name:'深汐绞盘竿',note:'加厚竿身能缓冲大鱼的冲刺，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85}
   ],
   baits:[
-    {id:'shrimp',method:'float',name:'南极虾',note:'小虾随漂悬游，竹荚鱼和鲷都爱吃。'},
-    {id:'worm',method:'float',name:'沙蚕',note:'虫体在钩下舒展，适合礁边鲷类和小群鱼。'},
-    {id:'sardine',method:'float',name:'沙丁鱼片',note:'油脂的气味能引来花鲈、石斑与外海猎手。'},
-    {id:'clam',method:'float',name:'蛤肉',note:'取带裙边的一小块蛤肉穿钩，等礁底和沙底觅食的鱼咬住。'},
-    {id:'squid',method:'float',name:'鱿鱼条',note:'细长的鱿鱼肉垂在钩下，潮流会拨动末端的薄片，适合守夜间猎手。'},
-    {id:'live-scad',method:'float',name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
+    {id:'shrimp',method:'float',packPrice:5,name:'南极虾',note:'小虾随漂悬游，竹荚鱼和鲷都爱吃。'},
+    {id:'worm',method:'float',packPrice:6,name:'沙蚕',note:'虫体在钩下舒展，适合礁边鲷类和小群鱼。'},
+    {id:'sardine',method:'float',packPrice:8,name:'沙丁鱼片',note:'油脂的气味能引来花鲈、石斑与外海猎手。'},
+    {id:'clam',method:'float',packPrice:9,name:'蛤肉',note:'取带裙边的一小块蛤肉穿钩，等礁底和沙底觅食的鱼咬住。'},
+    {id:'squid',method:'float',packPrice:11,name:'鱿鱼条',note:'细长的鱿鱼肉垂在钩下，潮流会拨动末端的薄片，适合守夜间猎手。'},
+    {id:'live-scad',method:'float',packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
     {id:'minnow',method:'lure',name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
     {id:'spoon',method:'lure',name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
     {id:'popper',method:'lure',name:'波爬',note:'凹口在水面推起水花。短收、停一拍，再拨动它，引表层猎手追咬。'},
@@ -16228,6 +16230,7 @@ const Fishing = {
   },
   overWater(point) { return Islands.heightAt(point.x-Waves.originX,point.z-Waves.originZ) < -.38; },
   exit() {
+    this.pendingCast=null;
     FishingVisual.departing=null;
     if (this.phase==='fight' && this.fightClass!=='small') {
       Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
@@ -16240,21 +16243,45 @@ const Fishing = {
     this.held=false; this.catchFish=null; this.target=null;
     this.distance=0; this.tension=0; this.stamina=1; this.burst=0; this.leap=0; this.fishDepth=0; this.flight=0;
     this.lineOut=0; this.towLoad=0; this.towedMetres=0;
+    this.castError='';
     this.transition('ready','朝水纹抛竿，落在鱼群外缘也有机会。');
   },
   setMethod(method) {
     if (!['ready','off'].includes(this.phase) || !['float','lure'].includes(method) || method===this.method) return;
     this.method=method; this.baitId=this.baits.find(b=>b.method===method).id;
   },
+  beginCast() {
+    this.angle=FishingStation.bearing; this.castFrom=FishingStation.origin;
+    this.castTo={x:this.castFrom.x+Math.sin(this.angle)*this.castRange,z:this.castFrom.z+Math.cos(this.angle)*this.castRange};
+    this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+Math.random()*2.2;
+    this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0;
+    this.transition('cast','饵线出手'); FishingSound.play('cast');
+    FishingHUD.update(0);
+  },
+  requestCast() {
+    if (this.pendingCast) return;
+    this.castError='';
+    if (this.bait.method==='lure') { this.beginCast(); return; }
+    const bait=this.bait, attempt={};
+    this.pendingCast=attempt;
+    Ledger.change(draft=>{
+      if (this.pendingCast!==attempt || this.phase!=='ready' || this.bait!==bait) throw new Error('抛竿已取消。');
+      if (!draft.fishMarket.bait[bait.id]) throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      draft.fishMarket.bait[bait.id]--;
+    }).then(()=>{
+      if (this.pendingCast===attempt && this.phase==='ready') this.beginCast();
+    }).catch(error=>{
+      if (this.pendingCast===attempt) this.castError=error.message;
+    }).finally(()=>{
+      if (this.pendingCast===attempt) this.pendingCast=null;
+      FishingHUD.update(0);
+    });
+  },
   actionDown() {
     if (this.phase==='off' || this.held) return;
     this.held=true;
     if (this.phase==='ready') {
-      this.angle=FishingStation.bearing; this.castFrom=FishingStation.origin;
-      this.castTo={x:this.castFrom.x+Math.sin(this.angle)*this.castRange,z:this.castFrom.z+Math.cos(this.angle)*this.castRange};
-      this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+Math.random()*2.2;
-      this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0;
-      this.transition('cast','饵线出手'); FishingSound.play('cast');
+      this.requestCast();
     } else if (this.phase==='wait') {
       this.lose('提竿过早，鱼饵离开了鱼群。');
     } else if (this.phase==='retrieve') {
@@ -16436,6 +16463,11 @@ const Fishing = {
       this.transition('landed',Fishing.alongside(fish)?'鱼已遛至船边，量毕可放流。':'抄网接住了鱼，已记入鱼获手记。');
       if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.4);
       this.logCatch(fish);
+      if (!this.alongside(fish)) {
+        FishMarket.stow(fish).then(()=>{
+          if (this.catchFish===fish && this.phase==='landed') this.message='已记入手记并收入鱼舱。回港可卖给鱼贩或交给饭馆。';
+        }).catch(error=>UI.toast('鱼获入舱失败 · '+error.message));
+      }
       fishingSplash(this.target.x,this.target.z,.68+bulk*.72); FishingSound.play('land');
     }
   },
@@ -16492,6 +16524,147 @@ const Fishing = {
       this.angle=Math.atan2(this.target.x-origin.x,this.target.z-origin.z);
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
     }
+  }
+};
+
+/* The hold tracks retained fish separately from the lifetime angling journal. */
+const FishMarket = {
+  packSize:6, selectedBait:'shrimp', selectedRod:'surf',
+  menu:[
+    {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12},
+    {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32},
+    {id:'stew',name:'味噌青花鲭',species:'mackerel',quantity:2,bonus:40},
+  ],
+  fresh() {
+    const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
+    return {bait,rods:[],hold:{},order:null};
+  },
+  stow(fish) {
+    const price={common:4,uncommon:9,rare:18}[fish.species.rarity]+Math.round(4*fish.weight);
+    return Ledger.change(({fishMarket})=>{
+      const lot=fishMarket.hold[fish.species.id] ||= {count:0,value:0};
+      lot.count++; lot.value+=price;
+    });
+  },
+  requirePort(id) {
+    const port=PortOffice.atPort();
+    if (!port || port.id!==id) throw new Error('请回到这份报价所在的港口。');
+    return port;
+  },
+  buy(id,portId) {
+    const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
+    const rod=Fishing.rods.find(r=>r.id===id && r.price);
+    return Ledger.change(draft=>{
+      this.requirePort(portId);
+      const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
+      if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
+      if (draft.coins<price) throw new Error('银币不足。');
+      draft.coins-=price;
+      if (bait) market.bait[id]+=this.packSize;
+      else market.rods.push(id);
+    });
+  },
+  sell(id,quote,portId) {
+    return Ledger.change(draft=>{
+      this.requirePort(portId);
+      const hold=draft.fishMarket.hold, lot=hold[id];
+      if (!lot || lot.count!==quote.count || lot.value!==quote.value) throw new Error('鱼舱已有变动，请查看新报价。');
+      draft.coins+=lot.value;
+      delete hold[id];
+    });
+  },
+  accept(recipe,portId) {
+    return Ledger.change(({fishMarket})=>{
+      const port=this.requirePort(portId);
+      if (fishMarket.order) throw new Error('已有一份饭馆委托待交。');
+      fishMarket.order={recipe:recipe.id,port:port.id,place:port.name,ticket:crypto.getRandomValues(new Uint32Array(3)).join('-')};
+    });
+  },
+  ingredients(recipe,hold) {
+    const entries=Object.entries(hold).filter(([id,lot])=>(!recipe.species || id===recipe.species) && lot.count>=recipe.quantity);
+    // The daily soup takes the least valuable fish in the hold.
+    entries.sort(([,a],[,b])=>a.value/a.count-b.value/b.count);
+    if (!entries.length) return null;
+    const [id,lot]=entries[0];
+    return {id,value:Math.round(lot.value*recipe.quantity/lot.count)};
+  },
+  finish(ticket,deliver) {
+    return Ledger.change(draft=>{
+      const market=draft.fishMarket, order=market.order;
+      if (!order || order.ticket!==ticket) throw new Error('这份饭馆委托已结束。');
+      this.requirePort(order.port);
+      if (deliver) {
+        const recipe=this.menu.find(entry=>entry.id===order.recipe);
+        const item=this.ingredients(recipe,market.hold);
+        if (!item) throw new Error('鱼舱还缺菜单所需的鱼。');
+        const lot=market.hold[item.id];
+        lot.count-=recipe.quantity; lot.value-=item.value;
+        if (!lot.count) delete market.hold[item.id];
+        draft.coins+=item.value+recipe.bonus;
+      }
+      market.order=null;
+    });
+  },
+  render(root) {
+    const {fishMarket:market,coins}=Ledger.state, port=PortOffice.atPort(), portId=port?.id;
+    const el=(tag,text='',cls='')=>{
+      const node=document.createElement(tag); node.textContent=text;
+      if (cls) node.className=cls;
+      return node;
+    };
+    const group=title=>{
+      const list=el('div','','port-list'); root.append(el('h3',title),list); return list;
+    };
+    const row=(list,title,detail)=>{
+      const line=el('div','','port-row'), copy=el('div','','port-copy');
+      copy.append(el('strong',title),el('small',detail)); line.append(copy); list.append(line);
+      return line;
+    };
+    const button=(line,label,act,disabled,id,message)=>{
+      const btn=el('button',label); btn.type='button'; btn.disabled=disabled; btn.id=id;
+      btn.onclick=()=>PortOffice.run(act, message);
+      line.append(btn); return btn;
+    };
+    const species=id=>Fishing.species.find(f=>f.id===id);
+    const recipes=group('饭馆今日菜单');
+    if (!port) root.prepend(el('p','海上可查订单和鱼舱，到港后即可补给、交易。'));
+    if (market.order) {
+      const order=market.order, recipe=this.menu.find(entry=>entry.id===order.recipe);
+      const item=this.ingredients(recipe,market.hold);
+      const detail=item?'可交 '+species(item.id).name+' ×'+recipe.quantity+' · 共 '+(item.value+recipe.bonus)+' 银币':
+        (recipe.species?species(recipe.species).name:'任意入舱鱼获')+' '+(market.hold[recipe.species]?.count||0)+' / '+recipe.quantity+' 尾';
+      const line=row(recipes,recipe.name+' · '+order.place+'取鱼',detail);
+      button(line,'交鱼',()=>this.finish(order.ticket,true),!item || portId!==order.port,'market-deliver','饭馆收下鲜鱼，报酬已入账。');
+      button(line,'退单',()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel','已退回饭馆委托。');
+    } else for (const recipe of this.menu) {
+      const fish=species(recipe.species);
+      const detail=(fish?fish.name:'任一鱼种')+' ×'+recipe.quantity+' · 鱼价另加 '+recipe.bonus+' 银币';
+      const line=row(recipes,recipe.name,detail);
+      button(line,'接单',()=>this.accept(recipe,portId),!port,'market-order-'+recipe.id,'已接下「'+recipe.name+'」。请回本港交鱼。');
+    }
+    const hold=group('随船鱼舱');
+    if (!Object.keys(market.hold).length) hold.append(el('p','鱼舱是空的。抄网上船的鱼可卖，大鱼在舷侧量毕放流。'));
+    for (const [id,lot] of Object.entries(market.hold)) {
+      const line=row(hold,species(id).name+' ×'+lot.count,'本批收购价 '+lot.value+' 银币');
+      button(line,'卖出这批',()=>this.sell(id,lot,portId),!port,'market-sell-'+id,'鱼贩已付 '+lot.value+' 银币。');
+    }
+    const shop=group('码头钓具铺');
+    const shelf=(list,selected,key,caption,detail)=>{
+      const item=list.find(x=>x.id===selected), select=el('select');
+      select.setAttribute('aria-label',caption);
+      for (const entry of list) select.add(new Option(entry.name,entry.id));
+      select.value=selected; select.id='market-'+key;
+      const line=row(shop,'',detail(item));
+      line.querySelector('strong').replaceChildren(select);
+      select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
+      const owned=item.price && market.rods.includes(item.id);
+      const price=item.price ?? item.packPrice;
+      button(line,owned?'已入钓具箱':'买入 · '+price+' 银币',()=>this.buy(item.id,portId),
+        !port || coins<price || !!owned,'market-buy-'+key,item.name+(item.price?'已收入钓具箱。':'已补充。'));
+    };
+    shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait','购买饵料',
+      b=>'每包 '+this.packSize+' 份 · 随船 '+market.bait[b.id]+' 份');
+    shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod','购买钓竿',r=>r.note);
   }
 };
 
@@ -17576,6 +17749,10 @@ const FishingHUD = {
         Fishing.readLog(); this.fillJournal();
       }
     });
+    window.addEventListener('ledgerchange',()=>{
+      if (book.open && !byId('fish-fitting').hidden) this.fillKit();
+      this.update(0);
+    });
     byId('fish-view').onclick = () => { FishingStation.toggleView(); action.focus(); };
     byId('fish-drag').oninput = e => {
       Fishing.dragIndex = Number(e.target.value); this.update(0);
@@ -17606,13 +17783,13 @@ const FishingHUD = {
     byId('fish-book-close').onclick = byId('fish-kit-done').onclick = closeBook;
     book.oncancel = e => { e.preventDefault(); closeBook(); };
     for (const method of ['float','lure']) byId('fish-method-' + method).onclick = () => {
-      Fishing.setMethod(method); this.fillKit(); this.update(0);
+      Fishing.castError=''; Fishing.setMethod(method); this.fillKit(); this.update(0);
     };
     byId('fish-rod').onchange = e => {
       Fishing.rodId = e.target.value; this.fillKit(); this.update(0);
     };
     byId('fish-bait').onchange = e => {
-      Fishing.baitId = e.target.value; this.fillKit(); this.update(0);
+      Fishing.castError=''; Fishing.baitId = e.target.value; this.fillKit(); this.update(0);
     };
   },
   release() {
@@ -17621,7 +17798,7 @@ const FishingHUD = {
   },
   openBook(tackle) {
     const book = byId('fish-book');
-    if (tackle ? Fishing.phase !== 'ready' : !['ready','landed','lost'].includes(Fishing.phase)) return;
+    if (tackle ? Fishing.pendingCast || Fishing.phase !== 'ready' : !['ready','landed','lost'].includes(Fishing.phase)) return;
     byId('fish-fitting').hidden = !tackle; byId('fish-folio').hidden = tackle;
     byId('fish-book-title').textContent = tackle ? '随船钓具' : '鱼获手记';
     if (tackle) this.fillKit();
@@ -17640,10 +17817,11 @@ const FishingHUD = {
     for (const method of ['float','lure']) {
       byId('fish-method-' + method).setAttribute('aria-pressed', String(Fishing.method === method));
     }
-    select('fish-rod', Fishing.rods, Fishing.rodId);
+    select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => bait.method === Fishing.method), Fishing.baitId);
     byId('fish-rod-note').textContent = Fishing.rod.note;
-    byId('fish-bait-note').textContent = Fishing.bait.note;
+    const bait = Fishing.bait;
+    byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
     const water = Fishing.location();
     byId('fish-water-note').textContent = water.hint;
   },
@@ -17751,10 +17929,13 @@ const FishingHUD = {
       byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
     }
     if (byId('fish-stage').textContent !== title) byId('fish-stage').textContent = title;
-    byId('fish-rig').textContent = Fishing.rod.name + ' · ' + Fishing.bait.name;
+    const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
+    byId('fish-rig').textContent = Fishing.rod.name + ' · ' + Fishing.bait.name +
+      (Fishing.method==='float' && stock!==undefined ? ' ×'+stock : '');
     byId('fish-reading').textContent = landed && catchFish ? Math.round(catchFish.length * 100) + ' 厘米 · ' + this.weight(catchFish.weight)
       : !ready && !result ? Math.round(Fishing.distance) + ' 米' : '';
-    byId('fish-message').textContent = ready ? FishingStation.aimHint() : Fishing.message;
+    const empty=ready && Fishing.method==='float' && stock===0;
+    byId('fish-message').textContent = ready ? Fishing.castError || (empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : Fishing.message;
     byId('fish-range-control').hidden = !ready;
     if (ready) {
       const range = byId('fish-range');
@@ -17769,7 +17950,7 @@ const FishingHUD = {
       gauge.style.setProperty('--load', load + '%'); gauge.setAttribute('aria-valuenow', String(load));
       byId('fish-force').textContent = load + '% · 鱼力 ' + Math.round(Fishing.stamina * 100) + '%';
     }
-    action.disabled = phase === 'cast';
+    action.disabled = phase === 'cast' || !!Fishing.pendingCast || empty;
     action.dataset.held = String(Fishing.held);
     byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[phase];
   }
