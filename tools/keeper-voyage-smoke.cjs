@@ -11,10 +11,14 @@ async function main() {
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     const url=pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test';
-    await page.goto(url); await page.locator('#keeper-call').tap();
+    await page.goto(url); await page.evaluate(async()=>{await Ledger.ready; GAME.render();});
+    await page.locator('#port-open').tap();
+    assert.ok(await page.locator('.freight-counter summary').isVisible());
+    await page.keyboard.press('Escape');
+    await page.locator('#keeper-call').tap();
     assert.ok(await page.locator('.keeper-letter').isVisible());
     assert.ok(await page.locator('#trade-size').isHidden());
-    assert.ok(await page.locator('.freight-counter summary').isVisible());
+    assert.ok(await page.locator('#office-tabs').isHidden());
     if (process.env.KEEPER_PHOTOS) await page.screenshot({path:path.join(process.env.KEEPER_PHOTOS,'灯岬来信.jpg'),quality:91});
     await page.locator('[data-office-key=accept-glass]').tap();
     await page.waitForFunction(()=>!PortOffice.panel.open && Freight.current()?.kind==='glass');
