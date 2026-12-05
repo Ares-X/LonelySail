@@ -938,6 +938,21 @@ float trenchCaustic(vec2 uv,float time) {
   float ridge=abs(a+.42*b-.11);
   return exp(-ridge*ridge*160.)*(.36+.64*smoothstep(-.35,.65,b));
 }
+vec3 trenchLimb(float x,float time) {
+  return vec3(x,-14.3+.51*x+1.04*sin(x*.28-time*.12),-29.3+.91*sin(.21*x-time*.09));
+}
+// Return the front of a submerged tube and the chord visible through it.
+vec2 trenchTube(vec3 ro,vec3 rd,vec3 a,vec3 b,float radius) {
+  vec3 axis=b-a,w=ro-a;
+  float ad=dot(axis,rd),aa=dot(axis,axis),dw=dot(rd,w);
+  float u=clamp((dot(axis,w)-ad*dw)/max(.0001,aa-ad*ad),0.,1.);
+  float t=u*ad-dw;
+  vec3 offset=w+rd*t-axis*u;
+  float chord2=radius*radius-dot(offset,offset);
+  if(t<=0. || chord2<=0.) return vec2(1.e4,0.);
+  float chord=sqrt(chord2);
+  return vec2(t-chord/sqrt(max(.12,1.-ad*ad/aa)),chord/radius);
+}
 vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out float visibility,out float travel) {
   float day=clamp(daylight,0.,1.), storm=clamp(weather,0.,1.);
   float light=day*mix(1.,.49,storm), clear=1.-storm;
@@ -980,7 +995,11 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
                           trenchField(p+e.yxy)-trenchField(p-e.yxy),
                           trenchField(p+e.yyx)-trenchField(p-e.yyx)));
     bool wall=trenchRock(p)<p.y-trenchFloor(p.xz);
-    vec2 uv=wall?vec2(p.z+.79*p.x,p.y+.49*p.x+.32*p.z):p.xz;
+    // Project each exposed rock face along its dominant normal so its grain
+    // retains scale on roofs, frontal fractures and the near-vertical sides.
+    vec3 an=abs(n);
+    vec2 uv=p.xz;
+    if(wall && an.y<max(an.x,an.z)) uv=an.x>an.z ? p.zy : p.xy;
     float coarse=trenchFractal(uv*.48),fine=trenchFractal(uv*3.2);
     float pix=clamp(travel*.0007,.007,.11);
     float grain=trenchNoise(uv*31.)*clamp(1.-pix*5.,.36,1.);
@@ -1009,9 +1028,10 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     float cc=trenchCaustic(tile,time*.64)*smoothstep(.37,.72,coarse)*(.25+.75*fine);
     float opening=1.-.86*smoothstep(-6.,9.,p.x);
     float lit=incidence*(.13+.91*beam+1.37*cc*clear)*opening*(.40+.60*clear);
-    vec3 albedo=bed*(vec3(.05,.10,.105)+light*(vec3(.046,.115,.12)+vec3(.85,1.16,.87)*lit));
+    vec3 albedo=bed*(vec3(.037,.116,.105)+light*(vec3(.034,.128,.116)+vec3(.63,.98,.71)*lit));
+    if(!wall) albedo*=vec3(.66,.81,.74)*(1.-.27*smoothstep(.02,.26,trenchPebble(p.xz-vec2(.34,.18))));
     float scatter=(1.-exp(-hit*(.018+.008*storm)));
-    vec3 haze=deep*(.48+.75*clamp((-p.z+6.)/40.,0.,1.));
+    vec3 haze=deep*vec3(.78,1.33,1.11)*(.52+.79*clamp((-p.z+6.)/40.,0.,1.));
     col=mix(albedo,haze,scatter);
     vec3 apertureGlow=mix(deep,distant,smoothstep(19.,35.,-p.z));
     col=mix(col,apertureGlow,smoothstep(39.,80.,hit));
@@ -1027,26 +1047,30 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     float skyWindow=smoothstep(.27,.61,slopes+.23*rd.y);
     float ridge=trenchCaustic(q*2.64+vec2(chop,d),time*.81)*(.25+.75*chop);
     float fleck=trenchNoise(q*11.8+shortWave);
-    vec3 interfaceColor=mix(vec3(.004,.030,.032),vec3(.048,.22,.183),clamp(.5+.71*slopes,0.,1.))
-                      +vec3(.43,.67,.53)*skyWindow*(.23+.77*fleck)+vec3(.077,.19,.17)*ridge;
+    float sunlit=smoothstep(.17,.82,trenchFractal(q*.17+vec2(11.7,2.3)));
+    float sunPool=exp(-.0032*dot(q-vec2(-11.,-4.),q-vec2(-11.,-4.)));
+    vec3 interfaceColor=mix(vec3(.007,.032,.028),vec3(.078,.25,.177),clamp(.5+.71*slopes,0.,1.))
+                      +vec3(.69,.89,.59)*skyWindow*(.16+.84*fleck)*(.31+.62*sunlit+1.15*sunPool)+vec3(.11,.22,.16)*ridge;
     col=mix(distant,interfaceColor*(.07+light)*mix(1.,.43,storm),exp(-surface*.027)*(1.-smoothstep(65.,83.,surface)));
   }
   // An arc passes behind the front buttresses. Only its intersection with
   // the narrow aperture is visible to an observer on the near shelf.
-  float limbZ=-29.3;
-  if(rd.z<-.03) {
-    float t=(limbZ-ro.z)/rd.z;
-    if(t>0. && t<travel) {
-      vec3 q=ro+rd*t;
-      float cycle=fract(time/113.+.305);
-      float visit=smoothstep(.205,.292,cycle)*(1.-smoothstep(.352,.461,cycle))*smoothstep(.44,.83,storm);
-      float axis=-14.3+.51*q.x+1.04*sin(q.x*.28-time*.12);
-      float radius=1.16+.25*sin(q.x*.29-time*.08);
-      float shadow=(1.-smoothstep(radius*.42,radius*1.32,abs(q.y-axis)))*visit;
-      col=mix(col,mix(deep,distant,.13),shadow*.84);
-      if(shadow>.5) travel=t;
-      visibility=max(visibility,shadow);
+  float cycle=fract(time/113.+.305);
+  float visit=smoothstep(.205,.292,cycle)*(1.-smoothstep(.352,.461,cycle))*smoothstep(.44,.83,storm);
+  if(visit>.002) {
+    vec2 closest=vec2(1.e4,0.);
+    vec3 a=trenchLimb(-6.,time);
+    for(int i=1;i<=7;i++) {
+      float x=-6.+4.7*float(i);
+      vec3 b=trenchLimb(x,time);
+      vec2 slice=trenchTube(ro,rd,a,b,1.16+.25*sin(x*.29-time*.08));
+      if(slice.x<closest.x) closest=slice;
+      a=b;
     }
+    float shadow=visit*smoothstep(.04,.72,closest.y)*smoothstep(0.,1.1,travel-closest.x);
+    col=mix(col,mix(deep,distant,.13),shadow*.84);
+    if(shadow>.5) travel=closest.x;
+    visibility=max(visibility,shadow);
   }
   // Integrate short segments of incident light through drifting suspended silt.
   float shafts=0.;
@@ -1055,10 +1079,11 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     vec2 uv=vec2(q.x+.54*q.y-.13*q.z,q.z-.18*q.y);
     float breakup=trenchNoise(uv*.19+vec2(.013,-.006)*time);
     float gap=uv.x+.70*sin(.18*uv.y)+.15*sin(time*.19);
-    float rays=exp(-.21*(gap+11.2)*(gap+11.2))+.72*exp(-1.05*(gap+6.6)*(gap+6.6));
+    float rays=exp(-.19*(gap+12.9)*(gap+12.9))+.94*exp(-.82*(gap+8.3)*(gap+8.3))
+              +.53*exp(-1.15*(gap+17.6)*(gap+17.6));
     shafts+=rays*(.27+.73*breakup)*(.40+.60*trenchNoise(uv*.74+time*.012));
   }
-  col+=vec3(.16,.216,.099)*shafts*.125*(1.-exp(-travel*.056))*light*(.24+.76*clear);
+  col+=vec3(.118,.287,.136)*shafts*.125*(1.-exp(-travel*.056))*light*(.32+.68*clear);
   return max(col,vec3(0.));
 }
 `;
