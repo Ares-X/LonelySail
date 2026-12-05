@@ -140,9 +140,14 @@ async function captureSea(page,id,stage) {
   assert.equal(snapshot.region,id); assert.ok(snapshot.weight>.8,id+' 不在目标海区核心');
   assert.equal(snapshot.weather,-1); assert.deepEqual([snapshot.glError,snapshot.contextLost,snapshot.error],[0,false,'']);
   const target=path.join(stage,id+'.jpg');
+  await fs.writeFile(target,Buffer.from(jpeg,'base64'));
   execFileSync('python3',['-c',
-    "from PIL import Image; import io,sys; im=Image.open(io.BytesIO(sys.stdin.buffer.read())); assert im.size==(1440,858); im.resize((1280,763),Image.Resampling.LANCZOS).save(sys.argv[1],quality=91,optimize=True,subsampling=0)",target],
-    {input:Buffer.from(jpeg,'base64')});
+    `import sys
+from PIL import Image
+with Image.open(sys.argv[1]) as source:
+    assert source.size == (1440, 858)
+    photo = source.resize((1280, 763), Image.Resampling.LANCZOS)
+photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
   const cycle=await midnightAndNoon(page);
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
   assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
