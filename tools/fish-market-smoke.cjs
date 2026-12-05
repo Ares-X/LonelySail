@@ -61,8 +61,16 @@ async function main() {
 
     await page.reload();
     await market(page);
-    await page.locator('#market-deliver').click();
-    await page.waitForFunction(()=>!Ledger.state.fishMarket.order && Ledger.state.fishMarket.hold.sardine?.count===1);
+    const other=await context.newPage();
+    other.on('pageerror',e=>errors.push(e.message));
+    await other.goto(game.href+'?test'); await market(other);
+    // Both tabs can see the same ticket before either submits it. Keep the two
+    // original buttons so a quick cross-tab refresh cannot replace the second click.
+    const deliverButtons=await Promise.all([page,other].map(tab=>tab.locator('#market-deliver').elementHandle()));
+    await Promise.all(deliverButtons.map(b=>b.evaluate(button=>button.click())));
+    await Promise.all([page,other].map(tab=>tab.waitForFunction(()=>!PortOffice.busy &&
+      !Ledger.state.fishMarket.order && Ledger.state.fishMarket.hold.sardine?.count===1)));
+    await other.close();
     await page.locator('#market-sell-sardine').click();
     await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine);
     assert.equal(await page.evaluate(()=>Ledger.state.coins),afterShop+12+catchValue,
