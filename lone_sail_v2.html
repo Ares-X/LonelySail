@@ -160,6 +160,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #quay-reply{max-width:min(30em,calc(100vw - 32px));padding:8px 12px;background:var(--panel);border-left:2px solid var(--brass);font:14px/1.55 var(--serif)}
 #quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
 #hud.fishing-active #quay-reply{display:none}
+#sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}
+@media(max-width:760px), (max-height:440px){
+  #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+}
 #help{width:570px}
 #help-body{padding:14px 23px 22px;overflow:auto;font:13px/1.85 var(--sans)}
 #help h3{font:17px var(--serif);color:var(--brass);margin:12px 0 3px}
@@ -11124,7 +11128,7 @@ const Islands = {
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name);
+      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name,'landmark');
     }
   },
   // local (rebased) coordinates
@@ -16200,13 +16204,13 @@ const Chart = {
     const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
     const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
-    const arrived=sailing && berth?.id===cargo?.destination && !!cargo;
+    const arrived=sailing && cargo && berth?.id===cargo.destination;
     unload.hidden=!arrived;
     if (arrived) {
       const label=cargo.kind==='mail'?'递交急信':cargo.kind==='trade'?'卸下玻璃':cargo.origin==='home'?'递上透镜':'递上浮球';
       unload.firstElementChild.textContent=label;
     }
-    reply.hidden=!sailing || !Freight.reply || S.t>=Freight.reply.until;
+    reply.hidden=!sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until;
     el.hidden=(!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing';
     const windBug = byId('wind-bug');
     windBug.setAttribute('visibility',p.windFrom === null ? 'hidden' : 'visible');
@@ -16712,7 +16716,7 @@ const PassagePilot = {
   stop(reason) {
     if(!this.target) return;
     this.target=null; this.effectiveRate=1; Boat.autoTrim=this.savedTrim;
-    this.sync(); UI.toast(reason);
+    this.sync(); if (reason) UI.toast(reason);
   },
   steer(dt) {
     if(!this.target) return;
@@ -16722,7 +16726,10 @@ const PassagePilot = {
     if(this.nextFix<=0) {
       this.nextFix=.65;
       let p=Chart.pilotage();
-      if(p.mode==='arrived') {this.stop('已抵达'+this.target.name+'，船舵已交还');return;}
+      if(p.mode==='arrived') {
+        this.stop(Freight.current()?.destination===this.target.id ? '' : '已抵达'+this.target.name+'，船舵已交还');
+        return;
+      }
       if(!this.entered && p.nav?.inside) {
         this.entered=true; UI.toast('已进入'+this.target.name+'，继续驶向观景水域');
       }
@@ -17373,7 +17380,7 @@ const UI = {
     if (id === 'fleet') { panel.querySelector('[aria-pressed=true]').focus(); showDockModels(); }
   },
   applyVol() { Snd.setVol(+byId('volM').value, +byId('volA').value); },
-  toast(s) { const c = byId('toast'); c.textContent = s; c.style.opacity = 1; this.toastT = 2.4; },
+  toast(s,kind='') { const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; this.toastT=2.4; },
   update(dt, W) {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) byId('toast').style.opacity = 0; }
     this.chartT -= dt;
@@ -21838,7 +21845,7 @@ byId('quay-deliver').onclick=async function() {
       Naturalist.active || TempleView.active || SailTrial.phase==='sailing') return;
   this.disabled=true;
   try {
-    if (PassagePilot.target) PassagePilot.stop('岸上已经接到缆绳');
+    if (PassagePilot.target) PassagePilot.stop();
     await Freight.deliver(cargo.id,true);
   } catch (error) { UI.toast(error.message); }
   finally { this.disabled=false; }

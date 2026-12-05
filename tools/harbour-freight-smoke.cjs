@@ -150,9 +150,24 @@ async function main() {
     assert.ok(await other.getByRole('button',{name:'交货收款'}).isDisabled());
     const id=await page.evaluate(()=>Ledger.state.freight.cargo.id);
     await sail(page,'cape');
-    await office(page);
+    await page.evaluate(()=>GAME.warm(.7));
+    await page.locator('#quay-deliver').waitFor();
+    assert.match(await page.locator('#quay-deliver').innerText(),/递上透镜/);
+    assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
     const lens=await page.evaluate(()=>({...Freight.current(),fee:Freight.payment(Freight.current())}));
-    await page.getByRole('button',{name:'交货收款'}).click();
+    await page.keyboard.press('j');
+    await page.locator('#quay-reply').waitFor();
+    assert.match(await page.locator('#quay-reply').innerText(),/阿岚.*试两下灯/);
+    assert.ok(await page.locator('#quay-deliver').isHidden(),'交出的货不能再交');
+    const signal=await page.evaluate(()=>{
+      const readings=[];
+      for (const time of [.3,1.4,2.3,4.2]) {
+        while (S.simT<Freight.litAt+time) GAME.step(1/30,0);
+        readings.push(Freight.lampSignal()>.5);
+      }
+      return readings;
+    });
+    assert.deepEqual(signal,[true,false,true,false],'守灯人的试灯有两次独立的明灭');
     await page.waitForFunction(()=>Ledger.state.freight.completed===1);
     assert.ok(await page.evaluate(()=>Ledger.state.freight.lensInstalled));
     await other.waitForFunction(()=>Ledger.state.freight.cargo===null);
@@ -165,6 +180,7 @@ async function main() {
     }
     const rejected=await other.evaluate(async id=>{try {await Freight.deliver(id);return false;} catch {return true;}},id);
     assert.ok(rejected,'已结清的运单不会重复入账');
+    await office(page);
     await loadCargo(page,'mail');
     await sail(page,'home');
     await office(page);
