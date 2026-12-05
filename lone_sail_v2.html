@@ -13695,10 +13695,11 @@ const PassagePilot = {
     this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
     byId('chart').addEventListener('click',()=>this.sync());
   },
-  sync() {
+  sync(p=Chart.pilotage()) {
     if(this.target && Chart.target!==this.target) this.stop('航标已更换，船舵已交还');
     if(this.button && this.picker) {
       this.picker.hidden=this.button.hidden=!Chart.target;
+      this.button.disabled=!this.target && !['direct','tack'].includes(p.mode);
       this.button.textContent=this.target?'结束循标远航':'循标远航';
     }
     this.helm.hidden=!this.target;
@@ -13712,8 +13713,8 @@ const PassagePilot = {
     }
     if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先返回水面航行');return;}
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
-    this.sail=Boat.area>.12?Boat.area:1;
-    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate;
+    this.sail=Boat.area>.12?Boat.area:1; this.wearing=false;
+    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
     Boat.autoTrim=true;
     byId('chart').close(); setSail(); this.sync();
     UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
@@ -13732,9 +13733,12 @@ const PassagePilot = {
       this.nextFix=.65;
       let p=Chart.pilotage();
       if(p.mode==='arrived') {this.stop('已抵达'+this.target.name+'，船舵已交还');return;}
+      if(!this.entered && p.nav?.inside) {
+        this.entered=true; UI.toast('已进入'+this.target.name+'，继续驶向观景水域');
+      }
       if(p.mode==='calm' || p.aim==null) {this.stop(p.mode==='calm'?'风力不足，船舵已交还':'前方没有安全航段，请手动掌舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
-      if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(p.turn.x-x,p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
+      if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(Globe.dx(p.turn.x-x),p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
         Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
       this.heading=-p.aim*radiansPerDegree;
@@ -13742,13 +13746,24 @@ const PassagePilot = {
       // time to answer the helm, and can make sternway during a change of tack.
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
       const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
-      const clear=distance=>typeof Globe!=='undefined' ? Globe.clearLeg(x,z,x+dx*distance,z+dz*distance) :
-        Islands.heightAt(Boat.x+dx*distance,Boat.z+dz*distance) < -Boat.ship.depth*.65;
+      const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
       this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
-    const drift=clamp(Math.atan2(Boat.v,Math.max(.7,Boat.u)),-.20,.20);
-    const error=angWrap(this.heading-Boat.heading-drift);
+    const wind=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
+    const current=angWrap(Boat.heading-wind);
+    let target=angWrap(this.heading-wind);
+    // Bear away a few degrees to regain steerage before pinching into the wind.
+    const reach=noGoAngle(Boat.ship)+.42;
+    if(Boat.u<1.7 && Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
+    const drift=clamp(Math.atan2(Boat.v,Math.max(.7,Boat.u)),-.16,.16);
+    let error=angWrap(target-current-drift);
+    // A square-rigger, a stalled boat or a broad turn can wear through the lee.
+    // Commit to that side of the turn until the wind has crossed the stern.
+    const crossesBow=current*target<0 && Math.abs(current-target)<Math.PI;
+    if(!crossesBow) this.wearing=false;
+    else if(Boat.u<1.7 || Boat.ship.squareRig || Math.abs(current-target)>2.2) this.wearing=true;
+    if(this.wearing) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(Boat.backing?-1:1);
     if(Boat.area<this.sail-.008) input.sail=1;
   },
@@ -13792,7 +13807,9 @@ addEventListener('keydown', e => {
   }
   if (document.querySelector('dialog[open]')) return;
   if (e.code.startsWith('Arrow')) e.preventDefault();
-  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) setSail();
+  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+    PassagePilot.stop('已接管船舵'); setSail();
+  }
   Keys[e.code] = true;
   if (e.repeat) return;
   if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
@@ -13901,7 +13918,7 @@ const UI = {
     }
     for (const button of document.querySelectorAll('#helm button')) {
       const key = button.dataset.steer;
-      button.onpointerdown = e => { setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
+      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
       button.onlostpointercapture = () => { Keys[key] = false; };
     }
     ['volM', 'volA'].forEach(id => byId(id).addEventListener('input', () => this.applyVol()));
@@ -14008,7 +14025,7 @@ const UI = {
     const [sign, name] = skyReading(W);
     if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; byId('weather-read').textContent = name; }
     const pilot = Chart.pilotage();
-    PassagePilot.sync();
+    PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
     byId('status').textContent = windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · ' + (S.dist/1852).toFixed(2) + ' 海里';
     Chart.updateRoute(pilot); this.gauge();
@@ -15029,7 +15046,7 @@ function toggleFishing() {
     Fishing.exit();
     Boat.area = FishingStation.sailingArea;
   } else {
-    setSail();
+    PassagePilot.stop('已结束循标远航'); setSail();
     if (TempleView.active) TempleView.toggle();
     UI.hidden = false;
     byId('hud').classList.remove('hud-hidden');
