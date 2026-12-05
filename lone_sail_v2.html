@@ -7793,7 +7793,7 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails, lantern, cargoBed:[-.77,deck(-1.42)-.017,-1.42], eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
+  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
@@ -8912,7 +8912,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,lantern,cargoBed:[-1.65,deck(-2.35)-.017,-2.35],eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
       {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
@@ -9189,7 +9189,7 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, cargoBed:[-.85,fleetDeck(ship,-.96)-.017,-.96], eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25], helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
