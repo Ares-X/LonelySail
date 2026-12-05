@@ -27,6 +27,7 @@ async function main() {
       }
       return page.evaluate(() => ({level:ElderGaze.level, pressure:ElderGaze.pressure,
         seen:ElderGaze.visible===sleeperBank, captured:Number.isFinite(ElderGaze.capturedAt),
+        landmark:ElderGaze.visible?.kind || null, swimmers:ReefSwimmers.heads.length,
         glError:gl.getError()}));
     }
     const exposed = await advance(50);
@@ -47,9 +48,37 @@ async function main() {
     const hidden = await advance(80);
     assert.ok(hidden.pressure>.3 && !hidden.seen && hidden.level<.015, JSON.stringify(hidden));
     assert.equal(hidden.glError, 0);
+
+    await page.locator('#chart-open').click();
+    await page.locator('#chart-coasts').click();
+    for(const [name,id] of [['深渊独石','dagon-tablet'],['魔鬼礁','devil-reef']]){
+      await page.locator('#places .place').filter({hasText:name}).click();
+      assert.equal(await page.locator('#sea-depart').getAttribute('href'), '?scene='+id);
+    }
+    await page.keyboard.press('Escape');
+    async function sailTo(id){
+      await page.locator('#help-open').click();
+      await page.locator('#scene-course').selectOption(id);
+      // The free-sailing manual opens this link in a new tab; reuse the test context.
+      await page.goto(await page.locator('#scene-sail').evaluate(anchor=>anchor.href));
+      assert.equal(new URL(page.url()).searchParams.get('scene'), id);
+      assert.ok(await page.evaluate(()=>underway && Boat.ground===0));
+    }
+    await sailTo('dagon-tablet');
+    const relief = await advance(35);
+    assert.ok(relief.landmark==='dagon-tablet' && relief.level>.12, JSON.stringify(relief));
+    assert.equal(relief.glError, 0);
+    await sailTo('devil-reef');
+    const crossing = await advance(30);
+    assert.ok(crossing.landmark==='devil-reef' && crossing.level>.09, JSON.stringify(crossing));
+    assert.equal(crossing.glError, 0);
+    await page.evaluate(()=>{ Weather.hour=12; Weather.hourTgt=null; Weather.paused=true; });
+    const daylight=await advance(60);
+    assert.ok(daylight.swimmers===0 && daylight.landmark===null && daylight.level<.01, JSON.stringify(daylight));
+    assert.equal(daylight.glError, 0);
     assert.deepEqual(errors, []);
     assert.equal((await page.locator('#err').textContent()).trim(), '');
-    console.log(JSON.stringify({exposed, reduced, hidden}));
+    console.log(JSON.stringify({exposed, reduced, hidden, relief, crossing, daylight}));
   } finally {
     await browser.close();
   }

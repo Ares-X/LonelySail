@@ -337,6 +337,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <symbol id="i-pines" viewBox="0 0 24 24"><path d="m2 18 5-7H4l5-7 4 7h-3l4 6h-5v4m5-7 4-8 4 8h-3l3 4h-5v3M2 21h20"/></symbol>
 <symbol id="i-rlyeh" viewBox="0 0 24 24"><path d="m2 16 5-1 3-5 3 2 2-5 5 9M3 18h8m3 0h7M5 21h12"/></symbol>
 <symbol id="i-dagon" viewBox="0 0 24 24"><path d="M2 17h5l3-3 3 1 3-7 2 7 4 2M3 20h8m3 0h6"/></symbol>
+<symbol id="i-dagon-tablet" viewBox="0 0 24 24"><path d="m7 18 1-13 7-2 2 15m-7-8 4-2m-4 5 3-1M2 20q3-2 6 0t6 0 8-1"/></symbol>
+<symbol id="i-devil-reef" viewBox="0 0 24 24"><path d="m2 11 4-1 4-5 5 4 5 1M2 15q3-2 6 0t6 0 8-1m-16 6 2-2 3 1m4 2 3-2 3 1"/></symbol>
 <symbol id="i-temple" viewBox="0 0 24 24"><path d="M2 6q3-1.5 6 0t6 0 8 0M3 12l6 1 3 5m7-7-4 2-3 8M4 16l3 1m10-1 4-2"/></symbol>
 <symbol id="i-cloud-mirror" viewBox="0 0 24 24"><path d="M5 12a3 3 0 0 1 0-6 5 5 0 0 1 9-1 4 4 0 1 1 4 7ZM3 16h18M6 19h12M9 22h6"/></symbol>
 <symbol id="i-rose-swell" viewBox="0 0 24 24"><path d="M2 15c4 0 5-8 12-8 3 0 5 2 5 4-2-1-4-1-5 1-1 3 3 4 7 3M2 19q4-3 9 0t11 0M4 6l3-2m10 0 3 1"/></symbol>
@@ -5049,7 +5051,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26};
-const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,drownedStone:8.4375};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
 const pearlSideLamp = [2.27,6.44,-14.06];
@@ -5801,6 +5803,27 @@ void main(){
     float crown=facing*(.42+.58*sprays);
     alb=mix(vec3(.026,.064,.033),vec3(.142,.229,.070),crown)*(.84+.25*vC.z);
     trans=.13*facing*(1.-smoothstep(.12,.52,outline)); gloss=9.; specK=.027;
+  } else if(vM==${coastMaterial.drownedStone}){
+    // Slaty cleavage continues through the worn carved crests and the rubble.
+    vec2 face=vec2(dot(vUV,vec2(.91,.414)),vW.y-.28*vUV.y);
+    float split=stoneNoise(face*vec2(.27,.61)), stain=stoneNoise(face*vec2(.64,.25)+.88*split);
+    vec2 folia=vec2(face.x,.32*face.x+face.y+.51*split);
+    float bed=stoneNoise(folia*vec2(1.3,6.2)), grit=stoneNoise(face*8.7+2.1*split);
+    float seam=1.-smoothstep(.025,.17,abs(bed-.53));
+    float resolve=1.-smoothstep(.11,.36,fwidth(folia.y));
+    float pores=smoothstep(.62,.87,grit)*resolve;
+    float relief=.035*split+.027*bed+.009*grit-.016*seam*resolve;
+    vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
+    float det=dot(dx,tx);
+    vec3 slope=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.00001,abs(det));
+    N=normalize(N-slope/(1.+.5*length(slope)));
+    float tide=wetLedge(vUV,vW.y,N.y,split);
+    float rind=smoothstep(.46,.75,stain+.12*bed);
+    alb*=vec3(.88,.94,.91)*(.54+.58*grit+.33*stain-.21*seam*resolve-.26*pores);
+    alb=mix(alb,alb*vec3(1.26,1.07,.82),rind);
+    alb*=mix(vec3(1.),vec3(.36,.44,.39),tide);
+    emit=ledgeSky(N,V,tide)*.57;
+    gloss=mix(5.,31.,tide); specK=mix(.004,.044,tide);
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
@@ -11072,7 +11095,7 @@ function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrai
   const r = mulberry32(seed);
   return {
     id: 'charted-' + kind, kind, name, description, type, R, H,
-    silt: kind === 'dagon' || kind === 'rlyeh',
+    silt: ['dagon','rlyeh','dagon-tablet','devil-reef'].includes(kind),
     x: DEPARTURE.x + dx, z: DEPARTURE.z + dz,
     a: [0.18, 0.12, 0.075, 0.035], p: Array.from({ length: 4 }, () => r() * TAU),
     s: terrainSeeds || Array.from({ length: 4 }, () => r() * TAU),
@@ -11149,6 +11172,8 @@ const Islands = {
     chartedIsland('pines', '风剪松岛', '一片松林顺着常风弯向山脊，低岸露出灰白沙滩。', 480, -300, 0, 85, 30, 74),
     chartedIsland('rlyeh', '拉莱耶断城', '晴时只有低礁。雾压下来，礁后的灰影比桅杆高出许多；水手说，雨幕合拢前，曾见它缓缓低头。', -1190, -785, 2, 120, 9, 519),
     chartedIsland('dagon', '达贡碑礁', '旧海图记作碑礁。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
+    chartedIsland('dagon-tablet', '深渊独石', '斜光擦过黑色独石，潮痕上露出一头鲸。靠近才看得清，刻在鲸旁边的手指之间连着蹼。', 3800, -3300, 2, 34, 2.4, 731),
+    chartedIsland('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', -4200, -2000, 2, 28, 3.0, 733),
   ],
   gen(ci, cj) {
     ci=worldCellX(ci);
@@ -11290,12 +11315,14 @@ const Islands = {
 }
 // The shoal is solid land. The apparition is offshore, too large to read
 // at close quarters; a bank can pass while the chart mark stays put.
-const elderBanks = Islands.landmarks.filter(i=>i.silt).map(island=>{
+const elderBanks = Islands.landmarks.filter(i=>i.kind==='dagon' || i.kind==='rlyeh').map(island=>{
   const sleeper=island.kind==='rlyeh', yaw=sleeper?.64:2.36;
   return { sleeper, yaw, cos:Math.cos(yaw), sin:Math.sin(yaw), scale:sleeper?270:200,
     phase:sleeper?8:39, x:island.x+(sleeper?-155:110), z:island.z+(sleeper?-190:-162) };
 });
 const sleeperBank=elderBanks.find(site=>site.sleeper);
+const tabletSite=Islands.landmarks.find(i=>i.kind==='dagon-tablet');
+const devilReef=Islands.landmarks.find(i=>i.kind==='devil-reef');
 const pineIsland=Islands.landmarks.find(site=>site.kind==='pines');
 // Unmarked outcrops on the seaward side of the inner approach, drawn and surveyed as land.
 const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]].map(([x,z,r,h,seed])=>{
@@ -11768,6 +11795,180 @@ function buildStoneArch(I) {
     for (let i=1;i<cap.length-2;i++) B.tri(cap[0],cap[i],cap[i+1],[.45,.36,.26],8.25);
   }
   return B.build();
+}
+
+// An eroded rock relief. The whale and its pursuer share the surface of the
+// block, so a raking light or a view along its flank reveals the cut in depth.
+function buildDagonTablet(I,detailed) {
+  const mesh=new MeshBuilder();
+  const stone=coastMaterial.drownedStone;
+  const rng=mulberry32(551);
+  // Spalled leaves lie at the foot of the block; their broken bed dips
+  // beneath the shelf, leaving passages of undisturbed mud on the other shore.
+  for(const [cx,cz,span,width,h,turn] of [[-9,15,11,3.5,4.4,-.51],[-14,18,7.5,3.1,2.8,-.55],
+    [-18,17,4.4,2.7,1.5,-.35],[-11,21,7.2,3.1,1.5,-.25],[-7,22,5,2.3,1.5,.19],
+    [-2,21,5,2.4,1.1,.06],[6,13,8,4.2,4.3,.59],[10,17,8.3,3,3.6,.40],
+    [14,19,6.3,3.5,1.9,.38],[18,20,4.4,2.6,1.3,.68],[9,21,5,2.7,1.5,.25],[5,23,3.1,2,1.0,-.23]]){
+    const c=Math.cos(turn),s=Math.sin(turn),ground=islHeightJ(I,cx,cz+6);
+    const polygon=[[-1,-.52],[-.63,-1],[.41,-.94],[.93,-.42],[1,.31],[.59,.76],[-.17,1],[-.87,.66]];
+    const rim=polygon.map(([x,z])=>[x*(.87+.18*rng()),z*(.84+.25*rng())]);
+    const ring=[],colors=[];
+    for(const [radius,rise] of [[.94,-.8],[1,.22],[.91,.78],[.65,1.]]){
+      const row=[],col=[];
+      for(const [x,z] of rim){
+        const a=x*span*radius,d=z*width*radius;
+        row.push([cx+c*a+s*d,ground+h*(rise-.39*x+.07*z)+.11*rng(),cz+6-s*a+c*d]);
+        col.push(scale3([.067,.072,.066],.82+.30*rng()));
+      }
+      row.push(row[0]); col.push(col[0]); ring.push(row); colors.push(col);
+    }
+    mesh.grid(ring,colors,stone,false);
+    const cap=ring[3],tint=[.085,.088,.081];
+    for(let k=1;k<cap.length-2;k++) mesh.tri(cap[0],cap[k+1],cap[k],tint,stone);
+  }
+  const whale=[[5.94,13.48],[5.74,14.20],[4.86,14.63],[3.28,15.02],[1.56,15.20],
+    [.11,15.11],[-.74,15.51],[-1.22,16.06],[-1.30,15.37],[-2.62,14.87],[-4.31,14.63],
+    [-5.31,15.06],[-5.73,15.91],[-5.08,16.54],[-4.79,17.32],[-4.78,17.98],
+    [-5.50,17.55],[-6.13,16.67],[-6.63,16.39],[-7.08,16.48],[-7.74,17.06],
+    [-8.12,17.23],[-7.90,16.38],[-7.27,15.76],[-6.30,15.45],[-5.66,14.40],
+    [-4.30,13.65],[-2.95,13.24],[-1.75,12.68],[-.29,12.21],[.89,12.08],
+    [.43,11.33],[-.25,10.55],[-1.10,10.01],[-.70,9.93],[.41,10.27],
+    [1.40,11.02],[2.17,12.09],[3.59,12.26],[4.94,12.63],[5.65,13.01]];
+  // The jaw and gill cover reach forward. A long forearm, palm and
+  // three splayed digits carry the gesture through to the whale's throat.
+  const swimmer=[[-4.29,3.18],[-3.21,4.21],[-3.67,5.52],[-3.57,6.20],[-2.63,7.08],
+    [-2.55,7.82],[-2.74,8.23],[-2.19,8.15],[-2.20,8.86],[-1.82,8.68],
+    [-1.89,9.50],[-1.42,9.24],[-1.19,10.06],[-.44,10.54],[.41,10.58],
+    [1.13,10.27],[1.56,9.81],[1.64,9.49],[1.02,9.33],[.80,9.07],[.18,8.87],
+    [.13,8.48],[.57,8.35],[1.38,8.56],[2.13,9.51],[2.72,10.24],[3.01,10.81],
+    [3.04,11.45],[3.26,11.78],[3.36,11.49],[3.38,11.17],[3.65,11.55],
+    [3.83,12.08],[3.99,12.16],[3.95,11.68],[3.79,11.24],[4.03,11.45],
+    [4.40,11.92],[4.58,11.99],[4.43,11.58],[4.12,11.17],[4.38,11.25],
+    [4.77,11.50],[4.88,11.49],[4.48,11.02],[3.79,10.63],[3.43,10.27],
+    [3.11,9.53],[2.17,8.27],[1.51,7.58],[.66,7.41],[-.09,7.53],
+    [-.62,6.40],[-.97,5.90],[-.41,5.05],[.66,4.66],[1.20,4.18],
+    [.98,3.64],[-.47,2.95],[-1.05,2.37],[-.92,2.98],[-1.39,2.69],
+    [-1.14,3.17],[-.53,3.59],[.16,4.01],[-.96,4.16],[-2.20,4.94],[-2.83,5.25],
+    [-2.46,4.17],[-2.60,3.64],[-3.56,2.96],[-4.52,2.41],[-4.17,2.89],[-4.76,2.76]];
+  const cuts=[
+    [[5.77,13.43],[4.64,13.27],[3.87,13.29],[3.13,13.56]],
+    [[3.72,13.60],[4.03,13.76],[4.32,13.60],[4.03,13.46],[3.72,13.60]],
+    [[2.00,12.70],[3.23,12.74],[4.45,13.00]],[[1.49,13.13],[2.10,12.52],[1.64,11.71]],
+    [[-4.84,14.31],[-3.16,14.04],[-1.17,14.25]],[[.14,10.06],[.52,10.24],[.88,10.10],[.68,9.90],[.26,9.90],[.14,10.06]],
+    [[1.47,9.71],[.92,9.66],[.24,9.53]],[[-1.33,9.69],[-.74,9.55],[-.26,9.11]],
+    [[-1.61,9.26],[-1.02,9.11],[-.60,8.67]],[[-2.35,7.05],[-1.59,7.62],[-.82,7.69]],
+    [[-.72,8.27],[-.04,8.20],[.44,7.91]],[[1.64,8.38],[2.32,9.03],[2.92,10.02]],
+    [[-2.84,6.00],[-2.14,6.06],[-1.30,6.56]],[[-2.29,5.36],[-1.54,5.22],[-.96,4.70]]];
+  // Precompute segment directions once. Only samples inside a figure's bounds
+  // need the polygon distance or winding test.
+  function distanceField(path,closed) {
+    const edges=path.slice(closed?0:1).map((_,i)=>{
+      const a=path[i], b=path[(i+1)%path.length], dx=b[0]-a[0], dy=b[1]-a[1];
+      return [a[0],a[1],dx,dy,1/(dx*dx+dy*dy)];
+    });
+    const xs=path.map(p=>p[0]), ys=path.map(p=>p[1]);
+    const minX=Math.min(...xs)-.38,maxX=Math.max(...xs)+.38,minY=Math.min(...ys)-.38,maxY=Math.max(...ys)+.38;
+    return (x,y)=>{
+      if(x<minX || x>maxX || y<minY || y>maxY) return -2;
+      let inside=false, nearest=Infinity;
+      for(const [ex,ey,dx,dy,inv] of edges){
+        const px=x-ex, py=y-ey, t=clamp((px*dx+py*dy)*inv,0,1);
+        nearest=Math.min(nearest,(px-t*dx)**2+(py-t*dy)**2);
+        if(closed && (ey>y)!==(ey+dy>y) && px<py*dx/dy) inside=!inside;
+      }
+      return (inside?1:-1)*Math.sqrt(nearest);
+    };
+  }
+  const cetacean=distanceField(whale,true), amphibian=distanceField(swimmer,true);
+  const whaleCuts=[...cuts.slice(0,5),[[2.41,12.51],[3.18,12.52],[4.03,12.76]],
+    [[2.09,12.97],[3.04,12.96],[4.07,13.11]],[[1.75,13.67],[2.02,13.38],[2.24,12.90]]]
+    .map(line=>distanceField(line,false));
+  const gills=[...cuts.slice(5),[[-.93,9.92],[-.46,9.89],[-.19,9.47]],[[-2.04,8.13],[-1.56,8.67],[-.90,8.79]],
+    [[3.02,10.37],[3.45,10.69],[3.79,11.15]],[[3.32,10.57],[3.76,10.79],[4.12,11.15]]]
+    .map(line=>distanceField(line,false));
+  // Small, sunken sea signs survive in the intact margins of the larger cut.
+  const shell=[];
+  for(let i=0;i<=25;i++){
+    const angle=i*.31, radius=.09+i*.038;
+    shell.push([4.46+Math.cos(angle)*radius,7.27+Math.sin(angle)*radius*.72]);
+  }
+  const inscriptions=[shell,[[4.5,4.22],[3.49,4.77],[3.33,5.51],[3.69,6.12],[4.46,6.35],[5.04,6.10],[5.33,5.67],[5.21,5.10],[4.5,4.22]],
+    [[4.51,4.24],[3.79,5.43],[3.69,6.10]],[[4.51,4.24],[4.35,5.51],[4.46,6.35]],[[4.51,4.24],[4.87,5.39],[5.03,6.1]],
+    [[-6.24,10.20],[-5.68,10.34],[-5.30,10.05],[-5.27,9.60],[-5.81,9.24],[-6.10,8.89],[-5.89,8.45],[-5.3,8.12],[-5.15,7.57]],
+    [[-6.24,10.20],[-5.85,9.92],[-5.27,9.78]]].map(line=>distanceField(line,false));
+  const crown=[[-1,13.75],[-.87,15.42],[-.83,17.65],[-.57,19.27],[-.40,19.15],
+    [-.30,20.00],[.21,21.62],[.34,21.75],[.39,21.17],[.45,21.22],[.47,20.52],
+    [.72,20.70],[.83,20.31],[.85,19.67],[1,18.60]];
+  const yaw=-.34, co=Math.cos(yaw), si=Math.sin(yaw);
+  function surface(u,v,front) {
+    let i=1; while(i<crown.length-1 && crown[i][0]<u) i++;
+    const a=crown[i-1], b=crown[i];
+    const top=lerp(a[1],b[1],(u-a[0])/(b[0]-a[0]));
+    const y=lerp(-.68,top,v)-(1-front)*v*(1.12+.86*u);
+    const x=u*(9.1-1.1*v+.38*Math.sin(.49*y+1.1*u))-1.53*v;
+    const rock=fbmJ(x*.38,y*.24+2.1*front,303,3), speck=vnJ(x*2.6,y*2.8,518);
+    const stratum=vnJ(x*.16,(y+.41*x)*1.62,412);
+    const crackX=4.72-.30*y+.20*Math.sin(y*1.47)+.39*Math.sin(y*.61);
+    const breakLine=(1-smooth(.04,.32,Math.abs(x-crackX)))*smooth(13.8,17.8,y);
+    const tide=1-smooth(2.0,4.5,y+.45*x*.12+.84*rock);
+    const arris=Math.max(0,x-5.27-.037*y)*.91+Math.max(0,-x-7.43+.021*y)*.70;
+    let z=lerp(-3.15,2.47,front)+.30*rock+.12*stratum-.063*y+.026*x
+      -front*(arris+.31*v**13)-.54*breakLine;
+    let rim=0, hollow=0;
+    if(front>.999){
+      const cx=x+.14*(speck-.5)+.13*(stratum-.5), cy=y+.16*(rock-.5);
+      // The two bodies separate in the cut field. The flipper hangs clear of
+      // the gill plate and the foremost web grazes the pleats under the jaw.
+      const wx=(cx+.22)*1.07, wy=cy-1.05+Math.max(0,-4.8-cx)*.40;
+      const whaleDistance=cetacean(wx,wy), swimmerDistance=amphibian(cx,cy);
+      const distance=Math.max(whaleDistance,swimmerDistance);
+      const cut=smooth(-.09,.19,distance);
+      rim=cut*(.35+.65*smooth(.02,1.12,distance));
+      let incision=-2;
+      if(whaleDistance>-.02){
+        for(const carve of whaleCuts) incision=Math.max(incision,carve(wx,wy));
+        rim+=.52*cut*Math.exp(-((wy-13.94+.08*wx)**2)*1.55)*smooth(-5,-2,wx);
+      }
+      if(swimmerDistance>-.02){
+        for(const carve of gills) incision=Math.max(incision,carve(cx,cy));
+        rim+=.35*cut*Math.exp(-((cx+.82-.65*(cy-7.4))**2)*2.8);
+      }
+      const weathering=.64+.36*smooth(.32,.68,rock);
+      hollow=(1-cut)*smooth(-.38,-.075,distance)+1.12*smooth(-.24,-.045,incision)*cut;
+      if(rim<.03 && cy<10.50 && Math.abs(cx)>3){
+        let sign=-2;
+        for(const groove of inscriptions) sign=Math.max(sign,groove(cx,cy));
+        hollow+=smooth(-.22,-.04,sign)*(.43+.42*rock);
+      }
+      z+=weathering*(.90*rim-.30*hollow);
+    }
+    const tone=(.83+.38*rock+.14*speck+.12*stratum)*(1-.37*tide)*(1-.38*breakLine)
+      *(1+.41*rim-.49*hollow);
+    const colour=scale3([.091-.019*tide,.095-.010*tide,.084-.006*tide],tone);
+    return [[co*x+si*z,y,25-si*x+co*z],colour];
+  }
+  function face(cols,rows,coords,flip) {
+    const points=[],colors=[];
+    for(let i=0;i<=cols;i++){
+      const row=[],shades=[];
+      for(let j=0;j<=rows;j++){
+        const [p,c]=surface(...coords(i/cols,j/rows)); row.push(p); shades.push(c);
+      }
+      points.push(row); colors.push(shades);
+    }
+    mesh.grid(points,colors,stone,flip);
+  }
+  const cols=detailed?96:20, rows=detailed?118:22;
+  face(cols,rows,(a,b)=>[2*a-1,b,1],false);
+  face(detailed?28:14,detailed?28:10,(a,b)=>[2*a-1,b,0],true);
+  face(cols,4,(a,b)=>[2*a-1,1,b],true);
+  face(4,rows,(a,b)=>[-1,b,a],false);
+  face(4,rows,(a,b)=>[1,b,a],true);
+  I.reliefSamples=[[.23,.717],[.49,.558],[.06,.515]].map(([u,v])=>{
+    const [p]=surface(u,v,1);
+    return [p[0]+.18*si,p[1],p[2]+.18*co];
+  });
+  return mesh.build();
 }
 
 function buildCoastalPines(I) {
@@ -12755,6 +12956,252 @@ const Fish = {
     for(const F of this.list){F.p[0]-=dx;F.p[2]-=dz;}
     for(const r of this.rings){r.x-=dx;r.z-=dz;}
   }
+};
+
+// The Devil Reef swimmers follow the outer soundings. Their eyes, gill covers
+// and occasional shoulder break the water in different phases of the stroke.
+const ReefSwimmers = {
+  heads:[], bodies:[], night:0,
+  // radius, initial bearing, metres/second, breath phase, scale
+  tracks:[[63,.230,-.91,.27,1.13],[48,-.23,-1.06,2.1,1.02],[41,.04,-.87,4.8,.88],
+          [38,-.46,-.98,1.28,.98],[49,.40,-1.14,3.86,1.08],[42,.68,-.81,5.36,.93],[57,-.55,-.96,.80,.99]],
+  build(){
+    const b=new MeshBuilder(), hide=[.095,.127,.111], folds=[.073,.096,.076];
+    // Successive cross sections continue from the submerged lumbar spine,
+    // across the scapulae, and into the short wedge-shaped amphibian skull.
+    const stations=[[-1.49,-.30,.03,.08],[-1.20,-.21,.29,.18],[-.86,-.14,.44,.26],
+      [-.58,-.03,.54,.30],[-.38,.045,.64,.34],[-.24,.032,.52,.25],[-.15,.06,.32,.21],[-.08,.085,.32,.28],
+      [.00,.157,.41,.36],[.09,.20,.421,.382],[.20,.204,.418,.368],[.32,.206,.395,.334],[.45,.18,.353,.234],
+      [.56,.154,.352,.163],[.625,.137,.302,.140],[.66,.128,.245,.088],[.675,.12,.095,.069],[.679,.12,.004,.007]];
+    const body=[], colors=[];
+    for(let ring=0;ring<=3*(stations.length-1);ring++){
+      const k=Math.min(stations.length-2,Math.floor(ring/3)),t=ring/3-k;
+      const prev=stations[Math.max(0,k-1)],a0=stations[k],a1=stations[k+1],next=stations[Math.min(k+2,stations.length-1)];
+      const z=lerp(a0[0],a1[0],t),span=a1[0]-a0[0];
+      const [cy,w,h]=[1,2,3].map(j=>{
+        const d0=(a1[j]-prev[j])/(a1[0]-prev[0]),d1=(next[j]-a0[j])/(next[0]-a0[0]);
+        return lerp(a0[j],a1[j],t*t*(3-2*t))+span*t*(1-t)*((1-t)*d0-t*d1);
+      });
+      const row=[],color=[];
+      for(let i=0;i<=40;i++){
+        const a=i*TAU/40, sn=Math.sin(a), cs=Math.cos(a), side=Math.abs(sn);
+        const skull=smooth(-.1,.17,z)*(1-smooth(.40,.64,z));
+        const brow=skull*Math.exp(-((side-.72)**2)/.033)*Math.max(0,cs);
+        const groove=Math.exp(-((cs+.11)**2)/.014)*smooth(.19,.48,z);
+        const hump=Math.exp(-((z+.35)**2)/.063)*Math.max(0,cs);
+        const dorsal=Math.max(0,cs), temple=Math.acos(cs);
+        const crown=skull*dorsal*Math.exp(-side*side/.06);
+        const front=smooth(.12,.28,z)*(1-smooth(.52,.63,z));
+        const orbit=front*Math.exp(-((temple-(.66+.34*smooth(.27,.49,z)))**2)/.035);
+        const naris=dorsal*Math.exp(-((z-.558)**2)/.0015-((side-.46)**2)/.019);
+        const x=sn*(w+.047*orbit-.035*groove);
+        const y=cy+h*cs+.088*brow-.064*crown+.046*orbit-.046*naris+hump*.145*side+.018*Math.cos(9*a+2*z)*hump;
+        row.push([x,y,z]);
+        color.push(scale3(hide,.79+.22*cs-.50*groove+.18*brow-.13*crown-.68*naris));
+      }
+      body.push(row);colors.push(color);
+    }
+    b.grid(body,colors,0);
+    for(const side of [-1,1]){
+      // The eye sits behind the brow. Its wet, lidless cornea picks up the sky;
+      // a vertical pupil and a socket rim remain dark even under direct moonlight.
+      const eye=[],tints=[];
+      for(let j=0;j<=6;j++){
+        const r=j/6, row=[],color=[];
+        for(let i=0;i<=20;i++){
+          const a=i*TAU/20, dz=.132*r*Math.cos(a), dy=.057*r*Math.sin(a);
+          row.push([side*(.398-.42*dz-.19*dy+.032*(1-r*r)),.362+dy-.17*dz,.353+dz]);
+          const pupil=Math.hypot(dz/.044,dy/.043);
+          color.push(pupil<1?[.005,.009,.011]:r>.83?[.019,.031,.028]:[.076,.097,.080]);
+        }
+        eye.push(row);tints.push(color);
+      }
+      b.grid(eye,tints,1,side>0);
+      // Folds are open, overlapping shells. The dark cleft remains visible
+      // between the thin raised lip and the following plate when viewed abeam.
+      for(let g=0;g<3;g++){
+        const plate=[],tints=[];
+        for(let j=0;j<=4;j++){
+          const f=j/4,row=[],col=[];
+          for(let i=0;i<=12;i++){
+            const t=i/12, arch=Math.sin(Math.PI*t);
+            row.push([side*(.237+.252*arch+.074*Math.sin(f*2.05)*arch),
+              -.031+.493*t-.026*f, .211-.112*g-.167*arch-.099*f]);
+            col.push(scale3(folds,(f>.95?.20:.89)+.32*arch));
+          }
+          plate.push(row);tints.push(col);
+        }
+        b.grid(plate,tints,3,side<0);
+      }
+      // The wrist rolls rather than lifting the whole arm. The web ends at
+      // the middle knuckles, leaving clear water between four tapered digits.
+      const arm=[side*.43,-.065,-.37],elbow=[side*.79,-.15,-.60],wrist=[side*.94,-.11,-.44];
+      b.cyl(arm,elbow,.145,.096,10,hide,2);
+      b.cyl(elbow,wrist,.099,.067,10,folds,4);
+      const knuckles=[], joints=[];
+      for(const [across,span,reach] of [[-.13,-.34,.087],[-.045,-.13,.297],[.054,.105,.270],[.143,.335,.115]]){
+        const base=[side*(1.02+across),-.085,-.17+.03*Math.abs(across)];
+        const middle=[side*(1.04+lerp(across,span,.52)),-.067,lerp(base[2],reach,.51)];
+        const tip=[side*(1.03+span),-.15,reach-.024];
+        b.cyl(base,middle,.041,.031,7,folds,5);b.cyl(middle,tip,.031,.015,7,folds,5,true);
+        if(knuckles.length){
+          const j=knuckles.length-1;
+          b.tri(wrist,knuckles[j],base,hide,5);
+          b.quad(knuckles[j],joints[j],middle,base,scale3(hide,.72),5);
+        }
+        knuckles.push(base);joints.push(middle);
+      }
+    }
+    this.mesh=b.build();
+    this.skin=program(PREC+`
+      layout(location=0) in vec3 p; layout(location=1) in vec3 n;
+      layout(location=2) in vec3 col; layout(location=3) in float material;
+      uniform mat4 uVP,uModel; uniform vec2 uStroke;uniform vec3 uLiftArm;
+      out vec3 vP,vN,vC,vLocal;flat out float vMat;
+      void main(){
+        vec3 skin=p,normal=n;
+        if(material==2. || material>=4.){
+          float side=sign(p.x),stroke=sin(uStroke.x+1.65*side);
+          float raisedSide=step(.5,side*uLiftArm.z);
+          float elbowLift=raisedSide*uLiftArm.x, handLift=raisedSide*uLiftArm.y;
+          vec3 shoulder=vec3(side*.43,-.065,-.37), elbow=vec3(side*.79,-.15,-.60), wrist=vec3(side*.94,-.11,-.44);
+          vec3 pull=vec3(-side*(.12+.12*stroke),-.15+.035*stroke,.51*stroke);
+          vec3 atElbow=mix(elbow+.54*pull,vec3(side*.79,.145,-.65),elbowLift);
+          vec3 atWrist=mix(wrist+pull,vec3(side*.91,.25+.025*cos(.67*uStroke.x),-.61+.13*sin(.67*uStroke.x)),handLift);
+          if(material<=4.){
+            vec3 root=material==2.?shoulder:elbow, end=material==2.?elbow:wrist;
+            vec3 nowRoot=material==2.?shoulder:atElbow, nowEnd=material==2.?atElbow:atWrist;
+            float t=clamp(dot(p-root,end-root)/dot(end-root,end-root),0.,1.);
+            skin+=mix(nowRoot-root,nowEnd-end,t);
+          }else{
+            vec3 across=normalize(vec3(.24*side,.51,.83));
+            vec3 finger=normalize(vec3(.18*side,.82,-.55)-across*dot(across,vec3(.18*side,.82,-.55)));
+            vec3 palmN=cross(finger,across)*side, d=p-wrist;
+            mat3 roll=mat3(across*side,palmN,finger);
+            skin=atWrist+mix(d,roll*d,handLift);
+            normal=normalize(mix(n,roll*n,handLift));
+          }
+        }else{
+          if(material==3.)skin.x+=sign(p.x)*.030*(.5+.5*sin(uStroke.x*.49))*sin(6.3*p.y);
+          float head=smoothstep(-.26,.02,p.z);
+          float turn=head*uStroke.y,cs=cos(turn),sn=sin(turn);
+          mat2 twist=mat2(cs,-sn,sn,cs);
+          skin.xz=twist*(skin.xz+vec2(0.,.14))-vec2(0.,.14);
+          normal.xz=twist*normal.xz;
+          skin.y+=head*(.104+.08*abs(uStroke.y));
+        }
+        vLocal=p;vP=(uModel*vec4(skin,1.)).xyz;
+        vN=mat3(uModel)*normal;vC=col;vMat=material;
+        gl_Position=uVP*vec4(vP,1.);
+      }`,PREC+`
+      in vec3 vP,vN,vC,vLocal; flat in float vMat;
+      uniform vec3 uEye,uAmb,uMoon,uMoonCol,uSun,uSunCol,uFog,uHorizon;
+      uniform vec2 uSea; uniform float uFogDensity; out vec4 o;
+      void main(){
+        if(uSea.y>.5 && vP.y<uSea.x) discard;
+        vec3 n=normalize(vN),v=normalize(uEye-vP);
+        if(dot(v,n)<0.)n=-n;
+        vec3 p=vLocal;
+        float ripple=sin(39.*p.z+3.*sin(7.*p.y)+9.*abs(p.x))*sin(32.*p.y-13.*p.z);
+        n=normalize(n+vec3(.022*ripple,.009*ripple,-.019*ripple));
+        float wet=pow(1.-max(0.,dot(n,v)),3.);
+        vec3 sky=mix(uHorizon,uAmb,.46+.46*n.y);
+        float openSky=smoothstep(-.40,.86,n.y+.13*n.z);
+        vec3 c=vC*((.021+sky*1.42)*(.27+.73*openSky)+1.57*uMoonCol*max(0.,dot(n,uMoon))+.90*uSunCol*max(0.,dot(n,uSun)));
+        float pigment=sin(9.*p.z-4.3*p.x+1.73*sin(7.*p.y))+sin(13.*p.y+5.1*p.x-1.28*cos(6.*p.z));
+        c*=.91+.050*ripple-.26*smoothstep(.38,1.68,pigment)*smoothstep(.01,.35,p.y);
+        float gloss= vMat==1. ? 42. : 21.;
+        c+=sky*(.026+.54*wet)*(.13+.87*openSky)+(.058+.41*wet)*(uMoonCol*pow(max(0.,dot(n,normalize(v+uMoon))),gloss)
+                                                +uSunCol*pow(max(0.,dot(n,normalize(v+uSun))),gloss));
+        c=mix(uFog,c,exp(-uFogDensity*length(vP-uEye)));
+        o=vec4(c,1.);
+      }`,'reef swimmers');
+    this.wake=program(PREC+OCEAN_UNI+`
+      layout(location=0) in vec2 aGrid;
+      uniform mat4 uVP; uniform vec4 uDirection; uniform vec2 uRest;
+      out vec2 vWake;
+      void main(){
+        vec2 f=uDirection.zw,side=vec2(f.y,-f.x);
+        vec2 plane=side*(aGrid.x*2.75)+f*(aGrid.y*4.7-3.45);
+        vec3 water=nearWavePoint(uRest+plane,0.);
+        vec2 offset=water.xz-uDirection.xy;
+        vWake=vec2(dot(offset,side),dot(offset,f));
+        gl_Position=uVP*vec4(water+vec3(0.,.027,0.),1.);
+      }`,PREC+`
+      in vec2 vWake;uniform vec3 uLight;uniform vec2 uStroke,uPalm;out vec4 o;
+      void main(){
+        float aft=.56-vWake.y;
+        if(aft<0.)discard;
+        float x=abs(vWake.x),side=sign(vWake.x);
+        float width=.030+.040*aft+.65*fwidth(x);
+        float arm=.10+.41*sqrt(aft)+.115*aft;
+        float bend=.054*sin(2.3*aft+uStroke.x+.75*side);
+        float wave=x-arm-bend,crest=exp(-pow(wave/width,2.));
+        float trough=exp(-pow((wave+width*1.65)/width,2.));
+        float broken=.49+.51*smoothstep(-.49,.62,sin(3.2*aft-uStroke.x+.8*side)+.55*sin(8.7*aft+1.5*side));
+        float linger=exp(-.34*aft)*smoothstep(0.,.29,aft)*broken*uStroke.y;
+        vec2 eddy=(vWake-vec2(.94*uPalm.x,-.67))*vec2(1.09,.85);
+        float r=length(eddy),seam=(r-.26-.30*uPalm.y)/max(.035,fwidth(r));
+        float curl=exp(-seam*seam)*uPalm.y*(.20+.80*smoothstep(-.22,.27,-eddy.y))*uStroke.y;
+        float a=linger*(.73*crest+.47*trough)+.28*curl;
+        o=vec4(uLight*(linger*(.51*crest+.013*trough)+.21*curl),min(.90,a));
+      }`,'reef swimmer wakes');
+  },
+  update(){
+    this.heads.length=this.bodies.length=0;
+    this.night=1-smooth(-.115,.035,Sky.sunDir[1]);
+    const cx=Globe.dx(devilReef.x-Waves.originX),cz=devilReef.z-Waves.originZ;
+    if(!this.night || Math.hypot(Cam.pos[0]-cx,Cam.pos[2]-cz)>320) return;
+    const t=S.simT;
+    for(const [rad,offset,speed,phase,size] of this.tracks){
+      const a=offset+t*speed/rad, stroke=t*(1.47+.052*phase)+phase;
+      const x=cx+rad*Math.sin(a),z=cz+rad*Math.cos(a);
+      const heading=a+Math.PI/2*(speed>0?1:-1);
+      const breathPhase=.52*t+phase+.34*Math.sin(.27*t+phase);
+      const breath=.5+.5*Math.sin(breathPhase);
+      const avoid=1-smooth(.42*Boat.ship.length+2,.42*Boat.ship.length+7,Math.hypot(Boat.x-x,Boat.z-z));
+      const surface=this.night*(1-avoid),rest=[0,0],sea=Waves.height(x,z,rest);
+      const y=sea+size*(-.34+.31*smooth(.23,.72,breath)-.57*(1-smooth(.01,.32,breath))-1.1*(1-surface));
+      const yaw=heading+.055*Math.sin(stroke)+.29*Math.sin(.21*t+phase);
+      const toBoat=Math.atan2(Boat.x-x,Boat.z-z);
+      const turn=clamp(angWrap(toBoat-yaw),-.88,.88)*smooth(.34,.90,breath)*(1-smooth(16,49,Math.hypot(Boat.x-x,Boat.z-z)));
+      const model=M4.trs([x,y,z],yaw,.045*Math.cos(stroke)-.075*breath,.11*Math.sin(stroke));
+      for(let j=0;j<12;j++)model[j]*=size;
+      const eye=M4.xform(model,[.34*Math.sin(turn),.575+.08*Math.abs(turn),.34*Math.cos(turn)-.14]);
+      if(eye[1]>sea+.05)this.heads.push(eye);
+      const wake=surface*(.29+.71*smooth(sea-.24,sea+.33,eye[1]));
+      if(wake>.01){
+        const arm=[smooth(.36,.93,Math.cos(breathPhase-1.43)),smooth(.43,.98,Math.cos(breathPhase-2.12)),phase<1||phase>4?1:-1];
+        const reentry=Math.max(0,Math.sin(breathPhase-2.12))*4*arm[1]*(1-arm[1]);
+        this.bodies.push({x,z,rest,sea,model,stroke,turn,arm,reentry,wake,dx:Math.sin(heading),dz:Math.cos(heading)});
+      }
+    }
+  },
+  draw(vp,eye,mirrored){
+    if(!this.bodies.length || !inView(vp,Globe.dx(devilReef.x-Waves.originX),devilReef.z-Waves.originZ,67,5))return;
+    if(!this.mesh)this.build();
+    const p=this.skin;
+    gl.useProgram(p.p);setU(p,'uVP',vp);setU(p,'uEye',eye);setU(p,'uAmb',Sky.ambTop);
+    setU(p,'uHorizon',Sky.hor);setU(p,'uMoon',Sky.moonDir);setU(p,'uMoonCol',Sky.moonCol);
+    setU(p,'uSun',Sky.sunDir);setU(p,'uSunCol',Sky.sunCol);setU(p,'uFog',Sky.fogCol);setU(p,'uFogDensity',Weather.cur.fog);
+    gl.bindVertexArray(this.mesh.vao);
+    for(const animal of this.bodies){
+      setU(p,'uModel',animal.model);setU(p,'uSea',[animal.sea,+mirrored]);setU(p,'uStroke',[animal.stroke,animal.turn]);setU(p,'uLiftArm',animal.arm);
+      gl.drawArrays(gl.TRIANGLES,0,this.mesh.count);
+    }
+    if(mirrored)return;
+    const w=this.wake;gl.useProgram(w.p);Waves.bind(w);setU(w,'uVP',vp);
+    setU(w,'uLight',add3(scale3(Sky.ambTop,1.55),scale3(add3(Sky.hor,Sky.moonCol),.83)));
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+    gl.bindVertexArray(Fish.ringMesh.vao);
+    for(const animal of this.bodies){
+      setU(w,'uDirection',[animal.x,animal.z,animal.dx,animal.dz]);setU(w,'uRest',animal.rest);
+      setU(w,'uStroke',[animal.stroke,animal.wake]);
+      setU(w,'uPalm',[animal.arm[2],animal.reentry]);
+      gl.drawElements(gl.TRIANGLES,Fish.ringMesh.count,gl.UNSIGNED_SHORT,0);
+    }
+    gl.depthMask(true);gl.disable(gl.BLEND);
+  },
 };
 
 /* ---------------- lantern jelly bloom ---------------- */
@@ -14305,6 +14752,8 @@ const voyages = [
   { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72, minFrameAspect:1.4 },
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
+  { id:tabletSite.kind, mythSite:tabletSite, title:'深渊独石 · 潮痕上的浮雕', dx:19, dz:95, weather:'晨间薄雾', hour:6.22, course:114, orbit:27, speed:1.3, view:1, vistaRange:23, vistaEye:2.8, frameX:.25, minFrameAspect:1.45 },
+  { id:devilReef.kind, mythSite:devilReef, title:'魔鬼礁 · 夜航遇泅群', dx:16, dz:73, weather:'微风', hour:5.51, course:85, orbit:-79, speed:.9, view:2, deckEye:[-1.06,1.88,-2.6], pitch:.12, minFrameAspect:.60 },
 ];
 const glacierOutlet=Islands.worldLand.find(I=>I.glacier);
 for (const region of SeaRegions.places) {
@@ -15347,6 +15796,10 @@ const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
+  if (I.kind === 'dagon-tablet') {
+    I.scenery=buildDagonTablet(I,false);
+    if(voyage?.mythSite===I) I.reliefMesh=buildDagonTablet(I,true);
+  }
   if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
@@ -16205,8 +16658,9 @@ const Chart = {
     this.focus = I; this.pan=null;
     byId('rlyeh-depart').hidden = I?.kind !== 'rlyeh';
     const launch = byId('sea-depart');
-    launch.hidden = I?.kind !== 'sea';
-    if (!launch.hidden) launch.href = '?scene=' + encodeURIComponent(I.id);
+    const courseId = I?.kind === 'sea' ? I.id : I && voyages.find(v => v.mythSite === I)?.id;
+    launch.hidden = !courseId;
+    if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
     const water = fishingGrounds[I?.id];
     byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
@@ -17151,11 +17605,13 @@ const UI = {
     const mode = byId('weather-mode');
     const course = byId('scene-course'), depart = byId('scene-sail');
     const seaCourses=document.createElement('optgroup'); seaCourses.label='奇幻海域';
+    const mythCourses=document.createElement('optgroup'); mythCourses.label='海上异闻';
     for (const v of voyages) {
       if (v.region) seaCourses.append(new Option(v.title,v.id));
+      else if(v.mythSite) mythCourses.append(new Option(v.title,v.id));
       else course.add(new Option(v.id+'　'+v.title,v.id));
     }
-    course.append(seaCourses);
+    course.append(mythCourses,seaCourses);
     if (voyage) {
       course.value = voyage.id; depart.target = '_self'; depart.textContent = '切换航线';
     }
@@ -19762,6 +20218,7 @@ function step(dt, presentDt=dt) {
   Cam.update(dt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
   if (!presentDt) return;
+  ReefSwimmers.update();
   ElderGaze.update(presentDt,W);
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
@@ -19955,37 +20412,64 @@ const ElderGaze={
   site:null, samples:[], visible:null, pressure:0, steady:0, dir:[0,0,1],
   focus:[.5,.5], field:[.5,.5,.3,.25], lastField:[.5,.5,.3,.25],
   query:null, pending:null, testedAt:-Infinity, capturedAt:-Infinity, aspect:0,
+  consider(site,presence,points,width,height){
+    if(presence<.018 || presence<=this.pressure) return;
+    const m=Cam.vp, eye=Cam.pos, samples=[];
+    let weight=0, sx=0, sy=0, depth=0, best=0;
+    for(const p of points){
+      const dx=p[0]-eye[0], dz=p[2]-eye[2], y=p[1]-(dx*dx+dz*dz)*7.848e-8;
+      const cw=m[3]*p[0]+m[7]*y+m[11]*p[2]+m[15];
+      if(cw<=0) continue;
+      const u=(m[0]*p[0]+m[4]*y+m[8]*p[2]+m[12])/cw;
+      const v=(m[1]*p[0]+m[5]*y+m[9]*p[2]+m[13])/cw;
+      const notice=1-smooth(.52,1.,Math.max(Math.abs(u),Math.abs(v)));
+      if(notice<=.01) continue;
+      samples.push(p); weight+=notice; sx+=notice*u; sy+=notice*v; depth+=notice*cw;
+      best=Math.max(best,notice);
+    }
+    if(presence*best<=this.pressure) return;
+    this.site=site; this.pressure=presence*best; this.samples=samples;
+    const focal=.5*weight/(depth*Math.tan(Cam.fov*.5));
+    this.field=[.5+.5*sx/weight,.5+.5*sy/weight,
+      clamp(focal*width*RT.h/RT.w,.025,.53),clamp(focal*height,.025,.43)];
+  },
   update(dt,w){
     this.time+=dt;
     const prior=this.site;
     this.site=null; this.pressure=0;
-    const weather=elderWeather(w), m=Cam.vp, eye=Cam.pos, aspect=RT.w/RT.h;
-    if(underway && !TempleView.active && !document.hidden && weather>.005){
+    const weather=elderWeather(w), eye=Cam.pos, aspect=RT.w/RT.h;
+    if(underway && !TempleView.active && !document.hidden){
       for(const site of elderBanks){
+        if(weather<.005) break;
         const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, k=site.scale;
         const dist=Math.hypot(x-eye[0],z-eye[2]);
         const presence=weather*elderRangeFade(k,dist)*(1-.75*smooth(760,2700,dist))
                        *(site.sleeper?1-.32*Sky.fogReach:.90);
         if(presence<.018 || presence<=this.pressure) continue;
-        let weight=0, sx=0, sy=0, depth=0, best=0;
-        const samples=[];
-        for(const [a,b,c] of (site.sleeper ? sleeperFixations : dagonFixations)){
-          const p=[x+k*(site.cos*a+site.sin*c),k*b,z+k*(site.cos*c-site.sin*a)];
-          const y=p[1]-dist*dist*7.848e-8;
-          const cw=m[3]*p[0]+m[7]*y+m[11]*p[2]+m[15];
-          if(cw<=0) continue;
-          const u=(m[0]*p[0]+m[4]*y+m[8]*p[2]+m[12])/cw;
-          const v=(m[1]*p[0]+m[5]*y+m[9]*p[2]+m[13])/cw;
-          const notice=1-smooth(.52,1.,Math.max(Math.abs(u),Math.abs(v)));
-          if(notice<=.01) continue;
-          samples.push(p); weight+=notice; sx+=notice*u; sy+=notice*v; depth+=notice*cw;
-          best=Math.max(best,notice);
+        const probes=site.sleeper ? sleeperFixations : dagonFixations;
+        const points=probes.map(([a,b,c])=>[x+k*(site.cos*a+site.sin*c),k*b,z+k*(site.cos*c-site.sin*a)]);
+        this.consider(site,presence,points,k*(site.sleeper ? .83 : 1.18),k*.51);
+      }
+      const tx=Globe.dx(tabletSite.x-Waves.originX), tz=tabletSite.z-Waves.originZ;
+      const range=Math.hypot(tx-eye[0],tz-eye[2]);
+      if(range<180 && tabletSite.reliefSamples){
+        const points=tabletSite.reliefSamples.map(([x,y,z])=>[tx+x,y,tz+z]);
+        this.consider(tabletSite,.49*(1-smooth(65,180,range)),points,5.6,7.8);
+      }
+      if(ReefSwimmers.heads.length){
+        const points=[];
+        let nearest=95;
+        for(const head of ReefSwimmers.heads){
+          const dx=eye[0]-head[0], dy=eye[1]-head[1], dz=eye[2]-head[2];
+          const dist=Math.hypot(dx,dy,dz);
+          if(dist>=95) continue;
+          nearest=Math.min(nearest,dist);
+          // Probe just in front of the wet brow. The hull, reef and waves still mask it.
+          const bias=.22/Math.max(.5,dist);
+          points.push([head[0]+dx*bias,head[1]+dy*bias+.07,head[2]+dz*bias]);
         }
-        if(presence*best<=this.pressure) continue;
-        this.site=site; this.pressure=presence*best; this.samples=samples;
-        const radius=.5*k*weight/(depth*Math.tan(Cam.fov*.5));
-        this.field=[.5+.5*sx/weight,.5+.5*sy/weight,
-          clamp(radius*(site.sleeper ? .83 : 1.18)/aspect,.04,.53),clamp(radius*.51,.035,.43)];
+        const presence=(.31+.10*smooth(1,4,points.length))*ReefSwimmers.night*(1-smooth(29,95,nearest));
+        this.consider(devilReef,presence,points,2.4,1.2);
       }
     }
     if(this.site && document.querySelector('dialog[open]')) this.site=null;
@@ -20231,7 +20715,11 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
-    if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    if (I.scenery && d<(I.grove?2300:8000)) {
+      let mesh=I.scenery;
+      if(I.kind==='dagon-tablet' && d<900) mesh=tabletSite.reliefMesh ||= buildDagonTablet(tabletSite,true);
+      scenery.push({mesh,p:[lx,0,lz]});
+    }
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
@@ -20245,6 +20733,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   setU(P,'uWet',1);
   if (Fishing.phase !== 'off') FishingVisual.draw(P,mirrored,vp,eye);
   if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
+  if(ReefSwimmers.bodies.length){ReefSwimmers.draw(vp,eye,mirrored);gl.useProgram(P.p);}
   for (const whale of Whales.list) {
     if (whale===omit) continue;
     setU(P,'uWhaleGlow',whale.glow || 0);
@@ -20872,7 +21361,7 @@ PortOffice.init(); Ledger.init();
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
-  voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
+  voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
 // Enter on the western shoulder of the swell, crossing the reef on a reach.
 const approachBearing = sleeperBank.yaw - 12 / 660;
 Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
