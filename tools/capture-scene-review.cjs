@@ -10,6 +10,7 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { detailSheet } = require('./scene-detail-sheet.cjs');
 
 const root = path.resolve(__dirname, '..');
 const targets = path.join(root, 'output', '场景天气-第一批');
@@ -62,6 +63,19 @@ async function checkControls(context, base, record) {
   await ready(free);
   await free.locator('#launch').click();
   const startShip = await free.evaluate(() => GAME.Boat.ship.id);
+  await free.locator('#fleet-open').click();
+  const pearl=free.locator('#fleet-list button[data-ship="black-pearl"]');
+  await pearl.click();
+  assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),'black-pearl');
+  const raised=await free.evaluate(()=>GAME.Boat.area);
+  await free.keyboard.down('s'); await progress(free,2); await free.keyboard.up('s');
+  const reefed=await free.evaluate(()=>GAME.Boat.area); assert.ok(reefed < raised-.01);
+  await free.keyboard.down('w'); await progress(free,2); await free.keyboard.up('w');
+  assert.ok(await free.evaluate(area=>GAME.Boat.area>area+.01,reefed));
+  await free.locator('#fleet-open').click();
+  await free.locator('#fleet-list button[data-ship="'+startShip+'"]').click();
+  assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),startShip);
+  record.push('船坞中切换至第五艘黑珍珠号，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。');
   const controls = await free.evaluate(() => ({mode:GAME.Cam.mode, rudder:GAME.Boat.rudder, heading:GAME.Boat.heading}));
   await free.keyboard.down('a');
   await progress(free, 1.5);
@@ -260,7 +274,7 @@ function reviewHTML(scenes, report) {
   <header>
     <h1>孤帆 · 实机画面对照</h1>
     <p>第一批 20 个航行场景。点击图片可打开原图。实机由 ${escape(report.browser)} 以 ${viewport.width} × ${viewport.height} 横屏渲染。</p>
-    <p><a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a></p>
+    <p><a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a>　<a class="sail" href="细节与质感-前后对照.jpg">放大看细节与质感的前后对照 ↗</a></p>
     <p>游戏源码版本 <code>${escape(report.gitCommit)}</code></p>
     <nav aria-label="选择场景">${nav}</nav>
     <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
@@ -392,13 +406,14 @@ async function main() {
     report.measurement='32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。';
     await overview(browser,scenes,dir,path.join(pending,'实机总览.jpg'));
     await overview(browser,scenes,dir,path.join(pending,'概念与实机总对照.jpg'),true);
+    report.detailComparison=await detailSheet(browser,root,dir,path.join(pending,'细节与质感-前后对照.jpg'),gitCommit);
     await fs.writeFile(path.join(pending,'index.html'),reviewHTML(scenes,report));
     await fs.writeFile(path.join(pending,'validation.json'),JSON.stringify(report,null,2)+'\n');
     const review=await browser.newPage();
     // Bundling uses relative sibling directories. Verify those links after installing the captures.
     await fs.mkdir(path.join(out,'frames'),{recursive:true});
     for(const s of scenes) await fs.rename(path.join(dir,s.id+'.png'),path.join(out,'frames',s.id+'.png'));
-    for(const file of ['index.html','validation.json','实机总览.jpg','概念与实机总对照.jpg']) await fs.rename(path.join(pending,file),path.join(out,file));
+    for(const file of ['index.html','validation.json','实机总览.jpg','概念与实机总对照.jpg','细节与质感-前后对照.jpg']) await fs.rename(path.join(pending,file),path.join(out,file));
     await review.goto(pathToFileURL(path.join(out,'index.html')).href);
     assert.equal(await review.locator('article').count(),20);
     const pairedLink=review.getByRole('link',{name:'查看 20 组概念与实机总对照'});
