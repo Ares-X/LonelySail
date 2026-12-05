@@ -2521,8 +2521,12 @@ void main(){
   float lowSun=(1.-smoothstep(.13,.37,uSunDir.y))*uDaySea.x*(1.-uDaySea.z);
   vec2 sunBearing=uSunDir.xz/max(.001,length(uSunDir.xz));
   float warmBand=smoothstep(.10,.90,dot(R.xz,sunBearing))*exp2(-5.5*abs(R.y-uSunDir.y));
-  vec3 horizonLight=mix(uHorizon,uGlowCol,.23);
-  reflectedSky=mix(reflectedSky,max(reflectedSky,horizonLight*.90),lowSun*warmBand*.80);
+  // Only a small angular neighbourhood of the solar horizon can feed a
+  // golden facet. Preserve gaps in the reflected clouds and islands.
+  float skyFacing=clamp(.5+.5*dot(R.xz,sunBearing),0.,1.);
+  vec3 horizonLight=mix(uHorAnti,uHorizon,pow(skyFacing,1.6));
+  float nearSun=pow(skyFacing,8.)*exp2(-11.*abs(R.y-uSunDir.y));
+  reflectedSky=mix(reflectedSky,max(reflectedSky,horizonLight*.85),lowSun*nearSun*.40);
   vec3 reflectedTrough=uWaterCol*(uAmbTop*.72+.03)+uHorizon*.17;
   reflectedTrough=mix(reflectedTrough,uWaterCol*uAmbTop*.66+uZenith*.025,uGaleSea.y);
   // At grazing angles the sky provides the silver reflection; when an
@@ -2533,6 +2537,20 @@ void main(){
   float crestDepth=smoothstep(-.48,.72,vH/(uWaveH+.08)-.35*dot(swellNormal.xz,uWindDir));
   float litSlope=smoothstep(-.32,.43,dot(N.xz,sunBearing));
   vec3 diffuseSea=uHorizon*vec3(.48,.83,.76)*(.14+.40*crestDepth)*(.76+.57*litSlope);
+  // A sloping wave receives light from a different part of the cloud ceiling
+  // than its neighbour. The wide probe lobe represents diffuse transmission;
+  // direct specular reflection keeps its own, much narrower lobe.
+  float deckLight=max(uGaleSea.x,uDaySea.z*uDaySea.y)*(1.-smoothstep(.63,.92,uSkyFog));
+  vec3 deckRadiance=vec3(0.);
+  if(deckLight>.001){
+    vec3 towardDeck=normalize(vec3(swellNormal.x*.94+uWindDir.x*.13,.34,
+                                    swellNormal.z*.94+uWindDir.y*.13));
+    vec2 uv=vec2(atan(towardDeck.x,towardDeck.z)/6.2831853+.5,
+                 asin(clamp(towardDeck.y,0.,1.))/1.5707963);
+    deckRadiance=textureLod(uSkyReflection,uv,5.2).rgb;
+    vec3 fill=uAmbTop*.36+deckRadiance*.78;
+    diffuseSea=mix(diffuseSea,fill*vec3(.34,.64,.61)*(.21+.58*crestDepth),deckLight*.72);
+  }
   reflectedTrough+=diffuseSea*uGaleSea.x;
   if(evening>.001){
     // Peach and gold lie toward the low sun. Opposing slopes return the
@@ -2603,6 +2621,15 @@ void main(){
   deepBody=mix(deepBody,vec3(dot(deepBody,vec3(.21,.72,.07))),.15+.23*uDaySea.z);
   deepBody*=vec3(.91,.80,.58);
   deepBody+=amb*mix(vec3(.031,.018,.006),vec3(.091,.150,.113),uDaySea.z);
+  if(deckLight>.001){
+    // Longer rays through the trough lose more red; thin raised shoulders
+    // scatter more of the sky back toward the eye.
+    float depth=1.-crestDepth;
+    vec3 filtered=deckRadiance*mix(vec3(.138,.240,.224),vec3(.016,.055,.065),depth);
+    filtered+=uAmbTop*vec3(.040,.112,.100)*smoothstep(.52,.94,crestDepth);
+    float broad=uDaySea.x*uDaySea.z*deckLight;
+    deepBody=mix(deepBody,uWaterCol*amb*.43+filtered,.66*broad);
+  }
   body=mix(body,deepBody,uDaySea.x);
   body+=diffuseSea*uGaleSea.x;
   sss*=mix(1.,.34+.27*uDaySea.z,uDaySea.x);
@@ -2833,7 +2860,7 @@ void main(){
   col+=uHorizon*vec3(.23,.31,.30)*transmitted*resolvedWind*(1.-foam);
   col+=crestScatter*(uDaySea.x*uDaySea.y*(.25+.75*uDaySea.z)+.87*uGaleSea.x)*(1.-foam);
   float warmFaces=warmBand*(.16+.84*openSky)*(.32+.68*exposure);
-  col+=uGlowCol*lowSun*warmFaces*(.18+.62*F)*(1.-cover);
+  col+=uGlowCol*lowSun*warmFaces*(.06+.37*F)*(.30+.70*nearSun)*direct.x*(1.-cover);
   // sun / moon specular (GGX)
   float rough=clamp(.035+uRough+fp*.016+min(dist*.00004,.065),.02,.5);
   // Resolve pin-like reflections on wet short faces. In the distance the
@@ -2843,8 +2870,15 @@ void main(){
                +.045*uDaySea.z+min(fp*.026,.07);
   float sunRough=mix(rough,dayRough,uDaySea.x);
   sunRough=mix(sunRough,.032+min(fp*.027,.055),max(glass*.77,evening*.47));
-  float a2=sunRough*sunRough;
-  vec3 H=normalize(L+V); float NH=clamp(dot(N,H),0.,1.);
+  // Average unresolved normal slopes over the actual pixel instead of clipping
+  // individual bright points as a band of swell recedes into the horizon.
+  vec2 waterSlope=N.xz/max(N.y,.25);
+  vec2 gradientX=clamp(dFdx(waterSlope),vec2(-.35),vec2(.35));
+  vec2 gradientY=clamp(dFdy(waterSlope),vec2(-.35),vec2(.35));
+  float pixelVariance=(dot(gradientX,gradientX)+dot(gradientY,gradientY))*.041667;
+  float a2=sunRough*sunRough+pixelVariance;
+  vec3 H=L+V; H*=inversesqrt(max(1.e-7,dot(H,H)));
+  float NH=clamp(dot(N,H),0.,1.);
   float denom=(1.-NH*NH)+a2*NH*NH;
   float sunlitWind=resolvedWind*smoothstep(0.,.035,L.y);
   if(sunlitWind>.001){
@@ -2864,16 +2898,23 @@ void main(){
   if(uMoonCol.r>0.){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
-    vec3 halfMoon=normalize(V+uMoonDir);
+    vec3 halfMoon=V+uMoonDir; halfMoon*=inversesqrt(max(1.e-7,dot(halfMoon,halfMoon)));
     vec2 shortFacets=texture(uSeaFilm,sheetUV).rg-.5;
     float ripples=smoothstep(.001,.018,uRough)*(1.-uGaleSea.x);
-    vec2 slopeError=N.xz/max(N.y,.15)-shortFacets*(.48*ripples)-halfMoon.xz/max(halfMoon.y,.06);
-    float slope2=dot(slopeError,slopeError);
-    float width=.026+.30*uRough+min(fp*.036,.057);
-    float variance=width*width;
-    float facet=exp(-.5*slope2/variance)/variance;
-    float scatter=variance*4.+.0018;
-    float glints=.88*facet+.12*exp(-.5*slope2/scatter)/scatter;
+    vec2 slopeError=waterSlope-shortFacets*(.48*ripples)-halfMoon.xz/max(halfMoon.y,.06);
+    float width=.028+.27*uRough+min(fp*.021,.047);
+    // Partial derivatives supply the projected pixel ellipse. A row of distant
+    // waves can cover many more metres in depth than across its crest.
+    vec2 ddx=clamp(dFdx(slopeError),vec2(-.45),vec2(.45));
+    vec2 ddy=clamp(dFdy(slopeError),vec2(-.45),vec2(.45));
+    vec2 variance=vec2(width*width)+(ddx*ddx+ddy*ddy)*.083333;
+    float covariance=(ddx.x*ddx.y+ddy.x*ddy.y)*.083333;
+    float det=max(variance.x*variance.y-covariance*covariance,1.e-8);
+    vec2 ellipse=vec2(variance.y*slopeError.x-covariance*slopeError.y,
+                      variance.x*slopeError.y-covariance*slopeError.x);
+    float facet=exp(-.5*dot(slopeError,ellipse)/det)*inversesqrt(det);
+    float scatter=4.*width*width+pixelVariance+.0024;
+    float glints=.82*facet+.18*exp(-.5*dot(slopeError,slopeError)/scatter)/scatter;
     float incidence=clamp(dot(V,halfMoon),0.,1.);
     float fresnel=.021+.979*pow(1.-incidence,5.);
     float reach=smoothstep(-.012,.085,dot(N,uMoonDir))*(1.-cover)*(1.-foam);
@@ -3006,6 +3047,17 @@ void main(){
       col+=light*turn*shreds*(vec3(.003,.09,.42)+beads*vec3(.016,.49,.83));
     }
   }
+  if(uFlash>.001){
+    // The sky probe already contains the bolt and its reflected cloud halo.
+    // Transmitted cloud light enters from the struck bank; wet shoulders and
+    // bubbles catch it before the camera's haze attenuates the water.
+    vec3 strike=vec3(sin(uBolt.x)*.970,.243,cos(uBolt.x)*.970);
+    float lit=smoothstep(-.20,.63,dot(swellNormal,strike));
+    float reflected=pow(max(dot(R,strike),0.),12.)*openSky;
+    float exposed=lit*(.12+.62*crestDepth);
+    float kick=.025+.21*exposed+(.09+.34*lit)*foam+.26*reflected*F*(1.-cover);
+    col+=vec3(.55,.64,.83)*uFlash*kick;
+  }
   // distance haze into horizon
   vec3 hd=normalize(vec3(-V.x,0.,-V.z)+vec3(0.,.012,0.));
   vec3 horizon=skyCol(hd,false,false);
@@ -3013,7 +3065,6 @@ void main(){
   col=mix(col,horizon,hz);
   float fogF=1.-exp(-dist*uFogDen);
   col=mix(col,mix(uFogCol,horizon,uCoastalBank.z),fogF);
-  col+=vec3(.55,.6,.75)*uFlash*.35;
   o=vec4(col,1.);
 }`;
 
