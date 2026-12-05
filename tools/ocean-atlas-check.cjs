@@ -90,6 +90,7 @@ function terrainSurvey({port, rows, columns}) {
 }
 
 async function state(page) {
+  await page.waitForFunction(()=>!!window.GAME);
   return page.evaluate(()=>{
     const {S,Boat,Weather,Sky,SeaRegions}=GAME;
     const gl=document.querySelector('#c').getContext('webgl2');
