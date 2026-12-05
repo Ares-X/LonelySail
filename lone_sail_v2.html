@@ -88,6 +88,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   box-shadow:inset 0 0 38px #865d261c}
 #chart-plot{display:block;width:100%;height:100%;touch-action:manipulation}
 .chart-tools{position:absolute;bottom:16px;right:16px;display:flex;gap:3px}
+.chart-scales{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 18px;border-bottom:1px solid #9a805586}
+.chart-scales .chart-catalog{flex:none;margin:0}.chart-scales button{min-width:61px}
+#chart-position{color:var(--faded);font:600 12px/1.4 var(--sans);text-align:right;font-variant-numeric:tabular-nums}
+#chart-detail #passage-start,#chart-detail #passage-rate{border:1px solid var(--rule);border-radius:2px;background:#efe1bd;color:var(--chart-ink);padding:4px 7px;font:600 12px var(--sans)}
 .chart-control{min-width:35px;min-height:34px;padding:0 8px;font:18px var(--sans)}
 .chart-control:disabled{opacity:.48;cursor:default}
 .chart-aside{display:flex;flex-direction:column;min-width:0;min-height:0;padding:17px 17px 13px;
@@ -310,16 +314,18 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <dialog id="chart" aria-labelledby="chart-title">
   <header class="panel-head">
     <div class="chart-title-block"><svg class="chart-seal" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"><circle cx="24" cy="24" r="22" stroke-width="1.2"/><circle cx="24" cy="24" r="19.5" stroke-dasharray="1 2"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="13" r="2.5"/><path d="M24 16v20m-6-15h12M12 26q2 8 12 10 10-2 12-10m-24 0 .2 6m0-6 5 2m19-2-.2 6m0-6-5 2"/></g></svg>
-      <div><div class="engraved" lang="en">COASTAL CHART</div><h2 id="chart-title">近海航行图</h2></div>
+      <div><div class="engraved" id="chart-edition" lang="en">WORLD CHART</div><h2 id="chart-title">世界航海图</h2></div>
     </div>
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
     <button class="panel-close" aria-label="关闭海图">×</button>
   </header>
+  <div class="chart-scales"><div class="chart-catalog" role="group" aria-label="海图比例"><button id="chart-world" aria-pressed="true">世界</button><button id="chart-local" aria-pressed="false">近海</button></div><span id="chart-position"></span></div>
   <div class="chart-body"><div id="plot-wrap"><canvas id="chart-plot" aria-label="北向上的羊皮纸海图。罗盘青色风针指向来风，本船和航线用朱墨标注。也可在目录中选择航标。"></canvas>
     <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
       <section id="chart-detail" aria-label="领航手记"><h3>领航手记</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
+        <button id="passage-start" type="button" hidden>循标远航</button> <select id="passage-rate" aria-label="远航倍速" hidden></select>
         <p id="chart-note"></p><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
       </section>
     </aside>
@@ -13111,12 +13117,53 @@ const compassPoint = deg => ['北','东北','东','东南','南','西南','西',
 const distanceText = m => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(1) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
-function courseTo(I) {
-  const dx = I.x - Weather.absX(), dz = I.z - Weather.absZ();
-  const distance = Math.hypot(dx, dz), radius = I.kind === 'sea' ? I.R : 0;
-  const offset = distance ? Math.min(radius / distance, 1) : 0;
-  return {range: Math.max(0, distance - radius), bearing: bearingDeg(Math.atan2(-dx, dz)),
-    inside: I.kind === 'sea' && distance <= radius, x: I.x - dx*offset, z: I.z - dz*offset};
+// Store the very same boundary the climate model samples, in metres from the
+// area's centre. The map and its approach choices share this contour.
+const chartedRims = new WeakMap();
+function seaRim(I) {
+  if (!chartedRims.has(I)) {
+    const outline = Array.from({length:96}, (_, i) => {
+      const point = SeaRegions.rim(I, TAU*i/96);
+      return {x:Globe.dx(point.x-I.x), z:point.z-I.z};
+    });
+    chartedRims.set(I,outline);
+  }
+  return chartedRims.get(I);
+}
+function chartLeg(x,z,toX,toZ) {
+  const dx=Globe.dx(toX-x), dz=toZ-z;
+  return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
+}
+function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
+  const centre=chartLeg(x,z,I.x,I.z);
+  if (I.kind !== 'sea') return {...centre,inside:false};
+  const inside=SeaRegions.metric(I,x,z)<=I.R;
+  if (inside) return {x,z,range:0,bearing:centre.bearing,inside:true};
+  const rim=seaRim(I), bx=x-centre.x, bz=z-I.z;
+  let nearX=0,nearZ=0,min=Infinity;
+  for (let i=0;i<rim.length;i++) {
+    const a=rim[i], b=rim[(i+1)%rim.length], dx=b.x-a.x,dz=b.z-a.z;
+    const t=clamp(((bx-a.x)*dx+(bz-a.z)*dz)/(dx*dx+dz*dz),0,1);
+    const px=a.x+t*dx,pz=a.z+t*dz,dist=(px-bx)**2+(pz-bz)**2;
+    if (dist<min) { min=dist; nearX=px; nearZ=pz; }
+  }
+  return {...chartLeg(x,z,centre.x+nearX,I.z+nearZ),inside:false};
+}
+function chartApproaches(I,nav,x,z) {
+  if (I === templeSite) return [nav];
+  const centreX=Globe.xNear(I.x,x);
+  if (I.kind==='sea') {
+    // A few metres inside the limit gives a drifting boat room to enter.
+    const inset=1-Math.min(.04,30/I.R);
+    return [nav,...seaRim(I).filter((_,i)=>i%8===0).map(p=>({x:centreX+p.x,z:I.z+p.z}))]
+      .map(p=>chartLeg(x,z,centreX+Globe.dx(p.x-centreX)*inset,I.z+(p.z-I.z)*inset))
+      .sort((a,b)=>a.range-b.range);
+  }
+  const angle=Math.atan2(z-I.z,x-centreX);
+  return Array.from({length:12},(_,i)=>{
+    const a=angle+i*TAU/12, r=I.R*islShapeJ(I,a)+85;
+    return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
+  }).sort((a,b)=>a.range-b.range);
 }
 // A submerged chart mark has no shoreline or collision surface.
 const templeSite = {
@@ -13207,18 +13254,15 @@ function paperGrain() {
 
 const Chart = {
   places: [...SeaRegions.places, ...Islands.landmarks, templeSite],
-  seaInk: {'cloud-mirror':'#56796b', 'rose-swell':'#a26a4b', 'star-tide':'#726b81', 'flying-fish':'#557c79'},
+  seaInk: {'cloud-mirror':'#4c796d','rose-swell':'#a66648','star-tide':'#68658c','flying-fish':'#447f8a',
+    'lantern-gyre':'#9c7939','squall-passage':'#52637c','verdant-atoll':'#578453','polar-drift':'#597e99'},
   firstTack: null,
-  target: null, focus: null, waters: true, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), relief: new Map(),
+  target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), relief: new Map(),
   init() {
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.plates = byId('sea-plates');
     this.plates.addEventListener('load',() => this.draw(),{once:true});
-    const seas = SeaRegions.places;
-    const west = Math.max(DEPARTURE.x, ...seas.map(I => I.x+I.R)), east = Math.min(DEPARTURE.x, ...seas.map(I => I.x-I.R));
-    const north = Math.max(DEPARTURE.z, ...seas.map(I => I.z+I.R)), south = Math.min(DEPARTURE.z, ...seas.map(I => I.z-I.R));
-    this.extent = {x: (west+east)/2, z: (north+south)/2, width: west-east, height: north-south};
     for (const I of Islands.landmarks) this.relief.set(I.id, chartRelief(I));
     for (const I of this.places) {
       const button = document.createElement('button');
@@ -13232,11 +13276,13 @@ const Chart = {
       byId('places').appendChild(button);
       this.rows.set(I.id, button);
     }
-    byId('chart-in').onclick = () => { this.zoom = Math.min(3, this.zoom + 1); this.draw(); };
-    byId('chart-out').onclick = () => { this.zoom = Math.max(-3, this.zoom - 1); this.draw(); };
-    byId('chart-center').onclick = () => { this.focus = Boat; this.zoom = 0; this.draw(); };
-    byId('chart-waters').onclick = () => this.catalog(true);
-    byId('chart-coasts').onclick = () => this.catalog(false);
+    byId('chart-in').onclick = () => { this.zoom = Math.min(3, this.zoom+1); this.draw(); };
+    byId('chart-out').onclick = () => { this.zoom = Math.max(this.world ? 0 : -3,this.zoom-1); this.draw(); };
+    byId('chart-center').onclick = () => this.setScale(false,Boat);
+    byId('chart-world').onclick = () => this.setScale(true);
+    byId('chart-local').onclick = () => this.setScale(false,Boat);
+    byId('chart-waters').onclick = () => { this.catalog(true); this.setScale(true); };
+    byId('chart-coasts').onclick = () => { this.catalog(false); this.setScale(false); };
     byId('clear-target').onclick = () => this.select(null);
     for (const side of ['port','starboard']) {
       byId('tack-' + side).onclick = () => {
@@ -13247,14 +13293,21 @@ const Chart = {
     this.plot.onclick = e => {
       const rect = this.plot.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
       const h = this.hits.find(hit => (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) || Math.hypot(x - hit.x, y - hit.y) <= hit.r);
-      let picked = h, closest = 1;
-      if (!picked) for (const area of this.areas) {
-        const fraction = Math.hypot(x-area.x,y-area.y) / area.r;
-        if (fraction <= closest) { closest = fraction; picked = area; }
-      }
-      if (picked) this.select(picked.I);
+      if (h) { this.select(h.I); return; }
+      const v=this.view;
+      if (!v || x<v.l || x>v.r || y<v.t || y>v.b) return;
+      const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,v.cz-(y-v.h/2)/v.scale);
+      if (area) this.select(area);
     };
     new ResizeObserver(() => { if (byId('chart').open) this.draw(); }).observe(this.plot);
+  },
+  setScale(world,focus=null) {
+    this.world=world; this.focus=focus; this.zoom=0;
+    byId('chart-title').textContent=world ? '世界航海图' : '近海航行图';
+    byId('chart-edition').textContent=world ? 'WORLD CHART' : 'COASTAL CHART';
+    byId('chart-world').setAttribute('aria-pressed',String(world));
+    byId('chart-local').setAttribute('aria-pressed',String(!world));
+    this.draw();
   },
   catalog(waters) {
     this.waters = waters; this.focus = null; this.zoom = 0;
@@ -13267,7 +13320,7 @@ const Chart = {
     if (this.target !== I) {
       this.zoom = 0;
       Snd.markChart(!I);
-      this.firstTack = null;
+      this.passage=null; this.tacking=null; this.firstTack = null;
     }
     this.target = I;
     if (I && (I.kind === 'sea') !== this.waters) this.catalog(I.kind === 'sea');
@@ -13287,58 +13340,72 @@ const Chart = {
     }
   },
   pilotage() {
-    const I = this.target, nav = I && courseTo(I);
-    const [wx,wz] = Boat.tw, windSpeed = Math.hypot(wx,wz);
-    // True wind is air velocity, east is -X, and the compass names its source.
-    const wind = Math.atan2(wx,-wz), windFrom = windSpeed >= .6 ? bearingDeg(wind) : null;
-    const heading = bearingDeg(-Boat.heading);
-    const p = {mode:'free', nav, heading, windFrom, windSpeed, aim:null, turn:null, end:nav, tack:null};
+    const I=this.target, x=Weather.absX(), z=Weather.absZ();
+    const nav=I && courseTo(I,x,z), [wx,wz]=Boat.tw, windSpeed=Math.hypot(wx,wz);
+    const wind=Math.atan2(wx,-wz), windFrom=windSpeed>=.6 ? bearingDeg(wind) : null;
+    const heading=bearingDeg(-Boat.heading);
+    const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.inside || (I === templeSite ? TempleView.near : I.kind !== 'sea' && nav.range < islandSightRange(I))) {
-      this.firstTack = null;
-      p.mode = 'arrived';
-      return p;
+    if (nav.inside || (I===templeSite ? TempleView.near : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+      this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
-    if (windFrom === null) {
-      p.mode = 'calm';
-      return p;
+    let plan=this.passage;
+    const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
+    if (plan && moved>65) {
+      const next=plan.points[0];
+      if (!next || !Globe.clearLeg(x,z,next.x,next.z)) plan=null;
+      else { plan.x=x;plan.z=z; }
     }
-    // Leave some room for the apparent wind to draw ahead as the boat accelerates.
-    const closeHauled = noGoAngle(Boat.ship) + .22;
-    const offset = angWrap(nav.bearing * radiansPerDegree - wind);
-    // Use a small angular margin when entering a tack so a shifting gust
-    // cannot flip the helmsman's instruction on every frame near the layline.
-    const limit = closeHauled - (this.firstTack ? .015 : .085);
-    if (Math.abs(offset) >= limit) {
-      this.firstTack = null;
-      p.mode = 'direct'; p.aim = nav.bearing;
-      return p;
-    }
-    if (!this.firstTack) this.firstTack = angWrap(heading * radiansPerDegree - wind) >= 0 ? 'port' : 'starboard';
-    const side = this.firstTack === 'port' ? 1 : -1;
-    const first = wind + side * closeHauled;
-    const x = Weather.absX(), z = Weather.absZ();
-    const radius = I.kind === 'sea' ? I.R : 0, distance = nav.range + radius;
-    p.mode = 'tack'; p.tack = this.firstTack; p.aim = bearingDeg(first);
-    p.port = bearingDeg(wind + closeHauled); p.starboard = bearingDeg(wind - closeHauled);
-    if (radius) {
-      // The first leg can enter a wide sea without ever crossing its centreline.
-      const offCourse = offset - side * closeHauled;
-      const along = distance * Math.cos(offCourse), cross = distance * Math.sin(offCourse);
-      if (along > 0 && Math.abs(cross) <= radius) {
-        const entry = along - Math.sqrt(radius * radius - cross * cross);
-        p.end = {x:x - entry * Math.sin(first), z:z + entry * Math.cos(first)};
-        return p;
+    if (!plan) {
+      let points=[];
+      for (const goal of chartApproaches(I,nav,x,z)) {
+        if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
+        const path=Globe.passage(x,z,goal.x,goal.z);
+        if (path?.length) { points=path.slice(); break; }
       }
-      const second = wind - side * closeHauled;
-      p.end = {x:I.x + radius * Math.sin(second), z:I.z - radius * Math.cos(second)};
+      plan=this.passage={x,z,points};this.tacking=null;
     }
-    // Resolve the target displacement along the two close-hauled courses.
-    // Both make the same progress upwind, with opposing crosswind components.
-    const total = distance * Math.cos(offset) / Math.cos(closeHauled);
-    const across = distance * Math.sin(offset) / Math.sin(closeHauled);
-    const leg = (total + side * across) / 2;
-    p.turn = {x:x - leg * Math.sin(first), z:z + leg * Math.cos(first), range:leg};
+    const points=plan.points;
+    if (!points.length) { p.mode='blocked'; return p; }
+    if (points.length>1 && chartLeg(x,z,points[0].x,points[0].z).range<80 &&
+        Globe.clearLeg(x,z,points[1].x,points[1].z)) { points.shift();this.tacking=null; }
+    const next=points[0], leg=chartLeg(x,z,next.x,next.z);
+    p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
+    for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
+    if (windFrom===null) { p.mode='calm';return p; }
+    const angle=noGoAngle(Boat.ship)+.22, offset=angWrap(leg.bearing*radiansPerDegree-wind);
+    if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
+      this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
+    }
+    // Each close-hauled leg must clear the same land and shoals as the voyage.
+    // In a narrow passage, take a shorter pair of tacks along its safe axis.
+    let tacks=this.tacking;
+    if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
+        Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
+      tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+      for (const key of ['port','starboard']) {
+        const side=key==='port'?1:-1, first=wind+side*angle;
+        const total=leg.range*Math.cos(offset)/Math.cos(angle);
+        const across=leg.range*Math.sin(offset)/Math.sin(angle);
+        for (let part=1;part>.007;part*=.5) {
+          const length=(total+side*across)*part*.5;
+          if (length<9) break;
+          const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
+          const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
+          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z)) {
+            tacks[key]={turn,end,short:part<1};break;
+          }
+        }
+      }
+    }
+    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
+    const back=preferred==='port'?'starboard':'port';
+    const key=tacks[preferred]?preferred:back, choice=tacks[key];
+    if (!choice) { p.mode='blocked';return p; }
+    this.firstTack=key;p.mode='tack';p.tack=key;
+    p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
+    p.options=tacks;p.aim=p[key];p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;
+    if (choice.short) p.points=[choice.end,...points];
     return p;
   },
   updateRoute(p = this.pilotage()) {
@@ -13362,6 +13429,8 @@ const Chart = {
       if (p.mode === 'arrived') {
         route = p.nav.inside ? '已进入海域' : '已抵近 · ' + distanceText(p.nav.range);
         note = p.nav.inside ? '已越过虚线，进入' + I.name + '。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+      } else if (p.mode === 'blocked') {
+        route='航道受阻'; note='当前船位没有可安全通过的航路。先驶向开阔水面，或另选航标。';
       } else if (p.mode === 'tack') {
         const tack = p.tack === 'port' ? '左舷' : '右舷';
         route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
@@ -13376,6 +13445,9 @@ const Chart = {
         route += '　' + steer;
         note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
       }
+      if (p.points.length>1 && p.mode!=='blocked') {
+        route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
+      }
       el.lastElementChild.textContent = I.name + '　' + route;
     }
     if (byId('chart').open) {
@@ -13386,6 +13458,7 @@ const Chart = {
       byId('tack-options').hidden = p.mode !== 'tack';
       if (p.mode === 'tack') for (const side of ['port','starboard']) {
         const btn = byId('tack-' + side);
+        btn.disabled=!p.options[side];
         btn.textContent = (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]);
         btn.setAttribute('aria-pressed', String(p.tack === side));
       }
