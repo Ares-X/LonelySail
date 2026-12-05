@@ -67,7 +67,7 @@ async function cast(page, method) {
     await page.locator(offset > 0 ? '#fish-left' : '#fish-right').click();
   }
   await page.keyboard.press('Space');
-  assert.equal(await phase(page), 'cast');
+  await page.waitForFunction(() => Fishing.phase === 'cast');
   assert.equal(await advance(page, 4, 'cast'), method === 'float' ? 'wait' : 'retrieve');
   const carried = await page.evaluate(() => Math.hypot(Fishing.target.x - Fishing.castFrom.x, Fishing.target.z - Fishing.castFrom.z));
   assert.ok(Math.abs(carried - range) < .02, '钩饵落在选定的抛距');
@@ -199,7 +199,7 @@ async function main() {
     await mobile.goto(game.href + '?test');
     await mobile.locator('#launch').tap(); await mobile.locator('#fish-open').tap();
     await mobile.locator('#fish-action').tap();
-    assert.equal(await phase(mobile), 'cast');
+    await mobile.waitForFunction(() => Fishing.phase === 'cast');
     assert.equal(await advance(mobile, 4, 'cast'), 'wait');
     await findBite(mobile, 'float');
     await mobile.locator('#fish-action').tap();
@@ -210,4 +210,5 @@ async function main() {
   } finally { await browser.close(); }
 }
 
-main().catch(e => { console.error(e); process.exitCode = 1; });
+module.exports = {cast, findBite, land};
+if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
