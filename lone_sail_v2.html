@@ -15716,6 +15716,13 @@ const PassagePilot = {
       return;
     }
     if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先返回水面航行');return;}
+    // The harbour pilot casts off facing the marked fairway. This also permits
+    // a return departure when the inbound vessel stopped facing the pier.
+    const berth=PortOffice.atPort();
+    if (berth && Chart.target.kind==='harbour' && berth!==Chart.target) {
+      Boat.heading=-p.aim*radiansPerDegree;
+      Boat.u=1; Boat.v=0; Boat.yawRate=0; Boat.rudder=0;
+    }
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
@@ -19498,7 +19505,15 @@ const PortOffice = {
         row('接回在途货物','上次船位在 '+bearingText(back.bearing)+' · '+distanceText(back.range)+'。靠近 40 米可接续，也可撤单回始发港重接。',
           '接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40);
       }
-      row('收货泊位',dest.description,'标往收货港',()=>this.mark(dest));
+      if (live && port===from) {
+        row('港口领航','沿标自动行驶，也可收起港务，亲自掌舵。','循标出港',()=>{
+          this.mark(dest);
+          if (!['direct','tack'].includes(Chart.pilotage().mode)) {
+            this.status.textContent='当前风况或水深不适合自动引航，请手动掌舵。'; return;
+          }
+          this.panel.close(); PassagePilot.start();
+        });
+      } else row('收货泊位',dest.description,'标往收货港',()=>this.mark(dest));
       row('撤回运单','本票运费将作废。','撤单',()=>this.run(()=>Freight.cancel(cargo.id),'运单已撤回'));
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port);
