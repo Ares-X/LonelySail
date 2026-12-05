@@ -238,14 +238,19 @@ async function checkControls(context, base, record) {
   for (const [index,[id]] of waters.entries()) {
     await scene.goto(base + '?test&scene=' + id);
     await ready(scene);
+    const start=await scene.evaluate(()=>[Weather.absX(),Weather.absZ()]);
     await progress(scene, 1);
-    const local = await scene.evaluate(() => ({
+    const local = await scene.evaluate(([x,z]) => ({
       weights:Array.from(SeaRegions.weights), weather:GAME.Weather.ovr,
-      speed:GAME.Boat.u, error:document.querySelector('#c').getContext('webgl2').getError()
-    }));
+      travel:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z), ground:Boat.ground,
+      error:document.querySelector('#c').getContext('webgl2').getError()
+    }),start);
     assert.equal(local.weights[index], 1);
     assert.equal(local.weather, -1);
-    assert.ok(local.speed > 0);
+    // An ocean launch must make way in navigable water. A breaking sea can
+    // carry the hull astern even as its position changes by several metres.
+    assert.ok(local.travel>.1,id+' 启航后船位未移动');
+    assert.equal(local.ground,0,id+' 启航时搁浅');
     assert.equal(local.error, 0);
   }
   record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
