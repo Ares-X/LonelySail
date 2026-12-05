@@ -164,7 +164,7 @@ async function checkControls(context, base, record) {
   // changing the first leg must move the compass bug without moving the hull.
   await free.locator('#chart-coasts').click();
   const islands=await free.evaluate(async()=>{
-    await Promise.all([Chart.worldPlate.decode(),Chart.paintings.decode(),Chart.water.decode()]);
+    await Promise.all([Chart.worldPlate.decode(),Chart.paintings.decode(),Chart.paper.decode()]);
     Chart.draw();
     return Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
   });
