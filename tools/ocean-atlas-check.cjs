@@ -127,7 +127,8 @@ async function midnightAndNoon(page) {
 
 async function captureSea(page,id,stage) {
   await page.goto(game+'?test&scene='+id);
-  const total=id==='flying-fish'?20:120;
+  // The whale clears the surface at 8.5 s; the boat crests a wave in the strait at 7.2 s.
+  const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':432})[id] || 120;
   const jpeg=await page.evaluate(total=>{
     for(let i=0;i<20;i++) GAME.step(1/60);
     GAME.render();
@@ -145,7 +146,7 @@ async function captureSea(page,id,stage) {
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
   assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
   assert.ok(cycle.noon.sim>cycle.midnight.sim && cycle.midnight.sim>snapshot.sim);
-  return {id,stepsAfterEntry:total,sha256:hash(await fs.readFile(target)),snapshot,cycle};
+  return {id,stepsAfterEntry:total,secondsAfterEntry:total/60,sha256:hash(await fs.readFile(target)),snapshot,cycle};
 }
 
 // Sail out of the ordinary harbor, passing north of the lighthouse before making
