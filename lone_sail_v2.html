@@ -465,30 +465,53 @@ vec4 cloudLayer(vec3 d){
   float moonFacing=clamp(.5+.5*dot(d,uMoonDir),0.,1.);
   vec3 light=uSunCol+uMoonCol*(.14+.78*moonFacing*moonFacing*moonFacing), scatter=vec3(0.);
   float transmission=1.;
-  float thickness=mix(105.,440.,smoothstep(.07,.42,d.y));
+  float clearDay=smoothstep(-.15,.10,uSunDir.y)*(1.-uSquall.x)*(1.-uStratus);
+  float thickness=mix(mix(105.,440.,smoothstep(.07,.42,d.y)),mix(205.,585.,smoothstep(.09,.50,d.y)),clearDay);
+  // Intersect a gently curving cloud base at the horizon. Its finite path
+  // keeps the distant billows from separating into horizontal sampling bands.
+  float slope=sqrt(d.y*d.y+2.*uCloudBase/145000.);
+  float baseRange=2.*uCloudBase/(slope+d.y);
   for(int i=0;i<10;i++){
     float h=(float(i)+.5)*.1;
-    vec2 P=ray*(uCloudBase+h*thickness), weather=wmap(P);
+    vec2 P=mix(ray*(uCloudBase+h*thickness),d.xz*(baseRange+h*thickness/slope),clearDay);
+    vec2 weather=wmap(P);
     float deck=smoothstep(.54,.93,weather.r);
     float wet=smoothstep(.18,.92,weather.g);
     // One advected density field grows from isolated cumulus into a low continuous deck.
     vec3 cell=vec3((P+uCloudOrigin)/1024.-uCloudOff,h*.94+3.)/32.;
-    float daytime=smoothstep(.14,.46,uSunDir.y);
-    cell.z+=h*.025*daytime;
-    vec4 curls=texture(uCloudNoise,cell.yzx*18.+.45);
-    float fringe=texture(uCloudNoise,cell.zxy*52.+curls.abg*.07).b;
-    float shape=cloudShape(cell)+daytime*(.21*(curls.b-.51)+.10*(fringe-.50));
+    float daylight=clearDay*(1.-wet);
+    vec4 curls=texture(uCloudNoise,cell.yzx*25.+.45);
+    vec4 fray=texture(uCloudNoise,cell.zxy*94.+curls.abg*.12);
+    // Curl the edge of each cumulus into lobes; the moist updraft fills the
+    // core while smaller eddies entrain clear air around its rim.
+    vec3 billowCell=cell+(curls.gab-.5)*(.018*daylight);
+    float envelope=cloudShape(billowCell);
+    float lobes=.35*(curls.b-.50)+.17*(fray.b-.49)+.035*(fray.r-.5);
+    float shape=envelope+daylight*lobes;
     float profile=abs(h-.44)*1.9;
     float threshold=mix(.68,.32,weather.r)+.12*profile*profile;
+    threshold+=daylight*(1.-deck)*(.047+.085*smoothstep(.48,.86,h));
     float depth=(max(shape-threshold,0.)+deck*(.035+.07*wet)*(1.-h))*mix(3.3,5.2,wet);
-    float opacity=1.-exp(-depth/max(d.y+.12,.19));
-    float blocker=max(cloudShape(cell+lightDir.xzy*.47/32.)-threshold,0.);
+    float opacity=1.-exp(-depth*(1.+.50*daylight)/max(d.y+.12,.19));
+    vec3 towardSun=lightDir.xzy*mix(.47,.87,daylight)/32.;
+    float sunProbe=cloudShape(billowCell+towardSun);
+    float blocker=max(sunProbe-threshold,0.);
     float lighting=exp(-7.*blocker-1.3*depth);
     float underside=clamp(.65+(shape-.5)*1.75, .29,1.);
     vec3 base=mix(uZenith*.56+uAmbTop*.08,uAmbTop*.69,h);
     base*=mix(1.,mix(.24,.74,underside),deck)*mix(1.,.65,wet);
     vec3 lit=base+light*(.31+.16*facing)*lighting*(1.-.71*wet);
-    lit*=1.+daytime*(.26*(curls.b-.5)+.14*(fringe-.5));
+    if(daylight>.001){
+      // Side lighting resolves rounded sunward tufts over the cooler core.
+      float rim=clamp((shape-threshold)*5.,0.,1.);
+      float relief=clamp(.45+3.9*(envelope-sunProbe),0.,1.);
+      float transmissionSun=exp(-11.*blocker-1.65*depth)*(.34+.87*relief);
+      float sunwardLobe=texture(uCloudNoise,(cell+towardSun*.18).yzx*25.+.45).b;
+      float tuft=clamp(.82+5.2*(curls.b-sunwardLobe)+2.7*(fray.b-.47),.16,1.75);
+      vec3 shade=mix(uZenith*.43+uAmbTop*.17,uAmbTop*.82,smoothstep(.16,.85,h));
+      vec3 direct=light*(.56+.12*facing)*transmissionSun*tuft;
+      lit=mix(lit,shade+direct*(1.-.28*rim), daylight*(1.-deck));
+    }
     lit+=uGlowCol*facing*lighting*.37*(1.-.78*wet);
     scatter+=transmission*opacity*lit;
     transmission*=1.-opacity;
@@ -3846,6 +3869,24 @@ const Sky = {
     // Reserve the deep local shelf for the actual fog bank at the offshore ruins.
     const marineLayer=smooth(.38,.91,W.fogA)*(1-smooth(.08,.43,W.storm));
     this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange));
+    // Long optical paths separate the cool upper sky from the warm marine
+    // horizon. Evening aerosol carries more red light into the antisolar sky.
+    const dawn=hour<12;
+    const twilight=smooth(-.14,-.025,s)*(1-smooth(.11,.42,s))*
+      (1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
+    if (twilight>0) {
+      const height=smooth(-.09,.18,s);
+      const upper=dawn ? mix3([.072,.083,.165],[.202,.290,.469],height) :
+        mix3([.196,.113,.141],[.508,.262,.252],height);
+      const lower=dawn ? mix3([.276,.169,.192],[.466,.326,.309],height) :
+        mix3([.460,.204,.152],[.798,.348,.241],height);
+      zen=mix3(zen,upper,twilight*.96); hor=mix3(hor,lower,twilight*.94);
+      glow=mix3(glow,dawn ? [.74,.23,.113] : [.96,.265,.104],twilight*.91);
+      sun=mix3(sun,dawn ? [1.,.52,.36] : [1.,.45,.28],twilight*.68);
+      sunI*=1-twilight*(dawn ? .62 : .55);
+    }
+    const clearHighSun=smooth(.27,.65,s)*(1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
+    zen=mix3(zen,[zen[0]*.84,zen[1]*.80,zen[2]*.92],clearHighSun);
     const grey = (c, d) => {
       const lum = c[0] * .30 + c[1] * .55 + c[2] * .15;
       return scale3([.84, .95, 1.07], lum * (1 - .56 * d));
@@ -3888,6 +3929,10 @@ const Sky = {
     const lum = hor[0] * 0.3 + hor[1] * 0.55 + hor[2] * 0.15;
     const cool = s > -0.06 ? [lum * 0.78 + zen[0] * 0.6, lum * 0.62 + zen[1] * 0.6, lum * 0.82 + zen[2] * 0.8] : [lum * 0.55 + zen[0], lum * 0.55 + zen[1], lum * 0.7 + zen[2]];
     this.horAnti = mix3(hor, cool, low);
+    if (twilight>0) {
+      const anti=mix3(zen,hor,dawn ? .33 : .52);
+      this.horAnti=mix3(this.horAnti,anti,twilight*.87);
+    }
     this.zen = zen; this.hor = hor; this.glow = glow;
     this.stars = this.night * transmission * (1 - W.skyFog) * (1-.92*mvis);
     // fog colour: horizon with a bit of grey
