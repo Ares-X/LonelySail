@@ -1279,7 +1279,10 @@ void shadeTrack(SternTrack h,float halfBeam,float L,float eddy,float grains,floa
   float dye=exp(-r*r)*emission*pace*exp2(-t*.153);
   float fringe=exp(-3.*pow(abs(r)-.83-.22*sin(shedding),2.));
   float pocket=smoothstep(.16,.82,grains+.24*sin(shedding+2.7*r)+.29*(cells-.5));
-  float bubbles=(.08+.55*cells+.37*grains)*(.48+.52*fringe)*mix(.22,1.17,pocket);
+  // In a young wake the air is still mixed below the surface. As the jet
+  // widens the froth drains into bright cell walls enclosing patches of water.
+  float web=smoothstep(.18,.67,cells);
+  float bubbles=(.075+.30*grains+.77*web)*(.46+.54*fringe)*mix(.22,1.24,pocket);
   float jetFoam=dye*bubbles*(.74+.28*pace);
   float aperture=mix(.34,.245,smoothstep(.28,.77,froude));
   float wing=abs(across)-.59*halfBeam-aperture*travel;
@@ -1327,6 +1330,7 @@ void main(){
   vec2 bd=vWorld.xz-uBoatPos.xz, wakeSlope=vec2(0.);
   float halfBeam=1.12*uHullSize.x, hullLength=7.*uHullSize.z;
   float wake=0., wakeC=0., wakeFoam=0.;
+  vec2 waterDx=dFdx(vWorld.xz), waterDy=dFdy(vWorld.xz);
   float ft=foamTex(xz,fp);
   if(uTrailN>1. && all(greaterThan(vWorld.xz,uTrailBounds.xy)) && all(lessThan(vWorld.xz,uTrailBounds.zw))) {
     SternTrack portTrack=SternTrack(vec2(0.),vec2(0.,-1.),1e9,0.,0.,0.,0.);
@@ -1347,10 +1351,12 @@ void main(){
     }
     vec2 water=vWorld.xz;
     float eddy=pnoise(water*.25+vec2(uWorldT*.016,4.3),vec2(64.));
-    float lod=max(0.,log2(fp*.5*float(textureSize(uSeaFilm,0).x)));
-    vec4 film=textureLod(uSeaFilm,water*.5+vec2(eddy*.20,uWorldT*.013),lod);
+    vec2 drainage=uWindDir*((eddy-.5)*.61+(ft-.5)*.39);
+    vec2 foamUV=(water+drainage+vec2(eddy*.29,uWorldT*.048))*.375;
+    vec4 film=textureGrad(uSeaFilm,foamUV,waterDx*.375,waterDy*.375);
     float grains=smoothstep(.29,.75,ft+.46*(eddy-.5)+.30*(film.a-.5));
-    float cells=clamp(.78*film.b+.38*film.a,0.,1.);
+    vec4 brokenFilm=textureGrad(uSeaFilm,foamUV*2.+film.rg*.08+vec2(.49,.12),waterDx*.75,waterDy*.75);
+    float cells=clamp(film.b*(.35+.9*brokenFilm.a)+.48*brokenFilm.b*film.a+.16*film.a,0.,1.);
     shadeTrack(portTrack,halfBeam,hullLength,eddy,grains,cells,fp,wakeSlope,wake,wakeC,wakeFoam);
     if(twin)shadeTrack(starTrack,halfBeam,hullLength,eddy,grains,cells,fp,wakeSlope,wake,wakeC,wakeFoam);
   }
@@ -1416,7 +1422,13 @@ void main(){
     vec2 wrinkle=wavelet.rg-.5;
     float shortWeight=.50+.37*lane+.13*min(1.,wake+wakeC);
     N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
-    N.xz-=wrinkle*(.075+uDaySea.y*(.07+.42*lane))*uDaySea.x;
+    // Capillary packets propagate obliquely through the longer wind chop.
+    // Both transforms wrap on the same 256 m floating-origin boundary.
+    mat2 oblique=mat2(1.,2.,-2.,1.);
+    vec4 packet=texture(uSeaFilm,oblique*sheetUV+vec2(.31,.69)-uWindTravel*.015625);
+    vec2 crossSlope=transpose(oblique)*(packet.rg-.5)*.4472;
+    float shelter=smoothstep(-.16,.25,dot(swellNormal.xz,uWindDir));
+    N.xz-=(wrinkle*.075+(wrinkle*(.11+.66*lane)+crossSlope*(.10+.36*shelter))*uDaySea.y)*uDaySea.x;
   }
   if(uGaleSea.x>.001){
     // The second sheet travels at another velocity through the first.
@@ -1535,12 +1547,15 @@ void main(){
   // In a trough the water ahead occludes the lower sky and also the lower
   // part of the distant coast. A sloping facet can see above the next crest.
   float crestAngle=clamp(-dot(swellNormal.xz,R.xz)*.32+(.29-vH/(uWaveH+.06))*.027,.003,.13);
-  float visibleHorizon=smoothstep(crestAngle-.025,crestAngle+.052,R.y);
+  // At the horizon, a distribution of short slopes reflects a mixture of
+  // adjacent waves and sky. A hard sky/water cut produces silver flat spots.
+  float horizonSpread=.025+.144*uDaySea.x*uDaySea.y;
+  float visibleHorizon=smoothstep(crestAngle-horizonSpread,crestAngle+.038+horizonSpread,R.y);
   float resolvedCrests=1.-smoothstep(130.,650.,dist);
   openSky=mix(openSky,visibleHorizon,uDaySea.x*.78*resolvedCrests);
   vec2 skyUv=vec2(atan(R.x,R.z)/6.2831853+.5,asin(clamp(R.y,0.,1.))/1.5707963);
   float lobe=mix(mix(3.6,.4,uMirror)+uRough*6.,1.15+min(fp*.8,1.3),uGaleSea.y);
-  lobe=mix(lobe,.65+uDaySea.y*.82+min(fp*.45,1.6),uDaySea.x);
+  lobe=mix(lobe,.85+uDaySea.y*2.65+min(fp*.45,1.6),uDaySea.x);
   vec3 reflectedSky=textureLod(uSkyReflection,skyUv,lobe).rgb;
   // Around sunrise and sunset only facets returning the lit part of the
   // horizon acquire its warm radiance. Swell faces below that band stay cool.
@@ -1554,6 +1569,12 @@ void main(){
   // At grazing angles the sky provides the silver reflection; when an
   // outgoing ray hits water it carries the greener subsurface radiance.
   reflectedTrough=mix(reflectedTrough,uWaterCol*(uAmbTop*.60+.06)+uHorizon*vec3(.036,.054,.045),uDaySea.x);
+  // A thin breaking shoulder transmits the diffuse horizon through green
+  // water; deeper troughs see less of it. This remains lit under rain clouds.
+  float crestDepth=smoothstep(-.48,.72,vH/(uWaveH+.08)-.35*dot(swellNormal.xz,uWindDir));
+  float litSlope=smoothstep(-.32,.43,dot(N.xz,sunBearing));
+  vec3 diffuseSea=uHorizon*vec3(.48,.83,.76)*(.14+.40*crestDepth)*(.76+.57*litSlope);
+  reflectedTrough+=diffuseSea*uGaleSea.x;
   vec3 refl=mix(reflectedTrough,reflectedSky,openSky);
   // Project the outgoing ray into the mirrored scene. Near the hull its
   // finite distance limits parallax. Distant silhouettes follow the wave slope.
@@ -1586,6 +1607,11 @@ void main(){
   float F=.022+.94*pow(1.-NV,5.);
   F=mix(F,.75*F,clamp(uRough*2.,0.,1.));
   F=mix(F,.3+.7*F,uMirror);
+  // Back-facing short facets are masked by the next wind wave, especially
+  // at grazing incidence. The sky reflection covers only visible facets.
+  float facing=max(.002,dot(swellNormal,V)), variance=.012+.022*uDaySea.y;
+  float masking=2.*facing/(facing+sqrt(facing*facing+variance*(1.-facing*facing)));
+  F*=mix(1.,masking,uDaySea.x*uDaySea.y*resolvedCrests);
   vec3 L=uSunDir;
   bool moonlit=L.y<=.01;
   vec3 keyDir=moonlit?uMoonDir:L;
@@ -1605,7 +1631,13 @@ void main(){
   deepBody*=vec3(.91,.80,.58);
   deepBody+=amb*mix(vec3(.031,.018,.006),vec3(.091,.150,.113),uDaySea.z);
   body=mix(body,deepBody,uDaySea.x);
+  body+=diffuseSea*uGaleSea.x;
   sss*=mix(1.,.34+.27*uDaySea.z,uDaySea.x);
+  // The same thin crest catches light under a fair sky. Short whitewater
+  // throws a little air into this layer before a distinct foam film appears.
+  float aerated=smoothstep(-.34,.75,vH/(uWaveH+.07))*(.29+.71*crestDepth);
+  sss+=uSSSCol*amb*(uDaySea.x*uDaySea.y*.105*aerated*resolvedCrests);
+  body+=amb*vec3(.026,.064,.060)*wakeC*(1.-wakeFoam);
   // shallow water over sand / reef
   body=mix(body,uShallow*(amb*.8+sunlight*max(L.y,0.)*.45+moonlight*.2),shallow*.85);
   body=mix(body,vec3(.017,.062,.065)*(amb*.74+sunlight*.16+moonlight*.12),blackSilt*.91);
@@ -1652,6 +1684,13 @@ void main(){
   float brokenSky=(.65+.42*exposure)*mix(.95,1.,openSky);
   float litSea=uDaySea.x*(.45+.55*uDaySea.y)*(1.-smoothstep(160.,600.,dist));
   col*=mix(vec3(1.),vec3(1.,.93,.89)*brokenSky,litSea*(1.-lowSun));
+
+  // Suspended air remains just under the shoulders of short spilling waves.
+  // It returns a little sky light before the sheet of foam breaches the face.
+  float incipient=smoothstep(.065,.255,1.-J)*smoothstep(-.03,.53,crestDepth);
+  float scattered=incipient*(.28+.72*litSlope)*(.70+.30*wavelet.a);
+  vec3 crestScatter=uHorizon*vec3(.17,.26,.235)*scattered;
+  col+=crestScatter*(uDaySea.x*uDaySea.y*(.25+.75*uDaySea.z)+.87*uGaleSea.x)*(1.-foam);
   float warmFaces=warmBand*(.16+.84*openSky)*(.32+.68*exposure);
   col+=uGlowCol*lowSun*warmFaces*(.18+.62*F)*(1.-cover);
   // sun / moon specular (GGX)
@@ -1687,14 +1726,22 @@ void main(){
     col+=moonlight*(.046*glints*fresnel*reach);
   }
   // lantern
-  vec3 lv=uLanternPos-vWorld; float ld=length(lv); lv/=ld;
-  vec3 Hl=normalize(lv+V); float NHl=max(dot(N,Hl),0.);
-  // Sky-lit surfaces have little visible contrast against a small oil lamp.
-  // In darkness its nearby path recovers the full inverse-square return.
-  float daylight=smoothstep(-.12,.23,uSunDir.y);
-  float skyFill=dot(uAmbTop+.45*uFogCol,vec3(.2126,.7152,.0722));
-  float lampContrast=mix(1.,1./(1.+58.*skyFill),daylight);
-  col+=uLanternCol*lampContrast*(pow(NHl,225.)*1.85+.016*max(dot(N,lv),0.))/(1.+ld*ld*.26);
+  vec3 lv=uLanternPos-vWorld; float ld=length(lv); lv/=max(ld,.001);
+  // The oil lamp is a small area emitter. Larger facets only catch its light
+  // where the fine ripples turn through the lamp's reflected solid angle.
+  if(uLanternCol.r>.001 && ld<32.){
+    vec2 fleck=textureLod(uSeaFilm,sheetUV,max(0.,log2(fp*64.))).rg-.5;
+    vec3 facetN=normalize(N-vec3(fleck.x,0.,fleck.y)*smoothstep(.002,.023,uRough)*.69);
+    vec3 halfLamp=normalize(lv+V);
+    float width=.019+min(.045,.024/max(ld,.4))+min(.033,fp*.045);
+    float incidence=clamp(dot(facetN,halfLamp),0.,1.);
+    float glint=exp(-(1.-incidence)/(width*width));
+    float daylight=smoothstep(-.12,.23,uSunDir.y);
+    float skyFill=dot(uAmbTop+.45*uFogCol,vec3(.2126,.7152,.0722));
+    float contrast=mix(1.,1./(1.+58.*skyFill),daylight);
+    float falloff=(1.-smoothstep(21.,32.,ld))/(1.+ld*ld*.34);
+    col+=uLanternCol*(contrast*falloff)*(.82*glint+.012*max(dot(N,lv),0.));
+  }
   // foam shading
   vec3 foamCol=amb*.9+sunlight*(max(dot(N,L),0.)*.55+.12)+moonlight*.25;
   // The rim picks up overhead light; the thin foam left in the trough stays blue-grey.
@@ -1705,6 +1752,7 @@ void main(){
   // Dense new bubbles scatter skylight from the wave lip. A thin remnant
   // coats the water further downslope and has very little diffuse return.
   foamCol+=crestLight*(1.28*sqrt(spiller)+2.25*freshBubbles);
+  foamCol+=crestLight*(.48*wakeFoam);
   foamCol*=mix(1.,rim*(1.05+.58*spiller),uGaleSea.x);
   if(uCoastalBank.z>.002){
     // A break in the low deck reflects as scattered silver facets on the windward slopes.
@@ -1734,11 +1782,17 @@ void main(){
       vec2 uv=drift*.25+vec2(.119,.373);
       vec4 film=textureLod(uSeaFilm,uv,max(0.,log2(fp*.25*float(textureSize(uSeaFilm,0).x))));
       float threads=smoothstep(.31,.76,ft+.39*(colony-.5)+.21*(film.a-.5));
-      float seed=hash12(mod(floor(drift*12.),vec2(3072.)));
-      float pulse=.6+.4*cos(seed*17.+uWorldT*2.2);
-      float flecks=pow(seed,9.)*pulse*(1.-smoothstep(.025,.11,fp));
-      float filaments=smoothstep(.18,.83,film.b);
-      float emission=agitation*threads*(.018+.26*filaments+.97*flecks);
+      // Individual colonies flash as soft points. Integrate their area over
+      // the pixel footprint so a distant wake does not blink one square at a time.
+      vec2 colonyUV=drift*16., cell=mod(floor(colonyUV),4096.);
+      float seed=hash12(cell);
+      vec2 where=fract(colonyUV)-.5-.45*(vec2(hash12(cell+4.3),hash12(cell+7.1))-.5);
+      float area=.029+min(1.,fp*fp*21.33);
+      float pointLight=.029/area*exp(-.5*dot(where,where)/area);
+      float pulse=.38+.62*pow(.5+.5*cos(seed*17.+uWorldT*(1.7+.9*seed)),2.);
+      float flecks=pow(seed,7.)*pulse*mix(pointLight,.18,smoothstep(.025,.095,fp));
+      float filaments=smoothstep(.18,.83,film.b)*(.42+.58*film.a);
+      float emission=agitation*threads*(.014+.23*filaments+3.9*flecks);
       col+=uBioCol*vec3(.30,1.,.73)*emission*uBio;
     }
   }
