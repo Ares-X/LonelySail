@@ -146,7 +146,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #chart .panel-close{grid-column:2;grid-row:1;width:36px;min-height:36px}
   .chart-body{grid-template-columns:1fr;height:auto}
   #chart-plot{height:clamp(224px,42dvh,402px)}
-  #chart:has(#chart-world[aria-pressed=true]) #chart-plot{height:clamp(205px,59vw,310px)}
+  #chart:has(#chart-world[aria-pressed=true]) #chart-plot{height:clamp(244px,66vw,360px)}
   .chart-aside{border-left:0;border-top:1px solid var(--rule);padding:8px 12px;background:#b28b4810}
   .chart-aside>h3{display:none}.chart-catalog{margin:0 0 3px}
   #places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px;max-height:106px}
@@ -338,7 +338,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
     <button class="panel-close" aria-label="关闭海图">×</button>
   </header>
   <div class="chart-scales"><div class="chart-catalog" role="group" aria-label="海图比例"><button id="chart-world" aria-pressed="true">世界</button><button id="chart-local" aria-pressed="false">近海</button></div><span id="chart-position"></span></div>
-  <div class="chart-body"><div id="plot-wrap"><canvas id="chart-plot" aria-label="北向上海图。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas>
+  <div class="chart-body"><div id="plot-wrap"><canvas id="chart-plot" aria-label="海图上北朝上。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas>
     <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
       <section id="chart-detail" aria-label="领航手记"><h3>领航手记</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
@@ -14664,6 +14664,19 @@ const Chart = {
     const unit=[1,2,5,10].find(n=>n*decade>=minUnit)*decade,grid=unit*scale;
     c.strokeStyle='#7d6746';c.lineWidth=.8;c.strokeRect(l-2.5,t-2.5,r-l+5,b-t+5);
     c.strokeRect(l-.5,t-.5,r-l+1,b-t+1);
+    // Longitude graduations are tied to the wrap, including after a drag or zoom.
+    if(overview && t>20){
+      c.font='10px Georgia,serif';c.textAlign='center';c.textBaseline='bottom';
+      c.fillStyle='#6c593b';c.strokeStyle='#887650';c.lineWidth=.8;c.beginPath();
+      const interval=compact?60:30;
+      for(let lon=-180;lon<180;lon+=interval){
+        const x=X(DEPARTURE.x-lon/360*Globe.width);
+        if(x<l+13 || x>r-13)continue;
+        c.moveTo(x,t-2);c.lineTo(x,t-6);
+        if(x>l+70)c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,t-7);
+      }
+      c.stroke();
+    }
     const roseSize=compact?18:27,roseX=compact?39:55,roseY=compact?40:55;
     const rx=w/(2*scale),rz=h/(2*scale);
     c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
@@ -14697,7 +14710,7 @@ const Chart = {
         this.areas.push({I,x,y,r:radius});
       }
     }
-    this.drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b);
+    const placed=this.drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b);
     for (const I of islands) {
       const x=X(I.x),y=Y(I.z),rad=I.R*scale;
       if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
@@ -14745,9 +14758,10 @@ const Chart = {
       c.restore();
     }
     this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
-    const labelSize=overview?(compact?11:16):(compact?14:18),placed=[];
+    const labelSize=overview?(compact?11:16):(compact?14:18);
     const reserve=(x,y,half,height)=>placed.push({x,y,half,height});
     reserve(X(ax),Y(az),14,14);
+    reserve(w-70,h-31,66,22);
     if (pilot.turn) reserve(X(pilot.turn.x)+14,Y(pilot.turn.z),23,8);
     reserve(roseX,roseY,roseSize+11,roseSize+11);
     for (const hit of this.hits) if(!overview)reserve(hit.x,hit.y-hit.rise/2,hit.r,hit.rise/2+hit.r*.5);
@@ -14755,10 +14769,11 @@ const Chart = {
     this.hits.sort((a,b)=>Number(b.I===this.target)-Number(a.I===this.target));
     for (const hit of this.hits) {
       const half=c.measureText(hit.I.name).width/2+4, gap=hit.r+labelSize/2+3;
-      const spots=[...(overview?[[0,0]]:[]),[0,gap],[0,-hit.rise-gap],[hit.r+half+2,0],[-hit.r-half-2,0]];
+      const side=hit.r+half+2;
+      const spots=[...(overview?[[0,0]]:[]),[0,gap],[0,-hit.rise-gap],[side,0],[-side,0],[side*.7,gap],[-side*.7,gap],[0,gap*2],[0,-gap*2]];
       let tx,ty;
       for (const [dx,dy] of spots) {
-        tx=clamp(hit.x+dx,half+8,w-half-8); ty=clamp(hit.y+dy,15,h-17);
+        tx=clamp(hit.x+dx,l+half+2,r-half-2); ty=clamp(hit.y+dy,t+labelSize/2+2,b-labelSize/2-2);
         if (!placed.some(b=>Math.abs(tx-b.x)<half+b.half && Math.abs(ty-b.y)<labelSize/2+b.height)) break;
       }
       c.lineJoin='round'; c.strokeStyle=overview?'#2a3c35':'#e8ddbb'; c.lineWidth=overview?3:2.5; c.strokeText(hit.I.name,tx,ty);
@@ -14791,7 +14806,7 @@ const Chart = {
     byId('chart-log').textContent = '航程 ' + (S.dist / 1852).toFixed(2) + ' 海里 · 已遇岛屿 ' + Islands.found.size;
   },
   drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
-    const period=Globe.width*scale;
+    const period=Globe.width*scale,labels=[];
     c.save();
     for(const I of Islands.worldLand){
       const rad=I.R*scale,y=h/2-(I.z-cz)*scale;
@@ -14802,15 +14817,17 @@ const Chart = {
         if(!this.world || !this.worldPlate.naturalWidth){
           c.save();c.translate(x,y);drawChartLand(c,I,rad);c.restore();
         }
-        if(this.world && I.labelLand && rad>14 && x>l+22 && x<r-22 && y>t+10 && y<b-10){
+        if(this.world && I.labelLand && rad>14 && x>=l && x<=r && y>t+10 && y<b-10){
           const size=w<490?12:clamp(rad*.36,15,24);
           c.font='bold '+size+'px "Songti SC","STSong",Georgia,serif';c.textAlign='center';c.textBaseline='middle';
-          c.lineJoin='round';c.lineWidth=3;c.strokeStyle='#473b2d';c.strokeText(I.name,x,y);
-          c.fillStyle='#f6dda1';c.fillText(I.name,x,y);
+          const half=c.measureText(I.name).width/2+2,tx=clamp(x,l+half+2,r-half-2);
+          c.lineJoin='round';c.lineWidth=3;c.strokeStyle='#473b2d';c.strokeText(I.name,tx,y);
+          c.fillStyle='#f6dda1';c.fillText(I.name,tx,y);labels.push({x:tx,y,half,height:size/2+1});
         }
       }
     }
     c.restore();
+    return labels;
   },
   landmarkArt: {
     lighthouse:{col:0,row:0,span:1.62,maxWidth:138}, arch:{col:1,row:0,span:2.05,maxWidth:186},
