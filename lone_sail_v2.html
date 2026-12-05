@@ -60,6 +60,7 @@ canvas#c:active{cursor:grabbing}
 #trial-stop{font:21px/1 var(--sans);min-width:30px;min-height:28px}
 .trial-body{display:flex;align-items:center;gap:9px}.trial-body>div{flex:1}
 #trial-plot{width:76px;height:54px;flex:none;border-right:1px solid #b99b6d50;padding-right:7px}
+@media(min-height:460px){#trial-card:has(#trial-again:not([hidden])) #trial-plot{width:126px;height:88px}}
 #trial-fix{font:12px/1.6 var(--sans);font-variant-numeric:tabular-nums}
 #trial-tip{margin:3px 0 0;font:12px/1.55 var(--sans);color:#e2cfac}
 #trial-again,#spill-wind,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
@@ -156,7 +157,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #help input{vertical-align:middle;max-width:24vw;width:100px;accent-color:#d6b97f}
 #help label{display:inline-flex;align-items:center;gap:6px;margin:3px 12px 0 0}
 #err{position:fixed;left:10px;top:10px;color:#f88;font:12px monospace;white-space:pre-wrap;z-index:20}
-@media(pointer:coarse){#helm{display:flex;gap:8px;position:absolute;right:18px;bottom:max(18px,env(safe-area-inset-bottom))}#helm button{width:44px;height:42px;border:1px solid var(--line);background:var(--panel);border-radius:5px;touch-action:none}#sail-trim{bottom:69px}}
+
 @media(max-width:680px){#masthead{top:16px;left:15px;gap:8px}#brand-mark{width:33px;height:38px}#masthead h1{font-size:21px}#masthead .engraved{font-size:8px}#actions{right:14px;top:17px;gap:5px}.hud-button{min-height:36px;padding:0 9px}.shortcut{display:none}#sail-orders{left:15px;top:71px}#dials{gap:5px}.instrument{width:51px}.dial{width:47px;height:47px}.inst-value{font-size:11px}.inst-label{font-size:10px}#instruments{left:13px;bottom:16px}#status{max-width:200px;font-size:10px;line-height:1.4}#sail-trim{right:10px;width:108px}#gauge{width:76px;height:75px}#speed-read{font-size:15px}#rig-read{font-size:10px}#launch{bottom:24%;font-size:14px}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
 @media(min-width:741px) and (min-height:541px){
   #chart:has(#chart-world[aria-pressed=true]) .chart-body{height:clamp(335px,min(47vw,61dvh),595px)}
@@ -192,6 +193,31 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #chart-detail h3{display:none}#chart-note{font-size:11px}#chart-detail p{margin:2px 0}
   #chart-foot{padding:5px 15px}.place{min-height:34px;padding:3px 5px}
   #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
+}
+@media(pointer:coarse){
+  #helm{display:flex;align-items:stretch;position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));
+    width:clamp(176px,54vw,220px);height:46px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;
+    border:1px solid var(--line);border-radius:7px;background:var(--panel);color:#f3dfb5}
+  #helm button{width:44px;flex:none;border:0;border-radius:6px;background:transparent;color:inherit;font-size:13px;touch-action:none}
+  #helm button:active{background:#47605a}
+  #helm-axis{position:relative;flex:1;touch-action:none;cursor:ew-resize}
+  #helm-axis:focus-visible{outline:2px solid var(--brass);outline-offset:-3px}
+  #helm-rail{position:absolute;inset:50% 7px auto;height:3px;transform:translateY(-50%);border-radius:2px;
+    background:linear-gradient(to right,#81745c,#cfc2a2 50%,#81745c);pointer-events:none}
+  #helm-rail::before{content:"";position:absolute;left:50%;top:-6px;height:15px;border-left:1px solid #e4c488}
+  #helm-rail::after{content:"";position:absolute;left:var(--grip,50%);top:50%;width:14px;height:20px;transform:translate(-50%,-50%);
+    border:1px solid #f2daaa;border-radius:5px;background:linear-gradient(90deg,#9a7953,#dcc393 47%,#b7976a);box-shadow:0 1px 3px #132826}
+  #helm-axis:active #helm-rail::after{border-color:#fff4d4}
+  #instruments{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 54px)}
+  #sail-trim{bottom:max(14px,env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:540px){
+  #instruments{left:max(13px,env(safe-area-inset-left))}
+  #dials{gap:5px}.dial{width:34px;height:34px}.instrument{width:52px;gap:1px}.inst-label{font-size:10px;line-height:12px}.inst-value{font-size:11px;line-height:13px}
+  #status{max-width:220px;font-size:10px;line-height:12px;margin-top:4px;padding-top:3px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:360px){
+  #hud:has(#trial-card:not([hidden])) #instruments{left:calc(max(13px,env(safe-area-inset-left)) + 232px);bottom:max(14px,env(safe-area-inset-bottom))}
 }
 @media(max-width:520px){#temple-look:not([hidden]){position:absolute;right:0;top:44px;white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -391,7 +417,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
       <button id="trial-start" class="hud-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</button>
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
-        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
+        <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
     <div id="toast" role="status"></div></div>
@@ -409,7 +435,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
     <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
     <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
-  <div id="helm"><button data-steer="KeyA" aria-label="向左掌舵">◀</button><button data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
+  <div id="helm" role="group" aria-label="船舵"><button type="button" data-steer="KeyA" aria-label="向左掌舵">◀</button>
+    <div id="helm-axis" role="slider" tabindex="0" aria-label="左右拖动掌舵，松手回中" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="中舵"><span id="helm-rail" aria-hidden="true"></span></div>
+    <button type="button" data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
   <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg>启航 <span aria-hidden="true">→</span></button>
   <span id="launch-hint"><span class="key-hint">A / D 掌舵 · 拖拽环视</span><span class="touch-hint">长按方向键掌舵 · 拖动环视</span></span>
 <section id="fishing-hud" aria-label="船钓" hidden>
@@ -504,7 +532,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>场景航线</h3>
   <label>起航场景 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a>
-  <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
+  <p><kbd>A</kbd> <kbd>D</kbd> 轻点微调、按住加大舵角。触屏可在左下角拖动舵柄，松手回中。<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
   <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
@@ -512,7 +540,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。「此刻可钓」会筛出眼下吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
-  <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
+  <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
@@ -16071,12 +16099,23 @@ const SailTrial = {
     this.previous=comparable ? {elapsed:this.elapsed,splits:this.splits.slice()} : null;
     this.phase='sailing'; this.ship=ship; this.gates=gates; this.index=0;
     this.elapsed=0; this.splits=[]; this.lastCross=0; this.missed=false;
+    this.track=[[x,z]]; this.trackSpacing=Math.max(1.5,.12*ship.length);
     this.lastX=x; this.lastZ=z; this.readMark(x,z);
     return '';
   },
   stop() {
     this.phase='idle'; this.gates=[]; this.index=0; this.splits=[]; this.elapsed=0; this.previous=null;
     this.range=0; this.bearing=0; this.vmg=0; this.missed=false;
+  },
+  plotFix(x,z) {
+    const last=this.track.at(-1);
+    if (Math.hypot(Globe.dx(x-last[0]),z-last[1])<this.trackSpacing) return;
+    this.track.push([x,z]);
+    // Keep long detours on the same chart without growing the log indefinitely.
+    if (this.track.length>=129) {
+      this.track=this.track.filter((_,i)=>i%2===0);
+      this.trackSpacing*=2;
+    }
   },
   readMark(x,z) {
     const gate=this.currentGate, dx=Globe.dx(gate.x-x), dz=gate.z-z;
@@ -16105,10 +16144,11 @@ const SailTrial = {
       this.missed=false; cursor=t;
       if (this.index===this.gates.length) {
         this.phase='finished'; this.elapsed=time; this.range=0; this.vmg=0;
+        this.lastX+=t*mx; this.lastZ+=t*mz; this.finishHeading=Boat.heading;
         return;
       }
     }
-    this.elapsed+=dt; this.lastX=x; this.lastZ=z; this.readMark(x,z);
+    this.elapsed+=dt; this.lastX=x; this.lastZ=z; this.plotFix(x,z); this.readMark(x,z);
   }
 };
 
@@ -16216,8 +16256,89 @@ const PassagePilot = {
 /* ---------- input ---------- */
 const Keys = {};
 const input = { steer: 0, sail: 0, sheet: 0, spill: false };
+// The helm command builds with a sustained press. The blade and the hull
+// still answer through the same rudder actuator and stern water flow.
+const keyHelm = {
+  side:0, held:0, pending:0,
+  pressedSide() {
+    return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
+  },
+  sample(dt) {
+    const side = this.pressedSide() || this.pending;
+    this.pending = 0;
+    if (TouchHelm.axis !== null || !side) {
+      this.side = this.held = 0;
+      return TouchHelm.axis ?? 0;
+    }
+    if (side !== this.side) {
+      // Start counterhelm promptly when the blade is still over to the other side.
+      this.held = .55 * smooth(.08,.48,-side*Boat.rudder);
+      this.side = side;
+    }
+    const fraction = .40 + .60*smooth(.10,.62,this.held+dt*.5);
+    this.held = Math.min(.62,this.held+dt);
+    return side*fraction;
+  }
+};
+function pressSailingKey(code) {
+  // A complete tap can land between two rendered frames.
+  const before = keyHelm.pressedSide();
+  Keys[code] = true;
+  const after = keyHelm.pressedSide();
+  if (after !== before) keyHelm.pending = after;
+}
+const TouchHelm = {
+  axis: null, pointer: null,
+  set(fraction) {
+    const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
+    this.axis=-value; // Screen left is positive in the boat's steering frame.
+    thumb.style.setProperty('--grip',(50+50*value)+'%');
+    thumb.setAttribute('aria-valuenow',String(percent));
+    thumb.setAttribute('aria-valuetext',percent===0 ? '中舵' : (percent<0?'左舵 ':'右舵 ')+Math.abs(percent)+'%');
+  },
+  release() {
+    if(this.axis===null) return;
+    const thumb=byId('helm-axis'), id=this.pointer;
+    this.pointer=null;
+    this.set(0); this.axis=null;
+    if(id!==null && thumb.hasPointerCapture(id)) thumb.releasePointerCapture(id);
+  },
+  init() {
+    const thumb=byId('helm-axis'), rail=byId('helm-rail');
+    const move=e=>{
+      if(e.pointerId!==this.pointer) return;
+      const box=rail.getBoundingClientRect();
+      this.set(2*(e.clientX-box.left)/box.width-1);
+    };
+    thumb.onpointerdown=e=>{
+      if(this.pointer!==null || e.button!==0) return;
+      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail();
+      this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
+    };
+    thumb.onpointermove=move;
+    thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
+      if(e.pointerId===this.pointer) this.release();
+    };
+    thumb.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer!==null) return;
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail();}
+      if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
+      else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
+    };
+    thumb.onkeyup=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer===null) this.release();
+    };
+    thumb.onblur=()=>{if(this.pointer===null) this.release();};
+  }
+};
 function resetInput() {
+  TouchHelm.release();
   for (const code in Keys) Keys[code] = false;
+  keyHelm.side = keyHelm.held = keyHelm.pending = 0;
   drag = null;
   FishingHUD.release();
   if (Fishing.held) Fishing.actionUp();
@@ -16264,7 +16385,7 @@ addEventListener('keydown', e => {
   if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail();
   }
-  Keys[e.code] = true;
+  pressSailingKey(e.code);
   if (e.repeat) return;
   if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
   if (k === 'escape' && Naturalist.active) Naturalist.close();
@@ -16507,10 +16628,12 @@ const UI = {
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('trim-mode').onclick = () => this.toggleTrim();
+    TouchHelm.init();
     for (const button of document.querySelectorAll('[data-steer]')) {
       const key = button.dataset.steer;
-      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
+      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); pressSailingKey(key); };
       button.onlostpointercapture = () => { Keys[key] = false; };
+      if (key === 'KeyA' || key === 'KeyD') button.onpointercancel = () => { keyHelm.pending = 0; };
     }
     const spillButton = byId('spill-wind');
     for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
@@ -16640,18 +16763,22 @@ const UI = {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
     ctx.clearRect(0,0,w,h);
     const local = (x,z) => [-Globe.dx(x-trial.startX), trial.startZ-z];
-    const hull = local(Weather.absX(), Weather.absZ());
+    const hull = local(trial.lastX, trial.lastZ);
+    const sailed = trial.track.map(([x,z]) => local(x,z));
     const gates = trial.gates.map(g => {
       const c = local(g.x,g.z), px = -g.dz*g.half, py = g.dx*g.half;
       return {c, port:[c[0]+px,c[1]+py], star:[c[0]-px,c[1]-py]};
     });
-    const points = [[0,0],hull,...gates.flatMap(g => [g.port,g.star])];
+    const points = [[0,0],...sailed,hull,...gates.flatMap(g => [g.port,g.star])];
     const xs = points.map(p=>p[0]), ys = points.map(p=>p[1]);
     const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
     const scale=Math.min((w-22)/Math.max(1,x1-x0),(h-24)/Math.max(1,y1-y0));
     ctx.save(); ctx.translate(w/2-(x0+x1)*scale/2,h/2-(y0+y1)*scale/2); ctx.scale(scale,scale);
     ctx.beginPath(); ctx.moveTo(0,0); for (const g of gates) ctx.lineTo(...g.c);
     ctx.strokeStyle='#b8b59c'; ctx.setLineDash([4/scale,4/scale]); ctx.lineWidth=1.5/scale; ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(...sailed[0]);
+    for (let i=1;i<sailed.length;i++) ctx.lineTo(...sailed[i]);
+    ctx.lineTo(...hull); ctx.strokeStyle='#83dbc5'; ctx.lineWidth=2.3/scale; ctx.lineJoin='round'; ctx.stroke();
     gates.forEach((g,i)=>{
       const active = i===trial.index;
       ctx.strokeStyle=active?'#ffde99':i<trial.index?'#65988d':'#9aa593'; ctx.lineWidth=(active?3:2)/scale;
@@ -16660,7 +16787,7 @@ const UI = {
         ctx.fillStyle=ink; ctx.beginPath(); ctx.arc(...end,3.4/scale,0,TAU); ctx.fill();
       }
     });
-    ctx.translate(...hull); ctx.rotate(-Boat.heading); ctx.scale(1/scale,1/scale);
+    ctx.translate(...hull); ctx.rotate(trial.phase==='finished' ? -trial.finishHeading : -Boat.heading); ctx.scale(1/scale,1/scale);
     ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(4.5,5); ctx.lineTo(0,3); ctx.lineTo(-4.5,5); ctx.closePath();
     ctx.fillStyle='#fff5d8'; ctx.fill(); ctx.strokeStyle='#173c40'; ctx.lineWidth=1.4; ctx.stroke(); ctx.restore();
   },
@@ -19432,7 +19559,7 @@ function step(dt, presentDt=dt) {
   S.windTravel[0] = (S.windTravel[0] + wv[0]*.14*dt) % 147456;
   S.windTravel[1] = (S.windTravel[1] + wv[1]*.14*dt) % 147456;
   S.cloudOff[0] += (wv[0] * 0.0006 + 0.0008) * dt; S.cloudOff[1] += (wv[1] * 0.0006 + 0.0005) * dt;
-  input.steer = (Keys.KeyA || Keys.ArrowLeft ? 1 : 0) - (Keys.KeyD || Keys.ArrowRight ? 1 : 0);
+  input.steer = keyHelm.sample(dt);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!(Keys.KeyX || Keys.spillButton);
