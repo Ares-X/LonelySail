@@ -62,8 +62,11 @@ canvas#c:active{cursor:grabbing}
 #trial-plot{width:76px;height:54px;flex:none;border-right:1px solid #b99b6d50;padding-right:7px}
 #trial-fix{font:12px/1.6 var(--sans);font-variant-numeric:tabular-nums}
 #trial-tip{margin:3px 0 0;font:12px/1.55 var(--sans);color:#e2cfac}
-#trial-again,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
+#trial-again,#spill-wind,#sheet-controls button{background:var(--panel);border:1px solid var(--line);border-radius:4px;color:var(--paper);font:12px var(--sans);padding:6px 10px}
 #trial-again{margin-top:8px}
+#spill-wind{pointer-events:auto;touch-action:none;user-select:none;margin:3px auto 0;padding:4px 9px}
+#spill-wind[aria-pressed=true]{background:#e6c68b;color:#1b3134}
+@media(pointer:coarse){#spill-wind{width:108px;min-height:36px}}
 #trim-mode{font:inherit;text-shadow:inherit;min-height:21px;padding:0 4px;text-decoration:underline dotted;text-underline-offset:3px}
 #hud.fishing-active #sail-orders{display:none}
 @media(pointer:coarse){#trial-start,#trial-again,#trial-stop{min-height:40px}#sheet-controls{display:grid;grid-template-columns:repeat(2, minmax(40px,52px));justify-content:center;gap:4px;margin-top:3px}#sheet-controls button{pointer-events:auto;touch-action:none;min-width:42px;height:37px;padding:0 6px}#trim-mode{min-height:28px}}
@@ -250,37 +253,66 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fish-fit-row p,.fish-water-note span{display:block;margin:5px 0 0;font:12px/1.55 var(--sans);color:#cddbd2}
 .fish-water-note{border-top:1px solid var(--line);padding-top:12px;margin:16px 0}
 #fish-kit-done{width:100%}
-#fish-book:has(#fish-folio:not([hidden])){width:610px}
-#fish-folio{display:flex;flex-direction:column;overflow:hidden}
-#fish-folio-now{margin:0 0 11px;color:var(--brass);font:13px/1.5 var(--serif)}
-.fish-folio-head{display:grid;grid-template-columns:minmax(115px,1.45fr) minmax(95px,1fr) minmax(85px,.8fr);gap:8px}
-.fish-folio-head label{display:grid;gap:3px;color:#c3d0c6;font-size:12px}
-.fish-folio-head select,.fish-folio-head input{width:100%;min-width:0;height:34px;padding:4px 7px;border-radius:3px;border:1px solid #77877a;color:var(--paper);background:#203d42;font:14px var(--sans)}
-#fish-search::placeholder{color:#a6b8ae}
-.fish-folio-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:12px}
-.fish-folio-meta label{display:flex;align-items:center;gap:6px;min-height:30px;cursor:pointer}
-#fish-open-now{width:16px;height:16px;accent-color:var(--brass);margin:0}
-#fish-tally{margin:0;color:var(--brass);font-variant-numeric:tabular-nums}
-#fish-empty{margin:0;padding:12px 0;color:#cddbd2;border-top:1px solid var(--line)}
 #fish-tow{margin:-3px 0 9px;padding-top:7px;border-top:1px solid var(--line)}
 #fish-tow b{font-weight:600;font-variant-numeric:tabular-nums}
 #fish-tow label{display:flex;align-items:center;gap:12px;margin-top:5px;font:12px var(--sans)}
 #fish-drag{flex:1;min-width:0;accent-color:#ddc495;margin:0;height:21px}
 #fish-drag-read{min-width:18px;text-align:right;color:var(--brass)}
 
-#fish-records{padding:0 4px 0 0;list-style:none;margin:0;overflow-y:auto;min-height:0;max-height:min(55dvh,520px);scrollbar-width:thin;scrollbar-color:#69867d transparent}
-#fish-records li{border-top:1px solid #91a08a58;padding:10px 0 11px}
-.fish-entry-title{display:flex;align-items:baseline;gap:8px}
-#fish-records strong{font:500 17px var(--serif);letter-spacing:.045em}
-.fish-rarity-name{color:#adbbb2;font:12px var(--sans);white-space:nowrap}
-[data-rarity=uncommon] .fish-rarity-name{color:#abd9cf}
-[data-rarity=rare] .fish-rarity-name{color:#e1c487}
-#fish-records small{margin-left:auto;color:#b8c7bd;font:12px var(--sans);white-space:nowrap}
-#fish-records .fish-caught small{color:#f1d6a5}
-#fish-records p{margin:3px 0 0;color:#cddbd2;font-size:12px;line-height:1.52;overflow-wrap:anywhere}
-#fish-records .fish-conditions{color:#eee0c1}
-@media(max-width:520px){.fish-folio-head{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}.fish-folio-head label:first-child{grid-column:1/-1}.fish-folio-head input,.fish-folio-head select{font-size:16px;height:38px}#fish-folio-now{margin-bottom:7px}#fish-records{max-height:min(49dvh,460px)}}
-@media(max-height:520px){#fish-book{overflow:auto}#fish-records{max-height:none}.fish-folio-head{grid-template-columns:repeat(3,minmax(0,1fr))}.fish-folio-head label:first-child{grid-column:auto}}
+/* A dark cloth index beside a mounted naturalist's plate, on the chart's own paper. */
+#fish-book:has(#fish-folio:not([hidden])){width:850px;max-height:calc(100dvh - 24px);border-color:#8e7b57}
+#fish-book:has(#fish-folio:not([hidden])) .panel-head{padding:12px 20px;border-bottom:1px solid #ac916a80}
+#fish-guide-progress{margin:0 14px 0 auto;font:13px var(--serif);color:var(--brass)}
+#fish-folio{display:grid;grid-template-columns:minmax(220px,.77fr) minmax(0,1.23fr);height:min(615px,calc(100dvh - 105px));padding:0}
+.fish-index{display:flex;flex-direction:column;min-height:0;padding:16px 14px 8px;gap:8px}
+.fish-folio-head{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.fish-folio-head input,.fish-folio-head select{color:var(--paper);background:#1d3b40;border:1px solid #82978c80;border-radius:3px;min-width:0;width:100%;height:34px;padding:4px 6px;font:13px var(--sans)}
+#fish-search{grid-column:1/-1}#fish-search::placeholder{color:#c0cfc8}
+#fish-collection-status{grid-column:1/-1}
+.fish-folio-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;color:#e2d2b1;font:12px/1.5 var(--sans)}
+.fish-folio-meta label{display:flex;align-items:center;gap:5px;cursor:pointer}
+#fish-open-now{width:15px;height:15px;accent-color:var(--brass);margin:0}
+#fish-tally{margin:0 0 0 auto;color:#cad8ce}
+#fish-records{flex:1;list-style:none;margin:0;padding:0;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#71857c transparent}
+#fish-records li{border-top:1px solid #c7c6a92e}
+.fish-leaf{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 7px;min-height:44px;color:#e0e5d9;background:none;border:0;border-left:2px solid transparent;font:500 15px/1.2 var(--serif)}
+.fish-leaf:hover{background:#3a5552}.fish-leaf[aria-pressed=true]{color:#ffe9b8;background:#36504d;border-left-color:#d4b476}
+.fish-leaf small{margin-left:auto;text-align:right;color:#b7c8be;font:11px var(--sans);white-space:nowrap}
+.fish-caught small{color:#f1d399}
+.fish-rarity-name{color:#bdcac2;font:11px var(--sans);white-space:nowrap}
+[data-rarity=uncommon] .fish-rarity-name{color:#a6d5c8}[data-rarity=rare] .fish-rarity-name{color:#eacf90}
+#fish-empty{margin:1em 0;color:#cddbd2}
+#fish-detail{position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#99845c transparent;padding:18px 23px;color:#3f3424;background-color:#e9dcb9;background-image:linear-gradient(90deg,#745c3f28,#f1e8cbe6 6%,#f7ecd6df 86%,#e7d9bcd4),var(--vellum);background-size:100% 100%}
+.fish-plate-head,.fish-detail-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#fish-name{margin:0;color:#283e36;font:600 clamp(23px,3.5vw,31px)/1.28 var(--serif);letter-spacing:.08em}
+#fish-seal{flex:none;border:1px solid currentColor;transform:rotate(-5deg);padding:2px 5px;color:#725e43;font:600 13px/1.1 var(--serif);letter-spacing:.08em}
+#fish-detail[data-unlocked=true] #fish-seal{color:#934331;outline:1px solid #93433180;outline-offset:2px}
+#fish-plate{display:block;width:100%;height:clamp(112px,20dvh,160px)}
+#fish-detail figcaption{display:flex;align-items:center;gap:6px;color:#62533c;font:12px/1.5 var(--serif)}
+#fish-detail figcaption:after{content:"";flex:1;height:1px;background:#937e56}
+#fish-detail figure{margin:3px 0 10px}
+#fish-facts{margin:0;font:13px/1.6 var(--sans)}
+#fish-facts div{display:grid;grid-template-columns:4.2em 1fr;gap:8px;padding:4px 0;border-bottom:1px solid #917b4e40}
+#fish-facts dt{color:#5c4637;font-weight:600}#fish-facts dd{margin:0;color:#333b32}
+#fish-first-note{margin:12px 0 0;font:14px/1.6 var(--serif);color:#703e30}
+.fish-detail-controls{justify-content:flex-start;flex-wrap:wrap;margin:12px 0 0}
+.fish-detail-controls button,#fish-index-back{border:1px solid #6d735d;border-radius:2px;background:transparent;color:#334b40;min-height:35px;padding:5px 10px;font:600 13px var(--sans)}
+.fish-detail-controls button:first-child{color:#f4eacc;background:#33554a}
+#fish-folio-now{margin:0;padding:5px 1px;border-top:1px solid #bba27655;color:#cfdbcf;font:11px/1.45 var(--sans)}
+#fish-index-back,#fish-book #fish-folio[hidden]{display:none}
+#fish-target-note{margin:0 0 8px;padding:4px 0 4px 8px;border-left:2px solid #bd9e63;color:#f2d59b;font:12px/1.55 var(--sans)}
+#fish-journal{white-space:nowrap}
+@media(max-width:680px){
+  #fish-book:has(#fish-folio:not([hidden])){max-width:calc(100vw - 18px)}
+  #fish-book #fish-folio{display:block;height:min(675px,calc(100dvh - 94px));padding:0;overflow:hidden}
+  #fish-folio>.fish-index,#fish-folio>#fish-detail{height:100%;box-sizing:border-box}
+  #fish-folio[data-page=list] #fish-detail,#fish-folio[data-page=detail] .fish-index{display:none}
+  #fish-index-back{display:inline-block;margin:0 0 12px;padding:3px 8px;min-height:32px}
+  #fish-detail{padding:14px 18px}.fish-index{padding:12px 14px 7px}
+  .fish-folio-head{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #fish-collection-status{grid-column:auto}#fish-search{height:38px;font-size:16px}
+}
+@media(max-height:480px){#fish-detail{padding:10px 15px}#fish-plate{height:96px}.fish-index{gap:4px;padding-top:7px}.fish-leaf{min-height:36px}}
 @media(pointer:coarse){.fish-controls button,.fish-methods button{min-height:44px}#fish-aim button{min-width:40px}#fish-action kbd{display:none}}
 @media(max-width:680px){#fishing-hud{left:max(12px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));padding:10px 12px;width:min(345px,calc(100vw - 24px))}#fish-book .panel-head h2{font-size:20px}#fish-fitting,#fish-folio{padding:12px 15px 16px}#fish-open .icon{display:none}}
 @media(max-height:480px){#fishing-hud{bottom:max(7px,env(safe-area-inset-bottom));padding:7px 11px 8px;width:min(345px,calc(100vw - 24px))}.fish-heading{margin:1px 0}#fish-stage{font-size:17px}#fish-message{margin:2px 0 5px}#fish-load{margin:2px 0 6px}}
@@ -377,6 +409,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
+    <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
     <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
   <div id="helm"><button data-steer="KeyA" aria-label="向左掌舵">◀</button><button data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
   <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg>启航 <span aria-hidden="true">→</span></button>
@@ -385,6 +418,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <div class="fish-logline"><span id="fish-water"></span><span id="fish-rig"></span></div>
   <div class="fish-heading"><h2 id="fish-stage" aria-live="polite" aria-atomic="true"></h2><span id="fish-reading"></span></div>
   <p id="fish-message"></p>
+  <p id="fish-target-note" role="status" hidden></p>
   <label id="fish-range-control" for="fish-range"><span>抛距</span><input id="fish-range" type="range" min="5" step="1" aria-label="抛距，米"><output id="fish-range-read" for="fish-range"></output></label>
   <div id="fish-load" hidden><div class="fish-gauge-label"><span>线张力</span><span id="fish-force"></span></div>
     <div class="fish-line-track" role="meter" aria-label="线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
@@ -397,11 +431,11 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
     <div id="fish-aim" role="group" aria-label="抛投方向"><button id="fish-left" title="向左瞄准（←）" aria-label="向左瞄准">‹</button><button id="fish-right" title="向右瞄准（→）" aria-label="向右瞄准">›</button></div>
     <button type="button" id="fish-action"><span id="fish-verb"></span><kbd aria-hidden="true">空格</kbd></button>
     <button type="button" id="fish-kit" aria-haspopup="dialog">钓具</button>
-    <button type="button" id="fish-journal" aria-haspopup="dialog" title="鱼获手记" aria-label="鱼获手记"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg></button>
+    <button type="button" id="fish-journal" aria-haspopup="dialog" title="翻开鱼类图鉴">图鉴</button>
   </div>
 </section>
 <dialog id="fish-book" aria-labelledby="fish-book-title">
-  <header class="panel-head"><h2 id="fish-book-title">随船钓具</h2><button type="button" id="fish-book-close" class="panel-close" aria-label="合上手册">×</button></header>
+  <header class="panel-head"><h2 id="fish-book-title">随船钓具</h2><span id="fish-guide-progress" hidden></span><button type="button" id="fish-book-close" class="panel-close" aria-label="合上手册">×</button></header>
   <div id="fish-fitting">
     <div class="fish-methods" role="group" aria-label="钓法"><button id="fish-method-float" type="button">浮漂垂钓</button><button id="fish-method-lure" type="button">路亚抛投</button></div>
     <div class="fish-fit-row"><label for="fish-rod">钓竿</label><div><select id="fish-rod" aria-describedby="fish-rod-note"></select><p id="fish-rod-note"></p></div></div>
@@ -409,15 +443,25 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
     <div class="fish-water-note"><strong id="fish-water-title"></strong><span id="fish-water-note"></span></div>
     <button type="button" class="hud-button" id="fish-kit-done">拿起钓竿</button>
   </div>
-  <div id="fish-folio" hidden>
-    <p id="fish-folio-now"></p>
-    <div class="fish-folio-head">
-      <label>鱼名<input type="search" id="fish-search" placeholder="输入鱼名" autocomplete="off"></label>
-      <label>渔场<select id="fish-waters"><option value="">全部海域</option></select></label>
-      <label>稀有度<select id="fish-rarity"><option value="">全部</option></select></label>
-    </div>
-    <div class="fish-folio-meta"><label><input id="fish-open-now" type="checkbox">只看此地此刻能钓的鱼</label><p id="fish-tally" role="status"></p></div>
-    <ul id="fish-records"></ul><p id="fish-empty" hidden>没有相符的鱼种，可更换渔场、鱼名或筛选条件。</p>
+  <div id="fish-folio" hidden data-page="list">
+    <section class="fish-index" aria-label="鱼种目录">
+      <div class="fish-folio-head">
+        <input type="search" id="fish-search" aria-label="按鱼名查找" placeholder="查找鱼名" autocomplete="off">
+        <select id="fish-waters" aria-label="渔场"><option value="">全部海域</option></select>
+        <select id="fish-rarity" aria-label="稀有度"><option value="">全部稀有度</option></select>
+        <select id="fish-collection-status" aria-label="收集状态"><option value="">全部收录状态</option><option value="missing">待发现</option><option value="caught">已收录</option></select>
+      </div>
+      <div class="fish-folio-meta"><label><input id="fish-open-now" type="checkbox">此刻可钓</label><p id="fish-tally" role="status"></p></div>
+      <ul id="fish-records"></ul><p id="fish-empty" hidden>没有相符的鱼种。试试其他海域或收录状态。</p>
+      <p id="fish-folio-now"></p>
+    </section>
+    <article id="fish-detail" aria-labelledby="fish-name">
+      <button type="button" id="fish-index-back">‹ 鱼种目录</button>
+      <div class="fish-plate-head"><h3 id="fish-name" tabindex="-1"></h3><span id="fish-seal"></span></div>
+      <figure><canvas id="fish-plate" role="img"></canvas><figcaption id="fish-caption"></figcaption></figure>
+      <dl id="fish-facts"></dl><p id="fish-first-note" hidden></p>
+      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-prepare" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
+    </article>
   </div>
 </dialog>
 </div>
@@ -464,11 +508,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a>
   <p><kbd>A</kbd> <kbd>D</kbd> 掌舵　<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
   <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 追随 / 远景 / 甲板视角　拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
+  <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>港口生计与博物手记</h3><p>按 <kbd>K</kbd> 打开港务，在起航港和鸬鹚灯岬泊位接送货物、买卖鱼获、向饭馆交鱼或到船匠处改装。海上可查看运单，取出博物手记的相机观察海兽。交完灯塔透镜，入夜可回望栈桥引航灯。</p>
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
-  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼获手记可查鱼名、海域和稀有度。勾选「只看此地此刻能钓的鱼」可查看当前钓位、饵料和鱼情下会咬钩的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
+  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。「此刻可钓」会筛出眼下吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
   <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
@@ -742,8 +787,10 @@ vec4 rainDeck(vec3 d){
   float front=mix(1750.,920.,smoothstep(-.04,.68,y))*(.84+.16*uCloudBase/450.);
   vec3 light=normalize(vec3(mix(uSunDir.xz,uMoonDir.xz,uNight),.66));
   float facing=clamp(dot(d.xz,light.xy)*.5+.5,0.,1.);
-  vec3 silver=vec3(.73,.86,.88)*uSquall.y;
-  vec3 core=vec3(.011,.019,.022)*uSquall.y;
+  vec3 key=uSunCol+uMoonCol;
+  vec3 keyTint=key/max(.001,dot(key,vec3(.2126,.7152,.0722)));
+  vec3 silver=mix(vec3(.75,.82,.88),clamp(keyTint,vec3(.28),vec3(1.64)),.38+.34*facing)*uSquall.y;
+  vec3 core=(vec3(.009,.015,.021)+uHorizon*.037)*uSquall.y;
   vec3 scattering=vec3(0.); float trans=1.;
   for(int i=0;i<8;i++){
     float h=(float(i)+.42)/8.;
@@ -808,7 +855,11 @@ vec4 rainDeck(vec3 d){
       float band=smoothstep(.31,.73,.73*bulky.g+.27*threads);
       float base=mix(180.,620.,bulky.a);
       float veilOpacity=(1.-smoothstep(base*.5,base+130.,fallY))*band*(.28+.16*layer);
-      vec3 waterLight=uFogCol*(.43+.41*threads)+silver*(.09+.15*opening)*upperGap;
+      // Rain nearer the eye extinguishes the high veil. Across the farther
+      // sheet a break in the shelf backlights the fine streaks.
+      float exposed=upperGap*(.18+.82*opening)*(.23+.77*facing*facing);
+      vec3 waterLight=uFogCol*(.44+.28*threads+.19*(1.-layer))
+          +silver*exposed*(.08+.52*threads)*(1.-.51*layer);
       col=mix(col,waterLight,veilOpacity);
     }
   }
@@ -816,10 +867,14 @@ vec4 rainDeck(vec3 d){
 }
 // Shallow rolls in a continuous stratus sheet receive diffuse skylight
 // through the top. Their relief is gentler than the towers in a rain front.
-vec3 stratusDeck(vec3 d){
+vec4 stratusDeck(vec3 d){
   float y=max(d.y,0.);
   vec3 toLight=normalize(vec3(mix(uSunDir.xz,uMoonDir.xz,uNight),.70));
-  vec3 shade=uAmbTop*.235+uHorizon*.034, silver=uAmbTop*.70+uHorizon*.49;
+  vec3 key=uSunCol+uMoonCol;
+  float alignment=max(dot(d,mix(uSunDir,uMoonDir,uNight)),0.);
+  float forward=alignment*alignment;
+  vec3 shade=uAmbTop*.20+uHorizon*.037;
+  vec3 silver=uAmbTop*.62+uHorizon*.41+key*(.08+.84*forward*forward);
   float transmission=1.;
   vec3 scatter=vec3(0.);
   const mat2 along=mat2(.5,.5,-.5,.5);
@@ -846,8 +901,15 @@ vec3 stratusDeck(vec3 d){
     transmission*=1.-opacity;
   }
   float high=fbm3(d.xz/(.29+y)*1.83+uCloudOff*.12);
-  vec3 backing=mix(uAmbTop*.52+uHorizon*.26,uAmbTop*.75+uHorizon*.60,smoothstep(.28,.72,high));
-  return mix(uFogCol*.83,scatter+backing*transmission,smoothstep(-.016,.148,y));
+  float gap=smoothstep(.28,.72,high);
+  float upperPass=.11+.40*gap;
+  vec3 backing=mix(uAmbTop*.52+uHorizon*.26,uAmbTop*.75+uHorizon*.60,gap);
+  // The upper veil scatters part of the light left by the rolls. The rest
+  // reaches the eye and the angular probe through the same optical path.
+  float opacity=1.-transmission*upperPass;
+  vec3 deck=(scatter+backing*(transmission*(1.-upperPass)))/max(opacity,.001);
+  float lift=smoothstep(-.016,.148,y);
+  return vec4(mix(uFogCol*.83,deck,lift),mix(1.,opacity,lift)*smoothstep(-.015,.028,y));
 }
 // Rays cross an advected stratocumulus layer. Wide cells control the openings;
 // rolled and entrained edges pick up light before it reaches the flat cloud base.
@@ -1145,10 +1207,18 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   col+=hor*.12*exp(-yc*25.);
   float hb=.55+.45*exp(-yc*3.);
   col+=uGlowCol*(.024*pow(sdp,2.)+.18*pow(sdp,9.)+1.1*pow(sdp,95.))*hb;
-  // belt of venus / anti-twilight
-  float anti=max(-sd,0.);
-  col+=uGlowCol*vec3(.9,.5,.7)*.08*anti*exp(-yc*5.)*(1.-smoothstep(0.,.3,abs(uSunDir.y)));
   float regionalWeather=(1.-uSquall.x)*(1.-uStratus)*(1.-smoothstep(.18,.69,uSkyFog));
+  // As the sun sets, the Earth's shadow climbs the opposite horizon. The
+  // narrow rose belt above it is still lit while the lower air is in shade.
+  float shadowPhase=smoothstep(-.17,-.083,uSunDir.y)*(1.-smoothstep(.005,.071,uSunDir.y));
+  float antisolar=shadowPhase*smoothstep(.28,.94,1.-side)*regionalWeather*(1.-uCoastalBank.z);
+  float shadowEdge=.021+.98*max(0.,-uSunDir.y);
+  float shadow=1.-smoothstep(shadowEdge-.032,shadowEdge+.052,yc);
+  vec3 shadedAir=uZenith*vec3(.64,.82,1.06)+.13*uHorAnti;
+  col=mix(col,shadedAir,.69*antisolar*shadow);
+  float belt=(yc-shadowEdge-.067)/.079;
+  float beltLight=min(.24,dot(uHorizon,vec3(.24,.62,.14)));
+  col+=vec3(.28,.092,.128)*beltLight*antisolar*exp(-belt*belt);
   vec3 region=uSeaRegion.xyz*regionalWeather;
   float solarDay=smoothstep(-.15,-.025,uSunDir.y);
   float sunset=solarDay*(1.-smoothstep(.12,.36,uSunDir.y))*smoothstep(-.34,.37,uSunDir.x);
@@ -1156,7 +1226,7 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   float md=dot(d,uMoonDir);
   if(uMoonDisk.r>0.){
     float facing=clamp(dot(hz2,normalize(uMoonDir.xz)),0.,1.);
-    col*=mix(vec3(1.),mix(vec3(.19,.29,.24),vec3(1.32),facing*facing),uNight);
+    col*=mix(vec3(1.),mix(vec3(.19,.29,.24),vec3(1.32),facing*facing),uNight*smoothstep(0.,.18,uMoonDisk.r));
     if(withSun && md>.99978){
       vec3 mt=normalize(cross(uMoonDir,vec3(0,1,0))), mb=cross(mt,uMoonDir);
       vec2 mp=vec2(dot(d,mt),dot(d,mb))/.0134;
@@ -1238,6 +1308,9 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   if(withClouds && uSquall.x<.999 && uWeatherMix.z<.998 && y>-.019 && y<.68){
     vec2 hd=normalize(d.xz+1e-6), right=vec2(hd.y,-hd.x);
     float elevation=y/max(length(d.xz),.15), fairRange=uCloudBase/max(elevation+.025,.035);
+    vec3 key=mix(uSunDir,uMoonDir,uNight), direct=uSunCol+uMoonCol;
+    vec2 lightward=vec2(dot(right,key.xz),key.y);
+    float phaseGain=.085+.78*pow(max(dot(d,key),0.),5.);
     for(int i=0;i<6;i++){
       vec4 cell=uShower[i];
       if(cell.w<.01) continue;
@@ -1273,17 +1346,21 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
       float opacity=cell.w*haze*(1.-uWeatherMix.z)*(1.-.83*uNight)*smoothstep(-.019,.010,y);
       opacity*=1.-fairCover*smoothstep(.80*fairRange,1.22*fairRange,dist);
       float ink=dot(uAmbTop,vec3(.24,.62,.14));
-      vec3 rainCol=vec3(.72,.83,.91)*ink*(.105+.13*threads+.045*folds);
-      vec2 sunward=vec2(dot(right,uSunDir.xz),uSunDir.y);
-      float probe=fbm3(p*2.36+bank*1.81+sunward*.46);
+      float through=smoothstep(.12,.70,1.-wetCore)*(.42+.58*threads);
+      // The outer filaments catch direct light; a longer path through the core
+      // admits only diffuse sky. Distance returns the sheet to the marine haze.
+      vec3 rainCol=uAmbTop*vec3(.15,.18,.21)*(.58+.65*folds)
+          +direct*phaseGain*through;
+      rainCol=mix(uFogCol*.76,rainCol,haze);
+      float probe=fbm3(p*2.36+bank*1.81+lightward*.46);
       float shape=clamp(.45+1.9*(billow-probe)+.58*(bank-.51)+.27*(tufts-.5),0.,1.);
       float crown=smoothstep(base-.10*radius,top,alt);
-      float flank=clamp(.48+.32*across*dot(right,uSunDir.xz)+.42*(billow-.48),0.,1.);
+      float flank=clamp(.48+.32*across*lightward.x+.42*(billow-.48),0.,1.);
       vec3 neutralFill=mix(uAmbTop,vec3(ink),.62);
       vec3 baseCol=neutralFill*vec3(.12,.14,.17)*(.73+.51*bank);
       float outer=clamp((alt-top+.32*radius)/(.35*radius),0.,1.);
       vec3 cloudCol=baseCol+neutralFill*(.048+.18*shape)+
-                    uSunCol*(.012+.39*shape*shape+.14*outer)*(.30+.70*crown)*(.65+.35*flank);
+                    direct*(.012+.39*shape*shape+.14*outer)*(.30+.70*crown)*(.65+.35*flank);
       float wet=opacity*shaft, cap=opacity*cloud;
       cap+=cap*(1.-cap)*.73*smoothstep(.15,.78,opacity);
       col=mix(col,rainCol,wet); col=mix(col,cloudCol,cap);
@@ -1295,10 +1372,10 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   if(withClouds && uStratus>.001 && y>-.015){
     float broken=smoothstep(-.11,-.03,uSunDir.y)*(1.-smoothstep(.36,.64,uSunDir.y));
     vec4 c=vec4(0.);
-    if(broken<.999) c=vec4(stratusDeck(d),smoothstep(-.015,.028,y));
+    if(broken<.999) c=stratusDeck(d);
     if(broken>.001) c=mix(c,rollClouds(d,1.),broken);
     float cover=c.a*uStratus;
-    col=mix(col,c.rgb,cover); clearSun*=1.-cover*.98; rainWater*=1.-cover;
+    col=mix(col,c.rgb,cover); clearSun*=1.-cover; rainWater*=1.-cover;
   }
   if(withClouds && uSquall.x>.001 && y>-.025){
     vec4 c=rainDeck(d);
@@ -1319,7 +1396,10 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     float az=atan(d.x,d.z);
     float bx=uBolt.x+ (fbm3(vec2(y*28.,uBolt.y))-.5)*.12 + (vnoise(vec2(y*90.,uBolt.y))-.5)*.02;
     float dd=abs(angWrapF(az-bx));
-    col+=vec3(.8,.85,1.)*uBolt.z*(exp(-dd*900.)*8.+exp(-dd*60.)*.4)*(1.-smoothstep(.3,.42,y));
+    float inCloud=smoothstep(.055,.27,y)*uSquall.x*(1.-clamp(clearSun,0.,1.));
+    float channel=exp(-dd*900.)*8.*(1.-.90*inCloud);
+    float glow=exp(-dd*60.)*(.40+.46*inCloud);
+    col+=vec3(.8,.85,1.)*uBolt.z*(channel+glow)*(1.-smoothstep(.3,.42,y));
   }
   if(uFlash>.001){
     float angle=angWrapF(atan(d.x,d.z)-uBolt.x);
@@ -1329,7 +1409,11 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   }
   // fog toward horizon
   float fh=uSkyFog*exp(-yc*mix(10.,2.5,uSkyFog))*(1.-.79*uSquall.x);
-  col=mix(col,uFogCol,clamp(fh,0.,1.));
+  // Broad forward scattering makes the seaward veil lighter toward its source
+  // while dense low fog still erases the horizon in either direction.
+  float fogPhase=mix(pow(sdp,4.),pow(max(md,0.),4.),uNight);
+  vec3 fogLight=uFogCol+(uSunCol+uMoonCol)*fogPhase*.29;
+  col=mix(col,fogLight,clamp(fh,0.,1.));
   // The short path through humid shore air is in front of the higher clouds.
   // Its forward scattering follows the sun and fades above the marine layer.
   if(uPineDawn>.001 && sdp>.60){
@@ -1677,11 +1761,47 @@ vec4 bowWave(vec3 p){
   return bowShoulder(port,mix(uBowHead.y,uBowHead.x,smoothstep(-.13,.13,port.x)),L,halfBeam)
        + bowShoulder(star,mix(uBowHead.z,uBowHead.w,smoothstep(-.13,.13,star.x)),L,halfBeam);
 }`;
+// The advected wind is periodic over 512 m. Its storm-dependent strength
+// is linear, so the ocean can interpolate two signed coefficients per site.
+function windPatch(x,z,storm){
+  const cross=TAU*(x-z)/512;
+  const phase=TAU*(x+2*z)/512+.85*Math.sin(cross);
+  const band=Math.sin(phase), shear=-.32*Math.sin(2*phase);
+  const eddy=Math.sin(TAU*(2*x-z)/128+.6*Math.sin(2*cross));
+  return {base:.72*band+.28*eddy, shear:.72*shear, turn:Math.sin(cross+band+storm*shear)};
+}
+function bindWindPatches(ocean){
+  const field=new Uint32Array(64*64);
+  for(let z=0;z<64;z++) for(let x=0;x<64;x++){
+    const {base,shear}=windPatch(8*x,8*z,0);
+    field[64*z+x]=(Math.round(32767*base)&65535)|(Math.round(32767*shear)<<16);
+  }
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
+  gl.bufferData(gl.UNIFORM_BUFFER,field,gl.STATIC_DRAW);
+  gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'WindPatches'),4);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER,4,buffer);
+  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+}
 const VS_OCEAN = PREC + OCEAN_UNI + BOW_WAVE + `
 float curveDrop(vec2 rel){ return dot(rel,rel)*7.848e-8; }
 layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec2 uCenter;
-out vec3 vWorld; out vec2 vXZ, vSetSlope; out float vH;
+out vec3 vWorld; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
+uniform vec4 uGustWater; // periodic origin in metres, storm fraction, visible ripple response
+layout(std140) uniform WindPatches { highp uvec4 uPatchGrid[1024]; };
+vec2 windCell(ivec2 cell){
+  ivec2 site=cell&ivec2(63);
+  int i=64*site.y+site.x;
+  return unpackSnorm2x16(uPatchGrid[i/4][i%4]);
+}
+float windPuffAt(vec2 xz){
+  vec2 grid=(xz+uGustWater.xy)*.125, uv=fract(grid);
+  ivec2 cell=ivec2(floor(grid));
+  vec2 field=mix(mix(windCell(cell),windCell(cell+ivec2(1,0)),uv.x),
+                 mix(windCell(cell+ivec2(0,1)),windCell(cell+ivec2(1,1)),uv.x),uv.y);
+  return dot(field,vec2(1.,uGustWater.z));
+}
 void main(){
   vec2 xz=aPos.xy+uCenter; float sp=aPos.z;
   vec3 P=vec3(xz.x,0.,xz.y);
@@ -1710,6 +1830,7 @@ void main(){
     P.y+=bowWave(local).x*(1.-smoothstep(.6,1.6,sp));
   }
   vWorld=P;
+  vWindPuff=windPuffAt(P.xz)*uGustWater.w*(1.-smoothstep(6.,24.,sp));
   P.y-=curveDrop(xz-uCenter);
   gl_Position=uVP*vec4(P,1.);
 }`;
@@ -2041,7 +2162,7 @@ vec2 eelWave(float z,float time,float vigor){
 }
 `;
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
-in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH;
+in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
 float basinWeight(vec2 xz,vec4 area,vec4 shape){
@@ -2278,9 +2399,11 @@ void main(){
     // At an earlier phase the crest was here. Streaks of spent foam remain down its back.
     shoulder+=w2.x*kA*(.39*s+.92*c);
   }
-  // Mottled patches of wind change the strength of short waves over otherwise continuous swell.
-  float gust=pnoise((xz-uWindTravel)*.0625,vec2(16.));
-  float capillary=uDetail*mix(.76,1.48,smoothstep(.19,.83,gust));
+  // The advected puff ruffles short waves ahead of the boat. Swell and
+  // emitted wake keep their energy as the front passes through them.
+  float gust=.5+.5*clamp(vWindPuff,-1.,1.);
+  float catspaw=smoothstep(.08,.68,vWindPuff);
+  float capillary=uDetail*mix(.55,1.73,smoothstep(.19,.83,gust));
   vec2 chopUV=xz*.25-uWindTravel*.0625;
   vec2 warp=vec2(pnoise(chopUV,vec2(64.)),pnoise(chopUV+22.7,vec2(64.)))-.5;
   vec2 shortXZ=xz+warp*1.75;
@@ -2313,7 +2436,7 @@ void main(){
   }
   mat2 rippleAxes=mat2(1.5,.75,-.75,1.5);
   vec2 fine=rippleSlope(rippleAxes*(shortXZ-uWindTravel*.50));
-  N.xz-=transpose(rippleAxes)*fine*uW[${NW}].z*uW[${NW}].w*1.45*(1.-smoothstep(.12,.55,fp));
+  N.xz-=mix(.76,1.50,catspaw)*transpose(rippleAxes)*fine*uW[${NW}].z*uW[${NW}].w*1.45*(1.-smoothstep(.12,.55,fp));
   // At 1024 texels over 16 m the smallest resolved facets are centimetres
   // across. Mip filtering averages their slopes rather than glittering at distance.
   vec4 wavelet=vec4(.5), folded=vec4(.5);
@@ -2325,7 +2448,7 @@ void main(){
     // Long swell and the wake still move the surface when the wind dies.
     float lane=smoothstep(.21,.78,gust);
     vec2 wrinkle=wavelet.rg-.5;
-    float shortWeight=.50+.37*lane+.13*min(1.,wake+wakeC);
+    float shortWeight=.41+.55*lane+.13*min(1.,wake+wakeC);
     N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
     // Capillary packets propagate obliquely through the longer wind chop.
     // Both transforms wrap on the same 256 m floating-origin boundary.
@@ -2601,8 +2724,12 @@ void main(){
   float lowSun=(1.-smoothstep(.13,.37,uSunDir.y))*uDaySea.x*(1.-uDaySea.z);
   vec2 sunBearing=uSunDir.xz/max(.001,length(uSunDir.xz));
   float warmBand=smoothstep(.10,.90,dot(R.xz,sunBearing))*exp2(-5.5*abs(R.y-uSunDir.y));
-  vec3 horizonLight=mix(uHorizon,uGlowCol,.23);
-  reflectedSky=mix(reflectedSky,max(reflectedSky,horizonLight*.90),lowSun*warmBand*.80);
+  // Only a small angular neighbourhood of the solar horizon can feed a
+  // golden facet. Preserve gaps in the reflected clouds and islands.
+  float skyFacing=clamp(.5+.5*dot(R.xz,sunBearing),0.,1.);
+  vec3 horizonLight=mix(uHorAnti,uHorizon,pow(skyFacing,1.6));
+  float nearSun=pow(skyFacing,8.)*exp2(-11.*abs(R.y-uSunDir.y));
+  reflectedSky=mix(reflectedSky,max(reflectedSky,horizonLight*.85),lowSun*nearSun*.40);
   vec3 reflectedTrough=uWaterCol*(uAmbTop*.72+.03)+uHorizon*.17;
   reflectedTrough=mix(reflectedTrough,uWaterCol*uAmbTop*.66+uZenith*.025,uGaleSea.y);
   // At grazing angles the sky provides the silver reflection; when an
@@ -2613,6 +2740,20 @@ void main(){
   float crestDepth=smoothstep(-.48,.72,vH/(uWaveH+.08)-.35*dot(swellNormal.xz,uWindDir));
   float litSlope=smoothstep(-.32,.43,dot(N.xz,sunBearing));
   vec3 diffuseSea=uHorizon*vec3(.48,.83,.76)*(.14+.40*crestDepth)*(.76+.57*litSlope);
+  // A sloping wave receives light from a different part of the cloud ceiling
+  // than its neighbour. The wide probe lobe represents diffuse transmission;
+  // direct specular reflection keeps its own, much narrower lobe.
+  float deckLight=max(uGaleSea.x,uDaySea.z*uDaySea.y)*(1.-smoothstep(.63,.92,uSkyFog));
+  vec3 deckRadiance=vec3(0.);
+  if(deckLight>.001){
+    vec3 towardDeck=normalize(vec3(swellNormal.x*.94+uWindDir.x*.13,.34,
+                                    swellNormal.z*.94+uWindDir.y*.13));
+    vec2 uv=vec2(atan(towardDeck.x,towardDeck.z)/6.2831853+.5,
+                 asin(clamp(towardDeck.y,0.,1.))/1.5707963);
+    deckRadiance=textureLod(uSkyReflection,uv,5.2).rgb;
+    vec3 fill=uAmbTop*.36+deckRadiance*.78;
+    diffuseSea=mix(diffuseSea,fill*vec3(.34,.64,.61)*(.21+.58*crestDepth),deckLight*.72);
+  }
   reflectedTrough+=diffuseSea*uGaleSea.x;
   if(evening>.001){
     // Peach and gold lie toward the low sun. Opposing slopes return the
@@ -2623,6 +2764,9 @@ void main(){
     reflectedSky*=mix(vec3(1.),twilight,evening);
     reflectedTrough=mix(reflectedTrough,(uHorizon+uZenith)*vec3(.052,.040,.095),evening);
   }
+  // At a grazing angle the clustered steep facets hide more of the
+  // bright horizon. Up close the resolved capillary highlights break it up.
+  openSky*=1.-.28*catspaw*(1.-smoothstep(.08,.43,V.y))*(1.-.70*uRain);
   vec3 refl=mix(reflectedTrough,reflectedSky,openSky);
   // Project the outgoing ray into the mirrored scene. Near the hull its
   // finite distance limits parallax. Distant silhouettes follow the wave slope.
@@ -2683,6 +2827,15 @@ void main(){
   deepBody=mix(deepBody,vec3(dot(deepBody,vec3(.21,.72,.07))),.15+.23*uDaySea.z);
   deepBody*=vec3(.91,.80,.58);
   deepBody+=amb*mix(vec3(.031,.018,.006),vec3(.091,.150,.113),uDaySea.z);
+  if(deckLight>.001){
+    // Longer rays through the trough lose more red; thin raised shoulders
+    // scatter more of the sky back toward the eye.
+    float depth=1.-crestDepth;
+    vec3 filtered=deckRadiance*mix(vec3(.138,.240,.224),vec3(.016,.055,.065),depth);
+    filtered+=uAmbTop*vec3(.040,.112,.100)*smoothstep(.52,.94,crestDepth);
+    float broad=uDaySea.x*uDaySea.z*deckLight;
+    deepBody=mix(deepBody,uWaterCol*amb*.43+filtered,.66*broad);
+  }
   body=mix(body,deepBody,uDaySea.x);
   body+=diffuseSea*uGaleSea.x;
   sss*=mix(1.,.34+.27*uDaySea.z,uDaySea.x);
@@ -2913,7 +3066,7 @@ void main(){
   col+=uHorizon*vec3(.23,.31,.30)*transmitted*resolvedWind*(1.-foam);
   col+=crestScatter*(uDaySea.x*uDaySea.y*(.25+.75*uDaySea.z)+.87*uGaleSea.x)*(1.-foam);
   float warmFaces=warmBand*(.16+.84*openSky)*(.32+.68*exposure);
-  col+=uGlowCol*lowSun*warmFaces*(.18+.62*F)*(1.-cover);
+  col+=uGlowCol*lowSun*warmFaces*(.06+.37*F)*(.30+.70*nearSun)*direct.x*(1.-cover);
   // sun / moon specular (GGX)
   float rough=clamp(.035+uRough+fp*.016+min(dist*.00004,.065),.02,.5);
   // Resolve pin-like reflections on wet short faces. In the distance the
@@ -2923,8 +3076,15 @@ void main(){
                +.045*uDaySea.z+min(fp*.026,.07);
   float sunRough=mix(rough,dayRough,uDaySea.x);
   sunRough=mix(sunRough,.032+min(fp*.027,.055),max(glass*.77,evening*.47));
-  float a2=sunRough*sunRough;
-  vec3 H=normalize(L+V); float NH=clamp(dot(N,H),0.,1.);
+  // Average unresolved normal slopes over the actual pixel instead of clipping
+  // individual bright points as a band of swell recedes into the horizon.
+  vec2 waterSlope=N.xz/max(N.y,.25);
+  vec2 gradientX=clamp(dFdx(waterSlope),vec2(-.35),vec2(.35));
+  vec2 gradientY=clamp(dFdy(waterSlope),vec2(-.35),vec2(.35));
+  float pixelVariance=(dot(gradientX,gradientX)+dot(gradientY,gradientY))*.041667;
+  float a2=sunRough*sunRough+pixelVariance;
+  vec3 H=L+V; H*=inversesqrt(max(1.e-7,dot(H,H)));
+  float NH=clamp(dot(N,H),0.,1.);
   float denom=(1.-NH*NH)+a2*NH*NH;
   float sunlitWind=resolvedWind*smoothstep(0.,.035,L.y);
   if(sunlitWind>.001){
@@ -2944,16 +3104,23 @@ void main(){
   if(uMoonCol.r>0.){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
-    vec3 halfMoon=normalize(V+uMoonDir);
+    vec3 halfMoon=V+uMoonDir; halfMoon*=inversesqrt(max(1.e-7,dot(halfMoon,halfMoon)));
     vec2 shortFacets=texture(uSeaFilm,sheetUV).rg-.5;
     float ripples=smoothstep(.001,.018,uRough)*(1.-uGaleSea.x);
-    vec2 slopeError=N.xz/max(N.y,.15)-shortFacets*(.48*ripples)-halfMoon.xz/max(halfMoon.y,.06);
-    float slope2=dot(slopeError,slopeError);
-    float width=.026+.30*uRough+min(fp*.036,.057);
-    float variance=width*width;
-    float facet=exp(-.5*slope2/variance)/variance;
-    float scatter=variance*4.+.0018;
-    float glints=.88*facet+.12*exp(-.5*slope2/scatter)/scatter;
+    vec2 slopeError=waterSlope-shortFacets*(.48*ripples)-halfMoon.xz/max(halfMoon.y,.06);
+    float width=.028+.27*uRough+min(fp*.021,.047);
+    // Partial derivatives supply the projected pixel ellipse. A row of distant
+    // waves can cover many more metres in depth than across its crest.
+    vec2 ddx=clamp(dFdx(slopeError),vec2(-.45),vec2(.45));
+    vec2 ddy=clamp(dFdy(slopeError),vec2(-.45),vec2(.45));
+    vec2 variance=vec2(width*width)+(ddx*ddx+ddy*ddy)*.083333;
+    float covariance=(ddx.x*ddx.y+ddy.x*ddy.y)*.083333;
+    float det=max(variance.x*variance.y-covariance*covariance,1.e-8);
+    vec2 ellipse=vec2(variance.y*slopeError.x-covariance*slopeError.y,
+                      variance.x*slopeError.y-covariance*slopeError.x);
+    float facet=exp(-.5*dot(slopeError,ellipse)/det)*inversesqrt(det);
+    float scatter=4.*width*width+pixelVariance+.0024;
+    float glints=.82*facet+.18*exp(-.5*dot(slopeError,slopeError)/scatter)/scatter;
     float incidence=clamp(dot(V,halfMoon),0.,1.);
     float fresnel=.021+.979*pow(1.-incidence,5.);
     float reach=smoothstep(-.012,.085,dot(N,uMoonDir))*(1.-cover)*(1.-foam);
@@ -3086,6 +3253,17 @@ void main(){
       col+=light*turn*shreds*(vec3(.003,.09,.42)+beads*vec3(.016,.49,.83));
     }
   }
+  if(uFlash>.001){
+    // The sky probe already contains the bolt and its reflected cloud halo.
+    // Transmitted cloud light enters from the struck bank; wet shoulders and
+    // bubbles catch it before the camera's haze attenuates the water.
+    vec3 strike=vec3(sin(uBolt.x)*.970,.243,cos(uBolt.x)*.970);
+    float lit=smoothstep(-.20,.63,dot(swellNormal,strike));
+    float reflected=pow(max(dot(R,strike),0.),12.)*openSky;
+    float exposed=lit*(.12+.62*crestDepth);
+    float kick=.025+.21*exposed+(.09+.34*lit)*foam+.26*reflected*F*(1.-cover);
+    col+=vec3(.55,.64,.83)*uFlash*kick;
+  }
   // distance haze into horizon
   vec3 hd=normalize(vec3(-V.x,0.,-V.z)+vec3(0.,.012,0.));
   vec3 horizon=skyCol(hd,false,false);
@@ -3093,7 +3271,6 @@ void main(){
   col=mix(col,horizon,hz);
   float fogF=1.-exp(-dist*uFogDen);
   col=mix(col,mix(uFogCol,horizon,uCoastalBank.z),fogF);
-  col+=vec3(.55,.6,.75)*uFlash*.35;
   o=vec4(col,1.);
 }`;
 
@@ -5350,9 +5527,22 @@ vec3 ledgeSky(vec3 normal,vec3 view,float wet){
   float rim=pow(1.-max(dot(normal,view),0.),3.);
   return textureLod(uSkyReflection,uv,3.6).rgb*wet*(.025+.21*rim)*smoothstep(-.2,.32,r.y);
 }`;
-const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + `
+// A warm horizon lights upright faces from one side. A lightning flash also
+// has a bearing, shared with the bolt in the sky and its return on the waves.
+const SURFACE_LIGHT = `
+uniform vec3 uHorizonBias;
+vec3 diffuseSky(vec3 n,vec3 sun,vec3 lower,vec3 upper){
+  vec3 base=mix(lower,upper,.5+.5*n.y);
+  return max(.53*base,base+uHorizonBias*dot(n.xz,sun.xz));
+}
+vec3 boltDirection(float bearing){ return vec3(.88*sin(bearing),.475,.88*cos(bearing)); }
+vec3 flashIrradiance(vec3 n,vec3 strike){
+  return vec3(.54,.66,.86)*(.10+.68*max(dot(n,strike),0.)+.10*max(n.y,0.));
+}`;
+const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT + `
 in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
+uniform vec4 uBolt,uSecondLamp;
 uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
@@ -5373,6 +5563,13 @@ vec3 wetTimberLight(vec3 N,vec3 V,float film){
   float fresnel=.022+.34*pow(1.-max(dot(V,N),0.),4.);
   return env*fresnel*film;
 }
+vec3 lampRadiance(vec3 delta,float power,vec3 N,vec3 V,vec3 alb,float gloss,float specK){
+  float d2=dot(delta,delta);
+  vec3 incoming=delta*inversesqrt(max(.0001,d2));
+  float diffuse=1.38*max(dot(N,incoming),0.)+.13;
+  float specular=.50*specK*pow(max(dot(N,normalize(V+incoming)),0.),gloss);
+  return uLanternCol*(power/(.52+1.10*d2))*(alb*diffuse+specular);
+}
 void main(){
   if(uReflectionPass>.5 && vW.y<0.) discard;
   vec3 N=normalize(vN);
@@ -5380,7 +5577,7 @@ void main(){
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
   float vaultShade=0.; vec2 vaultLight=vec2(1.);
-  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0.; vec3 emit=vec3(0.);
+  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0., timberFilm=0.; vec3 emit=vec3(0.);
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
     // together. The pattern is measured across the expanded fan, before reefing.
@@ -5640,6 +5837,7 @@ void main(){
     float latewood=smoothstep(.44,.95,cos(6.283*sweep))*resolved;
     alb*=(.67+.44*grain+.19*pores+.048*lines*fibres-.25*knot-.16*latewood)*(1.-.45*wet);
     relief=(.00078*latewood+.0015*grain+.00041*pores)*resolved;
+    timberFilm=max(.62*wet,uWet*(.20+.48*pores+.14*grain));
     gloss=mix(10.,67.,wet);
     specK=mix(.039,.27,wet);
   } else if(vM==${vesselMaterial.reedMat}.){
@@ -5754,6 +5952,7 @@ void main(){
     gloss=54.; specK=.12;
   } else if(vM>2.5&&vM<3.5){
     vec3 glass=vW-uLanternPos;
+    if(uSecondLamp.w>0. && distance(vW,uSecondLamp.xyz)<length(glass)) glass=vW-uSecondLamp.xyz;
     if(length(glass)<.45){
       float offset=length(glass-V*max(dot(glass,V),0.));
       float wick=exp(-1120.*offset*offset);
@@ -5869,7 +6068,8 @@ void main(){
   specK+=surfaceWet*(cloth?.017:.25); alb*=1.-surfaceWet*(cloth?.34:.25);
   vec3 L=uSunDir;
   float ndl=max(dot(N,L),0.);
-  vec3 hemi=mix(uAmbBot,uAmbTop,N.y*.5+.5);
+  if(timberFilm>.005) emit+=wetTimberLight(N,V,timberFilm);
+  vec3 hemi=diffuseSky(N,L,uAmbBot,uAmbTop);
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
   vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   vec2 direct=clouds*vesselLightAt(vW,L,uMoonDir);
@@ -5879,12 +6079,9 @@ void main(){
   float dye=cloth?smoothstep(.12,.45,(uCanvasColor.r-uCanvasColor.b)/max(.035,uCanvasColor.r)):0.;
   float scatter=cloth && uCanvasMetres.x>0. ? .56 : mix(1.,uRigKind==4.?.88:.48,dye);
   vec3 lit=hemi+(sunlight*ndl+moonlight*max(dot(N,uMoonDir),0.))*scatter;
-  vec3 lv=uLanternPos-vW; float ld=length(lv); lv/=max(ld,.001);
-  // Diffuse globe light and a weak return from the cockpit boards.
-  float lamp=uLanternOn/(.52+ld*ld*1.10);
-  lit+=uLanternCol*lamp*(1.38*max(dot(N,lv),0.)+.13);
   vec3 col=alb*lit;
-  col+=uLanternCol*lamp*.50*specK*pow(max(dot(N,normalize(V+lv)),0.),gloss);
+  if(uLanternOn>0.) col+=lampRadiance(uLanternPos-vW,uLanternOn,N,V,alb,gloss,specK);
+  if(uSecondLamp.w>0.) col+=lampRadiance(uSecondLamp.xyz-vW,uSecondLamp.w,N,V,alb,gloss,specK);
   if(trans>0.){
     vec2 incidence=max(vec2(dot(-N,L),dot(-N,uMoonDir)),0.);
     vec2 forward=.5+.5*max(vec2(dot(-V,L),dot(-V,uMoonDir)),0.);
@@ -5898,9 +6095,13 @@ void main(){
   vec3 Hm=normalize(uMoonDir+V); col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK;
   float fr=pow(1.-max(dot(N,V),0.),5.); col+=hemi*fr*min(specK,.5)*.6;
   col+=emit;
+  if(uFlash>.001){
+    vec3 strike=boltDirection(uBolt.x);
+    float rim=pow(max(dot(N,normalize(V+strike)),0.),gloss)*specK*max(dot(N,strike),0.);
+    col+=uFlash*(alb*flashIrradiance(N,strike)+vec3(.54,.66,.86)*rim);
+  }
   float d=length(uCamPos-vW);
   col=mix(col,uFogCol,1.-exp(-d*uFogDen));
-  col+=vec3(.55,.6,.75)*uFlash*.4*alb;
   o=vec4(col,1.);
 }`;
 
@@ -5936,9 +6137,10 @@ void main(){
   vWorld=mix(a,b,t);
   vTurns=(aFiberRun.w+t*length(b-a))/(10.*mix(aStart.w,aEnd.w,t));
 }`;
-const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + `
+const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + SURFACE_LIGHT + `
 flat in vec4 vLine; flat in vec2 vRadii; flat in vec3 vAxis,vFiber; in vec3 vWorld; in float vTurns;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos;
+uniform vec4 uBolt;
 uniform float uFogDen,uWet,uFlash,uLanternOn; out vec4 o;
 void main(){
   vec2 line=vLine.zw-vLine.xy, from=gl_FragCoord.xy-vLine.xy;
@@ -5953,7 +6155,7 @@ void main(){
   side/=max(length(side),.001);
   float arc=clamp(d/max(r,.5),-.98,.98);
   vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
-  vec3 light=mix(uAmbBot,uAmbTop,.5+.5*normal.y);
+  vec3 light=diffuseSky(normal,uSunDir,uAmbBot,uAmbTop);
   vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
   light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
   vec3 lamp=uLanternPos-vWorld;
@@ -5961,7 +6163,8 @@ void main(){
   // A three-strand lay appears only while the projected fibres are resolved.
   float lay=3.*vTurns+.47746*asin(arc);
   float relief=cos(6.28318*lay)*smoothstep(1.3,3.3,r)*(1.-smoothstep(.16,.52,fwidth(lay)));
-  vec3 color=vFiber*(1.+.12*relief)*(1.-.28*uWet)*(light+vec3(.22,.24,.30)*uFlash);
+  if(uFlash>.001) light+=uFlash*flashIrradiance(normal,boltDirection(uBolt.x));
+  vec3 color=vFiber*(1.+.12*relief)*(1.-.28*uWet)*light;
   color=mix(uFogCol,color,exp(-length(uCamPos-vWorld)*uFogDen));
   o=vec4(color*cover,cover);
 }`;
@@ -6105,6 +6308,9 @@ void main(){
 const VS_RAIN = PREC + OCEAN_UNI + RAIN_CONTACT + `
 uniform mat4 uVP; uniform vec3 uCamPos; uniform float uT,uCount,uFocal,uRain;
 uniform vec2 uWindV,uTravel,uViewport;
+uniform vec3 uRainKey,uRainDirect;
+uniform vec4 uRainBolt;
+flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
   const vec2 corners[6]=vec2[6](vec2(-1,0),vec2(1,0),vec2(-1,1),vec2(-1,1),vec2(1,0),vec2(1,1));
@@ -6162,10 +6368,15 @@ void main(){
   float px=diameter*uFocal/head.w,halfWidth=.64+.48*min(3.2,px);
   vec4 clip=mix(head,tail,vDrop.y);
   clip.xy+=side*(halfWidth*vDrop.x*(1.-.33*vDrop.y))*clip.w*2./uViewport;
+  vec3 sight=(p-uCamPos)/max(range,.01);
+  float direct=max(0.,dot(sight,uRainKey));
+  float flash=max(0.,dot(sight,uRainBolt.xyz));
+  vRainLight=uRainDirect*(.04+.62*direct*direct*direct*direct)
+      +vec3(.43,.49,.61)*uRainBolt.w*(.12+.97*flash*flash*flash*flash);
   vA=weight*min(1.,px/halfWidth)*(.59+.24*uRain);
   gl_Position=clip;
 }`;
-const FS_RAIN = PREC + `in vec2 vDrop;in float vA,vBead,vFlash;uniform vec3 uCol;out vec4 o;
+const FS_RAIN = PREC + `in vec2 vDrop;in float vA,vBead,vFlash;flat in vec3 vRainLight;uniform vec3 uCol;out vec4 o;
 void main(){
   float x=abs(vDrop.x),t=vDrop.y;
   float core=1.-smoothstep(.03,1.,x);
@@ -6173,7 +6384,7 @@ void main(){
   float streak=head*(1.-smoothstep(.22,1.,t));
   float highlight=.64+.44*(1.-smoothstep(.12,.46,t))+.26*vFlash;
   float a=vA*core*streak;
-  o=vec4(uCol*a*(highlight+.30*vBead),a);
+  o=vec4((uCol+vRainLight)*a*(highlight+.30*vBead),a);
 }`;
 
 /* ---------- spray points ---------- */
@@ -6446,6 +6657,7 @@ uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind,uMist;
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
+uniform vec3 uMistBolt; // horizontal bearing and flash intensity
 uniform sampler2D uPineShadow;
 uniform vec3 uPineMist; // island centre in rebased world and dawn illumination
 uniform vec3 uPineSun;
@@ -6653,6 +6865,14 @@ void main(){
     float opening=mix(mix(cloudLight.x,cloudLight.y,min(2.*lane,1.)),cloudLight.z,max(2.*lane-1.,0.));
     float skySide=clamp(.23+.44*edge+.25*backlight-.18*cloud,0.,.86);
     radiance=mix(radiance*(.73+.27*opening),skyRim,skySide*(.44+.42*opening));
+    if(uCoastalFog.y>.001){
+      // The underside of a bank sees less open sky than its eroded upper lip.
+      // Forward-scattered light returns through the thinner folds.
+      float skin=(1.-smoothstep(.06,.80,cloud))*(.57+.43*edge);
+      vec3 marine=radiance*(.69+.20*skin+.11*opening)
+          +skyRim*skin*(.13+.61*backlight)*(.67+.33*opening);
+      radiance=mix(radiance,marine,uCoastalFog.y);
+    }
     if(bank>.001){
       vec3 shade=uShade*vec3(.49,.51,.49);
       vec3 gleam=uLit*vec3(.65,.66,.63);
@@ -6671,6 +6891,10 @@ void main(){
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;
     if(trans<.025 || next>=end)break;
+  }
+  if(uMistBolt.z>.001){
+    float toward=max(0.,dot(ray,vec3(uMistBolt.x*.982,.189,uMistBolt.y*.982)));
+    light+=vec3(.55,.64,.83)*uMistBolt.z*(.075+.96*pow(toward,10.))*(1.-trans);
   }
   o=vec4(light,1.-trans);
 }`;
@@ -6899,7 +7123,7 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
-const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + `
+const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
@@ -7084,7 +7308,8 @@ void main(){
   float ndl=max(dot(N,uSunDir),0.);
   vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   vec3 sunlight=uSunCol*clouds.x, moonlight=uMoonCol*clouds.y;
-  vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+mix(uAmbBot,uAmbTop,N.y*.5+.5)*.9;
+  vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+diffuseSky(N,uSunDir,uAmbBot,uAmbTop)*.9;
+  if(uFlash>.001) lit+=uFlash*flashIrradiance(N,boltDirection(uBolt.x));
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
   col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),mix(20.,46.,tide))*(.04+.13*tide)*(1.-veg);
@@ -7106,7 +7331,6 @@ void main(){
   // The depth-resolved mist already supplies the near pine shore's fog path.
   float localMist=uPineCoast*uPineDawn*(1.-smoothstep(360.,760.,dist));
   col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)*(1.-.52*dryHeight)));
-  col+=vec3(.55,.6,.75)*uFlash*.2*alb;
   o=vec4(col,1.);
 }`;
 
@@ -7347,21 +7571,24 @@ const Sky = {
     // Long optical paths separate the cool upper sky from the warm marine
     // horizon. Evening aerosol carries more red light into the antisolar sky.
     const pineDistance=Math.hypot(Globe.dx(Weather.absX()-pineIsland.x),Weather.absZ()-pineIsland.z);
-    const dawn=hour<12;
-    this.pineDawn=dawn ? smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
-      (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance)) : 0;
+    // At high latitudes the sun can graze the horizon through midnight or
+    // noon. Its rising/setting phase changes gradually at either culmination.
+    const dailyRange=lerp(1,Math.cos(latitude*Math.PI*.5),highLat);
+    const morning=smooth(-.34,.34,Math.sin(hour*Math.PI/12)*dailyRange);
+    this.pineDawn=morning*smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
+      (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance));
     const twilight=smooth(-.14,-.025,s)*(1-smooth(.11,.42,s))*
       (1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
     if (twilight>0) {
       const height=smooth(-.09,.18,s);
-      const upper=dawn ? mix3([.072,.083,.165],[.202,.290,.469],height) :
-        mix3([.196,.113,.141],[.508,.262,.252],height);
-      const lower=dawn ? mix3([.276,.169,.192],[.466,.326,.309],height) :
-        mix3([.460,.204,.152],[.798,.348,.241],height);
+      const upper=mix3(mix3([.052,.068,.141],[.327,.236,.288],height),
+                       mix3([.049,.080,.162],[.193,.290,.459],height),morning);
+      const lower=mix3(mix3([.460,.204,.152],[.798,.348,.241],height),
+                       mix3([.276,.169,.192],[.466,.326,.309],height),morning);
       zen=mix3(zen,upper,twilight*.96); hor=mix3(hor,lower,twilight*.94);
-      glow=mix3(glow,dawn ? [.74,.23,.113] : [.96,.265,.104],twilight*.91);
-      sun=mix3(sun,dawn ? [1.,.52,.36] : [1.,.45,.28],twilight*.68);
-      sunI*=1-twilight*(dawn ? .62 : .55);
+      glow=mix3(glow,mix3([.96,.265,.104],[.74,.23,.113],morning),twilight*.91);
+      sun=mix3(sun,mix3([1.,.45,.28],[1.,.52,.36],morning),twilight*.68);
+      sunI*=1-twilight*lerp(.55,.62,morning);
     }
     if(this.pineDawn>0){
       // Cool diffuse skylight remains visible outside the short forward lobe
@@ -7421,7 +7648,7 @@ const Sky = {
     const twilightHaze = [lum * .78 + zen[0] * .6, lum * .62 + zen[1] * .6, lum * .82 + zen[2] * .8];
     this.horAnti = mix3(hor, mix3(nightHaze, twilightHaze, smooth(-.095, -.025, s)), low);
     if (twilight>0) {
-      const anti=mix3(zen,hor,dawn ? .33 : .52);
+      const anti=mix3(zen,hor,lerp(.28,.18,morning));
       this.horAnti=mix3(this.horAnti,anti,twilight*.87);
     }
     this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
@@ -7432,8 +7659,10 @@ const Sky = {
     // fog colour: horizon with a bit of grey
     this.fogCol = mix3(mix3(hor, this.horAnti, 0.5), scale3(add3(hor, zen), 0.55), 0.35);
     this.fogCol = add3(this.fogCol, scale3(glow, 0.12));
-    this.ambTop = add3(scale3(zen, 0.95), scale3(hor, 0.45));
+    this.ambTop = add3(scale3(zen, 0.95), scale3(mix3(hor,this.horAnti,.56*twilight), 0.45));
     this.ambBot = scale3(add3(hor, W.water), 0.18);
+    const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
+    this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
     this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));
   }
 };
@@ -10476,8 +10705,10 @@ function gaffHeadShift(sail, area) {
   return [throat-throatY, 0, throat+span*rise-peakY,
     throatZ+Math.sign(peakZ-throatZ)*span*Math.sqrt(1-rise*rise)-peakZ];
 }
-function sailArea(sail, setting){
-  return sail.reefBand ? clamp((setting-sail.reefBand[0])/(sail.reefBand[1]-sail.reefBand[0]),0,1) : setting;
+function sailArea(sail, state){
+  const band=sail.reefBand, area=band ? clamp((state.area-band[0])/(band[1]-band[0]),0,1) : state.area;
+  // The crew brails up the courses. Topsails and staysails keep drawing.
+  return sail.rig==='square' && band?.[0]===0 ? area*(1-.76*state.spill) : area;
 }
 function updateRunningRig(rig, state) {
   let cursor = 0, span = 0;
@@ -10521,10 +10752,10 @@ function updateRunningRig(rig, state) {
   for (const {sail,sailIndex,spars,deck,clawSpar=1,gaffHeadU,battenRakes,squareClew,stayClew,toYard} of rig.leads) {
     const yaw = sail.rig === 'square' ? state.yard : state.boom;
     const c = Math.cos(yaw), s = Math.sin(yaw), gathered = spars.length > 1;
-    const hoist = squareClew ? .035+.965*sailArea(sail,state.area) : gathered || battenRakes ? .035+.965*state.area : 1;
+    const hoist = squareClew ? .035+.965*sailArea(sail,state) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
       if (stayClew) {
-        const area=sailArea(sail,state.area), angle=state.jib*sail.sheetTravel, reach=z*area;
+        const area=sailArea(sail,state), angle=state.jib*sail.sheetTravel, reach=z*area;
         return [Math.sin(angle)*reach,lerp(sail.footY,y,area),sail.z+Math.cos(angle)*reach];
       }
       if (battenRakes) z*=Math.sqrt(1+battenRakes[i]**2*(1-hoist*hoist));
@@ -10540,7 +10771,7 @@ function updateRunningRig(rig, state) {
     };
     const airLoad=state.sailLoads?.[sailIndex];
     const pressure=airLoad?.billow ?? state.billow;
-    const load=clamp(Math.abs(pressure)*sailArea(sail,state.area)/1.4,0,1);
+    const load=clamp(Math.abs(pressure)*sailArea(sail,state)/1.4,0,1);
     if (gathered) {
       const ends = spars.map(sparPoint), euphroe = mix3(ends[1], deck, .62);
       for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load));
@@ -11505,6 +11736,7 @@ function buildWhale() {
   }
   return B.build();
 }
+const lighthouseLensY=19.4;
 function buildLighthouse() {
   const B = new MeshBuilder();
   for (let i = 0; i < 6; i++) {
@@ -12114,7 +12346,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
   for(const p of rig.panels) {
     const s=p.sail, cut=p.plan, square=s.rig==='square', stays=s.rig==='jib'||s.rig==='lateen';
     const yaw=square?boat.yard:stays?boat.jib*(s.sheetTravel??1):boat.boom;
-    const cy=Math.cos(yaw), sy=Math.sin(yaw), area=sailArea(s,boat.area);
+    const cy=Math.cos(yaw), sy=Math.sin(yaw), area=sailArea(s,boat);
     let arm=cut.z, stayZ=0;
     // A jib gathers to its sloping stay, unlike a square sail hoisted to its yard.
     if(stays){
@@ -12317,7 +12549,7 @@ function keelContact(x, z, sinH, cosH, ship, sections) {
 const Boat = {
   ship: FLEET[0], yard: 0,
   x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
-  sheet: 0.7, area: 1, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
+  sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
   get sailLoads() { return this.airRig?.loads; },
   heel: 0, trimErr: 0, ideal: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
@@ -12352,7 +12584,13 @@ const Boat = {
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
     this.area = clamp(this.area + input.sail * dt * 0.3, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
-    const bFree = Math.min(this.sheet, Math.max(awa - 0.02, 0.0));
+    // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
+    // On square rigs the crew works the course clewlines, with a longer haul.
+    const spillTarget = input.spill ? 1 : 0;
+    const spillRate = ship.squareRig ? (input.spill ? .52 : .36)/Math.sqrt(ship.inertia) : input.spill ? 3 : 1.25;
+    this.spill += clamp(spillTarget-this.spill, -dt*spillRate, dt*spillRate);
+    const workingSheet = ship.squareRig ? this.sheet : lerp(this.sheet,1.57,this.spill);
+    const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
     const bT = -lee * bFree;
     const swing = Math.abs(bT - this.boom) > 0.6;
     this.boom += (bT - this.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
@@ -14154,7 +14392,7 @@ const Snd = {
     this.canvasBus = this.g(1); this.canvasBus.connect(this.amb);
     this.fishingBus = this.g(1); this.fishingBus.connect(this.amb);
     this.washPhase = 0; this.shorePhase = .3; this.creakCD = 2;
-    this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area;
+    this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
     this.nextRipple = 0; this.mixClock = 1;
     this.ks = new Map(); this.phraseT = C.currentTime + 1.2; this.ci = 0;
     this.motif = null; this.mood = 'sunset'; this.lastDeg = 7;
@@ -14288,8 +14526,9 @@ const Snd = {
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
     this.creakCD -= dt;
-    this.ropeTravel += Math.abs(Boat.sheet-this.lastSheet) + 2 * Math.abs(Boat.area-this.lastArea);
-    this.lastSheet = Boat.sheet; this.lastArea = Boat.area;
+    const easedLine = Math.abs(Boat.spill-this.lastSpill) * Boat.area * (Boat.ship.squareRig ? .76 : 1.57-Boat.sheet);
+    this.ropeTravel += Math.abs(Boat.sheet-this.lastSheet) + easedLine + 2 * Math.abs(Boat.area-this.lastArea);
+    this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
     if (this.ropeTravel >= .13) { this.ropeTravel %= .13; this.haul(near); }
     const load = clamp(Math.abs(s.rv) * 1.9 + .22 * Math.abs(Boat.billow), 0, 1);
     if (this.creakCD <= 0 && load > .18) {
@@ -15766,6 +16005,7 @@ function bindMantleSculpt(prog){
   gl.bindBuffer(gl.UNIFORM_BUFFER,null);
 }
 
+bindWindPatches(PR.ocean);
 bindSleeperRelief(PR.sleeper);
 bindMantleSculpt(PR.sleeper);
 const emptyVAO = gl.createVertexArray();
@@ -16564,7 +16804,7 @@ const Chart = {
     this.paper=byId('chart-paper');
     this.paintings=byId('chart-landmarks');
     this.worldPlate=byId('chart-world-paint');
-    byId('chart').style.setProperty('--vellum','url("'+this.paper.src+'")');
+    document.documentElement.style.setProperty('--vellum','url("'+this.paper.src+'")');
     for (const image of [this.paper,this.paintings,this.worldPlate]) image.addEventListener('load',()=>this.draw(),{once:true});
     const home=Islands.landmarks.filter(I=>this.landmarkArt[I.kind]);
     const west=Math.max(...home.map(I=>I.x+I.R)), east=Math.min(...home.map(I=>I.x-I.R));
@@ -17295,7 +17535,7 @@ const PassagePilot = {
 
 /* ---------- input ---------- */
 const Keys = {};
-const input = { steer: 0, sail: 0, sheet: 0 };
+const input = { steer: 0, sail: 0, sheet: 0, spill: false };
 function resetInput() {
   for (const code in Keys) Keys[code] = false;
   drag = null;
@@ -17307,6 +17547,7 @@ addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
   const k = e.key.toLowerCase();
+  if (byId('fish-book').open) return;
   if (Fishing.phase !== 'off') {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
@@ -17340,7 +17581,7 @@ addEventListener('keydown', e => {
   }
   if (document.querySelector('dialog[open]')) return;
   if (e.code.startsWith('Arrow')) e.preventDefault();
-  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail();
   }
   Keys[e.code] = true;
@@ -17398,8 +17639,8 @@ canvas.addEventListener('wheel', e => {
   e.preventDefault();
 }, { passive: false });
 
-function shipClock() {
-  const minutes=Math.floor(Weather.hour*60);
+function shipClock(hour=Weather.hour) {
+  const minutes=Math.floor(hour*60);
   return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
 
@@ -17519,7 +17760,9 @@ const Naturalist = {
       };
       figure.append(img,caption,remove); gallery.append(figure);
     }
-    root.replaceChildren(title,guide,start,waters,heading,gallery);
+    const fishBook=document.createElement('button'); fishBook.type='button'; fishBook.textContent='翻阅鱼类图鉴';
+    fishBook.onclick=()=>FishingHUD.openBook(false);
+    root.replaceChildren(title,guide,start,waters,fishBook,heading,gallery);
   }
 };
 byId('nature-shutter').onclick=()=>Naturalist.capture();
@@ -17589,6 +17832,14 @@ const UI = {
       button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); Keys[key] = true; };
       button.onlostpointercapture = () => { Keys[key] = false; };
     }
+    const spillButton = byId('spill-wind');
+    for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      e.preventDefault(); e.stopPropagation();
+      if (event === 'keydown' && !e.repeat) { PassagePilot.stop('已接管船舵'); setSail(); }
+      Keys.spillButton = event === 'keydown';
+    });
+    spillButton.addEventListener('blur', () => { Keys.spillButton = false; });
     ['volM', 'volA'].forEach(id => byId(id).addEventListener('input', () => this.applyVol()));
     const quality = byId('qual');
     try {
@@ -17642,7 +17893,7 @@ const UI = {
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas><span class="ship-name">${ship.name}<span class="ship-type">${ship.type}</span></span><span class="ship-note">${ship.note}</span>`;
       card.onclick = () => {
         if (ship !== Boat.ship) {
-          SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null;
+          SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
           Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
           Trail.reset();
           try { localStorage.setItem('lone-sail.ship', ship.id); } catch {}
@@ -17845,7 +18096,10 @@ const UI = {
     byId('speed-read').firstElementChild.textContent = Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
+    byId('spill-wind').setAttribute('aria-pressed', String(input.spill));
     byId('trim-read').textContent = Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+      : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
+      : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
       : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : ' · 帆已吃风');
     this.cv.title = (ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°';
@@ -18050,6 +18304,24 @@ function feedingWeight(species, ground, conditions=fishingConditions()) {
   const abundance=species.rarity==='rare' ? .26 : species.rarity==='uncommon' ? .61 : 1;
   return home*abundance*(active?1:.47)*(suited?1:.62);
 }
+// Feeding guilds respond differently to the same moving lure. These preferences
+// shape a cast within its eligible pool; they never open a closed feeding window.
+const lurePresentations={
+  minnow:{school:'swim',dash:'swim',jump:'twitch',dive:'pause'},
+  spoon:{school:'pause',dash:'swim',jump:'twitch',dive:'pause'},
+  jig:{school:'twitch',dash:'twitch',jump:'twitch',dive:'pause'},
+  popper:{school:'twitch',dash:'twitch',jump:'pause',dive:'twitch'},
+  feather:{school:'twitch',dash:'swim',jump:'twitch',dive:'pause'}
+};
+function fishRetrieveHint(fish,baitId) {
+  const motion=lurePresentations[baitId]?.[fish.fight];
+  if (!motion || !fish.food.includes(baitId)) return '';
+  const bait=Fishing.baits.find(b=>b.id===baitId).name;
+  if (motion==='swim') return bait+'连续匀收，让它追上移动的饵。';
+  if (motion==='twitch') return bait+'停半拍再短收，它爱追突然蹿动的饵。';
+  if (baitId==='popper' || baitId==='minnow') return bait+'收一截再停半拍，它常趁拟饵停游时下口。';
+  return bait+'收一截再松手，它常在拟饵飘落时截口。';
+}
 function pickFeedingFish(weight, random, pool=fishingSpecies) {
   const weights=pool.map(weight), total=weights.reduce((sum,n)=>sum+n,0);
   if (total<=0) return null;
@@ -18135,6 +18407,7 @@ const Fishing = {
   get castRange() { return clamp(Math.round(this.rod.range * this.castFraction), 5, this.rod.range); },
   setRange(metres) { this.castFraction = clamp(metres, 5, this.rod.range) / this.rod.range; },
   get bait() { return this.baits.find(b=>b.id===this.baitId); },
+  get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
   alongside(fish) { return !!fish && (fish.length > 1.10 || fish.weight >= 14); },
   location() {
     if (this.waterGround && ['wait','retrieve','bite','fight','landed'].includes(this.phase)) return this.waterGround;
@@ -18153,30 +18426,51 @@ const Fishing = {
   },
   readLog() {
     const totals={};
+    const validNote=note=>Number.isSafeInteger(note?.at) && note.at>0 &&
+      Number.isFinite(note.hour) && note.hour>=0 && note.hour<24 &&
+      Object.hasOwn(fishingGrounds,note.ground) && Object.hasOwn(fishingPeriods,note.period) && Object.hasOwn(fishingWeathers,note.weather) &&
+      this.baits.some(b=>b.id===note.bait && b.method===note.method) && this.rods.some(r=>r.id===note.rod) &&
+      Number.isFinite(note.length) && note.length>0 && Number.isFinite(note.weight) && note.weight>0;
     const include = log => {
       for (const species of this.species) {
         const r=log?.[species.id];
         if (!Number.isSafeInteger(r?.count) || r.count<1 || !Number.isFinite(r.bestLength) || r.bestLength<=0 ||
             !Number.isFinite(r.bestWeight) || r.bestWeight<=0) continue;
-        const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0};
+        const first=validNote(r.first)?r.first:null;
+        const heaviest=validNote(r.heaviest) && r.heaviest.weight===r.bestWeight?r.heaviest:null;
+        const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0,first,heaviest:null};
+        // A voyage recorded without field notes may predate every dated specimen.
+        if (total.first && (!first || first.at<total.first.at)) total.first=first;
+        if (r.bestWeight>total.bestWeight || (r.bestWeight===total.bestWeight && heaviest &&
+            (!total.heaviest || heaviest.at<total.heaviest.at))) total.heaviest=heaviest;
         total.count+=r.count; total.bestLength=Math.max(total.bestLength,r.bestLength); total.bestWeight=Math.max(total.bestWeight,r.bestWeight);
       }
     };
-    try {
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith(this.logPrefix) && key!==this.logPrefix+this.logId) {
-          try { include(JSON.parse(localStorage.getItem(key))); } catch {}
-        }
-      }
-    } catch {}
-    include(this.voyageLog);
+    const own=this.logPrefix+this.logId;
+    let others=[];
+    try { others=Object.keys(localStorage).filter(key=>key!==own && key.startsWith(this.logPrefix)); } catch {}
+    // A stable voyage order also breaks ties when two tabs land fish in the same millisecond.
+    for (const key of [...others,own].sort()) {
+      if (key===own) include(this.voyageLog);
+      else try { include(JSON.parse(localStorage.getItem(key))); } catch {}
+    }
     this.records=totals;
   },
+  get discovery() { return this.phase==='landed' ? this.catchFish?.discovery : null; },
   logCatch(fish) {
-    const best=this.voyageLog[fish.species.id] ||= {count:0,bestLength:0,bestWeight:0};
-    best.count++; best.bestLength=Math.max(best.bestLength,fish.length); best.bestWeight=Math.max(best.bestWeight,fish.weight);
-    try { localStorage.setItem(this.logPrefix+this.logId,JSON.stringify(this.voyageLog)); } catch {}
     this.readLog();
+    const id=fish.species.id, previous=this.records[id];
+    fish.discovery={isNew:!previous,lengthRecord:!!previous && fish.length>previous.bestLength,
+      weightRecord:!!previous && fish.weight>previous.bestWeight};
+    const note={...fish.bite,at:Date.now(),length:fish.length,weight:fish.weight};
+    for (const log of [this.voyageLog,this.records]) {
+      const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
+      if (fish.weight>r.bestWeight || (fish.weight===r.bestWeight && !r.heaviest)) {
+        r.bestWeight=fish.weight; r.heaviest=note;
+      }
+      r.count++; r.bestLength=Math.max(r.bestLength,fish.length);
+    }
+    try { localStorage.setItem(this.logPrefix+this.logId,JSON.stringify(this.voyageLog)); } catch {}
   },
   findSchool() {
     const origin=FishingStation.origin, bearing=FishingStation.bearing;
@@ -18346,11 +18640,12 @@ const Fishing = {
     this.held=false; this.burst=0; this.leap=0; this.tension=0;
     this.transition('lost',message); FishingSound.play(sound);
   },
-  biteWeight(species,ground,conditions,school,near,edge) {
+  biteWeight(species,ground,conditions,school,near,edge,motion='') {
     if (!species.food.includes(this.baitId)) return 0;
     const shoal=school?.species===species ? 1+12*near : school?.predator===species ? 1+near*(7+12*edge) : 1;
     const liveBait=species.trophy && this.baitId==='live-scad' ? 2.5 : 1;
-    return feedingWeight(species,ground,conditions)*shoal*liveBait;
+    const response=motion && lurePresentations[this.baitId]?.[species.fight]===motion ? 2.75 : 1;
+    return feedingWeight(species,ground,conditions)*shoal*liveBait*response;
   },
   feedingWindow() {
     // In a long drift or retrieve the hook can cross a boundary. Only rescan the
@@ -18367,10 +18662,12 @@ const Fishing = {
     const {ground,conditions,pool}=this.feedingWindow(), school=this.school;
     const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
-    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge),Math.random,pool);
+    const motion=this.retrieveMotion;
+    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion),Math.random,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,Math.random()**1.32);
-    this.catchFish={species,length,weight:species.mass*length**3*(.92+Math.random()*.16)};
+    this.catchFish={species,length,weight:species.mass*length**3*(.92+Math.random()*.16),
+      bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId}};
     this.transition('bite',this.method==='float'?'浮漂没入水下！现在扬竿。':'竿梢猛点！现在扬竿。');
     fishingSplash(this.target.x,this.target.z,.42); FishingSound.play('bite');
   },
@@ -18383,6 +18680,14 @@ const Fishing = {
     if (!this.held || this.phase!=='retrieve') return 0;
     const cycle=this.reelAge%.78;
     return smooth(0,.11,cycle)*(1-smooth(.11,.44,cycle));
+  },
+  get retrieveMotion() {
+    if (this.phase!=='retrieve') return '';
+    if (this.held) {
+      if (this.reelAge>=.6) return 'swim';
+      return this.reelAge>=.10 && this.flash>.4 ? 'twitch' : '';
+    }
+    return this.reelAge>=.24 && this.pauseAge>=.12 && this.pauseAge<=1.55 ? 'pause' : '';
   },
   advanceFeed(dt) {
     const feed=this.age>=this.nextFeedCheck ? this.feedingWindow() : this.currentFeed;
@@ -18408,7 +18713,19 @@ const Fishing = {
           this.flash*(.5+tail)*Math.max(0,1-this.pauseAge/2.7);
       }
     }
+    const before=this.interest/this.threshold;
     this.interest+=dt*(.46+near*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*(school?.pressure||0));
+    if (this.method==='lure' && !this.held && this.pauseAge>2.5)
+      this.interest=Math.max(0,this.interest-.78*dt);
+    if (this.method==='lure' && this.interest/this.threshold>=.62 && this.interest<this.threshold) {
+      const surface=this.baitId==='popper' || this.baitId==='minnow';
+      if (surface && before<.62) {
+        const dx=Math.sin(this.angle),dz=Math.cos(this.angle);
+        const x=this.target.x-Waves.originX+.50*dx, z=this.target.z-Waves.originZ+.50*dz;
+        if (Islands.heightAt(x,z)<-.22) Fish.surfaceRing(x,z,-dx,-dz,0,S.simT,.60);
+      }
+      this.message=surface?'饵后泛起尾纹，有鱼跟来了。等竿尖顿下再扬竿。':'竿梢轻颤，有鱼跟饵。等竿尖顿下再扬竿。';
+    }
     if (this.interest>=this.threshold) this.beginBite();
   },
   newRun() {
@@ -18509,12 +18826,12 @@ const Fishing = {
       this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，按住收线。';
     if (this.distance<=reach && this.stamina<.23) {
       this.held=false; this.leap=0; this.fishDepth=0; this.burst=0; this.tension=.18;
-      this.transition('landed',Fishing.alongside(fish)?'鱼已遛至船边，量毕可放流。':'抄网接住了鱼，已记入鱼获手记。');
+      this.transition('landed',Fishing.alongside(fish)?'鱼已遛至船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
       if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.4);
       this.logCatch(fish);
       if (!this.alongside(fish)) {
         FishMarket.stow(fish).then(()=>{
-          if (this.catchFish===fish && this.phase==='landed') this.message='已记入手记并收入鱼舱。回港可卖给鱼贩或交给饭馆。';
+          if (this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
         }).catch(error=>UI.toast('鱼获入舱失败 · '+error.message));
       }
       fishingSplash(this.target.x,this.target.z,.68+bulk*.72,'land');
@@ -18562,9 +18879,13 @@ const Fishing = {
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
       if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift'); return; }
       if (dt>0) FishingSound.spool(this.held ? (range-this.distance)/dt : 0,.13+.15*this.lureDepth);
-      if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
+      const motion=this.retrieveMotion;
+      if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
+        feather?'短抽带起铅头，羽束猛地向上一蹿。':'短抽一下，拟饵突然向前蹿动。';
+      else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
       else if (feather) this.message=this.held?'羽毛钩上挑，松手让它飘落。':'羽毛钩正在下沉，短收提起铅头。';
-      else this.message=this.held?'拟饵摆泳，松手短停可引鱼追咬。':'拟饵停游，按住收线。';
+      else if (motion==='pause') this.message=this.baitId==='minnow'?'停半拍，米诺慢慢上浮。':'停半拍，金属饵正翻着光飘落。';
+      else this.message=this.held?'匀收引饵前游，留心线后的动静。':'拟饵停游，按住收线。';
       this.advanceFeed(dt);
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       this.lose('鱼吐出了饵。下一次漂没入或竿尖猛点时，立即扬竿。');
@@ -18872,11 +19193,18 @@ const FishingVisual = {
     return [rgb>>16,(rgb>>8)&255,rgb&255].map(v=>Math.pow(v/255,2.2));
   },
   fish(species){
-    if(this.models.has(species.id))return this.models.get(species.id);
+    if(!this.models.has(species.id)) this.models.set(species.id,this.buildFish(species).build());
+    return this.models.get(species.id);
+  },
+  skinPattern(species){
+    const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
+    return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
+      flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
+  },
+  buildFish(species){
     const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
-    if(shape==='flatfish'||shape==='eel'){
-      const mesh=shape==='eel'?this.eel(b,back,belly,species.id):this.flatfish(b,back,belly);this.models.set(species.id,mesh);return mesh;
-    }
+    if(shape==='eel') return this.eel(b,back,belly,species.id);
+    if(shape==='flatfish') return this.flatfish(b,back,belly);
     const billed=shape==='swordfish'||shape==='marlin';
     // Half-girth, half-depth, tail fan depth and fork depth. Rear-heavy groupers
     // carry a broad paddle, whereas tuna carry a narrow wrist and crescent tail.
@@ -19066,7 +19394,7 @@ const FishingVisual = {
         b.p[i]/=span;b.p[i+1]/=span;b.p[i+2]=(b.p[i+2]-mid)/span;
       }
     }
-    const mesh=b.build();this.models.set(species.id,mesh);return mesh;
+    return b;
   },
   eel(b,back,belly,id){
     const catfish=id==='striped-eel-catfish',dagger=id==='daggertooth-pike-conger';
@@ -19115,7 +19443,7 @@ const FishingVisual = {
         b.cyl(p,[p[0]+side*(.044+.009*j),-.025-.013*j,.42-.025*j],.0018,.0005,5,web,2);
       }
     }
-    return b.build();
+    return b;
   },
   flatfish(b,back,belly){
     // A flounder rests on its blind side. Both eyes sit on the sand-coloured upper surface.
@@ -19148,7 +19476,7 @@ const FishingVisual = {
       b.cyl([x,y+.005,z],[x,y+.009,z],.015,.013,12,[.17,.14,.067],3,true);
       b.cyl([x,y+.009,z],[x,y+.011,z],.009,.009,12,[.010,.014,.014],3,true);
     }
-    return b.build();
+    return b;
   },
   gripHand(b){
     // A seam runs across the knuckles of a salt-worn deck glove. The cuff
@@ -19516,9 +19844,7 @@ const FishingVisual = {
       return model;
     };
     const drawFish=(s,pos,yaw,pitch,roll,length,swim,amplitude)=>{
-      const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,'bluefin':0,'yellowtail':0,'albacore':0};
-      const pattern=marks[s.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
-        flatfish:9,ribbon:10,pike:8,gurnard:4})[s.shape]??0;
+      const pattern=this.skinPattern(s);
       if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
         const dx=(Waves.height(x+d,z)-Waves.height(x-d,z))/(2*d);
@@ -19565,7 +19891,8 @@ const FishingVisual = {
     const tilt=m==='fight'?.51+.16*(1-f.tension)-(heavy?.12*f.towLoad:0):.29;
     const pitch=-tilt+.36*stroke+.012*Math.sin(S.t*2.6);
     const bend=.065+(m==='fight'?L*(.11+.26*f.tension+(heavy?.14*f.towLoad:0)+.035*f.burst*Math.sin(f.age*13)):
-      m==='bite'?.14+.07*Math.sin(f.age*15):cast?.24*Math.sin(f.flight*TAU):.0);
+      m==='bite'?.14+.07*Math.sin(f.age*15):cast?.24*Math.sin(f.flight*TAU):
+      m==='retrieve'?smooth(.62,.88,f.interest/f.threshold)*.045*Math.max(0,Math.sin(f.age*10))**4:0);
     const workingLure=m==='retrieve' && (f.baitId==='popper' || f.baitId==='feather');
     const lift=workingLure ? f.lureStroke*(f.baitId==='feather'?.16:.10) : 0;
     const rodMesh=this.rod(rod);
@@ -19896,21 +20223,309 @@ function toggleFishing() {
 }
 
 /* ---------- tackle, fishing controls and the catch journal ---------- */
+// A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
+// that was landed. Project just the selected specimen into paper and ink;
+// browsing the book does not allocate sailing meshes or touch the live GL state.
+function drawFishPlate(canvas, fish, unlocked) {
+  const rect=canvas.getBoundingClientRect(), dpr=clamp(window.devicePixelRatio||1,1.5,2);
+  const w=Math.round(rect.width*dpr), h=Math.round(rect.height*dpr);
+  if (!w || !h) return;
+  const key=[fish.id,unlocked,w,h].join('/');
+  if (canvas.dataset.plate===key) return;
+  const mesh=FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
+  const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
+  const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
+  const ct=Math.cos(tilt), st=Math.sin(tilt), eel=fish.shape==='eel';
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  for(let i=0;i<pos.length;i+=3) {
+    const z=pos[i+2], x=pos[i]+(eel?.16*(.45-z)*Math.sin((.40-z)*12-1.15):0);
+    const y=pos[i+1], forward=ct*x+st*y;
+    // A slight three-quarter angle separates the near pectoral from the far fin.
+    const px=-z+.09*forward, py=-ct*y+st*x-.065*z;
+    xyz[i]=px;xyz[i+1]=py;xyz[i+2]=forward+.09*z;
+    x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);
+    const nx=mesh.n[i], ny=mesh.n[i+1], nz=mesh.n[i+2];
+    const light=.78+.29*Math.abs(.70*nx+.63*ny+.32*nz);
+    for(let c=0;c<3;c++) tone[i+c]=Math.pow(Math.min(1,mesh.c[i+c]*light),1/2.2)*255;
+  }
+  const scale=Math.min(w*.91/(x1-x0),h*.84/(y1-y0));
+  for(let i=0;i<xyz.length;i+=3) {
+    xyz[i]=(xyz[i]-(x0+x1)*.5)*scale+w*.5;xyz[i+1]=(xyz[i+1]-(y0+y1)*.5)*scale+h*.5;
+  }
+  canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d'), img=ctx.createImageData(w,h), rgba=img.data;
+  const depth=new Float32Array(w*h).fill(-Infinity);
+  for(let i=0;i<xyz.length;i+=9) {
+    const ax=xyz[i],ay=xyz[i+1],bx=xyz[i+3],by=xyz[i+4],cx=xyz[i+6],cy=xyz[i+7];
+    const dx1=bx-ax,dy1=by-ay,dx2=cx-ax,dy2=cy-ay,det=dx1*dy2-dy1*dx2;
+    if (Math.abs(det)<.00001) continue;
+    const left=Math.max(0,Math.floor(Math.min(ax,bx,cx))),right=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)));
+    const top=Math.max(0,Math.floor(Math.min(ay,by,cy))),bottom=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)));
+    const mat=mesh.m[i/3];
+    for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
+      const u=((x+.5-ax)*dy2-(y+.5-ay)*dx2)/det, v=(dx1*(y+.5-ay)-dy1*(x+.5-ax))/det, a=1-u-v;
+      if (Math.min(a,u,v)<-.00001) continue;
+      const idx=y*w+x, out=4*idx, near=a*xyz[i+2]+u*xyz[i+5]+v*xyz[i+8];
+      if (near<=depth[idx]) continue;
+      depth[idx]=near;rgba[out+3]=255;
+      if (!unlocked) continue;
+      const z=a*pos[i+2]+u*pos[i+5]+v*pos[i+8], fy=a*pos[i+1]+u*pos[i+4]+v*pos[i+7];
+      let wash=1;
+      if (mat===1) {
+        const flank=smooth(-.32,-.20,z)*(1-smooth(.23,.33,z));
+        if (pattern===1 || pattern===2 || pattern===7 || pattern===8 || pattern===13) {
+          const frequency=pattern===2?46:pattern===7?63:pattern===8?78:pattern===13?49:112;
+          const phase=frequency*z+(pattern===1?2.2*Math.sin(47*fy+19*z):pattern===13?2.4*Math.sin(12*fy)+2.57:14*fy);
+          const bars=smooth(-.26,.65,Math.sin(phase));
+          wash-=bars*(pattern===13?.72*(1-smooth(.28,.47,Math.abs(z-.04))):.36*flank*(pattern===7?1:smooth(-.035,.055,fy)));
+        } else if(pattern===9) {
+          const sx=a*pos[i]+u*pos[i+3]+v*pos[i+6];
+          wash=.82+.30*smooth(-.5,.8,Math.sin(57*sx+15*z+Math.sin(39*z))*Math.sin(78*z-22*sx));
+        } else if(pattern===3 || pattern===4 || pattern===6) {
+          const row=Math.floor(fy*47), col=Math.floor(z*40+row*.44);
+          const seed=Math.sin(col*35.3+row*79.4)*3854, j=seed-Math.floor(seed);
+          const dx=z*40+row*.44-col-.5,dy=fy*47-row-.5;
+          wash-=.50*flank*(1-smooth(.04+.10*j,.12+.12*j,Math.hypot(dx+(j-.5)*.38,dy)));
+        } else if(pattern===5) wash-=.32*flank*(1-smooth(-.06,0,fy))*smooth(.30,.90,Math.cos(126*fy+5*z));
+        else if(pattern===11 || pattern===12) {
+          const line=1-smooth(.001,.005,Math.abs(fy-.012-.018*smooth(-.2,.16,z)));
+          const spot=pattern===11?1-smooth(.65,1,Math.hypot((z-.17)/.041,(fy-.042)/.027)):0;
+          wash+= (pattern===12?.17*line:-.62*Math.max(spot,.62*line))*flank;
+        }
+        // Tiny overlapping scale arcs follow the long axis of the side.
+        const row=Math.floor(fy*77), lx=z*88+(row%2)*.5, ly=fy*77-row;
+        const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
+        wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
+      }
+      for(let c=0;c<3;c++) rgba[out+c]=(a*tone[i+c]+u*tone[i+3+c]+v*tone[i+6+c])*wash;
+    }
+  }
+  // On paper leave a fine continuous key line. Cross-hatching is anchored to
+  // the printed plate rather than the screen so it stays the same weight at 2×.
+  const ink=[37,60,57], pen=Math.max(1,Math.round(scale*.0018)), pitch=Math.max(3,scale*.014);
+  for(let y=pen;y<h-pen;y++) for(let x=pen;x<w-pen;x++) {
+    const k=y*w+x, out=k*4;
+    if(!rgba[out+3]) continue;
+    const edge=depth[k-pen]===-Infinity || depth[k+pen]===-Infinity || depth[k-w*pen]===-Infinity || depth[k+w*pen]===-Infinity;
+    const stroke=(x+y*.54+2*Math.sin(y/pitch*.53))/pitch;
+    const hatch=1-smooth(.025,.16,Math.abs(stroke-Math.round(stroke)));
+    if(unlocked) {
+      const dark=1-(rgba[out]*.21+rgba[out+1]*.71+rgba[out+2]*.08)/255;
+      const opacity=edge?.65:.25*hatch*dark;
+      for(let c=0;c<3;c++) rgba[out+c]=lerp(rgba[out+c],ink[c],opacity);
+    } else {
+      for(let c=0;c<3;c++) rgba[out+c]=ink[c]+(edge?0:15+12*(1-hatch));
+      rgba[out+3]=edge?223:183;
+    }
+  }
+  ctx.putImageData(img,0,0);
+  canvas.dataset.plate=key;
+}
+
+// The catalogue reads the same species, bite windows and catch records as the rod.
+const FishGuide = {
+  selected:null, target:null, targetKey:'lone-sail.fishing-target',
+  init() {
+    const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
+    for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));
+    for (const [id,label] of Object.entries(fishingRarities)) rarity.add(new Option(label,id));
+    for (const id of ['fish-waters','fish-rarity','fish-collection-status']) byId(id).onchange=()=>this.fill(true);
+    byId('fish-open-now').onchange=e=>{
+      if (e.target.checked) this.previousWater=waters.value;
+      else waters.value=this.previousWater || '';
+      this.fill(true);
+    };
+    byId('fish-search').oninput=()=>this.fill(true);
+    list.onclick=e=>{
+      const row=e.target.closest('[data-species]'); if (!row) return;
+      this.showSpecies(Fishing.species.find(f=>f.id===row.dataset.species));
+    };
+    byId('fish-index-back').onclick=()=>{
+      byId('fish-folio').dataset.page='list';
+      list.querySelector('[aria-pressed=true]')?.focus();
+    };
+    byId('fish-track').onclick=()=>{
+      this.target=this.target===this.selected ? null : this.selected;
+      try {
+        if (this.target) localStorage.setItem(this.targetKey,this.target.id);
+        else localStorage.removeItem(this.targetKey);
+      } catch {}
+      this.detail(); FishingHUD.update(0);
+    };
+    byId('fish-prepare').onclick=()=>{
+      const bait=this.suggestBait(this.selected);
+      if (!bait || Fishing.phase!=='ready' || Fishing.pendingCast) return;
+      Fishing.setMethod(bait.method); Fishing.baitId=bait.id; Fishing.castError='';
+      byId('fish-book').close(); FishingHUD.update(0);
+    };
+    byId('fish-mark-ground').onclick=()=>{
+      const place=SeaRegions.places.find(sea=>sea.id===this.primaryGround(this.selected));
+      if (!place || !['off','ready'].includes(Fishing.phase) || Fishing.pendingCast) return;
+      byId('fish-book').close();
+      if (Fishing.phase==='ready') toggleFishing();
+      UI.togglePanel('chart'); Chart.select(place);
+    };
+    this.readTarget();
+    window.addEventListener('storage',e=>{
+      if (e.key===null || e.key===this.targetKey) { this.readTarget(); FishingHUD.update(0); }
+      if (byId('fish-book').open && !byId('fish-folio').hidden &&
+          (e.key===null || e.key===this.targetKey || e.key.startsWith(Fishing.logPrefix))) {
+        Fishing.readLog(); this.fill();
+      }
+    });
+    new ResizeObserver(()=>this.paint()).observe(byId('fish-plate'));
+  },
+  readTarget() {
+    try { const id=localStorage.getItem(this.targetKey); this.target=Fishing.species.find(f=>f.id===id) || null; } catch {}
+  },
+  open() {
+    Fishing.readLog();
+    const featured=Fishing.phase==='landed' ? Fishing.catchFish.species : this.target;
+    if (featured) {
+      for (const id of ['fish-search','fish-waters','fish-rarity','fish-collection-status']) byId(id).value='';
+      byId('fish-open-now').checked=false;
+      this.previousWater=''; this.selected=featured;
+    }
+    byId('fish-folio').dataset.page=featured?'detail':'list';
+    this.fill(true);
+    if (featured) {
+      byId('fish-records').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+      byId('fish-name').focus({preventScroll:true});
+    }
+  },
+  fill(resetScroll=false) {
+    const now=byId('fish-open-now').checked, waters=byId('fish-waters'), rarity=byId('fish-rarity').value;
+    const status=byId('fish-collection-status').value, query=byId('fish-search').value.trim();
+    const here=Fishing.location().id, conditions=fishingConditions();
+    waters.disabled=now;
+    if (now) waters.value=here;
+    const ground=waters.value;
+    const empty=Fishing.outOfBait;
+    const kept=Fishing.species.filter(f=>{
+      const found=!!Fishing.records[f.id];
+      return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && f.name.includes(query) &&
+        (!status || (status==='caught')===found) && (!now || (!empty && Fishing.biteWeight(f,ground,conditions,null,0,0)>0));
+    });
+    const caught=kept.filter(f=>Fishing.records[f.id]), missing=kept.filter(f=>!Fishing.records[f.id]);
+    const fish=kept.includes(this.selected) ? this.selected :
+      (caught[0] || missing.find(f=>f.grounds[here] && Fishing.biteWeight(f,here,conditions,null,0,0)>0) || missing[0]);
+    byId('fish-guide-progress').textContent='已收录 '+Object.keys(Fishing.records).length+' / '+Fishing.species.length+' 种';
+    byId('fish-tally').textContent=ground || rarity || status || query ? '已获 '+caught.length+' / '+kept.length : '';
+    byId('fish-empty').hidden=kept.length>0;
+    const rows=document.createDocumentFragment();
+    for (const f of [...caught,...missing]) {
+      const record=Fishing.records[f.id], row=document.createElement('li'), btn=document.createElement('button');
+      row.dataset.species=f.id; row.dataset.rarity=f.rarity; if(record) row.className='fish-caught';
+      btn.type='button'; btn.className='fish-leaf'; btn.setAttribute('aria-pressed',String(f===fish));
+      const grade=document.createElement('span'), count=document.createElement('small');
+      grade.className='fish-rarity-name'; grade.textContent=fishingRarities[f.rarity];
+      count.textContent=record?'已钓 '+record.count+' 尾':'待发现';
+      btn.append(f.name,grade,count); row.append(btn); rows.append(row);
+    }
+    const list=byId('fish-records'), focused=list.contains(document.activeElement);
+    const prevTop=list.scrollTop; list.replaceChildren(rows); list.scrollTop=resetScroll?0:prevTop;
+    if (focused) list.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+    if (!fish) byId('fish-folio').dataset.page='list';
+    this.selected=fish; this.detail();
+  },
+  showSpecies(fish) {
+    for (const btn of byId('fish-records').querySelectorAll('[aria-pressed=true]')) btn.setAttribute('aria-pressed','false');
+    byId('fish-records').querySelector('[data-species="'+fish.id+'"] button').setAttribute('aria-pressed','true');
+    const detail=byId('fish-detail');
+    byId('fish-folio').dataset.page='detail'; this.selected=fish; this.detail(); detail.scrollTop=0;
+    if (matchMedia('(max-width:680px)').matches) byId('fish-name').focus({preventScroll:true});
+  },
+  paint() {
+    const plate=byId('fish-plate');
+    if (this.selected && plate.clientWidth && byId('fish-book').open && !byId('fish-folio').hidden)
+      drawFishPlate(plate,this.selected,!!Fishing.records[this.selected.id]);
+  },
+  suggestBait(fish) {
+    const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id));
+    const stocked=b=>b.method==='lure' || Ledger.state?.fishMarket.bait[b.id]>0;
+    return options.find(b=>b===Fishing.bait && stocked(b)) || options.find(b=>b.method===Fishing.method && stocked(b)) || options.find(stocked);
+  },
+  primaryGround(fish) {
+    return Object.entries(fish.grounds).reduce((best,g)=>g[1]>best[1] ? g : best)[0];
+  },
+  detail() {
+    const f=this.selected, el=byId('fish-detail');
+    el.hidden=!f; if (!f) return;
+    const r=Fishing.records[f.id], found=!!r, pinned=this.target===f;
+    el.dataset.unlocked=String(found);
+    byId('fish-name').textContent=f.name; byId('fish-seal').textContent=found?'已入册':'待发现';
+    byId('fish-plate').setAttribute('aria-label',f.name+(found?'的彩色标本图':'的待发现轮廓'));
+    byId('fish-caption').textContent=fishingRarities[f.rarity]+' · '+fishingGrounds[this.primaryGround(f)].name;
+    const facts=byId('fish-facts'), rows=document.createDocumentFragment();
+    const add=(label,text)=>{
+      const pair=document.createElement('div'), term=document.createElement('dt'), value=document.createElement('dd');
+      term.textContent=label; value.textContent=text; pair.append(term,value); rows.append(pair);
+    };
+    const baits=f.food.map(id=>Fishing.baits.find(b=>b.id===id));
+    const note=byId('fish-first-note'); note.hidden=false;
+    if (found) {
+      add('栖息海域',Object.keys(f.grounds).map(id=>fishingGrounds[id].name).join('、'));
+      add('习性',f.habitat+'。'+{school:'中钩后短促摆尾。',dash:'中钩后常横向急冲。',dive:'受惊会向深处钻。',jump:'受惊会跃出水面。'}[f.fight]);
+      add('取食时段',(f.rarity==='common'?'偏好':'仅在')+f.periods.map(p=>fishingPeriods[p]+' '+fishingHours[p]).join('、'));
+      add('天气',(f.rarity==='rare'?'仅在':'偏好')+f.weather.map(w=>fishingWeathers[w]).join('、'));
+      add('用饵',baits.map(b=>b.name).join('、'));
+      const lure=baits.find(b=>b.id===Fishing.baitId && b.method==='lure') || baits.find(b=>b.method==='lure');
+      if (lure) add('路亚手法',fishRetrieveHint(f,lure.id));
+      add('个人纪录',r.count+' 尾 · 最长 '+Math.round(r.bestLength*100)+' 厘米 · 最重 '+FishingHUD.weight(r.bestWeight));
+      const entry=n=>fishingGrounds[n.ground].name+'，船钟 '+shipClock(n.hour)+'，'+fishingWeathers[n.weather]+'。'+
+        Fishing.rods.find(rod=>rod.id===n.rod).name+'配'+Fishing.baits.find(b=>b.id===n.bait).name+'，'+Math.round(n.length*100)+' 厘米、'+FishingHUD.weight(n.weight)+'。';
+      if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add('最重一尾',entry(r.heaviest));
+      note.textContent=r.first?'首获笔记　'+entry(r.first):'旧航程已有钓获，首获时的钓况未记载。';
+    } else {
+      add('渔人线索',f.habitat+'。');
+      const when=fishingPeriods[f.periods[0]], sky=fishingWeathers[f.weather[0]], bait=baits[0];
+      add('试钓一竿',sky+'的'+when+'，'+(bait.method==='lure'?'抛':'挂')+bait.name+'试试。');
+      note.textContent='把鱼遛到船边，便能为这一页补上色彩和首获笔记。';
+    }
+    facts.replaceChildren(rows);
+    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':'追钓此鱼'; track.setAttribute('aria-pressed',String(pinned));
+    const bait=this.suggestBait(f), prepare=byId('fish-prepare');
+    prepare.hidden=Fishing.phase!=='ready' || !bait || Fishing.baitId===bait.id || !!Fishing.pendingCast;
+    if (!prepare.hidden) prepare.textContent='换用'+bait.name;
+    const mark=byId('fish-mark-ground'), home=this.primaryGround(f);
+    mark.hidden=!['off','ready'].includes(Fishing.phase) || !!Fishing.pendingCast ||
+      !!f.grounds[Fishing.location().id] || !SeaRegions.places.some(sea=>sea.id===home);
+    if (!mark.hidden) mark.textContent=(Fishing.phase==='ready'?'收竿标记':'海图标记')+fishingGrounds[home].name;
+    this.paint();
+  },
+  targetHint(fish,here,c) {
+    if (!fish.grounds[here]) return '去'+fishingGrounds[this.primaryGround(fish)].name+'找它';
+    if (fish.rarity!=='common' && !fish.periods.includes(c.period)) return '等'+fish.periods.map(p=>fishingPeriods[p]).join('或')+'开口';
+    if (fish.rarity==='rare' && !fish.weather.includes(c.weather)) return '等'+fish.weather.map(w=>fishingWeathers[w]).join('或');
+    if (Fishing.outOfBait || !fish.food.includes(Fishing.baitId)) {
+      const bait=this.suggestBait(fish);
+      return bait?'换用'+bait.name:'回港补充'+Fishing.baits.find(b=>b.id===fish.food[0]).name;
+    }
+    return '鱼口已开，'+(Fishing.school?.predator===fish?'试投饵鱼群外缘':Fishing.school?.species===fish?'前方就是它的鱼群':'试投'+fish.habitat);
+  },
+  updateNote(phase,here,conditions) {
+    const d=Fishing.discovery, line=byId('fish-target-note');
+    let text='';
+    if (phase==='landed' && d) {
+      const target=this.target===Fishing.catchFish.species;
+      text=[target?'追钓成功':'',d.isNew?'首次钓获 · 已解锁图鉴':d.lengthRecord || d.weightRecord?
+        '个人新纪录 · '+[d.lengthRecord?'最长':'',d.weightRecord?'最重':''].filter(Boolean).join('、'):''].filter(Boolean).join('　');
+    } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
+      text='追钓'+this.target.name+' · '+this.targetHint(this.target,here,conditions);
+    }
+    line.hidden=!text; if (line.textContent!==text) line.textContent=text;
+  }
+};
+
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null,
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
-    for (const [id,ground] of Object.entries(fishingGrounds)) byId('fish-waters').add(new Option(ground.name,id));
-    for (const [id, label] of Object.entries(fishingRarities)) byId('fish-rarity').add(new Option(label,id));
-    byId('fish-waters').onchange = byId('fish-rarity').onchange = byId('fish-search').oninput = () => this.fillJournal();
-    byId('fish-open-now').onchange = () => this.fillJournal();
-    window.addEventListener('storage', event => {
-      if (book.open && !byId('fish-folio').hidden && (event.key === null || event.key.startsWith(Fishing.logPrefix))) {
-        Fishing.readLog(); this.fillJournal();
-      }
-    });
+    FishGuide.init();
     window.addEventListener('ledgerchange',()=>{
       if (book.open && !byId('fish-fitting').hidden) this.fillKit();
+      else if (book.open && byId('fish-open-now').checked) FishGuide.fill();
+      else if (book.open) FishGuide.detail();
       this.update(0);
     });
     byId('fish-view').onclick = () => { FishingStation.toggleView(); action.focus(); };
@@ -19939,7 +20554,10 @@ const FishingHUD = {
     };
     byId('fish-kit').onclick = () => this.openBook(true);
     byId('fish-journal').onclick = () => this.openBook(false);
-    const closeBook = () => { book.close(); action.focus({preventScroll:true}); };
+    const closeBook = () => book.close();
+    book.onclose = () => {
+      if (Fishing.phase!=='off') action.focus({preventScroll:true});
+    };
     byId('fish-book-close').onclick = byId('fish-kit-done').onclick = closeBook;
     book.oncancel = e => { e.preventDefault(); closeBook(); };
     for (const method of ['float','lure']) byId('fish-method-' + method).onclick = () => {
@@ -19958,13 +20576,13 @@ const FishingHUD = {
   },
   openBook(tackle) {
     const book = byId('fish-book');
-    if (tackle ? Fishing.pendingCast || Fishing.phase !== 'ready' : !['ready','landed','lost'].includes(Fishing.phase)) return;
+    if (tackle ? Fishing.pendingCast || Fishing.phase !== 'ready' : !['off','ready','landed','lost'].includes(Fishing.phase)) return;
     byId('fish-fitting').hidden = !tackle; byId('fish-folio').hidden = tackle;
-    byId('fish-book-title').textContent = tackle ? '随船钓具' : '鱼获手记';
-    if (tackle) this.fillKit();
-    else { Fishing.readLog(); this.fillJournal(); }
-
+    byId('fish-book-title').textContent = tackle ? '随船钓具' : '鱼类图鉴';
+    byId('fish-guide-progress').hidden=tackle;
     book.showModal();
+    if (tackle) this.fillKit();
+    else FishGuide.open();
     this.updateConditions();
     Snd.unfoldPaper(false);
   },
@@ -19986,8 +20604,9 @@ const FishingHUD = {
     byId('fish-water-note').textContent = water.hint;
   },
   updateConditions() {
-    const {period, weather} = fishingConditions();
+    const conditions=fishingConditions(), {period, weather}=conditions;
     const sea = Fishing.location(), summary = sea.name + ' · ' + fishingPeriods[period] + ' · ' + fishingWeathers[weather];
+    FishGuide.updateNote(Fishing.phase,sea.id,conditions);
     const reading = Fishing.phase === 'landed' ? sea.name + ' · ' + fishingRarities[Fishing.catchFish.species.rarity] + '鱼获' :
       ['ready','cast','wait','retrieve'].includes(Fishing.phase) ? summary : sea.name;
     const water = byId('fish-water');
@@ -19999,58 +20618,17 @@ const FishingHUD = {
       const here = byId('fish-folio-now'), line = '所在钓位　' + summary + ' · ' + Fishing.bait.name;
       if (here.textContent !== line) {
         here.textContent = line;
-        if (byId('fish-open-now').checked) this.fillJournal();
+        if (byId('fish-open-now').checked) FishGuide.fill();
       }
     }
-  },
-  fillJournal() {
-    const present = byId('fish-open-now').checked, waters = byId('fish-waters');
-    waters.disabled = present;
-    if (present) waters.value = Fishing.location().id;
-    const water = waters.value, rarity = byId('fish-rarity').value, query = byId('fish-search').value.trim();
-    const conditions = fishingConditions();
-    const filtered = Fishing.species.filter(fish => (!water || fish.grounds[water] > 0) &&
-      (!rarity || fish.rarity === rarity) && fish.name.includes(query) &&
-      (!present || Fishing.biteWeight(fish, water, conditions, null, 0, 0) > 0));
-    const caught = filtered.filter(fish => Fishing.records[fish.id]?.count);
-    byId('fish-tally').textContent = '已钓获 ' + caught.length + ' / ' + filtered.length + ' 种';
-    byId('fish-empty').hidden = filtered.length > 0;
-    const rows = document.createDocumentFragment();
-    for (const fish of [...caught, ...filtered.filter(fish => !Fishing.records[fish.id]?.count)]) {
-      const record = Fishing.records[fish.id];
-      const row = document.createElement('li'), heading = document.createElement('div');
-      row.dataset.species = fish.id; row.dataset.rarity = fish.rarity; heading.className = 'fish-entry-title';
-      const name = document.createElement('strong'), grade = document.createElement('span'), count = document.createElement('small');
-      name.textContent = fish.name; grade.className = 'fish-rarity-name'; grade.textContent = fishingRarities[fish.rarity];
-      count.textContent = record ? '已钓 ' + record.count + ' 尾' : '尚未钓获';
-      heading.append(name, grade, count); row.append(heading);
-      const habitat = document.createElement('p'), bait = document.createElement('p'), habits = document.createElement('p');
-      const grounds = Object.keys(fish.grounds).map(id => fishingGrounds[id].name);
-      habitat.textContent = (water ? '' : grounds.join('、') + ' · ') + fish.habitat;
-      const foods = Fishing.baits.filter(item => fish.food.includes(item.id));
-      bait.textContent = '用饵　' + foods.map(item => item.name).join('、');
-      const times = fish.periods.length === Object.keys(fishingPeriods).length ? '全天' :
-        fish.periods.map(id => fishingPeriods[id] + ' ' + fishingHours[id]).join(' / ');
-      const skies = fish.weather.length === Object.keys(fishingWeathers).length ? '各类天气' :
-        fish.weather.map(id => fishingWeathers[id]).join(' / ');
-      habits.className = 'fish-conditions';
-      habits.textContent = (fish.rarity === 'common' ? '偏好时段　' : '限时段　') + times +
-        (fish.rarity === 'rare' ? '　限天气　' : '　偏好天气　') + skies;
-      row.append(habitat, bait, habits);
-      if (record) {
-        row.className = 'fish-caught';
-        const best = document.createElement('p');
-        best.textContent = '最长 ' + Math.round(record.bestLength * 100) + ' 厘米 · 最重 ' + this.weight(record.bestWeight);
-        row.append(best);
-      }
-      rows.append(row);
-    }
-    const list = byId('fish-records'); list.replaceChildren(rows); list.scrollTop = 0;
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
   update(dt) {
     const phase = Fishing.phase, changed = this.phase !== phase;
-    if (!changed && phase === 'off') return;
+    if (!changed && phase === 'off') {
+      if (byId('fish-book').open && (this.timer-=dt)<=0) { this.timer=.5; this.updateConditions(); }
+      return;
+    }
     const action = byId('fish-action'), panel = byId('fishing-hud');
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
@@ -20094,7 +20672,7 @@ const FishingHUD = {
       (Fishing.method==='float' && stock!==undefined ? ' ×'+stock : '');
     byId('fish-reading').textContent = landed && catchFish ? Math.round(catchFish.length * 100) + ' 厘米 · ' + this.weight(catchFish.weight)
       : !ready && !result ? Math.round(Fishing.distance) + ' 米' : '';
-    const empty=ready && Fishing.method==='float' && stock===0;
+    const empty=ready && Fishing.outOfBait;
     byId('fish-message').textContent = ready ? Fishing.castError || (empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : Fishing.message;
     byId('fish-range-control').hidden = !ready;
     if (ready) {
@@ -20117,7 +20695,7 @@ const FishingHUD = {
 };
 
 /* ---------- uniforms ---------- */
-const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0 }, lanternOn: 0, slam: 0, dist: 0 };
+const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, dist: 0 };
 function common(P) {
   const W = Weather.cur;
   setU(P,'uSeaRegion',nearSeaWeights);
@@ -20162,14 +20740,12 @@ function step(dt, presentDt=dt) {
 
   // Advect gust bands past the hull. The wavelengths divide the wind travel
   // wrap exactly, so the boat and spray feel a continuous wind across rebases.
-  const pxWind = Weather.absX() - 4 * S.windTravel[0], pzWind = Weather.absZ() - 4 * S.windTravel[1];
-  const cross = TAU * (pxWind - pzWind) / 512;
-  const gustPhase = TAU * (pxWind + 2 * pzWind) / 512 + .85 * Math.sin(cross);
-  const band = Math.sin(gustPhase) - .32 * W.storm * Math.sin(2 * gustPhase);
-  const eddy = Math.sin(TAU * (2 * pxWind - pzWind) / 128 + .6 * Math.sin(cross * 2));
+  S.gust.shiftX=4*S.windTravel[0]%512;
+  S.gust.shiftZ=4*S.windTravel[1]%512;
+  const patch=windPatch(Weather.absX()%512-S.gust.shiftX,Weather.absZ()%512-S.gust.shiftZ,W.storm);
   const gustStrength = .11 + .12 * smooth(4, 16, W.wind) + .115 * W.storm;
-  S.gust.k = 1 + gustStrength * (.72 * band + .28 * eddy);
-  S.gust.dir = (.04 + .075 * W.storm) * Math.sin(cross + band);
+  S.gust.k = 1 + gustStrength * (patch.base + W.storm * patch.shear);
+  S.gust.dir = (.04 + .075 * W.storm) * patch.turn;
   const localBearing = Waves.windAng + S.gust.dir, localWind = W.wind * S.gust.k;
   const wv = [Math.sin(localBearing) * localWind, Math.cos(localBearing) * localWind];
   // Ripples feel each gust; larger waves respond to the wind over a wider fetch.
@@ -20181,6 +20757,7 @@ function step(dt, presentDt=dt) {
   input.steer = (Keys.KeyA || Keys.ArrowLeft ? 1 : 0) - (Keys.KeyD || Keys.ArrowRight ? 1 : 0);
   input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
+  input.spill = !!(Keys.KeyX || Keys.spillButton);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const n = Math.ceil(dt / 0.02); let slam = 0; const px = Boat.x, pz = Boat.z;
@@ -20233,6 +20810,8 @@ function step(dt, presentDt=dt) {
 /* ---------- render ---------- */
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 function boatCommon(P, W, lanternPos) {
+  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBolt',Storm.bolt);
+  setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
@@ -20264,7 +20843,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   const dye=Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
-    const area = sailArea(sail,state.area);
+    const area = sailArea(sail,state);
     const load = state.sailLoads?.[i];
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
     const yaw = square ? state.yard : jib ? 0 : state.boom;
@@ -20294,7 +20873,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
 function drawDockedShip(ship, framebuffer, width, height) {
   const parts = vesselMeshes(ship);
   const state = {ship, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
-    area: 1, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
+    area: 1, spill: 0, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
   const span = Math.max(11.45, ship.length * 1.18);
   const target = [0, Math.max(3.50, ship.length * .37), ship.length * .026];
   const sun = norm3([-.60, 1, -.78]);
@@ -20324,6 +20903,7 @@ function drawDockedShip(ship, framebuffer, width, height) {
   setU(P, 'uMoonDir', norm3([-.62, .45, .83])); setU(P, 'uMoonCol', [.24, .29, .34]);
   setU(P, 'uAmbTop', [.57, .60, .62]); setU(P, 'uAmbBot', [.24, .26, .28]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.lantern);
+  setU(P, 'uHorizonBias', [0,0,0]); setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
   for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.uniform1i(P.u.uSkyReflection, 4);
@@ -20689,6 +21269,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   const W = Weather.cur, lights = [], scenery = [];
   let P = PR.isl;
   gl.useProgram(P.p); common(P); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
+  setU(P,'uHorizonBias',Sky.horizonBias);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uWet',W.rain); setU(P,'uReflectionPass',+mirrored);
@@ -20756,18 +21337,21 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     const model=M4.trs([x,h,z],0,pitch,roll);
     const lit=floating || Ledger.state?.freight?.lensInstalled;
     const colour=floating?[1,.59,.22]:[.19,1,.60];
-    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',lit?S.lanternOn:0);
+    const lamps=work.lamps.map(p=>M4.xform(model,p));
+    const intensity=lit?S.lanternOn:0;
+    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',intensity);
+    setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],intensity]:[0,0,0,0]);
     gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
-    if(lit && !mirrored && S.lanternOn>.05) for(const p of work.lamps){
-      lights.push({harbour:true,p:M4.xform(model,p),colour});
-    }
+    if(!mirrored && intensity>.05) for(const p of lamps) lights.push({harbour:true,p,colour});
   }
+  setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
     if(light.harbour) continue;
     const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
     // One sweep per revolution. The coast bears a faint pilot between flashes.
     light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
+    setU(P,'uLanternPos',[light.p[0],light.p[1]+lighthouseLensY,light.p[2]]);
     setU(P,'uModel',M4.trs(light.p,0,0,0)); setU(P,'uLanternOn',S.lanternOn*(.045+3.1*light.fl));
     gl.bindVertexArray(lightMesh.vao); gl.drawArrays(gl.TRIANGLES,0,lightMesh.count);
   }
@@ -20848,8 +21432,9 @@ function drawSeaMist(W) {
   const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
   setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
-  setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27+flash*.6)));
-  setU(P,'uLit',add3(add3(scale3(fog,.91),scale3(amb,1.05)),add3(scale3(Sky.sunCol,.13),scale3([.56,.66,.79],flash))));
+  setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
+  setU(P,'uLit',add3(add3(scale3(fog,.91),scale3(amb,1.05)),scale3(Sky.sunCol,.13)));
+  setU(P,'uMistBolt',[Math.sin(Storm.bolt[0]),Math.cos(Storm.bolt[0]),flash]);
   drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
   P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
@@ -20930,6 +21515,8 @@ function render(omit) {
   setU(P, 'uGaleSea', [Math.max(smooth(8,16.5,breakingWind),fogSea*.92,spilling), Math.max(smooth(.20,.90,W.storm),fogSea*.83)]);
   const daySea=smooth(-.025,.17,Sky.sunDir[1])*(1-smooth(.18,.57,W.storm))*(1-smooth(.32,.83,W.fogA));
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);
+  setU(P,'uGustWater',[Waves.originX%512-S.gust.shiftX,Waves.originZ%512-S.gust.shiftZ,
+    W.storm,smooth(.8,4.2,W.wind)*(1-.43*smooth(11,24,W.wind))]);
   setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', smooth(1.5, 7, breakingWind));
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind));
@@ -20994,7 +21581,7 @@ function render(omit) {
         gl.drawArrays(gl.POINTS,0,1);
         continue;
       }
-      const gp=[L.p[0],L.p[1]+19.4,L.p[2]];
+      const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
       if (L.d<2500) {
         const bearing=(S.t+L.ph)*.8, reach=310/(1.+W.fog*210.);
@@ -21019,8 +21606,12 @@ function render(omit) {
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
     Waves.bind(P);
     const count=13200*Math.pow(W.rain,.82);
-    const light=add3(mix3(Sky.ambTop,Sky.fogCol,.55),scale3(add3(Sky.sunCol,Sky.moonCol),.11));
-    setU(P,'uCol',add3(scale3(light,1.22),scale3([.43,.49,.61],Storm.flash)));setU(P,'uCount',count);
+    setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
+    setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
+    setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
+    const bearing=Storm.bolt[0];
+    setU(P,'uRainBolt',[Math.sin(bearing)*.982,.189,Math.cos(bearing)*.982,Storm.flash]);
+    setU(P,'uCount',count);
     gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLES,0,6,576+Math.ceil(count));
   }
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -21419,7 +22010,7 @@ function resumeVoyageAudio() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && Fishing.phase !== 'off') resetInput();
+  if (document.hidden) resetInput();
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
