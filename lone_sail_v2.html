@@ -339,6 +339,7 @@ uniform vec4 uShower[6]; // offset from boat, half-width and rain strength
 float clearSun=1.;
 uniform vec4 uWeatherMix;
 uniform vec4 uCoastalBank; // offset in metres, local strength, outer marine layer
+uniform float uPineDawn;
 uniform vec2 uCamFromBoat;
 vec2 wmap(vec2 P){
   vec2 natural=texture(uWMap,(P+uCamMap)/uMapSize+.5).rg;
@@ -891,6 +892,12 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   // fog toward horizon
   float fh=uSkyFog*exp(-yc*mix(10.,2.5,uSkyFog))*(1.-.79*uSquall.x);
   col=mix(col,uFogCol,clamp(fh,0.,1.));
+  // The short path through humid shore air is in front of the higher clouds.
+  // Its forward scattering follows the sun and fades above the marine layer.
+  if(uPineDawn>.001 && sdp>.60){
+    float phase=.34*pow(sdp,9.)+1.12*pow(sdp,49.);
+    col+=uPineDawn*uSunCol*vec3(1.43,.47,.085)*phase*exp(-max(0.,yc-.055)*5.)*mix(.52,1.,clearSun);
+  }
   if(withClouds && uCoastalBank.z*(1.-uSquall.x)>.002 && y>-.014){
     // Two weak seams in the coastal front admit light from above. Both are
     // fixed to the weather cell; their whorled edges advect independently.
@@ -3515,7 +3522,7 @@ void main(){
 const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + `
 in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
-uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
+uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
 float stoneHash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -3824,6 +3831,7 @@ void main(){
     float crown=smoothstep(-.8,1.,p.y+.73*(clusters-.5));
     alb=mix(vec3(.018,.034,.026),vec3(.093,.132,.065),crown*(.43+.57*twigs));
     alb*=.77+.39*needles+.20*vC.z;
+    trans=(1.-smoothstep(.20,.68,density))*(.5+.5*crown)*uPineDawn;
     gloss=4.; specK=.012;
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
@@ -4365,6 +4373,26 @@ float forwardDepth(vec2 uv){
   float d=texture(uDepth,uv).r;
   return uProjZ.y/min(-1.e-6,2.*d-1.+uProjZ.x);
 }`;
+const PINE_HEIGHT_WIDTH=256, PINE_SHADOW_WIDTH=480;
+const FS_PINE_SHADOW = PREC + `
+uniform sampler2D uPineHeights; uniform vec3 uLight;
+in vec2 vUv; out vec4 o;
+void main(){
+  vec2 off=(vUv-.5)*${PINE_SHADOW_WIDTH}., sun=normalize(uLight.xz);
+  float nearDist=-dot(off,sun), across=dot(off,vec2(-sun.y,sun.x));
+  float chord=sqrt(max(0.,12100.-across*across));
+  float start=max(0.,nearDist-chord), end=nearDist+chord;
+  vec2 skyline=vec2(0.);
+  if(end>start){
+    float slope=uLight.y/length(uLight.xz);
+    for(int j=0;j<40;j++){
+      float t=mix(start,end,(float(j)+.5)/40.);
+      vec2 heights=texture(uPineHeights,(off+sun*t)/${PINE_HEIGHT_WIDTH}.+.5).rg;
+      skyline=max(skyline,heights-vec2(t*slope/63.75));
+    }
+  }
+  o=vec4(skyline,0.,1.);
+}`;
 const FS_SEA_MIST = PREC + MIST_DEPTH + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
@@ -4372,6 +4400,9 @@ uniform vec3 uEye,uForward,uLight,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind,uMist;
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
+uniform sampler2D uPineShadow;
+uniform vec3 uPineMist; // island centre in rebased world and dawn illumination
+uniform vec3 uPineSun;
 uniform vec4 uSwell0,uSwell1,uSwell2;
 uniform vec3 uPhase;
 uniform float uSea;
@@ -4388,6 +4419,7 @@ void main(){
   if(end<=begin){o=vec4(0.);return;}
   vec3 toward=normalize(uLight+vec3(0,.15,0));
   float backlight=pow(max(dot(ray,toward),0.),2.6);
+  float pinePhase=uPineMist.z>.001 ? pow(max(dot(ray,uLight),0.),12.) : 0.;
   // Integrate front to back through stretched shallow streamers and higher, billowing banks.
   // Distances are denser at the eye. Tiny details lose contrast over long integration steps.
   vec3 waveOrigin=vec3(uSwell0.z*dot(uSwell0.xy,uEye.xz),uSwell1.z*dot(uSwell1.xy,uEye.xz),
@@ -4509,6 +4541,11 @@ void main(){
     }
     float clearWaterline=uFogBank.w*(1.-smoothstep(950.,1520.,length(coast)));
     density*=mix(1.,mix(.21,.84,smoothstep(8.,52.,z)),clearWaterline);
+    float pineAir=uPineMist.z*(1.-smoothstep(105.,225.,length(local.xz-uPineMist.xy)));
+    if(pineAir>.001){
+      float shelf=exp(-abs(z-(7.+7.*curl))*.090);
+      density+=pineAir*.0031*shelf*(.38+1.2*cloud)*fetch;
+    }
     float attenuation=exp(-density*ds);
     float rim=clamp(.56-.74*cloud+.38*curl+.30*heightBand*roll+backlight*.42,0.,1.);
     vec3 radiance=mix(uShade,uLit,rim);
@@ -4522,6 +4559,15 @@ void main(){
       vec3 shade=uShade*vec3(.49,.51,.49);
       vec3 gleam=uLit*vec3(.65,.66,.63);
       radiance=mix(radiance,mix(shade,gleam,clamp(coastLight+.12*wisp,0.,1.)),bank);
+    }
+    if(pineAir>.001){
+      // The projected heights give the highest terrain and crown along this solar ray.
+      vec2 skyline=texture(uPineShadow,(local.xz-uPineMist.xy)/${PINE_SHADOW_WIDTH}.+.5).rg*63.75;
+      vec2 block=smoothstep(vec2(local.y-1.1),vec2(local.y+1.1),skyline)*smoothstep(vec2(0.),vec2(.7),skyline);
+      float sun=1.-max(block.r,.74*block.g);
+      vec3 shade=uShade*vec3(.72,.85,1.)*(.72+.32*curl);
+      vec3 illuminated=shade+uPineSun*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
+      radiance=mix(radiance,illuminated,pineAir);
     }
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;
@@ -4797,7 +4843,9 @@ void main(){
     vec3 salt=bankHorizon(-V)*.47+uFogCol*.89;
     horizonFog=mix(horizonFog,salt,uCoastalBank.z);
   }
-  col=mix(col,horizonFog,1.-exp(-dist*uFogDen));
+  // The depth-resolved mist already supplies the near pine shore's fog path.
+  float localMist=uPineCoast*uPineDawn*(1.-smoothstep(360.,760.,dist));
+  col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)));
   col+=vec3(.55,.6,.75)*uFlash*.2*alb;
   o=vec4(col,1.);
 }`;
@@ -4994,7 +5042,10 @@ const Sky = {
     this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
     // Long optical paths separate the cool upper sky from the warm marine
     // horizon. Evening aerosol carries more red light into the antisolar sky.
+    const pineDistance=Math.hypot(Weather.absX()-pineIsland.x,Weather.absZ()-pineIsland.z);
     const dawn=hour<12;
+    this.pineDawn=dawn ? smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
+      (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance)) : 0;
     const twilight=smooth(-.14,-.025,s)*(1-smooth(.11,.42,s))*
       (1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
     if (twilight>0) {
@@ -5007,6 +5058,13 @@ const Sky = {
       glow=mix3(glow,dawn ? [.74,.23,.113] : [.96,.265,.104],twilight*.91);
       sun=mix3(sun,dawn ? [1.,.52,.36] : [1.,.45,.28],twilight*.68);
       sunI*=1-twilight*(dawn ? .62 : .55);
+    }
+    if(this.pineDawn>0){
+      // Cool diffuse skylight remains visible outside the short forward lobe
+      // of the low sun that scatters through the humid shore air.
+      zen=mix3(zen,[.17,.26,.425],.69*this.pineDawn);
+      hor=mix3(hor,[.36,.39,.42],.76*this.pineDawn);
+      glow=mix3(glow,[1.07,.32,.083],.75*this.pineDawn);
     }
     const clearHighSun=smooth(.27,.65,s)*(1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
     zen=mix3(zen,[zen[0]*.84,zen[1]*.80,zen[2]*.92],clearHighSun);
@@ -5060,6 +5118,7 @@ const Sky = {
       const anti=mix3(zen,hor,dawn ? .33 : .52);
       this.horAnti=mix3(this.horAnti,anti,twilight*.87);
     }
+    this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
     this.zen = zen; this.hor = hor; this.glow = glow;
     this.stars = this.night * transmission * (1 - W.skyFog) * (1-.92*mvis);
     // fog colour: horizon with a bit of grey
@@ -8322,6 +8381,7 @@ const elderBanks = Islands.landmarks.filter(i=>i.silt).map(island=>{
     phase:sleeper?8:39, x:island.x+(sleeper?-155:110), z:island.z+(sleeper?-190:-162) };
 });
 const sleeperBank=elderBanks.find(site=>site.sleeper);
+const pineIsland=Islands.landmarks.find(site=>site.kind==='pines');
 // Unmarked outcrops on the seaward side of the inner approach, drawn and surveyed as land.
 const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]].map(([x,z,r,h,seed])=>{
   const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
@@ -8525,9 +8585,22 @@ function buildStoneArch(I) {
 
 function buildCoastalPines(I) {
   const B=new MeshBuilder(), r=mulberry32(6831), bark=[.112,.085,.062];
+  // Two-metre cells store the actual shore and crown elevations for mist lighting.
+  const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
+  for(let z=0;z<size;z++) for(let x=0;x<size;x++){
+    const terrain=islHeightJ(I,2*x+1-size,2*z+1-size);
+    heights[2*(z*size+x)]=Math.round(clamp(terrain*4,0,255));
+  }
   // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
   // and darker interior, with depth shared by the terrain and the trees.
   function spray(x,y,z,width,height,bearing) {
+    const peak=Math.round(clamp((y+height)*4,0,255)), rad=width+.8;
+    for(let row=Math.max(0,Math.floor((z+size-rad)/2));row<size && 2*row+1-size<z+rad;row++){
+      for(let col=Math.max(0,Math.floor((x+size-rad)/2));col<size && 2*col+1-size<x+rad;col++){
+        if((2*col+1-size-x)**2+(2*row+1-size-z)**2>rad*rad) continue;
+        const i=2*(row*size+col)+1; heights[i]=Math.max(heights[i],peak);
+      }
+    }
     for(let plane=0;plane<3;plane++){
       const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=r();
       const dx=c*width, dz=sn*width, lift=(r()-.5)*height*.44;
@@ -8596,6 +8669,13 @@ function buildCoastalPines(I) {
       }
     }
   }
+  I.mistHeights=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,I.mistHeights);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,size,size,0,gl.RG,gl.UNSIGNED_BYTE,heights);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return B.build();
 }
 
@@ -10494,7 +10574,7 @@ const voyages = [
   { id:'05', title:'灯岬 · 浓雾', ...capeCourse, weather:'浓雾', speed:1.1 },
   { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:-64, dz:-137, ship:'junk', weather:'晴朗', hour:17.70, course:334, orbit:39, distance:10.3, frameX:.43, minFrameAspect:16/9 },
   { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:132, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
-  { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:-8, dz:167, weather:'晨间薄雾', hour:6.38, course:193, orbit:-30, distance:10, frameX:-.52 },
+  { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:171, dz:-57, weather:'晨间薄雾', hour:6.41, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:116, view:2, orbit:-9, deckEye:[-.57,1.79,-3.45], minFrameAspect:1.52 },
   { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-1850, dz:-5350, ship:'junk', hour:16, course:14, orbit:-46, pitch:-.03, distance:13, frameX:-.38 },
   { id:'11', title:'渡星 · 横风分水', dx:2100, dz:-380, ship:'catamaran', weather:'晴朗', hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
@@ -10528,6 +10608,7 @@ const PR = {
   isl: program(VS_ISL, FS_ISL, 'island'), glow: program(VS_GLOW, FS_GLOW, 'glow'),
   rain: program(VS_RAIN, FS_RAIN, 'rain'), pts: program(VS_PTS, FS_PTS, 'pts'), bowSheets: program(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: program(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
+  pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
   mist: program(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
   bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
 };
@@ -11671,6 +11752,9 @@ const reflectionTex = makeTex(reflectionW, reflectionH, true);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
 const reflectionFBO = makeFBO(reflectionTex);
+const pineShadowSize=192, pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
+const pineShadowFBO=makeFBO(pineShadowTex);
+let pineShadowSun=[0,0,0];
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
 const RT = { w: 0, h: 0, quality: 1 };
@@ -12473,7 +12557,7 @@ function common(P) {
     setU(P,'uMirrorSkyCenter',[sea.x-Waves.originX-Cam.pos[0],sea.z-Waves.originZ-Cam.pos[2]]);
   }
   setU(P, 'uSquall', [Sky.squall,Sky.cloudIllumination]);
-  setU(P, 'uStratus', Sky.stratus);
+  setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
   if(P.u.uShower) gl.uniform4fv(P.u.uShower,Weather.showers);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P, 'uCloudWind', [Math.sin(Waves.windAng)*W.wind/16,Math.cos(Waves.windAng)*W.wind/16]);
   setU(P, 'uTime', S.t % 1000); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
@@ -12580,7 +12664,7 @@ function step(dt) {
 /* ---------- render ---------- */
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 function boatCommon(P, W, lanternPos) {
-  setU(P, 'uCloudBase', Sky.cloudBase);
+  setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
@@ -12909,12 +12993,23 @@ function drawSeaMist(W) {
   if (spray*.6+bank < .045) return false;
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
   gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
+  // A turn only moves the eye. Update the island's projected skyline when
+  // the sun has moved by about one metre at the far edge of its shadow.
+  if(Sky.pineDawn>.001 && dot3(Sky.sunDir,pineShadowSun)<.999994){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,pineShadowFBO); gl.viewport(0,0,pineShadowSize,pineShadowSize);
+    const bake=PR.pineShadow; gl.useProgram(bake.p); setU(bake,'uLight',Sky.sunDir);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineIsland.mistHeights);
+    gl.uniform1i(bake.u.uPineHeights,2); drawFS(); pineShadowSun=Sky.sunDir.slice();
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
   let P=PR.mist; gl.useProgram(P.p);
   setU(P,'uFogBank',[sleeperBank.x-Waves.originX,sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
   gl.uniform1i(P.u.uNoise,7);
+  const pineX=pineIsland.x-Waves.originX, pineZ=pineIsland.z-Waves.originZ;
+  setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]); setU(P,'uPineSun',Sky.sunCol);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineShadowTex); gl.uniform1i(P.u.uPineShadow,2);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
