@@ -360,7 +360,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼获手记可按海域查看。再按 <kbd>F</kbd> 收竿返航。</p>
-  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可选原速、8 倍或 24 倍，近岸会降速。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
+  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。图上北朝上，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
   <h3>天气与时间</h3><p>船钟和天气表随航行更新。<kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调整时间流速　<kbd>M</kbd> 音乐　<kbd>U</kbd> 隐藏界面。</p>
@@ -14451,7 +14451,10 @@ const Chart = {
     p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
     for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
     if (windFrom===null) { p.mode='calm';return p; }
-    const angle=noGoAngle(Boat.ship)+.22, offset=angWrap(leg.bearing*radiansPerDegree-wind);
+    // A loaded hull needs a wider true-wind angle than its luffing limit.
+    // Quantize the polar so gusts do not invalidate every safe layline sample.
+    const angle=Math.max(noGoAngle(Boat.ship)+.22,1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
     }
@@ -14835,7 +14838,7 @@ const PassagePilot = {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
     this.helm.onclick=()=>this.stop('已接管船舵');
-    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍航速',String(rate)));
+    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍时间',String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
     this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
@@ -14857,7 +14860,7 @@ const PassagePilot = {
     }
     if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先返回水面航行');return;}
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
-    this.sail=Boat.area>.12?Boat.area:1; this.wearing=false;
+    this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
     Boat.autoTrim=true;
     byId('chart').close(); setSail(); this.sync();
@@ -14892,24 +14895,32 @@ const PassagePilot = {
       const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
+      if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){
+        const alternate=p.tack==='port'?'starboard':'port';
+        if(p.options?.[alternate]){
+          Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
+          this.nextTack=S.simT+65;
+        }
+      }
       this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
+    const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
+    this.headway+=(sternFlow-this.headway)*settle;
+    this.slip+=(Boat.v-this.slip)*settle;
     const wind=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
     const current=angWrap(Boat.heading-wind);
     let target=angWrap(this.heading-wind);
     // Bear away a few degrees to regain steerage before pinching into the wind.
-    const reach=noGoAngle(Boat.ship)+.42;
-    if(Boat.u<1.7 && Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
-    const drift=clamp(Math.atan2(Boat.v,Math.max(.7,Boat.u)),-.16,.16);
+    const reach=Math.max(noGoAngle(Boat.ship)+.48,1.17);
+    if(Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
+    const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // A square-rigger, a stalled boat or a broad turn can wear through the lee.
-    // Commit to that side of the turn until the wind has crossed the stern.
-    const crossesBow=current*target<0 && Math.abs(current-target)<Math.PI;
-    if(!crossesBow) this.wearing=false;
-    else if(Boat.u<1.7 || Boat.ship.squareRig || Math.abs(current-target)>2.2) this.wearing=true;
-    if(this.wearing) error-=Math.sign(error)*TAU;
-    input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(Boat.backing?-1:1);
-    if(Boat.area<this.sail-.008) input.sail=1;
+    // Wear through the lee to keep flow over the rudder while changing tacks.
+    if(current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
+    // Ease the weather helm as wind pressure grows. Reef through the halyard input.
+    const keep=Math.min(this.sail,.95-.56*smooth(7,17,Boat.aws));
+    if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
 
