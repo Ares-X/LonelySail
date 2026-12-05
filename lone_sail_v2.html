@@ -8283,7 +8283,7 @@ const Islands = {
     for (let i = c0; i <= c1; i++) for (let j = r0; j <= r1; j++) { const I = this.gen(i, j); if (I && Math.hypot(I.x - ax, I.z - az) < RAD + I.R) out.push(I); }
     this.active = out;
     for (const I of out) {
-      if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= I.R * 1.5 + 150) continue;
+      if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
       if (I.name && underway) UI.toast('抵近' + I.name);
     }
@@ -11880,9 +11880,13 @@ const Cam = {
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const byId = id => document.getElementById(id);
-const bearingDeg = angle => ((Math.round(angle * 180 / Math.PI) % 360) + 360) % 360;
-const bearingText = deg => String(deg).padStart(3, '0') + '°';
+const radiansPerDegree = Math.PI / 180;
+const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
+const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
+const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
 const distanceText = m => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(1) + ' 海里';
+const noGoAngle = ship => ship.squareRig ? .95 : .6;
+function islandSightRange(I) { return I.R * 1.5 + 150; }
 function courseTo(I) {
   const dx = I.x - Weather.absX(), dz = I.z - Weather.absZ();
   const distance = Math.hypot(dx, dz), radius = I.kind === 'sea' ? I.R : 0;
@@ -11959,6 +11963,7 @@ byId('temple-look').onclick = () => TempleView.toggle();
 const Chart = {
   places: [...SeaRegions.places, ...Islands.landmarks, templeSite],
   seaInk: {'cloud-mirror':'#638b99', 'rose-swell':'#a07878', 'star-tide':'#777fa2', 'flying-fish':'#548d82'},
+  firstTack: null,
   target: null, focus: null, waters: true, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), relief: new Map(),
   init() {
     this.plot = byId('chart-plot');
@@ -11986,6 +11991,12 @@ const Chart = {
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
+    for (const side of ['port','starboard']) {
+      byId('tack-' + side).onclick = () => {
+        this.firstTack = side;
+        this.draw();
+      };
+    }
     this.plot.onclick = e => {
       const rect = this.plot.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
       const h = this.hits.find(hit => (x >= hit.left && x <= hit.right && y >= hit.top && y <= hit.bottom) || Math.hypot(x - hit.x, y - hit.y) <= hit.r);
@@ -12006,7 +12017,10 @@ const Chart = {
     this.draw();
   },
   select(I) {
-    if (this.target !== I) Snd.markChart(!I);
+    if (this.target !== I) {
+      Snd.markChart(!I);
+      this.firstTack = null;
+    }
     this.target = I;
     if (I && (I.kind === 'sea') !== this.waters) this.catalog(I.kind === 'sea');
     if (I && !this.hits.some(h => h.I === I)) this.focus = I;
@@ -12016,19 +12030,106 @@ const Chart = {
     launch.hidden = I?.kind !== 'sea';
     if (!launch.hidden) launch.href = '?scene=' + encodeURIComponent(I.id);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
-    byId('chart-note').textContent = I ? I.description : '点选海域或地标可设为航标。';
+    byId('chart-note').textContent = I ? I.description : '';
     this.updateRoute();
     this.draw();
   },
-  updateRoute() {
+  pilotage() {
+    const I = this.target, nav = I && courseTo(I);
+    const [wx,wz] = Boat.tw, windSpeed = Math.hypot(wx,wz);
+    // True wind is air velocity, east is -X, and the compass names its source.
+    const wind = Math.atan2(wx,-wz), windFrom = windSpeed >= .6 ? bearingDeg(wind) : null;
+    const heading = bearingDeg(-Boat.heading);
+    const p = {mode:'free', nav, heading, windFrom, windSpeed, aim:null, turn:null, end:nav, tack:null};
+    if (!nav) return p;
+    if (nav.inside || (I === templeSite ? TempleView.near : I.kind !== 'sea' && nav.range < islandSightRange(I))) {
+      this.firstTack = null;
+      p.mode = 'arrived';
+      return p;
+    }
+    if (windFrom === null) {
+      p.mode = 'calm';
+      return p;
+    }
+    // Leave some room for the apparent wind to draw ahead as the boat accelerates.
+    const closeHauled = noGoAngle(Boat.ship) + .22;
+    const offset = angWrap(nav.bearing * radiansPerDegree - wind);
+    // Use a small angular margin when entering a tack so a shifting gust
+    // cannot flip the helmsman's instruction on every frame near the layline.
+    const limit = closeHauled - (this.firstTack ? .015 : .085);
+    if (Math.abs(offset) >= limit) {
+      this.firstTack = null;
+      p.mode = 'direct'; p.aim = nav.bearing;
+      return p;
+    }
+    if (!this.firstTack) this.firstTack = angWrap(heading * radiansPerDegree - wind) >= 0 ? 'port' : 'starboard';
+    const side = this.firstTack === 'port' ? 1 : -1;
+    const first = wind + side * closeHauled;
+    const x = Weather.absX(), z = Weather.absZ();
+    const radius = I.kind === 'sea' ? I.R : 0, distance = nav.range + radius;
+    p.mode = 'tack'; p.tack = this.firstTack; p.aim = bearingDeg(first);
+    p.port = bearingDeg(wind + closeHauled); p.starboard = bearingDeg(wind - closeHauled);
+    if (radius) {
+      // The first leg can enter a wide sea without ever crossing its centreline.
+      const offCourse = offset - side * closeHauled;
+      const along = distance * Math.cos(offCourse), cross = distance * Math.sin(offCourse);
+      if (along > 0 && Math.abs(cross) <= radius) {
+        const entry = along - Math.sqrt(radius * radius - cross * cross);
+        p.end = {x:x - entry * Math.sin(first), z:z + entry * Math.cos(first)};
+        return p;
+      }
+      const second = wind - side * closeHauled;
+      p.end = {x:I.x + radius * Math.sin(second), z:I.z - radius * Math.cos(second)};
+    }
+    // Resolve the target displacement along the two close-hauled courses.
+    // Both make the same progress upwind, with opposing crosswind components.
+    const total = distance * Math.cos(offset) / Math.cos(closeHauled);
+    const across = distance * Math.sin(offset) / Math.sin(closeHauled);
+    const leg = (total + side * across) / 2;
+    p.turn = {x:x - leg * Math.sin(first), z:z + leg * Math.cos(first), range:leg};
+    return p;
+  },
+  updateRoute(p = this.pilotage()) {
     const el = byId('route'), I = this.target;
     el.hidden = !I;
     const bug = byId('course-bug');
-    const nav = I && courseTo(I);
-    bug.setAttribute('visibility', nav && !nav.inside ? 'visible' : 'hidden');
-    if (I) {
-      bug.setAttribute('transform', 'rotate(' + (nav.bearing + Boat.heading * 180 / Math.PI) + ' 32 32)');
-      el.lastElementChild.textContent = I.name + '　' + (nav.inside ? '已进入海域' : bearingText(nav.bearing) + ' · ' + distanceText(nav.range));
+    bug.setAttribute('visibility', p.aim === null ? 'hidden' : 'visible');
+    let steer = '', note = '在图上或目录中点选一处，标下目的地。';
+    if (p.aim !== null) {
+      const error = angWrap((p.aim - p.heading) * radiansPerDegree) / radiansPerDegree;
+      steer = Math.abs(error) < 4 ? '保持航向' : (error > 0 ? '右转 ' : '左转 ') + Math.round(Math.abs(error)) + '°';
+      bug.setAttribute('transform', 'rotate(' + error + ' 32 32)');
+    }
+    if (p.nav) {
+      let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
+      if (p.mode === 'arrived') {
+        route = p.nav.inside ? '已进入海域' : '已抵近 · ' + distanceText(p.nav.range);
+        note = p.nav.inside ? '已越过虚线，进入' + I.name + '。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+      } else if (p.mode === 'tack') {
+        const tack = p.tack === 'port' ? '左舷' : '右舷';
+        route += '　' + tack + '受风 ' + bearingText(p.aim);
+        note = p.turn ? '先驶 ' + bearingText(p.aim) + '，约 ' + distanceText(p.turn.range) + ' 后换舷。' :
+          '靠' + tack + '受风，沿 ' + bearingText(p.aim) + ' 可驶入海域。';
+      } else if (p.mode === 'calm') {
+        route += '　等风';
+        note = '风太轻，等帆吃风后再定航向。';
+      } else {
+        route += '　' + steer;
+        note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
+      }
+      el.lastElementChild.textContent = I.name + '　' + route;
+    }
+    if (byId('chart').open) {
+      const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
+      byId('wind-reading').textContent = (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed;
+      byId('heading-reading').textContent = compassPoint(p.heading) + ' ' + bearingText(p.heading);
+      byId('pilot-note').textContent = note;
+      byId('tack-options').hidden = p.mode !== 'tack';
+      if (p.mode === 'tack') for (const side of ['port','starboard']) {
+        const btn = byId('tack-' + side);
+        btn.textContent = (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]);
+        btn.setAttribute('aria-pressed', String(p.tack === side));
+      }
     }
   },
   draw() {
@@ -12384,7 +12485,7 @@ const UI = {
     const hh = String(Math.floor(minutes / 60)).padStart(2,'0'), mm = String(minutes%60).padStart(2,'0');
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
-    const dir = ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg/45)%8];
+    const dir = compassPoint(deg);
     byId('course-read').textContent = bearingText(deg) + ' ' + dir;
     byId('rose').setAttribute('transform','rotate(' + Boat.heading*180/Math.PI + ' 32 32)');
     byId('hour-hand').setAttribute('transform','rotate(' + Weather.hour*30 + ' 32 32)');
@@ -12409,7 +12510,7 @@ const UI = {
     c.fillStyle = 'rgba(255,120,90,.10)'; c.beginPath(); c.moveTo(0, 0);
     // The same boat-local apparent wind drives the sails, pennant and vane.
     const aa = Math.atan2(Boat.apparent[1], Boat.apparent[0]);
-    const noGo = Boat.ship.squareRig ? .95 : .6;
+    const noGo = noGoAngle(Boat.ship);
     c.arc(0, 0, R, aa - noGo, aa + noGo); c.closePath(); c.fill();
     const arrow = (ang, col, len, w) => {
       const x0 = Math.cos(ang) * (R + 14), y0 = Math.sin(ang) * (R + 14), x1 = Math.cos(ang) * (R + 14 - len), y1 = Math.sin(ang) * (R + 14 - len);
