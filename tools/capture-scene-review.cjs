@@ -266,6 +266,7 @@ function reviewHTML(scenes, report) {
   h2 { font-weight:550; margin:0 } h2 b { color:#c6ac7d; font:500 .78em ui-monospace,monospace }
   .sail { margin-left:auto; font-size:.88rem } article p { margin:.35em 0 .75em }
   .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px } figure { margin:0 }
+  figure a { display:block; cursor:zoom-in }
   figcaption,small { font-size:.85rem } figcaption { color:#cfd2c5 }
   img { width:100%; height:auto; display:block; border:1px solid #344446 }
   @media(max-width:660px) { .pair { grid-template-columns:1fr } main { padding-top:1rem } }
@@ -273,11 +274,11 @@ function reviewHTML(scenes, report) {
 <main>
   <header>
     <h1>孤帆 · 实机画面对照</h1>
-    <p>第一批 20 个航行场景。点击图片可打开原图。实机由 ${escape(report.browser)} 以 ${viewport.width} × ${viewport.height} 横屏渲染。</p>
+    <p>第一批 20 个航行场景。点击图片可打开原图。实机取自 ${escape(report.browser)}，横屏浏览器视口 ${report.viewport.width} × ${report.viewport.height}，设备像素比 ${report.deviceScaleFactor}。</p>
     <p><a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a>　<a class="sail" href="细节与质感-前后对照.jpg">放大看细节与质感的前后对照 ↗</a></p>
     <p>游戏源码版本 <code>${escape(report.gitCommit)}</code></p>
     <nav aria-label="选择场景">${nav}</nav>
-    <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
+    <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="验收报告.md">验收报告</a>　<a href="validation.json">运行与交互验证记录</a></p>
     <details><summary>调整前的灯岬基线</summary><p>原启航位置，午后 14:00，浮泊状态。
       <a href="baseline/01.png">晴朗</a>　<a href="baseline/04.png">暴雨</a>　<a href="baseline/05.png">浓雾</a></p>
     </details>
@@ -423,7 +424,7 @@ async function main() {
     assert.equal(await review.getByRole('link',{name:'返回概念评图页'}).getAttribute('href'),'../场景天气-第一批/index.html');
     const valid=await review.locator('article img').evaluateAll(async images=>{
       await Promise.all(images.map(async image=>{image.loading='eager';await image.decode();}));
-      return images.every(image=>image.naturalWidth>0);
+      return images.every(image=>image.naturalWidth>0 && image.closest('a')?.href===image.currentSrc);
     });
     assert.ok(valid);
     console.log('已核对 20 组共 40 张图片，可开启 '+path.join(out,'index.html'));
