@@ -21160,13 +21160,13 @@ function renderTreasury(root) {
   field('[data-figure=net]').textContent=number(coins-debt);
 
   field('.treasury-rank').textContent=terms.rank;
-  const next=terms.nextTurn==null?'已达最高商誉':'再履约 '+(terms.nextTurn-turn)+' 笔可升档';
-  field('.treasury-standing').textContent='信用额度 '+number(terms.limit)+' 银币 · 已履约 '+number(turn)+' 笔 · '+next;
+  const next=terms.nextTurn==null?'履约 '+number(turn)+' 笔，已达最高商誉':'升档进度 '+number(turn)+' / '+number(terms.nextTurn)+' 笔';
+  field('.treasury-standing').textContent='信用额度 '+number(terms.limit)+' 银币 · '+next;
   field('.treasury-offshore').hidden=!!port;
-  const paymentRule='每笔货运或饭馆交单拨出收入的四分之一还款，向上取整，至还清为止。';
+  const paymentRule='交货或给饭馆交鱼记一期，用该笔收入的 25% 还款，零头进一币，至还清为止。';
   field('.treasury-terms').textContent=debt
     ? paymentRule+' 靠港可提前归还，结清后可再借。'
-    : '借款一次收 '+terms.rate+'% 息费，离线期间欠款不变。'+paymentRule;
+    : '借款一次收 '+terms.rate+'% 票费，离线期间欠款不变。'+paymentRule;
 
   const option=(label,key,description,allowed,callback)=>{
     const row=document.createElement('div'), note=document.createElement('small'), button=document.createElement('button');
@@ -21181,13 +21181,13 @@ function renderTreasury(root) {
       const left=debt-amount, available=amount<=coins;
       option((left?'还款 ':'结清 ')+number(amount),'repay-'+amount,
         available ? (left?'还后欠 '+number(left)+' 银币':'还后欠款归零') : '钱包还差 '+number(amount-coins)+' 银币',
-        available,()=>Treasury.repay(port.id,amount));
+        available,()=>Treasury.repay(port.id,amount,finance.loanId,debt));
     }
   } else {
     for (const amount of new Set([40,terms.limit])) {
       const quote=Treasury.quote(account,amount);
       option('借入 '+number(quote.principal),'borrow-'+amount,
-        '息费 '+number(quote.fee)+' · 共还 '+number(quote.total),true,()=>Treasury.borrow(port.id,quote.principal));
+        '票费 '+number(quote.fee)+' · 共还 '+number(quote.total),true,()=>Treasury.borrow(port.id,quote.principal));
     }
   }
 
