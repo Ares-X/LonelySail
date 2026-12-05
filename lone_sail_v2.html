@@ -21315,7 +21315,8 @@ function renderPartnership(details,account,port,wasOpen) {
   const summary=details.querySelector('summary span');
   summary.textContent=holding
     ? holding.elapsed+'/'+holding.periods+' 期 · '+(holding.mature?'可领 ':'可退 ')+holding.payout+' 银币'
-    : '查看份额与期限';
+    : Treasury.shares.length+' 种份额可选';
+  if (holding?.mature) details.querySelector('.treasury-share-intro').textContent='本期分红已结算。靠港领回本金和分红后，可以再次入伙。';
   const container=details.querySelector('.treasury-offers');
   for (const share of holding?[holding]:Treasury.shares) {
     const card=document.createElement('article'), header=document.createElement('header'), title=document.createElement('h4');
