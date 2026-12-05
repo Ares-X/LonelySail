@@ -525,6 +525,23 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .treasury-option small{color:#554e40;font-size:12px;line-height:1.4}
 .treasury-option button{flex-shrink:0}
 .treasury-offshore{color:#82522f}
+#office-content .treasury-original{font-size:13px;font-weight:600}
+#office-content .treasury-next{margin:2px 0;color:#785825;font-size:12px}
+.treasury-share{border-block:1px solid #aa9b7b;margin-top:14px}
+.treasury-share summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 2px;cursor:pointer;list-style:none}
+.treasury-share summary::-webkit-details-marker{display:none}
+.treasury-share summary strong{font:650 17px/1.35 var(--serif)}
+.treasury-share summary span{margin-left:auto;color:#53624f;font-size:12px;text-align:right}
+.treasury-share summary::after{content:"";display:block;width:7px;height:7px;border:solid #5a6851;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;margin:-3px 4px 0 0}
+.treasury-share[open] summary::after{transform:rotate(225deg);margin-top:4px}
+#office-content .treasury-share-intro{margin:0 0 8px;font-size:13px}
+.treasury-offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;margin-bottom:12px}
+.treasury-offer{padding:10px 12px;border:1px solid var(--ledger-rule);border-radius:3px;background:#fffaf060}
+.treasury-offer header,.treasury-offer footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.treasury-offer h4{margin:0;font:600 16px/1.4 var(--serif)}
+.treasury-offer small,.treasury-offer header span{color:var(--ledger-muted);font-size:12px}
+#office-content .treasury-offer p{margin:5px 0 8px;font-size:13px}
+.treasury-offer button{flex-shrink:0}
 .treasury-log table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .treasury-log th,.treasury-log td{padding:5px 4px;border-bottom:1px solid var(--ledger-rule);text-align:right}
 .treasury-log th{font:600 12px/1.5 var(--sans);color:var(--ledger-muted);background:#ded4bd66}
@@ -854,15 +871,22 @@ SOFTWARE. -->
       <div><dt>待还本息</dt><dd data-figure="debt"></dd></div>
       <div><dt>净现金</dt><dd data-figure="net"></dd></div>
     </dl>
-    <small>净现金为钱包扣除欠款后的余额。</small>
+    <small>净现金为钱包扣除欠款后的余额，合伙份额另列。</small>
   </section>
   <section class="treasury-loan" aria-labelledby="treasury-loan-title">
     <header><h3 id="treasury-loan-title">出海周转借据</h3><strong class="treasury-rank"></strong></header>
     <p class="treasury-standing"></p>
+    <p class="treasury-next" hidden></p>
+    <p class="treasury-original" hidden></p>
     <p class="treasury-terms"></p>
     <div class="treasury-options"></div>
     <p class="treasury-offshore" hidden>海上可查账，靠港后可借还。</p>
   </section>
+  <details class="treasury-share">
+    <summary data-office-key="share-summary"><strong>航运合伙</strong><span></span></summary>
+    <p class="treasury-share-intro">出资后，每次交货或给饭馆交鱼记一期。到期领回本金，并按这几期的总回款分红，零头舍去。提前退伙会折损本金、放弃分红。</p>
+    <div class="treasury-offers"></div>
+  </details>
   <section class="treasury-log" aria-labelledby="treasury-log-title">
     <header><h3 id="treasury-log-title">银币流水</h3></header>
     <p class="treasury-totals"></p>
@@ -21285,7 +21309,47 @@ const Freight = {
   }
 };
 
-function renderTreasury(root) {
+function renderPartnership(details,account,port,wasOpen) {
+  const holding=Treasury.position(account);
+  details.open=wasOpen ?? !!holding?.mature;
+  const summary=details.querySelector('summary span');
+  summary.textContent=holding
+    ? holding.elapsed+'/'+holding.periods+' 期 · '+(holding.mature?'可领 ':'可退 ')+holding.payout+' 银币'
+    : '查看份额与期限';
+  const container=details.querySelector('.treasury-offers');
+  for (const share of holding?[holding]:Treasury.shares) {
+    const card=document.createElement('article'), header=document.createElement('header'), title=document.createElement('h4');
+    card.className='treasury-offer'; title.textContent=share.name;
+    const duration=document.createElement('span');
+    duration.textContent=holding ? (share.mature?'已到期':'已过 '+share.elapsed+' / '+share.periods+' 期') : share.periods+' 期合伙';
+    header.append(title,duration);
+    const terms=document.createElement('p'), foot=document.createElement('footer'), note=document.createElement('small'), button=document.createElement('button');
+    terms.id='share-terms-'+share.id; button.type='button'; button.setAttribute('aria-describedby',terms.id);
+    terms.textContent='本金 '+share.capital+' 银币 · 回款分红 '+share.percent+'%，最多 '+share.cap+' 银币。';
+    if (holding) {
+      const loss=share.capital-share.early;
+      note.textContent=share.mature ? '本金 '+share.capital+' + 分红 '+share.dividend :
+        '已累计分红 '+share.dividend+'。早退损失 '+loss+' 本金。';
+      button.textContent=(share.mature?'到期领取 ':'提前退伙 ')+share.payout;
+      button.dataset.officeKey=share.mature?'share-collect':'share-exit';
+      button.disabled=!port;
+      if (!share.mature) button.className='office-cancel';
+      button.onclick=()=>{
+        if (!share.mature && !confirm('提前退伙将收回 '+share.early+' 银币，损失 '+loss+' 银币本金，并放弃 '+share.dividend+' 银币分红。确定退伙？')) return;
+        PortOffice.run(()=>Treasury.redeem(port.id,share.ticket,share.payout));
+      };
+    } else {
+      const shortfall=Math.max(0,share.capital-account.coins);
+      note.textContent='提前退伙返 '+share.early+' 银币。'+(shortfall?'钱包还差 '+shortfall+' 银币。':'');
+      button.textContent='出资 '+share.capital; button.dataset.officeKey='share-buy-'+share.id;
+      button.disabled=!port || shortfall>0;
+      button.onclick=()=>PortOffice.run(()=>Treasury.subscribe(port.id,share.id));
+    }
+    foot.append(note,button); card.append(header,terms,foot); container.append(card);
+  }
+}
+
+function renderTreasury(root,shareOpen) {
   const account=Ledger.state, {finance,coins}=account, {debt,turn}=finance;
   const port=PortOffice.atPort(), terms=Treasury.terms(account);
   root.append(byId('treasury-page').content.cloneNode(true));
@@ -21299,6 +21363,14 @@ function renderTreasury(root) {
   field('.treasury-rank').textContent=terms.rank;
   const next=terms.nextTurn==null?'履约 '+number(turn)+' 笔，已达最高商誉':'升档进度 '+number(turn)+' / '+number(terms.nextTurn)+' 笔';
   field('.treasury-standing').textContent='信用额度 '+number(terms.limit)+' 银币 · '+next;
+  if (terms.nextTier) {
+    const preview=field('.treasury-next'); preview.hidden=false;
+    preview.textContent='下档可借 '+number(terms.nextTier.limit)+' 银币，票费降至 '+terms.nextTier.rate+'%。';
+  }
+  if (debt && finance.loan) {
+    const {principal,fee,total}=finance.loan, original=field('.treasury-original');
+    original.hidden=false; original.textContent='原借据 · 本金 '+number(principal)+' + 票费 '+number(fee)+' · 已还 '+number(total-debt)+' 银币';
+  }
   field('.treasury-offshore').hidden=!!port;
   const paymentRule='交货或给饭馆交鱼记一期，用该笔收入的 25% 还款，零头进一币，至还清为止。';
   field('.treasury-terms').textContent=debt
@@ -21328,6 +21400,7 @@ function renderTreasury(root) {
     }
   }
 
+  renderPartnership(field('.treasury-share'),account,port,shareOpen);
   field('.treasury-totals').textContent='累计经营收入 '+number(finance.income)+' · 支出 '+number(finance.expense)+' 银币';
   const table=field('.treasury-log table'), body=table.tBodies[0];
   table.hidden=!finance.entries.length;
@@ -21390,17 +21463,20 @@ const PortOffice = {
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
     const previous=restoreFocus && key(active);
+    const share=this.content.querySelector('.treasury-share'), shareOpen=share?.open;
+    const focusInShare=share?.contains(active);
     this.content.replaceChildren();
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     if (this.tab==='market') FishMarket.render(this.content);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
-    else if (this.tab==='finance') renderTreasury(this.content);
+    else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
     else if (this.tab==='journal') Naturalist.render(this.content);
     else this.freight(port);
     if (restoreFocus) {
-      const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled)');
+      const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
       const next=previous && Array.from(buttons).find(control=>key(control)===previous);
-      (next || this.panel.querySelector('[data-office][aria-pressed=true]')).focus({preventScroll:true});
+      const summary=focusInShare && this.content.querySelector('.treasury-share summary');
+      (next || summary || this.panel.querySelector('[data-office][aria-pressed=true]')).focus({preventScroll:true});
     }
     this.content.scrollTop=scroll;
   },
