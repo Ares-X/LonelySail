@@ -8757,6 +8757,82 @@ const FLEET = [
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true, build: buildBlackPearl }
 ];
 
+// Each hull has its own rig, rudder, planking and sail wardrobe.
+const Shipyard = {
+  standard:{helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[]},
+  fittings:{
+    helm:{name:'转向 · 舵叶', detail:'加宽舵叶，每级增加 22% 舵力。', prices:[36,64,96]},
+    rig:{name:'航速 · 帆装', detail:'每级增加 12% 帆面推进力，并减轻高速航行的阻力。', prices:[48,78,118]},
+    hull:{name:'强度 · 船肋', detail:'加固船肋，降低触礁时船壳与货物承受的冲击。', prices:[40,68,98]}
+  },
+  dyes:{
+    original:{name:'原装帆布', price:0},
+    indigo:{name:'海靛蓝帆', price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
+    madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
+  },
+  fresh() { return {}; },
+  fit(shipId, yard=Ledger.state.shipyard) { return yard[shipId] || this.standard; },
+  impactFactor(shipId=Boat.ship.id, yard=Ledger.state.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
+  repairPrice(condition) { return Math.ceil((100-condition)*.45); },
+  async strike(shipId, closing) {
+    try {
+      await Ledger.change(draft=>{
+        const fit=this.fit(shipId,draft.shipyard);
+        const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard));
+        draft.shipyard[shipId]={...fit, condition:Math.max(0,fit.condition-loss)};
+      });
+      UI.toast('触礁 · '+FLEET.find(ship=>ship.id===shipId).name+'船况 '+this.fit(shipId).condition+'%');
+    } catch(error) { UI.toast('触礁记录未保存 · '+error.message); }
+  },
+  render(root) {
+    const ship=Boat.ship, fit=this.fit(ship.id), balance=Ledger.state.coins, port=PortOffice.atPort();
+    const heading=document.createElement('h3');
+    heading.textContent=ship.name+' · '+ship.type;
+    root.append(heading);
+    const list=document.createElement('div');
+    list.className='port-list'; root.append(list);
+    const row=(id,name,detail,buttonText,price,available,change)=>{
+      const entry=document.createElement('div'), copy=document.createElement('div');
+      entry.className='port-row'; copy.className='port-copy';
+      const title=document.createElement('strong'), note=document.createElement('small'), button=document.createElement('button');
+      title.textContent=name; note.textContent=detail; button.type='button'; button.dataset.shipyard=id;
+      button.textContent=buttonText; button.disabled=!port || !available || balance<price;
+      if (available && !port) button.title='请先驶入港口';
+      else if (balance<price) button.title='银币不足';
+      button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
+        if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('请在当前船只停靠的港口办理。');
+        if (draft.coins<price) throw Error('银币不足。');
+        const current=this.fit(ship.id,draft.shipyard);
+        draft.shipyard[ship.id]=change(current);
+        draft.coins-=price;
+      }),'船匠已为'+ship.name+'完成施工。');
+      copy.append(title,note); entry.append(copy,button); list.append(entry);
+    };
+    const repair=this.repairPrice(fit.condition);
+    row('repair','船况 '+fit.condition+'%', '触礁会损伤船板，完好度低于 70% 后推进力逐渐减弱。',
+      repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
+        if (current.condition!==fit.condition || !repair) throw Error('船况已有变化，请查看新的报价。');
+        return {...current,condition:100};
+      });
+    for (const [id,part] of Object.entries(this.fittings)) {
+      const level=fit[id], max=part.prices.length, price=part.prices[level];
+      row(id,part.name+' '+level+'/'+max,part.detail,level<max?'升级 · '+price+' 银币':'已满级',
+        price || 0,level<max,current=>{
+          if (level>=max || current[id]!==level) throw Error('该项升级已变更，请查看当前等级。');
+          return {...current,[id]:level+1};
+        });
+    }
+    for (const [id,dye] of Object.entries(this.dyes)) {
+      const equipped=fit.dye===id, owned=id==='original' || fit.wardrobe.includes(id);
+      row(id,dye.name,owned?'已收入本船帆柜，可随时在港换装。':'由船匠染制主帆和前帆，购买后立即换装。',
+        equipped?'使用中':owned?'换上':'染帆 · '+dye.price+' 银币',owned?0:dye.price,!equipped,current=>{
+          if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆柜已变更，请查看当前装扮。');
+          return {...current, dye:id, wardrobe:owned?current.wardrobe:[...current.wardrobe,id]};
+        });
+    }
+  }
+};
+
 // Two bones guide a continuous, creased sleeve. The shoulder lives in hull space;
 // the wrist is bolted to the same moving tiller mesh as the hand.
 function createTillerSleeve(shoulder, wrist, oilskin) {
@@ -10930,7 +11006,7 @@ const Boat = {
       if (newLee !== this.lee && ap[1] > .6 && this.area > .1) this.gybe = 1;
       this.lee = newLee;
     }
-    const lee = this.lee, ship = this.ship;
+    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id);
     // controls
     this.sheet = clamp(this.sheet + input.sheet * dt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
@@ -10950,7 +11026,8 @@ const Boat = {
     }
     const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt);
     const windage=.0011*aws*aws;
-    const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive+windage*uF[1];
+    const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
+    const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
     const heel=1.02*Math.tanh(.27*ship.heel*rigForce.heel/1.02);
     this.heel=Math.abs(heel); this.drive=Fz;
     const trimDelta=this.sheet-this.ideal;
@@ -10985,10 +11062,10 @@ const Boat = {
     const sternAhead = this.u - flow[5];
     const rs = Math.sin(this.rudder), rc = Math.cos(this.rudder);
     const bladeWet=sameHull?this.sectionWet[2]:1;
-    const rudderLoad = -.19 * ship.helm * bladeWet * Math.hypot(sternAhead, sternSide) * (sternAhead * rs + sternSide * rc);
+    const rudderLoad = -.19 * ship.helm * (1 + .22 * fit.helm) * bladeWet * Math.hypot(sternAhead, sternSide) * (sternAhead * rs + sternSide * rc);
     const rudderSide = rudderLoad * rc;
     // Waterline drag rises sharply above each hull's displacement speed.
-    const u = this.u;
+    const u = this.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig);
     let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0;
     for(let i=0;i<3;i++){
       const s=sections[i], w=s.massFraction, wet=sameHull?this.sectionWet[i]:1, ahead=u-flow[2*i+1];
@@ -11001,7 +11078,7 @@ const Boat = {
       sway+=w*crossforce;
       waterMoment+=w*s.flowArm*crossforce;
       drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
-               .55*Math.max(0,ahead-ship.hullSpeed)**2);
+               .55*Math.max(0,ahead-hullSpeed)**2);
     }
     this.u += ((Fz + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
     this.u = meanAhead+clamp(this.u-meanAhead,-1.2,8);
@@ -11033,6 +11110,7 @@ const Boat = {
         vx -= hit.nx * impulse; vz -= hit.nz * impulse;
         this.yawRate -= hit.lever * impulse / yawInertia;
         if (this.ground <= 0 && closing > .4) {
+          if (closing>1 && fit.condition>0) Shipyard.strike(ship.id,closing);
           if (Snd.ready) Snd.thud(Math.min(closing / 3, 1));
           this.ground = 1.2;
         }
@@ -17913,6 +17991,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
       gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
     }
   }
+  const dye=Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state.area);
@@ -17933,7 +18012,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     setU(P, 'uSailFlow', load ? [load.twist*area,load.phase,load.crossFlow] : [0,0,0]);
     if(sail.gaskets) setU(P,'uGaskets',sail.gaskets);
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
-    setU(P, 'uCanvasColor', sail.color); setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
+    setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
+    setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
     gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
@@ -17986,7 +18066,8 @@ function drawDockedShip(ship, framebuffer, width, height) {
 let dockRendering = false;
 function showDockModels() {
   const panel = byId('fleet');
-  const cards = [...panel.querySelectorAll('canvas:not([data-drawn])')];
+  const cards = [...panel.querySelectorAll('canvas')].filter(card=>
+    card.dataset.drawn!==Shipyard.fit(card.parentNode.dataset.ship).dye);
   if (!cards.length || dockRendering) return;
   dockRendering = true;
   const width=cards[0].width*2, height=cards[0].height*2;
@@ -18003,11 +18084,12 @@ function showDockModels() {
   }
   const color = attach(gl.SRGB8_ALPHA8, gl.COLOR_ATTACHMENT0), depth = attach(gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  let fence = null;
+  let fence = null, paintedDye;
   function next() {
     if (panel.open && cards.length && !gl.isContextLost()) {
       const card = cards[0];
       if (!fence) {
+        paintedDye=Shipyard.fit(card.parentNode.dataset.ship).dye;
         drawDockedShip(FLEET.find(ship => ship.id === card.parentNode.dataset.ship), fbo, width, height);
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -18028,10 +18110,11 @@ function showDockModels() {
           const cropW=right-left+1, cropH=bottom-top+1;
           const scale=Math.min(card.width*.89/cropW,card.height*.86/cropH);
           const w=cropW*scale, h=cropH*scale, ctx=card.getContext('2d');
-          ctx.imageSmoothingQuality='high';
+          ctx.clearRect(0,0,card.width,card.height); ctx.imageSmoothingQuality='high';
           ctx.drawImage(plate,left,top,cropW,cropH,(card.width-w)/2,(card.height-h)/2,w,h);
         }
-        card.dataset.drawn = ''; cards.shift();
+        card.dataset.drawn = paintedDye;
+        if (paintedDye===Shipyard.fit(card.parentNode.dataset.ship).dye) cards.shift();
         gl.deleteSync(fence); fence = null;
       }
       requestAnimationFrame(next); return;
