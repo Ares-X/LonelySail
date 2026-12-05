@@ -89,6 +89,25 @@ async function checkChartSeam(page,base) {
   assert.equal(result.arrived,'arrived');
 }
 
+async function checkPocketChart(browser,base) {
+  const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:3});
+  try {
+    const page=await touch.newPage();
+    await page.goto(base+'?test');await ready(page);await page.locator('#chart-open').tap();
+    const ids=await page.evaluate(()=>SeaRegions.places.map(a=>a.id));
+    for(const id of ids){
+      const point=await page.evaluate(id=>{
+        const hit=Chart.hits.find(h=>h.I.id===id),bounds=Chart.plot.getBoundingClientRect();
+        return {x:bounds.left+hit.x,y:bounds.top+hit.y};
+      },id);
+      await page.touchscreen.tap(point.x,point.y);
+      assert.equal(await page.evaluate(()=>Chart.target?.id),id,'触屏海盆符号 '+id);
+    }
+    await page.locator('#chart-center').tap();
+    assert.equal(await page.locator('#chart-local').getAttribute('aria-pressed'),'true');
+  } finally {await touch.close();}
+}
+
 async function checkControls(context, base, record) {
   const free = await context.newPage();
   await free.goto(base);
@@ -217,6 +236,8 @@ async function checkControls(context, base, record) {
   }
   record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
   await scene.close();
+  await checkPocketChart(context.browser(),base);
+  record.push('390×844 触屏图上八个海盆符号逐个点中正确航标，并可回到本船近海图。');
   await checkChartSeam(free,base);
   record.push('过经线同一物理船位的双舷航向和里程一致，两段实测可通航。外缘继续领航，进入观景核心才抵达。');
   await free.goto(base + '?test&encounter=rlyeh');
