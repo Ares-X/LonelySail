@@ -1253,6 +1253,9 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   if(withClouds && uSquall.x<.999 && uWeatherMix.z<.998 && y>-.019 && y<.68){
     vec2 hd=normalize(d.xz+1e-6), right=vec2(hd.y,-hd.x);
     float elevation=y/max(length(d.xz),.15), fairRange=uCloudBase/max(elevation+.025,.035);
+    vec3 key=mix(uSunDir,uMoonDir,uNight), direct=uSunCol+uMoonCol;
+    vec2 lightward=vec2(dot(right,key.xz),key.y);
+    float phaseGain=.085+.78*pow(max(dot(d,key),0.),5.);
     for(int i=0;i<6;i++){
       vec4 cell=uShower[i];
       if(cell.w<.01) continue;
@@ -1289,22 +1292,20 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
       opacity*=1.-fairCover*smoothstep(.80*fairRange,1.22*fairRange,dist);
       float ink=dot(uAmbTop,vec3(.24,.62,.14));
       float through=smoothstep(.12,.70,1.-wetCore)*(.42+.58*threads);
-      float solarPhase=.085+.78*pow(sdp,5.);
-      // The outer filaments catch sunlight; a longer path through the core
+      // The outer filaments catch direct light; a longer path through the core
       // admits only diffuse sky. Distance returns the sheet to the marine haze.
       vec3 rainCol=uAmbTop*vec3(.15,.18,.21)*(.58+.65*folds)
-          +uSunCol*solarPhase*through;
+          +direct*phaseGain*through;
       rainCol=mix(uFogCol*.76,rainCol,haze);
-      vec2 sunward=vec2(dot(right,uSunDir.xz),uSunDir.y);
-      float probe=fbm3(p*2.36+bank*1.81+sunward*.46);
+      float probe=fbm3(p*2.36+bank*1.81+lightward*.46);
       float shape=clamp(.45+1.9*(billow-probe)+.58*(bank-.51)+.27*(tufts-.5),0.,1.);
       float crown=smoothstep(base-.10*radius,top,alt);
-      float flank=clamp(.48+.32*across*dot(right,uSunDir.xz)+.42*(billow-.48),0.,1.);
+      float flank=clamp(.48+.32*across*lightward.x+.42*(billow-.48),0.,1.);
       vec3 neutralFill=mix(uAmbTop,vec3(ink),.62);
       vec3 baseCol=neutralFill*vec3(.12,.14,.17)*(.73+.51*bank);
       float outer=clamp((alt-top+.32*radius)/(.35*radius),0.,1.);
       vec3 cloudCol=baseCol+neutralFill*(.048+.18*shape)+
-                    uSunCol*(.012+.39*shape*shape+.14*outer)*(.30+.70*crown)*(.65+.35*flank);
+                    direct*(.012+.39*shape*shape+.14*outer)*(.30+.70*crown)*(.65+.35*flank);
       float wet=opacity*shaft, cap=opacity*cloud;
       cap+=cap*(1.-cap)*.73*smoothstep(.15,.78,opacity);
       col=mix(col,rainCol,wet); col=mix(col,cloudCol,cap);
