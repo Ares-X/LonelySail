@@ -96,7 +96,7 @@ async function checkControls(context, base, record) {
   const listings = free.locator('#places .place:visible .place-name');
   assert.deepEqual(await listings.allTextContents(), waters.map(([,name]) => name));
   for (const [id,name] of waters) {
-    await free.getByRole('button', {name:new RegExp(name)}).click();
+    await free.locator('#places').getByRole('button', {name:new RegExp(name)}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);
     assert.match(await free.locator('#route').textContent(), new RegExp(name));
   }
