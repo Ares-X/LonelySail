@@ -2932,7 +2932,12 @@ void main(){
     // crest. Integrate only the phase change projected onto the wave bearing.
     vec2 cycles=vec2(dot(w.xy,packetDx),dot(w.xy,packetDy))/w2.w;
     float frequency=max(abs(cycles.x),abs(cycles.y)), power=dot(cycles,cycles);
-    float lod=exp2(-2.37*power)*(1.-smoothstep(.29,.59,frequency));
+    float directionalLod=exp2(-2.37*power)*(1.-smoothstep(.29,.59,frequency));
+    // Centimetre packets end across their crests as well as along their
+    // bearing. Filter them over the full pixel before their intersections
+    // resolve into rows of dots; longer trains retain a directional response.
+    float capillaryLod=smoothstep(2.5*fp,9.*fp,w2.w);
+    float lod=mix(capillaryLod,directionalLod,smoothstep(.22,.58,w2.w));
     // Neighbouring ripples arrive as separate packets in the advected wind
     // field. Their crests can end or bend before meeting the next train.
     float band=float(i-${NW});
