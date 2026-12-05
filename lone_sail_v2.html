@@ -3118,10 +3118,14 @@ void main(){
   vec3 envN=normalize(mix(swellNormal,N,mix(.65,.91,uGaleSea.x)));
   // Glassy patches shed the short wind scales. Swell, the wake and wind
   // lanes still bend the same sky that is visible above the horizon.
-  float slick=max(glass*.96,evening*.68)*(1.-.85*clamp(wake+wakeC,0.,1.));
+  float slick=max(glass*(2.-glass),evening*.68)*(1.-.85*clamp(wake+wakeC,0.,1.));
   if(slick>.001){
     vec3 longFace=normalize(oceanSwell);
-    vec3 mirrorFace=normalize(mix(longFace,swellNormal,.17+.34*gust));
+    // Swell passes under a slick. Wind waves roughen its reflection in
+    // patches as the breeze picks up; the wake cuts through the slick below.
+    float ruffle=.44*smoothstep(.09,.50,uDaySea.y)*smoothstep(.27,.79,gust+warp.x*.55);
+    vec3 mirrorFace=normalize(mix(longFace,swellNormal,ruffle));
+    mirrorFace.xz+=warp*(.025*sqrt(uDaySea.y));
     envN=normalize(mix(envN,mirrorFace,slick));
   }
   float resolvedWind=movingSea*(1.-smoothstep(.11,.82,fp));
@@ -3134,14 +3138,19 @@ void main(){
     envN=normalize(envN);
   }
   vec3 R=reflect(-V,envN);
+  vec3 rayDx=dFdx(R),rayDy=dFdy(R);
   float openSky=smoothstep(-.16,.19,R.y);
   // In a trough the water ahead occludes the lower sky and also the lower
   // part of the distant coast. A sloping facet can see above the next crest.
   float crestAngle=clamp(-dot(swellNormal.xz,R.xz)*.32+(.29-vH/(uWaveH+.06))*.027,.003,.13);
   // At the horizon, a distribution of short slopes reflects a mixture of
   // adjacent waves and sky. A hard sky/water cut produces silver flat spots.
-  float horizonSpread=.025+.144*uDaySea.x*uDaySea.y;
-  float visibleHorizon=smoothstep(crestAngle-horizonSpread,crestAngle+.038+horizonSpread,R.y);
+  float windCover=uDaySea.x*uDaySea.y;
+  float slopeSpread=.025+.17*windCover;
+  float horizonSpread=sqrt(slopeSpread*slopeSpread+.25*(rayDx.y*rayDx.y+rayDy.y*rayDy.y));
+  vec3 longRay=reflect(-V,swellNormal);
+  float crestRay=mix(R.y,longRay.y,.50*windCover);
+  float visibleHorizon=smoothstep(crestAngle-horizonSpread,crestAngle+.038+horizonSpread,crestRay);
   float resolvedCrests=1.-smoothstep(130.,650.,dist);
   openSky=mix(openSky,visibleHorizon,uDaySea.x*.78*resolvedCrests);
   vec2 skyUv=vec2(atan(R.x,R.z)/6.2831853+.5,asin(clamp(R.y,0.,1.))/1.5707963);
@@ -3151,6 +3160,14 @@ void main(){
   float skyWidth=.68+1.6*packetCover+min(fp*.83,2.7);
   lobe=mix(lobe,skyWidth,resolvedWind);
   lobe=mix(lobe,.26+min(fp*.62,1.85),slick);
+  // Filter the solid angle subtended by this water pixel. Differentiate
+  // the ray rather than the wrapped longitude at the probe's meridian.
+  float radial=max(.035,length(R.xz));
+  vec2 azimuth=vec2(R.z,-R.x)/(radial*radial);
+  vec2 texelsPerRadian=vec2(textureSize(uSkyReflection,0))*vec2(.15915494,.63661977);
+  vec2 probeDx=texelsPerRadian*vec2(dot(azimuth,rayDx.xz),rayDx.y/radial);
+  vec2 probeDy=texelsPerRadian*vec2(dot(azimuth,rayDy.xz),rayDy.y/radial);
+  lobe=max(lobe,log2(max(1.,max(length(probeDx),length(probeDy)))));
   vec3 reflectedSky=skyRadianceAt(skyUv,lobe);
   // Around sunrise and sunset only facets returning the lit part of the
   // horizon acquire its warm radiance. Swell faces below that band stay cool.
@@ -3200,6 +3217,14 @@ void main(){
   // At a grazing angle the clustered steep facets hide more of the
   // bright horizon. Up close the resolved capillary highlights break it up.
   openSky*=1.-.28*catspaw*(1.-smoothstep(.08,.43,V.y))*(1.-.70*uRain);
+  // At grazing incidence the next wave face returns diffuse skylight,
+  // especially when many short facets lie inside one pixel.
+  if(uDaySea.x>.001){
+    float grazing=1.-smoothstep(.035,.34,max(V.y,0.));
+    float unresolved=smoothstep(.06,.55,fp);
+    vec3 bounce=skyRadianceAt(vec2(skyUv.x,.075+.18*abs(R.y)),max(4.2,lobe));
+    reflectedTrough=mix(reflectedTrough,bounce,uDaySea.x*grazing*(.15+.28*unresolved));
+  }
   vec3 refl=mix(reflectedTrough,reflectedSky,openSky);
   // Project the outgoing ray into the mirrored scene. Near the hull its
   // finite distance limits parallax. Distant silhouettes follow the wave slope.
@@ -3209,12 +3234,10 @@ void main(){
   // calm water can still split a headland's reflection into moving strips.
   float coast=smoothstep(7.,65.,length(bd));
   vec3 coastRay=mix(flatRay,R,bend);
-  // A near-planar sea magnifies small slope changes in distant features.
-  // Intersect the far coast along the long-wave normal, then add the
-  // resolved wind ruffles. This separates successive curved swell faces.
+  // R already includes the long swell. Counting it again would stretch
+  // the shoreline into dark parallel bands beneath the island.
   float slack=(1.-uDaySea.y)*coast;
-  vec3 longRay=reflect(-V,swellNormal);
-  vec3 dayRay=mix(flatRay,R,mix(.50,1.4,coast))+(longRay-flatRay)*slack*1.75;
+  vec3 dayRay=mix(flatRay,R,mix(.50,.92,coast));
   vec4 rc=uReflectionVP*vec4(mix(coastRay,dayRay,uDaySea.x),0.);
   vec2 coastUV=.5+.5*rc.xy/max(rc.w,.001);
   vec2 border=min(coastUV,1.-coastUV);
