@@ -1143,10 +1143,18 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   col+=hor*.12*exp(-yc*25.);
   float hb=.55+.45*exp(-yc*3.);
   col+=uGlowCol*(.024*pow(sdp,2.)+.18*pow(sdp,9.)+1.1*pow(sdp,95.))*hb;
-  // belt of venus / anti-twilight
-  float anti=max(-sd,0.);
-  col+=uGlowCol*vec3(.9,.5,.7)*.08*anti*exp(-yc*5.)*(1.-smoothstep(0.,.3,abs(uSunDir.y)));
   float regionalWeather=(1.-uSquall.x)*(1.-uStratus)*(1.-smoothstep(.18,.69,uSkyFog));
+  // As the sun sets, the Earth's shadow climbs the opposite horizon. The
+  // narrow rose belt above it is still lit while the lower air is in shade.
+  float shadowPhase=smoothstep(-.17,-.083,uSunDir.y)*(1.-smoothstep(.005,.071,uSunDir.y));
+  float antisolar=shadowPhase*smoothstep(.28,.94,1.-side)*regionalWeather*(1.-uCoastalBank.z);
+  float shadowEdge=.021+.98*max(0.,-uSunDir.y);
+  float shadow=1.-smoothstep(shadowEdge-.032,shadowEdge+.052,yc);
+  vec3 shadedAir=uZenith*vec3(.64,.82,1.06)+.13*uHorAnti;
+  col=mix(col,shadedAir,.69*antisolar*shadow);
+  float belt=(yc-shadowEdge-.067)/.079;
+  float beltLight=min(.24,dot(uHorizon,vec3(.24,.62,.14)));
+  col+=vec3(.28,.092,.128)*beltLight*antisolar*exp(-belt*belt);
   vec3 region=uSeaRegion.xyz*regionalWeather;
   float solarDay=smoothstep(-.15,-.025,uSunDir.y);
   float sunset=solarDay*(1.-smoothstep(.12,.36,uSunDir.y))*smoothstep(-.34,.37,uSunDir.x);
@@ -1154,7 +1162,7 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   float md=dot(d,uMoonDir);
   if(uMoonDisk.r>0.){
     float facing=clamp(dot(hz2,normalize(uMoonDir.xz)),0.,1.);
-    col*=mix(vec3(1.),mix(vec3(.19,.29,.24),vec3(1.32),facing*facing),uNight);
+    col*=mix(vec3(1.),mix(vec3(.19,.29,.24),vec3(1.32),facing*facing),uNight*smoothstep(0.,.18,uMoonDisk.r));
     if(withSun && md>.99978){
       vec3 mt=normalize(cross(uMoonDir,vec3(0,1,0))), mb=cross(mt,uMoonDir);
       vec2 mp=vec2(dot(d,mt),dot(d,mb))/.0134;
@@ -6421,21 +6429,24 @@ const Sky = {
     // Long optical paths separate the cool upper sky from the warm marine
     // horizon. Evening aerosol carries more red light into the antisolar sky.
     const pineDistance=Math.hypot(Globe.dx(Weather.absX()-pineIsland.x),Weather.absZ()-pineIsland.z);
-    const dawn=hour<12;
-    this.pineDawn=dawn ? smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
-      (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance)) : 0;
+    // At high latitudes the sun can graze the horizon through midnight or
+    // noon. Its rising/setting phase changes gradually at either culmination.
+    const dailyRange=lerp(1,Math.cos(latitude*Math.PI*.5),highLat);
+    const morning=smooth(-.34,.34,Math.sin(hour*Math.PI/12)*dailyRange);
+    this.pineDawn=morning*smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
+      (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance));
     const twilight=smooth(-.14,-.025,s)*(1-smooth(.11,.42,s))*
       (1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
     if (twilight>0) {
       const height=smooth(-.09,.18,s);
-      const upper=dawn ? mix3([.072,.083,.165],[.202,.290,.469],height) :
-        mix3([.196,.113,.141],[.508,.262,.252],height);
-      const lower=dawn ? mix3([.276,.169,.192],[.466,.326,.309],height) :
-        mix3([.460,.204,.152],[.798,.348,.241],height);
+      const upper=mix3(mix3([.052,.068,.141],[.327,.236,.288],height),
+                       mix3([.049,.080,.162],[.193,.290,.459],height),morning);
+      const lower=mix3(mix3([.460,.204,.152],[.798,.348,.241],height),
+                       mix3([.276,.169,.192],[.466,.326,.309],height),morning);
       zen=mix3(zen,upper,twilight*.96); hor=mix3(hor,lower,twilight*.94);
-      glow=mix3(glow,dawn ? [.74,.23,.113] : [.96,.265,.104],twilight*.91);
-      sun=mix3(sun,dawn ? [1.,.52,.36] : [1.,.45,.28],twilight*.68);
-      sunI*=1-twilight*(dawn ? .62 : .55);
+      glow=mix3(glow,mix3([.96,.265,.104],[.74,.23,.113],morning),twilight*.91);
+      sun=mix3(sun,mix3([1.,.45,.28],[1.,.52,.36],morning),twilight*.68);
+      sunI*=1-twilight*lerp(.55,.62,morning);
     }
     if(this.pineDawn>0){
       // Cool diffuse skylight remains visible outside the short forward lobe
@@ -6495,7 +6506,7 @@ const Sky = {
     const twilightHaze = [lum * .78 + zen[0] * .6, lum * .62 + zen[1] * .6, lum * .82 + zen[2] * .8];
     this.horAnti = mix3(hor, mix3(nightHaze, twilightHaze, smooth(-.095, -.025, s)), low);
     if (twilight>0) {
-      const anti=mix3(zen,hor,dawn ? .33 : .52);
+      const anti=mix3(zen,hor,lerp(.28,.18,morning));
       this.horAnti=mix3(this.horAnti,anti,twilight*.87);
     }
     this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
@@ -6506,7 +6517,7 @@ const Sky = {
     // fog colour: horizon with a bit of grey
     this.fogCol = mix3(mix3(hor, this.horAnti, 0.5), scale3(add3(hor, zen), 0.55), 0.35);
     this.fogCol = add3(this.fogCol, scale3(glow, 0.12));
-    this.ambTop = add3(scale3(zen, 0.95), scale3(hor, 0.45));
+    this.ambTop = add3(scale3(zen, 0.95), scale3(mix3(hor,this.horAnti,.56*twilight), 0.45));
     this.ambBot = scale3(add3(hor, W.water), 0.18);
     this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));
   }
