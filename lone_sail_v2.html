@@ -3332,6 +3332,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375};
 const pearlGlass = {sash:28, lantern:29};
 const VS_BOAT = PREC + `
 layout(location=4) in vec2 aSleeveUV;
@@ -3370,10 +3371,10 @@ vec3 gaffSurface(vec2 uv){
   belly+=.135*gathered*(1.-freePart)*folds*(.15+.85*chord);
   return vec3(belly,mix(foot,head,height)-vec2(.125*slack,0.));
 }
-out vec3 vW,vN,vC; out float vM,vWash; out vec2 vUV;
+out vec3 vW,vN,vC; flat out float vM; out float vWash; out vec2 vUV;
 uniform vec3 uPortWash,uStarWash; uniform float uWashStation;
 void main(){
-  vec3 p=aPos; vec3 n=aNor; vUV=aPos.xz;
+  vec3 p=aPos; vec3 n=aNor; vUV=aMat==${coastMaterial.pineNeedles} ? aCol.xy : aPos.xz;
   vWash=-1.;
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
   if(aMat==${vesselMaterial.oilskin}. || aMat==${vesselMaterial.skin}.){
@@ -3512,7 +3513,7 @@ void main(){
   gl_Position=uVP*w;
 }`;
 const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + `
-in vec3 vW,vN,vC; in float vM,vWash; in vec2 vUV;
+in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
 uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres;
 uniform mat4 uModel; uniform float uT;
@@ -3811,16 +3812,19 @@ void main(){
     float skinReflection=(.065+.42*pow(1.-max(dot(N,V),0.),3.))*(.78+.47*slick);
     emit=textureLod(uSkyReflection,skyUv,2.4).rgb*skinReflection;
     gloss=62.; specK=.30;
-  } else if(vM==7.25){ // Skylight scattered through the thinner flight feathers.
+  } else if(vM==${coastMaterial.flightFeathers}){ // Skylight scattered through the thinner flight feathers.
     emit=alb*(.28*uAmbTop+.12*uFogCol); trans=.25; gloss=6.; specK=.018;
   }
-  else if(vM>7.15&&vM<7.4){ // Maritime pine and low scrub, in island-local metres.
-    vec2 twigs=vUV+vec2(.19,-.14)*vW.y;
-    float sprays=stoneNoise(twigs*2.8), needles=stoneNoise(twigs*7.1);
-    if(.61*sprays+.39*needles<.28) discard;
-    alb*=.72+.47*sprays+.26*needles;
-    alb=mix(alb,alb*vec3(1.22,1.13,.86),smoothstep(.54,.84,sprays)*max(N.y,0.));
-    gloss=5.; specK=.018;
+  else if(vM==${coastMaterial.pineNeedles}){ // Separate wind-pruned needle sprays, viewed through each other.
+    vec2 p=vUV*2.-1.; p.y+=.14*p.x;
+    vec2 uv=p+vC.z*19.3;
+    float clusters=stoneNoise(uv*3.7), twigs=stoneNoise(uv*9.7+clusters), needles=stoneNoise(uv*24.);
+    float density=1.-dot(p,p)+.83*(clusters-.53)+.51*(twigs-.50)+.30*(needles-.47);
+    if(density<.15 || density<.62 && twigs+.37*needles<.44) discard;
+    float crown=smoothstep(-.8,1.,p.y+.73*(clusters-.5));
+    alb=mix(vec3(.018,.034,.026),vec3(.093,.132,.065),crown*(.43+.57*twigs));
+    alb*=.77+.39*needles+.20*vC.z;
+    gloss=4.; specK=.012;
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
@@ -4609,7 +4613,7 @@ void main(){
 const GLSL_ISL = `
 uniform vec4 uIsl;   // cx, cz, R, H
 uniform vec4 uIslA2, uIslP, uIslS; // shape amps, shape phases, seeds
-uniform float uIslType, uLimestone;
+uniform float uIslType, uLimestone, uPineCoast;
 float islShape(float th){ return 1.+uIslA2.x*sin(2.*th+uIslP.x)+uIslA2.y*sin(3.*th+uIslP.y)+uIslA2.z*sin(5.*th+uIslP.z)+uIslA2.w*sin(7.*th+uIslP.w); }
 float islHeight(vec2 lp){
   float R=uIsl.z, H=uIsl.w;
@@ -4644,6 +4648,11 @@ float islHeight(vec2 lp){
       f+=hk*stack*(.88+.12*rid)*smoothstep(0.,.12,e); }
   }
   float h=f*H-.3;
+  if(uPineCoast>.5){
+    float shoulder=sin(.18*lp.x+.29*lp.y+.89*sin(.09*lp.x));
+    float exposed=smoothstep(-.40,.46,sin(.071*lp.x-.096*lp.y+.55*sin(.15*lp.y)));
+    h+=smoothstep(.015,.11,e)*(.18+exposed)*(.45*shoulder+1.12*smoothstep(.46,.85,shoulder));
+  }
   if(uLimestone>.5){
     // The surf has worn a shallow tidal cut through the two abutments.
     float ribs=sin(.158*lp.x+.091*lp.y+1.38*sin(.073*lp.y));
@@ -4678,7 +4687,7 @@ void main(){
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
   vec2 q=uv*vec2(.34,.09);
@@ -4747,6 +4756,20 @@ void main(){
   if(uLimestone>.5) beach*=.27;
   if(uIslType>.5 && uIslType<1.5) beach*=smoothstep(.34,.77,n3*.64+n1*.36);
   alb=mix(alb,sand,beach);
+  if(uPineCoast>.5){
+    // Narrow strike ridges of pale granite emerge between soil pockets.
+    float strike=.18*vLP.x+.35*vLP.y+.14*vH+2.6*n3;
+    float split=abs(fract(strike*.31+.11*n1)-.47);
+    float outcrop=smoothstep(.40,.72,.51*n1+.31*n3+.48*slope+.18*(1.-split));
+    float heather=smoothstep(.36,.70,n1+.24*n2-.18*n3);
+    vec3 litter=mix(vec3(.038,.058,.032),vec3(.22,.174,.085),heather)*(.53+.67*n2);
+    vec3 granite=mix(vec3(.16,.153,.131),vec3(.49,.456,.366),.62*n1+.38*n2);
+    granite*=.73+.27*smoothstep(.018,.10+fwidth(split),split);
+    vec2 bedding=vec2(dot(vLP,vec2(.85,.53)),.44*vH+dot(vLP,vec2(-.53,.85)));
+    float crust=fbm3(bedding*vec2(.68,1.45));
+    sand*=.75+.55*crust;
+    alb=mix(sand,mix(litter,granite,outcrop)*(.61+.89*crust),smoothstep(.45,2.15,vH+.52*n1));
+  }
   if(uSilt>.5){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
@@ -4765,7 +4788,7 @@ void main(){
   // aerial perspective
   vec3 hd=normalize(vec3(-V.x,.015+max(-V.y,0.)*.5,-V.z));
   vec3 hor=skyCol(hd,false,false);
-  float a=1.-exp(-dist*(.00012+uFogDen*.8));
+  float a=1.-exp(-dist*(.00012+uFogDen*.8*(1.-uPineCoast)));
   col=mix(col,hor*.97,clamp(a,0.,.97));
   // Distance haze on the low reef receives the same bank light as the water
   // and sky immediately behind it. This also applies in the reflection pass.
@@ -8150,6 +8173,11 @@ function islHeightJ(I, lx, lz) {
     }
   }
   let h = f * H - 0.3;
+  if(I.kind==='pines'){
+    const shoulder=Math.sin(.18*lx+.29*lz+.89*Math.sin(.09*lx));
+    const exposed=smooth(-.40,.46,Math.sin(.071*lx-.096*lz+.55*Math.sin(.15*lz)));
+    h+=smooth(.015,.11,e)*(.18+exposed)*(.45*shoulder+1.12*smooth(.46,.85,shoulder));
+  }
   if (I.kind === 'arch') {
     const ribs=Math.sin(.158*lx+.091*lz+1.38*Math.sin(.073*lz));
     const worn=e+.036*ribs+.017*Math.sin(lx*.33+lz*.17)+.012*Math.sin(lz*.26);
@@ -8496,67 +8524,76 @@ function buildStoneArch(I) {
 }
 
 function buildCoastalPines(I) {
-  const B = new MeshBuilder(), r = mulberry32(6831);
-  const bark = [0.16, 0.11, 0.077];
-  addShoreRocks(B,I,[.22,.234,.203],751,90);
-  // Broken stands leave glimpses of the ridge between the crowns.
-  for (const [cx, cz, spread, count] of [[-25,19,27,15],[23,6,32,19],[8,-34,16,10]]) {
-    for (let i = 0; i < count; i++) {
-      const phi = r() * TAU, rad = Math.sqrt(r()) * spread;
-      const x = cx + rad * Math.cos(phi), z = cz + rad * Math.sin(phi);
-      const y=islHeightJ(I,x,z)-.27, h=4.1+7.8*r()**1.25;
-      if (y<1.6) continue;
-      const lean = h * (.25 + .29*r()), bend=(r()-.5)*h*.18;
-      const crotch=[x+.28*lean,y+.43*h,z+bend], tip=[x+lean,y+h*.91,z+.45*bend];
-      B.cyl([x,y,z],crotch,.041*h,.028*h,7,bark,7);
-      B.cyl(crotch,tip,.030*h,.010*h,6,bark,7);
-      const phase = r() * TAU;
+  const B=new MeshBuilder(), r=mulberry32(6831), bark=[.112,.085,.062];
+  // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
+  // and darker interior, with depth shared by the terrain and the trees.
+  function spray(x,y,z,width,height,bearing) {
+    for(let plane=0;plane<3;plane++){
+      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=r();
+      const dx=c*width, dz=sn*width, lift=(r()-.5)*height*.44;
+      const at=(side,t)=>[x+side*dx+.22*t*width,y+t*height+side*lift,z+side*dz];
+      const p=[at(-1,-1),at(1,-1),at(1,1),at(-1,1)];
+      const uv=[[0,0,seed],[1,0,seed],[1,1,seed],[0,1,seed]];
+      const left=norm3([-c,.54,-sn]),right=norm3([c,.58,sn]), up=[.08,.98,.15];
+      B.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]],coastMaterial.pineNeedles,[left,right,up]);
+      B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],coastMaterial.pineNeedles,[left,up,up]);
+    }
+  }
+  // The oldest trees stand just below the crest. Front ranks are shorter,
+  // overlapped stands descending diagonally toward the eastern beach.
+  for(const [cx,cz,spread,count,scale] of [[-28,20,20,14,.90],[6,12,21,15,.80],[35,2,22,15,.68],[-19,45,23,19,.57],[19,42,15,14,.48],[6,-24,17,9,.66],[-15,-9,16,17,.64]]){
+    for(let i=0;i<count;i++){
+      const a=r()*TAU, radial=Math.sqrt(r())*spread;
+      const x=cx+radial*Math.cos(a), z=cz+radial*Math.sin(a), y=islHeightJ(I,x,z)-.44;
+      if(y<1.45) continue;
+      const h=(4.7+5.8*r()**1.6)*scale, lean=h*(.27+.25*r()), kink=(r()-.5)*h*.24;
+      const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
+      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7); B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
+      const phase=r()*TAU;
       for(let tier=0;tier<5;tier++){
-        const a=phase+2.39*tier, f=.44+.109*tier;
-        const span=h*(.38-.044*tier)*(.85+.34*r()), ax=.60+Math.cos(a), az=.76*Math.sin(a);
-        const axis=(f-.43)/(.91-.43);
-        const root=[lerp(crotch[0],tip[0],axis),y+h*f,lerp(crotch[2],tip[2],axis)];
-        const fork=[root[0]+ax*span*.51,root[1]+.032*h,root[2]+az*span*.51];
-        B.cyl(root,fork,.020*h,.010*h,5,bark,7);
-        // Needle sprays grow on the ends of separate, slightly upturned branchlets.
-        // The fork remains exposed through a gap at the windward side of the crown.
-        for(let twig=0;twig<4;twig++){
-          const side=(twig-1.5)*.48, reach=span*(.57+.23*r());
-          const tx=fork[0]+(ax-.73*side*az)*reach, tz=fork[2]+(az+side*ax)*reach;
-          const ty=fork[1]+h*(.049+.038*r()+.033*(twig%2));
-          B.cyl(fork,[tx,ty,tz],.009*h,.003*h,4,bark,7);
-          const size=h*(.119+.062*r())*(1.17-.065*tier), rim=[], normals=[];
-          const lit=scale3([.056,.093,.055],.72+.29*r()+.046*tier);
-          const crown=[tx+.23*size,ty+(.43+.27*r())*size,tz], belly=[tx,ty-.31*size,tz];
-          for(let k=0;k<11;k++){
-            const angle=k/11*TAU, feather=(k%2?.70:1.10)*(.77+.38*r());
-            const c=Math.cos(angle), s=Math.sin(angle);
-            rim.push([tx+1.54*size*feather*c,ty+size*(.31*r()-.17-.16*c),tz+size*feather*s]);
-            normals.push(norm3([c,.58,s]));
-          }
-          for(let k=0;k<rim.length;k++){
-            const j=(k+1)%rim.length;
-            B.tri(rim[j],rim[k],crown,scale3(lit,.87+.18*r()),7.25,[normals[j],normals[k],[0,1,0]]);
-            B.tri(rim[k],rim[j],belly,scale3(lit,.54),7.25);
-          }
+        const t=.03+tier*.226, arm=phase+tier*2.41+.36*r();
+        const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
+        const range=h*(.40-.060*tier)*(.85+.36*r()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
+        const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
+        B.cyl(root,elbow,.018*h,.009*h,5,bark,7);
+        for(let j=0;j<4;j++){
+          const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
+          const y1=elbow[1]+h*(.05+.04*r()+.035*(j%2)), w=h*(.165+.065*r());
+          B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,7);
+          spray(x1,y1+.13*w,z1,w*(1.23-.055*tier),w*(.46+.2*r()),arm+j*.69);
         }
       }
     }
   }
-  // Prostrate scrub follows the exposed slopes below the pine stands.
-  for(let clump=0;clump<110;clump++){
-    const a=r()*TAU, radius=I.R*(.33+.60*r())*islShapeJ(I,a);
-    const x=radius*Math.cos(a), z=radius*Math.sin(a), size=.7+1.5*r();
-    for(let spray=0;spray<3;spray++){
-      const xx=x+size*(r()-.5)*2.8, zz=z+size*(r()-.5)*1.9, y=islHeightJ(I,xx,zz);
-      if(y<1.9) continue;
-      const cap=[xx+.28*size,y+.39*size,zz], shade=scale3([.096,.124,.060],.66+.44*r());
-      const rim=[];
-      for(let k=0;k<9;k++){
-        const t=k/9*TAU, len=size*(.55+.55*r()), px=xx+1.38*len*Math.cos(t), pz=zz+len*Math.sin(t);
-        rim.push([px,islHeightJ(I,px,pz)-.08,pz]);
+  for(let patch=0;patch<100;patch++){
+    const a=r()*TAU, radius=I.R*(.30+.65*r())*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);
+    const size=.82+1.8*r();
+    for(let j=0;j<7;j++){
+      const xx=x+size*(r()-.5)*4.9, zz=z+size*(r()-.5)*3.4, y=islHeightJ(I,xx,zz);
+      if(y>2.75) spray(xx,y-.055*size,zz,size*(.71+.48*r()),size*(.30+.18*r()),r()*TAU);
+    }
+  }
+  // Jointed rock shelves emerge from the same surveyed slope under every
+  // edge. Their low landward ends disappear into the shingle and heather.
+  for(const [x,z,length] of [[-34,43,21],[2,57,27],[34,36,23],[40,18,13],[-10,21,22],[-51,8,18],[7,-13,16]]){
+    for(let block=0;block<15;block++){
+      const run=(r()-.5)*length, cx=x+run,cz=z+.41*run+5.2*(r()-.5);
+      if(islHeightJ(I,cx,cz)<.75) continue;
+      const width=.65+2.75*r(), height=.21+.16*width, rim=[], brow=[];
+      const light=.77+.36*r(), top=scale3([.31,.306,.26],light), side=scale3(top,.71);
+      for(let k=0;k<12;k++){
+        const a=k/12*TAU, u=width*(.72+.27*r())*Math.cos(a),v=width*(.39+.07*r())*Math.sin(a);
+        const dx=u-.38*v,dz=.38*u+v, px=cx+dx,pz=cz+dz;
+        rim.push([px,islHeightJ(I,px,pz)-.38,pz]);
+        const bx=cx+.80*dx,bz=cz+.80*dz;
+        brow.push([bx,islHeightJ(I,bx,bz)+height*(.26+.32*r()+.17*u/width),bz]);
       }
-      for(let k=0;k<9;k++) B.tri(rim[(k+1)%9],rim[k],cap,shade,7.25);
+      const cap=[cx,islHeightJ(I,cx,cz)+height,cz];
+      for(let k=0;k<12;k++){
+        const j=(k+1)%12;
+        B.quad(rim[k],brow[k],brow[j],rim[j],side,8);
+        B.tri(brow[j],brow[k],cap,top,8);
+      }
     }
   }
   return B.build();
@@ -9490,7 +9527,7 @@ function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
 }
 const Birds = {
   list: [], soup: null, albaT: 60, vT: 50, flocked: new Set(), callT: 3,
-  init() { this.soup = new Soup(BIRD_MAX*20+4*238, 7.25); },
+  init() { this.soup = new Soup(BIRD_MAX*20+4*238,coastMaterial.flightFeathers); },
   add(o) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: Math.random() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
   spawnAlbatross() {
     const f = Boat.fwd(), s = Math.random() < 0.5 ? 1 : -1;
@@ -12790,6 +12827,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     const d=Math.hypot(lx-eye[0],lz-eye[2]);
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
+    setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
