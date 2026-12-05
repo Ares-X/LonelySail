@@ -4861,7 +4861,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 /* ---------- boat / props ---------- */
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
-const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26};
+const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27};
 const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
@@ -5531,6 +5531,14 @@ void main(){
     alb=vC*mix(vec3(.59,.68,.65),vec3(1.20,1.13,.94),tarnish)*(.88+.22*fleck);
     gloss=25.+18.*tarnish; specK=.023+.037*tarnish;
     emit+=alb*uLanternCol*uLanternOn*vWash;
+  } else if(vM==${vesselMaterial.parcelGlass}.) {
+    // Refraction and reflection use the same sky and horizon as the sea.
+    vec3 ray=reflect(-V,N), through=refract(-V,N,1./1.52);
+    vec2 uv=vec2(atan(ray.x,ray.z)/6.2831853+.5,asin(clamp(ray.y,-1.,1.))/3.1415927+.5);
+    float fresnel=.05+.65*pow(1.-clamp(dot(V,N),0.,1.),4.);
+    vec3 refracted=mix(uFogCol*.19,uAmbTop*.86,smoothstep(-.21,.42,through.y));
+    emit=mix(refracted*vC,skyRadianceAt(uv,.65),fresnel);
+    alb*=.24; gloss=110.; specK=.63;
   } else if(vM==${pearlGlass.sash}.){
     // Reflected sky picks up small ripples in the hand-blown pane. The
     // warm interior remains behind it, even as the viewing angle changes.
@@ -7785,7 +7793,7 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails, lantern, eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
+  return {hull: B.build(), sails, lantern, cargoBed:[-.77,deck(-1.42)-.017,-1.42], eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
@@ -8904,7 +8912,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,lantern,eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,lantern,cargoBed:[-1.65,deck(-2.35)-.017,-2.35],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
       {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
@@ -9181,7 +9189,7 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[-.85,fleetDeck(ship,-.96)-.017,-.96], eye: [1.23,2.25,-2.25], helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
@@ -9513,7 +9521,7 @@ function buildCatamaran(ship) {
     hull.cyl([x,lightY-.07,z],[x,lightY+.11,z],.012,.014,5,coir,0);
   }
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
-  return {hull:hull.build(),sails,lantern,eye:[-.69,beamY+1.38,-2.10],
+  return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
@@ -10223,7 +10231,7 @@ function buildBoat(ship) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  return {hull:hull.build(), lantern, eye:[.22,1.94,-2.15], sprayPlatform:[.56,1.265,-.45,1.72],
+  return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye:[.22,1.94,-2.15], sprayPlatform:[.56,1.265,-.45,1.72],
     helmParts:[{mesh:rudder.build(),pivot:[0,stockY,stockZ],axis:'rudder',gain:-1,sleeve}],
     sails:[{mesh:sail.build(),plan:measureCanvas(false,sail),z:mastZ,footY,rig:'gaff',color:flax,sheetLeads:leads,
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
@@ -20277,12 +20285,102 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
 const dryWash=[-8,-8,-8], plainCanvas=[0,0];
+// Freight is loaded into the hull model's local frame. One immutable mesh per
+// parcel serves the water reflection, the sun shadow and the player's boat.
+const freightMeshes=new Map();
+function deckParcel(kind) {
+  if (freightMeshes.has(kind)) return freightMeshes.get(kind);
+  const b=new MeshBuilder(), wood=[.28,.14,.06], end=[.18,.082,.032];
+  const rope=[.39,.28,.14], brass=[.36,.222,.078], rim=[.165,.113,.058];
+  const cord=(a,c,r=.012)=>b.cyl(a,c,r,r,6,rope,0);
+  // A lathed rim can turn inwards across the lip. Its slope supplies the
+  // optical normals for the prism steps and the curved shoulders of a float.
+  const stave=(y0,y1,r0,r1,color,mat=pearlFinish.bronze)=>{
+    for (let j=0;j<32;j++) {
+      const a=j*TAU/32,c=(j+1)*TAU/32;
+      const point=(angle,y,r)=>[r*Math.cos(angle),y,r*Math.sin(angle)];
+      const normal=angle=>norm3([(y1-y0)*Math.cos(angle),r0-r1,(y1-y0)*Math.sin(angle)]);
+      const p=point(a,y0,r0),q=point(c,y0,r0),u=point(a,y1,r1),v=point(c,y1,r1),n=normal(a),m=normal(c);
+      b.tri(p,u,v,color,mat,[n,n,m]); b.tri(p,v,q,color,mat,[n,m,m]);
+    }
+  };
+  if (kind==='mail') {
+    // Waxed chart case with a rolled seam, two tie straps and a sealed docket.
+    b.box(-.25,0,-.16,.25,.115,.16,[.33,.125,.046],vesselMaterial.oilskin);
+    b.box(-.26,.095,-.157,.26,.128,.045,[.50,.236,.075],vesselMaterial.oilskin);
+    b.box(-.09,.128,-.072,.099,.136,.12,[.74,.64,.43],0);
+    b.cyl([.04,.136,.078],[.04,.146,.078],.031,.027,12,[.38,.03,.018],0,true);
+    for (const x of [-.17,.17]) {
+      cord([x,.014,-.166],[x,.135,-.151]); cord([x,.135,-.151],[x,.130,.156]); cord([x,.130,.156],[x,.014,.163]);
+    }
+  } else {
+    // Open-sided wooden carrier: the glass is visible between the uprights.
+    b.box(-.30,.005,-.28,.30,.075,.28,wood,15);
+    for (const x of [-.27,.27]) for (const z of [-.25,.25]) {
+      b.box(x-.025,.014,z-.025,x+.025,.345,z+.025,end,15);
+    }
+    for (const z of [-.253,.253]) b.box(-.29,.158,z-.023,.29,.219,z+.023,wood,15);
+    for (const x of [-.271,.271]) b.box(x-.024,.105,-.275,x+.024,.167,.275,wood,15);
+    if (kind==='lens') {
+      stave(.075,.154,.195,.230,rim); stave(.154,.184,.233,.235,brass);
+      // Stepped facets catch different sky and sun angles on each glass prism.
+      for (let i=0;i<7;i++) {
+        const y=.184+i*.048, r=.190+.022*Math.sin(Math.PI*(i+.5)/7);
+        stave(y,y+.033,r-.014,r+.008,[.38,.76,.64],vesselMaterial.parcelGlass);
+        stave(y+.033,y+.048,r+.008,r-.014,[.39,.69,.52],vesselMaterial.parcelGlass);
+      }
+      stave(.520,.55,.22,.229,brass); stave(.55,.565,.229,.184,rim);
+      stave(.565,.549,.184,.172,rim);
+      // A shallow convex optical crown closes the drum, within its metal rim.
+      for(let i=0;i<5;i++) {
+        const r=.172*(1-i/5),next=.172*(1-(i+1)/5);
+        const top=r=>.55+.077*Math.sqrt(Math.max(0,1-(r/.172)**2));
+        stave(top(r),top(next),r,next,[.34,.68,.53],vesselMaterial.parcelGlass);
+      }
+      for (let i=0;i<14;i++) {
+        const bail=a=>[.04,.548+.147*Math.sin(a),.20*Math.cos(a)];
+        b.cyl(bail(i*Math.PI/14),bail((i+1)*Math.PI/14),.011,.011,7,rim,pearlFinish.bronze);
+      }
+      for (let j=0;j<4;j++) {
+        const a=(j+.5)*TAU/4, x=.214*Math.cos(a),z=.214*Math.sin(a);
+        b.cyl([x,.167,z],[x,.538,z],.012,.012,8,brass,pearlFinish.bronze);
+      }
+    } else {
+      const radius=.222, middle=.298;
+      const at=(lat,lon,r=radius)=>[r*Math.cos(lat)*Math.cos(lon),middle+r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
+      for (let i=0;i<12;i++) {
+        const a=(i/12-.5)*Math.PI,c=((i+1)/12-.5)*Math.PI;
+        stave(middle+radius*Math.sin(a),middle+radius*Math.sin(c),radius*Math.cos(a),radius*Math.cos(c),[.11,.54,.37],vesselMaterial.parcelGlass);
+      }
+      // Knotted diamond net hugs the sphere down to its supporting tray.
+      for (let band=0;band<4;band++) for (let j=0;j<8;j++) {
+        const a=(band-2)*.55,angle=(j+(band%2)*.5)*TAU/8;
+        for (const sign of [-1,1]) {
+          const to=angle+sign*TAU/16, half=at(a+.275,(angle+to)/2,radius+.007);
+          cord(at(a,angle,radius+.007),half,.0075); cord(half,at(a+.55,to,radius+.007),.0075);
+        }
+      }
+      stave(.512,.536,.053,.044,[.10,.29,.20],4);
+    }
+    for (const z of [-.24,.24]) {
+      cord([-.325,.006,z],[0,.160,z+.03]); cord([0,.160,z+.03],[.325,.006,z]);
+    }
+  }
+  const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
+}
+
 function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uPortWash',state.portWash || dryWash); setU(P,'uStarWash',state.starWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent;
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   gl.bindVertexArray(parts.hull.vao); gl.drawArrays(gl.TRIANGLES, 0, filtered ? parts.hull.solidCount : parts.hull.count);
+  const cargo=state===Boat && Ledger.state?.freight.cargo;
+  if (cargo && cargo.owner===Freight.owner) {
+    const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');
+    setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
+    gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);
+  }
   for (const part of parts.helmParts) {
     const angle = state.rudder * part.gain;
     const [x,y,z] = part.pivot;
