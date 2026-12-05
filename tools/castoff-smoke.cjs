@@ -1,0 +1,98 @@
+// The normal launch controls, with the sailing clock advanced at a repeatable rate.
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+const url = pathToFileURL(file).href + '?test';
+
+async function castOff(page, ship='sloop') {
+  await page.goto(url);
+  if (await page.evaluate(()=>Boat.ship.id)!==ship) {
+    await page.locator('#fleet-open').click();
+    await page.locator('[data-ship="'+ship+'"]').click();
+  }
+  await page.locator('#launch').click();
+  assert.deepEqual(await page.evaluate(()=>[Boat.ship.id, underway, Boat.autoTrim]), [ship,true,true]);
+}
+
+async function coast(page, seconds) {
+  return page.evaluate(seconds=>{
+    const heading=Boat.heading, x=Weather.absX(), z=Weather.absZ(), dt=1/60;
+    let maxTurn=0, minSpeed=Infinity, wet=0, grounded=false;
+    for (let i=0;i<seconds*60;i++) {
+      GAME.step(dt,0);
+      maxTurn=Math.max(maxTurn,Math.abs(angWrap(Boat.heading-heading)));
+      minSpeed=Math.min(minSpeed,Boat.u);
+      wet+=Number(Boat.waterborne);
+      grounded ||= Boat.ground>0;
+    }
+    return {metres:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z),
+      heading,turn:angWrap(Boat.heading-heading),maxTurn,minKnots:minSpeed*1.944,
+      knots:Boat.u*1.944,wetFraction:wet/(seconds*60),grounded,rudder:Boat.rudder,
+      hasHold:PassagePilot.departureHeading!==null,trim:Boat.autoTrim};
+  },seconds);
+}
+
+async function checkTakeover(page,touch) {
+  await castOff(page);
+  const before=await coast(page,10);
+  assert.ok(before.hasHold);
+  if (touch) {
+    const box=await page.locator('#helm-axis').boundingBox();
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',
+      touchPoints:[{x:box.x+box.width*.91,y:box.y+box.height*.5}]});
+    const held=await coast(page,4);
+    assert.ok(!held.hasHold && held.rudder<-.28 && held.turn<-.05, 'thumb steers off the departure course');
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+  } else {
+    // A tap wholly between two physics frames must release the departure helm too.
+    await page.keyboard.press('a');
+    assert.equal(await page.evaluate(()=>PassagePilot.departureHeading),null);
+    await page.keyboard.down('d');
+    const held=await coast(page,4);
+    await page.keyboard.up('d');
+    assert.ok(!held.hasHold && held.rudder<-.35 && held.turn<-.05, 'keyboard takes the helm');
+  }
+  const free=await coast(page,6);
+  assert.ok(!free.hasHold && free.trim && Math.abs(free.rudder)<.01, 'released helm centres without steering back');
+}
+
+async function main() {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    const desktop=await browser.newContext({viewport:{width:840,height:560}});
+    const page=await desktop.newPage(), errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    for (const ship of ['sloop','junk','catamaran','corsair','black-pearl']) {
+      await castOff(page,ship);
+      const r=await coast(page,120);
+      console.log(ship, JSON.stringify(r));
+      assert.ok(r.hasHold && r.trim && !r.grounded && r.wetFraction>.98, 'normal sailing '+ship);
+      assert.ok(r.metres>135 && r.minKnots>1 && r.knots>2, 'continues making way '+ship);
+      assert.ok(r.maxTurn<.25, 'keeps the starting reach '+ship);
+    }
+    await checkTakeover(page,false);
+    await page.locator('#help-open').click();
+    await page.locator('#scene-course').selectOption('squall-passage');
+    const opening=desktop.waitForEvent('page');
+    await page.locator('#scene-sail').click();
+    const storm=await opening;
+    storm.on('pageerror',e=>errors.push(e.message));
+    await storm.waitForFunction(()=>!!window.GAME);
+    assert.deepEqual(await storm.evaluate(()=>{
+      GAME.warm(2);
+      return [voyage?.id,underway,PassagePilot.departureHeading,Boat.waterborne,document.querySelector('#err').textContent,gl.getError()];
+    }),['squall-passage',true,null,true,'',0]);
+    const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    const phone=await mobile.newPage();
+    phone.on('pageerror',e=>errors.push(e.message));
+    await checkTakeover(phone,true);
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});
