@@ -360,7 +360,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。按空格抛竿。浮钓看漂，等浮漂被拖下水再扬竿。路亚按住收饵，松开让拟饵停顿，追咬时再扬竿。</p>
   <p>中鱼后按住收线，鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼获手记可按海域查看。再按 <kbd>F</kbd> 收竿返航。</p>
-  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可选原速、8 倍或 24 倍，近岸会降速。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
+  <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
   <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
   <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
   <h3>天气与时间</h3><p>船钟和天气表随航行更新。<kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调整时间流速　<kbd>M</kbd> 音乐　<kbd>U</kbd> 隐藏界面。</p>
@@ -4034,7 +4034,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26};
-const coastMaterial={flightFeathers:7.25,pineNeedles:7.375};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
 const pearlSideLamp = [2.27,6.44,-14.06];
@@ -4091,7 +4091,8 @@ vec3 gaffSurface(vec2 uv){
 out vec3 vW,vN,vC; flat out float vM; out float vWash; out vec2 vUV;
 uniform vec3 uPortWash,uStarWash; uniform float uWashStation;
 void main(){
-  vec3 p=aPos; vec3 n=aNor; vUV=aMat==${coastMaterial.pineNeedles} ? aCol.xy : aPos.xz;
+  vec3 p=aPos; vec3 n=aNor;
+  vUV=aMat==${coastMaterial.pineNeedles} || aMat==${coastMaterial.mangroveLeaves} ? aCol.xy : aPos.xz;
   vWash=-1.;
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
   if(aMat==${pearlFinish.carved}. || aMat==${pearlFinish.bronze}. || aMat==${pearlFinish.shingle}.) {
@@ -4773,6 +4774,18 @@ void main(){
     alb*=.77+.39*needles+.20*vC.z;
     trans=(1.-smoothstep(.20,.68,density))*(.5+.5*crown)*uPineDawn;
     gloss=4.; specK=.012;
+  } else if(vM==${coastMaterial.mangroveLeaves}){
+    vec2 p=vUV*2.-1., uv=p+vC.z*21.72;
+    float branch=stoneNoise(uv*3.45), sprays=stoneNoise(uv*8.2+branch);
+    float outline=1.-dot(p,p)+.60*(branch-.50)+.44*(sprays-.52);
+    if(outline<.11 || (outline<.34 && sprays<.26)) discard;
+    // Opposite sides of a crossed leaf spray receive the same skylight.
+    // Flipping the shading normal toward the eye splits one crown into facets.
+    N=normalize(vec3(0.,1.10,0.)+.60*vN);
+    float facing=smoothstep(-.78,.90,p.y+.58*(branch-.50));
+    float crown=facing*(.42+.58*sprays);
+    alb=mix(vec3(.026,.064,.033),vec3(.142,.229,.070),crown)*(.84+.25*vC.z);
+    trans=.13*facing*(1.-smoothstep(.12,.52,outline)); gloss=9.; specK=.027;
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
@@ -5871,9 +5884,11 @@ void main(){
   if(uWorldCoast>.5){
     if(uWorldCoast<1.5){
       float shelf=smoothstep(.7,4.6,vH+.9*n1);
-      vec3 talus=mix(vec3(.08,.15,.14),vec3(.34,.38,.28),n1*.67+n2*.33);
-      vec3 canopy=mix(vec3(.027,.093,.042),vec3(.16,.30,.061),n3*.55+n1*.45);
-      alb=mix(mix(vec3(.67,.60,.39),talus,smoothstep(.11,.37,slope)),mix(canopy,talus,smoothstep(.20,.64,slope)),shelf);
+      float marl=fbm3(vLP*vec2(.29,.64)+.42*n1);
+      vec3 talus=mix(vec3(.079,.084,.064),vec3(.39,.343,.23),.58*n1+.42*marl);
+      vec3 litter=mix(vec3(.025,.050,.026),vec3(.139,.147,.056),smoothstep(.31,.74,.58*n1+.42*n3));
+      vec3 sand=mix(vec3(.31,.306,.212),vec3(.73,.665,.455),.45*n2+.55*marl);
+      alb=mix(mix(sand,talus,smoothstep(.11,.37,slope)),mix(litter,talus,smoothstep(.16,.55,slope+.20*n1)),shelf);
     }else{
       float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
       vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
@@ -9387,6 +9402,13 @@ const Weather = {
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: { amount: 0, cover: 0, storm: 0, fog: 0, calm: 0, windOffset: 0, swellOffset: 0, electric: 0 }, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
+  windBearing(storm) {
+    const offshore=.4*Math.sin(S.wt/900)+.6*(this.F.windN-.5)+.32*storm;
+    const passage=SeaRegions.places[5];
+    // X increases westward. Westerlies drive along the eastbound strait axis.
+    const eastbound=Math.atan2(-passage.cos,-passage.sin);
+    return offshore+SeaRegions.weights[5]*(eastbound-.65*offshore);
+  },
   sampleNatural() {
     const x = this.absX(), z = this.absZ(), d = Field.drift(S.wt);
     this.natural = Field.sample(x,z,S.wt);
@@ -9421,7 +9443,8 @@ const Weather = {
     }
     if(passage>0){
       const port=SeaRegions.places[5], dx=Globe.dx(x-port.x), dz=z-port.z;
-      const along=.8*dx+.6*dz, cross=-.6*dx+.8*dz, travel=S.wt*10.6;
+      const travelX=-port.cos, travelZ=-port.sin;
+      const along=travelX*dx+travelZ*dz, cross=-travelZ*dx+travelX*dz, travel=S.wt*10.6;
       let rain=0, shield=0;
       // A train of finite showers crosses the passage. The first gaps still
       // carry swell left by the preceding storm. The shafts in the sky use
@@ -9431,7 +9454,7 @@ const Weather = {
         const jitter=ihash(i,j,1907);
         const a=i*2700+travel+440*(jitter-.5)+380*Math.sin(j*1.9);
         const b=j*2240+600*(ihash(i,j,571)-.5)+240*Math.sin(a*.00047);
-        const offsetX=.8*a-.6*b-dx, offsetZ=.6*a+.8*b-dz;
+        const offsetX=travelX*a-travelZ*b-dx, offsetZ=travelZ*a+travelX*b-dz;
         const range=Math.hypot(offsetX,offsetZ), width=550+440*ihash(i,j,814);
         const strength=.69+.24*jitter;
         rain=Math.max(rain,(1-smooth(width*.18,width*1.8,range))*strength);
@@ -10022,31 +10045,76 @@ function buildIslandMesh(seg, rings, survey) {
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
-  const B=new MeshBuilder(), r=mulberry32(Math.floor(I.p[0]*5801)+717), bark=[.16,.111,.059];
-  const count=Math.ceil(I.R*.64);
-  for(let i=0;i<count;i++){
-    const a=r()*TAU,d=I.R*(.10+.82*Math.sqrt(r()))*islShapeJ(I,a);
-    const x=d*Math.cos(a),z=d*Math.sin(a),y=islHeightJ(I,x,z);
-    if(y<.4)continue;
-    const h=5.4+8.4*r(),lean=h*(.05+.15*r()),joint=[x,y+h*.23,z],top=[x+lean,y+h*.80,z+h*.07];
-    B.cyl([x,y-.44,z],top,h*.037,h*.022,6,bark,7);
-    for(let j=0;j<4;j++){
-      const dir=a+j*1.76,dx=Math.cos(dir),dz=Math.sin(dir);
-      const rx=x+2.4*dx,rz=z+2.4*dz;
-      B.cyl([rx,islHeightJ(I,rx,rz)-.32,rz],joint,h*.022,h*.032,5,bark,7);
-      const reach=h*(.13+.16*r()),bx=top[0]+dx*reach,bz=top[2]+dz*reach,by=top[1]+h*(.06+.22*r());
-      B.cyl([top[0],top[1]-.16*h,top[2]],[bx,by,bz],h*.023,h*.009,5,bark,7);
-      const radius=h*(.27+.14*r()),rim=[],light=.72+.48*r();
-      const upper=[bx+.2*radius,by+radius*.54,bz],under=[bx,by-radius*.31,bz];
-      for(let k=0;k<11;k++){
-        const ang=a+k/11*TAU,w=radius*(.78+.26*r());
-        rim.push([bx+w*Math.cos(ang),by+(.24*r()-.11)*radius,bz+.85*w*Math.sin(ang)]);
-      }
-      for(let k=0;k<11;k++){
-        const next=(k+1)%11,leaf=scale3([.074,.195,.066],light*(.84+.26*r()));
-        B.tri(rim[next],rim[k],upper,leaf,7); B.tri(rim[k],rim[next],under,scale3(leaf,.54),7);
-      }
+  const B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  // Three interlocking leaf sprays give each crown volume from the deck and
+  // from above. The shared cutout material opens the perimeter into leaflets.
+  function crown(x,y,z,w,h,bearing){
+    const variation=r();
+    for(let plane=0;plane<3;plane++){
+      const a=bearing+plane*Math.PI/3, dx=Math.cos(a),dz=Math.sin(a);
+      const lean=(r()-.5)*h*.6, spread=w*(.83+.24*r());
+      const point=(u,v)=>[x+u*dx*spread+.12*v*w,y+v*h+u*lean,z+u*dz*spread];
+      const corners=[point(-1,-1),point(1,-1),point(1,1),point(-1,1)];
+      const uv=[[0,0,variation],[1,0,variation],[1,1,variation],[0,1,variation]];
+      const left=norm3([-dx,.35,-dz]),right=norm3([dx,.38,dz]),up=[0,1,0];
+      B.tri(corners[0],corners[1],corners[2],[uv[0],uv[1],uv[2]],coastMaterial.mangroveLeaves,[left,right,up]);
+      B.tri(corners[0],corners[2],corners[3],[uv[0],uv[2],uv[3]],coastMaterial.mangroveLeaves,[left,up,up]);
     }
+  }
+  function tree(x,z,ground,h,crownRadius,shoreline){
+    const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),splay=h*(.13+.08*r());
+    const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
+    const top=[x+dx*splay,ground+h*.76,z+dz*splay];
+    if(shoreline){
+      B.cyl(base,fork,h*.038,h*.030,6,bark,7); B.cyl(fork,top,h*.030,h*.015,5,bark,7);
+      // Prop roots arch away from the bole and enter the tidal bank. The
+      // surveyed footing follows the real slope even for the seaward legs.
+      for(let leg=0;leg<4;leg++){
+        const angle=a+leg*TAU/4+.48*r(),distance=h*(.28+.31*r());
+        const lx=distance*Math.cos(angle),lz=distance*Math.sin(angle);
+        const knee=[x+.62*lx+.12*lz,ground+h*(.14+.13*r()),z+.62*lz-.12*lx];
+        const toe=[x+lx,islHeightJ(I,x+lx,z+lz)-.33,z+lz];
+        B.cyl([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
+        B.cyl(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
+        if(leg===0){
+          const tx=x+.92*lx+.39*lz,tz=z+.92*lz-.39*lx;
+          B.cyl(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
+        }
+      }
+    }else B.cyl(base,top,h*.035,h*.013,5,bark,7);
+    const join=crownRadius*.48;
+    for(let lobe=0;lobe<3;lobe++){
+      const arm=a+lobe*TAU/3+.24*r(), bx=top[0]+join*Math.cos(arm),bz=top[2]+join*Math.sin(arm);
+      const by=top[1]+h*(.05+.14*r()),size=crownRadius*(.77+.19*r());
+      if(shoreline) B.cyl(top,[bx,by,bz],h*.015,h*.007,4,bark,7);
+      crown(bx,by,bz,size,size*(.43+.16*r()),arm);
+    }
+  }
+  const spacing=12.8, bound=Math.ceil(I.R*1.56/spacing);
+  for(let row=-bound;row<=bound;row++) for(let col=-bound;col<=bound;col++){
+    const x=(col+.5*(row&1)+.64*(r()-.5))*spacing,z=(row+.61*(r()-.5))*spacing*.90;
+    const d=Math.hypot(x,z),radius=I.R*islShapeJ(I,Math.atan2(z,x));
+    if(d>.935*radius) continue;
+    const stand=fbmJ(x*.032,z*.032,seed,3),edge=1-d/radius;
+    const ground=islHeightJ(I,x,z); if(ground<.45)continue;
+    // Sheltered stands interlock across the high ground. Low shrubs fill
+    // gaps between exposed trunks while leaving occasional bare rock and sand.
+    if(stand>.29 || edge>.26){
+      const h=(8+6.6*stand+3*r())*(.76+.30*smooth(.10,.32,edge));
+      tree(x,z,ground,h,4.95+3.2*stand+1.25*r(),edge<.12);
+    }
+    if(stand>.40 || edge<.17){
+      const bx=x+spacing*(r()-.5),bz=z+spacing*(r()-.5),floor=islHeightJ(I,bx,bz);
+      const w=3.4+3.5*r(); crown(bx,floor+w*.39,bz,w,w*(.44+.14*r()),r()*TAU);
+    }
+  }
+  const fringe=Math.ceil(TAU*I.R/9.1);
+  for(let j=0;j<fringe;j++){
+    const a=(j+.44*r())*TAU/fringe, gap=vnJ(Math.cos(a)*5.1,Math.sin(a)*5.1,seed+8);
+    if(gap<.32)continue;
+    const radius=I.R*islShapeJ(I,a)*(.951+.043*r()),x=radius*Math.cos(a),z=radius*Math.sin(a),ground=islHeightJ(I,x,z);
+    if(ground<-.05)continue;
+    const h=3.7+3.7*r();tree(x,z,ground,h,h*(.59+.14*r()),true);
   }
   return B.build();
 }
@@ -14541,7 +14609,10 @@ const Chart = {
     p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
     for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
     if (windFrom===null) { p.mode='calm';return p; }
-    const angle=noGoAngle(Boat.ship)+.22, offset=angWrap(leg.bearing*radiansPerDegree-wind);
+    // A loaded hull needs a wider true-wind angle than its luffing limit.
+    // Quantize the polar so gusts do not invalidate every safe layline sample.
+    const angle=Math.max(noGoAngle(Boat.ship)+.22,1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
     }
@@ -14914,7 +14985,7 @@ const PassagePilot = {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
     this.helm.onclick=()=>this.stop('已接管船舵');
-    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍航速',String(rate)));
+    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍时间',String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
     this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
@@ -14936,7 +15007,7 @@ const PassagePilot = {
     }
     if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先返回水面航行');return;}
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
-    this.sail=Boat.area>.12?Boat.area:1; this.wearing=false;
+    this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
     Boat.autoTrim=true;
     byId('chart').close(); setSail(); this.sync();
@@ -14971,24 +15042,32 @@ const PassagePilot = {
       const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
+      if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){
+        const alternate=p.tack==='port'?'starboard':'port';
+        if(p.options?.[alternate]){
+          Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
+          this.nextTack=S.simT+65;
+        }
+      }
       this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
+    const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
+    this.headway+=(sternFlow-this.headway)*settle;
+    this.slip+=(Boat.v-this.slip)*settle;
     const wind=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
     const current=angWrap(Boat.heading-wind);
     let target=angWrap(this.heading-wind);
     // Bear away a few degrees to regain steerage before pinching into the wind.
-    const reach=noGoAngle(Boat.ship)+.42;
-    if(Boat.u<1.7 && Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
-    const drift=clamp(Math.atan2(Boat.v,Math.max(.7,Boat.u)),-.16,.16);
+    const reach=Math.max(noGoAngle(Boat.ship)+.48,1.17);
+    if(Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
+    const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // A square-rigger, a stalled boat or a broad turn can wear through the lee.
-    // Commit to that side of the turn until the wind has crossed the stern.
-    const crossesBow=current*target<0 && Math.abs(current-target)<Math.PI;
-    if(!crossesBow) this.wearing=false;
-    else if(Boat.u<1.7 || Boat.ship.squareRig || Math.abs(current-target)>2.2) this.wearing=true;
-    if(this.wearing) error-=Math.sign(error)*TAU;
-    input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(Boat.backing?-1:1);
-    if(Boat.area<this.sail-.008) input.sail=1;
+    // Wear through the lee to keep flow over the rudder while changing tacks.
+    if(current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
+    // Ease the weather helm as wind pressure grows. Reef through the halyard input.
+    const keep=Math.min(this.sail,.95-.56*smooth(7,17,Boat.aws));
+    if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
 
@@ -16918,7 +16997,7 @@ function step(dt, presentDt=dt) {
   Weather.update(dt);
   const W = Weather.cur;
   Sky.update(W, Weather.hour);
-  const windBearing = .4 * Math.sin(S.wt / 900) + .6 * (Weather.F.windN - .5) + .32 * W.storm;
+  const windBearing = Weather.windBearing(W.storm);
   Waves.windAng += angWrap(windBearing - Waves.windAng) * -Math.expm1(-dt / 5);
 
   // Advect gust bands past the hull. The wavelengths divide the wind travel
@@ -17596,7 +17675,7 @@ Islands.update(0);
 Weather.hour = voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
 Weather.init(fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
 byId('weather-mode').value = String(Weather.ovr);
-Waves.windAng = 0.4 * Math.sin(0) + 0.6 * (Weather.F.windN - 0.5);
+Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
 Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .73 : Waves.windAng - Math.PI / 2 - .07;
 if (fromRlyeh) Cam.yawOff = 0;
