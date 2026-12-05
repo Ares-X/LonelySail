@@ -3786,13 +3786,20 @@ void main(){
     gloss=65.; specK=.22;
   }
   else if(vM==${vesselMaterial.cabinPane}.){
-    // The watch lights the stern cabin at dusk. Shutters and glazing bars occlude each pane.
+    // One lamp inside the stern cabin throws an uneven pool through the five sashes.
+    vec3 view=transpose(mat3(uModel))*V;
+    vec2 behind=vec2(vUV.x-.32,(vC.y-.55)*.54)-.44*view.xy/max(.35,abs(view.z));
+    behind*=vec2(1.8,2.8);
+    float pool=1./(1.+dot(behind,behind));
+    vec2 edge=min(vC.xy,1.-vC.xy);
+    float clear=vC.z*mix(.63,1.,smoothstep(.012,.16,min(edge.x,edge.y)));
     float evening=1.-smoothstep(-.09,.19,uSunDir.y);
-    vec3 side=normalize(cross(vec3(0.,1.,0.),N));
-    float behind=vUV.x-.42+.21*dot(V,side)/max(.50,abs(dot(V,N)));
-    float cabin=.48+.72/(1.+2.4*behind*behind);
-    emit=vC*vec3(2.52,1.56,.65)*(evening+.22*uLanternOn*evening)*cabin;
-    alb*=.19; gloss=54.; specK=.12;
+    float grazing=pow(1.-max(0.,dot(N,V)),3.);
+    float ripple=.5+.5*sin(vUV.x*38.+1.3*sin(vUV.y*15.));
+    alb=vec3(.061,.073,.069);
+    emit=(vec3(.53,.170,.035)+vec3(1.25,.60,.196)*pool*pool)*clear*evening*(1.+.22*uLanternOn)
+       +mix(uAmbBot,uAmbTop,.7)*(.011+.095*grazing)*(.7+.3*ripple);
+    gloss=54.; specK=.12;
   } else if(vM>2.5&&vM<3.5){
     vec3 glass=vW-uLanternPos;
     if(length(glass)<.45){
@@ -5426,20 +5433,20 @@ function buildCorsair(ship) {
     }
   }
   const aftZ = -5.78, cabinTop = deck(aftZ) + 1.18, cabinBeam = half(aftZ) * .99;
-  const roof = [.20, .158, .126];
+  const roof = [.20, .158, .126], transomOak=[.077,.060,.045], sash=scale3(transomOak,.72);
   const baseY=deck(-3.9)-.02, sillY=cabinTop-.77;
   // The planked wall is behind the sash. Deep jambs and a continuous sill form
   // five actual recesses in the outer transom face.
   B.box(-cabinBeam,baseY,aftZ+.18,cabinBeam,cabinTop,-3.67,oak,15);
-  B.box(-cabinBeam,baseY,aftZ,cabinBeam,sillY,aftZ+.18,oak,15);
+  B.box(-cabinBeam,baseY,aftZ,cabinBeam,sillY,aftZ+.18,transomOak,15);
   B.box(-cabinBeam-.09,cabinTop,aftZ-.11,cabinBeam+.09,cabinTop+.10,-3.56,roof,15);
   let lastEdge=-cabinBeam;
   for (let i=-2;i<=2;i++) {
     const x=i*cabinBeam*.375, w=cabinBeam*.149, left=x-w, right=x+w;
     const top=cabinTop-.185-.014*i*i;
-    B.box(lastEdge,sillY,aftZ,left,cabinTop,aftZ+.18,oak,15);
-    B.box(left,top,aftZ,right,cabinTop,aftZ+.18,oak,15);
-    if (i===2) B.box(right,sillY,aftZ,cabinBeam,cabinTop,aftZ+.18,oak,15);
+    B.box(lastEdge,sillY,aftZ,left,cabinTop,aftZ+.18,transomOak,15);
+    B.box(left,top,aftZ,right,cabinTop,aftZ+.18,transomOak,15);
+    if (i===2) B.box(right,sillY,aftZ,cabinBeam,cabinTop,aftZ+.18,transomOak,15);
     lastEdge=right;
     B.box(left-.031,top-.012,aftZ-.035,right+.031,top+.037,aftZ+.085,rubbed,15);
     B.box(left-.020,sillY-.013,aftZ-.070,right+.020,sillY+.040,aftZ+.100,rubbed,15);
@@ -5447,8 +5454,11 @@ function buildCorsair(ship) {
     for (let row=0;row<2;row++) for (let col=0;col<2;col++) {
       const xa=lerp(left,right,col/2), xb=lerp(left,right,(col+1)/2);
       const ya=lerp(foot,lintel,row/2), yb=lerp(foot,lintel,(row+1)/2);
-      const tint=scale3(glass,.68+.21*row+.12*Math.sin(i*4.7+col));
-      B.quad([xa,ya,glassZ],[xb,ya,glassZ],[xb,yb,glassZ],[xa,yb,glassZ],tint,vesselMaterial.cabinPane);
+      const transmission=.83+.055*row+.052*Math.sin(i*4.7+col);
+      const corners=[[xa,ya,glassZ],[xb,ya,glassZ],[xb,yb,glassZ],[xa,yb,glassZ]];
+      const pane=[[col,row],[col+1,row],[col+1,row+1],[col,row+1]].map(([u,v])=>[u*.5,v*.5,transmission]);
+      for(const [a,b,c] of [[0,2,1],[0,3,2]])
+        B.tri(corners[a],corners[b],corners[c],[pane[a],pane[b],pane[c]],vesselMaterial.cabinPane);
     }
     // A couple of interior shutters stand ajar. They interrupt the cabin
     // light while leaving every window visibly glazed at night.
@@ -5458,9 +5468,9 @@ function buildCorsair(ship) {
       B.quad([hinge,foot,glassZ-.025],[tip,foot+.014,glassZ-.077],
         [tip,lintel-.009,glassZ-.077],[hinge,lintel,glassZ-.025],oak,15);
     }
-    B.box(x-.018,foot,glassZ-.037,x+.018,lintel,glassZ+.008,oak,15);
+    B.box(x-.018,foot,glassZ-.037,x+.018,lintel,glassZ+.008,sash,15);
     const mid=(foot+lintel)*.5;
-    B.box(left,mid-.014,glassZ-.027,right,mid+.016,glassZ+.005,rubbed,15);
+    B.box(left,mid-.014,glassZ-.027,right,mid+.016,glassZ+.005,sash,15);
   }
   // A projecting stern gallery, supported on knees beneath the window row.
   B.box(-cabinBeam-.105,sillY-.08,aftZ-.29,cabinBeam+.105,sillY,aftZ+.045,rubbed,15);
@@ -5469,7 +5479,7 @@ function buildCorsair(ship) {
     aftZ-.035-.225*t-.06*(1-u*u)];
   for(let i=0;i<12;i++){
     const u=i/6-1, next=(i+1)/6-1;
-    const timber=scale3(oak,.68+.16*Math.sin(i*2.9));
+    const timber=scale3(transomOak,.80+.16*Math.sin(i*2.9));
     B.quad(counter(u,0),counter(next,0),counter(next,1),counter(u,1),timber,vesselMaterial.transom);
   }
   // The crowned taffrail shelters the aft end of the quarterdeck and frames the window band.
@@ -5477,7 +5487,7 @@ function buildCorsair(ship) {
   for(let i=0;i<12;i++){
     const a=cabinBeam*(i/6-1), b=cabinBeam*((i+1)/6-1);
     const plinth=x=>[x,cabinTop+.09,aftZ+.04];
-    B.quad(plinth(a),plinth(b),crest(b,.04),crest(a,.04),oak,15);
+    B.quad(plinth(a),plinth(b),crest(b,.04),crest(a,.04),transomOak,15);
     B.quad(crest(a,.04),crest(b,.04),crest(b,.15),crest(a,.15),rubbed,15);
   }
   for (let k=-2;k<=2;k++) {
@@ -10492,13 +10502,13 @@ const voyages = [
   { id:'03', title:'灯岬 · 阴天', ...capeCourse, weather:'阴天' },
   { id:'04', title:'灯岬 · 暴雨', ...capeCourse, weather:'暴雨', area:.40 },
   { id:'05', title:'灯岬 · 浓雾', ...capeCourse, weather:'浓雾', speed:1.1 },
-  { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:-64, dz:-137, ship:'junk', weather:'晴朗', hour:17.70, course:334, orbit:39, distance:10.3, frameX:.43, minFrameAspect:16/9 },
+  { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:99, dz:114, ship:'junk', weather:'晴朗', hour:17.96, course:127, orbit:32, distance:11, pitch:.05, frameX:.40, frameY:.21, minFrameAspect:16/9 },
   { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:132, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
   { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:-8, dz:167, weather:'晨间薄雾', hour:6.38, course:193, orbit:-30, distance:10, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:116, view:2, orbit:-9, deckEye:[-.57,1.79,-3.45], minFrameAspect:1.52 },
   { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-1850, dz:-5350, ship:'junk', hour:16, course:14, orbit:-46, pitch:-.03, distance:13, frameX:-.38 },
   { id:'11', title:'渡星 · 横风分水', dx:2100, dz:-380, ship:'catamaran', weather:'晴朗', hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
-  { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:62, distance:10.2, pitch:-.045, frameX:-.28, frameY:.29 },
+  { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:9.75, pitch:-.043, frameX:-.36, frameY:.30, minFrameAspect:1.30 },
   { id:'13', title:'月光 · 外海夜航', dx:-181, dz:-6306, weather:'晴朗', hour:3.8, course:130, orbit:0, view:1, vistaRange:69, frameX:.38 },
   { id:'14', title:'夜光 · 生物发光尾迹', dx:-200, dz:1400, weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
   { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.28, course:138, view:2, orbit:47, deckEye:[-1.02,1.70,-2.85], minFrameAspect:1.45 },
