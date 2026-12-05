@@ -262,6 +262,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 <symbol id="i-rose-swell" viewBox="0 0 24 24"><path d="M2 15c4 0 5-8 12-8 3 0 5 2 5 4-2-1-4-1-5 1-1 3 3 4 7 3M2 19q4-3 9 0t11 0M4 6l3-2m10 0 3 1"/></symbol>
 <symbol id="i-star-tide" viewBox="0 0 24 24"><path d="m12 2 1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5zM2 17q3-2 6 0t6 0 8 0M5 21q3-2 6 0t8 0"/></symbol>
 <symbol id="i-flying-fish" viewBox="0 0 24 24"><path d="M5 14c3-5 8-8 15-7-1 5-6 8-11 8l-5 4 1-5-3-2zM10 12l-1-7 6 3M11 15l4 2 1-4M2 22q4-2 7-1m7 0 5-2"/></symbol>
+<symbol id="i-lantern-gyre" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 18 0c-4 2-14 2-18 0zm4 2c2 3-2 4 0 7m4-7c2 3-1 4 0 8m4-8c3 3-1 5 1 7m3-8c3 3 0 4 2 6"/></symbol>
+<symbol id="i-squall-passage" viewBox="0 0 24 24"><path d="M2 9h11q3 0 3-3t-4-1m-8 7h15q4 0 3-4M4 17q3-3 6 0t6 0l5-2m-18 6 3-2m6 3 3-3"/></symbol>
+<symbol id="i-verdant-atoll" viewBox="0 0 24 24"><path d="m3 19 4-2 8-1 6 2M7 17l3-8m-8 0q3-5 8-2 4-5 9-2-5 0-7 4 5-1 7 4-5-3-9-3-4 0-7 3m9 8q4 1 8-1"/></symbol>
+<symbol id="i-polar-drift" viewBox="0 0 24 24"><path d="m2 15 6-7 3 3 4-8 7 12-8 3zm8-3 3 2 2-8m-6 5-1 4-4 1m0 4q5-2 8 0t8-1"/></symbol>
 <symbol id="i-course" viewBox="0 0 24 24"><path d="m21 3-6 18-3-9-9-3z"/></symbol>
 <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
 </defs></svg>
@@ -502,8 +506,11 @@ float deckTransmission(vec3 rel,vec3 key,float lod){
   vec3 hit=rel+key*reach;
   return textureLod(uSkyReflection,skyProbeUV(normalize(hit)),lod).a;
 }
-float cloudLightAt(vec3 rel,vec3 sun){
-  return mix(.14,1.,deckTransmission(rel,sun,1.6));
+vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
+  vec2 vis=vec2(1.);
+  if(radiance.x>0.) vis.x=mix(.14,1.,deckTransmission(rel,sun,1.6));
+  if(radiance.y>0.) vis.y=mix(.14,1.,deckTransmission(rel,moon,1.6));
+  return vis;
 }`;
 
 const GLSL_COMMON = CLOUD_LIGHT + `
@@ -1260,14 +1267,19 @@ void main(){
 
 const BOAT_SHADOW = `
 uniform mat4 uLightVP; uniform highp sampler2DShadow uBoatShadow;
-float vesselLightAt(vec3 world){
+// One depth map follows the higher light. At the horizon its contrast fades
+// to zero before the map changes direction, leaving diffuse twilight.
+vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
+  float contrast=smoothstep(0.,.046,max(sun.y,moon.y));
+  if(contrast==0.) return vec2(1.);
   vec3 p=(uLightVP*vec4(world,1.)).xyz*.5+.5;
-  if(any(lessThanEqual(p,vec3(0.))) || any(greaterThanEqual(p,vec3(1.)))) return 1.;
+  if(any(lessThanEqual(p,vec3(0.))) || any(greaterThanEqual(p,vec3(1.)))) return vec2(1.);
   vec2 texel=1./vec2(textureSize(uBoatShadow,0));
   float vis=0.;
   for(int x=-1;x<=1;x+=2) for(int y=-1;y<=1;y+=2)
     vis+=texture(uBoatShadow,vec3(p.xy+vec2(x,y)*texel*.73,p.z-.00035));
-  return vis*.25;
+  float beam=mix(1.,vis*.25,contrast);
+  return sun.y>=moon.y ? vec2(beam,1.) : vec2(1.,beam);
 }`;
 
 /* ---------- ocean ---------- */
@@ -1707,14 +1719,20 @@ vec4 rainStrike(vec2 cell,float time,float period,uint salt){
 const FS_OCEAN = PREC + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
 in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH;
 // Relative metres retain precision as the simulation shifts its floating origin.
-uniform vec4 uSeaArea[4];
-vec4 seaRegionAt(vec2 localXZ){
-  vec4 weight;
-  for(int i=0;i<4;i++){
-    vec2 delta=localXZ-uSeaArea[i].xy;
-    weight[i]=1.-smoothstep(uSeaArea[i].z,uSeaArea[i].w,dot(delta,delta));
-  }
-  return weight;
+uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
+float basinWeight(vec2 xz,vec4 area,vec4 shape){
+  vec2 d=xz-area.xy;
+  if(dot(d,d)>area.w*1.46) return 0.;
+  vec2 p=vec2(dot(d,shape.xy),dot(d,vec2(-shape.y,shape.x))*shape.z);
+  float heading=dot(p,p)<.0001 ? 0. : atan(p.y,p.x);
+  float edge=1.+.12*sin(2.*heading+shape.w)+.07*sin(3.*heading-shape.w);
+  return 1.-smoothstep(area.z,area.w,dot(p,p)/(edge*edge));
+}
+vec4 seaRegionAt(vec2 xz){
+  vec4 w; for(int i=0;i<4;i++) w[i]=basinWeight(xz,uSeaArea[i],uSeaShape[i]); return w;
+}
+vec4 farSeaRegionAt(vec2 xz){
+  vec4 w; for(int i=0;i<4;i++) w[i]=basinWeight(xz,uFarSeaArea[i],uSeaShape[i+4]); return w;
 }
 uniform vec3 uCamPos, uWaterCol, uSSSCol, uBioCol, uLanternPos, uLanternCol;
 uniform float uDetail, uFoamTh, uFoamAmt, uStreak, uBio, uRain, uWaveH, uRough, uMirror, uWorldT;
@@ -2279,11 +2297,9 @@ void main(){
     F=mix(F,max(F,skyShare),max(glass*.97,evening*.87));
   }
   vec3 L=uSunDir;
-  bool moonlit=L.y<=.01;
-  vec3 keyDir=moonlit?uMoonDir:L;
-  float direct=cloudLightAt(vWorld-uCamPos,keyDir);
-  if(dot(bd,bd)<22500. && keyDir.y>.01) direct*=vesselLightAt(vWorld);
-  vec3 sunlight=uSunCol*(moonlit?1.:direct), moonlight=uMoonCol*(moonlit?direct:1.);
+  vec2 direct=cloudLightAt(vWorld-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  if(dot(bd,bd)<22500.) direct*=vesselLightAt(vWorld,L,uMoonDir);
+  vec3 sunlight=uSunCol*direct.x, moonlight=uMoonCol*direct.y;
   vec3 amb=uAmbTop;
   vec3 body=uWaterCol*(amb*.74+sunlight*max(dot(N,L),0.)*.29+moonlight*.15)*(1.-.6*uMirror);
   float crest=clamp(vH/(uWaveH+.05)*.6+.35,0.,1.);
@@ -2420,21 +2436,22 @@ void main(){
   float a2=sunRough*sunRough;
   vec3 H=normalize(L+V); float NH=clamp(dot(N,H),0.,1.);
   float denom=(1.-NH*NH)+a2*NH*NH;
-  if(resolvedWind>.001 && L.y>.015){
+  float sunlitWind=resolvedWind*smoothstep(0.,.035,L.y);
+  if(sunlitWind>.001){
     // The unresolved slope distribution is wider along the wind. Stretch
     // one GGX axis and compress the other by the same factor to retain energy.
     vec3 wind3=vec3(uWindDir.x,0.,uWindDir.y);
     vec3 along=wind3-N*dot(wind3,N);
     float hx=dot(H,along)*inversesqrt(max(.001,dot(along,along)));
     float cross2=max(0.,1.-NH*NH-hx*hx);
-    float stretch=1.+resolvedWind*(.32+.64*packetCover)*(.65+.35*windFace);
+    float stretch=1.+sunlitWind*(.32+.64*packetCover)*(.65+.35*windFace);
     float s2=stretch*stretch;
     denom=hx*hx/s2+cross2*s2+a2*NH*NH;
   }
   float D=a2/(3.14159*max(denom*denom,1.e-8));
   float Fh=.02+.98*pow(1.-max(dot(H,V),0.),5.);
   col+=sunlight*(1.-cover)*D*Fh*.14*smoothstep(-.02,.06,L.y)*smoothstep(-.04,.09,dot(N,L))*(1.-foam);
-  if(uMoonCol.r>.0001){
+  if(uMoonCol.r>0.){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
     vec3 halfMoon=normalize(V+uMoonDir);
@@ -4123,7 +4140,7 @@ void main(){
   if((vM>.5&&vM<1.5 && uRigKind!=5.) || vM==14.) N=normalize(cross(dFdx(vW),dFdy(vW)));
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
-  float vaultShade=0., vaultSun=1.;
+  float vaultShade=0.; vec2 vaultLight=vec2(1.);
   vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0.; vec3 emit=vec3(0.);
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
@@ -4537,9 +4554,9 @@ void main(){
       // A low sun can enter along the axis from either end of the vault.
       alb=vec3(.56,.53,.426)*vC.r;
       vaultShade=vC.g;
-      vec3 key=uSunDir.y>.01?uSunDir:uMoonDir;
-      float fromMouth=dot(key.xz,vec2(.470626,.882333))*vC.b;
-      vaultSun=mix(1.,smoothstep(.03,.74,fromMouth-.8*key.y),vaultShade);
+      vec2 axis=vec2(.470626,.882333)*vC.b;
+      vec2 mouth=vec2(dot(uSunDir.xz,axis),dot(uMoonDir.xz,axis))-.8*vec2(uSunDir.y,uMoonDir.y);
+      vaultLight=mix(vec2(1.),smoothstep(.03,.74,mouth),vaultShade);
     }
     float relief=.17*erosion+.09*chip;
     if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,alb);
@@ -4576,12 +4593,9 @@ void main(){
   float ndl=max(dot(N,L),0.);
   vec3 hemi=mix(uAmbBot,uAmbTop,N.y*.5+.5);
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
-  bool moonlit=L.y<=.01;
-  vec3 keyDir=moonlit?uMoonDir:L;
-  float clouds=cloudLightAt(vW-uCamPos,keyDir);
-  float direct=keyDir.y>.01?clouds*vesselLightAt(vW):clouds;
-  vec3 sunlight=uSunCol*(moonlit?1.:direct), moonlight=uMoonCol*(moonlit?direct:1.);
-  sunlight*=vaultSun; moonlight*=vaultSun;
+  vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  vec2 direct=clouds*vesselLightAt(vW,L,uMoonDir);
+  vec3 sunlight=uSunCol*direct.x*vaultLight.x, moonlight=uMoonCol*direct.y*vaultLight.y;
   // Sunlight is an irradiance; dark dyed flax and cured palm scatter only
   // part of it back from the fibres. Keep skylight lifting the shaded folds.
   float dye=cloth?smoothstep(.12,.45,(uCanvasColor.r-uCanvasColor.b)/max(.035,uCanvasColor.r)):0.;
@@ -4593,9 +4607,14 @@ void main(){
   lit+=uLanternCol*lamp*(1.38*max(dot(N,lv),0.)+.13);
   vec3 col=alb*lit;
   col+=uLanternCol*lamp*.50*specK*pow(max(dot(N,normalize(V+lv)),0.),gloss);
-  vec3 backlight=(moonlit?uMoonCol:uSunCol)*mix(direct,clouds,.24);
-  if(cloth) backlight*=mix(vec3(1.),mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47),dye);
-  col+=alb*backlight*max(dot(-N,keyDir),0.)*trans*pow(max(dot(-V,keyDir),0.)*.5+.5,2.);
+  if(trans>0.){
+    vec2 incidence=max(vec2(dot(-N,L),dot(-N,uMoonDir)),0.);
+    vec2 forward=.5+.5*max(vec2(dot(-V,L),dot(-V,uMoonDir)),0.);
+    vec2 through=mix(direct,clouds,.24)*incidence*forward*forward;
+    vec3 backlight=uSunCol*through.x+uMoonCol*through.y;
+    if(cloth) backlight*=mix(vec3(1.),mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47),dye);
+    col+=alb*backlight*trans;
+  }
   vec3 H=normalize(L+V);
   col+=sunlight*pow(max(dot(N,H),0.),gloss)*specK*ndl;
   vec3 Hm=normalize(uMoonDir+V); col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK;
@@ -4657,9 +4676,8 @@ void main(){
   float arc=clamp(d/max(r,.5),-.98,.98);
   vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
   vec3 light=mix(uAmbBot,uAmbTop,.5+.5*normal.y);
-  vec3 key=uSunDir.y>.01?uSunDir:uMoonDir;
-  float direct=cloudLightAt(vWorld-uCamPos,key)*vesselLightAt(vWorld);
-  light+=direct*(uSunCol*max(dot(normal,uSunDir),0.)+uMoonCol*max(dot(normal,uMoonDir),0.));
+  vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
+  light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
   vec3 lamp=uLanternPos-vWorld;
   light+=vec3(1.,.60,.26)*uLanternOn*.5*max(dot(normal,normalize(lamp)),0.)/(1.+1.5*dot(lamp,lamp));
   // A three-strand lay appears only while the projected fibres are resolved.
@@ -5137,7 +5155,7 @@ void main(){
 const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
-uniform vec3 uEye,uForward,uLight,uShade,uLit;
+uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind,uMist;
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
@@ -5158,17 +5176,24 @@ void main(){
   float a=(bottom-uEye.y)*invY,b=(ceiling-uEye.y)*invY;
   float begin=max(0.,min(a,b)), end=min(dist,max(a,b));
   if(end<=begin){o=vec4(0.);return;}
-  vec3 toward=normalize(uLight+vec3(0,.15,0));
-  float backlight=pow(max(dot(ray,toward),0.),2.6);
-  // Three stations span the same cloud shadows falling on the water. Only
-  // the low-frequency illumination is interpolated; extinction still follows every wisp.
-  vec3 cloudLight=vec3(deckTransmission(ray*begin,uLight,2.3),
-                       deckTransmission(ray*mix(begin,end,.5),uLight,2.3),
-                       deckTransmission(ray*end,uLight,2.3));
+  // The two horizons exchange light gradually while the mist retains its shape.
+  float day=smoothstep(-.13,-.016,uSunDir.y);
+  float backlight=0.; vec3 cloudLight=vec3(0.), scatterDir=vec3(0.);
+  for(int i=0;i<2;i++){
+    float weight=i==0?day:1.-day;
+    if(weight<=0.) continue;
+    vec3 key=i==0?uSunDir:uMoonDir;
+    vec3 toward=normalize(key+vec3(0,.15,0));
+    scatterDir+=weight*toward;
+    backlight+=weight*pow(max(dot(ray,toward),0.),2.6);
+    cloudLight+=weight*vec3(deckTransmission(ray*begin,key,2.3),
+                            deckTransmission(ray*mix(begin,end,.5),key,2.3),
+                            deckTransmission(ray*end,key,2.3));
+  }
   // Diffuse forward scatter receives the broad sky behind the banks, even under an opaque deck.
   vec3 skyFill=textureLod(uSkyReflection,skyProbeUV(normalize(vec3(ray.x,.32+.32*max(ray.y,0.),ray.z))),3.6).rgb;
   vec3 skyRim=min(skyFill*1.15,uLit*1.90);
-  float pinePhase=uPineMist.z>.001 ? pow(max(dot(ray,uLight),0.),12.) : 0.;
+  float pinePhase=uPineMist.z>.001 ? pow(max(dot(ray,uSunDir),0.),12.) : 0.;
   // Integrate front to back through stretched shallow streamers and higher, billowing banks.
   // Distances are denser at the eye. Tiny details lose contrast over long integration steps.
   vec3 waveOrigin=vec3(uSwell0.z*dot(uSwell0.xy,uEye.xz),uSwell1.z*dot(uSwell1.xy,uEye.xz),
@@ -5319,7 +5344,7 @@ void main(){
     vec3 radiance=mix(uShade,uLit,rim);
     radiance=mix(radiance,uLit*(1.+edge*.60),smoothstep(.045,.46,vapour)*.84);
     if(scud>.01){
-      vec4 upwind=texture(uNoise,cellUV+vec3(toward.x/128.,toward.z/192.,max(.35,toward.y)/50.)*6.);
+      vec4 upwind=texture(uNoise,cellUV+vec3(scatterDir.x/128.,scatterDir.z/192.,max(.35,scatterDir.y)/50.)*6.);
       float exposed=clamp(.56+(cells.b-upwind.b)*1.6+.40*(curl-.45)+backlight*.25,0.,1.);
       radiance=mix(radiance,mix(uShade*.85,uLit*1.23,exposed),smoothstep(.02,.65,scud));
     }
@@ -5616,9 +5641,8 @@ void main(){
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
   float ndl=max(dot(N,uSunDir),0.);
-  bool moonlit=uSunDir.y<=.01;
-  float clouds=cloudLightAt(vW-uCamPos,moonlit?uMoonDir:uSunDir);
-  vec3 sunlight=uSunCol*(moonlit?1.:clouds), moonlight=uMoonCol*(moonlit?clouds:1.);
+  vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  vec3 sunlight=uSunCol*clouds.x, moonlight=uMoonCol*clouds.y;
   vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+mix(uAmbBot,uAmbTop,N.y*.5+.5)*.9;
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
@@ -5850,7 +5874,7 @@ const Sky = {
     const overhead = .65*smooth(-.17,.10,s)+.35*smooth(.02,.54,s);
     this.cloudIllumination = .009 + .96*overhead;
     this.cloudBase = 1250 - 360 * ov - 480 * wet;
-    const bankRange=Math.hypot(Weather.absX()-sleeperBank.x,Weather.absZ()-sleeperBank.z);
+    const bankRange=Math.hypot(Globe.dx(Weather.absX()-sleeperBank.x),Weather.absZ()-sleeperBank.z);
     // A non-convective marine layer scatters skylight from every bearing.
     // Reserve the deep local shelf for the actual fog bank at the offshore ruins.
     const marineLayer=smooth(.38,.91,W.fogA)*(1-smooth(.08,.43,W.storm));
@@ -5859,7 +5883,7 @@ const Sky = {
     this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
     // Long optical paths separate the cool upper sky from the warm marine
     // horizon. Evening aerosol carries more red light into the antisolar sky.
-    const pineDistance=Math.hypot(Weather.absX()-pineIsland.x,Weather.absZ()-pineIsland.z);
+    const pineDistance=Math.hypot(Globe.dx(Weather.absX()-pineIsland.x),Weather.absZ()-pineIsland.z);
     const dawn=hour<12;
     this.pineDawn=dawn ? smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
       (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance)) : 0;
@@ -5929,8 +5953,9 @@ const Sky = {
     // anti-solar horizon: cooler, pink-violet near sunset (belt of Venus), same as horizon at midday
     const low = smooth(0.35, 0.0, Math.abs(s)) * (1 - ov) * (1-this.bankCloud);
     const lum = hor[0] * 0.3 + hor[1] * 0.55 + hor[2] * 0.15;
-    const cool = s > -0.06 ? [lum * 0.78 + zen[0] * 0.6, lum * 0.62 + zen[1] * 0.6, lum * 0.82 + zen[2] * 0.8] : [lum * 0.55 + zen[0], lum * 0.55 + zen[1], lum * 0.7 + zen[2]];
-    this.horAnti = mix3(hor, cool, low);
+    const nightHaze = [lum * .55 + zen[0], lum * .55 + zen[1], lum * .70 + zen[2]];
+    const twilightHaze = [lum * .78 + zen[0] * .6, lum * .62 + zen[1] * .6, lum * .82 + zen[2] * .8];
+    this.horAnti = mix3(hor, mix3(nightHaze, twilightHaze, smooth(-.095, -.025, s)), low);
     if (twilight>0) {
       const anti=mix3(zen,hor,dawn ? .33 : .52);
       this.horAnti=mix3(this.horAnti,anti,twilight*.87);
@@ -9015,7 +9040,19 @@ const SEED = 7;
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
-  air(x, z) {
+  // Blend the two adjacent images near the date line. Weather can drift
+  // through that meridian without revealing a change of noise seed.
+  periodic(x,z,t,sampler){
+    const local=Globe.dx(x-DEPARTURE.x), center=DEPARTURE.x+local;
+    const first=sampler(center,z,t), blend=.5*smooth(.42,.50,Math.abs(local)/Globe.width);
+    if(blend>0){
+      const other=sampler(center-Math.sign(local)*Globe.width,z,t);
+      for(const k of Object.keys(first)) first[k]=lerp(first[k],other[k],blend);
+    }
+    return first;
+  },
+  air(x,z){return this.periodic(x,z,0,this.airBand);},
+  airBand(x, z) {
     const bend = fbmJ(x / 14500, z / 14500, SEED + 2, 3);
     const phase = ((x - DEPARTURE.x) * .48 + (z - DEPARTURE.z) * .88) / 8500 + .46 + .32 * (bend - .5);
     const edge = Math.abs(phase - Math.round(phase));
@@ -9027,10 +9064,14 @@ const Field = {
     return { cover, storm };
   },
   sample(wx, wz, t) {
-    const d = this.drift(t), air = this.air(wx - d[0], wz - d[1]);
+    const drift=this.drift(t);
+    return {...this.air(wx-drift[0],wz-drift[1]),...this.periodic(wx,wz,t,this.waterFields)};
+  },
+  waterFields(wx,wz,t){
+    const d=Field.drift(t), latitude=Math.abs(Globe.latitude(wz));
+    const current=smooth(.32,.68,fbmJ(wx/24000,wz/24000,SEED+1,3));
     return {
-      ...air,
-      warm: smooth(0.32, 0.68, fbmJ(wx / 24000, wz / 24000, SEED + 1, 3)),
+      warm: .68*(1-smooth(.16,.86,latitude))+.32*current,
       fog: smooth(0.58, 0.74, fbmJ((wx - d[0] * 0.5) / 4200, (wz - d[1] * 0.5) / 4200, SEED + 5, 3)),
       calm: smooth(0.6, 0.74, fbmJ(wx / 4600, wz / 4600, SEED + 6, 3)),
       cirr: fbmJ(wx / 7000 + t / 4000, wz / 7000, SEED + 7, 2),
@@ -9085,7 +9126,7 @@ const Weather = {
     local.bio=lerp(local.bio,1,tide);
     local.swellN=lerp(local.swellN,.70,sunset*fair);
     for (const bank of elderBanks) {
-      const range=Math.hypot(x-bank.x,z-bank.z);
+      const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
       if (range<1190) {
         const front=.58+.42*Math.cos(S.wt*.013+bank.phase);
         this.natural.fog=Math.max(this.natural.fog,front*(1-smooth(360,1190,range)));
@@ -9325,38 +9366,76 @@ function islHeightJ(I, lx, lz) {
 }
 // The charted group lies in the warm, open water used for departure.
 const DEPARTURE = { x: -275712, z: 54016 };
-function chartedSea(id, name, dx, dz, inner, radius, description, sailing) {
-  return {id, name, kind:'sea', x:DEPARTURE.x+dx, z:DEPARTURE.z+dz, inner, R:radius, description, sailing};
+// The navigation chart is an equidistant cylinder at game scale. The
+// simulation keeps continuous metres on deck; chart longitudes repeat.
+const Globe = {
+  width:76800, pole:19200,
+  dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
+  xNear(x,reference){return reference+this.dx(x-reference);},
+  latitude(z){return clamp((z-DEPARTURE.z)/this.pole,-1,1);}
+};
+function chartedSea(id,name,dx,dz,inner,radius,aspect,angle,phase,description,sailing){
+  return {id,name,kind:'sea',x:DEPARTURE.x+dx,z:DEPARTURE.z+dz,inner,R:radius,aspect,angle,phase,
+    cos:Math.cos(angle),sin:Math.sin(angle),description,sailing};
 }
-// These four open-water areas share the chart and the simulation's world coordinates.
-// A suggested starting time belongs to the chart departure only. Sailing across a boundary keeps the ship's clock.
+// Each shoal, front or gyre has its own extent across and along the current.
+// The two harmonics below describe the same boundary on the chart and on the water.
 const SeaRegions = {
-  places: [
-    chartedSea('cloud-mirror','云镜海',-880,590,245,560,'晨光最清。风纹渐息，白云倒映在缓缓起伏的蓝水里。',
-      {hour:8.15, course:270, orbit:23, distance:16, pitch:.115, frameX:-.23, speed:1.6}),
-    chartedSea('rose-swell','晚霞海',-1770,1380,340,750,'日落前后，长涌迎着西面的金光，背光的水面泛起紫色。',
-      {hour:17.74, course:255, orbit:28, distance:16, pitch:.12, frameX:.27, speed:2.7}),
-    chartedSea('star-tide','星潮海',-1190,2450,350,780,'入夜后，鱼群转向时在船边划出蓝色弧线，船尾也会留下一段亮潮。',
-      {hour:.80, course:76, orbit:50, distance:11, pitch:.15, frameX:.15, speed:3.4}),
-    chartedSea('flying-fish','飞鱼海',20,2800,330,760,'日光下的暖流呈孔雀蓝。飞鱼贴着船舷滑翔，入水后留下串串涟漪。',
-      {hour:14.40, course:92, orbit:35, distance:13, pitch:.13, frameX:.18, speed:3.0}),
+  places:[
+    chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'背风岸围出静水。清晨看云影，起风后镜面会碎成细纹。',
+      {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
+    chartedSea('rose-swell','晚霞海',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
+      {hour:17.74,course:255,orbit:28,distance:16,pitch:.12,frameX:.27,speed:2.7}),
+    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'上涌的深水滋养浮游生物。晴夜有星河倒影，鳐群翻身和船尾扰动会唤起蓝光。',
+      {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
+    chartedSea('flying-fish','飞鱼海',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
+      {hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
+    chartedSea('lantern-gyre','灯水母海',15200,-7300,1600,4700,.78,-.55,1.83,'深海暖涡把浮游生物聚在一起。入夜可近看透明水母，有时鲸会在磷光间跃出。',
+      {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
+    chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'外洋长涌挤入岬角之间，西风送来间歇雨墙。驶出风口，长浪还会相伴一程。',
+      {hour:14.20,course:249,orbit:29,distance:15,pitch:.065,frameX:.19,speed:2.7}),
+    chartedSea('verdant-atoll','绿藻浮岛海',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
+      {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
+    chartedSea('polar-drift','冰蓝寒流海',29200,14000,2150,6300,.50,.14,.72,'极岸外的冷流携来薄冰。冰间水道呈钢蓝色，海雾沿低处铺开。',
+      {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1})
   ],
-  weights:new Float32Array(4), bounds:new Float32Array(16),
+  weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
+  edge(a,theta){return 1+.12*Math.sin(2*theta+a.phase)+.07*Math.sin(3*theta-a.phase);},
+  metric(a,x,z){
+    const dx=Globe.dx(x-a.x), dz=z-a.z;
+    const along=a.cos*dx+a.sin*dz, across=(-a.sin*dx+a.cos*dz)/a.aspect;
+    return Math.hypot(along,across)/this.edge(a,Math.atan2(across,along));
+  },
+  rim(a,theta){
+    const radius=a.R*this.edge(a,theta), along=radius*Math.cos(theta), across=radius*a.aspect*Math.sin(theta);
+    return {x:a.x+along*a.cos-across*a.sin,z:a.z+along*a.sin+across*a.cos};
+  },
+  at(x,z){
+    let nearest=null,ratio=1;
+    for(const a of this.places){
+      const r=this.metric(a,x,z)/a.R;
+      if(r<ratio){nearest=a;ratio=r;}
+    }
+    return nearest;
+  },
   sample(x,z){
-    for(let i=0;i<this.places.length;i++){
-      const a=this.places[i], dx=x-a.x, dz=z-a.z;
-      this.weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,dx*dx+dz*dz);
+    for(const [i,a] of this.places.entries()){
+      const m=this.metric(a,x,z);
+      this.weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,m*m);
     }
   },
   relativeBounds(){
-    for(let i=0;i<this.places.length;i++){
-      const a=this.places[i], k=i*4;
-      this.bounds[k]=a.x-Waves.originX; this.bounds[k+1]=a.z-Waves.originZ;
-      this.bounds[k+2]=a.inner*a.inner; this.bounds[k+3]=a.R*a.R;
+    for(const [i,a] of this.places.entries()){
+      this.bounds[i*4]=Globe.dx(a.x-Waves.originX);this.bounds[i*4+1]=a.z-Waves.originZ;
     }
-    return this.bounds;
   }
 };
+for(const [i,a] of SeaRegions.places.entries()){
+  SeaRegions.bounds.set([0,0,a.inner*a.inner,a.R*a.R],i*4);
+  SeaRegions.shapes.set([a.cos,a.sin,1/a.aspect,a.phase],i*4);
+}
+const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
+const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
 function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrainSeeds) {
   const r = mulberry32(seed);
   return {
@@ -13197,7 +13276,7 @@ function chartRelief(I) {
 const TempleView = {
   active: false, visited: false, near: false, yaw: .16, distance: 29,
   update() {
-    const distance = Math.hypot(Weather.absX()-templeSite.x, Weather.absZ()-templeSite.z);
+    const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
     const near = distance <= (this.active ? 105 : 80);
     if (near === this.near) return;
     this.near = near;
@@ -13217,7 +13296,7 @@ const TempleView = {
     this.distance = clamp(this.distance+metres, 11, 39);
   },
   camera(cam) {
-    const x = templeSite.x-Waves.originX, z = templeSite.z-Waves.originZ;
+    const x = Globe.dx(templeSite.x-Waves.originX), z = templeSite.z-Waves.originZ;
     const r = this.distance;
     // Travel inside the ravine with the surface above the viewer and both
     // silt shelves beneath. The bounded lateral arc stays between its walls.
@@ -13566,7 +13645,7 @@ const Chart = {
       }
       if (this.rows.has(I.id) && (!overview || I.kind === 'sea') && x > 5 && x < w-5 && y > 5 && y < h-5) {
         const sea = I.kind === 'sea';
-        const plate = sea && this.plates.naturalWidth && r >= 35;
+        const plate = sea && SeaRegions.places.indexOf(I)<4 && this.plates.naturalWidth && r>=35;
         const width = plate ? Math.min(compact ? 72 : 118,r*1.48) : 20;
         if (plate) {
           const index = SeaRegions.places.indexOf(I), sw = this.plates.naturalWidth/2, sh = this.plates.naturalHeight/2;
@@ -14008,28 +14087,28 @@ const fishingGrounds = {
   'cloud-mirror': { name:'云镜海', hint:'清晨留意小鱼翻身的银光，米诺从鱼群外缘游过容易招来花鲈。' },
   'rose-swell': { name:'晚霞海', hint:'薄暮的长涌下有真鲷觅食，深处的鲣鱼追逐闪光。' },
   'star-tide': { name:'星潮海', hint:'天黑后有星点鲹沿亮潮巡游，停收的亮片会慢慢飘落。' },
+  'lantern-gyre': {name:'灯水母海', hint:'环流聚起浮游生物，夜间发光的水层旁有星点鲹巡游。'},
+  'squall-passage': {name:'风暴海峡', hint:'风浪间有成群青花鲭，晴隙中可见鲣鱼追饵。'},
+  'verdant-atoll': {name:'绿藻浮岛海', hint:'藻带与深水湾交界处适合等石斑和鲷。'},
+  'polar-drift': {name:'冰蓝寒流海', hint:'低温水里饵鱼成群，试着沿冰带外缘找青花鲭。'},
   'flying-fish': { name:'飞鱼海', hint:'暖流托起飞鱼。鬼头刀和鲣鱼常在鱼群外侧截食。' }
 };
 const fishingSpecies = [
   // Lengths are fork-length metres. The mass coefficient and fight are specific to the body plan.
-  {id:'sardine',name:'沙丁鱼',shape:'silver',color:'#5c878c',belly:'#e3e8d8',grounds:{coast:2,offshore:3,'cloud-mirror':3,'flying-fish':1},habitat:'近海潮线、静水与暖流',food:['shrimp','worm','spoon'],length:[.18,.29],mass:11,fight:'school',activity:'day'},
+  {id:'sardine',name:'沙丁鱼',shape:'silver',color:'#5c878c',belly:'#e3e8d8',grounds:{coast:2,offshore:3,'cloud-mirror':3,'flying-fish':1,'lantern-gyre':2,'polar-drift':2},habitat:'近海潮线、静水与暖流',food:['shrimp','worm','spoon'],length:[.18,.29],mass:11,fight:'school',activity:'day'},
   {id:'scad',name:'竹荚鱼',shape:'silver',color:'#4c7773',belly:'#ece0b7',grounds:{coast:2,offshore:4,'cloud-mirror':3,'star-tide':2},habitat:'近岸与清水潮线',food:['shrimp','worm','minnow','spoon'],length:[.22,.42],mass:13,fight:'school',activity:'twilight'},
   {id:'black-bream',name:'黑鲷',shape:'bream',color:'#4c626a',belly:'#d1cec5',grounds:{coast:5,'cloud-mirror':1,'rose-swell':1},habitat:'岛礁边缘、镜海浅水',food:['shrimp','worm','jig'],length:[.26,.54],mass:23,fight:'dive',activity:'twilight'},
   {id:'spotted-bass',name:'花鲈',shape:'bass',color:'#637e6f',belly:'#d8d8b8',grounds:{coast:3,offshore:1,'cloud-mirror':4,'rose-swell':1},habitat:'岬角回水、云镜海',food:['shrimp','sardine','minnow','jig'],length:[.35,.79],mass:12,fight:'jump',activity:'twilight'},
-  {id:'mackerel',name:'青花鲭',shape:'mackerel',color:'#26796f',belly:'#dce7db',grounds:{offshore:4,'cloud-mirror':2,'rose-swell':2,'flying-fish':2},habitat:'近海潮线与暖流边界',food:['shrimp','sardine','spoon','minnow'],length:[.28,.49],mass:13,fight:'dash',activity:'day'},
-  {id:'grouper',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3},habitat:'岛岸岩礁',food:['shrimp','sardine','jig'],length:[.28,.64],mass:20,fight:'dive',activity:'twilight'},
-  {id:'red-bream',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'star-tide':1},habitat:'晚霞海与礁缘',food:['shrimp','worm','jig'],length:[.34,.69],mass:20,fight:'dive',activity:'twilight'},
-  {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3},habitat:'外海长涌、飞鱼海',food:['sardine','minnow','spoon','jig'],length:[.46,.84],mass:18,fight:'dash',activity:'day'},
+  {id:'mackerel',name:'青花鲭',shape:'mackerel',color:'#26796f',belly:'#dce7db',grounds:{offshore:4,'cloud-mirror':2,'rose-swell':2,'flying-fish':2,'polar-drift':5,'squall-passage':3},habitat:'近海潮线与暖流边界',food:['shrimp','sardine','spoon','minnow'],length:[.28,.49],mass:13,fight:'dash',activity:'day'},
+  {id:'grouper',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3,'verdant-atoll':5},habitat:'岛岸岩礁',food:['shrimp','sardine','jig'],length:[.28,.64],mass:20,fight:'dive',activity:'twilight'},
+  {id:'red-bream',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'verdant-atoll':2,'star-tide':1},habitat:'晚霞海与礁缘',food:['shrimp','worm','jig'],length:[.34,.69],mass:20,fight:'dive',activity:'twilight'},
+  {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3,'squall-passage':4,'lantern-gyre':1},habitat:'外海长涌、飞鱼海',food:['sardine','minnow','spoon','jig'],length:[.46,.84],mass:18,fight:'dash',activity:'day'},
   {id:'mahi',name:'鬼头刀',shape:'mahi',color:'#328c89',belly:'#e4c553',grounds:{'flying-fish':4,'rose-swell':1},habitat:'飞鱼海暖流',food:['sardine','minnow','spoon'],length:[.61,1.22],mass:8.1,fight:'jump',activity:'day'},
   {id:'flying-fish',name:'斑鳍飞鱼',shape:'flying',color:'#527b9f',belly:'#e0e8dd',grounds:{'flying-fish':5},habitat:'飞鱼海表层',food:['shrimp','worm','spoon'],length:[.22,.39],mass:10,fight:'jump',activity:'day'},
-  {id:'star-trevally',name:'星点鲹',shape:'mackerel',color:'#315c75',belly:'#a4d6d0',grounds:{'star-tide':6},habitat:'星潮海夜间的亮潮',food:['shrimp','sardine','spoon','jig'],length:[.34,.67],mass:16,fight:'dash',activity:'night'}
+  {id:'star-trevally',name:'星点鲹',shape:'mackerel',color:'#315c75',belly:'#a4d6d0',grounds:{'star-tide':6,'lantern-gyre':5},habitat:'星潮海夜间的亮潮',food:['shrimp','sardine','spoon','jig'],length:[.34,.67],mass:16,fight:'dash',activity:'night'}
 ];
 function fishingGroundAt(point) {
-  let id = 'offshore', closest = 1;
-  for (const area of SeaRegions.places) {
-    const ratio = Math.hypot(point.x-area.x, point.z-area.z)/area.R;
-    if (ratio < closest) { closest = ratio; id = area.id; }
-  }
+  let id=SeaRegions.at(point.x,point.z)?.id || 'offshore';
   if (id === 'offshore' && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170) id = 'coast';
   return {id, ...fishingGrounds[id]};
 }
@@ -15107,10 +15186,11 @@ const FishingHUD = {
 const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0 }, lanternOn: 0, slam: 0, dist: 0 };
 function common(P) {
   const W = Weather.cur;
-  setU(P,'uSeaRegion',SeaRegions.weights);
+  setU(P,'uSeaRegion',nearSeaWeights);
+  setU(P,'uFarSeaRegion',distantSeaWeights);
   if(P.u.uMirrorSkyCenter){
     const sea=SeaRegions.places[0];
-    setU(P,'uMirrorSkyCenter',[sea.x-Waves.originX-Cam.pos[0],sea.z-Waves.originZ-Cam.pos[2]]);
+    setU(P,'uMirrorSkyCenter',[Globe.dx(sea.x-Waves.originX-Cam.pos[0]),sea.z-Waves.originZ-Cam.pos[2]]);
   }
   setU(P, 'uSquall', [Sky.squall,Sky.cloudIllumination]);
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
@@ -15124,7 +15204,7 @@ function common(P) {
   setU(P, 'uNight', Sky.night); setU(P, 'uCloudOff', S.cloudOff); setU(P, 'uBolt', Storm.bolt); setU(P, 'uCamPos', Cam.pos);
   const ax = Cam.pos[0] + Waves.originX, az = Cam.pos[2] + Waves.originZ;
   const drift = Field.drift(S.wt);
-  setU(P, 'uCoastalBank', [sleeperBank.x-ax,sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
+  setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uCamFromBoat', [Cam.pos[0]-Boat.x, Cam.pos[2]-Boat.z]);
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
@@ -15386,7 +15466,7 @@ function drawVeils(vp, eye, mirrored, weather) {
   if (weather < .005) return;
   const w=Weather.cur;
   for (const site of elderBanks) {
-    const x=site.x-Waves.originX, z=site.z-Waves.originZ, scale=site.scale;
+    const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, scale=site.scale;
     const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
     // On entering the bank the outline dissolves before a hull could reach it.
     const fade=smooth(.90*scale,2.08*scale,dist)*(1-smooth(2700,4500,dist));
@@ -15567,10 +15647,10 @@ function drawSeaMist(W) {
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
   let P=PR.mist; gl.useProgram(P.p);
-  setU(P,'uFogBank',[sleeperBank.x-Waves.originX,sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
+  setU(P,'uFogBank',[Globe.dx(sleeperBank.x-Waves.originX),sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
   gl.uniform1i(P.u.uNoise,7);
-  const pineX=pineIsland.x-Waves.originX, pineZ=pineIsland.z-Waves.originZ;
+  const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]); setU(P,'uPineSun',Sky.sunCol);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineShadowTex); gl.uniform1i(P.u.uPineShadow,2);
   const clip=[Cam.proj[10],Cam.proj[14]];
@@ -15581,9 +15661,8 @@ function drawSeaMist(W) {
   setU(P,'uMist',[spray,bank]);setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
   for(let i=0;i<3;i++)setU(P,'uSwell'+i,Waves.uW.subarray(i*4,i*4+4));
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);
-  const key=Sky.sunDir[1]>.015?Sky.sunDir:Sky.moonDir;
   const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
-  setU(P,'uLight',key); setU(P,'uCloudBase',Sky.cloudBase);
+  setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27+flash*.6)));
   setU(P,'uLit',add3(add3(scale3(fog,.91),scale3(amb,1.05)),add3(scale3(Sky.sunCol,.13),scale3([.56,.66,.79],flash))));
@@ -15599,7 +15678,7 @@ function drawSeaMist(W) {
 function render() {
   resize();
   const W = Weather.cur;
-  const templeX = templeSite.x-Waves.originX, templeZ = templeSite.z-Waves.originZ;
+  const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   if (TempleView.active) {
     drawUndersea(templeX,templeZ); finishScene(W); return;
   }
@@ -15610,13 +15689,13 @@ function render() {
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, WMap.tex); gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   updateSkyReflection();
-  const lightDir = Sky.sunDir[1] > .01 ? Sky.sunDir : Sky.moonDir;
+  const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
   const lightProj = M4.ident();
   const span = Math.max(10, Boat.ship.length * 1.2);
   lightProj[0]=lightProj[5]=1/span; lightProj[10]=-2/180; lightProj[14]=-1;
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
   const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
-  if (lightDir[1] > .01) {
+  if (lightDir[1] > 0) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
@@ -15647,7 +15726,10 @@ function render() {
   let P = PR.ocean; gl.useProgram(P.p); common(P);
   gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D,StarTide.tex || seaFilm); gl.uniform1i(P.u.uSwimmerMap,10);
   setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
-  if (P.u.uSeaArea) gl.uniform4fv(P.u.uSeaArea,SeaRegions.relativeBounds());
+  SeaRegions.relativeBounds();
+  gl.uniform4fv(P.u.uSeaArea,nearSeaBounds);
+  if(P.u.uFarSeaArea) gl.uniform4fv(P.u.uFarSeaArea,distantSeaBounds);
+  if(P.u.uSeaShape) gl.uniform4fv(P.u.uSeaShape,SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
   gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,seaFilm); gl.uniform1i(P.u.uSeaFilm,9);
   gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uBoatShadow, 5);
   gl.uniform1i(P.u.uSceneReflection,8); setU(P,'uReflectionVP',mirrorVP);
@@ -15834,7 +15916,7 @@ function frame(now) {
   if (running) requestAnimationFrame(frame);
 }
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
-window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap };
+window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart };
 const launch = byId('launch');
 function resumeVoyageAudio() {
   const ctx = Snd.ctx;
