@@ -13277,7 +13277,8 @@ const Chart = {
     launch.hidden = I?.kind !== 'sea';
     if (!launch.hidden) launch.href = '?scene=' + encodeURIComponent(I.id);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
-    byId('chart-note').textContent = I ? I.description : '';
+    const water = fishingGrounds[I?.id];
+    byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
     this.draw();
     if (I) {
       const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id).getBoundingClientRect();
@@ -13606,8 +13607,8 @@ const input = { steer: 0, sail: 0, sheet: 0 };
 function resetInput() {
   for (const code in Keys) Keys[code] = false;
   drag = null;
-  if (Fishing.held) Fishing.actionUp();
   FishingHUD.release();
+  if (Fishing.held) Fishing.actionUp();
 }
 addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
@@ -13973,6 +13974,13 @@ function pickFeedingFish(weight, random) {
   return fishingSpecies[0];
 }
 
+// The same feeding turn exposes the fish's flank and disturbs the water.
+function feedingTurn(school, index, time) {
+  const phase=time*.48+index*2.41, beat=phase*2.2+index*.73;
+  return {phase,beat,roll:Math.sin(beat),
+    x:school.x+(1.05+.23*index)*Math.cos(phase)+index*.21,
+    z:school.z+.85*Math.sin(phase)-index*.17};
+}
 const Fishing = {
   phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25,
   castFraction:1, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, leap:0,
@@ -14110,7 +14118,7 @@ const Fishing = {
   },
   beginBite() {
     const school=this.school, ground=this.waterGround.id;
-    const species=pickFeedingFish(s=>feedingWeight(s,ground)*(s.food.includes(this.baitId)?4:.34)*
+    const species=pickFeedingFish(s=>feedingWeight(s,ground)*Number(s.food.includes(this.baitId))*
       (school?.species===s ? 1+4*this.nearness() : 1),Math.random);
     const length=lerp(...species.length,Math.random()**1.32);
     this.catchFish={species,length,weight:species.mass*length**3*(.92+Math.random()*.16)};
@@ -14192,7 +14200,18 @@ const Fishing = {
   update(dt) {
     if (this.phase==='off') return;
     this.age+=dt;
-    if (this.school) this.school.pressure=Math.max(0,this.school.pressure-dt*.004);
+    if (this.school) {
+      this.school.pressure=Math.max(0,this.school.pressure-dt*.004);
+      if (['ready','wait','retrieve'].includes(this.phase)) {
+        for (let i=0;i<5;i++) {
+          const turn=feedingTurn(this.school,i,S.t);
+          if (turn.roll<.62 && Math.sin(turn.beat-dt*.48*2.2)>=.62) {
+            const x=turn.x-Waves.originX,z=turn.z-Waves.originZ;
+            Fish.surfaceRing(x,z,-Math.sin(turn.phase),Math.cos(turn.phase),0,i,.97);
+          }
+        }
+      }
+    }
     if (this.phase==='cast') {
       this.flight=Math.min(1,this.age/.75); this.distance=this.flight*this.castRange;
       this.target.x=lerp(this.castFrom.x,this.castTo.x,this.flight); this.target.z=lerp(this.castFrom.z,this.castTo.z,this.flight);
@@ -14270,6 +14289,7 @@ const FishingVisual = {
       in vec3 vP,vN,vC,vLocal;flat in float vM;
       uniform vec3 uEye,uSun,uMoon,uDirect,uMoonlight,uAmbient,uLower,uFog;
       uniform vec4 uLamp;uniform float uMirror,uDensity,uPattern;
+      uniform highp sampler2D uSkyReflection;
       out vec4 o;
       void main(){
         if(uMirror>.5 && vP.y<0.)discard;
@@ -14283,10 +14303,12 @@ const FishingVisual = {
           if(uPattern==2.)alb*=1.-.36*flank*smoothstep(.12,.85,sin(46.*z+sin(y*19.)))*smoothstep(-.10,.01,y);
           if(uPattern==5.)alb*=1.-.36*flank*(1.-smoothstep(-.07,.0,y))*smoothstep(.36,.89,cos(126.*y+z*5.));
           if(uPattern==3. || uPattern==4. || uPattern==6.){
-            vec2 grid=vec2(z*28.,y*23.); grid.x+=.51*floor(grid.y);
-            grid.y+=.18*sin(grid.x*2.6);
-            float spot=1.-smoothstep(.14,.27,length(fract(grid)-.5));
-            alb=mix(alb,uPattern==3.?vec3(.035,.27,.34):uPattern==6.?vec3(.43,.63,.57):alb*.43,spot*flank);
+            vec2 grid=vec2(z*39.,y*44.); grid.x+=.48*floor(grid.y);
+            vec2 cell=floor(grid),jitter=fract(sin(vec2(dot(cell,vec2(37.2,19.7)),dot(cell,vec2(23.4,61.2))))*4375.);
+            vec2 q=(fract(grid)-.5-(jitter-.5)*.52)*vec2(1.,1.18);
+            float size=.055+.13*jitter.y;
+            float spot=(1.-smoothstep(size,size+.09,length(q)))*smoothstep(.10,.63,jitter.x);
+            alb=mix(alb,uPattern==3.?vec3(.016,.077,.11):uPattern==6.?vec3(.27,.36,.30):alb*.43,spot*flank);
           }
           vec2 rows=vec2(z*90.,y*88.); rows.x+=mod(floor(rows.y),2.)*.5;
           vec2 tile=fract(rows)-.5;
@@ -14320,7 +14342,9 @@ const FishingVisual = {
         if(vM==1.){
           vec3 refl=reflect(-V,N);
           float silver=smoothstep(-.05,.09,-vLocal.y)*(.5+.5*edge);
-          c+=mix(uLower,uAmbient,smoothstep(-.22,.38,refl.y))*(.013+.082*silver);
+          vec2 uv=vec2(atan(refl.x,refl.z)/6.2831853+.5,asin(clamp(refl.y,0.,1.))/1.5707963);
+          vec3 sky=textureLod(uSkyReflection,uv,2.8).rgb;
+          c+=mix(.28*uLower,sky,smoothstep(-.08,.40,refl.y))*(.037+.095*silver+.045*edge);
         }
         if(vM==6.)c+=vC*(.30+.45*(1.-smoothstep(-.08,.08,uSun.y))); // lacquered float tip catches the light
         float fog=1.-exp(-length(vP-uEye)*uDensity);
@@ -14389,8 +14413,14 @@ const FishingVisual = {
       tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor);
     const dorsal=(z,h)=>{const p=section(z,1,1);return [0,p[1]+h,z];};
     if(shape==='mahi'){
-      fin(dorsal(-.19,-.025),[dorsal(.35,-.007),dorsal(.30,.085),dorsal(.19,.080),dorsal(.05,.068),
-        dorsal(-.12,.06),dorsal(-.245,.025),dorsal(-.27,0)],finColor);
+      // Long dorsal membrane supported by fine, swept rays from nape to tail.
+      for(let i=0;i<32;i++){
+        const a=i/32,c=(i+1)/32,root=t=>dorsal(lerp(.37,-.26,t),-.006);
+        const edge=t=>dorsal(lerp(.37,-.30,t),(.068+.027*(1-t))*smooth(0,.07,t)*(1-smooth(.78,1,t)));
+        const r=root(a),next=root(c),tip=edge(a),end=edge(c),rib=mix3(tip,end,.14);
+        b.quad(r,tip,rib,next,mix3(finColor,back,.50),2);
+        b.quad(next,rib,end,root(c+.0005),finColor,2);
+      }
     }else{
       const spiny=['bass','grouper','bream'].includes(shape);
       const border=[dorsal(.155,-.009)];
@@ -14449,10 +14479,10 @@ const FishingVisual = {
           b.tri(point(0,0),point(r*Math.sin(a),r*Math.cos(a)),point(r*Math.sin(c),r*Math.cos(c)),col,3);
         }
       };
-      disc(.025,[.055,.050,.033],.003);
-      disc(.020,[.68,.56,.28],.0039);
-      disc(.013,[.008,.018,.019],.0048);
-      disc(.0048,[.86,.91,.84],.0058,.006,.004);
+      disc(.022,[.038,.046,.033],.003);
+      disc(.019,[.20,.166,.068],.0039);
+      disc(.0145,[.004,.009,.010],.0048);
+      disc(.0028,[.50,.59,.58],.0058,.005,.004);
     }
     const mesh=b.build();this.models.set(species.id,mesh);return mesh;
   },
@@ -14641,6 +14671,7 @@ const FishingVisual = {
     if(m==='off')return;
     if(!this.shader)this.init();
     const P=this.shader;gl.useProgram(P.p);
+    gl.uniform1i(P.u.uSkyReflection,4);
     setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirror',+mirrored);
     setU(P,'uSun',Sky.sunDir);setU(P,'uDirect',Sky.sunCol);setU(P,'uMoon',Sky.moonDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
@@ -14658,13 +14689,13 @@ const FishingVisual = {
       draw(this.fish(s),pos,yaw,pitch,roll,length,1,[amplitude,swim,0,0],pattern);
     };
     if(f.school && f.school.species && m!=='landed'){
-      const school=f.school, cx=school.x-Waves.originX,cz=school.z-Waves.originZ;
+      const school=f.school;
       const baitfish=school.species.fight==='dive' ? f.species[0] : school.species;
       // Only the intermittent rolls enter the air; most of a shoal stays below the surface.
       for(let i=0;i<5;i++){
-        const phase=S.t*.48+i*2.41,roll=Math.sin(phase*2.2+.73*i);
+        const turn=feedingTurn(school,i,S.t), {phase,roll}=turn;
         if(roll<.28)continue;
-        const x=cx+(1.05+.23*i)*Math.cos(phase)+i*.21,z=cz+.85*Math.sin(phase)-i*.17;
+        const x=turn.x-Waves.originX,z=turn.z-Waves.originZ;
         drawFish(baitfish,[x,Waves.height(x,z)-.074+.12*roll,z],-phase-.86,
           .15*Math.cos(phase*2.2),roll*.96,.24+i*.032,S.t*11+i,.13);
       }
@@ -14673,8 +14704,8 @@ const FishingVisual = {
       const catchFish=f.catchFish,p=this.landingPoint(),deckYaw=FishingStation.bearing+Math.PI/2;
       const size=Math.max(.58,catchFish.length*1.14),sway=.045*Math.sin(S.t*2.5);
       draw(this.net,[p[0],p[1]+.012,p[2]],deckYaw,.045,-.12,size,0,[0,0,1,0]);
-      const yaw=deckYaw+.10*Math.sin(f.age*1.4),pitch=-.10+sway;
-      drawFish(catchFish.species,p,yaw,pitch,-.18+sway,catchFish.length,
+      const yaw=deckYaw+.19+.07*Math.sin(f.age*1.4),pitch=-.10+sway;
+      drawFish(catchFish.species,p,yaw,pitch,.42+sway,catchFish.length,
         f.age*9,.035+.09*Math.pow(Math.max(0,Math.sin(f.age*2)),5));
       gl.useProgram(boatShader.p);
       return;
@@ -14693,7 +14724,11 @@ const FishingVisual = {
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if((cast||inWater) && f.target){
-      const x=f.target.x-Waves.originX,z=f.target.z-Waves.originZ;
+      let x=f.target.x-Waves.originX,z=f.target.z-Waves.originZ;
+      if(cast){
+        x+=(tip[0]-(f.castFrom.x-Waves.originX))*(1-f.flight);
+        z+=(tip[2]-(f.castFrom.z-Waves.originZ))*(1-f.flight);
+      }
       const surface=Waves.height(x,z);
       if(m==='fight' && f.catchFish){
         pose=this.fightPose();
@@ -15735,6 +15770,7 @@ function resumeVoyageAudio() {
   }
 }
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden && Fishing.phase !== 'off') resetInput();
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
