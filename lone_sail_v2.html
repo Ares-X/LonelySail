@@ -3280,6 +3280,69 @@ void main(){
   o=vec4(col,1.);
 }`;
 
+// A stay can be much narrower than a pixel. Project the physical diameter
+// and integrate its cross section over a pixel instead of rounding it to an
+// MSAA sample. The endpoints and sag come from the same rig as the shadow.
+const VS_RIGGING = PREC + `
+layout(location=0) in vec4 aStart; layout(location=1) in vec4 aEnd; layout(location=2) in vec4 aFiberRun;
+uniform mat4 uVP,uModel; uniform vec2 uViewport; uniform float uFocalPixels;
+flat out vec4 vLine; flat out vec2 vRadii; flat out vec3 vAxis,vFiber;
+out vec3 vWorld; out float vTurns;
+void main(){
+  vec3 a=(uModel*vec4(aStart.xyz,1.)).xyz,b=(uModel*vec4(aEnd.xyz,1.)).xyz;
+  vec4 ca=uVP*vec4(a,1.), cb=uVP*vec4(b,1.);
+  // Clip the centreline before the perspective divide, including deck views
+  // where one end of a shroud can pass behind the eye.
+  if(max(ca.w,cb.w)<.301){gl_Position=vec4(2.,2.,2.,1.);return;}
+  float tA=ca.w<.301?(.301-ca.w)/(cb.w-ca.w):0.;
+  float tB=cb.w<.301?(.301-ca.w)/(cb.w-ca.w):1.;
+  vec4 c0=mix(ca,cb,tA),c1=mix(ca,cb,tB);
+  vec2 p0=(c0.xy/c0.w*.5+.5)*uViewport, p1=(c1.xy/c1.w*.5+.5)*uViewport;
+  vLine=vec4(p0,p1);
+  vRadii=uFocalPixels*mix(vec2(aStart.w),vec2(aEnd.w),vec2(tA,tB))/vec2(c0.w,c1.w);
+  vAxis=normalize(b-a); vFiber=aFiberRun.rgb;
+  int vertex=gl_VertexID%6;
+  bool end=vertex==2 || vertex==4 || vertex==5;
+  float side=vertex==0 || vertex==3 || vertex==5 ? -1. : 1.;
+  vec2 tangent=(p1-p0)/max(length(p1-p0),.001), normal=vec2(-tangent.y,tangent.x);
+  vec2 pad=normal*side*((end?vRadii.y:vRadii.x)+1.)+tangent*(end?.6:-.6);
+  vec4 clip=end?c1:c0;
+  gl_Position=clip+vec4(2.*pad/uViewport*clip.w,0.,0.);
+  float t=end?tB:tA;
+  vWorld=mix(a,b,t);
+  vTurns=(aFiberRun.w+t*length(b-a))/(10.*mix(aStart.w,aEnd.w,t));
+}`;
+const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + `
+flat in vec4 vLine; flat in vec2 vRadii; flat in vec3 vAxis,vFiber; in vec3 vWorld; in float vTurns;
+uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos;
+uniform float uFogDen,uWet,uFlash,uLanternOn; out vec4 o;
+void main(){
+  vec2 line=vLine.zw-vLine.xy, from=gl_FragCoord.xy-vLine.xy;
+  float len=max(length(line),.001); vec2 dir=line/len;
+  float along=dot(from,dir), d=dot(from,vec2(-dir.y,dir.x));
+  float r=mix(vRadii.x,vRadii.y,clamp(along/len,0.,1.));
+  float width=.5*(abs(dir.x)+abs(dir.y));
+  float cover=smoothstep(-width,width,d+r)-smoothstep(-width,width,d-r);
+  cover*=clamp(along+.5,0.,1.)-clamp(along-len+.5,0.,1.);
+  if(cover<.001) discard;
+  vec3 view=normalize(uCamPos-vWorld), side=cross(view,vAxis);
+  side/=max(length(side),.001);
+  float arc=clamp(d/max(r,.5),-.98,.98);
+  vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
+  vec3 light=mix(uAmbBot,uAmbTop,.5+.5*normal.y);
+  vec3 key=uSunDir.y>.01?uSunDir:uMoonDir;
+  float direct=cloudLightAt(vWorld-uCamPos,key)*vesselLightAt(vWorld);
+  light+=direct*(uSunCol*max(dot(normal,uSunDir),0.)+uMoonCol*max(dot(normal,uMoonDir),0.));
+  vec3 lamp=uLanternPos-vWorld;
+  light+=vec3(1.,.60,.26)*uLanternOn*.5*max(dot(normal,normalize(lamp)),0.)/(1.+1.5*dot(lamp,lamp));
+  // A three-strand lay appears only while the projected fibres are resolved.
+  float lay=3.*vTurns+.47746*asin(arc);
+  float relief=cos(6.28318*lay)*smoothstep(1.3,3.3,r)*(1.-smoothstep(.16,.52,fwidth(lay)));
+  vec3 color=vFiber*(1.+.12*relief)*(1.-.28*uWet)*(light+vec3(.22,.24,.30)*uFlash);
+  color=mix(uFogCol,color,exp(-length(uCamPos-vWorld)*uFogDen));
+  o=vec4(color*cover,cover);
+}`;
+
 /* ---------- rain (lines) ---------- */
 // Wind strips water from short breaking sections. Dense, fine aerosol and
 // larger ballistic drops leave the displaced surface in the same packets.
@@ -4446,10 +4509,23 @@ class MeshBuilder {
       }
     }
   }
+  stay(...segment) {
+    (this.stays ||= []).push(segment);
+  }
   build() {
+    const solidCount = this.p.length / 3;
+    for (const segment of this.stays || []) this.cyl(...segment);
     const m = makeVAO([{ loc: 0, size: 3, data: new Float32Array(this.p) }, { loc: 1, size: 3, data: new Float32Array(this.n) },
     { loc: 2, size: 3, data: new Float32Array(this.c) }, { loc: 3, size: 1, data: new Float32Array(this.m) }]);
-    m.count = this.p.length / 3; return m;
+    m.count = this.p.length / 3;
+    m.solidCount = solidCount;
+    if (this.stays) {
+      const spans = this.stays.flatMap(([a,b,r0,r1,sides,color]) => [...a,r0,...b,r1,...color,0]);
+      m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
+      this.p.length=this.n.length=this.c.length=solidCount*3;
+      this.m.length=solidCount;
+    }
+    return m;
   }
 }
 function fleetHalfBeam(ship, z) {
@@ -4793,7 +4869,7 @@ function buildCorsair(ship) {
     B.cyl([0, m.lowerY + .19, m.z], [0, m.lowerY + .43, m.z], .19, .35, 10, tar, 0);
     B.cyl([-.49,m.lowerY+.41,m.z],[.49,m.lowerY+.41,m.z],.059,.059,8,oak,15,true);
     for (const side of [-1, 1]) {
-      B.cyl([side*.46,m.lowerY+.43,m.z],[0,m.h-.36,m.z],.016,.012,5,rope,2);
+      B.stay([side*.46,m.lowerY+.43,m.z],[0,m.h-.36,m.z],.016,.012,5,rope,2);
       const bottom = deck(m.z) + .32, top = m.lowerY + .24;
       const anchor = side * (half(m.z) + .13);
       const chainplate = (z, y) => [side * (half(z) + .055), y, z];
@@ -4803,12 +4879,12 @@ function buildCorsair(ship) {
         B.cyl(chainplate(z,deck(z)-.36),[anchor,bottom-.115,z],.031,.035,6,tar,2);
         B.cyl([anchor-.045,bottom-.09,z],[anchor+.045,bottom-.09,z],.085,.085,9,oak,15,true);
         B.cyl([anchor,bottom-.05,z],[anchor,bottom+.055,z],.042,.042,7,rope,0);
-        B.cyl([anchor,bottom+.055,z], [side*.18,top,m.z+dz*.15], .026, .016, 6, rope, 2);
+        B.stay([anchor,bottom+.055,z], [side*.18,top,m.z+dz*.15], .026, .016, 6, rope, 2);
       }
       for (let rung = 1; rung <= 12; rung++) {
         const t = rung / 13, y = lerp(bottom, top, t), x = lerp(anchor, side * .18, t);
         const offset = .55 * (1 - .85 * t);
-        B.cyl([x, y, m.z - offset], [x, y, m.z + offset], .012, .012, 4, rope, 2);
+        B.stay([x, y, m.z - offset], [x, y, m.z + offset], .012, .012, 4, rope, 2);
       }
     }
     // Each yard and its sail turn together. The foot is scalloped between the clews.
@@ -4864,15 +4940,15 @@ function buildCorsair(ship) {
     const radius=lerp(.16,.052,t)+.017;
     B.cyl(sprit(t),sprit(t+.018),radius,radius,10,rope,2);
   }
-  B.cyl([0, .44, 5.55], tip, .025, .025, 6, rope, 2);
+  B.stay([0, .44, 5.55], tip, .025, .025, 6, rope, 2);
   // Bobstay and whisker stays lead into the heavy stem; a knee supports the spar heel.
   B.cyl([0,.24,5.64],[0,deck(5.58)+.47,5.58],.13,.145,9,oak,15);
   B.cyl([0,deck(5.58)+.44,5.58],sprit(.60),.135,.072,9,oak,15);
-  for(const side of [-1,1]) B.cyl([side*half(4.18),deck(4.18)+.20,4.18],sprit(.88),.022,.018,6,rope,2);
-  B.cyl(aftHead, foreHead, .018, .018, 5, rope, 2);
-  B.cyl(foreHead,sprit(.72),.021,.018,5,rope,2);
-  B.cyl(jibHead,tip,.024,.020,5,rope,2);
-  for (const x of [-1, 1]) B.cyl(aftHead, [x * cabinBeam, cabinTop, aftZ + .17], .023, .023, 5, rope, 2);
+  for(const side of [-1,1]) B.stay([side*half(4.18),deck(4.18)+.20,4.18],sprit(.88),.022,.018,6,rope,2);
+  B.stay(aftHead, foreHead, .018, .018, 5, rope, 2);
+  B.stay(foreHead,sprit(.72),.021,.018,5,rope,2);
+  B.stay(jibHead,tip,.024,.020,5,rope,2);
+  for (const x of [-1, 1]) B.stay(aftHead, [x * cabinBeam, cabinTop, aftZ + .17], .023, .023, 5, rope, 2);
   // Salt-bleached staysail and a narrow, weathered commissioning pennant.
   const J = new MeshBuilder(), P = [], UV = [];
   for (let i = 0; i <= 10; i++) {
@@ -5429,7 +5505,7 @@ function addPearlRig(B, ship, tip) {
   const main = {z:.5, top:ship.rigHeight, partners:deck(.5), platform:12.02, radius:.315};
   const mizzen = {z:-6.4, top:16, partners:deck(-6.4), platform:10.30, radius:.215};
   const point = (m,y,dz=0) => [0,y,m.z+dz];
-  const line = (a,b,r,color=standing) => B.cyl(a,b,r,r*.94,6,color,2);
+  const line = (a,b,r,color=standing) => B.stay(a,b,r,r*.94,6,color,2);
   for (const m of [fore,main,mizzen]) {
     const p = m.platform, r = m.radius;
     // The lower mast and topmast overlap through the trestletrees. The
@@ -5658,7 +5734,7 @@ function addPearlAnchor(B,ship,side) {
   const eye=a=>[ring[0],ring[1]+.137*Math.cos(a),ring[2]+.137*Math.sin(a)];
   for(let i=0;i<12;i++) B.cyl(eye(TAU*i/12),eye(TAU*(i+1)/12),.029,.029,6,iron,metal);
   B.cyl(eye(Math.PI),crown,.066,.096,8,iron,metal,true);
-  for(const dz of [-.053,.053]) B.cyl(add3(tip,[0,-.025,dz]),eye(dz>0?.45:-.45),.028,.026,6,hemp,2);
+  for(const dz of [-.053,.053]) B.stay(add3(tip,[0,-.025,dz]),eye(dz>0?.45:-.45),.028,.026,6,hemp,2);
   const stock=along(.22);
   for(const sign of [-1,1]){
     const end=add3(stock,[sign*.64,-.03,sign*.14]);
@@ -5673,7 +5749,7 @@ function addPearlAnchor(B,ship,side) {
     B.tri(left,ridge,point,iron,metal);B.tri(point,ridge,right,iron,metal);B.tri(left,right,ridge,band,metal);
   }
   const belay=[side*(shoulder(8.78)-.09),fleetDeck(ship,8.78)+1.14,8.78];
-  B.cyl(belay,along(.83),.037,.034,7,hemp,2);
+  B.stay(belay,along(.83),.037,.034,7,hemp,2);
 }
 function buildBlackPearl(ship) {
   const hull = new MeshBuilder(), rudder = new MeshBuilder();
@@ -6019,7 +6095,7 @@ function buildJunk(ship) {
     }
     // Halyard belayed at the mast partners, with the spare line coiled beside it.
     const pin = [.21,deck+.45,z+.28];
-    hull.cyl([.03,mastTop-.11,z],pin,.018,.018,6,cord,7);
+    hull.stay([.03,mastTop-.11,z],pin,.018,.018,6,cord,7);
     hull.cyl([.21,deck+.12,z+.23],pin,.029,.029,7,trim,0);
     for (let turn = 0; turn < 3; turn++) {
       const coil = angle => [.31 + (.085 + turn*.027)*Math.cos(angle), deck+.017+turn*.009,
@@ -6214,7 +6290,7 @@ function buildCatamaran(ship) {
   for (let j=0;j<28;j++) hull.cyl(binding(j*TAU/10,j/28),binding((j+1)*TAU/10,(j+1)/28),.018,.018,5,coir,0);
   hull.cyl(binding(0,0),[.25,seatY+.014,mastZ-.14],.018,.018,5,coir,0);
   for (const side of [-1,1]) {
-    hull.cyl([side*.045,slingY-.08,mastZ],[side*width,rim(-1.11),-1.11],.021,.021,5,coir,0);
+    hull.stay([side*.045,slingY-.08,mastZ],[side*width,rim(-1.11),-1.11],.021,.021,5,coir,0);
   }
   for (let j=0;j<3;j++) spar([0,slingY-.07*j,mastZ],[0,slingY-.07*j+.039,mastZ],.10,.102,coir);
 
@@ -6878,7 +6954,7 @@ function buildBoat(ship) {
     hull.cyl([0,y,mastZ],[0,y+.032,mastZ],y<2?.107:.058,y<2?.107:.058,10,hemp,2);
   addPennant(hull,mastZ,mastH+.035,1.04,.13,[.19,.152,.105],.18);
   const forestay=[0,1.237,3.50];
-  hull.cyl([0,mastH-.13,mastZ],forestay,.012,.017,5,tar,2);
+  hull.stay([0,mastH-.13,mastZ],forestay,.012,.017,5,tar,2);
   for(const side of [-1,1]) for(const z of [-.84,.27]){
     const x=side*(fleetHalfBeam(ship,z)+.021), y=fleetDeck(ship,z);
     // A tarred stay turns around the upper deadeye. Three short lanyard
@@ -6896,7 +6972,7 @@ function buildBoat(ship) {
     }
     for(const dz of [-.026,0,.026])
       hull.cyl(eye(.239,dz),eye(.419,dz+.006),.008,.008,5,hemp,2);
-    hull.cyl(eye(.449,0),[side*.045,mastH-.62,mastZ],.017,.011,6,tar,2);
+    hull.stay(eye(.449,0),[side*.045,mastH-.62,mastZ],.017,.011,6,tar,2);
     hull.cyl(eye(.436,-.038),eye(.548,0),.011,.010,5,hemp,2);
   }
   // A single gaff sail. The peak stands abaft and above the throat, giving the
@@ -6972,6 +7048,20 @@ function buildBoat(ship) {
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
 }
 
+// One instanced screen footprint per physical span. Keep the original tubes
+// for depth maps, planar reflections and the independent dock camera.
+function rigSpanBuffer(data, usage) {
+  const vao = gl.createVertexArray(), buffer = gl.createBuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+  for (const [loc, size, offset] of [[0,4,0],[1,4,16],[2,4,32]]) {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc,size,gl.FLOAT,false,48,offset);
+    gl.vertexAttribDivisor(loc,1);
+  }
+  gl.bindVertexArray(null);
+  return {vao,buffer,count:data.length/12};
+}
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
 const RIG_SPANS = 7, RIG_SIDES = 4;
@@ -6994,7 +7084,11 @@ function createRunningRig(parts) {
   }
   const mesh = makeVAO([{loc: 0, size: 3, data: positions, usage: gl.DYNAMIC_DRAW},
     {loc: 1, size: 3, data: normals, usage: gl.DYNAMIC_DRAW}], new Uint16Array(indices));
-  return {leads, positions, normals, mesh, count: indices.length};
+  const spans = new Float32Array(count * RIG_SPANS * 12);
+  for (let i=0;i<spans.length;i+=12) {
+    spans[i+8]=.24; spans[i+9]=.17; spans[i+10]=.102;
+  }
+  return {leads, positions, normals, mesh, count: indices.length, spans, strokes:rigSpanBuffer(spans,gl.DYNAMIC_DRAW)};
 }
 // Lower the throat and ease the peak halyard while keeping the wooden gaff
 // its original length. These offsets also position the halyard attachment eyes.
@@ -7010,14 +7104,24 @@ function sailArea(sail, setting){
   return sail.reefBand ? clamp((setting-sail.reefBand[0])/(sail.reefBand[1]-sail.reefBand[0]),0,1) : setting;
 }
 function updateRunningRig(rig, state) {
-  let cursor = 0;
+  let cursor = 0, span = 0;
   function rope(a, b, radius, slack) {
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], run = Math.hypot(dx, dz);
     const drop = Math.min(Math.hypot(run, dy) * slack, .23 * Math.abs(dy) + .09);
     const ux = run > .0001 ? dz / run : 1, uz = run > .0001 ? -dx / run : 0;
+    let lastX=a[0], lastY=a[1], lastZ=a[2], runLength=0;
     for (let j = 0; j <= RIG_SPANS; j++) {
       const t = j / RIG_SPANS, x = a[0] + dx * t, z = a[2] + dz * t;
       const y = a[1] + dy * t - 4 * drop * t * (1 - t);
+      if (j) {
+        const data=rig.spans;
+        data[span]=lastX; data[span+1]=lastY; data[span+2]=lastZ; data[span+3]=radius;
+        data[span+4]=x; data[span+5]=y; data[span+6]=z; data[span+7]=radius;
+        data[span+11]=runLength;
+        runLength+=Math.hypot(x-lastX,y-lastY,z-lastZ);
+        span+=12;
+      }
+      lastX=x; lastY=y; lastZ=z;
       const slope = dy - 4 * drop * (1 - 2 * t), length = Math.hypot(run, slope) || 1;
       // Unit binormal formed with the local tangent of this hanging span.
       const vx = slope * uz / length, vy = (dz * ux - dx * uz) / length, vz = -slope * ux / length;
@@ -7058,16 +7162,18 @@ function updateRunningRig(rig, state) {
       rope(sparPoint(spars[0]), end, squareClew ? .017 : sail.rig === 'square' ? .022 : .018, .013 + .12 * slackSide + .042 * (1 - load));
     }
   }
+  gl.bindBuffer(gl.ARRAY_BUFFER,rig.strokes.buffer); gl.bufferSubData(gl.ARRAY_BUFFER,0,rig.spans);
   for (const [loc, data] of [[0, rig.positions], [1, rig.normals]]) {
     gl.bindBuffer(gl.ARRAY_BUFFER, rig.mesh.bufs[loc]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
   }
 }
-function drawRunningRig(P, parts, state) {
+function drawRunningRig(P, parts, state, filtered) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts));
   if (state.boom !== rig.boom || state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow) {
     updateRunningRig(rig, state);
     rig.boom = state.boom; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
   }
+  if (filtered) return;
   setU(P, 'uModel', state.model);
   gl.bindVertexArray(rig.mesh.vao);
   gl.vertexAttrib3f(2, .24, .17, .102); gl.vertexAttrib1f(3, 2);
@@ -9343,6 +9449,7 @@ const PR = {
   sky: program(VS_FS, FS_SKY, 'sky'), ocean: program(VS_OCEAN, FS_OCEAN, 'ocean'), boat: program(VS_BOAT, FS_BOAT, 'boat'),
   reflection: program(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
   spindrift: program(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
+  rigging: program(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
   whaleBreath: program(VS_BREATH, FS_BREATH, 'whale exhalation'),
   sleeper: program(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
   deepOne: program(VS_VEIL, FS_DAGON, 'reef apparition'),
@@ -11362,12 +11469,12 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
 const dryWash=[-8,-8,-8], plainCanvas=[0,0];
-function drawVessel(P, parts = vessel, state = Boat) {
+function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uPortWash',state.portWash || dryWash); setU(P,'uStarWash',state.starWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent;
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
-  gl.bindVertexArray(parts.hull.vao); gl.drawArrays(gl.TRIANGLES, 0, parts.hull.count);
+  gl.bindVertexArray(parts.hull.vao); gl.drawArrays(gl.TRIANGLES, 0, filtered ? parts.hull.solidCount : parts.hull.count);
   for (const part of parts.helmParts) {
     const angle = state.rudder * part.gain;
     const [x,y,z] = part.pivot;
@@ -11403,7 +11510,7 @@ function drawVessel(P, parts = vessel, state = Boat) {
     gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
-  drawRunningRig(P,parts,state);
+  drawRunningRig(P,parts,state,filtered);
 
 }
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
@@ -11588,7 +11695,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
-  drawVessel(P);
+  drawVessel(P,vessel,Boat,!mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
   setU(P,'uWet',1);
@@ -11612,6 +11719,19 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
   return lights;
 }
 
+function drawFilteredRigging(W, lightVP, lantern) {
+  const p=PR.rigging; gl.useProgram(p.p);
+  boatCommon(p,W,lantern);
+  setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
+  gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);
+  setU(p,'uViewport',[RT.w,RT.h]); setU(p,'uFocalPixels',.5*RT.h/Math.tan(Cam.fov*.5));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  for (const strokes of [vessel.hull.stays,vessel.runningRig.strokes]) {
+    if (!strokes) continue;
+    gl.bindVertexArray(strokes.vao); gl.drawArraysInstanced(gl.TRIANGLES,0,6,strokes.count);
+  }
+  gl.disable(gl.BLEND);
+}
 function drawSpindrift(W) {
   const dryWind=smooth(7.8,14.3,W.wind);
   const stormWind=smooth(6.8,11.25,W.wind)*Math.max(smooth(.16,.61,W.rain),smooth(.36,.75,W.storm),smooth(.33,.65,W.fogA));
@@ -11757,6 +11877,7 @@ function render() {
   setU(P, 'uInvVP', Cam.invVProt); setU(P, 'uCamPos', [0,0,0]); drawFS();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   const beacon = S.lanternOn;
+  drawFilteredRigging(W,lightVP,lanternPos);
   const sceneResolved = drawSeaMist(W);
   drawSpindrift(W);
   // glows
