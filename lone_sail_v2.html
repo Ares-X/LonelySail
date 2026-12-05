@@ -534,6 +534,7 @@ uniform float uTime;
 uniform vec3 uSunDir, uMoonDir, uSunCol, uSunDisk, uMoonCol, uMoonDisk;
 uniform vec3 uZenith, uHorizon, uHorAnti, uGlowCol, uFogCol, uAmbTop, uAmbBot;
 uniform float uCirrus, uStars, uFogDen, uSkyFog, uRainbow, uFlash, uPixAngle, uNight;
+uniform vec4 uStarFrame; // cosine/sine of the night rotation, sine/cosine of latitude
 uniform vec2 uCloudOff, uCloudWind;
 uniform vec4 uBolt;
 uniform sampler2D uWMap; uniform vec2 uCamMap, uCloudOrigin; uniform float uMapSize;
@@ -541,6 +542,7 @@ uniform highp sampler3D uCloudNoise;
 uniform vec2 uSquall; // local rain-deck coverage, light above the deck
 uniform float uStratus;
 uniform vec2 uMirrorSkyCenter;
+uniform vec4 uAurora; // signed visibility toward the pole, two motion phases, longitude variation
 uniform vec4 uShower[6]; // offset from boat, half-width and rain strength
 float clearSun=1.;
 uniform vec4 uWeatherMix;
@@ -570,33 +572,41 @@ const mat2 ROT=mat2(1.6,1.2,-1.2,1.6);
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vnoise(p);p=ROT*p+vec2(3.1,1.7);a*=.5;}return s;}
 float fbm3(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*vnoise(p);p=ROT*p+vec2(3.1,1.7);a*=.5;}return s;}
 
-vec3 starField(vec3 d,float pixelAngle){
-  vec3 c=vec3(0);
-  for(int l=0;l<3;l++){
-    float sc = l==0?90.:(l==1?200.:420.);
-    vec3 p=d*sc; vec3 i=floor(p); vec3 f=fract(p)-.5;
-    float h=hash13(i+float(l)*17.13);
-    float th = l==0?0.965:(l==1?0.93:0.9);
-    if(h>th){
-      vec3 off=(vec3(hash13(i+1.3),hash13(i+2.7),hash13(i+5.1))-.5)*.6;
-      float r=length(f-off);
-      float sig=max(pixelAngle*sc*.75,.03);
-      float b=pow((h-th)/(1.-th),2.2)*(l==0?5.:(l==1?1.6:.7));
-      float tw=.65+.35*sin(uTime*(1.7+h*6.)+h*91.);
-      vec3 sc3=mix(vec3(1.,.78,.6),vec3(.7,.82,1.),hash13(i+9.9));
-      c+=sc3*b*tw*exp(-r*r/(sig*sig))*(.04/(sig*sig+.002));
-    }
+vec3 celestialRay(vec3 d){
+  // Express the local line of sight in the equatorial frame. Its positive Z
+  // axis is due north on the horizon at the equator, overhead at the north pole.
+  vec3 eq=vec3(d.x,uStarFrame.w*d.y-uStarFrame.z*d.z,uStarFrame.z*d.y+uStarFrame.w*d.z);
+  return vec3(eq.x*uStarFrame.x-eq.y*uStarFrame.y,eq.x*uStarFrame.y+eq.y*uStarFrame.x,eq.z);
+}
+vec3 starField(vec3 d,float pixelAngle,float band,float altitude){
+  // Approximately equal-area cells on the sphere give each star a fixed
+  // direction. Integrating its angular footprint keeps tiny stars stable at sea.
+  float latitude=asin(clamp(d.y,-1.,1.)), lon=fract(atan(d.x,d.z)/6.2831853+.5);
+  vec3 col=vec3(0.);
+  for(int i=0;i<3;i++){
+    float rows=i==0?29.:(i==1?66.:133.);
+    float row=clamp(floor((latitude/3.14159265+.5)*rows),0.,rows-1.);
+    float phi=((row+.5)/rows-.5)*3.14159265;
+    float columns=max(1.,floor(2.*rows*cos(phi)+.5));
+    vec2 cell=vec2(floor(lon*columns),row+float(i)*179.);
+    float mag=hash12(cell+vec2(11.,31.));
+    float threshold=i==0?.862:(i==1?.886-.024*band:.931-.088*band);
+    if(mag<=threshold) continue;
+    float rank=(mag-threshold)/(1.-threshold);
+    vec2 center=.15+.70*vec2(hash12(cell+4.31),hash12(cell+74.67));
+    vec2 delta=vec2(fract(lon*columns)-center.x,(latitude/3.14159265+.5)*rows-row-center.y);
+    delta*=vec2(6.2831853*cos(phi)/columns,3.14159265/rows);
+    float radius=(i==0?.00085:(i==1?.00053:.00036))*(.65+.55*rank);
+    float variance=radius*radius+.27*pixelAngle*pixelAngle, rr=dot(delta,delta);
+    float core=exp(-.5*rr/variance), glow=exp(-.074*rr/variance);
+    float flux=(i==0?5.6:(i==1?2.15:1.05))*(.12+.88*rank*rank)*radius*radius/variance;
+    float warm=hash12(cell+38.);
+    vec3 tint=mix(vec3(.78,.87,1.),vec3(1.,.85,.71),smoothstep(.42,.90,warm));
+    tint=mix(tint,vec3(1.,.68,.47),smoothstep(.94,.99,warm));
+    float twinkle=1.+(.036+.12*(1.-altitude))*sin(uTime*(1.2+warm*2.1)+mag*109.);
+    col+=tint*twinkle*flux*(core+.023*rank*glow);
   }
-  // milky way
-  vec3 nrm=normalize(vec3(.35,.55,.76));
-  float bd=dot(d,nrm);
-  vec3 t1=normalize(cross(nrm,vec3(0,1,0))); vec3 t2=cross(nrm,t1);
-  vec2 uv=vec2(atan(dot(d,t1),dot(d,t2))*2.,bd*6.);
-  float band=exp(-bd*bd/.035);
-  float m=fbm(uv*2.+3.)*.7+fbm(uv*6.)*.3;
-  float dust=smoothstep(.45,.75,fbm(uv*3.5+11.))*exp(-bd*bd/.006);
-  c+=vec3(.55,.6,.95)*band*m*m*.16*(1.-dust*.85)+vec3(.9,.7,.55)*exp(-bd*bd/.008)*m*.05;
-  return c;
+  return col;
 }
 
 float cloudShape(vec3 p){
@@ -946,29 +956,70 @@ vec4 anvilCirrus(vec3 ray,float dusk,float side){
   return vec4(mix(summer,ember,dusk),opacity*(.67+.25*dusk));
 }
 
-vec3 starTideGalaxy(vec3 d){
-  // Continuous coordinates on the celestial sphere keep the dust lanes
-  // intact across the longitude seam in the water's reflection map.
-  vec3 pole=normalize(vec3(.82,.55,.145));
-  vec3 east=normalize(cross(pole,vec3(0.,1.,0.))), north=cross(east,pole);
-  vec3 p=vec3(dot(d,east),dot(d,north),dot(d,pole));
+// A curtain rises from a pleated arc at roughly constant altitude. Distance
+// along the line of sight sets the apparent elevation of both its hem and rays.
+vec3 auroralArc(vec3 ray){
+  float bearing=atan(ray.x,ray.z*sign(uAurora.x));
+  float tangent=ray.y/max(.04,length(ray.xz));
+  vec3 light=vec3(0.);
+  for(int i=0;i<2;i++){
+    float farArc=float(i), seed=farArc*8.7;
+    float a=bearing+mix(.22,-.56,farArc)+uAurora.w*.17;
+    float span=1.-smoothstep(1.08,2.0,abs(a));
+    if(span<=0.) continue;
+    // Field-aligned rays lean together; folds bunch and brighten at the turn.
+    float lean=.13+.28*sin(a*1.35+seed);
+    float x=a+tangent*lean+.036*tangent*tangent*sin(5.1*a+seed)+.047*uAurora.y;
+    float bend=sin(3.6*x+seed+.23*uAurora.z);
+    float fold=x+.23*bend+.062*sin(9.7*x+seed+.21*uAurora.y);
+    float range=mix(5.05,7.9,farArc)+1.72*sin(2.4*fold+seed)+.89*sin(5.7*fold+.69+seed)
+               +.51*sin(11.4*fold+.45*seed);
+    float height=tangent*range+.00785*range*range;
+    float base=1.+.038*sin(15.*fold+seed)+.016*sin(29.*fold+.2*uAurora.z);
+    float h=height-base;
+    if(h<-.23 || h>2.25) continue;
+    float column=fold*13.+seed+.11*uAurora.y;
+    vec4 fibres=texture(uCloudNoise,vec3(column*.068,.37+seed*.053,.56+.035*uAurora.z));
+    float activity=vnoise(vec2(a*3.2+seed+.18*uAurora.y,2.6+.22*uAurora.z));
+    float broad=(.29+.83*smoothstep(.23,.73,fibres.g))*(.14+1.05*smoothstep(.20,.77,activity));
+    float fine=texture(uCloudNoise,vec3(column*.43,.21+.045*h,.33+.011*uAurora.y)).r;
+    float threads=.23+.77*smoothstep(.18,.82,.69*fine+.31*fibres.b);
+    float hem=smoothstep(-.10,.072,h);
+    float rise=max(h,0.);
+    float crest=exp2(-rise*(3.3+2.8*fibres.g));
+    float beam=exp2(-rise*(1.5+2.3*(1.-fine)))*(1.-smoothstep(.40,1.77,rise));
+    float gathered=.60+.66*smoothstep(.15,.89,-cos(3.6*x+seed));
+    vec3 green=mix(vec3(.013,.20,.070),vec3(.012,.144,.099),farArc)*crest
+              +vec3(.018,.087,.056)*threads*beam;
+    // Taller rays lose the green hem and pick up the faint red-violet upper emission.
+    vec3 upper=vec3(.119,.025,.088)*smoothstep(.22,.88,rise)*beam;
+    light+=(green+upper)*hem*broad*(.37+.80*threads)*gathered*span*mix(1.,.52,farArc);
+  }
+  return light*abs(uAurora.x)*smoothstep(.008,.075,ray.y);
+}
+
+vec3 galacticLight(vec3 p){
+  // Both hemispheres see the same galactic plane. The central bulge, the
+  // branching dust rift and the finer star clouds use seamless spherical coordinates.
+  float bulge=smoothstep(-.28,.98,dot(p.xy,normalize(vec2(.91,.31))));
   float arm=bankNoise(p*3.2+.37);
   float veil=bankNoise(p.yzx*11.3+arm*1.34);
-  float wisps=bankNoise(p.zxy*33.7+veil*1.79);
-  float latitude=p.z+.034*(arm-.50);
-  float wide=exp(-latitude*latitude/.021), spine=exp(-latitude*latitude/.0045);
-  float core=.28+.72*smoothstep(-.42,.97,dot(p.xy,normalize(vec2(.91,.31))));
-  float lane=latitude*1.42+.065*(veil-.49)+.029*(wisps-.45)-.010;
-  float shadow=exp(-lane*lane/.00021)*(.31+.35*veil);
-  float filament=bankNoise(p.yzx*78.+1.63*wisps);
-  float mottling=bankNoise(p.yxz*146.+1.84*filament);
-  float knots=smoothstep(.21,.77,veil*.30+wisps*.34+filament*.23+mottling*.13);
-  vec3 cool=vec3(.017,.025,.044)*wide*(.21+.79*arm);
-  vec3 stars=mix(vec3(.033,.041,.061),vec3(.064,.060,.059),core)*spine*(.12+.94*knots);
-  float grain=texture(uCloudNoise,p*39.+.19).r;
-  stars*=.67+.50*filament+.24*mottling;
-  float granules=smoothstep(.68,.905,grain)*(.15+.85*knots);
-  return (cool+stars+vec3(.037,.045,.060)*granules*wide)*(.39+.68*core)*(1.-shadow);
+  float wisps=bankNoise(p.zxy*34.7+veil*1.43);
+  float lat=p.z+.055*(arm-.5)+.019*(veil-.5);
+  float broad=exp(-lat*lat/mix(.009,.033,bulge));
+  if(broad<.002) return vec3(0.);
+  float spine=exp(-lat*lat/mix(.002,.0078,bulge));
+  float fine=bankNoise(p.yzx*88.+1.63*wisps);
+  float grain=texture(uCloudNoise,p*9.6+.19).r;
+  float lane=lat+.071*(veil-.52)+.036*(wisps-.47);
+  float rift=exp(-lane*lane/.00036)*(.19+.45*veil);
+  float fork=lane-.037*bulge-.039*(arm-.45);
+  rift=max(rift,exp(-fork*fork/.00013)*(.13+.40*wisps)*bulge);
+  float clumps=smoothstep(.22,.79,.24*veil+.35*wisps+.41*fine);
+  vec3 haze=vec3(.012,.019,.032)*broad*(.30+.70*arm);
+  vec3 stars=mix(vec3(.030,.040,.066),vec3(.074,.067,.059),bulge)*spine*(.18+.91*clumps);
+  float dusting=smoothstep(.65,.91,grain)*broad*(.17+.83*clumps);
+  return (haze+stars+vec3(.024,.032,.045)*dusting)*(.48+.67*bulge)*(1.-rift);
 }
 
 vec3 skyCol(vec3 d,bool withSun,bool withClouds){
@@ -989,32 +1040,42 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   vec3 region=uSeaRegion.xyz*regionalWeather;
   float solarDay=smoothstep(-.15,-.025,uSunDir.y);
   float sunset=solarDay*(1.-smoothstep(.12,.36,uSunDir.y))*smoothstep(-.34,.37,uSunDir.x);
-  if(withClouds && y>-.03 && uStars>.001 && (withSun || region.z>.001)){
-    float visibleStars=max(uStars,region.z*uNight*.35*(1.-.66*smoothstep(.4,.99,dot(d,uMoonDir))));
-    float amount=withSun?visibleStars:visibleStars*region.z;
-    col+=starField(d,withSun?uPixAngle:.0123)*amount*smoothstep(-.03,.18,y);
-  }
   // moon
   float md=dot(d,uMoonDir);
   if(uMoonDisk.r>0.){
     float facing=clamp(dot(hz2,normalize(uMoonDir.xz)),0.,1.);
     col*=mix(vec3(1.),mix(vec3(.19,.29,.24),vec3(1.32),facing*facing),uNight);
-    if(withSun && md>.99965){
+    if(withSun && md>.99978){
       vec3 mt=normalize(cross(uMoonDir,vec3(0,1,0))), mb=cross(mt,uMoonDir);
-      vec2 mp=vec2(dot(d,mt),dot(d,mb))/.0175;
-      float r=length(mp), aa=clamp(uPixAngle/.0175,.015,.26);
+      vec2 mp=vec2(dot(d,mt),dot(d,mb))/.0134;
+      float r=length(mp), aa=clamp(uPixAngle/.0134,.015,.32);
       float disc=1.-smoothstep(1.-aa,1.+aa,r);
-      float maria=smoothstep(.34,.68,fbm3(mp*2.2+3.7)*.72+fbm3(mp*8.+7.1)*.28);
-      float surface=(.28+.72*maria)*(.65+.35*sqrt(max(0.,1.-r*r)));
-      col+=uMoonDisk*disc*surface;
+      float face=sqrt(max(0.,1.-r*r));
+      vec2 terrain=mp+vec2(.07*fbm3(mp*7.+2.3),.035*(1.-face));
+      vec2 west=(terrain+vec2(.36,-.20))*vec2(2.7,2.4);
+      vec2 east=(terrain-vec2(.25,.04))*vec2(3.6,3.0);
+      float seas=clamp(exp(-dot(west,west))+.85*exp(-dot(east,east)),0.,1.);
+      float rocks=fbm3(mp*12.+face*1.7);
+      float surface=(.86-.49*seas+.17*(rocks-.45))*(.54+.46*face);
+      col+=uMoonDisk*surface*disc;
     }
-    col+=uMoonCol*(.76*pow(max(md,0.),1500.)+.22*pow(max(md,0.),105.));
+    col+=uMoonCol*(.65*pow(max(md,0.),1650.)+.16*pow(max(md,0.),126.));
   }
   if(withSun){ float disk=smoothstep(.99985,.99993,sd); col+=uSunDisk*disk; }
-  if(withClouds && region.z*uNight>.001 && y>0.){
-    float moonGlare=smoothstep(.44,.98,md)*smoothstep(.0,.08,uMoonDir.y);
-    col+=starTideGalaxy(d)*region.z*uNight*(1.-.65*moonGlare)*smoothstep(.0,.14,y);
+  if(withClouds && uStars>.001 && y>0. && md<.99984){
+    vec3 celestial=celestialRay(d), pole=normalize(vec3(.82,.55,.145));
+    vec3 east=normalize(cross(pole,vec3(0.,1.,0.)));
+    vec3 gal=vec3(dot(celestial,east),dot(celestial,cross(east,pole)),dot(celestial,pole));
+    float close=pow(max(0.,md),14.)*smoothstep(.001,.040,uMoonCol.r);
+    float visible=uStars*(1.-.91*close)*smoothstep(.005,.22,y);
+    float band=exp(-gal.z*gal.z/.023);
+    float pixelAngle=withSun?uPixAngle:.0123;
+    col+=starField(celestial,pixelAngle,band,y)*visible*(1.+.23*region.z);
+    col+=galacticLight(gal)*visible*(.71+1.34*region.z);
   }
+  // High-altitude emission is behind the weather. The sea samples the same
+  // moving arcs from its reflection probe before wave slopes break them up.
+  if(withClouds && abs(uAurora.x)>.0001 && y>.008) col+=auroralArc(d);
   // cirrus
   if(withClouds && y>0. && uCirrus>.001){
     vec2 cp=d.xz/(y+.12);
@@ -5798,6 +5859,76 @@ vec3 basaltFace(vec2 uv){
   float chips=fbm3(uv*vec2(.97,.62)+face);
   return vec3(joint,.20*face+.19*chips-.21*joint,.45*face+.55*chips);
 }
+vec3 outletIce(vec2 ground,float h, inout vec3 N){
+  float flow=ground.x+74.*sin(ground.y*.0017)+29.*sin(ground.y*.0041+.5);
+  float sideNoise=fbm3(vec2(flow*.032,h*.052)+7.2);
+  float granules=fbm3(vec2(flow*.28,h*.35)+2.6);
+  float top=smoothstep(.40,.84,N.y+.16*(sideNoise-.46));
+  // Upright joints and sediment bands are exposed in newly calved ice.
+  vec2 face=vec2(atan(ground.x,-ground.y)*1340.,h);
+  float fault=face.x*.0083+.20*sin(.013*face.x)+.24*sin(.006*face.x+1.4);
+  float bay=1.-smoothstep(.036,.27,abs(fract(fault+.5)-.5));
+  float strata=h*.034+face.x*.0024+.37*sin(face.x*.014)+sideNoise*.23;
+  float layer=abs(fract(strata)-.5);
+  float blueBand=(1.-smoothstep(.016,.077+fwidth(strata),layer))*
+                 (1.-smoothstep(.18,.6,fwidth(strata)));
+  float axis=face.x*.039+.83*sin(face.x*.019+h*.009)+.24*sin(face.x*.046-h*.012)
+            +.43*fbm3(face*vec2(.036,.019));
+  float jointDist=abs(fract(axis)-.5), aa=fwidth(axis);
+  float joint=(1.-smoothstep(.012,.073+aa,jointDist))*(1.-smoothstep(.17,.5,aa));
+  float plates=fbm3(face*vec2(.092,.028)+vec2(sideNoise,.4*granules));
+  float snowSkin=smoothstep(.34,.68,.60*plates+.40*sideNoise+.15*sin(face.x*.036+.016*h));
+  vec3 ice=mix(vec3(.018,.073,.107),vec3(.22,.39,.42),.63*plates+.19*granules);
+  ice=mix(ice,vec3(.40,.53,.54),snowSkin*.51);
+  float fold=.058*h+.0052*face.x+.66*sin(face.x*.011)+.32*sin(face.x*.037+h*.013)+.86*sideNoise;
+  float lens=abs(fract(fold)-.5);
+  float blueLens=(1.-smoothstep(.033,.14+fwidth(fold),lens))*(1.-smoothstep(.21,.63,fwidth(fold)));
+  float streak=smoothstep(.41,.71,fbm3(face*vec2(.021,.040))+.21*sin(face.x*.017+h*.046));
+  ice=mix(ice,vec3(.021,.096,.14)*(.57+.62*granules),blueLens*(.06+.56*streak));
+  float glaze=smoothstep(.57,.77,.73*sideNoise+.27*granules+.18*sin(face.x*.025-h*.013));
+  ice+=vec3(.064,.087,.097)*glaze;
+  ice*=1.-bay*(.36+.21*plates);
+  ice=mix(ice,vec3(.032,.135,.18),.22*blueBand+.55*joint*smoothstep(.24,.60,plates+.21*sideNoise));
+  float jointLip=(1.-smoothstep(.085,.19+aa,jointDist))*(1.-joint)*(1.-smoothstep(.12,.47,aa));
+  ice+=vec3(.055,.069,.063)*jointLip*(.25+.5*plates);
+  ice*=.74+.26*smoothstep(-1.,13.,h+.9*granules);
+  // Snow fills windward grooves. Cross-flow crevasses and the twin ribbons of
+  // rock flour follow the surface from the accumulation basin to the ice front.
+  float rows=ground.y*.029+.81*sin(flow*.0073)+.41*sin(flow*.017+ground.y*.003)+.73*sin(ground.y*.013+flow*.0017);
+  float rift=1.-smoothstep(.040,.19+fwidth(rows),abs(sin(rows)));
+  rift*=1.-smoothstep(.22,.70,fwidth(rows));
+  float grit=fbm3(ground*.045+vec2(7.,sideNoise));
+  float drift=sin(flow*.018+.48*sin(ground.y*.011))*.5+.5;
+  vec3 firn=mix(vec3(.48,.61,.68),vec3(.84,.90,.91),.22+.45*grit+.28*drift);
+  float close=1.-smoothstep(36.,175.,length(vW-uCamPos));
+  if(close>.001){
+    vec2 chipUV=mix(face,ground,top)*vec2(.63,1.12);
+    float brash=fbm3(chipUV+vec2(.38*granules,.80*grit));
+    float grain=fbm3(4.3*chipUV)*.42+brash*.58;
+    ice*=1.+close*(grain-.45)*.73;
+    float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,brash);
+    firn=mix(firn,mix(ice,vec3(.32,.47,.50),grain),apron*.69*close);
+    firn*=1.+close*(grain-.45)*.34;
+  }
+  float trail=min(abs(flow-184.-22.*sin(ground.y*.0029)),abs(flow+312.+29.*sin(ground.y*.0043)));
+  float moraine=(1.-smoothstep(5.,27.+13.*grit,trail))*(.39+.45*grit);
+  firn=mix(firn,vec3(.24,.29,.31),moraine);
+  float fractured=smoothstep(.27,.69,fbm3(ground*.007)+.18*sin(flow*.013));
+  firn=mix(firn,ice*vec3(.54,.73,.81),rift*(.28+.62*fractured));
+  // Rock ribs emerge only in the steep source mountains, above the snowy
+  // valley floor; this gives the receiving tongue a visible sense of scale.
+  float high=smoothstep(155.,315.,h)*smoothstep(-1390.,-710.,ground.y);
+  float exposed=high*(1.-smoothstep(.61,.87,N.y+.19*(grit-.48)));
+  float rockEdge=smoothstep(.35,.61,grit+.18*sin(flow*.020+.017*h));
+  firn=mix(firn,mix(vec3(.076,.096,.11),vec3(.22,.25,.26),grit),exposed*(.38+.58*rockEdge));
+  vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
+  N=normalize(mix(N,faceforward(facet,-N,facet),.55*(1.-top)));
+  float relief=(1.-top)*(1.45*plates-.73*joint-.24*blueBand)+top*(.38*grit-.76*rift);
+  vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
+  float det=dot(dx,tx);
+  N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det)));
+  return mix(ice,firn,top*top);
+}
 void main(){
   if(uReflectionPass>.5 && vH<0.) discard;
   if(vH<-2.5) discard;
@@ -5872,6 +6003,8 @@ void main(){
       vec3 talus=mix(vec3(.08,.15,.14),vec3(.34,.38,.28),n1*.67+n2*.33);
       vec3 canopy=mix(vec3(.027,.093,.042),vec3(.16,.30,.061),n3*.55+n1*.45);
       alb=mix(mix(vec3(.67,.60,.39),talus,smoothstep(.11,.37,slope)),mix(canopy,talus,smoothstep(.20,.64,slope)),shelf);
+    }else if(uWorldCoast>2.5){
+      alb=outletIce(vLP,vH,N); veg=0.;
     }else{
       float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
       vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
@@ -5882,7 +6015,7 @@ void main(){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
   }
-  float tide=wetLedge(vLP,vH,N.y,n1);
+  float tide=wetLedge(vLP,vH,N.y,n1)*(uWorldCoast>2.5?.32:1.);
   float wrack=tide*smoothstep(.30,.70,n3+.18*n2)*smoothstep(.15,.67,slope);
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
@@ -5896,7 +6029,10 @@ void main(){
   // aerial perspective
   vec3 hd=normalize(vec3(-V.x,.015+max(-V.y,0.)*.5,-V.z));
   vec3 hor=skyCol(hd,false,false);
-  float a=1.-exp(-dist*(.00012+uFogDen*.8*(1.-uPineCoast)));
+  // Polar marine haze stays near the apron on clear days. A real fog bank
+  // still obscures the source mountains and the front as it moves ashore.
+  float dryHeight=step(2.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
+  float a=1.-exp(-dist*(.00012+.8*uFogDen*(1.-uPineCoast))*(1.-.85*dryHeight));
   col=mix(col,hor*.97,clamp(a,0.,.97));
   // Distance haze on the low reef receives the same bank light as the water
   // and sky immediately behind it. This also applies in the reflection pass.
@@ -5907,7 +6043,7 @@ void main(){
   }
   // The depth-resolved mist already supplies the near pine shore's fog path.
   float localMist=uPineCoast*uPineDawn*(1.-smoothstep(360.,760.,dist));
-  col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)));
+  col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)*(1.-.52*dryHeight)));
   col+=vec3(.55,.6,.75)*uFlash*.2*alb;
   o=vec4(col,1.);
 }`;
@@ -6117,6 +6253,12 @@ const Sky = {
       this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
     }
     const s = this.sunDir[1];
+    const darkSky=smooth(-.055,-.25,s);
+    const polarNight=smooth(.49,.725,Math.abs(latitude))*darkSky;
+    const transparency=(1-smooth(.22,.81,W.skyFog))*(1-smooth(.22,.81,W.rain))*(1-.88*smooth(.46,.96,W.cloud));
+    const auroraTime=S.simT*.024;
+    const longitude=Globe.dx(Weather.absX()-DEPARTURE.x)*TAU/Globe.width;
+    this.aurora=[Math.sign(latitude)*polarNight*transparency,Math.sin(auroraTime),Math.cos(auroraTime*.66),Math.cos(longitude)];
     let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
     let zen = mix3(a.zen, b.zen, t), hor = mix3(a.hor, b.hor, t), glow = mix3(a.glow, b.glow, t);
@@ -6205,8 +6347,9 @@ const Sky = {
     this.moonDir=[moonHorizontal*Math.sin(moonAzimuth), Math.sin(moonElevation), moonHorizontal*Math.cos(moonAzimuth)];
     const mvis = smooth(-0.02, 0.08, this.moonDir[1]) * smooth(0.05, -0.12, s);
     this.night = smooth(0.0, -0.18, s);
-    this.moonCol = scale3([.96,.94,.89], .062*mvis*transmission);
-    this.moonDisk = scale3([1.0,.97,.90], 1.5*mvis*transmission);
+    const moonHeight=smooth(.025,.28,this.moonDir[1]);
+    this.moonCol = scale3(mix3([.97,.86,.74],[.93,.95,1.0],moonHeight),.055*mvis*transmission);
+    this.moonDisk = scale3(mix3([1.0,.84,.69],[1.0,.98,.93],moonHeight),1.17*mvis*transmission);
     zen = add3(zen, scale3([.0012,.0023,.0054], mvis*(1-ov)));
     hor = add3(hor, scale3([.0018,.0030,.0062], mvis*(1-ov)));
     // anti-solar horizon: cooler, pink-violet near sunset (belt of Venus), same as horizon at midday
@@ -6221,7 +6364,9 @@ const Sky = {
     }
     this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
     this.zen = zen; this.hor = hor; this.glow = glow;
-    this.stars = this.night * transmission * (1 - W.skyFog) * (1-.92*mvis);
+    this.stars = this.night * transmission * (1-W.skyFog) * (1-.48*mvis);
+    const turn=(hour-.8)*Math.PI/12, poleLat=latitude*Math.PI*.5;
+    this.starFrame=[Math.cos(turn),Math.sin(turn),Math.sin(poleLat),Math.cos(poleLat)];
     // fog colour: horizon with a bit of grey
     this.fogCol = mix3(mix3(hor, this.horAnti, 0.5), scale3(add3(hor, zen), 0.55), 0.35);
     this.fogCol = add3(this.fogCol, scale3(glow, 0.12));
@@ -9640,12 +9785,51 @@ function needleHeight(lx,lz,edge) {
   const jointedFoot=.85+.74*Math.abs(Math.sin(.17*lx+.085*lz))+.59*Math.sin(.23*lz-.11*lx);
   return smooth(0,.17,edge)*(jointedFoot+summit)-.30;
 }
+// Flow from the high northern névé converges between two medial moraines.
+// Very narrow rings at the margin resolve the tidewater face down to the same
+// submerged bed that the keel queries.
+// Each wall contour follows the same setbacks at the toe and the crown.
+// Sampling at equal heights prevents triangles from crossing whole cliffs.
+function outletFront(th){
+  const along=Math.atan2(Math.cos(th),-Math.sin(th))*1340;
+  const fault=along*.0083+.20*Math.sin(.013*along)+.24*Math.sin(.006*along+1.4);
+  const gap=Math.abs(fault-Math.round(fault)), bevel=smooth(.036,.27,gap);
+  const block=.5+.5*Math.sin(along*.018+1.15*Math.sin(along*.007));
+  return {inset:3+7*block+22*(1-bevel),width:10+7*block,bevel,block};
+}
+function outletHeight(I,x,z,e,th){
+  const flow=x+74*Math.sin(z*.0017)+29*Math.sin(z*.0041+.5);
+  const inland=smooth(-1.24,.82,z/I.R), rise=smooth(-1.35,-.23,z/I.R), side=flow/I.R;
+  const compression=.5+.5*Math.sin(flow*.024+1.14*Math.sin(z*.006));
+  const fracture=.5+.5*Math.sin(flow*.101+.42*Math.sin(z*.018)+.21*z*.054);
+  const toe=1-smooth(.055,.33,e);
+  const ribs=8*compression+4*Math.sin(flow*.046+z*.006);
+  const center=62+124*inland+50*e+27*rise+ribs+
+    18*toe*(compression-.38)+7*toe*(fracture-.45);
+  const west=(side-.39)*3.9, east=(side+.49)*4.6;
+  const tributaries=Math.exp(-west*west)+.83*Math.exp(-east*east);
+  const divide=rise*tributaries*(99+33*Math.sin(z*.0057+side*3.7)+14*Math.sin(flow*.019+z*.012));
+  const crack=Math.abs(Math.sin(z*.029+.81*Math.sin(flow*.0073)+.41*Math.sin(flow*.017+z*.003)+.73*Math.sin(z*.013+flow*.0017)));
+  const notch=(1-smooth(.035,.26,crack))*(3.4+5.9*toe)*smooth(.05,.28,e);
+  // Tall source divides rise above the seaward ice. At the terminus, whole
+  // blocks have calved along faults, leaving offset walls and a rubble apron.
+  const nunatak= Math.max(0,1-Math.abs(side-.42)*2.7-.50*Math.abs(z/I.R-.23))+
+                 .74*Math.max(0,1-Math.abs(side+.57)*3.3-.88*Math.abs(z/I.R-.12));
+  const height=center+divide+rise*nunatak*(197+42*Math.sin(flow*.010+z*.004))-notch;
+  if(e>=.08) return height-.30;
+  const {inset,width,bevel,block}=outletFront(th);
+  const interior=e*I.R, shelf=smooth(inset,inset+width,interior);
+  const apron=(2.1+5*block+2.4*fracture)*smooth(0,4.8,interior);
+  const serac=(12*bevel-9*(1-bevel)-6*block)*(1-smooth(.045,.08,e));
+  return apron+(height+serac-apron)*shelf-.30;
+}
 function islHeightJ(I, lx, lz) {
   const R = I.R, H = I.H, s = I.s;
   const r = Math.hypot(lx, lz), th = Math.atan2(lz, lx);
   const dn = r / (R * islShapeJ(I, th));
   if (dn >= 1) return -(dn - 1) * R * 0.18 - 0.3;
   const e = 1 - dn, px = lx / R, pz = lz / R;
+  if(I.glacier) return outletHeight(I,lx,lz,e,th);
   if(I.kind==='needles') return needleHeight(lx,lz,e);
   const rid = Math.abs(Math.sin(px * 5.3 + pz * 2.1 + s[0])) * 0.5 + Math.abs(Math.sin(-px * 3.1 + pz * 6.7 + s[1])) * 0.3 + Math.abs(Math.sin(px * 11 + pz * -9 + s[2])) * 0.2;
   let f;
@@ -9720,7 +9904,7 @@ const SeaRegions = {
       {hour:14.20,course:249,orbit:29,distance:15,pitch:.065,frameX:.19,speed:2.7}),
     chartedSea('verdant-atoll','绿藻浮岛海',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
       {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
-    chartedSea('polar-drift','冰蓝寒流海',29200,14000,2150,6300,.50,.14,.72,'极岸外的冷流携来薄冰。冰间水道呈钢蓝色，海雾沿低处铺开。',
+    chartedSea('polar-drift','冰蓝寒流海',29200,14000,2150,6300,.50,.14,.72,'冷流携来薄冰。沿水道向西北可抵双脊冰川，晴夜向北能见极光落在浪间的倒影。',
       {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1})
   ],
   weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
@@ -9808,6 +9992,11 @@ function buildWorldLand() {
     [19595,5320,173,30,1,7242,[.25,.14,.10,.055]],[19870,5530,125,22,1,7247],
     [20122,5450,99,19,2,7251],[20315,5240,88,16,1,7257],[19380,5110,107,17,1,7260],
     [19312,4930,61,12,2,7264]]);
+  const outlet=chartedIsland('twin-ridge-glacier','双脊冰川',
+    '北冕冰原的两支雪流在这里合为一体，冰舌末端的蓝色断崖直入寒流。',29950,15920,1,1200,345,43671);
+  Object.assign(outlet,{iceCap:true,glacier:true,warm:.035,landGroup:'twin-ridge-glacier',labelLand:true,
+    a:[.365,.042,.034,.021],p:[-Math.PI*.5,.48,2.25,4.1]});
+  parts.push(outlet);
   for(const side of [-1,1]){
     const rows=[];
     for(let i=0;i<16;i++){
@@ -9995,9 +10184,29 @@ function buildIslandMesh(seg, rings, survey) {
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
   for (let i = 1; i <= rings[2]; i++) rho.push(1.18 + 0.4 * i / rings[2]);
   const pos = [];
-  rho.forEach(r => { for (let j = 0; j < seg; j++) pos.push(r, j / seg * TAU); });
+  if(survey?.glacier){
+    // Keep the steep face on its own rings. A fixed radial grid would draw
+    // diagonals between a crown on one ray and the seabed on the next.
+    const front=Array.from({length:seg},(_,j)=>outletFront(j/seg*TAU));
+    // Distances from the crown and foot are measured along each radial ray.
+    const crownToFoot=[0,.06,.16,.32,.51,.72,.88,1];
+    for(const r of rho.filter(r=>r<.90))
+      for(let j=0;j<seg;j++) pos.push(r,j/seg*TAU);
+    for(let ring=0;ring<3+crownToFoot.length+3;ring++)for(let j=0;j<seg;j++){
+      const {inset,width}=front[j], crown=inset+width;
+      let metres;
+      if(ring<3) metres=lerp(120,crown,[.4,.7,.9][ring]);
+      else if(ring<3+crownToFoot.length) metres=crown-width*crownToFoot[ring-3];
+      else metres=inset*[.72,.36,0][ring-3-crownToFoot.length];
+      pos.push(1-metres/survey.R,j/seg*TAU);
+    }
+    for(const r of rho.filter(r=>r>1.001))
+      for(let j=0;j<seg;j++) pos.push(r,j/seg*TAU);
+  }else{
+    rho.forEach(r => { for (let j = 0; j < seg; j++) pos.push(r, j / seg * TAU); });
+  }
   const idx = [];
-  for (let i = 0; i < rho.length - 1; i++) for (let j = 0; j < seg; j++) {
+  for (let i = 0; i < pos.length/(2*seg)-1; i++) for (let j = 0; j < seg; j++) {
     const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
     idx.push(a, c, b, b, c, d);
   }
@@ -12630,8 +12839,14 @@ const voyages = [
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
 ];
+const glacierOutlet=Islands.worldLand.find(I=>I.glacier);
 for (const region of SeaRegions.places) {
   voyages.push({id:region.id, title:region.name, region, ...region.sailing});
+  if(region.id==='polar-drift'){
+    voyages.push({id:'polar-night',title:'双脊冰川 · 极光夜航',region,weather:'晴朗',hour:23.05,
+      dx:glacierOutlet.x-region.x-275,dz:glacierOutlet.z-region.z-2345,
+      course:335,orbit:-25,distance:15,pitch:-.075,frameX:.37,speed:1.8});
+  }
 }
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
@@ -13657,6 +13872,8 @@ for (const I of outerSkerries) {
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
 const mainlandCoast=buildIslandMesh(112,[30,26,3]);
+const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
+glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for (const I of Islands.landmarks) {
@@ -16812,11 +17029,12 @@ function common(P) {
   setU(P, 'uSquall', [Sky.squall,Sky.cloudIllumination]);
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
   if(P.u.uShower) gl.uniform4fv(P.u.uShower,Weather.showers);
+  setU(P, 'uAurora', Sky.aurora);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P, 'uCloudWind', [Math.sin(Waves.windAng)*W.wind/16,Math.cos(Waves.windAng)*W.wind/16]);
   setU(P, 'uTime', S.t % 1000); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
   setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uMoonDisk', Sky.moonDisk); setU(P, 'uZenith', Sky.zen); setU(P, 'uHorizon', Sky.hor); setU(P, 'uHorAnti', Sky.horAnti); setU(P, 'uGlowCol', Sky.glow);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
-  setU(P, 'uCirrus', W.cirrus); setU(P, 'uStars', Sky.stars); setU(P, 'uFogDen', W.fog); setU(P, 'uSkyFog', W.skyFog);
+  setU(P, 'uCirrus', W.cirrus); setU(P, 'uStars', Sky.stars); setU(P,'uStarFrame',Sky.starFrame); setU(P, 'uFogDen', W.fog); setU(P, 'uSkyFog', W.skyFog);
   setU(P, 'uRainbow', W.rainbow * smooth(-0.02, 0.1, Sky.sunDir[1]) * smooth(0.75, 0.4, Sky.sunDir[1])); setU(P, 'uFlash', Storm.flash); setU(P, 'uPixAngle', 2 * Math.tan(Cam.fov / 2) / RT.h);
   setU(P, 'uNight', Sky.night); setU(P, 'uCloudOff', S.cloudOff); setU(P, 'uBolt', Storm.bolt); setU(P, 'uCamPos', Cam.pos);
   const ax = Cam.pos[0] + Waves.originX, az = Cam.pos[2] + Waves.originZ;
@@ -17161,13 +17379,17 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
-    setU(P,'uWorldCoast',I.iceCap?2:I.grove?1:0);
+    setU(P,'uWorldCoast',I.glacier?3:I.iceCap?2:I.grove?1:0);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
+    if(I.glacier && !I.surveyMeshes[lod]){
+      const [segments,rings]=glacierMeshLevels[lod];
+      I.surveyMeshes[lod]=buildIslandMesh(segments,rings,I);
+    }
     let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
-    if(I.landGroup && !I.grove){
+    if(I.landGroup && !I.grove && !I.glacier){
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
