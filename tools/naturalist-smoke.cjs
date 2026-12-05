@@ -56,12 +56,34 @@ async function capture(page, scene, expected, touch) {
     await page.locator('#nature-shutter').click();
     await page.waitForFunction(()=>!Naturalist.saving);
     assert.equal(await page.evaluate(()=>Ledger.state.journal.photos.length),count,'空镜不得入册');
+    const gyre=await capture(page,'lantern-gyre',/鲸息/,false);
+    await page.locator('#nature-open').click();
+    assert.match(await page.locator('#nature-trace').textContent(),/面传来鲸息，鲸正向/);
+    const phases=await page.evaluate(()=>{
+      const observed=new Set();
+      for (let i=0;i<1200;i++) {
+        GAME.step(1/30);
+        const whale=Whales.list.find(w=>w.gyre);
+        if (!whale) break;
+        observed.add(whale.state);
+        if (whale.state==='breach' && whale.y>2.3) break;
+      }
+      return [...observed];
+    });
+    assert.deepEqual(phases,['surface','shallow','breach']);
+    await page.locator('#nature-shutter').click();
+    await page.waitForFunction(()=>!Naturalist.saving);
+    const breach=await page.evaluate(()=>{
+      const {title,water,clock}=Ledger.state.journal.photos[0];
+      return {title,water,clock};
+    });
+    assert.equal(breach.title,'鲸跃'); assert.equal(breach.water,'灯水母海');
     assert.deepEqual(errors,[]);
     await context.close();
     const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const phone=await mobile.newPage();
     const bird=await capture(phone,'16',/海鸟/,true);
     assert.equal(await phone.locator('#err').textContent(),'');
-    console.log(JSON.stringify({whale,bird}));
+    console.log(JSON.stringify({whale,bird,gyre,breach}));
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
