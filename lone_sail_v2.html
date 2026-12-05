@@ -21,7 +21,7 @@ canvas#c:active{cursor:grabbing}
 #masthead h1{font-size:25px;line-height:1.1;font-weight:500;letter-spacing:.22em;margin:0 0 5px}
 .engraved{font:600 9px/1.25 var(--sans);letter-spacing:.23em;color:var(--brass)}
 #actions{position:absolute;top:max(22px,env(safe-area-inset-top));right:max(24px,env(safe-area-inset-right));display:flex;align-items:stretch;gap:1px;padding:3px;border:1px solid #bdaf827a;border-radius:7px;background:#142f30f2;box-shadow:0 2px 12px #081c2247}
-#actions .hud-button{position:relative;min-width:44px;min-height:44px;padding:4px 11px;gap:7px;border:0;border-radius:3px;background:transparent;box-shadow:none;color:#f3ecdb;font:600 13px/1.1 var(--sans);white-space:nowrap}
+#actions .hud-button{position:relative;min-width:44px;min-height:44px;padding:4px 11px;gap:7px;border:0;border-radius:3px;background:var(--tool-surface,transparent);box-shadow:none;color:#f3ecdb;font:600 13px/1.1 var(--sans);white-space:nowrap}
 #actions .hud-button+.hud-button:before{content:"";position:absolute;left:-1px;top:24%;height:52%;width:1px;background:#b6b49a36}
 #actions .hud-button[hidden]+.hud-button:before{display:none}
 #actions .hud-button:hover,#actions .hud-button:focus-visible{background:#355450}
@@ -29,6 +29,7 @@ canvas#c:active{cursor:grabbing}
 #actions .icon{width:20px;height:20px;flex:none;color:#ead6a9;stroke-width:1.65}
 #actions .hud-button[aria-pressed=true] .icon{color:#23443f}
 #actions .shortcut{border:0;padding:0;color:#bbba9f;font:10px var(--mono)}
+#actions .hud-button[aria-pressed=true] .shortcut{color:#405447}
 .hud-button,.panel-close,.chart-control{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:5px;min-height:38px;padding:0 12px;font:500 13px var(--sans);box-shadow:0 2px 10px #09232926}
 .hud-button:hover,.panel-close:hover,.chart-control:hover{background:#23484a;border-color:var(--brass)}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
@@ -239,7 +240,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #actions{top:max(12px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
   #actions .hud-button{flex-direction:column;min-width:45px;min-height:46px;padding:3px 5px;gap:2px;font-size:11px;letter-spacing:.025em}
   #actions .shortcut{display:none}
-  #actions #temple-look:not([hidden]){position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px;min-height:44px;padding:0 11px;border:1px solid #bdaf827a;background:#173636f5}
+}
+@media(max-width:450px){
+  #actions #temple-look:not([hidden]){--tool-surface:#173636f5;position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px;min-height:44px;padding:0 11px;border:1px solid #bdaf827a}
   #hud:has(#temple-look:not([hidden])) #sail-orders{max-width:calc(100vw - 134px)}
 }
 @media(max-width:365px){
@@ -247,6 +250,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #masthead{left:max(10px,env(safe-area-inset-left))}
   #actions{right:max(6px,env(safe-area-inset-right))}
   #actions .hud-button{min-width:44px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:680px) and (max-height:760px){
+  #hud{--launch-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 194px)}
+  #launch,#launch-hint{left:max(15px,env(safe-area-inset-left));transform:none}
+  #launch{bottom:var(--launch-bottom)}
+  #launch-hint{bottom:calc(var(--launch-bottom) - 18px)}
 }
 
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
