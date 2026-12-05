@@ -1795,6 +1795,34 @@ float foamTex(vec2 p, float footprint){
   c=mix(c,.5,smoothstep(.045,.16,footprint));
   return a*.5+b*.33+c*.17;
 }
+// A sparse, jittered volume seen through the gyre. Each depth refracts to
+// its own bearing; unresolved specks conserve their area rather than flashing.
+float gyreMotes(vec2 q,float pixel,float t,float seed){
+  vec2 cell=floor(q), h=mod(cell,2048.)+seed;
+  float rnd=hash12(h);
+  vec2 center=.24+.52*vec2(hash12(h+5.1),hash12(h+19.7));
+  vec2 off=fract(q)-center;
+  float size=.017+.050*rnd*rnd, variance=size*size+min(.17,pixel*pixel*.12);
+  float glow=size*size/variance*exp(-.5*dot(off,off)/variance);
+  float pulse=.26+.74*pow(.5+.5*sin(t*(.29+.44*rnd)+rnd*53.),2.);
+  return glow*pulse*smoothstep(.59,.90,rnd)*(1.-smoothstep(.31,.95,pixel));
+}
+// Brash ice is a loose skin on the water. Fractured corners and wet edges
+// share the elevation of the swell, and neighbouring pieces drift together.
+vec3 brashIce(vec2 q,float pixel){
+  vec2 g=floor(q), local=fract(q)-.5, h=mod(g,2048.);
+  float seed=hash12(h+6.1), a=6.28318*seed, cs=cos(a),sn=sin(a);
+  local-=.32*(vec2(hash12(h+23.),hash12(h+2.71))-.5);
+  vec2 v=mat2(cs,-sn,sn,cs)*local;
+  vec2 size=vec2(.14+.15*hash12(h+5.3),.055+.12*hash12(h+8.6));
+  float side=max(abs(v.x)-size.x,abs(v.y)-size.y);
+  side=max(side,max(abs(v.x*.71+v.y*.71-.012)-size.x*.68,
+                    abs(v.x*.48-v.y*.88+.010)-size.y*1.13));
+  float width=.005+min(.08,pixel*.53);
+  float chip=(1.-smoothstep(-width,width,side))*(1.-smoothstep(.20,.81,pixel));
+  float rim=1.-smoothstep(width,.024+width,-side);
+  return vec3(chip,rim,seed);
+}
 void main(){
   vec3 V=uCamPos-vWorld; float dist=length(V); V/=dist;
   // hide water inside hull
@@ -1810,7 +1838,7 @@ void main(){
     }
   }
   vec2 xz=vXZ;
-  vec4 localSea=seaRegionAt(vWorld.xz);
+  vec4 localSea=seaRegionAt(vWorld.xz), farSea=farSeaRegionAt(vWorld.xz);
   // Wind roughness and rain progressively restore the open-ocean surface.
   float fairSea=(1.-smoothstep(.18,.88,max(uGaleSea.x,uGaleSea.y)))
                 *(1.-smoothstep(.32,.86,uSkyFog));
@@ -2314,6 +2342,73 @@ void main(){
   sss*=(1.+shallow*(1.-.85*rockBottom)*1.5)*(1.-blackSilt*.76);
   body=mix(body,body*vec3(.82,.77,.76),lowSun);
   sss*=1.-.48*lowSun;
+  vec3 floe=vec3(0.); float algae=0., blades=0., motes=0.;
+  vec3 waterRay=refract(-V,normalize(mix(swellNormal,N,.55)),.75);
+  vec2 through=waterRay.xz/max(.31,-waterRay.y);
+  vec3 downLight=amb+sunlight*(.12+.47*max(L.y,0.))+moonlight*.35;
+  if(farSea.x>.001){
+    vec2 local=vWorld.xz-uFarSeaArea[0].xy;
+    vec2 radial=local+vec2(-89.,146.), tangent=vec2(-radial.y,radial.x)/max(1.,length(radial));
+    vec2 water=local+through*.90+.14*warp;
+    float lane=pnoise(water*.047+vec2(4.7,.0),vec2(256.));
+    vec2 drift=tangent*(uWorldT*.19)+uWindDir*(uWorldT*.033);
+    vec2 flow=water-drift;
+    float stream=pnoise(vec2(dot(flow,tangent)*.041,dot(flow,vec2(-tangent.y,tangent.x))*.13)
+                        +2.2*lane,vec2(256.));
+    vec3 indigo=mix(vec3(.012,.021,.102),vec3(.022,.072,.172),stream)*downLight;
+    body=mix(body,indigo,farSea.x*.97);
+    sss=mix(sss,sss*vec3(.38,.71,1.48),farSea.x);
+    vec2 nearLayer=flow*1.25, deepLayer=(flow+through*1.85-drift*.24)*.83;
+    float sparks=gyreMotes(nearLayer,fp*1.25,uWorldT,12.)
+                +.50*gyreMotes(deepLayer,fp*.83,uWorldT,194.);
+    float shoal=smoothstep(.32,.66,.38*lane+.62*stream);
+    float dark=1.-smoothstep(-.21,.28,L.y);
+    motes=farSea.x*sparks*(.18+.82*shoal)*(.08+1.58*dark)*(1.-.76*F)*(1.-.65*uRain);
+  }
+  if(farSea.y>.001){
+    vec3 steel=mix(vec3(.010,.029,.050),vec3(.019,.095,.110),crestDepth)*downLight;
+    body=mix(body,steel+diffuseSea*uGaleSea.x*.76,farSea.y*.72);
+  }
+  if(farSea.z>.001){
+    vec2 local=vWorld.xz-uFarSeaArea[2].xy;
+    vec2 bed=local+through*(2.0+.85*gust);
+    float hummock=pnoise(bed*.077,vec2(256.));
+    float sand=smoothstep(.26,.79,pnoise(bed*.031+1.7*hummock,vec2(256.)));
+    vec3 lagoon=mix(vec3(.011,.156,.139),vec3(.095,.419,.223),sand);
+    vec4 lightNet=textureLod(uSeaFilm,(bed+N.xz*.91+through*.15)*.096,max(0.,log2(fp*98.)));
+    lagoon+=vec3(.042,.101,.045)*lightNet.b*(.3+.7*hummock)*max(L.y,0.)*direct;
+    body=mix(body,lagoon*downLight,farSea.z*.94);
+    sss=mix(sss,sss*vec3(.48,1.08,.71),farSea.z);
+    // Separate mats gather in converging surface lanes. Small blades trail
+    // the raft behind its dense centre. A passing hull tears an open channel.
+    vec2 water=local-uWindDir*(uWorldT*.083);
+    vec2 drift=vec2(dot(water,uWindDir),dot(water,vec2(-uWindDir.y,uWindDir.x)));
+    vec2 flow=drift*vec2(.052,.14);
+    float meander=pnoise(drift*.038,vec2(256.));
+    float raft=pnoise(flow+vec2(-.2,meander*2.65),vec2(256.));
+    vec2 wisp=drift*vec2(.52,1.87)+vec2(2.*raft,2.35*meander);
+    float filament=pnoise(wisp,vec2(256.));
+    blades=smoothstep(.31,.75,filament);
+    float outliers=pnoise(drift*vec2(.19,.30)+2.1*meander,vec2(256.));
+    float mass=.58*raft+.27*outliers+.15*filament;
+    algae=smoothstep(.565,.695,mass)*(.32+.68*blades);
+    algae*=farSea.z*(1.-smoothstep(.05,.72,max(wake,wakeC)))*(1.-.66*uRain)
+           *(1.-smoothstep(.40,1.6,fp));
+  }
+  if(farSea.w>.001){
+    vec2 local=vWorld.xz-uFarSeaArea[3].xy;
+    vec2 adrift=local-uWindDir*(uWorldT*.11);
+    vec2 flow=vec2(dot(adrift,uWindDir),dot(adrift,vec2(-uWindDir.y,uWindDir.x)));
+    float tongue=pnoise(flow*vec2(.019,.057),vec2(256.));
+    float lane=pnoise(flow*vec2(.034,.13)+vec2(0.,2.25*tongue),vec2(256.));
+    vec3 glacial=mix(vec3(.015,.125,.205),vec3(.056,.255,.305),.4*tongue+.6*crestDepth);
+    body=mix(body,glacial*downLight,farSea.w*.93);
+    sss=mix(sss,sss*vec3(.72,1.22,1.62),farSea.w);
+    vec2 pack=adrift*.46+.31*vec2(tongue,lane);
+    floe=brashIce(pack,fp*.46);
+    floe.x*=farSea.w*smoothstep(.35,.68,lane+.29*(tongue-.5))
+           *(1.-.76*smoothstep(.09,.63,wake))*(1.-.53*uGaleSea.y);
+  }
   if(uTempleVis>0. && distance(vWorld.xz,uTempleXZ)<76. && NV>.10){
     vec2 local=vWorld.xz-uTempleXZ;
     vec3 ray=refract(-V,normalize(mix(vec3(0,1,0),N,.70)),.75);
@@ -2490,6 +2585,18 @@ void main(){
     foamCol+=uFogCol*vec3(2.6,2.75,2.85)*overcast*(.32+.68*peak)*(.67+.33*broken);
   }
   col+=rainSheen*(.38*uFogCol+.34*amb+.18*sunlight+.24*moonlight);
+  if(algae>.001){
+    vec3 fronds=mix(vec3(.047,.087,.019),vec3(.158,.183,.043),blades);
+    vec3 wet=fronds*downLight+refl*(.09+.29*F);
+    col=mix(col,wet,algae*.90);
+  }
+  if(floe.x>.001){
+    vec3 frost=mix(vec3(.31,.51,.58),vec3(.66,.76,.78),floe.z);
+    vec3 ice=frost*(amb*.95+sunlight*(.12+.68*max(L.y,0.))+moonlight*.57)+refl*.16;
+    ice=mix(ice,ice*vec3(.41,.72,.83)+col*.24,.76*floe.y);
+    col=mix(col,ice,floe.x*.91);
+  }
+  col+=motes*vec3(.045,.40,.52);
   col=mix(col,foamCol*.92,foam);
   // Plankton flash where water is sheared. Churn follows the emitted stern
   // track; bow lips, spilling crests and shore breaks can also fire a patch.
@@ -9069,7 +9176,8 @@ const Weather = {
     const x = this.absX(), z = this.absZ(), d = Field.drift(S.wt);
     this.natural = Field.sample(x,z,S.wt);
     SeaRegions.sample(x,z);
-    const [mirror, sunset, tide, shoal]=SeaRegions.weights, local=this.natural;
+    const [mirror, sunset, tide, shoal, gyre, passage, atoll, polar]=SeaRegions.weights, local=this.natural;
+    const visible=[];
     const fair=1-smooth(.18,.68,local.storm);
     // A sheltered surface can keep a long swell. The arriving storm still builds its own wind sea.
     local.calm=lerp(local.calm,.72,mirror*fair);
@@ -9078,6 +9186,42 @@ const Weather = {
     local.warm=lerp(local.warm,1,Math.max(tide,shoal));
     local.bio=lerp(local.bio,1,tide);
     local.swellN=lerp(local.swellN,.70,sunset*fair);
+    // The gyre shelters a rolling swell. The reef breaks the incoming swell
+    // while its tidal channels and the polar current remain open to the wind.
+    local.warm=lerp(local.warm,.48,gyre);
+    local.warm=lerp(local.warm,.95,atoll);
+    local.warm=lerp(local.warm,.035,polar);
+    local.calm=lerp(local.calm,.38,gyre*fair);
+    local.calm=lerp(local.calm,.47,atoll*fair);
+    local.swellN=lerp(local.swellN,.19,atoll*fair);
+    if(polar>0){
+      const drift=fbmJ((x-d[0]*.28)/1300,(z-d[1]*.28)/1300,2707,2);
+      local.fog=lerp(local.fog,.21+.35*drift,polar);
+      local.windN=lerp(local.windN,.64,polar);
+    }
+    if(passage>0){
+      const port=SeaRegions.places[5], dx=x-port.x, dz=z-port.z;
+      const along=.8*dx+.6*dz, cross=-.6*dx+.8*dz, travel=S.wt*10.6;
+      let rain=0, shield=0;
+      // A train of finite showers crosses the passage. The first gaps still
+      // carry swell left by the preceding storm. The shafts in the sky use
+      // the very same moving centres and radii as the rain on the deck.
+      const nearest=Math.round((along-travel)/2700), row=Math.round(cross/2240);
+      for(let j=row-2;j<=row+2;j++) for(let i=nearest-2;i<=nearest+2;i++){
+        const jitter=ihash(i,j,1907);
+        const a=i*2700+travel+440*(jitter-.5)+380*Math.sin(j*1.9);
+        const b=j*2240+600*(ihash(i,j,571)-.5)+240*Math.sin(a*.00047);
+        const offsetX=.8*a-.6*b-dx, offsetZ=.6*a+.8*b-dz;
+        const range=Math.hypot(offsetX,offsetZ), width=550+440*ihash(i,j,814);
+        const strength=(.69+.24*jitter)*passage;
+        rain=Math.max(rain,(1-smooth(width*.18,width*1.8,range))*strength);
+        shield=Math.max(shield,(1-smooth(width*.65,width*2.8,range))*strength);
+        if(range>width*.65 && range<6500) visible.push({dx:offsetX,dz:offsetZ,range,width,strength,score:strength/(1+range/5200)});
+      }
+      local.storm=Math.max(local.storm,.19*passage+.76*rain);
+      local.cover=Math.max(local.cover,.50*passage+.48*shield);
+      local.calm*=1-passage;
+    }
     for (const bank of elderBanks) {
       const range=Math.hypot(x-bank.x,z-bank.z);
       if (range<1190) {
@@ -9089,7 +9233,6 @@ const Weather = {
     // Rain occupies finite cores inside the wider weather front. Their
     // centres travel with its air mass, independently of the viewing angle.
     const ax=x-d[0], az=z-d[1], unit=3500, ci=Math.floor(ax/unit), cj=Math.floor(az/unit);
-    const visible=[];
     this.farStorm=0;
     for(let j=cj-3;j<=cj+3;j++) for(let i=ci-3;i<=ci+3;i++){
       const cx=unit*(i+.17+.66*ihash(i,j,161)), cz=unit*(j+.17+.66*ihash(i,j,193));
@@ -9129,6 +9272,9 @@ const Weather = {
     const free=(1-m[0])*(1-smooth(.18,.68,n.storm));
     m[0]+=free*(.58*mirror+.46*sunset+.83*tide+.55*shoal);
     m[1]+=free*(.58*.34*mirror+.46*.38*sunset+.83*.11*tide+.55*.22*shoal);
+    // The deck and the sky see the same succession of local cloud shields.
+    const passageCover=(1-m[0])*SeaRegions.weights[5]*.86;
+    m[0]+=passageCover; m[1]+=passageCover*n.cover;
     this.F = { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
       calm: n.calm*(1-p.amount)+p.calm, fog: n.fog*(1-p.amount)+p.fog };
   },
@@ -9136,9 +9282,10 @@ const Weather = {
     const s = F.storm, calm = F.calm * (1 - s);
     const o = {};
     o.storm = s; o.warm = F.warm;
-    const breeze = 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
+    const passage=SeaRegions.weights[5]*(1-this.preview.amount);
+    const breeze = 5.8*passage + 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
     o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm), 19, s) + this.preview.windOffset);
-    o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + this.preview.swellOffset;
+    o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + 1.60*passage + this.preview.swellOffset;
     o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
     o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
     o.cloud = F.cover; o.dark = .27 * smooth(.54,.93,F.cover) + .71 * s;
