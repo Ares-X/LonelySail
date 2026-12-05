@@ -3173,8 +3173,8 @@ float slFeeler(inout slArmSample best,vec3 p,vec3 a,vec3 b,vec3 c,vec3 e,
   }
   return nextArc;
 }
-slArmSample slArms(vec3 p,float time,bool chart) {
-  slArmSample arm=slArmSample(2.,0.,vec3(0.,-1.,0.),0.,vec3(0.));
+slArmSample slArms(vec3 p,float time,bool chart,float limit) {
+  slArmSample arm=slArmSample(limit,0.,vec3(0.,-1.,0.),0.,vec3(0.));
   float sway=.009*sin(time*.073),arc;
   // The foremost arm bows towards the observer, then rolls back into the water.
   arc=slFeeler(arm,p,vec3(-.436,.653,.350),vec3(-.409,.551,.426),
@@ -3245,7 +3245,7 @@ float slShaftFrame(vec3 posedPoint,float time,out float arc,out vec3 along,out f
   arc=0.;along=vec3(0.,-1.,0.);innerFace=0.;radial=vec3(0.);
   if(posedPoint.x<-.94 || posedPoint.x>-.17 || posedPoint.y>.72 ||
      posedPoint.y<.065 || posedPoint.z<.06 || posedPoint.z>.60) return 0.;
-  slArmSample arm=slArms(posedPoint,time,true);
+  slArmSample arm=slArms(posedPoint,time,true,2.);
   arc=arm.arc;along=arm.along;innerFace=arm.ventral;radial=arm.radial;
   return (1.-smoothstep(.007,.037,abs(arm.distance)))*(1.-smoothstep(.608,.700,posedPoint.y));
 }
@@ -3556,9 +3556,10 @@ float contactDistance(vec3 p,float time) {
     mouth=slJoin(mouth,arcade,.023);
     mouth=slJoin(mouth,slCurve(p,vec3(-.487,.640,.361),vec3(-.477,.606,.379),
       vec3(-.493,.597,.342),vec3(-.504,.553,.363),.014,.008),.018);
-    // Two near arms have separate, thick distal bends. The outer of the
-    // pair slips behind its neighbour as the nearer hand sweeps into the sea.
-    slArmSample arms=slArms(p,time,false);
+    // Only curves within reach of the two smooth unions can change the surface.
+    // The narrowest arm axis is .87 * .87, so enlarge the search bound by its reciprocal.
+    float influence=min(mouth+.041,d+.100);
+    slArmSample arms=slArms(p,time,false,min(2.,max(influence,1.323*influence)+.002));
     d=slJoin(d,slJoin(mouth,arms.distance,.041),.048);
     // Below the lid the near cheek turns back onto the eye. Form this
     // crease after the cheek has joined the skull, so the join cannot fill it.
