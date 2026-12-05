@@ -13380,17 +13380,17 @@ const noGoAngle = ship => ship.squareRig ? .95 : .6;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
+const passageRoom = 16;
 Globe.clearLeg = function(x, z, goalX, goalZ) {
   if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
-  const beamRoom = 16;
-  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + beamRoom > this.pole) return false;
+  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + passageRoom > this.pole) return false;
   const dx = this.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
   const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
   if (!length) {
-    return deep(x,z) && deep(x-beamRoom,z) && deep(x+beamRoom,z) &&
-      deep(x,z-beamRoom) && deep(x,z+beamRoom);
+    return deep(x,z) && deep(x-passageRoom,z) && deep(x+passageRoom,z) &&
+      deep(x,z-passageRoom) && deep(x,z+passageRoom);
   }
-  const sideX = -beamRoom*dz/length, sideZ = beamRoom*dx/length;
+  const sideX = -passageRoom*dz/length, sideZ = passageRoom*dx/length;
   const steps = Math.ceil(length/20);
   for (let i=0;i<=steps;i++) {
     const atX=x+dx*i/steps, atZ=z+dz*i/steps;
@@ -13407,10 +13407,12 @@ Globe.passage = function(x, z, goalX, goalZ) {
   const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   // Recheck each proposed straightening against the seabed. Keep intermediate
   // longitudes continuous even when the usable passage takes the longer way round.
-  const smoothRoute = end => {
-    const chain = [goal];
-    for (let p=end; p.parent; p=p.parent) chain.push(p);
+  const smoothRoute = (forward,backward) => {
+    const chain = [];
+    for (let p=forward; p.parent; p=p.parent) chain.push(p);
     chain.reverse();
+    for (let p=backward.parent; p; p=p.parent) chain.push(p);
+    chain.push(goal);
     const route = [];
     let from=start, next=0;
     while (next<chain.length) {
@@ -13422,18 +13424,19 @@ Globe.passage = function(x, z, goalX, goalZ) {
     return route;
   };
   const search = (cell, maxLength) => {
-    const columns=this.width/cell, south=DEPARTURE.z-this.pole+16, north=DEPARTURE.z+this.pole-16;
+    const columns=this.width/cell, south=DEPARTURE.z-this.pole+passageRoom, north=DEPARTURE.z+this.pole-passageRoom;
     const rowsSouth=Math.ceil((south-z)/cell);
-    const best=new Map(), heap=[];
     const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
-    const push = n => {
+    const push = (front,n) => {
+      const heap=front.heap;
+      front.best.set(key(n.col,n.row),n);
       let i=heap.length;
       while (i && heap[(i-1)>>1].f>n.f) {
         heap[i]=heap[(i-1)>>1]; i=(i-1)>>1;
       }
       heap[i]=n;
     };
-    const pop = () => {
+    const pop = heap => {
       const first=heap[0], last=heap.pop();
       if (heap.length) {
         let i=0;
@@ -13447,21 +13450,32 @@ Globe.passage = function(x, z, goalX, goalZ) {
       }
       return first;
     };
-    const origin={x,z,col:0,row:0,g:0,f:distance,h:distance,parent:null};
-    best.set(key(0,0),0); push(origin);
-    while (heap.length) {
-      const p=pop();
-      if (p.g!==best.get(key(p.col,p.row))) continue;
-      if (p.h<=cell*2 && this.clearLeg(p.x,p.z,goal.x,goal.z)) return smoothRoute(p);
+    // Search from each harbour. An isolated basin then exhausts its own
+    // reachable water without visiting every cell of the outer ocean.
+    const outward={best:new Map(),heap:[],target:goal}, homeward={best:new Map(),heap:[],target:start};
+    push(outward,{x,z,col:0,row:0,g:0,f:distance,parent:null});
+    const nearCol=Math.round((goal.x-x)/cell), nearRow=Math.round((goal.z-z)/cell);
+    for (let row=nearRow-2;row<=nearRow+2;row++) for (let col=nearCol-2;col<=nearCol+2;col++) {
+      const nx=x+col*cell, nz=z+row*cell, g=Math.hypot(goal.x-nx,goal.z-nz);
+      if (nz<south || nz>north || g>cell*2 || !this.clearLeg(goal.x,goal.z,nx,nz)) continue;
+      push(homeward,{x:nx,z:nz,col,row,g,f:g+Math.hypot(this.dx(nx-x),nz-z),parent:null});
+    }
+    let front=outward, other=homeward;
+    while (outward.heap.length && homeward.heap.length) {
+      const p=pop(front.heap), at=key(p.col,p.row);
+      if (p!==front.best.get(at)) continue;
+      const meet=other.best.get(at);
+      if (meet) return front===outward ? smoothRoute(p,meet) : smoothRoute(meet,p);
       for (const [dc,dr] of steps) {
         const col=p.col+dc, row=p.row+dr, nx=x+col*cell, nz=z+row*cell;
         if (nz<south || nz>north) continue;
         const id=key(col,row), g=p.g+cell*(dc && dr ? Math.SQRT2 : 1);
-        if (g>=(best.get(id)??Infinity)) continue;
-        const h=Math.hypot(this.dx(goal.x-nx),goal.z-nz), f=g+h;
+        if (g>=(front.best.get(id)?.g??Infinity)) continue;
+        const f=g+Math.hypot(this.dx(front.target.x-nx),front.target.z-nz);
         if (f>maxLength || !this.clearLeg(p.x,p.z,nx,nz)) continue;
-        best.set(id,g); push({x:nx,z:nz,col,row,g,h,f,parent:p});
+        push(front,{x:nx,z:nz,col,row,g,f,parent:p});
       }
+      [front,other]=[other,front];
     }
     return null;
   };
