@@ -974,6 +974,15 @@ float trenchCaustic(vec2 uv,float time) {
 vec3 trenchLimb(float x,float time) {
   return vec3(x,-14.3+.51*x+1.04*sin(x*.28-time*.12),-29.3+.91*sin(.21*x-time*.09));
 }
+// Shafts and sunlit silt share the same openings at the wave surface.
+float trenchSunGate(vec3 p,float t) {
+  vec2 lightUV=p.xz+p.y*vec2(.57,-.17);
+  float s=lightUV.x+.11*lightUV.y+.37*sin(lightUV.y*.29+t*.17);
+  float shoulder=exp(-.020*(lightUV.y-1.2)*(lightUV.y-1.2));
+  float lobe=exp(-.42*(s+13.8)*(s+13.8))+.79*exp(-1.28*(s+8.4)*(s+8.4))
+            +.51*exp(-1.04*(s+18.9)*(s+18.9));
+  return lobe*(.14+.86*shoulder)*(.59+.41*trenchNoise(lightUV*.45+t*.023));
+}
 // Return the front of a submerged tube and the chord visible through it.
 vec2 trenchTube(vec3 ro,vec3 rd,vec3 a,vec3 b,float radius) {
   vec3 axis=b-a,w=ro-a;
@@ -1060,9 +1069,16 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     vec2 tile=p.xz*1.63+vec2(.16,-.21)*p.y+vec2(fine,coarse);
     float cc=trenchCaustic(tile,time*.64)*smoothstep(.37,.72,coarse)*(.25+.75*fine);
     float opening=1.-.86*smoothstep(-6.,9.,p.x);
-    float lit=incidence*(.13+.91*beam+1.37*cc*clear)*opening*(.40+.60*clear);
+    float gate=trenchSunGate(p,time);
+    float lit=incidence*(.15+.70*beam+.98*cc*clear)*opening*(.40+.60*clear);
     vec3 albedo=bed*(vec3(.037,.116,.105)+light*(vec3(.034,.128,.116)+vec3(.63,.98,.71)*lit));
-    if(!wall) albedo*=vec3(.66,.81,.74)*(1.-.27*smoothstep(.02,.26,trenchPebble(p.xz-vec2(.34,.18))));
+    if(!wall) {
+      float bedding=trenchShelf(p.xz);
+      float lip=clamp((bedding-trenchShelf(p.xz+vec2(.31,.17)))*3.,0.,1.);
+      albedo*=vec3(.60,.74,.67)*(1.-.27*smoothstep(.02,.26,trenchPebble(p.xz-vec2(.34,.18))));
+      albedo+=bed*vec3(.83,1.02,.53)*light*(.12+.88*clear)*
+              (gate*(.32+.69*incidence)+lip*(.18+.65*gate+.31*beam));
+    }
     float scatter=(1.-exp(-hit*(.018+.008*storm)));
     vec3 haze=deep*vec3(.78,1.33,1.11)*(.52+.79*clamp((-p.z+6.)/40.,0.,1.));
     col=mix(albedo,haze,scatter);
@@ -1071,20 +1087,22 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     visibility=1.-smoothstep(46.,78.,length(p.xz));
   } else if(surface<83.) {
     // The wave normals redirect skylight into shifting windows at the surface.
-    vec2 q=p.xz+.71*rd.xz*trenchWave(p.xz*.87,time);
-    q+=1.34*vec2(trenchFractal(q*.80+time*.05),trenchFractal(q*.61-time*.07));
-    float d=trenchWave(q*2.3,time);
-    float shortWave=trenchWave(q*5.1+vec2(d,-.8*d),time*1.48);
-    float chop=trenchFractal(q*3.1+shortWave);
-    float slopes=.60*d+.28*shortWave+.67*(chop-.5);
-    float skyWindow=smoothstep(.27,.61,slopes+.23*rd.y);
-    float ridge=trenchCaustic(q*2.64+vec2(chop,d),time*.81)*(.25+.75*chop);
-    float fleck=trenchNoise(q*11.8+shortWave);
-    float sunlit=smoothstep(.17,.82,trenchFractal(q*.17+vec2(11.7,2.3)));
-    float sunPool=exp(-.0032*dot(q-vec2(-11.,-4.),q-vec2(-11.,-4.)));
-    vec3 interfaceColor=mix(vec3(.007,.032,.028),vec3(.078,.25,.177),clamp(.5+.71*slopes,0.,1.))
-                      +vec3(.69,.89,.59)*skyWindow*(.16+.84*fleck)*(.31+.62*sunlit+1.15*sunPool)+vec3(.11,.22,.16)*ridge;
-    col=mix(distant,interfaceColor*(.07+light)*mix(1.,.43,storm),exp(-surface*.027)*(1.-smoothstep(65.,83.,surface)));
+    vec2 q=mat2(.83,.55,-.55,.83)*p.xz;
+    vec2 swell=vec2(trenchFractal(q*.23+time*.037),trenchFractal(q*.30-vec2(time*.041,3.6)));
+    q+=3.15*(swell-.5);
+    float pool=trenchFractal(q*.18+vec2(.035,-.012)*time);
+    float close=1.-smoothstep(19.,44.,surface);
+    float chop=trenchNoise(vec2(.64,1.18)*q+vec2(-.15,.19)*time);
+    float fold=trenchFractal(vec2(1.32,1.84)*q+vec2(2.1*chop,time*.12))-.5;
+    float micro=trenchNoise(q*3.67+vec2(time*.22,3.4*chop))-.5;
+    float facet=chop+.61*fold+.40*close*micro;
+    float skyWindow=smoothstep(.58,.78,facet)*smoothstep(.38,.65,pool);
+    float rim=exp(-18.*abs(facet-.67))*(.2+.8*close)*smoothstep(.34,.78,pool);
+    vec3 interfaceColor=mix(vec3(.006,.038,.034),vec3(.090,.29,.178),smoothstep(.13,.82,facet))
+                       +vec3(.78,1.02,.65)*skyWindow+vec3(.15,.29,.21)*rim;
+    vec3 haze=mix(deep*.86,distant,.19+.57*smoothstep(7.,36.,-p.z));
+    float transmitted=exp(-surface*(.022+.013*storm))*smoothstep(.13,.48,rd.y);
+    col=mix(haze,interfaceColor*(.07+light)*mix(1.,.40,storm),transmitted);
   }
   // An arc passes behind the front buttresses. Only its intersection with
   // the narrow aperture is visible to an observer on the near shelf.
@@ -1107,16 +1125,11 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
   }
   // Integrate short segments of incident light through drifting suspended silt.
   float shafts=0.;
-  for(int k=0;k<8;k++) {
-    vec3 q=ro+rd*(travel*(float(k)+.5)/8.);
-    vec2 uv=vec2(q.x+.54*q.y-.13*q.z,q.z-.18*q.y);
-    float breakup=trenchNoise(uv*.19+vec2(.013,-.006)*time);
-    float gap=uv.x+.70*sin(.18*uv.y)+.15*sin(time*.19);
-    float rays=exp(-.19*(gap+12.9)*(gap+12.9))+.94*exp(-.82*(gap+8.3)*(gap+8.3))
-              +.53*exp(-1.15*(gap+17.6)*(gap+17.6));
-    shafts+=rays*(.27+.73*breakup)*(.40+.60*trenchNoise(uv*.74+time*.012));
+  for(int k=0;k<12;k++) {
+    vec3 q=ro+rd*(travel*(float(k)+.5)/12.);
+    shafts+=trenchSunGate(q,time);
   }
-  col+=vec3(.118,.287,.136)*shafts*.125*(1.-exp(-travel*.056))*light*(.32+.68*clear);
+  col+=vec3(.27,.43,.19)*(shafts/12.)*(1.-exp(-travel*.073))*light*(.17+.83*clear);
   return max(col,vec3(0.));
 }
 `;
