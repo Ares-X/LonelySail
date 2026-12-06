@@ -40,6 +40,7 @@ async function frameFailures(page) {
   });
   await page.goto(url);
   await page.waitForFunction(() => !!window.GAME);
+  await page.locator('#launch').click();
   const states = await page.evaluate(() => {
     let clock = performance.now(), inject = false;
     const draw = render;
