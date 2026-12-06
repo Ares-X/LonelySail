@@ -7335,6 +7335,25 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   float faults=smoothstep(.30,.69,dot(blocks,vec3(.21,.72,.07)));
   ledge*=(.43+.60*stratum)*(.57+.59*faults)*mix(1.,.66,inland);
   ledge=mix(ledge,ledge*vec3(.61,.70,.68),.44*(1.-faults));
+  // Sea-cliff joints open along a common strike. Each one dies out at
+  // different beds; its recessed centre and two lips respond to the light.
+  if(sandstone){
+    vec2 strike=vec2(.83,-.56);
+    float along=dot(ground,strike);
+    float fault=(along+.19*vH)/5.7+.32*(mass-.5)+.23*(fold-.5);
+    float cell=floor(fault);
+    float split=fract(fault)-(.24+.52*hash12(vec2(cell,9.3)));
+    float shear=.52*sin(vH*.136+6.28*hash12(vec2(cell,4.9)));
+    float offset=split*5.7+shear+.32*(vnoise(vec2(cell+12.,vH*.41))-.5);
+    float width=.042+.095*hash12(vec2(cell,7.1));
+    float pixel=max(.012,fwidth(offset));
+    float joint=(1.-smoothstep(width*.28,width+pixel,abs(offset)))*width/(width+.28*pixel);
+    float end=smoothstep(.31,.65,vnoise(vec2(cell,vH*.115))+.36*(fold-.5));
+    joint*=end*smoothstep(.20,.64,grade)*bare;
+    ledge*=1.-.54*joint;
+    vec2 lip=transpose(spin)*strike*sign(offset)*joint;
+    normal=normalize(normal+vec3(lip.x,0.,lip.y)*.34);
+  }
   float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
   float gravel=smoothstep(.19,.47,grade+.25*fold+.12*mass);
   vec3 strand=mix(sand*(.60+.57*turf.g),ledge*(.61+.28*fold),gravel);
