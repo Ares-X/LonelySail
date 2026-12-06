@@ -24,6 +24,7 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
       };
     });
     await page.goto(game + '?scene=12');
+    await page.waitForFunction(() => typeof window.drawSailingFrame === 'function');
     assert.deepEqual(await dimensions(page), [1920, 1080]);
     const windows = await page.evaluate(() => {
       let reads = 0;
