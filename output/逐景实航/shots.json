@@ -1,7 +1,7 @@
 {
   "source": {
-    "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
-    "commit": "0143aa113eaca6e308f07c5ddda5c576a253c494"
+    "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
+    "commit": "f197df369ce56c78afdab12ec3e78ff06e696e98"
   },
   "browser": "158.0.8127.107",
   "viewport": {
@@ -21,7 +21,7 @@
       "query": "",
       "group": "港口与航行",
       "action": "launch",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -133,7 +133,7 @@
       "title": "灯岬 · 晴朗",
       "query": "scene=01",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -245,7 +245,7 @@
       "title": "灯岬 · 无风",
       "query": "scene=02",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -357,7 +357,7 @@
       "title": "灯岬 · 阴天",
       "query": "scene=03",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -469,7 +469,7 @@
       "title": "灯岬 · 暴雨",
       "query": "scene=04",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -581,7 +581,7 @@
       "title": "灯岬 · 浓雾",
       "query": "scene=05",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -693,7 +693,7 @@
       "title": "月门岩 · 黄昏穿光",
       "query": "scene=06",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -805,7 +805,7 @@
       "title": "三针礁 · 阴浪辨礁",
       "query": "scene=07",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -917,7 +917,7 @@
       "title": "风剪松岛 · 晨航",
       "query": "scene=08",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1029,7 +1029,7 @@
       "title": "鸬鹚灯岬 · 夜航",
       "query": "scene=09",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1141,29 +1141,29 @@
       "title": "阵雨边缘 · 背日淡虹",
       "query": "scene=10",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
           "simulation": 2.4000000000000012,
-          "hour": 16.040349542838264,
+          "hour": 16.290364794230292,
           "world": [
-            -277563.128760702,
-            48671.511962649674
+            -281443.1867170316,
+            49850.7258561311
           ],
-          "distance": 5.631074825726237,
-          "heading": -0.25627804746903937,
+          "distance": 4.878144670625627,
+          "heading": -0.2646586741791226,
           "ship": "丹霞",
           "camera": "跟船",
           "eye": [
-            13.927927678510525,
-            3.6963996368441725,
-            -3.5518875759440167
+            10.645552959600098,
+            3.6533307342567247,
+            -8.45640740038072
           ],
           "look": [
-            -1.128760701970201,
-            3.4897910994378343,
-            5.511962649674933
+            -1.1867170315537194,
+            2.8593694706065262,
+            4.725856131106317
           ],
           "weather": "自然天气",
           "rain": 0,
@@ -1180,24 +1180,24 @@
         },
         {
           "simulation": 6.399999999999987,
-          "hour": 16.107458094918442,
+          "hour": 16.35768739520485,
           "world": [
-            -277564.5375741207,
-            48678.2878783421
+            -281445.27524555614,
+            49856.347523669785
           ],
-          "distance": 12.558836391387194,
-          "heading": -0.28020214720919656,
+          "distance": 10.89453236060847,
+          "heading": -0.3013492663812604,
           "ship": "丹霞",
           "camera": "跟船",
           "eye": [
-            12.642914174341463,
-            3.4189674055149344,
-            3.5985280545487672
+            8.930907457363967,
+            3.615835990543086,
+            -2.459587011715098
           ],
           "look": [
-            -2.5375741207005156,
-            3.206950765412752,
-            12.287878342093395
+            -3.2752455561311224,
+            2.9948788750361865,
+            10.347523669784762
           ],
           "weather": "自然天气",
           "rain": 0,
@@ -1214,24 +1214,24 @@
         },
         {
           "simulation": 11.40000000000015,
-          "hour": 16.191554524663488,
+          "hour": 16.441726117461954,
           "world": [
-            -277566.9834875138,
-            48685.47219014819
+            -281447.53142292664,
+            49864.12039112954
           ],
-          "distance": 20.18390435764188,
-          "heading": -0.3214530484018833,
+          "distance": 18.999795448164598,
+          "heading": -0.3685459885001086,
           "ship": "丹霞",
           "camera": "跟船",
           "eye": [
-            10.60625576747028,
-            3.25778246090534,
-            11.595864374007553
+            7.415383051553801,
+            4.0742297732695,
+            6.112494323741536
           ],
           "look": [
-            -4.9834875138016415,
-            3.0370084305239797,
-            19.472190148187146
+            -5.53142292664016,
+            3.3238164303696927,
+            18.12039112953561
           ],
           "weather": "自然天气",
           "rain": 0,
@@ -1253,7 +1253,7 @@
       "title": "渡星 · 横风分水",
       "query": "scene=11",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1365,7 +1365,7 @@
       "title": "夜鸦 · 黄昏顺风",
       "query": "scene=12",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1477,7 +1477,7 @@
       "title": "月光 · 外海夜航",
       "query": "scene=13",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1589,7 +1589,7 @@
       "title": "夜光 · 生物发光尾迹",
       "query": "scene=14",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1701,7 +1701,7 @@
       "title": "鲸息 · 甲板相遇",
       "query": "scene=15",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1813,7 +1813,7 @@
       "title": "晨航 · 海鸟掠帆",
       "query": "scene=16",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -1925,7 +1925,7 @@
       "title": "拉莱耶 · 雾后的灰影",
       "query": "scene=17",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2037,7 +2037,7 @@
       "title": "达贡碑礁 · 雨里的背脊",
       "query": "scene=18",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2149,7 +2149,7 @@
       "title": "沉没神殿 · 晴日斜裂",
       "query": "scene=19",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2261,7 +2261,7 @@
       "title": "沉没神殿 · 暴雨遮光",
       "query": "scene=20",
       "group": "编号航线",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2373,7 +2373,7 @@
       "title": "灯岬 · 礁坡船钓",
       "query": "scene=fishing-ledge",
       "group": "极地与钓位",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2485,7 +2485,7 @@
       "title": "北冕冰原 · 冰岬进岸",
       "query": "scene=north-ice-approach",
       "group": "极地与钓位",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2597,7 +2597,7 @@
       "title": "南冠极陆 · 陆架进岸",
       "query": "scene=south-ice-approach",
       "group": "极地与钓位",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2709,7 +2709,7 @@
       "title": "双脊冰川 · 冰舌进岸",
       "query": "scene=glacier-approach",
       "group": "极地与钓位",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2821,7 +2821,7 @@
       "title": "云镜海",
       "query": "scene=cloud-mirror",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -2933,7 +2933,7 @@
       "title": "晚霞海",
       "query": "scene=rose-swell",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3045,7 +3045,7 @@
       "title": "星潮海",
       "query": "scene=star-tide",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3157,7 +3157,7 @@
       "title": "飞鱼海",
       "query": "scene=flying-fish",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3269,7 +3269,7 @@
       "title": "灯水母海",
       "query": "scene=lantern-gyre",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3381,7 +3381,7 @@
       "title": "风暴海峡",
       "query": "scene=squall-passage",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3493,7 +3493,7 @@
       "title": "绿藻浮岛海",
       "query": "scene=verdant-atoll",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3605,7 +3605,7 @@
       "title": "冰蓝寒流海",
       "query": "scene=polar-drift",
       "group": "八片海域",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3717,7 +3717,7 @@
       "title": "双脊冰川 · 极光夜航",
       "query": "scene=polar-night",
       "group": "极地与钓位",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3829,7 +3829,7 @@
       "title": "拉莱耶 · 独立遭遇入口",
       "query": "encounter=rlyeh",
       "group": "特殊入口",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -3941,7 +3941,7 @@
       "title": "起航港 · 直接在航",
       "query": "nostart",
       "group": "港口与航行",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -4055,7 +4055,7 @@
       "action": "trial",
       "instruction": "打开航具后点「绕标试航」。",
       "group": "航行操作",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -4169,7 +4169,7 @@
       "action": "letter",
       "instruction": "打开「灯岬来信」后点「捎上透镜，出港」。",
       "group": "航行操作",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -4283,7 +4283,7 @@
       "action": "surge",
       "instruction": "打开航海手册，在海况操作中体验长浪。",
       "group": "航行操作",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
@@ -4397,7 +4397,7 @@
       "action": "cast",
       "instruction": "抵达钓位后按 F 备竿，点抛竿操作。",
       "group": "航行操作",
-      "sha256": "f5d9fb687f29a4e3a5929c51c7f8c6a5e4181c34202e28a071558f318ab6e8dd",
+      "sha256": "3bb9766130118693ccf85fcc856f27d756283c20d9a16fd15d65a886508ffed0",
       "seed": 9848,
       "frames": [
         {
