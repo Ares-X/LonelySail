@@ -6306,6 +6306,12 @@ void main(){
     col+=uFlash*(alb*flashIrradiance(N,strike)+vec3(.54,.66,.86)*rim);
   }
   float d=length(uCamPos-vW);
+  if(vM==${coastMaterial.mangroveLeaves}){
+    // Land and treetops share the same daylight or moonlit horizon in both views.
+    vec3 horizonRay=normalize(vec3(-V.x,.015+.5*max(-V.y,0.),-V.z));
+    vec3 air=skyRadianceAt(skyProbeUV(horizonRay),1.3);
+    col=mix(col,.97*air,1.-exp(-d*(.00012+.8*uFogDen)));
+  }
   col=mix(col,uFogCol,1.-exp(-d*uFogDen));
   o=vec4(col,1.);
 }`;
