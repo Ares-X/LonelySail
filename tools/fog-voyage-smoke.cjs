@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
+const checkCrewReturn=require('./check-crew-return.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 async function sailUntil(page, stage) {
@@ -130,12 +131,13 @@ async function run(browser,route) {
     await office(); await action('map');
     assert.ok(await page.locator('#fog-track-key').isVisible(),'local chart identifies both tracks');
     await snap('同行航迹');
+    const fishing=await checkCrewReturn(page,route,action,snap);
     await page.reload(); await ready();
     const archive=await page.evaluate(()=>({route:FogVoyage.book.last.route,returns:FogVoyage.book.returns,active:FogVoyage.book.active,
       player:FogVoyage.chartLog.player.length,follower:FogVoyage.chartLog.follower.length}));
     assert.equal(archive.route,route); assert.equal(archive.returns,1); assert.equal(archive.active,null);
     assert.ok(archive.player>32 && archive.follower>32); assert.deepEqual(errors,[]);
-    console.log(route,{outward,meet,home,arrival,archive});
+    console.log(route,{outward,meet,home,arrival,archive,fishing});
   } finally {await context.close();}
 }
 (async()=>{

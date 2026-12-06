@@ -11488,7 +11488,7 @@ const Weather = {
     // X increases westward. Westerlies drive along the eastbound strait axis.
     const eastbound=Math.atan2(-passage.cos,-passage.sin);
     const open=offshore+SeaRegions.weights[5]*(eastbound-.65*offshore);
-    return open+angWrap((FogVoyage.live?.stage==='escort'?2.95:2.12)-open)*FogVoyage.fairWater();
+    return open+angWrap(FogVoyage.localWind()-open)*FogVoyage.fairWater();
   },
   sampleNatural() {
     const x = this.absX(), z = this.absZ(), d = Field.drift(S.wt);
@@ -13323,6 +13323,9 @@ const Boat = {
   bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
   model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
   get backing() { return this.u < -.1; },
+  castOff(bearing) {
+    this.heading=-bearing*radiansPerDegree; this.u=1; this.v=0; this.yawRate=0; this.rudder=0;
+  },
   fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; },
   update(dt, input, W, gust, helmDt=dt) {
     const f = this.fwd(), sx = [Math.cos(this.heading), -Math.sin(this.heading)]; // sx = port (+x local)
@@ -17533,6 +17536,32 @@ const FogWater = (() => {
     inner:[point(243,634,'东湾口'),point(188,592,'东岸浅棚'),point(174,540,'贴岸弯'),point(161,489,'出湾角'),cape],
     outer:[point(412,635,'外海转向处'),point(448,505,'迎涌水道'),point(410,401,'岩外宽水'),point(150,172,'灯岬外水'),cape]
   };
+  // Both fishing runs leave the keeper's berth. The guide turns at the headland
+  // and heaves to if her guest falls behind. The fishing ground itself stays on the chart.
+  const fishingRuns={
+    inner:{name:'塔背沙槽',bait:'worm',baitName:'沙蚕',fish:'牙鲆',
+      course:[point(-111,111),point(-108,190),point(-141,247)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
+    outer:{name:'岬外鲭线',bait:'sardine',baitName:'沙丁鱼片',fish:'青花鲭',
+      course:[point(-96,38),point(-47,-40),point(-51,-158)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
+  };
+  for (const [route,run] of Object.entries(fishingRuns)) {
+    run.mark={...run.course.at(-1),kind:'sounding',id:'crew-fishing-'+route,R:8,radius:25,
+      name:run.name,description:run.baitName+'适合在这里钓'+run.fish+'。'};
+  }
+  function lead(dt,t,gap){
+    const crew=t.crew, course=fishingRuns[t.route].course;
+    if (crew.leg>=course.length) return;
+    if (gap>64) crew.hoveTo=true;
+    else if (gap<39) crew.hoveTo=false;
+    const next=course[crew.leg],dx=next.x-crew.x,dz=next.z-crew.z,d=Math.hypot(dx,dz);
+    const bearing=Math.atan2(dx,dz), turn=angWrap(bearing-crew.heading);
+    crew.heading=angWrap(crew.heading+clamp(turn,-.6*dt,.6*dt));
+    const wanted=crew.hoveTo?0:1.9*clamp(1-Math.abs(turn)*.55,.22,1)*clamp((70-gap)/28,.4,1);
+    crew.speed=lerp(crew.speed,wanted,1-Math.exp(-dt*1.15));
+    const step=Math.min(d,dt*crew.speed), factor=d>0?step/d:0;
+    crew.x+=dx*factor; crew.z+=dz*factor;
+    if (d-step<.1 && ++crew.leg===course.length) crew.speed=0;
+  }
   const tracks={};
   for(const [name,points] of Object.entries(routes)){
     let from=meet,length=0;
@@ -17640,7 +17669,7 @@ const FogWater = (() => {
     }
     c.restore();
   }
-  return {look,landmark,meet,routes,escort,draw,drawChart};
+  return {look,landmark,meet,routes,escort,draw,drawChart,fishingRuns,lead};
 })();
 
 function chartApproaches(I,nav,x,z) {
@@ -18244,7 +18273,19 @@ const Chart = {
     }
     const log=FogVoyage.chartLog, showTracks=!overview && !!log?.follower?.length;
     byId('fog-track-key').hidden=!showTracks; byId('chart-drag-hint').hidden=showTracks;
-    if(!overview) FogWater.drawChart(c,X,Y,log);
+    if(!overview) {
+      FogWater.drawChart(c,X,Y,log);
+      c.save();
+      for (const key of Object.keys(FogVoyage.book?.fishingNotes || {})) {
+        const run=FogWater.fishingRuns[key]; if (!run) continue;
+        const x=X(run.mark.x), y=Y(run.mark.z);
+        if (x<l || x>r || y<t || y>b) continue;
+        c.fillStyle='#28575a'; c.strokeStyle='#f8e2b6'; c.lineWidth=3;
+        c.beginPath(); c.arc(x,y,4,0,TAU); c.stroke(); c.fill();
+        this.hits.push({I:run.mark,x,y,r:8,rise:0});
+      }
+      c.restore();
+    }
     const face=this.face.getScreenCTM(),plotBounds=cv.getBoundingClientRect();
     c.save();c.translate(-plotBounds.left,-plotBounds.top);
     c.transform(face.a,face.b,face.c,face.d,face.e,face.f);
@@ -18554,8 +18595,7 @@ const PassagePilot = {
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
     if ((berth && (Chart.target.kind==='harbour' || Chart.target.kind==='sounding') && berth!==Chart.target) || castOffFromNet) {
       if (castOffFromNet) FogVoyage.live.castOff=true;
-      Boat.heading=-p.aim*radiansPerDegree;
-      Boat.u=1; Boat.v=0; Boat.yawRate=0; Boat.rudder=0;
+      Boat.castOff(p.aim);
     }
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
@@ -24736,11 +24776,19 @@ const FogVoyage = {
     if (this.book?.active) return null;
     const last=this.book?.last;
     if (!last) return null;
-    return this.range(this.berth)<230 ? last.tie : last.mooring;
+    const visit=this.book?.fishingNotes?.[last.route];
+    if (visit && this.range(visit.crew)<110) return visit.crew;
+    return this.range(this.berth)<230 ? last.tie || {...this.berth,heading:0,speed:0} : last.mooring;
   },
   range(point) { return courseTo(point).range; },
   get holding() { const t=this.live; return t && !t.rest && (t.waiting || t.sighting); },
   get berth() { return HARBOURS.find(p=>p.id==='cape'); },
+  get departureLabel() {return Weather.hour<5.5 || Weather.hour>=20 ? '等天亮，跟她出港' : '跟她去认钓位';},
+  localWind() {
+    const stage=this.live?.stage;
+    if (stage==='lead') return 1.55; // A beam reach along either side of the headland.
+    return stage==='escort' ? 2.95 : 2.12;
+  },
   fairWater() {
     if (!this.live || this.live.rest || Weather.ovr!==-1) return 0;
     const radius=Math.min(this.range(FogWater.meet),this.range(this.berth));
@@ -24794,7 +24842,7 @@ const FogVoyage = {
     return FogWater.routes[t.route][t.leg];
   },
   mark(t,pilot=false) {
-    if (!t || t.rest) return;
+    if (!t || t.rest || t.stage==='lead') return;
     const goal=this.goal(t);
     if (!goal) return;
     if (PassagePilot.target) PassagePilot.stop();
@@ -24805,7 +24853,7 @@ const FogVoyage = {
     if (pilot) PassagePilot.start();
   },
   clearMark() {
-    if (Chart.target?.kind!=='sounding') return;
+    if (!['fog-sounding','crew-regroup'].includes(Chart.target?.id)) return;
     if (PassagePilot.target) PassagePilot.stop();
     if (Freight.current()) Freight.markDestination();
     else {Chart.select(null); Chart.updateRoute();}
@@ -24820,6 +24868,11 @@ const FogVoyage = {
     const t=this.live;
     if (!t || this.busy || !underway || t.rest) return;
     this.addTrack(t.log.player,Weather.absX(),Weather.absZ());
+    if (t.stage==='lead') {
+      FogWater.lead(dt,t,this.range(t.crew));
+      this.addTrack(t.log.follower,t.crew.x,t.crew.z);
+      if (Chart.target?.id==='crew-regroup' && this.range(t.crew)<39) this.clearMark();
+    }
     if (t.stage==='escort') {
       t.atSea+=dt;
       FogWater.escort(dt,t.crew,{x:Weather.absX(),z:Weather.absZ()},t.route);
@@ -24860,6 +24913,35 @@ const FogVoyage = {
   },
   async act(action) {
     let t=this.live;
+    if (action==='follow') {
+      const last=this.book?.last, port=PortOffice.atPort();
+      if (!last || port?.id!=='cape') throw Error('她在灯岬栈桥等你。');
+      const run=FogWater.fishingRuns[last.route], tie=last.tie || this.berth;
+      const first=run.course[0];
+      const crew={x:tie.x,z:tie.z,heading:Math.atan2(first.x-tie.x,first.z-tie.z),speed:0,leg:0,hoveTo:false};
+      t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,seq:0,stage:'lead',
+        route:last.route,rest:false,crew,log:{player:[],follower:[]}};
+      this.recordBoat(t);
+      await Ledger.change(d=>{
+        const book=d.fogVoyage;
+        if (book?.active || book?.last?.route!==t.route || book.fishingNotes?.[t.route] || PortOffice.atPort()?.id!=='cape')
+          throw Error('这趟约定已更新，翻开航簿看看。');
+        book.active=structuredClone(t);
+      });
+      this.trip=t; PortOffice.panel.close();
+      if (PassagePilot.target) PassagePilot.stop();
+      Boat.castOff(courseTo(first).bearing); this.saveAt=0;
+      if (Weather.hour<5.5 || Weather.hour>=20) Weather.jumpHour(7);
+      setSail(); UI.toast('她松开缆绳。「看我的帆，落远了我会等你。」'); return;
+    }
+    if (action==='findfriend') {
+      UI.locateOnChart(this.berth); return;
+    }
+    if (action.startsWith('fishnote-')) {
+      const route=action.slice(9), run=FogWater.fishingRuns[route];
+      if (!run || !this.book?.fishingNotes?.[route]) return;
+      UI.locateOnChart(run.mark); return;
+    }
     if (action==='start') {
       const port=PortOffice.atPort();
       if (!port) throw Error('先回到港口，向阿岚借岸图。');
@@ -24910,11 +24992,28 @@ const FogVoyage = {
       UI.togglePanel('chart',PortOffice.panel.open); Chart.setScale(false,this.goalForMap()); return;
     }
     if (action==='greet' && !t) {
-      const last=this.book?.last;
+      const last=this.book?.last, visit=this.book?.fishingNotes?.[last?.route];
+      if (visit && this.range(visit.crew)<=55) {UI.toast('她掀开鱼篓。「果然还认得路！一起守会儿鱼？」'); return;}
       if (last && this.range(last.mooring)<=60) UI.toast('「又见面啦！上回你带我走的'+this.routeName(last.route)+'，我还认得。」');
       return;
     }
     if (!t) throw Error('请先接续这趟航程。');
+    if (action==='regroup' && t.stage==='lead' && (t.crew.hoveTo || t.crew.leg===FogWater.fishingRuns[t.route].course.length)) {
+      UI.locateOnChart({...t.crew,kind:'sounding',id:'crew-regroup',R:8,radius:28,name:'等你的赭帆',description:'她收了帆，在这里等你。'}); return;
+    }
+    if (['takebait','fishhere'].includes(action) && t.stage==='lead') {
+      const run=FogWater.fishingRuns[t.route];
+      if (t.crew.leg!==run.course.length || this.range(t.crew)>38) throw Error('靠近她收帆的地方再接饵。');
+      await Ledger.change(d=>{
+        const b=d.fogVoyage;
+        if (b?.active?.id!==t.id || b.active.owner!==Freight.owner || b.fishingNotes?.[t.route]) throw Error('这处钓位已经记下。');
+        b.fishingNotes ??={}; b.fishingNotes[t.route]={crew:{...t.crew}};
+        d.fishMarket.bait[run.bait]+=3; b.active=null;
+      });
+      this.trip=null; this.clearMark();
+      if (action==='fishhere') {toggleFishing(); Fishing.setMethod('float'); Fishing.baitId=run.bait; FishingHUD.update(0);}
+      UI.toast(run.name+'已记上近海图 · 收到'+run.baitName+'三份'); return;
+    }
     if (action==='guide') {this.mark(t); return;}
     if (action==='pilot' && !t.rest && Chart.target?.kind==='sounding') {PassagePilot.start(); return;}
     if (action==='rest') {
@@ -24959,8 +25058,21 @@ const FogVoyage = {
     throw Error('靠近航簿上记下的地方再试。');
   },
   routeName(route) {return route==='inner'?'内湾':'外水道';},
-  goalForMap() {return this.chartLog?.mark || FogWater.look;},
+  goalForMap() {return this.live?.stage==='lead' ? this.live.crew : this.chartLog?.mark || FogWater.look;},
   display(t) {
+    if (t.stage==='lead') {
+      const crew=t.crew, run=FogWater.fishingRuns[t.route], gap=this.range(crew);
+      if (crew.leg===run.course.length && gap<=38)
+        return {title:'「记住这里，'+run.name+'。」',words:'她从饵盒里分出三份'+run.baitName+'。'+
+          (t.route==='inner'?'「贴着礁脚抛，牙鲆爱趴在沙底。」':'「瞧水面的小鱼，挂鱼片能等到青花鲭。」'),
+          actions:[['fishhere','接饵试一竿'],['takebait','记下钓位，改天再钓']]};
+      const bearing=courseTo(crew).bearing, toward=bearingText(bearing);
+      if (crew.hoveTo || crew.leg===run.course.length)
+        return {title:'赭帆收住了 · '+distanceText(gap),words:'她在 '+toward+' 等你。靠近点，两条船就能重新碰头。',
+          actions:[['regroup','在海图找她']]};
+      return {title:'跟上赭帆 · '+distanceText(gap),words:crew.leg===0?'她把缆绳一收，带头离开灯岬。点「望船」认她的帆。':
+        '赭帆在 '+toward+'。'+(t.route==='inner'?'看她怎样绕过塔脚的浅礁。':'她把灯塔留在身后，帆正转向外水。'),actions:[]};
+    }
     if (t.stage==='out') {
       const near=this.sightLine();
       if (!near && this.range(FogWater.look)<70) {
@@ -24993,16 +25105,27 @@ const FogVoyage = {
     if (!card) return;
     const t=this.live, last=this.book?.last;
     const free=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
-    const nearFriend=!this.book?.active && last && this.range(last.mooring)<=55;
-    card.hidden=!free || !(t && !t.rest || nearFriend || S.simT<this.arrivedUntil);
+    const atCape=last && this.range(this.berth)<=this.berth.radius;
+    const invited=atCape && !this.book?.fishingNotes?.[last.route];
+    const note=this.book?.fishingNotes?.[last?.route];
+    const atGround=note && this.range(note.crew)<=55;
+    const nearFriend=!this.book?.active && last && (this.range(last.mooring)<=55 || invited || atGround);
+    card.hidden=!free || (t ? t.rest : !nearFriend && !(S.simT<this.arrivedUntil));
     if (card.hidden) return;
     const glance=byId('fog-glance');
-    glance.hidden=t ? !['meet','escort'].includes(t.stage) : !nearFriend;
+    glance.hidden=t ? !['meet','escort','lead'].includes(t.stage) : !nearFriend;
     const pressed=String(Cam.glanceUntil>0);
     if (glance.getAttribute('aria-pressed')!==pressed) glance.setAttribute('aria-pressed',pressed);
-    const info=t?this.display(t):nearFriend?{title:'老朋友朝你招手',words:'她又来这段水道收网了。',actions:[['greet','打个招呼']]}:
-      {title:'平安回灯岬',words:'航簿已记下两条船回家的航迹。',actions:[['map','看这趟航迹']]};
-    if (t && !t.rest && !info.actions.length) {
+    let info;
+    if (t) info=this.display(t);
+    else if (invited) info={title:'赭帆船主在理钓线',words:'「'+FogWater.fishingRuns[last.route].invitation+'」',
+      actions:[['follow',this.departureLabel],['map','看上趟航迹']]};
+    else if (atGround) info={title:'赭帆也在守鱼',words:'她把鱼篓挪到船舷，给你留出抛竿的位置。',actions:[['greet','打个招呼']]};
+    else if (nearFriend) info={title:'老朋友朝你招手',
+      words:note?'她又来这段水道收网了。':'「我收完网就回灯岬。来栈桥找我，带你认个钓位。」',
+      actions:note?[['greet','打个招呼']]:[['findfriend','海图上找灯岬']]};
+    else info={title:'平安回灯岬',words:'航簿已记下两条船回家的航迹。',actions:[['map','看这趟航迹']]};
+    if (t && !t.rest && t.stage!=='lead' && !info.actions.length) {
       if (Chart.target?.kind!=='sounding') info.actions.push(['guide','标往航程']);
       else if (!PassagePilot.target && !this.holding) info.actions.push(['pilot','循标航行']);
     }
@@ -25019,10 +25142,15 @@ const FogVoyage = {
     const section=document.createElement('article');
     section.className='fog-office';
     const title=document.createElement('strong'), words=document.createElement('p');
-    title.textContent='雾里回灯岬';
-    words.textContent=t?(t.stage==='out'?'阿岚借你的岸图，夹在航簿里。':t.stage==='meet'?'岩外的船主还在收网。':'她跟你走了'+this.routeName(t.route)+'，两条帆船要一起靠港。'):
-      last?'上次走'+this.routeName(last.route)+'回家。她还会在那里收网。':'「月门岩外有条渔船。替我去看看她，傍晚认得回来的路吗？」——阿岚';
+    title.textContent=t?.stage==='lead'?'赭帆带路':last && !t && !this.book.fishingNotes?.[last.route]?'赭帆船主的回礼':'雾里回灯岬';
+    words.textContent=t?(t.stage==='lead'?'船主正带你去'+FogWater.fishingRuns[t.route].name+'。落远了她会收帆等你。':t.stage==='out'?'阿岚借你的岸图，夹在航簿里。':t.stage==='meet'?'岩外的船主还在收网。':'她跟你走了'+this.routeName(t.route)+'，两条帆船要一起靠港。'):
+      last && !this.book.fishingNotes?.[last.route]?'「'+FogWater.fishingRuns[last.route].invitation+'」她在灯岬栈桥等你。':last?'上次走'+this.routeName(last.route)+'回家。她还会在那里收网。':'「月门岩外有条渔船。替我去看看她，傍晚认得回来的路吗？」——阿岚';
     const choices=document.createElement('div');
+    if (!t && last && !this.book.fishingNotes?.[last.route])
+      choices.append(port?.id==='cape'?this.button('follow',this.departureLabel):this.button('findfriend','海图上找灯岬'));
+    for (const key of Object.keys(this.book?.fishingNotes || {})) {
+      const run=FogWater.fishingRuns[key]; if (run) choices.append(this.button('fishnote-'+key,'标往'+run.name));
+    }
     if (t || port) choices.append(t?this.button('resume',this.live?t.rest?'再去赴约':'回到航程':'回到记录的船位'):this.button('start',last?'再走一趟':'带上岸图'));
     if (this.live && !this.live.rest) choices.append(this.button('rest','暂收航簿'));
     if (this.chartLog?.mark) choices.append(this.button('map','翻看返航图'));
