@@ -18,11 +18,11 @@ async function castOff(page, ship='sloop') {
   assert.deepEqual(await page.evaluate(()=>[Boat.ship.id, underway, Boat.autoTrim]), [ship,true,true]);
 }
 
-async function coast(page, seconds) {
-  return page.evaluate(seconds=>{
-    const heading=Boat.heading, x=Weather.absX(), z=Weather.absZ(), dt=1/60;
+async function coast(page, seconds, hz=60) {
+  return page.evaluate(({seconds,hz})=>{
+    const heading=Boat.heading, x=Weather.absX(), z=Weather.absZ(), dt=1/hz;
     let maxTurn=0, minSpeed=Infinity, wet=0, grounded=false;
-    for (let i=0;i<seconds*60;i++) {
+    for (let i=0;i<seconds*hz;i++) {
       GAME.step(dt,0);
       maxTurn=Math.max(maxTurn,Math.abs(angWrap(Boat.heading-heading)));
       minSpeed=Math.min(minSpeed,Boat.u);
@@ -31,9 +31,9 @@ async function coast(page, seconds) {
     }
     return {metres:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z),
       heading,turn:angWrap(Boat.heading-heading),maxTurn,minKnots:minSpeed*1.944,
-      knots:Boat.u*1.944,wetFraction:wet/(seconds*60),grounded,rudder:Boat.rudder,
+      knots:Boat.u*1.944,wetFraction:wet/(seconds*hz),grounded,rudder:Boat.rudder,
       hasHold:PassagePilot.departureHeading!==null,trim:Boat.autoTrim};
-  },seconds);
+  },{seconds,hz});
 }
 
 async function checkTakeover(page,touch) {
@@ -76,6 +76,14 @@ async function main() {
       assert.ok(r.hasHold && r.trim && !r.grounded && r.wetFraction>.98, 'normal sailing '+ship);
       assert.ok(r.metres>135 && r.minKnots>1 && r.knots>2, 'continues making way '+ship);
       assert.ok(r.maxTurn<.25, 'keeps the starting reach '+ship);
+    }
+    for (const scene of ['01','07']) {
+      await page.goto(url+'&scene='+scene);
+      const r=await coast(page,600,30);
+      assert.ok(r.hasHold && !r.grounded && r.metres>900 && r.minKnots>1,scene+' '+JSON.stringify(r));
+      await page.keyboard.press('a');
+      assert.equal(await page.evaluate(()=>PassagePilot.departureHeading),null,scene+' helm takeover');
+      console.log(scene,Math.round(r.metres)+' m clear in ten minutes');
     }
     await checkTakeover(page,false);
     await page.locator('#deck-tools-toggle').click();

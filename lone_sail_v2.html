@@ -18016,13 +18016,13 @@ const QS = new URLSearchParams(location.search);
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };
 const voyages = [
-  { id:'01', title:'灯岬 · 晴朗', ...capeCourse, orbit:32, minFrameAspect:1.65, weather:'晴朗' },
+  { id:'01', title:'灯岬 · 晴朗', ...capeCourse, course:20, orbit:-42, minFrameAspect:1.65, weather:'晴朗' },
   { id:'02', title:'灯岬 · 无风', ...capeCourse, weather:'无风', speed:.55 },
   { id:'03', title:'灯岬 · 阴天', ...capeCourse, course:119, orbit:60, minFrameAspect:1.65, weather:'阴天' },
   { id:'04', title:'灯岬 · 暴雨', ...capeCourse, orbit:37, minFrameAspect:1.65, weather:'暴雨', area:.40 },
   { id:'05', title:'灯岬 · 浓雾', ...capeCourse, weather:'浓雾', speed:1.1 },
   { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:99, dz:114, ship:'junk', weather:'晴朗', hour:17.96, course:127, orbit:32, distance:11, pitch:.05, frameX:.40, frameY:.21, minFrameAspect:16/9 },
-  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:116, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
+  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:39, orbit:40, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
   { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:171, dz:-57, weather:'晨间薄雾', hour:6.41, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:116, view:2, orbit:-9, minFrameAspect:1.52 },
   { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-5730, dz:-4170, ship:'junk', hour:16.25, course:17, orbit:-27, pitch:-.008, distance:13, frameX:-.30, frameY:.03, minFrameAspect:1.15 },
@@ -20980,18 +20980,18 @@ const PassagePilot = {
     if(this.target) this.helm.textContent=(this.waiting?'候风 ':'远航 ')+this.effectiveRate+'× · 接管';
     return available;
   },
-  start() {
-    // Already under way to a mark, as when the port office offers the pilot again:
-    // the trim and camera saved at the first departure stay as they were, and an
-    // open chart stays open. Another mark is taken up in place.
+  start(p=Chart.pilotage()) {
     if (this.target) {
-      if (Chart.target && Chart.target!==this.target) {
-        this.target=Chart.target; this.ship=Boat.ship; this.nextFix=this.nextTack=0; this.effectiveRate=this.rate;
-        UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
-      }
-      this.sync(); return;
+      if (this.target===Chart.target) return;
+      // The escort advances its chart mark while this same watch is at the helm.
+      // Keep the original camera and trim until the player actually takes over.
+      if (!Chart.target || Boat.ship!==this.ship) {this.stop();return;}
+      this.target=Chart.target;
+      this.nextFix=this.nextTack=0; this.approachWatch=null;
+      this.entered=p.nav.inside; this.waiting=p.mode==='calm';
+      if (!this.sync(p)) this.stop('前方没有安全航段，请手动掌舵');
+      return;
     }
-    const p=Chart.pilotage();
     if(!Chart.target || !this.sync(p)){
       UI.toast(p.mode==='arrived'?'已抵达航标附近':p.mode==='calm'?'风力不足，等待来风':'当前没有安全航段');
       return;
@@ -29019,13 +29019,17 @@ const PortOffice = {
     } catch (err) {this.status.dataset.error='true'; this.status.textContent=err.message;}
     finally {this.busy=false; this.refresh();}
   },
-  mark(port) {
+  mark(port, depart=false) {
     Chart.select(port);
     const pilot=Chart.pilotage();
     Chart.updateRoute(pilot);
-    PassagePilot.sync(pilot);
     delete this.status.dataset.error;
-    this.status.textContent='已在罗盘标出'+port.name;
+    if (depart && ['direct','tack'].includes(pilot.mode)) {
+      this.panel.close(); PassagePilot.start(pilot);
+    } else {
+      PassagePilot.sync(pilot);
+      this.status.textContent=depart?'当前风况或水深不适合自动引航，请手动掌舵。':'已在罗盘标出'+port.name;
+    }
   },
   freight(port) {
     const root=this.content, ledger=Ledger.state.freight;
@@ -29086,13 +29090,7 @@ const PortOffice = {
           button('resume','接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40));
       }
       if (live && port===from) {
-        entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>{
-          this.mark(dest);
-          if (!['direct','tack'].includes(Chart.pilotage().mode)) {
-            this.status.textContent='当前风况或水深不适合自动引航，请手动掌舵。'; return;
-          }
-          this.panel.close(); PassagePilot.start();
-        }));
+        entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>this.mark(dest,true)));
       } else entry('pin','收货泊位',dest.description,button('mark-receiver','标往收货港',()=>this.mark(dest)));
       const merchant=cargo.kind==='trade';
       const cancel=button('cancel',merchant?'放弃货物':'撤单',()=>{
@@ -29812,12 +29810,13 @@ const FogVoyage = {
     if (!t || t.rest || t.stage==='lead') return;
     const goal=this.goal(t);
     if (!goal) return;
-    if (PassagePilot.target) PassagePilot.stop();
+    if (!pilot && PassagePilot.target) PassagePilot.stop();
     const point={...goal,kind:'sounding',id:'fog-sounding',R:8,radius:t.stage==='out'?4:t.stage==='escort'?22:23,
       name:goal.name || (t.stage==='out'?'看岩处':t.stage==='meet'?'收网的小舟':'回港水道'),
       description:t.stage==='out'?'沿水面看月门岩的岸影。':t.stage==='meet'?'船主在这里收网。':'将同行船带过这一段水道。'};
-    Chart.select(point); const fix=Chart.pilotage(); Chart.updateRoute(fix); PassagePilot.sync(fix);
-    if (pilot) PassagePilot.start();
+    Chart.select(point); const fix=Chart.pilotage(); Chart.updateRoute(fix);
+    if (pilot) PassagePilot.start(fix);
+    else PassagePilot.sync(fix);
   },
   clearMark() {
     if (!['fog-sounding','crew-regroup'].includes(Chart.target?.id)) return;
