@@ -1232,7 +1232,7 @@ SOFTWARE. -->
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
-        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记与其他操作</summary><p id="chart-note"></p><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
+        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记与其他操作</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
       </section>
     </aside>
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
@@ -19208,6 +19208,9 @@ function chartApproaches(I,nav,x,z) {
     return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
   }).sort((a,b)=>a.range-b.range);
 }
+// An offshore skipper can make southing here before turning across the wind for either quay.
+const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
+  R:8,radius:45,description:'灯岬北侧水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
 // A submerged chart mark has no shoreline or collision surface.
 const templeSite = {
   kind: 'temple', id: 'sunken-temple', name: '沉没神殿',
@@ -19430,6 +19433,11 @@ const Chart = {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
     };
+    byId('southern-approach').onclick=()=>{
+      const next=this.target===southernApproach ? this.approachPort : southernApproach;
+      if (OffshoreMail.live && OffshoreMail.mark===this.target) OffshoreMail.mark=next;
+      this.select(next); this.updateRoute();
+    };
     byId('chart-nearest').onclick = () => { if(this.nearest)this.select(this.nearest); };
     for (const side of ['port','starboard']) {
       byId('tack-' + side).onclick = () => {
@@ -19500,6 +19508,10 @@ const Chart = {
     byId('chart-destination').textContent=I ? I.name : '选择目的地';
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-marginalia').open=false;
+    if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
+    const detour=byId('southern-approach');
+    detour.hidden=!this.approachPort;
+    detour.textContent=I===southernApproach && this.approachPort ? '改标'+this.approachPort.name : '标出南侧转舷处';
     byId('rlyeh-depart').hidden = I?.kind !== 'rlyeh';
     const launch = byId('sea-depart');
     launch.hidden = I?.kind !== 'sea';
@@ -28340,6 +28352,8 @@ const Mailwatch = {
       if (t.lastSeen && f.range>46) buttons.push('recover');
     } else {
       title='带'+crew+'返港'; words=f.canLand?'已到'+f.homeName+'泊位，'+crew+'护着包裹等你靠岸。':crew+'抱着包裹坐在船尾。驶入任一港口的泊位，就能把她送上岸。';
+      if (t.route==='squall' && !f.canLand && f.homeRange<1400 && Chart.target?.kind==='harbour' && Chart.firstTack)
+        words='小满指向灯岬南面：「北边浅。咱们在开水里转过舷，再借横风进港。」海图笔记里能标出她指的水面。';
       labels.map='看返港航路'; buttons.push(f.canLand?'land':'map');
       if (!f.canLand && f.canTow) buttons.push('tow');
       else if (!f.canLand && t.lastSeen && f.range>46) buttons.push('recover');

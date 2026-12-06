@@ -25,6 +25,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
     await page.locator('[data-office=mail]').click();
     await page.locator('[data-mail-office=resume]').click();
     await page.locator('[data-mail-action=map]').click();
+    const notes=page.locator('#chart-marginalia summary'), alternate=page.locator('#southern-approach');
+    await notes.click(); await alternate.click();
+    const turningWater=await page.evaluate(()=>({
+      mark:Chart.target.id,water:Islands.chartDepth(Chart.target.x,Chart.target.z),
+      harbours:HARBOURS.every(p=>Globe.passage(Chart.target.x,Chart.target.z,p.x,p.z)?.length)
+    }));
+    assert.equal(turningWater.mark,'south-roadstead');
+    assert.ok(turningWater.water < -4 && turningWater.harbours);
+    await notes.click(); await page.getByRole('button',{name:'改标灯岬港'}).click();
+    assert.equal(await page.evaluate(()=>Chart.target.id),'cape');
     await page.locator('#passage-start').click();
     const result=await page.evaluate(()=>{
       const initial=courseTo(Chart.target).range;
