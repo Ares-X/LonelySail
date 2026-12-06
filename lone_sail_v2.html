@@ -5160,7 +5160,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27};
-const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,talus:8.0625};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
 const pearlSideLamp = [2.27,6.44,-14.06];
@@ -5251,7 +5251,7 @@ out vec3 vW,vN,vC; flat out float vM; out vec2 vWash; out vec2 vUV;
 uniform vec4 uHullWash[5]; uniform float uWashStation;
 void main(){
   vec3 p=aPos; vec3 n=aNor;
-  vUV=aMat==${coastMaterial.pineNeedles} || aMat==${coastMaterial.mangroveLeaves} || aMat==${coastMaterial.coastalScrub} ? aCol.xy : aPos.xz;
+  vUV=aMat==${coastMaterial.pineNeedles} || aMat==${coastMaterial.mangroveLeaves} || aMat==${coastMaterial.coastalScrub} || aMat==${coastMaterial.hillsideTrees} ? aCol.xy : aPos.xz;
   vWash=vec2(-1.);
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
   if(aMat==${pearlFinish.carved}. || aMat==${pearlFinish.bronze}. || aMat==${pearlFinish.shingle}.) {
@@ -6126,6 +6126,31 @@ void main(){
     alb*=.77+.39*needles+.20*vC.z;
     trans=(1.-smoothstep(.20,.68,density))*(.5+.5*crown)*uPineDawn;
     gloss=4.; specK=.012;
+  } else if(vM==${coastMaterial.hillsideTrees}){
+    // Crown skirts overlap the leader. The notches between boughs are also
+    // present in the reflection. At distance the finest needle detail filters out.
+    float seed=vC.z;
+    float retreat=smoothstep(1350.+90.*seed,1690.+70.*seed,length(uCamPos.xz-vW.xz));
+    if(retreat>.995) discard;
+    float height=vUV.y/(1.-.6*retreat),spread=(vUV.x*2.-1.)/(1.-retreat);
+    float aa=max(fwidth(height),fwidth(spread));
+    vec2 uv=vec2(spread,height)+seed*23.1;
+    float bough=stoneNoise(uv*vec2(3.4,4.7)),twigs=stoneNoise(uv*9.+bough);
+    twigs=mix(twigs,.5,smoothstep(.06,.20,aa));
+    float leader=spread-(seed-.5)*.34*height-.036*sin(8.*height+11.*seed);
+    float branches=sin((height-.14*abs(leader))*(24.+seed*9.)+seed*18.+3.7*bough);
+    float pointed=clamp((1.-height)*1.32,0.,1.)*(.77+.14*branches+.31*(bough-.5));
+    float broadY=(height-.61)*2.48;
+    float broad=sqrt(max(0.,1.-broadY*broadY))*(.82+.08*branches+.39*(bough-.5));
+    float broadleaf=smoothstep(.61,.80,seed);
+    float radius=mix(pointed,broad,broadleaf)*smoothstep(.12,.32,height)+.13*(twigs-.51);
+    float trunk=.036*(1.-height);
+    if(abs(leader)>max(trunk,radius)) discard;
+    float needles=smoothstep(trunk,.13+trunk,radius);
+    float lobe=clamp(.08+.50*height+.14*branches+.62*(bough-.42)+.29*(twigs-.45),0.,1.);
+    vec3 tips=mix(vec3(.045,.074,.056),vec3(.080,.107,.059),broadleaf);
+    alb=mix(vec3(.079,.065,.044),mix(vec3(.009,.023,.019),tips,lobe),needles)*(.85+.23*seed);
+    N=normalize(vN+vec3(0.,.18,0.)); gloss=4.; specK=.003;
   } else if(vM==${coastMaterial.coastalScrub}){
     // A spray widens at its forks; gaps between the terminal twigs remain
     // visible against sky. Distant leaf detail converges on the canopy colour.
@@ -12459,6 +12484,52 @@ function addBankLedge(B,I,r,x,y,z,w,d,h,color){
 }
 // A sector follows the surveyed coastline. Blocks collect beneath exposed
 // rock ribs; sheltered patches farther inland carry crooked stems and crowns.
+// Trees take root in the same surveyed bedrock as the terrain mesh. Depressions
+// and sheltered faces sustain contiguous stands; exposed ridges and scarps
+// divide the forest into drainages. Several depth layers hide their own trunks.
+function addHillsideWoods(B,I,sector,count){
+  const seed=Math.round(I.s[1]*3517),r=mulberry32(seed+sector*79811);
+  const dry=I.landGroup==='red-coast',northern=I.landGroup==='north-reach';
+  const reach=Math.min(1260,I.R*.43),limit=northern?334:dry?183:285;
+  const rows=Math.ceil(reach/48),lanes=6;
+  for(let row=0;row<rows;row++)for(let lane=0;lane<lanes;lane++){
+    const a=TAU*(sector+(lane+r())/lanes)/count,dx=Math.cos(a),dz=Math.sin(a);
+    const inset=42+(row+r())*reach/rows;
+    const radius=I.R*islShapeJ(I,a)-inset,x=radius*dx,z=radius*dz;
+    const y=islHeightJ(I,x,z);
+    if(y<3 || y>limit+35)continue;
+    const e=islHeightJ(I,x+36,z),w=islHeightJ(I,x-36,z),n=islHeightJ(I,x,z+36),s=islHeightJ(I,x,z-36);
+    const grade=Math.hypot(e-w,n-s)/72,basin=clamp(((e+w+n+s)*.25-y)/8,-1,1);
+    const green=fbmJ(x*.0063,z*.0054,seed,3);
+    const lee=clamp((w-e)*.009+(n-s)*.004,-.24,.24);
+    const edge=green+.23*basin+lee-(dry?.62:.37)-.52*smooth(.42,.95,grade)
+      -.67*smooth(limit*.64,limit+30,y);
+    if(edge<=0)continue;
+    const full=smooth(0,.39,edge),size=(13+21*r())*(.76+.36*full);
+    const stems=Math.ceil((dry?10:16)*(.42+full)*(.65+size/42));
+    const height=(dry?6.5:northern?15:12)*(.67+.73*r())*(.79+.27*full);
+    const mixed=clamp((northern?.12:dry?.79:.48)+.5*(green-.4),.08,.87);
+    for(let j=0;j<stems;j++){
+      const t=TAU*r(),d=Math.sqrt(r())*size;
+      const tx=x+Math.cos(t)*d,tz=z+Math.sin(t)*d*.83,base=islHeightJ(I,tx,tz)-.50;
+      if(base<1)continue;
+      const h=height*(.67+.77*r())*(1-.24*d/size),az=r()*Math.PI;
+      const broad=r()<mixed,shade=broad?.73+.26*r():.05+.52*r();
+      const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12;
+      const mat=coastMaterial.hillsideTrees;
+      const uv=[[0,0,shade],[1,0,shade],[1,1,shade],[0,1,shade]];
+      for(let k=0;k<2;k++){
+        const cx=Math.cos(az+k*Math.PI/2),cz=Math.sin(az+k*Math.PI/2);
+        const footL=[tx-span*cx,base,tz-span*cz],footR=[tx+span*cx,base,tz+span*cz];
+        const topL=[footL[0]+lean,base+h,footL[2]],topR=[footR[0]+lean,base+h,footR[2]];
+        const left=[-.68*cx,.73,-.68*cz],right=[.68*cx,.73,.68*cz],up=[0,1,0];
+        B.tri(footL,footR,topR,[uv[0],uv[1],uv[2]],mat,[left,right,up]);
+        B.tri(footL,topR,topL,[uv[0],uv[2],uv[3]],mat,[left,up,up]);
+      }
+    }
+  }
+}
+
 function buildMainlandBank(I,sector,count){
   const B=new MeshBuilder(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
   const granite=I.landGroup==='north-reach', arid=I.landGroup==='red-coast';
@@ -12511,6 +12582,7 @@ function buildMainlandBank(I,sector,count){
       }else coastalThicket(B,r,x,y-.18,z,(1.4+2.5*r())*(1+.30*lee),wind,tone+.11);
     }
   }
+  addHillsideWoods(B,I,sector,count);
   return B.build();
 }
 
@@ -12529,13 +12601,16 @@ const mainlandBanks={
   collect(I,lx,lz,eye,vp,out){
     const count=Math.ceil(TAU*I.R/270), width=TAU/count;
     const dx=eye[0]-lx,dz=eye[2]-lz,range=Math.hypot(dx,dz);
-    const half=range>1800?Math.asin(1800/range):Math.PI;
+    const half=range>1970?Math.asin(1970/range):Math.PI;
     const middle=Math.atan2(dz,dx), first=Math.floor((middle-half)/width)-1;
     const slices=Math.min(count,Math.ceil(2*half/width)+4);
     for(let k=0;k<slices;k++){
       const sector=((first+k)%count+count)%count, a=(sector+.5)*width;
       const radius=I.R*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);
-      if(Math.hypot(lx+x-eye[0],lz+z-eye[2])>1780 || !inView(vp,lx+x,lz+z,470,85))continue;
+      const forestReach=Math.min(1260,I.R*.43),middle=radius-.5*forestReach;
+      const nearest=clamp(dx*Math.cos(a)+dz*Math.sin(a),radius-forestReach,radius);
+      if(Math.hypot(dx-nearest*Math.cos(a),dz-nearest*Math.sin(a))>2030 ||
+        !inView(vp,lx+middle*Math.cos(a),lz+middle*Math.sin(a),470+.5*forestReach,Math.min(I.H+32,385)))continue;
       const key=I.id+'/'+sector;
       let bank=this.cache.get(key);
       if(!bank){
