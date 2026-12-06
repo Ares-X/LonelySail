@@ -9816,6 +9816,9 @@ const VS_ISL = PREC + GLSL_ISL + GLSL_ISLAND_RELIEF + `
 invariant gl_Position;
 layout(location=0) in vec2 aPos; // rho, theta
 layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
+layout(location=2) in vec2 aIceParentPos;
+layout(location=3) in vec4 aIceParentSurvey;
+uniform float uIceParentMix;
 uniform mat4 uVP; uniform vec2 uCamXZ;
 uniform vec3 uReliefPatch; // southwest corner and width in island metres
 uniform vec3 uReliefMesh; // cell width, lattice half extent, blend onto parent triangles
@@ -9856,7 +9859,13 @@ void main(){
     }
   }else{
     lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
-    if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
+    if(uIceParentMix>0.){
+      float pa=aIceParentPos.y;
+      vec2 parent=aIceParentPos.x*R*islShape(pa)*vec2(cos(pa),sin(pa));
+      lp=mix(lp,parent,uIceParentMix);
+      h=mix(h,aIceParentSurvey.w,uIceParentMix);
+      vN=mix(aSurvey.xyz,aIceParentSurvey.xyz,uIceParentMix);
+    }else if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
     else {
       h=islHeight(lp); float e=max(R*.004,.6);
       float hx=islHeight(lp+vec2(e,0.)), hz=islHeight(lp+vec2(0.,e));
@@ -15722,12 +15731,12 @@ function* iceShelfSamples(I,seg,pos,front){
   }
   return samples;
 }
-function* islandMeshRows(seg, rings, survey) {
+function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
   for (let i = 1; i <= rings[2]; i++) rho.push(1.18 + 0.4 * i / rings[2]);
-  const pos = [];let front;
+  const pos = [];let front, inlandRows=0, offshoreStart=0;
   if(survey?.iceCap){
     // Keep the steep face on its own rings. A fixed radial grid would draw
     // diagonals between a crown on one ray and the seabed on the next.
@@ -15739,6 +15748,7 @@ function* islandMeshRows(seg, rings, survey) {
       yield;
       for(let j=0;j<seg;j++) pos.push(r,j/seg*TAU);
     }
+    inlandRows=pos.length/(2*seg);
     for(let ring=0;ring<3+crownToFoot.length+3;ring++)for(let j=0;j<seg;j++){
       if(!j)yield;
       const {inset,width}=front[j], crown=inset+width;
@@ -15748,6 +15758,7 @@ function* islandMeshRows(seg, rings, survey) {
       else metres=inset*[.72,.36,0][ring-3-crownToFoot.length];
       pos.push(1-metres/survey.R,j/seg*TAU);
     }
+    offshoreStart=pos.length/(2*seg);
     for(const r of rho.filter(r=>r>1.001)){
       yield;
       for(let j=0;j<seg;j++) pos.push(r,j/seg*TAU);
@@ -15776,7 +15787,28 @@ function* islandMeshRows(seg, rings, survey) {
     }
     attributes.push({loc:1,size:4,data:samples});
   }
-  const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length; return m;
+  const rows=pos.length/(2*seg);
+  if(parent){
+    // Collapse each refined ring onto the corresponding parent ring and
+    // bearing. Both grids have the same winding and cell diagonal, so the
+    // surviving triangles exactly reproduce the old surface, even at the seam.
+    const sourcePos=new Float32Array(pos.length),sourceSurvey=new Float32Array(pos.length*2);
+    for(let r=0;r<rows;r++){
+      yield;
+      let pr=r-inlandRows+parent.inlandRows; // named crown, wall and foot rings
+      if(r<inlandRows) pr=Math.round(r*(parent.inlandRows-1)/(inlandRows-1));
+      if(r>=offshoreStart) pr=parent.offshoreStart+Math.round((r-offshoreStart)*(parent.rows-1-parent.offshoreStart)/(rows-1-offshoreStart));
+      for(let j=0;j<seg;j++){
+        const v=r*seg+j,pv=pr*parent.seg+Math.round(j*parent.seg/seg)%parent.seg;
+        sourcePos[2*v]=parent.pos[2*pv]; sourcePos[2*v+1]=parent.pos[2*pv+1];
+        for(let k=0;k<4;k++) sourceSurvey[4*v+k]=parent.samples[4*pv+k];
+      }
+    }
+    attributes.push({loc:2,size:2,data:sourcePos},{loc:3,size:4,data:sourceSurvey});
+  }
+  const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length;
+  if(retainGrid) m.iceGrid={seg,rows,inlandRows,offshoreStart,pos:attributes[0].data,samples:attributes[1].data};
+  return m;
 }
 
 function finishScenery(steps){
@@ -16269,19 +16301,39 @@ function* buildScrubMesh(I){
   }
   return b.build();
 }
-function polarSceneryMesh(I,lod){
-  const key=I.id+'/ice/'+lod;
-  let entry=nearbyScenery.get(key);
-  if(!entry){
-    const [segments,rings]=(I.glacier?glacierMeshLevels:polarShelfMeshLevels)[lod];
-    entry=requestScenery(key,I.x,I.z,27000+I.R*1.65,islandMeshRows(segments,rings,I));
+function polarSceneryView(I,pixels,frameTime){
+  const key=I.id+'/ice/',levels=I.glacier?glacierMeshLevels:polarShelfMeshLevels;
+  let mesh=I.iceHorizon, ready=3;
+  // Prepare the next level before it is needed. Building from coarse to fine
+  // also gives each streamed grid its exact starting surface after a cold load.
+  const prefetch=pixels>178?0:pixels>28?1:2;
+  let far;
+  for(let level=2;level>=prefetch;level--){
+    let entry=nearbyScenery.get(key+level);
+    if(!entry){
+      const [segments,rings]=levels[level];
+      entry=requestScenery(key+level,I.x,I.z,27000+I.R*1.65,
+        islandMeshRows(segments,rings,I,mesh.iceGrid,level>0));
+    }
+    if(level===2) far=entry;
+    if(!entry.mesh) break;
+    ready=level; mesh=entry.mesh;
   }
-  if(entry.mesh)return entry.mesh;
-  for(const level of [1,2,0]){
-    const ready=nearbyScenery.get(I.id+'/ice/'+level)?.mesh;
-    if(ready)return ready;
-  }
-  return I.iceHorizon;
+  const view=far.view ||= {target:2,goal:3,level:3,mesh:I.iceHorizon,parentMix:0,time:-1};
+  if(view.time===frameTime) return view; // mirror, depth and main share one pose
+  if(pixels>228) view.target=0;
+  else if(pixels<32) view.target=2;
+  else if((view.target===0 && pixels<190) || (view.target===2 && pixels>41)) view.target=1;
+  const goal=Math.max(ready,view.target);
+  // Freeze on the first frame a new target becomes available; a slow build,
+  // background tab or an off-screen interval cannot consume the transition.
+  const step=goal===view.goal?clamp(frameTime-view.time,0,65)/850:0;
+  view.level+=clamp(goal-view.level,-step,step);
+  const level=Math.floor(view.level);
+  view.mesh=level===3?I.iceHorizon:nearbyScenery.get(key+level).mesh;
+  view.parentMix=smooth(0,1,view.level-level);
+  view.time=frameTime; view.goal=goal;
+  return view;
 }
 function collectMainlandBanks(I,lx,lz,eye,vp,out){
   const count=Math.ceil(TAU*I.R/270), width=TAU/count;
@@ -22277,7 +22329,7 @@ const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 for(const I of Islands.worldLand){
   if(I.grove) I.scenery=buildAtollGrove(I);
   // Keep the actual ice front visible while its view-dependent rings stream.
-  if(I.iceCap) I.iceHorizon=buildIslandMesh(24,[4,2,1],I);
+  if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
 }
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
@@ -31088,7 +31140,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    let m=I.iceCap ? polarSceneryMesh(I,lod) : I.surveyMeshes ? I.surveyMeshes[lod] :
+    const ice=I.iceCap && polarSceneryView(I,I.R*mainFocalPixels/Math.max(d-I.R,1),frameTime);
+    setU(P,'uIceParentMix',ice?ice.parentMix:0);
+    let m=ice ? ice.mesh : I.surveyMeshes ? I.surveyMeshes[lod] :
       lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
