@@ -795,6 +795,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 }
 #fog-watch{box-sizing:border-box;pointer-events:auto;width:min(258px,calc(100vw - 32px));padding:9px 12px;color:#f7efdc;background:#122e34ee;border:1px solid #a38c6380;border-left:3px solid #d8b771;border-radius:4px;text-shadow:none;font:13px/1.38 var(--sans,system-ui)}
 #fog-watch[hidden]{display:none}
+.fog-watch-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#fog-glance{display:inline-flex;align-items:center;gap:5px;min-height:34px;flex:none;padding:4px 7px;color:#eed9ae;background:#223d46;border:1px solid #6d8181;border-radius:4px;font:600 12px var(--sans)}
+#fog-glance[hidden]{display:none}#fog-glance .icon{height:16px;width:16px}#fog-glance[aria-pressed=true]{background:#e9d5ac;color:#183039}
+@media(pointer:coarse){#fog-glance{min-width:48px;min-height:44px}}
 #fog-watch-title{font-size:14px;color:#f6e3b5}#fog-watch-words{margin:3px 0 0}
 #fog-watch-actions,.fog-office>div{display:flex;flex-wrap:wrap;gap:5px}
 #fog-watch-actions:not(:empty){margin-top:6px}
@@ -929,7 +933,7 @@ SOFTWARE. -->
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
-    <section id="fog-watch" aria-label="雾里回灯岬" hidden><strong id="fog-watch-title"></strong><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
+    <section id="fog-watch" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="海上取景" hidden>
     <div class="nature-finder-top">
@@ -16550,7 +16554,11 @@ const Storm = {
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
-  helmFollow: 0,
+  helmFollow: 0, glanceUntil:0,
+  glanceAtCompanion() {
+    this.glanceUntil=this.glanceUntil>performance.now()?0:performance.now()+4200;
+    this.first=true; this.update(0);
+  },
   enterPassage() {
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
     this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
@@ -16567,9 +16575,20 @@ const Cam = {
     // On narrow displays open the vertical field to keep both.
     const fishing = Fishing.phase !== 'off';
     const passage = !!PassagePilot.target;
-    const sceneFrame = !TempleView.active && !fishing && !passage;
+    const companion=this.glanceUntil && !fishing && !TempleView.active && !Naturalist.active &&
+      !FogVoyage.live?.rest && FogVoyage.companion;
+    const glancing=companion && performance.now()<this.glanceUntil;
+    if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
+    const sceneFrame = !glancing && !TempleView.active && !fishing && !passage;
     const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
-    if (fishing) {
+    if (glancing) {
+      const x=Globe.dx(companion.x-Waves.originX), z=companion.z-Waves.originZ;
+      const bearing=Math.atan2(x-Boat.x,z-Boat.z);
+      const rail=Boat.ship.beam*.5, h=Boat.ship.depth+1.3;
+      this.pos=[Boat.x+rail*Math.sin(bearing), Math.max(Boat.y,Waves.height(Boat.x,Boat.z))+h, Boat.z+rail*Math.cos(bearing)];
+      this.tgt=[x,Waves.height(x,z)+2.4,z];
+      this.up=[0,1,0]; this.fov=52*radiansPerDegree;
+    } else if (fishing) {
       FishingStation.camera(this, dt);
     } else if (TempleView.active) {
       TempleView.camera(this);
@@ -18068,6 +18087,7 @@ addEventListener('keydown', e => {
   if (k === 'r') UI.toggleTrim();
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') {
+    Cam.glanceUntil=0;
     if (!PassagePilot.target) {
       Cam.frameX = 0; Cam.frameY = 0; Cam.minFrameAspect = 0; Cam.vistaRange = Cam.vistaEye = undefined; Cam.deckEye = null;
     }
@@ -18093,6 +18113,7 @@ addEventListener('keyup', e => {
 let drag = null;
 canvas.addEventListener('pointerdown', e => {
   if (drag || e.button !== 0) return;
+  if (Cam.glanceUntil) {Cam.glanceUntil=0; Cam.first=true;}
   drag = {id:e.pointerId, x:e.clientX, y:e.clientY};
   canvas.setPointerCapture(e.pointerId);
 });
@@ -23250,6 +23271,7 @@ const FogVoyage = {
   },
   init() {
     this.card=byId('fog-watch');
+    byId('fog-glance').onclick=()=>{Cam.glanceAtCompanion(); this.hud();};
     this.card.addEventListener('click',e=>{
       const id=e.target.closest('[data-fog-action]')?.dataset.fogAction;
       if (id) this.run(id);
@@ -23435,6 +23457,10 @@ const FogVoyage = {
     const nearFriend=!this.book?.active && last && this.range(last.mooring)<=55;
     card.hidden=!free || !(t && !t.rest || nearFriend || S.simT<this.arrivedUntil);
     if (card.hidden) return;
+    const glance=byId('fog-glance');
+    glance.hidden=t ? !['meet','escort'].includes(t.stage) : !nearFriend;
+    const pressed=String(Cam.glanceUntil>0);
+    if (glance.getAttribute('aria-pressed')!==pressed) glance.setAttribute('aria-pressed',pressed);
     const info=t?this.display(t):nearFriend?{title:'老朋友朝你招手',words:'她又来这段水道收网了。',actions:[['greet','打个招呼']]}:
       {title:'平安回灯岬',words:'航簿已记下两条船回家的航迹。',actions:[['map','看这趟航迹']]};
     if (t && !t.rest && !info.actions.length && Chart.target?.kind!=='sounding') info.actions.push(['guide','标往航程']);
