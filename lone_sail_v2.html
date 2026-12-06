@@ -12215,10 +12215,11 @@ function addShoreRocks(B,I,color,seed,count) {
     }
   }
 }
+const moonGateSight = {angle:.49, u:14, v:-40};
 function buildStoneArch(I) {
   const B = new MeshBuilder(), r = mulberry32(321);
   const rings = [], shades = [];
-  const yaw = 0.49, co = Math.cos(yaw), si = Math.sin(yaw);
+  const yaw = moonGateSight.angle, co = Math.cos(yaw), si = Math.sin(yaw);
   addShoreRocks(B,I,[.44,.375,.265],901,145);
   // The soffit follows the tidal cut. Sheet bedding gives the outside a broad,
   // sloping roof and undercut lips, independent of the curve inside the vault.
@@ -12251,8 +12252,8 @@ function buildStoneArch(I) {
   shades.forEach(row => row.push(row[0]));
   B.grid(rings, shades, 8.375, false);
   // Broken abutments taper into the shelf on each side of the opening.
-  for (const [cx, cz, rx, rz, h] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
-    [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6]]) {
+  for (const [cx, cz, rx, rz, h, chalk] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
+    [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6],[moonGateSight.u,moonGateSight.v,3.3,3,7.2,true]]) {
     const strata = [], colors = [], faults = Array.from({length:12}, () => .78 + .33*r());
     const shelf = islHeightJ(I, co*cx+si*cz, -si*cx+co*cz);
     for (const [height, radius] of [[-.2,1],[.19,.98],[.35,.86],[.68,.79],[.75,.66],[.93,.51],[1,.12]]) {
@@ -12261,7 +12262,7 @@ function buildStoneArch(I) {
         const a = k/faults.length*TAU, rad = radius*faults[k]*(.97+.06*r());
         const x = cx + rx*rad*Math.cos(a) - Math.sign(cx)*height*2, z = cz + rz*rad*Math.sin(a);
         row.push([co*x+si*z,shelf+h*height+.7*Math.sin(a+.5),-si*x+co*z]);
-        color.push(scale3([.59,.51,.405],.76+.24*r()));
+        color.push(scale3(chalk?[.94,.91,.80]:[.59,.51,.405],.76+.24*r()));
       }
       row.push(row[0]); color.push(color[0]); strata.push(row); colors.push(color);
     }
@@ -16695,6 +16696,101 @@ const HARBOURS = [
   {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
   {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'沿红白灯塔驶入港外泊位，靠近栈桥办理交接。'}
 ].map(port=>({...port, kind:'harbour', R:8, radius:40}));
+// The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
+const FogWater = (() => {
+  const arch = Islands.landmarks.find(site=>site.kind==='arch');
+  const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
+  function onArch(u,v,name) {
+    const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
+    return {x:arch.x+c*u+s*v,z:arch.z-s*u+c*v,name};
+  }
+  const look=onArch(-36,116,'月门岩北望位');
+  const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
+  const meet=point(338,677,'收网的赭帆船');
+  const cape=HARBOURS.find(port=>port.id==='cape');
+  const routes={
+    inner:[point(243,634,'东湾口'),point(188,592,'东岸浅棚'),point(174,540,'贴岸弯'),point(161,489,'出湾角'),cape],
+    outer:[point(412,635,'外海转向处'),point(448,505,'迎涌水道'),point(410,401,'岩外宽水'),point(150,172,'灯岬外水'),cape]
+  };
+  const tracks={};
+  for(const [name,points] of Object.entries(routes)){
+    let from=meet,length=0;
+    tracks[name]=points.map(to=>{
+      const dx=to.x-from.x,dz=to.z-from.z,d=Math.hypot(dx,dz);
+      const leg={from,dx,dz,d,start:length,end:length+d};
+      length+=d;from=to;return leg;
+    });
+  }
+  function distanceAlong(track,point){
+    let best=Infinity,along=0;
+    for(const leg of track){
+      const x=point.x-leg.from.x,z=point.z-leg.from.z;
+      const t=clamp((x*leg.dx+z*leg.dz)/(leg.d*leg.d),0,1);
+      const error=(x-t*leg.dx)**2+(z-t*leg.dz)**2;
+      if(error<best){best=error;along=leg.start+t*leg.d;}
+    }
+    return along;
+  }
+  function position(track,along){
+    const leg=track.find(item=>along<item.end)||track[track.length-1];
+    const t=clamp((along-leg.start)/leg.d,0,1);
+    return {x:leg.from.x+leg.dx*t,z:leg.from.z+leg.dz*t};
+  }
+  function escort(dt,ship,leader,route){
+    const track=tracks[route]; if(!track || dt<=0) return;
+    const along=Number.isFinite(ship.along)?ship.along:distanceAlong(track,ship);
+    const ahead=distanceAlong(track,leader)-along-11;
+    const aim=position(track,along+6), bearing=Math.atan2(aim.x-ship.x,aim.z-ship.z);
+    const turn=angWrap(bearing-ship.heading);
+    ship.heading=angWrap(ship.heading+clamp(turn,-.40*dt,.40*dt));
+    // A laden fishing junk takes time to turn, and makes less headway beam-on to a swell.
+    const beam=Math.abs(Math.sin(ship.heading-Waves.windAng));
+    const shelter=route==='inner' && along<245 ? .46:1;
+    const cruise=clamp(2.15+.035*Weather.cur.wind-.35*Waves.Hs*beam*shelter,1.2,2.65);
+    const targetSpeed=cruise*smooth(.4,14,ahead)*clamp(1-Math.abs(turn)*.35,.35,1);
+    ship.speed=lerp(ship.speed||0,targetSpeed,1-Math.exp(-dt*.65));
+    const next=Math.min(track[track.length-1].end,along+Math.min(Math.max(0,ahead),dt*ship.speed));
+    const at=position(track,next);
+    if(Islands.chartDepth(at.x,at.z)>-2){ship.speed=0;return;}
+    ship.x=at.x;ship.z=at.z;ship.along=next;
+  }
+  const junk=FLEET.find(item=>item.id==='junk');
+  const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};
+  function draw(P,vp,eye,ship,filtered){
+    if(!ship) return;
+    const x=Globe.dx(ship.x-Waves.originX),z=ship.z-Waves.originZ;
+    if(Math.hypot(x-eye[0],z-eye[2])>1100 || !inView(vp,x,z,12,19)) return;
+    const sn=Math.sin(ship.heading),cs=Math.cos(ship.heading),speed=ship.speed||0;
+    const bow=Waves.height(x+4*sn,z+4*cs),stern=Waves.height(x-4*sn,z-4*cs);
+    const star=Waves.height(x+1.4*cs,z-1.4*sn),port=Waves.height(x-1.4*cs,z+1.4*sn);
+    const pitch=clamp(Math.atan2(stern-bow,8),-.31,.31),roll=clamp(Math.atan2(star-port,2.8),-.36,.36);
+    const side=Math.sin(Waves.windAng-ship.heading);
+    const state={ship:junk,model:M4.trs([x,(bow+stern+star+port)*.25-.16,z],ship.heading,pitch,roll),
+      canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
+      billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
+      apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
+    drawVessel(P,vesselMeshes(junk),state,filtered);
+  }
+  function drawChart(c,X,Y,log){
+    if(!log) return;
+    c.save();c.lineWidth=1.8;c.lineJoin='round';c.lineCap='round';
+    for(const [points,ink,dash] of [[log.player,'#21545f',[]],[log.follower,'#a34a21',[3,4]]]){
+      if(!points?.length) continue;
+      c.beginPath();c.strokeStyle=ink;c.setLineDash(dash);
+      points.forEach((p,i)=>i?c.lineTo(X(p.x),Y(p.z)):c.moveTo(X(p.x),Y(p.z)));
+      c.stroke();
+    }
+    if(log.mark){
+      const mark=log.mark,x=X(mark.x),y=Y(mark.z),hd=mark.heading;
+      c.setLineDash([]);c.strokeStyle='#205461';c.fillStyle='#f4d793';
+      c.beginPath();c.moveTo(x,y);c.lineTo(x-11*Math.sin(hd),y-11*Math.cos(hd));c.stroke();
+      c.beginPath();c.arc(x,y,3.2,0,TAU);c.fill();c.stroke();
+    }
+    c.restore();
+  }
+  return {look,landmark,meet,routes,escort,draw,drawChart};
+})();
+
 function chartApproaches(I,nav,x,z) {
   if (I === templeSite || I.kind==='harbour' || I.kind==='sounding') return [nav];
   const centreX=Globe.xNear(I.x,x);
@@ -17287,6 +17383,7 @@ const Chart = {
       }
       c.restore();
     }
+    if(!overview) FogWater.drawChart(c,X,Y,FogVoyage.chartLog);
     const face=this.face.getScreenCTM(),plotBounds=cv.getBoundingClientRect();
     c.save();c.translate(-plotBounds.left,-plotBounds.top);
     c.transform(face.a,face.b,face.c,face.d,face.e,face.f);
@@ -21440,7 +21537,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
       gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
     }
   }
-  const dye=Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
+  const dye=state.canvasDye || Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state);
@@ -21797,6 +21894,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
+  FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
