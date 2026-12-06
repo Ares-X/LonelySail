@@ -5560,7 +5560,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27};
-const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625,coastalBed:8.09375};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
 const pearlSideLamp = [2.27,6.44,-14.06];
@@ -5912,7 +5912,7 @@ const GLSL_ISLAND_RELIEF = `
 uniform sampler2D uIslandReliefMap;
 uniform sampler2D uLastReliefMap;
 uniform vec2 uReliefBlend; // previous UV scale and refinement progress
-uniform vec4 uReliefSurvey; // UV per metre, texel UV, decoded minimum and range in metres
+uniform vec4 uReliefSurvey; // UV per metre, normal sampling distance, decoded minimum and range in metres
 float islandReliefHeight(vec2 lp){
   vec2 encoded=textureLod(uIslandReliefMap,.5+lp*uReliefSurvey.x,0.).rg;
   if(uReliefBlend.y<1.)
@@ -5929,7 +5929,7 @@ float terrainHorizon(vec2 site,float height,vec2 ray,float reach){
   return (elevation-height)/reach;
 }
 vec2 coastalVisibility(vec2 site,float height,vec3 light){
-  float cell=uReliefSurvey.y/uReliefSurvey.x, span=1./uReliefSurvey.x;
+  float cell=uReliefSurvey.y, span=1./uReliefSurvey.x;
   float base=max(height,islandReliefHeight(site))+.16*cell;
   float aperture=0.;
   const vec2 first=vec2(.93,.37);
@@ -6542,18 +6542,26 @@ void main(){
     float bough=stoneNoise(uv*vec2(3.4,4.7)),twigs=stoneNoise(uv*9.+bough);
     twigs=mix(twigs,.5,smoothstep(.06,.20,aa));
     float leader=spread-(seed-.5)*.34*height-.036*sin(8.*height+11.*seed);
-    float branches=sin((height-.14*abs(leader))*(24.+seed*9.)+seed*18.+3.7*bough);
-    float pointed=clamp((1.-height)*1.32,0.,1.)*(.77+.14*branches+.31*(bough-.5));
-    float broadY=(height-.61)*2.48;
-    float broad=sqrt(max(0.,1.-broadY*broadY))*(.82+.08*branches+.39*(bough-.5));
+    float branchPhase=(height-.21*abs(leader))*(29.+seed*11.)+seed*17.+2.4*bough;
+    float branches=sin(branchPhase)*(1.-smoothstep(.55,2.8,fwidth(branchPhase)));
+    float pointed=clamp((1.-height)*1.33,0.,1.)*(.71+.23*branches+.34*(bough-.5));
+    // Overlapping scaffold limbs carry crowns at different heights. Small
+    // gaps below outer branches expose sky, grass, or a tree behind them.
+    vec2 crown=vec2(leader,height);
+    float left=1.-length((crown-vec2(-.33,.57+.09*seed))*vec2(2.04,4.0));
+    float right=1.-length((crown-vec2(.36,.53+.08*bough))*vec2(2.20,4.6));
+    float top=1.-length((crown-vec2(.03,.71))*vec2(1.91,3.65));
+    float broad=max(left,max(right,top))+.48*(bough-.47)+.30*(twigs-.50);
     float broadleaf=smoothstep(.61,.80,seed);
-    float radius=mix(pointed,broad,broadleaf)*smoothstep(.12,.32,height)+.13*(twigs-.51);
+    float radius=mix(pointed,abs(leader)+broad,broadleaf)*smoothstep(.13,.29,height)+.12*(twigs-.51);
     float trunk=.036*(1.-height);
     if(abs(leader)>max(trunk,radius)) discard;
     float needles=smoothstep(trunk,.13+trunk,radius);
-    float lobe=clamp(.08+.50*height+.14*branches+.62*(bough-.42)+.29*(twigs-.45),0.,1.);
-    vec3 tips=mix(vec3(.045,.074,.056),vec3(.080,.107,.059),broadleaf);
-    alb=mix(vec3(.079,.065,.044),mix(vec3(.009,.023,.019),tips,lobe),needles)*(.85+.23*seed);
+    float skylight=.53*height+.29*(1.-min(1.,abs(leader)))+.18*(seed-.5);
+    float litSpray=smoothstep(.27,.75,.51*bough+.49*twigs);
+    float lobe=clamp(.08+.53*skylight+.14*branches+.72*(litSpray-.38),0.,1.);
+    vec3 tips=mix(vec3(.052,.078,.053),vec3(.088,.107,.053),broadleaf);
+    alb=mix(vec3(.064,.051,.036),mix(vec3(.007,.019,.012),tips,lobe),needles)*(.78+.27*seed);
     N=normalize(vN+vec3(0.,.18,0.)); gloss=4.; specK=.003;
   } else if(vM==${coastMaterial.coastalScrub}){
     // A spray widens at its forks; gaps between the terminal twigs remain
@@ -6576,14 +6584,22 @@ void main(){
     N=normalize(vec3(0.,.44,0.)+.90*vN); trans=.09*top; gloss=4.; specK=.008;
   } else if(vM==${coastMaterial.mangroveLeaves}){
     vec2 p=vUV*2.-1.,uv=p+vC.z*21.72;
-    float branch=stoneNoise(uv*3.45),sprays=stoneNoise(uv*8.2+branch);
-    float outline=1.-dot(p,p)+.60*(branch-.50)+.44*(sprays-.52);
-    if(outline<.11 || (outline<.34 && sprays<.26)) discard;
-    N=normalize(vec3(0.,1.10,0.)+.60*vN);
-    float facing=smoothstep(-.78,.90,p.y+.58*(branch-.50));
-    float crown=facing*(.42+.58*sprays);
-    alb=mix(vec3(.026,.064,.033),vec3(.142,.229,.070),crown)*(.84+.25*vC.z);
-    trans=.13*facing*(1.-smoothstep(.12,.52,outline)); gloss=9.; specK=.027;
+    float bough=stoneNoise(uv*3.45),sprays=stoneNoise(uv*8.2+bough);
+    float footprint=max(fwidth(p.x),fwidth(p.y));
+    sprays=mix(sprays,.5,smoothstep(.045,.16,footprint));
+    // Large opposite leaf sprays have open notches and a dense, shaded interior.
+    vec2 left=(p-vec2(-.42,.16-.22*vC.z))*vec2(1.79,1.39);
+    vec2 right=(p-vec2(.35,.20*vC.z))*vec2(1.57,1.21);
+    float outline=1.-min(dot(left,left),dot(right,right))+.85*(bough-.51)+.64*(sprays-.5);
+    if(outline<.09 || outline<.58 && sprays+.20*bough<.37)discard;
+    float sunlit=smoothstep(-.89,.82,p.y+.78*(bough-.49))*(.38+.55*sprays);
+    float leaflets=stoneNoise(uv*vec2(22.,27.)+vec2(1.3*bough,.75*sprays));
+    sunlit+=.18*(leaflets-.50)*(1.-smoothstep(.025,.085,footprint));
+    vec3 shade=mix(vec3(.011,.029,.024),vec3(.024,.039,.019),vC.z);
+    vec3 tips=mix(vec3(.077,.130,.058),vec3(.134,.161,.066),vC.z);
+    alb=mix(shade,tips,sunlit)*(.78+.34*bough);
+    N=normalize(vec3(0.,.47,0.)+.83*vN);
+    trans=.075*sunlit*(1.-smoothstep(.18,.65,outline)); gloss=5.; specK=.010;
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
@@ -6598,6 +6614,16 @@ void main(){
     }
     float relief=.17*erosion+.09*chip;
     if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,alb);
+    if(vM==${coastMaterial.coastalBed}){
+      // Resistant beds split along an inclined bedding plane. Tarnish and
+      // isolated flaked surfaces remain legible past the fine grains.
+      float block=stoneNoise(vUV*.089+.54*erosion);
+      float bed=.37*vW.y+dot(vUV,vec2(.087,-.053))+.63*block;
+      float rim=abs(fract(bed)-.46);
+      float joint=(1.-smoothstep(.018,.105+fwidth(bed),rim))*smoothstep(.31,.68,block);
+      alb*=mix(vec3(.44,.45,.42),vec3(.92,.79,.61),smoothstep(.21,.76,.52*block+.32*chip+.16*erosion))*(1.-.36*joint);
+      relief=.17*block+.061*chip-.065*joint;
+    }
     if(vM==${coastMaterial.talus}){
       // Rough joints run through detached blocks on the same bedding plane.
       // The sunlit fracture shows lighter grains inside the darker rind.
@@ -6694,6 +6720,12 @@ void main(){
     col+=uFlash*(alb*flashIrradiance(N,strike)+vec3(.54,.66,.86)*rim);
   }
   float d=length(uCamPos-vW);
+  if(vM==${coastMaterial.mangroveLeaves}){
+    // Land and treetops share the same daylight or moonlit horizon in both views.
+    vec3 horizonRay=normalize(vec3(-V.x,.015+.5*max(-V.y,0.),-V.z));
+    vec3 air=skyRadianceAt(skyProbeUV(horizonRay),1.3);
+    col=mix(col,.97*air,1.-exp(-d*(.00012+.8*uFogDen)));
+  }
   col=mix(col,uFogCol,1.-exp(-d*uFogDen));
   o=vec4(col,1.);
 }`;
@@ -7656,22 +7688,9 @@ float islHeight(vec2 lp){
     float gullies=.5+.5*sin(th*5.+uIslS.y);
     float terrace=.16*smoothstep(0.,.09,e)+.84*smoothstep(.06+.14*gullies,.28+.32*gullies,e);
     f=terrace*(.5+.5*e)*(.64+.36*rid)*(1.+.48*(p.x*cos(uIslS.w)+p.y*sin(uIslS.w)));
-  } else if(uIslType<2.5){
-    f=smoothstep(0.,.5,e)*(.85+.15*rid);
   } else {
-    f=.105*pow(e,1.6)*(.42+.58*rid);
-    for(int k=0;k<3;k++){ float fk=float(k)+1.;
-      vec2 c=vec2(.4*sin(uIslS.x*fk*1.7),.4*cos(uIslS.y*fk*2.3));
-      float hk=.55+.45*fract(uIslS.z*fk*.37);
-      // Offset angular faces and fracture lines give each stack its own profile.
-      vec2 q=p-c;
-      q.x+=.35*q.y+.13*length(q)*cos(fk*2.);
-      float d=max(abs(q.x)*.81+q.y*.19,abs(q.y)*1.2-q.x*.18);
-      d=max(d,abs(q.x*.73-q.y*.70)*1.07);
-      d+=.21*max(0.,.06-abs(.61*q.x+.80*q.y))*smoothstep(.035,.13,d);
-      float block=clamp(1.-d/(.213+.022*cos(fk)),0.,1.);
-      float stack=block*(.77+.23*block)+.037*smoothstep(.31,.40,block)*(1.-smoothstep(.5,.69,block));
-      f+=hk*stack*(.88+.12*rid)*smoothstep(0.,.12,e); }
+    // Volcanic stacks use their surveyed vertex heights.
+    f=smoothstep(0.,.5,e)*(.85+.15*rid);
   }
   float h=f*H-.3;
   if(uPineCoast>.5){
@@ -7704,17 +7723,35 @@ layout(location=0) in vec2 aPos; // rho, theta
 layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
 uniform mat4 uVP; uniform vec2 uCamXZ;
 uniform vec3 uReliefPatch; // southwest corner and width in island metres
+uniform vec3 uReliefMesh; // cell width, lattice half extent, blend onto parent triangles
 out vec3 vW, vN; out vec2 vLP; out float vH;
+vec4 surveyedVertex(vec2 lp,float delta){
+  float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
+  float dz=islandReliefHeight(lp-vec2(0.,delta))-islandReliefHeight(lp+vec2(0.,delta));
+  return vec4(normalize(vec3(dx,2.*delta,dz)),islandReliefHeight(lp));
+}
 void main(){
   float R=uIsl.z; float th=aPos.y;
-  vec2 lp; float h=aSurvey.w;
+  vec2 lp; float h=aSurvey.w, parentDrop=0.;
   if(uReliefSurvey.x>0.){
     lp=uReliefPatch.xy+uReliefPatch.z*aPos;
-    h=islandReliefHeight(lp);
-    float delta=uReliefSurvey.y/uReliefSurvey.x;
-    float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
-    float dz=islandReliefHeight(lp-vec2(0.,delta))-islandReliefHeight(lp+vec2(0.,delta));
-    vN=normalize(vec3(dx,2.*delta,dz));
+    vec4 vertex=surveyedVertex(lp,uReliefSurvey.y);
+    if(uReliefMesh.z>0.){
+      // A new edge vertex starts on its parent edge. A new cell centre
+      // starts on the parent's diagonal, including its interpolated normal.
+      vec2 node=round((lp+uReliefMesh.y)/uReliefMesh.x);
+      vec2 offset=mod(node,2.);
+      if(offset.x+offset.y>0.){
+        vec2 parent=floor(node*.5);
+        if(offset.x*offset.y>.5 && mod(parent.x+parent.y,2.)>.5)offset.y=-offset.y;
+        offset*=uReliefMesh.x;
+        parentDrop=dot(offset,offset)*uReliefMesh.z;
+        vec4 a=surveyedVertex(lp-offset,uReliefSurvey.y);
+        vec4 b=surveyedVertex(lp+offset,uReliefSurvey.y);
+        vertex=mix(vertex,.5*(a+b),uReliefMesh.z);
+      }
+    }
+    vN=vertex.xyz; h=vertex.w;
   }else{
     lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
     if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
@@ -7726,11 +7763,11 @@ void main(){
   }
   vec3 w=vec3(uIsl.x+lp.x,h,uIsl.y+lp.y);
   vW=w; vLP=lp; vH=h;
-  vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
+  vec2 rel=w.xz-uCamXZ; w.y-=(dot(rel,rel)+parentDrop)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay;
 uniform vec3 uBedrock; uniform vec4 uIslS;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 uniform highp sampler2DArray uCoastSurface;
@@ -7806,7 +7843,7 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   // Soil collects below a break of slope. Keep exposed granite concentrated
   // on ridges and faces while the mainland valleys carry grass and woodland.
   float inland=smoothstep(500.,1800.,uIsl.z);
-  float surveyReach=max(scale*2.,2.2*uReliefSurvey.y/uReliefSurvey.x);
+  float surveyReach=max(scale*2.,2.2*uReliefSurvey.y);
   float neighbourhood=(islandReliefHeight(vLP+vec2(surveyReach,0.))
                      +islandReliefHeight(vLP-vec2(surveyReach,0.))
                      +islandReliefHeight(vLP+vec2(0.,surveyReach))
@@ -7865,11 +7902,63 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
   float gravel=smoothstep(.19,.47,grade+.25*fold+.12*mass);
   vec3 strand=mix(sand*(.60+.57*turf.g),ledge*(.61+.28*fold),gravel);
+  if(uIsl.z>1250.){
+    float fan=smoothstep(.28,.76,drainage+.41*(mass-.48)+.44*(fold-.5));
+    float shingle=smoothstep(.23,.68,.64*fan+.28*grade+.41*fracture);
+    vec3 pebbles=mix(ledge*.74,sand*(.24+.97*turf.g),.38);
+    strand=mix(strand,pebbles,.79*shingle);
+    wrackLine=smoothstep(.55+1.65*fan,2.0+4.4*fan,vH+1.08*(fold-.5));
+  }
   alb=mix(strand,mix(soil,ledge,bare),wrackLine);
   veg=(1.-bare)*wrackLine;
   vec3 grain=mix(vec3(turfSlope.x,0.,-turfSlope.y)*.48,stoneRelief*.90,bare);
   grain.xz=transpose(spin)*grain.xz;
   normal=normalize(normal+(grain-normal*dot(normal,grain))*wrackLine);
+}
+// Saturated flats give way to partially drained sand and dry wind deposits.
+// Tiny ripples turn with the beach normal and average away at grazing angles.
+void cayStrand(inout vec3 alb,inout vec3 N,out float veg,out float beach){
+  vec2 wind=vec2(cos(uIslS.y),sin(uIslS.y));
+  vec2 p=vec2(dot(vLP,wind),dot(vLP,vec2(-wind.y,wind.x)));
+  float drift=fbm3(p*vec2(.030,.067)+uIslS.zw);
+  float shoal=vnoise(p*.061+2.1*drift);
+  float waterTable=.13+uBreakerReach*.38+.49*(drift-.5)+.15*(shoal-.5);
+  float exposed=vH-waterTable;
+  float dry=smoothstep(-.07,.70,exposed);
+  float seep=1.-smoothstep(-.53,.03,exposed);
+  float shells=vnoise(p*vec2(.48,.83)+1.72*shoal);
+  float pixel=max(length(dFdx(p)),length(dFdy(p)));
+  shells=mix(shells,.5,smoothstep(.38,1.75,pixel));
+  vec3 drySand=mix(vec3(.355,.298,.180),vec3(.70,.616,.416),.22+.57*drift+.19*shells);
+  vec3 wetSand=mix(vec3(.084,.109,.100),vec3(.37,.311,.226),.16+.49*drift+.30*shells);
+  float sorted=fbm3(p*vec2(.21,.59)+vec2(.8*shoal,2.7*drift));
+  alb=mix(wetSand,drySand,dry)*(.62+.43*sorted+.32*shells);
+  // Salt spray deposits broken, narrow wrack at the upper wash line.
+  float berm=exposed-.45-.24*shoal-.11*shells;
+  float deposit=(1.-smoothstep(.022,.19+fwidth(berm),abs(berm)))*
+                smoothstep(.45,.66,drift+.32*(shells-.48));
+  float kelp=vnoise(p*vec2(.82,2.7)+vec2(1.2*shells,1.7*shoal));
+  deposit*=mix(.28,smoothstep(.34,.69,kelp),1.-smoothstep(.22,1.1,pixel));
+  alb=mix(alb,vec3(.121,.103,.060),deposit*.75);
+  // Sand held by pioneer plants is greyer, with bare blowouts between mats.
+  float swale=sin(.059*p.y+.021*p.x+uIslS.x+.96*sin(.033*p.x+uIslS.z));
+  float runners=.27*swale+.60*drift+.29*shoal+.12*sorted;
+  veg=smoothstep(.73,1.45,vH+.50*(shoal-.35))*smoothstep(.23,.62,runners);
+  vec3 thatch=mix(vec3(.053,.078,.034),vec3(.184,.172,.085),.41*drift+.59*shells);
+  if(uSurfaceReady){
+    vec2 uv=p*vec2(.081,.13)+vec2(1.4*shoal,.73*drift);
+    vec3 leaves=texture(uCoastSurface,vec3(uv,2.)).rgb;
+    thatch*=.39+1.44*dot(leaves,vec3(.21,.72,.07));
+  }
+  alb=mix(alb,thatch,veg*.98);
+  float advance=length(vLP+wind*(.44*uIsl.z))+.27*p.y;
+  float phase=advance*2.5+2.4*vnoise(p*.26)+1.1*shoal;
+  float resolved=1.-smoothstep(.14,.49,fwidth(phase));
+  float ripple=sin(6.2831853*phase)*resolved*(.26+.74*shoal)*(1.-.65*veg);
+  vec2 uphill=(vLP+wind*(.44*uIsl.z))/max(1.,length(vLP+wind*(.44*uIsl.z)));
+  N=normalize(N+.10*ripple*vec3(uphill.x,0.,uphill.y));
+  alb*=1.+.053*ripple-.12*seep;
+  beach=mix(.12,.95,dry);
 }
 vec3 basaltFace(vec2 uv){
   vec2 q=uv*vec2(.34,.09);
@@ -7917,9 +8006,14 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float glaze=smoothstep(.57,.77,.73*sideNoise+.27*granules+.18*sin(face.x*.025-h*.013));
   ice+=vec3(.064,.087,.097)*glaze;
   ice*=1.-bay*(.36+.21*plates);
+  // Fractures close through individual layers. Frost catches one lip in
+  // patches instead of drawing two unbroken outlines from the crest to the toe.
+  float seamEnd=smoothstep(.22,.64,fbm3(vec2(floor(axis)+.37,h*.044))+.19*streak);
+  joint*=seamEnd;
   ice=mix(ice,vec3(.032,.135,.18),.22*blueBand+.55*joint*smoothstep(.24,.60,plates+.21*sideNoise));
-  float jointLip=(1.-smoothstep(.085,.19+aa,jointDist))*(1.-joint)*(1.-smoothstep(.12,.47,aa));
-  ice+=vec3(.055,.069,.063)*jointLip*(.25+.5*plates);
+  float signedJoint=fract(axis)-.5;
+  float jointLip=smoothstep(-.18,-.083,signedJoint)*(1.-smoothstep(-.075,-.018,signedJoint));
+  ice+=vec3(.048,.061,.064)*jointLip*seamEnd*(.18+.52*plates)*(1.-smoothstep(.12,.47,aa));
   ice*=.74+.26*smoothstep(-1.,13.,h+.9*granules);
   // Snow fills windward grooves. Cross-flow crevasses and the twin ribbons of
   // rock flour follow the surface from the accumulation basin to the ice front.
@@ -7929,15 +8023,21 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float grit=fbm3(ground*.045+vec2(7.,sideNoise));
   float drift=sin(flow*.018+.48*sin(ground.y*.011))*.5+.5;
   vec3 firn=mix(vec3(.48,.61,.68),vec3(.84,.90,.91),.22+.45*grit+.28*drift);
-  float close=1.-smoothstep(36.,175.,length(vW-uCamPos));
+  float faceChips=0.;
+  float close=1.-smoothstep(36.,210.,length(vW-uCamPos));
   if(close>.001){
-    vec2 chipUV=mix(face,ground,top)*vec2(.63,1.12);
+    // Keep the two projections in their own coordinates. Blending metres
+    // between a curving wall and its roof stretches chips across adjacent pixels.
+    vec2 chipUV=face*vec2(.41,.54);
     float brash=fbm3(chipUV+vec2(.38*granules,.80*grit));
-    float grain=fbm3(4.3*chipUV)*.42+brash*.58;
-    ice*=1.+close*(grain-.45)*.73;
-    float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,brash);
+    float grain=fbm3(2.1*chipUV)*.33+brash*.67;
+    float skin=smoothstep(.22,.68,plates)*smoothstep(3.,15.,h);
+    faceChips=close*.15*(1.-top)*skin*brash;
+    ice*=1.+close*(grain-.45)*.69;
+    float snowGrain=fbm3(ground*.71+vec2(.38*granules,.80*grit));
+    float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,snowGrain);
     firn=mix(firn,mix(ice,vec3(.32,.47,.50),grain),apron*.69*close);
-    firn*=1.+close*(grain-.45)*.34;
+    firn*=1.+close*(snowGrain-.45)*.34;
   }
   float trail=min(abs(flow-184.-22.*sin(ground.y*.0029)),abs(flow+312.+29.*sin(ground.y*.0043)));
   float moraine=(1.-smoothstep(5.,27.+13.*grit,trail))*(.39+.45*grit);
@@ -7952,7 +8052,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   firn=mix(firn,mix(vec3(.076,.096,.11),vec3(.22,.25,.26),grit),exposed*(.38+.58*rockEdge));
   vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
   N=normalize(mix(N,faceforward(facet,-N,facet),.55*(1.-top)));
-  float relief=(1.-top)*(1.45*plates-.73*joint-.24*blueBand)+top*(.38*grit-.76*rift);
+  float relief=faceChips+(1.-top)*(1.45*plates-.71*joint-.24*blueBand)+top*(.38*grit-.76*rift);
   vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
   float det=dot(dx,tx);
   N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det)));
@@ -7966,27 +8066,33 @@ void main(){
   float n1=vnoise(vLP*.09), n2=vnoise(vLP*.6+3.), n3=vnoise(vLP*.02+7.);
   vec3 rock=mix(vec3(.11,.105,.1),vec3(.24,.2,.17),uWarm)*(.7+.5*n1)*(.85+.3*n2);
   if(uIslType>2.5) {
-    // The same fracture crosses several metres of height before it breaks.
-    // Project along the strike of the wall (XZ projection alone would wrap
-    // horizontal contour rings around the steep spires).
-    vec2 wall=abs(N.x)>abs(N.z)?vec2(vLP.y+.13*vH,vH):vec2(vLP.x-.15*vH,vH)+7.;
-    vec3 planes=basaltFace(wall);
-    float flake=smoothstep(.23,.72,planes.z), joint=planes.x;
-    float lichen=smoothstep(.27,.64,N.y)*smoothstep(.41,.79,flake);
-    float reach=dot(vLP,vec2(.48,-.88)), course=vH*.099+reach*.145+.45*n1;
-    float ledge=(1.-smoothstep(.035,.19+fwidth(course),abs(fract(course)-.53)));
-    float oxidation=smoothstep(.40,.71,vnoise(vec2(reach*.15,vH*.13)+.48*n1))*
-      smoothstep(.23,.66,planes.z);
-    rock=mix(vec3(.032,.042,.049),vec3(.195,.195,.179),.11*n1+.89*flake)*(.96-.46*joint);
-    rock=mix(rock,vec3(.31,.228,.117),oxidation*(.06+.37*ledge+.47*lichen));
-    vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
-    N=normalize(mix(N,faceforward(facet,-N,facet),.49*smoothstep(.18,.8,slope)));
-    // Tilt the normal across the sides of a joint, so fracture planes react
-    // to the sun direction and remain legible under diffuse skylight.
-    float relief=planes.y+.23*ledge*oxidation;
-    vec3 tx=cross(dFdy(vW),N), tz=cross(N,dFdx(vW));
-    float det=dot(dFdx(vW),tx);
-    N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*tz)/max(.0001,abs(det)));
+    // On a wave-cut platform the joints run across the top. Rock columns
+    // expose the same joints in elevation. Blend the three projections
+    // continuously so a nearly flat face cannot stretch a single row of rock.
+    vec3 weight=N*N; weight*=weight; weight/=dot(weight,vec3(1.));
+    vec2 xFace=vec2(vLP.y+.13*vH,vH);
+    vec2 zFace=vec2(vLP.x-.15*vH,vH)+7.;
+    vec2 crown=mat2(.89,-.456,.456,.89)*vLP;
+    vec3 planes=weight.x*basaltFace(xFace)+weight.z*basaltFace(zFace)
+               +weight.y*basaltFace(vec2(crown.x,2.6*crown.y));
+    float luma=.48, grain=.5;
+    if(uSurfaceReady){
+      vec3 sx=texture(uCoastSurface,vec3(xFace/20.002,0.)).rgb;
+      vec3 sz=texture(uCoastSurface,vec3(zFace/20.002,0.)).rgb;
+      vec3 top=texture(uCoastSurface,vec3(crown/20.002,0.)).rgb;
+      vec3 stone=weight.x*sx+weight.y*top+weight.z*sz;
+      luma=dot(stone,vec3(.21,.72,.07));
+      grain=dot(texture(uCoastSurface,vec3(crown/6.8,2.)).rgb,vec3(.21,.72,.07));
+    }
+    float joint=planes.x, mineral=smoothstep(.23,.77,.26*planes.z+.52*luma+.22*n3);
+    rock=mix(vec3(.037,.047,.054),vec3(.192,.189,.164),mineral)*(.96-.22*joint);
+    float moss=smoothstep(.18,.46,grain)*smoothstep(.39,.74,N.y)*smoothstep(.36,.67,n3);
+    rock=mix(rock,vec3(.13,.129,.071)*(.58+.67*n1),.46*moss);
+    float relief=.19*planes.y+.25*luma-.08*joint;
+    vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),tz=cross(N,dx);
+    float det=dot(dx,tx);
+    vec3 gradient=sign(det)*(dFdx(relief)*tx+dFdy(relief)*tz)/max(.001,abs(det));
+    N=normalize(N-gradient/(1.+1.8*length(gradient)));
   } else if(uIslType>.5 && uIslType<1.5) {
     float seam=.5+.5*cos(vH*1.27+dot(vLP,vec2(.081,.034))+2.4*n3);
     float recess=smoothstep(.77,.97,seam)*(1.-smoothstep(.35,1.25,fwidth(seam)));
@@ -8012,7 +8118,8 @@ void main(){
   if(uLimestone>.5) beach*=.27;
   if(uIslType>.5 && uIslType<1.5) beach*=smoothstep(.34,.77,n3*.64+n1*.36);
   alb=mix(alb,sand,beach);
-  if(uBedrock.r>0. && uSurfaceReady && uReliefSurvey.x>0.) coastalSurface(alb,N,veg,sand);
+  if(uSandCay>.5) cayStrand(alb,N,veg,beach);
+  else if(uIslType<2.5 && uBedrock.r>0. && uSurfaceReady && uReliefSurvey.x>0.) coastalSurface(alb,N,veg,sand);
   if(uPineCoast>.5){
     // Narrow strike ridges of pale granite emerge between soil pockets.
     float strike=.18*vLP.x+.35*vLP.y+.14*vH+2.6*n3;
@@ -8038,16 +8145,61 @@ void main(){
     }else if(uWorldCoast>2.5){
       alb=outletIce(vLP,vH,N); veg=0.;
     }else{
-      float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
-      vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
-      alb=mix(ice,vec3(.81,.89,.92)*(.89+.11*n2),snow); veg=0.;
+      float southern=step(2.12,uWorldCoast);
+      // Measure strata along the face, so a vertical wall keeps the grain of
+      // exposed glacial ice and darker rock even where its plan view collapses.
+      float a=atan(vLP.y,vLP.x);
+      // Overlap the two phase seams on opposite sides of the cape.
+      float arc=(a+step(a,0.)*6.2831853)*uIsl.z,wrapped=a*uIsl.z;
+      float broad=fbm3(vLP*.0017+uIslS.xy);
+      float flutes=mix(fbm3(vec2(wrapped*.034+5.*broad,vH*.011)),
+                       fbm3(vec2(arc*.034+5.*broad,vH*.011)),smoothstep(-.1,.4,-cos(a)));
+      float bed=vH+.029*vLP.x-.035*vLP.y+5.8*sin(dot(vLP,vec2(.007,.005))+uIslS.z)+3.7*flutes;
+      float ribbon=1.-smoothstep(.025,.18+fwidth(bed*.063),abs(fract(bed*.063)-.5));
+      ribbon*=1.-smoothstep(.16,.53,fwidth(bed*.063));
+      // Broad flutes carry metre-scale chips, broken shear cracks and the
+      // silty seams of compressed shelf ice. Project height onto both wall axes.
+      vec2 py=vec2(vLP.y+.17*vLP.x,vH),px=vec2(vLP.x-.21*vLP.y,vH);
+      float side=smoothstep(.13,.89,abs(sin(a)));
+      float footprint=max(length(dFdx(vW)),length(dFdy(vW)));
+      float plateWeight=1.-smoothstep(1.5,5.,footprint);
+      float plates=.44,grit=.44,split=0.;
+      if(plateWeight>0.){
+        plates=mix(.44,mix(fbm3(py*vec2(.21,.24)),fbm3(px*vec2(.21,.24)+7.4),side),plateWeight);
+        float grainWeight=1.-smoothstep(.33,1.5,footprint);
+        if(grainWeight>0.)grit=mix(.44,mix(fbm3(py*vec2(.73,.94)+plates),
+                            fbm3(px*vec2(.73,.94)-plates),side),grainWeight);
+        vec2 faults=vec2(py.x,px.x)*.080+.32*sin(vH*.067+vec2(0.,2.1))+1.25*flutes+.33*plates;
+        vec2 fw=fwidth(faults);
+        vec2 cracks=(1.-smoothstep(vec2(.012),.082+fw,abs(fract(faults)-.5)))*
+                    (1.-smoothstep(vec2(.09),vec2(.46),fw));
+        split=plateWeight*mix(cracks.x,cracks.y,side)*smoothstep(.26,.57,plates+.10*grit);
+      }
+      float exposed=1.-smoothstep(.40,.86,N.y+.24*(flutes-.5));
+      float rock=southern*smoothstep(.27,.71,broad+.25*(flutes-.5))*
+                 (1.-smoothstep(9.,61.,vH-23.*broad));
+      vec3 ice=mix(vec3(.048,.134,.19),vec3(.51,.66,.68),smoothstep(.19,.72,.75*flutes+.25*broad));
+      ice*=1.-.16*ribbon;
+      vec3 till=mix(vec3(.064,.071,.079),vec3(.23,.22,.21),.65*flutes+.35*broad)*(.90+.10*ribbon);
+      float snowline=smoothstep(.43,.91,N.y+.15*n2-.18*flutes)*smoothstep(1.0,7.5,vH+2.*n3);
+      vec3 snow=mix(vec3(.53,.65,.70),vec3(.84,.89,.90),.37+.49*broad+.14*n2);
+      ice*=mix(.64,1.23,smoothstep(.20,.66,.70*plates+.30*grit))*(1.-.36*split);
+      ice=mix(ice,vec3(.044,.13,.18),.36*ribbon*smoothstep(.25,.61,plates));
+      till*=.58+.78*plates;
+      snow*=.92+.15*grit;
+      alb=mix(mix(ice,till,rock),snow,snowline*(1.-.28*exposed));
+      float relief=exposed*(.75*plates+.20*grit-.42*split-.16*ribbon);
+      vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
+      float det=dot(dx,tx);
+      vec3 grad=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det));
+      N=normalize(N-grad/(1.+.7*length(grad))); veg=0.;
     }
   }
   if(uSilt>.5){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
   }
-  float tide=wetLedge(vLP,vH,N.y,n1)*(uWorldCoast>2.5?.32:1.);
+  float tide=wetLedge(vLP,vH,N.y,n1)*(uWorldCoast>1.5?.32:1.);
   float wrack=tide*smoothstep(.30,.70,n3+.18*n2)*smoothstep(.15,.67,slope);
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
@@ -8071,7 +8223,7 @@ void main(){
   vec3 hor=skyCol(hd,false,false);
   // Polar marine haze stays near the apron on clear days. A real fog bank
   // still obscures the source mountains and the front as it moves ashore.
-  float dryHeight=step(2.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
+  float dryHeight=step(1.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
   float clearUpland=step(.000001,uReliefSurvey.x)*(1.-smoothstep(.14,.65,uSkyFog));
   float air=.00012*(1.-.47*clearUpland);
   float a=1.-exp(-dist*(air+.8*uFogDen*(1.-uPineCoast))*(1.-.85*dryHeight));
@@ -12258,6 +12410,32 @@ function needleHeight(lx,lz,edge) {
   return smooth(0,.17,edge)*(jointedFoot+summit)-.30;
 }
 // Flow from the high northern névé converges between two medial moraines.
+// Calving notches expose the grounded margin of the cap. The south has a
+// higher, rock-cored scarp and wider talus toes; protected bays grade to snow.
+function polarShelfFront(I,th){
+  const s=I.s, south=I.landGroup==='south-ice';
+  const cape=.5+.5*Math.sin(5*th+s[0]+.72*Math.sin(3*th+s[3]));
+  const cut=.5+.5*Math.cos(72*th+s[1]+1.8*Math.sin(23*th+s[2])+.46*Math.sin(111*th+s[0]));
+  const joints=smooth(.40,.87,cut);
+  const bay=smooth(.69,.98,cape);
+  const spur=.5+.5*Math.cos(31*th+s[2]+.83*Math.sin(17*th+s[3]));
+  const inset=(south?12:6)+bay*(south?71:48)+joints*(south?32:22);
+  const width=(south?14:7)+bay*(south?44:25)+joints*9;
+  const height=I.H*(south?.20:.155)*(.82+.36*spur-.30*joints-.26*bay)+6;
+  const lip=2.6*Math.sin(158*th+.93*Math.sin(51*th+s[2]))*(.55+.45*spur);
+  return {inset,width,height:height+lip};
+}
+function polarShelfHeight(I,x,z,edge,front){
+  if(edge<=0)return .18*edge-.30;
+  const s=I.s;
+  const shelf=smooth(0,1,(edge-front.inset)/front.width);
+  const apron=(1.2+front.inset*.085)*smooth(0,front.inset,edge);
+  const shoulder=Math.max(0,edge-front.inset-front.width);
+  const ridge=.5+.5*Math.cos(x*.00095+.49*Math.sin(z*.00138)+s[0]);
+  const drift=.5+.5*Math.sin(z*.0024+x*.00091+.58*Math.cos(x*.0016+s[3]));
+  const high=I.H*(.12+.40*ridge+.21*drift)*smooth(0,I.R*.58,shoulder);
+  return apron+shelf*front.height+high-.30;
+}
 // Very narrow rings at the margin resolve the tidewater face down to the same
 // submerged bed that the keel queries.
 // Each wall contour follows the same setbacks at the toe and the crown.
@@ -12333,7 +12511,10 @@ function reliefAtNode(s,col,row){
   const radius=lerp(s.coast[ti&1023],s.coast[(ti&1023)+1],t);
   const edge=1-Math.hypot(x,z)/radius;
   let h=edge*I.R*.18-.3;
-  if(edge>0){
+  if(edge>0 && I.type===3){
+    // Keel, shoreline and silhouette use the same eroded volcanic surface.
+    h=legacyIslandHeight(I,x*I.R,z*I.R);
+  }else if(edge>0){
     // A chain of asymmetric peaks is connected by saddles. The two flanks
     // descend into different catchments; tributary spurs turn as they descend.
     const warp=vnJ(x*3.7,z*3.7,s.seed)-.5;
@@ -12361,6 +12542,29 @@ function reliefAtNode(s,col,row){
     const crestRock=(.08+.18*crag+.085*rocklets)*(1-smooth(.09,.48,Math.abs(valley)));
     const toe=smooth(.09,.48,Math.abs(valley))*(.06+.12*flank)*smooth(.15,.56,field)*(1-ravine);
     const massif=.055+.72*crest*flank*(.60+.40*flank)-gullies+crestRock+toe+.15*warp+.14*rock+.066*rocklets;
+    // An eroded divide has a rounded transverse crown and a longer shoulder
+    // on the lee flank. Both sides still end in the same valley. The hardest
+    // residual tors survive as broad asymmetric outcrops on the backbone.
+    let uplandChange=0, erosion=0;
+    if(edge>.08 && I.type<2 && I.kind!=='lighthouse'){
+      const cross=Math.abs(valley), width=side+.09*warp;
+      const highCrest=lerp(a.height,b.height,smooth(0,1,f));
+      const radius=.040+.043*highCrest;
+      const back=cross*cross/(Math.hypot(cross,radius)+radius)*(Math.hypot(width,radius)+radius)/width;
+      const shoulder=Math.max(0,1-back/width);
+      const strength=vnJ(4.5*ax+1.7*warp,3.8*az+field,s.seed+117);
+      const seam=2*vnJ(7.3*strike+.77*warp,3.1*valley+.35*field,s.seed+117)-1;
+      const boss=Math.exp(-5.8*seam*seam);
+      const crown=.016+.07*strength+(.11+.20*strength)*boss+.042*rocklets;
+      const exposed=1-smooth(.12,.49,cross), crestBand=1-smooth(.09,.48,cross);
+      const backbone=.72*(highCrest+.24*(highCrest-.65))*shoulder*(.60+.40*shoulder);
+      const spine=backbone-.72*crest*flank*(.60+.40*flank)+crown*crestBand-crestRock;
+      const wear=smooth(.08,.26,edge)*(.80-.24*strength);
+      erosion=wear*(.45+.55*exposed);
+      const wornMass=massif+wear*(spine+.17*gullies)-erosion*(.043*rock+.038*rocklets);
+      const cutoff=I.type===1?.02:.025;
+      uplandChange=I.H*(Math.max(cutoff,wornMass)-Math.max(cutoff,massif))*(I.type===1?.61:1);
+    }
     // Resistant beds rise steeply behind capes. On lee shores the same bed
     // passes below a broad alluvial foot; the two surfaces share a contour.
     const cape=smooth(.26,.76,vnJ(3.3*x,3.3*z,s.seed+57)+.22*warp);
@@ -12386,8 +12590,10 @@ function reliefAtNode(s,col,row){
       high=I.H*(.10+ledges+.61*Math.max(.02,massif)+.12*rock+.045*rocklets)*talus
         +headwall*scarp*(1-.41*ravine);
     }else if(I.type===2 && I.H<12)high=I.H*(.37+.50*field+.08*rock)*talus;
+    uplandChange*=talus;
     if(I.landGroup && I.R>1250){
       const hinterland=smooth(.17,.84,edge);
+      uplandChange*=I.type===1?.59+.39*hinterland:.36+.60*hinterland;
       if(I.type===1){
         const promontory=smooth(.31,.66,field+.26*warp)*smooth(.035,.15,edge)*(1-smooth(.26,.66,edge));
         high=high*(.59+.39*hinterland)+Math.min(.24*I.H,64)*promontory*(1-.77*ravine);
@@ -12401,8 +12607,14 @@ function reliefAtNode(s,col,row){
       const strike=24*az+7*ax+3.7*field+1.23*joint+.54*rock;
       const bed=strike-Math.floor(strike);
       const ribs=smooth(.02,.24,bed)*(1-smooth(.24,.97,bed));
-      high+=I.H*smooth(.016,.17,edge)*(.039*(ribs-.42)+.058*(joint-.5)+.032*(chips-.5));
+      const lift=I.H*smooth(.016,.17,edge);
+      high+=lift*(.039*(ribs-.42)+.058*(joint-.5)+.032*(chips-.5));
+      uplandChange-=lift*erosion*(.026*(ribs-.42)+.033*(joint-.5)+.027*(chips-.5));
     }
+    // Soundings, intertidal shelves and enclosed low basins keep their
+    // original datum, including dry ground next to the waterline.
+    if(high>5 && uplandChange!==0)
+      high=lerp(high,Math.max(5,high+uplandChange),smooth(5,Math.max(14,.09*I.H),high));
     if(edge<.08){
       const tidal=legacyIslandHeight(I,x*I.R,z*I.R);
       h=lerp(tidal,high-.30,smooth(.005,.08,edge)*smooth(.14,1.3,tidal));
@@ -12423,7 +12635,7 @@ function islHeightJ(I,x,z){
   // those same planes so the keel and ground props meet the visible bank.
   const u=col-i,v=row-j, a=reliefAtNode(s,i,j),d=reliefAtNode(s,i+1,j+1);
   let word;
-  if((i+j)&1){
+  if(((i+j)&1)===0){
     word=u>=v ? (1-u)*a+(u-v)*reliefAtNode(s,i+1,j)+v*d
               : (1-v)*a+(v-u)*reliefAtNode(s,i,j+1)+u*d;
   }else{
@@ -12474,7 +12686,10 @@ function bindCoastalSurvey(P,I,lod){
     P.reliefSamplers=true;
   }
   if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return;}
-  const s=coastalSurvey(I),want=surveyTile(s,lod);
+  const s=coastalSurvey(I);
+  // A loaded finer survey is valid at every distance. Returning to it
+  // after a camera turn must not restart the texture transition.
+  const want=s.active && s.active.step<=(1<<lod) ? s.active : surveyTile(s,lod);
   let tile=want;
   if(tile.row<tile.n && lod<2){
     prepareCoastalTile(want);
@@ -12492,13 +12707,17 @@ function bindCoastalSurvey(P,I,lod){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   }
+  const now=performance.now();
+  // A second tile can finish during the first fade on a fast approach.
+  if(s.previous!==s.active && now-s.changed<380)tile=s.active;
   if(tile!==s.active){
-    s.previous=s.active || tile; s.active=tile; s.changed=performance.now();
+    s.previous=s.active || tile; s.active=tile; s.changed=now;
   }
-  const blend=s.previous===tile?1:smooth(0,380,performance.now()-s.changed);
+  const blend=s.previous===tile?1:smooth(0,380,now-s.changed);
   gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
   gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
-  setU(P,'uReliefSurvey',[tile.uv,1/tile.n,s.floor,s.range]);
+  const spacing=s.span/s.cells*lerp(s.previous.step,tile.step,blend);
+  setU(P,'uReliefSurvey',[tile.uv,spacing,s.floor,s.range]);
   setU(P,'uReliefBlend',[s.previous.uv,blend]);
 }
 function legacyIslandHeight(I, lx, lz) {
@@ -12508,6 +12727,7 @@ function legacyIslandHeight(I, lx, lz) {
   if (dn >= 1) return -(dn - 1) * R * 0.18 - 0.3;
   const e = 1 - dn, px = lx / R, pz = lz / R;
   if(I.glacier) return outletHeight(I,lx,lz,e,th);
+  if(I.iceCap) return polarShelfHeight(I,lx,lz,R*e,polarShelfFront(I,th));
   if(I.kind==='needles') return needleHeight(lx,lz,e);
   const rid = Math.abs(Math.sin(px * 5.3 + pz * 2.1 + s[0])) * 0.5 + Math.abs(Math.sin(-px * 3.1 + pz * 6.7 + s[1])) * 0.3 + Math.abs(Math.sin(px * 11 + pz * -9 + s[2])) * 0.2;
   let f;
@@ -12521,16 +12741,32 @@ function legacyIslandHeight(I, lx, lz) {
   } else if (I.type === 2) {
     f = smooth(0, 0.5, e) * (0.85 + 0.15 * rid);
   } else {
-    f = .105 * Math.pow(e,1.6) * (.42+.58*rid);
-    for (let k = 1; k <= 3; k++) {
-      const cx = 0.4 * Math.sin(s[0] * k * 1.7), cz = 0.4 * Math.cos(s[1] * k * 2.3), hk = 0.55 + 0.45 * fract(s[2] * k * 0.37);
-      const qz = pz - cz, qx = px - cx + .35 * qz + .13 * Math.hypot(px - cx, qz) * Math.cos(k * 2);
-      let d = Math.max(Math.abs(qx) * .81 + qz * .19, Math.abs(qz) * 1.2 - qx * .18);
-      d = Math.max(d,Math.abs(qx*.73-qz*.70)*1.07);
-      d += .21*Math.max(0,.06-Math.abs(.61*qx+.80*qz))*smooth(.035,.13,d);
-      const block = clamp(1 - d / (.213 + .022 * Math.cos(k)), 0, 1);
-      const stack = block*(.77+.23*block)+.037*smooth(.31,.40,block)*(1-smooth(.5,.69,block));
-      f += hk * stack * (.88 + .12 * rid) * smooth(0, .12, e);
+    // Wave-cut apron, jointed towers and their slumped shoulders. Summit
+    // positions and foreshore follow the original island seed.
+    const seed=Math.floor(s[2]*17449)+73;
+    const joint=vnJ(px*9.1,pz*7.3,seed)-.5;
+    const weather=vnJ(px*24.1,pz*19.8,seed+17)-.5;
+    const bedding=vnJ(px*4.8+2.3*joint,pz*3.1+joint,seed+39);
+    const inland=smooth(.08,.23,e);
+    f=.105*Math.pow(e,1.6)*(.42+.58*rid)+inland*(.015+.105*smooth(.24,.73,bedding)+.06*joint);
+    for(let k=1;k<=3;k++){
+      const cx=.4*Math.sin(s[0]*k*1.7), cz=.4*Math.cos(s[1]*k*2.3);
+      const angle=s[3]+k*1.83, co=Math.cos(angle), si=Math.sin(angle);
+      const along=(px-cx)*co+(pz-cz)*si, across=(pz-cz)*co-(px-cx)*si;
+      const width=.14+.048*Math.cos(k+s[1]);
+      const crest=along+.20*across+.036*joint;
+      const side=across+.025*joint+.13*along*along;
+      const d=Math.hypot(crest*(crest<0?.48:1.13),side*(1.02+.19*k))/width;
+      const fracture=.44*joint+.17*weather;
+      const face=1-smooth(.36+fracture,.94+fracture+.12*k,d);
+      const top=1-smooth(.02,.75,Math.hypot((crest+.027)/width,side*1.57/width));
+      const spur=1-smooth(.18,1.,Math.hypot((along+.13)/(.13+.025*k),(side-.071)/.097));
+      const bench=smooth(.05,.27,face)*(1-smooth(.38,.73,face));
+      const gully=smooth(.09,.56,d)*(1-smooth(.58,1.,d))*(1-smooth(.018,.085,Math.abs(side+.066*along+.027*joint)));
+      const summit=smooth(-.14,.16,along-.37*side+fracture*.12);
+      const stack=face*(.51+.20*summit+.24*joint+.14*weather)+(.12+.045*k)*top
+        +(.35+.08*Math.cos(k))*spur+.12*bench-.18*gully;
+      f+=(.55+.45*fract(s[2]*k*.37))*Math.max(0,stack)*smooth(.028,.17,e);
     }
   }
   let h = f * H - 0.3;
@@ -12654,9 +12890,10 @@ function buildWorldLand() {
     rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
       const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
       I.landGroup=id; I.labelLand=index===0;
-      if(type<3 && coastalBedrock[id]) I.bedrock=coastalBedrock[id];
+      if(coastalBedrock[id]) I.bedrock=coastalBedrock[id];
       if(amp) I.a=amp;
       I.iceCap=kind==='ice'; I.grove=kind==='grove';
+      if(I.iceCap) I.surveyMeshes=[];
       I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
       parts.push(I);
     });
@@ -12742,8 +12979,8 @@ const Islands = {
       const H = [lerp(150, 400, r()), lerp(28, 85, r()), lerp(2.8, 5, r()), lerp(70, 190, r())][type];
       const m = Math.max(0, ISL_CELL - 2.5 * R);
       I = {
-        id: key, type, R, H, warm: w,
-        bedrock: type<3 ? (w>.5?coastalBedrock.sandstone:coastalBedrock.shale) : null,
+        id: key, type, R, H, warm: w, sandCay: type===2,
+        bedrock: type===3 ? coastalBedrock['basalt-chain'] : w>.5?coastalBedrock.sandstone:coastalBedrock.shale,
         x: cxw + (r() - 0.5) * m, z: czw + (r() - 0.5) * m,
         a: [lerp(0.1, 0.22, r()), lerp(0.05, 0.14, r()), lerp(0.02, 0.07, r()), lerp(0.01, 0.04, r())],
         p: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], s: [r() * TAU, r() * TAU, r() * TAU, r() * TAU],
@@ -12874,16 +13111,42 @@ const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,
   const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
   return {...I,silt:true, outerSkerry:true};
 });
+// Sample a section once per bearing. Use the tangent to the same ring for
+// cross-slope lighting, including the lateral setback along a broken wall.
+function iceShelfSamples(I,seg,pos,front){
+  const count=pos.length/2, cols=front.map((_,j)=>{
+    const a=j*TAU/seg;return [Math.cos(a),Math.sin(a),I.R*islShapeJ(I,a)];
+  });
+  const xyz=new Float32Array(count*3),samples=new Float32Array(count*4);
+  for(let i=0;i<count;i++){
+    const j=i%seg,[cx,cz,rim]=cols[j],rho=pos[2*i],r=rho*rim;
+    const x=cx*r,z=cz*r,h=polarShelfHeight(I,x,z,(1-rho)*I.R,front[j]);
+    xyz.set([x,h,z],3*i);samples[4*i+3]=h;
+  }
+  for(let i=0;i<count;i++){
+    const j=i%seg,[cx,cz,rim]=cols[j],e=(1-pos[2*i])*I.R;
+    const x=xyz[3*i],z=xyz[3*i+2],delta=.65,dr=delta/rim*I.R;
+    const slope=(polarShelfHeight(I,x+cx*delta,z+cz*delta,e-dr,front[j])-
+                 polarShelfHeight(I,x-cx*delta,z-cz*delta,e+dr,front[j]))/(2*delta);
+    const row=i-j,l=3*(row+(j+seg-1)%seg),r=3*(row+(j+1)%seg);
+    const tx=xyz[r]-xyz[l],ty=xyz[r+1]-xyz[l+1],tz=xyz[r+2]-xyz[l+2];
+    const nx=ty*cz-tz*slope,ny=tz*cx-tx*cz,nz=tx*slope-ty*cx;
+    const n=Math.hypot(nx,ny,nz);
+    samples.set(n>.001?[nx/n,ny/n,nz/n]:[0,1,0],i*4);
+  }
+  return samples;
+}
 function buildIslandMesh(seg, rings, survey) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
   for (let i = 1; i <= rings[2]; i++) rho.push(1.18 + 0.4 * i / rings[2]);
-  const pos = [];
-  if(survey?.glacier){
+  const pos = [];let front;
+  if(survey?.iceCap){
     // Keep the steep face on its own rings. A fixed radial grid would draw
     // diagonals between a crown on one ray and the seabed on the next.
-    const front=Array.from({length:seg},(_,j)=>outletFront(j/seg*TAU));
+    front=Array.from({length:seg},(_,j)=>survey.glacier?outletFront(j/seg*TAU):polarShelfFront(survey,j/seg*TAU));
+    const inland=survey.R*.10;
     // Distances from the crown and foot are measured along each radial ray.
     const crownToFoot=[0,.06,.16,.32,.51,.72,.88,1];
     for(const r of rho.filter(r=>r<.90))
@@ -12891,7 +13154,7 @@ function buildIslandMesh(seg, rings, survey) {
     for(let ring=0;ring<3+crownToFoot.length+3;ring++)for(let j=0;j<seg;j++){
       const {inset,width}=front[j], crown=inset+width;
       let metres;
-      if(ring<3) metres=lerp(120,crown,[.4,.7,.9][ring]);
+      if(ring<3) metres=lerp(inland,crown,[.4,.7,.9][ring]);
       else if(ring<3+crownToFoot.length) metres=crown-width*crownToFoot[ring-3];
       else metres=inset*[.72,.36,0][ring-3-crownToFoot.length];
       pos.push(1-metres/survey.R,j/seg*TAU);
@@ -12907,7 +13170,9 @@ function buildIslandMesh(seg, rings, survey) {
     idx.push(a,c,b,b,c,d);
   }
   const attributes=[{loc:0,size:2,data:new Float32Array(pos)}];
-  if(survey){
+  if(survey?.iceCap && !survey.glacier){
+    attributes.push({loc:1,size:4,data:iceShelfSamples(survey,seg,pos,front)});
+  }else if(survey){
     const samples=new Float32Array(pos.length*2);
     for(let i=0;i<pos.length;i+=2){
       const a=pos[i+1], radius=pos[i]*survey.R*islShapeJ(survey,a);
@@ -13007,6 +13272,66 @@ function coastalThicket(B,r,x,y,z,w,wind,tone){
   }
 }
 
+// Strand grasses colonise dry sand in scattered runners. Seaweed cast by a
+// high wash lodges along a separate, discontinuous contour. Both use the bed.
+function addCayStrand(B,I){
+  const r=mulberry32(Math.floor(I.s[1]*19307)),wind=I.s[1],wx=Math.cos(wind),wz=Math.sin(wind);
+  const clusters=Math.ceil(I.R*.90);
+  for(let i=0;i<clusters;i++){
+    const a=r()*TAU,rim=I.R*islShapeJ(I,a),radius=(.33+.62*Math.sqrt(r()))*rim;
+    const cx=radius*Math.cos(a),cz=radius*Math.sin(a);
+    const u=wx*cx+wz*cz,v=-wz*cx+wx*cz;
+    const swale=Math.sin(.059*v+.021*u+I.s[0]+.96*Math.sin(.033*u+I.s[2]));
+    if(islHeightJ(I,cx,cz)<1.08 || swale<-.42 && r()<.84)continue;
+    const tone=r(),width=1.5+5.3*r(),height=.34+.49*r();
+    const count=5+Math.floor(10*r());
+    for(let j=0;j<count;j++){
+      const along=(r()-.5)*2*width,across=(r()-.5)*width;
+      const x=cx+wx*along-wz*across,z=cz+wz*along+wx*across,y=islHeightJ(I,x,z);
+      if(y<1.02)continue;
+      const tuft=height*(.54+.68*r())*(1-.3*Math.abs(along)/width);
+      const blades=9+Math.floor(8*r());
+      for(let k=0;k<blades;k++){
+        const az=r()*TAU,dx=Math.cos(az),dz=Math.sin(az),h=tuft*(.48+.62*r());
+        const lean=h*(.28+.70*r()),stem=.020+.046*h;
+        const root=[x+h*dx*.23,y-.035,z+h*dz*.23];
+        const elbow=[root[0]+dx*lean*.41+.13*wx*h,y+.69*h,root[2]+dz*lean*.41+.13*wz*h];
+        const tip=[root[0]+dx*lean+.41*wx*h,y+h*(.74+.33*r()),root[2]+dz*lean+.41*wz*h];
+        const base=mix3([.058,.069,.033],[.228,.202,.097],.61*tone+.36*r());
+        const sun=mix3(base,[.416,.381,.180],.29+.28*r());
+        const normal=norm3([dx*.36,.88,dz*.36]);
+        const left=[root[0]-dz*stem,root[1],root[2]+dx*stem],right=[root[0]+dz*stem,root[1],root[2]-dx*stem];
+        const turn=[elbow[0]-dz*stem*.65,elbow[1],elbow[2]+dx*stem*.65];
+        B.tri(left,right,turn,[base,base,sun],0,[normal,normal,normal]);
+        B.tri(right,tip,turn,[base,sun,sun],0,[normal,normal,normal]);
+      }
+    }
+  }
+  for(let i=0;i<Math.ceil(I.R*.41);i++){
+    const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),rim=I.R*islShapeJ(I,a);
+    const target=.53+.41*r(),reach=rim*.45;
+    let lo=rim-reach,hi=rim;
+    if(islHeightJ(I,dx*lo,dz*lo)<target)continue;
+    for(let k=0;k<7;k++){
+      const mid=(lo+hi)*.5;
+      if(islHeightJ(I,dx*mid,dz*mid)>target)lo=mid;else hi=mid;
+    }
+    const pieces=4+Math.floor(9*r()),span=1.9+6*r();
+    for(let j=0;j<pieces;j++){
+      const along=(r()-.5)*span,across=(r()-.5)*1.65,rad=lo+across;
+      const x=dx*rad-dz*along,z=dz*rad+dx*along,y=islHeightJ(I,x,z);
+      if(y<.28)continue;
+      const angle=a+1.57+.90*(r()-.5),len=.18+.89*r()**2;
+      const ux=Math.cos(angle)*len,uz=Math.sin(angle)*len,thick=.028+.063*r();
+      const colour=mix3([.063,.074,.031],[.230,.147,.072],r());
+      const root=[x,y+.015,z],tip=[x+ux,islHeightJ(I,x+ux,z+uz)+.025,z+uz];
+      const elbow=[x+.52*ux+thick*dz,y+.03+.066*r(),z+.52*uz-thick*dx];
+      B.cyl(root,elbow,thick*.47,thick,4,colour,0);
+      B.cyl(elbow,tip,thick,thick*.21,4,colour,0);
+    }
+  }
+}
+
 function addIslandScrub(B,I){
   const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=Math.min(112,Math.ceil(I.R*.63));
   const wind=I.s[1]+.45,conifer=I.warm<.55,woodland=I.R>250;
@@ -13031,6 +13356,10 @@ function addIslandScrub(B,I){
         coastalThicket(B,r,x,y-.10*w,z,w,wind,tone+.05);
       }
     }
+  }
+  if(woodland){
+    const sectors=Math.ceil(TAU*I.R/270);
+    for(let sector=0;sector<sectors;sector++)addHillsideWoods(B,I,sector,sectors);
   }
 }
 
@@ -13063,14 +13392,22 @@ function addBankLedge(B,I,r,x,y,z,w,d,h,color){
 // Trees take root in the same surveyed bedrock as the terrain mesh. Depressions
 // and sheltered faces sustain contiguous stands; exposed ridges and scarps
 // divide the forest into drainages. Several depth layers hide their own trunks.
+function woodlandShelter(I,x,z,seed){
+  // Sheltered hollows follow long folds, interrupted by rocky noses. A
+  // clump can continue across two mesh sectors on the same headland.
+  const co=Math.cos(I.s[3]),si=Math.sin(I.s[3]),u=x*co+z*si,v=z*co-x*si;
+  const fold=vnJ(u*.0025,v*.0044,seed+206);
+  return .59*fold+.41*vnJ(u*.006+1.7*fold,v*.011,seed+211);
+}
 function addHillsideWoods(B,I,sector,count){
   const seed=Math.round(I.s[1]*3517),r=mulberry32(seed+sector*79811);
-  const dry=I.landGroup==='red-coast',northern=I.landGroup==='north-reach';
-  const reach=Math.min(1260,I.R*.43),limit=northern?334:dry?183:285;
-  const rows=Math.ceil(reach/48),lanes=6;
+  const dry=I.landGroup==='red-coast',northern=I.landGroup==='north-reach',heath=I.landGroup==='west-fells';
+  const island=I.R<=1250,volcanic=I.landGroup==='basalt-chain';
+  const reach=Math.min(1260,I.R*.43),limit=island?clamp(.74*I.H,30,172):northern?334:dry?183:285;
+  const rows=Math.ceil(reach/(island?53:48)),lanes=island?4:6;
   for(let row=0;row<rows;row++)for(let lane=0;lane<lanes;lane++){
     const a=TAU*(sector+(lane+r())/lanes)/count,dx=Math.cos(a),dz=Math.sin(a);
-    const inset=42+(row+r())*reach/rows;
+    const inset=(island?Math.min(108,I.R*.17):42)+(row+r())*reach/rows;
     const radius=I.R*islShapeJ(I,a)-inset,x=radius*dx,z=radius*dz;
     const y=islHeightJ(I,x,z);
     if(y<3 || y>limit+35)continue;
@@ -13078,13 +13415,31 @@ function addHillsideWoods(B,I,sector,count){
     const grade=Math.hypot(e-w,n-s)/72,basin=clamp(((e+w+n+s)*.25-y)/8,-1,1);
     const green=fbmJ(x*.0063,z*.0054,seed,3);
     const lee=clamp((w-e)*.009+(n-s)*.004,-.24,.24);
-    const edge=green+.23*basin+lee-(dry?.62:.37)-.52*smooth(.42,.95,grade)
-      -.67*smooth(limit*.64,limit+30,y);
-    if(edge<=0)continue;
-    const full=smooth(0,.39,edge),size=(13+21*r())*(.76+.36*full);
-    const stems=Math.ceil((dry?10:16)*(.42+full)*(.65+size/42));
-    const height=(dry?6.5:northern?15:12)*(.67+.73*r())*(.79+.27*full);
-    const mixed=clamp((northern?.12:dry?.79:.48)+.5*(green-.4),.08,.87);
+    let size,stems,height,mixed;
+    if(island){
+      const edge=green+.23*basin+lee-(volcanic?.50:.41)-.52*smooth(.42,.95,grade)
+        -.67*smooth(limit*.64,limit+30,y);
+      if(edge<=0)continue;
+      const full=smooth(0,.39,edge);
+      size=(13+21*r())*(.76+.36*full);
+      stems=Math.ceil(6*(.42+full)*(.65+size/42));
+      height=(volcanic?5.8:8.)*(.67+.73*r())*(.79+.27*full);
+      mixed=clamp((volcanic?.25:.48)+.5*(green-.4),.08,.87);
+    }else{
+      const shelter=woodlandShelter(I,x,z,seed);
+      const salt=smooth(15,315,inset),exposed=1-smooth(.30,.68,shelter);
+      const edge=.68*green+.68*shelter+.28*basin+lee-(dry?.78:heath?.77:northern?.64:.61)
+        -.51*smooth(.36,.91,grade)-.75*(1-salt)*exposed-.65*smooth(limit*.64,limit+30,y);
+      if(edge<=0)continue;
+      const full=smooth(0,.29,edge);
+      size=(10+23*r())*(.69+.43*full);
+      stems=Math.ceil((dry?8:heath?10:15)*(.24+full)*(.59+size/42));
+      // The salt edge is squat. Mature trees stand higher in protected cuts
+      // and grow over smaller trees in front of them.
+      const maturity=(.27+.73*full)*(.66+.34*salt);
+      height=(dry?7:heath?11:northern?17:14)*(.56+.81*r())*(.48+.70*maturity);
+      mixed=clamp((northern?.12:dry?.79:.48)+.5*(green-.4),.08,.87);
+    }
     for(let j=0;j<stems;j++){
       const t=TAU*r(),d=Math.sqrt(r())*size;
       const tx=x+Math.cos(t)*d,tz=z+Math.sin(t)*d*.83,base=islHeightJ(I,tx,tz)-.50;
@@ -13106,6 +13461,31 @@ function addHillsideWoods(B,I,sector,count){
   }
 }
 
+// An exposed bed runs out into the foreshore. Its top dips back into
+// the hill; a resistant lip shelters the darker, broken face underneath.
+function addCoastalBed(B,I,r,x,z,along,length,depth,relief,color){
+  const cx=Math.cos(along),cz=Math.sin(along),seed=Math.floor(r()*1703);
+  const faces=[],tones=[],profile=[-1,-.81,-.51,-.29,.10,.54,1];
+  for(let i=0;i<=10;i++){
+    const u=i/5-1,long=u*length*.5, row=[],colors=[];
+    const dome=Math.max(0,1-u*u),pivot=.62*(vnJ(i*.32,1,seed)-.5);
+    const lip=(1-.28*u)*(.31+.69*smooth(.21,.71,vnJ(i*.46,3,seed)));
+    for(const v of profile){
+      const side=depth*(v+pivot);
+      const px=x+long*cx-side*cz,pz=z+long*cz+side*cx,base=islHeightJ(I,px,pz);
+      if(base<.15)return;
+      const cap=smooth(-.92,-.37,v)*(1.-smooth(-.37,1.,v));
+      const fracture=vnJ(px*.085,pz*.085,seed);
+      const h=relief*dome*cap*lip*(.58+.69*fracture);
+      row.push([px,base+h-.42,pz]);
+      const tone=.91+.24*fracture-.18*(1.-smooth(-.83,-.36,v));
+      const heath=.45*smooth(-.13,.72,v)*smooth(.32,.70,fracture);
+      colors.push(mix3(scale3(color,tone),[.061,.067,.037],heath));
+    }
+    faces.push(row);tones.push(colors);
+  }
+  B.grid(faces,tones,coastMaterial.coastalBed,true);
+}
 function buildMainlandBank(I,sector,count){
   const B=new MeshBuilder(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
   const granite=I.landGroup==='north-reach', arid=I.landGroup==='red-coast';
@@ -13124,25 +13504,45 @@ function buildMainlandBank(I,sector,count){
       if(islHeightJ(I,ux*radius,uz*radius)<.55) low=inset; else high=inset;
     }
     const rim=edge-high;
-    if(exposure>.30 && r()<.83){
-      const shelf=exposure>.51 && r()<.58;
-      const blocks=shelf?7:3+Math.floor(4*r()),spread=shelf?18+23*r():9+17*r();
-      const size=shelf?4.2+6.8*r():1.6+4.7*r()*exposure;
-      const strike=I.s[0]+.22*Math.sin(ux*5+uz*4)+.28*(r()-.5);
+    const copper=I.landGroup==='west-fells',sedimentary=copper || arid;
+    const faceSeed=vnJ(ux*53.7,uz*53.7,seed+29);
+    const bedFace=.62*headland+.38*faceSeed;
+    const strike=a+Math.PI*.5+.57*(faceSeed-.50)+.22*Math.sin(7*a+I.s[0]);
+    // Dry cut banks show several pieces of the same angled bed. They come
+    // to the surface as isolated ribs, with smaller split stones below.
+    if(sedimentary && bedFace>(copper?.39:.47)){
+      const reach=(copper?29:16)+(copper?48:38)*faceSeed;
+      const depth=reach*(.12+.13*r()),rise=depth*(copper?.32+.35*r():.25+.24*r());
+      const inset=2+depth*1.15+48*faceSeed*faceSeed;
+      const shade=mix3(scale3(I.bedrock,copper?.65:.49),[.140,.139,.116],.45+.27*r());
+      const runs=1+Math.floor(3*bedFace*r());
+      for(let k=0;k<runs;k++){
+        const shift=(r()-.5)*reach*.6,radius=rim-inset-k*depth*(.58+.41*r());
+        addCoastalBed(B,I,r,ux*radius-uz*shift,uz*radius+ux*shift,strike+.12*(r()-.5),
+          reach*(.61+.58*r()),depth*(.82+.45*r()),rise*(.66+.52*r()),shade);
+      }
+    }
+    if(bedFace>(sedimentary?.41:.32) && r()<.83){
+      const field=vnJ(ux*28+7,uz*28-12,seed+17);
+      const shelf=!sedimentary && field>.54 && r()<.45;
+      const blocks=3+Math.floor(10*field),spread=12+34*field;
+      const size=(.80+field*field*(granite?6.8:4.6))*(.6+.7*r());
+      const drift=r()-.5,stone=mix3(scale3(rock,.66+.15*r()),[.106,.121,.112],.22+.31*r());
       for(let k=0;k<blocks;k++){
-        const toe=k/blocks,shift=(r()-.5)*spread,radial=rim-(1-toe)*(shelf?9:12)-2*r();
+        const toe=k/blocks,shift=(r()-.5+toe*drift)*spread,radial=rim-(1-toe)*(5+17*field)-2*r();
         const x=ux*radial-uz*shift,z=uz*radial+ux*shift,y=islHeightJ(I,x,z);
-        if(y<.12 || y>17)continue;
-        const w=size*(k===0?1:(.18+.55*r())*(1-.55*toe)),d=w*(.40+.33*r());
-        if(shelf && k<2) addBankLedge(B,I,r,x,y,z,w,d,w*(.16+.12*r()),rock);
-        else addShoreBoulder(B,I,r,x,y,z,w,d,w*(granite?.33+.22*r():.24+.18*r()),rock,strike+.26*(r()-.5));
+        if(y<.22 || y>12)continue;
+        const w=size*(k===0?1:(.15+.53*r())*(1-.41*toe)),d=w*(.29+.48*r());
+        if(shelf && k===0)addBankLedge(B,I,r,x,y,z,w,d,w*(.19+.17*r()),stone);
+        else addShoreBoulder(B,I,r,x,y,z,w,d,w*(.27+.46*r()),stone,strike+.73*(r()-.5));
       }
     }
     const sheltered=vnJ(ux*48+3,uz*48+1,seed+93);
-    const lee=clamp(.58*sheltered+.42*(1-exposure),0,1);
-    if(lee<.23)continue;
+    const woodland=woodlandShelter(I,ux*(rim-85),uz*(rim-85),Math.round(I.s[1]*3517));
+    const lee=clamp(.39*sheltered+.34*(1-exposure)+.54*woodland-.19,0,1);
+    if(lee<(I.landGroup==='west-fells'?.43:.29))continue;
     const wind=I.s[1]+.44*Math.sin(a*2),conifer=granite || (I.landGroup==='east-cape' && sheltered>.62);
-    const treeCount=5+Math.floor((arid?8:14)*lee);
+    const treeCount=3+Math.floor((arid?7:14)*lee);
     const inland=18+104*lee*lee+37*r(),spread=24+55*lee;
     const standHeight=arid?3.2+3.1*r():5.6+6.1*r(),tone=(arid?.58:granite?.13:.32)+.22*r();
     for(let k=0;k<treeCount;k++){
@@ -13151,10 +13551,10 @@ function buildMainlandBank(I,sector,count){
       const grade=Math.hypot(islHeightJ(I,x+2,z)-y,islHeightJ(I,x,z+2)-y)*.5;
       if(y<1.5 || grade>.87)continue;
       const fringe=clamp(Math.abs(along)/spread+.35*across/spread,0,1);
-      if(k<3 || k%3===0){
+      if(r()<.22+.32*lee){
         if(grade>.65)continue;
         const h=standHeight*(1-.48*fringe)*(.69+.54*r());
-        coastalTree(B,r,x,y,z,h,wind+.31*(r()-.5),clamp(exposure+.32*fringe,0,1),conifer,tone);
+        coastalTree(B,r,x,y,z,h,wind+.31*(r()-.5),clamp((exposure+.30*fringe)*(1.12-.69*lee)*(.52+.54*r()),0,1),conifer,tone);
       }else coastalThicket(B,r,x,y-.18,z,(1.4+2.5*r())*(1+.30*lee),wind,tone+.11);
     }
   }
@@ -13201,7 +13601,7 @@ const mainlandBanks={
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
-  const B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const B=new MeshBuilder(),wood=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
   function tree(x,z,ground,h,crownRadius,shoreline){
@@ -13209,7 +13609,7 @@ function buildAtollGrove(I) {
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
     const top=[x+dx*splay,ground+h*.76,z+dz*splay];
     if(shoreline){
-      B.cyl(base,fork,h*.038,h*.030,6,bark,7); B.cyl(fork,top,h*.030,h*.015,5,bark,7);
+      wood.cyl(base,fork,h*.038,h*.030,6,bark,7); wood.cyl(fork,top,h*.030,h*.015,5,bark,7);
       // Prop roots arch away from the bole and enter the tidal bank. The
       // surveyed footing follows the real slope even for the seaward legs.
       for(let leg=0;leg<4;leg++){
@@ -13217,19 +13617,24 @@ function buildAtollGrove(I) {
         const lx=distance*Math.cos(angle),lz=distance*Math.sin(angle);
         const knee=[x+.62*lx+.12*lz,ground+h*(.14+.13*r()),z+.62*lz-.12*lx];
         const toe=[x+lx,islHeightJ(I,x+lx,z+lz)-.33,z+lz];
-        B.cyl([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
-        B.cyl(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
+        wood.cyl([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
+        wood.cyl(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
         if(leg===0){
           const tx=x+.92*lx+.39*lz,tz=z+.92*lz-.39*lx;
-          B.cyl(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
+          wood.cyl(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
         }
       }
-    }else B.cyl(base,top,h*.035,h*.013,5,bark,7);
-    const join=crownRadius*.48;
+    }else wood.cyl(base,top,h*.035,h*.013,5,bark,7);
+    const age=ihash(Math.round(x),Math.round(z),seed+85);
+    const join=crownRadius*(.36+.37*age);
     for(let lobe=0;lobe<3;lobe++){
-      const arm=a+lobe*TAU/3+.24*r(), bx=top[0]+join*Math.cos(arm),bz=top[2]+join*Math.sin(arm);
-      const by=top[1]+h*(.05+.14*r()),size=crownRadius*(.77+.19*r());
-      if(shoreline) B.cyl(top,[bx,by,bz],h*.015,h*.007,4,bark,7);
+      const arm=a+lobe*TAU/3+.50*r(),reach=join*(1+.30*Math.sin(arm));
+      const bx=top[0]+reach*Math.cos(arm),bz=top[2]+reach*Math.sin(arm);
+      const by=top[1]+h*((lobe===0?.19:.01)+.18*r()),size=crownRadius*(.61+.34*r());
+      const first=[top[0]-.20*dx*splay,top[1]-h*(.12+.07*lobe),top[2]-.20*dz*splay];
+      const elbow=[.5*(first[0]+bx),by-.12*h,.5*(first[2]+bz)];
+      wood.cyl(first,elbow,h*(.024+.005*age),h*.013,4,bark,7);
+      coastalTwig(wood,elbow,[bx,by,bz],h*.015,bark);
       coastalCrown(B,r,bx,by,bz,size,size*(.43+.16*r()),arm,coastMaterial.mangroveLeaves);
     }
   }
@@ -13243,7 +13648,8 @@ function buildAtollGrove(I) {
     // Sheltered stands interlock across the high ground. Low shrubs fill
     // gaps between exposed trunks while leaving occasional bare rock and sand.
     if(stand>.29 || edge>.26){
-      const h=(8+6.6*stand+3*r())*(.76+.30*smooth(.10,.32,edge));
+      const heightPatch=vnJ(x*.023,z*.023,seed+51);
+      const h=(7+7*stand+3*r())*(.66+.31*smooth(.10,.32,edge)+.37*heightPatch);
       tree(x,z,ground,h,4.95+3.2*stand+1.25*r(),edge<.12);
     }
     if(stand>.40 || edge<.17){
@@ -13259,6 +13665,7 @@ function buildAtollGrove(I) {
     if(ground<-.05)continue;
     const h=3.7+3.7*r();tree(x,z,ground,h,h*(.59+.14*r()),true);
   }
+  I.groveWood=wood.build();
   return B.build();
 }
 
@@ -13610,6 +14017,43 @@ function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
     B.quad(lip[k],top[k],top[j],lip[j],mix3(face,cap,.74),coastMaterial.talus);
     B.tri(top[j],top[k],centre,cap,coastMaterial.talus);
   }
+}
+// The two drowned reefs retain a few stones above their surveyed shelves.
+// The low broken footing and the tilted tablets remain visible in clear air.
+function buildReefRemains(I) {
+  const city=I.kind==='rlyeh', random=mulberry32(city?141:253), b=new MeshBuilder();
+  const blocks=city ? [
+    [65,-26,7.0,3.8,2.2,1.36], [66,-12,6.3,3.8,2.6,1.41], [67,1,5.7,3.6,2.4,1.44],
+    [69,15,4.6,3.4,1.4,1.31], [62,-30,4.6,3.2,1.6,-.24], [50,-28,5.1,3.0,1.25,-.22],
+    [54,-12,5.9,2.9,1.8,1.38], [57,1,4.5,2.4,1.4,1.43], [72,-6,3.0,1.8,1.1,-.61]
+  ] : [
+    [14,-14,3.3,1.6,5.5,.28], [20,-12,2.3,1.2,2.0,.31], [15,-21,5.7,2.1,1.7,-1.08],
+    [-2,-8,4.6,1.5,2.3,.40], [-10,9,3.0,1.7,1.6,-.74], [26,-9,2.3,1.4,.9,.61]
+  ];
+  for(const [x,z,halfLength,halfWidth,height,angle] of blocks){
+    const co=Math.cos(angle),si=Math.sin(angle),foot=[],joint=[],rim=[],cap=[];
+    const base=islHeightJ(I,x,z),lean=height*(city?.13:.29),fracture=(random()-.5)*.48;
+    const tint=scale3(city?[.094,.098,.083]:[.092,.112,.104],.88+.26*random());
+    for(const [u,v] of [[-.97,-.62],[-.73,-1],[.64,-1],[1,-.63],[.96,.62],[.57,1],[-.79,.92],[-1,.43]]){
+      const along=u*halfLength,across=v*halfWidth;
+      const dx=co*along-si*across,dz=si*along+co*across;
+      const ground=islHeightJ(I,x+dx,z+dz);
+      const top=base+height*(.85+fracture*u+.12*v+.10*random());
+      foot.push([x+dx,Math.min(ground-.42,top-.55*height),z+dz]);
+      joint.push([x+.99*dx-.13*si*lean,top-.36*height,z+.99*dz+.13*co*lean]);
+      rim.push([x+.97*dx-.70*si*lean,top-.13*height,z+.97*dz+.70*co*lean]);
+      cap.push([x+.84*dx-si*lean,top,z+.84*dz+co*lean]);
+    }
+    const crest=[x-si*lean,base+.92*height,z+co*lean];
+    for(let i=0;i<cap.length;i++){
+      const j=(i+1)%cap.length,face=scale3(tint,.72+.15*random());
+      b.quad(foot[i],joint[i],joint[j],foot[j],face,8);
+      b.quad(joint[i],rim[i],rim[j],joint[j],scale3(face,.86),8);
+      b.quad(rim[i],cap[i],cap[j],rim[j],tint,8);
+      b.tri(cap[j],cap[i],crest,scale3(tint,1.27),8);
+    }
+  }
+  return b.build();
 }
 // Eroded arch on a low rock shelf. Each section joins inner wall, outer
 // crown and both faces, so the opening reads from either side of the island.
@@ -16683,6 +17127,9 @@ const voyages = [
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
   { id:'fishing-ledge', title:'灯岬 · 礁坡船钓', site:'lighthouse', dx:9, dz:103, course:271, orbit:80, distance:10, pitch:.025, weather:'晴朗', hour:7.18, speed:0, area:0 },
+  { id:'north-ice-approach', title:'北冕冰原 · 冰岬进岸', dx:-4034, dz:15671, weather:'晴朗', hour:12.0, course:68.07, orbit:12, distance:17, pitch:-.035 },
+  { id:'south-ice-approach', title:'南冠极陆 · 陆架进岸', dx:849, dz:-15557, weather:'晴朗', hour:11.4, course:111.93, orbit:12, distance:17, pitch:-.035 },
+  { id:'glacier-approach', title:'双脊冰川 · 冰舌进岸', dx:26773, dz:13590, weather:'晴朗', hour:12.8, course:296.93, orbit:-12, distance:17, pitch:-.035 },
 ];
 const glacierOutlet=Islands.worldLand.find(I=>I.glacier);
 for (const region of SeaRegions.places) {
@@ -17739,19 +18186,35 @@ const islHorizon = buildIslandMesh(48, [13, 14, 3]);
 const mainlandCoast=buildIslandMesh(112,[30,26,3]);
 // Every vertex lands on the height lattice (or a power-of-two subset).
 // Cull mainland patches individually so a near cape never refines its far side.
-const reliefMesh=(()=>{
-  const cells=32;
+function buildReliefMesh(cells){
   const pos=[],indices=[];
   for(let z=0;z<=cells;z++)for(let x=0;x<=cells;x++)pos.push(x/cells,z/cells);
   for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){
     const a=z*(cells+1)+x,b=a+1,c=a+cells+1,d=c+1;
-    if((x+z)&1)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
+    // With this parity every parent diagonal is also a chain of fine
+    // edges. The finer mesh can exactly reproduce its parent's two planes.
+    if(((x+z)&1)===0)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
   }
   return {...makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices)),count:indices.length};
-})();
-function drawReliefPatches(P,I,lx,lz,vp,lod){
-  const s=coastalSurvey(I),count=lod===2?1:s.cells/(32<<lod),width=s.span/count;
-  const m=reliefMesh;gl.bindVertexArray(m.vao);
+}
+const reliefMesh=buildReliefMesh(32);
+const horizonReliefMeshes=new Map();
+
+// Project a native survey cell onto the screen. Between levels the new
+// vertices rise continuously from the triangles already on screen.
+function coastalDetail(cellPixels){
+  return smooth(.48,.95,cellPixels)+smooth(1.15,2.05,cellPixels);
+}
+function drawReliefPatches(P,I,lx,lz,vp,detail){
+  const s=coastalSurvey(I),level=Math.ceil(detail),lod=2-level;
+  const cells=s.cells>>lod, count=lod===2?1:cells/32, width=s.span/count;
+  let m=reliefMesh;
+  if(count===1){
+    m=horizonReliefMeshes.get(cells);
+    if(!m){m=buildReliefMesh(cells);horizonReliefMeshes.set(cells,m);}
+  }
+  gl.bindVertexArray(m.vao);
+  setU(P,'uReliefMesh',[s.span/cells,s.span*.5,level-detail]);
   if(count===1){
     setU(P,'uReliefPatch',[-width*.5,-width*.5,width]);
     gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
@@ -17779,6 +18242,7 @@ function drawReliefPatches(P,I,lx,lz,vp,lod){
     gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
   }
 }
+const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
@@ -17790,6 +18254,7 @@ for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildH
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
   if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
+  if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
@@ -25234,31 +25699,33 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
     const d=Math.hypot(lx-eye[0],lz-eye[2]);
     setU(P,'uSilt',I.silt ? 1 : 0);
+    setU(P,'uSandCay',I.sandCay ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
-    setU(P,'uWorldCoast',I.glacier?3:I.iceCap?2:I.grove?1:0);
+    setU(P,'uWorldCoast',I.glacier?3:I.iceCap?(I.landGroup==='south-ice'?2.25:2):I.grove?1:0);
     setU(P,'uBedrock',I.bedrock || [0,0,0]);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    if(I.glacier && !I.surveyMeshes[lod]){
-      const [segments,rings]=glacierMeshLevels[lod];
+    if(I.iceCap && !I.surveyMeshes[lod]){
+      const [segments,rings]=(I.glacier?glacierMeshLevels:polarShelfMeshLevels)[lod];
       I.surveyMeshes[lod]=buildIslandMesh(segments,rings,I);
     }
     let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0;
     if(I.bedrock){
-      const nearEdge=d-I.R*1.35, pixels=I.R*focalPixels/Math.max(nearEdge,I.R*.35);
-      const meshLod=pixels<54?2:pixels<315?1:0;
-      const surveyPixels=mirrored?pixels*RT.h/(RT.mirrorH*.84):pixels;
-      surveyLevel=surveyPixels<54?2:surveyPixels<315?1:0;
+      const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
+      const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
+      const mainPixels=mirrored?cellPixels*RT.h/(RT.mirrorH*.84):cellPixels;
+      // Begin filling the next survey before new vertices become visible.
+      surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
       bindCoastalSurvey(P,I,surveyLevel);
-      drawReliefPatches(P,I,lx,lz,vp,meshLod);
+      drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
     }else{
       bindCoastalSurvey(P,I,0);
     }
-    if(I.landGroup && !I.bedrock && !I.grove && !I.glacier){
+    if(I.landGroup && !I.bedrock && !I.grove && !I.iceCap){
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
@@ -25266,12 +25733,20 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     const firstProp=scenery.length;
     if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
       mainlandBanks.collect(I,lx,lz,eye,vp,scenery);
-    if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
-    else if(!I.scenery && I.bedrock && I.R<=1250 && I.H>10 && d<I.R+3400){
+    // Mangrove foliage changes the skyline well beyond the range at which
+    // the thin roots resolve. Keep the same crowns in both colour passes.
+    if(I.groveWood && d<2300)scenery.push({mesh:I.groveWood,p:[lx,0,lz]});
+    const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
+    if (I.scenery && d<sceneryRange) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    else if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
       let mesh=islandScrubMeshes.get(I.s);
       if(!mesh){
-        const b=new MeshBuilder(); addIslandScrub(b,I);
-        addShoreRocks(b,I,I.bedrock,Math.round(I.s[0]*937),95);
+        const b=new MeshBuilder();
+        if(I.sandCay)addCayStrand(b,I);
+        else {
+          if(I.type<3)addIslandScrub(b,I);
+          addShoreRocks(b,I,I.bedrock,Math.round(I.s[0]*937),95);
+        }
         mesh=b.build(); islandScrubMeshes.set(I.s,mesh);
       }
       scenery.push({mesh,p:[lx,0,lz]});
