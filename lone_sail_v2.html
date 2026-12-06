@@ -20665,9 +20665,14 @@ const FishMarket = {
       }
       if (port) {
         const board=market.hearth?.[portId], hearth=group('饭馆后厨','soup','hearth');
-        const favorite=portId==='cape'?'双面脆皮':'余烬嫩烤';
-        const note=board?.signature?'窗边的招牌「'+favorite+' · '+board.signature+'」，是你头一回替这里做的。':
-          board?'掌勺记得你上回的「'+board.dish+' · '+board.fish+'」。':'掌勺留了半炉炭。空手来也能拿一尾小沙丁试试火。';
+        const favorite=Galley.favorite(portId);
+        const tea=market.hearth?.cape?.teaForSister;
+        const family=Galley.sisterAt(portId,Ledger.state)?'补网的小禾留了一碗茶饭，想听听阿姊的消息。':
+          tea && portId==='home'?'说起那碗'+tea+'茶饭，禾婆婆笑了。「我就知道她还记得。」':
+          board?.teaForSister?'小禾在食单上写了「阿姊的'+tea+'茶泡饭」。':'';
+        const chalk=board?.signature?'窗边挂着你做的「'+favorite+' · '+board.signature+'」。':
+          board && !family?'掌勺记得你上回的「'+board.dish+' · '+board.fish+'」。':'';
+        const note=family+chalk || '掌勺留了半炉炭。空手来也能拿一尾小沙丁试试火。';
         const line=row(hearth,'借灶烤鱼',note), enter=el('button','借灶');
         enter.id='galley-open'; enter.type='button'; enter.onclick=()=>Galley.open(port); line.append(enter);
       }
@@ -20749,6 +20754,10 @@ const FishMarket = {
 // The stove borrows a fish from the hold only when the player serves it.
 const Galley = {
   round:null, frame:0, source:null,
+  favorite(portId) { return portId==='cape'?'双面脆皮':'余烬嫩烤'; },
+  sisterAt(portId,state) {
+    return portId==='cape' && state.salvage?.returned?.home?.includes('keepsake') && !state.fishMarket.hearth?.cape?.teaForSister;
+  },
   portions(market) {
     const order=market.order, recipe=order && FishMarket.menu.find(r=>r.id===order.recipe);
     const promised=recipe && (recipe.species || FishMarket.ingredients(recipe,market.hold)?.id);
@@ -20756,7 +20765,6 @@ const Galley = {
   },
   init() {
     const dialog=byId('galley');
-    this.drawCoals(dialog.querySelector('.coals'));
     byId('galley-close').onclick=byId('galley-done').onclick=()=>dialog.close();
     byId('galley-again').onclick=()=>this.prepare();
     byId('galley-catch').onchange=()=>this.select();
@@ -20809,6 +20817,7 @@ const Galley = {
   },
   open(port) {
     if (!port || !PortOffice.panel.open || PortOffice.atPort()?.id!==port.id || byId('galley').open) return;
+    this.drawCoals(byId('hearth').querySelector('.coals'));
     this.port=port; byId('galley-place').textContent=port.name+' · 饭馆后厨';
     byId('galley').showModal(); this.prepare();
   },
@@ -20833,10 +20842,11 @@ const Galley = {
     this.source=document.createElement('canvas'); this.source.width=canvas.width; this.source.height=canvas.height;
     this.source.getContext('2d').drawImage(canvas,0,0);
     const cape=this.port.id==='cape';
-    byId('galley-guest').textContent=cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
+    r.sister=this.sisterAt(this.port.id,Ledger.state);
+    byId('galley-guest').textContent=r.sister?'你捎了禾婆婆的口信。小禾解下腰间那颗一样的浮球。「阿姊小时候把鱼放余烬上焖，肉一收紧就拆进茶饭。你能给我做一碗吗？」':cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
       '掌勺把饭碗放下。「今天我也想吃口热的。鱼心刚好变白就端来，我喜欢嫩的。」';
     byId('galley-sign').textContent=(r.practice?'这尾是掌勺请你练手的。':'上桌会用掉舱里一尾'+r.species.name+'。')+
-      (r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
+      (r.sister?'两面都烤出颜色，再移到余烬上，让鱼肉慢慢收紧。':r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
     this.paint();
   },
   controls() {
@@ -20907,6 +20917,10 @@ const Galley = {
     r.phase='serving'; cancelAnimationFrame(this.frame); this.controls();
     const result=this.outcome(r), id=r.species.id, portId=this.port.id;
     let message=result.words;
+    if (r.sister && result.dish!=='焦边烤鱼' && result.dish!=='回炉烤鱼') {
+      message=result.dish==='烤鱼茶泡饭'?'小禾拆了半尾鱼拌进茶饭。「就是这一口。你下回过港，跟阿姊说，我那颗也还在。」':
+        '小禾尝了口，笑着把茶碗收了起来。「这个我也爱。阿姊那道要在余烬上再多等一会。」';
+    }
     if (!r.practice) {
       try {
         const gift=await Ledger.change(draft=>{
@@ -20914,12 +20928,13 @@ const Galley = {
           const market=draft.fishMarket;
           const lot=this.portions(market).find(([key])=>key===id)?.[1];
           if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-r.kg)>.001) throw Error('这批鱼获或饭馆预留的份数已变。请再选一尾。');
+          if (r.sister && !this.sisterAt(portId,draft)) throw Error('小禾已经吃过这桌饭了。这尾鱼还在船上。');
           FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
-          const board=market.hearth ||= {}, favorite=portId==='cape'?'双面脆皮':'余烬嫩烤';
-          const firstTaste=result.dish===favorite && !board[portId]?.signature;
-          const signature=firstTaste ? r.species.name : board[portId]?.signature;
-          board[portId]={fish:r.species.name,dish:result.dish,signature};
-          if (firstTaste) {
+          const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
+          board.fish=r.species.name; board.dish=result.dish;
+          if (r.sister && result.dish==='烤鱼茶泡饭') board.teaForSister=r.species.name;
+          if (!r.sister && !board.signature && result.dish===this.favorite(portId)) {
+            board.signature=r.species.name;
             const bait=portId==='cape'?'clam':'shrimp';
             market.bait[bait]+=3;
             return '临走，桌边的人把三份'+Fishing.baits.find(b=>b.id===bait).name+'包好，塞进你的饵盒。';
@@ -24053,7 +24068,7 @@ const ShoreSalvage = {
   finds:[
     {kind:'keepsake',name:'刻了「禾」字的玻璃浮球',owner:'home',who:'禾婆婆',price:26,sign:'找浪里一截红布，底下系着青色玻璃。',
       voice:'「妹妹嫁去灯岬那年，我们各刻了一颗网浮。昨晚我这一颗跑了。看见红布，替我捞一眼？」',
-      thanks:'禾婆婆擦亮那个「禾」字，挂在起航港驳船的船头。「妹妹下次过港，远远就能认出我。」'},
+      thanks:'禾婆婆擦亮那个「禾」字，挂在起航港驳船的船头。「妹妹下次过港，远远就能认出我。去灯岬吃饭，替我问问小禾，她那颗还在吗？」'},
     {kind:'reel',name:'缠着蓝线的木绕筒',owner:'cape',who:'灯岬补网人',price:19,sign:'留意木片间一闪一闪的蓝线。',
       voice:'「筒上的蓝线已经量好了。最近的破网有三道口子，正好够补。」',
       thanks:'补网人抽下蓝线，把木筒穿在栈桥边的晒网架上。'},

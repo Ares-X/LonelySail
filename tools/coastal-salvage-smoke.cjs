@@ -94,6 +94,7 @@ async function main() {
     await page.waitForFunction(()=>Ledger.state.salvage.landed===1);
     assert.ok(await page.evaluate(()=>Ledger.state.coins===146 && Object.keys(Ledger.state.salvage.returned).length===0 &&
       Ledger.state.freight.cargo.kind==='mail' && Ledger.state.finance.entries[0].amount===26));
+    assert.ok(!await page.evaluate(()=>Galley.sisterAt('cape',Ledger.state)));
     await photo('手机船具铺交割');
     await page.close();
     page=firstPage;
@@ -101,6 +102,7 @@ async function main() {
     await action('return').click();
     await page.waitForFunction(()=>Ledger.state.salvage.landed===1);
     await page.locator('.shore-office').scrollIntoViewIfNeeded();
+    assert.ok(await page.evaluate(()=>Galley.sisterAt('cape',Ledger.state)));
     await photo('浮球归还');
     const saved=await page.evaluate(async()=>{
       let rejected=false;try {await ShoreSalvage.land(0,'home',false);}catch {rejected=true;}

@@ -93,8 +93,30 @@ async function main() {
     await page.locator('#galley-serve').click();
     await sign.filter({hasText:'就这个响儿'}).waitFor();
     assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hearth.cape.dish),'双面脆皮');
+    await page.locator('#galley-done').click();
+    // Coastal salvage checks the actual handover. Revisit its saved outcome at the cape stove.
+    await page.evaluate(()=>Ledger.change(draft=>{
+      draft.salvage.returned.home=['keepsake'];
+      FishMarket.credit(draft.fishMarket,{species:'sardine',kg:.18,value:5});
+    }));
+    await page.locator('#galley-open').click();
+    assert.match(await page.locator('#galley-guest').innerText(),/解下腰间那颗一样的浮球/);
+    await page.locator('#galley-start').click();
+    await sign.filter({hasText:'贴网一面边缘卷起'}).waitFor();
+    await page.locator('#galley-turn').click();
+    await sign.filter({hasText:'贴网一面边缘卷起'}).waitFor();
+    await page.locator('#galley-zone').click();
+    await sign.filter({hasText:'鱼心刚白'}).waitFor();
+    await page.locator('#galley-turn').click();
+    await sign.filter({hasText:'鱼肉已开始收紧'}).waitFor({timeout:60000});
+    await page.locator('#galley-serve').click();
+    await sign.filter({hasText:'我那颗也还在'}).waitFor();
+    await snap(page,'小禾的茶泡饭');
+    await page.reload(); await restaurant(page);
+    assert.match(await page.locator('.market-hearth').innerText(),/禾婆婆/);
+    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hearth.cape.teaForSister),'沙丁鱼');
     assert.deepEqual(errors,[]);
-    console.log('PASS：试火、火候、留鱼交单、两次上桌、回礼与重开存档');
+    console.log('通过两港借灶、三道拿手菜、留鱼交单、首份回礼、姐妹回信和读档');
   } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error); process.exitCode=1;});
