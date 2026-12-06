@@ -1,0 +1,50 @@
+// Check the input and return paths that cross sailing, the harbour journal and the chart.
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+async function main() {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    for (const width of [1180,390]) {
+      const page=await browser.newPage({viewport:{width,height:800},hasTouch:width===390});
+      const errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.goto(pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test');
+      await page.evaluate(async()=>{await Ledger.ready; GAME.render();});
+
+      const middle=width*.5, prior=await page.evaluate(()=>Cam.yawOff);
+      await page.mouse.move(middle,330);
+      await page.mouse.down();
+      await page.mouse.move(middle+50,330,{steps:5});
+      await page.mouse.up();
+      const looking=await page.evaluate(()=>({angle:Cam.yawOff,underway}));
+      assert.notEqual(looking.angle,prior,'can look around the berth');
+      assert.equal(looking.underway,false,'looking around leaves the ship moored');
+
+      await page.locator('#port-open').click();
+      await page.locator('[data-office="journal"]').click();
+      await page.getByRole('button',{name:'翻阅鱼类图鉴'}).click();
+      await page.locator('#fish-search').fill('鲷');
+      await page.locator('#fish-book-close').click();
+      assert.ok(await page.locator('#fish-book').isHidden());
+      assert.ok(await page.locator('#port-office').isVisible(),'closing the guide returns to the journal');
+      await page.getByRole('button',{name:'海图上标记观鲸水域'}).click();
+      assert.equal(await page.evaluate(()=>Chart.target.id),'lantern-gyre');
+      await page.getByRole('button',{name:'返回港务',exact:true}).click();
+      assert.ok(await page.locator('#nature-open').isVisible(),'return to the same port section');
+
+      await page.getByRole('button',{name:'海图上标记观鲸水域'}).click();
+      await page.locator('#passage-start').click();
+      assert.deepEqual(await page.evaluate(()=>[!!PassagePilot.target,underway,document.querySelectorAll('dialog[open]').length]),
+        [true,true,0],'departing goes straight from chart to sea');
+      assert.deepEqual(errors,[]);
+      await page.close();
+    }
+    console.log('Dockside camera, journal return and departure work on wide and narrow screens.');
+  } finally {await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

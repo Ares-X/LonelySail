@@ -17587,7 +17587,7 @@ const PassagePilot = {
     this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
     Boat.autoTrim=true; Cam.enterPassage();
-    byId('chart').close(); setSail(); this.sync();
+    UI.leaveChart(); setSail(); this.sync();
     UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
@@ -17761,7 +17761,9 @@ addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
   const k = e.key.toLowerCase();
+  if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open) return;
+  if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
   if (Fishing.phase !== 'off') {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
@@ -17829,7 +17831,7 @@ addEventListener('keydown', e => {
   if (k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
   if (k === ']') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === '[') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
-  if (k === 'm') { Snd.musicOn = !Snd.musicOn; UI.applyVol(); UI.toast(Snd.musicOn ? '音乐开' : '音乐关'); }
+  if (k === 'm') UI.toggleMusic();
   if (k === 'u') { UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
 });
 addEventListener('keyup', e => {
@@ -17840,9 +17842,15 @@ addEventListener('keyup', e => {
   }
 });
 let drag = null;
-canvas.addEventListener('pointerdown', e => { setSail(); drag = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerdown', e => {
+  if (drag || e.button !== 0) return;
+  drag = {id:e.pointerId, x:e.clientX, y:e.clientY};
+  canvas.setPointerCapture(e.pointerId);
+});
 canvas.addEventListener('pointermove', e => {
-  if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY };
+  if (drag?.id !== e.pointerId) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
   if (Fishing.phase !== 'off') { FishingStation.adjustAim(dx*.004); return; }
   if (TempleView.active) {
     TempleView.yaw = clamp(TempleView.yaw-dx*.004,-1.05,1.05);
@@ -17852,7 +17860,7 @@ canvas.addEventListener('pointermove', e => {
   const inv = Cam.mode === 2 ? -1 : 1;
   Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -0.5 : -0.04, 1.35); Cam.idle = 0;
 });
-canvas.addEventListener('lostpointercapture', () => drag = null);
+canvas.addEventListener('lostpointercapture', e => { if (drag?.id === e.pointerId) drag = null; });
 canvas.addEventListener('wheel', e => {
   if (Fishing.phase !== 'off') return;
   if (TempleView.active) TempleView.zoom(e.deltaY*.023);
@@ -17990,7 +17998,7 @@ const Naturalist = {
     const start=action('camera',Fishing.phase==='off'?'取出相机':'先收竿再取景',()=>this.open());
     start.id='nature-open'; start.disabled=Fishing.phase!=='off'; head.append(names,start);
     const waters=action('map','海图上标记观鲸水域',()=>{
-      UI.togglePanel('chart'); Chart.select(SeaRegions.places.find(sea=>sea.id==='lantern-gyre'));
+      UI.locateOnChart(SeaRegions.places.find(sea=>sea.id==='lantern-gyre'));
     });
     const gallery=make('div','nature-album');
     for (const entry of photos) {
@@ -18110,7 +18118,21 @@ const UI = {
       Keys.spillButton = event === 'keydown';
     });
     spillButton.addEventListener('blur', () => { Keys.spillButton = false; });
-    ['volM', 'volA'].forEach(id => byId(id).addEventListener('input', () => this.applyVol()));
+    for (const id of ['volM','volA']) {
+      const slider=byId(id), key='lone-sail.'+id;
+      try {
+        const raw=localStorage.getItem(key), value=Number(raw);
+        if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
+      } catch {}
+      slider.addEventListener('input', () => {
+        try { localStorage.setItem(key,slider.value); } catch {}
+        this.applyVol();
+      });
+    }
+    try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
+    const music=byId('music-toggle');
+    if (music) music.onclick=()=>this.toggleMusic();
+    this.applyVol();
     const quality = byId('qual');
     try {
       const saved = Number(localStorage.getItem('lone-sail.quality'));
@@ -18280,17 +18302,45 @@ const UI = {
     list.prepend(list.querySelector('[aria-pressed=true]'));
     byId('fleet-open').title = '船坞（B） · ' + Boat.ship.name + ' · ' + Boat.ship.type;
   },
-  togglePanel(id) {
+  leaveChart() {
+    byId('chart').close();
+    if (PortOffice.panel.open) PortOffice.panel.close();
+  },
+  locateOnChart(place) {
+    this.togglePanel('chart', byId('port-office').open);
+    Chart.select(place);
+  },
+  togglePanel(id, fromOffice=false) {
     const panel = byId(id);
     if (panel.open) { panel.close(); return; }
-    const other = document.querySelector('dialog[open]'); if (other) other.close();
+    if (!fromOffice) {
+      for (const other of document.querySelectorAll('dialog[open]')) other.close();
+    }
+    if (id==='chart') {
+      const close=panel.querySelector('.panel-close');
+      close.title=fromOffice?'返回港务':'关闭海图';
+      close.setAttribute('aria-label',close.title);
+    }
     resetInput(); this.hidden = false; byId('hud').classList.remove('hud-hidden');
     panel.showModal();
     if (id === 'chart' || id === 'help') Snd.unfoldPaper(id === 'chart');
     if (id === 'chart') Chart.draw();
     if (id === 'fleet') { this.markShip(); panel.querySelector('[aria-pressed=true]').focus(); showDockModels(); }
   },
-  applyVol() { Snd.setVol(+byId('volM').value, +byId('volA').value); },
+  toggleMusic() {
+    Snd.musicOn=!Snd.musicOn;
+    try { localStorage.setItem('lone-sail.music-muted',Snd.musicOn?'0':'1'); } catch {}
+    this.applyVol();
+    UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
+  },
+  applyVol() {
+    Snd.setVol(+byId('volM').value, +byId('volA').value);
+    const music=byId('music-toggle');
+    if (music) {
+      music.setAttribute('aria-pressed',String(Snd.musicOn));
+      music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
+    }
+  },
   toast(s,kind='') { const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; this.toastT=2.4; },
   update(dt, W) {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) byId('toast').style.opacity = 0; }
@@ -20817,7 +20867,7 @@ const FishGuide = {
       if (!place || !['off','ready'].includes(Fishing.phase) || Fishing.pendingCast) return;
       byId('fish-book').close();
       if (Fishing.phase==='ready') toggleFishing();
-      UI.togglePanel('chart'); Chart.select(place);
+      UI.locateOnChart(place);
     };
     this.readTarget();
     window.addEventListener('storage',e=>{
