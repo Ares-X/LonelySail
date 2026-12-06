@@ -6,6 +6,9 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test';
 
+// The former 250 × 165 sample required the visible load to change over 250 pixels.
+const minimumCargoCoverage=1/165;
+
 async function harbour(page) {
   if (!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();
   await page.locator('[data-office=freight]').click();
@@ -19,37 +22,47 @@ async function lookAtCargoBed(page) {
   await page.mouse.move(510,265); await page.mouse.down();
   await page.mouse.move(510+dx,265+dy); await page.mouse.up();
 }
-async function pixelChange(page,saveReference=false) {
-  return page.evaluate(save=>{
-    Cam.update(0); GAME.render();
-    const sample=document.createElement('canvas'); sample.width=250; sample.height=165;
+async function changedFraction(page,saveReference=false) {
+  return page.evaluate(save => {
+    Cam.update(0);
+    GAME.render();
+    const canvas=document.querySelector('#c');
+    const sample=document.createElement('canvas');
+    sample.width=canvas.width;
+    sample.height=canvas.height;
     const ctx=sample.getContext('2d');
-    ctx.drawImage(document.querySelector('#c'),0,0,sample.width,sample.height);
-    const frame=ctx.getImageData(0,0,sample.width,sample.height).data;
-    if (save) {window.emptyDeckFrame=frame; return 0;}
-    let changed=0;
-    for (let i=0;i<frame.length;i+=4) {
-      if (Math.max(...[0,1,2].map(c=>Math.abs(frame[i+c]-window.emptyDeckFrame[i+c])))>6) changed++;
+    ctx.drawImage(canvas,0,0);
+    const frame=ctx.getImageData(0,0,sample.width,sample.height);
+    if (save) {
+      window.emptyDeckFrame=frame;
+      return 0;
     }
-    return changed;
+    const ref=window.emptyDeckFrame;
+    if (ref.width!==frame.width || ref.height!==frame.height) throw new Error('两次甲板取样的尺寸不同。');
+    let changed=0;
+    for (let i=0;i<frame.data.length;i+=4) {
+      if (Math.abs(frame.data[i]-ref.data[i])>6 ||
+          Math.abs(frame.data[i+1]-ref.data[i+1])>6 ||
+          Math.abs(frame.data[i+2]-ref.data[i+2])>6) changed++;
+    }
+    return changed/(frame.width*frame.height);
   },saveReference);
 }
-// The reference frame comes from a settled view. A render asks for the coast survey tiles
-// its view needs and binds them a few renders later once they are built, so the island in
-// the catamaran's sample box differs between two renders seconds apart even with the
-// camera still. Render only once the tile queue has drained, and stop when three such
-// renders in a row agree.
+// The first render at the cargo camera requests land for both the visible view
+// and its reflection. Uploading a completed tile can start another relief fade.
 async function settledReference(page) {
-  let saved=false, steady=0;
-  for (let i=0;i<40;i++) {
-    await page.waitForFunction(() => pendingCoastalTiles.size === 0 &&
-      (typeof pendingScenery === 'undefined' || pendingScenery.size === 0), null, {timeout:30000});
-    const changed=saved ? await pixelChange(page) : 1;
-    if (changed===0) { if (++steady===3) return; }
-    else { await pixelChange(page,true); saved=true; steady=0; }
-    await page.waitForTimeout(i<4 ? 100 : 300);
-  }
-  throw new Error('甲板视角没有稳定下来。');
+  await page.waitForFunction(() => {
+    const pending = () => pendingCoastalTiles.size ||
+      (typeof pendingScenery !== 'undefined' && pendingScenery.size);
+    if (pending()) return false;
+    const beforeRender = performance.now();
+    Cam.update(0);
+    GAME.render();
+    if (pending() || !coastMaterials.ready) return false;
+    return [...coastalSurveys.values()].every(s => !s.active ||
+      beforeRender - Math.max(s.firstTileAt ?? s.changed, s.changed) >= 500);
+  }, null, {polling: 100, timeout: 60000});
+  await changedFraction(page,true);
 }
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
@@ -67,10 +80,10 @@ async function settledReference(page) {
       await settledReference(page);
       await harbour(page); await page.locator('[data-office-key=accept-glass]').click();
       await page.waitForFunction(()=>!!Freight.current());
-      assert.ok(await pixelChange(page)>250,ship+' 应能从舵位看到船上的透镜');
+      assert.ok(await changedFraction(page)>minimumCargoCoverage,ship+' 应能从舵位看到船上的透镜');
       await harbour(page); await page.locator('[data-office-key=cancel]').click();
       await page.waitForFunction(()=>!Ledger.state.freight.cargo);
-      assert.equal(await pixelChange(page),0,ship+' 卸货后的甲板恢复原状');
+      assert.equal(await changedFraction(page),0,ship+' 卸货后的甲板恢复原状');
       assert.deepEqual(errors,[]);
       await page.close();
     }
