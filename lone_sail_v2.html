@@ -5765,22 +5765,27 @@ void main(){
     float mend=tearSpan*(1.-smoothstep(.001,.004+fwidth(tearLine),abs(tearLine)));
     float twine=tearSpan*(1.-smoothstep(.003,.014+fwidth(tearLine),abs(tearLine)))*
       smoothstep(.18,.73,cos(m.x*440.+tearLine*220.));
-    float faded=smoothstep(.40,.77,.47*age+.32*mottling+.21*wick);
+    vec2 lengthwise=uv*uSailSize;
+    // Scouring follows the warp. A wide, clean bolt reads as a single sheet
+    // when its individual yarns fall below the projected pixel size.
+    vec2 tow=lengthwise*vec2(17.3,1.8)+seed+.34*mottling;
+    float nap=(stoneNoise(tow)-.5)*(1.-smoothstep(.3,1.1,fwidth(tow.x)));
+    float faded=.38+.28*age+.20*wick;
     float footStain=(1.-smoothstep(.01,.42,uv.y))*(.32+.68*wick);
     // Salt and dirt wick along warp threads and accumulate in the sheltered
     // folded edges. Away from a join the flax keeps a more even body colour.
     float seamDirt=1.-smoothstep(.02,.38,seamDist);
     float grime=smoothstep(.45,.81,.15*(1.-age)+.26*mottling+.59*wick)*
-      (.41+.36*bloom)*(.42+.45*seamDirt+.26*footStain);
+      (.41+.36*bloom)*(.16+.63*seamDirt+.36*footStain);
     float ply=max(hem,lap*.75);
     // Different bolts have slightly different flax and bleaching histories.
     // Keep each change of tone on the sewn join, and keep stains near the foot.
-    alb=uCanvasColor*(.69+.28*faded+.20*(stripTone-.32)-.24*grime-.26*footStain);
+    alb=uCanvasColor*(.76+.15*faded+.13*(stripTone-.32)+.090*nap-.23*grime-.24*footStain);
+    alb*=mix(vec3(1.),vec3(1.035,1.005,.955),1.-faded);
     alb=mix(alb,alb*vec3(.64,.54,.41),grime*.54+footStain*.34);
     alb*=1.-.13*ply-.46*mend; alb+=vec3(.052,.040,.025)*twine;
     // Two rows of handwork straddle each overlapped selvedge. Thread size
     // stays in metres, while its contrast disappears below a screen pixel.
-    vec2 lengthwise=uv*uSailSize;
     float seamM=seamDist*uSailSize.x/4.45;
     float thread=1.-smoothstep(.0015,.0045+.45*fwidth(seamM),abs(seamM-.017));
     float stitchPhase=(lengthwise.y+.33*lengthwise.x)/.039;
@@ -5811,9 +5816,9 @@ void main(){
       vec2 bias=mat2(.93,-.37,.37,.93)*lengthwise;
       float repairYarn=stoneNoise(bias*vec2(31.,5.)+seed);
       vec3 replacement=uCanvasColor*vec3(.69,.655,.59)*(.88+.24*repairYarn+.08*wick);
-      repairLip=.009*repairMask+.006*rim;
+      repairLip=.0018*repairMask+.0011*rim;
       replacement*=1.-.09*lap;
-      alb=mix(alb,replacement,repairMask)*(1.-rim*.26);
+      alb=mix(alb,replacement,repairMask)*(1.-rim*.16);
       alb+=uCanvasColor*(.095*rim*stitches);
       trans*=1.-repairMask*.67;
       // Cross joins end at the next bolt. They leave a fine seam at height,
@@ -5850,8 +5855,10 @@ void main(){
     trans*=1.-.32*layers;
     // The folded selvedge and the draw of the stitching cast a very shallow
     // shadow in raking light; the centre of a width of flax stays smooth.
-    float shoulder=.010*(1.-smoothstep(.012,.055,seamDist));
-    float pucker=.013*exp(-seamDist*11.)*sin(uv.y*31.+sin(uv.y*7.+uClothSeed)+floor(strips)*.44);
+    float shoulder=.0024*(1.-smoothstep(.003,.023,seamM));
+    // Each side pulls toward the same seam. The phase is continuous across
+    // the join, including when the camera sees it from the back of the sail.
+    float pucker=.0038*exp(-seamM*14.)*sin(lengthwise.y*9.+.68*sin(lengthwise.y*2.7+round(strips)));
     relief=(shoulder+pucker+repairLip)*(1.-smoothstep(.035,.17,fwidth(strips)));
   } else if(vM==${vesselMaterial.forgedIron}.){
     float scale=stoneNoise(vUV*8.3), pitting=stoneNoise(vUV*64.+scale*2.);
@@ -6369,19 +6376,37 @@ flat in vec4 vLine; flat in vec2 vRadii; flat in vec3 vAxis,vFiber; in vec3 vWor
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos;
 uniform vec4 uBolt;
 uniform float uFogDen,uWet,uFlash,uLanternOn; out vec4 o;
+// A square pixel projects a trapezoid onto the rope normal. Integrate
+// its coverage and first moment to antialias both width and flank lighting.
+vec2 ropePixel(float x,vec2 halfWidth){
+  float a=max(halfWidth.x,halfWidth.y),b=min(halfWidth.x,halfWidth.y);
+  float p=abs(x),tail,moment;
+  if(p<=a-b){
+    tail=.5-p/(2.*a);
+    moment=(p*p-a*a-b*b/3.)/(4.*a);
+  }else{
+    float tip=max(a+b-p,0.);
+    tail=tip*tip/(8.*a*max(b,.00001));
+    moment=-tail*(a+b-2.*tip/3.);
+  }
+  return vec2(x<0.?tail:1.-tail,moment);
+}
 void main(){
   vec2 line=vLine.zw-vLine.xy, from=gl_FragCoord.xy-vLine.xy;
   float len=max(length(line),.001); vec2 dir=line/len;
   float along=dot(from,dir), d=dot(from,vec2(-dir.y,dir.x));
   float r=mix(vRadii.x,vRadii.y,clamp(along/len,0.,1.));
-  float width=.5*(abs(dir.x)+abs(dir.y));
-  float cover=smoothstep(-width,width,d+r)-smoothstep(-width,width,d-r);
+  vec2 halfWidth=max(.5*abs(dir),vec2(.00001));
+  vec2 slice=ropePixel(d+r,halfWidth)-ropePixel(d-r,halfWidth);
+  float cover=slice.x;
   cover*=clamp(along+.5,0.,1.)-clamp(along-len+.5,0.,1.);
   if(cover<.001) discard;
   vec3 view=normalize(uCamPos-vWorld), side=cross(view,vAxis);
   side/=max(length(side),.001);
-  float arc=clamp(d/max(r,.5),-.98,.98);
-  vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
+  // An unresolved rope shows both flanks. Sampling just its pixel centre
+  // would turn the brightly lit flank on and off as the ship rolls.
+  float arc=clamp((d-slice.y/max(slice.x,.00001))/max(r,.001),-.999,.999);
+  vec3 normal=cross(vAxis,side)*sqrt(max(0.,1.-arc*arc))+side*arc;
   vec3 light=diffuseSky(normal,uSunDir,uAmbBot,uAmbTop);
   vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
   light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
@@ -11364,7 +11389,9 @@ function buildBoat(ship) {
   addPennant(hull,mastZ,mastH+.035,1.04,.13,[.19,.152,.105],.18);
   const forestay=[0,1.237,3.50];
   hull.stay([0,mastH-.13,mastZ],forestay,.012,.017,5,tar,2);
-  for(const side of [-1,1]) for(const z of [-.84,.27]){
+  // The forward shroud lands abreast of the mast, clear of the eased sail.
+  // The after pair still carries the pull of the forestay.
+  for(const side of [-1,1]) for(const z of [-.84,mastZ+.12]){
     const x=side*(fleetHalfBeam(ship,z)+.021), y=fleetDeck(ship,z);
     // A tarred stay turns around the upper deadeye. Three short lanyard
     // passes run down to the strapped lower one and actually meet both discs.
