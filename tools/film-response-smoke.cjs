@@ -48,5 +48,15 @@ function measure() {
     assert.ok(r.clocks.every(t => Math.abs(t - 1000.02) < .001), 'sky and sail animation phases survive 1000 seconds');
     assert.ok(r.greys.every((v,i,a) => i === 0 || v > a[i-1]), 'grey highlights remain separable through the final display transform');
     assert.ok(r.lamp[0] > r.lamp[1] && r.lamp[1] > r.lamp[2], 'a warm source retains its colour');
+    await page.goto(pathToFileURL(game).href + '?test&scene=18');
+    const finite = await page.evaluate(() => {
+      if (!HAS_FLOAT) return true;
+      GAME.warm(2); GAME.render();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, RT.sceneFBO);
+      const hdr = new Float32Array(RT.w * RT.h * 4);
+      gl.readPixels(0, 0, RT.w, RT.h, gl.RGBA, gl.FLOAT, hdr);
+      return gl.getError() === 0 && hdr.every(Number.isFinite);
+    });
+    assert.ok(finite, 'rain above and below the summit of the spray plume produces finite radiance');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });
