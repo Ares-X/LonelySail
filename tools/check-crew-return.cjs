@@ -66,6 +66,10 @@ module.exports=async function checkCrewReturn(page,route,action,snap) {
   }
   assert.ok(outcome.leg===outcome.end && outcome.gap<=24,'Never met guide '+JSON.stringify(outcome));
   await page.evaluate(()=>{resetInput(); UI.t=0; UI.update(.12,Weather.cur);});
+  if (route==='outer') assert.ok(await page.evaluate(()=>{
+    const toast=byId('toast').getBoundingClientRect(), card=byId('fog-watch').getBoundingClientRect();
+    return toast.top>=card.bottom || toast.bottom<=card.top;
+  }),'mobile notices must clear the crew dialogue');
   await snap('认下钓位');
   await action(route==='inner'?'takebait':'fishhere');
   await page.waitForFunction(()=>!FogVoyage.live && !FogVoyage.busy);
