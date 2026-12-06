@@ -7232,6 +7232,26 @@ vec3 landColour(vec3 srgb){
   return pow(max(srgb,vec3(.001)),vec3(2.2));
 }
 
+// Follow a photographed bed through the face, but start at different points
+// in its scan across the outcrop. Adjacent triangular patches share the same
+// three corner samples at their common edge, including their tangent normals.
+void outcropScan(vec2 uv,float layer,out vec3 colour,out vec2 tilt){
+  vec2 dx=dFdx(uv),dy=dFdy(uv);
+  vec2 lattice=vec2(uv.x-.57735*uv.y,1.1547*uv.y)*1.24;
+  vec2 cell=floor(lattice),f=fract(lattice);
+  float upper=step(1.,f.x+f.y);
+  vec3 weight=vec3(abs(1.-f.x-f.y),mix(f.x,1.-f.y,upper),mix(f.y,1.-f.x,upper));
+  weight*=weight;
+  weight/=dot(weight,vec3(1.));
+  colour=vec3(0.); tilt=vec2(0.);
+  for(int i=0;i<3;i++){
+    vec2 corner=cell+(i==0?vec2(upper):i==1?vec2(1,0):vec2(0,1));
+    vec2 shift=vec2(hash12(corner+3.1),hash12(corner-13.5));
+    colour+=weight[i]*textureGrad(uCoastSurface,vec3(uv+shift,layer),dx,dy).rgb;
+    tilt+=weight[i]*(textureGrad(uCoastSurface,vec3(uv+shift,layer+3.),dx,dy).rg*2.-1.);
+  }
+}
+
 // Scan normals are tangent-space, +Y toward increasing V. Project their
 // slopes along the same signed axes as the colour maps, including on cliffs.
 void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
@@ -7260,12 +7280,12 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   // sandstone faces retain much finer bedding.
   vec2 uvY=vec2(ground.x,-s.y*ground.y)/20.002+slip+.12*flex;
   vec3 w=n*n; w*=w; w/=max(.0001,w.x+w.y+w.z);
-  vec3 rock=texture(uCoastSurface,vec3(uvX,rockLayer)).rgb*w.x
-           +texture(uCoastSurface,vec3(uvY,0.)).rgb*w.y*mix(1.,.88,float(sandstone))
-           +texture(uCoastSurface,vec3(uvZ,rockLayer)).rgb*w.z;
-  vec2 gx=texture(uCoastSurface,vec3(uvX,rockLayer+3.)).rg*2.-1.;
+  vec3 faceX,faceZ; vec2 gx,gz;
+  outcropScan(uvX,rockLayer,faceX,gx);
+  outcropScan(uvZ,rockLayer,faceZ,gz);
+  vec3 cap=texture(uCoastSurface,vec3(uvY,0.)).rgb;
+  vec3 rock=faceX*w.x+cap*w.y*mix(1.,.88,float(sandstone))+faceZ*w.z;
   vec2 gy=texture(uCoastSurface,vec3(uvY,3.)).rg*2.-1.;
-  vec2 gz=texture(uCoastSurface,vec3(uvZ,rockLayer+3.)).rg*2.-1.;
   vec3 stoneRelief=vec3(w.y*gy.x+w.z*s.z*gz.x,w.x*gx.y+w.z*gz.y,-w.x*s.x*gx.x-w.y*s.y*gy.y);
   float bedding=vH/(scale*.62)+field.x*.17+1.8*mass+.66*fold;
   float stratum=fbm3(vec2(field.x*.66,bedding*1.92));
@@ -7275,9 +7295,19 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   // breaks up the margins into talus and lenses of rock in the turf.
   vec2 cut=vec2(field.x*.19+.07*field.y,bedding*.14)+.24*slip;
   float fracture=dot(texture(uCoastSurface,vec3(cut,0.)).rgb,vec3(.21,.72,.07));
-  float ribs=.85*grade+.26*(mass-.44)+.24*(fold-.48)+.22*slipFace
-            +1.10*(fracture-.55);
-  float bare=smoothstep(.27,.69,ribs);
+  // Soil collects below a break of slope. Keep exposed granite concentrated
+  // on ridges and faces while the mainland valleys carry grass and woodland.
+  float inland=smoothstep(500.,1800.,uIsl.z);
+  float surveyReach=max(scale*2.,2.2*uReliefSurvey.y/uReliefSurvey.x);
+  float neighbourhood=(islandReliefHeight(vLP+vec2(surveyReach,0.))
+                     +islandReliefHeight(vLP-vec2(surveyReach,0.))
+                     +islandReliefHeight(vLP+vec2(0.,surveyReach))
+                     +islandReliefHeight(vLP-vec2(0.,surveyReach)))*.25;
+  float hollow=clamp((neighbourhood-vH)/surveyReach,-.38,.38);
+  float drainage=fbm3(ground/(scale*6.)+3.6*slip);
+  float ribs=.85*grade+.30*(mass-.44)+.24*(fold-.48)+.19*slipFace
+            +.88*(fracture-.55)-inland*(.15+.75*hollow+.26*(drainage-.42));
+  float bare=smoothstep(.28,.68,ribs);
   vec2 heathUV=vec2(ground.x,-ground.y)/15.+slip*1.32;
   heathUV+=.68*(vec2(vnoise(heathUV*.45),vnoise(heathUV*.41+8.))-.5);
   vec2 crossUV=vec2(-heathUV.y,heathUV.x)*.74+vec2(.36,.67);
@@ -7292,12 +7322,19 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   grassTone=mix(grassTone,vec3(1.33,1.14,.75),.43*aridity);
   vec3 raw=landColour(turf);
   vec3 soil=mix(raw,grassTone*dot(raw,vec3(.21,.72,.07)),.82)*(.84+.48*fold);
+  float basin=inland*smoothstep(-.03,.24,hollow+.19*(drainage-.5));
+  soil*=mix(vec3(1.),vec3(.53,.74,.64),basin);
   vec3 lithology=uBedrock/max(dot(uBedrock,vec3(.21,.72,.07)),.03);
   vec3 scan=landColour(rock);
   float iron=smoothstep(.095,.165,uBedrock.r-uBedrock.g);
   vec3 mineral=mix(vec3(1.),lithology,sandstone?.47:.35);
   vec3 ledge=mix(dot(scan,vec3(.21,.72,.07))*mineral,scan,.27+.32*iron);
-  ledge*=(.56+.66*stratum)*(.80+.36*fracture);
+  // Broad fault blocks and mineral weathering survive when the fine bedding
+  // falls below a pixel. A pale cap need not make an entire mountainside white.
+  vec3 blocks=texture(uCoastSurface,vec3(cut*.74+vec2(.23,.57),0.)).rgb;
+  float faults=smoothstep(.30,.69,dot(blocks,vec3(.21,.72,.07)));
+  ledge*=(.43+.60*stratum)*(.57+.59*faults)*mix(1.,.66,inland);
+  ledge=mix(ledge,ledge*vec3(.61,.70,.68),.44*(1.-faults));
   float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
   float gravel=smoothstep(.19,.47,grade+.25*fold+.12*mass);
   vec3 strand=mix(sand*(.60+.57*turf.g),ledge*(.61+.28*fold),gravel);
@@ -7448,7 +7485,7 @@ void main(){
   if(uLimestone>.5) beach*=.27;
   if(uIslType>.5 && uIslType<1.5) beach*=smoothstep(.34,.77,n3*.64+n1*.36);
   alb=mix(alb,sand,beach);
-  if(uBedrock.r>0. && uSurfaceReady) coastalSurface(alb,N,veg,sand);
+  if(uBedrock.r>0. && uSurfaceReady && uReliefSurvey.x>0.) coastalSurface(alb,N,veg,sand);
   if(uPineCoast>.5){
     // Narrow strike ridges of pale granite emerge between soil pockets.
     float strike=.18*vLP.x+.35*vLP.y+.14*vH+2.6*n3;
