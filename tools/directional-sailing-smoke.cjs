@@ -77,6 +77,23 @@ async function main() {
     const peak = Math.max(...plus.yaw.map(Math.abs));
     assert.ok(peak > .001 && plus.yaw.every((v, i) => Math.abs(v + minus.yaw[i]) < .05 * peak),
       'mirrored quartering waves must excite opposite yaw at each phase');
+    const stern = await page.evaluate(() => {
+      // Prescribe the same immersion on both quarters. A bow impact should
+      // not paint a stern wave when anchored, backing, or out of the water.
+      Waves.A.fill(0); Boat.waterFlow.fill(0); bowHead.fill(.35);
+      Boat.model = M4.ident(); Boat.model[13] = -Boat.ship.depth; Boat.v = 0;
+      function pressure(speed, yaw = 0, wet = true) {
+        Boat.u = speed; Boat.yawRate = yaw; Boat.waterborne = wet;
+        Trail.update(0, S.simT); GAME.render();
+        return [...gl.getUniform(PR.ocean.p, PR.ocean.u.uSternHead)];
+      }
+      return {ahead:pressure(3), port:pressure(3,.25), starboard:pressure(3,-.25),
+        stopped:pressure(0), backing:pressure(-2), dry:pressure(3,0,false), error:gl.getError()};
+    });
+    assert.ok(stern.ahead.every(head => head > 0) && stern.port[0] < stern.port[1]);
+    assert.deepEqual(stern.port, stern.starboard.slice().reverse(), 'mirrored turns exchange stern loads');
+    for (const state of ['stopped','backing','dry']) assert.deepEqual(stern[state], [0,0], state);
+    assert.equal(stern.error, 0);
     assert.deepEqual(errors, []);
     console.log('Directional sail loads, heel, pitch encounter frequency and quartering-wave yaw passed.');
   } finally {
