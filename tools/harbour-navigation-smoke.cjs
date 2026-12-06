@@ -41,6 +41,23 @@ async function main() {
       await page.locator('#passage-start').click();
       assert.deepEqual(await page.evaluate(()=>[!!PassagePilot.target,underway,document.querySelectorAll('dialog[open]').length]),
         [true,true,0],'departing goes straight from chart to sea');
+      await page.keyboard.press('h');
+      await page.locator('#scene-course').focus();
+      await page.keyboard.press('g');
+      assert.equal(await page.locator('#chart').isVisible(),false,'typing in a selector stays in the manual');
+      await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
+      await page.locator('#music-toggle').click();
+      await page.locator('#volA').focus();
+      await page.keyboard.press('Home');
+      await page.keyboard.press('ArrowRight');
+      const volume=await page.locator('#volA').inputValue();
+      assert.equal(Number(volume),.01);
+      await page.reload();
+      await page.waitForFunction(()=>!!window.GAME);
+      assert.equal(await page.locator('#music-toggle').getAttribute('aria-pressed'),'false');
+      assert.equal(await page.locator('#volA').inputValue(),volume);
+      await page.keyboard.press('m');
+      assert.equal(await page.locator('#music-toggle').getAttribute('aria-pressed'),'true');
       assert.deepEqual(errors,[]);
       await page.close();
     }

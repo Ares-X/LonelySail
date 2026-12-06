@@ -18151,8 +18151,7 @@ const UI = {
       });
     }
     try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
-    const music=byId('music-toggle');
-    if (music) music.onclick=()=>this.toggleMusic();
+    byId('music-toggle').onclick=()=>this.toggleMusic();
     this.applyVol();
     const quality = byId('qual');
     try {
@@ -18357,10 +18356,8 @@ const UI = {
   applyVol() {
     Snd.setVol(+byId('volM').value, +byId('volA').value);
     const music=byId('music-toggle');
-    if (music) {
-      music.setAttribute('aria-pressed',String(Snd.musicOn));
-      music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
-    }
+    music.setAttribute('aria-pressed',String(Snd.musicOn));
+    music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
   },
   toast(s,kind='') { const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; this.toastT=2.4; },
   update(dt, W) {
