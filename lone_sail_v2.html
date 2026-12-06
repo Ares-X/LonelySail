@@ -5409,7 +5409,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27};
-const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625,coastalBed:8.09375};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625,coastalBed:8.09375,quayStone:8.3125};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
 const pearlSideLamp = [2.27,6.44,-14.06];
@@ -6503,6 +6503,9 @@ void main(){
     }
     float relief=.17*erosion+.09*chip;
     if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,N,alb);
+    // Dressed treads keep the mineral grain with millimetres of relief;
+    // their larger broken corners and masonry joints are modelled.
+    if(vM==${coastMaterial.quayStone}) relief*=.030;
     if(vM==${coastMaterial.coastalBed}){
       // Resistant beds split along an inclined bedding plane. Tarnish and
       // isolated flaked surfaces remain legible past the fine grains.
@@ -13882,24 +13885,131 @@ function buildHarbourWorks(id) {
     B.tri([0,5.10,mastZ],[-1.75,4.86,mastZ+.21],[0,4.45,mastZ],teal,0);
     signal(-1.42,-5.89,2.46);
   } else {
-    const top=deck-.18;
-    for(let i=0;i<46;i++){
-      const z=-l+i*2*l/46;
-      B.box(-w,top,z,w,deck,z+2*l/46-.026,scale3(worn,.88+.11*Math.sin(i*13.74)),timber);
+    const top=deck-.13, joist=[.108,.087,.060], greyOak=[.246,.209,.149], damp=[.051,.064,.050];
+    const island=Islands.landmarks.find(i=>i.kind==='lighthouse'),port=HARBOURS.find(p=>p.id===id);
+    const bed=(x,z)=>islHeightJ(island,Globe.dx(port.x+work.x-island.x)+x,port.z+work.z-island.z+z);
+    const r=mulberry32(23904);
+    function pile(x,z,radius,cap){
+      const toe=bed(x,z)-.58,phase=r()*TAU,capTone=scale3(greyOak,.85+.19*r());
+      // Uneven splash marks wind round the whole trunk. At low water the
+      // dark tidal foot emerges below the silvered, end-grain head.
+      const rings=[],colour=[];
+      for(const [y,rad,col] of [[toe,.90,damp],[.02,.96,damp],[.51,.95,[.076,.077,.058]],
+        [.81,.98,[.142,.120,.083]],[cap-.05,1,capTone],[cap,.93,capTone]]){
+        const ring=[],tones=[];
+        for(let j=0;j<=12;j++){
+          const a=TAU*j/12,flute=1+.049*Math.sin(3*a+phase)+.025*Math.sin(5*a-phase);
+          const level=y===toe || y>cap-.09 ? y : y+.08*Math.sin(a+phase)+.035*Math.sin(3*a+phase);
+          ring.push([x+radius*flute*rad*Math.cos(a),Math.max(toe,level),z+radius*flute*rad*Math.sin(a)]);
+          tones.push(scale3(col,.92+.10*Math.sin(3*a+phase)));
+        }
+        rings.push(ring);colour.push(tones);
+      }
+      B.grid(rings,colour,timber,false);
+      const rim=rings.at(-1);
+      for(let i=0;i<12;i++)B.tri(rim[i+1],rim[i],[x,cap,z],capTone,timber);
     }
-    B.box(-work.gangway,top,-1.18,-w,deck,1.18,wood,timber);
-    for(let x=-5;x>=-work.gangway;x-=5){
-      for(const z of [-1.29,1.29]){
-        B.cyl([x,-5,z],[x,deck+1.12,z],.138,.11,7,wood,timber,true);
-        B.cyl([x,deck+.94,z],[Math.max(-work.gangway,x-5),deck+.94,z],.064,.064,7,worn,timber);
+    const ties=[-8.4,-3,3,8.4],px=w-.39;
+    for(let i=0;i<80;i++){
+      const z=-l+i*2*l/80;
+      B.box(-w,top,z,w,deck,z+2*l/80-.010,scale3(greyOak,.84+.28*r()),timber);
+    }
+    for(const x of [-px,0,px])B.box(x-.13,top-.26,-l,x+.13,top,l,joist,timber);
+    for(const z of ties){
+      B.box(-w+.05,top-.53,z-.19,w-.05,top-.26,z+.19,scale3(joist,1.18),timber);
+      for(const side of [-1,1]){
+        const x=side*px;
+        pile(x,z,.25,deck+.22);
+        B.cyl([x,deck+.096,z],[x,deck+.16,z],.258,.258,12,iron,vesselMaterial.forgedIron);
+        // These knees carry the transverse cap back to its two bearing piles.
+        B.cyl([x,.41,z],[x-side*.92,top-.35,z],.124,.122,4,joist,timber);
       }
     }
     for(const side of [-1,1]){
-      const x=side*(w-.32);
-      B.box(x-.15,deck-.55,-l,x+.15,top,l,tar,0);
-      for(const z of [-8.4,-3,3,8.4]){
-        B.cyl([x,-6,z],[x,deck+.37,z],.19,.22,9,wood,timber,true);
-        B.cyl([x,deck+.18,z],[x,deck+.29,z],.225,.225,9,iron,vesselMaterial.forgedIron);
+      const x=side*(px+.13);
+      for(let i=1;i<ties.length;i++){
+        const z0=ties[i-1],z1=ties[i],up=i%2===1;
+        B.cyl([x,up?.32:top-.38,z0],[x,up?top-.38:.32,z1],.106,.106,4,joist,timber);
+        for(const [z,y] of [[z0,up?.32:top-.38],[z1,up?top-.38:.32]])
+          B.cyl([x,y,z],[x+side*.118,y,z],.052,.052,6,iron,vesselMaterial.forgedIron,true);
+      }
+    }
+    // The bed rises across the gangway at a skew. End the timber at the dry
+    // shoulder and bed the last treads into that slope, well above the wash.
+    let landing=-w;
+    while(landing> -work.gangway && bed(landing,0)<.12)landing-=.25;
+    const bays=Math.ceil((-landing-w)/3.75),bay=(-landing-w)/bays;
+    const boards=Math.round((-landing-w)/.23),board=(-landing-w)/boards;
+    for(let i=0;i<boards;i++){
+      const x=landing+i*board;
+      B.box(x,top,-1.14,x+board-.012,deck,1.14,scale3(greyOak,.78+.27*r()),timber);
+    }
+    for(const z of [-.88,.88])B.box(landing,top-.24,z-.105,-w,top,z+.105,joist,timber);
+    for(let i=0;i<=bays;i++){
+      const x=landing+i*bay;
+      B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
+      for(const z of [-1.05,1.05]){
+        pile(x,z,.155,deck+.92);
+        if(i<bays)B.cyl([x,deck+.82,z],[x+bay,deck+.82,z],.054,.054,8,worn,timber);
+      }
+    }
+    const sandstone=[.163,.149,.113];
+    // Trace both cheeks back to the measured bed at each riser. A straight
+    // flight here would stand clear of the falling side of the shore.
+    function shoulder(z,h){
+      let x=landing;
+      while(x> -work.gangway && bed(x,z)<h)x-=.20;
+      const low=bed(x+.20,z),rise=bed(x,z)-low;
+      return rise>.001 ? x+.20*(1-clamp((h-low)/rise,0,1)) : x;
+    }
+    // The first landing rests on coursed rubble. Only exposed cheeks are
+    // faced; the uphill ends of the courses disappear into the surveyed bed.
+    function abutment(a,b,cap){
+      const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+      const at=(u,y,push)=>[a[0]+dx*u-dz/length*push,y,a[1]+dz*u+dx/length*push];
+      for(let y=-.4;y<cap-.08;){
+        const high=Math.min(cap,y+.26+.11*r());
+        for(let u=0;u<1-.001;){
+          const v=Math.min(1,u+(.48+.54*r())/length),p=(v-u)*.026;
+          if(Math.min(bed(a[0]+dx*u,a[1]+dz*u),bed(a[0]+dx*v,a[1]+dz*v))<high){
+            const stone=scale3(sandstone,.56+.39*r()),rise=r()*.016,belly=.026+.024*r();
+            const lo=[at(u+p,y+.010,belly*.45),at(v-p,y+.013,belly*.48)];
+            const lip=[at(u+p*.4,high-.030-rise,belly),at(v-p*.5,high-.024,belly)];
+            const crown=[at(u+p,high-.008-rise,.010),at(v-p,high-.006,.010)];
+            B.quad(lo[0],lo[1],lip[1],lip[0],stone,coastMaterial.quayStone);
+            B.quad(lip[0],lip[1],crown[1],crown[0],scale3(stone,1.08),coastMaterial.quayStone);
+          }
+          u=v;
+        }
+        y=high;
+      }
+    }
+    const stepCorner=(i,t)=>{
+      const z=-.095*i+(2*t-1)*(1.13-.023*i);
+      return [i===0?landing:shoulder(z,deck+.165*(i-1)-.21),z];
+    };
+    for(let i=0;i<10;i++){
+      const h=deck+.165*i;
+      const cuts=[0,.27+.14*r(),.63+.13*r(),1];
+      for(let j=0;j<3;j++){
+        const a=cuts[j]+.003,b=cuts[j+1]-.003;
+        const outline=[stepCorner(i,a),stepCorner(i+1,a),stepCorner(i+1,b),stepCorner(i,b)];
+        const cx=outline.reduce((v,p)=>v+p[0],0)*.25,cz=outline.reduce((v,p)=>v+p[1],0)*.25;
+        const foot=outline.map(([x,z])=>[x,Math.min(h-.21,bed(x,z)-.16),z]);
+        const edge=outline.map(([x,z])=>[x,h-.035-.018*r(),z]);
+        const cap=outline.map(([x,z])=>[lerp(x,cx,.045),h+.012*r(),lerp(z,cz,.035)]);
+        const stone=scale3(sandstone,.76+.29*r());
+        for(let k=0;k<4;k++){
+          const next=(k+1)%4;
+          B.quad(foot[k],foot[next],edge[next],edge[k],scale3(stone,i===0?.46:.76),coastMaterial.quayStone);
+          B.quad(edge[k],edge[next],cap[next],cap[k],stone,coastMaterial.quayStone);
+        }
+        B.quad(...cap,stone,coastMaterial.quayStone);
+        if(i===0){
+          if(j===0)abutment(outline[0],outline[1],h-.14);
+          if(j===2)abutment(outline[2],outline[3],h-.14);
+          abutment(outline[3],outline[0],h-.14);
+        }
       }
     }
     crate(-1.36,deck,-3.0,.77);crate(-1.38,deck,-4.39,.65);crate(-1.38,deck+.98,-3,.58);
