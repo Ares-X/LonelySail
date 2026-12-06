@@ -86,13 +86,61 @@ async function verifyFishLog(context,page) {
   assert.deepEqual(logs,{count:4,persisted:2,kept:1,legacy:['lone-sail.fishing-log.previous-watch'],pending:[],rejected:'{broken'});
 }
 
+async function verifyQuotaFallback(page) {
+  const result=await page.evaluate(async()=>{
+    FishingHUD.openBook(false);
+    const fish={species:Fishing.species.find(f=>f.id==='mackerel'),length:.4,weight:.7,
+      bite:{hour:6,ground:'coast',period:'dawn',weather:'clear',bait:'worm',method:'float',rod:'shore'}};
+    const {key,note}=Fishing.logCatch(fish);
+    const store=Storage.prototype, set=store.setItem, remove=store.removeItem, put=IDBObjectStore.prototype.put;
+    const otherKey=FishMarket.receiptPrefix+'waiting-for-cleanup';
+    try {
+      store.removeItem=function(k){
+        if (k===otherKey) throw new DOMException('cleanup blocked','SecurityError');
+        return remove.call(this,k);
+      };
+      const scad={...fish,species:Fishing.species.find(f=>f.id==='scad')};
+      await FishMarket.recordCatch(otherKey,scad,note,false);
+    } finally {store.removeItem=remove;}
+    let failed, stillPending, published;
+    try {
+      store.setItem=function(k,value){
+        if (k===key) throw new DOMException('storage is full','QuotaExceededError');
+        return set.call(this,k,value);
+      };
+      IDBObjectStore.prototype.put=function(value,k){
+        if (k==='captain') throw Error('abort catch write');
+        return put.call(this,value,k);
+      };
+      try {await FishMarket.recordCatch(key,fish,note,true);} catch (error) {failed=error.message;}
+      stillPending=Fishing.pendingNotes.has(key);
+      IDBObjectStore.prototype.put=put;
+      addEventListener('ledgerchange',()=>{
+        published=document.querySelector('#fish-records [data-species=mackerel]').textContent;
+      },{once:true});
+      await FishMarket.recordCatch(key,fish,note,true);
+    } finally {store.setItem=set; IDBObjectStore.prototype.put=put;}
+    const market=Ledger.state.fishMarket;
+    const receiptKept=market.receipts.length===1 && market.receipts[0]===otherKey;
+    await FishMarket.restore(); await FishMarket.settle([otherKey]);
+    return {failed,stillPending,published,queued:Fishing.pendingNotes.has(key),slip:localStorage.getItem(key),
+      receiptKept,receipts:Ledger.state.fishMarket.receipts,otherSlip:localStorage.getItem(otherKey),
+      otherCreditedOnce:Ledger.state.fishMarket.log.scad.count===market.log.scad.count,
+      logged:market.log.mackerel.count,held:market.hold.mackerel.count};
+  });
+  assert.equal(result.failed,'abort catch write'); assert.ok(result.stillPending);
+  assert.match(result.published,/已钓 1 尾/);
+  assert.ok(result.receiptKept && result.otherCreditedOnce); assert.equal(result.otherSlip,null);
+  assert.deepEqual([result.queued,result.slip,result.receipts,result.logged,result.held],[false,null,[],1,1]);
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const context=await browser.newContext(), page=await context.newPage(), errors=[];
     context.on('weberror',error=>errors.push(error.error().message));
-    await ready(page); await verifyWatch(page); await verifyFishLog(context,page); assert.deepEqual(errors,[]);
-    console.log('Validated old albums, repeated checkpoints, corrupt watches, short-range travel and two-tab fish receipts.');
+    await ready(page); await verifyWatch(page); await verifyFishLog(context,page); await verifyQuotaFallback(page); assert.deepEqual(errors,[]);
+    console.log('Validated old albums, repeated checkpoints, corrupt watches, short-range travel, two-tab fish receipts and quota fallback.');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
