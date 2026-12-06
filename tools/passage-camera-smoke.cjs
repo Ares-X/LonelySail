@@ -53,10 +53,37 @@ async function check(page, ship, rate, touch, scene) {
   console.log(ship,rate+'×',JSON.stringify(result));
 }
 
+async function checkHarbourReentry(browser) {
+  const page=await browser.newPage({viewport:{width:1080,height:720}});
+  try {
+    await page.goto(url+'?test');
+    await page.evaluate(()=>Ledger.ready);
+    await page.locator('#launch').click();
+    await page.keyboard.press('r');
+    await page.keyboard.press('c');
+    const helm=()=>page.evaluate(()=>[Boat.autoTrim,Cam.mode,Cam.yawOff,Cam.pitch]);
+    const previous=await helm();
+    assert.deepEqual(previous.slice(0,2),[false,1]);
+    await page.keyboard.press('k');
+    await page.locator('[data-office=freight]').click();
+    const cargo=page.locator('[data-office-key=accept-mail]');
+    if (!await cargo.isVisible()) await page.locator('.freight-counter summary').click();
+    await cargo.click();
+    const depart=page.getByRole('button',{name:'循标出港'});
+    await depart.click();
+    assert.deepEqual((await helm()).slice(0,2),[true,0]);
+    await page.keyboard.press('k');
+    await depart.click();
+    await page.keyboard.press('d');
+    assert.deepEqual(await helm(),previous,'second departure preserves original helm and camera');
+  } finally {await page.close();}
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
+    await checkHarbourReentry(browser);
     const desktop=await browser.newPage({viewport:{width:1000,height:680}});
     await check(desktop,'sloop',24,false);
     await check(desktop,'sloop',8,false);

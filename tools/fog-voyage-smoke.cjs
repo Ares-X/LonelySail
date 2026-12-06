@@ -8,33 +8,44 @@ const checkCrewReturn=require('./check-crew-return.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 async function sailUntil(page, stage) {
-  let elapsed=0, starts=0;
+  let elapsed=0, starts=0, chartedHandover=false;
   const fixes=[];
   while (elapsed<1800) {
     const state=await page.evaluate(stage=>{
       const trip=FogVoyage.live;
       const arrived=()=>stage==='out' ? FogVoyage.sightLine() :
         stage==='meet' ? FogVoyage.range(trip.crew)<=45 : FogVoyage.canDock(trip);
+      const leg=trip.leg, view=Cam.beforePassage;
+      const watch=stage==='escort' && !!PassagePilot.target && byId('chart').open;
       let steps=0, grounding=false;
       // A test page has no animation loop. Leave the renderer and office responsive between batches.
       while (steps<640 && !arrived() && (PassagePilot.target || trip.waiting)) {
         GAME.step(.05,0); steps++;
         grounding ||= Boat.ground>0;
+        if (watch && trip.leg!==leg) break;
       }
       GAME.step(.01); FogVoyage.hud(); GAME.render();
-      return {arrived:arrived(),elapsed:steps*.05,grounding,pilot:!!PassagePilot.target,
+      return {watchedHandover:watch && trip.leg!==leg, chartPreserved:byId('chart').open && Cam.beforePassage===view,
+        arrived:arrived(),elapsed:steps*.05,grounding,pilot:!!PassagePilot.target,
         message:byId('toast').textContent,mode:Chart.pilotage().mode,gap:Math.round(FogVoyage.range(trip.crew)),leg:trip.leg,
         range:Math.round(FogVoyage.range(FogVoyage.goal(trip))), waiting:!!trip.waiting};
     },stage);
     elapsed+=state.elapsed;
     if (fixes.at(-1)!==state.leg) fixes.push(state.leg);
     assert.ok(!state.grounding,stage+' grounded '+JSON.stringify(state));
+    if (state.watchedHandover) {
+      assert.ok(state.chartPreserved,'chart and passage camera stay open across the escort handover');
+      chartedHandover=true;
+      await page.keyboard.press('Escape');
+    }
     if (state.arrived) {
+      if (stage==='escort') assert.ok(chartedHandover,'read the chart through a real waypoint');
       if (await page.locator('#chart').isVisible()) await page.keyboard.press('Escape');
       await page.evaluate(()=>{UI.t=0; UI.update(.12,Weather.cur); GAME.render();});
       return {elapsed:Math.round(elapsed),starts,fixes,gap:state.gap};
     }
     if (!state.pilot && !state.waiting) {
+      if (await page.locator('#chart').isVisible()) await page.keyboard.press('Escape');
       if (state.message==='近岸浅水，请接管船舵') {
         // Take the tiller through the narrow harbour exit when the pilot hands it back.
         const manual=await page.evaluate(()=>{
@@ -60,6 +71,9 @@ async function sailUntil(page, stage) {
         assert.ok(await page.locator('#passage-start').isEnabled(),stage+' cannot navigate '+JSON.stringify(state));
         await page.locator('#passage-start').click();
       }
+      if (stage==='escort' && !chartedHandover) await page.keyboard.press('g');
+    } else if (stage==='escort' && state.pilot && !chartedHandover && !await page.locator('#chart').isVisible()) {
+      await page.keyboard.press('g');
     }
   }
   assert.fail(stage+' exceeded crossing duration');
