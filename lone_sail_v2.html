@@ -3074,18 +3074,20 @@ void main(){
 
   // --- islands: shallows & shore surf ---
   float shallow=0., shore=0., blackSilt=0., rockFoam=0., rockBottom=0.;
+  vec3 bottomTint=uShallow;
   vec2 shoalingSlope=vec2(0.);
   for(int i=0;i<6;i++){
     if(float(i)>=uIslN) break;
-    vec2 dv=xz-uIslA[i].xy; float R=uIslA[i].z; float r=length(dv);
+    vec2 dv=vWorld.xz-uIslA[i].xy; float R=uIslA[i].z; float r=length(dv);
     if(r>R*1.6+300.) continue;
     float th=atan(dv.y,dv.x); vec4 a=uIslB[i],p=uIslC[i];
     float sh=1.+a.x*sin(2.*th+p.x)+a.y*sin(3.*th+p.y)+a.z*sin(5.*th+p.z)+a.w*sin(7.*th+p.w);
     float dd=(r/(R*sh)-1.)*R;
     // A negative height in this ocean-only payload marks dredged mud around the ruins.
     if(uIslA[i].w<0.) blackSilt=max(blackSilt,exp(-max(dd,0.)/(23.+R*.36)));
-    shallow=max(shallow,exp(-max(dd,0.)/(18.+R*.07)));
     if(uSurveyLayer[i]>0){
+      float shoal=exp(-max(dd,0.)/(18.+R*.07));
+      if(shoal>shallow){ shallow=shoal; bottomTint=uShallow; }
       if(r>.5*${shoreEncoding.span}*R)continue;
       // Horizontal displacement moves water through a fixed rock survey.
       // Sample at the actual surface position, including inside the arch.
@@ -3131,19 +3133,50 @@ void main(){
       }
       continue;
     }
-    // Incoming swell breaks early on exposed shores and washes up in broken bands.
-    float facing=clamp(-dot(dv/max(r,.01),uW[0].xy),0.,1.);
-    float surfHeight=clamp(uWaveH,.10,3.)*(.54+.63*facing);
-    float surfWidth=3.+surfHeight*5.;
-    if(dd<surfWidth*3.) {
-      float jitter=pnoise(xz*.125,vec2(32.))-.5;
-      float phase=dd/(3.8+surfHeight*2.1)+uWorldT*.20+jitter*.48;
-      float front=abs(fract(phase+.5)-.5);
-      float breaker=(1.-smoothstep(.025,.24,front))*smoothstep(-.15,.40,vH/(uWaveH+.1)+.32);
-      float swash=exp(-abs(dd)/(1.1+.75*surfHeight))*.30;
-      float envelope=exp(-max(dd,0.)/surfWidth)*smoothstep(.08,.80,surfHeight);
-      shore=max(shore,swash+envelope*breaker);
+    // Ordinary islands share the 0.18 seabed slope used for keel soundings.
+    // Trace the refracted view to that bottom so shoal colours stay on the bed.
+    float depth=max(0.,vWorld.y+.30+.18*dd);
+    if(depth>20.) continue;
+    vec3 ray=refract(-V,N,.75);
+    float path=depth/max(.36,-ray.y);
+    float visibility=exp(-path*.21)*(1.-smoothstep(13.,20.,depth));
+    if(visibility>shallow){
+      vec2 bed=dv+ray.xz*path;
+      float bank=pnoise(bed*.063,vec2(128.));
+      float sand=smoothstep(.22,.76,pnoise(bed*.14+1.38*bank,vec2(128.))*.40+.60*bank);
+      float light=dot(uShallow,vec3(.21,.72,.07));
+      vec3 paleSand=mix(uShallow,vec3(1.52,1.28,.83)*light,.80);
+      vec3 bottom=mix(uShallow*vec3(.40,.54,.57),paleSand,sand);
+      bottomTint=mix(uShallow,bottom,exp(-path*.105));
+      shallow=visibility;
     }
+    // Each incoming swell breaks once. Its moving front follows the height
+    // and direction of the arriving waves and leaves thinning foam in its lee.
+    float run=clamp(uWaveH,.10,3.);
+    if(abs(dd)>7.+12.*run) continue;
+    vec2 radial=dv/max(r,.01);
+    vec4 harmonics=vec4(2.,3.,5.,7.);
+    float bend=dot(a*harmonics,cos(th*harmonics+p))/sh;
+    vec2 seaward=normalize(radial-bend*vec2(-radial.y,radial.x));
+    float facing=smoothstep(-.65,.80,-dot(seaward,uW[0].xy));
+    float exposure=.30+.70*facing;
+    float line=dd*sh*inversesqrt(1.+bend*bend);
+    vec2 foot=vWorld.xz-line*seaward;
+    float swell=sin(uW[0].z*dot(uW[0].xy,foot)+uW2[0].z);
+    float crossSea=sin(uW[1].z*dot(uW[1].xy,foot)+uW2[1].z);
+    float shelf=pnoise((dv+.80*warp)*.107,vec2(64.));
+    float crest=.52*swell+.27*crossSea+.21*(2.*shelf-1.);
+    float reach=1.8+run*(2.6+3.6*facing);
+    float frontAt=reach*(.52-.47*crest);
+    float width=.28+.66*run+.28*min(fp,3.);
+    float front=1.-smoothstep(.10*width,1.5*width,abs(line-frontAt));
+    vec2 washUV=(dv-seaward*reach*(.5+.5*swell)+warp*.72)*.25;
+    vec4 film=textureGrad(uSeaFilm,washUV,waterDx*.25,waterDy*.25);
+    float bubbles=smoothstep(.20,.69,.56*film.a+.44*film.b);
+    float pockets=smoothstep(.24,.67,.70*shelf+.30*film.a+.14*crossSea);
+    float wash=exp(-abs(line-frontAt)/(1.+.52*reach))*bubbles;
+    float energy=exposure*smoothstep(.045,.55,run)*(1.-smoothstep(8.,25.,fp));
+    shore=max(shore,energy*(front*(.18+.82*pockets)+wash*(.27+.56*pockets)));
   }
 
 
@@ -3227,7 +3260,7 @@ void main(){
     spiller=uGaleSea.x*clamp(max(1.35*fresh,spent*.93)+wet*.48+windTear*.41,0.,1.);
     foam=max(foam,spiller);
   }
-  foam=clamp(foam+streak+wakeFoam+max(shore*(.16+.84*lace),rockFoam),0.,1.);
+  foam=clamp(foam+streak+wakeFoam+max(shore,rockFoam),0.,1.);
   foam*=exp(-dist*.0006);
 
   // --- lighting ---
@@ -3429,7 +3462,7 @@ void main(){
   sss+=uSSSCol*amb*(uDaySea.x*uDaySea.y*.105*aerated*resolvedCrests);
   body+=amb*vec3(.026,.064,.060)*wakeC*(1.-wakeFoam);
   // shallow water over sand / reef
-  body=mix(body,mix(uShallow,uWaterCol,rockBottom*.80)*(amb*.8+sunlight*max(L.y,0.)*.45+moonlight*.2),shallow*.85);
+  body=mix(body,mix(bottomTint,uWaterCol,rockBottom*.80)*(amb*.8+sunlight*max(L.y,0.)*.45+moonlight*.2),shallow*.85);
   body=mix(body,vec3(.017,.062,.065)*(amb*.74+sunlight*.16+moonlight*.12),blackSilt*.91);
   sss*=(1.+shallow*(1.-.85*rockBottom)*1.5)*(1.-blackSilt*.76);
   body=mix(body,body*vec3(.82,.77,.76),lowSun);
@@ -3728,7 +3761,7 @@ void main(){
   // coats the water further downslope and has very little diffuse return.
   foamCol+=crestLight*(1.28*sqrt(spiller)+2.25*freshBubbles);
   foamCol+=crestLight*(.48*wakeFoam);
-  foamCol+=crestLight*(1.75*sqrt(rockFoam));
+  foamCol+=crestLight*(1.75*sqrt(rockFoam)+.90*sqrt(shore));
   foamCol*=mix(1.,rim*(1.05+.58*spiller),uGaleSea.x);
   if(uCoastalBank.z>.002){
     // A break in the low deck reflects as scattered silver facets on the windward slopes.
