@@ -2591,9 +2591,12 @@ float trenchSunGate(vec3 p,float t) {
             +.51*exp(-1.04*(s+18.9)*(s+18.9));
   float thread=s+13.1+.22*lightUV.y;
   float narrow=exp(-1.08*thread*thread-.043*(lightUV.y+5.)*(lightUV.y+5.));
+  float aperture=lobe*(.14+.86*shoulder)+1.23*narrow;
+  // Outside the three apertures even the brightest filament is below the display floor.
+  if(aperture<.00001) return 0.;
   float ripple=trenchWave(lightUV*.45,t*.39)+.29*sin(dot(lightUV,vec2(.46,.73))-.23*t);
   float filament=exp(-21.*ripple*ripple);
-  return (lobe*(.14+.86*shoulder)+1.23*narrow)*(.39+1.30*filament)
+  return aperture*(.39+1.30*filament)
           *(.59+.41*trenchNoise(lightUV*.45+t*.023));
 }
 // Return the front of a submerged tube and the chord visible through it.
@@ -2788,9 +2791,11 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
   for(int k=0;k<12;k++) {
     float along=stepM*(float(k)+.5);
     vec3 q=ro+rd*along;
+    float gate=trenchSunGate(q,time);
+    if(gate==0.)continue;
     float fines=.55+.45*trenchNoise(q.xz*.29+q.y*vec2(.15,-.19)+vec2(time*.024,0.));
     float extinction=exp(-along*(.038+.016*storm)+min(q.y,0.)*.039);
-    shafts+=trenchSunGate(q,time)*fines*extinction;
+    shafts+=gate*fines*extinction;
   }
   col+=vec3(.34,.50,.30)*shafts*stepM*.109*light*(.32+.68*clear);
   return max(col,vec3(0.));
@@ -4135,7 +4140,8 @@ vec2 napeMist(vec3 ro,vec3 rd,float start,float end){
     vec2 uv=p.xz*vec2(3.4,2.6)-uDrift*uT*.062;
     float bank=veilNoise(vec3(uv.x+.53*p.y,1.34*p.y+uT*.018,uv.y));
     float sprayTop=.074+.109*bank+.030*sin(3.2*p.x-2.4*p.z+uT*.18);
-    float spray=exp(-pow((p.y-sprayTop)/(.073+.048*bank),2.));
+    float height=(p.y-sprayTop)/(.073+.048*bank);
+    float spray=exp(-height*height);
     float lane=p.x-.41*p.z+.29*p.y+.29*sin(2.7*p.z+uT*.11);
     float rain=veilNoise(vec3(4.9*lane-uT*.074,1.49*p.y,2.6*p.z+2.4*bank));
     float ceiling=1.-smoothstep(.30,1.06,p.y);
