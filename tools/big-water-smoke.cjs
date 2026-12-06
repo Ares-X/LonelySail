@@ -163,6 +163,7 @@ async function main() {
     assert.ok(loose.peakLoad<tight.peakLoad && loose.peakTension<tight.peakTension,JSON.stringify({loose,tight}));
     assert.ok(loose.lineChange>tight.lineChange && loose.rangeChange>tight.rangeChange,JSON.stringify({loose,tight}));
     assert.ok(free.peakLoad<loose.peakLoad && free.travel<loose.travel,JSON.stringify({free,loose}));
+    const pump=await checkPump(browser);
     await page.keyboard.press('Escape');
     await page.locator('#fish-open').click();
     await page.locator('#fish-journal').click();
@@ -180,7 +181,73 @@ async function main() {
       listings['squall-passage'].includes('yellowfin') && listings['lantern-gyre'].includes('oilfish'));
     assert.deepEqual(errors,[]);
     const speciesByRegion=Object.fromEntries(Object.entries(listings).map(([region,ids])=>[region,ids.length]));
-    console.log(JSON.stringify({ordinary,large,light,heavy,loose,tight,free,speciesByRegion},null,2));
+    console.log(JSON.stringify({ordinary,large,light,heavy,loose,tight,free,pump,speciesByRegion},null,2));
   } finally { await browser.close(); }
+}
+
+async function checkPump(browser) {
+  const page=await browser.newPage({viewport:{width:920,height:600}});
+  const touch=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  try {
+    // Match the end of the first run and reel for exactly the same time.
+    // Move the high rod with the second thumb while the first operates the reel.
+    const pumpCycle=async (tab,lift)=>{
+      await rig(tab,'sloop','giant');
+      await tab.evaluate(()=>{
+        for (let i=0;i<180 && Fishing.phase==='fight' && Fishing.runClock<Fishing.runDuration+.03;i++) GAME.step(1/30);
+        if (Fishing.phase!=='fight' || Fishing.burst>.05) throw Error('测试鱼尚未结束第一段冲刺');
+      });
+      if (lift) await tab.locator('#fish-pump').tap();
+      const high=await tab.evaluate(()=>{GAME.warm(.9); return Fishing.rodLift;});
+      if (lift) {
+        assert.ok(high>.75 && high<1,'竿位连续上升');
+        const cdp=await tab.context().newCDPSession(tab);
+        const point=async(id,n)=>{
+          const r=await tab.locator(id).boundingBox();
+          return {id:n,x:r.x+r.width/2,y:r.y+r.height/2};
+        };
+        const reel=await point('#fish-action',1), pump=await point('#fish-pump',2);
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[reel]});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[reel,pump]});
+        assert.ok(await tab.evaluate(()=>Fishing.liftTarget===0 && Fishing.held),'收线时第二指可落竿');
+        await tab.evaluate(()=>GAME.warm(.8));
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await cdp.detach();
+      } else {
+        await tab.keyboard.down('Space'); await tab.evaluate(()=>GAME.warm(.8)); await tab.keyboard.up('Space');
+      }
+      return tab.evaluate(()=>({line:Fishing.lineOut,range:Fishing.distance,stamina:Fishing.stamina,
+        ready:Fishing.phase==='fight' && Fishing.rodLift<.10 && !Fishing.held}));
+    };
+    const plain=await pumpCycle(page,false), paced=await pumpCycle(touch,true);
+    assert.ok(plain.ready && paced.ready);
+    assert.ok(paced.line<plain.line-.12 && paced.range<plain.range-.12 && paced.stamina<plain.stamina,
+      '抬竿后边降边收比同时间平竿收线拉得更近 '+JSON.stringify({plain,paced}));
+    // Pushing hard through a live run loads the line more heavily. A down
+    // command takes time to unload it, even if it immediately follows up.
+    async function pull(high) {
+      await rig(page,'sloop','giant');
+      if (high) await page.keyboard.press('ArrowUp');
+      await page.keyboard.down('Space'); await page.evaluate(()=>GAME.warm(1.2));
+      const load=await page.evaluate(()=>Fishing.tension);
+      if (!high) {await page.keyboard.up('Space'); await page.keyboard.press('ArrowDown');}
+      await page.evaluate(()=>GAME.warm(1.3));
+      await page.keyboard.up('Space');
+      if (!high) {
+        const halfStroke=await page.locator('#c').evaluate(c=>Math.min(150,Math.max(72,c.clientHeight*.22))*.5);
+        await page.mouse.move(440,230); await page.mouse.down();
+        await page.mouse.move(440,230-halfStroke,{steps:4}); await page.mouse.up();
+        const mid=await page.evaluate(()=>{
+          GAME.warm(1.25);
+          return {target:Fishing.liftTarget,lift:Fishing.rodLift};
+        });
+        assert.ok(Math.abs(mid.target-.5)<.01 && mid.lift>.45 && mid.lift<.51,'水面拖至半竿放开后保持该竿位 '+JSON.stringify(mid));
+      }
+      return {load,phase:await page.evaluate(()=>Fishing.phase)};
+    }
+    const level=await pull(false), high=await pull(true);
+    assert.ok(high.load>level.load+.025 && high.phase==='lost' && level.phase==='fight',JSON.stringify({level,high}));
+    return {plain,paced,level,high};
+  } finally {await page.close(); await touch.close();}
 }
 main().catch(error => { console.error(error); process.exitCode=1; });
