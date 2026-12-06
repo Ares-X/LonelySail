@@ -122,6 +122,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #chart-detail a,#clear-target,#chart-nearest{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
 #chart-foot{display:flex;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid #c3beac;color:#4b5c61;background:#eeeade;font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .chart-key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#fog-track-key{white-space:nowrap}#fog-track-key .own-trace{color:#21545f}#fog-track-key .crew-trace{margin-left:4px;color:#a34a21}
 .chart-key b{font:700 13px Georgia;color:var(--red-ink);margin-right:3px}.chart-key .wind-key{color:var(--sea-ink)}
 #chart-position{margin-left:auto}
 #chart [hidden]{display:none}
@@ -1124,7 +1125,7 @@ SOFTWARE. -->
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记与其他操作</summary><p id="chart-note"></p><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
       </section>
     </aside>
-  </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span>拖动看图</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
+  </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
   </div>
 </div>
 </dialog>
@@ -17698,7 +17699,9 @@ const Chart = {
       }
       c.restore();
     }
-    if(!overview) FogWater.drawChart(c,X,Y,FogVoyage.chartLog);
+    const log=FogVoyage.chartLog, showTracks=!overview && !!log?.follower?.length;
+    byId('fog-track-key').hidden=!showTracks; byId('chart-drag-hint').hidden=showTracks;
+    if(!overview) FogWater.drawChart(c,X,Y,log);
     const face=this.face.getScreenCTM(),plotBounds=cv.getBoundingClientRect();
     c.save();c.translate(-plotBounds.left,-plotBounds.top);
     c.transform(face.a,face.b,face.c,face.d,face.e,face.f);

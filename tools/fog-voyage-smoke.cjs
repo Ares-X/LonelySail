@@ -127,7 +127,9 @@ async function run(browser,route) {
     }
     await action('dock');
     await page.waitForFunction(()=>!FogVoyage.live && !FogVoyage.busy);
-    await office(); await action('map'); await snap('同行航迹');
+    await office(); await action('map');
+    assert.ok(await page.locator('#fog-track-key').isVisible(),'local chart identifies both tracks');
+    await snap('同行航迹');
     await page.reload(); await ready();
     const archive=await page.evaluate(()=>({route:FogVoyage.book.last.route,returns:FogVoyage.book.returns,active:FogVoyage.book.active,
       player:FogVoyage.chartLog.player.length,follower:FogVoyage.chartLog.follower.length}));
