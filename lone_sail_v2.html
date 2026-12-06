@@ -3880,13 +3880,14 @@ void main(){
     float capillaryLod=smoothstep(2.5*fp,9.*fp,w2.w);
     float lod=mix(capillaryLod,directionalLod,smoothstep(.22,.58,w2.w));
     float band=float(i-${NW});
+    // Keep the directional metre waves, then hand the shorter crests to the
+    // filtered slope texture so that crossing wave trains do not form a lattice.
     float bend=dot(transverse,warp);
-    // Neighbouring wavelengths on separate bearings beat into finite groups.
-    // Only the centimetre ripples turn appreciably across a single wind puff.
-    float drift=smoothstep(8.,15.,band)*.29;
+    float drift=mix(.65,1.15,smoothstep(0.,15.,band));
     float th=w.z*dot(w.xy,xz)+w2.z+drift*bend;
     float c=cos(th);
-    float slopeAmplitude=w.z*w.w*(capillary+wake*.70+wakeC*.45)*(.81+.24*bend);
+    float bandWeight=mix(.82,.29,smoothstep(3.,11.,band));
+    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.81+.24*bend);
     float kA=slopeAmplitude*lod;
     unresolvedVariance+=.5*slopeAmplitude*slopeAmplitude*(1.-lod*lod);
     // Parasitic ripples ride on the metre-scale carriers. The bound
@@ -3902,53 +3903,42 @@ void main(){
     if(i<${NW+3}) carrierSlope+=slope;
     N.xz-=slope;
   }
-  // At 1024 texels over 16 m the smallest resolved facets are centimetres
-  // across. Mip filtering averages their slopes rather than glittering at distance.
-  float resolvedFilm=1.-smoothstep(.028,.151,fp);
-  vec4 wavelet=vec4(.5), folded=vec4(.5);
-  vec2 facetSlope=vec2(0.);
+  // Three bearings share the RG slopes already baked alongside the foam.
+  // Integer sixteenths keep phases continuous across 256 m origin shifts and
+  // the 4096 m wind-travel wrap. Texture mips filter the subpixel ripples.
   vec2 sheetUV=(xz-uWindTravel*.25+warp*.74-swellNormal.xz*.63)*.0625;
-  if(max(uDaySea.x,uGaleSea.x)>.001){
-    // Keep deposited foam at its existing world position. The travelling
-    // capillaries have their own bearing and refract through a curved packet.
-    wavelet=texture(uSeaFilm,sheetUV);
-    mat2 rippleBasis=mat2(.9375,.3125,-.3125,.9375);
-    vec2 skinUV=rippleBasis*sheetUV+warp*.084+vec2(.19,.63);
-    // The coarse mip spans half a metre. Its long slopes are already
-    // travelling in the analytic spectrum; retain the shorter local facets.
-    vec2 skin=texture(uSeaFilm,skinUV).rg-textureLod(uSeaFilm,skinUV,5.).rg;
-    wavelet.rg=.5+resolvedFilm*1.01193*transpose(rippleBasis)*skin;
-  }
-  if(uDaySea.x>.001){
-    // Short wavelets survive in wind lanes, with smoother water in their lee.
-    // Long swell and the wake still move the surface when the wind dies.
-    float lane=smoothstep(.21,.78,gust);
-    vec2 wrinkle=wavelet.rg-.5;
-    float shortWeight=.63+.34*lane+.13*min(1.,wake+wakeC);
-    N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
-    // Capillary packets propagate obliquely through the longer wind chop.
-    // At the 16 m boundary of one patch the crossing train has a different
-    // phase. Both still wrap exactly after a 256 m change of floating origin.
-    mat2 oblique=mat2(1.4375,1.6875,-1.6875,1.4375);
-    vec2 crossingUV=oblique*sheetUV+vec2(.31,.69)-uWindTravel*.015625+.10*warp;
-    vec4 packet=texture(uSeaFilm,crossingUV);
-    vec2 crossSlope=resolvedFilm*transpose(oblique)*(packet.rg-textureLod(uSeaFilm,crossingUV,5.).rg)*.4511;
-    // Protect the calm region. Elsewhere a fine crossing train fragments
-    // exposed faces. A sheltered trough carries mostly the longer slopes.
-    float exposure=mix(.22,1.27,packetCover)*(.65+.35*crestLoad);
-    facetSlope=wrinkle*(.12+.78*exposure)+crossSlope*(.13+.64*windFace);
-    N.xz-=uDaySea.x*windSkin*(wrinkle*.16+uDaySea.y*mix(wrinkle*(.11+.66*lane)+crossSlope*(.10+.36*windFace),facetSlope,movingSea));
-  }
+  vec4 wavelet=texture(uSeaFilm,sheetUV), folded=vec4(.5);
+  const mat2 across=mat2(13.,7.,-7.,13.)*.0625;
+  const mat2 fine=mat2(29.,-12.,12.,29.)*.0625;
+  vec2 crossUV=across*((xz-uWindTravel*.1875)*.0625)+warp*.065+vec2(.37,.19);
+  vec2 fineUV=fine*((xz-uWindTravel*.3125)*.0625)+warp.yx*.048+vec2(.61,.29);
+  vec2 crossSlope=transpose(across)*(texture(uSeaFilm,crossUV).rg-.5)*1.084;
+  vec2 fineSlope=transpose(fine)*(texture(uSeaFilm,fineUV).rg-.5)*.510;
+  vec2 mediumSlope=.60*(wavelet.rg-.5)+.68*crossSlope;
+  vec2 facetSlope=fineSlope*(1.-smoothstep(.045,.36,fp));
+  float seaWind=max(uDaySea.y,uGaleSea.x);
+  float energy=capillary*(1.-.42*beaten)*(1.-.85*uMirror);
+  unresolvedVariance+=.012*smoothstep(.035,.36,fp)*energy*seaWind;
+
+  float lane=smoothstep(.18,.78,gust);
+  float shortWeight=.74+.24*lane+.12*min(1.,wake+wakeC);
+  N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
+  float rippleExposure=mix(.42,1.18,packetCover)*(.70+.30*crestLoad);
+  vec2 fairSlope=mediumSlope*(.46+.52*rippleExposure)+facetSlope*(.44+.56*windFace)*(.68+.32*lane);
+  vec2 seaSlope=mix(fairSlope,mediumSlope*.82+facetSlope*.74,uGaleSea.x);
+  seaSlope*=inversesqrt(1.+.65*dot(seaSlope,seaSlope));
+  // Weather and light vary continuously. The same moving facets survive
+  // dawn and dusk; wind, shelter and the mirror sea control their strength.
+  float nightAmp=energy*(.10+.63*uDaySea.y)*(1.-.85*max(glass,evening*.7));
+  float dayAmp=windSkin*(1.-.42*beaten)*mix(.38,1.04,uDaySea.y)*(.55+.45*movingSea);
+  float galeAmp=(1.-.48*beaten)*(.66+.34*smoothstep(-.16,.26,dot(swellNormal.xz,uWindDir)));
+  float amplitude=mix(mix(nightAmp,dayAmp,uDaySea.x),galeAmp,uGaleSea.x);
+  N.xz-=seaSlope*amplitude;
+  capRidge+=length(facetSlope)*.15*windFace*movingSea*(1.-smoothstep(.06,.48,fp));
   if(uGaleSea.x>.001){
-    // The second sheet travels at another velocity through the first.
     mat2 crossSea=mat2(2.,1.,-1.,2.);
     vec2 otherUV=crossSea*((xz-uWindTravel*.125)*.0625)+warp*.031+vec2(.311,.727);
     folded=texture(uSeaFilm,otherUV);
-    vec2 tiny=(wavelet.rg-.5)*1.36+resolvedFilm*transpose(crossSea)*(folded.rg-textureLod(uSeaFilm,otherUV,5.).rg)*.29;
-    float shelter=.66+.34*smoothstep(-.16,.26,dot(swellNormal.xz,uWindDir));
-    tiny*=1.-.59*beaten;
-    N.xz-=tiny*shelter*uGaleSea.x;
-    facetSlope=mix(facetSlope,tiny*(.59+.65*packetCover),uGaleSea.x);
   }
   vec3 dryNormal=normalize(N);
   // rain ripples
@@ -4239,7 +4229,7 @@ void main(){
 
   // --- lighting ---
   // Unresolved facets broaden the sky reflection. A downward ray meets another wave.
-  vec3 envN=normalize(mix(swellNormal,N,mix(.65,.91,uGaleSea.x)));
+  vec3 envN=normalize(mix(swellNormal,N,mix(.82,.93,uGaleSea.x)));
   // Glassy patches shed the short wind scales. Swell, the wake and wind
   // lanes still bend the same sky that is visible above the horizon.
   float slick=max(glass*(2.-glass),evening*.68)*(1.-.85*clamp(wake+wakeC,0.,1.));
@@ -4254,11 +4244,8 @@ void main(){
   }
   float resolvedWind=movingSea*(1.-smoothstep(.11,.82,fp));
   if(resolvedWind>.001){
-    // Use capillary slopes in the reflection itself. Fresnel and masking then
-    // break the bright plate at the same physical locations, not in screen space.
     float ridges=smoothstep(.035,.22,capRidge);
-    envN+=.32*(dryNormal-swellNormal)*resolvedWind;
-    envN.xz-=facetSlope*resolvedWind*(.14+.59*ridges);
+    envN.xz-=facetSlope*resolvedWind*(.15+.28*ridges);
     envN=normalize(envN);
   }
   vec3 R=reflect(-V,envN);
@@ -4759,7 +4746,7 @@ void main(){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
     vec3 halfMoon=V+uMoonDir; halfMoon*=inversesqrt(max(1.e-7,dot(halfMoon,halfMoon)));
-    vec2 shortFacets=texture(uSeaFilm,sheetUV).rg-.5;
+    vec2 shortFacets=facetSlope*.55;
     float ripples=smoothstep(.001,.018,uRough)*(1.-uGaleSea.x);
     vec2 slopeError=waterSlope-shortFacets*(.48*ripples)-halfMoon.xz/max(halfMoon.y,.06);
     float width=.028+.27*uRough+min(fp*.021,.047);
@@ -21604,28 +21591,22 @@ float noiseAt(vec2 uv,float cells){
   return mix(mix(seed(mod(i,cells)).x,seed(mod(i+vec2(1,0),cells)).x,f.x),
              mix(seed(mod(i+vec2(0,1),cells)).x,seed(mod(i+1.,cells)).x,f.x),f.y);
 }
-// Each source emits a finite, curved capillary wave group. The random
-// bearing is continuous; the cell is used only to locate nearby sources.
-vec2 windPackets(vec2 uv,float density,vec2 salt,float cycles) {
-  vec2 p=uv*density,cell=floor(p),f=fract(p),slope=vec2(0.);
-  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
-    vec2 offset=vec2(x,y),key=mod(cell+offset,density)+salt;
-    vec2 site=seed(key),variation=seed(key+vec2(9.1,32.7));
-    vec2 d=f-offset-site;
-    float angle=6.2831853*variation.x;
-    vec2 forward=vec2(cos(angle),sin(angle)),across=vec2(-forward.y,forward.x);
-    float u=dot(d,forward),v=dot(d,across);
-    float radial=1.-1.9*u*u-1.08*v*v;
-    if(radial<=0.)continue;
-    float k=6.2831853*cycles*(.75+.5*site.x);
-    float curvature=(variation.y-.5)*.64;
-    float phase=k*(u+curvature*v*v)+6.2831853*site.y;
-    vec2 phaseSlope=forward+2.*curvature*v*across;
-    vec2 falloffSlope=(-3.8*u*forward-2.16*v*across)/k;
-    float envelope=radial*radial*radial;
-    slope+=envelope*cos(phase)*phaseSlope+3.*radial*radial*sin(phase)*falloffSlope;
+// A periodic gravity/capillary spectrum. Integer wave vectors join across the
+// tile edges. Its signed slopes share RG of the existing 16 m foam texture.
+vec2 surfaceSlopes(vec2 uv){
+  vec2 slope=vec2(0.);
+  for(int i=0;i<40;i++){
+    float band=float(i);
+    vec2 variation=seed(vec2(band+17.,band*.31+28.9));
+    float radius=exp2(mix(2.,6.4,fract(band*.618034+.329)));
+    float angle=6.2831853*fract(band*.754878+.173)+(variation.x-.5)*.32;
+    vec2 wave=floor(radius*vec2(cos(angle),sin(angle))+.5);
+    vec2 direction=normalize(wave);
+    float amplitude=pow(radius*.25,-.18)*(.68+.64*variation.y);
+    float phase=6.2831853*(dot(wave,uv)+variation.x);
+    slope+=direction*amplitude*(cos(phase)+.14*cos(2.*phase));
   }
-  return slope;
+  return slope*.094;
 }
 vec2 foamCells(vec2 uv,float n){
   vec2 p=uv*n, i=floor(p),f=fract(p); float d1=5.,d2=5.;
@@ -21650,11 +21631,7 @@ void main(){
   float islands=.43*noiseAt(filmUV,5.)+.27*noiseAt(filmUV,13.)+.17*strands+
                 .13*noiseAt(filmUV,49.);
   float aeration=clamp(smoothstep(.37,.63,islands)+.38*fineWeb-.32*smoothstep(.21,.61,small.y),0.,1.);
-  vec2 slope=.215*windPackets(uv,3.,vec2(8.,52.),2.5)
-            +.195*windPackets(uv,6.,vec2(25.,14.),3.1)
-            +.155*windPackets(uv,11.,vec2(31.,87.),3.6)
-            +.12*windPackets(uv,21.,vec2(67.,2.),4.1)
-            +.09*windPackets(uv,42.,vec2(12.,25.),4.3);
+  vec2 slope=surfaceSlopes(uv);
   o=vec4(clamp(.5+slope,0.,1.),membranes,aeration);
 }`, 'sea surface film');
 function bakeSeaFilm(material) {
