@@ -6176,14 +6176,22 @@ void main(){
     N=normalize(vec3(0.,.44,0.)+.90*vN); trans=.09*top; gloss=4.; specK=.008;
   } else if(vM==${coastMaterial.mangroveLeaves}){
     vec2 p=vUV*2.-1.,uv=p+vC.z*21.72;
-    float branch=stoneNoise(uv*3.45),sprays=stoneNoise(uv*8.2+branch);
-    float outline=1.-dot(p,p)+.60*(branch-.50)+.44*(sprays-.52);
-    if(outline<.11 || (outline<.34 && sprays<.26)) discard;
-    N=normalize(vec3(0.,1.10,0.)+.60*vN);
-    float facing=smoothstep(-.78,.90,p.y+.58*(branch-.50));
-    float crown=facing*(.42+.58*sprays);
-    alb=mix(vec3(.026,.064,.033),vec3(.142,.229,.070),crown)*(.84+.25*vC.z);
-    trans=.13*facing*(1.-smoothstep(.12,.52,outline)); gloss=9.; specK=.027;
+    float bough=stoneNoise(uv*3.45),sprays=stoneNoise(uv*8.2+bough);
+    float footprint=max(fwidth(p.x),fwidth(p.y));
+    sprays=mix(sprays,.5,smoothstep(.045,.16,footprint));
+    // Large opposite leaf sprays have open notches and a dense, shaded interior.
+    vec2 left=(p-vec2(-.42,.16-.22*vC.z))*vec2(1.79,1.39);
+    vec2 right=(p-vec2(.35,.20*vC.z))*vec2(1.57,1.21);
+    float outline=1.-min(dot(left,left),dot(right,right))+.85*(bough-.51)+.64*(sprays-.5);
+    if(outline<.09 || outline<.58 && sprays+.20*bough<.37)discard;
+    float sunlit=smoothstep(-.89,.82,p.y+.78*(bough-.49))*(.38+.55*sprays);
+    float leaflets=stoneNoise(uv*vec2(22.,27.)+vec2(1.3*bough,.75*sprays));
+    sunlit+=.18*(leaflets-.50)*(1.-smoothstep(.025,.085,footprint));
+    vec3 shade=mix(vec3(.011,.029,.024),vec3(.024,.039,.019),vC.z);
+    vec3 tips=mix(vec3(.077,.130,.058),vec3(.134,.161,.066),vC.z);
+    alb=mix(shade,tips,sunlit)*(.78+.34*bough);
+    N=normalize(vec3(0.,.47,0.)+.83*vN);
+    trans=.075*sunlit*(1.-smoothstep(.18,.65,outline)); gloss=5.; specK=.010;
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
@@ -12551,6 +12559,10 @@ function addIslandScrub(B,I){
       }
     }
   }
+  if(woodland){
+    const sectors=Math.ceil(TAU*I.R/270);
+    for(let sector=0;sector<sectors;sector++)addHillsideWoods(B,I,sector,sectors);
+  }
 }
 
 function addBankLedge(B,I,r,x,y,z,w,d,h,color){
@@ -12585,11 +12597,12 @@ function addBankLedge(B,I,r,x,y,z,w,d,h,color){
 function addHillsideWoods(B,I,sector,count){
   const seed=Math.round(I.s[1]*3517),r=mulberry32(seed+sector*79811);
   const dry=I.landGroup==='red-coast',northern=I.landGroup==='north-reach';
-  const reach=Math.min(1260,I.R*.43),limit=northern?334:dry?183:285;
-  const rows=Math.ceil(reach/48),lanes=6;
+  const island=I.R<=1250,volcanic=I.landGroup==='basalt-chain';
+  const reach=Math.min(1260,I.R*.43),limit=island?clamp(.74*I.H,30,172):northern?334:dry?183:285;
+  const rows=Math.ceil(reach/(island?53:48)),lanes=island?4:6;
   for(let row=0;row<rows;row++)for(let lane=0;lane<lanes;lane++){
     const a=TAU*(sector+(lane+r())/lanes)/count,dx=Math.cos(a),dz=Math.sin(a);
-    const inset=42+(row+r())*reach/rows;
+    const inset=(island?Math.min(108,I.R*.17):42)+(row+r())*reach/rows;
     const radius=I.R*islShapeJ(I,a)-inset,x=radius*dx,z=radius*dz;
     const y=islHeightJ(I,x,z);
     if(y<3 || y>limit+35)continue;
@@ -12597,13 +12610,13 @@ function addHillsideWoods(B,I,sector,count){
     const grade=Math.hypot(e-w,n-s)/72,basin=clamp(((e+w+n+s)*.25-y)/8,-1,1);
     const green=fbmJ(x*.0063,z*.0054,seed,3);
     const lee=clamp((w-e)*.009+(n-s)*.004,-.24,.24);
-    const edge=green+.23*basin+lee-(dry?.62:.37)-.52*smooth(.42,.95,grade)
+    const edge=green+.23*basin+lee-(dry?.62:volcanic?.50:island?.41:.37)-.52*smooth(.42,.95,grade)
       -.67*smooth(limit*.64,limit+30,y);
     if(edge<=0)continue;
     const full=smooth(0,.39,edge),size=(13+21*r())*(.76+.36*full);
-    const stems=Math.ceil((dry?10:16)*(.42+full)*(.65+size/42));
-    const height=(dry?6.5:northern?15:12)*(.67+.73*r())*(.79+.27*full);
-    const mixed=clamp((northern?.12:dry?.79:.48)+.5*(green-.4),.08,.87);
+    const stems=Math.ceil((island?6:dry?10:16)*(.42+full)*(.65+size/42));
+    const height=(island?(volcanic?5.8:8.0):dry?6.5:northern?15:12)*(.67+.73*r())*(.79+.27*full);
+    const mixed=clamp((northern?.12:dry?.79:volcanic?.25:.48)+.5*(green-.4),.08,.87);
     for(let j=0;j<stems;j++){
       const t=TAU*r(),d=Math.sqrt(r())*size;
       const tx=x+Math.cos(t)*d,tz=z+Math.sin(t)*d*.83,base=islHeightJ(I,tx,tz)-.50;
@@ -12720,7 +12733,7 @@ const mainlandBanks={
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
-  const B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const B=new MeshBuilder(),wood=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
   function tree(x,z,ground,h,crownRadius,shoreline){
@@ -12728,7 +12741,7 @@ function buildAtollGrove(I) {
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
     const top=[x+dx*splay,ground+h*.76,z+dz*splay];
     if(shoreline){
-      B.cyl(base,fork,h*.038,h*.030,6,bark,7); B.cyl(fork,top,h*.030,h*.015,5,bark,7);
+      wood.cyl(base,fork,h*.038,h*.030,6,bark,7); wood.cyl(fork,top,h*.030,h*.015,5,bark,7);
       // Prop roots arch away from the bole and enter the tidal bank. The
       // surveyed footing follows the real slope even for the seaward legs.
       for(let leg=0;leg<4;leg++){
@@ -12736,19 +12749,24 @@ function buildAtollGrove(I) {
         const lx=distance*Math.cos(angle),lz=distance*Math.sin(angle);
         const knee=[x+.62*lx+.12*lz,ground+h*(.14+.13*r()),z+.62*lz-.12*lx];
         const toe=[x+lx,islHeightJ(I,x+lx,z+lz)-.33,z+lz];
-        B.cyl([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
-        B.cyl(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
+        wood.cyl([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
+        wood.cyl(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
         if(leg===0){
           const tx=x+.92*lx+.39*lz,tz=z+.92*lz-.39*lx;
-          B.cyl(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
+          wood.cyl(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
         }
       }
-    }else B.cyl(base,top,h*.035,h*.013,5,bark,7);
-    const join=crownRadius*.48;
+    }else wood.cyl(base,top,h*.035,h*.013,5,bark,7);
+    const age=ihash(Math.round(x),Math.round(z),seed+85);
+    const join=crownRadius*(.36+.37*age);
     for(let lobe=0;lobe<3;lobe++){
-      const arm=a+lobe*TAU/3+.24*r(), bx=top[0]+join*Math.cos(arm),bz=top[2]+join*Math.sin(arm);
-      const by=top[1]+h*(.05+.14*r()),size=crownRadius*(.77+.19*r());
-      if(shoreline) B.cyl(top,[bx,by,bz],h*.015,h*.007,4,bark,7);
+      const arm=a+lobe*TAU/3+.50*r(),reach=join*(1+.30*Math.sin(arm));
+      const bx=top[0]+reach*Math.cos(arm),bz=top[2]+reach*Math.sin(arm);
+      const by=top[1]+h*((lobe===0?.19:.01)+.18*r()),size=crownRadius*(.61+.34*r());
+      const first=[top[0]-.20*dx*splay,top[1]-h*(.12+.07*lobe),top[2]-.20*dz*splay];
+      const elbow=[.5*(first[0]+bx),by-.12*h,.5*(first[2]+bz)];
+      wood.cyl(first,elbow,h*(.024+.005*age),h*.013,4,bark,7);
+      coastalTwig(wood,elbow,[bx,by,bz],h*.015,bark);
       coastalCrown(B,r,bx,by,bz,size,size*(.43+.16*r()),arm,coastMaterial.mangroveLeaves);
     }
   }
@@ -12762,7 +12780,8 @@ function buildAtollGrove(I) {
     // Sheltered stands interlock across the high ground. Low shrubs fill
     // gaps between exposed trunks while leaving occasional bare rock and sand.
     if(stand>.29 || edge>.26){
-      const h=(8+6.6*stand+3*r())*(.76+.30*smooth(.10,.32,edge));
+      const heightPatch=vnJ(x*.023,z*.023,seed+51);
+      const h=(7+7*stand+3*r())*(.66+.31*smooth(.10,.32,edge)+.37*heightPatch);
       tree(x,z,ground,h,4.95+3.2*stand+1.25*r(),edge<.12);
     }
     if(stand>.40 || edge<.17){
@@ -12778,6 +12797,7 @@ function buildAtollGrove(I) {
     if(ground<-.05)continue;
     const h=3.7+3.7*r();tree(x,z,ground,h,h*(.59+.14*r()),true);
   }
+  I.groveWood=wood.build();
   return B.build();
 }
 
@@ -23848,7 +23868,11 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     const firstProp=scenery.length;
     if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
       mainlandBanks.collect(I,lx,lz,eye,vp,scenery);
-    if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    // Mangrove foliage changes the skyline well beyond the range at which
+    // the thin roots resolve. Keep the same crowns in both colour passes.
+    if(I.groveWood && d<2300)scenery.push({mesh:I.groveWood,p:[lx,0,lz]});
+    const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
+    if (I.scenery && d<sceneryRange) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
     else if(!I.scenery && I.bedrock && I.R<=1250 && I.H>10 && d<I.R+3400){
       let mesh=islandScrubMeshes.get(I.s);
       if(!mesh){
