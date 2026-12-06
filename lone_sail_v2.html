@@ -2976,7 +2976,7 @@ const BOAT_SHADOW = `
 uniform mat4 uLightVP; uniform highp sampler2DShadow uBoatShadow;
 // One depth map follows the higher light. At the horizon its contrast fades
 // to zero before the map changes direction, leaving diffuse twilight.
-vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
+vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon,float radius){
   float contrast=smoothstep(0.,.046,max(sun.y,moon.y));
   if(contrast==0.) return vec2(1.);
   vec3 p=(uLightVP*vec4(world,1.)).xyz*.5+.5;
@@ -2984,9 +2984,12 @@ vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
   vec2 texel=1./vec2(textureSize(uBoatShadow,0));
   float vis=0.;
   for(int x=-1;x<=1;x+=2) for(int y=-1;y<=1;y+=2)
-    vis+=texture(uBoatShadow,vec3(p.xy+vec2(x,y)*texel*.73,p.z-.00035));
+    vis+=texture(uBoatShadow,vec3(p.xy+vec2(x,y)*texel*radius,p.z-.00035));
   float beam=mix(1.,vis*.25,contrast);
   return sun.y>=moon.y ? vec2(beam,1.) : vec2(1.,beam);
+}
+vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
+  return vesselLightAt(world,sun,moon,.73);
 }`;
 
 /* ---------- ocean ---------- */
@@ -4048,7 +4051,7 @@ void main(){
   float shallow=0., shore=0., blackSilt=0., rockFoam=0., rockBottom=0.;
   // Tideline (Rino Lovreglio): trace the view through the moving surface and
   // filter the bottom return by its water path. Our source is the keel survey.
-  vec2 bedPoint=vec2(0.);
+  vec2 bedPoint=vec2(0.),bedOffset=vec2(0.);
   float bedPath=0., bedDepth=0., bedRock=0., bedWindow=0.;
   vec2 shoalingSlope=vec2(0.);
   for(int i=0;i<6;i++){
@@ -4083,7 +4086,7 @@ void main(){
         float visibility=exp(-path*.18)*window;
         if(visibility>shallow){
           shallow=visibility; bedWindow=window; bedPath=path; bedDepth=path*(-ray.y);
-          bedPoint=local+ray.xz*path; bedRock=1.;
+          bedOffset=ray.xz*path; bedPoint=local+bedOffset; bedRock=1.;
         }
       }
       float run=clamp(uWaveH,.08,3.), width=5.6+3.4*run;
@@ -4133,7 +4136,7 @@ void main(){
     float visibility=exp(-path*.18)*window;
     if(visibility>shallow){
       shallow=visibility; bedWindow=window; bedPath=path; bedDepth=path*(-ray.y);
-      bedPoint=dv+ray.xz*path; bedRock=0.;
+      bedOffset=ray.xz*path; bedPoint=dv+bedOffset; bedRock=0.;
     }
     // Each incoming swell breaks once. Its moving front follows the height
     // and direction of the arriving waves and leaves thinning foam in its lee.
@@ -4482,7 +4485,7 @@ void main(){
   }
   vec3 L=uSunDir;
   vec2 direct=cloudLightAt(vWorld-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
-  if(dot(bd,bd)<22500.) direct*=vesselLightAt(vWorld,L,uMoonDir);
+  bool nearVessel=dot(bd,bd)<22500.;
   vec2 glintVisibility=vec2(1.);
   if(grazingKey>.001){
     float localRise=-dot(visibleFace.xz,keyBearing)/max(.30,visibleFace.y);
@@ -4503,6 +4506,8 @@ void main(){
     if(uSunDir.y>=uMoonDir.y){ direct.x*=reach; glintVisibility.x=visibility; }
     else { direct.y*=reach; glintVisibility.y=visibility; }
   }
+  vec2 skyDirect=direct;
+  if(nearVessel) direct*=vesselLightAt(vWorld,L,uMoonDir);
   vec3 sunlight=uSunCol*direct.x, moonlight=uMoonCol*direct.y;
   vec3 amb=uAmbTop*(1.-.88*blockedSky);
   vec3 body=uWaterCol*(amb*.74+sunlight*max(dot(N,L),0.)*.29+moonlight*.15)*(1.-.6*uMirror);
@@ -4557,7 +4562,20 @@ void main(){
     // Refract the incoming sun as well as the view. A sheltered bed keeps
     // its colour; only direct light carries the moving pattern from the surface.
     const vec3 loss=vec3(.42,.146,.105);
-    vec3 bedLight=amb*.78+moonlight*.14;
+    // A shallow bed sees the vessel through two refracted paths. The surface
+    // glint and the sand below it therefore receive different silhouettes.
+    vec2 bedBeam=vec2(1.);
+    if(nearVessel){
+      vec3 keyDir=L.y>=uMoonDir.y?L:uMoonDir;
+      if(keyDir.y>0.){
+        vec3 through=refract(-keyDir,normalize(mix(vec3(0,1,0),swellNormal,.55)),.75);
+        vec2 entry=vWorld.xz+bedOffset-through.xz*bedDepth/max(.34,-through.y);
+        float blur=.73+min(2.6,bedDepth*(.36+1.8*uRough));
+        bedBeam=vesselLightAt(vec3(entry.x,vWorld.y,entry.y),L,uMoonDir,blur);
+      }
+    }
+    vec3 bedLight=uAmbTop*(1.-blockedSky*.88/(1.+bedDepth*bedDepth))*.78
+                 +uMoonCol*skyDirect.y*bedBeam.y*.14;
     if(L.y>0.){
       vec3 sunRay=refract(-L,vec3(0,1,0),.75);
       float sunPath=bedDepth/(-sunRay.y);
@@ -4569,7 +4587,12 @@ void main(){
         focused=smoothstep(.34,.74,film.b)*(.30+.70*film.a)*resolved*(.36+.64*sand)
                *smoothstep(.12,.77,bedDepth)*(1.-smoothstep(4.,9.,bedDepth));
       }
-      bedLight+=sunlight*L.y*(.66+1.24*focused)*exp(-loss*sunPath);
+      // Short sand ripples follow the shoreline. Only their lit slope shows;
+      // unresolved ridges average out as the view looks along the surface.
+      float ripple=sin(13.*length(bedPoint)+5.8*bank+2.7*gravel);
+      float slopeLight=1.+.24*sand*(1.-bedRock)*resolved*ripple
+                            *dot(bedPoint/max(1.,length(bedPoint)),-sunRay.xz);
+      bedLight+=uSunCol*skyDirect.x*bedBeam.x*L.y*(.66*slopeLight+1.24*focused)*exp(-loss*sunPath);
     }
     body=mix(body,substrate*bedLight,.90*bedWindow*exp(-loss*bedPath));
   }
@@ -20570,7 +20593,13 @@ const QS = new URLSearchParams(location.search);
 // Coordinates are metres from a chart mark (or the departure point). Courses
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };
+const glassLagoon = {
+  name:'玻璃果冻海', x:DEPARTURE.x-1712, z:DEPARTURE.z+6320, radius:7,
+  description:'航标在湾外六米多深的水道。朝南侧白沙滩靠近，俯看可见帆影落在沙上。'
+};
 const voyages = [
+  { id:'glass-lagoon', title:'玻璃果冻海 · 白沙浅湾', waterMark:glassLagoon, dx:6,dz:-17, weather:'微风', hour:13.30,
+    course:297.5,orbit:40,distance:13,pitch:.36,speed:1.25,frameY:.06 },
   { id:'01', title:'灯岬 · 晴朗', ...capeCourse, course:20, orbit:-42, minFrameAspect:1.65, weather:'晴朗' },
   { id:'02', title:'灯岬 · 无风', ...capeCourse, weather:'无风', speed:.55 },
   { id:'03', title:'灯岬 · 阴天', ...capeCourse, course:119, orbit:60, minFrameAspect:1.65, weather:'阴天' },
