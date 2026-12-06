@@ -26220,12 +26220,14 @@ const Mailwatch = {
     } else if (stage==='tow') {
       const tight=f.strain>.77, line=t.line==='short'?'短索':'长索';
       title='拖带中 · '+line;
-      words=tight?'拖索猛地绷紧。收一点帆，缓缓转向，等艇艏越过浪脊。':
+      words=f.canLand?'两条船都进了'+f.homeName+'泊区，可以把缆递给岸上的人了。':
+        f.atPort?'你已进港，蓝篷艇还在泊区外。往里再带一点，或收短索等她跟上。':
+        tight?'拖索猛地绷紧。收一点帆，缓缓转向，等艇艏越过浪脊。':
         f.strain>.40?'拖索已吃力。留意艇艏起伏，转弯时给它一些余量。':'拖索还有垂度。长索缓冲涌浪，短索便于小范围转向。';
       labels.line=t.line==='short'?'放长拖索':'收成短索';
       if (f.canLand) buttons.push('land');
       buttons.push('line','release');
-      if (!f.canLand) {labels.map='看返港航路';buttons.push('map');}
+      if (!f.atPort && !f.canLand) {labels.map='看返港航路';buttons.push('map');}
     } else if (stage==='aboard') {
       title=crew+'已上船';
       words=f.canTow?crew+'护住包裹，回头望了眼蓝篷。可以先载人走，也可以把艇拖回去。':
