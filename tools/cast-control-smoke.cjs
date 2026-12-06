@@ -38,7 +38,8 @@ async function checkRodAction(page) {
     if (dt) GAME.step(dt);
     GAME.render();
     const {p,u}=FishingVisual.shader;
-    return {tip:Array.from(gl.getUniform(p,u.uLineA)),hook:Array.from(gl.getUniform(p,u.uLineB))};
+    // A submerged leader has its own draw call starting below the rod tip.
+    return {tip:Array.from(FishingRodMotion.pose().tip),hook:Array.from(gl.getUniform(p,u.uLineB))};
   },dt);
   const span=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
   const rest=await pose();
@@ -55,6 +56,19 @@ async function checkRodAction(page) {
   assert.deepEqual(await pose(),forward,'重复绘制同一模拟帧不能改变线的两端');
   await finishCast(page);
   await page.keyboard.down('Space');
+  const winding=await page.evaluate(()=>{
+    const motion=FishingRodMotion, start=motion.crank, startSpool=motion.spool;
+    let wound=0,tipAction=0;
+    for(let i=0;i<30;i++){
+      GAME.step(1/60);
+      wound+=Fishing.windRate/60;
+      tipAction=Math.max(tipAction,Math.abs(motion.bend.x+.065));
+    }
+    return {wound,tipAction,handleError:angWrap(motion.crank-start-wound*TAU*motion.handleTurnsPerMetre),
+      spoolTravel:motion.spool-startSpool};
+  });
+  assert.ok(winding.wound>.1 && winding.tipAction>.025,'亮片开始游动时竿梢承受水阻');
+  assert.ok(Math.abs(winding.handleError)<.0001 && winding.spoolTravel===0,'曲柄随收进的实际线长转，泄力线杯保持不动');
   await page.evaluate(()=>{
     for (let i=0;i<900 && Fishing.phase==='retrieve';i++) GAME.step(1/60);
   });

@@ -115,6 +115,31 @@ async function main() {
       else assert.ok(state.cue.ready);
       await page.keyboard.up('Space');
     }
+    // Miss a surface take and keep working the same lure from the fish's mouth.
+    await contact(page,'flying-fish','mahi','spoon');
+    assert.ok((await sample(page)).cue.ready);
+    const missed=await page.evaluate(()=>{
+      const stock=JSON.stringify(Ledger.state.fishMarket.bait), log=JSON.stringify(Fishing.records);
+      let jaw,depth,range;
+      while(Fishing.phase==='bite') {
+        jaw=FishingRodMotion.waterPoint(); depth=Fishing.biteDepth; range=Fishing.distance;
+        GAME.step(1/30);
+      }
+      const pos=FishingRodMotion.waterPoint();
+      return {phase:Fishing.phase,held:Fishing.held,fish:Fishing.catchFish,
+        gap:Math.hypot(pos[0]-jaw[0],pos[2]-jaw[2]),depthGap:Math.abs(Fishing.lureDepth-depth),
+        range,ledgerSame:stock===JSON.stringify(Ledger.state.fishMarket.bait) && log===JSON.stringify(Fishing.records)};
+    });
+    assert.ok(missed.phase==='retrieve' && missed.held && !missed.fish && missed.ledgerSame,JSON.stringify(missed));
+    assert.ok(missed.gap<.12 && missed.depthGap<.06,JSON.stringify(missed));
+    await page.keyboard.press('ArrowLeft');
+    const again=await page.evaluate(()=>{
+      for(let i=0;i<1500 && Fishing.phase==='retrieve';i++) GAME.step(1/30);
+      return {phase:Fishing.phase,range:Fishing.distance};
+    });
+    assert.ok(again.phase==='bite' && again.range<missed.range,JSON.stringify({missed,again}));
+    await page.keyboard.up('Space');
+    assert.equal(await page.evaluate(()=>Fishing.phase),'fight','同一竿错过第一口后仍能刺中下一尾');
     // A strict feeding window closes while the same animal is mouthing the bait.
     await contact(page,'flying-fish','mahi','spoon');
     await page.evaluate(()=>{Weather.hour=22;GAME.warm(2);});
