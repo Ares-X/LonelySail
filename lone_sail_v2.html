@@ -832,6 +832,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #fog-watch-actions button{font:inherit;min-height:37px;padding:3px 8px;color:#f5e8ca;background:#29454c;border:1px solid #a8aa9480;border-radius:4px}
 #fog-watch-actions button:first-child{color:#243b3c;background:#e8d4a7}
 .fog-office{display:grid;grid-template-columns:24px 1fr;align-items:center;gap:5px 8px;border-block-end:1px solid var(--ledger-rule,#a89975);padding:10px 0 12px;margin-bottom:8px}
+.offshore-post{margin:10px 0;padding:12px 15px;color:#253f48;background:#f2eede;border:1px solid #aaa586;border-left:4px solid #557d8b;border-radius:3px}
+.offshore-post h3{display:flex;align-items:center;gap:9px;margin:0;color:#284d59;font:600 18px/1.35 var(--serif)}
+.offshore-post p,.offshore-post summary{margin:5px 0;font:14px/1.55 var(--sans)}
+.offshore-post .mail-receipt{color:#385a51;font-family:var(--serif)}
+.offshore-post>div{display:flex;flex-wrap:wrap;gap:6px}.offshore-post button{min-height:42px}
+.offshore-post summary{cursor:pointer;text-decoration:underline}
 .fog-office>strong{font:700 18px/1.3 var(--serif,serif)}.fog-office>p,.fog-office>div{grid-column:2;margin:0}
 .fog-office>p{font-size:14px;line-height:1.55}.fog-office>div{margin-top:3px}.fog-office button{min-height:40px}
 @media(pointer:coarse){#fog-watch-actions button,.fog-office button{min-height:44px}}
@@ -20246,6 +20252,7 @@ const UI = {
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
+    Mailwatch.update();
     ShoreSalvage.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
@@ -24198,6 +24205,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
   Freight.update(dt,settling ? 0 : S.slam,!!landing);
   FogVoyage.update(dt);
+  OffshoreMail.update(dt);
   if (Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512) {
     const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
     Boat.x -= dx; Boat.z -= dz;
@@ -25267,11 +25275,12 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
   },
   readAccount(saved) {
     if (!saved) return this.fresh();
     saved.salvage ??= ShoreSalvage.fresh();
+    saved.offshoreMail ??= OffshoreMail.fresh();
     saved.finance ??= Treasury.fresh(saved.freight.completed);
     return saved;
   },
@@ -25845,7 +25854,7 @@ const PortOffice = {
   },
   open(tab=this.tab,readLetter=false) {
     this.tab=tab; this.readLetter=readLetter;
-    if (!this.panel.open) {Freight.checkpoint(); UI.togglePanel('port-office');}
+    if (!this.panel.open) {Freight.checkpoint(); OffshoreMail.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
   },
@@ -26007,7 +26016,7 @@ const PortOffice = {
       }
       this.tradeOffer(other || counter('自营玻璃 · 看进货价'),port,dest,button);
     }
-    if (!this.readLetter) ShoreSalvage.office(root,port);
+    if (!this.readLetter) {OffshoreMail.office(root,port); ShoreSalvage.office(root,port);}
     heading('沿岸泊位','anchor',berths);
     for (const p of HARBOURS) {
       const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'已靠泊':'设为航标',()=>this.mark(p),here);
@@ -26054,6 +26063,269 @@ const PortOffice = {
   }
 };
 
+// A logged ship position uses absolute chart coordinates, including across a world-origin shift.
+function voyagePosition() {
+  return {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
+    u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt};
+}
+function returnToVoyage(b) {
+  if (PassagePilot.target) PassagePilot.stop();
+  if (PortOffice.panel.open) PortOffice.panel.close();
+  setSail(); resetInput();
+  const ship=FLEET.find(s=>s.id===b.ship);
+  if (ship) UI.board(ship);
+  Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
+    u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
+  Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
+  if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
+  PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
+}
+
+const OffshoreMail = {
+  trip:null, busy:false, writing:false, saveAt:0, strain:0,
+  stories:{
+    mirror:{title:'一袋迟到的信',person:'阿穗',pay:44,
+      lead:'「阿穗说好早饭前来拿信。云镜海口只听见两声铃，没看见她那块蓝篷。」',
+      brief:'去云镜海口应铃。找到蓝篷后，把人和信袋带回任一港。邮资 44 银币。',
+      boarded:'阿穗把油布信袋递过来，跟着跨上你的船。「信是干的。我的小艇……你看这阵风，咱们拖得动吗？」',
+      ride:'阿穗赶上了过路的船工，把联络的铃号教给他们。下一趟寻船，有人会先替你听一耳朵。',
+      tow:'阿穗把艇系在邮栈，解下用过的麻缆。船匠在里面编进一截能吃劲的软索，留给你下次拖船。'},
+    squall:{title:'风口换班',person:'小满',pay:120,
+      lead:'风口上的报潮员小满托船带话：「半截桅还挂着灯，我守完这班。来接我，把这几天的涌向带给两港。」',
+      brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 120 银币。',
+      boarded:'小满把记满涌向的簿子塞进信袋。「站了三夜，今天换我坐船。空艇要是拖不稳，就让它在这里候风。」',
+      ride:'小满把风口的涌向一页页贴在栈桥。两港照着她的记号重排了班期，换袋的船又出海了。',
+      tow:'小满把测候艇交还船匠。修好的艇接了下一班，外海邮路重新开始换袋。'}
+  },
+  fresh() { return {active:null,log:{},last:null}; },
+  get book() {return Ledger.state?.offshoreMail;},
+  get live() {
+    const a=this.book?.active;
+    return a && !a.rest && a.owner===Freight.owner && a.id===this.trip?.id ? this.trip : null;
+  },
+  init() {
+    addEventListener('pagehide',()=>this.checkpoint());
+    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
+  },
+  nearestPort() {
+    return HARBOURS.reduce((near,p)=>courseTo(p).range<courseTo(near).range?p:near);
+  },
+  fix(t=this.live) {
+    if (!t) return {};
+    const {x,z}=t.hull, leg=courseTo(t.hull), dx=Globe.dx(x-Weather.absX()), dz=z-Weather.absZ();
+    const sn=Math.sin(Boat.heading), cs=Math.cos(Boat.heading);
+    const fore=dx*sn+dz*cs, across=-dx*cs+dz*sn;
+    const alongside=Math.abs(fore)<=Boat.ship.length*.58+6 && Math.abs(across)<=Boat.ship.beam*.5+10 && Math.abs(across)>=Boat.ship.beam*.18;
+    const slow=Math.hypot(Boat.u,Boat.v)<=2, home=this.nearestPort(), homeRange=courseTo(home).range;
+    const inSearch=courseTo(MailboatWater.site(t.route)).range<=450;
+    const onDeck=underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const canLand=t.stage!=='search' && homeRange<=home.radius &&
+      (t.stage!=='tow' || chartLeg(home.x,home.z,x,z).range<=home.radius+28);
+    return {range:leg.range,bearing:leg.bearing,side:across<0?'port':'starboard',alongside,slow,
+      homeRange,homeName:home.name,strain:this.strain,inSearch,
+      canSound:onDeck && t.stage==='search' && inSearch,canBoard:onDeck && t.stage==='search' && alongside && slow,
+      canTow:onDeck && (t.stage==='aboard' || t.stage==='ride') && alongside && slow,canLand};
+  },
+  async save(t) {
+    t.boat=voyagePosition(); t.seq++;
+    const snapshot=structuredClone(t);
+    await Ledger.change(d=>{
+      const saved=d.offshoreMail.active;
+      if (saved?.id!==snapshot.id || saved.owner!==snapshot.owner) throw Error('这趟寻船已在另一处接续。');
+      if (saved.seq<snapshot.seq) d.offshoreMail.active=snapshot;
+    });
+  },
+  checkpoint() {
+    const t=this.live;
+    if (!t || this.busy || this.writing) return;
+    this.writing=true;
+    this.save(t).catch(e=>UI.toast(e.message)).finally(()=>{this.writing=false;});
+  },
+  update(dt) {
+    const t=this.live;
+    if (!t || !underway || this.busy || dt<=0) return;
+    const result=MailboatWater.step(t.hull,dt,t);
+    this.strain=result.strain;
+    if (t.stage==='tow' && result.parted) {
+      t.stage='aboard'; this.strain=0;
+      UI.toast('缆绳从系柱上滑脱。人和信袋在船上，可以回接空艇。');
+      this.saveAt=0;
+    }
+    const now=performance.now();
+    if (now>=this.saveAt) {this.saveAt=now+6000; this.checkpoint();}
+  },
+  async start(route) {
+    const story=this.stories[route], port=PortOffice.atPort();
+    if (!story || !port) throw Error('先到邮栈听这封来信。');
+    const seed=crypto.getRandomValues(new Uint32Array(1))[0];
+    const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
+      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:voyagePosition()};
+    await Ledger.change(d=>{
+      PortOffice.requirePort(port.id);
+      const book=d.offshoreMail;
+      if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈的班簿已有变动，请再看一眼。');
+      if (d.fogVoyage?.active && !d.fogVoyage.active.rest) throw Error('赭帆船主还在等你。先把她的航簿收好，便可改走邮路。');
+      t.snubber=book.log.mirror?.outcome==='tow';
+      if (book.log.mirror?.outcome==='ride') {
+        const site=MailboatWater.site(route), x=site.x+124, z=site.z-90;
+        t.bearings.push(this.reading(x,z,t.hull,'过路船'));
+      }
+      book.active=structuredClone(t);
+    });
+    this.trip=t; this.strain=0; this.saveAt=performance.now()+6000;
+    return story.brief;
+  },
+  reading(x,z,hull,station) {
+    // An ear can distinguish a sector. A second, crosswise observation narrows it.
+    const bearing=(Math.round(chartLeg(x,z,hull.x,hull.z).bearing/10)*10)%360;
+    return {x,z,bearing,station};
+  },
+  async resume() {
+    const saved=this.book?.active;
+    if (!saved) throw Error('这封邮报已经结清。');
+    if (this.live) return;
+    if (Freight.current() || FogVoyage.live && !FogVoyage.live.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+      throw Error('先收好眼下的运单或活动，再回到上次记下的船位。');
+    const t=await Ledger.change(d=>{
+      const a=d.offshoreMail.active;
+      if (a?.id!==saved.id || a.owner!==saved.owner || a.seq!==saved.seq) throw Error('邮报船位刚更新，请再翻开一次。');
+      a.owner=Freight.owner; a.rest=false; a.seq++;
+      return structuredClone(a);
+    });
+    this.trip=t; this.strain=0; this.saveAt=performance.now()+6000;
+    returnToVoyage(t.boat); return '接回航程。';
+  },
+  async land(t) {
+    const story=this.stories[t.route], port=PortOffice.atPort();
+    if (!port || !this.fix(t).canLand) throw Error('靠到泊区再交接。拖艇时两条船都要进港。');
+    const outcome=t.stage==='tow'?'tow':'ride';
+    const receipt={id:t.id,route:t.route,outcome,port:port.id,bearings:t.bearings.length,pay:story.pay};
+    await Ledger.change(d=>{
+      const b=d.offshoreMail;
+      if (b.active?.id!==t.id || b.active.owner!==Freight.owner || b.log[t.route]) throw Error('邮局已收过这封信。');
+      PortOffice.requirePort(port.id);
+      Treasury.post(d,story.pay,'外海邮资 · '+story.title);
+      b.log[t.route]=receipt; b.last=receipt; b.active=null;
+    });
+    this.trip=null; this.strain=0; this.clearMark();
+    const reply=story[outcome]+' 邮资 '+story.pay+' 银币已入账。';
+    UI.toast(story.person+'和信袋已到港 · '+story.pay+' 银币'); return reply;
+  },
+  clearMark() {
+    if (!this.mark || Chart.target!==this.mark) return;
+    if (PassagePilot.target) PassagePilot.stop();
+    this.mark=null;
+    if (Freight.current()) Freight.markDestination();
+    else {Chart.select(null); Chart.updateRoute();}
+  },
+  showMap(t) {
+    const home=this.nearestPort(), site=MailboatWater.site(t.route);
+    const place=t.stage==='search'?{...site,description:'最后一次有人听见邮铃的水面。进区后收帆、鸣号，听她从哪边应你。'}:home;
+    UI.locateOnChart(place); this.mark=place;
+  },
+  async act(key,point) {
+    if (this.busy) return;
+    this.busy=true;
+    try {
+      if (key.startsWith('start-')) return await this.start(key.slice(6));
+      if (key==='resume') return await this.resume();
+      const current=this.live;
+      if (!current) throw Error('先到港务翻开这趟寻船记录。');
+      if (key==='map') {this.showMap(current); return;}
+      if (key==='land') return await this.land(current);
+      const next=structuredClone(current), f=this.fix(current);
+      let reply;
+      switch(key) {
+        case 'sound': {
+          if (!f.canSound) throw Error('驶近约定的水面再鸣号，这里听不见她的回铃。');
+          const r=this.reading(Weather.absX(),Weather.absZ(),next.hull,'本船');
+          const previous=next.bearings.filter(b=>b.station==='本船');
+          if (previous.some(b=>chartLeg(b.x,b.z,r.x,r.z).range<32)) return {...r,recorded:false};
+          if (previous.length>=3) next.bearings.splice(next.bearings.indexOf(previous[0]),1);
+          next.bearings.push(r); reply={...r,recorded:true}; break;
+        }
+        case 'pencil': {
+          if (next.stage!=='search') throw Error('已经和艇上的人会合了。');
+          if (point && !(Number.isFinite(point.x) && Number.isFinite(point.z) && next.bearings.some(b=>chartLeg(b.x,b.z,point.x,point.z).range<=1500)))
+            throw Error('在听音纸的范围内落笔。');
+          next.guess=point?{x:point.x,z:point.z}:null; break;
+        }
+        case 'board':
+          if (!f.canBoard) throw Error('收帆卸风，让邮艇贴着一侧船舷慢慢过。');
+          if (PassagePilot.target) PassagePilot.stop();
+          next.stage='aboard'; next.guess=null; reply=this.stories[next.route].boarded; break;
+        case 'tow':
+          if (!f.canTow) throw Error('回到空艇一侧，放慢船速再挂缆。');
+          next.stage='tow'; next.line='long'; reply='长缆系好。徐徐吃风，留意艇首和缆绳。'; break;
+        case 'line':
+          if (next.stage!=='tow') throw Error('先挂上拖缆。');
+          next.line=next.line==='long'?'short':'long'; break;
+        case 'release':
+          if (next.stage!=='tow') throw Error('拖缆已经解开。');
+          next.stage='aboard'; reply='解下拖缆，信袋和人都在你船上。'; break;
+        case 'ride':
+          if (next.stage!=='aboard' && next.stage!=='tow') throw Error('先接人上船。');
+          next.stage='ride'; reply='收好信袋。就近进港，邮局有人接班。'; break;
+        case 'pause':
+          next.rest=true; break;
+        default: throw Error('邮栈没有这项交接。');
+      }
+      await this.save(next);
+      this.trip=next;
+      if (key==='pause') this.clearMark();
+      if (typeof reply==='string' && !PortOffice.panel.open) UI.toast(reply);
+      return reply;
+    } finally {
+      this.busy=false;
+      if (PortOffice.panel.open) PortOffice.refresh();
+      Mailwatch.update();
+    }
+  },
+  office(root,port) {
+    const book=this.book, active=book.active, last=book.last;
+    const card=document.createElement('article'); card.className='offshore-post';
+    const title=document.createElement('h3'), words=document.createElement('p'), actions=document.createElement('div');
+    const add=(key,label)=>{
+      const b=document.createElement('button'); b.type='button'; b.textContent=label; b.dataset.mailOffice=key;
+      b.dataset.officeKey='mail-'+key;
+      b.onclick=()=>PortOffice.run(()=>this.act(key)); actions.append(b);
+    };
+    title.append(officeIcon('route'));
+    if (active) {
+      const t=this.live, story=this.stories[active.route];
+      title.append('外海邮报 · '+story.title);
+      if (!t) {words.textContent='上次的船位、听向和艇况都记着。翻开就回到那段水面。'; add('resume','接回这趟船');}
+      else {
+        words.textContent=t.stage==='search'?story.brief:t.stage==='tow'?'人和袋在船上，邮艇正在缆尾。进泊区后一起交接。':story.person+'已经上船。两港都收这袋信。';
+        if (this.fix(t).canLand) add('land','扶她上岸，交邮袋');
+        add('map',t.stage==='search'?'标出最后听铃的水面':'看返港航路'); add('pause','记下船位，暂别');
+      }
+    } else {
+      if (last) {
+        const receipt=document.createElement('p'); receipt.className='mail-receipt';
+        receipt.textContent=this.stories[last.route][last.outcome];
+        card.append(receipt);
+      }
+      const route=book.log.mirror?'squall':'mirror', story=this.stories[route];
+      if (book.log.squall) {
+        title.append('两港邮路复航'); card.prepend(title);
+        const log=document.createElement('details'), head=document.createElement('summary');
+        head.textContent='翻看两封回执'; log.append(head);
+        for (const r of Object.values(book.log)) {
+          const line=document.createElement('p'), story=this.stories[r.route];
+          line.textContent=story.title+' · '+HARBOURS.find(p=>p.id===r.port).name+' · '+r.pay+' 银币。'+story[r.outcome];
+          log.append(line);
+        }
+        card.append(log); root.append(card); MailRelay.office(root,port); return;
+      }
+      title.append('外海邮报 · '+story.title); words.textContent=story.lead;
+      if (port) add('start-'+route,route==='mirror'?'我去应铃':'我去接班');
+    }
+    card.prepend(title); card.append(words,actions);
+    if (active) root.prepend(card); else root.append(card);
+  }
+};
+
 // The soundings and boat tracks live in absolute chart coordinates across local-origin shifts.
 const FogVoyage = {
   trip:null, busy:false, saveAt:0, writing:false,
@@ -26094,8 +26366,7 @@ const FogVoyage = {
     return .97*(1-smooth(530,830,radius))*smooth(0,12,t.atSea);
   },
   recordBoat(t) {
-    t.boat={x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
-      u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt};
+    t.boat=voyagePosition();
   },
   async save(t=this.live) {
     if (!t) return;
@@ -26217,6 +26488,7 @@ const FogVoyage = {
       this.recordBoat(t);
       await Ledger.change(d=>{
         const book=d.fogVoyage;
+        if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('先在邮栈记下船位，再来赴约。');
         if (book?.active || book?.last?.route!==t.route || book.fishingNotes?.[t.route] || PortOffice.atPort()?.id!=='cape')
           throw Error('这趟约定已更新，翻开航簿看看。');
         book.active=structuredClone(t);
@@ -26243,6 +26515,7 @@ const FogVoyage = {
         crew,atSea:0,log:{mark:null,player:[],follower:[]}};
       this.recordBoat(t);
       await Ledger.change(d=>{
+        if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('邮艇还有一封信等你。先记下船位、收起邮报，再来借岸图。');
         d.fogVoyage ??= {active:null,last:null,returns:0};
         if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这册航簿已经启用，请接续航程。');
         d.fogVoyage.active=structuredClone(t);
@@ -26256,7 +26529,7 @@ const FogVoyage = {
       const saved=this.book?.active;
       if (!saved) throw Error('航簿已经收好。');
       if (!t) {
-        if (Freight.current() || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
+        if (Freight.current() || OffshoreMail.live || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
           throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
         const restored=await Ledger.change(d=>{
           const s=d.fogVoyage?.active;
@@ -26265,17 +26538,8 @@ const FogVoyage = {
           return structuredClone(s);
         });
         t=this.trip=restored;
-        if (PassagePilot.target) PassagePilot.stop();
-        PortOffice.panel.close(); setSail(); resetInput();
-        const b=t.boat;
-        const ship=FLEET.find(ship=>ship.id===b.ship);
-        if (ship) UI.board(ship);
-        Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
-          u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
-        Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
-        if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
-        else if (t.stage==='escort' && t.atSea===0) Weather.jumpHour(17.65);
-        PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
+        returnToVoyage(t.boat);
+        if (t.boat.hourTgt==null && t.stage==='escort' && t.atSea===0) Weather.jumpHour(17.65);
       } else {
         t=await this.changeTrip(next=>{next.rest=false;}); PortOffice.panel.close(); setSail();
       }
@@ -26454,7 +26718,7 @@ const FogVoyage = {
 
 /* ---------- boot ---------- */
 Galley.init(); ShoreSalvage.init();
-PortOffice.init(); FogVoyage.init(); Ledger.init();
+PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();
   if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
