@@ -126,7 +126,7 @@ async function checkLurePresentations(page) {
   await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').click();
   const favorites={swim:'rainbow-runner',pause:'redtail-scad',twitch:'flying-fish'};
   for (const [style,favorite] of Object.entries(favorites)) {
-    await page.locator('#fish-action').click(); assert.equal(await advance(page,1,'cast'),'retrieve');
+    await page.locator('#fish-action').click(); assert.equal(await advance(page,4,'cast'),'retrieve');
     await page.keyboard.down('Space'); await advance(page,.8,'retrieve');
     if (style==='swim') {
       const cue=await page.evaluate(() => {
@@ -166,6 +166,53 @@ async function checkLurePresentations(page) {
   }
 }
 
+async function checkRetrieveGears(page) {
+  await page.goto(game.href+'?test&scene=flying-fish');
+  await page.locator('#fish-open').click();
+  await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
+  await page.locator('#fish-bait').selectOption('jig'); await page.locator('#fish-kit-done').click();
+  await page.keyboard.press('Space');
+  assert.equal(await advance(page,4,'cast'),'retrieve');
+  // Keep this single lure in the water long enough to compare both gears.
+  await page.evaluate(()=>{Fishing.threshold=100});
+  const read=()=>page.evaluate(()=>({x:Fishing.target.x,z:Fishing.target.z,depth:Fishing.lureDepth,
+    motion:Fishing.retrieveMotion,held:Fishing.held,winding:Fishing.winding,phase:Fishing.phase}));
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  await advance(page,3,'retrieve');
+  const sunk=await read();
+  assert.ok(sunk.depth>1,'铁板停放可以沉过一米');
+  await page.keyboard.press('j'); await advance(page,.13,'retrieve');
+  const flick=await read();
+  assert.equal(flick.motion,'twitch');
+  assert.ok(!flick.held && flick.winding===0 && flick.depth<sunk.depth-.1 && distance(sunk,flick)>.12,
+    '一次抽竿用竿梢牵起拟饵，线轮保持静止');
+  await advance(page,.65,'retrieve');
+  assert.ok((await read()).depth>flick.depth+.10,'还竿后铁板恢复下沉');
+  await page.keyboard.press('ArrowLeft');
+  assert.match(await page.locator('#fish-speed').innerText(),/慢/);
+  await page.keyboard.down('Space'); await advance(page,.45,'retrieve');
+  const slowStart=await read(); await advance(page,.35,'retrieve'); const slowEnd=await read();
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+  await advance(page,.45,'retrieve');
+  const fastStart=await read(); await advance(page,.35,'retrieve'); const fastEnd=await read();
+  await page.keyboard.up('Space');
+  assert.equal(fastEnd.phase,'retrieve');
+  assert.ok(distance(fastStart,fastEnd)>distance(slowStart,slowEnd)*1.9,'快档的实际收饵距离应随轮速增大');
+  await page.locator('#fish-speed').click(); assert.match(await page.locator('#fish-speed').innerText(),/慢/);
+  await page.locator('#fish-twitch').click(); await advance(page,.12,'retrieve');
+  assert.equal((await read()).motion,'twitch','独立按钮也可在停收时短抽');
+  await advance(page,.55,'retrieve');
+  await page.mouse.move(450,250); await page.mouse.down();
+  await page.mouse.move(450,204,{steps:6}); await advance(page,.14,'retrieve');
+  assert.equal((await read()).motion,'twitch','水面向上划动可以直接抽竿');
+  await advance(page,.6,'retrieve');
+  await page.mouse.move(450,160,{steps:4}); await advance(page,.12,'retrieve');
+  assert.notEqual((await read()).motion,'twitch','一次向上行程只抽一次');
+  await page.mouse.move(450,195,{steps:4}); await page.mouse.move(450,153,{steps:4});
+  await advance(page,.14,'retrieve'); await page.mouse.up();
+  assert.equal((await read()).motion,'twitch','落回再挑起可以连续做第二次抽竿');
+}
+
 async function checkTouchStrike(page) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await page.locator('#fish-open').tap();
@@ -174,7 +221,7 @@ async function checkTouchStrike(page) {
   await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').tap();
   const action=page.locator('#fish-action'), cdp=await page.context().newCDPSession(page);
   for (const ending of ['touchCancel','touchEnd']) {
-    await action.tap(); assert.equal(await advance(page,1,'cast'),'retrieve');
+    await action.tap(); assert.equal(await advance(page,4,'cast'),'retrieve');
     const r=await action.boundingBox();
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
     assert.equal(await advance(page,25,'retrieve'),'bite');
@@ -268,6 +315,7 @@ async function main() {
       assert.ok(spot.hunter > 0, region + ' 的鱼群外缘有当地掠食鱼');
       if (region==='flying-fish') await checkLurePresentations(page);
     }
+    await checkRetrieveGears(page);
     await desktop.close();
 
     const mobile = await browser.newPage({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
