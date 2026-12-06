@@ -659,7 +659,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 /* The cockpit sits at the edges. At anchor the instruments give way to the departure controls. */
 #hud{--deck-surface:#102936f0;--deck-outline:#c2d0cc54;--deck-light:#f8f3e6;--deck-muted:#c7d6d5;--deck-gold:#ecc58b;--deck-edge:clamp(14px,2.3vw,36px)}
 #hud::before{background:linear-gradient(180deg,#10232e65,transparent 14%,transparent 69%,#0b222b75)}
-#hud:has(#launch:not([hidden]))::before{background:linear-gradient(0deg,#0c2334cd 0%,#152a365c 23%,transparent 49%),linear-gradient(180deg,#0b263650,transparent 15%)}
+#hud:not(.underway)::before{background:linear-gradient(0deg,#0c2334cd 0%,#152a365c 23%,transparent 49%),linear-gradient(180deg,#0b263650,transparent 15%)}
 #masthead{top:max(18px,env(safe-area-inset-top));left:max(var(--deck-edge),env(safe-area-inset-left));gap:10px;color:var(--deck-light);text-shadow:0 1px 6px #102936,0 0 18px #102936}
 #brand-mark{width:34px;height:39px;color:#f6e4c3}
 #masthead>div{display:grid;gap:3px}
@@ -687,12 +687,13 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #departure-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
 #departure #launch,#departure #keeper-call{position:static;transform:none;min-height:47px;padding:0 19px;gap:10px;border-radius:5px;font:600 15px var(--sans);letter-spacing:.04em}
 #departure #launch{background:#edcc93;color:#132f3a;border:1px solid #f6deba}
+#sail-orders #launch{pointer-events:auto;min-height:42px;padding:4px 12px;border:1px solid var(--deck-outline);border-radius:5px;color:var(--deck-light);background:var(--deck-surface);font:600 13px var(--sans)}
 #departure #launch:hover{background:#f6dfb5}
 #launch>span{margin-left:10px;font:20px var(--sans)}
 #departure #keeper-call{background:#142e3bd6;color:#f5ecda;border:1px solid #d9d4b381}
 #departure #keeper-call:hover{background:#26424f}
 #departure #launch-hint{position:static;transform:none;margin:12px 0 0;font:12px/1.45 var(--sans);color:#ecefe6;text-shadow:0 1px 7px #081e2d}
-#departure:has(#launch[hidden]),#hud.fishing-active #departure,#hud.observing :is(#departure,#helm),#hud:has(#launch:not([hidden])) :is(#instruments,#sail-trim,#helm){display:none}
+#hud.underway #departure,#hud.fishing-active #departure,#hud.observing :is(#departure,#helm),#hud:not(.underway) :is(#instruments,#sail-trim,#helm){display:none}
 #instruments,#sail-trim{bottom:max(20px,env(safe-area-inset-bottom));color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px;text-shadow:none;box-shadow:0 3px 18px #071c2738}
 #instruments{left:max(var(--deck-edge),env(safe-area-inset-left));padding:10px 14px 8px}
 #dials{display:grid;grid-template-columns:auto auto auto;align-items:center;column-gap:16px}
@@ -23805,6 +23806,11 @@ document.addEventListener('visibilitychange', () => {
 });
 function syncVoyageAudio() {
   if (underway) {
+    const hud=byId('hud');
+    if (!hud.classList.contains('underway')) {
+      hud.classList.add('underway');
+      byId('sail-orders').prepend(launch);
+    }
     launch.hidden = Snd.ctx?.state === 'running';
     if (!launch.hidden) { launch.textContent='开启声音'; launch.title='开启航行声音'; }
   }

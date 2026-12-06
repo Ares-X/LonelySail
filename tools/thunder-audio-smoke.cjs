@@ -17,6 +17,7 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
 
     await page.goto(url + '?test');
+    await page.locator('#deck-tools-toggle').click();
     await page.locator('#help-open').click();
     await page.locator('#weather-mode').selectOption({label:'雷暴'});
     await page.waitForFunction(() => Snd.ctx?.state === 'running');
@@ -26,6 +27,8 @@ async function main() {
     for (const unlockInTime of [true, false]) {
       await page.goto(url + '?scene=03&test');
       assert.equal(await page.locator('#launch').innerText(), '开启声音');
+      assert.ok(await page.locator('#departure').isHidden());
+      assert.ok(await page.locator('#instruments').isVisible());
       const flash = await page.evaluate(() => {
         Storm.timer = 0;
         // Keep the flash far enough away to click before its sound arrives.

@@ -119,7 +119,13 @@ async function run(browser,route) {
     const arrival=await page.evaluate(()=>({mist:FogVoyage.mist(),player:PortOffice.atPort()?.id,
       crew:Math.round(chartLeg(FogVoyage.berth.x,FogVoyage.berth.z,FogVoyage.live.crew.x,FogVoyage.live.crew.z).range)}));
     assert.equal(arrival.player,'cape'); assert.ok(arrival.crew<=40 && arrival.mist>.6);
-    await snap('雾中靠港'); await action('dock');
+    await snap('雾中靠港');
+    if (photos) {
+      await page.locator('#fog-glance').click();
+      await snap('渔船灯火');
+      await page.locator('#fog-glance').click();
+    }
+    await action('dock');
     await page.waitForFunction(()=>!FogVoyage.live && !FogVoyage.busy);
     await office(); await action('map'); await snap('同行航迹');
     await page.reload(); await ready();
