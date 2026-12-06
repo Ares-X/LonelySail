@@ -1720,6 +1720,9 @@ vec4 stratusDeck(vec3 d){
   for(int i=0;i<4;i++){
     float h=(float(i)+.4)*.25, range=(665.+h*285.)/(.215+y);
     vec2 q=along*((d.xz*range+uCloudOrigin)/128.-uCloudOff*(3.8+.23*h));
+    // Large eddies turn and spread the parallel rolls over a few kilometres.
+    vec2 shear=texture(uCloudNoise,vec3(q/32.,.27+.018*h)).ga-.5;
+    q+=vec2(2.3*shear.x+shear.y,3.3*shear.y-1.1*shear.x);
     float bulk=pnoise(q*.75+vec2(.37,.8),vec2(24.));
     vec2 r=q*vec2(1.25,2.)+bulk*vec2(.85,1.12)+vec2(11.6,.26*h);
     float rolls=pnoise(r,vec2(40.,64.));
@@ -1797,7 +1800,108 @@ vec4 rollClouds(vec3 d,float overcast){
   float opacity=mix(cover*(1.-.39*sunUp),.73+.27*cover,overcast);
   return vec4(mix(cloud,deck,overcast),opacity*lift);
 }
+// Resolve small fair-weather cumuli as individual moist updrafts. Crossing
+// their world-space cells avoids slicing distant clouds into horizontal strips.
+vec4 fairCumulus(vec3 d){
+  const float unit=2048.;
+  vec2 eye=(uCloudOrigin-uCloudOff*1024.)/unit;
+  vec3 ray=normalize(d+vec3(0.,.028,0.));
+  float base=uCloudBase/unit-.095;
+  float t=max(0.,(base-.19)/ray.y), end=min(11.5,(base+.70)/ray.y);
+  vec2 signRay=sign(ray.xz), stepT=1./max(abs(ray.xz),vec2(.00001));
+  vec2 tile=floor(eye+ray.xz*t);
+  vec2 edgeT=mix(vec2(1e5),(tile+step(vec2(0.),ray.xz)-eye)*signRay*stepT,step(vec2(.00001),abs(ray.xz)));
+  float transmission=1.; vec3 scatter=vec3(0.);
+  for(int i=0;i<12;i++){
+    if(t>=end||transmission<.028) break;
+    vec2 id=mod(tile,16.);
+    float age=hash12(id+3.19), vigor=hash12(id+18.43);
+    vec2 axis=vec2(cos(age*6.2832),sin(age*6.2832));
+    vec2 centre=tile+.5+.14*(vec2(vigor,hash12(id+83.6))-.5)-eye;
+    vec2 weather=wmap(centre*unit);
+    // Neighbouring updrafts share the same 5-10 km moisture area. Only
+    // a few reach the inversion; the rest leave narrow, translucent shreds.
+    vec4 area=texture(uCloudNoise,vec3((id+.5)/16.+vec2(.17,.32),.30));
+    float moisture=.68*area.g+.32*area.a;
+    float supply=.55*smoothstep(.12,.79,weather.r)+1.17*(moisture-.47)+.52*age+.17*vigor;
+    float grown=smoothstep(.405,.855,supply)*(1.-smoothstep(.12,.63,weather.g));
+    vec3 bound=vec3(centre.x,base+.15,centre.y);
+    vec3 miss=bound-ray*dot(bound,ray);
+    if(grown>.035 && dot(miss,miss)<.48){
+      float tower=smoothstep(.60,.96,.71*grown+.36*vigor);
+      float radius=(.39+.50*grown)*(.75+.25*age);
+      float altitude=base+.015+.16*age+.16*(moisture-.50)+.22*(1.-tower)*(vigor-.50);
+      vec2 side=vec2(-axis.y,axis.x), localCentre=vec2(dot(centre,axis),dot(centre,side));
+      vec3 localRay=vec3(dot(ray.xz,axis),ray.y,dot(ray.xz,side));
+      vec3 localSun=vec3(dot(uSunDir.xz,axis),uSunDir.y,dot(uSunDir.xz,side));
+      vec3 centre3=vec3(localCentre.x,altitude+.05,localCentre.y);
+      vec3 section=localRay*dot(localRay,centre3)-centre3;
+      // Sample the wider eddy on a continuous section through the cloud.
+      // Its silken outer vapour then has no grazing-angle surface seam.
+      vec3 phase=vec3(id.x*.37,age,id.y*.41);
+      vec4 eddy=texture(uCloudNoise,section*1.68+phase+.27);
+      vec3 drift=(eddy.gab-.5)*vec3(.109,.148,.085);
+      float mass=-4.; vec3 normal=vec3(0.), surface=vec3(0.);
+      // The persistent head grows vertically; uneven lee fragments entrain
+      // clear air along a shared flow direction and lose their sharp base.
+      for(int j=0;j<4;j++){
+        float k=float(j), seed=hash12(id+vec2(11.7*k,19.4));
+        float span=(k-1.5)*(.16-.025*tower)*radius;
+        float head=exp(-1.20*(k-1.3-.9*vigor)*(k-1.3-.9*vigor));
+        float rise=(.014+.029*seed+tower*(.029+.175*seed*seed)*(.30+.70*head))*radius;
+        vec3 c=vec3(localCentre.x+span,altitude+rise*.60+.048*(seed-.50)*(1.-tower),localCentre.y+.118*(seed-.5));
+        vec3 rad=vec3((.128+.105*seed+.030*(1.-tower))*radius,rise+.014,(.129+.080*(1.-seed))*radius);
+        vec3 v=localRay/rad, o=(drift-c)/rad;
+        float along=-dot(o,v)/dot(v,v);
+        vec3 closest=o+v*along;
+        float body=1.-dot(closest,closest);
+        vec3 q=closest-v*sqrt(max(0.,body)/dot(v,v));
+        vec3 n=normalize(q/rad+vec3(.00001));
+        float m=clamp(.5+1.55*(body-mass),0.,1.);
+        mass=mix(mass,body,m)+.32*m*(1.-m);
+        normal=mix(normal,n,m);surface=mix(surface,(q*rad+c)-vec3(localCentre.x,altitude,localCentre.y),m);
+      }
+      if(mass>-.50){
+        vec3 uv=mix(section,surface,.20)*2.45+phase;
+        vec4 curl=texture(uCloudNoise,uv);
+        vec4 tuft=texture(uCloudNoise,uv.zxy*3.+curl.bag*.24);
+        vec4 fray=texture(uCloudNoise,uv.yzx*8.+tuft.gab*.17);
+        float ragged=.93*(curl.g-.50)+.76*(curl.b-.50)+.71*(tuft.b-.50)+.33*(fray.b-.50);
+        float fibres=.70*(tuft.g-.53)+.34*(fray.g-.51);
+        float density=mass+ragged+(1.-tower)*(1.28*fibres-.30);
+        float baseLight=smoothstep(-.077,.073,surface.y+.137*(curl.g-.5)+.073*(tuft.b-.48));
+        float thin=mix(.30+.45*smoothstep(-.12,.24,fibres),1.,tower);
+        float alpha=(1.-exp(-mix(1.60,2.80,tower)*max(0.,density+.18)))*baseLight*thin;
+        alpha*=smoothstep(.035,.40,grown)*(1.-.87*smoothstep(4.8,10.3,length(centre)));
+        float relief=dot(normalize(normal+vec3(.00001)),localSun);
+        float shadowSample=texture(uCloudNoise,(uv+.095*localSun).zxy*3.+curl.bag*.24).b;
+        float light=clamp(.44+.54*relief+.73*(tuft.b-shadowSample)+.13*(fray.b-.47),0.,1.);
+        float upper=smoothstep(-.013,.16,surface.y);
+        vec3 shade=uZenith*.30+uAmbTop*(.34+.18*upper);
+        vec3 face=shade+uSunCol*(.034+.40*light*light+.068*upper);
+        float rim=1.-smoothstep(.03,.46,density);
+        face+=uSunCol*rim*(.045+.14*max(0.,dot(ray,uSunDir)));
+        float distanceHaze=1.-exp(-length(centre)*.072);
+        face=mix(face,uHorizon,distanceHaze);
+        scatter+=transmission*alpha*face;transmission*=1.-alpha;
+      }
+    }
+    if(edgeT.x<edgeT.y){t=edgeT.x;tile.x+=signRay.x;edgeT.x+=stepT.x;}
+    else{t=edgeT.y;tile.y+=signRay.y;edgeT.y+=stepT.y;}
+  }
+  return vec4(scatter/max(.0001,1.-transmission),(1.-transmission)*smoothstep(.014,.080,d.y));
+}
 vec4 cloudLayer(vec3 d){
+  // Solar heating builds the scattered towers. Rain and the nocturnal
+  // stratified layer keep their own cloud field.
+  float convection=smoothstep(.028,.30,uSunDir.y)*(1.-smoothstep(.14,.55,uSkyFog))*(1.-uSquall.x)*(1.-uStratus);
+  vec4 cumulus=vec4(0.);
+  if(convection>.001){
+    float rain=wmap(d.xz*(uCloudBase/max(d.y,.13))).g;
+    convection*=1.-smoothstep(.18,.68,rain);
+    if(convection>.001) cumulus=fairCumulus(d);
+    if(convection>.999) return cumulus;
+  }
   vec2 ray=d.xz/max(d.y+.025,.035);
   vec3 lightDir=mix(uSunDir,uMoonDir,uNight);
   float facing=pow(max(dot(d,uSunDir),0.),7.);
@@ -1872,7 +1976,10 @@ vec4 cloudLayer(vec3 d){
   vec3 haze=mix(uZenith,uHorizon,.78);
   vec3 cloud=mix(scatter/max(alpha,.0001),haze,1.-exp(-.052/max(d.y,.01)));
   float lowDeck=1.-smoothstep(420.,1170.,uCloudBase);
-  return vec4(cloud,alpha*smoothstep(.015,mix(.19,.065,lowDeck),d.y));
+  alpha*=smoothstep(.015,mix(.19,.065,lowDeck),d.y);
+  if(convection<.001) return vec4(cloud,alpha);
+  vec4 result=mix(vec4(cloud*alpha,alpha),vec4(cumulus.rgb*cumulus.a,cumulus.a),convection);
+  return vec4(result.rgb/max(.0001,result.a),result.a);
 }
 
 float bankNoise(vec3 p){
@@ -2712,8 +2819,8 @@ float trenchBevel(float a,float b,float radius) {
 }
 float trenchRock(vec3 p) {
   float back=clamp((-p.z+9.)/27.,0.,1.);
-  float center=5.4-.17*p.z+.32*(p.y+12.)+1.15*sin(.14*p.z+.7);
-  float width=mix(12.4,1.92+.34*smoothstep(-8.,-2.,p.y),back);
+  float center=5.4-.17*p.z+.48*(p.y+12.)+1.15*sin(.14*p.z+.7);
+  float width=mix(12.4,1.66+.53*smoothstep(-8.,-2.,p.y),back);
   float leftSide=p.x-center+width, rightSide=center+width-2.6*(1.-back)-p.x;
   float front=p.z+11.5+.27*p.x-.24*(p.y+8.);
   // Bound all possible fractures before evaluating their individual noise fields.
@@ -2754,7 +2861,8 @@ float trenchShelf(vec2 p) {
   float b=1.-smoothstep(-.20,.39,dip+7.4+.74*sin(.22*along-.6)+1.31*(slips-.72));
   float burial=trenchNoise(p*vec2(.21,.31));
   float end=smoothstep(-15.,-9.,p.y);
-  return end*(a*(.22+.49*slips)+b*(.10+.47*smoothstep(.19,.78,burial)));
+  float deposit=smoothstep(.23,.77,burial+.13*sin(.23*along));
+  return end*(a*(.22+.40*slips)+b*(.08+.36*deposit))*(.76+.24*deposit);
 }
 float trenchClast(vec2 p,float seed) {
   vec2 cell=floor(p), f=fract(p)-.5;
@@ -2775,10 +2883,20 @@ float trenchFloor(vec2 p) {
   return -14.1-.074*p.x+.36*sin(.15*p.y+.12*p.x)+.58*(trenchNoise(p*.26)-.5)
          +trenchShelf(p)+trenchPebble(p);
 }
+// A second, submerged sill stands beyond the narrow opening. Its low
+// crest screens the distant water as the observer moves past the first lip.
+float trenchBanks(vec3 p) {
+  float bank=trenchRock(p);
+  if(p.z> -25.)return bank;
+  float strike=p.x+.28*p.z;
+  float crest=-11.75+.96*sin(.22*strike)+1.62*trenchNoise(vec2(.22*strike,.12*p.z));
+  float face=p.z+35.2+.19*(p.x-9.)+.41*(p.y+11.)+1.20*sin(.31*strike);
+  return min(bank,trenchBevel(face,p.y-crest,.47));
+}
 float trenchField(vec3 p) {
   float bedClearance=p.y+11.15+.074*p.x;
   if(bedClearance<1.) bedClearance=p.y-trenchFloor(p.xz);
-  return min(trenchRock(p),bedClearance);
+  return min(trenchBanks(p),bedClearance);
 }
 float trenchFractal(vec2 uv) {
   return .56*trenchNoise(uv)+.27*trenchNoise(2.11*uv+13.2)+.12*trenchNoise(4.29*uv-9.4)+.05*trenchNoise(9.1*uv+3.);
@@ -2815,7 +2933,13 @@ float trenchSunGate(vec3 p,float t) {
             +.51*exp(-1.04*(s+18.9)*(s+18.9));
   float thread=s+13.1+.22*lightUV.y;
   float narrow=exp(-1.08*thread*thread-.043*(lightUV.y+5.)*(lightUV.y+5.));
-  return (lobe*(.14+.86*shoulder)+1.23*narrow)*(.59+.41*trenchNoise(lightUV*.45+t*.023));
+  float aperture=lobe*(.14+.86*shoulder)+1.23*narrow;
+  // Outside the three apertures even the brightest filament is below the display floor.
+  if(aperture<.00001) return 0.;
+  float ripple=trenchWave(lightUV*.45,t*.39)+.29*sin(dot(lightUV,vec2(.46,.73))-.23*t);
+  float filament=exp(-21.*ripple*ripple);
+  return aperture*(.39+1.30*filament)
+          *(.59+.41*trenchNoise(lightUV*.45+t*.023));
 }
 // Return the front of a submerged tube and the chord visible through it.
 vec2 trenchTube(vec3 ro,vec3 rd,vec3 a,vec3 b,float radius) {
@@ -2875,6 +2999,7 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
       float high=smoothstep(-13.,-.8,sill.y);
       float inlet=exp(-.13*abs(sill.x-.31*sill.y-13.2));
       distant=mix(deep,distant,.29+high*(.31+.58*inlet));
+      distant+=vec3(.028,.16,.11)*day*inlet*(.19+.81*high);
     }
   }
   vec3 col=distant;
@@ -2884,7 +3009,8 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     vec3 n=normalize(vec3(trenchField(p+e.xyy)-trenchField(p-e.xyy),
                           trenchField(p+e.yxy)-trenchField(p-e.yxy),
                           trenchField(p+e.yyx)-trenchField(p-e.yyx)));
-    bool wall=trenchRock(p)<p.y-trenchFloor(p.xz);
+    float rockDistance=trenchBanks(p);
+    bool wall=rockDistance<p.y-trenchFloor(p.xz);
     // Project each exposed rock face along its dominant normal so its grain
     // retains scale on roofs, frontal fractures and the near-vertical sides.
     vec3 an=abs(n);
@@ -2914,52 +3040,73 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
       bed=mix(vec3(.178,.188,.147)*grains*(.78+.40*ripples*smoothstep(.20,.69,fines)),
               vec3(.109,.126,.103)*(.66+.76*fine),chip);
     }
-    float incidence=max(0.,dot(n,normalize(vec3(.34,.85,.42))));
+    // This is the reciprocal of the ray from the wave opening in trenchSunGate.
+    // A diving overhang shades its own foot and the sediment immediately below.
+    const vec3 incoming=vec3(-.490,.859,.146);
+    float beamDepth=clamp(-p.y*.56,1.3,8.);
+    float open=smoothstep(-.31,.48,trenchBanks(p+incoming*beamDepth));
+    float incidence=max(0.,dot(n,incoming))*open;
     if(wall) incidence*=.33+.67*trenchFractal(uv*.27);
     float slant=trenchFractal(vec2(p.x+.48*p.y,p.z-.23*p.y)*.135+vec2(.011,-.006)*time);
     float beam=smoothstep(.27,.72,slant)*(.72+.28*cos(.65*p.x+.31*p.z+time*.16));
     vec2 tile=p.xz*1.63+vec2(.16,-.21)*p.y+vec2(fine,coarse);
     float cc=trenchCaustic(tile,time*.64)*smoothstep(.37,.72,coarse)*(.25+.75*fine);
     float opening=1.-.86*smoothstep(-6.,9.,p.x);
-    float gate=trenchSunGate(p,time);
+    float gate=trenchSunGate(p,time)*open;
+    float waterDepth=max(-p.y,0.);
+    vec3 sunBeam=exp(-waterDepth*vec3(.039,.025,.032));
     float lit=incidence*(.15+.70*beam+.98*cc*clear)*opening*(.40+.60*clear);
-    vec3 albedo=bed*(vec3(.037,.116,.105)+light*(vec3(.034,.128,.116)+vec3(.63,.98,.71)*lit));
+    vec3 albedo=bed*(vec3(.037,.116,.105)+light*(vec3(.054,.126,.108)+sunBeam*vec3(.89,1.15,.82)*lit));
     if(!wall) {
       float bedding=trenchShelf(p.xz);
       float lip=clamp((bedding-trenchShelf(p.xz+vec2(.31,.17)))*3.,0.,1.);
       albedo*=vec3(.60,.74,.67)*(1.-.27*smoothstep(.02,.26,trenchPebble(p.xz-vec2(.34,.18))));
-      albedo+=bed*vec3(.83,1.02,.53)*light*(.12+.88*clear)*
-              (gate*(.32+.69*incidence)+lip*(.18+.65*gate+.31*beam));
+      albedo+=bed*vec3(.83,1.02,.53)*light*(.20+.80*clear)*
+              sunBeam*(gate*(.29+.83*incidence)+lip*(.16+.62*gate+.29*beam*open));
+      albedo*=.62+.38*smoothstep(.02,2.6,rockDistance);
+    }else{
+      // Diffuse skylight grazes the high fracture, fades under its roof and
+      // is increasingly filtered in the lower, submerged interbeds.
+      albedo+=bed*sunBeam*light*(.11+.41*gate)*incidence;
     }
     // Settling silt thickens the long, low sightline to the foot of the rift.
     float bottomPath=smoothstep(15.,48.,hit)*(1.-smoothstep(-14.,-7.,.5*(p.y+ro.y)));
-    float scatter=(1.-exp(-hit*(.018+.008*storm+.011*bottomPath)));
-    vec3 haze=deep*vec3(.78,1.33,1.11)*(.52+.79*clamp((-p.z+6.)/40.,0.,1.));
+    vec3 transmittance=exp(-hit*(vec3(.037,.023,.027)+.009*storm+.013*bottomPath));
+    vec3 haze=deep*vec3(.78,1.33+.20*storm,1.11)*(.52+.79*clamp((-p.z+6.)/40.,0.,1.));
     haze+=mix(vec3(.002,.013,.013),vec3(.015,.089,.073),light)*bottomPath*exitLight;
-    col=mix(albedo,haze,scatter);
+    col=mix(haze,albedo,transmittance);
     vec3 apertureGlow=mix(deep,distant,smoothstep(19.,35.,-p.z));
     col=mix(col,apertureGlow,smoothstep(39.,80.,hit));
     float recess=smoothstep(8.,26.,-p.z)*exp(-.16*abs(p.x-.32*p.y-13.));
     col+=vec3(.021,.112,.096)*light*recess*(.30+.70*smoothstep(-14.,-2.,p.y));
     visibility=1.-smoothstep(46.,78.,length(p.xz));
   } else if(surface<83.) {
-    // The wave normals redirect skylight into shifting windows at the surface.
-    vec2 q=mat2(.83,.55,-.55,.83)*p.xz;
-    vec2 swell=vec2(trenchFractal(q*.23+time*.037),trenchFractal(q*.30-vec2(time*.041,3.6)));
-    q+=3.15*(swell-.5);
-    float pool=trenchFractal(q*.18+vec2(.035,-.012)*time);
-    float close=1.-smoothstep(19.,44.,surface);
-    float chop=trenchNoise(vec2(.64,1.18)*q+vec2(-.15,.19)*time);
-    float fold=trenchFractal(vec2(1.32,1.84)*q+vec2(2.1*chop,time*.12))-.5;
-    float micro=trenchNoise(q*3.67+vec2(time*.22,3.4*chop))-.5;
-    float facet=chop+.61*fold+.40*close*micro;
-    float skyWindow=smoothstep(.58,.78,facet)*smoothstep(.38,.65,pool);
-    float rim=exp(-18.*abs(facet-.67))*(.2+.8*close)*smoothstep(.34,.78,pool);
-    vec3 interfaceColor=mix(vec3(.006,.038,.034),vec3(.090,.29,.178),smoothstep(.13,.82,facet))
-                       +vec3(.78,1.02,.65)*skyWindow+vec3(.15,.29,.21)*rim;
+    // The air window opens only on facets tilted toward the observer.
+    // At grazing incidence the underside returns light already in the water.
+    vec2 uv=mat2(.83,.55,-.55,.83)*p.xz*.53;
+    vec2 tide=vec2(trenchNoise(uv*.19+time*.032),trenchNoise(uv*.22-vec2(.043*time,3.3)));
+    uv+=1.6*(tide-.5);
+    float wave=trenchWave(uv,time*.58);
+    vec2 grad=vec2(trenchWave(uv+vec2(.11,0.),time*.58),trenchWave(uv+vec2(0.,.11),time*.58))-wave;
+    grad=mat2(.83,-.55,.55,.83)*grad*(.46/.11);
+    vec2 chopUV=mat2(.72,.69,-.69,.72)*p.xz*1.14+1.9*(tide-.5);
+    chopUV+=vec2(-.093,.072)*time;
+    vec2 cap=vec2(trenchNoise(chopUV),trenchNoise(chopUV+vec2(3.8,5.6)))-.5;
+    vec2 ruffles=vec2(trenchNoise(2.67*chopUV+cap),trenchNoise(2.35*chopUV+.67*wave+6.))- .5;
+    grad+=1.02*cap+.58*ruffles;
+    vec3 interfaceN=normalize(vec3(-grad.x,1.,-grad.y));
+    float cosI=clamp(dot(rd,interfaceN),0.,1.);
+    float skyWindow=smoothstep(.617,.739,cosI);
+    float glancing=smoothstep(.13,.65,cosI);
+    float pool=trenchFractal(uv*.33+vec2(.028,-.012)*time);
+    float glint=pow(max(0.,dot(normalize(rd+vec3(-.49,.859,.146)),interfaceN)),21.);
+    vec3 reflected=mix(vec3(.011,.045,.046),vec3(.080,.23,.16),glancing*(.33+.67*pool));
+    vec3 interfaceColor=reflected+skyWindow*(.43+.76*pool)*vec3(.57,.81,.63)
+                        +glint*vec3(.21,.39,.25);
     vec3 haze=mix(deep*.86,distant,.19+.57*smoothstep(7.,36.,-p.z));
-    float transmitted=exp(-surface*(.022+.013*storm))*smoothstep(.13,.48,rd.y);
-    col=mix(haze,interfaceColor*(.07+light)*mix(1.,.40,storm),transmitted);
+    float transmitted=exp(-surface*(.027+.013*storm))*smoothstep(.09,.40,rd.y);
+    vec3 surfaceLight=mix(haze,interfaceColor*(.07+light)*mix(1.,.47,storm),transmitted);
+    col=mix(surfaceLight,distant,smoothstep(49.,83.,surface));
   }
   // An arc passes behind the front buttresses. Only its intersection with
   // the narrow aperture is visible to an observer on the near shelf.
@@ -2980,13 +3127,19 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
     if(shadow>.5) travel=closest.x;
     visibility=max(visibility,shadow);
   }
-  // Integrate short segments of incident light through drifting suspended silt.
-  float shafts=0.;
+  // Integrate scattered sunlight only to the first visible interface.
+  // Nearby shaft segments reach the eye before the denser water at the sill.
+  float stepM=travel/12., shafts=0.;
   for(int k=0;k<12;k++) {
-    vec3 q=ro+rd*(travel*(float(k)+.5)/12.);
-    shafts+=trenchSunGate(q,time);
+    float along=stepM*(float(k)+.5);
+    vec3 q=ro+rd*along;
+    float gate=trenchSunGate(q,time);
+    if(gate==0.)continue;
+    float fines=.55+.45*trenchNoise(q.xz*.29+q.y*vec2(.15,-.19)+vec2(time*.024,0.));
+    float extinction=exp(-along*(.038+.016*storm)+min(q.y,0.)*.039);
+    shafts+=gate*fines*extinction;
   }
-  col+=vec3(.34,.51,.24)*(shafts/12.)*(1.-exp(-travel*.073))*light*(.17+.83*clear);
+  col+=vec3(.34,.50,.30)*shafts*stepM*.109*light*(.32+.68*clear);
   return max(col,vec3(0.));
 }
 `;
@@ -3153,19 +3306,26 @@ float algalFronds(vec2 water,float pixel){
 // Brash ice is a loose skin on the water. Fractured corners and wet edges
 // share the elevation of the swell, and neighbouring pieces drift together.
 vec3 brashIce(vec2 q,float pixel){
-  vec2 g=floor(q), local=fract(q)-.5, h=mod(g,2048.);
-  float seed=hash12(h+6.1), a=6.28318*seed+.039*sin(seed*9.+uWorldT*.33), cs=cos(a),sn=sin(a);
-  local-=.52*(vec2(hash12(h+23.),hash12(h+2.71))-.5);
+  vec2 local=fract(q)-.5, cell=mod(floor(q),2048.);
+  float seed=hash12(cell+6.1), breakage=hash12(cell+5.3);
+  float a=6.28318*seed+.033*sin(seed*9.+uWorldT*.33), cs=cos(a),sn=sin(a);
+  local-=.25*(vec2(hash12(cell+23.),hash12(cell+2.71))-.5);
   vec2 v=mat2(cs,-sn,sn,cs)*local;
-  float scale=.042+.244*pow(hash12(h+5.3),1.38);
-  vec2 size=scale*vec2(1.,.40+.48*hash12(h+8.6));
-  float side=max(abs(v.x)-size.x,abs(v.y)-size.y);
-  side=max(side,max(abs(v.x*.71+v.y*.71-.012)-size.x*.68,
-                    abs(v.x*.48-v.y*.88+.010)-size.y*1.13));
-  float width=.005+min(.08,pixel*.53);
-  float chip=(1.-smoothstep(-width,width,side))*(1.-smoothstep(.20,.81,pixel));
-  float rim=1.-smoothstep(width,.024+width,-side);
-  return vec3(chip,rim,seed);
+  float span=.058+.31*breakage*breakage, breadth=span*(.27+.49*hash12(cell+8.6));
+  // Oblique breaks leave long shards and whole rafts with matching edges.
+  // The rounded wet rim is only a few centimetres wide on the largest rafts.
+  float outline=max(abs(v.x)-span,abs(v.y+.16*v.x)-breadth);
+  outline=max(outline,max(.65*v.x+.76*v.y-.68*span,-.39*v.x-.92*v.y-.76*breadth));
+  float splinter=hash12(cell+11.);
+  float split=v.x+(1.42*splinter-.67)*v.y+span*(.23-.75*seed)
+              +.18*abs(v.y+.13*span)-.25*max(0.,v.y-.18*breadth);
+  float gap=(.002+.015*seed+.025*splinter)*smoothstep(.23,.70,breakage);
+  float edge=mix(outline,max(outline,gap-abs(split)),smoothstep(.26,.49,splinter));
+  float aa=.0018+min(.065,pixel*.48);
+  float cover=(1.-smoothstep(-aa,aa,edge))*(1.-smoothstep(.18,.58,pixel));
+  float rim=1.-smoothstep(aa,.014+aa,-edge);
+  float snow=.15+.53*seed+.22*step(0.,split)*smoothstep(.26,.49,splinter)+.22*(pnoise(14.*v+seed*73.,vec2(256.))-.5);
+  return vec3(cover,rim,snow);
 }
 void main(){
   vec3 V=uCamPos-vWorld; float dist=length(V); V/=dist;
@@ -3821,11 +3981,23 @@ void main(){
   float F=.022+.94*pow(1.-NV,5.);
   F=mix(F,.75*F,clamp(uRough*2.,0.,1.));
   F=mix(F,.3+.7*F,uMirror);
-  // Back-facing short facets are masked by the next wind wave, especially
-  // at grazing incidence. The sky reflection covers only visible facets.
-  float facing=max(.002,dot(visibleFace,V)), variance=.012+.022*uDaySea.y;
+  // A near-grazing pixel may include both sides of several crests. Estimate
+  // their mean positive projected area; a point sample clips the whole strip
+  // to dark water when its central wind facet turns away from the eye.
+  float facing=dot(visibleFace,V), variance=.012+.022*uDaySea.y;
+  vec2 change=clamp(vec2(dFdx(facing),dFdy(facing)),vec2(-.5),vec2(.5));
+  float angular=dot(change,change)/12.+(1.-V.y*V.y)*(opticalVariance+.24*variance);
+  float positive=.5*(facing+sqrt(facing*facing+.637*angular));
+  // Only a broad sky source illuminates the next face from many directions.
+  // A reflected coast or the solar disc keeps its single-bounce shadow.
+  float broadSky=(1.-smoothstep(.015,.45,cover))*(1.-lowSun*skyFacing*skyFacing);
+  facing=clamp(mix(max(facing,0.),positive,broadSky),.002,1.);
   float masking=2.*facing/(facing+sqrt(facing*facing+variance*(1.-facing*facing)));
-  F*=mix(1.,masking,uDaySea.x*uDaySea.y*resolvedCrests);
+  float blocked=(1.-masking)*uDaySea.x*uDaySea.y*resolvedCrests;
+  float bounced=.72*broadSky*blocked;
+  float visibility=1.-blocked+bounced;
+  refl=mix(refl,reflectedTrough,bounced/max(visibility,.001));
+  F*=visibility;
   // At shallow viewing angles a calm patch returns the broad cloud banks.
   // Up close one can still see through the water beside the hull.
   if(slick>.001){
@@ -3970,8 +4142,8 @@ void main(){
     vec3 glacial=mix(vec3(.015,.125,.205),vec3(.056,.255,.305),.4*tongue+.6*crestDepth);
     body=mix(body,glacial*downLight,farSea.w*.93);
     sss=mix(sss,sss*vec3(.72,1.22,1.62),farSea.w);
-    vec2 pack=adrift*.32+.47*vec2(tongue,lane);
-    floe=brashIce(pack,fp*.32);
+    vec2 pack=flow*.17+.45*vec2(tongue,lane);
+    floe=brashIce(pack,fp*.17);
     floe.x*=farSea.w*smoothstep(.42,.70,lane+.67*(tongue-.5))
            *(1.-.76*smoothstep(.09,.63,wake))*(1.-.53*uGaleSea.y);
   }
@@ -4223,10 +4395,10 @@ void main(){
     col=mix(col,wet,algae*.90);
   }
   if(floe.x>.001){
-    vec3 frost=mix(vec3(.31,.51,.58),vec3(.66,.76,.78),floe.z);
+    vec3 frost=mix(vec3(.13,.33,.41),vec3(.62,.73,.76),floe.z);
     vec3 ice=frost*(amb*.95+sunlight*(.12+.68*max(L.y,0.))+moonlight*.57)+refl*.16;
-    ice=mix(ice,ice*vec3(.41,.72,.83)+col*.24,.76*floe.y);
-    col=mix(col,ice,floe.x*(.34+.52*floe.z));
+    ice=mix(ice,ice*vec3(.36,.67,.79)+col*.17,.86*floe.y);
+    col=mix(col,ice,floe.x*(.44+.51*floe.z));
   }
   col+=motes*vec3(.055,.29,.49);
   col=mix(col,foamCol*.92,foam);
@@ -4390,6 +4562,32 @@ float curtain(vec3 p){
 }
 `;
 const DAGON_MEDIUM = VEIL_AIR + `
+// Backlit rain and spindrift fill the actual path from the observer to
+// the skin. Through the crook that path continues to the far side of the reef.
+vec2 napeMist(vec3 ro,vec3 rd,float start,float end){
+  float stride=(end-start)/8., transmittance=1., litDrops=0.;
+  for(int j=0;j<8;j++){
+    vec3 p=ro+rd*(start+(float(j)+.5)*stride);
+    float rim=1.-smoothstep(.72,1.,length(vec2(p.x/1.74,(p.z+.16)/.93)));
+    vec2 uv=p.xz*vec2(3.4,2.6)-uDrift*uT*.062;
+    float bank=veilNoise(vec3(uv.x+.53*p.y,1.34*p.y+uT*.018,uv.y));
+    float sprayTop=.074+.109*bank+.030*sin(3.2*p.x-2.4*p.z+uT*.18);
+    float height=(p.y-sprayTop)/(.073+.048*bank);
+    float spray=exp(-height*height);
+    float lane=p.x-.41*p.z+.29*p.y+.29*sin(2.7*p.z+uT*.11);
+    float rain=veilNoise(vec3(4.9*lane-uT*.074,1.49*p.y,2.6*p.z+2.4*bank));
+    float ceiling=1.-smoothstep(.30,1.06,p.y);
+    // Diffuse skylight penetrates the trailing lobe of the squall. Its finite
+    // depth puts the distant fin in front of the brightest part of the bank.
+    vec3 back=(p-vec3(.32,.138,-.83))/vec3(.74,.235,.39);
+    float window=exp(-dot(back,back))*smoothstep(-.024,.085,p.y);
+    float extinction=rim*(spray*(.20+1.36*bank)+ceiling*(.053+1.17*smoothstep(.28,.74,rain)));
+    float drop=1.-exp(-stride*(.48*extinction+2.18*window)*uRain*uWeather*uPassFade);
+    litDrops+=transmittance*drop*window;
+    transmittance*=1.-drop;
+  }
+  return vec2(1.-transmittance,litDrops);
+}
 void main(){
   vec3 ro=uLocalEye, dir=normalize(vBound-ro);
   vec2 span=veilInterval(ro,dir,vec3(-1.73,-.18,-1.02),vec3(1.73,1.18,.67));
@@ -4402,26 +4600,15 @@ void main(){
     t+=clamp(d*.77,.0017,.24);
   }
   bool hit=t<=span.y && d<.0018;
-  // A low patch of daylight beyond the arch is seen through real negative
-  // space; the near and far directions both see through it as the helm turns.
-  float rearT=abs(dir.z)<.0001 ? -1. : ((dir.z<0.?-.89:.60)-ro.z)/dir.z;
-  vec3 beyond=ro+dir*rearT;
-  vec2 aperture=(beyond.xy-vec2(.30,.125))/vec2(.86,.275);
-  float skyGate=(1.-smoothstep(.40,1.18,dot(aperture,aperture)))*smoothstep(-.015,.085,beyond.y);
-  float distant=veilNoise(vec3(beyond.x*4.+uT*.009,beyond.y*11.,3.));
-  skyGate*=smoothstep(.14,.81,.32+.69*distant)*uWeather*uPassFade;
-  float bankEdge=length(vec2(beyond.x/1.68,(beyond.y-.36)/1.02));
-  float air=(1.-smoothstep(.48,1.,bankEdge))*uRain*uWeather*uPassFade*(.26+.21*distant);
-  float skyAlpha=rearT>0.?1.-(1.-.83*skyGate)*(1.-air):0.;
-  if(!hit && skyAlpha<.003) discard;
-  vec3 at=hit?ro+dir*t:beyond;
+  vec2 spray=napeMist(ro,dir,span.x,hit?t:span.y);
+  if(!hit && spray.x<.003) discard;
+  vec3 at=ro+dir*(hit?t:span.y);
   float fog=curtain(at), low=1.-smoothstep(.015,.265,at.y);
   float dist=length(at-ro)*uScale;
   float aerial=exp(-max(0.,dist-65.)*uFogDen*.44);
   float weight=(.998-.024*fog)*(.996-.22*low)*mix(.89,1.,aerial)*uWeather*uPassFade;
   weight*=.986+.014*sin(uT*.16+.42*at.x);
   float form=hit?weight:0.;
-  vec3 light=uMist*.62+mix(vec3(.15,.18,.18),vec3(.77,.82,.79),skyGate)+vec3(.23,.24,.25)*uFlash;
   vec3 lit=uMist;
   if(hit){
     const float e=.003;
@@ -4433,23 +4620,15 @@ void main(){
     float rim=pow(1.-abs(dot(n,-dir)),2.35)*smoothstep(.1,.82,n.y);
     float folds=.055*max(0.,sin((at.y+.112*at.x*at.x+.11*at.z)*71.+g*4.))*diffuse;
     lit=(uMist+vec3(.035,.044,.048))*(.059+.115*diffuse+folds+.026*h2)+(.055+.17*uFlash)*rim;
-    lit=mix(lit,uMist,.055+.05*fog+.13*low);
+    float wetFace=.5+.5*dot(n,normalize(vec3(-.42,.52,.75)));
+    float run=veilNoise(vec3(18.*at.x+2.7*g,4.*at.y,12.*at.z));
+    lit+=(uMist+.075)*(.035+.089*wetFace)*smoothstep(.34,.71,run)*(.28+.72*diffuse);
+    float fin=smoothstep(.47,.61,-at.z-.13*at.x);
+    lit=mix(lit,uMist,.075+.09*fog+.13*low)*mix(1.,.74,fin);
   }
-  // Narrow rain curtains fall through the bank in world coordinates. Front
-  // droplets cross both the opening and the back; nearer waves still mask them.
-  float nearT=(abs(dir.z)<.01)?-1.:((dir.z<0.?.61:-.91)-ro.z)/dir.z;
-  vec3 wet=ro+nearT*dir;
-  float stream=(wet.x-.134*wet.y)*178.;
-  float track=floor(stream);
-  float width=clamp(fwidth(stream),.035,.74);
-  float streak=1.-smoothstep(.035,.055+width,abs(fract(stream)-.5));
-  float offset=veilHash(vec3(track,2.,3.));
-  float drops=fract(wet.y*(3.2+offset*5.)+uT*(.72+offset*.43)+offset*8.);
-  float edge=1.-smoothstep(.64,1.,length(vec2(wet.x/1.70,(wet.y-.43)/.94)));
-  float rain=nearT>0.?edge*streak*smoothstep(.57,.86,drops)*smoothstep(.45,.90,offset)*uRain*.049:0.;
-  lit=mix(lit,uMist+.15,rain);
-  float alpha=form+(1.-form)*skyAlpha;
-  o=vec4(lit*form+(1.-form)*skyAlpha*light,alpha);
+  vec3 airlight=uMist*vec3(.96,1.01,1.025)+vec3(.16,.18,.21)*uFlash;
+  vec3 scattered=airlight*spray.x+(uMist*.77+vec3(.171,.182,.168))*spray.y;
+  o=vec4(lit*form*(1.-spray.x)+scattered,form+(1.-form)*spray.x);
   vec4 clip=uVP*vec4(veilWorld(at),1.);
   // Ramp optical range continuously while the bank materialises, so the
   // subsequent depth-aware sea mist stops at the back when it is solid.
@@ -5519,9 +5698,11 @@ float dgOval(vec3 p, vec3 r) {
   float k=length(v);
   return (k-1.)*max(k,.001)/max(length(v/r),.003);
 }
-float dgFin(vec3 p){
-  p.z+=.67+.13*p.x;
-  float tip=.295, t=clamp((p.y+.03)/tip,0.,1.);
+float dgFin(vec3 p,float time){
+  float flex=smoothstep(.018,.26,p.y);
+  p.x-=.030*flex*sin(.37*time+.9*p.y);
+  p.z+=.67+.13*p.x+.014*flex*sin(.43*time);
+  float tip=.256, t=clamp((p.y+.03)/tip,0.,1.);
   float lead=-.11+.48*t+.08*t*t, trail=.54-.12*t;
   float cut=length((p.xy-vec2(.56,.194))*vec2(.85,1.))-.116;
   return max(max(max(lead-p.x,p.x-trail),max(-.12-p.y,p.y-tip)),max(abs(p.z)-mix(.059,.014,t),-cut));
@@ -5531,16 +5712,19 @@ float contactDistance(vec3 p,float t){
   p.y-=.011*breath;
   vec3 q=p;
   q.z+=.072*p.x+.048*p.x*p.x;
-  q.y+=.222+.091*p.x+.118*p.x*p.x+.019*sin(3.1*p.x+.8)-.010*sin(7.3*p.x-.4);
+  float shoulder=exp(-2.9*(p.x+.42)*(p.x+.42));
+  q.y+=.252+.15*p.x+.15*p.x*p.x-.088*shoulder+.032*sin(3.1*p.x+.8);
+  q.z+=.083*shoulder-.043*sin(2.2*p.x);
   // A handful of long grooves follow the nape as it rounds into the sea.
-  float shell=dgOval(q,vec3(1.69,1.155,.46));
+  float shell=dgOval(q,vec3(1.69,1.075,.46));
   float crest=p.y+.093*p.x*p.x+.060*p.x+.145*p.z;
   float crestLine=exp(-abs(crest-.922)*37.)+.57*exp(-abs(crest-.862-.024*p.x)*53.);
   shell-=.014*crestLine*(1.-smoothstep(.95,1.58,abs(p.x)));
   vec2 a=vec2(p.x-.31+.13*q.z,p.y+.054+.026*p.x+.04*q.z);
-  float vault=(length(a/vec2(.72,.349))-1.)*.349;
+  a.y+=.102*a.x+.069*a.x*a.x+.019*sin(4.2*a.x-2.7*q.z);
+  float vault=(length(a/vec2(.637,.304))-1.)*.304;
   shell=max(shell,-vault);
-  return min(shell,dgFin(p));
+  return min(shell,dgFin(p,t));
 }
 ` + DAGON_MEDIUM;
 
@@ -5865,6 +6049,8 @@ void main(){
 }`;
 // Damp ledges and their reflection use the same island-local metres as the rock mesh.
 const COASTAL_STONE = `
+uniform highp sampler2DArray uCoastSurface;
+uniform bool uSurfaceReady;
 uniform float uBreakerReach;
 float stoneHash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float stoneNoise(vec2 p){
@@ -5879,7 +6065,7 @@ float wetLedge(vec2 local,float height,float up,float grain){
 }
 // Beds cross the crown, vault and low shelves at the same elevation.
 // The lip thins out on exposed faces, leaving pale carbonate between beds.
-float limestoneBeds(vec2 local,float height,inout vec3 albedo){
+float limestoneBeds(vec2 local,float height,vec3 normal,inout vec3 albedo){
   float strike=dot(local,vec2(.91,.413));
   vec2 face=vec2(strike,height+.24*dot(local,vec2(-.413,.91)));
   float warp=stoneNoise(face*.23), grain=stoneNoise(face*vec2(1.1,1.8)+.73*warp);
@@ -5896,9 +6082,27 @@ float limestoneBeds(vec2 local,float height,inout vec3 albedo){
   float slip=smoothstep(.50,.72,rub+.19*(grain-.5));
   albedo*=(.89+.28*tone+.44*gravel+.21*slip-.36*lip-.39*fault)
           *mix(vec3(1.),vec3(.87,.77,.68),.48*smoothstep(.43,.76,split+.26*tone));
+  // Fractured limestone exposes bedding on the walls and a weathered scan on
+  // the roof. Each uses metres in its own plane, including inside the tunnel.
+  float chips=.46;
+  if(uSurfaceReady){
+    vec3 w=normal*normal;w*=w;w/=max(.0001,dot(w,vec3(1.)));
+    vec2 dip=vec2(.12*height+.53*warp,-.07*height+.81*warp);
+    vec2 capUV=mat2(.91,-.415,.415,.91)*local/17.5+dip*.066;
+    vec2 xUV=vec2(local.y+.55*warp,height-.085*local.y)/6.7;
+    vec2 zUV=vec2(local.x+.81*warp,height+.13*local.x)/6.7;
+    vec3 cap=texture(uCoastSurface,vec3(capUV,0.)).rgb;
+    vec3 faceX=texture(uCoastSurface,vec3(xUV,1.)).rgb;
+    vec3 faceZ=texture(uCoastSurface,vec3(zUV,1.)).rgb;
+    vec3 scan=cap*w.y+faceX*w.x+faceZ*w.z;
+    chips=dot(scan,vec3(.21,.72,.07));
+    float patina=smoothstep(.36,.71,.51*warp+.24*split+.25*chips);
+    vec3 marl=mix(vec3(.69,.70,.67),vec3(1.03,.93,.76),patina);
+    albedo*=marl*(.49+.86*chips+.23*grain);
+  }
   // Keep this height independent of screen derivatives: the caller takes
   // its surface gradient to bend the light across a fractured face.
-  return .29*warp+.18*slip+.09*(grain-.5);
+  return .12*warp+.11*slip+.037*(grain-.5)+.22*chips-.028*fault;
 }
 vec3 ledgeSky(vec3 normal,vec3 view,float wet){
   vec3 r=reflect(-view,normal);
@@ -6159,22 +6363,27 @@ void main(){
     float mend=tearSpan*(1.-smoothstep(.001,.004+fwidth(tearLine),abs(tearLine)));
     float twine=tearSpan*(1.-smoothstep(.003,.014+fwidth(tearLine),abs(tearLine)))*
       smoothstep(.18,.73,cos(m.x*440.+tearLine*220.));
-    float faded=smoothstep(.40,.77,.47*age+.32*mottling+.21*wick);
+    vec2 lengthwise=uv*uSailSize;
+    // Scouring follows the warp. A wide, clean bolt reads as a single sheet
+    // when its individual yarns fall below the projected pixel size.
+    vec2 tow=lengthwise*vec2(17.3,1.8)+seed+.34*mottling;
+    float nap=(stoneNoise(tow)-.5)*(1.-smoothstep(.3,1.1,fwidth(tow.x)));
+    float faded=.38+.28*age+.20*wick;
     float footStain=(1.-smoothstep(.01,.42,uv.y))*(.32+.68*wick);
     // Salt and dirt wick along warp threads and accumulate in the sheltered
     // folded edges. Away from a join the flax keeps a more even body colour.
     float seamDirt=1.-smoothstep(.02,.38,seamDist);
     float grime=smoothstep(.45,.81,.15*(1.-age)+.26*mottling+.59*wick)*
-      (.41+.36*bloom)*(.42+.45*seamDirt+.26*footStain);
+      (.41+.36*bloom)*(.16+.63*seamDirt+.36*footStain);
     float ply=max(hem,lap*.75);
     // Different bolts have slightly different flax and bleaching histories.
     // Keep each change of tone on the sewn join, and keep stains near the foot.
-    alb=uCanvasColor*(.69+.28*faded+.20*(stripTone-.32)-.24*grime-.26*footStain);
+    alb=uCanvasColor*(.76+.15*faded+.13*(stripTone-.32)+.090*nap-.23*grime-.24*footStain);
+    alb*=mix(vec3(1.),vec3(1.035,1.005,.955),1.-faded);
     alb=mix(alb,alb*vec3(.64,.54,.41),grime*.54+footStain*.34);
     alb*=1.-.13*ply-.46*mend; alb+=vec3(.052,.040,.025)*twine;
     // Two rows of handwork straddle each overlapped selvedge. Thread size
     // stays in metres, while its contrast disappears below a screen pixel.
-    vec2 lengthwise=uv*uSailSize;
     float seamM=seamDist*uSailSize.x/4.45;
     float thread=1.-smoothstep(.0015,.0045+.45*fwidth(seamM),abs(seamM-.017));
     float stitchPhase=(lengthwise.y+.33*lengthwise.x)/.039;
@@ -6205,9 +6414,9 @@ void main(){
       vec2 bias=mat2(.93,-.37,.37,.93)*lengthwise;
       float repairYarn=stoneNoise(bias*vec2(31.,5.)+seed);
       vec3 replacement=uCanvasColor*vec3(.69,.655,.59)*(.88+.24*repairYarn+.08*wick);
-      repairLip=.009*repairMask+.006*rim;
+      repairLip=.0018*repairMask+.0011*rim;
       replacement*=1.-.09*lap;
-      alb=mix(alb,replacement,repairMask)*(1.-rim*.26);
+      alb=mix(alb,replacement,repairMask)*(1.-rim*.16);
       alb+=uCanvasColor*(.095*rim*stitches);
       trans*=1.-repairMask*.67;
       // Cross joins end at the next bolt. They leave a fine seam at height,
@@ -6244,8 +6453,10 @@ void main(){
     trans*=1.-.32*layers;
     // The folded selvedge and the draw of the stitching cast a very shallow
     // shadow in raking light; the centre of a width of flax stays smooth.
-    float shoulder=.010*(1.-smoothstep(.012,.055,seamDist));
-    float pucker=.013*exp(-seamDist*11.)*sin(uv.y*31.+sin(uv.y*7.+uClothSeed)+floor(strips)*.44);
+    float shoulder=.0024*(1.-smoothstep(.003,.023,seamM));
+    // Each side pulls toward the same seam. The phase is continuous across
+    // the join, including when the camera sees it from the back of the sail.
+    float pucker=.0038*exp(-seamM*14.)*sin(lengthwise.y*9.+.68*sin(lengthwise.y*2.7+round(strips)));
     relief=(shoulder+pucker+repairLip)*(1.-smoothstep(.035,.17,fwidth(strips)));
   } else if(vM==${vesselMaterial.forgedIron}.){
     float scale=stoneNoise(vUV*8.3), pitting=stoneNoise(vUV*64.+scale*2.);
@@ -6540,14 +6751,27 @@ void main(){
   }
   else if(vM==${coastMaterial.pineNeedles}){ // Separate wind-pruned needle sprays, viewed through each other.
     vec2 p=vUV*2.-1.; p.y+=.14*p.x;
-    vec2 uv=p+vC.z*19.3;
-    float clusters=stoneNoise(uv*3.7), twigs=stoneNoise(uv*9.7+clusters), needles=stoneNoise(uv*24.);
-    float density=1.-dot(p,p)+.83*(clusters-.53)+.51*(twigs-.50)+.30*(needles-.47);
-    if(density<.15 || density<.62 && twigs+.37*needles<.44) discard;
-    float crown=smoothstep(-.8,1.,p.y+.73*(clusters-.5));
-    alb=mix(vec3(.018,.034,.026),vec3(.093,.132,.065),crown*(.43+.57*twigs));
-    alb*=.77+.39*needles+.20*vC.z;
-    trans=(1.-smoothstep(.20,.68,density))*(.5+.5*crown)*uPineDawn;
+    float seed=vC.z;vec2 uv=p+seed*19.3;
+    float clusters=stoneNoise(uv*3.7),twigs=stoneNoise(uv*9.7+clusters);
+    float pixel=max(fwidth(p.x),fwidth(p.y));
+    float needles=mix(stoneNoise(uv*25.),.5,smoothstep(.025,.12,pixel));
+    // A spray follows the woody bough. Three tapered fans leave gaps
+    // between twigs and thin towards the salt-exposed tip.
+    float side=mix(-1.,1.,step(.5,seed));
+    float x=p.x*side;
+    vec2 a=vec2(x+.44,p.y+.09+.18*x)*vec2(1.65,2.35);
+    vec2 b=vec2(x-.015,p.y-.18-.28*x)*vec2(1.85,1.88);
+    vec2 c=vec2(x-.50,p.y+.13-.12*x)*vec2(2.12,2.50);
+    float outline=1.-min(dot(a,a),min(dot(b,b),dot(c,c)));
+    float density=outline+.69*(clusters-.52)+.58*(twigs-.49)+.31*(needles-.47);
+    if(density<.07 || density<.44 && twigs+.28*needles<.36) discard;
+    float crown=smoothstep(-.68,.82,p.y+.76*(clusters-.51));
+    float tips=.47*crown+.24*twigs+.15*needles+.12*seed;
+    alb=mix(vec3(.013,.030,.023),vec3(.099,.140,.073),tips*(.68+.32*crown));
+    float interior=smoothstep(.20,.88,density)*(1.-.56*crown);
+    alb*=.69+.26*crown;
+    N=normalize(vec3(.70*vN.x,.41+.53*vN.y-.70*interior,.70*vN.z));
+    trans=(1.-smoothstep(.19,.64,density))*(.47+.53*crown)*uPineDawn;
     gloss=4.; specK=.012;
   } else if(vM==${coastMaterial.hillsideTrees}){
     // Crown skirts overlap the leader. The notches between boughs are also
@@ -6632,7 +6856,7 @@ void main(){
       vaultLight=mix(vec2(1.),smoothstep(.03,.74,mouth),vaultShade);
     }
     float relief=.17*erosion+.09*chip;
-    if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,alb);
+    if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,N,alb);
     if(vM==${coastMaterial.coastalBed}){
       // Resistant beds split along an inclined bedding plane. Tarnish and
       // isolated flaked surfaces remain legible past the fine grains.
@@ -6786,19 +7010,37 @@ flat in vec4 vLine; flat in vec2 vRadii; flat in vec3 vAxis,vFiber; in vec3 vWor
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos;
 uniform vec4 uBolt;
 uniform float uFogDen,uWet,uFlash,uLanternOn; out vec4 o;
+// A square pixel projects a trapezoid onto the rope normal. Integrate
+// its coverage and first moment to antialias both width and flank lighting.
+vec2 ropePixel(float x,vec2 halfWidth){
+  float a=max(halfWidth.x,halfWidth.y),b=min(halfWidth.x,halfWidth.y);
+  float p=abs(x),tail,moment;
+  if(p<=a-b){
+    tail=.5-p/(2.*a);
+    moment=(p*p-a*a-b*b/3.)/(4.*a);
+  }else{
+    float tip=max(a+b-p,0.);
+    tail=tip*tip/(8.*a*max(b,.00001));
+    moment=-tail*(a+b-2.*tip/3.);
+  }
+  return vec2(x<0.?tail:1.-tail,moment);
+}
 void main(){
   vec2 line=vLine.zw-vLine.xy, from=gl_FragCoord.xy-vLine.xy;
   float len=max(length(line),.001); vec2 dir=line/len;
   float along=dot(from,dir), d=dot(from,vec2(-dir.y,dir.x));
   float r=mix(vRadii.x,vRadii.y,clamp(along/len,0.,1.));
-  float width=.5*(abs(dir.x)+abs(dir.y));
-  float cover=smoothstep(-width,width,d+r)-smoothstep(-width,width,d-r);
+  vec2 halfWidth=max(.5*abs(dir),vec2(.00001));
+  vec2 slice=ropePixel(d+r,halfWidth)-ropePixel(d-r,halfWidth);
+  float cover=slice.x;
   cover*=clamp(along+.5,0.,1.)-clamp(along-len+.5,0.,1.);
   if(cover<.001) discard;
   vec3 view=normalize(uCamPos-vWorld), side=cross(view,vAxis);
   side/=max(length(side),.001);
-  float arc=clamp(d/max(r,.5),-.98,.98);
-  vec3 normal=cross(vAxis,side)*sqrt(1.-arc*arc)+side*arc;
+  // An unresolved rope shows both flanks. Sampling just its pixel centre
+  // would turn the brightly lit flank on and off as the ship rolls.
+  float arc=clamp((d-slice.y/max(slice.x,.00001))/max(r,.001),-.999,.999);
+  vec3 normal=cross(vAxis,side)*sqrt(max(0.,1.-arc*arc))+side*arc;
   vec3 light=diffuseSky(normal,uSunDir,uAmbBot,uAmbTop);
   vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
   light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
@@ -7617,7 +7859,15 @@ const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
 uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
 uniform vec3 uLift,uGain,uSunDir,uShaftLight,uForward;
 uniform mat4 uInvRotationVP; out vec4 o;
-vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+// Continue the fitted film curve above scene white with the same value and
+// slope. Hot daylight, moon glints and lanterns retain separate intensities.
+vec3 filmResponse(vec3 x){
+  x=max(x,vec3(0.));
+  vec3 base=min(x,vec3(1.));
+  vec3 toe=(base*(2.51*base+.03))/(base*(2.43*base+.59)+.14);
+  vec3 above=max(x-1.,vec3(0.));
+  return toe+.196203*above/(.9248+above);
+}
 float h12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 void main(){
   float dither=h12(gl_FragCoord.xy);
@@ -7644,12 +7894,17 @@ void main(){
       c+=uShaftLight*(scattered*sunlit/6.)*phase;
     }
   }
-  c*=uExpo;
-  c=aces(c);
+  vec2 film=vUv-.5;
+  c*=uExpo/(1.+.52*dot(film,film));
+  float peak=max(max(c.r,c.g),c.b);
+  vec3 mapped=filmResponse(c);
+  // Restore a little of the incident hue through the highlight shoulder.
+  vec3 chroma=c*(max(max(mapped.r,mapped.g),mapped.b)/max(peak,.00001));
+  c=mix(mapped,chroma,.18*smoothstep(.55,3.0,peak));
   float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,uSat);
   c=pow(max(c,vec3(0.)),vec3(1./2.2));
   c=c*uGain+uLift*(1.-c);
-  vec2 q=vUv-.5; c*=1.-dot(q,q)*.55;
+
   // Break up 8-bit gradient bands without introducing motion in a still sky.
   c+=(dither-.5)/255.;
   o=vec4(c,1.);
@@ -7786,11 +8041,10 @@ void main(){
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast, uKeeperCape;
 uniform vec3 uBedrock; uniform vec4 uIslS;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
-uniform highp sampler2DArray uCoastSurface;
-uniform bool uSurfaceReady;
+
 
 vec3 landColour(vec3 srgb){
   return pow(max(srgb,vec3(.001)),vec3(2.2));
@@ -7899,6 +8153,33 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   float faults=smoothstep(.30,.69,dot(blocks,vec3(.21,.72,.07)));
   ledge*=(.43+.60*stratum)*(.57+.59*faults)*mix(1.,.66,inland);
   ledge=mix(ledge,ledge*vec3(.61,.70,.68),.44*(1.-faults));
+  float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
+  if(uKeeperCape>.5){
+    // Grass takes hold on the backs of sandstone beds. Salt trims its lower
+    // edge on the windward face; sheltered seams retain darker, deeper soil.
+    vec2 wind=vec2(cos(uIslS.y+.45),sin(uIslS.y+.45));
+    float windward=-dot(normal.xz,wind);
+    vec2 swath=vec2(dot(vLP,wind),dot(vLP,vec2(-wind.y,wind.x)));
+    swath.y+=2.8*(fold-.5)+.18*vH;
+    float sweeps=fbm3(swath*vec2(.077,.19)+1.3*mass);
+    float lip=grade+.09*windward-.37*hollow+.21*(fold-.5)+.12*(slipFace-.5);
+    float rootBed=smoothstep(2.4,9.6,vH);
+    float scaleOfPixel=max(length(dFdx(vLP)),length(dFdy(vLP)));
+    float tussocks=(vnoise(swath*vec2(3.2,6.8)+3.4*sweeps)-.5)*(1.-smoothstep(.065,.24,scaleOfPixel));
+    bare=smoothstep(.53,.87,lip-.16*rootBed+.31*(sweeps-.5)+.26*(fracture-.45)+.095*tussocks);
+    float spray=1.9+1.22*windward+1.15*(fold-.5)+.72*(sweeps-.5);
+    wrackLine=smoothstep(spray-.47,spray+1.45,vH);
+    float fresh=smoothstep(-.26,.50,1.25*hollow-.26*windward+.76*(sweeps-.45));
+    vec3 bent=mix(vec3(.069,.101,.033),vec3(.036,.076,.030),fresh);
+    float thatch=smoothstep(.54,.82,sweeps+.16*windward-.32*hollow);
+    bent=mix(bent,vec3(.125,.129,.052),.62*thatch);
+    float blades=dot(turf,vec3(.21,.72,.07));
+    soil=bent*(.62+.66*blades+.41*fold+.21*tussocks);
+    // On thin ground the grass opens onto dry roots and lichen before it
+    // gives way to bare stone. The same scanned bedding continues beneath.
+    soil=mix(soil,ledge*vec3(.45,.60,.39),.65*smoothstep(.12,.76,bare));
+    ledge*=mix(vec3(.34,.44,.44),vec3(.83,.85,.78),smoothstep(spray-1.,spray+4.8,vH));
+  }
   // Sea-cliff joints open along a common strike. Each one dies out at
   // different beds; its recessed centre and two lips respond to the light.
   if(sandstone){
@@ -7918,7 +8199,6 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
     vec2 lip=transpose(spin)*strike*sign(offset)*joint;
     normal=normalize(normal+vec3(lip.x,0.,lip.y)*.34);
   }
-  float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
   float gravel=smoothstep(.19,.47,grade+.25*fold+.12*mass);
   vec3 strand=mix(sand*(.60+.57*turf.g),ledge*(.61+.28*fold),gravel);
   if(uIsl.z>1250.){
@@ -7998,19 +8278,20 @@ vec3 basaltFace(vec2 uv){
 }
 vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float flow=ground.x+74.*sin(ground.y*.0017)+29.*sin(ground.y*.0041+.5);
-  float sideNoise=fbm3(vec2(flow*.032,h*.052)+7.2);
-  float granules=fbm3(vec2(flow*.28,h*.35)+2.6);
-  float top=smoothstep(.40,.84,N.y+.16*(sideNoise-.46));
-  // Upright joints and sediment bands are exposed in newly calved ice.
   vec2 face=vec2(atan(ground.x,-ground.y)*1340.,h);
-  float fault=face.x*.0083+.20*sin(.013*face.x)+.24*sin(.006*face.x+1.4);
-  float bay=1.-smoothstep(.036,.27,abs(fract(fault+.5)-.5));
+  float sideNoise=fbm3(face*vec2(.038,.052)+7.2);
+  float granules=fbm3(face*vec2(.28,.35)+2.6);
+  float top=smoothstep(.48,.88,N.y+.16*(sideNoise-.46));
+  // The blue interior surfaces through oblique, folded layers. Wet scars
+  // widen towards the waterline and thin out in the dry upper face.
+  float foldIce=fbm3(vec2(face.x*.006+.004*h,h*.018+.46*sin(face.x*.008)));
+  float clearIce=smoothstep(.31,.69,foldIce+.15*(sideNoise-.5));
   float strata=h*.034+face.x*.0024+.37*sin(face.x*.014)+sideNoise*.23;
   float layer=abs(fract(strata)-.5);
   float blueBand=(1.-smoothstep(.016,.077+fwidth(strata),layer))*
                  (1.-smoothstep(.18,.6,fwidth(strata)));
-  float axis=face.x*.039+.83*sin(face.x*.019+h*.009)+.24*sin(face.x*.046-h*.012)
-            +.43*fbm3(face*vec2(.036,.019));
+  float axis=face.x*.032+.007*h+.83*sin(face.x*.019+h*.018)+.29*sin(face.x*.046-h*.021)
+            +.69*fbm3(face*vec2(.036,.034));
   float jointDist=abs(fract(axis)-.5), aa=fwidth(axis);
   float joint=(1.-smoothstep(.012,.073+aa,jointDist))*(1.-smoothstep(.17,.5,aa));
   float plates=fbm3(face*vec2(.092,.028)+vec2(sideNoise,.4*granules));
@@ -8024,10 +8305,11 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   ice=mix(ice,vec3(.021,.096,.14)*(.57+.62*granules),blueLens*(.06+.56*streak));
   float glaze=smoothstep(.57,.77,.73*sideNoise+.27*granules+.18*sin(face.x*.025-h*.013));
   ice+=vec3(.064,.087,.097)*glaze;
-  ice*=1.-bay*(.36+.21*plates);
+  ice=mix(ice,ice*vec3(.49,.78,.92)+vec3(.009,.026,.034),clearIce*(.75-.22*top));
+  ice+=vec3(.016,.031,.037)*smoothstep(.22,.69,sideNoise)*(1.-top);
   // Fractures close through individual layers. Frost catches one lip in
   // patches instead of drawing two unbroken outlines from the crest to the toe.
-  float seamEnd=smoothstep(.22,.64,fbm3(vec2(floor(axis)+.37,h*.044))+.19*streak);
+  float seamEnd=smoothstep(.38,.72,fbm3(vec2(floor(axis)+.37,h*.044))+.12*streak);
   joint*=seamEnd;
   ice=mix(ice,vec3(.032,.135,.18),.22*blueBand+.55*joint*smoothstep(.24,.60,plates+.21*sideNoise));
   float signedJoint=fract(axis)-.5;
@@ -8052,7 +8334,13 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
     float grain=fbm3(2.1*chipUV)*.33+brash*.67;
     float skin=smoothstep(.22,.68,plates)*smoothstep(3.,15.,h);
     faceChips=close*.15*(1.-top)*skin*brash;
-    ice*=1.+close*(grain-.45)*.69;
+    // Fragments along an inclined shear plane expose blue glass and a
+    // powdered white upper lip. Their scale is anchored to the face.
+    float scar=chipUV.y*.42+.13*chipUV.x+3.4*sideNoise+1.4*grain;
+    float splinter=(1.-smoothstep(.10,.34+fwidth(scar),abs(fract(scar)-.5)))
+                  *smoothstep(.41,.72,brash+.23*granules);
+    ice=mix(ice,ice*vec3(.61,.83,.89),close*splinter*.65);
+    ice*=1.+close*(grain-.45)*.86;
     float snowGrain=fbm3(ground*.71+vec2(.38*granules,.80*grit));
     float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,snowGrain);
     firn=mix(firn,mix(ice,vec3(.32,.47,.50),grain),apron*.69*close);
@@ -8062,7 +8350,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float moraine=(1.-smoothstep(5.,27.+13.*grit,trail))*(.39+.45*grit);
   firn=mix(firn,vec3(.24,.29,.31),moraine);
   float fractured=smoothstep(.27,.69,fbm3(ground*.007)+.18*sin(flow*.013));
-  firn=mix(firn,ice*vec3(.54,.73,.81),rift*(.28+.62*fractured));
+  firn=mix(firn,ice*vec3(.54,.73,.81),rift*(.15+.60*fractured)*smoothstep(.17,.67,sideNoise+.16*grit));
   // Rock ribs emerge only in the steep source mountains, above the snowy
   // valley floor; this gives the receiving tongue a visible sense of scale.
   float high=smoothstep(155.,315.,h)*smoothstep(-1390.,-710.,ground.y);
@@ -8071,7 +8359,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   firn=mix(firn,mix(vec3(.076,.096,.11),vec3(.22,.25,.26),grit),exposed*(.38+.58*rockEdge));
   vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
   N=normalize(mix(N,faceforward(facet,-N,facet),.55*(1.-top)));
-  float relief=faceChips+(1.-top)*(1.45*plates-.71*joint-.24*blueBand)+top*(.38*grit-.76*rift);
+  float relief=faceChips+(1.-top)*(1.24*plates-.40*joint-.17*blueBand)+top*(.38*grit-.76*rift);
   vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
   float det=dot(dx,tx);
   N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det)));
@@ -8129,6 +8417,25 @@ void main(){
       rock=mix(rock,stone,close);
       relief=mix(relief,.16*luma+.20*flakes+.085*chips-.11*seams+fracture*(.13*planes.y-.08*joint),close);
     }
+    if(uNeedleCoast>.5){
+      // Separate jointed basalt faces from the wave-worn platform. A lateral
+      // crack persists across adjacent facets, closing in resistant columns.
+      float run=dot(vLP,vec2(.77,-.639));
+      float pitch=.136*vH+.062*run+1.76*vnoise(vec2(.14*run,.041*vH))+1.13*vnoise(crown*.087);
+      float slab=floor(pitch),bend=vnoise(vec2(.27*run,slab+.8));
+      float split=abs(fract(pitch)-(.34+.22*bend));
+      float mouth=(1.-smoothstep(.015,.075+fwidth(pitch),split))*(1.-smoothstep(.14,.50,fwidth(pitch)));
+      float across=fbm3(vec2(.12*run,.041*vH)+2.1*planes.z);
+      float chips=fbm3(vec2(run*.49,vH*.78)+vec2(2.2*across,1.10*bend));
+      float broken=smoothstep(.45,.70,.51*across+.36*bend+.13*chips)*smoothstep(.38,.68,planes.z);
+      float plane=smoothstep(.35,.69,.46*planes.z+.34*across+.20*chips);
+      float exposed=smoothstep(.22,.69,1.-N.y)*smoothstep(1.5,8.,vH);
+      vec3 basalt=mix(vec3(.027,.039,.048),vec3(.228,.211,.168),.18+.64*plane+.16*luma);
+      basalt*=.74+.32*luma+.20*chips-.30*mouth*broken;
+      basalt=mix(basalt,vec3(.177,.156,.118)*(.64+.48*chips),.34*broken*smoothstep(.41,.73,grain));
+      rock=mix(rock,basalt,exposed);
+      relief+=exposed*(.11*across+.079*chips-.034*mouth*broken);
+    }
     vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),tz=cross(N,dx);
     float det=dot(dx,tx);
     vec3 gradient=sign(det)*(dFdx(relief)*tx+dFdy(relief)*tz)/max(.001,abs(det));
@@ -8139,7 +8446,7 @@ void main(){
     rock=mix(vec3(.13,.115,.093),vec3(.34,.285,.21),.57*n1+.43*n2)*(.99-.29*recess);
   } else if(uLimestone>.5) {
     rock=mix(vec3(.24,.218,.172),vec3(.54,.50,.401),.52*n1+.48*n2);
-    float relief=limestoneBeds(vLP,vH,rock);
+    float relief=limestoneBeds(vLP,vH,N,rock);
     vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
     float det=dot(dx,tx);
     vec3 reliefSlope=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.0001,abs(det));
@@ -11842,7 +12149,9 @@ function buildBoat(ship) {
   addPennant(hull,mastZ,mastH+.035,1.04,.13,[.19,.152,.105],.18);
   const forestay=[0,1.237,3.50];
   hull.stay([0,mastH-.13,mastZ],forestay,.012,.017,5,tar,2);
-  for(const side of [-1,1]) for(const z of [-.84,.27]){
+  // The forward shroud lands abreast of the mast, clear of the eased sail.
+  // The after pair still carries the pull of the forestay.
+  for(const side of [-1,1]) for(const z of [-.84,mastZ+.12]){
     const x=side*(fleetHalfBeam(ship,z)+.021), y=fleetDeck(ship,z);
     // A tarred stay turns around the upper deadeye. Three short lanyard
     // passes run down to the strapped lower one and actually meet both discs.
@@ -12482,10 +12791,16 @@ function polarShelfHeight(I,x,z,edge,front){
 // Sampling at equal heights prevents triangles from crossing whole cliffs.
 function outletFront(th){
   const along=Math.atan2(Math.cos(th),-Math.sin(th))*1340;
-  const fault=along*.0083+.20*Math.sin(.013*along)+.24*Math.sin(.006*along+1.4);
-  const gap=Math.abs(fault-Math.round(fault)), bevel=smooth(.036,.27,gap);
   const block=.5+.5*Math.sin(along*.018+1.15*Math.sin(along*.007));
-  return {inset:3+7*block+22*(1-bevel),width:10+7*block,bevel,block};
+  // A broad calved bay has a sloping apron. Standing promontories retain a
+  // narrow foot; the crown and foot break at different points along the bay.
+  const bay=smooth(.08,.94,.5+.5*Math.sin(9*th+1.25*Math.sin(5*th-.8)+.52*Math.sin(16*th)));
+  const spur=.5+.5*Math.cos(21*th+1.63*Math.sin(7*th+.5)+.68*Math.sin(13*th));
+  const shelf=.5+.5*Math.sin(16*th+1.43*Math.sin(5*th)+.63*Math.cos(27*th));
+  const breakLine=35*th+2.3*Math.sin(11*th-.3)+1.45*Math.cos(5*th);
+  const cleft=(.24+.76*spur)*smooth(.22,.92,.5+.5*Math.cos(breakLine));
+  const crownCut=(.36+.64*shelf)*smooth(.28,.89,.5+.5*Math.cos(breakLine+.7+1.1*bay));
+  return {inset:6+13*bay+27*cleft,width:12+20*bay+7*shelf+12*crownCut,bay,spur,shelf,block,crownCut};
 }
 function outletHeight(I,x,z,e,th){
   const flow=x+74*Math.sin(z*.0017)+29*Math.sin(z*.0041+.5);
@@ -12507,11 +12822,15 @@ function outletHeight(I,x,z,e,th){
                  .74*Math.max(0,1-Math.abs(side+.57)*3.3-.88*Math.abs(z/I.R-.12));
   const height=center+divide+rise*nunatak*(197+42*Math.sin(flow*.010+z*.004))-notch;
   if(e>=.08) return height-.30;
-  const {inset,width,bevel,block}=outletFront(th);
-  const interior=e*I.R, shelf=smooth(inset,inset+width,interior);
+  const {inset,width,bay,spur,shelf,block,crownCut}=outletFront(th);
+  const interior=e*I.R, t=clamp((interior-inset)/width,0,1);
   const apron=(2.1+5*block+2.4*fracture)*smooth(0,4.8,interior);
-  const serac=(12*bevel-9*(1-bevel)-6*block)*(1-smooth(.045,.08,e));
-  return apron+(height+serac-apron)*shelf-.30;
+  const bench=.24+.29*spur;
+  const lower=.19+.34*shelf;
+  const broken=lower*smooth(0,bench,t)+(1-lower)*smooth(bench+.10,1,t);
+  const front=lerp(smooth(0,1,t),broken,.72*smooth(.22,.88,bay));
+  const serac=(18*spur-15*bay-6*block-21*crownCut)*(1-smooth(.045,.08,e));
+  return apron+(height+serac-apron)*front-.30;
 }
 // A survey is shared by the chart, keel, grounded scenery and both views of
 // the island. Coarser distance textures select nodes from the same lattice.
@@ -13382,7 +13701,8 @@ function addIslandScrub(B,I){
     const lee=.53+.28*Math.cos(a-wind)+.19*vnJ(cx*.029,cz*.029,seed);
     const scale=woodland?1.76:1,spread=(2.6+Math.min(13,I.R*.034)*r())*scale;
     const tone=clamp((conifer?.15:.34)+.32*r()+.19*(1-lee),.04,.93);
-    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:1);
+    const scrubHeight=I.kind==='lighthouse'?(.60+.33*lee):1;
+    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:scrubHeight);
     for(let j=0;j<7;j++){
       const offset=spread*(r()-.5)*2,x=cx+offset*Math.cos(wind)-spread*(r()-.5)*Math.sin(wind);
       const z=cz+offset*Math.sin(wind)+spread*(r()-.5)*Math.cos(wind),y=islHeightJ(I,x,z);
@@ -13392,7 +13712,7 @@ function addIslandScrub(B,I){
       if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(B,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
-        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:1);
+        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:scrubHeight);
         coastalThicket(B,r,x,y-.10*w,z,w,wind,tone+.05);
       }
     }
@@ -14088,6 +14408,40 @@ function buildHarbourWorks(id) {
   return {mesh:B.build(),lamps,fenders};
 }
 
+// Short bent-grass tussocks catch side light along the lighthouse terraces.
+// Sample the real cliff before planting each stool, including sloping roots.
+function addKeeperGrasses(B,I){
+  const r=mulberry32(45803),wind=I.s[1]+.45,wx=Math.cos(wind),wz=Math.sin(wind);
+  for(let i=0;i<200;i++){
+    const a=r()*TAU,rad=.96*Math.sqrt(r())*I.R*islShapeJ(I,a);
+    const cx=Math.cos(a)*rad,cz=Math.sin(a)*rad,spread=1.1+3.5*r();
+    const size=.20+.29*r(),sunlit=r(),count=3+Math.floor(9*r());
+    for(let j=0;j<count;j++){
+      const u=(r()-.5)*spread*2.8,v=(r()-.5)*spread;
+      const x=cx+wx*u-wz*v,z=cz+wz*u+wx*v,y=islHeightJ(I,x,z);
+      if(y<3.2 || (x>8.7 && x<18.9 && z>-12.4 && z<-5.6))continue;
+      const gx=(islHeightJ(I,x+.35,z)-islHeightJ(I,x-.35,z))/.70;
+      const gz=(islHeightJ(I,x,z+.35)-islHeightJ(I,x,z-.35))/.70;
+      const grade=Math.hypot(gx,gz);
+      if(grade>1.24)continue;
+      const h=size*(.78+.48*r())/(1+.26*grade);
+      const root=mix3([.039,.072,.024],[.090,.120,.037],sunlit);
+      for(let k=0;k<8;k++){
+        const f=r()*TAU,dx=Math.cos(f),dz=Math.sin(f),reach=h*(.28+.52*r());
+        const sx=x+dx*h*.28,sz=z+dz*h*.28,sy=y+gx*(sx-x)+gz*(sz-z)-.018;
+        const ex=dx*reach+wx*h*.46,ez=dz*reach+wz*h*.46,length=h*(.66+.50*r());
+        const width=.014+.030*h;
+        const tip=mix3(root,[.228,.230,.080],.24+.42*r());
+        const n=norm3([dx*.43-gx*.31,1,dz*.43-gz*.31]);
+        const left=[sx-dz*width,sy,sz+dx*width],right=[sx+dz*width,sy,sz-dx*width];
+        const elbow=[sx+ex*.33-dz*width*.65,sy+length*.68,sz+ez*.33+dx*width*.65];
+        B.tri(left,right,elbow,[root,root,tip],0,[n,n,n]);
+        B.tri(right,[sx+ex,sy+length,sz+ez],elbow,[root,tip,tip],0,[n,n,n]);
+      }
+    }
+  }
+}
+
 function addCapeRockfall(B,I){
   const r=mulberry32(5419),stone=[.098,.077,.057];
   // Detached bedding slabs fall in fans below the sandstone scarps. Find the
@@ -14230,8 +14584,8 @@ function buildStoneArch(I) {
   const section = [[0,-.80],[.08,-1.01],[.23,-.89],[.26,-1.08],[.43,-1.02],[.48,-.88],[.54,-1.03],
     [.70,-.94],[.79,-1.06],[.92,-.85],[.97,-.50],[1,-.14],[.99,.24],[.95,.69],[.84,.96],
     [.78,1.04],[.72,.90],[.52,.96],[.41,1.05],[.27,.90],[.18,1.04],[.06,.92],[0,.74],[-.02,.19],[.02,-.27]];
-  for (let i=0;i<=66;i++) {
-    const t=Math.PI*i/66, sn=Math.sin(t), cs=Math.cos(t);
+  for (let i=0;i<=106;i++) {
+    const t=Math.PI*i/106, sn=Math.sin(t), cs=Math.cos(t);
     const vaultX = 15.4*cs+2.1*sn+.84*Math.sin(2*t);
     const vaultY = -1.6+16.3*Math.pow(sn,.83)+1.16*Math.sin(3*t-.32)+.61*Math.sin(8*t);
     const outerX = 41*cs+4.2*sn;
@@ -14242,9 +14596,10 @@ function buildStoneArch(I) {
     for (const [height, side] of section) {
       const strata=fbmJ(t*11.7+.42*side,height*5.8+side*1.7,440,3);
       const crack=smooth(.58,.80,strata);
-      const xx=lerp(vaultX,outerX,height)+(strata-.5)*2.2;
+      const inner=smooth(.0,.46,height),weather=fbmJ(13.3*t+.37*side,1.8*side,791,3);
+      const xx=lerp(vaultX,outerX,height)+(strata-.5)*(1.15+.92*inner);
       const zz=drift+side*(depth+(strata-.5)*4.1-2.0*crack)+1.05*Math.sin(5*t+height*2);
-      const y=lerp(vaultY,outerY,height)+.62*Math.sin(t*7+side)+4.0*(strata-.5)-1.5*crack;
+      const y=lerp(vaultY,outerY,height)+.62*Math.sin(t*7+side)+(2.2+1.1*inner)*(strata-.5)-1.08*crack+.63*(weather-.44);
       rings[i].push([co*xx+si*zz,y,-si*xx+co*zz]);
       const exposure=.48+.46*height+.19*strata-.13*crack;
       const shelter=(1-smooth(.055,.44,height))*(1-.52*smooth(.42,1.04,Math.abs(side)));
@@ -15506,86 +15861,123 @@ const LanternJellies = {
     this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
       uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
-      out vec3 vWater;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
+      out vec3 vWater,vWaterN;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
       void main(){
         float t=uTime, seed=aLife.x, r=aHead.z;
         vec2 anchor=uOffset+aHead.xy;
         vec2 drift=vec2(1.7*sin(seed+.084*t)+.38*sin(seed*2.+t*.22),1.25*cos(seed+.079*t));
         vec3 water=nearWavePoint(anchor+drift,0.);
         float cycle=t*aLife.y+seed, impulse=pow(.5+.5*cos(cycle),3.);
-        vCenter=water-vec3(0.,aHead.w+r*(.66+.16*impulse),0.);
+        // The squeeze pushes the animal up; the relaxed bell sinks back into the swell.
+        float lift=.105*sin(cycle+.10)+.037*sin(2.*cycle-.24);
+        vCenter=water-vec3(0.,aHead.w+r*(.75+.15*impulse-lift),0.);
         vLife=vec4(cycle,seed,impulse,aLife.w);vRadius=r;
-        vWater=nearWavePoint(anchor+drift+aGrid*(3.7*r+1.25),0.);
+        vec2 q=anchor+drift+aGrid*(3.7*r+1.25);
+        vWater=nearWavePoint(q,0.);
+        vec3 dx=nearWavePoint(q+vec2(.18,0.),0.)-vWater;
+        vec3 dz=nearWavePoint(q+vec2(0.,.18),0.)-vWater;
+        vWaterN=normalize(cross(dz,dx));
         gl_Position=uVP*vec4(vWater+vec3(0.,.045,0.),1.);
       }`,PREC+`
-      in vec3 vWater;flat in vec3 vCenter;flat in vec4 vLife;flat in float vRadius;
+      in vec3 vWater,vWaterN;flat in vec3 vCenter;flat in vec4 vLife;flat in float vRadius;
       uniform vec3 uEye,uAmbient,uSunlight; uniform vec2 uVis;out vec4 o;
-      float armSegment(vec3 ro,vec3 rd,vec3 a,vec3 b,float width){
+      float armDistance2(vec3 ro,vec3 rd,vec3 a,vec3 b){
         vec3 axis=b-a,w=a-ro;
         vec3 across=axis-rd*dot(rd,axis), off=w-rd*dot(rd,w);
         float t=clamp(-dot(off,across)/max(.0001,dot(across,across)),0.,1.);
         vec3 delta=off+across*t;
-        return exp(-dot(delta,delta)/(width*width));
+        return dot(delta,delta);
       }
       void main(){
         vec3 eye=uEye-vWater;float range=length(eye);eye/=range;
-        vec3 waterN=normalize(cross(dFdx(vWater),dFdy(vWater)));if(waterN.y<0.)waterN=-waterN;
+        float trans=(1.-smoothstep(19.,42.,range))*vLife.w*uVis.y*(.40+.60*max(eye.y,0.));
+        if(trans<.002)discard;
+        vec3 waterN=normalize(vWaterN);
         vec3 rd=refract(-eye,normalize(mix(vec3(0,1,0),waterN,.73)),.750);
         vec3 ro=(vWater-vCenter)/vRadius;
-        float seed=vLife.y, pulse=vLife.z, width=1.-.20*pulse, height=.56+.24*pulse;
+        float phase=vLife.x, seed=vLife.y, pulse=vLife.z, width=1.-.25*pulse, height=.47+.27*pulse;
         // Tilt the drifting bell and arms into the same current. The field is in animal space.
         float lean=.46+.35*sin(1.8*seed+.16*vLife.x),yaw=seed*2.4;
         mat2 turn=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw));
         ro.xz=turn*ro.xz;rd.xz=turn*rd.xz;ro.x+=lean*ro.y;rd.x+=lean*rd.y;rd=normalize(rd);
         vec3 scaled=vec3(1./width,1./height,1./width), a=rd*scaled, b=ro*scaled;
         float A=dot(a,a), B=dot(a,b), disc=B*B-A*(dot(b,b)-1.);
-        float membrane=0.,rim=0.,canals=0.,organs=0.;
+        float pixel=min(.14,.40*max(length(dFdx(ro)),length(dFdy(ro))));
+        float veil=0., lip=0., canals=0., stomach=0.;
         if(disc>0.){
           float root=sqrt(disc);
           for(int i=0;i<2;i++){
-            float t=(-B+(i==0?-root:root))/A;vec3 p=ro+t*rd;
-            if(p.y<-.09||t<0.)continue;
-            float angle=atan(p.z,p.x),lace=cos(16.*angle+.35*sin(4.*angle+seed));
-            float edge=exp(-abs(p.y+.015+.029*lace)*15.);
-            float radial=clamp(length(p.xz)/width,0.,1.);
-            float facing=abs(dot(normalize(p*scaled*scaled),normalize(rd)));
-            membrane+=.115+.26*pow(1.-facing,2.);
-            rim+=edge*(.55+.45*lace*lace);
-            float stripe=pow(max(0.,cos(12.*angle+.38*sin(5.*radial+seed))),16.);
-            canals+=stripe*smoothstep(.18,.62,radial)*(.24+.53*edge);
+            float t=(-B+(i==0?-root:root))/A;
+            vec3 p=ro+t*rd;
+            float angle=atan(p.z,p.x),radial=clamp(length(p.xz)/width,0.,1.);
+            float lobes=cos(8.*angle+seed+.27*sin(3.*angle));
+            float margin=-.023+.057*lobes+.026*sin(2.*angle-phase);
+            float lower=smoothstep(margin-.018,margin+.022,p.y);
+            if(t<0. || lower<=0.)continue;
+            // Backlit mesoglea thickens where the ray grazes the curved bell.
+            vec3 normal=normalize(p*scaled*scaled);
+            float facing=abs(dot(normal,rd)), wall=.12/max(.24,facing);
+            float optical=(1.-exp(-wall))*(.82+.18*lobes*radial);
+            float radialFlow=phase-.9*radial-.26*lobes;
+            float canalAngle=8.*angle+seed+.24*sin(2.*angle+seed)+.24*sin(4.*radial-angle);
+            float stem=.5+.5*cos(canalAngle), fork=.5+.5*cos(2.*canalAngle-.45*lobes);
+            float channel=mix(pow(stem,18.),pow(fork,12.),smoothstep(.48,.91,radial));
+            float flare=exp(-6.*(p.y-margin))*(.48+.52*lobes*lobes);
+            float visible=lower*(i==0?1.:.56);
+            veil+=visible*optical;
+            lip+=visible*flare*(.45+.55*facing);
+            canals+=visible*channel*smoothstep(.16,.43,radial)*(.47+.26*sin(radialFlow))*(.68+.32*flare);
           }
-          vec2 core=(ro+rd*((.15-ro.y)/rd.y)).xz/width;
-          float a0=atan(core.y,core.x)+seed,quarter=1.5707963;
-          float angle=mod(a0+.5*quarter,quarter)-.5*quarter;
-          vec2 q=length(core)*vec2(cos(angle),sin(angle))-vec2(.27,0.);
-          float ring=abs(length(q/vec2(.127,.106))-1.);
-          organs=(1.-smoothstep(.11,.43,ring))*smoothstep(-.12,-.035,q.x)*.72;
+          // The four horseshoe-shaped gonads sit inside the bell. They glow
+          // through the outer wall even where the surrounding water is dark.
+          vec2 core=(ro+rd*((height*.43-ro.y)/rd.y)).xz/width;
+          float quarter=1.5707963, angle=mod(atan(core.y,core.x)+seed+.5*quarter,quarter)-.5*quarter;
+          vec2 q=length(core)*vec2(cos(angle),sin(angle))-vec2(.26,0.);
+          float ring=length(q/vec2(.140,.115));
+          stomach=exp(-6.5*(ring-1.)*(ring-1.))*smoothstep(-.14,-.030,q.x);
+          stomach+=.19*exp(-7.*dot(core,core));
         }
-        float arms=0.;vec2 foot=(ro+rd*((-.75-ro.y)/rd.y)).xz;
-        if(length(foot)<2.2){
-          for(int i=0;i<7;i++){
-            float angle=seed+float(i)*2.39996,inner=step(3.5,float(i));
-            vec2 axis=vec2(cos(angle),sin(angle));
-            vec3 tip=vec3(axis.x,0.,axis.y)*mix(.79,.32,inner)*width;
-            float len=mix(1.48,2.15,inner)*(.85+.22*sin(seed+float(i)*5.));
-            for(int j=1;j<=4;j++){
-              float d=float(j)*.25;
-              vec2 curl=axis*(mix(.79,.32,inner)*width+.09*sin(7.*d+vLife.x-angle));
-              curl+=vec2(.86*d*d+.24*d*sin(6.*d-.6*vLife.x+angle),.26*d*cos(4.*d-.7*vLife.x+angle));
-              vec3 end=vec3(curl.x,-len*d,curl.y);
-              arms=max(arms,armSegment(ro,rd,tip,end,mix(.035,.082,inner)*(1.-.58*d))*(1.-.52*d));
-              tip=end;
+        vec2 foot=(ro+rd*((-.80-ro.y)/rd.y)).xz;
+        float arms=0.,filaments=0.;
+        if(dot(foot,foot)<5.2){
+          for(int i=0;i<8;i++){
+            bool oral=i>=4;float index=float(i%4);
+            float angle=seed+1.5707963*index+(oral?.44:0.);
+            vec2 axis=vec2(cos(angle),sin(angle)),across=vec2(-axis.y,axis.x);
+            float len=(oral?1.40:1.88)*(.87+.23*sin(seed+2.43*index));
+            float radius=oral?.21:.90;
+            vec3 prev=vec3(axis.x*radius*width,-.035,axis.y*radius*width);
+            vec3 tail=prev+vec3(.66,-len,0.);
+            // Most sight rays miss the whole arm. Its largest lateral excursion
+            // from this chord is less than one bell radius, including the tip.
+            if(armDistance2(ro,rd,prev,tail)>.90)continue;
+            for(int j=1;j<=6;j++){
+              float d=float(j)/6.,lag=phase-(oral?3.8:4.6)*d;
+              float opening=1.-.25*pow(.5+.5*cos(lag),3.);
+              float sweep=.66*d*d+.21*d*sin(4.*d+seed);
+              vec2 endXZ=axis*(radius*opening+d*(oral?.15:.23)*sin(lag+angle));
+              endXZ+=vec2(sweep,.18*d*d*cos(lag*.60+seed));
+              endXZ+=across*d*(oral?.22:.34)*sin(lag+index+.95*d);
+              vec3 end=vec3(endXZ.x,-d*len*(1.+.065*cos(lag)),endXZ.y);
+              // Oral arms fold as broad, soft ribbons; the fine marginal
+              // tentacles follow the same pulse a little later and trail off.
+              float widthAt=oral?(.10+.061*sin(lag+8.*d+angle))*(1.-.60*d):.027*(1.-.52*d);
+              float radius2=widthAt*widthAt+pixel*pixel;
+              float signal=exp(-armDistance2(ro,rd,prev,end)/radius2)*widthAt*inversesqrt(radius2)*(1.-.55*d);
+              if(oral)arms=max(arms,signal*(.59+.29*cos(lag+7.*d)));
+              else filaments=max(filaments,signal);
+              prev=end;
             }
           }
         }
-        float trans=(1.-smoothstep(19.,42.,range))*vLife.w*uVis.y*(.40+.60*max(eye.y,0.));
-        float tissue=.64*membrane+.39*rim+.26*canals+.50*organs+.50*arms;
+        float tissue=veil+.22*lip+.19*canals+.45*stomach+.57*arms+.22*filaments;
         if(tissue*trans<.002)discard;
-        float glow=(.59+.41*pulse)*(.36*membrane+.59*rim+.44*canals+.77*organs+.62*arms);
-        vec3 pigment=mix(vec3(.060,.63,.56),vec3(.25,.40,.74),.5+.5*sin(seed*5.));
-        vec3 reflected=(uAmbient*.64+.22*uSunlight)*vec3(.44,.71,.69)*tissue;
-        float alpha=min(.54,tissue*.57)*trans;
-        vec3 light=reflected+uVis.x*pigment*(1.32*glow+.09*tissue);
+        float glow=(.66+.34*pulse)*(.80*veil+.18*lip+.33*canals+.41*stomach+.46*arms+.26*filaments);
+        vec3 pigment=mix(vec3(.064,.57,.52),vec3(.27,.39,.65),.5+.5*sin(seed*5.));
+        vec3 interior=mix(pigment,vec3(.45,.67,.60),.50);
+        vec3 reflected=(uAmbient*.64+.22*uSunlight)*vec3(.48,.69,.66)*tissue;
+        float alpha=min(.58,tissue*.63)*trans;
+        vec3 light=reflected+uVis.x*(pigment*(1.43*glow+.08*tissue)+interior*.20*stomach);
         o=vec4(light*trans,alpha);
       }`,'lantern jellyfish');
   },
@@ -15932,13 +16324,16 @@ const Birds = {
     }
     for (let i=0;i<slots;i++) {
       const near = i===0, n = i-1, span = near?3.3:1.44+.13*Math.sin(i*4.17);
-      const depth = near ? span/(.245*width) : Math.min(64,Math.max(24,25/width)) + 3*Math.cos(i*2.7);
-      const x = near ? -.61 : .13+n*.047+.032*Math.sin(n*2.9);
-      const y = near ? .45 : .35-.026*n+.063*Math.cos(n*2.5);
+      // An albatross banks out across the bow. Gulls coming upwind behind
+      // it reach the ship in succession, each at its natural flight speed.
+      const lowPair=n===4 || n===5;
+      const depth = near ? 26 : 38+8.6*n+(n===4?4:0);
+      const x = near ? -.36 : -.59+.015*n+.040*Math.sin(n*2.9)+(n===4?.15:0);
+      const y = near ? .50 : (lowPair?.008:.10)+.027*Math.cos(n*2.5);
       const p = cam.map((v,k)=>v+depth*(fv[k]+right[k]*x*width+up[k]*y*tan));
-      const along = near?-6.5:5.9, cross = near?6.75:5.8;
-      this.add({ pass:true, kind:near?'alba':'gull', mode:'line', span, p, v:[along*fv[0]+cross*right[0],0,along*fv[2]+cross*right[2]],
-        spd:Math.hypot(along,cross), ph:i*2.399, bank:near?.56:.21*Math.cos(i*2), flapK:near?.03:.52+.24*Math.sin(i),
+      const along = near?7.7:-7.1, cross = near?5.3:3.4;
+      this.add({ pass:true, lowPass:lowPair, kind:near?'alba':'gull', mode:'line', span, p, v:[along*fv[0]+cross*right[0],0,along*fv[2]+cross*right[2]],
+        spd:Math.hypot(along,cross), ph:i*2.399, bank:near?.56:(lowPair?.57:.30)*Math.cos(i*2), flapK:near?.03:.52+.24*Math.sin(i),
         life:near?16:35, cBody:[.85,.83,.74], cWing:near?[.55,.54,.51]:[.66,.66,.66] });
     }
     this.build();
@@ -16058,8 +16453,10 @@ const Birds = {
       const P = (a, c, d) => [b.p[0] + f[0] * a + r[0] * c + u[0] * d, b.p[1] + f[1] * a + r[1] * c + u[1] * d, b.p[2] + f[2] * a + r[2] * c + u[2] * d];
       const fl=Math.sin(b.ph)*.75*b.flapK+(1-b.flapK)*.25, fl2=Math.sin(b.ph-.6)*.95*b.flapK+(1-b.flapK)*-.77;
       const L = s * 0.5;
-      if (b.kind==='alba' && closeBirds<4 && Math.hypot(b.p[0]-Cam.pos[0],b.p[1]-Cam.pos[1],b.p[2]-Cam.pos[2])<115) {
-        buildGlidingBird(S,P,L,fl+.048*Math.sin(b.t*1.45+.2),fl2,b.t); closeBirds++; continue;
+      if ((b.kind==='alba' || b.lowPass) && closeBirds<4 && Math.hypot(b.p[0]-Cam.pos[0],b.p[1]-Cam.pos[1],b.p[2]-Cam.pos[2])<115) {
+        // The two low-flying gulls have broader wing chords at their own span.
+        const point=b.lowPass?(fore,side,up)=>P(fore*1.19,side,up*1.12):P;
+        buildGlidingBird(S,point,L,fl+.048*Math.sin(b.t*1.45+.2),fl2,b.t); closeBirds++; continue;
       }
       const nose=P(L*.35,0,L*.07), tail=P(-L*.41,0,0), top=P(.04*L,0,.115*L), belly=P(.03*L,0,-.085*L);
       const left=P(.03*L,-.079*L,0), right=P(.03*L,.079*L,0);
@@ -16141,8 +16538,9 @@ const Whales = {
   },
   surfacePass() {
     const d=Math.hypot(Cam.dir[0],Cam.dir[2]) || 1, fx=Cam.dir[0]/d, fz=Cam.dir[2]/d;
-    const x=Cam.pos[0]+fx*59-fz*22, z=Cam.pos[2]+fz*59+fx*22;
-    const w=this.newWhale(x,z,[x-fz*180,z+fx*180],false,3);
+    // Surface off the beam and travel obliquely past the bow in world space.
+    const x=Cam.pos[0]+fx*25+fz*6, z=Cam.pos[2]+fz*25-fx*6;
+    const w=this.newWhale(x,z,[x+fx*55-fz*180,z+fz*55+fx*180],false,3);
     w.pass=true; w.state='surface'; w.t=2.8; w.life=11; w.blown=true;
     w.y=Waves.height(x,z)-.57; w.pitch=.075;
     w.model=M4.trs([x,w.y,z],w.heading,-w.pitch,0);
@@ -17269,22 +17667,22 @@ const QS = new URLSearchParams(location.search);
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };
 const voyages = [
-  { id:'01', title:'灯岬 · 晴朗', ...capeCourse, weather:'晴朗' },
+  { id:'01', title:'灯岬 · 晴朗', ...capeCourse, orbit:32, minFrameAspect:1.65, weather:'晴朗' },
   { id:'02', title:'灯岬 · 无风', ...capeCourse, weather:'无风', speed:.55 },
-  { id:'03', title:'灯岬 · 阴天', ...capeCourse, weather:'阴天' },
-  { id:'04', title:'灯岬 · 暴雨', ...capeCourse, weather:'暴雨', area:.40 },
+  { id:'03', title:'灯岬 · 阴天', ...capeCourse, course:119, orbit:60, minFrameAspect:1.65, weather:'阴天' },
+  { id:'04', title:'灯岬 · 暴雨', ...capeCourse, orbit:37, minFrameAspect:1.65, weather:'暴雨', area:.40 },
   { id:'05', title:'灯岬 · 浓雾', ...capeCourse, weather:'浓雾', speed:1.1 },
   { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:99, dz:114, ship:'junk', weather:'晴朗', hour:17.96, course:127, orbit:32, distance:11, pitch:.05, frameX:.40, frameY:.21, minFrameAspect:16/9 },
-  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:132, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
+  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:116, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
   { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:171, dz:-57, weather:'晨间薄雾', hour:6.41, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:116, view:2, orbit:-9, deckEye:[-.57,1.79,-3.45], minFrameAspect:1.52 },
   { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-1850, dz:-5350, ship:'junk', hour:16, course:14, orbit:-46, pitch:-.03, distance:13, frameX:-.38 },
   { id:'11', title:'渡星 · 横风分水', dx:2100, dz:-380, ship:'catamaran', weather:'晴朗', hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
-  { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:9.75, pitch:-.043, frameX:-.36, frameY:.30, minFrameAspect:1.30 },
+  { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:11.35, pitch:-.043, frameX:-.31, frameY:.255, minFrameAspect:1.30 },
   { id:'13', title:'月光 · 外海夜航', dx:-181, dz:-6306, weather:'晴朗', hour:3.8, course:130, orbit:0, view:1, vistaRange:69, frameX:.38 },
   { id:'14', title:'夜光 · 生物发光尾迹', dx:-200, dz:1400, weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
-  { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.28, course:138, view:2, orbit:47, deckEye:[-1.02,1.70,-2.85], minFrameAspect:1.45 },
-  { id:'16', title:'晨航 · 海鸟掠帆', dx:8260, dz:-7914, ship:'junk', weather:'晴朗', hour:5.86, course:148, orbit:143, view:1, vistaRange:41, frameX:.20 },
+  { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.28, course:110, view:2, orbit:57, pitch:-.03, deckEye:[.31,1.92,-2.8], minFrameAspect:1.04 },
+  { id:'16', title:'晨航 · 海鸟掠帆', dx:8260, dz:-7914, ship:'junk', weather:'晴朗', hour:5.86, course:148, orbit:143, view:1, vistaRange:36, vistaEye:4.2, frameX:.08 },
   { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:591, dz:782, weather:'雾中长涌', hour:7.45, course:205, orbit:156, view:1, vistaRange:19, vistaEye:3.3, frameX:.55, frameY:-.02, minFrameAspect:16/9 },
   { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72, minFrameAspect:1.4 },
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
@@ -18421,7 +18819,7 @@ for (const I of Islands.landmarks) {
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
-    if(!basalt){addIslandScrub(b,I);addCapeRockfall(b,I);}
+    if(!basalt){addIslandScrub(b,I);addCapeRockfall(b,I);addKeeperGrasses(b,I);}
     addShoreRocks(b,I,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
     I.scenery=b.build();
   }
@@ -25567,7 +25965,7 @@ function common(P, eye=Cam.pos) {
   }
   setU(P, 'uAurora', Sky.aurora);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P, 'uCloudWind', [Math.sin(Waves.windAng)*W.wind/16,Math.cos(Waves.windAng)*W.wind/16]);
-  setU(P, 'uTime', S.t % 1000); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
+  setU(P, 'uTime', S.t); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
   setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uMoonDisk', Sky.moonDisk); setU(P, 'uZenith', Sky.zen); setU(P, 'uHorizon', Sky.hor); setU(P, 'uHorAnti', Sky.horAnti); setU(P, 'uGlowCol', Sky.glow);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uCirrus', W.cirrus); setU(P, 'uStars', Sky.stars); setU(P,'uStarFrame',Sky.starFrame); setU(P, 'uFogDen', W.fog); setU(P, 'uSkyFog', W.skyFog);
@@ -25692,7 +26090,7 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
-  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t % 1000);
+  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t);
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
 const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
@@ -25864,6 +26262,7 @@ function drawDockedShip(ship, framebuffer, width, height) {
   proj[0] = 2 * height / (width * viewHeight); proj[5] = -2 / viewHeight; proj[10] = -.04; proj[14] = -1; // top scanline first when read back
   const P = PR.boat;
   gl.useProgram(P.p);
+  gl.uniform1i(P.u.uCoastSurface,6);
   setU(P, 'uVP', M4.mul(proj, M4.lookAt(eye, target, [0, 1, 0])));
   setU(P, 'uCamPos', eye); setU(P, 'uCamXZ', [eye[0], eye[2]]);
   setU(P, 'uSunDir', sun); setU(P, 'uSunCol', [1.03, .94, .83]);
@@ -26115,12 +26514,12 @@ const trialBuoys = {
     setU(P,'uApparent',Boat.tw);
     for (let i=0;i<2;i++) {
       const m=this.meshes[i];
-      setU(P,'uT',S.t%1000 + i*.37);
+      setU(P,'uT',S.t + i*.37);
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
       gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
     }
-    setU(P,'uT',S.t%1000); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
+    setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 
@@ -26143,6 +26542,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uSandCay',I.sandCay ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
+    setU(P,'uKeeperCape',I.kind === 'lighthouse' ? 1 : 0);
+    setU(P,'uNeedleCoast',I.kind === 'needles' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
     setU(P,'uWorldCoast',I.glacier?3:I.iceCap?(I.landGroup==='south-ice'?2.25:2):I.grove?1:0);
     setU(P,'uBedrock',I.bedrock || [0,0,0]);
@@ -26199,6 +26600,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
+  gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
@@ -26410,7 +26812,7 @@ function render(omit) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
     const caster=PR.shadow; gl.useProgram(caster.p);
-    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t%1000);
+    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
     drawVessel(caster);
     gl.disable(gl.POLYGON_OFFSET_FILL);
   }
