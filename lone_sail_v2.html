@@ -28050,7 +28050,7 @@ const OffshoreMail = {
   showMap(t) {
     const home=this.nearestPort(), site=MailboatWater.site(t.route);
     const place=t.stage==='search'?{...site,description:'最后一次有人听见邮铃的水面。进区后收帆、鸣号，听她从哪边应你。'}:home;
-    UI.locateOnChart(place); this.mark=place;
+    this.mark=place; UI.locateOnChart(place);
   },
   async act(key,point) {
     if (this.busy) return;
@@ -28065,7 +28065,7 @@ const OffshoreMail = {
         if (!current.lastSeen || !['aboard','ride'].includes(current.stage)) throw Error('还没有留下空艇的船位。');
         const place={...current.lastSeen,kind:'sounding',id:'mail-left-hull',R:8,radius:28,name:'留艇处',
           description:'你上次看见蓝篷空艇的地方。到附近还要看水面，慢速靠舷重新系缆。'};
-        UI.locateOnChart(place); this.mark=place; return;
+        this.mark=place; UI.locateOnChart(place); return;
       }
       if (key==='land') return await this.land(current);
       const next=structuredClone(current), f=this.fix(current);
@@ -28226,6 +28226,9 @@ const Mailwatch = {
         }
       }
       const result=await OffshoreMail.act(key,arg);
+      if (key==='land' && OffshoreMail.book.last?.id===trip.id && !document.querySelector('dialog[open]')) {
+        PortOffice.open('mail'); // Read the reply as the crew steps onto the quay.
+      }
       if (OffshoreMail.live?.id!==trip.id) return;
       if (key==='sound' && Number.isFinite(result?.bearing)) {
         const b=result.bearing, travel=.51+Math.min(f.range,650)/343;

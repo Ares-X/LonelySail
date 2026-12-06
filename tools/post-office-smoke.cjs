@@ -44,10 +44,10 @@ async function shoot(page,file) {
       try {await OffshoreMail.act('land');return false;} catch {return true;}
     });
     assert.ok(stale,'former helm cannot deliver a log taken over by the second tab');
-    await post(second);
     const before=await second.evaluate(()=>Ledger.state.coins);
-    await second.locator('[data-mail-office=land]').click();
-    await second.locator('[data-relay=start-sound]').waitFor();
+    await second.locator('[data-mail-action=land]').click();
+    await second.locator('#port-office[open] [data-relay=start-sound]').waitFor();
+    assert.match(await second.locator('.mail-receipt').innerText(),/修好的艇/);
     assert.equal(await second.evaluate(()=>Ledger.state.coins),before+120);
     await shoot(second,'修复邮路后的第一班');
     await second.reload(); await second.evaluate(()=>Ledger.ready.then(()=>true)); await post(second);
