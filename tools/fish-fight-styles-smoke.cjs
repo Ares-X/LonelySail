@@ -42,6 +42,7 @@ async function trial(page,id,play) {
     const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,slackFrames=0,readAt=null,openedSpool=false;
     const max=play==='deep'?2:32;
     for(let n=0;n<max/dt && f.phase==='fight';n++) {
+      if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       const cue=f.fightCue();
       if(cue) cues.add(cue.kind);
       if((cue?.kind==='cover' || cue?.kind==='leap') && readAt===null) readAt=elapsed;
@@ -95,6 +96,7 @@ async function trophyFight(page,id) {
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
     let firstBreach=null,entry=null,alive=0,wasAirborne=false;
     for(let i=0;i<30*85 && f.phase==='fight';i++) {
+      if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       if(f.held && f.tension>.71) key(false);
       else if(!f.held && f.tension<.46) key(true);
       const lastLine=f.lineOut, azimuth=f.angle, x=Boat.x,z=Boat.z;

@@ -94,6 +94,7 @@ async function fight(page, seconds, mode) {
     for (let i=0; i<seconds*30 && Fishing.phase==='fight'; i++) {
       if (mode==='hold' && !Fishing.held) key(true);
       if (mode==='play') {
+        if (Fishing.canLand && !Number.isFinite(Fishing.rail.netAge)) document.getElementById('fish-land').click();
         if (Fishing.held && Fishing.tension>.72) key(false);
         else if (!Fishing.held && Fishing.tension<.46) key(true);
       }
@@ -250,4 +251,5 @@ async function checkPump(browser) {
     return {plain,paced,level,high};
   } finally {await page.close(); await touch.close();}
 }
-main().catch(error => { console.error(error); process.exitCode=1; });
+if (require.main===module) main().catch(error => { console.error(error); process.exitCode=1; });
+module.exports={rig};

@@ -93,7 +93,8 @@ async function land(page) {
   assert.equal(await phase(page), 'fight');
   let reeling = false;
   for (let i = 0; i < 360 && await phase(page) === 'fight'; i++) {
-    const tension = await page.evaluate(() => Fishing.tension);
+    const {tension, canLand} = await page.evaluate(() => ({tension:Fishing.tension, canLand:Fishing.canLand && !Number.isFinite(Fishing.rail.netAge)}));
+    if (canLand) await page.keyboard.press('n');
     if (!reeling && tension < .46) { await page.keyboard.down('Space'); reeling = true; }
     if (reeling && tension > .72) { await page.keyboard.up('Space'); reeling = false; }
     await advance(page, .25, 'fight');
