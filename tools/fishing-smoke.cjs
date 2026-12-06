@@ -127,14 +127,10 @@ async function checkLurePresentations(page) {
   const favorites={swim:'rainbow-runner',pause:'redtail-scad',twitch:'flying-fish'};
   for (const [style,favorite] of Object.entries(favorites)) {
     await page.locator('#fish-action').click(); assert.equal(await advance(page,4,'cast'),'retrieve');
+    // Delay the first encounter until the player has established each presentation.
+    await page.evaluate(()=>{Fishing.threshold=50;});
     await page.keyboard.down('Space'); await advance(page,.8,'retrieve');
-    if (style==='swim') {
-      const cue=await page.evaluate(() => {
-        for (let i=0;i<450 && Fishing.phase==='retrieve' && Fishing.interest/Fishing.threshold<.66;i++) GAME.step(1/30);
-        FishingHUD.update(0); return byId('fish-message').textContent;
-      });
-      assert.match(cue,/有鱼跟/,'正常匀收时能读到跟饵信号');
-    } else {
+    if (style!=='swim') {
       await page.keyboard.up('Space'); await advance(page,.3,'retrieve');
       if (style==='twitch') { await page.keyboard.down('Space'); await advance(page,.2,'retrieve'); }
     }
@@ -145,17 +141,20 @@ async function checkLurePresentations(page) {
         if (action) ratios[f.id]=actual/original.call(this,f,ground,c,school,near,edge);
         return actual;
       };
-      // Bring the next fish to the moving lure on this tick. It must finish its own take.
+      // Start the encounter on this cast. The same fish must physically intercept the lure.
       try { Fishing.threshold=Fishing.interest+.0001; GAME.step(1/30); } finally { Fishing.biteWeight=original; }
       const sailfish=Fishing.species.find(f=>f.id==='sailfish');
       const weight=(ground,period,weather,bait)=>original.call({baitId:bait},sailfish,ground,{period,weather},null,0,0,motion);
       const windows=[weight('flying-fish','day','wind','feather'),weight('coast','day','wind','feather'),
         weight('flying-fish','night','wind','feather'),weight('flying-fish','day','clear','feather'),weight('flying-fish','day','wind','spoon')];
+      const follow=Fishing.pursuit, silent=!Fishing.takeCue();
+      for(let i=0;i<180 && !Fishing.takeCue() && Fishing.phase==='retrieve';i++) GAME.step(1/30);
       const touch=Fishing.takeCue();
       for(let i=0;i<100 && Fishing.phase==='retrieve';i++) GAME.step(1/30);
-      return {motion,ratios,windows,touch,phase:Fishing.phase};
+      return {motion,ratios,windows,silent,same:follow?.take.species===Fishing.catchFish?.species,touch,phase:Fishing.phase};
     });
-    assert.equal(result.motion,style); assert.equal(result.touch?.ready,false); assert.equal(result.phase,'bite');
+    assert.equal(result.motion,style); assert.ok(result.silent && result.same,'同一尾鱼从跟饵游至真实接触');
+    assert.equal(result.touch?.ready,false); assert.equal(result.phase,'bite');
     for (const id of Object.values(favorites)) {
       assert.ok(id===favorite ? result.ratios[id]>1 : result.ratios[id]===1,style+' · '+id);
     }
@@ -222,8 +221,10 @@ async function checkTouchStrike(page) {
   await page.locator('#fish-kit').tap(); await page.locator('#fish-method-lure').tap();
   await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').tap();
   const action=page.locator('#fish-action'), cdp=await page.context().newCDPSession(page);
+  await action.tap(); assert.equal(await advance(page,4,'cast'),'retrieve');
+  await page.locator('#fish-speed').tap();
+  await page.locator('#fish-speed').tap(); // Slow retrieve leaves room for another chase.
   for (const ending of ['touchCancel','touchEnd']) {
-    await action.tap(); assert.equal(await advance(page,4,'cast'),'retrieve');
     const r=await action.boundingBox();
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
     assert.equal(await advance(page,25,'retrieve'),'bite');
@@ -232,8 +233,8 @@ async function checkTouchStrike(page) {
     assert.equal(await phase(page),ending==='touchEnd'?'fight':'bite','只有主动松指才扬竿');
     if (ending==='touchCancel') {
       assert.equal(await page.locator('#fish-verb').innerText(),'扬竿刺鱼');
-      assert.equal(await advance(page,3,'bite'),'lost');
-      await action.tap();
+      assert.equal(await advance(page,3,'bite'),'retrieve');
+      assert.equal(await page.evaluate(()=>Fishing.catchFish),null,'鱼吐饵后继续这一竿');
     }
   }
 }
@@ -346,7 +347,7 @@ async function main() {
     assert.ok(await mobile.evaluate(()=>!Fishing.held && Fishing.sideTarget===0),'同侧再点一次收回竿身');
     await checkTouchStrike(mobile); await checkFrame(mobile);
     assert.deepEqual(errors, []);
-    console.log('浮钓与路亚均已上鱼，错过鱼口会脱钩，重新打开后保留渔获。收竿掌舵和手机触控抛竿、扬竿通过。');
+    console.log('浮钓与路亚均已上鱼，浮钓错过咬口会空钩，路亚吐饵后仍可继续收线，重开游戏保留鱼获。收竿掌舵和手机触控抛竿、扬竿通过。');
   } finally { await browser.close(); }
 }
 
