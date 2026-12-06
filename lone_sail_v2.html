@@ -5181,12 +5181,13 @@ vec3 gaffSurface(vec2 uv){
   belly+=.135*gathered*(1.-freePart)*folds*(.15+.85*chord);
   return vec3(belly,mix(foot,head,height)-vec2(.125*slack,0.));
 }
-out vec3 vW,vN,vC; flat out float vM; out float vWash; out vec2 vUV;
-uniform vec3 uPortWash,uStarWash; uniform float uWashStation;
+out vec3 vW,vN,vC; flat out float vM; out vec2 vWash; out vec2 vUV;
+// Five longitudinal stations, packed as (damp wood, draining film) for each side.
+uniform vec4 uHullWash[5]; uniform float uWashStation;
 void main(){
   vec3 p=aPos; vec3 n=aNor;
   vUV=aMat==${coastMaterial.pineNeedles} || aMat==${coastMaterial.mangroveLeaves} ? aCol.xy : aPos.xz;
-  vWash=-1.;
+  vWash=vec2(-1.);
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
   if(aMat==${pearlFinish.carved}. || aMat==${pearlFinish.bronze}. || aMat==${pearlFinish.shingle}.) {
     // Oblique stock coordinates stay continuous across the cheeks of a carving,
@@ -5197,7 +5198,7 @@ void main(){
     vec3 lamp=vec3(${pearlSideLamp.join(',')});
     lamp.x*=aPos.x<0.?-1.:1.;
     vec3 toLamp=lamp-aPos; float r2=dot(toLamp,toLamp);
-    vWash=(.24+.76*abs(dot(aNor,toLamp)*inversesqrt(max(.001,r2))))/(1.+2.5*r2);
+    vWash.x=(.24+.76*abs(dot(aNor,toLamp)*inversesqrt(max(.001,r2))))/(1.+2.5*r2);
   }
   if(aMat==${vesselMaterial.oilskin}. || aMat==${vesselMaterial.skin}.){
     // Woven oilskin. The articulated sleeve carries its own rest coordinates.
@@ -5211,9 +5212,10 @@ void main(){
       vUV=vec2(aPos.z,aPos.y-.18*pow(max(0.,along),2.)-.045*pow(min(0.,along),2.));
     } else vUV=tarredEnd || aMat==${vesselMaterial.transom}. || abs(aNor.z)>.88 ? aPos.xy : vec2(aPos.z,abs(aNor.y)>.72?aPos.x:aPos.y);
     if(tarredSide || tarredEnd || aMat==${vesselMaterial.planking}. || aMat==${vesselMaterial.transom}.){
-      vec3 line=mix(uStarWash,uPortWash,smoothstep(-.39,.39,aPos.x));
-      float station=aPos.z*uWashStation;
-      vWash=mix(line.y,station>0.?line.x:line.z,min(abs(station),1.))-aPos.y;
+      float station=clamp(2.+2.*aPos.z*uWashStation,0.,4.);
+      int i=min(int(station),3);
+      vec4 levels=mix(uHullWash[i],uHullWash[i+1],station-float(i));
+      vWash=mix(levels.zw,levels.xy,smoothstep(-.39,.39,aPos.x))-aPos.y;
     }
   }
   bool canvas=aMat>.5 && aMat<1.5;
@@ -5442,9 +5444,9 @@ vec3 flashIrradiance(vec3 n,vec3 strike){
   return vec3(.54,.66,.86)*(.10+.68*max(dot(n,strike),0.)+.10*max(n.y,0.));
 }`;
 const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT + `
-in vec3 vW,vN,vC; flat in float vM; in float vWash; in vec2 vUV;
+in vec3 vW,vN,vC; flat in float vM; in vec2 vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
-uniform vec4 uBolt,uSecondLamp;
+uniform vec4 uBolt,uSecondLamp; uniform vec3 uWaterCol;
 uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres,uReef,uSailSize;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
@@ -5457,13 +5459,39 @@ float patchEdge(vec2 uv,vec2 centre,vec2 halfSize,float skew){
 }
 // The reflection field is rendered by the game's sky. Below the horizon a
 // glossy board faces water, so a downward ray should not return bright sky.
-vec3 wetTimberLight(vec3 N,vec3 V,float film){
+vec3 wetTimberLight(vec3 N,vec3 V,float film,bool hull){
   vec3 ray=reflect(-V,N);
-  vec2 uv=vec2(atan(ray.x,ray.z)/6.2831853+.5,asin(clamp(ray.y,0.,1.))/1.5707963);
-  vec3 sky=skyRadianceAt(uv,mix(4.4,2.1,film));
+  vec3 sky=skyRadianceAt(skyProbeUV(ray),mix(4.4,2.1,film));
+  if(hull){
+    // At the wet flank a downward ray sees the local sea and a grazing
+    // ray sees reflected horizon light. Its colour follows the weather.
+    float horizon=smoothstep(-.86,-.06,ray.y);
+    vec3 water=mix(uWaterCol*(uAmbTop+.22*uSunCol*max(0.,uSunDir.y)),sky,.08+.30*horizon);
+    vec3 reflected=mix(water,sky,smoothstep(-.38,.24,ray.y));
+    float fresnel=.052+.58*pow(clamp(1.-dot(V,N),0.,1.),2.55);
+    return reflected*fresnel*film;
+  }
   vec3 env=mix(uAmbBot*.35,sky,smoothstep(-.29,.11,ray.y));
   float fresnel=.022+.34*pow(1.-max(dot(V,N),0.),4.);
   return env*fresnel*film;
+}
+// Water sheets break into vertical rivulets as they drain; the wood beneath
+// stays saturated. Distances are in hull metres, stable under world rebasing.
+vec3 hullMoisture(vec2 uv,float grain){
+  float path=stoneNoise(uv*vec2(5.6,.83));
+  vec2 drain=uv*vec2(20.,3.4)+vec2(1.8*path+.74*grain,.49*grain);
+  float aa=max(fwidth(drain.x),fwidth(drain.y));
+  float thread=smoothstep(.45,.72,stoneNoise(drain))*(1.-smoothstep(.27,.78,aa));
+  float reach=.12*(path-.5)+.065*(grain-.5);
+  float damp=smoothstep(-.13,.095,vWash.x+reach);
+  float film=smoothstep(-.105,.155,vWash.y+.56*reach-.034+.071*thread);
+  float trails=smoothstep(-.070,.22,vWash.y+reach+.095)*thread;
+  film=max(film*(.82+.14*path),.39*trails)*damp;
+  // Rain replenishes exposed side planks; gravity leaves narrow runs
+  // between softer patches as the rain eases.
+  damp=max(damp,uWet*(.77+.23*path));
+  film=max(film,uWet*(.35+.36*uWet+.20*thread+.09*path));
+  return vec3(damp,film,.00055*thread*film);
 }
 vec3 lampRadiance(vec3 delta,float power,vec3 N,vec3 V,vec3 alb,float gloss,float specK){
   float d2=dot(delta,delta);
@@ -5484,7 +5512,7 @@ void main(){
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
   float vaultShade=0.; vec2 vaultLight=vec2(1.);
-  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0., timberFilm=0.; vec3 emit=vec3(0.);
+  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0., timberFilm=0., hullFilm=0.; vec3 emit=vec3(0.);
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
     // together. The pattern is measured across the expanded fan, before reefing.
@@ -5718,9 +5746,9 @@ void main(){
     // Vertical runs drain through the porous wood. Only the fresh film
     // travels with a passing crest. Dried salt holds to its old dry line.
     float run=stoneNoise(uv*vec2(8.1,.69)+.55*sweep);
-    float shore=vWash+.24*(run-.5)+.09*(pores-.5);
-    float wash=smoothstep(-.17,.085,shore);
-    float film=max(wash,uWet*(.32+.53*run))*(.61+.36*(1.-exposed));
+    vec3 moisture=hullMoisture(uv,rings);
+    float wash=moisture.x;
+    float film=moisture.y*(.84+.16*(1.-exposed));
     float salt=(1.-smoothstep(.075,.42,abs(uv.y-.21+.21*sweep)))*smoothstep(.48,.69,run)*exposed;
     alb=mix(alb,vec3(.206,.200,.166),salt*.46*(1.-wash));
     // The shooting hull has a rough, pale boot-top. Shells sit in patches
@@ -5737,14 +5765,14 @@ void main(){
     float shell=(1.-smoothstep(.05,.24,shellDist))*.8-smoothstep(.0,.08,.10-shellDist)*.6;
     vec3 chalk=mix(vec3(.090,.090,.058),vec3(.30,.285,.218),.39+.33*pores+shell*fine*.30);
     alb=mix(alb,chalk,.87*colony);
-    alb*=1.-film*.47;
-    float relief=.0047*rings+.0021*pores*fibres-.0026*split*fibres+.006*shell*fine*colony;
+    alb*=mix(vec3(1.),vec3(.49,.53,.57),max(wash,.69*film));
+    float relief=.0047*rings+.0021*pores*fibres-.0026*split*fibres+.006*shell*fine*colony+moisture.z;
     vec3 dx=dFdx(vW), dy=dFdy(vW), tx=cross(dy,N), ty=cross(N,dx);
     float det=dot(dx,tx);
     N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)*(1.-.46*film)/max(abs(det),.00001));
-    gloss=mix(12.,71.,film);
-    specK=mix(.014,.078,film);
-    emit=wetTimberLight(N,V,film);
+    gloss=mix(12.,77.,film);
+    specK=mix(.014,.52,film);
+    hullFilm=film;
   } else if(vM==${pearlCordMaterial}.){
     // Three hemp strands turn around a standing line. At sailing distance
     // their ridges merge into the diffuse colour of the tarred fibres.
@@ -5787,7 +5815,7 @@ void main(){
     float film=uWet*smoothstep(.23,.78,.5*sweep+.27*(1.-stock)+.23*grain);
     alb*=1.-.38*film;
     gloss=mix(7.,62.,film); specK=mix(.012,.084,film);
-    emit=wetTimberLight(N,V,film);
+    emit=wetTimberLight(N,V,film,false);
   } else if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.){
     float bend=stoneNoise(vUV*vec2(.94,3.1)), pores=stoneNoise(vUV*vec2(4.1,70.)+2.6*bend);
     vec2 cut=vUV*vec2(.74,3.9), cell=floor(cut);
@@ -5798,7 +5826,9 @@ void main(){
     float fibres=1.-smoothstep(.18,.61,fwidth(vUV.y)*62.);
     float lines=sin(6.283*(vUV.y*59.+grain*.9+bend*.7));
     float salt=stoneNoise(vUV*vec2(2.6,8.5)+1.2*grain);
-    float wet=smoothstep(-.085,.07,vWash+.095*(salt-.5)+.035*(pores-.5));
+    bool shell=vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.;
+    vec3 moisture=shell?hullMoisture(vUV,grain):vec3(0.);
+    float wet=moisture.x;
     float bleached=smoothstep(.40,.75,.72*salt+.28*grain)*(1.-wet);
     // Caulking and pitch-soaked strakes keep their dark core even when salt
     // has silvered the exposed oak immediately beside them.
@@ -5808,9 +5838,9 @@ void main(){
     float sweep=vUV.y*19.+1.15*bend+.59*grain+1.7*knot;
     float resolved=1.-smoothstep(.19,.51,fwidth(sweep));
     float latewood=smoothstep(.44,.95,cos(6.283*sweep))*resolved;
-    alb*=(.67+.44*grain+.19*pores+.048*lines*fibres-.25*knot-.16*latewood)*(1.-.45*wet);
+    alb*=(.67+.44*grain+.19*pores+.048*lines*fibres-.25*knot-.16*latewood)*mix(vec3(1.),vec3(.40,.46,.52),wet);
     relief=(.00078*latewood+.0015*grain+.00041*pores)*resolved;
-    if(vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.){
+    if(shell){
       // The drawknife leaves overlapping shallow scoops. Salt first picks
       // out their exposed lips, while deeper runnels darken under a wash.
       vec2 tool=vec2(vUV.x*3.8+.56*bend,vUV.y*14.+1.6*bend+.6*grain);
@@ -5821,9 +5851,13 @@ void main(){
       alb=mix(alb,vec3(.235,.178,.126)*(.71+.40*grain),.40*wear);
       relief+=reach*(.0014*lip-.0037*hollow);
     }
-    timberFilm=max(.62*wet,uWet*(.20+.48*pores+.14*grain));
-    gloss=mix(10.,67.,wet);
-    specK=mix(.039,.27,wet);
+    timberFilm=uWet*(.20+.48*pores+.14*grain);
+    if(shell){
+      hullFilm=moisture.y; timberFilm=0.;
+      relief=relief*(1.-.54*hullFilm)+moisture.z;
+    }
+    gloss=mix(10.,72.,hullFilm);
+    specK=mix(.039,.48,hullFilm);
   } else if(vM==${vesselMaterial.reedMat}.){
     // Two-over, two-under split bamboo. The reed lifts over its neighbour,
     // with finer longitudinal grain across each broad polished face.
@@ -5869,7 +5903,7 @@ void main(){
     float det=dot(dx,tx);
     N=normalize(N-sign(det)*(dFdx(cut)*tx+dFdy(cut)*ty)/max(.00001,abs(det)));
     gloss=mix(15.,9.,bare); specK=mix(.018,.008,bare);
-    emit+=alb*uLanternCol*uLanternOn*vWash*1.45;
+    emit+=alb*uLanternCol*uLanternOn*vWash.x*1.45;
   } else if(vM==${pearlFinish.bronze}.){
     float oxide=stoneNoise(vUV*9.2);
     float pit=stoneNoise(vUV*37.+oxide);
@@ -5880,7 +5914,7 @@ void main(){
     float tarnish=stoneNoise(vUV*vec2(4.7,8.1)), fleck=stoneNoise(vUV*59.);
     alb=vC*mix(vec3(.59,.68,.65),vec3(1.20,1.13,.94),tarnish)*(.88+.22*fleck);
     gloss=25.+18.*tarnish; specK=.023+.037*tarnish;
-    emit+=alb*uLanternCol*uLanternOn*vWash;
+    emit+=alb*uLanternCol*uLanternOn*vWash.x;
   } else if(vM==${vesselMaterial.parcelGlass}.) {
     // Refraction and reflection use the same sky and horizon as the sea.
     vec3 ray=reflect(-V,N), through=refract(-V,N,1./1.52);
@@ -6027,7 +6061,8 @@ void main(){
   }
   // wetness
   float surfaceWet=vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.skin}. ? .13*uWet : uWet;
-  if(vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}. || vM==${pearlDeckMaterial}.) surfaceWet=0.;
+  if(vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.tarredPlank}. ||
+     vM==${vesselMaterial.tarredTransom}. || vM==${pearlDeckMaterial}.) surfaceWet=0.;
   if(vM==${vesselMaterial.forgedIron}.) surfaceWet*=.27;
   if(vM==${pearlMastMaterial}. || vM==${pearlCordMaterial}.) surfaceWet*=.19;
   if(vM==${pearlFinish.carved}. || vM==${pearlFinish.bronze}. || vM==${pearlFinish.shingle}. ||
@@ -6039,7 +6074,8 @@ void main(){
   specK+=surfaceWet*(cloth?.017:.25); alb*=1.-surfaceWet*(cloth?.34:.25);
   vec3 L=uSunDir;
   float ndl=max(dot(N,L),0.);
-  if(timberFilm>.005) emit+=wetTimberLight(N,V,timberFilm);
+  float waterFilm=max(hullFilm,timberFilm);
+  if(waterFilm>.005) emit+=wetTimberLight(N,V,waterFilm,hullFilm>0.);
   vec3 hemi=diffuseSky(N,L,uAmbBot,uAmbTop);
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
   vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
@@ -12799,7 +12835,7 @@ const Boat = {
   get sailLoads() { return this.airRig?.loads; },
   heel: 0, trimErr: 0, ideal: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
   massKg: 0,
-  hullSea: new Float32Array(6), portWash: new Float32Array(3), starWash: new Float32Array(3),
+  hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
   waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
   waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
   entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
@@ -13002,19 +13038,30 @@ const Boat = {
         this.bowArmed = false; this.slamCD = .40;
       }
     }
-    this.wet = clamp(this.wet + W.rain * .8 * dt + slamI * .16 - dt * .03, 0, 1);
+    this.wet = clamp(this.wet + W.rain * .8 * dt - dt * .03, 0, 1);
     this.model = M4.trs([this.x, this.y, this.z], this.heading, this.pitch, this.roll);
     this.inv = M4.inv(this.model);
-    // Record the last reach of the wash in board coordinates. A board darkens
-    // on contact, then dries after the water retreats, including after a rebase.
-    for(let i=0;i<3;i++){
-      const section=sections[i], port=this.hullSea[2*i], star=this.hullSea[2*i+1];
-      const mid=(port+star)*.5-this.y-this.model[9]*section.z;
-      const across=(port-star)*.5*(section.edge/section.support)-this.model[1]*section.edge;
-      for(let j=0;j<2;j++){
-        const marks=j?this.starWash:this.portWash;
-        const water=clamp((mid+(j?-across:across))/Math.max(.28,this.model[5]),-ship.depth,ship.depth);
-        marks[i]=sameHull?Math.max(water,marks[i]-.091*ship.depth*dt):water;
+    // The buoyancy probes already have water height and vertical velocity.
+    // Keep the highest soaked fibres longer than the free film draining below.
+    for(const row of sections.hydro.rows){
+      if(row.section<0) continue;
+      const section=sections[row.section];
+      const mid=(row.port+row.star)*.5-this.y-this.model[9]*row.z;
+      const across=(row.port-row.star)*.5*section.edge/row.support-this.model[1]*section.edge;
+      const station=Math.round(2+2*row.z/sections[0].z);
+      const bowWeight=Math.max(0,row.z/sections[0].z), rail=fleetDeck(ship,row.z)+.08;
+      for(let side=0;side<2;side++){
+        const sign=side?-1:1, index=4*station+2*side;
+        const water=(mid+sign*across)/Math.max(.28,this.model[5]);
+        // A rising crest and the head of water at a moving bow throw wash
+        // above the still waterline. An airborne hull receives no spray.
+        const closing=(side?row.starV:row.portV)-this.vy+this.pv*row.z-sign*this.rv*section.edge;
+        const head=(.62*Math.max(0,closing)**2+.32*bowWeight*Math.max(0,this.u)**2)/(2*gravity);
+        const splash=this.waterborne?smooth(-section.draft,0,water)*Math.min(.62*ship.depth,head):0;
+        const level=clamp(water+splash,-ship.depth,rail);
+        const wash=this.hullWash;
+        wash[index]=sameHull?Math.max(level,wash[index]-dt*(.008+.0012*W.wind)):level;
+        wash[index+1]=sameHull?Math.max(level,wash[index+1]-dt*(.058+.016*ship.depth)):level;
       }
     }
     return slamI;
@@ -21307,14 +21354,14 @@ function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0,
 function boatCommon(P, W, lanternPos) {
   setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBolt',Storm.bolt);
   setU(P,'uSecondLamp',[0,0,0,0]);
-  setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
+  setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
   setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t % 1000);
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
-const dryWash=[-8,-8,-8], plainCanvas=[0,0];
+const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
 // Freight is loaded into the hull model's local frame. One immutable mesh per
 // parcel serves the water reflection, the sun shadow and the player's boat.
 const freightMeshes=new Map();
@@ -21400,7 +21447,7 @@ function deckParcel(kind) {
 }
 
 function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
-  setU(P,'uPortWash',state.portWash || dryWash); setU(P,'uStarWash',state.starWash || dryWash);
+  setU(P,'uHullWash',state.hullWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent;
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
