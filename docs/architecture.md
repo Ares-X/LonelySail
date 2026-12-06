@@ -40,3 +40,9 @@
 每步合并前，在本地跑完整 `npm test`（基线含 57 项），并从普通入口复验。离线验收用浏览器打开 `file://` 文件；线上验收从 `/LonelySail/` 和 `/LonelySail/?scene=13` 进入，检查操舵、声音解锁和刷新后的存档。使用同一个浏览器配置从线上迁到离线或反向迁移时，通过手册的备份文件转移进度。真实存档、截图、录像保留在 Git 之外。
 
 每个拆分 PR 都保留可以立即玩的完整产物。出现回归时，撤回该 PR，重新运行原来失败的场景；涉及 Pages 时重新发布上一份通过验证的 HTML。涉及存档结构的升级另行设计迁移，避免代码回退后旧版读不出玩家的账本。
+
+## 海水与云光的实现参考
+
+- 岩岸浅水从 `uShoreSurvey` 读取船只测深所用的海床剖面。波面法线决定视线在水底的落点，阳光入水和海床反光返回水面的两段路径分别计算颜色衰减。[Tideline 的水下折射](https://github.com/ProfRino/tideline/blob/7999581dcd61e158e8277d9b54592b45c790e2b3/src/tideline.js#L713-L729)
+- 破浪会在退下去的水面留下残沫。海面顶点着色器用现有波速重建同一水团在两个较早时刻的挤压程度，片元着色器用它调整泡沫覆盖。[SeedOcean 的泡沫补充与消散](https://github.com/reed-soul/SeedOcean/blob/115e0ba0d79c46fcb1a0fe27df2046651aa2c103/src/core/fft/maps.js#L63-L86)
+- 层云和积云共用随透光率变化的间接散射近似。天空和海面倒影复用同一组云光函数，太阳移动时两者的受光方向一致。[Takram 的云内多次散射](https://github.com/takram-design-engineering/three-geospatial/blob/b012ad06d858fc035d88aacfd73f092f93c994e4/packages/clouds/src/shaders/clouds.frag#L397-L415)
