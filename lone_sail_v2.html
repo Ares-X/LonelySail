@@ -1261,7 +1261,7 @@ SOFTWARE. -->
   <p>从「起航场景」选「灯岬 · 礁坡船钓」，停在灯塔外试探礁坡。备竿时按 <kbd>P</kbd> 或点「探底」放测铅，无需挂饵。等铅触底，可读出水深和底质。测过的近处落点能在钓具里选回。选「沉底钓」，挂南极虾或蛤肉，观察竿尖的红白标节。15 克轻铅顺流寻找鱼口，45 克适合一般海况，流急可试 90 克守底。竿尖轻点或回弹时再等一下，持续下压时扬竿。若余线已尽仍未触底，收回钓组，把船驶向浅坡。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-post"/></svg>外海邮班</summary><p>到港务的「邮栈」听报。搜索区标的是最后听见铃声的水面。横着驶开一段再鸣号，听两次回铃，在纸上圈出两道听向相交的地方。蓝篷在舷边时收帆，慢下来再接人。</p>
-  <p>带艇返港，长索应付涌浪，短索好在泊区转向。点「望邮艇」能回看缆尾，再点一次回到原视角。复航后在两个折返点间找红角邮帆，同向靠上、调到相近船速，就能互递邮袋。</p></details>
+  <p>带艇返港，长索应付涌浪，进港前可以收短。看索上的米数，绳绷紧时等浪过去再收。点「望邮艇」能回看缆尾，再点一次回到原视角。复航后在两个折返点间找红角邮帆，同向靠上、调到相近船速，就能互递邮袋。</p></details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</summary><p>打开右上角「航具」里的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。点开「帆装」可升降帆、切换调帆方式，手动时可长按收索、松索。随时按住「卸风」就能暂时减少帆力。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</summary><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
@@ -20125,8 +20125,9 @@ const PassagePilot = {
     if(Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // Wear through the lee to keep flow over the rudder while changing tacks.
-    if(current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    // An unladen hull can wear through the lee. With a tow the long turn can
+    // stall broadside as the sail and rudder balance; take the shorter turn.
+    if(OffshoreMail.live?.stage!=='tow' && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=Math.min(this.sail,.95-.56*smooth(7,17,Boat.aws));
@@ -20841,6 +20842,8 @@ const UI = {
   locateOnChart(place) {
     this.togglePanel('chart', byId('port-office').open);
     Chart.select(place);
+    const route=Chart.pilotage();
+    Chart.updateRoute(route); PassagePilot.sync(route);
   },
   togglePanel(id, fromOffice=false) {
     const panel = byId(id);
@@ -26647,12 +26650,19 @@ const MailboatWater = (() => {
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading), stern=Boat.ship.length*.43;
     const tx=Weather.absX()-fx*stern, tz=Weather.absZ()-fz*stern;
     const dx=Globe.dx(tx-h.x)-bowZ*Math.sin(h.heading), dz=tz-h.z-bowZ*Math.cos(h.heading);
-    const span=Math.max(.01,Math.hypot(dx,dz)), nx=dx/span, nz=dz/span, long=line==='long';
-    const stretch=Math.max(0,span-ropeLength(line));
+    const span=Math.max(.01,Math.hypot(dx,dz)), nx=dx/span, nz=dz/span;
+    // Pay out freely. Haul hand over hand, pausing when a crest loads the line.
+    // Old logs have the requested length only, and start at that length.
+    const requested=ropeLength(line);
+    h.lineOut ??= requested;
+    const haul=.75*(1-smooth(.55,.95,h.strain));
+    h.lineOut+=clamp(requested-h.lineOut,-haul*dt,2.4*dt);
+    const paidFraction=(h.lineOut-ropeLength('short'))/(ropeLength('long')-ropeLength('short'));
+    const stretch=Math.max(0,span-h.lineOut);
     const speed=Math.hypot(h.vx,h.vz), windBeam=Math.abs(Math.sin(h.heading-wind));
     const fore=nx*fx+nz*fz, lateral=nx*fz-nz*fx;
     const separating=Boat.u*fore+Boat.v*lateral-Boat.yawRate*stern*lateral-h.vx*nx-h.vz*nz;
-    const pull=clamp(stretch*(long?.62:.93)+clamp(stretch,0,1)*separating*.86,0,6);
+    const pull=clamp(stretch*lerp(.93,.62,paidFraction)+clamp(stretch,0,1)*separating*.86,0,6);
     const drag=.18+.064*speed;
     h.vx+=(nx*pull-h.vx*drag)*dt; h.vz+=(nz*pull-h.vz*drag)*dt;
     // The pull on the stern cleat also checks the towing boat and turns her
@@ -26669,9 +26679,9 @@ const MailboatWater = (() => {
     if (radius<1 && radius>.001) {nextX+=ox*(1/radius-1); nextZ+=oz*(1/radius-1);}
     const aground=Islands.chartDepth(nextX,nextZ)>-.95;
     if (aground) {h.vx=0; h.vz=0;} else {h.x=nextX;h.z=nextZ;}
-    const snatch=(long?.45:1)*Math.min(1.8,Waves.Hs)*windBeam*smooth(.7,3.6,speed);
-    const sharpTurn=Math.abs(Boat.yawRate)*Math.abs(Boat.u)*(long?.19:.68);
-    const load=(pull/(long?3.15:2.65)+snatch*.57+sharpTurn)*smooth(0,.48,stretch);
+    const snatch=lerp(1,.45,paidFraction)*Math.min(1.8,Waves.Hs)*windBeam*smooth(.7,3.6,speed);
+    const sharpTurn=Math.abs(Boat.yawRate)*Math.abs(Boat.u)*lerp(.68,.19,paidFraction);
+    const load=(pull/lerp(2.65,3.15,paidFraction)+snatch*.57+sharpTurn)*smooth(0,.48,stretch);
     h.strain+=(load-h.strain)*-Math.expm1(-dt/(snubber?1.55:.72));
     h.overload=clamp(h.overload+dt*(h.strain>1?Math.min(1.7,.58+2*(h.strain-1)):-1.3),0,5);
     return {strain:h.strain,parted:h.overload>=(snubber?3.65:2.9)};
@@ -26820,14 +26830,14 @@ const MailboatWater = (() => {
       const sternZ=-Boat.ship.length*.43, a=M4.xform(Boat.model,[0,fleetDeck(Boat.ship,sternZ),sternZ]);
       const b=M4.xform(model,[0,.80,bowZ]);
       const gap=Math.hypot(a[0]-b[0],a[2]-b[2]);
-      drawLine(P,a,b,.10+.13*Math.max(0,ropeLength(t.line)-gap));
+      drawLine(P,a,b,.10+.13*Math.max(0,(h.lineOut ?? ropeLength(t.line))-gap));
     }
     return {vessel:true,p,colour:amber,intensity};
   }
   function drawPacket(P,vp,eye,hull) {
     return draw(P,vp,eye,{hull,stage:'packet'});
   }
-  return {site:id=>sites[id],spawn,step,draw,drawPacket};
+  return {site:id=>sites[id],ropeLength,spawn,step,draw,drawPacket};
 })();
 
 const ShoreSalvage = {
@@ -28002,7 +28012,7 @@ const OffshoreMail = {
           next.stage='aboard'; next.guess=null; reply=this.stories[next.route].boarded; break;
         case 'tow':
           if (!f.canTow) throw Error('回到空艇一侧，放慢船速再挂缆。');
-          next.stage='tow'; next.line='long'; reply='长缆系好。徐徐吃风，留意艇首和缆绳。'; break;
+          next.stage='tow'; next.line='long'; next.hull.lineOut=MailboatWater.ropeLength(next.line); reply='长缆系好。徐徐吃风，留意艇首和缆绳。'; break;
         case 'line':
           if (next.stage!=='tow') throw Error('先挂上拖缆。');
           next.line=next.line==='long'?'short':'long'; break;
@@ -28218,7 +28228,9 @@ const Mailwatch = {
       labels.sound=this.echoTimer?'听回铃…':'鸣号听铃';
     } else if (stage==='tow') {
       const tight=f.strain>.77, line=t.line==='short'?'短索':'长索';
-      title='拖带中 · '+line;
+      const left=t.hull.lineOut ?? MailboatWater.ropeLength(t.line);
+      const handling=Math.abs(left-MailboatWater.ropeLength(t.line))>.15;
+      title=handling?(t.line==='short'?'正在收索':'正在放索')+' · '+Math.round(left)+' 米':'拖带中 · '+line;
       words=f.canLand?'两条船都进了'+f.homeName+'泊区，可以把缆递给岸上的人了。':
         f.atPort?'你已进港，蓝篷艇还在泊区外。往里再带一点，或收短索等她跟上。':
         tight?'拖索猛地绷紧。收一点帆，缓缓转向，等艇艏越过浪脊。':
