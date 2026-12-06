@@ -261,6 +261,66 @@ async function checkFishingDirections(page) {
   assert.ok(await page.evaluate(()=>Fishing.currentFeed.pool.some(f=>f.id==='striped-knifejaw')));
 }
 
+async function checkBottomGuide(page) {
+  await page.goto(game.href+'?test&scene=19');
+  await page.locator('#fish-open').click();
+  await page.evaluate(async ()=>{
+    Weather.paused=true; Weather.hour=6; Weather.init(OVR.find(w=>w.name==='无风'));
+    await Ledger.change(draft=>{draft.fishMarket.bait.shrimp=4});
+  });
+  await page.locator('#fish-journal').click(); await selectEntry(page,'grouper');
+  assert.equal(await page.locator('#fish-prepare').innerText(),'用南极虾沉底钓');
+  assert.equal(await page.evaluate(()=>Fishing.method),'float','浏览底栖鱼不会自动改动已选钓法');
+  await page.locator('#fish-prepare').click();
+  assert.deepEqual(await page.evaluate(()=>[Fishing.method,Fishing.baitId,Ledger.state.fishMarket.bait.shrimp]),['bottom','shrimp',4]);
+  await page.locator('#fish-kit').click();
+  await page.locator('#fish-bait').selectOption('worm'); await page.locator('#fish-kit-done').click();
+  await page.locator('#fish-journal').click(); await selectEntry(page,'grouper');
+  assert.match(await page.locator('#fish-facts').innerText(),/用测深铅找岩礁底/);
+  await page.locator('#fish-track').click(); await page.locator('#fish-prepare').click();
+  assert.equal(await page.evaluate(()=>Fishing.method),'bottom','图鉴换用另一种真饵时保留沉底钓');
+  assert.match(await page.locator('#fish-target-note').innerText(),/先探预计落点/);
+  await page.locator('#fish-journal').click(); await page.locator('#fish-open-now').check();
+  const shallow=await page.locator('#fish-records [data-species]').evaluateAll(rows=>rows.map(row=>row.dataset.species));
+  assert.ok(shallow.includes('grouper') && !shallow.includes('sardine'),'浅礁底饵可等石斑，不能把表层沙丁鱼列为开口');
+  await page.locator('#fish-open-now').uncheck(); await selectEntry(page,'black-bream');
+  assert.match(await page.locator('#fish-facts').innerText(),/压弯的竿尖会回直/);
+  await page.locator('#fish-book-close').click();
+
+  await enter(page,'coast',6,presets.clear);
+  await page.locator('#fish-kit').click(); await page.locator('#fish-method-bottom').click();
+  await page.locator('#fish-kit-done').click();
+  await page.locator('#fish-journal').click(); await page.locator('#fish-open-now').check();
+  assert.equal(await page.locator('#fish-records [data-species]').count(),0,'同一海域的深槽够不到底，底饵没有可钓物种');
+  await page.locator('#fish-book-close').click();
+  await page.locator('#fish-range').press('Home');
+  await page.locator('#fish-sound').click();
+  const sounding=await page.evaluate(()=>{
+    for (let i=0;i<1600 && Fishing.phase==='sound';i++) Fishing.update(1/30);
+    FishingHUD.update(0);
+    return FishingLead.readingAt(Fishing.castPoint());
+  });
+  assert.equal(sounding.kind,'deep');
+  const targetNote=page.locator('#fish-target-note');
+  assert.ok((await targetNote.innerText()).includes('上回放线 '+sounding.depth.toFixed(1)+' 米仍未触底'));
+  await page.locator('#fish-kit').click(); await page.locator('#fish-rod').selectOption('spinning');
+  await page.locator('#fish-kit-done').click(); await page.locator('#fish-range').press('Home');
+  assert.match(await targetNote.innerText(),/这次余线更长，可以重新探底/);
+  // A mixed log from another voyage must retain its old float entry as well as the new bottom record.
+  await page.evaluate(()=>{
+    const first={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',bait:'shrimp',
+      method:'float',rod:'shore',depth:1.50,length:.29,weight:.42};
+    const heaviest={...first,at:first.at+60000,method:'bottom',depth:4.63,sinkerGrams:90,bedKind:'rock',length:.44,weight:1.68};
+    localStorage.setItem(Fishing.logPrefix+'mixed-rigs',JSON.stringify({grouper:{count:2,bestLength:.44,bestWeight:1.68,first,heaviest}}));
+  });
+  await page.locator('#fish-journal').click();
+  const record=await page.evaluate(()=>Fishing.records.grouper);
+  assert.equal(record.first.method,'float'); assert.equal(record.heaviest.method,'bottom');
+  assert.match(await page.locator('#fish-first-note').innerText(),/浮漂.*咬钩水深 1.5 米/);
+  assert.match(await page.locator('#fish-facts').innerText(),/沉底钓.*90 克铅坠.*岩礁底.*咬钩水深 4.6 米/);
+  await page.locator('#fish-track').click(); await page.locator('#fish-book-close').click();
+}
+
 async function pursue(page,t) {
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   await page.evaluate(async bait=>{
@@ -399,6 +459,7 @@ async function main() {
       await attempt(page,t,{...t,[key]:other});
     }
     await checkFishingDirections(page);
+    await checkBottomGuide(page);
     const collection=await browser.newPage({viewport:{width:1100,height:760}});
     collection.on('pageerror',e=>errors.push(e.message));
     await pursue(collection,t);
