@@ -6,6 +6,33 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
 
+async function wildlifeUploads(page) {
+  await page.goto(url+'?test&scene=flying-fish');
+  const counts=await page.evaluate(()=>{
+    const fish=GAME.Fish,birds=GAME.Birds;
+    fish.spawn(1); birds.morningPass();
+    for(let i=0;i<16;i++) GAME.step(1/30);
+    const upload=gl.bufferSubData;
+    let fishWrites=0,birdWrites=0;
+    gl.bufferSubData=function(...args){
+      const data=args[2];
+      if(data===fish.poses)fishWrites++;
+      if(data===birds.soup.P)birdWrites++;
+      return upload.apply(this,args);
+    };
+    try{
+      for(let i=0;i<4;i++) GAME.step(1/40,i===3?.1:0);
+      const simulated=[fishWrites,birdWrites];
+      GAME.render(); GAME.render();
+      return {simulated,drawn:[fishWrites,birdWrites],live:fish.count,glError:gl.getError()};
+    } finally {gl.bufferSubData=upload;}
+  });
+  assert.ok(counts.live>0 && counts.glError===0,JSON.stringify(counts));
+  assert.deepEqual(counts.simulated,[0,0],'substeps retain wildlife poses on the CPU');
+  assert.equal(counts.drawn[0],1,'fish share one pose upload across all draws of the same state');
+  assert.equal(counts.drawn[1],1,'birds share one mesh across all draws of the same state');
+}
+
 async function passage(page, interval, rate) {
   await page.goto(url);
   await page.locator('#launch').click();
@@ -104,6 +131,7 @@ async function passage(page, interval, rate) {
     await page.locator('#passage-helm').click(); assert.equal(await elapsed(),600);
     await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');
     assert.equal(await pace.textContent(),'原速 1×');
+    await wildlifeUploads(page);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1});
