@@ -67,6 +67,44 @@ async function checkRodAction(page) {
   assert.ok(span(struck.tip,next.tip)<.20,'刺鱼由手腕带起，竿尖不能在第一帧跳走');
 }
 
+// Use the same local shoal on each visit. Select a reachable mark with the
+// ordinary aiming increments, then hit it through the game's actual controls.
+async function schoolEntry(page,edge) {
+  await enter(page);
+  await page.locator('#fish-kit').click();
+  await page.locator('#fish-method-lure').click();
+  await page.locator('#fish-bait').selectOption('jig');
+  await page.locator('#fish-kit-done').click();
+  const plan=await page.evaluate(edge=>{
+    Weather.paused=true; Weather.hour=12; Weather.init(OVR.find(w=>w.name==='无风'));
+    Math.random=mulberry32(41);
+    Fishing.findSchool(); GAME.warm(.15);
+    const school=Fishing.shoals[0], origin=FishingStation.origin, heading=FishingStation.bearing;
+    let best=null;
+    for(let steps=-7;steps<=7;steps++) for(let range=5;range<=Fishing.rod.range;range++) {
+      const p=Fishing.castPoint(origin,heading-steps*Math.PI/24,range);
+      const fraction=Math.hypot(p.x-school.x,p.z-school.z)/school.radius;
+      const score=Math.abs(fraction-(edge?1.45:0));
+      if ((!best || score<best.score) && Fishing.closestSchool(p.x,p.z)===school && Fishing.overWater(p)) best={steps,range,score};
+    }
+    return best;
+  },edge);
+  assert.ok(plan && plan.score<.30, '测试鱼群在竿的射程内');
+  for(let i=0;i<Math.abs(plan.steps);i++) await page.keyboard.press(plan.steps>0?'ArrowRight':'ArrowLeft');
+  const slider=page.locator('#fish-range');
+  await slider.press('Home');
+  for(let r=5;r<plan.range;r++) await slider.press('ArrowRight');
+  await page.locator('#fish-action').focus(); await page.keyboard.press('Space');
+  await finishCast(page);
+  const sample=()=>page.evaluate(()=>{
+    const s=Fishing.shoals[0], delta=Math.hypot(s.x-Fishing.target.x,s.z-Fishing.target.z);
+    return {pressure:s.pressure,alarm:s.alarm || 0,delta};
+  });
+  const landed=await sample(); await advance(page,2); const startled=await sample();
+  await advance(page,12); const settled=await sample();
+  return {landed,startled,settled};
+}
+
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -142,10 +180,16 @@ async function main() {
     await action.press('Enter');
     const enterCast=await finishCast(mobile);
     assert.equal(Math.round(enterCast.range),15,'单次激活按预设抛距');
+    const centre=await schoolEntry(page,false), edge=await schoolEntry(page,true);
+    assert.ok(centre.startled.alarm>.40 && centre.startled.delta>centre.landed.delta+1,
+      '重饵投进鱼群中心后小鱼散开，原钓点离鱼群变远');
+    assert.ok(centre.landed.pressure>.1 && edge.landed.pressure===0 && edge.startled.alarm===0,
+      '落在同一群外缘可以从开水收进鱼群');
+    assert.ok(centre.settled.alarm===0,'惊群后会重新聚拢');
     await checkRodAction(page);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({metres:results.map(r=>+r.range.toFixed(2)),flight:results.map(r=>+r.seconds.toFixed(2)),
-      windMetres:wind,touch:'取消保饵、松手单次出手、Enter 点投通过'}));
+      windMetres:wind,shoalMetres:[centre.landed.delta,centre.startled.delta],touch:'取消保饵、松手单次出手、Enter 点投通过'}));
   } finally {await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
