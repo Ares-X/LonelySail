@@ -442,6 +442,25 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #office-content .market-menu .market-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
 #office-content .market-menu .market-row:first-child{border:1px solid #ba9c6d;border-left:4px solid #a16c3d;border-radius:3px;padding:12px;background:#fcf4dd}
 #office-content .market-menu .market-row+.market-row{margin-top:2px}
+#galley{width:min(490px,calc(100vw - 18px));max-height:calc(100dvh - 18px);padding:0;overflow:auto;color:#283d3d;background:#f5eddb;border:1px solid #657b78;border-radius:9px}
+#galley .panel-head{display:flex;align-items:center;justify-content:space-between;padding:12px 17px;background:#16333d;color:#fff1d8}#galley-place{font:12px var(--sans);color:#d4d9cc}#galley h2{margin:2px 0;font:600 23px var(--serif)}
+#galley-body{padding:12px 16px 16px}#galley-guest{margin:0 0 10px;font:15px/1.5 var(--serif)}#galley-sign{min-height:2.6em;margin:10px 0 6px;font:14px/1.45 var(--sans)}
+#hearth{height:clamp(108px,24dvh,178px);position:relative;overflow:hidden;isolation:isolate;background:#2e211b;border:5px ridge #745d48;border-radius:42% / 14%;box-shadow:inset 0 -14px 24px #100f0e}
+#hearth .coals,#hearth .rack{position:absolute;inset:0}
+#hearth .coals{width:100%;height:100%}
+#hearth .rack{background:repeating-linear-gradient(82deg,transparent 0 16px,#322c27 17px,#9a8570 19px,#463b31 21px,transparent 22px);box-shadow:inset 0 0 18px #201911}
+#grilling-fish{position:absolute;width:55%;height:70%;left:3%;top:9%;transition:left .35s ease,transform .28s ease;filter:drop-shadow(1px 5px 3px #17130ccc)}
+#hearth[data-zone=embers] #grilling-fish{left:42%}#hearth[data-side="1"] #grilling-fish{transform:scaleY(-1)}
+.heat-names{position:absolute;inset:auto 15% 6px;display:flex;justify-content:space-between;color:#fff1d7;font:600 12px var(--sans);text-shadow:0 1px 4px #170f0c}
+#galley-prep,#galley-tools,#galley-end{display:flex;flex-wrap:wrap;align-items:center;gap:7px}#galley-body [hidden]{display:none}
+#galley select,#galley-body button{min-height:44px;border-radius:4px;padding:5px 10px;border:1px solid #9d9a84;color:#253e46;background:#fff8e9;font:600 14px var(--sans)}
+#galley select{min-width:0;max-width:100%;flex:1}#galley-prep label{font:13px var(--sans)}
+#galley-tools button{flex:1}#galley-body :is(#galley-serve,#galley-start,#galley-done){background:#224753;color:#fff2db;border-color:#224753}
+#galley button:disabled{opacity:.5}#galley-end{justify-content:flex-end}
+#hearth[data-cooking=true] .coals{animation:hearth-glow 1.7s ease-in-out infinite alternate}
+@keyframes hearth-glow{to{filter:brightness(1.18) saturate(1.18)}}
+#galley .panel-close{width:44px;min-height:44px;color:#fff2dc;border-color:#9ca8a788}
+@media(prefers-reduced-motion:reduce){#grilling-fish{transition:none}#hearth .coals{animation:none!important}}
 #office-content .market-menu .market-pay{color:#725528;font:600 12px/1.5 var(--sans);margin-top:4px}
 .market-actions{display:flex;gap:6px;align-items:center}
 #office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
@@ -1037,6 +1056,21 @@ SOFTWARE. -->
     <footer><small>送到栈桥<br>按完好度付 24–96 银币</small></footer>
   </article>
 </template>
+<dialog id="galley" aria-labelledby="galley-title">
+  <header class="panel-head"><div><small id="galley-place"></small><h2 id="galley-title">码头的小炭炉</h2></div><button type="button" id="galley-close" class="panel-close" aria-label="回到饭馆">×</button></header>
+  <div id="galley-body">
+    <p id="galley-guest"></p>
+    <div id="hearth" data-zone="hot">
+      <canvas class="coals" width="560" height="220" aria-hidden="true"></canvas><div class="rack"></div>
+      <canvas id="grilling-fish" aria-label="鱼皮的色泽和炭纹"></canvas>
+      <div class="heat-names" aria-hidden="true"><span>炭心</span><span>余烬</span></div>
+    </div>
+    <p id="galley-sign" role="status"></p>
+    <div id="galley-prep"><label for="galley-catch">选鱼</label><select id="galley-catch"></select><button id="galley-start" type="button">放上烤网</button></div>
+    <div id="galley-tools" hidden><button id="galley-zone" type="button">移到余烬</button><button id="galley-turn" type="button">翻面</button><button id="galley-serve" type="button">上桌</button></div>
+    <div id="galley-end" hidden><button id="galley-again" type="button">再烤一尾</button><button id="galley-done" type="button">回饭馆</button></div>
+  </div>
+</dialog>
 <dialog id="port-office" aria-labelledby="office-title">
   <header class="panel-head">
     <span class="keeper-postmark"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-anchor"/></svg>鸬鹚灯岬　托驳船转交</span>
@@ -18695,7 +18729,7 @@ addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
   const k = e.key.toLowerCase();
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
-  if (byId('fish-book').open) return;
+  if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
   if (Fishing.phase !== 'off') {
     if (document.querySelector('dialog[open]')) return;
@@ -20497,6 +20531,12 @@ const FishMarket = {
     const [id,lot]=entries[0];
     return {id,value:Math.round(lot.value*recipe.quantity/lot.count)};
   },
+  take(market,id,quantity,value) {
+    const lot=market.hold[id];
+    lot.kg=this.lotKg(id,lot)*(lot.count-quantity)/lot.count;
+    lot.count-=quantity; lot.value-=value;
+    if (!lot.count) delete market.hold[id];
+  },
   finish(ticket,deliver,quotedFish) {
     return Ledger.change(draft=>{
       const market=draft.fishMarket, order=market.order;
@@ -20508,10 +20548,7 @@ const FishMarket = {
         if (!item) throw new Error('鱼舱还缺菜单所需的鱼。');
         if (item.id!==quotedFish.id || item.value!==quotedFish.value) throw Error('用于交单的鱼获已变，请重新确认。');
         const terms=this.contract(order,recipe);
-        const lot=market.hold[item.id];
-        lot.kg=this.lotKg(item.id,lot)*(lot.count-recipe.quantity)/lot.count;
-        lot.count-=recipe.quantity; lot.value-=item.value;
-        if (!lot.count) delete market.hold[item.id];
+        this.take(market,item.id,recipe.quantity,item.value);
         const fish=Fishing.species.find(f=>f.id===item.id);
         const dish=recipe.id==='soup'?fish.name+'鲜汤':recipe.name;
         const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
@@ -20577,6 +20614,14 @@ const FishMarket = {
           button(line,item?'留给这道菜':'我来捎鱼',()=>this.accept(recipe,portId,terms),!port,'market-order-'+recipe.id,
             item?'掌勺已备好灶，等你把鱼递过来。':'掌勺记下了，回本港时把鱼捎来。');
         }
+      }
+      if (port) {
+        const board=market.hearth?.[portId], hearth=group('饭馆后厨','soup','hearth');
+        const favorite=portId==='cape'?'双面脆皮':'余烬嫩烤';
+        const note=board?.signature?'窗边的招牌「'+favorite+' · '+board.signature+'」，是你头一回替这里做的。':
+          board?'掌勺记得你上回的「'+board.dish+' · '+board.fish+'」。':'掌勺留了半炉炭。空手来也能拿一尾小沙丁试试火。';
+        const line=row(hearth,'借灶烤鱼',note), enter=el('button','借灶');
+        enter.id='galley-open'; enter.type='button'; enter.onclick=()=>Galley.open(port); line.append(enter);
       }
       return;
     }
@@ -20650,6 +20695,196 @@ const FishMarket = {
     shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait','购买饵料',
       b=>'每包 '+this.packSize+' 份 · 随船 '+market.bait[b.id]+' 份');
     shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod','购买钓竿',r=>r.note);
+  }
+};
+
+// The stove borrows a fish from the hold only when the player serves it.
+const Galley = {
+  round:null, frame:0, source:null,
+  portions(market) {
+    const order=market.order, recipe=order && FishMarket.menu.find(r=>r.id===order.recipe);
+    const promised=recipe && (recipe.species || FishMarket.ingredients(recipe,market.hold)?.id);
+    return Object.entries(market.hold).filter(([id,lot])=>lot.count>(id===promised?recipe.quantity:0));
+  },
+  init() {
+    const dialog=byId('galley');
+    this.drawCoals(dialog.querySelector('.coals'));
+    byId('galley-close').onclick=byId('galley-done').onclick=()=>dialog.close();
+    byId('galley-again').onclick=()=>this.prepare();
+    byId('galley-catch').onchange=()=>this.select();
+    byId('galley-start').onclick=()=>{
+      const r=this.round;
+      if (!r || r.phase!=='prep') return;
+      activateVoyageAudio();
+      r.phase='cooking'; r.last=performance.now(); r.nextSizzle=0;
+      this.controls(); this.tick();
+      byId('galley-turn').focus({preventScroll:true});
+    };
+    byId('galley-turn').onclick=()=>{
+      const r=this.round;
+      if (r?.phase==='cooking') {r.side=1-r.side; r.nextSizzle=0; this.paint();}
+    };
+    byId('galley-zone').onclick=()=>{
+      const r=this.round;
+      if (r?.phase==='cooking') {r.hot=!r.hot; r.nextSizzle=0; this.paint();}
+    };
+    byId('galley-serve').onclick=()=>this.serve();
+    dialog.addEventListener('close',()=>{
+      if (dialog.open) return;
+      cancelAnimationFrame(this.frame); this.round=null; this.source=null;
+      if (byId('port-office').open) byId('galley-open')?.focus({preventScroll:true});
+    });
+    document.addEventListener('visibilitychange',()=>{if(this.round) this.round.last=performance.now();});
+  },
+  drawCoals(canvas) {
+    const ctx=canvas.getContext('2d'), random=mulberry32(703), w=canvas.width, h=canvas.height;
+    const bed=ctx.createLinearGradient(0,h,w,0);
+    bed.addColorStop(0,'#ab451e'); bed.addColorStop(.36,'#e18036'); bed.addColorStop(.72,'#3d322b'); bed.addColorStop(1,'#69645a');
+    ctx.fillStyle=bed; ctx.fillRect(0,0,w,h);
+    for (let y=-12;y<h+22;y+=23) for (let x=-15;x<w+24;x+=32) {
+      const cx=x+20*random(), cy=y+15*random(), size=15+random()*11;
+      const heat=clamp(1.32-cx/w*1.9+.28*random(),0,1), ash=Math.round(48+26*random());
+      const r=Math.round(ash+50*heat), g=Math.round(ash-15*heat), b=Math.round(ash-25*heat);
+      const crust=ctx.createLinearGradient(cx,cy-size*.6,cx+size*.3,cy+size*.65);
+      crust.addColorStop(0,'rgb('+r+' '+g+' '+b+')'); crust.addColorStop(.75,'#282521');
+      crust.addColorStop(1,heat>.5?'#8c4327':'#514f49');
+      ctx.beginPath();
+      for (let i=0;i<7;i++) {
+        const angle=(i+random()*.34)*TAU/7, radius=size*(.8+random()*.36);
+        const px=cx+radius*Math.cos(angle), py=cy+radius*.7*Math.sin(angle);
+        if (i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+      }
+      ctx.closePath(); ctx.fillStyle=crust; ctx.fill();
+      ctx.strokeStyle=heat>.65?'#c26a36':'#7c756899'; ctx.lineWidth=.9;
+      ctx.beginPath(); ctx.moveTo(cx-size*.57,cy+2); ctx.lineTo(cx-size*.16,cy-3); ctx.lineTo(cx+size*.17,cy-1); ctx.stroke();
+    }
+  },
+  open(port) {
+    if (!port || !PortOffice.panel.open || PortOffice.atPort()?.id!==port.id || byId('galley').open) return;
+    this.port=port; byId('galley-place').textContent=port.name+' · 饭馆后厨';
+    byId('galley').showModal(); this.prepare();
+  },
+  prepare() {
+    const select=byId('galley-catch');
+    const lots=this.portions(Ledger.state.fishMarket);
+    select.replaceChildren(...lots.map(([id])=>new Option(Fishing.species.find(f=>f.id===id).name+' · 自带鱼',id)));
+    select.add(new Option('掌勺的沙丁鱼 · 试火','practice'));
+    this.round={phase:'prep',side:0,faces:[0,0],core:0,hot:true,last:0};
+    this.controls(); this.select();
+  },
+  select() {
+    const r=this.round, id=byId('galley-catch').value;
+    r.practice=id==='practice';
+    r.species=Fishing.species.find(f=>f.id===(r.practice?'sardine':id));
+    const lot=Ledger.state.fishMarket.hold[id];
+    r.kg=r.practice ? .18 : lot ? FishMarket.lotKg(id,lot)/lot.count : 0;
+    r.thickness=clamp(.75+.60*Math.sqrt(r.kg),.78,1.72);
+    const canvas=byId('grilling-fish');
+    delete canvas.dataset.plate;
+    drawFishPlate(canvas,r.species,true);
+    this.source=document.createElement('canvas'); this.source.width=canvas.width; this.source.height=canvas.height;
+    this.source.getContext('2d').drawImage(canvas,0,0);
+    const cape=this.port.id==='cape';
+    byId('galley-guest').textContent=cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
+      '掌勺把饭碗放下。「今天我也想吃口热的。鱼心刚好变白就端来，我喜欢嫩的。」';
+    byId('galley-sign').textContent=(r.practice?'这尾是掌勺请你练手的。':'上桌会用掉舱里一尾'+r.species.name+'。')+
+      (r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
+    this.paint();
+  },
+  controls() {
+    const phase=this.round.phase;
+    byId('hearth').dataset.cooking=String(phase==='cooking');
+    byId('galley-prep').hidden=phase!=='prep'; byId('galley-tools').hidden=phase!=='cooking';
+    byId('galley-end').hidden=phase!=='done';
+  },
+  tick() {
+    const r=this.round;
+    if (!r || r.phase!=='cooking' || !byId('galley').open) return;
+    const now=performance.now(), elapsed=now-r.last;
+    if (!document.hidden && elapsed>=85) {
+      const seconds=Math.min(.30,elapsed/1000);
+      r.faces[r.side]+=seconds*(r.hot ? .142 : .034)/Math.sqrt(r.thickness);
+      r.core+=seconds*(r.hot ? .063 : .049)/r.thickness;
+      r.last=now;
+      if (now>=r.nextSizzle && Snd.ready && Snd.ctx.state==='running') {
+        // Wet skin spits as it meets the iron. On the cooler side the pops grow sparse.
+        const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
+        Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
+        Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
+        r.nextSizzle=now+(r.hot ? 430 : 1040)+Math.random()*380;
+      }
+      this.paint();
+    }
+    this.frame=requestAnimationFrame(()=>this.tick());
+  },
+  skin(value) {
+    return value<.33?'银亮':value<.68?'边缘卷起':value<1.16?'金黄':value<1.48?'深褐':'焦黑';
+  },
+  paint() {
+    const r=this.round, canvas=byId('grilling-fish'), ctx=canvas.getContext('2d');
+    const top=r.faces[1-r.side], under=r.faces[r.side], w=canvas.width, h=canvas.height;
+    ctx.clearRect(0,0,w,h); ctx.drawImage(this.source,0,0);
+    ctx.save(); ctx.globalCompositeOperation='source-atop';
+    const glaze=ctx.createLinearGradient(0,.32*h,0,.68*h);
+    glaze.addColorStop(0,'rgba(175,94,37,'+clamp(top*.49,0,.57)+')');
+    glaze.addColorStop(1,'rgba(253,184,94,'+clamp(top*.55,0,.62)+')');
+    ctx.fillStyle=glaze; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='rgba(59,37,22,'+clamp((top-.85)*.85,0,.86)+')'; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='rgba(62,38,22,'+clamp(top-.21,0,.84)+')'; ctx.lineWidth=w*.011;
+    for(let x=-h;x<w;x+=w*.12){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+h*.34,h);ctx.stroke();}
+    // The scored opening exposes the flesh beneath either face.
+    ctx.beginPath(); ctx.moveTo(w*.42,h*.52); ctx.quadraticCurveTo(w*.45,h*.47,w*.49,h*.445);
+    ctx.quadraticCurveTo(w*.475,h*.50,w*.42,h*.52);
+    ctx.fillStyle=r.core<.43?'#ac6965':r.core<.78?'#d6b6a2':r.core<1.54?'#f2e2c0':'#c7af8a'; ctx.fill();
+    ctx.restore();
+    byId('hearth').dataset.zone=r.hot?'hot':'embers'; byId('hearth').dataset.side=String(r.side);
+    byId('galley-zone').textContent=r.hot?'移到余烬':'移回炭心';
+    if (r.phase==='cooking') {
+      const sign='贴网一面'+this.skin(under)+'，朝上一面'+this.skin(top)+'。'+
+        (r.core<.43?'刀口里还透着红。':r.core<.78?'刀口边上泛白，鱼心还透亮。':r.core<1.54?'鱼心刚白，拨开会分瓣。':'鱼肉已开始收紧。');
+      if (byId('galley-sign').textContent!==sign) byId('galley-sign').textContent=sign;
+    }
+  },
+  outcome(r) {
+    const lo=Math.min(...r.faces),hi=Math.max(...r.faces);
+    if (hi>=1.48) return {dish:'焦边烤鱼',words:'掌勺刮下发苦的焦边。「下回闻到焦香，就把鱼挪离炭心。」'};
+    if (r.core<.78 || lo<.32) return {dish:'回炉烤鱼',words:'掌勺把鱼移回余烬。「心里还差一点，一起在炉边等它熟。」'};
+    if (r.core>=1.54) return {dish:'烤鱼茶泡饭',words:'鱼肉紧了，掌勺拆下鱼肉，浇一匙热茶，换了道吃法。'};
+    if (lo>=.68) return {dish:'双面脆皮',words:this.port.id==='cape'?'阿岚用筷尖敲了两下鱼皮。「就这个响儿。」她把这道菜记上窗边的小牌。':'掌勺掰开一角金皮，留给了刚下工的伙计。「你这一手烤得脆。」'};
+    return {dish:'余烬嫩烤',words:this.port.id==='cape'?'阿岚尝了一筷。「这口很嫩。下回给我在炭心多留一瞬，我爱脆皮。」':'掌勺夹开鱼肉，两瓣刚好分开。「给我留块鱼腮。这道我替你写上去。」'};
+  },
+  async serve() {
+    const r=this.round;
+    if (!r || r.phase!=='cooking') return;
+    r.phase='serving'; cancelAnimationFrame(this.frame); this.controls();
+    const result=this.outcome(r), id=r.species.id, portId=this.port.id;
+    let message=result.words;
+    if (!r.practice) {
+      try {
+        const gift=await Ledger.change(draft=>{
+          PortOffice.requirePort(portId);
+          const market=draft.fishMarket;
+          const lot=this.portions(market).find(([key])=>key===id)?.[1];
+          if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-r.kg)>.001) throw Error('这批鱼获或饭馆预留的份数已变。请再选一尾。');
+          FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
+          const board=market.hearth ||= {}, favorite=portId==='cape'?'双面脆皮':'余烬嫩烤';
+          const firstTaste=result.dish===favorite && !board[portId]?.signature;
+          const signature=firstTaste ? r.species.name : board[portId]?.signature;
+          board[portId]={fish:r.species.name,dish:result.dish,signature};
+          if (firstTaste) {
+            const bait=portId==='cape'?'clam':'shrimp';
+            market.bait[bait]+=3;
+            return '临走，桌边的人把三份'+Fishing.baits.find(b=>b.id===bait).name+'包好，塞进你的饵盒。';
+          }
+        });
+        if (gift) message+=gift;
+      } catch(error) {message=error.message;}
+    } else {
+      message='试火这一尾做成了'+result.dish+'。'+(result.dish==='双面脆皮' || result.dish==='余烬嫩烤'?'掌勺点点头。「下回带船上的鱼来，我给你留位置。」':result.words);
+    }
+    if (this.round!==r || !byId('galley').open) return;
+    r.phase='done'; this.controls(); byId('galley-sign').textContent=message;
+    byId('galley-done').focus({preventScroll:true});
   }
 };
 
@@ -24586,6 +24821,7 @@ const FogVoyage = {
 };
 
 /* ---------- boot ---------- */
+Galley.init();
 PortOffice.init(); FogVoyage.init(); Ledger.init();
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();
