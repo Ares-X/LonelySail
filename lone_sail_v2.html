@@ -26579,7 +26579,7 @@ const FishingRodMotion = {
     const follow=cast?f.castSwing*(1-smooth(.12,.94,f.flight)):soundingStroke?
       smooth(.24,.53,FishingLead.progress)*(1-smooth(.56,1,FishingLead.progress)):0;
     const strike=fight?(1-smooth(.04,.46,f.age)):0;
-    const braced=fight?.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad:0;
+    const braced=fight?smooth(0,.12,f.age)*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad):0;
     // Positive side pressure moves the hands to screen right, opposite positive world yaw.
     const aim=fight?clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure:0;
     const breath=.012*Math.sin(S.simT*1.63)+.005*Math.sin(.7+S.simT*.91);

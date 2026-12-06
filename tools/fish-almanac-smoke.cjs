@@ -9,10 +9,10 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html')));
 const hours = {dawn:6, day:12, dusk:18, night:23};
 const presets = {clear:'无风', cloud:'阴天', wind:'大风', rain:'中雨', fog:'浓雾', storm:'暴雨'};
-const scene = ground => ground === 'coast' ? '01' : ground === 'offshore' ? '' : ground;
+const scene = ground => ground === 'coast' ? 'fishing-ledge' : ground === 'offshore' ? '' : ground;
 
-async function enter(page, ground, hour, preset) {
-  await page.goto(game.href + '?test&scene=' + scene(ground));
+async function enter(page, ground, hour, preset, route=scene(ground)) {
+  await page.goto(game.href + '?test&scene=' + route);
   if (await page.locator('#launch').isVisible()) await page.locator('#launch').click();
   const sample = await page.evaluate(({hour, preset}) => {
     Weather.hour=hour; Weather.paused=true; Weather.init(OVR.find(p=>p.name===preset));
@@ -288,7 +288,8 @@ async function checkBottomGuide(page) {
   assert.match(await page.locator('#fish-facts').innerText(),/压弯的竿尖会回直/);
   await page.locator('#fish-book-close').click();
 
-  await enter(page,'coast',6,presets.clear);
+  // From the harbor approach the same coastal ground extends over a deep channel.
+  await enter(page,'coast',6,presets.clear,'02');
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-bottom').click();
   await page.locator('#fish-kit-done').click();
   await page.locator('#fish-journal').click(); await page.locator('#fish-open-now').check();

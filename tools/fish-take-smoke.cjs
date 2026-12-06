@@ -61,13 +61,13 @@ async function main() {
   try {
     const page=await browser.newPage(),errors=[],results={};
     page.on('pageerror',e=>errors.push(e.message));
-    await contact(page,'01','scad','shrimp');
+    await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>GAME.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[Fishing.phase,Fishing.takeCue(),Fishing.catchFish,Object.keys(Fishing.records).length]);
     assert.deepEqual(early,['lost',null,null,0],'点口就提会惊鱼，图鉴也不会登记');
 
-    const casts=[['01','scad','shrimp','shoal'],['01','sand-lance','shrimp','glide'],
-      ['01','grouper','shrimp','reef'],['01','japanese-flounder','shrimp','bottom'],
+    const casts=[['fishing-ledge','scad','shrimp','shoal'],['fishing-ledge','sand-lance','shrimp','glide'],
+      ['fishing-ledge','grouper','shrimp','reef'],['fishing-ledge','japanese-flounder','shrimp','bottom'],
       ['flying-fish','mahi','spoon','leap'],['flying-fish','rainbow-runner','spoon','run']];
     for (const [scene,id,bait,kind] of casts) {
       assert.equal((await contact(page,scene,id,bait)).kind,kind);
