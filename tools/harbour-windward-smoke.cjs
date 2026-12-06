@@ -1,0 +1,45 @@
+// Revisit the actual last two kilometres of the weather observer's homeward passage.
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+(async()=>{
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    const page=await browser.newPage({viewport:{width:850,height:650}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname,'..','lone_sail_v2.html')).href+'?test');
+    await page.evaluate(async()=>{
+      await Ledger.ready;
+      const boat={x:-277193.86557848833,z:55615.85441090777,heading:2.117106007433103,ship:'sloop',
+        u:.2656182130225595,v:-.08880865541425306,area:.94,sheet:.795908402108772,autoTrim:true,hour:22.43241248070278,hourTgt:null};
+      await Ledger.change(d=>{
+        d.offshoreMail.active={id:'observatory-return',owner:'prior-watch',route:'squall',stage:'ride',rest:true,
+          seq:1,boat,hull:MailboatWater.spawn('squall',203),line:'long',bearings:[],guess:null};
+      });
+    });
+    await page.locator('#port-open').click();
+    await page.locator('[data-office=mail]').click();
+    await page.locator('[data-mail-office=resume]').click();
+    await page.locator('[data-mail-action=map]').click();
+    await page.locator('#passage-start').click();
+    const result=await page.evaluate(()=>{
+      const initial=courseTo(Chart.target).range;
+      let travelled=0,grounded=false;
+      for (let i=0;i<48000 && PassagePilot.target && !OffshoreMail.fix().canLand && travelled<6500;i++) {
+        const x=Weather.absX(),z=Weather.absZ();
+        GAME.step(.15,0);
+        travelled+=Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z);
+        grounded ||= Boat.ground>0;
+      }
+      return {initial,travelled,grounded,berth:PortOffice.atPort()?.id,canLand:OffshoreMail.fix().canLand};
+    });
+    assert.ok(result.initial>2000 && result.initial<2100);
+    assert.ok(result.canLand && result.berth==='cape' && !result.grounded && result.travelled<6500,JSON.stringify(result));
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify(result));
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -222,6 +222,7 @@ node tools/galley-smoke.cjs
 node tools/coastal-salvage-smoke.cjs
 node tools/fog-voyage-smoke.cjs
 node tools/offshore-mail-smoke.cjs
+node tools/harbour-windward-smoke.cjs
 node tools/post-office-smoke.cjs
 node tools/mail-relay-smoke.cjs
 node tools/shipyard-smoke.cjs

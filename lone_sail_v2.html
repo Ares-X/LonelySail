@@ -18897,6 +18897,7 @@ const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°'
 const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
 const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
+const harbourApproachRange=1800;
 function islandSightRange(I) { return I.R * 1.5 + 150; }
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
@@ -19488,6 +19489,7 @@ const Chart = {
   },
   select(I) {
     if (this.target !== I) {
+      this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
       this.zoom = 0;
       Snd.markChart(!I);
       this.passage=null; this.tacking=null; this.firstTack = null;
@@ -19549,7 +19551,12 @@ const Chart = {
     if (windFrom===null) { p.mode='calm';return p; }
     // A loaded hull needs a wider true-wind angle than its luffing limit.
     // Quantize the polar so gusts do not invalidate every safe layline sample.
-    const angle=Math.max(noGoAngle(Boat.ship)+.22,1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    // On a passage from open water, a light fore-and-aft rig can point higher
+    // as it closes the harbour. The plotted laylines and steering share that change.
+    const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
+      Freight.cargoKg<=Boat.massKg*.01 && OffshoreMail.live?.stage!=='tow';
+    p.helmReach=inshore ? 1 : Math.max(noGoAngle(Boat.ship)+.48,1.17);
+    const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
@@ -20178,7 +20185,7 @@ const PassagePilot = {
       if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(Globe.dx(p.turn.x-x),p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
         Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
-      this.heading=-p.aim*radiansPerDegree;
+      this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
@@ -20203,8 +20210,7 @@ const PassagePilot = {
     const current=angWrap(Boat.heading-wind);
     let target=angWrap(this.heading-wind);
     // Bear away a few degrees to regain steerage before pinching into the wind.
-    const reach=Math.max(noGoAngle(Boat.ship)+.48,1.17);
-    if(Math.abs(target)<reach) target=Math.sign(target || current || 1)*reach;
+    if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
     // An unladen hull can wear through the lee. With a tow the long turn can
