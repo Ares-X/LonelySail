@@ -1519,7 +1519,7 @@ vec4 fairCumulus(vec3 d){
   vec2 eye=(uCloudOrigin-uCloudOff*1024.)/unit;
   vec3 ray=normalize(d+vec3(0.,.028,0.));
   float base=uCloudBase/unit-.095;
-  float t=max(0.,(base-.19)/ray.y), end=min(13.,(base+.65)/ray.y);
+  float t=max(0.,(base-.19)/ray.y), end=min(11.5,(base+.70)/ray.y);
   vec2 signRay=sign(ray.xz), stepT=1./max(abs(ray.xz),vec2(.00001));
   vec2 tile=floor(eye+ray.xz*t);
   vec2 edgeT=mix(vec2(1e5),(tile+step(vec2(0.),ray.xz)-eye)*signRay*stepT,step(vec2(.00001),abs(ray.xz)));
@@ -1531,22 +1531,39 @@ vec4 fairCumulus(vec3 d){
     vec2 axis=vec2(cos(age*6.2832),sin(age*6.2832));
     vec2 centre=tile+.5+.14*(vec2(vigor,hash12(id+83.6))-.5)-eye;
     vec2 weather=wmap(centre*unit);
-    float moisture=texture(uCloudNoise,vec3((id+.5)/8.,.36)).g;
-    float cover=smoothstep(.13,.83,weather.r)*mix(.65,1.,vigor)+.57*(moisture-.55);
-    float grown=smoothstep(.17,.69,cover+.65*age-.22);
-    if(grown>.04){
-      float radius=.38+.55*grown, altitude=base+.105+.067*age;
+    // Neighbouring updrafts share the same 5-10 km moisture area. Only
+    // a few reach the inversion; the rest leave narrow, translucent shreds.
+    vec4 area=texture(uCloudNoise,vec3((id+.5)/16.+vec2(.17,.32),.30));
+    float moisture=.68*area.g+.32*area.a;
+    float supply=.55*smoothstep(.12,.79,weather.r)+1.17*(moisture-.47)+.52*age+.17*vigor;
+    float grown=smoothstep(.405,.855,supply)*(1.-smoothstep(.12,.63,weather.g));
+    vec3 bound=vec3(centre.x,base+.15,centre.y);
+    vec3 miss=bound-ray*dot(bound,ray);
+    if(grown>.035 && dot(miss,miss)<.48){
+      float tower=smoothstep(.60,.96,.71*grown+.36*vigor);
+      float radius=(.39+.50*grown)*(.75+.25*age);
+      float altitude=base+.015+.16*age+.16*(moisture-.50)+.22*(1.-tower)*(vigor-.50);
+      vec2 side=vec2(-axis.y,axis.x), localCentre=vec2(dot(centre,axis),dot(centre,side));
+      vec3 localRay=vec3(dot(ray.xz,axis),ray.y,dot(ray.xz,side));
+      vec3 localSun=vec3(dot(uSunDir.xz,axis),uSunDir.y,dot(uSunDir.xz,side));
+      vec3 centre3=vec3(localCentre.x,altitude+.05,localCentre.y);
+      vec3 section=localRay*dot(localRay,centre3)-centre3;
+      // Sample the wider eddy on a continuous section through the cloud.
+      // Its silken outer vapour then has no grazing-angle surface seam.
+      vec3 phase=vec3(id.x*.37,age,id.y*.41);
+      vec4 eddy=texture(uCloudNoise,section*1.68+phase+.27);
+      vec3 drift=(eddy.gab-.5)*vec3(.109,.148,.085);
       float mass=-4.; vec3 normal=vec3(0.), surface=vec3(0.);
-      // Four turrets share a condensation base, with different heights and
-      // radii across the updraft. Join their surfaces before lighting them.
+      // The persistent head grows vertically; uneven lee fragments entrain
+      // clear air along a shared flow direction and lose their sharp base.
       for(int j=0;j<4;j++){
         float k=float(j), seed=hash12(id+vec2(11.7*k,19.4));
-        float span=(k-1.5)*.158*radius, central=1.-.39*abs(k-1.5);
-        float rise=(.041+.14*seed)*radius*central;
-        vec2 horiz=centre+axis*span+vec2(-axis.y,axis.x)*(.075*(seed-.5));
-        vec3 c=vec3(horiz.x,altitude+rise*(.54+.13*seed),horiz.y);
-        vec3 rad=vec3((.105+.104*seed)*radius,rise+.035,(.117+.095*(1.-seed))*radius);
-        vec3 v=ray/rad, o=-c/rad;
+        float span=(k-1.5)*(.16-.025*tower)*radius;
+        float head=exp(-1.20*(k-1.3-.9*vigor)*(k-1.3-.9*vigor));
+        float rise=(.014+.029*seed+tower*(.029+.175*seed*seed)*(.30+.70*head))*radius;
+        vec3 c=vec3(localCentre.x+span,altitude+rise*.60+.048*(seed-.50)*(1.-tower),localCentre.y+.118*(seed-.5));
+        vec3 rad=vec3((.128+.105*seed+.030*(1.-tower))*radius,rise+.014,(.129+.080*(1.-seed))*radius);
+        vec3 v=localRay/rad, o=(drift-c)/rad;
         float along=-dot(o,v)/dot(v,v);
         vec3 closest=o+v*along;
         float body=1.-dot(closest,closest);
@@ -1554,20 +1571,24 @@ vec4 fairCumulus(vec3 d){
         vec3 n=normalize(q/rad+vec3(.00001));
         float m=clamp(.5+1.55*(body-mass),0.,1.);
         mass=mix(mass,body,m)+.32*m*(1.-m);
-        normal=mix(normal,n,m);surface=mix(surface,(q*rad+c)-vec3(centre.x,base,centre.y),m);
+        normal=mix(normal,n,m);surface=mix(surface,(q*rad+c)-vec3(localCentre.x,altitude,localCentre.y),m);
       }
       if(mass>-.50){
-        vec3 uv=surface*2.45+vec3(id.x*.37,age,id.y*.41);
+        vec3 uv=mix(section,surface,.20)*2.45+phase;
         vec4 curl=texture(uCloudNoise,uv);
         vec4 tuft=texture(uCloudNoise,uv.zxy*3.+curl.bag*.24);
         vec4 fray=texture(uCloudNoise,uv.yzx*8.+tuft.gab*.17);
-        float density=mass+.70*(curl.b-.48)+.50*(tuft.b-.48)+.22*(fray.b-.48);
-        float bottom=smoothstep(.006,.089,surface.y-.067*age+.043*(curl.g-.50));
-        float alpha=(1.-exp(-3.6*max(0.,density+.20)))*bottom*smoothstep(.035,.39,grown);
-        float relief=dot(normalize(normal+vec3(.00001)),uSunDir);
-        float shadowSample=texture(uCloudNoise,(uv+.095*uSunDir).zxy*3.+curl.bag*.24).b;
-        float light=clamp(.39+.61*relief+1.04*(tuft.b-shadowSample)+.31*(fray.b-.47),0.,1.);
-        float upper=smoothstep(.025,.30,surface.y);
+        float ragged=.93*(curl.g-.50)+.76*(curl.b-.50)+.71*(tuft.b-.50)+.33*(fray.b-.50);
+        float fibres=.70*(tuft.g-.53)+.34*(fray.g-.51);
+        float density=mass+ragged+(1.-tower)*(1.28*fibres-.30);
+        float baseLight=smoothstep(-.077,.073,surface.y+.137*(curl.g-.5)+.073*(tuft.b-.48));
+        float thin=mix(.30+.45*smoothstep(-.12,.24,fibres),1.,tower);
+        float alpha=(1.-exp(-mix(1.60,2.80,tower)*max(0.,density+.18)))*baseLight*thin;
+        alpha*=smoothstep(.035,.40,grown)*(1.-.87*smoothstep(4.8,10.3,length(centre)));
+        float relief=dot(normalize(normal+vec3(.00001)),localSun);
+        float shadowSample=texture(uCloudNoise,(uv+.095*localSun).zxy*3.+curl.bag*.24).b;
+        float light=clamp(.44+.54*relief+.73*(tuft.b-shadowSample)+.13*(fray.b-.47),0.,1.);
+        float upper=smoothstep(-.013,.16,surface.y);
         vec3 shade=uZenith*.30+uAmbTop*(.34+.18*upper);
         vec3 face=shade+uSunCol*(.034+.40*light*light+.068*upper);
         float rim=1.-smoothstep(.03,.46,density);
