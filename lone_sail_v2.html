@@ -3589,11 +3589,23 @@ void main(){
   float F=.022+.94*pow(1.-NV,5.);
   F=mix(F,.75*F,clamp(uRough*2.,0.,1.));
   F=mix(F,.3+.7*F,uMirror);
-  // Back-facing short facets are masked by the next wind wave, especially
-  // at grazing incidence. The sky reflection covers only visible facets.
-  float facing=max(.002,dot(visibleFace,V)), variance=.012+.022*uDaySea.y;
+  // A near-grazing pixel may include both sides of several crests. Estimate
+  // their mean positive projected area; a point sample clips the whole strip
+  // to dark water when its central wind facet turns away from the eye.
+  float facing=dot(visibleFace,V), variance=.012+.022*uDaySea.y;
+  vec2 change=clamp(vec2(dFdx(facing),dFdy(facing)),vec2(-.5),vec2(.5));
+  float angular=dot(change,change)/12.+(1.-V.y*V.y)*(opticalVariance+.24*variance);
+  float positive=.5*(facing+sqrt(facing*facing+.637*angular));
+  // Only a broad sky source illuminates the next face from many directions.
+  // A reflected coast or the solar disc keeps its single-bounce shadow.
+  float broadSky=(1.-smoothstep(.015,.45,cover))*(1.-lowSun*skyFacing*skyFacing);
+  facing=clamp(mix(max(facing,0.),positive,broadSky),.002,1.);
   float masking=2.*facing/(facing+sqrt(facing*facing+variance*(1.-facing*facing)));
-  F*=mix(1.,masking,uDaySea.x*uDaySea.y*resolvedCrests);
+  float blocked=(1.-masking)*uDaySea.x*uDaySea.y*resolvedCrests;
+  float bounced=.72*broadSky*blocked;
+  float visibility=1.-blocked+bounced;
+  refl=mix(refl,reflectedTrough,bounced/max(visibility,.001));
+  F*=visibility;
   // At shallow viewing angles a calm patch returns the broad cloud banks.
   // Up close one can still see through the water beside the hull.
   if(slick>.001){
