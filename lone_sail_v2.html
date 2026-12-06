@@ -13183,6 +13183,43 @@ function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
     B.tri(top[j],top[k],centre,cap,coastMaterial.talus);
   }
 }
+// The two drowned reefs retain a few stones above their surveyed shelves.
+// The low broken footing and the tilted tablets remain visible in clear air.
+function buildReefRemains(I) {
+  const city=I.kind==='rlyeh', random=mulberry32(city?141:253), b=new MeshBuilder();
+  const blocks=city ? [
+    [65,-26,7.0,3.8,2.2,1.36], [66,-12,6.3,3.8,2.6,1.41], [67,1,5.7,3.6,2.4,1.44],
+    [69,15,4.6,3.4,1.4,1.31], [62,-30,4.6,3.2,1.6,-.24], [50,-28,5.1,3.0,1.25,-.22],
+    [54,-12,5.9,2.9,1.8,1.38], [57,1,4.5,2.4,1.4,1.43], [72,-6,3.0,1.8,1.1,-.61]
+  ] : [
+    [14,-14,3.3,1.6,5.5,.28], [20,-12,2.3,1.2,2.0,.31], [15,-21,5.7,2.1,1.7,-1.08],
+    [-2,-8,4.6,1.5,2.3,.40], [-10,9,3.0,1.7,1.6,-.74], [26,-9,2.3,1.4,.9,.61]
+  ];
+  for(const [x,z,halfLength,halfWidth,height,angle] of blocks){
+    const co=Math.cos(angle),si=Math.sin(angle),foot=[],joint=[],rim=[],cap=[];
+    const base=islHeightJ(I,x,z),lean=height*(city?.13:.29),fracture=(random()-.5)*.48;
+    const tint=scale3(city?[.094,.098,.083]:[.092,.112,.104],.88+.26*random());
+    for(const [u,v] of [[-.97,-.62],[-.73,-1],[.64,-1],[1,-.63],[.96,.62],[.57,1],[-.79,.92],[-1,.43]]){
+      const along=u*halfLength,across=v*halfWidth;
+      const dx=co*along-si*across,dz=si*along+co*across;
+      const ground=islHeightJ(I,x+dx,z+dz);
+      const top=base+height*(.85+fracture*u+.12*v+.10*random());
+      foot.push([x+dx,Math.min(ground-.42,top-.55*height),z+dz]);
+      joint.push([x+.99*dx-.13*si*lean,top-.36*height,z+.99*dz+.13*co*lean]);
+      rim.push([x+.97*dx-.70*si*lean,top-.13*height,z+.97*dz+.70*co*lean]);
+      cap.push([x+.84*dx-si*lean,top,z+.84*dz+co*lean]);
+    }
+    const crest=[x-si*lean,base+.92*height,z+co*lean];
+    for(let i=0;i<cap.length;i++){
+      const j=(i+1)%cap.length,face=scale3(tint,.72+.15*random());
+      b.quad(foot[i],joint[i],joint[j],foot[j],face,8);
+      b.quad(joint[i],rim[i],rim[j],joint[j],scale3(face,.86),8);
+      b.quad(rim[i],cap[i],cap[j],rim[j],tint,8);
+      b.tri(cap[j],cap[i],crest,scale3(tint,1.27),8);
+    }
+  }
+  return b.build();
+}
 // Eroded arch on a low rock shelf. Each section joins inner wall, outer
 // crown and both faces, so the opening reads from either side of the island.
 function buildStoneArch(I) {
@@ -17371,6 +17408,7 @@ for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildH
 for (const I of Islands.landmarks) {
   if (I.kind === 'arch') I.scenery = buildStoneArch(I);
   if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
+  if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
