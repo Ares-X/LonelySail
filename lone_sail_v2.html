@@ -165,8 +165,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #chart .panel-close{color:#f4e9d3;border:1px solid #9ca8a766;font:25px/1 var(--sans)}
 .chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,25vw,300px);height:clamp(265px,67dvh,620px)}
 #plot-wrap{position:relative;min-width:0;min-height:0;overflow:hidden}
-.chart-sheet{position:absolute;inset:0;isolation:isolate;background:#eadfc7;mask:url(#chart-cutout)}
-.chart-stock{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;opacity:.45}
+.chart-sheet{position:absolute;inset:0;isolation:isolate;background:#eadfc7;mask:var(--chart-paper,none) 0 0/100% 100% no-repeat}
+.chart-sheet::before{content:"";position:absolute;inset:0;background:var(--chart-paper,none) 0 0/100% 100% no-repeat;pointer-events:none;z-index:-1;opacity:.45}
 #chart-plot{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #chart-plot:active{cursor:grabbing}
 .chart-tools{z-index:1;position:absolute;bottom:12px;right:12px;display:flex;gap:1px;overflow:hidden;border:1px solid #ab9d83;border-radius:6px;box-shadow:0 2px 8px #483b292e;background:#adab97}
@@ -1364,12 +1364,6 @@ SOFTWARE. -->
   <header class="panel-head"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><h2 id="fleet-title">船坞选船</h2><button class="panel-close" aria-label="关闭船坞">×</button></header>
   <div id="fleet-list"></div>
 </dialog>
-<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
-  <defs>
-    <image id="chart-hide" width="1" height="1" preserveAspectRatio="none"/>
-    <mask id="chart-cutout" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1" style="mask-type:alpha"><use href="#chart-hide"/></mask>
-  </defs>
-</svg>
 <dialog id="chart" aria-labelledby="chart-title">
 <div class="chart-leaf">
   <div class="chart-imprint">
@@ -1381,7 +1375,7 @@ SOFTWARE. -->
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
     <button class="panel-close" aria-label="关闭海图">×</button>
   </header>
-  <div class="chart-body"><div id="plot-wrap"><div class="chart-sheet"><svg class="chart-stock" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><use id="chart-face" class="chart-orientation" href="#chart-hide"/></svg><canvas id="chart-plot" aria-label="海图上北朝上。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas></div>
+  <div class="chart-body"><div id="plot-wrap"><div class="chart-sheet"><canvas id="chart-plot" aria-label="海图上北朝上。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas></div>
     <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
@@ -15353,19 +15347,19 @@ const SeaRegions = {
   places:[
     chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'背风岸围出静水。清晨看云影，起风后镜面会碎成细纹。',
       {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
-    chartedSea('rose-swell','晚霞海',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
+    chartedSea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
       {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),
     chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'深水冷流翻上来，晴夜可见银河倒影，鳐群翻身和船尾扰动会带起蓝光。',
       {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
-    chartedSea('flying-fish','飞鱼海',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
+    chartedSea('flying-fish','长屿水道',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
       {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
-    chartedSea('lantern-gyre','灯水母海',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
+    chartedSea('lantern-gyre','南回海盆',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
       {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
     chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'外洋长涌挤入岬角之间，西风送来间歇雨墙。驶出风口，长浪还会相伴一程。',
       {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7}),
-    chartedSea('verdant-atoll','绿藻浮岛海',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
+    chartedSea('verdant-atoll','浮翠环礁',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
       {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
-    chartedSea('polar-drift','冰蓝寒流海',29200,14000,2150,6300,.50,.14,.72,'冷流携来薄冰。沿水道向西北可抵双脊冰川，晴夜向北能见极光落在浪间的倒影。',
+    chartedSea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'冷流携来薄冰。沿水道向西北可抵双脊冰川，晴夜向北能见极光落在浪间的倒影。',
       {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1})
   ],
   weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
@@ -15406,7 +15400,7 @@ for(const [i,a] of SeaRegions.places.entries()){
 const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
 const inkSeaMark={
-  x:DEPARTURE.x-23900,z:DEPARTURE.z+4900,name:'墨黑海',radius:90,
+  x:DEPARTURE.x-23900,z:DEPARTURE.z+4900,name:'弦月列岛北槽',radius:90,
   description:'弦月列岛北侧的深水槽。俯看船边，波谷呈墨蓝；迎向天际，薄浪脊仍映着云和月光。',
   along:2100,across:820
 };
@@ -21245,11 +21239,11 @@ const QS = new URLSearchParams(location.search);
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };
 const glassLagoon = {
-  name:'玻璃果冻海', x:DEPARTURE.x-1712, z:DEPARTURE.z+6320, radius:25,
+  name:'白沙浅湾', x:DEPARTURE.x-1712, z:DEPARTURE.z+6320, radius:25,
   description:'航标在湾外六米多深的水道。朝南侧白沙滩靠近，俯看可见帆影落在沙上。'
 };
 const voyages = [
-  { id:'glass-lagoon', title:'玻璃果冻海 · 白沙浅湾', waterMark:glassLagoon, dx:6,dz:-17, weather:'微风', hour:13.30,
+  { id:'glass-lagoon', title:glassLagoon.name, waterMark:glassLagoon, dx:6,dz:-17, weather:'微风', hour:13.30,
     course:297.5,orbit:40,distance:13,pitch:.36,speed:1.25,frameY:.06 },
   { id:'01', title:'灯岬 · 晴朗', ...capeCourse, course:20, orbit:-42, minFrameAspect:1.65, weather:'晴朗' },
   { id:'02', title:'灯岬 · 无风', ...capeCourse, weather:'无风', speed:.55 },
@@ -21273,7 +21267,7 @@ const voyages = [
   { id:'20', title:'沉没神殿 · 暴雨昏光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
   { id:'fishing-ledge', title:'灯岬 · 礁坡船钓', site:'lighthouse', dx:9, dz:103, course:271, orbit:80, distance:10, pitch:.025, weather:'晴朗', hour:7.18, speed:0, area:0 },
   { id:'north-ice-approach', title:'北冕冰原 · 冰岬进岸', dx:-4034, dz:15671, weather:'晴朗', hour:12.0, course:68.07, orbit:12, distance:17, pitch:-.035 },
-  { id:'ink-sea', title:'墨黑海 · 弦月列岛北槽', waterMark:inkSeaMark, weather:'阴天', hour:12.8, course:153, orbit:23, distance:14.5, pitch:.12, frameX:.09, speed:2.7, minFrameAspect:1.32 },
+  { id:'ink-sea', title:inkSeaMark.name, waterMark:inkSeaMark, weather:'阴天', hour:12.8, course:153, orbit:23, distance:14.5, pitch:.12, frameX:.09, speed:2.7, minFrameAspect:1.32 },
   { id:'south-ice-approach', title:'南冠极陆 · 陆架进岸', dx:849, dz:-15557, weather:'晴朗', hour:11.4, course:111.93, orbit:12, distance:17, pitch:-.035 },
   { id:'glacier-approach', title:'双脊冰川 · 冰舌进岸', dx:26773, dz:13590, weather:'晴朗', hour:12.8, course:296.93, orbit:-12, distance:17, pitch:-.035 },
   { id:tabletSite.kind, mythSite:tabletSite, title:'深渊独石 · 潮痕上的浮雕', dx:18, dz:117, weather:'阴天', hour:6.32, course:114, orbit:27, area:.32, speed:1.3, view:1, vistaRange:22, vistaEye:1.85, frameX:.25, frameY:.055, minFrameAspect:1.45 },
@@ -23708,11 +23702,16 @@ const Chart = {
     this.paintings=byId('chart-landmarks');
     this.worldPlate=byId('chart-world-paint');
     document.documentElement.style.setProperty('--vellum','url("'+byId('logbook-paper').src+'")');
-    byId('chart-hide').setAttribute('href',this.paper.src);
-    this.face=byId('chart-face');
+    // Supply the paper directly: SVG fragment masks on a modal can disappear in WebKit.
+    const showPaper=()=>{
+      this.plot.parentElement.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
+      this.draw();
+    };
+    if (this.paper.naturalWidth) showPaper();
+    else this.paper.addEventListener('load',showPaper,{once:true});
     // The four stitches sit above the survey ink. The helm marks are drawn afterwards.
     this.mend=new Path2D('M.609 .496 Q.634 .484 .667 .487 L.751 .484 L.758 .507 Q.711 .522 .613 .53 Z');
-    for (const image of [this.paper,this.paintings,this.worldPlate]) image.addEventListener('load',()=>this.draw(),{once:true});
+    for (const image of [this.paintings,this.worldPlate]) image.addEventListener('load',()=>this.draw(),{once:true});
     const home=Islands.landmarks.filter(I=>this.landmarkArt[I.kind]);
     const west=Math.max(...home.map(I=>I.x+I.R)), east=Math.min(...home.map(I=>I.x-I.R));
     const north=Math.max(...home.map(I=>I.z+I.R)), south=Math.min(...home.map(I=>I.z-I.R));
@@ -24139,9 +24138,7 @@ const Chart = {
       }
       c.restore();
     }
-    const face=this.face.getScreenCTM(),plotBounds=cv.getBoundingClientRect();
-    c.save();c.translate(-plotBounds.left,-plotBounds.top);
-    c.transform(face.a,face.b,face.c,face.d,face.e,face.f);
+    c.save();c.scale(w,h);
     c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill(this.mend);
     c.restore();c.restore();
     if (pilot.points.length) {
@@ -25189,7 +25186,7 @@ const Naturalist = {
     if (!photos.length) {
       const site=make('section','nature-site'), image=make('div','nature-site-image'), copy=make('div','nature-site-copy');
       image.setAttribute('aria-hidden','true');
-      copy.append(make('small','','观鲸海域'),make('strong','','灯水母海'),
+      copy.append(make('small','','观鲸海域'),make('strong','','南回海盆'),
         make('p','','听到鲸息后循游向取景，等鲸背浮出或鲸尾入水时拍摄。照片会收入相册。'),waters);
       site.append(image,copy); root.replaceChildren(head,site,index);
     } else {
@@ -25378,7 +25375,7 @@ const UI = {
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
     const course = byId('scene-course'), depart = byId('scene-sail');
-    const seaCourses=document.createElement('optgroup'); seaCourses.label='奇幻海域';
+    const seaCourses=document.createElement('optgroup'); seaCourses.label='海图航线';
     const mythCourses=document.createElement('optgroup'); mythCourses.label='海上异闻';
     for (const v of voyages) {
       if (v.region || v.waterMark) seaCourses.append(new Option(v.title,v.id));
@@ -25713,19 +25710,19 @@ const fishingGrounds = {
     hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'},
   'cloud-mirror': {name:'云镜海', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
     hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
-  'rose-swell': {name:'晚霞海', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
+  'rose-swell': {name:'回帆海盆', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
     hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'},
   'star-tide': {name:'星潮海', forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
     hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'},
-  'lantern-gyre': {name:'灯水母海', forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
+  'lantern-gyre': {name:'南回海盆', forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
     hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'},
   'squall-passage': {name:'风暴海峡', forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
     hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'},
-  'verdant-atoll': {name:'绿藻浮岛海', forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
+  'verdant-atoll': {name:'浮翠环礁', forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
     hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'},
-  'polar-drift': {name:'冰蓝寒流海', forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
+  'polar-drift': {name:'北冕外海', forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
     hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'},
-  'flying-fish': {name:'飞鱼海', forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
+  'flying-fish': {name:'长屿水道', forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
     hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}
 };
 const fishingRarities = {common:'常见', uncommon:'少见', rare:'稀有'};
@@ -25740,35 +25737,35 @@ const fishingSpecies = [
   {id:'spotted-bass',name:'花鲈',shape:'bass',color:'#637e6f',belly:'#d8d8b8',grounds:{coast:3,offshore:1,'cloud-mirror':4,'rose-swell':1},habitat:'岬角回水、云镜海',food:['shrimp','sardine','minnow','jig','live-scad','popper'],length:[.35,.79],mass:12,fight:'jump',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','rain','wind']},
   {id:'mackerel',name:'青花鲭',shape:'mackerel',color:'#26796f',belly:'#dce7db',grounds:{offshore:4,'cloud-mirror':2,'rose-swell':2,'flying-fish':2,'polar-drift':5,'squall-passage':3},habitat:'近海潮线与暖流边界',food:['shrimp','sardine','spoon','minnow','feather'],length:[.28,.49],mass:13,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
   {id:'grouper',substrate:'rock',behaviour:'reef',layer:'bottom',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3,'verdant-atoll':5},habitat:'岛岸岩礁',food:['shrimp','sardine','jig','squid'],length:[.28,.64],mass:20,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','clear']},
-  {id:'red-bream',substrate:'rock',layer:'bottom',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'star-tide':1,'verdant-atoll':2},habitat:'晚霞海与礁缘',food:['shrimp','worm','jig','clam','squid'],length:[.34,.69],mass:20,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
-  {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3,'squall-passage':4,'lantern-gyre':1},habitat:'外海长涌、飞鱼海',food:['sardine','minnow','spoon','jig','live-scad','feather'],length:[.46,.84],mass:18,fight:'dash',rarity:'common',periods:['day'],weather:['clear','wind']},
-  {id:'mahi',layer:'surface',name:'鬼头刀',shape:'mahi',color:'#328c89',belly:'#e4c553',grounds:{'flying-fish':4,'rose-swell':1},habitat:'飞鱼海暖流',food:['sardine','minnow','spoon','live-scad','popper'],length:[.61,1.22],mass:8.1,fight:'jump',rarity:'uncommon',periods:['dawn','day'],weather:['clear','wind']},
-  {id:'flying-fish',layer:'surface',name:'斑鳍飞鱼',shape:'flying',color:'#527b9f',belly:'#e0e8dd',grounds:{'flying-fish':5},habitat:'飞鱼海表层',food:['shrimp','worm','spoon','feather'],length:[.22,.39],mass:10,fight:'jump',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
+  {id:'red-bream',substrate:'rock',layer:'bottom',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'star-tide':1,'verdant-atoll':2},habitat:'回帆海盆与礁缘',food:['shrimp','worm','jig','clam','squid'],length:[.34,.69],mass:20,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
+  {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3,'squall-passage':4,'lantern-gyre':1},habitat:'外海长涌、长屿水道',food:['sardine','minnow','spoon','jig','live-scad','feather'],length:[.46,.84],mass:18,fight:'dash',rarity:'common',periods:['day'],weather:['clear','wind']},
+  {id:'mahi',layer:'surface',name:'鬼头刀',shape:'mahi',color:'#328c89',belly:'#e4c553',grounds:{'flying-fish':4,'rose-swell':1},habitat:'长屿水道暖流',food:['sardine','minnow','spoon','live-scad','popper'],length:[.61,1.22],mass:8.1,fight:'jump',rarity:'uncommon',periods:['dawn','day'],weather:['clear','wind']},
+  {id:'flying-fish',layer:'surface',name:'斑鳍飞鱼',shape:'flying',color:'#527b9f',belly:'#e0e8dd',grounds:{'flying-fish':5},habitat:'长屿水道表层',food:['shrimp','worm','spoon','feather'],length:[.22,.39],mass:10,fight:'jump',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
   {id:'star-trevally',name:'星点鲹',shape:'mackerel',color:'#315c75',belly:'#a4d6d0',grounds:{'star-tide':6,'lantern-gyre':5},habitat:'星潮海夜间的亮潮',food:['shrimp','sardine','spoon','jig','feather'],length:[.34,.67],mass:16,fight:'dash',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'marbled-rockfish',substrate:'rock',behaviour:'reef',layer:'bottom',name:'褐菖鲉',shape:'grouper',color:'#744e42',belly:'#d8b993',grounds:{coast:4},habitat:'礁壁阴面，晨昏贴底',food:['worm','shrimp','jig','squid'],length:[.18,.36],mass:21,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'japanese-flounder',substrate:'sand',layer:'bottom',name:'牙鲆',shape:'flatfish',color:'#777054',belly:'#dcdacc',grounds:{coast:4},habitat:'礁脚与沙底交界',food:['worm','shrimp','sardine','jig','squid'],length:[.31,.84],mass:12,fight:'dive',rarity:'uncommon',periods:['dawn','day'],weather:['cloud','wind']},
   {id:'giant-grouper',substrate:'rock',behaviour:'reef',layer:'deep',name:'龙趸',shape:'grouper',color:'#6f6653',belly:'#bdb294',grounds:{coast:1},habitat:'近岸深礁，大鱼守在饵鱼群下',food:['live-scad','sardine','jig','squid'],length:[1.22,2.47],mass:22,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['cloud','rain'],trophy:true},
   {id:'albacore',layer:'deep',name:'长鳍金枪鱼',shape:'tuna',color:'#2c536a',belly:'#cfdae1',grounds:{offshore:3,'squall-passage':2},habitat:'外海潮线的凉水一侧',food:['sardine','spoon','jig','live-scad','feather'],length:[.66,1.18],mass:17,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','cloud']},
   {id:'bluefin',name:'蓝鳍金枪鱼',shape:'tuna',color:'#264361',belly:'#c4d1cf',grounds:{offshore:1},habitat:'外海潮线，沙丁鱼群外围',food:['live-scad','sardine','jig','squid'],length:[1.5,2.96],mass:17,fight:'dash',rarity:'rare',periods:['dawn','day'],weather:['cloud','wind'],trophy:true},
-  {id:'yellowtail',name:'黄尾鰤',shape:'mackerel',color:'#466d72',belly:'#d8d6ab',grounds:{'cloud-mirror':3,'rose-swell':3},habitat:'云镜与晚霞海相接的潮头',food:['sardine','spoon','minnow','live-scad','popper'],length:[.46,1.08],mass:16,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','wind']},
+  {id:'yellowtail',name:'黄尾鰤',shape:'mackerel',color:'#466d72',belly:'#d8d6ab',grounds:{'cloud-mirror':3,'rose-swell':3},habitat:'云镜海与回帆海盆相接的潮头',food:['sardine','spoon','minnow','live-scad','popper'],length:[.46,1.08],mass:16,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','wind']},
   {id:'halfbeak',layer:'surface',name:'银针鱼',shape:'needle',color:'#6c969b',belly:'#dce6db',grounds:{'cloud-mirror':5},habitat:'云镜海的静水表层',food:['shrimp','worm','spoon','feather'],length:[.21,.40],mass:4.8,fight:'jump',rarity:'common',periods:['dawn','day'],weather:['clear','fog']},
   {id:'japanese-barracuda',name:'魣鱼',shape:'pike',color:'#668681',belly:'#d4d9c6',grounds:{'cloud-mirror':3},habitat:'云镜海的静水和小鱼外缘',food:['sardine','minnow','spoon','live-scad','feather'],length:[.36,.79],mass:6.8,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','fog']},
-  {id:'gurnard',substrate:'sand',layer:'bottom',name:'红娘鱼',shape:'gurnard',color:'#b26c55',belly:'#e7c1a3',grounds:{'rose-swell':4},habitat:'晚霞海的沙砾底',food:['shrimp','worm','jig','clam'],length:[.20,.47],mass:15,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
+  {id:'gurnard',substrate:'sand',layer:'bottom',name:'红娘鱼',shape:'gurnard',color:'#b26c55',belly:'#e7c1a3',grounds:{'rose-swell':4},habitat:'回帆海盆的沙砾底',food:['shrimp','worm','jig','clam'],length:[.20,.47],mass:15,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'greater-amberjack',layer:'deep',name:'高体鰤',shape:'tuna',color:'#52635d',belly:'#d2c7a4',grounds:{'cloud-mirror':1,'rose-swell':2},habitat:'云镜清水和晚霞长涌的深侧',food:['live-scad','sardine','jig','squid'],length:[1.05,1.92],mass:15,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['wind','cloud'],trophy:true},
   {id:'wahoo',layer:'surface',name:'刺鲅',shape:'pike',color:'#386d89',belly:'#c1d2cf',grounds:{'rose-swell':3,'flying-fish':2},habitat:'暖水的长涌与浪峰外缘',food:['sardine','spoon','minnow','live-scad','popper'],length:[.86,1.63],mass:7.9,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['clear','wind']},
   {id:'cutlassfish',layer:'surface',name:'带鱼',shape:'ribbon',color:'#7693a3',belly:'#dfdfdf',grounds:{'star-tide':5,'lantern-gyre':2},habitat:'星潮海，入夜后浮到表层',food:['sardine','spoon','shrimp','jig','squid'],length:[.61,1.25],mass:1.3,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'bigeye-tuna',layer:'deep',name:'大眼金枪鱼',shape:'tuna',color:'#304b62',belly:'#b6c9d0',grounds:{'star-tide':2},habitat:'星潮海深水，入夜随鱼群上浮',food:['live-scad','sardine','jig','squid'],length:[1.22,2.16],mass:17,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['cloud','clear'],trophy:true},
-  {id:'swordfish',layer:'deep',name:'剑鱼',shape:'swordfish',color:'#3c5465',belly:'#c3c6bd',grounds:{'rose-swell':1,'star-tide':2,'lantern-gyre':1},habitat:'晚霞暮色与星潮海夜间的鱼群外缘',food:['live-scad','sardine','jig','squid'],length:[1.65,3.15],mass:8.4,fight:'dash',rarity:'rare',periods:['dusk','night'],weather:['clear','wind'],trophy:true},
-  {id:'rainbow-runner',layer:'surface',name:'纺锤鰤',shape:'mackerel',color:'#457f85',belly:'#d8d9a6',grounds:{'flying-fish':4,'verdant-atoll':2},habitat:'飞鱼海暖流表层',food:['shrimp','sardine','spoon','minnow','feather'],length:[.32,.78],mass:13,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
-  {id:'black-marlin',layer:'deep',name:'黑枪鱼',shape:'marlin',color:'#2b5266',belly:'#bbcbd4',grounds:{'flying-fish':1},habitat:'飞鱼海的暖流深侧，追猎受惊的小鱼',food:['live-scad','sardine','minnow','popper'],length:[2.08,3.72],mass:6.4,fight:'jump',rarity:'rare',periods:['day','dusk'],weather:['clear','wind'],trophy:true},
-  {id:'lanternbelly',layer:'surface',name:'发光鲷',shape:'bream',color:'#9b7b73',belly:'#e8d3bd',grounds:{'lantern-gyre':5},habitat:'灯水母海，环流之夜的浮游生物层',food:['shrimp','worm','spoon'],length:[.11,.23],mass:18,fight:'school',rarity:'common',periods:['dusk','night'],weather:['fog','cloud']},
-  {id:'oilfish',layer:'deep',name:'棘鳞蛇鲭',shape:'pike',color:'#514e54',belly:'#b1aca6',grounds:{'lantern-gyre':2},habitat:'灯水母海暖涡深处，夜间升到鱼群下方',food:['live-scad','sardine','jig','squid'],length:[1.12,2.3],mass:7.2,fight:'dive',rarity:'rare',periods:['night'],weather:['fog','cloud'],trophy:true},
+  {id:'swordfish',layer:'deep',name:'剑鱼',shape:'swordfish',color:'#3c5465',belly:'#c3c6bd',grounds:{'rose-swell':1,'star-tide':2,'lantern-gyre':1},habitat:'回帆海盆的暮色与星潮海夜间的鱼群外缘',food:['live-scad','sardine','jig','squid'],length:[1.65,3.15],mass:8.4,fight:'dash',rarity:'rare',periods:['dusk','night'],weather:['clear','wind'],trophy:true},
+  {id:'rainbow-runner',layer:'surface',name:'纺锤鰤',shape:'mackerel',color:'#457f85',belly:'#d8d9a6',grounds:{'flying-fish':4,'verdant-atoll':2},habitat:'长屿水道暖流表层',food:['shrimp','sardine','spoon','minnow','feather'],length:[.32,.78],mass:13,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
+  {id:'black-marlin',layer:'deep',name:'黑枪鱼',shape:'marlin',color:'#2b5266',belly:'#bbcbd4',grounds:{'flying-fish':1},habitat:'长屿水道的暖流深侧，追猎受惊的小鱼',food:['live-scad','sardine','minnow','popper'],length:[2.08,3.72],mass:6.4,fight:'jump',rarity:'rare',periods:['day','dusk'],weather:['clear','wind'],trophy:true},
+  {id:'lanternbelly',layer:'surface',name:'发光鲷',shape:'bream',color:'#9b7b73',belly:'#e8d3bd',grounds:{'lantern-gyre':5},habitat:'南回海盆，环流之夜的浮游生物层',food:['shrimp','worm','spoon'],length:[.11,.23],mass:18,fight:'school',rarity:'common',periods:['dusk','night'],weather:['fog','cloud']},
+  {id:'oilfish',layer:'deep',name:'棘鳞蛇鲭',shape:'pike',color:'#514e54',belly:'#b1aca6',grounds:{'lantern-gyre':2},habitat:'南回海盆暖涡深处，夜间升到鱼群下方',food:['live-scad','sardine','jig','squid'],length:[1.12,2.3],mass:7.2,fight:'dive',rarity:'rare',periods:['night'],weather:['fog','cloud'],trophy:true},
   {id:'atlantic-herring',name:'大西洋鲱',shape:'silver',color:'#557b89',belly:'#dbded5',grounds:{'squall-passage':5},habitat:'风暴海峡，长涌穿过海岬的流带',food:['shrimp','worm','spoon','feather'],length:[.21,.39],mass:11,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','wind']},
   {id:'yellowfin',name:'黄鳍金枪鱼',shape:'tuna',color:'#285c73',belly:'#d4cb85',grounds:{'squall-passage':2},habitat:'风暴海峡，雨墙之外的鲱群外缘',food:['live-scad','sardine','jig','popper'],length:[1.22,2.28],mass:17,fight:'dash',rarity:'rare',periods:['dawn','day'],weather:['wind','clear'],trophy:true},
-  {id:'fusilier',name:'蓝黄梅鲷',shape:'silver',color:'#578dad',belly:'#dddca2',grounds:{'verdant-atoll':6},habitat:'绿藻浮岛海，外礁上方的水层',food:['shrimp','worm','spoon','feather'],length:[.17,.34],mass:13,fight:'school',rarity:'common',periods:['day'],weather:['clear','cloud']},
-  {id:'giant-trevally',name:'浪人鲹',shape:'tuna',color:'#526c73',belly:'#ced3bd',grounds:{'verdant-atoll':2},habitat:'绿藻浮岛海外礁，梅鲷和纺锤鰤群外围',food:['live-scad','sardine','minnow','jig','popper'],length:[1.04,1.70],mass:16,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','rain'],trophy:true},
-  {id:'capelin',layer:'surface',name:'毛鳞鱼',shape:'silver',color:'#708c75',belly:'#d1d9c0',grounds:{'polar-drift':6},habitat:'冰蓝寒流海，薄冰外侧的冷水',food:['shrimp','worm','spoon','feather'],length:[.13,.24],mass:8,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','fog']},
-  {id:'pacific-halibut',substrate:'sand',layer:'bottom',name:'太平洋大比目鱼',shape:'flatfish',color:'#696c56',belly:'#dddcd0',grounds:{'polar-drift':2},habitat:'冰蓝寒流海，冰间水道的深槽',food:['live-scad','sardine','jig','squid'],length:[1.20,2.68],mass:15,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['fog','cloud'],trophy:true},
+  {id:'fusilier',name:'蓝黄梅鲷',shape:'silver',color:'#578dad',belly:'#dddca2',grounds:{'verdant-atoll':6},habitat:'浮翠环礁，外礁上方的水层',food:['shrimp','worm','spoon','feather'],length:[.17,.34],mass:13,fight:'school',rarity:'common',periods:['day'],weather:['clear','cloud']},
+  {id:'giant-trevally',name:'浪人鲹',shape:'tuna',color:'#526c73',belly:'#ced3bd',grounds:{'verdant-atoll':2},habitat:'浮翠环礁外礁，梅鲷和纺锤鰤群外围',food:['live-scad','sardine','minnow','jig','popper'],length:[1.04,1.70],mass:16,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','rain'],trophy:true},
+  {id:'capelin',layer:'surface',name:'毛鳞鱼',shape:'silver',color:'#708c75',belly:'#d1d9c0',grounds:{'polar-drift':6},habitat:'北冕外海，薄冰外侧的冷水',food:['shrimp','worm','spoon','feather'],length:[.13,.24],mass:8,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','fog']},
+  {id:'pacific-halibut',substrate:'sand',layer:'bottom',name:'太平洋大比目鱼',shape:'flatfish',color:'#696c56',belly:'#dddcd0',grounds:{'polar-drift':2},habitat:'北冕外海，冰间水道的深槽',food:['live-scad','sardine','jig','squid'],length:[1.20,2.68],mass:15,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['fog','cloud'],trophy:true},
 // 近岸礁缘
   {id:'sand-whiting',substrate:'sand',layer:'bottom',name:'多鳞鱚',shape:'silver',color:'#aa9c78',belly:'#eee5c7',grounds:{coast:5,'cloud-mirror':2},habitat:'浪花退去后，在礁脚外的白沙滩拱食小虫',food:['worm','shrimp'],length:[0.14,0.32],mass:8.8,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'fat-greenling',substrate:'rock',behaviour:'reef',layer:'bottom',name:'大泷六线鱼',shape:'bass',color:'#756a45',belly:'#cabd88',grounds:{coast:4},habitat:'贴着褐藻根游动，伏在石缝口等小虾',food:['shrimp','worm','jig'],length:[0.2,0.52],mass:13,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','wind']},
@@ -25799,7 +25796,7 @@ const fishingSpecies = [
   {id:'threeline-grunt',name:'三线矶鲈',shape:'bass',color:'#898360',belly:'#e2d7ad',grounds:{'cloud-mirror':3,coast:2},habitat:'从水下岩脊背后成群绕出，在背流处找小虾',food:['shrimp','squid','feather'],length:[0.21,0.44],mass:15,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','wind']},
   {id:'miiuy-croaker',layer:'deep',name:'鮸鱼',shape:'bass',color:'#736f65',belly:'#dcd0ac',grounds:{'cloud-mirror':2},habitat:'混水与清水交汇的深沟口，暮色中顺潮觅食',food:['squid','sardine'],length:[0.45,1.04],mass:12,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['cloud','rain']},
   {id:'striped-bass',name:'条纹狼鲈',shape:'bass',color:'#697d73',belly:'#e3e2c7',grounds:{'cloud-mirror':1},habitat:'水道交汇处逆潮埋伏，顺流掠过的水面饵会引它上冲',food:['popper','live-scad'],length:[0.55,1.3],mass:14,fight:'jump',rarity:'rare',periods:['dawn','dusk'],weather:['fog','wind']},
-  // 晚霞海
+  // 回帆海盆
   {id:'threadfin-bream',substrate:'sand',layer:'bottom',name:'日本金线鱼',shape:'bream',color:'#c48179',belly:'#efd7a9',grounds:{'rose-swell':5},habitat:'涌浪下的砂底有小群金线鱼，用虾守住缓坡',food:['shrimp','worm'],length:[0.15,0.31],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','cloud']},
   {id:'yellowback-seabream',substrate:'sand',layer:'bottom',name:'黄背牙鲷',shape:'bream',color:'#b99475',belly:'#e7d8c8',grounds:{'rose-swell':4},habitat:'斜阳照到的砾石坡，沿坡肩寻虾和小鱼',food:['shrimp','sardine','squid'],length:[0.21,0.45],mass:20,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
   {id:'european-plaice',substrate:'sand',layer:'bottom',name:'欧洲鲽',shape:'flatfish',color:'#877253',belly:'#e4dfc9',grounds:{'rose-swell':4,'polar-drift':1},habitat:'砾沙交界的暗斑里潜伏，口小，常贴底吸贝',food:['clam','worm'],length:[0.25,0.67],mass:10.7,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
@@ -25819,7 +25816,7 @@ const fishingSpecies = [
   {id:'splendid-alfonsino',layer:'deep',name:'红金眼鲷',shape:'bream',color:'#bb645f',belly:'#eeb8ac',grounds:{'star-tide':2,'lantern-gyre':1},habitat:'在海山外壁上方随虾群上浮，金色大眼迎着微光',food:['shrimp','squid','jig'],length:[0.23,0.47],mass:22,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['fog','cloud']},
   {id:'pineconefish',substrate:'rock',behaviour:'reef',layer:'bottom',name:'日本松球鱼',shape:'bream',color:'#a28b48',belly:'#ddc784',grounds:{'star-tide':2},habitat:'礁洞外的黑水里追小虾，颌下微光时隐时现',food:['shrimp'],length:[0.09,0.16],mass:25,fight:'dive',rarity:'rare',periods:['night'],weather:['clear','fog']},
   {id:'european-conger',substrate:'rock',behaviour:'reef',layer:'bottom',name:'欧洲康吉鳗',shape:'eel',color:'#585c66',belly:'#bdc1b8',grounds:{'star-tide':1},habitat:'沉船骨架旁的礁孔，暗下来后大鱼才离洞觅食',food:['squid','sardine'],length:[1.05,2.36],mass:3.2,fight:'dive',rarity:'rare',periods:['night'],weather:['rain','cloud']},
-// 灯水母海：暖涡汇拢饵群，入夜后上层出现追小鱼和鱿鱼的猎手。
+// 南回海盆：暖涡汇拢饵群，入夜后上层出现追小鱼和鱿鱼的猎手。
   {id:'bigeye-scad',layer:'surface',name:'大眼圆鲹',shape:'silver',color:'#537f82',belly:'#e2e1bc',grounds:{'lantern-gyre':5,'flying-fish':2},habitat:'暖涡的明暗交界，天色暗时成群靠近水面',food:['shrimp','feather'],length:[.16,.32],mass:14,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'mackerel-scad',layer:'surface',name:'鲭圆鲹',shape:'mackerel',color:'#3c778a',belly:'#dce5d9',grounds:{'lantern-gyre':4,offshore:2},habitat:'涡流外圈的迎流面，鱼群擦着浪脊穿行',food:['shrimp','feather','spoon'],length:[.22,.39],mass:11,fight:'school',rarity:'common',periods:['dawn','day'],weather:['wind','cloud']},
   {id:'oceanic-triggerfish',behaviour:'shoal',layer:'surface',name:'粗鳞鳞鲀',shape:'bream',color:'#596d78',belly:'#b5c4bf',grounds:{'lantern-gyre':4,'verdant-atoll':1},habitat:'漂木和漂藻的阴影里，绕着碎屑啄食',food:['shrimp','clam','squid'],length:[.21,.48],mass:25,fight:'dive',rarity:'common',periods:['day'],weather:['clear','cloud']},
@@ -25841,7 +25838,7 @@ const fishingSpecies = [
   {id:'wreckfish',substrate:'rock',behaviour:'reef',layer:'deep',name:'大西洋多锯鲈',shape:'grouper',color:'#5f5d57',belly:'#a49682',grounds:{'squall-passage':2},habitat:'峡口的陡峭石坎，幼鱼也会随大块漂木活动',food:['squid','live-scad','jig'],length:[.79,1.68],mass:21,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['fog','cloud'],trophy:true},
   {id:'meagre',name:'大西洋石首鱼',shape:'bass',color:'#6b7377',belly:'#cebd9a',grounds:{'squall-passage':2},habitat:'岬后浑水与清潮相接处，天暗时截食鲱鱼',food:['live-scad','squid','minnow'],length:[.81,1.78],mass:13,fight:'dash',rarity:'rare',periods:['dusk','night'],weather:['rain','storm'],trophy:true},
 
-  // 绿藻浮岛海：潮沟、藻毯和环礁外坡各有不同的摄食鱼。
+  // 浮翠环礁：潮沟、藻毯和环礁外坡各有不同的摄食鱼。
   {id:'bluestripe-snapper',name:'四线笛鲷',shape:'bream',color:'#c4a444',belly:'#ead9a2',grounds:{'verdant-atoll':5},habitat:'环礁外的珊瑚枝上，黄蓝色的小群沿礁边移动',food:['shrimp','squid','feather'],length:[.17,.32],mass:17,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'striped-goatfish',substrate:'sand',layer:'bottom',name:'条尾绯鲤',shape:'gurnard',color:'#888251',belly:'#e1caba',grounds:{'verdant-atoll':4,'cloud-mirror':1},habitat:'藻毯旁的浅沙，低头用须在沙里翻找小蟹',food:['shrimp','worm','clam'],length:[.16,.31],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'thumbprint-emperor',substrate:'sand',layer:'bottom',name:'指印裸颊鲷',shape:'bream',color:'#988959',belly:'#dfd2ad',grounds:{'verdant-atoll':5},habitat:'泻湖浅礁的沙窝，啄开沙里的小贝',food:['clam','shrimp','worm'],length:[.20,.45],mass:19,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
@@ -25852,7 +25849,7 @@ const fishingSpecies = [
   {id:'leopard-coralgrouper',substrate:'rock',behaviour:'reef',layer:'bottom',name:'豹纹鳃棘鲈',shape:'grouper',color:'#b85946',belly:'#e3ab82',grounds:{'verdant-atoll':2},habitat:'深湾外的珊瑚断崖，从岩棚下猛冲后钻回礁穴',food:['live-scad','jig'],length:[.56,1.08],mass:19,fight:'dive',rarity:'rare',periods:['dawn'],weather:['clear','cloud']},
   {id:'red-bass',substrate:'rock',behaviour:'reef',layer:'deep',name:'双斑笛鲷',shape:'bass',color:'#9b514a',belly:'#dfae91',grounds:{'verdant-atoll':2},habitat:'外礁贴着暗水的坡脚，黄昏后沿坡向上觅食',food:['squid','live-scad'],length:[.49,.89],mass:22,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','wind']},
 
-  // 冰蓝寒流海：冰缘饵鱼、冷水洄游鱼和深沟底鱼。
+  // 北冕外海：冰缘饵鱼、冷水洄游鱼和深沟底鱼。
   {id:'polar-cod',layer:'surface',name:'极鳕',shape:'cod',color:'#7d8275',belly:'#d1cab8',grounds:{'polar-drift':5},habitat:'薄冰下的阴影里，随水流拣食小虾',food:['shrimp','feather'],length:[.14,.30],mass:10,fight:'school',rarity:'common',periods:['day','dusk'],weather:['fog','cloud']},
   {id:'shorthorn-sculpin',substrate:'rock',layer:'bottom',name:'短角杜父鱼',shape:'gurnard',color:'#6f6556',belly:'#bda986',grounds:{'polar-drift':4},habitat:'冰岸的砾石缝，伏在底部伺机吞食',food:['shrimp','sardine','jig'],length:[.19,.45],mass:17,fight:'dive',rarity:'common',periods:['day','night'],weather:['cloud','fog']},
   {id:'arctic-flounder',substrate:'silt',layer:'bottom',name:'北极鲽',shape:'flatfish',color:'#7b785f',belly:'#d6d5c5',grounds:{'polar-drift':5},habitat:'河口冷水汇入海岸的泥底，沿底拾取小虫',food:['worm','clam','shrimp'],length:[.18,.39],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
@@ -25863,7 +25860,7 @@ const fishingSpecies = [
   {id:'greenland-halibut',substrate:'silt',layer:'deep',name:'格陵兰庸鲽',shape:'flatfish',color:'#585e59',belly:'#969f98',grounds:{'polar-drift':2},habitat:'冰间水道的深沟，夜里离底跟随饵鱼',food:['squid','jig'],length:[.58,1.21],mass:14,fight:'dive',rarity:'rare',periods:['night'],weather:['fog','cloud']},
   {id:'sablefish',layer:'deep',name:'裸盖鱼',shape:'bass',color:'#494d50',belly:'#a6a9a6',grounds:{'polar-drift':2},habitat:'冷流绕过陡坡的暗水，守在深层饵鱼的下方',food:['sardine','squid','jig'],length:[.48,.96],mass:13,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['wind','rain']},
 
-  // 飞鱼海：漂木阴影栖有小群鱼，暖流明线巡行着大型猎手。
+  // 长屿水道：漂木阴影栖有小群鱼，暖流明线巡行着大型猎手。
   {id:'frigate-tuna',layer:'surface',name:'扁舵鲣',shape:'tuna',color:'#385f78',belly:'#c3d0cb',grounds:{'flying-fish':5,offshore:2},habitat:'暖流表层的小鱼群旁，沿水面短促冲刺',food:['feather','jig','sardine'],length:[.29,.58],mass:15,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['wind','clear']},
   {id:'redtail-scad',layer:'surface',name:'红尾圆鲹',shape:'mackerel',color:'#597982',belly:'#decebd',grounds:{'flying-fish':5,'lantern-gyre':1},habitat:'岛链外的暖流，成群贴着浮沫觅食',food:['shrimp','feather','spoon'],length:[.18,.36],mass:12,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['cloud','clear']},
   {id:'banded-needlefish',layer:'surface',name:'横带扁颌针鱼',shape:'needle',color:'#448075',belly:'#cfdfc9',grounds:{'flying-fish':4,'cloud-mirror':1},habitat:'浪面与空气相接的薄层，侧身截住小鱼',food:['sardine','minnow','spoon'],length:[.42,1.05],mass:2.8,fight:'jump',rarity:'common',periods:['day','dusk'],weather:['clear','cloud']},

@@ -13,7 +13,7 @@ function waitForShoal() {
 
 function measureSchool(fishing) {
   const school=fishing ? Fishing.shoals[0] : Schools.list[0];
-  if (!school?.species) throw Error('飞鱼海没有生成可辨认的鱼群');
+  if (!school?.species) throw Error('长屿水道没有生成可辨认的鱼群');
   // Bring the profiled ocean school alongside the boat, within the near-water
   // view. The fishing school already lies in the casting arc.
   if (!fishing) {

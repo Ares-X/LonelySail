@@ -204,7 +204,7 @@ async function writeGallery(stage,places) {
     <p>${escape(description)}</p><a href="${scene}.jpg"><img width="1280" height="763" alt="${label}" src="${scene}.jpg"></a></article>`;
   });
   const extra=capture ? `<p><a href="八海实机总览.jpg">八海实机总览</a> · <a href="atlas-check.json">取样记录</a> · <a href="${gameLink}?scene=polar-night">双脊冰川 · 极光夜航</a></p>
-    <video controls playsinline preload="none" src="灯水母海-鲸跃实航.mp4"></video>` : '';
+    <video controls playsinline preload="none" src="南回海盆-鲸跃实航.mp4"></video>` : '';
   const file=path.join(stage,'index.html');
   await fs.writeFile(file,`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><title>孤帆 · 八海航行图册</title>
@@ -230,7 +230,7 @@ async function realEntrances(page,gallery) {
   assert.ok(moved.rudder<-.04 && Math.hypot(moved.x-port.x,moved.z-port.z)>.05);
   await page.keyboard.press('g');
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();
-  assert.deepEqual(new Set(entries),new Set(links.map(l=>l.name)));
+  assert.deepEqual(entries,[...links.map(l=>l.name),'白沙浅湾','弦月列岛北槽']);
   for(const l of links){
     await page.locator('#places').getByRole('button',{name:new RegExp(l.name)}).click();
     assert.equal(await page.locator('#sea-depart').getAttribute('href'),'?scene='+l.id);
@@ -314,7 +314,7 @@ async function recordLantern(browser,stage) {
     assert.ok(take.endSim-take.startSim>10,'实时录屏期间游戏航行不足十秒');
     const raw=path.join(stage,'recording.webm');
     await fs.writeFile(raw,Buffer.from(take.data,'base64'));
-    const filename='灯水母海-鲸跃实航.mp4';
+    const filename='南回海盆-鲸跃实航.mp4';
     execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-i',raw,'-an','-t','12','-vf','fps=24',
       '-c:v','libx264','-crf','18','-pix_fmt','yuv420p','-movflags','+faststart',path.join(stage,filename)]);
     return {filename,query:take.query,ship:take.ship,startSim:take.startSim,sourceEndSim:take.endSim,
@@ -324,7 +324,7 @@ async function recordLantern(browser,stage) {
 
 async function publish(stage) {
   await fs.mkdir(atlas,{recursive:true});
-  const files=[...ids.map(id=>id+'.jpg'),'index.html','八海实机总览.jpg','灯水母海-鲸跃实航.mp4','atlas-check.json'];
+  const files=[...ids.map(id=>id+'.jpg'),'index.html','八海实机总览.jpg','南回海盆-鲸跃实航.mp4','atlas-check.json'];
   const replaced=[];
   try{
     for(const name of files){
