@@ -118,11 +118,13 @@ async function merchantTrips(page,other,opening) {
   await buy.click();
   await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
   const afterBuy=await page.evaluate(()=>Ledger.state.coins);
-  page.once('dialog',dialog=>dialog.dismiss());
+  const id=await page.evaluate(()=>Freight.current().id);
+  assert.ok(await other.evaluate(id=>Freight.cancel(id).then(()=>false,()=>true),id),'另一标签页不能丢弃在途的货物');
   await page.getByRole('button',{name:'放弃货物'}).click();
+  await page.locator('#decision').getByRole('button',{name:'取消'}).click();
   assert.ok(await page.evaluate(()=>!!Ledger.state.freight.cargo));
-  page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'放弃货物'}).click();
+  await page.locator('#decision-accept').click();
   await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
   assert.equal(await page.evaluate(()=>Ledger.state.coins),afterBuy,'弃货的货本和保费不能取回');
   assert.equal(await page.evaluate(()=>Ledger.state.finance.turn),4,'弃货不增长商誉');
