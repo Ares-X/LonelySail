@@ -42,7 +42,7 @@ async function sail(page,route){
       }
       GAME.render();
       const deadline=performance.now()+45000;
-      while(pendingScenery.size){
+      while(typeof pendingScenery!=='undefined' && pendingScenery.size){
         if(performance.now()>deadline)throw Error('Ice geometry did not settle');
         await new Promise(done=>setTimeout(done,16));
       }

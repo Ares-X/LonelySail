@@ -27624,10 +27624,11 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
       hasSurvey=bindCoastalSurvey(P,I,surveyLevel,frameTime);
       if(hasSurvey){
-        // The height-field lattice is wound upward. Reflection reverses its winding.
-        gl.enable(gl.CULL_FACE); gl.cullFace(mirrored?gl.FRONT:gl.BACK);
+        // In the mirror the eye is below the waterline and sees both sides
+        // of clipped shoreline triangles. The main view sees the upward face.
+        if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
         drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
-        gl.disable(gl.CULL_FACE);
+        if(!mirrored)gl.disable(gl.CULL_FACE);
       }else m=islHorizon;
     }else{
       bindCoastalSurvey(P,I,0,frameTime);
