@@ -15583,6 +15583,46 @@ const Islands = {
   heightAt(lx, lz) {
     return this.chartDepth(lx+Waves.originX,lz+Waves.originZ);
   },
+  // Cast from the boat towards the low vista eye. Only survey terrain inside
+  // the ray's chart cells and within the maximum radius of each coast.
+  vistaReach(target, eye, feather=true) {
+    const x=target[0]+Waves.originX, z=target[2]+Waves.originZ;
+    const dx=eye[0]-target[0], dz=eye[2]-target[2], length=Math.hypot(dx,dz);
+    if(length<.01)return 1;
+    const ux=dx/length, uz=dz/length, slope=(eye[1]-target[1])/length;
+    const col=Math.floor(x/ISL_CELL), endCol=Math.floor((x+dx)/ISL_CELL);
+    const row=Math.floor(z/ISL_CELL), endRow=Math.floor((z+dz)/ISL_CELL);
+    this.prepareChart();
+    let reach=length;
+    for(let i=Math.min(col,endCol);i<=Math.max(col,endCol);i++){
+      for(let j=Math.min(row,endRow);j<=Math.max(row,endRow);j++){
+        const sites=this.chartCells.get(worldCellX(i)+','+j);
+        if(!sites)continue;
+        for(const site of sites){
+          const sx=Globe.dx(x-site.x), sz=z-site.z;
+          const along=-(sx*ux+sz*uz), across=sx*uz-sz*ux;
+          const radius=site.R*(1+site.a[0]+site.a[1]+site.a[2]+site.a[3])+2;
+          if(Math.abs(across)>=radius)continue;
+          const half=Math.sqrt(radius*radius-across*across);
+          const start=Math.max(0,along-half), end=Math.min(reach,along+half);
+          if(end<start)continue;
+          // A little clearance above the surveyed surface protects the near
+          // plane. Feather the last metres above dry rock as the orbit grazes it.
+          const steps=Math.max(1,Math.ceil(end-start));
+          for(let k=0;k<=steps;k++){
+            const d=lerp(start,end,k/steps);
+            if(d>reach)break;
+            const ground=islHeightJ(site,sx+ux*d,sz+uz*d);
+            const gap=target[1]+slope*d-ground;
+            if(gap>=(feather?4:1.2) || (ground<-.30 && gap>=1.6))continue;
+            const safe=lerp(Math.max(0,d-1.25),length,feather?smooth(1.6,4,gap):0);
+            reach=Math.min(reach,safe);
+          }
+        }
+      }
+    }
+    return reach/length;
+  },
   nearestShore(lx, lz) {
     this.prepareChart();
     const ax = lx + Waves.originX, az = lz + Waves.originZ; let best = 1e9, bi = null;
@@ -22939,9 +22979,38 @@ const Cam = {
       this.cin += dt;
       const yaw = Boat.heading + 1.9 + this.cin * 0.012 + this.yawOff;
       const d = (120 + 40*Math.sin(this.cin*.02) + Waves.Hs*8) * (this.vistaRange ?? 120) / 120;
-      const tgt = [Boat.x, this.ty + 4.5, Boat.z];
+      const tgt = [Boat.x, Math.max(this.ty+4.5,Islands.heightAt(Boat.x,Boat.z)+3), Boat.z];
       const want = [tgt[0] + Math.sin(yaw) * d, (this.vistaEye ?? (2.5 + Waves.Hs * 1.2)) + Math.max(this.pitch - 0.1, 0) * 60, tgt[2] + Math.cos(yaw) * d];
-      this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 0.8)); this.tgt = tgt; this.up = [0, 1, 0];
+      const eye=this.first ? want : mix3(this.pos,want,1-Math.exp(-dt*.8));
+      const reach=Islands.vistaReach(tgt,eye);
+      let next=mix3(tgt,eye,reach);
+      if(!this.first && reach<1){
+        const oldRange=Math.hypot(this.pos[0]-tgt[0],this.pos[2]-tgt[2]);
+        const newRange=Math.hypot(next[0]-tgt[0],next[2]-tgt[2]);
+        // A tall narrow stack can cut across the orbit in a single frame.
+        // Draw in along the last clear bearing before rounding its edge.
+        const retreat=dt*(18+.14*oldRange);
+        if(oldRange-newRange>retreat){
+          next=mix3(tgt,this.pos,1-retreat/oldRange);
+          next=mix3(tgt,next,Islands.vistaReach(tgt,next,false));
+        }
+      }
+      // If a grounded hull leaves almost no horizontal room, ease above the
+      // rig rather than backing through the crew or collapsing the view axis.
+      if(reach<1){
+        const range=Math.hypot(next[0]-tgt[0],next[2]-tgt[2]);
+        const hullRoom=Boat.ship.length*.7+2;
+        const overhead=1-smooth(hullRoom*.35,hullRoom,range);
+        if(overhead>0){
+          const rigTop=tgt[1]+Math.max(4,Boat.airRig?.height || 0)+2;
+          next[1]=Math.max(next[1],lerp(Math.min(tgt[1],want[1]),rigTop,overhead));
+        }
+        if(range<.01){
+          next[0]=tgt[0]+.01*Math.sin(yaw); next[2]=tgt[2]+.01*Math.cos(yaw);
+        }
+      }
+      this.pos=next;
+      this.tgt=tgt; this.up=[0,1,0];
       this.fov = 2*Math.atan(Math.max(Math.tan(Math.PI/12), .44/frameAspect));
     } else if (this.mode === 3) {
       this.pos = this.dbgPos.slice(); this.tgt = this.dbgTgt.slice(); this.up = [0, 1, 0]; this.fov = (this.dbgFov || 50) * Math.PI / 180;
