@@ -1,0 +1,124 @@
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const game=pathToFileURL(path.join(__dirname,'..','lone_sail_v2.html')).href+'?test';
+
+async function voyage(context) {
+  const page=await context.newPage();
+  await page.goto(game);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  return page;
+}
+
+async function unavailableDatabase(browser) {
+  const context=await browser.newContext();
+  await context.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw Error('access denied');}}));
+  const page=await context.newPage();
+  let downloaded=false;
+  page.on('download',()=>{downloaded=true;});
+  await page.goto(game);
+  await page.evaluate(()=>SaveArchive.exportFile());
+  assert.match(await page.locator('#save-status').textContent(),/导出失败.*access denied/);
+  assert.equal(downloaded,false);
+  await context.close();
+}
+
+async function failedWrites(page) {
+  const result=await page.evaluate(async()=>{
+    await Ledger.change(d=>{d.coins=914;});
+    localStorage.setItem('lone-sail.ship','junk');
+    localStorage.setItem('lone-sail.volA','.4');
+    localStorage.setItem('other-app','preserve');
+    const original=SaveArchive.settings(), backup=await SaveArchive.snapshot();
+    backup.account.coins=391;
+    backup.storage={'lone-sail.volA':'.8','lone-sail.testQuota':'new'};
+    const unchanged=async()=>{
+      await Ledger.reload();
+      const current=SaveArchive.settings();
+      return Ledger.state.coins===914 && Object.keys(current).length===Object.keys(original).length &&
+        Object.entries(original).every(([key,val])=>current[key]===val) && localStorage.getItem('other-app')==='preserve';
+    };
+    const outcomes=[];
+    for (const failure of ['missing account','missing settings','quota','writes denied','reads denied','idb abort']) {
+      const data=structuredClone(backup), store=Storage.prototype, db=IDBObjectStore.prototype;
+      const get=store.getItem, set=store.setItem, put=db.put;
+      try {
+        if (failure==='missing account') delete data.account;
+        if (failure==='missing settings') delete data.storage;
+        if (failure==='quota') store.setItem=function(k,v){
+          if (k==='lone-sail.testQuota') throw new DOMException('quota fixture','QuotaExceededError');
+          return set.call(this,k,v);
+        };
+        if (failure==='writes denied') store.setItem=function(){throw new DOMException('denied fixture','SecurityError');};
+        if (failure==='reads denied') store.getItem=function(){throw new DOMException('denied fixture','SecurityError');};
+        if (failure==='idb abort') db.put=function(value,k){
+          const req=put.call(this,value,k);
+          if (k==='captain') req.addEventListener('success',()=>this.transaction.abort());
+          return req;
+        };
+        await SaveArchive.apply(data,false);
+      } catch (err) {outcomes.push([failure,err.message]);}
+      finally {store.getItem=get;store.setItem=set;db.put=put;}
+      if (!await unchanged()) throw Error('restore modified existing data after '+failure);
+    }
+    const incomplete={...backup,version:1}; delete incomplete.storage;
+    await SaveArchive.apply(incomplete,false);
+    return {outcomes,coins:Ledger.state.coins,unchangedShip:localStorage.getItem('lone-sail.ship')};
+  });
+  assert.equal(result.outcomes.length,6);
+  assert.equal(result.coins,391);
+  assert.equal(result.unchangedShip,'junk');
+}
+
+async function restoredTabs(context,page) {
+  const owner=await voyage(context), observer=await voyage(context);
+  await owner.evaluate(()=>Freight.start('mail'));
+  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='mail');
+  const oldOwner=await owner.evaluate(()=>{
+    // Simulate a background tab that misses the notification and writes before resuming.
+    Ledger.channel.close(); Ledger.channel=null; Ledger.sync=()=>{};
+    return Freight.owner;
+  });
+  const before=await page.evaluate(async()=>{
+    const key=FishMarket.receiptPrefix+'before-export';
+    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5,archiveId:Ledger.state.archiveId}));
+    const backup=await SaveArchive.snapshot();
+    backup.account.revision=Number.MAX_SAFE_INTEGER;
+    backup.account.coins=603;
+    backup.storage={'lone-sail.preview-hotkeys':'0','lone-sail.volA':'.25'};
+    return {backup,archiveId:Ledger.state.archiveId,settled:localStorage.getItem(key)===null};
+  });
+  assert.equal(before.backup.account.fishMarket.hold.sardine.count,1);
+  assert.ok(before.settled && !before.backup.account.fishMarket.receipts);
+  const oldObserver=await observer.evaluate(()=>Freight.owner);
+  await page.evaluate(data=>SaveArchive.apply(data,false),before.backup);
+  await observer.waitForFunction(prior=>window.GAME && Ledger.loaded && Freight.owner!==prior && Ledger.state.coins===603,oldObserver);
+  assert.deepEqual(await observer.evaluate(()=>[UI.previewHotkeys,byId('volA').value,localStorage.getItem('lone-sail.ship')]),[false,'0.25',null]);
+  await owner.evaluate(()=>{
+    const cargo=Freight.current(); cargo.elapsed=8181; Freight.sinceSave=5; Freight.checkpoint();
+  });
+  await owner.waitForFunction(prior=>window.GAME && Ledger.loaded && Freight.owner!==prior,oldOwner);
+  const after=await page.evaluate(async prior=>{
+    // A slip from the previous voyage can appear after the replacing transaction.
+    localStorage.setItem(FishMarket.receiptPrefix+'late',JSON.stringify({species:'sardine',value:5,archiveId:prior}));
+    await FishMarket.restore(); await Ledger.change(d=>{d.coins++;});
+    return [Ledger.state.freight.cargo.elapsed,Ledger.state.freight.cargo.owner,Ledger.state.archiveId,
+      Ledger.state.coins,Ledger.state.fishMarket.hold.sardine.count,localStorage.getItem(FishMarket.receiptPrefix+'late')];
+  },before.archiveId);
+  assert.equal(after[0],before.backup.account.freight.cargo.elapsed);
+  assert.notEqual(after[1],oldOwner);
+  assert.deepEqual(after.slice(1),[after[2],after[2],604,1,null]);
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    await unavailableDatabase(browser);
+    const context=await browser.newContext(), page=await voyage(context);
+    await failedWrites(page); await restoredTabs(context,page);
+    console.log('Verified database denial, legacy settings, rollback after storage failures, fish receipts and active voyages across restored tabs.');
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

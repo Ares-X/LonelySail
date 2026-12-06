@@ -26153,8 +26153,6 @@ const FishMarket = {
         if (!receipts.includes(key)) {
           let slip;
           try { slip=JSON.parse(raw); } catch {}
-          // A tab can finish landing a fish while another tab restores a backup.
-          if (slip && slip.archiveId!==archiveId) {done.push(key); continue;}
           const id=slip?.species, note=slip?.note;
           const valid=typeof id==='string' && id.length>0 && !Object.hasOwn(Object.prototype,id) &&
             Number.isSafeInteger(slip.value) && slip.value>0 &&
@@ -26166,7 +26164,9 @@ const FishMarket = {
             done.push(key);
             continue;
           }
-          this.credit(fishMarket,slip);
+          // Skip a previous voyage's catch if it landed during restoration. Keep
+          // the receipt until localStorage cleanup succeeds, as for credited fish.
+          if (slip.archiveId===archiveId) this.credit(fishMarket,slip);
           receipts.push(key);
         }
         done.push(key);
@@ -30913,9 +30913,10 @@ const SaveArchive = {
       if (after===null) localStorage.removeItem(key); else localStorage.setItem(key,after);
       undo.push({key,before,after});
     };
-    // Free space held by omitted values before writing their replacements.
-    for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
+    // Try the incoming writes first: a store that denies all setItem calls
+    // may still allow removeItem, which would otherwise erase the old settings.
     for (const [key,value] of Object.entries(next)) change(key,current[key] ?? null,value);
+    for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
   },
   async apply(data,reload=true) {
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
