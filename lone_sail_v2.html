@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>孤帆 · Lone Sail</title>
 <style>
 :root{--paper:#f3ebd7;--brass:#e6c487;--line:rgba(228,202,153,.37);--ink:#142d31;--panel:rgba(12,34,39,.89);--serif:"Songti SC","STSong","Noto Serif SC","SimSun",Georgia,serif;--sans:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif;--mono:"SFMono-Regular",Consolas,monospace}
@@ -12,6 +12,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid #e9ae50;outline-offset:3px}
 canvas#c{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
 canvas#c:active{cursor:grabbing}
+#decision{width:min(24em,92vw);padding:18px 22px}
+#decision h2{margin:0;font-size:18px}#decision p{line-height:1.6}
+#decision footer{display:flex;gap:10px;justify-content:flex-end}
+#decision button{padding:6px 14px;border:1px solid var(--line);border-radius:4px;background:#29474b}
 #hud{position:fixed;inset:0;pointer-events:none;transition:opacity .4s}
 #hud.hud-hidden{opacity:0;visibility:hidden}
 .hud-button,#launch,#helm button{pointer-events:auto}
@@ -987,7 +991,12 @@ SOFTWARE. -->
 <symbol id="i-course" viewBox="0 0 24 24"><path d="m21 3-6 18-3-9-9-3z"/></symbol>
 <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></symbol>
 </defs></svg>
-<canvas id="c" aria-label="航行海景"></canvas>
+<dialog id="decision" aria-labelledby="decision-title" aria-describedby="decision-message">
+  <form method="dialog"><h2 id="decision-title"></h2><p id="decision-message"></p>
+    <footer><button value="cancel" autofocus>取消</button><button id="decision-accept" value="accept"></button></footer>
+  </form>
+</dialog>
+<canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
 <div id="hud">
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><strong id="deck-location">起航港</strong><span id="deck-vessel"></span></div></header>
   <nav id="actions" aria-label="航行工具">
@@ -996,7 +1005,7 @@ SOFTWARE. -->
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
-    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
@@ -1012,7 +1021,7 @@ SOFTWARE. -->
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
-    <section id="fog-watch" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
+    <section id="fog-watch" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
     <section id="mail-watch" hidden aria-label="海上邮班">
       <header><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><strong id="mail-heading"></strong><button type="button" id="mail-fold" aria-expanded="true" aria-controls="mail-controls" aria-label="收起邮艇提示">收起</button></header>
       <div id="mail-controls">
@@ -1045,7 +1054,7 @@ SOFTWARE. -->
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
-  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-label="三倍快航" aria-pressed="true" title="在原速与三倍快航间切换，表上仍显示实际船速">快航 3×</button></div><div id="trim-read"></div>
+  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="true" title="在原速与三倍快航间切换，表上仍显示实际船速">快航 3×</button></div><div id="trim-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
       <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
       <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div>
@@ -1284,7 +1293,7 @@ SOFTWARE. -->
   <p>从右上角「航具 → 绕标试航」在当前水域起航，依次穿过三道红白旗门。罗盘金标指向当前旗门，小图青线记下本次航迹，过线后可看三段用时。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</summary>
-  <p>按 <kbd>G</kbd> 打开海图（上北下南）。切到「近海」可认岛名，点选海域或地标后可用朱线领航；目标在上风时先选左或右舷受风，到空圈处换舷。开启「循标远航」可按 1、8、24 倍速推船，随时按 <kbd>A</kbd> / <kbd>D</kbd> 接回船舵。</p>
+  <p>按 <kbd>G</kbd> 打开海图（上北下南）。手动航行时开图、翻手册或进船坞会暂停；循标远航期间可边走边看海图。切到「近海」可认岛名，点选海域或地标后可用朱线领航；目标在上风时先选左或右舷受风，到空圈处换舷。开启「循标远航」可按 1、8、24 倍速推船，随时按 <kbd>A</kbd> / <kbd>D</kbd> 接回船舵。</p>
   <p>右下角蓝针是真风、白针是视风、红区是逆风死角；帆呈绿色表示吃风饱满，发黄说明帆在抖要收索，发红则是收太紧。横风走渡星最快，顺风适合夜鸦和黑珍珠号，逆风可走“之”字换舷。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-clock"/></svg>天气与船钟</summary><p><kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调时间快慢　<kbd>M</kbd> 开关音乐　<kbd>U</kbd> 隐藏界面。</p>
@@ -19821,14 +19830,14 @@ const Storm = {
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
-  helmFollow: 0, glanceUntil:0,
+  helmFollow: 0, glanceUntil:0, lensScale:1,
   glanceAtCompanion(subject='fog') {
     this.glanceUntil=this.glanceSubject===subject && this.glanceUntil>performance.now()?0:performance.now()+4200;
     this.glanceSubject=subject;
     this.first=true; this.update(0);
   },
   selectView(mode) {
-    this.glanceUntil=0;
+    this.glanceUntil=0; this.lensScale=1;
     if (!PassagePilot.target) {
       this.frameX=this.frameY=this.minFrameAspect=0;
       this.vistaRange=this.vistaEye=undefined; this.deckEye=null;
@@ -19969,6 +19978,8 @@ const Cam = {
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
+    if (!glancing && !TempleView.active && !this.encounter && !fishing && this.mode!==0 && this.lensScale!==1)
+      this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
     if (Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
     // Only the downward cockpit view needs the shoulder and tiller closer
     // than 30 cm. Keep offshore depth precision when sighting the coast.
@@ -19992,6 +20003,15 @@ function setReadout(el, text) {
 }
 function setReadoutAttribute(el, name, value) {
   if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+function confirmAction(title,message,accept) {
+  const dialog=byId('decision');
+  byId('decision-title').textContent=title;
+  byId('decision-message').textContent=message;
+  byId('decision-accept').textContent=accept;
+  dialog.returnValue='';
+  dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true}));
 }
 function officeIcon(name) {
   const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), use=document.createElementNS(ns,'use');
@@ -21492,14 +21512,17 @@ function resetInput() {
 addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
-  const k = e.key.toLowerCase();
+  if (byId('decision').open) return;
+  // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
+  const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
+    e.code.startsWith('Digit') ? e.code.slice(5) : e.code.startsWith('Numpad') && /^\d$/.test(e.key) ? e.key : e.code;
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
   if (Fishing.phase !== 'off') {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
-    if (k === 'f' || k === 'escape') {
+    if (k === 'f' || k === 'Escape') {
       if (!e.repeat) toggleFishing();
     } else if (e.code === 'Space') {
       if (e.target.closest?.('button') && e.target.id !== 'fish-action') return;
@@ -21549,7 +21572,7 @@ addEventListener('keydown', e => {
   pressSailingKey(e.code);
   if (e.repeat) return;
   if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
-  if (k === 'escape' && Naturalist.active) Naturalist.close();
+  if (k === 'Escape' && Naturalist.active) Naturalist.close();
   if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
   if (k === 'y') UI.previewWeather(4);
   if (k === '0') UI.previewWeather(-1);
@@ -21562,8 +21585,8 @@ addEventListener('keydown', e => {
   if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
   if (k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
-  if (k === ']') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
-  if (k === '[') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
+  if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
+  if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
   if (k === 'u') { byId('deck-tools').hidePopover(); UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
 });
@@ -21577,14 +21600,31 @@ addEventListener('keyup', e => {
 });
 let drag = null;
 canvas.addEventListener('pointerdown', e => {
-  if (drag || e.button !== 0) return;
+  if (e.button !== 0) return;
+  if (drag) {
+    if (drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
+      drag.second={id:e.pointerId,x:e.clientX,y:e.clientY};
+      canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
   if (Cam.glanceUntil) {Cam.glanceUntil=0; Cam.first=true;}
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Fishing.phase,
+  drag={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Fishing.phase,
     lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
-  if (!drag || e.pointerId!==drag.id) return;
+  if (!drag) return;
+  if (drag.second) {
+    const finger=e.pointerId===drag.id ? drag : e.pointerId===drag.second.id ? drag.second : null;
+    if (!finger) return;
+    const before=Math.hypot(drag.x-drag.second.x,drag.y-drag.second.y);
+    finger.x=e.clientX; finger.y=e.clientY;
+    const after=Math.hypot(drag.x-drag.second.x,drag.y-drag.second.y);
+    if (before>2 && after>2) zoomCamera(before/after);
+    return;
+  }
+  if (e.pointerId!==drag.id) return;
   const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
   if (drag.phase!==Fishing.phase) {
     if (Fishing.phase==='fight' && ['retrieve','wait','bite'].includes(drag.phase)) {
@@ -21626,11 +21666,17 @@ canvas.addEventListener('pointermove', e => {
   const inv = Cam.mode === 2 ? -1 : 1;
   Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -1.14 : -0.04, 1.35); Cam.idle = 0;
 });
-canvas.addEventListener('lostpointercapture', e => { if (drag?.id === e.pointerId) drag = null; });
+canvas.addEventListener('lostpointercapture', e => {
+  if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
+});
+function zoomCamera(ratio) {
+  if (TempleView.active) TempleView.zoom(TempleView.distance*(ratio-1));
+  else if (Fishing.phase!=='off') FishingStation.lensScale=clamp(FishingStation.lensScale/ratio,.7,2.5);
+  else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);
+  else Cam.dist=clamp(Cam.dist*ratio,7,90);
+}
 canvas.addEventListener('wheel', e => {
-  if (Fishing.phase !== 'off') return;
-  if (TempleView.active) TempleView.zoom(e.deltaY*.023);
-  else Cam.dist = clamp(Cam.dist*Math.exp(e.deltaY*.001), 7, 90);
+  zoomCamera(Math.exp(clamp(e.deltaY*.001,-3,3)));
   e.preventDefault();
 }, { passive: false });
 
@@ -21645,6 +21691,7 @@ const Naturalist = {
   fresh() { return {photos:[]}; },
   open() {
     if (Fishing.phase!=='off') { UI.toast('先收竿，再取出相机。'); return; }
+    this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
     this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
@@ -21654,8 +21701,13 @@ const Naturalist = {
     Cam.update(0); this.update(); byId('nature-shutter').focus();
   },
   close() {
+    const hadFocus=byId('nature-camera').contains(document.activeElement);
     this.active=false; byId('hud').classList.remove('observing'); byId('nature-camera').hidden=true;
-    Cam.update(0);
+    if (hadFocus) {
+      const opener=this.opener;
+      (opener && opener!==document.body && opener.getClientRects().length ? opener : canvas).focus({preventScroll:true});
+    }
+    this.opener=null; Cam.update(0);
   },
   update() {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
@@ -21778,7 +21830,7 @@ const Naturalist = {
       const remove=make('button','nature-remove'); remove.type='button';
       remove.append(officeIcon('trash')); remove.title='移除照片'; remove.setAttribute('aria-label','移除照片 · '+entry.title);
       remove.onclick=async ()=>{
-        if (!confirm('从航海相册移除这张「'+entry.title+'」照片？')) return;
+        if (!await confirmAction('移除照片','从相册中移除「'+entry.title+'」？','移除')) return;
         try { await Ledger.change(d=>{ d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); }); }
         catch(error) { UI.toast(error.message); }
       };
@@ -21858,6 +21910,7 @@ const UI = {
       });
     }
     const deckTools = byId('deck-tools');
+    deckTools.addEventListener('toggle',()=>byId('deck-tools-toggle').setAttribute('aria-expanded',String(deckTools.matches(':popover-open'))));
     deckTools.addEventListener('keydown', e => {
       if (!['ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
@@ -22104,7 +22157,12 @@ const UI = {
       load.hidden=!aboard || !Freight.cargoKg;
       if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
     }
-    list.prepend(list.querySelector('[aria-pressed=true]'));
+    const current=list.querySelector('[aria-pressed=true]');
+    if (current && list.firstElementChild!==current) {
+      const focus=current.contains(document.activeElement) && document.activeElement;
+      list.prepend(current);
+      if (focus) focus.focus({preventScroll:true});
+    }
     byId('fleet-open').title = '船坞（B） · ' + Boat.ship.name + ' · ' + Boat.ship.type;
   },
   leaveChart() {
@@ -25786,7 +25844,7 @@ const FishingVisual = {
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
-  aim: 0, sailingArea: 1, fightView: null,
+  aim: 0, sailingArea: 1, fightView: null, lensScale:1,
   get heavyFight() { return Fishing.phase === 'fight' && Fishing.fightClass !== 'small'; },
   chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
   toggleView() {
@@ -25917,7 +25975,7 @@ const FishingStation = {
     const track = cam.first ? 1 : -Math.expm1(-dt * 6.4);
     cam.pos = mix3(cam.pos, desiredEye, track);
     cam.tgt = mix3(cam.tgt, focus, track);
-    cam.up = up; cam.fov = fov;
+    cam.up = up; cam.fov = this.lensScale===1 ? fov : 2*Math.atan(Math.tan(fov/2)/this.lensScale);
   }
 };
 
@@ -26155,7 +26213,7 @@ function toggleFishing() {
     byId('toast').style.opacity = 0;
     FishingStation.sailingArea = Boat.area;
     Boat.area = 0;
-    FishingStation.aim = 0;
+    FishingStation.aim = 0; FishingStation.lensScale=1;
     Fishing.enter();
   }
   FishingHUD.update(1);
@@ -27013,7 +27071,7 @@ function common(P, eye=Cam.pos) {
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
-  if (PortOffice.panel.open) return;
+  if (PortOffice.panel.open || byId('help').open || byId('fleet').open || (byId('chart').open && !PassagePilot.target)) return;
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
@@ -29176,6 +29234,7 @@ const Freight = {
   cancel(id) {
     return Ledger.change(d=>{
       if (d.freight.cargo?.id!==id) throw Error('运单已经变更');
+      if (d.freight.cargo.owner!==this.owner) throw Error('请先接回这批货物。');
       d.freight.cargo=null;
     });
   }
@@ -29207,8 +29266,8 @@ function renderPartnership(details,account,port,wasOpen) {
       button.dataset.officeKey=share.mature?'share-collect':'share-exit';
       button.disabled=!port;
       if (!share.mature) button.className='office-cancel';
-      button.onclick=()=>{
-        if (!share.mature && !confirm('提前退伙将收回 '+share.early+' 银币，损失 '+loss+' 银币本金，并放弃 '+share.dividend+' 银币分红。确定退伙？')) return;
+      button.onclick=async()=>{
+        if (!share.mature && !await confirmAction('提前退伙','收回 '+share.early+' 银币，损失 '+loss+' 银币本金，并放弃 '+share.dividend+' 银币分红。','退伙')) return;
         PortOffice.run(()=>Treasury.redeem(port.id,share.ticket,share.payout,share.dividend));
       };
     } else {
@@ -29447,17 +29506,17 @@ const PortOffice = {
       }
       if (!live) {
         const back=chartLeg(Weather.absX(),Weather.absZ(),cargo.x,cargo.z);
-        entry('compass','接回在途货物','上次船位在 '+bearingText(back.bearing)+' · '+distanceText(back.range)+'。靠近 40 米可接续，也可撤单回始发港重接。',
+        entry('compass','接回在途货物','上次船位在 '+bearingText(back.bearing)+' · '+distanceText(back.range)+'。靠近 40 米接回后，可继续运送或撤单。',
           button('resume','接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40));
       }
       if (live && port===from) {
         entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>this.mark(dest,true)));
       } else entry('pin','收货泊位',dest.description,button('mark-receiver','标往收货港',()=>this.mark(dest)));
       const merchant=cargo.kind==='trade';
-      const cancel=button('cancel',merchant?'放弃货物':'撤单',()=>{
-        if (merchant && !confirm('扔掉这批玻璃？付过的货本和保费都不退，也没赔付。')) return;
+      const cancel=button('cancel',merchant?'放弃货物':'撤单',async()=>{
+        if (merchant && !await confirmAction('放弃货物','扔掉这批玻璃？货本和保费都不退，也没赔付。','放弃货物')) return;
         this.run(()=>Freight.cancel(cargo.id),merchant?'已弃货，货本和保费不再退回。':'运单已撤回');
-      });
+      },!live);
       cancel.className='office-cancel';
       entry('back',merchant?'弃货止航':'撤回运单',merchant?'弃货不退本钱和保费，也不赔损。':'退掉这单就没运费了。',cancel);
     } else if (port) {
@@ -30466,8 +30525,26 @@ const FogVoyage = {
     const [title,words,buttons]=[byId('fog-watch-title'),byId('fog-watch-words'),byId('fog-watch-actions')];
     if (title.textContent!==info.title) title.textContent=info.title;
     if (words.textContent!==info.words) words.textContent=info.words;
-    const key=info.actions.map(a=>a[0]).join(' ');
-    if (buttons.dataset.actions!==key) {buttons.dataset.actions=key; buttons.replaceChildren(...info.actions.map(a=>this.button(...a)));}
+    const key=JSON.stringify(info.actions);
+    if (buttons.dataset.actions!==key) {
+      const focused=document.activeElement;
+      for (const button of [...buttons.children]) {
+        if (!info.actions.some(([id])=>id===button.dataset.fogAction)) {
+          if (focused===button) title.focus({preventScroll:true});
+          button.remove();
+        }
+      }
+      for (const [index,[id,label]] of info.actions.entries()) {
+        const button=buttons.querySelector('[data-fog-action="'+id+'"]') || this.button(id,label);
+        if (button.textContent!==label) button.textContent=label;
+        const slot=buttons.children[index];
+        if (slot!==button) {
+          buttons.insertBefore(button,slot || null);
+          if (focused===button) button.focus({preventScroll:true});
+        }
+      }
+      buttons.dataset.actions=key;
+    }
   },
   office(root,port) {
     if (PortOffice.readLetter) return;

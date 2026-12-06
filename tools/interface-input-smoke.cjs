@@ -1,0 +1,86 @@
+// Exercise the sailing panels and the two-finger camera without synthesizing game actions.
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
+async function elapsed(page) {
+  return page.evaluate(()=>{
+    const t=S.simT;
+    for(let i=0;i<12;i++) GAME.step(1/30);
+    return S.simT-t;
+  });
+}
+async function main() {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(url+'?test');
+    await page.locator('#launch').tap(); await elapsed(page);
+    await page.getByRole('button',{name:'快航 3×',exact:true}).tap();
+    assert.equal(await page.getByRole('button',{name:'原速 1×',exact:true}).getAttribute('aria-pressed'),'false');
+    const menu=page.locator('#deck-tools-toggle');
+    await menu.tap();
+    await page.waitForFunction(()=>document.getElementById('deck-tools-toggle').getAttribute('aria-expanded')==='true');
+    await page.locator('#deck-camera').tap(); await page.locator('#nature-stow').tap();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'deck-tools-toggle');
+    assert.equal(await menu.getAttribute('aria-expanded'),'false');
+    for (const [key,id] of [['h','help'],['b','fleet'],['g','chart']]) {
+      await page.keyboard.press(key);
+      assert.ok(await page.locator('#'+id).isVisible());
+      assert.equal(await elapsed(page),0);
+      await page.keyboard.press('Escape');
+      assert.ok(await elapsed(page)>.39);
+    }
+    // On a non-QWERTY layout this physical rudder key must not also open the chart.
+    await page.evaluate(()=>{
+      for(const type of ['keydown','keyup']) dispatchEvent(new KeyboardEvent(type,{key:'g',code:'KeyA',bubbles:true}));
+    });
+    assert.ok(await page.locator('#chart').isHidden());
+    await page.keyboard.press('g'); await page.locator('#chart-coasts').tap();
+    await page.getByRole('button',{name:/灯岬港/}).tap();
+    await page.locator('#passage-start').tap(); await page.keyboard.press('g');
+    assert.ok(await elapsed(page)>.39);
+    assert.equal(await page.evaluate(()=>PassagePilot.target.id),'cape');
+    await page.keyboard.press('Escape'); await page.keyboard.press('a');
+
+    const client=await page.context().newCDPSession(page);
+    const pinch=async()=>{
+      const points=gap=>[0,1].map(i=>({x:195+(i?1:-1)*gap,y:320,id:i+1}));
+      const send=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+      assert.ok(await page.evaluate(()=>[155,235].every(x=>document.elementFromPoint(x,320).id==='c')));
+      await send('touchStart',points(40)); await send('touchMove',points(60)); await send('touchEnd',[]);
+    };
+    const start=await page.evaluate(()=>[Cam.dist,Cam.yawOff]);
+    await pinch();
+    const end=await page.evaluate(()=>[Cam.dist,Cam.yawOff]);
+    assert.ok(Math.abs(end[0]-start[0]*2/3)<.01);assert.equal(end[1],start[1]);
+    await page.keyboard.press('f');
+    const aim=await page.evaluate(()=>FishingStation.aim);
+    await pinch();
+    assert.equal(await page.evaluate(()=>FishingStation.aim),aim);
+    assert.ok(await page.evaluate(()=>FishingStation.lensScale>1.4));
+    await page.goto(url+'?test&scene=19');
+    const original=await page.evaluate(()=>[TempleView.distance,TempleView.yaw]);
+    await pinch();
+    assert.ok(await page.evaluate(()=>TempleView.active));
+    const temple=await page.evaluate(()=>[TempleView.distance,TempleView.yaw]);
+    assert.ok(temple[0]<original[0]);assert.equal(temple[1],original[1]);
+    // Verify the same pause boundary on the ordinary browser animation loop.
+    await page.goto(url);
+    await page.locator('#launch').tap();
+    await page.keyboard.press('h');
+    await page.waitForSelector('#help[open]');
+    const paused=await page.evaluate(()=>S.simT);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(()=>S.simT),paused);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(time=>S.simT>time,paused);
+    assert.deepEqual(errors,[]);
+    console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
+  } finally {await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
