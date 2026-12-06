@@ -1009,11 +1009,11 @@ SOFTWARE. -->
         <div id="mail-actions">
           <button type="button" data-mail-action="sound" hidden>鸣号听铃</button><button type="button" data-mail-action="paper" hidden>展开听音图</button>
           <button type="button" data-mail-action="board" hidden>接人上船</button><button type="button" data-mail-action="tow" hidden>系上拖索</button><button type="button" data-mail-action="ride" hidden>载人先走</button>
-          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="recover" hidden>看留艇处</button><button type="button" data-mail-action="release" hidden>解开拖索</button><button type="button" data-mail-action="land" hidden>送他们上岸</button><button type="button" data-mail-action="map" hidden></button>
+          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="glance" hidden aria-pressed="false">望邮艇</button><button type="button" data-mail-action="recover" hidden>看留艇处</button><button type="button" data-mail-action="release" hidden>解开拖索</button><button type="button" data-mail-action="land" hidden>送他们上岸</button><button type="button" data-mail-action="map" hidden></button>
         </div>
       </div>
     </section>
-    <section id="relay-watch" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button></section>
+    <section id="relay-watch" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button><button type="button" id="relay-glance" hidden aria-pressed="false">望邮船</button></section>
     <section id="shore-watch" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="海上取景" hidden>
@@ -1260,6 +1260,8 @@ SOFTWARE. -->
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。选好抛距后，「此刻可钓」会按拟投落点筛出吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
   <p>从「起航场景」选「灯岬 · 礁坡船钓」，停在灯塔外试探礁坡。备竿时按 <kbd>P</kbd> 或点「探底」放测铅，无需挂饵。等铅触底，可读出水深和底质。测过的近处落点能在钓具里选回。选「沉底钓」，挂南极虾或蛤肉，观察竿尖的红白标节。15 克轻铅顺流寻找鱼口，45 克适合一般海况，流急可试 90 克守底。竿尖轻点或回弹时再等一下，持续下压时扬竿。若余线已尽仍未触底，收回钓组，把船驶向浅坡。</p>
   </details>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-post"/></svg>外海邮班</summary><p>到港务的「邮栈」听报。搜索区标的是最后听见铃声的水面。横着驶开一段再鸣号，听两次回铃，在纸上圈出两道听向相交的地方。蓝篷在舷边时收帆，慢下来再接人。</p>
+  <p>带艇返港，长索应付涌浪，短索好在泊区转向。点「望邮艇」能回看缆尾，再点一次回到原视角。复航后在两个折返点间找红角邮帆，同向靠上、调到相近船速，就能互递邮袋。</p></details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</summary><p>打开右上角「航具」里的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。点开「帆装」可升降帆、切换调帆方式，手动时可长按收索、松索。随时按住「卸风」就能暂时减少帆力。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</summary><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
@@ -18664,8 +18666,9 @@ const Storm = {
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
   helmFollow: 0, glanceUntil:0,
-  glanceAtCompanion() {
-    this.glanceUntil=this.glanceUntil>performance.now()?0:performance.now()+4200;
+  glanceAtCompanion(subject='fog') {
+    this.glanceUntil=this.glanceSubject===subject && this.glanceUntil>performance.now()?0:performance.now()+4200;
+    this.glanceSubject=subject;
     this.first=true; this.update(0);
   },
   enterPassage() {
@@ -18685,7 +18688,8 @@ const Cam = {
     const fishing = Fishing.phase !== 'off';
     const passage = !!PassagePilot.target;
     const companion=this.glanceUntil && !fishing && !TempleView.active && !Naturalist.active &&
-      !FogVoyage.live?.rest && FogVoyage.companion;
+      (this.glanceSubject==='mail' ? OffshoreMail.live?.hull : this.glanceSubject==='relay' ?
+        MailRelay.live && MailRelay.fix().boat : !FogVoyage.live?.rest && FogVoyage.companion);
     const glancing=companion && performance.now()<this.glanceUntil;
     if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
     const sceneFrame = !glancing && !TempleView.active && !fishing && !passage;
@@ -26851,6 +26855,7 @@ const MailRelay = {
   },
   init() {
     this.card=byId('relay-watch');
+    byId('relay-glance').onclick=()=>{Cam.glanceAtCompanion('relay'); this.hud();};
     this.card.onclick=e=>{
       const key=e.target.closest('[data-relay]')?.dataset.relay;
       if (key) this.run(key);
@@ -26971,13 +26976,16 @@ const MailRelay = {
     this.card.hidden=!j || !this.canWork() || document.querySelector('dialog[open]');
     if (this.card.hidden) return;
     const note=byId('relay-note'), hand=byId('relay-hand'), mark=byId('relay-mark');
+    const glance=byId('relay-glance'), f=this.fix(j);
+    glance.hidden=f.range>110;
+    glance.setAttribute('aria-pressed',String(Cam.glanceUntil>0 && Cam.glanceSubject==='relay'));
     hand.hidden=true; mark.hidden=false;
     if (j.phase==='back') {
       const [to,who,letter]=this.letter(j), port=HARBOURS.find(p=>p.id===to);
       note.textContent='回袋 · '+letter+'。'+port.name+'的'+who+'在等。';
       mark.textContent='标往'+port.name;return;
     }
-    const f=this.fix(j),l=this.lines[j.line];
+    const l=this.lines[j.line];
     if (f.range>110) {
       note.textContent=l.name+'距船 '+distanceText(f.range)+'，正驶向'+l.stops[f.boat.next]+'。';
       mark.textContent='标下一折返点';return;
@@ -27831,7 +27839,8 @@ const Mailwatch = {
       if (key==='paper') {
         if (!OffshoreMail.live) return;
         this.nib=null; byId('mail-pencil-status').textContent=''; resetInput(); this.paper.showModal(); this.drawPaper(OffshoreMail.live);
-      } else if (key) this.command(key);
+      } else if (key==='glance') {Cam.glanceAtCompanion('mail'); this.update();}
+      else if (key) this.command(key);
     };
     byId('mail-paper-close').onclick=()=>this.paper.close();
     this.paper.addEventListener('keydown',e=>e.stopPropagation());
@@ -27984,6 +27993,9 @@ const Mailwatch = {
       else if (!f.canLand && t.lastSeen && f.range>46) buttons.push('recover');
     }
     const write=(id,s)=>{const el=byId(id);if (el.textContent!==s) el.textContent=s;};
+    if (f.range<42 || stage==='tow') buttons.push('glance');
+    const glance=byId('mail-actions').querySelector('[data-mail-action=glance]');
+    glance.setAttribute('aria-pressed',String(Cam.glanceUntil>0 && Cam.glanceSubject==='mail'));
     write('mail-heading',title);write('mail-cue',words);
     const reply=byId('mail-reply'); reply.hidden=stage!==this.feedbackStage || performance.now()>=this.until;
     if (!reply.hidden) write('mail-reply',this.feedback);
@@ -28427,7 +28439,7 @@ const FogVoyage = {
     if (card.hidden) return;
     const glance=byId('fog-glance');
     glance.hidden=t ? !['meet','escort','lead'].includes(t.stage) : !nearFriend;
-    const pressed=String(Cam.glanceUntil>0);
+    const pressed=String(Cam.glanceUntil>0 && Cam.glanceSubject==='fog');
     if (glance.getAttribute('aria-pressed')!==pressed) glance.setAttribute('aria-pressed',pressed);
     let info;
     if (t) info=this.display(t);

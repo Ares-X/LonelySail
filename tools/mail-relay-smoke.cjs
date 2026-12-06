@@ -74,6 +74,15 @@ async function main(){
       if (tip && await p.locator('#toast').isVisible())
         assert.ok(tip.y>=hand.y+hand.height || tip.y+tip.height<hand.y,'地标提示遮住换袋');
     }
+    const glance=p.locator('#relay-glance');
+    await glance.click();
+    assert.equal(await glance.getAttribute('aria-pressed'),'true');
+    assert.ok(await p.evaluate(()=>{
+      const boat=MailRelay.fix().boat;
+      return Math.abs(Cam.tgt[0]-Globe.dx(boat.x-Waves.originX))<.05 && Math.abs(Cam.tgt[2]-(boat.z-Waves.originZ))<.05;
+    }),'望邮船必须朝向在动的红角帆');
+    await glance.click();
+    assert.equal(await glance.getAttribute('aria-pressed'),'false');
     await btn('exchange').click();await p.waitForFunction(()=>MailRelay.job.phase==='back');
     await p.evaluate(()=>{for(let n=0;n<7;n++)GAME.step(.1);GAME.render();});
     await photo('邮袋过舷');
