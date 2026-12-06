@@ -12,6 +12,7 @@ const legacy = {count: 3, bestLength: .36, bestWeight: .51};
 async function rig(page, ship, size) {
   const trophy = size !== 'small';
   await page.goto(game.href + '?test&scene=flying-fish');
+  await page.locator('#deck-tools-toggle').click();
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + ship + '"]').click();
   await page.evaluate(({legacy, seed, target}) => {

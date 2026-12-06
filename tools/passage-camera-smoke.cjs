@@ -9,6 +9,7 @@ const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'.
 async function check(page, ship, rate, touch, scene) {
   await page.goto(url+'?test'+(scene?'&scene='+scene:''));
   const press = locator => touch ? locator.tap() : locator.click();
+  await press(page.locator('#deck-tools-toggle'));
   await press(page.locator('#fleet-open'));
   await press(page.locator('[data-ship="'+ship+'"]'));
   if (await page.locator('#launch').isVisible()) await press(page.locator('#launch'));

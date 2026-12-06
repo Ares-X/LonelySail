@@ -46,6 +46,7 @@ async function progress(page, seconds) {
   return page.evaluate(s => { GAME.warm(s); GAME.render(); return GAME.S.simT; }, seconds);
 }
 async function selectCourse(page, id) {
+  await page.locator('#deck-tools-toggle').click();
   await page.locator('#help-open').click();
   await page.locator('#scene-course').selectOption(id);
   assert.equal(await page.locator('#scene-course').inputValue(), id);
@@ -150,6 +151,7 @@ async function checkControls(context, base, record) {
   await ready(free);
   await free.locator('#launch').click();
   const startShip = await free.evaluate(() => GAME.Boat.ship.id);
+  await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   const pearl=free.locator('#fleet-list button[data-ship="black-pearl"]');
   await pearl.click();
@@ -159,6 +161,7 @@ async function checkControls(context, base, record) {
   const reefed=await free.evaluate(()=>GAME.Boat.area); assert.ok(reefed < raised-.01);
   await free.keyboard.down('w'); await progress(free,2); await free.keyboard.up('w');
   assert.ok(await free.evaluate(area=>GAME.Boat.area>area+.01,reefed));
+  await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   await free.locator('#fleet-list button[data-ship="'+startShip+'"]').click();
   assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),startShip);
@@ -227,6 +230,7 @@ async function checkControls(context, base, record) {
   }
   assert.notEqual(bugs[0],bugs[1]);
   assert.equal(await free.evaluate(()=>Boat.heading),beforeTack);
+  await free.locator('#chart-marginalia summary').click();
   await free.locator('#clear-target').click();
   assert.ok(await free.locator('#route').isHidden());
   record.push('将真风设在目标来向后，两种换舷选择分别更新图上线段和罗盘菱标。船首未被自动转向，撤标后航线提示消失。');
