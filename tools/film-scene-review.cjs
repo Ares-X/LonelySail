@@ -249,7 +249,7 @@ function pageHTML(rows, game, working, extras) {
     <details><summary>灯岬夜航与风暴甲板 · 同航程前后对照</summary>
       <video controls playsinline preload="none" aria-label="同样操舵输入下的甲板视角前后对照"><source src="../实航质感复核/舵位夜航与风暴.mp4" type="video/mp4"></video>
     </details>
-    <a href="../实航质感复核/船与水线.jpg">船与水线</a><a href="../实航质感复核/海蚀轮廓.jpg">三针礁进近</a><a href="../实航质感复核/近岸港景.jpg">灯岬栈桥</a>
+    <a href="../实航质感复核/船与水线.jpg">船与水线</a><a href="../实航质感复核/海蚀轮廓.jpg">三针礁进近</a><a href="../实航质感复核/近岸港景.jpg">灯岬栈桥</a><a href="../实航质感复核/寒流碎冰.jpg">寒流碎冰</a>
     <details><summary>首轮六段实航短片</summary>
       <video controls playsinline preload="none" aria-label="六段实机连续航行录像"><source src="逐景实航.mp4" type="video/mp4"></video>
     </details>
