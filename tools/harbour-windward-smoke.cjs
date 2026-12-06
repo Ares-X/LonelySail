@@ -36,6 +36,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
     await notes.click(); await page.getByRole('button',{name:'改标灯岬港'}).click();
     assert.equal(await page.evaluate(()=>Chart.target.id),'cape');
     await page.locator('#passage-start').click();
+    const fairway=await page.evaluate(()=>{
+      const [gate,quay]=Chart.passage.points, x=Weather.absX(), z=Weather.absZ();
+      const lastLeg=chartLeg(gate.x,gate.z,quay.x,quay.z), windFrom=Math.atan2(Boat.tw[0],-Boat.tw[1]);
+      return {
+        quayRange:chartLeg(quay.x,quay.z,Chart.target.x,Chart.target.z).range,
+        clear:Globe.clearLeg(x,z,gate.x,gate.z) && Globe.clearLeg(gate.x,gate.z,quay.x,quay.z),
+        finalWindAngle:Math.abs(angWrap(lastLeg.bearing*radiansPerDegree-windFrom)),
+        offing:lastLeg.range
+      };
+    });
+    assert.ok(fairway.clear && fairway.quayRange<1 && fairway.offing>200 && fairway.finalWindAngle>=Math.PI/2-1e-6, JSON.stringify(fairway));
     const result=await page.evaluate(()=>{
       const initial=courseTo(Chart.target).range;
       let travelled=0,grounded=false;

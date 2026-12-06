@@ -22434,6 +22434,24 @@ function chartApproaches(I,nav,x,z) {
     return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
   }).sort((a,b)=>a.range-b.range);
 }
+// Leave room to turn under sail in deep water before the final reach to a windward quay.
+function harbourFairway(x,z,port,wind) {
+  const offing=Math.min(800,60*Boat.ship.length);
+  const approach=chartLeg(x,z,port.x,port.z);
+  const closeHauled=Math.max(noGoAngle(Boat.ship)+.48,1.17);
+  if (approach.range<1.5*offing || Math.abs(angWrap(approach.bearing*radiansPerDegree-wind))>=closeHauled) return null;
+  let best=null, shortest=Infinity;
+  for (let sector=0;sector<24;sector++) {
+    const outward=sector*TAU/24;
+    if (Math.cos(outward+Math.PI-wind)>0) continue; // The final leg needs a beam or following wind.
+    const gate={x:port.x-offing*Math.sin(outward),z:port.z+offing*Math.cos(outward)};
+    const distance=Math.hypot(Globe.dx(gate.x-x),gate.z-z);
+    if (distance>=shortest || !Globe.clearLeg(gate.x,gate.z,gate.x,gate.z) ||
+        !Globe.clearLeg(x,z,gate.x,gate.z) || !Globe.clearLeg(gate.x,gate.z,port.x,port.z)) continue;
+    shortest=distance; best=gate;
+  }
+  return best && [best,port];
+}
 // An offshore skipper can make southing here before turning across the wind for either quay.
 const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
   R:8,radius:45,description:'灯岬北侧水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
@@ -22766,7 +22784,9 @@ const Chart = {
     if (nav.core || (I===templeSite ? TempleView.near : (I.kind==='harbour' || I.kind==='sounding') ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
+    const approachingHarbour=this.approachFromSea && I.kind==='harbour' && nav.range<=harbourApproachRange*2;
     let plan=this.passage;
+    if (approachingHarbour && !plan?.checkedFairway) plan=null;
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
@@ -22777,10 +22797,11 @@ const Chart = {
       let points=[];
       for (const goal of chartApproaches(I,nav,x,z)) {
         if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
-        const path=Globe.passage(x,z,goal.x,goal.z);
+        const fairway=approachingHarbour && windFrom!==null && harbourFairway(x,z,goal,wind);
+        const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points};this.tacking=null;
+      plan=this.passage={x,z,points,checkedFairway:approachingHarbour};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
