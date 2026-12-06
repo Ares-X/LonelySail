@@ -19834,6 +19834,16 @@ const PassagePilot = {
     if(this.target) this.helm.textContent='远航 '+this.effectiveRate+'× · 接管';
   },
   start() {
+    // Already under way to a mark, as when the port office offers the pilot again:
+    // the trim and camera saved at the first departure stay as they were, and an
+    // open chart stays open. Another mark is taken up in place.
+    if (this.target) {
+      if (Chart.target && Chart.target!==this.target) {
+        this.target=Chart.target; this.ship=Boat.ship; this.nextFix=this.nextTack=0; this.effectiveRate=this.rate;
+        UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
+      }
+      this.sync(); return;
+    }
     const p=Chart.pilotage();
     if(!Chart.target || !['direct','tack'].includes(p.mode)){
       UI.toast(p.mode==='arrived'?'已抵达航标附近':p.mode==='calm'?'风力不足，等待来风':'当前没有安全航段');
