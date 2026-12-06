@@ -1399,27 +1399,42 @@ function setStorageRange(range, skyRange=storageScale[2]) {
   gl.bindBuffer(gl.UNIFORM_BUFFER,null);
 }
 
-function compile(type, src, name) {
-  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(s); const lines = src.split('\n');
-    const m = /0:(\d+)/.exec(log); let ctx = '';
-    if (m) { const l = +m[1]; ctx = lines.slice(Math.max(0, l - 3), l + 2).map((t, i) => (l - 2 + i) + ': ' + t).join('\n'); }
-    throw new Error('Shader ' + name + ':\n' + log + '\n' + ctx);
-  }
-  return s;
+// Submit the startup programs together so the driver can compile while the CPU builds the world.
+const parallelCompile=gl.getExtension('KHR_parallel_shader_compile');
+let startupPrograms=[];
+function compile(type, source) {
+  const shader=gl.createShader(type);
+  gl.shaderSource(shader,source);
+  gl.compileShader(shader);
+  return shader;
 }
 function program(vs, fs, name) {
-  const p = gl.createProgram();
-  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs, name + '.vs'));
-  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs, name + '.fs'));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link ' + name + ': ' + gl.getProgramInfoLog(p));
-  if (!HAS_FLOAT && fs.includes(COLOR_STORAGE))
-    gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
-  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const nm = info.name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, info.name); }
-  return { p, u };
+  const p=gl.createProgram(), u={};
+  const vertex=compile(gl.VERTEX_SHADER,vs), fragment=compile(gl.FRAGMENT_SHADER,fs);
+  gl.attachShader(p,vertex); gl.attachShader(p,fragment); gl.linkProgram(p);
+  function finish() {
+    if (!gl.getProgramParameter(p,gl.LINK_STATUS)) {
+      for (const [shader,stage] of [[vertex,'.vs'],[fragment,'.fs']]) {
+        if (gl.getShaderParameter(shader,gl.COMPILE_STATUS)) continue;
+        const log=gl.getShaderInfoLog(shader), match=/0:(\d+)/.exec(log);
+        const lines=gl.getShaderSource(shader).split('\n'), line=match?Number(match[1]):0;
+        const first=Math.max(0,line-3), context=line?lines.slice(first,line+2).map((text,i)=>(first+i+1)+': '+text).join('\n'):'';
+        throw new Error('Shader '+name+stage+':\n'+log+'\n'+context);
+      }
+      throw new Error('Link '+name+': '+gl.getProgramInfoLog(p));
+    }
+    if (!HAS_FLOAT && fs.includes(COLOR_STORAGE))
+      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
+    const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+    for (let i=0;i<n;i++) {
+      const info=gl.getActiveUniform(p,i);
+      u[info.name.replace(/\[0\]$/,'')]=gl.getUniformLocation(p,info.name);
+    }
+    gl.detachShader(p,vertex); gl.deleteShader(vertex);
+    gl.detachShader(p,fragment); gl.deleteShader(fragment);
+  }
+  if (startupPrograms) startupPrograms.push({p,finish}); else finish();
+  return {p,u};
 }
 // All scene layers share one linear exposure before the hardware sRGB write.
 // Leaving alpha in its original units preserves coverage and premultiplied blending.
@@ -19067,9 +19082,7 @@ function bindMantleSculpt(prog){
   gl.bindBuffer(gl.UNIFORM_BUFFER,null);
 }
 
-bindWindPatches(PR.ocean);
-bindSleeperRelief(PR.sleeper);
-bindMantleSculpt(PR.sleeper);
+gl.flush();
 const emptyVAO = gl.createVertexArray();
 const oceanMesh = buildOcean();
 const fleetMeshes = new Map();
@@ -19216,8 +19229,7 @@ gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 
 // Bake a seamless 16 m patch once. RG stores signed short-wave slopes, B the
 // borders of drained bubbles, and A dense aerated water with openings in it.
-function bakeSeaFilm() {
-  const material = program(VS_FS, PREC + `
+const seaFilmProgram = program(VS_FS, PREC + `
 in vec2 vUv; out vec4 o;
 vec2 seed(vec2 p){
   vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -19281,6 +19293,7 @@ void main(){
             +.09*windPackets(uv,42.,vec2(12.,25.),4.3);
   o=vec4(clamp(.5+slope,0.,1.),membranes,aeration);
 }`, 'sea surface film');
+function bakeSeaFilm(material) {
   const size=1024, tex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texStorage2D(gl.TEXTURE_2D,11,gl.RGBA8,size,size);
@@ -19293,11 +19306,10 @@ void main(){
   gl.viewport(0,0,size,size); gl.useProgram(material.p); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.generateMipmap(gl.TEXTURE_2D); gl.deleteFramebuffer(fbo);
-  for(const shader of gl.getAttachedShaders(material.p)) gl.deleteShader(shader);
   gl.useProgram(null); gl.deleteProgram(material.p);
   return tex;
 }
-const seaFilm = bakeSeaFilm();
+let seaFilm;
 
 // Local, mipmapped material scans. All layers are embedded in the document
 // so opening a saved voyage does not require an asset server.
@@ -19319,8 +19331,8 @@ function loadCoastMaterials(){
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
     surface.ready=true;
   }
-  if(images.every(im=>im.complete)) upload();
-  else window.addEventListener('load',upload,{once:true});
+  if (QS.has('test') && images.every(im=>im.complete)) upload();
+  else Promise.all(images.map(im=>im.decode())).then(upload).catch(error=>console.warn('Coast materials',error));
   return surface;
 }
 const coastMaterials=loadCoastMaterials();
@@ -26953,6 +26965,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
 }
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
 function drawDockedShip(ship, framebuffer, width, height) {
+  if (startupPrograms) finishStartupPrograms();
   const parts = vesselMeshes(ship);
   const state = {ship, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
     area: 1, spill: 0, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
@@ -30199,7 +30212,6 @@ function frame(now) {
   if (running) requestAnimationFrame(frame);
 }
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
-window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart };
 const launch = byId('launch');
 function resumeVoyageAudio() {
   const ctx = Snd.ctx;
@@ -30262,7 +30274,30 @@ if (voyage?.id === '15') Whales.surfacePass();
 if (voyage?.id === '16') Birds.morningPass();
 if (fromRlyeh) { underway = true; Boat.u = 2; }
 syncVoyageAudio();
-if (QS.has('test')) { running = false; resize(); } else requestAnimationFrame(frame);
+function finishStartupPrograms() {
+  for (const link of startupPrograms) link.finish();
+  startupPrograms=null;
+  bindWindPatches(PR.ocean);
+  bindSleeperRelief(PR.sleeper);
+  bindMantleSculpt(PR.sleeper);
+  seaFilm=bakeSeaFilm(seaFilmProgram);
+}
+function startRenderer() {
+  if(gl.isContextLost()) return;
+  if(!QS.has('test') && startupPrograms && parallelCompile &&
+      startupPrograms.some(link=>!gl.getProgramParameter(link.p,parallelCompile.COMPLETION_STATUS_KHR))) {
+    requestAnimationFrame(startRenderer); return;
+  }
+  try {
+    if (startupPrograms) finishStartupPrograms();
+    window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart };
+    if (QS.has('test')) { running=false; resize(); } else requestAnimationFrame(frame);
+  } catch (error) {
+    document.getElementById('err').textContent=error.message;
+    console.error(error);
+  }
+}
+startRenderer();
 
 </script>
 </body>
