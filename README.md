@@ -55,9 +55,19 @@
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-需本机已安装 Node.js、Playwright 和 Chrome（可用 `PLAYWRIGHT_PATH` 指定 Playwright 路径）：
+本地验收使用 Node.js 20 或更新版本，以及已安装的 Google Chrome。
 
 ```sh
+npm ci
+npm test                 # 顺序运行全部冒烟与航线检查
+npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
+```
+
+需要单独调用工具时，先设置 Playwright 的包路径，再运行对应命令。
+
+```sh
+export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"
+
 # 场景与视觉图册
 node tools/capture-scene-review.cjs
 node tools/light-cycle-review.cjs --capture
