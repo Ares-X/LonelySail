@@ -59,6 +59,11 @@ async function probe() {
     }
     // Begin from the horizon survey even if the launch view previously visited this coast.
     releaseDistantSurveys(I.x+Globe.width*.43,I.z+32000,100);
+    islHeightJ(I,0,0);
+    if(coastalSurveys.has(I.s))throw Error('remote chart should not register a render survey');
+    if(bindCoastalSurvey(P,I,2))throw Error('first bind should queue a coarse tile');
+    if(coastalSurvey(I).tiles[2].row)throw Error('coarse rows computed in the draw');
+    while(pendingCoastalTiles.size)await new Promise(r=>setTimeout(r,10));
     bindCoastalSurvey(P,I,2);
     const survey=coastalSurvey(I);setU(P,'uLattice',[survey.span,survey.cells]);
     const coarse=sample();
