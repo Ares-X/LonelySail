@@ -14791,6 +14791,7 @@ const Weather = {
 /* ---------------- Weather map texture (clouds / storms over 80 km) ---------------- */
 const WMap = {
   N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null,
+  work: null, spare: null, queued: false,
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
     this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -14798,22 +14799,75 @@ const WMap = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   },
-  build() {
-    // Snap in air-mass space. Overlapping texels are identical after a recenter.
-    const N = this.N, D = this.data, cell = this.size / N, drift = Field.drift(S.wt);
-    this.cx = Math.round((Weather.absX()-drift[0])/cell)*cell;
-    this.cz = Math.round((Weather.absZ()-drift[1])/cell)*cell;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = this.cx + (i+.5-N/2)*cell, z = this.cz + (j+.5-N/2)*cell;
+  origin() {
+    const cell = this.size / this.N, drift = Field.drift(S.wt);
+    const x = Weather.absX()-drift[0], z = Weather.absZ()-drift[1];
+    return {x, z, cx:Math.round(x/cell)*cell, cz:Math.round(z/cell)*cell};
+  },
+  row(work) {
+    // Sample a fixed air-mass origin throughout the job. A recenter keeps
+    // every overlapping texel identical, even if the boat moves meanwhile.
+    const N = this.N, D = work.data, cell = this.size / N, j = work.row++;
+    for (let i = 0; i < N; i++) {
+      const x = work.cx + (i+.5-N/2)*cell, z = work.cz + (j+.5-N/2)*cell;
       const air = Field.air(x,z), o = (j*N+i)*4;
       D[o] = Math.round(air.cover*255); D[o+1] = Math.round(air.storm*255); D[o+3] = 255;
     }
+  },
+  commit(work) {
+    // The renderer sees the old centre until the complete replacement is
+    // uploaded. Never pair a new origin with a partially rebuilt texture.
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, D);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.N, this.N, gl.RGBA, gl.UNSIGNED_BYTE, work.data);
+    this.spare = this.data; this.data = work.data;
+    this.cx = work.cx; this.cz = work.cz; this.work = null;
+  },
+  build() {
+    // Startup still needs a complete map before the first sky draw.
+    const work = {...this.origin(), row:0, data:this.spare || new Uint8Array(this.N*this.N*4)};
+    this.work = null; this.spare = null;
+    while (work.row < this.N) this.row(work);
+    this.commit(work);
+  },
+  requestedWork() {
+    const origin = this.origin(), reach = this.size*.085;
+    if (Math.max(Math.abs(origin.x-this.cx), Math.abs(origin.z-this.cz)) <= reach) {
+      if (this.work) { this.spare = this.work.data; this.work = null; }
+      return null;
+    }
+    if (this.work && Math.max(Math.abs(origin.x-this.work.cx), Math.abs(origin.z-this.work.cz)) > reach) {
+      // A restored voyage or a large clock jump supersedes the old request.
+      this.spare = this.work.data; this.work = null;
+    }
+    if (!this.work) {
+      this.work = {...origin, row:0, data:this.spare || new Uint8Array(this.N*this.N*4)};
+      this.spare = null;
+    }
+    return this.work;
+  },
+  schedule() {
+    if (this.queued || !this.work) return;
+    this.queued = true;
+    const fill = deadline => {
+      this.queued = false;
+      // Resume from the next sailing step rather than repeatedly waking a
+      // hidden tab or doing background work while the player reads a panel.
+      if (document.hidden || runtimeHalted || modalPaused()) return;
+      const work = this.requestedWork();
+      if (!work) return;
+      const budget = deadline && !deadline.didTimeout ? Math.min(1.5,deadline.timeRemaining()) : 1;
+      const end = performance.now()+budget;
+      let rows = 0;
+      do { this.row(work); rows++; }
+      while (work.row < this.N && rows < 8 && performance.now() < end);
+      if (work.row === this.N) this.commit(work);
+      else this.schedule();
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(fill,{timeout:48});
+    else setTimeout(fill,16);
   },
   update() {
-    const d = Field.drift(S.wt);
-    if (Math.max(Math.abs(Weather.absX()-d[0]-this.cx), Math.abs(Weather.absZ()-d[1]-this.cz)) > this.size*.085) this.build();
+    if (this.requestedWork()) this.schedule();
   }
 };
 
