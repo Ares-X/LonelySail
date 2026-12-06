@@ -174,7 +174,11 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #scene-sail{color:var(--paper);text-decoration:none;padding:3px 12px}
 #help input{vertical-align:middle;max-width:24vw;width:100px;accent-color:#d6b97f}
 #help label{display:inline-flex;align-items:center;gap:6px;margin:3px 12px 0 0}
-#err{position:fixed;left:10px;top:10px;color:#f88;font:12px monospace;white-space:pre-wrap;z-index:20}
+#err{position:fixed;left:10px;top:10px;z-index:20;display:none;box-sizing:border-box;max-width:min(620px,92vw);padding:10px 12px;border:1px solid #8a3b3b;border-radius:6px;background:rgba(16,12,10,.94);color:#f8d7c8;font:13px/1.55 var(--sans);white-space:pre-wrap}
+#err:not(:empty){display:block}
+#err button{display:block;margin-top:8px;padding:6px 12px;border:1px solid #8a7a55;border-radius:4px;background:#1c1a16;color:#f3ecdb;font:600 13px var(--sans);cursor:pointer}
+#err details{margin-top:6px;color:#c99a8a;font:12px/1.4 monospace}
+#err pre{margin:4px 0 0;max-height:200px;overflow:auto;white-space:pre-wrap}
 
 @media(max-width:680px){#masthead{top:16px;left:15px;gap:8px}#brand-mark{width:33px;height:38px}#masthead h1{font-size:21px}#masthead .engraved{font-size:8px}.hud-button{min-height:36px;padding:0 9px}.shortcut{display:none}#sail-orders{left:15px;top:71px}#dials{gap:5px}.instrument{width:51px}.dial{width:47px;height:47px}.inst-value{font-size:11px}.inst-label{font-size:10px}#instruments{left:13px;bottom:16px}#status{max-width:200px;font-size:10px;line-height:1.4}#sail-trim{right:10px;width:108px}#gauge{width:76px;height:75px}#speed-read{font-size:15px}#rig-read{font-size:10px}#launch{bottom:24%;font-size:14px}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
 @media(min-width:741px) and (min-height:541px){
@@ -1117,9 +1121,33 @@ const M4 = {
 };
 
 /* ---------------- GL helpers ---------------- */
+// A failure the voyage cannot continue from: say what happened in plain words, keep the
+// stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
+function showError(message, stack) {
+  const box = document.getElementById('err');
+  box.replaceChildren(message);
+  if (stack) {
+    const details = document.createElement('details'), summary = document.createElement('summary'), code = document.createElement('pre');
+    summary.textContent = '技术细节'; code.textContent = String(stack).slice(0, 4000);
+    details.append(summary, code); box.append(details);
+  }
+  const reload = document.createElement('button');
+  reload.type = 'button'; reload.textContent = '刷新页面'; reload.onclick = () => location.reload();
+  box.append(reload);
+}
 const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-if (!gl) { document.getElementById('err').textContent = '需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）'; throw new Error('no webgl2'); }
+if (!gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
+let contextLost = false;
+// A driver reset, sleep or GPU memory pressure drops the context together with every
+// resource created from it. preventDefault lets the browser restore it; the page then
+// reloads into the saved voyage instead of staying black.
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault(); contextLost = true;
+  try { Snd.ctx?.suspend().catch(() => {}); } catch {}
+  showError('图形上下文已丢失：显卡驱动重置、电脑休眠唤醒或显存不足都会触发。\n已保存的进度不受影响，浏览器恢复后会自动刷新，也可以现在手动刷新。');
+});
+canvas.addEventListener('webglcontextrestored', () => location.reload());
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
 
@@ -1205,7 +1233,16 @@ function makeTex(w, h, color) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
 }
-function makeFBO(tex) { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return f; }
+// An incomplete framebuffer draws nothing and every later draw only raises
+// INVALID_FRAMEBUFFER_OPERATION, so name the failure instead of leaving a black canvas.
+function checkFBO(name, quiet) {
+  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (status === gl.FRAMEBUFFER_COMPLETE || gl.isContextLost()) return true;
+  const why = `${name}不完整 · checkFramebufferStatus 0x${status.toString(16)} · ${RT.w}x${RT.h}`;
+  if (quiet) console.warn(why); else showError(`渲染目标「${name}」创建失败，画面会缺失。显卡驱动可能不兼容当前的渲染格式，请更新驱动或换一个浏览器。\n${why}`);
+  return false;
+}
+function makeFBO(tex, name='渲染目标') { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); checkFBO(name, true); return f; }
 
 /* ============================================================
    GLSL — sky, ocean, boat, particles, post
@@ -18538,17 +18575,29 @@ function resize() {
   RT.mirrorDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.mirrorDepth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, RT.mirrorW, RT.mirrorH);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
-  RT.msC = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msC); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, COLOR_FORMAT, w, h);
-  RT.msD = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msD); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, w, h);
-  RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
+  checkFBO('水面倒影', true);
+  // A driver that lists a sample count but cannot pair it with this depth format
+  // gets a single-sampled scene instead of an empty one.
+  const multisample = (n, quiet) => {
+    RT.msC = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msC); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, COLOR_FORMAT, w, h);
+    RT.msD = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.msD); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, gl.DEPTH_COMPONENT24, w, h);
+    RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
+    return checkFBO(n ? '多重采样渲染目标' : '场景渲染目标', quiet);
+  };
+  if (!multisample(samples, samples > 0)) {
+    gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD);
+    console.warn('多重采样渲染目标不受支持，改用单采样');
+    multisample(0, false);
+  }
   RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
   RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
   gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,RT.sceneDepth,0);
+  checkFBO('带深度的场景渲染目标');
   const mistScale = Math.min(.26, 320 / Math.max(w,h));
   RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
   RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex);
@@ -26577,7 +26626,7 @@ if (voyage) {
   }
 }
 WMap.build();
-let last = null, running = true;
+let last = null, running = true, faultStreak = 0, steadyFrames = 0;
 function advanceFrame(dt) {
   if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
     // Sail the same physical trajectory in either mode, including wave encounters,
@@ -26603,13 +26652,25 @@ function advanceFrame(dt) {
 function frame(now) {
   const elapsed=last===null ? 0 : (now-last)/1000;
   last=document.hidden ? null : now;
+  if (contextLost) return;
   try {
     if (!document.hidden) {
       // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
       if (elapsed>0 && elapsed<5) advanceFrame(Math.min(elapsed,.5));
       render();
     }
-  } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
+  } catch (e) {
+    // One faulty frame is survived: a stray error in one subsystem should not end the
+    // voyage. A fault on three frames running leaves the state too uncertain to continue
+    // from. Whatever the ledger saved stays saved either way.
+    console.error(e); steadyFrames=0;
+    if (++faultStreak>=3) {
+      running=false;
+      try { Snd.ctx?.suspend().catch(() => {}); } catch {}
+      showError('航行连续出错，已经暂停。已保存的进度不受影响，刷新页面即可继续。', e.stack || e);
+    } else byId('err').replaceChildren('航行出现一处错误，已继续。详情见控制台。');
+  }
+  if (faultStreak && ++steadyFrames>=120) { faultStreak=0; byId('err').replaceChildren(); }
   if (running) requestAnimationFrame(frame);
 }
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
