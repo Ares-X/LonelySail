@@ -694,6 +694,17 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #office-tabs button,#port-office .panel-close,#port-office #office-content :is(button,select){min-width:44px;min-height:44px}
 }
 
+#fog-watch{box-sizing:border-box;pointer-events:auto;width:min(258px,calc(100vw - 32px));padding:9px 12px;color:#f7efdc;background:#122e34ee;border:1px solid #a38c6380;border-left:3px solid #d8b771;border-radius:4px;text-shadow:none;font:13px/1.38 var(--sans,system-ui)}
+#fog-watch[hidden]{display:none}
+#fog-watch-title{font-size:14px;color:#f6e3b5}#fog-watch-words{margin:3px 0 0}
+#fog-watch-actions,.fog-office>div{display:flex;flex-wrap:wrap;gap:5px}
+#fog-watch-actions:not(:empty){margin-top:6px}
+#fog-watch-actions button{font:inherit;min-height:37px;padding:3px 8px;color:#f5e8ca;background:#29454c;border:1px solid #a8aa9480;border-radius:4px}
+#fog-watch-actions button:first-child{color:#243b3c;background:#e8d4a7}
+.fog-office{display:grid;grid-template-columns:24px 1fr;align-items:center;gap:5px 8px;border-block-end:1px solid var(--ledger-rule,#a89975);padding:10px 0 12px;margin-bottom:8px}
+.fog-office>strong{font:700 18px/1.3 var(--serif,serif)}.fog-office>p,.fog-office>div{grid-column:2;margin:0}
+.fog-office>p{font-size:14px;line-height:1.55}.fog-office>div{margin-top:3px}.fog-office button{min-height:40px}
+@media(pointer:coarse){#fog-watch-actions button,.fog-office button{min-height:44px}}
 </style>
 </head>
 <body>
@@ -814,6 +825,7 @@ SOFTWARE. -->
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
+    <section id="fog-watch" aria-label="雾里回灯岬" hidden><strong id="fog-watch-title"></strong><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="海上取景" hidden>
     <div class="nature-finder-top">
@@ -11289,7 +11301,7 @@ const Weather = {
     const h = this.hour;
     const morning = smooth(4.3, 5.8, h) * smooth(9.8, 7.6, h);
     const seaMist = F.fog * (.65 + .7 * morning) * (1.15 - .5 * F.warm) + morning * .3 * (1 - F.warm);
-    const fogA = clamp(Math.max(seaMist, this.preview.fog * .95), 0, 1) * (1 - .6 * s);
+    const fogA = Math.max(FogVoyage.mist(),clamp(Math.max(seaMist, this.preview.fog * .95), 0, 1) * (1 - .6 * s));
     o.fogA = fogA;
     // At full marine fog the near rigging retains contrast while the cape, a
     // few hundred metres away, becomes a soft silhouette against the horizon.
@@ -12217,10 +12229,11 @@ function addShoreRocks(B,I,color,seed,count) {
     }
   }
 }
+const moonGateSight = {angle:.49, u:14, v:-40};
 function buildStoneArch(I) {
   const B = new MeshBuilder(), r = mulberry32(321);
   const rings = [], shades = [];
-  const yaw = 0.49, co = Math.cos(yaw), si = Math.sin(yaw);
+  const yaw = moonGateSight.angle, co = Math.cos(yaw), si = Math.sin(yaw);
   addShoreRocks(B,I,[.44,.375,.265],901,145);
   // The soffit follows the tidal cut. Sheet bedding gives the outside a broad,
   // sloping roof and undercut lips, independent of the curve inside the vault.
@@ -12253,8 +12266,8 @@ function buildStoneArch(I) {
   shades.forEach(row => row.push(row[0]));
   B.grid(rings, shades, 8.375, false);
   // Broken abutments taper into the shelf on each side of the opening.
-  for (const [cx, cz, rx, rz, h] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
-    [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6]]) {
+  for (const [cx, cz, rx, rz, h, chalk] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
+    [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6],[moonGateSight.u,moonGateSight.v,3.3,3,7.2,true]]) {
     const strata = [], colors = [], faults = Array.from({length:12}, () => .78 + .33*r());
     const shelf = islHeightJ(I, co*cx+si*cz, -si*cx+co*cz);
     for (const [height, radius] of [[-.2,1],[.19,.98],[.35,.86],[.68,.79],[.75,.66],[.93,.51],[1,.12]]) {
@@ -12263,7 +12276,7 @@ function buildStoneArch(I) {
         const a = k/faults.length*TAU, rad = radius*faults[k]*(.97+.06*r());
         const x = cx + rx*rad*Math.cos(a) - Math.sign(cx)*height*2, z = cz + rz*rad*Math.sin(a);
         row.push([co*x+si*z,shelf+h*height+.7*Math.sin(a+.5),-si*x+co*z]);
-        color.push(scale3([.59,.51,.405],.76+.24*r()));
+        color.push(scale3(chalk?[.94,.91,.80]:[.59,.51,.405],.76+.24*r()));
       }
       row.push(row[0]); color.push(color[0]); strata.push(row); colors.push(color);
     }
@@ -16697,8 +16710,106 @@ const HARBOURS = [
   {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
   {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'沿红白灯塔驶入港外泊位，靠近栈桥办理交接。'}
 ].map(port=>({...port, kind:'harbour', R:8, radius:40}));
+// The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
+const FogWater = (() => {
+  const arch = Islands.landmarks.find(site=>site.kind==='arch');
+  const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
+  function onArch(u,v,name) {
+    const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
+    return {x:arch.x+c*u+s*v,z:arch.z-s*u+c*v,name};
+  }
+  const look=onArch(-36,116,'月门岩北望位');
+  const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
+  const meet=point(338,677,'收网的赭帆船');
+  const cape=HARBOURS.find(port=>port.id==='cape');
+  const routes={
+    inner:[point(243,634,'东湾口'),point(188,592,'东岸浅棚'),point(174,540,'贴岸弯'),point(161,489,'出湾角'),cape],
+    outer:[point(412,635,'外海转向处'),point(448,505,'迎涌水道'),point(410,401,'岩外宽水'),point(150,172,'灯岬外水'),cape]
+  };
+  const tracks={};
+  for(const [name,points] of Object.entries(routes)){
+    let from=meet,length=0;
+    tracks[name]=points.map(to=>{
+      const dx=to.x-from.x,dz=to.z-from.z,d=Math.hypot(dx,dz);
+      const leg={from,dx,dz,d,start:length,end:length+d};
+      length+=d;from=to;return leg;
+    });
+  }
+  function distanceAlong(track,point){
+    let best=Infinity,along=0;
+    for(const leg of track){
+      const x=point.x-leg.from.x,z=point.z-leg.from.z;
+      const t=clamp((x*leg.dx+z*leg.dz)/(leg.d*leg.d),0,1);
+      const error=(x-t*leg.dx)**2+(z-t*leg.dz)**2;
+      if(error<best){best=error;along=leg.start+t*leg.d;}
+    }
+    return along;
+  }
+  function position(track,along){
+    const leg=track.find(item=>along<item.end)||track[track.length-1];
+    const t=clamp((along-leg.start)/leg.d,0,1);
+    return {x:leg.from.x+leg.dx*t,z:leg.from.z+leg.dz*t};
+  }
+  function escort(dt,ship,leader,route){
+    const track=tracks[route]; if(!track || dt<=0) return;
+    const along=Number.isFinite(ship.along)?ship.along:distanceAlong(track,ship);
+    // The leader may tie up at the outer edge of the 40 m berth. Carry on
+    // to our own mooring so both boats can enter without the leader overshooting.
+    const atBerth=Math.hypot(leader.x-cape.x,leader.z-cape.z)<=cape.radius;
+    const ahead=(atBerth?track[track.length-1].end:distanceAlong(track,leader))-along-11;
+    const aim=position(track,along+6), bearing=Math.atan2(aim.x-ship.x,aim.z-ship.z);
+    const turn=angWrap(bearing-ship.heading);
+    ship.heading=angWrap(ship.heading+clamp(turn,-.40*dt,.40*dt));
+    // A laden fishing junk takes time to turn, and makes less headway beam-on to a swell.
+    const beam=Math.abs(Math.sin(ship.heading-Waves.windAng));
+    const shelter=route==='inner' && along<245 ? .46:1;
+    const cruise=clamp(2.15+.035*Weather.cur.wind-.35*Waves.Hs*beam*shelter,1.2,2.65);
+    const targetSpeed=cruise*smooth(.4,14,ahead)*clamp(1-Math.abs(turn)*.35,.35,1);
+    ship.speed=lerp(ship.speed||0,targetSpeed,1-Math.exp(-dt*.65));
+    const next=Math.min(track[track.length-1].end,along+Math.min(Math.max(0,ahead),dt*ship.speed));
+    const at=position(track,next);
+    if(Islands.chartDepth(at.x,at.z)>-2){ship.speed=0;return;}
+    ship.x=at.x;ship.z=at.z;ship.along=next;
+  }
+  const junk=FLEET.find(item=>item.id==='junk');
+  const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};
+  function draw(P,vp,eye,ship,filtered){
+    if(!ship) return;
+    const x=Globe.dx(ship.x-Waves.originX),z=ship.z-Waves.originZ;
+    if(Math.hypot(x-eye[0],z-eye[2])>1100 || !inView(vp,x,z,12,19)) return;
+    const sn=Math.sin(ship.heading),cs=Math.cos(ship.heading),speed=ship.speed||0;
+    const bow=Waves.height(x+4*sn,z+4*cs),stern=Waves.height(x-4*sn,z-4*cs);
+    const star=Waves.height(x+1.4*cs,z-1.4*sn),port=Waves.height(x-1.4*cs,z+1.4*sn);
+    const pitch=clamp(Math.atan2(stern-bow,8),-.31,.31),roll=clamp(Math.atan2(star-port,2.8),-.36,.36);
+    const side=Math.sin(Waves.windAng-ship.heading);
+    const state={ship:junk,model:M4.trs([x,(bow+stern+star+port)*.25-.16,z],ship.heading,pitch,roll),
+      canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
+      billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
+      apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
+    drawVessel(P,vesselMeshes(junk),state,filtered);
+  }
+  function drawChart(c,X,Y,log){
+    if(!log) return;
+    c.save();c.lineWidth=1.8;c.lineJoin='round';c.lineCap='round';
+    for(const [points,ink,dash] of [[log.player,'#21545f',[]],[log.follower,'#a34a21',[3,4]]]){
+      if(!points?.length) continue;
+      c.beginPath();c.strokeStyle=ink;c.setLineDash(dash);
+      points.forEach((p,i)=>i?c.lineTo(X(p.x),Y(p.z)):c.moveTo(X(p.x),Y(p.z)));
+      c.stroke();
+    }
+    if(log.mark){
+      const mark=log.mark,x=X(mark.x),y=Y(mark.z),hd=mark.heading;
+      c.setLineDash([]);c.strokeStyle='#205461';c.fillStyle='#f4d793';
+      c.beginPath();c.moveTo(x,y);c.lineTo(x-11*Math.sin(hd),y-11*Math.cos(hd));c.stroke();
+      c.beginPath();c.arc(x,y,3.2,0,TAU);c.fill();c.stroke();
+    }
+    c.restore();
+  }
+  return {look,landmark,meet,routes,escort,draw,drawChart};
+})();
+
 function chartApproaches(I,nav,x,z) {
-  if (I === templeSite || I.kind==='harbour') return [nav];
+  if (I === templeSite || I.kind==='harbour' || I.kind==='sounding') return [nav];
   const centreX=Globe.xNear(I.x,x);
   if (I.kind==='sea') {
     // Approach the full-strength habitat. Hitting a faint outer wash is not
@@ -17014,7 +17125,8 @@ const Chart = {
     byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
     this.draw();
     if (I) {
-      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id).getBoundingClientRect();
+      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id)?.getBoundingClientRect();
+      if (!row) return;
       if (row.top < bounds.top) list.scrollTop += row.top-bounds.top;
       else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom-bounds.bottom;
     }
@@ -17026,7 +17138,7 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.core || (I===templeSite ? TempleView.near : I.kind==='harbour' ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+    if (nav.core || (I===templeSite ? TempleView.near : (I.kind==='harbour' || I.kind==='sounding') ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     let plan=this.passage;
@@ -17127,7 +17239,7 @@ const Chart = {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
         route = p.nav.core ? '已到观景水域' : '已抵近 · ' + distanceText(p.nav.range);
-        note = p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I.kind==='harbour' ? '已到泊位，打开港务可交接货物与补给。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        note = I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I.kind==='harbour' ? '已到泊位，打开港务可交接货物与补给。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {
         route='航道受阻'; note='当前船位没有可安全通过的航路。先驶向开阔水面，或另选航标。';
       } else if (p.mode === 'tack') {
@@ -17295,6 +17407,7 @@ const Chart = {
       }
       c.restore();
     }
+    if(!overview) FogWater.drawChart(c,X,Y,FogVoyage.chartLog);
     const face=this.face.getScreenCTM(),plotBounds=cv.getBoundingClientRect();
     c.save();c.translate(-plotBounds.left,-plotBounds.top);
     c.transform(face.a,face.b,face.c,face.d,face.e,face.f);
@@ -18370,6 +18483,7 @@ const UI = {
       this.surgeButton.textContent = '体验一次海啸长浪';
     }
     if (Naturalist.active) Naturalist.update();
+    FogVoyage.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
@@ -21342,6 +21456,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   S.slam = Math.max(slam, landing?.strength || 0);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
   Freight.update(dt,settling ? 0 : S.slam,!!landing);
+  FogVoyage.update(dt);
   if (Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512) {
     const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
     Boat.x -= dx; Boat.z -= dz;
@@ -21516,7 +21631,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
       gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
     }
   }
-  const dye=Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
+  const dye=state.canvasDye || Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state);
@@ -21873,6 +21988,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
+  FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
@@ -22805,6 +22921,7 @@ const PortOffice = {
   },
   freight(port) {
     const root=this.content, ledger=Ledger.state.freight;
+    FogVoyage.office(root,port);
     const heading=(title,icon,parent=root)=>{
       const h=document.createElement('h3');
       h.className='freight-section-title'; h.append(officeIcon(icon),document.createTextNode(title)); parent.append(h);
@@ -22947,8 +23064,265 @@ const PortOffice = {
   }
 };
 
+// The soundings and boat tracks live in absolute chart coordinates across local-origin shifts.
+const FogVoyage = {
+  trip:null, busy:false, saveAt:0, hudAt:0, writing:false,
+  get book() { return Ledger.state?.fogVoyage; },
+  get live() {
+    const saved=this.book?.active;
+    return saved && saved.id===this.trip?.id && saved.owner===Freight.owner ? this.trip : null;
+  },
+  get chartLog() { return this.live?.log || this.book?.active?.log || this.book?.last?.log; },
+  get companion() {
+    const t=this.live;
+    if (t) return t.crew;
+    if (this.book?.active) return null;
+    return this.book?.last?.mooring || null;
+  },
+  range(point) { return courseTo(point).range; },
+  get berth() { return HARBOURS.find(p=>p.id==='cape'); },
+  mist() {
+    const t=this.live;
+    if (!t || t.stage!=='escort' || t.rest) return 0;
+    const radius=Math.min(this.range(FogWater.meet),this.range(this.berth));
+    return .97*(1-smooth(530,830,radius))*smooth(0,12,t.atSea);
+  },
+  recordBoat(t) {
+    t.boat={x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,
+      u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour};
+  },
+  async save() {
+    const t=this.live;
+    if (!t) return;
+    this.recordBoat(t);
+    t.seq++; const snapshot=structuredClone(t);
+    await Ledger.change(d=>{
+      const active=d.fogVoyage?.active;
+      if (active?.id!==snapshot.id || active.owner!==Freight.owner) throw Error('这册航簿已由另一处船舵接续。');
+      if (active.seq<snapshot.seq) d.fogVoyage.active=snapshot;
+    });
+  },
+  checkpoint() {
+    if (!this.live || this.busy || this.writing) return;
+    this.writing=true;
+    this.save().catch(e=>UI.toast('航簿未能保存 · '+e.message)).finally(()=>{this.writing=false;});
+  },
+  init() {
+    this.card=byId('fog-watch');
+    this.card.addEventListener('click',e=>{
+      const id=e.target.closest('[data-fog-action]')?.dataset.fogAction;
+      if (id) this.run(id);
+    });
+    addEventListener('ledgerchange',()=>this.hud());
+    addEventListener('pagehide',()=>this.checkpoint());
+    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
+  },
+  goal(t) {
+    if (t.stage==='out') return FogWater.look;
+    if (t.stage==='meet') return FogWater.meet;
+    return FogWater.routes[t.route][t.leg];
+  },
+  mark(t,pilot=false) {
+    if (!t || t.rest) return;
+    const goal=this.goal(t);
+    if (!goal) return;
+    if (PassagePilot.target) PassagePilot.stop();
+    const point={...goal,kind:'sounding',id:'fog-sounding',R:8,radius:t.stage==='escort'?22:35,
+      name:goal.name || (t.stage==='out'?'看岩处':t.stage==='meet'?'收网的小舟':'回港水道'),
+      description:t.stage==='out'?'沿水面看月门岩的岸影。':t.stage==='meet'?'船主在这里收网。':'将同行船带过这一段水道。'};
+    Chart.select(point); Chart.updateRoute();
+    if (pilot) PassagePilot.start();
+  },
+  clearMark() {
+    if (Chart.target?.kind!=='sounding') return;
+    if (PassagePilot.target) PassagePilot.stop();
+    Chart.select(null); Chart.updateRoute();
+  },
+  addTrack(points,x,z) {
+    const prev=points[points.length-1];
+    if (prev && Math.hypot(Globe.dx(x-prev.x),z-prev.z)<12) return;
+    if (points.length>=400) points.splice(0,points.length,...points.filter((_,i)=>i%2===0));
+    points.push({x,z});
+  },
+  update(dt) {
+    const t=this.live;
+    if (!t || this.busy || !underway || t.rest) return;
+    this.addTrack(t.log.player,Weather.absX(),Weather.absZ());
+    if (t.stage==='escort') {
+      t.atSea+=dt;
+      FogWater.escort(dt,t.crew,{x:Weather.absX(),z:Weather.absZ()},t.route);
+      this.addTrack(t.log.follower,t.crew.x,t.crew.z);
+      const route=FogWater.routes[t.route];
+      if (t.leg<route.length-1 && this.range(route[t.leg])<=32) {
+        t.leg++;
+        if (Chart.target?.kind==='sounding') this.mark(t,!!PassagePilot.target);
+      }
+    }
+    if (S.simT>=this.saveAt) {this.saveAt=S.simT+8; this.checkpoint();}
+  },
+  canLog() {
+    const t=this.live;
+    if (!t || this.range(FogWater.look)>64) return false;
+    const angle=Math.atan2(Globe.dx(FogWater.landmark.x-Weather.absX()),FogWater.landmark.z-Weather.absZ());
+    return Math.abs(angWrap(Math.atan2(Cam.dir[0],Cam.dir[2])-angle))<.53;
+  },
+  canDock(t) {
+    const p=this.berth;
+    return t.leg===FogWater.routes[t.route].length-1 && this.range(p)<=p.radius &&
+      chartLeg(p.x,p.z,t.crew.x,t.crew.z).range<=p.radius;
+  },
+  async run(action) {
+    if (this.busy) return;
+    this.busy=true;
+    try { await this.act(action); }
+    catch (e) {UI.toast(e.message); if (PortOffice.panel.open) PortOffice.status.textContent=e.message;}
+    finally {this.busy=false; this.hud(); PortOffice.refresh();}
+  },
+  async act(action) {
+    let t=this.live;
+    if (action==='start') {
+      const port=PortOffice.atPort();
+      if (!port) throw Error('先回到港口，向阿岚借岸图。');
+      const crew={x:FogWater.meet.x,z:FogWater.meet.z,heading:.4,speed:0};
+      t={id:crypto.randomUUID(),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
+        crew,atSea:0,log:{mark:null,player:[],follower:[]}};
+      this.recordBoat(t);
+      await Ledger.change(d=>{
+        d.fogVoyage ??= {active:null,last:null,returns:0};
+        if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这册航簿已经启用，请接续航程。');
+        d.fogVoyage.active=structuredClone(t);
+      });
+      this.trip=t; PortOffice.panel.close(); setSail(); this.mark(t);
+      UI.toast('阿岚把月门岩的草图塞进你的航簿'); return;
+    }
+    if (action==='resume') {
+      const saved=this.book?.active;
+      if (!saved) throw Error('航簿已经收好。');
+      if (!t) {
+        if (Freight.current() || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
+          throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
+        const restored=await Ledger.change(d=>{
+          const s=d.fogVoyage?.active;
+          if (!s || s.id!==saved.id || s.owner!==saved.owner) throw Error('航簿已被接续，请再查看一次。');
+          s.owner=Freight.owner; s.rest=false; s.seq++;
+          return structuredClone(s);
+        });
+        t=this.trip=restored;
+        if (PassagePilot.target) PassagePilot.stop();
+        PortOffice.panel.close(); setSail(); resetInput();
+        const b=t.boat;
+        Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
+          u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
+        Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
+        PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
+      } else {
+        t.rest=false; await this.save(); PortOffice.panel.close(); setSail();
+      }
+      this.mark(t); UI.toast('回到上次的航程'); return;
+    }
+    if (action==='map') {
+      if (PortOffice.panel.open) PortOffice.panel.close();
+      UI.togglePanel('chart'); Chart.setScale(false,this.goalForMap()); return;
+    }
+    if (action==='greet' && !t) {
+      const last=this.book?.last;
+      if (last && this.range(last.mooring)<=60) UI.toast('「又见面啦！上回你带我走的'+this.routeName(last.route)+'，我还认得。」');
+      return;
+    }
+    if (!t) throw Error('请先接续这趟航程。');
+    if (action==='guide') {this.mark(t); return;}
+    if (action==='look' && t.stage==='out' && this.range(FogWater.look)<=64) {
+      const heading=Math.atan2(Globe.dx(FogWater.landmark.x-Weather.absX()),FogWater.landmark.z-Weather.absZ());
+      Cam.mode=2; Cam.yawOff=angWrap(heading-Boat.heading); Cam.idle=0; Cam.first=true; Cam.update(0);
+      UI.toast('南边拱圈里露出一截白岩尖。记住它的方向。'); return;
+    }
+    if (action==='note' && t.stage==='out' && this.canLog()) {
+      t.log.mark={x:Weather.absX(),z:Weather.absZ(),heading:Math.atan2(Cam.dir[0],Cam.dir[2])};
+      t.stage='meet'; await this.save(); this.mark(t);
+      UI.toast('在近海图上画下了船位和视线'); return;
+    }
+    if (t.stage==='meet' && ['inner','outer','later'].includes(action) && this.range(t.crew)<=55) {
+      if (action==='later') {
+        t.rest=true; await this.save(); this.clearMark(); UI.toast('「你先去忙，我就在岩外收网。」港务里可再赴约。'); return;
+      }
+      t.stage='escort'; t.leg=0; t.route=action; this.addTrack(t.log.follower,t.crew.x,t.crew.z);
+      Weather.jumpHour(17.65); await this.save(); this.mark(t);
+      UI.toast('渔船升起了帆 · '+this.routeName(action)+'返港'); return;
+    }
+    if (action==='dock' && t.stage==='escort' && this.canDock(t)) {
+      const remembered=FogWater.routes[t.route][0], mooring={x:remembered.x,z:remembered.z,heading:t.crew.heading,speed:0};
+      const route=t.route,log=t.log;
+      await Ledger.change(d=>{
+        const b=d.fogVoyage;
+        if (b?.active?.id!==t.id || b.active.owner!==Freight.owner) throw Error('这趟返航已经记入航簿。');
+        b.last={route,log,mooring}; b.returns++; b.active=null;
+      });
+      this.trip=null; this.clearMark(); this.arrivedUntil=S.simT+18;
+      UI.toast('「到家了。下回在'+this.routeName(route)+'见！」'); return;
+    }
+    throw Error('靠近航簿上记下的地方再试。');
+  },
+  routeName(route) {return route==='inner'?'内湾':'外水道';},
+  goalForMap() {return this.chartLog?.mark || FogWater.look;},
+  display(t) {
+    if (t.stage==='out') {
+      const near=this.range(FogWater.look)<=64;
+      return near?{title:'月门岩的岸影',words:'转身朝南看，拱圈里露出一截白岩尖。',
+        actions:[this.canLog()?['note','画下岸影']:['look','望向月门岩']]}:
+        {title:'寻找看岩处',words:'阿岚画的石拱在前方。靠近后，从甲板看看两侧岸影。',actions:[]};
+    }
+    if (t.stage==='meet') {
+      if (this.range(t.crew)>55) return {title:'岩外有一条渔船',words:'她正在收最后一网。靠近一点，听听她在说什么。',actions:[]};
+      return {title:'「回灯岬，咱们走哪边？」',words:'「我满舱都是鱼。往东贴岸是内湾，慢些过礁。往西水深，就是外侧横浪大。」',
+        actions:[['inner','带她走内湾'],['outer','走外水道'],['later','下次见']]};
+    }
+    if (this.canDock(t)) return {title:'两条船都到了',words:'她把收好的缆绳抛向栈桥。',actions:[['dock','一起系缆']]};
+    const gap=this.range(t.crew), atPort=this.range(this.berth)<=this.berth.radius;
+    const route=FogWater.routes[t.route], goal=route[t.leg];
+    if (atPort && t.leg<route.length-1) return {title:'渔船还在水道里',words:'转回'+(goal.name || '上一段水道')+'迎她，带她绕过岸角。',actions:[]};
+    return {title:this.routeName(t.route)+' · 同行 '+distanceText(gap),
+      words:gap>55 || atPort?'她落在后面了。收一点帆等她，或回舵去迎。':(goal.name || '灯岬栈桥')+'在前方。回头还能看见她的帆。',actions:[]};
+  },
+  button(id,label) {
+    const b=document.createElement('button'); b.type='button'; b.dataset.fogAction=id; b.dataset.officeKey='fog-'+id; b.textContent=label; return b;
+  },
+  hud() {
+    const card=this.card;
+    if (!card) return;
+    const t=this.live, last=this.book?.last;
+    const free=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const nearFriend=!this.book?.active && last && this.range(last.mooring)<=55;
+    card.hidden=!free || !(t && !t.rest || nearFriend || S.simT<this.arrivedUntil);
+    if (card.hidden) return;
+    const info=t?this.display(t):nearFriend?{title:'老朋友朝你招手',words:'她又来这段水道收网了。',actions:[['greet','打个招呼']]}:
+      {title:'平安回灯岬',words:'航簿已记下两条船回家的航迹。',actions:[['map','看这趟航迹']]};
+    if (t && !t.rest && !info.actions.length && Chart.target?.kind!=='sounding') info.actions.push(['guide','标往航程']);
+    const [title,words,buttons]=[byId('fog-watch-title'),byId('fog-watch-words'),byId('fog-watch-actions')];
+    if (title.textContent!==info.title) title.textContent=info.title;
+    if (words.textContent!==info.words) words.textContent=info.words;
+    const key=info.actions.map(a=>a[0]).join(' ');
+    if (buttons.dataset.actions!==key) {buttons.dataset.actions=key; buttons.replaceChildren(...info.actions.map(a=>this.button(...a)));}
+  },
+  office(root,port) {
+    if (PortOffice.readLetter) return;
+    const t=this.book?.active, last=this.book?.last;
+    if (!t && !port && !last) return;
+    const section=document.createElement('article');
+    section.className='fog-office';
+    const title=document.createElement('strong'), words=document.createElement('p');
+    title.textContent='雾里回灯岬';
+    words.textContent=t?(t.stage==='out'?'阿岚借你的岸图，夹在航簿里。':t.stage==='meet'?'岩外的船主还在收网。':'她跟你走了'+this.routeName(t.route)+'，两条帆船要一起靠港。'):
+      last?'上次走'+this.routeName(last.route)+'回家。她还会在那里收网。':'「月门岩外有条渔船。替我去看看她，傍晚认得回来的路吗？」——阿岚';
+    const choices=document.createElement('div');
+    if (t || port) choices.append(t?this.button('resume',this.live?t.rest?'再去赴约':'回到航程':'回到记录的船位'):this.button('start',last?'再走一趟':'带上岸图'));
+    if (this.chartLog?.mark) choices.append(this.button('map','翻看返航图'));
+    choices.onclick=e=>{const b=e.target.closest('button'); if (b) this.run(b.dataset.fogAction);};
+    section.append(officeIcon('compass'),title,words,choices); root.append(section);
+  }
+};
+
 /* ---------- boot ---------- */
-PortOffice.init(); Ledger.init();
+PortOffice.init(); FogVoyage.init(); Ledger.init();
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();
   if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
