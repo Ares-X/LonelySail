@@ -12231,21 +12231,26 @@ function legacyIslandHeight(I, lx, lz) {
     const seed=Math.floor(s[2]*17449)+73;
     const joint=vnJ(px*9.1,pz*7.3,seed)-.5;
     const weather=vnJ(px*24.1,pz*19.8,seed+17)-.5;
+    const bedding=vnJ(px*4.8+2.3*joint,pz*3.1+joint,seed+39);
     const inland=smooth(.08,.23,e);
-    f=.105*Math.pow(e,1.6)*(.42+.58*rid)+inland*(.032+.048*joint);
+    f=.105*Math.pow(e,1.6)*(.42+.58*rid)+inland*(.015+.105*smooth(.24,.73,bedding)+.06*joint);
     for(let k=1;k<=3;k++){
       const cx=.4*Math.sin(s[0]*k*1.7), cz=.4*Math.cos(s[1]*k*2.3);
       const angle=s[3]+k*1.83, co=Math.cos(angle), si=Math.sin(angle);
       const along=(px-cx)*co+(pz-cz)*si, across=(pz-cz)*co-(px-cx)*si;
-      const width=.143+.033*Math.cos(k+s[1]);
+      const width=.14+.048*Math.cos(k+s[1]);
       const crest=along+.20*across+.036*joint;
       const side=across+.025*joint+.13*along*along;
-      const d=Math.hypot(crest*(crest<0?.65:1.05),side*1.29)/width;
-      const face=1-smooth(.31+joint*.18,1.12+joint*.24,d);
+      const d=Math.hypot(crest*(crest<0?.48:1.13),side*(1.02+.19*k))/width;
+      const fracture=.44*joint+.17*weather;
+      const face=1-smooth(.36+fracture,.94+fracture+.12*k,d);
       const top=1-smooth(.02,.75,Math.hypot((crest+.027)/width,side*1.57/width));
-      const spur=1-smooth(.09,1.,Math.hypot((along+.11)/(.14+.014*k),(side-.046)/.081));
+      const spur=1-smooth(.18,1.,Math.hypot((along+.13)/(.13+.025*k),(side-.071)/.097));
+      const bench=smooth(.05,.27,face)*(1-smooth(.38,.73,face));
       const gully=smooth(.09,.56,d)*(1-smooth(.58,1.,d))*(1-smooth(.018,.085,Math.abs(side+.066*along+.027*joint)));
-      const stack=.64*face+.25*top+.19*spur-.13*gully+face*(.15*joint+.095*weather);
+      const summit=smooth(-.14,.16,along-.37*side+fracture*.12);
+      const stack=face*(.51+.20*summit+.24*joint+.14*weather)+(.12+.045*k)*top
+        +(.35+.08*Math.cos(k))*spur+.12*bench-.18*gully;
       f+=(.55+.45*fract(s[2]*k*.37))*Math.max(0,stack)*smooth(.028,.17,e);
     }
   }
@@ -24586,10 +24591,10 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     if(I.groveWood && d<2300)scenery.push({mesh:I.groveWood,p:[lx,0,lz]});
     const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
     if (I.scenery && d<sceneryRange) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
-    else if(!I.scenery && I.type<3 && I.bedrock && I.R<=1250 && I.H>10 && d<I.R+3400){
+    else if(!I.scenery && I.bedrock && I.R<=1250 && I.H>10 && d<I.R+3400){
       let mesh=islandScrubMeshes.get(I.s);
       if(!mesh){
-        const b=new MeshBuilder(); addIslandScrub(b,I);
+        const b=new MeshBuilder(); if(I.type<3)addIslandScrub(b,I);
         addShoreRocks(b,I,I.bedrock,Math.round(I.s[0]*937),95);
         mesh=b.build(); islandScrubMeshes.set(I.s,mesh);
       }
