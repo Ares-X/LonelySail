@@ -238,7 +238,10 @@ async function realEntrances(page,stage) {
     const after=await state(page);
     assert.equal(after.region,l.id);assert.ok(after.weight>.8 && after.speed>0);
     assert.equal(after.weather,-1);assert.deepEqual([after.glError,after.contextLost,after.error],[0,false,'']);
-    assert.ok(await page.locator('#launch').isHidden());realtime.push({id:l.id,name:l.name,hour:after.hour,ship:after.ship});
+    assert.ok(await page.evaluate(()=>underway),l.name+' 应已启航');
+    const launch=page.locator('#launch');
+    if(await launch.isVisible()) assert.equal((await launch.textContent()).trim(),'开启声音');
+    realtime.push({id:l.id,name:l.name,hour:after.hour,ship:after.ship});
   }
   const world=await page.evaluate(terrainSurvey,{port,rows:96,columns:192});
   assert.ok(world.landCells>0 && world.maxWrapDifference<.01);
