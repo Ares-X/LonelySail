@@ -5149,7 +5149,7 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
 const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27};
-const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875};
+const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,talus:8.0625};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
 const pearlSideLamp = [2.27,6.44,-14.06];
@@ -6070,21 +6070,34 @@ void main(){
     alb*=.77+.39*needles+.20*vC.z;
     trans=(1.-smoothstep(.20,.68,density))*(.5+.5*crown)*uPineDawn;
     gloss=4.; specK=.012;
-  } else if(vM==${coastMaterial.mangroveLeaves} || vM==${coastMaterial.coastalScrub}){
-    vec2 p=vUV*2.-1., uv=p+vC.z*21.72;
-    float branch=stoneNoise(uv*3.45), sprays=stoneNoise(uv*8.2+branch);
-    if(vM==${coastMaterial.coastalScrub})
-      sprays=mix(sprays,.5,smoothstep(.042,.17,length(fwidth(p))));
+  } else if(vM==${coastMaterial.coastalScrub}){
+    // A spray widens at its forks; gaps between the terminal twigs remain
+    // visible against sky. Distant leaf detail converges on the canopy colour.
+    vec2 p=vUV*2.-1.;
+    float seed=vC.z, aa=max(fwidth(p.x),fwidth(p.y));
+    vec2 uv=p+seed*21.72;
+    float cluster=stoneNoise(uv*3.7), leaf=stoneNoise(uv*11.+cluster*1.4);
+    leaf=mix(leaf,.5,smoothstep(.038,.16,aa));
+    vec2 s0=(p-vec2(-.52,.03+.21*seed))*vec2(1.94,1.65);
+    vec2 s1=(p-vec2(.02,-.20+.26*seed))*vec2(1.78,1.40);
+    vec2 s2=(p-vec2(.52,.24-.26*seed))*vec2(2.02,1.79);
+    float profile=1.-min(dot(s0,s0),min(dot(s1,s1),dot(s2,s2)));
+    float silhouette=profile+.83*(cluster-.49)+.61*(leaf-.50);
+    if(silhouette<.065 || silhouette<.60 && leaf+.31*cluster<.40)discard;
+    float top=smoothstep(-.64,.84,p.y+.69*(cluster-.53));
+    vec3 shade=mix(vec3(.013,.030,.018),vec3(.037,.036,.019),smoothstep(.43,.91,seed));
+    vec3 tips=mix(vec3(.066,.115,.054),vec3(.138,.132,.059),smoothstep(.29,.96,seed));
+    alb=mix(shade,tips,top*(.39+.58*leaf))*(.76+.43*cluster);
+    N=normalize(vec3(0.,.44,0.)+.90*vN); trans=.09*top; gloss=4.; specK=.008;
+  } else if(vM==${coastMaterial.mangroveLeaves}){
+    vec2 p=vUV*2.-1.,uv=p+vC.z*21.72;
+    float branch=stoneNoise(uv*3.45),sprays=stoneNoise(uv*8.2+branch);
     float outline=1.-dot(p,p)+.60*(branch-.50)+.44*(sprays-.52);
     if(outline<.11 || (outline<.34 && sprays<.26)) discard;
-    // Opposite sides of a crossed leaf spray receive the same skylight.
-    // Flipping the shading normal toward the eye splits one crown into facets.
     N=normalize(vec3(0.,1.10,0.)+.60*vN);
     float facing=smoothstep(-.78,.90,p.y+.58*(branch-.50));
     float crown=facing*(.42+.58*sprays);
     alb=mix(vec3(.026,.064,.033),vec3(.142,.229,.070),crown)*(.84+.25*vC.z);
-    if(vM==${coastMaterial.coastalScrub})
-      alb=mix(vec3(.023,.049,.032),vec3(.088,.142,.069),crown)*(.80+.30*vC.z);
     trans=.13*facing*(1.-smoothstep(.12,.52,outline)); gloss=9.; specK=.027;
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
@@ -6100,6 +6113,16 @@ void main(){
     }
     float relief=.17*erosion+.09*chip;
     if(vM>8.1) relief+=limestoneBeds(vUV,vW.y,alb);
+    if(vM==${coastMaterial.talus}){
+      // Rough joints run through detached blocks on the same bedding plane.
+      // The sunlit fracture shows lighter grains inside the darker rind.
+      vec2 bed=vec2(uv.x*.89,uv.y*3.7+.90*erosion);
+      float fissure=abs(stoneNoise(bed)-.48);
+      float seam=(1.-smoothstep(.018,.073+fwidth(fissure),fissure))*smoothstep(.39,.63,chip);
+      float grain=stoneNoise(uv*8.4+2.*chip);
+      alb*=.85+.26*grain-.28*seam;
+      relief+=.028*grain-.055*seam;
+    }
     vec3 dx=dFdx(vW), dy=dFdy(vW), tx=cross(dy,N), ty=cross(N,dx);
     float det=dot(dx,tx);
     vec3 slope=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.00001,abs(det));
@@ -12037,21 +12060,101 @@ function coastalCrown(B,r,x,y,z,w,h,bearing,mat){
   }
 }
 
-// Wind-pruned scrub grows in groups on the landward shoulders. The crowns
-// intersect the surveyed ground, so the lowest sprays disappear into the soil.
+// The outline comes from where the woody limbs end. A terminal fan lies
+// across its limb and a second, smaller spray catches the light on the top.
+function coastalLeafFan(B,r,x,y,z,w,h,angle,tone){
+  const dx=Math.cos(angle),dz=Math.sin(angle),mat=coastMaterial.coastalScrub;
+  for(let layer=0;layer<2;layer++){
+    const ax=layer?-dz:dx,az=layer?dx:dz,half=w*(layer?.69:1);
+    const lift=(r()-.40)*h*.44,root=[x-.17*w*dx,y,z-.17*w*dz];
+    const offset=(r()-.35)*w*.25,tilt=.30+.38*r(),seed=clamp(tone+.22*(r()-.5),0,1);
+    const at=(u,v)=>[root[0]+u*half*ax+v*(offset*ax+tilt*h*dx),root[1]+v*h+lift*u,root[2]+u*half*az+v*(offset*az+tilt*h*dz)];
+    const l=norm3([-ax,.44,-az]),right=norm3([ax,.44,az]),top=norm3([.35*dx,1,.35*dz]);
+    const p=[at(-1,-.9),at(1,-.9),at(1,1),at(-1,1)];
+    const uv=[[0,0,seed],[1,0,seed],[1,1,seed],[0,1,seed]];
+    B.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]],mat,[l,right,top]);
+    B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],mat,[l,top,top]);
+  }
+}
+
+// Three faces meet at the end of a tapered twig. At deck distance its
+// diameter is only a few pixels, even on a mature tree.
+function coastalTwig(B,base,tip,radius,color){
+  const axis=norm3([tip[0]-base[0],tip[1]-base[1],tip[2]-base[2]]);
+  const across=norm3([-axis[2],0,axis[0]]),up=cross3(axis,across);
+  const ring=[0,TAU/3,2*TAU/3].map(a=>add3(base,add3(scale3(across,radius*Math.cos(a)),scale3(up,radius*Math.sin(a)))));
+  for(let i=0;i<3;i++)B.tri(ring[i],ring[(i+1)%3],tip,color,7);
+}
+
+function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
+  const shape=r(),dx=Math.cos(wind),dz=Math.sin(wind);
+  const windfall=exposed*(.50+1.12*shape),lean=h*(.06+.70*windfall);
+  const spreading=!conifer && shape<.55;
+  const bark=scale3([.106,.083,.055],.75+.51*r()),saltwood=scale3(bark,1.58);
+  const foot=[x,y-.27,z],fork=[x+.29*lean*dx,y+h*(spreading?.17+.105*r():.26+.16*r()),z+.29*lean*dz];
+  const leader=[x+lean*dx,y+h*(spreading?.73:.95),z+lean*dz],phase=r()*TAU;
+  B.cyl(foot,fork,h*.042,h*.028,4,bark,7); B.cyl(fork,leader,h*.028,h*.008,4,bark,7);
+  const count=conifer?5:spreading?5:4;
+  for(let limb=0;limb<count;limb++){
+    const u=limb/(count-1),a=phase+limb*2.40+.62*(r()-.5);
+    const crown=conifer?1.18-.77*u:spreading?1.34-.39*u:.93-.25*u;
+    const span=h*crown*(.28+.27*r());
+    const reachX=span*(Math.cos(a)+1.02*windfall*dx),reachZ=span*(Math.sin(a)+1.02*windfall*dz);
+    const root=mix3(fork,leader,.03+u*(conifer?.93:spreading?.66:.85));
+    const elbow=[root[0]+.58*reachX,root[1]+h*(conifer?.004:spreading?.09:.13),root[2]+.58*reachZ];
+    const tip=[root[0]+reachX,elbow[1]+h*(.05+.12*r()),root[2]+reachZ];
+    B.cyl(root,elbow,h*(.023-.010*u),.009*h,3,bark,7);
+    coastalTwig(B,elbow,tip,.010*h,saltwood);
+    const w=h*crown*(conifer?.32:.33)*(.76+.43*r());
+    coastalLeafFan(B,r,tip[0],tip[1],tip[2],w,w*(conifer?.48:spreading?.58:.78),a+.51,tone+.045*u);
+    if(limb===1 || limb===3 && spreading){
+      // A smaller outward fork breaks the silhouette of an older bough.
+      const ax=Math.cos(a+1.13)*span*.55,az=Math.sin(a+1.13)*span*.55;
+      const end=[elbow[0]+ax,elbow[1]+.041*h,elbow[2]+az];
+      coastalTwig(B,elbow,end,.0085*h,bark);
+      coastalLeafFan(B,r,end[0],end[1],end[2],w*.66,w*.31,a+1.32,tone-.075);
+    }
+  }
+  // The seaward side of an old crown often retains a bleached broken limb.
+  if(exposed>.34){
+    const snag=[fork[0]-dx*.29*h,fork[1]+.12*h,fork[2]-dz*.29*h];
+    B.cyl(fork,snag,.019*h,.009*h,3,saltwood,7);
+    coastalTwig(B,snag,[snag[0]-.08*h*dx,snag[1]+.13*h,snag[2]-.08*h*dz],.009*h,saltwood);
+  }
+}
+
+function coastalThicket(B,r,x,y,z,w,wind,tone){
+  const phase=r()*TAU;
+  for(let arm=0;arm<3;arm++){
+    const a=phase+arm*2.4,reach=w*(.20+.47*r()),bx=x+reach*Math.cos(a),bz=z+reach*Math.sin(a);
+    const mass=w*(.44+.35*r());
+    coastalLeafFan(B,r,bx,y+w*(.21+.19*r()),bz,mass,mass*(.37+.25*r()),wind+.62*a,tone);
+  }
+}
+
 function addIslandScrub(B,I){
-  const seed=Math.floor(I.p[2]*7919), r=mulberry32(seed), groups=Math.min(90,Math.ceil(I.R*.43));
+  const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=Math.min(112,Math.ceil(I.R*.63));
+  const wind=I.s[1]+.45,conifer=I.warm<.55,woodland=I.R>250;
   for(let i=0;i<groups;i++){
-    const a=r()*TAU, radius=I.R*islShapeJ(I,a)*Math.sqrt(r())*.94;
-    const cx=radius*Math.cos(a), cz=radius*Math.sin(a);
-    const spread=2.4+Math.min(10,I.R*.023)*r(), width=(1.1+1.8*r())*(I.R<100?1:1.7);
-    for(let j=0;j<8;j++){
-      const x=cx+spread*(r()-.5)*2,z=cz+spread*(r()-.5),y=islHeightJ(I,x,z);
-      if(y<2.7 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<6))continue;
+    const a=r()*TAU,rim=I.R*islShapeJ(I,a);
+    const radius=rim*(woodland ? .49+.46*Math.sqrt(r()) : .94*Math.sqrt(r()));
+    const cx=radius*Math.cos(a),cz=radius*Math.sin(a),inland=1-radius/rim;
+    const lee=.53+.28*Math.cos(a-wind)+.19*vnJ(cx*.029,cz*.029,seed);
+    const scale=woodland?1.76:1,spread=(2.6+Math.min(13,I.R*.034)*r())*scale;
+    const tone=clamp((conifer?.15:.34)+.32*r()+.19*(1-lee),.04,.93);
+    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:1);
+    for(let j=0;j<7;j++){
+      const offset=spread*(r()-.5)*2,x=cx+offset*Math.cos(wind)-spread*(r()-.5)*Math.sin(wind);
+      const z=cz+offset*Math.sin(wind)+spread*(r()-.5)*Math.cos(wind),y=islHeightJ(I,x,z);
+      if(y<2.2 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<8))continue;
       const grade=Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y);
-      if(grade>.76)continue;
-      const w=width*(.56+.66*r()),h=w*(.37+.26*r());
-      coastalCrown(B,r,x,y+.31*h,z,w,h,r()*TAU,coastMaterial.pineNeedles);
+      if(grade>.94)continue;
+      if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
+        coastalTree(B,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
+      }else{
+        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:1);
+        coastalThicket(B,r,x,y-.10*w,z,w,wind,tone+.05);
+      }
     }
   }
 }
@@ -12085,7 +12188,7 @@ function addBankLedge(B,I,r,x,y,z,w,d,h,color){
 function buildMainlandBank(I,sector,count){
   const B=new MeshBuilder(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
   const granite=I.landGroup==='north-reach', arid=I.landGroup==='red-coast';
-  const bark=[.115,.099,.072], rock=scale3(I.bedrock,granite?.63:.68);
+  const rock=scale3(I.bedrock,granite?.70:.74);
   for(let group=0;group<8;group++){
     const a=TAU*(sector+(group+.16+.68*r())/8)/count, ux=Math.cos(a),uz=Math.sin(a);
     const edge=I.R*islShapeJ(I,a);
@@ -12100,37 +12203,38 @@ function buildMainlandBank(I,sector,count){
       if(islHeightJ(I,ux*radius,uz*radius)<.55) low=inset; else high=inset;
     }
     const rim=edge-high;
-    if(exposure>.24 && r()<.84){
-      const shelf=exposure>.49 && r()<.59;
-      const blocks=shelf?7:3+Math.floor(4*r()), spread=shelf?27+31*r():12+20*r();
-      const size=shelf?9+10*r():3.3+7.8*r()*exposure;
+    if(exposure>.30 && r()<.83){
+      const shelf=exposure>.51 && r()<.58;
+      const blocks=shelf?7:3+Math.floor(4*r()),spread=shelf?18+23*r():9+17*r();
+      const size=shelf?4.2+6.8*r():1.6+4.7*r()*exposure;
+      const strike=I.s[0]+.22*Math.sin(ux*5+uz*4)+.28*(r()-.5);
       for(let k=0;k<blocks;k++){
-        const shift=(r()-.5)*spread, radial=rim-r()*(shelf?12:18);
+        const toe=k/blocks,shift=(r()-.5)*spread,radial=rim-(1-toe)*(shelf?9:12)-2*r();
         const x=ux*radial-uz*shift,z=uz*radial+ux*shift,y=islHeightJ(I,x,z);
         if(y<.12 || y>17)continue;
-        const w=size*(k===0?1:(shelf?.43:.22)+.53*r()),d=w*(.36+.37*r());
-        const lift=shelf?.14+.10*r():granite?.32+.30*r():.19+.23*r();
-        if(shelf && k<4) addBankLedge(B,I,r,x,y,z,w,d,w*lift,rock);
-        else addShoreBoulder(B,I,r,x,y,z,w,d,w*lift,rock);
+        const w=size*(k===0?1:(.18+.55*r())*(1-.55*toe)),d=w*(.40+.33*r());
+        if(shelf && k<2) addBankLedge(B,I,r,x,y,z,w,d,w*(.16+.12*r()),rock);
+        else addShoreBoulder(B,I,r,x,y,z,w,d,w*(granite?.33+.22*r():.24+.18*r()),rock,strike+.26*(r()-.5));
       }
     }
     const sheltered=vnJ(ux*48+3,uz*48+1,seed+93);
-    if(exposure>.77 || sheltered<.36)continue;
-    const treeCount=3+Math.floor((arid?9:18)*sheltered*r());
-    const inland=26+145*sheltered*sheltered+64*r(), spread=22+55*sheltered*r();
-    const standHeight=arid?2.4+3.1*r():4.1+6.3*r();
+    const lee=clamp(.58*sheltered+.42*(1-exposure),0,1);
+    if(lee<.23)continue;
+    const wind=I.s[1]+.44*Math.sin(a*2),conifer=granite || (I.landGroup==='east-cape' && sheltered>.62);
+    const treeCount=5+Math.floor((arid?8:14)*lee);
+    const inland=18+104*lee*lee+37*r(),spread=24+55*lee;
+    const standHeight=arid?3.2+3.1*r():5.6+6.1*r(),tone=(arid?.58:granite?.13:.32)+.22*r();
     for(let k=0;k<treeCount;k++){
-      const shift=(r()-.5)*spread, radius=rim-inland+(r()-.5)*spread;
-      const x=ux*radius-uz*shift,z=uz*radius+ux*shift,y=islHeightJ(I,x,z);
+      const along=(r()-.5)*spread*1.76,across=(r()-.5)*spread;
+      const radius=rim-inland+across,x=ux*radius-uz*along,z=uz*radius+ux*along,y=islHeightJ(I,x,z);
       const grade=Math.hypot(islHeightJ(I,x+2,z)-y,islHeightJ(I,x,z+2)-y)*.5;
-      if(y<1.45 || grade>.72)continue;
-      const h=standHeight*(.49+.64*r()),w=h*(.43+.24*r());
-      const cx=x+.24*h,cz=z-.14*h,top=y+.77*h;
-      B.cyl([x,y-.28,z],[cx,top,cz],.047*h,.022*h,5,bark,7);
-      const mat=coastMaterial.coastalScrub;
-      coastalCrown(B,r,cx,top,cz,w,.38*h,r()*TAU,mat);
-      coastalCrown(B,r,cx+.69*w,top-.18*h,cz+.30*w,.80*w,.28*h,r()*TAU,mat);
-      if(k%3===0)coastalCrown(B,r,x-w*.4,y+.16*h,z+w*.6,1.2*w,.25*h,r()*TAU,mat);
+      if(y<1.5 || grade>.87)continue;
+      const fringe=clamp(Math.abs(along)/spread+.35*across/spread,0,1);
+      if(k<3 || k%3===0){
+        if(grade>.65)continue;
+        const h=standHeight*(1-.48*fringe)*(.69+.54*r());
+        coastalTree(B,r,x,y,z,h,wind+.31*(r()-.5),clamp(exposure+.32*fringe,0,1),conifer,tone);
+      }else coastalThicket(B,r,x,y-.18,z,(1.4+2.5*r())*(1+.30*lee),wind,tone+.11);
     }
   }
   return B.build();
@@ -12487,41 +12591,59 @@ function buildHarbourWorks(id) {
 // Eroded arch on a low rock shelf. Each section joins inner wall, outer
 // crown and both faces, so the opening reads from either side of the island.
 function addShoreRocks(B,I,color,seed,count) {
-  const r=mulberry32(seed);
-  // Talus sits on the surveyed bank. Its ends stay on the non-navigable
-  // side of the keel-depth contour, including at the tidal notch.
-  for(let i=0;i<count;i++){
-    const a=r()*TAU, coast=I.R*islShapeJ(I,a), fromCenter=(.60+.36*r())*coast;
-    const x=fromCenter*Math.cos(a), z=fromCenter*Math.sin(a);
-    const y=islHeightJ(I,x,z), w=.90+4.1*r()**2, d=w*(.33+.33*r()), h=w*(.19+.34*r());
-    if(y<.12 || y>8.5) continue;
-    addShoreBoulder(B,I,r,x,y,z,w,d,h,color);
+  const r=mulberry32(seed),strike=I.s[0]+.36*Math.sin(I.s[2]);
+  // A fractured rib supplies both the exposed cap and a tail of progressively
+  // smaller stones. Leave stretches of sand between these talus fans.
+  for(let i=0;i<Math.ceil(count/3);i++){
+    const a=r()*TAU,ux=Math.cos(a),uz=Math.sin(a),rim=I.R*islShapeJ(I,a);
+    const radius=(.65+.29*r())*rim,cx=radius*ux,cz=radius*uz,y=islHeightJ(I,cx,cz);
+    if(y<.24 || y>10)continue;
+    const rise=islHeightJ(I,cx-ux*2,cz-uz*2)-y;
+    if(rise<.40 && r()>.23)continue;
+    const width=(.83+2.5*r())*(1+.16*clamp(rise,0,2)),drift=strike+.43*(r()-.5);
+    const pieces=3+Math.floor(4*r());
+    for(let k=0;k<pieces;k++){
+      const toe=k/pieces,fan=(r()-.5)*width*(1+1.7*toe);
+      const x=cx+ux*width*2.5*toe+Math.cos(drift)*fan,z=cz+uz*width*2.5*toe+Math.sin(drift)*fan;
+      const ground=islHeightJ(I,x,z);
+      if(ground<.08 || ground>10.3)continue;
+      const w=width*(k?(.20+.32*r())*(1-.60*toe):1),d=w*(.39+.34*r());
+      addShoreBoulder(B,I,r,x,ground,z,w,d,w*(k?.28+.29*r():.27+.19*r()),color,drift+.43*(r()-.5));
+    }
   }
 }
-function addShoreBoulder(B,I,r,x,y,z,w,d,h,color){
-  const base=[], shoulder=[], rim=[], crown=[], shade=[], stance=.50+.82*(r()-.5)+.3*Math.sin(x*.04), co=Math.cos(stance), si=Math.sin(stance);
-  let lowest=y;
-  for(let j=0;j<7;j++){
-    const angle=j/7*TAU+.32*r(), along=w*Math.cos(angle)*(.76+.27*r()), across=d*Math.sin(angle)*(.68+.4*r());
-    const lx=along*co-across*si, lz=along*si+across*co, ground=islHeightJ(I,x+lx,z+lz);
-    lowest=Math.min(lowest,ground);
-    const rimY=y+h*(.33+.53*r())+.16*along;
-    base.push([x+.91*lx,ground-.31,z+.91*lz]);
-    shoulder.push([x+lx,lerp(ground,rimY,.44),z+lz]);
-    rim.push([x+.79*lx,rimY,z+.78*lz]);
-    crown.push([x+.47*lx+.17*w*co,lerp(rimY,y+h,.73)+.06*along,z+.45*lz+.17*w*si]);
-    shade.push(scale3(color,.55+.43*r()));
+function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance){
+  // A jointed plan, a single dipping cap and a chipped rim keep neighbouring
+  // fragments in the same bed. Their landward feet bury in the measured slope.
+  const strike=stance??(I.s[0]+.30*Math.sin(x*.034+z*.017)+.44*(r()-.5));
+  const co=Math.cos(strike),si=Math.sin(strike),rise=h*(.26+.36*r()),slip=h*(r()-.5)*.38;
+  const dry=smooth(1.3,6,y),weather=scale3(color,.82+.20*r());
+  const cap=mix3(scale3(weather,1.05),[.26,.264,.167],dry*(.12+.19*r()));
+  const notch=.11+.35*r(),back=.48+.61*r(),foot=[],edge=[],lip=[],top=[];
+  let low=y,high=y;
+  for(const [u,v] of [[-1,-.20],[-.87,-.71],[-.18,-1],[.65,-.88],[1,-.27],[.89,.52],[.30,back],[-.61,.86],[-.93,notch]]){
+    const du=u*w*(.92+.10*r()),dv=v*d*(.9+.15*r());
+    const dx=du*co-dv*si,dz=du*si+dv*co,ground=islHeightJ(I,x+dx,z+dz);
+    if(ground<-.35)return;
+    low=Math.min(low,ground); high=Math.max(high,ground);
+    const plane=y+h*(.68+.09*r())+rise*u+slip*v;
+    const crest=Math.min(plane,ground+h*(.70+.25*r())),bevel=.74+.19*r();
+    foot.push([x+dx*.96,Math.min(ground-.36*w-.19,crest-.32*h),z+dz*.96]);
+    edge.push([x+dx,lerp(ground-.11,crest,.31),z+dz]);
+    lip.push([x+dx*.99,crest-.14*h,z+dz*.99]);
+    top.push([x+bevel*dx,crest,z+bevel*dz]);
   }
-  if(lowest<-.35) return;
-  const up=shade.map(c=>scale3(c,1.18));
-  const rows=[base,shoulder,rim,crown];
-  const colors=[shade.map(c=>scale3(c,.52)),shade.map(c=>scale3(c,.79)),shade,up];
-  for(const ring of [...rows,...colors]) ring.push(ring[0]);
-  B.grid(rows,colors,8,false);
-  const top=[x+.20*w*co,y+h,z+.20*w*si];
-  for(let j=0;j<7;j++){
-    const k=(j+1)%7;
-    B.tri(crown[k],crown[j],top,[up[k],up[j],scale3(color,.87)],8);
+  // Loose blocks settle against a bank or in a pocket. Reject sites
+  // where the lower end would cantilever clear of a steep escarpment.
+  if(high-low>.68*w+.48*h)return;
+  const centre=[x-.10*w*co,y+.69*h-.10*rise,z-.10*w*si];
+  for(let k=0;k<top.length;k++){
+    const j=(k+1)%top.length;
+    const face=scale3(weather,.65+.17*r()),shoulder=mix3(face,cap,.34);
+    B.quad(foot[k],edge[k],edge[j],foot[j],face,coastMaterial.talus);
+    B.quad(edge[k],lip[k],lip[j],edge[j],shoulder,coastMaterial.talus);
+    B.quad(lip[k],top[k],top[j],lip[j],mix3(face,cap,.74),coastMaterial.talus);
+    B.tri(top[j],top[k],centre,cap,coastMaterial.talus);
   }
 }
 function buildStoneArch(I) {
