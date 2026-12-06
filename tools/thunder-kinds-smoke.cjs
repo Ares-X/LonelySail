@@ -15,7 +15,7 @@ const decibels = power => 10 * Math.log10(Math.max(1e-20, power));
 
 // Runs inside the game page. Keep the noise buffers and impulse response identical in
 // every render, then vary only the random stream used to synthesize the strike itself.
-async function render({kinds, seed, rate, delay, volume, audio}) {
+async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) {
   const ctx = new OfflineAudioContext(2, Math.ceil((delay + 10) * rate), rate);
   const nativeContext = window.AudioContext, nativeRandom = Math.random;
   try {
@@ -26,7 +26,7 @@ async function render({kinds, seed, rate, delay, volume, audio}) {
     // Leave the music return open so a misplaced reverb send fails the mute check.
     synth.setVol(1, volume);
     Math.random = mulberry32(seed);
-    for (const kind of kinds) synth.thunder(delay, .9, 0, delay, kind);
+    for (const kind of kinds) synth.thunder(delay, strength, 0, delay, kind);
   } finally {
     window.AudioContext = nativeContext;
     Math.random = nativeRandom;
@@ -195,7 +195,7 @@ async function main() {
     console.log('Rolling thunder treble share, near/far',nearRoll.brightDb.toFixed(2),farRoll.brightDb.toFixed(2),'dB');
     assert.ok(farRoll.brightDb < nearRoll.brightDb - 1,'Distant rolling thunder kept all its treble');
     const silent = await page.evaluate(render,{kinds,seed:seeds[0],rate,delay,volume:0});
-    const stack = await page.evaluate(render,{kinds,seed:seeds[0],rate,delay,volume:1});
+    const stack = await page.evaluate(render,{kinds,seed:seeds[0],rate,delay,volume:1,strength:1});
     assert.equal(silent.peak,0,'Muted environment leaked thunder');
     assert.ok(stack.peak>.03 && stack.peak<1,'Four overlapping strikes clipped');
     console.log('Four simultaneous strikes',decibels(stack.peak**2).toFixed(2),'dBFS');
