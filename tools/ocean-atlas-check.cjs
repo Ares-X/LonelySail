@@ -5,6 +5,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
@@ -12,7 +13,6 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const root = path.resolve(__dirname, '..');
 const atlas = path.join(root, 'output', '奇幻海域');
-const gallery = pathToFileURL(path.join(atlas, 'index.html')).href;
 const gameFile = path.join(root, 'lone_sail_v2.html');
 const game = pathToFileURL(gameFile).href;
 const ids = ['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
@@ -195,13 +195,25 @@ function harborPassage(){
   }finally{steer('');}
 }
 
-async function realEntrances(page,stage) {
-  // Serve only the pending JPEGs while the actual gallery and game run from their own files.
-  await page.route('**/*.jpg',async route=>{
-    const name=path.basename(new URL(route.request().url()).pathname);
-    if(ids.includes(name.slice(0,-4))) await route.fulfill({path:path.join(stage,name)});
-    else await route.continue();
+async function writeGallery(stage,places) {
+  const escape=text=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  const gameLink=escape(path.relative(stage,gameFile).split(path.sep).join('/'));
+  const cards=places.map(({id,name,description})=>{
+    const scene=encodeURIComponent(id),label=escape(name);
+    return `<article><a class="depart" href="${gameLink}?scene=${scene}"><h2>${label}</h2></a>
+    <p>${escape(description)}</p><a href="${scene}.jpg"><img width="1280" height="763" alt="${label}" src="${scene}.jpg"></a></article>`;
   });
+  const extra=capture ? `<p><a href="八海实机总览.jpg">八海实机总览</a> · <a href="atlas-check.json">取样记录</a> · <a href="${gameLink}?scene=polar-night">双脊冰川 · 极光夜航</a></p>
+    <video controls playsinline preload="none" src="灯水母海-鲸跃实航.mp4"></video>` : '';
+  const file=path.join(stage,'index.html');
+  await fs.writeFile(file,`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1"><title>孤帆 · 八海航行图册</title>
+    <style>html{color-scheme:dark}body{max-width:78rem;margin:auto;padding:1.5rem;font:1rem/1.6 system-ui;background:#101d23;color:#eee8d8}a{color:#b4d8e2}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1.5rem}img,video{max-width:100%;height:auto}</style>
+    <header><h1>八海航行图册</h1><a href="${gameLink}">从港口启航</a></header><main>${cards.join('')}</main>${extra}</html>`);
+  return pathToFileURL(file).href;
+}
+
+async function realEntrances(page,gallery) {
   await page.goto(gallery);
   const links=await page.locator('a.depart').evaluateAll(a=>a.map(el=>({
     id:new URL(el.href).searchParams.get('scene'),url:el.href,name:el.querySelector('h2').textContent
@@ -311,7 +323,8 @@ async function recordLantern(browser,stage) {
 }
 
 async function publish(stage) {
-  const files=[...ids.map(id=>id+'.jpg'),'八海实机总览.jpg','灯水母海-鲸跃实航.mp4','atlas-check.json'];
+  await fs.mkdir(atlas,{recursive:true});
+  const files=[...ids.map(id=>id+'.jpg'),'index.html','八海实机总览.jpg','灯水母海-鲸跃实航.mp4','atlas-check.json'];
   const replaced=[];
   try{
     for(const name of files){
@@ -331,11 +344,16 @@ async function publish(stage) {
 }
 
 async function main() {
-  const revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
   const source=await fs.readFile(gameFile);
-  const recorded=execFileSync('git',['show',revision+':lone_sail_v2.html'],{cwd:root,maxBuffer:8e6});
-  if(capture) assert.ok(source.equals(recorded),'正式出图需锁定游戏源码');
-  const stage=await fs.mkdtemp(path.join(atlas,'.atlas-check-'));
+  let revision;
+  if(capture){
+    revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
+    const recorded=execFileSync('git',['show',revision+':lone_sail_v2.html'],{cwd:root,maxBuffer:8e6});
+    assert.ok(source.equals(recorded),'正式出图需锁定游戏源码');
+    await fs.mkdir(path.dirname(atlas),{recursive:true});
+  }
+  // A captured page moves to a sibling directory, so its relative game link stays valid.
+  const stage=await fs.mkdtemp(path.join(capture?path.dirname(atlas):os.tmpdir(),'.atlas-check-'));
   let browser;
   try{
     browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
@@ -349,9 +367,12 @@ async function main() {
     }
     const still=await shots.newPage();watch(still);const frames=[];
     for(const id of ids){frames.push(await captureSea(still,id,stage));console.log('已验证海区及跨日',id);}
-    assert.equal(new Set(frames.map(f=>f.sha256)).size,ids.length);await shots.close();
+    assert.equal(new Set(frames.map(f=>f.sha256)).size,ids.length);
+    const regions=await still.evaluate(()=>GAME.SeaRegions.places.map(({id,name,description})=>({id,name,description})));
+    assert.deepEqual(regions.map(p=>p.id),ids);await shots.close();
+    const gallery=await writeGallery(stage,regions);
     const sailing=await browser.newContext({viewport,deviceScaleFactor:1});const normal=await sailing.newPage();watch(normal);
-    const checks=await realEntrances(normal,stage);
+    const checks=await realEntrances(normal,gallery);
     assert.deepEqual(errors,[]);await sailing.close();
     const report={gameCommit:revision,gameSha256:hash(source),browser:browser.version(),viewport,
       outputSize:[1280,763],seed:9848,frames,checks,errors};

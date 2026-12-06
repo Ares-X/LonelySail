@@ -19,7 +19,7 @@ const times = [0, 4, 9];
 const groups = ['港口与航行', '编号航线', '八片海域', '极地与钓位', '特殊入口', '航行操作'];
 const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const gameLink = route => '../../lone_sail_v2.html'+(route.query?'?'+route.query:'');
+const gameLink = route => path.relative(reviewDir,source).split(path.sep).map(encodeURIComponent).join('/')+(route.query?'?'+route.query:'');
 async function saveJSON(file, data) { await fs.writeFile(file,JSON.stringify(data,null,2)+'\n'); }
 function clock(h) { const minutes=Math.floor(((h%24+24)%24)*60);return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0'); }
 
@@ -203,7 +203,24 @@ function routeHTML(row) {
   </article>`;
 }
 
-function pageHTML(rows, game, working, extras) {
+async function localScreening() {
+  const media=[
+    ['../实航质感复核/舵位夜航与风暴.mp4','灯岬夜航与风暴甲板 · 同航程前后对照'],
+    ['../实航质感复核/船与水线.jpg','船与水线'],['../实航质感复核/海蚀轮廓.jpg','三针礁进近'],
+    ['../实航质感复核/近岸港景.jpg','灯岬栈桥'],['../实航质感复核/寒流碎冰.jpg','寒流碎冰'],
+    ['逐景实航.mp4','首轮六段实航短片'],['前后对照.jpg','调整前后对照图']
+  ];
+  const items=[];
+  for(const [file,title] of media){
+    const stat=await fs.stat(path.resolve(reviewDir,file)).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    if(!stat?.isFile())continue;
+    if(file.endsWith('.mp4')) items.push(`<details><summary>${esc(title)}</summary><video controls playsinline preload="none" aria-label="${esc(title)}" src="${esc(file)}"></video></details>`);
+    else items.push(`<a href="${esc(file)}">${esc(title)}</a>`);
+  }
+  return items.length?`<div class="screening">${items.join('\n')}</div>`:'';
+}
+
+function pageHTML(rows, game, working, extras, screening) {
   const sections = groups.map(label => ({label, rows: rows.filter(row => row.group === label)}))
     .filter(section => section.rows.length);
   const nav = sections.map((section, i) => `<a href="#g${i}">${esc(section.label)}</a>`).join('');
@@ -245,16 +262,7 @@ function pageHTML(rows, game, working, extras) {
 </style></head><body>
   <h1>逐景实航</h1>
   <p>${rows.length - actions} 个直接入口与 ${actions} 项船上操作，分别截取起始、4 秒和 9 秒的完整画面。每组三帧来自同一次连续航行。港口首帧停泊，随后点「启航」。</p>
-  <div class="screening">
-    <details><summary>灯岬夜航与风暴甲板 · 同航程前后对照</summary>
-      <video controls playsinline preload="none" aria-label="同样操舵输入下的甲板视角前后对照"><source src="../实航质感复核/舵位夜航与风暴.mp4" type="video/mp4"></video>
-    </details>
-    <a href="../实航质感复核/船与水线.jpg">船与水线</a><a href="../实航质感复核/海蚀轮廓.jpg">三针礁进近</a><a href="../实航质感复核/近岸港景.jpg">灯岬栈桥</a><a href="../实航质感复核/寒流碎冰.jpg">寒流碎冰</a>
-    <details><summary>首轮六段实航短片</summary>
-      <video controls playsinline preload="none" aria-label="六段实机连续航行录像"><source src="逐景实航.mp4" type="video/mp4"></video>
-    </details>
-    <a href="逐景实航.mp4">单独打开短片</a><a href="前后对照.jpg">查看调整前后对照图</a>
-  </div>
+  ${screening}
   <nav aria-label="分组">${nav}</nav>
   ${gallery}${workingNotes}
   <footer><p>游戏 ${esc(game.commit?.slice(0, 12) || game.sha256.slice(0, 12))} · Chrome / WebGL 2 · 实机画布 1440 × 810，网页图 704 × 396。<a href="shots.json">查看航迹与采样记录</a></p></footer>
@@ -272,6 +280,6 @@ function pageHTML(rows, game, working, extras) {
     const rows=[];
     for(const entry of actual.entries)rows.push(await capture(browser,game,entry));
     await saveJSON(path.join(reviewDir,'shots.json'),{source:{sha256:game.sha256,commit:game.commit},browser:browser.version(),viewport,seed,times,entries:rows,workingOnly:extras});
-    await fs.writeFile(path.join(reviewDir,'index.html'),pageHTML(rows,game,working,extras));
+    await fs.writeFile(path.join(reviewDir,'index.html'),pageHTML(rows,game,working,extras,await localScreening()));
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
