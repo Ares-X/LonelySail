@@ -5512,7 +5512,7 @@ const GLSL_ISLAND_RELIEF = `
 uniform sampler2D uIslandReliefMap;
 uniform sampler2D uLastReliefMap;
 uniform vec2 uReliefBlend; // previous UV scale and refinement progress
-uniform vec4 uReliefSurvey; // UV per metre, texel UV, decoded minimum and range in metres
+uniform vec4 uReliefSurvey; // UV per metre, normal sampling distance, decoded minimum and range in metres
 float islandReliefHeight(vec2 lp){
   vec2 encoded=textureLod(uIslandReliefMap,.5+lp*uReliefSurvey.x,0.).rg;
   if(uReliefBlend.y<1.)
@@ -5529,7 +5529,7 @@ float terrainHorizon(vec2 site,float height,vec2 ray,float reach){
   return (elevation-height)/reach;
 }
 vec2 coastalVisibility(vec2 site,float height,vec3 light){
-  float cell=uReliefSurvey.y/uReliefSurvey.x, span=1./uReliefSurvey.x;
+  float cell=uReliefSurvey.y, span=1./uReliefSurvey.x;
   float base=max(height,islandReliefHeight(site))+.16*cell;
   float aperture=0.;
   const vec2 first=vec2(.93,.37);
@@ -7229,17 +7229,35 @@ layout(location=0) in vec2 aPos; // rho, theta
 layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
 uniform mat4 uVP; uniform vec2 uCamXZ;
 uniform vec3 uReliefPatch; // southwest corner and width in island metres
+uniform vec3 uReliefMesh; // cell width, lattice half extent, blend onto parent triangles
 out vec3 vW, vN; out vec2 vLP; out float vH;
+vec4 surveyedVertex(vec2 lp,float delta){
+  float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
+  float dz=islandReliefHeight(lp-vec2(0.,delta))-islandReliefHeight(lp+vec2(0.,delta));
+  return vec4(normalize(vec3(dx,2.*delta,dz)),islandReliefHeight(lp));
+}
 void main(){
   float R=uIsl.z; float th=aPos.y;
-  vec2 lp; float h=aSurvey.w;
+  vec2 lp; float h=aSurvey.w, parentDrop=0.;
   if(uReliefSurvey.x>0.){
     lp=uReliefPatch.xy+uReliefPatch.z*aPos;
-    h=islandReliefHeight(lp);
-    float delta=uReliefSurvey.y/uReliefSurvey.x;
-    float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
-    float dz=islandReliefHeight(lp-vec2(0.,delta))-islandReliefHeight(lp+vec2(0.,delta));
-    vN=normalize(vec3(dx,2.*delta,dz));
+    vec4 vertex=surveyedVertex(lp,uReliefSurvey.y);
+    if(uReliefMesh.z>0.){
+      // A new edge vertex starts on its parent edge. A new cell centre
+      // starts on the parent's diagonal, including its interpolated normal.
+      vec2 node=round((lp+uReliefMesh.y)/uReliefMesh.x);
+      vec2 offset=mod(node,2.);
+      if(offset.x+offset.y>0.){
+        vec2 parent=floor(node*.5);
+        if(offset.x*offset.y>.5 && mod(parent.x+parent.y,2.)>.5)offset.y=-offset.y;
+        offset*=uReliefMesh.x;
+        parentDrop=dot(offset,offset)*uReliefMesh.z;
+        vec4 a=surveyedVertex(lp-offset,uReliefSurvey.y);
+        vec4 b=surveyedVertex(lp+offset,uReliefSurvey.y);
+        vertex=mix(vertex,.5*(a+b),uReliefMesh.z);
+      }
+    }
+    vN=vertex.xyz; h=vertex.w;
   }else{
     lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
     if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
@@ -7251,7 +7269,7 @@ void main(){
   }
   vec3 w=vec3(uIsl.x+lp.x,h,uIsl.y+lp.y);
   vW=w; vLP=lp; vH=h;
-  vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
+  vec2 rel=w.xz-uCamXZ; w.y-=(dot(rel,rel)+parentDrop)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
@@ -7331,7 +7349,7 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   // Soil collects below a break of slope. Keep exposed granite concentrated
   // on ridges and faces while the mainland valleys carry grass and woodland.
   float inland=smoothstep(500.,1800.,uIsl.z);
-  float surveyReach=max(scale*2.,2.2*uReliefSurvey.y/uReliefSurvey.x);
+  float surveyReach=max(scale*2.,2.2*uReliefSurvey.y);
   float neighbourhood=(islandReliefHeight(vLP+vec2(surveyReach,0.))
                      +islandReliefHeight(vLP-vec2(surveyReach,0.))
                      +islandReliefHeight(vLP+vec2(0.,surveyReach))
@@ -11944,7 +11962,7 @@ function islHeightJ(I,x,z){
   // those same planes so the keel and ground props meet the visible bank.
   const u=col-i,v=row-j, a=reliefAtNode(s,i,j),d=reliefAtNode(s,i+1,j+1);
   let word;
-  if((i+j)&1){
+  if(((i+j)&1)===0){
     word=u>=v ? (1-u)*a+(u-v)*reliefAtNode(s,i+1,j)+v*d
               : (1-v)*a+(v-u)*reliefAtNode(s,i,j+1)+u*d;
   }else{
@@ -11995,7 +12013,10 @@ function bindCoastalSurvey(P,I,lod){
     P.reliefSamplers=true;
   }
   if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return;}
-  const s=coastalSurvey(I),want=surveyTile(s,lod);
+  const s=coastalSurvey(I);
+  // A loaded finer survey is valid at every distance. Returning to it
+  // after a camera turn must not restart the texture transition.
+  const want=s.active && s.active.step<=(1<<lod) ? s.active : surveyTile(s,lod);
   let tile=want;
   if(tile.row<tile.n && lod<2){
     prepareCoastalTile(want);
@@ -12019,7 +12040,8 @@ function bindCoastalSurvey(P,I,lod){
   const blend=s.previous===tile?1:smooth(0,380,performance.now()-s.changed);
   gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
   gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
-  setU(P,'uReliefSurvey',[tile.uv,1/tile.n,s.floor,s.range]);
+  const spacing=s.span/s.cells*lerp(s.previous.step,tile.step,blend);
+  setU(P,'uReliefSurvey',[tile.uv,spacing,s.floor,s.range]);
   setU(P,'uReliefBlend',[s.previous.uv,blend]);
 }
 function legacyIslandHeight(I, lx, lz) {
@@ -17251,19 +17273,35 @@ const islHorizon = buildIslandMesh(48, [13, 14, 3]);
 const mainlandCoast=buildIslandMesh(112,[30,26,3]);
 // Every vertex lands on the height lattice (or a power-of-two subset).
 // Cull mainland patches individually so a near cape never refines its far side.
-const reliefMesh=(()=>{
-  const cells=32;
+function buildReliefMesh(cells){
   const pos=[],indices=[];
   for(let z=0;z<=cells;z++)for(let x=0;x<=cells;x++)pos.push(x/cells,z/cells);
   for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){
     const a=z*(cells+1)+x,b=a+1,c=a+cells+1,d=c+1;
-    if((x+z)&1)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
+    // With this parity every parent diagonal is also a chain of fine
+    // edges. The finer mesh can exactly reproduce its parent's two planes.
+    if(((x+z)&1)===0)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
   }
   return {...makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices)),count:indices.length};
-})();
-function drawReliefPatches(P,I,lx,lz,vp,lod){
-  const s=coastalSurvey(I),count=lod===2?1:s.cells/(32<<lod),width=s.span/count;
-  const m=reliefMesh;gl.bindVertexArray(m.vao);
+}
+const reliefMesh=buildReliefMesh(32);
+const horizonReliefMeshes=new Map();
+
+// Project a native survey cell onto the screen. Between levels the new
+// vertices rise continuously from the triangles already on screen.
+function coastalDetail(cellPixels){
+  return smooth(.48,.95,cellPixels)+smooth(1.15,2.05,cellPixels);
+}
+function drawReliefPatches(P,I,lx,lz,vp,detail){
+  const s=coastalSurvey(I),level=Math.ceil(detail),lod=2-level;
+  const cells=s.cells>>lod, count=lod===2?1:cells/32, width=s.span/count;
+  let m=reliefMesh;
+  if(count===1){
+    m=horizonReliefMeshes.get(cells);
+    if(!m){m=buildReliefMesh(cells);horizonReliefMeshes.set(cells,m);}
+  }
+  gl.bindVertexArray(m.vao);
+  setU(P,'uReliefMesh',[s.span/cells,s.span*.5,level-detail]);
   if(count===1){
     setU(P,'uReliefPatch',[-width*.5,-width*.5,width]);
     gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
@@ -23831,12 +23869,13 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0;
     if(I.bedrock){
-      const nearEdge=d-I.R*1.35, pixels=I.R*focalPixels/Math.max(nearEdge,I.R*.35);
-      const meshLod=pixels<54?2:pixels<315?1:0;
-      const surveyPixels=mirrored?pixels*RT.h/(RT.mirrorH*.84):pixels;
-      surveyLevel=surveyPixels<54?2:surveyPixels<315?1:0;
+      const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
+      const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
+      const mainPixels=mirrored?cellPixels*RT.h/(RT.mirrorH*.84):cellPixels;
+      // Begin filling the next survey before new vertices become visible.
+      surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
       bindCoastalSurvey(P,I,surveyLevel);
-      drawReliefPatches(P,I,lx,lz,vp,meshLod);
+      drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
     }else{
       bindCoastalSurvey(P,I,0);
     }
