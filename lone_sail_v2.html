@@ -2021,8 +2021,8 @@ vec3 bankHorizon(vec3 d){
   float ripple=bankNoise(q*6.3+vec3(tear,3.,1.));
   float lit=smoothstep(.31,.73,.57*lee+.30*tear+.13*ripple);
   float across=dot(rel,vec2(.727,-.687));
-  float fracture=exp(-pow((h-51.-.17*across-38.*(tear-.5))/91.,2.));
-  float flank=exp(-pow((dot(rel,vec2(.687,.727))+590.)/330.,2.));
+  float fracture=exp(-((h-51.-.17*across-38.*(tear-.5))/91.)*((h-51.-.17*across-38.*(tear-.5))/91.));
+  float flank=exp(-((dot(rel,vec2(.687,.727))+590.)/330.)*((dot(rel,vec2(.687,.727))+590.)/330.));
   float scud=smoothstep(.27,.79,.69*lee+.31*tear);
   vec3 iron=uFogCol*vec3(.21,.24,.24), silver=uFogCol*vec3(.75,.75,.67);
   return mix(iron,silver,.19+.24*lit+.52*fracture*flank*scud)+uFogCol*.34*uFlash;
@@ -2230,7 +2230,7 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   vec3 col=mix(uZenith,hor,exp(-yc*mix(6.2,8.,1.-side)));
   col+=hor*.12*exp(-yc*25.);
   float hb=.55+.45*exp(-yc*3.);
-  col+=uGlowCol*(.024*pow(sdp,2.)+.18*pow(sdp,9.)+1.1*pow(sdp,95.))*hb;
+  col+=uGlowCol*(.024*sdp*sdp+.18*pow(sdp,9.)+1.1*pow(sdp,95.))*hb;
   float regionalWeather=(1.-uSquall.x)*(1.-uStratus)*(1.-smoothstep(.18,.69,uSkyFog));
   // As the sun sets, the Earth's shadow climbs the opposite horizon. The
   // narrow rose belt above it is still lit while the lower air is in shade.
@@ -2454,7 +2454,7 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
       float spall=bankNoise(scud*7.3+vec3(curlFront*2.3,front*2.5,fold));
       float tuft=.77*front+.17*spall+.06*grit;
       float mass=smoothstep(.455,.579,tuft);
-      float lip=exp(-pow((tuft-.472)/.032,2.));
+      float lip=exp(-((tuft-.472)/.032)*((tuft-.472)/.032));
       float flicker=smoothstep(.23,.69,spall*.57+fold*.26+.40*max(rim,0.));
       vec3 lining=silver*(.39+.62*spall+.40*farCloud+1.14*lip*flicker);
       float curtain=smoothstep(.014,.30,rift)*(.79*mass);
@@ -2469,7 +2469,7 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     col=mix(col,bed,deck*.97);
     clearSun*=1.-deck*(.55+.41*density);
   }
-  if(y<0.) col=mix(col,uFogCol,smoothstep(0.,-.05,y));
+  if(y<0.) col=mix(col,uFogCol,(1.-smoothstep(-.05,0.,y)));
   if(uCoastalBank.z>.002 && y<.29){
     float coast=uCoastalBank.z*(1.-smoothstep(.018,.28,max(y,0.)));
     col=mix(col,bankHorizon(d),coast*.91);
@@ -2702,7 +2702,7 @@ uniform vec4 uBowHead; uniform float uAftTaper;
 vec2 wettedBeam(float z,float y,float L,float halfBeam){
   float t=clamp(2.*z/L,-1.,1.), depth=uHullSize.y;
   float beam=halfBeam*(t>0.?pow(max(0.,1.-t*t),.62):sqrt(max(0.,1.-uAftTaper*t*t)));
-  float deck=(.62+.36*pow(max(t,0.),2.)+.08*pow(max(-t,0.),2.))*depth+waistRiseAt(z);
+  float deck=(.62+.36*max(t,0.)*max(t,0.)+.08*max(-t,0.)*max(-t,0.))*depth+waistRiseAt(z);
   float keel=(-.62*(1.-pow(abs(t)*3.5/3.62,3.))-.02)*depth;
   float section=pow(clamp((y-keel)/(deck-keel),0.,1.),1./.85);
   return vec2(beam*pow(section*(2.-section),.30),smoothstep(-.07*depth,.12*depth,y-keel));
@@ -3258,7 +3258,7 @@ void shadeTrack(SternTrack h,float halfBeam,float L,float eddy,float grains,floa
   float swirl=(eddy-.5)*(.16+min(t*.20,1.25))+.13*pace*min(t,2.3)*sin(shedding);
   float r=(across+swirl)/spread;
   float dye=exp(-r*r)*emission*pace*exp2(-t*.153);
-  float fringe=exp(-3.*pow(abs(r)-.83-.22*sin(shedding),2.));
+  float fringe=exp(-3.*(abs(r)-.83-.22*sin(shedding))*(abs(r)-.83-.22*sin(shedding)));
   float pocket=smoothstep(.16,.82,grains+.24*sin(shedding+2.7*r)+.29*(cells-.5));
   // In a young wake the air is still mixed below the surface. As the jet
   // widens the froth drains into bright cell walls enclosing patches of water.
@@ -3299,7 +3299,7 @@ float gyreMotes(vec2 q,float pixel,float t,float seed){
   vec2 off=fract(q)-center;
   float size=.017+.050*rnd*rnd, variance=size*size+min(.17,pixel*pixel*.12);
   float glow=size*size/variance*exp(-.5*dot(off,off)/variance);
-  float pulse=.26+.74*pow(.5+.5*sin(t*(.29+.44*rnd)+rnd*53.),2.);
+  float pulse=.26+.74*(.5+.5*sin(t*(.29+.44*rnd)+rnd*53.))*(.5+.5*sin(t*(.29+.44*rnd)+rnd*53.));
   return glow*pulse*smoothstep(.73,.97,rnd)*(1.-smoothstep(.31,.95,pixel));
 }
 // Short sargassum fronds branch off a curved stipe in each raft. Once a
@@ -3604,7 +3604,8 @@ void main(){
         vec2 bright=uSunDir.xz*.59+V.xz+vec2(.002,.001);
         float lit=smoothstep(-.12,.93,dot(radial,bright/max(.001,length(bright))));
         float ridge=exp(-front*front*1.9)+.26*exp(-back*back*2.5);
-        float crown=exp(-pow((r-.010-.17*t)/sigma,2.)-27.*t);
+        float crownRadius=(r-.010-.17*t)/sigma;
+        float crown=exp(-crownRadius*crownRadius-27.*t);
         float event=impulse*(.37+.63*size*size)*smoothstep(0.,.028,t)
                    *(1.-smoothstep(.095,.18,footprint))*(1.-.52*uStreak);
         rainSheen+=event*(ridge*(.045+.65*lit)+crown*(.13+.54*lit));
@@ -4198,7 +4199,7 @@ void main(){
     float r=length(vec2(dot(delta,axis),dot(delta,vec2(axis.y,-axis.x))/dot(axis,axis)));
     if(r>1. && i<3) continue;
     float sp=smoothstep(.42,.75,pnoise((xz-S.xy)*1.7+vec2(uWorldT*.9,uWorldT*.4)+N.xz,vec2(4096.)));
-    float fall=smoothstep(1.,.35,r)*S.w;
+    float fall=(1.-smoothstep(.35,1.,r))*S.w;
     school=max(school,fall*(.35+.65*sp));
     if(i>=3){
       // Read individual bodies only on the handful of near-water fragments inside a feeding ground.
@@ -4265,7 +4266,7 @@ void main(){
     float immersion=uWhale.w+vH;
     vec2 dv=fromWhale+N.xz*min(max(immersion,0.)*.6,1.2); float hc=cos(uWhale.z),hs=sin(uWhale.z);
     float lf=dv.x*hs+dv.y*hc, lt=dv.x*hc-dv.y*hs;
-    float w=1.7*clamp(1.-pow(max(-lf-1.,0.)/7.,1.4),.12,1.)*clamp(1.-pow(max(lf-3.,0.)/4.8,2.),0.,1.);
+    float w=1.7*clamp(1.-pow(max(-lf-1.,0.)/7.,1.4),.12,1.)*clamp(1.-(max(lf-3.,0.)/4.8)*(max(lf-3.,0.)/4.8),0.,1.);
     vec2 silhouette=vec2(lt/max(w,.2),lf/7.6);
     float e=dot(silhouette,silhouette);
     float pectoral=(lf-2.4+abs(lt)*.35)/.5, fluke=(lf+7.6)/.6;
@@ -4463,7 +4464,7 @@ void main(){
       vec2 where=fract(colonyUV)-.5-.45*(vec2(hash12(cell+4.3),hash12(cell+7.1))-.5);
       float area=.029+min(1.,fp*fp*21.33);
       float pointLight=.029/area*exp(-.5*dot(where,where)/area);
-      float pulse=.38+.62*pow(.5+.5*cos(seed*17.+uWorldT*(1.7+.9*seed)),2.);
+      float pulse=.38+.62*(.5+.5*cos(seed*17.+uWorldT*(1.7+.9*seed)))*(.5+.5*cos(seed*17.+uWorldT*(1.7+.9*seed)));
       float flecks=pow(seed,7.)*pulse*mix(pointLight,.18,smoothstep(.025,.095,fp));
       float filaments=smoothstep(.18,.83,film.b)*(.42+.58*film.a);
       float emission=agitation*threads*(.014+.23*filaments+3.9*flecks);
@@ -4757,7 +4758,7 @@ void main(){
     float lower=1.-smoothstep(.02,.67,p.y+.26*(field-.51));
     float density=edge*(.017+.31*lower+(2.29*shelf+1.09*trailing)*crown)*torn;
     float dm=stride*density;
-    float lee=exp(-pow((p.x-.04-.20*p.z)/.55,2.)-pow((p.z+.17)/.66,2.));
+    float lee=exp(-((p.x-.04-.20*p.z)/.55)*((p.x-.04-.20*p.z)/.55)-((p.z+.17)/.66)*((p.z+.17)/.66));
     float lip=shelf*smoothstep(.36,.77,.66*field+.34*fibres);
     scatterLight+=dm*(.37+.64*fibres+.43*field-.32*lee+.94*lip);
     optical+=dm; moment+=dm*at;
@@ -4779,12 +4780,12 @@ void main(){
       float brow=p.y-.79-.19*p.x+.10*p.z-floatY;
       float crownLayer=p.y-.97-.14*p.x+.17*p.z-.081*sin(2.6*p.x+p.z)+floatY;
       float wingLayer=p.y-.67-.25*p.x+.095*p.z+.094*sin(3.1*p.x-2.6*p.z+uT*.032);
-      float face=exp(-pow((p.x+.38)/.48,2.)-pow((p.z-.43)/.36,2.)
-                     -pow((brow-.23*(field-.49))/.091,2.));
-      float crownHaze=exp(-pow((p.x+.06)/.62,2.)-pow((p.z-.16)/.48,2.)
-                          -pow((crownLayer+.29*(field-.49))/.111,2.));
-      float pinion=exp(-pow((p.x-.78)/.69,2.)-pow((p.z+.21)/.55,2.)
-                       -pow((wingLayer-.31*(field-.49))/.108,2.));
+      float face=exp(-((p.x+.38)/.48)*((p.x+.38)/.48)-((p.z-.43)/.36)*((p.z-.43)/.36)
+                     -((brow-.23*(field-.49))/.091)*((brow-.23*(field-.49))/.091));
+      float crownHaze=exp(-((p.x+.06)/.62)*((p.x+.06)/.62)-((p.z-.16)/.48)*((p.z-.16)/.48)
+                          -((crownLayer+.29*(field-.49))/.111)*((crownLayer+.29*(field-.49))/.111));
+      float pinion=exp(-((p.x-.78)/.69)*((p.x-.78)/.69)-((p.z+.21)/.55)*((p.z+.21)/.55)
+                       -((wingLayer-.31*(field-.49))/.108)*((wingLayer-.31*(field-.49))/.108));
       vec3 braid=vec3(8.1*p.x-uT*.084,19.*(p.y-.31*p.x+.083*p.z),6.7*p.z-uT*.053);
       float eddy=veilNoise(braid+vec3(field*1.8,-1.5*field,fibres*.9));
       float filigree=veilNoise(braid*2.41+vec3(2.*eddy,field,0.));
@@ -5895,7 +5896,7 @@ void main(){
     // Grain follows the cut of the timber, across the transom and along the sides.
     if(tarredSide || aMat==${vesselMaterial.planking}.){
       float along=aPos.z*uWashStation;
-      vUV=vec2(aPos.z,aPos.y-.18*pow(max(0.,along),2.)-.045*pow(min(0.,along),2.));
+      vUV=vec2(aPos.z,aPos.y-.18*max(0.,along)*max(0.,along)-.045*min(0.,along)*min(0.,along));
     } else vUV=tarredEnd || aMat==${vesselMaterial.transom}. || abs(aNor.z)>.88 ? aPos.xy : vec2(aPos.z,abs(aNor.y)>.72?aPos.x:aPos.y);
     if(tarredSide || tarredEnd || aMat==${vesselMaterial.planking}. || aMat==${vesselMaterial.transom}.){
       float station=clamp(2.+2.*aPos.z*uWashStation,0.,4.);
@@ -7398,7 +7399,7 @@ void main(){
   float delay=.085*along+.085*max(-bias,0.)+(.17+.065*power)*(1.-layer);
   float t=max(0.,age-delay);
   float z=min(uFore.w+.018*uShape.x,.475*uShape.x)-along*uShape.x*.17;
-  float halfBeam=.5*uShape.y*pow(max(.001,1.-pow(2.*z/uShape.x,2.)),.62);
+  float halfBeam=.5*uShape.y*pow(max(.001,1.-(2.*z/uShape.x)*(2.*z/uShape.x)),.62);
   float x=side*(uShape.w+halfBeam*(.93+.07*layer));
   vec3 p=uOrigin.xyz+uSide.xyz*(x-uSide.w)+uFore.xyz*(z-uFore.w);
   p.y=mix(p.y,side>0.?uWaterY.y:uWaterY.x,.85);
@@ -7423,7 +7424,7 @@ void main(){
   vFlight=t; vOpacity=smoothstep(0.,.055,age-delay)*(1.-smoothstep(.42+.08*power,1.03+.13*power,t));
   vOpacity*=mix(.46,1.,smoothstep(.05,1.,power))*(1.-.57*max(-bias,0.));
   vec3 local=(uInvBoat*vec4(p,1.)).xyz;
-  float station=2.*local.z/uShape.x, deck=(.62+.36*pow(max(station,0.),2.)+.08*pow(max(-station,0.),2.))*uShape.z;
+  float station=2.*local.z/uShape.x, deck=(.62+.36*max(station,0.)*max(station,0.)+.08*max(-station,0.)*max(-station,0.))*uShape.z;
   deck+=waistRiseAt(local.z);
   float rail=.5*uShape.y*(station>0.?pow(max(0.,1.-station*station),.62):sqrt(max(0.,1.-uAftTaper*station*station)));
   bool overDeck=abs(station)<1. && abs(abs(local.x)-uShape.w)<rail;
@@ -7761,9 +7762,9 @@ void main(){
       float downwind=dot(coast,vec2(.687,.727));
       float curlHeight=14.*(curl-.48)+8.*sin(crosswind*.017+downwind*.013);
       float alt=z-(22.+.22*crosswind-.073*downwind+curlHeight);
-      float flank=exp(-pow((downwind-110.)/167.,2.));
-      float shelf=exp(-pow(alt/(12.+12.*roll),2.))*flank;
-      float second=exp(-pow((alt-33.-12.*curl)/15.,2.)-pow((downwind+53.)/96.,2.));
+      float flank=exp(-((downwind-110.)/167.)*((downwind-110.)/167.));
+      float shelf=exp(-(alt/(12.+12.*roll))*(alt/(12.+12.*roll)))*flank;
+      float second=exp(-((alt-33.-12.*curl)/15.)*((alt-33.-12.*curl)/15.)-((downwind+53.)/96.)*((downwind+53.)/96.));
       vec3 scoured=vec3(crosswind*.051,alt*.119,downwind*.059)+bend*.9;
       float fibre=noise3(scoured+vec3(curl*2.1,roll*1.42,0.));
       // Elongated vortices stay coherent through several depth samples but
@@ -7779,9 +7780,9 @@ void main(){
       float crestAir=.00082*ribbons+.0018*scud+.0042*vapour;
       // Breaking water along the reef feeds a shallow third roll in front
       // of the land. Its gaps retain the visible waterline and the sail.
-      float brine=exp(-pow((downwind-312.)/94.,2.)-pow((z-6.-6.*curl)/11.,2.));
+      float brine=exp(-((downwind-312.)/94.)*((downwind-312.)/94.)-((z-6.-6.*curl)/11.)*((z-6.-6.*curl)/11.));
       brine*=smoothstep(.26,.61,.51*ridge+.49*fibre);
-      float apron=exp(-pow((downwind-282.)/122.,2.))*smoothstep(.36,.66,lint)
+      float apron=exp(-((downwind-282.)/122.)*((downwind-282.)/122.))*smoothstep(.36,.66,lint)
                  *smoothstep(-3.,3.5,z)*(1.-smoothstep(14.,74.,z));
       float lifted=fetch*(.017*seam+.021*wisp+.022*brine+.013*apron);
       float seaAir=(crestAir+lifted)*smoothstep(-4.,1.,z+uSea*.42);
@@ -8508,10 +8509,10 @@ void main(){
   vec3 forest=mix(vec3(.04,.065,.035),vec3(.03,.065,.03),uWarm)*(.6+.8*n2);
   vec3 sand=mix(vec3(.32,.3,.27),vec3(.85,.76,.58),uWarm)*(.9+.2*n2);
   float vegK = uLimestone>.5?.05:(uIslType<.5?1.:(uIslType<1.5?.85:(uIslType<2.5?1.:.12)));
-  float veg=smoothstep(.55,.3,slope+n1*.15)*smoothstep(1.8,4.,vH)*vegK;
+  float veg=(1.-smoothstep(.3,.55,slope+n1*.15))*smoothstep(1.8,4.,vH)*vegK;
   vec3 vc=mix(grass,forest,smoothstep(.35,.6,n1*.6+n3*.6)*step(uIslType,.5+uWarm));
   vec3 alb=mix(rock,vc,veg);
-  float beach=smoothstep(2.6,1.,vH+n2*.8)*smoothstep(.5,.15,slope);
+  float beach=(1.-smoothstep(1.,2.6,vH+n2*.8))*(1.-smoothstep(.15,.5,slope));
   if(uIslType>2.5) { sand=mix(rock,vec3(.16,.172,.168),.36); beach*=.62; }
   if(uLimestone>.5) beach*=.27;
   if(uIslType>.5 && uIslType<1.5) beach*=smoothstep(.34,.77,n3*.64+n1*.36);
@@ -15892,7 +15893,7 @@ const Fish = {
       void main(){
         if(uMirrorPass>.5 && vP.y<0.)discard;
         vec3 V=normalize(uEye-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;
-        float edge=pow(1.-max(0.,dot(N,V)),2.);
+        float edge=(1.-max(0.,dot(N,V)))*(1.-max(0.,dot(N,V)));
         float sun=max(0.,dot(N,uSun))+.25*vFin*max(0.,-dot(N,uSun));
         float glint=pow(max(0.,dot(N,normalize(V+uSun))),mix(18.,42.,vFin));
         float glintMoon=pow(max(0.,dot(N,normalize(V+uMoon))),22.);
@@ -24354,7 +24355,7 @@ const FishingVisual = {
       void main(){
         if(uMirror>.5 && vP.y<0.)discard;
         vec3 V=normalize(uEye-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;
-        vec3 alb=vC;float shine=27.,metal=.11,edge=pow(1.-max(0.,dot(N,V)),2.);
+        vec3 alb=vC;float shine=27.,metal=.11,edge=(1.-max(0.,dot(N,V)))*(1.-max(0.,dot(N,V)));
         if(vM==1.){ // scales overlap, following the lateral line, leaving the head smooth
           float z=vLocal.z,y=vLocal.y;
           float flank=(1.-smoothstep(.23,.31,z))*smoothstep(-.27,-.18,z);
