@@ -7048,9 +7048,13 @@ void main(){
 /* ---------- islands ---------- */
 const GLSL_ISLAND_RELIEF = `
 uniform sampler2D uIslandReliefMap;
+uniform sampler2D uLastReliefMap;
+uniform vec2 uReliefBlend; // previous UV scale and refinement progress
 uniform vec4 uReliefSurvey; // UV per metre, texel UV, decoded minimum and range in metres
 float islandReliefHeight(vec2 lp){
   vec2 encoded=textureLod(uIslandReliefMap,.5+lp*uReliefSurvey.x,0.).rg;
+  if(uReliefBlend.y<1.)
+    encoded=mix(textureLod(uLastReliefMap,.5+lp*uReliefBlend.x,0.).rg,encoded,uReliefBlend.y);
   return uReliefSurvey.z+uReliefSurvey.w*dot(encoded,vec2(256./257.,1./257.));
 }
 `;
@@ -7122,22 +7126,26 @@ const VS_ISL = PREC + GLSL_ISL + GLSL_ISLAND_RELIEF + `
 layout(location=0) in vec2 aPos; // rho, theta
 layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
 uniform mat4 uVP; uniform vec2 uCamXZ;
+uniform vec3 uReliefPatch; // southwest corner and width in island metres
 out vec3 vW, vN; out vec2 vLP; out float vH;
 void main(){
   float R=uIsl.z; float th=aPos.y;
-  vec2 lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
-  float h=aSurvey.w;
+  vec2 lp; float h=aSurvey.w;
   if(uReliefSurvey.x>0.){
+    lp=uReliefPatch.xy+uReliefPatch.z*aPos;
     h=islandReliefHeight(lp);
     float delta=uReliefSurvey.y/uReliefSurvey.x;
     float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
     float dz=islandReliefHeight(lp-vec2(0.,delta))-islandReliefHeight(lp+vec2(0.,delta));
     vN=normalize(vec3(dx,2.*delta,dz));
-  }else if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
-  else {
-    h=islHeight(lp); float e=max(R*.004,.6);
-    float hx=islHeight(lp+vec2(e,0.)), hz=islHeight(lp+vec2(0.,e));
-    vN=normalize(vec3(-(hx-h)/e,1.,-(hz-h)/e));
+  }else{
+    lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
+    if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
+    else {
+      h=islHeight(lp); float e=max(R*.004,.6);
+      float hx=islHeight(lp+vec2(e,0.)), hz=islHeight(lp+vec2(0.,e));
+      vN=normalize(vec3(-(hx-h)/e,1.,-(hz-h)/e));
+    }
   }
   vec3 w=vec3(uIsl.x+lp.x,h,uIsl.y+lp.y);
   vW=w; vLP=lp; vH=h;
@@ -11603,7 +11611,7 @@ function outletHeight(I,x,z,e,th){
 }
 // A survey is shared by the chart, keel, grounded scenery and both views of
 // the island. Coarser distance textures select nodes from the same lattice.
-const coastalSurveys=new WeakMap();
+const coastalSurveys=new Map();
 function coastalSurvey(I){
   let s=coastalSurveys.get(I.s); if(s)return s;
   const seed=Math.floor(I.s[2]*17449)+73, rand=mulberry32(seed);
@@ -11614,15 +11622,26 @@ function coastalSurvey(I){
       left:.53+.39*rand(),right:.47+.47*rand()};
   });
   const turn=I.s[3],co=Math.cos(turn),si=Math.sin(turn);
-  s={I,seed,cells,span,stations,co,si,heights:new Uint16Array((cells+1)**2),
-    floor:-6,range:2.0*I.H+6,textures:[],coast:new Float32Array(1025)};
+  s={I,seed,cells,span,stations,co,si,heights:null,soundings:new Map(),
+    floor:-6,range:2.0*I.H+6,tiles:[],coast:new Float32Array(1025)};
   for(let i=0;i<=1024;i++)s.coast[i]=islShapeJ(I,i*TAU/1024);
   coastalSurveys.set(I.s,s);
   return s;
 }
+// Keep charts reproducible without retaining every visited coast on the GPU.
+function releaseDistantSurveys(x,z,reach){
+  for(const [key,s] of coastalSurveys){
+    if(Math.hypot(Globe.dx(s.I.x-x),s.I.z-z)<reach+s.I.R*1.65)continue;
+    for(const tile of s.tiles)if(tile){
+      pendingCoastalTiles.delete(tile);
+      if(tile.texture)gl.deleteTexture(tile.texture);
+    }
+    coastalSurveys.delete(key);
+  }
+}
 function reliefAtNode(s,col,row){
   const index=row*(s.cells+1)+col;
-  let word=s.heights[index]; if(word)return word;
+  let word=s.heights?s.heights[index]:s.soundings.get(index); if(word)return word;
   const I=s.I,x=(col/s.cells-.5)*3.36,z=(row/s.cells-.5)*3.36;
   const theta=(Math.atan2(z,x)/TAU+1)*1024, ti=Math.floor(theta), t=theta-ti;
   const radius=lerp(s.coast[ti&1023],s.coast[(ti&1023)+1],t);
@@ -11672,52 +11691,120 @@ function reliefAtNode(s,col,row){
         +.23*smooth(.20+.12*inlet,.29+.18*inlet,bed);
       const spine=(1-smooth(.08,.67,Math.abs(v+.14*u+.12*warp)))*(1-smooth(.19,1.06,Math.abs(u)));
       high=I.H*(ledges+.23*spine+.13*rock+.054*rocklets-.085*ravine)*smooth(0,.080,edge);
+      // The tower and attached keeper's cottage share the level foundation.
+      const px=x*I.R,pz=z*I.R,foot=Math.hypot(Math.max(9.5-px,px-17.9,0),Math.max(-11.4-pz,pz+6.6,0));
+      high=lerp(.82*I.H,high,smooth(.75,4.1,foot));
     }else if(I.type===1){
       const bed=az+.18*warp+.17*field;
       const ledges=.12*smooth(-.49,-.36,bed)+.16*smooth(.035,.19,bed);
       high=I.H*(.10+ledges+.61*Math.max(.02,massif)+.12*rock+.045*rocklets)*talus
         +headwall*scarp*(1-.41*ravine);
     }else if(I.type===2 && I.H<12)high=I.H*(.37+.50*field+.08*rock)*talus;
+    if(I.landGroup && I.R>1250){
+      const hinterland=smooth(.17,.84,edge);
+      if(I.type===1){
+        const promontory=smooth(.31,.66,field+.26*warp)*smooth(.035,.15,edge)*(1-smooth(.26,.66,edge));
+        high=high*(.59+.39*hinterland)+Math.min(.24*I.H,64)*promontory*(1-.77*ravine);
+      }else high*=.36+.60*hinterland;
+    }
+    if(I.landGroup && I.R>1250){
+      // Cross-jointed beds break the long, level lips between catchments.
+      // Low ridges have a dip, an irregular strike and a gentler debris side.
+      const joint=vnJ(33*ax+13*az+5.6*field,21*az-4.1*rock,s.seed+87);
+      const chips=vnJ(61*az-17*ax+3.4*joint,47*ax+2.6*rock,s.seed+93);
+      const strike=24*az+7*ax+3.7*field+1.23*joint+.54*rock;
+      const bed=strike-Math.floor(strike);
+      const ribs=smooth(.02,.24,bed)*(1-smooth(.24,.97,bed));
+      high+=I.H*smooth(.016,.17,edge)*(.039*(ribs-.42)+.058*(joint-.5)+.032*(chips-.5));
+    }
     if(edge<.08){
       const tidal=legacyIslandHeight(I,x*I.R,z*I.R);
       h=lerp(tidal,high-.30,smooth(.005,.08,edge)*smooth(.14,1.3,tidal));
     }else h=high-.30;
   }
   word=clamp(Math.round((h-s.floor)/s.range*65535),1,65535);
-  s.heights[index]=word;
+  if(s.heights)s.heights[index]=word;else s.soundings.set(index,word);
   return word;
 }
 function islHeightJ(I,x,z){
   if(!I.bedrock)return legacyIslandHeight(I,x,z);
   const r=Math.hypot(x,z), coast=I.R*islShapeJ(I,Math.atan2(z,x));
-  if(r>=coast)return (1-r/coast)*I.R*.18-.30;
-  const s=coastalSurvey(I), col=(x/s.span+.5)*s.cells,row=(z/s.span+.5)*s.cells;
-  const i=Math.floor(col),j=Math.floor(row);
+  const bed=(1-r/coast)*I.R*.18-.30;
+  if(bed<=-6)return bed; // The visible survey extends below keel depth.
+  const s=coastalSurvey(I),col=clamp((x/s.span+.5)*s.cells,0,s.cells),row=clamp((z/s.span+.5)*s.cells,0,s.cells);
+  const i=Math.min(s.cells-1,Math.floor(col)),j=Math.min(s.cells-1,Math.floor(row));
   const lo=lerp(reliefAtNode(s,i,j),reliefAtNode(s,i+1,j),col-i);
   const hi=lerp(reliefAtNode(s,i,j+1),reliefAtNode(s,i+1,j+1),col-i);
   return s.floor+s.range*lerp(lo,hi,row-j)/65535;
 }
-function bindCoastalSurvey(P,I,lod){
-  if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return;}
-  const s=coastalSurvey(I),step=1<<lod,n=s.cells/step+1;
-  gl.activeTexture(gl.TEXTURE10);
-  let tex=s.textures[lod];
-  if(!tex){
-    const bytes=new Uint8Array(n*n*2);
-    for(let row=0;row<n;row++)for(let col=0;col<n;col++){
-      const h=reliefAtNode(s,col*step,row*step),i=2*(row*n+col);
-      bytes[i]=h>>>8;bytes[i+1]=h&255;
+function surveyTile(s,lod){
+  if(!s.heights){
+    // A distant chart sounding must not allocate a full visual texture.
+    s.heights=new Uint16Array((s.cells+1)**2);
+    for(const [index,word] of s.soundings)s.heights[index]=word;
+    s.soundings=null;
+  }
+  const step=1<<lod,n=s.cells/step+1;
+  return s.tiles[lod] ||= {s,step,n,row:0,bytes:new Uint8Array(n*n*2),uv:(n-1)/(n*s.span)};
+}
+function surveyRow(tile){
+  const {s,step,n,row,bytes}=tile;
+  for(let col=0;col<n;col++){
+    const h=reliefAtNode(s,col*step,row*step),i=2*(row*n+col);
+    bytes[i]=h>>>8;bytes[i+1]=h&255;
+  }
+  tile.row++;
+}
+// Distant silhouettes appear immediately. Build finer surveys between game
+// frames and blend them onto the same coast when the boat draws near.
+const pendingCoastalTiles=new Set();
+function prepareCoastalTile(tile){
+  if(pendingCoastalTiles.has(tile))return;
+  pendingCoastalTiles.add(tile);
+  if(pendingCoastalTiles.size!==1)return;
+  function slice(){
+    const end=performance.now()+2;
+    for(const job of pendingCoastalTiles){
+      while(job.row<job.n && performance.now()<end)surveyRow(job);
+      if(job.row===job.n)pendingCoastalTiles.delete(job);
+      if(performance.now()>=end)break;
     }
-    tex=gl.createTexture();s.textures[lod]=tex;gl.bindTexture(gl.TEXTURE_2D,tex);
+    if(pendingCoastalTiles.size)setTimeout(slice,4);
+  }
+  setTimeout(slice,0);
+}
+function bindCoastalSurvey(P,I,lod){
+  if(!P.reliefSamplers){
+    gl.uniform1i(P.u.uIslandReliefMap,10);gl.uniform1i(P.u.uLastReliefMap,11);
+    P.reliefSamplers=true;
+  }
+  if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return;}
+  const s=coastalSurvey(I),want=surveyTile(s,lod);
+  let tile=want;
+  if(tile.row<tile.n && lod<2){
+    prepareCoastalTile(want);
+    tile=s.active || surveyTile(s,2);
+  }
+  if(!tile.texture){
+    while(tile.row<tile.n)surveyRow(tile);
+    gl.activeTexture(gl.TEXTURE10);
+    tile.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tile.texture);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,n,n,0,gl.RG,gl.UNSIGNED_BYTE,bytes);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,tile.n,tile.n,0,gl.RG,gl.UNSIGNED_BYTE,tile.bytes);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);tile.bytes=null;
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  }else gl.bindTexture(gl.TEXTURE_2D,tex);
-  setU(P,'uReliefSurvey',[(n-1)/(n*s.span),1/n,s.floor,s.range]);
+  }
+  if(tile!==s.active){
+    s.previous=s.active || tile; s.active=tile; s.changed=performance.now();
+  }
+  const blend=s.previous===tile?1:smooth(0,380,performance.now()-s.changed);
+  gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
+  gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
+  setU(P,'uReliefSurvey',[tile.uv,1/tile.n,s.floor,s.range]);
+  setU(P,'uReliefBlend',[s.previous.uv,blend]);
 }
 function legacyIslandHeight(I, lx, lz) {
   const R = I.R, H = I.H, s = I.s;
@@ -12026,6 +12113,7 @@ const Islands = {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
     const ax = Weather.absX(), az = Weather.absZ(), RAD = 26000;
     mainlandBanks.releaseDistant(ax,az);
+    releaseDistantSurveys(ax,az,RAD);
     const c0 = Math.floor((ax - RAD) / ISL_CELL), c1 = Math.floor((ax + RAD) / ISL_CELL), r0 = Math.floor((az - RAD) / ISL_CELL), r1 = Math.floor((az + RAD) / ISL_CELL);
     const out=[];
     const include=I=>{
@@ -12089,7 +12177,7 @@ const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,
   const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
   return {...I,silt:true, outerSkerry:true};
 });
-function buildIslandMesh(seg, rings, survey, stagger=false) {
+function buildIslandMesh(seg, rings, survey) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
@@ -12114,14 +12202,12 @@ function buildIslandMesh(seg, rings, survey, stagger=false) {
     for(const r of rho.filter(r=>r>1.001))
       for(let j=0;j<seg;j++) pos.push(r,j/seg*TAU);
   }else{
-    rho.forEach((r,i) => { for(let j=0;j<seg;j++)
-      pos.push(r,(j+(stagger && (i&1)?.5:0))*TAU/seg); });
+    for(const r of rho)for(let j=0;j<seg;j++)pos.push(r,j*TAU/seg);
   }
   const idx = [];
   for (let i = 0; i < pos.length/(2*seg)-1; i++) for (let j = 0; j < seg; j++) {
     const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
-    if(stagger && (i&1))idx.push(a,c,d,a,d,b);
-    else idx.push(a,c,b,b,c,d);
+    idx.push(a,c,b,b,c,d);
   }
   const attributes=[{loc:0,size:2,data:new Float32Array(pos)}];
   if(survey){
@@ -16756,8 +16842,48 @@ for (const I of outerSkerries) {
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
 const mainlandCoast=buildIslandMesh(112,[30,26,3]);
-const reliefMeshes=[[288,[98,46,3]],[150,[49,27,3]],[80,[26,14,2]]]
-  .map(([segments,rings])=>buildIslandMesh(segments,rings,null,true));
+// Every vertex lands on the height lattice (or a power-of-two subset).
+// Cull mainland patches individually so a near cape never refines its far side.
+const reliefMesh=(()=>{
+  const cells=32;
+  const pos=[],indices=[];
+  for(let z=0;z<=cells;z++)for(let x=0;x<=cells;x++)pos.push(x/cells,z/cells);
+  for(let z=0;z<cells;z++)for(let x=0;x<cells;x++){
+    const a=z*(cells+1)+x,b=a+1,c=a+cells+1,d=c+1;
+    if((x+z)&1)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
+  }
+  return {...makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices)),count:indices.length};
+})();
+function drawReliefPatches(P,I,lx,lz,vp,lod){
+  const s=coastalSurvey(I),count=lod===2?1:s.cells/(32<<lod),width=s.span/count;
+  const m=reliefMesh;gl.bindVertexArray(m.vao);
+  if(count===1){
+    setU(P,'uReliefPatch',[-width*.5,-width*.5,width]);
+    gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+    return;
+  }
+  s.patches ||= [];
+  if(!s.patches[lod]){
+    const patches=s.patches[lod]=[];
+    // Rasterize the actual sea outline to conservatively include partial
+    // squares on capes and in bays. Squares entirely inland pass the centre test.
+    const rim=new Set();
+    for(let i=0;i<1024;i++){
+      const t=i*TAU/1024,r=s.coast[i]*I.R;
+      const u=Math.floor((Math.cos(t)*r/s.span+.5)*count),v=Math.floor((Math.sin(t)*r/s.span+.5)*count);
+      for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)rim.add((v+dz)*count+u+dx);
+    }
+    for(let z=0;z<count;z++)for(let x=0;x<count;x++){
+      const cx=(x+.5-count/2)*width,cz=(z+.5-count/2)*width;
+      if(rim.has(z*count+x) || Math.hypot(cx,cz)<I.R*islShapeJ(I,Math.atan2(cz,cx)))patches.push([cx,cz]);
+    }
+  }
+  for(const [cx,cz] of s.patches[lod]){
+    if(!inView(vp,lx+cx,lz+cz,width*.5,I.H*1.9+25))continue;
+    setU(P,'uReliefPatch',[cx-width*.5,cz-width*.5,width]);
+    gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+  }
+}
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
@@ -22861,7 +22987,6 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   const W = Weather.cur, lights = [], scenery = [];
   let P = PR.isl;
   gl.useProgram(P.p); common(P,eye); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
-  gl.uniform1i(P.u.uIslandReliefMap,10);
   setU(P,'uHorizonBias',Sky.horizonBias);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   setU(P,'uBreakerReach',breakerReach);
@@ -22888,8 +23013,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     if(I.bedrock){
       const nearEdge=d-I.R*1.35, pixels=I.R*focalPixels/Math.max(nearEdge,I.R*.35);
       const terrainLod=pixels<54?2:pixels<315?1:0;
-      bindCoastalSurvey(P,I,terrainLod);
-      m=reliefMeshes[terrainLod];
+      const surveyPixels=mirrored?pixels*RT.h/(RT.mirrorH*.84):pixels;
+      bindCoastalSurvey(P,I,surveyPixels<54?2:surveyPixels<315?1:0);
+      drawReliefPatches(P,I,lx,lz,vp,terrainLod);
     }else{
       bindCoastalSurvey(P,I,0);
     }
@@ -22897,7 +23023,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
-    gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+    if(!I.bedrock){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0); }
     if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
       mainlandBanks.collect(I,lx,lz,eye,vp,scenery);
     if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
