@@ -41,6 +41,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
       let travelled=0,grounded=false;
       for (let i=0;i<48000 && PassagePilot.target && !OffshoreMail.fix().canLand && travelled<6500;i++) {
         const x=Weather.absX(),z=Weather.absZ();
+        if (!window.inboundFix && courseTo(Chart.target).range<900) window.inboundFix=voyagePosition();
         GAME.step(.15,0);
         travelled+=Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z);
         grounded ||= Boat.ground>0;
@@ -49,6 +50,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
     });
     assert.ok(result.initial>2000 && result.initial<2100);
     assert.ok(result.canLand && result.berth==='cape' && !result.grounded && result.travelled<6500,JSON.stringify(result));
+    // Load a measured nearshore fix and an overdue lookout report. The player
+    // can keep the quay selected or steer to the other turning water.
+    await page.evaluate(()=>{PassagePilot.stop(); returnToVoyage(window.inboundFix);});
+    await page.locator('[data-mail-action=map]').click(); await page.locator('#passage-start').click();
+    await page.evaluate(()=>{
+      PassagePilot.approachWatch={range:courseTo(Chart.target).range,distance:S.dist-2401};
+      for (let i=0;i<12 && PassagePilot.target;i++) GAME.step(.15,0);
+    });
+    assert.ok(await page.locator('#chart[open] #chart-marginalia[open]').isVisible());
+    assert.equal(await page.evaluate(()=>Chart.target.id),'cape');
+    await alternate.click(); assert.equal(await page.evaluate(()=>Chart.target.id),'south-roadstead');
+    await page.locator('#chart-steer').click();
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(result));
   } finally {await browser.close();}

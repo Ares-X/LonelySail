@@ -20150,6 +20150,7 @@ const PassagePilot = {
     // Shake out the boarding reef when setting course for the receiving quay.
     if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=mail?.stage==='tow' ? .82 : .95;
     this.headway=Boat.u; this.slip=Boat.v;
+    this.approachWatch=null;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
@@ -20194,6 +20195,18 @@ const PassagePilot = {
       if(this.waiting) {this.waiting=false; this.sync(p);}
       if(p.aim==null) {this.stop('前方没有安全航段，请手动掌舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
+      if (Chart.approachFromSea && this.target.kind==='harbour') {
+        const range=courseTo(this.target,x,z).range, watch=this.approachWatch;
+        if ((!watch && range<1100) || (watch && range<watch.range-90)) {
+          this.approachWatch={range,distance:S.dist};
+        } else if (watch && S.dist-watch.distance>2400 && !document.querySelector('dialog[open]:not(#chart)')) {
+          this.stop(); // Keep the selected quay and hand its chart back to the skipper.
+          if (!byId('chart').open) UI.togglePanel('chart');
+          byId('chart-marginalia').open=true;
+          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。灯岬北边浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
+          byId('southern-approach').focus({preventScroll:true}); return;
+        }
+      }
       if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(Globe.dx(p.turn.x-x),p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
         Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
