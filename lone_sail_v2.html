@@ -3116,10 +3116,13 @@ void main(){
   float capRidge=0., unresolvedVariance=0.; vec2 carrierSlope=vec2(0.);
   for(int i=${NW};i<${NW + ND};i++){
     vec4 w=uW[i],w2=uW2[i];
-    // At a grazing angle the pixel is long in depth but narrow across a
-    // crest. Integrate only the phase change projected onto the wave bearing.
+    // Short crests lose coherence across their width. At grazing angles a
+    // pixel can span several crest lengths even when its along-wave phase is constant.
+    vec2 transverse=vec2(-w.y,w.x);
     vec2 cycles=vec2(dot(w.xy,parcelDx),dot(w.xy,parcelDy))/w2.w;
-    float frequency=max(abs(cycles.x),abs(cycles.y)), power=dot(cycles,cycles);
+    vec2 breadth=.18*vec2(dot(transverse,parcelDx),dot(transverse,parcelDy))/w2.w;
+    vec2 footprint=max(abs(cycles),abs(breadth));
+    float frequency=max(footprint.x,footprint.y), power=dot(cycles,cycles)+dot(breadth,breadth);
     float directionalLod=exp2(-2.37*power)*(1.-smoothstep(.29,.59,frequency));
     // Centimetre packets end across their crests as well as along their
     // bearing. Filter them over the full pixel before their intersections
@@ -3127,7 +3130,6 @@ void main(){
     float capillaryLod=smoothstep(2.5*fp,9.*fp,w2.w);
     float lod=mix(capillaryLod,directionalLod,smoothstep(.22,.58,w2.w));
     float band=float(i-${NW});
-    vec2 transverse=vec2(-w.y,w.x);
     float bend=dot(transverse,warp);
     // Neighbouring wavelengths on separate bearings beat into finite groups.
     // Only the centimetre ripples turn appreciably across a single wind puff.
