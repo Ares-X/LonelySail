@@ -18062,9 +18062,9 @@ const manualPace = {
   },
   sync() {
     const button=byId('manual-pace');
-    button.hidden=!this.available();
-    button.textContent=this.fast?'快航 3×':'原速 1×';
-    button.setAttribute('aria-pressed',String(this.fast));
+    button.toggleAttribute('hidden', !this.available());
+    setReadout(button, this.fast?'快航 3×':'原速 1×');
+    setReadoutAttribute(button, 'aria-pressed', String(this.fast));
   }
 };
 const PR = {
@@ -19740,6 +19740,12 @@ const Cam = {
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const byId = id => document.getElementById(id);
+function setReadout(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+function setReadoutAttribute(el, name, value) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
 function officeIcon(name) {
   const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), use=document.createElementNS(ns,'use');
   svg.setAttribute('class','office-icon'); svg.setAttribute('viewBox','0 0 24 24');
@@ -20314,7 +20320,10 @@ const Chart = {
       if(!dragged && Math.hypot(dx,dy)<5)return;
       dragged=true;
       this.pan={x:Globe.xNear(v.cx+dx/v.scale,DEPARTURE.x),z:v.cz+dy/v.scale,baseScale:v.baseScale};
-      this.draw();
+      if (!this.panFrame) this.panFrame=requestAnimationFrame(()=>{
+        this.panFrame=0;
+        this.draw(true);
+      });
     };
     this.plot.onlostpointercapture=()=>{drag=null;};
     this.plot.onclick = e => {
@@ -20465,25 +20474,26 @@ const Chart = {
     return p;
   },
   updateRoute(p = this.pilotage()) {
+    this.lastPilot=p;
     const el = byId('route'), I = this.target;
     const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
     const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
     const arrived=sailing && cargo && berth?.id===cargo.destination;
-    unload.hidden=!arrived;
+    unload.toggleAttribute('hidden', !arrived);
     if (arrived) {
       const label=cargo.kind==='mail'?'递交急信':cargo.kind==='trade'?'卸下玻璃':cargo.origin==='home'?'递上透镜':'递上浮球';
-      unload.firstElementChild.textContent=label;
+      setReadout(unload.firstElementChild, label);
     }
-    reply.hidden=!sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until;
-    el.hidden=(!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing';
+    reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
+    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing');
     const windBug = byId('wind-bug');
-    windBug.setAttribute('visibility',p.windFrom === null ? 'hidden' : 'visible');
-    if (p.windFrom !== null) windBug.setAttribute('transform','rotate(' + (p.windFrom-p.heading) + ' 32 32)');
+    setReadoutAttribute(windBug, 'visibility', p.windFrom === null ? 'hidden' : 'visible');
+    if (p.windFrom !== null) setReadoutAttribute(windBug, 'transform', 'rotate(' + (p.windFrom-p.heading) + ' 32 32)');
     const bug = byId('course-bug');
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
-    bug.setAttribute('visibility', compassAim === null ? 'hidden' : 'visible');
-    if (compassAim !== null) bug.setAttribute('transform','rotate(' + (compassAim - p.heading) + ' 32 32)');
+    setReadoutAttribute(bug, 'visibility', compassAim === null ? 'hidden' : 'visible');
+    if (compassAim !== null) setReadoutAttribute(bug, 'transform', 'rotate(' + (compassAim - p.heading) + ' 32 32)');
     let steer = '', note = '在图上或目录中点选一处，标下目的地。';
     if (p.aim !== null) {
       const error = angWrap((p.aim - p.heading) * radiansPerDegree) / radiansPerDegree;
@@ -20522,25 +20532,26 @@ const Chart = {
         else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
         else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
       }
-      el.lastElementChild.textContent = I.name + '　' + route;
+      if (!arrived) setReadout(el.lastElementChild, I.name + '　' + route);
     }
-    if (arrived) el.lastElementChild.textContent=berth.name+' · 栈桥有人接船';
+    if (arrived) setReadout(el.lastElementChild, berth.name+' · 栈桥有人接船');
     if (byId('chart').open) {
       const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
-      byId('wind-reading').textContent = (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed;
-      byId('heading-reading').textContent = compassPoint(p.heading) + ' ' + bearingText(p.heading);
+      setReadout(byId('wind-reading'), (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed);
+      setReadout(byId('heading-reading'), compassPoint(p.heading) + ' ' + bearingText(p.heading));
       if(!I && this.nearest) note='可从下方选择最近海区，也可点图中的航标。';
-      byId('pilot-note').textContent = note;
-      byId('tack-options').hidden = p.mode !== 'tack';
+      setReadout(byId('pilot-note'), note);
+      byId('tack-options').toggleAttribute('hidden', p.mode !== 'tack');
       if (p.mode === 'tack') for (const side of ['port','starboard']) {
         const btn = byId('tack-' + side);
-        btn.disabled=!p.options[side];
-        btn.textContent = (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]);
-        btn.setAttribute('aria-pressed', String(p.tack === side));
+        btn.toggleAttribute('disabled', !p.options[side]);
+        setReadout(btn, (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]));
+        setReadoutAttribute(btn, 'aria-pressed', String(p.tack === side));
       }
     }
   },
-  draw() {
+  draw(panOnly=false) {
+    if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
     const cv = this.plot, c = this.ctx, w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
@@ -20549,8 +20560,8 @@ const Chart = {
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     }
     c.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
-    const pilot = this.pilotage();
-    this.updateRoute(pilot);
+    const pilot = panOnly && this.lastPilot ? this.lastPilot : this.pilotage();
+    if (!panOnly) this.updateRoute(pilot);
     const ax = Weather.absX(), az = Weather.absZ();
     const overview=this.world, compact=w<490, home=this.homeCoast;
     const localScale=Math.min(w/1050,h/890);
@@ -20664,7 +20675,7 @@ const Chart = {
       c.restore();
     }
     const log=FogVoyage.chartLog, showTracks=!overview && !!log?.follower?.length;
-    byId('fog-track-key').hidden=!showTracks; byId('chart-drag-hint').hidden=showTracks;
+    byId('fog-track-key').toggleAttribute('hidden', !showTracks); byId('chart-drag-hint').toggleAttribute('hidden', showTracks);
     if(!overview) {
       FogWater.drawChart(c,X,Y,log);
       c.save();
@@ -20743,21 +20754,27 @@ const Chart = {
     c.fillStyle='#625338'; c.fillRect(sx,sy,grid/2,3); c.strokeStyle='#625338'; c.lineWidth=1; c.strokeRect(sx,sy,grid,3);
     c.textAlign='left'; c.font='bold 11px Georgia'; c.strokeStyle='#e4cfaa'; c.lineWidth=2.5;
     const scaleText=unit>=1000?unit/1000+' km':unit+' m'; c.strokeText(scaleText,sx,sy-6);c.fillText(scaleText,sx,sy-6);
-    byId('chart-in').disabled = this.zoom === 3; byId('chart-out').disabled = this.zoom === (this.world?0:-3);
+    if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
+    byId('chart-in').toggleAttribute('disabled', this.zoom === 3);
+    byId('chart-out').toggleAttribute('disabled', this.zoom === (this.world?0:-3));
     const water=SeaRegions.at(ax,az), lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
-    byId('chart-position').textContent=(water?.name || '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
-      ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E');
+    setReadout(byId('chart-position'), (water?.name || '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
+      ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E'));
+    setReadout(byId('chart-log'), '航程 ' + distanceText(S.dist,2) + ' · 已遇岛屿 ' + Islands.found.size);
+    const prev=this.directoryFix;
+    if (prev && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
+        prev.visited===TempleView.visited && prev.target===this.target) return;
+    this.directoryFix={x:ax,z:az,found:Islands.found.size,visited:TempleView.visited,target:this.target};
     let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
-      const row = this.rows.get(I.id), nav = courseTo(I);
+      const row = this.rows.get(I.id), nav = courseTo(I,ax,az);
       if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
-      row.querySelector('.place-range').textContent = nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
-      row.setAttribute('aria-pressed', String(I === this.target));
+      setReadout(row.querySelector('.place-range'), nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : ''));
+      setReadoutAttribute(row, 'aria-pressed', String(I === this.target));
     }
     this.nearest=nearest;
-    const nearestButton=byId('chart-nearest');nearestButton.hidden=!!this.target||!nearest;
-    if(nearest) nearestButton.textContent='标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best);
-    byId('chart-log').textContent = '航程 ' + distanceText(S.dist,2) + ' · 已遇岛屿 ' + Islands.found.size;
+    const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
+    if(nearest) setReadout(nearestButton, '标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best));
   },
   drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
     const period=Globe.width*scale,labels=[];
@@ -20958,15 +20975,24 @@ const PassagePilot = {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
     this.helm.onclick=()=>this.stop('已接管船舵');
-    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':rate+' 倍时间',String(rate)));
+    for(const rate of [1,8,24]) this.picker.add(new Option(rate===1?'原速航行':'最高 '+rate+' 倍',String(rate)));
     this.picker.value=String(this.rate);
     this.picker.onchange=()=>{this.rate=Number(this.picker.value); this.nextFix=0;};
     this.button.onclick=()=>this.target ? this.stop('已结束循标远航') : this.start();
     byId('chart').addEventListener('click',()=>this.sync());
   },
+  rateSeconds:0, rateAdvance:0, measuredRate:null,
+  measureRate(elapsed, advanced) {
+    this.rateSeconds+=elapsed;
+    this.rateAdvance+=advanced;
+    if (this.rateSeconds>=.5) {
+      this.measuredRate=this.rateAdvance/this.rateSeconds;
+      this.rateSeconds=this.rateAdvance=0;
+    }
+  },
   sync(p=Chart.pilotage()) {
     if(this.target && Chart.target!==this.target) {this.stop('航标已更换，船舵已交还');return;}
-    this.picker.hidden=this.button.hidden=!Chart.target;
+    this.picker.toggleAttribute('hidden',!Chart.target); this.button.toggleAttribute('hidden',!Chart.target);
     // On a marked mail passage the watch can keep time for the next breeze.
     // Use the same soundings as the chart; near a shore the helm goes back to the player.
     const mark=Chart.target;
@@ -20974,10 +21000,13 @@ const PassagePilot = {
       !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
-    this.button.disabled=!this.target && !available;
-    this.button.textContent=this.target?'结束循标远航':wait?'守航候风':'循标远航';
-    this.helm.hidden=!this.target;
-    if(this.target) this.helm.textContent=(this.waiting?'候风 ':'远航 ')+this.effectiveRate+'× · 接管';
+    this.button.toggleAttribute('disabled', !this.target && !available);
+    setReadout(this.button, this.target?'结束循标远航':wait?'守航候风':'循标远航');
+    this.helm.toggleAttribute('hidden',!this.target);
+    if(this.target) {
+      const pace=this.measuredRate==null ? '最高 '+this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
+      setReadout(this.helm,(this.waiting?'候风 ':'远航 ')+pace+'× · 接管');
+    }
     return available;
   },
   start() {
@@ -21013,6 +21042,7 @@ const PassagePilot = {
   },
   stop(reason) {
     if(!this.target) return;
+    this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
     this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) UI.toast(reason);
   },
@@ -21714,21 +21744,21 @@ const UI = {
   },
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
-    byId('trial-panel').hidden = TempleView.active;
-    byId('trial-start').hidden = !idle || TempleView.active;
-    byId('trial-card').hidden = idle;
+    byId('trial-panel').toggleAttribute('hidden', TempleView.active);
+    byId('trial-start').toggleAttribute('hidden', !idle || TempleView.active);
+    byId('trial-card').toggleAttribute('hidden', idle);
     if (idle) return;
     const labels = ['横风起速', '抢上风标', '放帆冲线'];
     const clock = t => Math.floor(t/60) + '′' + String(Math.floor(t%60)).padStart(2,'0') + '″';
     const leg = byId('trial-leg'), fix = byId('trial-fix'), tip = byId('trial-tip');
     const flag = done ? '三门完航' : (trial.index+1) + '/3　' + labels[trial.index];
-    if (leg.textContent !== flag) leg.textContent = flag;
-    byId('trial-time').textContent = clock(trial.elapsed);
-    byId('trial-again').hidden = !done;
+    setReadout(leg, flag);
+    setReadout(byId('trial-time'), clock(trial.elapsed));
+    byId('trial-again').toggleAttribute('hidden', !done);
     this.trialPlot(trial);
     if (done) {
-      fix.textContent = trial.splits.map((t,i) => ['横风','上风','冲线'][i]+' '+clock(t)).join('　');
-      tip.textContent = trial.previous ? '上一趟参考 '+clock(trial.previous.elapsed) : '';
+      setReadout(fix, trial.splits.map((t,i) => ['横风','上风','冲线'][i]+' '+clock(t)).join('　'));
+      setReadout(tip, trial.previous ? '上一趟参考 '+clock(trial.previous.elapsed) : '');
       return;
     }
     if (trial.index !== this.trialIndex) {
@@ -21736,19 +21766,19 @@ const UI = {
       this.trialIndex = trial.index;
     }
     const vmg = trial.vmg * 1.944, gate = trial.currentGate;
-    fix.textContent = bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　向标 ' + vmg.toFixed(1) + ' 节';
+    setReadout(fix, bearingText(trial.bearing) + ' · ' + distanceText(trial.range) + '　向标 ' + vmg.toFixed(1) + ' 节');
     const approach = compassPoint(bearingDeg(Math.atan2(gate.dx,-gate.dz)));
-    if (trial.missed) tip.textContent = '错过旗门，绕回'+approach+'侧再进门';
-    else if (Boat.area < .06) tip.textContent = '帆已收尽，升帆恢复航速';
-    else if (Boat.backing) tip.textContent = '船在倒航，反舵让船头偏离来风';
+    if (trial.missed) setReadout(tip, '错过旗门，绕回'+approach+'侧再进门');
+    else if (Boat.area < .06) setReadout(tip, '帆已收尽，升帆恢复航速');
+    else if (Boat.backing) setReadout(tip, '船在倒航，反舵让船头偏离来风');
     else if (trial.range < Math.max(gate.half*2, Boat.ship.length*1.8)) {
       const next = trial.gates[trial.index+1];
       const turn = next && (gate.dx*next.dz - gate.dz*next.dx > 0 ? '右转' : '左转');
-      tip.textContent = next ? '穿过双旗后'+turn+'，'+(trial.index === 0 ? '抢上风标' : '顺风返航') : '从'+approach+'侧穿过双旗就到终点';
+      setReadout(tip, next ? '穿过双旗后'+turn+'，'+(trial.index === 0 ? '抢上风标' : '顺风返航') : '从'+approach+'侧穿过双旗就到终点');
     }
-    else if (trial.index === 1) tip.textContent = '斜迎风走，留足船速再换舷';
-    else if (trial.index === 2) tip.textContent = '转向最后一道门，斜顺风可松索';
-    else tip.textContent = '沿罗盘金标寻找双旗，留意下一门的转向';
+    else if (trial.index === 1) setReadout(tip, '斜迎风走，留足船速再换舷');
+    else if (trial.index === 2) setReadout(tip, '转向最后一道门，斜顺风可松索');
+    else setReadout(tip, '沿罗盘金标寻找双旗，留意下一门的转向');
   },
   trialPlot(trial) {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
@@ -21859,20 +21889,20 @@ const UI = {
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
-    byId('course-read').textContent = bearingText(deg) + ' ' + dir;
-    byId('rose').setAttribute('transform','rotate(' + Boat.heading*180/Math.PI + ' 32 32)');
-    byId('hour-hand').setAttribute('transform','rotate(' + Weather.hour*30 + ' 32 32)');
-    byId('min-hand').setAttribute('transform','rotate(' + (Weather.hour%1)*360 + ' 32 32)');
-    byId('clock-read').textContent = shipClock() + (Weather.paused ? ' Ⅱ' : '');
+    setReadout(byId('course-read'), bearingText(deg) + ' ' + dir);
+    setReadoutAttribute(byId('rose'), 'transform', 'rotate(' + Boat.heading*180/Math.PI + ' 32 32)');
+    setReadoutAttribute(byId('hour-hand'), 'transform', 'rotate(' + Weather.hour*30 + ' 32 32)');
+    setReadoutAttribute(byId('min-hand'), 'transform', 'rotate(' + (Weather.hour%1)*360 + ' 32 32)');
+    setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
     const [sign, name] = skyReading(W);
-    if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; byId('weather-read').textContent = name; }
+    if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; setReadout(byId('weather-read'), name); }
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
     const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
-    byId('deck-location').textContent = water;
-    byId('deck-vessel').textContent = Boat.ship.name;
-    byId('status').textContent = windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2);
+    setReadout(byId('deck-location'), water);
+    setReadout(byId('deck-vessel'), Boat.ship.name);
+    setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2));
     Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
   },
   gauge() {
@@ -21936,19 +21966,19 @@ const UI = {
     }
     c.stroke();
     c.restore();
-    byId('speed-read').firstElementChild.textContent = Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
+    setReadout(byId('speed-read').firstElementChild, Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1));
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
-    byId('spill-wind').setAttribute('aria-pressed', String(input.spill));
-    byId('trim-read').textContent = Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+    setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
+    setReadout(byId('trim-read'), Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
-      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 出港稳舵' : ' · 帆已吃风');
-    this.cv.title = (ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°';
-    byId('trim-mode').setAttribute('aria-pressed', String(Boat.autoTrim));
-    byId('trim-mode').textContent = (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%';
-    byId('rig-read').lastElementChild.textContent = this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°';
+      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 出港稳舵' : ' · 帆已吃风'));
+    setReadoutAttribute(this.cv,'title',(ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°');
+    setReadoutAttribute(byId('trim-mode'), 'aria-pressed', String(Boat.autoTrim));
+    setReadout(byId('trim-mode'), (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%');
+    setReadout(byId('rig-read').lastElementChild, this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°');
   }
 };
 
@@ -30192,7 +30222,11 @@ function frame(now) {
   try {
     if (!document.hidden) {
       // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
-      if (elapsed>0 && elapsed<5) advanceFrame(Math.min(elapsed,.5));
+      if (elapsed>0 && elapsed<5) {
+        const pilot=PassagePilot.target, before=S.simT;
+        advanceFrame(Math.min(elapsed,.5));
+        if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
+      }
       render();
     }
   } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
