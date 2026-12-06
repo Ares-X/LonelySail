@@ -59,6 +59,7 @@
 
 ```sh
 npm ci
+npm run check            # 检查游戏和工具的 JavaScript 语法
 npm test                 # 顺序运行全部冒烟与航线检查
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```

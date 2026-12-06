@@ -42,7 +42,8 @@ async function pixelChange(page,saveReference=false) {
 async function settledReference(page) {
   let saved=false, steady=0;
   for (let i=0;i<40;i++) {
-    await page.waitForFunction(()=>pendingCoastalTiles.size===0,null,{timeout:30000});
+    await page.waitForFunction(() => pendingCoastalTiles.size === 0 &&
+      (typeof pendingScenery === 'undefined' || pendingScenery.size === 0), null, {timeout:30000});
     const changed=saved ? await pixelChange(page) : 1;
     if (changed===0) { if (++steady===3) return; }
     else { await pixelChange(page,true); saved=true; steady=0; }

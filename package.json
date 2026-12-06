@@ -3,7 +3,8 @@
   "private": true,
   "description": "孤帆：单文件 WebGL2 帆船游戏，附带 Playwright 冒烟与评测脚本",
   "scripts": {
-    "test": "node tools/run-all-smoke.cjs"
+    "test": "node tools/run-all-smoke.cjs",
+    "check": "node tools/check-source.cjs"
   },
   "devDependencies": {
     "playwright-core": "^1.65.2"
