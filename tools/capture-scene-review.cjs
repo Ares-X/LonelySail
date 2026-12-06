@@ -43,6 +43,7 @@ async function progress(page, seconds) {
   return page.evaluate(s => { GAME.warm(s); GAME.render(); return GAME.S.simT; }, seconds);
 }
 async function selectCourse(page, id) {
+  await page.locator('#deck-tools-toggle').click();
   await page.locator('#help-open').click();
   await page.locator('#scene-course').selectOption(id);
   assert.equal(await page.locator('#scene-course').inputValue(), id);
@@ -147,6 +148,7 @@ async function checkControls(context, base, record) {
   await ready(free);
   await free.locator('#launch').click();
   const startShip = await free.evaluate(() => GAME.Boat.ship.id);
+  await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   const pearl=free.locator('#fleet-list button[data-ship="black-pearl"]');
   await pearl.click();
@@ -156,6 +158,7 @@ async function checkControls(context, base, record) {
   const reefed=await free.evaluate(()=>GAME.Boat.area); assert.ok(reefed < raised-.01);
   await free.keyboard.down('w'); await progress(free,2); await free.keyboard.up('w');
   assert.ok(await free.evaluate(area=>GAME.Boat.area>area+.01,reefed));
+  await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   await free.locator('#fleet-list button[data-ship="'+startShip+'"]').click();
   assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),startShip);
