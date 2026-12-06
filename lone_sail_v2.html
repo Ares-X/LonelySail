@@ -17688,9 +17688,9 @@ const Spray = {
     for (const burst of this.deckBursts) { burst.origin[0] -= dx; burst.origin[2] -= dz; }
   }
 };
-function splash(x, z, n, up, spread, life, size = 0.15) {
+function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
   const h = Waves.height(x, z);
-  if (Snd.ready) Snd.ripple(x, h, z, spread, up);
+  if (Snd.ready) Snd.ripple(x, h, z, spread, up, school);
   for (let i = 0; i < n; i++) Spray.emit([x + (Math.random() - .5) * spread, h, z + (Math.random() - .5) * spread], [0, up * (0.5 + Math.random()), 0], spread, life, 1, size * (0.6 + Math.random() * 0.8));
 }
 
@@ -18891,7 +18891,7 @@ const Schools = {
       s.vx += (Math.random() - .5) * dt * 0.6; s.vz += (Math.random() - .5) * dt * 0.6;
       s.R = Math.max(6, s.R + (Math.random() - .5) * dt * 2);
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
-      if (Math.random() < dt * 2.5 * s.k) { const a = Math.random() * TAU, r = Math.random() * s.R * 0.7; splash(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, 6, 1.6, 0.6, 0.5, 0.25); }
+      if (Math.random() < dt * 2.5 * s.k) { const a = Math.random() * TAU, r = Math.random() * s.R * 0.7; splash(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, 6, 1.6, 0.6, 0.5, 0.25, s); }
       if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
     }
   },
@@ -19554,8 +19554,8 @@ const Snd = {
     this.surgeWash = bed(this.pink, 'bandpass', 620, .66, this.surgePan, .83);
     this.canvasBus = this.g(1); this.canvasBus.connect(this.amb);
     this.fishingBus = this.g(1); this.fishingBus.connect(this.amb);
-    this.windTravel = 0; this.swash = 0; this.creakCD = 2;
-    this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
+    this.windTravel = 0; this.swash = 0;
+    this.resetDeckMotion();
     this.nextRipple = 0; this.mixClock = 1;
     this.ks = new Map(); this.phraseT = C.currentTime + 1.2; this.ci = 0;
     this.motif = null; this.mood = 'sunset'; this.lastDeg = 7;
@@ -19753,19 +19753,42 @@ const Snd = {
       this.P(this.deep.gain, submerged ? .61 : 0, .27);
       this.P(this.deep.filter.frequency, 82 + 39*crest, .32);
     }
-    if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.landing);
+    if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.contact);
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
-    this.creakCD -= dt;
-    const easedLine = Math.abs(Boat.spill-this.lastSpill) * Boat.area * (Boat.ship.squareRig ? .76 : 1.57-Boat.sheet);
-    this.ropeTravel += Math.abs(Boat.sheet-this.lastSheet) + easedLine + 2 * Math.abs(Boat.area-this.lastArea);
-    this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
-    if (this.ropeTravel >= .13) { this.ropeTravel %= .13; this.haul(near); }
-    const load = clamp(Math.abs(s.rv) * 1.9 + .22 * Math.abs(Boat.billow), 0, 1);
-    if (this.creakCD <= 0 && load > .18) {
-      this.creak(load * near); this.creakCD = (1.4 + 3.6 * Math.random()) / (.7 + load);
-    }
+    this.soundDeckMotion(near, s.rv);
     this.music();
+  },
+  resetDeckMotion() {
+    this.deckShip = Boat.ship;
+    this.loadedSide = Math.abs(Boat.roll) >= .20 ? Math.sign(Boat.roll) : 0;
+    this.sheetMark = Boat.sheet; this.areaMark = Boat.area; this.spillMark = Boat.spill;
+  },
+  soundDeckMotion(near, rollRate) {
+    if (this.deckShip !== Boat.ship) this.resetDeckMotion();
+    const side = Math.sign(Boat.roll), heel = Math.abs(Boat.roll);
+    // A joint takes the load once as the hull heels over. It releases near upright.
+    if (heel < .10) this.loadedSide = 0;
+    if (heel >= .20 && side !== this.loadedSide && side * rollRate > .12) {
+      this.loadedSide = side;
+      this.creak(near * (.20 + .80 * smooth(.12, .85, side * rollRate)));
+    }
+
+    // Measure net travel of each worked line. Automatic trim can hunt around its
+    // mark for minutes without the crew hauling a single arm's length of rope.
+    if (!input.sheet) this.sheetMark = Boat.sheet;
+    if (!input.sail) this.areaMark = Boat.area;
+    const sheet = Boat.sheet - this.sheetMark, halyard = this.areaMark - Boat.area;
+    const eased = (Boat.spill - this.spillMark) * Boat.area * (Boat.ship.squareRig ? .76 : 1.57 - Boat.sheet);
+    const sheetStroke = Math.abs(sheet) >= .21, halyardStroke = Math.abs(halyard) >= .15;
+    const spillStroke = Math.abs(eased) >= .21;
+    if (sheetStroke) this.sheetMark = Boat.sheet;
+    if (halyardStroke) this.areaMark = Boat.area;
+    if (spillStroke || Boat.spill === 0 || Boat.spill === 1) this.spillMark = Boat.spill;
+    if (sheetStroke || halyardStroke || spillStroke) {
+      const payingOut = (sheetStroke && sheet > 0) || (halyardStroke && halyard > 0) || (spillStroke && eased > 0);
+      this.haul(near, payingOut);
+    }
   },
   envelope(param, t, dur, peak, attack) {
     param.setValueAtTime(0, t);
@@ -19794,13 +19817,13 @@ const Snd = {
     voice.start(t); voice.stop(t + dur + .012);
     return voice;
   },
-  slap(impact, entry = 0, side = 0, rain = 0, landing = null) {
-    const C = this.ctx, t = C.currentTime;
-    const [distance, pan] = landing ? this.location(landing.x, landing.y, landing.z)
+  slap(impact, entry = 0, side = 0, rain = 0, contact = null) {
+    const t = this.ctx.currentTime;
+    const [distance, pan] = contact ? this.location(contact.x, contact.y, contact.z)
       : [0, .58 * side * this.directionPan(Boat.model[0], Boat.model[2])];
-    const pitch = landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : this.hullPitch();
+    const pitch = contact?.landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : this.hullPitch();
     const weight = Math.pow(clamp(impact / 3, 0, 1), .62) / (1 + distance / 48);
-    const speed = smooth(.3, 4.5, entry);
+    const speed = smooth(.3, 4.5, entry), hardHit = smooth(.75, 2.5, impact);
     const bed = this.weatherBed.gain;
     bed.cancelScheduledValues(t);
     bed.setTargetAtTime(1 - .32*weight*rain, t, .009);
@@ -19808,15 +19831,12 @@ const Snd = {
     const out = this.fxPan(pan);
     // The initial sheet of water breaks sharply, then loses its high frequencies.
     const strike = this.burst(this.white, t, .13 + .14*weight, 1700 + 2300*speed, .78,
-      1.1*weight, 'lowpass', out, .004);
+      (.58 + .52*hardHit)*weight, 'lowpass', out, .024 - .020*hardHit);
     strike.fl.frequency.exponentialRampToValueAtTime(530 + 180*speed, t + .095);
 
-    const hull = C.createOscillator(), ring = this.g(0);
-    hull.type = 'triangle';
-    hull.frequency.setValueAtTime((143 + 25*speed)*pitch, t);
-    hull.frequency.exponentialRampToValueAtTime((83 - 18*weight)*pitch, t + .095);
-    this.envelope(ring.gain,t,.20+.24*weight,.53*weight,.009);
-    hull.connect(ring); ring.connect(out); hull.start(t); hull.stop(t + .45);
+    // Water brushes past the bow on a light contact. A hard entry also strikes the timbers.
+    if (hardHit > 0) this.tone(t, .20+.24*weight, (143+25*speed)*pitch, (83-18*weight)*pitch,
+      .53*weight*hardHit, out, 'triangle', .009);
 
     // A landing leaves a lower, longer wash around the hull as the displaced water spreads.
     const arrival = t + .043 + .068*speed + .024*Math.abs(side), duration = (.48 + .85*weight)/Math.sqrt(pitch);
@@ -19868,65 +19888,55 @@ const Snd = {
     this.tone(catchTime+.042+.036*(1-load), .12, 332*pitch, 253*pitch, .068*level, boom, 'triangle');
   },
   updateCanvas(dt) {
-    // Patched panels share a physical sail in the rig. Listen at its centre of
-    // effort and use the same flutter phase and signed pressure as the cloth.
+    // A slack leech rustles when it breaks loose. Its visual flutter can then
+    // cycle many times before the sail takes enough pressure to draw again.
     const rig = Boat.airRig;
     if (!rig) return;
     const now = this.ctx.currentTime;
     if (this.canvasRig !== rig) {
       this.canvasRig = rig;
       this.canvasVoices = rig.panels.map(p => ({
-        beat: Math.floor(p.phase / TAU), pressure: p.pressure,
-        face: Math.abs(p.pressure) > 5 ? Math.sign(p.pressure) : 0,
-        restPressure: Math.abs(p.pressure), gustReady: true, fillLevel: 0, fillUntil: 0
+        loose: p.luff > .46, face: Math.abs(p.pressure) > 7 ? Math.sign(p.pressure) : 0,
+        drawTime: 0
       }));
-      this.nextCanvasSound = now;
+      this.lastCanvasSound = -Infinity;
       return;
     }
     let selected, best = 0, pan = 0, filling = false;
     for (let i = 0; i < rig.panels.length; i++) {
       const p = rig.panels[i], voice = this.canvasVoices[i];
-      const beat = Math.floor(p.phase / TAU), turn = beat !== voice.beat;
-      const pressure = Math.abs(p.pressure), face = Math.sign(p.pressure);
-      const loading = (pressure - Math.abs(voice.pressure)) / Math.max(dt, .001);
-      voice.pressure = p.pressure; voice.beat = beat;
-      voice.restPressure += (pressure - voice.restPressure) * -Math.expm1(-dt / .55);
-      const gainInLoad = pressure - voice.restPressure;
-      if (gainInLoad < 4) voice.gustReady = true;
       const air = p.appSpeed * p.windFactor;
-      if (p.open < .035 || air < .65) {
-        voice.face = 0; voice.fillLevel = 0;
+      if (p.open < .035 || air < 1.4) {
+        voice.loose = p.open < .035; voice.face = 0; voice.drawTime = 0;
         continue;
       }
-      if (pressure < 2.5 || (p.luff > .68 && pressure < .10*air*air)) voice.face = 0;
-      if (pressure > 6 && face !== voice.face && p.luff < .57) {
-        voice.face = face;
-        // A slow rise from calm has little attack. A backed sail taking up
-        // its slack rapidly gives a single broad intake on its new face.
-        voice.fillLevel = smooth(2, 55, loading) * smooth(1.4, 6.2, air);
-        voice.fillUntil = now + .15;
-        voice.gustReady = false;
-      } else if (voice.gustReady && face === voice.face && p.luff < .20 && gainInLoad > 13) {
-        // A gust can deepen a sail already drawing on the same face.
-        voice.fillLevel = .48 * smooth(3, 42, gainInLoad);
-        voice.fillUntil = now + .12;
-        voice.gustReady = false;
+      const pressure = Math.abs(p.pressure), face = Math.sign(p.pressure);
+      const drawing = p.luff < .20 && pressure > Math.max(7, .13*air*air);
+      voice.drawTime = drawing ? voice.drawTime + dt : 0;
+      let strength = 0, fill = false;
+      if (!voice.loose && p.luff > .46) {
+        voice.loose = true;
+        strength = (.38 + .32*p.luff) * smooth(1.4, 8, air);
+      } else if (voice.drawTime >= .18) {
+        fill = voice.loose || (voice.face !== 0 && face !== voice.face);
+        voice.loose = false; voice.face = face;
+        if (fill) strength = smooth(6, 42, pressure) * smooth(1.4, 7, air);
       }
-      const fill = voice.fillLevel > 0 && now < voice.fillUntil;
-      const flap = turn ? p.luff * smooth(.75, 6, air) : 0;
-      if (now < this.nextCanvasSound || (!fill && flap < .065)) continue;
+      // Neighbouring sails often catch the same change of wind. Consume
+      // every transition now, even if another panel owns the audible stroke.
+      const separation = fill === this.lastCanvasFill ? .95 : .42;
+      if (strength <= 0 || now - this.lastCanvasSound < separation) continue;
       const depth = p.billow * .20 * p.plan.chord;
       const point = M4.xform(Boat.model, [p.x + p.nx*depth, p.y, p.z + p.nz*depth]);
       const [distance, bearing] = this.location(...point);
       const reach = 11 + 2.1 * p.plan.chord;
       const weight = Math.min(1.55, Math.sqrt(p.plan.area * p.open) / 3.5);
-      const level = (fill ? voice.fillLevel : flap) * weight / (1 + (distance / reach)**1.45);
+      const level = strength * weight / (1 + (distance / reach)**1.45);
       if (level > Math.max(.013, best)) { best = level; selected = i; filling = fill; pan = bearing; }
     }
     if (selected === undefined) return;
     this.soundCanvas(rig.panels[selected], best, filling, pan);
-    this.canvasVoices[selected].fillLevel = 0;
-    this.nextCanvasSound = now + (filling ? .095 : .105);
+    this.lastCanvasSound = now; this.lastCanvasFill = filling;
   },
   soundCanvas(panel, level, fill, pan) {
     const out = this.fxPan(pan, 0, this.canvasBus), t = this.ctx.currentTime;
@@ -19936,26 +19946,22 @@ const Snd = {
     const pressure = smooth(3, 95, Math.abs(panel.pressure));
     const fold = .5+.5*Math.sin(panel.twist*3 + panel.phase*.47);
     const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.90+.18*pressure);
-    const duration = (fill ? .32-.065*pressure : .10+.072*fold) / Math.sqrt(pitch);
-    const body = this.burst(this.pink, t, duration, (fill ? 880 : 1550)*pitch, .79,
-      level*(fill ? .94 : .68), 'bandpass', out, fill ? .025 : .009, (fill ? 235 : 540)*pitch);
-    const flick = t + (fill ? .034+.027*fold : .010+.013*fold) / Math.sqrt(pitch);
-    this.burst(this.white, flick, .062 / Math.sqrt(pitch), (fill ? 1400 : 2750)*pitch, .75,
-      level*(fill ? .19 : .30), 'bandpass', out, .004, 840*pitch);
-    if (fill) this.tone(t+.024, .122 / Math.sqrt(pitch), 112*pitch, 63*pitch,
-      .13*level, out, 'triangle', .010);
-    if (Boat.ship.id === 'junk') {
-      this.tone(flick, .045, 590*pitch, 420*pitch, .077*level, out, 'triangle', .003);
-    } else if (!fill && fold > .45) {
-      // A loose leech can fold back on the same stroke before the next flutter cycle.
-      this.burst(this.pink, flick+.024+.019*fold, .042, 1850*pitch, 1.05,
-        .26*level*fold, 'bandpass', out, .004, 670*pitch);
+    const duration = (fill ? .34-.055*pressure : .18+.09*fold) / Math.sqrt(pitch);
+    const body = this.burst(this.pink, t, duration, (fill ? 800 : 970)*pitch, .79,
+      level*(fill ? .89 : .57), 'bandpass', out, fill ? .033 : .029, (fill ? 225 : 1870)*pitch);
+    const flick = t + duration * (fill ? .14 : .36+.15*fold);
+    this.burst(this.white, flick, .069 / Math.sqrt(pitch), (fill ? 1380 : 2540)*pitch, .72,
+      level*(fill ? .16 : .23), 'bandpass', out, .013, 760*pitch);
+    if (fill) {
+      this.burst(this.brown, t+.015, .16 / Math.sqrt(pitch), 192*pitch, .8,
+        .32*level, 'lowpass', out, .022, 83*pitch);
+      if (Boat.ship.id === 'junk') this.tone(flick, .043, 540*pitch, 405*pitch,
+        .046*level*pressure, out, 'triangle', .009);
     }
     body.s.onended = () => out.disconnect();
   },
-  haul(level) {
+  haul(level, easing) {
     const t = this.ctx.currentTime, line = this.fxPan(-.12);
-    const easing = input.sheet > 0 || input.sail < 0 || Boat.spill > .12 || (Boat.autoTrim && Boat.ideal > Boat.sheet);
     const load = smooth(.5, 13, Boat.aws) * Math.abs(Boat.billow);
     const lay = .5+.5*Math.sin(21*Boat.sheet+17*Boat.area);
     const hz = (790 + 350*load + 160*lay)*this.hullPitch();
@@ -19977,9 +19983,20 @@ const Snd = {
       this.burst(this.pink, at, lashed ? .054 : .095, f*(lashed ? 4 : 3.1), 2, (lashed ? .24 : .16)*partial, 'bandpass', joint, .012);
     }
   },
-  ripple(x, y, z, spread, verticalSpeed = 2) {
-    const [dist, pan] = this.location(x, y, z), reach = 44 + 22*spread;
-    const t = this.ctx.currentTime;
+  ripple(x, y, z, spread, verticalSpeed = 2, school = null) {
+    const [dist, pan] = this.location(x, y, z), t = this.ctx.currentTime;
+    if (school) {
+      // Feeding fry churn together. Only the patches closest to the listener carry.
+      const near = 1 - smooth(3, 16, dist);
+      if (near <= 0 || t < (school.nextSurfaceSound || 0)) return;
+      const texture = vnJ(x*.72, z*.72, 613);
+      school.nextSurfaceSound = t + .85 + .62*(1-near) + .48*texture;
+      const water = this.fxPan(pan);
+      this.burst(this.pink, t+dist/343, .13+.09*texture, 1080+610*texture, .58,
+        .20*near*near, 'bandpass', water, .018+.015*texture, 440).s.onended = () => water.disconnect();
+      return;
+    }
+    const reach = 44 + 22*spread;
     if (dist > reach*3 || (spread < 1 && t < this.nextRipple)) return;
     if (spread < 1) this.nextRipple = t+.12;
     const when = t+dist/343, level = Math.min(1.25, .3+spread*.23) / (1+(dist/reach)**2);
@@ -29550,7 +29567,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
-    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, landing: hit?.landing ? hit : null, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
+    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, contact: hit, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
   }
   S.pendingHullSound = null;
   Boat.gybe = 0;
