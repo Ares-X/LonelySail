@@ -14954,86 +14954,123 @@ const LanternJellies = {
     this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
       uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
-      out vec3 vWater;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
+      out vec3 vWater,vWaterN;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
       void main(){
         float t=uTime, seed=aLife.x, r=aHead.z;
         vec2 anchor=uOffset+aHead.xy;
         vec2 drift=vec2(1.7*sin(seed+.084*t)+.38*sin(seed*2.+t*.22),1.25*cos(seed+.079*t));
         vec3 water=nearWavePoint(anchor+drift,0.);
         float cycle=t*aLife.y+seed, impulse=pow(.5+.5*cos(cycle),3.);
-        vCenter=water-vec3(0.,aHead.w+r*(.66+.16*impulse),0.);
+        // The squeeze pushes the animal up; the relaxed bell sinks back into the swell.
+        float lift=.105*sin(cycle+.10)+.037*sin(2.*cycle-.24);
+        vCenter=water-vec3(0.,aHead.w+r*(.75+.15*impulse-lift),0.);
         vLife=vec4(cycle,seed,impulse,aLife.w);vRadius=r;
-        vWater=nearWavePoint(anchor+drift+aGrid*(3.7*r+1.25),0.);
+        vec2 q=anchor+drift+aGrid*(3.7*r+1.25);
+        vWater=nearWavePoint(q,0.);
+        vec3 dx=nearWavePoint(q+vec2(.18,0.),0.)-vWater;
+        vec3 dz=nearWavePoint(q+vec2(0.,.18),0.)-vWater;
+        vWaterN=normalize(cross(dz,dx));
         gl_Position=uVP*vec4(vWater+vec3(0.,.045,0.),1.);
       }`,PREC+`
-      in vec3 vWater;flat in vec3 vCenter;flat in vec4 vLife;flat in float vRadius;
+      in vec3 vWater,vWaterN;flat in vec3 vCenter;flat in vec4 vLife;flat in float vRadius;
       uniform vec3 uEye,uAmbient,uSunlight; uniform vec2 uVis;out vec4 o;
-      float armSegment(vec3 ro,vec3 rd,vec3 a,vec3 b,float width){
+      float armDistance2(vec3 ro,vec3 rd,vec3 a,vec3 b){
         vec3 axis=b-a,w=a-ro;
         vec3 across=axis-rd*dot(rd,axis), off=w-rd*dot(rd,w);
         float t=clamp(-dot(off,across)/max(.0001,dot(across,across)),0.,1.);
         vec3 delta=off+across*t;
-        return exp(-dot(delta,delta)/(width*width));
+        return dot(delta,delta);
       }
       void main(){
         vec3 eye=uEye-vWater;float range=length(eye);eye/=range;
-        vec3 waterN=normalize(cross(dFdx(vWater),dFdy(vWater)));if(waterN.y<0.)waterN=-waterN;
+        float trans=(1.-smoothstep(19.,42.,range))*vLife.w*uVis.y*(.40+.60*max(eye.y,0.));
+        if(trans<.002)discard;
+        vec3 waterN=normalize(vWaterN);
         vec3 rd=refract(-eye,normalize(mix(vec3(0,1,0),waterN,.73)),.750);
         vec3 ro=(vWater-vCenter)/vRadius;
-        float seed=vLife.y, pulse=vLife.z, width=1.-.20*pulse, height=.56+.24*pulse;
+        float phase=vLife.x, seed=vLife.y, pulse=vLife.z, width=1.-.25*pulse, height=.47+.27*pulse;
         // Tilt the drifting bell and arms into the same current. The field is in animal space.
         float lean=.46+.35*sin(1.8*seed+.16*vLife.x),yaw=seed*2.4;
         mat2 turn=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw));
         ro.xz=turn*ro.xz;rd.xz=turn*rd.xz;ro.x+=lean*ro.y;rd.x+=lean*rd.y;rd=normalize(rd);
         vec3 scaled=vec3(1./width,1./height,1./width), a=rd*scaled, b=ro*scaled;
         float A=dot(a,a), B=dot(a,b), disc=B*B-A*(dot(b,b)-1.);
-        float membrane=0.,rim=0.,canals=0.,organs=0.;
+        float pixel=min(.14,.40*max(length(dFdx(ro)),length(dFdy(ro))));
+        float veil=0., lip=0., canals=0., stomach=0.;
         if(disc>0.){
           float root=sqrt(disc);
           for(int i=0;i<2;i++){
-            float t=(-B+(i==0?-root:root))/A;vec3 p=ro+t*rd;
-            if(p.y<-.09||t<0.)continue;
-            float angle=atan(p.z,p.x),lace=cos(16.*angle+.35*sin(4.*angle+seed));
-            float edge=exp(-abs(p.y+.015+.029*lace)*15.);
-            float radial=clamp(length(p.xz)/width,0.,1.);
-            float facing=abs(dot(normalize(p*scaled*scaled),normalize(rd)));
-            membrane+=.115+.26*pow(1.-facing,2.);
-            rim+=edge*(.55+.45*lace*lace);
-            float stripe=pow(max(0.,cos(12.*angle+.38*sin(5.*radial+seed))),16.);
-            canals+=stripe*smoothstep(.18,.62,radial)*(.24+.53*edge);
+            float t=(-B+(i==0?-root:root))/A;
+            vec3 p=ro+t*rd;
+            float angle=atan(p.z,p.x),radial=clamp(length(p.xz)/width,0.,1.);
+            float lobes=cos(8.*angle+seed+.27*sin(3.*angle));
+            float margin=-.023+.057*lobes+.026*sin(2.*angle-phase);
+            float lower=smoothstep(margin-.018,margin+.022,p.y);
+            if(t<0. || lower<=0.)continue;
+            // Backlit mesoglea thickens where the ray grazes the curved bell.
+            vec3 normal=normalize(p*scaled*scaled);
+            float facing=abs(dot(normal,rd)), wall=.12/max(.24,facing);
+            float optical=(1.-exp(-wall))*(.82+.18*lobes*radial);
+            float radialFlow=phase-.9*radial-.26*lobes;
+            float canalAngle=8.*angle+seed+.24*sin(2.*angle+seed)+.24*sin(4.*radial-angle);
+            float stem=.5+.5*cos(canalAngle), fork=.5+.5*cos(2.*canalAngle-.45*lobes);
+            float channel=mix(pow(stem,18.),pow(fork,12.),smoothstep(.48,.91,radial));
+            float flare=exp(-6.*(p.y-margin))*(.48+.52*lobes*lobes);
+            float visible=lower*(i==0?1.:.56);
+            veil+=visible*optical;
+            lip+=visible*flare*(.45+.55*facing);
+            canals+=visible*channel*smoothstep(.16,.43,radial)*(.47+.26*sin(radialFlow))*(.68+.32*flare);
           }
-          vec2 core=(ro+rd*((.15-ro.y)/rd.y)).xz/width;
-          float a0=atan(core.y,core.x)+seed,quarter=1.5707963;
-          float angle=mod(a0+.5*quarter,quarter)-.5*quarter;
-          vec2 q=length(core)*vec2(cos(angle),sin(angle))-vec2(.27,0.);
-          float ring=abs(length(q/vec2(.127,.106))-1.);
-          organs=(1.-smoothstep(.11,.43,ring))*smoothstep(-.12,-.035,q.x)*.72;
+          // The four horseshoe-shaped gonads sit inside the bell. They glow
+          // through the outer wall even where the surrounding water is dark.
+          vec2 core=(ro+rd*((height*.43-ro.y)/rd.y)).xz/width;
+          float quarter=1.5707963, angle=mod(atan(core.y,core.x)+seed+.5*quarter,quarter)-.5*quarter;
+          vec2 q=length(core)*vec2(cos(angle),sin(angle))-vec2(.26,0.);
+          float ring=length(q/vec2(.140,.115));
+          stomach=exp(-6.5*(ring-1.)*(ring-1.))*smoothstep(-.14,-.030,q.x);
+          stomach+=.19*exp(-7.*dot(core,core));
         }
-        float arms=0.;vec2 foot=(ro+rd*((-.75-ro.y)/rd.y)).xz;
-        if(length(foot)<2.2){
-          for(int i=0;i<7;i++){
-            float angle=seed+float(i)*2.39996,inner=step(3.5,float(i));
-            vec2 axis=vec2(cos(angle),sin(angle));
-            vec3 tip=vec3(axis.x,0.,axis.y)*mix(.79,.32,inner)*width;
-            float len=mix(1.48,2.15,inner)*(.85+.22*sin(seed+float(i)*5.));
-            for(int j=1;j<=4;j++){
-              float d=float(j)*.25;
-              vec2 curl=axis*(mix(.79,.32,inner)*width+.09*sin(7.*d+vLife.x-angle));
-              curl+=vec2(.86*d*d+.24*d*sin(6.*d-.6*vLife.x+angle),.26*d*cos(4.*d-.7*vLife.x+angle));
-              vec3 end=vec3(curl.x,-len*d,curl.y);
-              arms=max(arms,armSegment(ro,rd,tip,end,mix(.035,.082,inner)*(1.-.58*d))*(1.-.52*d));
-              tip=end;
+        vec2 foot=(ro+rd*((-.80-ro.y)/rd.y)).xz;
+        float arms=0.,filaments=0.;
+        if(dot(foot,foot)<5.2){
+          for(int i=0;i<8;i++){
+            bool oral=i>=4;float index=float(i%4);
+            float angle=seed+1.5707963*index+(oral?.44:0.);
+            vec2 axis=vec2(cos(angle),sin(angle)),across=vec2(-axis.y,axis.x);
+            float len=(oral?1.40:1.88)*(.87+.23*sin(seed+2.43*index));
+            float radius=oral?.21:.90;
+            vec3 prev=vec3(axis.x*radius*width,-.035,axis.y*radius*width);
+            vec3 tail=prev+vec3(.66,-len,0.);
+            // Most sight rays miss the whole arm. Its largest lateral excursion
+            // from this chord is less than one bell radius, including the tip.
+            if(armDistance2(ro,rd,prev,tail)>.90)continue;
+            for(int j=1;j<=6;j++){
+              float d=float(j)/6.,lag=phase-(oral?3.8:4.6)*d;
+              float opening=1.-.25*pow(.5+.5*cos(lag),3.);
+              float sweep=.66*d*d+.21*d*sin(4.*d+seed);
+              vec2 endXZ=axis*(radius*opening+d*(oral?.15:.23)*sin(lag+angle));
+              endXZ+=vec2(sweep,.18*d*d*cos(lag*.60+seed));
+              endXZ+=across*d*(oral?.22:.34)*sin(lag+index+.95*d);
+              vec3 end=vec3(endXZ.x,-d*len*(1.+.065*cos(lag)),endXZ.y);
+              // Oral arms fold as broad, soft ribbons; the fine marginal
+              // tentacles follow the same pulse a little later and trail off.
+              float widthAt=oral?(.10+.061*sin(lag+8.*d+angle))*(1.-.60*d):.027*(1.-.52*d);
+              float radius2=widthAt*widthAt+pixel*pixel;
+              float signal=exp(-armDistance2(ro,rd,prev,end)/radius2)*widthAt*inversesqrt(radius2)*(1.-.55*d);
+              if(oral)arms=max(arms,signal*(.59+.29*cos(lag+7.*d)));
+              else filaments=max(filaments,signal);
+              prev=end;
             }
           }
         }
-        float trans=(1.-smoothstep(19.,42.,range))*vLife.w*uVis.y*(.40+.60*max(eye.y,0.));
-        float tissue=.64*membrane+.39*rim+.26*canals+.50*organs+.50*arms;
+        float tissue=veil+.22*lip+.19*canals+.45*stomach+.57*arms+.22*filaments;
         if(tissue*trans<.002)discard;
-        float glow=(.59+.41*pulse)*(.36*membrane+.59*rim+.44*canals+.77*organs+.62*arms);
-        vec3 pigment=mix(vec3(.060,.63,.56),vec3(.25,.40,.74),.5+.5*sin(seed*5.));
-        vec3 reflected=(uAmbient*.64+.22*uSunlight)*vec3(.44,.71,.69)*tissue;
-        float alpha=min(.54,tissue*.57)*trans;
-        vec3 light=reflected+uVis.x*pigment*(1.32*glow+.09*tissue);
+        float glow=(.66+.34*pulse)*(.80*veil+.18*lip+.33*canals+.41*stomach+.46*arms+.26*filaments);
+        vec3 pigment=mix(vec3(.064,.57,.52),vec3(.27,.39,.65),.5+.5*sin(seed*5.));
+        vec3 interior=mix(pigment,vec3(.45,.67,.60),.50);
+        vec3 reflected=(uAmbient*.64+.22*uSunlight)*vec3(.48,.69,.66)*tissue;
+        float alpha=min(.58,tissue*.63)*trans;
+        vec3 light=reflected+uVis.x*(pigment*(1.43*glow+.08*tissue)+interior*.20*stomach);
         o=vec4(light*trans,alpha);
       }`,'lantern jellyfish');
   },
