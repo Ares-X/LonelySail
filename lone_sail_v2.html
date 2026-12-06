@@ -1891,14 +1891,14 @@ vec4 rollClouds(vec3 d,float overcast){
     float optical=max(mass-threshold,0.);
     float density=1.-exp(-optical*mix(18.,23.,overcast));
     float blocker=rainCloudMass(p+sunward*.075);
-    float lit=exp(-max(blocker-.39,0.)*13.5-optical*7.2);
-    float powder=1.-exp(-optical*20.);
-    float rim=smoothstep(-.022,.088,mass-blocker);
-    vec3 diffuse=fill*mix(.62,1.18,h)*(.78+.34*rim);
+    float lit=exp(-max(blocker-.38,0.)*14.5-optical*7.5);
+    float powder=1.-exp(-optical*22.);
+    float rim=smoothstep(-.018,.082,mass-blocker);
+    vec3 diffuse=fill*mix(.52,1.22,h)*(.74+.42*rim);
     // Single scattering picks out thin sun-facing folds with a silver/gold rim
     // while thicker lower bellies hold deeper atmospheric weight.
-    float direct=lit*(.04+.58*rim+.34*forward+thin*(.18+.28*rim))*(.48+.52*powder);
-    float bounce=cloudBounce(lit)*(.25+.11*h);
+    float direct=lit*(.035+.68*rim+.42*forward+thin*(.20+.36*rim))*(.42+.58*powder);
+    float bounce=cloudBounce(lit)*(.28+.13*h);
     vec3 radiance=diffuse+sunTint*(direct+bounce)*dawnLight;
     scatter+=trans*density*radiance; trans*=1.-density;
     if(trans<.024) break;
@@ -1907,12 +1907,12 @@ vec4 rollClouds(vec3 d,float overcast){
   vec3 cloud=scatter/max(cover,.0001);
   // Diffuse light from the higher thin veil shows between the lower rolls.
   float veilLight=(.32+.68*facing*facing)*(1.-.43*high);
-  vec3 veil=uHorizon*.35+sunTint*(.21+1.12*veilLight)*dawnLight;
+  vec3 veil=uHorizon*.35+sunTint*(.24+1.22*veilLight)*dawnLight;
   vec3 deck=mix(veil,cloud,cover);
-  vec3 horizon=uFogCol*.79+sunTint*overcast*(.032+.12*trans)*facing*dawnLight;
+  vec3 horizon=uFogCol*.79+sunTint*overcast*(.038+.15*trans)*facing*dawnLight;
   deck=mix(deck,horizon,exp(-y*14.)*.66);
   float lift=smoothstep(-.012,.085,y);
-  deck=mix(deck,uAmbTop*.51+uHorizon*.21,.51*overcast*high);
+  deck=mix(deck,uAmbTop*.48+uHorizon*.20,.26*overcast*high);
   // Even solid overcast keeps some transmission through its thinner upper veil.
   float opacity=mix(cover*(1.-.39*sunUp),.73+.27*cover,overcast);
   return vec4(mix(cloud,deck,overcast),opacity*lift);
@@ -1993,13 +1993,15 @@ vec4 fairCumulus(vec3 d){
         alpha*=smoothstep(.035,.40,grown)*(1.-.87*smoothstep(4.8,10.3,length(centre)));
         float relief=dot(normalize(normal+vec3(.00001)),localSun);
         float shadowSample=texture(uCloudNoise,(uv+.095*localSun).zxy*3.+curl.bag*.24).b;
-        float light=clamp(.44+.54*relief+.73*(tuft.b-shadowSample)+.13*(fray.b-.47),0.,1.);
-        float upper=smoothstep(-.013,.16,surface.y);
-        vec3 shade=uZenith*.30+uAmbTop*(.34+.18*upper);
-        float through=exp(-max(0.,density+.18)*(2.30-2.04*light));
-        float rim=1.-smoothstep(.03,.46,density);
-        float direct=through*(.055+.63*light*light+.065*upper+rim*(.035+.38*forward));
-        vec3 face=shade+uSunCol*(direct+.21*cloudBounce(through));
+        float light=clamp(.40+.58*relief+.82*(tuft.b-shadowSample)+.15*(fray.b-.47),0.,1.);
+        float upper=smoothstep(-.02,.17,surface.y);
+        vec3 shade=mix(uZenith*.38+uAmbTop*.20,uZenith*.26+uAmbTop*.44,upper);
+        float opt=max(0.,density+.18);
+        float through=exp(-opt*(2.45-2.18*light));
+        float powder=1.-exp(-opt*4.2);
+        float rim=1.-smoothstep(.02,.42,density);
+        float direct=through*(.045+.76*pow(light,1.35)+.08*upper+rim*(.06+.56*forward))*(.58+.42*powder);
+        vec3 face=shade+uSunCol*(direct+.24*cloudBounce(through));
         float distanceHaze=1.-exp(-length(centre)*.072);
         face=mix(face,uHorizon,distanceHaze);
         scatter+=transmission*alpha*face;transmission*=1.-alpha;
@@ -7694,9 +7696,11 @@ vec3 hullMoisture(vec2 uv,float grain){
 vec3 lampRadiance(vec3 delta,float power,vec3 N,vec3 V,vec3 alb,float gloss,float specK){
   float d2=dot(delta,delta);
   vec3 incoming=delta*inversesqrt(max(.0001,d2));
-  float diffuse=1.38*max(dot(N,incoming),0.)+.13;
-  float specular=.50*specK*pow(max(dot(N,normalize(V+incoming)),0.),gloss);
-  return uLanternCol*(power/(.52+1.10*d2))*(alb*diffuse+specular);
+  float ndl=max(dot(N,incoming),0.);
+  float diffuse=1.45*ndl+.16;
+  float grazing=pow(1.-max(dot(N,V),0.),3.4);
+  float specular=(.55*specK+.045+.18*grazing)*pow(max(dot(N,normalize(V+incoming)),0.),max(gloss,14.))*ndl;
+  return uLanternCol*(power/(.48+.84*d2))*(alb*diffuse+specular);
 }
 void main(){
   if(uReflectionPass>.5 && vW.y<0.) discard;
@@ -8274,9 +8278,10 @@ void main(){
     float skylight=.53*height+.29*(1.-min(1.,abs(leader)))+.18*(seed-.5);
     float litSpray=smoothstep(.27,.75,.51*bough+.49*twigs);
     float lobe=clamp(.08+.53*skylight+.14*branches+.72*(litSpray-.38),0.,1.);
-    vec3 tips=mix(vec3(.052,.078,.053),vec3(.088,.107,.053),broadleaf);
-    alb=mix(vec3(.064,.051,.036),mix(vec3(.007,.019,.012),tips,lobe),needles)*(.78+.27*seed);
-    N=normalize(vN+vec3(0.,.18,0.)); gloss=4.; specK=.003;
+    vec3 tips=mix(vec3(.058,.092,.048),vec3(.112,.128,.052),broadleaf);
+    vec3 deepLeaf=mix(vec3(.008,.024,.016),vec3(.012,.028,.014),broadleaf);
+    alb=mix(vec3(.064,.051,.036),mix(deepLeaf,tips,lobe),needles)*(.76+.28*seed);
+    N=normalize(vN+vec3(0.,.26,0.)); trans=.14*lobe*needles; gloss=4.; specK=.005;
   } else if(vM==${coastMaterial.coastalScrub}){
     // A spray widens at its forks; gaps between the terminal twigs remain
     // visible against sky. Distant leaf detail converges on the canopy colour.
@@ -8292,10 +8297,10 @@ void main(){
     float silhouette=profile+.83*(cluster-.49)+.61*(leaf-.50);
     if(silhouette<.065 || silhouette<.60 && leaf+.31*cluster<.40)discard;
     float top=smoothstep(-.64,.84,p.y+.69*(cluster-.53));
-    vec3 shade=mix(vec3(.013,.030,.018),vec3(.037,.036,.019),smoothstep(.43,.91,seed));
-    vec3 tips=mix(vec3(.066,.115,.054),vec3(.138,.132,.059),smoothstep(.29,.96,seed));
+    vec3 shade=mix(vec3(.011,.028,.018),vec3(.034,.035,.018),smoothstep(.43,.91,seed));
+    vec3 tips=mix(vec3(.074,.128,.054),vec3(.155,.146,.060),smoothstep(.29,.96,seed));
     alb=mix(shade,tips,top*(.39+.58*leaf))*(.76+.43*cluster);
-    N=normalize(vec3(0.,.44,0.)+.90*vN); trans=.09*top; gloss=4.; specK=.008;
+    N=normalize(vec3(0.,.46,0.)+.88*vN); trans=.15*top; gloss=4.; specK=.009;
   } else if(vM==${coastMaterial.mangroveLeaves}){
     vec2 p=vUV*2.-1.,uv=p+vC.z*21.72;
     float bough=stoneNoise(uv*3.45),sprays=stoneNoise(uv*8.2+bough);
@@ -8491,9 +8496,11 @@ void main(){
   float ndm=max(dot(N,uMoonDir),0.);
   col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK*ndm;
   if(uMoonCol.r>uSunCol.r && (vesselHull || vM==${pearlDeckMaterial}.)){
-    float moonDew=pow(1.-max(dot(N,V),0.),3.4)*(.28+.72*ndm)*(1.-.80*vaultShade);
-    col+=(uAmbTop*.42+moonlight*.95)*mix(vec3(.78,.86,1.),alb*1.6+.18,.45)*moonDew*.16;
-    col+=moonlight*pow(max(dot(N,Hm),0.),max(gloss,22.))*max(specK,.085)*ndm*.55;
+    float moonDew=pow(1.-max(dot(N,V),0.),3.1)*(.32+.68*ndm)*(1.-.80*vaultShade);
+    float upSkylight=max(0.,N.y)*(1.-.80*vaultShade);
+    col+=(uAmbTop*.58+moonlight*1.15)*mix(vec3(.76,.85,1.),alb*1.7+.20,.42)*moonDew*.28;
+    col+=alb*uAmbTop*vec3(.78,.86,1.06)*upSkylight*.38;
+    col+=moonlight*pow(max(dot(N,Hm),0.),max(gloss,20.))*max(specK,.12)*ndm*.78;
   }
   float fr=pow(1.-max(dot(N,V),0.),5.); col+=hemi*fr*min(specK,.5)*.6;
   col+=emit;
@@ -10094,9 +10101,16 @@ void main(){
       relief=mix(relief,.16*luma+.20*flakes+.085*chips-.11*seams+fracture*(.13*planes.y-.08*joint),close);
     }
     if(uNeedleCoast>.5){
-      // Separate jointed basalt faces from the wave-worn platform. A lateral
-      // crack persists across adjacent facets, closing in resistant columns.
+      // Separate jointed basalt faces from the wave-worn platform. Bold vertical
+      // cooling columns remain legible from offshore, with a dark wet tidal plinth
+      // below salt-weathered upper crags.
       float run=dot(vLP,vec2(.77,-.639));
+      float crossRun=dot(vLP,vec2(.639,.77));
+      float colCoord=run*.27+crossRun*.16+.35*vnoise(vec2(.06*run,.02*vH));
+      float colId=floor(colCoord), colF=fract(colCoord);
+      float colFacet=(colF-.5)*2.;
+      float colGroove=1.-smoothstep(.02,.13+fwidth(colCoord),min(colF,1.-colF));
+      float colTone=hash12(vec2(colId,3.7));
       float pitch=.136*vH+.062*run+1.76*vnoise(vec2(.14*run,.041*vH))+1.13*vnoise(crown*.087);
       float slab=floor(pitch),bend=vnoise(vec2(.27*run,slab+.8));
       float split=abs(fract(pitch)-(.34+.22*bend));
@@ -10104,22 +10118,22 @@ void main(){
       float across=fbm3(vec2(.12*run,.041*vH)+2.1*planes.z);
       float chips=fbm3(vec2(run*.49,vH*.78)+vec2(2.2*across,1.10*bend));
       float broken=smoothstep(.45,.70,.51*across+.36*bend+.13*chips)*smoothstep(.38,.68,planes.z);
-      float plane=smoothstep(.35,.69,.46*planes.z+.34*across+.20*chips);
-      float exposed=smoothstep(.22,.69,1.-N.y)*smoothstep(1.5,8.,vH);
-      vec3 basalt=mix(vec3(.027,.039,.048),vec3(.228,.211,.168),.18+.64*plane+.16*luma);
-      basalt*=.74+.32*luma+.20*chips-.30*mouth*broken;
-      basalt=mix(basalt,vec3(.177,.156,.118)*(.64+.48*chips),.34*broken*smoothstep(.41,.73,grain));
+      float plane=smoothstep(.30,.72,.40*planes.z+.30*across+.16*chips+.28*colTone);
+      float exposed=smoothstep(.20,.66,1.-N.y)*smoothstep(1.2,7.5,vH);
+      vec3 basalt=mix(vec3(.022,.032,.042),vec3(.275,.258,.215),.14+.70*plane+.16*luma);
+      basalt*=(.68+.34*luma+.22*chips-.32*mouth*broken)*(1.-.42*colGroove);
+      basalt=mix(basalt,vec3(.215,.192,.146)*(.64+.48*chips),.36*broken*smoothstep(.38,.72,grain));
       // The salt-rinsed foot is dense and dark. Above it, runoff follows
       // individual cooling joints and weathering catches intermittent ledges.
       float runoff=fbm3(vec2(run*.24+.021*vH+.18*sin(.042*vH),vH*.024));
-      float wash=smoothstep(2.0,6.8,vH+.90*chips+1.1*across);
-      float brow=smoothstep(.26,.72,N.y)*smoothstep(.36,.68,across+.17*chips);
-      vec3 skin=mix(vec3(.038,.047,.051),vec3(.218,.196,.144),.20+.49*across+.30*runoff);
-      skin=mix(skin,vec3(.232,.223,.173)*(.70+.54*grain),.38*brow);
-      basalt=mix(basalt,skin,.43*wash);
-      basalt*=.73+.27*wash-.13*wash*smoothstep(.57,.75,runoff)*(1.-brow);
+      float wash=smoothstep(4.5,13.5,vH+1.2*chips+1.4*across);
+      float brow=smoothstep(.24,.70,N.y)*smoothstep(.32,.66,across+.18*chips);
+      vec3 skin=mix(vec3(.032,.042,.048),vec3(.27,.245,.185),.18+.52*across+.30*runoff);
+      skin=mix(skin,vec3(.285,.275,.215)*(.68+.56*grain),.48*brow);
+      basalt=mix(basalt,skin,.48*wash);
+      basalt*=(.62+.38*wash-.15*wash*smoothstep(.55,.75,runoff)*(1.-brow));
       rock=mix(rock,basalt,exposed);
-      relief+=exposed*(.11*across+.079*chips-.034*mouth*broken-.035*runoff*wash);
+      relief+=exposed*(.18*across+.10*chips+.22*colFacet-.14*colGroove-.04*mouth*broken-.04*runoff*wash);
     }
     vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),tz=cross(N,dx);
     float det=dot(dx,tx);
@@ -10200,6 +10214,19 @@ void main(){
     vec3 turfN=vec3(gSlope.x,0.,-gSlope.y)*(.72*veg*(1.-beach));
     vec3 sandN=vec3(shoreDir.x,0.,shoreDir.y)*(.11*sandRip*beach)+vec3(gSlope.x,0.,-gSlope.y)*(.09*fineVis*beach);
     N=normalize(N+turfN+sandN);
+    // Broad geological ridge-and-gully shading keeps distant mountain slopes
+    // legible through horizon haze instead of collapsing into flat triangles.
+    float upland=smoothstep(10.,42.,vH)*(1.-beach);
+    if(upland>.005){
+      float ridgeA=fbm3(vLP*.013+uIslS.xy);
+      float ridgeB=fbm3(vLP*.036+1.8*ridgeA+uIslS.zw);
+      float gully=smoothstep(.24,.78,.58*ridgeA+.42*ridgeB);
+      alb*=mix(1.,.74+.52*gully,upland*.75);
+      vec3 rDx=dFdx(vW), rDy=dFdy(vW), rTx=cross(rDy,N), rTy=cross(N,rDx);
+      float rDet=dot(rDx,rTx);
+      vec3 rGrad=sign(rDet)*(dFdx(gully)*rTx+dFdy(gully)*rTy)/max(.005,abs(rDet));
+      N=normalize(N-rGrad*(.42*upland)/(1.+1.4*length(rGrad)));
+    }
   }
   if(uPineCoast>.5){
     // Narrow strike ridges of pale granite emerge between soil pockets.
@@ -10321,7 +10348,7 @@ void main(){
   // still obscures the source mountains and the front as it moves ashore.
   float dryHeight=step(1.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
   float clearUpland=step(.000001,uReliefSurvey.x)*(1.-smoothstep(.14,.65,uSkyFog));
-  float air=.00012*(1.-.47*clearUpland);
+  float air=.00012*(1.-.47*clearUpland)+uNeedleCoast*.00024*(1.-smoothstep(16.,58.,vH));
   float a=1.-exp(-dist*(air+.8*uFogDen*(1.-uPineCoast))*(1.-.85*dryHeight));
   col=mix(col,hor*.97,clamp(a,0.,.97));
   // Distance haze on the low reef receives the same bank light as the water
@@ -18389,37 +18416,40 @@ const DriftIce = {
         vec3 view=normalize(uEye-vWorld);face=faceforward(face,-view,face);
         vec2 uv=(vIce.xz+.44*vIce.y)*.27+vSeed*17.;
         float grain=texture(uGrain,uv*1.8).a, fleck=texture(uGrain,uv*3.7).g;
-        float bump=.026*grain+.014*fleck;
-        vec3 dx=dFdx(vWorld), dy=dFdy(vWorld), tx=cross(dy,face), ty=cross(face,dx);
+        float drift=texture(uGrain,uv*.75+vec2(vSeed*4.1,grain*.15)).r;
+        // Soften flat per-triangle creases on snowy crowns while keeping crisp fractured rims.
+        vec3 baseN=normalize(mix(face,vec3(0.,1.,0.),smoothstep(.06,.22,vLevel)*smoothstep(.52,.92,face.y)*.58));
+        float bump=.042*drift+.028*grain+.016*fleck;
+        vec3 dx=dFdx(vWorld), dy=dFdy(vWorld), tx=cross(dy,baseN), ty=cross(baseN,dx);
         float det=dot(dx,tx);
         vec3 grad=sign(det)*(dFdx(bump)*tx+dFdy(bump)*ty)/max(.0005,abs(det));
-        vec3 N=normalize(face-grad/(1.+2.2*length(grad)));
-        float wetRim=1.-smoothstep(-.01,.11,vLevel);
-        float frost=smoothstep(.045,.28,vLevel)*smoothstep(.32,.86,N.y)*(.26+.62*grain)*(1.-.88*wetRim);
-        vec3 glass=mix(vec3(.024,.118,.154),vec3(.115,.265,.295),.46*vSeed+.54*grain);
-        glass*=mix(1.,.74,wetRim);
-        vec3 snow=vec3(.42,.53,.55)*(.80+.28*fleck);
+        vec3 N=normalize(baseN-grad/(1.+1.8*length(grad)));
+        float wetRim=1.-smoothstep(-.01,.12,vLevel);
+        float frost=smoothstep(.05,.25,vLevel)*smoothstep(.34,.84,N.y)*(.32+.62*grain)*(1.-.92*wetRim);
+        vec3 glass=mix(vec3(.018,.098,.138),vec3(.095,.255,.295),.42*vSeed+.58*grain);
+        glass*=mix(1.,.64,wetRim);
+        vec3 snow=mix(vec3(.24,.39,.48),vec3(.68,.76,.80),smoothstep(.16,.84,.48*drift+.32*grain+.20*fleck));
         vec3 surface=mix(glass,snow,frost);
         float ndl=max(0.,dot(N,uSun)), ndm=max(0.,dot(N,uMoon));
-        vec3 light=uAmbient*(.44+.48*max(N.y,0.))+uDirect*(.09+.76*ndl)+uMoonlight*(.09+.68*ndm);
+        vec3 light=uAmbient*(.42+.52*max(N.y,0.))+uDirect*(.08+.84*ndl)+uMoonlight*(.09+.70*ndm);
         float back=pow(clamp(dot(-view,uSun),0.,1.),3.);
-        float rimThin=1.-smoothstep(.04,.44,abs(vLevel-.07));
-        vec3 sss=vec3(.032,.22,.28)*(uDirect*(.22+.52*back)+uAmbient*.28)*(1.-frost*.82)*(.45+.55*rimThin);
+        float rimThin=1.-smoothstep(.03,.42,abs(vLevel-.06));
+        vec3 sss=vec3(.028,.24,.30)*(uDirect*(.24+.58*back)+uAmbient*.30)*(1.-frost*.84)*(.42+.58*rimThin);
         float ndv=max(dot(N,view),0.);
-        float fr=(.026+.54*pow(1.-ndv,3.8))*mix(.95,.14,frost);
+        float fr=(.028+.60*pow(1.-ndv,3.6))*mix(.98,.12,frost);
         vec3 reflDir=reflect(-view,N);
-        vec3 skyEnv=mix(uAmbient*vec3(.52,.78,.92),uFog*1.12,smoothstep(-.12,.58,reflDir.y));
+        vec3 skyEnv=mix(uAmbient*vec3(.48,.76,.92),uFog*1.15,smoothstep(-.12,.55,reflDir.y));
         vec3 Hs=normalize(uSun+view), Hm=normalize(uMoon+view);
-        float spec=pow(max(dot(N,Hs),0.),mix(72.,18.,frost))*mix(.55,.06,frost)*ndl;
-        float mSpec=pow(max(dot(N,Hm),0.),mix(56.,16.,frost))*mix(.38,.04,frost)*ndm;
+        float spec=pow(max(dot(N,Hs),0.),mix(84.,22.,frost))*mix(.65,.07,frost)*ndl;
+        float mSpec=pow(max(dot(N,Hm),0.),mix(62.,18.,frost))*mix(.42,.05,frost)*ndm;
         vec3 col=surface*light+sss+skyEnv*fr+uDirect*spec+uMoonlight*mSpec;
         float alpha=1.;
         if(uPass>.5 && uPass<1.5){
           // Only samples behind actual ocean depth reach this pass. The
           // submerged edge loses its colour through the longer grazing path.
           if(vLevel>.04)discard;
-          alpha=.58*exp(-max(0.,-vLevel)*2.0)*(.38+.62*max(view.y,0.));
-          col=mix(col,(uAmbient*.78+uDirect*.24)*vec3(.042,.245,.285),.70);
+          alpha=.76*exp(-max(0.,-vLevel)*1.35)*(.44+.56*max(view.y,0.));
+          col=mix(col,(uAmbient*.82+uDirect*.30)*vec3(.036,.27,.31),.74);
         }else if(uPass>1.5 && vLevel<0.)discard;
         o=vec4(mix(col,uFog,1.-exp(-distance(uEye,vWorld)*uFogDensity)),alpha);
       }`,'drifting sea ice');
