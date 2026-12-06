@@ -7139,7 +7139,15 @@ const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
 uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
 uniform vec3 uLift,uGain,uSunDir,uShaftLight,uForward;
 uniform mat4 uInvRotationVP; out vec4 o;
-vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+// Continue the fitted film curve above scene white with the same value and
+// slope. Hot daylight, moon glints and lanterns retain separate intensities.
+vec3 filmResponse(vec3 x){
+  x=max(x,vec3(0.));
+  vec3 base=min(x,vec3(1.));
+  vec3 toe=(base*(2.51*base+.03))/(base*(2.43*base+.59)+.14);
+  vec3 above=max(x-1.,vec3(0.));
+  return toe+.196203*above/(.9248+above);
+}
 float h12(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 void main(){
   float dither=h12(gl_FragCoord.xy);
@@ -7166,12 +7174,17 @@ void main(){
       c+=uShaftLight*(scattered*sunlit/6.)*phase;
     }
   }
-  c*=uExpo;
-  c=aces(c);
+  vec2 film=vUv-.5;
+  c*=uExpo/(1.+.52*dot(film,film));
+  float peak=max(max(c.r,c.g),c.b);
+  vec3 mapped=filmResponse(c);
+  // Restore a little of the incident hue through the highlight shoulder.
+  vec3 chroma=c*(max(max(mapped.r,mapped.g),mapped.b)/max(peak,.00001));
+  c=mix(mapped,chroma,.18*smoothstep(.55,3.0,peak));
   float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,uSat);
   c=pow(max(c,vec3(0.)),vec3(1./2.2));
   c=c*uGain+uLift*(1.-c);
-  vec2 q=vUv-.5; c*=1.-dot(q,q)*.55;
+
   // Break up 8-bit gradient bands without introducing motion in a still sky.
   c+=(dither-.5)/255.;
   o=vec4(c,1.);
@@ -16717,18 +16730,18 @@ const QS = new URLSearchParams(location.search);
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };
 const voyages = [
-  { id:'01', title:'灯岬 · 晴朗', ...capeCourse, weather:'晴朗' },
+  { id:'01', title:'灯岬 · 晴朗', ...capeCourse, orbit:32, minFrameAspect:1.65, weather:'晴朗' },
   { id:'02', title:'灯岬 · 无风', ...capeCourse, weather:'无风', speed:.55 },
-  { id:'03', title:'灯岬 · 阴天', ...capeCourse, weather:'阴天' },
-  { id:'04', title:'灯岬 · 暴雨', ...capeCourse, weather:'暴雨', area:.40 },
+  { id:'03', title:'灯岬 · 阴天', ...capeCourse, course:119, orbit:60, minFrameAspect:1.65, weather:'阴天' },
+  { id:'04', title:'灯岬 · 暴雨', ...capeCourse, orbit:37, minFrameAspect:1.65, weather:'暴雨', area:.40 },
   { id:'05', title:'灯岬 · 浓雾', ...capeCourse, weather:'浓雾', speed:1.1 },
   { id:'06', title:'月门岩 · 黄昏穿光', site:'arch', dx:99, dz:114, ship:'junk', weather:'晴朗', hour:17.96, course:127, orbit:32, distance:11, pitch:.05, frameX:.40, frameY:.21, minFrameAspect:16/9 },
-  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:132, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
+  { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:116, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
   { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:171, dz:-57, weather:'晨间薄雾', hour:6.41, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:116, view:2, orbit:-9, deckEye:[-.57,1.79,-3.45], minFrameAspect:1.52 },
   { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-1850, dz:-5350, ship:'junk', hour:16, course:14, orbit:-46, pitch:-.03, distance:13, frameX:-.38 },
   { id:'11', title:'渡星 · 横风分水', dx:2100, dz:-380, ship:'catamaran', weather:'晴朗', hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
-  { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:9.75, pitch:-.043, frameX:-.36, frameY:.30, minFrameAspect:1.30 },
+  { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:11.35, pitch:-.043, frameX:-.31, frameY:.255, minFrameAspect:1.30 },
   { id:'13', title:'月光 · 外海夜航', dx:-181, dz:-6306, weather:'晴朗', hour:3.8, course:130, orbit:0, view:1, vistaRange:69, frameX:.38 },
   { id:'14', title:'夜光 · 生物发光尾迹', dx:-200, dz:1400, weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
   { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.28, course:138, view:2, orbit:47, deckEye:[-1.02,1.70,-2.85], minFrameAspect:1.45 },
@@ -24414,7 +24427,7 @@ function common(P, eye=Cam.pos) {
   }
   setU(P, 'uAurora', Sky.aurora);
   setU(P, 'uCloudBase', Sky.cloudBase); setU(P, 'uCloudWind', [Math.sin(Waves.windAng)*W.wind/16,Math.cos(Waves.windAng)*W.wind/16]);
-  setU(P, 'uTime', S.t % 1000); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
+  setU(P, 'uTime', S.t); setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uSunDisk', Sky.sunDisk);
   setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uMoonDisk', Sky.moonDisk); setU(P, 'uZenith', Sky.zen); setU(P, 'uHorizon', Sky.hor); setU(P, 'uHorAnti', Sky.horAnti); setU(P, 'uGlowCol', Sky.glow);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uCirrus', W.cirrus); setU(P, 'uStars', Sky.stars); setU(P,'uStarFrame',Sky.starFrame); setU(P, 'uFogDen', W.fog); setU(P, 'uSkyFog', W.skyFog);
@@ -24536,7 +24549,7 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
-  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t % 1000);
+  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t);
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
 const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
@@ -24959,12 +24972,12 @@ const trialBuoys = {
     setU(P,'uApparent',Boat.tw);
     for (let i=0;i<2;i++) {
       const m=this.meshes[i];
-      setU(P,'uT',S.t%1000 + i*.37);
+      setU(P,'uT',S.t + i*.37);
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
       gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
     }
-    setU(P,'uT',S.t%1000); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
+    setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 
@@ -25226,7 +25239,7 @@ function render(omit) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
     const caster=PR.shadow; gl.useProgram(caster.p);
-    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t%1000);
+    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
     drawVessel(caster);
     gl.disable(gl.POLYGON_OFFSET_FILL);
   }
