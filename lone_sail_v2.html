@@ -11016,8 +11016,105 @@ function buildOcean() {
       idx.push(a0 + j, a0 + j1, a1 + j, a0 + j1, a1 + j1, a1 + j);
     }
   }
-  const m = makeVAO([{ loc: 0, size: 3, data: new Float32Array(pos) }], new Uint32Array(idx));
-  m.count = idx.length; return m;
+  const vertices=new Float32Array(pos);
+  const mesh=makeVAO([{loc:0,size:3,data:vertices}],new Uint32Array(idx));
+  mesh.count=idx.length;
+  const multi=gl.getExtension('WEBGL_multi_draw');
+  const patch=makeVAO([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
+  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,counts,offsets,patchCount=0;
+  mesh.draw=(cx,cz)=>{
+    const bx=Boat.x-cx,bz=Boat.z-cz,ship=Boat.ship;
+    // Leave a guard beyond the hull and recent tail so a turn or translation
+    // can reuse the same cutout for several metres.
+    if(Math.hypot(bx-x,bz-z)>3 || length!==ship.length || beam!==ship.beam ||
+       Math.abs(angWrap(Boat.heading-heading))*ship.length>1.5){
+      x=bx; z=bz; heading=Boat.heading; length=ship.length; beam=ship.beam;
+      const cut=oceanContactCells(vertices,radii,SEG,x,z,heading,length,beam);
+      patchCount=cut.indices.length;
+      if(patchCount){
+        gl.bindVertexArray(patch.vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER,patch.bufs[0]);
+        gl.bufferData(gl.ARRAY_BUFFER,cut.positions,gl.DYNAMIC_DRAW);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,cut.indices,gl.DYNAMIC_DRAW);
+        counts=cut.counts; offsets=cut.offsets;
+      }
+    }
+    gl.bindVertexArray(mesh.vao);
+    if(!patchCount){gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);return;}
+    if(multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES,counts,0,gl.UNSIGNED_INT,offsets,0,counts.length);
+    else for(let i=0;i<counts.length;i++)gl.drawElements(gl.TRIANGLES,counts[i],gl.UNSIGNED_INT,offsets[i]);
+    gl.bindVertexArray(patch.vao);
+    gl.drawElements(gl.TRIANGLES,patchCount,gl.UNSIGNED_INT,0);
+  };
+  return mesh;
+}
+
+// Replace just the coarse polar cells that cover the hull, bow and stern wake.
+// The outer edges keep their original endpoints and wavelength filter, so the
+// contact mesh and the camera-centred sea share one watertight surface.
+function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
+  const fore=.65*length,aft=2.8*length,side=beam*.7+7;
+  const d=Math.hypot(x,z),reach=aft+side,angle=TAU/sectors;
+  const alongX=Math.sin(yaw),alongZ=Math.cos(yaw),cells=new Set();
+  const offsets=[],counts=[];
+  let first=0,outerRadius=0;
+  const cell=(r,j)=>r*sectors+(j+sectors)%sectors;
+  const vertex=(r,j)=>3*(1+(r-1)*sectors+(j+sectors)%sectors);
+  const bearing=Math.round(Math.atan2(z,x)/angle);
+  const half=d<=reach ? sectors/2 : Math.min(sectors/2,Math.ceil(Math.asin(reach/d)/angle)+2);
+  for(let r=1;r<radii.length-1;r++){
+    const lo=radii[r],hi=radii[r+1],step=vertices[vertex(r+1,0)+2];
+    if(lo>d+reach+step)break;
+    if(hi<d-reach-step || step<=.401)continue;
+    for(let j=bearing-half;j<Math.min(bearing+half+1,bearing-half+sectors);j++){
+      const a=vertex(r,j),b=vertex(r+1,j+1);
+      const dx=(vertices[a]+vertices[b])*.5-x,dz=(vertices[a+1]+vertices[b+1])*.5-z;
+      const t=clamp(dx*alongX+dz*alongZ,-aft,fore);
+      if(Math.hypot(dx-t*alongX,dz-t*alongZ)>side+1.5*step)continue;
+      cells.add(cell(r,j)); outerRadius=hi;
+    }
+  }
+  // The shortest wave is already attenuated by the buoyancy filter. Half-metre
+  // triangles carry this spectrum through the contact zone without refining the horizon.
+  const pitch=.55, columns=clamp(Math.ceil(angle*outerRadius/pitch),1,32);
+  const rowCount=r=>clamp(Math.ceil((radii[r+1]-radii[r])/pitch),1,48);
+  const full=(r,j)=>Number(cells.has(cell(r,j)) && cells.has(cell(r,j-1)) && cells.has(cell(r-1,j)) && cells.has(cell(r-1,j-1)));
+  const ordered=Array.from(cells).sort((a,b)=>a-b);
+  let vertexCount=0,indexCount=0;
+  for(const id of ordered){
+    const rows=rowCount(Math.floor(id/sectors));
+    vertexCount+=(rows+1)*(columns+1); indexCount+=6*rows*columns;
+  }
+  const positions=new Float32Array(vertexCount*3),indices=new Uint32Array(indexCount);
+  let vpos=0,ipos=0;
+  for(const id of ordered){
+    const r=Math.floor(id/sectors),j=id%sectors;
+    const at=sectors*3+((r-1)*sectors+j)*6;
+    if(at>first){offsets.push(4*first);counts.push(at-first);}
+    first=at+6;
+    const a=vertex(r,j),b=vertex(r,j+1),c=vertex(r+1,j),e=vertex(r+1,j+1);
+    const rows=rowCount(r);
+    const inner=!cells.has(cell(r-1,j)),outer=!cells.has(cell(r+1,j));
+    const left=!cells.has(cell(r,j-1)),right=!cells.has(cell(r,j+1));
+    const f00=full(r,j),f10=full(r,j+1),f01=full(r+1,j),f11=full(r+1,j+1);
+    const start=vpos/3;
+    for(let k=0;k<=rows;k++)for(let h=0;h<=columns;h++){
+      let u=h/columns,v=k/rows;
+      if((inner && !k)||(outer && k===rows))u=Math.round(u);
+      if((left && !h)||(right && h===columns))v=Math.round(v);
+      const fade=lerp(lerp(f00,f10,u),lerp(f01,f11,u),v);
+      for(let n=0;n<2;n++)positions[vpos++]=lerp(lerp(vertices[a+n],vertices[b+n],u),lerp(vertices[c+n],vertices[e+n],u),v);
+      positions[vpos++]=lerp(lerp(vertices[a+2],vertices[c+2],v),.4,fade);
+      if(k<rows && h<columns){
+        const p=start+k*(columns+1)+h,q=p+columns+1;
+        indices[ipos++]=p; indices[ipos++]=p+1; indices[ipos++]=q;
+        indices[ipos++]=p+1; indices[ipos++]=q+1; indices[ipos++]=q;
+      }
+    }
+  }
+  const end=sectors*(3+6*(radii.length-2));
+  if(first<end){offsets.push(4*first);counts.push(end-first);}
+  return {positions,indices,counts:new Int32Array(counts),offsets:new Int32Array(offsets)};
 }
 
 /* ---------------- Boat geometry ---------------- */
@@ -31615,7 +31712,8 @@ function render(omit) {
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
-  setU(P, 'uVP', Cam.vp); setU(P, 'uCenter', [Math.round(Cam.pos[0] / 0.4) * 0.4, Math.round(Cam.pos[2] / 0.4) * 0.4]);
+  const oceanX=Math.round(Cam.pos[0]/.4)*.4,oceanZ=Math.round(Cam.pos[2]/.4)*.4;
+  setU(P, 'uVP', Cam.vp); setU(P,'uCenter',[oceanX,oceanZ]);
   Waves.bind(P);
   setU(P, 'uWaterCol', W.water); setU(P, 'uSSSCol', W.sss); setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
   setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));
@@ -31657,7 +31755,7 @@ function render(omit) {
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  gl.bindVertexArray(oceanMesh.vao); gl.drawElements(gl.TRIANGLES, oceanMesh.count, gl.UNSIGNED_INT, 0);
+  oceanMesh.draw(oceanX,oceanZ);
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);

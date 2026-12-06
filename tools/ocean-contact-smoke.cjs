@@ -1,0 +1,94 @@
+// Read the drawn water triangles back at fixed world coordinates while changing the mesh's camera origin.
+'use strict';
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+function measure() {
+  const W=64,span=26;
+  const probe=program(VS_OCEAN,PREC+'in vec3 vWorld; in float vH; out vec4 o; void main(){o=vec4(vH,vWorld.y-vH,0.,1.);}','contact probe');
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,W,W);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  const fbo=makeFBO(texture),pixels=new Float32Array(W*W*4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,W,W);
+  gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+  gl.useProgram(probe.p);
+  const {x,z,ship}=Boat,heading=Boat.heading,foreX=Math.sin(heading),foreZ=Math.cos(heading);
+  setU(probe,'uBoatPos',[x,Boat.y,z]);setU(probe,'uBoatInv',Boat.inv);
+  setU(probe,'uHullSize',[ship.beam/2.24,ship.depth,ship.length/7,ship.hullOffset]);
+  setU(probe,'uSternHead',[.8,.7]);
+  const far=122;
+  const centers=[[x,z],[x+36,z],[x+far,z],[x-far*.8,z+far*.6]];
+  const results=[];
+  for(const [wind,swell,chop] of [[6,1.3,.65],[17,5.5,.88]]){
+    Waves.setSea(wind,swell,chop,1);
+    for(const [cx,cz] of centers){
+      let errors=0,total=0,worst=0,stern=0;
+      for(let i=0;i<5;i++){
+        Waves.update(21.5+i*3.1);Waves.bind(probe);
+        // Shift the readback astern on alternate frames to sample both the hull and its wake.
+        const aft=i%2 ? ship.length*.9 : 0,tx=x-aft*foreX,tz=z-aft*foreZ;
+        const vp=[2/span,0,0,0, 0,0,0,0, 0,2/span,0,0, -2*tx/span,-2*tz/span,0,1];
+        setU(probe,'uVP',vp);setU(probe,'uCenter',[cx,cz]);
+        gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+        oceanMesh.draw(cx,cz);
+        gl.readPixels(0,0,W,W,gl.RGBA,gl.FLOAT,pixels);
+        for(let j=0;j<W;j++)for(let k=0;k<W;k++){
+          const n=4*(j*W+k),dx=(k+.5)/W*span-span/2,dz=(j+.5)/W*span-span/2;
+          if(!pixels[n+3])throw Error('Water contact mesh has a hole '+JSON.stringify({id:ship.id,cx,cz,wind,i,j,k,dx,dz,tx,tz,gl:gl.getError()}));
+          const wx=tx+dx,wz=tz+dz,across=(wx-x)*foreZ-(wz-z)*foreX;
+          if(Math.abs(across)>ship.beam*.5+1 || Math.abs(dx*foreX+dz*foreZ)>ship.length*.5)continue;
+          const error=Math.abs(pixels[n]-Waves.height(wx,wz));
+          errors+=error*error;worst=Math.max(worst,error);total++;
+          stern=Math.max(stern,Math.abs(pixels[n+1]));
+        }
+      }
+      results.push({range:Math.round(Math.hypot(cx-x,cz-z)),wind,rms:Math.sqrt(errors/total),worst,stern});
+    }
+  }
+  gl.deleteProgram(probe.p);gl.deleteFramebuffer(fbo);gl.deleteTexture(texture);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {results,gl:gl.getError()};
+}
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try{
+    for(const [id,width,height] of [['sloop',1024,640],['black-pearl',390,844]]){
+      const page=await browser.newPage({viewport:{width,height}});
+      if(id==='black-pearl')await page.addInitScript(()=>{
+        const get=WebGL2RenderingContext.prototype.getExtension;
+        WebGL2RenderingContext.prototype.getExtension=function(name){
+          return name==='WEBGL_multi_draw' ? null : get.call(this,name);
+        };
+      });
+      await page.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test');
+      await page.waitForFunction(()=>!!window.GAME);
+      await page.locator('#deck-tools-toggle').click();
+      await page.locator('#fleet-open').click();
+      await page.locator('[data-ship="'+id+'"]').click();
+      if(id==='black-pearl'){
+        const moved=await page.evaluate(()=>{
+          Waves.originX=DEPARTURE.x+Globe.width/2-514;
+          Boat.x=520;
+          const before=Waves.originX;
+          GAME.step(1/60);
+          for(let f=0;f<150;f++)RenderResolution.observe(.042);
+          GAME.render();
+          return [Waves.originX-before,RenderResolution.level];
+        });
+        assert.deepEqual(moved,[512,4]);
+      }else await page.evaluate(()=>GAME.render());
+      const {results,gl}=await page.evaluate(measure);
+      console.log(id,JSON.stringify(results));
+      assert.equal(gl,0);
+      for(const q of results){
+        assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
+        assert.ok(q.stern>.10,JSON.stringify(q));
+      }
+      await page.close();
+    }
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
