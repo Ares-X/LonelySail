@@ -16763,6 +16763,25 @@ const FogWater = (() => {
   }
   const junk=FLEET.find(item=>item.id==='junk');
   const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};
+  // A net mender sits on the forward hatch. Reuse the clothed sailor and
+  // bind the working hand to her wooden shuttle in deck coordinates.
+  let fisher;
+  function netMender(){
+    if(fisher) return fisher;
+    const b=new MeshBuilder(),grip=[.12,1.28,1.53],tip=[.13,1.32,1.67];
+    const sleeve=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
+    b.cyl([.10,1.22,1.33],tip,.017,.013,7,[.39,.25,.11],15,true);
+    // Mesh net laid across the foredeck, with corks tied to its top rope.
+    for(let i=0;i<=8;i++){
+      const u=i/8;
+      b.cyl([.22+.56*u,.83,1.73],[.49+.48*u,.82,2.25],.007,.007,4,[.17,.16,.09],0);
+      b.cyl([.22+.27*u,.83,1.73+.52*u],[.78+.19*u,.83,1.73+.52*u],.007,.007,4,[.17,.16,.09],0);
+      if(i%2===0)b.cyl([.21+.56*u,.866,1.73],[.25+.56*u,.866,1.73],.027,.024,6,[.40,.245,.11],15,true);
+    }
+    sleeve.pose(0,M4.ident());
+    fisher={body:b.build(),sleeve};
+    return fisher;
+  }
   function draw(P,vp,eye,ship,filtered){
     if(!ship) return;
     const x=Globe.dx(ship.x-Waves.originX),z=ship.z-Waves.originZ;
@@ -16777,6 +16796,11 @@ const FogWater = (() => {
       billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
       apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
     drawVessel(P,vesselMeshes(junk),state,filtered);
+    if(Math.hypot(x-eye[0],z-eye[2])<180){
+      const {body,sleeve}=netMender();setU(P,'uModel',state.model);
+      gl.bindVertexArray(body.vao);gl.drawArrays(gl.TRIANGLES,0,body.count);
+      gl.bindVertexArray(sleeve.vao);gl.drawElements(gl.TRIANGLES,sleeve.count,gl.UNSIGNED_SHORT,0);
+    }
   }
   function drawChart(c,X,Y,log){
     if(!log) return;
