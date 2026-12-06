@@ -26832,10 +26832,10 @@ const OffshoreMail = {
     const slow=Math.hypot(Boat.u,Boat.v)<=2, home=this.nearestPort(), homeRange=courseTo(home).range;
     const inSearch=courseTo(MailboatWater.site(t.route)).range<=450;
     const onDeck=underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
-    const canLand=t.stage!=='search' && homeRange<=home.radius &&
-      (t.stage!=='tow' || chartLeg(home.x,home.z,x,z).range<=home.radius+28);
+    const hullHomeRange=chartLeg(home.x,home.z,x,z).range, atPort=homeRange<=home.radius;
+    const canLand=t.stage!=='search' && atPort && (t.stage!=='tow' || hullHomeRange<=home.radius);
     return {range:leg.range,bearing:leg.bearing,side:across<0?'port':'starboard',alongside,slow,
-      homeRange,homeName:home.name,strain:this.strain,inSearch,
+      homeRange,hullHomeRange,atPort,homeName:home.name,strain:this.strain,inSearch,
       canSound:onDeck && t.stage==='search' && inSearch,canBoard:onDeck && t.stage==='search' && alongside && slow,
       canTow:onDeck && (t.stage==='aboard' || t.stage==='ride') && alongside && slow,canLand};
   },
