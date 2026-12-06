@@ -51,6 +51,8 @@
 
 点「启航」后就能听见帆声。按 **M** 可单独关闭音乐。雨天按 **C** 切到甲板，船板上的敲击会靠近；切到远景，可以听见海面上更细密的溅落声。[试听海雨、木甲板和换舷帆声](./output/船坞/海雨与风帆实机试听.m4a)。
 
+靠港时可以在航海手册里选「雷暴」试听。直接进入航线时，点「开启声音」即可。看见闪电后，近处会先炸响再滚过船侧，远处要等几秒才传来一串闷雷。航行时，浪声随波峰起落，靠岸还能听见碎浪退回海里的水声。[试听闪电与航行声景](./output/海上声景/闪电与航行试听.m4a)
+
 从船坞换船后，滚轮拉近镜头可以看到白鹭艉侧的编绳靠垫、丹霞舱棚的篾带，以及渡星的竹篮和卷席。夜鸦和黑珍珠号的舵轮前方有两根承轴立柱，舵索绕过绞筒，从甲板导孔穿下。[五船近景前后对照](./output/船坞/五船工艺前后对照.jpg) · [帆布受风近景](./output/船坞/五船帆布做工前后实机.jpg) · [五船实航总览](./output/船坞/五船普通实航总览.jpg)
 
 黑珍珠号的三桅十二帆、举鸟艏像和三灯艉楼都由代码生成。船形参考了电影制作团队的[拍摄模型](https://www.jduncandesign.com/work/project-two-8wzh7)、[帆装记录](https://www.courtneyjohnandersen.com/past-projects/black-pearl)和[第一部的艉楼模型](https://propstore.com/product/pirates-of-the-caribbean-the-curse-of-the-black-pearl/black-pearl-light-up-model-stern/)。
