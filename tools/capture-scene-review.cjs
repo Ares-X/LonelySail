@@ -224,6 +224,7 @@ async function checkControls(context, base, record) {
   }
   assert.notEqual(bugs[0],bugs[1]);
   assert.equal(await free.evaluate(()=>Boat.heading),beforeTack);
+  await free.locator('#chart-marginalia summary').click();
   await free.locator('#clear-target').click();
   assert.ok(await free.locator('#route').isHidden());
   record.push('将真风设在目标来向后，两种换舷选择分别更新图上线段和罗盘菱标。船首未被自动转向，撤标后航线提示消失。');
