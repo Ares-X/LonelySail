@@ -1,5 +1,6 @@
-// Sail one boat continuously from a fixed offshore start on each of five routes.
+// Sail a continuous approach to charted coasts or every generated island.
 // Usage: GAME_HTML=... PLAYWRIGHT_PATH=... node tools/island-coast-review.cjs OUT [route]
+// All generated islands: node tools/island-coast-review.cjs OUT --generated [cell-x,cell-z]
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -16,16 +17,54 @@ const routes = [
   {id:'verdant-grove', name:'浮翠林岛', start:[-252112,56712]},
   {id:'lighthouse', name:'鸬鹚灯岬', start:[-280468,55325]},
 ];
-const stops = [['far',3600], ['middle',780], ['near',78]];
+const generated = process.argv[3]==='--generated';
+const requestedId = generated ? process.argv[4] : process.argv[3];
+const stops = generated ? [['far',1510], ['middle',520], ['near',65]]
+                        : [['far',3600], ['middle',780], ['near',78]];
 const html = path.resolve(process.env.GAME_HTML || path.join(__dirname,'../lone_sail_v2.html'));
 const output = path.resolve(process.argv[2] || 'island-coast-review');
 const hashGame = () => createHash('sha256').update(fs.readFileSync(html)).digest('hex');
+
+// Pick an open-water beam reach for each island from the same wet/dry survey
+// the keel uses. Sample a 66 m corridor, including both sides of the boat.
+function planGeneratedApproaches() {
+  Islands.prepareChart();
+  const routes=[];
+  const types=['山岛','断崖台地','矮沙岛','岩峰岛'];
+  const windFrom=angWrap(Weather.windBearing(0)+Math.PI);
+  for(const island of Islands.allSites){
+    if(!/^-?\d+,-?\d+$/.test(island.id)) continue;
+    let start, bestAngle=Infinity;
+    for(let bearing=0;bearing<24;bearing++){
+      const angle=bearing*Math.PI/12, ux=Math.cos(angle), uz=Math.sin(angle);
+      const rim=island.R*islShapeJ(island,angle);
+      const x=island.x+(rim+1800)*ux, z=island.z+(rim+1800)*uz;
+      const heading=Math.atan2(Globe.dx(island.x-x),island.z-z);
+      const score=Math.abs(Math.abs(angWrap(heading-windFrom))-1.6);
+      if(score>=bestAngle) continue;
+      let clear=true;
+      for(let range=66;clear && range<=1800;range+=45){
+        const cx=island.x+(rim+range)*ux, cz=island.z+(rim+range)*uz;
+        for(const cross of [-33,0,33]){
+          if(Islands.chartDepth(cx-uz*cross,cz+ux*cross)>=-.8){clear=false;break;}
+        }
+      }
+      if(clear){start=[x,z]; bestAngle=score;}
+    }
+    if(!start) throw Error('No open-water approach for '+island.id);
+    const lon=-Globe.dx(island.x-DEPARTURE.x)*360/Globe.width, lat=Globe.latitude(island.z)*90;
+    const position=Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E');
+    routes.push({id:island.id,grid:island.id.split(',').map(Number),start,name:types[island.type]+' · '+position});
+  }
+  return routes;
+}
 
 // Installed only in this review page. After the initial placement, only physical
 // helm inputs advance the voyage. Render periodically to exercise moving LODs.
 function setUp(route) {
   let island;
-  if (route.id==='ordinary') island=Islands.gen(-87,18);
+  if (route.grid) island=Islands.gen(...route.grid);
+  else if (route.id==='ordinary') island=Islands.gen(-87,18);
   else if (route.id==='lighthouse') island=Islands.landmarks.find(i=>i.kind==='lighthouse');
   else island=Islands.worldLand.find(i=>i.landGroup===route.id && i.labelLand);
   if (!island) throw Error('Unknown review coast '+route.id);
@@ -84,7 +123,8 @@ function setUp(route) {
     // The normal orbit camera looks past the sail. Only the player's camera
     // changes here. Wait for any asynchronous height tiles in the new view.
     Cam.mode=0; Cam.dist=14; Cam.pitch=.16; Cam.frameX=0; Cam.frameY=0;
-    Cam.yawOff=angWrap(headingToLand()-Boat.heading)+.30; Cam.idle=0; Cam.first=true; Cam.update(0);
+    const framing=route.grid ? .095-(Boat.ship.followQuarter||0) : .30;
+    Cam.yawOff=angWrap(headingToLand()-Boat.heading)+framing; Cam.idle=0; Cam.first=true; Cam.update(0);
     const end=performance.now()+35000;
     let settled=false;
     while(performance.now()<end){
@@ -108,17 +148,27 @@ function setUp(route) {
 
 async function main() {
   fs.mkdirSync(output,{recursive:true});
-  const selection=process.argv[3] ? routes.filter(r=>r.id===process.argv[3]) : routes;
-  if(!selection.length) throw Error('Unknown island approach '+process.argv[3]);
+  const url=pathToFileURL(html); url.searchParams.set('test',''); url.searchParams.set('scene','01');
   const sourceSha256=hashGame(), index=[];
-  const browser=await chromium.launch({channel:'chrome',args:['--use-angle=metal']});
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
+    let candidates=routes;
+    if(generated){
+      const chart=await browser.newPage();
+      try{
+        await chart.goto(url.href);
+        candidates=await chart.evaluate(planGeneratedApproaches);
+      }finally{await chart.close();}
+    }
+    const selection=requestedId ? candidates.filter(r=>r.id===requestedId) : candidates;
+    if(!selection.length) throw Error('No matching island approach: '+(requestedId||'all'));
+    const viewport=generated ? {width:1200,height:675} : {width:1440,height:810};
     for(const route of selection){
-      const page=await browser.newPage({viewport:{width:1440,height:810},deviceScaleFactor:1});
+      const page=await browser.newPage({viewport,deviceScaleFactor:1});
       const errors=[]; page.on('pageerror',error=>errors.push(error.message));
       try{
         await page.addInitScript(()=>{let seed=9848;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);});
-        const url=pathToFileURL(html); url.searchParams.set('test',''); url.searchParams.set('scene','01');
         await page.goto(url.href);const setup=await page.evaluate(setUp,route);
         const stages=[];
         for(const [name,limit] of stops){
@@ -131,7 +181,7 @@ async function main() {
         assert.equal(hashGame(),sourceSha256,'Game changed during capture');
         const track=await page.evaluate(()=>window.islandCoastReview.track);
         fs.writeFileSync(path.join(output,route.id+'.json'),JSON.stringify({sourceSha256,setup,stages,track},null,2)+'\n');
-        index.push({id:route.id,name:route.name,group:'海岛与列岛',travel:Math.round(stages.at(-1).travel),
+        index.push({id:route.id,name:route.name,group:generated?'程序海岛':'海岛与列岛',travel:Math.round(stages.at(-1).travel),
           frames:stages.map(({file,range})=>({file,range:Math.round(range)})),
           distanceNote:'自船位向目标岛心量至首处高于平均海平面 0.16 米的地形；距离与累计对地航程均为米。'});
         fs.writeFileSync(path.join(output,'routes.json'),JSON.stringify(index,null,2)+'\n');

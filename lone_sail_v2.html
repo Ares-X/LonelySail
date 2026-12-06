@@ -8097,6 +8097,27 @@ void main(){
     float moss=smoothstep(.18,.46,grain)*smoothstep(.39,.74,N.y)*smoothstep(.36,.67,n3);
     rock=mix(rock,vec3(.13,.129,.071)*(.58+.67*n1),.46*moss);
     float relief=.19*planes.y+.25*luma-.08*joint;
+    if(uReliefSurvey.x>0. && dist<1500.){
+      // Salt-scoured rock beds have isolated fractures. Most of a platform
+      // holds intact stone and shingle. The broken ends of columns
+      // are most prominent on steep headwalls.
+      float close=1.-smoothstep(750.,1500.,dist);
+      vec2 bed=vec2(crown.x*.027+.011*vH,crown.y*.021-.015*vH);
+      float pocket=fbm3(bed+uIslS.xy);
+      float talus=smoothstep(.43,.73,pocket+.17*(grain-.5))*smoothstep(.46,.9,N.y);
+      float fracture=smoothstep(.58,.78,pocket+.17*(n1-.5))*(.17+.66*(1.-weight.y));
+      vec2 rockBed=vec2(crown.x*.39+vH*.12,crown.y*.18+vH*.48);
+      float flakes=fbm3(rockBed+vec2(2.8*pocket,1.9*grain));
+      float chips=vnoise(crown*1.37+vec2(.28*vH,2.7*flakes));
+      float traces=fbm3(vec2(rockBed.x*.35,rockBed.y*1.85)+3.2*flakes);
+      float seams=smoothstep(.51,.74,traces)*smoothstep(.33,.65,pocket);
+      float lithology=clamp(.47+.65*(pocket-.5)+.57*(luma-.48)+.80*(flakes-.48)+.32*(chips-.5),0.,1.);
+      vec3 stone=mix(vec3(.023,.035,.042),vec3(.177,.171,.147),lithology);
+      stone=mix(stone,vec3(.115,.122,.103)*(.52+.66*flakes+.28*chips),talus*.45);
+      stone*=1.-.24*joint*fracture-.32*seams;
+      rock=mix(rock,stone,close);
+      relief=mix(relief,.16*luma+.20*flakes+.085*chips-.11*seams+fracture*(.13*planes.y-.08*joint),close);
+    }
     vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),tz=cross(N,dx);
     float det=dot(dx,tx);
     vec3 gradient=sign(det)*(dFdx(relief)*tx+dFdy(relief)*tz)/max(.001,abs(det));
@@ -13469,10 +13490,68 @@ function addHillsideWoods(B,I,sector,count){
   }
 }
 
+// On the copper coast a resistant bed dips back through the beach. Its
+// wave-cut face breaks across the strike; the long opposite wing peters out.
+function addCopperShelf(B,I,seed,x,z,along,length,depth,relief,hue){
+  const dx=Math.cos(along),dz=Math.sin(along),r=mulberry32(seed*2879+219);
+  const hand=r()<.5?-1:1,cut=.29+.33*r(),rise=relief*(.51+.17*r());
+  const dip=(r()-.52)*.24,step=.17+.19*r(),rock=mix3(hue,[.155,.140,.112],.64);
+  // The short vertical steps belong to the same projecting ledge. The
+  // lowest row and the back of the gently tilted cap end below the terrain.
+  const section=[[-1.03,-.52,.52],[-.86,.05,.64],[-.83,.25,.72],[-.79,.31,1.16],
+    [-.58,.34,.97],[-.55,.37,.50],[-.54,.61,.65],[-.49,.66,1.15],
+    [-.39,.66,.82],[-.40,.85,.74],[-.34,.96,1.20],[-.04,.92,1.04],
+    [.28,.53,.84],[.67,-.18,.64],[.94,-.62,.59]];
+  const faces=[],tones=[],stations=Array.from({length:29},(_,i)=>i/14-1);
+  stations.push(cut-.018,cut+.018);stations.sort((a,b)=>a-b);
+  for(const u of stations){
+    const long=length*.75*u*hand,t=(u+1)*14;
+    const fracture=vnJ(t*.25,2,seed),seam=vnJ(t*.67,5,seed);
+    const split=smooth(cut-.019,cut+.020,u);
+    const wing=smooth(-1,-.48,u)*(1.-smooth(.72,1.,u));
+    const joint=vnJ(t*.29,9,seed),notch=smooth(-.45,-.34,u)*(1.-smooth(-.24,-.06,u));
+    const front=depth*(.17*Math.sin(3.7*u+seed)+.30*(fracture-.5)+step*split+.25*notch);
+    const tx=x+long*dx-front*dz,tz=z+long*dz+front*dx;
+    const datum=islHeightJ(I,tx,tz);
+    const crest=rise*wing*(.86+.15*u+.18*fracture-.76*split-.14*notch);
+    const row=[],colors=[],lens=smooth(.28,.71,joint+.18*Math.sin(3.7*u+seed));
+    for(const [v,h,tone] of section){
+      const side=depth*(v*(.69+.25*wing)-.20+.09*(joint-.5)*h);
+      const px=tx-side*dz,pz=tz+side*dx,ground=islHeightJ(I,px,pz);
+      if(ground<.15)return;
+      const buried=ground-.36-.09*depth;
+      // The thinner wave-cut bench pinches out along strike. Where it has
+      // crumbled, both ledges run together into one rubble-covered ramp.
+      const face=smooth(-.99,-.34,v),intact=.15+.85*lens;
+      const sectionHeight=v<-.34?lerp(.96*face,h,intact):h;
+      const bed=datum+crest*(sectionHeight+dip*u)-.12*rise+.11*rise*(seam-.5);
+      const edge=wing*smooth(-1.03,-.84,v)*(1.-smooth(.28,.93,v));
+      const height=lerp(buried,Math.min(bed,ground+.95*crest+.1),edge);
+      row.push([px,height,pz]);
+      const streak=smooth(.48,.84,seam+.16*joint)*(1.-smooth(-.40,-.20,v));
+      const heath=.58*smooth(.06,.78,v)*smooth(.23,.77,joint);
+      const lip=v<-.34?lerp(.79+.15*face,tone,intact):tone;
+      colors.push(mix3(scale3(rock,lip*(.79+.26*joint-.36*streak)),[.076,.079,.051],heath));
+    }
+    faces.push(row);tones.push(colors);
+  }
+  B.grid(faces,tones,coastMaterial.talus,hand>0);
+  // Fallen splinters settle against the foot of the cut; their weathered
+  // faces and irregular sizes lead from the bed into the shingle.
+  for(let i=0;i<4+Math.floor(depth*.42);i++){
+    const u=cut+(r()-.52)*.58,long=length*.75*u*hand,side=-depth*(.61+.48*r());
+    const px=x+long*dx-side*dz,pz=z+long*dz+side*dx,y=islHeightJ(I,px,pz);
+    if(y<.32)continue;
+    const w=(.45+.18*depth)*(.34+.83*r());
+    addShoreBoulder(B,I,r,px,y,pz,w,w*(.41+.29*r()),w*(.25+.22*r()),rock,along+.59*(r()-.5),true);
+  }
+}
+
 // An exposed bed runs out into the foreshore. Its top dips back into
 // the hill; a resistant lip shelters the darker, broken face underneath.
 function addCoastalBed(B,I,r,x,z,along,length,depth,relief,color){
   const cx=Math.cos(along),cz=Math.sin(along),seed=Math.floor(r()*1703);
+  if(I.landGroup==='west-fells')return addCopperShelf(B,I,seed,x,z,along,length,depth,relief,color);
   const faces=[],tones=[],profile=[-1,-.81,-.51,-.29,.10,.54,1];
   for(let i=0;i<=10;i++){
     const u=i/5-1,long=u*length*.5, row=[],colors=[];
