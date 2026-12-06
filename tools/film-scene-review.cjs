@@ -226,6 +226,10 @@ function pageHTML(rows, game, working, extras) {
   h2{margin:1.7em 0 .45em}h3{margin:0 0 3px;font-size:19px}
   p{line-height:1.65}a{color:#265f65}
   nav{display:flex;flex-wrap:wrap;gap:10px 22px;margin:22px 0}
+  .screening{border-block:1px solid #bdc6bf;padding:12px 0}
+  .screening summary{cursor:pointer;color:#265f65}
+  .screening video{display:block;width:min(100%,900px);margin:12px 0;background:#142326}
+  .screening a{display:inline-block;margin:8px 20px 0 0}
   article{border-top:1px solid #bdc6bf;padding:16px 0 8px}
   header{display:flex;justify-content:space-between;align-items:center;gap:12px}
   .sail{font-size:14px;white-space:nowrap}
@@ -241,6 +245,12 @@ function pageHTML(rows, game, working, extras) {
 </style></head><body>
   <h1>逐景实航</h1>
   <p>${rows.length - actions} 个直接入口与 ${actions} 项船上操作，分别截取起始、4 秒和 9 秒的完整画面。每组三帧来自同一次连续航行。港口首帧停泊，随后点「启航」。</p>
+  <div class="screening">
+    <details><summary>播放实航短片 · 四个场景的连续实机画面</summary>
+      <video controls playsinline preload="none" aria-label="四个场景的连续实航录像"><source src="逐景实航.mp4" type="video/mp4"></video>
+    </details>
+    <a href="逐景实航.mp4">单独打开短片</a><a href="前后对照.jpg">查看调整前后对照图</a>
+  </div>
   <nav aria-label="分组">${nav}</nav>
   ${gallery}${workingNotes}
   <footer><p>游戏 ${esc(game.commit?.slice(0, 12) || game.sha256.slice(0, 12))} · Chrome / WebGL 2 · 实机画布 1440 × 810，网页图 704 × 396。<a href="shots.json">查看航迹与采样记录</a></p></footer>
