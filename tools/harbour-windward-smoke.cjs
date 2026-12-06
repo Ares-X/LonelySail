@@ -52,8 +52,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
     assert.ok(result.canLand && result.berth==='cape' && !result.grounded && result.travelled<6500,JSON.stringify(result));
     // Load a measured nearshore fix and an overdue lookout report. The player
     // can keep the quay selected or steer to the other turning water.
-    await page.evaluate(()=>{PassagePilot.stop(); returnToVoyage(window.inboundFix);});
-    await page.locator('[data-mail-action=map]').click(); await page.locator('#passage-start').click();
+    await page.evaluate(()=>{
+      PassagePilot.stop(); returnToVoyage(window.inboundFix);
+      UI.locateOnChart(HARBOURS.find(port=>port.id==='cape'));
+    });
+    await page.locator('#passage-start').click();
     await page.evaluate(()=>{
       PassagePilot.approachWatch={range:courseTo(Chart.target).range,distance:S.dist-2401};
       for (let i=0;i<12 && PassagePilot.target;i++) GAME.step(.15,0);
