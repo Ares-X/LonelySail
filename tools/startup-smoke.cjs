@@ -47,7 +47,21 @@ async function check(browser,mode) {
         await page.waitForFunction(()=>bootProbe.polls>0);
         await page.locator('#launch').click();
         assert.deepEqual(await page.evaluate(()=>[!!window.GAME,underway]),[false,true]);
-        await page.evaluate(()=>{bootProbe.release=true;});
+        await page.keyboard.press('h');
+        const stopped=await page.evaluate(()=>{
+          const draw=render;
+          bootProbe.frames=0;
+          render=(...args)=>{draw(...args); bootProbe.frames++;};
+          bootProbe.release=true;
+          return S.simT;
+        });
+        await page.waitForFunction(()=>bootProbe.frames===1);
+        assert.ok(await page.locator('#help').isVisible());
+        await page.setViewportSize({width:720,height:480});
+        await page.waitForFunction(()=>canvas.width===720 && canvas.height===480);
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert.deepEqual(await page.evaluate(()=>[S.simT,bootProbe.frames]),[stopped,2]);
+        await page.keyboard.press('Escape');
       }
     }
     await page.waitForFunction(()=>!!window.GAME);

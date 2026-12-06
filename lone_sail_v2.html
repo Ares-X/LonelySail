@@ -717,10 +717,11 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #actions .icon,#deck-tools .icon{color:#d5e1dc;width:19px;height:19px}
 #actions .shortcut{color:#b7c8c9;font-size:9px}
 #actions .hud-button:is(:hover,:focus-visible),#deck-tools .hud-button:is(:hover,:focus-visible){background:#344c5a;color:white}
-#actions .hud-button[aria-pressed=true],#hud:has(#deck-tools:popover-open) #deck-tools-toggle{background:#365361;color:#fff4db}
+#actions .hud-button[aria-pressed=true],#deck-tools-toggle[aria-expanded=true]{background:#365361;color:#fff4db}
 #actions .hud-button[aria-pressed=true] .icon,#actions .hud-button[aria-pressed=true] .shortcut{color:#fff4db}
-#deck-tools{position:fixed;inset:max(75px,calc(env(safe-area-inset-top) + 57px)) max(var(--deck-edge),env(safe-area-inset-right)) auto auto;width:204px;max-height:calc(100dvh - 84px);overflow:auto;margin:0;padding:6px;color:var(--deck-light);background:#112b39;border:1px solid var(--deck-outline);border-radius:9px;box-shadow:0 12px 32px #06192470;pointer-events:auto}
+#deck-tools{display:none;position:fixed;inset:max(75px,calc(env(safe-area-inset-top) + 57px)) max(var(--deck-edge),env(safe-area-inset-right)) auto auto;width:204px;max-height:calc(100dvh - 84px);overflow:auto;margin:0;padding:6px;color:var(--deck-light);background:#112b39;border:1px solid var(--deck-outline);border-radius:9px;box-shadow:0 12px 32px #06192470;pointer-events:auto}
 #deck-tools:popover-open{display:grid}
+#deck-tools.menu-open{display:grid;z-index:4}
 #deck-tools .hud-button{justify-content:flex-start;gap:13px;min-height:45px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;box-shadow:none;font:500 14px var(--sans)}
 #deck-tools .shortcut{display:inline-block;margin-left:auto;color:var(--deck-muted);border:0;font:11px var(--mono)}
 #deck-tools .hud-button[hidden]{display:none}
@@ -1394,9 +1395,6 @@ const M4 = {
 /* ---------------- GL helpers ---------------- */
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
-function closeDeckTools() {
-  try { byId('deck-tools')?.hidePopover?.(); } catch {}
-}
 function showError(message, stack) {
   const box = document.getElementById('err');
   box.replaceChildren(message);
@@ -21758,7 +21756,7 @@ new ResizeObserver(([entry]) => {
 function resize() {
   const dpr = RenderResolution.density();
   const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
-  if (w === RT.w && h === RT.h) return;
+  if (w === RT.w && h === RT.h) return false;
   RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
   const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
   const colorSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
@@ -21812,6 +21810,7 @@ function resize() {
   RT.bl = []; let bw = w >> 1, bh = h >> 1;
   for (let i = 0; i < 6; i++) { const t = makeTex(Math.max(bw, 2), Math.max(bh, 2), true); RT.bl.push({ t, f: makeFBO(t,'辉光 ' + i + ' ' + COLOR_FORMAT_NAME), w: Math.max(bw, 2), h: Math.max(bh, 2) }); bw >>= 1; bh >>= 1; }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return true;
 }
 
 /* ---------- small systems ---------- */
@@ -22106,6 +22105,18 @@ function setReadout(el, text) {
 }
 function setReadoutAttribute(el, name, value) {
   if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+function deckToolsOpen() {
+  const menu=byId('deck-tools');
+  return menu.hasAttribute('popover') ? menu.matches(':popover-open') : menu.classList.contains('menu-open');
+}
+function closeDeckTools() {
+  const menu=byId('deck-tools');
+  if (menu.hasAttribute('popover')) menu.hidePopover?.();
+  else {
+    menu.classList.remove('menu-open');
+    byId('deck-tools-toggle').setAttribute('aria-expanded','false');
+  }
 }
 function confirmAction(title,message,accept) {
   const dialog=byId('decision');
@@ -23641,6 +23652,9 @@ addEventListener('keydown', e => {
   // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
   const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
     e.code.startsWith('Digit') ? e.code.slice(5) : e.code.startsWith('Numpad') && /^\d$/.test(e.key) ? e.key : e.code;
+  if (k==='Escape' && deckToolsOpen()) {
+    e.preventDefault(); closeDeckTools(); byId('deck-tools-toggle').focus(); return;
+  }
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
@@ -24055,8 +24069,23 @@ const UI = {
         if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) panel.close();
       });
     }
-    const deckTools = byId('deck-tools');
-    deckTools.addEventListener('toggle',()=>byId('deck-tools-toggle').setAttribute('aria-expanded',String(deckTools.matches(':popover-open'))));
+    const deckTools=byId('deck-tools'), deckToggle=byId('deck-tools-toggle');
+    if (typeof deckTools.showPopover==='function' && typeof deckTools.hidePopover==='function') {
+      deckTools.addEventListener('toggle',()=>deckToggle.setAttribute('aria-expanded',String(deckToolsOpen())));
+    } else {
+      deckTools.removeAttribute('popover');
+      deckToggle.removeAttribute('popovertarget');
+      deckToggle.onclick=()=>{
+        const open=deckTools.classList.toggle('menu-open');
+        deckToggle.setAttribute('aria-expanded',String(open));
+        if (open) deckTools.querySelector('button:not([hidden])').focus();
+      };
+      const dismiss=e=>{
+        if (deckTools.classList.contains('menu-open') && !deckTools.contains(e.target) && !deckToggle.contains(e.target)) closeDeckTools();
+      };
+      document.addEventListener('pointerdown',dismiss);
+      document.addEventListener('focusin',dismiss);
+    }
     deckTools.addEventListener('keydown', e => {
       if (!['ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
@@ -33109,7 +33138,7 @@ if (voyage) {
   }
 }
 WMap.build();
-let last = null, running = true, faultStreak = 0;
+let last = null, running = true, faultStreak = 0, scenePresented = false;
 function advanceFrame(dt) {
   if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
     // Fast cruising advances the sea and hull together. The player works
@@ -33148,11 +33177,11 @@ function frame(now) {
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         RenderResolution.observe(elapsed);
+      }
+      // A panel can open while the shaders are still linking. Paint its backdrop once.
+      if (!paused || !scenePresented || resize() || faultStreak) {
         render();
-      } else {
-        const dpr = RenderResolution.density();
-        const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
-        if (w !== RT.w || h !== RT.h) render();
+        scenePresented=true;
       }
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
