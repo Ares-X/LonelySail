@@ -73,7 +73,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   --chart-ink:#243b43;--faded:#57656a;--rule:#b8b29e;--red-ink:#86492d;--sea-ink:#295963;
   --quill:"Kaiti SC","STKaiti","KaiTi","BiauKai","Songti SC",Georgia,serif;
   width:min(1190px,calc(100vw - 34px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);
-  overflow:hidden;color:var(--chart-ink);background:#eeeadf;border:1px solid #657073;border-radius:10px;
+  overflow:hidden;color:var(--chart-ink);background:transparent;border:1px solid #657073;border-radius:10px;
 }
 .chart-leaf,.chart-imprint{position:relative}
 #chart .panel-head{gap:17px;padding:12px 18px;background:#142d39;border:0;color:#fff3d9}
@@ -87,7 +87,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #chart .panel-close,.chart-control{min-width:40px;min-height:40px;border-radius:5px;padding:0 6px}
 #chart .panel-close{color:#f4e9d3;border:1px solid #9ca8a766;font:25px/1 var(--sans)}
 .chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,25vw,300px);height:clamp(265px,67dvh,620px)}
-#plot-wrap{position:relative;min-width:0;min-height:0;isolation:isolate;overflow:hidden;background:#eadfc7}
+#plot-wrap{position:relative;min-width:0;min-height:0;overflow:hidden}
+.chart-sheet{position:absolute;inset:0;isolation:isolate;background:#eadfc7;mask:url(#chart-cutout)}
 .chart-stock{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;opacity:.45}
 #chart-plot{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #chart-plot:active{cursor:grabbing}
@@ -176,7 +177,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .place{padding:4px 6px;gap:6px}.place-name{font-size:14px}.place-range{font-size:10px}.place .icon{width:19px;height:19px}
   #chart-detail{padding:6px 0 0;margin-top:4px;font-size:12px}#chart-detail h3{font-size:17px}
   #chart-marginalia[open]{max-height:100px}
-  .chart-tools{bottom:7px;right:7px}
+  .chart-tools{top:7px;bottom:auto;right:7px}
   #chart-foot{font-size:10px;padding:4px 8px;gap:4px;flex-wrap:wrap}.chart-key{gap:6px}
   #chart-log{margin-left:auto}
 }
@@ -1095,6 +1096,7 @@ SOFTWARE. -->
 <svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
   <defs>
     <image id="chart-hide" width="1" height="1" preserveAspectRatio="none"/>
+    <mask id="chart-cutout" maskUnits="objectBoundingBox" maskContentUnits="objectBoundingBox" x="0" y="0" width="1" height="1" style="mask-type:alpha"><use href="#chart-hide"/></mask>
   </defs>
 </svg>
 <dialog id="chart" aria-labelledby="chart-title">
@@ -1108,7 +1110,7 @@ SOFTWARE. -->
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
     <button class="panel-close" aria-label="关闭海图">×</button>
   </header>
-  <div class="chart-body"><div id="plot-wrap"><svg class="chart-stock" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><use id="chart-face" class="chart-orientation" href="#chart-hide"/></svg><canvas id="chart-plot" aria-label="海图上北朝上。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas>
+  <div class="chart-body"><div id="plot-wrap"><div class="chart-sheet"><svg class="chart-stock" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><use id="chart-face" class="chart-orientation" href="#chart-hide"/></svg><canvas id="chart-plot" aria-label="海图上北朝上。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas></div>
     <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
