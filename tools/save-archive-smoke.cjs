@@ -21,6 +21,9 @@ async function unavailableDatabase(browser) {
   await page.goto(game);
   await page.evaluate(()=>SaveArchive.exportFile());
   assert.match(await page.locator('#save-status').textContent(),/导出失败.*access denied/);
+  await assert.rejects(page.evaluate(()=>SaveArchive.apply({
+    format:SaveArchive.format,version:1,account:{coins:50},storage:{}
+  },false)),/access denied/);
   assert.equal(downloaded,false);
   await context.close();
 }
@@ -112,6 +115,37 @@ async function restoredTabs(context,page) {
   assert.deepEqual(after.slice(1),[after[2],after[2],604,1,null]);
 }
 
+async function repairDamagedAccount(browser) {
+  const context=await browser.newContext(), page=await voyage(context);
+  const backup=await page.evaluate(async()=>{
+    await Ledger.change(d=>{d.coins=513;});
+    const archive=await SaveArchive.snapshot();
+    await new Promise((resolve,reject)=>{
+      const tx=Ledger.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
+      store.put({coins:-1,original:'preserve'},'captain');
+      store.put('original photograph with unknown owner','photo:orphan');
+      tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
+    });
+    return archive;
+  });
+  await page.reload(); await page.waitForFunction(()=>Ledger.damagedAccount);
+  await assert.rejects(page.evaluate(b=>SaveArchive.apply({version:1,format:b.format,account:{coins:45}},false),backup),/完整备份/);
+  await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  await page.locator('#decision-accept').click();
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded && Ledger.state.coins===513);
+  assert.match(await page.locator('#save-status').textContent(),/存档已恢复/);
+  const recovered=await page.evaluate(async()=>{
+    const get=key=>new Promise((resolve,reject)=>{
+      const req=Ledger.db.transaction('accounts').objectStore('accounts').get(key);
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+    await Ledger.change(d=>{d.coins++;});
+    return [Ledger.state.coins,await get('recovery:'+Ledger.state.archiveId+':captain'),await get('photo:orphan')];
+  });
+  assert.deepEqual(recovered,[514,{coins:-1,original:'preserve'},'original photograph with unknown owner']);
+  await context.close();
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -119,6 +153,7 @@ async function restoredTabs(context,page) {
     await unavailableDatabase(browser);
     const context=await browser.newContext(), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
-    console.log('Verified database denial, legacy settings, rollback after storage failures, fish receipts and active voyages across restored tabs.');
+    await context.close(); await repairDamagedAccount(browser);
+    console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts and active voyages across restored tabs.');
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

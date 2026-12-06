@@ -24234,6 +24234,13 @@ const UI = {
       e.target.value = '';
       if (file) await SaveArchive.importFile(file);
     };
+    try {
+      const notice=sessionStorage.getItem('lone-sail.import-result');
+      if (notice) {
+        sessionStorage.removeItem('lone-sail.import-result');
+        byId('save-status').textContent=notice; this.toast(notice);
+      }
+    } catch {}
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
     const course = byId('scene-course'), depart = byId('scene-sail');
@@ -30778,7 +30785,7 @@ const Ledger = {
     document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
   },
   sync() {
-    if (this.loaded) this.reload().catch(err=>UI.toast('账本没读出来 · '+err.message));
+    if (this.loaded || this.damagedAccount) this.reload().catch(err=>UI.toast('账本没读出来 · '+err.message));
   },
   publish(state) {
     if (this.loaded && state.archiveId===this.state.archiveId && state.revision<=this.state.revision) return;
@@ -30797,10 +30804,15 @@ const Ledger = {
       const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
       // A record readAccount rejects ends the promise here; an exception in this
       // callback would settle nothing and leave every "await Ledger.ready" hanging.
-      req.onsuccess=()=>{ try {
-        const saved=this.readAccount(req.result);
-        this.checkArchive(saved); this.publish(saved); resolve();
-      } catch (err) { reject(err); } };
+      req.onsuccess=()=>{
+        let saved;
+        try {saved=this.readAccount(req.result);} catch (err) {this.damagedAccount=true;reject(err);return;}
+        try {
+          if (this.damagedAccount) {this.restarting=true;location.reload();}
+          else {this.checkArchive(saved); this.publish(saved);}
+          resolve();
+        } catch (err) { reject(err); }
+      };
       req.onerror=()=>reject(req.error);
     });
   },
@@ -30808,15 +30820,23 @@ const Ledger = {
     await this.ready;
     return this.write(edit,beforePublish);
   },
-  write(edit,beforePublish) {
+  write(edit,beforePublish,repair) {
     return new Promise((resolve,reject)=>{
       const tx=this.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
       const req=store.get('captain');
       let draft, result, cause;
       req.onsuccess=()=>{
         try {
-          draft=this.readAccount(req.result);
-          this.checkArchive(draft);
+          if (this.restarting) throw Error('存档已恢复，正在刷新。');
+          const raw=req.result;
+          let replacingDamage=false;
+          try {draft=this.readAccount(repair?structuredClone(raw):raw);}
+          catch (err) {
+            this.damagedAccount=true;
+            if (!repair) throw err;
+            repair(raw,store); draft=this.fresh(); replacingDamage=true;
+          }
+          if (!replacingDamage) this.checkArchive(draft);
           result=edit(draft,store);
           if (!Number.isSafeInteger(draft.coins) || draft.coins<0) throw Error('银币余额无效');
           if (draft.revision>=Number.MAX_SAFE_INTEGER) throw Error('账本修订号已满，请导出并恢复备份。');
@@ -30921,21 +30941,40 @@ const SaveArchive = {
   async apply(data,reload=true) {
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
-    await Ledger.ready;
-    await FishMarket.restore();
+    try {await Ledger.ready; await FishMarket.restore();}
+    catch (err) {if (!Ledger.damagedAccount || !Ledger.db) throw err;}
+    const archiveId=crypto.getRandomValues(new Uint32Array(4)).join('-');
+    let damagedSlips;
+    const repair=(raw,store)=>{
+      if (!parsed.albumComplete || !parsed.storage) throw Error('本机账本已损坏，请选择包含相册与设置的完整备份。');
+      const prefix='recovery:'+archiveId+':';
+      store.put(raw,prefix+'captain');
+      // Keep unreadable records and any originals the restored album would
+      // overwrite. Photo rows unknown to the damaged account remain in place.
+      for (const photo of parsed.account.journal.photos) {
+        const key='photo:'+photo.id, req=store.get(key);
+        req.onsuccess=()=>{if (req.result!==undefined) store.put(req.result,prefix+key);};
+      }
+      damagedSlips=Object.keys(localStorage).filter(key=>key.startsWith(FishMarket.receiptPrefix));
+      for (const key of damagedSlips) store.put(localStorage.getItem(key),prefix+key);
+    };
     try {
-      await Ledger.change((draft,store)=>{
+      await Ledger.write((draft,store)=>{
         const next=parsed.account;
-        next.fishMarket.receipts=this.settledSlips(draft.fishMarket);
-        next.archiveId=crypto.getRandomValues(new Uint32Array(4)).join('-');
+        next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
+        next.archiveId=archiveId;
         for (const voyage of [next.freight.cargo,next.offshoreMail.active,next.fogVoyage?.active,next.mailRelay?.active]) {
           if (voyage?.owner) voyage.owner=next.archiveId;
         }
         Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
+        const revision=draft.revision<Number.MAX_SAFE_INTEGER-1?draft.revision:0;
         for (const key of Object.keys(draft)) delete draft[key];
-        Object.assign(draft,next,{revision:0});
+        Object.assign(draft,next,{revision});
         if (parsed.storage) this.replaceSettings(parsed.storage,undo);
-      },()=>{if (reload) Ledger.restarting=true;});
+      },()=>{
+        if (Ledger.damagedAccount) {Ledger.damagedAccount=false;Ledger.error='';Ledger.ready=Promise.resolve();}
+        if (reload) Ledger.restarting=true;
+      },repair);
     } catch (err) {
       // IndexedDB aborts the ledger and photos together. Undo just this import's
       // completed setting writes, leaving subsequent writes in another tab alone.
@@ -30945,7 +30984,11 @@ const SaveArchive = {
       }
       throw err;
     }
-    if (reload) location.reload();
+    if (reload) {
+      const notice='存档已恢复。'+(parsed.albumComplete?'':'已保留本机相册。')+(parsed.storage?'':'已保留本机设置。');
+      try {sessionStorage.setItem('lone-sail.import-result',notice);} catch {}
+      location.reload();
+    }
     return parsed;
   },
   async importFile(file) {
