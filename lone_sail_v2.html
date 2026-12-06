@@ -7046,6 +7046,14 @@ void main(){
 }`;
 
 /* ---------- islands ---------- */
+const GLSL_ISLAND_RELIEF = `
+uniform sampler2D uIslandReliefMap;
+uniform vec4 uReliefSurvey; // UV per metre, texel UV, decoded minimum and range in metres
+float islandReliefHeight(vec2 lp){
+  vec2 encoded=textureLod(uIslandReliefMap,.5+lp*uReliefSurvey.x,0.).rg;
+  return uReliefSurvey.z+uReliefSurvey.w*dot(encoded,vec2(256./257.,1./257.));
+}
+`;
 const GLSL_ISL = `
 uniform vec4 uIsl;   // cx, cz, R, H
 uniform vec4 uIslA2, uIslP, uIslS; // shape amps, shape phases, seeds
@@ -7085,16 +7093,6 @@ float islHeight(vec2 lp){
       f+=hk*stack*(.88+.12*rid)*smoothstep(0.,.12,e); }
   }
   float h=f*H-.3;
-  if(uBedrock.r>0. && h>1.7){
-    // Dipping spurs and cross-cut gullies. Their amplitude goes to zero
-    // above the tidal bench; the navigable contour is the existing survey.
-    vec2 q=p*17.+uIslS.xy;
-    float fold=q.x+.57*q.y+.98*sin(.62*q.y+uIslS.z)+.47*sin(.68*q.x+.43*q.y);
-    float spur=smoothstep(.08,.87,abs(sin(.84*fold+.5*sin(.73*q.y))));
-    float gully=1.-smoothstep(.045,.42,abs(sin(.79*q.y-.46*q.x+.54*sin(.92*q.x+uIslS.w))));
-    float uplift=min((h-1.7)*.51,H*(.094+.076*smoothstep(120.,1200.,R)));
-    h+=uplift*((spur-.46)*(1.47+.55*cos(.37*q.y-.23*q.x+uIslS.w))-.58*gully);
-  }
   if(uPineCoast>.5){
     float joint=.18*lp.x+.29*lp.y+.89*sin(.09*lp.x);
     float shoulder=sin(joint);
@@ -7120,7 +7118,7 @@ float islHeight(vec2 lp){
   return h;
 }
 `;
-const VS_ISL = PREC + GLSL_ISL + `
+const VS_ISL = PREC + GLSL_ISL + GLSL_ISLAND_RELIEF + `
 layout(location=0) in vec2 aPos; // rho, theta
 layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
 uniform mat4 uVP; uniform vec2 uCamXZ;
@@ -7129,7 +7127,13 @@ void main(){
   float R=uIsl.z; float th=aPos.y;
   vec2 lp=aPos.x*R*islShape(th)*vec2(cos(th),sin(th));
   float h=aSurvey.w;
-  if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
+  if(uReliefSurvey.x>0.){
+    h=islandReliefHeight(lp);
+    float delta=uReliefSurvey.y/uReliefSurvey.x;
+    float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
+    float dz=islandReliefHeight(lp-vec2(0.,delta))-islandReliefHeight(lp+vec2(0.,delta));
+    vN=normalize(vec3(dx,2.*delta,dz));
+  }else if(dot(aSurvey.xyz,aSurvey.xyz)>.5) vN=aSurvey.xyz;
   else {
     h=islHeight(lp); float e=max(R*.004,.6);
     float hx=islHeight(lp+vec2(e,0.)), hz=islHeight(lp+vec2(0.,e));
@@ -7140,7 +7144,7 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
-const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + `
+const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_ISLAND_RELIEF + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform vec3 uBedrock; uniform vec4 uIslS;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
@@ -11597,7 +11601,125 @@ function outletHeight(I,x,z,e,th){
   const serac=(12*bevel-9*(1-bevel)-6*block)*(1-smooth(.045,.08,e));
   return apron+(height+serac-apron)*shelf-.30;
 }
-function islHeightJ(I, lx, lz) {
+// A survey is shared by the chart, keel, grounded scenery and both views of
+// the island. Coarser distance textures select nodes from the same lattice.
+const coastalSurveys=new WeakMap();
+function coastalSurvey(I){
+  let s=coastalSurveys.get(I.s); if(s)return s;
+  const seed=Math.floor(I.s[2]*17449)+73, rand=mulberry32(seed);
+  const cells=I.R>1250?384:192, span=3.36*I.R;
+  const stations=Array.from({length:9},(_,i)=>{
+    const at=(i-4)*.37, high=(i&1)?1.06+.52*rand():.34+.33*rand();
+    return {offset:(rand()-.5)*.54,height:high*(1-.29*Math.min(1.6,Math.abs(at))),
+      left:.53+.39*rand(),right:.47+.47*rand()};
+  });
+  const turn=I.s[3],co=Math.cos(turn),si=Math.sin(turn);
+  s={I,seed,cells,span,stations,co,si,heights:new Uint16Array((cells+1)**2),
+    floor:-6,range:2.0*I.H+6,textures:[],coast:new Float32Array(1025)};
+  for(let i=0;i<=1024;i++)s.coast[i]=islShapeJ(I,i*TAU/1024);
+  coastalSurveys.set(I.s,s);
+  return s;
+}
+function reliefAtNode(s,col,row){
+  const index=row*(s.cells+1)+col;
+  let word=s.heights[index]; if(word)return word;
+  const I=s.I,x=(col/s.cells-.5)*3.36,z=(row/s.cells-.5)*3.36;
+  const theta=(Math.atan2(z,x)/TAU+1)*1024, ti=Math.floor(theta), t=theta-ti;
+  const radius=lerp(s.coast[ti&1023],s.coast[(ti&1023)+1],t);
+  const edge=1-Math.hypot(x,z)/radius;
+  let h=edge*I.R*.18-.3;
+  if(edge>0){
+    // A chain of asymmetric peaks is connected by saddles. The two flanks
+    // descend into different catchments; tributary spurs turn as they descend.
+    const warp=vnJ(x*3.7,z*3.7,s.seed)-.5;
+    const ax=s.co*x+s.si*z, az=s.co*z-s.si*x;
+    const strike=ax+.18*warp+.25*az*az;
+    let station=clamp(strike/.37+4,0,7.999), k=Math.floor(station), f=station-k;
+    let a=s.stations[k],b=s.stations[k+1];
+    const valley=az-lerp(a.offset,b.offset,smooth(0,1,f));
+    station=clamp((strike+.42*valley+.095*warp)/.37+4,0,7.999);
+    k=Math.floor(station);f=station-k;a=s.stations[k];b=s.stations[k+1];
+    const crest=lerp(a.height,b.height,lerp(f,smooth(0,1,f),.47));
+    const side=valley<0?lerp(a.left,b.left,f):lerp(a.right,b.right,f);
+    const flank=Math.max(0,1-Math.abs(valley)/(side+.09*warp));
+    const field=vnJ(6.6*strike+2.1*valley,3.7*valley,s.seed+29);
+    const cut=1-smooth(.035,.39,Math.abs(2*field-1));
+    const rock=vnJ(13*ax+1.7*warp,10*az+3.6*field,s.seed+161)-.5;
+    // Adjacent tributaries split the flanks into tapering arms. Their upper
+    // ends follow the spine, while the mouths turn down the local fall line.
+    const channel=6.2*ax+2.4*valley+1.21*field+.83*warp+.36*rock;
+    const ravine=1-smooth(.025,.36,Math.abs(channel-Math.round(channel)));
+    const rocklets=vnJ(28*ax+4.2*field,24*az+3.9*warp,s.seed+37)-.5;
+    const flankCut=smooth(.035,.26,Math.abs(valley))*(.09+.20*flank);
+    const gullies=flankCut*(.65*cut+.83*ravine);
+    const crag=1-smooth(.045,.37,Math.abs(2*vnJ(11.8*strike+.9*warp,2.6*valley,s.seed+117)-1));
+    const crestRock=(.08+.18*crag+.085*rocklets)*(1-smooth(.09,.48,Math.abs(valley)));
+    const toe=smooth(.09,.48,Math.abs(valley))*(.06+.12*flank)*smooth(.15,.56,field)*(1-ravine);
+    const massif=.055+.72*crest*flank*(.60+.40*flank)-gullies+crestRock+toe+.15*warp+.14*rock+.066*rocklets;
+    // Resistant beds rise steeply behind capes. On lee shores the same bed
+    // passes below a broad alluvial foot; the two surfaces share a contour.
+    const cape=smooth(.26,.76,vnJ(3.3*x,3.3*z,s.seed+57)+.22*warp);
+    const talus=smooth(0,.34+.21*(1-cape),edge);
+    const scarp=smooth(.012+.08*(1-cape),.105+.22*(1-cape),edge);
+    const rib=vnJ(x*7.2,z*7.2,s.seed+83);
+    const headwall=Math.min(.30*I.H,3+.64*Math.sqrt(I.R))*cape*smooth(.18,.72,rib);
+    let high=I.H*Math.max(.025,massif)*talus+headwall*scarp*(1-.57*smooth(.15,.64,edge));
+    if(I.kind==='lighthouse'){
+      const u=(x-12/I.R)*.884-(z+9/I.R)*.468, v=(x-12/I.R)*.468+(z+9/I.R)*.884;
+      const bed=edge+.14*u-.05*v+.052*rock+.063*field;
+      const inlet=smooth(.12,.76,field+.28*rock);
+      const ledges=.18*smooth(.005,.12,bed)+.22*smooth(.10+.12*inlet,.15+.17*inlet,bed)
+        +.23*smooth(.20+.12*inlet,.29+.18*inlet,bed);
+      const spine=(1-smooth(.08,.67,Math.abs(v+.14*u+.12*warp)))*(1-smooth(.19,1.06,Math.abs(u)));
+      high=I.H*(ledges+.23*spine+.13*rock+.054*rocklets-.085*ravine)*smooth(0,.080,edge);
+    }else if(I.type===1){
+      const bed=az+.18*warp+.17*field;
+      const ledges=.12*smooth(-.49,-.36,bed)+.16*smooth(.035,.19,bed);
+      high=I.H*(.10+ledges+.61*Math.max(.02,massif)+.12*rock+.045*rocklets)*talus
+        +headwall*scarp*(1-.41*ravine);
+    }else if(I.type===2 && I.H<12)high=I.H*(.37+.50*field+.08*rock)*talus;
+    if(edge<.08){
+      const tidal=legacyIslandHeight(I,x*I.R,z*I.R);
+      h=lerp(tidal,high-.30,smooth(.005,.08,edge)*smooth(.14,1.3,tidal));
+    }else h=high-.30;
+  }
+  word=clamp(Math.round((h-s.floor)/s.range*65535),1,65535);
+  s.heights[index]=word;
+  return word;
+}
+function islHeightJ(I,x,z){
+  if(!I.bedrock)return legacyIslandHeight(I,x,z);
+  const r=Math.hypot(x,z), coast=I.R*islShapeJ(I,Math.atan2(z,x));
+  if(r>=coast)return (1-r/coast)*I.R*.18-.30;
+  const s=coastalSurvey(I), col=(x/s.span+.5)*s.cells,row=(z/s.span+.5)*s.cells;
+  const i=Math.floor(col),j=Math.floor(row);
+  const lo=lerp(reliefAtNode(s,i,j),reliefAtNode(s,i+1,j),col-i);
+  const hi=lerp(reliefAtNode(s,i,j+1),reliefAtNode(s,i+1,j+1),col-i);
+  return s.floor+s.range*lerp(lo,hi,row-j)/65535;
+}
+function bindCoastalSurvey(P,I,lod){
+  if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return;}
+  const s=coastalSurvey(I),step=1<<lod,n=s.cells/step+1;
+  gl.activeTexture(gl.TEXTURE10);
+  let tex=s.textures[lod];
+  if(!tex){
+    const bytes=new Uint8Array(n*n*2);
+    for(let row=0;row<n;row++)for(let col=0;col<n;col++){
+      const h=reliefAtNode(s,col*step,row*step),i=2*(row*n+col);
+      bytes[i]=h>>>8;bytes[i+1]=h&255;
+    }
+    tex=gl.createTexture();s.textures[lod]=tex;gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,n,n,0,gl.RG,gl.UNSIGNED_BYTE,bytes);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  }else gl.bindTexture(gl.TEXTURE_2D,tex);
+  setU(P,'uReliefSurvey',[(n-1)/(n*s.span),1/n,s.floor,s.range]);
+}
+function legacyIslandHeight(I, lx, lz) {
   const R = I.R, H = I.H, s = I.s;
   const r = Math.hypot(lx, lz), th = Math.atan2(lz, lx);
   const dn = r / (R * islShapeJ(I, th));
@@ -11630,15 +11752,6 @@ function islHeightJ(I, lx, lz) {
     }
   }
   let h = f * H - 0.3;
-  if(I.bedrock && h>1.7){
-    // Keep the shore survey and the visible rock spurs in islHeight in step.
-    const x=px*17+s[0], z=pz*17+s[1];
-    const fold=x+.57*z+.98*Math.sin(.62*z+s[2])+.47*Math.sin(.68*x+.43*z);
-    const spur=smooth(.08,.87,Math.abs(Math.sin(.84*fold+.5*Math.sin(.73*z))));
-    const gully=1-smooth(.045,.42,Math.abs(Math.sin(.79*z-.46*x+.54*Math.sin(.92*x+s[3]))));
-    const uplift=Math.min((h-1.7)*.51,H*(.094+.076*smooth(120,1200,R)));
-    h+=uplift*((spur-.46)*(1.47+.55*Math.cos(.37*z-.23*x+s[3]))-.58*gully);
-  }
   if(I.kind==='pines'){
     const joint=.18*lx+.29*lz+.89*Math.sin(.09*lx);
     const shoulder=Math.sin(joint);
@@ -11976,7 +12089,7 @@ const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,
   const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
   return {...I,silt:true, outerSkerry:true};
 });
-function buildIslandMesh(seg, rings, survey) {
+function buildIslandMesh(seg, rings, survey, stagger=false) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
@@ -12001,12 +12114,14 @@ function buildIslandMesh(seg, rings, survey) {
     for(const r of rho.filter(r=>r>1.001))
       for(let j=0;j<seg;j++) pos.push(r,j/seg*TAU);
   }else{
-    rho.forEach(r => { for (let j = 0; j < seg; j++) pos.push(r, j / seg * TAU); });
+    rho.forEach((r,i) => { for(let j=0;j<seg;j++)
+      pos.push(r,(j+(stagger && (i&1)?.5:0))*TAU/seg); });
   }
   const idx = [];
   for (let i = 0; i < pos.length/(2*seg)-1; i++) for (let j = 0; j < seg; j++) {
     const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
-    idx.push(a, c, b, b, c, d);
+    if(stagger && (i&1))idx.push(a,c,d,a,d,b);
+    else idx.push(a,c,b,b,c,d);
   }
   const attributes=[{loc:0,size:2,data:new Float32Array(pos)}];
   if(survey){
@@ -16641,6 +16756,8 @@ for (const I of outerSkerries) {
 const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
 const islHorizon = buildIslandMesh(48, [13, 14, 3]);
 const mainlandCoast=buildIslandMesh(112,[30,26,3]);
+const reliefMeshes=[[288,[98,46,3]],[150,[49,27,3]],[80,[26,14,2]]]
+  .map(([segments,rings])=>buildIslandMesh(segments,rings,null,true));
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
@@ -22744,6 +22861,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   const W = Weather.cur, lights = [], scenery = [];
   let P = PR.isl;
   gl.useProgram(P.p); common(P,eye); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
+  gl.uniform1i(P.u.uIslandReliefMap,10);
   setU(P,'uHorizonBias',Sky.horizonBias);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   setU(P,'uBreakerReach',breakerReach);
@@ -22767,7 +22885,15 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
       I.surveyMeshes[lod]=buildIslandMesh(segments,rings,I);
     }
     let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
-    if(I.landGroup && !I.grove && !I.glacier){
+    if(I.bedrock){
+      const nearEdge=d-I.R*1.35, pixels=I.R*focalPixels/Math.max(nearEdge,I.R*.35);
+      const terrainLod=pixels<54?2:pixels<315?1:0;
+      bindCoastalSurvey(P,I,terrainLod);
+      m=reliefMeshes[terrainLod];
+    }else{
+      bindCoastalSurvey(P,I,0);
+    }
+    if(I.landGroup && !I.bedrock && !I.grove && !I.glacier){
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
