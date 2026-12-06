@@ -1,5 +1,7 @@
 /* Run from any directory with Node and an installed Playwright.
    If Playwright is outside Node's lookup path, point PLAYWRIGHT_PATH at its package.
+   --reference-dir=DIR supplies a local concept pack (scenes.js and its images).
+   --baseline-frames=DIR adds detail comparisons from local 1440 × 810 PNG frames.
    CHROME_CHANNEL defaults to chrome. The game runs in a disposable browser context. */
 'use strict';
 const assert = require('node:assert/strict');
@@ -13,7 +15,8 @@ const { pathToFileURL } = require('node:url');
 const { detailSheet } = require('./scene-detail-sheet.cjs');
 
 const root = path.resolve(__dirname, '..');
-const targets = path.join(root, 'output', '场景天气-第一批');
+const referenceArg = process.argv.find(arg=>arg.startsWith('--reference-dir='));
+const targets = referenceArg ? path.resolve(referenceArg.slice('--reference-dir='.length)) : path.join(root, 'output', '场景天气-第一批');
 const out = path.join(root, 'output', '实机对照-第一批');
 const viewport = { width: 1440, height: 810 };
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -296,6 +299,23 @@ async function checkControls(context, base, record) {
   await free.close();
 }
 
+async function sceneList(page, base) {
+  await page.goto(base+'?test');
+  await ready(page);
+  const scenes=await page.evaluate(()=>voyages.filter(v=>/^\d{2}$/.test(v.id)).map(v=>({
+    id:v.id,title:v.title,ship:(FLEET.find(ship=>ship.id===v.ship)||FLEET[0]).name,
+    camera:v.site==='temple'?'水下潜望':['追随','远景','甲板'][v.view||0],weather:v.weather||'自然天气'
+  })));
+  assert.deepEqual(scenes.map(s=>s.id),Array.from({length:20},(_,i)=>String(i+1).padStart(2,'0')));
+  let data;
+  try { data=await fs.readFile(path.join(targets,'scenes.js'),'utf8'); }
+  catch (e) { if(e.code==='ENOENT'&&!referenceArg)return scenes; throw e; }
+  const references=JSON.parse(data.trim().replace(/^window\.SCENES\s*=\s*/,'').replace(/;$/,''));
+  assert.deepEqual(references.map(s=>s.id),scenes.map(s=>s.id));
+  for(const scene of references)assert.ok(scene.src,'缺少目标效果图 '+scene.id);
+  return references;
+}
+
 async function takeFrame(page, base, scene, dir) {
   await page.goto(base + '?test&scene=' + scene.id);
   await ready(page);
@@ -334,7 +354,8 @@ async function inspectImages(browser, scenes, frames, dir) {
   const page = await browser.newPage();
   try {
     for (const [i, scene] of scenes.entries()) {
-      const [reference, actual] = await Promise.all([fs.readFile(path.join(targets,scene.src)),fs.readFile(path.join(dir,scene.id+'.png'))]);
+      const actual=await fs.readFile(path.join(dir,scene.id+'.png'));
+      const reference=scene.src && await fs.readFile(path.join(targets,scene.src));
       const sample = await page.evaluate(async urls => {
         const canvas = document.createElement('canvas'); canvas.width=32; canvas.height=18;
         const ctx = canvas.getContext('2d',{willReadFrequently:true});
@@ -344,18 +365,21 @@ async function inspectImages(browser, scenes, frames, dir) {
           ctx.drawImage(image,0,0,32,18);
           pixels.push(ctx.getImageData(0,0,32,18).data);
         }
-        const [expected,actual] = pixels;
+        const [actual,expected] = pixels;
         let low=255, high=0, difference=0;
         for(let i=0;i<actual.length;i+=4) {
           const light=.2126*actual[i]+.7152*actual[i+1]+.0722*actual[i+2];
           low=Math.min(low,light); high=Math.max(high,light);
-          for(let c=0;c<3;c++) difference+=Math.abs(expected[i+c]-actual[i+c]);
+          if(expected)for(let c=0;c<3;c++) difference+=Math.abs(expected[i+c]-actual[i+c]);
         }
-        return {low:+low.toFixed(1),high:+high.toFixed(1),rgbMAE:+(difference/(32*18*3)).toFixed(1)};
-      },[reference,actual].map(bytes=>'data:image/png;base64,'+bytes.toString('base64')));
+        return {low:+low.toFixed(1),high:+high.toFixed(1),...(expected?{rgbMAE:+(difference/(32*18*3)).toFixed(1)}:{})};
+      },[actual,reference].filter(Boolean).map(bytes=>'data:image/png;base64,'+bytes.toString('base64')));
       assert.ok(sample.high-sample.low>3,'截图缺少明暗变化 '+scene.id);
-      assert.notEqual(frames[i].sha256,sha(reference),'场景实机图与概念图字节相同');
-      Object.assign(frames[i],{targetSha256:sha(reference),sample});
+      frames[i].sample=sample;
+      if(reference){
+        frames[i].targetSha256=sha(reference);
+        assert.notEqual(frames[i].sha256,frames[i].targetSha256,'场景实机图与概念图字节相同');
+      }
     }
   } finally { await page.close(); }
 }
@@ -383,9 +407,9 @@ function reviewHTML(scenes, report) {
         <h2><b>${id}</b> ${escape(title)}</h2>
         <a class="sail" href="../../lone_sail_v2.html?scene=${id}" target="_blank" rel="noopener">从这里启航 ↗</a>
       </div>
-      <p>${escape(place)}　·　${escape(weather)}　·　目标镜头 ${escape(camera)}</p>
-      <div class="pair">${figure('../场景天气-第一批/'+src,'目标效果图',title)}${figure('frames/'+id+'.png','实机 WebGL 截图',title)}</div>
-      <p>${escape(focus)}</p>
+      <p>${[place,weather,'目标镜头 '+camera].filter(Boolean).map(escape).join('　·　')}</p>
+      <div class="pair">${src ? figure(path.relative(out,path.join(targets,src)),'目标效果图',title):''}${figure('frames/'+id+'.png','实机 WebGL 截图',title)}</div>
+      ${focus ? '<p>'+escape(focus)+'</p>':''}
       <small>实机镜头 ${runtimeCamera(frame)}　·　船钟 ${formatHour(frame.hour)}　·　风速 ${frame.wind.toFixed(1)} m/s　·　浪高 ${frame.swell.toFixed(1)} m</small>
     </article>`;
   }).join('\n');
@@ -406,6 +430,7 @@ function reviewHTML(scenes, report) {
   h2 { font-weight:550; margin:0 } h2 b { color:#c6ac7d; font:500 .78em ui-monospace,monospace }
   .sail { margin-left:auto; font-size:.88rem } article p { margin:.35em 0 .75em }
   .pair { display:grid; grid-template-columns:1fr 1fr; gap:14px } figure { margin:0 }
+  .pair figure:only-child {grid-column:1/-1}
   figure a { display:block; cursor:zoom-in }
   figcaption,small { font-size:.85rem } figcaption { color:#cfd2c5 }
   img { width:100%; height:auto; display:block; border:1px solid #344446 }
@@ -415,13 +440,11 @@ function reviewHTML(scenes, report) {
   <header>
     <h1>孤帆 · 实机画面对照</h1>
     <p>第一批 20 个航行场景。点击图片可打开原图。实机取自 ${escape(report.browser)}，横屏浏览器视口 ${report.viewport.width} × ${report.viewport.height}，设备像素比 ${report.deviceScaleFactor}。</p>
-    <p><a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a>　<a class="sail" href="细节与质感-前后对照.jpg">放大看细节与质感的前后对照 ↗</a></p>
+    ${scenes[0].src ? '<a class="sail" href="概念与实机总对照.jpg">查看 20 组概念与实机总对照 ↗</a>':''}
+    ${report.detailComparison ? '<a class="sail" href="细节与质感-前后对照.jpg">放大看细节与质感的前后对照 ↗</a>':''}
     <p>游戏源码版本 <code>${escape(report.gitCommit)}</code></p>
     <nav aria-label="选择场景">${nav}</nav>
-    <p><a href="../场景天气-第一批/index.html">返回概念评图页</a>　<a href="实机总览.jpg">实机总览</a>　<a href="验收报告.md">验收报告</a>　<a href="validation.json">运行与交互验证记录</a></p>
-    <details><summary>调整前的灯岬基线</summary><p>原启航位置，午后 14:00，浮泊状态。
-      <a href="baseline/01.png">晴朗</a>　<a href="baseline/04.png">暴雨</a>　<a href="baseline/05.png">浓雾</a></p>
-    </details>
+    <p><a href="实机总览.jpg">实机总览</a>　<a href="validation.json">运行与交互验证记录</a></p>
   </header>
   ${cards}
 </main>
@@ -484,19 +507,18 @@ async function main() {
   const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
   const filename=path.join(root,'lone_sail_v2.html');
   const html=await fs.readFile(filename);
-  const gitCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-  const committedGame=execFileSync('git',['show',gitCommit+':lone_sail_v2.html'],{cwd:root,maxBuffer:16*1024*1024});
-  const gameMatchesCommit=html.equals(committedGame);
+  const check=process.argv.includes('--check');
   const draft=process.argv.find(arg=>arg==='--draft' || arg.startsWith('--draft='));
-  if (!draft && !process.argv.includes('--check')) {
-    assert.ok(gameMatchesCommit,'正式截图需要游戏文件与当前 Git 提交一致');
-  }
-  const sceneData=await fs.readFile(path.join(targets,'scenes.js'),'utf8');
-  const scenes=JSON.parse(sceneData.trim().replace(/^window\.SCENES\s*=\s*/,'').replace(/;$/,''));
-  assert.deepEqual(scenes.map(s=>s.id),Array.from({length:20},(_,i)=>String(i+1).padStart(2,'0')));
-  await fs.mkdir(out,{recursive:true});
-  const pending=await fs.mkdtemp(path.join(out,'.capture-'));
-  const dir=path.join(pending,'frames'); await fs.mkdir(dir);
+  const baselineArg=process.argv.find(arg=>arg.startsWith('--baseline-frames='));
+  const baselineFrames=baselineArg && path.resolve(baselineArg.slice('--baseline-frames='.length));
+  let gitCommit=null,gameMatchesCommit=false;
+  try {
+    gitCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+    const committedGame=execFileSync('git',['show',gitCommit+':lone_sail_v2.html'],{cwd:root,maxBuffer:16*1024*1024,stdio:['ignore','pipe','ignore']});
+    gameMatchesCommit=html.equals(committedGame);
+  } catch (error) { if(!draft && !check)throw error; }
+  if (!draft && !check) assert.ok(gameMatchesCommit,'正式截图需要游戏文件与当前 Git 提交一致');
+  let pending;
   const customDir=process.argv.find(arg=>arg.startsWith('--dir='));
   const server=await serveGame(html);
   let browser;
@@ -511,6 +533,13 @@ async function main() {
       page.on('console',msg=>{ if(msg.type()==='error') errors.push({url:page.url(),message:msg.text()}); });
     });
     const report={gitCommit,gameMatchesCommit,gameSha256:sha(html),browser:channel+' '+browser.version(),platform:process.platform,viewport,deviceScaleFactor:1,capturedAt:new Date().toISOString(),checks:[],frames:[]};
+    if(!draft){
+      await checkControls(context,server.url,report.checks);
+      assert.deepEqual(errors,[]);
+      if(check){console.log(report.checks.join('\n'));return;}
+    }
+    const page=await context.newPage();
+    const scenes=await sceneList(page,server.url);
     if (draft) {
       const requested=draft.includes('=') ? new Set(draft.slice(8).split(',')) : new Set(scenes.map(s=>s.id));
       const chosen=scenes.filter(s=>requested.has(s.id));
@@ -518,7 +547,6 @@ async function main() {
       const dest=customDir?path.resolve(customDir.slice(6)):await fs.mkdtemp(path.join(os.tmpdir(),'lone-sail-draft-'));
       await fs.mkdir(dest,{recursive:true});
       console.log('候选截图目录',dest);
-      const page=await context.newPage();
       for(const scene of chosen) {
         const frame=await takeFrame(page,server.url,scene,dest);
         assert.deepEqual(errors,[]);
@@ -528,10 +556,9 @@ async function main() {
       await fs.writeFile(path.join(dest,'capture.json'),JSON.stringify(report,null,2)+'\n');
       return;
     }
-    await checkControls(context,server.url,report.checks);
-    assert.deepEqual(errors,[]);
-    if(process.argv.includes('--check')) { console.log(report.checks.join('\n')); return; }
-    const page=await context.newPage();
+    await fs.mkdir(out,{recursive:true});
+    pending=await fs.mkdtemp(path.join(out,'.capture-'));
+    const dir=path.join(pending,'frames'); await fs.mkdir(dir);
     for(const s of scenes) {
       const frame=await takeFrame(page,server.url,s,dir);
       assert.deepEqual(errors,[]);
@@ -544,34 +571,37 @@ async function main() {
     report.checks.push('逐场验证船型、水下状态、WebGL 错误、非空画面和 20 个独立截图指纹。');
     report.consoleErrors=errors;
     report.captureMethod='从独立场景入口进入，隐藏 HUD。10 航行 10 秒，14 航行 8.5 秒，15 在呼气开始后的可见时段取样，其余推进一帧。';
-    report.measurement='32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。';
+    if(scenes[0].src) report.measurement='32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。';
     await overview(browser,scenes,dir,path.join(pending,'实机总览.jpg'));
-    await overview(browser,scenes,dir,path.join(pending,'概念与实机总对照.jpg'),true);
-    report.detailComparison=await detailSheet(browser,root,dir,path.join(pending,'细节与质感-前后对照.jpg'),gitCommit);
+    if(scenes[0].src) await overview(browser,scenes,dir,path.join(pending,'概念与实机总对照.jpg'),true);
+    if(baselineFrames) report.detailComparison=await detailSheet(browser,baselineFrames,dir,path.join(pending,'细节与质感-前后对照.jpg'),gitCommit);
     await fs.writeFile(path.join(pending,'index.html'),reviewHTML(scenes,report));
     await fs.writeFile(path.join(pending,'validation.json'),JSON.stringify(report,null,2)+'\n');
     const review=await browser.newPage();
     // Bundling uses relative sibling directories. Verify those links after installing the captures.
     await fs.mkdir(path.join(out,'frames'),{recursive:true});
     for(const s of scenes) await fs.rename(path.join(dir,s.id+'.png'),path.join(out,'frames',s.id+'.png'));
-    for(const file of ['index.html','validation.json','实机总览.jpg','概念与实机总对照.jpg','细节与质感-前后对照.jpg']) await fs.rename(path.join(pending,file),path.join(out,file));
+    const files=(await fs.readdir(pending)).filter(file=>file!=='frames');
+    for(const file of files)await fs.rename(path.join(pending,file),path.join(out,file));
+    for(const file of ['概念与实机总对照.jpg','细节与质感-前后对照.jpg']){
+      if(!files.includes(file))await fs.rm(path.join(out,file),{force:true});
+    }
     await review.goto(pathToFileURL(path.join(out,'index.html')).href);
     assert.equal(await review.locator('article').count(),20);
     const pairedLink=review.getByRole('link',{name:'查看 20 组概念与实机总对照'});
-    assert.equal(await pairedLink.getAttribute('href'),'概念与实机总对照.jpg');
+    assert.equal(await pairedLink.count(),scenes[0].src?1:0);
     const launches=await review.locator('article .sail').evaluateAll(links=>links.map(l=>l.href));
     assert.deepEqual(launches,scenes.map(s=>pathToFileURL(filename).href+'?scene='+s.id));
-    assert.equal(await review.getByRole('link',{name:'返回概念评图页'}).getAttribute('href'),'../场景天气-第一批/index.html');
     const valid=await review.locator('article img').evaluateAll(async images=>{
       await Promise.all(images.map(async image=>{image.loading='eager';await image.decode();}));
       return images.every(image=>image.naturalWidth>0 && image.closest('a')?.href===image.currentSrc);
     });
     assert.ok(valid);
-    console.log('已核对 20 组共 40 张图片，可开启 '+path.join(out,'index.html'));
+    console.log('已核对 '+await review.locator('article img').count()+' 张图片，可开启 '+path.join(out,'index.html'));
   } finally {
     if(browser) await browser.close();
     await server.close();
-    await fs.rm(pending,{recursive:true,force:true});
+    if(pending)await fs.rm(pending,{recursive:true,force:true});
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1});
