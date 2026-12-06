@@ -328,7 +328,7 @@ async function takeFrame(page, base, scene, dir) {
     GAME.warm(seconds);
     GAME.render();
     const deadline=performance.now()+45000;
-    while(pendingScenery.size){
+    while(typeof pendingScenery!=='undefined' && pendingScenery.size){
       if(performance.now()>deadline)throw Error('场景地貌未完成');
       await new Promise(done=>setTimeout(done,16));
     }
