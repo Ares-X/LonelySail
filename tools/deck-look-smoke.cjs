@@ -15,7 +15,9 @@ async function run() {
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game);
     await page.locator('#launch').tap();
-    await page.locator('#help-open').tap();
+    const manual=page.locator('#help-open');
+    if (!await manual.isVisible()) await page.locator('#deck-tools-toggle').tap();
+    await manual.tap();
     await page.locator('#sailing-view').selectOption('2');
     await page.waitForFunction(()=>Cam.mode===2 && Cam.atCrewEye);
     assert.equal(await page.locator('#help').isVisible(),false);
