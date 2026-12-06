@@ -24521,7 +24521,16 @@ const keyHalyard = {
     return held || clamp(gap/travel,-1,1);
   }
 };
-function pressSailingKey(code) {
+// A shortcut, a focused button and multiple fingers can hold the same order.
+const sailingKeySources = new Map();
+function pressSailingKey(code, source='shortcut') {
+  let sources=sailingKeySources.get(code);
+  if (!sources) {
+    sources=new Set();
+    sailingKeySources.set(code,sources);
+  }
+  sources.add(source);
+  if (Keys[code]) return;
   // A complete tap can land between two rendered frames.
   const before = keyHelm.pressedSide(), sailBefore=keyHalyard.side();
   Keys[code] = true;
@@ -24533,13 +24542,62 @@ function pressSailingKey(code) {
     PassagePilot.departureHeading=null;
   }
 }
-function releaseSailingKey(code) {
-  if (!Keys[code]) return;
-  const before=keyHalyard.side();
+function releaseSailingKey(code, source='shortcut', cancelled=false) {
+  const sources=sailingKeySources.get(code);
+  if (!sources?.delete(source) || sources.size) return;
+  sailingKeySources.delete(code);
+  const rudderBefore=keyHelm.pressedSide(), before=keyHalyard.side();
   Keys[code]=false;
   const after=keyHalyard.side();
   // When opposite orders overlap, the last key still held takes the line.
   if (!before && after) keyHalyard.order(after);
+  if (cancelled && before && !after) keyHalyard.target=null;
+  if (cancelled && rudderBefore!==keyHelm.pressedSide()) keyHelm.pending=keyHelm.pressedSide();
+}
+function cancelButtonOrder(code, keepPointers=false) {
+  for (const source of sailingKeySources.get(code) || []) {
+    if (source==='shortcut' || (keepPointers && typeof source==='number')) continue;
+    releaseSailingKey(code,source,true);
+  }
+}
+function cancelSailingButtons(group=document) {
+  for (const button of group.querySelectorAll('[data-steer]')) cancelButtonOrder(button.dataset.steer);
+}
+function bindSailingButton(button) {
+  const code=button.dataset.steer;
+  let pulseTimer;
+  const press=source=>{
+    PassagePilot.stop('已接管船舵'); setSail(true);
+    pressSailingKey(code,source);
+  };
+  button.onpointerdown=e=>{
+    if (e.button!==0) return;
+    button.setPointerCapture(e.pointerId);
+    press(e.pointerId);
+  };
+  button.onpointerup=e=>releaseSailingKey(code,e.pointerId);
+  button.onpointercancel=button.onlostpointercapture=e=>releaseSailingKey(code,e.pointerId,true);
+  const activation=e=>e.key===' ' || e.key==='Enter';
+  button.onkeydown=e=>{
+    if (!activation(e) || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) press(e.code || e.key);
+  };
+  button.onkeyup=e=>{
+    if (!activation(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    releaseSailingKey(code,e.code || e.key);
+  };
+  // A second finger may change focus while the first still has pointer capture.
+  button.onblur=()=>cancelButtonOrder(code,true);
+  button.onclick=e=>{
+    // Pointer presses already issued their order. Assistive clicks have no press duration.
+    if (e.detail!==0) return;
+    clearTimeout(pulseTimer);
+    releaseSailingKey(code,'click');
+    press('click');
+    pulseTimer=setTimeout(()=>releaseSailingKey(code,'click'),180);
+  };
 }
 const TouchHelm = {
   axis: null, pointer: null,
@@ -24592,6 +24650,7 @@ const TouchHelm = {
 };
 function resetInput() {
   TouchHelm.release();
+  sailingKeySources.clear();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
   keyHalyard.target=null;
@@ -24609,6 +24668,7 @@ addEventListener('keydown', e => {
   // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
   const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
     e.code.startsWith('Digit') ? e.code.slice(5) : e.code.startsWith('Numpad') && /^\d$/.test(e.key) ? e.key : e.code;
+  if (k==='Escape') cancelSailingButtons();
   if (k==='Escape' && deckToolsOpen()) {
     e.preventDefault(); closeDeckTools(); byId('deck-tools-toggle').focus(); return;
   }
@@ -24687,7 +24747,11 @@ addEventListener('keydown', e => {
   if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
-  if (k === 'u') { closeDeckTools(); UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
+  if (k === 'u') {
+    closeDeckTools(); UI.hidden = !UI.hidden;
+    if (UI.hidden) cancelSailingButtons();
+    byId('hud').classList.toggle('hud-hidden', UI.hidden);
+  }
 });
 addEventListener('keyup', e => {
   releaseSailingKey(e.code);
@@ -24856,7 +24920,7 @@ const Naturalist = {
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
     this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
-    closeDeckTools();
+    closeDeckTools(); cancelSailingButtons();
     UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');
     byId('nature-camera').hidden=false; byId('nature-zoom').lastElementChild.textContent='1×';
     Cam.update(0); this.update(); byId('nature-shutter').focus();
@@ -25110,6 +25174,7 @@ const UI = {
     byId('rig-toggle').onclick = () => {
       const controls=byId('rig-controls');
       controls.hidden=!controls.hidden;
+      if (controls.hidden) cancelSailingButtons(controls);
       byId('rig-toggle').setAttribute('aria-expanded',String(!controls.hidden));
     };
     byId('sailing-view').onchange=e=>{
@@ -25128,21 +25193,10 @@ const UI = {
       manualPace.sync();
     };
     TouchHelm.init();
-    for (const button of document.querySelectorAll('[data-steer]')) {
-      const key = button.dataset.steer;
-      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(true); button.setPointerCapture(e.pointerId); pressSailingKey(key); };
-      button.onlostpointercapture = () => releaseSailingKey(key);
-      if (key === 'KeyA' || key === 'KeyD') button.onpointercancel = () => { keyHelm.pending = 0; };
-      if (key === 'KeyW' || key === 'KeyS') button.onpointercancel = () => { keyHalyard.target=null; };
-    }
-    const spillButton = byId('spill-wind');
-    for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
-      if (e.code !== 'Space' && e.code !== 'Enter') return;
-      e.preventDefault(); e.stopPropagation();
-      if (event === 'keydown' && !e.repeat) { PassagePilot.stop('已接管船舵'); setSail(); }
-      Keys.spillButton = event === 'keydown';
+    for (const button of document.querySelectorAll('[data-steer]')) bindSailingButton(button);
+    document.addEventListener('focusin',e=>{
+      if (sailingKeySources.size && e.target.closest('dialog[open]')) cancelSailingButtons();
     });
-    spillButton.addEventListener('blur', () => { Keys.spillButton = false; });
     for (const id of ['volM','volA']) {
       const slider=byId(id), key='lone-sail.'+id;
       try {
@@ -25263,6 +25317,7 @@ const UI = {
   },
   toggleTrim() {
     const auto = !Boat.autoTrim;
+    if (auto) { cancelButtonOrder('KeyQ'); cancelButtonOrder('KeyE'); }
     PassagePilot.stop('已接管调帆'); Boat.autoTrim = auto;
     this.toast(auto ? '自动调帆已开启' : '手动调帆 · 收索或松索调整帆角');
     this.gauge();
@@ -30388,7 +30443,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   input.sail = keyHalyard.sample(helmDt);
   input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Fishing.phase==='off' && !TempleView.active && !Naturalist.active;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
-  input.spill = !!(Keys.KeyX || Keys.spillButton);
+  input.spill = !!Keys.KeyX;
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
