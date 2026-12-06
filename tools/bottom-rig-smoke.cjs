@@ -119,6 +119,7 @@ async function main() {
     assert.equal(settled.state,'holding');
     assert.equal(settled.bed.kind,'rock','灯岬向左抛到浅岩礁');
     assert.equal(holding.bed,'sand','神殿钓位处于砂砾底');
+    await page.mouse.move(540,360); await page.mouse.down();
     const bite=await page.evaluate(()=>{
       for(let i=0;i<1800 && Fishing.phase==='wait';i++) GAME.step(1/30);
       if(Fishing.phase!=='bite') throw Error('可达浅底没有产生自然咬口：'+Fishing.message);
@@ -127,6 +128,11 @@ async function main() {
     assert.equal(bite.note.method,'bottom'); assert.equal(bite.note.sinkerGrams,45);
     assert.equal(bite.note.bottomState,'holding'); assert.equal(bite.note.bedKind,bite.bed.kind);
     assert.ok(bite.note.depth>0 && Math.abs(bite.note.depth-bite.bed.depth)<.5);
+    await page.mouse.move(540,320);
+    assert.equal(await page.evaluate(()=>Fishing.phase),'fight','等口时按住的手势能连续扬竿');
+    await page.mouse.move(562,296);
+    assert.ok(await page.evaluate(()=>Fishing.liftTarget>0 && Fishing.sideTarget>0));
+    await page.mouse.move(540,320); await page.mouse.up();
     const {caught,trace}=await landFromBed(page);
     await page.waitForFunction(id=>Ledger.state.fishMarket.hold[id]?.count===1,caught.id);
     await page.evaluate(()=>GAME.warm(.35));
