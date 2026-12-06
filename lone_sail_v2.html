@@ -332,6 +332,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fish-controls button:hover,.fish-methods button:hover{background:#25494a;border-color:var(--brass)}
 #fish-aim{display:flex}
 #fish-aim button{min-width:32px;padding:0 5px;color:#ead7b2;font:24px/1 var(--serif)}
+#fishing-hud[data-phase=fight] #fish-aim button{font:500 13px var(--sans);touch-action:manipulation}
+#fish-aim button[aria-pressed=true]{background:#355954;border-color:var(--brass)}
 #fish-left{border-radius:3px 0 0 3px}
 #fish-right{border-radius:0 3px 3px 0;border-left:0}
 #fish-action{display:flex;flex:1;align-items:center;justify-content:center;gap:8px;touch-action:none;background:#e4c896;border-color:#f0d9ac;color:#183639;font-weight:600;letter-spacing:.05em}
@@ -890,7 +892,7 @@ SOFTWARE. -->
       <div class="fish-plate-head"><h3 id="fish-name" tabindex="-1"></h3><span id="fish-seal"></span></div>
       <figure><canvas id="fish-plate" role="img"></canvas><figcaption id="fish-caption"></figcaption></figure>
       <dl id="fish-facts"></dl><p id="fish-first-note" hidden></p>
-      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-prepare" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
+      <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-repeat" type="button" hidden>再挑战纪录</button><button id="fish-prepare" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
     </article>
   </div>
 </dialog>
@@ -1007,8 +1009,8 @@ SOFTWARE. -->
   <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
   <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
   <h3>港口生计与博物手记</h3><p>按 <kbd>K</kbd> 打开港务，在起航港和鸬鹚灯岬泊位接送货物、买卖鱼获、向饭馆交鱼或到船匠处改装。海上可查看运单，取出博物手记的相机观察海兽。交完灯塔透镜，入夜可回望栈桥引航灯。</p>
-  <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。轻点空格按预设抛距出手。按住看竿身后摆，松开送竿；蓄力越足，落点越远。浮钓可在钓具里调钓棚，让钩饵沉到目标水层。看漂尖试探，等浮漂被拖下水再扬竿。路亚按住收饵，左右键调慢、中、快三档轮速，松开让拟饵停顿。按 <kbd>J</kbd>、点「抽竿」或在水面向上短划，可用竿尖带动拟饵。竿尖猛点时，正按住收饵就松手扬竿，正在停饵就按下扬竿。</p>
-  <p>中鱼后可按住收线。鱼回头时按 <kbd>↑</kbd> 抬竿牵鱼，再按 <kbd>↓</kbd> 落竿，同时按住收线把松出来的线收回来。也可在水面上下拖动，直接把竿停在想要的角度。鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
+  <h3>船边垂钓</h3><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。轻点空格按预设抛距出手。按住看竿身后摆，松开送竿；蓄力越足，落点越远。浮钓可在钓具里调钓棚，让钩饵沉到目标水层。看漂尖试探，等浮漂被拖下水再扬竿。路亚按住收饵，左右键调慢、中、快三档轮速，松开让拟饵停顿。按 <kbd>J</kbd>、点「抽竿」或在水面向上短划，可用竿尖带动拟饵。等竿尖持续吃重，用同样的上划、<kbd>J</kbd> 或「扬竿」刺鱼。正按住收饵时也可松手扬竿，停饵时可按下扬竿。</p>
+  <p>中鱼后可按住收线。鱼回头时按 <kbd>↑</kbd> 抬竿牵鱼，再按 <kbd>↓</kbd> 落竿，同时按住收线把松出来的线收回来。在水面上下拖动能微调竿角，横拖能向两侧带竿。石斑贴向礁坡时，按住 <kbd>A</kbd> 或 <kbd>D</kbd> 把竿带向另一侧。触屏点「左带」或「右带」，再点同侧回正。鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
   <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时先让线，冲势减弱再收。按 <kbd>C</kbd> 在船尾和船舷间切换。把巨鱼遛至船边即可量长、称重、放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。选好抛距后，「此刻可钓」会按拟投落点筛出吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
   <h3>绕标试航</h3><p>点航行画面左上的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。手机可长按收索、松索，点帆况下的调帆按钮恢复自动调帆。</p>
   <h3>辨向与调帆</h3><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
@@ -14463,7 +14465,7 @@ const Schools = {
     this.list.forEach((s,i)=>{
       if (!Fishing.shoals.some(p=>p.source===s)) write(s,i,s.x,s.z,s.R,s.k);
     });
-    Fishing.shoals.forEach((s,i)=>write(s,3+i,s.x-Waves.originX,s.z-Waves.originZ,s.radius,.66));
+    Fishing.shoals.forEach((s,i)=>write(s,3+i,s.x-Waves.originX,s.z-Waves.originZ,s.radius,.66-.28*(s.alarm||0)));
   },
   shift(dx, dz) { this.list.forEach(s => { s.x -= dx; s.z -= dz; }); }
 };
@@ -18744,6 +18746,8 @@ function resetInput() {
   TouchHelm.release();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
+  FishingHUD.sideKeys.clear();
+  Fishing.sideTarget=0;
   drag = null;
   FishingHUD.release();
   if (Fishing.held) Fishing.actionUp();
@@ -18767,9 +18771,11 @@ addEventListener('keydown', e => {
       if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
       else if (Fishing.phase==='retrieve') Fishing.reelGear=clamp(Fishing.reelGear+direction,0,2);
       else FishingStation.adjustAim(direction * Math.PI / 24);
+    } else if (Fishing.phase==='fight' && (e.code==='KeyA' || e.code==='KeyD')) {
+      FishingHUD.sideKey(e.code,true);
     } else if (k === 'c') {
       if (!e.repeat) FishingStation.toggleView();
-    } else if (k==='j' && Fishing.phase==='retrieve') {
+    } else if (k==='j' && Fishing.canTwitch) {
       if (!e.repeat) Fishing.twitch();
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
       if (Fishing.phase === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
@@ -18830,6 +18836,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => {
   Keys[e.code] = false;
+  if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {
     if (FishingHUD.pointer === null) Fishing.actionUp(true);
     FishingHUD.update(0);
@@ -18839,20 +18846,27 @@ let drag = null;
 canvas.addEventListener('pointerdown', e => {
   if (drag) return;
   setSail();
-  drag={id:e.pointerId,x:e.clientX,y:e.clientY,startY:e.clientY,phase:Fishing.phase,
-    lift:Fishing.liftTarget,flicked:false};
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Fishing.phase,
+    lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
   if (!drag || e.pointerId!==drag.id) return;
   const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
   drag.x=e.clientX; drag.y=e.clientY;
-  if (drag.phase!==Fishing.phase) return;
+  if (drag.phase!==Fishing.phase) {
+    // A hand already on the water may lift into a strike without lifting the finger first.
+    if (drag.phase!=='retrieve' || Fishing.phase!=='bite') return;
+    drag.phase='bite';
+  }
   if (Fishing.phase !== 'off') {
     const pull=drag.startY-e.clientY;
     if (Fishing.phase==='ready') FishingStation.adjustAim(dx*.004);
-    else if (Fishing.phase==='fight') Fishing.liftTarget=clamp(drag.lift+pull/clamp(canvas.clientHeight*.22,72,150),0,1);
-    else if (Fishing.phase==='retrieve') {
+    else if (Fishing.phase==='fight') {
+      Fishing.liftTarget=clamp(drag.lift+pull/clamp(canvas.clientHeight*.22,72,150),0,1);
+      Fishing.sideTarget=clamp(drag.side+(e.clientX-drag.startX)/clamp(canvas.clientWidth*.18,65,140),-1,1);
+    }
+    else if (Fishing.canTwitch) {
       if (!drag.flicked && pull>24) { Fishing.twitch(); drag.flicked=true; }
       // One lift per stroke. Lowering the hand resets it for the next lift.
       if (drag.flicked) drag.startY=Math.min(drag.startY,e.clientY);
@@ -19449,15 +19463,15 @@ const fishingSpecies = [
   {id:'black-bream',layer:'bottom',name:'黑鲷',shape:'bream',color:'#4c626a',belly:'#d1cec5',grounds:{coast:5,'cloud-mirror':1,'rose-swell':1},habitat:'岛礁边缘、镜海浅水',food:['shrimp','worm','jig','clam'],length:[.26,.54],mass:23,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','rain']},
   {id:'spotted-bass',name:'花鲈',shape:'bass',color:'#637e6f',belly:'#d8d8b8',grounds:{coast:3,offshore:1,'cloud-mirror':4,'rose-swell':1},habitat:'岬角回水、云镜海',food:['shrimp','sardine','minnow','jig','live-scad','popper'],length:[.35,.79],mass:12,fight:'jump',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','rain','wind']},
   {id:'mackerel',name:'青花鲭',shape:'mackerel',color:'#26796f',belly:'#dce7db',grounds:{offshore:4,'cloud-mirror':2,'rose-swell':2,'flying-fish':2,'polar-drift':5,'squall-passage':3},habitat:'近海潮线与暖流边界',food:['shrimp','sardine','spoon','minnow','feather'],length:[.28,.49],mass:13,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
-  {id:'grouper',layer:'bottom',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3,'verdant-atoll':5},habitat:'岛岸岩礁',food:['shrimp','sardine','jig','squid'],length:[.28,.64],mass:20,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','clear']},
+  {id:'grouper',behaviour:'reef',layer:'bottom',name:'赤点石斑',shape:'grouper',color:'#a3684c',belly:'#dcc3a0',grounds:{coast:3,'verdant-atoll':5},habitat:'岛岸岩礁',food:['shrimp','sardine','jig','squid'],length:[.28,.64],mass:20,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','clear']},
   {id:'red-bream',layer:'bottom',name:'真鲷',shape:'bream',color:'#c57f73',belly:'#ebd6bd',grounds:{coast:1,'rose-swell':5,'star-tide':1,'verdant-atoll':2},habitat:'晚霞海与礁缘',food:['shrimp','worm','jig','clam','squid'],length:[.34,.69],mass:20,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
   {id:'skipjack',name:'鲣鱼',shape:'tuna',color:'#335c76',belly:'#c5d8d9',grounds:{offshore:1,'rose-swell':3,'flying-fish':3,'squall-passage':4,'lantern-gyre':1},habitat:'外海长涌、飞鱼海',food:['sardine','minnow','spoon','jig','live-scad','feather'],length:[.46,.84],mass:18,fight:'dash',rarity:'common',periods:['day'],weather:['clear','wind']},
   {id:'mahi',layer:'surface',name:'鬼头刀',shape:'mahi',color:'#328c89',belly:'#e4c553',grounds:{'flying-fish':4,'rose-swell':1},habitat:'飞鱼海暖流',food:['sardine','minnow','spoon','live-scad','popper'],length:[.61,1.22],mass:8.1,fight:'jump',rarity:'uncommon',periods:['dawn','day'],weather:['clear','wind']},
   {id:'flying-fish',layer:'surface',name:'斑鳍飞鱼',shape:'flying',color:'#527b9f',belly:'#e0e8dd',grounds:{'flying-fish':5},habitat:'飞鱼海表层',food:['shrimp','worm','spoon','feather'],length:[.22,.39],mass:10,fight:'jump',rarity:'common',periods:['day','dusk'],weather:['clear','wind']},
   {id:'star-trevally',name:'星点鲹',shape:'mackerel',color:'#315c75',belly:'#a4d6d0',grounds:{'star-tide':6,'lantern-gyre':5},habitat:'星潮海夜间的亮潮',food:['shrimp','sardine','spoon','jig','feather'],length:[.34,.67],mass:16,fight:'dash',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
-  {id:'marbled-rockfish',layer:'bottom',name:'褐菖鲉',shape:'grouper',color:'#744e42',belly:'#d8b993',grounds:{coast:4},habitat:'礁壁阴面，晨昏贴底',food:['worm','shrimp','jig','squid'],length:[.18,.36],mass:21,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','fog']},
+  {id:'marbled-rockfish',behaviour:'reef',layer:'bottom',name:'褐菖鲉',shape:'grouper',color:'#744e42',belly:'#d8b993',grounds:{coast:4},habitat:'礁壁阴面，晨昏贴底',food:['worm','shrimp','jig','squid'],length:[.18,.36],mass:21,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'japanese-flounder',layer:'bottom',name:'牙鲆',shape:'flatfish',color:'#777054',belly:'#dcdacc',grounds:{coast:4},habitat:'礁脚与沙底交界',food:['worm','shrimp','sardine','jig','squid'],length:[.31,.84],mass:12,fight:'dive',rarity:'uncommon',periods:['dawn','day'],weather:['cloud','wind']},
-  {id:'giant-grouper',layer:'deep',name:'龙趸',shape:'grouper',color:'#6f6653',belly:'#bdb294',grounds:{coast:1},habitat:'近岸深礁，大鱼守在饵鱼群下',food:['live-scad','sardine','jig','squid'],length:[1.22,2.47],mass:22,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['cloud','rain'],trophy:true},
+  {id:'giant-grouper',behaviour:'reef',layer:'deep',name:'龙趸',shape:'grouper',color:'#6f6653',belly:'#bdb294',grounds:{coast:1},habitat:'近岸深礁，大鱼守在饵鱼群下',food:['live-scad','sardine','jig','squid'],length:[1.22,2.47],mass:22,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['cloud','rain'],trophy:true},
   {id:'albacore',layer:'deep',name:'长鳍金枪鱼',shape:'tuna',color:'#2c536a',belly:'#cfdae1',grounds:{offshore:3,'squall-passage':2},habitat:'外海潮线的凉水一侧',food:['sardine','spoon','jig','live-scad','feather'],length:[.66,1.18],mass:17,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','cloud']},
   {id:'bluefin',name:'蓝鳍金枪鱼',shape:'tuna',color:'#264361',belly:'#c4d1cf',grounds:{offshore:1},habitat:'外海潮线，沙丁鱼群外围',food:['live-scad','sardine','jig','squid'],length:[1.5,2.96],mass:17,fight:'dash',rarity:'rare',periods:['dawn','day'],weather:['cloud','wind'],trophy:true},
   {id:'yellowtail',name:'黄尾鰤',shape:'mackerel',color:'#466d72',belly:'#d8d6ab',grounds:{'cloud-mirror':3,'rose-swell':3},habitat:'云镜与晚霞海相接的潮头',food:['sardine','spoon','minnow','live-scad','popper'],length:[.46,1.08],mass:16,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','wind']},
@@ -19481,19 +19495,19 @@ const fishingSpecies = [
   {id:'pacific-halibut',layer:'bottom',name:'太平洋大比目鱼',shape:'flatfish',color:'#696c56',belly:'#dddcd0',grounds:{'polar-drift':2},habitat:'冰蓝寒流海，冰间水道的深槽',food:['live-scad','sardine','jig','squid'],length:[1.20,2.68],mass:15,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['fog','cloud'],trophy:true},
 // 近岸礁缘
   {id:'sand-whiting',layer:'bottom',name:'多鳞鱚',shape:'silver',color:'#aa9c78',belly:'#eee5c7',grounds:{coast:5,'cloud-mirror':2},habitat:'浪花退去后，在礁脚外的白沙滩拱食小虫',food:['worm','shrimp'],length:[0.14,0.32],mass:8.8,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
-  {id:'fat-greenling',layer:'bottom',name:'大泷六线鱼',shape:'bass',color:'#756a45',belly:'#cabd88',grounds:{coast:4},habitat:'贴着褐藻根游动，伏在石缝口等小虾',food:['shrimp','worm','jig'],length:[0.2,0.52],mass:13,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','wind']},
+  {id:'fat-greenling',behaviour:'reef',layer:'bottom',name:'大泷六线鱼',shape:'bass',color:'#756a45',belly:'#cabd88',grounds:{coast:4},habitat:'贴着褐藻根游动，伏在石缝口等小虾',food:['shrimp','worm','jig'],length:[0.2,0.52],mass:13,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','wind']},
   {id:'yellowfin-seabream',layer:'bottom',name:'黄鳍鲷',shape:'bream',color:'#a49563',belly:'#eee0aa',grounds:{coast:4,'verdant-atoll':2},habitat:'在碎贝滩翻找贝肉，黄鳍掠过潮沟边',food:['clam','shrimp','worm'],length:[0.21,0.48],mass:23,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
-  {id:'sand-lance',name:'玉筋鱼',shape:'needle',color:'#769277',belly:'#e2e3cb',grounds:{coast:4,offshore:2},habitat:'晴光下从细沙里钻出，结成细长鱼带',food:['feather','shrimp'],length:[0.11,0.22],mass:3.7,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
-  {id:'black-rockfish',layer:'bottom',name:'许氏平鲉',shape:'grouper',color:'#4d5249',belly:'#a9ad96',grounds:{coast:3},habitat:'礁石背阳侧的暗缝，常从缝口短促扑饵',food:['squid','sardine','jig'],length:[0.23,0.55],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','fog']},
+  {id:'sand-lance',behaviour:'glide',name:'玉筋鱼',shape:'needle',color:'#769277',belly:'#e2e3cb',grounds:{coast:4,offshore:2},habitat:'晴光下从细沙里钻出，结成细长鱼带',food:['feather','shrimp'],length:[0.11,0.22],mass:3.7,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
+  {id:'black-rockfish',behaviour:'reef',layer:'bottom',name:'许氏平鲉',shape:'grouper',color:'#4d5249',belly:'#a9ad96',grounds:{coast:3},habitat:'礁石背阳侧的暗缝，常从缝口短促扑饵',food:['squid','sardine','jig'],length:[0.23,0.55],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'shortsnout-tonguesole',layer:'bottom',name:'短吻红舌鳎',shape:'flatfish',color:'#9b715b',belly:'#ead4ba',grounds:{coast:3,'rose-swell':1},habitat:'淤泥覆着碎贝的浅坪，贴底沿沟觅食',food:['worm','clam'],length:[0.22,0.48],mass:6.1,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','rain']},
   {id:'crescent-sweetlips',layer:'bottom',name:'花尾胡椒鲷',shape:'bream',color:'#858477',belly:'#e2d6ae',grounds:{coast:2,'verdant-atoll':1},habitat:'日落后从石壁下游到砂砾带找甲壳类',food:['shrimp','clam','squid'],length:[0.28,0.65],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','clear']},
-  {id:'striped-knifejaw',layer:'bottom',name:'条石鲷',shape:'bream',color:'#7d8791',belly:'#d8dce0',grounds:{coast:2},habitat:'沿浪脚的藤壶带啃硬壳，粗黑横纹在清水中格外醒目',food:['clam'],length:[0.34,0.7],mass:24,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['clear']},
-  {id:'asian-sheepshead-wrasse',layer:'bottom',name:'瘤鲷',shape:'bass',color:'#794c4b',belly:'#d99a81',grounds:{coast:1},habitat:'老礁的陡坎下有碎壳堆，大鱼在此咬碎贝类',food:['clam','shrimp'],length:[0.62,1.24],mass:17,fight:'dive',rarity:'rare',periods:['day','dusk'],weather:['cloud','wind']},
+  {id:'striped-knifejaw',behaviour:'reef',layer:'bottom',name:'条石鲷',shape:'bream',color:'#7d8791',belly:'#d8dce0',grounds:{coast:2},habitat:'沿浪脚的藤壶带啃硬壳，粗黑横纹在清水中格外醒目',food:['clam'],length:[0.34,0.7],mass:24,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['clear']},
+  {id:'asian-sheepshead-wrasse',behaviour:'reef',layer:'bottom',name:'瘤鲷',shape:'bass',color:'#794c4b',belly:'#d99a81',grounds:{coast:1},habitat:'老礁的陡坎下有碎壳堆，大鱼在此咬碎贝类',food:['clam','shrimp'],length:[0.62,1.24],mass:17,fight:'dive',rarity:'rare',periods:['day','dusk'],weather:['cloud','wind']},
   // 近海潮线
-  {id:'pacific-saury',layer:'surface',name:'秋刀鱼',shape:'needle',color:'#526f84',belly:'#d6dfdf',grounds:{offshore:5,'rose-swell':2},habitat:'潮线冷水一侧，细长鱼身贴着浮屑追食',food:['feather','shrimp'],length:[0.22,0.36],mass:4.8,fight:'school',rarity:'common',periods:['dawn','night'],weather:['clear','cloud']},
-  {id:'round-scad',name:'蓝圆鲹',shape:'mackerel',color:'#587e8a',belly:'#dddcc9',grounds:{offshore:5,'flying-fish':1},habitat:'群游在两股水色的交界，常抢食细小拟饵',food:['feather','shrimp','spoon'],length:[0.19,0.38],mass:12,fight:'school',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
+  {id:'pacific-saury',behaviour:'glide',layer:'surface',name:'秋刀鱼',shape:'needle',color:'#526f84',belly:'#d6dfdf',grounds:{offshore:5,'rose-swell':2},habitat:'潮线冷水一侧，细长鱼身贴着浮屑追食',food:['feather','shrimp'],length:[0.22,0.36],mass:4.8,fight:'school',rarity:'common',periods:['dawn','night'],weather:['clear','cloud']},
+  {id:'round-scad',behaviour:'run',name:'蓝圆鲹',shape:'mackerel',color:'#587e8a',belly:'#dddcc9',grounds:{offshore:5,'flying-fish':1},habitat:'群游在两股水色的交界，常抢食细小拟饵',food:['feather','shrimp','spoon'],length:[0.19,0.38],mass:12,fight:'school',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
   {id:'japanese-anchovy',layer:'surface',name:'日本鳀',shape:'silver',color:'#637e84',belly:'#d9e1d0',grounds:{offshore:4,'cloud-mirror':2},habitat:'聚在漂沫下方吃浮游小虾，受惊时整群急转',food:['shrimp','feather'],length:[0.09,0.16],mass:6,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
-  {id:'silver-pomfret',name:'银鲳',shape:'bream',color:'#98a4a6',belly:'#e0dfd3',grounds:{offshore:3,'rose-swell':1},habitat:'暖流边缘随水母和微小虾群缓游',food:['shrimp','squid'],length:[0.18,0.39],mass:23,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','fog']},
+  {id:'silver-pomfret',behaviour:'glide',name:'银鲳',shape:'bream',color:'#98a4a6',belly:'#e0dfd3',grounds:{offshore:3,'rose-swell':1},habitat:'暖流边缘随水母和微小虾群缓游',food:['shrimp','squid'],length:[0.18,0.39],mass:23,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','fog']},
   {id:'oriental-bonito',name:'东方狐鲣',shape:'tuna',color:'#415f75',belly:'#cbd5cb',grounds:{offshore:3,'squall-passage':1},habitat:'浪线外追逐银色小鱼，咬饵后常沿潮横走',food:['feather','minnow','sardine'],length:[0.35,0.74],mass:14,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
   {id:'japanese-spanish-mackerel',name:'蓝点马鲛',shape:'pike',color:'#517b88',belly:'#c8d9d6',grounds:{offshore:3,'rose-swell':2},habitat:'沿岬外急潮斜切饵鱼群，身侧散布青黑小点',food:['sardine','minnow','spoon'],length:[0.48,1.2],mass:6.5,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['wind','cloud']},
   {id:'pacific-pomfret',layer:'deep',name:'日本乌鲂',shape:'bream',color:'#535e6c',belly:'#aeb7bb',grounds:{offshore:2,'star-tide':1},habitat:'暮色里由深处接近潮线，跟着鱿鱼走',food:['squid','jig'],length:[0.29,0.61],mass:23,fight:'dash',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','fog']},
@@ -19504,7 +19518,7 @@ const fishingSpecies = [
   {id:'gizzard-shad',layer:'surface',name:'斑鰶',shape:'silver',color:'#718b91',belly:'#d6d9c7',grounds:{'cloud-mirror':5,offshore:1},habitat:'河口回水里的小群随浮游生物向上游动',food:['shrimp','feather'],length:[0.16,0.29],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
   {id:'japanese-silver-biddy',layer:'bottom',name:'日本银鲈',shape:'bream',color:'#9b9c89',belly:'#ebe5c5',grounds:{'cloud-mirror':4,coast:1},habitat:'清浅沙泥上伸嘴吸食，用细虫饵顺流探底',food:['worm','shrimp','clam'],length:[0.13,0.27],mass:16,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','fog']},
   {id:'spear-goby',layer:'bottom',name:'矛尾复虾虎鱼',shape:'bass',color:'#847655',belly:'#d4c697',grounds:{'cloud-mirror':4},habitat:'软泥潮沟的洞口，会贴底短冲叼住虫饵',food:['worm','shrimp'],length:[0.15,0.36],mass:9,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','rain']},
-  {id:'silver-stripe-round-herring',layer:'surface',name:'银带圆腹鲱',shape:'silver',color:'#668798',belly:'#e1e0cc',grounds:{'cloud-mirror':3,'verdant-atoll':1},habitat:'水面平静时在背风侧汇成亮带',food:['feather','shrimp'],length:[0.075,0.14],mass:7,fight:'school',rarity:'uncommon',periods:['dawn','day'],weather:['clear','fog']},
+  {id:'silver-stripe-round-herring',behaviour:'glide',layer:'surface',name:'银带圆腹鲱',shape:'silver',color:'#668798',belly:'#e1e0cc',grounds:{'cloud-mirror':3,'verdant-atoll':1},habitat:'水面平静时在背风侧汇成亮带',food:['feather','shrimp'],length:[0.075,0.14],mass:7,fight:'school',rarity:'uncommon',periods:['dawn','day'],weather:['clear','fog']},
   {id:'bartail-flathead',layer:'bottom',name:'斑尾鲬',shape:'gurnard',color:'#857b59',belly:'#d2c59a',grounds:{'cloud-mirror':3},habitat:'伏在浅沙坡上只露双眼，伏击擦底而过的小鱼',food:['sardine','minnow','jig'],length:[0.27,0.72],mass:8,fight:'dive',rarity:'uncommon',periods:['dawn','dusk'],weather:['clear','cloud']},
   {id:'threeline-grunt',name:'三线矶鲈',shape:'bass',color:'#898360',belly:'#e2d7ad',grounds:{'cloud-mirror':3,coast:2},habitat:'从水下岩脊背后成群绕出，在背流处找小虾',food:['shrimp','squid','feather'],length:[0.21,0.44],mass:15,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','wind']},
   {id:'miiuy-croaker',layer:'deep',name:'鮸鱼',shape:'bass',color:'#736f65',belly:'#dcd0ac',grounds:{'cloud-mirror':2},habitat:'混水与清水交汇的深沟口，暮色中顺潮觅食',food:['squid','sardine'],length:[0.45,1.04],mass:12,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['cloud','rain']},
@@ -19513,10 +19527,10 @@ const fishingSpecies = [
   {id:'threadfin-bream',layer:'bottom',name:'日本金线鱼',shape:'bream',color:'#c48179',belly:'#efd7a9',grounds:{'rose-swell':5},habitat:'涌浪下的砂底有小群金线鱼，用虾守住缓坡',food:['shrimp','worm'],length:[0.15,0.31],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','cloud']},
   {id:'yellowback-seabream',layer:'bottom',name:'黄背牙鲷',shape:'bream',color:'#b99475',belly:'#e7d8c8',grounds:{'rose-swell':4},habitat:'斜阳照到的砾石坡，沿坡肩寻虾和小鱼',food:['shrimp','sardine','squid'],length:[0.21,0.45],mass:20,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
   {id:'european-plaice',layer:'bottom',name:'欧洲鲽',shape:'flatfish',color:'#877253',belly:'#e4dfc9',grounds:{'rose-swell':4,'polar-drift':1},habitat:'砾沙交界的暗斑里潜伏，口小，常贴底吸贝',food:['clam','worm'],length:[0.25,0.67],mass:10.7,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
-  {id:'japanese-goatfish',layer:'bottom',name:'日本绯鲤',shape:'silver',color:'#b77c63',belly:'#e7ceab',grounds:{'rose-swell':4},habitat:'沙纹之间用颏须拨出小虫，鱼群会一路拱向缓坡',food:['worm','shrimp'],length:[0.13,0.24],mass:14,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
+  {id:'japanese-goatfish',behaviour:'bottom',layer:'bottom',name:'日本绯鲤',shape:'silver',color:'#b77c63',belly:'#e7ceab',grounds:{'rose-swell':4},habitat:'沙纹之间用颏须拨出小虫，鱼群会一路拱向缓坡',food:['worm','shrimp'],length:[0.13,0.24],mass:14,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'red-tilefish',layer:'bottom',name:'日本方头鱼',shape:'bass',color:'#b77676',belly:'#e5c2ab',grounds:{'rose-swell':3},habitat:'砂泥斜坡的小洞外，停下的鱿鱼条容易被衔走',food:['squid','shrimp','jig'],length:[0.23,0.49],mass:13,fight:'dive',rarity:'uncommon',periods:['dawn','dusk'],weather:['clear','cloud']},
   {id:'threadfin-porgy',layer:'bottom',name:'二长棘犁齿鲷',shape:'bream',color:'#b87b70',belly:'#e5d7b7',grounds:{'rose-swell':3,coast:1},habitat:'在砂砾与岩块之间巡游，沿着碎壳印找食',food:['clam','shrimp','jig'],length:[0.18,0.35],mass:21,fight:'dive',rarity:'uncommon',periods:['day','dusk'],weather:['clear','wind']},
-  {id:'filefish',layer:'surface',name:'绿鳍马面鲀',shape:'bream',color:'#767f72',belly:'#c6c3a2',grounds:{'rose-swell':3,offshore:1},habitat:'徘徊在漂浮藻束旁，常小口啄取钩尖的软饵',food:['clam','squid','shrimp'],length:[0.2,0.39],mass:16,fight:'dash',rarity:'uncommon',periods:['day','dusk'],weather:['clear','cloud']},
+  {id:'filefish',behaviour:'shoal',layer:'surface',name:'绿鳍马面鲀',shape:'bream',color:'#767f72',belly:'#c6c3a2',grounds:{'rose-swell':3,offshore:1},habitat:'徘徊在漂浮藻束旁，常小口啄取钩尖的软饵',food:['clam','squid','shrimp'],length:[0.2,0.39],mass:16,fight:'dash',rarity:'uncommon',periods:['day','dusk'],weather:['clear','cloud']},
   {id:'common-dentex',layer:'bottom',name:'普通齿鲷',shape:'bream',color:'#a18e90',belly:'#d7c7bd',grounds:{'rose-swell':1},habitat:'落潮的岩坎顶端守着小鱼，长牙会从侧面截住活饵',food:['live-scad','jig'],length:[0.46,0.92],mass:18,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','clear']},
   {id:'white-croaker',layer:'bottom',name:'白姑鱼',shape:'bass',color:'#95937d',belly:'#e9e0ba',grounds:{'rose-swell':2},habitat:'浑水翻过缓坡后成群出沟，跟着沉降的虾或鱿鱼条',food:['shrimp','squid'],length:[0.23,0.46],mass:14,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','storm']},
   // 星潮海
@@ -19525,42 +19539,42 @@ const fishingSpecies = [
   {id:'striped-cardinalfish',layer:'bottom',name:'宽条天竺鲷',shape:'silver',color:'#956f62',belly:'#dfbcab',grounds:{'star-tide':4},habitat:'贴着暗礁外围的沙泥觅食，细虫和小虾最合口',food:['worm','shrimp'],length:[0.065,0.1],mass:17,fight:'school',rarity:'common',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'european-hake',layer:'deep',name:'欧洲无须鳕',shape:'pike',color:'#737b81',belly:'#d4d8d7',grounds:{'star-tide':3,offshore:1},habitat:'天暗后从陆架斜坡上游，沿途追鱼和鱿鱼',food:['sardine','squid','jig'],length:[0.35,0.92],mass:9.3,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','wind']},
   {id:'daggertooth-pike-conger',layer:'bottom',name:'海鳗',shape:'eel',color:'#697078',belly:'#d0c9b5',grounds:{'star-tide':3,coast:1},habitat:'夜里游出泥底洞穴，在潮沟口咬住鱼片',food:['sardine','squid'],length:[0.55,1.55],mass:1.9,fight:'dive',rarity:'uncommon',periods:['night'],weather:['cloud','rain']},
-  {id:'striped-eel-catfish',layer:'bottom',name:'线纹鳗鲶',shape:'eel',color:'#665851',belly:'#d7ba88',grounds:{'star-tide':3,'verdant-atoll':1},habitat:'沿石脚的小群紧贴海底，循着虫饵和贝肉找食',food:['worm','clam','shrimp'],length:[0.14,0.29],mass:8.5,fight:'school',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','clear']},
+  {id:'striped-eel-catfish',behaviour:'bottom',layer:'bottom',name:'线纹鳗鲶',shape:'eel',color:'#665851',belly:'#d7ba88',grounds:{'star-tide':3,'verdant-atoll':1},habitat:'沿石脚的小群紧贴海底，循着虫饵和贝肉找食',food:['worm','clam','shrimp'],length:[0.14,0.29],mass:8.5,fight:'school',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','clear']},
   {id:'splendid-alfonsino',layer:'deep',name:'红金眼鲷',shape:'bream',color:'#bb645f',belly:'#eeb8ac',grounds:{'star-tide':2,'lantern-gyre':1},habitat:'在海山外壁上方随虾群上浮，金色大眼迎着微光',food:['shrimp','squid','jig'],length:[0.23,0.47],mass:22,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['fog','cloud']},
-  {id:'pineconefish',layer:'bottom',name:'日本松球鱼',shape:'bream',color:'#a28b48',belly:'#ddc784',grounds:{'star-tide':2},habitat:'礁洞外的黑水里追小虾，颌下微光时隐时现',food:['shrimp'],length:[0.09,0.16],mass:25,fight:'dive',rarity:'rare',periods:['night'],weather:['clear','fog']},
-  {id:'european-conger',layer:'bottom',name:'欧洲康吉鳗',shape:'eel',color:'#585c66',belly:'#bdc1b8',grounds:{'star-tide':1},habitat:'沉船骨架旁的礁孔，暗下来后大鱼才离洞觅食',food:['squid','sardine'],length:[1.05,2.36],mass:3.2,fight:'dive',rarity:'rare',periods:['night'],weather:['rain','cloud']},
+  {id:'pineconefish',behaviour:'reef',layer:'bottom',name:'日本松球鱼',shape:'bream',color:'#a28b48',belly:'#ddc784',grounds:{'star-tide':2},habitat:'礁洞外的黑水里追小虾，颌下微光时隐时现',food:['shrimp'],length:[0.09,0.16],mass:25,fight:'dive',rarity:'rare',periods:['night'],weather:['clear','fog']},
+  {id:'european-conger',behaviour:'reef',layer:'bottom',name:'欧洲康吉鳗',shape:'eel',color:'#585c66',belly:'#bdc1b8',grounds:{'star-tide':1},habitat:'沉船骨架旁的礁孔，暗下来后大鱼才离洞觅食',food:['squid','sardine'],length:[1.05,2.36],mass:3.2,fight:'dive',rarity:'rare',periods:['night'],weather:['rain','cloud']},
 // 灯水母海：暖涡汇拢饵群，入夜后上层出现追小鱼和鱿鱼的猎手。
   {id:'bigeye-scad',layer:'surface',name:'大眼圆鲹',shape:'silver',color:'#537f82',belly:'#e2e1bc',grounds:{'lantern-gyre':5,'flying-fish':2},habitat:'暖涡的明暗交界，天色暗时成群靠近水面',food:['shrimp','feather'],length:[.16,.32],mass:14,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'mackerel-scad',layer:'surface',name:'鲭圆鲹',shape:'mackerel',color:'#3c778a',belly:'#dce5d9',grounds:{'lantern-gyre':4,offshore:2},habitat:'涡流外圈的迎流面，鱼群擦着浪脊穿行',food:['shrimp','feather','spoon'],length:[.22,.39],mass:11,fight:'school',rarity:'common',periods:['dawn','day'],weather:['wind','cloud']},
-  {id:'oceanic-triggerfish',layer:'surface',name:'粗鳞鳞鲀',shape:'bream',color:'#596d78',belly:'#b5c4bf',grounds:{'lantern-gyre':4,'verdant-atoll':1},habitat:'漂木和漂藻的阴影里，绕着碎屑啄食',food:['shrimp','clam','squid'],length:[.21,.48],mass:25,fight:'dive',rarity:'common',periods:['day'],weather:['clear','cloud']},
-  {id:'pilotfish',layer:'surface',name:'舟鰤',shape:'mackerel',color:'#3f6977',belly:'#c7d8d1',grounds:{'lantern-gyre':3,'flying-fish':1},habitat:'随大鱼和漂浮物巡游，在尾流里拣食',food:['shrimp','sardine','feather'],length:[.21,.52],mass:14,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','wind']},
+  {id:'oceanic-triggerfish',behaviour:'shoal',layer:'surface',name:'粗鳞鳞鲀',shape:'bream',color:'#596d78',belly:'#b5c4bf',grounds:{'lantern-gyre':4,'verdant-atoll':1},habitat:'漂木和漂藻的阴影里，绕着碎屑啄食',food:['shrimp','clam','squid'],length:[.21,.48],mass:25,fight:'dive',rarity:'common',periods:['day'],weather:['clear','cloud']},
+  {id:'pilotfish',behaviour:'glide',layer:'surface',name:'舟鰤',shape:'mackerel',color:'#3f6977',belly:'#c7d8d1',grounds:{'lantern-gyre':3,'flying-fish':1},habitat:'随大鱼和漂浮物巡游，在尾流里拣食',food:['shrimp','sardine','feather'],length:[.21,.52],mass:14,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','wind']},
   {id:'bigeye-trevally',name:'六带鲹',shape:'tuna',color:'#4b6462',belly:'#d4d1a8',grounds:{'lantern-gyre':3,'verdant-atoll':2},habitat:'暖涡靠外礁的一侧，傍晚离群追逐小鱼',food:['sardine','live-scad','minnow'],length:[.39,.91],mass:18,fight:'dash',rarity:'uncommon',periods:['dusk','night'],weather:['rain','cloud']},
   {id:'atlantic-pomfret',layer:'deep',name:'大西洋乌鲂',shape:'bream',color:'#5a6376',belly:'#bac9ce',grounds:{'lantern-gyre':3,offshore:1},habitat:'暖涡外较凉的一层，随小鱿鱼群向上追食',food:['squid','jig','sardine'],length:[.31,.69],mass:20,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['wind','cloud']},
-  {id:'almaco-jack',layer:'deep',name:'高鳍鰤',shape:'tuna',color:'#526451',belly:'#cfceb1',grounds:{'lantern-gyre':2,'flying-fish':1},habitat:'潮线漂木下的深侧，突然加速穿过饵群',food:['live-scad','jig','squid'],length:[.50,1.27],mass:17,fight:'dive',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
+  {id:'almaco-jack',behaviour:'run',layer:'deep',name:'高鳍鰤',shape:'tuna',color:'#526451',belly:'#cfceb1',grounds:{'lantern-gyre':2,'flying-fish':1},habitat:'潮线漂木下的深侧，突然加速穿过饵群',food:['live-scad','jig','squid'],length:[.50,1.27],mass:17,fight:'dive',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
   {id:'escolar',layer:'deep',name:'异鳞蛇鲭',shape:'pike',color:'#423d4b',belly:'#827f86',grounds:{'lantern-gyre':2},habitat:'涡心外的暗水，夜里随鱿鱼上浮',food:['squid','live-scad'],length:[.73,1.70],mass:14,fight:'dive',rarity:'rare',periods:['night'],weather:['cloud','fog']},
   {id:'longnose-lancetfish',layer:'deep',name:'长吻帆蜥鱼',shape:'pike',color:'#577b98',belly:'#c7dce4',grounds:{'lantern-gyre':1,'star-tide':1},habitat:'深水暖涡的外缘，夜里会浮近失群的饵鱼',food:['squid','sardine'],length:[.76,1.63],mass:4.6,fight:'dash',rarity:'rare',periods:['night'],weather:['rain','wind']},
 
   // 风暴海峡：过峡的鱼群与背风沙槽里的底栖鱼分食不同钓饵。
-  {id:'atlantic-mackerel',layer:'surface',name:'大西洋鲭',shape:'mackerel',color:'#377b80',belly:'#ccdce0',grounds:{'squall-passage':5,offshore:2},habitat:'峡口浪脊的碎白水下，一整列鱼掠过潮头',food:['feather','spoon','sardine'],length:[.23,.46],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['wind','cloud']},
+  {id:'atlantic-mackerel',behaviour:'run',layer:'surface',name:'大西洋鲭',shape:'mackerel',color:'#377b80',belly:'#ccdce0',grounds:{'squall-passage':5,offshore:2},habitat:'峡口浪脊的碎白水下，一整列鱼掠过潮头',food:['feather','spoon','sardine'],length:[.23,.46],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['wind','cloud']},
   {id:'haddock',layer:'bottom',name:'黑线鳕',shape:'cod',color:'#79758a',belly:'#cdd2ce',grounds:{'squall-passage':4,'polar-drift':1},habitat:'背风岬的沙砾底，在石缝间寻贝和蠕虫',food:['clam','worm','shrimp'],length:[.29,.69],mass:12,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','fog']},
   {id:'grey-gurnard',layer:'bottom',name:'灰鲂鮄',shape:'gurnard',color:'#8a7968',belly:'#d5c6ae',grounds:{'squall-passage':4,coast:1},habitat:'岬角回水的细砂，胸鳍探过沙里的小虾',food:['shrimp','worm','jig'],length:[.19,.44],mass:11,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
-  {id:'whiting',layer:'bottom',name:'牙鳕',shape:'cod',color:'#8d8674',belly:'#e4d9c4',grounds:{'squall-passage':4},habitat:'两道涌浪之间的软底槽，常在小虾附近结群',food:['shrimp','worm','squid'],length:[.21,.48],mass:10,fight:'school',rarity:'common',periods:['dusk','night'],weather:['rain','cloud']},
+  {id:'whiting',behaviour:'bottom',layer:'bottom',name:'牙鳕',shape:'cod',color:'#8d8674',belly:'#e4d9c4',grounds:{'squall-passage':4},habitat:'两道涌浪之间的软底槽，常在小虾附近结群',food:['shrimp','worm','squid'],length:[.21,.48],mass:10,fight:'school',rarity:'common',periods:['dusk','night'],weather:['rain','cloud']},
   {id:'bluefish',name:'跳鲈',shape:'bass',color:'#416f77',belly:'#ccd8ce',grounds:{'squall-passage':3,'rose-swell':1},habitat:'碎浪外侧的饵鱼群，从下方撞进队列',food:['sardine','minnow','popper'],length:[.35,.94],mass:12,fight:'jump',rarity:'uncommon',periods:['dawn','dusk'],weather:['wind','rain']},
   {id:'atlantic-bonito',name:'大西洋狐鲣',shape:'tuna',color:'#385a7a',belly:'#d0d3ce',grounds:{'squall-passage':3,offshore:1},habitat:'侧流与长浪交叉处，追逐被水流挤紧的鲱群',food:['live-scad','jig','feather'],length:[.42,.88],mass:15,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
   {id:'saithe',name:'青鳕',shape:'cod',color:'#424f57',belly:'#c3c9bb',grounds:{'squall-passage':3,'polar-drift':1},habitat:'风口外的暗礁，上升流把饵鱼推过石脊',food:['minnow','jig','sardine'],length:[.38,1.01],mass:11,fight:'dive',rarity:'uncommon',periods:['day','dusk'],weather:['wind','storm']},
-  {id:'wreckfish',layer:'deep',name:'大西洋多锯鲈',shape:'grouper',color:'#5f5d57',belly:'#a49682',grounds:{'squall-passage':2},habitat:'峡口的陡峭石坎，幼鱼也会随大块漂木活动',food:['squid','live-scad','jig'],length:[.79,1.68],mass:21,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['fog','cloud'],trophy:true},
+  {id:'wreckfish',behaviour:'reef',layer:'deep',name:'大西洋多锯鲈',shape:'grouper',color:'#5f5d57',belly:'#a49682',grounds:{'squall-passage':2},habitat:'峡口的陡峭石坎，幼鱼也会随大块漂木活动',food:['squid','live-scad','jig'],length:[.79,1.68],mass:21,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['fog','cloud'],trophy:true},
   {id:'meagre',name:'大西洋石首鱼',shape:'bass',color:'#6b7377',belly:'#cebd9a',grounds:{'squall-passage':2},habitat:'岬后浑水与清潮相接处，天暗时截食鲱鱼',food:['live-scad','squid','minnow'],length:[.81,1.78],mass:13,fight:'dash',rarity:'rare',periods:['dusk','night'],weather:['rain','storm'],trophy:true},
 
   // 绿藻浮岛海：潮沟、藻毯和环礁外坡各有不同的摄食鱼。
   {id:'bluestripe-snapper',name:'四线笛鲷',shape:'bream',color:'#c4a444',belly:'#ead9a2',grounds:{'verdant-atoll':5},habitat:'环礁外的珊瑚枝上，黄蓝色的小群沿礁边移动',food:['shrimp','squid','feather'],length:[.17,.32],mass:17,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
   {id:'striped-goatfish',layer:'bottom',name:'条尾绯鲤',shape:'gurnard',color:'#888251',belly:'#e1caba',grounds:{'verdant-atoll':4,'cloud-mirror':1},habitat:'藻毯旁的浅沙，低头用须翻找甲壳类',food:['shrimp','worm','clam'],length:[.16,.31],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'thumbprint-emperor',layer:'bottom',name:'指印裸颊鲷',shape:'bream',color:'#988959',belly:'#dfd2ad',grounds:{'verdant-atoll':5},habitat:'泻湖浅礁的沙窝，啄开沙里的小贝',food:['clam','shrimp','worm'],length:[.20,.45],mass:19,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
-  {id:'honeycomb-grouper',layer:'bottom',name:'蜂巢石斑鱼',shape:'grouper',color:'#a3875b',belly:'#d8c79e',grounds:{'verdant-atoll':4,coast:1},habitat:'礁坪的洞口，守候游过的小鱼和虾',food:['shrimp','sardine','jig'],length:[.17,.31],mass:24,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
-  {id:'mangrove-snapper',name:'紫红笛鲷',shape:'bass',color:'#99645c',belly:'#dbad93',grounds:{'verdant-atoll':3},habitat:'红树气根后的小水道，天暗时伏击小鱼',food:['sardine','squid','minnow'],length:[.31,.79],mass:19,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['rain','cloud']},
+  {id:'honeycomb-grouper',behaviour:'reef',layer:'bottom',name:'蜂巢石斑鱼',shape:'grouper',color:'#a3875b',belly:'#d8c79e',grounds:{'verdant-atoll':4,coast:1},habitat:'礁坪的洞口，守候游过的小鱼和虾',food:['shrimp','sardine','jig'],length:[.17,.31],mass:24,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
+  {id:'mangrove-snapper',behaviour:'reef',name:'紫红笛鲷',shape:'bass',color:'#99645c',belly:'#dbad93',grounds:{'verdant-atoll':3},habitat:'红树气根后的小水道，天暗时伏击小鱼',food:['sardine','squid','minnow'],length:[.31,.79],mass:19,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['rain','cloud']},
   {id:'bluefin-trevally',name:'蓝鳍鲹',shape:'tuna',color:'#3c818a',belly:'#d0d5ae',grounds:{'verdant-atoll':3,'flying-fish':1},habitat:'环礁缺口的急潮，沿礁坡扑向漂开的饵鱼',food:['popper','live-scad','spoon'],length:[.37,.93],mass:16,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
   {id:'bonefish',layer:'bottom',name:'狐鰛',shape:'silver',color:'#869b94',belly:'#e2e6d9',grounds:{'verdant-atoll':3},habitat:'浅滩边缘的沙沟，小群沿沟底寻找蠕虫',food:['shrimp','worm','clam'],length:[.32,.74],mass:10,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['clear','cloud']},
-  {id:'leopard-coralgrouper',layer:'bottom',name:'豹纹鳃棘鲈',shape:'grouper',color:'#b85946',belly:'#e3ab82',grounds:{'verdant-atoll':2},habitat:'深湾外的珊瑚断崖，从遮蔽处猛冲后钻回礁穴',food:['live-scad','jig'],length:[.56,1.08],mass:19,fight:'dive',rarity:'rare',periods:['dawn'],weather:['clear','cloud']},
-  {id:'red-bass',layer:'deep',name:'双斑笛鲷',shape:'bass',color:'#9b514a',belly:'#dfae91',grounds:{'verdant-atoll':2},habitat:'外礁贴着暗水的坡脚，黄昏后沿坡向上觅食',food:['squid','live-scad'],length:[.49,.89],mass:22,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','wind']},
+  {id:'leopard-coralgrouper',behaviour:'reef',layer:'bottom',name:'豹纹鳃棘鲈',shape:'grouper',color:'#b85946',belly:'#e3ab82',grounds:{'verdant-atoll':2},habitat:'深湾外的珊瑚断崖，从遮蔽处猛冲后钻回礁穴',food:['live-scad','jig'],length:[.56,1.08],mass:19,fight:'dive',rarity:'rare',periods:['dawn'],weather:['clear','cloud']},
+  {id:'red-bass',behaviour:'reef',layer:'deep',name:'双斑笛鲷',shape:'bass',color:'#9b514a',belly:'#dfae91',grounds:{'verdant-atoll':2},habitat:'外礁贴着暗水的坡脚，黄昏后沿坡向上觅食',food:['squid','live-scad'],length:[.49,.89],mass:22,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','wind']},
 
   // 冰蓝寒流海：冰缘饵鱼、冷水洄游鱼和深沟底鱼。
   {id:'polar-cod',layer:'surface',name:'极鳕',shape:'cod',color:'#7d8275',belly:'#d1cab8',grounds:{'polar-drift':5},habitat:'薄冰下的阴影，随水流拣取小型甲壳类',food:['shrimp','feather'],length:[.14,.30],mass:10,fight:'school',rarity:'common',periods:['day','dusk'],weather:['fog','cloud']},
@@ -19569,7 +19583,7 @@ const fishingSpecies = [
   {id:'rock-sole',layer:'bottom',name:'岩鲽',shape:'flatfish',color:'#86816b',belly:'#d6d3c3',grounds:{'polar-drift':4,'squall-passage':1},habitat:'冷流边缘的砂砾坡，把身躯埋在碎石之间',food:['clam','worm','squid'],length:[.23,.48],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['fog','clear']},
   {id:'arctic-char',layer:'surface',name:'北极红点鲑',shape:'mackerel',color:'#59766b',belly:'#cb926e',grounds:{'polar-drift':3},habitat:'冰湾浅层，入海索饵的鱼群贴岸巡游',food:['spoon','feather','minnow'],length:[.32,.76],mass:12,fight:'jump',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','clear']},
   {id:'greenland-cod',layer:'bottom',name:'格陵兰鳕',shape:'cod',color:'#766f59',belly:'#c5b998',grounds:{'polar-drift':3},habitat:'冷水湾的碎石斜坡，沿坡追赶小鱼',food:['sardine','jig','squid'],length:[.34,.71],mass:13,fight:'dive',rarity:'uncommon',periods:['day','dusk'],weather:['wind','cloud']},
-  {id:'atlantic-wolffish',layer:'bottom',name:'大西洋狼鱼',shape:'grouper',color:'#5b626c',belly:'#a79f91',grounds:{'polar-drift':2,'squall-passage':1},habitat:'寒流冲刷的岩洞，咬碎洞口的厚壳贝',food:['clam','squid'],length:[.56,1.24],mass:12,fight:'dive',rarity:'uncommon',periods:['dawn','night'],weather:['fog','wind']},
+  {id:'atlantic-wolffish',behaviour:'reef',layer:'bottom',name:'大西洋狼鱼',shape:'grouper',color:'#5b626c',belly:'#a79f91',grounds:{'polar-drift':2,'squall-passage':1},habitat:'寒流冲刷的岩洞，咬碎洞口的厚壳贝',food:['clam','squid'],length:[.56,1.24],mass:12,fight:'dive',rarity:'uncommon',periods:['dawn','night'],weather:['fog','wind']},
   {id:'greenland-halibut',layer:'deep',name:'格陵兰庸鲽',shape:'flatfish',color:'#585e59',belly:'#969f98',grounds:{'polar-drift':2},habitat:'冰间水道的深沟，夜里离底跟随饵鱼',food:['squid','jig'],length:[.58,1.21],mass:14,fight:'dive',rarity:'rare',periods:['night'],weather:['fog','cloud']},
   {id:'sablefish',layer:'deep',name:'裸盖鱼',shape:'bass',color:'#494d50',belly:'#a6a9a6',grounds:{'polar-drift':2},habitat:'冷流绕过陡坡的暗水，守在深层饵鱼的下方',food:['sardine','squid','jig'],length:[.48,.96],mass:13,fight:'dive',rarity:'rare',periods:['dawn','dusk'],weather:['wind','rain']},
 
@@ -19585,6 +19599,18 @@ const fishingSpecies = [
   {id:'blue-marlin',name:'蓝枪鱼',shape:'marlin',color:'#204e75',belly:'#c7cfda',grounds:{'flying-fish':1},habitat:'深蓝暖流外侧，沿浪壁追逐落水的飞鱼',food:['live-scad','squid'],length:[2.03,3.68],mass:6.4,fight:'jump',rarity:'rare',periods:['day'],weather:['clear','cloud'],trophy:true},
 ];
 const FLOAT_TRIM=.038, FLOAT_HOOK_DROP=.347; // Float centre above water and hook below the flying float, in metres.
+// Body motion drives the swim animation. A species can feed and escape differently
+// from others with the same swimming stroke (for example a scad and a saury).
+const defaultFishBehaviour={school:'shoal',dash:'run',dive:'bottom',jump:'leap'};
+function fishBehaviour(fish) { return fish.behaviour || defaultFishBehaviour[fish.fight]; }
+const fishBehaviourNotes={
+  shoal:{takeName:'连续点饵',takeTime:1.65,strikeWindow:2.52,tip:'漂尖连续轻点时让它吃稳。鱼折回船边，及时卷走松线。'},
+  glide:{takeName:'衔饵横走',takeTime:1.30,strikeWindow:2.35,tip:'留意漂尖横着走、钓线偏向一边。中鱼后顺着线看它换向。'},
+  reef:{takeName:'向下重顿',takeTime:1.56,strikeWindow:2.00,tip:'竿尖往下拗时留意礁坡。它贴向哪边，就把竿低低带向另一边。'},
+  leap:{takeName:'掠饵回咬',takeTime:.95,strikeWindow:1.88,tip:'鱼往上冲时压低竿尖，给它跃水的余地。落水后收起松线。'},
+  run:{takeName:'追饵拉线',takeTime:1.10,strikeWindow:2.08,tip:'吃饵会把钓线迅速拉直。第一阵冲势强时让线，缓下来再收。'},
+  bottom:{takeName:'衔饵上托',takeTime:1.80,strikeWindow:2.65,tip:'衔饵上抬时漂尖会升起来。鱼往深处扎时稳住竿，趁它歇劲再牵。'}
+};
 // Feeding layers describe where the fish intercepts a bait, independent of how it fights.
 const fishingLayers={
   surface:'贴浪觅食，先试水面至水下半米。',
@@ -19691,12 +19717,16 @@ function feedingTurn(school,index,time) {
     const offset=index*2.4+school.seed;
     along=.76*r*Math.cos(offset)+.28*Math.cos(phase); across=.72*r*Math.sin(offset)+.3*Math.sin(phase); yaw=h-phase;
   }
+  if (school.alarm) {
+    along+=Math.cos(index*2.4)*r*.47*school.alarm;
+    across+=Math.sin(index*2.4)*r*.65*school.alarm;
+  }
   return {phase,beat,roll:Math.sin(beat),yaw,
     x:school.x+along*Math.sin(h)+across*Math.cos(h),z:school.z+along*Math.cos(h)-across*Math.sin(h)};
 }
 const Fishing = {
   floatSetting:1.5, floatDepth:0,
-  phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25,
+  phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
@@ -19714,12 +19744,12 @@ const Fishing = {
     {id:'sardine',method:'float',packPrice:8,name:'沙丁鱼片',note:'油脂的气味能引来花鲈、石斑与外海猎手。'},
     {id:'clam',method:'float',packPrice:9,name:'蛤肉',note:'取带裙边的一小块蛤肉穿钩，等礁底和沙底觅食的鱼咬住。'},
     {id:'squid',method:'float',packPrice:11,name:'鱿鱼条',note:'细长的鱿鱼肉垂在钩下，潮流会拨动末端的薄片，适合守夜间猎手。'},
-    {id:'live-scad',method:'float',packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
+    {id:'live-scad',method:'float',entryImpact:1,packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
     {id:'minnow',method:'lure',swimDepth:.20,restDepth:.012,restSpeed:.12,name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
     {id:'spoon',method:'lure',windage:.50,swimDepth:.075,restDepth:2.5,restSpeed:.20,name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
     {id:'popper',method:'lure',windage:1.25,name:'波爬',note:'凹口在水面推起水花。短收、停一拍，再拨动它，引表层猎手追咬。'},
-    {id:'feather',method:'lure',windage:1.15,swimDepth:.20,restDepth:4,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
-    {id:'jig',method:'lure',windage:.32,swimDepth:.13,restDepth:6,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
+    {id:'feather',method:'lure',entryImpact:.50,windage:1.15,swimDepth:.20,restDepth:4,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
+    {id:'jig',method:'lure',entryImpact:1,windage:.32,swimDepth:.13,restDepth:6,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
   ],
   species:fishingSpecies,
   reelGear:1, lureDrive:0, jerkAge:1,
@@ -19728,11 +19758,24 @@ const Fishing = {
   get jerkStroke() {
     return smooth(0,.13,this.jerkAge)*(1-smooth(.13,.50,this.jerkAge));
   },
+  get canTwitch() { return this.phase==='retrieve' || (this.phase==='bite' && this.method==='lure'); },
   twitch() {
-    if (this.phase!=='retrieve' || this.jerkAge<.50) return;
+    if (!this.canTwitch) return;
+    if (this.phase==='bite') { this.setHook(); return; }
+    if (this.jerkAge<.50) return;
     this.jerkAge=0; this.flash=1;
+    if (!this.take) return;
+    const take=this.take;
+    if (take.kind==='leap' || take.kind==='run') {
+      // A chasing fish turns on the escaping lure; the angler still has to set the hook.
+      take.elapsed=Math.max(take.elapsed,take.duration-.24);
+    } else {
+      this.spookTake();
+      this.spookedUntil=this.age+1.2;
+    }
   },
   dragIndex:1, lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
+  sideTarget:0, sidePressure:0, reefHold:0, hookWear:0,
   get rodLiftAngle() { return .54*this.rodLift; },
   get fightClass() {
     const weight=this.catchFish?.weight || 0;
@@ -19769,6 +19812,8 @@ const Fishing = {
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
   transition(phase,message) {
+    if (phase!=='bite') this.take=null;
+    this.spookedUntil=0;
     if (phase==='retrieve') { this.lureDrive=0; this.jerkAge=1; }
     if (this.phase==='retrieve' || this.phase==='fight') FishingSound.stopSpool();
     if (this.phase==='fight' && phase!=='fight') this.towLoad=0;
@@ -19795,7 +19840,13 @@ const Fishing = {
             !Number.isFinite(r.bestWeight) || r.bestWeight<=0) continue;
         const first=validNote(r.first)?r.first:null;
         const heaviest=validNote(r.heaviest) && r.heaviest.weight===r.bestWeight?r.heaviest:null;
-        const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0,first,heaviest:null};
+        const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0,first,heaviest:null,localBest:{}};
+        // Older voyages can place only their surviving specimen notes in a specific sea.
+        for (const [ground,weight] of [...Object.entries(r.localBest || {}),
+             ...[first,heaviest].filter(Boolean).map(n=>[n.ground,n.weight])]) {
+          if (Object.hasOwn(fishingGrounds,ground) && Number.isFinite(weight) && weight>0 && weight<=r.bestWeight)
+            total.localBest[ground]=Math.max(total.localBest[ground] || 0,weight);
+        }
         // A voyage recorded without field notes may predate every dated specimen.
         if (total.first && (!first || first.at<total.first.at)) total.first=first;
         if (r.bestWeight>total.bestWeight || (r.bestWeight===total.bestWeight && heaviest &&
@@ -19818,10 +19869,14 @@ const Fishing = {
     this.readLog();
     const id=fish.species.id, previous=this.records[id];
     fish.discovery={isNew:!previous,lengthRecord:!!previous && fish.length>previous.bestLength,
-      weightRecord:!!previous && fish.weight>previous.bestWeight};
+      weightRecord:!!previous && fish.weight>previous.bestWeight, pursuit:FishGuide.meetsGoal(fish)};
     const note={...fish.bite,at:Date.now(),length:fish.length,weight:fish.weight};
+    if (this.fightResponse) note.response=this.fightResponse;
+    if (this.towedMetres>=1) note.tow=Math.round(this.towedMetres);
     for (const log of [this.voyageLog,this.records]) {
       const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
+      const local=r.localBest ||= {};
+      local[note.ground]=Math.max(local[note.ground] || 0,fish.weight);
       if (fish.weight>r.bestWeight || (fish.weight===r.bestWeight && !r.heaviest)) {
         r.bestWeight=fish.weight; r.heaviest=note;
       }
@@ -19845,7 +19900,10 @@ const Fishing = {
         (!s.predator || feedingWeight(s.predator,water,this.surveyConditions)>0) && s.k>.15 && range>6 && range<16 && Math.abs(angWrap(Math.atan2(dx,dz)-bearing))<.94 &&
         Islands.heightAt(s.x,s.z)<-.38;
     });
-    if (source) shoals.push({...source,source,x:source.x+Waves.originX,z:source.z+Waves.originZ,radius:clamp(source.R*.40,2.6,4.5)});
+    if (source) {
+      const x=source.x+Waves.originX,z=source.z+Waves.originZ;
+      shoals.push({...source,source,x,z,anchorX:x,anchorZ:z,radius:clamp(source.R*.40,2.6,4.5)});
+    }
     const huntingIndex=Math.abs(salt)%3, spreads=[0,-.74,.74];
     for (let lane=0;lane<3 && shoals.length<3;lane++) {
       const angle=bearing+spreads[lane], distance=lane===1?12.5:lane===2?15:8.5;
@@ -19870,6 +19928,19 @@ const Fishing = {
       const ground=fishingGroundAt(s).id;
       Object.assign(s,schoolProfile(ground,s.seed,s===hunting,assigned)); assigned.push(s);
     }
+    // Putting the rod away and taking it out beside the same patch does not
+    // instantly calm those fish. Only the three most recent shoals travel with this survey.
+    if (this.restingShoals) {
+      const away=S.t-this.restingShoals.at;
+      for (const s of shoals) {
+        const old=this.restingShoals.group.find(p=>s.source ? p.source===s.source :
+          !p.source && p.seed===s.seed && p.anchorX===s.anchorX && p.anchorZ===s.anchorZ);
+        if (!old) continue;
+        s.pressure=Math.max(0,old.pressure-.004*away);
+        if (old.scatter && old.scatter.age+away<13) s.scatter={...old.scatter,age:old.scatter.age+away};
+      }
+      this.restingShoals=null;
+    }
     this.shoals=shoals;
     this.school=this.aimedSchool();
   },
@@ -19885,6 +19956,18 @@ const Fishing = {
     const p=this.castPoint();
     return this.closestSchool(p.x,p.z);
   },
+  splashSchool(impact) {
+    const p=this.target, school=this.closestSchool(p.x,p.z);
+    if (!school) return;
+    const dx=school.x-p.x, dz=school.z-p.z, range=Math.hypot(dx,dz);
+    const startle=impact*(1-smooth(.18,.90,range/school.radius));
+    if (startle<.12) return;
+    school.pressure=Math.min(1,school.pressure+.32*startle);
+    if (school.scatter) return;
+    const heading=range>.12?Math.atan2(dx,dz):school.heading;
+    const flight=school.radius*1.7*startle;
+    school.scatter={age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,strength:startle};
+  },
   updateShoals(dt) {
     // A towed boat can reach a new fishing ground. Resurvey after that fight,
     // while ordinary casts keep the same migrating fish and fishing pressure.
@@ -19894,13 +19977,25 @@ const Fishing = {
           Math.hypot(Weather.absX()-this.surveyOrigin.x,Weather.absZ()-this.surveyOrigin.z)>9) this.findSchool();
     }
     for (const s of this.shoals) {
-      if (s.source && Schools.list.includes(s.source)) {
-        const x=s.source.x+Waves.originX,z=s.source.z+Waves.originZ;
-        if (this.overWater({x,z})) { s.x=x; s.z=z; }
-      } else if (!s.source) {
+      if (s.source) {
+        if (Schools.list.includes(s.source)) {
+          const x=s.source.x+Waves.originX,z=s.source.z+Waves.originZ;
+          if (this.overWater({x,z})) { s.anchorX=x; s.anchorZ=z; }
+        }
+        s.x=s.anchorX; s.z=s.anchorZ;
+      } else {
         const a=S.t*.095+s.seed, along=.92*Math.sin(a),cross=.47*Math.cos(1.3*a);
         s.x=s.anchorX+along*Math.sin(s.heading)+cross*Math.cos(s.heading);
         s.z=s.anchorZ+along*Math.cos(s.heading)-cross*Math.sin(s.heading);
+      }
+      if (s.scatter) {
+        const flurry=s.scatter;
+        flurry.age+=dt;
+        const drift=smooth(0,1.4,flurry.age)*(1-smooth(4,13,flurry.age));
+        const x=s.x+flurry.dx*drift, z=s.z+flurry.dz*drift;
+        if (this.overWater({x,z})) { s.x=x; s.z=z; }
+        s.alarm=drift*flurry.strength;
+        if (flurry.age>=13) s.scatter=null;
       }
       s.pressure=Math.max(0,s.pressure-dt*.004);
       if (['ready','wait','retrieve'].includes(this.phase)) for (let i=0;i<s.count;i++){
@@ -19921,6 +20016,7 @@ const Fishing = {
     if (this.phase==='fight' && this.fightClass!=='small') {
       Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
     }
+    this.restingShoals={at:S.t,group:this.shoals.filter(s=>s.pressure>0 || s.scatter)};
     this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
   },
@@ -19983,7 +20079,9 @@ const Fishing = {
     if (this.phase==='ready') {
       this.castPressAge=0;
     } else if (this.phase==='wait') {
-      this.lose('提竿过早，鱼饵离开了鱼群。','lift');
+      const early=!!this.take;
+      if (early) this.spookTake();
+      this.lose(early?'钩从嘴边抽开了。再抛一竿，等浮漂持续吃水再扬竿。':'提竿过早，鱼饵离开了鱼群。','lift');
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
@@ -20003,14 +20101,25 @@ const Fishing = {
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
+    if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.4*this.nearness());
+    this.catchFish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=0;
     this.rodLift=0; this.liftTarget=0;
     this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
-    const grip=FishingStation.grip, x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ;
+    const grip=FishingStation.grip, [x,water,z]=FishingRodMotion.waterPoint();
     this.strikeDepth=this.biteDepth;
     this.fishDepth=this.strikeDepth;
-    this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],Waves.height(x,z)-this.strikeDepth-grip[1])-.25);
+    // The fish starts from where it carried the tackle, including a sideways take.
+    this.target={x:x+Waves.originX,z:z+Waves.originZ};
+    FishingRodMotion.rigSide=0;
+    const origin=FishingStation.origin;
+    this.angle=Math.atan2(this.target.x-origin.x,this.target.z-origin.z);
+    this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
+    this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],water-this.strikeDepth-grip[1])-.25);
     this.runSide=Math.random()<.5?-1:1;
+    this.fightStyle=fishBehaviour(this.catchFish.species);
+    this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
+    this.fightResponse=''; this.recoveringSlack=false;
     this.newRun();
     this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
     // A submerged take still pulls the float through the surface on the strike.
@@ -20036,7 +20145,8 @@ const Fishing = {
   },
   biteWeight(species,ground,conditions,school,near,edge,motion='',depth,column) {
     if (!species.food.includes(this.baitId)) return 0;
-    const shoal=school?.species===species ? 1+12*near : school?.predator===species ? 1+near*(7+12*edge) : 1;
+    const feedingNear=near*(1-.85*(school?.alarm || 0));
+    const shoal=school?.species===species ? 1+12*feedingNear : school?.predator===species ? 1+feedingNear*(7+12*edge) : 1;
     const liveBait=species.trophy && this.baitId==='live-scad' ? 2.5 : 1;
     const response=motion && lurePresentations[this.baitId]?.[species.fight]===motion ? 2.75 : 1;
     const layer=depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
@@ -20061,13 +20171,78 @@ const Fishing = {
     const depth=this.method==='float'?this.floatDepth:this.lureDepth, column=this.waterColumn;
     const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column),Math.random,pool);
     if (!species) { this.interest=0; return; }
-    const length=lerp(...species.length,Math.random()**1.32);
-    if (this.method==='float') this.held=false;
-    this.catchFish={species,length,weight:species.mass*length**3*(.92+Math.random()*.16),
-      bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId}};
+    const length=lerp(...species.length,Math.random()**1.32), weight=species.mass*length**3*(.92+Math.random()*.16);
+    const kind=fishBehaviour(species), profile=fishBehaviourNotes[kind];
+    const maturity=(length-species.length[0])/(species.length[1]-species.length[0]);
+    const caution=near*Math.max(school?.alarm || 0,school?.pressure || 0);
+    // A fuller mouthful takes a smaller fish longer. A recently scattered
+    // school samples cautiously and will spit an unattended bait sooner.
+    const duration=profile.takeTime*(1.06-.14*maturity+.20*caution);
+    const window=profile.strikeWindow*(.96+.08*maturity-.16*caution);
+    // Project the approach onto screen-right (the cast faces down its own bearing).
+    const cross=school ? Math.cos(this.angle)*(this.target.x-school.x)-Math.sin(this.angle)*(this.target.z-school.z) : 0;
+    const side=Math.abs(cross)>.12 ? -Math.sign(cross) : Math.random()<.5?-1:1;
+    this.take={species,length,weight,kind,side,elapsed:0,duration,window};
+  },
+  takeCue() {
+    const take=this.take;
+    if (!take) return null;
+    const {kind}=take, ready=this.phase==='bite', floating=this.method==='float';
+    if (ready) {
+      const grip=smooth(0,.27,this.age);
+      return {kind,ready,strength:.68+.32*grip,side:take.lastSide*(1-.45*grip),text:this.message};
+    }
+    const t=take.elapsed/take.duration;
+    const tap=(start,width)=>smooth(start,start+width*.35,t)*(1-smooth(start+width*.35,start+width,t));
+    let strength,travel=0,text;
+    switch (kind) {
+      case 'shoal':
+        strength=.48*tap(0,.28)+.73*tap(.40,.36);
+        text=floating?(t<.4?'漂尖轻点又浮起，先稳住竿。':'漂尖接着点了一下，鱼还在啄饵。'):'竿梢传来细碎点触，保持收饵节奏。';
+        break;
+      case 'bottom':
+        strength=.82*smooth(0,.60,t)*(1-.32*smooth(.68,1,t));
+        text=floating?'漂肚慢慢露出水面，等它重新吃水。':'线忽然轻了，鱼托起了饵。等竿梢重新吃重。';
+        break;
+      case 'reef':
+        strength=.93*tap(.02,.35)+.30*smooth(.70,1,t); travel=.26*smooth(.60,1,t);
+        text=floating?'漂尖重顿一下，停住了。等它带线走。':'竿梢结实地磕了一下。稳住，等线被带走。';
+        break;
+      case 'glide':
+        travel=.84*smooth(0,.90,t); strength=.45*travel;
+        text=floating?'漂尖斜着走，仍露在水上。等鱼拖沉漂尖。':'钓线斜向一侧，鱼在衔饵游走。等竿尖压下。';
+        break;
+      case 'leap':
+        travel=.88*tap(.01,.66); strength=.62*travel+.24*smooth(.68,1,t);
+        text=floating?'浮漂被横着拨开，鱼正回头衔饵。':'有鱼从侧面擦过饵，短抽能引它回头追咬。';
+        break;
+      case 'run':
+        travel=smooth(.02,.83,t); strength=.76*travel;
+        text=floating?'鱼线朝一侧绷直，等漂尖一口拖下。':'鱼从侧后追上了饵，短抽能引它加速追咬。';
+        break;
+    }
+    return {kind,ready,strength,side:take.side*travel,text};
+  },
+  spookTake() {
+    if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.20*this.nearness());
+    this.take=null; this.interest=0;
+  },
+  commitTake() {
+    // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
+    const {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=this.take;
+    if (!pool.includes(species)) { this.take=null; this.interest=0; return; }
+    const floating=this.method==='float', depth=floating?this.floatDepth:this.lureDepth;
+    this.take.lastSide=this.takeCue().side;
+    this.biteWindow=this.take.window;
+    this.catchFish={species,length,weight,
+      bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId,takeKind:kind}};
     this.catchFish.bite.depth=Math.max(0,Math.round(depth*100)/100);
-    this.transition('bite',this.method==='float'?'浮漂没入水下！现在扬竿。':'竿梢猛点！现在扬竿。');
-    if (this.method==='float' || this.lureDepth<.22) fishingSplash(this.target.x,this.target.z,.42);
+    if (floating) this.held=false;
+    this.transition('bite',floating?'漂尖被拖进水里，扬竿！':'竿梢持续吃重，扬竿！');
+    if (floating || depth<.22) {
+      const [x,,z]=FishingRodMotion.waterPoint();
+      fishingSplash(x+Waves.originX,z+Waves.originZ,.42);
+    }
     FishingSound.play('bite');
   },
   nearness() {
@@ -20092,9 +20267,20 @@ const Fishing = {
   },
   advanceFeed(dt) {
     const feed=this.age>=this.nextFeedCheck ? this.feedingWindow() : this.currentFeed;
+    if (this.take && !feed.pool.includes(this.take.species)) { this.take=null; this.interest=0; }
     if (!feed.pool.length) {
       this.interest=0;
       this.message='眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
+      return;
+    }
+    if (this.take) {
+      this.take.elapsed+=dt;
+      if (this.take.elapsed>=this.take.duration) this.commitTake();
+      else this.message=this.takeCue().text;
+      return;
+    }
+    if (this.age<this.spookedUntil) {
+      this.message='饵从鱼嘴边蹿开了。缓收一段，还有机会引来下一尾。';
       return;
     }
     if (this.method==='float' && !this.interest) this.message='等浮漂沉稳没入，再扬竿。';
@@ -20119,7 +20305,7 @@ const Fishing = {
       if (this.held) attraction*=.82+.18*this.lureDrive;
     }
     const before=this.interest/this.threshold;
-    this.interest+=dt*(.46+near*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*(school?.pressure||0));
+    this.interest+=dt*(.46+near*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
     if (this.method==='lure' && !this.held && this.pauseAge>2.5 && this.jerkAge>.7)
       this.interest=Math.max(0,this.interest-.78*dt);
     if (this.method==='lure' && this.interest/this.threshold>=.62 && this.interest<this.threshold) {
@@ -20131,24 +20317,71 @@ const Fishing = {
       }
       this.message=surface?'饵后泛起尾纹，有鱼跟来了。等竿尖顿下再扬竿。':'竿梢轻颤，有鱼跟饵。等竿尖顿下再扬竿。';
     }
-    if (this.interest>=this.threshold) this.beginBite();
+    if (this.interest>=this.threshold*.82) {
+      this.beginBite();
+      if (this.take) this.message=this.takeCue().text;
+    }
+  },
+  nearbyCover() {
+    // A grouper can reach a wet upslope in one run. Beside sandbanks and
+    // out in deep water it can still sound, but has nowhere to lodge the line.
+    const x=this.target.x-Waves.originX,z=this.target.z-Waves.originZ,bed=Islands.heightAt(x,z);
+    if (bed < -6 || bed > -.38) return null;
+    const island=Islands.nearestShore(x,z).I;
+    if (!island || island.silt || !(island.type===1 || island.type===3 || island.outerSkerry)) return null;
+    let best=null, rise=.32;
+    const reach=2.6+Math.min(1.5,this.catchFish.length);
+    for (const offset of [-2.1,-1.45,-.75,.75,1.45,2.1]) {
+      const a=this.angle+offset, cx=x+Math.sin(a)*reach, cz=z+Math.cos(a)*reach;
+      const y=Islands.heightAt(cx,cz);
+      if (y>-.48 || y-bed<=rise) continue;
+      rise=y-bed;
+      best={x:cx+Waves.originX,z:cz+Waves.originZ,reach,bearing:a};
+    }
+    return best;
+  },
+  fightCue() {
+    if (this.phase!=='fight' || this.stamina<.18) return null;
+    const strength=this.burst;
+    if (this.cover && (strength>.12 || this.reefHold>.15)) {
+      const side=Math.sign(Math.sin(this.angle-this.cover.bearing)) || this.runSide;
+      return {kind:'cover',side,strength:Math.max(strength,this.reefHold),
+        text:side>0?'鱼往右侧礁坡钻，向左压竿带离。':'鱼往左侧礁坡钻，向右压竿带离。'};
+    }
+    if (strength<.13) return null;
+    const side=Math.sign(Math.sin(this.angle-this.runHeading));
+    if (this.fightStyle==='leap' && this.fishDepth-this.leap<.32)
+      return {kind:'leap',side,strength,text:'鱼翻身冲出水面，压低竿尖随鱼走。'};
+    if (this.fightStyle==='shoal' && this.inbound)
+      return {kind:'return',side:0,strength,text:'鱼迎船游回，快收余线。'};
+    if (this.fightStyle==='shoal' || this.fightStyle==='glide')
+      return {kind:'cross',side,strength,text:side>0?'鱼往右横走，向左带住它。':'鱼往左横走，向右带住它。'};
+    if (this.fightStyle==='bottom' || this.fightStyle==='reef')
+      return {kind:'dive',side,strength,text:'鱼正贴底下潜，等竿尖回弹再抬。'};
+    return {kind:'run',side,strength,text:'鱼正向外冲，留一点线。'};
   },
   newRun() {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
-    this.runClock=0; this.runSide*=-1;
-    const sprint=type==='dive'?2.35:type==='dash'?1.90:1.38;
+    this.runClock=0; this.runSide*=-1; this.runNumber++;
+    this.cover=this.fightStyle==='reef'?this.nearbyCover():null;
+    this.inbound=this.fightStyle==='shoal' && this.runNumber%2===0;
+    const sprint=this.cover?3.15:this.fightStyle==='glide'?2.55:type==='dive'?2.35:type==='dash'?1.90:1.38;
     this.runDuration=sprint*(1+.82*bulk)+Math.random()*.55;
-    this.runPeriod=this.runDuration+1.7+1.45*bulk+Math.random()*1.35;
+    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+Math.random()*1.35;
     this.runPower=(type==='school'?.73:.96)+.25*bulk;
     // Each run keeps its world heading as the boat heels, yaws and travels.
-    const sweep=type==='dash'?.88:type==='jump'?.67:.43;
+    const crossing=this.fightStyle==='shoal' || this.fightStyle==='glide';
+    const sweep=crossing?1.47:type==='dash'?.88:type==='jump'?.67:.43;
     this.runHeading=this.angle+this.runSide*sweep*(.61+.49*Math.random());
+    if (this.inbound) this.runHeading=this.angle+Math.PI+this.runSide*.19;
+    if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
   },
   fight(dt) {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     const towing=this.fightClass!=='small', drag=towing?this.dragIndex-1:0;
     const oldLift=this.rodLift;
     this.rodLift=lerp(oldLift,this.liftTarget,-Math.expm1(-dt*(this.liftTarget>oldLift?2.4:3.6)));
+    this.sidePressure=lerp(this.sidePressure,this.sideTarget,-Math.expm1(-dt*3.7));
     const liftStep=this.rodLift-oldLift;
     this.runClock+=dt;
     if (this.runClock>=this.runPeriod) this.newRun();
@@ -20156,9 +20389,11 @@ const Fishing = {
     this.burst=Math.min(1,Math.sin(Math.PI*cycle)*this.runPower*(.20+.80*this.stamina));
     const wasClear=this.leap>Math.max(0,this.fishDepth);
     this.leap=type==='jump' ? this.burst*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
-    const runDepth=.12+(type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk)*this.burst;
     const wx=this.target.x-Waves.originX, wz=this.target.z-Waves.originZ, water=Waves.height(wx,wz);
-    this.fishDepth=Math.min(Math.max(0,water-Islands.heightAt(wx,wz)-.10),lerp(runDepth,this.strikeDepth,this.strikeBlend));
+    const bottom=Math.max(0,water-Islands.heightAt(wx,wz)-.10);
+    const dive=this.cover?bottom:type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk;
+    const runDepth=.12+dive*Math.min(1,this.burst*(this.cover?1.65:1));
+    this.fishDepth=Math.min(bottom,lerp(runDepth,this.strikeDepth,this.strikeBlend));
 
     // Move the animal in ocean coordinates. Only a stretched line transfers
     // the fish's outward momentum back to the moving rail.
@@ -20182,43 +20417,73 @@ const Fishing = {
     const stretch=Math.max(0,span-this.lineOut);
     // A high, already bent rod has less tip travel left to absorb a sudden run.
     const loaded=stretch/(this.rod.flex*(1-.20*this.rodLift));
-    const load=this.held ? .25+.52*loaded+.18*this.burst : .075+.39*loaded+.075*this.burst;
-    this.tension=lerp(this.tension,clamp(load,0,1),-Math.expm1(-dt*3.4));
+    const looseLine=Math.max(0,this.lineOut-span);
+    const takeup=1-smooth(.1,1,looseLine);
+    if (this.inbound && looseLine>.45) this.recoveringSlack=true;
+    if (this.recoveringSlack && this.held && this.lineOut<previousLine && looseLine<.10) {
+      this.fightResponse='gather-slack'; this.recoveringSlack=false;
+    }
+    const clear=this.leap>this.fishDepth;
+    // A small jumping fish loses the water's resistance but can still shake a hook loose.
+    const resistance=this.fightStyle==='leap' && !towing?1-.37*smooth(0,.22,this.leap-this.fishDepth):1;
+    const load=this.held ? takeup*(.25+.52*loaded+.18*this.burst) : .075+.39*loaded+.075*this.burst;
+    this.tension=lerp(this.tension,clamp(load*resistance,0,1),-Math.expm1(-dt*3.4));
     this.strain=this.tension>.91 ? this.strain+dt : Math.max(0,this.strain-dt*2);
-    this.slack=this.tension<.23 && !this.held ? this.slack+dt : Math.max(0,this.slack-dt*(this.held?2:.24));
+    this.slack=this.tension<.23 && (!this.held || looseLine>.6) ? this.slack+dt : Math.max(0,this.slack-dt*(this.held?2:.24));
+    if (clear && this.fightStyle==='leap') {
+      // A tight line on a fish shaking its head above water tears at the hook.
+      this.hookWear=Math.min(1,this.hookWear+dt*.73*smooth(.22,.82,this.rodLift)*smooth(.32,.78,this.tension)*smooth(.08,.55,this.leap-this.fishDepth));
+      if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
+    }
     if (this.strain>.62) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
     if (this.slack>4.3) { this.lose('线松得太久，鱼甩头脱钩了。'); return; }
     if (this.lineOut>this.rod.range+50) { this.lose('余线出尽了。趁鱼回头时收回一些线。'); return; }
 
     if (dt>0) FishingSound.spool((previousLine-this.lineOut)/dt,this.tension);
-    const swim=this.burst*(1.45+3.55*bulk)*(type==='dive'?.74:1);
+    const pace=this.cover?3.3:this.inbound?3.1:this.fightStyle==='glide'?2.2:type==='dive'?1.08:1.45;
+    const swim=this.burst*(pace+3.55*bulk*(type==='dive'?.74:1));
     const give=stretch*(2.4+.65*(1-this.stamina)-.86*bulk*this.burst);
-    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim-dx/span*give),
-                z:this.target.z+dt*(Math.cos(this.runHeading)*swim-dz/span*give)};
-    if (towing) {
-      // The hull can swing across the line. Keep the fish on the wet side of
-      // the hull it approached, with clearance for the fish's shoulders.
-      const sx=Math.cos(Boat.heading), sz=-Math.sin(Boat.heading);
-      const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
-      const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
-      if (Math.abs(fore)<Boat.ship.length*.5) {
-        const width=Boat.ship.hullOffset+fleetHalfBeam(Boat.ship,fore)+.14+.15*fish.length;
-        if (Math.abs(across)<width) {
-          const oldAcross=across+(this.target.x-next.x)*sx+(this.target.z-next.z)*sz;
-          const correction=(oldAcross<0?-width:width)-across;
-          next.x+=sx*correction; next.z+=sz*correction;
-        }
+    // Right on the angler's view is counterclockwise in the chart coordinates.
+    // A slack line cannot steer a fish, and a larger fish is harder to turn.
+    const sideways=this.sidePressure*smooth(.025,.32,stretch)*(1.05+3.15*this.stamina)/(1+2.6*bulk);
+    if (this.cover && this.burst>.05) {
+      const a=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
+      this.runHeading+=angWrap(a-this.runHeading)*(-Math.expm1(-dt*3));
+    }
+    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim-dx/span*give-Math.cos(this.angle)*sideways),
+                z:this.target.z+dt*(Math.cos(this.runHeading)*swim-dz/span*give+Math.sin(this.angle)*sideways)};
+    // A fish returning towards the reel still has to pass outside the gunwale.
+    const sx=Math.cos(Boat.heading), sz=-Math.sin(Boat.heading);
+    const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
+    const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
+    if (Math.abs(fore)<Boat.ship.length*.5) {
+      const width=Boat.ship.hullOffset+fleetHalfBeam(Boat.ship,fore)+.14+.15*fish.length;
+      if (Math.abs(across)<width) {
+        const oldAcross=across+(this.target.x-next.x)*sx+(this.target.z-next.z)*sz;
+        const correction=(oldAcross<0?-width:width)-across;
+        next.x+=sx*correction; next.z+=sz*correction;
       }
     }
     if (this.overWater(next)) this.target=next;
     else this.runHeading=this.angle+Math.PI; // turn back into the water
     this.angle=Math.atan2(this.target.x-x,this.target.z-z);
     this.distance=Math.hypot(this.target.x-x,this.target.z-z);
+    if (this.cover) {
+      const gap=Math.hypot(this.target.x-this.cover.x,this.target.z-this.cover.z);
+      const towardSide=Math.sin(this.angle-Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z));
+      if (this.burst>.18 && gap>this.cover.reach+.85 && sideways*towardSide<-.3)
+        this.fightResponse='clear-cover';
+      const contact=(1-smooth(.65,1.85,gap))*(1-smooth(.25,1,bottom-this.fishDepth));
+      this.reefHold=clamp(this.reefHold+dt*(contact*.67-(1-contact)*.74),0,1);
+      if (this.reefHold>=1) { this.lose('鱼贴进礁缝，钓线磨断了。下次趁它刚转向，把竿带向开水。','snap'); return; }
+    } else this.reefHold=0;
     this.towLoad=towing ? smooth(.04,.64,stretch)*this.tension*(.18+.82*this.burst) : 0;
     const working=this.held && this.tension>.26;
     const pumpWork=Math.max(0,liftStep)*this.rod.length*.085*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst);
-    this.stamina=Math.max(0,this.stamina-(dt*((working?.074:.003)+this.burst*.028)+pumpWork)/(1+2.0*bulk));
-    const clear=this.leap>Math.max(0,this.fishDepth);
+    const endurance=this.fightStyle==='shoal'?.59+.37*smooth(.12,.5,fish.length):this.fightStyle==='glide'?1.14:1;
+    const counter=Math.max(0,sideways*Math.sin(this.runHeading-this.angle))*this.burst;
+    const fatigue=(working?.074:.003)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.017;
+    this.stamina=Math.max(0,this.stamina-(dt*fatigue+pumpWork)/(endurance*(1+2.0*bulk)));
     // Advance the visible tail stroke continuously across a change of run. One lateral
     // sweep can break the surface; a diving or airborne fish cannot keep slapping it.
     const lastStroke=this.tailPhase;
@@ -20229,6 +20494,7 @@ const Fishing = {
     const previousStroke=eel?stroke-4.5*dt:lastStroke+2.2;
     const atStroke=Math.floor(previousStroke/TAU)!==Math.floor(stroke/TAU);
     if (clear!==wasClear) {
+      if (wasClear && this.fightStyle==='leap' && this.rodLift<.32) this.fightResponse='low-jump';
       fishingSplash(this.target.x,this.target.z,(clear?.48:.86)+fish.length*.65,clear?'breach':'entry');
     } else if (atStroke && !clear && this.fishDepth-this.leap<.16+.19*Math.min(3,fish.length)) {
       const effort=(.15+.76*this.burst+.30*this.tension)*(.37+.63*this.stamina);
@@ -20241,13 +20507,12 @@ const Fishing = {
         }
       }
     }
-    this.message=this.tension>.79?(this.rodLift>.24?'线吃紧了，落竿松手让线！':'竿尖压低，松手让线！'):
-      this.burst>.54?'鱼在冲刺，留一点线。':liftStep<-.002?'竿尖正在落下，按住收回余线。':
-      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。';
+    this.message=this.tension>.82?(this.rodLift>.24?'线吃紧了，落竿松手让线！':'竿尖压低，松手让线！'):
+      this.slack>1.6?'线肚松了，按住收紧。':this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
+      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。');
     if (this.distance<=reach && this.stamina<.23) {
       this.held=false; this.leap=0; this.fishDepth=0; this.burst=0; this.tension=.18;
       this.transition('landed',Fishing.alongside(fish)?'鱼已遛至船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
-      if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.4);
       this.logCatch(fish);
       if (!this.alongside(fish)) {
         FishMarket.stow(fish).then(()=>{
@@ -20273,7 +20538,9 @@ const Fishing = {
         const isFloat=this.method==='float';
         this.transition(isFloat?'wait':'retrieve',isFloat?'等浮漂沉稳没入，再扬竿。':'按住收线，松手停顿，让拟饵游过鱼群。');
         this.feedingWindow();
-        fishingSplash(this.target.x,this.target.z,.52);
+        const impact=(this.bait.entryImpact ?? .74)*(.50+.50*this.throwLoad);
+        this.splashSchool(impact);
+        fishingSplash(this.target.x,this.target.z,.29+.34*impact);
       }
     } else if (this.phase==='wait') {
       const drift=dt*.06;
@@ -20284,7 +20551,6 @@ const Fishing = {
       if (this.floatSetting>bottom && this.floatDepth>=bottom) this.message='钩饵贴近海床，留意漂尖的动静。';
       else if (this.floatDepth<this.floatSetting) this.message='钩饵沿浮漂下沉，先等漂站稳。';
       else this.message='钓棚已稳，等漂尖没入。';
-      if (this.interest/this.threshold>.62) this.message='鱼在试饵，浮尖轻点，先稳住。';
       this.advanceFeed(dt);
     } else if (this.phase==='retrieve') {
       this.flash=Math.max(0,this.flash-dt*.55);
@@ -20626,6 +20892,7 @@ const FishMarket = {
 const FishingRodMotion = {
   active:false, pitch:{x:.32,v:0}, yaw:{x:0,v:0}, bend:{x:-.065,v:0}, side:{x:0,v:0},
   pendulum:{x:0,v:0}, sag:.008, drift:0, reelHand:0, blank:new Float32Array(17*3), crank:0, rotor:0, spool:0,
+  rigSide:0, floatHeave:0, floatLean:0, touchLoaded:false, swimYaw:0, swimPitch:0, lastLeap:0,
   spring(s,goal,frequency,damping,dt) {
     // Exact damped oscillator for a held target, stable across different simulation steps.
     const decay=frequency*damping, w=Math.sqrt(frequency*frequency-decay*decay);
@@ -20643,6 +20910,7 @@ const FishingRodMotion = {
       this.bend.x=-.065; this.side.x=this.pendulum.x=0;
       for(const s of [this.pitch,this.yaw,this.side,this.bend,this.pendulum])s.v=0;
       this.launch=null; this.lastHang=null; this.lastPhase='ready'; this.sag=.008; this.drift=0; this.reelHand=0;
+      this.rigSide=this.floatHeave=this.floatLean=0; this.touchLoaded=false;
     }
     const cast=phase==='cast', fight=phase==='fight', retrieve=phase==='retrieve';
     const load=(phase==='ready'||cast)?f.castLoad:0;
@@ -20651,23 +20919,52 @@ const FishingRodMotion = {
     const follow=cast?f.castSwing*(1-smooth(.12,.94,f.flight)):0;
     const strike=fight?(1-smooth(.04,.46,f.age)):0;
     const braced=fight?.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad:0;
-    const aim=fight?clamp(angWrap(f.angle-station),-1.16,1.16)*.72:0;
+    // Positive side pressure moves the hands to screen right, opposite positive world yaw.
+    const aim=fight?clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure:0;
     const breath=.012*Math.sin(S.simT*1.63)+.005*Math.sin(.7+S.simT*.91);
     const pitch=.32+breath+.98*backswing-.19*follow+braced+.23*stroke;
     const yaw=station+.105+aim+.47*backswing-.085*follow-.12*stroke;
     this.spring(this.pitch,pitch,cast?30:20,.83,dt);
     this.spring(this.yaw,this.yaw.x+angWrap(yaw-this.yaw.x),cast?27:16,.82,dt);
     const flex=rod.length*rod.flex/2.7;
-    const bite=phase==='bite'?(.34+.17*Math.exp(-4*f.age)*Math.sin(24*f.age)):0;
-    const nibble=retrieve&&f.interest>0?.065*smooth(.58,.91,f.interest/f.threshold)*Math.max(0,Math.sin(f.age*9))**4:0;
-    const pull=fight?.28+f.tension*(.78+.46*f.towLoad):bite+nibble;
-    const sidePull=fight?Math.sin(angWrap(f.angle-this.yaw.x))*pull:0;
+    const cue=f.takeCue(), touch=cue?.strength || 0, across=cue?.side || 0;
+    const floating=f.method==='float', lifted=cue?.kind==='bottom' && !cue.ready;
+    const heave=cue?.ready?-.39:lifted?.13*touch:-.207*touch;
+    const lean=lifted?.91*touch:.73*across-.28*touch;
+    this.floatHeave=lerp(this.floatHeave,heave,-Math.expm1(-dt*13));
+    this.floatLean=lerp(this.floatLean,lean,-Math.expm1(-dt*10));
+    const nextSide=lerp(this.rigSide,across*(floating?1.1:.66),-Math.expm1(-dt*11));
+    if (!across || f.overWater({x:f.target.x-Math.cos(f.angle)*nextSide,z:f.target.z+Math.sin(f.angle)*nextSide}))
+      this.rigSide=nextSide;
+    // A float dimples the water at the start of each pull. A submerged lure can
+    // transmit a dry tick to the guides, even when the sea above it is undisturbed.
+    if (cue && !cue.ready && !this.touchLoaded && touch>.29) {
+      this.touchLoaded=true;
+      if (floating && !lifted) {
+        const [x,,z]=this.waterPoint();
+        Fish.surfaceRing(x,z,Math.sin(f.angle),Math.cos(f.angle),0,S.simT,.40);
+      } else if (!floating && !lifted) FishingSound.play('guide-touch');
+    }
+    if (touch<.14 || !cue) this.touchLoaded=false;
+    const takePull=cue?.ready ? .44*touch : touch*(lifted?-.17:floating?.12:.34);
+    const pull=fight?.28+f.tension*(.78+.46*f.towLoad):takePull;
+    const sidePull=fight?Math.sin(angWrap(f.angle-this.yaw.x))*pull:-across*(floating?.09:.28);
     const vertical=clamp(-.065-flex*pull-.13*flex*this.pitch.v,-1.52,1.26);
     const lateral=clamp(sidePull-.12*flex*this.yaw.v,-1.1,1.1);
     const frequency=22/Math.sqrt(flex);
     this.spring(this.bend,vertical,frequency,.40,dt);
     this.spring(this.side,lateral,frequency,.45,dt);
     this.spring(this.pendulum,clamp(.20*this.pitch.v,-.90,.84),6,.37,dt);
+    if (fight) {
+      const turningIn=smooth(.64,.15,f.stamina)*(1-f.burst);
+      const heading=f.runHeading+angWrap(f.angle+Math.PI-f.runHeading)*turningIn;
+      const fresh=this.lastPhase!=='fight';
+      this.swimYaw=fresh?heading:this.swimYaw+angWrap(heading-this.swimYaw)*(-Math.expm1(-dt*5));
+      const rise=fresh || !dt?0:(f.leap-this.lastLeap)/dt;
+      const pitch=-.84*Math.tanh(rise/Math.max(.62,.70*f.catchFish.length));
+      this.swimPitch=fresh?0:lerp(this.swimPitch,pitch,-Math.expm1(-dt*10));
+      this.lastLeap=f.leap;
+    }
     const onWheel=retrieve||fight||phase==='bite';
     this.reelHand=lerp(this.reelHand,+onWheel,-Math.expm1(-dt*(onWheel?9:11)));
     const rewind=retrieve?f.winding||0:fight&&this.lastPhase==='fight'&&dt>0?
@@ -20679,7 +20976,7 @@ const FishingRodMotion = {
       retrieve?.025+.14*(1-clamp(f.winding||0,0,1))*(1-.7*stroke):
       phase==='wait'?.16:phase==='bite'?.04:.008;
     const settle=-Math.expm1(-dt*(slack<this.sag?12:5.5));
-    this.sag=lerp(this.sag,slack,settle);
+    this.sag=lerp(this.sag,slack*(lifted?1+1.9*touch:1-.73*touch),settle);
     const wind=Math.sin(Waves.windAng-this.yaw.x)*clamp(Weather.cur.wind/10,0,1);
     this.drift=lerp(this.drift,this.sag*wind-.012*clamp(this.yaw.v,-2,2),-Math.expm1(-dt*5));
     this.lastLine=f.lineOut;
@@ -20694,6 +20991,12 @@ const FishingRodMotion = {
     }
     if(!cast)this.launch=null;
     this.lastPhase=phase;
+  },
+  waterPoint() {
+    const f=Fishing;
+    const x=f.target.x-Waves.originX-Math.cos(f.angle)*this.rigSide;
+    const z=f.target.z-Waves.originZ+Math.sin(f.angle)*this.rigSide;
+    return [x,Waves.height(x,z),z];
   },
   pose() {
     const f=Fishing,L=f.rod.length,g=FishingStation.grip,station=FishingStation.bearing;
@@ -20794,7 +21097,8 @@ const FishingVisual = {
           vec4 clip=uVP*vec4(p,1.),direction=uVP*vec4(tangent,0.);
           vec2 screen=(direction.xy*clip.w-clip.xy*direction.w)*uPixels;
           vec2 perp=vec2(-screen.y,screen.x)/max(length(screen),.0001);
-          gl_Position=clip;gl_Position.xy+=aP.x*perp/uPixels*clip.w*1.15;
+          gl_Position=clip;gl_Position.xy+=aP.x*perp/uPixels*clip.w*1.15*uPose.z;
+          vC*=uPose.z*uPose.z;
           vP=p;vN=vec3(0.,1.,0.);return;
         }
         vP=(uModel*vec4(p,1.)).xyz;vN=normalize(mat3(uModel)*n);
@@ -20896,7 +21200,7 @@ const FishingVisual = {
     const B=new MeshBuilder();
     for(let i=0;i<20;i++){
       const z=i/20,z1=(i+1)/20;
-      B.quad([-1,0,z],[1,0,z],[1,0,z1],[-1,0,z1],[.62,.69,.60],0);
+      B.quad([-1,0,z],[1,0,z],[1,0,z1],[-1,0,z1],[.32,.38,.33],0);
     }
     this.line=B.build();
     this.net=this.buildNet();
@@ -21287,11 +21591,12 @@ const FishingVisual = {
   buildBait(kind){
     const b=new MeshBuilder();
     if(kind==='float'){
-      const rings=[[-.18,.006],[-.085,.010],[-.050,.034],[.014,.047],[.080,.032],[.108,.013],[.25,.010],[.285,.011],[.292,.001]];
+      const dark=[.039,.032,.023], ivory=[.88,.77,.52], orange=[.97,.088,.013];
+      const rings=[[-.18,.006],[-.085,.010,dark],[-.050,.034,dark],[.014,.047,ivory],[.080,.032,ivory],
+        [.108,.015,dark],[.163,.014,orange],[.202,.014,dark],[.234,.015,ivory],[.284,.016,orange],[.292,.003,orange]];
       for(let i=1;i<rings.length;i++){
-        const [a,r0]=rings[i-1],[c,r1]=rings[i];
-        const color=i<3?[.15,.15,.092]:i<5?[.77,.69,.46]:i===6?[.88,.19,.044]:i===7?[.93,.83,.56]:[.89,.22,.044];
-        b.cyl([0,a,0],[0,c,0],r0,r1,12,color,i>=6?6:0);
+        const [a,r0]=rings[i-1],[c,r1,color]=rings[i];
+        b.cyl([0,a,0],[0,c,0],r0,r1,12,color,color===orange?6:0);
       }
     }else if(['shrimp','worm','sardine','live-scad','clam','squid'].includes(kind)){
       // The baited leader is visible below the stem while the rig hangs free.
@@ -21547,17 +21852,16 @@ const FishingVisual = {
     return [x,Math.max(Waves.height(x,z)+.12,g[1]-.35-Math.min(.48,size*.20)),z];
   },
   fightPose(){
-    const f=Fishing,x=f.target.x-Waves.originX,z=f.target.z-Waves.originZ;
-    const twist=Math.sin(f.age*(2.7+f.burst)),heavy=f.fightClass!=='small';
-    const tailing=heavy?smooth(.64,.15,f.stamina)*(1-f.burst):0;
-    const heading=f.runHeading+angWrap(f.angle+Math.PI-f.runHeading)*tailing;
-    const yaw=heavy?heading+.13*twist:f.angle+2.15+.44*twist;
-    const pitch=clamp(-.66*f.leap/(heavy?f.catchFish.length:1)+.16*twist*f.burst,-.94,.30);
+    const f=Fishing, motion=FishingRodMotion, [x,water,z]=motion.waterPoint();
+    const twist=Math.sin(f.tailPhase)*f.burst;
+    const yaw=(motion.lastPhase==='fight'?motion.swimYaw:f.runHeading)+.13*twist;
+    const pitch=(motion.lastPhase==='fight'?motion.swimPitch:0)+.11*twist;
     const fish=f.catchFish, jaw=(({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
     const forward=jaw*Math.cos(pitch), offset=[forward*Math.sin(yaw),-jaw*Math.sin(pitch),forward*Math.cos(yaw)];
     // On the strike the jaw is at the lure. Let the body take over as the first run develops.
-    const p=add3([x,Waves.height(x,z)+f.leap-f.fishDepth,z],scale3(offset,-f.strikeBlend));
-    return {p,yaw,pitch,roll:.13*Math.sin(f.age*4.1)+.60*f.burst*twist,mouth:add3(p,offset)};
+    const p=add3([x,water+f.leap-f.fishDepth,z],scale3(offset,-f.strikeBlend));
+    const bank=clamp(angWrap(f.runHeading-yaw),-.80,.80)*f.burst;
+    return {p,yaw,pitch,roll:.52*bank+.37*twist,mouth:add3(p,offset)};
   },
   draw(boatShader,mirrored,vp,eye){
     const f=Fishing,m=f.phase;
@@ -21624,19 +21928,17 @@ const FishingVisual = {
     gl.uniform3fv(P.u.uBlank,motion.blank);setU(P,'uWheelParts',rodMesh.wheelParts);
     setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
     draw(rodMesh,arm.grip,arm.yaw,arm.pitch,arm.roll,1,2,[0,0,rod.length,0],0,chase?rodMesh.bareCount:motion.reelHand>.005?rodMesh.count:rodMesh.singleHandCount);
-    const line=(a,b,sag,side=0)=>{
-      setU(P,'uKind',3);setU(P,'uPose',[sag,side,1,0]);setU(P,'uLineA',a);setU(P,'uLineB',b);
+    const line=(a,b,sag,side=0,width=1)=>{
+      setU(P,'uKind',3);setU(P,'uPose',[sag,side,width,0]);setU(P,'uLineA',a);setU(P,'uLineB',b);
       setU(P,'uPixels',mirrored?[RT.mirrorW,RT.mirrorH]:[RT.w,RT.h]);
       gl.bindVertexArray(this.line.vao);gl.drawArrays(gl.TRIANGLES,0,this.line.count);
     };
-    let end,pose,nibble=0;
+    let end,pose;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
       end=motion.airborne(arm);
     }else if(inWater && f.target){
-      const x=f.target.x-Waves.originX,z=f.target.z-Waves.originZ;
-      const surface=Waves.height(x,z);
       if(m==='fight' && f.catchFish){
         pose=this.fightPose();
         drawFish(f.catchFish.species,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
@@ -21644,11 +21946,8 @@ const FishingVisual = {
         end=pose.mouth;
       }else{
 
-        const testing=m==='wait'?smooth(.62,.9,f.interest/f.threshold):0;
-        nibble=testing*Math.pow(Math.max(0,Math.sin(f.age*5.3+.65*Math.sin(f.age*2.1))),5);
-        // The stem nods during tentative pecks, then disappears on a committed take.
-        const take=m==='bite'?smooth(0,.38,f.age):0;
-        const dip=f.method==='float' ? FLOAT_TRIM-(m==='bite'?.13+.25*take-.022*Math.sin(f.age*12):.092*nibble) :
+        const [x,surface,z]=motion.waterPoint();
+        const dip=f.method==='float' ? FLOAT_TRIM+motion.floatHeave :
           m==='bite'?-f.biteDepth:-f.lureDepth;
         end=[x,surface+dip,z];
       }
@@ -21663,7 +21962,7 @@ const FishingVisual = {
       let pitch=floating?-.065:jig?(moving?-.52:.94):spoon?.24:-.10;
       if(popper)pitch=m==='ready'? -1.15+.07*beat : .05-.30*f.lureStroke;
       if(feather)pitch=(m==='retrieve' || m==='bite') ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
-      const roll=floating?.09*Math.sin(S.t*2.3)+.48*nibble+(m==='bite'?.32*Math.sin(f.age*13):0):
+      const roll=floating?.09*Math.sin(S.t*2.3)+motion.floatLean:
         spoon?(moving?1.65:.8*Math.exp(-pause))*beat:.11*beat;
       // The line leads to the cup or the weighted eye while the lure dangles and swims.
       let rigOrigin=end;
@@ -21671,14 +21970,14 @@ const FishingVisual = {
         const knot=popper?.057:.044,yaw=a+dart,projected=knot*Math.cos(pitch);
         rigOrigin=[end[0]-projected*Math.sin(yaw),end[1]+knot*Math.sin(pitch),end[2]-projected*Math.cos(yaw)];
       }
-      draw(floating?this.float:this.rigs.get(f.baitId),rigOrigin,a+dart,pitch,roll,1,0,[0,0,1,0]);
+      const rig=draw(floating?this.float:this.rigs.get(f.baitId),rigOrigin,a+dart,pitch,roll,1,0,[0,0,1,0]);
       if(floating){
         if(!inWater)draw(this.rigs.get(f.baitId),end,a,pitch,roll,1,0,[0,0,1,0]);
         else{
           const depth=m==='bite'?f.biteDepth:f.floatDepth;
           const hook=Waves.height(end[0],end[2])-depth;
-          const top=Math.max(hook+.17,end[1]-.17);
-          line([end[0],top,end[2]],[end[0],hook+.17,end[2]],0);
+          const eye=M4.xform(rig,[0,-.179,0]);
+          line(eye,[end[0],hook+FLOAT_HOOK_DROP-.179,end[2]],0);
           draw(this.rigs.get(f.baitId),[end[0],hook+FLOAT_HOOK_DROP,end[2]],a,0,0,1,0,[0,0,1,0]);
         }
       }
@@ -21688,14 +21987,24 @@ const FishingVisual = {
         const span=Math.max(.01,Math.hypot(...tip.map((v,i)=>v-end[i])));
         const factor=clamp(f.floatDepth/span,0,.92);
         const running=mix3(end,tip,factor);
-        const standing=[end[0],end[1]+f.strikeDepth-.31,end[2]];
+        const standing=[end[0],end[1]+f.strikeDepth+FLOAT_TRIM+motion.floatHeave,end[2]];
         const float=mix3(standing,running,smooth(0,.65,f.age));
         draw(this.float,float,f.angle,-.15-.6*smooth(0,.65,f.age),0,1,0,[0,0,1,0]);
         line(float,end,0);
         end=float;
       }
       const span=Math.hypot(tip[0]-end[0],tip[2]-end[2]);
-      line(tip,end,Math.min(span*.13,motion.sag),clamp(motion.drift,-span*.085,span*.085));
+      const sag=Math.min(span*.13,motion.sag), drift=clamp(motion.drift,-span*.085,span*.085);
+      // With a slack float rig the last length rests on the surface. As the
+      // fish pulls tight the wet section straightens, leaving the antenna clear.
+      const lay=f.method==='float' && inWater?Math.min(span*.24,sag*8)*(pose?1-smooth(0,.55,f.age):1):0;
+      if(lay>.045){
+        const t=lay/span, curl=lay*(.085+drift);
+        const x=lerp(end[0],tip[0],t)-Math.cos(f.angle)*curl, z=lerp(end[2],tip[2],t)+Math.sin(f.angle)*curl;
+        const contact=[x,Waves.height(x,z)+.012,z];
+        line(tip,contact,sag,drift);
+        line(contact,end,0,curl*.42,.63);
+      }else line(tip,end,sag,drift);
     }
     gl.useProgram(boatShader.p);
   }
@@ -21737,7 +22046,7 @@ const FishingStation = {
     const offset = angWrap(Math.atan2(dx, dz) - this.bearing);
     const direction = Math.abs(offset) < Math.atan2(school.radius * .7, distance)
       ? '正前方' : offset > 0 ? '左侧' : '右侧';
-    const sign = {ball:'聚成密团',ribbon:'排成长列',scatter:'在水面散游'}[school.formation];
+    const sign=school.alarm>.23?'正向外散开':{ball:'聚成密团',ribbon:'排成长列',scatter:'在水面散游'}[school.formation];
     return direction + ' ' + Math.round(distance) + ' 米，' + school.species.name + sign +
       (school.predator ? '，外缘有' + school.predator.name + '追猎。' : '。');
   },
@@ -21968,6 +22277,12 @@ const FishingSound = {
       Snd.tone(t+.19,.042,282*pitch,166*pitch,.064*level,gear,'triangle',.0018);
     } else if (event==='snap') {
       Snd.burst(Snd.white,t,.050,3290,1.15,.30*level,'bandpass',gear,.0015,1210);
+    } else if (event==='guide-touch') {
+      // A pull travelling up the line rings the loaded guide very briefly at the hand.
+      const touch=Fishing.takeCue(), sharp=touch.kind==='shoal' || touch.kind==='reef';
+      Snd.tone(t,.028,(sharp?940:620)*pitch,330*pitch,.024*level,gear,'triangle',.002);
+      const body=Snd.tone(t+.003,sharp?.054:.077,272*pitch,154*pitch,.028*level,gear,'sine',.004);
+      body.onended=()=>gear.disconnect();
     } else if (event==='bite' || event==='lost') {
       const take=event==='bite';
       const pull=smooth(.12,2.2,Fishing.catchFish?.length || 0);
@@ -22105,7 +22420,7 @@ function drawFishPlate(canvas, fish, unlocked) {
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
 const FishGuide = {
-  selected:null, target:null, targetGround:'', targetKey:'lone-sail.fishing-target',
+  selected:null, target:null, targetGround:'', targetWeight:0, targetKey:'lone-sail.fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
     for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));
@@ -22127,12 +22442,11 @@ const FishGuide = {
     };
     byId('fish-track').onclick=()=>{
       const ground=waters.value, alreadyHere=this.target===this.selected && (!ground || ground===this.targetGround);
-      this.target=alreadyHere ? null : this.selected;
-      this.targetGround=alreadyHere ? '' : ground;
-      try {
-        if (this.target) localStorage.setItem(this.targetKey,this.target.id+(ground?'@'+ground:''));
-        else localStorage.removeItem(this.targetKey);
-      } catch {}
+      this.track(alreadyHere ? null : this.selected,ground);
+      this.detail(); FishingHUD.update(0);
+    };
+    byId('fish-repeat').onclick=()=>{
+      this.track(this.target,this.targetGround);
       this.detail(); FishingHUD.update(0);
     };
     byId('fish-prepare').onclick=()=>{
@@ -22150,20 +22464,42 @@ const FishGuide = {
     };
     this.readTarget();
     window.addEventListener('storage',e=>{
-      if (e.key===null || e.key===this.targetKey) { this.readTarget(); FishingHUD.update(0); }
-      if (byId('fish-book').open && !byId('fish-folio').hidden &&
-          (e.key===null || e.key===this.targetKey || e.key.startsWith(Fishing.logPrefix))) {
-        Fishing.readLog(); this.fill();
-      }
+      if (e.key!==null && e.key!==this.targetKey && !e.key.startsWith(Fishing.logPrefix)) return;
+      if (e.key!==this.targetKey) Fishing.readLog();
+      if (e.key===null || e.key===this.targetKey) this.readTarget();
+      FishingHUD.update(0);
+      if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
     });
     new ResizeObserver(()=>this.paint()).observe(byId('fish-plate'));
   },
+  bestFor(fish,ground) {
+    const record=Fishing.records[fish?.id];
+    return (ground ? record?.localBest?.[ground] : record?.bestWeight) || 0;
+  },
+  track(fish,ground) {
+    this.target=fish; this.targetGround=fish ? ground : '';
+    this.targetWeight=this.bestFor(fish,ground);
+    try {
+      if (fish) localStorage.setItem(this.targetKey,[fish.id,ground,this.targetWeight].join('@'));
+      else localStorage.removeItem(this.targetKey);
+    } catch {}
+  },
   readTarget() {
     try {
-      const [id,ground]=(localStorage.getItem(this.targetKey)||'').split('@');
+      const [id,ground,weight]=(localStorage.getItem(this.targetKey)||'').split('@');
       this.target=Fishing.species.find(f=>f.id===id) || null;
       this.targetGround=this.target?.grounds[ground]>0 ? ground : '';
+      this.targetWeight=Number.isFinite(+weight) && +weight>0 ? +weight : 0;
+      if (this.target && weight===undefined) {
+        Fishing.readLog();
+        this.track(this.target,this.targetGround);
+      }
     } catch {}
+  },
+  get goalMet() { return this.bestFor(this.target,this.targetGround)>this.targetWeight; },
+  meetsGoal(fish) {
+    return this.target===fish.species && (!this.targetGround || this.targetGround===fish.bite.ground) &&
+      !this.goalMet && fish.weight>this.targetWeight;
   },
   open() {
     Fishing.readLog();
@@ -22246,6 +22582,16 @@ const FishGuide = {
     const id=fishingGrounds[ground].berth || ground;
     return Chart.places.find(place=>place.id===id);
   },
+  specimenNote(n) {
+    const take=fishBehaviourNotes[n.takeKind]?.takeName;
+    const response={'clear-cover':'反向侧牵，把鱼带离了礁坡','low-jump':'压低竿尖，接住了跃回水里的鱼','gather-slack':'鱼折回时收住了松线'}[n.response];
+    const actions=[take && Number.isFinite(n.strikeDelay) ? take+'，吃牢后 '+n.strikeDelay.toFixed(1)+' 秒扬竿' : take,
+      response,Number.isFinite(n.tow) && n.tow>=1 ? '鱼拖船走了 '+n.tow+' 米' : ''].filter(Boolean);
+    return fishingGrounds[n.ground].name+'，船钟 '+shipClock(n.hour)+'，'+fishingWeathers[n.weather]+'。'+
+      Fishing.rods.find(rod=>rod.id===n.rod).name+'配'+Fishing.baits.find(b=>b.id===n.bait).name+
+      (Number.isFinite(n.depth)?'，咬钩水深 '+n.depth.toFixed(1)+' 米':'')+'，'+Math.round(n.length*100)+' 厘米、'+FishingHUD.weight(n.weight)+'。'+
+      (actions.length ? actions.join('。')+'。' : '');
+  },
   detail() {
     const f=this.selected, el=byId('fish-detail');
     el.hidden=!f; if (!f) return;
@@ -22264,18 +22610,16 @@ const FishGuide = {
     const note=byId('fish-first-note'); note.hidden=false;
     if (found) {
       add('栖息海域',Object.keys(f.grounds).map(id=>fishingGrounds[id].name).join('、'));
-      add('习性',f.habitat+'。'+{school:'中钩后短促摆尾。',dash:'中钩后常横向急冲。',dive:'受惊会向深处钻。',jump:'受惊会跃出水面。'}[f.fight]);
+      add('习性',f.habitat+'。');
       add('取食时段',(f.rarity==='common'?'偏好':'仅在')+f.periods.map(p=>fishingPeriods[p]+' '+fishingHours[p]).join('、'));
       add('天气',(f.rarity==='rare'?'仅在':'偏好')+f.weather.map(w=>fishingWeathers[w]).join('、'));
       add('用饵',baits.map(b=>b.name).join('、'));
       const lure=baits.find(b=>b.id===Fishing.baitId && b.method==='lure') || baits.find(b=>b.method==='lure');
       if (lure) add('路亚手法',fishRetrieveHint(f,lure.id));
       add('个人纪录',r.count+' 尾 · 最长 '+Math.round(r.bestLength*100)+' 厘米 · 最重 '+FishingHUD.weight(r.bestWeight));
-      const entry=n=>fishingGrounds[n.ground].name+'，船钟 '+shipClock(n.hour)+'，'+fishingWeathers[n.weather]+'。'+
-        Fishing.rods.find(rod=>rod.id===n.rod).name+'配'+Fishing.baits.find(b=>b.id===n.bait).name+
-        (Number.isFinite(n.depth)?'，咬钩水深 '+n.depth.toFixed(1)+' 米':'')+'，'+Math.round(n.length*100)+' 厘米、'+FishingHUD.weight(n.weight)+'。';
-      if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add('最重一尾',entry(r.heaviest));
-      note.textContent=r.first?'首获笔记　'+entry(r.first):'旧航程已有钓获，首获时的钓况未记载。';
+      if (filter && r.localBest[filter]) add('此海纪录',FishingHUD.weight(r.localBest[filter]));
+      if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add('最重一尾',this.specimenNote(r.heaviest));
+      note.textContent=r.first?'首获笔记　'+this.specimenNote(r.first):'旧航程已有钓获，首获时的钓况未记载。';
     } else {
       add('渔人线索',f.habitat+'。');
       const when=fishingPeriods[f.periods[0]], sky=fishingWeathers[f.weather[0]], bait=baits[0];
@@ -22283,8 +22627,15 @@ const FishGuide = {
       note.textContent='把鱼遛到船边，便能为这一页补上色彩和首获笔记。';
     }
     add('觅食水层',fishingLayers[f.layer || 'midwater']);
+    add('读口控竿',fishBehaviourNotes[fishBehaviour(f)].tip);
+    if (pinned) {
+      const place=this.targetGround ? fishingGrounds[this.targetGround].name : '不限海域';
+      const goal=this.targetWeight ? '超过 '+FishingHUD.weight(this.targetWeight) : '钓起第一尾';
+      add('追钓目标',place+' · '+goal+(this.goalMet?' · 已达成':''));
+    }
     facts.replaceChildren(rows);
-    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.target===f?'改追此海域':'追钓此鱼'; track.setAttribute('aria-pressed',String(pinned));
+    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追钓首尾'; track.setAttribute('aria-pressed',String(pinned));
+    byId('fish-repeat').hidden=!pinned || !this.goalMet;
     const bait=this.suggestBait(f), prepare=byId('fish-prepare');
     prepare.hidden=Fishing.phase!=='ready' || !bait || Fishing.baitId===bait.id || !!Fishing.pendingCast;
     if (!prepare.hidden) prepare.textContent='换用'+bait.name;
@@ -22299,7 +22650,14 @@ const FishGuide = {
       return '去'+(spot.berth ? this.markFor(ground).name+'附近的' : '')+spot.name+'找它';
     }
     if (Fishing.phase==='ready' && !Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，移开竿尖';
-    if (fish.rarity!=='common' && !fish.periods.includes(c.period)) return '等'+fish.periods.map(p=>fishingPeriods[p]).join('或')+'开口';
+    if (fish.rarity!=='common' && !fish.periods.includes(c.period)) {
+      const hour=Math.floor(Weather.hour);
+      for (let delta=1;delta<=24;delta++) {
+        const h=(hour+delta)%24;
+        if (fish.periods.includes(fishingConditions(h).period))
+          return '船钟'+(hour+delta>=24?'明日 ':' ') + shipClock(h)+' 进入取食时段';
+      }
+    }
     if (fish.rarity==='rare' && !fish.weather.includes(c.weather)) return '等'+fish.weather.map(w=>fishingWeathers[w]).join('或');
     if (Fishing.outOfBait || !fish.food.includes(Fishing.baitId)) {
       const bait=this.suggestBait(fish);
@@ -22311,18 +22669,23 @@ const FishGuide = {
     const d=Fishing.discovery, line=byId('fish-target-note');
     let text='';
     if (phase==='landed' && d) {
-      const target=this.target===Fishing.catchFish.species && (!this.targetGround || this.targetGround===Fishing.catchFish.bite.ground);
+      const target=d.pursuit && this.target===Fishing.catchFish.species && this.goalMet;
       text=[target?'追钓成功':'',d.isNew?'首次钓获 · 已解锁图鉴':d.lengthRecord || d.weightRecord?
         '个人新纪录 · '+[d.lengthRecord?'最长':'',d.weightRecord?'最重':''].filter(Boolean).join('、'):''].filter(Boolean).join('　');
     } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
-      text='追钓'+this.target.name+' · '+this.targetHint(this.target,here,conditions);
+      text=this.goalMet ? this.target.name+' · 追钓目标已达成，可在图鉴挑战新纪录' :
+        '追钓'+this.target.name+(this.targetWeight?' · 超过 '+FishingHUD.weight(this.targetWeight):'')+' · '+this.targetHint(this.target,here,conditions);
     }
     line.hidden=!text; if (line.textContent!==text) line.textContent=text;
   }
 };
 
 const FishingHUD = {
-  phase: 'off', timer: 0, pointer: null,
+  phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
+  sideKey(code,down) {
+    if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
+    Fishing.sideTarget=Number(this.sideKeys.has('KeyD'))-Number(this.sideKeys.has('KeyA'));
+  },
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
     FishGuide.init();
@@ -22352,11 +22715,20 @@ const FishingHUD = {
     byId('fish-range').oninput = e => {
       Fishing.setRange(Number(e.target.value)); this.update(0);
     };
-    const aim = delta => { FishingStation.adjustAim(delta); this.update(0); };
-    byId('fish-left').onclick = () => { aim(-Math.PI / 24); action.focus(); };
-    byId('fish-right').onclick = () => { aim(Math.PI / 24); action.focus(); };
+    for (const [id,side] of [['fish-left',-1],['fish-right',1]]) {
+      const button=byId(id);
+      const moveRod=()=>{
+        if (Fishing.phase==='fight') Fishing.sideTarget=Fishing.sideTarget*side>.5?0:side;
+        else FishingStation.adjustAim(side*Math.PI/24);
+        action.focus({preventScroll:true}); this.update(0);
+      };
+      button.onclick=moveRod;
+      button.onpointerdown=e=>{
+        if (Fishing.phase==='fight' && e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); moveRod(); }
+      };
+    }
     action.onpointerdown = e => {
-      if (!e.isPrimary || e.button !== 0 || this.pointer !== null || Fishing.held) return;
+      if ((!e.isPrimary && !(e.pointerType==='touch' && Fishing.phase==='fight')) || e.button!==0 || this.pointer!==null || Fishing.held) return;
       e.preventDefault(); action.focus(); action.setPointerCapture(e.pointerId);
       this.pointer = e.pointerId;
       Fishing.actionDown(); this.update(0);
@@ -22455,6 +22827,18 @@ const FishingHUD = {
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
       this.phase = phase; panel.dataset.phase = phase; panel.hidden = !active;
+      if (phase!=='fight') this.sideKeys.clear();
+      if (phase==='ready' || phase==='fight') {
+        const fight=phase==='fight';
+        byId('fish-aim').setAttribute('aria-label',fight?'侧向控竿':'抛投方向');
+        for (const [id,side,key,arrow] of [['fish-left','左','A','‹'],['fish-right','右','D','›']]) {
+          const button=byId(id), label=fight?'向'+side+'侧带竿':'向'+side+'瞄准';
+          button.textContent=fight?side+'带':arrow;
+          button.title=label+(fight?'（'+key+'）':side==='左'?'（←）':'（→）');
+          button.setAttribute('aria-label',label);
+          if (!fight) button.removeAttribute('aria-pressed');
+        }
+      }
       byId('hud').classList.toggle('fishing-active', active);
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';
@@ -22489,8 +22873,12 @@ const FishingHUD = {
       byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
     }
     if (byId('fish-stage').textContent !== title) byId('fish-stage').textContent = title;
-    const retrieving=phase==='retrieve', speedButton=byId('fish-speed');
-    speedButton.hidden=byId('fish-twitch').hidden=!retrieving;
+    const retrieving=phase==='retrieve', speedButton=byId('fish-speed'), twitch=byId('fish-twitch');
+    speedButton.hidden=!retrieving; twitch.hidden=!Fishing.canTwitch;
+    if (Fishing.canTwitch) {
+      twitch.textContent=retrieving?'抽竿':'扬竿';
+      twitch.title=retrieving?'抽动竿尖（J）':'抬竿刺鱼（J）';
+    }
     if (retrieving) speedButton.textContent='轮速 · '+['慢','中','快'][Fishing.reelGear];
     const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
     byId('fish-rig').textContent = Fishing.rod.name + ' · ' + Fishing.bait.name +
@@ -22513,7 +22901,7 @@ const FishingHUD = {
       range.max = Fishing.rod.range; range.value = Fishing.castRange;
       byId('fish-range-read').value = Fishing.castRange + ' 米';
     }
-    byId('fish-aim').hidden = !ready;
+    byId('fish-aim').hidden=!(ready || phase==='fight');
     byId('fish-kit').hidden = !ready; byId('fish-journal').hidden = !(ready || result);
     byId('fish-kit').disabled=byId('fish-journal').disabled=!!Fishing.pendingCast || (ready && Fishing.held);
     byId('fish-load').hidden = phase !== 'fight';
@@ -22521,6 +22909,8 @@ const FishingHUD = {
     pump.hidden=phase!=='fight';
     if (phase === 'fight') {
       pump.textContent=Fishing.liftTarget>=.5?'落竿 ↓':'抬竿 ↑';
+      byId('fish-left').setAttribute('aria-pressed',String(Fishing.sideTarget<-.5));
+      byId('fish-right').setAttribute('aria-pressed',String(Fishing.sideTarget>.5));
       const load = Math.round(Fishing.tension * 100), gauge = byId('fish-load').querySelector('[role=meter]');
       gauge.style.setProperty('--load', load + '%'); gauge.setAttribute('aria-valuenow', String(load));
       byId('fish-force').textContent = load + '% · 鱼力 ' + Math.round(Fishing.stamina * 100) + '%';
