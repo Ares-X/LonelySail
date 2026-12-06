@@ -5122,7 +5122,9 @@ void main(){
   vec2 gradientX=clamp(dFdx(waterSlope),vec2(-.35),vec2(.35));
   vec2 gradientY=clamp(dFdy(waterSlope),vec2(-.35),vec2(.35));
   float pixelVariance=(dot(gradientX,gradientX)+dot(gradientY,gradientY))*.041667;
-  float a2=sunRough*sunRough+pixelVariance+.31*opticalVariance;
+  float materialVariance=sunRough*sunRough;
+  float filterVariance=pixelVariance+.31*opticalVariance;
+  float a2=materialVariance+filterVariance;
   vec3 H=L+V; H*=inversesqrt(max(1.e-7,dot(H,H)));
   float NH=clamp(dot(N,H),0.,1.);
   float denom=(1.-NH*NH)+a2*NH*NH;
@@ -5140,7 +5142,8 @@ void main(){
   }
   float D=a2/(3.14159*max(denom*denom,1.e-8));
   float glintFade=1.-smoothstep(.08,.78,fp);
-  float a2Glint=max(a2*.14,.00022);
+  // The brightest facets are smoother, but occupy the same pixel footprint.
+  float a2Glint=max(materialVariance*.14,.00022)+filterVariance;
   float dGlintDen=(1.-NH*NH)+a2Glint*NH*NH;
   float Dglint=a2Glint/(3.14159*max(dGlintDen*dGlintDen,1.e-8));
   float Dtotal=mix(D,D*.68+Dglint*.38,glintFade*(1.-.55*uDaySea.z));
