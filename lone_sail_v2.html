@@ -459,6 +459,9 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #galley select{min-width:0;max-width:100%;flex:1}#galley-prep label{font:13px var(--sans)}
 #galley-tools button{flex:1}#galley-body :is(#galley-serve,#galley-start,#galley-done){background:#224753;color:#fff2db;border-color:#224753}
 #galley button:disabled{opacity:.5}#galley-end{justify-content:flex-end}
+#hearth[data-dish]{border:0;border-radius:5px}
+#hearth[data-dish] :is(.rack,.heat-names),#hearth[data-dish=tea] #grilling-fish{display:none}
+#hearth[data-dish] #grilling-fish{left:21%;top:15%;width:58%;height:70%;transform:none;transition:none}
 #hearth[data-cooking=true] .coals{animation:hearth-glow 1.7s ease-in-out infinite alternate}
 @keyframes hearth-glow{to{filter:brightness(1.18) saturate(1.18)}}
 #galley .panel-close{width:44px;min-height:44px;color:#fff2dc;border-color:#9ca8a788}
@@ -21082,7 +21085,9 @@ const FishMarket = {
         const board=market.hearth?.[portId], hearth=group('饭馆后厨','soup','hearth');
         const favorite=Galley.favorite(portId);
         const tea=market.hearth?.cape?.teaForSister;
-        const family=Galley.sisterAt(portId,Ledger.state)?'补网的小禾留了一碗茶饭，想听听阿姊的消息。':
+        const sister=Galley.sisterAt(portId,Ledger.state);
+        if (sister) root.prepend(hearth.parentElement);
+        const family=sister?'补网的小禾留了一碗茶饭，想听听阿姊的消息。':
           tea && portId==='home'?'说起那碗'+tea+'茶饭，禾婆婆笑了。「我就知道她还记得。」':
           board?.teaForSister?'小禾在食单上写了「阿姊的'+tea+'茶泡饭」。':'';
         const chalk=board?.signature?'窗边挂着你做的「'+favorite+' · '+board.signature+'」。':
@@ -21232,11 +21237,12 @@ const Galley = {
   },
   open(port) {
     if (!port || !PortOffice.panel.open || PortOffice.atPort()?.id!==port.id || byId('galley').open) return;
-    this.drawCoals(byId('hearth').querySelector('.coals'));
     this.port=port; byId('galley-place').textContent=port.name+' · 饭馆后厨';
     byId('galley').showModal(); this.prepare();
   },
   prepare() {
+    const hearth=byId('hearth');
+    delete hearth.dataset.dish; this.drawCoals(hearth.querySelector('.coals'));
     const select=byId('galley-catch');
     const lots=this.portions(Ledger.state.fishMarket);
     select.replaceChildren(...lots.map(([id])=>new Option(Fishing.species.find(f=>f.id===id).name+' · 自带鱼',id)));
@@ -21258,7 +21264,7 @@ const Galley = {
     this.source.getContext('2d').drawImage(canvas,0,0);
     const cape=this.port.id==='cape';
     r.sister=this.sisterAt(this.port.id,Ledger.state);
-    byId('galley-guest').textContent=r.sister?'你捎了禾婆婆的口信。小禾解下腰间那颗一样的浮球。「阿姊小时候把鱼放余烬上焖，肉一收紧就拆进茶饭。你能给我做一碗吗？」':cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
+    byId('galley-guest').textContent=r.sister?'你捎了禾婆婆的口信。小禾从门边的旧网上解下一颗同样的浮球。「阿姊小时候把鱼放余烬上焖，肉一收紧就拆进茶饭。你能给我做一碗吗？」':cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
       '掌勺把饭碗放下。「今天我也想吃口热的。鱼心刚好变白就端来，我喜欢嫩的。」';
     byId('galley-sign').textContent=(r.practice?'这尾是掌勺请你练手的。':'上桌会用掉舱里一尾'+r.species.name+'。')+
       (r.sister?'两面都烤出颜色，再移到余烬上，让鱼肉慢慢收紧。':r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
@@ -21326,12 +21332,39 @@ const Galley = {
     if (lo>=.68) return {dish:'双面脆皮',words:this.port.id==='cape'?'阿岚用筷尖敲了两下鱼皮。「就这个响儿。」她把这道菜记上窗边的小牌。':'掌勺掰开一角金皮，留给了刚下工的伙计。「你这一手烤得脆。」'};
     return {dish:'余烬嫩烤',words:this.port.id==='cape'?'阿岚尝了一筷。「这口很嫩。下回给我在炭心多留一瞬，我爱脆皮。」':'掌勺夹开鱼肉，两瓣刚好分开。「给我留块鱼腮。这道我替你写上去。」'};
   },
+  plate(dish) {
+    const hearth=byId('hearth'), canvas=hearth.querySelector('.coals'), ctx=canvas.getContext('2d');
+    const tea=dish==='烤鱼茶泡饭', random=mulberry32(177);
+    hearth.dataset.dish=tea?'tea':'fish';
+    const oval=(x,y,rx,ry,angle,color)=>{
+      ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,angle,0,TAU); ctx.fill();
+    };
+    const {width:w,height:h}=canvas, x=w*.50, y=h*.50;
+    const wood=ctx.createLinearGradient(0,0,0,h); wood.addColorStop(0,'#885b3b'); wood.addColorStop(1,'#553c31');
+    ctx.fillStyle=wood; ctx.fillRect(0,0,w,h);
+    for (let i=0;i<37;i++) oval(random()*w,random()*h,18+random()*120,.3+random(),-.018,'#482b2149');
+    const rx=tea?168:216, ry=tea?80:86;
+    oval(x+3,y+13,rx,ry,0,'#35271ea6'); oval(x,y+7,rx,ry,0,'#7b8f8d');
+    oval(x,y,rx,ry,0,'#ede7d4'); oval(x,y,rx-4,ry-4,0,'#38616a'); oval(x,y,rx-7,ry-7,0,'#faf2db');
+    oval(x,y,rx-15,ry-12,0,tea?'#b58a4d':'#a6b2a5'); oval(x,y,rx-17,ry-14,0,tea?'#d2ac68':'#ebe5ce');
+    if (tea) {
+      for (let i=0;i<128;i++) {
+        const a=random()*TAU, rad=Math.sqrt(random()), px=x+rad*114*Math.cos(a),py=y+rad*50*Math.sin(a);
+        oval(px,py,5+random()*3,2.4+random(),random()*3.14,i%3?'#f8e5b2':'#e9cf94');
+      }
+      for (let i=0;i<26;i++) {
+        const a=random()*TAU, rad=Math.sqrt(random());
+        oval(x+rad*85*Math.cos(a),y+rad*34*Math.sin(a),7+random()*8,2+random()*2,random()*.9-.45,i%4?'#c98350':'#81583f');
+      }
+    }
+    for (let i=0;i<12;i++) oval(x+(tea?7:101)+random()*31,y+random()*14-7,5,1.5,random()*2,'#5d7452');
+  },
   async serve() {
     const r=this.round;
     if (!r || r.phase!=='cooking') return;
     r.phase='serving'; cancelAnimationFrame(this.frame); this.controls();
     const result=this.outcome(r), id=r.species.id, portId=this.port.id;
-    let message=result.words;
+    let message=result.words, served=true;
     if (r.sister && result.dish!=='焦边烤鱼' && result.dish!=='回炉烤鱼') {
       message=result.dish==='烤鱼茶泡饭'?'小禾拆了半尾鱼拌进茶饭。「就是这一口。你下回过港，跟阿姊说，我那颗也还在。」':
         '小禾尝了口，笑着把茶碗收了起来。「这个我也爱。阿姊那道要在余烬上再多等一会。」';
@@ -21356,12 +21389,14 @@ const Galley = {
           }
         });
         if (gift) message+=gift;
-      } catch(error) {message=error.message;}
+      } catch(error) {message=error.message; served=false;}
     } else {
       message='试火这一尾做成了'+result.dish+'。'+(result.dish==='双面脆皮' || result.dish==='余烬嫩烤'?'掌勺点点头。「下回带船上的鱼来，我给你留位置。」':result.words);
     }
     if (this.round!==r || !byId('galley').open) return;
-    r.phase='done'; this.controls(); byId('galley-sign').textContent=message;
+    r.phase='done'; this.controls();
+    if (served && result.dish!=='回炉烤鱼') this.plate(result.dish);
+    byId('galley-sign').textContent=message;
     byId('galley-done').focus({preventScroll:true});
   }
 };
@@ -24693,7 +24728,7 @@ const ShoreSalvage = {
     if (s.last && !s.aboard) {
       const last=document.createElement('small'); last.textContent='上趟拾物 · '+s.last; section.append(last);
     }
-    root.append(section);
+    if (s.aboard || s.tipped) root.prepend(section); else root.append(section);
   },
   land(n,portId,giveBack) {
     return Ledger.change(draft=>{

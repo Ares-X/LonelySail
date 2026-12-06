@@ -100,7 +100,7 @@ async function main() {
       FishMarket.credit(draft.fishMarket,{species:'sardine',kg:.18,value:5});
     }));
     await page.locator('#galley-open').click();
-    assert.match(await page.locator('#galley-guest').innerText(),/解下腰间那颗一样的浮球/);
+    assert.match(await page.locator('#galley-guest').innerText(),/从门边的旧网上解下/);
     await page.locator('#galley-start').click();
     await sign.filter({hasText:'贴网一面边缘卷起'}).waitFor();
     await page.locator('#galley-turn').click();
@@ -111,6 +111,7 @@ async function main() {
     await sign.filter({hasText:'鱼肉已开始收紧'}).waitFor({timeout:60000});
     await page.locator('#galley-serve').click();
     await sign.filter({hasText:'我那颗也还在'}).waitFor();
+    assert.equal(await page.locator('#hearth').getAttribute('data-dish'),'tea');
     await snap(page,'小禾的茶泡饭');
     await page.reload(); await restaurant(page);
     assert.match(await page.locator('.market-hearth').innerText(),/禾婆婆/);
