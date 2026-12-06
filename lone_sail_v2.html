@@ -7565,14 +7565,14 @@ float patchEdge(vec2 uv,vec2 centre,vec2 halfSize,float skew){
 // glossy board faces water, so a downward ray should not return bright sky.
 vec3 wetTimberLight(vec3 N,vec3 V,float film,bool hull){
   vec3 ray=reflect(-V,N);
-  vec3 sky=skyRadianceAt(skyProbeUV(ray),mix(4.4,2.1,film));
+  vec3 sky=skyRadianceAt(skyProbeUV(ray),mix(3.7,1.55,film));
   if(hull){
     // At the wet flank a downward ray sees the local sea and a grazing
     // ray sees reflected horizon light. Its colour follows the weather.
     float horizon=smoothstep(-.86,-.06,ray.y);
-    vec3 water=mix(uWaterCol*(uAmbTop+.22*uSunCol*max(0.,uSunDir.y)),sky,.08+.30*horizon);
-    vec3 reflected=mix(water,sky,smoothstep(-.38,.24,ray.y));
-    float fresnel=.052+.58*pow(clamp(1.-dot(V,N),0.,1.),2.55);
+    vec3 water=mix(uWaterCol*(uAmbTop+.28*uSunCol*max(0.,uSunDir.y)),sky,.09+.32*horizon);
+    vec3 reflected=mix(water,sky,smoothstep(-.38,.22,ray.y));
+    float fresnel=.058+.64*pow(clamp(1.-dot(V,N),0.,1.),2.7);
     return reflected*fresnel*film;
   }
   vec3 env=mix(uAmbBot*.35,sky,smoothstep(-.29,.11,ray.y));
@@ -7769,7 +7769,8 @@ void main(){
     // light; the rolled hem, doubled seams and damp foot stay dense in silhouette.
     vec2 weave=uv*vec2(177.,213.)+vec2(.31*mottling,.34*wick);
     vec2 resolved=1.-smoothstep(vec2(.17),vec2(.65),fwidth(weave));
-    alb*=1.+.028*dot(resolved,cos(weave*6.28318));
+    float weaveRib=dot(resolved,cos(weave*6.28318));
+    alb*=1.+.032*weaveRib;
     gloss=3.5; specK=.016;
     trans=(.23+.33*faded+.05*stripTone)*(1.-.67*ply)*(1.-.60*grime)*(1.-.58*footStain)*(1.-.50*uWet);
     float repairLip=0.;
@@ -7833,7 +7834,7 @@ void main(){
     // Each side pulls toward the same seam. The phase is continuous across
     // the join, including when the camera sees it from the back of the sail.
     float pucker=.0038*exp(-seamM*14.)*sin(lengthwise.y*9.+.68*sin(lengthwise.y*2.7+round(strips)));
-    relief=(shoulder+pucker+repairLip)*(1.-smoothstep(.035,.17,fwidth(strips)));
+    relief=(shoulder+pucker+repairLip)*(1.-smoothstep(.035,.17,fwidth(strips)))+.00034*weaveRib;
   } else if(vM==${vesselMaterial.forgedIron}.){
     float scale=stoneNoise(vUV*8.3), pitting=stoneNoise(vUV*64.+scale*2.);
     float rust=smoothstep(.49,.79,.69*scale+.31*pitting);
@@ -8343,6 +8344,24 @@ void main(){
   float scatter=cloth && uCanvasMetres.x>0. ? .56 : mix(1.,uRigKind==4.?.88:.48,dye);
   vec3 lit=hemi+(sunlight*ndl+moonlight*max(dot(N,uMoonDir),0.))*scatter;
   vec3 col=alb*lit;
+  bool vesselHull=vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. ||
+                  vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}. ||
+                  vM==5. || vM==15.;
+  if((vesselHull || cloth) && vW.y>-.6 && vW.y<8.5){
+    float nearSea=exp(-max(vW.y,0.)*(cloth?.34:.62));
+    float seaFace=smoothstep(-.22,.82,-N.y*(cloth?.65:.82)+(cloth?.35:.24));
+    float sunLift=max(0.,L.y)*clouds.x;
+    vec3 seaBounce=(uWaterCol*(uSunCol*sunLift*1.15+uAmbTop*.52)+uAmbTop*.14*(.35+.65*sunLift))*(1.-.82*vaultShade);
+    float causticMod=1.;
+    if(vesselHull && sunLift>.04){
+      vec2 wp=vW.xz*1.55+vec2(vW.y*.45);
+      float c1=sin(wp.x*2.1+wp.y*1.3-uT*2.3+sin(wp.y*1.7+uT*1.4));
+      float c2=sin(wp.x*-1.4+wp.y*2.5+uT*1.9+sin(wp.x*1.9-uT*1.2));
+      float caustic=smoothstep(.18,.92,.5+.28*c1+.28*c2);
+      causticMod+=.55*caustic*exp(-max(vW.y,0.)*.90)*direct.x;
+    }
+    col+=alb*seaBounce*seaFace*nearSea*causticMod*(cloth?.30:.46);
+  }
   if(uLanternOn>0.) col+=lampRadiance(uLanternPos-vW,uLanternOn,N,V,alb,gloss,specK);
   if(uSecondLamp.w>0.) col+=lampRadiance(uSecondLamp.xyz-vW,uSecondLamp.w,N,V,alb,gloss,specK);
   if(trans>0.){
@@ -8353,6 +8372,7 @@ void main(){
       // cloud. A repair or doubled seam scatters much less than a single ply.
       float sheet=clamp(trans,0.,.94);
       vec3 fibreTint=mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47*dye);
+      vec3 warmSunFibre=fibreTint*mix(vec3(1.10,1.02,.85),vec3(1.18,1.01,.78),dye);
       vec3 skyBehind=diffuseSky(-N,L,uAmbBot,uAmbTop);
       col+=alb*sheet*(.91*fibreTint*skyBehind-.24*hemi);
       // The optical path through the yarn lengthens at grazing incidence.
@@ -8360,12 +8380,16 @@ void main(){
       vec2 path=incidence/max(vec2(.01),1.-sheet*(1.-incidence));
       vec2 towardDisk=min(vec2(1.),vec2(dot(-V,L),dot(-V,uMoonDir)));
       vec2 fibreLobe=exp(-38.*(1.-towardDisk));
-      vec2 through=direct*incidence*path*(.78*forward*forward+4.6*sheet*fibreLobe);
-      col+=alb*fibreTint*trans*(uSunCol*through.x+uMoonCol*through.y);
+      vec2 through=direct*incidence*path*(.82*forward*forward+4.9*sheet*fibreLobe);
+      col+=alb*trans*(warmSunFibre*uSunCol*through.x+fibreTint*uMoonCol*through.y);
     }else{
       vec2 through=mix(direct,clouds,.24)*incidence*forward*forward;
       col+=alb*trans*(uSunCol*through.x+uMoonCol*through.y);
     }
+  }
+  if(cloth){
+    float clothSheen=pow(1.-max(dot(N,V),0.),3.2)*(.22+.78*ndl)*(1.-surfaceWet*.6);
+    col+=alb*(sunlight*.065+hemi*.045)*clothSheen;
   }
   vec3 H=normalize(L+V);
   col+=sunlight*pow(max(dot(N,H),0.),gloss)*specK*ndl;
@@ -9647,6 +9671,9 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   float ribs=.85*grade+.30*(mass-.44)+.24*(fold-.48)+.19*slipFace
             +.88*(fracture-.55)-inland*(.15+.75*hollow+.26*(drainage-.42));
   float bare=smoothstep(.28,.68,ribs);
+  float turfPx=max(length(dFdx(ground)),length(dFdy(ground)));
+  float fineTurfVis=1.-smoothstep(.16,2.2,turfPx);
+  float grainVis=1.-smoothstep(.05,.38,turfPx);
   vec2 heathUV=vec2(ground.x,-ground.y)/15.+slip*1.32;
   heathUV+=.68*(vec2(vnoise(heathUV*.45),vnoise(heathUV*.41+8.))-.5);
   vec2 crossUV=vec2(-heathUV.y,heathUV.x)*.74+vec2(.36,.67);
@@ -9656,11 +9683,23 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   vec2 firstSlope=texture(uCoastSurface,vec3(heathUV,5.)).rg*2.-1.;
   vec2 nextSlope=texture(uCoastSurface,vec3(crossUV,5.)).rg*2.-1.;
   vec2 turfSlope=mix(firstSlope,vec2(nextSlope.y,-nextSlope.x),heathBlend);
-  float pasture=smoothstep(.30,.65,mass+.33*(fold-.46)+.38*(turf.g-.26));
+  if(fineTurfVis>.001){
+    vec2 fineUV=vec2(ground.x,-ground.y)/4.1+slip*.68;
+    vec3 fineTurf=texture(uCoastSurface,vec3(fineUV,2.)).rgb;
+    vec2 fineSlope=texture(uCoastSurface,vec3(fineUV,5.)).rg*2.-1.;
+    float fineLuma=dot(fineTurf,vec3(.21,.72,.07));
+    turf=mix(turf,turf*(.62+.92*fineLuma)+.10*(fineTurf-turf),.62*fineTurfVis);
+    turfSlope+=fineSlope*(.58*fineTurfVis);
+  }
+  float tussock=fbm3(ground*vec2(.22,.34)+1.8*slip);
+  float clump=vnoise(ground*1.18+2.1*tussock);
+  float pasture=smoothstep(.30,.65,mass+.33*(fold-.46)+.38*(turf.g-.26)+.24*(tussock-.48));
   vec3 grassTone=mix(vec3(.43,.75,.53),vec3(1.65,1.87,.91),pasture);
   grassTone=mix(grassTone,vec3(1.33,1.14,.75),.43*aridity);
   vec3 raw=landColour(turf);
-  vec3 soil=mix(raw,grassTone*dot(raw,vec3(.21,.72,.07)),.82)*(.84+.48*fold);
+  vec3 soil=mix(raw,grassTone*dot(raw,vec3(.21,.72,.07)),.82)*(.80+.44*fold+.24*(tussock-.5)+.14*(clump-.5)*fineTurfVis);
+  float dryThatch=smoothstep(.54,.84,tussock+.24*(clump-.45))*(1.-smoothstep(2.8,18.,vH));
+  soil=mix(soil,vec3(.165,.148,.074)*(.68+.62*dot(turf,vec3(.21,.72,.07))),.34*dryThatch);
   float basin=inland*smoothstep(-.03,.24,hollow+.19*(drainage-.5));
   soil*=mix(vec3(1.),vec3(.53,.74,.64),basin);
   vec3 lithology=uBedrock/max(dot(uBedrock,vec3(.21,.72,.07)),.03);
@@ -9674,7 +9713,8 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   float faults=smoothstep(.30,.69,dot(blocks,vec3(.21,.72,.07)));
   ledge*=(.43+.60*stratum)*(.57+.59*faults)*mix(1.,.66,inland);
   ledge=mix(ledge,ledge*vec3(.61,.70,.68),.44*(1.-faults));
-  float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
+  float bermSlope=mix(.22,1.0,smoothstep(.03,.28,grade));
+  float wrackLine=smoothstep(1.35-bermSlope*.78,1.35+bermSlope*.88,vH+(.72*(fold-.5)+.56*(tussock-.5)+.24*(clump-.5)*fineTurfVis)*mix(.45,1.0,bermSlope));
   if(uKeeperCape>.5){
     // Grass takes hold on the backs of sandstone beds. Salt trims its lower
     // edge on the windward face; sheltered seams retain darker, deeper soil.
@@ -9725,19 +9765,30 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
     normal=normalize(normal+vec3(lip.x,0.,lip.y)*.34);
   }
   float gravel=smoothstep(.19,.47,grade+.25*fold+.12*mass);
-  vec3 strand=mix(sand*(.60+.57*turf.g),ledge*(.61+.28*fold),gravel);
+  float ripPhase=vH*3.6+.14*ground.x+1.35*tussock;
+  float ripVis=1.-smoothstep(.18,.58,fwidth(ripPhase));
+  float sandRip=sin(6.2831853*ripPhase)*ripVis*(1.-gravel)*smoothstep(.18,.82,vH);
+  float sandGrain=(vnoise(ground*4.4+1.7*fold)-.5)*grainVis*(1.-gravel);
+  float highWash=exp(-pow((vH-.78-.24*(tussock-.5))/.26,2.))*(1.-gravel)*smoothstep(.34,.72,tussock+.22*(clump-.5));
+  vec3 beachSand=sand*(.62+.46*turf.g+.14*(tussock-.5)+.042*sandRip+.055*sandGrain);
+  beachSand=mix(beachSand,beachSand*vec3(.78,.72,.61),highWash*.48);
+  vec3 strand=mix(beachSand,ledge*(.61+.28*fold),gravel);
   if(uIsl.z>1250.){
     float fan=smoothstep(.28,.76,drainage+.41*(mass-.48)+.44*(fold-.5));
     float shingle=smoothstep(.23,.68,.64*fan+.28*grade+.41*fracture);
     vec3 pebbles=mix(ledge*.74,sand*(.24+.97*turf.g),.38);
     strand=mix(strand,pebbles,.79*shingle);
-    wrackLine=smoothstep(.55+1.65*fan,2.0+4.4*fan,vH+1.08*(fold-.5));
+    wrackLine=smoothstep(.55+1.65*fan,2.0+4.4*fan,vH+1.08*(fold-.5)+.34*(tussock-.5));
   }
-  alb=mix(strand,mix(soil,ledge,bare),wrackLine);
+  float duneFringe=smoothstep(.04,.46,wrackLine)*(1.-smoothstep(.46,.94,wrackLine))*(1.-gravel)*(1.-uKeeperCape);
+  vec3 fringeSoil=mix(soil,mix(vec3(.155,.142,.082),beachSand*.84,smoothstep(.38,.74,clump)),.36*duneFringe);
+  alb=mix(strand,mix(fringeSoil,ledge,bare),wrackLine);
   veg=(1.-bare)*wrackLine;
-  vec3 grain=mix(vec3(turfSlope.x,0.,-turfSlope.y)*.48,stoneRelief*.90,bare);
+  vec3 grain=mix(vec3(turfSlope.x,0.,-turfSlope.y)*(.54+.22*fineTurfVis),stoneRelief*.90,bare);
   grain.xz=transpose(spin)*grain.xz;
-  normal=normalize(normal+(grain-normal*dot(normal,grain))*wrackLine);
+  vec2 shoreGrad=length(normal.xz)>.005?normalize(normal.xz):vec2(1.,0.);
+  vec3 sandN=vec3(shoreGrad.x,0.,shoreGrad.y)*(.085*sandRip)+vec3(turfSlope.x,0.,-turfSlope.y)*(.07*grainVis*(1.-gravel));
+  normal=normalize(normal+(grain-normal*dot(normal,grain))*wrackLine+sandN*(1.-wrackLine));
 }
 // Saturated flats give way to partially drained sand and dry wind deposits.
 // Tiny ripples turn with the beach normal and average away at grazing angles.
@@ -9986,20 +10037,69 @@ void main(){
     N=normalize(N-reliefSlope/(1.+.75*length(reliefSlope)));
   }
   rock*=.9+.1*sin(vH*.35+n1*2.); rock*=mix(1.,.7,smoothstep(.6,.95,slope)*n2);
-  vec3 grass=mix(vec3(.13,.15,.07),vec3(.09,.15,.05),uWarm)*(.7+.6*n3);
-  vec3 forest=mix(vec3(.04,.065,.035),vec3(.03,.065,.03),uWarm)*(.6+.8*n2);
-  vec3 sand=mix(vec3(.32,.3,.27),vec3(.85,.76,.58),uWarm)*(.9+.2*n2);
+  float clumpM=fbm3(vLP*.095+uIslS.xy);
+  float clumpF=fbm3(vLP*.34+2.1*clumpM+uIslS.zw);
+  float tuftF=vnoise(vLP*1.05+1.9*clumpF);
+  vec3 grass=mix(vec3(.11,.135,.060),vec3(.078,.132,.042),uWarm)*(.66+.56*n3+.28*(clumpM-.5));
+  vec3 forest=mix(vec3(.034,.058,.029),vec3(.024,.056,.024),uWarm)*(.58+.72*n2+.26*(clumpF-.5));
+  vec3 sand=mix(vec3(.32,.30,.27),vec3(.74,.67,.51),uWarm)*(.90+.20*n2);
   float vegK = uLimestone>.5?.05:(uIslType<.5?1.:(uIslType<1.5?.85:(uIslType<2.5?1.:.12)));
-  float veg=(1.-smoothstep(.3,.55,slope+n1*.15))*smoothstep(1.8,4.,vH)*vegK;
-  vec3 vc=mix(grass,forest,smoothstep(.35,.6,n1*.6+n3*.6)*step(uIslType,.5+uWarm));
+  float slopeScale=mix(.22,1.0,smoothstep(.03,.26,slope));
+  float bermH=mix(1.75,2.45,slopeScale)+(.92*(clumpM-.5)+.46*(clumpF-.5)+.18*(tuftF-.5))*mix(.58,1.15,slopeScale);
+  float bermW=mix(.14,.92,slopeScale);
+  float veg=(1.-smoothstep(.3,.55,slope+n1*.15))*smoothstep(bermH-bermW,bermH+bermW,vH)*vegK;
+  vec3 vc=mix(grass,forest,smoothstep(.32,.66,n1*.52+n3*.48+.24*(clumpM-.5))*step(uIslType,.5+uWarm));
   vec3 alb=mix(rock,vc,veg);
-  float beach=(1.-smoothstep(1.,2.6,vH+n2*.8))*(1.-smoothstep(.15,.5,slope));
+  float beach=(1.-smoothstep(bermH-bermW*1.15,bermH+bermW*.55,vH))*(1.-smoothstep(.15,.5,slope));
   if(uIslType>2.5) { sand=mix(rock,vec3(.16,.172,.168),.36); beach*=.62; }
   if(uLimestone>.5) beach*=.27;
   if(uIslType>.5 && uIslType<1.5) beach*=smoothstep(.34,.77,n3*.64+n1*.36);
   alb=mix(alb,sand,beach);
   if(uSandCay>.5) cayStrand(alb,N,veg,beach);
   else if(uIslType<2.5 && uBedrock.r>0. && uSurfaceReady && uReliefSurvey.x>0.) coastalSurface(alb,N,veg,sand);
+  else if(uIslType<2.5 && uWorldCoast<.5 && uPineCoast<.5 && uSilt<.5 && uLimestone<.5){
+    // Multi-scale coastal dune grass, wind-rippled coral sand, and scalloped berm transition
+    // when a relief survey tile is not active.
+    float coastPx=sqrt(max(1e-6,length(dFdx(vLP))*length(dFdy(vLP))));
+    float midVis=1.-smoothstep(.55,6.0,coastPx);
+    float fineVis=1.-smoothstep(.15,2.2,coastPx);
+    vec2 gSlope=vec2(0.);
+    float turfLuma=.52;
+    if(uSurfaceReady){
+      vec2 uv1=vLP/15.0+vec2(clumpM,n3)*.45;
+      vec2 uv2=vLP/4.6+vec2(clumpF,-clumpM)*.38;
+      vec3 t1=texture(uCoastSurface,vec3(uv1,2.)).rgb;
+      vec3 t2=texture(uCoastSurface,vec3(uv2,2.)).rgb;
+      vec2 s1=texture(uCoastSurface,vec3(uv1,5.)).rg*2.-1.;
+      vec2 s2=texture(uCoastSurface,vec3(uv2,5.)).rg*2.-1.;
+      float l1=dot(t1,vec3(.21,.72,.07)), l2=dot(t2,vec3(.21,.72,.07));
+      turfLuma=mix(l1,l1*(.48+1.22*l2),.75*midVis);
+      gSlope=s1*.52+s2*(.62*midVis);
+    }
+    float scrubPatch=smoothstep(.42,.78,clumpF+.34*(tuftF-.45));
+    float dryMarram=smoothstep(.46,.80,clumpM+.32*(clumpF-.45))*(1.-smoothstep(2.0,16.,vH));
+    vec3 deepTurf=vc*(.42+1.38*turfLuma)*mix(vec3(.78,.86,.74),vec3(1.18,1.12,.92),scrubPatch);
+    vec3 richGrass=mix(deepTurf,vec3(.165,.150,.066)*(.55+.95*turfLuma),.46*dryMarram);
+    float loamy=smoothstep(.14,.42,slope+.18*(clumpM-.5));
+    richGrass=mix(richGrass,vec3(.17,.14,.095)*(.64+.68*clumpF),.40*loamy);
+    float ripArg=vH*3.8+dot(vLP,vec2(.10,.07))+1.6*clumpM;
+    float ripVis=1.-smoothstep(.18,.62,fwidth(ripArg));
+    float sandRip=sin(6.2831853*ripArg)*ripVis*smoothstep(.16,.72,vH);
+    float sandGrain=(tuftF-.5)*fineVis;
+    float wrackH=mix(.56,1.05,slopeScale)+.24*(clumpM-.5)+.10*(clumpF-.5);
+    float wrackW=mix(.10,.26,slopeScale);
+    float driftLine=exp(-pow((vH-wrackH)/wrackW,2.))*smoothstep(.34,.74,clumpM+.32*(clumpF-.48));
+    vec3 coralSand=mix(vec3(.30,.28,.25),vec3(.57,.52,.40),uWarm)*(.78+.26*clumpM+.16*(clumpF-.5)+.065*sandRip+.075*sandGrain);
+    coralSand=mix(coralSand,coralSand*vec3(.62,.56,.44),.54*driftLine);
+    float berm=smoothstep(.02,.48,veg)*(1.-smoothstep(.48,.96,veg));
+    float pioneerTuft=smoothstep(.34,.72,clumpF+.36*(tuftF-.45));
+    vec3 pionSand=mix(richGrass,mix(coralSand*.86,vec3(.13,.135,.060),pioneerTuft),.48*berm);
+    alb=mix(mix(rock,pionSand,veg),coralSand,beach);
+    vec2 shoreDir=length(N.xz)>.005?normalize(N.xz):vec2(1.,0.);
+    vec3 turfN=vec3(gSlope.x,0.,-gSlope.y)*(.72*veg*(1.-beach));
+    vec3 sandN=vec3(shoreDir.x,0.,shoreDir.y)*(.11*sandRip*beach)+vec3(gSlope.x,0.,-gSlope.y)*(.09*fineVis*beach);
+    N=normalize(N+turfN+sandN);
+  }
   if(uPineCoast>.5){
     // Narrow strike ridges of pale granite emerge between soil pockets.
     float strike=.18*vLP.x+.35*vLP.y+.14*vH+2.6*n3;
@@ -10080,8 +10180,17 @@ void main(){
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
   }
   float tide=wetLedge(vLP,vH,N.y,n1)*(uWorldCoast>1.5?.32:1.);
+  float swashReach=mix(.18,.68,slopeScale)+uBreakerReach*mix(.14,.46,slopeScale);
+  float swashCurve=(.095*(clumpM-.5)+.042*(n1-.5)+.028*sin(uTime*.72+dot(vLP,vec2(.065,.048))+3.1*n3))*mix(.55,1.35,slopeScale);
+  float swashW=mix(.045,.26,slopeScale);
+  float swashBand=smoothstep(swashReach+swashCurve+swashW,max(.01,swashReach+swashCurve-swashW*1.4),vH);
+  float swashMask=beach*(1.-veg)*(1.-step(1.5,uWorldCoast))*(1.-step(.5,uSilt))*(1.-step(.5,uLimestone));
+  float swash=swashBand*swashMask;
+  float wetMirror=smoothstep(swashReach*.82+swashCurve+swashW*.8,.01,vH)*swashMask;
+  if(swash>.005) N=normalize(mix(N,normalize(vN),.84*swash));
   float wrack=tide*smoothstep(.30,.70,n3+.18*n2)*smoothstep(.15,.67,slope);
-  alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
+  alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide*(1.-.55*swashMask));
+  alb*=mix(vec3(1.),vec3(.44,.45,.43),swash);
   alb*=1.-uWet*.15;
   float ndl=max(dot(N,uSunDir),0.);
   vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
@@ -10097,6 +10206,12 @@ void main(){
   if(uFlash>.001) lit+=uFlash*flashIrradiance(N,boltDirection(uBolt.x));
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
+  if(wetMirror>.005){
+    vec3 swR=reflect(-V,N);
+    float swFr=.038+.62*pow(1.-max(dot(N,V),0.),3.4);
+    col+=skyRadianceAt(skyProbeUV(swR),mix(2.4,1.0,wetMirror))*swFr*wetMirror*smoothstep(-.06,.24,swR.y)*1.08;
+    col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),112.)*.34*wetMirror*max(0.,uSunDir.y);
+  }
   col+=sunlight*pow(max(dot(reflect(-uSunDir,N),V),0.),mix(20.,46.,tide))*(.04+.13*tide)*(1.-veg);
   // aerial perspective
   vec3 hd=normalize(vec3(-V.x,.015+max(-V.y,0.)*.5,-V.z));
@@ -22063,7 +22178,7 @@ function loadCoastMaterials(){
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
     if(aniso)gl.texParameterf(gl.TEXTURE_2D_ARRAY,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      Math.min(16,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
     surface.ready=true;
