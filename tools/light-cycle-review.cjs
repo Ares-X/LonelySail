@@ -1,6 +1,7 @@
 /* Run with an installed Playwright and Chrome. Default: check the playable controls.
-   --capture also builds output/全天候光影 from the current commit and the Git baseline.
-   --baseline=/some/path writes only the dated baseline photographs to that directory. */
+   --capture builds a local gallery against the previous revision of the game.
+   --baseline-ref=REV selects another Git revision for comparison.
+   --baseline=/some/path writes only that baseline's photographs. */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -14,7 +15,6 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const root = path.join(__dirname,'..');
 const output = path.join(root,'output','全天候光影');
-const baseline = '368d91ee618222f1db2c73d885c0333a896b56a1';
 const viewport = {width:1280,height:720};
 const sourceFile = 'lone_sail_v2.html';
 const camera = {eye:[-14,4.9,3],target:[2,2.6,3],fov:46};
@@ -277,21 +277,29 @@ async function main() {
   try{
     browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
       args:process.platform==='darwin'?['--use-angle=metal']:[]});
+    const gamePath=path.join(root,sourceFile),url=pathToFileURL(gamePath).href;
+    if(!capture&&!baselineOnly){
+      const checks=await checkPlayback(browser,url);
+      console.log('天气选项',checks.presets.length,'昼夜跨日',checks.continuity.wraps,'RGBA8',checks.mobile.linked);
+      return;
+    }
+    const explicit=process.argv.find(v=>v.startsWith('--baseline-ref='));
+    const baseline=explicit
+      ? git('rev-parse','--verify','--end-of-options',explicit.slice('--baseline-ref='.length)+'^{commit}').toString().trim()
+      : git('log','-1','--skip=1','--format=%H','--',sourceFile).toString().trim();
+    assert.ok(baseline,'当前历史没有更早的游戏版本，可用 --baseline-ref=REV 指定已知版本');
     const archived=git('show',baseline+':'+sourceFile);
     const oldFile=path.join(tmp,sourceFile);await fs.writeFile(oldFile,archived);
     const oldURL=pathToFileURL(oldFile).href;
     if(baselineOnly){
-      const dest=path.resolve(baselineOnly.slice(11));const frames=await photographs(browser,oldURL,dest);
+      const dest=path.resolve(baselineOnly.slice('--baseline='.length));const frames=await photographs(browser,oldURL,dest);
       await fs.writeFile(path.join(dest,'baseline.json'),JSON.stringify({baseline,sourceSha256:digest(archived),frames}));
       console.log('基线',baseline,frames.length,'幅',dest);return;
     }
     const current=git('rev-parse','HEAD').toString().trim();
-    const gamePath=path.join(root,sourceFile),source=await fs.readFile(gamePath);
-    const url=pathToFileURL(gamePath).href;
-    const checks=await checkPlayback(browser,url);
-    console.log('天气选项',checks.presets.length,'昼夜跨日',checks.continuity.wraps,'RGBA8',checks.mobile.linked);
-    if(!capture)return;
+    const source=await fs.readFile(gamePath);
     assert.ok(source.equals(git('show',current+':'+sourceFile)),'正式取样需使用已提交游戏源码');
+    const checks=await checkPlayback(browser,url);
     const previous=path.join(tmp,'previous'),newDir=path.join(tmp,'new');
     await photographs(browser,oldURL,previous);
     const frames=await photographs(browser,url,newDir);
@@ -345,7 +353,7 @@ function reviewPage() {
 <title>全天候光影 · 孤帆</title><style>
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#102027;color:#f4eddd;font:16px/1.6 system-ui,sans-serif}main{max-width:1420px;margin:auto;padding:clamp(20px,4vw,60px)}h1,h2{font-family:"Songti SC",serif;font-weight:550}h1{font-size:clamp(34px,5vw,58px);margin:.1em 0}h2{margin:1.7em 0 .4em}p{max-width:55em;color:#c3cfcb}a{color:#edd9aa;text-underline-offset:.25em}nav{display:flex;gap:1.2em;flex-wrap:wrap}video{display:block;width:100%;max-width:1040px;height:auto;background:#0a1219}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}figure{margin:0}figure img{display:block;width:100%;height:auto}figure a{text-decoration:none;color:inherit;cursor:zoom-in}figcaption{margin-top:.35em}a:focus-visible{outline:2px solid #f2d49a;outline-offset:3px}@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
 </style></head><body><main><h1>全天候光影</h1><p>白鹭系泊在出发港，镜头始终朝西。可对比帆布上的明暗、市集灯火、岛影和水面反射。点图打开原尺寸。</p>
-<nav><a href="全天候光影总览.jpg">十二幅实机总览</a><a href="同机位光影前后对照.jpg">五组前后对照</a><a href="无浮点夜航与日轮.png">无浮点夜航与日轮</a><a href="验收说明.md">验收说明</a><a href="取样记录.json">原始记录</a><a href="../../lone_sail_v2.html">从港口启航 ↗</a></nav>
+<nav><a href="全天候光影总览.jpg">十二幅实机总览</a><a href="同机位光影前后对照.jpg">五组前后对照</a><a href="验收说明.md">验收说明</a><a href="取样记录.json">原始记录</a><a href="../../lone_sail_v2.html">从港口启航 ↗</a></nav>
 <h2>晴朗港口的一天</h2><video controls playsinline preload="metadata" width="1280" height="720" poster="原图/dawn.jpg" src="出发港-昼夜实机延时.mp4"></video><p>18 秒走过 24 个游戏小时。每一帧均为当前船钟的实机渲染，左上角显示船钟。</p>
 <h2>晴朗 · 六个船钟</h2><p>镜头朝西。黎明时，左侧低空的白色圆盘是落月。傍晚同一方向可见落日。</p><div class="grid">${clock.map(card).join('')}</div>
 <h2>17:15 · 六种天气状态</h2><p>雷暴取自实际闪光。雨歇取自暴雨转晴后 18 秒，水面和船体仍保留前一阵雨的痕迹。</p><div class="grid">${weather.map(card).join('')}</div></main></body></html>`;
@@ -367,10 +375,11 @@ async function publishImages(browser,previous,newDir,report) {
     compare.push(await asItem(newDir,item,item.name+' · '+hourText(item.hour)+'　本轮'));
   }
   await sheet(browser,overview,path.join(newDir,'全天候光影总览.jpg'),false);
-  await sheet(browser,[{title:baseline.slice(0,8)+'　→　'+report.gameCommit.slice(0,8),items:compare}],path.join(newDir,'同机位光影前后对照.jpg'),true);
+  await sheet(browser,[{title:report.baseline.slice(0,8)+'　→　'+report.gameCommit.slice(0,8),items:compare}],path.join(newDir,'同机位光影前后对照.jpg'),true);
   await fs.writeFile(path.join(newDir,'index.html'),reviewPage());
   await fs.writeFile(path.join(newDir,'验收说明.md'),notes(report));
   await fs.writeFile(path.join(newDir,'取样记录.json'),JSON.stringify(report,null,2)+'\n');
+  await fs.mkdir(path.dirname(output),{recursive:true});
   const prepared=await fs.mkdtemp(path.join(path.dirname(output),'.light-cycle-'));
   try{
     await fs.mkdir(path.join(prepared,'原图'));
@@ -490,7 +499,7 @@ function notes(report) {
   }).join('\n');
   return `# 出发港 · 全天候光影验收
 
-游戏源码为 \`${report.gameCommit}\`，HTML SHA-256 为 \`${report.gameSha256}\`。前后对照从基线 \`${baseline}\` 的游戏源码重新渲染。[十二幅实机与播放器](./index.html) · [同机位前后对照](./同机位光影前后对照.jpg) · [原始记录](./取样记录.json)
+游戏源码为 \`${report.gameCommit}\`，HTML SHA-256 为 \`${report.gameSha256}\`。前后对照从基线 \`${report.baseline}\` 的游戏源码重新渲染。[十二幅实机与播放器](./index.html) · [同机位前后对照](./同机位光影前后对照.jpg) · [原始记录](./取样记录.json)
 
 ## 画面如何比较
 

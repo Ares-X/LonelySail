@@ -47,12 +47,13 @@
 - **三种钓法**：**浮漂**（调 0.5–6 米钓棚，等漂尖持续被拖下再扬竿）、**路亚**（米诺/亮片/波爬/羽毛钩/铁板，**← / →** 调轮速，**J** 或上划抽竿，吃重再刺）、**沉底**（未挂饵时按 **P** 探底读水深与底质，换 15/45/90 克铅守底，看红白竿梢）。
 - **遛鱼与图鉴**：鱼冲时松手让线并调泄力，回头时 **↑ / ↓** 抬竿落竿收余线，往礁缝钻就用 **A / D** 横向带出；近舷侧翻稳住后按 **N** 抄网或水中稳鱼量尺。首次钓获会解锁鱼谱彩色标本与记录。
 
-## 实机图册与素材许可
+## 素材许可
 
-- 实机图册：[逐景实航](./output/逐景实航/index.html) · [八海航行](./output/奇幻海域/index.html) · [远海到近岸](./output/远海到近岸/index.html) · [全天候光影](./output/全天候光影/index.html) · [风浪与云雨](./output/风浪与云雨/index.html) · [概念与实机对照](./output/实机对照-第一批/index.html)
 - 岸岩与地被贴图使用 Poly Haven 的 CC0 摄影材质（[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05)、[Cliff Side](https://polyhaven.com/a/cliff_side)、[Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02)，[许可说明](https://polyhaven.com/license)），已直接嵌入 HTML 以便离线使用。
 
 ## 本地检查与复现
+
+实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
 需本机已安装 Node.js、Playwright 和 Chrome（可用 `PLAYWRIGHT_PATH` 指定 Playwright 路径）：
 
