@@ -2314,10 +2314,61 @@ vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
 /* ---------- ocean ---------- */
 // Two faces on a monohull, or the outer and inner faces of each canoe.
 const bowHead = new Float32Array(4);
+const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
 const OCEAN_UNI = `
 uniform vec4 uW[${NW + ND}]; // dir.x, dir.z, k, A
 uniform vec4 uW2[${NW + ND}]; // horizontal steepness, bound harmonic, phase, wavelength
 uniform float uSetBound;
+uniform vec3 uPassageWater; // floating-origin XZ, activity
+uniform vec3 uPassageHull; // travel direction and attached shoulder height
+uniform vec4 uPassageFront[${PASSAGE_FRONTS}]; // emission XZ, radius, amplitude
+uniform vec2 uPassageAxis[${PASSAGE_FRONTS}];
+// Pressure lip followed by a longer drawdown. Its height and derivative
+// vanish continuously at both edges of a packet.
+vec2 passageProfile(float a){
+  float b=(a+1.35)*.64,lip=max(0.,1.-a*a),lee=max(0.,1.-b*b);
+  return vec2(lip*lip*lip-.59*lee*lee*lee,6.*(.59*.64*b*lee*lee-a*lip*lip));
+}
+// A heave of the submerged flank sheds a widening shoulder and a following
+// drawdown. Return elevation, world-space gradient and lip steepness.
+vec4 passageSwell(vec2 p,float age){
+  vec4 result=vec4(0.);
+  if(uPassageWater.z<=0. || any(greaterThan(abs(p-uPassageWater.xy),vec2(2100.))))return result;
+  vec2 fromBody=p-uPassageWater.xy, lateral=vec2(uPassageHull.y,-uPassageHull.x);
+  float run=156.-dot(fromBody,uPassageHull.xy), across=dot(fromBody,lateral);
+  if(run> -18. && run<355. && abs(across)<245.){
+    // The submerged brow piles water against its flanks. The two shoulders
+    // widen along the body, lose height and peel into the detached rolls.
+    float span=65.+run*(.48-.00033*run), width=15.+.042*run;
+    float a=(abs(across)-span)/width;
+    float rise=clamp((run+18.)/70.,0.,1.),tail=clamp((run-152.)/203.,0.,1.);
+    float lead=rise*rise*(3.-2.*rise),follow=1.-tail*tail*(3.-2.*tail);
+    float amplitude=uPassageHull.z*lead*follow;
+    vec2 profile=passageProfile(a);
+    float slope=amplitude*profile.y/width;
+    float edgeSlope=.48-.00066*run+.042*a;
+    float along=uPassageHull.z*(6.*rise*(1.-rise)*follow/70.-lead*6.*tail*(1.-tail)/203.);
+    result.x=amplitude*profile.x;
+    result.yz=sign(across)*lateral*slope+uPassageHull.xy*(slope*edgeSlope-profile.x*along);
+    result.w=amplitude*max(profile.x,0.)/width;
+  }
+  for(int i=0;i<${PASSAGE_FRONTS};i++){
+    vec4 front=uPassageFront[i]; vec2 d=p-front.xy;
+    float radius=front.z-${PASSAGE_WAVE_SPEED}*age;
+    float width=24.+.014*radius, dist=sqrt(dot(d,d)+16.);
+    float a=(dist-radius)/width;
+    if(radius<=0. || a>1. || a< -3.)continue;
+    vec2 profile=passageProfile(a);
+    vec2 radial=d/dist, axis=uPassageAxis[i];
+    float facing=dot(radial,axis), spread=.5+.5*facing;
+    float amplitude=front.w*(.20+.80*spread*spread);
+    float slope=amplitude*profile.y/width;
+    result.x+=amplitude*profile.x;
+    result.yz+=slope*radial+front.w*profile.x*.80*spread*(axis-facing*radial)/dist;
+    result.w=max(result.w,amplitude*max(profile.x,0.)/width);
+  }
+  return result;
+}
 bool inWindSet(int i){return i>=${SWELL_BANDS} && i<${WIND_SET_END};}
 // Sum-frequency bound waves rise where neighbouring crests meet, then dissolve
 // as they disperse. sc holds the group's sine and cosine displacements in metres.
@@ -2338,7 +2389,7 @@ vec3 nearWavePoint(vec2 q,float age){
     if(inWindSet(i))packet+=a*vec2(s,c);
     xz+=b.x*a*c*w.xy; y+=a*waveProfile(s,c,b.y*smoothstep(2.,4.,b.w)).x;
   }
-  return vec3(xz.x,y+boundSet(packet),xz.y);
+  return vec3(xz.x,y+boundSet(packet)+passageSwell(xz,age).x,xz.y);
 }
 `;
 // Each pressure wave starts at the intersection of the incident water and its
@@ -2418,7 +2469,7 @@ const VS_OCEAN = PREC + OCEAN_UNI + BOW_WAVE + `
 float curveDrop(vec2 rel){ return dot(rel,rel)*7.848e-8; }
 layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec2 uCenter;
-out vec3 vWorld; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
+out vec3 vWorld,vPassageFace; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
 uniform vec4 uGustWater; // periodic origin in metres, storm fraction, visible ripple response
 layout(std140) uniform WindPatches { highp uvec4 uPatchGrid[1024]; };
 vec2 windCell(ivec2 cell){
@@ -2450,7 +2501,9 @@ void main(){
     }
     P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c; P.y+=A*waveProfile(s,c,bound).x;
   }
-  P.y+=boundSet(packet);
+  vec4 passage=passageSwell(P.xz,0.);
+  vPassageFace=passage.yzw;
+  P.y+=boundSet(packet)+passage.x;
   vec2 partials=uSetBound*(1.64*vec2(packet.x,-packet.y)-1.36*packet.yx);
   vSetSlope=partials.x*gradSin+partials.y*gradCos;
   vH=P.y; vXZ=xz;
@@ -2793,7 +2846,7 @@ vec2 eelWave(float z,float time,float vigor){
 }
 `;
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
-in vec3 vWorld; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
+in vec3 vWorld,vPassageFace; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
 float basinWeight(vec2 xz,vec4 area,vec4 shape){
@@ -3043,6 +3096,8 @@ void main(){
   N.xz-=vSetSlope;
   vec3 analytic=vec3(N.x*jzz-N.z*jxz,J,N.z*jxx-N.x*jxz);
   N=mix(N,analytic,uGaleSea.x);
+  N.xz-=N.y*vPassageFace.xy;
+  oceanSwell.xz-=oceanSwell.y*vPassageFace.xy;
   N.xz+=wakeSlope;
   vec3 swellNormal=normalize(N);
   float movingSea=max(uDaySea.x*uDaySea.y,uGaleSea.x)*(1.-smoothstep(.36,.88,glass))*(1.-.83*evening);
@@ -3307,6 +3362,15 @@ void main(){
                   *smoothstep(.46,.79,fringe)*(.46+.54*seedFoam.b);
     spiller=uGaleSea.x*clamp(max(1.35*fresh,spent*.93)+wet*.48+windTear*.41,0.,1.);
     foam=max(foam,spiller);
+  }
+  if(vPassageFace.z>.026){
+    // Wind ripples tear the crest on its way out. Foam gathers in patches
+    // along the pressure front and dies away across the following trough.
+    float lips=smoothstep(.026,.15,vPassageFace.z);
+    float bubbles=smoothstep(.38,.70,ft+.21*(wavelet.a-.5)+.14*(folded.b-.5));
+    float breaking=lips*bubbles*(.28+.68*smoothstep(-.08,.23,1.-J));
+    foam=max(foam,breaking);
+    freshBubbles=max(freshBubbles,breaking*.76);
   }
   foam=clamp(foam+streak+wakeFoam+max(shore*(.16+.84*lace),rockFoam),0.,1.);
   foam*=exp(-dist*.0006);
@@ -4130,11 +4194,16 @@ vec3 sleeperSpindrift(vec3 ro,vec3 rd,float start,float end,vec2 wind,float time
 }
 
 uniform vec3 uOverhead;
+uniform vec4 uReefAir; // offset in reef units, then cos and sin of body yaw relative to the reef
+vec2 reefAxes(vec2 v){
+  return vec2(uReefAir.z*v.x+uReefAir.w*v.y,uReefAir.z*v.y-uReefAir.w*v.x);
+}
 float saltMist(vec3 p) {
-  // Salty turbulent layers: long in the wind, thin across the rising shear.
+  // Salt fog travels over the stationary reef while the body passes through.
+  p.xz=reefAxes(p.xz)+uReefAir.xy;
   float shear=p.y-.32*p.x+.08*p.z-.052*sin(2.7*p.x+3.2*p.z);
   vec3 q=vec3(p.x*3.43+p.z*.61, shear*7.7, p.z*3.74);
-  q.xz-=uDrift*uT*.056; q.y-=uT*.027+.71*sin(p.z*2.57+.8*p.x);
+  q.xz-=reefAxes(uDrift)*uT*.056; q.y-=uT*.027+.71*sin(p.z*2.57+.8*p.x);
   float roll=veilNoise(q*.52+vec3(4.6,-.81,2.49));
   q+=vec3(.94,1.69,-.71)*roll;
   float core=veilNoise(q);
@@ -4423,9 +4492,13 @@ void main(){
   gl_FragDepth=clamp(.5+.5*clip.z/clip.w,0.,1.);
 }
 `;
+// The cheek looks ahead and out over the near side. CPU eye tracking and
+// inverse skinning use the same joint, resting eye and unit sight axis.
+const sleeperNeck=[-.075,.63,-.04], sleeperEye=[-.418,.651,.417], sleeperSight=[-.60,.80];
 const FS_RLYEH = PREC + VEIL_SPACE + `
 uniform vec2 uMantlePulse;
-uniform vec4 uBodyGesture; // neck pitch and yaw, then wrist lift and web opening
+uniform vec4 uHeadJoint; // sin and (1 - cos) for pitch and yaw
+uniform vec2 uWingFold;
 uniform vec4 uArmStroke;   // proximal and distal contractions of the two leading arms
 vec3 sleeperPose(vec3 p){
   // Inverse skinning keeps the silhouette, incised surface and reflection on
@@ -4433,20 +4506,26 @@ vec3 sleeperPose(vec3 p){
   float wing=smoothstep(.10,.38,p.x)*(1.-smoothstep(-.22,-.08,p.z));
   float wrist=smoothstep(.72,1.06,p.y+.12*(p.x-.39));
   float web=smoothstep(.24,1.16,p.x);
-  p.y-=wing*(.115*uBodyGesture.z*wrist+.080*uBodyGesture.w*web);
-  p.x+=wing*(.116*uBodyGesture.z*wrist-.074*uBodyGesture.w*web);
-  p.z-=wing*.129*uBodyGesture.w*(.35*wrist+.65*web);
+  p.y-=wing*(.115*uWingFold.x*wrist+.080*uWingFold.y*web);
+  p.x+=wing*(.116*uWingFold.x*wrist-.074*uWingFold.y*web);
+  p.z-=wing*.129*uWingFold.y*(.35*wrist+.65*web);
   float pinion=smoothstep(.16,.46,p.x)*(1.-smoothstep(-.24,-.13,p.z));
   p.x-=max(0.,p.x-.24)*.22*pinion;
   p.y-=max(0.,p.y-.52)*.08*pinion;
 
   // The cranium turns around the collar. The cheek and the attached roots
   // follow together, and the weight falls away towards the grounded chest.
-  float head=(1.-smoothstep(-.20,.19,p.x))*smoothstep(.07,.57,p.y+.32*max(-p.x-.21,0.));
-  vec3 neck=p-vec3(-.075,.63,-.04);
-  p.x+=head*(uBodyGesture.x*neck.y-uBodyGesture.y*neck.z);
-  p.y-=head*(uBodyGesture.x*neck.x+.025*uMantlePulse.x);
-  p.z+=head*uBodyGesture.y*neck.x;
+  const vec3 pivot=vec3(${sleeperNeck.join(',')});
+  const vec2 sight=vec2(${sleeperSight.join(',')});
+  vec3 neck=p-pivot;
+  vec3 rest=neck;
+  rest.xz+=vec2(-uHeadJoint.z*neck.z,uHeadJoint.z*neck.x)-uHeadJoint.w*neck.xz;
+  float forward=dot(rest.xz,sight);
+  rest.xz+=sight*(uHeadJoint.x*rest.y-uHeadJoint.y*forward);
+  rest.y-=uHeadJoint.x*forward+uHeadJoint.y*rest.y+.025*uMantlePulse.x;
+  float head=(1.-smoothstep(-.20,.18,pivot.x+rest.x))
+    *smoothstep(.07,.52,p.y+.32*max(-p.x-.21,0.)) * smoothstep(-.33,-.08,p.z);
+  p+=head*(rest-neck);
   // The buccal mantle fills first, then the tissue over the near scapula
   // gives. The unsupported tips trail the throat by part of a breath.
   float throat=1.-smoothstep(.12,1.,length((p-vec3(-.36,.54,.22))/vec3(.29,.31,.36)));
@@ -4620,7 +4699,7 @@ vec3 slSkullAxes(vec3 p) {
     dot(q,vec3(.177,.114,.977)));
 }
 vec3 slOrbit(vec3 p) {
-  vec3 o=p-vec3(-.418,.651,.417);
+  vec3 o=p-vec3(${sleeperEye.join(',')});
   return vec3(.947*o.x+.322*o.y,-.322*o.x+.947*o.y,o.z+.23*o.x-.10*o.y);
 }
 float slWingZ(vec2 p) {
@@ -6927,7 +7006,7 @@ void main(){
     orbital+=q.x*w.w*omega*s*dot(w.xy,uWind);
   }
   float J=jxx*jzz-jxz*jxz;
-  elevation+=boundSet(packet);
+  elevation+=boundSet(packet)+passageSwell(source+offset,t).x;
   float crest=1.-J+.075*clamp(elevation/max(.4,.5*uSeaHeight),-.65,1.);
   float stripping=smoothstep(.075,.79,uStrength);
   float breaking=smoothstep(mix(.255,.060,stripping),mix(.405,.203,stripping),crest);
@@ -7652,6 +7731,7 @@ void main(){
 const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
 uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
 uniform sampler2D uRetina;
+uniform float uWatch; // mutual gaze, after visibility and hold time
 uniform vec4 uGaze; // pressure, slow contraction, optical motion, afterimage
 uniform vec2 uFixation;
 uniform vec4 uRetinalField; // centre and radii of the last sustained sighting, in display UV
@@ -7711,6 +7791,10 @@ void main(){
     // Cold peripheral vision closes first. Leave the dim folds at fixation legible.
     c=mix(c,vec3(luma),uGaze.x*(.25+.53*rim));
     c*=1.-uGaze.x*vec3(.095,.027,.042)-strain*(.32+.18*uGaze.y);
+    // Once it meets the eye, the light drains out of the surroundings.
+    // This optical response stays gentle even with reduced motion enabled.
+    float tunnel=smoothstep(.075,.63,length((vUv-uFixation)*vec2(1.14,.92)));
+    c*=1.-uWatch*tunnel*(.15+.085*uGaze.y);
     if(uGaze.w>.001){
       vec2 p=(vUv-uRetinalField.xy)/uRetinalField.zw;
       float field=1.-smoothstep(.38,1.,dot(p,p));
@@ -8072,6 +8156,10 @@ const Waves = {
   originX: 0, originZ: 0, windAng: 0, Hs: 0, windSeaHeight: 0, steepness: 0, settled: false,
   weights: new Float64Array(NW),
   surge: null,
+  passageWater:new Float32Array(3), passageHull:new Float32Array(3),
+  passageFront:new Float32Array(PASSAGE_FRONTS*4),
+  passageAxis:new Float32Array(PASSAGE_FRONTS*2),
+  passageHistory:Array.from({length:PASSAGE_FRONTS},()=>({id:NaN,x:0,z:0,vx:0,vz:0})),
   init(seed) {
     const r = mulberry32(seed);
     // Neighbouring wavelengths and bearings build and release sets as each
@@ -8179,7 +8267,66 @@ const Waves = {
     this.dir[SURGE_WAVE] = [dx, dz];
     this.surge = {start: S.simT, anchor: dx*x + dz*z, peak: 1.3 + 2.7*Math.exp(-Math.max(shore.d, 0)/600)};
   },
+  updatePassage(t) {
+    const source=SleeperPassage, water=this.passageWater;
+    water[2]=source.strength>.001 ? source.strength : 0;
+    if(!water[2])return;
+    water[0]=Globe.dx(source.x-this.originX); water[1]=source.z-this.originZ;
+    const speed=Math.hypot(source.vx,source.vz);
+    this.passageHull[0]=source.vx/Math.max(.001,speed);
+    this.passageHull[1]=source.vz/Math.max(.001,speed);
+    this.passageHull[2]=5.2*water[2]*smooth(.25,4.5,speed);
+    // Keep the launch position of each roll. A change in course must not
+    // swivel fronts that have already been travelling for half a minute.
+    const period=14;
+    const launchAt=id=>period*id+1.15*(1+Math.sin(id*2.38+.8));
+    let latest=Math.floor(t/period);
+    if(launchAt(latest)>t)latest--;
+    for(let i=0;i<PASSAGE_FRONTS;i++){
+      const id=latest-i, launch=launchAt(id), age=t-launch;
+      const slot=((id%PASSAGE_FRONTS)+PASSAGE_FRONTS)%PASSAGE_FRONTS;
+      const origin=this.passageHistory[slot];
+      if(origin.id!==id){
+        source.track(launch,origin);origin.id=id;
+        const speed=Math.hypot(origin.vx,origin.vz), side=id%2===0?1:-1;
+        const dx=origin.vx/Math.max(.001,speed), dz=origin.vz/Math.max(.001,speed);
+        origin.x+=dx*44+side*dz*54; origin.z+=dz*44-side*dx*54;
+        origin.axisX=.28*dx+side*.96*dz; origin.axisZ=.28*dz-side*.96*dx;
+        origin.amplitude=(4.2+Math.min(speed,8)*.47)*smooth(.2,2.8,speed);
+      }
+      const k=i*4, radius=age*PASSAGE_WAVE_SPEED;
+      this.passageFront[k]=Globe.dx(origin.x-this.originX);
+      this.passageFront[k+1]=origin.z-this.originZ;
+      this.passageFront[k+2]=radius;
+      this.passageFront[k+3]=origin.amplitude*water[2]*smooth(0,3.7,age)*(1-smooth(69,80,age))/Math.sqrt(1+radius/180);
+      this.passageAxis[2*i]=origin.axisX; this.passageAxis[2*i+1]=origin.axisZ;
+    }
+  },
+  passageProfile(a) {
+    const b=(a+1.35)*.64, lip=Math.max(0,1-a*a), lee=Math.max(0,1-b*b);
+    return lip*lip*lip-.59*lee*lee*lee;
+  },
+  passageHeight(x,z) {
+    const water=this.passageWater;
+    if(!water[2] || Math.abs(x-water[0])>2100 || Math.abs(z-water[1])>2100)return 0;
+    let y=0;
+    const hx=x-water[0],hz=z-water[1], hull=this.passageHull;
+    const run=156-hx*hull[0]-hz*hull[1], across=Math.abs(hx*hull[1]-hz*hull[0]);
+    if(run> -18 && run<355 && across<245){
+      const span=65+run*(.48-.00033*run),a=(across-span)/(15+.042*run);
+      y=hull[2]*smooth(-18,52,run)*(1-smooth(152,355,run))*this.passageProfile(a);
+    }
+    for(let i=0;i<PASSAGE_FRONTS;i++){
+      const k=4*i, f=this.passageFront, dx=x-f[k], dz=z-f[k+1], radius=f[k+2];
+      const dist=Math.sqrt(dx*dx+dz*dz+16), a=(dist-radius)/(24+.014*radius);
+      if(radius<=0 || a>1 || a< -3)continue;
+      const spread=.5+.5*(dx*this.passageAxis[2*i]+dz*this.passageAxis[2*i+1])/dist;
+      y+=f[k+3]*(.20+.80*spread*spread)*this.passageProfile(a);
+    }
+    return y;
+  },
   update(t) {
+    this.updatePassage(t);
     const age = this.surge ? t - this.surge.start : 0;
     if (this.surge && age >= 48) this.surge = null;
     this.A[SURGE_WAVE] = this.surge ? this.surge.peak * smooth(0, 7, age) * (1 - smooth(24, 48, age)) : 0;
@@ -8199,6 +8346,14 @@ const Waves = {
   bind(P) {
     gl.uniform4fv(P.u.uW, this.uW); gl.uniform4fv(P.u.uW2, this.uW2);
     gl.uniform1f(P.u.uSetBound, this.setBound);
+    if(P.u.uPassageWater){
+      gl.uniform3fv(P.u.uPassageWater,this.passageWater);
+      if(this.passageWater[2]){
+        gl.uniform3fv(P.u.uPassageHull,this.passageHull);
+        gl.uniform4fv(P.u.uPassageFront,this.passageFront);
+        gl.uniform2fv(P.u.uPassageAxis,this.passageAxis);
+      }
+    }
   },
   // height of the displaced surface at local (x,z)
   height(x, z, materialXZ) {
@@ -8225,7 +8380,7 @@ const Waves = {
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
-    return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos);
+    return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z);
   }
 };
 
@@ -12323,6 +12478,62 @@ const elderBanks = Islands.landmarks.filter(i=>i.kind==='dagon' || i.kind==='rly
     phase:sleeper?8:39, x:island.x+(sleeper?-155:110), z:island.z+(sleeper?-190:-162) };
 });
 const sleeperBank=elderBanks.find(site=>site.sleeper);
+// The bank remains the fixed chart and weather landmark. The animal follows
+// the submerged channel on its seaward side, including while hidden in fog.
+const SleeperPassage={
+  x:sleeperBank.x, z:sleeperBank.z, vx:0, vz:0, yaw:sleeperBank.yaw,
+  cos:sleeperBank.cos, sin:sleeperBank.sin, strength:0,
+  lookYaw:0, lookPitch:0, attention:0, eyeContact:0, eye:[0,0,0],
+  track(t,out){
+    const rate=.024, width=220, depth=80, a=(t-4)*rate, s=Math.sin(a), c=Math.cos(a), bank=sleeperBank;
+    const across=-width*s, offshore=depth*(c-1), lateral=-width*rate*c, along=-depth*rate*s;
+    out.x=bank.x+bank.cos*across+bank.sin*offshore;
+    out.z=bank.z-bank.sin*across+bank.cos*offshore;
+    out.vx=bank.cos*lateral+bank.sin*along; out.vz=bank.cos*along-bank.sin*lateral;
+    return out;
+  },
+  locateEye(breathLift){
+    const n=sleeperNeck, e=sleeperEye, f=sleeperSight, k=sleeperBank.scale;
+    const x=e[0]-n[0], y=e[1]-n[1]+breathLift, z=e[2]-n[2], forward=f[0]*x+f[1]*z;
+    const sp=Math.sin(this.lookPitch), cp=Math.cos(this.lookPitch);
+    const shift=(cp-1)*forward-sp*y;
+    const hx=x+f[0]*shift, hz=z+f[1]*shift;
+    const sy=Math.sin(this.lookYaw), cy=Math.cos(this.lookYaw);
+    const lx=n[0]+cy*hx+sy*hz, lz=n[2]-sy*hx+cy*hz;
+    this.eye[0]=this.x+k*(this.cos*lx+this.sin*lz);
+    this.eye[1]=k*(n[1]+sp*forward+cp*y);
+    this.eye[2]=this.z+k*(this.cos*lz-this.sin*lx);
+  },
+  update(dt,w){
+    this.track(S.simT,this);
+    this.yaw=Math.atan2(this.vx,this.vz)+Math.PI/2;
+    this.cos=Math.cos(this.yaw); this.sin=Math.sin(this.yaw);
+    const bx=Weather.absX(), bz=Weather.absZ();
+    const range=Math.hypot(Globe.dx(bx-this.x),bz-this.z);
+    this.strength=elderWeather(w)*(1-smooth(2800,3800,range));
+    const age=S.simT+sleeperBank.phase, breath=age*.36-.8, turn=age*.25-2.9;
+    const lift=.025*(.8*Math.sin(breath)-.2*Math.sin(2*breath+.4));
+    this.locateEye(lift);
+    const dx=Globe.dx(bx-this.eye[0]), dz=bz-this.eye[2], horizontal=Math.hypot(dx,dz);
+    const sight=Math.atan2(sleeperSight[0],sleeperSight[1]);
+    const bearing=angWrap(Math.atan2(dx,dz)-this.yaw-sight);
+    const elevation=Math.atan2(Boat.y+2-this.eye[1],horizontal);
+    // A ship passing astern leaves its field of vision. Give a lost target
+    // several seconds to fade, and bound angular speed when the bearing wraps.
+    const notice=this.strength*(1-smooth(535,960,horizontal))*(1-smooth(1.05,1.80,Math.abs(bearing)));
+    this.attention+=(notice-this.attention)*-Math.expm1(-dt/(notice>this.attention?3.4:6.8));
+    const idleYaw=.205*Math.sin(turn)+.055*Math.sin(.57*turn-.81);
+    const idlePitch=.158*Math.sin(breath-.48)+.053*Math.sin(turn+.41);
+    const yaw=lerp(idleYaw,clamp(bearing,-.78,.78),this.attention);
+    const pitch=lerp(idlePitch,clamp(elevation,-.62,.23),this.attention);
+    const lag=-Math.expm1(-dt/1.75);
+    this.lookYaw+=clamp((yaw-this.lookYaw)*lag,-.145*dt,.145*dt);
+    this.lookPitch+=clamp((pitch-this.lookPitch)*lag,-.10*dt,.10*dt);
+    this.locateEye(lift);
+    const miss=Math.hypot(angWrap(bearing-this.lookYaw)*Math.cos(elevation),elevation-this.lookPitch);
+    this.eyeContact=this.attention*(1-smooth(.09,.46,miss));
+  }
+};
 const tabletSite=Islands.landmarks.find(i=>i.kind==='dagon-tablet');
 const devilReef=Islands.landmarks.find(i=>i.kind==='devil-reef');
 const pineIsland=Islands.landmarks.find(site=>site.kind==='pines');
@@ -22363,6 +22574,7 @@ function step(dt, presentDt=dt) {
   Weather.update(dt);
   const W = Weather.cur;
   Sky.update(W, Weather.hour);
+  SleeperPassage.update(dt,W);
   const windBearing = Weather.windBearing(W.storm);
   Waves.windAng += angWrap(windBearing - Waves.windAng) * -Math.expm1(-dt / 5);
 
@@ -22715,15 +22927,18 @@ function showDockModels() {
 function elderWeather(w) {
   return Math.max(smooth(.26,.50,w.fogA),smooth(.40,.86,w.rain),smooth(.46,.87,w.storm));
 }
-function elderRangeFade(scale,dist) {
-  return smooth(.90*scale,2.08*scale,dist)*(1-smooth(2700,4500,dist));
+function elderRangeFade(site,dist) {
+  // A nearby ship can meet the eye from outside the immersed body.
+  const scale=site.scale;
+  const near=site.sleeper?smooth(.48*scale,.98*scale,dist):smooth(.90*scale,2.08*scale,dist);
+  return near*(1-smooth(2700,4500,dist));
 }
 // Skin landmarks in the same local frame as the raymarched brow, shoulder and back.
 const sleeperFixations=[[-.49,.68,.27],[-.10,.64,.24],[-.35,.42,.29]];
 const dagonFixations=[[-.48,.61,.19],[.14,.48,.28],[.67,.49,.17]];
 const ElderGaze={
   reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'), level:0, time:0,
-  site:null, samples:[], visible:null, pressure:0, steady:0, dir:[0,0,1],
+  site:null, samples:[], visible:null, pressure:0, watch:0, steady:0, dir:[0,0,1],
   focus:[.5,.5], field:[.5,.5,.3,.25], lastField:[.5,.5,.3,.25],
   query:null, pending:null, testedAt:-Infinity, capturedAt:-Infinity, aspect:0,
   consider(site,presence,points,width,height){
@@ -22738,7 +22953,8 @@ const ElderGaze={
       const v=(m[1]*p[0]+m[5]*y+m[9]*p[2]+m[13])/cw;
       const notice=1-smooth(.52,1.,Math.max(Math.abs(u),Math.abs(v)));
       if(notice<=.01) continue;
-      samples.push(p); weight+=notice; sx+=notice*u; sy+=notice*v; depth+=notice*cw;
+      const focusWeight=notice*(site===sleeperBank && p===points[0] ? 1+2.5*SleeperPassage.eyeContact : 1);
+      samples.push(p); weight+=focusWeight; sx+=focusWeight*u; sy+=focusWeight*v; depth+=focusWeight*cw;
       best=Math.max(best,notice);
     }
     if(presence*best<=this.pressure) return;
@@ -22755,13 +22971,18 @@ const ElderGaze={
     if(underway && !TempleView.active && !document.hidden){
       for(const site of elderBanks){
         if(weather<.005) break;
-        const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, k=site.scale;
+        const body=site.sleeper?SleeperPassage:site;
+        const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, k=site.scale;
         const dist=Math.hypot(x-eye[0],z-eye[2]);
-        const presence=weather*elderRangeFade(k,dist)*(1-.75*smooth(760,2700,dist))
+        const presence=weather*elderRangeFade(site,dist)*(1-.75*smooth(760,2700,dist))
                        *(site.sleeper?1-.32*Sky.fogReach:.90);
         if(presence<.018 || presence<=this.pressure) continue;
         const probes=site.sleeper ? sleeperFixations : dagonFixations;
-        const points=probes.map(([a,b,c])=>[x+k*(site.cos*a+site.sin*c),k*b,z+k*(site.cos*c-site.sin*a)]);
+        const points=probes.map(([a,b,c])=>[x+k*(body.cos*a+body.sin*c),k*b,z+k*(body.cos*c-body.sin*a)]);
+        if(site.sleeper){
+          const e=body.eye;
+          points[0]=[Globe.dx(e[0]-Waves.originX),e[1],e[2]-Waves.originZ];
+        }
         this.consider(site,presence,points,k*(site.sleeper ? .83 : 1.18),k*.51);
       }
       const tx=Globe.dx(tabletSite.x-Waves.originX), tz=tabletSite.z-Waves.originZ;
@@ -22789,6 +23010,8 @@ const ElderGaze={
     if(this.site && document.querySelector('dialog[open]')) this.site=null;
     if(this.site!==prior) this.visible=null;
     const seen=this.site && this.visible===this.site;
+    const meeting=seen && this.site===sleeperBank ? SleeperPassage.eyeContact*this.pressure : 0;
+    this.watch+=(meeting-this.watch)*-Math.expm1(-dt/(meeting>this.watch?1.8:2.6));
     const target=seen?this.pressure:0;
     this.level+=(target-this.level)*-Math.expm1(-dt/(target>this.level?3.2:2.25));
     if(!target && this.level<.003) this.level=0;
@@ -22841,7 +23064,7 @@ const ElderGaze={
     const phase=this.time;
     const breath=moving ? .49+.30*Math.sin(phase*1.42+.67*Math.sin(phase*.48))+.16*Math.sin(phase*2.18+.8) : .45;
     setU(p,'uGaze',[this.level,breath,moving?1:0,echo]);
-    setU(p,'uFixation',this.focus); setU(p,'uRetinalField',this.lastField);
+    setU(p,'uWatch',this.watch); setU(p,'uFixation',this.focus); setU(p,'uRetinalField',this.lastField);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.texture || RT.sceneTex); gl.uniform1i(p.u.uRetina,3);
   }
 };
@@ -22849,12 +23072,13 @@ function drawVeils(vp, eye, mirrored, weather) {
   if (weather < .005) return;
   const w=Weather.cur;
   for (const site of elderBanks) {
-    const x=Globe.dx(site.x-Waves.originX), z=site.z-Waves.originZ, scale=site.scale;
+    const body=site.sleeper?SleeperPassage:site;
+    const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, scale=site.scale;
     const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
     // On entering the bank the outline dissolves before a hull could reach it.
-    const fade=elderRangeFade(scale,dist);
+    const fade=elderRangeFade(site,dist);
     if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) continue;
-    const co=site.cos, si=site.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
+    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
     gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
     setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
     setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
@@ -22863,19 +23087,22 @@ function drawVeils(vp, eye, mirrored, weather) {
     const age=S.simT+site.phase;
     setU(p,'uT',age);
     if(site.sleeper){
+      const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
+      setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
+                         body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
       // All passes sample simulation time. Evaluate these rhythms once per draw,
       // outside the ray marcher; neither camera motion nor the fog drives a limb.
       const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
       setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
                              .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
-      setU(p,'uBodyGesture',[.158*Math.sin(breath-.48)+.053*Math.sin(turn+.41),
-                             .205*Math.sin(turn)+.055*Math.sin(.57*turn-.81),
-                             .79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
-                             .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
+      setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
+                           Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
+      setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
+                          .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
       setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
                            Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
     }
-    setU(p,'uDrift',[Math.sin(Waves.windAng-site.yaw),Math.cos(Waves.windAng-site.yaw)]);
+    setU(p,'uDrift',[Math.sin(Waves.windAng-body.yaw),Math.cos(Waves.windAng-body.yaw)]);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(!site.sleeper);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.enable(gl.CULL_FACE); gl.cullFace(mirrored?gl.BACK:gl.FRONT);

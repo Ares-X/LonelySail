@@ -50,23 +50,38 @@ async function main() {
     await page.goto(url.href + '?test&encounter=rlyeh');
 
     async function advance(frames) {
+      let peakLift=0;
       for (let i=0; i<frames; i++) {
-        await page.evaluate(async () => {
+        const lift=await page.evaluate(async () => {
           GAME.warm(.2);
           GAME.render();
           // WebGL only makes an asynchronous visibility query available on a later event loop turn.
           gl.finish();
           await new Promise(requestAnimationFrame);
+          return Math.abs(Waves.passageHeight(Boat.x,Boat.z));
         });
+        peakLift=Math.max(peakLift,lift);
       }
-      return page.evaluate(() => ({level:ElderGaze.level, pressure:ElderGaze.pressure,
+      return page.evaluate(peakLift => ({peakLift, level:ElderGaze.level, pressure:ElderGaze.pressure,
         seen:ElderGaze.visible===sleeperBank, captured:Number.isFinite(ElderGaze.capturedAt),
         landmark:ElderGaze.visible?.kind || null, swimmers:ReefSwimmers.heads.length,
-        glError:gl.getError()}));
+        glError:gl.getError()}),peakLift);
     }
+    const readAnchor=()=>page.evaluate(()=>{
+      GAME.render();
+      const p=PR.sleeper, a=gl.getUniform(p.p,p.u.uAnchor);
+      return [Waves.originX+a[0],Waves.originZ+a[2]];
+    });
+    const startAnchor=await readAnchor();
     const exposed = await advance(50);
+    const endAnchor=await readAnchor();
+    const travel=Math.hypot(endAnchor[0]-startAnchor[0],endAnchor[1]-startAnchor[1]);
+    assert.ok(travel>30 && travel<70,'world-space travel in ten seconds: '+travel);
+    assert.ok(await page.evaluate(()=>ElderGaze.watch>.3),'meeting the eye raises pressure');
+
     assert.ok(exposed.seen && exposed.level>.8 && exposed.captured, JSON.stringify(exposed));
     assert.equal(exposed.glError, 0);
+    assert.ok(exposed.peakLift>.35,JSON.stringify(exposed));
     await page.emulateMedia({reducedMotion:'reduce'});
     const reduced = await advance(3);
     assert.ok(reduced.level>.8 && !reduced.captured);
@@ -106,13 +121,41 @@ async function main() {
     const crossing = await advance(30);
     assert.ok(crossing.landmark==='devil-reef' && crossing.level>.09, JSON.stringify(crossing));
     assert.equal(crossing.glError, 0);
+    assert.equal(crossing.peakLift,0);
     await page.evaluate(()=>{ Weather.hour=12; Weather.hourTgt=null; Weather.paused=true; });
     const daylight=await advance(60);
     assert.ok(daylight.swimmers===0 && daylight.landmark===null && daylight.level<.01, JSON.stringify(daylight));
     assert.equal(daylight.glError, 0);
+    await page.goto(url.href+'?test&encounter=rlyeh');
+    const approach=await page.evaluate(()=>{
+      const body=SleeperPassage;
+      // Keep the simulation instant and camera fixed. Only the ship changes side.
+      function fromSide(side){
+        const bearing=body.yaw+Math.atan2(sleeperSight[0],sleeperSight[1])+side*.52;
+        Boat.x=Globe.dx(body.eye[0]+460*Math.sin(bearing)-Waves.originX);
+        Boat.z=body.eye[2]+460*Math.cos(bearing)-Waves.originZ;
+        const initial=body.lookYaw;
+        body.update(.05,Weather.cur);
+        const firstStep=Math.abs(body.lookYaw-initial);
+        for(let i=1;i<320;i++)body.update(.05,Weather.cur);
+        return {yaw:body.lookYaw,contact:body.eyeContact,firstStep};
+      }
+      const left=fromSide(-1), right=fromSide(1);
+      // The channel must remain at sea even where the body doubles back.
+      let highestBed=-Infinity;
+      const sample={};
+      for(let t=0;t<264;t+=2){
+        body.track(t,sample);
+        highestBed=Math.max(highestBed,Islands.chartDepth(sample.x,sample.z));
+      }
+      return {left,right,highestBed};
+    });
+    assert.ok(approach.left.yaw<-.20 && approach.right.yaw>.20,JSON.stringify(approach));
+    assert.ok([approach.left,approach.right].every(s=>s.contact>.65 && s.firstStep<.01),JSON.stringify(approach));
+    assert.ok(approach.highestBed<0,JSON.stringify(approach));
     assert.deepEqual(errors, []);
     assert.equal((await page.locator('#err').textContent()).trim(), '');
-    console.log(JSON.stringify({exposed, reduced, hidden, relief, crossing, daylight}));
+    console.log(JSON.stringify({travel,approach,exposed,reduced,hidden,relief,crossing,daylight}));
   } finally {
     await browser.close();
   }
