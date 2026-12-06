@@ -3075,6 +3075,7 @@ void main(){
   // --- islands: shallows & shore surf ---
   float shallow=0., shore=0., blackSilt=0., rockFoam=0., rockBottom=0.;
   vec3 bottomTint=uShallow;
+  float focusedLight=0.;
   vec2 shoalingSlope=vec2(0.);
   for(int i=0;i<6;i++){
     if(float(i)>=uIslN) break;
@@ -3087,7 +3088,7 @@ void main(){
     if(uIslA[i].w<0.) blackSilt=max(blackSilt,exp(-max(dd,0.)/(23.+R*.36)));
     if(uSurveyLayer[i]>0){
       float shoal=exp(-max(dd,0.)/(18.+R*.07));
-      if(shoal>shallow){ shallow=shoal; bottomTint=uShallow; }
+      if(shoal>shallow){ shallow=shoal; bottomTint=uShallow; focusedLight=0.; }
       if(r>.5*${shoreEncoding.span}*R)continue;
       // Horizontal displacement moves water through a fixed rock survey.
       // Sample at the actual surface position, including inside the arch.
@@ -3147,6 +3148,16 @@ void main(){
       float light=dot(uShallow,vec3(.21,.72,.07));
       vec3 paleSand=mix(uShallow,vec3(1.52,1.28,.83)*light,.80);
       vec3 bottom=mix(uShallow*vec3(.40,.54,.57),paleSand,sand);
+      // Dark grit collects in patches on the bed. Sunlight through the moving
+      // surface briefly picks out their lighter sand edges in clear shallows.
+      vec2 grains=mat2(.76,.65,-.65,.76)*bed+bank*2.5;
+      float gravel=pnoise(grains*2.6,vec2(128.));
+      float detail=(1.-smoothstep(.06,.38,fp))*exp(-path*.19);
+      bottom*=1.-.42*detail*(1.-sand*.76)*smoothstep(.48,.78,gravel);
+      vec2 lightUV=(bed+.32*warp+N.xz*min(path,3.))*.15;
+      vec4 refracted=textureGrad(uSeaFilm,lightUV,waterDx*.15,waterDy*.15);
+      focusedLight=smoothstep(.31,.72,bank)*smoothstep(.50,.80,refracted.b)*detail
+                   *smoothstep(.14,.85,depth)*smoothstep(.04,.35,uSunDir.y);
       bottomTint=mix(uShallow,bottom,exp(-path*.105));
       shallow=visibility;
     }
@@ -3462,7 +3473,7 @@ void main(){
   sss+=uSSSCol*amb*(uDaySea.x*uDaySea.y*.105*aerated*resolvedCrests);
   body+=amb*vec3(.026,.064,.060)*wakeC*(1.-wakeFoam);
   // shallow water over sand / reef
-  body=mix(body,mix(bottomTint,uWaterCol,rockBottom*.80)*(amb*.8+sunlight*max(L.y,0.)*.45+moonlight*.2),shallow*.85);
+  body=mix(body,mix(bottomTint,uWaterCol,rockBottom*.80)*(amb*.8+sunlight*max(L.y,0.)*(.45+.75*focusedLight)+moonlight*.2),shallow*.85);
   body=mix(body,vec3(.017,.062,.065)*(amb*.74+sunlight*.16+moonlight*.12),blackSilt*.91);
   sss*=(1.+shallow*(1.-.85*rockBottom)*1.5)*(1.-blackSilt*.76);
   body=mix(body,body*vec3(.82,.77,.76),lowSun);
