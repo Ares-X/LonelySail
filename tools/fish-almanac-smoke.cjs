@@ -165,6 +165,7 @@ async function attempt(page, target, conditions, outcome) {
   await page.keyboard.press('Space');
   const finish=await page.evaluate(()=>{
     for(let i=0;i<3600 && Fishing.phase==='fight';i++){
+      if (Fishing.canLand && !Number.isFinite(Fishing.rail.netAge)) document.getElementById('fish-land').click();
       const reel=Fishing.held ? Fishing.tension<.72 : Fishing.tension<.46;
       if(reel!==Fishing.held) window.dispatchEvent(new KeyboardEvent(reel?'keydown':'keyup',{key:' ',code:'Space',bubbles:true,cancelable:true}));
       GAME.step(1/30);
