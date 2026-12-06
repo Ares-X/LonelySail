@@ -25232,7 +25232,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   // The wearer's own hood stays in reflections, shadows and external views.
-  if (filtered && Cam.atCrewEye && parts.headSpan) {
+  if (filtered && state===Boat && Cam.atCrewEye && parts.headSpan) {
     const [start,end]=parts.headSpan;
     gl.drawArrays(gl.TRIANGLES,0,start);
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
