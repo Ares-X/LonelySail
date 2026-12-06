@@ -96,6 +96,10 @@ async function main() {
       Ledger.state.freight.cargo.kind==='mail' && Ledger.state.finance.entries[0].amount===26));
     assert.ok(!await page.evaluate(()=>Galley.sisterAt('cape',Ledger.state)));
     await photo('手机船具铺交割');
+    await action('redeem').click();
+    await page.waitForFunction(()=>Galley.sisterAt('cape',Ledger.state));
+    assert.equal(await page.evaluate(()=>Ledger.state.coins),120,'赎回网浮按原价交还，一次解锁妹妹的托付');
+    assert.equal(await action('redeem').count(),0);
     await page.close();
     page=firstPage;
     await page.locator('#port-open').click();
