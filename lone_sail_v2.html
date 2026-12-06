@@ -3460,10 +3460,13 @@ void main(){
   float capRidge=0., unresolvedVariance=0.; vec2 carrierSlope=vec2(0.);
   for(int i=${NW};i<${NW + ND};i++){
     vec4 w=uW[i],w2=uW2[i];
-    // At a grazing angle the pixel is long in depth but narrow across a
-    // crest. Integrate only the phase change projected onto the wave bearing.
+    // Short crests lose coherence across their width. At grazing angles a
+    // pixel can span several crest lengths even when its along-wave phase is constant.
+    vec2 transverse=vec2(-w.y,w.x);
     vec2 cycles=vec2(dot(w.xy,parcelDx),dot(w.xy,parcelDy))/w2.w;
-    float frequency=max(abs(cycles.x),abs(cycles.y)), power=dot(cycles,cycles);
+    vec2 breadth=.18*vec2(dot(transverse,parcelDx),dot(transverse,parcelDy))/w2.w;
+    vec2 footprint=max(abs(cycles),abs(breadth));
+    float frequency=max(footprint.x,footprint.y), power=dot(cycles,cycles)+dot(breadth,breadth);
     float directionalLod=exp2(-2.37*power)*(1.-smoothstep(.29,.59,frequency));
     // Centimetre packets end across their crests as well as along their
     // bearing. Filter them over the full pixel before their intersections
@@ -3471,7 +3474,6 @@ void main(){
     float capillaryLod=smoothstep(2.5*fp,9.*fp,w2.w);
     float lod=mix(capillaryLod,directionalLod,smoothstep(.22,.58,w2.w));
     float band=float(i-${NW});
-    vec2 transverse=vec2(-w.y,w.x);
     float bend=dot(transverse,warp);
     // Neighbouring wavelengths on separate bearings beat into finite groups.
     // Only the centimetre ripples turn appreciably across a single wind puff.
@@ -8167,6 +8169,10 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
     float scaleOfPixel=max(length(dFdx(vLP)),length(dFdy(vLP)));
     float tussocks=(vnoise(swath*vec2(3.2,6.8)+3.4*sweeps)-.5)*(1.-smoothstep(.065,.24,scaleOfPixel));
     bare=smoothstep(.53,.87,lip-.16*rootBed+.31*(sweeps-.5)+.26*(fracture-.45)+.095*tussocks);
+    // A hard sandstone bed resurfaces on the convex side of a terrace,
+    // even on a sheltered slope; its dips keep pockets of deeper turf.
+    float outcrop=smoothstep(.47,.70,stratum+.24*(fracture-.48)+.20*(fold-.5)-.36*hollow);
+    bare=max(bare,.90*outcrop*smoothstep(.25,.67,grade-.52*hollow));
     float spray=1.9+1.22*windward+1.15*(fold-.5)+.72*(sweeps-.5);
     wrackLine=smoothstep(spray-.47,spray+1.45,vH);
     float fresh=smoothstep(-.26,.50,1.25*hollow-.26*windward+.76*(sweeps-.45));
@@ -8174,7 +8180,7 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
     float thatch=smoothstep(.54,.82,sweeps+.16*windward-.32*hollow);
     bent=mix(bent,vec3(.125,.129,.052),.62*thatch);
     float blades=dot(turf,vec3(.21,.72,.07));
-    soil=bent*(.62+.66*blades+.41*fold+.21*tussocks);
+    soil=bent*(.44+.68*blades+.37*fold+.38*stratum+.21*tussocks);
     // On thin ground the grass opens onto dry roots and lichen before it
     // gives way to bare stone. The same scanned bedding continues beneath.
     soil=mix(soil,ledge*vec3(.45,.60,.39),.65*smoothstep(.12,.76,bare));
@@ -17676,7 +17682,7 @@ const voyages = [
   { id:'07', title:'三针礁 · 阴浪辨礁', site:'needles', dx:220, dz:-30, ship:'corsair', weather:'阴天', hour:7.14, course:115, orbit:116, view:1, vistaRange:58, frameX:.52, frameY:.28, minFrameAspect:16/9 },
   { id:'08', title:'风剪松岛 · 晨航', site:'pines', dx:171, dz:-57, weather:'晨间薄雾', hour:6.41, course:7, orbit:-120, distance:10.6, pitch:.04, frameY:.14, minFrameAspect:1.52, frameX:-.52 },
   { id:'09', title:'鸬鹚灯岬 · 夜航', site:'lighthouse', dx:120, dz:180, weather:'晴朗', hour:23, course:116, view:2, orbit:-9, deckEye:[-.57,1.79,-3.45], minFrameAspect:1.52 },
-  { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-1850, dz:-5350, ship:'junk', hour:16, course:14, orbit:-46, pitch:-.03, distance:13, frameX:-.38 },
+  { id:'10', title:'阵雨边缘 · 背日淡虹', dx:-5730, dz:-4170, ship:'junk', hour:16.25, course:17, orbit:-27, pitch:-.008, distance:13, frameX:-.30, frameY:.03, minFrameAspect:1.15 },
   { id:'11', title:'渡星 · 横风分水', dx:2100, dz:-380, ship:'catamaran', weather:'晴朗', hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
   { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:11.35, pitch:-.043, frameX:-.31, frameY:.255, minFrameAspect:1.30 },
   { id:'13', title:'月光 · 外海夜航', dx:-181, dz:-6306, weather:'晴朗', hour:3.8, course:130, orbit:0, view:1, vistaRange:69, frameX:.38 },

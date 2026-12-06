@@ -41,6 +41,10 @@ function measure() {
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
     const page = await browser.newPage();
+    await page.addInitScript(() => {
+      let seed = 1961;
+      Math.random = () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
+    });
     await page.goto(pathToFileURL(game).href + '?test&scene=14');
     const r = await page.evaluate(measure);
     console.log(r);
@@ -58,5 +62,34 @@ function measure() {
       return gl.getError() === 0 && hdr.every(Number.isFinite);
     });
     assert.ok(finite, 'rain above and below the summit of the spray plume produces finite radiance');
+    await page.goto(pathToFileURL(game).href + '?test&scene=10');
+    const bow = await page.evaluate(() => {
+      const readSky = () => {
+        GAME.render();
+        const pixels = new Uint8Array(RT.w * Math.floor(RT.h / 2) * 4);
+        gl.readPixels(0, Math.ceil(RT.h / 2), RT.w, Math.floor(RT.h / 2), gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return pixels;
+      };
+      GAME.warm(2);
+      const amount = Weather.cur.rainbow;
+      readSky();
+      const lit = readSky();
+      Weather.cur.rainbow = 0;
+      const unlit = readSky();
+      Weather.cur.rainbow = amount;
+      const repeat = readSky();
+      let red = 0, blue = 0;
+      for (let i = 0; i < lit.length; i += 4) {
+        if (repeat[i] !== lit[i] || repeat[i+2] !== lit[i+2]) continue;
+        const r = lit[i] - unlit[i], b = lit[i+2] - unlit[i+2];
+        if (r >= 2 && r > b) red++;
+        if (b >= 2 && b > r) blue++;
+      }
+      return {red, blue, weather:Weather.ovr, glError:gl.getError()};
+    });
+    console.log(bow);
+    assert.ok(bow.red > 100 && bow.blue > 100, 'the opening view must intersect both visible sides of the natural rain bow');
+    assert.equal(bow.weather, -1, 'the rain comes from the sailing world');
+    assert.equal(bow.glError, 0);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });
