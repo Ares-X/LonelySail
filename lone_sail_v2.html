@@ -21718,6 +21718,22 @@ function shipClock(hour=Weather.hour) {
 const Naturalist = {
   active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0, capacity:8,
   fresh() { return {photos:[]}; },
+  // Old saves embed photographs in captain. Move each image on the next successful
+  // ledger write, in the same transaction as its metadata.
+  storeImages(journal,store) {
+    for (const entry of journal?.photos || []) {
+      if (entry.id && typeof entry.image==='string') {
+        store.put(entry.image,'photo:'+entry.id); delete entry.image;
+      }
+    }
+  },
+  async readImage(entry) {
+    if (entry.image) return entry.image;
+    const req=Ledger.db.transaction('accounts').objectStore('accounts').get('photo:'+entry.id);
+    return new Promise((resolve,reject)=>{
+      req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+    });
+  },
   open() {
     if (Fishing.phase!=='off') { UI.toast('先收竿，再取出相机。'); return; }
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
@@ -21851,7 +21867,8 @@ const Naturalist = {
     const gallery=make('div','nature-album');
     for (const entry of photos) {
       const figure=make('figure'), img=make('img'), caption=make('figcaption'), text=make('div'), meta=make('div','nature-meta');
-      img.src=entry.image; img.alt=entry.title;
+      img.alt=entry.title;
+      this.readImage(entry).then(src=>{if (src) img.src=src;}).catch(e=>{img.alt=entry.title+'（读取失败）'; console.error(e);});
       for (const [icon,label] of [['compass',entry.water],['clock',entry.clock]]) {
         const mark=make('span'); mark.append(officeIcon(icon),label); meta.append(mark);
       }
@@ -21860,7 +21877,9 @@ const Naturalist = {
       remove.append(officeIcon('trash')); remove.title='移除照片'; remove.setAttribute('aria-label','移除照片 · '+entry.title);
       remove.onclick=async ()=>{
         if (!await confirmAction('移除照片','从相册中移除「'+entry.title+'」？','移除')) return;
-        try { await Ledger.change(d=>{ d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); }); }
+        try { await Ledger.change((d,store)=>{
+          d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); store.delete('photo:'+entry.id);
+        }); }
         catch(error) { UI.toast(error.message); }
       };
       caption.append(text,remove); figure.append(img,caption); gallery.append(figure);
@@ -22671,7 +22690,7 @@ const Fishing = {
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
-  logPrefix:'lone-sail.fishing-log.', voyageLog:{}, logId:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  logPrefix:'lone-sail.fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:crypto.getRandomValues(new Uint32Array(4)).join('-'),
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔软，缓冲冲刺，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
@@ -22816,17 +22835,35 @@ const Fishing = {
         total.count+=r.count; total.bestLength=Math.max(total.bestLength,r.bestLength); total.bestWeight=Math.max(total.bestWeight,r.bestWeight);
       }
     };
-    const own=this.logPrefix+this.logId;
-    let others=[];
-    try { others=Object.keys(localStorage).filter(key=>key!==own && key.startsWith(this.logPrefix)); } catch {}
-    // A stable voyage order also breaks ties when two tabs land fish in the same millisecond.
-    for (const key of [...others,own].sort()) {
-      if (key===own) include(this.voyageLog);
-      else try { include(JSON.parse(localStorage.getItem(key))); } catch {}
+    // Older tabs can still update their voyage keys. Keep their totals readable
+    // without parsing every unchanged log when the guide opens.
+    let keys=[];
+    try { keys=Object.keys(localStorage).filter(key=>key.startsWith(this.logPrefix)).sort(); } catch {}
+    for (const key of keys) {
+      try {
+        const raw=localStorage.getItem(key);
+        if (this.legacyLogs.get(key)?.raw!==raw) this.legacyLogs.set(key,{raw,log:JSON.parse(raw)});
+        include(this.legacyLogs.get(key)?.log);
+      } catch {}
+    }
+    const market=Ledger.state?.fishMarket;
+    include(market?.log);
+    for (const [key,{id,note}] of this.pendingNotes) {
+      if (!market?.receipts?.includes(key)) this.addSpecimen(totals,id,note);
     }
     this.records=totals;
   },
   get discovery() { return this.phase==='landed' ? this.catchFish?.discovery : null; },
+  addSpecimen(log,id,note) {
+    const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
+    if (r.first && note.at<r.first.at) r.first=note;
+    const local=r.localBest ||= {};
+    local[note.ground]=Math.max(local[note.ground] || 0,note.weight);
+    if (note.weight>r.bestWeight || (note.weight===r.bestWeight && (!r.heaviest || note.at<r.heaviest.at))) {
+      r.bestWeight=note.weight; r.heaviest=note;
+    }
+    r.count++; r.bestLength=Math.max(r.bestLength,note.length);
+  },
   logCatch(fish) {
     this.readLog();
     const id=fish.species.id, previous=this.records[id];
@@ -22835,17 +22872,11 @@ const Fishing = {
     const note={...fish.bite,at:Date.now(),length:fish.length,weight:fish.weight};
     if (this.fightResponse) note.response=this.fightResponse;
     if (this.towedMetres>=1) note.tow=Math.round(this.towedMetres);
-    for (const log of [this.voyageLog,this.records]) {
-      const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
-      const local=r.localBest ||= {};
-      local[note.ground]=Math.max(local[note.ground] || 0,fish.weight);
-      if (fish.weight>r.bestWeight || (fish.weight===r.bestWeight && !r.heaviest)) {
-        r.bestWeight=fish.weight; r.heaviest=note;
-      }
-      r.count++; r.bestLength=Math.max(r.bestLength,fish.length);
-    }
-    try { localStorage.setItem(this.logPrefix+this.logId,JSON.stringify(this.voyageLog)); }
-    catch { UI.toast('图鉴未能保存，这一尾暂记在本次航程。'); }
+    this.addSpecimen(this.voyageLog,id,note);
+    this.addSpecimen(this.records,id,note);
+    const key=FishMarket.receiptPrefix+this.logId+'.'+id+'.'+this.voyageLog[id].count;
+    this.pendingNotes.set(key,{id,note});
+    return {key,note};
   },
   findSchool() {
     const origin=FishingStation.origin, bearing=FishingStation.bearing;
@@ -23729,10 +23760,11 @@ const Fishing = {
     FishingVisual.secureAtRail();
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
-    this.logCatch(fish);
-    if (!this.alongside(fish)) FishMarket.stow(fish).then(()=>{
-      if (this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
-    }).catch(error=>UI.toast('鱼获入舱失败 · '+error.message));
+    const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
+    FishMarket.recordCatch(key,fish,note,kept).then(()=>{
+      this.pendingNotes.delete(key); this.readLog();
+      if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
+    }).catch(error=>UI.toast('鱼获未能保存 · '+error.message));
   },
   updateBottom(dt) {
     const wind=Weather.cur.wind, swell=Weather.cur.swell, mass=this.sinkerGrams;
@@ -23897,15 +23929,16 @@ const FishMarket = {
   holdKg(market) {
     return Object.entries(market.hold).reduce((kg,[id,lot])=>kg+this.lotKg(id,lot),0);
   },
-  stow(fish) {
+  recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
-    const slip={species,value,kg};
-    const key=this.receiptPrefix+Fishing.logId+'.'+species+'.'+Fishing.voyageLog[species].count;
+    const slip={species,value,kg,note,kept};
     try { localStorage.setItem(key,JSON.stringify(slip)); }
     catch { return Ledger.change(({fishMarket})=>this.credit(fishMarket,slip)); }
     return Ledger.ready.then(()=>this.settle([key]));
   },
   credit(market,slip) {
+    if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
+    if (slip.kept===false) return;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
     lot.kg=this.lotKg(species,lot)+this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
@@ -23918,7 +23951,7 @@ const FishMarket = {
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
-    const settled=await Ledger.write(({fishMarket})=>{
+    const settled=await Ledger.write(({fishMarket},store)=>{
       const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
       const done=[];
       for (const key of keys) {
@@ -23926,8 +23959,18 @@ const FishMarket = {
         if (raw===null) continue;
         if (!receipts.includes(key)) {
           let slip;
-          try { slip=JSON.parse(raw); } catch { continue; }
-          if (typeof slip?.species!=='string' || !slip.species || Object.hasOwn(Object.prototype,slip.species) || !Number.isSafeInteger(slip.value) || slip.value<=0) continue;
+          try { slip=JSON.parse(raw); } catch {}
+          const id=slip?.species, note=slip?.note;
+          const valid=typeof id==='string' && id.length>0 && !Object.hasOwn(Object.prototype,id) &&
+            Number.isSafeInteger(slip.value) && slip.value>0 &&
+            (!note || (Number.isSafeInteger(note.at) && note.at>0 && Object.hasOwn(fishingGrounds,note.ground) &&
+              Number.isFinite(note.length) && note.length>0 && Number.isFinite(note.weight) && note.weight>0));
+          if (!valid) {
+            // Retain the original slip for recovery, outside the pending queue.
+            store.put(raw,'rejected-fish:'+key.slice(this.receiptPrefix.length));
+            done.push(key);
+            continue;
+          }
           this.credit(fishMarket,slip);
           receipts.push(key);
         }
@@ -24164,7 +24207,7 @@ const FishMarket = {
       details.ontoggle=()=>{if (details.isConnected) this.showQuotes=details.open;};
       const summary=el('summary','两港行情与饭馆约价'); summary.dataset.officeKey='market-quotes';
       details.append(summary,quotes,el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。按鱼重与稀有度定基价，同类每卖一尾降 '+this.discount+
-        ' 个百分点，整批逐尾计价。每完成一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+        ' 个百分点。整批按平均鱼值逐尾计价，合计后取整银币。每完成一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
       const quoteNotes=[];
       for (const recipe of this.menu) {
         const order=market.order;
@@ -26395,6 +26438,10 @@ const FishGuide = {
       UI.locateOnChart(place);
     };
     this.readTarget();
+    addEventListener('ledgerchange',()=>{
+      if (Fishing.phase!=='off' || byId('fish-book').open) Fishing.readLog();
+      if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
+    });
     window.addEventListener('storage',e=>{
       if (e.key!==null && e.key!==this.targetKey && !e.key.startsWith(Fishing.logPrefix)) return;
       if (e.key!==this.targetKey) Fishing.readLog();
@@ -28386,8 +28433,9 @@ const Ledger = {
       req.onsuccess=()=>{
         try {
           draft=this.readAccount(req.result);
-          result=edit(draft);
+          result=edit(draft,store);
           if (!Number.isSafeInteger(draft.coins) || draft.coins<0) throw Error('银币余额无效');
+          Naturalist.storeImages(draft.journal,store);
           draft.revision++;
           store.put(draft,'captain');
         } catch (err) {cause=err; tx.abort();}
@@ -28708,7 +28756,8 @@ const ShoreSalvage = {
       button.textContent=label; button.onclick=()=>PortOffice.run(fn); choices.append(button);
     }
     title.textContent=s.aboard?item.name+' · 已上船':'沿岸拾物 · '+item.who;
-    words.textContent=s.aboard?'物件还在船上。'+owner.name+'的'+item.who+'正在等。两港的船具铺也收。':
+    words.textContent=s.aboard?(item.kind==='keepsake'?'禾婆婆还等着这颗独一份的网浮。送回起航港，她会托你去灯岬找妹妹；卖给船具铺后，得先花钱赎回来。':
+      '物件还在船上。'+owner.name+'的'+item.who+'正在等。两港的船具铺也收。'):
       (s.tipped?this.clue(n)+' 从船侧贴近，按住卸风，再伸钩。':item.voice);
     if (port && !s.aboard && !s.tipped) action('listen','听听落水的地方',()=>Ledger.change(d=>{
       PortOffice.requirePort(port.id);
@@ -28718,6 +28767,17 @@ const ShoreSalvage = {
     if (s.aboard && port) {
       if (port===owner) action('return','交还'+item.who,()=>this.land(n,port.id,true));
       action('sell','卖给船具铺 · '+item.price+' 银币',()=>this.land(n,port.id,false));
+    }
+    const keepsake=this.finds[0];
+    if (port?.id===keepsake.owner && n>0 && !s.returned[port.id]?.includes(keepsake.kind)) {
+      action('redeem','赎回网浮，交还禾婆婆 · '+keepsake.price+' 银币',()=>Ledger.change(d=>{
+        PortOffice.requirePort(keepsake.owner);
+        const rack=d.salvage.returned[keepsake.owner] ??= [];
+        if (!d.salvage.landed || rack.includes(keepsake.kind)) throw Error('网浮已经交还。');
+        if (d.coins<keepsake.price) throw Error('赎回网浮还差 '+(keepsake.price-d.coins)+' 银币。');
+        Treasury.post(d,-keepsake.price,'赎回网浮'); rack.push(keepsake.kind);
+        d.salvage.last=keepsake.thanks; return keepsake.thanks;
+      }));
     }
     if (s.last && !s.aboard) {
       const last=document.createElement('small'); last.textContent='上趟拾物 · '+s.last; section.append(last);
@@ -29639,6 +29699,10 @@ function returnToVoyage(b) {
   if (ship) UI.board(ship);
   Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
+  Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+  Fish.count=0; Fish.list.length=0; Fish.rings.length=0; Fish.passIn=.4;
+  Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear();
+  Whales.list.length=0; Whales.impactStrength=0; Whales.gyreIn=1.3;
   Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
   PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
@@ -30215,6 +30279,24 @@ const FogVoyage = {
     const radius=Math.min(this.range(FogWater.meet),this.range(this.berth));
     return .97*(1-smooth(530,830,radius))*smooth(0,12,t.atSea);
   },
+  validateWatch(t) {
+    const point=p=>Number.isFinite(p?.x) && Number.isFinite(p.z);
+    const route=Object.hasOwn(FogWater.routes,t.route) && FogWater.routes[t.route];
+    const track=a=>Array.isArray(a) && a.every(point);
+    const hour=h=>Number.isFinite(h) && h>=0 && h<24;
+    const b=t.boat, crew=t.crew;
+    const stageOK=t.stage==='lead' ? route && Number.isInteger(crew?.leg) && crew.leg>=0 &&
+      crew.leg<=FogWater.fishingRuns[t.route].course.length :
+      ['out','meet','escort'].includes(t.stage) && Number.isFinite(t.atSea) && t.atSea>=0 &&
+      (t.stage!=='escort' || (route && Number.isInteger(t.leg) && t.leg>=0 && t.leg<route.length));
+    if (!stageOK || typeof t.id!=='string' || !t.id || typeof t.owner!=='string' || !t.owner ||
+        !Number.isSafeInteger(t.seq) || t.seq<0 || t.seq>=Number.MAX_SAFE_INTEGER || !point(crew) || !Number.isFinite(crew.heading) ||
+        !Number.isFinite(crew.speed) || !track(t.log?.player) || !track(t.log?.follower) ||
+        (t.log.mark && (!point(t.log.mark) || !Number.isFinite(t.log.mark.heading))) ||
+        !point(b) || ![b.heading,b.u,b.v,b.area,b.sheet].every(Number.isFinite) || typeof b.autoTrim!=='boolean' ||
+        b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || !FLEET.some(ship=>ship.id===b.ship) || !hour(b.hour) || (b.hourTgt!=null && !hour(b.hourTgt)))
+      throw Error('航簿缺少完整的船位或航迹，无法续航。');
+  },
   recordBoat(t) {
     t.boat=voyagePosition();
   },
@@ -30390,12 +30472,13 @@ const FogVoyage = {
     if (action==='resume') {
       const saved=this.book?.active;
       if (!saved) throw Error('航簿已经收好。');
-      if (!t) {
+      if (!t || t.rest) {
         if (Freight.current() || MailRelay.live || OffshoreMail.live || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
           throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
         const restored=await Ledger.change(d=>{
           const s=d.fogVoyage?.active;
           if (!s || s.id!==saved.id || s.owner!==saved.owner) throw Error('航簿刚在别处接上了，再看一眼。');
+          this.validateWatch(s);
           s.owner=Freight.owner; s.rest=false; s.seq++;
           return structuredClone(s);
         });
@@ -30583,8 +30666,9 @@ const FogVoyage = {
     section.className='fog-office';
     const title=document.createElement('strong'), words=document.createElement('p');
     title.textContent=t?.stage==='lead'?'赭帆带路':last && !t && !this.book.fishingNotes?.[last.route]?'赭帆船主的回礼':'雾里回灯岬';
-    words.textContent=t?(t.stage==='lead'?'船主正带你去'+FogWater.fishingRuns[t.route].name+'。落远了她会收帆等你。':t.stage==='out'?'阿岚借你的岸图，夹在航簿里。':t.stage==='meet'?'岩外的船主还在收网。':'她跟你走了'+this.routeName(t.route)+'，两条帆船要一起靠港。'):
+    words.textContent=t?(t.stage==='lead'?'船主正带你去'+(FogWater.fishingRuns[t.route]?.name || '约定的钓位')+'。落远了她会收帆等你。':t.stage==='out'?'阿岚借你的岸图，夹在航簿里。':t.stage==='meet'?'岩外的船主还在收网。':'她跟你走了'+this.routeName(t.route)+'，两条帆船要一起靠港。'):
       last && !this.book.fishingNotes?.[last.route]?'「'+FogWater.fishingRuns[last.route].invitation+'」她在灯岬栈桥等你。':last?'上次走'+this.routeName(last.route)+'回家。她还会在那里收网。':'「月门岩外有条渔船。替我去看看她，傍晚认得回来的路吗？」——阿岚';
+    if (t && !this.live) words.textContent+=' 接续会回到记录的船位与时辰，携货时无法接续。';
     const choices=document.createElement('div');
     if (!t && last && !this.book.fishingNotes?.[last.route])
       choices.append(port?.id==='cape'?this.button('follow',this.departureLabel):this.button('findfriend','海图上找灯岬'));
