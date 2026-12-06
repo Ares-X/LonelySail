@@ -19,7 +19,7 @@ async function photograph(page,name) {
 }
 async function visitOffice(page) {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();
-  await page.locator('[data-office="freight"]').click();
+  await page.locator('[data-office="mail"]').click();
 }
 async function showMap(page) {
   if (await page.locator('#chart').isVisible()) return;
@@ -28,7 +28,6 @@ async function showMap(page) {
   else {await visitOffice(page); await office(page,'map').click();}
 }
 async function startPilot(page) {
-  await page.evaluate(()=>{UI.t=0;UI.update(.12,Weather.cur);});
   await page.locator('#passage-rate').selectOption('24');
   await page.locator('#passage-start').click();
   await page.waitForFunction(()=>PassagePilot.target!==null);
@@ -36,21 +35,28 @@ async function startPilot(page) {
 // Hold A/D just as a player following the compass or a visible boat does.
 // Each batch yields to IndexedDB and the browser between simulated sailing legs.
 async function move(page,leg) {
-  let total=0, last;
+  let total=0, last, pictured=false, changes=0, recoveries=0;
   while (total<leg.limit) {
     last=await page.evaluate(leg=>{
       function press(key,down) {
         if (!!Keys['Key'+key]!==down) window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code:'Key'+key,key:key.toLowerCase()}));
       }
-      let reached=false, ground=false, n=0;
+      let reached=false, ground=false, n=0, shorten=false, resumePilot=false;
       for(;n<500;n++){
         const trip=OffshoreMail.live, fix=OffshoreMail.fix();
+        if (leg.towing && trip.stage==='aboard') break;
         let dest=leg.point, keep=.87, aim;
         if (leg.kind==='out' || leg.kind==='home') {
+          dest=Chart.target; reached=leg.kind==='out' ? courseTo(dest).range<290 : fix.canLand;
+          shorten=leg.kind==='home' && trip.stage==='tow' && trip.line==='long' && fix.homeRange<105 && fix.range<15 && Math.abs(Boat.u)<1.5;
+          if (reached || shorten) break;
+          if (PassagePilot.target) {
+            press('X',trip.stage==='tow' && (fix.strain>.55 || (Keys.KeyX && fix.strain>.35)));
+            GAME.step(.05,0); ground ||=Boat.ground>0; continue;
+          }
+          if (trip.stage==='tow') keep=fix.homeRange<110 ? .42 : .64;
           const chart=Chart.pilotage();
-          dest=Chart.target; aim=chart.aim==null?undefined:-chart.aim*radiansPerDegree;
-          reached=leg.kind==='out' ? courseTo(dest).range<290 : fix.canLand;
-          if (!reached && PassagePilot.target) {GAME.step(.05,0);ground ||=Boat.ground>0;continue;}
+          aim=chart.aim==null?undefined:-chart.aim*radiansPerDegree;
         } else if (leg.kind==='board') {
           const hull=trip.hull, offset=leg.offset;
           dest={x:hull.x+offset.x,z:hull.z+offset.z};
@@ -58,7 +64,7 @@ async function move(page,leg) {
           keep=fix.range<16 ? .34 : fix.range<38 ? .56 : .93;
         } else {
           const dx=Globe.dx(Weather.absX()-leg.from.x), dz=Weather.absZ()-leg.from.z;
-          reached=Math.hypot(dx,dz)>=70 && Math.abs(dx*Math.cos(leg.angle)-dz*Math.sin(leg.angle))>32;
+          reached=Math.hypot(dx,dz)>=148 && Math.abs(dx*Math.cos(leg.angle)-dz*Math.sin(leg.angle))>=112;
         }
         if (reached) break;
         const bearing=courseTo(dest).bearing*radiansPerDegree;
@@ -75,18 +81,46 @@ async function move(page,leg) {
         const error=(turn-1.5*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<-.07?-1:1);
         press('A',error>.04); press('D',error<-.04);
         press('W',Boat.area<keep-.03); press('S',Boat.area>keep+.03);
-        press('X',leg.kind==='board' && fix.range<23 && Math.hypot(Boat.u,Boat.v)>1.15);
+        const towLoad=trip.stage==='tow' && (fix.strain>.55 || Math.hypot(Boat.u,Boat.v)>3.2);
+        press('X',towLoad || (leg.kind==='board' && fix.range<23 && Math.hypot(Boat.u,Boat.v)>1.15));
         GAME.step(.05,0); ground ||=Boat.ground>0;
       }
-      if (reached) {if(PassagePilot.target) PassagePilot.stop(); resetInput();}
+      if (leg.kind==='home' && OffshoreMail.live.stage==='tow' && !PassagePilot.target && OffshoreMail.fix().homeRange>210 &&
+          OffshoreMail.strain<.42 && ['direct','tack'].includes(Chart.pilotage().mode)) resumePilot=true;
+      if (reached || resumePilot) resetInput();
       GAME.step(.001); UI.t=0; UI.update(.12,Weather.cur); Mailwatch.update();
       const f=OffshoreMail.fix();
-      return {reached,ground,n,stage:OffshoreMail.live?.stage,range:Math.round(f.range),home:Math.round(f.homeRange),
-        speed:Math.hypot(Boat.u,Boat.v).toFixed(1),chart:Chart.target?.name,port:PortOffice.atPort()?.id};
+      return {reached,shorten,resumePilot,ground,n,pilot:!!PassagePilot.target,stage:OffshoreMail.live?.stage,range:Math.round(f.range),home:Math.round(f.homeRange),
+        speed:Math.hypot(Boat.u,Boat.v).toFixed(1),area:Boat.area.toFixed(2),leg:Chart.pilotage().mode,chart:Chart.target?.name,port:PortOffice.atPort()?.id};
     },leg);
     total+=last.n*.05;
     assert.ok(!last.ground,'Grounded on '+leg.kind+' '+JSON.stringify(last));
-    if (last.reached) return Math.round(total);
+    if (leg.towing && last.stage==='aboard') {
+      assert.ok(++recoveries<=2,'The line kept slipping under load');
+      await approach(page); await deck(page,'tow').click();
+      await page.waitForFunction(()=>OffshoreMail.live.stage==='tow');
+      await showMap(page); await startPilot(page); continue;
+    }
+    if (last.resumePilot && !last.reached) {
+      assert.ok(++changes<36,'Too many passage handovers '+JSON.stringify(last));
+      await showMap(page); await startPilot(page);
+    }
+    if (last.shorten) {
+      await deck(page,'line').click();
+      await page.waitForFunction(()=>OffshoreMail.live.line==='short');
+    }
+    if (!pictured && leg.kind==='home' && last.stage==='tow' && last.range>20 && +last.speed>1) {
+      pictured=true;
+      const glance=deck(page,'glance');
+      await glance.click(); await page.waitForFunction(()=>document.querySelector('[data-mail-action=glance]').getAttribute('aria-pressed')==='true');
+      await page.evaluate(()=>advanceFrame(.04));
+      await photograph(page,'回望缆尾');
+      await glance.click(); assert.equal(await glance.getAttribute('aria-pressed'),'false');
+    }
+    if (last.reached) {
+      if (last.pilot) await page.locator('#passage-helm').click();
+      return Math.round(total);
+    }
   }
   assert.fail('Unfinished '+leg.kind+' after '+total+' s '+JSON.stringify(last));
 }
@@ -102,6 +136,15 @@ async function play(browser,towing) {
   const context=await browser.newContext({viewport:towing?{width:1040,height:750}:{width:390,height:844},hasTouch:!towing});
   const page=await context.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  // Both crews see the same report and drifting hull before making their choice.
+  // Keep real owner and receipt tokens; only the one-word route seed is fixed.
+  await page.addInitScript(()=>{
+    const get=crypto.getRandomValues.bind(crypto);
+    crypto.getRandomValues=array=>{
+      if (array instanceof Uint32Array && array.length===1) {array[0]=203; return array;}
+      return get(array);
+    };
+  });
   const ready=()=>page.evaluate(()=>Ledger.ready.then(()=>true));
   const stage=name=>page.waitForFunction(s=>OffshoreMail.live?.stage===s,name);
   try {
@@ -132,14 +175,30 @@ async function play(browser,towing) {
     assert.ok(Math.hypot(bearings[1].x-bearings[0].x,bearings[1].z-bearings[0].z)>35);
     await deck(page,'paper').click();
     await page.locator('#mail-plot').waitFor();
+    const pencil=await page.evaluate(()=>{
+      // Mark the intersection measured from the two compass readings, without using the boat position.
+      const [a,b]=OffshoreMail.live.bearings;
+      const first=a.bearing*radiansPerDegree, second=b.bearing*radiansPerDegree;
+      const dx=Globe.dx(b.x-a.x), dz=b.z-a.z, cross=Math.sin(second-first);
+      if (Math.abs(cross)<.21) return null;
+      const along=(dx*Math.cos(second)+dz*Math.sin(second))/cross;
+      const v=Mailwatch.view, plot=byId('mail-plot').getBoundingClientRect();
+      return {x:(v.tx+v.scale*along*Math.sin(first))*plot.width/450,
+        y:(v.ty-v.scale*along*Math.cos(first))*plot.height/226};
+    });
+    assert.ok(pencil,'Bearings should cross on the sheet: '+JSON.stringify(bearings));
+    await page.locator('#mail-plot').click({position:pencil});
+    await page.waitForFunction(()=>!!OffshoreMail.live.guess);
     await photograph(page,(towing?'桌面':'手机')+'-两次听向');
     await page.locator('#mail-paper-close').click();
     await approach(page); await photograph(page,(towing?'桌面':'手机')+'-靠上邮艇');
     await deck(page,'board').click(); await stage('aboard');
     if (towing) {
       await deck(page,'tow').click(); await stage('tow');
-      const line=await page.evaluate(()=>OffshoreMail.live.line);
-      await deck(page,'line').click(); await page.waitForFunction(l=>OffshoreMail.live.line!==l,line);
+      assert.equal(await page.evaluate(()=>OffshoreMail.live.line),'long');
+      await deck(page,'line').click(); await page.waitForFunction(()=>OffshoreMail.live.line==='short');
+      const paid=await page.evaluate(()=>{GAME.step(.1,0); return OffshoreMail.live.hull.lineOut;});
+      assert.ok(paid>19 && paid<20,'The crew should only start hauling the long line in the first instant');
       await deck(page,'release').click(); await stage('aboard');
       await approach(page); await deck(page,'tow').click(); await stage('tow');
       if (await page.evaluate(()=>OffshoreMail.live.line==='short')) {
@@ -153,14 +212,22 @@ async function play(browser,towing) {
     await stage(towing?'tow':'ride');
     assert.equal(await page.evaluate(()=>OffshoreMail.live.id),id);
     await showMap(page); await startPilot(page);
-    const back=await move(page,{kind:'home',limit:3100});
+    const back=await move(page,{kind:'home',towing,limit:2800});
+    if (towing && process.env.MAIL_PHOTOS) {
+      await deck(page,'glance').click();
+      await page.evaluate(()=>advanceFrame(.04));
+      await photograph(page,'拖艇-泊区接缆');
+      await deck(page,'glance').click();
+    }
     await visitOffice(page);
     const before=await page.evaluate(()=>Ledger.state.coins);
     await office(page,'land').click();
     await page.waitForFunction(()=>!Ledger.state.offshoreMail.active);
     const result=await page.evaluate(()=>({coins:Ledger.state.coins,last:Ledger.state.offshoreMail.last}));
     assert.equal(result.last.outcome,towing?'tow':'ride');
-    assert.ok(result.coins>=before);
+    assert.equal(result.coins,before+result.last.pay);
+    await page.evaluate(()=>OffshoreMail.act('land').catch(()=>{}));
+    assert.equal(await page.evaluate(()=>Ledger.state.coins),result.coins);
     assert.deepEqual(await page.evaluate(()=>Ledger.state.offshoreMail.log.mirror),result.last);
     await photograph(page,(towing?'拖艇':'载人')+'-港口回信');
     await page.reload(); await ready(); await visitOffice(page);
