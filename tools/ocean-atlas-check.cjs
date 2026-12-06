@@ -230,7 +230,7 @@ async function realEntrances(page,gallery) {
   assert.ok(moved.rudder<-.04 && Math.hypot(moved.x-port.x,moved.z-port.z)>.05);
   await page.keyboard.press('g');
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();
-  assert.deepEqual(new Set(entries),new Set(links.map(l=>l.name)));
+  assert.deepEqual(entries,[...links.map(l=>l.name),'白沙浅湾','弦月列岛北槽']);
   for(const l of links){
     await page.locator('#places').getByRole('button',{name:new RegExp(l.name)}).click();
     assert.equal(await page.locator('#sea-depart').getAttribute('href'),'?scene='+l.id);
