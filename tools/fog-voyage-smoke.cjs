@@ -80,7 +80,17 @@ async function run(browser,route) {
     await snap('透过石拱');
     await action('note'); await page.waitForFunction(()=>FogVoyage.live?.stage==='meet' && !FogVoyage.busy);
     const meet=await sailUntil(page,'meet');
+    const view=await page.evaluate(()=>[Cam.mode,Cam.yawOff]);
+    await page.locator('#fog-glance').click();
+    const alignment=await page.evaluate(()=>{
+      const crew=FogVoyage.companion;
+      const x=Globe.dx(crew.x-Waves.originX)-Cam.pos[0], z=crew.z-Waves.originZ-Cam.pos[2];
+      return (x*Cam.dir[0]+z*Cam.dir[2])/Math.hypot(x,z);
+    });
+    assert.ok(alignment>.98,'the glance actually frames the other boat');
     await snap('岩外相遇');
+    await page.locator('#fog-glance').click();
+    assert.deepEqual(await page.evaluate(()=>[Cam.mode,Cam.yawOff]),view);
     if (route==='inner') {
       const record=await page.evaluate(()=>({id:FogVoyage.live.id,ship:Boat.ship.id,mark:{...FogVoyage.live.log.mark}}));
       await action('later'); await page.waitForFunction(()=>FogVoyage.live?.rest && !FogVoyage.busy);

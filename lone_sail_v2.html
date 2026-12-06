@@ -23445,7 +23445,7 @@ const FogVoyage = {
     this.trip=next; return next;
   },
   checkpoint() {
-    if (!this.live || this.busy || this.writing) return;
+    if (!this.live || this.live.rest || this.busy || this.writing) return;
     this.writing=true;
     this.save().catch(e=>UI.toast('航簿未能保存 · '+e.message)).finally(()=>{this.writing=false;});
   },
@@ -23505,7 +23505,8 @@ const FogVoyage = {
         if (Chart.target?.kind==='sounding') this.mark(t,!!PassagePilot.target);
       }
     }
-    if (S.simT>=this.saveAt) {this.saveAt=S.simT+8; this.checkpoint();}
+    const now=performance.now();
+    if (now>=this.saveAt) {this.saveAt=now+5000; this.checkpoint();}
   },
   sightLine() {
     const a=FogWater.look, b=FogWater.landmark, dx=b.x-a.x, dz=b.z-a.z;
