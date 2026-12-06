@@ -20,6 +20,7 @@ async function openAlbum(page) {
 }
 
 async function openBackup(page) {
+  await page.locator('#deck-tools-toggle').click();
   await page.locator('#help-open').click();
   await page.locator('details').filter({has:page.locator('#save-export')}).locator('summary').click();
 }
@@ -62,6 +63,7 @@ async function main() {
     await target.evaluate(image=>Ledger.change(d=>d.journal.photos.push({id:'prior',title:'旧照片',water:'公海',clock:'01:02',image})),photo[1]);
     await openBackup(target);
     await target.locator('#save-import-file').setInputFiles({name:'sea.json',mimeType:'application/json',buffer:bytes});
+    await target.locator('#decision[open]').waitFor();
     assert.match(await target.locator('#decision-message').innerText(),/相册/);
     await Promise.all([target.waitForEvent('load'),target.locator('#decision-accept').click()]);
     await target.waitForFunction(()=>window.GAME && Ledger.loaded);
@@ -78,6 +80,15 @@ async function main() {
 
     const old=structuredClone(backup);
     old.version=1; old.account.coins=93; delete old.account.journal.photos[0].image;
+    await target.keyboard.press('Escape');
+    await openBackup(target);
+    await target.locator('#save-import-file').setInputFiles({
+      name:'old-sea.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(old))
+    });
+    await target.locator('#decision[open]').waitFor();
+    assert.match(await target.locator('#decision-message').innerText(),/保留本机相册/);
+    await target.locator('#decision button[value=cancel]').click();
+    assert.equal(await target.evaluate(()=>Ledger.state.coins),271);
     await target.evaluate(data=>SaveArchive.apply(data,false),old);
     assert.equal(await target.evaluate(()=>Ledger.state.coins),93);
     assert.deepEqual(await readAlbum(target),restored,'v1 missing images must retain the whole local album');
@@ -94,6 +105,11 @@ async function main() {
     assert.deepEqual(await readAlbum(target),restored,'invalid JPEGs must leave the database untouched');
 
     old.account.journal={photos:[backup.account.journal.photos[0]]};
+    await assert.rejects(target.evaluate(data=>Ledger.change((draft,store)=>{
+      Naturalist.restoreArchiveAlbum(data.account,draft,store,true);
+      throw Error('abort album replacement');
+    }),old),/abort album replacement/);
+    assert.deepEqual(await readAlbum(target),restored,'an aborted replacement must preserve every image row');
     await target.evaluate(data=>SaveArchive.apply(data,false),old);
     assert.deepEqual(await readAlbum(target),[photo],'old inline backups remain portable');
     assert.equal(await target.evaluate(id=>Naturalist.readImage({id}),'old-'+photo[0]),undefined);
