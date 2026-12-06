@@ -128,7 +128,7 @@ async function attempt(page, target, conditions, outcome) {
   if(eligible){
     // The float is already in the water when the clock moves into the feeding window.
     const closed=await page.evaluate(({id,hour})=>{
-      GAME.warm(1);
+      for(let i=0;i<120 && Fishing.phase==='cast';i++) GAME.step(1/30);
       const feed=Fishing.currentFeed;
       const absent=Fishing.phase==='wait' && feed && !feed.pool.some(f=>f.id===id);
       Weather.hour=hour;
@@ -235,7 +235,7 @@ async function checkFishingDirections(page) {
     await page.locator('#fish-book-close').click();
   }
   await page.locator('#fish-action').click(); await page.waitForFunction(()=>Fishing.phase==='cast');
-  await page.evaluate(()=>GAME.warm(1));
+  await page.evaluate(()=>{for(let i=0;i<120 && Fishing.phase==='cast';i++) GAME.step(1/30)});
   assert.equal(await page.evaluate(()=>Fishing.currentFeed.ground),'coast');
   assert.ok(await page.evaluate(()=>Fishing.currentFeed.pool.some(f=>f.id==='striped-knifejaw')));
 }
