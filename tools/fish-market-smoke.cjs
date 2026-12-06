@@ -66,6 +66,12 @@ async function checkPrices(browser) {
   await page.waitForFunction(()=>Ledger.state.fishMarket.order?.recipe==='grill');
   assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.order.terms),{rate:70,bonus:22});
   await market(page,'fishhold');
+  const balanceOnOrder=await page.evaluate(()=>Ledger.state.coins);
+  assert.ok(await page.locator('#market-sell-scad').isDisabled(),'同一批鱼留给掌勺');
+  await staleSale.evaluate(b=>b.click());
+  await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('交给饭馆'));
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),balanceOnOrder);
+  assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hold.scad.count),2,'接单前打开的收购按钮也不能卖出留鱼');
   await page.locator('#market-sell-black-bream').click();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.hold['black-bream']);
   assert.equal(await homeRates.first().textContent(),'60%','大量供货在八档封底');

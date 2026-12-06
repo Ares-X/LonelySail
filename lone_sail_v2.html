@@ -21303,12 +21303,16 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   if (!drag || e.pointerId!==drag.id) return;
   const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
-  drag.x=e.clientX; drag.y=e.clientY;
   if (drag.phase!==Fishing.phase) {
-    // A hand already on the water may lift into a strike without lifting the finger first.
-    if (drag.phase!=='retrieve' || Fishing.phase!=='bite') return;
-    drag.phase='bite';
+    if (Fishing.phase==='fight' && ['retrieve','wait','bite'].includes(drag.phase)) {
+      // Start fight control at the last hand position and the rod's actual strike pose.
+      drag.startX=drag.x; drag.startY=drag.y; drag.lift=Fishing.liftTarget; drag.side=Fishing.sideTarget;
+    } else if (Fishing.phase==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
+      if (drag.phase==='wait') drag.startY=drag.y;
+    } else return;
+    drag.phase=Fishing.phase;
   }
+  drag.x=e.clientX; drag.y=e.clientY;
   if (Fishing.phase !== 'off') {
     const pull=drag.startY-e.clientY;
     if (Fishing.phase==='ready') FishingStation.adjustAim(dx*.004);
@@ -21316,8 +21320,12 @@ canvas.addEventListener('pointermove', e => {
       Fishing.liftTarget=clamp(drag.lift+pull/clamp(canvas.clientHeight*.22,72,150),0,1);
       Fishing.sideTarget=clamp(drag.side+(e.clientX-drag.startX)/clamp(canvas.clientWidth*.18,65,140),-1,1);
     }
-    else if (Fishing.canTwitch) {
-      if (!drag.flicked && pull>24) { Fishing.twitch(); drag.flicked=true; }
+    else if (Fishing.phase==='bite' || Fishing.canTwitch) {
+      if (!drag.flicked && pull>24) {
+        if (Fishing.phase==='bite') Fishing.setHook();
+        else Fishing.twitch();
+        drag.flicked=true;
+      }
       // One lift per stroke. Lowering the hand resets it for the next lift.
       if (drag.flicked) drag.startY=Math.min(drag.startY,e.clientY);
       if (e.clientY>drag.startY) {
@@ -23594,10 +23602,17 @@ const FishMarket = {
       else market.rods.push(id);
     });
   },
+  reservation(market) {
+    const recipe=market.order && this.menu.find(r=>r.id===market.order.recipe);
+    if (!recipe) return null;
+    const id=recipe.species || this.ingredients(recipe,market.hold)?.id;
+    return id ? {id,quantity:recipe.quantity} : null;
+  },
   sell(id,lot,offer,portId) {
     return Ledger.change(draft=>{
       PortOffice.requirePort(portId);
       const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
+      if (this.reservation(market)?.id===id) throw Error('这批鱼要交给饭馆，退单后才能整批卖出。');
       if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
         throw new Error('鱼舱或收购价已有变动，请查看新报价。');
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
@@ -23730,9 +23745,8 @@ const FishMarket = {
     }
     if (desk==='fishhold') {
       const hold=group('随船鱼舱','fish','hold');
-      const order=market.order, recipe=order && this.menu.find(r=>r.id===order.recipe);
-      const reserved=recipe && this.ingredients(recipe,market.hold);
-      if (reserved) {
+      const order=market.order, reserved=this.reservation(market);
+      if (reserved && market.hold[reserved.id]) {
         const promise=el('div','','market-promise'), go=el('button','查看委托','office-secondary');
         go.type='button'; go.dataset.officeKey='meal-promise';
         go.onclick=()=>{
@@ -23740,7 +23754,7 @@ const FishMarket = {
           const handover=byId('market-deliver');
           (handover.disabled?byId('office-tabs').querySelector('[data-office=market]'):handover).focus();
         };
-        promise.append(el('span',order.place+'饭馆在等 '+recipe.quantity+' 尾'+fishName(reserved.id)+'。'),go);
+        promise.append(el('span',order.place+'饭馆在等 '+reserved.quantity+' 尾'+fishName(reserved.id)+'。'),go);
         hold.append(promise);
       }
       const quotes=el('table','','market-quotes');
@@ -23760,7 +23774,9 @@ const FishMarket = {
         const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
         const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
         const offer=port && this.bid(Ledger.state,portId,grade,lot);
-        button(line,port?'卖出 · '+offer+' 银币':'靠港卖鱼',()=>this.sell(id,lot,offer,portId),!port,'market-sell-'+id);
+        const promised=reserved?.id===id;
+        button(line,promised?'留给饭馆':port?'卖出 · '+offer+' 银币':'靠港卖鱼',
+          ()=>this.sell(id,lot,offer,portId),promised || !port,'market-sell-'+id);
       }
       const details=el('details','','market-details');
       details.open=this.showQuotes;
@@ -23809,9 +23825,8 @@ const Galley = {
     return portId==='cape' && state.salvage?.returned?.home?.includes('keepsake') && !state.fishMarket.hearth?.cape?.teaForSister;
   },
   portions(market) {
-    const order=market.order, recipe=order && FishMarket.menu.find(r=>r.id===order.recipe);
-    const promised=recipe && (recipe.species || FishMarket.ingredients(recipe,market.hold)?.id);
-    return Object.entries(market.hold).filter(([id,lot])=>Fishing.species.some(f=>f.id===id) && lot.count>(id===promised?recipe.quantity:0));
+    const reserved=FishMarket.reservation(market);
+    return Object.entries(market.hold).filter(([id,lot])=>Fishing.species.some(f=>f.id===id) && lot.count>(id===reserved?.id?reserved.quantity:0));
   },
   init() {
     const dialog=byId('galley');
