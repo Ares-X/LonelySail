@@ -149,7 +149,51 @@ async function main() {
     });
     assert.equal(resizeSafe, true, 'resize() handles null getInternalformatParameter');
 
-    // 11. Synchronous throw from indexedDB.open rejects Ledger.ready cleanly instead of crashing boot
+    // 11. Preview hotkeys toggle gates 1-9/Y/0 and persists
+    const hotkeyGate = await page.evaluate(() => {
+      const box = byId('preview-hotkeys');
+      box.checked = false;
+      box.dispatchEvent(new Event('change'));
+      const before = Weather.ovr;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3' }));
+      const blocked = Weather.ovr;
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3' }));
+      const allowed = Weather.ovr;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', code: 'Digit0' }));
+      return { before, blocked, allowed, reset: Weather.ovr };
+    });
+    assert.deepEqual(hotkeyGate, { before: -1, blocked: -1, allowed: 2, reset: -1 }, 'Preview hotkeys obey toggle');
+
+    // 12. SaveArchive exports, rejects corrupt files, and restores Ledger + localStorage atomically
+    const archiveCheck = await page.evaluate(async () => {
+      await Ledger.change(d => { d.coins = 777; });
+      localStorage.setItem('lone-sail.ship', 'junk');
+      const snap = SaveArchive.snapshot();
+      let rejectedBad = false;
+      try { SaveArchive.parse('{"format":"lone-sail-save","version":1,"account":{"coins":-5}}'); }
+      catch { rejectedBad = true; }
+      await Ledger.change(d => { d.coins = 50; });
+      localStorage.setItem('lone-sail.ship', 'sloop');
+      await SaveArchive.apply(snap, false);
+      return {
+        exportedCoins: snap.account.coins,
+        exportedShip: snap.storage['lone-sail.ship'],
+        rejectedBad,
+        restoredCoins: Ledger.state.coins,
+        restoredShip: localStorage.getItem('lone-sail.ship')
+      };
+    });
+    assert.deepEqual(archiveCheck, {
+      exportedCoins: 777,
+      exportedShip: 'junk',
+      rejectedBad: true,
+      restoredCoins: 777,
+      restoredShip: 'junk'
+    }, 'SaveArchive round-trips IndexedDB + localStorage and rejects invalid payloads');
+
+    // 13. Synchronous throw from indexedDB.open rejects Ledger.ready cleanly instead of crashing boot
     const idbPage = await browser.newPage({ viewport: { width: 800, height: 500 } });
     const idbErrors = [];
     idbPage.on('pageerror', e => idbErrors.push(e.message));
@@ -170,7 +214,7 @@ async function main() {
     await idbPage.close();
 
     assert.deepEqual(pageErrors, [], 'No page errors during audit regression run');
-    console.log('audit-regression-smoke: all 11 checks passed');
+    console.log('audit-regression-smoke: all 13 checks passed');
   } finally {
     await browser.close();
   }
