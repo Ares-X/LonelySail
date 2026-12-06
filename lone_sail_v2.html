@@ -835,6 +835,19 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fog-office>strong{font:700 18px/1.3 var(--serif,serif)}.fog-office>p,.fog-office>div{grid-column:2;margin:0}
 .fog-office>p{font-size:14px;line-height:1.55}.fog-office>div{margin-top:3px}.fog-office button{min-height:40px}
 @media(pointer:coarse){#fog-watch-actions button,.fog-office button{min-height:44px}}
+#mail-watch{pointer-events:auto;width:min(290px,calc(100vw - 32px));padding:8px 11px;color:#f3eee2;background:#122e39f2;border:1px solid #8c9c927d;border-left:3px solid #d7b475;border-radius:5px;font:13px/1.43 var(--sans);text-shadow:none}
+#mail-watch header{display:flex;gap:7px;align-items:center}#mail-watch header .icon{color:#dfbc84}#mail-heading{color:#f6e5bd;font:600 16px/1.3 var(--serif)}
+#mail-watch button,#mail-paper button{border:1px solid #95a59c8c;border-radius:4px;padding:5px 9px;background:#27454c;color:#f1ead8;font:550 13px var(--sans);min-height:36px}
+#mail-watch #mail-fold{margin-left:auto;min-height:30px;background:transparent;color:#c9d7d4;font-size:12px}
+#mail-watch p{margin:5px 0 6px}#mail-reply{color:#f2cc87}#mail-actions{display:flex;gap:5px;flex-wrap:wrap}#mail-actions button:not([hidden]):not(:disabled){cursor:pointer}
+#mail-watch button:disabled{opacity:.6}#mail-actions button[data-primary=true]{background:#e6d4ac;color:#253d40;border-color:#dfca9f}
+#mail-paper{pointer-events:auto;width:min(500px,calc(100vw - 22px));max-height:calc(100dvh - 18px);overflow:auto;padding:0;background:#f3ead2;color:#253d40;border:1px solid #8b8068;border-radius:7px}
+#mail-paper .panel-head{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;background:#193541;color:#f7eddb}#mail-paper .panel-head h2{margin:0;font:600 22px var(--serif)}.mail-paper-place{margin:0 0 3px;font:11px var(--sans);color:#d6c8aa}
+.mail-paper-body{padding:8px 15px 14px;font:14px/1.5 var(--sans)}.mail-paper-body p{margin:5px 0 8px}#mail-notes{font-variant-numeric:tabular-nums;color:#385650}
+#mail-plot{display:block;width:100%;height:auto;max-height:42dvh;aspect-ratio:450/226;border:1px solid #b4a78a;border-radius:3px;background:#f6edd7;cursor:crosshair;touch-action:manipulation}
+.mail-paper-body footer{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:13px;color:#694c35}#mail-paper #mail-erase{color:#435552;background:transparent;border-color:#9d987f}
+@media(pointer:coarse){#mail-watch button,#mail-watch #mail-fold,#mail-paper button{min-height:44px}}
+@media(max-width:760px),(max-height:440px){#sail-orders:has(#mail-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #shore-watch{pointer-events:auto;box-sizing:border-box;width:min(255px,calc(100vw - 32px));padding:9px 12px;color:#f4ead3;background:#173132f2;border:1px solid #779692;border-left:3px solid #8fc4ae;border-radius:4px;text-shadow:none;font:13px/1.45 system-ui}
 #shore-watch strong{color:#a8deca}#shore-watch p{margin:3px 0}#shore-hooks:not([hidden]){display:flex;gap:6px;margin-top:6px}
 #shore-hooks button,.shore-office button{min-height:38px;padding:4px 10px;border:1px solid #879c8a;border-radius:4px;color:#f7f0df;background:#36534f;font:inherit;cursor:pointer}
@@ -967,6 +980,17 @@ SOFTWARE. -->
       </div>
     </section>
     <section id="fog-watch" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
+    <section id="mail-watch" hidden aria-label="海上邮班">
+      <header><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><strong id="mail-heading"></strong><button type="button" id="mail-fold" aria-expanded="true" aria-controls="mail-controls" aria-label="收起邮艇提示">收起</button></header>
+      <div id="mail-controls">
+        <p id="mail-cue"></p><p id="mail-reply" role="status" hidden></p>
+        <div id="mail-actions">
+          <button type="button" data-mail-action="sound" hidden>鸣号听铃</button><button type="button" data-mail-action="paper" hidden>展开听音图</button>
+          <button type="button" data-mail-action="board" hidden>接人上船</button><button type="button" data-mail-action="tow" hidden>系上拖索</button><button type="button" data-mail-action="ride" hidden>载人先走</button>
+          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="release" hidden>解开拖索</button><button type="button" data-mail-action="land" hidden>送他们上岸</button><button type="button" data-mail-action="map" hidden></button>
+        </div>
+      </div>
+    </section>
     <section id="shore-watch" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="海上取景" hidden>
@@ -1026,6 +1050,12 @@ SOFTWARE. -->
     <button type="button" id="fish-action"><span id="fish-verb"></span><kbd aria-hidden="true">空格</kbd></button>
   </div>
 </section>
+<dialog id="mail-paper" aria-labelledby="mail-paper-title">
+  <header class="panel-head"><div><p class="mail-paper-place"></p><h2 id="mail-paper-title">听音方位图</h2></div><button type="button" id="mail-paper-close">回甲板</button></header>
+  <div class="mail-paper-body"><p id="mail-notes"></p><canvas id="mail-plot" width="900" height="452" tabindex="0" aria-label="听音方位图，北向上。点选水面画圈；键盘方向键移笔，回车画圈。"></canvas>
+    <p id="mail-paper-hint"></p><footer><span id="mail-pencil-status" role="status"></span><button type="button" id="mail-erase" hidden>擦去铅笔圈</button></footer>
+  </div>
+</dialog>
 <dialog id="fish-book" aria-labelledby="fish-book-title">
   <header class="panel-head"><h2 id="fish-book-title">随船钓具</h2><span id="fish-guide-progress" hidden></span><button type="button" id="fish-book-close" class="panel-close" aria-label="关闭钓具或图鉴">×</button></header>
   <div id="fish-fitting">
@@ -26055,6 +26085,252 @@ const PortOffice = {
 };
 
 // The soundings and boat tracks live in absolute chart coordinates across local-origin shifts.
+// Bearings are drawn from the two places the player actually listened. The
+// paper never sees the hull position. Its pencil circle is the player's guess.
+const Mailwatch = {
+  card:null, paper:null, busy:false, voyageId:null, feedback:'', until:0, echoTimer:0, nib:null,
+  init() {
+    this.card=byId('mail-watch'); this.paper=byId('mail-paper'); this.plot=byId('mail-plot');
+    byId('mail-fold').onclick=()=>this.fold(!byId('mail-controls').hidden);
+    this.card.onclick=e=>{
+      const key=e.target.closest('[data-mail-action]')?.dataset.mailAction;
+      if (key==='paper') {
+        if (!OffshoreMail.live) return;
+        this.nib=null; byId('mail-pencil-status').textContent=''; resetInput(); this.paper.showModal(); this.drawPaper(OffshoreMail.live);
+      } else if (key) this.command(key);
+    };
+    byId('mail-paper-close').onclick=()=>this.paper.close();
+    this.paper.addEventListener('keydown',e=>e.stopPropagation());
+    this.paper.addEventListener('close',()=>{
+      if (!this.card.hidden) this.card.querySelector('[data-mail-action=paper]:not([hidden])')?.focus({preventScroll:true});
+    });
+    byId('mail-erase').onclick=()=>this.command('pencil',null);
+    this.plot.onclick=e=>{
+      const rect=this.plot.getBoundingClientRect();
+      this.mark([(e.clientX-rect.left)/rect.width*450,(e.clientY-rect.top)/rect.height*226]);
+    };
+    this.plot.onkeydown=e=>{
+      const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+      if (moves[e.key]) {
+        e.preventDefault(); const [x,y]=this.nib || [225,113], [dx,dy]=moves[e.key];
+        const step=e.shiftKey?15:5;
+        this.nib=[clamp(x+step*dx,5,445),clamp(y+step*dy,5,221)];
+        this.drawPaper(OffshoreMail.live);
+      } else if (e.key==='Enter' || e.key===' ') {e.preventDefault();this.mark(this.nib || [225,113]);}
+    };
+  },
+  fold(shut) {
+    byId('mail-controls').hidden=shut;
+    const b=byId('mail-fold'); b.textContent=shut?'展开':'收起';
+    b.setAttribute('aria-expanded',String(!shut)); b.setAttribute('aria-label',b.textContent+'邮艇提示');
+  },
+  mark([x,y]) {
+    if (!this.view) return;
+    const {ox,oz,scale,tx,ty}=this.view;
+    this.command('pencil',{x:ox-(x-tx)/scale,z:oz-(y-ty)/scale});
+  },
+  async command(key,arg) {
+    const trip=OffshoreMail.live;
+    if (!trip || this.busy || (key==='sound' && this.echoTimer)) return;
+    this.busy=true; this.update();
+    try {
+      const f=OffshoreMail.fix();
+      if (key==='sound') {
+        activateVoyageAudio();
+        if (Snd.ready) {
+          const t=Snd.ctx.currentTime;
+          Snd.tone(t,.26,313,320,.10,Snd.amb,'triangle',.038);
+          Snd.tone(t+.30,.15,320,308,.075,Snd.amb,'triangle',.025);
+        }
+      }
+      const result=await OffshoreMail.act(key,arg);
+      if (OffshoreMail.live?.id!==trip.id) return;
+      if (key==='sound' && Number.isFinite(result?.bearing)) {
+        const b=result.bearing, travel=.51+Math.min(f.range,650)/343;
+        if (Snd.ready && Snd.ctx.state==='running') {
+          const angle=b*radiansPerDegree;
+          const out=Snd.fxPan(.95*Snd.directionPan(-Math.sin(angle),Math.cos(angle)));
+          const t=Snd.ctx.currentTime+travel, level=.18/(1+f.range/210);
+          for (const beat of [t,t+.27]) {
+            Snd.tone(beat,.28,1279,1274,level*.55,out,'sine',.005);
+            const ring=Snd.tone(beat,.76,636,633,level,out,'sine',.004);
+            if (beat!==t) ring.onended=()=>out.disconnect();
+          }
+        }
+        this.say('号声已出，等对方回两响。');
+        this.echoTimer=setTimeout(()=>{
+          this.echoTimer=0;
+          if (OffshoreMail.live?.id!==trip.id || OffshoreMail.live.stage!=='search') return;
+          this.say('两声回铃，约在'+compassPoint(b)+' '+bearingText(b)+'。'+(result.recorded?'已在纸上记线。':'船位太近，先横着驶开一段。'));
+          this.update();
+        },1000*(travel+.27));
+      } else if (key==='pencil') {
+        this.nib=null;
+        byId('mail-pencil-status').textContent=arg?'已圈下这片水面。':'已擦去铅笔圈。';
+      } else if (typeof result==='string') this.say(result);
+    } catch (error) {
+      if (this.paper.open) byId('mail-pencil-status').textContent=error.message;
+      else this.say(error.message);
+    } finally {this.busy=false;this.update();}
+  },
+  say(words) {this.feedback=words;this.feedbackStage=OffshoreMail.live?.stage;this.until=performance.now()+6000;},
+  update() {
+    if (!this.card) return;
+    const t=typeof OffshoreMail==='undefined'?null:OffshoreMail.live;
+    if (t?.id!==this.voyageId) {
+      clearTimeout(this.echoTimer); this.echoTimer=0;
+      this.voyageId=t?.id; this.until=0; this.nib=null; this.fold(false);
+      if (this.paper.open) this.paper.close();
+    }
+    if (this.paper.open && t?.stage!=='search') this.paper.close();
+    if (this.paper.open && t) this.drawPaper(t);
+    this.card.hidden=!t || !!t.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active ||
+      SailTrial.phase==='sailing' || !!document.querySelector('dialog[open]:not(#mail-paper)');
+    if (this.card.hidden) return;
+    const f=OffshoreMail.fix(); if (!f) {this.card.hidden=true;return;}
+    const otherWatch=!byId('fog-watch').hidden || !byId('shore-watch').hidden;
+    if (otherWatch && t.stage==='search' && !f.inSearch) {this.card.hidden=true;return;}
+    const crew=t.route==='squall'?'小满':'阿穗';
+    const stage=t.stage, notes=t.bearings || [], rail=f.side==='port'?'左舷':'右舷';
+    const labels={}, buttons=[];
+    let title, words;
+    if (stage==='search') {
+      const sighted=f.range<42 || f.canBoard;
+      if (sighted) {
+        title='断桅的蓝篷艇';
+        words=f.canBoard?'船舷已经并齐。'+crew+'伸手等你拉一把。':
+          !f.slow?'蓝篷在'+rail+'。收帆卸风，缓下来再并靠。':'把邮艇留在'+rail+'，从船侧缓缓靠过去。';
+        buttons.push('board','sound');
+      } else if (f.inSearch) {
+        title='听邮艇的回铃';
+        if (t.guess) {
+          const g=courseTo(t.guess);
+          words=g.range<25?'已到你圈的水面，留意蓝篷和桅上连闪两下的灯。':'你圈的水面在'+compassPoint(g.bearing)+' '+bearingText(g.bearing)+'，约 '+distanceText(g.range)+'。';
+        } else if (notes.length) {
+          const b=notes[notes.length-1].bearing;
+          words='上次铃声约在'+compassPoint(b)+' '+bearingText(b)+'。'+(notes.length>1?'摊开纸图，圈出你想搜的水面。':'横着驶开一段再听，第二条线能帮你收小范围。');
+        } else words='鸣一声号。若有人回应，记下铃声传来的方向。';
+        buttons.push('sound');
+      } else {
+        title='失帆的邮艇'; words='先航到寄信人说的水面。那里听得见回铃，也能看见断桅的灯。';
+        labels.map='看搜索海区';buttons.push('map');
+      }
+      if (notes.length) buttons.push('paper');
+      labels.sound=this.echoTimer?'听回铃…':'鸣号听铃';
+    } else if (stage==='tow') {
+      const tight=f.strain>.77, line=t.line==='short'?'短索':'长索';
+      title='拖带中 · '+line;
+      words=tight?'拖索猛地绷紧。收一点帆，缓缓转向，等艇艏越过浪脊。':
+        f.strain>.40?'拖索已吃力。留意艇艏起伏，转弯时给它一些余量。':'拖索还有垂度。长索缓冲涌浪，短索便于小范围转向。';
+      labels.line=t.line==='short'?'放长拖索':'收成短索';
+      if (f.canLand) buttons.push('land');
+      buttons.push('line','release');
+      if (!f.canLand) {labels.map='看返港航路';buttons.push('map');}
+    } else if (stage==='aboard') {
+      title=crew+'已上船';
+      words=f.canTow?crew+'护住包裹，回头望了眼蓝篷。可以先载人走，也可以把艇拖回去。':
+        '人和包裹都在。要带回邮艇，回到蓝篷旁慢速并靠，再系拖索。';
+      if (f.canLand) buttons.push('land');
+      if (f.canTow) buttons.push('tow');
+      buttons.push('ride');
+    } else {
+      title='带'+crew+'返港'; words=f.canLand?'已到'+f.homeName+'泊位，'+crew+'护着包裹等你靠岸。':crew+'抱着包裹坐在船尾。驶入任一港口的泊位，就能把她送上岸。';
+      labels.map='看返港航路'; buttons.push(f.canLand?'land':'map');
+    }
+    const write=(id,s)=>{const el=byId(id);if (el.textContent!==s) el.textContent=s;};
+    write('mail-heading',title);write('mail-cue',words);
+    const reply=byId('mail-reply'); reply.hidden=stage!==this.feedbackStage || performance.now()>=this.until;
+    if (!reply.hidden) write('mail-reply',this.feedback);
+    for (const b of this.card.querySelectorAll('[data-mail-action]')) {
+      const k=b.dataset.mailAction; b.hidden=!buttons.includes(k);
+      if (b.hidden) continue;
+      if (labels[k] && b.textContent!==labels[k]) b.textContent=labels[k];
+      b.disabled=this.busy || (k==='sound' && (!f.canSound || !!this.echoTimer));
+      b.dataset.primary=String(k===buttons[0]);
+    }
+  },
+  drawPaper(t) {
+    const sample=(t?.bearings || []).slice(-2);
+    if (!sample.length) {this.paper.close();this.view=null;return;}
+    const {x:ox,z:oz}=sample[0];
+    const point=(x,z)=>({x:-Globe.dx(x-ox),y:oz-z});
+    const readings=sample.map(note=>{
+      const a=note.bearing*radiansPerDegree;
+      return {...point(note.x,note.z),dx:Math.sin(a),dy:-Math.cos(a),note};
+    });
+    const [a,b]=readings, boat=point(Weather.absX(),Weather.absZ()), guess=t.guess && point(t.guess.x,t.guess.z);
+    const bounds=readings.flatMap(p=>[p,{x:p.x+160*p.dx,y:p.y+160*p.dy}]);
+    let crossing=null;
+    if (b) {
+      const det=a.dx*b.dy-a.dy*b.dx, qx=b.x-a.x, qy=b.y-a.y;
+      if (Math.abs(det)>.21) {
+        const da=(qx*b.dy-qy*b.dx)/det, db=(qx*a.dy-qy*a.dx)/det;
+        if (Math.min(da,db)>0 && Math.max(da,db)<1200) {
+          crossing={x:a.x+a.dx*da,y:a.y+a.dy*da};bounds.push(crossing);
+        }
+      }
+    }
+    if (guess) bounds.push(guess);
+    if (Math.hypot(boat.x,boat.y)<1000) bounds.push(boat);
+    const x0=Math.min(...bounds.map(p=>p.x)), x1=Math.max(...bounds.map(p=>p.x));
+    const y0=Math.min(...bounds.map(p=>p.y)), y1=Math.max(...bounds.map(p=>p.y));
+    const scale=Math.min(395/Math.max(185,x1-x0),153/Math.max(112,y1-y0));
+    const tx=225-(x1+x0)*.5*scale, ty=109-(y1+y0)*.5*scale;
+    this.view={ox,oz,tx,ty,scale};
+    const px=p=>tx+p.x*scale, py=p=>ty+p.y*scale;
+    const c=this.plot.getContext('2d');
+    c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,450,226);
+    c.strokeStyle='#d3c7ab';c.lineWidth=.65;
+    const spacing=scale*(scale>1?25:scale>.35?50:100);
+    c.beginPath();
+    for(let x=tx%spacing;x<450;x+=spacing){c.moveTo(x,0);c.lineTo(x,226);}
+    for(let y=ty%spacing;y<226;y+=spacing){c.moveTo(0,y);c.lineTo(450,y);}
+    c.stroke();
+    const stroke=(x,y,ex,ey)=>{c.beginPath();c.moveTo(x,y);c.lineTo(ex,ey);c.stroke();};
+    const circle=(x,y,r,fill)=>{c.beginPath();c.arc(x,y,r,0,TAU);if(fill)c.fill();else c.stroke();};
+    for (const [i,p] of readings.entries()) {
+      const x=px(p),y=py(p),fan=58, reach=680;
+      c.fillStyle=i?'#49787325':'#b0773a25';
+      c.beginPath();c.moveTo(x,y);
+      c.lineTo(x+p.dx*reach-p.dy*fan,y+p.dy*reach+p.dx*fan);
+      c.lineTo(x+p.dx*reach+p.dy*fan,y+p.dy*reach-p.dx*fan);c.closePath();c.fill();
+      c.strokeStyle=c.fillStyle=i?'#306b69':'#93603a';c.lineWidth=1.8;
+      c.setLineDash(i?[5,3]:[]);stroke(x,y,x+p.dx*reach,y+p.dy*reach);c.setLineDash([]);
+      circle(x,y,3.6,true);
+      c.font='bold 11px sans-serif';c.fillText(i?'乙':'甲',x+5,y-7);
+    }
+    if (px(boat)>4 && px(boat)<446 && py(boat)>4 && py(boat)<222) {
+      c.save();c.translate(px(boat),py(boat));c.rotate(-Boat.heading);
+      c.fillStyle='#203e4c';c.strokeStyle='#fff6db';c.lineWidth=1.3;
+      c.beginPath();c.moveTo(0,-7);c.lineTo(4.5,6);c.lineTo(0,4);c.lineTo(-4.5,6);c.closePath();c.fill();c.stroke();c.restore();
+    }
+    if (guess) {
+      c.save();c.translate(px(guess),py(guess));c.rotate(-.22);c.setLineDash([5,2]);
+      c.strokeStyle='#79483b';c.lineWidth=1.8;
+      c.beginPath();c.ellipse(0,0,15,11,0,0,TAU);c.stroke();c.restore();
+    }
+    if (this.nib) {
+      c.strokeStyle='#644038';c.lineWidth=1;
+      const [x,y]=this.nib;stroke(x-7,y,x+7,y);stroke(x,y-7,x,y+7);
+    }
+    c.fillStyle='#f4ecd9';c.fillRect(5,4,23,38);c.fillStyle=c.strokeStyle='#385556';
+    c.font='bold 11px sans-serif';c.fillText('北',10,16);
+    c.lineWidth=1.5;stroke(16,36,16,21);stroke(12,26,16,21);stroke(20,26,16,21);
+    const metres=scale>1?25:scale>.35?50:100, bar=scale*metres;
+    c.fillStyle='#f4ecd9';c.fillRect(5,201,bar+18,20);c.strokeStyle=c.fillStyle='#385556';
+    stroke(12,216,12+bar,216);stroke(12,213,12,218);stroke(12+bar,213,12+bar,218);
+    c.font='10px sans-serif';c.fillText(metres+' m',12,211);
+    const write=(node,s)=>{if (node.textContent!==s) node.textContent=s;};
+    write(this.paper.querySelector('.mail-paper-place'),t.route==='squall'?'风暴海峡 · 测候班':'云镜海 · 海上邮班');
+    write(byId('mail-notes'),sample.map((p,i)=>(i?'乙':'甲')+' · '+(p.station || '本船')+' '+bearingText(p.bearing)).join('　／　'));
+    const clue=!b?'一条声线只给方向。横着驶开再听一次。':crossing?'两片声线在前方交叠，邮艇仍可能顺浪漂移。':'两条线没有在前方明显交会。试着横穿声线，再听一次。';
+    write(byId('mail-paper-hint'),clue+'点图圈下想搜的水面。');
+    const status=byId('mail-pencil-status');
+    if (guess && !status.textContent) status.textContent='虚线圈是你选的水面。';
+    byId('mail-erase').hidden=!guess;
+  }
+};
+
 const FogVoyage = {
   trip:null, busy:false, saveAt:0, writing:false,
   get book() { return Ledger.state?.fogVoyage; },
