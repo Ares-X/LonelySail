@@ -170,6 +170,8 @@ node tools/capture-scene-review.cjs
 
 如果 Playwright 安装在其他位置，可通过 `PLAYWRIGHT_PATH` 指定它的包路径。验收记录包含源码提交、游戏文件的 SHA-256、截图的视角和航行状态。
 
+冒烟与检查脚本可以一次跑完：`npm install` 装好 `playwright-core`（不下载浏览器，脚本使用已安装的 Chrome），然后 `npm test` 顺序运行 `tools/` 下全部 `*-smoke.cjs` 和 `*-check.cjs`，逐个打印通过或失败，结束时汇总并以非零退出码报告失败项的日志。`npm test -- fish market` 只运行文件名包含这些词的脚本；单个脚本超过 15 分钟会被终止，可用 `SMOKE_TIMEOUT_MS` 调整。
+
 运行 `node tools/sail-audio-smoke.cjs` 可通过 Chrome 的真实音频输出检查拍帆、重新吃风、收帆静默、远近雨声混合与雨停后重新降雨。
 
 运行 `node tools/helm-trial-smoke.cjs` 可从启航入口以手舵驶过三道旗门。`node tools/coastal-relief-smoke.cjs` 核对白脊大陆、灯岬和无名岛的实绘地面与船底测深，并检查远近地形切换与纹理释放。
