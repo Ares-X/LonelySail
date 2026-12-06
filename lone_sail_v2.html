@@ -13267,7 +13267,7 @@ const Spray = {
 };
 function splash(x, z, n, up, spread, life, size = 0.15) {
   const h = Waves.height(x, z);
-  if (Snd.ready) Snd.ripple(x, h, z, spread);
+  if (Snd.ready) Snd.ripple(x, h, z, spread, up);
   for (let i = 0; i < n; i++) Spray.emit([x + (Math.random() - .5) * spread, h, z + (Math.random() - .5) * spread], [0, up * (0.5 + Math.random()), 0], spread, life, 1, size * (0.6 + Math.random() * 0.8));
 }
 
@@ -13446,7 +13446,7 @@ const Fish = {
       const across=(Math.random()-.5)*.98,along=(entry?.95:-.72)+Math.random()*.75;
       Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+Math.random()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*Math.random(),1,.033+.055*Math.random());
     }
-    if(F.lead && Snd.ready)Snd.ripple(x,y,z,entry?.8:.52);
+    if(F.lead && Snd.ready)Snd.ripple(x,y,z,(entry?.8:.52)*F.scale,Math.abs(F.v[1]));
   },
   update(dt,W) {
     const day=smooth(-.10,.12,Sky.sunDir[1]),calm=1-smooth(.28,.76,Math.max(.93*W.rain,W.storm));
@@ -14045,7 +14045,7 @@ const Birds = {
           const d = Math.hypot(bird.p[0]-Cam.pos[0], bird.p[1]-Cam.pos[1], bird.p[2]-Cam.pos[2]);
           if (d < nearest) { calling = bird; nearest = d; }
         }
-        if (calling) Snd.gull(1-nearest/240, Snd.location(...calling.p)[1], calling.kind);
+        if (calling) Snd.gull(1-nearest/240, Snd.location(...calling.p)[1], calling.kind, calling);
       }
     }
     this.build();
@@ -14227,7 +14227,7 @@ const Whales = {
           w.splashed = 2; const m = M4.xform(w.model, [0, 0, 2]);
           if(w.glow>.01){this.impactStrength=w.glow/dark;impact.set([m[0],m[2],0,w.glow]);}
           for (let j = 0; j < 900; j++) { const a = Math.random() * TAU, r = Math.random() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + Math.random() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + Math.random() * 0.45); }
-          if (Snd.ready) Snd.breach(...Snd.location(...m));
+          if (Snd.ready) Snd.breach(...Snd.location(...m), -w.vy, w.roll);
         }
         if (w.y < -12) { w.state = 'deep'; w.t = 0; w.roll = 0; w.breach = false; }
       }
@@ -14242,7 +14242,10 @@ const Whales = {
     this.songT -= dt;
     if (this.songT <= 0) {
       this.songT = 9 + Math.random() * 16;
-      if (Snd.ready && this.list.length && (Sky.sunDir[1] < 0 || Math.random() < 0.5)) Snd.song(...Snd.location(this.list[0].x, this.list[0].y, this.list[0].z));
+      const singer = this.list[0];
+      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || Math.random() < 0.5)) {
+        Snd.song(...Snd.location(singer.x, singer.y, singer.z), singer);
+      }
     }
   },
   startBreath(w,age) {
@@ -14250,7 +14253,7 @@ const Whales = {
     p[0]-=course[0]*w.spd*age; p[2]-=course[1]*w.spd*age;
     p[1]=Math.max(p[1],Waves.height(p[0],p[2])+.08);
     w.breath={p,course,age};
-    if (Snd.ready) Snd.blow(...Snd.location(...p));
+    if (Snd.ready) Snd.blow(...Snd.location(...p), w.surf / w.surfMax);
   },
   drawBreaths(omit) {
     const P=PR.whaleBreath;
@@ -14420,11 +14423,12 @@ const Snd = {
     };
     this.rainLayers = [];
     const rainBed = (buffer, type, hz, q, dest) => {
-      const sound = {...layer(type, hz, q, dest), buffer, source: null};
+      const sound = {...layer(type, hz, q, dest), buffer, source: null, nextTake: 0};
       this.rainLayers.push(sound);
       return sound;
     };
-    this.weatherBed = this.g(1); this.weatherBed.connect(this.amb);
+    this.thunderSpace = this.g(1); this.thunderSpace.connect(this.amb);
+    this.weatherBed = this.g(1); this.weatherBed.connect(this.thunderSpace);
     this.windPan = this.fxPan(0, 0, this.weatherBed); this.shorePan = this.fxPan(0, .16);
     this.ocean = bed(this.brown, 'bandpass', 140, .60, this.amb, .81);
     this.wash = bed(this.pink, 'bandpass', 620, .55);
@@ -14438,13 +14442,14 @@ const Snd = {
     this.deckRain = rainBed(rainDrops(6.73, 3.5, 'wood'), 'lowpass', 4900, .64, this.deckRainPan);
     this.heavyDrops = rainBed(rainDrops(4.19, 27, 'wood', true), 'lowpass', 3900, .64, this.deckRainPan);
     this.shore = bed(this.pink, 'bandpass', 800, .68, this.shorePan, .73);
+    this.backwash = bed(this.white, 'bandpass', 1600, .74, this.shorePan, .81);
     this.deep = bed(this.brown, 'bandpass', 104, 1.2);
     this.surgePan = this.fxPan(0, .18);
     this.surgeRumble = bed(this.brown, 'bandpass', 82, .86, this.amb, .63);
     this.surgeWash = bed(this.pink, 'bandpass', 620, .66, this.surgePan, .83);
     this.canvasBus = this.g(1); this.canvasBus.connect(this.amb);
     this.fishingBus = this.g(1); this.fishingBus.connect(this.amb);
-    this.washPhase = 0; this.shorePhase = .3; this.creakCD = 2;
+    this.windTravel = 0; this.swash = 0; this.creakCD = 2;
     this.ropeTravel = 0; this.lastSheet = Boat.sheet; this.lastArea = Boat.area; this.lastSpill = Boat.spill;
     this.nextRipple = 0; this.mixClock = 1;
     this.ks = new Map(); this.phraseT = C.currentTime + 1.2; this.ci = 0;
@@ -14485,23 +14490,38 @@ const Snd = {
   mixRain(amount, gust, gale, eddy) {
     const t = this.ctx.currentTime, wet = amount > .001;
     if (wet) this.lastRainTime = t;
-    if (!this.rain.source) {
-      if (!wet) return;
+    if (!wet && !this.rain.source) return;
+    if (!wet && t - this.lastRainTime > 1.2) {
       for (const sound of this.rainLayers) {
-        const source = this.ctx.createBufferSource();
-        source.buffer = sound.buffer; source.loop = true;
-        source.connect(sound.filter); source.start(t, Math.random() * sound.buffer.duration);
-        sound.source = source;
-      }
-    } else if (!wet && t - this.lastRainTime > 1.2) {
-      // Let the gain envelopes reach silence before retiring the four looping sources.
-      for (const sound of this.rainLayers) {
-        sound.source.stop(); sound.source.disconnect(); sound.source = null;
+        sound.source.stop(t); sound.source = null; sound.fade = null;
       }
       return;
     }
+    // Change to an independent stretch before the tap pattern repeats. A
+    // short overlap keeps the noise floor continuous, even on a slow frame.
+    if (wet) for (const sound of this.rainLayers) {
+      if (sound.source && t < sound.nextTake) continue;
+      const source = this.ctx.createBufferSource(), fade = this.g(0);
+      source.buffer = sound.buffer; source.loop = true;
+      if (sound.source) {
+        source.playbackRate.value = sound.source.playbackRate.value;
+        sound.fade.gain.setValueAtTime(1, t);
+        sound.fade.gain.linearRampToValueAtTime(0, t + .088);
+        sound.source.stop(t + .09);
+      }
+      source.connect(fade); fade.connect(sound.filter);
+      fade.gain.setValueAtTime(0, t); fade.gain.linearRampToValueAtTime(1, t + .088);
+      source.onended = () => { source.disconnect(); fade.disconnect(); };
+      source.start(t, Math.random() * sound.buffer.duration);
+      sound.source = source; sound.fade = fade;
+      sound.nextTake = sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * Math.random());
+    }
     const rain = wet ? clamp(amount, 0, 1) : 0, shower = smooth(.13, .82, rain);
-    const sheet = .76 + .24 * gust + .10 * (eddy - .5);
+    // Sparse drops arrive in pockets. A downpour fills in the spaces, but its
+    // veil still passes across the sea in broad sheets.
+    const pocket = vnJ(t * .38, this.windTravel * .031, 521);
+    const sheet = lerp(.26, 1.19, smooth(.13, .85, pocket)) * (1 - .30*shower)
+      + .30*shower + .12*(gust-.5);
     // The deck is a finite emitter. The sea surrounds the listener even when
     // the vessel is a distant silhouette or when the camera moves out fishing.
     const ship = Boat.ship, ear = M4.xform(Boat.inv, Cam.pos);
@@ -14511,69 +14531,94 @@ const Snd = {
     const deck = (TempleView.active ? .08 : 1) / (1 + (distance / 8)**1.55);
     const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
     this.P(this.deckRainPan.pan, .62 * (1-deck) * this.directionPan(Boat.x-Cam.pos[0], Boat.z-Cam.pos[2]), .18);
-    this.P(this.deckRain.gain, .53 * smooth(0, .14, rain) * (1 - .49 * shower) * deck);
-    this.P(this.deckRain.source.playbackRate, .61 + .87 * Math.sqrt(rain), .25);
+    this.P(this.deckRain.gain, .53 * smooth(0, .14, rain) * (1 - .49 * shower) * deck * (.30 + .70*sheet));
+    this.P(this.deckRain.source.playbackRate, (.61 + .87 * Math.sqrt(rain)) * (.88 + .24*pocket), .25);
     this.P(this.heavyDrops.gain, .77 * shower * sheet * deck);
     this.P(this.heavyDrops.source.playbackRate, .57 + .79 * rain + .17 * rain * gust, .25);
     this.P(this.waterDrops.gain, (.36 * smooth(0, .23, rain) + .36*shower) * sea * sheet);
-    this.P(this.waterDrops.source.playbackRate, .53 + .82*Math.sqrt(rain), .25);
+    this.P(this.waterDrops.source.playbackRate, (.53 + .82*Math.sqrt(rain)) * (.87 + .24*eddy), .25);
     this.P(this.rain.gain, .20 * rain**1.55 * sheet * sea);
     this.P(this.rain.filter.frequency, 1900 + 2100 * rain + 610 * gale);
   },
   update(dt, s) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const H = s.waveH, relativeWind = Boat.aws, near = this.deckLevel();
-    this.washPhase += dt * (.13 + .045 * Math.sin(this.shorePhase * .61));
-    this.shorePhase += dt * (.67 + .13 * Math.sin(this.washPhase));
+    this.windTravel += dt * s.wind * s.gust;
     // Control-rate filters glide between updates; contacts still use each simulation frame.
     this.mixClock += dt;
     if (this.mixClock >= .040) {
+      const elapsed = this.mixClock;
       this.mixClock = 0;
       const swell = smooth(.06, 3.4, H), rise = clamp(s.vy / 2, -1, 1);
-      const crest = clamp(.48 + .31 * Math.sin(this.washPhase * TAU) + .21 * rise, 0, 1);
+      const x = Cam.pos[0], z = Cam.pos[2];
+      // Follow the wave train passing the ear. A still hull between sets
+      // gets a low wash; there is no clock counting off the next wave.
+      const crest = smooth(-.18, .37, Waves.height(x, z) / (.14 + H) + .10*near*rise);
       const run = smooth(.12, 5.6, s.speed);
-      this.P(this.ocean.gain, (.16 + .39 * swell) * (.78 + .22 * crest));
+      this.P(this.ocean.gain, (.085 + .43 * swell) * (.41 + .65 * crest));
       this.P(this.ocean.filter.frequency, 95 + 140 * swell + 36 * crest);
-      this.P(this.wash.gain, (.065 + .32 * swell) * (.34 + .66 * crest));
-      this.P(this.wash.filter.frequency, 380 + 830 * crest + 230 * swell);
-      this.P(this.wake.gain, near * run * (.10 + .075 * crest) + .052 * clamp(s.foam, 0, 1.5));
+      this.P(this.ocean.rate, .65 + .26*crest, .41);
+      this.P(this.wash.gain, (.073 + .35 * swell) * (.085 + .94 * crest**1.6), .16);
+      this.P(this.wash.filter.frequency, 340 + 1180 * crest + 230 * swell);
+      this.P(this.wash.rate, .86 + .25*crest, .24);
+      this.P(this.wake.gain, near * run * (.064 + .16 * crest) + .045 * clamp(s.foam, 0, 1.5));
       this.P(this.wake.filter.frequency, 1080 + 2300 * run + 480 * crest);
+      this.P(this.wake.rate, .78 + .21*run + .15*crest);
       const air = s.wind * s.gust, breeze = smooth(.5, 11, air), gale = smooth(9, 26, air);
       const gust = smooth(.82, 1.25, s.gust);
-      // Gusts catch the rig first. Low turbulent pressure dominates at gale force.
-      const eddy = .52 + .28 * Math.sin(4.1 * this.washPhase + this.shorePhase)
-                        + .20 * Math.sin(3.7 * this.shorePhase);
-      this.P(this.wind.gain, (.009 + .20 * breeze + .22 * gale) * (.68 + .46 * gust + .18 * eddy));
+      // Turbulence travels with the air. Narrow eddies briefly excite the
+      // rigging, while longer gusts move the lower band around the listener.
+      const eddy = vnJ(this.windTravel / 19, .011*(Waves.originX+x+z+Waves.originZ), 103);
+      const gustFront = vnJ(this.windTravel / 47, .007*(Waves.originZ+z), 211);
+      this.P(this.wind.gain, (.005 + .22*breeze + .24*gale) * (.32 + .55*gust + .58*gustFront));
       this.P(this.wind.filter.frequency, 420 + 640 * breeze + 980 * gale + (110 + 350 * gale) * eddy);
-      this.P(this.windBuffet.gain, gale * (.12 + .79 * gust) * (.6 + .4 * eddy), .10);
+      this.P(this.wind.rate, .87 + .37*eddy, .23);
+      this.P(this.windBuffet.gain, gale * (.11 + .79 * gust) * (.16 + .92 * gustFront), .16);
       this.P(this.windBuffet.filter.frequency, 85 + 92 * gust + 80 * gale);
-      this.P(this.windPan.pan, .52 * this.directionPan(-Boat.tw[0], -Boat.tw[1]), .22);
-      this.P(this.rigWind.gain, .31 * smooth(4, 20, relativeWind) * near * (.48 + .52 * gust));
-      this.P(this.rigWind.filter.frequency, (490 + 52 * relativeWind + 90 * eddy) * this.hullPitch(), .18);
+      this.P(this.windBuffet.rate, .57 + .23*gustFront, .33);
+      this.P(this.windPan.pan, .55 * this.directionPan(-Boat.tw[0], -Boat.tw[1]) + .24*gale*(eddy-.5), .22);
+      this.P(this.rigWind.gain, .39 * smooth(4, 20, relativeWind) * near * (.12 + .92 * smooth(.38,.76,eddy)) * (.43 + .57*gust));
+      this.P(this.rigWind.filter.frequency, (460 + 50 * relativeWind + 290 * eddy) * this.hullPitch(), .18);
       this.mixRain(s.rain, gust, gale, eddy);
-      const breaker = (.5 + .5 * Math.sin(this.shorePhase + .63 * Math.sin(.47 * this.shorePhase)))**3;
       const coast = Math.exp(-Math.max(0, s.shore) / 175);
-      this.P(this.shore.gain, coast * (.26 + .46 * swell) * (.18 + .82 * breaker), .25);
-      this.P(this.shore.filter.frequency, 420 + 1510 * breaker, .25);
+      let breaker = 0, rock = 0;
+      if (s.island && coast > .001) {
+        const dx = s.island.x-Waves.originX-x, dz = s.island.z-Waves.originZ-z;
+        const reach = Math.max(0, s.shore) / (Math.hypot(dx, dz) || 1);
+        const shoreHeight = Waves.height(x + dx*reach, z + dz*reach);
+        rock = s.island.type === 1 || s.island.type === 3 ? 1 : 0;
+        breaker = smooth(-.03, .33, shoreHeight / (.12+H)) ** (1 + rock);
+        this.P(this.shorePan.pan, .77*this.directionPan(dx,dz), .32);
+      }
+      this.swash += (breaker-this.swash) * -Math.expm1(-elapsed / (breaker > this.swash ? .34 : 1.7));
+      const drawdown = Math.max(0, this.swash-breaker);
+      this.P(this.shore.gain, coast * (.30 + .60*swell) * (.035 + (.86+.22*rock)*breaker), .14);
+      this.P(this.shore.filter.frequency, 310 + (1580 + 680*rock)*breaker, .18);
+      this.P(this.shore.rate, .64 + .28*breaker, .23);
+      this.P(this.backwash.gain, coast*(.13+.24*swell)*drawdown*(1-.52*rock), .22);
+      this.P(this.backwash.filter.frequency, 990 + 1750*drawdown, .30);
       if (Waves.surge) {
         const d = Waves.dir[SURGE_WAVE], k = Waves.k[SURGE_WAVE];
         const phase = k*(d[0]*Cam.pos[0] + d[1]*Cam.pos[2]) + Waves.ph[SURGE_WAVE];
         const crest = smooth(-.48, .88, Math.sin(phase)), rising = .5 - .5*Math.cos(phase);
         const energy = Waves.A[SURGE_WAVE] / 4, shallows = Math.exp(-Math.max(0, s.shore)/480);
+        // As the crest passes, foam gives way to a thinner seaward draw in the shallows.
+        const retreat = (1-rising)*(1-crest)*shallows;
         this.P(this.surgeRumble.gain, energy * (.23 + .72*rising), .35);
         this.P(this.surgeRumble.filter.frequency, 64 + 48*rising, .32);
-        this.P(this.surgeWash.gain, energy * (.08 + .95*shallows) * (.12 + .88*crest), .35);
-        this.P(this.surgeWash.filter.frequency, 260 + 1230*crest, .32);
+        this.P(this.surgeRumble.rate, .52 + .26*rising, .47);
+        this.P(this.surgeWash.gain, energy*((.08 + .95*shallows)*(.12 + .88*crest) + .33*retreat), .35);
+        this.P(this.surgeWash.filter.frequency, 260 + 1230*crest + 1530*retreat, .32);
+        this.P(this.surgeWash.rate, .68 + .37*crest + .52*retreat, .30);
         this.P(this.surgePan.pan, (.82*crest - .48) * this.directionPan(d[0], d[1]), .4);
       } else if (this.surgeSoundActive) {
         this.P(this.surgeRumble.gain, 0, .15); this.P(this.surgeWash.gain, 0, .15);
       }
       this.surgeSoundActive = Boolean(Waves.surge);
-      if (s.island) this.P(this.shorePan.pan, .77 * this.directionPan(s.island.x-Waves.originX-Cam.pos[0], s.island.z-Waves.originZ-Cam.pos[2]), .32);
       const submerged = TempleView.active;
       this.P(this.medium.frequency, submerged ? 490 : Math.min(18000, this.ctx.sampleRate * .45), .10);
       this.P(this.deep.gain, submerged ? .61 : 0, .27);
-      this.P(this.deep.filter.frequency, 104 + 24 * Math.sin(this.shorePhase * .43), .32);
+      this.P(this.deep.filter.frequency, 82 + 39*crest, .32);
     }
     if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.landing);
     if (s.gybe) this.gybeSnd();
@@ -14617,7 +14662,7 @@ const Snd = {
     const C = this.ctx, t = C.currentTime;
     const [distance, pan] = landing ? this.location(landing.x, landing.y, landing.z)
       : [0, .58 * side * this.directionPan(Boat.model[0], Boat.model[2])];
-    const pitch = landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : 1;
+    const pitch = landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : this.hullPitch();
     const weight = Math.pow(clamp(impact / 3, 0, 1), .62) / (1 + distance / 48);
     const speed = smooth(.3, 4.5, entry);
     const bed = this.weatherBed.gain;
@@ -14638,7 +14683,12 @@ const Snd = {
     hull.connect(ring); ring.connect(out); hull.start(t); hull.stop(t + .45);
 
     // A landing leaves a lower, longer wash around the hull as the displaced water spreads.
-    const arrival = t + .055 + .075*speed, duration = (.48 + .85*weight)/Math.sqrt(pitch);
+    const arrival = t + .043 + .068*speed + .024*Math.abs(side), duration = (.48 + .85*weight)/Math.sqrt(pitch);
+    if (Boat.ship.hullOffset) {
+      // The second float meets an oblique crest after the first has cut through.
+      this.burst(this.pink, t+.033+.079*Math.abs(side), .12+.10*weight, 840+630*speed, .87,
+        .39*weight, 'bandpass', out, .007, 375);
+    }
     const wash = this.burst(this.white, arrival, duration, (1850 + 800*speed)*pitch, .73,
       .87*weight, 'bandpass', out, .065 + .055*weight, 560);
     wash.s.onended = () => out.disconnect();
@@ -14646,8 +14696,8 @@ const Snd = {
   thud(I) {
     const t = this.ctx.currentTime, level = I * this.deckLevel(), pitch = this.hullPitch();
     const hull = this.fxPan(0, .08);
-    this.tone(t, .32, 116*pitch, 58*pitch, .43*level, hull, 'triangle', .005);
-    this.tone(t+.013, .19, 257*pitch, 181*pitch, .12*level, hull);
+    this.tone(t, .18+.19*I, (99+24*I)*pitch, 58*pitch, .43*level, hull, 'triangle', .005);
+    this.tone(t+.013, .12+.09*I, 257*pitch, 181*pitch, .12*level, hull);
     // A keel strike carries a short, rough drag after the body of the knock.
     this.burst(this.pink, t+.024, .26+.43*I, 1480, .86, .47*level, 'bandpass', hull, .017, 295);
   },
@@ -14655,12 +14705,15 @@ const Snd = {
     const t = this.ctx.currentTime, level = this.deckLevel() * (.45+.55*Boat.area);
     const side = this.directionPan(Boat.lee*Math.cos(Boat.heading), -Boat.lee*Math.sin(Boat.heading));
     const boom = this.fxPan(-side*.48, .13), pitch = this.hullPitch();
+    const load = smooth(1, 13, Boat.aws) * Boat.area;
+    const travel = .10 + .10 * smooth(.14, 1.45, Boat.sheet) + .065*(1-load);
+    const catchTime = t + travel;
     boom.pan.setValueAtTime(-side*.48, t);
-    boom.pan.linearRampToValueAtTime(side*.48, t+.25);
-    this.burst(this.pink, t, .26, 460, .64, .36*level, 'bandpass', boom, .08, 1850);
-    this.tone(t+.22, .19, 202*pitch, 101*pitch, .23*level, boom, 'triangle', .004);
-    this.burst(this.white, t+.225, .105, 1870, .9, .25*level, 'bandpass', boom, .005, 780);
-    this.tone(t+.28, .12, 332*pitch, 253*pitch, .068*level, boom, 'triangle');
+    boom.pan.linearRampToValueAtTime(side*.48, catchTime);
+    this.burst(this.pink, t, travel+.04, 460, .64, .36*level, 'bandpass', boom, travel*.28, 1250+740*load);
+    this.tone(catchTime, .16+.06*load, 202*pitch, 101*pitch, (.14+.11*load)*level, boom, 'triangle', .004);
+    this.burst(this.white, catchTime+.005, .08+.04*load, 1330+640*load, .9, .25*level, 'bandpass', boom, .005, 780);
+    this.tone(catchTime+.042+.036*(1-load), .12, 332*pitch, 253*pitch, .068*level, boom, 'triangle');
   },
   updateCanvas(dt) {
     // Patched panels share a physical sail in the rig. Listen at its centre of
@@ -14728,115 +14781,169 @@ const Snd = {
     // A deep unsupported course moves more slowly than a short jib panel.
     // The junk's bamboo battens split the cloth into shorter vibrating spans.
     const span = panel.plan.chord * Math.sqrt(panel.open) * (Boat.ship.id === 'junk' ? .48 : 1);
-    const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.95 + .10*Math.random());
-    const duration = (fill ? .29 : .14) / Math.sqrt(pitch);
+    const pressure = smooth(3, 95, Math.abs(panel.pressure));
+    const fold = .5+.5*Math.sin(panel.twist*3 + panel.phase*.47);
+    const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.90+.18*pressure);
+    const duration = (fill ? .32-.065*pressure : .10+.072*fold) / Math.sqrt(pitch);
     const body = this.burst(this.pink, t, duration, (fill ? 880 : 1550)*pitch, .79,
       level*(fill ? .94 : .68), 'bandpass', out, fill ? .025 : .009, (fill ? 235 : 540)*pitch);
-    const flick = t + (fill ? .046 : .016) / Math.sqrt(pitch);
+    const flick = t + (fill ? .034+.027*fold : .010+.013*fold) / Math.sqrt(pitch);
     this.burst(this.white, flick, .062 / Math.sqrt(pitch), (fill ? 1400 : 2750)*pitch, .75,
       level*(fill ? .19 : .30), 'bandpass', out, .004, 840*pitch);
     if (fill) this.tone(t+.024, .122 / Math.sqrt(pitch), 112*pitch, 63*pitch,
       .13*level, out, 'triangle', .010);
+    if (Boat.ship.id === 'junk') {
+      this.tone(flick, .045, 590*pitch, 420*pitch, .077*level, out, 'triangle', .003);
+    } else if (!fill && fold > .45) {
+      // A loose leech can fold back on the same stroke before the next flutter cycle.
+      this.burst(this.pink, flick+.024+.019*fold, .042, 1850*pitch, 1.05,
+        .26*level*fold, 'bandpass', out, .004, 670*pitch);
+    }
     body.s.onended = () => out.disconnect();
   },
   haul(level) {
     const t = this.ctx.currentTime, line = this.fxPan(-.12);
-    const pitch = (880 + Math.random()*310) * this.hullPitch();
-    this.burst(this.pink, t, .18, pitch, 1.1, .26*level, 'bandpass', line, .025, pitch*.63);
-    this.tone(t+.035, .075, pitch*.58, pitch*.52, .041*level, line, 'triangle', .012);
+    const easing = input.sheet > 0 || input.sail < 0 || Boat.spill > .12 || (Boat.autoTrim && Boat.ideal > Boat.sheet);
+    const load = smooth(.5, 13, Boat.aws) * Math.abs(Boat.billow);
+    const lay = .5+.5*Math.sin(21*Boat.sheet+17*Boat.area);
+    const hz = (790 + 350*load + 160*lay)*this.hullPitch();
+    this.burst(this.pink, t, easing ? .14+.07*load : .12+.04*lay, hz, 1.1, .26*level,
+      'bandpass', line, easing ? .012 : .035, hz*(easing ? 1.42 : .57));
+    this.tone(t+.025+.026*lay, .064+.019*load, hz*.58, hz*(easing ? .69 : .44), (.022+.032*load)*level, line, 'triangle', .012);
   },
   creak(level) {
-    const t = this.ctx.currentTime, d = .24 + .36*Math.random(), pitch = this.hullPitch();
-    const joint = this.fxPan((Math.random()-.5)*.63, .12);
-    const f = (165+75*Math.random())*pitch;
+    const t = this.ctx.currentTime, pitch = this.hullPitch(), lashed = Boat.ship.hullOffset > 0;
+    const strain = clamp(2*Math.abs(Boat.rv)+.35*Math.abs(Boat.billow), 0, 1);
+    const d = (.20+.29*strain)*(lashed ? .78 : 1);
+    const joint = this.fxPan(.45*Math.sign(Boat.rv || Boat.roll)*this.directionPan(Boat.model[0],Boat.model[2]), .12);
+    const f = (lashed ? 285 : 157+39*strain)*pitch;
     // Stick-slip friction changes the spacing of the little groans as the load releases.
-    for (let i = 0; i < 5; i++) {
-      const at = t + d*(i/5)**1.45, partial = level * Math.sin(Math.PI*(i+1)/6);
-      this.tone(at, .072+i*.014, f + 8*i, f*.87, .083*partial, joint, 'triangle', .012);
-      this.burst(this.pink, at, .095, f*3.1, 2, .16*partial, 'bandpass', joint, .014);
+    const slips = 2+Math.round(3*strain)+(lashed ? 1 : 0);
+    for (let i = 0; i < slips; i++) {
+      const at = t + d*(i/slips)**1.45, partial = level * Math.sin(Math.PI*(i+1)/(slips+1));
+      this.tone(at, .062+i*.013, f + 8*i, f*.87, (lashed ? .036 : .083)*partial, joint, 'triangle', .012);
+      this.burst(this.pink, at, lashed ? .054 : .095, f*(lashed ? 4 : 3.1), 2, (lashed ? .24 : .16)*partial, 'bandpass', joint, .012);
     }
   },
-  ripple(x, y, z, spread) {
+  ripple(x, y, z, spread, verticalSpeed = 2) {
     const [dist, pan] = this.location(x, y, z), reach = 44 + 22*spread;
     const t = this.ctx.currentTime;
     if (dist > reach*3 || (spread < 1 && t < this.nextRipple)) return;
     if (spread < 1) this.nextRipple = t+.12;
     const when = t+dist/343, level = Math.min(1.25, .3+spread*.23) / (1+(dist/reach)**2);
     const water = this.fxPan(pan, .10), f = 1620/(.8+spread*.28);
-    this.burst(this.white, when, .18+.075*spread, f, .77, .29*level, 'bandpass', water, .008, f*.46);
-    this.tone(when+.019, .07+.022*spread, f*.47, f*.92, .092*level, water);
+    const jet = smooth(.4, 5, verticalSpeed), drain = .045+.037*spread;
+    this.burst(this.white, when, .13+.075*spread+.07*jet, f*(.86+.35*jet), .77, .29*level, 'bandpass', water, .005+.01*(1-jet), f*.46);
+    this.tone(when+.013+.02*jet, .055+.025*spread, f*.47, f*.92, .092*level, water);
+    if (jet > .25) this.burst(this.pink, when+drain, .055+.09*jet, f*.78, 1.3, .16*jet*level, 'bandpass', water, .009, f*.35);
   },
-  gull(level, pan = 0, kind = 'gull') {
+  gull(level, pan = 0, kind = 'gull', bird = this) {
     const t = this.ctx.currentTime, tern = kind === 'tern', goose = kind === 'goose';
-    const throat = this.fxPan(pan, .16), f = (goose ? 360 : tern ? 1910 : 1090)*(.89+.22*Math.random());
-    const count = goose ? 2 : 1 + Math.floor(Math.random()*3);
+    const throat = this.fxPan(pan, .16);
+    bird.callRegister ??= .91+.18*Math.random();
+    const f = (goose ? 360 : tern ? 1910 : 1090)*bird.callRegister;
+    const phrase = bird.callPhrase ?? (tern ? 1 : goose ? 2 : 0);
+    bird.callPhrase = (phrase+1)%3;
+    // A single carrying call, a clipped contact call and a repeated answer.
+    const diving = bird.mode === 'hunt' && bird.dive > 0;
+    const count = diving ? 1 : goose ? [1,2,2][phrase] : tern ? [2,1,3][phrase] : [1,3,2][phrase];
     let at = t;
     for (let i = 0; i < count; i++) {
-      const dur = (tern ? .12 : goose ? .23 : .31)*(.8+.4*Math.random());
+      const last = i === count-1;
+      const dur = (tern ? .13 : goose ? .23 : .31)*(last && !diving && phrase !== 1 ? 1.32 : .73);
+      const accent = f*(1+.08*i-.07*phrase), peak = accent*(tern ? 1.14 : goose ? 1.12 : 1.34);
       const voice = this.ctx.createOscillator(), gain = this.g(0);
-      const formant = this.flt('bandpass', f*(goose ? 2.4 : 1.6), 1.12);
+      const formant = this.flt('bandpass', accent*(goose ? 2.4 : 1.6), 1.12);
       voice.type = goose ? 'sawtooth' : 'triangle';
-      voice.frequency.setValueAtTime(f*.81, at);
-      voice.frequency.exponentialRampToValueAtTime(f*1.22, at+dur*.29);
-      voice.frequency.exponentialRampToValueAtTime(f*(tern ? .95 : .67), at+dur);
+      voice.frequency.setValueAtTime(accent*(phrase === 2 ? 1.06 : .81), at);
+      voice.frequency.exponentialRampToValueAtTime(peak, at+dur*(last ? .38 : .20));
+      voice.frequency.exponentialRampToValueAtTime(accent*(tern ? .98 : last ? .65 : .91), at+dur);
+      formant.frequency.setTargetAtTime(accent*(goose ? 1.65 : 1.24), at+dur*.42, dur*.21);
       gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.15*level, at+dur*.17);
       gain.gain.linearRampToValueAtTime(.10*level, at+dur*.62); gain.gain.linearRampToValueAtTime(0, at+dur);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
       voice.start(at); voice.stop(at+dur+.005);
       this.burst(this.pink, at+.012, dur*.75, f*2.3, 1.6, .08*level, 'bandpass', throat);
-      at += dur + .075 + Math.random()*.09;
+      at += dur + (phrase === 2 ? .17 : .068) + (goose ? .05 : 0);
     }
   },
-  blow(dist, pan = 0) {
+  blow(dist, pan = 0, breathFraction = 0) {
     const t = this.ctx.currentTime + dist/343, level = 1/(1+dist/85);
     const spout = this.fxPan(pan, .22);
-    this.burst(this.brown, t, .72, 280, .8, .65*level, 'lowpass', spout, .035, 135);
-    this.burst(this.pink, t+.018, 1.24, 1290, .82, .93*level, 'bandpass', spout, .075, 430);
-    this.burst(this.white, t+.17, .9, 2350, .70, .20*level, 'bandpass', spout, .14, 760);
+    // The first breath after the dive is full; later surface breaths vent less air.
+    const air = 1-.40*clamp(breathFraction, 0, 1);
+    this.burst(this.brown, t, .72*air, 280, .8, .65*level*air, 'lowpass', spout, .035, 135);
+    this.burst(this.pink, t+.018, 1.24*air, 910+380*air, .82, .93*level, 'bandpass', spout, .075*air, 430);
+    this.burst(this.white, t+.17*air, .9*air, 2350, .70, .20*level*air, 'bandpass', spout, .14, 760);
   },
-  breach(dist, pan = 0) {
+  breach(dist, pan = 0, entrySpeed = 12, roll = 0) {
     const t = this.ctx.currentTime + dist/343, level = 1/(1+dist/128);
     const water = this.fxPan(pan, .41);
     this.tone(t, .8, 76, 34, .53*level, water, 'sine', .024);
     this.burst(this.brown, t, 1.8, 340, .7, .88*level, 'lowpass', water, .025, 90);
-    this.burst(this.white, t+.047, .94, 2100, .66, .52*level, 'bandpass', water, .045, 640);
-    this.burst(this.pink, t+.26, 2.38, 1370, .62, .78*level, 'bandpass', water, .24, 395);
+    const entry = smooth(3, 15, entrySpeed), flank = Math.abs(Math.sin(roll));
+    this.burst(this.white, t+.034+.024*flank, .68+.34*entry, 1380+810*entry, .66, .52*level, 'bandpass', water, .033+.028*flank, 640);
+    this.burst(this.pink, t+.17+.18*flank, 1.92+.65*flank, 1370, .62, .78*level, 'bandpass', water, .18+.12*flank, 395);
   },
-  song(dist, pan = 0) {
+  song(dist, pan = 0, singer = this) {
     const t = this.ctx.currentTime + dist/1480, level = 1/(1+dist/260);
     const throat = this.fxPan(pan*.82, .72);
-    const base = 112+Math.random()*56;
+    singer.songRegister ??= 112+Math.random()*56;
+    const base = singer.songRegister;
+    const phrase = singer.songPhrase ?? 0;
+    singer.songPhrase = (phrase+1)%3;
+    const count = [2, 1, 3][phrase];
+    const depthBelowSurface = smooth(1, 16, -(singer.y ?? -6));
     let at = t;
-    for (let i = 0; i < 2; i++) {
-      const d = 1.75+Math.random()*1.1, f = base*(i ? 1.24 : 1);
+    for (let i = 0; i < count; i++) {
+      const d = (phrase === 1 ? 3.05 : phrase === 2 ? 1.26+.20*i : 2+.36*i)*(.91+.16*depthBelowSurface);
+      const f = base*(phrase === 1 ? 1.13 : 1+.15*i), answering = phrase === 1 || i === count-1;
       const voice = this.ctx.createOscillator(), mod = this.ctx.createOscillator();
-      const depth = this.g(f*.016), gain = this.g(0), formant = this.flt('lowpass', 750, .9);
+      const depth = this.g(f*.016), gain = this.g(0), formant = this.flt('lowpass', 830-185*depthBelowSurface, .9);
       voice.type = 'triangle'; mod.frequency.value = 2.8+Math.random()*.8;
       mod.connect(depth); depth.connect(voice.frequency);
-      voice.frequency.setValueAtTime(f*.78, at);
-      voice.frequency.exponentialRampToValueAtTime(f*(i ? .98 : 1.52), at+.55*d);
-      voice.frequency.exponentialRampToValueAtTime(f*(i ? .63 : 1.17), at+d);
+      voice.frequency.setValueAtTime(f*(answering ? 1.12 : .78), at);
+      voice.frequency.exponentialRampToValueAtTime(f*(answering ? .98 : 1.46), at+(answering ? .39 : .56)*d);
+      voice.frequency.exponentialRampToValueAtTime(f*(answering ? .63 : 1.17), at+d);
       gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.16*level, at+.31*d);
       gain.gain.linearRampToValueAtTime(.09*level, at+.72*d); gain.gain.linearRampToValueAtTime(0, at+d);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
       voice.start(at); mod.start(at); voice.stop(at+d+.01); mod.stop(at+d+.01);
-      at += d + .35 + Math.random()*.35;
+      at += d + (phrase === 2 ? .24+.09*i : .58);
     }
   },
-  thunder(delay, level, pan = 0) {
+  thunder(delay, level, pan = 0, wait = delay) {
     if (!this.ready) return;
-    const t = this.ctx.currentTime + delay, near = 1-smooth(.45, 3.5, delay);
-    const sky = this.fxPan(pan*.88, .37);
-    if (near > .14) {
-      this.burst(this.white, t, .12+.2*near, 700+3200*near, .68, .68*level*near, 'lowpass', sky, .004, 670);
-      this.burst(this.pink, t+.067, .32, 940, 1.05, .49*level*near, 'bandpass', sky, .012, 320);
-    }
-    this.burst(this.brown, t, 2.7, 200+240*near, .8, 1.28*level, 'lowpass', sky, .25-.20*near, 74);
+    const t = this.ctx.currentTime + wait, near = 1 - smooth(.45, 3.65, delay);
+    const mass = .82 + Math.random() * .50, spread = .78 + Math.random() * .53;
+    const sky = this.fxPan(pan * .86, .28 + .10*(1-near));
+    // Wind and rain yield briefly to the arriving pressure front.
+    const bed = this.thunderSpace.gain;
+    bed.cancelScheduledValues(t);
+    bed.setTargetAtTime(.67 - .09*near, t, .027);
+    bed.setTargetAtTime(1, t + .46*mass, .48);
+    // Distance rounds off the crack. The splitting channel still has a
+    // midrange report that carries above the sea on a small speaker.
+    const rise = .008 + .065*(1-near);
+    this.burst(this.white, t, (.28 + .20*(1-near))*mass, 1600 + 3400*near, .64,
+      (.77 + .50*near)*level, 'lowpass', sky, rise, 510 + 420*near);
+    this.burst(this.pink, t+.041, (.70+.37*(1-near))*mass, (1050+430*near)/mass, .76,
+      (2.30+.30*near)*level, 'bandpass', sky, rise+.018, 360);
+    this.burst(this.brown, t+.045, (1.42+.8*(1-near))*mass, (270+130*near)/mass, .72,
+      1.41*level, 'lowpass', sky, .076+.09*(1-near), 68);
+
+    // Branches at different ranges arrive in clusters along the same bearing.
+    const branches = 3 + Math.floor(Math.random()*4), drift = (Math.random()-.5)*.48;
     let at = t;
-    for (let i = 0; i < 5; i++) {
-      at += .22 + Math.random()*.45;
-      const hz = 188+160*near-i*22;
-      this.burst(this.pink, at, 1.3+.18*i, hz, .78, (.9-.11*i)*level, 'lowpass', sky, .11+.025*i, 74);
+    for (let i = 0; i < branches; i++) {
+      const u = i/(branches-1), weight = level*(1-.45*u)*(.86+.39*Math.random());
+      at += (.11 + Math.random()*(.30+.28*u))*spread;
+      const branch = this.fxPan(clamp(pan*.86 + drift*u, -.96, .96), .16+.20*u);
+      const hz = (850 + near*430)*(1-.48*u)/mass;
+      this.burst(this.pink, at, (.66 + Math.random()*.55)*mass, hz, .83, 1.72*weight,
+        'bandpass', branch, .033+.084*u, hz*.41);
+      this.burst(this.brown, at+.038, (1.0 + .68*u)*mass, (210+65*near)/mass, .68, 1.01*weight,
+        'lowpass', branch, .10+.11*u, 62);
     }
   },
   glassTap() {
@@ -16429,22 +16536,39 @@ const Trail = {
   }
 };
 const Storm = {
-  timer: 6, seq: null, st: 0, bolt: [0, 0, 0, 0], flash: 0, strength: 0,
+  timer: 6, seq: null, st: 0, bolt: [0, 0, 0, 0], flash: 0, strength: 0, pending: null,
+  resumeThunder() {
+    const strike = this.pending;
+    if (!strike || Snd.ctx?.state !== 'running') return;
+    this.pending = null;
+    const remaining = (strike.due - performance.now()) / 1000;
+    if (remaining >= 0) Snd.thunder(strike.delay, strike.level,
+      Snd.directionPan(Math.sin(strike.az), Math.cos(strike.az)), remaining);
+  },
   update(dt, W) {
     this.flash = 0; this.bolt[2] = 0;
     const charge = W.lightning;
     this.timer -= dt * charge;
     if (charge > 0 && this.timer <= 0) {
       this.timer = 5 + Math.random() * 14;
-      this.seq = [1, .15, .7, 0, .45, .1, 0]; this.st = 0;
-      this.strength = .4 + .6 * charge;
-      const az = Math.atan2(Cam.dir[0], Cam.dir[2]) + (Math.random() - 0.5) * 1.6;
-      this.bolt = [az, Math.random() * 100, 0, 0];
-      const dist = Math.random(); Snd.ready && Snd.thunder(0.4 + dist * 3.5, this.strength * (1 - dist * 0.5), Snd.directionPan(Math.sin(az), Math.cos(az)));
+      const az = Math.atan2(Cam.dir[0], Cam.dir[2]) + (Math.random() - .5) * 1.6;
+      this.bolt = [az, Math.random()*100, 0, 0];
+      const range = Math.random(), delay = .4 + range*3.5;
+      this.strength = (.4 + .6*charge)*(1 - .12*range);
+      this.seq = Math.random() < .45 ? [1, .14, .64, .08, 0] : [1, .10, .78, 0, .43, .08, 0];
+      this.st = 0;
+      const level = (.63 + .37*charge)*(1 - .18*range);
+      if (Snd.ctx?.state === 'running') {
+        Snd.thunder(delay, level, Snd.directionPan(Math.sin(az), Math.cos(az)));
+      } else {
+        this.pending = {due:performance.now()+delay*1000, delay, level, az};
+      }
     }
     if (this.seq) {
-      this.st += dt; const i = Math.floor(this.st / 0.07);
-      if (i >= this.seq.length) this.seq = null; else { this.flash = this.seq[i] * .9 * this.strength; this.bolt[2] = this.seq[i] > .3 ? this.seq[i] * this.strength : 0; }
+      const i = Math.floor(this.st / .07);
+      if (i >= this.seq.length) this.seq = null;
+      else { this.flash = this.seq[i]*.9*this.strength; this.bolt[2] = this.seq[i] > .3 ? this.seq[i]*this.strength : 0; }
+      this.st += dt;
     }
   }
 };
@@ -18309,6 +18433,7 @@ const UI = {
     ctx.fillStyle='#fff5d8'; ctx.fill(); ctx.strokeStyle='#173c40'; ctx.lineWidth=1.4; ctx.stroke(); ctx.restore();
   },
   previewWeather(i) {
+    activateVoyageAudio();
     Weather.setOverride(i); byId('weather-mode').value = String(i);
     this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
   },
@@ -20677,10 +20802,13 @@ const FishingSound = {
     const gear=Snd.fxPan(pan*.80,0,Snd.fishingBus);
     if (event==='cast' || event==='hook' || event==='lift') {
       const cast=event==='cast', loaded=event==='hook';
+      const travel=cast ? Fishing.castRange/Fishing.rod.range : 0;
+      const flex=loaded ? smooth(.1,2.3,Fishing.catchFish?.length || 0) : travel;
       // A loaded blank cuts the air sharply; line leaving the guides hisses for longer.
-      Snd.burst(Snd.pink,t,cast?.21:.13,(loaded?480:690)*pitch,.88,(loaded?.33:.21)*level,'bandpass',gear,.024,(cast?3150:2230)*pitch);
-      if (cast) Snd.burst(Snd.white,t+.075,.24,3150*pitch,.82,.12*level,'bandpass',gear,.035,1470*pitch);
-      else Snd.burst(Snd.brown,t+.055,.076,760*pitch,.71,.37*level,'lowpass',gear,.004,250*pitch);
+      Snd.burst(Snd.pink,t,cast?.12+.10*travel:.11+.045*flex,(loaded?550-120*flex:690)*pitch,.88,
+        (loaded?.27+.09*flex:.16+.06*travel)*level,'bandpass',gear,.024,(cast?1900+1280*travel:2230)*pitch);
+      if (cast) Snd.burst(Snd.white,t+.044+.034*travel,.11+.14*travel,3150*pitch,.82,.12*level,'bandpass',gear,.035,1470*pitch);
+      else Snd.burst(Snd.brown,t+.039+.028*flex,.062+.03*flex,760*pitch,.71,.37*level,'lowpass',gear,.004,250*pitch);
     } else if (event==='stow') {
       // Draw the rod in, then let the bail latch and the butt settle against the grip.
       Snd.burst(Snd.pink,t,.22,1850*pitch,.72,.26*level,'bandpass',gear,.038,570*pitch);
@@ -20691,7 +20819,13 @@ const FishingSound = {
       Snd.burst(Snd.white,t,.050,3290,1.15,.30*level,'bandpass',gear,.0015,1210);
     } else if (event==='bite' || event==='lost') {
       const take=event==='bite';
-      Snd.burst(Snd.pink,t,take?.045:.085,take?1650:970,.85,(take?.17:.11)*level,'bandpass',gear,.002,take?830:410);
+      const pull=smooth(.12,2.2,Fishing.catchFish?.length || 0);
+      Snd.burst(Snd.pink,t,take?.033+.034*pull:.085,(take?1780-350*pull:970)*pitch,.85,
+        (take?.14+.07*pull:.11)*level,'bandpass',gear,.002,take?830:410);
+      if (take && Fishing.method==='lure') {
+        // The taut lure line returns the first tug to the rod tip as a small rebound.
+        Snd.tone(t+.031+.018*pull,.041+.022*pull,360*pitch,238*pitch,(.018+.020*pull)*level,gear,'triangle',.004);
+      }
     }
   }
 };
@@ -21330,7 +21464,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   Spray.update(dt, [wv[0] * 0.5, wv[1] * 0.5]);
   Fishing.update(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  Storm.update(dt, W);
+  if (presentDt) Storm.update(presentDt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
@@ -22983,24 +23117,43 @@ function resumeVoyageAudio() {
 }
 document.addEventListener('visibilitychange', () => {
   last=null;
-  if (document.hidden) resetInput();
+  if (document.hidden) { resetInput(); Storm.pending = null; }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
 });
-// A mobile browser can require another gesture after an interruption.
-addEventListener('pointerdown', resumeVoyageAudio, true);
-addEventListener('keydown', resumeVoyageAudio, true);
-function activateVoyageAudio(castOff=false) {
-  try { Snd.init(); resumeVoyageAudio(); UI.applyVol(); if (castOff) Snd.castOff(); }
-  catch (e) { console.warn('audio',e); }
-}
-function setSail() {
-  if (underway && Snd.ready) return;
-  if (!underway) {
-    underway=true; Boat.u=2; launch.hidden=true; byId('keeper-call').hidden=true; manualPace.sync();
-    if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
+function syncVoyageAudio() {
+  if (underway) {
+    launch.hidden = Snd.ctx?.state === 'running';
+    if (!launch.hidden) { launch.textContent='开启声音'; launch.title='开启航行声音'; }
   }
+  Storm.resumeThunder();
+}
+function activateVoyageAudio(castOff=false) {
+  try {
+    if (!Snd.ready) {
+      Snd.init();
+      Snd.ctx.addEventListener('statechange', syncVoyageAudio);
+    }
+    resumeVoyageAudio(); UI.applyVol(); syncVoyageAudio();
+    if (castOff) Snd.castOff();
+  } catch (e) { console.warn('audio',e); }
+}
+// Scene links begin underway. A gesture on any control can unlock their audio.
+function voyageGesture() {
+  if (underway && !Snd.ready) activateVoyageAudio();
+  else resumeVoyageAudio();
+}
+addEventListener('click', voyageGesture, true);
+addEventListener('keydown', voyageGesture, true);
+addEventListener('pointerdown', resumeVoyageAudio, true);
+function setSail() {
+  if (underway) {
+    if (Snd.ctx?.state !== 'running') activateVoyageAudio();
+    return;
+  }
+  underway=true; Boat.u=2; byId('keeper-call').hidden=true; manualPace.sync();
+  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
   activateVoyageAudio(true);
   UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
@@ -23011,7 +23164,7 @@ if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.u
 if (voyage?.id === '15') Whales.surfacePass();
 if (voyage?.id === '16') Birds.morningPass();
 if (fromRlyeh) { underway = true; Boat.u = 2; }
-launch.hidden = underway;
+syncVoyageAudio();
 if (QS.has('test')) { running = false; resize(); } else requestAnimationFrame(frame);
 
 </script>
