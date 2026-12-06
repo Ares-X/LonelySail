@@ -5571,6 +5571,7 @@ const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:2
 const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625,coastalBed:8.09375};
 const pearlGlass = {sash:28, lantern:29};
 const pearlFinish = {carved:30, bronze:32, shingle:33};
+const farPierLens=3.25; // the second green light on the finished landing stage
 const shoreCanvas=19.25; // dock awnings, postal sails and hand-sized signal flags
 const pearlSideLamp = [2.27,6.44,-14.06];
 const pearlDeckMaterial = 31;
@@ -6509,14 +6510,14 @@ void main(){
        +mix(uAmbBot,uAmbTop,.7)*(.011+.095*grazing)*(.7+.3*ripple);
     gloss=54.; specK=.12;
   } else if(vM>2.5&&vM<3.5){
-    vec3 glass=vW-uLanternPos;
-    if(uSecondLamp.w>0. && distance(vW,uSecondLamp.xyz)<length(glass)) glass=vW-uSecondLamp.xyz;
+    float strength=vM==${farPierLens}?uSecondLamp.w:uLanternOn;
+    vec3 glass=vW-(vM==${farPierLens}?uSecondLamp.xyz:uLanternPos);
     if(length(glass)<.45){
       float offset=length(glass-V*max(dot(glass,V),0.));
       float wick=exp(-1120.*offset*offset);
-      emit=uLanternCol*uLanternOn*(.30+1.12*max(dot(N,V),0.)+2.9*wick)*(.47+.65*vC.r);
+      emit=uLanternCol*strength*(.30+1.12*max(dot(N,V),0.)+2.9*wick)*(.47+.65*vC.r);
       gloss=67.; specK=.20;
-    } else emit=uLanternCol*uLanternOn*2.2;
+    } else emit=uLanternCol*strength*2.2;
     alb*=.3;
   }
   else if(vM>3.5&&vM<4.5){ gloss=90.; specK=1.2; }      // fish (silver)
@@ -13924,7 +13925,7 @@ function buildHarbourWorks(id) {
     const y=deck+height;
     B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,cream,0,true);
     B.cyl([x,y-.52,z],[x,y-.37,z],.35,.30,12,iron,vesselMaterial.forgedIron,true);
-    B.cyl([x,y-.36,z],[x,y+.24,z],.245,.245,12,[.43,.64,.48],3,true);
+    B.cyl([x,y-.36,z],[x,y+.24,z],.245,.245,12,[.43,.64,.48],lamps.length?farPierLens:3,true);
     for(let i=0;i<4;i++){
       const a=i*Math.PI/2,px=x+.25*Math.sin(a),pz=z+.25*Math.cos(a);
       B.cyl([px,y-.39,pz],[px,y+.28,pz],.024,.022,5,brass,2);
@@ -26251,16 +26252,24 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     const roll=floating?clamp((Waves.height(x+2,z)-Waves.height(x-2,z))/4,-.13,.13):0;
     const pitch=floating?clamp((Waves.height(x,z-6)-Waves.height(x,z+6))/12,-.13,.13):0;
     const model=M4.trs([x,h,z],0,pitch,roll);
-    const lit=floating || Ledger.state?.freight?.lensInstalled;
-    const colour=floating?[1,.59,.22]:[.19,1,.60];
+    const fitted=!!Ledger.state?.freight?.lensInstalled;
+    const escort=FogVoyage.live;
+    // Before the lens delivery the keeper puts one low oil wick in the near
+    // pier housing for the returning fishing boat. The paired greens stay earned.
+    const wick=!floating && !fitted && escort?.stage==='escort' && escort.leg===FogWater.routes[escort.route].length-1;
+    const colour=floating||wick?[1,.59,.22]:[.19,1,.60];
     const lamps=work.lamps.map(p=>M4.xform(model,p));
-    const signal=floating?0:Freight.lampSignal();
-    const intensity=lit?S.lanternOn+signal:0;
+    const signal=fitted&&!floating?Freight.lampSignal():0;
+    const intensity=floating || fitted ? S.lanternOn+signal : (wick ? .72*S.lanternOn : 0);
+    const secondary=fitted?intensity:0;
     setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',intensity);
-    setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],intensity]:[0,0,0,0]);
+    setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],secondary]:[0,0,0,0]);
     gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
     ShoreSalvage.drawRack(P,port,work,model);
-    if(!mirrored && intensity>.05) for(const p of lamps) lights.push({harbour:true,p,colour,intensity});
+    if(!mirrored) for(let i=0;i<lamps.length;i++){
+      const power=i===0?intensity:secondary;
+      if(power>.05) lights.push({harbour:true,p:lamps[i],colour,intensity:power});
+    }
   }
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P,'uLanternCol',[1,.79,.48]);
@@ -28706,6 +28715,17 @@ const FogVoyage = {
     const cross=((Weather.absX()-a.x)*dz-(Weather.absZ()-a.z)*dx)/Math.hypot(dx,dz);
     return this.range(a)<=28 && Math.abs(cross)<=5;
   },
+  holdingRockView() {
+    const view=this.rockView;
+    return !!view && Cam.mode===2 && Cam.yawOff===view.aim && Cam.pitch===view.pitch;
+  },
+  releaseRockView() {
+    if(this.holdingRockView()){
+      const {mode,yawOff,idle}=this.rockView;
+      Object.assign(Cam,{mode,yawOff,idle,first:true}); Cam.update(0);
+    }
+    this.rockView=null;
+  },
   canLog() {
     if (!this.live || !this.sightLine()) return false;
     const angle=Math.atan2(Globe.dx(FogWater.landmark.x-Weather.absX()),FogWater.landmark.z-Weather.absZ());
@@ -28822,18 +28842,21 @@ const FogVoyage = {
     if (action==='guide') {this.mark(t); return;}
     if (action==='pilot' && !t.rest && Chart.target?.kind==='sounding') {PassagePilot.start(); return;}
     if (action==='rest') {
-      await this.changeTrip(next=>{next.rest=true; next.waiting=false; next.sighting=false;}); this.clearMark(); UI.toast('航簿夹好了，想回来时到港务再翻开。'); return;
+      await this.changeTrip(next=>{next.rest=true; next.waiting=false; next.sighting=false;}); this.releaseRockView(); this.clearMark(); UI.toast('航簿夹好了，想回来时到港务再翻开。'); return;
     }
     if (action==='look' && t.stage==='out' && this.sightLine()) {
       const heading=Math.atan2(Globe.dx(FogWater.landmark.x-Weather.absX()),FogWater.landmark.z-Weather.absZ());
       if (PassagePilot.target) PassagePilot.stop();
-      t.sighting=true; Cam.mode=2; Cam.yawOff=angWrap(heading-Boat.heading); Cam.idle=0; Cam.first=true; Cam.update(0);
+      const aim=angWrap(heading-Boat.heading);
+      if(!this.holdingRockView()) this.rockView={mode:Cam.mode,yawOff:Cam.yawOff,pitch:Cam.pitch,idle:Cam.idle};
+      this.rockView.aim=aim; t.sighting=true;
+      Object.assign(Cam,{mode:2,yawOff:aim,idle:0,first:true}); Cam.update(0);
       UI.toast('南边拱圈里露出一截白岩尖。记住它的方向。'); return;
     }
     if (action==='note' && t.stage==='out' && this.canLog()) {
       t=await this.changeTrip(next=>{
         next.log.mark={x:Weather.absX(),z:Weather.absZ(),heading:Math.atan2(Cam.dir[0],Cam.dir[2])}; next.stage='meet'; next.sighting=false;
-      }); this.mark(t);
+      }); this.releaseRockView(); this.mark(t);
       UI.toast('在近海图上画下了船位和视线'); return;
     }
     if (t.stage==='meet' && ['inner','outer','later'].includes(action) && this.range(t.crew)<=55) {

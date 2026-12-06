@@ -83,10 +83,22 @@ async function run(browser,route) {
     await ready(); await office(); await action('start');
     await page.waitForFunction(()=>FogVoyage.live?.stage==='out' && !FogVoyage.busy);
     const outward=await sailUntil(page,'out');
-    if (await page.locator('#fog-watch [data-fog-action=look]').isVisible()) await action('look');
+    const originalView=await page.evaluate(()=>{
+      const v=Cam.beforePassage || Cam; return [v.mode,v.yawOff,v.pitch];
+    });
+    const looked=await page.locator('#fog-watch [data-fog-action=look]').isVisible();
+    if (looked) await action('look');
     await page.waitForFunction(()=>FogVoyage.canLog());
     await snap('透过石拱');
+    let expectedView=originalView;
+    if (looked && route==='inner'){
+      // Keep a player's framing if they moved the camera while taking the bearing.
+      await page.mouse.move(542,400); await page.mouse.down(); await page.mouse.move(542,388,{steps:3}); await page.mouse.up();
+      expectedView=await page.evaluate(()=>[Cam.mode,Cam.yawOff,Cam.pitch]);
+      assert.ok(Math.abs(originalView[2]-expectedView[2])>.01);
+    }
     await action('note'); await page.waitForFunction(()=>FogVoyage.live?.stage==='meet' && !FogVoyage.busy);
+    if(looked) assert.deepEqual(await page.evaluate(()=>[Cam.mode,Cam.yawOff,Cam.pitch]),expectedView);
     const meet=await sailUntil(page,'meet');
     const view=await page.evaluate(()=>[Cam.mode,Cam.yawOff]);
     await page.locator('#fog-glance').click();
