@@ -4,29 +4,37 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-// Keep a single feeding school on station. Render its spray and two ordinary
-// splashes without a running simulation that could introduce unrelated sounds.
+// Find a real re-entry, then listen to the same contact at two distances.
 async function checkShoal(page) {
   const results = await page.evaluate(async () => {
+    const dt=1/60, x=Boat.x+5, z=Boat.z+3;
+    const profile=schoolProfile(fishingGroundAt({x:x+Waves.originX,z:z+Waves.originZ}).id,385,true);
+    const school={...profile,x,z,vx:0,vz:0,R:8,k:1,t:30,life:120};
+    let hit,frame=0;
+    for(;frame<60*90 && !hit;frame++){
+      S.t=dt*frame;
+      const before=Spray.next;
+      Schools.waterContacts(school,dt,false);
+      if(Spray.next!==before) {
+        const ring=Fish.rings.at(-1);
+        if(ring.entry) hit={time:S.t,x:ring.x,z:ring.z};
+      }
+    }
+    if(!hit) throw Error('no surfacing fish returned through the film in 90 seconds');
     const rate = 48000, ctx = new OfflineAudioContext(2, 5.7*rate, rate);
     window.AudioContext = function () { return ctx; };
     Snd.init(); Snd.setVol(0, .85);
-    Cam.pos = [0, 0, 0];
-    const school = {z:0, vx:0, vz:0, life:120, t:30, R:6};
-    Schools.list = [school]; Schools.timer = Infinity;
     const events = [[.22,5,true], [.57,5,true], [.92,5,false], [2.25,5,true], [3.6,45,true], [4.8,45,false]];
     const waits = events.map(([when]) => ctx.suspend(when));
     const rendering = ctx.startRendering(), particles = [];
     for (const [i, [, distance, feeding]] of events.entries()) {
       await waits[i];
       const before = Spray.next;
+      Cam.pos=[hit.x+distance,Waves.height(hit.x,hit.z),hit.z];
       if (feeding) {
-        // At .5 the school makes one splash 2.1 m to its left and does not drift.
-        school.x = distance + 2.1;
-        const random = Math.random;
-        try { Math.random = () => .5; Schools.update(.25, Weather.cur); }
-        finally { Math.random = random; }
-      } else splash(distance, 0, 6, 1.6, .6, .5, .25);
+        S.t=hit.time-dt; Schools.waterContacts(school,dt,false);
+        S.t=hit.time; Schools.waterContacts(school,dt,false);
+      } else splash(hit.x,hit.z,6,1.6,.6,.5,.25);
       particles.push((Spray.next - before + SPRAY_N) % SPRAY_N);
       await ctx.resume();
     }
@@ -38,7 +46,7 @@ async function checkShoal(page) {
     }));
   });
   const [first, repeat, nearSplash, next, far, farSplash] = results;
-  assert.ok(results.every(event => event.particles === 6), 'each splash still emits its visible spray');
+  assert.ok(results.every(event => event.particles>0), 'each contact emits visible spray');
   assert.ok(first.peak > .001 && next.peak > .001, 'a nearby school carries again after a pause');
   assert.ok(repeat.peak < .0001 && far.peak < .0001, 'one close cluster, no distant feeding noise');
   assert.ok(nearSplash.peak > .001 && farSplash.peak > .001, 'ordinary water impacts retain their reach');
