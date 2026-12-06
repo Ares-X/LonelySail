@@ -12358,13 +12358,8 @@ function sailArea(sail, state){
   // The crew brails up the courses. Topsails and staysails keep drawing.
   return sail.rig==='square' && band?.[0]===0 ? area*(1-.76*state.spill) : area;
 }
-function updateRunningRig(rig, state) {
+function updateRunningRig(rig, state, sagX, sagY, sagZ) {
   let cursor = 0, span = 0;
-  // Gravity is vertical in the world even when the deck heels. Air drag
-  // deflects a slack sheet across the chord between its two fairleads.
-  const air=state.apparent, windFactor=.004*Math.min(18,state.aws);
-  const sagX=-state.model[1]+clamp(air[0]*windFactor,-1.1,1.1);
-  const sagY=-state.model[5], sagZ=-state.model[9]+clamp(air[1]*windFactor,-1.1,1.1);
   function rope(a, b, radius, slack) {
     const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2], length2=dx*dx+dy*dy+dz*dz;
     const drop=Math.min(Math.sqrt(length2)*slack,.23*Math.abs(dy)+.09);
@@ -12440,8 +12435,15 @@ function updateRunningRig(rig, state) {
 }
 function drawRunningRig(P, parts, state, filtered) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));
-  if (state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib || state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow) {
-    updateRunningRig(rig, state);
+  // Cache the gravity and air deflection seen by the ropes in the hull's moving frame.
+  const windFactor=.004*Math.min(18,state.aws);
+  const sagX=-state.model[1]+clamp(state.apparent[0]*windFactor,-1.1,1.1);
+  const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
+  if (state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
+      state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
+      state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
+    updateRunningRig(rig, state, sagX, sagY, sagZ);
+    rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
     rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
   }
@@ -16001,12 +16003,21 @@ const Fish = {
       if((F.t>.22 && F.clearance<.015) || F.t>5.2){
         F.p[1]=water;this.contact(F,true);this.list.splice(i,1);continue;
       }
+      this.count++;
+    }
+  },
+  prepareInstances() {
+    if (!this.count) return;
+    let cursor=0;
+    for(let i=this.list.length-1;i>=0;i--){
+      const F=this.list[i];
+      if(!F.launched) continue;
       const fore=norm3(F.v),bank=.20*Math.sin(F.ph+F.t*1.85)+.080*Math.sin(F.t*4.1+F.ph);
       const open=.18+.82*smooth(.012,.27,F.clearance)*smooth(0,.22,F.t);
       const tremor=.029*Math.sin(F.ph+F.t*23)+.014*Math.sin(F.t*32-F.ph);
-      this.poses.set([F.p[0],F.p[1],F.p[2],F.scale,...fore,open,Math.sin(bank),Math.cos(bank),tremor,F.tone],12*this.count++);
+      this.poses.set([F.p[0],F.p[1],F.p[2],F.scale,...fore,open,Math.sin(bank),Math.cos(bank),tremor,F.tone],12*cursor++);
     }
-    if(this.count){gl.bindBuffer(gl.ARRAY_BUFFER,this.instances);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.poses,0,this.count*12);}
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.instances); gl.bufferSubData(gl.ARRAY_BUFFER,0,this.poses,0,cursor*12);
   },
   draw(vp,eye,mirrored) {
     if(!this.count)return;
@@ -16559,6 +16570,8 @@ const Schools = {
       if (Math.random() < dt * 2.5 * s.k) { const a = Math.random() * TAU, r = Math.random() * s.R * 0.7; splash(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, 6, 1.6, 0.6, 0.5, 0.25); }
       if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
     }
+  },
+  prepareUniforms() {
     this.u.fill(0);
     const write=(s,i,x,z,radius,opacity)=>{
       const stretch=s.formation==='ribbon' ? 1.52 : s.formation==='ball' ? .95 : 1.13;
@@ -16685,7 +16698,6 @@ const Birds = {
         spd:Math.hypot(along,cross), ph:i*2.399, bank:near?.56:(lowPair?.57:.30)*Math.cos(i*2), flapK:near?.03:.52+.24*Math.sin(i),
         life:near?16:35, cBody:[.85,.83,.74], cWing:near?[.55,.54,.51]:[.66,.66,.66] });
     }
-    this.build();
   },
   spawnHunters(sc) {
     const n = 4 + Math.floor(Math.random() * 8);
@@ -16697,10 +16709,9 @@ const Birds = {
   },
   update(dt, W) {
     const day = Sky.sunDir[1] > -0.02, sy = Sky.sunDir[1];
-    const shore = Islands.nearestShore(Boat.x, Boat.z);
     // albatross companion in open ocean
     this.albaT -= dt;
-    if (this.albaT <= 0) { this.albaT = 140 + Math.random() * 200; if (day && W.storm < 0.7 && shore.d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
+    if (this.albaT <= 0) { this.albaT = 140 + Math.random() * 200; if (day && W.storm < 0.7 && Islands.nearestShore(Boat.x, Boat.z).d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
     // skeins of birds at dawn / dusk
     this.vT -= dt;
     if (this.vT <= 0) { this.vT = 90 + Math.random() * 160; if (sy > -0.06 && sy < 0.3 && W.storm < 0.4 && Math.random() < 0.7) this.spawnV(); }
@@ -16789,7 +16800,6 @@ const Birds = {
         if (calling) Snd.gull(1-distance/240, Snd.location(...calling.p)[1], calling.kind, calling);
       }
     }
-    this.build();
   },
   build() {
     const S = this.soup; S.begin();
@@ -17434,6 +17444,7 @@ const Snd = {
     if (endHz !== f) fl.frequency.exponentialRampToValueAtTime(endHz, t + dur);
     this.envelope(gg.gain, t, dur, Math.max(.000001, vol), attack);
     s.connect(fl); fl.connect(gg); gg.connect(dest);
+    s.addEventListener('ended', () => { s.disconnect(); fl.disconnect(); gg.disconnect(); }, {once:true});
     s.start(t, Math.random() * buf.duration); s.stop(t + dur + .012);
     return {s, fl, gg};
   },
@@ -17442,7 +17453,9 @@ const Snd = {
     voice.type = type; voice.frequency.setValueAtTime(startHz, t);
     voice.frequency.exponentialRampToValueAtTime(endHz, t + dur);
     this.envelope(gain.gain, t, dur, Math.max(.000001, level), attack);
-    voice.connect(gain); gain.connect(dest); voice.start(t); voice.stop(t + dur + .012);
+    voice.connect(gain); gain.connect(dest);
+    voice.addEventListener('ended', () => { voice.disconnect(); gain.disconnect(); }, {once:true});
+    voice.start(t); voice.stop(t + dur + .012);
     return voice;
   },
   slap(impact, entry = 0, side = 0, rain = 0, landing = null) {
@@ -27002,29 +27015,37 @@ function showDockModels() {
   const cards = [...panel.querySelectorAll('canvas')].filter(card=>
     card.dataset.drawn!==Shipyard.fit(card.parentNode.dataset.ship).dye);
   if (!cards.length || dockRendering) return;
-  dockRendering = true;
   const width=cards[0].width*2, height=cards[0].height*2;
   const plate=document.createElement('canvas');
   plate.width=width; plate.height=height;
-  const plateCtx=plate.getContext('2d'), pixels=plateCtx.createImageData(width,height);
-  const fbo = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-  function attach(format, attachment) {
-    const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+  const plateCtx=plate.getContext('2d');
+  if (!plateCtx) return;
+  const pixels=plateCtx.createImageData(width,height);
+  let fbo=null, color=null, depth=null, fence=null, paintedDye;
+  function attach(buffer, format, attachment) {
+    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
     gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, rb);
-    return rb;
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
   }
-  const color = attach(gl.SRGB8_ALPHA8, gl.COLOR_ATTACHMENT0), depth = attach(gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  let fence = null, paintedDye;
+  function finish() {
+    dockRendering = false;
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+    gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+    if (fence) gl.deleteSync(fence);
+    gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(depth); gl.deleteRenderbuffer(color);
+  }
   function next() {
-    if (panel.open && cards.length && !gl.isContextLost()) {
+    if (!panel.open || !cards.length || gl.isContextLost()) { finish(); return; }
+    try {
       const card = cards[0];
       if (!fence) {
         paintedDye=Shipyard.fit(card.parentNode.dataset.ship).dye;
         drawDockedShip(FLEET.find(ship => ship.id === card.parentNode.dataset.ship), fbo, width, height);
-        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!fence) throw new Error('船坞预览同步失败');
+        gl.flush();
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
       } else if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) {
@@ -27050,13 +27071,25 @@ function showDockModels() {
         if (paintedDye===Shipyard.fit(card.parentNode.dataset.ship).dye) cards.shift();
         gl.deleteSync(fence); fence = null;
       }
-      requestAnimationFrame(next); return;
+      requestAnimationFrame(next);
+    } catch (error) {
+      finish(); console.error('船坞预览',error);
     }
-    if (fence) gl.deleteSync(fence);
-    gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(depth); gl.deleteRenderbuffer(color);
-    dockRendering = false;
   }
-  requestAnimationFrame(next);
+  dockRendering = true;
+  try {
+    fbo=gl.createFramebuffer(); color=gl.createRenderbuffer(); depth=gl.createRenderbuffer();
+    if (!fbo || !color || !depth) throw new Error('船坞预览无法分配画布');
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+    attach(color,gl.SRGB8_ALPHA8,gl.COLOR_ATTACHMENT0);
+    attach(depth,gl.DEPTH_COMPONENT16,gl.DEPTH_ATTACHMENT);
+    const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    if (status!==gl.FRAMEBUFFER_COMPLETE) throw new Error('船坞预览 framebuffer 0x'+status.toString(16));
+    gl.bindRenderbuffer(gl.RENDERBUFFER,null); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    requestAnimationFrame(next);
+  } catch (error) {
+    finish(); console.error('船坞预览',error);
+  }
 }
 
 // A clear horizon contains only the charted reefs. Regional fog, downpours and
@@ -27502,6 +27535,7 @@ function sceneStorageRange(W) {
   // A flash can cross the clipping threshold even under a dense rain deck.
   return 1.25+6.75*Math.max(direct,clamp(Storm.flash,0,1));
 }
+let wildlifeFrameTime = -1;
 function render(omit) {
   resize();
   const W = Weather.cur;
@@ -27509,6 +27543,12 @@ function render(omit) {
   if (TempleView.active) {
     if (!HAS_FLOAT) setStorageRange(1.25);
     drawUndersea(templeX,templeZ); finishScene(W); return;
+  }
+  // Catch-up steps still advance every animal and water contact. Both views
+  // share the final poses, including when a test or photo renders twice.
+  if (wildlifeFrameTime !== S.simT) {
+    Fish.prepareInstances(); Schools.prepareUniforms(); Birds.build();
+    wildlifeFrameTime = S.simT;
   }
   StarTide.update(W);
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
