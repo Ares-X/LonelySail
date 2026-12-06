@@ -35,6 +35,73 @@ function measure() {
   return {clocks, greys, lamp, glError:gl.getError()};
 }
 
+// The cloud path and water detail can both be valid 2D textures. WebGL will
+// report no error if a later binding makes the rain read from the wave texture.
+function inspectShowerDepth() {
+  const bound = {};
+  function inspectDraw(method, pass) {
+    const draw = gl[method];
+    const program = PR[pass];
+    gl[method] = function (...args) {
+      if (gl.getParameter(gl.CURRENT_PROGRAM) === program.p) {
+        const previous = gl.getParameter(gl.ACTIVE_TEXTURE);
+        const unit = gl.getUniform(program.p, program.u.uShowerDepth);
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        bound[pass] = gl.getParameter(gl.TEXTURE_BINDING_2D) === showerDepth;
+        gl.activeTexture(previous);
+        delete gl[method];
+      }
+      return draw.apply(this, args);
+    };
+  }
+  inspectDraw('drawElements', 'ocean');
+  inspectDraw('drawArrays', 'sky');
+  try { GAME.render(); }
+  finally { delete gl.drawElements; delete gl.drawArrays; }
+  return bound;
+}
+
+function waterContinuity(check) {
+  GAME.warm(2);
+  const w = RT.w, h = Math.floor(RT.h / 3);
+  function read() {
+    GAME.render();
+    const water = new Uint8Array(w*h*4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, water);
+    return water;
+  }
+  function changedFraction(a, b) {
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      const delta = Math.max(Math.abs(a[i]-b[i]), Math.abs(a[i+1]-b[i+1]), Math.abs(a[i+2]-b[i+2]));
+      if (delta >= 8) changed++;
+    }
+    return changed / (w*h);
+  }
+  if (check === 'wind') {
+    // One millimetre before the shader's 4096 m wind wrap, the caustics
+    // and wave facets should still lie on the same pixels as at zero.
+    const edge = 4096 - 1/1024;
+    function wind(x, z) {
+      S.windTravel[0] = x;
+      S.windTravel[1] = z;
+      return read();
+    }
+    const reference = wind(0, 0);
+    return {x:changedFraction(reference, wind(edge, 0)),
+      z:changedFraction(reference, wind(0, edge)), glError:gl.getError()};
+  }
+  // Scene 02 straddles the former day/night normal switch within 0.54 s.
+  function hour(value) {
+    Weather.hour = value;
+    Sky.update(Weather.cur,value);
+    return read();
+  }
+  const before = 5.92431, after = 5.92446;
+  return {dawn:changedFraction(hour(before),hour(after)),
+    dusk:changedFraction(hour(24-after),hour(24-before)),glError:gl.getError()};
+}
+
 (async () => {
   const game = path.resolve(process.argv[2] || path.join(__dirname, '../lone_sail_v2.html'));
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
@@ -63,6 +130,7 @@ function measure() {
     });
     assert.ok(finite, 'rain above and below the summit of the spray plume produces finite radiance');
     await page.goto(pathToFileURL(game).href + '?test&scene=10');
+    const depth = await page.evaluate(inspectShowerDepth);
     const bow = await page.evaluate(() => {
       const readSky = () => {
         GAME.render();
@@ -87,9 +155,18 @@ function measure() {
       }
       return {red, blue, weather:Weather.ovr, glError:gl.getError()};
     });
-    console.log(bow);
+    await page.goto(pathToFileURL(game).href + '?test&scene=02');
+    const twilight = await page.evaluate(waterContinuity,'twilight');
+    await page.goto(pathToFileURL(game).href + '?test&scene=glass-lagoon');
+    const wind = await page.evaluate(waterContinuity,'wind');
+    console.log({bow, depth, twilight, wind});
+    assert.deepEqual(depth, {ocean:true, sky:true}, 'both draws must sample the offshore rain depth');
     assert.ok(bow.red > 100 && bow.blue > 100, 'the opening view must intersect both visible sides of the natural rain bow');
     assert.equal(bow.weather, -1, 'the rain comes from the sailing world');
     assert.equal(bow.glError, 0);
+    assert.ok(Math.max(twilight.dawn,twilight.dusk) < .01, 'near-water reflections must change continuously at twilight');
+    assert.equal(twilight.glError, 0);
+    assert.ok(Math.max(wind.x,wind.z) < .01, 'shallow-water caustics and surface reflections must survive both wind travel wraps');
+    assert.equal(wind.glError, 0);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });

@@ -42,7 +42,7 @@ async function main() {
           Waves.windAng = (108 + 144 * smooth(.65, 2.9, elapsed)) * Math.PI / 180;
           Boat.update(dt, input, {...Weather.cur, wind, rain: 0}, gust);
           Cam.update(dt);
-          Snd.update(dt, {waveH: 0, wind, gust: 1, rain: 0, vy: Boat.vy, speed: 0, foam: 0,
+          Snd.update(dt, {waveH: 0, wind, gust: 1, rain: 0, vy: Boat.vy,
             slam: 0, rv: Boat.rv, shore: 1200, island: null, gybe: Boat.gybe});
           // Allow the previous stroke to decay before checking for silence.
           if (elapsed > .55) {
