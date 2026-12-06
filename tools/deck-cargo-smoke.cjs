@@ -43,6 +43,7 @@ async function pixelChange(page,saveReference=false) {
       page.on('pageerror',error=>errors.push(error.message));
       await page.goto(game); await page.evaluate(()=>Ledger.ready.then(()=>true));
       if (ship!=='sloop') {
+        await page.locator('#deck-tools-toggle').click();
         await page.locator('#fleet-open').click(); await page.locator('[data-ship="'+ship+'"]').click();
       }
       await lookAtCargoBed(page);

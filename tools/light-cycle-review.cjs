@@ -152,6 +152,7 @@ async function checkPlayback(browser,file) {
     assert.ok(options.some(o=>o.value===-1));assert.equal(new Set(options.map(o=>o.value)).size,options.length);
     result.presets=[];
     for(const opt of [...options.filter(o=>o.value>=0),options.find(o=>o.value===-1)]){
+      await page.locator('#deck-tools-toggle').click();
       await page.locator('#help-open').click();await page.locator('#weather-mode').selectOption(String(opt.value));
       const evidence=await page.evaluate(()=>{
         const {Weather}=GAME;
@@ -226,6 +227,7 @@ async function checkPlayback(browser,file) {
   try{
     const p=await mobile.newPage();p.on('pageerror',e=>errors.push(e.message));
     await p.goto(file);await p.locator('#launch').tap();
+    await p.locator('#deck-tools-toggle').tap();
     await p.locator('#help-open').tap();await p.locator('#weather-mode').selectOption({label:'雷暴'});
     const btn=p.locator('#helm button[data-steer="KeyD"]'),box=await btn.boundingBox();assert.ok(box);
     const cdp=await mobile.newCDPSession(p),point={x:box.x+box.width/2,y:box.y+box.height/2};

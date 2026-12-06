@@ -10,6 +10,7 @@ const url = pathToFileURL(file).href + '?test';
 async function castOff(page, ship='sloop') {
   await page.goto(url);
   if (await page.evaluate(()=>Boat.ship.id)!==ship) {
+    await page.locator('#deck-tools-toggle').click();
     await page.locator('#fleet-open').click();
     await page.locator('[data-ship="'+ship+'"]').click();
   }
@@ -77,6 +78,7 @@ async function main() {
       assert.ok(r.maxTurn<.25, 'keeps the starting reach '+ship);
     }
     await checkTakeover(page,false);
+    await page.locator('#deck-tools-toggle').click();
     await page.locator('#help-open').click();
     await page.locator('#scene-course').selectOption('squall-passage');
     const opening=desktop.waitForEvent('page');
@@ -92,6 +94,27 @@ async function main() {
     const phone=await mobile.newPage();
     phone.on('pageerror',e=>errors.push(e.message));
     await checkTakeover(phone,true);
+    await phone.goto(url);
+    assert.ok(await phone.locator('#instruments').isHidden());
+    assert.ok(await phone.locator('#helm').isHidden());
+    await phone.locator('#deck-tools-toggle').tap();
+    await phone.keyboard.press('End');
+    assert.equal(await phone.evaluate(()=>document.activeElement.id),'help-open');
+    assert.equal(await phone.evaluate(()=>underway),false);
+    await phone.keyboard.press('Enter');
+    assert.ok(await phone.locator('#help').isVisible());
+    await phone.keyboard.press('Escape');
+    assert.equal(await phone.evaluate(()=>document.activeElement.id),'deck-tools-toggle');
+    await phone.locator('#launch').tap();
+    assert.ok(await phone.locator('#instruments').isVisible());
+    assert.ok(await phone.locator('#spill-wind').isVisible());
+    assert.ok(await phone.locator('#rig-controls').isHidden());
+    await phone.locator('#rig-toggle').tap();
+    assert.ok(await phone.locator('[data-steer=KeyW]').isVisible());
+    await phone.locator('#trim-mode').tap();
+    assert.ok(await phone.locator('[data-steer=KeyQ]').isVisible());
+    await phone.locator('#rig-toggle').tap();
+    assert.ok(await phone.locator('[data-steer=KeyW]').isHidden());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 }

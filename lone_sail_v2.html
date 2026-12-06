@@ -14,22 +14,13 @@ canvas#c{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
 canvas#c:active{cursor:grabbing}
 #hud{position:fixed;inset:0;pointer-events:none;transition:opacity .4s}
 #hud.hud-hidden{opacity:0;visibility:hidden}
-#hud:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,29,37,.40) 0,transparent 120px,transparent 71%,rgba(5,21,27,.39) 100%)}
 .hud-button,#launch,#helm button{pointer-events:auto}
-#masthead{position:absolute;top:max(24px,env(safe-area-inset-top));left:max(30px,env(safe-area-inset-left));display:flex;align-items:center;gap:12px;text-shadow:0 1px 8px #112b32}
-#brand-mark{width:41px;height:44px;color:var(--brass);filter:drop-shadow(0 1px 4px #18333b)}
-#masthead h1{font-size:25px;line-height:1.1;font-weight:500;letter-spacing:.22em;margin:0 0 5px}
+#masthead{position:absolute;display:flex;align-items:center}
 .engraved{font:600 9px/1.25 var(--sans);letter-spacing:.23em;color:var(--brass)}
-#actions{position:absolute;top:max(22px,env(safe-area-inset-top));right:max(24px,env(safe-area-inset-right));display:flex;align-items:stretch;gap:1px;padding:3px;border:1px solid #bdaf827a;border-radius:7px;background:#142f30f2;box-shadow:0 2px 12px #081c2247}
-#actions .hud-button{position:relative;min-width:44px;min-height:44px;padding:4px 11px;gap:7px;border:0;border-radius:3px;background:var(--tool-surface,transparent);box-shadow:none;color:#f3ecdb;font:600 13px/1.1 var(--sans);white-space:nowrap}
-#actions .hud-button+.hud-button:before{content:"";position:absolute;left:-1px;top:24%;height:52%;width:1px;background:#b6b49a36}
-#actions .hud-button[hidden]+.hud-button:before{display:none}
-#actions .hud-button:hover,#actions .hud-button:focus-visible{background:#355450}
-#actions .hud-button[aria-pressed=true]{background:#d5c199;color:#17312f}
-#actions .icon{width:20px;height:20px;flex:none;color:#ead6a9;stroke-width:1.65}
-#actions .hud-button[aria-pressed=true] .icon{color:#23443f}
-#actions .shortcut{border:0;padding:0;color:#bbba9f;font:10px var(--mono)}
-#actions .hud-button[aria-pressed=true] .shortcut{color:#405447}
+#actions{position:absolute;display:flex}
+#actions .hud-button{position:relative;border:0;background:transparent;box-shadow:none;white-space:nowrap}
+#actions .hud-button+.hud-button::before{content:"";position:absolute;left:-1px;top:25%;height:50%;width:1px;background:#bbcccf33}
+#actions .hud-button[hidden]+.hud-button::before{display:none}
 .hud-button,.panel-close,.chart-control{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:5px;min-height:38px;padding:0 12px;font:500 13px var(--sans);box-shadow:0 2px 10px #09232926}
 .hud-button:hover,.panel-close:hover,.chart-control:hover{background:#23484a;border-color:var(--brass)}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
@@ -39,29 +30,18 @@ canvas#c:active{cursor:grabbing}
 #quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:13px var(--sans);color:var(--paper);background:var(--panel);padding:8px 14px;border-radius:3px;max-width:80vw;opacity:0;transition:opacity .4s;text-align:center}
 @media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
-#instruments{position:absolute;left:max(30px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));text-align:center}
-#dials{display:flex;align-items:flex-start;gap:12px}
-.instrument{width:66px;display:flex;flex-direction:column;align-items:center;gap:3px;text-shadow:0 1px 4px #102831,0 1px 10px #102831}
-.dial{width:59px;height:59px;filter:drop-shadow(0 3px 4px #071e2780)}
+#instruments{position:absolute}
+#sail-trim{position:absolute}
 .dial .rim{fill:#13323a;stroke:#e1bd7b;stroke-width:1.3}
 .dial .track{fill:none;stroke:#8b9c91;stroke-width:.6}
 .dial .ticks{stroke:#e6ce9b;fill:none;stroke-width:1}
 .dial .dial-text{font:7px Georgia,serif;fill:#f3dfb4;text-anchor:middle}
-.inst-label{color:#f7eedb;font:11px var(--sans);letter-spacing:.13em;margin-top:1px}
-.inst-value{font:600 13px var(--sans);color:white;font-variant-numeric:tabular-nums;white-space:nowrap}
-#status{border-top:1px solid var(--line);margin-top:9px;padding-top:7px;font:11px var(--sans);letter-spacing:.035em;text-shadow:0 1px 4px #000}
-#sail-trim{position:absolute;right:max(23px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:156px;text-align:center;text-shadow:0 1px 5px #102832,0 1px 9px #102832}
-#gauge{display:block;width:103px;height:102px;margin:auto;filter:drop-shadow(0 1px 3px #0b2733)}
-#speed-read{font:600 18px var(--sans);font-variant-numeric:tabular-nums}#speed-read small{font-size:10px;color:var(--paper)}
-#manual-pace{pointer-events:auto;vertical-align:middle;margin-left:4px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--panel);color:var(--paper);font:11px var(--sans)}
-@media(pointer:coarse){#manual-pace{min-height:32px;min-width:50px}}
-#trim-read,#rig-read{font:11px/1.5 var(--sans)}#trim-read{color:#f4dc9a}#rig-read{color:#eee7da}
-#launch{position:absolute;bottom:7.5%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:10px 20px;background:#e6c68b;color:#1b3134;border:1px solid #f4dfb5;border-radius:4px;box-shadow:0 3px 20px #142d3a50;font-size:16px;letter-spacing:.15em}
-#launch:hover{background:#f6dab1}
-#launch-hint{position:absolute;left:50%;bottom:calc(7.5% - 20px);transform:translateX(-50%);white-space:nowrap;font:11px var(--sans);color:#fff5dc;text-shadow:0 1px 5px #11282b}
-#launch[hidden]+#launch-hint,#launch-hint .touch-hint{display:none}
+#speed-read{font:600 18px var(--sans);font-variant-numeric:tabular-nums}#speed-read small{font-size:10px}
+#manual-pace{pointer-events:auto;vertical-align:middle;padding:3px 6px;border:1px solid var(--line);font:11px var(--sans)}
+@media(pointer:coarse){#manual-pace{min-height:32px}}
+#launch{display:flex;align-items:center;box-shadow:0 3px 20px #142d3a50}
+#launch-hint .touch-hint{display:none}
 @media(pointer:coarse){#launch-hint .key-hint{display:none}#launch-hint .touch-hint{display:inline}}
-@media(max-width:680px){#launch-hint{bottom:calc(24% - 19px)}}
 #helm,#sheet-controls{display:none}
 #trial-panel [hidden]{display:none}
 #trial-start{min-height:34px;color:#f3dfb5}
@@ -176,7 +156,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #help label{display:inline-flex;align-items:center;gap:6px;margin:3px 12px 0 0}
 #err{position:fixed;left:10px;top:10px;color:#f88;font:12px monospace;white-space:pre-wrap;z-index:20}
 
-@media(max-width:680px){#masthead{top:16px;left:15px;gap:8px}#brand-mark{width:33px;height:38px}#masthead h1{font-size:21px}#masthead .engraved{font-size:8px}.hud-button{min-height:36px;padding:0 9px}.shortcut{display:none}#sail-orders{left:15px;top:71px}#dials{gap:5px}.instrument{width:51px}.dial{width:47px;height:47px}.inst-value{font-size:11px}.inst-label{font-size:10px}#instruments{left:13px;bottom:16px}#status{max-width:200px;font-size:10px;line-height:1.4}#sail-trim{right:10px;width:108px}#gauge{width:76px;height:75px}#speed-read{font-size:15px}#rig-read{font-size:10px}#launch{bottom:24%;font-size:14px}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
+@media(max-width:680px){.shortcut{display:none}dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px)}.panel-head{padding:10px 15px}.panel-head h2{font-size:20px}#help-body{padding:8px 14px 15px}}
 @media(min-width:741px) and (min-height:541px){
   #chart:has(#chart-world[aria-pressed=true]) .chart-body{height:clamp(335px,min(47vw,61dvh),595px)}
 }
@@ -247,28 +227,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .chart-readings dt{margin:0;letter-spacing:0;font-size:10px}.chart-readings dd{font-size:12px}
   #chart .panel-close{grid-area:1/3/3/4}
 }
-@media(max-width:880px){
-  #actions{top:max(12px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
-  #actions .hud-button{flex-direction:column;min-width:45px;min-height:46px;padding:3px 5px;gap:2px;font-size:11px;letter-spacing:.025em}
-  #actions .shortcut{display:none}
-}
 @media(max-width:450px){
-  #actions #temple-look:not([hidden]){--tool-surface:#173636f5;position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px;min-height:44px;padding:0 11px;border:1px solid #bdaf827a}
+  #actions #temple-look:not([hidden]){position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px;min-height:44px;padding:0 11px;background:#142d39;border:1px solid #bdaf827a}
   #hud:has(#temple-look:not([hidden])) #sail-orders{max-width:calc(100vw - 134px)}
 }
-@media(max-width:365px){
-  #hud:not(.fishing-active) #brand-mark{display:none}
-  #masthead{left:max(10px,env(safe-area-inset-left))}
-  #actions{right:max(6px,env(safe-area-inset-right))}
-  #actions .hud-button{min-width:44px}
-}
-@media(pointer:coarse) and (orientation:portrait) and (max-width:680px) and (max-height:760px){
-  #hud{--launch-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 194px)}
-  #launch,#launch-hint{left:max(15px,env(safe-area-inset-left));transform:none}
-  #launch{bottom:var(--launch-bottom)}
-  #launch-hint{bottom:calc(var(--launch-bottom) - 18px)}
-}
-
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #fleet{width:846px;color:#263c36;background:#eee7d6;border:1px solid #998b69;border-radius:8px;overflow:hidden}
 #fleet[open]{display:flex;flex-direction:column}
@@ -692,6 +654,143 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #office-tabs button,#port-office .panel-close,#port-office #office-content :is(button,select){min-width:44px;min-height:44px}
 }
 
+/* The cockpit sits at the edges. At anchor the instruments give way to the departure controls. */
+#hud{--deck-surface:#102936f0;--deck-outline:#c2d0cc54;--deck-light:#f8f3e6;--deck-muted:#c7d6d5;--deck-gold:#ecc58b;--deck-edge:clamp(14px,2.3vw,36px)}
+#hud::before{background:linear-gradient(180deg,#10232e65,transparent 14%,transparent 69%,#0b222b75)}
+#hud:has(#launch:not([hidden]))::before{background:linear-gradient(0deg,#0c2334cd 0%,#152a365c 23%,transparent 49%),linear-gradient(180deg,#0b263650,transparent 15%)}
+#masthead{top:max(18px,env(safe-area-inset-top));left:max(var(--deck-edge),env(safe-area-inset-left));gap:10px;color:var(--deck-light);text-shadow:0 1px 6px #102936,0 0 18px #102936}
+#brand-mark{width:34px;height:39px;color:#f6e4c3}
+#masthead>div{display:grid;gap:3px}
+#deck-location{font:600 18px/1.1 var(--serif);letter-spacing:.08em}
+#deck-vessel{color:#eee9dc;font:500 11px/1.3 var(--sans);letter-spacing:.09em}
+#actions{top:max(18px,env(safe-area-inset-top));right:max(var(--deck-edge),env(safe-area-inset-right));align-items:center;gap:1px;padding:3px;background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:9px;box-shadow:0 3px 14px #0a26323b}
+#actions .hud-button{min-height:44px;min-width:52px;padding:0 12px;border-radius:5px;gap:7px;color:var(--deck-light);font:500 13px var(--sans)}
+#actions .icon,#deck-tools .icon{color:#d5e1dc;width:19px;height:19px}
+#actions .shortcut{color:#b7c8c9;font-size:9px}
+#actions .hud-button:is(:hover,:focus-visible),#deck-tools .hud-button:is(:hover,:focus-visible){background:#344c5a;color:white}
+#actions .hud-button[aria-pressed=true],#hud:has(#deck-tools:popover-open) #deck-tools-toggle{background:#365361;color:#fff4db}
+#actions .hud-button[aria-pressed=true] .icon,#actions .hud-button[aria-pressed=true] .shortcut{color:#fff4db}
+#deck-tools{position:fixed;inset:max(75px,calc(env(safe-area-inset-top) + 57px)) max(var(--deck-edge),env(safe-area-inset-right)) auto auto;width:204px;max-height:calc(100dvh - 84px);overflow:auto;margin:0;padding:6px;color:var(--deck-light);background:#112b39;border:1px solid var(--deck-outline);border-radius:9px;box-shadow:0 12px 32px #06192470;pointer-events:auto}
+#deck-tools:popover-open{display:grid}
+#deck-tools .hud-button{justify-content:flex-start;gap:13px;min-height:45px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;box-shadow:none;font:500 14px var(--sans)}
+#deck-tools .shortcut{display:inline-block;margin-left:auto;color:var(--deck-muted);border:0;font:11px var(--mono)}
+#deck-tools .hud-button[hidden]{display:none}
+#sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
+#trial-panel:has(#trial-card[hidden]){display:none}
+#route,#trial-card,#quay-reply{background:var(--deck-surface);border-left-color:var(--deck-gold)}
+#departure{position:absolute;left:max(clamp(24px,6vw,96px),env(safe-area-inset-left));bottom:max(clamp(32px,8.5dvh,105px),env(safe-area-inset-bottom));color:var(--deck-light);max-width:calc(100vw - 48px)}
+#departure-name{display:flex;align-items:baseline;gap:20px;text-shadow:0 2px 24px #102533b3}
+#departure-title{margin:0;font:500 clamp(62px,7.1vw,112px)/1.15 var(--serif);letter-spacing:.06em}
+#departure-name>span{font:italic 400 clamp(19px,2.2vw,33px)/1.1 Georgia,serif;color:#e6d5b6;white-space:nowrap}
+#departure-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+#departure #launch,#departure #keeper-call{position:static;transform:none;min-height:47px;padding:0 19px;gap:10px;border-radius:5px;font:600 15px var(--sans);letter-spacing:.04em}
+#departure #launch{background:#edcc93;color:#132f3a;border:1px solid #f6deba}
+#departure #launch:hover{background:#f6dfb5}
+#launch>span{margin-left:10px;font:20px var(--sans)}
+#departure #keeper-call{background:#142e3bd6;color:#f5ecda;border:1px solid #d9d4b381}
+#departure #keeper-call:hover{background:#26424f}
+#departure #launch-hint{position:static;transform:none;margin:12px 0 0;font:12px/1.45 var(--sans);color:#ecefe6;text-shadow:0 1px 7px #081e2d}
+#departure:has(#launch[hidden]),#hud.fishing-active #departure,#hud.observing :is(#departure,#helm),#hud:has(#launch:not([hidden])) :is(#instruments,#sail-trim,#helm){display:none}
+#instruments,#sail-trim{bottom:max(20px,env(safe-area-inset-bottom));color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px;text-shadow:none;box-shadow:0 3px 18px #071c2738}
+#instruments{left:max(var(--deck-edge),env(safe-area-inset-left));padding:10px 14px 8px}
+#dials{display:grid;grid-template-columns:auto auto auto;align-items:center;column-gap:16px}
+.instrument{position:relative;display:grid;width:auto;grid-template-columns:auto auto;grid-template-rows:auto auto;justify-content:start;align-items:end;text-align:left;gap:1px 6px;text-shadow:none}
+.instrument .dial{grid-row:span 2;width:31px;height:31px;filter:none;align-self:center}
+.instrument:first-child .dial{width:46px;height:46px}
+.instrument .inst-label{align-self:end;color:var(--deck-muted);font:10px var(--sans);letter-spacing:.06em;margin:0}
+.instrument .inst-value{align-self:start;color:var(--deck-light);font:600 13px var(--sans);font-variant-numeric:tabular-nums}
+#status{font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums;color:var(--deck-muted);border-top:1px solid #c4d1cf2e;margin-top:7px;padding-top:6px;text-align:left;text-shadow:none}
+#sail-trim{right:max(var(--deck-edge),env(safe-area-inset-right));width:222px;padding:9px 12px;display:grid;grid-template-columns:46px minmax(0,1fr);align-items:center;gap:2px 7px;text-align:left}
+#gauge{grid-row:1/3;width:48px;height:48px;filter:none}
+#speed-read{display:flex;align-items:center;gap:3px;line-height:1;font-size:20px;white-space:nowrap}
+#manual-pace{border-radius:3px;background:#dbe6e50c;color:#e6e3d3;margin-left:3px}
+#trim-read{font:11px/1.4 var(--sans);color:#efcf92}
+#rig-controls{grid-column:1/-1}
+#sail-hands{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:4px;margin-top:4px}
+#rig-toggle{pointer-events:auto;border:1px solid var(--deck-outline);border-radius:4px;background:transparent;color:var(--deck-light);padding:0 8px;font:12px var(--sans)}
+#rig-toggle span{display:inline-block}
+#rig-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+#rig-read{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:4px;padding-top:5px;border-top:1px solid #c4d1cf2e;font:10px/1.4 var(--sans)}
+#trim-mode{min-height:27px;padding:0;background:transparent;color:var(--deck-light);font:11px var(--sans);text-decoration:underline dotted;text-underline-offset:4px}
+#rig-read>div{color:var(--deck-muted);font-size:10px}
+#spill-wind{justify-self:stretch;border:1px solid var(--deck-outline);background:#e1dfcc0c;color:#f5ead4;min-height:29px;width:auto;margin:2px 0 0}
+#sheet-controls{margin:0 0 4px}
+#sheet-controls button{background:#1d3b48;border-color:var(--deck-outline);color:var(--deck-light)}
+#helm{background:var(--deck-surface);border-color:var(--deck-outline);color:#e8d6b7}
+@media (max-width:880px){
+  #actions .hud-button{flex-direction:row;min-width:44px;padding:0 8px;font-size:12px}
+  #actions .shortcut{display:none}
+  #dials{column-gap:10px}
+}
+@media (max-width:620px){
+  #hud{--deck-edge:12px}
+  #masthead{top:max(13px,env(safe-area-inset-top));gap:6px}
+  #brand-mark{width:28px;height:34px}
+  #deck-location{font-size:16px}#deck-vessel{font-size:10px}
+  #actions{top:max(9px,env(safe-area-inset-top));padding:2px}
+  #actions .hud-button{flex-direction:column;gap:1px;padding:2px 4px;min-width:44px;font:500 11px/1.1 var(--sans)}
+  #actions .icon{width:18px;height:18px}
+  #deck-tools{inset:max(65px,calc(env(safe-area-inset-top) + 55px)) max(var(--deck-edge),env(safe-area-inset-right)) auto auto}
+  #sail-orders{top:70px}
+  #departure{left:max(24px,env(safe-area-inset-left));bottom:max(6dvh,env(safe-area-inset-bottom))}
+  #departure-title{font-size:66px}
+  #departure-name{gap:13px}
+  #departure-actions{margin-top:17px}
+  #departure #launch,#departure #keeper-call{padding:0 14px}
+  #instruments{max-width:46vw;padding:7px 8px}
+  #dials{grid-template-columns:1fr auto;gap:3px 6px}
+  .instrument{display:flex;gap:4px;align-items:center}
+  .instrument:first-child{display:grid;grid-row:span 2;grid-template-columns:auto;gap:2px;justify-items:center}
+  .instrument:first-child :is(.inst-label){display:none}
+  .instrument:first-child .dial{grid-row:auto;width:40px;height:40px}
+  .instrument:not(:first-child) .dial{width:22px;height:22px}
+  .instrument:not(:first-child) .inst-label{display:none}
+  .instrument .inst-value{font-size:11px;align-self:center}
+  #status{font-size:10px;margin-top:5px;padding-top:4px}
+  #sail-trim{width:clamp(133px,38vw,150px);grid-template-columns:32px minmax(0,1fr);gap:2px 4px;padding:6px 7px}
+  #gauge{width:36px;height:36px}
+  #speed-read{font-size:16px}
+  #manual-pace{font-size:10px;min-width:40px;padding:1px 3px;margin:0}
+  #trim-read{font-size:10px;grid-column:1/-1}
+  #gauge{grid-row:1}
+  #rig-read{margin-top:3px;padding-top:2px}
+  #rig-read{display:grid;justify-content:start;margin-bottom:4px}
+  #rig-read>div:empty{display:none}
+  #rig-toggle{padding:0 4px}
+  #spill-wind{min-height:44px;margin:0;padding:0 4px}
+  #sheet-controls button{min-width:44px;height:44px}
+}
+@media (pointer:coarse){
+  #instruments{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 56px)}
+  #helm{width:clamp(149px,47vw,220px);left:max(var(--deck-edge),env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom))}
+  #sail-trim{bottom:max(12px,env(safe-area-inset-bottom))}
+  #trim-mode{min-height:35px}
+  #sheet-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+  #sail-trim:has(#trim-mode[aria-pressed=true]) #sheet-controls :is([data-steer=KeyQ],[data-steer=KeyE]){display:none}
+  #sheet-controls button{font-size:12px;padding:0 3px}
+}
+@media (max-height:480px) and (min-width:561px){
+  #masthead,#actions{top:max(8px,env(safe-area-inset-top))}
+  #deck-tools{top:max(65px,calc(env(safe-area-inset-top) + 57px))}
+  #sail-orders{top:67px}
+  #departure{bottom:22px}
+  #departure-title{font-size:52px}
+  #departure-actions{margin-top:12px}
+  #departure #launch-hint{margin-top:6px}
+  #instruments{padding:5px 8px}
+  #dials{gap:7px}
+  .instrument .dial{width:23px;height:23px}
+  .instrument:first-child .dial{width:34px;height:34px}
+  #sail-trim{width:175px;padding:5px 8px}
+  #sail-trim #rig-read{flex-wrap:wrap}
+  #sail-trim #manual-pace{min-height:27px}
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:450px){
+  #sail-trim:has(#rig-controls:not([hidden])){width:clamp(199px,44vw,240px)}
+  #sail-trim #rig-read{display:flex;align-items:center;justify-content:space-between}
+  #sail-trim #sheet-controls{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #sail-trim:has(#trim-mode[aria-pressed=true]) #sheet-controls{grid-template-columns:1fr 1fr}
+}
 </style>
 </head>
 <body>
@@ -767,6 +866,8 @@ SOFTWARE. -->
 <symbol id="pi-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></symbol>
 <symbol id="pi-rod" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-fish-rod"/></symbol>
 <symbol id="i-sail" viewBox="0 0 42 46"><path d="M21 2 39 12v21L21 44 3 33V12Z" fill="none" stroke="currentColor"/><path d="M21 9 9 28h12zm3 5v14h8z" fill="currentColor"/><path d="M10 31h22l-5 4H16z" fill="currentColor"/></symbol>
+<symbol id="i-deck-tools" viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18"/><path d="M8 5v4m8 1v4m-7 1v4" stroke-width="4"/></symbol>
+<symbol id="i-sealed-letter" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="1.5"/><path d="m3 6 9 7 9-7"/></symbol>
 <symbol id="i-fish-rod" viewBox="0 0 24 24"><path d="m3 21 3-4m-1 1C9 9 15 4 20 3l-1 12m0-1v3a2 2 0 0 1-4 0v-2l2 1"/><circle cx="8" cy="16" r="2"/></symbol>
 <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></symbol>
 <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6C9 3 5 3 2 4v14c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2zm0 0v14"/></symbol>
@@ -792,21 +893,24 @@ SOFTWARE. -->
 </defs></svg>
 <canvas id="c" aria-label="航行海景"></canvas>
 <div id="hud">
-  <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><h1>孤帆</h1><div class="engraved" lang="en">LONE SAIL</div></div></header>
+  <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><strong id="deck-location">起航港</strong><span id="deck-vessel"></span></div></header>
   <nav id="actions" aria-label="航行工具">
     <button type="button" id="temple-look" class="hud-button" hidden title="潜望海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜望海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
+    <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
-    <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span><span class="shortcut" aria-hidden="true">K</span></button>
-    <button type="button" id="fleet-open" class="hud-button" aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span><span class="shortcut" aria-hidden="true">B</span></button>
-    <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span><span class="shortcut" aria-hidden="true">G</span></button>
-    <button type="button" id="help-open" class="hud-button" aria-label="航海手册（H）" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">手册</span><span class="shortcut" aria-hidden="true">H</span></button>
+    <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
+  <div id="deck-tools" popover="auto" role="group" aria-label="航具">
+    <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
+    <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
+    <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
+  </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
-    <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>灯岬来信</button>
     <section id="trial-panel" aria-label="绕标试航">
-      <button id="trial-start" class="hud-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</button>
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
@@ -827,18 +931,28 @@ SOFTWARE. -->
     </div>
   </section>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
-    <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">罗盘</span><span id="course-read" class="inst-value"></span></div>
+    <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">航向</span><span id="course-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
-  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-label="三倍手操航行" aria-pressed="true" title="切换手操航行节奏，航速表显示实际船速">快航 3×</button></div><div id="trim-read"></div><div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
-    <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button>
-    <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div></section>
+  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-label="三倍手操航行" aria-pressed="true" title="切换手操航行节奏，航速表显示实际船速">快航 3×</button></div><div id="trim-read"></div>
+    <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
+      <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
+      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div>
+    </div>
+    <div id="sail-hands"><button id="rig-toggle" type="button" aria-expanded="false" aria-controls="rig-controls">帆装 <span aria-hidden="true">⌃</span></button>
+      <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button></div></section>
   <div id="helm" role="group" aria-label="船舵"><button type="button" data-steer="KeyA" aria-label="向左掌舵">◀</button>
     <div id="helm-axis" role="slider" tabindex="0" aria-label="左右拖动掌舵，松手回中" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="中舵"><span id="helm-rail" aria-hidden="true"></span></div>
     <button type="button" data-steer="KeyD" aria-label="向右掌舵">▶</button></div>
-  <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg>启航 <span aria-hidden="true">→</span></button>
-  <span id="launch-hint"><span class="key-hint">A / D 掌舵 · 拖拽环视</span><span class="touch-hint">长按方向键掌舵 · 拖动环视</span></span>
+  <section id="departure" aria-labelledby="departure-title">
+    <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">Lone Sail</span></div>
+    <div id="departure-actions">
+      <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#pi-sail"/></svg>启航 <span aria-hidden="true">→</span></button>
+    <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg>灯岬来信</button>
+    </div>
+    <p id="launch-hint"><span class="key-hint">A / D 掌舵 · 拖动环视</span><span class="touch-hint">左手掌舵 · 拖动海面环视</span></p>
+  </section>
 <section id="fishing-hud" aria-label="船钓" hidden>
   <div class="fish-logline"><span id="fish-water"></span><span id="fish-rig"></span></div>
   <div class="fish-heading"><h2 id="fish-stage" aria-live="polite" aria-atomic="true"></h2><span id="fish-reading"></span></div>
@@ -17830,7 +17944,7 @@ addEventListener('keydown', e => {
   if (k === ']') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === '[') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') { Snd.musicOn = !Snd.musicOn; UI.applyVol(); UI.toast(Snd.musicOn ? '音乐开' : '音乐关'); }
-  if (k === 'u') { UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
+  if (k === 'u') { byId('deck-tools').hidePopover(); UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
 });
 addEventListener('keyup', e => {
   Keys[e.code] = false;
@@ -17874,6 +17988,7 @@ const Naturalist = {
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
     this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
+    byId('deck-tools').hidePopover();
     UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');
     byId('nature-camera').hidden=false; byId('nature-zoom').lastElementChild.textContent='1×';
     Cam.update(0); this.update(); byId('nature-shutter').focus();
@@ -18082,8 +18197,29 @@ const UI = {
         if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) panel.close();
       });
     }
+    const deckTools = byId('deck-tools');
+    deckTools.addEventListener('keydown', e => {
+      if (!['ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      const items=[...deckTools.querySelectorAll('button:not([hidden])')];
+      const index=items.indexOf(document.activeElement);
+      const next=e.key==='Home'?0:e.key==='End'?items.length-1:index+(e.key==='ArrowUp'?-1:1);
+      items[(next+items.length)%items.length].focus();
+    });
+    deckTools.addEventListener('click', e => {
+      if (e.target.closest('button')) {
+        deckTools.hidePopover();
+        byId('deck-tools-toggle').focus({preventScroll:true});
+      }
+    }, true);
+    byId('deck-camera').onclick = () => Naturalist.open();
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
+    byId('rig-toggle').onclick = () => {
+      const controls=byId('rig-controls');
+      controls.hidden=!controls.hidden;
+      byId('rig-toggle').setAttribute('aria-expanded',String(!controls.hidden));
+    };
     byId('trim-mode').onclick = () => this.toggleTrim();
     if (!voyage && !fromRlyeh) {
       try { manualPace.fast=localStorage.getItem('lone-sail.manual-pace')!=='1'; } catch {}
@@ -18197,7 +18333,7 @@ const UI = {
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
     byId('trial-panel').hidden = TempleView.active;
-    byId('trial-start').hidden = !idle;
+    byId('trial-start').hidden = !idle || TempleView.active;
     byId('trial-card').hidden = idle;
     if (idle) return;
     const labels = ['横风起速', '抢上风标', '放帆冲线'];
@@ -18315,7 +18451,10 @@ const UI = {
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
-    byId('status').textContent = (SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海') + ' · ' + windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2);
+    const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    byId('deck-location').textContent = water;
+    byId('deck-vessel').textContent = Boat.ship.name;
+    byId('status').textContent = windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2);
     Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
   },
   gauge() {
@@ -21107,6 +21246,7 @@ const FishingHUD = {
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
       this.phase = phase; panel.dataset.phase = phase; panel.hidden = !active;
+      if (active) byId('deck-tools').hidePopover();
       byId('hud').classList.toggle('fishing-active', active);
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';

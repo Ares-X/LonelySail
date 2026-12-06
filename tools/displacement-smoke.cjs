@@ -10,6 +10,7 @@ const ships = ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl'];
 const seawater = 1025;
 
 async function switchShip(page, id) {
+  await page.locator('#deck-tools-toggle').click();
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + id + '"]').click();
 }

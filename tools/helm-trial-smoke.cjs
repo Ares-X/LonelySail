@@ -17,6 +17,7 @@ async function run() {
     await page.locator('#launch').click();
     await page.keyboard.press('b');
     await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
+    await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
     const result = await page.evaluate(() => {
       const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
