@@ -19864,7 +19864,9 @@ const PassagePilot = {
     // The helmsman trims the tiller on the departure reach. Manual helm input
     // releases it for the rest of the voyage, including taps between frames.
     if(this.departureHeading!==null){
-      if(this.target || SailTrial.phase==='sailing' ||
+      // A tiller key already down when the voyage opens, or held without its key event,
+      // hands the boat over as well.
+      if(this.target || SailTrial.phase==='sailing' || keyHelm.pressedSide() ||
          Fishing.phase!=='off' || TempleView.active || Boat.ground>0) this.departureHeading=null;
       else {
         const error=angWrap(this.departureHeading-Boat.heading);
@@ -26653,19 +26655,27 @@ function voyageGesture() {
 addEventListener('click', voyageGesture, true);
 addEventListener('keydown', voyageGesture, true);
 addEventListener('pointerdown', resumeVoyageAudio, true);
+// The helmsman holds the heading the voyage opens on until the player steers.
+function steadyDeparture() {
+  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
+}
 function setSail() {
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
   }
   underway=true; Boat.u=2; byId('keeper-call').hidden=true; manualPace.sync();
-  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
+  steadyDeparture();
   activateVoyageAudio(true);
   UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
 launch.addEventListener('click', setSail);
 resize();
 warm(fromRlyeh ? 4 : voyage ? 2.4 : .5);
+// Scene links and the Rlyeh encounter open with the voyage already under way and never
+// pass through setSail(), so they get the same steady hand on the tiller. A scene that
+// opens at anchor does not: a hard-over rudder on a stopped boat only looks wrong.
+if (fromRlyeh || (voyage && voyage.speed!==0)) steadyDeparture();
 if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
 if (voyage?.id === '15') Whales.surfacePass();
 if (voyage?.id === '16') Birds.morningPass();
