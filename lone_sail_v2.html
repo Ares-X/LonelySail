@@ -580,7 +580,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #port-office .panel-close{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-height:42px;padding:6px 10px;color:#fff4dc;font:550 13px/1.35 var(--sans);border-radius:5px;background:#152b35ed;border:1px solid #c8b9928c}
 #port-office .panel-close:hover{background:#354b54}
 #port-office .panel-close svg{width:17px}
-#office-tabs{display:flex;flex-direction:column;gap:18px;padding:20px 12px;overflow:auto;background:#1a323e;color:#f0e7d2;border-right:1px solid #11242f;scrollbar-width:thin}
+#office-tabs{display:flex;flex-direction:column;gap:11px;padding:14px 12px;overflow:auto;background:#1a323e;color:#f0e7d2;border-right:1px solid #11242f;scrollbar-width:thin}
 .office-stations h3{margin:0 8px 6px;color:#b9c4c2;font:500 11px/1.5 var(--sans);letter-spacing:.12em}
 #office-tabs button{width:100%;display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 10px;text-align:left;border:1px solid transparent;border-radius:4px;background:transparent;color:#dfedef;font:550 14px/1.25 var(--sans)}
 #office-tabs button svg{width:18px;height:18px;color:#a8bec1}
@@ -922,7 +922,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE. -->
-<symbol id="pi-post" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="1.5"/><path d="m4 7 8 6 8-6M4 18l5-5m11 5-5-5"/></symbol>
+<symbol id="pi-post" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="1.5"/><path d="m4 7 8 6 8-6M4 18l5-5m11 5-5-5"/></symbol>
 <symbol id="pi-anchor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v16"/><path d="m19 13 2-1a9 9 0 0 1-18 0l2 1"/><path d="M9 11h6"/><circle cx="12" cy="4" r="2"/></symbol>
 <symbol id="pi-ship" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="M12 9.189V13"/><path d="M19 12V6a2 2 0 00-2-2H7a2 2 0 00-2 2v6"/><path d="M19.38 19A11.6 11.6 0 0021 13l-8.188-3.639a2 2 0 00-1.624 0L3 13.001a11.6 11.6 0 002.81 7.76"/><path d="M2 20c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></symbol>
 <symbol id="pi-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></symbol>
@@ -19560,7 +19560,10 @@ const PassagePilot = {
       Boat.castOff(p.aim);
     }
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
-    this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
+    const mail=OffshoreMail.live, returning=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark && Chart.target.kind==='harbour';
+    // The sail used while lifting someone aboard cannot carry both hulls home.
+    this.sail=returning ? (mail.stage==='tow' ? .82 : .95) : Boat.area>.12?Boat.area:1;
+    this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
@@ -19618,6 +19621,7 @@ const PassagePilot = {
       }
       this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
+    if (OffshoreMail.live?.stage==='tow' && OffshoreMail.strain>.72) this.effectiveRate=1;
     const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
     this.headway+=(sternFlow-this.headway)*settle;
     this.slip+=(Boat.v-this.slip)*settle;
@@ -27128,7 +27132,8 @@ const OffshoreMail = {
     this.strain=result.strain;
     if (t.stage==='tow' && result.parted) {
       t.stage='aboard'; this.strain=0;
-      UI.toast('缆绳从系柱上滑脱。人和信袋在船上，可以回接空艇。');
+      if (PassagePilot.target) PassagePilot.stop();
+      UI.toast('拖缆滑脱，接回船舵。人和信袋在船上，还来得及回头挂缆。');
       this.saveAt=0;
     }
     const now=performance.now();
@@ -27164,7 +27169,7 @@ const OffshoreMail = {
     const saved=this.book?.active;
     if (!saved) throw Error('这封邮报已经结清。');
     if (this.live) return;
-    if (Freight.current() || FogVoyage.live && !FogVoyage.live.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+    if (Freight.current() || MailRelay.live || FogVoyage.live && !FogVoyage.live.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
       throw Error('先收好眼下的运单或活动，再回到上次记下的船位。');
     const t=await Ledger.change(d=>{
       const a=d.offshoreMail.active;
@@ -27180,16 +27185,18 @@ const OffshoreMail = {
     if (!port || !this.fix(t).canLand) throw Error('靠到泊区再交接。拖艇时两条船都要进港。');
     const outcome=t.stage==='tow'?'tow':'ride';
     const receipt={id:t.id,route:t.route,outcome,port:port.id,bearings:t.bearings.length,pay:story.pay};
-    await Ledger.change(d=>{
+    const payment=await Ledger.change(d=>{
       const b=d.offshoreMail;
       if (b.active?.id!==t.id || b.active.owner!==Freight.owner || b.log[t.route]) throw Error('邮局已收过这封信。');
       PortOffice.requirePort(port.id);
-      Treasury.post(d,story.pay,'外海邮资 · '+story.title);
+      const paid=Treasury.settle(d,story.pay,'外海邮资 · '+story.title);
+      receipt.withheld=paid.withheld;
       b.log[t.route]=receipt; b.last=receipt; b.active=null;
+      return paid;
     });
     this.trip=null; this.strain=0; this.clearMark();
-    const reply=story[outcome]+' 邮资 '+story.pay+' 银币已入账。';
-    UI.toast(story.person+'和信袋已到港 · '+story.pay+' 银币'); return reply;
+    const reply=story[outcome]+' 邮资 '+payment.gross+' 银币'+(payment.withheld?'，扣还船贷 '+payment.withheld+'，实收 '+payment.net:'已入账')+'。';
+    UI.toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
   },
   clearMark() {
     if (!this.mark || Chart.target!==this.mark) return;
@@ -27772,7 +27779,7 @@ const FogVoyage = {
       const saved=this.book?.active;
       if (!saved) throw Error('航簿已经收好。');
       if (!t) {
-        if (Freight.current() || OffshoreMail.live || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
+        if (Freight.current() || MailRelay.live || OffshoreMail.live || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
           throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
         const restored=await Ledger.change(d=>{
           const s=d.fogVoyage?.active;
