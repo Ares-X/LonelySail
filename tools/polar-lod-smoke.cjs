@@ -1,0 +1,145 @@
+// Cold arrival, both distance thresholds and registered parent geometry, using the real WebGL passes.
+'use strict';
+const assert=require('node:assert/strict');
+const {writeFileSync}=require('node:fs');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+async function probe({kind,save}){
+  const island=Islands.active.find(I=>I.kind===kind);
+  if(!island) throw Error('Route did not reach '+kind);
+  // Keep the voyage camera and sun. Isolate this coastline from unrelated streamed tiles.
+  Islands.active=[island];
+  releaseDistantScenery(Weather.absX(),Weather.absZ()+100000);
+  const choose=polarSceneryView, pictures=[], errors=[];
+  let time=10, radius=22, passes=[], previous, boundaryDifference=0, maxStep=0, maxChanged=0;
+  polarSceneryView=(site,_screenRadius)=>{
+    const view=choose(site,radius,time);
+    passes.push({level:view.level,mesh:view.mesh,amount:view.parentMix});
+    return view;
+  };
+  function frame(capture){
+    passes=[];
+    GAME.render();
+    if(passes.length!==3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
+      throw Error('Mirror/depth/main disagree at '+time+' ('+passes.length+' passes)');
+    if(capture){
+      const bytes=new Uint8Array(canvas.width*canvas.height*4);
+      gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+      if(previous && ['ready','step','half'].includes(capture)){
+        let diff=0, changed=0;
+        for(let i=0;i<bytes.length;i+=4){
+          const r=Math.abs(bytes[i]-previous[i]),g=Math.abs(bytes[i+1]-previous[i+1]),b=Math.abs(bytes[i+2]-previous[i+2]);
+          diff+=r+g+b;
+          if(Math.max(r,g,b)>=8)changed++;
+        }
+        if(capture==='ready') boundaryDifference=diff;
+        else {maxStep=Math.max(maxStep,diff);maxChanged=Math.max(maxChanged,changed);}
+      }
+      previous=bytes;
+      if(save && capture!=='step')pictures.push([capture,canvas.toDataURL('image/jpeg',.89).split(',')[1]]);
+    }
+    return passes[0].level;
+  }
+  async function arrive(level){
+    const entry=nearbyScenery.get(island.id+'/ice/'+level);
+    if(!entry)throw Error('Missing background request at level '+level);
+    const until=performance.now()+30000;
+    while(!entry.mesh){
+      if(performance.now()>until)throw Error('Timed out at level '+level);
+      await new Promise(done=>setTimeout(done,12));
+    }
+    return entry.mesh;
+  }
+  function validateParent(fine,parent){
+    // A child starts with exact parent GPU attributes. The non-degenerate
+    // triangles at that endpoint must cover each original triangle once.
+    const key=(pos,samples,i)=>[pos[2*i],pos[2*i+1],samples[4*i],samples[4*i+1],samples[4*i+2],samples[4*i+3]].join(',');
+    const grid=parent.iceGrid, byVertex=new Map();
+    for(let i=0;i<grid.pos.length/2;i++)byVertex.set(key(grid.pos,grid.samples,i),i);
+    const buffer=(handle,Type,target)=>{
+      gl.bindBuffer(target,handle);
+      const a=new Type(gl.getBufferParameter(target,gl.BUFFER_SIZE)/Type.BYTES_PER_ELEMENT);
+      gl.getBufferSubData(target,0,a);return a;
+    };
+    gl.bindVertexArray(null);
+    const pos=buffer(fine.bufs[2],Float32Array,gl.ARRAY_BUFFER),normal=buffer(fine.bufs[3],Float32Array,gl.ARRAY_BUFFER);
+    const parentId=new Uint32Array(pos.length/2);
+    for(let i=0;i<parentId.length;i++){
+      const id=byVertex.get(key(pos,normal,i)); if(id===undefined)throw Error('Unregistered child vertex');
+      parentId[i]=id;
+    }
+    const indices=buffer(fine.ib,Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
+    const previousIndices=buffer(parent.ib,Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
+    const triangles=new Set();
+    for(let i=0;i<previousIndices.length;i+=3)triangles.add(previousIndices[i]+','+previousIndices[i+1]+','+previousIndices[i+2]);
+    for(let i=0;i<indices.length;i+=3){
+      const a=parentId[indices[i]],b=parentId[indices[i+1]],c=parentId[indices[i+2]];
+      if(a!==b && b!==c && a!==c && !triangles.delete(a+','+b+','+c))throw Error('Child triangle crosses the parent surface');
+    }
+    if(triangles.size)throw Error('Missing parent faces');
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
+    return previousIndices.length/3;
+  }
+  function settle(target,from){
+    let level=from;
+    for(let i=0;i<60 && level!==target;i++){
+      time+=34;
+      const next=frame(target===2 && from===3?(i===12?'half':'step'):null);
+      const direction=Math.sign(target-from);
+      if(direction*(next-level)<-1e-7 || Math.abs(next-level)>.041 || next===target && i<15)
+        throw Error('Discontinuous level '+level+' -> '+next);
+      level=next;
+    }
+    if(level!==target)throw Error('Could not reach '+target);
+    return level;
+  }
+  const faces=[];
+  try{
+    if(frame('cold')!==3)throw Error('Missing horizon fallback');
+    let parent=island.iceHorizon;
+    for(const [level,pixels] of [[2,22],[1,64],[0,260]]){
+      radius=pixels; time+=34;frame();
+      const mesh=await arrive(level);
+      time+=34;
+      if(frame(level===2?'ready':null)!==level+1)throw Error('Published directly on availability');
+      faces.push(validateParent(mesh,parent));parent=mesh;
+      settle(level,level+1);
+      frame(level===2?'far':level===1?'middle':'near');
+    }
+    for(const px of [208,216,205,217]){
+      radius=px;time+=34;if(frame()!==0)throw Error('High tier chatter');
+    }
+    radius=165;time+=34;frame();settle(1,0);
+    for(const px of [34,39,33,40]){
+      radius=px;time+=34;if(frame()!==1)throw Error('Mid tier chatter');
+    }
+    radius=25;time+=34;frame();settle(2,1);
+    errors.push(gl.getError());
+    return {faces,boundaryDifference,maxStep,maxChanged,pictures,errors};
+  }finally{polarSceneryView=choose;}
+}
+(async()=>{
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try{
+    for(const [scene,kind] of [['glacier-approach','twin-ridge-glacier'],['north-ice-approach','north-ice-7'],['south-ice-approach','south-ice-8']]){
+      const page=await browser.newPage({viewport:{width:720,height:405}});
+      try{
+        const errors=[];
+        page.on('pageerror',e=>errors.push(e.message));
+        await page.goto(pathToFileURL(path.resolve(__dirname,'../lone_sail_v2.html'))+'?test&scene='+scene);
+        await page.waitForFunction(()=>!!window.GAME);
+        const dir=process.env.POLAR_FRAMES_DIR;
+        const result=await page.evaluate(probe,{kind,save:!!dir});
+        for(const [label,base64] of result.pictures)
+          writeFileSync(path.join(dir,kind+'-'+label+'.jpg'),Buffer.from(base64,'base64'));
+        delete result.pictures;
+        console.log(kind,result);
+        assert.deepEqual(errors,[]);assert.deepEqual(result.errors,[0]);
+        assert.equal(result.boundaryDifference,0,'Cold and newly ready frames match');
+        assert.ok(result.maxStep>0 && result.faces.every(n=>n>0),'Coast actually refines');
+      }finally{await page.close();}
+    }
+  }finally{await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});
