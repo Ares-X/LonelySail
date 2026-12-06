@@ -16739,7 +16739,10 @@ const FogWater = (() => {
   function escort(dt,ship,leader,route){
     const track=tracks[route]; if(!track || dt<=0) return;
     const along=Number.isFinite(ship.along)?ship.along:distanceAlong(track,ship);
-    const ahead=distanceAlong(track,leader)-along-11;
+    // The leader may tie up at the outer edge of the 40 m berth. Carry on
+    // to our own mooring so both boats can enter without the leader overshooting.
+    const atBerth=Math.hypot(leader.x-cape.x,leader.z-cape.z)<=cape.radius;
+    const ahead=(atBerth?track[track.length-1].end:distanceAlong(track,leader))-along-11;
     const aim=position(track,along+6), bearing=Math.atan2(aim.x-ship.x,aim.z-ship.z);
     const turn=angWrap(bearing-ship.heading);
     ship.heading=angWrap(ship.heading+clamp(turn,-.40*dt,.40*dt));
