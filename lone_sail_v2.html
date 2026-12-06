@@ -7630,6 +7630,27 @@ void main(){
     float moss=smoothstep(.18,.46,grain)*smoothstep(.39,.74,N.y)*smoothstep(.36,.67,n3);
     rock=mix(rock,vec3(.13,.129,.071)*(.58+.67*n1),.46*moss);
     float relief=.19*planes.y+.25*luma-.08*joint;
+    if(uReliefSurvey.x>0. && dist<1500.){
+      // Salt-scoured rock beds have isolated fractures. Most of a platform
+      // holds intact stone and shingle. The broken ends of columns
+      // are most prominent on steep headwalls.
+      float close=1.-smoothstep(750.,1500.,dist);
+      vec2 bed=vec2(crown.x*.027+.011*vH,crown.y*.021-.015*vH);
+      float pocket=fbm3(bed+uIslS.xy);
+      float talus=smoothstep(.43,.73,pocket+.17*(grain-.5))*smoothstep(.46,.9,N.y);
+      float fracture=smoothstep(.58,.78,pocket+.17*(n1-.5))*(.17+.66*(1.-weight.y));
+      vec2 rockBed=vec2(crown.x*.39+vH*.12,crown.y*.18+vH*.48);
+      float flakes=fbm3(rockBed+vec2(2.8*pocket,1.9*grain));
+      float chips=vnoise(crown*1.37+vec2(.28*vH,2.7*flakes));
+      float traces=fbm3(vec2(rockBed.x*.35,rockBed.y*1.85)+3.2*flakes);
+      float seams=smoothstep(.51,.74,traces)*smoothstep(.33,.65,pocket);
+      float lithology=clamp(.47+.65*(pocket-.5)+.57*(luma-.48)+.80*(flakes-.48)+.32*(chips-.5),0.,1.);
+      vec3 stone=mix(vec3(.023,.035,.042),vec3(.177,.171,.147),lithology);
+      stone=mix(stone,vec3(.115,.122,.103)*(.52+.66*flakes+.28*chips),talus*.45);
+      stone*=1.-.24*joint*fracture-.32*seams;
+      rock=mix(rock,stone,close);
+      relief=mix(relief,.16*luma+.20*flakes+.085*chips-.11*seams+fracture*(.13*planes.y-.08*joint),close);
+    }
     vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),tz=cross(N,dx);
     float det=dot(dx,tx);
     vec3 gradient=sign(det)*(dFdx(relief)*tx+dFdy(relief)*tz)/max(.001,abs(det));
