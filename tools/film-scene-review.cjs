@@ -143,7 +143,7 @@ async function capture(browser,game,route) {
           GAME.render();
           let ready=typeof coastMaterials==='undefined'||coastMaterials.ready;
           if(typeof pendingCoastalTiles!=='undefined'){
-            ready=ready&&!pendingCoastalTiles.size;
+            ready=ready&&!pendingCoastalTiles.size && (typeof pendingScenery==='undefined'||!pendingScenery.size);
             for(const s of coastalSurveys.values())if(s.active&&s.previous&&s.active!==s.previous&&performance.now()-s.changed<400){ready=false;break;}
           }
           stable=ready?stable+1:0;
