@@ -1797,16 +1797,26 @@ vec4 rainDeck(vec3 d){
   }
   return vec4(col,opening);
 }
+// Inspired by Takram's three-clouds (clouds.frag): scattered light loses
+// directionality and reaches farther into a cloud than the direct solar beam.
+// The square root reuses the measured transmission at half the optical depth.
+float cloudBounce(float through){
+  return sqrt(through)*(1.-through);
+}
+float cloudForward(vec3 view,vec3 source){
+  float alignment=max(0.,dot(view,source));
+  float lobe=alignment*alignment;
+  return lobe*lobe;
+}
 // Shallow rolls in a continuous stratus sheet receive diffuse skylight
 // through the top. Their relief is gentler than the towers in a rain front.
 vec4 stratusDeck(vec3 d){
   float y=max(d.y,0.);
   vec3 toLight=normalize(vec3(mix(uSunDir.xz,uMoonDir.xz,uNight),.70));
   vec3 key=uSunCol+uMoonCol;
-  float alignment=max(dot(d,mix(uSunDir,uMoonDir,uNight)),0.);
-  float forward=alignment*alignment;
+  float forward=cloudForward(d,mix(uSunDir,uMoonDir,uNight));
   vec3 shade=uAmbTop*.20+uHorizon*.037;
-  vec3 silver=uAmbTop*.62+uHorizon*.41+key*(.08+.84*forward*forward);
+  vec3 silver=uAmbTop*.62+uHorizon*.41+key*(.08+.84*forward);
   float transmission=1.;
   vec3 scatter=vec3(0.);
   const mat2 along=mat2(.5,.5,-.5,.5);
@@ -1831,8 +1841,10 @@ vec4 stratusDeck(vec3 d){
     float slope=rolls-pnoise(r+sun*.75+vec2(.13,-.03),vec2(40.,64.));
     float smaller=tuft-pnoise(t+sun*.93+vec2(.10,-.08),vec2(96.,128.));
     float side=clamp(.53+2.40*slope+.92*smaller+.39*(fray-.5),0.,1.);
-    float light=clamp(exp(-7.4*density)*(.21+.69*side+.1*h)+.23*(tuft-.49)+.13*(fray-.49),0.,1.);
-    scatter+=transmission*opacity*mix(shade,silver,light);
+    float through=exp(-density*(4.5+12.5*(1.-side)));
+    float light=clamp(through*(.08+.79*side+.13*h)+.23*(tuft-.49)+.13*(fray-.49),0.,1.);
+    vec3 bounce=(uAmbTop*.15+key*.11)*cloudBounce(through)*(.65+.35*h);
+    scatter+=transmission*opacity*(mix(shade,silver,light)+bounce);
     transmission*=1.-opacity;
   }
   float high=fbm3(d.xz/(.29+y)*1.83+uCloudOff*.12);
@@ -1859,6 +1871,7 @@ vec4 rollClouds(vec3 d,float overcast){
   vec3 fill=mix(uZenith*vec3(.89,1.06,1.12)+uAmbTop*.56,uAmbTop*vec3(.12,.27,.25),overcast);
   vec3 sunward=normalize(vec3(uSunDir.xz,max(.28,uSunDir.y)));
   float trans=1., thin=sunUp*(1.-overcast); vec3 scatter=vec3(0.);
+  float forward=cloudForward(d,uSunDir);
   for(int i=0;i<6;i++){
     float h=(float(i)+.42)/6.;
     float travel=front+h*530.;
@@ -1877,7 +1890,11 @@ vec4 rollClouds(vec3 d,float overcast){
     float lit=exp(-max(blocker-.40,0.)*12.-optical*7.);
     float rim=smoothstep(-.027,.095,mass-blocker);
     vec3 diffuse=fill*(.75+.46*h)*(.82+.28*rim);
-    vec3 radiance=diffuse+sunTint*(.053+.25*rim+.21*facing*facing+thin*(.20+.26*rim))*lit*dawnLight;
+    // Single scattering picks out thin sun-facing folds. Light scattered
+    // inside them also reaches the shaded belly and has a wider angular spread.
+    float direct=lit*(.045+.52*rim+.30*forward+thin*(.16+.22*rim));
+    float bounce=cloudBounce(lit)*(.22+.09*h);
+    vec3 radiance=diffuse+sunTint*(direct+bounce)*dawnLight;
     scatter+=trans*density*radiance; trans*=1.-density;
     if(trans<.024) break;
   }
@@ -1907,6 +1924,7 @@ vec4 fairCumulus(vec3 d){
   vec2 tile=floor(eye+ray.xz*t);
   vec2 edgeT=mix(vec2(1e5),(tile+step(vec2(0.),ray.xz)-eye)*signRay*stepT,step(vec2(.00001),abs(ray.xz)));
   float transmission=1.; vec3 scatter=vec3(0.);
+  float forward=cloudForward(ray,uSunDir);
   for(int i=0;i<12;i++){
     if(t>=end||transmission<.028) break;
     vec2 id=mod(tile,16.);
@@ -1973,9 +1991,10 @@ vec4 fairCumulus(vec3 d){
         float light=clamp(.44+.54*relief+.73*(tuft.b-shadowSample)+.13*(fray.b-.47),0.,1.);
         float upper=smoothstep(-.013,.16,surface.y);
         vec3 shade=uZenith*.30+uAmbTop*(.34+.18*upper);
-        vec3 face=shade+uSunCol*(.034+.40*light*light+.068*upper);
+        float through=exp(-max(0.,density+.18)*(2.30-2.04*light));
         float rim=1.-smoothstep(.03,.46,density);
-        face+=uSunCol*rim*(.045+.14*max(0.,dot(ray,uSunDir)));
+        float direct=through*(.055+.63*light*light+.065*upper+rim*(.035+.38*forward));
+        vec3 face=shade+uSunCol*(direct+.21*cloudBounce(through));
         float distanceHaze=1.-exp(-length(centre)*.072);
         face=mix(face,uHorizon,distanceHaze);
         scatter+=transmission*alpha*face;transmission*=1.-alpha;
@@ -3139,6 +3158,9 @@ const VS_OCEAN = PREC + OCEAN_UNI + BOW_WAVE + `
 float curveDrop(vec2 rel){ return dot(rel,rel)*7.848e-8; }
 layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec2 uCenter;
+uniform vec4 uFoamLag[${NW}];
+uniform vec2 uGaleSea;
+out vec2 vPastCompression;
 out vec3 vWorld,vPassageFace; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
 uniform vec4 uGustWater; // periodic origin in metres, storm fraction, visible ripple response
 layout(std140) uniform WindPatches { highp uvec4 uPatchGrid[1024]; };
@@ -3156,6 +3178,7 @@ float windPuffAt(vec2 xz){
 }
 void main(){
   vec2 xz=aPos.xy+uCenter; float sp=aPos.z;
+  vPastCompression=vec2(0.);
   vec3 P=vec3(xz.x,0.,xz.y);
   vec2 packet=vec2(0.),gradSin=vec2(0.),gradCos=vec2(0.);
   for(int i=0;i<${NW};i++){
@@ -3164,6 +3187,12 @@ void main(){
     float lod=smoothstep(2.5*sp,5.*sp,w2.w);
     float th=w.z*dot(w.xy,xz)+w2.z;
     float s=sin(th),c=cos(th),A=w.w*lod;
+    // Trace two ages of breaking back to this moving water parcel. Each band
+    // travels at its own speed, so a crossing crest can leave foam in its trough.
+    if(uGaleSea.x>.001){
+      vec4 lag=uFoamLag[i];
+      vPastCompression+=w2.x*w.z*A*(s*lag.xz+c*lag.yw);
+    }
     float harmonicLod=smoothstep(5.*sp,10.*sp,w2.w), bound=w2.y*harmonicLod;
     if(inWindSet(i)){
       vec2 sc=A*harmonicLod*vec2(s,c);
@@ -3562,6 +3591,7 @@ vec2 eelWave(float z,float time,float vigor){
 }
 `;
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
+in vec2 vPastCompression;
 in vec3 vWorld,vPassageFace; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
@@ -4014,8 +4044,10 @@ void main(){
 
   // --- islands: shallows & shore surf ---
   float shallow=0., shore=0., blackSilt=0., rockFoam=0., rockBottom=0.;
-  vec3 bottomTint=uShallow;
-  float focusedLight=0.;
+  // Tideline (Rino Lovreglio): trace the view through the moving surface and
+  // filter the bottom return by its water path. Our source is the keel survey.
+  vec2 bedPoint=vec2(0.);
+  float bedPath=0., bedDepth=0., bedRock=0., bedWindow=0.;
   vec2 shoalingSlope=vec2(0.);
   for(int i=0;i<6;i++){
     if(float(i)>=uIslN) break;
@@ -4027,8 +4059,6 @@ void main(){
     // A negative height in this ocean-only payload marks dredged mud around the ruins.
     if(uIslA[i].w<0.) blackSilt=max(blackSilt,exp(-max(dd,0.)/(23.+R*.36)));
     if(uSurveyLayer[i]>0){
-      float shoal=exp(-max(dd,0.)/(18.+R*.07));
-      if(shoal>shallow){ shallow=shoal; bottomTint=uShallow; focusedLight=0.; }
       if(r>.5*${shoreEncoding.span}*R)continue;
       // Horizontal displacement moves water through a fixed rock survey.
       // Sample at the actual surface position, including inside the arch.
@@ -4038,6 +4068,22 @@ void main(){
       float d=(survey.g-.5)*${shoreEncoding.distanceRange}.;
       float depth=max(0.,vWorld.y-bed);
       rockBottom=max(rockBottom,exp(-depth*.22)*(1.-smoothstep(19.,37.,d)));
+      // The survey clips at -9 m. Fade before its last encoded sounding, and
+      // refine the hit once on sloping rock rather than painting a radial halo.
+      if(bed>-8.95 && depth<12.){
+        vec3 ray=refract(-V,N,.75);
+        float path=depth/max(.36,-ray.y);
+        vec2 bedUV=(local+ray.xz*path)/(${shoreEncoding.span}*R)+.5;
+        float hitBed=textureLod(uShoreSurvey,vec3(bedUV,float(uSurveyLayer[i]-1)),0.).r
+                     *${shoreEncoding.bedRange}. + (${shoreEncoding.bedFloor}.);
+        path*=clamp(depth/max(.04,depth+hitBed-bed),.52,1.75);
+        float window=1.-smoothstep(6.,8.95,-bed);
+        float visibility=exp(-path*.18)*window;
+        if(visibility>shallow){
+          shallow=visibility; bedWindow=window; bedPath=path; bedDepth=path*(-ray.y);
+          bedPoint=local+ray.xz*path; bedRock=1.;
+        }
+      }
       float run=clamp(uWaveH,.08,3.), width=5.6+3.4*run;
       if(abs(d)<3.*width){
         vec2 seaward=survey.ba*2.-1.; seaward/=max(length(seaward),.01);
@@ -4079,27 +4125,13 @@ void main(){
     float depth=max(0.,vWorld.y+.30+.18*dd);
     if(depth>20.) continue;
     vec3 ray=refract(-V,N,.75);
-    float path=depth/max(.36,-ray.y);
-    float visibility=exp(-path*.21)*(1.-smoothstep(13.,20.,depth));
+    // Account for the radial slope when looking uphill or out over the shelf.
+    float path=depth/max(.36,-ray.y-.18*dot(dv/max(r,.01),ray.xz)/sh);
+    float window=1.-smoothstep(13.,20.,depth);
+    float visibility=exp(-path*.18)*window;
     if(visibility>shallow){
-      vec2 bed=dv+ray.xz*path;
-      float bank=pnoise(bed*.063,vec2(128.));
-      float sand=smoothstep(.22,.76,pnoise(bed*.14+1.38*bank,vec2(128.))*.40+.60*bank);
-      float light=dot(uShallow,vec3(.21,.72,.07));
-      vec3 paleSand=mix(uShallow,vec3(1.52,1.28,.83)*light,.80);
-      vec3 bottom=mix(uShallow*vec3(.40,.54,.57),paleSand,sand);
-      // Dark grit collects in patches on the bed. Sunlight through the moving
-      // surface briefly picks out their lighter sand edges in clear shallows.
-      vec2 grains=mat2(.76,.65,-.65,.76)*bed+bank*2.5;
-      float gravel=pnoise(grains*2.6,vec2(128.));
-      float detail=(1.-smoothstep(.06,.38,fp))*exp(-path*.19);
-      bottom*=1.-.42*detail*(1.-sand*.76)*smoothstep(.48,.78,gravel);
-      vec2 lightUV=(bed+.32*warp+N.xz*min(path,3.))*.15;
-      vec4 refracted=textureGrad(uSeaFilm,lightUV,waterDx*.15,waterDy*.15);
-      focusedLight=smoothstep(.31,.72,bank)*smoothstep(.50,.80,refracted.b)*detail
-                   *smoothstep(.14,.85,depth)*smoothstep(.04,.35,uSunDir.y);
-      bottomTint=mix(uShallow,bottom,exp(-path*.105));
-      shallow=visibility;
+      shallow=visibility; bedWindow=window; bedPath=path; bedDepth=path*(-ray.y);
+      bedPoint=dv+ray.xz*path; bedRock=0.;
     }
     // Each incoming swell breaks once. Its moving front follows the height
     // and direction of the arriving waves and leaves thinning foam in its lee.
@@ -4197,6 +4229,15 @@ void main(){
     float wet=spill*face*(.15+.85*wavelet.a)*(.17+.83*fringe)*(.20+.80*cells);
     float strands=threads.b*(.23+.77*threads.a)*(.44+.56*seedFoam.a);
     float spent=smoothstep(.11,.33,broken)*(.42*strands+.22*cells+.12*seedFoam.a);
+    // SeedOcean's persistent breaker foam motivated this short analytic history.
+    // Repeated breaking replenishes the film. As it drains, only the rims of
+    // the larger bubbles remain; the old trail admits more of the water colour.
+    vec2 pastBreak=smoothstep(vec2(.12),vec2(.34),vPastCompression);
+    float rafts=smoothstep(.34,.70,.44*wavelet.a+.36*threads.a+.20*ft);
+    float bubbleFilm=rafts*(.21+.79*seedFoam.a);
+    float oldRims=rafts*(.24*threads.b+.76*seedFoam.b);
+    float residual=pastBreak.x*(.07+.54*bubbleFilm)+pastBreak.y*(.03+.39*oldRims);
+    spent=max(spent,min(.61,residual)*(1.-.50*fresh));
     // Older caps feed ribbons of bubbles downwind. These longer structures
     // can remain visible after individual bubbles have merged into one pixel.
     if(uStreak>.001){
@@ -4500,8 +4541,36 @@ void main(){
   float aerated=smoothstep(-.34,.75,vH/(uWaveH+.07))*(.29+.71*crestDepth);
   sss+=uSSSCol*amb*(uDaySea.x*uDaySea.y*.105*aerated*resolvedCrests);
   body+=amb*vec3(.026,.064,.060)*wakeC*(1.-wakeFoam);
-  // shallow water over sand / reef
-  body=mix(body,mix(bottomTint,uWaterCol,rockBottom*.80)*(amb*.8+sunlight*max(L.y,0.)*(.45+.75*focusedLight)+moonlight*.2),shallow*.85);
+  if(shallow>0.){
+    float bank=pnoise(bedPoint*.063,vec2(128.));
+    float sand=smoothstep(.22,.76,.6*bank+.4*pnoise(bedPoint*.14+1.38*bank,vec2(128.)));
+    float light=dot(uShallow,vec3(.21,.72,.07));
+    vec3 sandCol=light*vec3(1.65,1.32,.86);
+    vec3 stoneCol=mix(light*vec3(.44,.55,.48),light*vec3(.94,.91,.72),bank);
+    vec3 substrate=mix(stoneCol,sandCol,sand*mix(.94,.40,bedRock));
+    float resolved=1.-smoothstep(.06,.42,fp);
+    vec2 grains=mat2(.76,.65,-.65,.76)*bedPoint+bank*2.5;
+    float gravel=pnoise(grains*2.6,vec2(128.));
+    substrate*=1.-.34*resolved*(1.-.72*sand)*smoothstep(.46,.80,gravel);
+    // Refract the incoming sun as well as the view. A sheltered bed keeps
+    // its colour; only direct light carries the moving pattern from the surface.
+    const vec3 loss=vec3(.42,.146,.105);
+    vec3 bedLight=amb*.78+moonlight*.14;
+    if(L.y>0.){
+      vec3 sunRay=refract(-L,vec3(0,1,0),.75);
+      float sunPath=bedDepth/(-sunRay.y);
+      float focused=0.;
+      if(resolved>0.){
+        vec2 sunFoot=bedPoint-sunRay.xz*sunPath;
+        vec2 lightUV=(sunFoot-uWindTravel*.125+vec2(sand,bank)*1.8+warp*.44)*.1875;
+        vec4 film=textureGrad(uSeaFilm,lightUV,waterDx*.1875,waterDy*.1875);
+        focused=smoothstep(.34,.74,film.b)*(.30+.70*film.a)*resolved*(.36+.64*sand)
+               *smoothstep(.12,.77,bedDepth)*(1.-smoothstep(4.,9.,bedDepth));
+      }
+      bedLight+=sunlight*L.y*(.66+1.24*focused)*exp(-loss*sunPath);
+    }
+    body=mix(body,substrate*bedLight,.90*bedWindow*exp(-loss*bedPath));
+  }
   body=mix(body,vec3(.017,.062,.065)*(amb*.74+sunlight*.16+moonlight*.12),blackSilt*.91);
   sss*=(1.+shallow*(1.-.85*rockBottom)*1.5)*(1.-blackSilt*.76);
   body=mix(body,body*vec3(.82,.77,.76),lowSun);
@@ -33668,6 +33737,14 @@ function finishStartupPrograms() {
   for (const link of startupPrograms) link.finish();
   startupPrograms=null;
   bindWindPatches(PR.ocean);
+  // Water parcels use the same dispersion as boat physics at both foam ages.
+  const foamLag=new Float32Array(NW*4);
+  for(let i=0;i<NW;i++){
+    const w=Waves.om[i];
+    foamLag.set([Math.cos(.85*w),Math.sin(.85*w),Math.cos(2.4*w),Math.sin(2.4*w)],i*4);
+  }
+  gl.useProgram(PR.ocean.p);
+  gl.uniform4fv(PR.ocean.u.uFoamLag,foamLag);
   Schools.bindPoses(PR.ocean);
   bindSleeperRelief(PR.sleeper);
   bindMantleSculpt(PR.sleeper);
