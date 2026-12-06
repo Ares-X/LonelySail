@@ -19398,14 +19398,22 @@ const PassagePilot = {
   sync(p=Chart.pilotage()) {
     if(this.target && Chart.target!==this.target) {this.stop('航标已更换，船舵已交还');return;}
     this.picker.hidden=this.button.hidden=!Chart.target;
-    this.button.disabled=!this.target && !['direct','tack'].includes(p.mode);
-    this.button.textContent=this.target?'结束循标远航':'循标远航';
+    // On a marked mail passage the watch can keep time for the next breeze.
+    // Use the same soundings as the chart; near a shore the helm goes back to the player.
+    const mark=Chart.target;
+    const wait=p.mode==='calm' && mark && typeof OffshoreMail!=='undefined' && OffshoreMail.live && OffshoreMail.mark===mark &&
+      !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
+      Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
+    const available=p.mode==='direct' || p.mode==='tack' || !!wait;
+    this.button.disabled=!this.target && !available;
+    this.button.textContent=this.target?'结束循标远航':wait?'守航候风':'循标远航';
     this.helm.hidden=!this.target;
-    if(this.target) this.helm.textContent='远航 '+this.effectiveRate+'× · 接管';
+    if(this.target) this.helm.textContent=(this.waiting?'候风 ':'远航 ')+this.effectiveRate+'× · 接管';
+    return available;
   },
   start() {
     const p=Chart.pilotage();
-    if(!Chart.target || !['direct','tack'].includes(p.mode)){
+    if(!Chart.target || !this.sync(p)){
       UI.toast(p.mode==='arrived'?'已抵达航标附近':p.mode==='calm'?'风力不足，等待来风':'当前没有安全航段');
       return;
     }
@@ -19422,14 +19430,14 @@ const PassagePilot = {
     }
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     this.sail=Boat.area>.12?Boat.area:1; this.headway=Boat.u; this.slip=Boat.v;
-    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside;
+    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
-    UI.toast('循标前往'+this.target.name+' · 手舵可随时接管');
+    UI.toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
     if(!this.target) return;
-    this.target=null; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
+    this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
     this.sync(); if (reason) UI.toast(reason);
   },
   steer(dt) {
@@ -19445,7 +19453,7 @@ const PassagePilot = {
       }
     }
     if(!this.target) return;
-    if(input.steer || input.sheet || input.sail || Fishing.phase!=='off' || TempleView.active ||
+    if(input.steer || input.sheet || input.sail || (this.waiting && input.spill) || Fishing.phase!=='off' || TempleView.active ||
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
     this.nextFix-=dt;
     if(this.nextFix<=0) {
@@ -19458,7 +19466,13 @@ const PassagePilot = {
       if(!this.entered && p.nav?.inside) {
         this.entered=true; UI.toast('已进入'+this.target.name+'，继续驶向观景水域');
       }
-      if(p.mode==='calm' || p.aim==null) {this.stop(p.mode==='calm'?'风力不足，船舵已交还':'前方没有安全航段，请手动掌舵');return;}
+      if(p.mode==='calm') {
+        this.waiting=true; this.effectiveRate=this.rate;
+        if (!this.sync(p)) this.stop('风力不足，船舵已交还');
+        return;
+      }
+      if(this.waiting) {this.waiting=false; this.sync(p);}
+      if(p.aim==null) {this.stop('前方没有安全航段，请手动掌舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
       if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(Globe.dx(p.turn.x-x),p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
         Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
@@ -19479,6 +19493,7 @@ const PassagePilot = {
       }
       this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
+    if(this.waiting) return;
     const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
     this.headway+=(sternFlow-this.headway)*settle;
     this.slip+=(Boat.v-this.slip)*settle;
