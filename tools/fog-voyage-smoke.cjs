@@ -69,7 +69,10 @@ async function run(browser,route) {
   }
   const ready=()=>page.evaluate(()=>Ledger.ready.then(()=>true));
   const office=()=>page.keyboard.press('k');
-  const action=id=>page.locator('[data-fog-action="'+id+'"]:visible').first().click();
+  const action=async id=>{
+    const scope=await page.locator('#port-office').isVisible()?'#port-office':'#fog-watch';
+    await page.locator(scope+' [data-fog-action="'+id+'"]').click();
+  };
   try {
     await page.goto(pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test');
     await ready(); await office(); await action('start');

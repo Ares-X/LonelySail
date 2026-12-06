@@ -16795,12 +16795,16 @@ const FogWater = (() => {
       canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
       billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
       apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
-    drawVessel(P,vesselMeshes(junk),state,filtered);
+    const parts=vesselMeshes(junk), wick=M4.xform(state.model,parts.lantern);
+    const intensity=S.lanternOn, colour=[1,.55,.20];
+    setU(P,'uLanternPos',wick); setU(P,'uLanternOn',intensity); setU(P,'uLanternCol',colour);
+    drawVessel(P,parts,state,filtered);
     if(Math.hypot(x-eye[0],z-eye[2])<180){
       const {body,sleeve}=netMender();setU(P,'uModel',state.model);
       gl.bindVertexArray(body.vao);gl.drawArrays(gl.TRIANGLES,0,body.count);
       gl.bindVertexArray(sleeve.vao);gl.drawElements(gl.TRIANGLES,sleeve.count,gl.UNSIGNED_SHORT,0);
     }
+    return {vessel:true,p:wick,colour,intensity};
   }
   function drawChart(c,X,Y,log){
     if(!log) return;
@@ -21930,7 +21934,11 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
-  FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
+  const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
+  if (convoyLamp) {
+    if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
+    setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
+  }
   trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
@@ -21970,7 +21978,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
-    if(light.harbour) continue;
+    if(light.harbour || light.vessel) continue;
     const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
     // One sweep per revolution. The coast bears a faint pilot between flashes.
     light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
@@ -22194,7 +22202,7 @@ function render(omit) {
   drawSpindrift(W);
   // glows
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
-  if (beacon > .05 || lights.some(light=>light.harbour)) {
+  if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
     P = PR.glow; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
     const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
     setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
@@ -22206,7 +22214,7 @@ function render(omit) {
     setU(P,'uCol',scale3([1.,.46,.14],beacon*.44*Math.exp(-range*W.fog)));
     gl.drawArrays(gl.POINTS,0,1);
     for (const L of lights) {
-      if(L.harbour){
+      if(L.harbour || L.vessel){
         const delta=Cam.pos.map((value,axis)=>value-L.p[axis]),d=Math.hypot(...delta);
         setU(P,'uP',add3(L.p,scale3(delta,.32/Math.max(1,d))));
         setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
@@ -23004,7 +23012,7 @@ const PortOffice = {
 
 // The soundings and boat tracks live in absolute chart coordinates across local-origin shifts.
 const FogVoyage = {
-  trip:null, busy:false, saveAt:0, hudAt:0, writing:false,
+  trip:null, busy:false, saveAt:0, writing:false,
   get book() { return Ledger.state?.fogVoyage; },
   get live() {
     const saved=this.book?.active;
@@ -23035,7 +23043,7 @@ const FogVoyage = {
   },
   recordBoat(t) {
     t.boat={x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
-      u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour};
+      u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt};
   },
   async save(t=this.live) {
     if (!t) return;
@@ -23177,6 +23185,8 @@ const FogVoyage = {
         Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
           u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
         Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
+        if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
+        else if (t.stage==='escort' && t.atSea===0) Weather.jumpHour(17.65);
         PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
       } else {
         t=await this.changeTrip(next=>{next.rest=false;}); PortOffice.panel.close(); setSail();
