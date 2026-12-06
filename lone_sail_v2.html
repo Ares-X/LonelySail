@@ -1009,7 +1009,7 @@ SOFTWARE. -->
         <div id="mail-actions">
           <button type="button" data-mail-action="sound" hidden>鸣号听铃</button><button type="button" data-mail-action="paper" hidden>展开听音图</button>
           <button type="button" data-mail-action="board" hidden>接人上船</button><button type="button" data-mail-action="tow" hidden>系上拖索</button><button type="button" data-mail-action="ride" hidden>载人先走</button>
-          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="release" hidden>解开拖索</button><button type="button" data-mail-action="land" hidden>送他们上岸</button><button type="button" data-mail-action="map" hidden></button>
+          <button type="button" data-mail-action="line" hidden></button><button type="button" data-mail-action="recover" hidden>看留艇处</button><button type="button" data-mail-action="release" hidden>解开拖索</button><button type="button" data-mail-action="land" hidden>送他们上岸</button><button type="button" data-mail-action="map" hidden></button>
         </div>
       </div>
     </section>
@@ -27099,7 +27099,7 @@ const OffshoreMail = {
       lead:'风口上的报潮员小满托船带话：「半截桅还挂着灯，我守完这班。来接我，把这几天的涌向带给两港。」',
       brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 120 银币。',
       boarded:'小满把记满涌向的簿子塞进信袋。「站了三夜，今天换我坐船。空艇要是拖不稳，就让它在这里候风。」',
-      ride:'小满把风口的涌向一页页贴在栈桥。两港照着她的记号重排了班期，换袋的船又出海了。',
+      ride:'小满把涌向一页页贴在栈桥。过路船认得了背风水道，挂起邮旗，接走了头一袋信。',
       tow:'小满把测候艇交还船匠。修好的艇接了下一班，外海邮路重新开始换袋。'}
   },
   fresh() { return {active:null,log:{},last:null}; },
@@ -27152,7 +27152,7 @@ const OffshoreMail = {
     const result=MailboatWater.step(t.hull,dt,t);
     this.strain=result.strain;
     if (t.stage==='tow' && result.parted) {
-      t.stage='aboard'; this.strain=0;
+      t.stage='aboard'; t.lastSeen={x:t.hull.x,z:t.hull.z}; this.strain=0;
       if (PassagePilot.target) PassagePilot.stop();
       UI.toast('拖缆滑脱，接回船舵。人和信袋在船上，还来得及回头挂缆。');
       this.saveAt=0;
@@ -27240,6 +27240,12 @@ const OffshoreMail = {
       const current=this.live;
       if (!current) throw Error('先到港务翻开这趟寻船记录。');
       if (key==='map') {this.showMap(current); return;}
+      if (key==='recover') {
+        if (!current.lastSeen || !['aboard','ride'].includes(current.stage)) throw Error('还没有留下空艇的船位。');
+        const place={...current.lastSeen,kind:'sounding',id:'mail-left-hull',R:8,radius:28,name:'留艇处',
+          description:'你上次看见蓝篷空艇的地方。到附近还要看水面，慢速靠舷重新系缆。'};
+        UI.locateOnChart(place); this.mark=place; return;
+      }
       if (key==='land') return await this.land(current);
       const next=structuredClone(current), f=this.fix(current);
       let reply;
@@ -27278,6 +27284,7 @@ const OffshoreMail = {
           next.rest=true; break;
         default: throw Error('邮栈没有这项交接。');
       }
+      if (key==='board' || key==='release' || (key==='ride' && current.stage==='tow')) next.lastSeen={x:next.hull.x,z:next.hull.z};
       await this.save(next);
       this.trip=next;
       if (key==='pause' || ((key==='sound' || key==='board') && this.mark?.id===MailboatWater.site(next.route).id)) this.clearMark();
@@ -27324,7 +27331,7 @@ const OffshoreMail = {
           line.textContent=story.title+' · '+HARBOURS.find(p=>p.id===r.port).name+' · '+r.pay+' 银币。'+story[r.outcome];
           log.append(line);
         }
-        card.append(log); root.append(card); MailRelay.office(root,port); return;
+        card.append(log); MailRelay.office(root,port); root.append(card); return;
       }
       title.append('外海邮报 · '+story.title); words.textContent=story.lead;
       if (port) add('start-'+route,route==='mirror'?'我去应铃':'我去接班');
@@ -27494,9 +27501,12 @@ const Mailwatch = {
       if (f.canLand) buttons.push('land');
       if (f.canTow) buttons.push('tow');
       buttons.push('ride');
+      if (t.lastSeen && f.range>46) buttons.push('recover');
     } else {
       title='带'+crew+'返港'; words=f.canLand?'已到'+f.homeName+'泊位，'+crew+'护着包裹等你靠岸。':crew+'抱着包裹坐在船尾。驶入任一港口的泊位，就能把她送上岸。';
       labels.map='看返港航路'; buttons.push(f.canLand?'land':'map');
+      if (!f.canLand && f.canTow) buttons.push('tow');
+      else if (!f.canLand && t.lastSeen && f.range>46) buttons.push('recover');
     }
     const write=(id,s)=>{const el=byId(id);if (el.textContent!==s) el.textContent=s;};
     write('mail-heading',title);write('mail-cue',words);
