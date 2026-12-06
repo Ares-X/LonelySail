@@ -95,7 +95,10 @@ async function main(){
     await p.locator('#chart .panel-close').click();
     await p.evaluate(()=>{const j=MailRelay.job;Boat.x=Globe.dx(j.x-Waves.originX);Boat.z=j.z-Waves.originZ;PortOffice.refresh();});
     await btn('resume').click();await p.waitForFunction(()=>!!MailRelay.live);
-    await btn('mark').click();await p.locator('#passage-start').click();
+    await btn('mark').click();
+    await p.evaluate(()=>{Boat.area=.13;}); // A short sail is enough for the exchange.
+    await p.locator('#passage-start').click();
+    assert.ok(await p.evaluate(()=>PassagePilot.sail>.8),'引水回收件港时应重新升帆');
     const ret=await p.evaluate(()=>{
       let grounded=false;
       for(let i=0;i<18000&&PortOffice.atPort()?.id!=='cape';i++){GAME.step(.12);grounded ||=Boat.ground>0;if(!PassagePilot.target)break;}

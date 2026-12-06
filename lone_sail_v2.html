@@ -20124,9 +20124,12 @@ const PassagePilot = {
       Boat.castOff(p.aim);
     }
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
-    const mail=OffshoreMail.live, returning=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark && Chart.target.kind==='harbour';
-    // The sail used while lifting someone aboard cannot carry both hulls home.
-    this.sail=returning ? (mail.stage==='tow' ? .82 : .95) : Boat.area>.12?Boat.area:1;
+    const mail=OffshoreMail.live, relay=MailRelay.live;
+    const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
+    const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
+    this.sail=Boat.area>.12?Boat.area:1;
+    // Shake out the boarding reef when setting course for the receiving quay.
+    if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=mail?.stage==='tow' ? .82 : .95;
     this.headway=Boat.u; this.slip=Boat.v;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
