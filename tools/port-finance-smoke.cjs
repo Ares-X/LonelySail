@@ -40,9 +40,9 @@ async function partnership(browser) {
   const buy=page.locator('[data-office-key=share-buy-coaster]'), exit=page.locator('[data-office-key=share-exit]');
   assert.ok(await page.locator('[data-office-key=share-buy-fleet]').isDisabled());
   await buy.click(); await exit.waitFor();
-  page.once('dialog',d=>d.dismiss()); await exit.click();
+  await exit.click(); await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>Ledger.state.coins),20);
-  page.once('dialog',d=>d.accept()); await exit.click();
+  await exit.click(); await page.locator('#decision-accept').click();
   await page.waitForFunction(()=>Ledger.state.coins===110);
   await buy.click(); await exit.waitFor();
   const pending=await page.evaluate(()=>Treasury.position(Ledger.state));
