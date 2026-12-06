@@ -110,6 +110,52 @@ async function checkPrices(browser) {
   await page.close();
 }
 
+// Load through IndexedDB, including an account written before harbour subsections existed.
+async function checkLegacyAccount(browser) {
+  const page=await browser.newPage();
+  await page.goto(game.href+'?test');
+  const replaceAccount=async value=>{
+    await page.evaluate(value=>new Promise((resolve,reject)=>{
+      const tx=Ledger.db.transaction('accounts','readwrite');
+      tx.objectStore('accounts').put(value,'captain');
+      tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
+    }),value);
+    await page.reload();
+  };
+  await page.evaluate(()=>Ledger.ready);
+  await replaceAccount({coins:75,shipyard:{sloop:{rig:1}},fishMarket:{bait:{shrimp:0}}});
+  await market(page,'tackle');
+  assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Ledger.state.fishMarket.bait.clam,
+    Ledger.state.fishMarket.bait.shrimp,Shipyard.fit('sloop').condition,Shipyard.fit('sloop').rig]),[75,6,0,100,1]);
+  await page.locator('#market-selectedBait').selectOption('clam');
+  await page.locator('#market-buy-selectedBait').click();
+  await page.waitForFunction(()=>Ledger.state.fishMarket.bait.clam===12);
+
+  await page.evaluate(async()=>{
+    localStorage.setItem(FishMarket.receiptPrefix+'old-species',JSON.stringify({species:'former-species',value:10}));
+    await FishMarket.restore();
+  });
+  await market(page);
+  await page.locator('#galley-open').click();
+  assert.equal(await page.locator('#galley-catch').inputValue(),'practice');
+  await page.locator('#galley-close').click();
+  await market(page,'fishhold');
+  assert.match(await page.locator('.market-hold').innerText(),/未登记的鱼/);
+  const balance=await page.evaluate(()=>Ledger.state.coins);
+  await page.locator('#market-sell-former-species').click();
+  await page.waitForFunction(()=>!Ledger.state.fishMarket.hold['former-species']);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),balance+13);
+
+  await replaceAccount({coins:-5});
+  await page.locator('#port-open').click();
+  await page.getByText('账本打不开 · 银币余额无效。').waitFor();
+  assert.equal(await page.evaluate(()=>new Promise(resolve=>{
+    const req=Ledger.db.transaction('accounts').objectStore('accounts').get('captain');
+    req.onsuccess=()=>resolve(req.result.coins);
+  })),-5,'损坏的原始记录保留供恢复');
+  await page.close();
+}
+
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -264,6 +310,7 @@ async function main() {
     assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
     await phone.close();
     await checkPrices(browser);
+    await checkLegacyAccount(browser);
     assert.deepEqual(errors,[]);
     console.log('已验两次收竿入舱、购竿补饵、离港限制与重载。两港批价、供给冲击与恢复、旧报价拒绝、签约锁价和旧单交付均通过。');
     console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。旧鱼舱与旧票据合计 1.75 kg。`);

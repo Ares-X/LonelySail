@@ -11553,7 +11553,13 @@ const Shipyard = {
     madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
   },
   fresh() { return {}; },
-  fit(shipId, yard=Ledger.state.shipyard) { return yard[shipId] || this.standard; },
+  fit(shipId, yard=Ledger.state.shipyard) {
+    const saved=yard[shipId];
+    if (!saved) return this.standard;
+    // A fit recorded before a standard field existed gets that field's default instead of a hole.
+    for (const field in this.standard) if (!(field in saved)) return {...this.standard, ...saved};
+    return saved;
+  },
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition) { return Math.ceil((100-condition)*.45); },
   async strike(shipId, closing) {
@@ -23532,7 +23538,7 @@ const FishMarket = {
         if (!receipts.includes(key)) {
           let slip;
           try { slip=JSON.parse(raw); } catch { continue; }
-          if (!Fishing.species.some(f=>f.id===slip?.species) || !Number.isSafeInteger(slip.value) || slip.value<=0) continue;
+          if (typeof slip?.species!=='string' || !slip.species || Object.hasOwn(Object.prototype,slip.species) || !Number.isSafeInteger(slip.value) || slip.value<=0) continue;
           this.credit(fishMarket,slip);
           receipts.push(key);
         }
@@ -23548,7 +23554,10 @@ const FishMarket = {
   // uses the next demand step, including when one boat unloads the whole hold.
   grades:{coast:{name:'近岸鱼',home:100,cape:130}, offshore:{name:'外海鱼',home:130,cape:100}},
   stockCap:8, discount:5, recovery:2,
-  grade(id) { return Fishing.species.find(f=>f.id===id).grounds.coast ? 'coast' : 'offshore'; },
+  // A lot left by an older build can name a fish this build no longer lists. It still
+  // sells, at the offshore rate, instead of taking the whole market panel down with it.
+  unlisted:{name:'未登记的鱼'},
+  grade(id) { return Fishing.species.find(f=>f.id===id)?.grounds.coast ? 'coast' : 'offshore'; },
   supply(draft,portId,grade) {
     const stock=draft.fishMarket.stock?.[portId]?.[grade];
     return stock ? Math.max(0,stock.count-(draft.finance.turn-stock.turn)*this.recovery) : 0;
@@ -23636,7 +23645,7 @@ const FishMarket = {
         const terms=this.contract(order,recipe);
         this.take(market,item.id,recipe.quantity,item.value);
         const fish=Fishing.species.find(f=>f.id===item.id);
-        const dish=recipe.id==='soup'?fish.name+'鲜汤':recipe.name;
+        const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
         const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
         (market.lastDish ||= {})[order.port]=dish;
         market.order=null;
@@ -23669,6 +23678,7 @@ const FishMarket = {
       line.append(btn); return btn;
     };
     const species=id=>Fishing.species.find(f=>f.id===id);
+    const fishName=id=>(species(id) || this.unlisted).name;
     if (!port) root.append(el('p','海上能看行情，回港才能买卖。','office-offshore'));
     if (desk==='market') {
       const recipes=group('码头饭馆','soup','menu');
@@ -23680,7 +23690,7 @@ const FishMarket = {
         const fish=species(recipe.species);
         const remaining=recipe.quantity-(market.hold[recipe.species]?.count || 0);
         const need=fish?'还差 '+remaining+' 尾'+fish.name+'，可在'+fish.habitat+'找找。':'还差一尾能抄上船的小鱼。';
-        const detail=item?'从舱里取 '+recipe.quantity+' 尾'+species(item.id).name+'，共 '+this.mealValue(item,terms)+' 银币。':need;
+        const detail=item?'从舱里取 '+recipe.quantity+' 尾'+fishName(item.id)+'，共 '+this.mealValue(item,terms)+' 银币。':need;
         const line=row(recipes,recipe.name,detail);
         line.classList.add('market-active-order');
         line.querySelector('.port-copy').append(el('small',order.place+'交鱼 · 赏金 '+terms.bonus+' 银币，另付鱼钱。','market-pay'));
@@ -23693,7 +23703,7 @@ const FishMarket = {
         choices.sort((a,b)=>(b.item?b.recipe.quantity:0)-(a.item?a.recipe.quantity:0));
         for (const {recipe,item} of choices) {
           const terms=port && this.terms(Ledger.state,portId,recipe);
-          const detail=item?'舱里有 '+recipe.quantity+' 尾'+species(item.id).name+'可做这道菜。':recipe.request;
+          const detail=item?'舱里有 '+recipe.quantity+' 尾'+fishName(item.id)+'可做这道菜。':recipe.request;
           const line=row(recipes,recipe.name,detail);
           const pay=terms?(item?'连鱼钱共 '+this.mealValue(item,terms)+' 银币':'另给 '+terms.bonus+' 银币赏金'):'靠港问价';
           line.querySelector('.port-copy').append(el('small',pay,'market-pay'));
@@ -23730,7 +23740,7 @@ const FishMarket = {
           const handover=byId('market-deliver');
           (handover.disabled?byId('office-tabs').querySelector('[data-office=market]'):handover).focus();
         };
-        promise.append(el('span',order.place+'饭馆在等 '+recipe.quantity+' 尾'+species(reserved.id).name+'。'),go);
+        promise.append(el('span',order.place+'饭馆在等 '+recipe.quantity+' 尾'+fishName(reserved.id)+'。'),go);
         hold.append(promise);
       }
       const quotes=el('table','','market-quotes');
@@ -23748,7 +23758,7 @@ const FishMarket = {
       for (const [id,lot] of Object.entries(market.hold)) {
         const grade=this.grade(id);
         const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
-        const line=row(hold,species(id).name+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
+        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
         const offer=port && this.bid(Ledger.state,portId,grade,lot);
         button(line,port?'卖出 · '+offer+' 银币':'靠港卖鱼',()=>this.sell(id,lot,offer,portId),!port,'market-sell-'+id);
       }
@@ -23801,7 +23811,7 @@ const Galley = {
   portions(market) {
     const order=market.order, recipe=order && FishMarket.menu.find(r=>r.id===order.recipe);
     const promised=recipe && (recipe.species || FishMarket.ingredients(recipe,market.hold)?.id);
-    return Object.entries(market.hold).filter(([id,lot])=>lot.count>(id===promised?recipe.quantity:0));
+    return Object.entries(market.hold).filter(([id,lot])=>Fishing.species.some(f=>f.id===id) && lot.count>(id===promised?recipe.quantity:0));
   },
   init() {
     const dialog=byId('galley');
@@ -27871,10 +27881,32 @@ const Ledger = {
       offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
   },
   readAccount(saved) {
-    if (!saved) return this.fresh();
-    saved.salvage ??= ShoreSalvage.fresh();
-    saved.offshoreMail ??= OffshoreMail.fresh();
-    saved.finance ??= Treasury.fresh(saved.freight.completed);
+    if (saved===undefined) return this.fresh();
+    const record=value=>value!==null && typeof value==='object' && Object.getPrototypeOf(value)===Object.prototype;
+    if (!record(saved)) throw Error('港务账本不是存档格式。');
+    if (!Number.isSafeInteger(saved.coins) || saved.coins<0) throw Error('银币余额无效。');
+    saved.revision ??= 0;
+    if (!Number.isSafeInteger(saved.revision) || saved.revision<0) throw Error('账本修订号无效。');
+
+    const {coins,revision,...sections}=this.fresh();
+    sections.finance.turn=saved.freight?.completed ?? 0;
+    for (const [key,defaults] of Object.entries(sections)) {
+      const section=saved[key] ??= defaults;
+      if (!record(section)) throw Error('账本分节格式无效：'+key);
+      for (const [field,initial] of Object.entries(defaults)) {
+        if (section[field]===undefined) section[field]=initial;
+        if ((Array.isArray(initial) && !Array.isArray(section[field])) || (record(initial) && !record(section[field])))
+          throw Error('账本字段格式无效：'+key+'.'+field);
+      }
+    }
+    for (const [id,fit] of Object.entries(saved.shipyard)) {
+      if (!record(fit)) throw Error('船坞记录无效：'+id);
+    }
+    const bait=saved.fishMarket.bait;
+    for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
+      if (bait[id]===undefined) bait[id]=amount;
+      if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
+    }
     return saved;
   },
   init() {
@@ -27910,7 +27942,9 @@ const Ledger = {
   reload() {
     return new Promise((resolve,reject)=>{
       const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
-      req.onsuccess=()=>{this.publish(this.readAccount(req.result)); resolve();};
+      // A record readAccount rejects ends the promise here; an exception in this
+      // callback would settle nothing and leave every "await Ledger.ready" hanging.
+      req.onsuccess=()=>{ try { this.publish(this.readAccount(req.result)); resolve(); } catch (err) { reject(err); } };
       req.onerror=()=>reject(req.error);
     });
   },
