@@ -77,7 +77,7 @@ async function capture(page, scene, expected, touch) {
       const {title,water,clock}=Ledger.state.journal.photos[0];
       return {title,water,clock};
     });
-    assert.equal(breach.title,'鲸跃'); assert.equal(breach.water,'灯水母海');
+    assert.equal(breach.title,'鲸跃'); assert.equal(breach.water,'南回海盆');
     assert.deepEqual(errors,[]);
     await context.close();
     const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});

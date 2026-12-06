@@ -223,7 +223,7 @@ async function checkFishingDirections(page) {
   // This fish also inhabits the nearby reef. A deliberate choice of a different
   // habitat in the catalogue should keep pointing there on the next voyage.
   await enter(page,'coast',12,presets.clear);
-  assert.match(await page.locator('#fish-target-note').innerText(),/晚霞海/);
+  assert.match(await page.locator('#fish-target-note').innerText(),/回帆海盆/);
   await page.evaluate(()=>{
     // An older log does not locate every catch. Only its surviving note names a sea.
     const note={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',
@@ -233,7 +233,7 @@ async function checkFishingDirections(page) {
   });
   await enter(page,'coast',12,presets.clear);
   assert.deepEqual(await page.evaluate(()=>Fishing.records['black-bream'].localBest),{coast:.75});
-  assert.equal(await page.evaluate(()=>FishGuide.goalMet),false,'别处的旧标本不能完成晚霞海追钓');
+  assert.equal(await page.evaluate(()=>FishGuide.goalMet),false,'别处的旧标本不能完成回帆海盆追钓');
   await page.locator('#fish-journal').click();
   await page.locator('#fish-track').click();
   assert.equal(await page.evaluate(()=>localStorage.getItem(FishGuide.targetKey)),null,'可撤销已有目标');

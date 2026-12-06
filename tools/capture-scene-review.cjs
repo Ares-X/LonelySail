@@ -105,9 +105,9 @@ async function checkChartTear(page) {
         const frame=new Image();frame.src='data:image/png;base64,'+png;await frame.decode();
         const cv=document.createElement('canvas');cv.width=frame.width;cv.height=frame.height;
         const ctx=cv.getContext('2d');ctx.drawImage(frame,0,0);
+        const bounds=Chart.plot.getBoundingClientRect();
         return [[.63,.94],[.60,.90]].map(([u,v])=>{
-          const p=new DOMPoint(u,v).matrixTransform(Chart.face.getScreenCTM());
-          return ctx.getImageData(Math.round(p.x),Math.round(p.y),1,1).data[1];
+          return ctx.getImageData(Math.round(bounds.left+u*bounds.width),Math.round(bounds.top+v*bounds.height),1,1).data[1];
         });
       },shot.toString('base64')));
     } finally {await style.evaluate(el=>el.remove());}
@@ -122,14 +122,14 @@ async function checkPocketChart(browser,base) {
     const page=await touch.newPage();
     await page.goto(base+'?test');await ready(page);await page.locator('#chart-open').tap();
     await checkChartTear(page);
-    const ids=await page.evaluate(()=>SeaRegions.places.map(a=>a.id));
+    const ids=await page.evaluate(()=>[...SeaRegions.places,...markedWaters].map(place=>place.id));
     for(const id of ids){
       const point=await page.evaluate(id=>{
         const hit=Chart.hits.find(h=>h.I.id===id),bounds=Chart.plot.getBoundingClientRect();
         return {x:bounds.left+hit.x,y:bounds.top+hit.y};
       },id);
       await page.touchscreen.tap(point.x,point.y);
-      assert.equal(await page.evaluate(()=>Chart.target?.id),id,'触屏海盆符号 '+id);
+      assert.equal(await page.evaluate(()=>Chart.target?.id),id,'触屏海图航标 '+id);
     }
     await page.locator('#chart-center').tap();
     assert.equal(await page.locator('#chart-local').getAttribute('aria-pressed'),'true');
@@ -185,7 +185,7 @@ async function checkControls(context, base, record) {
   await free.keyboard.press('g');
   const listings = free.locator('#places .place:visible .place-name');
   const soundings=await free.evaluate(()=>markedWaters.map(mark=>[mark.id,mark.name]));
-  assert.deepEqual(soundings.map(([id])=>id).sort(),['glass-lagoon','ink-sea']);
+  assert.deepEqual(soundings,[['glass-lagoon','白沙浅湾'],['ink-sea','弦月列岛北槽']]);
   assert.deepEqual(await listings.allTextContents(), [...waters,...soundings].map(([,name]) => name));
   for(const [id,name] of soundings){
     await free.locator('#places').getByRole('button',{name:new RegExp(name)}).click();

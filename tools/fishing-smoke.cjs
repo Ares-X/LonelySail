@@ -305,7 +305,7 @@ async function main() {
     const waters = await page.evaluate(() => SeaRegions.places.map(sea => sea.id));
     await page.locator('#fish-waters').selectOption('polar-drift');
     assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
-    assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '飞鱼海的黑枪鱼不列入寒流手记');
+    assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '长屿水道的黑枪鱼不列入寒流手记');
     for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['','offshore']]) {
       await page.goto(game.href + '?test&scene=' + scene);
       await page.locator('#fish-open').click();
