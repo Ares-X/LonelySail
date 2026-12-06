@@ -4,6 +4,46 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
+// Keep a single feeding school on station. Render its spray and two ordinary
+// splashes without a running simulation that could introduce unrelated sounds.
+async function checkShoal(page) {
+  const results = await page.evaluate(async () => {
+    const rate = 48000, ctx = new OfflineAudioContext(2, 5.7*rate, rate);
+    window.AudioContext = function () { return ctx; };
+    Snd.init(); Snd.setVol(0, .85);
+    Cam.pos = [0, 0, 0];
+    const school = {z:0, vx:0, vz:0, life:120, t:30, R:6};
+    Schools.list = [school]; Schools.timer = Infinity;
+    const events = [[.22,5,true], [.57,5,true], [.92,5,false], [2.25,5,true], [3.6,45,true], [4.8,45,false]];
+    const waits = events.map(([when]) => ctx.suspend(when));
+    const rendering = ctx.startRendering(), particles = [];
+    for (const [i, [, distance, feeding]] of events.entries()) {
+      await waits[i];
+      const before = Spray.next;
+      if (feeding) {
+        // At .5 the school makes one splash 2.1 m to its left and does not drift.
+        school.x = distance + 2.1;
+        const random = Math.random;
+        try { Math.random = () => .5; Schools.update(.25, Weather.cur); }
+        finally { Math.random = random; }
+      } else splash(distance, 0, 6, 1.6, .6, .5, .25);
+      particles.push((Spray.next - before + SPRAY_N) % SPRAY_N);
+      await ctx.resume();
+    }
+    const pcm = (await rendering).getChannelData(0);
+    return events.map(([when], i) => ({
+      particles: particles[i],
+      peak: pcm.subarray(Math.floor(when*rate), Math.floor((when+.32)*rate))
+        .reduce((peak, x) => Math.max(peak, Math.abs(x)), 0)
+    }));
+  });
+  const [first, repeat, nearSplash, next, far, farSplash] = results;
+  assert.ok(results.every(event => event.particles === 6), 'each splash still emits its visible spray');
+  assert.ok(first.peak > .001 && next.peak > .001, 'a nearby school carries again after a pause');
+  assert.ok(repeat.peak < .0001 && far.peak < .0001, 'one close cluster, no distant feeding noise');
+  assert.ok(nearSplash.peak > .001 && farSplash.peak > .001, 'ordinary water impacts retain their reach');
+}
+
 async function main() {
   const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome', headless: true,
@@ -119,6 +159,8 @@ async function main() {
       'wind falls gradually, with spray fading as the wind sea subsides');
     assert.ok(cove.coast < 100 && calm.coast > 1000 && cove.shore < -49 &&
       surf.shore > -65 && surf.shore > cove.shore + 5, 'nearby run-up follows swell strength');
+    await page.goto(pathToFileURL(file).href + '?test');
+    await checkShoal(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
