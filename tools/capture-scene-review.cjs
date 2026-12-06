@@ -39,7 +39,7 @@ async function serveGame(bytes) {
 }
 
 async function ready(page) {
-  assert.ok(await page.evaluate(() => !!window.GAME), '游戏启动失败 '+page.url());
+  await page.waitForFunction(() => window.GAME || document.getElementById('err').textContent);
   assert.equal((await page.locator('#err').textContent()).trim(), '');
 }
 async function progress(page, seconds) {
