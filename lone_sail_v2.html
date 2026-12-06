@@ -11940,9 +11940,18 @@ function islHeightJ(I,x,z){
   if(bed<=-6)return bed; // The visible survey extends below keel depth.
   const s=coastalSurvey(I),col=clamp((x/s.span+.5)*s.cells,0,s.cells),row=clamp((z/s.span+.5)*s.cells,0,s.cells);
   const i=Math.min(s.cells-1,Math.floor(col)),j=Math.min(s.cells-1,Math.floor(row));
-  const lo=lerp(reliefAtNode(s,i,j),reliefAtNode(s,i+1,j),col-i);
-  const hi=lerp(reliefAtNode(s,i,j+1),reliefAtNode(s,i+1,j+1),col-i);
-  return s.floor+s.range*lerp(lo,hi,row-j)/65535;
+  // The GPU draws two triangles per cell, alternating the diagonal. Walk
+  // those same planes so the keel and ground props meet the visible bank.
+  const u=col-i,v=row-j, a=reliefAtNode(s,i,j),d=reliefAtNode(s,i+1,j+1);
+  let word;
+  if((i+j)&1){
+    word=u>=v ? (1-u)*a+(u-v)*reliefAtNode(s,i+1,j)+v*d
+              : (1-v)*a+(v-u)*reliefAtNode(s,i,j+1)+u*d;
+  }else{
+    const b=reliefAtNode(s,i+1,j),c=reliefAtNode(s,i,j+1);
+    word=u+v<=1 ? (1-u-v)*a+u*b+v*c : (u+v-1)*d+(1-v)*b+(1-u)*c;
+  }
+  return s.floor+s.range*word/65535;
 }
 function surveyTile(s,lod){
   if(!s.heights){
