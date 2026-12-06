@@ -40,8 +40,8 @@ async function checkHaulAudio(page,interrupt) {
     GAME.warm(FishingLead.duration*.38);
     // Give the native audio thread a turn before sampling the current winding speed.
     await new Promise(r=>setTimeout(r,32)); GAME.step(1/30);
-    const wheel=FishingSound.wheel;
-    if (!wheel || wheel.payout) throw Error('收铅时线轮方向不符');
+    const wheel=FishingSound.windWheel.voice;
+    if (!wheel || FishingSound.dragWheel.voice) throw Error('收铅时线轮方向不符');
     const meter=Snd.ctx.createAnalyser(); wheel.pan.connect(meter); return meter;
   });
   const peak=await page.evaluate(async meter=>{
@@ -60,7 +60,7 @@ async function checkHaulAudio(page,interrupt) {
   // The isolated wheel tap excludes the rod stow that also plays on Escape.
   await page.waitForFunction(meter=>{
     const wave=new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(wave);
-    return !FishingSound.wheel && !FishingSound.fadingWheel && wave.every(v=>Math.abs(v)<.00005);
+    return !FishingSound.windWheel.voice && !FishingSound.windWheel.retiring && wave.every(v=>Math.abs(v)<.00005);
   },meter);
   await meter.dispose(); return peak;
 }
