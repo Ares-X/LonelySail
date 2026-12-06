@@ -1378,6 +1378,8 @@ uniform vec4 uBolt;
 uniform sampler2D uWMap; uniform vec2 uCamMap, uCloudOrigin; uniform float uMapSize;
 uniform highp sampler3D uCloudNoise;
 uniform vec2 uSquall; // local rain-deck coverage, light above the deck
+uniform vec4 uCloudWeather; // wind shear, convection, blend between wind axes, rainfall
+uniform vec4 uCloudAxes;
 uniform float uStratus;
 uniform vec2 uMirrorSkyCenter;
 uniform vec4 uAurora; // signed visibility toward the pole, two motion phases, longitude variation
@@ -1451,6 +1453,15 @@ float cloudShape(vec3 p){
   return texture(uCloudNoise,p).r*.55 + texture(uCloudNoise,p*2.+.23).r*.26
        + texture(uCloudNoise,p*4.+.57).r*.13 + texture(uCloudNoise,p*8.+.81).r*.06;
 }
+// Long upwind fetch and narrow crosswind spacing organise cumulus into streets.
+// Integer axes keep both samples periodic across the floating-origin wrap.
+float cloudStreet(vec3 cell,vec2 axis){
+  vec2 q=vec2(dot(cell.xy,axis),dot(cell.xy,vec2(-axis.y,axis.x)));
+  return texture(uCloudNoise,vec3(q*vec2(1.,5.),cell.z)+vec3(.31,.23,.64)).r;
+}
+float windStreet(vec3 cell){
+  return mix(cloudStreet(cell,uCloudAxes.xy),cloudStreet(cell,uCloudAxes.zw),uCloudWeather.z);
+}
 // Front-to-back transport through a turbulent rain deck. G/B/A of the
 // periodic volume hold smooth weather noise, cellular billows and a curl seed.
 float rainCloudMass(vec3 p){
@@ -1472,15 +1483,29 @@ vec4 rainDeck(vec3 d){
   vec3 keyTint=key/max(.001,dot(key,vec3(.2126,.7152,.0722)));
   vec3 silver=mix(vec3(.75,.82,.88),clamp(keyTint,vec3(.28),vec3(1.64)),.38+.34*facing)*uSquall.y;
   vec3 core=(vec3(.009,.015,.021)+uHorizon*.037)*uSquall.y;
+  float charge=uCloudWeather.y;
+  // Rising columns feed a heavy, scalloped base. The clearer flanks still
+  // admit skylight between towers, even when the rain is continuous below.
+  float column=0.;
+  if(charge>.001){
+    vec3 root=vec3((d.xz*front+uCloudOrigin)/2048.-uCloudOff*.49,d.y*.66+.38);
+    vec4 eddy=texture(uCloudNoise,root*.625);
+    float tower=texture(uCloudNoise,root*1.75+eddy.abg*.24).b;
+    column=smoothstep(.28,.71,.66*tower+.34*eddy.g);
+  }
+  float belly=charge*column;
+  core*=mix(vec3(1.),vec3(.53,.57,.67),belly);
   vec3 scattering=vec3(0.); float trans=1.;
   for(int i=0;i<8;i++){
     float h=(float(i)+.42)/8.;
     float travel=front+h*560.;
     vec3 p=vec3((d.xz*travel+uCloudOrigin)/2048.-uCloudOff*(.43+.12*h),d.y*travel/1430.+.10*h+.37);
+    p.xy-=uCloudWind*(h-.42)*uCloudWeather.x*.22;
+    p.z+=belly*(.13+.07*h);
     p+=(texture(uCloudNoise,p*.5+.18).abg-.5)*.32;
     float mass=rainCloudMass(p);
     float rim=abs(h-.52)*1.88;
-    float threshold=.444+.075*rim*rim;
+    float threshold=.444+.075*rim*rim+charge*(.043-.12*column);
     float optical=max(mass-threshold,0.);
     float opacity=1.-exp(-optical*16./(.8+y*.35));
     // Probe towards the light to distinguish lit lobes from dark cavities.
@@ -1494,6 +1519,7 @@ vec4 rainDeck(vec3 d){
     float lining=(1.-smoothstep(.026,.138,optical))*rimLight;
     vec3 diffuse=core*(.86+.73*h)+silver*(.030+.041*rimLight)*(1.-.64*cavity);
     vec3 radiance=diffuse+silver*lit*((.035+.21*rimLight+.080*facing)*(1.-.62*cavity)+.22*lining);
+    radiance*=1.-.44*belly*(1.-.47*rimLight);
     scattering+=trans*opacity*radiance; trans*=1.-opacity;
     if(trans<.008) break;
   }
@@ -1507,6 +1533,7 @@ vec4 rainDeck(vec3 d){
   vec3 backing=silver*(.19+.44*facing)*
                (.44+.84*upperGap+farTuft*.26)+uHorizon*.19;
   vec3 col=scattering+backing*trans;
+  col+=charge*silver*pow(1.-column,3.)*(.052+.13*facing)*(.30+.70*trans);
   // Fragments below the high shelf occlude its bright breaks at a different
   // height and speed. Their lit flank follows the sun or moon.
   vec2 scudPos=(d.xz*(795./(.49+y))+uCloudOrigin)/2048.-uCloudOff*.64;
@@ -1515,11 +1542,25 @@ vec4 rainDeck(vec3 d){
   vec4 curls=texture(uCloudNoise,low.yzx*4.8125+lump.abg*.23);
   vec4 tufts=texture(uCloudNoise,low.zxy*14.1875+curls.bag*.19);
   float scudMass=.38*lump.g+.20*lump.b+.28*curls.b+.14*tufts.g;
+  if(uCloudWeather.x>.002){
+    vec3 lane=vec3(scudPos/16.,low.z*.047);
+    scudMass+=uCloudWeather.x*(windStreet(lane)-.48)*.76;
+  }
   float scud=smoothstep(.488,.641,scudMass)*smoothstep(-.012,.095,y);
   float lightward=texture(uCloudNoise,(low+light*.054).yzx*4.8125+lump.abg*.23).b;
   float relief=clamp(.41+1.47*(curls.b-lightward)+.49*(tufts.g-.5),0.,1.);
   vec3 lower=core*1.14+silver*(.018+.100*relief*relief)*(1.-.56*smoothstep(.52,.71,scudMass));
-  col=mix(col,lower,scud*.75); opening*=1.-scud*.75;
+  float lip=1.-smoothstep(.008,.070,abs(scudMass-.539));
+  lower+=silver*(.14*uCloudWeather.x*lip*relief);
+  // Persistent rain saturates the lower air and fills the gaps under the
+  // cloud base. Thunderheads keep their separate shafts and deeper cavities.
+  float sheet=smoothstep(.45,.94,uCloudWeather.w)*(1.-charge);
+  float surface=.68*lump.g+.23*curls.g+.09*tufts.g;
+  vec3 sheetLight=core*1.6+silver*(.046+.13*smoothstep(.31,.70,surface)*(.40+.60*facing));
+  float sheetOpacity=sheet*(.48+.43*smoothstep(.26,.73,surface));
+  col=mix(col,sheetLight,sheetOpacity); opening*=1.-sheetOpacity;
+  float lowOpacity=scud*(.75+.17*uCloudWeather.x);
+  col=mix(col,lower,lowOpacity); opening*=1.-lowOpacity;
   float haze=1.-smoothstep(-.035,.18,y);
   col=mix(col,uFogCol*.82,haze*.62);
   // A nearer curtain can be read through breaks in the distant rain. Each
@@ -1613,6 +1654,10 @@ vec4 rollClouds(vec3 d,float overcast){
     p+=(texture(uCloudNoise,p*.5+.18).abg-.5)*.32;
     float mass=rainCloudMass(p);
     float threshold=mix(mix(.461,.493,sunUp),.424,overcast)+.064*(h-.51)*(h-.51)*3.5;
+    if(uCloudWeather.x>.002){
+      vec3 lane=vec3(P/16.,d.y*.013+h*.022);
+      threshold+=(.50-windStreet(lane))*.22*uCloudWeather.x;
+    }
     float optical=max(mass-threshold,0.);
     float density=1.-exp(-optical*mix(18.,23.,overcast));
     float blocker=rainCloudMass(p+sunward*.075);
@@ -1646,6 +1691,8 @@ vec4 cloudLayer(vec3 d){
   float transmission=1.;
   float clearDay=smoothstep(-.15,.10,uSunDir.y)*(1.-uSquall.x)*(1.-uStratus);
   float thickness=mix(mix(105.,440.,smoothstep(.07,.42,d.y)),mix(205.,585.,smoothstep(.09,.50,d.y)),clearDay);
+  float stable=(1.-smoothstep(.035,.26,length(uCloudWind)))*clearDay;
+  thickness*=1.-.39*stable;
   // Intersect a gently curving cloud base at the horizon. Its finite path
   // keeps the distant billows from separating into horizontal sampling bands.
   float slope=sqrt(d.y*d.y+2.*uCloudBase/145000.);
@@ -1661,15 +1708,25 @@ vec4 cloudLayer(vec3 d){
     float daylight=clearDay*(1.-wet);
     vec4 curls=texture(uCloudNoise,cell.yzx*25.+.45);
     vec4 fray=texture(uCloudNoise,cell.zxy*94.+curls.abg*.12);
+    float street=0.;
+    if(uCloudWeather.x>.002){
+      vec3 swept=cell+vec3((curls.ag-.5)*.002,0.);
+      street=(.50-windStreet(swept))*uCloudWeather.x*(1.-.75*wet);
+    }
     // Curl the edge of each cumulus into lobes; the moist updraft fills the
     // core while smaller eddies entrain clear air around its rim.
     vec3 billowCell=cell+(curls.gab-.5)*(.018*daylight);
     float envelope=cloudShape(billowCell);
+    if(stable>.002){
+      // Gentle onshore flow leaves small, separated puffs below the inversion.
+      float puff=texture(uCloudNoise,cell*2.+vec3(.43,.16,.39)).r;
+      envelope=mix(envelope,.40*envelope+.60*puff,stable);
+    }
     float lobes=.35*(curls.b-.50)+.17*(fray.b-.49)+.035*(fray.r-.5);
     float shape=envelope+daylight*lobes;
     float profile=abs(h-.44)*1.9;
-    float threshold=mix(.68,.32,weather.r)+.12*profile*profile;
-    threshold+=daylight*(1.-deck)*(.047+.085*smoothstep(.48,.86,h));
+    float threshold=mix(.68,.32,weather.r)+.12*profile*profile+.93*street;
+    threshold+=daylight*(1.-deck)*(.047+.085*smoothstep(.48,.86,h))+stable*(.065+.075*profile);
     float depth=(max(shape-threshold,0.)+deck*(.035+.07*wet)*(1.-h))*mix(3.3,5.2,wet);
     float opacity=1.-exp(-depth*(1.+.50*daylight)/max(d.y+.12,.19));
     vec3 towardSun=lightDir.xzy*mix(.47,.87,daylight)/32.;
@@ -1920,6 +1977,13 @@ vec3 showerBow(float sd,float y,float rainWater){
   return vec3(0.);
 }
 
+float leaderOffset(float height,float seed){
+  vec3 segment=height*vec3(16.,51.,137.);
+  vec3 i=floor(segment), f=fract(segment);
+  vec3 lo=vec3(hash12(vec2(i.x,seed)),hash12(vec2(i.y,seed+1.)),hash12(vec2(i.z,seed+3.)));
+  vec3 hi=vec3(hash12(vec2(i.x+1.,seed)),hash12(vec2(i.y+1.,seed+1.)),hash12(vec2(i.z+1.,seed+3.)));
+  return dot(mix(lo,hi,f)-.5,vec3(.078,.029,.009));
+}
 vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   float y=d.y, yc=max(y,0.);
   float sd=dot(d,uSunDir), sdp=max(sd,0.);
@@ -2043,21 +2107,35 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     col=mix(col,c.rgb,k); clearSun=mix(clearSun,c.a,k); rainWater*=1.-k;
   }
   if(withClouds) col+=showerBow(sd,y,rainWater);
-  // lightning bolt
-  if(uBolt.z>0. && y>0. && y<.42){
-    float az=atan(d.x,d.z);
-    float bx=uBolt.x+ (fbm3(vec2(y*28.,uBolt.y))-.5)*.12 + (vnoise(vec2(y*90.,uBolt.y))-.5)*.02;
-    float dd=abs(angWrapF(az-bx));
-    float inCloud=smoothstep(.055,.27,y)*uSquall.x*(1.-clamp(clearSun,0.,1.));
-    float channel=exp(-dd*900.)*8.*(1.-.90*inCloud);
-    float glow=exp(-dd*60.)*(.40+.46*inCloud);
-    col+=vec3(.8,.85,1.)*uBolt.z*(channel+glow)*(1.-smoothstep(.3,.42,y));
-  }
   if(uFlash>.001){
     float angle=angWrapF(atan(d.x,d.z)-uBolt.x);
-    float halo=exp(-angle*angle*6.-(yc-.19)*(yc-.19)*8.);
-    float litCloud=mix(1.,.27+.73*sqrt(clamp(clearSun,0.,1.)),uSquall.x);
-    col+=vec3(.55,.64,.83)*uFlash*(mix(.23,.075,uSquall.x)+.96*halo*litCloud);
+    float seed=uBolt.y, crown=.29+.11*hash12(vec2(seed,7.));
+    vec2 delta=vec2(angle,(yc-crown)*1.55);
+    float reach=dot(delta,delta), halo=exp(-4.5*reach);
+    // The discharge lights the cloud from within. A dense foreground fold
+    // stays silhouetted while thinner flanks around the source transmit light.
+    float flank=smoothstep(.025,.31,dot(col,vec3(.21,.72,.07)));
+    float pass=mix(.57,.16+.77*flank+.29*sqrt(clamp(clearSun,0.,1.)),uSquall.x);
+    col+=vec3(.47,.57,.80)*uFlash*(.025+halo*(.24+.96*exp(-11.*reach))*pass);
+    if(withClouds && uBolt.z>.003 && yc>0. && yc<crown+.055 && abs(angle)<.32){
+      float lean=(hash12(vec2(seed,1.))-.5)*.43;
+      float offset=leaderOffset(yc,seed)+(yc-crown)*lean;
+      float gap=abs(angle-offset);
+      float pixel=withSun?uPixAngle:.0123;
+      float width=.00105+pixel*.40;
+      float channel=exp(-gap/width)*(.0091/width)+exp(-gap*91.)*.32;
+      float join=crown*(.51+.18*hash12(vec2(seed,2.)));
+      if(yc<join){
+        float side=hash12(vec2(seed,3.))>.5?1.:-1.;
+        float branch=leaderOffset(join,seed)+(join-crown)*lean
+          +side*(join-yc)*.54+(leaderOffset(yc,seed+5.)-leaderOffset(join,seed+5.))*.48;
+        float vein=exp(-abs(angle-branch)/width)*(.0024/width);
+        channel+=vein*smoothstep(join*.22,join*.77,yc);
+      }
+      float cloud=smoothstep(.04,crown,yc)*uSquall.x*(1.-clamp(clearSun,0.,1.));
+      channel*=(1.-.89*cloud)*(1.-smoothstep(crown-.045,crown+.055,yc));
+      col+=vec3(.82,.87,1.)*uBolt.z*channel;
+    }
   }
   // fog toward horizon
   float fh=uSkyFog*exp(-yc*mix(10.,2.5,uSkyFog))*(1.-.79*uSquall.x);
@@ -3069,6 +3147,16 @@ void main(){
   float capillary=uDetail*mix(.55,1.73,smoothstep(.19,.83,gust));
   vec2 chopUV=xz*.25-uWindTravel*.0625;
   vec2 warp=vec2(pnoise(chopUV,vec2(64.)),pnoise(chopUV+22.7,vec2(64.)))-.5;
+  // In light air the first short ripples appear in separate wind patches.
+  // A passing swell and the disturbed water behind the boat stay mobile.
+  float lightAir=uDaySea.x*(1.-smoothstep(.33,.87,uDaySea.y))*(1.-max(glass,evening));
+  float breath=smoothstep(.006,.24,uDaySea.y)
+              *smoothstep(.38,.62,gust+.36*warp.x+.13*warp.y);
+  float windSkin=mix(1.,.07+1.76*breath,lightAir);
+  // Falling rain dissipates the short wind waves fastest in the absence of
+  // a strong wind. The longer waves and the separate impact rings survive.
+  float beaten=uRain*(1.-.88*uStreak);
+  capillary*=windSkin*(1.-.50*beaten);
   float J=jxx*jzz-jxz*jxz;
   // The two horizontal tangents shear across each other where a crossing sea folds.
   N.xz-=vSetSlope;
@@ -3152,7 +3240,7 @@ void main(){
     // exposed faces. A sheltered trough carries mostly the longer slopes.
     float exposure=mix(.22,1.27,packetCover)*(.65+.35*crestLoad);
     facetSlope=wrinkle*(.12+.78*exposure)+crossSlope*(.13+.64*windFace);
-    N.xz-=uDaySea.x*(wrinkle*.16+uDaySea.y*mix(wrinkle*(.11+.66*lane)+crossSlope*(.10+.36*windFace),facetSlope,movingSea));
+    N.xz-=uDaySea.x*windSkin*(wrinkle*.16+uDaySea.y*mix(wrinkle*(.11+.66*lane)+crossSlope*(.10+.36*windFace),facetSlope,movingSea));
   }
   if(uGaleSea.x>.001){
     // The second sheet travels at another velocity through the first.
@@ -3161,16 +3249,18 @@ void main(){
     folded=texture(uSeaFilm,otherUV);
     vec2 tiny=(wavelet.rg-.5)*1.36+resolvedFilm*transpose(crossSea)*(folded.rg-textureLod(uSeaFilm,otherUV,5.).rg)*.29;
     float shelter=.66+.34*smoothstep(-.16,.26,dot(swellNormal.xz,uWindDir));
+    tiny*=1.-.59*beaten;
     N.xz-=tiny*shelter*uGaleSea.x;
     facetSlope=mix(facetSlope,tiny*(.59+.65*packetCover),uGaleSea.x);
   }
   vec3 dryNormal=normalize(N);
   // rain ripples
-  float rainSheen=0.;
+  float rainSheen=0., rainShadow=0.;
   if(uRain>.001){
     // At arm's length an impact has a short dimple, a travelling capillary
     // crest and a weaker follower. The next drop does not strike the same spot.
     float footprint=max(length(waterDx),length(waterDy));
+    float shear=smoothstep(.035,.31,length(dryNormal.xz)+.24*uStreak+.10*crestLoad);
     if(footprint<.18 && dist<57.){
       for(int layer=0;layer<2;layer++){
         vec2 g=layer==0?xz*1.25:mat2(2.,1.,-1.,2.)*xz+vec2(17.,9.);
@@ -3184,23 +3274,37 @@ void main(){
         float size=fract((hit.x*.79+hit.y)*13.1);
         delta-=uWindDir*dot(delta,uWindDir)*.24*uGaleSea.x;
         float r=max(.002,length(delta)), pace=(layer==0?.34:.29)*(.84+.27*size);
-        float radius=.008+t*pace, spread=.014+.014*t;
-        float sigma=sqrt(spread*spread+.110*footprint*footprint);
+        vec2 radial=delta/r;
+        pace*=1.+dot(radial,swellNormal.xz)*.31;
+        // A ring seen at a shallow angle is long across the screen. Filter
+        // its thickness across the moving front to retain the two side arcs.
+        vec2 pixel=vec2(dot(parcelDx,radial),dot(parcelDy,radial));
+        float radius=.008+t*pace, spread=.0055+.004*size+.014*t;
+        float sigma=sqrt(spread*spread+.10*dot(pixel,pixel));
         float front=(r-radius)/sigma,back=(r-radius+.052)/sigma;
         float crests=front*exp(-.5*front*front)-.47*back*exp(-.5*back*back);
         float skirt=1.-smoothstep(layer==0?.126:.084,layer==0?.187:.113,radius);
         float dimple=t*exp(-19.*t-950.*r*r)*19.;
-        float strength=(layer==0?.32:.23)*(.78+.30*hit.w)*alive*skirt*spread/sigma;
-        vec2 radial=delta/r;
+        // A new crown is round. As it spreads over a sloping wave the
+        // windward arc steepens and the travelling ripple loses sections.
+        float angle=dot(radial,(hit.xy-.5)*17.+vec2(3.,1.8))+hit.w*11.;
+        float lee=dot(radial,uWindDir+1.7*swellNormal.xz);
+        float arc=smoothstep(-.34,.49,.78*sin(angle)+.57*lee);
+        float fray=smoothstep(.011,.061,radius)*min(1.,.24+.64*shear+.32*uRain);
+        float arcCover=mix(1.,.035+.965*arc,fray);
+        float impulse=alive*skirt*spread/sigma*arcCover;
+        float strength=(layer==0?.32:.23)*(.78+.30*hit.w)*impulse;
         N.xz+=radial*(crests*smoothstep(.004,.048,t)-dimple)*strength;
         // The face turned to the bright sky catches a short crescent; a new
         // crown catches all bearings briefly while draining back into the sea.
         vec2 bright=uSunDir.xz*.59+V.xz+vec2(.002,.001);
         float lit=smoothstep(-.12,.93,dot(radial,bright/max(.001,length(bright))));
-        float ridge=exp(-front*front*3.)+.23*exp(-back*back*2.7);
-        float crown=exp(-pow((r-.022-.19*t)/sigma,2.))*exp(-15.*t);
-        float chip=.72+.28*sin(dot(radial,vec2(4.1,5.8))+hit.w*13.);
-        rainSheen+=alive*skirt*spread/sigma*(.32+.64*size*size)*(ridge*(.015+.32*lit)*chip+.61*crown)*smoothstep(0.,.028,t);
+        float ridge=exp(-front*front*1.9)+.26*exp(-back*back*2.5);
+        float crown=exp(-pow((r-.010-.17*t)/sigma,2.)-27.*t);
+        float event=impulse*(.37+.63*size*size)*smoothstep(0.,.028,t)
+                   *(1.-smoothstep(.095,.18,footprint))*(1.-.52*uStreak);
+        rainSheen+=event*(ridge*(.045+.65*lit)+crown*(.13+.54*lit));
+        rainShadow+=event*ridge*(.31-.24*lit);
       }
     }
     // Many smaller drops merge into rough moving patches before individual
@@ -3340,16 +3444,7 @@ void main(){
   float foamJ=1.-smoothstep(uFoamTh-.16,uFoamTh+.24,J);
   float lace=1.-smoothstep(.025,.17,abs(ft-.55));
   float foam=foamJ*mix(lace,1.,foamJ*.72)*uFoamAmt;
-  // Windrows are filtered along the wind in metres, so they keep their shape
-  // and direction on either side of a floating-origin shift.
   float streak=0.;
-  if(uStreak>.001) {
-    vec2 uv=xz-uWindTravel*.25, dir=uWindDir*.65, period=vec2(256.);
-    float row=(pnoise(uv-dir*1.5,period)+pnoise(uv-dir*.5,period)
-              +pnoise(uv+dir*.5,period)+pnoise(uv+dir*1.5,period))*.25;
-    float lee=smoothstep(-.08,.20,dot(N.xz,uWindDir))*smoothstep(.02,.70,vH/(uWaveH+.1));
-    streak=smoothstep(.48,.70,row)*uStreak*(.025+.30*foamJ+.13*lee)*(1.-smoothstep(.5,1.6,fp));
-  }
   float spiller=0., freshBubbles=0.;
   if(uGaleSea.x>.001){
     float elevation=clamp(vH/(uWaveH+.12),-.68,1.);
@@ -3378,10 +3473,10 @@ void main(){
     vec2 curl=uWindDir*(folded.a-.5)*.76+windAcross*(wavelet.a-.5)*.46;
     vec2 drainage=water+warp*(.42+life*.90)+curl+runoff*(.58+2.8*life);
     vec2 axial=vec2(dot(drainage,axis),dot(drainage,vec2(-axis.y,axis.x)));
-    vec2 skew=vec2(dot(drainage,diagonal),dot(drainage,vec2(-diagonal.y,diagonal.x)))*.6875;
+    vec2 skew=vec2(dot(drainage,diagonal),dot(drainage,vec2(-diagonal.y,diagonal.x)));
     vec2 span=vec2(.125,.375);
     vec4 parallel=texture(uSeaFilm,axial*span+vec2(.21,.68));
-    vec4 slant=texture(uSeaFilm,skew*span+vec2(.73,.31));
+    vec4 slant=texture(uSeaFilm,skew*(span*.6875)+vec2(.73,.31));
     vec4 threads=mix(parallel,slant,bias);
     vec4 seedFoam=texture(uSeaFilm,(water+warp*.39+runoff*.17)*.5+vec2(.49,.23));
     float fringe=.40*threads.a+.38*folded.a+.22*seedFoam.a;
@@ -3409,6 +3504,24 @@ void main(){
     float wet=spill*face*(.15+.85*wavelet.a)*(.17+.83*fringe)*(.20+.80*cells);
     float strands=threads.b*(.23+.77*threads.a)*(.44+.56*seedFoam.a);
     float spent=smoothstep(.11,.33,broken)*(.42*strands+.22*cells+.12*seedFoam.a);
+    // Older caps feed ribbons of bubbles downwind. These longer structures
+    // can remain visible after individual bubbles have merged into one pixel.
+    if(uStreak>.001){
+      // The diagonal projection is longer. Both rates advance whole texture
+      // periods on a 256 m origin change, even at intermediate wind bearings.
+      vec4 rows=mix(texture(uSeaFilm,axial*(vec2(3.,24.)/256.)+vec2(.16,.59)),
+                    texture(uSeaFilm,skew*(vec2(2.,17.)/256.)+vec2(.71,.13)),bias);
+      float channel=smoothstep(.29,.76,rows.a);
+      float filaments=clamp(.29*channel+1.17*rows.b,0.,1.)*channel;
+      float remnant=smoothstep(.005,.26,broken+.10*elevation+.15*(group-.5));
+      float source=remnant*(.19+.41*remnant)*(.42+.58*fringe);
+      streak=uStreak*(1.-.43*uRain)*source*filaments*(1.-smoothstep(1.8,7.,fp));
+      spent*=mix(1.,.40+.48*threads.a,uStreak);
+    }
+    // Rain quickly wets exposed foam and breaks up the old lacy film, while
+    // a newly engulfed pocket of air at the crest still appears pale.
+    spent*=1.-.48*beaten;
+    wet*=1.-.54*beaten;
     float windTear=smoothstep(.15,.29,pressure)*smoothstep(-.035,.15,forwardTilt)
                   *smoothstep(.46,.79,fringe)*(.46+.54*seedFoam.b);
     spiller=uGaleSea.x*clamp(max(1.35*fresh,spent*.93)+wet*.48+windTear*.41,0.,1.);
@@ -3445,7 +3558,9 @@ void main(){
   vec3 rayDx=dFdx(R),rayDy=dFdy(R);
   // Filter the reflected horizon with the variance of subpixel wave slopes.
   // Their signed mean disappears, but they still see both sky and water.
-  float opticalVariance=unresolvedVariance*(1.-.85*slick);
+  // Once the small impact waves fall below the size of a pixel their
+  // nearly isotropic slope variance still softens the reflected sky.
+  float opticalVariance=(unresolvedVariance+.009*beaten*smoothstep(.045,.26,fp))*(1.-.85*slick);
   float skySpread=sqrt(.175*.175+1.7*opticalVariance);
   float openSky=smoothstep(.015-skySpread,.015+skySpread,R.y);
   // In a trough the water ahead occludes the lower sky and also the lower
@@ -3946,7 +4061,8 @@ void main(){
     col+=uFogCol*vec3(.91,1.,1.06)*glint*overcast*1.75;
     foamCol+=uFogCol*vec3(2.6,2.75,2.85)*overcast*(.32+.68*peak)*(.67+.33*broken);
   }
-  col+=rainSheen*(.38*uFogCol+.34*amb+.18*sunlight+.24*moonlight);
+  col*=1.-min(.30,rainShadow)*(1.-foam);
+  col+=rainSheen*(.64*uFogCol+.52*amb+.18*sunlight+.24*moonlight)*(1.-.72*foam);
   if(algae>.001){
     vec3 fronds=mix(vec3(.030,.073,.018),vec3(.153,.180,.038),blades);
     vec3 wet=fronds*downLight+refl*(.09+.29*F);
@@ -6558,8 +6674,12 @@ void main(){
     // Nested volumes supply real parallax and depth occlusion. A band fades
     // before its tile edge, and fresh drops replace it in the next volume.
     uint lane=id&7u;float tier=lane<2u?0.:lane<5u?1.:lane<7u?2.:3.;
-    float B=16.*exp2(tier),slip=.75+.25*float((seed>>9u)&3u);
-    float fall=5.5+.50*float(seed&7u);
+    float B=16.*exp2(tier), sizeRoll=rainUnit(seed+5u);
+    float calibre=pow(sizeRoll,1.4);
+    // Small drops settle slowly and follow the wind. Quantised speeds close
+    // each tile exactly when the wrapped wind transport or clock rolls over.
+    float slip=floor((1.30-.63*calibre+.08*(rainUnit(seed+7u)-.5))*32.+.5)/32.;
+    float fall=floor(mix(3.2,9.6,calibre)*256./B+.5)*B/256.;
     vec3 r=vec3(rainUnit(seed+1u),rainUnit(seed+2u),rainUnit(seed+3u));
     vec3 drift=vec3(uTravel.x*slip,-fall*uT,uTravel.y*slip);
     vel=vec3(uWindV.x*slip,-fall,uWindV.y*slip);
@@ -6569,9 +6689,12 @@ void main(){
     float exitBand=1.-smoothstep(B*.38,B*.49,range);
     float birth=smoothstep(0.,42.,uCount-float(id));
     float gust=.80+.20*sin(6.2831853*dot(p.xz-uTravel*.50,vec2(3.,-2.))/256.+.79*sin(uT*.09817477));
-    weight=birth*entry*exitBand*(.44+.56*rainUnit(seed+4u))*gust;
-    diameter=mix(.0021,.0079,pow(rainUnit(seed+5u),1.50))*(.75+.53*uRain)*(1.+.58*tier);
-    shutter=mix(.020,.042,rainUnit(seed+6u))*(.75+.42*uRain);
+    // Heavier drops gradually join the finer suspended rain, in place.
+    float largeLimit=mix(.54,1.16,smoothstep(.05,.85,uRain));
+    float population=1.-smoothstep(largeLimit-.12,largeLimit+.10,sizeRoll);
+    weight=birth*entry*exitBand*(.53+.47*rainUnit(seed+4u))*gust*population;
+    diameter=mix(.0024,.0096,calibre)*(1.+.54*tier);
+    shutter=mix(.019,.046,calibre)*(.87+.26*rainUnit(seed+6u));
   }
   float range=length(p-uCamPos);
   shutter=min(shutter,range*.042/max(.1,length(vel)));
@@ -6869,7 +6992,8 @@ const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
 uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
-uniform vec2 uWorldOrigin,uTravel,uWind,uMist;
+uniform vec2 uWorldOrigin,uTravel,uWind;
+uniform vec4 uMist; // breaking spray, advected fog, falling rain, horizontal drift per metre of fall
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
 uniform vec3 uMistBolt; // horizontal bearing and flash intensity
@@ -6885,7 +7009,7 @@ void main(){
   vec4 h=uInvRotationVP*vec4(vUv*2.-1.,1.,1.);
   vec3 ray=normalize(h.xyz/h.w);
   float dist=min(760.,forwardDepth(vUv)/max(.18,dot(ray,uForward)));
-  float ceiling=mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z), bottom=-max(6.,uSea);
+  float ceiling=max(mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z),94.*uMist.z), bottom=-max(6.,uSea);
   float invY=1./(abs(ray.y)>.0001?ray.y:.0001);
   float a=(bottom-uEye.y)*invY,b=(ceiling-uEye.y)*invY;
   float begin=max(0.,min(a,b)), end=min(dist,max(a,b));
@@ -6921,6 +7045,7 @@ void main(){
   float innerReef=1.-smoothstep(735.,846.,length(uEye.xz-uFogBank.xy));
   float reefWeather=uFogBank.z*(1.-smoothstep(900.,1320.,length(uEye.xz-uFogBank.xy)));
   float blownSpray=smoothstep(.08,.56,uMist.x)*(1.-uCoastalFog.y)*(1.-reefWeather);
+  float settledFog=uMist.y*(1.-uMist.z)*(1.-smoothstep(.05,.52,uMist.x))*(1.-reefWeather);
   vec3 windPhase=vec3(uSwell0.z*dot(uSwell0.xy,uWind),uSwell1.z*dot(uSwell1.xy,uWind),
                       uSwell2.z*dot(uSwell2.xy,uWind));
   for(int i=0;i<28;i++){
@@ -7002,6 +7127,15 @@ void main(){
     // In still coastal fog the air between the camera and rig stays clear;
     // the distant tower remains visible through gaps in the moving bank.
     density*=mix(1.,mix(.085,.48,smoothstep(18.,115.,t)),uCoastalFog.y)*smoothstep(-4.,1.,z+uSea*.42);
+    if(settledFog>.001){
+      // Cool air pools in shallow patches above the sea. Dense banks thicken
+      // upward while smaller patches still leave gaps at the waterline.
+      float top=(2.2+9.*uMist.y)*(.45+1.25*ridge);
+      float inversion=1.-smoothstep(top*.35,top+1.5,z+1.9*(curl-.5));
+      float patchCover=smoothstep(.31,.63,billow+.17*(curl-.5));
+      float shelf=settledFog*inversion*patchCover*fetch*(1.-uPineMist.z);
+      density+=.0024*shelf*smoothstep(-2.,1.,z);
+    }
     vec2 coast=local.xz-uFogBank.xy;
     // In the lee of the inner reef only breaking crests contribute foreground
     // spray. A uniform dense layer at eye height would hide the veiled anatomy.
@@ -7053,6 +7187,17 @@ void main(){
       float shelf=exp(-abs(z-(7.+7.*curl))*.090);
       density+=pineAir*.0031*shelf*(.38+1.2*cloud)*fetch;
     }
+    // Integrate patches of airborne rain along their slanted fall path.
+    // Unlike fog they extend above the crests, with open air between showers.
+    float rainExt=0.;
+    if(uMist.z>.001){
+      vec2 fallFoot=world-uTravel*4.+uWind*max(local.y,0.)*uMist.w;
+      vec4 rainCell=texture(uNoise,vec3(fallFoot/vec2(384.,512.),.43+local.y/320.));
+      float wet=smoothstep(.30,.73,.66*rainCell.g+.34*rainCell.b+.13*(curl-.5));
+      float aloft=1.-smoothstep(18.*uMist.z,94.*uMist.z,local.y);
+      rainExt=.0023*uMist.z*wet*wet*aloft*fetch*(1.-bank)*smoothstep(-4.,1.,z+uSea*.42);
+      density+=rainExt;
+    }
     float attenuation=exp(-density*ds);
     float rim=clamp(.56-.74*cloud+.38*curl+.30*heightBand*roll+backlight*.42,0.,1.);
     vec3 radiance=mix(uShade,uLit,rim);
@@ -7087,6 +7232,10 @@ void main(){
       vec3 shade=uShade*vec3(.72,.85,1.)*(.72+.32*curl);
       vec3 illuminated=shade+uPineSun*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
       radiance=mix(radiance,illuminated,pineAir);
+    }
+    if(rainExt>0.){
+      vec3 scattered=mix(uShade,skyRim,.36+.34*backlight+.19*opening);
+      radiance=mix(radiance,scattered,rainExt/max(density,1.e-7));
     }
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;
@@ -22957,6 +23106,7 @@ const FishingHUD = {
 };
 
 /* ---------- uniforms ---------- */
+const cloudStreetAxes=[[0,1],[1,1],[1,0],[1,-1]];
 const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 function common(P, eye=Cam.pos) {
   const W = Weather.cur;
@@ -22967,6 +23117,13 @@ function common(P, eye=Cam.pos) {
     setU(P,'uMirrorSkyCenter',[Globe.dx(sea.x-Waves.originX-Cam.pos[0]),sea.z-Waves.originZ-Cam.pos[2]]);
   }
   setU(P, 'uSquall', [Sky.squall,Sky.cloudIllumination]);
+  if(P.u.uCloudWeather){
+    const sector=(Waves.windAng/Math.PI*4%4+4)%4, i=Math.floor(sector);
+    const a=cloudStreetAxes[i], b=cloudStreetAxes[(i+1)%4];
+    const shear=smooth(7.5,17,W.wind)*(1-.71*smooth(.38,.94,W.rain));
+    setU(P,'uCloudWeather',[shear,smooth(.10,.83,W.lightning),smooth(0,1,sector-i),W.rain]);
+    setU(P,'uCloudAxes',[a[0],a[1],b[0],b[1]]);
+  }
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
   if(P.u.uShower) gl.uniform4fv(P.u.uShower,Weather.showers);
   if(P.u.uShowerLight){
@@ -23678,10 +23835,11 @@ function drawSpindrift(W) {
 }
 
 function drawSeaMist(W) {
-  const bank = Math.max(.78*smooth(.16,.93,W.rain), smooth(.12,.76,W.fogA));
-  const humid=smooth(.02,.46,bank);
+  const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
+  const moisture=Math.max(fogBank,rainAir);
+  const humid=smooth(.02,.46,moisture);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  if (spray*.6+bank < .045) return false;
+  if (spray*.6+moisture < .045) return false;
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
   gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
@@ -23706,7 +23864,8 @@ function drawSeaMist(W) {
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
   setU(P,'uWind',[Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const stillFog=smooth(.43,.82,W.fogA)*(1-smooth(.08,.42,W.rain))*(1-smooth(6,12,W.wind));
-  setU(P,'uMist',[spray,bank]);setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
+  setU(P,'uMist',[spray,fogBank,rainAir,Math.min(3.,W.wind*.56/6.)]);
+  setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
   for(let i=0;i<3;i++)setU(P,'uSwell'+i,Waves.uW.subarray(i*4,i*4+4));
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);
   const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
