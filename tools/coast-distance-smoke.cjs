@@ -29,6 +29,7 @@ async function checkTransitions() {
     while(pendingCoastalTiles.size)await new Promise(done=>setTimeout(done,10));
     bindCoastalSurvey(P,I,0);
     const survey=coastalSurvey(I);setU(P,'uReliefBlend',[survey.previous.uv,1]);
+    setU(P,'uSurveyArrival',1);
     setU(P,'uIsl',[0,0,I.R,I.H]);setU(P,'uIslA2',I.a);setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s);setU(P,'uIslType',I.type);
     for(const boundary of [0,1]){
