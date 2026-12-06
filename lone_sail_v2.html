@@ -7442,9 +7442,14 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float glaze=smoothstep(.57,.77,.73*sideNoise+.27*granules+.18*sin(face.x*.025-h*.013));
   ice+=vec3(.064,.087,.097)*glaze;
   ice*=1.-bay*(.36+.21*plates);
+  // Fractures close through individual layers. Frost catches one lip in
+  // patches instead of drawing two unbroken outlines from the crest to the toe.
+  float seamEnd=smoothstep(.22,.64,fbm3(vec2(floor(axis)+.37,h*.044))+.19*streak);
+  joint*=seamEnd;
   ice=mix(ice,vec3(.032,.135,.18),.22*blueBand+.55*joint*smoothstep(.24,.60,plates+.21*sideNoise));
-  float jointLip=(1.-smoothstep(.085,.19+aa,jointDist))*(1.-joint)*(1.-smoothstep(.12,.47,aa));
-  ice+=vec3(.055,.069,.063)*jointLip*(.25+.5*plates);
+  float signedJoint=fract(axis)-.5;
+  float jointLip=smoothstep(-.18,-.083,signedJoint)*(1.-smoothstep(-.075,-.018,signedJoint));
+  ice+=vec3(.048,.061,.064)*jointLip*seamEnd*(.18+.52*plates)*(1.-smoothstep(.12,.47,aa));
   ice*=.74+.26*smoothstep(-1.,13.,h+.9*granules);
   // Snow fills windward grooves. Cross-flow crevasses and the twin ribbons of
   // rock flour follow the surface from the accumulation basin to the ice front.
@@ -7454,12 +7459,14 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float grit=fbm3(ground*.045+vec2(7.,sideNoise));
   float drift=sin(flow*.018+.48*sin(ground.y*.011))*.5+.5;
   vec3 firn=mix(vec3(.48,.61,.68),vec3(.84,.90,.91),.22+.45*grit+.28*drift);
-  float close=1.-smoothstep(36.,175.,length(vW-uCamPos));
+  float faceChips=0.;
+  float close=1.-smoothstep(36.,210.,length(vW-uCamPos));
   if(close>.001){
     vec2 chipUV=mix(face,ground,top)*vec2(.63,1.12);
     float brash=fbm3(chipUV+vec2(.38*granules,.80*grit));
     float grain=fbm3(4.3*chipUV)*.42+brash*.58;
-    ice*=1.+close*(grain-.45)*.73;
+    faceChips=close*(.52*brash+.18*grain)*(1.-top);
+    ice*=1.+close*(grain-.45)*.86;
     float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,brash);
     firn=mix(firn,mix(ice,vec3(.32,.47,.50),grain),apron*.69*close);
     firn*=1.+close*(grain-.45)*.34;
@@ -7477,7 +7484,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   firn=mix(firn,mix(vec3(.076,.096,.11),vec3(.22,.25,.26),grit),exposed*(.38+.58*rockEdge));
   vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
   N=normalize(mix(N,faceforward(facet,-N,facet),.55*(1.-top)));
-  float relief=(1.-top)*(1.45*plates-.73*joint-.24*blueBand)+top*(.38*grit-.76*rift);
+  float relief=faceChips+(1.-top)*(1.45*plates-.71*joint-.24*blueBand)+top*(.38*grit-.76*rift);
   vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
   float det=dot(dx,tx);
   N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det)));
@@ -7563,16 +7570,61 @@ void main(){
     }else if(uWorldCoast>2.5){
       alb=outletIce(vLP,vH,N); veg=0.;
     }else{
-      float snow=smoothstep(.22,.76,N.y+.33*n1+.09*n2)*smoothstep(.65,10.,vH+2.8*n3);
-      vec3 ice=mix(vec3(.19,.33,.42),vec3(.63,.80,.83),n1*.70+n2*.30);
-      alb=mix(ice,vec3(.81,.89,.92)*(.89+.11*n2),snow); veg=0.;
+      float southern=step(2.12,uWorldCoast);
+      // Measure strata along the face, so a vertical wall keeps the grain of
+      // exposed glacial ice and darker rock even where its plan view collapses.
+      float a=atan(vLP.y,vLP.x);
+      // Overlap the two phase seams on opposite sides of the cape.
+      float arc=(a+step(a,0.)*6.2831853)*uIsl.z,wrapped=a*uIsl.z;
+      float broad=fbm3(vLP*.0017+uIslS.xy);
+      float flutes=mix(fbm3(vec2(wrapped*.034+5.*broad,vH*.011)),
+                       fbm3(vec2(arc*.034+5.*broad,vH*.011)),smoothstep(-.1,.4,-cos(a)));
+      float bed=vH+.029*vLP.x-.035*vLP.y+5.8*sin(dot(vLP,vec2(.007,.005))+uIslS.z)+3.7*flutes;
+      float ribbon=1.-smoothstep(.025,.18+fwidth(bed*.063),abs(fract(bed*.063)-.5));
+      ribbon*=1.-smoothstep(.16,.53,fwidth(bed*.063));
+      // Broad flutes carry metre-scale chips, broken shear cracks and the
+      // silty seams of compressed shelf ice. Project height onto both wall axes.
+      vec2 py=vec2(vLP.y+.17*vLP.x,vH),px=vec2(vLP.x-.21*vLP.y,vH);
+      float side=smoothstep(.13,.89,abs(sin(a)));
+      float footprint=max(length(dFdx(vW)),length(dFdy(vW)));
+      float plateWeight=1.-smoothstep(1.5,5.,footprint);
+      float plates=.44,grit=.44,split=0.;
+      if(plateWeight>0.){
+        plates=mix(.44,mix(fbm3(py*vec2(.21,.24)),fbm3(px*vec2(.21,.24)+7.4),side),plateWeight);
+        float grainWeight=1.-smoothstep(.33,1.5,footprint);
+        if(grainWeight>0.)grit=mix(.44,mix(fbm3(py*vec2(.73,.94)+plates),
+                            fbm3(px*vec2(.73,.94)-plates),side),grainWeight);
+        vec2 faults=vec2(py.x,px.x)*.080+.32*sin(vH*.067+vec2(0.,2.1))+1.25*flutes+.33*plates;
+        vec2 fw=fwidth(faults);
+        vec2 cracks=(1.-smoothstep(vec2(.012),.082+fw,abs(fract(faults)-.5)))*
+                    (1.-smoothstep(vec2(.09),vec2(.46),fw));
+        split=plateWeight*mix(cracks.x,cracks.y,side)*smoothstep(.26,.57,plates+.10*grit);
+      }
+      float exposed=1.-smoothstep(.40,.86,N.y+.24*(flutes-.5));
+      float rock=southern*smoothstep(.27,.71,broad+.25*(flutes-.5))*
+                 (1.-smoothstep(9.,61.,vH-23.*broad));
+      vec3 ice=mix(vec3(.048,.134,.19),vec3(.51,.66,.68),smoothstep(.19,.72,.75*flutes+.25*broad));
+      ice*=1.-.16*ribbon;
+      vec3 till=mix(vec3(.064,.071,.079),vec3(.23,.22,.21),.65*flutes+.35*broad)*(.90+.10*ribbon);
+      float snowline=smoothstep(.43,.91,N.y+.15*n2-.18*flutes)*smoothstep(1.0,7.5,vH+2.*n3);
+      vec3 snow=mix(vec3(.53,.65,.70),vec3(.84,.89,.90),.37+.49*broad+.14*n2);
+      ice*=mix(.64,1.23,smoothstep(.20,.66,.70*plates+.30*grit))*(1.-.36*split);
+      ice=mix(ice,vec3(.044,.13,.18),.36*ribbon*smoothstep(.25,.61,plates));
+      till*=.58+.78*plates;
+      snow*=.92+.15*grit;
+      alb=mix(mix(ice,till,rock),snow,snowline*(1.-.28*exposed));
+      float relief=exposed*(.75*plates+.20*grit-.42*split-.16*ribbon);
+      vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
+      float det=dot(dx,tx);
+      vec3 grad=sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det));
+      N=normalize(N-grad/(1.+.7*length(grad))); veg=0.;
     }
   }
   if(uSilt>.5){
     float stratum=sin(vH*1.8+vLP.x*.07+n3*3.5);
     alb=mix(vec3(.009,.014,.015),vec3(.055,.069,.058),.48*n1+.32*n3+.14*stratum);
   }
-  float tide=wetLedge(vLP,vH,N.y,n1)*(uWorldCoast>2.5?.32:1.);
+  float tide=wetLedge(vLP,vH,N.y,n1)*(uWorldCoast>1.5?.32:1.);
   float wrack=tide*smoothstep(.30,.70,n3+.18*n2)*smoothstep(.15,.67,slope);
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide);
   alb*=1.-uWet*.15;
@@ -7596,7 +7648,7 @@ void main(){
   vec3 hor=skyCol(hd,false,false);
   // Polar marine haze stays near the apron on clear days. A real fog bank
   // still obscures the source mountains and the front as it moves ashore.
-  float dryHeight=step(2.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
+  float dryHeight=step(1.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
   float clearUpland=step(.000001,uReliefSurvey.x)*(1.-smoothstep(.14,.65,uSkyFog));
   float air=.00012*(1.-.47*clearUpland);
   float a=1.-exp(-dist*(air+.8*uFogDen*(1.-uPineCoast))*(1.-.85*dryHeight));
@@ -11779,6 +11831,32 @@ function needleHeight(lx,lz,edge) {
   return smooth(0,.17,edge)*(jointedFoot+summit)-.30;
 }
 // Flow from the high northern névé converges between two medial moraines.
+// Calving notches expose the grounded margin of the cap. The south has a
+// higher, rock-cored scarp and wider talus toes; protected bays grade to snow.
+function polarShelfFront(I,th){
+  const s=I.s, south=I.landGroup==='south-ice';
+  const cape=.5+.5*Math.sin(5*th+s[0]+.72*Math.sin(3*th+s[3]));
+  const cut=.5+.5*Math.cos(72*th+s[1]+1.8*Math.sin(23*th+s[2])+.46*Math.sin(111*th+s[0]));
+  const joints=smooth(.40,.87,cut);
+  const bay=smooth(.69,.98,cape);
+  const spur=.5+.5*Math.cos(31*th+s[2]+.83*Math.sin(17*th+s[3]));
+  const inset=(south?12:6)+bay*(south?71:48)+joints*(south?32:22);
+  const width=(south?14:7)+bay*(south?44:25)+joints*9;
+  const height=I.H*(south?.20:.155)*(.82+.36*spur-.30*joints-.26*bay)+6;
+  const lip=2.6*Math.sin(158*th+.93*Math.sin(51*th+s[2]))*(.55+.45*spur);
+  return {inset,width,height:height+lip};
+}
+function polarShelfHeight(I,x,z,edge,front){
+  if(edge<=0)return .18*edge-.30;
+  const s=I.s;
+  const shelf=smooth(0,1,(edge-front.inset)/front.width);
+  const apron=(1.2+front.inset*.085)*smooth(0,front.inset,edge);
+  const shoulder=Math.max(0,edge-front.inset-front.width);
+  const ridge=.5+.5*Math.cos(x*.00095+.49*Math.sin(z*.00138)+s[0]);
+  const drift=.5+.5*Math.sin(z*.0024+x*.00091+.58*Math.cos(x*.0016+s[3]));
+  const high=I.H*(.12+.40*ridge+.21*drift)*smooth(0,I.R*.58,shoulder);
+  return apron+shelf*front.height+high-.30;
+}
 // Very narrow rings at the margin resolve the tidewater face down to the same
 // submerged bed that the keel queries.
 // Each wall contour follows the same setbacks at the toe and the crown.
@@ -12029,6 +12107,7 @@ function legacyIslandHeight(I, lx, lz) {
   if (dn >= 1) return -(dn - 1) * R * 0.18 - 0.3;
   const e = 1 - dn, px = lx / R, pz = lz / R;
   if(I.glacier) return outletHeight(I,lx,lz,e,th);
+  if(I.iceCap) return polarShelfHeight(I,lx,lz,R*e,polarShelfFront(I,th));
   if(I.kind==='needles') return needleHeight(lx,lz,e);
   const rid = Math.abs(Math.sin(px * 5.3 + pz * 2.1 + s[0])) * 0.5 + Math.abs(Math.sin(-px * 3.1 + pz * 6.7 + s[1])) * 0.3 + Math.abs(Math.sin(px * 11 + pz * -9 + s[2])) * 0.2;
   let f;
@@ -12178,6 +12257,7 @@ function buildWorldLand() {
       if(type<3 && coastalBedrock[id]) I.bedrock=coastalBedrock[id];
       if(amp) I.a=amp;
       I.iceCap=kind==='ice'; I.grove=kind==='grove';
+      if(I.iceCap) I.surveyMeshes=[];
       I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
       parts.push(I);
     });
@@ -12393,16 +12473,42 @@ const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,
   const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
   return {...I,silt:true, outerSkerry:true};
 });
+// Sample a section once per bearing. Use the tangent to the same ring for
+// cross-slope lighting, including the lateral setback along a broken wall.
+function iceShelfSamples(I,seg,pos,front){
+  const count=pos.length/2, cols=front.map((_,j)=>{
+    const a=j*TAU/seg;return [Math.cos(a),Math.sin(a),I.R*islShapeJ(I,a)];
+  });
+  const xyz=new Float32Array(count*3),samples=new Float32Array(count*4);
+  for(let i=0;i<count;i++){
+    const j=i%seg,[cx,cz,rim]=cols[j],rho=pos[2*i],r=rho*rim;
+    const x=cx*r,z=cz*r,h=polarShelfHeight(I,x,z,(1-rho)*I.R,front[j]);
+    xyz.set([x,h,z],3*i);samples[4*i+3]=h;
+  }
+  for(let i=0;i<count;i++){
+    const j=i%seg,[cx,cz,rim]=cols[j],e=(1-pos[2*i])*I.R;
+    const x=xyz[3*i],z=xyz[3*i+2],delta=.65,dr=delta/rim*I.R;
+    const slope=(polarShelfHeight(I,x+cx*delta,z+cz*delta,e-dr,front[j])-
+                 polarShelfHeight(I,x-cx*delta,z-cz*delta,e+dr,front[j]))/(2*delta);
+    const row=i-j,l=3*(row+(j+seg-1)%seg),r=3*(row+(j+1)%seg);
+    const tx=xyz[r]-xyz[l],ty=xyz[r+1]-xyz[l+1],tz=xyz[r+2]-xyz[l+2];
+    const nx=ty*cz-tz*slope,ny=tz*cx-tx*cz,nz=tx*slope-ty*cx;
+    const n=Math.hypot(nx,ny,nz);
+    samples.set(n>.001?[nx/n,ny/n,nz/n]:[0,1,0],i*4);
+  }
+  return samples;
+}
 function buildIslandMesh(seg, rings, survey) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
   for (let i = 1; i <= rings[1]; i++) rho.push(0.82 + 0.36 * i / rings[1]);
   for (let i = 1; i <= rings[2]; i++) rho.push(1.18 + 0.4 * i / rings[2]);
-  const pos = [];
-  if(survey?.glacier){
+  const pos = [];let front;
+  if(survey?.iceCap){
     // Keep the steep face on its own rings. A fixed radial grid would draw
     // diagonals between a crown on one ray and the seabed on the next.
-    const front=Array.from({length:seg},(_,j)=>outletFront(j/seg*TAU));
+    front=Array.from({length:seg},(_,j)=>survey.glacier?outletFront(j/seg*TAU):polarShelfFront(survey,j/seg*TAU));
+    const inland=survey.R*.10;
     // Distances from the crown and foot are measured along each radial ray.
     const crownToFoot=[0,.06,.16,.32,.51,.72,.88,1];
     for(const r of rho.filter(r=>r<.90))
@@ -12410,7 +12516,7 @@ function buildIslandMesh(seg, rings, survey) {
     for(let ring=0;ring<3+crownToFoot.length+3;ring++)for(let j=0;j<seg;j++){
       const {inset,width}=front[j], crown=inset+width;
       let metres;
-      if(ring<3) metres=lerp(120,crown,[.4,.7,.9][ring]);
+      if(ring<3) metres=lerp(inland,crown,[.4,.7,.9][ring]);
       else if(ring<3+crownToFoot.length) metres=crown-width*crownToFoot[ring-3];
       else metres=inset*[.72,.36,0][ring-3-crownToFoot.length];
       pos.push(1-metres/survey.R,j/seg*TAU);
@@ -12426,7 +12532,9 @@ function buildIslandMesh(seg, rings, survey) {
     idx.push(a,c,b,b,c,d);
   }
   const attributes=[{loc:0,size:2,data:new Float32Array(pos)}];
-  if(survey){
+  if(survey?.iceCap && !survey.glacier){
+    attributes.push({loc:1,size:4,data:iceShelfSamples(survey,seg,pos,front)});
+  }else if(survey){
     const samples=new Float32Array(pos.length*2);
     for(let i=0;i<pos.length;i+=2){
       const a=pos[i+1], radius=pos[i]*survey.R*islShapeJ(survey,a);
@@ -16195,6 +16303,9 @@ const voyages = [
   { id:'18', title:'达贡碑礁 · 雨里的背脊', site:'dagon', dx:395, dz:-450, ship:'junk', weather:'暴雨', hour:13.5, course:12, orbit:-12, view:2, deckEye:[-1.58,2.78,-4.85], pitch:.15, area:.72, minFrameAspect:1.4 },
   { id:'19', title:'沉没神殿 · 晴日斜裂', site:'temple', dx:3, dz:16, weather:'晴朗', hour:12.6 },
   { id:'20', title:'沉没神殿 · 暴雨遮光', site:'temple', dx:3, dz:16, weather:'暴雨', hour:12.6 },
+  { id:'north-ice-approach', title:'北冕冰原 · 冰岬进岸', dx:-4034, dz:15671, weather:'晴朗', hour:12.0, course:68.07, orbit:12, distance:17, pitch:-.035 },
+  { id:'south-ice-approach', title:'南冠极陆 · 陆架进岸', dx:849, dz:-15557, weather:'晴朗', hour:11.4, course:111.93, orbit:12, distance:17, pitch:-.035 },
+  { id:'glacier-approach', title:'双脊冰川 · 冰舌进岸', dx:26773, dz:13590, weather:'晴朗', hour:12.8, course:296.93, orbit:-12, distance:17, pitch:-.035 },
 ];
 const glacierOutlet=Islands.worldLand.find(I=>I.glacier);
 for (const region of SeaRegions.places) {
@@ -17291,6 +17402,7 @@ function drawReliefPatches(P,I,lx,lz,vp,lod){
     gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
   }
 }
+const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
@@ -23818,14 +23930,14 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
-    setU(P,'uWorldCoast',I.glacier?3:I.iceCap?2:I.grove?1:0);
+    setU(P,'uWorldCoast',I.glacier?3:I.iceCap?(I.landGroup==='south-ice'?2.25:2):I.grove?1:0);
     setU(P,'uBedrock',I.bedrock || [0,0,0]);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    if(I.glacier && !I.surveyMeshes[lod]){
-      const [segments,rings]=glacierMeshLevels[lod];
+    if(I.iceCap && !I.surveyMeshes[lod]){
+      const [segments,rings]=(I.glacier?glacierMeshLevels:polarShelfMeshLevels)[lod];
       I.surveyMeshes[lod]=buildIslandMesh(segments,rings,I);
     }
     let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
@@ -23840,7 +23952,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     }else{
       bindCoastalSurvey(P,I,0);
     }
-    if(I.landGroup && !I.bedrock && !I.grove && !I.glacier){
+    if(I.landGroup && !I.bedrock && !I.grove && !I.iceCap){
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
