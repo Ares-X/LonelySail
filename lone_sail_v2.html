@@ -3632,7 +3632,21 @@ layout(std140) uniform SchoolPoses {
 };
 uniform sampler2D uSwimmerMap;
 uniform vec4 uSwimmerArea; // local XZ centre, inverse footprint, night visibility
-uniform highp sampler2D uSeaFilm;
+uniform highp sampler2D uSeaFilm, uWaveDetail;
+vec4 sampleWaveDetail(vec2 uv){ vec4 s=texture(uWaveDetail,uv); return ${HAS_FLOAT ? 's' : '(s-.5)*2.'}; }
+float causticLayer(vec2 p,vec2 wind,vec2 shift,vec2 dx,vec2 dy){
+  vec2 q=p+shift;
+  // Gently bend caustic filaments with continuous wave slopes so cells flow
+  // organically like real refracted sunlight without blurring the bright threads.
+  vec2 wWarp=sampleWaveDetail(q*.075-wind*.014).rg*.62;
+  vec2 u1=(q+wWarp-wind*.11)*.150;
+  vec2 u2=(mat2(.79,-.61,.61,.79)*q-wWarp*.55-wind*.075)*.210+vec2(.37,.61);
+  float b1=textureGrad(uSeaFilm,u1,dx*.150,dy*.150).b;
+  float b2=textureGrad(uSeaFilm,u2,dx*.210,dy*.210).b;
+  float web=smoothstep(.44,.82,b1)*.72+smoothstep(.48,.86,b2)*.48;
+  float node=smoothstep(.38,.78,b1)*smoothstep(.38,.78,b2)*1.55;
+  return pow(clamp(web+node,0.,1.7),1.45);
+}
 uniform vec3 uDaySea; // daylight in fair seas, wind chop, overcast
 uniform vec2 uWindDir,uWindTravel,uGaleSea; // developed wind sea, local storm
 uniform highp sampler2D uSceneReflection; uniform mat4 uReflectionVP;
@@ -3711,10 +3725,10 @@ void shadeTrack(SternTrack h,float halfBeam,float L,float eddy,float grains,floa
   core=1.-(1.-core)*(1.-clamp(dye,0.,1.));wake=max(wake,max(core,train*.58));
 }
 float foamTex(vec2 p, float footprint){
-  // periodic over 256m lattice; scrolling
+  // periodic over 256m lattice with rotated octaves to avoid square-grid alignment
   float a=pnoise(p*.5+vec2(uWorldT*.05,0.),vec2(128.));
-  float b=pnoise(p*2.+vec2(0.,uWorldT*.11),vec2(512.));
-  float c=pnoise(p*8.,vec2(2048.));
+  float b=pnoise(mat2(2.,1.,-1.,2.)*p+vec2(0.,uWorldT*.11),vec2(256.));
+  float c=pnoise(mat2(7.,-4.,4.,7.)*p,vec2(256.));
   // Keep the mean coverage when an octave is smaller than a screen pixel.
   b=mix(b,.5,smoothstep(.20,.55,footprint));
   c=mix(c,.5,smoothstep(.045,.16,footprint));
@@ -3885,6 +3899,8 @@ void main(){
   float capillary=uDetail*mix(.55,1.73,smoothstep(.19,.83,gust));
   vec2 chopUV=xz*.25-uWindTravel*.0625;
   vec2 warp=vec2(pnoise(chopUV,vec2(64.)),pnoise(chopUV+22.7,vec2(64.)))-.5;
+  vec2 rotChop=mat2(1.,1.,-1.,1.)*chopUV;
+  vec2 warp2=vec2(pnoise(rotChop+vec2(7.3,13.1),vec2(64.)),pnoise(rotChop+vec2(31.7,5.9),vec2(64.)))-.5;
   // In light air the first short ripples appear in separate wind patches.
   // A passing swell and the disturbed water behind the boat stay mobile.
   float lightAir=uDaySea.x*(1.-smoothstep(.33,.87,uDaySea.y))*(1.-max(glass,evening));
@@ -3926,13 +3942,13 @@ void main(){
     float lod=mix(capillaryLod,directionalLod,smoothstep(.22,.58,w2.w));
     float band=float(i-${NW});
     // Keep the directional metre waves, then hand the shorter crests to the
-    // filtered slope texture so that crossing wave trains do not form a lattice.
-    float bend=dot(transverse,warp);
-    float drift=mix(.65,1.15,smoothstep(0.,15.,band));
+    // filtered high-precision spectral cascades so crossing trains never form a lattice.
+    float bend=dot(transverse,warp)+.45*dot(w.xy,warp2);
+    float drift=mix(.72,1.28,smoothstep(0.,15.,band));
     float th=w.z*dot(w.xy,xz)+w2.z+drift*bend;
     float c=cos(th);
-    float bandWeight=mix(.82,.29,smoothstep(3.,11.,band));
-    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.81+.24*bend);
+    float bandWeight=mix(.76,.22,smoothstep(3.,11.,band));
+    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.78+.32*bend);
     float kA=slopeAmplitude*lod;
     unresolvedVariance+=.5*slopeAmplitude*slopeAmplitude*(1.-lod*lod);
     // Parasitic ripples ride on the metre-scale carriers. The bound
@@ -3948,38 +3964,62 @@ void main(){
     if(i<${NW+3}) carrierSlope+=slope;
     N.xz-=slope;
   }
-  // Three bearings share the RG slopes already baked alongside the foam.
-  // Integer sixteenths keep phases continuous across 256 m origin shifts and
-  // the 4096 m wind-travel wrap. Texture mips filter the subpixel ripples.
+  // Five non-orthogonal, incommensurate-ratio spectral cascades (31.0m, 16.5m, 14.9m, 8.16m, 5.24m)
+  // sampled from the 144-mode RGBA16F Fourier spectrum with 16x anisotropic mipmapping.
+  // Integer sixteenths keep phases continuous across 256 m origin shifts and 4096 m wind wrap.
+  vec2 baseUV=xz*.0625, advUV=uWindTravel*.0625;
   vec2 sheetUV=(xz-uWindTravel*.25+warp*.74-swellNormal.xz*.63)*.0625;
   vec4 wavelet=texture(uSeaFilm,sheetUV), folded=vec4(.5);
-  const mat2 across=mat2(13.,7.,-7.,13.)*.0625;
-  const mat2 fine=mat2(29.,-12.,12.,29.)*.0625;
-  vec2 crossUV=across*((xz-uWindTravel*.1875)*.0625)+warp*.065+vec2(.37,.19);
-  vec2 fineUV=fine*((xz-uWindTravel*.3125)*.0625)+warp.yx*.048+vec2(.61,.29);
-  vec2 crossSlope=transpose(across)*(texture(uSeaFilm,crossUV).rg-.5)*1.084;
-  vec2 fineSlope=transpose(fine)*(texture(uSeaFilm,fineUV).rg-.5)*.510;
-  vec2 mediumSlope=.60*(wavelet.rg-.5)+.68*crossSlope;
-  vec2 facetSlope=fineSlope*(1.-smoothstep(.045,.36,fp));
+  const mat2 M0=mat2(8.,2.,-2.,8.)*.0625;
+  const mat2 M1=mat2(15.,-4.,4.,15.)*.0625;
+  const mat2 M2=mat2(14.,10.,-10.,14.)*.0625;
+  const mat2 M3=mat2(29.,-12.,12.,29.)*.0625;
+  const mat2 M4=mat2(45.,19.,-19.,45.)*.0625;
+  vec2 uv0=M0*(baseUV-advUV*.17+warp*.055-swellNormal.xz*.035)+vec2(.13,.41);
+  vec2 uv1=M1*(baseUV-advUV*.27+warp*.048-swellNormal.xz*.040)+vec2(.37,.19);
+  vec2 uv2=M2*(baseUV-advUV*.21+warp2*.052)+vec2(.61,.29);
+  vec2 uv3=M3*(baseUV-advUV*.35+warp*.030)+vec2(.23,.71);
+  vec4 d0=sampleWaveDetail(uv0);
+  vec4 d1=sampleWaveDetail(uv1);
+  vec4 d2=sampleWaveDetail(uv2);
+  vec2 sMacro=(transpose(M0)*d0.rg)*1.943;
+  vec2 sMedA=(transpose(M1)*d1.rg)*1.031;
+  vec2 sCapA=(transpose(M1)*d1.ba)*1.031;
+  vec2 sMedB=(transpose(M2)*d2.rg)*.930;
+  vec2 sCapB=(transpose(M2)*d2.ba)*.930;
+  float microFade=1.-smoothstep(.045,.42,fp);
+  vec2 sMicro=microFade>.001 ? (transpose(M3)*sampleWaveDetail(uv3).ba)*.510*microFade : vec2(0.);
+  float ultraFade=1.-smoothstep(.015,.14,fp);
+  vec2 uv4=M4*(baseUV-advUV*.44+warp2*.020)+vec2(.47,.83);
+  vec2 sUltra=ultraFade>.001 ? (transpose(M4)*sampleWaveDetail(uv4).ba)*.328*ultraFade : vec2(0.);
+  vec2 mediumSlope=sMacro*.46+sMedA*.48+sMedB*.34;
+  vec2 facetSlope=sCapA*.52+sCapB*.40+sMicro*.50+sUltra*.44;
   float seaWind=max(uDaySea.y,uGaleSea.x);
   float energy=capillary*(1.-.42*beaten)*(1.-.85*uMirror);
-  unresolvedVariance+=.012*smoothstep(.035,.36,fp)*energy*seaWind;
+  unresolvedVariance+=.016*smoothstep(.035,.38,fp)*energy*seaWind;
 
   float lane=smoothstep(.18,.78,gust);
-  float shortWeight=.74+.24*lane+.12*min(1.,wake+wakeC);
+  float shortWeight=.76+.22*lane+.12*min(1.,wake+wakeC);
   N=mix(N,normalize(mix(swellNormal,normalize(N),shortWeight)),uDaySea.x);
-  float rippleExposure=mix(.42,1.18,packetCover)*(.70+.30*crestLoad);
-  vec2 fairSlope=mediumSlope*(.46+.52*rippleExposure)+facetSlope*(.44+.56*windFace)*(.68+.32*lane);
-  vec2 seaSlope=mix(fairSlope,mediumSlope*.82+facetSlope*.74,uGaleSea.x);
+  float rippleExposure=mix(.44,1.18,packetCover)*(.70+.30*crestLoad);
+  vec2 fairSlope=mediumSlope*(.46+.52*rippleExposure)+facetSlope*(.46+.56*windFace)*(.68+.32*lane);
+  vec2 galeSlope=mediumSlope*.84+facetSlope*.80;
+  if(uGaleSea.x>.001){
+    // Wind-sheared capillary striations racing across steep storm wave faces.
+    vec2 windAcross=vec2(-uWindDir.y,uWindDir.x);
+    vec2 shearAxis=uWindDir*dot(facetSlope,uWindDir)*1.38+windAcross*dot(facetSlope,windAcross)*.72;
+    galeSlope=mix(galeSlope,mediumSlope*.82+shearAxis*.88,uGaleSea.x*.65);
+  }
+  vec2 seaSlope=mix(fairSlope,galeSlope,uGaleSea.x);
   seaSlope*=inversesqrt(1.+.65*dot(seaSlope,seaSlope));
   // Weather and light vary continuously. The same moving facets survive
   // dawn and dusk; wind, shelter and the mirror sea control their strength.
-  float nightAmp=energy*(.10+.63*uDaySea.y)*(1.-.85*max(glass,evening*.7));
-  float dayAmp=windSkin*(1.-.42*beaten)*mix(.38,1.04,uDaySea.y)*(.55+.45*movingSea);
-  float galeAmp=(1.-.48*beaten)*(.66+.34*smoothstep(-.16,.26,dot(swellNormal.xz,uWindDir)));
+  float nightAmp=energy*(.16+.64*uDaySea.y)*(1.-.85*max(glass,evening*.7));
+  float dayAmp=windSkin*(1.-.42*beaten)*mix(.40,1.06,uDaySea.y)*(.55+.45*movingSea);
+  float galeAmp=(1.-.46*beaten)*(.68+.32*smoothstep(-.16,.26,dot(swellNormal.xz,uWindDir)));
   float amplitude=mix(mix(nightAmp,dayAmp,uDaySea.x),galeAmp,uGaleSea.x);
   N.xz-=seaSlope*amplitude;
-  capRidge+=length(facetSlope)*.15*windFace*movingSea*(1.-smoothstep(.06,.48,fp));
+  capRidge+=length(facetSlope)*.16*windFace*movingSea*(1.-smoothstep(.06,.50,fp));
   if(uGaleSea.x>.001){
     mat2 crossSea=mat2(2.,1.,-1.,2.);
     vec2 otherUV=crossSea*((xz-uWindTravel*.125)*.0625)+warp*.031+vec2(.311,.727);
@@ -4331,12 +4371,15 @@ void main(){
   float resolvedCrests=1.-smoothstep(130.,650.,dist);
   openSky=mix(openSky,visibleHorizon,uDaySea.x*.78*resolvedCrests);
   vec2 skyUv=vec2(atan(R.x,R.z)/6.2831853+.5,asin(clamp(R.y,0.,1.))/1.5707963);
-  float lobe=mix(mix(3.6,.4,uMirror)+uRough*6.,1.15+min(fp*.8,1.3),uGaleSea.y);
-  lobe=mix(lobe,.85+uDaySea.y*2.65+min(fp*.45,1.6),uDaySea.x);
+  // When fine spectral facets are resolved up close, keep the sky probe crisp so
+  // water reflects sharp clouds and sky gradients like wet liquid instead of frosted plastic.
+  float resolvedDetail=1.-smoothstep(.035,.48,fp);
+  float lobe=mix(mix(2.6,.25,uMirror)+uRough*4.5,.55+min(fp*.75,1.25),uGaleSea.y);
+  lobe=mix(lobe,mix(.42,1.35,1.-resolvedDetail)+uDaySea.y*mix(.85,1.85,1.-resolvedDetail)+min(fp*.45,1.6),uDaySea.x);
   float crestGrain=smoothstep(.025,.205,capRidge);
-  float skyWidth=.68+1.6*packetCover+min(fp*.83,2.7);
+  float skyWidth=mix(.28,.85,1.-resolvedDetail)+.95*packetCover+min(fp*.78,2.4);
   lobe=mix(lobe,skyWidth,resolvedWind);
-  lobe=mix(lobe,.26+min(fp*.62,1.85),slick);
+  lobe=mix(lobe,.20+min(fp*.58,1.75),slick);
   // Filter the solid angle subtended by this water pixel. Differentiate
   // the ray rather than the wrapped longitude at the probe's meridian.
   float radial=max(.035,length(R.xz));
@@ -4464,8 +4507,8 @@ void main(){
   ${HAS_FLOAT ? '' : 'reflectedScene.rgb*=storageScale.y;'}
   float cover=reflectedScene.a*inView;
   refl=refl*(1.-cover)+reflectedScene.rgb*inView;
-  float NV=clamp(dot(envN,V)*.68+max(V.y,0.)*.32,0.,1.);
-  NV=mix(NV,clamp(dot(envN,V),0.,1.),resolvedWind*.86);
+  float NV=clamp(dot(envN,V)*.78+max(V.y,0.)*.22,0.,1.);
+  NV=mix(NV,clamp(dot(envN,V),0.,1.),resolvedWind*.92);
   float F=.022+.94*pow(1.-NV,5.);
   F=mix(F,.75*F,clamp(uRough*2.,0.,1.));
   F=mix(F,.3+.7*F,uMirror);
@@ -4526,22 +4569,28 @@ void main(){
   vec3 sss=uSSSCol*(sunlight*(sssF*.85+.09)+amb*.32)*crest*crest;
   // The sun penetrates a few metres below these slopes. Warm turquoise
   // survives at shoals; in deep water absorption leaves a cooler blue-green.
-  vec3 deepBody=uWaterCol*(amb*.65+sunlight*.074*max(dot(N,L),0.));
-  deepBody=mix(deepBody,vec3(dot(deepBody,vec3(.21,.72,.07))),.15+.23*uDaySea.z);
-  deepBody*=vec3(.91,.80,.58);
-  deepBody+=amb*mix(vec3(.031,.018,.006),vec3(.091,.150,.113),uDaySea.z);
+  // Subtle micro-slope hemisphere relief and trough-to-crest optical absorption depth.
+  float slopeRelief=.82+.18*N.y;
+  float troughDepth=mix(.84,1.10,crestDepth);
+  vec3 deepBody=uWaterCol*(amb*.65*slopeRelief*troughDepth+sunlight*(.085+.065*movingSea)*max(dot(N,L),0.));
+  deepBody=mix(deepBody,vec3(dot(deepBody,vec3(.21,.72,.07))),.12+.22*uDaySea.z);
+  deepBody*=vec3(.88,.82,.64);
+  deepBody+=amb*mix(vec3(.024,.020,.012),vec3(.082,.148,.118),uDaySea.z);
   if(deckLight>.001){
     // Longer rays through the trough lose more red; thin raised shoulders
     // scatter more of the sky back toward the eye.
     float depth=1.-crestDepth;
-    vec3 filtered=deckRadiance*mix(vec3(.138,.240,.224),vec3(.016,.055,.065),depth);
-    filtered+=uAmbTop*vec3(.040,.112,.100)*smoothstep(.52,.94,crestDepth);
+    vec3 filtered=deckRadiance*mix(vec3(.145,.255,.235),vec3(.012,.048,.060),depth);
+    filtered+=uAmbTop*vec3(.042,.118,.105)*smoothstep(.50,.94,crestDepth);
     float broad=uDaySea.x*uDaySea.z*deckLight;
-    deepBody=mix(deepBody,uWaterCol*amb*.43+filtered,.66*broad);
+    deepBody=mix(deepBody,uWaterCol*amb*.42+filtered,.66*broad);
   }
   body=mix(body,deepBody,uDaySea.x);
   body+=diffuseSea*uGaleSea.x;
-  sss*=mix(1.,.34+.27*uDaySea.z,uDaySea.x);
+  sss*=mix(1.,.38+.28*uDaySea.z,uDaySea.x);
+  // Thin upper wave crests transmit emerald-jade light under both sun and storm cloud deck.
+  float thinWave=smoothstep(.20,.84,crestDepth)*smoothstep(.03,.28,1.-J)*(1.-foam);
+  sss+=uSSSCol*(sunlight*(.22+.62*sssF)+uHorizon*vec3(.22,.44,.38)*uGaleSea.x)*thinWave*.62;
   if(clearSea>.001){
     // Longer paths absorb red and green light. The blue of deep water
     // is visible between the green sunlit shoulders, including in shade.
@@ -4593,20 +4642,24 @@ void main(){
     if(L.y>0.){
       vec3 sunRay=refract(-L,vec3(0,1,0),.75);
       float sunPath=bedDepth/(-sunRay.y);
-      float focused=0.;
+      vec3 focused=vec3(0.);
       if(resolved>0.){
-        vec2 sunFoot=bedPoint-sunRay.xz*sunPath;
-        vec2 lightUV=(sunFoot-uWindTravel*.125+vec2(sand,bank)*1.8+warp*.44)*.1875;
-        vec4 film=textureGrad(uSeaFilm,lightUV,waterDx*.1875,waterDy*.1875);
-        focused=smoothstep(.34,.74,film.b)*(.30+.70*film.a)*resolved*(.36+.64*sand)
-               *smoothstep(.12,.77,bedDepth)*(1.-smoothstep(4.,9.,bedDepth));
+        vec2 sunFoot=bedPoint-sunRay.xz*sunPath+N.xz*min(bedDepth*.28,1.0)+warp*.32;
+        // Wave-bent organic caustic ribbons with delicate shallow-water chromatic dispersion.
+        vec2 prism=sunRay.xz*(.038*min(bedDepth,2.2));
+        float cR=causticLayer(sunFoot,uWindTravel,prism,waterDx,waterDy);
+        float cG=causticLayer(sunFoot,uWindTravel,vec2(0.),waterDx,waterDy);
+        float cB=causticLayer(sunFoot,uWindTravel,-prism,waterDx,waterDy);
+        float depthBand=smoothstep(.08,.62,bedDepth)*exp(-bedDepth*.16)*(1.-smoothstep(4.5,10.,bedDepth));
+        float bedGain=resolved*(.40+.60*sand)*depthBand*(1.-.55*uRain);
+        focused=vec3(cR,cG,cB)*bedGain;
       }
       // Short sand ripples follow the shoreline. Only their lit slope shows;
       // unresolved ridges average out as the view looks along the surface.
       float ripple=sin(13.*length(bedPoint)+5.8*bank+2.7*gravel);
       float slopeLight=1.+.24*sand*(1.-bedRock)*resolved*ripple
                             *dot(bedPoint/max(1.,length(bedPoint)),-sunRay.xz);
-      bedLight+=uSunCol*skyDirect.x*bedBeam.x*L.y*(.66*slopeLight+1.24*focused)*exp(-loss*sunPath);
+      bedLight+=uSunCol*skyDirect.x*bedBeam.x*L.y*(vec3(.64*slopeLight)+1.38*focused)*exp(-loss*sunPath);
     }
     body=mix(body,substrate*bedLight,.90*bedWindow*exp(-loss*bedPath));
   }
@@ -4874,13 +4927,18 @@ void main(){
     denom=hx*hx/s2+cross2*s2+a2*NH*NH;
   }
   float D=a2/(3.14159*max(denom*denom,1.e-8));
+  float glintFade=1.-smoothstep(.08,.78,fp);
+  float a2Glint=max(a2*.14,.00022);
+  float dGlintDen=(1.-NH*NH)+a2Glint*NH*NH;
+  float Dglint=a2Glint/(3.14159*max(dGlintDen*dGlintDen,1.e-8));
+  float Dtotal=mix(D,D*.68+Dglint*.38,glintFade*(1.-.55*uDaySea.z));
   float Fh=.02+.98*pow(1.-max(dot(H,V),0.),5.);
-  col+=sunlight*(1.-cover)*D*Fh*.14*smoothstep(-.02,.06,L.y)*smoothstep(-.04,.09,dot(N,L))*(1.-foam)*glintVisibility.x;
+  col+=sunlight*(1.-cover)*Dtotal*Fh*.14*smoothstep(-.02,.06,L.y)*smoothstep(-.04,.09,dot(N,L))*(1.-foam)*glintVisibility.x;
   if(uMoonCol.r>0.){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
     vec3 halfMoon=V+uMoonDir; halfMoon*=inversesqrt(max(1.e-7,dot(halfMoon,halfMoon)));
-    vec2 shortFacets=facetSlope*.55;
+    vec2 shortFacets=facetSlope*.58;
     float ripples=smoothstep(.001,.018,uRough)*(1.-uGaleSea.x);
     vec2 slopeError=waterSlope-shortFacets*(.48*ripples)-halfMoon.xz/max(halfMoon.y,.06);
     float width=.028+.27*uRough+min(fp*.021,.047);
@@ -4908,7 +4966,7 @@ void main(){
   // The oil lamp is a small area emitter. Larger facets only catch its light
   // where the fine ripples turn through the lamp's reflected solid angle.
   if(uLanternCol.r>.001 && ld<32.){
-    vec2 fleck=textureLod(uSeaFilm,sheetUV,max(0.,log2(fp*64.))).rg-.5;
+    vec2 fleck=sampleWaveDetail(uv1).ba*.85;
     vec3 facetN=normalize(N-vec3(fleck.x,0.,fleck.y)*smoothstep(.002,.023,uRough)*.69);
     vec3 halfLamp=normalize(lv+V);
     float width=.019+min(.045,.024/max(ld,.4))+min(.033,fp*.045);
@@ -10506,9 +10564,9 @@ const Sky = {
 /* ---------------- Ocean mesh ---------------- */
 function buildOcean() {
   const radii = [0], steps = [0.4];
-  let r = 0; while (r < 26) { r += 0.4; radii.push(r); steps.push(0.4); }
-  while (r < 45000) { const st = r * 0.034; r += st; radii.push(r); steps.push(st); }
-  const SEG = 320;
+  let r = 0; while (r < 34) { r += 0.4; radii.push(r); steps.push(0.4); }
+  while (r < 45000) { const st = r * 0.028; r += st; radii.push(r); steps.push(st); }
+  const SEG = 360;
   const pos = [0, 0, 0.4];
   for (let i = 1; i < radii.length; i++) for (let j = 0; j < SEG; j++) {
     const a = j / SEG * TAU, rr = radii[i];
@@ -21842,22 +21900,25 @@ float noiseAt(vec2 uv,float cells){
   return mix(mix(seed(mod(i,cells)).x,seed(mod(i+vec2(1,0),cells)).x,f.x),
              mix(seed(mod(i+vec2(0,1),cells)).x,seed(mod(i+1.,cells)).x,f.x),f.y);
 }
-// A periodic gravity/capillary spectrum. Integer wave vectors join across the
-// tile edges. Its signed slopes share RG of the existing 16 m foam texture.
+// A periodic directional gravity/capillary spectrum for uSeaFilm.rg legacy readers.
 vec2 surfaceSlopes(vec2 uv){
   vec2 slope=vec2(0.);
-  for(int i=0;i<40;i++){
+  for(int i=0;i<48;i++){
     float band=float(i);
     vec2 variation=seed(vec2(band+17.,band*.31+28.9));
-    float radius=exp2(mix(2.,6.4,fract(band*.618034+.329)));
-    float angle=6.2831853*fract(band*.754878+.173)+(variation.x-.5)*.32;
+    float radius=exp2(mix(1.5,6.2,fract(band*.618034+.329)));
+    float angle=6.2831853*fract(band*.754878+.173)+.45*sin(6.2831853*(fract(band*.754878+.173)-.5))+(variation.x-.5)*.28;
     vec2 wave=floor(radius*vec2(cos(angle),sin(angle))+.5);
-    vec2 direction=normalize(wave);
-    float amplitude=pow(radius*.25,-.18)*(.68+.64*variation.y);
+    float km=length(wave);
+    if(km<1.5){ wave=vec2(2.,1.); km=length(wave); }
+    vec2 direction=wave/km;
+    float spread=.40+.60*pow(abs(direction.x),1.25);
+    float amplitude=pow(km*.25,-.22)*(.66+.68*variation.y)*spread;
     float phase=6.2831853*(dot(wave,uv)+variation.x);
-    slope+=direction*amplitude*(cos(phase)+.14*cos(2.*phase));
+    float cs=cos(phase), sn=sin(phase);
+    slope+=direction*amplitude*(cs+.20*(cs*cs-sn*sn));
   }
-  return slope*.094;
+  return slope*.092;
 }
 vec2 foamCells(vec2 uv,float n){
   vec2 p=uv*n, i=floor(p),f=fract(p); float d1=5.,d2=5.;
@@ -21885,6 +21946,74 @@ void main(){
   vec2 slope=surfaceSlopes(uv);
   o=vec4(clamp(.5+slope,0.,1.),membranes,aeration);
 }`, 'sea surface film');
+// Bake a high-precision two-band seamless Fourier ocean slope spectrum once at startup.
+// RG holds 72 directional medium gravity-capillary modes (0.44m-8m) with Stokes crest advection;
+// BA holds 72 independent fine capillary micro-facet modes (0.075m-0.61m) advected onto crests.
+const waveDetailProgram = program(VS_FS, PREC + `
+in vec2 vUv; out vec4 o;
+vec2 seed(vec2 p){
+  vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+  h+=dot(h,h.yzx+33.33); return fract((h.xx+h.yz)*h.zy);
+}
+void main(){
+  vec2 uv=vUv;
+  vec2 disp=vec2(0.), sMed=vec2(0.), sCap=vec2(0.);
+  for(int i=0;i<24;i++){
+    float fi=float(i);
+    float u1=fract(fi*.61803398875+.071);
+    float u2=fract(fi*.75487766625+.193);
+    vec2 rnd=seed(vec2(fi+11.3,fi*.47+3.7));
+    float r=exp(mix(log(2.0),log(10.0),u1));
+    float ang=(u2-.5)*6.2831853+.56*sin((u2-.5)*6.2831853)+(rnd.x-.5)*.22;
+    vec2 kv=floor(r*vec2(cos(ang),sin(ang))+.5);
+    float km=length(kv);
+    if(km<1.8){ kv=vec2(2.,1.); km=length(kv); }
+    vec2 dir=kv/km;
+    float spread=.28+.72*pow(abs(dir.x),1.45);
+    float amp=pow(km/4.,-.26)*(.65+.70*rnd.y)*spread;
+    float ph=6.2831853*(dot(kv,uv)+rnd.x);
+    float cs=cos(ph), sn=sin(ph);
+    sMed+=dir*(amp*(cs+.28*(cs*cs-sn*sn)));
+    disp+=dir*((amp/km)*sn);
+  }
+  vec2 advMed=uv-disp*.020;
+  for(int i=0;i<48;i++){
+    float fi=float(i);
+    float u1=fract(fi*.61803398875+.317);
+    float u2=fract(fi*.75487766625+.611);
+    vec2 rnd=seed(vec2(fi+91.7,fi*.61+27.1));
+    float r=exp(mix(log(8.5),log(36.0),u1));
+    float ang=(u2-.5)*6.2831853+.54*sin((u2-.5)*6.2831853)+(rnd.x-.5)*.26;
+    vec2 kv=floor(r*vec2(cos(ang),sin(ang))+.5);
+    float km=length(kv);
+    if(km<4.){ kv=vec2(5.,3.); km=length(kv); }
+    vec2 dir=kv/km;
+    float spread=.32+.68*pow(abs(dir.x),1.35);
+    float amp=pow(km/8.,-.27)*(.62+.76*rnd.y)*spread;
+    float ph=6.2831853*(dot(kv,advMed)+rnd.x);
+    sMed+=dir*(amp*cos(ph));
+  }
+  vec2 advCap=uv-disp*.015;
+  for(int i=0;i<72;i++){
+    float fi=float(i);
+    float u1=fract(fi*.61803398875+.529);
+    float u2=fract(fi*.75487766625+.837);
+    vec2 rnd=seed(vec2(fi+317.3,fi*.73+89.5));
+    float r=exp(mix(log(26.0),log(210.0),u1));
+    float ang=(u2-.5)*6.2831853+.46*sin((u2-.5)*6.2831853)+(rnd.x-.5)*.30;
+    vec2 kv=floor(r*vec2(cos(ang),sin(ang))+.5);
+    float km=length(kv);
+    if(km<20.){ kv=vec2(23.,11.); km=length(kv); }
+    vec2 dir=kv/km;
+    float spread=.38+.62*pow(abs(dir.x),1.20);
+    float amp=pow(km/40.,-.22)*(.60+.80*rnd.y)*spread;
+    float ph=6.2831853*(dot(kv,advCap)+rnd.x);
+    sCap+=dir*(amp*cos(ph));
+  }
+  sMed*=.078;
+  sCap*=.068;
+  o=${HAS_FLOAT ? 'vec4(sMed,sCap)' : 'clamp(vec4(.5)+vec4(sMed,sCap)*.5,0.,1.)'};
+}`, 'ocean spectral detail');
 function bakeSeaFilm(material) {
   const size=1024, tex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -21893,7 +22022,7 @@ function bakeSeaFilm(material) {
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   const filter=gl.getExtension('EXT_texture_filter_anisotropic');
   if(filter) gl.texParameterf(gl.TEXTURE_2D,filter.TEXTURE_MAX_ANISOTROPY_EXT,
-                              Math.min(4,gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+                              Math.min(16,gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   const fbo=makeFBO(tex,'浪面纹理 RGBA8'); gl.bindTexture(gl.TEXTURE_2D,null);
   gl.viewport(0,0,size,size); gl.useProgram(material.p); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -21901,7 +22030,23 @@ function bakeSeaFilm(material) {
   gl.useProgram(null); gl.deleteProgram(material.p);
   return tex;
 }
-let seaFilm;
+function bakeWaveDetail(material) {
+  const size=1024, tex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.texStorage2D(gl.TEXTURE_2D,11,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,size,size);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  const filter=gl.getExtension('EXT_texture_filter_anisotropic');
+  if(filter) gl.texParameterf(gl.TEXTURE_2D,filter.TEXTURE_MAX_ANISOTROPY_EXT,
+                              Math.min(16,gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  const fbo=makeFBO(tex,HAS_FLOAT?'海浪频谱 RGBA16F':'海浪频谱 RGBA8'); gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.viewport(0,0,size,size); gl.useProgram(material.p); drawFS();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindTexture(gl.TEXTURE_2D,tex);
+  gl.generateMipmap(gl.TEXTURE_2D); gl.deleteFramebuffer(fbo);
+  gl.useProgram(null); gl.deleteProgram(material.p);
+  return tex;
+}
+let seaFilm, waveDetail;
 
 // Local, mipmapped material scans. All layers are embedded in the document
 // so opening a saved voyage does not require an asset server.
@@ -30806,6 +30951,7 @@ function render(omit) {
   if(P.u.uFarSeaArea) gl.uniform4fv(P.u.uFarSeaArea,distantSeaBounds);
   if(P.u.uSeaShape) gl.uniform4fv(P.u.uSeaShape,SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
   gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,seaFilm); gl.uniform1i(P.u.uSeaFilm,9);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D,waveDetail); gl.uniform1i(P.u.uWaveDetail,13);
   gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uBoatShadow, 5);
   gl.uniform1i(P.u.uSceneReflection,8); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
@@ -33808,6 +33954,7 @@ function finishStartupPrograms() {
   bindSleeperRelief(PR.sleeper);
   bindMantleSculpt(PR.sleeper);
   seaFilm=bakeSeaFilm(seaFilmProgram);
+  waveDetail=bakeWaveDetail(waveDetailProgram);
 }
 function startRenderer() {
   if (runtimeHalted || gl.isContextLost()) return;
