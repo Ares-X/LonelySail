@@ -13067,7 +13067,14 @@ function islHeightJ(I,x,z){
   if(!I.bedrock)return legacyIslandHeight(I,x,z);
   const r=Math.hypot(x,z), coast=I.R*islShapeJ(I,Math.atan2(z,x));
   const bed=(1-r/coast)*I.R*.18-.30;
-  if(bed<=-6)return bed; // The visible survey extends below keel depth.
+  if(bed < -6){
+    // A whole cell below the encoded floor needs no survey allocation.
+    // Bound the radial bed's gradient with the four coast harmonics.
+    const a=I.a, minRadius=1-a[0]-a[1]-a[2]-a[3];
+    const slope=.18*(1+(2*a[0]+3*a[1]+5*a[2]+7*a[3])/minRadius)/minRadius;
+    if(bed < -6-slope*.0251*I.R)return bed; // 192 cells over 3.36 radii: diagonal < .025 R.
+  }
+  if(Math.max(Math.abs(x),Math.abs(z))>1.68*I.R)return bed;
   const s=coastalSurvey(I),col=clamp((x/s.span+.5)*s.cells,0,s.cells),row=clamp((z/s.span+.5)*s.cells,0,s.cells);
   const i=Math.min(s.cells-1,Math.floor(col)),j=Math.min(s.cells-1,Math.floor(row));
   // The GPU draws two triangles per cell, alternating the diagonal. Walk
@@ -13081,7 +13088,11 @@ function islHeightJ(I,x,z){
     const b=reliefAtNode(s,i+1,j),c=reliefAtNode(s,i,j+1);
     word=u+v<=1 ? (1-u-v)*a+u*b+v*c : (u+v-1)*d+(1-v)*b+(1-u)*c;
   }
-  return s.floor+s.range*word/65535;
+  const height=s.floor+s.range*word/65535;
+  const floor=s.floor+s.range/65535; // Word 1 represents a submerged, clipped node.
+  // Keep every shoal a keel can reach on its drawn triangle. In the last
+  // metre of the survey, join the unclipped offshore bed continuously.
+  return height+Math.min(0,bed-floor)*(1-smooth(0,1,height-floor));
 }
 function surveyTile(s,lod){
   if(!s.heights){
@@ -14264,7 +14275,7 @@ function buildLighthouse() {
 // Centres are navigable water alongside each berth, also used for trading and pilotage.
 const HARBOURS = [
   {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
-  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'沿红白灯塔驶入港外泊位，靠近栈桥办理交接。'}
+  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
 ].map(port=>({...port, kind:'harbour', R:8, radius:40}));
 
 // Fixed landing stages use metres relative to their charted mooring. The
@@ -14997,7 +15008,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
     p.incidence=clamp(p.nx*p.ux+p.nz*p.uz,-1,1);
     p.crossFlow=clamp(p.cx*p.ux+p.cz*p.uz,-1,1);
   }
-  let side=0,drive=0,heel=0,yaw=0,billow=0,luff=0,alpha=0,jibBillow=0,jibLuff=0,jibArea=0,openArea=0;
+  let side=0,drive=0,vertical=0,heel=0,yaw=0,billow=0,luff=0,alpha=0,jibBillow=0,jibLuff=0,jibArea=0,openArea=0;
   for(const p of rig.panels) {
     const s=p.sail, cut=p.plan;
     // A windward sail takes momentum out of the air reaching a second sail.
@@ -15045,7 +15056,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
     // is integrated once per physical sail, including its exposed fraction.
     const areaShare=cut.area*p.open/rig.area, scale=areaShare*ship.drive*(.011/.6125);
     const fx=scale*(p.pressure*p.nx+qAir*tangent*p.cx), fz=scale*(p.pressure*p.nz+qAir*tangent*p.cz);
-    side+=cr*fx; drive+=cp*fz+sr*sp*fx;
+    side+=cr*fx; drive+=cp*fz+sr*sp*fx; vertical+=cp*sr*fx-sp*fz;
     heel+=fx*p.y/rig.height;
     yaw+=(p.z-rig.balanceZ-.018*ship.length)*fx-p.x*fz;
     openArea+=areaShare;
@@ -15057,7 +15068,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
   boat.billow=billow/Math.max(.001,openArea); boat.luff=luff/Math.max(.001,openArea);
   boat.jibBillow=jibBillow/Math.max(.001,jibArea); boat.jibLuff=jibLuff/Math.max(.001,jibArea);
   boat.alpha=alpha/Math.max(.001,openArea); boat.sailLoadRevision++;
-  return {side,drive,heel,yaw};
+  return {side,drive,vertical,heel,yaw};
 }
 // Longitudinal strips and vertical columns integrate the enclosed hull shell.
 // Twin canoes have separate columns, so the deck between them displaces no sea.
@@ -15134,7 +15145,7 @@ function hullHydrostatics(ship, sections) {
     heaveAdded:Math.max(0,hm-dryMassKg),pitchAdded,rollAdded,
     dragPerArea:2*ship.motion.damping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/waterplaneM2};
 }
-function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,lineDown){
+function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,verticalLoad){
   // Drift first so samples and contact events refer to the rendered end pose.
   boat.y+=boat.vy*dt; boat.pitch+=boat.pv*dt; boat.roll+=boat.rv*dt;
   const h=sections.hydro, ship=boat.ship;
@@ -15237,7 +15248,10 @@ function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch
   }
   if(boat.reentryAge>.4) boat.reentryAge=-1;
   boat.airTime=boat.waterborne?0:(sameHull?dryTime:0)+dt;
-  boat.vy+=(lift-mass*gravity-h.dryMassKg*lineDown)/(mass+h.heaveAdded*wet)*dt;
+  // With the keel clear there is no buoyant righting moment. The canvas
+  // still feels the wind, and the exposed hull has air drag during flight.
+  const airDrag=.5*1.225*h.waterplaneM2*(1-Math.min(1,wet))*boat.vy*Math.abs(boat.vy);
+  boat.vy+=(lift-mass*gravity+h.dryMassKg*verticalLoad-airDrag)/(mass+h.heaveAdded*wet)*dt;
   const trim=-.018*smooth(0,ship.hullSpeed,boat.u)*Math.min(1,wet);
   boat.pv+=(pitchMoment+h.pitchK*Math.sin(linePitch+trim))/(mass*h.pitchRg2+h.pitchAdded*wet)*dt;
   // Sail pressure acts at its own centre of effort. A wide twin hull has
@@ -15343,13 +15357,13 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
       }
     }
   }
-  if (!contact) return harbourContact(wx,wz,sinH,cosH,ship.length*.48,sections[1].edge);
+  if (!contact) return null;
   const {I, count} = contact, rx = contact.rx / count, rz = contact.rz / count;
   const lx = wx - I.x + rx, lz = wz - I.z + rz;
   const gx = islHeightJ(I, lx + .5, lz) - islHeightJ(I, lx - .5, lz);
   const gz = islHeightJ(I, lx, lz + .5) - islHeightJ(I, lx, lz - .5);
   const slope = Math.max(Math.hypot(gx, gz), .001);
-  return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope};
+  return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
 }
 const Boat = {
   ship: FLEET[0], yard: 0,
@@ -15493,8 +15507,13 @@ const Boat = {
     let vx = f[0] * this.u + sx[0] * this.v, vz = f[1] * this.u + sx[1] * this.v;
     let nx = this.x + vx * dt, nz = this.z + vz * dt;
     this.ground = Math.max(0, this.ground - dt);
-    const hit = !moored && keelContact(nx, nz, sinH, cosH, ship, sections, cargoKg/(seaDensity*sections.hydro.waterplaneM2));
-    if (hit) {
+    // A grounding correction can carry a hull into the adjacent quay. Test
+    // its fenders against that corrected position, even on the same step.
+    for(let surface=0;!moored && surface<2;surface++) {
+      const hit=surface===0 ?
+        keelContact(nx,nz,sinH,cosH,ship,sections,cargoKg/(seaDensity*sections.hydro.waterplaneM2)) :
+        harbourContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship.length*.48,sections[1].edge);
+      if(!hit)continue;
       const stepReach = (Math.hypot(vx, vz) + Math.abs(this.yawRate) * ship.length + .7) * dt;
       const closing = vx * hit.nx + vz * hit.nz + this.yawRate * hit.lever;
       if (closing > 0) {
@@ -15507,6 +15526,16 @@ const Boat = {
             Snd.directionPan(hit.nx, hit.nz));
           this.ground = 1.2;
         }
+      }
+      if(hit.burial>0) {
+        // The fraction of weight borne by the bed arrests tangential slip;
+        // with a level bottom the whole horizontal velocity is tangential.
+        const load=clamp(hit.burial/ship.depth,0,1);
+        const normalSpeed=vx*hit.nx+vz*hit.nz;
+        const tx=vx-normalSpeed*hit.nx, tz=vz-normalSpeed*hit.nz;
+        const drag=Math.min(1,.48*gravity*load*dt/Math.max(.001,Math.hypot(tx,tz)));
+        vx-=tx*drag; vz-=tz*drag;
+        this.yawRate*=Math.exp(-3*load*dt);
       }
       // A newly exchanged, larger hull can already straddle a shoal.
       // Recover steadily while allowing motion along or away from the bank.
@@ -15522,7 +15551,7 @@ const Boat = {
     const maxHeelLever=.17*ship.beam+.25*ship.hullOffset;
     const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*
       Math.tanh(rigForce.heel*rigLever/(gravity*maxHeelLever));
-    floatHull(this,sections,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,lineDown);
+    floatHull(this,sections,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown);
     const invStep=sameHull&&dt>0 ? 1/dt : 0;
     let alongSlope=0,crossSlope=0;
     for(const row of sections.hydro.rows){
@@ -18057,7 +18086,7 @@ let underway = !!voyage || QS.has('nostart');
 const manualPace = {
   fast: !voyage && !fromRlyeh,
   available() {
-    return underway && !PassagePilot.target && Fishing.phase==='off' &&
+    return underway && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
   },
   sync() {
@@ -30166,9 +30195,10 @@ WMap.build();
 let last = null, running = true;
 function advanceFrame(dt) {
   if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
-    // Sail the same physical trajectory in either mode, including wave encounters,
-    // harbour contacts and gate crossings. Only the time between draws changes.
-    const voyageDt=dt*(manualPace.fast && manualPace.available()?3:1);
+    // Fast cruising advances the sea and hull together. The player works
+    // the helm and halyards in real time; timed gate trials run at 1×.
+    // Following a long stall, cap fast-cruise catch-up at 15 physical steps.
+    const voyageDt=manualPace.fast && manualPace.available()?Math.min(dt,.25)*3:dt;
     const steps=Math.ceil(voyageDt/.05);
     for(let i=0;i<steps;i++) step(voyageDt/steps,i===steps-1?dt:0,dt/steps);
     return;

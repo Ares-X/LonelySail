@@ -40,6 +40,13 @@ async function passage(page, interval, rate) {
     tick(100); result.wakeTime=S.simT-beforeSleep;
     const beforeStall=S.simT;
     tick(1500); result.stallTime=S.simT-beforeStall;
+    if(ms===50){
+      const heading=Boat.heading;
+      dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a'}));
+      for(let i=0;i<8;i++)tick(ms);
+      result.turn={held:keyHelm.held,angle:Math.abs(angWrap(Boat.heading-heading))};
+      dispatchEvent(new KeyboardEvent('keyup',{code:'KeyA',key:'a'}));
+    }
     step=original;
     result.errors=[gl.getError(),document.getElementById('err').textContent];
     return result;
@@ -61,6 +68,7 @@ async function passage(page, interval, rate) {
       };
     });
     const fastDistances={};
+    let fastTurn;
     for(const rate of [3,1]){
       const distances=[];
       for(const ms of [30,50,100,150,250]){
@@ -70,8 +78,13 @@ async function passage(page, interval, rate) {
         assert.ok(Math.abs(r.helmTime-3)<1e-6 && Math.abs(r.audioTime-3)<1e-6,JSON.stringify(r));
         assert.ok(r.hiddenAdvance===0 && r.sleepAdvance===0 && Math.abs(r.resumeTime-.1*rate)<1e-6 &&
           Math.abs(r.wakeTime-.1*rate)<1e-6,JSON.stringify(r));
-        assert.ok(Math.abs(r.stallTime-.5*rate)<1e-6,JSON.stringify(r));
+        assert.ok(Math.abs(r.stallTime-(rate===3?.75:.5))<1e-6,JSON.stringify(r));
         assert.deepEqual(r.errors,[0,'']); distances.push(r.metres);
+        if(ms===50){
+          assert.ok(Math.abs(r.turn.held-.4)<1e-6 && r.turn.angle>0,JSON.stringify(r.turn));
+          if(rate===3) fastTurn=r.turn.angle;
+          else assert.ok(fastTurn>r.turn.angle,'equal real helm time turns through more sailing time at 3×');
+        }
         if (rate===3) fastDistances[ms]=r.metres;
         else assert.ok(fastDistances[ms]/r.metres>2.7,'distance sailed at threefold pace');
         console.log(rate+'×, '+ms+' ms/frame:',r.time.toFixed(3)+' sim s,',r.metres.toFixed(2)+' m');
@@ -89,6 +102,11 @@ async function passage(page, interval, rate) {
     await pace.click(); assert.equal(await elapsed(),600);
     await page.keyboard.down('s'); await elapsed(); await page.keyboard.up('s');
     assert.ok(Math.abs(await page.evaluate(()=>Boat.area)-.94)<1e-6,'halyard uses helm time');
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#trial-start').click();
+    assert.equal(await elapsed(),200,'all timed trials use real time');
+    assert.equal(await pace.isVisible(),false);
+    await page.locator('#trial-stop').click(); assert.equal(await elapsed(),600,'stop restores fast cruise');
     await page.locator('#fish-open').click(); assert.equal(await elapsed(),200);
     await page.keyboard.press('Escape'); assert.equal(await elapsed(),600);
     await page.locator('#port-open').click(); assert.equal(await elapsed(),0);
