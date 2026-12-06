@@ -26,7 +26,7 @@ canvas#c:active{cursor:grabbing}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .shortcut,#help kbd{font:11px var(--mono);color:#e6d7b8;border:1px solid var(--line);border-radius:3px;padding:1px 4px}
 #sail-orders{position:absolute;top:89px;left:30px;max-width:calc(100vw - 32px);display:grid;justify-items:start;gap:8px}
-#route{display:flex;align-items:center;gap:8px;background:var(--panel);border-left:2px solid var(--brass);border-radius:2px;padding:7px 10px;font:12px var(--sans)}
+#route{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:7px 10px;font:12px var(--sans)}
 #quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:13px var(--sans);color:var(--paper);background:var(--panel);padding:8px 14px;border-radius:3px;max-width:80vw;opacity:0;transition:opacity .4s;text-align:center}
 @media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden]),#fog-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
@@ -45,7 +45,7 @@ canvas#c:active{cursor:grabbing}
 #helm,#sheet-controls{display:none}
 #trial-panel [hidden]{display:none}
 #trial-start{min-height:34px;color:#f3dfb5}
-#trial-card{pointer-events:auto;max-width:min(310px,calc(100vw - 30px));box-sizing:border-box;background:rgba(15,38,42,.92);border-left:2px solid var(--brass);border-radius:2px;padding:8px 10px 9px;color:var(--paper);box-shadow:0 2px 12px #09232930}
+#trial-card{pointer-events:auto;max-width:min(310px,calc(100vw - 30px));box-sizing:border-box;background:rgba(15,38,42,.92);border:1px solid var(--line);border-radius:4px;padding:8px 10px 9px;color:var(--paper);box-shadow:0 2px 12px #09232930}
 .trial-heading{display:flex;align-items:center;gap:13px}.trial-heading strong{font:600 15px var(--serif);color:#ffe4af}.trial-heading time{margin-left:auto;font:12px var(--mono);color:#eed6a8}
 #trial-stop,#trim-mode{pointer-events:auto;color:inherit;background:transparent;border:0}
 #trial-stop{font:21px/1 var(--sans);min-width:30px;min-height:28px}
@@ -132,7 +132,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #route{max-width:calc(100vw - 32px);line-height:1.5}
 #quay-deliver{order:1;pointer-events:auto;min-height:44px;flex:none;padding:0 12px;background:#e8cd97;color:#1a3630;border:1px solid #f7e3ba;border-radius:3px;font:600 14px var(--sans)}
 #quay-deliver .shortcut{color:inherit;border-color:#887e62}
-#quay-reply{max-width:min(30em,calc(100vw - 32px));padding:8px 12px;background:var(--panel);border-left:2px solid var(--brass);font:14px/1.55 var(--serif)}
+#quay-reply{max-width:min(30em,calc(100vw - 32px));padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:3px;font:14px/1.55 var(--serif)}
 #quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
 #hud.fishing-active #quay-reply{display:none}
 #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}
@@ -308,7 +308,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #fish-fitting .fish-fit-row label,#fish-fitting .fish-water-note strong{color:#2f4950;font:600 14px var(--sans)}
 #fish-fitting .fish-fit-row select{min-height:40px;background:#fbfaf3;color:#233c46;border-color:#a2ada6}
 #fish-fitting .fish-fit-row p,#fish-fitting .fish-water-note span{color:#526168}
-#fish-fitting .fish-water-note{padding:10px 12px;margin:12px 0;border:0;border-left:2px solid #b28958;background:#e5e5d9}
+#fish-fitting .fish-water-note{padding:10px 12px;margin:12px 0;border:1px solid #c6beab;border-radius:3px;background:#e5e5d9}
 #fish-fitting #fish-kit-done{min-height:44px;color:#fff2d3;background:#284d59;border-color:#284d59}
 @media(pointer:coarse){.fish-tools button{min-height:42px;min-width:44px}}
 #fish-fitting,#fish-folio{padding:16px 22px 20px;font:13px/1.5 var(--sans)}
@@ -370,7 +370,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fish-detail-controls button:first-child{color:#f4eacc;background:#33554a}
 #fish-folio-now{margin:0;padding:5px 1px;border-top:1px solid #bba27655;color:#cfdbcf;font:11px/1.45 var(--sans)}
 #fish-index-back,#fish-book #fish-folio[hidden]{display:none}
-#fish-target-note{margin:0 0 8px;padding:4px 0 4px 8px;border-left:2px solid #bd9e63;color:#f2d59b;font:12px/1.55 var(--sans)}
+#fish-target-note{margin:0 0 8px;padding:5px 8px;border:1px solid #bd9e6355;border-radius:3px;color:#f2d59b;font:12px/1.55 var(--sans)}
 #fish-journal{white-space:nowrap}
 @media(max-width:680px){
   #fish-book:has(#fish-folio:not([hidden])){max-width:calc(100vw - 18px)}
@@ -450,10 +450,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 /* Printed shop lists, sail cloth samples and fitted hardware in the port ledger. */
 .market-group,.yard-section{min-width:0}
 #office-content .market-group h3{display:flex;align-items:center;gap:9px}
-#office-content .market-promise{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin:0 0 8px;border-left:2px solid #a1834a;background:#e9e1c8}
+#office-content .market-promise{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin:0 0 8px;border:1px solid #c9bc9a;border-radius:3px;background:#e9e1c8}
 .market-group h3 svg{flex:none;width:19px;height:19px}
 #office-content .market-menu .market-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
-#office-content .market-menu .market-row:first-child{border:1px solid #ba9c6d;border-left:4px solid #a16c3d;border-radius:3px;padding:12px;background:#fcf4dd}
+#office-content .market-menu .market-row:first-child{border:1px solid #ba9c6d;border-radius:3px;padding:12px;background:#fcf4dd}
 #office-content .market-menu .market-row+.market-row{margin-top:2px}
 #galley{width:min(490px,calc(100vw - 18px));max-height:calc(100dvh - 18px);padding:0;overflow:auto;color:#283d3d;background:#f5eddb;border:1px solid #657b78;border-radius:9px}
 #galley .panel-head{display:flex;align-items:center;justify-content:space-between;padding:12px 17px;background:#16333d;color:#fff1d8}#galley-place{font:12px var(--sans);color:#d4d9cc}#galley h2{margin:2px 0;font:600 23px var(--serif)}
@@ -640,7 +640,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(max-width:600px){#port-office.reading-letter .keeper-letter{padding:17px}#port-office.reading-letter .cargo-art{width:50px;height:50px}}
 #keeper-call{min-height:44px;border-color:#c7ae7e;background:#efe4c9;color:#2e453b;font:600 14px var(--serif)}
 #keeper-call[hidden]{display:none}
-.keeper-letter{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;column-gap:25px;padding:18px 20px 16px;margin:15px 0 13px;background:#fffaed;border:1px solid #c6b994;border-left:3px solid #89744b;border-radius:2px}
+.keeper-letter{display:grid;grid-template-columns:minmax(0,1fr) 120px;align-items:center;column-gap:25px;padding:18px 20px 16px;margin:15px 0 13px;background:#fffaed;border:1px solid #c6b994;border-radius:3px}
 #office-content .keeper-letter h3{margin:0 0 8px;font:650 24px/1.3 var(--serif);color:#2a4438}
 .keeper-letter blockquote{margin:0;color:#3e4539;font:16px/1.75 var(--serif)}
 .keeper-letter cite{display:block;margin-top:6px;text-align:right;color:#675540;font:14px/1.5 var(--serif)}
@@ -656,7 +656,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .keeper-letter blockquote{font-size:15px}.keeper-letter footer{margin-top:10px}
 }
 .freight-summary{color:#62705d;font:12px/1.5 var(--sans)}
-.trade-offer{display:grid;gap:8px;border:1px solid #baa981;border-left:3px solid #a17a39;border-radius:4px;padding:13px 14px;background:#fbf6e9}
+.trade-offer{display:grid;gap:8px;border:1px solid #baa981;border-radius:4px;padding:13px 14px;background:#fbf6e9}
 .trade-offer>strong{font:650 17px/1.35 var(--serif)}
 .trade-choices{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .trade-choices .office-icon{width:15px;height:15px;margin-right:4px}
@@ -716,7 +716,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #deck-tools .hud-button[hidden]{display:none}
 #sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
 #trial-panel:has(#trial-card[hidden]){display:none}
-#route,#trial-card,#quay-reply{background:var(--deck-surface);border-left-color:var(--deck-gold)}
+#route,#trial-card,#quay-reply{background:var(--deck-surface);border-color:var(--deck-outline)}
 #departure{position:absolute;left:max(clamp(24px,6vw,96px),env(safe-area-inset-left));bottom:max(clamp(32px,8.5dvh,105px),env(safe-area-inset-bottom));color:var(--deck-light);max-width:calc(100vw - 48px)}
 #departure-name{display:flex;align-items:baseline;gap:20px;text-shadow:0 2px 24px #102533b3}
 #departure-title{margin:0;font:500 clamp(62px,7.1vw,112px)/1.15 var(--serif);letter-spacing:.06em}
@@ -831,7 +831,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #sail-trim #sheet-controls{grid-template-columns:repeat(4,minmax(0,1fr))}
   #sail-trim:has(#trim-mode[aria-pressed=true]) #sheet-controls{grid-template-columns:1fr 1fr}
 }
-#fog-watch{box-sizing:border-box;pointer-events:auto;width:min(258px,calc(100vw - 32px));padding:9px 12px;color:#f7efdc;background:#122e34ee;border:1px solid #a38c6380;border-left:3px solid #d8b771;border-radius:4px;text-shadow:none;font:13px/1.38 var(--sans,system-ui)}
+#fog-watch{box-sizing:border-box;pointer-events:auto;width:min(258px,calc(100vw - 32px));padding:9px 12px;color:#f7efdc;background:#122e34ee;border:1px solid #a38c6380;border-radius:4px;text-shadow:none;font:13px/1.38 var(--sans,system-ui)}
 #fog-watch[hidden]{display:none}
 .fog-watch-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #fog-glance{display:inline-flex;align-items:center;gap:5px;min-height:34px;flex:none;padding:4px 7px;color:#eed9ae;background:#223d46;border:1px solid #6d8181;border-radius:4px;font:600 12px var(--sans)}
@@ -843,7 +843,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #fog-watch-actions button{font:inherit;min-height:37px;padding:3px 8px;color:#f5e8ca;background:#29454c;border:1px solid #a8aa9480;border-radius:4px}
 #fog-watch-actions button:first-child{color:#243b3c;background:#e8d4a7}
 .fog-office{display:grid;grid-template-columns:24px 1fr;align-items:center;gap:5px 8px;border-block-end:1px solid var(--ledger-rule,#a89975);padding:10px 0 12px;margin-bottom:8px}
-.offshore-post{margin:10px 0;padding:12px 15px;color:#253f48;background:#f2eede;border:1px solid #aaa586;border-left:4px solid #557d8b;border-radius:3px}
+.offshore-post{margin:10px 0;padding:12px 15px;color:#253f48;background:#f2eede;border:1px solid #aaa586;border-radius:3px}
 .offshore-post h3{display:flex;align-items:center;gap:9px;margin:0;color:#284d59;font:600 18px/1.35 var(--serif)}
 .offshore-post p,.offshore-post summary{margin:5px 0;font:14px/1.55 var(--sans)}
 .offshore-post .mail-receipt{color:#385a51;font-family:var(--serif)}
@@ -857,7 +857,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .fog-office>strong{font:700 18px/1.3 var(--serif,serif)}.fog-office>p,.fog-office>div{grid-column:2;margin:0}
 .fog-office>p{font-size:14px;line-height:1.55}.fog-office>div{margin-top:3px}.fog-office button{min-height:40px}
 @media(pointer:coarse){#fog-watch-actions button,.fog-office button{min-height:44px}}
-#mail-watch{pointer-events:auto;width:min(290px,calc(100vw - 32px));padding:8px 11px;color:#f3eee2;background:#122e39f2;border:1px solid #8c9c927d;border-left:3px solid #d7b475;border-radius:5px;font:13px/1.43 var(--sans);text-shadow:none}
+#mail-watch{pointer-events:auto;width:min(290px,calc(100vw - 32px));padding:8px 11px;color:#f3eee2;background:#122e39f2;border:1px solid #8c9c927d;border-radius:5px;font:13px/1.43 var(--sans);text-shadow:none}
 #mail-watch header{display:flex;gap:7px;align-items:center}#mail-watch header .icon{color:#dfbc84}#mail-heading{color:#f6e5bd;font:600 16px/1.3 var(--serif)}
 #mail-watch button,#mail-paper button{border:1px solid #95a59c8c;border-radius:4px;padding:5px 9px;background:#27454c;color:#f1ead8;font:550 13px var(--sans);min-height:36px}
 #mail-watch #mail-fold{margin-left:auto;min-height:30px;background:transparent;color:#c9d7d4;font-size:12px}
@@ -870,12 +870,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .mail-paper-body footer{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:13px;color:#694c35}#mail-paper #mail-erase{color:#435552;background:transparent;border-color:#9d987f}
 @media(pointer:coarse){#mail-watch button,#mail-watch #mail-fold,#mail-paper button{min-height:44px}}
 @media(max-width:760px),(max-height:440px){#sail-orders:has(#mail-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
-#relay-watch{pointer-events:auto;box-sizing:border-box;width:min(253px,calc(100vw - 32px));padding:8px 12px;background:#173237ef;color:#f2ead5;border:1px solid #7a9190;border-left:3px solid #d3a778;border-radius:4px;text-shadow:none;font:13px/1.42 var(--sans)}
+#relay-watch{pointer-events:auto;box-sizing:border-box;width:min(253px,calc(100vw - 32px));padding:8px 12px;background:#173237ef;color:#f2ead5;border:1px solid #7a9190;border-radius:4px;text-shadow:none;font:13px/1.42 var(--sans)}
 #relay-watch strong{color:#f0d2a2}#relay-watch p{margin:3px 0}#relay-watch button{font:inherit;min-height:38px;padding:4px 10px;border:1px solid #b8b09a;border-radius:4px;color:#203737;background:#e5d6b2}#relay-watch button:disabled{opacity:.64}
 #relay-watch[hidden],#relay-watch [hidden]{display:none}
 @media(pointer:coarse){#relay-watch button{min-height:44px}}
 @media(max-width:760px),(max-height:440px){#sail-orders:has(#relay-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
-#shore-watch{pointer-events:auto;box-sizing:border-box;width:min(255px,calc(100vw - 32px));padding:9px 12px;color:#f4ead3;background:#173132f2;border:1px solid #779692;border-left:3px solid #8fc4ae;border-radius:4px;text-shadow:none;font:13px/1.45 system-ui}
+#shore-watch{pointer-events:auto;box-sizing:border-box;width:min(255px,calc(100vw - 32px));padding:9px 12px;color:#f4ead3;background:#173132f2;border:1px solid #779692;border-radius:4px;text-shadow:none;font:13px/1.45 system-ui}
 #shore-watch strong{color:#a8deca}#shore-watch p{margin:3px 0}#shore-hooks:not([hidden]){display:flex;gap:6px;margin-top:6px}
 #shore-hooks button,.shore-office button{min-height:38px;padding:4px 10px;border:1px solid #879c8a;border-radius:4px;color:#f7f0df;background:#36534f;font:inherit;cursor:pointer}
 .shore-office{display:grid;grid-template-columns:22px 1fr;align-items:center;gap:6px 10px;margin:12px 0;padding:12px 14px;border:1px solid #88a89475;border-radius:5px;background:#355e4b18}
@@ -986,7 +986,7 @@ SOFTWARE. -->
 <div id="hud">
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><strong id="deck-location">起航港</strong><span id="deck-vessel"></span></div></header>
   <nav id="actions" aria-label="航行工具">
-    <button type="button" id="temple-look" class="hud-button" hidden title="潜望海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜望海底</span><span class="shortcut" aria-hidden="true">V</span></button>
+    <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
@@ -1022,7 +1022,7 @@ SOFTWARE. -->
     <section id="relay-watch" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button><button type="button" id="relay-glance" hidden aria-pressed="false">望邮船</button></section>
     <section id="shore-watch" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
     <div id="toast" role="status"></div></div>
-  <section id="nature-camera" aria-label="海上取景" hidden>
+  <section id="nature-camera" aria-label="相机取景" hidden>
     <div class="nature-finder-top">
       <div class="nature-fix"><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><span id="nature-water"></span><time id="nature-clock"></time></div>
       <button type="button" id="nature-stow" title="收起相机（Esc）"><svg class="icon" aria-hidden="true"><use href="#pi-back"/></svg>收起相机</button>
@@ -1040,7 +1040,7 @@ SOFTWARE. -->
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
-  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-label="三倍手操航行" aria-pressed="true" title="切换手操航行节奏，航速表显示实际船速">快航 3×</button></div><div id="trim-read"></div>
+  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-label="三倍快航" aria-pressed="true" title="在原速与三倍快航间切换，表上仍显示实际船速">快航 3×</button></div><div id="trim-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
       <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
       <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div>
@@ -1098,7 +1098,7 @@ SOFTWARE. -->
     <div class="fish-fit-row"><label for="fish-bait">钓饵</label><div><select id="fish-bait" aria-describedby="fish-bait-note"></select><p id="fish-bait-note"></p></div></div>
     <div class="fish-fit-row" id="fish-float-fitting"><label for="fish-float-depth">钓棚</label><div><select id="fish-float-depth" aria-describedby="fish-float-note"><option value="0.5">0.5 米</option><option value="1.5" selected>1.5 米</option><option value="3">3 米</option><option value="6">6 米</option></select><p id="fish-float-note">浮漂到钩饵的距离。饵会逐渐下沉，在浅水处贴近海床。</p></div></div>
     <div class="fish-fit-row" id="fish-bottom-fitting" hidden><label for="fish-sinker">铅坠</label><div><select id="fish-sinker" aria-describedby="fish-sinker-note"><option value="15">轻铅 · 15 克</option><option value="45" selected>中铅 · 45 克</option><option value="90">重铅 · 90 克</option></select><p id="fish-sinker-note">轻铅适合缓水。急流里加重能定住钩饵，入水声也更大。落底后看竿梢的红白目。</p></div></div>
-    <div class="fish-fit-row" id="fish-sound-log" hidden><label for="fish-sound-marks">复投测点</label><div><select id="fish-sound-marks"></select></div></div>
+    <div class="fish-fit-row" id="fish-sound-log" hidden><label for="fish-sound-marks">测过的点</label><div><select id="fish-sound-marks"></select></div></div>
     <div class="fish-water-note"><strong id="fish-water-title"></strong><span id="fish-water-note"></span></div>
     <button type="button" class="hud-button" id="fish-kit-done"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>拿起钓竿</button>
   </div>
@@ -1159,19 +1159,19 @@ SOFTWARE. -->
     <span class="office-purse"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg><strong id="office-balance"></strong></span>
     <button type="button" class="panel-close" aria-label="回到船上"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-back"/></svg><span>回到船上</span></button>
   </header>
-  <nav id="office-tabs" aria-label="选择港口事务">
-    <div class="office-stations" role="group" aria-label="码头生计"><h3>码头生计</h3>
+  <nav id="office-tabs" aria-label="港务页签">
+    <div class="office-stations" role="group" aria-label="码头"><h3>码头</h3>
       <button type="button" data-office="freight" aria-label="货运栈桥" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-crate"/></svg><span class="station-name">货运</span><span class="station-full">货运栈桥</span></button>
       <button type="button" data-office="mail" aria-label="海上邮栈" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-post"/></svg><span class="station-name">邮栈</span><span class="station-full">海上邮栈</span></button>
       <button type="button" data-office="market" aria-label="码头饭馆" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-soup"/></svg><span class="station-name">饭馆</span><span class="station-full">码头饭馆</span></button>
       <button type="button" data-office="fishhold" aria-label="鱼市收购" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-fish"/></svg><span class="station-name">鱼市</span><span class="station-full">鱼市收购</span></button>
     </div>
-    <div class="office-stations" role="group" aria-label="出海整备"><h3>出海整备</h3>
+    <div class="office-stations" role="group" aria-label="整备"><h3>整备</h3>
       <button type="button" data-office="tackle" aria-label="钓具与饵料" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-rod"/></svg><span class="station-name">钓具</span><span class="station-full">钓具与饵料</span></button>
       <button type="button" data-office="shipyard" aria-label="船匠工坊" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-helm"/></svg><span class="station-name">船匠</span><span class="station-full">船匠工坊</span></button>
       <button type="button" data-office="finance" aria-label="港口钱庄" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg><span class="station-name">钱庄</span><span class="station-full">港口钱庄</span></button>
     </div>
-    <div class="office-stations" role="group" aria-label="随船收藏"><h3>随船收藏</h3>
+    <div class="office-stations" role="group" aria-label="随船"><h3>随船</h3>
       <button type="button" data-office="journal" aria-label="博物手记" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-book"/></svg><span class="station-name">手记</span><span class="station-full">博物手记</span></button>
     </div>
   </nav>
@@ -1184,24 +1184,24 @@ SOFTWARE. -->
   <section class="treasury-sheet" aria-label="钱庄账户">
     <header><h3>船主账面</h3><small>单位 · 银币</small></header>
     <dl class="treasury-cash">
-      <div><dt>可用银币</dt><dd data-figure="cash"></dd></div>
-      <div><dt>待还本息</dt><dd data-figure="debt"></dd></div>
-      <div><dt>净现金</dt><dd data-figure="net"></dd></div>
+      <div><dt>手头银币</dt><dd data-figure="cash"></dd></div>
+      <div><dt>未还欠款</dt><dd data-figure="debt"></dd></div>
+      <div><dt>实余银币</dt><dd data-figure="net"></dd></div>
     </dl>
-    <small>净现金为钱包扣除欠款后的余额，合伙份额另列。</small>
+    <small>钱包扣去欠款后剩的钱，合伙的本钱另算。</small>
   </section>
   <section class="treasury-loan" aria-labelledby="treasury-loan-title">
-    <header><h3 id="treasury-loan-title">出海周转借据</h3><strong class="treasury-rank"></strong></header>
+    <header><h3 id="treasury-loan-title">港口船贷</h3><strong class="treasury-rank"></strong></header>
     <p class="treasury-standing"></p>
     <p class="treasury-next" hidden></p>
     <p class="treasury-original" hidden></p>
     <p class="treasury-terms"></p>
     <div class="treasury-options"></div>
-    <p class="treasury-offshore" hidden>海上可查账，靠港后可借还。</p>
+    <p class="treasury-offshore" hidden>海上能看账，回港才能借还。</p>
   </section>
   <details class="treasury-share">
     <summary data-office-key="share-summary"><strong>航运合伙</strong><span></span></summary>
-    <p class="treasury-share-intro">出资后，每次交货或给饭馆交鱼记一期。到期领回本金，并按这几期的总回款分红，零头舍去。提前退伙会折损本金、放弃分红。</p>
+    <p class="treasury-share-intro">出钱入伙后，每次交货或给饭馆送鱼算一期。满期领回本钱，并按这几期的回款分红，零头抹去。半途退伙会扣掉部分本钱，也不再分红。</p>
     <div class="treasury-offers"></div>
   </details>
   <section class="treasury-log" aria-labelledby="treasury-log-title">
@@ -1211,7 +1211,7 @@ SOFTWARE. -->
       <thead><tr><th scope="col">期次</th><th scope="col">摘要</th><th scope="col">收支</th><th scope="col">余额</th></tr></thead>
       <tbody></tbody>
     </table>
-    <p class="treasury-empty" hidden>首次交易或借还后，收支会逐笔记在这里。</p>
+    <p class="treasury-empty" hidden>买卖、借还之后，账目会记在这里。</p>
   </section>
 </template>
 <dialog id="fleet" aria-labelledby="fleet-title">
@@ -1229,7 +1229,7 @@ SOFTWARE. -->
   <div class="chart-imprint">
   <header class="panel-head">
     <div class="chart-title-block"><svg class="chart-seal" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor"><circle cx="24" cy="24" r="22" stroke-width="1.2"/><circle cx="24" cy="24" r="19.5" stroke-dasharray="1 2"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="24" cy="13" r="2.5"/><path d="M24 16v20m-6-15h12M12 26q2 8 12 10 10-2 12-10m-24 0 .2 6m0-6 5 2m19-2-.2 6m0-6-5 2"/></g></svg>
-      <div><div class="engraved" id="chart-edition" lang="en">World Chart</div><h2 id="chart-title">世界航海图</h2></div>
+      <div><h2 id="chart-title">世界航海图</h2></div>
     </div>
     <div class="chart-scales"><div class="chart-catalog" role="group" aria-label="海图比例"><button id="chart-world" aria-pressed="true">世界</button><button id="chart-local" aria-pressed="false">近海</button></div></div>
     <dl class="chart-readings"><div><dt>真风来向</dt><dd id="wind-reading">—</dd></div><div><dt>船首航向</dt><dd id="heading-reading">—</dd></div></dl>
@@ -1241,45 +1241,49 @@ SOFTWARE. -->
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
-        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记与其他操作</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
+        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
       </section>
     </aside>
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
   </div>
 </div>
 </dialog>
-<dialog id="help" aria-labelledby="help-title"><header class="panel-head"><div><div class="engraved" lang="en">FIELD MANUAL</div><h2 id="help-title">航海手册</h2></div><button class="panel-close" aria-label="关闭手册">×</button></header>
+<dialog id="help" aria-labelledby="help-title"><header class="panel-head"><div><h2 id="help-title">航海手册</h2></div><button class="panel-close" aria-label="关闭手册">×</button></header>
 <div id="help-body">
-  <section class="manual-station" aria-label="航行预设">
+  <section class="manual-station" aria-label="场景直达">
   <div class="manual-course"><label>场景航线 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a></div>
   <label>航行视角 <select id="sailing-view"><option value="0">追随镜头</option><option value="1">远景镜头</option><option value="2">甲板视角</option></select></label>
   <label>天气预览 <select id="weather-mode" title="选择后返回航行"><option value="-1">自然天气</option></select></label>
   </section>
 <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</summary>
-  <p>普通启航默认三倍快航。点航速旁的「快航 3×」可切回原速，适合靠岸和精细操船。</p>
-  <p><kbd>A</kbd> <kbd>D</kbd> 轻点微调、按住加大舵角。触屏可在左下角拖动舵柄，松手回中。<kbd>Q</kbd> 收紧帆索　<kbd>E</kbd> 放松帆索　<kbd>W</kbd> <kbd>S</kbd> 升帆 / 降帆</p>
-  <p><kbd>R</kbd> 自动调帆　<kbd>C</kbd> 切换视角。拖拽环视，滚轮调整远近。在沉没神殿附近，按 <kbd>V</kbd> 或点「潜望海底」可下潜观景。左右拖动环视，滚轮或上下拖动调整远近，再按一次返回。</p>
-  <p>风强处的海面会出现成片的细密风纹。船身平稳时可驶进风纹借风加速。阵风压得船身侧倾时，按住 <kbd>X</kbd> 或「按住卸风」。白鹭、丹霞和渡星会临时放松主帆索，夜鸦和黑珍珠号的船员会逐渐提起下层横帆的帆脚。船身稳住就松手，让帆重新吃风。一直卸风会损失帆力。</p>
-  <p><kbd>B</kbd> 打开船坞，选择船只即可换船继续航行。</p>
+  <p>出港默认开启三倍快航，点航速旁的「快航 3×」可切回原速，靠岸或过浅滩时更好拿捏。</p>
+  <p><kbd>A</kbd> <kbd>D</kbd> 轻点修向、按住压舵（触屏拖动左下舵柄）。<kbd>W</kbd> <kbd>S</kbd> 升降帆，<kbd>R</kbd> 切换自动/手动调帆，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。</p>
+  <p><kbd>C</kbd> 切换镜头，<kbd>B</kbd> 打开船坞换船。在沉没神殿上方按 <kbd>V</kbd> 或点「潜入海底」可下潜，再按一次回水面。</p>
+  <p>水面成片密纹是阵风区。船稳时可以冲进去借风；被压得侧倾过大时按住 <kbd>X</kbd> 临时卸风，稳住了再松手。</p>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary><p>按 <kbd>K</kbd> 打开港务，在起航港和鸬鹚灯岬泊位接送货物、买卖鱼获、向饭馆交鱼或到船匠处改装。海上可查看运单，取出博物手记的相机观察海兽。交完灯塔透镜，入夜可回望栈桥引航灯。</p>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
+  <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 取出相机拍鲸和海鸟。替阿岚捎去灯塔透镜后，夜里栈桥会亮起两盏绿灯。</p>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>船边垂钓</summary><p><kbd>F</kbd> 在船舷备竿。「钓具」里可以换钓竿、饵和钓法。用左右方向键或拖动水面瞄准鱼群，上下方向键或「抛距」滑杆决定落点远近。轻点空格按预设抛距出手。按住看竿身后摆，松开送竿；蓄力越足，落点越远。浮钓可在钓具里调钓棚，让钩饵沉到目标水层。看漂尖试探，等浮漂被拖下水再扬竿。路亚按住收饵，左右键调慢、中、快三档轮速，松开让拟饵停顿。按 <kbd>J</kbd>、点「抽竿」或在水面向上短划，可用竿尖带动拟饵。等竿尖持续吃重，用同样的上划、<kbd>J</kbd> 或「扬竿」刺鱼。正按住收饵时也可松手扬竿，停饵时可按下扬竿。浅层可看见鱼影转向拟饵。鱼嘴碰饵会轻敲竿尖，持续吃重再扬竿。错过一口还能继续收这一竿。</p>
-  <p>中鱼后可按住收线。鱼回头时按 <kbd>↑</kbd> 抬竿牵鱼，再按 <kbd>↓</kbd> 落竿，同时按住收线把松出来的线收回来。在水面上下拖动能微调竿角，横拖能向两侧带竿。石斑贴向礁坡时，按住 <kbd>A</kbd> 或 <kbd>D</kbd> 把竿带向另一侧。触屏点「左带」或「右带」，再点同侧回正。鱼冲刺、竿梢压低时松手，让鱼带线游走。张力太高会断线，松得太久会脱钩。看见小鱼聚成密团，可以用铜轮船竿挂活竹荚鱼，抛到鱼群外缘守候。</p>
-  <p>大鱼会拖船转向。按 <kbd>←</kbd> 调松线轮泄力，按 <kbd>→</kbd> 调紧，也可直接拖动「线轮泄力」。侧向猛冲时，线杯转动、泄力棘轮连响。先让线，等冲势减弱、线肚松下来再收。金枪鱼靠近船边会转圈，跟着线的方向带竿。按 <kbd>C</kbd> 在船尾和船舷间切换。鱼临舷侧翻、绷起尾柄时先留线，让它跑完最后一冲。等鱼头浮起、侧腹稳在水面，再按 <kbd>N</kbd> 或点「抄网」迎头入网。捞空可收网再试。太大的鱼在水中按「稳鱼」，量毕放流。鱼类图鉴里可按海域找鱼、追钓一条目标鱼。首次钓获会解锁彩色图谱并记下咬钩条件。选好抛距后，「此刻可钓」会按拟投落点筛出吃这种饵的鱼。常见鱼在偏好的时段和天气更活跃，少见鱼只在指定时段开口，稀有鱼还得等对天气。再按 <kbd>F</kbd> 收竿返航。</p>
-  <p>从「起航场景」选「灯岬 · 礁坡船钓」，停在灯塔外试探礁坡。备竿时按 <kbd>P</kbd> 或点「探底」放测铅，无需挂饵。等铅触底，可读出水深和底质。测过的近处落点能在钓具里选回。选「沉底钓」，挂南极虾或蛤肉，观察竿尖的红白标节。15 克轻铅顺流寻找鱼口，45 克适合一般海况，流急可试 90 克守底。竿尖轻点或回弹时再等一下，持续下压时扬竿。若余线已尽仍未触底，收回钓组，把船驶向浅坡。</p>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>船边垂钓</summary>
+  <p>按 <kbd>F</kbd> 收帆备竿，点「钓具」换竿、换饵或改钓法。<kbd>←</kbd> <kbd>→</kbd> 瞄准，<kbd>↑</kbd> <kbd>↓</kbd> 调抛距，轻点空格按预设抛投，按住蓄力松手出手。</p>
+  <p><b>浮漂</b>：设好钓棚深浅，等漂尖被持续拖入水中再扬竿，刚点一下就提多半会空钩。</p>
+  <p><b>路亚</b>：按住收线，<kbd>←</kbd> <kbd>→</kbd> 调三档轮速，松手停顿，按 <kbd>J</kbd> 或上划抽竿。鱼碰到饵只会轻敲，等竿尖持续吃重再扬竿。</p>
+  <p><b>沉底</b>：未挂饵时按 <kbd>P</kbd> 探底读水深与底质，再选轻、中、重铅守底。红白竿尖回弹或持续下弯时扬竿。</p>
+  <p><b>遛鱼与起鱼</b>：鱼冲时松手放线，用 <kbd>←</kbd> <kbd>→</kbd> 调泄力；鱼回头时 <kbd>↑</kbd> 抬竿、<kbd>↓</kbd> 落竿收余线；往礁里钻就按 <kbd>A</kbd> / <kbd>D</kbd> 把竿带向开水。等鱼在舷边侧翻稳住，按 <kbd>N</kbd> 抄网或稳鱼量尺。</p>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-post"/></svg>外海邮班</summary><p>到港务的「邮栈」听报。搜索区标的是最后听见铃声的水面。横着驶开一段再鸣号，听两次回铃，在纸上圈出两道听向相交的地方。蓝篷在舷边时收帆，慢下来再接人。</p>
-  <p>带艇返港，长索应付涌浪，进港前可以收短。看索上的米数，绳绷紧时等浪过去再收。点「望邮艇」能回看缆尾，再点一次回到原视角。复航后在两个折返点间找红角邮帆，同向靠上、调到相近船速，就能互递邮袋。</p></details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</summary><p>打开右上角「航具」里的「绕标试航」，手动驶过三道红白旗门。罗盘金色菱形指向当前旗门。小图上的青线是你实际走过的航迹，过线后可回看转弯留下的弧线。向标速度为正表示正在接近，负值表示正在远离。抢上风标时可斜迎风走，必要时换舷。点开「帆装」可升降帆、切换调帆方式，手动时可长按收索、松索。随时按住「卸风」就能暂时减少帆力。</p>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-post"/></svg>外海邮班</summary>
+  <p>去港务的「邮栈」接信。到最后听见铃声的海面后，鸣号听一回铃，横着开出一段再鸣第二次，在听音纸上圈出两条声线交会处。靠近蓝篷邮艇时收帆慢靠，先接人再决定要不要系索拖艇回港。</p>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</summary><p><kbd>G</kbd> 打开海图。海图上北朝上。切到近海可辨认岛屿，拖动看图，青色风针指向来风。点选海域或沿岸地标，朱色虚线会画出航线。目标在上风处时，比较左、右舷受风的走法，点选想先走的一舷；折线上的空圈是预计换舷处。收图后，罗盘青针指向来风。用舵把金色菱形转到顶部刻线，留意风变和沿途浅滩。换舷时若船开始倒退，舵效会反转，按航标提示反舵，直到恢复前进。选好航标后可开启「循标远航」，由船舵依照领航线行驶。可按原速、8 倍或 24 倍推进航行时间。风急时会收帆，靠近浅滩先降速，必要时交回船舵。按 A / D、触碰手舵或点「接管」即可回到原速手动航行。</p>
-  <p>右下方的蓝箭头是真风，白箭头是视风，红色扇区是逆风禁区。帆形良好时显示绿色。黄色表示帆在抖，需要收紧帆索，红色表示收得过紧。</p>
-  <p>双体帆船擅长横风航行，海盗船的横帆适合顺风。逆风时可以交替换舷，走“之”字形。风暴里横倾过大时要降帆。</p>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</summary>
+  <p>从右上角「航具 → 绕标试航」在当前水域起航，依次穿过三道红白旗门。罗盘金标指向当前旗门，小图青线记下本次航迹，过线后可看三段用时。</p>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-clock"/></svg>天气与船钟</summary><p>船钟和天气表随航行更新。<kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调整时间流速　<kbd>M</kbd> 音乐　<kbd>U</kbd> 隐藏界面。</p>
-  <button type="button" class="hud-button" id="sea-surge">体验一次海啸长浪</button>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</summary>
+  <p>按 <kbd>G</kbd> 打开海图（上北下南）。切到「近海」可认岛名，点选海域或地标后可用朱线领航；目标在上风时先选左或右舷受风，到空圈处换舷。开启「循标远航」可按 1、8、24 倍速推船，随时按 <kbd>A</kbd> / <kbd>D</kbd> 接回船舵。</p>
+  <p>右下角蓝针是真风、白针是视风、红区是逆风死角；帆呈绿色表示吃风饱满，发黄说明帆在抖要收索，发红则是收太紧。横风走渡星最快，顺风适合夜鸦和黑珍珠号，逆风可走“之”字换舷。</p>
+  </details>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-clock"/></svg>天气与船钟</summary><p><kbd>T</kbd> 暂停时钟　<kbd>[</kbd> <kbd>]</kbd> 调时间快慢　<kbd>M</kbd> 开关音乐　<kbd>U</kbd> 隐藏界面。</p>
+  <button type="button" class="hud-button" id="sea-surge">试一次海啸长浪</button>
   <details><summary>天气与时段快捷键</summary><p>1 晴朗 · Y 阴天 · 3 暴雨 · 2 无风 · 4 浓雾 · 0 恢复自然天气<br>5 黄昏 · 6 深夜 · 7 清晨 · 8 鲸鱼 · 9 海鸟</p></details>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><label>画质 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1"></label>
@@ -11560,7 +11564,7 @@ const Shipyard = {
         draft.shipyard[shipId]={...fit, condition:Math.max(0,fit.condition-loss)};
       });
       UI.toast('触礁 · '+FLEET.find(ship=>ship.id===shipId).name+'船况 '+this.fit(shipId).condition+'%');
-    } catch(error) { UI.toast('触礁记录未保存 · '+error.message); }
+    } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
   render(root) {
     const ship=Boat.ship, fit=this.fit(ship.id), balance=Ledger.state.coins, port=PortOffice.atPort();
@@ -11583,23 +11587,23 @@ const Shipyard = {
       title.textContent=name; title.className='yard-item-title'; title.id='yard-item-'+id; note.textContent=detail;
       button.type='button'; button.dataset.shipyard=id; button.setAttribute('aria-describedby',title.id);
       button.textContent=buttonText; button.disabled=!port || !available || balance<price;
-      if (available && !port) button.title='请先驶入港口';
-      else if (balance<price) button.title='银币不足';
+      if (available && !port) button.title='靠港后才能办';
+      else if (balance<price) button.title='银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
-        if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('请在当前船只停靠的港口办理。');
+        if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }),ship.name+' · '+(id==='repair'?'船况恢复到 100%':name+'已装好')+(price?'，支付 '+price+' 银币。':'。'));
+      }),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;
     };
     const repairs=group(null,'repairs');
     const repair=this.repairPrice(fit.condition);
-    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '触礁会损伤船板，完好度低于 70% 后推进力逐渐减弱。',
+    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '触礁会磕坏船板，低于七成后航速会掉下来。',
       repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
-        if (current.condition!==fit.condition || !repair) throw Error('船况已有变化，请查看新的报价。');
+        if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
         return {...current,condition:100};
       });
     const meter=document.createElement('meter');
@@ -11611,7 +11615,7 @@ const Shipyard = {
       const level=fit[id], max=part.prices.length, price=part.prices[level];
       const title=row(upgrades,id,officeIcon(partIcons[id]),part.name,part.detail,level<max?'升级 · '+price+' 银币':'已满级',
         price || 0,level<max,current=>{
-          if (level>=max || current[id]!==level) throw Error('该项升级已变更，请查看当前等级。');
+          if (level>=max || current[id]!==level) throw Error('这项改装刚动过，刷新后再试。');
           return {...current,[id]:level+1};
         });
       const rank=document.createElement('span'); rank.className='yard-rank';
@@ -11632,7 +11636,7 @@ const Shipyard = {
       swatch.style.backgroundColor='color(srgb-linear '+(dye.cloth || mainSail.color).join(' ')+')';
       row(dyes,id,swatch,dye.name,'',
         equipped?'使用中':owned?'换上':'染帆 · '+dye.price+' 银币',owned?0:dye.price,!equipped,current=>{
-          if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆柜已变更，请查看当前装扮。');
+          if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆色刚换过，刷新后再看。');
           return {...current, dye:id, wardrobe:owned?current.wardrobe:[...current.wardrobe,id]};
         });
     }
@@ -13247,11 +13251,11 @@ const SeaRegions = {
       {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
     chartedSea('rose-swell','晚霞海',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
       {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),
-    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'上涌的深水滋养浮游生物。晴夜有星河倒影，鳐群翻身和船尾扰动会唤起蓝光。',
+    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'深水冷流翻上来，晴夜可见银河倒影，鳐群翻身和船尾扰动会带起蓝光。',
       {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
     chartedSea('flying-fish','飞鱼海',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
       {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
-    chartedSea('lantern-gyre','灯水母海',15200,-7300,1600,4700,.78,-.55,1.83,'深海暖涡把浮游生物聚在一起。入夜可近看透明水母，有时鲸会在磷光间跃出。',
+    chartedSea('lantern-gyre','灯水母海',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
       {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
     chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'外洋长涌挤入岬角之间，西风送来间歇雨墙。驶出风口，长浪还会相伴一程。',
       {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7}),
@@ -13369,7 +13373,7 @@ function buildWorldLand() {
         [.115,.076,.040,.023]]);
     }
     group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
-      '连续的极地陆架升出水面，冰岬间有避风湾，陆架本身无法穿越。','ice',rows);
+      '厚实的极地冰架横在海尽头，冰岬间能避风，没法再往里开。','ice',rows);
   }
   return parts;
 }
@@ -20216,7 +20220,7 @@ const TempleView = {
     this.active = !this.active;
     if (this.active) { SailTrial.stop(); this.yaw = .16; this.distance = 29; }
     Cam.first = true;
-    const toggle=byId('temple-look'), label=this.active ? '返回海面' : '潜望海底';
+    const toggle=byId('temple-look'), label=this.active ? '返回海面' : '潜入海底';
     toggle.querySelector('.tool-label').textContent=label;
     toggle.querySelector('use').setAttribute('href',this.active?'#pi-back':'#pi-eye');
     toggle.title=label+'（V）';
@@ -20335,7 +20339,6 @@ const Chart = {
   setScale(world,focus=null) {
     this.world=world; this.focus=focus; this.zoom=0; this.pan=null;
     byId('chart-title').textContent=world ? '世界航海图' : '近海航行图';
-    byId('chart-edition').textContent=world ? 'World Chart' : 'Coastal Chart';
     byId('chart-world').setAttribute('aria-pressed',String(world));
     byId('chart-local').setAttribute('aria-pressed',String(!world));
     this.draw();
@@ -20491,10 +20494,10 @@ const Chart = {
     if (p.nav) {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
-        route = p.nav.core ? '已到观景水域' : '已抵近 · ' + distanceText(p.nav.range);
-        note = I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'的核心水域。'+I.description : I.kind==='harbour' ? '已到泊位，打开港务可交接货物与补给。' : I === templeSite ? '已到神殿上方，可潜望海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        route = p.nav.core ? '已到近处' : '已抵近 · ' + distanceText(p.nav.range);
+        note = I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {
-        route='航道受阻'; note='当前船位没有可安全通过的航路。先驶向开阔水面，或另选航标。';
+        route='航道受阻'; note='眼下没法直穿过去，先开向开阔水面，或换个航标。';
       } else if (p.mode === 'tack') {
         const tack = p.tack === 'port' ? '左舷' : '右舷';
         route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
@@ -20509,7 +20512,7 @@ const Chart = {
         route += '　' + steer;
         note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
       }
-      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续驶向观景水域。'+note;
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续往近处开。'+note;
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
       }
@@ -20748,7 +20751,7 @@ const Chart = {
     for (const I of this.places) {
       const row = this.rows.get(I.id), nav = courseTo(I);
       if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
-      row.querySelector('.place-range').textContent = nav.core ? '已在观景水域' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
+      row.querySelector('.place-range').textContent = nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
       row.setAttribute('aria-pressed', String(I === this.target));
     }
     this.nearest=nearest;
@@ -21037,7 +21040,7 @@ const PassagePilot = {
         return;
       }
       if(!this.entered && p.nav?.inside) {
-        this.entered=true; UI.toast('已进入'+this.target.name+'，继续驶向观景水域');
+        this.entered=true; UI.toast('已进入'+this.target.name+'，继续往近处开');
       }
       if(p.mode==='calm') {
         this.waiting=true; this.effectiveRate=this.rate;
@@ -21411,7 +21414,7 @@ const Naturalist = {
   async capture() {
     if (!this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
     const subject=this.subject();
-    if (!subject) { this.report('镜头里没有清晰的动物，试着环视或放大。'); return; }
+    if (!subject) { this.report('取景框里没拍着鲸或海鸟，转转视角或拉近试试。'); return; }
     this.saving=true; byId('nature-shutter').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));
@@ -21436,7 +21439,7 @@ const Naturalist = {
         }
         return false;
       });
-      if (!visible) { this.report('目标被遮住了，换个角度再拍。'); return; }
+      if (!visible) { this.report('被船帆或山影挡住了，换个角度再拍。'); return; }
       const photo={id:crypto.getRandomValues(new Uint32Array(4)).join('-'),title:subject.title,
         water:SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海',clock:shipClock(),image:picture.toDataURL('image/jpeg',.82)};
       await Ledger.change(draft=>{
@@ -22020,13 +22023,13 @@ const fishingSpecies = [
   {id:'sand-lance',behaviour:'glide',name:'玉筋鱼',shape:'needle',color:'#769277',belly:'#e2e3cb',grounds:{coast:4,offshore:2},habitat:'晴光下从细沙里钻出，结成细长鱼带',food:['feather','shrimp'],length:[0.11,0.22],mass:3.7,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'black-rockfish',substrate:'rock',behaviour:'reef',layer:'bottom',name:'许氏平鲉',shape:'grouper',color:'#4d5249',belly:'#a9ad96',grounds:{coast:3},habitat:'礁石背阳侧的暗缝，常从缝口短促扑饵',food:['squid','sardine','jig'],length:[0.23,0.55],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'shortsnout-tonguesole',substrate:'silt',layer:'bottom',name:'短吻红舌鳎',shape:'flatfish',color:'#9b715b',belly:'#ead4ba',grounds:{coast:3,'rose-swell':1},habitat:'淤泥覆着碎贝的浅坪，贴底沿沟觅食',food:['worm','clam'],length:[0.22,0.48],mass:6.1,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','rain']},
-  {id:'crescent-sweetlips',substrate:'sand',layer:'bottom',name:'花尾胡椒鲷',shape:'bream',color:'#858477',belly:'#e2d6ae',grounds:{coast:2,'verdant-atoll':1},habitat:'日落后从石壁下游到砂砾带找甲壳类',food:['shrimp','clam','squid'],length:[0.28,0.65],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','clear']},
+  {id:'crescent-sweetlips',substrate:'sand',layer:'bottom',name:'花尾胡椒鲷',shape:'bream',color:'#858477',belly:'#e2d6ae',grounds:{coast:2,'verdant-atoll':1},habitat:'日落后从石壁下游到砂砾带找虾蟹',food:['shrimp','clam','squid'],length:[0.28,0.65],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','clear']},
   {id:'striped-knifejaw',substrate:'rock',behaviour:'reef',layer:'bottom',name:'条石鲷',shape:'bream',color:'#7d8791',belly:'#d8dce0',grounds:{coast:2},habitat:'沿浪脚的藤壶带啃硬壳，粗黑横纹在清水中格外醒目',food:['clam'],length:[0.34,0.7],mass:24,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['clear']},
   {id:'asian-sheepshead-wrasse',substrate:'rock',behaviour:'reef',layer:'bottom',name:'瘤鲷',shape:'bass',color:'#794c4b',belly:'#d99a81',grounds:{coast:1},habitat:'老礁的陡坎下有碎壳堆，大鱼在此咬碎贝类',food:['clam','shrimp'],length:[0.62,1.24],mass:17,fight:'dive',rarity:'rare',periods:['day','dusk'],weather:['cloud','wind']},
   // 近海潮线
   {id:'pacific-saury',behaviour:'glide',layer:'surface',name:'秋刀鱼',shape:'needle',color:'#526f84',belly:'#d6dfdf',grounds:{offshore:5,'rose-swell':2},habitat:'潮线冷水一侧，细长鱼身贴着浮屑追食',food:['feather','shrimp'],length:[0.22,0.36],mass:4.8,fight:'school',rarity:'common',periods:['dawn','night'],weather:['clear','cloud']},
   {id:'round-scad',behaviour:'run',name:'蓝圆鲹',shape:'mackerel',color:'#587e8a',belly:'#dddcc9',grounds:{offshore:5,'flying-fish':1},habitat:'群游在两股水色的交界，常抢食细小拟饵',food:['feather','shrimp','spoon'],length:[0.19,0.38],mass:12,fight:'school',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
-  {id:'japanese-anchovy',layer:'surface',name:'日本鳀',shape:'silver',color:'#637e84',belly:'#d9e1d0',grounds:{offshore:4,'cloud-mirror':2},habitat:'聚在漂沫下方吃浮游小虾，受惊时整群急转',food:['shrimp','feather'],length:[0.09,0.16],mass:6,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
+  {id:'japanese-anchovy',layer:'surface',name:'日本鳀',shape:'silver',color:'#637e84',belly:'#d9e1d0',grounds:{offshore:4,'cloud-mirror':2},habitat:'聚在漂沫下方吃小虾，受惊时整群急转',food:['shrimp','feather'],length:[0.09,0.16],mass:6,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
   {id:'silver-pomfret',behaviour:'glide',name:'银鲳',shape:'bream',color:'#98a4a6',belly:'#e0dfd3',grounds:{offshore:3,'rose-swell':1},habitat:'暖流边缘随水母和微小虾群缓游',food:['shrimp','squid'],length:[0.18,0.39],mass:23,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','fog']},
   {id:'oriental-bonito',name:'东方狐鲣',shape:'tuna',color:'#415f75',belly:'#cbd5cb',grounds:{offshore:3,'squall-passage':1},habitat:'浪线外追逐银色小鱼，咬饵后常沿潮横走',food:['feather','minnow','sardine'],length:[0.35,0.74],mass:14,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
   {id:'japanese-spanish-mackerel',name:'蓝点马鲛',shape:'pike',color:'#517b88',belly:'#c8d9d6',grounds:{offshore:3,'rose-swell':2},habitat:'沿岬外急潮斜切饵鱼群，身侧散布青黑小点',food:['sardine','minnow','spoon'],length:[0.48,1.2],mass:6.5,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['wind','cloud']},
@@ -22035,7 +22038,7 @@ const fishingSpecies = [
   {id:'striped-marlin',layer:'surface',name:'条纹枪鱼',shape:'marlin',color:'#415f86',belly:'#cad4d9',grounds:{offshore:1},habitat:'浮木外侧有小鱼被赶出水面，枪吻紧随鱼群扫过',food:['live-scad','popper'],length:[1.72,3.28],mass:6.2,fight:'jump',rarity:'rare',periods:['day','dusk'],weather:['wind'],trophy:true},
   // 云镜海
   {id:'flathead-mullet',substrate:'silt',layer:'bottom',name:'鲻鱼',shape:'silver',color:'#787e71',belly:'#d6d5b4',grounds:{'cloud-mirror':5,coast:2},habitat:'云影下的小湾口，成群沿泥质浅滩缓慢觅食',food:['worm','shrimp'],length:[0.26,0.65],mass:13,fight:'jump',rarity:'common',periods:['dawn','day'],weather:['clear','fog']},
-  {id:'gizzard-shad',layer:'surface',name:'斑鰶',shape:'silver',color:'#718b91',belly:'#d6d9c7',grounds:{'cloud-mirror':5,offshore:1},habitat:'河口回水里的小群随浮游生物向上游动',food:['shrimp','feather'],length:[0.16,0.29],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
+  {id:'gizzard-shad',layer:'surface',name:'斑鰶',shape:'silver',color:'#718b91',belly:'#d6d9c7',grounds:{'cloud-mirror':5,offshore:1},habitat:'湾口回水里，成群在水面附近拣食',food:['shrimp','feather'],length:[0.16,0.29],mass:12,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
   {id:'japanese-silver-biddy',substrate:'silt',layer:'bottom',name:'日本银鲈',shape:'bream',color:'#9b9c89',belly:'#ebe5c5',grounds:{'cloud-mirror':4,coast:1},habitat:'清浅沙泥上伸嘴吸食，用细虫饵顺流探底',food:['worm','shrimp','clam'],length:[0.13,0.27],mass:16,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','fog']},
   {id:'spear-goby',substrate:'silt',layer:'bottom',name:'矛尾复虾虎鱼',shape:'bass',color:'#847655',belly:'#d4c697',grounds:{'cloud-mirror':4},habitat:'软泥潮沟的洞口，会贴底短冲叼住虫饵',food:['worm','shrimp'],length:[0.15,0.36],mass:9,fight:'dive',rarity:'common',periods:['dusk','night'],weather:['cloud','rain']},
   {id:'silver-stripe-round-herring',behaviour:'glide',layer:'surface',name:'银带圆腹鲱',shape:'silver',color:'#668798',belly:'#e1e0cc',grounds:{'cloud-mirror':3,'verdant-atoll':1},habitat:'水面平静时在背风侧汇成亮带',food:['feather','shrimp'],length:[0.075,0.14],mass:7,fight:'school',rarity:'uncommon',periods:['dawn','day'],weather:['clear','fog']},
@@ -22047,11 +22050,11 @@ const fishingSpecies = [
   {id:'threadfin-bream',substrate:'sand',layer:'bottom',name:'日本金线鱼',shape:'bream',color:'#c48179',belly:'#efd7a9',grounds:{'rose-swell':5},habitat:'涌浪下的砂底有小群金线鱼，用虾守住缓坡',food:['shrimp','worm'],length:[0.15,0.31],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','cloud']},
   {id:'yellowback-seabream',substrate:'sand',layer:'bottom',name:'黄背牙鲷',shape:'bream',color:'#b99475',belly:'#e7d8c8',grounds:{'rose-swell':4},habitat:'斜阳照到的砾石坡，沿坡肩寻虾和小鱼',food:['shrimp','sardine','squid'],length:[0.21,0.45],mass:20,fight:'dash',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
   {id:'european-plaice',substrate:'sand',layer:'bottom',name:'欧洲鲽',shape:'flatfish',color:'#877253',belly:'#e4dfc9',grounds:{'rose-swell':4,'polar-drift':1},habitat:'砾沙交界的暗斑里潜伏，口小，常贴底吸贝',food:['clam','worm'],length:[0.25,0.67],mass:10.7,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['cloud','wind']},
-  {id:'japanese-goatfish',substrate:'sand',behaviour:'bottom',layer:'bottom',name:'日本绯鲤',shape:'silver',color:'#b77c63',belly:'#e7ceab',grounds:{'rose-swell':4},habitat:'沙纹之间用颏须拨出小虫，鱼群会一路拱向缓坡',food:['worm','shrimp'],length:[0.13,0.24],mass:14,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
+  {id:'japanese-goatfish',substrate:'sand',behaviour:'bottom',layer:'bottom',name:'日本绯鲤',shape:'silver',color:'#b77c63',belly:'#e7ceab',grounds:{'rose-swell':4},habitat:'沙纹之间用须拨出小虫，鱼群会一路拱向缓坡',food:['worm','shrimp'],length:[0.13,0.24],mass:14,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'red-tilefish',substrate:'silt',layer:'bottom',name:'日本方头鱼',shape:'bass',color:'#b77676',belly:'#e5c2ab',grounds:{'rose-swell':3},habitat:'砂泥斜坡的小洞外，停下的鱿鱼条容易被衔走',food:['squid','shrimp','jig'],length:[0.23,0.49],mass:13,fight:'dive',rarity:'uncommon',periods:['dawn','dusk'],weather:['clear','cloud']},
   {id:'threadfin-porgy',substrate:'sand',layer:'bottom',name:'二长棘犁齿鲷',shape:'bream',color:'#b87b70',belly:'#e5d7b7',grounds:{'rose-swell':3,coast:1},habitat:'在砂砾与岩块之间巡游，沿着碎壳印找食',food:['clam','shrimp','jig'],length:[0.18,0.35],mass:21,fight:'dive',rarity:'uncommon',periods:['day','dusk'],weather:['clear','wind']},
   {id:'filefish',behaviour:'shoal',layer:'surface',name:'绿鳍马面鲀',shape:'bream',color:'#767f72',belly:'#c6c3a2',grounds:{'rose-swell':3,offshore:1},habitat:'徘徊在漂浮藻束旁，常小口啄取钩尖的软饵',food:['clam','squid','shrimp'],length:[0.2,0.39],mass:16,fight:'dash',rarity:'uncommon',periods:['day','dusk'],weather:['clear','cloud']},
-  {id:'common-dentex',substrate:'rock',layer:'bottom',name:'普通齿鲷',shape:'bream',color:'#a18e90',belly:'#d7c7bd',grounds:{'rose-swell':1},habitat:'落潮的岩坎顶端守着小鱼，长牙会从侧面截住活饵',food:['live-scad','jig'],length:[0.46,0.92],mass:18,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','clear']},
+  {id:'common-dentex',substrate:'rock',layer:'bottom',name:'犬齿鲷',shape:'bream',color:'#a18e90',belly:'#d7c7bd',grounds:{'rose-swell':1},habitat:'落潮的岩坎顶端守着小鱼，长牙会从侧面截住活饵',food:['live-scad','jig'],length:[0.46,0.92],mass:18,fight:'dash',rarity:'rare',periods:['dawn','dusk'],weather:['wind','clear']},
   {id:'white-croaker',substrate:'silt',layer:'bottom',name:'白姑鱼',shape:'bass',color:'#95937d',belly:'#e9e0ba',grounds:{'rose-swell':2},habitat:'浑水翻过缓坡后成群出沟，跟着沉降的虾或鱿鱼条',food:['shrimp','squid'],length:[0.23,0.46],mass:14,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','storm']},
   // 星潮海
   {id:'red-bigeye',layer:'deep',name:'短尾大眼鲷',shape:'bream',color:'#b9625c',belly:'#edb4a0',grounds:{'star-tide':5,'lantern-gyre':1},habitat:'从暗礁外侧上浮，大眼在弱光里寻找细虾',food:['shrimp','squid'],length:[0.14,0.29],mass:20,fight:'dash',rarity:'common',periods:['dusk','night'],weather:['cloud','clear']},
@@ -22087,20 +22090,20 @@ const fishingSpecies = [
 
   // 绿藻浮岛海：潮沟、藻毯和环礁外坡各有不同的摄食鱼。
   {id:'bluestripe-snapper',name:'四线笛鲷',shape:'bream',color:'#c4a444',belly:'#ead9a2',grounds:{'verdant-atoll':5},habitat:'环礁外的珊瑚枝上，黄蓝色的小群沿礁边移动',food:['shrimp','squid','feather'],length:[.17,.32],mass:17,fight:'school',rarity:'common',periods:['dusk','night'],weather:['clear','cloud']},
-  {id:'striped-goatfish',substrate:'sand',layer:'bottom',name:'条尾绯鲤',shape:'gurnard',color:'#888251',belly:'#e1caba',grounds:{'verdant-atoll':4,'cloud-mirror':1},habitat:'藻毯旁的浅沙，低头用须翻找甲壳类',food:['shrimp','worm','clam'],length:[.16,.31],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
+  {id:'striped-goatfish',substrate:'sand',layer:'bottom',name:'条尾绯鲤',shape:'gurnard',color:'#888251',belly:'#e1caba',grounds:{'verdant-atoll':4,'cloud-mirror':1},habitat:'藻毯旁的浅沙，低头用须在沙里翻找小蟹',food:['shrimp','worm','clam'],length:[.16,.31],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'thumbprint-emperor',substrate:'sand',layer:'bottom',name:'指印裸颊鲷',shape:'bream',color:'#988959',belly:'#dfd2ad',grounds:{'verdant-atoll':5},habitat:'泻湖浅礁的沙窝，啄开沙里的小贝',food:['clam','shrimp','worm'],length:[.20,.45],mass:19,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
   {id:'honeycomb-grouper',substrate:'rock',behaviour:'reef',layer:'bottom',name:'蜂巢石斑鱼',shape:'grouper',color:'#a3875b',belly:'#d8c79e',grounds:{'verdant-atoll':4,coast:1},habitat:'礁坪的洞口，守候游过的小鱼和虾',food:['shrimp','sardine','jig'],length:[.17,.31],mass:24,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['clear','cloud']},
   {id:'mangrove-snapper',substrate:'silt',behaviour:'reef',name:'紫红笛鲷',shape:'bass',color:'#99645c',belly:'#dbad93',grounds:{'verdant-atoll':3},habitat:'红树气根后的小水道，天暗时伏击小鱼',food:['sardine','squid','minnow'],length:[.31,.79],mass:19,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['rain','cloud']},
   {id:'bluefin-trevally',name:'蓝鳍鲹',shape:'tuna',color:'#3c818a',belly:'#d0d5ae',grounds:{'verdant-atoll':3,'flying-fish':1},habitat:'环礁缺口的急潮，沿礁坡扑向漂开的饵鱼',food:['popper','live-scad','spoon'],length:[.37,.93],mass:16,fight:'dash',rarity:'uncommon',periods:['dawn','day'],weather:['wind','clear']},
-  {id:'bonefish',substrate:'sand',layer:'bottom',name:'狐鰛',shape:'silver',color:'#869b94',belly:'#e2e6d9',grounds:{'verdant-atoll':3},habitat:'浅滩边缘的沙沟，小群沿沟底寻找蠕虫',food:['shrimp','worm','clam'],length:[.32,.74],mass:10,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['clear','cloud']},
-  {id:'leopard-coralgrouper',substrate:'rock',behaviour:'reef',layer:'bottom',name:'豹纹鳃棘鲈',shape:'grouper',color:'#b85946',belly:'#e3ab82',grounds:{'verdant-atoll':2},habitat:'深湾外的珊瑚断崖，从遮蔽处猛冲后钻回礁穴',food:['live-scad','jig'],length:[.56,1.08],mass:19,fight:'dive',rarity:'rare',periods:['dawn'],weather:['clear','cloud']},
+  {id:'bonefish',substrate:'sand',layer:'bottom',name:'狐鰛',shape:'silver',color:'#869b94',belly:'#e2e6d9',grounds:{'verdant-atoll':3},habitat:'浅滩边缘的沙沟，小群沿沟底找沙虫',food:['shrimp','worm','clam'],length:[.32,.74],mass:10,fight:'dash',rarity:'uncommon',periods:['dawn','dusk'],weather:['clear','cloud']},
+  {id:'leopard-coralgrouper',substrate:'rock',behaviour:'reef',layer:'bottom',name:'豹纹鳃棘鲈',shape:'grouper',color:'#b85946',belly:'#e3ab82',grounds:{'verdant-atoll':2},habitat:'深湾外的珊瑚断崖，从岩棚下猛冲后钻回礁穴',food:['live-scad','jig'],length:[.56,1.08],mass:19,fight:'dive',rarity:'rare',periods:['dawn'],weather:['clear','cloud']},
   {id:'red-bass',substrate:'rock',behaviour:'reef',layer:'deep',name:'双斑笛鲷',shape:'bass',color:'#9b514a',belly:'#dfae91',grounds:{'verdant-atoll':2},habitat:'外礁贴着暗水的坡脚，黄昏后沿坡向上觅食',food:['squid','live-scad'],length:[.49,.89],mass:22,fight:'dive',rarity:'rare',periods:['dusk','night'],weather:['rain','wind']},
 
   // 冰蓝寒流海：冰缘饵鱼、冷水洄游鱼和深沟底鱼。
-  {id:'polar-cod',layer:'surface',name:'极鳕',shape:'cod',color:'#7d8275',belly:'#d1cab8',grounds:{'polar-drift':5},habitat:'薄冰下的阴影，随水流拣取小型甲壳类',food:['shrimp','feather'],length:[.14,.30],mass:10,fight:'school',rarity:'common',periods:['day','dusk'],weather:['fog','cloud']},
+  {id:'polar-cod',layer:'surface',name:'极鳕',shape:'cod',color:'#7d8275',belly:'#d1cab8',grounds:{'polar-drift':5},habitat:'薄冰下的阴影里，随水流拣食小虾',food:['shrimp','feather'],length:[.14,.30],mass:10,fight:'school',rarity:'common',periods:['day','dusk'],weather:['fog','cloud']},
   {id:'shorthorn-sculpin',substrate:'rock',layer:'bottom',name:'短角杜父鱼',shape:'gurnard',color:'#6f6556',belly:'#bda986',grounds:{'polar-drift':4},habitat:'冰岸的砾石缝，伏在底部伺机吞食',food:['shrimp','sardine','jig'],length:[.19,.45],mass:17,fight:'dive',rarity:'common',periods:['day','night'],weather:['cloud','fog']},
   {id:'arctic-flounder',substrate:'silt',layer:'bottom',name:'北极鲽',shape:'flatfish',color:'#7b785f',belly:'#d6d5c5',grounds:{'polar-drift':5},habitat:'河口冷水汇入海岸的泥底，沿底拾取小虫',food:['worm','clam','shrimp'],length:[.18,.39],mass:13,fight:'dive',rarity:'common',periods:['dawn','day'],weather:['cloud','rain']},
-  {id:'rock-sole',substrate:'sand',layer:'bottom',name:'岩鲽',shape:'flatfish',color:'#86816b',belly:'#d6d3c3',grounds:{'polar-drift':4,'squall-passage':1},habitat:'冷流边缘的砂砾坡，把身躯埋在碎石之间',food:['clam','worm','squid'],length:[.23,.48],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['fog','clear']},
+  {id:'rock-sole',substrate:'sand',layer:'bottom',name:'岩鲽',shape:'flatfish',color:'#86816b',belly:'#d6d3c3',grounds:{'polar-drift':4,'squall-passage':1},habitat:'冷流边缘的砂砾坡，把身子埋进碎石里',food:['clam','worm','squid'],length:[.23,.48],mass:15,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['fog','clear']},
   {id:'arctic-char',layer:'surface',name:'北极红点鲑',shape:'mackerel',color:'#59766b',belly:'#cb926e',grounds:{'polar-drift':3},habitat:'冰湾浅层，入海索饵的鱼群贴岸巡游',food:['spoon','feather','minnow'],length:[.32,.76],mass:12,fight:'jump',rarity:'uncommon',periods:['dawn','dusk'],weather:['cloud','clear']},
   {id:'greenland-cod',substrate:'rock',layer:'bottom',name:'格陵兰鳕',shape:'cod',color:'#766f59',belly:'#c5b998',grounds:{'polar-drift':3},habitat:'冷水湾的碎石斜坡，沿坡追赶小鱼',food:['sardine','jig','squid'],length:[.34,.71],mass:13,fight:'dive',rarity:'uncommon',periods:['day','dusk'],weather:['wind','cloud']},
   {id:'atlantic-wolffish',substrate:'rock',behaviour:'reef',layer:'bottom',name:'大西洋狼鱼',shape:'grouper',color:'#5b626c',belly:'#a79f91',grounds:{'polar-drift':2,'squall-passage':1},habitat:'寒流冲刷的岩洞，咬碎洞口的厚壳贝',food:['clam','squid'],length:[.56,1.24],mass:12,fight:'dive',rarity:'uncommon',periods:['dawn','night'],weather:['fog','wind']},
@@ -23666,7 +23669,7 @@ const FishMarket = {
       line.append(btn); return btn;
     };
     const species=id=>Fishing.species.find(f=>f.id===id);
-    if (!port) root.append(el('p','海上可翻看清单，靠港后可交易。','office-offshore'));
+    if (!port) root.append(el('p','海上能看行情，回港才能买卖。','office-offshore'));
     if (desk==='market') {
       const recipes=group('码头饭馆','soup','menu');
       const lastDish=market.lastDish?.[portId];
@@ -23992,7 +23995,7 @@ const Galley = {
           PortOffice.requirePort(portId);
           const market=draft.fishMarket;
           const lot=this.portions(market).find(([key])=>key===id)?.[1];
-          if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-r.kg)>.001) throw Error('这批鱼获或饭馆预留的份数已变。请再选一尾。');
+          if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-r.kg)>.001) throw Error('舱里的鱼刚动过，重挑一尾。');
           if (r.sister && !this.sisterAt(portId,draft)) throw Error('小禾已经吃过这桌饭了。这尾鱼还在船上。');
           FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
           const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
@@ -26184,7 +26187,7 @@ const FishGuide = {
       add('追钓目标',place+' · '+goal+(this.goalMet?' · 已达成':''));
     }
     facts.replaceChildren(rows);
-    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追钓首尾'; track.setAttribute('aria-pressed',String(pinned));
+    const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
     byId('fish-repeat').hidden=!pinned || !this.goalMet;
     const choice=this.preparation(f), prepare=byId('fish-prepare');
     prepare.hidden=!choice; if (choice) prepare.textContent=choice.label;
@@ -27778,10 +27781,10 @@ const Treasury = {
     return {principal,fee,total:principal+fee};
   },
   post(draft,amount,label,operating=true) {
-    if (!Number.isSafeInteger(amount)) throw Error('账款须为整枚银币。');
+    if (!Number.isSafeInteger(amount)) throw Error('银币得是整数。');
     if (amount===0) return;
     const balance=draft.coins+amount, book=draft.finance;
-    if (balance<0 || !Number.isSafeInteger(balance)) throw Error('银币不足或超出账本范围。');
+    if (balance<0 || !Number.isSafeInteger(balance)) throw Error('银币不够，或数目不对。');
     draft.coins=balance;
     if (operating) {
       if (amount>0) book.income+=amount;
@@ -27797,7 +27800,7 @@ const Treasury = {
     if (!book.debt) { book.loanId=0; book.loan=null; }
   },
   settle(draft,gross,label) {
-    if (!Number.isSafeInteger(gross) || gross<=0) throw Error('结算货款无效。');
+    if (!Number.isSafeInteger(gross) || gross<=0) throw Error('这笔货款对不上。');
     const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
     const share=book.share;
     if (share && book.turn-share.start<share.periods) share.turnover+=gross;
@@ -27829,7 +27832,7 @@ const Treasury = {
       PortOffice.requirePort(portId);
       const pos=this.position(draft);
       if (!pos || pos.ticket!==ticket || pos.payout!==expectedPayout || (!pos.mature && pos.dividend!==expectedDividend))
-        throw Error('份额、分红或可领金额已变，请查看最新结算。');
+        throw Error('合伙账目刚变过，重看一次结算。');
       this.post(draft,pos.payout,pos.mature?'合伙到期 · 含分红 '+pos.dividend:'提前退伙 · 折损 '+(pos.capital-pos.payout),false);
       draft.finance.share=null;
       return (pos.mature?'合伙到期，收回':'已提前退伙，收回')+pos.payout+' 银币。';
@@ -27839,8 +27842,8 @@ const Treasury = {
     return Ledger.change(draft=>{
       PortOffice.requirePort(portId);
       const book=draft.finance, terms=this.terms(draft);
-      if (book.debt) throw Error('先结清现有船贷，再开新借据。');
-      if (principal!==40 && principal!==terms.limit) throw Error('授信额度已变，请重看借据。');
+      if (book.debt) throw Error('先还清这笔船贷，再开新借据。');
+      if (principal!==40 && principal!==terms.limit) throw Error('能借的数刚变了，重看借据。');
       const {fee,total}=this.quote(draft,principal);
       this.post(draft,principal,'借入船贷 · 票费 '+fee+' 计入欠款',false);
       book.debt=total; book.loanId=draft.revision+1; book.loan={principal,fee,total};
@@ -27851,8 +27854,8 @@ const Treasury = {
     return Ledger.change(draft=>{
       PortOffice.requirePort(portId);
       const book=draft.finance;
-      if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error('借据余额已变，请查看最新借据。');
-      if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error('还款金额超出借据余额。');
+      if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error('欠账刚变过，重看这张借据。');
+      if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error('还的钱比欠账还多。');
       this.payDebt(draft,amount,'主动归还船贷');
       return book.debt ? '已还 '+amount+' 银币，尚欠 '+book.debt+' 银币。' : '船贷已结清。';
     });
@@ -27882,11 +27885,11 @@ const Ledger = {
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{this.db=req.result; resolve();};
     }).then(async()=>{
-      try { await FishMarket.restore(); } catch (err) { UI.toast('待入舱鱼获未能结算 · '+err.message); }
+      try { await FishMarket.restore(); } catch (err) { UI.toast('鱼没收进舱 · '+err.message); }
       await this.reload();
     });
     this.ready.catch(err=>{
-      this.error='港务存档无法打开 · '+err.message;
+      this.error='账本打不开 · '+err.message;
       PortOffice.refresh();
     });
     if (typeof BroadcastChannel==='function') {
@@ -27897,7 +27900,7 @@ const Ledger = {
     document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
   },
   sync() {
-    if (this.loaded) this.reload().catch(err=>UI.toast('港务存档读取失败 · '+err.message));
+    if (this.loaded) this.reload().catch(err=>UI.toast('账本没读出来 · '+err.message));
   },
   publish(state) {
     if (this.loaded && state.revision<=this.state.revision) return;
@@ -28691,16 +28694,16 @@ const Freight = {
   start(kind,order) {
     return Ledger.change(draft=>{
       const from=PortOffice.atPort();
-      if (!from || draft.freight.cargo) throw Error('需在始发港空舱接单');
+      if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
       const to=HARBOURS.find(p=>p!==from);
       const cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
         owner:this.owner, kind, origin:from.id, destination:to.id,
         x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
       if (kind==='trade') {
         const lot=this.lots[order.size];
-        if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('本港尚不能承接这批货。');
+        if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('这批货眼下还接不了。');
         const terms=this.terms(order.size,order.insured);
-        if (draft.coins<terms.cost+terms.premium) throw Error('购货与保费合计超出随身银币。');
+        if (draft.coins<terms.cost+terms.premium) throw Error('随身银币不够货本和保费。');
         Treasury.post(draft,-terms.cost,'自营玻璃进货');
         if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
         cargo.terms=terms;
@@ -28770,7 +28773,7 @@ const Freight = {
     return Ledger.change(d=>{
       const saved=d.freight.cargo, live=this.current();
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
-          PortOffice.atPort()?.id!==saved.destination) throw Error('请将这票货物运到收货港');
+          PortOffice.atPort()?.id!==saved.destination) throw Error('把货送到收货港再交。');
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
       const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'自营玻璃交割':'港口运费');
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
@@ -28858,8 +28861,8 @@ function renderTreasury(root,shareOpen) {
   field('[data-figure=net]').textContent=number(coins-debt);
 
   field('.treasury-rank').textContent=terms.rank;
-  const next=!terms.nextTier?'履约 '+number(turn)+' 笔，已达最高商誉':'升档进度 '+number(turn)+' / '+number(terms.nextTier.turn)+' 笔';
-  field('.treasury-standing').textContent='信用额度 '+number(terms.limit)+' 银币 · '+next;
+  const next=!terms.nextTier?'已跑完 '+number(turn)+' 笔，信誉到顶了':'再跑 '+number(terms.nextTier.turn-turn)+' 笔升档（'+number(turn)+' / '+number(terms.nextTier.turn)+'）';
+  field('.treasury-standing').textContent='可借额度 '+number(terms.limit)+' 银币 · '+next;
   if (terms.nextTier) {
     const preview=field('.treasury-next'); preview.hidden=false;
     preview.textContent='下档可借 '+number(terms.nextTier.limit)+' 银币，票费降至 '+terms.nextTier.rate+'%。';
@@ -28898,7 +28901,7 @@ function renderTreasury(root,shareOpen) {
   }
 
   renderPartnership(field('.treasury-share'),account,port,shareOpen);
-  field('.treasury-totals').textContent='累计经营收入 '+number(finance.income)+' · 支出 '+number(finance.expense)+' 银币';
+  field('.treasury-totals').textContent='一共进账 '+number(finance.income)+' · 花出 '+number(finance.expense)+' 银币';
   const table=field('.treasury-log table'), body=table.tBodies[0];
   table.hidden=!finance.entries.length;
   field('.treasury-empty').hidden=!!finance.entries.length;
@@ -28916,7 +28919,7 @@ const PortOffice = {
   tab:'freight', busy:false,
   requirePort(id) {
     const port=this.atPort();
-    if (!port || port.id!==id) throw Error('请回到办理这笔交易的港口。');
+    if (!port || port.id!==id) throw Error('回原来那座港再办。');
     return port;
   },
   atPort() {
@@ -28966,7 +28969,7 @@ const PortOffice = {
     const close=this.panel.querySelector('.panel-close');
     close.lastElementChild.textContent=this.readLetter?'收起信纸':'回到船上';
     close.setAttribute('aria-label',close.lastElementChild.textContent);
-    byId('office-title').textContent=port?.name || '海上查阅';
+    byId('office-title').textContent=port?.name || '海上翻看';
     byId('office-place').textContent=port ? '港务 · 已靠泊' : '港务 · 航行中';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
@@ -29081,11 +29084,11 @@ const PortOffice = {
       } else entry('pin','收货泊位',dest.description,button('mark-receiver','标往收货港',()=>this.mark(dest)));
       const merchant=cargo.kind==='trade';
       const cancel=button('cancel',merchant?'放弃货物':'撤单',()=>{
-        if (merchant && !confirm('放弃本批玻璃？已付的货本与保费不会退回，弃货也没有赔付。')) return;
-        this.run(()=>Freight.cancel(cargo.id),merchant?'已弃货，货本与保费计作损失。':'运单已撤回');
+        if (merchant && !confirm('扔掉这批玻璃？付过的货本和保费都不退，也没赔付。')) return;
+        this.run(()=>Freight.cancel(cargo.id),merchant?'已弃货，货本和保费不再退回。':'运单已撤回');
       });
       cancel.className='office-cancel';
-      entry('back',merchant?'弃货止航':'撤回运单',merchant?'弃货损失全部货本与保费，无法领取赔付。':'本票运费将作废。',cancel);
+      entry('back',merchant?'弃货止航':'撤回运单',merchant?'弃货不退本钱和保费，也不赔损。':'退掉这单就没运费了。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       const letter=this.keeperWaiting(port) && Fishing.phase==='off' && !Naturalist.active && SailTrial.phase!=='sailing';
@@ -29122,12 +29125,12 @@ const PortOffice = {
     for (const p of HARBOURS) {
       const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'已靠泊':'设为航标',()=>this.mark(p),here);
       action.className='office-secondary';
-      entry(here?'anchor':'pin',p.name,here ? '可在此装卸、交易与补给。' :
+      entry(here?'anchor':'pin',p.name,here ? '船正停在这里，能接货、卖鱼、修船。' :
         compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action,berths);
     }
     if (!ledger.completed) return;
     const total=document.createElement('p'); total.className='freight-summary';
-    total.textContent='已完成 '+ledger.completed+' 票运单'+(ledger.lensInstalled?' · 灯岬栈桥引航灯已启用':'');
+    total.textContent='跑完 '+ledger.completed+' 趟货'+(ledger.lensInstalled?' · 灯岬栈桥的绿灯已亮':'');
     root.append(total);
   },
   tradeOffer(root,port,dest,button) {
@@ -29150,12 +29153,12 @@ const PortOffice = {
     insure.className='office-secondary'; insure.setAttribute('aria-pressed',String(insured));
     insure.prepend(officeIcon('hull')); choices.append(size,insure);
     const pricing=document.createElement('p');
-    pricing.textContent='装载 '+lot.kg+' 公斤 · 货本 '+terms.cost+' · 完好收购 '+terms.full+' · 全损残值 '+terms.salvage+' 银币。';
+    pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币。';
     const policy=document.createElement('small');
-    policy.textContent='货损超过 '+terms.deductible+'% 的部分按比例赔付，全损最高赔 '+lot.limit+' 银币。';
+    policy.textContent='货损超过 '+terms.deductible+'% 的部分按比例赔，全损最多赔 '+lot.limit+' 银币。';
     const quote=document.createElement('p'); quote.className='trade-forecast';
     quote.textContent='完好赚 '+Freight.proceeds(terms,1).profit+' · 全损亏 '+(-Freight.proceeds(terms,0).profit)+
-      ' · 保本需完好 '+Freight.breakEven(terms)+'%';
+      ' · 保本完好 '+Freight.breakEven(terms)+'%';
     const total=terms.cost+terms.premium, enough=Ledger.state.coins>=total;
     const buy=button('buy-glass',enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
       this.run(()=>Freight.start('trade',{size:lotId,insured,origin:port.id}),'货本已付，抵港按实际完好度结算。');
@@ -29232,7 +29235,7 @@ const OffshoreMail = {
     const snapshot=structuredClone(t);
     await Ledger.change(d=>{
       const saved=d.offshoreMail.active;
-      if (saved?.id!==snapshot.id || saved.owner!==snapshot.owner) throw Error('这趟寻船已在另一处接续。');
+      if (saved?.id!==snapshot.id || saved.owner!==snapshot.owner) throw Error('这趟寻船已经在别处接上了。');
       if (saved.seq<snapshot.seq) d.offshoreMail.active=snapshot;
     });
   },
@@ -29265,7 +29268,7 @@ const OffshoreMail = {
     await Ledger.change(d=>{
       PortOffice.requirePort(port.id);
       const book=d.offshoreMail;
-      if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈的班簿已有变动，请再看一眼。');
+      if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
       if (d.fogVoyage?.active && !d.fogVoyage.active.rest) throw Error('赭帆船主还在等你。先把她的航簿收好，便可改走邮路。');
       t.snubber=book.log.mirror?.outcome==='tow';
       if (book.log.mirror?.outcome==='ride') {
@@ -29290,7 +29293,7 @@ const OffshoreMail = {
       throw Error('先收好眼下的运单或活动，再回到上次记下的船位。');
     const t=await Ledger.change(d=>{
       const a=d.offshoreMail.active;
-      if (a?.id!==saved.id || a.owner!==saved.owner || a.seq!==saved.seq) throw Error('邮报船位刚更新，请再翻开一次。');
+      if (a?.id!==saved.id || a.owner!==saved.owner || a.seq!==saved.seq) throw Error('船位刚更新，再翻开看看。');
       a.owner=Freight.owner; a.rest=false; a.seq++;
       return structuredClone(a);
     });
@@ -29762,7 +29765,7 @@ const FogVoyage = {
     t.seq++; const snapshot=structuredClone(t);
     await Ledger.change(d=>{
       const active=d.fogVoyage?.active;
-      if (active?.id!==snapshot.id || active.owner!==Freight.owner) throw Error('这册航簿已由另一处船舵接续。');
+      if (active?.id!==snapshot.id || active.owner!==Freight.owner) throw Error('这本航簿已经在别的标签页接上了。');
       if (active.seq<snapshot.seq) d.fogVoyage.active=snapshot;
     });
   },
@@ -29889,7 +29892,7 @@ const FogVoyage = {
         const book=d.fogVoyage;
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('先在邮栈记下船位，再来赴约。');
         if (book?.active || book?.last?.route!==t.route || book.fishingNotes?.[t.route] || PortOffice.atPort()?.id!=='cape')
-          throw Error('这趟约定已更新，翻开航簿看看。');
+          throw Error('这趟约定刚改过，翻开航簿再看。');
         book.active=structuredClone(t);
       });
       this.trip=t; PortOffice.panel.close();
@@ -29916,7 +29919,7 @@ const FogVoyage = {
       await Ledger.change(d=>{
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('邮艇还有一封信等你。先记下船位、收起邮报，再来借岸图。');
         d.fogVoyage ??= {active:null,last:null,returns:0};
-        if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这册航簿已经启用，请接续航程。');
+        if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这本航簿已经翻开了，接上去就行。');
         d.fogVoyage.active=structuredClone(t);
       });
       this.trip=t; PortOffice.panel.close(); setSail();
@@ -29932,7 +29935,7 @@ const FogVoyage = {
           throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
         const restored=await Ledger.change(d=>{
           const s=d.fogVoyage?.active;
-          if (!s || s.id!==saved.id || s.owner!==saved.owner) throw Error('航簿已被接续，请再查看一次。');
+          if (!s || s.id!==saved.id || s.owner!==saved.owner) throw Error('航簿刚在别处接上了，再看一眼。');
           s.owner=Freight.owner; s.rest=false; s.seq++;
           return structuredClone(s);
         });
