@@ -323,9 +323,15 @@ async function takeFrame(page, base, scene, dir) {
   assert.ok(await page.locator('#hud').evaluate(el => el.classList.contains('hud-hidden')));
   // These events develop in the simulation after entry. Keep all other scenes at the first navigable frame.
   const seconds = ({'10':10,'14':8.5,'15':1})[scene.id] || 1/30;
-  const state = await page.evaluate(seconds => {
+  const state = await page.evaluate(async seconds => {
     const {Boat,Weather,Cam,Waves,Whales,Birds,S} = GAME;
     GAME.warm(seconds);
+    GAME.render();
+    const deadline=performance.now()+45000;
+    while(pendingScenery.size){
+      if(performance.now()>deadline)throw Error('场景地貌未完成');
+      await new Promise(done=>setTimeout(done,16));
+    }
     GAME.render();
     const canvas = document.querySelector('#c'), gl = canvas.getContext('webgl2');
     const debug = gl.getExtension('WEBGL_debug_renderer_info');

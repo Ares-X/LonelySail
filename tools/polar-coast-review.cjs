@@ -25,7 +25,7 @@ async function sail(page,route){
   for(let i=0;i<4;i++)await page.keyboard.press('[');
   const captures=[];
   for(const [stage,limit] of stages){
-    const state=await page.evaluate(({route,limit})=>{
+    const state=await page.evaluate(async({route,limit})=>{
       const island=Islands.worldLand.find(i=>i.id===route.coast);
       if(!island)throw Error('Unknown coast '+route.coast);
       const sounding=()=>{
@@ -39,6 +39,12 @@ async function sail(page,route){
         PassagePilot.departureHeading=Math.atan2(dx,dz)-clamp(leeway,-.35,.35);
         for(let j=0;j<12;j++)GAME.step(.1,0,.1);
         if(Boat.ground || S.simT>2000)throw Error('Approach stalled '+JSON.stringify([S.simT,sounding(),Boat.u,Boat.v,Boat.heading,Boat.ground]));
+      }
+      GAME.render();
+      const deadline=performance.now()+45000;
+      while(pendingScenery.size){
+        if(performance.now()>deadline)throw Error('Ice geometry did not settle');
+        await new Promise(done=>setTimeout(done,16));
       }
       GAME.render();
       const error=gl.getError() || byId('err').textContent;

@@ -10,7 +10,7 @@
 - **快航与视角**：出港默认三倍快航，点航速旁的 **快航 3×** 可切回原速（会记住选择，航速表始终显示实际船速）。**C** 切换追随、远景和甲板视角；在沉没神殿上方按 **V** 可潜入海底。
 - **船坞（B）**：可在白鹭、夜鸦、丹霞、渡星和黑珍珠号之间换船。货重和渔获都会压低吃水。黑珍珠号的三桅十二帆和艉楼参考了电影的[拍摄模型](https://www.jduncandesign.com/work/project-two-8wzh7)、[帆装记录](https://www.courtneyjohnandersen.com/past-projects/black-pearl)与[艉楼模型](https://propstore.com/product/pirates-of-the-caribbean-the-curse-of-the-black-pearl/black-pearl-light-up-model-stern/)。
 - **绕标试航**：从右上角 **航具 → 绕标试航** 可在当前水面摆出三道红白旗门，按罗盘金标和「向标」读数跑完三段并对比上次用时。
-- **声音与天气**：**M** 开关音乐，**T** 暂停船钟，**[ / ]** 调节时间快慢，**U** 隐藏界面。手册里可以预览晴、阴、雨、雾、雷暴和不同时段。
+- **声音与天气**：**M** 开关音乐，**T** 暂停船钟，**[ / ]** 调节时间快慢，**U** 隐藏界面。手册里可以预览晴、阴、雨、雾、雷暴和不同时段。在「声音与画质」里可切换自动或手动分辨率。自动模式随航行帧率调整海景的清晰度，仪表和文字保持屏幕分辨率。
 
 ## 世界海图与八片海域
 
@@ -61,9 +61,20 @@
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-需本机已安装 Node.js、Playwright 和 Chrome（可用 `PLAYWRIGHT_PATH` 指定 Playwright 路径）：
+本地验收使用 Node.js 20 或更新版本，以及已安装的 Google Chrome。
 
 ```sh
+npm ci
+npm run check            # 检查游戏和工具的 JavaScript 语法
+npm test                 # 顺序运行全部冒烟与航线检查
+npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
+```
+
+需要单独调用工具时，先设置 Playwright 的包路径，再运行对应命令。
+
+```sh
+export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"
+
 # 场景与视觉图册
 node tools/capture-scene-review.cjs
 node tools/light-cycle-review.cjs --capture

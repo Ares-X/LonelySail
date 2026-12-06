@@ -34,6 +34,23 @@ async function pixelChange(page,saveReference=false) {
     return changed;
   },saveReference);
 }
+// The reference frame comes from a settled view. A render asks for the coast survey tiles
+// its view needs and binds them a few renders later once they are built, so the island in
+// the catamaran's sample box differs between two renders seconds apart even with the
+// camera still. Render only once the tile queue has drained, and stop when three such
+// renders in a row agree.
+async function settledReference(page) {
+  let saved=false, steady=0;
+  for (let i=0;i<40;i++) {
+    await page.waitForFunction(() => pendingCoastalTiles.size === 0 &&
+      (typeof pendingScenery === 'undefined' || pendingScenery.size === 0), null, {timeout:30000});
+    const changed=saved ? await pixelChange(page) : 1;
+    if (changed===0) { if (++steady===3) return; }
+    else { await pixelChange(page,true); saved=true; steady=0; }
+    await page.waitForTimeout(i<4 ? 100 : 300);
+  }
+  throw new Error('甲板视角没有稳定下来。');
+}
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -47,7 +64,7 @@ async function pixelChange(page,saveReference=false) {
         await page.locator('#fleet-open').click(); await page.locator('[data-ship="'+ship+'"]').click();
       }
       await lookAtCargoBed(page);
-      await pixelChange(page,true);
+      await settledReference(page);
       await harbour(page); await page.locator('[data-office-key=accept-glass]').click();
       await page.waitForFunction(()=>!!Freight.current());
       assert.ok(await pixelChange(page)>250,ship+' 应能从舵位看到船上的透镜');

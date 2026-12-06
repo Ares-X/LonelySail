@@ -17,6 +17,7 @@ async function main() {
     // drifting mist or a rolling camera cannot make an immobile body pass.
     for (const route of ['encounter=rlyeh','scene=17']) {
       await page.goto(url.href + '?test&' + route);
+      await page.waitForFunction(()=>!!window.GAME);
       const motion = await page.evaluate(() => {
         const width=320, height=180, start=S.simT;
         const uniform1f=gl.uniform1f;
@@ -48,6 +49,7 @@ async function main() {
       assert.equal(motion.glError, 0);
     }
     await page.goto(url.href + '?test&encounter=rlyeh');
+    await page.waitForFunction(()=>!!window.GAME);
 
     async function advance(frames) {
       let peakLift=0;
@@ -111,6 +113,7 @@ async function main() {
       await page.locator('#scene-course').selectOption(id);
       // The free-sailing manual opens this link in a new tab; reuse the test context.
       await page.goto(await page.locator('#scene-sail').evaluate(anchor=>anchor.href));
+      await page.waitForFunction(()=>!!window.GAME);
       assert.equal(new URL(page.url()).searchParams.get('scene'), id);
       assert.ok(await page.evaluate(()=>underway && Boat.ground===0));
     }
@@ -128,6 +131,7 @@ async function main() {
     assert.ok(daylight.swimmers===0 && daylight.landmark===null && daylight.level<.01, JSON.stringify(daylight));
     assert.equal(daylight.glError, 0);
     await page.goto(url.href+'?test&encounter=rlyeh');
+    await page.waitForFunction(()=>!!window.GAME);
     const approach=await page.evaluate(()=>{
       const body=SleeperPassage;
       // Keep the simulation instant and camera fixed. Only the ship changes side.
@@ -154,6 +158,33 @@ async function main() {
     assert.ok(approach.left.yaw<-.20 && approach.right.yaw>.20,JSON.stringify(approach));
     assert.ok([approach.left,approach.right].every(s=>s.contact>.65 && s.firstStep<.01),JSON.stringify(approach));
     assert.ok(approach.highestBed<0,JSON.stringify(approach));
+    // Enter each local effect from offshore, then leave and return. Its close-up
+    // mesh must finish off-frame, free the GPU buffers, and allow a fresh request.
+    for(const id of ['dagon-tablet','devil-reef']){
+      const streamed=await page.evaluate(async id=>{
+        const site=Islands.landmarks.find(i=>i.kind===id);
+        const prepare=()=>{
+          Waves.originX=site.x+(site===tabletSite?1250:510); Waves.originZ=site.z;
+          Boat.x=Boat.z=0; Cam.pos=[0,2,0]; Sky.sunDir=[0,-1,0];
+          Islands.timer=0; Islands.update(0); ReefSwimmers.update();
+        };
+        prepare();
+        const job=nearbyScenery.get(site.id);
+        if(!job || job.mesh || !pendingScenery.has(job))return false;
+        const end=performance.now()+45000;
+        while(!job.mesh && performance.now()<end) await new Promise(done=>setTimeout(done,16));
+        if(!job.mesh?.count)return false;
+        const mesh=job.mesh;
+        releaseDistantScenery(site.x,site.z+30000);
+        if(nearbyScenery.has(site.id) || gl.isVertexArray(mesh.vao) ||
+           Object.values(mesh.bufs).some(buffer=>gl.isBuffer(buffer)))return false;
+        prepare();
+        const next=nearbyScenery.get(site.id);
+        releaseDistantScenery(site.x,site.z+30000);
+        return !!next && next!==job && !pendingScenery.has(next) && gl.getError()===0;
+      },id);
+      assert.ok(streamed,id+' offshore approach, eviction and re-entry');
+    }
     assert.deepEqual(errors, []);
     assert.equal((await page.locator('#err').textContent()).trim(), '');
     console.log(JSON.stringify({travel,approach,exposed,reduced,hidden,relief,crossing,daylight}));

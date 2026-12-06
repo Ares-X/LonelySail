@@ -1,0 +1,25 @@
+name: Source checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - name: Keep local captures and design drafts out of Git
+        run: |
+          if [ -n "$(git ls-files -- output/ 设计/)" ]; then
+            echo 'Local captures and design drafts must be removed from this change.'
+            exit 1
+          fi
