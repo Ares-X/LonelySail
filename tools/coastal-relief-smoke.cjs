@@ -10,7 +10,8 @@ async function probe() {
   const {Islands} = GAME;
   Islands.prepareChart();
   const sites = [Islands.landmarks.find(i=>i.kind==='lighthouse'),
-    Islands.allSites.find(i=>i.id==='-87,18'), Islands.worldLand.find(i=>i.landGroup==='north-reach')];
+    ...['-87,18','-89,19','-92,13'].map(id=>Islands.allSites.find(i=>i.id===id)),
+    Islands.worldLand.find(i=>i.landGroup==='north-reach')];
   // Evaluate the triangle that the GPU rasterizes at a sounding position,
   // including interpolation between its three displaced vertices.
   const vs = compile(gl.VERTEX_SHADER,PREC+GLSL_ISLAND_RELIEF+`
