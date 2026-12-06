@@ -1,0 +1,151 @@
+// Charge, cancel and release through the player's keyboard, touchscreen and button.
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
+async function enter(page) {
+  await page.goto(game+'?test&scene=flying-fish');
+  await page.locator('#fish-open').click();
+  await page.evaluate(()=>Ledger.ready);
+}
+const advance=(page,seconds)=>page.evaluate(t=>GAME.warm(t),seconds);
+async function finishCast(page) {
+  await page.waitForFunction(()=>Fishing.phase==='cast');
+  return page.evaluate(()=>{
+    const release=Fishing.backTime+Fishing.strokeTime;
+    let steps=0;
+    while (Fishing.phase==='cast' && steps<180) {
+      GAME.step(1/60); steps++;
+      if (Fishing.age<release && Fishing.phase==='cast' && Fishing.flight!==0) throw Error('前送完成前鱼线已放出');
+    }
+    return {range:Fishing.throwRange,seconds:Fishing.flightTime,phase:Fishing.phase,
+      elapsed:steps/60,keyUpLoad:Fishing.castStartLoad,autoBack:Fishing.backTime,
+      error:Math.hypot(Fishing.target.x-Fishing.castTo.x,Fishing.target.z-Fishing.castTo.z)};
+  });
+}
+async function checkRodAction(page) {
+  await enter(page);
+  await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
+  await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').click();
+  await page.evaluate(()=>{
+    Math.random=mulberry32(24); Weather.paused=true; Weather.hour=12; Weather.init(OVR.find(w=>w.name==='无风'));
+    Fishing.findSchool(); GAME.warm(.8);
+  });
+  const pose=(dt=0)=>page.evaluate(dt=>{
+    if (dt) GAME.step(dt);
+    GAME.render();
+    const {p,u}=FishingVisual.shader;
+    return {tip:Array.from(gl.getUniform(p,u.uLineA)),hook:Array.from(gl.getUniform(p,u.uLineB))};
+  },dt);
+  const span=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  const rest=await pose();
+  await page.keyboard.down('Space');
+  assert.deepEqual(await pose(),rest,'仅重绘备竿不能推进竿尖或钩饵');
+  await advance(page,.70);
+  const back=await pose();
+  assert.ok(span(rest.tip,back.tip)>.40,'后摆时能看到竿尖离开原位');
+  await page.keyboard.up('Space');
+  const released=await pose();
+  assert.ok(span(back.hook,released.hook)<.01,'松键这一瞬，饵仍悬在原竿尖下');
+  const forward=await pose(1/24);
+  assert.ok(span(released.hook,forward.hook)<.25,'前送第一帧的钩饵随竿移动');
+  assert.deepEqual(await pose(),forward,'重复绘制同一模拟帧不能改变线的两端');
+  await finishCast(page);
+  await page.keyboard.down('Space');
+  await page.evaluate(()=>{
+    for (let i=0;i<900 && Fishing.phase==='retrieve';i++) GAME.step(1/60);
+  });
+  assert.equal(await page.evaluate(()=>Fishing.phase),'bite');
+  const bite=await pose();
+  await page.keyboard.up('Space');
+  const struck=await pose();
+  assert.ok(span(bite.tip,struck.tip)<.005 && span(bite.hook,struck.hook)<.01,'刺中时鱼嘴和竿尖均留在原位');
+  const next=await pose(1/24);
+  assert.ok(span(struck.tip,next.tip)<.20,'刺鱼由手腕带起，竿尖不能在第一帧跳走');
+}
+
+async function main() {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+    headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    const page=await browser.newPage(), errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await enter(page);
+    const results=[];
+    for (const hold of [0,.36,.71,1.4]) {
+      const stock=await page.evaluate(()=>Ledger.state.fishMarket.bait.shrimp);
+      await page.keyboard.down('Space');
+      if (hold) await advance(page,hold);
+      const aim=await page.evaluate(()=>({phase:Fishing.phase,range:Fishing.plannedRange,load:Fishing.castLoad,
+        stock:Ledger.state.fishMarket.bait.shrimp,deposit:!!Fishing.pendingCast}));
+      assert.deepEqual([aim.phase,aim.stock,aim.deposit],['ready',stock,false],'后摆阶段可以放弃，不会扣饵');
+      if (hold) assert.ok(aim.load>0);
+      await page.keyboard.up('Space');
+      const drop=await finishCast(page);
+      assert.equal(drop.phase,'wait');
+      assert.ok(Math.abs(drop.range-aim.range)<.001 && drop.error<.001,'所见距离就是入水距离');
+      assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait.shrimp),stock-1);
+      assert.equal(!!drop.autoBack,hold===0);
+      results.push(drop);
+      await page.keyboard.press('f'); await page.keyboard.press('f');
+    }
+    const [tap,short,half,full]=results;
+    assert.ok(short.range<6.5 && half.range>8 && half.range<12 && Math.abs(full.range-tap.range)<.01,JSON.stringify(results));
+    assert.ok(tap.range>14.9 && short.seconds<half.seconds && half.seconds<full.seconds);
+    const wind={};
+    for(const [trial,bait,side] of [['left','popper',1],['iron','jig',1],['right','popper',-1]]) {
+      await page.locator('#fish-kit').click();
+      await page.locator('#fish-method-lure').click(); await page.locator('#fish-bait').selectOption(bait);
+      await page.locator('#fish-kit-done').click();
+      const aim=await page.evaluate(direction=>{
+        Weather.cur.wind=16;
+        Waves.windAng=FishingStation.bearing+direction*Math.PI/2;
+        return {...Fishing.castPoint(),bearing:FishingStation.bearing};
+      },side);
+      await page.keyboard.press('Space');
+      assert.equal((await finishCast(page)).phase,'retrieve');
+      wind[trial]=await page.evaluate(aim=>{
+        const {x,z}=Fishing.target, a=aim.bearing;
+        if(Math.hypot(x-aim.x,z-aim.z)>.001) throw Error('风偏预计落点与实际入水位置不符');
+        return (x-Fishing.castFrom.x)*Math.cos(a)-(z-Fishing.castFrom.z)*Math.sin(a);
+      },aim);
+      await page.keyboard.press('f'); await page.keyboard.press('f');
+    }
+    assert.ok(wind.left>1 && wind.iron>0 && wind.iron<wind.left/2 && wind.right< -1,JSON.stringify(wind));
+    await page.keyboard.down('Space'); await advance(page,.67);
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur'))); await page.keyboard.up('Space');
+    assert.equal(await page.evaluate(()=>Fishing.phase==='ready' && !Fishing.held && !Fishing.pendingCast),true);
+
+    const mobile=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}});
+    mobile.on('pageerror',e=>errors.push(e.message)); await enter(mobile);
+    const cdp=await mobile.context().newCDPSession(mobile), action=mobile.locator('#fish-action');
+    const current=()=>mobile.evaluate(()=>Ledger.state.fishMarket.bait.shrimp);
+    const stock=await current();
+    for(const ending of ['touchCancel','touchEnd']) {
+      const b=await action.boundingBox(),point={x:b.x+b.width/2,y:b.y+b.height/2};
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+      await advance(mobile,.71);
+      assert.equal(await mobile.locator('#fish-verb').innerText(),'松手抛竿');
+      await cdp.send('Input.dispatchTouchEvent',{type:ending,touchPoints:[]});
+      if(ending==='touchCancel') {
+        assert.equal(await mobile.evaluate(()=>Fishing.phase==='ready' && !Fishing.held && !Fishing.pendingCast),true);
+        assert.equal(await current(),stock);
+      } else {
+        const cast=await finishCast(mobile);
+        assert.ok(Math.abs(cast.range-half.range)<.35 && await current()===stock-1);
+      }
+    }
+    await mobile.keyboard.press('f'); await mobile.keyboard.press('f');
+    await action.press('Enter');
+    const enterCast=await finishCast(mobile);
+    assert.equal(Math.round(enterCast.range),15,'单次激活按预设抛距');
+    await checkRodAction(page);
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({metres:results.map(r=>+r.range.toFixed(2)),flight:results.map(r=>+r.seconds.toFixed(2)),
+      windMetres:wind,touch:'取消保饵、松手单次出手、Enter 点投通过'}));
+  } finally {await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});
