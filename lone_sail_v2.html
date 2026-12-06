@@ -3588,7 +3588,12 @@ uniform int uSurveyLayer[6];
 uniform vec4 uSchool[6]; uniform vec4 uWhale, uHookFish, uHookHeading, uWhaleImpact;
 uniform float uWhaleGlow;
 uniform vec2 uSwimmerLight; // visibility and signed flank turn
-layout(std140) uniform SchoolPoses { vec4 uSchoolFish[60]; vec4 uSchoolFlank[6]; };
+layout(std140) uniform SchoolPoses {
+  vec4 uSchoolFish[60];    // relative XZ, heading, projected body length
+  vec4 uSchoolStroke[60];  // depth, bank, tail phase, tail amplitude
+  vec4 uSchoolFlank[6];    // species' back colour and half-width
+  vec4 uSchoolBelly[6];    // belly colour and body height
+};
 uniform sampler2D uSwimmerMap;
 uniform vec4 uSwimmerArea; // local XZ centre, inverse footprint, night visibility
 uniform highp sampler2D uSeaFilm;
@@ -4589,41 +4594,58 @@ void main(){
       vec4 fish=uSchoolFish[i*10+j];
       float len=fish.w;
       if(len<.03) break;
-      vec2 d=vWorld.xz-fish.xy+N.xz*.032;
+      vec4 strokePose=uSchoolStroke[i*10+j];
+      float depth=max(0.,strokePose.x);
+      // Follow the view through the moving film to each fish's own depth.
+      vec2 d=vWorld.xz-fish.xy+through*depth;
       if(dot(d,d)>2.25*len*len) continue;
       vec2 dir=vec2(sin(fish.z),cos(fish.z));
       vec2 q=vec2(dot(d,dir),dot(d,vec2(dir.y,-dir.x)))/len;
       float crossTrack=q.y;
-      float wag=.20*pow(clamp(.26-q.x,0.,.8),2.)*sin(uWorldT*11.+float(j)-8.*q.x);
+      float wag=strokePose.w*pow(clamp(.26-q.x,0.,.8),2.)*sin(strokePose.z-8.*q.x);
       q.y-=wag;
       float along=(q.x-.055)/.44;
-      float flank=.128*sqrt(max(0.,1.-along*along))*smoothstep(-.42,-.10,q.x);
-      float stroke=clamp(.54*fp/len,.012,.12);
+      vec4 flankTone=uSchoolFlank[i];
+      float bank=sin(strokePose.y);
+      vec4 belly=uSchoolBelly[i];
+      vec2 crossBody=vec2(dir.y,-dir.x);
+      float bankCos=cos(strokePose.y), oblique=dot(through,crossBody);
+      float breadth=length(vec2(flankTone.w*(bankCos+oblique*bank),belly.w*(bank-oblique*bankCos)));
+      float flank=breadth*sqrt(max(0.,1.-along*along))*smoothstep(-.42,-.10,q.x);
+      float path=depth/max(.36,-waterRay.y);
+      float stroke=clamp((.54*fp+.011*path)/len,.012,.15);
       float bodyEdge=max(abs(q.y)-flank,abs(q.x-.055)-.44);
       // Two swept lobes meet the narrow tail stock and leave a notch between them.
       float fork=clamp((-.31-q.x)/.22,0.,1.);
       float tailEdge=max(abs(abs(q.y)-.108*fork)-.030,abs(q.x+.42)-.11);
       float torso=1.-smoothstep(-stroke,stroke,bodyEdge);
-      float mask=max(torso,.65*(1.-smoothstep(-stroke,stroke,tailEdge)));
-      float visible=group.w*(1.-smoothstep(.12,.48,fp/len));
-      vec4 flankTone=uSchoolFlank[i];
-      float roll=sin(flankTone.w+float(j)*(2.41*2.2+.73));
+      float finReach=clamp((.20-q.x)/.23,0.,1.);
+      float finEdge=max(abs(abs(q.y)-breadth*(.65+.80*finReach))-.018*(1.-.72*finReach),abs(q.x-.085)-.115);
+      float mask=max(torso,max(.65*(1.-smoothstep(-stroke,stroke,tailEdge)),.50*(1.-smoothstep(-stroke,stroke,finEdge))));
+      float visible=group.w*(1.-smoothstep(.12,.48,fp/len))*exp(-path*(.66+.85*uRain));
+      visible*=smoothstep(-.14,.015,strokePose.x/len);
       float side=clamp(q.y/max(.032,flank),-1.,1.);
-      float stripe=side-.57*roll;
-      float scales=exp(-12.*stripe*stripe)*smoothstep(-.31,-.07,q.x);
-      float gill=1.-smoothstep(.02,.12,abs(q.x-.26));
-      float glint=scales*(.23+.77*roll*roll)*(1.-.43*gill);
-      shoalLight+=torso*visible*(flankTone.rgb*(.26+.20*side)+.12*glint);
-      shoalInk=max(shoalInk,mask*visible*(.57+.21*(1.-side*side)));
+      float dome=sqrt(max(0.,1.-side*side));
+      float facing=clamp(side*bankCos+dome*bank,-1.,1.);
+      vec3 skinNormal=vec3(dir.y*facing,sqrt(max(0.,1.-facing*facing)),-dir.x*facing);
+      float sideLight=dot(L.xz,crossBody);
+      float scales=smoothstep(.12,.78,abs(facing))*smoothstep(-.15,.55,facing*sideLight+.34*dome*abs(bank));
+      float eye=1.-smoothstep(.014,.038+stroke,length(vec2(q.x-.35,abs(q.y)-.052)));
+      vec3 pigment=mix(flankTone.rgb,belly.rgb,scales*.49);
+      float sheen=pow(max(0.,dot(reflect(-L,skinNormal),V)),10.);
+      vec3 skin=pigment*(amb*.22+sunlight*(.038+.16*max(0.,dot(skinNormal,L))));
+      skin+=scales*(.012*amb+(.011+.18*sheen)*sunlight)*smoothstep(-.34,-.09,q.x);
+      shoalLight+=torso*visible*skin*(1.-.78*eye);
+      shoalInk=max(shoalInk,mask*visible*(.83+.17*dome));
       // A surfacing back only dimples the film immediately behind the fish.
       float stern=smoothstep(-.88,-.57,q.x)*(1.-smoothstep(-.29,-.07,q.x));
       float ridge=abs(abs(crossTrack)-(.095-.19*q.x));
       shoalWake=max(shoalWake,(1.-smoothstep(.008,.047+stroke,ridge))*stern*
-        smoothstep(.48,.95,roll)*visible);
+        (1.-smoothstep(.02,.15,depth/len))*visible);
     }
   }
-  body*=1.-.60*shoalInk;
-  body+=shoalLight*(amb*.36+sunlight*.105+uBio*uBioCol*.10);
+  body=body*(1.-.90*shoalInk)+shoalLight;
+  sss*=1.-.82*shoalInk;
   // Follow the hooked animal through the surface between breaches.
   if(uHookFish.w>0. && distance(vWorld.xz,uHookFish.xz)<uHookFish.w+1.5){
     float depth=vWorld.y-uHookFish.y;
@@ -18854,7 +18876,7 @@ const StarTide = {
 };
 
 const Schools = {
-  list: [], timer: 18, u: new Float32Array(24), poses: new Float32Array((60+6)*4), surfacing: [],
+  list: [], timer: 18, u: new Float32Array(24), poses: new Float32Array((60*2+6*2)*4), surfacing: [],
   bindPoses(ocean) {
     this.buffer=gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
@@ -18872,11 +18894,13 @@ const Schools = {
         const f = Boat.fwd(), a = (Math.random() - 0.5) * 2.2, d = 32 + Math.random() * 96;
         const ca = Math.cos(a), sa = Math.sin(a);
         const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
-        const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + Math.random() * 14, vx: (Math.random() - .5) * 1.2, vz: (Math.random() - .5) * 1.2, life: 140 + Math.random() * 120, t: 0, k: 0 };
+        const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + Math.random() * 14,
+          cruise:.28+.35*Math.random(), weave:.18+.27*Math.random(), vx:0, vz:0, life:140+Math.random()*120, t:0, k:0 };
         if (Islands.heightAt(sc.x,sc.z)<-.38) {
           const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
           const ground=fishingGroundAt({x:gx,z:gz}).id;
           Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),Math.random()<.43));
+          sc.course=sc.heading;
           this.list.push(sc);
           if (day && Math.random()<.7) Birds.spawnHunters(sc);
         }
@@ -18884,14 +18908,83 @@ const Schools = {
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i]; s.t += dt;
+      if(s.species){
+        // Steer away from the nearest point on the moving hull and its approaching bow.
+        const dx=s.x-Boat.x,dz=s.z-Boat.z,bx=Math.sin(Boat.heading),bz=Math.cos(Boat.heading);
+        const half=Boat.ship.length*.5, ahead=clamp(dx*bx+dz*bz,-half+Math.min(0,Boat.u*1.5),half+Math.max(0,Boat.u*1.5));
+        const awayX=dx-bx*ahead,awayZ=dz-bz*ahead;
+        const beam=Boat.ship.beam*.5+Boat.ship.hullOffset, way=Math.hypot(Boat.u,Boat.v);
+        const alarm=(1-smooth(beam+.8,beam+4.4+Math.min(4.,way),Math.hypot(awayX,awayZ)))*(.10+.90*smooth(.25,2.5,way));
+        s.boatAlarm=lerp(s.boatAlarm||0,alarm,-Math.expm1(-dt*(alarm>(s.boatAlarm||0)?2.2:.55)));
+        s.course??=s.heading;
+        let course=s.course+(s.weave??.30)*Math.sin(s.t*.14+s.seed)+.18*Math.sin(s.t*.073);
+        // A shoal nearing a bank turns seaward while it still has room to turn.
+        if(Islands.heightAt(s.x+2.4*Math.sin(course),s.z+2.4*Math.cos(course))>-.50){
+          const left=course-1.5,right=course+1.5;
+          s.course=Islands.heightAt(s.x+3*Math.sin(left),s.z+3*Math.cos(left))
+                  <Islands.heightAt(s.x+3*Math.sin(right),s.z+3*Math.cos(right))?left:right;
+          course=s.course;
+        }
+        const escape=Math.hypot(awayX,awayZ)>.08?Math.atan2(awayX,awayZ):Boat.heading+Math.PI*.5;
+        course+=angWrap(escape-course)*s.boatAlarm;
+        s.trailHeading??=s.heading;
+        s.turnRate=clamp(angWrap(course-s.heading)*1.4,-1.1,1.1);
+        s.heading+=s.turnRate*dt;
+        s.trailRate=angWrap(s.heading-s.trailHeading)*.86;
+        s.trailHeading+=s.trailRate*dt;
+        const speed=(s.cruise??.45)*(.89+.11*Math.sin(s.t*.44+s.seed))*(1+1.9*s.boatAlarm);
+        s.vx=speed*Math.sin(s.heading); s.vz=speed*Math.cos(s.heading);
+      }
       const nx=s.x+s.vx*dt,nz=s.z+s.vz*dt;
       if (Islands.heightAt(nx,nz)<-.38) { s.x=nx; s.z=nz; }
-      else { s.vx=-s.vx; s.vz=-s.vz; }
-      s.vx += (Math.random() - .5) * dt * 0.6; s.vz += (Math.random() - .5) * dt * 0.6;
-      s.R = Math.max(6, s.R + (Math.random() - .5) * dt * 2);
+      else { s.vx=0; s.vz=0; }
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
-      if (Math.random() < dt * 2.5 * s.k) { const a = Math.random() * TAU, r = Math.random() * s.R * 0.7; splash(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, 6, 1.6, 0.6, 0.5, 0.25, s); }
+      if (s.k>.06 && !Fishing.shoals.some(survey=>survey.source===s)) this.waterContacts(s,dt,false);
       if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
+    }
+  },
+  surfaceTracks:new WeakMap(),
+  waterContacts(s,dt,angling) {
+    if(dt<=0 || !s.species) return;
+    let track=this.surfaceTracks.get(s);
+    // Opening the tackle, changing school owners and unpausing start with a
+    // fresh sample. A gap in observations is not a strike on the surface.
+    if(!track || Math.abs(S.t-track.time-dt)>.001) {
+      track={time:S.t,points:[]};this.surfaceTracks.set(s,track);
+    }
+    track.time=S.t;
+    const shape=s.species.shape,form=FishingVisual.forms[shape]||FishingVisual.forms.silver;
+    const radius=angling?s.radius:clamp(s.R*.40,2.6,4.5);
+    // Sample the crown of the shoulder at the fish mesh's +.055 body station.
+    // The body is scaled to include the long snout on needlefish.
+    let fore=.055, high=.99*form[1]+(shape==='mahi'?.034:.014)*.997+.008*(1-fore);
+    if(shape==='needle') {fore=(fore-.065)/1.15;high/=1.15;}
+    for(let i=0;i<s.count;i++) {
+      const turn=feedingTurn(s,i,S.t,radius),length=turn.length;
+      const bend=turn.amplitude*(.26-fore)**2*Math.sin(turn.swim-8*fore);
+      const side=bend*Math.cos(turn.roll)-high*Math.sin(turn.roll);
+      const up=bend*Math.sin(turn.roll)+high*Math.cos(turn.roll);
+      const along=fore*Math.cos(turn.pitch)+up*Math.sin(turn.pitch);
+      const dx=Math.sin(turn.yaw),dz=Math.cos(turn.yaw);
+      const cx=turn.x-(angling?Waves.originX:0), cz=turn.z-(angling?Waves.originZ:0);
+      const x=cx+length*(along*dx+side*dz), z=cz+length*(along*dz-side*dx);
+      let gap=length*(up*Math.cos(turn.pitch)-fore*Math.sin(turn.pitch))-turn.depth;
+      // Away from the film, this sub-body-length offset cannot cross a crest.
+      if(Math.abs(gap)<length*.27) gap+=Waves.height(cx,cz)-Waves.height(x,z);
+      const gx=x+Waves.originX,gz=z+Waves.originZ,prev=track.points[i];
+      if(prev && (gap>=0)!==(prev.gap>=0)) {
+        const speed=Math.abs(gap-prev.gap)/dt, entry=gap<0;
+        const since=gap/(gap-prev.gap);
+        const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
+        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91));
+        if(entry && speed>.12) {
+          const effort=clamp(speed,.12,1.4);
+          splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,
+            .08+.16*length,.26+.12*effort,.026+.036*effort,s.source||s);
+        }
+      }
+      if(prev) {prev.x=gx;prev.z=gz;prev.gap=gap;}
+      else track.points[i]={x:gx,z:gz,gap};
     }
   },
   prepareUniforms() {
@@ -18905,23 +18998,23 @@ const Schools = {
       const originX=angling?Waves.originX:0, originZ=angling?Waves.originZ:0;
       const radius=angling?s.radius:clamp(s.R*.40,2.6,4.5);
       const flank=FishingVisual.color(s.species.color);
-      this.poses.set([...flank,(s.seed+S.t*.48)*2.2],(60+group)*4);
+      const form=FishingVisual.forms[s.species.shape] || FishingVisual.forms.silver;
+      this.poses.set([...flank,form[0]],(120+group)*4);
+      this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
       const near=angling?1:s.k*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
       let extent=0;
       for(let i=0;i<s.count;i++){
         const turn=feedingTurn(s,i,S.t,radius),x=turn.x-originX,z=turn.z-originZ;
-        const length=Math.min(.72,lerp(s.species.length[0],s.species.length[1],.30+.66*((i*7+3)%11)/10));
-        this.poses.set([x,z,turn.yaw,length],(group*10+i)*4);
-        extent=Math.max(extent,Math.hypot(turn.x-s.x,turn.z-s.z)+1.5*length+.04);
-        if(near>.01){
-          const leaper=s.species.shape==='flying'||s.species.shape==='needle';
-          const rise=Math.max(0,turn.roll);
-          const height=angling || leaper ? -.060+(leaper?.65:.25)*rise*rise : -.11+.11*turn.roll;
-          const level=height-.36*(1-near);
-          if(level>-.22 && (!angling || turn.roll>-.38)){
-            const water=Waves.height(x,z), y=water+length*level;
-            this.surfacing.push({species:s.species,x,y,z,water,length,turn,index:i});
-          }
+        const length=turn.length, slot=group*10+i;
+        this.poses.set([x,z,turn.yaw,length*Math.cos(turn.pitch)],slot*4);
+        this.poses.set([turn.depth,turn.roll,turn.swim%TAU,turn.amplitude],(60+slot)*4);
+        extent=Math.max(extent,Math.hypot(turn.x-s.x,turn.z-s.z)+1.5*length+3.3*Math.max(0,turn.depth));
+        // A deep body is visible through refraction. Submit geometry when its fins
+        // or pitched nose can actually cross the film near the viewer.
+        const crown=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length;
+        if(near>.01 && turn.depth<crown+.04){
+          const water=Waves.height(x,z), y=water-turn.depth;
+          this.surfacing.push({species:s.species,x,y,z,water,length,turn});
         }
       }
       this.u.set([s.x-originX,s.z-originZ,extent,angling?1:s.k],group*4);
@@ -24967,6 +25060,10 @@ function feedingCell(x,z,cellSize=1) {
   const column=Globe.xNear(x*cellSize,DEPARTURE.x)/cellSize;
   return Math.imul(column,73856093)^Math.imul(z,19349663)^0x9e3779b9;
 }
+function feedingFishLength(school,index) {
+  const [small,large]=school.species.length;
+  return Math.min(.72,lerp(small,large,.30+.66*((index*7+3)%11)/10));
+}
 function schoolProfile(ground, seed, hunting, previous=[]) {
   const random=mulberry32(seed), water=fishingGrounds[ground];
   const conditions=fishingConditions();
@@ -24988,25 +25085,67 @@ function schoolProfile(ground, seed, hunting, previous=[]) {
   return {species,predator,formation,count,seed:random()*TAU,heading:random()*TAU,pressure:0};
 }
 function feedingTurn(school,index,time,r=school.radius) {
-  const phase=school.seed+time*.48+index*2.41, beat=phase*2.2+index*.73;
-  const rank=(index+.5)/school.count, h=school.heading;
-  let along,across,yaw;
-  if (school.formation==='ball') {
-    const angle=phase*.8, ring=(.28+.52*rank)*r;
-    along=ring*Math.cos(angle); across=ring*Math.sin(angle); yaw=h+angle+Math.PI/2;
-  } else if (school.formation==='ribbon') {
-    along=(rank-.5)*r*2.5+.23*Math.sin(phase);
-    across=(index%2-.5)*r*.26+.31*Math.sin(time*.8+3*rank+school.seed); yaw=h+.22*Math.cos(phase);
-  } else {
-    const offset=index*2.4+school.seed;
-    along=.76*r*Math.cos(offset)+.28*Math.cos(phase); across=.72*r*Math.sin(offset)+.3*Math.sin(phase); yaw=h-phase;
-  }
-  if (school.alarm) {
-    along+=Math.cos(index*2.4)*r*.47*school.alarm;
-    across+=Math.sin(index*2.4)*r*.65*school.alarm;
-  }
-  return {phase,beat,roll:Math.sin(beat),yaw,
-    x:school.x+along*Math.sin(h)+across*Math.cos(h),z:school.z+along*Math.cos(h)-across*Math.sin(h)};
+  const length=feedingFishLength(school,index), rank=(index+.5)/school.count;
+  const key=school.seed+index*2.39996, variation=.5+.5*Math.sin(key*1.41);
+  const source=school.source || school, traveling=source.R!==undefined;
+  const ribbon=school.formation==='ribbon', ball=school.formation==='ball';
+  const leaper=school.species.shape==='flying' || school.species.shape==='needle';
+  const turnRate=source.turnRate||0, boatAlarm=source.boatAlarm||0;
+  const sweep=.24+.19*school.species.length[1], pace=1.13+.29*variation;
+  const stroke=pace*time+key, effort=smooth(-.30,.82,Math.sin(stroke));
+  const flurry=school.scatter;
+  // Sample the same piece of track for position and for the direction of travel.
+  // A trailing fish traces an earlier bend; it does not yaw in place with the leader.
+  const track=offset=>{
+    const t=time+offset;
+    const seek=school.seed+t*sweep+.19*Math.sin(.53*t+school.seed);
+    let along,across;
+    if(ball){
+      const angle=seek+key+.16*Math.sin(t*.62+key), ring=r*(.32+.49*rank);
+      along=ring*Math.cos(angle);
+      across=.84*ring*Math.sin(angle);
+    }else if(ribbon && traveling){
+      along=r*(1.06-2.12*rank+.09*Math.sin(key))+.16*Math.sin(.56*t+key);
+      across=r*(.25*Math.sin(key)+.15*Math.sin(.50*t+school.seed-1.7*rank));
+    }else if(ribbon){
+      const angle=seek-2.20*rank+.09*Math.sin(key), lane=.11*r*Math.sin(key);
+      along=(1.02*r+lane)*Math.sin(angle);
+      across=(.49*r+lane)*Math.cos(angle)+.075*Math.sin(t*.66+key);
+    }else{
+      const station=index*TAU/school.count+school.seed;
+      const angle=seek*(1+.24*variation)+key;
+      along=r*(.59*Math.cos(station)+.39*Math.cos(angle));
+      across=r*(.52*Math.sin(station)+.32*Math.sin(angle));
+    }
+    let h=school.heading+turnRate*offset;
+    if(ribbon && traveling && source.trailHeading!==undefined){
+      const rear=source.trailHeading+source.trailRate*offset;
+      h+=rank*angWrap(rear-h);
+    }
+    let x=along*Math.sin(h)+across*Math.cos(h),z=along*Math.cos(h)-across*Math.sin(h),startle=0;
+    if(flurry){
+      const dx=x-(flurry.splashX||0),dz=z-(flurry.splashZ||0),distance=Math.hypot(dx,dz);
+      const age=flurry.age+t-S.t-.05-.42*Math.min(1,distance/(2*r))-.06*variation;
+      startle=flurry.strength*smooth(0,.86,age)*(1-smooth(4.5,12,age));
+      const reach=r*.65*startle/(distance+.35);
+      x+=dx*reach;z+=dz*reach;
+    }
+    const feeding=smooth(.57,.98,Math.sin(t*(.59+.14*variation)+key));
+    const lift=feeding*(.42+.58*smooth(-.35,.82,Math.sin(t*.27-key)));
+    const beneath=.17+.38*variation+.13*Math.sin(.64*t+key)+.10*rank;
+    const depth=length*(lerp(beneath,leaper?-.34:.008,lift)+.67*startle+.74*boatAlarm);
+    return {x,z,depth,startle,lift};
+  };
+  const step=.035, here=track(0), prev=track(-step);
+  const dx=here.x-prev.x+(school.vx||0)*step, dz=here.z-prev.z+(school.vz||0)*step;
+  const yaw=Math.atan2(dx,dz),pitch=clamp(Math.atan2(here.depth-prev.depth,Math.hypot(dx,dz)),-.72,.72);
+  const alarm=Math.max(here.startle,boatAlarm);
+  const roll=clamp(.09*Math.sin(stroke)+.20*Math.sin(.55*time+key)+
+    .32*turnRate+.46*here.lift*Math.cos(key),-.85,.85);
+  // The tail slows and the stroke narrows through a glide. Shorter fish beat faster.
+  const swim=time*(9.1+2.2*variation-2.1*length)-1.8*Math.cos(stroke)+key+2.4*alarm;
+  const amplitude=.045+.145*effort+.10*alarm;
+  return {x:school.x+here.x,z:school.z+here.z,yaw,pitch,depth:here.depth,roll,swim,amplitude,length};
 }
 const Fishing = {
   floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking',
@@ -25283,7 +25422,8 @@ const Fishing = {
     if (school.scatter) return;
     const heading=range>.12?Math.atan2(dx,dz):school.heading;
     const flight=school.radius*1.7*startle;
-    school.scatter={age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,strength:startle};
+    school.scatter={age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,
+      splashX:-dx,splashZ:-dz,strength:startle};
   },
   updateShoals(dt) {
     // A towed boat can reach a new fishing ground. Resurvey after that fight,
@@ -25294,10 +25434,12 @@ const Fishing = {
           Math.hypot(Weather.absX()-this.surveyOrigin.x,Weather.absZ()-this.surveyOrigin.z)>9) this.findSchool();
     }
     for (const s of this.shoals) {
+      const previousX=s.x, previousZ=s.z, hasVelocity=s.vx!==undefined;
       if (s.source) {
         if (Schools.list.includes(s.source)) {
           const x=s.source.x+Waves.originX,z=s.source.z+Waves.originZ;
           if (this.overWater({x,z})) { s.anchorX=x; s.anchorZ=z; }
+          s.heading=s.source.heading;
         }
         s.x=s.anchorX; s.z=s.anchorZ;
       } else {
@@ -25315,12 +25457,11 @@ const Fishing = {
         if (flurry.age>=13) s.scatter=null;
       }
       s.pressure=Math.max(0,s.pressure-dt*.004);
-      if (['ready','wait','retrieve'].includes(this.phase)) for (let i=0;i<s.count;i++){
-        const turn=feedingTurn(s,i,S.t);
-        if (turn.roll<.62 && Math.sin(turn.beat-dt*1.056)>=.62) {
-          Fish.surfaceRing(turn.x-Waves.originX,turn.z-Waves.originZ,Math.sin(turn.yaw),Math.cos(turn.yaw),0,i,.97);
-        }
+      if (dt>0) {
+        s.vx=hasVelocity?(s.x-previousX)/dt:0;
+        s.vz=hasVelocity?(s.z-previousZ)/dt:0;
       }
+      if (['ready','wait','retrieve'].includes(this.phase)) Schools.waterContacts(s,dt,true);
     }
     if (this.phase==='ready') this.school=this.aimedSchool();
     else if (['wait','retrieve'].includes(this.phase) && this.target) this.school=this.closestSchool(this.target.x,this.target.z);
@@ -28088,8 +28229,7 @@ const FishingVisual = {
     if(m!=='landed'){
       for(const fish of Schools.surfacing){
         const {x,y,z,turn,length}=fish;
-        drawFish(fish.species,[x,y,z],turn.yaw,-.31*Math.cos(turn.beat),
-          .18+turn.roll*1.13,length,S.t*11+fish.index,.20,fish.water);
+        drawFish(fish.species,[x,y,z],turn.yaw,turn.pitch,turn.roll,length,turn.swim,turn.amplitude,fish.water);
       }
       if(m==='off'){gl.useProgram(boatShader.p);return;}
       if(m!=='fight'){
