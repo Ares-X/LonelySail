@@ -12,6 +12,41 @@ async function elapsed(page) {
     return S.simT-t;
   });
 }
+async function checkLegacyDeckTools(browser) {
+  const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
+  const errors=[]; page.on('pageerror',e=>errors.push(e.message));
+  try {
+    await page.addInitScript(()=>{
+      for (const key of ['showPopover','hidePopover','togglePopover']) delete HTMLElement.prototype[key];
+      // Old engines ignore the declarative attributes as well as lacking the methods.
+      const observer=new MutationObserver(()=>{
+        const panel=document.getElementById('deck-tools'), toggle=document.getElementById('deck-tools-toggle');
+        if (!panel || !toggle) return;
+        panel.removeAttribute('popover'); toggle.removeAttribute('popovertarget');
+        observer.disconnect();
+      });
+      observer.observe(document,{subtree:true,childList:true});
+    });
+    await page.goto(url+'?test');
+    const toggle=page.locator('#deck-tools-toggle'), panel=page.locator('#deck-tools');
+    assert.ok(await panel.isHidden());
+    await toggle.tap();
+    assert.ok(await panel.isVisible());
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    await page.keyboard.press('End');
+    assert.ok(await page.evaluate(()=>document.activeElement===byId('deck-tools').lastElementChild));
+    await page.keyboard.press('Escape');
+    assert.ok(await panel.isHidden());
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'deck-tools-toggle');
+    await toggle.tap(); await page.locator('#help-open').tap();
+    assert.ok(await page.locator('#help').isVisible());
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await page.keyboard.press('Escape');
+    await toggle.tap(); await page.touchscreen.tap(120,400);
+    assert.ok(await panel.isHidden());
+    assert.deepEqual(errors,[]);
+  } finally {await page.close();}
+}
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -64,6 +99,11 @@ async function main() {
     assert.equal(await page.evaluate(()=>FishingStation.aim),aim);
     assert.ok(await page.evaluate(()=>FishingStation.lensScale>1.4));
     await page.goto(url+'?test&scene=19');
+    await menu.tap();
+    await page.waitForFunction(()=>byId('deck-tools-toggle').getAttribute('aria-expanded')==='true');
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#deck-tools').isHidden());
+    assert.ok(await page.evaluate(()=>TempleView.active),'closing the menu must keep the current view');
     const original=await page.evaluate(()=>[TempleView.distance,TempleView.yaw]);
     await pinch();
     assert.ok(await page.evaluate(()=>TempleView.active));
@@ -80,6 +120,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await page.waitForFunction(time=>S.simT>time,paused);
     assert.deepEqual(errors,[]);
+    await page.close(); await checkLegacyDeckTools(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');
   } finally {await browser.close();}
 }
