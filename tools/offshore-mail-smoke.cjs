@@ -32,6 +32,57 @@ async function startPilot(page) {
   await page.locator('#passage-start').click();
   await page.waitForFunction(()=>PassagePilot.target!==null);
 }
+
+async function readWhileRinging(page,touch) {
+  const paper=deck(page,'paper'), plot=page.locator('#mail-plot');
+  if (touch) await paper.tap();
+  else { await paper.focus(); await page.keyboard.press('Enter'); }
+  await plot.waitFor();
+  assert.match(await page.locator('.mail-paper-place').innerText(),/航行已暂停/);
+  const position=()=>page.evaluate(()=>[S.simT,S.dist,Boat.x,Boat.z,Boat.heading,OffshoreMail.live.hull.x,OffshoreMail.live.hull.z]);
+  const before=await position();
+  await page.evaluate(()=>advanceFrame(.2));
+  assert.deepEqual(await position(),before,'both boats must stay in place while reading');
+  // The visibility event mirrors switching away with the chart still open.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(()=>Snd.ctx.state==='suspended',null,{polling:20});
+  await page.evaluate(()=>{
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(()=>Snd.ctx.state==='running');
+  await page.waitForFunction(()=>!Mailwatch.echoTimer && byId('mail-paper-reply').textContent.includes('两声回铃'));
+  await page.waitForFunction(()=>window.finishedMailBells===2);
+  assert.deepEqual(await position(),before,'listening must not resume either boat');
+  assert.equal(await page.evaluate(()=>OffshoreMail.live.bearings.length),1);
+  if (touch) await page.locator('#mail-paper-close').tap();
+  else await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>!byId('mail-paper').open);
+  const resumed=await page.evaluate(()=>{
+    const t=S.simT;
+    advanceFrame(.05);
+    return [S.simT-t,manualPace.fast && manualPace.available()?3:1];
+  });
+  assert.ok(Math.abs(resumed[0]-.05*resumed[1])<1e-6,'the selected hand-sailing pace returns');
+
+  // Read the same fix with a 24x passage active, then hand the helm back.
+  await showMap(page); await startPilot(page);
+  await page.evaluate(()=>advanceFrame(.12));
+  const route=await page.evaluate(()=>[PassagePilot.target.id,PassagePilot.effectiveRate,PassagePilot.rate]);
+  await paper.click();
+  const piloting=await position();
+  await page.evaluate(()=>advanceFrame(.2));
+  assert.deepEqual(await position(),piloting);
+  await page.locator('#mail-paper-close').click();
+  assert.deepEqual(await page.evaluate(()=>[PassagePilot.target.id,PassagePilot.effectiveRate,PassagePilot.rate]),route);
+  assert.equal(route[2],24);
+  await page.evaluate(()=>advanceFrame(.05));
+  assert.ok((await position())[0]>piloting[0]);
+  await page.locator('#passage-helm').click();
+}
 // Hold A/D just as a player following the compass or a visible boat does.
 // Each batch yields to IndexedDB and the browser between simulated sailing legs.
 async function move(page,leg) {
@@ -157,8 +208,20 @@ async function play(browser,towing) {
     await office(page,'start-mirror').click(); await stage('search');
     await showMap(page); await startPilot(page);
     const outward=await move(page,{kind:'out',limit:3000});
+    await page.evaluate(()=>{
+      const tone=Snd.tone;
+      window.finishedMailBells=0;
+      Snd.tone=function(...args) {
+        const voice=tone.apply(this,args);
+        if (args[2]===636) voice.addEventListener('ended',()=>{
+          if (++window.finishedMailBells===2) Snd.tone=tone;
+        },{once:true});
+        return voice;
+      };
+    });
     await deck(page,'sound').click();
     await page.waitForFunction(()=>OffshoreMail.live.bearings.length===1);
+    await readWhileRinging(page,!towing);
     const crossing=await page.evaluate(()=>{
       const {x,z,bearing}=OffshoreMail.live.bearings[0], angle=-bearing*radiansPerDegree;
       const wind=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
