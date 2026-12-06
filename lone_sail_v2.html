@@ -756,6 +756,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #speed-read{display:flex;align-items:center;gap:3px;line-height:1;font-size:20px;white-space:nowrap}
 #manual-pace{border-radius:3px;background:#dbe6e50c;color:#e6e3d3;margin-left:3px}
 #trim-read{font:11px/1.4 var(--sans);color:#efcf92}
+#helm-read{grid-column:1/-1;color:var(--deck-light);font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 #rig-controls{grid-column:1/-1}
 #sail-hands{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:4px;margin-top:4px}
 #rig-toggle{pointer-events:auto;border:1px solid var(--deck-outline);border-radius:4px;background:transparent;color:var(--deck-light);padding:0 8px;font:12px var(--sans)}
@@ -1059,9 +1060,10 @@ SOFTWARE. -->
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="true" title="在原速与三倍快航间切换，表上仍显示实际船速">快航 3×</button></div><div id="trim-read"></div>
+    <div id="helm-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
       <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
-      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="按住降帆">降帆</button></div>
+      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="轻点升帆，按住前进">前进</button><button type="button" data-steer="KeyS" aria-label="降帆减速">降帆</button></div>
     </div>
     <div id="sail-hands"><button id="rig-toggle" type="button" aria-expanded="false" aria-controls="rig-controls">帆装 <span aria-hidden="true">⌃</span></button>
       <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button></div></section>
@@ -1074,7 +1076,7 @@ SOFTWARE. -->
       <button id="launch" type="button" title="启航并开启声音"><svg class="icon" aria-hidden="true"><use href="#pi-sail"/></svg>启航 <span aria-hidden="true">→</span></button>
     <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg>灯岬来信</button>
     </div>
-    <p id="launch-hint"><span class="key-hint">A / D 掌舵 · 拖动环视</span><span class="touch-hint">左手掌舵 · 拖动海面环视</span></p>
+    <p id="launch-hint"><span class="key-hint">按住 W 前进加速 · S 降帆减速<br>A 左转 · D 右转</span><span class="touch-hint">左手拖舵转向 · 在「帆装」里按住「前进」</span></p>
   </section>
 <section id="fishing-hud" aria-label="船钓" hidden>
   <div class="fish-logline"><span id="fish-water"></span><div class="fish-tools"><button type="button" id="fish-kit" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>钓具</button><button type="button" id="fish-journal" aria-haspopup="dialog" title="翻开鱼类图鉴"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>图鉴</button></div></div>
@@ -1276,7 +1278,8 @@ SOFTWARE. -->
   </section>
 <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</summary>
   <p>出港默认开启三倍快航，点航速旁的「快航 3×」可切回原速，靠岸或过浅滩时更好拿捏。</p>
-  <p><kbd>A</kbd> <kbd>D</kbd> 轻点修向、按住压舵（触屏拖动左下舵柄）。<kbd>W</kbd> <kbd>S</kbd> 升降帆，<kbd>R</kbd> 切换自动/手动调帆，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。</p>
+  <p>按住 <kbd>W</kbd> 向船头方向加速。逆风也能缓行，顺风更快。松开后船带着余速继续吃风。按住 <kbd>A</kbd> 左转、<kbd>D</kbd> 右转，可和 <kbd>W</kbd> 同时按。<kbd>S</kbd> 降帆减速。触屏可拖左下舵柄，在右下「帆装」里按住「前进」。</p>
+  <p>轻点 <kbd>W</kbd> 或 <kbd>S</kbd> 可升降两成帆，按住会连续升降。<kbd>R</kbd> 切换自动或手动调帆角，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。</p>
   <p><kbd>C</kbd> 切换镜头，<kbd>B</kbd> 打开船坞换船。在沉没神殿上方按 <kbd>V</kbd> 或点「潜入海底」可下潜，再按一次回水面。</p>
   <p>水面成片密纹是阵风区。船稳时可以冲进去借风；被压得侧倾过大时按住 <kbd>X</kbd> 临时卸风，稳住了再松手。</p>
   </details>
@@ -3069,8 +3072,21 @@ vec2 wettedBeam(float z,float y,float L,float halfBeam){
 vec4 bowShoulder(vec3 p,float head,float L,float halfBeam){
   float run=.5*L-p.z;
   vec2 section=wettedBeam(p.z,p.y,L,halfBeam);
-  head*=section.y;
   if(head<.001)return vec4(0.);
+  // The free crest wraps the immersed stem and peels away on each side.
+  // It continues outside the wet planking, where section.y alone is zero.
+  float stem=.5*L*min(1.,(3.62/3.5)*pow(clamp((p.y/uHullSize.y+.64)/.62,0.,1.),1./3.));
+  float reach=min(.07*L,2.2*head), rounding=.13+.24*halfBeam;
+  float radial=sqrt(p.x*p.x+rounding*rounding);
+  float offset=.36*(p.z-stem-reach)+.933*(radial-rounding);
+  float aft=max(0.,stem-p.z), widthFree=.095+.12*halfBeam+.035*aft;
+  float qFree=offset/widthFree, curl=exp(-qFree*qFree);
+  float freeEnd=1.-smoothstep(.66*L,1.18*L,aft);
+  float freeHead=.90*head*freeEnd;
+  float grad=-2.*qFree*curl*freeHead/widthFree;
+  vec4 freeWave=vec4(freeHead*curl,grad*.933*p.x/radial,grad*.36,curl*freeHead/widthFree);
+  head*=section.y;
+  if(head<.001)return freeWave;
   float s=max(run,0.), x=abs(p.x), ridge=section.x+.045+.128*s;
   float width=.14+.16*halfBeam+.059*s, q=(x-ridge)/width;
   float lip=exp(-q*q), trough=exp(-1.5*(q-1.38)*(q-1.38));
@@ -3084,14 +3100,14 @@ vec4 bowShoulder(vec3 p,float head,float L,float halfBeam){
   // A narrow seam clings to the wet planking all the way to the transom.
   float seamWidth=.065+.11*halfBeam+.012*s;
   float seam=(x-section.x-.026)/seamWidth, rail=exp(-seam*seam);
-  float railHead=head*start*(1.-smoothstep(.92*L,1.015*L,run))*.32;
+  float railHead=head*start*(1.-smoothstep(.91*L,1.015*L,run))*.53;
   float railSlope=-2.*seam*rail*railHead/seamWidth;
-  return vec4(envelope*profile+rail*railHead,(lateral+railSlope)*sign(p.x),
+  return freeWave+vec4(envelope*profile+rail*railHead,(lateral+railSlope)*sign(p.x),
               dz-railSlope*beamSlope,lip*envelope/width+rail*railHead/seamWidth);
 }
 vec4 bowWave(vec3 p){
   float L=7.*uHullSize.z, halfBeam=1.12*uHullSize.x, gap=uHullSize.w;
-  if(p.z>.52*L || p.z<-.52*L || abs(p.x)>gap+halfBeam+.18*L+1.6)return vec4(0.);
+  if(p.z>.66*L || p.z<-.72*L || abs(p.x)>gap+halfBeam+.46*L+1.6)return vec4(0.);
   if(gap<.01)return bowShoulder(p,mix(uBowHead.y,uBowHead.x,smoothstep(-.13,.13,p.x)),L,halfBeam);
   vec3 port=p-vec3(gap,0.,0.), star=p+vec3(gap,0.,0.);
   return bowShoulder(port,mix(uBowHead.y,uBowHead.x,smoothstep(-.13,.13,port.x)),L,halfBeam)
@@ -3611,21 +3627,24 @@ void shadeTrack(SternTrack h,float halfBeam,float L,float eddy,float grains,floa
   float across=dot(h.offset,normal), travel=max(0.,h.speed*h.age+dot(h.offset,h.aft));
   float froude=h.speed/sqrt(9.81*L);
   float emission=h.tip*h.load*(1.-smoothstep(11.,17.5,h.age));
-  float pace=smoothstep(.72,3.0,h.speed), t=h.age;
-  // Young aerated water stays in the two transom tracks. Turbulent diffusion
-  // widens them until their inner margins touch, several hull lengths astern.
-  float spread=.13+.33*halfBeam+t*mix(.068,.235,pace);
+  float pace=smoothstep(.30,2.55,h.speed)*mix(.70,1.,smoothstep(.045,.28,froude)), t=h.age;
+  // A monohull sheds two shear layers where water leaves its quarters. Store
+  // one centreline, then resolve both sides from the actual transom section.
+  // The twin canoe already records a separate track for each float.
+  float transom=halfBeam*sqrt(max(0.,1.-uAftTaper*.978*.978));
+  float shoulder=uHullSize.w>.01 ? 0. : transom*(.55+.34*smoothstep(0.,L,travel));
+  float spread=.10+.24*halfBeam+t*mix(.076,.24,pace);
   float shedding=travel*(1.38-.42*pace)+5.4*eddy;
   float swirl=(eddy-.5)*(.16+min(t*.20,1.25))+.13*pace*min(t,2.3)*sin(shedding);
-  float r=(across+swirl)/spread;
-  float dye=exp(-r*r)*emission*pace*exp2(-t*.153);
+  float r=(abs(across+swirl)-shoulder)/spread;
+  float dye=exp(-r*r)*emission*pace*exp2(-t*.135);
   float fringe=exp(-3.*(abs(r)-.83-.22*sin(shedding))*(abs(r)-.83-.22*sin(shedding)));
   float pocket=smoothstep(.16,.82,grains+.24*sin(shedding+2.7*r)+.29*(cells-.5));
   // In a young wake the air is still mixed below the surface. As the jet
   // widens the froth drains into bright cell walls enclosing patches of water.
   float web=smoothstep(.18,.67,cells);
-  float bubbles=(.075+.30*grains+.77*web)*(.46+.54*fringe)*mix(.22,1.24,pocket);
-  float jetFoam=dye*bubbles*(.74+.28*pace);
+  float bubbles=(.17+.42*grains+.81*web)*(.62+.38*fringe)*mix(.35,1.28,pocket);
+  float jetFoam=dye*bubbles;
   float aperture=mix(.34,.245,smoothstep(.28,.77,froude));
   float wing=abs(across)-.59*halfBeam-aperture*travel;
   float spacing=clamp(.34+.142*h.speed*h.speed,.38,3.5)*(1.+.016*travel);
@@ -3637,7 +3656,16 @@ void shadeTrack(SternTrack h,float halfBeam,float L,float eddy,float grains,floa
   slope+=(normal*signX-h.aft*aperture)*(sin(phase)*train*resolved*mix(.13,.23,pace));
   slope+=h.aft*(.086*dye*sin((travel+.10*across*across/max(travel,1.))*3.8/spacing)*resolved);
   float ridge=pow(.5+.5*cos(phase),3.)*exp(-.76*wing*wing/(spacing*spacing));
-  float wash=jetFoam+train*ridge*pace*(.05+.21*cells)*resolved;
+  // The divergent bow crest is already outboard when it reaches the
+  // transom. Continue it along the recorded course, including around a turn.
+  float bowWing=abs(across+swirl)-(.35*L+.12+.24*halfBeam)-.35*travel;
+  float widthAtStern=.16+.15*halfBeam+.035*L+.037*travel;
+  float atWing=bowWing/widthAtStern;
+  float runout=emission*pace*exp2(-travel/max(2.,1.1*L));
+  float rimWave=exp(-atWing*atWing)*runout;
+  slope+=(normal*signX-h.aft*.35)*(.62*atWing*rimWave)*resolved;
+  float foamEdge=rimWave*(.18+.42*web+.24*pocket)*(.5+.5*grains);
+  float wash=jetFoam+train*ridge*pace*(.08+.28*cells)*resolved+foamEdge;
   foam=1.-(1.-foam)*(1.-clamp(wash,0.,.95));
   core=1.-(1.-core)*(1.-clamp(dye,0.,1.));wake=max(wake,max(core,train*.58));
 }
@@ -3769,11 +3797,12 @@ void main(){
     vec4 ridge=bowWave(local);
     vec2 port=vec2(uBoatInv[0].x,uBoatInv[2].x), fore=vec2(uBoatInv[0].z,uBoatInv[2].z);
     wakeSlope-=ridge.y*port+ridge.z*fore;
-    float lip=smoothstep(.10,1.28,ridge.w);
-    vec2 drift=vec2(abs(local.x),local.z)+vec2(-.14,1.1)*uWorldT;
-    float holes=pnoise(drift*vec2(7.1,3.3),vec2(96.));
-    float flecks=smoothstep(.35,.69,.53*ft+.47*holes);
-    wakeFoam=max(wakeFoam,pow(lip,1.35)*(.10+.81*flecks));
+    float lip=smoothstep(.045,.42,ridge.w);
+    // Fresh beads lie on displaced water parcels. The advancing crest
+    // successively picks them up and leaves them behind along the planking.
+    vec4 bubbles=textureGrad(uSeaFilm,vXZ*.50,parcelDx*.50,parcelDy*.50);
+    float flecks=smoothstep(.32,.68,.51*ft+.49*bubbles.a+.33*bubbles.b);
+    wakeFoam=max(wakeFoam,lip*(.17+.72*flecks));
     wake=max(wake,.54*lip);
   }
   // Grazing sunlight or moonlight can disappear behind the next wave.
@@ -17231,7 +17260,7 @@ const Boat = {
     this.sheet = clamp(this.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
-    this.area = clamp(this.area + input.sail * helmDt * 0.3, 0, 1);
+    this.area = clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
     // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
     // On square rigs the crew works the course clewlines, with a longer haul.
@@ -17306,7 +17335,18 @@ const Boat = {
       drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
                .55*Math.max(0,ahead-hullSpeed)**2);
     }
-    this.u += massRatio*((Fz + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
+    // Manual headway assist keeps a little steerage directly into wind.
+    // Request pace from true wind, and force from speed through the water.
+    // The sails already contribute Fz. Rudder drag and cargo still act.
+    let aheadForce=0;
+    if (input.ahead && wetHull>0 && !input.spill) {
+      const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
+      const windLoad=-Math.expm1(-.38*ws);
+      const pace=hullSpeed*(.44+windLoad*(.17+1.24*following));
+      const demand=(pace-(u-meanAhead))*1.2+drag-Fz;
+      aheadForce=clamp(demand,0,1.8*Math.sqrt(ship.inertia))*Math.min(wetHull,1)*(1-this.spill);
+    }
+    this.u += massRatio*((Fz + aheadForce + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
     this.u = lerp(this.u, meanAhead+clamp(this.u-meanAhead,-1.2,8), Math.min(1,wetHull));
     // The keel's lift acts near midships; the two ends can meet entirely
     // different crossflows when a crest strikes the quarter.
@@ -21875,13 +21915,14 @@ const Trail = {
     // Freeze the last emission when hove to. Old waves keep travelling by age.
     this.n = this.head ? this.pts.length+1 : 0;
     if (!this.n) return;
-    const margin=ship.hullOffset+ship.beam+4;
+    // Include the bow crest where it passes outside the quarters of a long hull.
+    const margin=ship.hullOffset+Math.max(ship.beam+4,.48*ship.length+.38*ship.beam+2);
     this.bounds.set([Infinity,Infinity,-Infinity,-Infinity]);
     for (let i=0; i<this.n; i++) {
       const p=i===0?this.head:this.pts[i-1], o=4*i, age=t-p.t;
       this.u[o]=p.x; this.u[o+1]=p.z; this.u[o+2]=age; this.u[o+3]=p.s;
       this.flow[i]=p.flow;
-      const pad=margin+.36*p.s*age;
+      const pad=margin+.45*p.s*age;
       this.bounds[0]=Math.min(this.bounds[0],p.x-pad); this.bounds[1]=Math.min(this.bounds[1],p.z-pad);
       this.bounds[2]=Math.max(this.bounds[2],p.x+pad); this.bounds[3]=Math.max(this.bounds[3],p.z+pad);
     }
@@ -23565,7 +23606,7 @@ const PassagePilot = {
 
 /* ---------- input ---------- */
 const Keys = {};
-const input = { steer: 0, sail: 0, sheet: 0, spill: false };
+const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
 // The helm command builds with a sustained press. The blade and the hull
 // still answer through the same rudder actuator and stern water flow.
 const keyHelm = {
@@ -23585,20 +23626,50 @@ const keyHelm = {
       this.held = .55 * smooth(.08,.48,-side*Boat.rudder);
       this.side = side;
     }
-    const fraction = .40 + .60*smooth(.10,.62,this.held+dt*.5);
+    const fraction = .48 + .52*smooth(.08,.48,this.held+dt*.5);
     this.held = Math.min(.62,this.held+dt);
     return side*fraction;
   }
 };
+// A short haul is an order to move a fifth of the sail. The halyard still
+// travels in helm time, including when the whole press falls between frames.
+const keyHalyard = {
+  target:null, rate:.3,
+  side() {
+    return Number(!!(Keys.KeyW || Keys.ArrowUp)) - Number(!!(Keys.KeyS || Keys.ArrowDown));
+  },
+  order(side) {
+    if (!side) { this.target=null; return; }
+    const extend=this.target!==null && side*(this.target-Boat.area)>0;
+    this.target=clamp((extend ? this.target : Boat.area)+side*.2,0,1);
+  },
+  sample(dt) {
+    const held=this.side();
+    if (this.target===null || dt<=0) return held;
+    const gap=this.target-Boat.area, travel=this.rate*dt;
+    if (Math.abs(gap)<=travel+1e-8) this.target=null;
+    return held || clamp(gap/travel,-1,1);
+  }
+};
 function pressSailingKey(code) {
   // A complete tap can land between two rendered frames.
-  const before = keyHelm.pressedSide();
+  const before = keyHelm.pressedSide(), sailBefore=keyHalyard.side();
   Keys[code] = true;
   const after = keyHelm.pressedSide();
+  const sailAfter=keyHalyard.side();
+  if (sailAfter!==sailBefore) keyHalyard.order(sailAfter);
   if (after !== before) {
     keyHelm.pending = after;
     PassagePilot.departureHeading=null;
   }
+}
+function releaseSailingKey(code) {
+  if (!Keys[code]) return;
+  const before=keyHalyard.side();
+  Keys[code]=false;
+  const after=keyHalyard.side();
+  // When opposite orders overlap, the last key still held takes the line.
+  if (!before && after) keyHalyard.order(after);
 }
 const TouchHelm = {
   axis: null, pointer: null,
@@ -23626,7 +23697,7 @@ const TouchHelm = {
     };
     thumb.onpointerdown=e=>{
       if(this.pointer!==null || e.button!==0) return;
-      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail();
+      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
       this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
     };
     thumb.onpointermove=move;
@@ -23637,7 +23708,7 @@ const TouchHelm = {
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       if(this.pointer!==null) return;
-      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail();}
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true);}
       if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
       else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
     };
@@ -23653,6 +23724,7 @@ function resetInput() {
   TouchHelm.release();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
+  keyHalyard.target=null;
   FishingHUD.sideKeys.clear();
   Fishing.sideTarget=0;
   drag = null;
@@ -23721,7 +23793,7 @@ addEventListener('keydown', e => {
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
-    PassagePilot.stop('已接管船舵'); setSail();
+    PassagePilot.stop('已接管船舵'); setSail(true);
   }
   pressSailingKey(e.code);
   if (e.repeat) return;
@@ -23747,7 +23819,7 @@ addEventListener('keydown', e => {
   if (k === 'u') { closeDeckTools(); UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
 });
 addEventListener('keyup', e => {
-  Keys[e.code] = false;
+  releaseSailingKey(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {
     if (FishingHUD.pointer === null) Fishing.actionUp(true);
@@ -24187,9 +24259,10 @@ const UI = {
     TouchHelm.init();
     for (const button of document.querySelectorAll('[data-steer]')) {
       const key = button.dataset.steer;
-      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(); button.setPointerCapture(e.pointerId); pressSailingKey(key); };
-      button.onlostpointercapture = () => { Keys[key] = false; };
+      button.onpointerdown = e => { PassagePilot.stop('已接管船舵'); setSail(true); button.setPointerCapture(e.pointerId); pressSailingKey(key); };
+      button.onlostpointercapture = () => releaseSailingKey(key);
       if (key === 'KeyA' || key === 'KeyD') button.onpointercancel = () => { keyHelm.pending = 0; };
+      if (key === 'KeyW' || key === 'KeyS') button.onpointercancel = () => { keyHalyard.target=null; };
     }
     const spillButton = byId('spill-wind');
     for (const event of ['keydown','keyup']) spillButton.addEventListener(event, e => {
@@ -24562,10 +24635,18 @@ const UI = {
     c.stroke();
     c.restore();
     setReadout(byId('speed-read').firstElementChild, Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1));
+    const rudderDeg=Math.round(Math.abs(Boat.rudder)*180/Math.PI);
+    const blade=rudderDeg ? (Boat.rudder>0 ? '左舵 ' : '右舵 ')+rudderDeg+'°' : '中舵';
+    const area=Math.round(100*Boat.area);
+    const sail=area===100 ? '满帆' : area===0 ? '落帆' : input.sail>0 ? '升帆' : input.sail<0 ? '降帆' : '帆';
+    setReadout(byId('helm-read'),blade+' · '+sail+' '+area+'%');
+    const windAlongBow=Math.cos(Waves.windAng+S.gust.dir-Boat.heading);
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
-    setReadout(byId('trim-read'), Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+    setReadout(byId('trim-read'), input.ahead && !input.spill ? (Weather.cur.wind<.8 ? '微风 · 缓缓前行'
+      : windAlongBow<-.55 ? '逆风 · 缓速前进' : windAlongBow>.55 ? '顺风 · 加速前进' : '横风 · 加速前进')
+      : Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
@@ -29402,7 +29483,8 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   S.windTravel[1] = (S.windTravel[1] + wv[1]*.14*dt) % 147456;
   S.cloudOff[0] += (wv[0] * 0.0006 + 0.0008) * dt; S.cloudOff[1] += (wv[1] * 0.0006 + 0.0005) * dt;
   input.steer = keyHelm.sample(helmDt);
-  input.sail = (Keys.KeyW || Keys.ArrowUp ? 1 : 0) - (Keys.KeyS || Keys.ArrowDown ? 1 : 0);
+  input.sail = keyHalyard.sample(helmDt);
+  input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Fishing.phase==='off' && !TempleView.active && !Naturalist.active;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!(Keys.KeyX || Keys.spillButton);
   PassagePilot.steer(dt);
@@ -33406,17 +33488,20 @@ addEventListener('pointerdown', resumeVoyageAudio, true);
 function steadyDeparture() {
   if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
 }
-function setSail() {
+function setSail(manual=false) {
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
   }
-  underway=true; Boat.u=2; byId('keeper-call').hidden=true; manualPace.sync();
+  underway=true;
+  Boat.u=manual ? 2.4 : 2;
+  if (manual) Boat.area=.8;
+  byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture();
   activateVoyageAudio(true);
   UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
-launch.addEventListener('click', setSail);
+launch.addEventListener('click', () => setSail(true));
 resize();
 warm(fromRlyeh ? 4 : voyage ? 2.4 : .5);
 // Scene links and the Rlyeh encounter open with the voyage already under way and never
