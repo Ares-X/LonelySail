@@ -5506,7 +5506,52 @@ vec3 boltDirection(float bearing){ return vec3(.88*sin(bearing),.475,.88*cos(bea
 vec3 flashIrradiance(vec3 n,vec3 strike){
   return vec3(.54,.66,.86)*(.10+.68*max(dot(n,strike),0.)+.10*max(n.y,0.));
 }`;
-const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT + `
+const GLSL_ISLAND_RELIEF = `
+uniform sampler2D uIslandReliefMap;
+uniform vec4 uReliefSurvey; // UV per metre, texel UV, decoded minimum and range in metres
+float islandReliefHeight(vec2 lp){
+  vec2 encoded=textureLod(uIslandReliefMap,.5+lp*uReliefSurvey.x,0.).rg;
+  return uReliefSurvey.z+uReliefSurvey.w*dot(encoded,vec2(256./257.,1./257.));
+}
+`;
+const GLSL_COAST_LIGHT = GLSL_ISLAND_RELIEF + `
+// Horizon angles from the same elevation survey that shapes the coast.
+// Distance is in terrain metres. Elevated crowns and boulders can see
+// over a ridge which still shades the ground below.
+float terrainHorizon(vec2 site,float height,vec2 ray,float reach){
+  float elevation=islandReliefHeight(site+ray*reach);
+  return (elevation-height)/reach;
+}
+vec2 coastalVisibility(vec2 site,float height,vec3 light){
+  float cell=uReliefSurvey.y/uReliefSurvey.x, span=1./uReliefSurvey.x;
+  float base=max(height,islandReliefHeight(site))+.16*cell;
+  float aperture=0.;
+  const vec2 first=vec2(.93,.37);
+  vec2 dir=first;
+  for(int i=0;i<4;i++){
+    float near=terrainHorizon(site,base,dir,max(cell*1.7,span*.013));
+    float far=terrainHorizon(site,base,dir,max(cell*4.,span*.073));
+    float slope=max(0.,max(near,far));
+    aperture+=slope*inversesqrt(1.+slope*slope);
+    dir=vec2(-dir.y,dir.x);
+  }
+  float sky=clamp(1.-.31*aperture,.37,1.);
+  float horizontal=length(light.xz), sun=1.;
+  if(light.y>-.02 && horizontal>.02){
+    vec2 ray=light.xz/horizontal;
+    float run=max(cell*1.3,span*.0055);
+    float horizon=-1.;
+    for(int i=0;i<7;i++){
+      horizon=max(horizon,terrainHorizon(site,base,ray,run));
+      run*=2.08;
+    }
+    float clearance=light.y/horizontal-horizon;
+    sun=smoothstep(-.055,.078,clearance);
+  }
+  return vec2(sky,sun);
+}
+`;
+const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 in vec3 vW,vN,vC; flat in float vM; in vec2 vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
 uniform vec4 uBolt,uSecondLamp; uniform vec3 uWaterCol;
@@ -6147,6 +6192,12 @@ void main(){
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
   vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   vec2 direct=clouds*vesselLightAt(vW,L,uMoonDir);
+  if(uReliefSurvey.x>0.){
+    bool moonlit=uMoonCol.r>uSunCol.r;
+    vec2 visibility=coastalVisibility(vW.xz-uModel[3].xz,vW.y,moonlit?uMoonDir:L);
+    hemi*=visibility.x;
+    direct*=moonlit?vec2(1.,visibility.y):vec2(visibility.y,1.);
+  }
   vec3 sunlight=uSunCol*direct.x*vaultLight.x, moonlight=uMoonCol*direct.y*vaultLight.y;
   // Sunlight is an irradiance; dark dyed flax and cured palm scatter only
   // part of it back from the fibres. Keep skylight lifting the shaded folds.
@@ -7055,14 +7106,6 @@ void main(){
 }`;
 
 /* ---------- islands ---------- */
-const GLSL_ISLAND_RELIEF = `
-uniform sampler2D uIslandReliefMap;
-uniform vec4 uReliefSurvey; // UV per metre, texel UV, decoded minimum and range in metres
-float islandReliefHeight(vec2 lp){
-  vec2 encoded=textureLod(uIslandReliefMap,.5+lp*uReliefSurvey.x,0.).rg;
-  return uReliefSurvey.z+uReliefSurvey.w*dot(encoded,vec2(256./257.,1./257.));
-}
-`;
 const GLSL_ISL = `
 uniform vec4 uIsl;   // cx, cz, R, H
 uniform vec4 uIslA2, uIslP, uIslS; // shape amps, shape phases, seeds
@@ -7153,7 +7196,7 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
-const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_ISLAND_RELIEF + `
+const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
 uniform vec3 uBedrock; uniform vec4 uIslS;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
@@ -7421,8 +7464,15 @@ void main(){
   alb*=1.-uWet*.15;
   float ndl=max(dot(N,uSunDir),0.);
   vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  float skyVisibility=1.;
+  if(uReliefSurvey.x>0.){
+    bool moonlit=uMoonCol.r>uSunCol.r;
+    vec2 visibility=coastalVisibility(vLP,vH,moonlit?uMoonDir:uSunDir);
+    skyVisibility=visibility.x;
+    clouds*=moonlit?vec2(1.,visibility.y):vec2(visibility.y,1.);
+  }
   vec3 sunlight=uSunCol*clouds.x, moonlight=uMoonCol*clouds.y;
-  vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+diffuseSky(N,uSunDir,uAmbBot,uAmbTop)*.9;
+  vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+diffuseSky(N,uSunDir,uAmbBot,uAmbTop)*(.9*skyVisibility);
   if(uFlash>.001) lit+=uFlash*flashIrradiance(N,boltDirection(uBolt.x));
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
@@ -7433,7 +7483,9 @@ void main(){
   // Polar marine haze stays near the apron on clear days. A real fog bank
   // still obscures the source mountains and the front as it moves ashore.
   float dryHeight=step(2.5,uWorldCoast)*smoothstep(5.,43.,vH)*(1.-smoothstep(.28,.70,uSkyFog));
-  float a=1.-exp(-dist*(.00012+.8*uFogDen*(1.-uPineCoast))*(1.-.85*dryHeight));
+  float clearUpland=step(.000001,uReliefSurvey.x)*(1.-smoothstep(.14,.65,uSkyFog));
+  float air=.00012*(1.-.47*clearUpland);
+  float a=1.-exp(-dist*(air+.8*uFogDen*(1.-uPineCoast))*(1.-.85*dryHeight));
   col=mix(col,hor*.97,clamp(a,0.,.97));
   // Distance haze on the low reef receives the same bank light as the water
   // and sky immediately behind it. This also applies in the reflection pass.
@@ -22963,9 +23015,10 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
       I.surveyMeshes[lod]=buildIslandMesh(segments,rings,I);
     }
     let m=I.surveyMeshes ? I.surveyMeshes[lod] : lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    let terrainLod=0;
     if(I.bedrock){
       const nearEdge=d-I.R*1.35, pixels=I.R*focalPixels/Math.max(nearEdge,I.R*.35);
-      const terrainLod=pixels<54?2:pixels<315?1:0;
+      terrainLod=pixels<54?2:pixels<315?1:0;
       bindCoastalSurvey(P,I,terrainLod);
       m=reliefMeshes[terrainLod];
     }else{
@@ -22976,6 +23029,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+    const firstProp=scenery.length;
     if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
       mainlandBanks.collect(I,lx,lz,eye,vp,scenery);
     if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
@@ -22987,6 +23041,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
         mesh=b.build(); islandScrubMeshes.set(I.s,mesh);
       }
       scenery.push({mesh,p:[lx,0,lz]});
+    }
+    for(let i=firstProp;i<scenery.length;i++){
+      scenery[i].island=I; scenery[i].surveyLevel=terrainLod;
     }
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
@@ -23008,9 +23065,17 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     gl.bindVertexArray(whaleMesh.vao); gl.drawArrays(gl.TRIANGLES,0,whaleMesh.count);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  gl.uniform1i(P.u.uIslandReliefMap,10);
+  let lastIsland=null;
   for (const prop of scenery) {
+    if(prop.island!==lastIsland){
+      bindCoastalSurvey(P,prop.island,prop.surveyLevel);
+      lastIsland=prop.island;
+    }
     setU(P,'uModel',M4.trs(prop.p,0,0,0)); gl.bindVertexArray(prop.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,prop.mesh.count);
   }
+  setU(P,'uReliefSurvey',[0,0,0,0]);
+  gl.activeTexture(gl.TEXTURE0);
   // Fixed pier and moored lighter participate in the normal reflection pass.
   // Warm running lamp at home, paired green leading lights after the lens arrives.
   for(const port of HARBOURS){
