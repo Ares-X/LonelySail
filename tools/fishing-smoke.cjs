@@ -145,15 +145,17 @@ async function checkLurePresentations(page) {
         if (action) ratios[f.id]=actual/original.call(this,f,ground,c,school,near,edge);
         return actual;
       };
-      // Open the strike on the next simulation tick, retaining the real pool, weights and random draw.
+      // Bring the next fish to the moving lure on this tick. It must finish its own take.
       try { Fishing.threshold=Fishing.interest+.0001; GAME.step(1/30); } finally { Fishing.biteWeight=original; }
       const sailfish=Fishing.species.find(f=>f.id==='sailfish');
       const weight=(ground,period,weather,bait)=>original.call({baitId:bait},sailfish,ground,{period,weather},null,0,0,motion);
       const windows=[weight('flying-fish','day','wind','feather'),weight('coast','day','wind','feather'),
         weight('flying-fish','night','wind','feather'),weight('flying-fish','day','clear','feather'),weight('flying-fish','day','wind','spoon')];
-      return {motion,ratios,windows,phase:Fishing.phase};
+      const touch=Fishing.takeCue();
+      for(let i=0;i<100 && Fishing.phase==='retrieve';i++) GAME.step(1/30);
+      return {motion,ratios,windows,touch,phase:Fishing.phase};
     });
-    assert.equal(result.motion,style); assert.equal(result.phase,'bite');
+    assert.equal(result.motion,style); assert.equal(result.touch?.ready,false); assert.equal(result.phase,'bite');
     for (const id of Object.values(favorites)) {
       assert.ok(id===favorite ? result.ratios[id]>1 : result.ratios[id]===1,style+' · '+id);
     }
@@ -328,6 +330,20 @@ async function main() {
     await findBite(mobile, 'float');
     await mobile.locator('#fish-action').tap();
     assert.equal(await phase(mobile), 'fight', '放开屏幕后可再次触控扬竿');
+    // Keep one thumb on the reel while the other brings the rod to port.
+    const touch=await mobile.context().newCDPSession(mobile);
+    const midpoint=async(id,index)=>{
+      const b=await mobile.locator(id).boundingBox();
+      return {x:b.x+b.width/2,y:b.y+b.height/2,id:index};
+    };
+    const spool=await midpoint('#fish-action',1), left=await midpoint('#fish-left',2);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spool]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spool,left]});
+    await advance(mobile,.38);
+    assert.ok(await mobile.evaluate(()=>Fishing.held && Fishing.sidePressure<-.60),'收线和侧牵可同时双指操作');
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await mobile.locator('#fish-left').tap();
+    assert.ok(await mobile.evaluate(()=>!Fishing.held && Fishing.sideTarget===0),'同侧再点一次收回竿身');
     await checkTouchStrike(mobile); await checkFrame(mobile);
     assert.deepEqual(errors, []);
     console.log('浮钓与路亚均已上鱼，错过鱼口会脱钩，重新打开后保留渔获。收竿掌舵和手机触控抛竿、扬竿通过。');
