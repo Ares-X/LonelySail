@@ -7661,7 +7661,7 @@ float patchEdge(vec2 uv,vec2 centre,vec2 halfSize,float skew){
 // glossy board faces water, so a downward ray should not return bright sky.
 vec3 wetTimberLight(vec3 N,vec3 V,float film,bool hull){
   vec3 ray=reflect(-V,N);
-  vec3 sky=skyRadianceAt(skyProbeUV(ray),mix(3.7,1.55,film));
+  vec3 sky=skyRadianceAt(skyProbeUV(ray),mix(3.2,1.15,film));
   if(hull){
     // At the wet flank a downward ray sees the local sea and a grazing
     // ray sees reflected horizon light. Its colour follows the weather.
@@ -7671,8 +7671,8 @@ vec3 wetTimberLight(vec3 N,vec3 V,float film,bool hull){
     float fresnel=.058+.64*pow(clamp(1.-dot(V,N),0.,1.),2.7);
     return reflected*fresnel*film;
   }
-  vec3 env=mix(uAmbBot*.35,sky,smoothstep(-.29,.11,ray.y));
-  float fresnel=.022+.34*pow(1.-max(dot(V,N),0.),4.);
+  vec3 env=mix(uAmbBot*.35,sky,smoothstep(-.25,.12,ray.y));
+  float fresnel=.028+.46*pow(1.-max(dot(V,N),0.),3.8);
   return env*fresnel*film;
 }
 // Water sheets break into vertical rivulets as they drain; the wood beneath
@@ -7935,9 +7935,16 @@ void main(){
     relief=(shoulder+pucker+repairLip)*(1.-smoothstep(.035,.17,fwidth(strips)))+.00034*weaveRib;
   } else if(vM==${vesselMaterial.forgedIron}.){
     float scale=stoneNoise(vUV*8.3), pitting=stoneNoise(vUV*64.+scale*2.);
+    float hammer=stoneNoise(vUV*22.+scale*1.6);
     float rust=smoothstep(.49,.79,.69*scale+.31*pitting);
-    alb=mix(vC,vec3(.116,.054,.026),.70*rust)*(.73+.34*pitting);
-    gloss=mix(48.,11.,rust); specK=.036-.022*rust;
+    alb=mix(vC*vec3(.92,.96,1.02),vec3(.116,.054,.026),.72*rust)*(.72+.34*pitting+.10*(hammer-.5));
+    float metalRelief=(.0014*hammer-.0009*pitting)*(1.-smoothstep(.2,.6,fwidth(vUV.x)*64.));
+    vec3 dx=dFdx(vW), dy=dFdy(vW), tx=cross(dy,N), ty=cross(N,dx);
+    float det=dot(dx,tx);
+    N=normalize(N-sign(det)*(dFdx(metalRelief)*tx+dFdy(metalRelief)*ty)/max(abs(det),.00001));
+    float ironFr=.06+.44*pow(1.-max(dot(N,V),0.),3.8);
+    emit+=skyRadianceAt(skyProbeUV(reflect(-V,N)),mix(1.7,3.8,rust))*ironFr*(1.-.84*rust);
+    gloss=mix(72.,14.,rust); specK=mix(.36,.038,rust);
   } else if(vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}.){
     vec2 uv=vUV;
     // Pitch clings in the deeper oak grain. The high fibres wear back to
@@ -8004,8 +8011,8 @@ void main(){
     alb*=1.-.29*split*fine;
     gloss=10.; specK=.012;
   } else if(vM==${pearlDeckMaterial}.){
-    // Straight deck planks run fore and aft. Oakum and staggered butts
-    // stay fixed at their physical widths across the narrowing bow.
+    // Straight deck planks run fore and aft. Oakum, chamfered plank edges, and
+    // staggered butts stay fixed at physical widths with true 3D seam relief.
     vec2 uv=vUV; // athwartships, fore-and-aft in hull metres
     float plank=floor(uv.x/.28), side=mod(uv.x,.28);
     float phase=mod(plank,4.)*1.21;
@@ -8013,19 +8020,30 @@ void main(){
     float stock=stoneHash(vec2(plank,piece));
     float sweep=stoneNoise(uv*vec2(6.,.78)+stock*2.);
     float grain=stoneNoise(uv*vec2(86.,3.)+vec2(2.2*sweep,stock));
+    float finePore=stoneNoise(uv*vec2(210.,9.)+vec2(3.1*grain,stock*5.));
     float seam=min(min(side,.28-side),min(butt,4.84-butt));
     float aa=max(.001,fwidth(uv.x)+fwidth(uv.y)*.18);
-    float oakum=(1.-smoothstep(.002,.006+aa,seam))*.008/(.008+aa);
+    float oakum=(1.-smoothstep(.002,.0065+aa,seam))*.0085/(.0085+aa);
+    float bevel=smoothstep(.003,.020,seam)*(1.-smoothstep(.020,.042,seam));
+    float seamAO=1.-.22*exp(-seam/.016);
     vec2 plugs=vec2(min(side,.28-side)-.058,min(butt,4.84-butt)-.079);
     float plug=1.-smoothstep(.009,.014+min(.004,aa),length(plugs));
     plug*=1.-smoothstep(.010,.045,aa);
-    vec3 greyOak=vC*vec3(.96,1.02,1.06)+vec3(.034,.031,.025);
-    alb=greyOak*(.65+.31*stock+.23*sweep+.17*grain)*(1.-.30*plug);
-    alb=mix(alb,vec3(.027,.026,.023),oakum);
-    float film=uWet*smoothstep(.23,.78,.5*sweep+.27*(1.-stock)+.23*grain);
-    alb*=1.-.38*film;
-    gloss=mix(7.,62.,film); specK=mix(.012,.084,film);
-    emit=wetTimberLight(N,V,film,false);
+    float crown=sin(3.14159*clamp(side/.28,0.,1.));
+    vec3 warmOak=mix(vC*vec3(1.06,.97,.86),vC*vec3(.92,1.00,1.06)+vec3(.032,.030,.025),.45+.35*sweep);
+    alb=warmOak*(.62+.32*stock+.24*sweep+.18*grain+.08*(finePore-.5))*seamAO*(1.-.32*plug);
+    alb=mix(alb,vec3(.022,.021,.019),oakum);
+    // Rain pools into shallow plank hollows; even dry decks keep a subtle salt-burnished
+    // satin sheen and faint damp spray patches along the waterways.
+    float puddle=uWet*smoothstep(.26,.76,.54*sweep+.26*(1.-stock)+.20*grain);
+    float dampSpray=(1.-uWet)*smoothstep(.60,.90,.58*sweep+.26*(1.-stock)+.16*grain)*.26;
+    float film=clamp(max(puddle,dampSpray),0.,1.)*(1.-.85*oakum);
+    alb*=1.-.42*puddle-.12*dampSpray;
+    float res=1.-smoothstep(.012,.065,aa);
+    relief=(.0014*grain+.0007*finePore+.0009*crown+.0010*bevel-.0032*oakum-.0012*plug)*res*(1.-.58*puddle);
+    timberFilm=max(film,.18*(1.-oakum)*(1.-.45*uWet));
+    gloss=mix(mix(20.,32.,crown*(1.-oakum)),112.,puddle);
+    specK=mix(mix(.048,.092,bevel+.5*crown)*(1.-.85*oakum),.34,puddle);
   } else if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.){
     float bend=stoneNoise(vUV*vec2(.94,3.1)), pores=stoneNoise(vUV*vec2(4.1,70.)+2.6*bend);
     vec2 cut=vUV*vec2(.74,3.9), cell=floor(cut);
@@ -8048,8 +8066,13 @@ void main(){
     float sweep=vUV.y*19.+1.15*bend+.59*grain+1.7*knot;
     float resolved=1.-smoothstep(.19,.51,fwidth(sweep));
     float latewood=smoothstep(.44,.95,cos(6.283*sweep))*resolved;
-    alb*=(.67+.44*grain+.19*pores+.048*lines*fibres-.25*knot-.16*latewood)*mix(vec3(1.),vec3(.40,.46,.52),wet);
-    relief=(.00078*latewood+.0015*grain+.00041*pores)*resolved;
+    // Season checks and open pores carve crisp hairline fissures into close-up planks.
+    float check=(1.-smoothstep(.016,.072,abs(pores-.34)))*fibres;
+    alb=mix(alb*vec3(1.10,.96,.82),alb,.50+.50*grain);
+    alb*=(.64+.46*grain+.22*pores+.068*lines*fibres-.26*knot-.20*latewood-.32*check)*mix(vec3(1.),vec3(.40,.46,.52),wet);
+    // Stronger tactile oak grain and check relief on deck joinery, cabin roof, rails, and cockpit boards.
+    float reliefGain=shell?1.:2.25;
+    relief=(.0011*latewood+.0019*grain+.00055*pores-.0014*check)*resolved*reliefGain;
     if(shell){
       // The drawknife leaves overlapping shallow scoops. Salt first picks
       // out their exposed lips, while deeper runnels darken under a wash.
@@ -8061,16 +8084,25 @@ void main(){
       alb=mix(alb,vec3(.235,.178,.126)*(.71+.40*grain),.40*wear);
       relief+=reach*(.0014*lip-.0037*hollow);
     }
-    timberFilm=uWet*(.20+.48*pores+.14*grain);
+    // Hand-rubbed marine spar oil on deck/cabin joinery catches satin sky sheen;
+    // rain deepens the timber and pools into glossy puddles.
+    float rainPool=uWet*smoothstep(.16,.72,.48*pores+.32*grain+.20*(1.-salt));
+    float satinOil=shell?0.:(.30*(1.-.45*bleached)*(.62+.38*max(0.,N.y)));
+    timberFilm=max(rainPool,satinOil);
     if(shell){
       hullFilm=moisture.y; timberFilm=0.;
       relief=relief*(1.-.54*hullFilm)+moisture.z;
+      gloss=mix(10.,72.,hullFilm);
+      specK=mix(.039,.48,hullFilm);
+    }else{
+      alb*=1.-.26*rainPool;
+      relief*=1.-.48*rainPool;
+      gloss=mix(32.,118.,rainPool);
+      specK=mix(.13*(1.-.32*bleached),.44,rainPool);
     }
-    gloss=mix(10.,72.,hullFilm);
-    specK=mix(.039,.48,hullFilm);
   } else if(vM==${vesselMaterial.reedMat}.){
     // Two-over, two-under split bamboo. The reed lifts over its neighbour,
-    // with finer longitudinal grain across each broad polished face.
+    // with finer longitudinal grain and natural waxy silica sheen across each crown.
     vec2 loom=vUV+.004*vec2(sin(vUV.y*9.),sin(vUV.x*11.));
     vec2 cell=loom*vec2(32.,38.), ij=floor(cell), rib=2.*abs(fract(cell)-.5);
     float pick=step(2.,mod(ij.x+ij.y,4.));
@@ -8080,9 +8112,11 @@ void main(){
     float aged=stoneNoise(loom*vec2(2.4,3.3))*.61+stoneNoise(loom*vec2(6.1,2.2))*.39;
     float grain=mix(sin(cell.x*16.+cell.y*.32),sin(cell.y*15.+cell.x*.28),pick);
     float fibre=grain*(1.-smoothstep(.08,.32,max(fwidth(cell.x),fwidth(cell.y))));
-    alb=mix(vec3(.105,.060,.026),vec3(.337,.240,.127),aged+.18*vC.z);
-    alb*=1.+visible*(.31*(crown-.68)+.23*(strand-.5))+.045*fibre;
-    relief=.0015*(crown-.68)*visible; gloss=10.;specK=.038;
+    alb=mix(vec3(.095,.054,.022),vec3(.355,.252,.132),aged+.18*vC.z);
+    alb*=1.+visible*(.34*(crown-.68)+.24*(strand-.5))+.052*fibre;
+    relief=.0024*(crown-.68)*visible;
+    timberFilm=max(uWet*.45,.16*crown);
+    gloss=mix(10.,42.,crown); specK=mix(.026,.14,crown);
   } else if(vM==${shoreCanvas}){
     vec2 uv=vUV, threads=uv*vec2(127.,151.);
     vec2 visible=1.-smoothstep(vec2(.16),vec2(.46),fwidth(threads));
@@ -8106,7 +8140,14 @@ void main(){
     alb=mix(alb,vec3(.155,.139,.099),.14*raised*streak);
     relief=(.0011*wear+.0006*streak)*(1.-smoothstep(.2,.55,fwidth(vUV.y)*47.))+.000042*weave;
     gloss=7.+6.*wear; specK=.010+.012*raised;
-  } else if(vM>1.5&&vM<2.5){ gloss=40.; specK=.3; }        // rope / metal / dark
+  } else if(vM>1.5&&vM<2.5){ // marine brass, bronze, and weathered hardware / rope fittings
+    float patina=stoneNoise(vW.xz*16.+vW.y*11.);
+    float metalness=smoothstep(.05,.24,max(alb.r,max(alb.g,alb.b)));
+    alb*=.86+.26*patina;
+    float hwFr=.05+.38*pow(1.-max(dot(N,V),0.),3.6);
+    emit+=skyRadianceAt(skyProbeUV(reflect(-V,N)),2.0)*hwFr*metalness*(.65+.35*patina);
+    gloss=mix(26.,68.,metalness); specK=mix(.14,.44,metalness);
+  }
   else if(vM==${pearlFinish.carved}.){
     // The thin, soot-dark finish survives in the gouges. Where it has lifted,
     // long earlywood fibres and short chisel facets catch the sidelight.
@@ -8403,7 +8444,7 @@ void main(){
     gloss=mix(5.,39.,tide); specK=mix(.014,.095,tide);
   } else if(vM>6.5){ gloss=4.; specK=.02; }
   // Convert the fibre or timber relief in metres into a geometric normal.
-  if((vM==1. && uCanvasMetres.x==0.) || vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.reedMat}.){
+  if((vM==1. && uCanvasMetres.x==0.) || vM==5. || vM==15. || vM==${pearlDeckMaterial}. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.reedMat}.){
     vec3 dx=dFdx(vW),dy=dFdy(vW),across=cross(dy,N),along=cross(N,dx);
     float det=dot(dx,across);
     vec3 slope=dFdx(relief)*across+dFdy(relief)*along;
@@ -8491,7 +8532,15 @@ void main(){
     col+=alb*(sunlight*.065+hemi*.045)*clothSheen;
   }
   vec3 H=normalize(L+V);
+  float ndv=max(dot(N,V),0.);
   col+=sunlight*pow(max(dot(N,H),0.),gloss)*specK*ndl;
+  // Satin marine oil / wet-deck clearcoat lobe catches grazing sunrise & midday glints along wood grain.
+  if(vM==5. || vM==15. || vM==${pearlDeckMaterial}. || vM==${vesselMaterial.reedMat}.){
+    float coatFr=.04+.54*pow(1.-ndv,3.6);
+    float coatGloss=mix(68.,148.,uWet);
+    float coatMask=(.28+.72*timberFilm)*smoothstep(-.02,.18,ndl);
+    col+=sunlight*pow(max(dot(N,H),0.),coatGloss)*coatFr*coatMask*.42;
+  }
   vec3 Hm=normalize(uMoonDir+V);
   float ndm=max(dot(N,uMoonDir),0.);
   col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK*ndm;
@@ -11349,6 +11398,8 @@ function buildCorsair(ship) {
   B.box(-cabinBeam,baseY,aftZ+.18,cabinBeam,cabinTop,-3.67,oak,15);
   B.box(-cabinBeam,baseY,aftZ,cabinBeam,sillY,aftZ+.18,transomOak,15);
   B.box(-cabinBeam-.09,cabinTop,aftZ-.11,cabinBeam+.09,cabinTop+.10,-3.56,roof,15);
+  B.quad([-cabinBeam-.08,cabinTop+.101,aftZ-.10],[cabinBeam+.08,cabinTop+.101,aftZ-.10],
+         [cabinBeam+.08,cabinTop+.101,-3.57],[-cabinBeam-.08,cabinTop+.101,-3.57],roof,pearlDeckMaterial);
   let lastEdge=-cabinBeam;
   for (let i=-2;i<=2;i++) {
     const x=i*cabinBeam*.375, w=cabinBeam*.149, left=x-w, right=x+w;
