@@ -3178,6 +3178,12 @@ void main(){
     wakeFoam=max(wakeFoam,pow(lip,1.35)*(.10+.81*flecks));
     wake=max(wake,.54*lip);
   }
+  // Grazing sunlight or moonlight can disappear behind the next wave.
+  // Follow the same direct source used by the vessel's shadow map.
+  vec3 key=uSunDir.y>=uMoonDir.y ? uSunDir : uMoonDir;
+  float grazingKey=(1.-smoothstep(.22,.42,key.y))*smoothstep(-.018,.008,key.y);
+  vec2 keyBearing=key.xz/max(.001,length(key.xz));
+  vec3 upwaveSlope=vec3(0.);
   vec3 N=vec3(0.,1.,0.), oceanSwell=N; float jxx=1.,jzz=1.,jxz=0., shoulder=0.;
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],w2=uW2[i];
@@ -3188,6 +3194,13 @@ void main(){
     float bound=w2.y*smoothstep(5.*fp,10.*fp,w2.w);
     float dh=kA*waveProfile(s,c,bound).y;
     N.x-=w.x*dh; N.z-=w.y*dh; N.y-=qk;
+    if(grazingKey>.001){
+      // Exponentially average the rise toward the light over three reaches.
+      // For sin(phase+k*x), that slope is k*(cos(phase)-k*r*sin(phase))/(1+(k*r)^2).
+      float along=dot(w.xy,keyBearing);
+      vec3 q=(w.z*along)*vec3(.85,3.6,16.);
+      upwaveSlope+=kA*along*(c-q*s)/(1.+q*q);
+    }
     if(i==${SWELL_BANDS-1}) oceanSwell=N; // incoming swell train, before local wind waves
     jxx-=qk*w.x*w.x; jzz-=qk*w.y*w.y; jxz-=qk*w.x*w.y;
     // At an earlier phase the crest was here. Streaks of spent foam remain down its back.
@@ -3759,6 +3772,26 @@ void main(){
   vec3 L=uSunDir;
   vec2 direct=cloudLightAt(vWorld-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   if(dot(bd,bd)<22500.) direct*=vesselLightAt(vWorld,L,uMoonDir);
+  vec2 glintVisibility=vec2(1.);
+  if(grazingKey>.001){
+    float localRise=-dot(visibleFace.xz,keyBearing)/max(.30,visibleFace.y);
+    float horizon=max(localRise,1.32*max(upwaveSlope.x,max(upwaveSlope.y,upwaveSlope.z)));
+    float clearance=key.y/max(.40,length(key.xz))-horizon;
+    // A partially exposed disk and the projected width of the water pixel
+    // soften the moving edge. Diffuse cloud reflections still reach the trough.
+    float width=.012+min(.055,.60*fwidth(horizon))+.11*sqrt(opticalVariance);
+    float reach=mix(1.,smoothstep(-width,width,clearance),grazingKey);
+    // Among the remaining facets, only those seen by both the eye and the
+    // disk can glitter. The height-correlated Smith term avoids counting a
+    // facet hidden by both directions twice. Distant pixels span many faces.
+    vec2 incidence=max(vec2(.0001),vec2(dot(visibleFace,key),dot(visibleFace,V)));
+    float rms=.015+.090*uDaySea.y+.50*uRough+.035*uGaleSea.x;
+    vec2 projected=sqrt(incidence*incidence+rms*rms*(1.-incidence*incidence));
+    float both=2.*incidence.x*incidence.y/max(.000001,dot(incidence,projected.yx));
+    float visibility=mix(1.,both,grazingKey*(1.-.66*smoothstep(.52,4.1,fp)));
+    if(uSunDir.y>=uMoonDir.y){ direct.x*=reach; glintVisibility.x=visibility; }
+    else { direct.y*=reach; glintVisibility.y=visibility; }
+  }
   vec3 sunlight=uSunCol*direct.x, moonlight=uMoonCol*direct.y;
   vec3 amb=uAmbTop;
   vec3 body=uWaterCol*(amb*.74+sunlight*max(dot(N,L),0.)*.29+moonlight*.15)*(1.-.6*uMirror);
@@ -4045,7 +4078,7 @@ void main(){
   }
   float D=a2/(3.14159*max(denom*denom,1.e-8));
   float Fh=.02+.98*pow(1.-max(dot(H,V),0.),5.);
-  col+=sunlight*(1.-cover)*D*Fh*.14*smoothstep(-.02,.06,L.y)*smoothstep(-.04,.09,dot(N,L))*(1.-foam);
+  col+=sunlight*(1.-cover)*D*Fh*.14*smoothstep(-.02,.06,L.y)*smoothstep(-.04,.09,dot(N,L))*(1.-foam)*glintVisibility.x;
   if(uMoonCol.r>0.){
     // A facet sends the moon toward the eye when its slope matches the
     // half-vector. Group unresolved slopes by pixel footprint at the horizon.
@@ -4069,7 +4102,7 @@ void main(){
     float incidence=clamp(dot(V,halfMoon),0.,1.);
     float fresnel=.021+.979*pow(1.-incidence,5.);
     float reach=smoothstep(-.012,.085,dot(N,uMoonDir))*(1.-cover)*(1.-foam);
-    col+=moonlight*(.046*glints*fresnel*reach);
+    col+=moonlight*(.046*glints*fresnel*reach*glintVisibility.y);
   }
   // lantern
   vec3 lv=uLanternPos-vWorld; float ld=length(lv); lv/=max(ld,.001);
@@ -6571,14 +6604,28 @@ void main(){
   if(trans>0.){
     vec2 incidence=max(vec2(dot(-N,L),dot(-N,uMoonDir)),0.);
     vec2 forward=.5+.5*max(vec2(dot(-V,L),dot(-V,uMoonDir)),0.);
-    vec2 through=mix(direct,clouds,.24)*incidence*forward*forward;
-    vec3 backlight=uSunCol*through.x+uMoonCol*through.y;
-    if(cloth) backlight*=mix(vec3(1.),mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47),dye);
-    col+=alb*backlight*trans;
+    if(cloth){
+      // Skylight enters through the far face even with the disk behind a
+      // cloud. A repair or doubled seam scatters much less than a single ply.
+      float sheet=clamp(trans,0.,.94);
+      vec3 fibreTint=mix(vec3(1.),uCanvasColor/max(.035,uCanvasColor.r),.47*dye);
+      vec3 skyBehind=diffuseSky(-N,L,uAmbBot,uAmbTop);
+      col+=alb*sheet*(.91*fibreTint*skyBehind-.24*hemi);
+      // The optical path through the yarn lengthens at grazing incidence.
+      // The direct beam retains the rig's shadow; the diffuse fill above does not.
+      vec2 path=incidence/max(vec2(.01),1.-sheet*(1.-incidence));
+      vec2 towardDisk=min(vec2(1.),vec2(dot(-V,L),dot(-V,uMoonDir)));
+      vec2 fibreLobe=exp(-38.*(1.-towardDisk));
+      vec2 through=direct*incidence*path*(.78*forward*forward+4.6*sheet*fibreLobe);
+      col+=alb*fibreTint*trans*(uSunCol*through.x+uMoonCol*through.y);
+    }else{
+      vec2 through=mix(direct,clouds,.24)*incidence*forward*forward;
+      col+=alb*trans*(uSunCol*through.x+uMoonCol*through.y);
+    }
   }
   vec3 H=normalize(L+V);
   col+=sunlight*pow(max(dot(N,H),0.),gloss)*specK*ndl;
-  vec3 Hm=normalize(uMoonDir+V); col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK;
+  vec3 Hm=normalize(uMoonDir+V); col+=moonlight*pow(max(dot(N,Hm),0.),gloss)*specK*max(dot(N,uMoonDir),0.);
   float fr=pow(1.-max(dot(N,V),0.),5.); col+=hemi*fr*min(specK,.5)*.6;
   col+=emit;
   if(uFlash>.001){
@@ -6937,13 +6984,16 @@ void main(){
 // A pair of short-lived water sheets sheds spray from the bow shoulders.
 // Each cross section follows a ballistic path from its own time of release.
 const BOW_RIBS = 22, BOW_LAYERS = 7, BOW_SHEET_VERTS = 2 * BOW_RIBS * BOW_LAYERS * 6;
-const VS_BOW_SPRAY = PREC + WAIST_SHEER + `
+const VS_BOW_SPRAY = PREC + COLOR_STORAGE + CLOUD_LIGHT + WAIST_SHEER + `
 uniform mat4 uVP, uInvBoat;
+uniform vec3 uKeyDir, uEye;
 uniform vec4 uOrigin, uSide, uFore, uShape, uHit;
 uniform vec3 uVelocity, uAir, uRight, uUp; uniform vec2 uSlip, uWaterY; uniform vec4 uPlatform; uniform float uAftTaper;
-out vec2 vUV; out float vOpacity, vFlight; flat out int vKind;
+out vec2 vUV; out vec3 vWorld; out float vOpacity, vFlight; flat out int vKind;
+flat out vec2 vDropLight; flat out float vKeyPass;
 float rand(float k){return fract(sin(mod(k+uOrigin.w,1371.89)*28.31)*4712.53);}
 void main(){
+  vKeyPass=mix(.14,1.,deckTransmission(uOrigin.xyz-uEye,uKeyDir,1.6)); vDropLight=vec2(0.);
   int id=gl_VertexID/6, corner=gl_VertexID%6;
   vec2 uv=vec2((corner==1||corner==2||corner==4)?1.:0.,(corner==2||corner==4||corner==5)?1.:0.);
   const int ribs=${BOW_RIBS}, layers=${BOW_LAYERS}, cells=ribs*layers;
@@ -7014,20 +7064,28 @@ void main(){
       vec2 axis=normalize(vec2(dot(velocity,uRight),dot(velocity,uUp)) + vec2(.001,.002));
       float stretch=vKind==2?1.45:1.55+min(length(velocity)*.22,1.75);
       vec2 quad=vec2(-axis.y,axis.x)*vUV.x+axis*vUV.y*stretch;
+      vec2 key=vec2(dot(uKeyDir,uRight),dot(uKeyDir,uUp));
+      vDropLight=.41*vec2(dot(key,vec2(-axis.y,axis.x)),dot(key,axis)/stretch);
       p+=(uRight*quad.x+uUp*quad.y)*radius;
     }
   }
   gl_Position=uVP*vec4(p,1.);
+  vWorld=p;
   if(!sheet) vOpacity*=smoothstep(.38,1.5,gl_Position.w);
 }`;
 const FS_BOW_SPRAY = PREC + `
-uniform vec3 uFoam, uWater; uniform vec4 uOrigin;
-in vec2 vUV; in float vOpacity, vFlight; flat in int vKind; out vec4 o;
+uniform vec3 uFoam, uWater, uDirect, uKeyDir, uEye; uniform vec4 uOrigin;
+in vec2 vUV; in vec3 vWorld; in float vOpacity, vFlight; flat in int vKind; out vec4 o;
+flat in vec2 vDropLight; flat in float vKeyPass;
 float hash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 void main(){
   float a=vOpacity; vec3 col;
+  vec3 rel=vWorld-uEye, ray=normalize(rel);
+  float forward=max(0.,dot(ray,uKeyDir));
+  float scatter=forward*forward; scatter*=scatter;
+  vec3 direct=uDirect*vKeyPass;
   if(vKind==0){
     vec2 uv=vUV, p=uv*vec2(16.,5.)+vec2(uOrigin.w,-vFlight*2.);
     float n=noise(p+1.25*noise(p*.42))*.66+noise(p*2.8)*.34;
@@ -7038,16 +7096,24 @@ void main(){
     float rim=exp(-d*d)*smoothstep(.30,.73,cord);
     a*=fringe*(.24*lace+.32*rim)*smoothstep(0.,.20,uv.y)*(1.-smoothstep(lip-.12,lip+.036,uv.y));
     col=mix(uWater,uFoam,clamp(.16+.39*n+.22*rim,0.,1.));
+    // Face orientation follows the bending sheet. Bright folds catch the
+    // source in reflection while separated droplets transmit it forward.
+    vec3 area=cross(dFdx(vWorld),dFdy(vWorld));
+    vec3 normal=area*inversesqrt(max(1.e-16,dot(area,area)));
+    float glint=max(0.,dot(reflect(-uKeyDir,normal),-ray));
+    col+=direct*(.035+.13*abs(dot(normal,uKeyDir))*lace
+          +(.08+.65*scatter+1.14*pow(glint,15.))*(.22*lace+.85*rim));
   } else {
     float r=dot(vUV,vUV); if(r>=1.) discard;
     if(vKind==2){
       float vapor=noise(vUV*2.5+uOrigin.w+vFlight*.6);
-      a*=exp(-3.6*r)*(.071+.074*vapor)*(1.-smoothstep(.64,1.,r));col=mix(uWater,uFoam,.79);
+      a*=exp(-3.6*r)*(.071+.074*vapor)*(1.-smoothstep(.64,1.,r));
+      col=mix(uWater,uFoam,.79)+direct*(.038+.98*scatter);
     }
     else {
-      float glint=1.-smoothstep(.04,.70,length((vUV-vec2(-.27,.28))*vec2(1.,1.4)));
+      float glint=1.-smoothstep(.04,.70,length((vUV-vDropLight)*vec2(1.,1.4)));
       a*=exp(-2.4*r)*(1.-smoothstep(.57,1.,r))*(.26+.22*glint);
-      col=mix(uWater,uFoam,.46+.38*glint);
+      col=mix(uWater,uFoam,.46+.38*glint)+direct*(.035+.24*scatter+glint*(.14+.94*scatter));
     }
   }
   o=vec4(col*a,a);
@@ -7155,7 +7221,7 @@ uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
 uniform vec3 uMistBolt; // horizontal bearing and flash intensity
 uniform sampler2D uPineShadow;
 uniform vec3 uPineMist; // island centre in rebased world and dawn illumination
-uniform vec3 uPineSun;
+uniform vec3 uSunCol,uMoonCol;
 uniform vec4 uSwell0,uSwell1,uSwell2;
 uniform vec3 uPhase;
 uniform float uSea;
@@ -7172,7 +7238,7 @@ void main(){
   if(end<=begin){o=vec4(0.);return;}
   // The two horizons exchange light gradually while the mist retains its shape.
   float day=smoothstep(-.13,-.016,uSunDir.y);
-  float backlight=0.; vec3 cloudLight=vec3(0.), scatterDir=vec3(0.);
+  float backlight=0.; vec3 cloudLight=vec3(0.), scatterDir=vec3(0.), beam=vec3(0.);
   for(int i=0;i<2;i++){
     float weight=i==0?day:1.-day;
     if(weight<=0.) continue;
@@ -7180,6 +7246,11 @@ void main(){
     vec3 toward=normalize(key+vec3(0,.15,0));
     scatterDir+=weight*toward;
     backlight+=weight*pow(max(dot(ray,toward),0.),2.6);
+    // Forward scattering from water droplets. Use the actual light colour
+    // and elevation so moonlit mist and warm dawn banks retain distinct rims.
+    float mu=clamp(dot(ray,key),-1.,1.);
+    float phase=.51/pow(1.49-1.4*mu,1.5);
+    beam+=weight*(i==0?uSunCol:uMoonCol)*(.042*phase)*smoothstep(-.012,.06,key.y);
     cloudLight+=weight*vec3(deckTransmission(ray*begin,key,2.3),
                             deckTransmission(ray*mix(begin,end,.5),key,2.3),
                             deckTransmission(ray*end,key,2.3));
@@ -7375,6 +7446,10 @@ void main(){
           +skyRim*skin*(.13+.61*backlight)*(.67+.33*opening);
       radiance=mix(radiance,marine,uCoastalFog.y);
     }
+    // A dense fold shields its interior. Only its exposed lip sees the full
+    // disk through the patch of sky visible from this part of the ray.
+    float exposed=(1.-.78*cloud)*(.42+.58*curl);
+    radiance+=beam*opening*exposed;
     if(bank>.001){
       vec3 shade=uShade*vec3(.49,.51,.49);
       vec3 gleam=uLit*vec3(.65,.66,.63);
@@ -7386,7 +7461,7 @@ void main(){
       vec2 block=smoothstep(vec2(local.y-1.1),vec2(local.y+1.1),skyline)*smoothstep(vec2(0.),vec2(.7),skyline);
       float sun=1.-max(block.r,.74*block.g);
       vec3 shade=uShade*vec3(.72,.85,1.)*(.72+.32*curl);
-      vec3 illuminated=shade+uPineSun*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
+      vec3 illuminated=shade+uSunCol*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
       radiance=mix(radiance,illuminated,pineAir);
     }
     if(rainExt>0.){
@@ -14461,7 +14536,7 @@ const Spray = {
       drops: Math.round(65 + 185 * Math.sqrt(hit.strength))
     });
   },
-  drawOverBow(foamColor) {
+  drawOverBow(ambient, direct) {
     while (this.deckBursts.length && S.simT-this.deckBursts[0].born>1.95) this.deckBursts.shift();
     if (!this.deckBursts.length) return;
     const P = PR.overBow, view = Cam.view;
@@ -14469,7 +14544,9 @@ const Spray = {
     setU(P, 'uVP', Cam.vp); setU(P, 'uInvBoat', Boat.inv);
     setU(P, 'uPlatform', vessel.sprayPlatform || [0,0,0,0]); setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
     setU(P, 'uRight', [view[0],view[4],view[8]]); setU(P, 'uUp', [view[1],view[5],view[9]]);
-    setU(P, 'uFoam', foamColor);
+    setU(P, 'uFoam', ambient); setU(P, 'uDirect', direct); setU(P, 'uEye', Cam.pos);
+    setU(P, 'uKeyDir', Sky.moonCol[0]>Sky.sunCol[0]?Sky.moonDir:Sky.sunDir);
+    setU(P, 'uCloudBase', Sky.cloudBase); gl.uniform1i(P.u.uSkyReflection,4);
     setU(P, 'uWater', mix3(scale3(Sky.ambTop,.26), Weather.cur.water, .32));
     for (const burst of this.deckBursts) {
       if (burst.ship !== Boat.ship) continue;
@@ -24886,7 +24963,7 @@ function drawSeaMist(W) {
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
   gl.uniform1i(P.u.uNoise,7);
   const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
-  setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]); setU(P,'uPineSun',Sky.sunCol);
+  setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineShadowTex); gl.uniform1i(P.u.uPineShadow,2);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
@@ -24899,9 +24976,10 @@ function drawSeaMist(W) {
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);
   const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
   setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
+  setU(P,'uSunCol',Sky.sunCol); setU(P,'uMoonCol',Sky.moonCol);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
-  setU(P,'uLit',add3(add3(scale3(fog,.91),scale3(amb,1.05)),scale3(Sky.sunCol,.13)));
+  setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uMistBolt',[Math.sin(Storm.bolt[0]),Math.cos(Storm.bolt[0]),flash]);
   drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
@@ -25094,8 +25172,11 @@ function render(omit) {
   }
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
-  const mistColor = add3(scale3(add3(add3(scale3(Sky.ambTop, 1.1), scale3(Sky.sunCol, 0.5)), scale3(Sky.moonCol, 0.5)), 1 - bio), scale3(BIO, bio * 2.5));
-  const sprayLight = add3(add3(mistColor,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
+  const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
+  const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
+  const mistColor=add3(diffuse,scale3(sprayDirect,.5));
+  const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
+  const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
   if (Spray.sheetCount) {
     P = PR.bowSheets; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
@@ -25104,7 +25185,7 @@ function render(omit) {
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 20 * 7 * 6, Spray.sheetCount);
   }
   Fish.drawRings(sprayLight);
-  Spray.drawOverBow(sprayLight);
+  Spray.drawOverBow(sprayAmbient,sprayDirect);
   Whales.drawBreaths(omit);
   P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
   setU(P,'uWhaleImpact',Whales.impact);
