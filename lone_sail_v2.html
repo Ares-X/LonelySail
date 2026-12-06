@@ -11030,7 +11030,13 @@ const Shipyard = {
     madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
   },
   fresh() { return {}; },
-  fit(shipId, yard=Ledger.state.shipyard) { return yard[shipId] || this.standard; },
+  fit(shipId, yard=Ledger.state.shipyard) {
+    const saved=yard[shipId];
+    if (!saved) return this.standard;
+    // A fit recorded before a standard field existed gets that field's default instead of a hole.
+    for (const field in this.standard) if (!(field in saved)) return {...this.standard, ...saved};
+    return saved;
+  },
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition) { return Math.ceil((100-condition)*.45); },
   async strike(shipId, closing) {
@@ -22208,7 +22214,10 @@ const FishMarket = {
   // uses the next demand step, including when one boat unloads the whole hold.
   grades:{coast:{name:'近岸鱼',home:100,cape:130}, offshore:{name:'外海鱼',home:130,cape:100}},
   stockCap:8, discount:5, recovery:2,
-  grade(id) { return Fishing.species.find(f=>f.id===id).grounds.coast ? 'coast' : 'offshore'; },
+  // A lot left by an older build can name a fish this build no longer lists. It still
+  // sells, at the offshore rate, instead of taking the whole market panel down with it.
+  unlisted:{name:'未登记的鱼'},
+  grade(id) { return Fishing.species.find(f=>f.id===id)?.grounds.coast ? 'coast' : 'offshore'; },
   supply(draft,portId,grade) {
     const stock=draft.fishMarket.stock?.[portId]?.[grade];
     return stock ? Math.max(0,stock.count-(draft.finance.turn-stock.turn)*this.recovery) : 0;
@@ -22241,7 +22250,7 @@ const FishMarket = {
       const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
       if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
       Treasury.post(draft,-price,'购入'+(bait || rod).name);
-      if (bait) market.bait[id]+=this.packSize;
+      if (bait) market.bait[id]=(market.bait[id] ?? 0)+this.packSize;
       else market.rods.push(id);
     });
   },
@@ -22293,7 +22302,7 @@ const FishMarket = {
         lot.count-=recipe.quantity; lot.value-=item.value;
         if (!lot.count) delete market.hold[item.id];
         const fish=Fishing.species.find(f=>f.id===item.id);
-        const dish=recipe.id==='soup'?fish.name+'鲜汤':recipe.name;
+        const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
         const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
         (market.lastDish ||= {})[order.port]=dish;
         market.order=null;
@@ -22325,7 +22334,7 @@ const FishMarket = {
       btn.onclick=()=>PortOffice.run(act, message);
       line.append(btn); return btn;
     };
-    const species=id=>Fishing.species.find(f=>f.id===id);
+    const species=id=>Fishing.species.find(f=>f.id===id) || this.unlisted;
     const recipes=group(port?port.name+'的小饭馆':'码头小饭馆','soup','menu');
     if (!port) root.prepend(el('p','靠港后可交鱼、卖鱼或补给。'));
     const lastDish=market.lastDish?.[portId];
@@ -25957,9 +25966,26 @@ const Ledger = {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
       fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
   },
+  // Sections an older record may predate; each starts from its own fresh state.
+  sections:{shipyard:()=>Shipyard.fresh(), fishMarket:()=>FishMarket.fresh(), journal:()=>Naturalist.fresh(),
+    freight:()=>Ledger.fresh().freight},
   readAccount(saved) {
     if (!saved) return this.fresh();
+    // A damaged record is named rather than silently replaced: the port office shows
+    // the reason, where an exception in reload() would leave it reading forever.
+    if (typeof saved!=='object' || Array.isArray(saved)) throw Error('港务账本不是存档格式。');
+    if (!Number.isSafeInteger(saved.coins) || saved.coins<0) throw Error('银币余额无效（'+String(saved.coins)+'）。');
+    if (!Number.isSafeInteger(saved.revision) || saved.revision<0) saved.revision=0;
+    for (const [section,fresh] of Object.entries(this.sections)) {
+      if (!saved[section] || typeof saved[section]!=='object') saved[section]=fresh();
+    }
     saved.finance ??= Treasury.fresh(saved.freight.completed);
+    // A bait added since the record was written starts with its pack; otherwise buying it adds to undefined.
+    const market=saved.fishMarket;
+    if (!market.bait || typeof market.bait!=='object') market.bait={};
+    for (const bait of Fishing.baits) if (bait.method==='float' && market.bait[bait.id]===undefined) market.bait[bait.id]=FishMarket.packSize;
+    if (!Array.isArray(market.rods)) market.rods=[];
+    if (!market.hold || typeof market.hold!=='object') market.hold={};
     return saved;
   },
   init() {
@@ -25995,7 +26021,9 @@ const Ledger = {
   reload() {
     return new Promise((resolve,reject)=>{
       const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
-      req.onsuccess=()=>{this.publish(this.readAccount(req.result)); resolve();};
+      // A record readAccount rejects ends the promise here; an exception in this
+      // callback would settle nothing and leave every "await Ledger.ready" hanging.
+      req.onsuccess=()=>{ try { this.publish(this.readAccount(req.result)); resolve(); } catch (err) { reject(err); } };
       req.onerror=()=>reject(req.error);
     });
   },
