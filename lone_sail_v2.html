@@ -2832,19 +2832,26 @@ float algalFronds(vec2 water,float pixel){
 // Brash ice is a loose skin on the water. Fractured corners and wet edges
 // share the elevation of the swell, and neighbouring pieces drift together.
 vec3 brashIce(vec2 q,float pixel){
-  vec2 g=floor(q), local=fract(q)-.5, h=mod(g,2048.);
-  float seed=hash12(h+6.1), a=6.28318*seed+.039*sin(seed*9.+uWorldT*.33), cs=cos(a),sn=sin(a);
-  local-=.52*(vec2(hash12(h+23.),hash12(h+2.71))-.5);
+  vec2 local=fract(q)-.5, cell=mod(floor(q),2048.);
+  float seed=hash12(cell+6.1), breakage=hash12(cell+5.3);
+  float a=6.28318*seed+.033*sin(seed*9.+uWorldT*.33), cs=cos(a),sn=sin(a);
+  local-=.25*(vec2(hash12(cell+23.),hash12(cell+2.71))-.5);
   vec2 v=mat2(cs,-sn,sn,cs)*local;
-  float scale=.042+.244*pow(hash12(h+5.3),1.38);
-  vec2 size=scale*vec2(1.,.40+.48*hash12(h+8.6));
-  float side=max(abs(v.x)-size.x,abs(v.y)-size.y);
-  side=max(side,max(abs(v.x*.71+v.y*.71-.012)-size.x*.68,
-                    abs(v.x*.48-v.y*.88+.010)-size.y*1.13));
-  float width=.005+min(.08,pixel*.53);
-  float chip=(1.-smoothstep(-width,width,side))*(1.-smoothstep(.20,.81,pixel));
-  float rim=1.-smoothstep(width,.024+width,-side);
-  return vec3(chip,rim,seed);
+  float span=.058+.31*breakage*breakage, breadth=span*(.27+.49*hash12(cell+8.6));
+  // Oblique breaks leave long shards and whole rafts with matching edges.
+  // The rounded wet rim is only a few centimetres wide on the largest rafts.
+  float outline=max(abs(v.x)-span,abs(v.y+.16*v.x)-breadth);
+  outline=max(outline,max(.65*v.x+.76*v.y-.68*span,-.39*v.x-.92*v.y-.76*breadth));
+  float splinter=hash12(cell+11.);
+  float split=v.x+(1.42*splinter-.67)*v.y+span*(.23-.75*seed)
+              +.18*abs(v.y+.13*span)-.25*max(0.,v.y-.18*breadth);
+  float gap=(.002+.015*seed+.025*splinter)*smoothstep(.23,.70,breakage);
+  float edge=mix(outline,max(outline,gap-abs(split)),smoothstep(.26,.49,splinter));
+  float aa=.0018+min(.065,pixel*.48);
+  float cover=(1.-smoothstep(-aa,aa,edge))*(1.-smoothstep(.18,.58,pixel));
+  float rim=1.-smoothstep(aa,.014+aa,-edge);
+  float snow=.15+.53*seed+.22*step(0.,split)*smoothstep(.26,.49,splinter)+.22*(pnoise(14.*v+seed*73.,vec2(256.))-.5);
+  return vec3(cover,rim,snow);
 }
 void main(){
   vec3 V=uCamPos-vWorld; float dist=length(V); V/=dist;
@@ -3579,8 +3586,8 @@ void main(){
     vec3 glacial=mix(vec3(.015,.125,.205),vec3(.056,.255,.305),.4*tongue+.6*crestDepth);
     body=mix(body,glacial*downLight,farSea.w*.93);
     sss=mix(sss,sss*vec3(.72,1.22,1.62),farSea.w);
-    vec2 pack=adrift*.32+.47*vec2(tongue,lane);
-    floe=brashIce(pack,fp*.32);
+    vec2 pack=flow*.17+.45*vec2(tongue,lane);
+    floe=brashIce(pack,fp*.17);
     floe.x*=farSea.w*smoothstep(.42,.70,lane+.67*(tongue-.5))
            *(1.-.76*smoothstep(.09,.63,wake))*(1.-.53*uGaleSea.y);
   }
@@ -3831,10 +3838,10 @@ void main(){
     col=mix(col,wet,algae*.90);
   }
   if(floe.x>.001){
-    vec3 frost=mix(vec3(.31,.51,.58),vec3(.66,.76,.78),floe.z);
+    vec3 frost=mix(vec3(.13,.33,.41),vec3(.62,.73,.76),floe.z);
     vec3 ice=frost*(amb*.95+sunlight*(.12+.68*max(L.y,0.))+moonlight*.57)+refl*.16;
-    ice=mix(ice,ice*vec3(.41,.72,.83)+col*.24,.76*floe.y);
-    col=mix(col,ice,floe.x*(.34+.52*floe.z));
+    ice=mix(ice,ice*vec3(.36,.67,.79)+col*.17,.86*floe.y);
+    col=mix(col,ice,floe.x*(.44+.51*floe.z));
   }
   col+=motes*vec3(.055,.29,.49);
   col=mix(col,foamCol*.92,foam);
@@ -7520,19 +7527,20 @@ vec3 basaltFace(vec2 uv){
 }
 vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float flow=ground.x+74.*sin(ground.y*.0017)+29.*sin(ground.y*.0041+.5);
-  float sideNoise=fbm3(vec2(flow*.032,h*.052)+7.2);
-  float granules=fbm3(vec2(flow*.28,h*.35)+2.6);
-  float top=smoothstep(.40,.84,N.y+.16*(sideNoise-.46));
-  // Upright joints and sediment bands are exposed in newly calved ice.
   vec2 face=vec2(atan(ground.x,-ground.y)*1340.,h);
-  float fault=face.x*.0083+.20*sin(.013*face.x)+.24*sin(.006*face.x+1.4);
-  float bay=1.-smoothstep(.036,.27,abs(fract(fault+.5)-.5));
+  float sideNoise=fbm3(face*vec2(.038,.052)+7.2);
+  float granules=fbm3(face*vec2(.28,.35)+2.6);
+  float top=smoothstep(.48,.88,N.y+.16*(sideNoise-.46));
+  // The blue interior surfaces through oblique, folded layers. Wet scars
+  // widen towards the waterline and thin out in the dry upper face.
+  float foldIce=fbm3(vec2(face.x*.006+.004*h,h*.018+.46*sin(face.x*.008)));
+  float clearIce=smoothstep(.31,.69,foldIce+.15*(sideNoise-.5));
   float strata=h*.034+face.x*.0024+.37*sin(face.x*.014)+sideNoise*.23;
   float layer=abs(fract(strata)-.5);
   float blueBand=(1.-smoothstep(.016,.077+fwidth(strata),layer))*
                  (1.-smoothstep(.18,.6,fwidth(strata)));
-  float axis=face.x*.039+.83*sin(face.x*.019+h*.009)+.24*sin(face.x*.046-h*.012)
-            +.43*fbm3(face*vec2(.036,.019));
+  float axis=face.x*.032+.007*h+.83*sin(face.x*.019+h*.018)+.29*sin(face.x*.046-h*.021)
+            +.69*fbm3(face*vec2(.036,.034));
   float jointDist=abs(fract(axis)-.5), aa=fwidth(axis);
   float joint=(1.-smoothstep(.012,.073+aa,jointDist))*(1.-smoothstep(.17,.5,aa));
   float plates=fbm3(face*vec2(.092,.028)+vec2(sideNoise,.4*granules));
@@ -7546,10 +7554,11 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   ice=mix(ice,vec3(.021,.096,.14)*(.57+.62*granules),blueLens*(.06+.56*streak));
   float glaze=smoothstep(.57,.77,.73*sideNoise+.27*granules+.18*sin(face.x*.025-h*.013));
   ice+=vec3(.064,.087,.097)*glaze;
-  ice*=1.-bay*(.36+.21*plates);
+  ice=mix(ice,ice*vec3(.49,.78,.92)+vec3(.009,.026,.034),clearIce*(.75-.22*top));
+  ice+=vec3(.016,.031,.037)*smoothstep(.22,.69,sideNoise)*(1.-top);
   // Fractures close through individual layers. Frost catches one lip in
   // patches instead of drawing two unbroken outlines from the crest to the toe.
-  float seamEnd=smoothstep(.22,.64,fbm3(vec2(floor(axis)+.37,h*.044))+.19*streak);
+  float seamEnd=smoothstep(.38,.72,fbm3(vec2(floor(axis)+.37,h*.044))+.12*streak);
   joint*=seamEnd;
   ice=mix(ice,vec3(.032,.135,.18),.22*blueBand+.55*joint*smoothstep(.24,.60,plates+.21*sideNoise));
   float signedJoint=fract(axis)-.5;
@@ -7574,7 +7583,13 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
     float grain=fbm3(2.1*chipUV)*.33+brash*.67;
     float skin=smoothstep(.22,.68,plates)*smoothstep(3.,15.,h);
     faceChips=close*.15*(1.-top)*skin*brash;
-    ice*=1.+close*(grain-.45)*.69;
+    // Fragments along an inclined shear plane expose blue glass and a
+    // powdered white upper lip. Their scale is anchored to the face.
+    float scar=chipUV.y*.42+.13*chipUV.x+3.4*sideNoise+1.4*grain;
+    float splinter=(1.-smoothstep(.10,.34+fwidth(scar),abs(fract(scar)-.5)))
+                  *smoothstep(.41,.72,brash+.23*granules);
+    ice=mix(ice,ice*vec3(.61,.83,.89),close*splinter*.65);
+    ice*=1.+close*(grain-.45)*.86;
     float snowGrain=fbm3(ground*.71+vec2(.38*granules,.80*grit));
     float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,snowGrain);
     firn=mix(firn,mix(ice,vec3(.32,.47,.50),grain),apron*.69*close);
@@ -7584,7 +7599,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float moraine=(1.-smoothstep(5.,27.+13.*grit,trail))*(.39+.45*grit);
   firn=mix(firn,vec3(.24,.29,.31),moraine);
   float fractured=smoothstep(.27,.69,fbm3(ground*.007)+.18*sin(flow*.013));
-  firn=mix(firn,ice*vec3(.54,.73,.81),rift*(.28+.62*fractured));
+  firn=mix(firn,ice*vec3(.54,.73,.81),rift*(.15+.60*fractured)*smoothstep(.17,.67,sideNoise+.16*grit));
   // Rock ribs emerge only in the steep source mountains, above the snowy
   // valley floor; this gives the receiving tongue a visible sense of scale.
   float high=smoothstep(155.,315.,h)*smoothstep(-1390.,-710.,ground.y);
@@ -7593,7 +7608,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   firn=mix(firn,mix(vec3(.076,.096,.11),vec3(.22,.25,.26),grit),exposed*(.38+.58*rockEdge));
   vec3 facet=normalize(cross(dFdx(vW),dFdy(vW)));
   N=normalize(mix(N,faceforward(facet,-N,facet),.55*(1.-top)));
-  float relief=faceChips+(1.-top)*(1.45*plates-.71*joint-.24*blueBand)+top*(.38*grit-.76*rift);
+  float relief=faceChips+(1.-top)*(1.24*plates-.40*joint-.17*blueBand)+top*(.38*grit-.76*rift);
   vec3 dx=dFdx(vW),dy=dFdy(vW),tx=cross(dy,N),ty=cross(N,dx);
   float det=dot(dx,tx);
   N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det)));
@@ -12000,10 +12015,16 @@ function polarShelfHeight(I,x,z,edge,front){
 // Sampling at equal heights prevents triangles from crossing whole cliffs.
 function outletFront(th){
   const along=Math.atan2(Math.cos(th),-Math.sin(th))*1340;
-  const fault=along*.0083+.20*Math.sin(.013*along)+.24*Math.sin(.006*along+1.4);
-  const gap=Math.abs(fault-Math.round(fault)), bevel=smooth(.036,.27,gap);
   const block=.5+.5*Math.sin(along*.018+1.15*Math.sin(along*.007));
-  return {inset:3+7*block+22*(1-bevel),width:10+7*block,bevel,block};
+  // A broad calved bay has a sloping apron. Standing promontories retain a
+  // narrow foot; the crown and foot break at different points along the bay.
+  const bay=smooth(.08,.94,.5+.5*Math.sin(9*th+1.25*Math.sin(5*th-.8)+.52*Math.sin(16*th)));
+  const spur=.5+.5*Math.cos(21*th+1.63*Math.sin(7*th+.5)+.68*Math.sin(13*th));
+  const shelf=.5+.5*Math.sin(16*th+1.43*Math.sin(5*th)+.63*Math.cos(27*th));
+  const breakLine=35*th+2.3*Math.sin(11*th-.3)+1.45*Math.cos(5*th);
+  const cleft=(.24+.76*spur)*smooth(.22,.92,.5+.5*Math.cos(breakLine));
+  const crownCut=(.36+.64*shelf)*smooth(.28,.89,.5+.5*Math.cos(breakLine+.7+1.1*bay));
+  return {inset:6+13*bay+27*cleft,width:12+20*bay+7*shelf+12*crownCut,bay,spur,shelf,block,crownCut};
 }
 function outletHeight(I,x,z,e,th){
   const flow=x+74*Math.sin(z*.0017)+29*Math.sin(z*.0041+.5);
@@ -12025,11 +12046,15 @@ function outletHeight(I,x,z,e,th){
                  .74*Math.max(0,1-Math.abs(side+.57)*3.3-.88*Math.abs(z/I.R-.12));
   const height=center+divide+rise*nunatak*(197+42*Math.sin(flow*.010+z*.004))-notch;
   if(e>=.08) return height-.30;
-  const {inset,width,bevel,block}=outletFront(th);
-  const interior=e*I.R, shelf=smooth(inset,inset+width,interior);
+  const {inset,width,bay,spur,shelf,block,crownCut}=outletFront(th);
+  const interior=e*I.R, t=clamp((interior-inset)/width,0,1);
   const apron=(2.1+5*block+2.4*fracture)*smooth(0,4.8,interior);
-  const serac=(12*bevel-9*(1-bevel)-6*block)*(1-smooth(.045,.08,e));
-  return apron+(height+serac-apron)*shelf-.30;
+  const bench=.24+.29*spur;
+  const lower=.19+.34*shelf;
+  const broken=lower*smooth(0,bench,t)+(1-lower)*smooth(bench+.10,1,t);
+  const front=lerp(smooth(0,1,t),broken,.72*smooth(.22,.88,bay));
+  const serac=(18*spur-15*bay-6*block-21*crownCut)*(1-smooth(.045,.08,e));
+  return apron+(height+serac-apron)*front-.30;
 }
 // A survey is shared by the chart, keel, grounded scenery and both views of
 // the island. Coarser distance textures select nodes from the same lattice.
