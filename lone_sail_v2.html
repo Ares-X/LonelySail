@@ -26431,7 +26431,7 @@ const Galley = {
     const hearth=byId('hearth');
     delete hearth.dataset.dish; this.drawCoals(hearth.querySelector('.coals'));
     const select=byId('galley-catch');
-    const lots=this.portions(Ledger.state.fishMarket).filter(([id])=>Fishing.species.some(f=>f.id===id));
+    const lots=this.portions(Ledger.state.fishMarket);
     select.replaceChildren(...lots.map(([id])=>new Option(Fishing.species.find(f=>f.id===id).name+' · 自带鱼',id)));
     select.add(new Option('掌勺的沙丁鱼 · 试火','practice'));
     this.round={phase:'prep',side:0,faces:[0,0],core:0,hot:true,last:0};
@@ -30681,8 +30681,7 @@ const Ledger = {
   init() {
     this.state=this.fresh();
     this.ready=new Promise((resolve,reject)=>{
-      let req;
-      try { req=indexedDB.open('lone-sail.harbour',1); } catch (err) { reject(err); return; }
+      const req=indexedDB.open('lone-sail.harbour',1);
       req.onupgradeneeded=()=>req.result.createObjectStore('accounts');
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{this.db=req.result; resolve();};

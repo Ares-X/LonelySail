@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
 const url = pathToFileURL(file).href;
@@ -119,7 +119,7 @@ async function main() {
 
     // 9. Paused modals freeze simulation and skip redundant WebGL draws
     await page.evaluate(() => { setSail(); });
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => S.dist > 0);
     await page.keyboard.press('h'); // open #help modal
     const pausedStats = await page.evaluate(() => new Promise(resolve => {
       const origRender = render;
@@ -149,49 +149,64 @@ async function main() {
     });
     assert.equal(resizeSafe, true, 'resize() handles null getInternalformatParameter');
 
-    // 11. Preview hotkeys toggle gates 1-9/Y/0 and persists
-    const hotkeyGate = await page.evaluate(() => {
-      const box = byId('preview-hotkeys');
-      box.checked = false;
-      box.dispatchEvent(new Event('change'));
-      const before = Weather.ovr;
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3' }));
-      const blocked = Weather.ovr;
-      box.checked = true;
-      box.dispatchEvent(new Event('change'));
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3' }));
-      const allowed = Weather.ovr;
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', code: 'Digit0' }));
-      return { before, blocked, allowed, reset: Weather.ovr };
-    });
-    assert.deepEqual(hotkeyGate, { before: -1, blocked: -1, allowed: 2, reset: -1 }, 'Preview hotkeys obey toggle');
+    // 11. The manual controls the weather shortcuts and remembers the choice on reload.
+    await page.keyboard.press('h');
+    await page.getByText('天气与船钟', { exact: true }).click();
+    await page.getByText('天气与时段快捷键', { exact: true }).click();
+    await page.locator('#preview-hotkeys').uncheck();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('3');
+    assert.equal(await page.evaluate(() => Weather.ovr), -1);
+    await page.reload();
+    await page.waitForFunction(() => window.GAME && Ledger.loaded);
+    assert.equal(await page.locator('#preview-hotkeys').isChecked(), false);
+    await page.keyboard.press('h');
+    await page.getByText('天气与船钟', { exact: true }).click();
+    await page.getByText('天气与时段快捷键', { exact: true }).click();
+    await page.locator('#preview-hotkeys').check();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('3');
+    assert.equal(await page.evaluate(() => Weather.ovr), 2);
+    await page.keyboard.press('0');
+    assert.equal(await page.evaluate(() => Weather.ovr), -1);
 
-    // 12. SaveArchive exports, rejects corrupt files, and restores Ledger + localStorage atomically
-    const archiveCheck = await page.evaluate(async () => {
+    // 12. Exercise the actual download, file picker, cancel, confirmation and reload.
+    await page.evaluate(async () => {
       await Ledger.change(d => { d.coins = 777; });
       localStorage.setItem('lone-sail.ship', 'junk');
-      const snap = SaveArchive.snapshot();
-      let rejectedBad = false;
-      try { SaveArchive.parse('{"format":"lone-sail-save","version":1,"account":{"coins":-5}}'); }
-      catch { rejectedBad = true; }
+    });
+    await page.keyboard.press('h');
+    await page.getByText('存档备份', { exact: true }).click();
+    const downloadEvent = page.waitForEvent('download');
+    await page.locator('#save-export').click();
+    const download = await downloadEvent;
+    const { buffer } = require('node:stream/consumers');
+    const backup = { name: download.suggestedFilename(), mimeType: 'application/json',
+      buffer: await buffer(await download.createReadStream()) };
+    assert.match(backup.name, /^lone-sail-save-.*\.json$/);
+    const account = JSON.parse(backup.buffer).account;
+    assert.equal(account.coins, 777);
+    await page.evaluate(async () => {
       await Ledger.change(d => { d.coins = 50; });
       localStorage.setItem('lone-sail.ship', 'sloop');
-      await SaveArchive.apply(snap, false);
-      return {
-        exportedCoins: snap.account.coins,
-        exportedShip: snap.storage['lone-sail.ship'],
-        rejectedBad,
-        restoredCoins: Ledger.state.coins,
-        restoredShip: localStorage.getItem('lone-sail.ship')
-      };
     });
-    assert.deepEqual(archiveCheck, {
-      exportedCoins: 777,
-      exportedShip: 'junk',
-      rejectedBad: true,
-      restoredCoins: 777,
-      restoredShip: 'junk'
-    }, 'SaveArchive round-trips IndexedDB + localStorage and rejects invalid payloads');
+    async function selectBackup(file) {
+      const event = page.waitForEvent('filechooser');
+      await page.locator('#save-import').click();
+      await (await event).setFiles(file);
+    }
+    await selectBackup({ ...backup, buffer: Buffer.from('{') });
+    await page.waitForFunction(() => byId('save-status').textContent.includes('失败'));
+    await selectBackup(backup);
+    await page.locator('#decision button[value="cancel"]').click();
+    assert.equal(await page.evaluate(() => Ledger.state.coins), 50);
+    assert.equal(await page.evaluate(() => localStorage.getItem('lone-sail.ship')), 'sloop');
+    await selectBackup(backup);
+    const reload = page.waitForEvent('load');
+    await page.locator('#decision-accept').click();
+    await reload;
+    await page.waitForFunction(() => window.GAME && Ledger.loaded);
+    assert.deepEqual(await page.evaluate(() => [Ledger.state.coins, Boat.ship.id]), [777, 'junk']);
 
     // 13. Synchronous throw from indexedDB.open rejects Ledger.ready cleanly instead of crashing boot
     const idbPage = await browser.newPage({ viewport: { width: 800, height: 500 } });
