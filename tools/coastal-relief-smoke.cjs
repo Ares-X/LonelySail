@@ -11,7 +11,7 @@ async function probe() {
   Islands.prepareChart();
   const sites = [Islands.landmarks.find(i=>i.kind==='lighthouse'),
     ...['-87,18','-89,19','-92,13'].map(id=>Islands.allSites.find(i=>i.id===id)),
-    Islands.worldLand.find(i=>i.landGroup==='north-reach')];
+    ...['north-reach','west-fells'].map(id=>Islands.worldLand.find(i=>i.landGroup===id))];
   // Evaluate the triangle that the GPU rasterizes at a sounding position,
   // including interpolation between its three displaced vertices.
   const vs = compile(gl.VERTEX_SHADER,PREC+GLSL_ISLAND_RELIEF+`
@@ -46,6 +46,16 @@ async function probe() {
       if(height < -5.8)continue;
       points.push(x,z);soundings.push(height);
     }
+    // Cross the former -6 m switch on both sides of the contour. Include
+    // points by analytic depth, independent of the CPU result under test.
+    for(let i=0;i<720;i++){
+      const angle=i*Math.PI/360, shore=I.R*islShapeJ(I,angle);
+      for(const bed of [-6.6,-6.01,-5.99,-5.4]){
+        const r=shore*(1-(bed+.30)/(.18*I.R));
+        const x=Math.fround(r*Math.cos(angle)),z=Math.fround(r*Math.sin(angle));
+        if(Math.max(Math.abs(x),Math.abs(z))<=1.68*I.R){points.push(x,z);soundings.push(islHeightJ(I,x,z));}
+      }
+    }
     const positions=makeVAO([{loc:0,size:2,data:new Float32Array(points)}]);
     const buffer=gl.createBuffer(), values=new Float32Array(soundings.length);
     gl.bindVertexArray(positions.vao);gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,buffer);
@@ -59,6 +69,11 @@ async function probe() {
     }
     // Begin from the horizon survey even if the launch view previously visited this coast.
     releaseDistantSurveys(I.x+Globe.width*.43,I.z+32000,100);
+    islHeightJ(I,0,0);
+    if(coastalSurveys.has(I.s))throw Error('remote chart should not register a render survey');
+    if(bindCoastalSurvey(P,I,2))throw Error('first bind should queue a coarse tile');
+    if(coastalSurvey(I).tiles[2].row)throw Error('coarse rows computed in the draw');
+    while(pendingCoastalTiles.size)await new Promise(r=>setTimeout(r,10));
     bindCoastalSurvey(P,I,2);
     const survey=coastalSurvey(I);setU(P,'uLattice',[survey.span,survey.cells]);
     const coarse=sample();
@@ -75,7 +90,9 @@ async function probe() {
     let maxDepthError=0,crossings=0,maxBlendError=0,submerged=0;
     for(let i=0;i<fine.length;i++){
       const h=soundings[i];if(h<0)submerged++;
-      maxDepthError=Math.max(maxDepthError,Math.abs(fine[i]-h));
+      // Only unclipped shallows need coincide with the mesh. The chart
+      // continues into deep water past its survey floor.
+      if(Math.max(fine[i],h)>-5)maxDepthError=Math.max(maxDepthError,Math.abs(fine[i]-h));
       if(Math.abs(h)>.1 && h*fine[i]<0)crossings++;
       maxBlendError=Math.max(maxBlendError,Math.abs(coarse[i]-start[i]),Math.abs((coarse[i]+fine[i])*.5-half[i]));
     }

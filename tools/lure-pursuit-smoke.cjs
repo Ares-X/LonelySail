@@ -12,7 +12,7 @@ async function capture(page,name) {
   await page.screenshot({path:path.join(out,'lure-'+name+'.jpg'),type:'jpeg',quality:92});
 }
 async function cast(browser,{scene,id,bait,fall=0}) {
-  const page=await browser.newPage({viewport:{width:1200,height:800}}),errors=[];
+  const page=await browser.newPage({hasTouch:true,viewport:{width:1200,height:800}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(game.href+'?test&scene='+scene); await page.locator('#fish-open').click();
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
@@ -83,6 +83,8 @@ async function testCase(browser,options) {
   });
   assert.equal(contact.id,options.id); assert.ok(contact.cue && contact.phase==='retrieve' && contact.distance<.001);
   await capture(page,options.id+'-contact');
+  const heldTouch=options.bait==='spoon' && await page.context().newCDPSession(page);
+  if (heldTouch) await heldTouch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:600,y:360}]});
   const bite=await page.evaluate(()=>{
     for(let i=0;i<130 && Fishing.phase==='retrieve';i++)GAME.step(1/30);
     if(Fishing.phase!=='bite')throw Error(Fishing.message);
@@ -90,7 +92,18 @@ async function testCase(browser,options) {
   });
   assert.equal(bite.id,options.id); assert.ok(bite.cue && bite.distance<.001);
   await capture(page,options.id+'-bite');
-  await page.keyboard.press('j');
+  if (heldTouch) {
+    const move=async (x,y)=>{
+      await heldTouch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+      // Chrome can acknowledge the touch before delivering its pointermove to the canvas.
+      await page.waitForFunction(({x,y})=>drag?.x===x && drag?.y===y,{x,y},{timeout:2000});
+    };
+    await move(600,320);
+    assert.equal(await page.evaluate(()=>Fishing.phase),'fight');
+    await move(630,285);
+    assert.ok(await page.evaluate(()=>Fishing.sideTarget>0 && Fishing.liftTarget>0),'抽饵、扬竿和侧牵只用一次触摸');
+    await heldTouch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  } else await page.keyboard.press('j');
   const hit=await page.evaluate(()=>({phase:Fishing.phase,pose:FishingVisual.fightPose(),wakes:window.followWakes,gl:gl.getError()}));
   assert.equal(hit.phase,'fight');assert.equal(hit.gl,0);
   assert.ok(Math.hypot(...hit.pose.mouth.map((v,i)=>v-bite.mouth[i]))<.03);
@@ -103,7 +116,7 @@ async function testCase(browser,options) {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
     const shallow=await testCase(browser,{scene:'flying-fish',id:'mahi',bait:'spoon'});
-    const deep=await testCase(browser,{scene:'01',id:'grouper',bait:'jig',fall:14});
+    const deep=await testCase(browser,{scene:'fishing-ledge',id:'grouper',bait:'jig',fall:14});
     assert.ok(deep.depth>.50 && deep.wakes===0,'深层铁板被截口时水面保持平静 '+JSON.stringify(deep));
     console.log(JSON.stringify({shallow,deep}));
   }finally{await browser.close();}

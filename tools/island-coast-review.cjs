@@ -130,7 +130,7 @@ function setUp(route) {
     while(performance.now()<end){
       GAME.render();
       const blending=[...coastalSurveys.values()].some(s=>s.previous && s.previous!==s.active && performance.now()-s.changed<425);
-      if(!pendingCoastalTiles.size && !blending){settled=true;break;}
+      if(!pendingCoastalTiles.size && (typeof pendingScenery==='undefined'||!pendingScenery.size) && !blending){settled=true;break;}
       await new Promise(done=>setTimeout(done,18));
     }
     if(!settled) throw Error('Terrain did not settle at '+route.id+' '+range+' m');

@@ -142,6 +142,7 @@ async function checkPlayback(browser,file) {
   const result={};
   try{
     await page.goto(file);await page.locator('#launch').click();await page.locator('#launch').waitFor({state:'hidden'});
+    await page.waitForFunction(()=>!!window.GAME);
     const start=await page.evaluate(()=>GAME.S.simT);
     await page.keyboard.down('d');
     try{await page.waitForFunction(s=>GAME.S.simT>s+.65,start);}finally{await page.keyboard.up('d');}
@@ -227,6 +228,7 @@ async function checkPlayback(browser,file) {
   try{
     const p=await mobile.newPage();p.on('pageerror',e=>errors.push(e.message));
     await p.goto(file);await p.locator('#launch').tap();
+    await p.waitForFunction(()=>!!window.GAME);
     await p.locator('#deck-tools-toggle').tap();
     await p.locator('#help-open').tap();await p.locator('#weather-mode').selectOption({label:'雷暴'});
     const btn=p.locator('#helm button[data-steer="KeyD"]'),box=await btn.boundingBox();assert.ok(box);

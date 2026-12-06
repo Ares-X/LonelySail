@@ -69,12 +69,31 @@ async function dockPixels(page) {
     return Array.from(pixels);
   });
 }
+async function reopenAfterPreviewFailure(page) {
+  await page.goto(url);
+  await page.evaluate(()=>{
+    const read=gl.readPixels;
+    gl.readPixels=function(){
+      gl.readPixels=read;
+      throw Error('forced preview read failure');
+    };
+  });
+  const failure=page.waitForEvent('console',{predicate:m=>m.text().includes('forced preview read failure')});
+  await page.keyboard.press('b');
+  await failure;
+  assert.equal(await page.evaluate(()=>gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)),null);
+  await page.locator('#fleet .panel-close').click();
+  await page.keyboard.press('b');
+  await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===FLEET.length);
+  assert.equal(await page.evaluate(()=>gl.getError()),0);
+}
 async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const page=await browser.newPage({viewport:{width:900,height:640}}), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    await reopenAfterPreviewFailure(page);
     const baseTurn=await sail(page,true), baseSpeed=await sail(page,false);
     await harbour(page);
     const original=await dockPixels(page);

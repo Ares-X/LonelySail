@@ -96,6 +96,10 @@ async function main() {
       Ledger.state.freight.cargo.kind==='mail' && Ledger.state.finance.entries[0].amount===26));
     assert.ok(!await page.evaluate(()=>Galley.sisterAt('cape',Ledger.state)));
     await photo('手机船具铺交割');
+    await action('redeem').click();
+    await page.waitForFunction(()=>Galley.sisterAt('cape',Ledger.state));
+    assert.equal(await page.evaluate(()=>Ledger.state.coins),120,'赎回网浮按原价交还，一次解锁妹妹的托付');
+    assert.equal(await action('redeem').count(),0);
     await page.close();
     page=firstPage;
     await page.locator('#port-open').click();
@@ -107,7 +111,7 @@ async function main() {
     const saved=await page.evaluate(async()=>{
       let rejected=false;try {await ShoreSalvage.land(0,'home',false);}catch {rejected=true;}
       return {coins:Ledger.state.coins,rack:Ledger.state.salvage.returned.home,rejected,
-        legacy:Ledger.readAccount({freight:{completed:0}}).salvage,
+        legacy:Ledger.readAccount({coins:120,freight:{completed:0}}).salvage,
         safe:ShoreSalvage.waters.every(([x,z])=>[-5,0,5].every(a=>[-5,0,5].every(b=>
           Islands.chartDepth(DEPARTURE.x+x+a,DEPARTURE.z+z+b)<=-4 && !harbourContact(DEPARTURE.x+x+a,DEPARTURE.z+z+b,0,1,3.5,1.2))))};
     });
