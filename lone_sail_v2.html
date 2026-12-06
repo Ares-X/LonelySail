@@ -19785,8 +19785,8 @@ const FishingVisual = {
             // while the cuff follows a smaller orbit about the angler's elbow.
             float distal=1.-smoothstep(.09,.55,-p.z);
             vec2 pin=mat2(cos(uTurns.z),sin(uTurns.z),-sin(uTurns.z),cos(uTurns.z))*vec2(-.045,-.041);
+            n=vec3(-n.z-(p.z<-.05?2.*n.x:0.),n.y,-n.x);
             p=vec3(-p.z,p.y,-p.x+2.*min(0.,p.z+.05))*.85;
-            n=vec3(-n.z,n.y,-n.x);
             p+=vec3(.081,-.09,.09)+distal*vec3(0.,pin);
             p+=vec3(.58,-.52,-.32)*(1.-uPalm.y);
           }else if(p.z>.27){
