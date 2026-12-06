@@ -22784,9 +22784,9 @@ const Chart = {
     if (nav.core || (I===templeSite ? TempleView.near : (I.kind==='harbour' || I.kind==='sounding') ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
-    const approachingHarbour=this.approachFromSea && I.kind==='harbour' && nav.range<=harbourApproachRange*2;
+    const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     let plan=this.passage;
-    if (approachingHarbour && !plan?.checkedFairway) plan=null;
+    if (checkFairway && !plan?.checkedFairway) plan=null;
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
@@ -22797,11 +22797,11 @@ const Chart = {
       let points=[];
       for (const goal of chartApproaches(I,nav,x,z)) {
         if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
-        const fairway=approachingHarbour && windFrom!==null && harbourFairway(x,z,goal,wind);
+        const fairway=checkFairway && harbourFairway(x,z,goal,wind);
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,checkedFairway:approachingHarbour};this.tacking=null;
+      plan=this.passage={x,z,points,checkedFairway:checkFairway};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }

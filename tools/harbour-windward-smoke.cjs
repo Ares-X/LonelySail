@@ -35,6 +35,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
     assert.ok(turningWater.water < -4 && turningWater.harbours);
     await notes.click(); await page.getByRole('button',{name:'改标灯岬港'}).click();
     assert.equal(await page.evaluate(()=>Chart.target.id),'cape');
+    const calmWatch=await page.evaluate(()=>{
+      const realWind=Boat.tw;
+      try {
+        Boat.tw=[0,0]; Chart.passage=null;
+        const calm=Chart.pilotage().mode, waitingPlan=Chart.passage;
+        Chart.pilotage();
+        const stayed=Chart.passage===waitingPlan;
+        Boat.tw=realWind; Chart.pilotage();
+        return {calm,stayed,replotted:Chart.passage!==waitingPlan};
+      } finally {Boat.tw=realWind;}
+    });
+    assert.deepEqual(calmWatch,{calm:'calm',stayed:true,replotted:true});
     await page.locator('#passage-start').click();
     const fairway=await page.evaluate(()=>{
       const [gate,quay]=Chart.passage.points, x=Weather.absX(), z=Weather.absZ();
