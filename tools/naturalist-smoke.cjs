@@ -20,9 +20,9 @@ async function capture(page, scene, expected, touch) {
   if (touch) await page.locator('#nature-shutter').tap();
   else await page.keyboard.press('p');
   await page.waitForFunction(() => !Naturalist.saving);
-  const shot = await page.evaluate(() => {
+  const shot = await page.evaluate(async () => {
     const photo=Ledger.state.journal.photos[0];
-    return {title:photo?.title, image:photo?.image, clock:photo?.clock, water:photo?.water,
+    return {title:photo?.title, image:photo && await Naturalist.readImage(photo), clock:photo?.clock, water:photo?.water,
       feedback:document.querySelector('#nature-trace').textContent};
   });
   assert.match(shot.title || '',expected,shot.feedback);
@@ -34,7 +34,7 @@ async function capture(page, scene, expected, touch) {
   await page.locator('#nature-stow').click();
   await page.reload();
   await album(page);
-  const image=page.locator('.nature-album img').first();
+  const image=page.locator('.nature-album figure').first().locator('img[src]');
   assert.equal(await image.getAttribute('alt'),shot.title);
   assert.equal(await image.getAttribute('src'),shot.image);
   assert.ok(await image.evaluate(async img=>{await img.decode();return Math.max(img.naturalWidth,img.naturalHeight)<=720;}));
