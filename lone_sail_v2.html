@@ -23596,6 +23596,7 @@ const FogVoyage = {
     }
     if (!t) throw Error('请先接续这趟航程。');
     if (action==='guide') {this.mark(t); return;}
+    if (action==='pilot' && !t.rest && Chart.target?.kind==='sounding') {PassagePilot.start(); return;}
     if (action==='rest') {
       await this.changeTrip(next=>{next.rest=true; next.waiting=false; next.sighting=false;}); this.clearMark(); UI.toast('航簿夹好了，想回来时到港务再翻开。'); return;
     }
@@ -23681,7 +23682,10 @@ const FogVoyage = {
     if (glance.getAttribute('aria-pressed')!==pressed) glance.setAttribute('aria-pressed',pressed);
     const info=t?this.display(t):nearFriend?{title:'老朋友朝你招手',words:'她又来这段水道收网了。',actions:[['greet','打个招呼']]}:
       {title:'平安回灯岬',words:'航簿已记下两条船回家的航迹。',actions:[['map','看这趟航迹']]};
-    if (t && !t.rest && !info.actions.length && Chart.target?.kind!=='sounding') info.actions.push(['guide','标往航程']);
+    if (t && !t.rest && !info.actions.length) {
+      if (Chart.target?.kind!=='sounding') info.actions.push(['guide','标往航程']);
+      else if (!PassagePilot.target && !this.holding) info.actions.push(['pilot','循标航行']);
+    }
     const [title,words,buttons]=[byId('fog-watch-title'),byId('fog-watch-words'),byId('fog-watch-actions')];
     if (title.textContent!==info.title) title.textContent=info.title;
     if (words.textContent!==info.words) words.textContent=info.words;

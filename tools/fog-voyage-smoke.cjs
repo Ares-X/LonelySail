@@ -52,9 +52,13 @@ async function sailUntil(page, stage) {
         assert.ok(!manual,stage+' grounded while hand steering'); elapsed+=9;
       }
       assert.ok(starts++<8,stage+' could not hold the fairway '+JSON.stringify(state));
-      await page.keyboard.press('g');
-      assert.ok(await page.locator('#passage-start').isEnabled(),stage+' cannot navigate '+JSON.stringify(state));
-      await page.locator('#passage-start').click();
+      const guide=page.locator('#fog-watch [data-fog-action="pilot"]');
+      if (await guide.isVisible()) await guide.click();
+      else {
+        await page.keyboard.press('g');
+        assert.ok(await page.locator('#passage-start').isEnabled(),stage+' cannot navigate '+JSON.stringify(state));
+        await page.locator('#passage-start').click();
+      }
     }
   }
   assert.fail(stage+' exceeded crossing duration');
