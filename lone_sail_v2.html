@@ -7516,14 +7516,18 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   float faceChips=0.;
   float close=1.-smoothstep(36.,210.,length(vW-uCamPos));
   if(close>.001){
-    vec2 chipUV=mix(face,ground,top)*vec2(.63,1.12);
+    // Keep the two projections in their own coordinates. Blending metres
+    // between a curving wall and its roof stretches chips across adjacent pixels.
+    vec2 chipUV=face*vec2(.41,.54);
     float brash=fbm3(chipUV+vec2(.38*granules,.80*grit));
-    float grain=fbm3(4.3*chipUV)*.42+brash*.58;
-    faceChips=close*(.52*brash+.18*grain)*(1.-top);
-    ice*=1.+close*(grain-.45)*.86;
-    float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,brash);
+    float grain=fbm3(2.1*chipUV)*.33+brash*.67;
+    float skin=smoothstep(.22,.68,plates)*smoothstep(3.,15.,h);
+    faceChips=close*.15*(1.-top)*skin*brash;
+    ice*=1.+close*(grain-.45)*.69;
+    float snowGrain=fbm3(ground*.71+vec2(.38*granules,.80*grit));
+    float apron=(1.-smoothstep(4.,12.,h))*smoothstep(.27,.63,snowGrain);
     firn=mix(firn,mix(ice,vec3(.32,.47,.50),grain),apron*.69*close);
-    firn*=1.+close*(grain-.45)*.34;
+    firn*=1.+close*(snowGrain-.45)*.34;
   }
   float trail=min(abs(flow-184.-22.*sin(ground.y*.0029)),abs(flow+312.+29.*sin(ground.y*.0043)));
   float moraine=(1.-smoothstep(5.,27.+13.*grit,trail))*(.39+.45*grit);
