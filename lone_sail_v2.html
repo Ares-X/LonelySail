@@ -7516,7 +7516,7 @@ void main(){
   gl_Position=uVP*vec4(w,1.);
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
-uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast;
+uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast, uKeeperCape;
 uniform vec3 uBedrock; uniform vec4 uIslS;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 
@@ -7628,6 +7628,33 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
   float faults=smoothstep(.30,.69,dot(blocks,vec3(.21,.72,.07)));
   ledge*=(.43+.60*stratum)*(.57+.59*faults)*mix(1.,.66,inland);
   ledge=mix(ledge,ledge*vec3(.61,.70,.68),.44*(1.-faults));
+  float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
+  if(uKeeperCape>.5){
+    // Grass takes hold on the backs of sandstone beds. Salt trims its lower
+    // edge on the windward face; sheltered seams retain darker, deeper soil.
+    vec2 wind=vec2(cos(uIslS.y+.45),sin(uIslS.y+.45));
+    float windward=-dot(normal.xz,wind);
+    vec2 swath=vec2(dot(vLP,wind),dot(vLP,vec2(-wind.y,wind.x)));
+    swath.y+=2.8*(fold-.5)+.18*vH;
+    float sweeps=fbm3(swath*vec2(.077,.19)+1.3*mass);
+    float lip=grade+.09*windward-.37*hollow+.21*(fold-.5)+.12*(slipFace-.5);
+    float rootBed=smoothstep(2.4,9.6,vH);
+    float scaleOfPixel=max(length(dFdx(vLP)),length(dFdy(vLP)));
+    float tussocks=(vnoise(swath*vec2(3.2,6.8)+3.4*sweeps)-.5)*(1.-smoothstep(.065,.24,scaleOfPixel));
+    bare=smoothstep(.53,.87,lip-.16*rootBed+.31*(sweeps-.5)+.26*(fracture-.45)+.095*tussocks);
+    float spray=1.9+1.22*windward+1.15*(fold-.5)+.72*(sweeps-.5);
+    wrackLine=smoothstep(spray-.47,spray+1.45,vH);
+    float fresh=smoothstep(-.26,.50,1.25*hollow-.26*windward+.76*(sweeps-.45));
+    vec3 bent=mix(vec3(.069,.101,.033),vec3(.036,.076,.030),fresh);
+    float thatch=smoothstep(.54,.82,sweeps+.16*windward-.32*hollow);
+    bent=mix(bent,vec3(.125,.129,.052),.62*thatch);
+    float blades=dot(turf,vec3(.21,.72,.07));
+    soil=bent*(.62+.66*blades+.41*fold+.21*tussocks);
+    // On thin ground the grass opens onto dry roots and lichen before it
+    // gives way to bare stone. The same scanned bedding continues beneath.
+    soil=mix(soil,ledge*vec3(.45,.60,.39),.65*smoothstep(.12,.76,bare));
+    ledge*=mix(vec3(.34,.44,.44),vec3(.83,.85,.78),smoothstep(spray-1.,spray+4.8,vH));
+  }
   // Sea-cliff joints open along a common strike. Each one dies out at
   // different beds; its recessed centre and two lips respond to the light.
   if(sandstone){
@@ -7647,7 +7674,6 @@ void coastalSurface(inout vec3 alb,inout vec3 normal,inout float veg,vec3 sand){
     vec2 lip=transpose(spin)*strike*sign(offset)*joint;
     normal=normalize(normal+vec3(lip.x,0.,lip.y)*.34);
   }
-  float wrackLine=smoothstep(.48,2.6,vH+.68*(fold-.5));
   float gravel=smoothstep(.19,.47,grade+.25*fold+.12*mass);
   vec3 strand=mix(sand*(.60+.57*turf.g),ledge*(.61+.28*fold),gravel);
   if(uIsl.z>1250.){
@@ -13128,7 +13154,8 @@ function addIslandScrub(B,I){
     const lee=.53+.28*Math.cos(a-wind)+.19*vnJ(cx*.029,cz*.029,seed);
     const scale=woodland?1.76:1,spread=(2.6+Math.min(13,I.R*.034)*r())*scale;
     const tone=clamp((conifer?.15:.34)+.32*r()+.19*(1-lee),.04,.93);
-    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:1);
+    const scrubHeight=I.kind==='lighthouse'?(.60+.33*lee):1;
+    const height=(1.5+4.6*lee+2.4*inland)*(.77+.32*r())*(woodland?1.35:scrubHeight);
     for(let j=0;j<7;j++){
       const offset=spread*(r()-.5)*2,x=cx+offset*Math.cos(wind)-spread*(r()-.5)*Math.sin(wind);
       const z=cz+offset*Math.sin(wind)+spread*(r()-.5)*Math.cos(wind),y=islHeightJ(I,x,z);
@@ -13138,7 +13165,7 @@ function addIslandScrub(B,I){
       if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(B,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
-        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:1);
+        const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:scrubHeight);
         coastalThicket(B,r,x,y-.10*w,z,w,wind,tone+.05);
       }
     }
@@ -13768,6 +13795,40 @@ function buildHarbourWorks(id) {
   const fenders=[{x:0,z:0,width:w,length:l}];
   if(work.gangway) fenders.push({x:-(work.gangway+w)/2,z:0,width:(work.gangway-w)/2,length:1.18});
   return {mesh:B.build(),lamps,fenders};
+}
+
+// Short bent-grass tussocks catch side light along the lighthouse terraces.
+// Sample the real cliff before planting each stool, including sloping roots.
+function addKeeperGrasses(B,I){
+  const r=mulberry32(45803),wind=I.s[1]+.45,wx=Math.cos(wind),wz=Math.sin(wind);
+  for(let i=0;i<200;i++){
+    const a=r()*TAU,rad=.96*Math.sqrt(r())*I.R*islShapeJ(I,a);
+    const cx=Math.cos(a)*rad,cz=Math.sin(a)*rad,spread=1.1+3.5*r();
+    const size=.20+.29*r(),sunlit=r(),count=3+Math.floor(9*r());
+    for(let j=0;j<count;j++){
+      const u=(r()-.5)*spread*2.8,v=(r()-.5)*spread;
+      const x=cx+wx*u-wz*v,z=cz+wz*u+wx*v,y=islHeightJ(I,x,z);
+      if(y<3.2 || (x>8.7 && x<18.9 && z>-12.4 && z<-5.6))continue;
+      const gx=(islHeightJ(I,x+.35,z)-islHeightJ(I,x-.35,z))/.70;
+      const gz=(islHeightJ(I,x,z+.35)-islHeightJ(I,x,z-.35))/.70;
+      const grade=Math.hypot(gx,gz);
+      if(grade>1.24)continue;
+      const h=size*(.78+.48*r())/(1+.26*grade);
+      const root=mix3([.039,.072,.024],[.090,.120,.037],sunlit);
+      for(let k=0;k<8;k++){
+        const f=r()*TAU,dx=Math.cos(f),dz=Math.sin(f),reach=h*(.28+.52*r());
+        const sx=x+dx*h*.28,sz=z+dz*h*.28,sy=y+gx*(sx-x)+gz*(sz-z)-.018;
+        const ex=dx*reach+wx*h*.46,ez=dz*reach+wz*h*.46,length=h*(.66+.50*r());
+        const width=.014+.030*h;
+        const tip=mix3(root,[.228,.230,.080],.24+.42*r());
+        const n=norm3([dx*.43-gx*.31,1,dz*.43-gz*.31]);
+        const left=[sx-dz*width,sy,sz+dx*width],right=[sx+dz*width,sy,sz-dx*width];
+        const elbow=[sx+ex*.33-dz*width*.65,sy+length*.68,sz+ez*.33+dx*width*.65];
+        B.tri(left,right,elbow,[root,root,tip],0,[n,n,n]);
+        B.tri(right,[sx+ex,sy+length,sz+ez],elbow,[root,tip,tip],0,[n,n,n]);
+      }
+    }
+  }
 }
 
 function addCapeRockfall(B,I){
@@ -18135,7 +18196,7 @@ for (const I of Islands.landmarks) {
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
-    if(!basalt){addIslandScrub(b,I);addCapeRockfall(b,I);}
+    if(!basalt){addIslandScrub(b,I);addCapeRockfall(b,I);addKeeperGrasses(b,I);}
     addShoreRocks(b,I,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
     I.scenery=b.build();
   }
@@ -25254,6 +25315,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uSandCay',I.sandCay ? 1 : 0);
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
+    setU(P,'uKeeperCape',I.kind === 'lighthouse' ? 1 : 0);
     setU(P,'uNeedleCoast',I.kind === 'needles' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
     setU(P,'uWorldCoast',I.glacier?3:I.iceCap?(I.landGroup==='south-ice'?2.25:2):I.grove?1:0);
