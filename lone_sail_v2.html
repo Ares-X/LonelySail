@@ -19858,7 +19858,7 @@ const FogWater = (() => {
   function netMender(){
     if(fisher) return fisher;
     const b=new MeshBuilder(),grip=[.12,1.28,1.53],tip=[.13,1.32,1.67];
-    const sleeve=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
+    const {sleeve}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
     b.cyl([.10,1.22,1.33],tip,.017,.013,7,[.39,.25,.11],15,true);
     // Mesh net laid across the foredeck, with corks tied to its top rope.
     for(let i=0;i<=8;i++){
@@ -27978,7 +27978,7 @@ const MailboatWater = (() => {
     brokenRig=damaged.build();postalRig=repaired.build();
     const satchel=new MeshBuilder();
     satchel.box(-.42,0,-.33,.42,.35,.35,[.33,.16,.061],15);
-    const grip=[.23,.72,.30], sleeve=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42]);
+    const grip=[.23,.72,.30], {sleeve}=addSeatedHelmsman(satchel,0,.36,0,satchel,grip,[.22,.72,.42]);
     satchel.box(.13,.41,.13,.39,.69,.35,ochre,7);
     sleeve.pose(0,M4.ident()); crew={body:satchel.build(),sleeve};
     hullMesh=b.build();
