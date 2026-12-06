@@ -7575,6 +7575,7 @@ float islHeight(vec2 lp){
 }
 `;
 const VS_ISL = PREC + GLSL_ISL + GLSL_ISLAND_RELIEF + `
+invariant gl_Position;
 layout(location=0) in vec2 aPos; // rho, theta
 layout(location=1) in vec4 aSurvey; // normal and elevation of a charted rock face
 uniform mat4 uVP; uniform vec2 uCamXZ;
@@ -7622,10 +7623,18 @@ void main(){
   vec2 rel=w.xz-uCamXZ; w.y-=(dot(rel,rel)+parentDrop)*7.848e-8;
   gl_Position=uVP*vec4(w,1.);
 }`;
-const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
+const ISLAND_BED_CLIP = `
+in float vH; uniform float uReflectionPass;
+void clipIslandBed(){if(vH<(uReflectionPass>.5?0.:-2.5))discard;}
+`;
+const FS_ISL_DEPTH = PREC + ISLAND_BED_CLIP + `
+out vec4 o;
+void main(){clipIslandBed();o=vec4(0.);}
+`;
+const FS_ISL = PREC + ISLAND_BED_CLIP + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast, uKeeperCape;
 uniform vec3 uBedrock; uniform vec4 uIslS;
-uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
+uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; out vec4 o;
 
 
 vec3 landColour(vec3 srgb){
@@ -7952,8 +7961,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   return mix(ice,firn,top*top);
 }
 void main(){
-  if(uReflectionPass>.5 && vH<0.) discard;
-  if(vH<-2.5) discard;
+  clipIslandBed();
   vec3 N=normalize(vN); vec3 V=uCamPos-vW; float dist=length(V); V/=dist;
   float slope=1.-N.y;
   float n1=vnoise(vLP*.09), n2=vnoise(vLP*.6+3.), n3=vnoise(vLP*.02+7.);
@@ -12659,7 +12667,7 @@ function prepareCoastalTile(tile){
   }
   setTimeout(slice,0);
 }
-function bindCoastalSurvey(P,I,lod){
+function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
   if(!P.reliefSamplers){
     gl.uniform1i(P.u.uIslandReliefMap,10);gl.uniform1i(P.u.uLastReliefMap,11);
     P.reliefSamplers=true;
@@ -12686,13 +12694,12 @@ function bindCoastalSurvey(P,I,lod){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   }
-  const now=performance.now();
   // A second tile can finish during the first fade on a fast approach.
-  if(s.previous!==s.active && now-s.changed<380)tile=s.active;
+  if(s.previous!==s.active && frameTime-s.changed<380)tile=s.active;
   if(tile!==s.active){
-    s.previous=s.active || tile; s.active=tile; s.changed=now;
+    s.previous=s.active || tile; s.active=tile; s.changed=frameTime;
   }
-  const blend=s.previous===tile?1:smooth(0,380,now-s.changed);
+  const blend=s.previous===tile?1:smooth(0,380,frameTime-s.changed);
   gl.activeTexture(gl.TEXTURE11);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
   gl.activeTexture(gl.TEXTURE10);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
   const spacing=s.span/s.cells*lerp(s.previous.step,tile.step,blend);
@@ -17386,6 +17393,7 @@ const PR = {
   undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),
   plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
   shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
+  islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
   isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
   rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
@@ -25943,17 +25951,19 @@ const trialBuoys = {
   }
 };
 
-function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
+function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
   const W = Weather.cur, lights = [], scenery = [];
-  let P = PR.isl;
-  gl.useProgram(P.p); common(P,eye); setU(P,'uVP',vp); setU(P,'uCamPos',eye);
-  gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY,coastMaterials.texture);
-  gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
-  gl.activeTexture(gl.TEXTURE0);
-  setU(P,'uHorizonBias',Sky.horizonBias);
+  let P = depthOnly ? PR.islDepth : PR.isl;
+  gl.useProgram(P.p);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
-  setU(P,'uBreakerReach',breakerReach);
-  setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uWet',W.rain); setU(P,'uReflectionPass',+mirrored);
+  if(!depthOnly){
+    common(P,eye); setU(P,'uCamPos',eye);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY,coastMaterials.texture);
+    gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
+    gl.activeTexture(gl.TEXTURE0);
+    setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
+  }
+  setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const focalPixels = (mirrored ? RT.mirrorH * .84 : RT.h) / (2 * Math.tan(Cam.fov / 2));
   for (const I of Islands.active) {
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
@@ -25983,16 +25993,17 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
       const mainPixels=mirrored?cellPixels*RT.h/(RT.mirrorH*.84):cellPixels;
       // Begin filling the next survey before new vertices become visible.
       surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
-      bindCoastalSurvey(P,I,surveyLevel);
+      bindCoastalSurvey(P,I,surveyLevel,frameTime);
       drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
     }else{
-      bindCoastalSurvey(P,I,0);
+      bindCoastalSurvey(P,I,0,frameTime);
     }
     if(I.landGroup && !I.bedrock && !I.grove && !I.iceCap){
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
     if(!I.bedrock){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0); }
+    if(depthOnly)continue;
     const firstProp=scenery.length;
     if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
       mainlandBanks.collect(I,lx,lz,eye,vp,scenery);
@@ -26019,6 +26030,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     }
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
+  if(depthOnly)return;
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
   gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);
@@ -26041,7 +26053,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
   let lastIsland=null;
   for (const prop of scenery) {
     if(prop.island!==lastIsland){
-      bindCoastalSurvey(P,prop.island,prop.surveyLevel);
+      bindCoastalSurvey(P,prop.island,prop.surveyLevel,frameTime);
       lastIsland=prop.island;
     }
     setU(P,'uModel',M4.trs(prop.p,0,0,0)); gl.bindVertexArray(prop.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,prop.mesh.count);
@@ -26218,7 +26230,8 @@ function render(omit) {
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
-  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, true);
+  const coastFrameTime=performance.now();
+  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
@@ -26286,7 +26299,13 @@ function render(omit) {
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
   gl.bindVertexArray(oceanMesh.vao); gl.drawElements(gl.TRIANGLES, oceanMesh.count, gl.UNSIGNED_INT, 0);
   LanternJellies.draw(W);
-  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, false, omit);
+  // Several surveyed ridges can overlap in one horizon pixel. Resolve their
+  // actual multisample depths before running the full rock and lighting shader.
+  // Use the same survey fade, geomorph and clip plane in both draws.
+  gl.colorMask(false,false,false,false);
+  drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,true);
+  gl.colorMask(true,true,true,true);
+  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   gl.depthMask(false);
   P = PR.sky; gl.useProgram(P.p); common(P);
