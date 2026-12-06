@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
@@ -31,9 +32,8 @@ async function main() {
       };
       const events=[], contact=FishingSound.contact, action=FishingSound.play;
       const taps=new Map(), surface=[];
-      FishingSound.contact=function(kind,...args){
-        events.push(kind);
-        if (Fishing.phase==='fight') surface.push({kind,clear:Fishing.leap>Fishing.fishDepth});
+      const lips=[];
+      const throughTap=(kind,emit)=>{
         // Unity-gain test inserts preserve the shipping mix and also let us measure
         // an actual fin strike separately from the gear, foam and ambience around it.
         const bus=Snd.fishingBus;
@@ -43,29 +43,43 @@ async function main() {
           taps.set(kind,{input,meter,peak:0});
         }
         Snd.fishingBus=taps.get(kind).input;
-        try {return contact.call(this,kind,...args)} finally {Snd.fishingBus=bus}
+        try {return emit()} finally {Snd.fishingBus=bus}
+      };
+      FishingSound.contact=function(kind,...args){
+        events.push(kind);
+        if (Fishing.phase==='fight') surface.push({kind,clear:Fishing.leap>Fishing.fishDepth});
+        return throughTap(kind,()=>contact.call(this,kind,...args));
       };
       const readContacts=()=>{for(const tap of taps.values())tap.peak=Math.max(tap.peak,peak(tap.meter))};
-      let observedWheel, wheelMeter;
-      FishingSound.play=function(kind){events.push(kind);return action.call(this,kind)};
+      const wheelMeters=new WeakMap();
+      FishingSound.play=function(kind){
+        events.push(kind);
+        if (Fishing.method==='lure' && (kind==='bite' || kind==='guide-touch')) {
+          lips.push({kind,at:S.simT,phase:Fishing.phase,mouth:!!Fishing.take,
+            fish:Fishing.pursuit?.take.species.id,depth:Fishing.hookDepth});
+          return throughTap(kind,()=>action.call(this,kind));
+        }
+        return action.call(this,kind);
+      };
       window.audioTrial={
-        events,surface,readContacts,
+        events,surface,lips,readContacts,
         impacts:()=>Object.fromEntries([...taps].map(([kind,tap])=>[kind,tap.peak])),
         // The game clock may be fixed; the native audio renderer must progress for a real PCM observation.
         async sample(seconds,tick=false) {
-          const start=ctx.currentTime, channels=[0,0], gear={wind:0,payout:0};
+          const start=ctx.currentTime, channels=[0,0], gear={wind:0,payout:0}, rates={wind:0,payout:0};
           let amb=0, active=0, count=0;
           const deadline=performance.now()+seconds*3000+1500;
           while (ctx.currentTime-start<seconds) {
             if (ctx.state!=='running' || performance.now()>deadline) throw new Error('Web Audio 时钟停止');
             if(tick) GAME.step(1/30);
-            const wheel=FishingSound.wheel;
-            if(wheel) {
-              if(wheel!==observedWheel) {
-                observedWheel=wheel; wheelMeter=ctx.createAnalyser(); wheel.pan.connect(wheelMeter);
+            for (const [direction,part] of [['wind',FishingSound.windWheel],['payout',FishingSound.dragWheel]]) {
+              const wheel=part.voice;
+              if (!wheel) continue;
+              if (!wheelMeters.has(wheel)) {
+                const meter=ctx.createAnalyser(); wheel.pan.connect(meter); wheelMeters.set(wheel,meter);
               }
-              const direction=wheel.payout?'payout':'wind';
-              gear[direction]=Math.max(gear[direction],peak(wheelMeter));
+              gear[direction]=Math.max(gear[direction],peak(wheelMeters.get(wheel)));
+              rates[direction]=Math.max(rates[direction],wheel.source.playbackRate.value);
             }
             readContacts();
             const frame=meters.map(peak);
@@ -75,13 +89,37 @@ async function main() {
             count++;
             await new Promise(resolve=>setTimeout(resolve,30));
           }
-          return {channels,amb,gear,active:active/count};
+          return {channels,amb,gear,rates,active:active/count};
         }
       };
     });
     const sample=(s,tick=false)=>page.evaluate(([s,tick])=>audioTrial.sample(s,tick),[s,tick]);
     const active=(audio,label)=>assert.ok(Math.min(...audio.channels)>.0002,label+' '+JSON.stringify(audio));
     const silent=(audio,label)=>assert.ok(Math.max(...audio.channels)<.00005,label+' '+JSON.stringify(audio));
+    const captureDir=process.env.FISH_AUDIO_CAPTURE;
+    async function startClip() {
+      if (!captureDir) return;
+      await page.evaluate(()=>{
+        const tap=Snd.ctx.createMediaStreamDestination();
+        Snd.fishingBus.connect(tap);
+        const rec=new MediaRecorder(tap.stream,{mimeType:'audio/webm;codecs=opus'});
+        const chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
+        window.finishReelClip=new Promise(resolve=>{
+          rec.onstop=()=>{
+            Snd.fishingBus.disconnect(tap); tap.stream.getTracks().forEach(track=>track.stop());
+            const reader=new FileReader();
+            reader.onload=()=>resolve(reader.result.split(',')[1]);
+            reader.readAsDataURL(new Blob(chunks));
+          };
+        });
+        window.stopReelClip=()=>rec.stop(); rec.start();
+      });
+    }
+    async function endClip(name) {
+      if (!captureDir) return;
+      const data=await page.evaluate(()=>{window.stopReelClip();return window.finishReelClip;});
+      await fs.writeFile(path.join(captureDir,name+'.webm'),Buffer.from(data,'base64'));
+    }
     async function kit(method,rod,bait) {
       await page.locator('#fish-kit').click(); await page.locator('#fish-method-'+method).click();
       await page.locator('#fish-rod').selectOption(rod); await page.locator('#fish-bait').selectOption(bait);
@@ -101,9 +139,14 @@ async function main() {
     await page.evaluate(()=>{Math.random=mulberry32(4)});
     await cast('retrieve');
     silent(await sample(.20,true),'待收饵');
+    await page.keyboard.press('ArrowLeft'); await startClip();
     await page.keyboard.down('Space');
     const before=await page.evaluate(()=>Fishing.distance);
-    await sample(1.05,true); const winding=await sample(.35,true);
+    await sample(.36,true); const slow=await sample(.32,true);
+    await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+    await sample(.42,true); const winding=await sample(.35,true);
+    assert.ok(winding.rates.wind>slow.rates.wind*1.65,'快收的齿频应跟随实际轮速 '+JSON.stringify({slow,winding}));
+    await endClip('收饵变速');
     active(winding,'持续收线'); assert.ok(winding.active>.35 && winding.gear.wind>.001 && winding.gear.payout===0,JSON.stringify(winding));
     assert.ok(await page.evaluate(d=>Fishing.held && Fishing.distance<d-.35,before));
     // A browser losing focus releases the action even with no subsequent simulation frame.
@@ -123,45 +166,86 @@ async function main() {
     await page.keyboard.press('Escape'); const stow=await sample(.55);
     active(stow,'收竿'); await sample(.6); silent(await sample(.2,true),'收竿返航');
 
-    await page.locator('#fish-open').click(); await kit('float','boat','live-scad');
-    await cast('wait'); silent(await sample(.22,true),'候漂');
-    const bite=await page.evaluate(()=>{
-      // Reproduce a giant from its eligible interval. Keep the game's normal selection, size and strength.
+    const chooseEligible=(id,seed)=>page.evaluate(([id,seed])=>{
+      // Reproduce a fish from its eligible interval. Keep the game's normal selection, size and strength.
       const original=Fishing.beginBite;
       Fishing.beginBite=function(){
         const draw=pickFeedingFish, random=Math.random;
-        Math.random=mulberry32(111);
+        Math.random=mulberry32(seed);
         pickFeedingFish=(weight,rng,pool)=>{
-          const weights=pool.map(weight), index=pool.findIndex(f=>f.id==='black-marlin');
-          if(index<0 || weights[index]===0)throw new Error('黑枪鱼未进入这片水域的鱼口');
+          const weights=pool.map(weight), index=pool.findIndex(f=>f.id===id);
+          if(index<0 || weights[index]===0)throw new Error(id+' 未进入这片水域的鱼口');
           const roll=(weights.slice(0,index).reduce((a,b)=>a+b,0)+weights[index]/2)/weights.reduce((a,b)=>a+b,0);
           return draw(weight,()=>{rng();return roll},pool);
         };
         try{return original.call(this)}finally{Math.random=random;pickFeedingFish=draw;Fishing.beginBite=original}
       };
+    },[id,seed]);
+    await page.locator('#fish-open').click(); await kit('lure','spinning','spoon');
+    await chooseEligible('rainbow-runner',31);
+    await cast('retrieve'); await page.keyboard.down('Space');
+    await page.evaluate(()=>{
+      for(let i=0;i<1000 && !Fishing.pursuit && Fishing.phase==='retrieve';i++) GAME.step(1/30);
+      if (!Fishing.pursuit || Fishing.take) throw Error('追饵窗口应在试触之前出现');
+      audioTrial.lips.length=0;
+    });
+    await startClip();
+    const follow=await page.evaluate(async()=>{
+      let freeFrames=0;
+      for(let i=0;i<380 && Fishing.phase==='retrieve';i++) {
+        GAME.step(1/30);
+        if (!Fishing.take && Fishing.pursuit) {
+          freeFrames++;
+          if (audioTrial.lips.length) throw Error('追饵时产生了鱼口音');
+        }
+        await new Promise(r=>setTimeout(r,27)); audioTrial.readContacts();
+      }
+      return {phase:Fishing.phase,freeFrames,lips:[...audioTrial.lips]};
+    });
+    assert.equal(follow.phase,'bite',JSON.stringify(follow));
+    assert.ok(follow.freeFrames>4);
+    assert.deepEqual(follow.lips.map(s=>s.kind),['guide-touch','bite']);
+    assert.ok(follow.lips.every(s=>s.fish==='rainbow-runner' && s.mouth));
+    assert.ok(follow.lips[1].at>follow.lips[0].at+.1);
+    await sample(.30); await endClip('跟饵试触与咬实');
+    const jawSound=await page.evaluate(()=>audioTrial.impacts());
+    assert.ok(jawSound['guide-touch']>.001 && jawSound.bite>.004,JSON.stringify(jawSound));
+    await page.keyboard.up('Space'); await page.keyboard.press('Escape'); await sample(.65);
+
+    await page.locator('#fish-open').click(); await kit('float','boat','live-scad');
+    await cast('wait'); silent(await sample(.22,true),'候漂');
+    await chooseEligible('black-marlin',111);
+    const bite=await page.evaluate(()=>{
       for(let i=0;i<1800 && Fishing.phase==='wait';i++)GAME.step(1/30);
       Math.random=mulberry32(707);return Fishing.catchFish?.weight;
     });
     assert.ok(bite>=65,'实钓的巨鱼 '+bite);
-    await page.keyboard.press('Space'); await sample(.6);
+    await startClip(); await page.keyboard.press('Space'); await sample(.6);
     const initialLine=await page.evaluate(()=>Fishing.lineOut);
     const payout=await sample(1.55,true);
     assert.ok(await page.evaluate(start=>Fishing.lineOut>start+.1,initialLine),'鱼冲刺时实际出线');
     active(payout,'冲刺放线'); assert.ok(payout.gear.payout>.001 && payout.gear.wind===0,JSON.stringify(payout));
+    await endClip('扬竿与巨鱼出线');
     const finish=await page.evaluate(async ()=>{
       const key=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key:' ',code:'Space',bubbles:true,cancelable:true}));
+      let both=0, windOnly=0;
       for(let i=0;i<4500 && Fishing.phase==='fight';i++){
         const reel=Fishing.held ? Fishing.tension<.72 : Fishing.tension<.46;
         if(reel!==Fishing.held)key(reel);
         GAME.step(1/30);
+        if (FishingSound.windWheel.voice && Fishing.windRate>.05) {
+          if (FishingSound.dragWheel.voice && Fishing.payoutRate>.05) both++;
+          if (!FishingSound.dragWheel.voice && Fishing.payoutRate<.022) windOnly++;
+        }
         // Exercise a complete breach/re-entry on the running audio clock before expediting the landing.
         if(i<150) {
           audioTrial.readContacts(); await new Promise(resolve=>setTimeout(resolve,18));
         }
       }
-      key(false);return {phase:Fishing.phase,events:[...new Set(audioTrial.events)]};
+      key(false);return {phase:Fishing.phase,events:[...new Set(audioTrial.events)],both,windOnly};
     });
     assert.equal(finish.phase,'landed',JSON.stringify(finish));
+    assert.ok(finish.both>0 && finish.windOnly>0,'载荷下摇柄与滑泄可同响，回收余线时只有曲柄 '+JSON.stringify(finish));
     for(const kind of ['hook','breach','entry','tail','land','stow']) assert.ok(finish.events.includes(kind),kind+' '+JSON.stringify(finish));
     await sample(1.3); silent(await sample(.2),'靠舷结束收线');
     await page.locator('#fish-action').click(); const released=await sample(.65);
@@ -172,7 +256,7 @@ async function main() {
     assert.ok(await page.evaluate(()=>audioTrial.surface.every(e=>e.kind==='breach' ? e.clear :
       e.kind==='entry' || e.kind==='tail' ? !e.clear : true)),'鱼体离开水面时没有尾拍水声');
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({winding,payout,released,stow,impacts,kg:bite}));
+    console.log(JSON.stringify({follow,jawSound,slow,winding,payout,finish,released,stow,impacts,kg:bite}));
   } finally {await browser.close()}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
