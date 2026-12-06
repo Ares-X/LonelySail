@@ -9980,6 +9980,8 @@ const Waves = {
       this.dir[i] = [Math.sin(a), Math.cos(a)]; this.phi0[i] = i === SURGE_WAVE ? 0 : r() * TAU;
     }
   },
+  get breakingWind() { return Math.sqrt(Math.max(this.windSeaHeight - .015, 0) / .021); },
+  get foamAmount() { return smooth(1.5, 7, this.breakingWind); },
   // Wind waves grow in the direction of the changing wind. Keep existing
   // crests travelling on their original bearings as the new waves build.
   setSea(wind, swell, chop, ripple, dt) {
@@ -13926,6 +13928,7 @@ const OVR = [
   { name: '晨间薄雾', f: { storm: 0, cover: .36, fog: .32, calm: .20 } },
   { name: '雾中长涌', f: { storm:.13, cover:.76, fog:1, calm:.27, windOffset:1.7, swellOffset:.9 } },
 ];
+const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
 const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
@@ -19621,24 +19624,31 @@ const Snd = {
       const x = Cam.pos[0], z = Cam.pos[2];
       // Follow the wave train passing the ear. A still hull between sets
       // gets a low wash; there is no clock counting off the next wave.
-      const crest = smooth(-.18, .37, Waves.height(x, z) / (.14 + H) + .10*near*rise);
-      const run = smooth(.12, 5.6, s.speed);
-      this.P(this.ocean.gain, (.085 + .43 * swell) * (.41 + .65 * crest));
-      this.P(this.ocean.filter.frequency, 95 + 140 * swell + 36 * crest);
+      const surface = Waves.height(x, z);
+      const crest = smooth(-.18, .37, surface / (.14 + H) + .10*near*rise);
+      const waterNear = 1 / (1 + Math.max(0, Cam.pos[1]-surface-2) / 24);
+      // Long, unbroken swells make a soft low lap. Only breaking wind waves add hiss.
+      this.P(this.ocean.gain, waterNear * .48*swell * (.18 + .86*crest));
+      this.P(this.ocean.filter.frequency, 95 + 140*swell + 36*crest);
       this.P(this.ocean.rate, .65 + .26*crest, .41);
-      this.P(this.wash.gain, (.073 + .35 * swell) * (.085 + .94 * crest**1.6), .16);
-      this.P(this.wash.filter.frequency, 340 + 1180 * crest + 230 * swell);
+      this.P(this.wash.gain, waterNear * Waves.foamAmount * (.073 + .35*swell) * (.085 + .94*crest**1.6), .16);
+      this.P(this.wash.filter.frequency, 340 + 1180*crest + 230*swell);
       this.P(this.wash.rate, .86 + .25*crest, .24);
-      this.P(this.wake.gain, near * run * (.064 + .16 * crest) + .045 * clamp(s.foam, 0, 1.5));
-      this.P(this.wake.filter.frequency, 1080 + 2300 * run + 480 * crest);
-      this.P(this.wake.rate, .78 + .21*run + .15*crest);
-      const air = s.wind * s.gust, breeze = smooth(.5, 11, air), gale = smooth(9, 26, air);
+      // Sound the parcel the transom just shed. Its on-screen track can linger after the ship stops.
+      const stern = Trail.head, emitting = stern && stern.t === S.simT;
+      const speed = emitting ? stern.s : 0, bubbles = smooth(.72, 3, speed);
+      const wake = emitting ? near * stern.load * smooth(.11, 1.75, speed) : 0;
+      this.P(this.wake.gain, wake * (.025 + .17*bubbles) * (.74 + .26*crest));
+      this.P(this.wake.filter.frequency, 330 + 2700*bubbles);
+      this.P(this.wake.rate, .74 + .31*bubbles + .10*crest);
+      const air = s.wind < CALM_WIND ? 0 : s.wind*s.gust;
+      const breeze = smooth(CALM_WIND, 8, air), gale = smooth(9, 26, air);
       const gust = smooth(.82, 1.25, s.gust);
       // Turbulence travels with the air. Narrow eddies briefly excite the
       // rigging, while longer gusts move the lower band around the listener.
       const eddy = vnJ(this.windTravel / 19, .011*(Waves.originX+x+z+Waves.originZ), 103);
       const gustFront = vnJ(this.windTravel / 47, .007*(Waves.originZ+z), 211);
-      this.P(this.wind.gain, (.005 + .22*breeze + .24*gale) * (.32 + .55*gust + .58*gustFront));
+      this.P(this.wind.gain, (.22*breeze + .24*gale) * (.32 + .55*gust + .58*gustFront));
       this.P(this.wind.filter.frequency, 420 + 640 * breeze + 980 * gale + (110 + 350 * gale) * eddy);
       this.P(this.wind.rate, .87 + .37*eddy, .23);
       const squall = smooth(18, 25, air), flutter = vnJ(this.windTravel/3.7, gustFront, 377);
@@ -19658,11 +19668,16 @@ const Snd = {
         * (.12 + .92*smooth(.38,.76,eddy)) * (.43+.57*gust));
       this.P(this.rigWind.filter.frequency, (460 + 50 * relativeWind + 290 * eddy) * this.hullPitch(), .18);
       this.mixRain(s.rain, gust, gale, eddy);
-      const coast = Math.exp(-Math.max(0, s.shore) / 175);
+      // Small laps carry only along the beach. Large breakers reach listeners farther offshore.
+      const runup = smooth(.045, .55, H*.5);
+      let coast = s.island ? runup*Math.exp(-Math.max(0, s.shore)/(14 + 145*runup)) : 0;
       let breaker = 0, rock = 0;
-      if (s.island && coast > .001) {
+      if (coast > .001) {
         const dx = s.island.x-Waves.originX-x, dz = s.island.z-Waves.originZ-z;
-        const reach = Math.max(0, s.shore) / (Math.hypot(dx, dz) || 1);
+        const distance = Math.hypot(dx, dz) || 1, swellDir = Waves.dir[0];
+        const facing = (dx*swellDir[0] + dz*swellDir[1])/distance;
+        coast *= .30 + .70*smooth(-.65, .80, facing);
+        const reach = Math.max(0, s.shore) / distance;
         const shoreHeight = Waves.height(x + dx*reach, z + dz*reach);
         rock = s.island.type === 1 || s.island.type === 3 ? 1 : 0;
         breaker = smooth(-.03, .33, shoreHeight / (.12+H)) ** (1 + rock);
@@ -19670,7 +19685,7 @@ const Snd = {
       }
       this.swash += (breaker-this.swash) * -Math.expm1(-elapsed / (breaker > this.swash ? .34 : 1.7));
       const drawdown = Math.max(0, this.swash-breaker);
-      this.P(this.shore.gain, coast * (.30 + .60*swell) * (.035 + (.86+.22*rock)*breaker), .14);
+      this.P(this.shore.gain, coast * (.30 + .60*swell) * (.86 + .22*rock) * breaker, .14);
       this.P(this.shore.filter.frequency, 310 + (1580 + 680*rock)*breaker, .18);
       this.P(this.shore.rate, .64 + .28*breaker, .23);
       this.P(this.backwash.gain, coast*(.13+.24*swell)*drawdown*(1-.52*rock), .22);
@@ -21850,7 +21865,7 @@ const Trail = {
       const flow=axisByte(port[0],star[0]) | axisByte(port[1],star[1])<<8 |
         loadByte(port[2])<<16 | loadByte(star[2])<<24;
       const h=this.head || (this.head={});
-      Object.assign(h,{x:sx,z:sz,t,s:speed,flow});
+      Object.assign(h,{x:sx,z:sz,t,s:speed,flow,load:(port[2]+star[2])*.5});
       const last=this.pts[0];
       if (!last || (t-last.t>=.45 && Math.hypot(sx-last.x,sz-last.z)>.06)) {
         this.pts.unshift({...h});
@@ -24088,7 +24103,7 @@ function skyReading(W) {
   if (W.rain > .05) return ['drizzle','小雨'];
   if (W.fogA > .42) return ['fog','有雾'];
   if (W.wind >= 13.9) return ['gale','大风'];
-  if (W.wind < .7) return ['calm','无风'];
+  if (W.wind < CALM_WIND) return ['calm','无风'];
   if (W.wind < 3.4) return ['breeze','微风'];
   if (W.cloud > .77) return ['overcast','阴天'];
   if (W.cloud > .47) return ['cloud','多云'];
@@ -29453,7 +29468,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
-    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, speed: Math.max(Boat.u, 0), foam: clamp((W.chop - 0.4) * Waves.Hs, 0, 2), slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, landing: hit?.landing ? hit : null, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
+    Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, landing: hit?.landing ? hit : null, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
   }
   S.pendingHullSound = null;
   Boat.gybe = 0;
@@ -30434,7 +30449,7 @@ function render(omit) {
   Waves.bind(P);
   setU(P, 'uWaterCol', W.water); setU(P, 'uSSSCol', W.sss); setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
   setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));
-  const breakingWind = Math.sqrt(Math.max(Waves.windSeaHeight - .015, 0) / .021);
+  const breakingWind = Waves.breakingWind;
   const fogSea=Sky.bankCloud*smooth(7.0,11.8,breakingWind);
   const spilling=smooth(7.0,13.8,breakingWind)*smooth(1.3,3.1,Waves.Hs)*smooth(.20,.78,W.storm);
   const shoalBreak=Sky.mythBank*smooth(.60,1.75,Waves.Hs)*smooth(1.5,6.4,breakingWind);
@@ -30444,7 +30459,7 @@ function render(omit) {
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);
   setU(P,'uGustWater',[Waves.originX%512-S.gust.shiftX,Waves.originZ%512-S.gust.shiftZ,
     W.storm,smooth(.8,4.2,W.wind)*(1-.43*smooth(11,24,W.wind))]);
-  setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', smooth(1.5, 7, breakingWind));
+  setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', Waves.foamAmount);
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind));
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
