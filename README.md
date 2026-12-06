@@ -167,7 +167,7 @@
 
 普通启航后，从船侧可以看水面的短波；在手册选 08「风剪松岛」可看晨光里的波面反光，选 03「灯岬 · 阴天」可看浪退后舷板上的水膜。[岛岸、水纹与湿舷的同机位对照](./output/海岸与航行质感/岸形-水纹-湿舷的实机对照.png) · [两处水面的连续实航对照](./output/海岸与航行质感/离港与晨航-水面动态对照.mp4) · [白鹭退水近景](./output/海岸与航行质感/白鹭-浪退后的水膜.mp4)
 
-从星潮海向白脊大陆航行，可以看到花岗岩脊之间的谷地。01 航线能近看鸬鹚灯岬的岩壁、码头和风剪树。普通岛屿的坡向、山谷和潮线决定裸岩、苔草和岸林的分布。山体、船底测深和岸上景物使用同一份地形高度。
+从星潮海向白脊大陆航行，可以看到花岗岩脊之间的谷地。01 航线能近看鸬鹚灯岬的岩壁、码头和风剪树。普通岛屿的坡向、山谷和潮线决定裸岩、苔草和岸林的分布。山体、船底测深和岸上景物使用同一份地形高度。[三处岛岸的同航迹前后对照](./output/海岸与航行质感/三处岛岸-同航迹前后.jpg) · [无名岛近岸连续实航](./output/海岸与航行质感/无名山岛-近岸航行.mp4)
 
 岩面和地被使用 Poly Haven 的 CC0 摄影材质，色图与法线已嵌入游戏，保存单个 HTML 即可离线航行。[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) · [Cliff Side](https://polyhaven.com/a/cliff_side) · [Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02) · [素材许可](https://polyhaven.com/license)
 
@@ -181,7 +181,7 @@ node tools/capture-scene-review.cjs
 
 运行 `node tools/sail-audio-smoke.cjs` 可通过 Chrome 的真实音频输出检查拍帆、重新吃风、收帆静默、远近雨声混合与雨停后重新降雨。
 
-运行 `node tools/helm-trial-smoke.cjs` 可从启航入口以手舵驶过三道旗门。
+运行 `node tools/helm-trial-smoke.cjs` 可从启航入口以手舵驶过三道旗门。`node tools/coastal-relief-smoke.cjs` 核对白脊大陆、灯岬和无名岛的实绘地面与船底测深，并检查远近地形切换与纹理释放。
 
 `node tools/fish-take-smoke.cjs` 可以重试不同鱼的试饵、空钩和刺鱼窗口。`node tools/fish-fight-styles-smoke.cjs` 在同一尾石斑和同一尾鬼头刀上对照控竿方向与竿角。
 
