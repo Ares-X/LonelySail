@@ -1392,6 +1392,9 @@ const M4 = {
 /* ---------------- GL helpers ---------------- */
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
+function closeDeckTools() {
+  try { byId('deck-tools')?.hidePopover?.(); } catch {}
+}
 function showError(message, stack) {
   const box = document.getElementById('err');
   box.replaceChildren(message);
@@ -13015,7 +13018,8 @@ const Shipyard = {
       const equipped=fit.dye===id, owned=id==='original' || fit.wardrobe.includes(id);
       const swatch=document.createElement('span');
       swatch.className='yard-swatch'; swatch.setAttribute('aria-hidden','true');
-      swatch.style.backgroundColor='color(srgb-linear '+(dye.cloth || mainSail.color).join(' ')+')';
+      const linearToSrgb=v=>Math.round(clamp(v<=.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-.055,0,1)*255);
+      swatch.style.backgroundColor='rgb('+(dye.cloth || mainSail.color).map(linearToSrgb).join(' ')+')';
       row(dyes,id,swatch,dye.name,'',
         equipped?'使用中':owned?'换上':'染帆 · '+dye.price+' 银币',owned?0:dye.price,!equipped,current=>{
           if (current.dye===id || (id!=='original' && current.wardrobe.includes(id)!==owned)) throw Error('帆色刚换过，刷新后再看。');
@@ -21756,7 +21760,7 @@ function resize() {
   RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
   const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
   const colorSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-  const samples = Math.max(0,...colorSamples.filter(n => n<=4 && depthSamples.includes(n)));
+  const samples = Math.max(0,...(colorSamples || []).filter(n => n<=4 && depthSamples?.includes(n)));
   if (RT.ms) { gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD); gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
   if (RT.mistFBO) { gl.deleteTexture(RT.sceneDepth); gl.deleteTexture(RT.mistTex); gl.deleteFramebuffer(RT.mistFBO); gl.deleteFramebuffer(RT.mistComposite); }
   if (RT.mirrorFBO) {
@@ -23701,13 +23705,13 @@ addEventListener('keydown', e => {
   if (k === '8') { Whales.spawn(true); UI.toast('附近出现了鲸鱼'); }
   if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); UI.toast('海鸟飞来'); }
   if (k === 'r') UI.toggleTrim();
-  if (k === 'v' || (k === 'c' && TempleView.active)) { TempleView.toggle(); return; }
+  if (k === 'v' || ((k === 'c' || k === 'Escape') && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
   if (k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
   if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
-  if (k === 'u') { byId('deck-tools').hidePopover(); UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
+  if (k === 'u') { closeDeckTools(); UI.hidden = !UI.hidden; byId('hud').classList.toggle('hud-hidden', UI.hidden); }
 });
 addEventListener('keyup', e => {
   Keys[e.code] = false;
@@ -23800,7 +23804,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 function shipClock(hour=Weather.hour) {
-  const minutes=Math.floor(hour*60);
+  const minutes=((Math.floor(hour*60)%1440)+1440)%1440;
   return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
 
@@ -23830,7 +23834,7 @@ const Naturalist = {
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
     this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
-    byId('deck-tools').hidePopover();
+    closeDeckTools();
     UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');
     byId('nature-camera').hidden=false; byId('nature-zoom').lastElementChild.textContent='1×';
     Cam.update(0); this.update(); byId('nature-shutter').focus();
@@ -24059,7 +24063,7 @@ const UI = {
     });
     deckTools.addEventListener('click', e => {
       if (e.target.closest('button')) {
-        deckTools.hidePopover();
+        closeDeckTools();
         byId('deck-tools-toggle').focus({preventScroll:true});
       }
     }, true);
@@ -24357,7 +24361,7 @@ const UI = {
     this.t -= dt; if (this.hidden || this.t > 0) return; this.t = .1;
     if (this.surgeButton.disabled && !Waves.surge) {
       this.surgeButton.disabled = false;
-      this.surgeButton.textContent = '体验一次海啸长浪';
+      this.surgeButton.textContent = '试一次海啸长浪';
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
@@ -26409,7 +26413,7 @@ const Galley = {
     const hearth=byId('hearth');
     delete hearth.dataset.dish; this.drawCoals(hearth.querySelector('.coals'));
     const select=byId('galley-catch');
-    const lots=this.portions(Ledger.state.fishMarket);
+    const lots=this.portions(Ledger.state.fishMarket).filter(([id])=>Fishing.species.some(f=>f.id===id));
     select.replaceChildren(...lots.map(([id])=>new Option(Fishing.species.find(f=>f.id===id).name+' · 自带鱼',id)));
     select.add(new Option('掌勺的沙丁鱼 · 试火','practice'));
     this.round={phase:'prep',side:0,faces:[0,0],core:0,hot:true,last:0};
@@ -28375,6 +28379,7 @@ function toggleFishing() {
     Boat.area = FishingStation.sailingArea;
   } else {
     SailTrial.stop(); PassagePilot.stop('已结束循标远航'); setSail();
+    if (Naturalist.active) Naturalist.close();
     if (TempleView.active) TempleView.toggle();
     UI.hidden = false;
     byId('hud').classList.remove('hud-hidden');
@@ -29074,7 +29079,7 @@ const FishingHUD = {
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
       this.phase = phase; panel.dataset.phase = phase; panel.hidden = !active;
-      if (active) byId('deck-tools').hidePopover();
+      if (active) closeDeckTools();
       if (phase!=='fight') this.sideKeys.clear();
       if (phase==='ready' || phase==='fight') {
         const fight=phase==='fight';
@@ -29247,8 +29252,13 @@ function common(P, eye=Cam.pos) {
 
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
+function modalPaused() {
+  return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
+    byId('fish-book').open || byId('galley').open || byId('decision').open ||
+    (byId('chart').open && !PassagePilot.target);
+}
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
-  if (PortOffice.panel.open || byId('help').open || byId('fleet').open || (byId('chart').open && !PassagePilot.target)) return;
+  if (modalPaused()) return;
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
@@ -30653,7 +30663,8 @@ const Ledger = {
   init() {
     this.state=this.fresh();
     this.ready=new Promise((resolve,reject)=>{
-      const req=indexedDB.open('lone-sail.harbour',1);
+      let req;
+      try { req=indexedDB.open('lone-sail.harbour',1); } catch (err) { reject(err); return; }
       req.onupgradeneeded=()=>req.result.createObjectStore('accounts');
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{this.db=req.result; resolve();};
@@ -31284,7 +31295,7 @@ const MailRelay = {
     if (key.startsWith('start-')) {
       const line=key.slice(6), l=this.lines[line];
       if (!l || !port) throw Error('靠港领取邮袋。');
-      const id=crypto.randomUUID();
+      const id=crypto.getRandomValues(new Uint32Array(4)).join('-');
       return Ledger.change(d=>{
         PortOffice.requirePort(port.id);
         if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');
@@ -32656,8 +32667,8 @@ const FogVoyage = {
     if (now>=this.saveAt) {this.saveAt=now+5000; this.checkpoint();}
   },
   sightLine() {
-    const a=FogWater.look, b=FogWater.landmark, dx=b.x-a.x, dz=b.z-a.z;
-    const cross=((Weather.absX()-a.x)*dz-(Weather.absZ()-a.z)*dx)/Math.hypot(dx,dz);
+    const a=FogWater.look, b=FogWater.landmark, dx=Globe.dx(b.x-a.x), dz=b.z-a.z;
+    const cross=(Globe.dx(Weather.absX()-a.x)*dz-(Weather.absZ()-a.z)*dx)/Math.hypot(dx,dz);
     return this.range(a)<=28 && Math.abs(cross)<=5;
   },
   holdingRockView() {
@@ -33021,19 +33032,26 @@ function advanceFrame(dt) {
   }
 }
 function frame(now) {
-  const elapsed=last===null ? 0 : (now-last)/1000;
-  last=document.hidden ? null : now;
+  const paused = modalPaused();
+  const elapsed=last===null || paused ? 0 : (now-last)/1000;
+  last=document.hidden || paused ? null : now;
   if (runtimeHalted) return;
   try {
     if (!document.hidden) {
-      // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
-      if (elapsed>0 && elapsed<5) {
-        const pilot=PassagePilot.target, before=S.simT;
-        advanceFrame(Math.min(elapsed,.5));
-        if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
+      if (!paused) {
+        // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
+        if (elapsed>0 && elapsed<5) {
+          const pilot=PassagePilot.target, before=S.simT;
+          advanceFrame(Math.min(elapsed,.5));
+          if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
+        }
+        RenderResolution.observe(elapsed);
+        render();
+      } else {
+        const dpr = RenderResolution.density();
+        const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
+        if (w !== RT.w || h !== RT.h) render();
       }
-      RenderResolution.observe(elapsed);
-      render();
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
   } catch (error) {
