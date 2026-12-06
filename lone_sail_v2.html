@@ -3139,6 +3139,30 @@ vec4 bowWave(vec3 p){
   vec3 port=p-vec3(gap,0.,0.), star=p+vec3(gap,0.,0.);
   return bowShoulder(port,mix(uBowHead.y,uBowHead.x,smoothstep(-.13,.13,port.x)),L,halfBeam)
        + bowShoulder(star,mix(uBowHead.z,uBowHead.w,smoothstep(-.13,.13,star.x)),L,halfBeam);
+}
+// Physical 3D stern wave relief behind the transom: transom hollow, rooster-tail
+// first transverse crest, decaying second swell, and nascent 19.47 deg Kelvin shoulders.
+float sternShoulder(vec3 p,float headL,float headR,float L,float halfBeam){
+  float head=.5*(headL+headR);
+  if(head<.002 || p.z>-.34*L || p.z<-3.1*L)return 0.;
+  float aft=max(0.,-.44*L-p.z), x=abs(p.x);
+  float sideHead=mix(headR,headL,smoothstep(-.20,.20,p.x));
+  float fade=smoothstep(0.,.18*L,aft)*(1.-smoothstep(1.95*L,2.95*L,aft));
+  float hollow=-.22*head*exp(-pow(aft/(.32*L),2.)-pow(x/max(.22,.88*halfBeam),2.));
+  float rooster=.28*head*exp(-pow((aft-.74*L)/(.48*L),2.)-pow(x/max(.30,1.02*halfBeam+.14*aft),2.));
+  float second=-.11*head*exp(-pow((aft-1.48*L)/(.52*L),2.)-pow(x/max(.36,1.15*halfBeam+.18*aft),2.));
+  float armX=.60*halfBeam+.3536*aft;
+  float armW=.24+.22*halfBeam+.075*aft;
+  float qArm=(x-armX)/armW;
+  float kelvin=.24*sideHead*(exp(-qArm*qArm)-.36*exp(-pow(qArm+1.15,2.)))*smoothstep(.08*L,.55*L,aft);
+  return (hollow+rooster+second+kelvin)*fade;
+}
+float sternRelief(vec3 p){
+  float L=7.*uHullSize.z, halfBeam=1.12*uHullSize.x, gap=uHullSize.w;
+  if(p.z>-.34*L || p.z<-3.1*L || abs(p.x)>gap+halfBeam+1.45*L+2.4)return 0.;
+  if(gap<.01)return sternShoulder(p,uBowHead.x,uBowHead.y,L,halfBeam);
+  return sternShoulder(p-vec3(gap,0.,0.),uBowHead.x,uBowHead.y,L,halfBeam)
+       + sternShoulder(p+vec3(gap,0.,0.),uBowHead.z,uBowHead.w,L,halfBeam);
 }`;
 // The advected wind is periodic over 512 m. Its storm-dependent strength
 // is linear, so the ocean can interpolate two signed coefficients per site.
@@ -3216,9 +3240,12 @@ void main(){
   vH=P.y; vXZ=xz;
   vec2 rel=P.xz-uBoatPos.xz;
   float bowRange=8.*uHullSize.z+uHullSize.w;
-  if(dot(rel,rel)<bowRange*bowRange && sp<1.6){
+  float sternRange=24.*uHullSize.z+uHullSize.w;
+  if(dot(rel,rel)<sternRange*sternRange && sp<1.6){
     vec3 local=(uBoatInv*vec4(P,1.)).xyz;
-    P.y+=bowWave(local).x*(1.-smoothstep(.6,1.6,sp));
+    float meshFade=1.-smoothstep(.6,1.6,sp);
+    if(dot(rel,rel)<bowRange*bowRange) P.y+=bowWave(local).x*meshFade;
+    P.y+=sternRelief(local)*meshFade;
   }
   vWorld=P;
   vWindPuff=windPuffAt(P.xz)*uGustWater.w*(1.-smoothstep(6.,24.,sp));
@@ -3662,7 +3689,7 @@ vec4 trailFlowAt(int i){
   vec2 halfSpan=(vec2(float(v&255u),float((v>>8u)&255u))-128.)*(1.5*uHullSize.w/127.);
   return vec4(halfSpan,float((v>>16u)&255u)/127.5,float(v>>24u)/127.5);
 }
-struct SternTrack {vec2 offset,aft;float d2,age,speed,load,tip;};
+struct SternTrack {vec2 offset,aft;float d2,age,speed,load,tip,asym;};
 void closestEmission(inout SternTrack best,vec2 water,vec4 a,vec4 b,vec2 loadA,vec2 loadB,bool first,bool last){
   vec2 segment=b.xy-a.xy, rel=water-a.xy;
   float len2=dot(segment,segment);
@@ -3675,59 +3702,109 @@ void closestEmission(inout SternTrack best,vec2 water,vec4 a,vec4 b,vec2 loadA,v
   best.age=mix(a.z,b.z,f);best.speed=mix(a.w,b.w,f);
   vec2 loads=mix(loadA,loadB,f), normal=vec2(-best.aft.y,best.aft.x);
   best.load=mix(loads.y,loads.x,smoothstep(-.18,.18,dot(offset,normal)));
+  best.asym=clamp(loads.x-loads.y,-1.2,1.2);
   float endDistance=((first?max(-raw,0.):0.)+(last?max(raw-1.,0.):0.))*sqrt(len2);
   best.tip=1.-smoothstep(.02,.41+.16*uHullSize.x,endDistance);
 }
 void shadeTrack(SternTrack h,float halfBeam,float L,float eddy,float grains,float cells,float fp,
-                inout vec2 slope,inout float wake,inout float core,inout float foam){
+                inout vec2 slope,inout float wake,inout float core,inout float foam,inout float scar){
   if(h.tip*h.load<.0005)return;
   vec2 normal=vec2(-h.aft.y,h.aft.x);
   float across=dot(h.offset,normal), travel=max(0.,h.speed*h.age+dot(h.offset,h.aft));
   float froude=h.speed/sqrt(9.81*L);
-  float emission=h.tip*h.load*(1.-smoothstep(11.,17.5,h.age));
-  float pace=smoothstep(.30,2.55,h.speed)*mix(.70,1.,smoothstep(.045,.28,froude)), t=h.age;
+  float t=h.age;
+  // Wind-relative hydrodynamics: headwind compresses/roughens wake froth, tailwind
+  // elongates slick ribbons, and crosswind shears surface foam leeward of the bubble core.
+  float alongWind=dot(uWindDir,h.aft);
+  float crossWind=dot(uWindDir,normal);
+  float windMag=clamp(uDaySea.y*.78+uGaleSea.x*1.15+smoothstep(.45,3.4,uWaveH)*.58,.05,1.55);
+  float seaTurb=smoothstep(.18,1.35,windMag);
+  float calmCoherence=1./(1.+.72*seaTurb*seaTurb);
+  float headShear=max(0.,alongWind)*windMag;
+  float tailRun=max(0.,-alongWind)*windMag;
+  float emission=h.tip*h.load*(1.-smoothstep(10.5+1.4*tailRun,17.2+1.2*tailRun,t));
+  float pace=smoothstep(.28,2.55,h.speed)*mix(.70,1.,smoothstep(.045,.28,froude));
+  float signX=across>=0.?1.:-1.;
+  // Outer/leeward quarter loading in a turn or heel builds a heavier shoulder wave and foam edge.
+  float sideBias=clamp(1.+.30*h.asym*signX,.66,1.38);
   // A monohull sheds two shear layers where water leaves its quarters. Store
   // one centreline, then resolve both sides from the actual transom section.
   // The twin canoe already records a separate track for each float.
   float transom=halfBeam*sqrt(max(0.,1.-uAftTaper*.978*.978));
   float shoulder=uHullSize.w>.01 ? 0. : transom*(.55+.34*smoothstep(0.,L,travel));
-  float spread=.10+.24*halfBeam+t*mix(.076,.24,pace);
-  float shedding=travel*(1.38-.42*pace)+5.4*eddy;
-  float swirl=(eddy-.5)*(.16+min(t*.20,1.25))+.13*pace*min(t,2.3)*sin(shedding);
-  float r=(abs(across+swirl)-shoulder)/spread;
-  float dye=exp(-r*r)*emission*pace*exp2(-t*.135);
-  float fringe=exp(-3.*(abs(r)-.83-.22*sin(shedding))*(abs(r)-.83-.22*sin(shedding)));
-  float pocket=smoothstep(.18,.84,grains+.24*sin(shedding+2.7*r)+.30*(cells-.5));
-  // In a young wake the air is still mixed below the surface. As the jet
-  // widens the froth drains into crisp lacy cell walls enclosing dark water.
-  float young=exp2(-t*.52);
+  float baseSpread=.10+.23*halfBeam+t*mix(.072,.22,pace)*(1.+.22*seaTurb);
+  float shedding=travel*(1.42-.40*pace)+5.4*eddy;
+  float swirl=(eddy-.5)*(.15+min(t*.20,1.25))+.13*pace*min(t,2.3)*sin(shedding);
+  // Deeper aerated bubble plume stays anchored to the water parcel while surface
+  // foam drifts downwind under aerodynamic shear, visibly separating in crosswinds.
+  float subAcross=across+swirl*.72-crossWind*windMag*t*.045;
+  float surfAcross=across+swirl-crossWind*windMag*t*.21;
+  float leeSide=sign(surfAcross)*crossWind;
+  float surfSpread=baseSpread*(1.+.52*windMag*max(0.,leeSide)-.22*windMag*max(0.,-leeSide));
+  float rSub=(abs(subAcross)-shoulder)/baseSpread;
+  float rSurf=(abs(surfAcross)-shoulder)/max(.08,surfSpread);
+  float ageDecay=exp2(-t*(.130+.048*headShear-.022*tailRun));
+  float dye=exp(-rSub*rSub)*emission*pace*ageDecay;
+  float surfEnv=exp(-rSurf*rSurf)*emission*pace*ageDecay*mix(1.,sideBias,.45);
+  float fringe=exp(-3.2*pow(abs(rSurf)-.82-.20*sin(shedding),2.));
+  float pocket=smoothstep(.18,.84,grains+.24*sin(shedding+2.7*rSurf)+.30*(cells-.5));
+  // Young transom jet is dense aerated froth; as it ages it drains into torn lace
+  // while crosswind feathers leeward wisps off the downwind border.
+  float young=exp2(-t*(.50+.16*headShear));
   float web=smoothstep(.20,.72,cells);
-  float laceOpen=smoothstep(mix(.10,.42,1.-young),mix(.62,.84,1.-young),cells*.66+grains*.34+.18*fringe);
-  float bubbles=(young*.48+(.16+.96*web)*laceOpen)*(.58+.42*fringe)*mix(.24,1.26,pocket);
-  float jetFoam=dye*bubbles;
-  float aperture=mix(.34,.245,smoothstep(.28,.77,froude));
-  float wing=abs(across)-.59*halfBeam-aperture*travel;
-  float spacing=clamp(.34+.142*h.speed*h.speed,.38,3.5)*(1.+.016*travel);
-  float phase=(wing-.47*swirl)*(6.2831853/spacing)+.52*sin(.68*travel+5.4*eddy);
+  float leeWisp=max(0.,leeSide)*windMag*smoothstep(.22,.78,cells+.22*(grains-.5))*.34;
+  float laceOpen=smoothstep(mix(.10,.43,1.-young),mix(.62,.85,1.-young),cells*.66+grains*.34+.18*fringe+leeWisp);
+  float bubbles=(young*(.48+.16*headShear)+(.15+.96*web)*laceOpen)*(.56+.44*fringe)*mix(.22,1.26,pocket);
+  float jetFoam=surfEnv*bubbles;
+  // Classic Kelvin wedge tan(19.47 deg)=0.3536 at displacement Froude numbers,
+  // narrowing smoothly as 1/Fr for fast slender hulls (Rabaud & Moisy scaling).
+  float aperture=mix(.3536,.235,smoothstep(.32,.85,froude));
+  float wing=abs(across)-.58*halfBeam-aperture*travel;
+  // Deep-water dispersion wavelengths: transverse lambda_T ~ 2*pi*U^2/g, divergent echelon wavelets.
+  float lambdaT=clamp(.44+.46*h.speed*h.speed,.48,9.5);
+  float lambdaD=clamp(.30+.22*h.speed*h.speed,.34,4.2)*(1.+.018*travel);
   float strength=smoothstep(.11,1.75,h.speed)*emission;
-  float train=exp(-abs(wing)/max(.18,spacing*(wing>0.?.28:1.48)))*smoothstep(.04,.80,travel)
-             *exp2(-t*mix(.73,.145,pace))*strength;
-  float resolved=1.-smoothstep(.17,.68,fp/spacing), signX=sign(across);
-  slope+=(normal*signX-h.aft*aperture)*(sin(phase)*train*resolved*mix(.13,.23,pace));
-  slope+=h.aft*(.086*dye*sin((travel+.10*across*across/max(travel,1.))*3.8/spacing)*resolved);
-  float ridge=pow(.5+.5*cos(phase),3.)*exp(-.76*wing*wing/(spacing*spacing));
+  // Oblique echelon Kelvin divergent cusp wavelets tilted at ~35.3 deg (sin=0.577, cos=0.816)
+  // marching diagonally across the 19.47 deg V-arms, steepened on the wind-opposed arm.
+  vec2 kDivDir=normalize(normal*signX*.816-h.aft*.577);
+  float armVsWind=-dot(kDivDir,uWindDir);
+  float windSteep=clamp(1.+.28*windMag*armVsWind,.74,1.38);
+  float divCoord=.816*(abs(across)-.54*halfBeam)-.577*travel;
+  float divPhase=(divCoord-.36*swirl)*(6.2831853/lambdaD)+.44*sin(.62*travel+5.1*eddy);
+  float train=exp(-abs(wing)/max(.18,lambdaD*(wing>0.?.26:1.55)))*smoothstep(.04,.78,travel)
+             *exp2(-t*mix(.66,.135,pace)*(1.+.52*seaTurb))*strength*calmCoherence*sideBias;
+  float resD=1.-smoothstep(.17,.68,fp/lambdaD);
+  float stokesDiv=sin(divPhase)+.26*sin(2.*divPhase);
+  slope+=kDivDir*(stokesDiv*train*resD*mix(.14,.25,pace)*windSteep);
+  // Curved transverse stern waves spanning between the two Kelvin arms behind the transom.
+  float insideWedge=1.-smoothstep(-.25*lambdaD,.38*lambdaD,wing);
+  float transDen=max(travel+.60*L,1.2);
+  float transArc=travel+.19*(across*across)/transDen;
+  float transPhase=transArc*(6.2831853/lambdaT)+.35*(eddy-.5);
+  float resT=1.-smoothstep(.16,.66,fp/lambdaT);
+  float transEnv=insideWedge*smoothstep(.14,1.05*L,travel)*exp2(-t*mix(.20,.46,seaTurb))*strength*calmCoherence;
+  vec2 kTransDir=normalize(h.aft+normal*(.38*across/transDen));
+  float stokesTrans=sin(transPhase)+.20*sin(2.*transPhase);
+  slope+=kTransDir*(stokesTrans*transEnv*resT*mix(.075,.145,pace));
+  // Breaking echelon cusp feathers (stronger on fast hulls and the wind-opposed arm).
+  float ridge=pow(.5+.5*cos(divPhase),4.)*exp(-.82*wing*wing/(lambdaD*lambdaD));
+  float cuspBreak=ridge*train*pace*(.07+.26*cells)*resD*(.85+.38*max(0.,armVsWind)*windMag);
   // The divergent bow crest is already outboard when it reaches the
   // transom. Continue it along the recorded course, including around a turn.
-  float bowWing=abs(across+swirl)-(.35*L+.12+.24*halfBeam)-.35*travel;
+  float bowWing=abs(across+swirl)-(.35*L+.12+.24*halfBeam)-.3536*travel;
   float widthAtStern=.16+.15*halfBeam+.035*L+.037*travel;
   float atWing=bowWing/widthAtStern;
-  float runout=emission*pace*exp2(-travel/max(2.,1.1*L));
+  float runout=emission*pace*exp2(-travel/max(2.,1.1*L))*sideBias;
   float rimWave=exp(-atWing*atWing)*runout;
-  slope+=(normal*signX-h.aft*.35)*(.62*atWing*rimWave)*resolved;
+  slope+=(normal*signX-h.aft*.3536)*(.62*atWing*rimWave)*resD*windSteep;
   float foamEdge=rimWave*(.12+.56*web+.28*pocket)*smoothstep(.18,.78,grains*.55+cells*.45);
-  float wash=jetFoam+train*ridge*pace*(.08+.28*cells)*resolved+foamEdge;
+  float wash=jetFoam+cuspBreak+foamEdge;
   foam=1.-(1.-foam)*(1.-clamp(wash,0.,.95));
-  core=1.-(1.-core)*(1.-clamp(dye,0.,1.));wake=max(wake,max(core,train*.58));
+  core=1.-(1.-core)*(1.-clamp(dye,0.,1.));
+  // Aged central bubble scar damps fine wind-capillaries, leaving a silky wake ribbon.
+  float scarCell=dye*smoothstep(.45,2.4,t)*(1.-.58*seaTurb)*(1.-.65*jetFoam);
+  scar=max(scar,clamp(scarCell,0.,1.));
+  wake=max(wake,max(core*young,train*.55));
 }
 float foamTex(vec2 p, float footprint){
   // periodic over 256m lattice with rotated octaves to avoid square-grid alignment
@@ -3822,12 +3899,12 @@ void main(){
   // Interpolate the track on that material grid so crests carry old foam.
   vec2 bd=vWorld.xz-uBoatPos.xz, wakeSlope=vec2(0.);
   float halfBeam=1.12*uHullSize.x, hullLength=7.*uHullSize.z;
-  float wake=0., wakeC=0., wakeFoam=0.;
+  float wake=0., wakeC=0., wakeFoam=0., wakeScar=0.;
   vec2 waterDx=dFdx(vWorld.xz), waterDy=dFdy(vWorld.xz);
   vec2 parcelDx=dFdx(vXZ), parcelDy=dFdy(vXZ);
   float ft=foamTex(xz,fp);
   if(uTrailN>1. && all(greaterThan(vXZ,uTrailBounds.xy)) && all(lessThan(vXZ,uTrailBounds.zw))) {
-    SternTrack portTrack=SternTrack(vec2(0.),vec2(0.,-1.),1e9,0.,0.,0.,0.);
+    SternTrack portTrack=SternTrack(vec2(0.),vec2(0.,-1.),1e9,0.,0.,0.,0.,0.);
     SternTrack starTrack=portTrack;
     bool twin=uHullSize.w>.01;
     vec4 fa=trailFlowAt(0);
@@ -3846,14 +3923,14 @@ void main(){
     vec2 water=vXZ;
     float eddy=pnoise(water*.25+vec2(uWorldT*.016,4.3),vec2(64.));
     vec2 drainage=uWindDir*((eddy-.5)*.61+(ft-.5)*.39);
-    vec2 foamUV=(water+drainage+vec2(eddy*.29,uWorldT*.048))*.375;
+    vec2 foamUV=(water-uWindTravel*.022+drainage+vec2(eddy*.29,uWorldT*.048))*.375;
     vec4 film=textureGrad(uSeaFilm,foamUV,parcelDx*.375,parcelDy*.375);
     float grains=smoothstep(.29,.75,ft+.46*(eddy-.5)+.30*(film.a-.5));
     vec4 brokenFilm=textureGrad(uSeaFilm,foamUV*2.+film.rg*.08+vec2(.49,.12),parcelDx*.75,parcelDy*.75);
     vec4 fineFilm=textureGrad(uSeaFilm,foamUV*4.2-brokenFilm.rg*.11+vec2(.17,.63),parcelDx*1.58,parcelDy*1.58);
     float cells=clamp(film.b*(.26+.92*brokenFilm.a)+.52*brokenFilm.b*fineFilm.a+.28*fineFilm.b+.10*film.a,0.,1.);
-    shadeTrack(portTrack,halfBeam,hullLength,eddy,grains,cells,fp,wakeSlope,wake,wakeC,wakeFoam);
-    if(twin)shadeTrack(starTrack,halfBeam,hullLength,eddy,grains,cells,fp,wakeSlope,wake,wakeC,wakeFoam);
+    shadeTrack(portTrack,halfBeam,hullLength,eddy,grains,cells,fp,wakeSlope,wake,wakeC,wakeFoam,wakeScar);
+    if(twin)shadeTrack(starTrack,halfBeam,hullLength,eddy,grains,cells,fp,wakeSlope,wake,wakeC,wakeFoam,wakeScar);
   }
   // Evaluate against the incident surface, before the bow lifts it.
   float bowRange=8.*uHullSize.z+uHullSize.w;
@@ -4024,8 +4101,10 @@ void main(){
   float dayAmp=windSkin*(1.-.42*beaten)*mix(.40,1.06,uDaySea.y)*(.55+.45*movingSea);
   float galeAmp=(1.-.46*beaten)*(.68+.32*smoothstep(-.16,.26,dot(swellNormal.xz,uWindDir)));
   float amplitude=mix(mix(nightAmp,dayAmp,uDaySea.x),galeAmp,uGaleSea.x);
-  N.xz-=seaSlope*amplitude;
-  capRidge+=length(facetSlope)*.16*windFace*movingSea*(1.-smoothstep(.06,.50,fp));
+  // Rising micro-bubbles and surface shear damp fine wind capillaries inside the aged wake scar.
+  float scarDamp=1.-.48*wakeScar;
+  N.xz-=seaSlope*(amplitude*scarDamp);
+  capRidge+=length(facetSlope)*.16*windFace*movingSea*(1.-smoothstep(.06,.50,fp))*scarDamp;
   if(uGaleSea.x>.001){
     mat2 crossSea=mat2(2.,1.,-1.,2.);
     vec2 otherUV=crossSea*((xz-uWindTravel*.125)*.0625)+warp*.031+vec2(.311,.727);
@@ -4347,7 +4426,7 @@ void main(){
   float resolvedWind=movingSea*(1.-smoothstep(.11,.82,fp));
   if(resolvedWind>.001){
     float ridges=smoothstep(.035,.22,capRidge);
-    envN.xz-=facetSlope*resolvedWind*(.15+.28*ridges);
+    envN.xz-=facetSlope*resolvedWind*(.15+.28*ridges)*scarDamp;
     envN=normalize(envN);
   }
   vec3 R=reflect(-V,envN);
@@ -4356,7 +4435,7 @@ void main(){
   // Their signed mean disappears, but they still see both sky and water.
   // Once the small impact waves fall below the size of a pixel their
   // nearly isotropic slope variance still softens the reflected sky.
-  float opticalVariance=(unresolvedVariance+.009*beaten*smoothstep(.045,.26,fp))*(1.-.85*slick);
+  float opticalVariance=(unresolvedVariance+.009*beaten*smoothstep(.045,.26,fp))*(1.-.85*slick)*(1.-.42*wakeScar);
   float skySpread=sqrt(.175*.175+1.7*opticalVariance);
   float openSky=smoothstep(.015-skySpread,.015+skySpread,R.y);
   // In a trough the water ahead occludes the lower sky and also the lower
