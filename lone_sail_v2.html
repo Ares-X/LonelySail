@@ -2674,7 +2674,8 @@ vec3 trenchRadiance(vec3 ro,vec3 rd,float time,float daylight,float weather,out 
                         +glint*vec3(.21,.39,.25);
     vec3 haze=mix(deep*.86,distant,.19+.57*smoothstep(7.,36.,-p.z));
     float transmitted=exp(-surface*(.027+.013*storm))*smoothstep(.09,.40,rd.y);
-    col=mix(haze,interfaceColor*(.07+light)*mix(1.,.47,storm),transmitted);
+    vec3 surfaceLight=mix(haze,interfaceColor*(.07+light)*mix(1.,.47,storm),transmitted);
+    col=mix(surfaceLight,distant,smoothstep(49.,83.,surface));
   }
   // An arc passes behind the front buttresses. Only its intersection with
   // the narrow aperture is visible to an observer on the near shelf.
