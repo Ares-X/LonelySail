@@ -39,7 +39,7 @@ async function trial(page,id,play) {
     const cover=f.cover?{...f.cover}:null, start={...f.target};
     const key=(code,value,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
       {code,key:value,bubbles:true,cancelable:true}));
-    const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,readAt=null,openedSpool=false;
+    const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,slackFrames=0,readAt=null,openedSpool=false;
     const max=play==='deep'?2:32;
     for(let n=0;n<max/dt && f.phase==='fight';n++) {
       const cue=f.fightCue();
@@ -61,14 +61,65 @@ async function trial(page,id,play) {
       if(id==='mahi' && readAt!==null && (play==='lower' || (play==='recover' && elapsed-readAt>=1)))
         key('ArrowDown','ArrowDown',true);
       GAME.step(dt); elapsed+=dt;
+      if (f.looseLine>.08) {
+        slackFrames++;
+        if(f.linePull!==0 || f.towLoad!==0) throw Error('回游松线时仍有牵力');
+      }
       peakSide=Math.max(peakSide,Math.abs(f.sidePressure)); peakHold=Math.max(peakHold,f.reefHold); peakWear=Math.max(peakWear,f.hookWear);
     }
     GAME.render();
     return {id,play,phase:f.phase,message:f.message,response:f.fightResponse,
-      note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,
+      note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,slackFrames,
       cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z),
       webgl:document.querySelector('#c').getContext('webgl2').getError()};
   },{id,play});
+}
+
+async function trophyFight(page,id) {
+  await page.goto(game.href+'?test&scene=flying-fish');
+  await page.locator('#fish-open').click();
+  return page.evaluate(id=>{
+    const f=Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
+    Math.random=mulberry32(81);
+    Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(p=>p.name==='无风'));
+    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
+    GAME.warm(1.5);
+    // Isolate the fish's run on the same hull, using specimens of equal mass.
+    const weight=88;
+    f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,f.rod.range);
+    f.catchFish={species,length:Math.cbrt(weight/species.mass),weight,
+      bite:{...fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
+    f.transition('bite',''); f.setHook();
+    const key=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
+      {code:'Space',key:' ',bubbles:true,cancelable:true}));
+    let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
+    let firstBreach=null,entry=null,alive=0,wasAirborne=false;
+    for(let i=0;i<30*85 && f.phase==='fight';i++) {
+      if(f.held && f.tension>.71) key(false);
+      else if(!f.held && f.tension<.46) key(true);
+      const lastLine=f.lineOut, azimuth=f.angle, x=Boat.x,z=Boat.z;
+      GAME.step(dt); alive+=dt;
+      if (f.phase!=='fight') break;
+      const above=f.leap-f.fishDepth;
+      if(above>0 && firstBreach===null) firstBreach=alive;
+      if(above<=0 && wasAirborne && entry===null) entry=alive;
+      wasAirborne=above>0;
+      air=Math.max(air,above); deepest=Math.max(deepest,f.fishDepth);
+      if(f.circling) circleSweep+=Math.abs(angWrap(f.angle-azimuth));
+      steep=Math.max(steep,f.lineSlope); roll=Math.max(roll,Math.abs(Boat.roll)*180/Math.PI);
+      travel+=Math.hypot(Boat.x-x,Boat.z-z);
+      payout=Math.max(payout,f.payoutRate);
+      if (f.looseLine>.08) {
+        looseFrames++;
+        if(f.linePull!==0 || f.towLoad!==0) throw Error('松线牵动了竿或船');
+      }
+      if(lastLine>4 && Math.abs((f.lineOut-lastLine)/dt-(f.payoutRate-f.windRate))>.02)
+        throw Error('线轮转速与实际米数不符');
+    }
+    key(false);
+    return {id,air,deepest,circleSweep,steep,roll,travel,payout,firstBreach,entry,looseFrames,
+      phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
+  },id);
 }
 
 async function main(){
@@ -92,8 +143,14 @@ async function main(){
     assert.ok(recoveredJump.phase==='landed' && recoveredJump.peakWear>lower.peakWear,'读到冲出水面约一秒时落竿可救鱼，已有钩伤仍然存在');
     assert.ok(shoal.phase==='landed' && glide.phase==='landed' && shoal.cues.includes('return') && !glide.cues.includes('return'));
     assert.ok(glide.elapsed>shoal.elapsed+1,'小群鱼与长身表层鱼的搏斗节奏有差异');
-    assert.ok(gathered.phase==='landed' && gathered.response==='gather-slack','收回迎船游回时松出的钓线');
+    assert.ok(gathered.phase==='landed' && gathered.response==='gather-slack' && gathered.slackFrames>0,'收回迎船游回时松出的钓线');
     assert.equal(counter.book,counter.response); assert.equal(lower.book,lower.response); assert.equal(gathered.note,gathered.response);
+    const bill=await trophyFight(page,'black-marlin'), tuna=await trophyFight(page,'bluefin'), flat=await trophyFight(page,'pacific-halibut');
+    console.log(JSON.stringify({bill,tuna,flat}));
+    assert.ok(bill.firstBreach>0 && bill.entry>bill.firstBreach && bill.air>1,'枪鱼先加速出水，再落水');
+    assert.ok(tuna.circleSweep>.4 && !bill.circleSweep && !flat.circleSweep,'金枪鱼转入持续绕船');
+    assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
+    assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
     assert.ok(outcomes.every(r=>r.webgl===0)); assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 }
