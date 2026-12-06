@@ -12867,6 +12867,12 @@ function buildLighthouse() {
   return B.build();
 }
 
+// Centres are navigable water alongside each berth, also used for trading and pilotage.
+const HARBOURS = [
+  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
+  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'沿红白灯塔驶入港外泊位，靠近栈桥办理交接。'}
+].map(port=>({...port, kind:'harbour', R:8, radius:40}));
+
 // Fixed landing stages use metres relative to their charted mooring. The
 // centre of each mooring stays clear for a frigate to swing alongside.
 const harbourWorks = {
@@ -13023,8 +13029,42 @@ function buildHarbourWorks(id) {
   return {mesh:B.build(),lamps,fenders};
 }
 
-// Eroded arch on a low rock shelf. Each section joins inner wall, outer
-// crown and both faces, so the opening reads from either side of the island.
+function addCapeRockfall(B,I){
+  const r=mulberry32(5419),stone=[.098,.077,.057];
+  // Detached bedding slabs fall in fans below the sandstone scarps. Find the
+  // *dry* foot on each ray. The existing quay and gangway each get clearance.
+  for(let fan=0;fan<22;fan++){
+    const a=TAU*(fan+.13+.74*r())/22,ux=Math.cos(a),uz=Math.sin(a);
+    const rim=I.R*islShapeJ(I,a);
+    let lo=0,hi=I.R*.24;
+    for(let k=0;k<8;k++){
+      const inset=(lo+hi)*.5;
+      if(islHeightJ(I,ux*(rim-inset),uz*(rim-inset))<1.05)lo=inset;else hi=inset;
+    }
+    const apron=rim-hi,back=islHeightJ(I,ux*(apron-6),uz*(apron-6));
+    if(back<4.5)continue;
+    const size=2.4+1.8*r(),strike=a+Math.PI*.5+(r()-.5)*.55;
+    const pieces=3+Math.floor(3*r());
+    for(let k=0;k<pieces;k++){
+      const toe=k/pieces,shift=(k-(pieces-1)*.5)*size*.86+(r()-.5)*1.8;
+      const rad=apron-.9-.7*r()+toe*.72,x=rad*ux-shift*uz,z=rad*uz+shift*ux;
+      const y=islHeightJ(I,x,z),w=size*(k===1?1.17:.37+.54*r()),d=w*(.34+.25*r());
+      if(y<.70 || y>3.75 || harbourContact(I.x+x,I.z+z,0,1,w+2,w+2))continue;
+      const h=w*(.33+.32*r()),tint=scale3(stone,.88+.27*r());
+      addShoreBoulder(B,I,r,x,y,z,w,d,h,tint,strike+(r()-.5)*.37,true);
+      // The cracked toe sheds smaller fragments down the same bedding plane.
+      const chips=mulberry32(8271+fan*217+k*19);
+      for(let j=0;j<3;j++){
+        const u=(chips()-.5)*w*3.2,v=(chips()-.26)*d*1.8;
+        const bx=x-uz*u+ux*v,bz=z+ux*u+uz*v,base=islHeightJ(I,bx,bz);
+        const width=w*(.15+.25*chips());
+        if(base<.25 || base>3.9 || harbourContact(I.x+bx,I.z+bz,0,1,width+2,width+2))continue;
+        addShoreBoulder(B,I,chips,bx,base,bz,width,width*.62,width*.44,tint,strike+.8*(chips()-.5),true);
+      }
+    }
+  }
+}
+
 function addShoreRocks(B,I,color,seed,count) {
   const r=mulberry32(seed),strike=I.s[0]+.36*Math.sin(I.s[2]);
   // A fractured rib supplies both the exposed cap and a tail of progressively
@@ -13047,19 +13087,19 @@ function addShoreRocks(B,I,color,seed,count) {
     }
   }
 }
-function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance){
+function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
   // A jointed plan, a single dipping cap and a chipped rim keep neighbouring
   // fragments in the same bed. Their landward feet bury in the measured slope.
   const strike=stance??(I.s[0]+.30*Math.sin(x*.034+z*.017)+.44*(r()-.5));
   const co=Math.cos(strike),si=Math.sin(strike),rise=h*(.26+.36*r()),slip=h*(r()-.5)*.38;
   const dry=smooth(1.3,6,y),weather=scale3(color,.82+.20*r());
-  const cap=mix3(scale3(weather,1.05),[.26,.264,.167],dry*(.12+.19*r()));
+  const cap=mix3(scale3(weather,1.05),rockfall?[.133,.107,.076]:[.26,.264,.167],dry*(.12+.19*r()));
   const notch=.11+.35*r(),back=.48+.61*r(),foot=[],edge=[],lip=[],top=[];
   let low=y,high=y;
   for(const [u,v] of [[-1,-.20],[-.87,-.71],[-.18,-1],[.65,-.88],[1,-.27],[.89,.52],[.30,back],[-.61,.86],[-.93,notch]]){
     const du=u*w*(.92+.10*r()),dv=v*d*(.9+.15*r());
     const dx=du*co-dv*si,dz=du*si+dv*co,ground=islHeightJ(I,x+dx,z+dz);
-    if(ground<-.35)return;
+    if(ground<(rockfall?.12:-.35))return;
     low=Math.min(low,ground); high=Math.max(high,ground);
     const plane=y+h*(.68+.09*r())+rise*u+slip*v;
     const crest=Math.min(plane,ground+h*(.70+.25*r())),bevel=.74+.19*r();
@@ -13070,7 +13110,7 @@ function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance){
   }
   // Loose blocks settle against a bank or in a pocket. Reject sites
   // where the lower end would cantilever clear of a steep escarpment.
-  if(high-low>.68*w+.48*h)return;
+  if(!rockfall && high-low>.68*w+.48*h)return;
   const centre=[x-.10*w*co,y+.69*h-.10*rise,z-.10*w*si];
   for(let k=0;k<top.length;k++){
     const j=(k+1)%top.length;
@@ -13081,6 +13121,8 @@ function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance){
     B.tri(top[j],top[k],centre,cap,coastMaterial.talus);
   }
 }
+// Eroded arch on a low rock shelf. Each section joins inner wall, outer
+// crown and both faces, so the opening reads from either side of the island.
 function buildStoneArch(I) {
   const B = new MeshBuilder(), r = mulberry32(321);
   const rings = [], shades = [];
@@ -17254,7 +17296,7 @@ for (const I of Islands.landmarks) {
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
-    if(!basalt) addIslandScrub(b,I);
+    if(!basalt){addIslandScrub(b,I);addCapeRockfall(b,I);}
     addShoreRocks(b,I,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
     I.scenery=b.build();
   }
@@ -17929,11 +17971,6 @@ function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   }
   return {...chartLeg(x,z,centre.x+nearX*inner,I.z+nearZ*inner),inside,core};
 }
-// Centres are navigable water alongside each berth, also used for trading and pilotage.
-const HARBOURS = [
-  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
-  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'沿红白灯塔驶入港外泊位，靠近栈桥办理交接。'}
-].map(port=>({...port, kind:'harbour', R:8, radius:40}));
 function chartApproaches(I,nav,x,z) {
   if (I === templeSite || I.kind==='harbour') return [nav];
   const centreX=Globe.xNear(I.x,x);
