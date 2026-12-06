@@ -47,7 +47,7 @@ async function tankRun(page, drop = false) {
     Object.assign(Boat, {area:0, u:0, v:0, yawRate:0, pitch:drop?0:-.05, pv:0, roll:drop?0:.10, rv:0, vy:0});
     // A raised boat starts at rest. Each subsequent movement is produced by the solver.
     Boat.y = drop ? 2.1 : .10;
-    let drySteps = 0, dryRun = 0, maxGravityError = 0, entries = 0, impulses = 0, maxEntry = 0;
+    let drySteps = 0, dryRun = 0, peakAirDrag = 0, entries = 0, impulses = 0, maxEntry = 0;
     let previouslyDry = false, hasBeenDry = false, lowest = Infinity, highest = -Infinity;
     for (let i=0; i<1800; i++) {
       const before = Boat.vy;
@@ -63,14 +63,16 @@ async function tankRun(page, drop = false) {
         hasBeenDry = true;
         if (previouslyDry) {
           drySteps=Math.max(drySteps,++dryRun);
-          maxGravityError = Math.max(maxGravityError,Math.abs((Boat.vy-before)/dt+9.81));
+          const drag=(Boat.vy-before)/dt+9.81;
+          if(before<-.1 && drag<0) throw Error('air drag accelerated the fall');
+          peakAirDrag=Math.max(peakAirDrag,drag);
         }
       }
       previouslyDry = !Boat.waterborne;
       if (i>=1680) {lowest=Math.min(lowest,Boat.y); highest=Math.max(highest,Boat.y);}
     }
     return {ship:Boat.ship.id,mass:Boat.massKg,volume:Boat.displacedM3,y:Boat.y,
-      roll:Boat.roll,pitch:Boat.pitch,cargo:Freight.cargoKg,lateMotion:highest-lowest,drySteps,maxGravityError,entries,impulses,maxEntry};
+      roll:Boat.roll,pitch:Boat.pitch,cargo:Freight.cargoKg,lateMotion:highest-lowest,drySteps,peakAirDrag,entries,impulses,maxEntry};
   }, drop);
 }
 
@@ -79,6 +81,48 @@ function checkRest(reading) {
   assert.ok(Math.abs(reading.mass-seawater*reading.volume)<.01*reading.mass, 'weight and buoyancy at rest '+JSON.stringify(reading));
   assert.ok(Math.abs(reading.roll)<.025, 'symmetric hull settles upright '+JSON.stringify(reading));
   assert.ok(reading.lateMotion<.012, 'flat-water heave settles '+JSON.stringify(reading));
+}
+
+// Compare the same manoeuvre on a level bottom and in deep water. Level
+// ground removes the shore-normal impulse, isolating friction and fenders.
+async function groundPass(page) {
+  return page.evaluate(() => {
+    const ship=Boat.ship, sections=waterplanes.get(ship), draft=1.3*ship.depth+ship.loadDraft;
+    const port=HARBOURS.find(p=>p.id==='cape'), dock=harbourWorks.cape;
+    const chart=Islands.active, height=islHeightJ, ox=Waves.originX, oz=Waves.originZ, sailing=underway;
+    const origin={x:Boat.x,z:Boat.z,heading:Boat.heading};
+    let berthMargin=Infinity;
+    for(let bearing=0;bearing<360;bearing+=10){
+      const a=bearing*Math.PI/180, sinH=Math.sin(a),cosH=Math.cos(a);
+      for(const row of sections)for(const side of [-1,1]){
+        const x=port.x+sinH*row.z+side*cosH*row.edge;
+        const z=port.z+cosH*row.z-side*sinH*row.edge;
+        berthMargin=Math.min(berthMargin,-Islands.chartDepth(x,z)-draft);
+      }
+    }
+    const weather={...Weather.cur,wind:0}, controls={steer:0,sail:0,sheet:0,spill:false};
+    function run(grounded,pier) {
+      const edge=dock.x+dock.halfWidth+sections[1].edge;
+      Object.assign(Boat,{x:pier?edge+.05:80,z:dock.z,y:0,vy:0,heading:0,u:pier?0:2,
+        v:pier?-.75:0,yawRate:pier?0:.18,pv:0,rv:0,pitch:0,roll:0,rudder:0,
+        area:0,spill:0,ground:0,airRig:null,waterShip:null});
+      islHeightJ=()=>grounded ? -.6*draft : -40;
+      let deepest=0;
+      for(let i=0;i<60;i++){
+        Boat.update(1/60,controls,weather,{k:1,dir:0});
+        deepest=Math.max(deepest,edge-Boat.x);
+      }
+      return {speed:Math.hypot(Boat.u,Boat.v),yaw:Math.abs(Boat.yawRate),deepest};
+    }
+    try{
+      underway=true;Waves.originX=port.x;Waves.originZ=port.z;
+      Islands.active=[{x:port.x,z:port.z,R:300}];
+      return {shallow:run(true,false),deep:run(false,false),fender:run(true,true),berthMargin};
+    }finally{
+      underway=sailing;Islands.active=chart;islHeightJ=height;Waves.originX=ox;Waves.originZ=oz;
+      Object.assign(Boat,origin);Boat.waterShip=null;
+    }
+  });
 }
 
 async function acceptCargo(page, kind) {
@@ -172,13 +216,19 @@ async function main() {
       empty[id]=await tankRun(page);
       console.log('calm',JSON.stringify(empty[id]));
       checkRest(empty[id]);
+      const contact=await groundPass(page);
+      assert.ok(contact.shallow.speed<.5*contact.deep.speed && contact.shallow.yaw<.5*contact.deep.yaw,
+        'bed friction slows sliding and rotation '+id+' '+JSON.stringify(contact));
+      assert.ok(contact.fender.deepest<.01,'grounded hull respects the fender '+id+' '+JSON.stringify(contact));
+      assert.ok(contact.berthMargin>0,'charted Cape anchorage clears the keel at every tested heading');
+      console.log('contact',id,JSON.stringify(contact));
       const drawn=await drawnDisplacement(page);
       assert.ok(Math.abs(empty[id].mass-drawn*seawater)<.06*empty[id].mass,
         'design displacement agrees with the rendered hull geometry '+id+' '+drawn);
       const drop=await tankRun(page,true);
       console.log('drop',JSON.stringify(drop));
       checkRest(drop);
-      assert.ok(drop.drySteps>=12 && drop.maxGravityError<.02, 'free fall under gravity '+JSON.stringify(drop));
+      assert.ok(drop.drySteps>=12 && drop.peakAirDrag>0 && drop.peakAirDrag<.35, 'dry hull falls under gravity with light air drag '+JSON.stringify(drop));
       assert.ok(drop.entries>=1 && drop.impulses===drop.entries && drop.maxEntry>0, 'one impact per re-entry '+JSON.stringify(drop));
     }
     assert.ok(empty['black-pearl'].mass>empty.sloop.mass*5);
