@@ -254,7 +254,7 @@ function pageHTML(rows, game, working, extras) {
   <nav aria-label="分组">${nav}</nav>
   ${gallery}${workingNotes}
   <footer><p>游戏 ${esc(game.commit?.slice(0, 12) || game.sha256.slice(0, 12))} · Chrome / WebGL 2 · 实机画布 1440 × 810，网页图 704 × 396。<a href="shots.json">查看航迹与采样记录</a></p></footer>
-</body></html>`;
+</body></html>`.replace(/[ \t]+$/gm, '') + '\n';
 }
 
 (async()=>{
