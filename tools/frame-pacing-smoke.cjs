@@ -35,6 +35,7 @@ async function wildlifeUploads(page) {
 
 async function passage(page, interval, rate) {
   await page.goto(url);
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
   await page.locator('#launch').click();
   const pace=page.locator('#manual-pace');
   if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
