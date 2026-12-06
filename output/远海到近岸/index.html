@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'">
+<title>岛岸实航图册 · 孤帆</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f3ebd7;--brass:#e6c487;--muted:#b9c8c5;--line:#445756;--sea:#10252a}
+[hidden]{display:none!important}
+body{margin:0;background:var(--sea);color:var(--paper);font:16px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1456px;margin:auto;padding:clamp(18px,2.8vw,44px)}
+header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 24px;border-bottom:1px solid var(--line);padding-bottom:12px}
+h1{margin:0;font:500 clamp(27px,3.1vw,44px)/1.2 "Songti SC","Noto Serif CJK SC",serif;letter-spacing:.06em}
+a{color:var(--brass);text-underline-offset:.27em}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+form{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 12px}
+label,legend{font-size:.9rem}
+.route-picker{display:flex;gap:10px;align-items:center}
+select{max-width:100%;font:inherit;color:var(--paper);background:#1c363a;border:1px solid var(--line);border-radius:4px;padding:7px 10px}
+fieldset{display:flex;gap:4px;margin:0;padding:0;border:0}
+.distance{position:relative}
+.distance input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.distance span{display:grid;place-items:center;min-width:68px;min-height:44px;padding:5px 12px;border:1px solid var(--line);border-radius:3px;color:var(--muted)}
+.distance input:checked+span{border-color:var(--brass);color:var(--brass);background:#283a36}
+.distance input:focus-visible+span{outline:2px solid var(--brass);outline-offset:2px}
+.distance input:disabled+span{opacity:.4}
+figure{margin:0}
+#picture{display:grid;place-items:center;background:#0c1c20;min-height:100px}
+#picture img{display:block;width:100%;height:auto;max-height:78vh;object-fit:contain}
+figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:8px 18px;flex-wrap:wrap;padding:11px 0;color:var(--muted);font-size:.92rem}
+#measure{margin:0;font-variant-numeric:tabular-nums}
+#message{color:var(--muted);padding:12px}
+#keys{font-size:.8rem;color:var(--muted);margin:8px 0}
+kbd{font:inherit;color:var(--paper)}
+@media(max-width:620px){
+  main{padding:18px 12px} form{margin-top:14px;gap:10px}
+  .route-picker{width:100%} select{flex:1;min-width:0;min-height:44px}
+  fieldset{width:100%}.distance{flex:1}.distance span{min-width:0}
+  #picture{min-height:70px}#keys{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>岛岸实航图册</h1><a href="../../lone_sail_v2.html">从港口启航</a></header>
+  <form id="controls" hidden>
+    <label class="route-picker">航点 <select id="route"></select></label>
+    <fieldset aria-label="航行位置">
+      <label class="distance"><input type="radio" name="stage" value="0"><span>远海</span></label>
+      <label class="distance"><input type="radio" name="stage" value="1"><span>中程</span></label>
+      <label class="distance"><input type="radio" name="stage" value="2"><span>近岸</span></label>
+    </fieldset>
+  </form>
+  <figure>
+    <div id="picture"></div>
+    <figcaption><p id="measure" aria-live="polite"></p><a id="original" target="_blank" rel="noopener" hidden>打开完整原图 ↗</a></figcaption>
+  </figure>
+  <p id="message" role="status" hidden></p>
+  <nav aria-label="实航对照"><a href="./白脊大陆-九公里进岸.jpg">白脊九公里进岸</a> · <a href="../海岸与航行质感/白脊山脊-同航迹与剪影.jpg">白脊山脊前后对照</a> · <a href="./四大陆-驶近海岸.mp4">观看四大陆进岸实录</a></nav>
+  <p id="keys" hidden><kbd>←</kbd> <kbd>→</kbd> 切换航行位置</p>
+  <noscript>请启用 JavaScript 以选择航点与实航画面。</noscript>
+</main>
+<script src="routes.js"></script>
+<script>
+'use strict';
+const captions = ['远海','中程','近岸'];
+const stages = ['far','mid','near'];
+const routeSelect = document.querySelector('#route');
+const radios = [...document.querySelectorAll('input[name="stage"]')];
+const picture = document.querySelector('#picture');
+const original = document.querySelector('#original');
+const message = document.querySelector('#message');
+const measure = document.querySelector('#measure');
+const root = new URL('./', location.href);
+const text = value => typeof value === 'string' ? value.trim() : '';
+function metres(value) {
+  if (typeof value !== 'number' && !text(value)) return '';
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n).toLocaleString('zh-CN') + ' 米' : '';
+}
+function imageFile(value) {
+  const file = text(value);
+  if (!file || /^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(file)) return '';
+  try {
+    const url = new URL(file,root);
+    return url.href.startsWith(root.href) && /\.(?:jpe?g|png|webp|avif)$/i.test(url.pathname) ? url.href : '';
+  } catch { return ''; }
+}
+const routes = new Map(), groups = new Map();
+for (const item of Array.isArray(window.COAST_ROUTES) ? window.COAST_ROUTES : []) {
+  const id = text(item?.id), name = text(item?.name);
+  if (!id || !name || routes.has(id)) continue;
+  const frames = captions.map((_,i) => {
+    const frame = Array.isArray(item.frames) ? item.frames[i] : null;
+    return {file:imageFile(frame?.file), range:metres(frame?.range)};
+  });
+  if (!frames.some(frame=>frame.file)) continue;
+  routes.set(id,{id,name,travel:metres(item.travel),rangeLabel:text(item.rangeLabel)||'距岸',frames});
+  const group = text(item.group);
+  if (group && !groups.has(group)) {
+    const optgroup = document.createElement('optgroup');
+    optgroup.label = group; groups.set(group,optgroup); routeSelect.append(optgroup);
+  }
+  (groups.get(group)||routeSelect).append(new Option(name,id));
+}
+function status(note) {
+  message.textContent = note;
+  message.hidden = !note;
+}
+function render() {
+  const query = new URLSearchParams(location.hash.slice(1));
+  const route = routes.get(query.get('route')) || routes.values().next().value;
+  const wanted = stages.indexOf(query.get('view'));
+  const slot = route.frames[wanted]?.file ? wanted : route.frames.findIndex(frame=>frame.file);
+  const frame = route.frames[slot];
+  routeSelect.value = route.id;
+  radios.forEach((radio,i) => {
+    radio.disabled = !route.frames[i].file; radio.checked = i === slot;
+  });
+  const parts = [route.name,captions[slot]];
+  if (frame.range) parts.push(route.rangeLabel + ' ' + frame.range);
+  if (route.travel) parts.push('全程 ' + route.travel);
+  measure.textContent = parts.join(' · ');
+  status(''); original.hidden = true; original.removeAttribute('href');
+  const photo = new Image();
+  photo.alt = route.name + '，' + captions[slot] + '实航画面';
+  photo.onload = () => {
+    if (!photo.isConnected) return;
+    original.href = frame.file; original.hidden = false;
+  };
+  photo.onerror = () => {
+    if (!photo.isConnected) return;
+    picture.replaceChildren(); status('此处截图暂未载入。');
+  };
+  picture.replaceChildren(photo);
+  photo.src = frame.file;
+}
+function selectFrame(slot) {
+  const query = new URLSearchParams({route:routeSelect.value, view:stages[slot]});
+  location.hash = query.toString();
+}
+if (routes.size) {
+  document.querySelector('#controls').hidden = false;
+  document.querySelector('#keys').hidden = false;
+  render();
+  window.addEventListener('hashchange',render);
+  routeSelect.addEventListener('change',()=>selectFrame(radios.findIndex(radio=>radio.checked)));
+  radios.forEach((radio,i)=>radio.addEventListener('change',()=>selectFrame(i)));
+  document.addEventListener('keydown',event=>{
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.target.closest('select,input,textarea,[contenteditable]')) return;
+    const step = event.key==='ArrowRight' ? 1 : event.key==='ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const now = radios.findIndex(radio=>radio.checked);
+    for (let i=now+step; i>=0 && i<radios.length; i+=step) {
+      if (!radios[i].disabled) { selectFrame(i); break; }
+    }
+  });
+} else {
+  picture.hidden = true; status('尚未找到可查看的航点截图。');
+}
+</script>
+</body>
+</html>

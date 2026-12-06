@@ -10,7 +10,8 @@ async function probe() {
   const {Islands} = GAME;
   Islands.prepareChart();
   const sites = [Islands.landmarks.find(i=>i.kind==='lighthouse'),
-    Islands.allSites.find(i=>i.id==='-87,18'), Islands.worldLand.find(i=>i.landGroup==='north-reach')];
+    ...['-87,18','-89,19','-92,13'].map(id=>Islands.allSites.find(i=>i.id===id)),
+    Islands.worldLand.find(i=>i.landGroup==='north-reach')];
   // Evaluate the triangle that the GPU rasterizes at a sounding position,
   // including interpolation between its three displaced vertices.
   const vs = compile(gl.VERTEX_SHADER,PREC+GLSL_ISLAND_RELIEF+`
@@ -21,7 +22,7 @@ async function probe() {
       float stepM=uLattice.x/uLattice.y;
       vec4 corners=vec4(islandReliefHeight(corner),islandReliefHeight(corner+vec2(stepM,0.)),
         islandReliefHeight(corner+vec2(0.,stepM)),islandReliefHeight(corner+stepM));
-      bool diagonal=mod(dot(floor(cell),vec2(1.)),2.)>.5;
+      bool diagonal=mod(dot(floor(cell),vec2(1.)),2.)<.5;
       float d=diagonal?min(f.x,f.y):max(0.,f.x+f.y-1.);
       h=dot(corners,vec4(1.-f.x-f.y+d,f.x-d,f.y-d,d));gl_Position=vec4(0.);
     }`,'relief probe');
