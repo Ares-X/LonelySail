@@ -3158,6 +3158,9 @@ const VS_OCEAN = PREC + OCEAN_UNI + BOW_WAVE + `
 float curveDrop(vec2 rel){ return dot(rel,rel)*7.848e-8; }
 layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform vec2 uCenter;
+uniform vec4 uFoamLag[${NW}];
+uniform vec2 uGaleSea;
+out vec2 vPastCompression;
 out vec3 vWorld,vPassageFace; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
 uniform vec4 uGustWater; // periodic origin in metres, storm fraction, visible ripple response
 layout(std140) uniform WindPatches { highp uvec4 uPatchGrid[1024]; };
@@ -3175,6 +3178,7 @@ float windPuffAt(vec2 xz){
 }
 void main(){
   vec2 xz=aPos.xy+uCenter; float sp=aPos.z;
+  vPastCompression=vec2(0.);
   vec3 P=vec3(xz.x,0.,xz.y);
   vec2 packet=vec2(0.),gradSin=vec2(0.),gradCos=vec2(0.);
   for(int i=0;i<${NW};i++){
@@ -3183,6 +3187,12 @@ void main(){
     float lod=smoothstep(2.5*sp,5.*sp,w2.w);
     float th=w.z*dot(w.xy,xz)+w2.z;
     float s=sin(th),c=cos(th),A=w.w*lod;
+    // Trace two ages of breaking back to this moving water parcel. Each band
+    // travels at its own speed, so a crossing crest can leave foam in its trough.
+    if(uGaleSea.x>.001){
+      vec4 lag=uFoamLag[i];
+      vPastCompression+=w2.x*w.z*A*(s*lag.xz+c*lag.yw);
+    }
     float harmonicLod=smoothstep(5.*sp,10.*sp,w2.w), bound=w2.y*harmonicLod;
     if(inWindSet(i)){
       vec2 sc=A*harmonicLod*vec2(s,c);
@@ -3581,6 +3591,7 @@ vec2 eelWave(float z,float time,float vigor){
 }
 `;
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
+in vec2 vPastCompression;
 in vec3 vWorld,vPassageFace; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
@@ -4216,6 +4227,15 @@ void main(){
     float wet=spill*face*(.15+.85*wavelet.a)*(.17+.83*fringe)*(.20+.80*cells);
     float strands=threads.b*(.23+.77*threads.a)*(.44+.56*seedFoam.a);
     float spent=smoothstep(.11,.33,broken)*(.42*strands+.22*cells+.12*seedFoam.a);
+    // SeedOcean's persistent breaker foam motivated this short analytic history.
+    // Repeated breaking replenishes the film. As it drains, only the rims of
+    // the larger bubbles remain; the old trail admits more of the water colour.
+    vec2 pastBreak=smoothstep(vec2(.12),vec2(.34),vPastCompression);
+    float rafts=smoothstep(.34,.70,.44*wavelet.a+.36*threads.a+.20*ft);
+    float bubbleFilm=rafts*(.21+.79*seedFoam.a);
+    float oldRims=rafts*(.24*threads.b+.76*seedFoam.b);
+    float residual=pastBreak.x*(.07+.54*bubbleFilm)+pastBreak.y*(.03+.39*oldRims);
+    spent=max(spent,min(.61,residual)*(1.-.50*fresh));
     // Older caps feed ribbons of bubbles downwind. These longer structures
     // can remain visible after individual bubbles have merged into one pixel.
     if(uStreak>.001){
@@ -33687,6 +33707,14 @@ function finishStartupPrograms() {
   for (const link of startupPrograms) link.finish();
   startupPrograms=null;
   bindWindPatches(PR.ocean);
+  // Water parcels use the same dispersion as boat physics at both foam ages.
+  const foamLag=new Float32Array(NW*4);
+  for(let i=0;i<NW;i++){
+    const w=Waves.om[i];
+    foamLag.set([Math.cos(.85*w),Math.sin(.85*w),Math.cos(2.4*w),Math.sin(2.4*w)],i*4);
+  }
+  gl.useProgram(PR.ocean.p);
+  gl.uniform4fv(PR.ocean.u.uFoamLag,foamLag);
   Schools.bindPoses(PR.ocean);
   bindSleeperRelief(PR.sleeper);
   bindMantleSculpt(PR.sleeper);
