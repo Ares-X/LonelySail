@@ -128,8 +128,10 @@ async function passage(page, interval, rate) {
     await page.reload(); await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'原速 1×','normal launch remembers the helm setting');
     await pace.click(); assert.equal(await elapsed(),600);
+    const areaBefore=await page.evaluate(()=>Boat.area);
     await page.keyboard.down('s'); await elapsed(); await page.keyboard.up('s');
-    assert.ok(Math.abs(await page.evaluate(()=>Boat.area)-.94)<1e-6,'halyard uses helm time');
+    const areaAfter=await page.evaluate(()=>Boat.area);
+    assert.ok(Math.abs(areaBefore-areaAfter-.3*.2)<1e-6,'3× cruise hauls the halyard at its real-time rate');
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
     assert.equal(await elapsed(),200,'all timed trials use real time');

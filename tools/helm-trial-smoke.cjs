@@ -19,6 +19,7 @@ async function run() {
     await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
+    await page.keyboard.down('w');
     const result = await page.evaluate(() => {
       const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
       const {length, squareRig} = Boat.ship;
@@ -68,6 +69,7 @@ async function run() {
       return {phase:SailTrial.phase, splits:SailTrial.splits, seconds:SailTrial.elapsed,
         inputs, grounded, gl:gl.getError(), error:document.querySelector('#err').textContent.trim()};
     });
+    await page.keyboard.up('w');
     assert.equal(result.phase, 'finished', JSON.stringify(result));
     assert.equal(result.splits.length, 3);
     assert.ok(result.splits.every(t => t>0));
