@@ -159,6 +159,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .manual-chapter>summary .icon{width:20px;height:20px;color:#6f7469}.manual-chapter>summary:after{content:"＋";margin-left:auto;color:#52676a;font:19px var(--sans)}.manual-chapter[open]>summary:after{content:"−"}
 #help .manual-chapter[open]{padding-bottom:9px}#help .manual-chapter .hud-button{background:#284b54;color:#fff3dc}
 #help input{vertical-align:middle;width:130px;max-width:40vw;accent-color:#356471}
+#help input[type=checkbox]{width:auto}
 #help .manual-chapter label{display:flex;align-items:center;gap:10px;padding:4px 0}
 .manual-music{display:flex;align-items:center;gap:6px}#music-toggle{margin-left:auto;min-height:32px}
 #help .manual-chapter details>summary{cursor:pointer;color:#495e62}
@@ -1286,7 +1287,7 @@ SOFTWARE. -->
   <button type="button" class="hud-button" id="sea-surge">试一次海啸长浪</button>
   <details><summary>天气与时段快捷键</summary><p>1 晴朗 · Y 阴天 · 3 暴雨 · 2 无风 · 4 浓雾 · 0 恢复自然天气<br>5 黄昏 · 6 深夜 · 7 清晨 · 8 鲸鱼 · 9 海鸟</p></details>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><label>画质 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1"></label>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><label><input id="auto-quality" type="checkbox" checked>自动调整分辨率</label><label>手动分辨率 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></label>
 </details>
 </div></dialog>
 <!-- Original manuscript plates, embedded with the game for offline sailing. -->
@@ -19413,9 +19414,43 @@ let pineShadowSun=[0,0,0];
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
 const RT = { w: 0, h: 0, quality: 1 };
+const RenderResolution = {
+  width: canvas.clientWidth, height: canvas.clientHeight,
+  automatic: true, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
+  density() {
+    const dpr = window.devicePixelRatio || 1;
+    if (!this.automatic) return Math.min(dpr, 1.25) * RT.quality;
+    // Scale the WebGL buffer, leaving the instrument panel and chart at display resolution.
+    const budget = Math.sqrt(1920 * 1080 / Math.max(1, this.width * this.height));
+    return Math.min(dpr, 2, budget) * this.level / 6;
+  },
+  observe(elapsed) {
+    if (!this.automatic) return;
+    if (elapsed <= 0 || elapsed > .5) {
+      this.seconds = this.frames = this.fastSeconds = 0;
+      return;
+    }
+    this.seconds += elapsed;
+    this.frames++;
+    if (this.seconds < 2) return;
+    const average = this.seconds / this.frames;
+    this.fastSeconds = average < .019 ? this.fastSeconds + this.seconds : 0;
+    if (average > .028) this.level = Math.max(4, this.level - 1);
+    else if (this.fastSeconds >= 8) {
+      this.level = Math.min(6, this.level + 1);
+      this.fastSeconds = 0;
+    }
+    this.seconds = this.frames = 0;
+  }
+};
+new ResizeObserver(([entry]) => {
+  RenderResolution.width = entry.contentRect.width;
+  RenderResolution.height = entry.contentRect.height;
+}).observe(canvas);
+
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.25) * RT.quality;
-  const w = Math.max(16, Math.floor(canvas.clientWidth * dpr)), h = Math.max(16, Math.floor(canvas.clientHeight * dpr));
+  const dpr = RenderResolution.density();
+  const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
   if (w === RT.w && h === RT.h) return;
   RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
   const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
@@ -20236,7 +20271,7 @@ const TempleView = {
     // silt shelves beneath. The bounded lateral arc stays between its walls.
     cam.pos = [x+Math.sin(this.yaw)*r*.21, -9.7+.029*r+.055*Math.sin(S.t*.53),
       z-4+Math.cos(this.yaw)*r*.69];
-    const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);
+    const aspect=RenderResolution.width/Math.max(1,RenderResolution.height);
     const narrow=1-smooth(.58,1.35,aspect);
     cam.tgt = [x-2.15+7.4*narrow, -8.65, z-13]; cam.up = [0,1,0];
     cam.fov=2*Math.atan(Math.max(Math.tan(27.5*Math.PI/180),.40/aspect));
@@ -21627,13 +21662,24 @@ const UI = {
     try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
     byId('music-toggle').onclick=()=>this.toggleMusic();
     this.applyVol();
-    const quality = byId('qual');
+    const quality = byId('qual'), autoQuality = byId('auto-quality');
     try {
       const saved = Number(localStorage.getItem('lone-sail.quality'));
       if (saved >= +quality.min && saved <= +quality.max) {
         quality.value = String(saved); RT.quality = +quality.value;
+        RenderResolution.automatic = false;
       }
     } catch {}
+    autoQuality.checked = quality.disabled = RenderResolution.automatic;
+    autoQuality.addEventListener('change', () => {
+      RenderResolution.automatic = quality.disabled = autoQuality.checked;
+      RenderResolution.level = 6;
+      RenderResolution.observe(0);
+      try {
+        if (autoQuality.checked) localStorage.removeItem('lone-sail.quality');
+        else localStorage.setItem('lone-sail.quality', quality.value);
+      } catch {}
+    });
     quality.addEventListener('input', () => {
       RT.quality = +quality.value;
       try { localStorage.setItem('lone-sail.quality', quality.value); } catch {}
@@ -30193,6 +30239,7 @@ function frame(now) {
     if (!document.hidden) {
       // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
       if (elapsed>0 && elapsed<5) advanceFrame(Math.min(elapsed,.5));
+      RenderResolution.observe(elapsed);
       render();
     }
   } catch (e) { document.getElementById('err').textContent = e.stack || e; running = false; console.error(e); }
