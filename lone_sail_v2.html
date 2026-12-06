@@ -26045,7 +26045,7 @@ const FishMarket = {
   },
   recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
-    const slip={species,value,kg,note,kept};
+    const slip={species,value,kg,note,kept,archiveId:Ledger.state?.archiveId};
     try { localStorage.setItem(key,JSON.stringify(slip)); }
     catch {
       // With no localStorage slip, retire the optimistic note at commit before
@@ -26069,7 +26069,7 @@ const FishMarket = {
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
-    const settled=await Ledger.write(({fishMarket},store)=>{
+    const settled=await Ledger.write(({fishMarket,archiveId},store)=>{
       const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
       const done=[];
       for (const key of keys) {
@@ -26078,6 +26078,8 @@ const FishMarket = {
         if (!receipts.includes(key)) {
           let slip;
           try { slip=JSON.parse(raw); } catch {}
+          // A tab can finish landing a fish while another tab restores a backup.
+          if (slip && slip.archiveId!==archiveId) {done.push(key); continue;}
           const id=slip?.species, note=slip?.note;
           const valid=typeof id==='string' && id.length>0 && !Object.hasOwn(Object.prototype,id) &&
             Number.isSafeInteger(slip.value) && slip.value>0 &&
@@ -30705,16 +30707,26 @@ const Ledger = {
     if (this.loaded) this.reload().catch(err=>UI.toast('账本没读出来 · '+err.message));
   },
   publish(state) {
-    if (this.loaded && state.revision<=this.state.revision) return;
+    if (this.loaded && state.archiveId===this.state.archiveId && state.revision<=this.state.revision) return;
     this.loaded=true; this.state=state;
     dispatchEvent(new Event('ledgerchange'));
+  },
+  checkArchive(state) {
+    if (this.restarting) throw Error('存档已恢复，正在刷新。');
+    if (this.loaded && state.archiveId!==this.state.archiveId) {
+      this.restarting=true; location.reload();
+      throw Error('另一标签页已恢复存档，正在刷新。');
+    }
   },
   reload() {
     return new Promise((resolve,reject)=>{
       const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
       // A record readAccount rejects ends the promise here; an exception in this
       // callback would settle nothing and leave every "await Ledger.ready" hanging.
-      req.onsuccess=()=>{ try { this.publish(this.readAccount(req.result)); resolve(); } catch (err) { reject(err); } };
+      req.onsuccess=()=>{ try {
+        const saved=this.readAccount(req.result);
+        this.checkArchive(saved); this.publish(saved); resolve();
+      } catch (err) { reject(err); } };
       req.onerror=()=>reject(req.error);
     });
   },
@@ -30730,8 +30742,10 @@ const Ledger = {
       req.onsuccess=()=>{
         try {
           draft=this.readAccount(req.result);
+          this.checkArchive(draft);
           result=edit(draft,store);
           if (!Number.isSafeInteger(draft.coins) || draft.coins<0) throw Error('银币余额无效');
+          if (draft.revision>=Number.MAX_SAFE_INTEGER) throw Error('账本修订号已满，请导出并恢复备份。');
           Naturalist.storeImages(draft.journal,store);
           draft.revision++;
           store.put(draft,'captain');
@@ -30748,92 +30762,134 @@ const Ledger = {
   }
 };
 
-// Coastal flotsam stays in chart coordinates as the simulation rebases its origin.
-// The tally advances only when the item changes hands at a quay.
 const SaveArchive = {
-  format: 'lone-sail-save',
-  version: 1,
-  snapshot() {
-    const storage = {};
-    try {
-      for (const key of Object.keys(localStorage)) {
-        if (!key.startsWith('lone-sail.') || key.startsWith(FishMarket.receiptPrefix)) continue;
-        const val = localStorage.getItem(key);
-        if (val !== null) storage[key] = val;
-      }
-    } catch {}
-    return {
-      format: this.format,
-      version: this.version,
-      exportedAt: new Date().toISOString(),
-      account: structuredClone(Ledger.state),
-      storage
-    };
+  format:'lone-sail-save', version:2,
+  isSetting(key) {return key.startsWith('lone-sail.') && !key.startsWith(FishMarket.receiptPrefix);},
+  settings() {
+    const settings={};
+    for (const key of Object.keys(localStorage)) {
+      if (!this.isSetting(key)) continue;
+      const value=localStorage.getItem(key);
+      if (value!==null) settings[key]=value;
+    }
+    return settings;
+  },
+  // Receipts still on disk after settlement must not credit an imported voyage a second time.
+  settledSlips(market) {
+    const keys=Object.keys(localStorage).filter(key=>key.startsWith(FishMarket.receiptPrefix));
+    if (keys.some(key=>!market.receipts?.includes(key))) throw Error('有鱼获正在入账，请稍后重试。');
+    return keys;
+  },
+  async snapshot() {
+    await Ledger.ready;
+    await FishMarket.restore();
+    return new Promise((resolve,reject)=>{
+      const tx=Ledger.db.transaction('accounts'), store=tx.objectStore('accounts');
+      const req=store.get('captain');
+      req.onerror=()=>reject(req.error);
+      req.onsuccess=async()=>{
+        try {
+          const account=Ledger.readAccount(req.result);
+          Ledger.checkArchive(account);
+          this.settledSlips(account.fishMarket);
+          delete account.fishMarket.receipts;
+          delete account.archiveId;
+          const storage=this.settings();
+          await Naturalist.attachArchiveImages(account.journal,store);
+          resolve({format:this.format,version:this.version,exportedAt:new Date().toISOString(),account,storage});
+        } catch (err) {reject(err);}
+      };
+    });
   },
   parse(text) {
     let data;
-    try { data = JSON.parse(text); } catch { throw Error('存档文件不是有效的 JSON。'); }
-    if (!data || typeof data !== 'object' || Array.isArray(data) || data.format !== this.format || data.version !== this.version)
+    try { data=JSON.parse(text); } catch { throw Error('存档文件不是有效的 JSON。'); }
+    if (data?.format!==this.format || ![1,this.version].includes(data.version))
       throw Error('不是可识别的孤帆存档备份。');
-    const account = Ledger.readAccount(structuredClone(data.account));
-    const storage = {};
-    if (data.storage !== undefined) {
-      if (!data.storage || typeof data.storage !== 'object' || Array.isArray(data.storage))
+    if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error('存档缺少有效的港务账本。');
+    const albumComplete=Naturalist.validateArchiveAlbum(data.account.journal,data.version);
+    const account=Ledger.readAccount(data.account);
+    if (data.version!==1 || data.storage!==undefined) {
+      if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
         throw Error('存档里的本机设置格式无效。');
-      for (const [key, val] of Object.entries(data.storage)) {
-        if (key.startsWith('lone-sail.') && !key.startsWith(FishMarket.receiptPrefix) && typeof val === 'string')
-          storage[key] = val;
+      for (const [key,value] of Object.entries(data.storage)) {
+        if (!this.isSetting(key) || typeof value!=='string') throw Error('存档里的本机设置格式无效。');
       }
     }
-    return { format: this.format, version: this.version, account, storage };
+    return {format:this.format,version:data.version,account,storage:data.storage,albumComplete};
   },
   async exportFile() {
-    const status = byId('save-status');
+    const status=byId('save-status');
     try {
-      await Ledger.ready.catch(() => {});
-      const data = this.snapshot();
-      const stamp = data.exportedAt.slice(0, 10).replace(/-/g, '');
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = href; a.download = 'lone-sail-save-' + stamp + '.json';
+      const data=await this.snapshot(), stamp=data.exportedAt.slice(0,10).replace(/-/g,'');
+      const href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+      const a=document.createElement('a');
+      a.href=href; a.download='lone-sail-save-'+stamp+'.json';
       document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-      status.textContent = '已导出存档备份（' + data.account.coins + ' 银币）。';
+      setTimeout(()=>URL.revokeObjectURL(href),1000);
+      status.textContent='已导出存档备份（'+data.account.coins+' 银币）。';
     } catch (err) {
-      status.textContent = '导出失败 · ' + (err?.message || err);
+      status.textContent='导出失败 · '+(err?.message || err);
     }
   },
-  async apply(data, reload = true) {
-    const parsed = typeof data === 'string' ? this.parse(data) : this.parse(JSON.stringify(data));
-    await Ledger.change(draft => {
-      const next = Ledger.readAccount(structuredClone(parsed.account));
-      const rev = draft.revision;
-      for (const key of Object.keys(draft)) delete draft[key];
-      Object.assign(draft, next, { revision: rev });
-    });
+  replaceSettings(next,undo) {
+    const current=this.settings();
+    const change=(key,before,after)=>{
+      if (before===after) return;
+      if (after===null) localStorage.removeItem(key); else localStorage.setItem(key,after);
+      undo.push({key,before,after});
+    };
+    // Free space held by omitted values before writing their replacements.
+    for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
+    for (const [key,value] of Object.entries(next)) change(key,current[key] ?? null,value);
+  },
+  async apply(data,reload=true) {
+    const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
+    if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
+    await Ledger.ready;
+    await FishMarket.restore();
     try {
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith('lone-sail.')) localStorage.removeItem(key);
+      await Ledger.change((draft,store)=>{
+        const next=parsed.account;
+        next.fishMarket.receipts=this.settledSlips(draft.fishMarket);
+        next.archiveId=crypto.getRandomValues(new Uint32Array(4)).join('-');
+        for (const voyage of [next.freight.cargo,next.offshoreMail.active,next.fogVoyage?.active,next.mailRelay?.active]) {
+          if (voyage?.owner) voyage.owner=next.archiveId;
+        }
+        Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
+        for (const key of Object.keys(draft)) delete draft[key];
+        Object.assign(draft,next,{revision:0});
+        if (parsed.storage) this.replaceSettings(parsed.storage,undo);
+      },()=>{if (reload) Ledger.restarting=true;});
+    } catch (err) {
+      // IndexedDB aborts the ledger and photos together. Undo just this import's
+      // completed setting writes, leaving subsequent writes in another tab alone.
+      for (const {key,before,after} of undo.reverse()) {
+        if (localStorage.getItem(key)!==after) continue;
+        if (before===null) localStorage.removeItem(key); else localStorage.setItem(key,before);
       }
-      for (const [key, val] of Object.entries(parsed.storage)) localStorage.setItem(key, val);
-    } catch {}
+      throw err;
+    }
     if (reload) location.reload();
     return parsed;
   },
   async importFile(file) {
-    const status = byId('save-status');
+    const status=byId('save-status');
     try {
-      const parsed = this.parse(await file.text());
-      if (!await confirmAction('导入存档', '将用这份备份覆盖当前银币、港务、图鉴与船只设置，确认导入？', '导入并刷新')) return;
-      status.textContent = '正在恢复存档…';
-      await this.apply(parsed, true);
+      const text=await file.text(), parsed=this.parse(text);
+      const album=parsed.albumComplete?'相册也会替换。':'这份旧备份缺少照片，保留本机相册。';
+      const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';
+      if (!await confirmAction('导入存档','将恢复银币、港务与图鉴。'+album+settings+'其他航程标签页也会刷新。','导入并刷新')) return;
+      status.textContent='正在恢复存档…';
+      await this.apply(text);
     } catch (err) {
-      status.textContent = '导入失败 · ' + (err?.message || err);
+      status.textContent='导入失败 · '+(err?.message || err);
     }
   }
 };
 
+// Coastal flotsam stays in chart coordinates as the simulation rebases its origin.
+// The tally advances only when the item changes hands at a quay.
 const MailboatWater = (() => {
   const sites={};
   for (const [id,dx,dz,name] of [
