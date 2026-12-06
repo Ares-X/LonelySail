@@ -8,7 +8,8 @@ async function main(){
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
-    const context=await browser.newContext({viewport:{width:1060,height:740}});
+    const touch=!!process.env.RELAY_TOUCH;
+    const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1060,height:740},hasTouch:touch});
     const p=await context.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     const url=pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test';
@@ -18,10 +19,10 @@ async function main(){
       await p.locator('[data-office="mail"]').click();
     };
     const btn=key=>p.locator('[data-relay="'+key+'"]:visible');
-    const photo=async name=>{if(process.env.RELAY_PHOTOS){await p.evaluate(()=>GAME.render());await p.screenshot({path:path.join(process.env.RELAY_PHOTOS,name+'.jpg')});}};
+    const photo=async name=>{if(process.env.RELAY_PHOTOS){await p.evaluate(()=>GAME.render());await p.screenshot({path:path.join(process.env.RELAY_PHOTOS,(touch?'手机':'')+name+'.jpg')});}};
     await load();await office();
     assert.equal(await btn('start-sound').count(),0,'旧存档还没有修好的邮路');
-    await p.evaluate(()=>Ledger.change(d=>{d.offshoreMail={active:null,last:null,log:{mirror:{outcome:'ride'},squall:{outcome:'tow'}}};}));
+    await p.evaluate(()=>Ledger.change(d=>{d.offshoreMail={active:null,last:null,log:{mirror:{id:'first',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:42},squall:{id:'second',route:'squall',outcome:'tow',port:'cape',bearings:2,pay:95}}};}));
     const deep=await p.evaluate(()=>Object.keys(MailRelay.lines).map(line=>{
       const l=MailRelay.lines[line], {cycle}=MailRelay.pose(line,0);
       let shallow=-Infinity;
@@ -67,6 +68,12 @@ async function main(){
     });
     assert.ok(approach.ready&&!approach.grounded,JSON.stringify(approach));
     await photo('并舷交邮');
+    if (touch) {
+      const hand=await btn('exchange').boundingBox(),tip=await p.locator('#toast').boundingBox();
+      assert.ok(hand && hand.width>=44 && hand.height>=44 && hand.y+hand.height<=844);
+      if (tip && await p.locator('#toast').isVisible())
+        assert.ok(tip.y>=hand.y+hand.height || tip.y+tip.height<hand.y,'地标提示遮住换袋');
+    }
     await btn('exchange').click();await p.waitForFunction(()=>MailRelay.job.phase==='back');
     await p.evaluate(()=>{for(let n=0;n<7;n++)GAME.step(.1);GAME.render();});
     await photo('邮袋过舷');
@@ -86,13 +93,27 @@ async function main(){
       MailRelay.hud();return {port:PortOffice.atPort()?.id,grounded,nav:Chart.pilotage().mode,x:Weather.absX()-DEPARTURE.x,z:Weather.absZ()-DEPARTURE.z};
     });
     assert.equal(ret.port,'cape',JSON.stringify(ret));assert.ok(!ret.grounded);
-    await office();await btn('deliver').click();await p.waitForFunction(()=>!MailRelay.job);
-    const settled=await p.evaluate(()=>({coins:Ledger.state.coins,done:Ledger.state.mailRelay.done.sound,reply:Ledger.state.mailRelay.last.reply}));
+    await office();
+    await p.evaluate(()=>MailRelay.checkpoint());await p.waitForFunction(()=>!MailRelay.saving && courseTo(MailRelay.job).range<1);
+    // A second session comes alongside the recorded bag and assumes responsibility for it.
+    // The old captain's open counter cannot settle that same id even at the correct berth.
+    const peer=await context.newPage();peer.on('pageerror',e=>errors.push(e.message));await peer.goto(url);
+    await peer.evaluate(async()=>{await Ledger.ready;const j=MailRelay.job;Boat.x=Globe.dx(j.x-Waves.originX);Boat.z=j.z-Waves.originZ;});
+    await peer.locator('#port-open').click();await peer.locator('[data-office="mail"]').click();
+    await peer.locator('[data-relay=resume]:visible').click();await peer.waitForFunction(()=>!!MailRelay.live);
+    assert.ok(await p.evaluate(async()=>{try{await MailRelay.act('deliver');return false;}catch{return true;}}));
+    // A queued duplicate from the live tab must also lose the race to the visible handover.
+    await peer.locator('#port-office').evaluate(panel=>panel.addEventListener('click',()=>{
+      queueMicrotask(()=>{window.duplicatePost=MailRelay.act('deliver').then(()=>false,()=>true);});
+    },{once:true}));
+    await peer.locator('[data-relay=deliver]').click();await peer.waitForFunction(()=>!MailRelay.job);
+    assert.ok(await peer.evaluate(()=>window.duplicatePost));
+    const settled=await peer.evaluate(()=>({coins:Ledger.state.coins,done:Ledger.state.mailRelay.done.sound,reply:Ledger.state.mailRelay.last.reply}));
     assert.equal(settled.coins-money,38);assert.equal(settled.done,1);
-    await btn('start-sound').click();await p.waitForFunction(()=>!!MailRelay.live);
-    assert.equal(await p.evaluate(()=>MailRelay.letter(MailRelay.live)[1]),'禾婆婆');
-    await btn('cancel').click();await p.waitForFunction(()=>!MailRelay.job);
-    assert.equal(await p.evaluate(()=>Ledger.state.coins),settled.coins);
+    await peer.locator('[data-relay=start-sound]').click();await peer.waitForFunction(()=>!!MailRelay.live);
+    assert.equal(await peer.evaluate(()=>MailRelay.letter(MailRelay.live)[1]),'禾婆婆');
+    await peer.locator('[data-relay=cancel]').click();await peer.waitForFunction(()=>!MailRelay.job);
+    assert.equal(await peer.evaluate(()=>Ledger.state.coins),settled.coins);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({deep,approach,ret,settled}));
   }finally{await browser.close();}

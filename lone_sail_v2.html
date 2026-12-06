@@ -839,6 +839,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #relay-watch strong{color:#f0d2a2}#relay-watch p{margin:3px 0}#relay-watch button{font:inherit;min-height:38px;padding:4px 10px;border:1px solid #b8b09a;border-radius:4px;color:#203737;background:#e5d6b2}#relay-watch button:disabled{opacity:.64}
 #relay-watch[hidden],#relay-watch [hidden]{display:none}
 @media(pointer:coarse){#relay-watch button{min-height:44px}}
+@media(max-width:760px),(max-height:440px){#sail-orders:has(#relay-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #shore-watch{pointer-events:auto;box-sizing:border-box;width:min(255px,calc(100vw - 32px));padding:9px 12px;color:#f4ead3;background:#173132f2;border:1px solid #779692;border-left:3px solid #8fc4ae;border-radius:4px;text-shadow:none;font:13px/1.45 system-ui}
 #shore-watch strong{color:#a8deca}#shore-watch p{margin:3px 0}#shore-hooks:not([hidden]){display:flex;gap:6px;margin-top:6px}
 #shore-hooks button,.shore-office button{min-height:38px;padding:4px 10px;border:1px solid #879c8a;border-radius:4px;color:#f7f0df;background:#36534f;font:inherit;cursor:pointer}
@@ -25601,7 +25602,8 @@ const MailRelay = {
     const rel=Math.hypot(Boat.u*Math.sin(hd)+Boat.v*Math.cos(hd)-sn*boat.speed,
       Boat.u*Math.cos(hd)-Boat.v*Math.sin(hd)-cs*boat.speed);
     const matched=Boat.u>.65 && rel<=1.35;
-    return {boat,range:Math.hypot(dx,dz),bearing:courseTo(boat).bearing,alongside,same,matched,ready:alongside&&same&&matched};
+    const side=dx*Math.cos(hd)-dz*Math.sin(hd)<0?'左舷':'右舷';
+    return {boat,range:Math.hypot(dx,dz),side,alongside,same,matched,ready:alongside&&same&&matched};
   },
   canWork() {
     return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' &&
@@ -25760,7 +25762,7 @@ const MailRelay = {
     const knots=(f.boat.speed*1.94384).toFixed(1);
     const cue=f.ready?'两舷并齐，对面伸出了接袋的手。':!f.same?'顺着她的船头转，别迎面递袋。':
       !f.alongside?'将船并到她的一侧，别压住她的尾浪。':!f.matched?'调帆贴住她的速度，别从旁冲过去。':'靠近递袋。';
-    note.textContent='红角邮帆 · '+Math.round(f.range)+' 米，'+bearingText(bearingDeg(f.boat.heading*-1))+' 航行，'+knots+' 节。'+cue;
+    note.textContent='红角邮帆在'+f.side+' '+Math.round(f.range)+' 米，'+bearingText(bearingDeg(f.boat.heading*-1))+' 航行，'+knots+' 节。'+cue;
     hand.hidden=false;hand.disabled=!f.ready;mark.hidden=true;
   },
   draw(P,vp,eye) {
@@ -25776,7 +25778,11 @@ const MailRelay = {
       for (const [h1,h2,r1,r2] of [[0,.15,.15,.29],[.15,.48,.29,.25],[.48,.63,.25,.11],[.63,.71,.11,.15]])
         m.cyl([0,h1,0],[0,h2,0],r1,r2,9,cloth,0,true);
       m.cyl([0,.59,0],[0,.65,0],.14,.12,9,cord,0,true);
-      m.box(-.09,.34,.21,.09,.48,.27,[.64,.13,.06],2);
+      m.cord([[-.11,.64,0],[-.14,.78,0],[0,.86,0],[.14,.78,0],[.11,.64,0]],.026,.8);
+      for (const face of [-1,1]) {
+        m.box(-.12,.24,face*.265-.012,.12,.44,face*.265+.012,[.92,.78,.53],0);
+        m.box(-.045,.25,face*.281-.008,.045,.32,face*.281+.008,[.62,.07,.035],2);
+      }
       this.bag=m.build();
     }
     const x=Globe.dx(hull.x-Waves.originX),z=hull.z-Waves.originZ,cs=Math.cos(hull.heading),sn=Math.sin(hull.heading);
