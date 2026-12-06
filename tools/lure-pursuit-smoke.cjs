@@ -93,7 +93,11 @@ async function testCase(browser,options) {
   assert.equal(bite.id,options.id); assert.ok(bite.cue && bite.distance<.001);
   await capture(page,options.id+'-bite');
   if (heldTouch) {
-    const move=(x,y)=>heldTouch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+    const move=async (x,y)=>{
+      await heldTouch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y}]});
+      // Chrome can acknowledge the touch before delivering its pointermove to the canvas.
+      await page.waitForFunction(({x,y})=>drag?.x===x && drag?.y===y,{x,y},{timeout:2000});
+    };
     await move(600,320);
     assert.equal(await page.evaluate(()=>Fishing.phase),'fight');
     await move(630,285);
@@ -112,7 +116,7 @@ async function testCase(browser,options) {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
     const shallow=await testCase(browser,{scene:'flying-fish',id:'mahi',bait:'spoon'});
-    const deep=await testCase(browser,{scene:'01',id:'grouper',bait:'jig',fall:14});
+    const deep=await testCase(browser,{scene:'fishing-ledge',id:'grouper',bait:'jig',fall:14});
     assert.ok(deep.depth>.50 && deep.wakes===0,'深层铁板被截口时水面保持平静 '+JSON.stringify(deep));
     console.log(JSON.stringify({shallow,deep}));
   }finally{await browser.close();}
