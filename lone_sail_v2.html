@@ -21489,7 +21489,7 @@ const Naturalist = {
     return best && {omit:best.omit,title:best.title,patches:best.omit===Birds ? flock : [best]};
   },
   async capture() {
-    if (!this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
+    if (!window.GAME || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
     const subject=this.subject();
     if (!subject) { this.report('取景框里没拍着鲸或海鸟，转转视角或拉近试试。'); return; }
     this.saving=true; byId('nature-shutter').disabled=true;
@@ -27030,7 +27030,6 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
 }
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
 function drawDockedShip(ship, framebuffer, width, height) {
-  if (startupPrograms) finishStartupPrograms();
   const parts = vesselMeshes(ship);
   const state = {ship, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
     area: 1, spill: 0, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
@@ -27076,6 +27075,7 @@ function drawDockedShip(ship, framebuffer, width, height) {
 // Render one card at a time on first display. Never wait on an unfinished GPU frame.
 let dockRendering = false;
 function showDockModels() {
+  if (startupPrograms) return;
   const panel = byId('fleet');
   const cards = [...panel.querySelectorAll('canvas')].filter(card=>
     card.dataset.drawn!==Shipyard.fit(card.parentNode.dataset.ship).dye);
@@ -30359,17 +30359,18 @@ function finishStartupPrograms() {
   seaFilm=bakeSeaFilm(seaFilmProgram);
 }
 function startRenderer() {
-  if(gl.isContextLost()) return;
-  if(!QS.has('test') && startupPrograms && parallelCompile &&
+  if (runtimeHalted || gl.isContextLost()) return;
+  if (!QS.has('test') && parallelCompile &&
       startupPrograms.some(link=>!gl.getProgramParameter(link.p,parallelCompile.COMPLETION_STATUS_KHR))) {
     requestAnimationFrame(startRenderer); return;
   }
   try {
-    if (startupPrograms) finishStartupPrograms();
+    finishStartupPrograms();
     window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart };
+    if (byId('fleet').open) showDockModels();
     if (QS.has('test')) { running=false; resize(); } else requestAnimationFrame(frame);
   } catch (error) {
-    document.getElementById('err').textContent=error.message;
+    haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
     console.error(error);
   }
 }
