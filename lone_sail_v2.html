@@ -27087,6 +27087,7 @@ const Mailwatch = {
   async command(key,arg) {
     const trip=OffshoreMail.live;
     if (!trip || this.busy || (key==='sound' && this.echoTimer)) return;
+    const trigger=this.card.contains(document.activeElement)?document.activeElement:null;
     this.busy=true; this.update();
     try {
       const f=OffshoreMail.fix();
@@ -27126,7 +27127,13 @@ const Mailwatch = {
     } catch (error) {
       if (this.paper.open) byId('mail-pencil-status').textContent=error.message;
       else this.say(error.message);
-    } finally {this.busy=false;this.update();}
+    } finally {
+      this.busy=false;this.update();
+      if (trigger && !this.card.hidden && document.activeElement===document.body && !document.querySelector('dialog[open]')) {
+        const next=trigger.hidden || trigger.disabled?this.card.querySelector('[data-primary=true]:not([hidden]):enabled'):trigger;
+        next?.focus({preventScroll:true});
+      }
+    }
   },
   say(words) {this.feedback=words;this.feedbackStage=OffshoreMail.live?.stage;this.until=performance.now()+6000;},
   update() {
@@ -27175,12 +27182,14 @@ const Mailwatch = {
     } else if (stage==='tow') {
       const tight=f.strain>.77, line=t.line==='short'?'短索':'长索';
       title='拖带中 · '+line;
-      words=tight?'拖索猛地绷紧。收一点帆，缓缓转向，等艇艏越过浪脊。':
+      words=f.canLand?'两条船都进了'+f.homeName+'泊区，可以把缆递给岸上的人了。':
+        f.atPort?'你已进港，蓝篷艇还在泊区外。往里再带一点，或收短索等她跟上。':
+        tight?'拖索猛地绷紧。收一点帆，缓缓转向，等艇艏越过浪脊。':
         f.strain>.40?'拖索已吃力。留意艇艏起伏，转弯时给它一些余量。':'拖索还有垂度。长索缓冲涌浪，短索便于小范围转向。';
       labels.line=t.line==='short'?'放长拖索':'收成短索';
       if (f.canLand) buttons.push('land');
       buttons.push('line','release');
-      if (!f.canLand) {labels.map='看返港航路';buttons.push('map');}
+      if (!f.atPort && !f.canLand) {labels.map='看返港航路';buttons.push('map');}
     } else if (stage==='aboard') {
       title=crew+'已上船';
       words=f.canTow?crew+'护住包裹，回头望了眼蓝篷。可以先载人走，也可以把艇拖回去。':
@@ -27196,7 +27205,13 @@ const Mailwatch = {
     write('mail-heading',title);write('mail-cue',words);
     const reply=byId('mail-reply'); reply.hidden=stage!==this.feedbackStage || performance.now()>=this.until;
     if (!reply.hidden) write('mail-reply',this.feedback);
-    for (const b of this.card.querySelectorAll('[data-mail-action]')) {
+    const actions=byId('mail-actions');
+    // Keep the current manoeuvre first for both touch and tab navigation.
+    buttons.forEach((key,i)=>{
+      if (actions.children[i].dataset.mailAction!==key)
+        actions.insertBefore(actions.querySelector('[data-mail-action="'+key+'"]'),actions.children[i]);
+    });
+    for (const b of actions.children) {
       const k=b.dataset.mailAction; b.hidden=!buttons.includes(k);
       if (b.hidden) continue;
       if (labels[k] && b.textContent!==labels[k]) b.textContent=labels[k];
