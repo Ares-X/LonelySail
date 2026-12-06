@@ -1233,6 +1233,7 @@ SOFTWARE. -->
   <header class="panel-head"><div><p class="mail-paper-place"></p><h2 id="mail-paper-title">听音方位图</h2></div><button type="button" id="mail-paper-close">回甲板</button></header>
   <div class="mail-paper-body"><p id="mail-notes"></p><canvas id="mail-plot" width="900" height="452" tabindex="0" aria-label="听音方位图，北向上。点选水面画圈；键盘方向键移笔，回车画圈。"></canvas>
     <p id="mail-paper-hint"></p><footer><span id="mail-pencil-status" role="status"></span><button type="button" id="mail-erase" hidden>擦去铅笔圈</button></footer>
+    <p id="mail-paper-reply" role="status" hidden></p>
   </div>
 </dialog>
 <dialog id="fish-book" aria-labelledby="fish-book-title">
@@ -30350,7 +30351,7 @@ function common(P, eye=Cam.pos) {
 const BIO = [0.15, 0.75, 1.0];
 function modalPaused() {
   return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('fish-book').open || byId('galley').open || byId('decision').open ||
+    byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
@@ -33790,7 +33791,10 @@ const Mailwatch = {
     stroke(12,216,12+bar,216);stroke(12,213,12,218);stroke(12+bar,213,12+bar,218);
     c.font='10px sans-serif';c.fillText(metres+' m',12,211);
     const write=(node,s)=>{if (node.textContent!==s) node.textContent=s;};
-    write(this.paper.querySelector('.mail-paper-place'),t.route==='squall'?'风暴海峡 · 测候班':'云镜海 · 海上邮班');
+    write(this.paper.querySelector('.mail-paper-place'),(t.route==='squall'?'风暴海峡 · 测候班':'云镜海 · 海上邮班')+' · 航行已暂停');
+    const reply=byId('mail-paper-reply');
+    reply.hidden=this.feedbackStage!==t.stage || performance.now()>=this.until;
+    if (!reply.hidden) write(reply,this.feedback);
     write(byId('mail-notes'),sample.map((p,i)=>(i?'乙':'甲')+' · '+(p.station || '本船')+' '+bearingText(p.bearing)).join('　／　'));
     const clue=!b?'一条声线只给方向。横着驶开再听一次。':crossing?'两片声线在前方交叠，邮艇仍可能顺浪漂移。':'两条线没有在前方明显交会。试着横穿声线，再听一次。';
     write(byId('mail-paper-hint'),clue+'点图圈下想搜的水面。');
