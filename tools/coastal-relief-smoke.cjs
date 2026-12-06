@@ -11,15 +11,27 @@ async function probe() {
   Islands.prepareChart();
   const sites = [Islands.landmarks.find(i=>i.kind==='lighthouse'),
     Islands.allSites.find(i=>i.id==='-87,18'), Islands.worldLand.find(i=>i.landGroup==='north-reach')];
-  const vs = compile(gl.VERTEX_SHADER,PREC+GLSL_ISLAND_RELIEF+
-    'layout(location=0) in vec2 pos;out float h;void main(){h=islandReliefHeight(pos);gl_Position=vec4(0.);}','relief probe');
+  // Evaluate the triangle that the GPU rasterizes at a sounding position,
+  // including interpolation between its three displaced vertices.
+  const vs = compile(gl.VERTEX_SHADER,PREC+GLSL_ISLAND_RELIEF+`
+    layout(location=0) in vec2 pos; uniform vec2 uLattice; out float h;
+    void main(){
+      vec2 cell=(pos/uLattice.x+.5)*uLattice.y, f=fract(cell);
+      vec2 corner=(floor(cell)/uLattice.y-.5)*uLattice.x;
+      float stepM=uLattice.x/uLattice.y;
+      vec4 corners=vec4(islandReliefHeight(corner),islandReliefHeight(corner+vec2(stepM,0.)),
+        islandReliefHeight(corner+vec2(0.,stepM)),islandReliefHeight(corner+stepM));
+      bool diagonal=mod(dot(floor(cell),vec2(1.)),2.)>.5;
+      float d=diagonal?min(f.x,f.y):max(0.,f.x+f.y-1.);
+      h=dot(corners,vec4(1.-f.x-f.y+d,f.x-d,f.y-d,d));gl_Position=vec4(0.);
+    }`,'relief probe');
   const fs = compile(gl.FRAGMENT_SHADER,PREC+'out vec4 o;void main(){o=vec4(0.);}','probe output');
   const program=gl.createProgram();
   gl.attachShader(program,vs); gl.attachShader(program,fs);
   gl.transformFeedbackVaryings(program,['h'],gl.INTERLEAVED_ATTRIBS); gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const P={p:program,u:{}};
-  for(const name of ['uIslandReliefMap','uLastReliefMap','uReliefBlend','uReliefSurvey'])
+  for(const name of ['uIslandReliefMap','uLastReliefMap','uReliefBlend','uReliefSurvey','uLattice'])
     P.u[name]=gl.getUniformLocation(program,name);
   gl.useProgram(program);
   const results=[];
@@ -47,6 +59,7 @@ async function probe() {
     // Begin from the horizon survey even if the launch view previously visited this coast.
     releaseDistantSurveys(I.x+Globe.width*.43,I.z+32000,100);
     bindCoastalSurvey(P,I,2);
+    const survey=coastalSurvey(I);setU(P,'uLattice',[survey.span,survey.cells]);
     const coarse=sample();
     bindCoastalSurvey(P,I,0);
     while(pendingCoastalTiles.size)await new Promise(r=>setTimeout(r,10));
@@ -87,7 +100,7 @@ async function probe() {
     console.table(results);
     for(const r of results){
       assert(r.submerged>35 && r.n-r.submerged>900,r.id);
-      assert(r.maxDepthError<.7 && !r.crossings && r.maxBlendError<.002,r.id);
+      assert(r.maxDepthError<.025 && !r.crossings && r.maxBlendError<.002,r.id);
       assert(r.released && r.glError===0,r.id);
     }
   }finally{await browser.close();}
