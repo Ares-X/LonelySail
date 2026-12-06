@@ -7036,6 +7036,7 @@ const GLSL_ISL = `
 uniform vec4 uIsl;   // cx, cz, R, H
 uniform vec4 uIslA2, uIslP, uIslS; // shape amps, shape phases, seeds
 uniform float uIslType, uLimestone, uPineCoast;
+uniform vec3 uBedrock;
 float islShape(float th){ return 1.+uIslA2.x*sin(2.*th+uIslP.x)+uIslA2.y*sin(3.*th+uIslP.y)+uIslA2.z*sin(5.*th+uIslP.z)+uIslA2.w*sin(7.*th+uIslP.w); }
 float islHeight(vec2 lp){
   float R=uIsl.z, H=uIsl.w;
@@ -7070,10 +7071,27 @@ float islHeight(vec2 lp){
       f+=hk*stack*(.88+.12*rid)*smoothstep(0.,.12,e); }
   }
   float h=f*H-.3;
+  if(uBedrock.r>0. && h>1.7){
+    // Dipping spurs and cross-cut gullies. Their amplitude goes to zero
+    // above the tidal bench; the navigable contour is the existing survey.
+    vec2 q=p*17.+uIslS.xy;
+    float fold=q.x+.57*q.y+.98*sin(.62*q.y+uIslS.z)+.47*sin(.68*q.x+.43*q.y);
+    float spur=smoothstep(.08,.87,abs(sin(.84*fold+.5*sin(.73*q.y))));
+    float gully=1.-smoothstep(.045,.42,abs(sin(.79*q.y-.46*q.x+.54*sin(.92*q.x+uIslS.w))));
+    float uplift=min((h-1.7)*.51,H*(.094+.076*smoothstep(120.,1200.,R)));
+    h+=uplift*((spur-.46)*(1.47+.55*cos(.37*q.y-.23*q.x+uIslS.w))-.58*gully);
+  }
   if(uPineCoast>.5){
-    float shoulder=sin(.18*lp.x+.29*lp.y+.89*sin(.09*lp.x));
+    float joint=.18*lp.x+.29*lp.y+.89*sin(.09*lp.x);
+    float shoulder=sin(joint);
     float exposed=smoothstep(-.40,.46,sin(.071*lp.x-.096*lp.y+.55*sin(.15*lp.y)));
-    h+=smoothstep(.015,.11,e)*(.18+exposed)*(.45*shoulder+1.12*smoothstep(.46,.85,shoulder));
+    float strength=smoothstep(.015,.11,e)*(.18+exposed);
+    float survey=h+strength*(.45*shoulder+1.12*smoothstep(.46,.85,shoulder));
+    // Thin sheets of granite end at cross-joints instead of piling up in
+    // regular domes. The intertidal toes retain their surveyed elevation.
+    float sheet=.61*shoulder+.39*sin(.46*joint-.9+.88*sin(.12*lp.y));
+    float ledge=strength*(.21*sheet+.49*smoothstep(.38,.63,sheet));
+    h=mix(survey,max(.06,h+ledge),smoothstep(.06,.66,survey));
   }
   if(uLimestone>.5){
     // The surf has worn a shallow tidal cut through the two abutments.
@@ -7110,6 +7128,7 @@ void main(){
 }`;
 const FS_ISL = PREC + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast;
+uniform vec3 uBedrock;
 uniform float uReflectionPass; uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; in float vH; out vec4 o;
 vec3 basaltFace(vec2 uv){
   vec2 q=uv*vec2(.34,.09);
@@ -7252,6 +7271,40 @@ void main(){
   if(uLimestone>.5) beach*=.27;
   if(uIslType>.5 && uIslType<1.5) beach*=smoothstep(.34,.77,n3*.64+n1*.36);
   alb=mix(alb,sand,beach);
+  if(uBedrock.r>0.){
+    // Follow the strike on both the hillside and vertical faces. Large
+    // promontories expose whole rock formations, with smaller joints inside.
+    float scale=clamp(uIsl.z*.012,1.,32.);
+    vec2 strike=vec2(.891,.454);
+    float along=dot(vLP,strike), across=dot(vLP,vec2(-strike.y,strike.x));
+    vec2 face=vec2(along,vH+.215*across)/scale;
+    float folded=fbm3(vec2(along*.19,across*.28)/scale+3.8);
+    vec2 beds=vec2(.17*face.x,.73*face.y+.031*face.x+1.6*folded);
+    float ledge=fbm3(beds+vec2(.41*folded,.36*sin(face.x*.2)));
+    float reach=1.-smoothstep(.34,.9,length(fwidth(beds)));
+    float grain=mix(.5,n2,1.-smoothstep(.46,1.8,length(fwidth(vLP))*.6));
+    float chips=fbm3(face*vec2(.93,1.75)+vec2(.93*folded,.42));
+    float grade=length(N.xz);
+    float exposures=.53*grade+.69*folded+.13*ledge;
+    float bare=smoothstep(.56,.78,exposures);
+    vec3 stone=uBedrock*(.39+.63*chips+.43*grain+.36*ledge);
+    float dry=clamp(2.7*(uBedrock.r-uBedrock.g),0.,.77);
+    vec3 moss=mix(vec3(.115,.157,.055),vec3(.222,.165,.074),dry);
+    vec3 brush=mix(vec3(.030,.070,.037),vec3(.092,.101,.047),dry);
+    float stand=smoothstep(.28,.73,.32*n1+.68*folded-.20*grade);
+    vec3 soil=mix(moss,brush,stand)*(.67+.38*grain+.36*n3);
+    vec3 high=mix(soil,stone,bare);
+    float shingle=smoothstep(.095,.31,grade+.23*n3);
+    vec3 cobble=mix(sand,stone*(.65+.5*grain),shingle);
+    float upland=smoothstep(.63,2.52,vH+.73*(folded-.45));
+    alb=mix(cobble,high,upland); veg=(1.-bare)*upland;
+    // Tip the exposed bedding towards its local fracture. The analytic
+    // noise gradient stays continuous across triangle and pixel boundaries.
+    vec2 relief=rippleSlope(vec2(.49*face.x,.86*face.y)+.74*folded+vec2(17.,9.));
+    vec3 bump=.23*relief.x*vec3(strike.x,0.,strike.y)
+             +.33*relief.y*vec3(-.215*strike.y,1.,.215*strike.x);
+    N=normalize(N-(bump-N*dot(N,bump))*upland*bare*reach);
+  }
   if(uPineCoast>.5){
     // Narrow strike ridges of pale granite emerge between soil pockets.
     float strike=.18*vLP.x+.35*vLP.y+.14*vH+2.6*n3;
@@ -11549,10 +11602,24 @@ function islHeightJ(I, lx, lz) {
     }
   }
   let h = f * H - 0.3;
+  if(I.bedrock && h>1.7){
+    // Keep the shore survey and the visible rock spurs in islHeight in step.
+    const x=px*17+s[0], z=pz*17+s[1];
+    const fold=x+.57*z+.98*Math.sin(.62*z+s[2])+.47*Math.sin(.68*x+.43*z);
+    const spur=smooth(.08,.87,Math.abs(Math.sin(.84*fold+.5*Math.sin(.73*z))));
+    const gully=1-smooth(.045,.42,Math.abs(Math.sin(.79*z-.46*x+.54*Math.sin(.92*x+s[3]))));
+    const uplift=Math.min((h-1.7)*.51,H*(.094+.076*smooth(120,1200,R)));
+    h+=uplift*((spur-.46)*(1.47+.55*Math.cos(.37*z-.23*x+s[3]))-.58*gully);
+  }
   if(I.kind==='pines'){
-    const shoulder=Math.sin(.18*lx+.29*lz+.89*Math.sin(.09*lx));
+    const joint=.18*lx+.29*lz+.89*Math.sin(.09*lx);
+    const shoulder=Math.sin(joint);
     const exposed=smooth(-.40,.46,Math.sin(.071*lx-.096*lz+.55*Math.sin(.15*lz)));
-    h+=smooth(.015,.11,e)*(.18+exposed)*(.45*shoulder+1.12*smooth(.46,.85,shoulder));
+    const strength=smooth(.015,.11,e)*(.18+exposed);
+    const survey=h+strength*(.45*shoulder+1.12*smooth(.46,.85,shoulder));
+    const sheet=.61*shoulder+.39*Math.sin(.46*joint-.9+.88*Math.sin(.12*lz));
+    const ledge=strength*(.21*sheet+.49*smooth(.38,.63,sheet));
+    h=lerp(survey,Math.max(.06,h+ledge),smooth(.06,.66,survey));
   }
   if (I.kind === 'arch') {
     const ribs=Math.sin(.158*lx+.091*lz+1.38*Math.sin(.073*lz));
@@ -11637,11 +11704,18 @@ for(const [i,a] of SeaRegions.places.entries()){
 }
 const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
+const coastalBedrock={
+  shale:[.235,.245,.215], sandstone:[.37,.298,.204],
+  'west-fells':[.34,.235,.14], 'red-coast':[.342,.174,.095],
+  'north-reach':[.35,.354,.327], 'east-cape':[.217,.258,.233],
+  'basalt-chain':[.158,.166,.165], 'wind-chain':[.34,.302,.213],
+};
 function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrainSeeds) {
   const r = mulberry32(seed);
   return {
     id: 'charted-' + kind, kind, name, description, type, R, H,
     silt: kind === 'dagon' || kind === 'rlyeh',
+    bedrock: kind==='lighthouse'?coastalBedrock.sandstone:null,
     x: DEPARTURE.x + dx, z: DEPARTURE.z + dz,
     a: [0.18, 0.12, 0.075, 0.035], p: Array.from({ length: 4 }, () => r() * TAU),
     s: terrainSeeds || Array.from({ length: 4 }, () => r() * TAU),
@@ -11657,6 +11731,7 @@ function buildWorldLand() {
     rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
       const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
       I.landGroup=id; I.labelLand=index===0;
+      if(type<3 && coastalBedrock[id]) I.bedrock=coastalBedrock[id];
       if(amp) I.a=amp;
       I.iceCap=kind==='ice'; I.grove=kind==='grove';
       I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
@@ -11745,6 +11820,7 @@ const Islands = {
       const m = Math.max(0, ISL_CELL - 2.5 * R);
       I = {
         id: key, type, R, H, warm: w,
+        bedrock: type<3 ? (w>.5?coastalBedrock.sandstone:coastalBedrock.shale) : null,
         x: cxw + (r() - 0.5) * m, z: czw + (r() - 0.5) * m,
         a: [lerp(0.1, 0.22, r()), lerp(0.05, 0.14, r()), lerp(0.02, 0.07, r()), lerp(0.01, 0.04, r())],
         p: [r() * TAU, r() * TAU, r() * TAU, r() * TAU], s: [r() * TAU, r() * TAU, r() * TAU, r() * TAU],
@@ -11918,25 +11994,45 @@ function buildIslandMesh(seg, rings, survey) {
   const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length; return m;
 }
 
+function coastalCrown(B,r,x,y,z,w,h,bearing,mat){
+  const variation=r();
+  for(let plane=0;plane<3;plane++){
+    const a=bearing+plane*Math.PI/3, dx=Math.cos(a),dz=Math.sin(a);
+    const lean=(r()-.5)*h*.6, spread=w*(.83+.24*r());
+    const point=(u,v)=>[x+u*dx*spread+.12*v*w,y+v*h+u*lean,z+u*dz*spread];
+    const corners=[point(-1,-1),point(1,-1),point(1,1),point(-1,1)];
+    const uv=[[0,0,variation],[1,0,variation],[1,1,variation],[0,1,variation]];
+    const left=norm3([-dx,.35,-dz]),right=norm3([dx,.38,dz]),up=[0,1,0];
+    B.tri(corners[0],corners[1],corners[2],[uv[0],uv[1],uv[2]],mat,[left,right,up]);
+    B.tri(corners[0],corners[2],corners[3],[uv[0],uv[2],uv[3]],mat,[left,up,up]);
+  }
+}
+
+// Wind-pruned scrub grows in groups on the landward shoulders. The crowns
+// intersect the surveyed ground, so the lowest sprays disappear into the soil.
+function addIslandScrub(B,I){
+  const seed=Math.floor(I.p[2]*7919), r=mulberry32(seed), groups=Math.min(90,Math.ceil(I.R*.43));
+  for(let i=0;i<groups;i++){
+    const a=r()*TAU, radius=I.R*islShapeJ(I,a)*Math.sqrt(r())*.94;
+    const cx=radius*Math.cos(a), cz=radius*Math.sin(a);
+    const spread=2.4+Math.min(10,I.R*.023)*r(), width=(1.1+1.8*r())*(I.R<100?1:1.7);
+    for(let j=0;j<8;j++){
+      const x=cx+spread*(r()-.5)*2,z=cz+spread*(r()-.5),y=islHeightJ(I,x,z);
+      if(y<2.7 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<6))continue;
+      const grade=Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y);
+      if(grade>.76)continue;
+      const w=width*(.56+.66*r()),h=w*(.37+.26*r());
+      coastalCrown(B,r,x,y+.31*h,z,w,h,r()*TAU,coastMaterial.pineNeedles);
+    }
+  }
+}
+
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
   const B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
-  function crown(x,y,z,w,h,bearing){
-    const variation=r();
-    for(let plane=0;plane<3;plane++){
-      const a=bearing+plane*Math.PI/3, dx=Math.cos(a),dz=Math.sin(a);
-      const lean=(r()-.5)*h*.6, spread=w*(.83+.24*r());
-      const point=(u,v)=>[x+u*dx*spread+.12*v*w,y+v*h+u*lean,z+u*dz*spread];
-      const corners=[point(-1,-1),point(1,-1),point(1,1),point(-1,1)];
-      const uv=[[0,0,variation],[1,0,variation],[1,1,variation],[0,1,variation]];
-      const left=norm3([-dx,.35,-dz]),right=norm3([dx,.38,dz]),up=[0,1,0];
-      B.tri(corners[0],corners[1],corners[2],[uv[0],uv[1],uv[2]],coastMaterial.mangroveLeaves,[left,right,up]);
-      B.tri(corners[0],corners[2],corners[3],[uv[0],uv[2],uv[3]],coastMaterial.mangroveLeaves,[left,up,up]);
-    }
-  }
   function tree(x,z,ground,h,crownRadius,shoreline){
     const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),splay=h*(.13+.08*r());
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
@@ -11963,7 +12059,7 @@ function buildAtollGrove(I) {
       const arm=a+lobe*TAU/3+.24*r(), bx=top[0]+join*Math.cos(arm),bz=top[2]+join*Math.sin(arm);
       const by=top[1]+h*(.05+.14*r()),size=crownRadius*(.77+.19*r());
       if(shoreline) B.cyl(top,[bx,by,bz],h*.015,h*.007,4,bark,7);
-      crown(bx,by,bz,size,size*(.43+.16*r()),arm);
+      coastalCrown(B,r,bx,by,bz,size,size*(.43+.16*r()),arm,coastMaterial.mangroveLeaves);
     }
   }
   const spacing=12.8, bound=Math.ceil(I.R*1.56/spacing);
@@ -11981,7 +12077,7 @@ function buildAtollGrove(I) {
     }
     if(stand>.40 || edge<.17){
       const bx=x+spacing*(r()-.5),bz=z+spacing*(r()-.5),floor=islHeightJ(I,bx,bz);
-      const w=3.4+3.5*r(); crown(bx,floor+w*.39,bz,w,w*(.44+.14*r()),r()*TAU);
+      const w=3.4+3.5*r(); coastalCrown(B,r,bx,floor+w*.39,bz,w,w*(.44+.14*r()),r()*TAU,coastMaterial.mangroveLeaves);
     }
   }
   const fringe=Math.ceil(TAU*I.R/9.1);
@@ -12408,7 +12504,8 @@ function buildCoastalPines(I) {
   for(const [x,z,length] of [[-34,43,21],[2,57,27],[34,36,23],[40,18,13],[-10,21,22],[-51,8,18],[7,-13,16]]){
     for(let block=0;block<15;block++){
       const run=(r()-.5)*length, cx=x+run,cz=z+.41*run+5.2*(r()-.5);
-      if(islHeightJ(I,cx,cz)<.75) continue;
+      const foot=islHeightJ(I,cx,cz);
+      if(foot<.75) continue;
       const width=.65+2.75*r(), height=.21+.16*width, rim=[], brow=[];
       const light=.77+.36*r(), top=scale3([.31,.306,.26],light), side=scale3(top,.71);
       for(let k=0;k<12;k++){
@@ -12416,9 +12513,10 @@ function buildCoastalPines(I) {
         const dx=u-.38*v,dz=.38*u+v, px=cx+dx,pz=cz+dz;
         rim.push([px,islHeightJ(I,px,pz)-.38,pz]);
         const bx=cx+.80*dx,bz=cz+.80*dz;
-        brow.push([bx,islHeightJ(I,bx,bz)+height*(.26+.32*r()+.17*u/width),bz]);
+        // A broken slab has a dipping upper face; its uphill edge is buried.
+        brow.push([bx,foot+height*(.68+.17*r())+.11*u-.16*v,bz]);
       }
-      const cap=[cx,islHeightJ(I,cx,cz)+height,cz];
+      const cap=[cx,foot+.77*height,cz];
       for(let k=0;k<12;k++){
         const j=(k+1)%12;
         B.quad(rim[k],brow[k],brow[j],rim[j],side,8);
@@ -16262,6 +16360,9 @@ const mainlandCoast=buildIslandMesh(112,[30,26,3]);
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 glacierOutlet.surveyMeshes=[];
 for(const I of Islands.worldLand) if(I.grove) I.scenery=buildAtollGrove(I);
+// Longitude images share the underlying survey. Only small islands that a
+// sailor actually approaches need a scrub and shore-rock mesh.
+const islandScrubMeshes=new WeakMap();
 const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
 for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
 for (const I of Islands.landmarks) {
@@ -16270,6 +16371,7 @@ for (const I of Islands.landmarks) {
   if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
   if (I.kind === 'needles' || I.kind === 'lighthouse') {
     const basalt=I.kind === 'needles', b=new MeshBuilder();
+    if(!basalt) addIslandScrub(b,I);
     addShoreRocks(b,I,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
     I.scenery=b.build();
   }
@@ -21985,6 +22087,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
     setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
     setU(P,'uWorldCoast',I.glacier?3:I.iceCap?2:I.grove?1:0);
+    setU(P,'uBedrock',I.bedrock || [0,0,0]);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
     const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
@@ -22000,6 +22103,15 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, mirrored, omit) {
     }
     gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
     if (I.scenery && d<(I.grove?2300:8000)) scenery.push({mesh:I.scenery, p:[lx,0,lz]});
+    else if(!I.scenery && I.bedrock && I.R<=1250 && I.H>10 && d<I.R+3400){
+      let mesh=islandScrubMeshes.get(I.s);
+      if(!mesh){
+        const b=new MeshBuilder(); addIslandScrub(b,I);
+        addShoreRocks(b,I,I.bedrock,Math.round(I.s[0]*937),95);
+        mesh=b.build(); islandScrubMeshes.set(I.s,mesh);
+      }
+      scenery.push({mesh,p:[lx,0,lz]});
+    }
     if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
