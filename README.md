@@ -154,6 +154,8 @@
 
 从星潮海向白脊大陆航行，可以看到花岗岩脊之间的谷地。01 航线能近看鸬鹚灯岬的岩壁、码头和风剪树。普通岛屿的坡向、山谷和潮线决定裸岩、苔草和岸林的分布。山体、船底测深和岸上景物使用同一份地形高度。[三处岛岸的同航迹前后对照](./output/海岸与航行质感/三处岛岸-同航迹前后.jpg) · [无名岛近岸连续实航](./output/海岸与航行质感/无名山岛-近岸航行.mp4)
 
+[远海到近岸实航图册](./output/远海到近岸/index.html) 收录四块大陆、极地、沿岸地标和海图上全部二十座程序海岛。选择航点后，可以在同一次进岸航行的远、中、近三个位置间切换。白脊的山肩和鞍部随距离连续显现，浮翠林岛先见树冠，靠近后才看清枝根；低沙岛的高潮线、湿沙和玄武岩岛的浪蚀平台则在船边可见。
+
 岩面和地被使用 Poly Haven 的 CC0 摄影材质，色图与法线已嵌入游戏，保存单个 HTML 即可离线航行。[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) · [Cliff Side](https://polyhaven.com/a/cliff_side) · [Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02) · [素材许可](https://polyhaven.com/license)
 
 使用已安装的 Node.js、Playwright 和 Chrome。在包含游戏源码的提交上运行以下命令，结果写入 `output/实机对照-第一批/`。
