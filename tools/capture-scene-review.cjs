@@ -184,7 +184,14 @@ async function checkControls(context, base, record) {
   const waters = await free.evaluate(() => SeaRegions.places.map(sea => [sea.id, sea.name]));
   await free.keyboard.press('g');
   const listings = free.locator('#places .place:visible .place-name');
-  assert.deepEqual(await listings.allTextContents(), waters.map(([,name]) => name));
+  const soundings=await free.evaluate(()=>markedWaters.map(mark=>[mark.id,mark.name]));
+  assert.deepEqual(soundings.map(([id])=>id).sort(),['glass-lagoon','ink-sea']);
+  assert.deepEqual(await listings.allTextContents(), [...waters,...soundings].map(([,name]) => name));
+  for(const [id,name] of soundings){
+    await free.locator('#places').getByRole('button',{name:new RegExp(name)}).click();
+    assert.equal(await free.locator('#sea-depart').getAttribute('href'),'?scene='+id);
+    assert.ok(await free.evaluate(()=>Chart.pilotage().points.length>0));
+  }
   for (const [id,name] of waters) {
     await free.locator('#places').getByRole('button', {name:new RegExp(name)}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);

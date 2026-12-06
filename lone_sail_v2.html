@@ -984,6 +984,8 @@ SOFTWARE. -->
 <symbol id="i-dagon-tablet" viewBox="0 0 24 24"><path d="m7 18 1-13 7-2 2 15m-7-8 4-2m-4 5 3-1M2 20q3-2 6 0t6 0 8-1"/></symbol>
 <symbol id="i-devil-reef" viewBox="0 0 24 24"><path d="m2 11 4-1 4-5 5 4 5 1M2 15q3-2 6 0t6 0 8-1m-16 6 2-2 3 1m4 2 3-2 3 1"/></symbol>
 <symbol id="i-temple" viewBox="0 0 24 24"><path d="M2 6q3-1.5 6 0t6 0 8 0M3 12l6 1 3 5m7-7-4 2-3 8M4 16l3 1m10-1 4-2"/></symbol>
+<symbol id="i-glass-lagoon" viewBox="0 0 24 24"><path d="M2 8q3-2 6 0t6 0t8 0M4 12l4 7h8l4-7m-11 1 3 5 3-5"/></symbol>
+<symbol id="i-ink-sea" viewBox="0 0 24 24"><path d="M2 8q3-2 6 0t6 0t8 0M3 12q3-2 6 0t6 0t6 0M6 16l6 5 6-5"/></symbol>
 <symbol id="i-cloud-mirror" viewBox="0 0 24 24"><path d="M5 12a3 3 0 0 1 0-6 5 5 0 0 1 9-1 4 4 0 1 1 4 7ZM3 16h18M6 19h12M9 22h6"/></symbol>
 <symbol id="i-rose-swell" viewBox="0 0 24 24"><path d="M2 15c4 0 5-8 12-8 3 0 5 2 5 4-2-1-4-1-5 1-1 3 3 4 7 3M2 19q4-3 9 0t11 0M4 6l3-2m10 0 3 1"/></symbol>
 <symbol id="i-star-tide" viewBox="0 0 24 24"><path d="m12 2 1.5 4.5L18 8l-4.5 1.5L12 14l-1.5-4.5L6 8l4.5-1.5zM2 17q3-2 6 0t6 0 8 0M5 21q3-2 6 0t8 0"/></symbol>
@@ -22900,8 +22902,14 @@ const TempleView = {
 byId('temple-look').onclick = () => TempleView.toggle();
 
 // The sheet stays fixed while the geographic survey and live navigation marks move.
+// A marked water view is a navigable sounding, with an arrival radius like a
+// fishing station. Its chart destination and sailing entry share one position.
+const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
+  ...v.waterMark, kind:'sounding', id:v.id, voyageId:v.id, R:8
+}));
+function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
-  places: [...SeaRegions.places, ...Islands.landmarks, templeSite, ...HARBOURS],
+  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
@@ -22922,12 +22930,12 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.kind === 'sea' ? I.id : I.kind;
+      const symbol = I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
       this.symbols.set(symbol, new Path2D(byId('i-' + symbol).querySelector('path').getAttribute('d')));
-      button.hidden = I.kind !== 'sea';
+      button.hidden = !inWaterDirectory(I);
       button.onclick = () => this.select(I);
       byId('places').appendChild(button);
       this.rows.set(I.id, button);
@@ -23005,7 +23013,7 @@ const Chart = {
     this.waters = waters; this.focus = null; this.zoom = 0;
     byId('chart-waters').setAttribute('aria-pressed',String(waters));
     byId('chart-coasts').setAttribute('aria-pressed',String(!waters));
-    for (const I of this.places) this.rows.get(I.id).hidden = (I.kind === 'sea') !== waters;
+    for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters;
     this.setScale(waters);
   },
   select(I) {
@@ -23016,7 +23024,7 @@ const Chart = {
       this.passage=null; this.tacking=null; this.firstTack = null;
     }
     this.target = I;
-    if (I && (I.kind === 'sea') !== this.waters) this.catalog(I.kind === 'sea');
+    if (I && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
     this.focus = I; this.pan=null;
     byId('chart-destination').textContent=I ? I.name : '选择目的地';
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
@@ -23027,7 +23035,7 @@ const Chart = {
     detour.textContent=I===southernApproach && this.approachPort ? '改标'+this.approachPort.name : '标出南侧转舷处';
     byId('rlyeh-depart').hidden = I?.kind !== 'rlyeh';
     const launch = byId('sea-depart');
-    const courseId = I?.kind === 'sea' ? I.id : I && voyages.find(v => v.mythSite === I)?.id;
+    const courseId = I && (I.voyageId || (I.kind==='sea' ? I.id : voyages.find(v=>v.mythSite===I)?.id));
     launch.hidden = !courseId;
     if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
@@ -23308,7 +23316,7 @@ const Chart = {
       if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
       c.save();c.translate(x,y);
       const sea=I.kind==='sea',art=this.landmarkArt[I.kind];
-      if(!overview && !sea && I!==templeSite && I.kind!=='harbour')drawChartLand(c,I,rad);
+      if(!overview && !sea && I!==templeSite && I.kind!=='harbour' && I.kind!=='sounding')drawChartLand(c,I,rad);
       let rise=0;
       if(!overview && art && rad>=8 && this.paintings.naturalWidth){
         const size=this.paintings.naturalWidth/2,width=Math.min(art.maxWidth,rad*art.span);
@@ -23316,9 +23324,9 @@ const Chart = {
         rise=width*.83-oy;
         c.drawImage(this.paintings,art.col*size,art.row*size,size,size,ox-width/2,oy-width*.83,width,width);
       }
-      if(this.rows.has(I.id) && (!overview||sea) && x>l && x<r && y>t && y<b){
+      if(this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if(!sea && !art || sea && I===this.target){
-          const symbol=this.symbols.get(sea?I.id:I.kind);
+          const symbol=this.symbols.get(I.voyageId || (sea?I.id:I.kind));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#e8dec2';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
@@ -24529,7 +24537,7 @@ const UI = {
     const seaCourses=document.createElement('optgroup'); seaCourses.label='奇幻海域';
     const mythCourses=document.createElement('optgroup'); mythCourses.label='海上异闻';
     for (const v of voyages) {
-      if (v.region) seaCourses.append(new Option(v.title,v.id));
+      if (v.region || v.waterMark) seaCourses.append(new Option(v.title,v.id));
       else if(v.mythSite) mythCourses.append(new Option(v.title,v.id));
       else course.add(new Option(/^\d+$/.test(v.id) ? v.id+'　'+v.title : v.title,v.id));
     }
@@ -33573,7 +33581,7 @@ byId('quay-deliver').onclick=async function() {
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
-  voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
+  voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
 // Enter on the western shoulder of the swell, crossing the reef on a reach.
 const approachBearing = sleeperBank.yaw - 12 / 660;
 Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
