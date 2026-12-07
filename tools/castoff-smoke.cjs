@@ -12,6 +12,7 @@ async function castOff(page, ship='sloop') {
   if (new URL(page.url()).searchParams.has('scene')) await page.goto(url);
   await resetFixtureVoyage(page);
   await page.goto(url);
+  await page.waitForFunction(()=>!!window.GAME);
   if (await page.evaluate(()=>Boat.ship.id)!==ship) {
     await grantFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
@@ -84,6 +85,7 @@ async function main() {
     }
     for (const scene of ['01','07']) {
       await page.goto(url+'&practice&scene='+scene);
+      await page.waitForFunction(()=>!!window.GAME);
       const r=await coast(page,600,30);
       assert.ok(r.hasHold && !r.grounded && r.metres>900 && r.minKnots>1,scene+' '+JSON.stringify(r));
       await page.keyboard.press('a');

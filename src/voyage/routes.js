@@ -1,7 +1,7 @@
 /* ============================================================
    main: renderer, systems, input, HUD, loop
    ============================================================ */
-const QS = new URLSearchParams(location.search);
+const QS = bootQuery;
 // Coordinates are metres from a chart mark (or the departure point). Courses
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };

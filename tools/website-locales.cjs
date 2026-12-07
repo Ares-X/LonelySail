@@ -28,8 +28,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 自由航海游戏',
-        description: '驾一艘帆船穿过八片海域。看实机预告，选一处海湾、石拱或冰川启航，查阅航海指南与开发手记。',
-        alt: '帆船驶过极光下的冰川，船尾拉出一道发亮的尾流。'
+        description: '驾一艘帆船穿过八片海域。看实机预告，选一处海湾、石拱或冰川启航，查阅航海指南与开发手记。'
       },
       guide: {
         name: '航海指南',
@@ -84,8 +83,7 @@ const locales = [
       '': {
         name: 'LonelySail',
         title: 'LonelySail — An open-sea sailing game',
-        description: 'Sail eight connected seas in your browser. Watch the gameplay trailer, set out for a lagoon, a rock arch or a glacier, and find your way with the sailing guide.',
-        alt: 'A sailboat leaves a glowing wake as it passes a glacier beneath the northern lights.'
+        description: 'Sail eight connected seas in your browser. Watch the gameplay trailer, set out for a lagoon, a rock arch or a glacier, and find your way with the sailing guide.'
       },
       guide: {
         name: 'Guide',
@@ -140,8 +138,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 風にまかせて帆走するブラウザゲーム',
-        description: '帆船でめぐる、ひと続きの八つの海域。プレイ映像や航海ガイドを眺めたら、入り江や岩のアーチ、氷河へ出航しましょう。',
-        alt: 'オーロラに照らされた氷河のそばを帆船が進み、船尾に光る航跡が伸びている。'
+        description: '帆船でめぐる、ひと続きの八つの海域。プレイ映像や航海ガイドを眺めたら、入り江や岩のアーチ、氷河へ出航しましょう。'
       },
       guide: {
         name: '航海ガイド',

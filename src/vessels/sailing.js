@@ -462,7 +462,7 @@ const Boat = {
     this.heading=-bearing*radiansPerDegree; this.u=1; this.v=0; this.yawRate=0; this.rudder=0;
   },
   fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; },
-  update(dt, input, W, gust, helmDt=dt, harbourCircuit=false) {
+  update(dt, input, W, gust, helmDt=dt, harbourCircuit=false, observer=false) {
     const f = this.fwd(), sx = [Math.cos(this.heading), -Math.sin(this.heading)]; // sx = port (+x local)
     // wind (air velocity)
     const wa = Waves.windAng + gust.dir, ws = W.wind * gust.k;
@@ -591,7 +591,7 @@ const Boat = {
     if (harbourCircuit) {
       this.u=1.65; this.v=0; this.yawRate=-this.u/16;
     }
-    const moored=(!underway && !harbourCircuit) || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+    const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
     if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
@@ -615,7 +615,7 @@ const Boat = {
         vx -= hit.nx * impulse; vz -= hit.nz * impulse;
         this.yawRate -= hit.lever * impulse / yawInertia;
         if (this.ground <= 0 && closing > .4) {
-          if (closing>1 && fit.condition>0) Shipyard.strike(ship.id,closing);
+          if (closing>1 && fit.condition>0 && !observer) Shipyard.strike(ship.id,closing);
           if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
             Snd.directionPan(hit.nx, hit.nz));
           this.ground = 1.2;

@@ -27,7 +27,19 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
-  if (drawVoyageFrame(omit,timer) && !gl.isContextLost()) markScenePresented();
+  const presented=drawVoyageFrame(omit,timer) && !gl.isContextLost();
+  if (presented && !spectatorMode) markScenePresented();
+  return presented;
+}
+
+function initializeHarbourRenderer() {
+  harbourRenderer = VoyageScene.createHarbourRenderer(harbourRendererOptions());
+  const capabilities = harbourRenderer.capabilities;
+  const info = Object.freeze({
+    actual:'three-webgl2', revision:capabilities.threeRevision,
+    capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
+  });
+  Object.defineProperty(window,'LonelySailRenderer',{value:info, enumerable:true});
 }
 
 function startVoyageRenderer() {
@@ -39,13 +51,7 @@ function startVoyageRenderer() {
     if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error.stack || String(error));
   });
   startGameWebGL(() => {
-    harbourRenderer = VoyageScene.createHarbourRenderer(harbourRendererOptions());
-    const capabilities = harbourRenderer.capabilities;
-    const info = Object.freeze({
-      actual:'three-webgl2', revision:capabilities.threeRevision,
-      capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
-    });
-    Object.defineProperty(window,'LonelySailRenderer',{value:info, enumerable:true});
+    initializeHarbourRenderer();
     const game={warm,step,render,Cam,Boat,Weather,Sky,Waves,Fish,Fishing,Birds,Whales,Islands,Schools,S,WMap,Globe,SeaRegions,Chart};
     if (byId('fleet').open) showDockModels();
     if (QS.has('test')) {
