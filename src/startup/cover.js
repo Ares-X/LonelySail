@@ -1,4 +1,5 @@
 'use strict';
+window.LoneSailCover = (() => {
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
@@ -97,3 +98,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     showError('游戏资料未完整载入。请检查网络并刷新页面。');
   }
 },{once:true});
+
+function takeEarlyVoyageAudio() {
+  const audio=earlyVoyageAudio;
+  earlyVoyageAudio=null;
+  return audio;
+}
+return Object.freeze({
+  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
+  savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
+  takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
+  requestDeparture:()=>{queuedDeparture=true;},
+  releaseLaunchListener:()=>document.removeEventListener('click',queueEarlyDeparture)
+});
+})();

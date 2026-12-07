@@ -1,5 +1,6 @@
 // Online build only. The offline build embeds the runtime and its textures directly.
 (() => {
+  const {bootRoot, bootStatus, showError, isDepartureQueued}=window.LoneSailCover;
   const url = document.currentScript.dataset.game;
   const cover = document.querySelector('#cover-art img');
   const direct = bootRoot.hasAttribute('data-direct-voyage') || document.hidden;
@@ -19,7 +20,7 @@
   }
 
   afterCover(() => {
-    if (!queuedDeparture) bootStatus('正在载入航行程序');
+    if (!isDepartureQueued()) bootStatus('正在载入航行程序');
     function run() {
       const script = document.createElement('script');
       script.src = url;

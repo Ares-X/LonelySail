@@ -1,3 +1,28 @@
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { byId, officeIcon } from '../ui/dom.js';
+import { gl } from '../render/context.js';
+import { M4, angWrap, clamp, lerp } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { Waves } from '../world/waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { Weather } from '../world/weather.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { underway } from '../voyage/routes.js';
+import { Cam } from '../voyage/camera.js';
+import { Chart, TempleView, bearingDeg, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/simulation.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { FogVoyage } from './fog-voyage.js';
+import { MailboatRenderer } from '../render/passes/mailboat.js';
+
 const MailRelay = {
   lines:{
     sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:38,
@@ -247,3 +272,5 @@ const MailRelay = {
     return lamp;
   }
 };
+
+export { MailRelay };

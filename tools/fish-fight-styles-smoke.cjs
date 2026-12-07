@@ -1,39 +1,40 @@
 /* Replay one hooked specimen with the same time, place, line and run seed.
    The other fishing smoke tests cover cast, selection and the landed log. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function trial(page,id,play) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await page.locator('#fish-open').click();
   return page.evaluate(({id,play})=>{
-    const f=Fishing, dt=1/30;
-    Math.random=mulberry32(27);
-    Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(p=>p.name==='无风'));
-    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
+    const f=sailQA.Fishing, dt=1/30;
+    Math.random=sailQA.mulberry32(27);
+    sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
+    sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
     const species=f.species.find(s=>s.id===id);
     const length={grouper:.60,mahi:1.04,scad:.30,'pacific-saury':.30}[id];
     f.catchFish={species,length,weight:species.mass*length**3,
-      bite:{...fishingConditions(),ground:'coast',hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
+      bite:{...sailQA.fishingConditions(),ground:'coast',hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
     if (id==='grouper' && play!=='deep') {
       // Tangential cast along the submerged rock at the foot of the lighthouse.
-      const rock=Islands.landmarks.find(site=>site.id==='charted-lighthouse');
+      const rock=sailQA.Islands.landmarks.find(site=>site.id==='charted-lighthouse');
       let z=rock.z;
-      while (Islands.chartDepth(rock.x,z)>-2.45 && z-rock.z<rock.R*1.65) z+=.25;
-      f.target={x:rock.x,z}; Boat.heading=Math.PI/2-1.42;
-      Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,0,0);
-      const rail=FishingStation.origin;
-      Boat.x+=rock.x-14-rail.x; Boat.z+=z-rail.z;
-      Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,0,0);
-    } else f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,play==='tight-line'?1.6:14);
-    const origin=FishingStation.origin;
+      while (sailQA.Islands.chartDepth(rock.x,z)>-2.45 && z-rock.z<rock.R*1.65) z+=.25;
+      f.target={x:rock.x,z}; sailQA.Boat.heading=Math.PI/2-1.42;
+      sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
+      const rail=sailQA.FishingStation.origin;
+      sailQA.Boat.x+=rock.x-14-rail.x; sailQA.Boat.z+=z-rail.z;
+      sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
+    } else f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,play==='tight-line'?1.6:14);
+    const origin=sailQA.FishingStation.origin;
     f.angle=Math.atan2(f.target.x-origin.x,f.target.z-origin.z);
     f.distance=Math.hypot(f.target.x-origin.x,f.target.z-origin.z);
-    const bed=Islands.chartDepth(f.target.x,f.target.z);
+    const bed=sailQA.Islands.chartDepth(f.target.x,f.target.z);
     f.floatDepth=id==='grouper'?Math.min(-bed-.2,2):.7;
     f.transition('bite',''); f.setHook();
     const cover=f.cover?{...f.cover}:null, start={...f.target};
@@ -43,12 +44,12 @@ async function trial(page,id,play) {
       // The rail has risen after the line was reeled near the net. The
       // minimum winding length can rise above the line already on the spool.
       const step=1/60;
-      const water=Waves.height(f.target.x-Waves.originX,f.target.z-Waves.originZ);
-      const drop=FishingStation.grip[1]-water+f.fishDepth;
+      const water=sailQA.Waves.height(f.target.x-sailQA.Waves.originX,f.target.z-sailQA.Waves.originZ);
+      const drop=sailQA.FishingStation.grip[1]-water+f.fishDepth;
       f.lineOut=Math.max(.2,Math.hypot(f.landingReach*.38,drop)-.4);
       const before=f.lineOut;
       key('Space',' ',true);
-      GAME.step(step,0);
+      sailQA.step(step,0);
       key('Space',' ',false);
       return {phase:f.phase, before, after:f.lineOut, moved:(f.payoutRate-f.windRate)*step};
     }
@@ -74,14 +75,14 @@ async function trial(page,id,play) {
       if(id==='mahi' && n===0) key('ArrowUp','ArrowUp',true);
       if(id==='mahi' && readAt!==null && (play==='lower' || (play==='recover' && elapsed-readAt>=1)))
         key('ArrowDown','ArrowDown',true);
-      GAME.step(dt); elapsed+=dt;
+      sailQA.step(dt); elapsed+=dt;
       if (f.looseLine>.08) {
         slackFrames++;
         if(f.linePull!==0 || f.towLoad!==0) throw Error('回游松线时仍有牵力');
       }
       peakSide=Math.max(peakSide,Math.abs(f.sidePressure)); peakHold=Math.max(peakHold,f.reefHold); peakWear=Math.max(peakWear,f.hookWear);
     }
-    GAME.render();
+    sailQA.render();
     return {id,play,phase:f.phase,message:f.message,response:f.fightResponse,
       note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,slackFrames,
       cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z),
@@ -93,16 +94,16 @@ async function trophyFight(page,id) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await page.locator('#fish-open').click();
   return page.evaluate(id=>{
-    const f=Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
-    Math.random=mulberry32(81);
-    Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(p=>p.name==='无风'));
-    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
-    GAME.warm(1.5);
+    const f=sailQA.Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
+    Math.random=sailQA.mulberry32(81);
+    sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
+    sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+    sailQA.warm(1.5);
     // Isolate the fish's run on the same hull, using specimens of equal mass.
     const weight=88;
-    f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,f.rod.range);
+    f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,f.rod.range);
     f.catchFish={species,length:Math.cbrt(weight/species.mass),weight,
-      bite:{...fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
+      bite:{...sailQA.fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
     f.transition('bite',''); f.setHook();
     const key=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
@@ -112,17 +113,17 @@ async function trophyFight(page,id) {
       if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       if(f.held && f.tension>.71) key(false);
       else if(!f.held && f.tension<.46) key(true);
-      const lastLine=f.lineOut, azimuth=f.angle, x=Boat.x,z=Boat.z;
-      GAME.step(dt); alive+=dt;
+      const lastLine=f.lineOut, azimuth=f.angle, x=sailQA.Boat.x,z=sailQA.Boat.z;
+      sailQA.step(dt); alive+=dt;
       if (f.phase!=='fight') break;
       const above=f.leap-f.fishDepth;
       if(above>0 && firstBreach===null) firstBreach=alive;
       if(above<=0 && wasAirborne && entry===null) entry=alive;
       wasAirborne=above>0;
       air=Math.max(air,above); deepest=Math.max(deepest,f.fishDepth);
-      if(f.circling) circleSweep+=Math.abs(angWrap(f.angle-azimuth));
-      steep=Math.max(steep,f.lineSlope); roll=Math.max(roll,Math.abs(Boat.roll)*180/Math.PI);
-      travel+=Math.hypot(Boat.x-x,Boat.z-z);
+      if(f.circling) circleSweep+=Math.abs(sailQA.angWrap(f.angle-azimuth));
+      steep=Math.max(steep,f.lineSlope); roll=Math.max(roll,Math.abs(sailQA.Boat.roll)*180/Math.PI);
+      travel+=Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z);
       payout=Math.max(payout,f.payoutRate);
       if (f.looseLine>.08) {
         looseFrames++;

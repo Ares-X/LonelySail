@@ -7,6 +7,7 @@ module.exports = {
     launch(options = {}) {
       return chromium.launch({
         ...options,
+        headless: true,
         args: [...(options.args || []), '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
       });
     }

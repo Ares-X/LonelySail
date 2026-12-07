@@ -1,3 +1,21 @@
+import { FS_BREATH, VS_BREATH } from '../shaders/whale-breath.js';
+import { program, sceneProgram } from './webgl.js';
+import {
+  FS_LIGHTNING, FS_OFFSHORE_ATLAS, FS_SKY, FS_SKY_REFLECTION, PREC, VS_FS, VS_LIGHTNING
+} from '../shaders/sky.js';
+import { FS_OCEAN, VS_OCEAN } from '../shaders/ocean.js';
+import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
+import { FS_BOAT, FS_RIGGING, VS_BOAT, VS_RIGGING } from '../shaders/vessels.js';
+import {
+  FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET, VS_BOW_SPRAY, VS_PTS,
+  VS_RAIN, VS_SPINDRIFT
+} from '../shaders/weather.js';
+import {
+  FS_BRIGHT, FS_COMP, FS_DOWN, FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, FS_UP,
+  VS_GLOW
+} from '../shaders/composite.js';
+import { FS_ISL, FS_ISL_DEPTH, VS_ISL } from '../shaders/shore.js';
+
 const PR = {
   sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
   reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
@@ -20,3 +38,5 @@ const PR = {
   mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
   bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
 };
+
+export { PR };

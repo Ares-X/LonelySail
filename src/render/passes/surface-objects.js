@@ -1,3 +1,48 @@
+import { Globe, tabletSite } from '../../world/geography.js';
+import { gl } from '../context.js';
+import { M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
+import { setU } from '../webgl.js';
+import { Waves } from '../../world/waves.js';
+import { Sky } from '../../world/sky.js';
+import { MeshBuilder } from '../../vessels/geometry.js';
+import { CabinFittings } from '../../vessels/cabin-fitout.js';
+import { Weather } from '../../world/weather.js';
+import {
+  Islands, bindCoastalSurvey, buildScrubMesh, coastalSurvey, collectMainlandBanks, nearbyScenery,
+  needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
+} from '../../world/coastlines.js';
+import { lighthouseLensY } from '../../world/landmarks.js';
+import { Boat } from '../../vessels/sailing.js';
+import { Fish } from '../../wildlife/flying-fish.js';
+import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
+import { Schools } from '../../wildlife/schools.js';
+import { Birds } from '../../wildlife/seabirds.js';
+import { Whales } from '../../wildlife/whales.js';
+import { PR } from '../programs.js';
+import {
+  coastalDetail, drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
+} from '../scene-resources.js';
+import { coastMaterials } from '../static-targets.js';
+import { RT } from '../targets.js';
+import { Cam } from '../../voyage/camera.js';
+import { Cabin } from '../../voyage/cabin.js';
+import { FogWater } from '../../navigation/chart.js';
+import { SailTrial } from '../../navigation/pilotage.js';
+import { Fishing } from '../../fishing/angling.js';
+import { CampLife } from '../../camping/life.js';
+import { FishingVisual } from '../../fishing/tackle-renderer.js';
+import { common } from '../voyage-uniforms.js';
+import { S } from '../../voyage/simulation.js';
+import { boatCommon, drawOverboardSailor, drawVessel } from './vessels.js';
+import { drawHarbourObjects } from '../harbour-pass.js';
+import { EncounterVessel } from '../../community/encounter-vessel.js';
+import { ShoreSalvage } from '../../harbour/shore-salvage.js';
+import { MailRelay } from '../../harbour/mail-relay.js';
+import { Anchorage } from '../../voyage/anchorage.js';
+import { OffshoreMail } from '../../harbour/offshore-mail.js';
+import { FogVoyage } from '../../harbour/fog-voyage.js';
+import { MailboatRenderer } from './mailboat.js';
+
 // A conservative box must overlap all six clip planes of the requested view.
 // Island boxes are centered on the sea; birds pass their altitude explicitly.
 function inView(vp, x, z, radius, height, y=0) {
@@ -294,3 +339,5 @@ function drawNavigationLights(W, lights, lanternPos) {
     }
   }
 }
+
+export { drawNavigationLights, drawSurfaceObjects, inView, trialBuoys };

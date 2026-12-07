@@ -1,3 +1,8 @@
+import { graphicsRecoveryMode } from '../startup/cover-state.js';
+import { COLOR_FORMAT, COLOR_FORMAT_NAME, canvas, gl } from './context.js';
+import { haltVoyage } from '../startup/runtime-status.js';
+import { checkFBO, makeFBO, makeTex } from './webgl.js';
+
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
 const renderProfiles={
   high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
@@ -271,3 +276,5 @@ function resize() {
     }
   }
 }
+
+export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer };

@@ -1,3 +1,6 @@
+import { GLSL_ANGWRAP, GLSL_COMMON, PREC } from './sky.js';
+import { COASTAL_STONE, GLSL_COAST_LIGHT, GLSL_ISLAND_RELIEF, SURFACE_LIGHT } from './vessels.js';
+
 /* ---------- islands ---------- */
 const GLSL_ISL = `
 uniform vec4 uIsl;   // cx, cz, R, H
@@ -876,3 +879,5 @@ void main(){
 /* ============================================================
    world: waves, weather & sky model, meshes, boat physics
    ============================================================ */
+
+export { FS_ISL, FS_ISL_DEPTH, VS_ISL };

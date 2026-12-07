@@ -1,18 +1,19 @@
 /* Set the float stop from the tackle box, then watch the hook settle and land the fish. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const {land}=require('./fishing-smoke.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function rig(page,shallow) {
   await page.goto(game.href+'?test'+(shallow?'':'&scene=flying-fish'));
   await page.locator('#fish-open').click();
   await page.evaluate(()=>{
-    Weather.paused=true; Weather.hour=12; Weather.init(OVR.find(p=>p.name==='无风'));
-    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
+    sailQA.Weather.paused=true; sailQA.Weather.hour=12; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
+    sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
   });
   await page.locator('#fish-kit').click();
   await page.locator('#fish-method-lure').click();
@@ -23,27 +24,27 @@ async function rig(page,shallow) {
   await page.locator('#fish-kit-done').click();
   if (shallow) await page.evaluate(()=>{
     // Set up this cast at an actual wet reef edge with enough draft to float the boat.
-    const cape=Chart.places.find(p=>p.id==='cape');
+    const cape=sailQA.Chart.places.find(p=>p.id==='cape');
     for (let z=-45;z<=45;z+=2) for (let x=-45;x<=45;x+=2) {
-      Boat.x=cape.x-Waves.originX+x; Boat.z=cape.z-Waves.originZ+z;
-      if (Islands.heightAt(Boat.x,Boat.z)>-3) continue;
-      Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,0,0);
-      const p=Fishing.castPoint(), bed=Islands.heightAt(p.x-Waves.originX,p.z-Waves.originZ);
-      if (bed< -1.2 && bed> -2.6) { Fishing.findSchool(); return; }
+      sailQA.Boat.x=cape.x-sailQA.Waves.originX+x; sailQA.Boat.z=cape.z-sailQA.Waves.originZ+z;
+      if (sailQA.Islands.heightAt(sailQA.Boat.x,sailQA.Boat.z)>-3) continue;
+      sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
+      const p=sailQA.Fishing.castPoint(), bed=sailQA.Islands.heightAt(p.x-sailQA.Waves.originX,p.z-sailQA.Waves.originZ);
+      if (bed< -1.2 && bed> -2.6) { sailQA.Fishing.findSchool(); return; }
     }
     throw Error('灯岬附近找不到浅水抛投位置');
   });
   await page.locator('#fish-action').click();
-  await page.waitForFunction(()=>Fishing.phase==='cast');
+  await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
   return page.evaluate(()=>{
-    for (let i=0;i<180 && Fishing.phase==='cast';i++) GAME.step(1/30);
+    for (let i=0;i<180 && sailQA.Fishing.phase==='cast';i++) sailQA.step(1/30);
     // A later natural bite gives the drop time to finish for both comparison casts.
-    Math.random=mulberry32(71); Fishing.threshold=14;
-    const wet=Fishing.floatDepth;
-    GAME.warm(.5);
-    const falling=Fishing.floatDepth;
-    GAME.warm(6.5); GAME.render();
-    return {wet,falling,settled:Fishing.floatDepth,column:Fishing.waterColumn,phase:Fishing.phase};
+    Math.random=sailQA.mulberry32(71); sailQA.Fishing.threshold=14;
+    const wet=sailQA.Fishing.floatDepth;
+    sailQA.warm(.5);
+    const falling=sailQA.Fishing.floatDepth;
+    sailQA.warm(6.5); sailQA.render();
+    return {wet,falling,settled:sailQA.Fishing.floatDepth,column:sailQA.Fishing.waterColumn,phase:sailQA.Fishing.phase};
   });
 }
 
@@ -58,28 +59,28 @@ async function main() {
     const deep=await rig(page,false);
     assert.ok(deep.phase==='wait' && deep.falling<1 && deep.settled===6,JSON.stringify(deep));
     const layers=await page.evaluate(()=>{
-      const fish=id=>Fishing.species.find(s=>s.id===id);
-      const at=(id,d,c)=>fishingLayerWeight(fish(id),d,c);
+      const fish=id=>sailQA.Fishing.species.find(s=>s.id===id);
+      const at=(id,d,c)=>sailQA.fishingLayerWeight(fish(id),d,c);
       return {surface:[at('halfbeak',.5,20),at('halfbeak',6,20)],
         deep:[at('oilfish',.5,20),at('oilfish',6,20)],
         bed:[at('japanese-flounder',2,2.1),at('japanese-flounder',2,20)]};
     });
     assert.ok(layers.surface[0]>layers.surface[1]*2 && layers.deep[1]>layers.deep[0]*2 && layers.bed[0]>layers.bed[1]*2);
     const bite=await page.evaluate(()=>{
-      for (let i=0;i<2400 && Fishing.phase==='wait';i++) GAME.step(1/30);
-      if (Fishing.phase!=='bite') throw Error('实钓未中鱼');
-      GAME.warm(.18);return {depth:Fishing.biteDepth,record:Fishing.catchFish.bite.depth};
+      for (let i=0;i<2400 && sailQA.Fishing.phase==='wait';i++) sailQA.step(1/30);
+      if (sailQA.Fishing.phase!=='bite') throw Error('实钓未中鱼');
+      sailQA.warm(.18);return {depth:sailQA.Fishing.biteDepth,record:sailQA.Fishing.catchFish.bite.depth};
     });
     assert.equal(bite.record,6);assert.ok(bite.depth>6);
     const fish=await land(page);
-    assert.equal(await page.evaluate(()=>Fishing.strikeDepth),bite.depth,'鱼从饵所在水层起搏');
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.strikeDepth),bite.depth,'鱼从饵所在水层起搏');
     await page.locator('#fish-journal').click();
     assert.match(await page.locator('#fish-first-note').innerText(),/咬钩水深 6\.0 米/);
     assert.match(await page.locator('#fish-facts').innerText(),/觅食水层/);
     const legacy=await page.evaluate(()=>{
-      const r=structuredClone(Fishing.records[Fishing.catchFish.species.id]);
+      const r=structuredClone(sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id]);
       delete r.first.depth; delete r.heaviest.depth;
-      return {[Fishing.catchFish.species.id]:r};
+      return {[sailQA.Fishing.catchFish.species.id]:r};
     });
     const older=await browser.newPage();
     older.on('pageerror',err=>errors.push(err.message));

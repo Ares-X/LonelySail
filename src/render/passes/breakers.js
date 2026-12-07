@@ -1,3 +1,19 @@
+import { gl, parallelCompile } from '../context.js';
+import { TAU, add3, scale3, smooth } from '../../core/math.js';
+import { makeVAO, sceneProgram, setU } from '../webgl.js';
+import { SWELL_BANDS } from '../../shaders/sky.js';
+import { FS_SPINDRIFT } from '../../shaders/weather.js';
+import { BREAKER_LIMIT, BREAKER_RIBS, BREAKER_ROWS, BreakerEvents } from '../../world/breaker-events.js';
+import { FS_BREAKER_LIP, VS_BREAKER_LIP, VS_BREAKER_SPRAY } from '../../shaders/breakers.js';
+import { Waves } from '../../world/waves.js';
+import { Sky } from '../../world/sky.js';
+import { emptyVAO } from '../scene-resources.js';
+import { RT } from '../targets.js';
+import { Cam } from '../../voyage/camera.js';
+import { S } from '../../voyage/simulation.js';
+import { inView } from './surface-objects.js';
+import { CampShore } from '../../camping/shore.js';
+
 /* ---------- Breaking wave surface sheets ---------- */
 const breakerLips = {
   mesh:null, program:null, spray:null, pending:null, count:0, lastVisible:0,
@@ -124,3 +140,5 @@ const breakerLips = {
     timer?.end();
   }
 };
+
+export { breakerLips };

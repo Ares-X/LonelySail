@@ -1,3 +1,12 @@
+import { gl } from '../render/context.js';
+import { Globe } from './geography.js';
+import { clamp, lerp, smooth } from '../core/math.js';
+import { SHORE_RAY_LAYERS, SHORE_RAY_SIZE } from '../shaders/shore-propagation.js';
+import { Waves } from './waves.js';
+import { scheduleCoastWork } from './coastlines.js';
+import { S } from '../voyage/simulation.js';
+import { scenePresented } from '../startup/frame-loop.js';
+
 import { shoreWaveNumber, solveShoreField } from './shore-wave-field.js';
 
 const ShorePropagation={
@@ -101,3 +110,5 @@ const ShorePropagation={
       raw*(s+shape*(.82*(s*s-c*c)-1.36*s*c));
   }
 };
+
+export { ShorePropagation };

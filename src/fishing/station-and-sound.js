@@ -1,3 +1,25 @@
+import { byId } from '../ui/dom.js';
+import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { fleetDeck, fleetHalfBeam } from '../vessels/geometry.js';
+import { Boat, Spray } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { Snd } from '../audio/soundscape.js';
+import { RT } from '../render/targets.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { fishingBedAt } from './grounds-and-gear.js';
+import { Fishing } from './angling.js';
+import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
+import { FishingHUD } from './catch-journal.js';
+import { S } from '../voyage/simulation.js';
+import { setSail } from '../startup/voyage.js';
+
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
   aim: 0, sailingArea: 1, fightView: null, lensScale:1,
@@ -377,3 +399,5 @@ function toggleFishing() {
   FishingHUD.update(1);
   Cam.update(0);
 }
+
+export { FishingSound, FishingStation, fishingSplash, toggleFishing };

@@ -1,10 +1,11 @@
 /* Follow a seeded fog sighting with the real helm and save it through the camera. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
-const game=pathToFileURL(path.join(__dirname,'..','lonelysail.html')).href+'?scene=rose-swell&test';
+const game=pathToFileURL(qaGamePath()).href+'?scene=rose-swell&test';
 
 async function helm(page, away, stopAt) {
   let held=null;
@@ -12,12 +13,12 @@ async function helm(page, away, stopAt) {
   try {
     for (let segment=0;segment<165;segment++) {
       const state=await page.evaluate(away=>{
-        const event=VoyageEncounters.active;
-        if (event?.id!==DriftLantern.id) return null;
-        const [x,z]=DriftLantern.position(event), dx=x-Boat.x, dz=z-Boat.z;
+        const event=sailQA.VoyageEncounters.active;
+        if (event?.id!==sailQA.DriftLantern.id) return null;
+        const [x,z]=sailQA.DriftLantern.position(event), dx=x-sailQA.Boat.x, dz=z-sailQA.Boat.z;
         const desired=Math.atan2(dx,dz)+(away?Math.PI:0);
-        return {distance:Math.hypot(dx,dz), correction:angWrap(desired-Boat.heading)-Boat.yawRate*1.5,
-          speed:Boat.u, elapsed:S.simT-event.startedAt};
+        return {distance:Math.hypot(dx,dz), correction:sailQA.angWrap(desired-sailQA.Boat.heading)-sailQA.Boat.yawRate*1.5,
+          speed:sailQA.Boat.u, elapsed:sailQA.S.simT-event.startedAt};
       },away);
       if (!state || (!away && state.distance<stopAt)) return state;
       const key=state.correction>.13?'a':state.correction<-.13?'d':null;
@@ -26,7 +27,7 @@ async function helm(page, away, stopAt) {
         if (key) await page.keyboard.down(key);
         held=key;
       }
-      await page.evaluate(()=>{ for(let tick=0;tick<42;tick++) GAME.step(1/30); });
+      await page.evaluate(()=>{ for(let tick=0;tick<42;tick++) sailQA.step(1/30); });
     }
     throw Error('The sail did not reach the expected range or depart.');
   }finally{
@@ -43,35 +44,35 @@ async function helm(page, away, stopAt) {
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(game);
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.keyboard.press('4');
     const first=await page.evaluate(()=>{
-      GAME.warm(16);
-      const director=VoyageEncounters;
-      S.dist=180;
+      sailQA.warm(16);
+      const director=sailQA.VoyageEncounters;
+      sailQA.S.dist=180;
       for (let time=78;time<1400;time+=6) {
-        S.simT=time;
-        director.update(Weather.cur);
+        sailQA.S.simT=time;
+        director.update(sailQA.Weather.cur);
         const event=director.active;
-        if (event?.id!==DriftLantern.id) continue;
-        const [x,z]=DriftLantern.position(event);
-        const hidden=!DriftLantern.inView(x,z,5);
-        const cellX=Math.floor(Globe.dx(Weather.absX()-DEPARTURE.x)/256);
-        const cellZ=Math.floor((Weather.absZ()-DEPARTURE.z)/256);
+        if (event?.id!==sailQA.DriftLantern.id) continue;
+        const [x,z]=sailQA.DriftLantern.position(event);
+        const hidden=!sailQA.DriftLantern.inView(x,z,5);
+        const cellX=Math.floor(sailQA.Globe.dx(sailQA.Weather.absX()-sailQA.DEPARTURE.x)/256);
+        const cellZ=Math.floor((sailQA.Weather.absZ()-sailQA.DEPARTURE.z)/256);
         const seed=director.seed+Math.floor(time/director.interval);
-        const repeat=DriftLantern.start(Weather.cur,cellX,cellZ,seed);
+        const repeat=sailQA.DriftLantern.start(sailQA.Weather.cur,cellX,cellZ,seed);
         const deterministic=repeat?.x===event.x && repeat?.z===event.z &&
           repeat?.vx===event.vx && repeat?.vz===event.vz;
         const worldX=event.x;
         // Moving the floating origin by one image of the globe preserves the sighting.
-        Waves.originX+=Globe.width;
-        const seam=DriftLantern.position(event);
-        Waves.originX-=Globe.width;
+        sailQA.Waves.originX+=sailQA.Globe.width;
+        const seam=sailQA.DriftLantern.position(event);
+        sailQA.Waves.originX-=sailQA.Globe.width;
         director.cue();
-        return {distance:Math.hypot(x-Boat.x,z-Boat.z),hidden,seamError:Math.abs(seam[0]-x),
-          fog:Weather.cur.fogA,worldX,time,deterministic};
+        return {distance:Math.hypot(x-sailQA.Boat.x,z-sailQA.Boat.z),hidden,seamError:Math.abs(seam[0]-x),
+          fog:sailQA.Weather.cur.fogA,worldX,time,deterministic};
       }
-      return {fog:Weather.cur.fogA,storm:Weather.cur.storm,underway,u:Boat.u,dist:S.dist};
+      return {fog:sailQA.Weather.cur.fogA,storm:sailQA.Weather.cur.storm,underway:sailQA.underway,u:sailQA.Boat.u,dist:sailQA.S.dist};
     });
     assert.ok(first.distance>150 && first.distance<260,JSON.stringify(first));
     assert.equal(first.hidden,true);
@@ -88,9 +89,9 @@ async function helm(page, away, stopAt) {
     await page.locator('#nature-zoom').click();
     await page.locator('#nature-zoom').click();
     const aimed=await page.evaluate(()=>{
-      const event=VoyageEncounters.active;
-      const [x,z]=DriftLantern.position(event);
-      return angWrap(Math.atan2(x-Cam.pos[0],z-Cam.pos[2])-Math.atan2(Cam.dir[0],Cam.dir[2]));
+      const event=sailQA.VoyageEncounters.active;
+      const [x,z]=sailQA.DriftLantern.position(event);
+      return sailQA.angWrap(Math.atan2(x-sailQA.Cam.pos[0],z-sailQA.Cam.pos[2])-Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2]));
     });
     const dx=Math.round(aimed/.005);
     if(Math.abs(dx)>3) {
@@ -100,23 +101,23 @@ async function helm(page, away, stopAt) {
       await page.mouse.up();
     }
     const subject=await page.evaluate(()=>{
-      Cam.update(0);
-      GAME.render();
-      return Naturalist.subject()?.encounter;
+      sailQA.Cam.update(0);
+      sailQA.render();
+      return sailQA.Naturalist.subject()?.encounter;
     });
     assert.equal(subject,'unmoored-lantern');
     if(process.env.ENCOUNTER_CAPTURES) {
-      await page.waitForFunction(()=>getComputedStyle(byId('cover-art')).opacity==='0');
+      await page.waitForFunction(()=>getComputedStyle(sailQA.byId('cover-art')).opacity==='0');
       await page.screenshot({path:path.join(process.env.ENCOUNTER_CAPTURES,'unmoored-lantern.png')});
     }
     await page.locator('#nature-shutter').click();
-    await page.waitForFunction(()=>!Naturalist.saving);
+    await page.waitForFunction(()=>!sailQA.Naturalist.saving);
     assert.match(await page.locator('#nature-trace').textContent(),/记下了海上发现 · 无主漂灯/);
     await page.locator('#nature-shutter').click();
-    await page.waitForFunction(()=>!Naturalist.saving);
+    await page.waitForFunction(()=>!sailQA.Naturalist.saving);
     const recorded=await page.evaluate(async()=>{
-      const snapshot=SaveArchive.parse(JSON.stringify(await SaveArchive.snapshot())).account.journal;
-      return {discoveries:snapshot.discoveries,photos:snapshot.photos.map(photo=>photo.title),error:gl.getError()};
+      const snapshot=sailQA.SaveArchive.parse(JSON.stringify(await sailQA.SaveArchive.snapshot())).account.journal;
+      return {discoveries:snapshot.discoveries,photos:snapshot.photos.map(photo=>photo.title),error:sailQA.gl.getError()};
     });
     assert.deepEqual(recorded.discoveries.map(entry=>entry.id),['unmoored-lantern']);
     assert.deepEqual(recorded.photos,['无主漂灯','无主漂灯']);
@@ -124,21 +125,21 @@ async function helm(page, away, stopAt) {
 
     await page.keyboard.press('Escape');
     await helm(page,true);
-    const cooldown=await page.evaluate(()=>({next:VoyageEncounters.eligibleAt-S.simT,active:VoyageEncounters.active,mesh:DriftLantern.mesh.count}));
+    const cooldown=await page.evaluate(()=>({next:sailQA.VoyageEncounters.eligibleAt-sailQA.S.simT,active:sailQA.VoyageEncounters.active,mesh:sailQA.DriftLantern.mesh.count}));
     assert.equal(cooldown.active,null);
     assert.ok(cooldown.next>200);
     assert.ok(cooldown.mesh<2000,'one small static mesh');
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await page.evaluate(()=>DriftLantern.quiet()),true);
+    assert.equal(await page.evaluate(()=>sailQA.DriftLantern.quiet()),true);
     await page.keyboard.press('h');
     await page.locator('#help summary', {hasText:'声音与画质'}).click();
     await page.locator('#drift-lantern-mode').selectOption('off');
-    const disabled=await page.evaluate(()=>DriftLantern.start({...Weather.cur,fogA:1,rain:0,storm:0},0,0,0));
+    const disabled=await page.evaluate(()=>sailQA.DriftLantern.start({...sailQA.Weather.cur,fogA:1,rain:0,storm:0},0,0,0));
     assert.equal(disabled,null);
 
     await page.reload();
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-    assert.equal(await page.evaluate(()=>DriftLantern.mode),'off');
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.equal(await page.evaluate(()=>sailQA.DriftLantern.mode),'off');
     await page.locator('#port-open').click();
     await page.locator('[data-office=journal]').click();
     assert.match(await page.locator('.nature-discoveries').textContent(),/无主漂灯/);

@@ -1,3 +1,16 @@
+import { gl } from '../context.js';
+import { runtimeHalted } from '../../startup/runtime-status.js';
+import { byId } from '../../ui/dom.js';
+import { M4, add3, norm3, scale3 } from '../../core/math.js';
+import { setU, startupPrograms } from '../webgl.js';
+import { FLEET } from '../../vessels/junk-and-catamaran.js';
+import { Shipyard } from '../../vessels/shipyard.js';
+import { PR } from '../programs.js';
+import { vesselMeshes } from '../scene-resources.js';
+import { reflectionTex, shadowFBO, shadowSize, shadowTex } from '../static-targets.js';
+import { inactiveStrike } from '../voyage-uniforms.js';
+import { drawVessel } from './vessels.js';
+
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
 function drawDockedShip(ship, framebuffer, width, height) {
   const parts = vesselMeshes(ship);
@@ -168,3 +181,5 @@ function showDockModels() {
   cancelDockModels = finish;
   frame = requestAnimationFrame(next);
 }
+
+export { showDockModels };

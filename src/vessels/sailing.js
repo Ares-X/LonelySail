@@ -1,3 +1,37 @@
+import { gl } from '../render/context.js';
+import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
+import { makeVAO, setU } from '../render/webgl.js';
+import { NW, SURGE_WAVE } from '../shaders/sky.js';
+import { bowHead } from '../shaders/ocean.js';
+import { CLAW_OPENING } from '../shaders/vessels.js';
+import { BOW_SHEET_VERTS } from '../shaders/weather.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { HULL, fleetDeck, fleetHalfBeam, fleetHullSection, hullWaterlineAt } from './geometry.js';
+import { FLEET } from './junk-and-catamaran.js';
+import { Shipyard, sailArea } from './shipyard.js';
+import { Weather } from '../world/weather.js';
+import { Islands, islHeightJ } from '../world/coastlines.js';
+import { harbourContact } from '../world/landmarks.js';
+import { DeckWash } from './deck-wash.js';
+import { RigStrain } from './rig-strain.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { PR } from '../render/programs.js';
+import { emptyVAO, vessel } from '../render/scene-resources.js';
+import { Cam } from '../voyage/camera.js';
+import { HomeBay } from '../voyage/home-bay.js';
+import { radiansPerDegree } from '../navigation/chart.js';
+import { keyHalyard } from '../input/helm.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingStation } from '../fishing/station-and-sound.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { S } from '../voyage/simulation.js';
+import { Freight } from '../harbour/freight.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { voyageRandom } from '../core/voyage-seed.js';
+
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 // Integrate the cut canvas once, before the CPU mesh is released. Spars, holes
 // and fittings carry no sail area. A differently dyed repair can share this plan.
@@ -338,7 +372,9 @@ function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch
 }
 // Bow, midships and stern also measure the wash. Two extra sections keep a
 // narrow passing crest from lifting the full length of a long hull.
-const waterplanes = new Map(FLEET.map(ship => {
+const waterplanes=new Map();
+function initializeWaterplanes(){
+  for(const ship of FLEET){
   const sections = [.45, 0, -.45, .225, -.225].map(station => {
     const z = ship.length * station, halfBeam = fleetHalfBeam(ship, z);
     return {z, support: ship.hullOffset || halfBeam * .60, edge: ship.hullOffset + halfBeam * .80,
@@ -373,8 +409,9 @@ const waterplanes = new Map(FLEET.map(ship => {
     s.flowArm=s.flowZ-firstMoment/volume;
   }
   sections.hydro=hullHydrostatics(ship,sections);
-  return [ship, sections];
-}));
+    waterplanes.set(ship,sections);
+  }
+}
 
 // sin(x)/x is the mean phase factor over a section. It attenuates ripples
 // smaller than the footprint, including crests between the two floats.
@@ -442,7 +479,7 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
   return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
 }
 const Boat = {
-  ship: FLEET[0], yard: 0,
+  ship: null, yard: 0,
   x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
   sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
@@ -936,3 +973,5 @@ function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
   if (Snd.ready) Snd.ripple(x, h, z, spread, up, school);
   for (let i = 0; i < n; i++) Spray.emit([x + (voyageRandom() - .5) * spread, h, z + (voyageRandom() - .5) * spread], [0, up * (0.5 + voyageRandom()), 0], spread, life, 1, size * (0.6 + voyageRandom() * 0.8));
 }
+
+export { Boat, SPRAY_N, Spray, initializeWaterplanes, keelDraft, measureCanvas, seaDensity, splash, waterplanes };

@@ -1,5 +1,6 @@
 // Verify the real gesture, flash and delayed audio paths in Chrome.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -10,7 +11,7 @@ async function main() {
   if (process.platform === 'darwin') args.push('--use-angle=metal');
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome', args});
   try {
-    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+    const file = path.resolve(process.argv[2] || qaGamePath());
     const url = pathToFileURL(file).href;
     const errors = [];
     const page = await browser.newPage();
@@ -20,38 +21,38 @@ async function main() {
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#help-open').click();
     await page.locator('#weather-mode').selectOption({label:'雷暴'});
-    await page.waitForFunction(() => Snd.ctx?.state === 'running');
-    assert.equal(await page.evaluate(() => underway), false);
+    await page.waitForFunction(() => sailQA.Snd.ctx?.state === 'running');
+    assert.equal(await page.evaluate(() => sailQA.underway), false);
     assert.equal(await page.locator('#launch').isVisible(), true);
 
     for (const unlockInTime of [true, false]) {
       await page.goto(url + '?scene=03&test');
-      await page.waitForFunction(() => window.GAME);
-      await page.evaluate(() => GAME.render());
+      await page.waitForFunction(() => window.sailQA?.rendererReady);
+      await page.evaluate(() => sailQA.render());
       assert.equal(await page.locator('#launch').innerText(), '开启声音');
       assert.ok(await page.locator('#departure').isHidden());
       assert.ok(await page.locator('#instruments').isVisible());
       const flash = await page.evaluate(() => {
-        Storm.timer = 0;
+        sailQA.Storm.timer = 0;
         // Keep the flash far enough away to click before its sound arrives.
         const random = Math.random;
         try {
           Math.random = () => .8;
-          Storm.update(.025, {lightning:1});
+          sailQA.Storm.update(.025, {lightning:1});
         } finally { Math.random = random; }
-        GAME.render();
-        return {light:Storm.flash, ready:Snd.ready, delay:Storm.pending.delay};
+        sailQA.render();
+        return {light:sailQA.Storm.flash, ready:sailQA.Snd.ready, delay:sailQA.Storm.pending.delay};
       });
       assert.ok(flash.light > 0 && !flash.ready);
-      if (!unlockInTime) await page.waitForFunction(() => performance.now() > Storm.pending.due + 20);
+      if (!unlockInTime) await page.waitForFunction(() => performance.now() > sailQA.Storm.pending.due + 20);
       await page.locator('#launch').click();
-      await page.waitForFunction(() => Snd.ctx?.state === 'running' && !Storm.pending);
+      await page.waitForFunction(() => sailQA.Snd.ctx?.state === 'running' && !sailQA.Storm.pending);
       assert.equal(await page.locator('#launch').isVisible(), false);
       // In test mode the simulation is paused. Measure the actual environmental
       // output without starting waves, rain, music, or a cast-off transient.
       const sound = await page.evaluate(async ({delay, unlockInTime}) => {
-        const ctx = Snd.ctx, meter = ctx.createAnalyser();
-        meter.fftSize = 1024; Snd.amb.connect(meter);
+        const ctx = sailQA.Snd.ctx, meter = ctx.createAnalyser();
+        meter.fftSize = 1024; sailQA.Snd.amb.connect(meter);
         const samples = new Float32Array(meter.fftSize);
         const begin = ctx.currentTime, until = unlockInTime ? delay + .85 : .55;
         let first = null, peak = 0;
@@ -61,7 +62,7 @@ async function main() {
           if (first === null && peak > .002) first = ctx.currentTime - begin;
           await new Promise(done => setTimeout(done, 15));
         }
-        Snd.amb.disconnect(meter);
+        sailQA.Snd.amb.disconnect(meter);
         return {first, peak};
       }, {delay:flash.delay, unlockInTime});
       if (unlockInTime) {

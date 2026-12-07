@@ -1,3 +1,39 @@
+import { byId, confirmAction, setReadout } from '../ui/dom.js';
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { gl } from '../render/context.js';
+import { M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { MeshBuilder, fleetDeck } from '../vessels/geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { WMap, Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { harbourContact } from '../world/landmarks.js';
+import { Boat, seaDensity, waterplanes } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from './routes.js';
+import { showerCapture } from '../render/static-targets.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { HomeBay } from './home-bay.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { fishingBedAt, fishingBedNames } from '../fishing/grounds-and-gear.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from './survival.js';
+import { S, modalPaused } from './simulation.js';
+import { skyCapture } from '../render/passes/atmosphere.js';
+import { Ledger } from '../storage/ledger.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { readGraphicsVoyage, voyageCheckpoint, voyagePosition } from './position.js';
+import { CampShore } from '../camping/shore.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+
 const Anchorage = {
   point:null, motion:null,
   get bow() { return .38*Boat.ship.length; },
@@ -228,3 +264,5 @@ const Anchorage = {
     }
   }
 };
+
+export { Anchorage };

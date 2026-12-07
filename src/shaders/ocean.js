@@ -1,3 +1,9 @@
+import { HAS_FLOAT } from '../render/context.js';
+import {
+  BOAT_SHADOW, GLSL_ANGWRAP, GLSL_COMMON, ND, NW, PREC, SURGE_WAVE, SWELL_BANDS, WIND_SET_END
+} from './sky.js';
+import { SHORE_WAVE_GLSL } from './shore-propagation.js';
+
 /* ---------- ocean ---------- */
 // Two faces on a monohull, or the outer and inner faces of each canoe.
 const bowHead = new Float32Array(4);
@@ -200,19 +206,7 @@ float sternRelief(vec3 p){
   return sternShoulder(p-vec3(gap,0.,0.),uSternHead.x,uSternHead.x,L,halfBeam)
        + sternShoulder(p+vec3(gap,0.,0.),uSternHead.y,uSternHead.y,L,halfBeam);
 }`;
-function bindWindPatches(ocean){
-  const field=new Uint32Array(64*64);
-  for(let z=0;z<64;z++) for(let x=0;x<64;x++){
-    const {base,shear}=windPatch(8*x,8*z,0);
-    field[64*z+x]=(Math.round(32767*base)&65535)|(Math.round(32767*shear)<<16);
-  }
-  const buffer=gl.createBuffer();
-  gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER,field,gl.STATIC_DRAW);
-  gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'WindPatches'),4);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER,4,buffer);
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
-}
+
 const VS_OCEAN = PREC + OCEAN_UNI + BOW_WAVE + `
 float curveDrop(vec2 rel){ return dot(rel,rel)*7.848e-8; }
 layout(location=0) in vec3 aPos;
@@ -2267,3 +2261,9 @@ void main(){
   offshoreView(-V,dist,0.,col,rainPath);
   o=vec4(col,1.);
 }`;
+
+export {
+  EEL_SWIM, FS_OCEAN, OCEAN_UNI, PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, RAIN_CONTACT, STORM_WAVE_SPACING,
+  STORM_WAVE_SPEED, STORM_WAVE_TRAINS, STORM_WAVE_WIDTH, TRENCH, VS_OCEAN, WAIST_SHEER, bowHead,
+  shoreEncoding, waistStations
+};

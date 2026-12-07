@@ -1,3 +1,24 @@
+import { DEPARTURE, sleeperBank } from '../world/geography.js';
+import { byId, confirmAction } from '../ui/dom.js';
+import { clamp, lerp, smooth } from '../core/math.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { SeaRisk, Weather } from '../world/weather.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { Chart, TempleView, chartLeg, courseTo } from '../navigation/chart.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { fishingBedAt } from '../fishing/grounds-and-gear.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishMarket } from './fish-market.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { S } from '../voyage/simulation.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { PortOffice } from './port-office.js';
+
 const offshoreFreightMark={id:'offshore-freight',kind:'sounding',name:'云镜海口转运标',
   x:DEPARTURE.x-800,z:DEPARTURE.z+1100,R:8,radius:95,description:'驶入航标范围，在港务核对补给箱封条。'};
 const rlyehSurveyMark={
@@ -347,3 +368,5 @@ function renderTreasury(root,shareOpen) {
     row.insertCell().textContent=number(entry.balance);
   }
 }
+
+export { Freight, renderTreasury };

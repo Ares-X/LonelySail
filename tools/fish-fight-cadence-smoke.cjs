@@ -1,13 +1,14 @@
 // Replay identical tackle, hooked specimens and timed player inputs through the
 // foreground frame scheduler. The sea-finding tests cover the cast and bite.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
-const entry = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
+const entry = process.argv[2] || qaGamePath();
 const url = /^(https?|file):/.test(entry) ? new URL(entry) : pathToFileURL(path.resolve(entry));
 url.searchParams.set('scene', 'flying-fish');
 url.searchParams.set('test', '');
@@ -27,30 +28,30 @@ async function replay(browser, hz, stall, tactic) {
       };
     });
     await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:90000});
-    await page.waitForFunction(() => window.GAME && Ledger.loaded,null,{timeout:90000});
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded,null,{timeout:90000});
     // Test mode holds requestAnimationFrame until the first frame is drawn.
-    await page.evaluate(() => GAME.render());
+    await page.evaluate(() => sailQA.render());
     await page.locator('#fish-open').click();
     const result = await page.evaluate(({hz,stall,tactic}) => {
-      Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(p=>p.name==='无风'));
-      Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
-      GAME.warm(1.5);
-      const f=Fishing, heavy=tactic==='overload' || tactic==='give-line';
+      sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
+      sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+      sailQA.warm(1.5);
+      const f=sailQA.Fishing, heavy=tactic==='overload' || tactic==='give-line';
       const species=f.species.find(s=>s.id===(heavy?'black-marlin':'scad'));
       f.rodId=heavy?'boat':'shore';
       const length=heavy?2.5:.30;
       f.catchFish={species,length,weight:species.mass*length**3,
-        bite:{...fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
-      f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,14);
+        bite:{...sailQA.fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
+      f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,14);
       f.floatDepth=.7;
-      f.angle=Math.atan2(f.target.x-FishingStation.origin.x,f.target.z-FishingStation.origin.z);
+      f.angle=Math.atan2(f.target.x-sailQA.FishingStation.origin.x,f.target.z-sailQA.FishingStation.origin.z);
       f.distance=14;
       const key=(code,down)=>dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{
         code,key:{Space:' ',KeyN:'n'}[code] || code,bubbles:true,cancelable:true
       }));
       // Wildlife and spray can draw different quantities of random numbers at
       // different cadences. Give only the fish's successive runs the same draws.
-      const nextRun=f.newRun, fishRandom=mulberry32(27);
+      const nextRun=f.newRun, fishRandom=sailQA.mulberry32(27);
       f.newRun=function() {
         const random=Math.random;
         try {Math.random=fishRandom; return nextRun.call(this);}
@@ -59,7 +60,7 @@ async function replay(browser, hz, stall, tactic) {
       f.transition('bite','');
       key('Space',true); key('Space',false);
       if (f.phase!=='fight') throw Error('Hook input did not start the fight');
-      const id=species.id, before={guide:f.records[id]?.count||0,hold:Ledger.state.fishMarket.hold[id]?.count||0};
+      const id=species.id, before={guide:f.records[id]?.count||0,hold:sailQA.Ledger.state.fishMarket.hold[id]?.count||0};
       const kg=f.catchFish.weight, samples=[];
       if (heavy) {
         key('ArrowRight',true); key('ArrowRight',false);
@@ -69,7 +70,7 @@ async function replay(browser, hz, stall, tactic) {
       let tick=0;
       // Use integer ticks divisible by each cadence. The 250 ms gap replaces
       // ordinary frames between 0.50 and 0.75 s, when no input changes.
-      const increment=120/hz, start=S.simT, workClock=performance.now;
+      const increment=120/hz, start=sailQA.S.simT, workClock=performance.now;
       const started=performance.now();
       const fightStartLine=f.lineOut;
       let slipped=0, wound=0;
@@ -91,7 +92,7 @@ async function replay(browser, hz, stall, tactic) {
             key('ArrowDown',true); key('ArrowDown',false);
           }
           const ticks=stall && tick===60?30:increment;
-          advanceFrame(ticks/120);
+          sailQA.advanceFrame(ticks/120);
           tick+=ticks;
           if (tick<=360 && tick%60===0)
             samples.push({seconds:tick/120,line:f.lineOut,tension:f.tension,stamina:f.stamina});
@@ -100,17 +101,17 @@ async function replay(browser, hz, stall, tactic) {
         }
         key('Space',false);
         if (f.phase!=='fight') {
-          for(let i=0;i<3;i++) {key('KeyN',true); key('KeyN',false); advanceFrame(1/60);}
+          for(let i=0;i<3;i++) {key('KeyN',true); key('KeyN',false); sailQA.advanceFrame(1/60);}
         }
       } finally {performance.now=workClock; f.newRun=nextRun; f.fight=update;}
-      GAME.render();
+      sailQA.render();
       return {hz,stall,tactic,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
-        elapsed:tick/120,simulated:S.simT-start-(f.phase==='fight'?0:.05),
-        phase:f.phase,message:f.message,gl:gl.getError(),bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
+        elapsed:tick/120,simulated:sailQA.S.simT-start-(f.phase==='fight'?0:.05),
+        phase:f.phase,message:f.message,gl:sailQA.gl.getError(),bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
     },{hz,stall,tactic});
-    if (result.phase==='landed') await page.waitForFunction(id=>Ledger.state.fishMarket.hold[id]?.count>0,result.id);
+    if (result.phase==='landed') await page.waitForFunction(id=>sailQA.Ledger.state.fishMarket.hold[id]?.count>0,result.id);
     result.after=await page.evaluate(id=>({
-      guide:Fishing.records[id]?.count||0,hold:Ledger.state.fishMarket.hold[id]?.count||0
+      guide:sailQA.Fishing.records[id]?.count||0,hold:sailQA.Ledger.state.fishMarket.hold[id]?.count||0
     }),result.id);
     if (capture && hz===60 && !stall) {
       fs.mkdirSync(capture,{recursive:true});

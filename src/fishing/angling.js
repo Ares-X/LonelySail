@@ -1,3 +1,29 @@
+import { Globe } from '../world/geography.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { fleetHalfBeam } from '../vessels/geometry.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { Boat } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { Schools } from '../wildlife/schools.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { UI } from '../ui/hud.js';
+import {
+  FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
+  fishingBedAt, fishingBottomWeight, fishingConditions, fishingGroundAt, fishingGrounds,
+  fishingLayerWeight, fishingPeriods, fishingSpecies, fishingWeathers, lurePresentations,
+  pickFeedingFish, schoolProfile
+} from './grounds-and-gear.js';
+import { FishingEcology } from './school-ecology.js';
+import { FishMarket } from '../harbour/fish-market.js';
+import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
+import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
+import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
+import { S } from '../voyage/simulation.js';
+import { Ledger, voyageProgressPrefix } from '../storage/ledger.js';
+import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
+
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=mulberry32(voyageSeed===null ? crypto.getRandomValues(new Uint32Array(1))[0] :
   Number(voyageSeed)^0x749e3a2b);
@@ -44,7 +70,7 @@ const Fishing = {
     {id:'feather',method:'lure',entryImpact:.50,windage:1.15,swimDepth:.20,restDepth:4,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
     {id:'jig',method:'lure',entryImpact:1,windage:.32,swimDepth:.13,restDepth:6,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
   ],
-  species:fishingSpecies,
+  get species() {return fishingSpecies;},
   reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null,
   get retrievePace() { return [.62,1,1.48][this.reelGear]; },
   get winding() { return this.held ? this.lureDrive : 0; },
@@ -1273,3 +1299,5 @@ const Fishing = {
     }
   }
 };
+
+export { Fishing, specimenVisualSeed };

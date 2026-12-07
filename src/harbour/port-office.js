@@ -1,3 +1,27 @@
+import { byId, confirmAction, officeIcon } from '../ui/dom.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { Weather } from '../world/weather.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { Chart, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { Archaeology } from '../journal/archaeology.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { VoyageJournal } from '../journal/voyage-journal.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishMarket } from './fish-market.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Ledger } from '../storage/ledger.js';
+import { ShoreSalvage } from './shore-salvage.js';
+import { Freight, renderTreasury } from './freight.js';
+import { FogVoyage } from './fog-voyage.js';
+import { activateVoyageAudio, setSail } from '../startup/voyage.js';
+import { HarbourContracts } from './contracts.js';
+
 const PortOffice = {
   tab:'freight', busy:false,
   requirePort(id) {
@@ -21,20 +45,21 @@ const PortOffice = {
         if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) this.panel.close();
       }
     });
-    for (const slot of this.panel.querySelectorAll('[data-contract-stations]')) {
-      for (const {station} of HarbourContracts.stations.values()) {
-        if (station.group!==slot.dataset.contractStations) continue;
-        const button=document.createElement('button');
-        button.type='button'; button.dataset.office=station.tab;
-        button.setAttribute('aria-label',station.label); button.setAttribute('aria-controls','office-content');
-        const short=document.createElement('span'), full=document.createElement('span');
-        short.className='station-name'; short.textContent=station.short;
-        full.className='station-full'; full.textContent=station.label;
-        button.append(officeIcon(station.icon),short,full);
-        slot.before(button);
-      }
-      slot.remove();
+    const slots=new Map(Array.from(this.panel.querySelectorAll('[data-contract-stations]'),
+      slot=>[slot.dataset.contractStations,slot]));
+    for (const {station} of HarbourContracts.entries) {
+      const slot=slots.get(station.group);
+      if (!slot) throw Error('找不到港务页签分组：'+station.group);
+      const button=document.createElement('button');
+      button.type='button'; button.dataset.office=station.tab;
+      button.setAttribute('aria-label',station.label); button.setAttribute('aria-controls','office-content');
+      const short=document.createElement('span'), full=document.createElement('span');
+      short.className='station-name'; short.textContent=station.short;
+      full.className='station-full'; full.textContent=station.label;
+      button.append(officeIcon(station.icon),short,full);
+      slot.before(button);
     }
+    for (const slot of slots.values()) slot.remove();
     for (const b of this.panel.querySelectorAll('[data-office]')) b.onclick=()=>this.visit(b.dataset.office);
     addEventListener('ledgerchange',()=>this.refresh());
     document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
@@ -84,9 +109,10 @@ const PortOffice = {
     const focusInShare=share?.contains(active);
     this.content.replaceChildren();
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
+    const contract=HarbourContracts.forTab(this.tab);
     if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
-    else if (HarbourContracts.stations.has(this.tab)) HarbourContracts.stations.get(this.tab).office(this.content,port);
+    else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
     else if (this.tab==='journal') {
       Naturalist.render(this.content);
@@ -242,7 +268,7 @@ const PortOffice = {
     }
     if (!this.readLetter) {
       ShoreSalvage.office(root,port);
-      for (const contract of HarbourContracts.stations.values()) {
+      for (const contract of HarbourContracts.entries) {
         const notice=contract.quayNotice?.(port);
         if (!notice) continue;
         const {tab,icon,label}=contract.station;
@@ -296,3 +322,5 @@ const PortOffice = {
     card.append(title,pricing,choices,policy,quote,buy);
   }
 };
+
+export { PortOffice };

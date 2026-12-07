@@ -1,3 +1,26 @@
+import { byId, closeDeckTools, deckToolsOpen } from '../ui/dom.js';
+import { QS, isVoyagePreview } from '../voyage/catalog.js';
+import { canvas } from '../render/context.js';
+import { clamp, smooth } from '../core/math.js';
+import { Weather } from '../world/weather.js';
+import { Boat } from '../vessels/sailing.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { Whales } from '../wildlife/whales.js';
+import { DeckWalk } from '../voyage/deck-walk.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingSound, FishingStation, toggleFishing } from '../fishing/station-and-sound.js';
+import { FishingHUD, FishingLead } from '../fishing/catch-journal.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { CampShore } from '../camping/shore.js';
+import { previewHarbour, setSail } from '../startup/voyage.js';
+
 /* ---------- input ---------- */
 const Keys = {};
 const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
@@ -381,3 +404,8 @@ function shipClock(hour=Weather.hour) {
   const minutes=((Math.floor(hour*60)%1440)+1440)%1440;
   return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
+
+export {
+  Keys, TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, keyHalyard,
+  keyHelm, resetInput, sailingKeySources, shipClock
+};

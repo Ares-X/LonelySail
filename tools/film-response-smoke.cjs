@@ -1,38 +1,39 @@
 // Drive the final game compositor with known radiances. The night lamp and
 // crest glints regularly exceed scene white by an order of magnitude.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 function measure() {
-  S.t = 1000.02;
-  GAME.render();
-  const clocks = [PR.sky, PR.boat].map((p, i) => gl.getUniform(p.p, i ? p.u.uT : p.u.uTime));
-  const texture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 1, 1);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  const p = PR.comp;
-  gl.useProgram(p.p);
-  gl.viewport(0, 0, 1, 1);
-  setU(p, 'uBloomK', 0); setU(p, 'uAir', 0);
-  setU(p, 'uExpo', 1); setU(p, 'uSat', 1);
-  setU(p, 'uLift', [0,0,0]); setU(p, 'uGain', [1,1,1]);
+  sailQA.S.t = 1000.02;
+  sailQA.render();
+  const clocks = [sailQA.PR.sky, sailQA.PR.boat].map((p, i) => sailQA.gl.getUniform(p.p, i ? p.u.uT : p.u.uTime));
+  const texture = sailQA.gl.createTexture();
+  sailQA.gl.activeTexture(sailQA.gl.TEXTURE0);
+  sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D, texture);
+  sailQA.gl.texStorage2D(sailQA.gl.TEXTURE_2D, 1, sailQA.gl.RGBA32F, 1, 1);
+  sailQA.gl.texParameteri(sailQA.gl.TEXTURE_2D, sailQA.gl.TEXTURE_MIN_FILTER, sailQA.gl.NEAREST);
+  sailQA.gl.texParameteri(sailQA.gl.TEXTURE_2D, sailQA.gl.TEXTURE_MAG_FILTER, sailQA.gl.NEAREST);
+  const p = sailQA.PR.comp;
+  sailQA.gl.useProgram(p.p);
+  sailQA.gl.viewport(0, 0, 1, 1);
+  sailQA.setU(p, 'uBloomK', 0); sailQA.setU(p, 'uAir', 0);
+  sailQA.setU(p, 'uExpo', 1); sailQA.setU(p, 'uSat', 1);
+  sailQA.setU(p, 'uLift', [0,0,0]); sailQA.setU(p, 'uGain', [1,1,1]);
   function sample(rgb) {
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.FLOAT, Float32Array.of(...rgb,1));
-    drawFS();
+    sailQA.gl.texSubImage2D(sailQA.gl.TEXTURE_2D, 0, 0, 0, 1, 1, sailQA.gl.RGBA, sailQA.gl.FLOAT, Float32Array.of(...rgb,1));
+    sailQA.drawFS();
     const rgba = new Uint8Array(4);
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    sailQA.gl.readPixels(0, 0, 1, 1, sailQA.gl.RGBA, sailQA.gl.UNSIGNED_BYTE, rgba);
     return Array.from(rgba.subarray(0,3));
   }
   const greys = [.015,.05,.18,1,3,7,12,32].map(x => sample([x,x,x])[0]);
   const lamp = sample([11,4,.9]);
-  gl.deleteTexture(texture);
-  return {clocks, greys, lamp, glError:gl.getError()};
+  sailQA.gl.deleteTexture(texture);
+  return {clocks, greys, lamp, glError:sailQA.gl.getError()};
 }
 
 // The cloud path and water detail can both be valid 2D textures. WebGL will
@@ -40,34 +41,34 @@ function measure() {
 function inspectShowerDepth() {
   const bound = {};
   function inspectDraw(method, pass) {
-    const draw = gl[method];
-    const program = PR[pass];
-    gl[method] = function (...args) {
-      if (gl.getParameter(gl.CURRENT_PROGRAM) === program.p) {
-        const previous = gl.getParameter(gl.ACTIVE_TEXTURE);
-        const unit = gl.getUniform(program.p, program.u.uShowerDepth);
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        bound[pass] = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY) === showerDepth;
-        gl.activeTexture(previous);
-        delete gl[method];
+    const draw = sailQA.gl[method];
+    const program = sailQA.PR[pass];
+    sailQA.gl[method] = function (...args) {
+      if (sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM) === program.p) {
+        const previous = sailQA.gl.getParameter(sailQA.gl.ACTIVE_TEXTURE);
+        const unit = sailQA.gl.getUniform(program.p, program.u.uShowerDepth);
+        sailQA.gl.activeTexture(sailQA.gl.TEXTURE0 + unit);
+        bound[pass] = sailQA.gl.getParameter(sailQA.gl.TEXTURE_BINDING_2D_ARRAY) === sailQA.showerDepth;
+        sailQA.gl.activeTexture(previous);
+        delete sailQA.gl[method];
       }
       return draw.apply(this, args);
     };
   }
   inspectDraw('drawElements', 'ocean');
   inspectDraw('drawArrays', 'sky');
-  try { GAME.render(); }
-  finally { delete gl.drawElements; delete gl.drawArrays; }
+  try { sailQA.render(); }
+  finally { delete sailQA.gl.drawElements; delete sailQA.gl.drawArrays; }
   return bound;
 }
 
 function waterContinuity(check) {
-  GAME.warm(2);
-  const w = RT.w, h = Math.floor(RT.h / 3);
+  sailQA.warm(2);
+  const w = sailQA.RT.w, h = Math.floor(sailQA.RT.h / 3);
   function read() {
-    GAME.render();
+    sailQA.render();
     const water = new Uint8Array(w*h*4);
-    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, water);
+    sailQA.gl.readPixels(0, 0, w, h, sailQA.gl.RGBA, sailQA.gl.UNSIGNED_BYTE, water);
     return water;
   }
   function changedFraction(a, b) {
@@ -83,27 +84,27 @@ function waterContinuity(check) {
     // and wave facets should still lie on the same pixels as at zero.
     const edge = 4096 - 1/1024;
     function wind(x, z) {
-      S.windTravel[0] = x;
-      S.windTravel[1] = z;
+      sailQA.S.windTravel[0] = x;
+      sailQA.S.windTravel[1] = z;
       return read();
     }
     const reference = wind(0, 0);
     return {x:changedFraction(reference, wind(edge, 0)),
-      z:changedFraction(reference, wind(0, edge)), glError:gl.getError()};
+      z:changedFraction(reference, wind(0, edge)), glError:sailQA.gl.getError()};
   }
   // Scene 02 straddles the former day/night normal switch within 0.54 s.
   function hour(value) {
-    Weather.hour = value;
-    Sky.update(Weather.cur,value);
+    sailQA.Weather.hour = value;
+    sailQA.Sky.update(sailQA.Weather.cur,value);
     return read();
   }
   const before = 5.92431, after = 5.92446;
   return {dawn:changedFraction(hour(before),hour(after)),
-    dusk:changedFraction(hour(24-after),hour(24-before)),glError:gl.getError()};
+    dusk:changedFraction(hour(24-after),hour(24-before)),glError:sailQA.gl.getError()};
 }
 
 (async () => {
-  const game = path.resolve(process.argv[2] || path.join(__dirname, '../lonelysail.html'));
+  const game = path.resolve(process.argv[2] || qaGamePath());
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
@@ -121,30 +122,30 @@ function waterContinuity(check) {
     assert.ok(r.lamp[0] > r.lamp[1] && r.lamp[1] > r.lamp[2], 'a warm source retains its colour');
     await page.goto(pathToFileURL(game).href + '?test&practice&scene=18');
     const finite = await page.evaluate(() => {
-      if (!HAS_FLOAT) return true;
-      GAME.warm(2); GAME.render();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, RT.sceneFBO);
-      const hdr = new Float32Array(RT.w * RT.h * 4);
-      gl.readPixels(0, 0, RT.w, RT.h, gl.RGBA, gl.FLOAT, hdr);
-      return gl.getError() === 0 && hdr.every(Number.isFinite);
+      if (!sailQA.HAS_FLOAT) return true;
+      sailQA.warm(2); sailQA.render();
+      sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER, sailQA.RT.sceneFBO);
+      const hdr = new Float32Array(sailQA.RT.w * sailQA.RT.h * 4);
+      sailQA.gl.readPixels(0, 0, sailQA.RT.w, sailQA.RT.h, sailQA.gl.RGBA, sailQA.gl.FLOAT, hdr);
+      return sailQA.gl.getError() === 0 && hdr.every(Number.isFinite);
     });
     assert.ok(finite, 'rain above and below the summit of the spray plume produces finite radiance');
     await page.goto(pathToFileURL(game).href + '?test&practice&scene=10');
     const depth = await page.evaluate(inspectShowerDepth);
     const bow = await page.evaluate(() => {
       const readSky = () => {
-        GAME.render();
-        const pixels = new Uint8Array(RT.w * Math.floor(RT.h / 2) * 4);
-        gl.readPixels(0, Math.ceil(RT.h / 2), RT.w, Math.floor(RT.h / 2), gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        sailQA.render();
+        const pixels = new Uint8Array(sailQA.RT.w * Math.floor(sailQA.RT.h / 2) * 4);
+        sailQA.gl.readPixels(0, Math.ceil(sailQA.RT.h / 2), sailQA.RT.w, Math.floor(sailQA.RT.h / 2), sailQA.gl.RGBA, sailQA.gl.UNSIGNED_BYTE, pixels);
         return pixels;
       };
-      GAME.warm(2);
-      const amount = Weather.cur.rainbow;
+      sailQA.warm(2);
+      const amount = sailQA.Weather.cur.rainbow;
       readSky();
       const lit = readSky();
-      Weather.cur.rainbow = 0;
+      sailQA.Weather.cur.rainbow = 0;
       const unlit = readSky();
-      Weather.cur.rainbow = amount;
+      sailQA.Weather.cur.rainbow = amount;
       const repeat = readSky();
       let red = 0, blue = 0;
       for (let i = 0; i < lit.length; i += 4) {
@@ -153,7 +154,7 @@ function waterContinuity(check) {
         if (r >= 2 && r > b) red++;
         if (b >= 2 && b > r) blue++;
       }
-      return {red, blue, weather:Weather.ovr, glError:gl.getError()};
+      return {red, blue, weather:sailQA.Weather.ovr, glError:sailQA.gl.getError()};
     });
     await page.goto(pathToFileURL(game).href + '?test&practice&scene=02');
     const twilight = await page.evaluate(waterContinuity,'twilight');

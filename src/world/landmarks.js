@@ -1,3 +1,15 @@
+import { DEPARTURE, Globe } from './geography.js';
+import { gl } from '../render/context.js';
+import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import {
+  coastMaterial, farPierLens, pearlDeckMaterial, pearlFinish, shoreCanvas, vesselMaterial
+} from '../shaders/vessels.js';
+import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
+import { Waves } from './waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { fbmJ, vnJ } from './weather.js';
+import { Islands, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
+
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
   const B = new MeshBuilder();
@@ -1059,3 +1071,10 @@ function buildCoastalPines(I) {
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return B.build();
 }
+
+export {
+  HARBOURS, addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
+  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildReefRemains,
+  buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks, homeBayBerth,
+  homeBayPier, homeBayShore, lighthouseLensY, moonGateSight, placeShoreRocks
+};

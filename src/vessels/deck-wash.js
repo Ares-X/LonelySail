@@ -1,3 +1,9 @@
+import { clamp } from '../core/math.js';
+import { junkDeckWashSpan } from '../shaders/vessels.js';
+import { Waves } from '../world/waves.js';
+import { fleetDeck, fleetHalfBeam } from './geometry.js';
+import { junkBulwarkHeight } from './junk-and-catamaran.js';
+
 import { createDeckWater } from './deck-water.js';
 
 /* Water over the junk's rails. Three local stations, positive-X side first. */
@@ -33,3 +39,5 @@ const DeckWash = {
     this.advance(m[1],m[9],dt,wind);
   },
 };
+
+export { DeckWash };

@@ -1,3 +1,12 @@
+import { gl } from '../render/context.js';
+import { TAU, add3, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { makeVAO } from '../render/webgl.js';
+import { waistStations } from '../shaders/ocean.js';
+import { pearlCordMaterial, pearlDeckMaterial, pearlHemp, vesselMaterial, wheelWood } from '../shaders/vessels.js';
+import { Waves } from '../world/waves.js';
+import { buildBoat, rigSpanBuffer } from './shipyard.js';
+import { finishScenery } from '../world/coastlines.js';
+
 /* ---------------- Boat geometry ---------------- */
 const HULL = {
   len: 7, hb(z, sternTaper) { const t = z / 3.5; return z > 0 ? 1.12 * Math.pow(Math.max(1 - t * t, 0), 0.62) : 1.12 * Math.sqrt(Math.max(1 - sternTaper * t * t, 0)); },
@@ -519,3 +528,9 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
   for (const dx of [-1, 1]) B.cyl([-.57, capstanY + .70, capstanZ - .46 * dx],
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
+
+export {
+  HULL, MeshBuilder, addCapstan, addFleetHull, addPaneLantern, addPennant, addRudderBlade,
+  addWheelBitts, buildShipsWheel, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection,
+  hullWaterlineAt
+};

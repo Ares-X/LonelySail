@@ -1,3 +1,17 @@
+import { Globe, turtleHabitat } from '../world/geography.js';
+import { storageScale } from '../render/context.js';
+import { lerp, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { Weather } from '../world/weather.js';
+import { Boat } from '../vessels/sailing.js';
+import { Fish } from './flying-fish.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { bearingDeg, compassPoint } from '../navigation/chart.js';
+import { S } from '../voyage/simulation.js';
+import { inView } from '../render/passes/surface-objects.js';
+import { harbourRenderer } from '../render/coordinator.js';
+
 // A resident turtle forages in the sheltered, charted reef channel.
 const SeaTurtle={
   animal:null,
@@ -46,3 +60,5 @@ const SeaTurtle={
       '留意'+bearing+'面的礁边，绿海龟会浮出水面换气。';
   }
 };
+
+export { SeaTurtle };

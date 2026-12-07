@@ -1,12 +1,13 @@
 // Paired sailing runs with the same departure, wind, waves and sheet setting.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
 
 async function advance(page, seconds) {
@@ -14,16 +15,16 @@ async function advance(page, seconds) {
     let heel = 0, drive = 0, speed = 0, ground = false;
     const frames = Math.round(seconds * 30);
     for (let i = 0; i < frames; i++) {
-      GAME.step(1 / 30);
-      heel += Math.abs(Boat.roll) * 180 / Math.PI;
-      drive += Boat.drive;
-      speed += Boat.u * 1.944;
-      ground ||= Boat.ground > 0;
+      sailQA.step(1 / 30);
+      heel += Math.abs(sailQA.Boat.roll) * 180 / Math.PI;
+      drive += sailQA.Boat.drive;
+      speed += sailQA.Boat.u * 1.944;
+      ground ||= sailQA.Boat.ground > 0;
     }
-    const square = Boat.airRig.panels.filter(p => p.sail.rig === 'square');
+    const square = sailQA.Boat.airRig.panels.filter(p => p.sail.rig === 'square');
     return {heel: heel / frames, drive: drive / frames, speed: speed / frames, ground,
-      roll: Math.abs(Boat.roll) * 180 / Math.PI, spill: Boat.spill,
-      sheet: Boat.sheet, area: Boat.area, auto: Boat.autoTrim,
+      roll: Math.abs(sailQA.Boat.roll) * 180 / Math.PI, spill: sailQA.Boat.spill,
+      sheet: sailQA.Boat.sheet, area: sailQA.Boat.area, auto: sailQA.Boat.autoTrim,
       courses: square.filter(p => p.sail.reefBand[0] === 0).map(p => p.open),
       topsails: square.filter(p => p.sail.reefBand[0] > 0).map(p => p.open)};
   }, seconds);
@@ -39,12 +40,12 @@ async function passage(page, ship, hold, auto, windAngle = 65) {
   // Start on a close reach. Use the game's wind, waves, heel and speed
   // integration throughout. Leave the rudder free equally on both runs.
   await page.evaluate(windAngle => {
-    Waves.originX=DEPARTURE.x; Waves.originZ=DEPARTURE.z;
-    Boat.x=Boat.z=0; Islands.update(0);
-    Weather.init(OVR.find(preset => preset.name === '大风'));
-    Waves.windAng = Weather.windBearing(Weather.cur.storm);
-    Boat.heading = Waves.windAng + Math.PI - windAngle * Math.PI / 180;
-    Boat.sheet = .66; Boat.area=.8; Boat.u = 3.2; Boat.autoTrim=true;
+    sailQA.Waves.originX=sailQA.DEPARTURE.x; sailQA.Waves.originZ=sailQA.DEPARTURE.z;
+    sailQA.Boat.x=sailQA.Boat.z=0; sailQA.Islands.update(0);
+    sailQA.Weather.init(sailQA.OVR.find(preset => preset.name === '大风'));
+    sailQA.Waves.windAng = sailQA.Weather.windBearing(sailQA.Weather.cur.storm);
+    sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - windAngle * Math.PI / 180;
+    sailQA.Boat.sheet = .66; sailQA.Boat.area=.8; sailQA.Boat.u = 3.2; sailQA.Boat.autoTrim=true;
   }, windAngle);
   if (!auto) await page.keyboard.press('r');
   const entry = await advance(page, 2);
@@ -54,8 +55,8 @@ async function passage(page, ship, hold, auto, windAngle = 65) {
   if (hold) await page.keyboard.up('x');
   const free = await advance(page, 9);
   const error = await page.evaluate(() => {
-    GAME.render();
-    return [gl.getError(), gl.isContextLost(), document.querySelector('#err').textContent.trim()];
+    sailQA.render();
+    return [sailQA.gl.getError(), sailQA.gl.isContextLost(), document.querySelector('#err').textContent.trim()];
   });
   assert.deepEqual(error, [0, false, '']);
   return {entry, gust, held, free};
@@ -65,14 +66,14 @@ async function passage(page, ship, hold, auto, windAngle = 65) {
 async function crossPatch(page, dx, dz) {
   await page.goto(url + '&practice&scene=11');
   return page.evaluate(({dx, dz}) => {
-    Boat.x += dx; Boat.z += dz;
-    Boat.heading = Waves.windAng + Math.PI - 1.6;
-    Boat.u = 2; Boat.sheet = .85; Boat.autoTrim = false;
-    GAME.warm(1); GAME.render();
-    const [offsetX, offsetZ, storm, visible] = gl.getUniform(PR.ocean.p, PR.ocean.u.uGustWater);
-    const patch = windPatch(Boat.x + offsetX, Boat.z + offsetZ, storm);
-    return {surface: patch.base + storm * patch.shear, visible, wind: Math.hypot(...Boat.tw),
-      drive: Boat.drive, speed: Boat.u, grounded: Boat.ground, gl: gl.getError()};
+    sailQA.Boat.x += dx; sailQA.Boat.z += dz;
+    sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - 1.6;
+    sailQA.Boat.u = 2; sailQA.Boat.sheet = .85; sailQA.Boat.autoTrim = false;
+    sailQA.warm(1); sailQA.render();
+    const [offsetX, offsetZ, storm, visible] = sailQA.gl.getUniform(sailQA.PR.ocean.p, sailQA.PR.ocean.u.uGustWater);
+    const patch = sailQA.windPatch(sailQA.Boat.x + offsetX, sailQA.Boat.z + offsetZ, storm);
+    return {surface: patch.base + storm * patch.shear, visible, wind: Math.hypot(...sailQA.Boat.tw),
+      drive: sailQA.Boat.drive, speed: sailQA.Boat.u, grounded: sailQA.Boat.ground, gl: sailQA.gl.getError()};
   }, {dx, dz});
 }
 
@@ -95,7 +96,7 @@ async function touchRecovery(browser) {
     const helmTouch = {x: helm.x + helm.width / 2, y: helm.y + helm.height / 2, id: 2};
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{...touchPoints[0], id: 0}, helmTouch]});
     await advance(page, .5);
-    assert.ok(await page.evaluate(() => Boat.rudder > .15 && Boat.spill > .3), 'can steer and ease together');
+    assert.ok(await page.evaluate(() => sailQA.Boat.rudder > .15 && sailQA.Boat.spill > .3), 'can steer and ease together');
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
     assert.ok((await advance(page, 9)).spill < .04, 'touch release trims back in');
     const rail = await page.locator('#helm-rail').boundingBox();
@@ -104,13 +105,13 @@ async function touchRecovery(browser) {
       {x:rail.x + rail.width*fraction, y:rail.y + rail.height/2, id:2}];
     await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:hands(.75)});
     assert.ok((await advance(page, 1)).spill > .2);
-    assert.ok(await page.evaluate(() => Boat.rudder < -.25 && Boat.rudder > -.32), 'hold partial starboard helm');
+    assert.ok(await page.evaluate(() => sailQA.Boat.rudder < -.25 && sailQA.Boat.rudder > -.32), 'hold partial starboard helm');
     await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:hands(.25)});
     await advance(page, 1);
-    assert.ok(await page.evaluate(() => Boat.rudder > .25 && Boat.rudder < .32 && Boat.spill > .9), 'slide through centre while spilling');
+    assert.ok(await page.evaluate(() => sailQA.Boat.rudder > .25 && sailQA.Boat.rudder < .32 && sailQA.Boat.spill > .9), 'slide through centre while spilling');
     await cdp.send('Input.dispatchTouchEvent', {type: 'touchCancel', touchPoints: []});
     assert.ok((await advance(page, 9)).spill < .04, 'interrupted touch releases sail');
-    assert.ok(await page.evaluate(() => TouchHelm.axis === null && Math.abs(Boat.rudder) < .01));
+    assert.ok(await page.evaluate(() => sailQA.TouchHelm.axis === null && Math.abs(sailQA.Boat.rudder) < .01));
     await page.keyboard.down('x');
     assert.ok((await advance(page, 2)).spill > .2);
     await page.evaluate(() => dispatchEvent(new Event('blur')));

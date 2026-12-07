@@ -1,3 +1,9 @@
+import { DEPARTURE, Globe, devilReef, pineIsland, sleeperBank, tabletSite } from './geography.js';
+import { TAU, add3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { Weather } from './weather.js';
+import { S } from '../voyage/simulation.js';
+import { elderWeather } from '../render/passes/apparitions.js';
+
 /* ---------------- Sky model (CPU) ---------------- */
 const SKYKEYS = [
   { s: -0.40, zen: [0.0018, 0.0032, 0.0085], hor: [0.006, 0.0095, 0.019], glow: [0, 0, 0] },
@@ -178,3 +184,5 @@ const Sky = {
     this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));
   }
 };
+
+export { Sky };

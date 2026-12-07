@@ -1,3 +1,35 @@
+import { isVoyagePreview } from '../voyage/catalog.js';
+import { officeIcon } from '../ui/dom.js';
+import { gl } from '../render/context.js';
+import { TAU, add3, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { makeVAO, setU } from '../render/webgl.js';
+import { CLAW_OPENING, pearlCordMaterial, pearlHemp, pearlSheetTone, vesselMaterial } from '../shaders/vessels.js';
+import {
+  MeshBuilder, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck,
+  fleetHalfBeam
+} from './geometry.js';
+import { FLEET } from './junk-and-catamaran.js';
+import { Weather } from '../world/weather.js';
+import { RigStrain } from './rig-strain.js';
+import { Boat, measureCanvas } from './sailing.js';
+import { vessel } from '../render/scene-resources.js';
+import { RT, renderProfiles } from '../render/targets.js';
+import { HomeBay } from '../voyage/home-bay.js';
+import { TempleView } from '../navigation/chart.js';
+import { SailTrial } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishMarket } from '../harbour/fish-market.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Treasury } from '../harbour/treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { readGraphicsVoyage } from '../voyage/position.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { CampShore } from '../camping/shore.js';
+
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
   standard:{helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[]},
@@ -1034,3 +1066,5 @@ function drawRunningRig(P, parts, state, filtered) {
   }
   gl.drawElements(gl.TRIANGLES, rig.count, gl.UNSIGNED_SHORT, 0);
 }
+
+export { Shipyard, addSeatedHelmsman, buildBoat, drawRunningRig, gaffHeadShift, rigSpanBuffer, sailArea };

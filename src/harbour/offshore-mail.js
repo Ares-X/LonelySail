@@ -1,3 +1,31 @@
+import { Globe } from '../world/geography.js';
+import { byId, officeIcon } from '../ui/dom.js';
+import { TAU, clamp } from '../core/math.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { Weather } from '../world/weather.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { Cam } from '../voyage/camera.js';
+import {
+  Chart, TempleView, bearingText, chartLeg, compassPoint, courseTo, distanceText, radiansPerDegree
+} from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { MailRelay } from './mail-relay.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { voyagePosition } from '../voyage/position.js';
+import { activateVoyageAudio } from '../startup/voyage.js';
+import { MailboatWater } from '../vessels/mailboat.js';
+
 const OffshoreMail = {
   section:'offshoreMail',
   station:{tab:'mail',group:'quay',label:'海上邮栈',short:'邮栈',icon:'post'},
@@ -539,3 +567,5 @@ const Mailwatch = {
     byId('mail-erase').hidden=!guess;
   }
 };
+
+export { Mailwatch, OffshoreMail };

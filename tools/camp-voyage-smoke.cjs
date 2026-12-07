@@ -1,6 +1,7 @@
 // Sail the last leg of published route 08 under normal helm and halyard input.
 // Only the simulation clock and the previously retained sardine are fixtures.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -11,10 +12,10 @@ const {renderBuild} = require('./build-game.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
 const entry = '?test&scene=08&seed=154';
-const offline = pathToFileURL(path.resolve(process.env.CAMP_TEST_FILE || path.join(__dirname,'../lonelysail.html'))).href;
+const offline = pathToFileURL(path.resolve(process.env.CAMP_TEST_FILE || qaGamePath())).href;
 
 async function openSite() {
-  const files = renderBuild(true);
+  const files = renderBuild(true,{diagnostics:true});
   const types = {'.html':'text/html', '.js':'text/javascript', '.png':'image/png', '.webp':'image/webp', '.glb':'model/gltf-binary', '.woff2':'font/woff2'};
   const server = http.createServer((req,res) => {
     const file = new URL(req.url,'http://localhost').pathname.slice(1) || 'index.html';
@@ -44,13 +45,13 @@ function countContexts() {
 
 function tick(page, seconds) {
   return page.evaluate(duration => {
-    for(let i=0;i<Math.round(duration*20);i++) GAME.step(.05,0);
-    GAME.step(.001);
+    for(let i=0;i<Math.round(duration*20);i++) sailQA.step(.05,0);
+    sailQA.step(.001);
   },seconds);
 }
 
 async function capture(page, name) {
-  await page.evaluate(() => {GAME.render(); if(gl.getError()!==gl.NO_ERROR) throw Error('WebGL draw failed');});
+  await page.evaluate(() => {sailQA.render(); if(sailQA.gl.getError()!==sailQA.gl.NO_ERROR) throw Error('WebGL draw failed');});
   if (shots) await page.screenshot({path:path.join(shots,name+'.png'),scale:'css'});
 }
 
@@ -75,10 +76,10 @@ async function hold(page, session, key, seconds) {
 
 async function approach(page, session) {
   const press = session?'tap':'click';
-  const start = await page.evaluate(() => ({ship:Boat.ship.id,x:Weather.absX(),z:Weather.absZ(),sailed:S.dist}));
+  const start = await page.evaluate(() => ({ship:sailQA.Boat.ship.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),sailed:sailQA.S.dist}));
   await page.locator('#deck-tools-toggle')[press]();
   await page.locator('#anchor-drop')[press]();
-  assert.equal(await page.evaluate(()=>Anchorage.point),null,'The approaching ship is too fast to anchor');
+  assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
   if (session) await page.locator('#rig-toggle').tap();
   await hold(page,session,'d',8.25);
   await tick(page,7.75);
@@ -87,41 +88,41 @@ async function approach(page, session) {
   const leg = await page.evaluate(() => {
     let range,speed,grounded=false;
     for(let i=0;i<1400;i++) {
-      const x=Weather.absX()+Math.sin(Boat.heading)*Anchorage.bow;
-      const z=Weather.absZ()+Math.cos(Boat.heading)*Anchorage.bow;
-      range=Math.hypot(Globe.dx(x+275107.4),z-53682.6);
-      speed=Math.hypot(Boat.u,Boat.v);
-      grounded ||= Boat.ground>0;
-      if(range<4 && speed<=.72 && Boat.area<=.08) break;
-      GAME.step(.05,0);
+      const x=sailQA.Weather.absX()+Math.sin(sailQA.Boat.heading)*sailQA.Anchorage.bow;
+      const z=sailQA.Weather.absZ()+Math.cos(sailQA.Boat.heading)*sailQA.Anchorage.bow;
+      range=Math.hypot(sailQA.Globe.dx(x+275107.4),z-53682.6);
+      speed=Math.hypot(sailQA.Boat.u,sailQA.Boat.v);
+      grounded ||= sailQA.Boat.ground>0;
+      if(range<4 && speed<=.72 && sailQA.Boat.area<=.08) break;
+      sailQA.step(.05,0);
     }
-    GAME.step(.001);
-    return {range,speed,grounded,sailed:S.dist,area:Boat.area};
+    sailQA.step(.001);
+    return {range,speed,grounded,sailed:sailQA.S.dist,area:sailQA.Boat.area};
   });
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
   if (session) await page.locator('#rig-toggle').tap();
   await page.locator('#deck-tools-toggle')[press]();
   await page.locator('#anchor-drop')[press]();
-  const anchor = await page.evaluate(()=>Anchorage.point);
+  const anchor = await page.evaluate(()=>sailQA.Anchorage.point);
   assert.ok(anchor?.kind==='sand' && anchor.depth>8 && anchor.depth<11,JSON.stringify(anchor));
   return {start,anchor,sailed:leg.sailed-start.sailed};
 }
 
 async function retainedFish(page) {
   await page.evaluate(async()=>{
-    await Ledger.ready;
-    const species=Fishing.species.find(f=>f.id==='sardine');
+    await sailQA.Ledger.ready;
+    const species=sailQA.Fishing.species.find(f=>f.id==='sardine');
     const fish={species,length:18,weight:.18};
-    await FishMarket.recordCatch(FishMarket.receiptPrefix+'camp-voyage-sardine',fish,
-      {at:Date.now(),length:18,weight:.18,ground:fishingGroundAt(voyagePosition()).id},true);
+    await sailQA.FishMarket.recordCatch(sailQA.FishMarket.receiptPrefix+'camp-voyage-sardine',fish,
+      {at:Date.now(),length:18,weight:.18,ground:sailQA.fishingGroundAt(sailQA.voyagePosition()).id},true);
   });
-  assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hold.sardine.count),1);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine.count),1);
 }
 
 async function waitForProps(page) {
   await page.waitForFunction(()=>{
-    GAME.render();
-    return harbourRenderer.camp.assetState==='ready';
+    sailQA.render();
+    return sailQA.harbourRenderer.camp.assetState==='ready';
   },undefined,{timeout:25000,polling:100});
 }
 
@@ -142,28 +143,28 @@ async function move(page,session,key,seconds,advance=tick) {
 
 async function restoreAtAnchor(page) {
   const voyage=await page.evaluate(()=>{
-    const journal={id:VoyageLog.id,started:VoyageLog.started};
-    window.campLoss=gl.getExtension('WEBGL_lose_context');
+    const journal={id:sailQA.VoyageLog.id,started:sailQA.VoyageLog.started};
+    window.campLoss=sailQA.gl.getExtension('WEBGL_lose_context');
     if(!window.campLoss) throw Error('WEBGL_lose_context is required');
     window.campLoss.loseContext();
     return journal;
   });
   assert.ok(voyage.id && voyage.started);
-  await page.waitForFunction(()=>gl.isContextLost() && runtimeHalted);
+  await page.waitForFunction(()=>sailQA.gl.isContextLost() && sailQA.runtimeHalted);
   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.evaluate(()=>window.campLoss.restoreContext())]);
-  await page.waitForFunction(()=>window.GAME && !!Anchorage.point);
-  assert.ok(await page.evaluate(()=>graphicsRecoveryMode && !CampShore.active && !harbourRenderer.camp.active));
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && !!sailQA.Anchorage.point);
+  assert.ok(await page.evaluate(()=>sailQA.graphicsRecoveryMode && !sailQA.CampShore.active && !sailQA.harbourRenderer.camp.active));
   const restored=await page.evaluate(async()=>{
-    await Ledger.ready;
-    GAME.render(); GAME.step(.02);
-    await VoyageLog.flush(true);
-    return {id:VoyageLog.id,started:VoyageLog.started,rows:Ledger.state.logbook.voyages.length};
+    await sailQA.Ledger.ready;
+    sailQA.render(); sailQA.step(.02);
+    await sailQA.VoyageLog.flush(true);
+    return {id:sailQA.VoyageLog.id,started:sailQA.VoyageLog.started,rows:sailQA.Ledger.state.logbook.voyages.length};
   });
   assert.deepEqual(restored,{...voyage,rows:1},'Recovering graphics ashore must continue the same voyage journal');
 }
 
 function locationOnSite(page) {
-  return page.evaluate(()=>PineCampSite.local(CampShore.player.x,CampShore.player.z));
+  return page.evaluate(()=>sailQA.PineCampSite.local(sailQA.CampShore.player.x,sailQA.CampShore.player.z));
 }
 
 async function walkingAxes(page,session) {
@@ -196,26 +197,26 @@ async function walkTo(page,session,axes,u,v,advance=tick) {
 
 function fireState(page) {
   return page.evaluate(()=>{
-    const {fire,light,elapsed}=CampLife.sample();
+    const {fire,light,elapsed}=sailQA.CampLife.sample();
     return {fire,light,elapsed};
   });
 }
 
 async function fireCycle(page,press) {
   await page.waitForFunction(()=>{
-    GAME.step(.05);
-    return Snd.ready && Snd.ctx.state==='running' && CampAudio.visit===CampLife.sample().visit;
+    sailQA.step(.05);
+    return sailQA.Snd.ready && sailQA.Snd.ctx.state==='running' && sailQA.CampAudio.visit===sailQA.CampLife.sample().visit;
   });
   const before=await fireState(page);
-  const soundBefore=await page.evaluate(()=>CampAudio.stats().woodEvents);
+  const soundBefore=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
   await page.locator('#camp-add-wood')[press]();
-  await page.evaluate(()=>GAME.step(.05));
+  await page.evaluate(()=>sailQA.step(.05));
   const cold=await fireState(page);
   assert.equal(cold.fire.state,'out');
   assert.equal(cold.fire.feedId,before.fire.feedId+1);
   assert.equal(cold.fire.addedLogs,before.fire.addedLogs+1);
   assert.deepEqual([cold.fire.flame,cold.fire.heat,cold.light.intensity,cold.light.coalHeat],[0,0,0,0]);
-  assert.equal(await page.evaluate(()=>CampAudio.stats().woodEvents),soundBefore+1);
+  assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),soundBefore+1);
 
   await page.locator('#camp-ignite')[press]();
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
@@ -232,7 +233,7 @@ async function fireCycle(page,press) {
   assert.ok(banked.fire.embers>0 && banked.light.coalHeat>0);
 
   await page.locator('#camp-add-wood')[press]();
-  await page.evaluate(()=>GAME.step(.05));
+  await page.evaluate(()=>sailQA.step(.05));
   await tick(page,2);
   const relit=await fireState(page);
   assert.equal(relit.fire.state,'small');
@@ -254,67 +255,67 @@ async function fireCycle(page,press) {
 async function cook(page,press) {
   await page.locator('#camp-ignite')[press]();
   await tick(page,.5);
-  const before=await page.evaluate(()=>CampLife.sample().fire.feedId);
+  const before=await page.evaluate(()=>sailQA.CampLife.sample().fire.feedId);
   await page.locator('#camp-add-wood')[press]();
   await tick(page,2);
-  const hot=await page.evaluate(()=>CampLife.sample().fire);
+  const hot=await page.evaluate(()=>sailQA.CampLife.sample().fire);
   assert.ok(hot.heat>0 && hot.feedId===before+1);
   await page.locator('#camp-fish').selectOption('sardine');
   await page.locator('#camp-grill')[press]();
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillSet' && cue.sampled)),
     'Placing fish on the grill plays its own recorded action');
   await page.evaluate(()=>{
-    for(let i=0;i<600 && CampCooking.round.faces[0]<.40;i++) GAME.step(.1,0);
-    if(CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
-    GAME.step(.05);
+    for(let i=0;i<600 && sailQA.CampCooking.round.faces[0]<.40;i++) sailQA.step(.1,0);
+    if(sailQA.CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
+    sailQA.step(.05);
   });
-  assert.ok(await page.evaluate(()=>CampAudio.loops.get('sizzle')?.source.buffer===Snd.foley.campSizzle),
+  assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.foley.campSizzle),
     'Fish on the grill plays the sampled sizzle');
   await page.locator('#camp-turn')[press]();
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillTurn' && cue.sampled)),
     'Turning the fish plays a distinct recorded action');
   await page.evaluate(()=>{
-    for(let i=0;i<600 && byId('camp-serve').disabled;i++) GAME.step(.1,0);
+    for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
   });
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
   await page.locator('#camp-serve')[press]();
-  await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine && !CampCooking.round);
-  await page.waitForFunction(()=>{GAME.step(.05); return !CampAudio.loops.has('sizzle');});
+  await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round);
+  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.CampAudio.loops.has('sizzle');});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 
 async function fillHearth(page,press) {
   const button=page.locator('#camp-add-wood');
   await button[press]();
-  await page.evaluate(()=>GAME.step(.05));
+  await page.evaluate(()=>sailQA.step(.05));
   assert.equal(await button.isDisabled(),true,'A full hearth disables the wood control');
   const full=await fireState(page);
-  const audio=await page.evaluate(()=>CampAudio.stats().woodEvents);
+  const audio=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
   // The action also has to reject stale or duplicate input at the capacity limit.
-  assert.equal(await page.evaluate(()=>CampLife.act('add')),false);
-  await page.evaluate(()=>GAME.step(.05));
+  assert.equal(await page.evaluate(()=>sailQA.CampLife.act('add')),false);
+  await page.evaluate(()=>sailQA.step(.05));
   const rejected=await fireState(page);
   assert.deepEqual([rejected.fire.feedId,rejected.fire.addedLogs],[full.fire.feedId,4]);
-  assert.equal(await page.evaluate(()=>CampAudio.stats().woodEvents),audio);
+  assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),audio);
 }
 
 async function ashore(page,session,anchor,mode) {
   const press=session?'tap':'click';
   await page.locator('#shore-land')[press]();
-  await page.waitForFunction(()=>CampShore.active);
+  await page.waitForFunction(()=>sailQA.CampShore.active);
   await tick(page,1);
   await waitForProps(page);
   await capture(page,mode+'-dawn');
   const landing=await locationOnSite(page);
   assert.ok(Math.hypot(landing.u,landing.v)>4,'Arrive on the beach and walk to the hearth');
-  assert.equal(await page.evaluate(()=>Snd.actionFoleyReady),true,'Camp sound samples decode');
-  assert.equal(await page.evaluate(()=>Snd.detailFoleyReady),true,'Camp detail samples decode');
+  assert.equal(await page.evaluate(()=>sailQA.Snd.actionFoleyReady),true,'Camp sound samples decode');
+  assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'Camp detail samples decode');
   await page.evaluate(()=>{
     window.campHeard=[];
-    const voice=CampAudio.voice;
-    CampAudio.voice=function(name,...args){
+    const voice=sailQA.CampAudio.voice;
+    sailQA.CampAudio.voice=function(name,...args){
       const audio=voice.call(this,name,...args);
-      if(audio && !args[0])campHeard.push({name,sampled:audio.source.buffer===Snd.foley[CAMP_SOUNDS[name].recording]});
+      if(audio && !args[0])campHeard.push({name,sampled:audio.source.buffer===sailQA.Snd.foley[sailQA.CAMP_SOUNDS[name].recording]});
       return audio;
     };
   });
@@ -330,31 +331,31 @@ async function ashore(page,session,anchor,mode) {
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');
-  assert.equal(await page.evaluate(()=>CampLife.inReach()),true);
+  assert.equal(await page.evaluate(()=>sailQA.CampLife.inReach()),true);
   await fireCycle(page,press);
   await cook(page,press);
   await fillHearth(page,press);
   await walkTo(page,session,axes,1.3,-3.5);
-  await page.evaluate(()=>Weather.jumpHour(22));
+  await page.evaluate(()=>sailQA.Weather.jumpHour(22));
   await tick(page,12);
   await capture(page,mode+'-night');
-  const flame=await page.evaluate(()=>({fire:CampLife.sample().fire.state,draws:CampFirePass.stats.draws,
-    objects:harbourRenderer.camp.drawCounts.main,clock:Weather.hour}));
+  const flame=await page.evaluate(()=>({fire:sailQA.CampLife.sample().fire.state,draws:sailQA.CampFirePass.stats.draws,
+    objects:sailQA.harbourRenderer.camp.drawCounts.main,clock:sailQA.Weather.hour}));
   assert.ok(flame.draws>0 && flame.objects>0 && flame.clock>21,JSON.stringify(flame));
   await page.locator('#shore-help')[press]();
   const paused=await fireState(page);
   await tick(page,.5);
-  assert.equal(await page.evaluate(()=>S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
+  assert.equal(await page.evaluate(()=>sailQA.S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
   assert.deepEqual(await fireState(page),paused,'Shoreside help must preserve the shared fire and light sample');
   await page.locator('#weather-mode').selectOption({label:'中雨'});
-  await page.evaluate(()=>Weather.jumpHour(9));
+  await page.evaluate(()=>sailQA.Weather.jumpHour(9));
   await tick(page,30);
-  const outside=await page.evaluate(()=>({...CampLife.sample().listener, rain:Weather.cur.rain}));
+  const outside=await page.evaluate(()=>({...sailQA.CampLife.sample().listener, rain:sailQA.Weather.cur.rain}));
   assert.ok(outside.roof<.1 && outside.rain>.1,JSON.stringify(outside));
   await walkTo(page,session,axes,-2.1,3.2);
   const inside=await page.evaluate(()=>{
-    const sample=CampLife.sample();
-    return {weather:sample.weather,listener:sample.listener,seaRain:Weather.cur.rain,seaWind:Weather.cur.wind};
+    const sample=sailQA.CampLife.sample();
+    return {weather:sample.weather,listener:sample.listener,seaRain:sailQA.Weather.cur.rain,seaWind:sailQA.Weather.cur.wind};
   });
   assert.equal(inside.weather.rain,inside.seaRain);
   assert.equal(inside.weather.wind,inside.seaWind);
@@ -363,46 +364,46 @@ async function ashore(page,session,anchor,mode) {
   // Rebase the actual island under a sheltered listener. The drying law and
   // shelter sample must follow simulation time even across this origin change.
   const drying=await page.evaluate(()=>{
-    const sample=CampLife.sample(), local=sample.weather, origin=Waves.originX, rain=Weather.cur.rain;
+    const sample=sailQA.CampLife.sample(), local=sample.weather, origin=sailQA.Waves.originX, rain=sailQA.Weather.cur.rain;
     const open=local.wetOpen, covered=local.wetCovered, fireX=sample.firePoint[0];
     try {
-      Weather.cur.rain=0; Waves.originX+=256; CampLife.refresh(12);
+      sailQA.Weather.cur.rain=0; sailQA.Waves.originX+=256; sailQA.CampLife.refresh(12);
       return {open,after:local.wetOpen,covered:local.wetCovered,roof:sample.listener.roof,
-        fireDelta:sample.firePoint[0]-fireX,canFeed:CampLife.act('add')};
+        fireDelta:sample.firePoint[0]-fireX,canFeed:sailQA.CampLife.act('add')};
     } finally {
-      Weather.cur.rain=rain; Waves.originX=origin;
-      local.wetOpen=open; local.wetCovered=covered; CampLife.refresh(0);
+      sailQA.Weather.cur.rain=rain; sailQA.Waves.originX=origin;
+      local.wetOpen=open; local.wetCovered=covered; sailQA.CampLife.refresh(0);
     }
   });
   assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
   assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
   assert.equal(drying.fireDelta,-256);
   await page.locator('#shore-seat')[press]();
-  assert.equal(await page.evaluate(()=>CampShore.seated),true);
+  assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
-  assert.deepEqual(await page.evaluate(()=>Anchorage.point),anchor);
+  assert.deepEqual(await page.evaluate(()=>sailQA.Anchorage.point),anchor);
   // Return to morning sailing conditions before weighing. Time and weather run on the same voyage clock ashore.
   await page.locator('#shore-help')[press]();
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
-  for(let i=0;i<22 && await page.evaluate(()=>Anchorage.exposed(Anchorage.point));i++) await tick(page,8);
+  for(let i=0;i<22 && await page.evaluate(()=>sailQA.Anchorage.exposed(sailQA.Anchorage.point));i++) await tick(page,8);
   return {landing,flame,roof:inside.listener.roof,rain:inside.seaRain};
 }
 
 function resources(page) {
   return page.evaluate(()=>{
-    const camp=harbourRenderer.camp, fire=CampFirePass.stats, memory=harbourRenderer.renderer.info.memory;
-    return {active:CampShore.active,group:camp.group!==null,state:camp.assetState,life:!!CampLife.sample(),
+    const camp=sailQA.harbourRenderer.camp, fire=sailQA.CampFirePass.stats, memory=sailQA.harbourRenderer.renderer.info.memory;
+    return {active:sailQA.CampShore.active,group:camp.group!==null,state:camp.assetState,life:!!sailQA.CampLife.sample(),
       targets:fire.targets,programs:fire.programs,draws:fire.draws,props:camp.drawCounts.main+camp.drawCounts.mirror,
-      geometry:memory.geometries,textures:memory.textures,voices:CampAudio.stats().nodes,contexts:campContextCounts()};
+      geometry:memory.geometries,textures:memory.textures,voices:sailQA.CampAudio.stats().nodes,contexts:campContextCounts()};
   });
 }
 
 async function leave(page,press) {
   await page.locator('#shore-return')[press]();
   await tick(page,.2);
-  await page.evaluate(()=>GAME.render());
-  await page.waitForFunction(()=>!CampAudio.stats().nodes);
+  await page.evaluate(()=>sailQA.render());
+  await page.waitForFunction(()=>!sailQA.CampAudio.stats().nodes);
   const stats=await resources(page);
   assert.ok(!stats.active && !stats.life && !stats.group && stats.state==='idle' && !stats.targets && !stats.programs && !stats.voices,JSON.stringify(stats));
   assert.deepEqual(stats.contexts,[1,1]);
@@ -411,14 +412,14 @@ async function leave(page,press) {
 
 async function repeatedVisits(page,baseline) {
   for(let n=0;n<20;n++) {
-    const ready=await page.evaluate(()=>({ready:!!CampShore.canLand(),idle:CampShore.idle(),
-      speed:Math.hypot(Boat.u,Boat.v),range:Math.hypot(Globe.dx(Weather.absX()-Anchorage.point.x),Weather.absZ()-Anchorage.point.z),
-      exposed:Anchorage.exposed(Anchorage.point),hidden:byId('shore-land').hidden}));
+    const ready=await page.evaluate(()=>({ready:!!sailQA.CampShore.canLand(),idle:sailQA.CampShore.idle(),
+      speed:Math.hypot(sailQA.Boat.u,sailQA.Boat.v),range:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-sailQA.Anchorage.point.x),sailQA.Weather.absZ()-sailQA.Anchorage.point.z),
+      exposed:sailQA.Anchorage.exposed(sailQA.Anchorage.point),hidden:sailQA.byId('shore-land').hidden}));
     assert.ok(ready.ready && !ready.hidden,JSON.stringify({n,ready}));
-    const ground=await page.evaluate(()=>({time:S.simT,wet:CampLife.lastGround.open,
-      departed:CampLife.lastGround.time,visit:CampLife.visit,rain:Weather.cur.rain}));
+    const ground=await page.evaluate(()=>({time:sailQA.S.simT,wet:sailQA.CampLife.lastGround.open,
+      departed:sailQA.CampLife.lastGround.time,visit:sailQA.CampLife.visit,rain:sailQA.Weather.cur.rain}));
     await page.locator('#shore-land').click();
-    const entered=await page.evaluate(()=>({visit:CampLife.sample().visit,wet:CampLife.sample().weather.wetOpen}));
+    const entered=await page.evaluate(()=>({visit:sailQA.CampLife.sample().visit,wet:sailQA.CampLife.sample().weather.wetOpen}));
     const expected=ground.rain+(ground.wet-ground.rain)*Math.exp(-(ground.time-ground.departed)/(ground.rain>ground.wet?25:180));
     assert.equal(entered.visit,ground.visit+1);
     assert.ok(Math.abs(entered.wet-expected)<1e-10,'A returning visitor inherits and ages the actual ground moisture');
@@ -431,10 +432,10 @@ async function repeatedVisits(page,baseline) {
       await page.locator('#camp-ignite').click();
       await tick(page,2);
       const active=await page.evaluate(()=>{
-        const before=CampFirePass.stats.draws;
-        GAME.render();
-        const {draws,targets,programs}=CampFirePass.stats;
-        return {submissions:draws-before,targets,programs,error:gl.getError()};
+        const before=sailQA.CampFirePass.stats.draws;
+        sailQA.render();
+        const {draws,targets,programs}=sailQA.CampFirePass.stats;
+        return {submissions:draws-before,targets,programs,error:sailQA.gl.getError()};
       });
       assert.ok(active.submissions>0 && active.targets>0 && active.programs>0 && !active.error,
         `Fire must render before leaving visit ${n+1}: ${JSON.stringify(active)}`);
@@ -443,9 +444,9 @@ async function repeatedVisits(page,baseline) {
     assert.deepEqual([stats.geometry,stats.textures],[baseline.geometry,baseline.textures],`Resource count after visit ${n+1}: ${JSON.stringify(stats)}`);
   }
   await tick(page,2);
-  await page.evaluate(()=>GAME.render());
+  await page.evaluate(()=>sailQA.render());
   const settled=await resources(page);
-  const now=await page.evaluate(()=>{GAME.render();return [CampFirePass.stats.draws,harbourRenderer.camp.drawCounts.main+harbourRenderer.camp.drawCounts.mirror];});
+  const now=await page.evaluate(()=>{sailQA.render();return [sailQA.CampFirePass.stats.draws,sailQA.harbourRenderer.camp.drawCounts.main+sailQA.harbourRenderer.camp.drawCounts.mirror];});
   assert.deepEqual(now,[settled.draws,settled.props],'Released camps make zero offshore render submissions');
 }
 
@@ -466,8 +467,8 @@ async function run(browser,site,mobile) {
     const session=mobile?await context.newCDPSession(page):null;
     const mode=mobile?'touch-offline':'desktop-web', press=mobile?'tap':'click';
     await page.goto((mobile?offline:site.origin+'/')+entry);
-    await page.waitForFunction(()=>window.GAME,undefined,{timeout:90000});
-    await page.evaluate(()=>GAME.render());
+    await page.waitForFunction(()=>window.sailQA?.rendererReady,undefined,{timeout:90000});
+    await page.evaluate(()=>sailQA.render());
     const idle=await resources(page);
     assert.ok(!idle.active && !idle.group && !idle.life && !idle.targets && !idle.programs && !idle.draws && !idle.props && !idle.voices,JSON.stringify(idle));
     await retainedFish(page);
@@ -480,20 +481,20 @@ async function run(browser,site,mobile) {
       await page.route('**/*.glb',route=>route.fulfill({status:404,body:'missing'}));
       await page.locator('#shore-land').click();
       await tick(page,.2);
-      await page.waitForFunction(()=>{GAME.render(); return harbourRenderer.camp.assetState==='fallback';});
-      assert.ok(await page.evaluate(()=>harbourRenderer.camp.group.children.length>0 && !gl.getError()));
+      await page.waitForFunction(()=>{sailQA.render(); return sailQA.harbourRenderer.camp.assetState==='fallback';});
+      assert.ok(await page.evaluate(()=>sailQA.harbourRenderer.camp.group.children.length>0 && !sailQA.gl.getError()));
       await capture(page,'desktop-missing-asset');
       await restoreAtAnchor(page);
     }
-    const restored=await page.evaluate(()=>({ship:Boat.ship.id,anchor:Anchorage.point}));
+    const restored=await page.evaluate(()=>({ship:sailQA.Boat.ship.id,anchor:sailQA.Anchorage.point}));
     assert.equal(restored.ship,leg.start.ship);
     assert.deepEqual(restored.anchor,leg.anchor);
     await page.locator('#anchor-raise')[press]();
-    assert.equal(await page.evaluate(()=>Anchorage.point),null);
+    assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
     if(mobile) await page.locator('#rig-toggle').tap();
     await hold(page,session,'w',1.8);
     await hold(page,session,'a',1);
-    const sailing=await page.evaluate(()=>({area:Boat.area,u:Boat.u,rudder:Boat.rudder,error:gl.getError()}));
+    const sailing=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u,rudder:sailQA.Boat.rudder,error:sailQA.gl.getError()}));
     assert.ok(sailing.area>.2 && sailing.u>.05 && sailing.rudder>.15 && !sailing.error,JSON.stringify(sailing));
     assert.deepEqual(errors,[]);
     assert.deepEqual(unexpected,[]);

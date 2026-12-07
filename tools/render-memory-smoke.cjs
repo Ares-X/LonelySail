@@ -1,10 +1,11 @@
 // Exercise bounded target-allocation failure and resize churn through the real scene.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 function installProbe({maxPixels,rgba8}) {
   window.probe = {attempts:[],live:new Map(),limit:maxPixels};
@@ -40,18 +41,18 @@ async function exercise(browser,mode) {
     await page.goto(url+'?test&scene=04');
     if (!mode.maxPixels) {
       await page.locator('#err button').waitFor();
-      const terminal=await page.evaluate(()=>({count:probe.attempts.length,halted:runtimeHalted,live:[RT.sceneFBO,RT.mirrorFBO,RT.bl.length],error:document.querySelector('#err').textContent}));
+      const terminal=await page.evaluate(()=>({count:probe.attempts.length,halted:sailQA.runtimeHalted,live:[sailQA.RT.sceneFBO,sailQA.RT.mirrorFBO,sailQA.RT.bl.length],error:document.querySelector('#err').textContent}));
       assert.equal(terminal.count,3);
       assert.equal(terminal.halted,true);
       assert.deepEqual(terminal.live,[null,null,0]);
       assert.match(terminal.error,/无法分配航行画面/);
       return;
     }
-    await page.waitForFunction(()=>window.GAME && RT.w>0);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
     const start=await page.evaluate(()=>{
-      GAME.step(1/30);GAME.render();
-      return {attempts:probe.attempts,kind:COLOR_FORMAT_NAME,ms:!!RT.ms,bloom:RT.bl.length,
-        low:RT.profile===renderProfiles.low,depth:gl.getContextAttributes().depth,live:probe.live.size,gl:gl.getError()};
+      sailQA.step(1/30);sailQA.render();
+      return {attempts:probe.attempts,kind:sailQA.COLOR_FORMAT_NAME,ms:!!sailQA.RT.ms,bloom:sailQA.RT.bl.length,
+        low:sailQA.RT.profile===sailQA.renderProfiles.low,depth:sailQA.gl.getContextAttributes().depth,live:probe.live.size,gl:sailQA.gl.getError()};
     });
     assert.equal(start.live,9+2*start.bloom+(start.ms?3:0),'failed allocations must release every target');
     assert.equal(start.gl,0);
@@ -67,14 +68,14 @@ async function exercise(browser,mode) {
     // Use the browser's resize notifications and give the renderer a turn during the drag.
     for(let i=0;i<9;i++) {
       await page.setViewportSize({width:1100+i*5,height:740-i*4});
-      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>{resize();done();})));
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>{sailQA.resize();done();})));
     }
-    await page.waitForFunction(()=>{resize();return RenderResolution.width===1140 && performance.now()>RT.settleUntil && probe.attempts.length>0;});
+    await page.waitForFunction(()=>{sailQA.resize();return sailQA.RenderResolution.width===1140 && performance.now()>sailQA.RT.settleUntil && probe.attempts.length>0;});
     const end=await page.evaluate(()=>{
-      GAME.step(1/30);GAME.render();
-      const draw={w:RT.w,h:RT.h};
-      for(let i=0;i<12;i++)resize();
-      return {...draw,live:probe.live.size,count:probe.attempts.length,gl:gl.getError()};
+      sailQA.step(1/30);sailQA.render();
+      const draw={w:sailQA.RT.w,h:sailQA.RT.h};
+      for(let i=0;i<12;i++)sailQA.resize();
+      return {...draw,live:probe.live.size,count:probe.attempts.length,gl:sailQA.gl.getError()};
     });
     assert.equal(end.live,start.live,'size-dependent allocation must release every replaced resource');
     assert.ok(end.count<9,'rapid resizing must coalesce allocations');
@@ -87,10 +88,10 @@ async function stableVoyage(browser) {
   const page=await browser.newPage({viewport:{width:1366,height:768}});
   try {
     await page.goto(url+'?test&scene=04');
-    await page.waitForFunction(()=>window.GAME && RT.w>0);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
     const runs=await page.evaluate(()=>[true,false].map(hasTimer=>{
-      const resolution=RenderResolution;
-      resolution.observe(0); resolution.level=6; resize();
+      const resolution=sailQA.RenderResolution;
+      resolution.observe(0); resolution.level=6; sailQA.resize();
       let time=0, changes=0;
       // This viewport just makes the display deadline at level 5, but misses
       // it at 6. Count actual framebuffer rebuilds across three simulated minutes.
@@ -98,12 +99,12 @@ async function stableVoyage(browser) {
         const full=resolution.level===6, elapsed=full?.034:.0167;
         time+=elapsed;
         resolution.observe(elapsed,.003,hasTimer ? (full?.030:.014) : null);
-        if(resize())changes++;
+        if(sailQA.resize())changes++;
       }
       const last=resolution.level;
       for(let i=0;i<4200;i++)resolution.observe(.0167,.003,hasTimer ? .006 : null);
-      resize(); GAME.render();
-      return {hasTimer,changes,last,recovered:resolution.level,gl:gl.getError()};
+      sailQA.resize(); sailQA.render();
+      return {hasTimer,changes,last,recovered:resolution.level,gl:sailQA.gl.getError()};
     }));
     assert.deepEqual(runs[0],{hasTimer:true,changes:3,last:5,recovered:6,gl:0});
     assert.ok(runs[1].changes<=11 && runs[1].last===5 && runs[1].recovered===6 && !runs[1].gl);
@@ -115,15 +116,13 @@ async function recoveredTab(browser) {
   const page=await browser.newPage({viewport:{width:1920,height:1080}});
   try {
     await page.addInitScript(()=>{
-      // The modular entry sets this lexical flag after a lost context.
-      window.graphicsRecoveryMode=true;
       localStorage.setItem('lone-sail.quality','1.5');
     });
     await page.goto(url+'?graphics=safe');
     await page.locator('#launch').click();
-    await page.waitForFunction(()=>S.dist>3 && document.documentElement.dataset.boot==='ready');
-    const safe=await page.evaluate(()=>[RT.w,RT.h,!!RT.ms,HAS_FLOAT,
-      localStorage.getItem('lone-sail.quality'),RenderResolution.automatic,gl.getError()]);
+    await page.waitForFunction(()=>sailQA.S.dist>3 && document.documentElement.dataset.boot==='ready');
+    const safe=await page.evaluate(()=>[sailQA.RT.w,sailQA.RT.h,!!sailQA.RT.ms,sailQA.HAS_FLOAT,
+      localStorage.getItem('lone-sail.quality'),sailQA.RenderResolution.automatic,sailQA.gl.getError()]);
     assert.deepEqual(safe,[1280,720,false,true,'1.5',false,0]);
     console.log('Restored tab sails at 1280×720 with HDR; manual preference retained.');
   } finally { await page.close(); }

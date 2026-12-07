@@ -1,3 +1,35 @@
+import { runtimeHalted } from '../startup/runtime-status.js';
+import { HAS_FLOAT, gl, setStorageRange } from './context.js';
+import { Globe } from '../world/geography.js';
+import { M4 } from '../core/math.js';
+import { startupPrograms } from './webgl.js';
+import { Waves } from '../world/waves.js';
+import { WMap, Weather } from '../world/weather.js';
+import { Boat } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { DriftIce } from '../wildlife/ice-and-reef.js';
+import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { vessel } from './scene-resources.js';
+import { cloudNoise, reflectionTex, shadowTex, showerDepth, showerLight } from './static-targets.js';
+import { RT, resize } from './targets.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { Cam } from '../voyage/camera.js';
+import { TempleView, templeSite } from '../navigation/chart.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/simulation.js';
+import { drawFilteredRigging, drawVesselShadow } from './passes/vessels.js';
+import { ElderGaze, drawUndersea, drawVeils, elderWeather } from './passes/apparitions.js';
+import {
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
+  updateSkyReflection
+} from './passes/atmosphere.js';
+import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
+import { drawOceanSurface, oceanGridCenter } from './passes/ocean.js';
+import { breakerLips } from './passes/breakers.js';
+import { finishScene, sceneStorageRange } from './passes/composite.js';
+import { CampFirePass } from './passes/camp-fire.js';
+
 // The mirror and main view share simulation poses, the coast streaming deadline and one WebGL2 context.
 const mirrorProjectionScale = .84;
 function seaReflectionView(vp) {
@@ -94,3 +126,5 @@ function drawVoyageFrame(omit, timer) {
   timer?.end();
   return true;
 }
+
+export { drawVoyageFrame, mirrorProjectionScale, seaReflectionView };

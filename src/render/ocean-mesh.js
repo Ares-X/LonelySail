@@ -1,3 +1,8 @@
+import { gl } from './context.js';
+import { TAU, angWrap, clamp, lerp } from '../core/math.js';
+import { makeVAO } from './webgl.js';
+import { Boat } from '../vessels/sailing.js';
+
 /* ---------------- Ocean mesh ---------------- */
 function buildOcean(sectors, farSpacing) {
   const radii = [0], steps = [0.4];
@@ -184,3 +189,5 @@ function oceanContactCells(vertices,radii,sectors,indexBytes,scratch,x,z,yaw,len
   return {positions:positions.subarray(0,vpos),indices:indices.subarray(0,ipos),
     counts:ranges.subarray(0,counts.length),offsets:starts.subarray(0,offsets.length)};
 }
+
+export { buildOcean };

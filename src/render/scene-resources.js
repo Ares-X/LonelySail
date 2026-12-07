@@ -1,5 +1,28 @@
-gl.flush();
-const emptyVAO = gl.createVertexArray();
+import { gl } from './context.js';
+import { voyage } from '../voyage/catalog.js';
+import { TAU, smooth } from '../core/math.js';
+import { makeVAO, setU } from './webgl.js';
+import { Waves } from '../world/waves.js';
+import { buildOcean } from './ocean-mesh.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import {
+  Islands, buildAtollGrove, buildIslandMesh, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
+  islandMeshRows, outerSkerries, requestScenery
+} from '../world/coastlines.js';
+import {
+  addShoreRocks, buildCapeScenery, buildCoastalPines, buildDagonTablet, buildHarbourWorks,
+  buildLighthouse, buildReefRemains, buildStoneArch, buildWhale, harbourWorks
+} from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { ReefSwimmers } from '../wildlife/ice-and-reef.js';
+import { recoveredVoyage } from '../voyage/routes.js';
+import { HarbourScene } from './harbour-scene.js';
+import { RT } from './targets.js';
+import { inView } from './passes/surface-objects.js';
+
+let emptyVAO, vessel, islHi, islLo, islHorizon, mainlandCoast, reliefMesh, whaleMesh, lightMesh;
+let sceneResourcesReady=false;
 const oceanMeshes = new Map();
 function currentOceanMesh() {
   const profile=RT.profile;
@@ -20,10 +43,9 @@ function vesselMeshes(ship) {
   }
   return fleetMeshes.get(ship);
 }
-if (voyage || recoveredVoyage) {
-  Boat.ship = FLEET.find(ship => ship.id === (recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
+function selectVesselMesh(ship) {
+  vessel=vesselMeshes(ship);
 }
-let vessel = vesselMeshes(Boat.ship);
 // Every vertex lands on the height lattice (or a power-of-two subset).
 // Cull mainland patches individually so a near cape never refines its far side.
 function buildReliefMesh(cells){
@@ -83,11 +105,6 @@ function drawReliefPatches(P,I,lx,lz,vp,detail){
 }
 const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
-// The port mesh and the hull collision fenders share the same authored layout.
-for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
-
-const {islHi,islLo,islHorizon,mainlandCoast,reliefMesh,whaleMesh,lightMesh} =
-  buildScenery();
 function buildScenery() {
   for (const I of outerSkerries) {
     const b = new MeshBuilder();
@@ -122,4 +139,25 @@ function buildScenery() {
   }
   return {islHi,islLo,islHorizon,mainlandCoast,reliefMesh:buildReliefMesh(32),whaleMesh,lightMesh};
 }
-Waves.init(20261204);
+
+function initializeSceneResources() {
+  if (sceneResourcesReady) return;
+  gl.flush();
+  emptyVAO=gl.createVertexArray();
+  if (voyage || recoveredVoyage) {
+    Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
+  }
+  selectVesselMesh(Boat.ship);
+  // The port mesh and the hull collision fenders share the same authored layout.
+  for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
+  ({islHi,islLo,islHorizon,mainlandCoast,reliefMesh,whaleMesh,lightMesh}=buildScenery());
+  Waves.init(20261204);
+  HarbourScene.initializePorts();
+  sceneResourcesReady=true;
+}
+
+export {
+  coastalDetail, drawReliefPatches, emptyVAO, glacierMeshLevels, initializeSceneResources, islHi,
+  islHorizon, islLo, lightMesh, mainlandCoast, oceanMesh, polarShelfMeshLevels, selectVesselMesh,
+  vessel, vesselMeshes, whaleMesh
+};

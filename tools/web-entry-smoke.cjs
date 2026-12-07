@@ -9,6 +9,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
+const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4'};
@@ -40,6 +41,7 @@ async function queuedVoyage(page, site) {
   let release;
   site.gate = new Promise(resolve => { release = resolve; });
   try {
+    await page.addInitScript(observeBrowserAudio);
     await page.goto(site.url, {waitUntil:'commit'});
     await page.waitForFunction(() => document.querySelector('#cover-art img')?.naturalWidth > 0);
     assert.ok(!site.requests.some(name => name.startsWith('assets/coast/')), 'The six coast textures must leave bandwidth for the game download');
@@ -47,23 +49,22 @@ async function queuedVoyage(page, site) {
     assert.ok(await page.locator('#boot-heading').isVisible());
     assert.ok(await page.locator('#boot-progress').isVisible());
     assert.deepEqual(await page.evaluate(() => {
-      window.gestureAudio = earlyVoyageAudio;
-      return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
-    }), [true, false, 'loading']);
+      return [document.documentElement.hasAttribute('data-departing'), window.observedAudioContexts.length, document.documentElement.dataset.boot];
+    }), [true, 1, 'loading']);
   } finally {
     release();
     site.gate = null;
   }
-  await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
-  assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
-  assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
-  await page.waitForFunction(() => coastMaterials.ready);
+  await waitForSailing(page);
+  assert.deepEqual(await page.evaluate(() => window.observedAudioContexts.map(audio => audio.state)), ['running']);
+  assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
+  await waitForCoast(page);
   assert.ok(await page.locator('#departure-footer').isHidden());
   await checkBrand(page);
   await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
-    await page.waitForFunction(() => Math.abs(Boat.rudder) > .1);
+    await page.waitForFunction(() => /左舵 [1-9]/.test(document.querySelector('#helm-read').textContent));
   } finally { await page.keyboard.up('a'); }
 
   const chartImages = await page.evaluate(() => ['chart-paper', 'chart-world-paint', 'chart-landmarks'].map(id =>
@@ -74,14 +75,13 @@ async function queuedVoyage(page, site) {
   assert.ok([paper, world, local].every(name => !site.requests.includes(name)), 'Map art downloaded before opening the chart');
   await page.keyboard.press('g');
   await page.locator('#chart[open]').waitFor();
-  await page.waitForFunction(() => Chart.paper.naturalWidth && Chart.worldPlate.naturalWidth);
+  await page.waitForFunction(() => document.querySelector('#chart-paper').naturalWidth && document.querySelector('#chart-world-paint').naturalWidth);
   assert.ok(site.requests.includes(paper) && site.requests.includes(world));
   assert.ok(!site.requests.includes(local), 'Local landmarks downloaded on the world chart');
   await page.locator('#chart-local').click();
-  await page.waitForFunction(() => Chart.paintings.naturalWidth > 0);
+  await page.waitForFunction(() => document.querySelector('#chart-landmarks').naturalWidth > 0);
   assert.ok(site.requests.includes(local));
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
-  assert.equal(await page.evaluate(() => gl.getError()), 0);
   await checkScene(page);
 }
 
@@ -98,8 +98,11 @@ async function discoverVoyage(page, site) {
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.querySelector('video').paused && document.activeElement.id === 'watch-film');
   await page.getByRole('link', {name:/白沙浅湾/}).click();
-  await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
-  assert.deepEqual(await page.evaluate(() => [voyage.id, isVoyagePreview(), underway]), ['glass-lagoon', true, true]);
+  await page.locator('html[data-boot=ready][data-underway]').waitFor();
+  const query = new URL(page.url()).searchParams;
+  assert.equal(query.get('scene'), 'glass-lagoon');
+  assert.ok(query.has('practice'));
+  assert.equal(await page.locator('#scene-course').inputValue(),'glass-lagoon');
 }
 
 // A slow cover can still be in flight when the runtime and its texture decoder start.
@@ -112,7 +115,7 @@ async function lateCover(page, site) {
   });
   try {
     await page.goto(site.url, {waitUntil:'commit'});
-    await page.waitForFunction(() => window.GAME && coastMaterials.ready);
+    await waitForCoast(page);
     assert.equal(await page.locator('#cover-art img').evaluate(img => img.complete), false);
   } finally {
     release();
@@ -120,10 +123,33 @@ async function lateCover(page, site) {
   }
 }
 
+// Observe real WebGL2 submissions on the voyage canvas from outside the application.
+function watchVoyageFrame() {
+  window.voyageDraws=0;
+  for (const method of ['drawArrays','drawElements']) {
+    const draw=WebGL2RenderingContext.prototype[method];
+    WebGL2RenderingContext.prototype[method]=function(...args) {
+      if (this.canvas.id==='c') window.voyageDraws++;
+      return draw.apply(this,args);
+    };
+  }
+}
+
 async function checkScene(page) {
-  assert.equal(await page.evaluate(() => harbourRenderer.renderer.isWebGLRenderer &&
-    harbourRenderer.renderer.getContext() === gl && gl.canvas === document.getElementById('c')), true,
-  'The production scene must draw on the voyage canvas.');
+  assert.deepEqual(await page.evaluate(() => {
+    const context=document.querySelector('#c').getContext('webgl2');
+    return [window.voyageDraws > 0, !context.isContextLost(), context.getError(),
+      typeof window.sailQA, typeof window.GAME, typeof Boat, typeof Ledger];
+  }), [true,true,0,'undefined','undefined','undefined','undefined']);
+}
+
+async function waitForCoast(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('#coast-materials img')].every(image => image.naturalWidth > 0));
+}
+
+async function waitForSailing(page) {
+  await page.locator('html[data-boot=ready][data-underway]').waitFor();
+  await page.waitForFunction(() => /已航 [1-9]/.test(document.querySelector('#status').textContent));
 }
 
 async function checkBrand(page) {
@@ -155,13 +181,14 @@ async function retryAndDirectVoyage(page, site) {
     await page.goto(site.url + '?scene=13');
     await retry.waitFor();
     assert.match(await page.locator('#err').innerText(), message);
-    assert.equal(await page.evaluate(() => !!window.GAME), false);
+    assert.equal(await page.locator('html').getAttribute('data-boot'), 'error');
   }
   site.scriptFailure = null;
   site.requests.length = 0;
   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), retry.click()]);
-  await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
-  assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
+  await page.locator('html[data-boot=ready][data-underway]').waitFor();
+  assert.equal(await page.locator('#scene-course').inputValue(), '13');
+  assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
   assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'An offshore entry must leave near-field models unloaded');
   await checkScene(page);
@@ -188,20 +215,23 @@ async function offlineVoyage(page, site) {
     });
     await page.goto(pathToFileURL(target).href);
     await page.locator('#launch').click();
-    await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
-    assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop');
+    await waitForSailing(page);
+    assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
     await checkBrand(page);
     await checkIcons(page, false);
     await page.keyboard.press('g');
-    await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
+    await page.waitForFunction(() => document.querySelector('#chart-world-paint').naturalWidth > 0);
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
-    assert.equal(await page.evaluate(() => gl.getError()), 0);
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'black-pearl'));
     await page.reload();
-    await page.waitForFunction(() => window.GAME && Ledger.loaded && document.documentElement.dataset.boot === 'ready');
-    assert.deepEqual(await page.evaluate(() => [Boat.ship.id, Object.keys(Ledger.state.fleet.owned)]),
-      ['sloop',['sloop']], 'A new campaign cannot acquire an unpurchased ship through a stale local preference');
+    await page.locator('html[data-boot=ready]').waitFor();
+    await page.locator('#fleet-open').click();
+    await page.locator('#fleet[open]').waitFor();
+    assert.deepEqual(await page.locator('#fleet-list [data-ship]').evaluateAll(cards =>
+      cards.filter(card => card.querySelector('.ship-board').textContent.startsWith('已购')).map(card => card.dataset.ship)),
+      ['sloop'], 'A stale local preference cannot award another ship');
+    assert.equal(await page.locator('#fleet-list [aria-pressed=true]').getAttribute('data-ship'),'sloop');
     await checkScene(page);
     assert.deepEqual(external, [], 'Reloading the offline voyage must also remain self-contained');
   } finally { await fs.rm(temp, {recursive:true, force:true}); }
@@ -215,6 +245,7 @@ async function offlineVoyage(page, site) {
     site = await startSite();
     for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, discoverVoyage]) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
+      await page.addInitScript(watchVoyageFrame);
       page.setDefaultTimeout(process.env.CI ? 90000 : 30000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

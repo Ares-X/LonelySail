@@ -2,6 +2,7 @@
 // Usage: GAME_HTML=... PLAYWRIGHT_PATH=... node tools/island-coast-review.cjs OUT [route]
 // All generated islands: node tools/island-coast-review.cjs OUT --generated [cell-x,cell-z]
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -21,38 +22,38 @@ const generated = process.argv[3]==='--generated';
 const requestedId = generated ? process.argv[4] : process.argv[3];
 const stops = generated ? [['far',1510], ['middle',520], ['near',65]]
                         : [['far',3600], ['middle',780], ['near',78]];
-const html = path.resolve(process.env.GAME_HTML || path.join(__dirname,'../lonelysail.html'));
+const html = path.resolve(process.env.GAME_HTML || qaGamePath());
 const output = path.resolve(process.argv[2] || path.join(__dirname,'..','output','island-coast-review'));
 const hashGame = () => createHash('sha256').update(fs.readFileSync(html)).digest('hex');
 
 // Pick an open-water beam reach for each island from the same wet/dry survey
 // the keel uses. Sample a 66 m corridor, including both sides of the boat.
 function planGeneratedApproaches() {
-  Islands.prepareChart();
+  sailQA.Islands.prepareChart();
   const routes=[];
   const types=['山岛','断崖台地','矮沙岛','岩峰岛'];
-  const windFrom=angWrap(Weather.windBearing(0)+Math.PI);
-  for(const island of Islands.allSites){
+  const windFrom=sailQA.angWrap(sailQA.Weather.windBearing(0)+Math.PI);
+  for(const island of sailQA.Islands.allSites){
     if(!/^-?\d+,-?\d+$/.test(island.id)) continue;
     let start, bestAngle=Infinity;
     for(let bearing=0;bearing<24;bearing++){
       const angle=bearing*Math.PI/12, ux=Math.cos(angle), uz=Math.sin(angle);
-      const rim=island.R*islShapeJ(island,angle);
+      const rim=island.R*sailQA.islShapeJ(island,angle);
       const x=island.x+(rim+1800)*ux, z=island.z+(rim+1800)*uz;
-      const heading=Math.atan2(Globe.dx(island.x-x),island.z-z);
-      const score=Math.abs(Math.abs(angWrap(heading-windFrom))-1.6);
+      const heading=Math.atan2(sailQA.Globe.dx(island.x-x),island.z-z);
+      const score=Math.abs(Math.abs(sailQA.angWrap(heading-windFrom))-1.6);
       if(score>=bestAngle) continue;
       let clear=true;
       for(let range=66;clear && range<=1800;range+=45){
         const cx=island.x+(rim+range)*ux, cz=island.z+(rim+range)*uz;
         for(const cross of [-33,0,33]){
-          if(Islands.chartDepth(cx-uz*cross,cz+ux*cross)>=-.8){clear=false;break;}
+          if(sailQA.Islands.chartDepth(cx-uz*cross,cz+ux*cross)>=-.8){clear=false;break;}
         }
       }
       if(clear){start=[x,z]; bestAngle=score;}
     }
     if(!start) throw Error('No open-water approach for '+island.id);
-    const lon=-Globe.dx(island.x-DEPARTURE.x)*360/Globe.width, lat=Globe.latitude(island.z)*90;
+    const lon=-sailQA.Globe.dx(island.x-sailQA.DEPARTURE.x)*360/sailQA.Globe.width, lat=sailQA.Globe.latitude(island.z)*90;
     const position=Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E');
     routes.push({id:island.id,grid:island.id.split(',').map(Number),start,name:types[island.type]+' · '+position});
   }
@@ -63,34 +64,34 @@ function planGeneratedApproaches() {
 // helm inputs advance the voyage. Render periodically to exercise moving LODs.
 function setUp(route) {
   let island;
-  if (route.grid) island=Islands.gen(...route.grid);
-  else if (route.id==='ordinary') island=Islands.gen(-87,18);
-  else if (route.id==='lighthouse') island=Islands.landmarks.find(i=>i.kind==='lighthouse');
-  else island=Islands.worldLand.find(i=>i.landGroup===route.id && i.labelLand);
+  if (route.grid) island=sailQA.Islands.gen(...route.grid);
+  else if (route.id==='ordinary') island=sailQA.Islands.gen(-87,18);
+  else if (route.id==='lighthouse') island=sailQA.Islands.landmarks.find(i=>i.kind==='lighthouse');
+  else island=sailQA.Islands.worldLand.find(i=>i.landGroup===route.id && i.labelLand);
   if (!island) throw Error('Unknown review coast '+route.id);
   const [startX,startZ]=route.start;
-  const startDepth=Islands.chartDepth(startX,startZ);
+  const startDepth=sailQA.Islands.chartDepth(startX,startZ);
   if (startDepth>=-4) throw Error('Starting point is too shallow: '+startDepth);
-  Waves.originX=startX; Waves.originZ=startZ; Boat.x=0; Boat.z=0;
-  Islands.timer=0; Islands.update(0);
-  Weather.hour=14.25; Weather.paused=true;
-  Weather.init(OVR.find(w=>w.name==='晴朗')); Weather.paused=true;
-  Waves.windAng=Weather.windBearing(0);
-  const headingToLand=()=>Math.atan2(Globe.dx(island.x-Weather.absX()),island.z-Weather.absZ());
-  Boat.heading=headingToLand(); Boat.u=2.4; Boat.v=0; Boat.yawRate=0; Boat.autoTrim=true;
-  Cam.mode=2; Cam.pitch=.185; Cam.yawOff=0; Cam.frameX=0; Cam.frameY=0;
-  Cam.minFrameAspect=0; Cam.deckEye=null; Cam.first=true; Cam.update(0);
+  sailQA.Waves.originX=startX; sailQA.Waves.originZ=startZ; sailQA.Boat.x=0; sailQA.Boat.z=0;
+  sailQA.Islands.timer=0; sailQA.Islands.update(0);
+  sailQA.Weather.hour=14.25; sailQA.Weather.paused=true;
+  sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='晴朗')); sailQA.Weather.paused=true;
+  sailQA.Waves.windAng=sailQA.Weather.windBearing(0);
+  const headingToLand=()=>Math.atan2(sailQA.Globe.dx(island.x-sailQA.Weather.absX()),island.z-sailQA.Weather.absZ());
+  sailQA.Boat.heading=headingToLand(); sailQA.Boat.u=2.4; sailQA.Boat.v=0; sailQA.Boat.yawRate=0; sailQA.Boat.autoTrim=true;
+  sailQA.Cam.mode=2; sailQA.Cam.pitch=.185; sailQA.Cam.yawOff=0; sailQA.Cam.frameX=0; sailQA.Cam.frameY=0;
+  sailQA.Cam.minFrameAspect=0; sailQA.Cam.deckEye=null; sailQA.Cam.first=true; sailQA.Cam.update(0);
   let steps=0, rendered=0;
   const track=[];
   function distanceToDryLand() {
-    const dx=Globe.dx(Weather.absX()-island.x), dz=Weather.absZ()-island.z;
+    const dx=sailQA.Globe.dx(sailQA.Weather.absX()-island.x), dz=sailQA.Weather.absZ()-island.z;
     const distance=Math.hypot(dx,dz), ux=dx/distance, uz=dz/distance;
-    const chartRadius=island.R*islShapeJ(island,Math.atan2(dz,dx));
+    const chartRadius=island.R*sailQA.islShapeJ(island,Math.atan2(dz,dx));
     let outer=Math.min(chartRadius+30,distance), inner=outer;
-    while(inner>2 && islHeightJ(island,ux*inner,uz*inner)<=.16) inner-=3;
+    while(inner>2 && sailQA.islHeightJ(island,ux*inner,uz*inner)<=.16) inner-=3;
     for(let k=0;k<12;k++){
       const radius=(outer+inner)/2;
-      if(islHeightJ(island,ux*radius,uz*radius)>.16) inner=radius;
+      if(sailQA.islHeightJ(island,ux*radius,uz*radius)>.16) inner=radius;
       else outer=radius;
     }
     return distance-outer;
@@ -98,19 +99,19 @@ function setUp(route) {
   async function sailTo(limit) {
     let range=distanceToDryLand(), closest=range, lastProgress=steps;
     while(range>limit){
-      const wanted=headingToLand(), windFrom=angWrap(Waves.windAng+Math.PI);
-      const relative=angWrap(wanted-windFrom);
+      const wanted=headingToLand(), windFrom=sailQA.angWrap(sailQA.Waves.windAng+Math.PI);
+      const relative=sailQA.angWrap(wanted-windFrom);
       const target=Math.abs(relative)<.85 ? windFrom+.85*(relative<0?-1:1) : wanted;
-      const slip=clamp(Math.atan2(Boat.v,Math.max(1,Boat.u)),-.14,.14);
-      const steer=(angWrap(target-Boat.heading)-slip-.88*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<-.06?-1:1);
-      Keys.KeyA=steer>.045; Keys.KeyD=steer<-.045;
-      GAME.step(.12,0,.12,.12); steps++;
-      if(Boat.ground) throw Error('Grounded on '+route.id+' at step '+steps);
-      if(steps%90===0)track.push([steps,Weather.absX(),Weather.absZ(),S.dist,Islands.chartDepth(Weather.absX(),Weather.absZ())]);
+      const slip=sailQA.clamp(Math.atan2(sailQA.Boat.v,Math.max(1,sailQA.Boat.u)),-.14,.14);
+      const steer=(sailQA.angWrap(target-sailQA.Boat.heading)-slip-.88*sailQA.Boat.yawRate)*(sailQA.Boat.u-sailQA.Boat.waterFlow[5]<-.06?-1:1);
+      sailQA.Keys.KeyA=steer>.045; sailQA.Keys.KeyD=steer<-.045;
+      sailQA.step(.12,0,.12,.12); steps++;
+      if(sailQA.Boat.ground) throw Error('Grounded on '+route.id+' at step '+steps);
+      if(steps%90===0)track.push([steps,sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.dist,sailQA.Islands.chartDepth(sailQA.Weather.absX(),sailQA.Weather.absZ())]);
       if(steps%180===0){
-        Cam.yawOff=angWrap(headingToLand()-Boat.heading)-.035; Cam.pitch=.175; Cam.update(0);
-        GAME.render(); rendered++;
-        if(gl.getError()) throw Error('WebGL error en route to '+route.id);
+        sailQA.Cam.yawOff=sailQA.angWrap(headingToLand()-sailQA.Boat.heading)-.035; sailQA.Cam.pitch=.175; sailQA.Cam.update(0);
+        sailQA.render(); rendered++;
+        if(sailQA.gl.getError()) throw Error('WebGL error en route to '+route.id);
         await new Promise(done=>setTimeout(done,4));
       }
       if(steps%5===0){
@@ -119,27 +120,27 @@ function setUp(route) {
         if(steps-lastProgress>3500 || steps>120000) throw Error(route.id+' stopped making progress at '+range+' m');
       }
     }
-    Keys.KeyA=false; Keys.KeyD=false;
+    sailQA.Keys.KeyA=false; sailQA.Keys.KeyD=false;
     // The normal orbit camera looks past the sail. Only the player's camera
     // changes here. Wait for any asynchronous height tiles in the new view.
-    Cam.mode=0; Cam.dist=14; Cam.pitch=.16; Cam.frameX=0; Cam.frameY=0;
-    const framing=route.grid ? .095-(Boat.ship.followQuarter||0) : .30;
-    Cam.yawOff=angWrap(headingToLand()-Boat.heading)+framing; Cam.idle=0; Cam.first=true; Cam.update(0);
+    sailQA.Cam.mode=0; sailQA.Cam.dist=14; sailQA.Cam.pitch=.16; sailQA.Cam.frameX=0; sailQA.Cam.frameY=0;
+    const framing=route.grid ? .095-(sailQA.Boat.ship.followQuarter||0) : .30;
+    sailQA.Cam.yawOff=sailQA.angWrap(headingToLand()-sailQA.Boat.heading)+framing; sailQA.Cam.idle=0; sailQA.Cam.first=true; sailQA.Cam.update(0);
     const end=performance.now()+35000;
     let settled=false;
     while(performance.now()<end){
-      GAME.render();
-      const blending=[...coastalSurveys.values()].some(s=>s.previous && s.previous!==s.active && performance.now()-s.changed<425);
-      if(!pendingCoastalTiles.size && (typeof pendingScenery==='undefined'||!pendingScenery.size) && !blending){settled=true;break;}
+      sailQA.render();
+      const blending=[...sailQA.coastalSurveys.values()].some(s=>s.previous && s.previous!==s.active && performance.now()-s.changed<425);
+      if(!sailQA.pendingCoastalTiles.size && (typeof sailQA.pendingScenery==='undefined'||!sailQA.pendingScenery.size) && !blending){settled=true;break;}
       await new Promise(done=>setTimeout(done,18));
     }
     if(!settled) throw Error('Terrain did not settle at '+route.id+' '+range+' m');
     const err=document.querySelector('#err').textContent;
-    if(err || gl.getError() || gl.isContextLost()) throw Error(err || 'Invalid WebGL frame');
-    const result={range,travel:S.dist,steps,rendered,world:[Weather.absX(),Weather.absZ()],
-      depth:Islands.chartDepth(Weather.absX(),Weather.absZ()),hour:Weather.hour,eye:Cam.pos.slice(),
+    if(err || sailQA.gl.getError() || sailQA.gl.isContextLost()) throw Error(err || 'Invalid WebGL frame');
+    const result={range,travel:sailQA.S.dist,steps,rendered,world:[sailQA.Weather.absX(),sailQA.Weather.absZ()],
+      depth:sailQA.Islands.chartDepth(sailQA.Weather.absX(),sailQA.Weather.absZ()),hour:sailQA.Weather.hour,eye:sailQA.Cam.pos.slice(),
       image:document.querySelector('#c').toDataURL('image/jpeg',.965).split(',')[1]};
-    Cam.mode=2; Cam.yawOff=angWrap(headingToLand()-Boat.heading)-.035; Cam.pitch=.175; Cam.first=true; Cam.update(0);
+    sailQA.Cam.mode=2; sailQA.Cam.yawOff=sailQA.angWrap(headingToLand()-sailQA.Boat.heading)-.035; sailQA.Cam.pitch=.175; sailQA.Cam.first=true; sailQA.Cam.update(0);
     return result;
   }
   window.islandCoastReview={sailTo,track};

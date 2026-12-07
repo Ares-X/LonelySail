@@ -1,3 +1,25 @@
+import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { confirmAction, officeIcon } from '../ui/dom.js';
+import { Waves } from '../world/waves.js';
+import { CALM_WIND, Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { underway } from '../voyage/routes.js';
+import {
+  Chart, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText
+} from '../navigation/chart.js';
+import { SailTrial } from '../navigation/pilotage.js';
+import { shipClock } from '../input/helm.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/simulation.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { CampShore } from '../camping/shore.js';
+
 // A voluntary round trip. The record and its port receipt live alongside freight.
 const WeatherSurvey = {
   section:'weatherSurvey',
@@ -157,3 +179,5 @@ const WeatherSurvey = {
     });
   }
 };
+
+export { WeatherSurvey };

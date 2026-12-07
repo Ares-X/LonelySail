@@ -1,3 +1,14 @@
+import { runtimeHalted } from '../startup/runtime-status.js';
+import { gl } from '../render/context.js';
+import { loadVoyageSolid } from '../render/scene/index.js';
+import { M4, scale3 } from '../core/math.js';
+import { makeVAO, setU } from '../render/webgl.js';
+import { junkShelter, pearlFinish, vesselMaterial } from '../shaders/vessels.js';
+import { MeshBuilder } from './geometry.js';
+import { Boat } from './sailing.js';
+import { Cabin } from '../voyage/cabin.js';
+import { S } from '../voyage/simulation.js';
+
 /* ---------- 丹霞's stern shelter ---------- */
 function fitJunkShelter(hull) {
   const wood=[.23,.12,.063], end=[.125,.067,.040];
@@ -60,7 +71,7 @@ const CabinFittings={
     for(const prop of [this.lantern,this.spyglass]){
       if(prop.pending) continue;
       prop.pose=M4.trs(prop.position,prop.yaw,0,0);
-      prop.pending=VoyageScene.loadVoyageSolid(prop.url,name=>{
+      prop.pending=loadVoyageSolid(prop.url,name=>{
         if(/brass/i.test(name)) return vesselMaterial.cabinBrass;
         if(/iron/i.test(name)) return vesselMaterial.forgedIron;
         if(/walnut|wood/i.test(name)) return vesselMaterial.cabinTable;
@@ -112,3 +123,5 @@ const CabinFittings={
     setU(P,'uModel',model);
   }
 };
+
+export { CabinFittings, fitJunkShelter };

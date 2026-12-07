@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -12,43 +13,43 @@ async function main() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+    const file = path.resolve(process.argv[2] || qaGamePath());
     await page.goto(pathToFileURL(file).href + '?test');
     await page.locator('#launch').click();
-    await page.waitForFunction(() => Snd.ready && Snd.ctx.state === 'running');
-    assert.ok(await page.evaluate(() => Snd.foleyReady), 'offline sail and rain recordings decode');
-    assert.ok(await page.evaluate(() => Snd.detailFoleyReady), 'offline rain variations decode');
+    await page.waitForFunction(() => sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
+    assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail and rain recordings decode');
+    assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline rain variations decode');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
     await grantFixtureHull(page,ship);
     await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
     await waitForFixtureHull(page,ship);
     const result = await page.evaluate(async () => {
-      const probe = Snd.ctx.createAnalyser(), wave = new Float32Array(2048);
-      Snd.canvasBus.connect(probe); // upstream of the sea, score and master fader
-      const counts = {flap: 0, fill: 0}, sound = Snd.soundCanvas;
-      Snd.soundCanvas = function(panel, level, fill, pan) {
+      const probe = sailQA.Snd.ctx.createAnalyser(), wave = new Float32Array(2048);
+      sailQA.Snd.canvasBus.connect(probe); // upstream of the sea, score and master fader
+      const counts = {flap: 0, fill: 0}, sound = sailQA.Snd.soundCanvas;
+      sailQA.Snd.soundCanvas = function(panel, level, fill, pan) {
         counts[fill ? 'fill' : 'flap']++;
         sound.call(this, panel, level, fill, pan);
       };
-      Object.assign(Boat, {heading: 0, sheet: .83, area: 1, autoTrim: true});
-      Islands.active = [];
-      Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
-      Cam.mode = 2;
+      Object.assign(sailQA.Boat, {heading: 0, sheet: .83, area: 1, autoTrim: true});
+      sailQA.Islands.active = [];
+      sailQA.Waves.A.fill(0); sailQA.Waves.Q.fill(0); sailQA.Waves.shape.fill(0); sailQA.Waves.surge = null;
+      sailQA.Cam.mode = 2;
       const dt = .025, input = {steer: 0, sail: 0, sheet: 0}, gust = {k: 1, dir: 0};
       async function measure(seconds, wind, area) {
-        const start = Snd.ctx.currentTime;
+        const start = sailQA.Snd.ctx.currentTime;
         let peak = 0;
         counts.fill = counts.flap = 0;
-        for (let elapsed = 0; elapsed < seconds; elapsed = Snd.ctx.currentTime - start) {
+        for (let elapsed = 0; elapsed < seconds; elapsed = sailQA.Snd.ctx.currentTime - start) {
           // A controlled tow through a tack holds translation fixed. The
           // sails, the yards, the spatial mix and the audio clock run normally.
-          Boat.heading = Boat.u = Boat.v = Boat.yawRate = 0; Boat.area = area;
-          Waves.windAng = (108 + 144 * smooth(.65, 2.9, elapsed)) * Math.PI / 180;
-          Boat.update(dt, input, {...Weather.cur, wind, rain: 0}, gust);
-          Cam.update(dt);
-          Snd.update(dt, {waveH: 0, wind, gust: 1, rain: 0, vy: Boat.vy,
-            slam: 0, rv: Boat.rv, shore: 1200, island: null, gybe: Boat.gybe});
+          sailQA.Boat.heading = sailQA.Boat.u = sailQA.Boat.v = sailQA.Boat.yawRate = 0; sailQA.Boat.area = area;
+          sailQA.Waves.windAng = (108 + 144 * sailQA.smooth(.65, 2.9, elapsed)) * Math.PI / 180;
+          sailQA.Boat.update(dt, input, {...sailQA.Weather.cur, wind, rain: 0}, gust);
+          sailQA.Cam.update(dt);
+          sailQA.Snd.update(dt, {waveH: 0, wind, gust: 1, rain: 0, vy: sailQA.Boat.vy,
+            slam: 0, rv: sailQA.Boat.rv, shore: 1200, island: null, gybe: sailQA.Boat.gybe});
           // Allow the previous stroke to decay before checking for silence.
           if (elapsed > .55) {
             probe.getFloatTimeDomainData(wave);
@@ -60,35 +61,35 @@ async function main() {
       }
       const tack = await measure(4.4, 11, 1);
       const furled = await measure(1.1, 11, 0);
-      Object.assign(Boat, {rv: 0, pv: 0, vy: 0, y: -.02-Boat.ship.loadDraft, roll: 0, pitch: 0});
+      Object.assign(sailQA.Boat, {rv: 0, pv: 0, vy: 0, y: -.02-sailQA.Boat.ship.loadDraft, roll: 0, pitch: 0});
       const calm = await measure(1.1, 0, 1);
-      Snd.canvasBus.disconnect(probe);
+      sailQA.Snd.canvasBus.disconnect(probe);
 
       // Keep rain intensity fixed and move only the listener. Let the native
       // AudioParams settle before comparing near/far material balances.
       async function rainAt(listener) {
-        Cam.pos = M4.xform(Boat.model, listener);
-        Snd.mixRain(.6, .5, 0, .5);
+        sailQA.Cam.pos = sailQA.M4.xform(sailQA.Boat.model, listener);
+        sailQA.Snd.mixRain(.6, .5, 0, .5);
         await new Promise(done => setTimeout(done, 600));
-        return {wood: Snd.heavyDrops.gain.value, sea: Snd.waterDrops.gain.value};
+        return {wood: sailQA.Snd.heavyDrops.gain.value, sea: sailQA.Snd.waterDrops.gain.value};
       }
-      const near = await rainAt([0, fleetDeck(Boat.ship, 0) + 1.6, 0]);
+      const near = await rainAt([0, sailQA.fleetDeck(sailQA.Boat.ship, 0) + 1.6, 0]);
       const far = await rainAt([120, 8, 0]);
       async function seaRainMix(amount, gale) {
-        Snd.mixRain(amount, .5, gale, .5);
+        sailQA.Snd.mixRain(amount, .5, gale, .5);
         await new Promise(done => setTimeout(done, 820));
-        if (Snd.seaRainLight.source.buffer !== Snd.foley.rainSeaLight ||
-            Snd.seaRainHeavy.source.buffer !== Snd.foley.rainSeaHeavy) throw Error('Recorded sea rain is disconnected');
-        return {light:Snd.seaRainLight.gain.value, heavy:Snd.seaRainHeavy.gain.value};
+        if (sailQA.Snd.seaRainLight.source.buffer !== sailQA.Snd.foley.rainSeaLight ||
+            sailQA.Snd.seaRainHeavy.source.buffer !== sailQA.Snd.foley.rainSeaHeavy) throw Error('Recorded sea rain is disconnected');
+        return {light:sailQA.Snd.seaRainLight.gain.value, heavy:sailQA.Snd.seaRainHeavy.gain.value};
       }
       const drizzle = await seaRainMix(.18, 0);
       const downpour = await seaRainMix(.97, 1);
-      Snd.mixRain(0, 0, 0, 0);
+      sailQA.Snd.mixRain(0, 0, 0, 0);
       await new Promise(done => setTimeout(done, 1350));
-      Snd.mixRain(0, 0, 0, 0);
-      const stopped = Snd.rainLayers.every(layer => !layer.source);
-      Snd.mixRain(.3, .5, 0, .5);
-      const restarted = Snd.rainLayers.every(layer => layer.source?.buffer === layer.buffer);
+      sailQA.Snd.mixRain(0, 0, 0, 0);
+      const stopped = sailQA.Snd.rainLayers.every(layer => !layer.source);
+      sailQA.Snd.mixRain(.3, .5, 0, .5);
+      const restarted = sailQA.Snd.rainLayers.every(layer => layer.source?.buffer === layer.buffer);
       return {tack, furled, calm, near, far, drizzle, downpour, stopped, restarted};
     });
     assert.ok(result.tack.flap && result.tack.fill && result.tack.peak > .001, JSON.stringify(result.tack));

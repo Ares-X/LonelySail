@@ -1,5 +1,6 @@
 /* Exercise a new captain's first sale and ship purchase, sea grades, and wreck settlement. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -7,20 +8,20 @@ const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function boot(page,query='?test') {
   await page.goto(url+query);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-  await page.evaluate(()=>GAME.render());
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  await page.evaluate(()=>sailQA.render());
 }
 
 async function capture(page,name) {
   const directory=process.env.SURVIVAL_PHOTOS;
   if (!directory) return;
   await fs.mkdir(directory,{recursive:true});
-  await page.evaluate(()=>GAME.render());
-  await page.waitForFunction(()=>getComputedStyle(byId('cover-art')).visibility==='hidden');
+  await page.evaluate(()=>sailQA.render());
+  await page.waitForFunction(()=>getComputedStyle(sailQA.byId('cover-art')).visibility==='hidden');
   await page.screenshot({path:path.join(directory,name+'.png')});
 }
 
@@ -33,7 +34,7 @@ async function takeCargo(page,kind) {
   const accept=page.locator('[data-office-key=accept-'+kind+']');
   if (!await accept.isVisible()) await page.locator('.freight-counter summary').click();
   await accept.click();
-  await page.waitForFunction(expected=>Ledger.state.freight.cargo?.kind===expected,kind);
+  await page.waitForFunction(expected=>sailQA.Ledger.state.freight.cargo?.kind===expected,kind);
 }
 
 async function toCape(page) {
@@ -43,8 +44,8 @@ async function toCape(page) {
   for (let batch=0;batch<30;batch++) {
     if (await page.evaluate(()=>{
       for (let i=0;i<300;i++) {
-        GAME.step(1/30,0);
-        if (PortOffice.atPort()?.id==='cape') return true;
+        sailQA.step(1/30,0);
+        if (sailQA.PortOffice.atPort()?.id==='cape') return true;
       }
       return false;
     })) return;
@@ -54,14 +55,14 @@ async function toCape(page) {
 
 async function regionForecast(page) {
   const reports=await page.evaluate(()=>{
-    const area=id=>SeaRegions.places.find(place=>place.id===id);
-    const rlyeh=Islands.landmarks.find(place=>place.kind==='rlyeh');
-    return [HARBOURS[0],HARBOURS[1],glassLagoon,area('cloud-mirror'),area('rose-swell'),
-      area('squall-passage'),area('polar-drift'),inkSeaMark,rlyeh].map(({x,z})=>{
-      const {level,label}=SeaRisk.at(x,z);
-      const samples=Array.from({length:512},(_,i)=>SeaRisk.forecast(x,z,i*360+180));
-      return {level,label,chance:SeaRisk.chance(x,z),hits:samples.filter(Boolean).length,
-        deterministic:samples.every((value,i)=>value===SeaRisk.forecast(x,z,i*360+180))};
+    const area=id=>sailQA.SeaRegions.places.find(place=>place.id===id);
+    const rlyeh=sailQA.Islands.landmarks.find(place=>place.kind==='rlyeh');
+    return [sailQA.HARBOURS[0],sailQA.HARBOURS[1],sailQA.glassLagoon,area('cloud-mirror'),area('rose-swell'),
+      area('squall-passage'),area('polar-drift'),sailQA.inkSeaMark,rlyeh].map(({x,z})=>{
+      const {level,label}=sailQA.SeaRisk.at(x,z);
+      const samples=Array.from({length:512},(_,i)=>sailQA.SeaRisk.forecast(x,z,i*360+180));
+      return {level,label,chance:sailQA.SeaRisk.chance(x,z),hits:samples.filter(Boolean).length,
+        deterministic:samples.every((value,i)=>value===sailQA.SeaRisk.forecast(x,z,i*360+180))};
     });
   });
   assert.deepEqual(reports.map(({level})=>level),[1,1,1,1,2,3,3,3,4]);
@@ -72,14 +73,14 @@ async function regionForecast(page) {
     JSON.stringify(reports));
 
   const shelter=await page.evaluate(()=>{
-    const candidate=SeaRegions.places.find(place=>place.id==='squall-passage');
-    const times=Array.from({length:96},(_,i)=>i*360+180).filter(time=>SeaRisk.forecast(candidate.x,candidate.z,time)>.7);
+    const candidate=sailQA.SeaRegions.places.find(place=>place.id==='squall-passage');
+    const times=Array.from({length:96},(_,i)=>i*360+180).filter(time=>sailQA.SeaRisk.forecast(candidate.x,candidate.z,time)>.7);
     return times.map(time=>{
-      Object.assign(Boat,{x:0,z:0});
-      Waves.originX=glassLagoon.x; Waves.originZ=glassLagoon.z;
-      S.wt=time;
-      Weather.sampleNatural(); Weather.advancePreview(0);
-      return Weather.compute(Weather.F).lightning;
+      Object.assign(sailQA.Boat,{x:0,z:0});
+      sailQA.Waves.originX=sailQA.glassLagoon.x; sailQA.Waves.originZ=sailQA.glassLagoon.z;
+      sailQA.S.wt=time;
+      sailQA.Weather.sampleNatural(); sailQA.Weather.advancePreview(0);
+      return sailQA.Weather.compute(sailQA.Weather.F).lightning;
     });
   });
   assert.ok(shelter.length>0);
@@ -92,7 +93,7 @@ async function checkChart(page) {
   const forecast=page.locator('#chart-risk');
   await forecast.waitFor();
   assert.match(await forecast.innerText(),/安全/);
-  await page.evaluate(()=>PortOffice.mark(SeaRegions.places.find(place=>place.id==='squall-passage')));
+  await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.SeaRegions.places.find(place=>place.id==='squall-passage')));
   const route=await forecast.innerText();
   assert.match(route,/危险|深渊/);
   assert.match(route,/III|Ⅲ|远洋|黑珍珠/);
@@ -102,24 +103,24 @@ async function checkChart(page) {
 
 async function checkPhysicalWave(page) {
   const wave=await page.evaluate(()=>{
-    const sea=SeaRegions.places.find(place=>place.id==='squall-passage');
-    Object.assign(Boat,{x:0,z:0,heading:0,u:0,v:0});
-    Waves.originX=sea.x; Waves.originZ=sea.z;
+    const sea=sailQA.SeaRegions.places.find(place=>place.id==='squall-passage');
+    Object.assign(sailQA.Boat,{x:0,z:0,heading:0,u:0,v:0});
+    sailQA.Waves.originX=sea.x; sailQA.Waves.originZ=sea.z;
     const times=Array.from({length:96},(_,i)=>i*360+180);
-    S.wt=times.find(time=>SeaRisk.forecast(sea.x,sea.z,time)>.8);
-    Weather.sampleNatural();
+    sailQA.S.wt=times.find(time=>sailQA.SeaRisk.forecast(sea.x,sea.z,time)>.8);
+    sailQA.Weather.sampleNatural();
     const warned=new Map();
     for (let tick=0;tick<50*30;tick++) {
       const time=tick/30;
-      Waves.update(time);
-      const crest=SeaRisk.encounter();
+      sailQA.Waves.update(time);
+      const crest=sailQA.SeaRisk.encounter();
       if (!crest) continue;
       if (!crest.impact && !warned.has(crest.id)) warned.set(crest.id,crest.seconds);
       if (!crest.impact || !warned.has(crest.id)) continue;
-      const impact={...crest}, surface=Waves.stormHeight(Boat.x,Boat.z);
-      Waves.originX+=256; Boat.x-=256;
-      Waves.update(time);
-      const rebased=SeaRisk.encounter();
+      const impact={...crest}, surface=sailQA.Waves.stormHeight(sailQA.Boat.x,sailQA.Boat.z);
+      sailQA.Waves.originX+=256; sailQA.Boat.x-=256;
+      sailQA.Waves.update(time);
+      const rebased=sailQA.SeaRisk.encounter();
       return {impact,surface,firstWarning:warned.get(crest.id),rebased:{...rebased}};
     }
     return null;
@@ -140,21 +141,21 @@ async function earnAndBuy(page) {
   await office(page);
   await takeCargo(page,'glass');
   await toCape(page);
-  await page.evaluate(()=>GAME.warm(.7));
+  await page.evaluate(()=>sailQA.warm(.7));
   await page.locator('#quay-deliver').waitFor();
   await page.keyboard.press('j');
-  await page.waitForFunction(()=>Ledger.state.freight.completed===1);
-  const before=await page.evaluate(()=>Ledger.state.coins);
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+  const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
   assert.ok(before>=190,'One careful lens delivery affords 丹霞');
 
   await page.keyboard.press('b');
   await danxia.click();
-  await page.waitForFunction(()=>Boat.ship.id==='junk' && Ledger.state.fleet.owned.junk);
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),before-190);
+  await page.waitForFunction(()=>sailQA.Boat.ship.id==='junk' && sailQA.Ledger.state.fleet.owned.junk);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before-190);
   if (await page.locator('#fleet').evaluate(panel=>panel.open)) await page.keyboard.press('Escape');
   await page.keyboard.press('b');
   if (process.env.SURVIVAL_PHOTOS) {
-    await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===FLEET.length);
+    await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===sailQA.FLEET.length);
   }
   await capture(page,'fleet-at-cape');
   await page.keyboard.press('Escape');
@@ -164,13 +165,13 @@ async function earnAndBuy(page) {
   assert.ok(await page.locator('[data-office-key=accept-survey]').isDisabled());
   await takeCargo(page,'glass');
   await page.keyboard.press('Escape');
-  if (!await page.evaluate(()=>underway)) await page.locator('#launch').click();
-  await page.waitForFunction(()=>underway && VoyageSurvival.epoch===Ledger.state.navigation.epoch);
+  if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
+  await page.waitForFunction(()=>sailQA.underway && sailQA.VoyageSurvival.epoch===sailQA.Ledger.state.navigation.epoch);
   await page.evaluate(()=>{
-    PassagePilot.stop();
-    const sea=SeaRegions.places.find(place=>place.id==='squall-passage');
-    Waves.originX=sea.x; Waves.originZ=sea.z;
-    Object.assign(Boat,{x:0,z:0,heading:0,area:1,u:2,v:0});
+    sailQA.PassagePilot.stop();
+    const sea=sailQA.SeaRegions.places.find(place=>place.id==='squall-passage');
+    sailQA.Waves.originX=sea.x; sailQA.Waves.originZ=sea.z;
+    Object.assign(sailQA.Boat,{x:0,z:0,heading:0,area:1,u:2,v:0});
   });
   await page.keyboard.press('b');
   assert.ok(await page.locator('button[data-ship=sloop]').isDisabled(),'A ship can only be changed while docked');
@@ -181,54 +182,54 @@ async function earnAndBuy(page) {
 async function warningAndCasualty(page,other,balance) {
   await page.bringToFront();
   const journal=await page.evaluate(async()=>{
-    GAME.render(); GAME.step(.04);
-    await VoyageLog.flush(true);
-    return VoyageLog.id;
+    sailQA.render(); sailQA.step(.04);
+    await sailQA.VoyageLog.flush(true);
+    return sailQA.VoyageLog.id;
   });
   assert.ok(journal,'The departing captain has a voyage journal');
   const warning=await page.evaluate(()=>{
-    const original=SeaRisk.encounter;
+    const original=sailQA.SeaRisk.encounter;
     const crest={id:'voyage-smoke-warning',height:4,bearing:Math.PI/2,seconds:5,impact:false};
-    SeaRisk.encounter=()=>crest;
+    sailQA.SeaRisk.encounter=()=>crest;
     try {
-      manualPace.fast=true;
-      for(let i=0;i<3;i++) advanceFrame(.04);
-      const started=S.simT;
-      advanceFrame(.1);
-      return {elapsed:S.simT-started,danger:VoyageSurvival.danger,underway,paused:modalPaused()};
-    } finally { SeaRisk.encounter=original; }
+      sailQA.manualPace.fast=true;
+      for(let i=0;i<3;i++) sailQA.advanceFrame(.04);
+      const started=sailQA.S.simT;
+      sailQA.advanceFrame(.1);
+      return {elapsed:sailQA.S.simT-started,danger:sailQA.VoyageSurvival.danger,underway:sailQA.underway,paused:sailQA.modalPaused()};
+    } finally { sailQA.SeaRisk.encounter=original; }
   });
   assert.ok(warning.underway && warning.danger>0 && Math.abs(warning.elapsed-.1)<1e-6,
     'A warned player sails at real time even with fast cruising selected: '+JSON.stringify(warning));
   await capture(page,'incoming-wave');
 
   const accident=await page.evaluate(()=>{
-    const original=SeaRisk.encounter;
+    const original=sailQA.SeaRisk.encounter;
     try {
       let crest;
-      SeaRisk.encounter=()=>crest;
-      for (let i=0;i<18 && VoyageSurvival.phase==='aboard';i++) {
-        Object.assign(Boat,{heading:0,area:1,u:3,v:0});
+      sailQA.SeaRisk.encounter=()=>crest;
+      for (let i=0;i<18 && sailQA.VoyageSurvival.phase==='aboard';i++) {
+        Object.assign(sailQA.Boat,{heading:0,area:1,u:3,v:0});
         crest={id:'voyage-smoke-broadside-'+i,height:8,bearing:Math.PI/2,seconds:5,impact:false};
-        for(let warm=0;warm<170;warm++) GAME.step(.02,0);
-        Object.assign(Boat,{heading:0,area:1,u:3,v:0});
+        for(let warm=0;warm<170;warm++) sailQA.step(.02,0);
+        Object.assign(sailQA.Boat,{heading:0,area:1,u:3,v:0});
         crest={...crest,seconds:0,impact:true};
-        GAME.step(.02,0);
+        sailQA.step(.02,0);
       }
-      return {phase:VoyageSurvival.phase,heading:Boat.heading,seaworthiness:Boat.ship.seaworthiness,
-        speed:Boat.u,paused:modalPaused(),underway,seen:[...VoyageSurvival.seen],flood:VoyageSurvival.flood};
-    } finally { SeaRisk.encounter=original; }
+      return {phase:sailQA.VoyageSurvival.phase,heading:sailQA.Boat.heading,seaworthiness:sailQA.Boat.ship.seaworthiness,
+        speed:sailQA.Boat.u,paused:sailQA.modalPaused(),underway:sailQA.underway,seen:[...sailQA.VoyageSurvival.seen],flood:sailQA.VoyageSurvival.flood};
+    } finally { sailQA.SeaRisk.encounter=original; }
   });
   assert.match(accident.phase,/overboard|wrecked/,'Repeated heavy beam strikes should put the crew in the water: '+JSON.stringify(accident));
   await page.evaluate(()=>{
-    for(let i=0;i<650 && !byId('wreck-report').open;i++) GAME.step(.03,0);
+    for(let i=0;i<650 && !sailQA.byId('wreck-report').open;i++) sailQA.step(.03,0);
   });
   await page.locator('#wreck-return').waitFor();
-  await other.waitForFunction(()=>!Ledger.state.fleet.owned.junk && Ledger.state.freight.cargo===null);
-  assert.equal(await other.evaluate(()=>Ledger.state.coins),balance);
-  assert.equal(await other.evaluate(()=>Ledger.state.freight.completed),1);
-  const casualty=await other.evaluate(()=>Ledger.state.navigation.casualty.id);
-  const eventsFor=(target,id)=>target.evaluate(key=>Ledger.state.logbook.voyages
+  await other.waitForFunction(()=>!sailQA.Ledger.state.fleet.owned.junk && sailQA.Ledger.state.freight.cargo===null);
+  assert.equal(await other.evaluate(()=>sailQA.Ledger.state.coins),balance);
+  assert.equal(await other.evaluate(()=>sailQA.Ledger.state.freight.completed),1);
+  const casualty=await other.evaluate(()=>sailQA.Ledger.state.navigation.casualty.id);
+  const eventsFor=(target,id)=>target.evaluate(key=>sailQA.Ledger.state.logbook.voyages
     .find(record=>record.id===key)?.events.map(event=>event.id),id);
   const closedEvents=await eventsFor(other,journal);
   assert.deepEqual(closedEvents.filter(id=>id.startsWith('wreck:')),['wreck:'+casualty]);
@@ -237,19 +238,19 @@ async function warningAndCasualty(page,other,balance) {
 
   await boot(page);
   if (await page.locator('#wreck-return').isVisible()) await page.locator('#wreck-return').click();
-  await page.waitForFunction(()=>Boat.ship.id==='sloop' && PortOffice.atPort()?.id==='cape');
-  const record=await page.evaluate(()=>({active:Boat.ship.id,junk:!!Ledger.state.fleet.owned.junk,
-    coins:Ledger.state.coins,cargo:Ledger.state.freight.cargo,completed:Ledger.state.freight.completed}));
+  await page.waitForFunction(()=>sailQA.Boat.ship.id==='sloop' && sailQA.PortOffice.atPort()?.id==='cape');
+  const record=await page.evaluate(()=>({active:sailQA.Boat.ship.id,junk:!!sailQA.Ledger.state.fleet.owned.junk,
+    coins:sailQA.Ledger.state.coins,cargo:sailQA.Ledger.state.freight.cargo,completed:sailQA.Ledger.state.freight.completed}));
   assert.deepEqual(record,{active:'sloop',junk:false,coins:balance,cargo:null,completed:1});
   await page.locator('#launch').click();
-  await page.waitForFunction(()=>underway);
+  await page.waitForFunction(()=>sailQA.underway);
   const nextJournal=await page.evaluate(async()=>{
-    GAME.render(); GAME.step(.1);
-    await VoyageLog.flush(true);
-    return VoyageLog.id;
+    sailQA.render(); sailQA.step(.1);
+    await sailQA.VoyageLog.flush(true);
+    return sailQA.VoyageLog.id;
   });
   assert.ok(nextJournal && nextJournal!==journal,'The replacement ship starts a distinct voyage');
-  await other.waitForFunction(key=>Ledger.state.logbook.voyages.some(record=>record.id===key),nextJournal);
+  await other.waitForFunction(key=>sailQA.Ledger.state.logbook.voyages.some(record=>record.id===key),nextJournal);
   assert.deepEqual(await eventsFor(other,journal),closedEvents,'Launching again leaves the wrecked voyage closed');
   const nextEvents=await eventsFor(other,nextJournal);
   assert.equal(nextEvents[0],'departure');
@@ -262,41 +263,41 @@ async function swimAndClimb(context,touch) {
   let observer,manifest;
   if (!touch) {
     manifest=await page.evaluate(async()=>{
-      await Freight.start('mail');
-      const species=Fishing.species.find(fish=>fish.id==='scad');
-      await FishMarket.recordCatch(FishMarket.receiptPrefix+'swimmer-test',{species,weight:.5},null,true);
-      return {id:Ledger.state.freight.cargo.id,fish:Ledger.state.fishMarket.hold.scad,epoch:Ledger.state.navigation.epoch};
+      await sailQA.Freight.start('mail');
+      const species=sailQA.Fishing.species.find(fish=>fish.id==='scad');
+      await sailQA.FishMarket.recordCatch(sailQA.FishMarket.receiptPrefix+'swimmer-test',{species,weight:.5},null,true);
+      return {id:sailQA.Ledger.state.freight.cargo.id,fish:sailQA.Ledger.state.fishMarket.hold.scad,epoch:sailQA.Ledger.state.navigation.epoch};
     });
     assert.equal(manifest.fish.count,1);
   }
   const launch=page.locator('#launch');
   if (touch) await launch.tap(); else await launch.click();
   const initial=await page.evaluate(()=>{
-    PassagePilot.departureHeading=null;
-    Object.assign(Boat,{heading:0,u:0,v:0,roll:0});
-    VoyageSurvival.fall(Math.PI/2);
-    VoyageSurvival.swimmer.x+=1.7;
-    VoyageSurvival.refresh();
-    return {x:VoyageSurvival.swimmer.x,climb:VoyageSurvival.canClimb(),rescue:VoyageSurvival.rescueId};
+    sailQA.PassagePilot.departureHeading=null;
+    Object.assign(sailQA.Boat,{heading:0,u:0,v:0,roll:0});
+    sailQA.VoyageSurvival.fall(Math.PI/2);
+    sailQA.VoyageSurvival.swimmer.x+=1.7;
+    sailQA.VoyageSurvival.refresh();
+    return {x:sailQA.VoyageSurvival.swimmer.x,climb:sailQA.VoyageSurvival.canClimb(),rescue:sailQA.VoyageSurvival.rescueId};
   });
   assert.equal(initial.climb,false,'The swimmer starts too far from the gunwale to climb.');
   if (!touch) {
-    await page.waitForFunction(id=>Ledger.state.navigation.position?.swimmer?.id===id,initial.rescue);
+    await page.waitForFunction(id=>sailQA.Ledger.state.navigation.position?.swimmer?.id===id,initial.rescue);
     observer=await context.newPage();
     await boot(observer);
-    await observer.waitForFunction(id=>VoyageSurvival.swimmer?.id===id && VoyageSurvival.phase==='overboard',initial.rescue);
+    await observer.waitForFunction(id=>sailQA.VoyageSurvival.swimmer?.id===id && sailQA.VoyageSurvival.phase==='overboard',initial.rescue);
     // Model a suspended tab which has not processed the rescue broadcast.
     // Its own subsequent IndexedDB transactions still read the current account.
-    await observer.evaluate(()=>{ Ledger.channel.onmessage=null; });
+    await observer.evaluate(()=>{ sailQA.Ledger.channel.onmessage=null; });
     await page.bringToFront();
   }
   const march=()=>page.evaluate(()=>{
-    const before=S.simT;
-    const held=[...VoyageSurvival.swimKeys.values()];
-    for(let i=0;i<35;i++) GAME.step(1/30,0);
-    GAME.step(1/30);
-    return {x:VoyageSurvival.swimmer.x,climb:VoyageSurvival.canClimb(),underway,
-      paused:modalPaused(),advanced:S.simT-before,held};
+    const before=sailQA.S.simT;
+    const held=[...sailQA.VoyageSurvival.swimKeys.values()];
+    for(let i=0;i<35;i++) sailQA.step(1/30,0);
+    sailQA.step(1/30);
+    return {x:sailQA.VoyageSurvival.swimmer.x,climb:sailQA.VoyageSurvival.canClimb(),underway:sailQA.underway,
+      paused:sailQA.modalPaused(),advanced:sailQA.S.simT-before,held};
   });
   let rescue;
   if (touch) {
@@ -317,34 +318,34 @@ async function swimAndClimb(context,touch) {
   assert.ok(rescue.x<initial.x-1 && rescue.climb,JSON.stringify(rescue));
   await capture(page,touch?'swimming-mobile':'swimming-desktop');
   if (touch) await page.locator('#voyage-climb').tap(); else await page.keyboard.press('Space');
-  await page.waitForFunction(()=>VoyageSurvival.phase==='aboard' && !VoyageSurvival.swimmer);
-  assert.equal(await page.evaluate(()=>Boat.ship.id),'sloop');
+  await page.waitForFunction(()=>sailQA.VoyageSurvival.phase==='aboard' && !sailQA.VoyageSurvival.swimmer);
+  assert.equal(await page.evaluate(()=>sailQA.Boat.ship.id),'sloop');
   if (!touch) {
-    await page.waitForFunction(epoch=>Ledger.state.navigation.epoch===epoch+1 && !Ledger.state.navigation.position.swimmer,manifest.epoch);
+    await page.waitForFunction(epoch=>sailQA.Ledger.state.navigation.epoch===epoch+1 && !sailQA.Ledger.state.navigation.position.swimmer,manifest.epoch);
     const late=await observer.evaluate(async()=>{
-      const id=VoyageSurvival.swimmer?.id;
-      for(let i=0;i<650 && VoyageSurvival.phase==='overboard';i++) GAME.step(.03,0);
-      const expired=VoyageSurvival.phase==='wrecked';
-      await VoyageSurvival.settling;
+      const id=sailQA.VoyageSurvival.swimmer?.id;
+      for(let i=0;i<650 && sailQA.VoyageSurvival.phase==='overboard';i++) sailQA.step(.03,0);
+      const expired=sailQA.VoyageSurvival.phase==='wrecked';
+      await sailQA.VoyageSurvival.settling;
       return {id,expired};
     });
     assert.deepEqual(late,{id:initial.rescue,expired:true},'The delayed tab actually reached its original drowning deadline');
     for(const tab of [page,observer]){
-      await tab.waitForFunction(()=>VoyageSurvival.phase==='aboard' && !VoyageSurvival.swimmer && !VoyageSurvival.pending);
-      await tab.evaluate(async()=>{await VoyageLog.flush(true); await Ledger.reload();});
-      assert.deepEqual(await tab.evaluate(()=>[Boat.ship.id,Ledger.state.freight.cargo?.id,Ledger.state.fishMarket.hold.scad,
-        Ledger.state.navigation.epoch,Ledger.state.navigation.cargoLoss,Ledger.state.navigation.casualty,
-        Ledger.state.logbook.voyages.flatMap(record=>record.events).filter(event=>event.id.startsWith('wreck:'))]),
+      await tab.waitForFunction(()=>sailQA.VoyageSurvival.phase==='aboard' && !sailQA.VoyageSurvival.swimmer && !sailQA.VoyageSurvival.pending);
+      await tab.evaluate(async()=>{await sailQA.VoyageLog.flush(true); await sailQA.Ledger.reload();});
+      assert.deepEqual(await tab.evaluate(()=>[sailQA.Boat.ship.id,sailQA.Ledger.state.freight.cargo?.id,sailQA.Ledger.state.fishMarket.hold.scad,
+        sailQA.Ledger.state.navigation.epoch,sailQA.Ledger.state.navigation.cargoLoss,sailQA.Ledger.state.navigation.casualty,
+        sailQA.Ledger.state.logbook.voyages.flatMap(record=>record.events).filter(event=>event.id.startsWith('wreck:'))]),
         ['sloop',manifest.id,manifest.fish,manifest.epoch+1,0,null,[]]);
     }
     await observer.close();
     await page.evaluate(()=>{
-      VoyageSurvival.fall(Math.PI/2);
-      for(let i=0;i<650 && !byId('wreck-report').open;i++) GAME.step(.03,0);
+      sailQA.VoyageSurvival.fall(Math.PI/2);
+      for(let i=0;i<650 && !sailQA.byId('wreck-report').open;i++) sailQA.step(.03,0);
     });
     assert.equal(await page.locator('#wreck-title').innerText(),'溺亡');
     await page.locator('#wreck-return').click();
-    await page.waitForFunction(()=>VoyageSurvival.phase==='aboard' && !underway && PortOffice.atPort()?.id==='home');
+    await page.waitForFunction(()=>sailQA.VoyageSurvival.phase==='aboard' && !sailQA.underway && sailQA.PortOffice.atPort()?.id==='home');
   }
   await page.close();
 }
@@ -355,23 +356,23 @@ async function practiceIsolation(browser) {
     const page=await context.newPage();
     await boot(page);
     const original=await page.evaluate(async()=>{
-      await Ledger.change(draft=>{draft.coins+=7;});
-      return {db:Ledger.db.name,coins:Ledger.state.coins,active:Ledger.state.fleet.active};
+      await sailQA.Ledger.change(draft=>{draft.coins+=7;});
+      return {db:sailQA.Ledger.db.name,coins:sailQA.Ledger.state.coins,active:sailQA.Ledger.state.fleet.active};
     });
     assert.deepEqual(original,{db:'lone-sail.harbour',coins:127,active:'sloop'});
     await boot(page,'?test&scene=04');
-    assert.deepEqual(await page.evaluate(()=>[isVoyagePreview(),Ledger.db.name,Ledger.state.coins]),
+    assert.deepEqual(await page.evaluate(()=>[sailQA.isVoyagePreview(),sailQA.Ledger.db.name,sailQA.Ledger.state.coins]),
       [false,original.db,original.coins],'An ordinary authored sea belongs to the current captain');
     await boot(page,'?test&practice&scene=04');
-    assert.deepEqual(await page.evaluate(()=>[isVoyagePreview(),Ledger.db.name,Ledger.state.coins]),
+    assert.deepEqual(await page.evaluate(()=>[sailQA.isVoyagePreview(),sailQA.Ledger.db.name,sailQA.Ledger.state.coins]),
       [true,'lone-sail.preview.harbour',120]);
-    await page.evaluate(async()=>{await Ledger.change(draft=>{draft.coins=33;});});
+    await page.evaluate(async()=>{await sailQA.Ledger.change(draft=>{draft.coins=33;});});
     await page.keyboard.press('b');
     await page.locator('#fleet [data-ship="black-pearl"]').click();
-    await page.waitForFunction(()=>Boat.ship.id==='black-pearl' && !byId('fleet').open);
+    await page.waitForFunction(()=>sailQA.Boat.ship.id==='black-pearl' && !sailQA.byId('fleet').open);
     await boot(page);
-    assert.deepEqual(await page.evaluate(()=>({db:Ledger.db.name,coins:Ledger.state.coins,active:Boat.ship.id})),original);
-    assert.deepEqual(await page.evaluate(()=>Ledger.state.fleet.owned),{sloop:true},'Trying a ship cannot add it to the real fleet');
+    assert.deepEqual(await page.evaluate(()=>({db:sailQA.Ledger.db.name,coins:sailQA.Ledger.state.coins,active:sailQA.Boat.ship.id})),original);
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fleet.owned),{sloop:true},'Trying a ship cannot add it to the real fleet');
     console.log('Normal scene links use the original captain; explicit practice uses an isolated ledger and ship selection.');
   } finally { await context.close(); }
 }
@@ -383,18 +384,18 @@ async function compareSameCrest(browser) {
     for(const [ship,bearing,area,speed] of [['sloop',0,.15,.5],['sloop',Math.PI/2,1,3],['black-pearl',0,.15,.5]]) {
       await boot(page,'?test&practice&scene=04');
       results.push(await page.evaluate(({ship,bearing,area,speed})=>{
-        UI.board(FLEET.find(hull=>hull.id===ship));
-        Object.assign(Boat,{heading:0,area,u:speed,roll:0,rv:0});
+        sailQA.UI.board(sailQA.FLEET.find(hull=>hull.id===ship));
+        Object.assign(sailQA.Boat,{heading:0,area,u:speed,roll:0,rv:0});
         const calls=[];
-        VoyageSurvival.damageHold=(loss,severity)=>calls.push({loss,severity});
+        sailQA.VoyageSurvival.damageHold=(loss,severity)=>calls.push({loss,severity});
         const crest={id:'identical-crest',height:6,bearing,seconds:0,impact:true};
-        VoyageSurvival.observe({...crest,id:'late-crest'},.02);
-        if (VoyageSurvival.phase!=='aboard') throw Error('An unannounced crest immediately caused a casualty');
-        calls.length=0; VoyageSurvival.flood=0;
-        VoyageSurvival.observe({...crest,seconds:5,impact:false},4);
-        VoyageSurvival.observe(crest,.02);
-        VoyageSurvival.observe(crest,.02);
-        return {phase:VoyageSurvival.phase,flood:VoyageSurvival.flood,calls};
+        sailQA.VoyageSurvival.observe({...crest,id:'late-crest'},.02);
+        if (sailQA.VoyageSurvival.phase!=='aboard') throw Error('An unannounced crest immediately caused a casualty');
+        calls.length=0; sailQA.VoyageSurvival.flood=0;
+        sailQA.VoyageSurvival.observe({...crest,seconds:5,impact:false},4);
+        sailQA.VoyageSurvival.observe(crest,.02);
+        sailQA.VoyageSurvival.observe(crest,.02);
+        return {phase:sailQA.VoyageSurvival.phase,flood:sailQA.VoyageSurvival.flood,calls};
       },{ship,bearing,area,speed}));
     }
     const [bow,beam,pearl]=results;
@@ -423,7 +424,7 @@ async function main() {
     await checkPhysicalWave(page);
     await boot(page);
     await boot(other);
-    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Boat.ship.id]),[120,'sloop']);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Boat.ship.id]),[120,'sloop']);
     const balance=await earnAndBuy(page);
     await warningAndCasualty(page,other,balance);
     await practiceIsolation(browser);

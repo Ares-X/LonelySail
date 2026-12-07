@@ -1,6 +1,7 @@
 // One contract owns one account section and one station in the harbour office.
 // Optional voyage hooks run in catalogue order, with the contract as their receiver.
-function createHarbourContracts(contracts) {
+export function createHarbourContracts(registrations) {
+  const contracts=Object.freeze([...registrations]);
   const stations=new Map(), sections=new Set();
   for (const contract of contracts) {
     const tab=contract.station.tab, section=contract.section;
@@ -11,7 +12,8 @@ function createHarbourContracts(contracts) {
   const voyages=contracts.filter(contract=>contract.update);
   const checkpoints=contracts.filter(contract=>contract.checkpoint);
   return {
-    stations,
+    entries:contracts,
+    forTab(tab) { return stations.get(tab); },
     addSections(account) {
       for (const contract of contracts) {
         if (Object.hasOwn(account,contract.section)) throw Error('重复的港务存档分节：'+contract.section);

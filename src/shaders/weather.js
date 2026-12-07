@@ -1,3 +1,8 @@
+import { COLOR_STORAGE } from '../render/context.js';
+import { CLOUD_LIGHT, LIGHTNING_LIGHT, NW, PREC, SURGE_WAVE } from './sky.js';
+import { OCEAN_UNI, RAIN_CONTACT, WAIST_SHEER } from './ocean.js';
+import { junkShelter } from './vessels.js';
+
 /* ---------- rain (lines) ---------- */
 // Wind strips water from short breaking sections. Dense, fine aerosol and
 // larger ballistic drops leave the displaced surface in the same packets.
@@ -485,3 +490,8 @@ void main(){
   vec3 light=mix(uWater,uCol*.86,.27+.47*veins+.19*threads);
   o=vec4(light*alpha,alpha);
 }`;
+
+export {
+  BOW_SHEET_VERTS, FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET,
+  VS_BOW_SPRAY, VS_PTS, VS_RAIN, VS_SPINDRIFT
+};

@@ -1,3 +1,30 @@
+import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
+import { Globe } from '../world/geography.js';
+import { canvas } from '../render/context.js';
+import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Weather } from '../world/weather.js';
+import { PineCampSite } from './site.js';
+import { Boat } from '../vessels/sailing.js';
+import { CampAudio } from '../audio/camp-ambience.js';
+import { underway } from '../voyage/routes.js';
+import { DeckWalk } from '../voyage/deck-walk.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Keys, resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { CampLife } from './life.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { voyagePosition } from '../voyage/position.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
   active:false, seated:false, site:PineCampSite, player:null, anchor:null,
@@ -215,3 +242,5 @@ const CampShore = {
     cam.tgt=add3(cam.pos,cam.dir); cam.up=[0,1,0]; cam.fov=65*Math.PI/180;
   }
 };
+
+export { CampShore };

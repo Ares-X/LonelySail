@@ -48,17 +48,17 @@ async function inventory(browser,game) {
     const page=await c.newPage();
     await page.goto(game.url+'?test',{waitUntil:'load'});
     return await page.evaluate(()=>{
-      const seaIDs=new Set(SeaRegions.places.map(s=>s.id));
-      const scenes=voyages.map(v=>({id:v.id,title:v.title,query:'scene='+encodeURIComponent(v.id),
+      const seaIDs=new Set(sailQA.SeaRegions.places.map(s=>s.id));
+      const scenes=sailQA.voyages.map(v=>({id:v.id,title:v.title,query:'scene='+encodeURIComponent(v.id),
         group:/^\d\d$/.test(v.id)?'编号航线':seaIDs.has(v.id)?'八片海域':'极地与钓位'}));
       const stories=[];
-      if(typeof FogWater!=='undefined'){
-        for(const [id,route] of Object.entries(FogWater.routes||{}))stories.push('雾里回灯岬 · '+(id==='inner'?'内湾':'外水道')+'（'+route.length+' 个航标）');
-        for(const run of Object.values(FogWater.fishingRuns||{}))stories.push('跟船认钓位 · '+run.name);
+      if(typeof sailQA.FogWater!=='undefined'){
+        for(const [id,route] of Object.entries(sailQA.FogWater.routes||{}))stories.push('雾里回灯岬 · '+(id==='inner'?'内湾':'外水道')+'（'+route.length+' 个航标）');
+        for(const run of Object.values(sailQA.FogWater.fishingRuns||{}))stories.push('跟船认钓位 · '+run.name);
       }
-      if(typeof OffshoreMail!=='undefined')for(const story of Object.values(OffshoreMail.stories||OffshoreMail.routes||{}))if(story.title)stories.push('外海邮班 · '+story.title);
-      if(typeof MailRelay!=='undefined')for(const line of Object.values(MailRelay.lines||{}))if(line.name||line.title)stories.push('并舷交邮 · '+(line.name||line.title));
-      if(typeof ShoreSalvage!=='undefined')for(const w of ShoreSalvage.waters||[])stories.push('近岸打捞 · '+w[2]);
+      if(typeof sailQA.OffshoreMail!=='undefined')for(const story of Object.values(sailQA.OffshoreMail.stories||sailQA.OffshoreMail.routes||{}))if(story.title)stories.push('外海邮班 · '+story.title);
+      if(typeof sailQA.MailRelay!=='undefined')for(const line of Object.values(sailQA.MailRelay.lines||{}))if(line.name||line.title)stories.push('并舷交邮 · '+(line.name||line.title));
+      if(typeof sailQA.ShoreSalvage!=='undefined')for(const w of sailQA.ShoreSalvage.waters||[])stories.push('近岸打捞 · '+w[2]);
       const scripts=[...document.scripts].map(s=>s.textContent).join('\n');
       const entries=[{id:'harbour',title:'起航港 · 停泊与启航',query:'',group:'港口与航行',action:'launch'},...scenes];
       if(scripts.includes("QS.get('encounter') === 'rlyeh'"))entries.push({id:'rlyeh-encounter',title:'拉莱耶 · 独立遭遇入口',query:'encounter=rlyeh',group:'特殊入口'});
@@ -92,22 +92,22 @@ async function prepareAction(page,kind){
   }
   if(kind==='trial'){
     await (await reveal('trial-start')).click();
-    assert.equal(await page.evaluate(()=>SailTrial.phase),'sailing');
+    assert.equal(await page.evaluate(()=>sailQA.SailTrial.phase),'sailing');
   }
   if(kind==='letter'){
-    await page.evaluate(async()=>{await Ledger.ready;GAME.render();});
+    await page.evaluate(async()=>{await sailQA.Ledger.ready;sailQA.render();});
     await page.locator('#keeper-call').click();
     await page.locator('[data-office-key=accept-glass]').click();
-    await page.waitForFunction(()=>!PortOffice.panel.open&&Freight.current()?.kind==='glass');
+    await page.waitForFunction(()=>!sailQA.PortOffice.panel.open&&sailQA.Freight.current()?.kind==='glass');
   }
   if(kind==='surge'){
     await page.keyboard.press('h');
     await (await reveal('sea-surge')).click();
-    assert(await page.evaluate(()=>Boolean(Waves.surge)));
+    assert(await page.evaluate(()=>Boolean(sailQA.Waves.surge)));
   }
   if(kind==='cast'){
     await page.keyboard.press('f');
-    assert.notEqual(await page.evaluate(()=>Fishing.phase),'off');
+    assert.notEqual(await page.evaluate(()=>sailQA.Fishing.phase),'off');
   }
 }
 
@@ -126,8 +126,8 @@ async function capture(browser,game,route) {
     const p=await c.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     await p.goto(game.url+'?test'+(route.query?'&'+route.query:''),{waitUntil:'load',timeout:120000});
-    assert.equal(await p.evaluate(()=>Boolean(window.GAME)),true);
-    assert.equal(await p.evaluate(()=>voyage?.id||null),new URLSearchParams(route.query).get('scene'));
+    assert.equal(await p.evaluate(()=>Boolean(window.sailQA?.rendererReady)),true);
+    assert.equal(await p.evaluate(()=>sailQA.voyage?.id||null),new URLSearchParams(route.query).get('scene'));
     await prepareAction(p,route.action);
     const result={...route,sha256:game.sha256,seed,frames:[]};
     for(let i=0;i<times.length;i++){
@@ -135,33 +135,33 @@ async function capture(browser,game,route) {
       if(i===1&&route.action==='cast')await p.locator('#fish-action').click();
       const seconds=times[i]-(i?times[i-1]:0);
       const snap=await p.evaluate(async({seconds,viewport})=>{
-        for(let k=0;k<Math.round(seconds*60);k++)GAME.step(1/60);
+        for(let k=0;k<Math.round(seconds*60);k++)sailQA.step(1/60);
         // Keep the simulation pose while the real terrain streamer finishes its
         // fine tiles and crossfade. A redraw never advances the boat or the sun.
-        const sim=S.simT,start=performance.now();let stable=0;
+        const sim=sailQA.S.simT,start=performance.now();let stable=0;
         for(;;){
-          GAME.render();
-          let ready=typeof coastMaterials==='undefined'||coastMaterials.ready;
-          if(typeof pendingCoastalTiles!=='undefined'){
-            ready=ready&&!pendingCoastalTiles.size && (typeof pendingScenery==='undefined'||!pendingScenery.size);
-            for(const s of coastalSurveys.values())if(s.active&&s.previous&&s.active!==s.previous&&performance.now()-s.changed<400){ready=false;break;}
+          sailQA.render();
+          let ready=typeof sailQA.coastMaterials==='undefined'||sailQA.coastMaterials.ready;
+          if(typeof sailQA.pendingCoastalTiles!=='undefined'){
+            ready=ready&&!sailQA.pendingCoastalTiles.size && (typeof sailQA.pendingScenery==='undefined'||!sailQA.pendingScenery.size);
+            for(const s of sailQA.coastalSurveys.values())if(s.active&&s.previous&&s.active!==s.previous&&performance.now()-s.changed<400){ready=false;break;}
           }
           stable=ready?stable+1:0;
           if(stable>=2)break;
           if(performance.now()-start>40000)throw Error('地形或材质未完成');
           await new Promise(resolve=>setTimeout(resolve,18));
         }
-        if(S.simT!==sim)throw Error('静止取景期间船钟改变');
+        if(sailQA.S.simT!==sim)throw Error('静止取景期间船钟改变');
         const cv=document.querySelector('#c'),gl=cv.getContext('webgl2');
         if(cv.width!==viewport.width||cv.height!==viewport.height)throw Error('画布分辨率异常');
         const small=document.createElement('canvas');small.width=704;small.height=396;
         const ctx=small.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(cv,0,0,small.width,small.height);
-        const undersea=typeof TempleView!=='undefined'&&TempleView.active;
+        const undersea=typeof sailQA.TempleView!=='undefined'&&sailQA.TempleView.active;
         return {png:cv.toDataURL('image/png').split(',')[1],webp:small.toDataURL('image/webp',.81).split(',')[1],
-          data:{simulation:sim,hour:Weather.hour,world:[Weather.absX(),Weather.absZ()],distance:S.dist,heading:Boat.heading,
-            ship:Boat.ship.name,camera:undersea?'水下潜望':Fishing.phase!=='off'?'船钓':Cam.encounter?'遭遇镜头':['跟船','远景','甲板'][Cam.mode]||String(Cam.mode),
-            eye:Cam.pos.slice(),look:Cam.tgt.slice(),weather:OVR[Weather.ovr]?.name||'自然天气',rain:Weather.cur.rain,
-            ground:Boat.ground,underway,fishing:Fishing.phase,trial:SailTrial.phase,gl:gl.getError(),lost:gl.isContextLost(),error:document.querySelector('#err').textContent}};
+          data:{simulation:sim,hour:sailQA.Weather.hour,world:[sailQA.Weather.absX(),sailQA.Weather.absZ()],distance:sailQA.S.dist,heading:sailQA.Boat.heading,
+            ship:sailQA.Boat.ship.name,camera:undersea?'水下潜望':sailQA.Fishing.phase!=='off'?'船钓':sailQA.Cam.encounter?'遭遇镜头':['跟船','远景','甲板'][sailQA.Cam.mode]||String(sailQA.Cam.mode),
+            eye:sailQA.Cam.pos.slice(),look:sailQA.Cam.tgt.slice(),weather:sailQA.OVR[sailQA.Weather.ovr]?.name||'自然天气',rain:sailQA.Weather.cur.rain,
+            ground:sailQA.Boat.ground,underway:sailQA.underway,fishing:sailQA.Fishing.phase,trial:sailQA.SailTrial.phase,gl:gl.getError(),lost:gl.isContextLost(),error:document.querySelector('#err').textContent}};
       },{seconds,viewport});
       assert(!snap.data.gl&&!snap.data.lost&&!snap.data.error&&!errors.length,route.id+' 渲染错误 '+[snap.data.error,...errors].join(' '));
       const original=i+'.png',imageName=route.id+'-'+i+'.webp';

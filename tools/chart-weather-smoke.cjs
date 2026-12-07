@@ -1,14 +1,15 @@
 // Exercise the optional route forecast and compare its samples with on-water weather.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test';
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 
 async function checkControls(page) {
   await page.goto(url);
-  await page.evaluate(()=>Ledger.ready.then(()=>true));
+  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
   await page.locator('#chart-open').click();
   const readings=page.locator('#chart-weather-table'), ahead=page.locator('#chart-weather-ahead-1');
   assert.ok(await readings.isHidden());
@@ -20,8 +21,8 @@ async function checkControls(page) {
   await page.getByRole('button',{name:/灯岬港/}).click();
   assert.match(await page.locator('#chart-weather-note').innerText(),/沿图上航线/);
   assert.match(await ahead.innerText(),/风微|来风/);
-  assert.equal(await page.evaluate(()=>Chart.weatherMarks.length),2);
-  assert.equal(await page.evaluate(()=>PassagePilot.target),null);
+  assert.equal(await page.evaluate(()=>sailQA.Chart.weatherMarks.length),2);
+  assert.equal(await page.evaluate(()=>sailQA.PassagePilot.target),null);
   await page.keyboard.press('Escape');
   await page.keyboard.press('3');
   await page.keyboard.press('g');
@@ -30,7 +31,7 @@ async function checkControls(page) {
   await page.keyboard.press('Escape');
   await page.keyboard.press('0');
   // Exercise the real weather transition while the game frame loop is held for testing.
-  await page.evaluate(()=>Weather.advancePreview(150));
+  await page.evaluate(()=>sailQA.Weather.advancePreview(150));
   await page.keyboard.press('t');
   await page.keyboard.press('g');
   assert.ok(await readings.isHidden());
@@ -45,24 +46,24 @@ async function checkControls(page) {
 
 async function checkForecast(page) {
   const result=await page.evaluate(()=>{
-    const strait=SeaRegions.places[5], polar=SeaRegions.places[7], seam=DEPARTURE.x+Globe.width/2;
-    const pointAcross=chartPointAlongRoute(seam-100,DEPARTURE.z,[{x:seam-Globe.width+100,z:DEPARTURE.z}],150);
-    const forecast=(x,z,t)=>Weather.forecastAt(x,z,t,8);
-    const snapshot=()=>JSON.stringify([Weather.cur,Weather.F,Weather.showers,SeaRegions.weights,WMap.cx,WMap.cz]);
-    const before=snapshot(), t=S.wt;
+    const strait=sailQA.SeaRegions.places[5], polar=sailQA.SeaRegions.places[7], seam=sailQA.DEPARTURE.x+sailQA.Globe.width/2;
+    const pointAcross=sailQA.chartPointAlongRoute(seam-100,sailQA.DEPARTURE.z,[{x:seam-sailQA.Globe.width+100,z:sailQA.DEPARTURE.z}],150);
+    const forecast=(x,z,t)=>sailQA.Weather.forecastAt(x,z,t,8);
+    const snapshot=()=>JSON.stringify([sailQA.Weather.cur,sailQA.Weather.F,sailQA.Weather.showers,sailQA.SeaRegions.weights,sailQA.WMap.cx,sailQA.WMap.cz]);
+    const before=snapshot(), t=sailQA.S.wt;
     const straitAtOne=forecast(strait.x,strait.z,t+60), straitAtThree=forecast(strait.x,strait.z,t+180);
-    const seamA=forecast(seam-.01,DEPARTURE.z,t), seamB=forecast(seam+.01,DEPARTURE.z,t);
-    const polarA=forecast(polar.x,polar.z,t), polarB=forecast(polar.x+Globe.width,polar.z,t);
+    const seamA=forecast(seam-.01,sailQA.DEPARTURE.z,t), seamB=forecast(seam+.01,sailQA.DEPARTURE.z,t);
+    const polarA=forecast(polar.x,polar.z,t), polarB=forecast(polar.x+sailQA.Globe.width,polar.z,t);
     const unchanged=snapshot()===before;
-    Waves.originX=strait.x;Waves.originZ=strait.z; Boat.x=Boat.z=0;
-    Weather.lastSolarX=strait.x;Weather.hour=5;Weather.timer=0;
+    sailQA.Waves.originX=strait.x;sailQA.Waves.originZ=strait.z; sailQA.Boat.x=sailQA.Boat.z=0;
+    sailQA.Weather.lastSolarX=strait.x;sailQA.Weather.hour=5;sailQA.Weather.timer=0;
     // The clock advances by three ship-hours, keeping the live weather smoothing.
     for (let i=0;i<180;i++) {
-      S.wt++;
-      Weather.update(1);
+      sailQA.S.wt++;
+      sailQA.Weather.update(1);
     }
     const errors=Object.fromEntries(['wind','rain','fogA','swell'].map(key=>
-      [key,Math.abs(Weather.cur[key]-straitAtThree[key])]));
+      [key,Math.abs(sailQA.Weather.cur[key]-straitAtThree[key])]));
     return {nowrapError:Math.abs(pointAcross.x-(seam+50)), unchanged, errors,
       seamDiff:Math.abs(seamA.wind-seamB.wind), polarDiff:Math.abs(polarA.fogA-polarB.fogA),
       passingRain:Math.abs(straitAtOne.rain-straitAtThree.rain)};

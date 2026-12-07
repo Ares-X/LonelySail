@@ -1,34 +1,35 @@
 // Drive the ordinary launch loop with reproducible foreground frame intervals.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function wildlifeUploads(page) {
   await page.goto(url+'?test&scene=flying-fish');
   const counts=await page.evaluate(()=>{
-    const fish=GAME.Fish,birds=GAME.Birds;
+    const fish=sailQA.Fish,birds=sailQA.Birds;
     fish.spawn(1); birds.morningPass();
-    for(let i=0;i<16;i++) GAME.step(1/30);
-    const upload=gl.bufferSubData;
+    for(let i=0;i<16;i++) sailQA.step(1/30);
+    const upload=sailQA.gl.bufferSubData;
     let fishWrites=0,birdWrites=0,sprayWrites=0;
-    gl.bufferSubData=function(...args){
+    sailQA.gl.bufferSubData=function(...args){
       const data=args[2];
       if(data===fish.poses)fishWrites++;
       if(data===birds.soup.P)birdWrites++;
-      if(data===Spray.p || data===Spray.sz || data===Spray.v)sprayWrites++;
+      if(data===sailQA.Spray.p || data===sailQA.Spray.sz || data===sailQA.Spray.v)sprayWrites++;
       return upload.apply(this,args);
     };
     try{
-      for(let i=0;i<4;i++) GAME.step(1/40,i===3?.1:0);
+      for(let i=0;i<4;i++) sailQA.step(1/40,i===3?.1:0);
       const simulated=[fishWrites,birdWrites,sprayWrites];
-      GAME.render();
+      sailQA.render();
       const firstSprayWrites=sprayWrites;
-      GAME.render();
-      return {simulated,firstSprayWrites,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:gl.getError()};
-    } finally {gl.bufferSubData=upload;}
+      sailQA.render();
+      return {simulated,firstSprayWrites,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:sailQA.gl.getError()};
+    } finally {sailQA.gl.bufferSubData=upload;}
   });
   assert.ok(counts.live>0 && counts.glError===0,JSON.stringify(counts));
   assert.deepEqual(counts.simulated,[0,0,0],'substeps retain wildlife and spray on the CPU');
@@ -51,51 +52,51 @@ async function passage(page, interval, rate) {
     performance.now=()=>started;
     const tick=delta=>window.nextSailingFrame(now+=delta);
     tick(0);
-    const before=S.simT, x=Boat.x, z=Boat.z;
-    const simulate=simulateVoyage, present=presentVoyage, updateBoat=Boat.update;
+    const before=sailQA.S.simT, x=sailQA.Boat.x, z=sailQA.Boat.z;
+    const simulate=sailQA.simulateVoyage, present=sailQA.presentVoyage, updateBoat=sailQA.Boat.update;
     let maxStep=0,presentations=0,helmTime=0,audioTime=0;
-    simulateVoyage=(dt,helmDt,viewDt)=>{helmTime+=helmDt; simulate(dt,helmDt,viewDt);};
-    presentVoyage=dt=>{presentations++; audioTime+=dt; present(dt);};
-    Boat.update=function(dt,...rest) {maxStep=Math.max(dt,maxStep); return updateBoat.call(this,dt,...rest);};
+    sailQA.simulateVoyage=(dt,helmDt,viewDt)=>{helmTime+=helmDt; simulate(dt,helmDt,viewDt);};
+    sailQA.presentVoyage=dt=>{presentations++; audioTime+=dt; present(dt);};
+    sailQA.Boat.update=function(dt,...rest) {maxStep=Math.max(dt,maxStep); return updateBoat.call(this,dt,...rest);};
     const count=3000/ms;
     for(let i=0;i<count;i++) tick(ms);
-    const result={time:S.simT-before,metres:Math.hypot(Boat.x-x,Boat.z-z),maxStep,presentations,count,helmTime,audioTime};
-    const stoppedAt=S.simT;
+    const result={time:sailQA.S.simT-before,metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),maxStep,presentations,count,helmTime,audioTime};
+    const stoppedAt=sailQA.S.simT;
     Object.defineProperty(document,'hidden',{configurable:true,value:true});
     document.dispatchEvent(new Event('visibilitychange')); tick(200);
     delete document.hidden;
     document.dispatchEvent(new Event('visibilitychange')); tick(20000);
-    result.hiddenAdvance=S.simT-stoppedAt;
-    tick(100); result.resumeTime=S.simT-stoppedAt;
-    const beforeSleep=S.simT;
+    result.hiddenAdvance=sailQA.S.simT-stoppedAt;
+    tick(100); result.resumeTime=sailQA.S.simT-stoppedAt;
+    const beforeSleep=sailQA.S.simT;
     window.dispatchEvent(new Event('pagehide'));
     window.dispatchEvent(new Event('pageshow'));
-    tick(20000); result.sleepAdvance=S.simT-beforeSleep;
-    tick(100); result.wakeTime=S.simT-beforeSleep;
-    const beforeStall=S.simT;
-    tick(1500); result.stallTime=S.simT-beforeStall;
-    const beforeLong=S.simT, longStart=Weather.hour, longDistance=S.dist;
+    tick(20000); result.sleepAdvance=sailQA.S.simT-beforeSleep;
+    tick(100); result.wakeTime=sailQA.S.simT-beforeSleep;
+    const beforeStall=sailQA.S.simT;
+    tick(1500); result.stallTime=sailQA.S.simT-beforeStall;
+    const beforeLong=sailQA.S.simT, longStart=sailQA.Weather.hour, longDistance=sailQA.S.dist;
     result.longSteps=[];
     for (let i=0;i<4;i++) {
-      const t=S.simT;
+      const t=sailQA.S.simT;
       tick(5500);
-      result.longSteps.push(S.simT-t);
+      result.longSteps.push(sailQA.S.simT-t);
     }
-    result.longClock=Weather.hour-longStart;
-    result.longDistance=S.dist-longDistance;
-    result.slowNotice=byId('status').textContent.includes('航行时钟已减速');
-    tick(100); result.recovered=S.simT-beforeLong-result.longSteps.reduce((a,b)=>a+b,0);
-    result.recoveryNotice=byId('status').textContent.includes('航行时钟已减速');
+    result.longClock=sailQA.Weather.hour-longStart;
+    result.longDistance=sailQA.S.dist-longDistance;
+    result.slowNotice=sailQA.byId('status').textContent.includes('航行时钟已减速');
+    tick(100); result.recovered=sailQA.S.simT-beforeLong-result.longSteps.reduce((a,b)=>a+b,0);
+    result.recoveryNotice=sailQA.byId('status').textContent.includes('航行时钟已减速');
     if(ms===50){
-      const heading=Boat.heading;
+      const heading=sailQA.Boat.heading;
       dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a'}));
       for(let i=0;i<8;i++)tick(ms);
-      result.turn={held:keyHelm.held,angle:Math.abs(angWrap(Boat.heading-heading))};
+      result.turn={held:sailQA.keyHelm.held,angle:Math.abs(sailQA.angWrap(sailQA.Boat.heading-heading))};
       dispatchEvent(new KeyboardEvent('keyup',{code:'KeyA',key:'a'}));
     }
-    simulateVoyage=simulate; presentVoyage=present; Boat.update=updateBoat;
+    sailQA.simulateVoyage=simulate; sailQA.presentVoyage=present; sailQA.Boat.update=updateBoat;
     performance.now=workClock;
-    result.errors=[gl.getError(),document.getElementById('err').textContent];
+    result.errors=[sailQA.gl.getError(),document.getElementById('err').textContent];
     return result;
   },interval);
   await resetVoyage(page);
@@ -106,8 +107,8 @@ async function passage(page, interval, rate) {
 // reloads resume an active position, which belongs to a different test case.
 function resetVoyage(page) {
   return page.evaluate(async()=>{
-    underway=false;
-    await Ledger.change(draft=>{
+    sailQA.underway=false;
+    await sailQA.Ledger.change(draft=>{
       draft.navigation.position=null;
       draft.navigation.weatherTime=0;
     });
@@ -118,21 +119,21 @@ async function cpuBudget(page) {
   await page.goto(url+'?scene=12');
   await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
   const result=await page.evaluate(()=>{
-    const workClock=performance.now, simulate=simulateVoyage, present=presentVoyage;
-    const now=performance.now(), start=S.simT;
+    const workClock=performance.now, simulate=sailQA.simulateVoyage, present=sailQA.presentVoyage;
+    const now=performance.now(), start=sailQA.S.simT;
     let work=0,steps=0,presentations=0;
     window.nextSailingFrame(now);
     try {
       performance.now=()=>now+work;
-      simulateVoyage=(...args)=>{simulate(...args); steps++; work+=8;};
-      presentVoyage=dt=>{present(dt); presentations++;};
+      sailQA.simulateVoyage=(...args)=>{simulate(...args); steps++; work+=8;};
+      sailQA.presentVoyage=dt=>{present(dt); presentations++;};
       window.nextSailingFrame(now+5500);
-      const advanced=S.simT-start;
+      const advanced=sailQA.S.simT-start;
       const limited={steps,presentations,advanced};
       window.nextSailingFrame(now+5516);
-      return {...limited,recovery:S.simT-start-advanced,gl:gl.getError()};
+      return {...limited,recovery:sailQA.S.simT-start-advanced,gl:sailQA.gl.getError()};
     } finally {
-      performance.now=workClock; simulateVoyage=simulate; presentVoyage=present;
+      performance.now=workClock; sailQA.simulateVoyage=simulate; sailQA.presentVoyage=present;
     }
   });
   assert.ok(result.steps===1 && result.presentations===1 && Math.abs(result.advanced-.04)<1e-6,JSON.stringify(result));
@@ -150,30 +151,30 @@ async function idleBudget(page,mode) {
   }
   const ms=fast?50:100;
   const result=await page.evaluate(ms=>{
-    const clock=performance.now, simulate=simulateVoyage, draw=render;
+    const clock=performance.now, simulate=sailQA.simulateVoyage, draw=sailQA.render;
     let now=performance.now(),work=0,minimumWork=0;
     const tick=interval=>{
-      const start=S.simT;
+      const start=sailQA.S.simT;
       now+=interval; work=0; window.nextSailingFrame(now);
-      return S.simT-start;
+      return sailQA.S.simT-start;
     };
     try {
       performance.now=()=>now+work;
-      simulateVoyage=(...args)=>{simulate(...args);work+=8;};
-      render=(...args)=>{draw(...args);work=Math.max(work,minimumWork);};
-      resetVoyageClock(); tick(0);
+      sailQA.simulateVoyage=(...args)=>{simulate(...args);work+=8;};
+      sailQA.render=(...args)=>{draw(...args);work=Math.max(work,minimumWork);};
+      sailQA.resetVoyageClock(); tick(0);
       // Keep the whole callback busy, leaving only 2 ms before the next one.
       minimumWork=ms-2;
       const busy=[tick(ms),tick(ms),tick(ms)];
-      const warned=S.clockSlowed, message=byId('fish-message').textContent;
+      const warned=sailQA.S.clockSlowed, message=sailQA.byId('fish-message').textContent;
       // The first cheap render must finish before its spare time can be used.
       minimumWork=0;
       const idle=[tick(ms),tick(ms),tick(ms)];
       const isolated=tick(1500);
       const recovered=tick(10);
-      return {busy,idle,warned,message,isolated,recovered,slowAfterRecovery:S.clockSlowed,gl:gl.getError()};
+      return {busy,idle,warned,message,isolated,recovered,slowAfterRecovery:sailQA.S.clockSlowed,gl:sailQA.gl.getError()};
     } finally {
-      performance.now=clock; simulateVoyage=simulate; render=draw;
+      performance.now=clock; sailQA.simulateVoyage=simulate; sailQA.render=draw;
     }
   },ms);
   const near=(a,b)=>Math.abs(a-b)<1e-6;
@@ -193,13 +194,13 @@ async function stalledSounding(page) {
   const result=await page.evaluate(()=>{
     let now=performance.now();
     window.nextSailingFrame(now);
-    const depths=[], before=S.simT;
+    const depths=[], before=sailQA.S.simT;
     for (let i=0;i<7;i++) {
       window.nextSailingFrame(now+=5500);
-      depths.push(FishingLead.depth);
+      depths.push(sailQA.FishingLead.depth);
     }
-    return {depths,seconds:S.simT-before,reading:byId('fish-reading').textContent,message:byId('fish-message').textContent,
-      stage:FishingLead.stage,marks:FishingLead.marks.length,gl:gl.getError()};
+    return {depths,seconds:sailQA.S.simT-before,reading:sailQA.byId('fish-reading').textContent,message:sailQA.byId('fish-message').textContent,
+      stage:sailQA.FishingLead.stage,marks:sailQA.FishingLead.marks.length,gl:sailQA.gl.getError()};
   });
   assert.ok(result.depths.at(-1)>0 && result.depths.some((depth,i)=>depth>0 && depth>result.depths[i-1]),JSON.stringify(result));
   assert.ok(result.seconds>0 && result.seconds<=3.500001 && result.marks<=1,JSON.stringify(result));
@@ -214,30 +215,30 @@ async function stalledPilot(page, rate) {
   await page.goto(url+'?scene=12');
   await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
   await page.locator('#chart-open').click();
-  await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+  await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.HARBOURS.find(p=>p.id==='cape')));
   await page.locator('#passage-rate').selectOption(String(rate));
   await page.locator('#passage-start').click();
   const result=await page.evaluate(()=>{
-    if (!PassagePilot.target) throw new Error('pilot did not start');
+    if (!sailQA.PassagePilot.target) throw new Error('pilot did not start');
     let now=performance.now();
     window.nextSailingFrame(now);
-    const before=S.dist, frames=[];
+    const before=sailQA.S.dist, frames=[];
     let ground=0;
     for (const ms of [16,100,250,500,5500,5500,16]) {
-      const t=S.simT;
+      const t=sailQA.S.simT;
       window.nextSailingFrame(now+=ms);
-      frames.push({ms,advance:S.simT-t,rate:PassagePilot.effectiveRate});
-      ground=Math.max(ground,Boat.ground);
+      frames.push({ms,advance:sailQA.S.simT-t,rate:sailQA.PassagePilot.effectiveRate});
+      ground=Math.max(ground,sailQA.Boat.ground);
     }
-    const t=S.simT;
-    byId('help').showModal();
+    const t=sailQA.S.simT;
+    sailQA.byId('help').showModal();
     window.nextSailingFrame(now+=5500);
-    byId('help').close();
+    sailQA.byId('help').close();
     window.nextSailingFrame(now+=5500);
-    const paused=S.simT-t;
+    const paused=sailQA.S.simT-t;
     window.nextSailingFrame(now+=16);
-    return {frames,ground,paused,resumed:S.simT-t,measured:PassagePilot.measuredRate,
-      metres:S.dist-before,pilot:!!PassagePilot.target,gl:gl.getError()};
+    return {frames,ground,paused,resumed:sailQA.S.simT-t,measured:sailQA.PassagePilot.measuredRate,
+      metres:sailQA.S.dist-before,pilot:!!sailQA.PassagePilot.target,gl:sailQA.gl.getError()};
   });
   assert.ok(result.pilot && result.metres>1 && result.ground===0 && result.gl===0,JSON.stringify(result));
   assert.ok(result.frames.every(f=>f.advance>0 && f.advance<=Math.min(1.2,f.ms/1000*rate)+1e-6),JSON.stringify(result));
@@ -252,9 +253,9 @@ async function modalTransitions(page) {
   await page.evaluate(()=>{
     let now=performance.now();
     window.tickVoyage=ms=>{
-      const before=S.simT;
+      const before=sailQA.S.simT;
       window.nextSailingFrame(now+=ms);
-      return S.simT-before;
+      return sailQA.S.simT-before;
     };
     window.tickVoyage(0);
   });
@@ -269,10 +270,10 @@ async function modalTransitions(page) {
 
   const chart=page.locator('#chart');
   await page.locator('#chart-open').click();
-  await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+  await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.HARBOURS.find(p=>p.id==='cape')));
   await page.locator('#passage-rate').selectOption('1');
   await page.locator('#passage-start').click();
-  assert.ok(await page.evaluate(()=>!!PassagePilot.target));
+  assert.ok(await page.evaluate(()=>!!sailQA.PassagePilot.target));
   assert.equal(await tick(5500),0,'starting the pilot from a paused chart resets the clock');
   assert.ok(await tick(100)>0);
 
@@ -283,7 +284,7 @@ async function modalTransitions(page) {
   assert.ok(Math.abs(await tick(100)-.1)<1e-6,'closing a live chart does not discard a frame');
 
   await page.locator('#chart-open').click();
-  await page.evaluate(()=>PassagePilot.stop());
+  await page.evaluate(()=>sailQA.PassagePilot.stop());
   await page.locator('#passage-start').click();
   assert.equal(await tick(5500),0,'changing from a live chart to manual and back does not charge the paused time');
   assert.ok(await tick(100)>0);
@@ -305,16 +306,16 @@ async function modalTransitions(page) {
     });
     const pace=page.locator('#manual-pace');
     const elapsed=()=>page.evaluate(()=>{
-      const before=S.simT;
-      for(let i=0;i<10;i++) advanceFrame(.02);
-      return Math.round((S.simT-before)*1000);
+      const before=sailQA.S.simT;
+      for(let i=0;i<10;i++) sailQA.advanceFrame(.02);
+      return Math.round((sailQA.S.simT-before)*1000);
     });
     await page.goto(url); await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'原速 1×','a fresh voyage opens at normal pace');
     assert.equal(await elapsed(),200);
     await pace.click();
-    await page.reload(); await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-    if (!await page.evaluate(()=>underway)) await page.locator('#launch').click();
+    await page.reload(); await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'快航 3×','an explicitly selected fast pace survives reload');
     assert.equal(await elapsed(),600);
     await resetVoyage(page);
@@ -349,9 +350,9 @@ async function modalTransitions(page) {
     await page.reload(); await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'原速 1×','normal launch remembers the helm setting');
     await pace.click(); assert.equal(await elapsed(),600);
-    const areaBefore=await page.evaluate(()=>Boat.area);
+    const areaBefore=await page.evaluate(()=>sailQA.Boat.area);
     await page.keyboard.down('s'); await elapsed(); await page.keyboard.up('s');
-    const areaAfter=await page.evaluate(()=>Boat.area);
+    const areaAfter=await page.evaluate(()=>sailQA.Boat.area);
     assert.ok(Math.abs(areaBefore-areaAfter-.3*.2)<1e-6,'3× cruise hauls the halyard at its real-time rate');
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
@@ -366,9 +367,9 @@ async function modalTransitions(page) {
     if (await page.locator('dialog[open]').count()) await page.keyboard.press('Escape');
     assert.equal(await elapsed(),600);
     await page.locator('#chart-open').click();
-    await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+    await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.HARBOURS.find(p=>p.id==='cape')));
     await page.locator('#passage-rate').selectOption('1'); await page.locator('#passage-start').click();
-    assert.ok(await page.evaluate(()=>!!PassagePilot.target));
+    assert.ok(await page.evaluate(()=>!!sailQA.PassagePilot.target));
     assert.equal(await elapsed(),200,'chart pilot keeps its own rate');
     await page.locator('#passage-helm').click(); assert.equal(await elapsed(),600);
     await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');

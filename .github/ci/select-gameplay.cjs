@@ -4,19 +4,27 @@
 const fs = require('node:fs');
 const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
 const promotion = process.argv[2] === 'main';
-const checks = new Set(['web-entry']);
-const scenarios = [
-  ['castoff', /^(?:src\/(?:core|input|voyage|vessels|world)|assets\/vessels)\//],
-  ['chart-share', /^src\/(?:navigation\/|views\/chart\.html|styles\/chart\.css)/],
-  ['save-archive', /^src\/(?:storage|journal)\//],
-  ['fish-take', /^(?:src\/(?:fishing|wildlife)|assets\/wildlife)\//],
-  ['harbour-freight', /^src\/harbour\//],
-  ['camp-voyage', /^(?:src\/camping\/|src\/render\/scene\/camp|assets\/camp\/)/],
-  ['harbour-scene', /^(?:src\/(?:render|shaders)|assets\/(?:coast|harbour))\//],
-  ['sail-audio', /^src\/audio\//],
-  ['community-bottles', /^(?:backend\/|src\/community\/)/],
-];
-for (const [name, pattern] of scenarios) {
-  if (promotion || changed.some(file => pattern.test(file) || file === 'tools/' + name + '-smoke.cjs')) checks.add(name);
+const checks = ['web-entry'];
+const scenarios = {
+  castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
+  'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
+  'save-archive': ['src/storage/', 'src/journal/'],
+  'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],
+  'harbour-freight': ['src/harbour/'],
+  'weather-survey': [
+    'src/harbour/contracts.js', 'src/harbour/contracts/', 'src/harbour/contract-catalog.js',
+    'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',
+    'src/storage/save-archive.js'
+  ],
+  'camp-voyage': ['src/camping/', 'src/render/scene/camp.js', 'assets/camp/'],
+  'harbour-scene': ['src/render/', 'src/shaders/', 'assets/coast/', 'assets/harbour/'],
+  'sail-audio': ['src/audio/'],
+  'community-bottles': ['backend/', 'src/community/']
+};
+for (const [name, inputs] of Object.entries(scenarios)) {
+  const paths = [...inputs, 'tools/' + name + '-smoke.cjs'];
+  if (promotion || paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path))) {
+    checks.push(name);
+  }
 }
-process.stdout.write(JSON.stringify([...checks]));
+process.stdout.write(JSON.stringify(checks));

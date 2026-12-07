@@ -1,10 +1,11 @@
 /* Upgrade a pre-finance save, sail a paid contract and reconcile the same loan across two tabs. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function openOffice(page,tab) {
   if (!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();
@@ -12,7 +13,7 @@ async function openOffice(page,tab) {
 }
 async function load(page,scene='') {
   await page.goto(game+'?test'+scene);
-  await page.evaluate(()=>Ledger.ready.then(()=>true));
+  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
 }
 async function deliverMail(page,destination) {
   await openOffice(page,'freight');
@@ -22,15 +23,15 @@ async function deliverMail(page,destination) {
   await page.locator('[data-office-key=pilot]').click();
   const landed=await page.evaluate(destination=>{
     for (let t=0;t<180*30;t++) {
-      GAME.step(1/30,0);
-      if (PortOffice.atPort()?.id===destination) return true;
+      sailQA.step(1/30,0);
+      if (sailQA.PortOffice.atPort()?.id===destination) return true;
     }
     return false;
   },destination);
   assert.ok(landed,'在急信限时内到达 '+destination);
   await openOffice(page,'freight');
   await page.locator('[data-office-key=deliver]').click();
-  await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
 }
 async function partnership(browser) {
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
@@ -41,31 +42,31 @@ async function partnership(browser) {
   assert.ok(await page.locator('[data-office-key=share-buy-fleet]').isDisabled());
   await buy.click(); await exit.waitFor();
   await exit.click(); await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),20);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),20);
   await exit.click(); await page.locator('#decision-accept').click();
-  await page.waitForFunction(()=>Ledger.state.coins===110);
+  await page.waitForFunction(()=>sailQA.Ledger.state.coins===110);
   await buy.click(); await exit.waitFor();
-  const pending=await page.evaluate(()=>Treasury.position(Ledger.state));
+  const pending=await page.evaluate(()=>sailQA.Treasury.position(sailQA.Ledger.state));
   await deliverMail(page,'cape');
-  assert.ok(await page.evaluate(p=>Treasury.redeem('cape',p.ticket,p.payout,p.dividend).then(()=>false,()=>true),pending),
+  assert.ok(await page.evaluate(p=>sailQA.Treasury.redeem('cape',p.ticket,p.payout,p.dividend).then(()=>false,()=>true),pending),
     '待放弃的分红变化后需要重新确认退伙');
   for (const dest of ['home','cape','home']) await deliverMail(page,dest);
   await openOffice(page,'finance');
   await page.locator('[data-office-key=share-collect]').waitFor();
   assert.deepEqual(await page.evaluate(()=>{
-    const p=Treasury.position(Ledger.state);
-    return [Ledger.state.coins,p.turnover,p.elapsed,p.dividend,p.payout];
+    const p=sailQA.Treasury.position(sailQA.Ledger.state);
+    return [sailQA.Ledger.state.coins,p.turnover,p.elapsed,p.dividend,p.payout];
   }),[298,288,4,11,111]);
-  assert.ok(await page.evaluate(p=>Treasury.redeem('home',p.ticket,p.payout).then(()=>false,()=>true),pending),
+  assert.ok(await page.evaluate(p=>sailQA.Treasury.redeem('home',p.ticket,p.payout).then(()=>false,()=>true),pending),
     '到期后不能照旧的退出价结算');
   await page.reload(); await openOffice(page,'finance');
   await page.locator('[data-office-key=share-collect]').scrollIntoViewIfNeeded();
   if (process.env.SHARE_SCREENSHOT) await page.screenshot({path:process.env.SHARE_SCREENSHOT,quality:90});
   await page.locator('[data-office-key=share-collect]').click();
-  await page.waitForFunction(()=>Ledger.state.finance.share===null);
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),409);
-  assert.ok(await page.evaluate(id=>Treasury.redeem('home',id,111).then(()=>false,()=>true),pending.ticket));
-  assert.deepEqual(await page.evaluate(()=>[Ledger.state.finance.income,Ledger.state.finance.expense]),[288,0]);
+  await page.waitForFunction(()=>sailQA.Ledger.state.finance.share===null);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),409);
+  assert.ok(await page.evaluate(id=>sailQA.Treasury.redeem('home',id,111).then(()=>false,()=>true),pending.ticket));
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.finance.income,sailQA.Ledger.state.finance.expense]),[288,0]);
   await context.close();
 }
 async function main() {
@@ -78,33 +79,33 @@ async function main() {
     await load(page);
     // Seed the prior published schema directly in this temporary browser profile.
     await page.evaluate(async()=>{
-      const legacy=Ledger.fresh();
+      const legacy=sailQA.Ledger.fresh();
       delete legacy.finance;
       legacy.coins=73; legacy.freight.completed=3; legacy.fishMarket.bait.worm=17;
       await new Promise((resolve,reject)=>{
-        const tx=Ledger.db.transaction('accounts','readwrite');
+        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
         tx.objectStore('accounts').put(legacy,'captain');
         tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
       });
     });
     await load(page); await load(other);
-    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Ledger.state.finance.turn,
-      Ledger.state.finance.debt,Ledger.state.fishMarket.bait.worm,Ledger.state.finance.entries.length]),[73,3,0,17,0]);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.turn,
+      sailQA.Ledger.state.finance.debt,sailQA.Ledger.state.fishMarket.bait.worm,sailQA.Ledger.state.finance.entries.length]),[73,3,0,17,0]);
 
     const borrowers=await Promise.all([page,other].map(p=>p.evaluate(async()=>{
-      try {await Treasury.borrow('home',80);return true;} catch {return false;}
+      try {await sailQA.Treasury.borrow('home',80);return true;} catch {return false;}
     })));
     assert.deepEqual(borrowers.sort(),[false,true],'同一借据只放款一次');
-    await page.waitForFunction(()=>Ledger.state.finance.debt===88 && Ledger.state.coins===153);
+    await page.waitForFunction(()=>sailQA.Ledger.state.finance.debt===88 && sailQA.Ledger.state.coins===153);
     await openOffice(page,'shipyard');
     await page.locator('[data-shipyard=rig]').click();
-    await page.waitForFunction(()=>Ledger.state.coins===105);
+    await page.waitForFunction(()=>sailQA.Ledger.state.coins===105);
     await deliverMail(page,'cape');
-    await page.waitForFunction(()=>Ledger.state.finance.turn===4);
+    await page.waitForFunction(()=>sailQA.Ledger.state.finance.turn===4);
     await openOffice(page,'finance');
     assert.deepEqual(await page.evaluate(()=>{
-      const {coins,finance}=Ledger.state;
-      return [coins,finance.debt,finance.income,finance.expense,Treasury.terms(Ledger.state).limit,
+      const {coins,finance}=sailQA.Ledger.state;
+      return [coins,finance.debt,finance.income,finance.expense,sailQA.Treasury.terms(sailQA.Ledger.state).limit,
         finance.entries.map(e=>[e.amount,e.balance])];
     }),[159,70,72,48,140,[[-18,159],[72,177],[-48,105],[80,153]]]);
     if (process.env.FINANCE_SCREENSHOT) {
@@ -112,36 +113,36 @@ async function main() {
       await page.screenshot({path:process.env.FINANCE_SCREENSHOT,quality:90});
     }
 
-    await other.waitForFunction(()=>Ledger.state.finance.debt===70);
-    const note=await page.evaluate(()=>Ledger.state.finance.loanId);
+    await other.waitForFunction(()=>sailQA.Ledger.state.finance.debt===70);
+    const note=await page.evaluate(()=>sailQA.Ledger.state.finance.loanId);
     const results=await Promise.all([[page,'cape'],[other,'home']].map(([tab,port])=>tab.evaluate(async ({port,note})=>{
-      try {await Treasury.repay(port,20,note,70);return true;} catch {return false;}
+      try {await sailQA.Treasury.repay(port,20,note,70);return true;} catch {return false;}
     },{port,note})));
     assert.deepEqual(results.sort(),[false,true],'过期还款报价不会重复扣钱');
     await page.locator('[data-office-key=repay-50]').click();
-    await page.waitForFunction(()=>Ledger.state.finance.debt===0);
-    assert.equal(await page.evaluate(()=>Ledger.state.coins),89);
+    await page.waitForFunction(()=>sailQA.Ledger.state.finance.debt===0);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),89);
     await page.locator('[data-office-key=borrow-140]').click();
-    await page.waitForFunction(()=>Ledger.state.finance.debt===152);
-    assert.ok(await page.evaluate(old=>Treasury.repay('cape',20,old,70).then(()=>false,()=>true),note));
+    await page.waitForFunction(()=>sailQA.Ledger.state.finance.debt===152);
+    assert.ok(await page.evaluate(old=>sailQA.Treasury.repay('cape',20,old,70).then(()=>false,()=>true),note));
     await load(page,'&scene=polar-drift'); await openOffice(page,'finance');
     assert.ok(await page.locator('[data-office-key=repay-20]').isDisabled());
-    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Ledger.state.finance.debt,Treasury.terms(Ledger.state).rate]),[229,152,8]);
-    assert.ok(await page.evaluate(()=>Treasury.repay('home',20).then(()=>false,()=>true)));
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.debt,sailQA.Treasury.terms(sailQA.Ledger.state).rate]),[229,152,8]);
+    assert.ok(await page.evaluate(()=>sailQA.Treasury.repay('home',20).then(()=>false,()=>true)));
 
     // Stress the bounded paper trail separately from the account tested above.
     const longRun=await page.evaluate(()=>{
-      const d=Ledger.fresh(); d.coins=0;
-      for (let period=0;period<40;period++) Treasury.settle(d,40,'急信底薪');
+      const d=sailQA.Ledger.fresh(); d.coins=0;
+      for (let period=0;period<40;period++) sailQA.Treasury.settle(d,40,'急信底薪');
       const {entries,turn,income}=d.finance;
-      return [entries.length,turn,income,d.coins,entries.at(-1).balance,Treasury.terms(d).limit,Treasury.quote(d,220).total];
+      return [entries.length,turn,income,d.coins,entries.at(-1).balance,sailQA.Treasury.terms(d).limit,sailQA.Treasury.quote(d,220).total];
     });
     assert.deepEqual(longRun,[32,40,1600,1600,360,220,234]);
     const capped=await page.evaluate(()=>{
-      const d=Ledger.fresh();
-      d.finance.share={...Treasury.shares[1],start:0,turnover:0,ticket:1};
-      for (let i=0;i<7;i++) Treasury.settle(d,200,'整舱交割');
-      const pos=Treasury.position(d);
+      const d=sailQA.Ledger.fresh();
+      d.finance.share={...sailQA.Treasury.shares[1],start:0,turnover:0,ticket:1};
+      for (let i=0;i<7;i++) sailQA.Treasury.settle(d,200,'整舱交割');
+      const pos=sailQA.Treasury.position(d);
       return [pos.elapsed,pos.turnover,pos.dividend,pos.payout];
     });
     assert.deepEqual(capped,[6,1200,42,282],'合伙只计算约定期内的收入，分红封顶');

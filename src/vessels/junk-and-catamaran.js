@@ -1,3 +1,14 @@
+import { gl } from '../render/context.js';
+import { TAU, add3, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { CLAW_OPENING, junkShelter, vesselMaterial } from '../shaders/vessels.js';
+import {
+  HULL, MeshBuilder, addFleetHull, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam
+} from './geometry.js';
+import { buildBlackPearl, buildCorsair } from './square-riggers.js';
+import { fitJunkShelter } from './cabin-fitout.js';
+import { buildBoat } from './shipyard.js';
+import { measureCanvas } from './sailing.js';
+
 function junkBulwarkHeight(z) {
   return .25+.87*Math.max(0,z/4.7)**3+.68*Math.max(0,-z/4.7)**3;
 }
@@ -739,3 +750,5 @@ const FLEET = [
 ];
 
 // Each hull has its own rig, rudder, planking and sail wardrobe.
+
+export { FLEET, junkBulwarkHeight };

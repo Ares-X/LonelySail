@@ -1,3 +1,34 @@
+import { takeEarlyVoyageAudio } from '../startup/cover-state.js';
+import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
+import { Globe } from '../world/geography.js';
+import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
+import { SURGE_WAVE } from '../shaders/sky.js';
+import { junkShelter } from '../shaders/vessels.js';
+import { Waves } from '../world/waves.js';
+import { fleetDeck, fleetHalfBeam } from '../vessels/geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { CALM_WIND, Weather, vnJ } from '../world/weather.js';
+import { collisionPiers, harbourWorks, homeBayBerth, homeBayPier } from '../world/landmarks.js';
+import { DeckWash } from '../vessels/deck-wash.js';
+import { RigStrain } from '../vessels/rig-strain.js';
+import { Boat, seaDensity } from '../vessels/sailing.js';
+import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
+import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
+import { CampAudio } from './camp-ambience.js';
+import { underway } from '../voyage/routes.js';
+import { Storm, Trail } from '../world/trail-and-storm.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { input } from '../input/helm.js';
+import { CampLife } from '../camping/life.js';
+import { S } from '../voyage/simulation.js';
+import { EncounterVessel } from '../community/encounter-vessel.js';
+import { activateVoyageAudio } from '../startup/voyage.js';
+import { DeckFoley } from './deck-detail.js';
+import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
+import { voyageRandom } from '../core/voyage-seed.js';
+
 /* ============================================================
    audio: sampled ship and weather, procedural sea and score
    ============================================================ */
@@ -35,8 +66,8 @@ const Snd = {
   ctx: null, ready: false, musicOn: true,
   init() {
     if (this.ready) return;
-    const C = this.ctx = earlyVoyageAudio || new (window.AudioContext || window.webkitAudioContext)();
-    earlyVoyageAudio=null;
+    const C = this.ctx = takeEarlyVoyageAudio() || new (window.AudioContext || window.webkitAudioContext)();
+    voyageStopSignal.addEventListener('abort',()=>C.suspend().catch(error=>console.warn('audio suspend',error)),{once:true});
     const sr = C.sampleRate;
     this.g = level => { const node = C.createGain(); node.gain.value = level; return node; };
     this.flt = (type, hz, q = .7) => {
@@ -1367,3 +1398,5 @@ const Snd = {
     }
   }
 };
+
+export { Snd, lightningStrokes };

@@ -1,7 +1,24 @@
+import { bootRoot } from '../startup/cover-state.js';
+import { byId } from '../ui/dom.js';
+import { runtimeHalted } from '../startup/runtime-status.js';
+import { fromRlyeh, voyage } from '../voyage/catalog.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Weather } from '../world/weather.js';
+import { Boat } from '../vessels/sailing.js';
+import { manualPace, underway } from '../voyage/routes.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { UI } from '../ui/hud.js';
+import { EncounterVessel } from './encounter-vessel.js';
+import { CampShore } from '../camping/shore.js';
+import { EncounterNetwork } from './encounter-network.js';
+import { setSail } from '../startup/voyage.js';
+import { EncounterInvite } from './encounter-invite.js';
+
 const EncounterWatch = {
   network:null,
 
-  init() {
+  init(incomingInvite) {
     const endpoint=bootRoot.dataset.communityApi;
     if (!endpoint || !globalThis.RTCPeerConnection || !globalThis.crypto?.subtle || !globalThis.indexedDB) return;
     const panel=byId('chart-encounters'), start=byId('encounter-toggle');
@@ -28,7 +45,7 @@ const EncounterWatch = {
       invalid:'邀请链接无效。', left:'已离开结伴，链接会按原有效期失效。'
     };
     let requested=false, suspended=false, timer=null, invitation=null, room=null, meeting=null;
-    let incoming=companionDeparture ? companionInvite : null;
+    let incoming=incomingInvite;
     const show=state=>{
       if (panel.dataset.state===state) return;
       const privateMessages={
@@ -186,3 +203,5 @@ const EncounterWatch = {
     }
   }
 };
+
+export { EncounterWatch };

@@ -1,3 +1,8 @@
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { mulberry32 } from '../core/math.js';
+import { feedingCell } from './grounds-and-gear.js';
+import { S } from '../voyage/simulation.js';
+
 /* Disturbed schools retain pressure in world coordinates, independently of rod or camera. */
 const FishingEcology = {
   storageKey:'lone-sail.school-pressure', limit:64, ttl:7*86400000, decay:.004,
@@ -105,3 +110,5 @@ addEventListener('storage',event=>{
   while (FishingEcology.records.size>FishingEcology.limit)
     FishingEcology.records.delete(FishingEcology.records.keys().next().value);
 });
+
+export { FishingEcology };

@@ -1,3 +1,5 @@
+import { BOAT_SHADOW, CLOUD_LIGHT, LIGHTNING_LIGHT, PREC } from './sky.js';
+
 /* ---------- boat / props ---------- */
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
@@ -1547,3 +1549,10 @@ void main(){
   color=mix(uFogCol,color,exp(-length(uCamPos-vWorld)*uFogDen));
   o=vec4(color*cover,cover);
 }`;
+
+export {
+  CLAW_OPENING, COASTAL_STONE, FS_BOAT, FS_RIGGING, GLSL_COAST_LIGHT, GLSL_ISLAND_RELIEF, SURFACE_LIGHT,
+  VS_BOAT, VS_RIGGING, coastMaterial, farPierLens, junkDeckWashSpan, junkShelter, pearlCordMaterial,
+  pearlDeckMaterial, pearlFinish, pearlGlass, pearlHemp, pearlMastMaterial, pearlSheetTone,
+  pearlSideLamp, pearlYardZ, shoreCanvas, vesselMaterial, wheelWood
+};

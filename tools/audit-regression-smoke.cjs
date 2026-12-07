@@ -1,12 +1,13 @@
 // Regression checks for globe-wrapped fog sightings, modal render pausing,
 // non-secure-context mail IDs, legacy browser API guards, and mode transitions.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
-const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href;
 
 async function main() {
@@ -20,50 +21,50 @@ async function main() {
     page.on('pageerror', e => pageErrors.push(e.message));
 
     await page.goto(url);
-    await page.waitForFunction(() => !!window.GAME);
+    await page.waitForFunction(() => !!window.sailQA?.rendererReady);
 
     // 1. Circumnavigation must preserve FogVoyage.sightLine()
     const sight = await page.evaluate(() => {
-      const look = FogWater.look;
-      Waves.originX = look.x; Waves.originZ = look.z; Boat.x = 0; Boat.z = 0;
-      const base = FogVoyage.sightLine();
-      Waves.originX = look.x + Globe.width;
-      const east = FogVoyage.sightLine();
-      Waves.originX = look.x - Globe.width;
-      const west = FogVoyage.sightLine();
+      const look = sailQA.FogWater.look;
+      sailQA.Waves.originX = look.x; sailQA.Waves.originZ = look.z; sailQA.Boat.x = 0; sailQA.Boat.z = 0;
+      const base = sailQA.FogVoyage.sightLine();
+      sailQA.Waves.originX = look.x + sailQA.Globe.width;
+      const east = sailQA.FogVoyage.sightLine();
+      sailQA.Waves.originX = look.x - sailQA.Globe.width;
+      const west = sailQA.FogVoyage.sightLine();
       return { base, east, west };
     });
     assert.deepEqual(sight, { base: true, east: true, west: true }, 'FogVoyage.sightLine wraps across globe seam');
 
     // 2. shipClock wraps cleanly at 24h and negative inputs
-    const clocks = await page.evaluate(() => [shipClock(0), shipClock(23.999), shipClock(24), shipClock(-0.5)]);
+    const clocks = await page.evaluate(() => [sailQA.shipClock(0), sailQA.shipClock(23.999), sailQA.shipClock(24), sailQA.shipClock(-0.5)]);
     assert.deepEqual(clocks, ['00:00', '23:59', '00:00', '23:30'], 'shipClock wraps modulo 24h');
 
     // 3. TempleView exits on Escape
     const temple = await page.evaluate(() => {
-      Waves.originX = templeSite.x; Waves.originZ = templeSite.z; Boat.x = 0; Boat.z = 0;
-      TempleView.update();
-      TempleView.toggle();
-      const opened = TempleView.active;
+      sailQA.Waves.originX = sailQA.templeSite.x; sailQA.Waves.originZ = sailQA.templeSite.z; sailQA.Boat.x = 0; sailQA.Boat.z = 0;
+      sailQA.TempleView.update();
+      sailQA.TempleView.toggle();
+      const opened = sailQA.TempleView.active;
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }));
-      return { opened, afterEsc: TempleView.active };
+      return { opened, afterEsc: sailQA.TempleView.active };
     });
     assert.deepEqual(temple, { opened: true, afterEsc: false }, 'Escape exits TempleView');
 
     // 4. toggleFishing closes Naturalist immediately without waiting for UI.update
     const handoff = await page.evaluate(() => {
-      Naturalist.open();
-      const before = Naturalist.active;
-      toggleFishing();
-      const after = { nat: Naturalist.active, fish: Fishing.phase };
-      toggleFishing();
+      sailQA.Naturalist.open();
+      const before = sailQA.Naturalist.active;
+      sailQA.toggleFishing();
+      const after = { nat: sailQA.Naturalist.active, fish: sailQA.Fishing.phase };
+      sailQA.toggleFishing();
       return { before, ...after };
     });
     assert.deepEqual(handoff, { before: true, nat: false, fish: 'ready' }, 'toggleFishing closes Naturalist immediately');
 
     // 5. closeDeckTools tolerates missing hidePopover (Safari 15-16 / older Firefox)
     const popoverSafe = await page.evaluate(() => {
-      const tools = byId('deck-tools');
+      const tools = sailQA.byId('deck-tools');
       const orig = tools.hidePopover;
       Object.defineProperty(tools, 'hidePopover', { configurable: true, value: undefined });
       try {
@@ -79,8 +80,8 @@ async function main() {
 
     // 6. MailRelay works even when crypto.randomUUID is unavailable (non-secure context)
     const mailRelayOk = await page.evaluate(async () => {
-      Waves.originX = DEPARTURE.x; Waves.originZ = DEPARTURE.z; Boat.x = 0; Boat.z = 0;
-      await Ledger.change(d => {
+      sailQA.Waves.originX = sailQA.DEPARTURE.x; sailQA.Waves.originZ = sailQA.DEPARTURE.z; sailQA.Boat.x = 0; sailQA.Boat.z = 0;
+      await sailQA.Ledger.change(d => {
         d.offshoreMail.log = { mirror: true, squall: true };
         d.offshoreMail.active = null;
         if (d.mailRelay) d.mailRelay.active = null;
@@ -88,9 +89,9 @@ async function main() {
       const orig = crypto.randomUUID;
       Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
       try {
-        await MailRelay.act('start-sound');
-        const id = Ledger.state.mailRelay?.active?.id;
-        await MailRelay.act('cancel');
+        await sailQA.MailRelay.act('start-sound');
+        const id = sailQA.Ledger.state.mailRelay?.active?.id;
+        await sailQA.MailRelay.act('cancel');
         return typeof id === 'string' && id.length > 10;
       } finally {
         Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: orig });
@@ -108,7 +109,7 @@ async function main() {
 
     // 8. Galley ignores unlisted fish species left by older saves
     await page.evaluate(async () => {
-      await Ledger.change(d => { d.fishMarket.hold['removed_legacy_fish'] = { count: 1, value: 10, kg: 0.5 }; });
+      await sailQA.Ledger.change(d => { d.fishMarket.hold['removed_legacy_fish'] = { count: 1, value: 10, kg: 0.5 }; });
     });
     await page.locator('[data-office=market]').click();
     await page.locator('#galley-open').click();
@@ -118,17 +119,17 @@ async function main() {
     await page.locator('#port-office .panel-close').click();
 
     // 9. Paused modals freeze simulation and skip redundant WebGL draws
-    await page.evaluate(() => { setSail(); });
-    await page.waitForFunction(() => S.dist > 0);
+    await page.evaluate(() => { sailQA.setSail(); });
+    await page.waitForFunction(() => sailQA.S.dist > 0);
     await page.keyboard.press('h'); // open #help modal
     const pausedStats = await page.evaluate(() => new Promise(resolve => {
-      const origRender = render;
+      const origRender = sailQA.render;
       let draws = 0;
-      const startDist = S.dist;
-      render = (...args) => { draws++; return origRender(...args); };
+      const startDist = sailQA.S.dist;
+      sailQA.render = (...args) => { draws++; return origRender(...args); };
       setTimeout(() => {
-        render = origRender;
-        resolve({ open: byId('help').open, draws, moved: +(S.dist - startDist).toFixed(4) });
+        sailQA.render = origRender;
+        resolve({ open: sailQA.byId('help').open, draws, moved: +(sailQA.S.dist - startDist).toFixed(4) });
       }, 350);
     }));
     assert.deepEqual(pausedStats, { open: true, draws: 0, moved: 0 }, 'Open #help modal pauses simulation and rendering');
@@ -136,36 +137,36 @@ async function main() {
 
     // 10. resize() tolerates null from gl.getInternalformatParameter
     const resizeSafe = await page.evaluate(() => {
-      const orig = gl.getInternalformatParameter.bind(gl);
-      gl.getInternalformatParameter = () => null;
-      const prevW = RT.w;
-      const advertised = RT.supportedSamples;
-      delete RT.supportedSamples;
-      RT.w = 0;
+      const orig = sailQA.gl.getInternalformatParameter.bind(sailQA.gl);
+      sailQA.gl.getInternalformatParameter = () => null;
+      const prevW = sailQA.RT.w;
+      const advertised = sailQA.RT.supportedSamples;
+      delete sailQA.RT.supportedSamples;
+      sailQA.RT.w = 0;
       try {
-        resize();
-        return RT.w === prevW && RT.supportedSamples === 0 && !RT.ms && gl.getError() === 0;
+        sailQA.resize();
+        return sailQA.RT.w === prevW && sailQA.RT.supportedSamples === 0 && !sailQA.RT.ms && sailQA.gl.getError() === 0;
       } finally {
-        RT.supportedSamples = advertised;
-        gl.getInternalformatParameter = orig;
-        RT.w = 0;
-        resize();
+        sailQA.RT.supportedSamples = advertised;
+        sailQA.gl.getInternalformatParameter = orig;
+        sailQA.RT.w = 0;
+        sailQA.resize();
       }
     });
     assert.equal(resizeSafe, true, 'resize() handles null getInternalformatParameter');
 
     // 11. Weather shortcuts apply in a practice scene and persist across its reload.
     await page.goto(url+'?practice&scene=cloud-mirror');
-    await page.waitForFunction(() => window.GAME && Ledger.loaded);
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.keyboard.press('h');
     await page.getByText('天气与船钟', { exact: true }).click();
     await page.getByText('天气与时段快捷键', { exact: true }).click();
     await page.locator('#preview-hotkeys').uncheck();
     await page.keyboard.press('Escape');
     await page.keyboard.press('3');
-    assert.equal(await page.evaluate(() => Weather.ovr), -1);
+    assert.equal(await page.evaluate(() => sailQA.Weather.ovr), -1);
     await page.reload();
-    await page.waitForFunction(() => window.GAME && Ledger.loaded);
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     assert.equal(await page.locator('#preview-hotkeys').isChecked(), false);
     await page.keyboard.press('h');
     await page.getByText('天气与船钟', { exact: true }).click();
@@ -173,17 +174,17 @@ async function main() {
     await page.locator('#preview-hotkeys').check();
     await page.keyboard.press('Escape');
     await page.keyboard.press('3');
-    assert.equal(await page.evaluate(() => Weather.ovr), 2);
+    assert.equal(await page.evaluate(() => sailQA.Weather.ovr), 2);
     await page.keyboard.press('0');
-    assert.equal(await page.evaluate(() => Weather.ovr), -1);
+    assert.equal(await page.evaluate(() => sailQA.Weather.ovr), -1);
     await page.goto(url);
-    await page.waitForFunction(() => window.GAME && Ledger.loaded);
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.keyboard.press('3');
-    assert.equal(await page.evaluate(() => Weather.ovr), -1,'campaign weather does not use the practice shortcuts');
+    assert.equal(await page.evaluate(() => sailQA.Weather.ovr), -1,'campaign weather does not use the practice shortcuts');
 
     // 12. Exercise the actual download, file picker, cancel, confirmation and reload.
     await page.evaluate(async () => {
-      await Ledger.change(d => { d.coins = 777; });
+      await sailQA.Ledger.change(d => { d.coins = 777; });
       localStorage.setItem('lone-sail.volA', '.6');
     });
     await page.keyboard.press('h');
@@ -198,7 +199,7 @@ async function main() {
     const account = JSON.parse(backup.buffer).account;
     assert.equal(account.coins, 777);
     await page.evaluate(async () => {
-      await Ledger.change(d => { d.coins = 50; });
+      await sailQA.Ledger.change(d => { d.coins = 50; });
       localStorage.setItem('lone-sail.volA', '.4');
     });
     async function selectBackup(file) {
@@ -207,17 +208,17 @@ async function main() {
       await (await event).setFiles(file);
     }
     await selectBackup({ ...backup, buffer: Buffer.from('{') });
-    await page.waitForFunction(() => byId('save-status').textContent.includes('失败'));
+    await page.waitForFunction(() => sailQA.byId('save-status').textContent.includes('失败'));
     await selectBackup(backup);
     await page.locator('#decision button[value="cancel"]').click();
-    assert.equal(await page.evaluate(() => Ledger.state.coins), 50);
+    assert.equal(await page.evaluate(() => sailQA.Ledger.state.coins), 50);
     assert.equal(await page.evaluate(() => localStorage.getItem('lone-sail.volA')), '.4');
     await selectBackup(backup);
     const reload = page.waitForEvent('load');
     await page.locator('#decision-accept').click();
     await reload;
-    await page.waitForFunction(() => window.GAME && Ledger.loaded);
-    assert.deepEqual(await page.evaluate(() => [Ledger.state.coins, byId('volA').value]), [777, '0.6']);
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.deepEqual(await page.evaluate(() => [sailQA.Ledger.state.coins, sailQA.byId('volA').value]), [777, '0.6']);
 
     // 13. Synchronous throw from indexedDB.open rejects Ledger.ready cleanly instead of crashing boot
     const idbPage = await browser.newPage({ viewport: { width: 800, height: 500 } });
@@ -230,10 +231,10 @@ async function main() {
       });
     });
     await idbPage.goto(url + '?test');
-    await idbPage.waitForFunction(() => !!window.GAME);
+    await idbPage.waitForFunction(() => !!window.sailQA?.rendererReady);
     const ledgerErr = await idbPage.evaluate(async () => {
-      await Ledger.ready.catch(() => {});
-      return Ledger.error;
+      await sailQA.Ledger.ready.catch(() => {});
+      return sailQA.Ledger.error;
     });
     assert.match(ledgerErr, /账本打不开/, 'Synchronous indexedDB.open throw surfaces in Ledger.error');
     assert.deepEqual(idbErrors, [], 'No uncaught pageerror when indexedDB.open throws');

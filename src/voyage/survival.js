@@ -1,3 +1,46 @@
+import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
+import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
+import { runtimeHalted } from '../startup/runtime-status.js';
+import { bootRoot } from '../startup/cover-state.js';
+import { M4, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { SeaRisk, Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { Boat, Spray } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { Schools } from '../wildlife/schools.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { Whales } from '../wildlife/whales.js';
+import { Snd } from '../audio/soundscape.js';
+import { manualPace, setUnderway, underway } from './routes.js';
+import { Trail } from '../world/trail-and-storm.js';
+import { DeckWalk } from './deck-walk.js';
+import { Cam } from './camera.js';
+import { Cabin } from './cabin.js';
+import { HomeBay } from './home-bay.js';
+import { TempleView, bearingText, radiansPerDegree } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { toggleFishing } from '../fishing/station-and-sound.js';
+import { FishingHUD } from '../fishing/catch-journal.js';
+import { S } from './simulation.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import {
+  clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, voyageCheckpoint, voyagePosition
+} from './position.js';
+import { Anchorage } from './anchorage.js';
+import { CampShore } from '../camping/shore.js';
+import { resumeVoyage } from '../startup/voyage.js';
+
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
@@ -394,7 +437,7 @@ const VoyageSurvival = {
     const port=HARBOURS.find(berth=>berth.id===id) || HARBOURS[0];
     const ship=FLEET.find(hull=>hull.id===Ledger.state?.fleet?.active) || FLEET[0];
     if (!isVoyagePreview()) UI.board(ship);
-    underway=false;
+    setUnderway(false);
     Anchorage.raise(true); Anchorage.sync();
     Object.assign(Boat,{x:0,z:0,y:0,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
       pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:true});
@@ -482,3 +525,5 @@ const VoyageSurvival = {
     if (byId('wreck-report').open) byId('wreck-return').disabled=!!this.settling;
   }
 };
+
+export { VoyageSurvival };

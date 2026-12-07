@@ -1,12 +1,13 @@
 // Optional clutch assistance, exercised through held keyboard and touchscreen input.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
-const entry=process.argv[2] || path.join(__dirname,'../lonelysail.html');
+const entry=process.argv[2] || qaGamePath();
 const game=/^(https?|file):/.test(entry)?new URL(entry):pathToFileURL(path.resolve(entry));
 game.searchParams.set('test','');
 game.searchParams.set('seed','27');
@@ -17,34 +18,34 @@ async function screenshot(page,name) {
   await page.screenshot({path:path.join(capture,name+'.png')});
 }
 async function ready(page) {
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded,null,{timeout:90000});
-  await page.evaluate(()=>GAME.render());
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded,null,{timeout:90000});
+  await page.evaluate(()=>sailQA.render());
 }
 // Start the same known fish at a bite. The normal strike, line spring, rail,
 // input handlers and frame simulation own all subsequent state transitions.
 function bite(id) {
-  const f=Fishing, species=f.species.find(s=>s.id===id), small=id==='scad';
+  const f=sailQA.Fishing, species=f.species.find(s=>s.id===id), small=id==='scad';
   f.reset();
   const length=small?.3:2.1;
   f.rodId=small?'shore':'boat';
   f.catchFish={species,length,weight:species.mass*length**3,
-    bite:{...fishingConditions(),hour:12,ground:f.location().id,rod:f.rodId,bait:f.baitId,method:f.method}};
-  f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,small?7:12);
+    bite:{...sailQA.fishingConditions(),hour:12,ground:f.location().id,rod:f.rodId,bait:f.baitId,method:f.method}};
+  f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,small?7:12);
   f.floatDepth=.7;
-  f.transition('bite',''); FishingHUD.update(0);
+  f.transition('bite',''); sailQA.FishingHUD.update(0);
 }
 function until(event) {
-  const f=Fishing, dt=1/60;
+  const f=sailQA.Fishing, dt=1/60;
   for (let tick=0;tick<3600 && f.phase==='fight';tick++) {
-    const crank=FishingRodMotion.crank, spool=FishingRodMotion.spool;
-    GAME.step(dt);
+    const crank=sailQA.FishingRodMotion.crank, spool=sailQA.FishingRodMotion.spool;
+    sailQA.step(dt);
     const paying=f.assistSlipping && f.payoutRate>0 && f.windRate===0;
     const winding=!f.assistSlipping && f.windRate>0;
     if ((event==='pay' && paying) || (event==='wind' && winding) || (event==='net' && f.canLand)) {
-      FishingHUD.update(0); GAME.render();
+      sailQA.FishingHUD.update(0); sailQA.render();
       return {tension:f.tension,payout:f.payoutRate,wind:f.windRate,
-        crankMoved:FishingRodMotion.crank!==crank,spoolMoved:FishingRodMotion.spool!==spool,
-        label:byId('fish-verb').textContent,held:f.held,drag:f.dragIndex};
+        crankMoved:sailQA.FishingRodMotion.crank!==crank,spoolMoved:sailQA.FishingRodMotion.spool!==spool,
+        label:sailQA.byId('fish-verb').textContent,held:f.held,drag:f.dragIndex};
     }
   }
   throw Error(event+' not reached: '+JSON.stringify({phase:f.phase,line:f.lineOut,load:f.tension,message:f.message}));
@@ -61,14 +62,14 @@ async function run(browser,touch) {
     const kit=page.locator('#fish-kit'), setting=page.getByLabel('辅助控线');
     await page.locator('#fish-open')[act](); await kit[act]();
     assert.equal(await setting.inputValue(),'off');
-    const original=touch?null:await page.evaluate(()=>SaveArchive.snapshot());
+    const original=touch?null:await page.evaluate(()=>sailQA.SaveArchive.snapshot());
     await setting.selectOption('on');
     await screenshot(page,touch?'touch-kit':'desktop-kit');
     if (!touch) {
-      const backup=await page.evaluate(()=>SaveArchive.snapshot());
+      const backup=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
       assert.equal(backup.storage['lone-sail.fishing-line-assist'],'on');
       for (const [archive,expected] of [[original,'off'],[backup,'on']]) {
-        await Promise.all([page.waitForEvent('domcontentloaded'),page.evaluate(data=>SaveArchive.apply(data),archive)]);
+        await Promise.all([page.waitForEvent('domcontentloaded'),page.evaluate(data=>sailQA.SaveArchive.apply(data),archive)]);
         await ready(page); await page.locator('#fish-open').click(); await kit.click();
         assert.equal(await setting.inputValue(),expected);
       }
@@ -77,12 +78,12 @@ async function run(browser,touch) {
     if (touch) {
       await page.locator('#fish-open').tap();
       await page.locator('#deck-tools-toggle').tap(); await page.locator('#anchor-drop').tap();
-      assert.ok(await page.evaluate(()=>Anchorage.point));
+      assert.ok(await page.evaluate(()=>sailQA.Anchorage.point));
       await page.locator('#fish-open').tap();
     }
-    await page.evaluate(()=>{Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(p=>p.name==='无风')); GAME.warm(1);});
+    await page.evaluate(()=>{sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风')); sailQA.warm(1);});
     await page.evaluate(bite,'yellowfin');
-    assert.equal(await page.evaluate(()=>{GAME.warm(3); return Fishing.phase;}),'lost','a bite still requires a strike');
+    assert.equal(await page.evaluate(()=>{sailQA.warm(3); return sailQA.Fishing.phase;}),'lost','a bite still requires a strike');
     const action=page.locator('#fish-action');
     const cdp=touch?await page.context().newCDPSession(page):null;
     async function hold() {
@@ -96,20 +97,20 @@ async function run(browser,touch) {
     }
     await page.evaluate(bite,'yellowfin');
     await hold();
-    assert.equal(await page.evaluate(()=>Fishing.phase),'fight');
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'fight');
     const paid=await page.evaluate(until,'pay');
     assert.ok(paid.held && paid.spoolMoved && !paid.crankMoved && paid.label==='辅助卸力中');
     await screenshot(page,touch?'anchored-payout':'keyboard-payout');
     const wound=await page.evaluate(until,'wind');
     assert.ok(wound.held && wound.crankMoved && wound.label==='收线中' && wound.drag===paid.drag && wound.tension<paid.tension);
     await page.evaluate(until,'pay'); await release();
-    assert.deepEqual(await page.evaluate(()=>{GAME.step(1/60); return [Fishing.held,Fishing.assistSlipping,Fishing.windRate];}),[false,false,0]);
+    assert.deepEqual(await page.evaluate(()=>{sailQA.step(1/60); return [sailQA.Fishing.held,sailQA.Fishing.assistSlipping,sailQA.Fishing.windRate];}),[false,false,0]);
     await page.evaluate(bite,'scad'); await hold(); await page.evaluate(until,'net');
     // Several usable net windows pass while the player holds only the reel.
     const rail=await page.evaluate(()=>{
-      GAME.warm(4);
-      return {phase:Fishing.phase,gearIdle:Fishing.rail?.netAge===Infinity,count:Fishing.records.scad?.count || 0,
-        hold:Ledger.state.fishMarket.hold.scad?.count || 0,anchored:!!Anchorage.point};
+      sailQA.warm(4);
+      return {phase:sailQA.Fishing.phase,gearIdle:sailQA.Fishing.rail?.netAge===Infinity,count:sailQA.Fishing.records.scad?.count || 0,
+        hold:sailQA.Ledger.state.fishMarket.hold.scad?.count || 0,anchored:!!sailQA.Anchorage.point};
     });
     assert.deepEqual(rail,{phase:'fight',gearIdle:true,count:0,hold:0,anchored:touch});
     await release();

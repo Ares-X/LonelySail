@@ -20,8 +20,10 @@ async function compile(options) {
     'import {browserProbeBindings as probe' + i + '} from "./src/' + file + '";');
   const entry = [
     'import "./src/game-entry.js";',
+    'import {RenderPassProfiler} from "./tools/runtime/render-pass-profiler.mjs";',
     ...imports,
     'const diagnostics=Object.create(null);',
+    'Object.defineProperty(diagnostics,"RenderPassProfiler",{value:RenderPassProfiler});',
     ...modules.map((_, i) => 'Object.defineProperties(diagnostics,probe' + i + ');'),
     'Object.defineProperty(window,"sailQA",{value:Object.freeze(diagnostics)});'
   ].join('\n');
@@ -32,10 +34,12 @@ async function compile(options) {
       build.onLoad({filter:/\.js$/}, args => {
         const name = path.relative(sourceDir, args.path).split(path.sep).join('/');
         if (!Object.hasOwn(bindings, name)) return;
-        const descriptors = bindings[name].split(' ').map(symbol =>
+        const names = bindings[name].split(' ');
+        const checkedExports = names.map(symbol => symbol + ' as probe_' + symbol).join(',');
+        const descriptors = names.map(symbol =>
           symbol + ':{get:()=>' + symbol + (writable.has(symbol) ? ',set:value=>{' + symbol + '=value;}' : '') + '}'
         );
-        const contents = fs.readFileSync(args.path, 'utf8') + '\n' + definition + '{' + descriptors.join(',') + '};';
+        const contents = fs.readFileSync(args.path, 'utf8') + '\n' + definition + '{' + descriptors.join(',') + '};\nexport {' + checkedExports + '};';
         return {contents, loader:'js', resolveDir:path.dirname(args.path)};
       });
     }

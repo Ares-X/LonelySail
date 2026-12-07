@@ -1,10 +1,11 @@
 // Exercise the offline PortOffice and its IndexedDB boundaries for a survey watch.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test';
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 const action=(page,key)=>page.locator('[data-office-key="weather-survey-'+key+'"]');
 
 async function office(page) {
@@ -15,12 +16,12 @@ async function office(page) {
 async function stationFixture(page,id,period=0) {
   // Controlled coordinates test boundaries separately from the driven voyage.
   await page.evaluate(({id,period})=>{
-    const mark=HARBOURS.find(port=>port.id===id) || WeatherSurvey.site(id);
-    Waves.originX=mark.x+period*Globe.width;Waves.originZ=mark.z;Boat.x=Boat.z=0;
-    Boat.u=.7;Boat.v=0;Boat.ground=0;
-    if (!underway) setSail();
-    Boat.u=.7;
-    Weather.sampleNatural();Weather.advancePreview(0);
+    const mark=sailQA.HARBOURS.find(port=>port.id===id) || sailQA.WeatherSurvey.site(id);
+    sailQA.Waves.originX=mark.x+period*sailQA.Globe.width;sailQA.Waves.originZ=mark.z;sailQA.Boat.x=sailQA.Boat.z=0;
+    sailQA.Boat.u=.7;sailQA.Boat.v=0;sailQA.Boat.ground=0;
+    if (!sailQA.underway) sailQA.setSail();
+    sailQA.Boat.u=.7;
+    sailQA.Weather.sampleNatural();sailQA.Weather.advancePreview(0);
   },{id,period});
 }
 
@@ -33,14 +34,14 @@ async function report() {
   const boot=async page=>{
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(url);
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   };
   try {
     await boot(page);
     const legacy=await page.evaluate(async()=>{
-      const backup=await SaveArchive.snapshot();
+      const backup=await sailQA.SaveArchive.snapshot();
       delete backup.account.weatherSurvey;
-      const account=SaveArchive.parse(JSON.stringify(backup)).account;
+      const account=sailQA.SaveArchive.parse(JSON.stringify(backup)).account;
       return {coins:account.coins,freight:account.freight,candidate:account.weatherSurvey};
     });
     assert.equal(legacy.coins,120);
@@ -52,45 +53,45 @@ async function report() {
     await office(page);
     await action(page,'accept').tap();
     await action(page,'mark-channel-station').waitFor();
-    const dropped=await page.evaluate(()=>WeatherSurvey.active.id);
+    const dropped=await page.evaluate(()=>sailQA.WeatherSurvey.active.id);
     await action(page,'abandon').tap();
     await page.locator('#decision').getByRole('button',{name:'放弃委托',exact:true}).tap();
     await action(page,'accept').tap();
     await action(page,'mark-channel-station').waitFor();
-    const id=await page.evaluate(()=>WeatherSurvey.active.id);
+    const id=await page.evaluate(()=>sailQA.WeatherSurvey.active.id);
     assert.notEqual(dropped,id);
-    await assert.rejects(page.evaluate(()=>WeatherSurvey.deliver()),/先在测候区/);
-    await assert.rejects(page.evaluate(()=>WeatherSurvey.observe('channel-station')),/先驶入/);
+    await assert.rejects(page.evaluate(()=>sailQA.WeatherSurvey.deliver()),/先在测候区/);
+    await assert.rejects(page.evaluate(()=>sailQA.WeatherSurvey.observe('channel-station')),/先驶入/);
     await action(page,'mark-channel-station').tap();
-    await page.waitForFunction(()=>byId('chart').open && Chart.target===WeatherSurvey.sites[0]);
-    assert.equal(await page.evaluate(()=>Chart.hits.some(mark=>mark.I===WeatherSurvey.sites[0])),true);
+    await page.waitForFunction(()=>sailQA.byId('chart').open && sailQA.Chart.target===sailQA.WeatherSurvey.sites[0]);
+    assert.equal(await page.evaluate(()=>sailQA.Chart.hits.some(mark=>mark.I===sailQA.WeatherSurvey.sites[0])),true);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
 
     await stationFixture(page,'south-station',1);
-    await page.evaluate(()=>Weather.setOverride(2));
+    await page.evaluate(()=>sailQA.Weather.setOverride(2));
     await office(page);
     assert.ok(await action(page,'observe-south-station').isDisabled());
     await page.keyboard.press('Escape');
-    await page.evaluate(()=>{Weather.setOverride(-1);Boat.u=8;});
+    await page.evaluate(()=>{sailQA.Weather.setOverride(-1);sailQA.Boat.u=8;});
     await office(page);
     assert.ok(await action(page,'observe-south-station').isDisabled());
     await page.keyboard.press('Escape');
-    await page.evaluate(()=>{Boat.u=.7;Boat.ground=.5;});
+    await page.evaluate(()=>{sailQA.Boat.u=.7;sailQA.Boat.ground=.5;});
     await office(page);
     assert.ok(await action(page,'observe-south-station').isDisabled());
     await page.keyboard.press('Escape');
-    await page.evaluate(()=>{Boat.ground=0;});
+    await page.evaluate(()=>{sailQA.Boat.ground=0;});
     await office(page);
     await action(page,'observe-south-station').tap();
     await action(page,'deliver').waitFor();
-    const recorded=await page.evaluate(()=>structuredClone(WeatherSurvey.active.reading));
+    const recorded=await page.evaluate(()=>structuredClone(sailQA.WeatherSurvey.active.reading));
     assert.equal(recorded.id,id+'/reading');
     assert.equal(recorded.site,'south-station');
-    assert.equal(await page.evaluate(()=>WeatherSurvey.inZone(WeatherSurvey.sites[1],WeatherSurvey.active.reading.x,
-      WeatherSurvey.active.reading.z)),true);
+    assert.equal(await page.evaluate(()=>sailQA.WeatherSurvey.inZone(sailQA.WeatherSurvey.sites[1],sailQA.WeatherSurvey.active.reading.x,
+      sailQA.WeatherSurvey.active.reading.z)),true);
     assert.ok(await action(page,'deliver').isDisabled());
-    await assert.rejects(page.evaluate(()=>WeatherSurvey.observe('south-station')),/已经记下/);
+    await assert.rejects(page.evaluate(()=>sailQA.WeatherSurvey.observe('south-station')),/已经记下/);
 
     // A fresh tab can take over the same record, invalidating the previous watch.
     const contender=await context.newPage();
@@ -100,41 +101,41 @@ async function report() {
     await action(contender,'resume').tap();
     await action(contender,'deliver').waitFor();
     assert.ok(await action(contender,'deliver').isDisabled());
-    await assert.rejects(page.evaluate(()=>WeatherSurvey.deliver()),/状态已更新/);
+    await assert.rejects(page.evaluate(()=>sailQA.WeatherSurvey.deliver()),/状态已更新/);
     await page.keyboard.press('Escape');
     await stationFixture(page,'cape');
     await contender.keyboard.press('Escape');
     await stationFixture(contender,'cape');
     await office(contender);
-    const openVoyage=await contender.evaluate(()=>SaveArchive.snapshot());
+    const openVoyage=await contender.evaluate(()=>sailQA.SaveArchive.snapshot());
     await action(contender,'deliver').tap();
-    await contender.waitForFunction(()=>Ledger.state.weatherSurvey.receipt?.id);
+    await contender.waitForFunction(()=>sailQA.Ledger.state.weatherSurvey.receipt?.id);
     const settlement=await contender.evaluate(async()=>{
-      const backup=await SaveArchive.snapshot();
-      return SaveArchive.parse(JSON.stringify(backup)).account;
+      const backup=await sailQA.SaveArchive.snapshot();
+      return sailQA.SaveArchive.parse(JSON.stringify(backup)).account;
     });
     assert.equal(settlement.coins,legacy.coins+150);
     assert.deepEqual(settlement.freight,legacy.freight);
     assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:150,net:150});
-    await assert.rejects(contender.evaluate(()=>WeatherSurvey.deliver()),/没有待办/);
-    await page.waitForFunction(id=>Ledger.state.weatherSurvey.receipt?.id===id,id);
+    await assert.rejects(contender.evaluate(()=>sailQA.WeatherSurvey.deliver()),/没有待办/);
+    await page.waitForFunction(id=>sailQA.Ledger.state.weatherSurvey.receipt?.id===id,id);
     // Restoring a backup from this same tab must also release its old ownership.
     await page.close();
-    await contender.evaluate(backup=>SaveArchive.apply(backup,false),openVoyage);
+    await contender.evaluate(backup=>sailQA.SaveArchive.apply(backup,false),openVoyage);
     await action(contender,'resume').waitFor();
     const restored=await contender.evaluate(()=>({
-      owner:WeatherSurvey.active.owner,archiveId:Ledger.state.archiveId,id:WeatherSurvey.active.id,
-      coins:Ledger.state.coins,reading:WeatherSurvey.active.reading
+      owner:sailQA.WeatherSurvey.active.owner,archiveId:sailQA.Ledger.state.archiveId,id:sailQA.WeatherSurvey.active.id,
+      coins:sailQA.Ledger.state.coins,reading:sailQA.WeatherSurvey.active.reading
     }));
     assert.equal(restored.owner,restored.archiveId);
     assert.equal(restored.coins,legacy.coins);
     assert.equal(restored.id,id);
     assert.deepEqual(restored.reading,recorded);
-    await assert.rejects(contender.evaluate(()=>WeatherSurvey.deliver()),/状态已更新/);
+    await assert.rejects(contender.evaluate(()=>sailQA.WeatherSurvey.deliver()),/状态已更新/);
     await action(contender,'resume').tap();
     await action(contender,'deliver').tap();
-    await contender.waitForFunction(()=>Ledger.state.weatherSurvey.receipt?.id);
-    assert.equal(await contender.evaluate(()=>Ledger.state.coins),settlement.coins);
+    await contender.waitForFunction(()=>sailQA.Ledger.state.weatherSurvey.receipt?.id);
+    assert.equal(await contender.evaluate(()=>sailQA.Ledger.state.coins),settlement.coins);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
   console.log('Offline weather survey, old backup, mapped waypoint, natural-weather guard, longitude wrap, cross-tab takeover and one port receipt passed.');

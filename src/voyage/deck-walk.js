@@ -1,3 +1,17 @@
+import { byId, closeDeckTools } from '../ui/dom.js';
+import { lerp } from '../core/math.js';
+import { Snd } from '../audio/soundscape.js';
+import { vessel } from '../render/scene-resources.js';
+import { Cam } from './camera.js';
+import { Cabin } from './cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { cancelSailingButtons } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { activateVoyageAudio, previewHarbour } from '../startup/voyage.js';
+import { DeckFoley } from '../audio/deck-detail.js';
+
 /* ---------- deck stations ---------- */
 const DeckWalk = {
   previousView:null, station:'helm', sitting:false, spyglass:false, lantern:null, eyeHeight:1.52,
@@ -120,3 +134,5 @@ const DeckWalk = {
     return [foot[0],foot[1]+this.eyeHeight,foot[2]];
   }
 };
+
+export { DeckWalk };

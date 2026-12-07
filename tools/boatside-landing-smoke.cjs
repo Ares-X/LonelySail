@@ -6,7 +6,7 @@ const {rig} = require('./big-water-smoke.cjs');
 
 async function seek(page, until, seconds=140) {
   return page.evaluate(({until, seconds}) => {
-    const f=Fishing, dt=1/30;
+    const f=sailQA.Fishing, dt=1/30;
     const trace=window.railTrace ??= {stages:[],runCount:0,runRange:0,runPayout:0,runPull:0,turnRoll:0};
     const key=(code,key,pressed)=>window.dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code,key,bubbles:true,cancelable:true}));
     const reached=()=>{
@@ -38,7 +38,7 @@ async function seek(page, until, seconds=140) {
         else if (!f.held && f.tension<.46) key('Space',' ',true);
       }
       const reaching=Number.isFinite(f.rail?.netAge);
-      GAME.step(dt);
+      sailQA.step(dt);
       if (reaching && Number.isFinite(f.rail?.netAge) && f.windRate>.001)
         throw Error('持网扫过鱼头时摇柄仍在卷线');
     }
@@ -48,7 +48,7 @@ async function seek(page, until, seconds=140) {
 }
 
 async function count(page,id) {
-  return page.evaluate(id=>({guide:Fishing.records[id]?.count||0,hold:Ledger.state.fishMarket.hold[id]?.count||0}),id);
+  return page.evaluate(id=>({guide:sailQA.Fishing.records[id]?.count||0,hold:sailQA.Ledger.state.fishMarket.hold[id]?.count||0}),id);
 }
 
 async function main(){
@@ -59,7 +59,7 @@ async function main(){
     page.on('pageerror',e=>errors.push(e.message));
     const giant=await rig(page,'sloop','giant'), before=await count(page,giant.name);
     await page.keyboard.press('n');
-    assert.ok(await page.evaluate(()=>Fishing.phase==='fight' && !Fishing.rail),'远处按抄网不会收鱼');
+    assert.ok(await page.evaluate(()=>sailQA.Fishing.phase==='fight' && !sailQA.Fishing.rail),'远处按抄网不会收鱼');
     await seek(page,'turn');
     await page.keyboard.down('n');
     const early=await seek(page,'missed',1);
@@ -81,25 +81,25 @@ async function main(){
     const ended=await seek(page,'landed',2);
     assert.deepEqual(await count(page,giant.name),{guide:before.guide+1,hold:before.hold},'巨鱼只在水里完成称量');
     const markings=await page.evaluate(()=>{
-      GAME.render();
-      const shader=FishingVisual.shader, seed=Fishing.catchFish.visualSeed;
-      return {seed,expected:Array.from(new Float32Array(FishingVisual.skinMarking(seed))),
-        actual:Array.from(gl.getUniform(shader.p,shader.u.uMarking))};
+      sailQA.render();
+      const shader=sailQA.FishingVisual.shader, seed=sailQA.Fishing.catchFish.visualSeed;
+      return {seed,expected:Array.from(new Float32Array(sailQA.FishingVisual.skinMarking(seed))),
+        actual:Array.from(sailQA.gl.getUniform(shader.p,shader.u.uMarking))};
     });
     assert.ok(Number.isInteger(markings.seed));
     assert.deepEqual(markings.actual,markings.expected,'船舷称量时，鱼皮着色器使用这尾鱼的纹样');
     await page.locator('#fish-action').click(); await page.keyboard.press('n');
-    assert.equal(await page.evaluate(()=>Fishing.phase),'ready');
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
     const released=await page.evaluate(()=>{
-      GAME.render();
-      const fish=FishingVisual.freeSwimmer(), shader=FishingVisual.shader;
-      return {seed:fish?.visualSeed,actual:Array.from(gl.getUniform(shader.p,shader.u.uMarking))};
+      sailQA.render();
+      const fish=sailQA.FishingVisual.freeSwimmer(), shader=sailQA.FishingVisual.shader;
+      return {seed:fish?.visualSeed,actual:Array.from(sailQA.gl.getUniform(shader.p,shader.u.uMarking))};
     });
     assert.equal(released.seed,markings.seed);
     assert.deepEqual(released.actual,markings.actual,'游离船舷的鱼仍显示同一组花纹');
     assert.deepEqual(await count(page,giant.name),{guide:before.guide+1,hold:before.hold},'放流与重复按键不重复结算');
-    await page.waitForFunction(()=>Ledger.state.logbook.voyages.some(v=>v.events.some(e=>e.label.startsWith('放流'))));
-    const release=await page.evaluate(()=>Ledger.state.logbook.voyages.flatMap(v=>v.events).filter(e=>e.id.startsWith('fish:')));
+    await page.waitForFunction(()=>sailQA.Ledger.state.logbook.voyages.some(v=>v.events.some(e=>e.label.startsWith('放流'))));
+    const release=await page.evaluate(()=>sailQA.Ledger.state.logbook.voyages.flatMap(v=>v.events).filter(e=>e.id.startsWith('fish:')));
     assert.equal(release.length,1,'舷边测量和实际放流只生成一条放流日志');
     assert.match(release[0].label,/^放流/);
 
@@ -110,18 +110,18 @@ async function main(){
     await phone.locator('#fish-land').tap();
     const net=await seek(phone,'landed',3);
     assert.equal(net.runCount,0);
-    await phone.waitForFunction(({id,n})=>Ledger.state.fishMarket.hold[id]?.count===n,{id:small.name,n:old.hold+1});
+    await phone.waitForFunction(({id,n})=>sailQA.Ledger.state.fishMarket.hold[id]?.count===n,{id:small.name,n:old.hold+1});
     assert.deepEqual(await count(phone,small.name),{guide:old.guide+1,hold:old.hold+1});
     // Leave in mid-scoop, before the fish is secured. A fresh rig must not settle it later.
     const next=await rig(phone,'sloop','small'), existing=await count(phone,next.name);
     await seek(phone,'open'); await phone.locator('#fish-land').tap();
     await seek(phone,'scoop',2);
     await phone.keyboard.press('Escape'); await phone.locator('#fish-open').tap();
-    await phone.evaluate(()=>GAME.warm(2));
+    await phone.evaluate(()=>sailQA.warm(2));
     assert.deepEqual(await count(phone,next.name),existing);
-    assert.ok(await phone.evaluate(()=>Fishing.phase==='ready' && Fishing.rail===null && !Fishing.canLand));
+    assert.ok(await phone.evaluate(()=>sailQA.Fishing.phase==='ready' && sailQA.Fishing.rail===null && !sailQA.Fishing.canLand));
     assert.equal(await phone.locator('#fish-land').isVisible(),false);
-    assert.ok(await phone.evaluate(()=>gl.getError()===0)); assert.deepEqual(errors,[]);
+    assert.ok(await phone.evaluate(()=>sailQA.gl.getError()===0)); assert.deepEqual(errors,[]);
     console.log(JSON.stringify({giant:giant.kg,small:small.kg,stages:ended.stages,runRange:first.runRange,
       payout:first.runPayout,pull:first.runPull,roll:first.turnRoll,smallStages:net.stages}));
   } finally {await browser.close();}

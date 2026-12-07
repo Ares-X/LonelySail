@@ -1,3 +1,13 @@
+import { isVoyagePreview } from '../voyage/catalog.js';
+import { byId, confirmAction } from '../ui/dom.js';
+import { ChartSurvey } from '../navigation/chart-survey.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { FishMarket } from '../harbour/fish-market.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Ledger } from './ledger.js';
+import { HarbourContracts } from '../harbour/contracts.js';
+
 const SaveArchive = {
   // Keep the format and storage keys stable for archives created before the rename.
   format:'lone-sail-save', version:3,
@@ -159,3 +169,5 @@ const SaveArchive = {
     }
   }
 };
+
+export { SaveArchive };

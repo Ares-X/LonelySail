@@ -1,3 +1,7 @@
+import { NW, PREC, SURGE_WAVE } from './sky.js';
+import { OCEAN_UNI } from './ocean.js';
+import { BREAKER_LIMIT } from '../world/breaker-events.js';
+
 const BREAKER_GEOMETRY = OCEAN_UNI + `
 uniform mat4 uVP;
 uniform vec2 uOceanCenter;
@@ -177,3 +181,5 @@ void main(){
   vJet=vec4(normalize(projected+vec2(.0001)),r*31.,q);
   vSpray=vec4(opacity,age,q,drop?1.:0.);
 }`;
+
+export { FS_BREAKER_LIP, VS_BREAKER_LIP, VS_BREAKER_SPRAY };

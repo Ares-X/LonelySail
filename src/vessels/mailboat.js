@@ -1,3 +1,10 @@
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { Boat } from './sailing.js';
+
 // The lost mailboat is saved in chart coordinates, including its paid-out towline.
 const MailboatWater = (() => {
   const sites={};
@@ -73,3 +80,5 @@ const MailboatWater = (() => {
   }
   return {site:id=>sites[id],bowAttachmentZ,ropeLength,spawn,step};
 })();
+
+export { MailboatWater };

@@ -17,7 +17,9 @@ test('a new harbour commission supplies its own station, save section, chart and
     checkpoint() { seen.push('checkpoint'); }
   };
   const existing={section:'oldCharter',station:{tab:'old-charter'},fresh:()=>({active:null}),live:true};
-  const catalogue=createHarbourContracts([existing,charter]);
+  const registrations=[existing,charter];
+  const catalogue=createHarbourContracts(registrations);
+  registrations.length=0;
   const oldReceipt={id:'crossing-12',coins:4};
   const account=catalogue.addSections({coins:184});
   const restored={...account,islandCharter:{active:{id:'crossing-13',owner:'old-tab'},receipts:[oldReceipt]}};
@@ -30,7 +32,7 @@ test('a new harbour commission supplies its own station, save section, chart and
   assert.deepEqual(restored.islandCharter,{active:{id:'crossing-13',owner:'imported-archive'},receipts:[oldReceipt]});
   assert.equal(restored.coins,184);
   const desk=[];
-  catalogue.stations.get('island-charter').office(desk);
+  catalogue.forTab('island-charter').office(desk);
   assert.deepEqual(desk,['岛间委托']);
   assert.deepEqual(catalogue.chartMarks(),[mark]);
   assert.equal(catalogue.sailing,true);

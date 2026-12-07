@@ -1,11 +1,12 @@
 /* A cargo mesh counts as loaded only when the helmsman's ordinary deck camera can see it. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test';
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 
 // The former 250 × 165 sample required the visible load to change over 250 pixels.
 const minimumCargoCoverage=1/165;
@@ -17,16 +18,16 @@ async function harbour(page) {
 async function lookAtCargoBed(page) {
   await page.keyboard.press('c'); await page.keyboard.press('c');
   const [dx,dy]=await page.evaluate(()=>{
-    const [x,y,z]=vessel.cargoBed.map((v,i)=>v-vessel.eye[i]);
-    return [Math.atan2(x,z)/.005,(Cam.pitch-.12-Math.atan2(y+.30,Math.hypot(x,z)))/.004];
+    const [x,y,z]=sailQA.vessel.cargoBed.map((v,i)=>v-sailQA.vessel.eye[i]);
+    return [Math.atan2(x,z)/.005,(sailQA.Cam.pitch-.12-Math.atan2(y+.30,Math.hypot(x,z)))/.004];
   });
   await page.mouse.move(510,265); await page.mouse.down();
   await page.mouse.move(510+dx,265+dy); await page.mouse.up();
 }
 async function changedFraction(page,saveReference=false) {
   return page.evaluate(save => {
-    Cam.update(0);
-    GAME.render();
+    sailQA.Cam.update(0);
+    sailQA.render();
     const canvas=document.querySelector('#c');
     const sample=document.createElement('canvas');
     sample.width=canvas.width;
@@ -54,17 +55,17 @@ async function changedFraction(page,saveReference=false) {
 // finish moving between mesh levels over several rendered frames.
 async function settledReference(page) {
   await page.waitForFunction(() => {
-    const pending = () => pendingCoastalTiles.size ||
-      (typeof pendingScenery !== 'undefined' && pendingScenery.size);
+    const pending = () => sailQA.pendingCoastalTiles.size ||
+      (typeof sailQA.pendingScenery !== 'undefined' && sailQA.pendingScenery.size);
     if (pending()) return false;
     const beforeRender = performance.now();
-    Cam.update(0);
-    GAME.render();
-    if (pending() || !coastMaterials.ready) return false;
-    for (const {view} of nearbyScenery.values()) {
+    sailQA.Cam.update(0);
+    sailQA.render();
+    if (pending() || !sailQA.coastMaterials.ready) return false;
+    for (const {view} of sailQA.nearbyScenery.values()) {
       if (view && view.time>=beforeRender && view.level!==view.goal) return false;
     }
-    return [...coastalSurveys.values()].every(s => !s.active ||
+    return [...sailQA.coastalSurveys.values()].every(s => !s.active ||
       beforeRender - Math.max(s.firstTileAt ?? s.changed, s.changed) >= 500);
   }, null, {polling: 100, timeout: 60000});
   await changedFraction(page,true);
@@ -76,7 +77,7 @@ async function settledReference(page) {
     for (const ship of ['sloop','corsair','junk','catamaran','black-pearl']) {
       const page=await browser.newPage({viewport:{width:1000,height:660}}),errors=[];
       page.on('pageerror',error=>errors.push(error.message));
-      await page.goto(game); await page.evaluate(()=>Ledger.ready.then(()=>true));
+      await page.goto(game); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
       if (ship!=='sloop') {
         await grantFixtureHull(page,ship);
         await page.locator('#deck-tools-toggle').click();
@@ -86,10 +87,10 @@ async function settledReference(page) {
       await lookAtCargoBed(page);
       await settledReference(page);
       await harbour(page); await page.locator('[data-office-key=accept-glass]').click();
-      await page.waitForFunction(()=>!!Freight.current());
+      await page.waitForFunction(()=>!!sailQA.Freight.current());
       assert.ok(await changedFraction(page)>minimumCargoCoverage,ship+' 应能从舵位看到船上的引航灯');
       await harbour(page); await page.locator('[data-office-key=cancel]').click();
-      await page.waitForFunction(()=>!Ledger.state.freight.cargo);
+      await page.waitForFunction(()=>!sailQA.Ledger.state.freight.cargo);
       assert.equal(await changedFraction(page),0,ship+' 卸货后的甲板恢复原状');
       assert.deepEqual(errors,[]);
       await page.close();

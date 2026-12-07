@@ -1,5 +1,18 @@
+import { gl, parallelCompile } from './context.js';
+import { QS } from '../voyage/catalog.js';
+import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
+import { bootStatus } from '../startup/cover-state.js';
+import { finishProgramQueue, startupPrograms } from './webgl.js';
+import { NW } from '../shaders/sky.js';
+import { Waves } from '../world/waves.js';
+import { Schools } from '../wildlife/schools.js';
+import { PR } from './programs.js';
+import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
+import { bakeOceanTextures } from './static-targets.js';
+import { bindWindPatches } from './voyage-uniforms.js';
+
 function finishStartupPrograms() {
-  startupPrograms=null;
+  finishProgramQueue();
   // These samplers are active even on open ocean before the first coast tile.
   // Unit 0 can hold the same scene colour texture the single-sample pass writes.
   for (const program of [PR.boat, PR.isl, PR.islDepth]) {
@@ -19,8 +32,7 @@ function finishStartupPrograms() {
   Schools.bindPoses(PR.ocean);
   bindSleeperRelief(PR.sleeper);
   bindMantleSculpt(PR.sleeper);
-  seaFilm=bakeSurfaceTexture(seaFilmProgram,gl.RGBA8,'浪面纹理 RGBA8');
-  waveDetail=bakeSurfaceTexture(waveDetailProgram,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,'海浪频谱');
+  bakeOceanTextures();
 }
 
 function startGameWebGL(onReady) {
@@ -57,3 +69,5 @@ function startGameWebGL(onReady) {
   if (testing) linkPrograms();
   else requestAnimationFrame(linkPrograms);
 }
+
+export { startGameWebGL };

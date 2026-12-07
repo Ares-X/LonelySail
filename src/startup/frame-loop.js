@@ -1,3 +1,19 @@
+import { haltVoyage, runtimeHalted } from './runtime-status.js';
+import { bootRoot } from './cover-state.js';
+import { gl } from '../render/context.js';
+import { byId } from '../ui/dom.js';
+import { manualPace, underway } from '../voyage/routes.js';
+import { RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import {
+  S, modalPaused, presentVoyage, simulateVoyage, voyageChartPanel, voyagePausePanels
+} from '../voyage/simulation.js';
+import { render } from '../render/coordinator.js';
+
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
@@ -101,3 +117,11 @@ function frame(now) {
   }
   if (running) requestAnimationFrame(frame);
 }
+
+function presentFirstFrame() {scenePresented=true;}
+function stopAnimationLoop() {running=false;}
+
+export {
+  frame, observeVoyagePauses, presentFirstFrame, resetVoyageClock, scenePresented, stopAnimationLoop,
+  voyageRate
+};

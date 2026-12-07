@@ -1,3 +1,18 @@
+import { Globe } from '../world/geography.js';
+import { clamp, lerp, smooth } from '../core/math.js';
+import { CAMPFIRE_LOG_SLOTS, CampfireSimulation, createFireIllumination } from './campfire.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { Weather } from '../world/weather.js';
+import { Boat } from '../vessels/sailing.js';
+import { CampAudio } from '../audio/camp-ambience.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { CampCooking } from './cooking.js';
+import { S } from '../voyage/simulation.js';
+import { CampFirePass } from '../render/passes/camp-fire.js';
+import { CampShore } from './shore.js';
+import { harbourRenderer } from '../render/coordinator.js';
+
 // The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
 const CampLife = {
   roof:Object.freeze({uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65,frontHeight:2.05,backHeight:1.22}),
@@ -133,3 +148,5 @@ const CampLife = {
     this.site=this.current=this.fire=this.illumination=null;
   }
 };
+
+export { CampLife };

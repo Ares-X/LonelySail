@@ -1,3 +1,44 @@
+import { byId } from '../ui/dom.js';
+import { clamp, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { NightMeteors } from '../world/night-meteors.js';
+import { SeaRisk, Weather } from '../world/weather.js';
+import { Islands, SleeperPassage } from '../world/coastlines.js';
+import { Boat, Spray } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
+import { Schools, StarTide } from '../wildlife/schools.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { Whales } from '../wildlife/whales.js';
+import { SeaTurtle } from '../wildlife/sea-turtle.js';
+import { VoyageEncounters } from '../world/voyage-encounters.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from './routes.js';
+import { Storm, Trail } from '../world/trail-and-storm.js';
+import { DeckWalk } from './deck-walk.js';
+import { Cam } from './camera.js';
+import { HomeBay } from './home-bay.js';
+import { ChartSurvey } from '../navigation/chart-survey.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingRodMotion } from '../fishing/tackle-renderer.js';
+import { FishingHUD } from '../fishing/catch-journal.js';
+import { advanceSeaState } from './sea-state.js';
+import { VoyageSurvival } from './survival.js';
+import { ElderGaze } from '../render/passes/apparitions.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { rebaseVoyage } from './position.js';
+import { CampShore } from '../camping/shore.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { HarbourContracts } from '../harbour/contracts.js';
+
 // Authoritative voyage time and motion persist across presentation frames.
 const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 
@@ -95,3 +136,5 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   ChartSurvey.watch(presentDt);
   UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }
+
+export { S, modalPaused, presentVoyage, simulateVoyage, step, voyageChartPanel, voyagePausePanels };

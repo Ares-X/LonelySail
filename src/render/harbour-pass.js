@@ -1,3 +1,30 @@
+import { HAS_FLOAT, canvas, colorStorageBinding, gl, storageScale } from './context.js';
+import { Globe } from '../world/geography.js';
+import { M4 } from '../core/math.js';
+import { loadUniformLocations, sceneFragmentSource, setU } from './webgl.js';
+import { FS_BOAT, VS_BOAT } from '../shaders/vessels.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { WMap, Weather } from '../world/weather.js';
+import { lighthouseLensY } from '../world/landmarks.js';
+import { Boat, waterplanes } from '../vessels/sailing.js';
+import { SeaTurtle } from '../wildlife/sea-turtle.js';
+import { lightMesh } from './scene-resources.js';
+import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
+import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
+import { RT } from './targets.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { Cam } from '../voyage/camera.js';
+import { FogWater } from '../navigation/chart.js';
+import { CampLife } from '../camping/life.js';
+import { S } from '../voyage/simulation.js';
+import { boatCommon, dryWash } from './passes/vessels.js';
+import { mirrorProjectionScale } from './frame.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from '../harbour/freight.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { harbourRenderer } from './coordinator.js';
+
 // Berths, cargo and lighthouses share the vessel material. Their colour and
 // depth go straight into the voyage's opaque pass and its water reflection.
 function harbourRendererOptions() {
@@ -117,3 +144,5 @@ function drawHarbourObjects(P,pass,lights) {
   for (const collect of worldPropCollectors) collect(pass,objects,lights);
   drawHarbourPass(P,objects,pass);
 }
+
+export { drawHarbourObjects, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };

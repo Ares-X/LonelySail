@@ -1,3 +1,11 @@
+import { TAU, lerp, mix3, mulberry32, norm3, smooth } from '../core/math.js';
+import { Sky } from './sky.js';
+import { Weather } from './weather.js';
+import { underway } from '../voyage/routes.js';
+import { TempleView } from '../navigation/chart.js';
+import { S } from '../voyage/simulation.js';
+import { voyageRate } from '../startup/frame-loop.js';
+
 /* ---------- meteors ---------- */
 const NightMeteors = {
   // The weather clock advances in local-sky minutes at normal sailing speed.
@@ -60,3 +68,5 @@ const NightMeteors = {
     this.tail[3]=Number(event.fireball);
   }
 };
+
+export { NightMeteors };

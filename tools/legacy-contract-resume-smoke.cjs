@@ -7,9 +7,9 @@ async function check(page) {
   const result=await page.evaluate(async()=>{
     const {Ledger,Freight,Boat,Weather,UI,FLEET,FogVoyage,OffshoreMail,VoyageSurvival}=sailQA;
     const snapshot=(ship,x,z)=>({ship,x,z,heading:.6,u:.2,v:0,area:.5,sheet:.8,autoTrim:true,hour:8,hourTgt:null});
-    const fog={id:'fog',owner:'old-a',rest:true,seq:7,stage:'out',atSea:5,boat:snapshot('junk',180,230),
+    const fog={id:'fog',owner:'old-a',rest:true,seq:7,stage:'out',atSea:5,boat:snapshot('junk',-275532,54246),
       crew:{x:2,z:3,speed:0,heading:.5},log:{player:[],follower:[],mark:null}};
-    const mail={id:'mail',owner:'old-b',rest:true,seq:2,stage:'search',route:'mirror',boat:snapshot('sloop',740,800)};
+    const mail={id:'mail',owner:'old-b',rest:true,seq:2,stage:'search',route:'mirror',boat:snapshot('sloop',-274972,54816)};
     const original=structuredClone(Ledger.state);
     Object.assign(original,{coins:231,fleet:{active:'sloop',owned:{sloop:true,junk:true}},
       shipyard:{junk:{name:'丹霞',dye:'indigo'}},fogVoyage:{active:fog}});
@@ -67,14 +67,14 @@ async function check(page) {
   assert.equal(first.fogVoyage.active.owner,owner);
   assert.equal(first.fogVoyage.active.seq,8);
   assert.deepEqual(first.offshoreMail.active,original.offshoreMail.active);
-  assert.deepEqual(result.firstPose,['junk',180,230,1]);
+  assert.deepEqual(result.firstPose,['junk',-275532,54246,1]);
   assert.match(result.occupied,/当前的运单/);
   assert.deepEqual(result.afterRejected,first);
   assert.equal(resting.boat.flood,.24);
   assert.equal(second.offshoreMail.active.seq,3);
   assert.equal(second.offshoreMail.active.owner,owner);
   assert.equal(second.navigation.position.ship,'sloop');
-  assert.deepEqual(result.secondPose,['sloop',740,800,2]);
+  assert.deepEqual(result.secondPose,['sloop',-274972,54816,2]);
   assert.equal(result.flood,0);
   assert.deepEqual(second.fogVoyage.active,resting);
   assert.equal(second.coins,original.coins);

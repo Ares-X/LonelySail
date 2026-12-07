@@ -1,24 +1,25 @@
 // Short and sustained helm orders at the same departure, with opposing orders to isolate the helm from the sea.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
 const deg = 180 / Math.PI;
 
 async function advance(page, frames) {
   return page.evaluate(frames => {
-    const start = Boat.heading;
+    const start = sailQA.Boat.heading;
     let grounded = false;
     for (let i = 0; i < frames; i++) {
-      GAME.step(1 / 60);
-      grounded ||= Boat.ground > 0;
+      sailQA.step(1 / 60);
+      grounded ||= sailQA.Boat.ground > 0;
     }
-    return {heading: Boat.heading, turn: angWrap(Boat.heading - start), rudder: Boat.rudder,
-      speed: Boat.u * 1.944, area: Boat.area, trim: Boat.autoTrim, grounded};
+    return {heading: sailQA.Boat.heading, turn: sailQA.angWrap(sailQA.Boat.heading - start), rudder: sailQA.Boat.rudder,
+      speed: sailQA.Boat.u * 1.944, area: sailQA.Boat.area, trim: sailQA.Boat.autoTrim, grounded};
   }, frames);
 }
 
@@ -31,8 +32,8 @@ async function measure(page, ship, left) {
   await waitForFixtureHull(page,ship);
   await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   await page.evaluate(() => {
-    Boat.u = 3.2;
-    Boat.heading = Waves.windAng + Math.PI - Math.PI / 2;
+    sailQA.Boat.u = 3.2;
+    sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - Math.PI / 2;
   });
   const initial = await advance(page, 60);
   const key = left ? 'a' : 'd', opposite = left ? 'd' : 'a';
@@ -72,7 +73,7 @@ async function checkInterframeTap(page) {
 }
 
 async function checkSailOrders(page) {
-  const area = () => page.evaluate(() => Boat.area);
+  const area = () => page.evaluate(() => sailQA.Boat.area);
   const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < .001,
     message + ': expected ' + expected.toFixed(3) + ', saw ' + actual.toFixed(3));
   await resetFixtureVoyage(page);
@@ -146,16 +147,16 @@ async function sailAhead(page, windAngle, command) {
   }
   await page.locator('#launch').click();
   if (windAngle !== null) await page.evaluate(degrees => {
-    Islands.active = [];
-    Object.assign(Boat, {u: .05, v: 0, heading: 0, yawRate: 0, area: 1, autoTrim: true});
-    PassagePilot.departureHeading = null;
-    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
-    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
-    Waves.setSea = () => {
-      Waves.windAng = degrees * Math.PI / 180;
-      Weather.cur.wind = 6;
-      S.gust.k = 1; S.gust.dir = 0;
-      Boat.heading = 0; Boat.yawRate = 0;
+    sailQA.Islands.active = [];
+    Object.assign(sailQA.Boat, {u: .05, v: 0, heading: 0, yawRate: 0, area: 1, autoTrim: true});
+    sailQA.PassagePilot.departureHeading = null;
+    sailQA.Waves.A.fill(0); sailQA.Waves.Q.fill(0); sailQA.Waves.shape.fill(0);
+    sailQA.Waves.surge = null; sailQA.Waves.Hs = sailQA.Waves.windSeaHeight = sailQA.Waves.setBound = 0;
+    sailQA.Waves.setSea = () => {
+      sailQA.Waves.windAng = degrees * Math.PI / 180;
+      sailQA.Weather.cur.wind = 6;
+      sailQA.S.gust.k = 1; sailQA.S.gust.dir = 0;
+      sailQA.Boat.heading = 0; sailQA.Boat.yawRate = 0;
     };
   }, windAngle);
   if (command === 'idle') {
@@ -167,10 +168,10 @@ async function sailAhead(page, windAngle, command) {
     if (command === 'tap') await page.keyboard.up('w');
   }
   const run = frames => page.evaluate(frames => {
-    const x = Boat.x, z = Boat.z, forward = Boat.fwd();
-    for (let i = 0; i < frames; i++) GAME.step(1 / 60);
-    return {knots: Boat.u * 1.944, metres: (Boat.x - x) * forward[0] + (Boat.z - z) * forward[1],
-      area: Boat.area, ahead: input.ahead, wind: Math.hypot(...Boat.tw), grounded: Boat.ground > 0};
+    const x = sailQA.Boat.x, z = sailQA.Boat.z, forward = sailQA.Boat.fwd();
+    for (let i = 0; i < frames; i++) sailQA.step(1 / 60);
+    return {knots: sailQA.Boat.u * 1.944, metres: (sailQA.Boat.x - x) * forward[0] + (sailQA.Boat.z - z) * forward[1],
+      area: sailQA.Boat.area, ahead: sailQA.input.ahead, wind: Math.hypot(...sailQA.Boat.tw), grounded: sailQA.Boat.ground > 0};
   }, frames);
   const first = await run(360);
   if (command === 'release') await page.keyboard.up('w');
@@ -222,7 +223,7 @@ async function checkPilotTakeover(page) {
   await page.getByRole('button', {name: /灯岬港/}).click();
   await page.locator('#passage-start').click();
   await advance(page, 90);
-  const pilot = () => page.evaluate(() => [PassagePilot.target?.id || null, Boat.autoTrim]);
+  const pilot = () => page.evaluate(() => [sailQA.PassagePilot.target?.id || null, sailQA.Boat.autoTrim]);
   assert.deepEqual(await pilot(), ['cape', true]);
   await page.keyboard.down('ArrowLeft');
   await advance(page, 6);
@@ -258,7 +259,7 @@ async function main() {
         counter: left.counter.rudder * deg, released: left.released.rudder * deg,
         speed: left.held.speed}));
       assert.deepEqual(await page.evaluate(() => {
-        GAME.render(); return [document.querySelector('#err').textContent, gl.getError()];
+        sailQA.render(); return [document.querySelector('#err').textContent, sailQA.gl.getError()];
       }), ['', 0]);
     }
     await checkInterframeTap(page);

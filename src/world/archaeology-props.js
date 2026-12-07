@@ -1,6 +1,14 @@
+import { disposeVoyageObject, loadVoyageGLTF } from '../render/scene/index.js';
+import { TAU, lerp, norm3, scale3 } from '../core/math.js';
+import { pearlFinish, vesselMaterial } from '../shaders/vessels.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { ihash } from './weather.js';
+import { Islands } from './coastlines.js';
+import { Archaeology } from '../journal/archaeology.js';
+
 /* ---------- Small fixed discoveries: carved stone, worn wood and glazed clay ---------- */
 async function loadKilnWreck() {
-  const {scene}=await VoyageScene.loadVoyageGLTF('assets/archaeology/kiln-wreck.glb');
+  const {scene}=await loadVoyageGLTF('assets/archaeology/kiln-wreck.glb');
   try {
     // The shipped model has one baked mesh in site-local metres. Its palette
     // feeds the same wet timber material as the ribs and the broken mast.
@@ -11,7 +19,7 @@ async function loadKilnWreck() {
         !indices?.count || indices.count%3!==0) throw Error('Invalid kiln wreck hull geometry');
     return {positions,normals,colours,indices};
   } finally {
-    VoyageScene.disposeVoyageObject(scene);
+    disposeVoyageObject(scene);
   }
 }
 
@@ -152,3 +160,5 @@ function buildArchaeologyProp(kind,wreckHull) {
   }
   return b.build();
 }
+
+export { buildArchaeologyProp, loadKilnWreck };

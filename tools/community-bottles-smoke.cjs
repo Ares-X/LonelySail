@@ -35,7 +35,7 @@ async function localSite() {
   });
   const savedApi=process.env.LONELYSAIL_COMMUNITY_API;
   process.env.LONELYSAIL_COMMUNITY_API=api.origin;
-  const files=renderBuild(true);
+  const files=renderBuild(true,{diagnostics:true});
   if (savedApi===undefined) delete process.env.LONELYSAIL_COMMUNITY_API;
   else process.env.LONELYSAIL_COMMUNITY_API=savedApi;
   const types={'.js':'text/javascript','.html':'text/html; charset=utf-8','.woff2':'font/woff2','.webp':'image/webp',
@@ -53,8 +53,8 @@ async function ready(page,url) {
   await page.bringToFront();
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>{
-    if (!window.GAME) return false;
-    if (document.documentElement.dataset.boot!=='ready') GAME.render();
+    if (!window.sailQA?.rendererReady) return false;
+    if (document.documentElement.dataset.boot!=='ready') sailQA.render();
     return document.documentElement.dataset.boot==='ready';
   },undefined,{timeout:45000});
 }
@@ -138,11 +138,11 @@ async function status(page,message) {
     await status(visitor,'可以继续航行');
     await visitor.locator('#sea-bottles .panel-close').click();
     await visitor.locator('#chart .panel-close').click();
-    if (!await visitor.evaluate(()=>underway)) await visitor.locator('#launch').tap();
+    if (!await visitor.evaluate(()=>sailQA.underway)) await visitor.locator('#launch').tap();
     assert.equal(await visitor.evaluate(()=>{
-      const distance=S.dist;
-      GAME.step(1/30);
-      return underway && S.dist>distance;
+      const distance=sailQA.S.dist;
+      sailQA.step(1/30);
+      return sailQA.underway && sailQA.S.dist>distance;
     }),true);
     assert.deepEqual(errors,[]);
     console.log('Two browser contexts passed consent, publish, discovery, chart, report, withdrawal and failure fallback.');

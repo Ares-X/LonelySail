@@ -1,11 +1,12 @@
 /* Cook from the restaurant with the same heat, fish and ledger as a normal voyage. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {mkdir}=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const photos=process.env.GALLEY_PHOTOS;
 
 async function restaurant(page) {
@@ -47,12 +48,12 @@ async function main() {
     await page.locator('#galley-serve').click();
     assert.match(await page.locator('#galley-sign').innerText(),/试火这一尾做成了回炉烤鱼/);
     await page.locator('#galley-done').click();
-    assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.hold),{});
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{});
 
     // Keep the scad for the kitchen order and try the stove with spare sardines.
-    await page.evaluate(()=>Ledger.change(({fishMarket})=>{
+    await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
       for (const [species,count] of [['scad',2],['sardine',2]]) {
-        for (let i=0;i<count;i++) FishMarket.credit(fishMarket,{species,kg:.18,value:5});
+        for (let i=0;i<count;i++) sailQA.FishMarket.credit(fishMarket,{species,kg:.18,value:5});
       }
     }));
     await page.locator('#market-order-grill').click();
@@ -60,27 +61,27 @@ async function main() {
     await page.locator('#galley-open').click();
     assert.deepEqual(await page.locator('#galley-catch option').evaluateAll(opts=>opts.map(o=>o.value)),['sardine','practice']);
     await page.locator('#galley-start').click(); await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hold.sardine.count),2);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine.count),2);
     assert.ok(await page.locator('#galley-open').evaluate(b=>b===document.activeElement));
-    const before=await page.evaluate(()=>Ledger.state.fishMarket.bait.shrimp);
+    const before=await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait.shrimp);
     for(let plate=1;plate<=2;plate++) {
       await page.locator('#galley-open').click(); await cookTender(page);
       assert.match(await page.locator('#galley-sign').innerText(),/给我留块鱼腮/);
-      assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait.shrimp),before+3,'首道拿手菜才回赠鱼饵');
+      assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait.shrimp),before+3,'首道拿手菜才回赠鱼饵');
       await page.locator('#galley-done').click();
     }
     await page.reload(); await restaurant(page);
     assert.match(await page.locator('.market-hearth').innerText(),/余烬嫩烤 · 沙丁鱼/);
-    assert.deepEqual(await page.evaluate(()=>Object.keys(Ledger.state.fishMarket.hold)),['scad']);
+    assert.deepEqual(await page.evaluate(()=>Object.keys(sailQA.Ledger.state.fishMarket.hold)),['scad']);
     assert.ok(await page.locator('#market-deliver').isEnabled());
     // Use the other kitchen at its actual berth and aim for a crisp skin there.
     await page.locator('#port-office .panel-close').click();
     await page.evaluate(()=>{
-      const cape=HARBOURS.find(p=>p.id==='cape');
-      Boat.x+=Globe.dx(cape.x-Weather.absX()); Boat.z+=cape.z-Weather.absZ();
+      const cape=sailQA.HARBOURS.find(p=>p.id==='cape');
+      sailQA.Boat.x+=sailQA.Globe.dx(cape.x-sailQA.Weather.absX()); sailQA.Boat.z+=cape.z-sailQA.Weather.absZ();
     });
     await restaurant(page);
-    await page.evaluate(()=>Ledger.change(({fishMarket})=>FishMarket.credit(fishMarket,{species:'sardine',kg:.18,value:5})));
+    await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>sailQA.FishMarket.credit(fishMarket,{species:'sardine',kg:.18,value:5})));
     await page.locator('#galley-open').click();
     assert.match(await page.locator('#galley-guest').innerText(),/阿岚/);
     await page.locator('#galley-start').click();
@@ -92,12 +93,12 @@ async function main() {
     await sign.filter({hasText:'鱼心刚白'}).waitFor();
     await page.locator('#galley-serve').click();
     await sign.filter({hasText:'就这个响儿'}).waitFor();
-    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hearth.cape.dish),'双面脆皮');
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hearth.cape.dish),'双面脆皮');
     await page.locator('#galley-done').click();
     // Coastal salvage checks the actual handover. Revisit its saved outcome at the cape stove.
-    await page.evaluate(()=>Ledger.change(draft=>{
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
       draft.salvage.returned.home=['keepsake'];
-      FishMarket.credit(draft.fishMarket,{species:'sardine',kg:.18,value:5});
+      sailQA.FishMarket.credit(draft.fishMarket,{species:'sardine',kg:.18,value:5});
     }));
     await page.locator('#galley-open').click();
     assert.match(await page.locator('#galley-guest').innerText(),/从门边的旧网上解下/);
@@ -115,7 +116,7 @@ async function main() {
     await snap(page,'小禾的茶泡饭');
     await page.reload(); await restaurant(page);
     assert.match(await page.locator('.market-hearth').innerText(),/禾婆婆/);
-    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hearth.cape.teaForSister),'沙丁鱼');
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hearth.cape.teaForSister),'沙丁鱼');
     assert.deepEqual(errors,[]);
     console.log('通过两港借灶、三道拿手菜、留鱼交单、首份回礼、姐妹回信和读档');
   } finally {await browser.close();}

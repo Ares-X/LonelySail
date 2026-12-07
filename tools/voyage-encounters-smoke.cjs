@@ -1,42 +1,43 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game = pathToFileURL(path.join(__dirname, '..', 'lonelysail.html')).href+'?scene=rose-swell&test';
+const game = pathToFileURL(qaGamePath()).href+'?scene=rose-swell&test';
 
 async function routeChecks(page) {
   await page.goto(game);
-  await page.waitForFunction(() => window.GAME);
+  await page.waitForFunction(() => window.sailQA?.rendererReady);
   const traces=await page.evaluate(()=>{
-    const director=VoyageEncounters;
-    const origin=[Waves.originX,Waves.originZ];
+    const director=sailQA.VoyageEncounters;
+    const origin=[sailQA.Waves.originX,sailQA.Waves.originZ];
     const clear={storm:0,fogA:0};
-    Islands.heightAt=()=>-100;
-    Weather.F.whale=1;
-    Sky.sunDir[1]=.13;
-    Boat.area=1; Boat.u=2.5; Boat.heading=0; Boat.x=0;
+    sailQA.Islands.heightAt=()=>-100;
+    sailQA.Weather.F.whale=1;
+    sailQA.Sky.sunDir[1]=.13;
+    sailQA.Boat.area=1; sailQA.Boat.u=2.5; sailQA.Boat.heading=0; sailQA.Boat.x=0;
     function trace(dx,dz,step,hidden=false,storm=0) {
       Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
       Object.assign(director,{active:null,lastWindow:-1,eligibleAt:75});
-      Waves.originX=origin[0]+dx; Waves.originZ=origin[1]+dz;
-      Whales.list.length=0;
+      sailQA.Waves.originX=origin[0]+dx; sailQA.Waves.originZ=origin[1]+dz;
+      sailQA.Whales.list.length=0;
       const found=[];
       for (let t=0;t<=3600;t+=step) {
-        S.simT=t; S.dist=2.5*t; Boat.z=S.dist;
+        sailQA.S.simT=t; sailQA.S.dist=2.5*t; sailQA.Boat.z=sailQA.S.dist;
         const previous=director.active;
         director.update({...clear,storm});
         if (!previous && director.active) {
           const event=director.active;
           found.push({time:t,x:event.x,z:event.z,vx:event.vx,vz:event.vz});
         }
-        if (Whales.list.length>1) throw Error('More than one event whale');
+        if (sailQA.Whales.list.length>1) throw Error('More than one event whale');
       }
       delete document.hidden;
       return found;
     }
-    return {a:trace(0,0,1),b:trace(0,0,.5),seam:trace(Globe.width,0,1),
+    return {a:trace(0,0,1),b:trace(0,0,.5),seam:trace(sailQA.Globe.width,0,1),
       different:trace(2048,0,1),hidden:trace(0,0,1,true),storm:trace(0,0,1,false,.87)};
   });
   assert.deepEqual(traces.a,traces.b,'same route and simulation clock');
@@ -53,21 +54,21 @@ async function routeChecks(page) {
 
 async function playEncounter(page) {
   await page.goto(game);
-  await page.waitForFunction(() => window.GAME && Ledger.loaded);
+  await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   await page.keyboard.press('1');
   await page.evaluate(()=>{
     const makeEligible=()=>{
       for (let t=78;t<1200;t+=6) {
-        Object.assign(S,{simT:t,dist:130});
-        VoyageEncounters.update(Weather.cur);
-        if (VoyageEncounters.active) return;
+        Object.assign(sailQA.S,{simT:t,dist:130});
+        sailQA.VoyageEncounters.update(sailQA.Weather.cur);
+        if (sailQA.VoyageEncounters.active) return;
       }
       throw Error('The open-water starting route must offer a crossing.');
     };
-    Boat.area=1;
+    sailQA.Boat.area=1;
     makeEligible();
-    GAME.step(1/30);
-    if (VoyageEncounters.active?.whale) throw Error('Whale appeared before the cue');
+    sailQA.step(1/30);
+    if (sailQA.VoyageEncounters.active?.whale) throw Error('Whale appeared before the cue');
   });
   assert.match(await page.locator('#toast').textContent(),/面有低沉鲸鸣/);
   await page.keyboard.press('p');
@@ -77,20 +78,20 @@ async function playEncounter(page) {
 
   const approach=await page.evaluate(()=>{
     for (let i=0;i<1750;i++) {
-      GAME.step(.025);
-      const w=VoyageEncounters.active?.whale;
-      if (!w || w.state!=='surface' || w.t<3.1 || !VoyageEncounters.sighting(w)) continue;
-      Cam.mode=3;
-      Cam.dbgPos=[Boat.x+16,Math.max(6,Boat.y+6),Boat.z];
-      Cam.dbgTgt=[w.x,Waves.height(w.x,w.z)+.35,w.z];
-      Cam.dbgFov=52;
-      Cam.update(0);
-      if (Naturalist.subject()?.encounter) {
-        GAME.render();
-        return {range:VoyageEncounters.range(VoyageEncounters.active),state:w.state};
+      sailQA.step(.025);
+      const w=sailQA.VoyageEncounters.active?.whale;
+      if (!w || w.state!=='surface' || w.t<3.1 || !sailQA.VoyageEncounters.sighting(w)) continue;
+      sailQA.Cam.mode=3;
+      sailQA.Cam.dbgPos=[sailQA.Boat.x+16,Math.max(6,sailQA.Boat.y+6),sailQA.Boat.z];
+      sailQA.Cam.dbgTgt=[w.x,sailQA.Waves.height(w.x,w.z)+.35,w.z];
+      sailQA.Cam.dbgFov=52;
+      sailQA.Cam.update(0);
+      if (sailQA.Naturalist.subject()?.encounter) {
+        sailQA.render();
+        return {range:sailQA.VoyageEncounters.range(sailQA.VoyageEncounters.active),state:w.state};
       }
     }
-    return {weather:Weather.cur.storm,active:VoyageEncounters.active,boatSpeed:Boat.u};
+    return {weather:sailQA.Weather.cur.storm,active:sailQA.VoyageEncounters.active,boatSpeed:sailQA.Boat.u};
   });
   assert.equal(approach.state,'surface',JSON.stringify(approach));
   assert.ok(approach.range<175);
@@ -100,19 +101,19 @@ async function playEncounter(page) {
 
   async function shutter() {
     await page.locator('#nature-shutter').click();
-    await page.waitForFunction(()=>!Naturalist.saving);
+    await page.waitForFunction(()=>!sailQA.Naturalist.saving);
   }
   await shutter();
   assert.match(await page.locator('#nature-trace').textContent(),/记下了海上发现 · 远洋过鲸/);
   await shutter();
   const state=await page.evaluate(async()=>{
-    const backup=await SaveArchive.snapshot();
-    const data=SaveArchive.parse(JSON.stringify(backup));
-    const old=Ledger.fresh();
+    const backup=await sailQA.SaveArchive.snapshot();
+    const data=sailQA.SaveArchive.parse(JSON.stringify(backup));
+    const old=sailQA.Ledger.fresh();
     delete old.journal.discoveries;
     return {photos:data.account.journal.photos.length,discoveries:data.account.journal.discoveries,
-      legacy:Ledger.readAccount(old).journal.discoveries,coins:Ledger.state.coins,
-      error:gl.getError()};
+      legacy:sailQA.Ledger.readAccount(old).journal.discoveries,coins:sailQA.Ledger.state.coins,
+      error:sailQA.gl.getError()};
   });
   assert.equal(state.photos,2);
   assert.equal(state.discoveries.length,1);
@@ -121,7 +122,7 @@ async function playEncounter(page) {
   assert.equal(state.error,0);
   assert.deepEqual(state.legacy,[]);
   await page.reload();
-  await page.waitForFunction(() => window.GAME && Ledger.loaded);
+  await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   await page.locator('#port-open').click();
   await page.locator('[data-office=journal]').click();
   const record=page.locator('.nature-discoveries');

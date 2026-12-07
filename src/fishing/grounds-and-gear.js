@@ -1,3 +1,11 @@
+import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { Fishing } from './angling.js';
+import { S } from '../voyage/simulation.js';
+
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
 const fishingGrounds = {
   coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
@@ -362,3 +370,11 @@ function feedingTurn(school,index,time,r=school.radius) {
   const amplitude=.045+.145*effort+.10*alarm;
   return {x:school.x+here.x,z:school.z+here.z,yaw,pitch,depth:here.depth,roll,swim,amplitude,length};
 }
+
+export {
+  FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
+  fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
+  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, fishingLayerWeight, fishingLayers,
+  fishingPeriods, fishingRarities, fishingSpecies, fishingWeathers, lurePresentations, pickFeedingFish,
+  schoolProfile
+};

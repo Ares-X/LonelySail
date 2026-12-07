@@ -1,3 +1,21 @@
+import { isVoyagePreview } from '../voyage/catalog.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { HARBOURS } from '../world/landmarks.js';
+import { HomeBay } from '../voyage/home-bay.js';
+import { ChartSurvey } from '../navigation/chart-survey.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { Archaeology } from '../journal/archaeology.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { UI } from '../ui/hud.js';
+import { FishMarket } from '../harbour/fish-market.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Treasury } from '../harbour/treasury.js';
+import { ShoreSalvage } from '../harbour/shore-salvage.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { clearGraphicsVoyage } from '../voyage/position.js';
+import { HarbourContracts } from '../harbour/contracts.js';
+
 function voyageProgressPrefix() {
   return isVoyagePreview()?'lone-sail.preview.':'lone-sail.';
 }
@@ -220,3 +238,5 @@ const Ledger = {
     });
   }
 };
+
+export { Ledger, voyageProgressPrefix };

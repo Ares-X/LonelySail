@@ -1,3 +1,21 @@
+import { byId, closeDeckTools } from '../ui/dom.js';
+import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { junkShelter } from '../shaders/vessels.js';
+import { CabinFittings } from '../vessels/cabin-fitout.js';
+import { Boat } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { vessel } from '../render/scene-resources.js';
+import { DeckWalk } from './deck-walk.js';
+import { Cam } from './camera.js';
+import { TempleView } from '../navigation/chart.js';
+import { shipClock } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { voyageProgressPrefix } from '../storage/ledger.js';
+import { activateVoyageAudio, previewHarbour } from '../startup/voyage.js';
+import { DeckFoley } from '../audio/deck-detail.js';
+
 /* ---------- a seat under the stern shelter ---------- */
 const Cabin = {
   active:false, interior:false, lit:true, steady:false, tea:false, lookYaw:.18, lookPitch:-.047, shift:null,
@@ -158,3 +176,5 @@ const Cabin = {
     byId('cabin-steady').setAttribute('aria-pressed',String(this.steady));
   }
 };
+
+export { Cabin };

@@ -1,3 +1,30 @@
+import { byId, closeDeckTools, confirmAction, officeIcon } from '../ui/dom.js';
+import { canvas } from '../render/context.js';
+import { SeaRegions } from '../world/geography.js';
+import { M4 } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { Weather } from '../world/weather.js';
+import { Boat } from '../vessels/sailing.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { Whales } from '../wildlife/whales.js';
+import { SeaTurtle } from '../wildlife/sea-turtle.js';
+import { DriftLantern } from '../world/drift-lantern.js';
+import { VoyageEncounters } from '../world/voyage-encounters.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { TempleView, bearingDeg, compassPoint } from '../navigation/chart.js';
+import { cancelSailingButtons, shipClock } from '../input/helm.js';
+import { VoyageLog } from './voyage-log.js';
+import { VoyageJournal } from './voyage-journal.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingHUD } from '../fishing/catch-journal.js';
+import { S } from '../voyage/simulation.js';
+import { Ledger } from '../storage/ledger.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { render, rendererReady } from '../render/coordinator.js';
+
 /* ---------- field observations ---------- */
 const Naturalist = {
   active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0, capacity:8,
@@ -157,7 +184,7 @@ const Naturalist = {
     return best && {omit:best.omit,title:best.title,encounter:best.encounter,patches:best.omit===Birds ? flock : [best]};
   },
   async capture() {
-    if (!window.GAME || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
+    if (!rendererReady || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
     const subject=this.subject();
     if (!subject) { this.report('望远镜里没有可记下的发现，转个方向或调高倍率试试。'); return; }
     this.saving=true; byId('nature-shutter').disabled=true;
@@ -280,3 +307,5 @@ byId('nature-stow').onclick=()=>Naturalist.close();
 byId('nature-zoom').onclick=()=>{
   Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').lastElementChild.textContent=Naturalist.zoom+'×'; Cam.update(0);
 };
+
+export { Naturalist };

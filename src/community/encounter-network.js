@@ -1,3 +1,7 @@
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { SeaBottles } from './bottles.js';
+import { EncounterPose } from './encounter-pose.js';
+
 // Public encounters use chart cells. Private invitations use a room on the same
 // signed socket. Precise boat poses travel on one WebRTC connection.
 class EncounterNetwork {
@@ -415,3 +419,5 @@ class EncounterNetwork {
     else this.retry(this.generation);
   }
 }
+
+export { EncounterNetwork };

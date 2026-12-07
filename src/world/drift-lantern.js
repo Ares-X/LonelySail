@@ -1,7 +1,24 @@
+import { driftLanternId, driftLanternName } from './drift-lantern-identity.js';
+import { byId } from '../ui/dom.js';
+import { DEPARTURE, Globe } from './geography.js';
+import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { Waves } from './waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { ihash } from './weather.js';
+import { Islands } from './coastlines.js';
+import { Boat } from '../vessels/sailing.js';
+import { VoyageEncounters } from './voyage-encounters.js';
+import { worldPropCollectors } from '../render/harbour-scene.js';
+import { Cam } from '../voyage/camera.js';
+import { S } from '../voyage/simulation.js';
+import { unlitSecondLamp } from '../render/harbour-pass.js';
+import { inView } from '../render/passes/surface-objects.js';
+import { seaReflectionView } from '../render/frame.js';
+
 /* An unmoored lamp shares the weather, wave surface and voyage clock. */
 const DriftLantern = {
-  id:'unmoored-lantern',
-  name:'无主漂灯',
+  id:driftLanternId,
+  name:driftLanternName,
   setting:'lone-sail.drift-lantern',
   mode:'standard',
   motion:matchMedia('(prefers-reduced-motion: reduce)'),
@@ -111,3 +128,5 @@ const DriftLantern = {
     return this.pose(event,x,z).light;
   }
 };
+
+export { DriftLantern };

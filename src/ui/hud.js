@@ -1,3 +1,51 @@
+import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute } from './dom.js';
+import { QS, fromRlyeh, isVoyagePreview, voyage, voyages } from '../voyage/catalog.js';
+import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
+import { Globe, SeaRegions } from '../world/geography.js';
+import { TAU, clamp } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { CALM_WIND, OVR, Weather } from '../world/weather.js';
+import { DeckWash } from '../vessels/deck-wash.js';
+import { Boat, keelDraft, waterplanes } from '../vessels/sailing.js';
+import { CampAudio } from '../audio/camp-ambience.js';
+import { Snd } from '../audio/soundscape.js';
+import { manualPace, recoveredVoyage } from '../voyage/routes.js';
+import { selectVesselMesh, vessel } from '../render/scene-resources.js';
+import { RT, RenderResolution } from '../render/targets.js';
+import { Trail } from '../world/trail-and-storm.js';
+import { DeckWalk } from '../voyage/deck-walk.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { HomeBay } from '../voyage/home-bay.js';
+import {
+  Chart, TempleView, bearingDeg, bearingText, compassPoint, distanceText, noGoAngle
+} from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import {
+  TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
+  sailingKeySources, shipClock
+} from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { Archaeology } from '../journal/archaeology.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { S } from '../voyage/simulation.js';
+import { showDockModels } from '../render/passes/dock-preview.js';
+import { Ledger, voyageProgressPrefix } from '../storage/ledger.js';
+import { SaveArchive } from '../storage/save-archive.js';
+import { ShoreSalvage } from '../harbour/shore-salvage.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { CampShore } from '../camping/shore.js';
+import { Mailwatch } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { activateVoyageAudio, setSail } from '../startup/voyage.js';
+
 /* ---------- HUD ---------- */
 const skySymbols = {
   clear: '<circle cx="32" cy="32" r="7"/><path d="M32 19v-3m0 32v-3M19 32h-3m32 0h-3M23 23l-2-2m22 22-2-2m0-18 2-2M23 41l-2 2"/>',
@@ -307,7 +355,7 @@ const UI = {
     HomeBay.release();
     Cabin.close();
     DeckWalk.close(); DeckWash.reset();
-    SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
+    SailTrial.stop(); selectVesselMesh(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
     this.markShip();
@@ -633,3 +681,5 @@ const UI = {
     setReadout(byId('rig-read').lastElementChild, this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°');
   }
 };
+
+export { UI, skyReading };

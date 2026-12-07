@@ -1,3 +1,11 @@
+import { M4, clamp, lerp, mix3, mulberry32, smooth } from '../core/math.js';
+import { junkDeckWashSpan, junkShelter } from '../shaders/vessels.js';
+import { fleetDeck } from '../vessels/geometry.js';
+import { DeckWash } from '../vessels/deck-wash.js';
+import { Boat } from '../vessels/sailing.js';
+import { Snd } from './soundscape.js';
+import { vessel } from '../render/scene-resources.js';
+
 const DECK_TAKES = {
   dryStep: ['deckStepDryA', 'deckStepDryB', 'deckStepDryC'],
   wetStep: ['deckStepWetA', 'deckStepWetB', 'deckStepWetC'],
@@ -96,3 +104,5 @@ const DeckFoley = {
     this.cross(entering ? outside : inside, entering ? inside : outside, true);
   }
 };
+
+export { DeckFoley };

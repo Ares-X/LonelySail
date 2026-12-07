@@ -1,11 +1,12 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game=pathToFileURL(path.join(__dirname,'..','lonelysail.html')).href;
+const game=pathToFileURL(qaGamePath()).href;
 
 async function album(page) {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();
@@ -26,18 +27,18 @@ async function log(page) {
     const page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(game+'?test&scene=15');
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-    await page.evaluate(()=>Shipyard.personalize(Boat.ship,{name:'听潮号'}));
-    await page.evaluate(()=>{GAME.render(); GAME.step(1/30);});
-    await page.waitForFunction(()=>Ledger.state.logbook.voyages[0]?.events[0]?.id==='departure');
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await page.evaluate(()=>sailQA.Shipyard.personalize(sailQA.Boat.ship,{name:'听潮号'}));
+    await page.evaluate(()=>{sailQA.render(); sailQA.step(1/30);});
+    await page.waitForFunction(()=>sailQA.Ledger.state.logbook.voyages[0]?.events[0]?.id==='departure');
 
     // Normal photo path records a real whale above water and commits the JPEG
     // and observation together.
     await album(page);
     await page.locator('#nature-open').click();
     await page.locator('#nature-shutter').click();
-    await page.waitForFunction(()=>Ledger.state.journal.photos.length===1);
-    assert.deepEqual(await page.evaluate(()=>[Ledger.state.logbook.voyages[0].ship,Ledger.state.journal.photos[0].ship]),['听潮号','听潮号']);
+    await page.waitForFunction(()=>sailQA.Ledger.state.journal.photos.length===1);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.logbook.voyages[0].ship,sailQA.Ledger.state.journal.photos[0].ship]),['听潮号','听潮号']);
     await page.locator('#nature-stow').click();
     await album(page);
     await page.getByRole('button',{name:/制作明信片/}).click();
@@ -59,7 +60,7 @@ async function log(page) {
     assert.match(await entries.last().textContent(),/记下鲸/);
     await page.locator('.voyage-log-history textarea').fill('清晨遇见鲸，回航再去寻它。');
     await page.getByRole('button',{name:'保存笔记'}).click();
-    await page.waitForFunction(()=>Ledger.state.logbook.voyages[0]?.note.includes('清晨遇见鲸'));
+    await page.waitForFunction(()=>sailQA.Ledger.state.logbook.voyages[0]?.note.includes('清晨遇见鲸'));
     await page.locator('#voyage-log-search').fill('没有这趟航行');
     assert.equal(await entries.count(),0);
     await page.locator('#voyage-log-search').fill('清晨遇见鲸');
@@ -70,27 +71,27 @@ async function log(page) {
     }
     await entries.last().getByRole('button',{name:'在海图标记'}).click();
     await page.locator('#chart').waitFor();
-    const mark=await page.evaluate(()=>({name:Chart.target.name,
-      x:Chart.target.x,z:Chart.target.z,photo:Ledger.state.journal.photos[0],pilot:PassagePilot.target}));
+    const mark=await page.evaluate(()=>({name:sailQA.Chart.target.name,
+      x:sailQA.Chart.target.x,z:sailQA.Chart.target.z,photo:sailQA.Ledger.state.journal.photos[0],pilot:sailQA.PassagePilot.target}));
     assert.match(mark.name,/记下鲸/);
     assert.equal(mark.x,mark.photo.x);
     assert.equal(mark.z,mark.photo.z);
     assert.equal(mark.pilot,null);
     const sampled=await page.evaluate(async()=>{
-      const home=HARBOURS.find(port=>port.id==='home');
-      Waves.originX=home.x+Globe.width-Boat.x;
-      Waves.originZ=home.z-Boat.z;
-      Weather.cur.lightning=.9;
-      S.dist=615;
-      const revision=Ledger.state.revision;
+      const home=sailQA.HARBOURS.find(port=>port.id==='home');
+      sailQA.Waves.originX=home.x+sailQA.Globe.width-sailQA.Boat.x;
+      sailQA.Waves.originZ=home.z-sailQA.Boat.z;
+      sailQA.Weather.cur.lightning=.9;
+      sailQA.S.dist=615;
+      const revision=sailQA.Ledger.state.revision;
       for (let i=0;i<12;i++) {
-        S.simT+=2;
-        VoyageLog.update();
-        VoyageLog.update();
+        sailQA.S.simT+=2;
+        sailQA.VoyageLog.update();
+        sailQA.VoyageLog.update();
       }
-      const beforeFlush=Ledger.state.revision;
-      await VoyageLog.flush(true);
-      const row=Ledger.state.logbook.voyages[0];
+      const beforeFlush=sailQA.Ledger.state.revision;
+      await sailQA.VoyageLog.flush(true);
+      const row=sailQA.Ledger.state.logbook.voyages[0];
       return {revision,beforeFlush,distance:row.distance,labels:row.events.map(e=>e.label)};
     });
     assert.equal(sampled.revision,sampled.beforeFlush,'连续采样不逐帧写存档');
@@ -99,51 +100,51 @@ async function log(page) {
     assert.equal(sampled.labels.filter(label=>label.startsWith('航过')).length,1);
     assert.equal(sampled.labels.filter(label=>label==='海况转为雷暴').length,1);
     const archived=await page.evaluate(async()=>{
-      VoyageLog.add('watch:first','开始值更');
-      const writing=VoyageLog.flush(true);
-      VoyageLog.add('watch:next','交班');
-      const snapshot=await SaveArchive.snapshot();
+      sailQA.VoyageLog.add('watch:first','开始值更');
+      const writing=sailQA.VoyageLog.flush(true);
+      sailQA.VoyageLog.add('watch:next','交班');
+      const snapshot=await sailQA.SaveArchive.snapshot();
       await writing;
       return snapshot.account.logbook.voyages[0].events.filter(e=>e.id.startsWith('watch:')).map(e=>e.id);
     });
     assert.deepEqual(archived,['watch:first','watch:next'],'备份包含正在落盘和随后记录的航程事件');
     await page.reload();
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await log(page);
     assert.match(await page.locator('.voyage-log-history textarea').first().inputValue(),/清晨遇见鲸/);
-    await page.evaluate(()=>Ledger.change(draft=>{
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
       const event=draft.logbook.voyages[0].events.find(e=>e.id.startsWith('photo:'));
       event.label='拍下鲸息';
     }));
     await page.locator('#voyage-log-search').fill('记下鲸息');
     await page.locator('.voyage-log-history li').filter({hasText:'记下鲸息'}).waitFor();
-    assert.equal(await page.evaluate(()=>Ledger.state.logbook.voyages[0].events.find(e=>e.id.startsWith('photo:')).label),'拍下鲸息');
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.logbook.voyages[0].events.find(e=>e.id.startsWith('photo:')).label),'拍下鲸息');
     await page.locator('#voyage-log-search').fill('');
 
     const persistence=await page.evaluate(async()=>{
-      const book=Ledger.state.logbook;
-      const old=Ledger.fresh(); delete old.logbook;
-      const oldAccount=Ledger.readAccount(old);
+      const book=sailQA.Ledger.state.logbook;
+      const old=sailQA.Ledger.fresh(); delete old.logbook;
+      const oldAccount=sailQA.Ledger.readAccount(old);
       const legacyHasEntries=oldAccount.logbook.voyages.length;
-      const backup=await SaveArchive.snapshot();
-      const parsed=SaveArchive.parse(JSON.stringify(backup));
+      const backup=await sailQA.SaveArchive.snapshot();
+      const parsed=sailQA.SaveArchive.parse(JSON.stringify(backup));
       // Simulate a fresh record batch and a replay of exactly that batch.
       const copy=structuredClone(book);
       const data=structuredClone(copy.voyages[0]);
-      VoyageLog.merge(copy,data); VoyageLog.merge(copy,data);
+      sailQA.VoyageLog.merge(copy,data); sailQA.VoyageLog.merge(copy,data);
       const dedup=copy.voyages[0].events.length===book.voyages[0].events.length;
       const capped={voyages:[]};
-      for (let i=0;i<30;i++) VoyageLog.merge(capped,{...data,id:'17-19-'+i,started:data.started+i,
+      for (let i=0;i<30;i++) sailQA.VoyageLog.merge(capped,{...data,id:'17-19-'+i,started:data.started+i,
         events:Array.from({length:42},(_,j)=>({...data.events[0],id:'test:'+j}))});
-      VoyageLog.validate(capped);
-      const here=VoyageLog.position();
-      Waves.originX+=Globe.width;
-      const there=VoyageLog.position();
-      Waves.originX-=Globe.width;
-      await Ledger.change(draft=>{ draft.logbook.voyages[0].note='临时笔记'; });
-      await SaveArchive.apply(backup,false);
+      sailQA.VoyageLog.validate(capped);
+      const here=sailQA.VoyageLog.position();
+      sailQA.Waves.originX+=sailQA.Globe.width;
+      const there=sailQA.VoyageLog.position();
+      sailQA.Waves.originX-=sailQA.Globe.width;
+      await sailQA.Ledger.change(draft=>{ draft.logbook.voyages[0].note='临时笔记'; });
+      await sailQA.SaveArchive.apply(backup,false);
       return {legacyHasEntries,note:parsed.account.logbook.voyages[0].note,
-        restored:Ledger.state.logbook.voyages[0].note, voyages:capped.voyages.length,events:capped.voyages[0].events.length,
+        restored:sailQA.Ledger.state.logbook.voyages[0].note, voyages:capped.voyages.length,events:capped.voyages[0].events.length,
         originals:parsed.account.journal.photos[0].image.startsWith('data:image/jpeg;base64,'),
         dedup,wrapped:here.x===there.x && here.z===there.z};
     });

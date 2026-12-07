@@ -1,39 +1,39 @@
+import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { gl } from '../render/context.js';
+import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
+import { voyages } from '../voyage/catalog.js';
+import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { Waves } from '../world/waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { addSeatedHelmsman } from '../vessels/shipyard.js';
+import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
+import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries } from '../world/coastlines.js';
+import { HARBOURS, harbourContact, homeBayBerth, moonGateSight } from '../world/landmarks.js';
+import { Boat } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { vesselMeshes } from '../render/scene-resources.js';
+import { RenderResolution } from '../render/targets.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { ChartSurvey } from './chart-survey.js';
+import { PassagePilot, SailTrial } from './pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI, skyReading } from '../ui/hud.js';
+import { fishingGrounds } from '../fishing/grounds-and-gear.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/simulation.js';
+import { drawVessel } from '../render/passes/vessels.js';
+import { inView } from '../render/passes/surface-objects.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { setSail } from '../startup/voyage.js';
+import { HarbourContracts } from '../harbour/contracts.js';
+
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const byId = id => document.getElementById(id);
-function setReadout(el, text) {
-  if (el.textContent !== text) el.textContent = text;
-}
-function setReadoutAttribute(el, name, value) {
-  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
-}
-function deckToolsOpen() {
-  const menu=byId('deck-tools');
-  return menu.hasAttribute('popover') ? menu.matches(':popover-open') : menu.classList.contains('menu-open');
-}
-function closeDeckTools() {
-  const menu=byId('deck-tools');
-  if (menu.hasAttribute('popover')) menu.hidePopover?.();
-  else {
-    menu.classList.remove('menu-open');
-    byId('deck-tools-toggle').setAttribute('aria-expanded','false');
-  }
-}
-function confirmAction(title,message,accept) {
-  const dialog=byId('decision');
-  byId('decision-title').textContent=title;
-  byId('decision-message').textContent=message;
-  byId('decision-accept').textContent=accept;
-  dialog.returnValue='';
-  dialog.showModal();
-  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true}));
-}
-function officeIcon(name) {
-  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), use=document.createElementNS(ns,'use');
-  svg.setAttribute('class','office-icon'); svg.setAttribute('viewBox','0 0 24 24');
-  svg.setAttribute('aria-hidden','true'); svg.setAttribute('focusable','false');
-  use.setAttribute('href','#pi-'+name); svg.append(use);
-  return svg;
-}
 const radiansPerDegree = Math.PI / 180;
 const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
@@ -570,10 +570,11 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
-  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth],
+  places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
+    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth];
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
@@ -1396,4 +1397,9 @@ const Chart = {
     }
     c.fillStyle=ink;c.beginPath();c.arc(0,0,2.3,0,TAU);c.fill();c.restore();
   }
+};
+
+export {
+  Chart, FogWater, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText,
+  islandSightRange, noGoAngle, passageRoom, radiansPerDegree, templeSite
 };

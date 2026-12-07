@@ -1,6 +1,7 @@
 /* Verify the real bite weights across the almanac, then use the boat controls to
    land a rare fish. Pin a draw inside the eligible pool and small/large size rolls for comparable records. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -8,7 +9,7 @@ const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const target = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
+const target = process.argv[2] || qaGamePath();
 const game = /^https?:/.test(target) ? new URL(target) : pathToFileURL(path.resolve(target));
 const captures = process.env.FISH_SPECIMEN_CAPTURES;
 const hours = {dawn:6, day:12, dusk:18, night:23};
@@ -20,30 +21,30 @@ async function openVoyage(page,route) {
   url.searchParams.set('test','');
   url.searchParams.set('scene',route);
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:90000});
-  await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded && Ledger.loaded,null,{timeout:90000});
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.VoyageSurvival.loaded && sailQA.Ledger.loaded,null,{timeout:90000});
 }
 
 async function enter(page, ground, hour, preset, route=groundRoutes[ground] ?? ground) {
   await openVoyage(page,route);
-  assert.equal(await page.evaluate(()=>underway && voyage?.id),route,'The selected fishing route starts under way');
+  assert.equal(await page.evaluate(()=>sailQA.underway && sailQA.voyage?.id),route,'The selected fishing route starts under way');
   const sample = await page.evaluate(({hour, preset}) => {
-    Weather.hour=hour; Weather.paused=true; Weather.init(OVR.find(p=>p.name===preset));
-    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
-    return {state:Weather.cur, ...fishingConditions()};
+    sailQA.Weather.hour=hour; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name===preset));
+    sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+    return {state:sailQA.Weather.cur, ...sailQA.fishingConditions()};
   }, {hour,preset});
   await page.locator('#fish-open').click();
-  assert.equal(await page.evaluate(()=>Fishing.location().id), ground);
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.location().id), ground);
   return sample;
 }
 
 async function audit(page, samples) {
   return page.evaluate(({samples,hours}) => {
     const expect=(ok,msg)=>{if(!ok) throw new Error(msg)};
-    const regions=Object.keys(fishingGrounds), fish=Fishing.species, baits=Fishing.baits;
+    const regions=Object.keys(sailQA.fishingGrounds), fish=sailQA.Fishing.species, baits=sailQA.Fishing.baits;
     expect(fish.length>=100 && new Set(fish.map(f=>f.id)).size===fish.length &&
       new Set(fish.map(f=>f.name)).size===fish.length, '鱼种、物种名和 ID 应独立');
     const allowed=new Set(), types={common:0,uncommon:0,rare:0}, reach=new Set(), abundance={common:[],rare:[]};
-    const clock=[4.99,5,7.99,8,16.99,17,19.99,20,23.99,.01].map(h=>fishingConditions(h,samples.clear).period);
+    const clock=[4.99,5,7.99,8,16.99,17,19.99,20,23.99,.01].map(h=>sailQA.fishingConditions(h,samples.clear).period);
     expect(clock.join(',')==='night,dawn,dawn,day,day,dusk,dusk,night,night,night','海上时钟跨越各时段边界');
     for(const f of fish){
       expect(f.rarity in types && f.periods.length && f.weather.length && f.food.length,'资料缺失 '+f.id);
@@ -52,22 +53,22 @@ async function audit(page, samples) {
       if(f.rarity==='rare')expect(f.periods.length<Object.keys(hours).length && f.weather.length<Object.keys(samples).length &&
         f.food.length<baits.length && Object.keys(f.grounds).length<regions.length,'稀有鱼至少有一个有效时段、天气、钓饵和海域限制 '+f.id);
       const ground=Object.keys(f.grounds)[0], period=f.periods[0], weather=f.weather[0];
-      const optimal=feedingWeight(f,ground,{period,weather});
+      const optimal=sailQA.feedingWeight(f,ground,{period,weather});
       const offHour=Object.keys(hours).find(p=>!f.periods.includes(p));
       const offWeather=Object.keys(samples).find(w=>!f.weather.includes(w));
       if(f.rarity==='common' && offHour)
-        expect(feedingWeight(f,ground,{period:offHour,weather})<optimal,'常见鱼非活跃时段降权 '+f.id);
+        expect(sailQA.feedingWeight(f,ground,{period:offHour,weather})<optimal,'常见鱼非活跃时段降权 '+f.id);
       if(f.rarity!=='rare' && offWeather)
-        expect(feedingWeight(f,ground,{period,weather:offWeather})<optimal,'偏好天气应影响吃口 '+f.id);
+        expect(sailQA.feedingWeight(f,ground,{period,weather:offWeather})<optimal,'偏好天气应影响吃口 '+f.id);
       types[f.rarity]++;
     }
     let tested=0;
     for(const [period,hour] of Object.entries(hours)) for(const [weather,w] of Object.entries(samples)){
-      const c=fishingConditions(hour,w);
+      const c=sailQA.fishingConditions(hour,w);
       expect(c.period===period && c.weather===weather, JSON.stringify(c));
       for(const ground of regions) for(const bait of baits){
         for(const f of fish){
-          const weight=Fishing.biteWeight.call({baitId:bait.id},f,ground,c,null,0,0);
+          const weight=sailQA.Fishing.biteWeight.call({baitId:bait.id},f,ground,c,null,0,0);
           const active=!!f.grounds[ground] && f.food.includes(bait.id) &&
             (f.rarity==='common' || f.periods.includes(period)) && (f.rarity!=='rare' || f.weather.includes(weather));
           expect(Number.isFinite(weight) && weight>=0 && (weight>0)===active,
@@ -87,8 +88,8 @@ async function audit(page, samples) {
     const mean = a=>a.reduce((sum,v)=>sum+v,0)/a.length;
     expect(mean(abundance.rare)<mean(abundance.common),'相同条件下稀有鱼的平均基础权重应低于常见鱼');
     const families=new Set(fish.map(f=>f.shape));
-    GAME.render();
-    for(const shape of families) expect(FishingVisual.fish(fish.find(f=>f.shape===shape)).count>0,'鱼体几何 '+shape);
+    sailQA.render();
+    for(const shape of families) expect(sailQA.FishingVisual.fish(fish.find(f=>f.shape===shape)).count>0,'鱼体几何 '+shape);
     const floats=baits.filter(b=>b.method==='float').map(b=>b.id);
     const target=fish.filter(f=>f.rarity==='rare' && !f.trophy && f.length[1]<1.2 && floats.some(b=>!f.food.includes(b)))
       .map(f=>({f,bait:['clam','squid',...floats].find(b=>floats.includes(b)&&f.food.includes(b))}))
@@ -118,13 +119,13 @@ async function attempt(page, target, conditions, outcome) {
     await page.locator('#fish-book-close').click();
   }
   await page.evaluate(({id,sizeRoll})=>{
-    const original=Fishing.beginBite;
-    Fishing.beginBite=function(){
-      const draw=pickFeedingFish, random=Math.random;
+    const original=sailQA.Fishing.beginBite;
+    sailQA.Fishing.beginBite=function(){
+      const draw=sailQA.pickFeedingFish, random=Math.random;
       try {
         // Aim the first random roll inside the target species' real weighted interval.
         // When it has no interval the original lottery still runs.
-        pickFeedingFish=(weight,random,pool=Fishing.species)=>{
+        sailQA.pickFeedingFish=(weight,random,pool=sailQA.Fishing.species)=>{
           const weights=pool.map(weight), index=pool.findIndex(f=>f.id===id);
           window.targetWeight=index<0?0:weights[index];
           const total=weights.reduce((a,b)=>a+b,0);
@@ -133,30 +134,30 @@ async function attempt(page, target, conditions, outcome) {
         };
         if(Number.isFinite(sizeRoll)) Math.random=()=>sizeRoll;
         return original.call(this);
-      } finally {pickFeedingFish=draw;Math.random=random;}
+      } finally {sailQA.pickFeedingFish=draw;Math.random=random;}
     };
   },{id:target.id, sizeRoll:{first:.12,smaller:.03,record:.82}[outcome]});
   await page.locator('#fish-action').click();
-  await page.waitForFunction(()=>Fishing.phase==='cast');
+  await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
   if(eligible){
     // The float is already in the water when the clock moves into the feeding window.
     const closed=await page.evaluate(({id,hour})=>{
-      for(let i=0;i<120 && Fishing.phase==='cast';i++) GAME.step(1/30);
-      const feed=Fishing.currentFeed;
-      const absent=Fishing.phase==='wait' && feed && !feed.pool.some(f=>f.id===id);
-      Weather.hour=hour;
+      for(let i=0;i<120 && sailQA.Fishing.phase==='cast';i++) sailQA.step(1/30);
+      const feed=sailQA.Fishing.currentFeed;
+      const absent=sailQA.Fishing.phase==='wait' && feed && !feed.pool.some(f=>f.id===id);
+      sailQA.Weather.hour=hour;
       return absent;
     },{id:target.id,hour:hours[period]});
     assert.equal(closed,true,'同一竿在鱼口开放前没有该鱼');
     if(outcome==='record'){
-      await page.evaluate(()=>GAME.warm(.2));
+      await page.evaluate(()=>sailQA.warm(.2));
       assert.match(await page.locator('#fish-target-note').innerText(),/鱼口已开/,'最后一份饵仍挂在钩上');
     }
   }
   const result=await page.evaluate(()=>{
-    for(let i=0;i<2400 && !['bite','lost'].includes(Fishing.phase);i++) GAME.step(1/30);
-    const anyBiting=Fishing.species.some(f=>Fishing.biteWeight(f,fishingGroundAt(Fishing.target).id,fishingConditions(),null,0,0)>0);
-    return {id:Fishing.catchFish?.species.id, weight:window.targetWeight, phase:Fishing.phase,anyBiting};
+    for(let i=0;i<2400 && !['bite','lost'].includes(sailQA.Fishing.phase);i++) sailQA.step(1/30);
+    const anyBiting=sailQA.Fishing.species.some(f=>sailQA.Fishing.biteWeight(f,sailQA.fishingGroundAt(sailQA.Fishing.target).id,sailQA.fishingConditions(),null,0,0)>0);
+    return {id:sailQA.Fishing.catchFish?.species.id, weight:window.targetWeight, phase:sailQA.Fishing.phase,anyBiting};
   });
   if(!eligible){
     assert.notEqual(result.id,target.id);
@@ -165,32 +166,32 @@ async function attempt(page, target, conditions, outcome) {
   }
   assert.ok(result.weight>0 && result.id===target.id && result.phase==='bite',JSON.stringify({conditions,result}));
   if(outcome==='miss'){
-    await page.evaluate(()=>GAME.warm(Fishing.biteWindow+1));
-    assert.equal(await page.evaluate(()=>Fishing.phase),'lost');
-    assert.equal(await page.evaluate(id=>Fishing.records[id],target.id),undefined,'错过已咬钩的鱼不会解锁');
-    assert.equal(await page.evaluate(()=>FishGuide.goalMet),false,'脱钩不算追钓成功');
+    await page.evaluate(()=>sailQA.warm(sailQA.Fishing.biteWindow+1));
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'lost');
+    assert.equal(await page.evaluate(id=>sailQA.Fishing.records[id],target.id),undefined,'错过已咬钩的鱼不会解锁');
+    assert.equal(await page.evaluate(()=>sailQA.FishGuide.goalMet),false,'脱钩不算追钓成功');
     return;
   }
   const firstHour=hours[period];
   // The fight runs into a new watch. The specimen must carry the conditions at the hook.
-  await page.evaluate(hour=>{GAME.warm(.4); Weather.hour=hour},firstHour+4);
+  await page.evaluate(hour=>{sailQA.warm(.4); sailQA.Weather.hour=hour},firstHour+4);
   await page.keyboard.press('Space');
   const finish=await page.evaluate(()=>{
-    for(let i=0;i<3600 && Fishing.phase==='fight';i++){
-      if (Fishing.canLand && !Number.isFinite(Fishing.rail.netAge)) document.getElementById('fish-land').click();
-      const reel=Fishing.held ? Fishing.tension<.72 : Fishing.tension<.46;
-      if(reel!==Fishing.held) window.dispatchEvent(new KeyboardEvent(reel?'keydown':'keyup',{key:' ',code:'Space',bubbles:true,cancelable:true}));
-      GAME.step(1/30);
+    for(let i=0;i<3600 && sailQA.Fishing.phase==='fight';i++){
+      if (sailQA.Fishing.canLand && !Number.isFinite(sailQA.Fishing.rail.netAge)) document.getElementById('fish-land').click();
+      const reel=sailQA.Fishing.held ? sailQA.Fishing.tension<.72 : sailQA.Fishing.tension<.46;
+      if(reel!==sailQA.Fishing.held) window.dispatchEvent(new KeyboardEvent(reel?'keydown':'keyup',{key:' ',code:'Space',bubbles:true,cancelable:true}));
+      sailQA.step(1/30);
     }
     window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true,cancelable:true}));
-    GAME.render();return {phase:Fishing.phase,gl:gl.getError(),msg:Fishing.message,
-      discovery:Fishing.discovery,record:Fishing.records[Fishing.catchFish.species.id]};
+    sailQA.render();return {phase:sailQA.Fishing.phase,gl:sailQA.gl.getError(),msg:sailQA.Fishing.message,
+      discovery:sailQA.Fishing.discovery,record:sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id]};
   });
   assert.equal(finish.phase,'landed',finish.msg);assert.equal(finish.gl,0);
   const record=finish.record;
   const {seed,skin,drawn}=await page.evaluate(()=>{
-    const {p,u}=FishingVisual.shader, seed=Fishing.catchFish.visualSeed;
-    return {seed,skin:FishingVisual.skinMarking(seed).map(Math.fround),drawn:Array.from(gl.getUniform(p,u.uMarking))};
+    const {p,u}=sailQA.FishingVisual.shader, seed=sailQA.Fishing.catchFish.visualSeed;
+    return {seed,skin:sailQA.FishingVisual.skinMarking(seed).map(Math.fround),drawn:Array.from(sailQA.gl.getUniform(p,u.uMarking))};
   });
   assert.deepEqual(drawn,skin,'The landed fish renderer draws this individual’s markings');
   assert.ok(Number.isInteger(seed) && seed>=0 && seed<=0xffffffff,'Each landed fish has a uint32 marking seed');
@@ -269,7 +270,7 @@ async function checkSpecimenBackup(page,fish,hash,cardHash) {
     await touchPage.locator('#save-import-file').setInputFiles({name:'fish.json',mimeType:'application/json',
       buffer:Buffer.from(JSON.stringify(data))});
     await Promise.all([touchPage.waitForEvent('domcontentloaded'),touchPage.locator('#decision-accept').tap()]);
-    await touchPage.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await touchPage.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await touchPage.locator('#fish-open').tap();
     await touchPage.locator('#fish-journal').tap();
     assert.equal(await touchPage.locator('#fish-name').innerText(),fish.name,'The restored pursuit opens directly on the tracked fish');
@@ -287,7 +288,7 @@ async function checkSpecimenBackup(page,fish,hash,cardHash) {
       await restored.locator('#save-import-file').setInputFiles({name:'fish.json',mimeType:'application/json',
         buffer:Buffer.from(JSON.stringify(archive))});
       await Promise.all([restored.waitForEvent('domcontentloaded'),restored.locator('#decision-accept').click()]);
-      await restored.waitForFunction(()=>window.GAME && Ledger.loaded);
+      await restored.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
       await restored.locator('#fish-open').click();
       await restored.locator('#fish-journal').click();
       await selectEntry(restored,fish.id);
@@ -303,13 +304,13 @@ async function checkSpecimenBackup(page,fish,hash,cardHash) {
     const oldPlate=await importAndRead(data);
     const oldCard=await downloadCard(restored,fish.id);
     await restored.reload();
-    await restored.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await restored.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await restored.locator('#fish-open').click();
     await restored.locator('#fish-journal').click();
     await selectEntry(restored,fish.id);
     assert.equal(await downloadCard(restored,fish.id),oldCard,'Pre-marking notes export a stable card');
     assert.equal(await plateHash(restored),oldPlate,'An older specimen keeps its markings after reloading');
-    assert.equal(await restored.evaluate(id=>Fishing.records[id].count,fish.id),journal.count);
+    assert.equal(await restored.evaluate(id=>sailQA.Fishing.records[id].count,fish.id),journal.count);
   } finally {await restored.close();}
 }
 
@@ -322,8 +323,8 @@ async function checkFishingDirections(page) {
     await selectEntry(page,fish);
     await page.locator('#fish-track').click();
     await page.locator('#fish-mark-ground').click();
-    const bearing=await page.evaluate(()=>({id:Chart.target.id,ground:fishingGroundAt(Chart.target).id,
-      open:byId('chart').open,phase:Fishing.phase,wet:Islands.chartDepth(Chart.target.x,Chart.target.z)<-.38}));
+    const bearing=await page.evaluate(()=>({id:sailQA.Chart.target.id,ground:sailQA.fishingGroundAt(sailQA.Chart.target).id,
+      open:sailQA.byId('chart').open,phase:sailQA.Fishing.phase,wet:sailQA.Islands.chartDepth(sailQA.Chart.target.x,sailQA.Chart.target.z)<-.38}));
     assert.deepEqual(bearing,{id:mark,ground,open:true,phase:'off',wet:true});
   }
   // This fish also inhabits the nearby reef. A deliberate choice of a different
@@ -334,23 +335,23 @@ async function checkFishingDirections(page) {
     // An older log does not locate every catch. Only its surviving note names a sea.
     const note={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',
       bait:'shrimp',method:'float',rod:'shore',weight:.75,length:.38};
-    localStorage.setItem(Fishing.logPrefix+'coastal-trip',JSON.stringify({
+    localStorage.setItem(sailQA.Fishing.logPrefix+'coastal-trip',JSON.stringify({
       'black-bream':{count:2,bestLength:.38,bestWeight:.75,first:note,heaviest:note}}));
   });
   await enter(page,'coast',12,presets.clear);
-  assert.deepEqual(await page.evaluate(()=>Fishing.records['black-bream'].localBest),{coast:.75});
-  assert.equal(await page.evaluate(()=>FishGuide.goalMet),false,'别处的旧标本不能完成回帆海盆追钓');
+  assert.deepEqual(await page.evaluate(()=>sailQA.Fishing.records['black-bream'].localBest),{coast:.75});
+  assert.equal(await page.evaluate(()=>sailQA.FishGuide.goalMet),false,'别处的旧标本不能完成回帆海盆追钓');
   await page.locator('#fish-journal').click();
   await page.locator('#fish-track').click();
-  assert.equal(await page.evaluate(()=>localStorage.getItem(FishGuide.targetKey)),null,'可撤销已有目标');
+  assert.equal(await page.evaluate(()=>localStorage.getItem(sailQA.FishGuide.targetKey)),null,'可撤销已有目标');
   await page.locator('#fish-book-close').click();
 
   // Boat just seaward of the reef boundary, with its rod pointing back towards shore.
   await enter(page,'offshore',12,presets.clear);
   await page.evaluate(()=>{
-    Boat.heading=-1.42-Math.PI/2; Boat.x=DEPARTURE.x-Waves.originX-30; Boat.z=DEPARTURE.z-Waves.originZ;
-    Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,0,0);
-    Fishing.findSchool();
+    sailQA.Boat.heading=-1.42-Math.PI/2; sailQA.Boat.x=sailQA.DEPARTURE.x-sailQA.Waves.originX-30; sailQA.Boat.z=sailQA.DEPARTURE.z-sailQA.Waves.originZ;
+    sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
+    sailQA.Fishing.findSchool();
   });
   await page.locator('#fish-kit').click(); await page.locator('#fish-bait').selectOption('clam');
   await page.locator('#fish-kit-done').click();
@@ -362,30 +363,30 @@ async function checkFishingDirections(page) {
     assert.equal(await page.locator('#fish-records [data-species="striped-knifejaw"]').count(),rows);
     await page.locator('#fish-book-close').click();
   }
-  await page.locator('#fish-action').click(); await page.waitForFunction(()=>Fishing.phase==='cast');
-  await page.evaluate(()=>{for(let i=0;i<120 && Fishing.phase==='cast';i++) GAME.step(1/30)});
-  assert.equal(await page.evaluate(()=>Fishing.currentFeed.ground),'coast');
-  assert.ok(await page.evaluate(()=>Fishing.currentFeed.pool.some(f=>f.id==='striped-knifejaw')));
+  await page.locator('#fish-action').click(); await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
+  await page.evaluate(()=>{for(let i=0;i<120 && sailQA.Fishing.phase==='cast';i++) sailQA.step(1/30)});
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.currentFeed.ground),'coast');
+  assert.ok(await page.evaluate(()=>sailQA.Fishing.currentFeed.pool.some(f=>f.id==='striped-knifejaw')));
 }
 
 async function checkBottomGuide(page) {
   await page.goto(game.href+'?test&scene=19');
   await page.locator('#fish-open').click();
   await page.evaluate(async ()=>{
-    Weather.paused=true; Weather.hour=6; Weather.init(OVR.find(w=>w.name==='无风'));
-    await Ledger.change(draft=>{draft.fishMarket.bait.shrimp=4});
+    sailQA.Weather.paused=true; sailQA.Weather.hour=6; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
+    await sailQA.Ledger.change(draft=>{draft.fishMarket.bait.shrimp=4});
   });
   await page.locator('#fish-journal').click(); await selectEntry(page,'grouper');
   assert.equal(await page.locator('#fish-prepare').innerText(),'用南极虾沉底钓');
-  assert.equal(await page.evaluate(()=>Fishing.method),'float','浏览底栖鱼不会自动改动已选钓法');
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.method),'float','浏览底栖鱼不会自动改动已选钓法');
   await page.locator('#fish-prepare').click();
-  assert.deepEqual(await page.evaluate(()=>[Fishing.method,Fishing.baitId,Ledger.state.fishMarket.bait.shrimp]),['bottom','shrimp',4]);
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Fishing.method,sailQA.Fishing.baitId,sailQA.Ledger.state.fishMarket.bait.shrimp]),['bottom','shrimp',4]);
   await page.locator('#fish-kit').click();
   await page.locator('#fish-bait').selectOption('worm'); await page.locator('#fish-kit-done').click();
   await page.locator('#fish-journal').click(); await selectEntry(page,'grouper');
   assert.match(await page.locator('#fish-facts').innerText(),/用测深铅找岩礁底/);
   await page.locator('#fish-track').click(); await page.locator('#fish-prepare').click();
-  assert.equal(await page.evaluate(()=>Fishing.method),'bottom','图鉴换用另一种真饵时保留沉底钓');
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.method),'bottom','图鉴换用另一种真饵时保留沉底钓');
   assert.match(await page.locator('#fish-target-note').innerText(),/先探预计落点/);
   await page.locator('#fish-journal').click(); await page.locator('#fish-open-now').check();
   const shallow=await page.locator('#fish-records [data-species]').evaluateAll(rows=>rows.map(row=>row.dataset.species));
@@ -404,9 +405,9 @@ async function checkBottomGuide(page) {
   await page.locator('#fish-range').press('Home');
   await page.locator('#fish-sound').click();
   const sounding=await page.evaluate(()=>{
-    for (let i=0;i<1600 && Fishing.phase==='sound';i++) Fishing.update(1/30);
-    FishingHUD.update(0);
-    return FishingLead.readingAt(Fishing.castPoint());
+    for (let i=0;i<1600 && sailQA.Fishing.phase==='sound';i++) sailQA.Fishing.update(1/30);
+    sailQA.FishingHUD.update(0);
+    return sailQA.FishingLead.readingAt(sailQA.Fishing.castPoint());
   });
   assert.equal(sounding.kind,'deep');
   const targetNote=page.locator('#fish-target-note');
@@ -419,10 +420,10 @@ async function checkBottomGuide(page) {
     const first={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',bait:'shrimp',
       method:'float',rod:'shore',depth:1.50,length:.29,weight:.42};
     const heaviest={...first,at:first.at+60000,method:'bottom',depth:4.63,sinkerGrams:90,bedKind:'rock',length:.44,weight:1.68};
-    localStorage.setItem(Fishing.logPrefix+'mixed-rigs',JSON.stringify({grouper:{count:2,bestLength:.44,bestWeight:1.68,first,heaviest}}));
+    localStorage.setItem(sailQA.Fishing.logPrefix+'mixed-rigs',JSON.stringify({grouper:{count:2,bestLength:.44,bestWeight:1.68,first,heaviest}}));
   });
   await page.locator('#fish-journal').click();
-  const record=await page.evaluate(()=>Fishing.records.grouper);
+  const record=await page.evaluate(()=>sailQA.Fishing.records.grouper);
   assert.equal(record.first.method,'float'); assert.equal(record.heaviest.method,'bottom');
   assert.match(await page.locator('#fish-first-note').innerText(),/浮漂.*咬钩水深 1.5 米/);
   assert.match(await page.locator('#fish-facts').innerText(),/沉底钓.*90 克铅坠.*岩礁底.*咬钩水深 4.6 米/);
@@ -432,19 +433,19 @@ async function checkBottomGuide(page) {
 async function pursue(page,t) {
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   await page.evaluate(async bait=>{
-    localStorage.setItem(Fishing.logPrefix+'old-atlas',JSON.stringify({scad:{count:3,bestLength:.32,bestWeight:.5}}));
-    localStorage.setItem(FishGuide.targetKey,'scad');
-    await Ledger.change(draft=>{draft.fishMarket.bait[bait]=4});
+    localStorage.setItem(sailQA.Fishing.logPrefix+'old-atlas',JSON.stringify({scad:{count:3,bestLength:.32,bestWeight:.5}}));
+    localStorage.setItem(sailQA.FishGuide.targetKey,'scad');
+    await sailQA.Ledger.change(draft=>{draft.fishMarket.bait[bait]=4});
   },t.bait);
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
-  assert.equal(await page.evaluate(()=>FishGuide.targetWeight),.5,'旧追钓目标从已有最重纪录接续');
-  assert.deepEqual(await page.evaluate(()=>Fishing.records.scad.localBest),{},'旧称重记录无海域，不能凭空指派');
+  assert.equal(await page.evaluate(()=>sailQA.FishGuide.targetWeight),.5,'旧追钓目标从已有最重纪录接续');
+  assert.deepEqual(await page.evaluate(()=>sailQA.Fishing.records.scad.localBest),{},'旧称重记录无海域，不能凭空指派');
   await page.locator('#fish-kit').click();
   await page.locator('#fish-bait').selectOption(t.otherBait);
   await page.locator('#fish-kit-done').click();
   const weights=()=>page.evaluate(()=>{
-    const ground=Fishing.location().id,c=fishingConditions();
-    return Fishing.species.map(f=>Fishing.biteWeight(f,ground,c,null,0,0));
+    const ground=sailQA.Fishing.location().id,c=sailQA.fishingConditions();
+    return sailQA.Fishing.species.map(f=>sailQA.Fishing.biteWeight(f,ground,c,null,0,0));
   });
   const before=await weights();
   await page.locator('#fish-journal').click();
@@ -452,7 +453,7 @@ async function pursue(page,t) {
   await status.selectOption('caught'); await selectEntry(page,'scad');
   assert.ok((await page.locator('#fish-detail').innerText()).includes('竹荚鱼'));
   assert.equal(await page.locator('#fish-export-card').isVisible(),false,'An old tally with no specimen has no card');
-  assert.equal(await page.evaluate(()=>Fishing.records.scad.first),null,'旧航程已解锁，保留未知首获');
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.records.scad.first),null,'旧航程已解锁，保留未知首获');
   await status.selectOption('missing');
   await page.locator('#fish-waters').selectOption(t.ground);
   await page.locator('#fish-search').fill(t.name);
@@ -463,12 +464,12 @@ async function pursue(page,t) {
   assert.equal(await page.locator('#fish-export-card').isVisible(),false,'Undiscovered fish have no catch to export');
   await page.locator('#fish-track').click();
   assert.deepEqual(await weights(),before,'追踪不能改变鱼种咬钩权重');
-  const stock=()=>page.evaluate(()=>Ledger.state.fishMarket.bait);
+  const stock=()=>page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait);
   const packs=await stock();
   await page.locator('#fish-prepare').click();
   assert.equal(await page.locator('#fish-book').isVisible(),false,'换饵后回到钓位');
   assert.deepEqual(await stock(),packs,'图鉴备饵不会扣库存');
-  assert.ok(await page.evaluate(id=>Fishing.species.find(f=>f.id===id).food.includes(Fishing.baitId),t.id));
+  assert.ok(await page.evaluate(id=>sailQA.Fishing.species.find(f=>f.id===id).food.includes(sailQA.Fishing.baitId),t.id));
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   const note=page.locator('#fish-target-note');
   assert.ok(await note.isVisible() && (await note.innerText()).includes(t.name),'重开游戏保留追钓线索');
@@ -493,9 +494,9 @@ async function checkFilters(page,t) {
 // Read the rendered end of the line so a visual jump cannot hide behind smooth simulation data.
 async function checkLureDepth(page,bait) {
   const depth=seconds=>page.evaluate(t=>{
-    GAME.warm(t); GAME.render();
-    const shader=FishingVisual.shader, [x,y,z]=gl.getUniform(shader.p,shader.u.uLineB);
-    return Waves.height(x,z)-y;
+    sailQA.warm(t); sailQA.render();
+    const shader=sailQA.FishingVisual.shader, [x,y,z]=sailQA.gl.getUniform(shader.p,shader.u.uLineB);
+    return sailQA.Waves.height(x,z)-y;
   },seconds);
   const resting=await depth(1.8);
   await page.keyboard.down('Space');
@@ -512,27 +513,27 @@ async function checkLureDepth(page,bait) {
 async function checkSubmergedStrike(page) {
   const strike=await page.evaluate(()=>{
     const space=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code:'Space',key:' ',bubbles:true,cancelable:true}));
-    for(let i=0;i<1500 && Fishing.phase==='retrieve';i++) {
+    for(let i=0;i<1500 && sailQA.Fishing.phase==='retrieve';i++) {
       const wind=i%36<12;
-      if(wind!==Fishing.held) space(wind);
-      GAME.step(1/30);
+      if(wind!==sailQA.Fishing.held) space(wind);
+      sailQA.step(1/30);
     }
-    if (Fishing.phase!=='bite') throw Error('铁板未被咬住 · '+Fishing.phase);
+    if (sailQA.Fishing.phase!=='bite') throw Error('铁板未被咬住 · '+sailQA.Fishing.phase);
     const line=()=>{
-      GAME.render(); const p=FishingVisual.shader;
-      return Array.from(gl.getUniform(p.p,p.u.uLineB));
+      sailQA.render(); const p=sailQA.FishingVisual.shader;
+      return Array.from(sailQA.gl.getUniform(p.p,p.u.uLineB));
     };
-    GAME.warm(.2);
-    const start=line(), depth=Waves.height(start[0],start[2])-start[1], grip=FishingStation.grip;
+    sailQA.warm(.2);
+    const start=line(), depth=sailQA.Waves.height(start[0],start[2])-start[1], grip=sailQA.FishingStation.grip;
     const expected=Math.hypot(...grip.map((v,i)=>v-start[i]))-.25;
-    let splashes=0, lifts=0; const water=FishingSound.contact, action=FishingSound.play;
-    FishingSound.contact=function(kind,...args){if(kind==='hook')splashes++; return water.call(this,kind,...args)};
-    FishingSound.play=function(kind){if(kind==='hook')lifts++; return action.call(this,kind)};
-    try {space(!Fishing.held)} finally {FishingSound.contact=water;FishingSound.play=action}
-    const set=line(), distance=Math.hypot(...set.map((v,i)=>v-start[i])), out=Fishing.lineOut;
-    GAME.step(1/30); const next=line();
-    if(Fishing.held) space(false);
-    return {depth,distance,out,expected,lifts,splashes,step:Math.hypot(...next.map((v,i)=>v-set[i])),phase:Fishing.phase};
+    let splashes=0, lifts=0; const water=sailQA.FishingSound.contact, action=sailQA.FishingSound.play;
+    sailQA.FishingSound.contact=function(kind,...args){if(kind==='hook')splashes++; return water.call(this,kind,...args)};
+    sailQA.FishingSound.play=function(kind){if(kind==='hook')lifts++; return action.call(this,kind)};
+    try {space(!sailQA.Fishing.held)} finally {sailQA.FishingSound.contact=water;sailQA.FishingSound.play=action}
+    const set=line(), distance=Math.hypot(...set.map((v,i)=>v-start[i])), out=sailQA.Fishing.lineOut;
+    sailQA.step(1/30); const next=line();
+    if(sailQA.Fishing.held) space(false);
+    return {depth,distance,out,expected,lifts,splashes,step:Math.hypot(...next.map((v,i)=>v-set[i])),phase:sailQA.Fishing.phase};
   });
   assert.ok(strike.phase==='fight' && strike.depth>.22 && strike.distance<.005 && strike.step<.12 &&
     Math.abs(strike.out-strike.expected)<.005 && strike.splashes===0 && strike.lifts===1,JSON.stringify(strike));
@@ -553,12 +554,12 @@ async function main() {
       await page.locator('#fish-kit').click(); await page.locator('#fish-method-'+method).click();
       await page.locator('#fish-bait').selectOption(bait); await page.locator('#fish-kit-done').click();
       await page.locator('#fish-action').click();
-      await page.waitForFunction(()=>Fishing.phase==='cast');
-      await page.evaluate(()=>{for(let i=0;i<180 && Fishing.phase==='cast';i++)GAME.step(1/30);GAME.render()});
+      await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
+      await page.evaluate(()=>{for(let i=0;i<180 && sailQA.Fishing.phase==='cast';i++)sailQA.step(1/30);sailQA.render()});
       if(method==='lure') await checkLureDepth(page,bait);
       const deployed=await page.evaluate(id=>{
-        GAME.warm(.25);GAME.render();
-        return {phase:Fishing.phase,count:FishingVisual.rigs.get(id)?.count,error:gl.getError()};
+        sailQA.warm(.25);sailQA.render();
+        return {phase:sailQA.Fishing.phase,count:sailQA.FishingVisual.rigs.get(id)?.count,error:sailQA.gl.getError()};
       },bait);
       assert.ok(deployed.count>0 && deployed.error===0 && deployed.phase===(method==='lure'?'retrieve':'wait'), JSON.stringify(deployed));
       if (bait==='jig') await checkSubmergedStrike(page);
@@ -580,15 +581,15 @@ async function main() {
     const firstCard=await downloadCard(collection,t.id,first.first.visualSeed,'first-card');
     assert.equal(await collection.locator('#fish-specimen option').count(),1,'The first catch occupies all three records');
     await collection.locator('#fish-repeat').click();
-    assert.equal(await collection.evaluate(()=>FishGuide.targetWeight),first.bestWeight);
-    assert.equal(await collection.evaluate(()=>FishGuide.goalMet),false);
+    assert.equal(await collection.evaluate(()=>sailQA.FishGuide.targetWeight),first.bestWeight);
+    assert.equal(await collection.evaluate(()=>sailQA.FishGuide.goalMet),false);
     const smaller=await attempt(collection,t,t,'smaller');
     assert.equal(smaller.bestWeight,first.bestWeight);
     assert.notEqual(smaller.latest.visualSeed,first.latest.visualSeed);
     const smallerPlate=await plateHash(collection);
     assert.notEqual(smallerPlate,firstPlate,'Two fish of the same species produce different ink drawings');
-    assert.equal(await collection.evaluate(()=>FishGuide.goalMet),false,'同种小鱼仍入册，追钓纪录仍待突破');
-    const inventory=()=>collection.evaluate(id=>({count:Fishing.records[id].count,hold:Ledger.state.fishMarket.hold,coins:Ledger.state.coins}),t.id);
+    assert.equal(await collection.evaluate(()=>sailQA.FishGuide.goalMet),false,'同种小鱼仍入册，追钓纪录仍待突破');
+    const inventory=()=>collection.evaluate(id=>({count:sailQA.Fishing.records[id].count,hold:sailQA.Ledger.state.fishMarket.hold,coins:sailQA.Ledger.state.coins}),t.id);
     const beforeDownload=await inventory();
     const smallerCard=await downloadCard(collection,t.id,smaller.latest.visualSeed,'latest-card');
     assert.notEqual(smallerCard,firstCard);
@@ -604,7 +605,7 @@ async function main() {
     const best=await attempt(collection,t,t,'record');
     assert.deepEqual(best.first,first.first,'跨航程更新纪录保留第一尾标本');
     assert.ok(best.heaviest.weight>first.heaviest.weight);
-    assert.equal(await collection.evaluate(()=>FishGuide.goalMet),true);
+    assert.equal(await collection.evaluate(()=>sailQA.FishGuide.goalMet),true);
     await collection.locator('#fish-repeat').click();
     await checkFilters(collection,t);
     await collection.locator('#fish-book-close').click();

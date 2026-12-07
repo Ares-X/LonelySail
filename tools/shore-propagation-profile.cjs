@@ -6,6 +6,7 @@
 // --visuals captures a separate fixed-camera clip, advancing real boat physics.
 // --ocean-only alternates both release shaders in one fenced WebGL context.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
@@ -16,77 +17,77 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
 
 function configure(kind){
-  RenderResolution.automatic=false;RenderResolution.eco=false;RT.quality=1;resize();
-  Weather.cur.swell=2.8;Weather.cur.wind=5.5;Weather.cur.chop=.55;
-  Weather.hour=16.25;Weather.hourTgt=null;Weather.paused=true;
-  Weather.update=()=>{};Sky.update(Weather.cur,Weather.hour);
-  Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
-  const site=Islands.landmarks.find(i=>i.kind===(kind==='offshore'?'arch':kind));
+  sailQA.RenderResolution.automatic=false;sailQA.RenderResolution.eco=false;sailQA.RT.quality=1;sailQA.resize();
+  sailQA.Weather.cur.swell=2.8;sailQA.Weather.cur.wind=5.5;sailQA.Weather.cur.chop=.55;
+  sailQA.Weather.hour=16.25;sailQA.Weather.hourTgt=null;sailQA.Weather.paused=true;
+  sailQA.Weather.update=()=>{};sailQA.Sky.update(sailQA.Weather.cur,sailQA.Weather.hour);
+  sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+  const site=sailQA.Islands.landmarks.find(i=>i.kind===(kind==='offshore'?'arch':kind));
   const absX=site.x+(kind==='offshore'?3200:0),absZ=site.z;
-  const x=Globe.dx(absX-Waves.originX),z=absZ-Waves.originZ;
+  const x=sailQA.Globe.dx(absX-sailQA.Waves.originX),z=absZ-sailQA.Waves.originZ;
   // Place the boat in navigable water close enough for its own hull to sample
   // the survey. Use the established soundings available in both builds.
   let berth=null;
   for(let i=-17;i<=17;i++)for(let j=-17;j<=17;j++){
-    const u=i*site.R/16,v=j*site.R/16,depth=-Islands.heightAt(x+u,z+v);
+    const u=i*site.R/16,v=j*site.R/16,depth=-sailQA.Islands.heightAt(x+u,z+v);
     if(depth<3.5 || kind!=='offshore' && depth>18)continue;
     const score=(u-.71*site.R)**2+(v+.21*site.R)**2;
     if(!berth||score<berth.score)berth={u,v,depth,score};
   }
   if(!berth)throw Error('No wet point for the boat');
-  Boat.x=x+berth.u;Boat.z=z+berth.v;Boat.u=Boat.v=Boat.area=0;
-  Cam.mode=3;Cam.frameX=Cam.frameY=Cam.minFrameAspect=0;
-  const camera=Cam.update;
-  Cam.update=function(...args){
-    const cx=Globe.dx(absX-Waves.originX),cz=absZ-Waves.originZ;
+  sailQA.Boat.x=x+berth.u;sailQA.Boat.z=z+berth.v;sailQA.Boat.u=sailQA.Boat.v=sailQA.Boat.area=0;
+  sailQA.Cam.mode=3;sailQA.Cam.frameX=sailQA.Cam.frameY=sailQA.Cam.minFrameAspect=0;
+  const camera=sailQA.Cam.update;
+  sailQA.Cam.update=function(...args){
+    const cx=sailQA.Globe.dx(absX-sailQA.Waves.originX),cz=absZ-sailQA.Waves.originZ;
     // Look along the wet eastern flank of the needles. Its centre is dry rock.
     const needles=kind==='needles';
     this.dbgPos=[cx+(needles?1.20:.99)*site.R,needles?10:13,cz+(needles?1.10:.83)*site.R];
     this.dbgTgt=[cx+(needles?.69:.10)*site.R,needles?-.3:1,cz+(needles?.61:-.13)*site.R];this.dbgFov=52;
     return camera.apply(this,args);
   };
-  Cam.update(0);GAME.warm(1.1);GAME.render();
-  const ext=gl.getExtension('WEBGL_debug_renderer_info');
-  return {kind,berth,absoluteEye:[Cam.pos[0]+Waves.originX,Cam.pos[1],Cam.pos[2]+Waves.originZ],
-    target:[RT.w,RT.h],mirror:[RT.mirrorW,RT.mirrorH],multisampling:RT.ms?RT.supportedSamples:0,
-    site:{x:absX,z:absZ,radius:site.R},exposure:Sky.expo,weather:{hour:Weather.hour,wind:Weather.cur.wind,swell:Weather.cur.swell},
-    format:COLOR_FORMAT_NAME,device:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)};
+  sailQA.Cam.update(0);sailQA.warm(1.1);sailQA.render();
+  const ext=sailQA.gl.getExtension('WEBGL_debug_renderer_info');
+  return {kind,berth,absoluteEye:[sailQA.Cam.pos[0]+sailQA.Waves.originX,sailQA.Cam.pos[1],sailQA.Cam.pos[2]+sailQA.Waves.originZ],
+    target:[sailQA.RT.w,sailQA.RT.h],mirror:[sailQA.RT.mirrorW,sailQA.RT.mirrorH],multisampling:sailQA.RT.ms?sailQA.RT.supportedSamples:0,
+    site:{x:absX,z:absZ,radius:site.R},exposure:sailQA.Sky.expo,weather:{hour:sailQA.Weather.hour,wind:sailQA.Weather.cur.wind,swell:sailQA.Weather.cur.swell},
+    format:sailQA.COLOR_FORMAT_NAME,device:ext&&sailQA.gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)};
 }
 
 async function measure({frames,warmSeconds}){
   const raf=()=>new Promise(resolve=>requestAnimationFrame(resolve));
   const deadline=performance.now()+warmSeconds*1000;
-  while(performance.now()<deadline){GAME.render();await raf();}
-  const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
-  if(!ext||!gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT))throw Error('A hardware GPU timer is required');
-  const profiler=new RenderPassProfiler(gl,ext,['ocean','gameRender']);
+  while(performance.now()<deadline){sailQA.render();await raf();}
+  const ext=sailQA.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  if(!ext||!sailQA.gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT))throw Error('A hardware GPU timer is required');
+  const profiler=new sailQA.RenderPassProfiler(sailQA.gl,ext,['ocean','gameRender']);
   const rafMs=[],submission=[],simulation=[];
-  const originalRender=render,originalStep=advanceFrame;
+  const originalRender=sailQA.render,originalStep=sailQA.advanceFrame;
   const state={last:null};
   // Browser rAF schedules the real production frame. Advancing one fixed
   // input step per rendered frame keeps matching A/B weather, exposure and wave
   // phase even if one build misses a refresh.
-  advanceFrame=function(){const start=performance.now();originalStep(1/60);simulation.push(performance.now()-start);};
+  sailQA.advanceFrame=function(){const start=performance.now();originalStep(1/60);simulation.push(performance.now()-start);};
   await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{running=false;reject(Error('Timed out waiting for release frames'));},Math.max(45000,frames*650));
-    render=function(...args){
+    const timer=setTimeout(()=>{sailQA.running=false;reject(Error('Timed out waiting for release frames'));},Math.max(45000,frames*650));
+    sailQA.render=function(...args){
       try{
         const query=profiler.frame(performance.now(),true),whole=query?.selected==='gameRender',start=performance.now();
         if(whole)query.begin('gameRender');
         try{originalRender(args[0],whole?null:query);}finally{if(whole)query.end();}
         submission.push(performance.now()-start);
-        if(state.last!==null)rafMs.push(last-state.last);
-        state.last=last;
-        if(submission.length===frames){running=false;clearTimeout(timer);resolve();}
-      }catch(error){running=false;clearTimeout(timer);reject(error);throw error;}
+        if(state.last!==null)rafMs.push(sailQA.last-state.last);
+        state.last=sailQA.last;
+        if(submission.length===frames){sailQA.running=false;clearTimeout(timer);resolve();}
+      }catch(error){sailQA.running=false;clearTimeout(timer);reject(error);throw error;}
     };
-    running=true;resetVoyageClock();requestAnimationFrame(frame);
-  }).finally(()=>{running=false;render=originalRender;advanceFrame=originalStep;});
+    sailQA.running=true;sailQA.resetVoyageClock();requestAnimationFrame(sailQA.frame);
+  }).finally(()=>{sailQA.running=false;sailQA.render=originalRender;sailQA.advanceFrame=originalStep;});
   const timeout=performance.now()+3000;
   while(profiler.pending.length&&performance.now()<timeout){await raf();profiler.poll();}
   profiler.discardPending();
   return {rafMs,submission,simulation,gpu:profiler.samples,disjoint:profiler.disjoint,dropped:profiler.dropped,
-    error:gl.getError(),hidden:document.hidden,sim:S.simT};
+    error:sailQA.gl.getError(),hidden:document.hidden,sim:sailQA.S.simT};
 }
 
 function distribution(data){
@@ -102,11 +103,11 @@ async function openGame(browser,file,variant,site){
   try{
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url.href);
-    await page.waitForFunction(()=>window.GAME || document.documentElement.dataset.boot==='error',null,{timeout:90000});
-    assert.ok(await page.evaluate(()=>!!window.GAME),await page.locator('#err').textContent());
-    if(variant==='candidate')await page.waitForFunction(()=>ShorePropagation.sites.length===2&&ShorePropagation.sites.every(s=>s.ready),null,{timeout:60000});
+    await page.waitForFunction(()=>window.sailQA?.rendererReady || document.documentElement.dataset.boot==='error',null,{timeout:90000});
+    assert.ok(await page.evaluate(()=>!!window.sailQA?.rendererReady),await page.locator('#err').textContent());
+    if(variant==='candidate')await page.waitForFunction(()=>sailQA.ShorePropagation.sites.length===2&&sailQA.ShorePropagation.sites.every(s=>s.ready),null,{timeout:60000});
     const details=await page.evaluate(configure,site);
-    await page.waitForFunction(()=>{GAME.render();return coastMaterials.ready&&!pendingCoastalTiles.size&&!pendingScenery.size&&!pendingGroves.size;},null,{timeout:45000,polling:120});
+    await page.waitForFunction(()=>{sailQA.render();return sailQA.coastMaterials.ready&&!sailQA.pendingCoastalTiles.size&&!sailQA.pendingScenery.size&&!sailQA.pendingGroves.size;},null,{timeout:45000,polling:120});
     assert.deepEqual(details.target,[1280,720]);assert.deepEqual(errors,[]);
     return {page,errors,details};
   }catch(e){await page.close();throw e;}
@@ -117,91 +118,91 @@ async function captureMotion(page,dir,label){
   const start=await page.evaluate(()=>{
     // Bring the full sailboat, displaced sea and particles to the same starting
     // instant before the first captured frame. The camera and weather stay fixed.
-    const ticks=Math.max(0,Math.round((19.3-S.simT)*60));
-    for(let i=0;i<ticks;i++)GAME.step(1/60);
-    return {time:S.simT,boat:[Boat.x+Waves.originX,Boat.y,Boat.z+Waves.originZ],eye:[...Cam.pos],exposure:Sky.expo};
+    const ticks=Math.max(0,Math.round((19.3-sailQA.S.simT)*60));
+    for(let i=0;i<ticks;i++)sailQA.step(1/60);
+    return {time:sailQA.S.simT,boat:[sailQA.Boat.x+sailQA.Waves.originX,sailQA.Boat.y,sailQA.Boat.z+sailQA.Waves.originZ],eye:[...sailQA.Cam.pos],exposure:sailQA.Sky.expo};
   });
   for(let i=0;i<n;i++){
     const data=await page.evaluate(({label,i,fps})=>{
-      if(i)for(let tick=0;tick<60/fps;tick++)GAME.step(1/60);
-      GAME.render();
-      const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;
-      const ctx=copy.getContext('2d');ctx.drawImage(canvas,0,0);ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(16,16,242,42);
+      if(i)for(let tick=0;tick<60/fps;tick++)sailQA.step(1/60);
+      sailQA.render();
+      const copy=document.createElement('canvas');copy.width=sailQA.canvas.width;copy.height=sailQA.canvas.height;
+      const ctx=copy.getContext('2d');ctx.drawImage(sailQA.canvas,0,0);ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(16,16,242,42);
       ctx.fillStyle='white';ctx.font='20px sans-serif';ctx.fillText(label+'  '+(i/fps).toFixed(2)+' s',27,44);
       return copy.toDataURL('image/jpeg',.96).split(',')[1];
     },{label,i,fps});
     await fs.writeFile(path.join(dir,String(i).padStart(3,'0')+'.jpg'),Buffer.from(data,'base64'));
   }
-  const end=await page.evaluate(()=>({time:S.simT,boat:[Boat.x+Waves.originX,Boat.y,Boat.z+Waves.originZ],eye:[...Cam.pos],exposure:Sky.expo}));
+  const end=await page.evaluate(()=>({time:sailQA.S.simT,boat:[sailQA.Boat.x+sailQA.Waves.originX,sailQA.Boat.y,sailQA.Boat.z+sailQA.Waves.originZ],eye:[...sailQA.Cam.pos],exposure:sailQA.Sky.expo}));
   assert.ok(Math.abs(end.time-start.time-(n-1)/fps)<1e-6,'Voyage clock must advance throughout the recording');
   assert.deepEqual(end.eye,start.eye);
   return {start,end};
 }
 
 async function isolatedOcean({vs,fs}){
-  const candidate=PR.ocean,main=sceneProgram(vs,fs,'frozen main ocean calibration');
-  const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
-  const bits=ext&&gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT);
+  const candidate=sailQA.PR.ocean,main=sailQA.sceneProgram(vs,fs,'frozen main ocean calibration');
+  const ext=sailQA.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const bits=ext&&sailQA.gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT);
   if(!bits)throw Error('A hardware GPU timer is required');
   // Both programs consume the same already-populated uniform buffers and
   // startup foam phases, including the live fish school and wind patch UBOs.
-  for(let i=0;i<gl.getProgramParameter(main.p,gl.ACTIVE_UNIFORM_BLOCKS);i++){
-    const name=gl.getActiveUniformBlockName(main.p,i),index=gl.getUniformBlockIndex(candidate.p,name);
-    if(index===gl.INVALID_INDEX)throw Error('Missing production block '+name);
-    gl.uniformBlockBinding(main.p,i,gl.getActiveUniformBlockParameter(candidate.p,index,gl.UNIFORM_BLOCK_BINDING));
+  for(let i=0;i<sailQA.gl.getProgramParameter(main.p,sailQA.gl.ACTIVE_UNIFORM_BLOCKS);i++){
+    const name=sailQA.gl.getActiveUniformBlockName(main.p,i),index=sailQA.gl.getUniformBlockIndex(candidate.p,name);
+    if(index===sailQA.gl.INVALID_INDEX)throw Error('Missing production block '+name);
+    sailQA.gl.uniformBlockBinding(main.p,i,sailQA.gl.getActiveUniformBlockParameter(candidate.p,index,sailQA.gl.UNIFORM_BLOCK_BINDING));
   }
-  const foam=new Float32Array(NW*4);
-  for(let i=0;i<NW;i++)foam.set(gl.getUniform(candidate.p,gl.getUniformLocation(candidate.p,'uFoamLag['+i+']')),4*i);
-  gl.useProgram(main.p);gl.uniform4fv(main.u.uFoamLag,foam);
+  const foam=new Float32Array(sailQA.NW*4);
+  for(let i=0;i<sailQA.NW;i++)foam.set(sailQA.gl.getUniform(candidate.p,sailQA.gl.getUniformLocation(candidate.p,'uFoamLag['+i+']')),4*i);
+  sailQA.gl.useProgram(main.p);sailQA.gl.uniform4fv(main.u.uFoamLag,foam);
   const pause=()=>new Promise(resolve=>setTimeout(resolve,2));
   async function drain(){
-    const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0),deadline=performance.now()+5000;
-    gl.flush();
+    const sync=sailQA.gl.fenceSync(sailQA.gl.SYNC_GPU_COMMANDS_COMPLETE,0),deadline=performance.now()+5000;
+    sailQA.gl.flush();
     try{
       for(;;){
-        const state=gl.clientWaitSync(sync,0,0);
-        if(state===gl.CONDITION_SATISFIED||state===gl.ALREADY_SIGNALED)return;
-        if(state===gl.WAIT_FAILED||performance.now()>deadline)throw Error('Ocean calibration fence failed');
+        const state=sailQA.gl.clientWaitSync(sync,0,0);
+        if(state===sailQA.gl.CONDITION_SATISFIED||state===sailQA.gl.ALREADY_SIGNALED)return;
+        if(state===sailQA.gl.WAIT_FAILED||performance.now()>deadline)throw Error('Ocean calibration fence failed');
         await pause();
       }
-    }finally{gl.deleteSync(sync);}
+    }finally{sailQA.gl.deleteSync(sync);}
   }
-  const draw=oceanMesh.draw,stop={},blocks=[[],[],[]];
-  const targets={},disjoint=()=>gl.getParameter(ext.GPU_DISJOINT_EXT);
+  const draw=sailQA.oceanMesh.draw,stop={},blocks=[[],[],[]];
+  const targets={},disjoint=()=>sailQA.gl.getParameter(ext.GPU_DISJOINT_EXT);
   async function sample(program,name,time){
-    PR.ocean=program;S.t=S.simT=time;Waves.update(time);
+    sailQA.PR.ocean=program;sailQA.S.t=sailQA.S.simT=time;sailQA.Waves.update(time);
     let center=null;
     // Stop immediately before the indexed ocean mesh. The game has prepared
     // the real colour/depth attachments, resolved the island depth prepass,
     // and bound every production sampler, uniform and vertex resource.
-    oceanMesh.draw=(...args)=>{center=args;throw stop;};
-    try{GAME.render();}catch(error){if(error!==stop)throw error;}
-    finally{oceanMesh.draw=draw;}
+    sailQA.oceanMesh.draw=(...args)=>{center=args;throw stop;};
+    try{sailQA.render();}catch(error){if(error!==stop)throw error;}
+    finally{sailQA.oceanMesh.draw=draw;}
     if(!center)throw Error('Frame did not reach the ocean');
     if(!targets[name]){
-      const fbo=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-      const viewport=Array.from(gl.getParameter(gl.VIEWPORT));
-      if(fbo!==(RT.ms||RT.sceneFBO)||gl.getParameter(gl.CURRENT_PROGRAM)!==program.p||
-        !gl.isEnabled(gl.DEPTH_TEST)||!gl.getParameter(gl.DEPTH_WRITEMASK)||gl.getParameter(gl.DEPTH_FUNC)!==gl.LEQUAL||
+      const fbo=sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING);
+      const viewport=Array.from(sailQA.gl.getParameter(sailQA.gl.VIEWPORT));
+      if(fbo!==(sailQA.RT.ms||sailQA.RT.sceneFBO)||sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM)!==program.p||
+        !sailQA.gl.isEnabled(sailQA.gl.DEPTH_TEST)||!sailQA.gl.getParameter(sailQA.gl.DEPTH_WRITEMASK)||sailQA.gl.getParameter(sailQA.gl.DEPTH_FUNC)!==sailQA.gl.LEQUAL||
         viewport[2]!==1280||viewport[3]!==720)throw Error('Unexpected ocean pass state');
-      targets[name]={viewport,depth:'LEQUAL, write enabled',samples:RT.ms?RT.supportedSamples:0,center,texFormat:COLOR_FORMAT_NAME};
+      targets[name]={viewport,depth:'LEQUAL, write enabled',samples:sailQA.RT.ms?sailQA.RT.supportedSamples:0,center,texFormat:sailQA.COLOR_FORMAT_NAME};
     }
     await drain();
     if(disjoint())throw Error('GPU disjoint before ocean interval');
-    const query=gl.createQuery();
+    const query=sailQA.gl.createQuery();
     try{
-      gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
-      try{draw.apply(oceanMesh,center);}finally{gl.endQuery(ext.TIME_ELAPSED_EXT);}
+      sailQA.gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
+      try{draw.apply(sailQA.oceanMesh,center);}finally{sailQA.gl.endQuery(ext.TIME_ELAPSED_EXT);}
       await drain();
       const deadline=performance.now()+5000;
-      while(!gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)){
+      while(!sailQA.gl.getQueryParameter(query,sailQA.gl.QUERY_RESULT_AVAILABLE)){
         if(performance.now()>deadline)throw Error('Ocean query did not resolve');await pause();
       }
       if(disjoint())throw Error('GPU disjoint during ocean interval');
-      const ns=gl.getQueryParameter(query,gl.QUERY_RESULT);
+      const ns=sailQA.gl.getQueryParameter(query,sailQA.gl.QUERY_RESULT);
       if(!Number.isFinite(ns)||ns<=0)throw Error('Invalid ocean query '+ns);
       return ns/1e6;
-    }finally{gl.deleteQuery(query);}
+    }finally{sailQA.gl.deleteQuery(query);}
   }
   try{
     for(let i=0;i<5;i++){await sample(main,'main',19.3);await sample(candidate,'candidate',19.3);}
@@ -210,10 +211,10 @@ async function isolatedOcean({vs,fs}){
       for(const name of order)row[name]=await sample(name==='main'?main:candidate,name,time);
       blocks[group].push(row);
     }
-    const error=gl.getError();
+    const error=sailQA.gl.getError();
     if(error)throw Error('Ocean probe left WebGL error '+error);
   }finally{
-    PR.ocean=candidate;oceanMesh.draw=draw;gl.deleteProgram(main.p);GAME.render();
+    sailQA.PR.ocean=candidate;sailQA.oceanMesh.draw=draw;sailQA.gl.deleteProgram(main.p);sailQA.render();
   }
   const times=[...new Set(blocks.flat().flatMap(r=>[r.main,r.candidate]).map(ms=>Math.round(ms*1e6)))].sort((a,b)=>a-b);
   const smallestObservedDeltaNs=Math.min(...times.slice(1).map((v,i)=>v-times[i]));
@@ -251,7 +252,7 @@ function pairedOceanStatistics(blocks){
 }
 
 async function main(){
-  const opts={baseline:'',candidate:path.join(__dirname,'..','lonelysail.html'),site:'arch',
+  const opts={baseline:'',candidate:qaGamePath(),site:'arch',
     output:path.join(__dirname,'..','output','nearshore'),quick:false,visuals:false,'visuals-only':false,'offshore-parity':false,'ocean-only':false};
   for(const arg of process.argv.slice(2)){
     const key=arg.slice(2).split('=')[0],value=arg.slice(key.length+3);
@@ -273,7 +274,7 @@ async function main(){
   try{
     if(opts['ocean-only']){
       const reference=await openGame(browser,files.main,'main',opts.site);let sources;
-      try{sources=await reference.page.evaluate(()=>({vs:VS_OCEAN,fs:FS_OCEAN}));}finally{await reference.page.close();}
+      try{sources=await reference.page.evaluate(()=>({vs:sailQA.VS_OCEAN,fs:sailQA.FS_OCEAN}));}finally{await reference.page.close();}
       const {page,details,errors}=await openGame(browser,files.candidate,'candidate',opts.site);
       try{
         const sample=await page.evaluate(isolatedOcean,sources);assert.deepEqual(errors,[]);
@@ -292,14 +293,14 @@ async function main(){
         const {page,details,errors}=await openGame(browser,files[variant],variant,'offshore');
         try{
           const encoded=await page.evaluate(async()=>{
-            S.simT=S.t=21.3;Waves.update(S.simT);
+            sailQA.S.simT=sailQA.S.t=21.3;sailQA.Waves.update(sailQA.S.simT);
             // Resolve the scene's delayed reflection/occlusion history at the
             // chosen time before comparing the final presentation buffer.
-            for(let i=0;i<8;i++){GAME.render();await new Promise(resolve=>requestAnimationFrame(resolve));}
-            GAME.render();
-            const bytes=new Uint8Array(RT.w*RT.h*4);
-            gl.readPixels(0,0,RT.w,RT.h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
-            if(gl.getError())throw Error('Could not read final offshore frame');
+            for(let i=0;i<8;i++){sailQA.render();await new Promise(resolve=>requestAnimationFrame(resolve));}
+            sailQA.render();
+            const bytes=new Uint8Array(sailQA.RT.w*sailQA.RT.h*4);
+            sailQA.gl.readPixels(0,0,sailQA.RT.w,sailQA.RT.h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
+            if(sailQA.gl.getError())throw Error('Could not read final offshore frame');
             let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
             return btoa(binary);
           });

@@ -12,7 +12,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {createHash} = require('node:crypto');
-const {execFileSync} = require('node:child_process');
+const {execFileSync,spawnSync} = require('node:child_process');
 const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
 const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
 
@@ -177,7 +177,7 @@ function testHarbourProfile(){
   assert.equal(state.harbour.homeMain.calls,0);
 }
 function testPassProfiler() {
-  const {RenderPassProfiler}=require('../src/render/performance.js');
+  const {RenderPassProfiler}=require('./runtime/render-pass-profiler.mjs');
   const ext={TIME_ELAPSED_EXT:1,GPU_DISJOINT_EXT:2};
   let active=null, disjoint=false, available=false, lost=false, deleted=0;
   const gl={
@@ -328,67 +328,69 @@ async function measure(browser,o,name){
         state.inFrame=true;
         try{cb(ts);}finally{state.inFrame=false;}
         // Ignore animation callbacks that never simulated or drew a game frame.
-        if(cb.name!=='frame' && !state.steps && !state.draws)return;
+        if(cb!==sailQA.frame && !state.steps && !state.draws)return;
         const callback=performance.now()-start;
-        state.frames.push({ts:ts-state.start,callback,sim:GAME.S.simT,clock:GAME.S.wt,distance:GAME.S.dist,
-          faulted:typeof faultStreak!=='undefined' && faultStreak>0,
+        state.frames.push({ts:ts-state.start,callback,sim:sailQA.S.simT,clock:sailQA.S.wt,distance:sailQA.S.dist,
+          faulted:typeof sailQA.faultStreak!=='undefined' && sailQA.faultStreak>0,
           simMs:state.simMs,renderMs:state.renderMs,steps:state.steps,draws:state.draws,
-          width:state.canvas.width,height:state.canvas.height,quality:RenderResolution.automatic?'auto:'+RenderResolution.level:'manual:'+RT.quality});
+          width:state.canvas.width,height:state.canvas.height,quality:sailQA.RenderResolution.automatic?'auto:'+sailQA.RenderResolution.level:'manual:'+sailQA.RT.quality});
       });
     });
     const url=gameURL(o,name);
     await page.goto(url,{timeout:120000});
-    await page.waitForFunction(()=>Boolean(window.GAME) && document.documentElement.dataset.boot==='ready',
-      null,{timeout:120000});
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready',null,{timeout:120000});
+    if(!await page.evaluate(()=>!!window.sailQA?.rendererReady)){
+      throw Error('This release file has no performance probes. Use its matching QA build from tools/qa-build.cjs.');
+    }
     await configureScene(page,o,name);
     const renderer=await page.evaluate(readRenderer);
     const device=await page.evaluate(()=>{
-      const info=gl.getExtension('WEBGL_debug_renderer_info');
-      return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
-        vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
-        timerQuery:!!seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
+      const info=sailQA.gl.getExtension('WEBGL_debug_renderer_info');
+      return {renderer:info?sailQA.gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
+        vendor:info?sailQA.gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
+        timerQuery:!!sailQA.seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
         secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);
     const sharedTargets=await page.evaluate(()=>{
-      const af=gl.getExtension('EXT_texture_filter_anisotropic');
+      const af=sailQA.gl.getExtension('EXT_texture_filter_anisotropic');
       let waveAnisotropy=null;
-      if(af && typeof waveDetail!=='undefined' && waveDetail){
-        const previous=gl.getParameter(gl.TEXTURE_BINDING_2D);
-        gl.bindTexture(gl.TEXTURE_2D,waveDetail);
-        try{waveAnisotropy=gl.getTexParameter(gl.TEXTURE_2D,af.TEXTURE_MAX_ANISOTROPY_EXT);}
-        finally{gl.bindTexture(gl.TEXTURE_2D,previous);}
+      if(af && typeof sailQA.waveDetail!=='undefined' && sailQA.waveDetail){
+        const previous=sailQA.gl.getParameter(sailQA.gl.TEXTURE_BINDING_2D);
+        sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D,sailQA.waveDetail);
+        try{waveAnisotropy=sailQA.gl.getTexParameter(sailQA.gl.TEXTURE_2D,af.TEXTURE_MAX_ANISOTROPY_EXT);}
+        finally{sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D,previous);}
       }
-      return {canvas:[RT.w,RT.h],mirror:[RT.mirrorW,RT.mirrorH],mist:[RT.mistW,RT.mistH],
-        bloom:RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof COLOR_FORMAT_NAME==='string'?COLOR_FORMAT_NAME:null,
-        samples:RT.ms?RT.supportedSamples:0,waveAnisotropy,profile:RT.profile,
-        tier:typeof renderProfiles==='undefined'?null:Object.keys(renderProfiles).find(key=>renderProfiles[key]===RT.profile)??null,
-        memoryFallback:Number.isFinite(RT.pixelLimit)};
+      return {canvas:[sailQA.RT.w,sailQA.RT.h],mirror:[sailQA.RT.mirrorW,sailQA.RT.mirrorH],mist:[sailQA.RT.mistW,sailQA.RT.mistH],
+        bloom:sailQA.RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof sailQA.COLOR_FORMAT_NAME==='string'?sailQA.COLOR_FORMAT_NAME:null,
+        samples:sailQA.RT.ms?sailQA.RT.supportedSamples:0,waveAnisotropy,profile:sailQA.RT.profile,
+        tier:typeof sailQA.renderProfiles==='undefined'?null:Object.keys(sailQA.renderProfiles).find(key=>sailQA.renderProfiles[key]===sailQA.RT.profile)??null,
+        memoryFallback:Number.isFinite(sailQA.RT.pixelLimit)};
     });
     sharedTargets.estimatedStorageBytes=estimateTargetStorage(sharedTargets);
     if(o.harbourProfile)await page.evaluate(installHarbourProfile);
     const passes=scenarios[name].pine ? [...renderPasses,'campFire'] : renderPasses;
     capturing=true;
     await page.evaluate(({gpuPasses,harbourProfile,renderPasses})=>{
-      const state=window.__sailPerf,advance=advanceFrame,draw=render;
+      const state=window.__sailPerf,advance=sailQA.advanceFrame,draw=sailQA.render;
       state.contextLosses=0;
       state.canvas=document.getElementById('c');
       state.canvas.addEventListener('webglcontextlost',()=>state.contextLosses++);
       // A query queued during warm-up is outside the measured interval.
-      seaFrameTimer.reset();
-      const ext=seaFrameTimer.ext;
-      state.profileAvailable=(gpuPasses || harbourProfile) && typeof RenderPassProfiler!=='undefined' && !!ext &&
-        gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT)>0;
-      if(state.profileAvailable)state.profiler=new RenderPassProfiler(gl,ext,harbourProfile?['homeMain','homeMirror','gameRender']:renderPasses);
-      advanceFrame=function(...args){
+      sailQA.seaFrameTimer.reset();
+      const ext=sailQA.seaFrameTimer.ext;
+      state.profileAvailable=(gpuPasses || harbourProfile) && typeof sailQA.RenderPassProfiler!=='undefined' && !!ext &&
+        sailQA.gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT)>0;
+      if(state.profileAvailable)state.profiler=new sailQA.RenderPassProfiler(sailQA.gl,ext,harbourProfile?['homeMain','homeMirror','gameRender']:renderPasses);
+      sailQA.advanceFrame=function(...args){
         if(!state.inFrame)return advance.apply(this,args);
         const start=performance.now();
         try{return advance.apply(this,args);}finally{state.steps++;state.simMs+=performance.now()-start;}
       };
-      render=function(...args){
+      sailQA.render=function(...args){
         if(!state.inFrame)return draw.apply(this,args);
         const start=performance.now();
-        const timer=state.profiler?.frame(start,!RenderResolution.automatic);
+        const timer=state.profiler?.frame(start,!sailQA.RenderResolution.automatic);
         state.harbourTimer=harbourProfile?timer:null;
         state.harbourQueryIssued=false;
         const wholeFrame=timer?.selected==='gameRender';
@@ -405,20 +407,20 @@ async function measure(browser,o,name){
           state.renderMs+=performance.now()-start;
         }
       };
-      const read=seaFrameTimer.read;
-      seaFrameTimer.read=function(...args){
+      const read=sailQA.seaFrameTimer.read;
+      sailQA.seaFrameTimer.read=function(...args){
         const value=read.apply(this,args);
         if(state.inFrame&&value!==null&&Number.isFinite(value))state.gpu.push(value*1000);
         return value;
       };
       state.harbourCounts=()=>{
-        const info=window.LonelySailRenderer?.capabilities;
+        const info=sailQA.rendererInfo?.capabilities;
         if(!info?.drawCounts || !info.passCounts)return {};
         return {drawCounts:{...info.drawCounts},passCounts:{...info.passCounts}};
       };
-      state.initial={simT:GAME.S.simT,clock:GAME.S.wt,hour:GAME.Weather.hour,weather:{...GAME.Weather.cur},
-        gameplaySeed:typeof voyageSeed==='string'?voyageSeed:null,
-        camera:Array.from(GAME.Cam.pos),ship:GAME.Boat.ship.id,profile:RenderResolution.profile(),
+      state.initial={simT:sailQA.S.simT,clock:sailQA.S.wt,hour:sailQA.Weather.hour,weather:{...sailQA.Weather.cur},
+        gameplaySeed:sailQA.QS.get('seed'),
+        camera:Array.from(sailQA.Cam.pos),ship:sailQA.Boat.ship.id,profile:sailQA.RenderResolution.profile(),
         ...state.harbourCounts()};
       state.hidden=document.hidden;
       state.start=performance.now();
@@ -429,16 +431,16 @@ async function measure(browser,o,name){
       const s=window.__sailPerf;
       s.active=false;
       const wall=performance.now()-s.start;
-      const contextLost=gl.isContextLost();
+      const contextLost=sailQA.gl.isContextLost();
       if(s.profiler){
         if(!contextLost)s.profiler.poll();
         s.profiler.discardPending();
       }
       return {frames:s.frames,gpu:s.gpu,wall,readyMs:s.readyMs,profileAvailable:s.profileAvailable,
         passSamples:s.profiler?.samples, disjointEvents:s.profiler?.disjoint, droppedQueries:s.profiler?.dropped,
-        initial:s.initial, harbour:s.harbour, contextLost, contextLosses:s.contextLosses, glError:!contextLost?gl.getError():null,
+        initial:s.initial, harbour:s.harbour, contextLost, contextLosses:s.contextLosses, glError:!contextLost?sailQA.gl.getError():null,
         errorText:document.getElementById('err').textContent, hidden:s.hidden,
-        final:{clock:GAME.S.wt,hour:GAME.Weather.hour,ship:GAME.Boat.ship.id,camera:Array.from(GAME.Cam.pos),
+        final:{clock:sailQA.S.wt,hour:sailQA.Weather.hour,ship:sailQA.Boat.ship.id,camera:Array.from(sailQA.Cam.pos),
           ...s.harbourCounts()}};
     });
     capturing=false;
@@ -506,14 +508,43 @@ async function saveReport(file,report){
     await fs.rename(temporary,target);
   }finally{await fs.rm(temporary,{force:true});}
 }
+// The last pre-module sampler measures archived standalone games through their
+// original frame hooks. Keep the shipping build and current sampler free of them.
+async function measureClassicFile(args,options) {
+  const revision='7fa9bda5f239e7a71b477a4ff2b45e5f4bb17804';
+  const root=path.resolve(__dirname,'..');
+  const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'lonelysail-classic-perf-'));
+  const output=path.join(temporary,'report.json');
+  try {
+    for(const name of ['performance-baseline.cjs','performance-scenes.cjs']) {
+      let source;
+      try { source=execFileSync('git',['show',revision+':tools/'+name],{cwd:root,stdio:['ignore','pipe','ignore']}); }
+      catch { throw Error('The archived sampler is unavailable in this checkout. Fetch commit '+revision+' or run the benchmark from the archive’s original checkout.'); }
+      await fs.writeFile(path.join(temporary,name),source);
+    }
+    const child=spawnSync(process.execPath,[path.join(temporary,'performance-baseline.cjs'),
+      ...args.filter(a=>!a.startsWith('--output=')),'--output='+output],{
+      stdio:'inherit',env:{...process.env,PLAYWRIGHT_PATH:process.env.PLAYWRIGHT_PATH || require.resolve('playwright-core')}});
+    if(child.error)throw child.error;
+    if(child.status!==0)process.exitCode=child.status || 1;
+    const report=JSON.parse(await fs.readFile(output,'utf8'));
+    report.harnessCheckout={head:revision,modified:false};
+    report.instrumentation='classic';
+    if(options.output)await saveReport(options.output,report);
+    else process.stdout.write(JSON.stringify(report,null,2)+'\n');
+  } finally { await fs.rm(temporary,{recursive:true,force:true}); }
+}
 async function main(){
   if(process.argv.includes('--self-test')){selfTest();return;}
-  const o=options(process.argv.slice(2));
-  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
+  const args=process.argv.slice(2),o=options(args);
+  const explicit=args.some(arg=>arg.startsWith('--file='));
+  if(!explicit)o.file=require('./qa-build.cjs').qaGamePath();
   const bytes=await fs.readFile(o.file);
+  if(explicit && /window\.GAME\s*=\s*\{\s*warm\b/.test(bytes.toString('utf8')))return measureClassicFile(args,o);
+  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
-  const report={schemaVersion:5,createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
+  const report={schemaVersion:5,instrumentation:'esm-qa',createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
     harnessCheckout:checkoutRevision(),gameBytes:bytes.length,
     gameSha256:createHash('sha256').update(bytes).digest('hex'),
     host:{platform:os.platform(),kernel:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,memoryBytes:os.totalmem(),browser:browser.version()},

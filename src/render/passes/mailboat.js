@@ -1,3 +1,16 @@
+import { gl } from '../context.js';
+import { Globe } from '../../world/geography.js';
+import { M4, clamp, cross3, lerp, norm3, scale3 } from '../../core/math.js';
+import { setU } from '../webgl.js';
+import { shoreCanvas } from '../../shaders/vessels.js';
+import { Waves } from '../../world/waves.js';
+import { MeshBuilder, addFleetHull, fleetDeck } from '../../vessels/geometry.js';
+import { addSeatedHelmsman } from '../../vessels/shipyard.js';
+import { Boat } from '../../vessels/sailing.js';
+import { S } from '../../voyage/simulation.js';
+import { inView } from './surface-objects.js';
+import { MailboatWater } from '../../vessels/mailboat.js';
+
 // Both postal vessels share one hull and crew. The mission selects the broken or repaired rig.
 const MailboatRenderer = (() => {
   const lamp=[.36,2.95,1.42], amber=[1,.48,.12];
@@ -165,3 +178,5 @@ const MailboatRenderer = (() => {
   }
   return {draw,drawPacket};
 })();
+
+export { MailboatRenderer };
