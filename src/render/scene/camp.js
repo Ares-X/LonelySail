@@ -3,21 +3,11 @@
 import {DirectionalLight,Group,HemisphereLight,PointLight,Vector3} from 'three';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
+import {shadeVoyageObject} from './scene-material.js';
 
 function campMaterial(material,uniforms,furniture) {
-  // The shared FBO stores scene-linear light. The voyage composite applies
-  // the display transform and exposure after the ocean and the camp meet.
   material.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,uniforms);
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>',`#include <common>
-        uniform float campStorage, campWet, campFog;
-        uniform vec3 campFogColor;`)
-      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,max(.18,roughnessFactor*.58),campWet);
-        diffuseColor.rgb*=1.-.25*campWet;`)
-      .replace('#include <colorspace_fragment>',`
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,campFogColor,1.-exp(-campFog*length(vViewPosition)))*campStorage;`);
+    shadeVoyageObject(shader,uniforms);
     if(furniture) {
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 campMetres;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\ncampMetres=uv;');
@@ -57,7 +47,7 @@ function buildCamp(frame,countDraw) {
   const skyFill=new HemisphereLight(0,0,Math.PI), sun=new DirectionalLight(0,Math.PI), moon=new DirectionalLight(0,Math.PI);
   const fire=new PointLight(0,0,9,2);
   group.add(skyFill,sun,moon,fire);sun.target=moon.target=group;
-  const uniforms={campStorage:{value:1},campWet:{value:0},campFog:{value:0},campFogColor:{value:new Vector3()}};
+  const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
   const controller=new AbortController(), camp=makeCampFurniture(ground,roof), fallback=makeHearthFallback(ground);
   let pit=fallback,assetState='loading';
   function prepare(object,isFurniture=false) {
@@ -97,9 +87,9 @@ function buildCamp(frame,countDraw) {
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
       fire.intensity=(light.intensity+.14*light.coalHeat)*.8;
-      uniforms.campStorage.value=storageScale;
-      uniforms.campWet.value=weather.wetOpen;
-      uniforms.campFog.value=weather.fog;uniforms.campFogColor.value.fromArray(sky.fogCol);
+      uniforms.sceneStorage.value=storageScale;
+      uniforms.sceneWet.value=weather.wetOpen;
+      uniforms.sceneFog.value=weather.fog;uniforms.sceneFogColor.value.fromArray(sky.fogCol);
       camp.setLogCount(sample.fire.addedLogs);
     },
     dispose() {
