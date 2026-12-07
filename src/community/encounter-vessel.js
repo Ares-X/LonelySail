@@ -99,6 +99,16 @@ const EncounterVessel = {
     this.samples.length=0;
     this.visible=false; this.framePose=null; this.frameTime=-Infinity; this.model=null;
   },
+  wake(now) {
+    const newest=this.samples.at(-1), previous=this.samples.at(-2);
+    if (!previous || now-newest.now>1450) return null;
+    const dt=(newest.now-previous.now)*.001;
+    if (dt<.15 || dt>1.45) return null;
+    const speed=Math.min(7.5,Math.hypot(Globe.dx(newest.x-previous.x),newest.z-previous.z)/dt);
+    if (speed<.65) return null;
+    const pose=this.sample(now);
+    return {...pose,speed};
+  },
   sample(now=performance.now()) {
     const rows=this.samples, newest=rows.at(-1);
     if (!newest || now-newest.now>3500) return null;

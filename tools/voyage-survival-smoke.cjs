@@ -12,6 +12,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
 async function boot(page,query='?test') {
   await page.goto(url+query);
   await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await page.evaluate(()=>GAME.render());
 }
 
 async function capture(page,name) {

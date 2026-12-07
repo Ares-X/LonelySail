@@ -185,6 +185,8 @@ const Snd = {
     this.ocean = bed(this.brown, 'bandpass', 140, .60, this.amb, .81);
     this.wash = bed(this.pink, 'bandpass', 620, .55);
     this.wake = bed(this.white, 'bandpass', 1600, .52, this.weatherBed, .91);
+    this.peerWakePan = this.fxPan(0, 0, this.weatherBed);
+    this.peerWake = bed(this.pink, 'bandpass', 820, .65, this.peerWakePan, .90, .16);
     this.wind = bed(this.pink, 'bandpass', 660, .85, this.windPan, 1.13);
     this.windBuffet = bed(this.brown, 'bandpass', 140, .80, this.windPan, .69);
     this.rigWind = bed(this.white, 'bandpass', 1150, 9, this.windPan);
@@ -214,12 +216,19 @@ const Snd = {
     this.motif = null; this.mood = 'sunset'; this.lastDeg = 7;
     this.foley = {};
     this.windFoley = null;
+    this.deckWater = null;
     // Sound unlock and procedural fallback are immediate. The assets can
     // decode in the background even if the first gesture coincides with rain.
-    this.foleyReady = this.loadFoley().then(foley => {
+    this.foleyReady = this.loadFoley(VOYAGE_FOLEY_MP3, VOYAGE_FOLEY_CUES).then(foley => {
       this.windFoley = bed(foley.wind, 'lowpass', 950, .70, this.windPan, 1, 0);
       this.deckPatter.buffer = foley.deckRain;
-      this.foley = foley;
+      Object.assign(this.foley, foley);
+      return true;
+    }).catch(() => false);
+    this.actionFoleyReady = this.loadFoley(CAMP_AND_DECK_FOLEY_MP3, CAMP_AND_DECK_FOLEY_CUES).then(foley => {
+      this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
+      this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
+      Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
     C.addEventListener('statechange',()=>{
@@ -231,13 +240,13 @@ const Snd = {
     window.addEventListener('pagehide',()=>CampAudio.leave(true));
     this.ready = true;
   },
-  async loadFoley() {
-    const ctx = this.ctx, binary = atob(VOYAGE_FOLEY_MP3);
+  async loadFoley(encoded, cues) {
+    const ctx = this.ctx, binary = atob(encoded);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
     const bank = await ctx.decodeAudioData(bytes.buffer);
     const clips = {};
-    for (const [name, [offset, duration, channels]] of Object.entries(VOYAGE_FOLEY_CUES)) {
+    for (const [name, [offset, duration, channels]] of Object.entries(cues)) {
       const start = Math.round(offset * bank.sampleRate), length = Math.round(duration * bank.sampleRate);
       if (start + length > bank.length || channels > bank.numberOfChannels) throw Error('Incomplete voyage audio');
       const clip = ctx.createBuffer(channels, length, bank.sampleRate);
@@ -360,6 +369,57 @@ const Snd = {
     this.P(this.rain.gain, (.12*rain**1.55 + .17*film + .09*rain*gale*gust) * sheet * sea);
     this.P(this.rain.filter.frequency, 1900 + 1400*rain + 2200*film + 510*gale);
   },
+  mixDeckWater(ashore) {
+    const bed = this.deckWater;
+    if (!bed) return;
+    if (ashore || TempleView.active || Boat.ship.id !== 'junk' || !DeckWash.rails) {
+      this.P(bed.gain, 0, .16);
+      return;
+    }
+    let water = 0, inflow = 0, weighted = 0, x = 0, y = 0, z = 0;
+    for (let i = 0; i < DeckWash.water.length; i++) {
+      const weight = DeckWash.water[i] + 6*DeckWash.influx[i];
+      const [railX, railY, railZ] = DeckWash.rails[i];
+      water += DeckWash.water[i];
+      inflow += DeckWash.influx[i];
+      weighted += weight;
+      x += weight*railX; y += weight*railY; z += weight*railZ;
+    }
+    if (weighted < .004) {
+      this.P(bed.gain, 0, .16);
+      return;
+    }
+    // Use the water that is actually moving over the deck. The wood can
+    // stay visibly wet long after the free water has drained.
+    const point = M4.xform(Boat.model, [.80*x/weighted, y/weighted, z/weighted]);
+    const [distance, pan] = this.location(...point);
+    const flow = smooth(.018, 1.30, water);
+    const entry = smooth(.001, .050, inflow);
+    const tilt = clamp(3*Math.abs(Boat.roll) + 2*Math.abs(Boat.pitch), 0, 1);
+    const reach = 1 / (1 + (distance/8)**2);
+    this.P(bed.gain, reach*(.55*flow*(.51+.49*tilt) + .32*entry), entry > .1 ? .06 : .18);
+    this.P(bed.filter.frequency, 1300 + 1900*reach + 550*entry, .20);
+    this.P(bed.rate, .80 + .17*tilt + .19*entry, .23);
+    this.P(this.deckWaterPan.pan, pan, .10);
+  },
+  mixPeerWake(ashore) {
+    const wake = underway && !ashore && !TempleView.active && EncounterVessel.wake(performance.now());
+    const bed = this.peerWake;
+    if (!wake) {
+      this.P(bed.gain, 0, .14);
+      return;
+    }
+    const ship = FLEET.find(ship => ship.id === wake.ship);
+    const stern = .44*ship.length;
+    const x = Boat.x + Globe.dx(wake.x-Weather.absX()) - stern*Math.sin(wake.heading);
+    const z = wake.z-Waves.originZ - stern*Math.cos(wake.heading);
+    const [distance, pan] = this.location(x, Waves.height(x,z), z);
+    const reach = 1-smooth(4, 68, distance);
+    this.P(bed.gain, .40 * reach**2 * smooth(.65, 5, wake.speed), .14);
+    this.P(bed.filter.frequency, 510 + 870*reach, .20);
+    this.P(bed.rate, .82 + .041*wake.speed, .26);
+    this.P(this.peerWakePan.pan, pan, .15);
+  },
   update(dt, s) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const H = s.waveH, relativeWind = Boat.aws, near = this.deckLevel();
@@ -369,6 +429,8 @@ const Snd = {
     if (this.mixClock >= .040) {
       const camp=CampLife.sample();
       CampAudio.update(camp);
+      this.mixDeckWater(Boolean(camp));
+      this.mixPeerWake(Boolean(camp));
       const shelter=camp?.listener.roof || 0;
       const elapsed = this.mixClock;
       this.mixClock = 0;

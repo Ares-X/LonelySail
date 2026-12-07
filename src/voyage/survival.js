@@ -253,6 +253,7 @@ const VoyageSurvival = {
     this.rescueId=crypto.randomUUID();
     this.swimmer={id:this.rescueId,x:Boat.x+side*Math.cos(Boat.heading)*offset,z:Boat.z-side*Math.sin(Boat.heading)*offset,
       seconds:15,heading:Boat.heading-side*Math.PI/2};
+    this.playWaterTransition(this.swimmer,false);
     this.checkpoint(true);
     this.refresh();
   },
@@ -283,9 +284,26 @@ const VoyageSurvival = {
   },
   climb() {
     if (!this.canClimb()) return;
+    const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
+    this.playWaterTransition(swimmer,true);
     Cam.first=true; UI.toast('已攀回船 · 先稳住船身');
     this.checkpoint(true,true); this.refresh();
+  },
+  playWaterTransition({x,z},climbing) {
+    if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden) return;
+    const [distance,pan]=Snd.location(x,Waves.height(x,z),z);
+    const reach=1/(1+(distance/30)**1.35);
+    const t=Snd.ctx.currentTime, out=Snd.fxPan(pan,.06);
+    const recording=Snd.playFoley(climbing?'reboard':'overboard',t,1,(climbing?.49:.79)*reach,out);
+    if (recording) {
+      recording.onended=()=>out.disconnect();
+      return;
+    }
+    if (climbing) Snd.tone(t+.06,.16,172,98,.11*reach,out,'triangle',.01);
+    const water=Snd.burst(Snd.white,t,climbing?.33:.66,climbing?1450:2450,.76,
+      (climbing?.29:.68)*reach,'bandpass',out,.017,490);
+    water.s.addEventListener('ended',()=>out.disconnect(),{once:true});
   },
   keyboard(event,pressed) {
     if (this.phase==='aboard') return false;

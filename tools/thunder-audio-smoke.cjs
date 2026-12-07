@@ -26,6 +26,8 @@ async function main() {
 
     for (const unlockInTime of [true, false]) {
       await page.goto(url + '?scene=03&test');
+      await page.waitForFunction(() => window.GAME);
+      await page.evaluate(() => GAME.render());
       assert.equal(await page.locator('#launch').innerText(), '开启声音');
       assert.ok(await page.locator('#departure').isHidden());
       assert.ok(await page.locator('#instruments').isVisible());
