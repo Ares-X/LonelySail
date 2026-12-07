@@ -810,7 +810,7 @@ void offshoreView(vec3 d,float range,float fairCover,inout vec3 col,inout float 
   float fraction=range<centre?.5*smoothstep(first,centre,range):.5+.5*smoothstep(centre,last,range);
   float fairRange=uCloudBase/max(.015,d.y);
   visible*=fraction*(1.-fairCover*smoothstep(.84*fairRange,1.24*fairRange,centre));
-  ${HAS_FLOAT?'':'cloud.rgb=cloud.rgb*cloud.rgb*4.;'}
+  ${HAS_FLOAT?'':'cloud.rgb*=4.;'}
   if(uStrike.w>.001)cloud.rgb+=cloud.a*lightningSource(uSkyEye+d*min(centre,range),.32*cloud.a);
   col+=visible*(cloud.rgb-col*cloud.a);
   clearSun*=1.-visible*cloud.a;
@@ -1505,7 +1505,9 @@ void main(){
   vec3 col=vec3(0.); float wet=0.;
   for(int i=0;i<6;i++) if(uShower[i].w>.01) offshoreShower(ray,uShower[i],col,wet);
   float cover=1.-clearSun;
-  light=vec4(${HAS_FLOAT?'col':'sqrt(max(vec3(0.),col*.25))'},cover);
+  // sRGB storage handles encoding and decoding. A fixed linear scale preserves
+  // radiance through the same texture filtering and strip fade as coverage.
+  light=vec4(${HAS_FLOAT?'col':'col*.25'},cover);
   depths=vec4(wet,cover*rainBounds.x/16000.,rainMoment/16000.,cover*rainBounds.y/16000.);
 }`;
 

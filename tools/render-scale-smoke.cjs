@@ -13,6 +13,7 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
     const page = await browser.newPage({viewport: {width: 3840, height: 2160}});
+    await page.context().setOffline(true);
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
     await page.addInitScript(() => {
@@ -94,6 +95,27 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
     assert.equal(await page.locator('#qual').isDisabled(), true);
     assert.equal(await page.locator('#eco-quality').isChecked(), true);
     await page.waitForFunction(()=>window.GAME && !startupPrograms);
+    const ecoBudgets=await page.evaluate(()=>{
+      function sample(initial,interval,gpu){
+        RenderResolution.observe(0);
+        RenderResolution.level=initial;
+        const levels=[initial];
+        for(let i=0;i<900;i++){
+          const level=RenderResolution.level;
+          RenderResolution.observe(interval(level),.001,typeof gpu==='function' ? gpu(level) : gpu);
+          if(levels.at(-1)!==RenderResolution.level) levels.push(RenderResolution.level);
+        }
+        return levels;
+      }
+      return {
+        onBudget:sample(6,()=>1/30,.020),
+        withoutTimer:sample(6,()=>1/30,null),
+        recovered:sample(4,()=>1/30,.020),
+        overloaded:sample(6,level=>level===6?.050:1/30,level=>level===6?.042:.029)
+      };
+    });
+    assert.deepEqual(ecoBudgets,{onBudget:[6],withoutTimer:[6],recovered:[4,5,6],overloaded:[6,5]});
+
     const capped=await page.evaluate(()=>{
       RenderResolution.automatic=false;
       GAME.render();
@@ -101,13 +123,19 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
       try{
         let presented=0;
         render=()=>presented++;
-        const before=S.simT, now=performance.now();
-        for(let i=0;i<=120;i++)window.drawSailingFrame(now+i*1000/60);
-        return {presented,simulated:S.simT-before};
+        return [30,60,72,90,120].map(hz=>{
+          resetVoyageClock();
+          const before=S.simT, now=performance.now();
+          presented=0;
+          for(let i=0;i<=2*hz;i++)window.drawSailingFrame(now+i*1000/hz);
+          return {hz,presented,simulated:S.simT-before};
+        });
       }finally{render=draw;}
     });
-    assert.ok(capped.presented>=59 && capped.presented<=61,JSON.stringify(capped));
-    assert.ok(capped.simulated>=1.96 && capped.simulated<=2.04,JSON.stringify(capped));
+    for(const result of capped){
+      assert.ok(result.presented>=59 && result.presented<=61,JSON.stringify(result));
+      assert.ok(result.simulated>=1.96 && result.simulated<=2.04,JSON.stringify(result));
+    }
     await page.close();
 
     const phone = await browser.newPage({viewport:{width:390,height:844}, deviceScaleFactor:3, isMobile:true, hasTouch:true});

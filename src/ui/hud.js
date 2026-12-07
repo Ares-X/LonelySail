@@ -157,6 +157,7 @@ const UI = {
     try { RenderResolution.eco=localStorage.getItem('lone-sail.eco-quality')==='1'; } catch {}
     eco.checked=RenderResolution.eco;
     eco.addEventListener('change', () => {
+      RenderResolution.observe(0);
       RenderResolution.eco=eco.checked;
       try { localStorage.setItem('lone-sail.eco-quality',String(+eco.checked)); } catch {}
     });
