@@ -53,7 +53,7 @@ const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
 const recoveredVoyage=(graphicsRecoveryMode || rendererResume) ? readGraphicsVoyage() : null;
 let underway = !!voyage || !!recoveredVoyage || QS.has('nostart');
-bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
+bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh || !!rendererResume?.departing);
 // Scripted scenes open at their authored pace. The helm can switch pace once aboard.
 const manualPace = {
   fast: false,

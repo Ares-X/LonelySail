@@ -15,19 +15,8 @@ const os = require('node:os');
 const vm = require('node:vm');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
-const {pathToFileURL} = require('node:url');
-const captureSeed = 9848;
-const backendForRequest = {legacy:'legacy',webgpu:'webgpu',forceWebGL:'three-webgl2'};
+const {captureSeed,backendForRequest,scenarios,seedGame,readBackend,gameURL,configureScene,captureVisuals,positionBenchmarkWindow} = require('./performance-scenes.cjs');
 const renderPasses = ['ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
-const scenarios = {
-  harbour: {query:'nostart'},
-  calm: {query:'scene=02'},
-  storm: {query:'scene=04'},
-  glacier: {query:'scene=glacier-approach'},
-  fishing: {query:'scene=fishing-ledge', action:'fishing'},
-  myth: {query:'scene=17'},
-  'black-pearl': {query:'nostart',action:'black-pearl'}
-};
 
 function distribution(values) {
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -89,6 +78,7 @@ function selfTest(){
   assert.throws(()=>options(['--quality=.1']),/Invalid quality/);
   assert.throws(()=>options(['--renderer=auto']),/Unknown renderer/);
   assert.throws(()=>options(['--rounds=1.5']),/Invalid rounds/);
+  assert.throws(()=>options(['--cloud-compute']),/requires --renderer=webgpu/);
   assert.deepEqual(measurements(options(['--scenario=storm','--renderer=legacy,webgpu,forceWebGL','--rounds=3'])).map(m=>m.renderer),
     ['legacy','webgpu','forceWebGL','webgpu','forceWebGL','legacy','forceWebGL','legacy','webgpu']);
   const route={scenario:'storm',requestedRenderer:'webgpu',matched:true};
@@ -96,8 +86,21 @@ function selfTest(){
   assert.deepEqual(rounds.rafP95Ms,{min:1,median:1.5,max:2});
   assert.equal(rounds.excludedRounds,1);
   assert.equal(rounds.gpuP95Ms,null);
+  const seededURL=gameURL(options([]),'harbour','webgpu',true);
+  assert.equal(new URL(seededURL).searchParams.get('seed'),String(captureSeed));
+  testGameRandomness();
   testPassProfiler();
   console.log('Performance baseline aggregation and asynchronous GPU timing self-tests passed');
+}
+function testGameRandomness(){
+  const source=readFileSync(path.join(__dirname,'..','src','core','math.js'),'utf8');
+  const draw=(query,code)=>vm.runInNewContext(source+'\n'+code,{bootQuery:new URLSearchParams(query)});
+  const query='seed='+captureSeed;
+  const baseline=draw(query,'[voyageRandom(),voyageRandom(),voyageRandom()]');
+  const withEngine=draw(query,'[voyageRandom(),(Math.random(),voyageRandom()),(Math.random(),voyageRandom())]');
+  assert.deepEqual(Array.from(withEngine),Array.from(baseline));
+  assert.notDeepEqual(Array.from(draw('seed=23','[voyageRandom(),voyageRandom(),voyageRandom()]')),Array.from(baseline));
+  assert.equal(draw('','Math.random=()=>.625; voyageRandom()'),.625);
 }
 function testPassProfiler() {
   const source=readFileSync(path.join(__dirname,'..','src','render','performance.js'),'utf8');
@@ -155,11 +158,12 @@ function testPassProfiler() {
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
     file:path.resolve(__dirname,'..','lone_sail_v2.html'),output:null,headless:false,
-    quality:0,gpuPasses:false,renderer:'legacy',rounds:1,raw:false,visuals:null};
+    quality:0,gpuPasses:false,renderer:'legacy',rounds:1,raw:false,visuals:null,cloudCompute:false};
   for(const a of args){
     if(a==='--headless'){o.headless=true;continue;}
     if(a==='--gpu-passes'){o.gpuPasses=true;continue;}
     if(a==='--raw'){o.raw=true;continue;}
+    if(a==='--cloud-compute'){o.cloudCompute=true;continue;}
     const m=/^--([^=]+)=(.+)$/.exec(a);
     if(!m||!Object.hasOwn(o,m[1])||typeof o[m[1]]==='boolean')throw Error('Unknown option: '+a);
     o[m[1]]=typeof o[m[1]]==='number'?Number(m[2]):m[2];
@@ -175,6 +179,7 @@ function options(args){
   const renderers=o.renderer.split(',');
   for(const renderer of renderers)if(!Object.hasOwn(backendForRequest,renderer))throw Error('Unknown renderer '+renderer);
   if(new Set(renderers).size!==renderers.length)throw Error('Duplicate renderer');
+  if(o.cloudCompute && o.renderer!=='webgpu')throw Error('--cloud-compute requires --renderer=webgpu');
   return o;
 }
 function measurements(o) {
@@ -208,48 +213,11 @@ function summarizeRounds(runs){
       gpuP95Ms:spread(valid.map(r=>r.summary.gpuSampleMs?.p95))};
   });
 }
-function seedGame(seed){
-  Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-}
-function readBackend(){
-  const info=window.LoneSailRenderer;
-  // Historical baseline builds predate the selector. Only the already-running
-  // native context can identify those builds, never the URL or navigator.gpu.
-  if(!info)return {requested:null,actual:typeof gl!=='undefined' && gl instanceof WebGL2RenderingContext?'legacy':null,
-    fallbackReason:null,capabilities:null,revision:null};
-  const {requested,actual,fallbackReason,capabilities,revision}=info;
-  return {requested,actual,fallbackReason,capabilities,revision};
-}
-function gameURL(o,name,renderer,testing=false) {
-  const url=pathToFileURL(path.resolve(o.file));
-  url.search=scenarios[name].query;
-  url.searchParams.set('renderer',renderer);
-  if(o.gpuPasses && renderer==='webgpu' && !testing)url.searchParams.set('gpuProfile','1');
-  if(testing)url.searchParams.set('test','');
-  return url.href;
-}
-async function configureScene(page,o,name){
-  const config=scenarios[name];
-  if(config.action==='black-pearl'){
-    await page.keyboard.press('b');
-    await page.locator('#fleet-list button[data-ship="black-pearl"]').click();
-    if(await page.locator('#fleet').evaluate(el=>el.open))await page.locator('#fleet .panel-close').click();
-    assert.equal(await page.evaluate(()=>GAME.Boat.ship.id),'black-pearl');
-  }
-  if(config.action==='fishing'){
-    await page.keyboard.press('f');
-    await page.waitForFunction(()=>GAME.Fishing.phase!=='off');
-  }
-  if(o.quality)await page.evaluate(quality=>{
-    RenderResolution.automatic=false;
-    RT.quality=quality;
-    RenderResolution.observe(0);
-  },o.quality);
-}
 async function measure(browser,o,name,renderer){
   const context=await browser.newContext({viewport:{width:o.width,height:o.height},deviceScaleFactor:o.dpr});
   try{
     const page=await context.newPage(), errors=[];
+    const windowBounds=await positionBenchmarkWindow(page,o.headless);
     page.on('pageerror',error=>errors.push(error.message));
     page.on('crash',()=>errors.push('page crashed'));
     let capturing=false;
@@ -297,7 +265,7 @@ async function measure(browser,o,name,renderer){
       return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
         vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
         timerQuery:legacy?!!seaFrameTimer.ext:null,devicePixelRatio:window.devicePixelRatio,
-        secureContext:isSecureContext,userAgent:navigator.userAgent};
+        secureContext:isSecureContext,userAgent:navigator.userAgent,screenX:window.screenX,screenY:window.screenY};
     },legacy);
     // Only reuse hardware information if supplied by the renderer that owns the active device.
     if(!legacy){
@@ -347,6 +315,7 @@ async function measure(browser,o,name,renderer){
         };
       }
       state.initial={simT:GAME.S.simT,clock:GAME.S.wt,hour:GAME.Weather.hour,weather:{...GAME.Weather.cur},
+        gameplaySeed:typeof voyageSeed==='string'?voyageSeed:null,
         camera:Array.from(GAME.Cam.pos),ship:GAME.Boat.ship.id,profile:RenderResolution.profile()};
       state.hidden=document.hidden;
       state.start=performance.now();
@@ -372,9 +341,11 @@ async function measure(browser,o,name,renderer){
     },legacy);
     const finalBackend=await page.evaluate(readBackend);
     const matched=backend.actual===backendForRequest[renderer] && backend.actual===finalBackend.actual;
+    const computeMatched=!o.cloudCompute || backend.capabilities?.cloudHistory?.actual==='compute';
     const summary=summarize(capture.frames,capture.gpu,capture.wall);
     const warnings=[];
     if(!matched)warnings.push('Requested '+renderer+', observed '+backend.actual+' → '+finalBackend.actual+'; exclude from requested-backend comparisons');
+    if(!computeMatched)warnings.push('Requested compute cloud history but the active renderer did not select it');
     if(!legacy)warnings.push('Experimental scene subset. Asset and pass parity are pending.');
     if(!device.renderer)warnings.push('GPU renderer unavailable; cannot confirm hardware acceleration');
     if(/swiftshader|llvmpipe|software|softpipe/i.test(device.renderer||''))warnings.push('Software renderer: not representative of hardware performance');
@@ -408,74 +379,13 @@ async function measure(browser,o,name,renderer){
       warnings.push('No adaptive whole-frame GPU samples in this capture');
     const runtimeError=!!(capture.contextLost||capture.contextLosses||capture.errorText||capture.glError||errors.length);
     if(runtimeError)warnings.push('Runtime error/context loss during run');
-    return {scenario:name,query:new URL(url).search.slice(1),requestedRenderer:renderer,backend,finalBackend,matched,device,summary,gpuPasses,
+    return {scenario:name,query:new URL(url).search.slice(1),requestedRenderer:renderer,backend,finalBackend,matched,device,windowBounds,summary,gpuPasses,
       gpuTiming:{source:legacy && device.timerQuery?'EXT_disjoint_timer_query_webgl2':capture.webgpuProfile?.method??null,wholeFrameAvailable:summary.gpuSampleMs!==null,
         passStatus:!o.gpuPasses?'not-requested':Object.keys(gpuPasses.elapsedMs).length?'sampled':'unavailable'},
-      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||capture.hidden||!matched,
+      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||capture.hidden||!matched||!computeMatched,
       raw:o.raw?{frames:capture.frames,wholeFrameGpuMs:capture.gpu,passGpuMs:capture.passSamples??{},webgpuPassFrames:capture.webgpuProfile?.samples}:undefined,
       contextLost:capture.contextLost,contextLosses:capture.contextLosses,glError:capture.glError,errorText:capture.errorText,errors,
       initial:capture.initial,final:capture.final};
-  }finally{await context.close();}
-}
-// Render the still at the same simulation tick in a fresh session, then run the
-// ordinary frame callback for the video. Recording never shares a timed run.
-async function captureVisuals(browser,o,scenario,renderer){
-  const viewport={width:o.width,height:o.height};
-  const context=await browser.newContext({viewport,deviceScaleFactor:o.dpr});
-  try{
-    const page=await context.newPage(),errors=[];
-    page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(seedGame,captureSeed);
-    await page.goto(gameURL(o,scenario,renderer,true),{timeout:120000});
-    await page.waitForFunction(()=>window.GAME,null,{timeout:120000});
-    await configureScene(page,o,scenario);
-    const pose=await page.evaluate(async()=>{
-      GAME.warm(1);
-      // Give terrain tiles and material uploads time to settle without advancing
-      // either the simulation or the camera.
-      const deadline=performance.now()+40000;
-      for(;;){
-        GAME.render();
-        if((typeof coastMaterials==='undefined'||!coastMaterials||coastMaterials.ready) &&
-           (typeof pendingCoastalTiles==='undefined'||!pendingCoastalTiles.size) &&
-           (typeof pendingScenery==='undefined'||!pendingScenery.size) &&
-           (typeof pendingGroves==='undefined'||!pendingGroves.size))break;
-        if(performance.now()>deadline)throw Error('Scene streaming did not settle');
-        await new Promise(resolve=>setTimeout(resolve,30));
-      }
-      const surface=document.getElementById('c');
-      return {simT:GAME.S.simT,camera:Array.from(GAME.Cam.pos),width:surface.width,height:surface.height,
-        ship:GAME.Boat.ship.id,hour:GAME.Weather.hour,origin:[GAME.Waves.originX,GAME.Waves.originZ]};
-    });
-    const backend=await page.evaluate(readBackend);
-    assert.equal(backend.actual,backendForRequest[renderer],'Visual capture selected a different backend');
-    await page.waitForFunction(()=>{
-      const cover=document.getElementById('cover-art');
-      return !cover || (getComputedStyle(cover).visibility==='hidden' && Number(getComputedStyle(cover).opacity)===0);
-    });
-    // Keep the same lens and gameplay state, and isolate the rendered world
-    // from the instruments, cover art, and browser overlays in both captures.
-    await page.addStyleTag({content:'body > :not(#c) { opacity: 0 !important; pointer-events: none !important; }'});
-    const prefix=path.resolve(o.visuals,scenario+'-'+renderer);
-    await fs.mkdir(path.dirname(prefix),{recursive:true});
-    const still=prefix+'.png',video=prefix+'.webm';
-    await page.screenshot({path:still});
-    await page.screencast.start({path:video,size:viewport});
-    try{
-      await page.evaluate(()=>{
-        if(running)throw Error('Test entry unexpectedly scheduled the game loop');
-        running=true;
-        resetVoyageClock();
-        if(typeof startVoyageLoop==='function')startVoyageLoop();
-        else requestAnimationFrame(frame); // historical native baseline
-      });
-      await page.waitForTimeout(10000);
-    }finally{await page.screencast.stop();}
-    const end=await page.evaluate(()=>({simT:GAME.S.simT,error:document.getElementById('err').textContent}));
-    assert.ok(end.simT>pose.simT && !end.error, 'Visual capture did not sustain an active voyage: '+end.error);
-    assert.deepEqual(errors,[]);
-    assert.equal((await page.evaluate(readBackend)).actual,backend.actual,'Backend changed while recording');
-    return {scenario,renderer,backend:backend.actual,pose,finalSimT:end.simT,still,video};
   }finally{await context.close();}
 }
 function checkoutRevision() {

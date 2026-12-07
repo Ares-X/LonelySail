@@ -156,7 +156,7 @@ if (!savedAnchorage) {
   if (voyage?.id === '16') Birds.morningPass();
   if (fromRlyeh) { underway = true; Boat.u = 2; }
 }
-if(queuedDeparture) setSail(true);
+if (queuedDeparture || rendererResume?.departing) setSail(true);
 syncVoyageAudio();
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();

@@ -10,11 +10,11 @@ function markScenePresented() {
   if (scenePresented || runtimeHalted) return;
   scenePresented = true;
   bootRoot.dataset.boot = 'ready';
-  if (recoveredVoyage || rendererResume?.action) {
+  if (recoveredVoyage || rendererResume?.action || rendererResume?.departing) {
     try {
       const state = {...history.state};
       delete state.loneSailPosition;
-      if (rendererResume?.action) state.loneSailRenderer = {...rendererResume, action:null};
+      if (rendererResume) state.loneSailRenderer = {...rendererResume, action:null, departing:false};
       history.replaceState(state, '');
     } catch {}
     if (recoveredVoyage) UI.toast('已接回中断时的船位');

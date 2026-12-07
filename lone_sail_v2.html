@@ -12,10 +12,14 @@
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
+const requestedRenderer = ['webgpu', 'forceWebGL'].includes(bootQuery.get('renderer'))
+  ? bootQuery.get('renderer') : 'legacy';
+const previousRenderer = history.state?.loneSailRenderer;
+const rendererResume = previousRenderer?.requested === requestedRenderer ? previousRenderer : null;
 const graphicsRecoveryKey='lone-sail.graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
-bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart'));
+bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart') || !!rendererResume?.departing || !!(rendererResume && history.state?.loneSailPosition));
 let queuedDeparture=false, earlyVoyageAudio=null;
 function bootStatus(text,completed,total) {
   const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');
@@ -1558,13 +1562,13 @@ function startVoyageRuntime(run) {
 }
 
 // Runs before the classic game: a canvas can only ever belong to one graphics API.
-const requestedRenderer = ['webgpu', 'forceWebGL'].includes(bootQuery.get('renderer'))
-  ? bootQuery.get('renderer') : 'legacy';
-const previousRenderer = history.state?.loneSailRenderer;
-const rendererResume = previousRenderer?.requested === requestedRenderer ? previousRenderer : null;
-// The two authored underwater starts require native water-column rendering.
-const nativeStart = ['19', '20'].includes(bootQuery.get('scene'));
-const initialRenderer = graphicsRecoveryMode || nativeStart ? 'legacy' : (rendererResume?.next || requestedRenderer);
+// Only these authored routes have their defining scenery in the prototype.
+// Plain harbour departures and open-water voyages can use either backend.
+const experimentRoutes = ['01','02','03','04','05','07','09','11','12','13'];
+const sceneId = bootQuery.get('scene');
+const nativeSceneReason = sceneId && !experimentRoutes.includes(sceneId) ? 'native route: ' + sceneId :
+  !sceneId && bootQuery.get('encounter') === 'rlyeh' ? 'native encounter: rlyeh' : null;
+const initialRenderer = graphicsRecoveryMode || nativeSceneReason ? 'legacy' : (rendererResume?.next || requestedRenderer);
 const needsRendererPreparation = initialRenderer === 'webgpu' || initialRenderer === 'forceWebGL';
 let voyageRenderer = null;
 let pendingRendererLoss;
@@ -1572,7 +1576,7 @@ let useLegacyGraphics = true;
 const rendererInfo = window.LoneSailRenderer = {
   requested: requestedRenderer, actual: null,
   fallbackReason: rendererResume?.reason || (requestedRenderer === 'legacy' ? null :
-    graphicsRecoveryMode ? 'graphics-safe' : nativeStart ? 'underwater scene' : null),
+    graphicsRecoveryMode ? 'graphics-safe' : nativeSceneReason),
   capabilities: {}, revision: null
 };
 
@@ -1605,7 +1609,8 @@ async function prepareVoyageRenderer() {
         rendererInfo.fallbackReason = 'Three.js selected WebGL2';
       return;
     } catch (error) {
-      adapter?.dispose();
+      try { await adapter?.dispose(); }
+      catch (disposeError) { console.warn('renderer disposal', disposeError); }
       rendererInfo.fallbackReason = [rendererInfo.fallbackReason, requested + ': ' + error.message].filter(Boolean).join(' / ');
       // A failed init may already have acquired a context on this element.
       target.replaceWith(target.cloneNode(false));
@@ -1632,6 +1637,12 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const angWrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// Fixed-seed comparisons keep gameplay independent of incidental engine draws
+// (for example Three.js UUIDs). Ordinary voyages retain the browser RNG.
+const voyageSeed = bootQuery.get('seed');
+const voyageRandom = voyageSeed !== null && /^\d{1,10}$/.test(voyageSeed) && Number(voyageSeed) <= 0xffffffff
+  ? mulberry32(Number(voyageSeed)) : () => Math.random();
 
 const M4 = {
   ident() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
@@ -18855,7 +18866,7 @@ const Spray = {
       if (!strike && this.bowClock[lane] < 1) continue;
       this.bowClock[lane] = strike ? 0 : this.bowClock[lane] % 1;
 
-      const z = fore - ship.length * (.017 + Math.random() * .051), center = half * ship.hullOffset;
+      const z = fore - ship.length * (.017 + voyageRandom() * .051), center = half * ship.hullOffset;
       const station = z * 7 / ship.length, keel = HULL.keel(station) * ship.depth;
       const deck = fleetDeck(ship, z), beam = fleetHalfBeam(ship, z);
       // Intersect the heeled hull section with the sampled fore waterplane.
@@ -18879,19 +18890,19 @@ const Spray = {
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
           outward,upward,span,widening,
-          0,clamp(.21*upward+.10,.32,1.16),Math.random()*TAU,strength], this.sheetCount++ * 16);
+          0,clamp(.21*upward+.10,.32,1.16),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
       }
       // Each peeled ligament produces a small family of drops sharing a departure point and momentum.
       const bundles=Math.round(1+2*run+3*impact+(strike?2:0));
       for (let j=0;j<bundles;j++) {
-        const start=Math.random(), lift=.61+.55*Math.random(), fan=outward*(.68+.73*Math.random());
-        const count=3+Math.floor(3*Math.random());
+        const start=voyageRandom(), lift=.61+.55*voyageRandom(), fan=outward*(.68+.73*voyageRandom());
+        const count=3+Math.floor(3*voyageRandom());
         for (let i=0;i<count;i++) {
-          const mist=i===0 && (impact>.12 || j===0), along=clamp(start+(Math.random()-.5)*.15,0,1);
-          const h=side*(along*widening+.018+.065*Math.random()), runout=along*span;
+          const mist=i===0 && (impact>.12 || j===0), along=clamp(start+(voyageRandom()-.5)*.15,0,1);
+          const h=side*(along*widening+.018+.065*voyageRandom()), runout=along*span;
           const pos=[root[0]-f[0]*runout+f[1]*h,root[1]+.02,root[2]-f[1]*runout-f[0]*h];
-          const drift=lateral+side*fan*(.87+.26*Math.random()), vy=upward*lift*(.77+.42*Math.random());
-          const size=mist ? .18+.11*Math.random() : (.014+.039*Math.random()**2)*(1+.38*impact);
+          const drift=lateral+side*fan*(.87+.26*voyageRandom()), vy=upward*lift*(.77+.42*voyageRandom());
+          const size=mist ? .18+.11*voyageRandom() : (.014+.039*voyageRandom()**2)*(1+.38*impact);
           this.emit(pos,[f[0]*retained+f[1]*drift,vy,f[1]*retained-f[0]*drift],
             .22,.18*vy+(mist ? .27 : .14),mist ? .43 : 1,-size);
         }
@@ -18912,15 +18923,15 @@ const Spray = {
       const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
-          0,clamp(2*lift/9.81,.18,1.4),Math.random()*TAU,.24+.76*strength],this.sheetCount++*16);
+          0,clamp(2*lift/9.81,.18,1.4),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
       }
       const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
       for (let j = 0; j < drops; j++) {
-        const along = (Math.random()-.5)*span;
-        const drift = sway + side*fan*(.45+.8*Math.random()), vy = lift*(.5+.7*Math.random());
-        const fore = surge + (Math.random()-.5)*.65*fan;
+        const along = (voyageRandom()-.5)*span;
+        const drift = sway + side*fan*(.45+.8*voyageRandom()), vy = lift*(.5+.7*voyageRandom());
+        const fore = surge + (voyageRandom()-.5)*.65*fan;
         this.emit([hit.x+f[0]*along,hit.y+.035,hit.z+f[1]*along],
-          [f[0]*fore+f[1]*drift,vy,f[1]*fore-f[0]*drift],.15,.10+2*vy/9.81,1,-(.022+.05*Math.random()));
+          [f[0]*fore+f[1]*drift,vy,f[1]*fore-f[0]*drift],.15,.10+2*vy/9.81,1,-(.022+.05*voyageRandom()));
       }
     }
   },
@@ -18965,8 +18976,8 @@ const Spray = {
   emit(pos, vel, spread, life, g = 1, size = 0.15) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
     this.p.set([pos[0], pos[1], pos[2], 1], i * 4);
-    this.v[i * 3] = vel[0] + (Math.random() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (Math.random() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (Math.random() - .5) * spread;
-    this.life[i] = life * (0.7 + Math.random() * 0.6); this.g[i] = g;
+    this.v[i * 3] = vel[0] + (voyageRandom() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (voyageRandom() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (voyageRandom() - .5) * spread;
+    this.life[i] = life * (0.7 + voyageRandom() * 0.6); this.g[i] = g;
   },
   update(dt, wind) {
     for (let i = this.sheetCount - 1; i >= 0; i--) {
@@ -18996,7 +19007,7 @@ const Spray = {
 function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
   const h = Waves.height(x, z);
   if (Snd.ready) Snd.ripple(x, h, z, spread, up, school);
-  for (let i = 0; i < n; i++) Spray.emit([x + (Math.random() - .5) * spread, h, z + (Math.random() - .5) * spread], [0, up * (0.5 + Math.random()), 0], spread, life, 1, size * (0.6 + Math.random() * 0.8));
+  for (let i = 0; i < n; i++) Spray.emit([x + (voyageRandom() - .5) * spread, h, z + (voyageRandom() - .5) * spread], [0, up * (0.5 + voyageRandom()), 0], spread, life, 1, size * (0.6 + voyageRandom() * 0.8));
 }
 
 /* dynamic triangle soup drawn with the boat shader */
@@ -19147,7 +19158,7 @@ const Fish = {
     gl.bindVertexArray(null);return buf;
   },
   spawn(regional=0) {
-    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):Math.random;
+    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):voyageRandom;
     const side=rng()<.5?-1:1, startAcross=regional?side*(8.3+4*rng()):side*(7+12*rng());
     const startAhead=regional?8.2+1.08*Math.max(Boat.u,0)+2.6*rng():22+23*rng();
     const cx=Boat.x+f[0]*startAhead+f[1]*startAcross,cz=Boat.z+f[1]*startAhead-f[0]*startAcross;
@@ -19181,8 +19192,8 @@ const Fish = {
     const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
     this.surfaceRing(x,z,dx,dz,entry,F.ph,(entry?1.68:1.22)*F.scale);
     for(let i=0;i<(entry?7:4);i++){
-      const across=(Math.random()-.5)*.98,along=(entry?.95:-.72)+Math.random()*.75;
-      Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+Math.random()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*Math.random(),1,.033+.055*Math.random());
+      const across=(voyageRandom()-.5)*.98,along=(entry?.95:-.72)+voyageRandom()*.75;
+      Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+voyageRandom()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*voyageRandom(),1,.033+.055*voyageRandom());
     }
     if(F.lead && Snd.ready)Snd.ripple(x,y,z,(entry?.8:.52)*F.scale,Math.abs(F.v[1]));
   },
@@ -19190,8 +19201,8 @@ const Fish = {
     const day=smooth(-.10,.12,Sky.sunDir[1]),calm=1-smooth(.28,.76,Math.max(.93*W.rain,W.storm));
     const region=SeaRegions.weights[3]*calm*(.035+.965*day)*(1-.77*smooth(11,19,W.wind));
     if(region<.045)this.passIn=.40;
-    else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+Math.random()*3.2;}
-    if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && Math.random()<dt*.03*W.fish*(1-region))this.spawn();
+    else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+voyageRandom()*3.2;}
+    if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && voyageRandom()<dt*.03*W.fish*(1-region))this.spawn();
     for(let i=this.rings.length-1;i>=0;i--){const ring=this.rings[i];ring.age+=dt;if(ring.age>=ring.end)this.rings.splice(i,1);}
     this.count=0;
     for(let i=this.list.length-1;i>=0;i--){
@@ -20213,20 +20224,20 @@ const Schools = {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
     if (this.timer <= 0) {
-      this.timer = 24 + Math.random() * 42;
-      if (this.list.length < 3 && W.storm < .67 && Math.random() < (day || W.bio>.4 ? .72 : .36)+.18*W.warm) {
-        const f = Boat.fwd(), a = (Math.random() - 0.5) * 2.2, d = 32 + Math.random() * 96;
+      this.timer = 24 + voyageRandom() * 42;
+      if (this.list.length < 3 && W.storm < .67 && voyageRandom() < (day || W.bio>.4 ? .72 : .36)+.18*W.warm) {
+        const f = Boat.fwd(), a = (voyageRandom() - 0.5) * 2.2, d = 32 + voyageRandom() * 96;
         const ca = Math.cos(a), sa = Math.sin(a);
         const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
-        const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + Math.random() * 14,
-          cruise:.28+.35*Math.random(), weave:.18+.27*Math.random(), vx:0, vz:0, life:140+Math.random()*120, t:0, k:0 };
+        const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + voyageRandom() * 14,
+          cruise:.28+.35*voyageRandom(), weave:.18+.27*voyageRandom(), vx:0, vz:0, life:140+voyageRandom()*120, t:0, k:0 };
         if (Islands.heightAt(sc.x,sc.z)<-.38) {
           const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
           const ground=fishingGroundAt({x:gx,z:gz}).id;
-          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),Math.random()<.43));
+          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),voyageRandom()<.43));
           sc.course=sc.heading;
           this.list.push(sc);
-          if (day && Math.random()<.7) Birds.spawnHunters(sc);
+          if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
         }
       }
     }
@@ -20413,30 +20424,30 @@ function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
 const Birds = {
   list: [], soup: null, albaT: 60, vT: 50, flocked: new Set(), callT: 3,
   init() { this.soup = new Soup(BIRD_MAX*20+4*238,coastMaterial.flightFeathers); },
-  add(o) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: Math.random() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
+  add(o) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: voyageRandom() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
   spawnAlbatross() {
-    const f = Boat.fwd(), s = Math.random() < 0.5 ? 1 : -1;
+    const f = Boat.fwd(), s = voyageRandom() < 0.5 ? 1 : -1;
     this.add({ kind: 'alba', mode: 'escort', p: [Boat.x - f[0] * 260 + f[1] * s * 90, 18, Boat.z - f[1] * 260 - f[0] * s * 90], v: [f[0] * 11, 0, f[1] * 11],
-      span: 3.3, spd: 11, rad: 35 + Math.random() * 40, ang: Math.random() * TAU, dirn: Math.random() < 0.5 ? 1 : -1, life: 110 + Math.random() * 90,
+      span: 3.3, spd: 11, rad: 35 + voyageRandom() * 40, ang: voyageRandom() * TAU, dirn: voyageRandom() < 0.5 ? 1 : -1, life: 110 + voyageRandom() * 90,
       cBody: [0.82, 0.82, 0.8], cWing: [0.09, 0.08, 0.08] });
   },
   spawnFlock(I) {
-    const cx = I.x - Waves.originX, cz = I.z - Waves.originZ, n = 7 + Math.floor(Math.random() * 12);
+    const cx = I.x - Waves.originX, cz = I.z - Waves.originZ, n = 7 + Math.floor(voyageRandom() * 12);
     const top = I.type === 2 ? 25 : Math.min(I.H * 0.7 + 25, 160);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * TAU, rr = I.R * (0.4 + Math.random() * 0.5), alt = 20 + Math.random() * top;
-      this.add({ kind: 'gull', mode: 'circle', island: I.id, c: [cx, cz], rad: rr, alt, ang: a, dirn: Math.random() < 0.7 ? 1 : -1, p: [cx + Math.cos(a) * rr, alt, cz + Math.sin(a) * rr], v: [0, 0, 0],
-        span: 1.25, spd: 7 + Math.random() * 2, life: 1e9, cBody: [0.8, 0.8, 0.8], cWing: [0.55, 0.56, 0.58] });
+      const a = voyageRandom() * TAU, rr = I.R * (0.4 + voyageRandom() * 0.5), alt = 20 + voyageRandom() * top;
+      this.add({ kind: 'gull', mode: 'circle', island: I.id, c: [cx, cz], rad: rr, alt, ang: a, dirn: voyageRandom() < 0.7 ? 1 : -1, p: [cx + Math.cos(a) * rr, alt, cz + Math.sin(a) * rr], v: [0, 0, 0],
+        span: 1.25, spd: 7 + voyageRandom() * 2, life: 1e9, cBody: [0.8, 0.8, 0.8], cWing: [0.55, 0.56, 0.58] });
     }
   },
   spawnV() {
-    const a = Math.random() * TAU, d = 50 + Math.random() * 150, dir = [Math.cos(a + 1.57), Math.sin(a + 1.57)];
-    const c = [Boat.x + Math.cos(a)*d - dir[0]*230, Boat.z + Math.sin(a)*d - dir[1]*230], alt = 15 + Math.random()*25;
-    const n = 7 + Math.floor(Math.random() * 6);
+    const a = voyageRandom() * TAU, d = 50 + voyageRandom() * 150, dir = [Math.cos(a + 1.57), Math.sin(a + 1.57)];
+    const c = [Boat.x + Math.cos(a)*d - dir[0]*230, Boat.z + Math.sin(a)*d - dir[1]*230], alt = 15 + voyageRandom()*25;
+    const n = 7 + Math.floor(voyageRandom() * 6);
     for (let i = 0; i < n; i++) {
       const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
-      const fore = -row*3.5 + Math.random()*2, across = side*(row*3.2 + Math.random()*1.4);
-      this.add({ kind: 'goose', mode: 'line', p: [c[0]+dir[0]*fore+dir[1]*across,alt+Math.random()*1.8,c[1]+dir[1]*fore-dir[0]*across],
+      const fore = -row*3.5 + voyageRandom()*2, across = side*(row*3.2 + voyageRandom()*1.4);
+      this.add({ kind: 'goose', mode: 'line', p: [c[0]+dir[0]*fore+dir[1]*across,alt+voyageRandom()*1.8,c[1]+dir[1]*fore-dir[0]*across],
         v: [dir[0]*13, 0, dir[1]*13], span: 1.6, spd: 13, life: 90, cBody: [.31,.29,.25], cWing: [.24,.23,.21] });
     }
   },
@@ -20466,10 +20477,10 @@ const Birds = {
     }
   },
   spawnHunters(sc) {
-    const n = 4 + Math.floor(Math.random() * 8);
+    const n = 4 + Math.floor(voyageRandom() * 8);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * TAU;
-      this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + Math.random() * 15, alt: 10 + Math.random() * 10, ang: a, dirn: Math.random() < 0.5 ? 1 : -1,
+      const a = voyageRandom() * TAU;
+      this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + voyageRandom() * 15, alt: 10 + voyageRandom() * 10, ang: a, dirn: voyageRandom() < 0.5 ? 1 : -1,
         p: [sc.x + Math.cos(a) * 200, 30, sc.z + Math.sin(a) * 200], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life, dive: 0, cBody: [0.85, 0.85, 0.85], cWing: [0.7, 0.7, 0.72] });
     }
   },
@@ -20477,10 +20488,10 @@ const Birds = {
     const day = Sky.sunDir[1] > -0.02, sy = Sky.sunDir[1];
     // albatross companion in open ocean
     this.albaT -= dt;
-    if (this.albaT <= 0) { this.albaT = 140 + Math.random() * 200; if (day && W.storm < 0.7 && Islands.nearestShore(Boat.x, Boat.z).d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
+    if (this.albaT <= 0) { this.albaT = 140 + voyageRandom() * 200; if (day && W.storm < 0.7 && Islands.nearestShore(Boat.x, Boat.z).d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
     // skeins of birds at dawn / dusk
     this.vT -= dt;
-    if (this.vT <= 0) { this.vT = 90 + Math.random() * 160; if (sy > -0.06 && sy < 0.3 && W.storm < 0.4 && Math.random() < 0.7) this.spawnV(); }
+    if (this.vT <= 0) { this.vT = 90 + voyageRandom() * 160; if (sy > -0.06 && sy < 0.3 && W.storm < 0.4 && voyageRandom() < 0.7) this.spawnV(); }
     // colonies over islands
     for (const I of Islands.active) {
       const d = Math.hypot(I.x - Weather.absX(), I.z - Weather.absZ()) - I.R;
@@ -20530,7 +20541,7 @@ const Birds = {
         } else {
           b.ang += b.dirn * spd / b.rad * dt;
           tgt = [sc.x + Math.cos(b.ang) * b.rad, b.alt, sc.z + Math.sin(b.ang) * b.rad];
-          if (Math.random() < dt * 0.12) b.dive = 2;
+          if (voyageRandom() < dt * 0.12) b.dive = 2;
         }
       }
       if (tgt) {
@@ -20551,7 +20562,7 @@ const Birds = {
     // calls
     this.callT -= dt;
     if (this.callT <= 0) {
-      this.callT = 2 + Math.random() * 5;
+      this.callT = 2 + voyageRandom() * 5;
       if (Snd.ready) {
         let calling = null, distance = 0, best = Infinity;
         for (const bird of this.list) {
@@ -20559,7 +20570,7 @@ const Birds = {
           const d = Math.hypot(bird.p[0]-Cam.pos[0], bird.p[1]-Cam.pos[1], bird.p[2]-Cam.pos[2]);
           if (d >= 220) continue;
           // Near birds carry, but neighbours in a flock can answer from their own bearing.
-          const score = d*(.75+.5*Math.random())*(bird === this.lastCaller ? 1.6 : 1);
+          const score = d*(.75+.5*voyageRandom())*(bird === this.lastCaller ? 1.6 : 1);
           if (score < best) { calling = bird; distance = d; best = score; }
         }
         this.lastCaller = calling;
@@ -20668,13 +20679,13 @@ const Whales = {
       state:'approach', t:0, wp, surf:0, surfMax, breach, blown:false, breath:null, splashed:false, vy:0, life:0, model:M4.ident() };
   },
   spawn(close) {
-    const f = Boat.fwd(), a = (Math.random() - 0.5) * 1.6, d = close ? 150 : 260 + Math.random() * 200;
+    const f = Boat.fwd(), a = (voyageRandom() - 0.5) * 1.6, d = close ? 150 : 260 + voyageRandom() * 200;
     const ca = Math.cos(a), sa = Math.sin(a);
     const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
     const x = Boat.x + dir[0] * d, z = Boat.z + dir[1] * d;
-    const side = Math.random() < 0.5 ? 1 : -1, sx = [f[1], -f[0]];
-    const wp = [Boat.x + f[0] * 70 + sx[0] * side * (35 + Math.random() * 50), Boat.z + f[1] * 70 + sx[1] * side * (35 + Math.random() * 50)];
-    this.list.push(this.newWhale(x,z,wp,close || Math.random()<.3,2+Math.floor(Math.random()*3)));
+    const side = voyageRandom() < 0.5 ? 1 : -1, sx = [f[1], -f[0]];
+    const wp = [Boat.x + f[0] * 70 + sx[0] * side * (35 + voyageRandom() * 50), Boat.z + f[1] * 70 + sx[1] * side * (35 + voyageRandom() * 50)];
+    this.list.push(this.newWhale(x,z,wp,close || voyageRandom()<.3,2+Math.floor(voyageRandom()*3)));
   },
   surfacePass() {
     const d=Math.hypot(Cam.dir[0],Cam.dir[2]) || 1, fx=Cam.dir[0]/d, fz=Cam.dir[2]/d;
@@ -20709,7 +20720,7 @@ const Whales = {
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = 60;
-      if (!this.list.length && W.storm < 0.55 && Math.random() < 0.15 + 0.6 * Weather.F.whale) { this.spawn(false); this.timer = 220 + Math.random() * 240; }
+      if (!this.list.length && W.storm < 0.55 && voyageRandom() < 0.15 + 0.6 * Weather.F.whale) { this.spawn(false); this.timer = 220 + voyageRandom() * 240; }
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const w = this.list[i]; w.t += dt; w.life += dt;
@@ -20740,7 +20751,7 @@ const Whales = {
         if (w.t > 11) {
           w.surf++;
           if (w.surf >= w.surfMax) { w.state = 'fluke'; w.t = 0; }
-          else { w.state = 'shallow'; w.t = 0; const f = [Math.sin(w.heading), Math.cos(w.heading)]; w.wp = [w.x + f[0] * 200 + (Math.random() - .5) * 120, w.z + f[1] * 200 + (Math.random() - .5) * 120]; }
+          else { w.state = 'shallow'; w.t = 0; const f = [Math.sin(w.heading), Math.cos(w.heading)]; w.wp = [w.x + f[0] * 200 + (voyageRandom() - .5) * 120, w.z + f[1] * 200 + (voyageRandom() - .5) * 120]; }
         }
       } else if (w.state === 'fluke') {
         const e = smooth(0, 5, w.t);
@@ -20761,7 +20772,7 @@ const Whales = {
         if (w.vy < 0 && w.y < -1 && w.splashed !== 2) {
           w.splashed = 2; const m = M4.xform(w.model, [0, 0, 2]);
           if(w.glow>.01){this.impactStrength=w.glow/dark;impact.set([m[0],m[2],0,w.glow]);}
-          for (let j = 0; j < 900; j++) { const a = Math.random() * TAU, r = Math.random() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + Math.random() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + Math.random() * 0.45); }
+          for (let j = 0; j < 900; j++) { const a = voyageRandom() * TAU, r = voyageRandom() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + voyageRandom() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + voyageRandom() * 0.45); }
           if (Snd.ready) Snd.breach(...Snd.location(...m), -w.vy, w.roll);
         }
         if (w.y < -12) { w.state = 'deep'; w.t = 0; w.roll = 0; w.breach = false; }
@@ -20776,9 +20787,9 @@ const Whales = {
     // song
     this.songT -= dt;
     if (this.songT <= 0) {
-      this.songT = 9 + Math.random() * 16;
+      this.songT = 9 + voyageRandom() * 16;
       const singer = this.list[0];
-      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || Math.random() < 0.5)) {
+      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || voyageRandom() < 0.5)) {
         Snd.song(...Snd.location(singer.x, singer.y, singer.z), singer);
       }
     }
@@ -23446,8 +23457,8 @@ const RHY = {
 
 // Times and relative strengths of the return strokes, shared by the flash and the sound.
 function lightningStrokes(kind) {
-  if (kind === 'double') return [[0, .84], [.40+.33*Math.random(), 1]];
-  if (kind === 'peel') return [[0, .88], [.23+.10*Math.random(), .56], [.61+.23*Math.random(), 1]];
+  if (kind === 'double') return [[0, .84], [.40+.33*voyageRandom(), 1]];
+  if (kind === 'peel') return [[0, .88], [.23+.10*voyageRandom(), .56], [.61+.23*voyageRandom(), 1]];
   return [[0, 1]];
 }
 
@@ -23485,7 +23496,7 @@ const Snd = {
         const data = ir.getChannelData(ch); let lp = 0;
         for (let i = 0; i < data.length; i++) {
           const u = i / data.length;
-          lp += (.72 - .6 * u) * (Math.random() * 2 - 1 - lp);
+          lp += (.72 - .6 * u) * (voyageRandom() * 2 - 1 - lp);
           data[i] = lp * (1-u)**3 * Math.min(1, i / (.012 * sr));
         }
       }
@@ -23502,7 +23513,7 @@ const Snd = {
       for (let ch = 0; ch < 2; ch++) {
         let low = 0, mid = 0, high = 0;
         for (let i = 0; i < data.length; i++) {
-          const w = Math.random() * 2 - 1;
+          const w = voyageRandom() * 2 - 1;
           if (color === 'pink') {
             low = .99765 * low + w * .099046; mid = .963 * mid + w * .2965164;
             high = .57 * high + w * 1.0526913;
@@ -23527,15 +23538,15 @@ const Snd = {
       const water = surface === 'water' || runoff;
       let cluster = 0, streamPan = .5;
       for (let k = 0; k < seconds * perSecond; k++) {
-        let at = Math.floor(Math.random() * left.length), pan = .08 + .84 * Math.random();
+        let at = Math.floor(voyageRandom() * left.length), pan = .08 + .84 * voyageRandom();
         if (runoff) {
           // Runnels spill in short trains from the same edge. The bubbles in
           // each train are bigger and lower than isolated drops on open water.
           if (k % 7 === 0) { cluster = at; streamPan = pan; }
-          at = cluster + Math.round(rate * (k % 7) * (.014 + .006 * Math.random()));
+          at = cluster + Math.round(rate * (k % 7) * (.014 + .006 * voyageRandom()));
           pan = streamPan;
         }
-        const size = Math.random(), l = Math.sqrt(1-pan), r = Math.sqrt(pan);
+        const size = voyageRandom(), l = Math.sqrt(1-pan), r = Math.sqrt(pan);
         let hz = (heavy ? 205 : 320) + 215 * (1-size);
         if (water) hz = runoff ? 310 + 640*(1-size) : 1470 + 2600*(1-size)**2;
         if (canvas) hz = 585 + 270 * (1-size);
@@ -23545,7 +23556,7 @@ const Snd = {
         const bubbleAt = Math.round(rate * (.0015 + .0025*size));
         let amp = level, tick = level, phase = 0, previousNoise = 0;
         for (let j = 0; amp > .0005; j++, amp *= decay, tick *= tickDecay) {
-          const noise = Math.random() * 2 - 1;
+          const noise = voyageRandom() * 2 - 1;
           const contact = tick * (noise - previousNoise) * .36;
           previousNoise = noise;
           let body = 0;
@@ -23578,7 +23589,7 @@ const Snd = {
       filter.connect(gain); gain.connect(dest);
       return {filter, gain: gain.gain};
     };
-    const bed = (buffer, type, hz, q, dest = this.amb, rate = 1, phase = Math.random()) => {
+    const bed = (buffer, type, hz, q, dest = this.amb, rate = 1, phase = voyageRandom()) => {
       const sound = layer(type, hz, q, dest), source = C.createBufferSource();
       source.buffer = buffer; source.loop = true; source.playbackRate.value = rate;
       source.connect(sound.filter); source.start(0, phase * buffer.duration);
@@ -23728,9 +23739,9 @@ const Snd = {
       source.connect(fade); fade.connect(sound.filter);
       fade.gain.setValueAtTime(0, t); fade.gain.linearRampToValueAtTime(1, t + .088);
       source.onended = () => { source.disconnect(); fade.disconnect(); };
-      source.start(t, Math.random() * sound.buffer.duration);
+      source.start(t, voyageRandom() * sound.buffer.duration);
       sound.source = source; sound.fade = fade;
-      sound.nextTake = sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * Math.random());
+      sound.nextTake = sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * voyageRandom());
     }
     const rain = wet ? clamp(amount, 0, 1) : 0, shower = smooth(.13, .82, rain);
     // Sparse drops arrive in pockets. A downpour fills in the spaces, but its
@@ -23930,7 +23941,7 @@ const Snd = {
     this.envelope(gg.gain, t, dur, Math.max(.000001, vol), attack);
     s.connect(fl); fl.connect(gg); gg.connect(dest);
     s.addEventListener('ended', () => { s.disconnect(); fl.disconnect(); gg.disconnect(); }, {once:true});
-    s.start(t, Math.random() * buf.duration); s.stop(t + dur + .012);
+    s.start(t, voyageRandom() * buf.duration); s.stop(t + dur + .012);
     return {s, fl, gg};
   },
   tone(t, dur, startHz, endHz, level, dest = this.amb, type = 'sine', attack = .008) {
@@ -23991,7 +24002,7 @@ const Snd = {
     // A square strike dies into the hull; a grazing contact keeps scraping as it slides.
     const strokes = 1 + Math.round(3*drag);
     for (let i = 0; i < strokes; i++) {
-      const at = t + .024 + i*(.07+.09*drag), bite = .83+.32*Math.random();
+      const at = t + .024 + i*(.07+.09*drag), bite = .83+.32*voyageRandom();
       this.burst(this.pink, at, .13+.23*drag, (810+1000*drag)*bite, .86,
         (.26+.30*drag)*level*(1-.16*i), 'bandpass', hull, .012+.016*drag, 295*bite);
     }
@@ -24160,13 +24171,13 @@ const Snd = {
   gull(level, pan = 0, kind = 'gull', bird = this) {
     const t = this.ctx.currentTime, tern = kind === 'tern', goose = kind === 'goose';
     const throat = this.fxPan(pan, .16);
-    bird.callRegister ??= .91+.18*Math.random();
+    bird.callRegister ??= .91+.18*voyageRandom();
     const f = (goose ? 360 : tern ? 1910 : 1090)*bird.callRegister;
     // Each bird keeps its register, but can answer with either of its other calls.
-    const phrase = bird.callPhrase === undefined ? Math.floor(Math.random()*3)
-      : (bird.callPhrase + 1 + Math.floor(Math.random()*2))%3;
+    const phrase = bird.callPhrase === undefined ? Math.floor(voyageRandom()*3)
+      : (bird.callPhrase + 1 + Math.floor(voyageRandom()*2))%3;
     bird.callPhrase = phrase;
-    const breath = .84 + .35*Math.random(), inflection = .90 + .22*Math.random();
+    const breath = .84 + .35*voyageRandom(), inflection = .90 + .22*voyageRandom();
     // A single carrying call, a clipped contact call and a repeated answer.
     const diving = bird.mode === 'hunt' && bird.dive > 0;
     const count = diving ? 1 : goose ? [1,2,2][phrase] : tern ? [2,1,3][phrase] : [1,3,2][phrase];
@@ -24194,12 +24205,12 @@ const Snd = {
     const t = this.ctx.currentTime + dist/343, level = 1/(1+dist/85);
     const spout = this.fxPan(pan, .22);
     // The first breath after the dive is full; later surface breaths vent less air.
-    const air = (1-.40*clamp(breathFraction, 0, 1))*(.86+.28*Math.random());
+    const air = (1-.40*clamp(breathFraction, 0, 1))*(.86+.28*voyageRandom());
     this.burst(this.brown, t, .72*air, 280, .8, .65*level*air, 'lowpass', spout, .035, 135);
     this.burst(this.pink, t+.018, 1.24*air, 910+380*air, .82, .93*level, 'bandpass', spout, .075*air, 430);
     this.burst(this.white, t+.17*air, .9*air, 2350, .70, .20*level*air, 'bandpass', spout, .14, 760);
     // The inhalation is shorter and drier, after the spray has cleared the blowhole.
-    this.burst(this.pink, t+.58*air+.14*Math.random(), .33*air, 690, .94, .56*level,
+    this.burst(this.pink, t+.58*air+.14*voyageRandom(), .33*air, 690, .94, .56*level,
       'bandpass', spout, .058, 1250/air);
   },
   breach(dist, pan = 0, entrySpeed = 12, roll = 0) {
@@ -24214,12 +24225,12 @@ const Snd = {
   song(dist, pan = 0, singer = this) {
     const t = this.ctx.currentTime + dist/1480, level = 1/(1+dist/260);
     const throat = this.fxPan(pan*.82, .72);
-    singer.songRegister ??= 112+Math.random()*56;
+    singer.songRegister ??= 112+voyageRandom()*56;
     const base = singer.songRegister;
-    const phrase = singer.songPhrase === undefined ? Math.floor(Math.random()*3)
-      : (singer.songPhrase + 1 + Math.floor(Math.random()*2))%3;
+    const phrase = singer.songPhrase === undefined ? Math.floor(voyageRandom()*3)
+      : (singer.songPhrase + 1 + Math.floor(voyageRandom()*2))%3;
     singer.songPhrase = phrase;
-    const pace = .82+.33*Math.random(), bend = .87+.28*Math.random();
+    const pace = .82+.33*voyageRandom(), bend = .87+.28*voyageRandom();
     const count = [2, 1, 3][phrase];
     const depthBelowSurface = smooth(1, 16, -(singer.y ?? -6));
     let at = t;
@@ -24246,9 +24257,9 @@ const Snd = {
     kind ??= Storm.nextKind();
     strokes ??= lightningStrokes(kind);
     const t = this.ctx.currentTime + wait, near = 1-smooth(.45, 3.65, delay);
-    const mass = .79 + .50*Math.random(), air = .53 + .47*near;
+    const mass = .79 + .50*voyageRandom(), air = .53 + .47*near;
     const origin = pan*.84, sky = this.fxPan(origin, .23 + .16*(1-near));
-    const drift = (Math.random() < .5 ? -1 : 1)*(.18+.27*Math.random());
+    const drift = (voyageRandom() < .5 ? -1 : 1)*(.18+.27*voyageRandom());
     sky.pan.setValueAtTime(origin, t);
     sky.pan.linearRampToValueAtTime(clamp(origin+drift,-.97,.97), t+(kind==='roll' ? 2.4 : 1.1)*mass);
 
@@ -24281,8 +24292,8 @@ const Snd = {
     };
     if (kind === 'crack') {
       // One explosive edge, a splinter returning off the water, and a short tail.
-      report(t, 1.27, .27*mass, (4750+1300*Math.random())/mass);
-      report(t+.068+.096*Math.random(), .38, .13*mass, 2100/mass);
+      report(t, 1.27, .27*mass, (4750+1300*voyageRandom())/mass);
+      report(t+.068+.096*voyageRandom(), .38, .13*mass, 2100/mass);
       rumble(t+.018, 1.14*mass, 1.15, .043, 590/mass);
     } else if (kind === 'double') {
       // The first impact dies away before the second, deeper return stroke.
@@ -24292,26 +24303,26 @@ const Snd = {
       }
     } else if (kind === 'roll') {
       // A long cloud channel reaches the ear in swells, building to a late crest.
-      const swells = 3+Math.floor(3*Math.random()), length = (2.86+.58*Math.random())*mass;
-      const crestAt = .38+.38*Math.random();
+      const swells = 3+Math.floor(3*voyageRandom()), length = (2.86+.58*voyageRandom())*mass;
+      const crestAt = .38+.38*voyageRandom();
       let at = t;
       rumble(t, 1.4*mass, .62, .18*mass, 750/mass);
       for (let i = 1; i <= swells; i++) {
         const along = i/swells, crest = 1-.66*Math.abs(crestAt-along);
-        at += length/swells*(.70+.57*Math.random());
-        rumble(at, (1.30+.88*along)*mass, (1.48+.22*Math.random())*crest,
-          (.20+.11*Math.random())*mass, (685-248*along)/mass);
+        at += length/swells*(.70+.57*voyageRandom());
+        rumble(at, (1.30+.88*along)*mass, (1.48+.22*voyageRandom())*crest,
+          (.20+.11*voyageRandom())*mass, (685-248*along)/mass);
       }
     } else {
       // Each lit section unzips into a few short, uneven cracks. The last
       // section opens into the low boom that ends the tearing sound.
       for (const [i, [offset, strength]] of strokes.entries()) {
         let at = t+offset;
-        const splinters = 2+Math.floor(3*Math.random());
+        const splinters = 2+Math.floor(3*voyageRandom());
         for (let j = 0; j < splinters; j++) {
-          report(at, strength*(j ? .72 : 1.14), (.068+.053*Math.random())*mass,
-            (2950+560*i+850*Math.random())/mass);
-          at += (.045+.051*Math.random())*mass;
+          report(at, strength*(j ? .72 : 1.14), (.068+.053*voyageRandom())*mass,
+            (2950+560*i+850*voyageRandom())/mass);
+          at += (.045+.051*voyageRandom())*mass;
         }
       }
       const last = strokes[strokes.length-1][0];
@@ -24321,7 +24332,7 @@ const Snd = {
   glassTap(lens = true, shock = .5) {
     if (!this.ready || this.ctx.state!=='running') return;
     const t=this.ctx.currentTime, out=this.fxPan(.34*Math.sin(Boat.roll)), strength=.035+.034*shock;
-    const base=lens ? 1740 : 945, knock=t+.046+.064*(1-shock)+.024*Math.random();
+    const base=lens ? 1740 : 945, knock=t+.046+.064*(1-shock)+.024*voyageRandom();
     // A solid lens ticks against the rack. A hollow float rings lower and longer.
     this.burst(this.brown,t,.065,530,.7,.25*strength,'lowpass',out,.002,210);
     this.tone(t,.14,base*2.27,base*2.25,.47*strength,out,'sine',.0018);
@@ -24335,7 +24346,7 @@ const Snd = {
     const [distance,pan]=this.location(x,Waves.height(x,z)+1.6,z);
     const t=this.ctx.currentTime + distance/343, level=.22/(1+(distance/34)**1.5);
     const bell=this.fxPan(pan);
-    const swing=.84+.24*smooth(0,6,Math.abs(Boat.u))+.09*Math.random();
+    const swing=.84+.24*smooth(0,6,Math.abs(Boat.u))+.09*voyageRandom();
     this.tone(t,.33,1295,1290,.37*swing*level,bell,'sine',.004);
     this.tone(t,.16,1987,1970,.17*level,bell,'sine',.003);
     this.tone(t,.81,579,574,level,bell,'sine',.006);
@@ -24346,7 +24357,7 @@ const Snd = {
   castOff() {
     if (!this.ready) return;
     const t = this.ctx.currentTime, deck = this.fxPan(-.23), hull=this.hullPitch();
-    const run=(.22+.11*Math.random())/Math.sqrt(hull);
+    const run=(.22+.11*voyageRandom())/Math.sqrt(hull);
     // The mooring line runs over the cleat, then the shackle taps the deck.
     this.burst(this.pink,t,run,850*hull,1.2,.24,'bandpass',deck,.04,420*hull);
     this.burst(this.white,t+run*.46,run*.64,2100,.9,.081,'bandpass',deck,.024,1100);
@@ -24357,7 +24368,7 @@ const Snd = {
   handTempo() {
     const now=this.ctx.currentTime, pause=now-(this.lastHandAt ?? -10);
     this.lastHandAt=now;
-    return (.88+.24*Math.random())*(.80+.20*smooth(.09,.9,pause));
+    return (.88+.24*voyageRandom())*(.80+.20*smooth(.09,.9,pause));
   },
   unfoldPaper(chart, binding = 'manual') {
     // A chart or the keeper's letter can be the first gesture at the mooring.
@@ -24400,7 +24411,7 @@ const Snd = {
     const buf = C.createBuffer(1, n, sr), d = buf.getChannelData(0), ring = new Float32Array(length);
     let excitation = 0, sum = 0;
     for (let i = 0; i < length; i++) {
-      excitation += bright * (Math.random() * 2 - 1 - excitation);
+      excitation += bright * (voyageRandom() * 2 - 1 - excitation);
       ring[i] = excitation; sum += excitation;
     }
     for (let i = 0; i < length; i++) ring[i] -= sum / length;
@@ -24466,14 +24477,14 @@ const Snd = {
     if (trem) { const tg = this.g(0.6); const lfo = C.createOscillator(); lfo.frequency.value = 7.5; const lg = this.g(0.4); lfo.connect(lg); lg.connect(tg.gain); lfo.start(t); lfo.stop(t + dur + 3); lp.connect(tg); last = tg; }
     last.connect(env); env.connect(o);
     const strings = this.g(0.05 / Math.sqrt(notes.length)); strings.connect(lp);
-    notes.forEach((m, i) => [-7, 7].forEach(dt => { const os = C.createOscillator(); os.type = i === 0 ? 'triangle' : 'sawtooth'; os.frequency.value = mtof(m); os.detune.value = dt + (Math.random() - 0.5) * 4;
+    notes.forEach((m, i) => [-7, 7].forEach(dt => { const os = C.createOscillator(); os.type = i === 0 ? 'triangle' : 'sawtooth'; os.frequency.value = mtof(m); os.detune.value = dt + (voyageRandom() - 0.5) * 4;
       os.connect(strings); os.start(t); os.stop(t + dur + 3.1); }));
   },
   drum(t, v, low) {
     const C = this.ctx; const o = C.createOscillator(); const gg = this.g(0);
     o.frequency.setValueAtTime(low ? 95 : 140, t); o.frequency.exponentialRampToValueAtTime(low ? 42 : 70, t + 0.5);
     gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(0.5 * v, t + 0.005); gg.gain.exponentialRampToValueAtTime(0.001, t + (low ? 1.1 : 0.5));
-    o.connect(gg); gg.connect(this.out(1, (Math.random() - .5) * .4, 0.35)); o.start(t); o.stop(t + 1.2);
+    o.connect(gg); gg.connect(this.out(1, (voyageRandom() - .5) * .4, 0.35)); o.start(t); o.stop(t + 1.2);
     this.burst(this.pink, t, 0.18, low ? 300 : 600, 0.8, 0.18 * v, 'lowpass', this.mus);
   },
   /* ----------------- composer ----------------- */
@@ -24489,45 +24500,45 @@ const Snd = {
     const chord = CH[M.prog[this.ci % M.prog.length]]; this.ci++;
     // pad + bass
     if (M.pad > 0) this.pad(chord.map(x => root - 12 + x), t0, 8 * bd, M.padB, 0.5 * M.pad, M.trem);
-    if (Math.random() < 0.8) { const b = root - 24 + chord[0]; if (M.lead === 'cello') this.cello(b, t0, 0.8, 7 * bd); else this.piano(b, t0, 0.45, 8, -0.2); }
+    if (voyageRandom() < 0.8) { const b = root - 24 + chord[0]; if (M.lead === 'cello') this.cello(b, t0, 0.8, 7 * bd); else this.piano(b, t0, 0.45, 8, -0.2); }
     // tanpura cycle: Pa  Sa' Sa' Sa
-    if (M.tanpura > 0) { const pat = [7, 12, 12, 0]; for (let k = 0; k < 8 * bd / 1.35; k++) this.tanpura(root - 24 + pat[k % 4] + 12, t0 + k * 1.35, M.tanpura * (0.8 + Math.random() * 0.3)); }
+    if (M.tanpura > 0) { const pat = [7, 12, 12, 0]; for (let k = 0; k < 8 * bd / 1.35; k++) this.tanpura(root - 24 + pat[k % 4] + 12, t0 + k * 1.35, M.tanpura * (0.8 + voyageRandom() * 0.3)); }
     // drums (storm)
     if (M.drums) { const pat = [[0, 1, 1], [1.5, .5, 0], [2, .8, 1], [3.5, .4, 0], [4, 1, 1], [5, .5, 0], [6, .9, 1], [6.75, .5, 0], [7.25, .6, 0]];
-      pat.forEach(([b, v, l]) => { if (Math.random() < 0.85) this.drum(t0 + b * bd, v, l); }); }
+      pat.forEach(([b, v, l]) => { if (voyageRandom() < 0.85) this.drum(t0 + b * bd, v, l); }); }
     // melody
-    if (Math.random() < 0.35 + M.density * 0.6) {
+    if (voyageRandom() < 0.35 + M.density * 0.6) {
       const sc = M.scale, n = sc.length;
       const pcs = chord.map(x => ((x % 12) + 12) % 12);
       let motif;
-      if (this.motif && Math.random() < 0.55) { motif = this.motif.map(([b, d, s]) => [b, d, s + (Math.random() < 0.3 ? (Math.random() < .5 ? -1 : 1) : 0)]); }
+      if (this.motif && voyageRandom() < 0.55) { motif = this.motif.map(([b, d, s]) => [b, d, s + (voyageRandom() < 0.3 ? (voyageRandom() < .5 ? -1 : 1) : 0)]); }
       else {
-        const rs = RHY[M.rhythm]; const r = rs[Math.floor(Math.random() * rs.length)];
+        const rs = RHY[M.rhythm]; const r = rs[Math.floor(voyageRandom() * rs.length)];
         let deg = this.lastDeg; motif = [];
         r.forEach(([b, d], i) => {
-          if (i > 0) { const steps = [-2, -1, -1, 1, 1, 2, 0, 3, -3]; deg += steps[Math.floor(Math.random() * steps.length)]; }
+          if (i > 0) { const steps = [-2, -1, -1, 1, 1, 2, 0, 3, -3]; deg += steps[Math.floor(voyageRandom() * steps.length)]; }
           deg = clamp(deg, 2, n * 2 + 2); motif.push([b, d, deg]);
         });
         this.motif = motif;
       }
       motif.forEach(([b, d, deg], i) => {
-        if (Math.random() > 0.55 + M.density * 0.5) return;
+        if (voyageRandom() > 0.55 + M.density * 0.5) return;
         let m = root + M.oct - 12 + 12 * Math.floor(deg / n) + sc[((deg % n) + n) % n];
         if (b % 2 === 0 && !pcs.includes(((m - root) % 12 + 12) % 12)) { // snap strong beats to chord tones
           for (let k = 1; k < 3; k++) { if (pcs.includes(((m + k - root) % 12 + 12) % 12)) { m += k; break; } if (pcs.includes(((m - k - root) % 12 + 12) % 12)) { m -= k; break; } }
         }
-        const t = t0 + b * bd + (Math.random() - 0.5) * 0.02, v = 0.55 + Math.random() * 0.35 - (b % 1 ? 0.12 : 0);
-        const pan = (Math.random() - 0.5) * 0.5;
+        const t = t0 + b * bd + (voyageRandom() - 0.5) * 0.02, v = 0.55 + voyageRandom() * 0.35 - (b % 1 ? 0.12 : 0);
+        const pan = (voyageRandom() - 0.5) * 0.5;
         if (M.lead === 'piano') this.piano(m, t, v, d * bd, pan);
         else if (M.lead === 'harp') this.harp(m, t, v, pan);
-        else if (M.lead === 'bell') { this.bell(m, t, v, pan); if (Math.random() < 0.3) this.bell(m + 12, t + bd * 0.5, v * 0.5, -pan); }
+        else if (M.lead === 'bell') { this.bell(m, t, v, pan); if (voyageRandom() < 0.3) this.bell(m + 12, t + bd * 0.5, v * 0.5, -pan); }
         else if (M.lead === 'cello') this.cello(m, t, v, d * bd);
         this.lastDeg = deg;
       });
     }
     // arpeggio shimmer
-    if (M.arp > 0 && Math.random() < M.arp) {
-      const notes = chord.map(x => root + x).sort((a, b) => a - b); const up = Math.random() < 0.6;
+    if (M.arp > 0 && voyageRandom() < M.arp) {
+      const notes = chord.map(x => root + x).sort((a, b) => a - b); const up = voyageRandom() < 0.6;
       for (let i = 0; i < 8; i++) { const m = notes[(up ? i : 7 - i) % notes.length] + (i >= notes.length ? 12 : 0);
         this.harp(m + 12, t0 + 4 * bd + i * bd * 0.5, 0.35 + 0.15 * Math.sin(i), (i / 8 - 0.5) * 0.8); }
     }
@@ -24589,7 +24600,7 @@ const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
 const recoveredVoyage=(graphicsRecoveryMode || rendererResume) ? readGraphicsVoyage() : null;
 let underway = !!voyage || !!recoveredVoyage || QS.has('nostart');
-bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
+bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh || !!rendererResume?.departing);
 // Scripted scenes open at their authored pace. The helm can switch pace once aboard.
 const manualPace = {
   fast: false,
@@ -26479,7 +26490,7 @@ const Storm = {
     if (!this.remainingKinds.length) this.remainingKinds = ['crack', 'double', 'roll', 'peel'];
     // Draw without replacement; also avoid repeating the last strike across two draws.
     const choices = this.remainingKinds.filter(kind => kind !== this.kind);
-    const kind = choices[Math.floor(Math.random()*choices.length)];
+    const kind = choices[Math.floor(voyageRandom()*choices.length)];
     this.remainingKinds.splice(this.remainingKinds.indexOf(kind), 1);
     this.kind = kind;
     return kind;
@@ -26497,10 +26508,10 @@ const Storm = {
     const charge = W.lightning;
     this.timer -= dt * charge;
     if (charge > 0 && this.timer <= 0) {
-      this.timer = 5 + Math.random() * 14;
-      const az = Math.atan2(Cam.dir[0], Cam.dir[2]) + (Math.random() - .5) * 1.6;
-      this.bolt = [az, Math.random()*100, 0, 0];
-      const range = Math.random(), delay = .4 + range*3.5;
+      this.timer = 5 + voyageRandom() * 14;
+      const az = Math.atan2(Cam.dir[0], Cam.dir[2]) + (voyageRandom() - .5) * 1.6;
+      this.bolt = [az, voyageRandom()*100, 0, 0];
+      const range = voyageRandom(), delay = .4 + range*3.5;
       this.strength = (.4 + .6*charge)*(1 - .12*range);
       const kind = this.nextKind(), strokes = lightningStrokes(kind);
       this.seq = strokes; this.st = 0;
@@ -30342,7 +30353,7 @@ const Fishing = {
     const grip=FishingStation.grip, height=Math.max(.5,grip[1]-Waves.height(grip[0],grip[2])+.28*this.rod.length);
     // Time for a throw at a shallow launch angle to fall from rail height to water.
     this.flightTime=Math.sqrt(2*(height+.32*this.throwRange)/9.81);
-    this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+Math.random()*2.2;
+    this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+voyageRandom()*2.2;
     this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0;
     this.transition('cast','饵线出手');
     FishingHUD.update(0);
@@ -30433,7 +30444,7 @@ const Fishing = {
     this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
     FishingStation.fightBearing=this.angle;
     this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],water-this.strikeDepth-grip[1])-.25);
-    this.runSide=Math.random()<.5?-1:1;
+    this.runSide=voyageRandom()<.5?-1:1;
     this.fightStyle=fishBehaviour(this.catchFish.species);
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
@@ -30488,9 +30499,9 @@ const Fishing = {
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
     const depth=this.hookDepth, column=this.waterColumn;
-    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),Math.random,pool);
+    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
-    const length=lerp(...species.length,Math.random()**1.32), weight=species.mass*length**3*(.92+Math.random()*.16);
+    const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
     const kind=fishBehaviour(species), profile=fishBehaviourNotes[kind];
     const maturity=(length-species.length[0])/(species.length[1]-species.length[0]);
     const caution=near*Math.max(school?.alarm || 0,school?.pressure || 0);
@@ -30500,7 +30511,7 @@ const Fishing = {
     const window=profile.strikeWindow*(.96+.08*maturity-.16*caution);
     // Project the approach onto screen-right (the cast faces down its own bearing).
     const cross=school ? Math.cos(this.angle)*(this.target.x-school.x)-Math.sin(this.angle)*(this.target.z-school.z) : 0;
-    const side=Math.abs(cross)>.12 ? -Math.sign(cross) : Math.random()<.5?-1:1;
+    const side=Math.abs(cross)>.12 ? -Math.sign(cross) : voyageRandom()<.5?-1:1;
     const take={species,length,weight,kind,side,elapsed:0,duration,window};
     if (this.method!=='lure') { this.take=take; return; }
     // Pursuit starts outside the lure's wake. Ambush feeders rise from below;
@@ -30780,13 +30791,13 @@ const Fishing = {
     this.cover=this.fightStyle==='reef'?this.nearbyCover():null;
     this.inbound=this.fightStyle==='shoal' && this.runNumber%2===0;
     const sprint=this.cover?3.15:this.fightStyle==='glide'?2.55:type==='dive'?2.35:type==='dash'?1.90:1.38;
-    this.runDuration=sprint*(1+.82*bulk)+Math.random()*.55;
-    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+Math.random()*1.35;
+    this.runDuration=sprint*(1+.82*bulk)+voyageRandom()*.55;
+    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+voyageRandom()*1.35;
     this.runPower=(type==='school'?.73:.96)+.25*bulk;
     // Each run keeps its world heading as the boat heels, yaws and travels.
     const crossing=this.fightStyle==='shoal' || this.fightStyle==='glide';
     const sweep=crossing?1.47:type==='dash'?.88:type==='jump'?.67:.43;
-    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*Math.random());
+    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*voyageRandom());
     if (this.inbound) this.runHeading=this.angle+Math.PI+this.runSide*.19;
     if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
     if (this.circling) this.runHeading=this.angle+this.runSide*1.36;
@@ -31670,7 +31681,7 @@ const Galley = {
         const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
         Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
         Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
-        r.nextSizzle=now+(r.hot ? 430 : 1040)+Math.random()*380;
+        r.nextSizzle=now+(r.hot ? 430 : 1040)+voyageRandom()*380;
       }
       this.paint();
     }
@@ -38928,7 +38939,12 @@ async function restartWithRenderer(next, reason, action) {
   bootStatus('正在恢复航行画面');
   if (scenePresented && underway) saveGraphicsVoyage();
   if (Ledger.loaded) checkpointVoyageWrites();
-  const fallback = {requested: requestedRenderer, next, reason: String(reason), action};
+  // A click can launch the boat while its first GPU frame is still pending.
+  // That voyage has no presented position to checkpoint yet.
+  const departing = !scenePresented && underway && !voyage && !fromRlyeh &&
+    !QS.has('nostart') && !resumeVoyage;
+  const fallback = {requested: requestedRenderer, next, reason: String(reason), departing,
+    action:action ?? (!scenePresented ? rendererResume?.action : undefined)};
   // The URL path also works when the browser refuses history state writes.
   let retryURL;
   try {
@@ -38941,7 +38957,8 @@ async function restartWithRenderer(next, reason, action) {
   finally {
     const old = voyageRenderer;
     voyageRenderer = null;
-    try { old?.dispose(); }
+    try { await old?.dispose(); }
+    catch (error) { console.warn('renderer disposal', error); }
     finally {
       if (retryURL) location.replace(retryURL);
       else location.reload();
@@ -39064,11 +39081,11 @@ function markScenePresented() {
   if (scenePresented || runtimeHalted) return;
   scenePresented = true;
   bootRoot.dataset.boot = 'ready';
-  if (recoveredVoyage || rendererResume?.action) {
+  if (recoveredVoyage || rendererResume?.action || rendererResume?.departing) {
     try {
       const state = {...history.state};
       delete state.loneSailPosition;
-      if (rendererResume?.action) state.loneSailRenderer = {...rendererResume, action:null};
+      if (rendererResume) state.loneSailRenderer = {...rendererResume, action:null, departing:false};
       history.replaceState(state, '');
     } catch {}
     if (recoveredVoyage) UI.toast('已接回中断时的船位');
@@ -39284,7 +39301,7 @@ if (!savedAnchorage) {
   if (voyage?.id === '16') Birds.morningPass();
   if (fromRlyeh) { underway = true; Boat.u = 2; }
 }
-if(queuedDeparture) setSail(true);
+if (queuedDeparture || rendererResume?.departing) setSail(true);
 syncVoyageAudio();
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();

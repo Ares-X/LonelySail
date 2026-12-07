@@ -2,12 +2,50 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const http = require('node:http');
+const vm = require('node:vm');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 const {checkRendererActions} = require('./renderer-action-cases.cjs');
+
+function checkRouteSelection() {
+  const scripts = ['cover.js', 'renderer-entry.js'].map(file =>
+    fs.readFileSync(path.join(__dirname, '../src/startup', file), 'utf8'));
+  const select = new vm.Script(scripts.join('\n') + '\n;[initialRenderer,needsRendererPreparation,rendererInfo.fallbackReason]');
+  function boot(search, state = null) {
+    const attributes = new Set();
+    const document = new EventTarget();
+    document.documentElement = {toggleAttribute(name, enabled) {
+      if (enabled) attributes.add(name);
+      else attributes.delete(name);
+    }};
+    const result = select.runInNewContext({window:new EventTarget(), document, URLSearchParams,
+      location:{search}, history:{state}, sessionStorage:{getItem:() => null}});
+    return {result:Array.from(result), direct:attributes.has('data-direct-voyage')};
+  }
+  const cases = [
+    ['scene=19', 'native route: 19'], ['scene=20', 'native route: 20'],
+    ['scene=17', 'native route: 17'], ['scene=dagon-tablet', 'native route: dagon-tablet'],
+    ['scene=glacier-approach', 'native route: glacier-approach'], ['encounter=rlyeh', 'native encounter: rlyeh'],
+    ['scene=04', null], ['scene=13', null], ['', null],
+  ];
+  for (const renderer of ['legacy', 'webgpu', 'forceWebGL']) {
+    for (const [route, nativeReason] of cases) {
+      const bootQuery = new URLSearchParams(route);
+      bootQuery.set('renderer', renderer);
+      const {result} = boot(bootQuery.toString());
+      const expected = nativeReason ? 'legacy' : renderer;
+      assert.deepEqual(result, [expected, expected !== 'legacy', renderer === 'legacy' ? null : nativeReason],
+        renderer + ' ' + route);
+    }
+  }
+  const history = {loneSailRenderer:{requested:'forceWebGL', next:'legacy', reason:'first frame failed', departing:true}};
+  assert.equal(boot('renderer=forceWebGL', history).direct, true, 'A pending departure hides the launch before the game loads.');
+  assert.equal(boot('renderer=webgpu', history).direct, false, 'An unrelated history entry must not hide the launch.');
+}
 
 async function serveGame() {
   const files = renderBuild(true);
@@ -40,7 +78,15 @@ function observeGraphics(fault) {
       return device;
     };
   }
-  if (fault === 'first-frame' && !history.state?.loneSailRenderer) {
+  if (fault === 'stacked-first-frame' && !history.state?.loneSailRenderer) {
+    // A previous WebGPU attempt has already left a pending player command.
+    history.replaceState({...history.state, loneSailRenderer:{
+      requested:'webgpu', next:'forceWebGL', reason:'WebGPU first frame failed', action:'fleet',
+    }}, '');
+  }
+  const injectFrameFailure = fault === 'first-frame' && !history.state?.loneSailRenderer ||
+    fault === 'stacked-first-frame' && history.state?.loneSailRenderer?.next === 'forceWebGL';
+  if (injectFrameFailure) {
     const api = WebGL2RenderingContext.prototype;
     let submitted = false, injected = false;
     for (const method of ['drawArrays', 'drawElements']) {
@@ -156,7 +202,7 @@ async function checkEntry(browser, base, requested, fault) {
     await ready(page);
     const state = await inspect(page);
     assert.equal(state.requested, requested || 'legacy');
-    const expected = !requested || fault === 'first-canvas' || fault === 'first-frame' ? 'legacy' :
+    const expected = !requested || fault === 'first-canvas' ? 'legacy' :
       requested === 'forceWebGL' || fault === 'no-adapter' ? 'three-webgl2' : null;
     if (expected) assert.equal(state.actual, expected, JSON.stringify(state));
     else {
@@ -172,7 +218,6 @@ async function checkEntry(browser, base, requested, fault) {
     assert.deepEqual(state.contexts, [state.actual === 'webgpu' ? 'webgpu' : 'webgl2']);
     if (state.actual !== 'legacy') assert.equal(state.otherContexts, 0, 'Candidate boot acquired a second GPU canvas.');
     if (fault || requested === 'webgpu' && state.actual !== 'webgpu') assert.ok(state.reason, 'Report the fallback cause.');
-    if (fault === 'first-frame') assert.match(state.reason, /首帧失败/, 'Validation must reject a submitted first frame.');
     if (fault === 'first-canvas') assert.ok(state.deniedFresh, 'Fallback must acquire a new canvas.');
     assert.equal(state.errors, '');
     const day = await checkImage(page);
@@ -200,6 +245,53 @@ async function checkEntry(browser, base, requested, fault) {
   } finally { await page.close(); }
 }
 
+async function departWhileLoading(page, url) {
+  // Hold the candidate module while the player casts off from the already visible cover.
+  let release;
+  const resumed = new Promise(resolve => { release = resolve; });
+  await page.route('**/assets/render/three.*.js', async route => {
+    await resumed;
+    await route.continue();
+  });
+  try {
+    await page.goto(url, {waitUntil:'commit'});
+    await page.locator('#launch').click();
+    assert.equal(await page.evaluate(() => queuedDeparture && !window.GAME), true);
+  } finally { release(); }
+}
+
+async function checkFirstFrameRecovery(browser, base, stacked) {
+  const page = await browser.newPage({viewport:{width:720, height:440}});
+  const url = new URL(base);
+  url.searchParams.set('renderer', stacked ? 'webgpu' : 'forceWebGL');
+  try {
+    await page.addInitScript(observeGraphics, stacked ? 'stacked-first-frame' : 'first-frame');
+    if (stacked) await page.goto(url.href);
+    else await departWhileLoading(page, url.href);
+    await ready(page);
+    const state = await inspect(page);
+    assert.equal(state.actual, 'legacy');
+    assert.match(state.reason, /首帧失败/, 'The candidate must submit and reject its first frame.');
+    if (stacked) {
+      await page.locator('#fleet[open]').waitFor();
+      assert.equal(await page.evaluate(() => history.state?.loneSailRenderer?.action ?? null), null);
+      await page.reload();
+      await ready(page);
+      assert.equal(await page.locator('#fleet[open]').count(), 0, 'The fleet handoff is consumed on first presentation.');
+    } else {
+      assert.equal(new URL(page.url()).search, '?renderer=forceWebGL');
+      assert.deepEqual(await page.evaluate(() => [underway, Boat.area, Boat.ship.id]), [true, .8, 'junk']);
+      await page.locator('#cover-art').waitFor({state:'hidden'});
+      await page.locator('#departure').waitFor({state:'hidden'});
+      await page.keyboard.down('a');
+      try { await page.waitForFunction(() => Math.abs(Boat.rudder) > .12); }
+      finally { await page.keyboard.up('a'); }
+    }
+    console.log(stacked ? 'Recovered pending fleet action across stacked first-frame failures.' :
+      'Recovered an early manual castoff after first-frame failure with live helm, sails and cover state intact.');
+  } finally { await page.close(); }
+}
+
 async function checkLoss(browser, base, requested) {
   const page = await browser.newPage({viewport:{width:720, height:440}});
   let documents = 0;
@@ -212,18 +304,7 @@ async function checkLoss(browser, base, requested) {
     live.searchParams.delete('test');
     if (requested === 'forceWebGL') {
       live.searchParams.delete('scene');
-      // Hold the candidate module while the player casts off from the already visible cover.
-      let release;
-      const resumed = new Promise(resolve => { release = resolve; });
-      await page.route('**/assets/render/three.*.js', async route => {
-        await resumed;
-        await route.continue();
-      });
-      try {
-        await page.goto(live.href, {waitUntil:'commit'});
-        await page.locator('#launch').click();
-        assert.equal(await page.evaluate(() => queuedDeparture && !window.GAME), true);
-      } finally { release(); }
+      await departWhileLoading(page, live.href);
     } else { await page.goto(live.href); }
     await ready(page);
     assert.equal(await page.evaluate(() => underway), true);
@@ -270,6 +351,7 @@ async function checkLoss(browser, base, requested) {
 }
 
 (async () => {
+  checkRouteSelection();
   const site = await serveGame();
   let browser;
   try {
@@ -285,7 +367,8 @@ async function checkLoss(browser, base, requested) {
     }
     await checkEntry(browser, site.url, 'webgpu', 'no-adapter');
     await checkEntry(browser, site.url, 'forceWebGL', 'first-canvas');
-    await checkEntry(browser, site.url, 'forceWebGL', 'first-frame');
+    await checkFirstFrameRecovery(browser, site.url, false);
+    await checkFirstFrameRecovery(browser, site.url, true);
     await checkLoss(browser, site.url, 'forceWebGL');
     if (onlineWebGPU === 'webgpu') await checkLoss(browser, site.url, 'webgpu');
   } finally {

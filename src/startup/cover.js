@@ -2,10 +2,14 @@
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
+const requestedRenderer = ['webgpu', 'forceWebGL'].includes(bootQuery.get('renderer'))
+  ? bootQuery.get('renderer') : 'legacy';
+const previousRenderer = history.state?.loneSailRenderer;
+const rendererResume = previousRenderer?.requested === requestedRenderer ? previousRenderer : null;
 const graphicsRecoveryKey='lone-sail.graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
-bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart'));
+bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart') || !!rendererResume?.departing || !!(rendererResume && history.state?.loneSailPosition));
 let queuedDeparture=false, earlyVoyageAudio=null;
 function bootStatus(text,completed,total) {
   const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');

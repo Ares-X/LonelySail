@@ -59,30 +59,30 @@ function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
 const Birds = {
   list: [], soup: null, albaT: 60, vT: 50, flocked: new Set(), callT: 3,
   init() { this.soup = new Soup(BIRD_MAX*20+4*238,coastMaterial.flightFeathers); },
-  add(o) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: Math.random() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
+  add(o) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: voyageRandom() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
   spawnAlbatross() {
-    const f = Boat.fwd(), s = Math.random() < 0.5 ? 1 : -1;
+    const f = Boat.fwd(), s = voyageRandom() < 0.5 ? 1 : -1;
     this.add({ kind: 'alba', mode: 'escort', p: [Boat.x - f[0] * 260 + f[1] * s * 90, 18, Boat.z - f[1] * 260 - f[0] * s * 90], v: [f[0] * 11, 0, f[1] * 11],
-      span: 3.3, spd: 11, rad: 35 + Math.random() * 40, ang: Math.random() * TAU, dirn: Math.random() < 0.5 ? 1 : -1, life: 110 + Math.random() * 90,
+      span: 3.3, spd: 11, rad: 35 + voyageRandom() * 40, ang: voyageRandom() * TAU, dirn: voyageRandom() < 0.5 ? 1 : -1, life: 110 + voyageRandom() * 90,
       cBody: [0.82, 0.82, 0.8], cWing: [0.09, 0.08, 0.08] });
   },
   spawnFlock(I) {
-    const cx = I.x - Waves.originX, cz = I.z - Waves.originZ, n = 7 + Math.floor(Math.random() * 12);
+    const cx = I.x - Waves.originX, cz = I.z - Waves.originZ, n = 7 + Math.floor(voyageRandom() * 12);
     const top = I.type === 2 ? 25 : Math.min(I.H * 0.7 + 25, 160);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * TAU, rr = I.R * (0.4 + Math.random() * 0.5), alt = 20 + Math.random() * top;
-      this.add({ kind: 'gull', mode: 'circle', island: I.id, c: [cx, cz], rad: rr, alt, ang: a, dirn: Math.random() < 0.7 ? 1 : -1, p: [cx + Math.cos(a) * rr, alt, cz + Math.sin(a) * rr], v: [0, 0, 0],
-        span: 1.25, spd: 7 + Math.random() * 2, life: 1e9, cBody: [0.8, 0.8, 0.8], cWing: [0.55, 0.56, 0.58] });
+      const a = voyageRandom() * TAU, rr = I.R * (0.4 + voyageRandom() * 0.5), alt = 20 + voyageRandom() * top;
+      this.add({ kind: 'gull', mode: 'circle', island: I.id, c: [cx, cz], rad: rr, alt, ang: a, dirn: voyageRandom() < 0.7 ? 1 : -1, p: [cx + Math.cos(a) * rr, alt, cz + Math.sin(a) * rr], v: [0, 0, 0],
+        span: 1.25, spd: 7 + voyageRandom() * 2, life: 1e9, cBody: [0.8, 0.8, 0.8], cWing: [0.55, 0.56, 0.58] });
     }
   },
   spawnV() {
-    const a = Math.random() * TAU, d = 50 + Math.random() * 150, dir = [Math.cos(a + 1.57), Math.sin(a + 1.57)];
-    const c = [Boat.x + Math.cos(a)*d - dir[0]*230, Boat.z + Math.sin(a)*d - dir[1]*230], alt = 15 + Math.random()*25;
-    const n = 7 + Math.floor(Math.random() * 6);
+    const a = voyageRandom() * TAU, d = 50 + voyageRandom() * 150, dir = [Math.cos(a + 1.57), Math.sin(a + 1.57)];
+    const c = [Boat.x + Math.cos(a)*d - dir[0]*230, Boat.z + Math.sin(a)*d - dir[1]*230], alt = 15 + voyageRandom()*25;
+    const n = 7 + Math.floor(voyageRandom() * 6);
     for (let i = 0; i < n; i++) {
       const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1;
-      const fore = -row*3.5 + Math.random()*2, across = side*(row*3.2 + Math.random()*1.4);
-      this.add({ kind: 'goose', mode: 'line', p: [c[0]+dir[0]*fore+dir[1]*across,alt+Math.random()*1.8,c[1]+dir[1]*fore-dir[0]*across],
+      const fore = -row*3.5 + voyageRandom()*2, across = side*(row*3.2 + voyageRandom()*1.4);
+      this.add({ kind: 'goose', mode: 'line', p: [c[0]+dir[0]*fore+dir[1]*across,alt+voyageRandom()*1.8,c[1]+dir[1]*fore-dir[0]*across],
         v: [dir[0]*13, 0, dir[1]*13], span: 1.6, spd: 13, life: 90, cBody: [.31,.29,.25], cWing: [.24,.23,.21] });
     }
   },
@@ -112,10 +112,10 @@ const Birds = {
     }
   },
   spawnHunters(sc) {
-    const n = 4 + Math.floor(Math.random() * 8);
+    const n = 4 + Math.floor(voyageRandom() * 8);
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * TAU;
-      this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + Math.random() * 15, alt: 10 + Math.random() * 10, ang: a, dirn: Math.random() < 0.5 ? 1 : -1,
+      const a = voyageRandom() * TAU;
+      this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + voyageRandom() * 15, alt: 10 + voyageRandom() * 10, ang: a, dirn: voyageRandom() < 0.5 ? 1 : -1,
         p: [sc.x + Math.cos(a) * 200, 30, sc.z + Math.sin(a) * 200], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life, dive: 0, cBody: [0.85, 0.85, 0.85], cWing: [0.7, 0.7, 0.72] });
     }
   },
@@ -123,10 +123,10 @@ const Birds = {
     const day = Sky.sunDir[1] > -0.02, sy = Sky.sunDir[1];
     // albatross companion in open ocean
     this.albaT -= dt;
-    if (this.albaT <= 0) { this.albaT = 140 + Math.random() * 200; if (day && W.storm < 0.7 && Islands.nearestShore(Boat.x, Boat.z).d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
+    if (this.albaT <= 0) { this.albaT = 140 + voyageRandom() * 200; if (day && W.storm < 0.7 && Islands.nearestShore(Boat.x, Boat.z).d > 2500 && !this.list.some(b => b.kind === 'alba')) this.spawnAlbatross(); }
     // skeins of birds at dawn / dusk
     this.vT -= dt;
-    if (this.vT <= 0) { this.vT = 90 + Math.random() * 160; if (sy > -0.06 && sy < 0.3 && W.storm < 0.4 && Math.random() < 0.7) this.spawnV(); }
+    if (this.vT <= 0) { this.vT = 90 + voyageRandom() * 160; if (sy > -0.06 && sy < 0.3 && W.storm < 0.4 && voyageRandom() < 0.7) this.spawnV(); }
     // colonies over islands
     for (const I of Islands.active) {
       const d = Math.hypot(I.x - Weather.absX(), I.z - Weather.absZ()) - I.R;
@@ -176,7 +176,7 @@ const Birds = {
         } else {
           b.ang += b.dirn * spd / b.rad * dt;
           tgt = [sc.x + Math.cos(b.ang) * b.rad, b.alt, sc.z + Math.sin(b.ang) * b.rad];
-          if (Math.random() < dt * 0.12) b.dive = 2;
+          if (voyageRandom() < dt * 0.12) b.dive = 2;
         }
       }
       if (tgt) {
@@ -197,7 +197,7 @@ const Birds = {
     // calls
     this.callT -= dt;
     if (this.callT <= 0) {
-      this.callT = 2 + Math.random() * 5;
+      this.callT = 2 + voyageRandom() * 5;
       if (Snd.ready) {
         let calling = null, distance = 0, best = Infinity;
         for (const bird of this.list) {
@@ -205,7 +205,7 @@ const Birds = {
           const d = Math.hypot(bird.p[0]-Cam.pos[0], bird.p[1]-Cam.pos[1], bird.p[2]-Cam.pos[2]);
           if (d >= 220) continue;
           // Near birds carry, but neighbours in a flock can answer from their own bearing.
-          const score = d*(.75+.5*Math.random())*(bird === this.lastCaller ? 1.6 : 1);
+          const score = d*(.75+.5*voyageRandom())*(bird === this.lastCaller ? 1.6 : 1);
           if (score < best) { calling = bird; distance = d; best = score; }
         }
         this.lastCaller = calling;

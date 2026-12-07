@@ -43,13 +43,13 @@ const Whales = {
       state:'approach', t:0, wp, surf:0, surfMax, breach, blown:false, breath:null, splashed:false, vy:0, life:0, model:M4.ident() };
   },
   spawn(close) {
-    const f = Boat.fwd(), a = (Math.random() - 0.5) * 1.6, d = close ? 150 : 260 + Math.random() * 200;
+    const f = Boat.fwd(), a = (voyageRandom() - 0.5) * 1.6, d = close ? 150 : 260 + voyageRandom() * 200;
     const ca = Math.cos(a), sa = Math.sin(a);
     const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
     const x = Boat.x + dir[0] * d, z = Boat.z + dir[1] * d;
-    const side = Math.random() < 0.5 ? 1 : -1, sx = [f[1], -f[0]];
-    const wp = [Boat.x + f[0] * 70 + sx[0] * side * (35 + Math.random() * 50), Boat.z + f[1] * 70 + sx[1] * side * (35 + Math.random() * 50)];
-    this.list.push(this.newWhale(x,z,wp,close || Math.random()<.3,2+Math.floor(Math.random()*3)));
+    const side = voyageRandom() < 0.5 ? 1 : -1, sx = [f[1], -f[0]];
+    const wp = [Boat.x + f[0] * 70 + sx[0] * side * (35 + voyageRandom() * 50), Boat.z + f[1] * 70 + sx[1] * side * (35 + voyageRandom() * 50)];
+    this.list.push(this.newWhale(x,z,wp,close || voyageRandom()<.3,2+Math.floor(voyageRandom()*3)));
   },
   surfacePass() {
     const d=Math.hypot(Cam.dir[0],Cam.dir[2]) || 1, fx=Cam.dir[0]/d, fz=Cam.dir[2]/d;
@@ -84,7 +84,7 @@ const Whales = {
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = 60;
-      if (!this.list.length && W.storm < 0.55 && Math.random() < 0.15 + 0.6 * Weather.F.whale) { this.spawn(false); this.timer = 220 + Math.random() * 240; }
+      if (!this.list.length && W.storm < 0.55 && voyageRandom() < 0.15 + 0.6 * Weather.F.whale) { this.spawn(false); this.timer = 220 + voyageRandom() * 240; }
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const w = this.list[i]; w.t += dt; w.life += dt;
@@ -115,7 +115,7 @@ const Whales = {
         if (w.t > 11) {
           w.surf++;
           if (w.surf >= w.surfMax) { w.state = 'fluke'; w.t = 0; }
-          else { w.state = 'shallow'; w.t = 0; const f = [Math.sin(w.heading), Math.cos(w.heading)]; w.wp = [w.x + f[0] * 200 + (Math.random() - .5) * 120, w.z + f[1] * 200 + (Math.random() - .5) * 120]; }
+          else { w.state = 'shallow'; w.t = 0; const f = [Math.sin(w.heading), Math.cos(w.heading)]; w.wp = [w.x + f[0] * 200 + (voyageRandom() - .5) * 120, w.z + f[1] * 200 + (voyageRandom() - .5) * 120]; }
         }
       } else if (w.state === 'fluke') {
         const e = smooth(0, 5, w.t);
@@ -136,7 +136,7 @@ const Whales = {
         if (w.vy < 0 && w.y < -1 && w.splashed !== 2) {
           w.splashed = 2; const m = M4.xform(w.model, [0, 0, 2]);
           if(w.glow>.01){this.impactStrength=w.glow/dark;impact.set([m[0],m[2],0,w.glow]);}
-          for (let j = 0; j < 900; j++) { const a = Math.random() * TAU, r = Math.random() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + Math.random() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + Math.random() * 0.45); }
+          for (let j = 0; j < 900; j++) { const a = voyageRandom() * TAU, r = voyageRandom() * 7; Spray.emit([m[0] + Math.cos(a) * r, Waves.height(m[0], m[2]), m[2] + Math.sin(a) * r], [Math.cos(a) * 3.5, 4 + voyageRandom() * 11, Math.sin(a) * 3.5], 3, 2.4, j % 3 ? 0.9 : 0.35, 0.2 + voyageRandom() * 0.45); }
           if (Snd.ready) Snd.breach(...Snd.location(...m), -w.vy, w.roll);
         }
         if (w.y < -12) { w.state = 'deep'; w.t = 0; w.roll = 0; w.breach = false; }
@@ -151,9 +151,9 @@ const Whales = {
     // song
     this.songT -= dt;
     if (this.songT <= 0) {
-      this.songT = 9 + Math.random() * 16;
+      this.songT = 9 + voyageRandom() * 16;
       const singer = this.list[0];
-      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || Math.random() < 0.5)) {
+      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || voyageRandom() < 0.5)) {
         Snd.song(...Snd.location(singer.x, singer.y, singer.z), singer);
       }
     }

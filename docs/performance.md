@@ -23,10 +23,12 @@ node tools/performance-baseline.cjs --scenario=storm --renderer=legacy,webgpu,fo
 node tools/performance-baseline.cjs --scenario=storm --renderer=webgpu --gpu-passes --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --raw --output=output/renderer-storm-webgpu-passes.json
 ```
 
-`--renderer` 默认测 `legacy`。`webgpu` 请求 Three 的 WebGPU 后端，`forceWebGL` 请求 Three 的 WebGL2 后端。每轮轮换首个后端，分别启动新浏览器上下文。报告保留每轮的请求、首帧后的实际后端、回退原因、能力、实现版本、采样结束时的后端及画布实际尺寸。发生回退的请求返回失败状态，报告仍可用于排查。历史离线版可通过 `--file=路径` 对照。HTML 哈希标识被测文件，Git 提交和工作树状态描述运行工具的检出目录。
+`--renderer` 默认测 `legacy`。`webgpu` 请求 Three 的 WebGPU 后端，`forceWebGL` 请求 Three 的 WebGL2 后端。每轮轮换首个后端，分别启动新浏览器上下文。前台 Chrome 窗口固定在主显示器，报告记录窗口坐标，便于核对刷新率。所有后端统一用 `?seed=9848` 生成玩法随机数（Mulberry32），引擎创建对象时的随机调用不会消耗它。报告保留每轮的请求、首帧后的实际后端、回退原因、能力、实现版本、采样结束时的后端及画布实际尺寸。发生回退的请求返回失败状态，报告仍可用于排查。历史离线版可通过 `--file=路径` 对照。HTML 哈希标识被测文件，Git 提交和工作树状态描述运行工具的检出目录。
 
 `firstFrameReadyMs` 记录导航开始到游戏首次标记画面就绪的时间。`--raw` 在报告内保留逐帧的 rAF 时间戳、模拟时间、CPU 耗时和实际返回的 GPU 样本。每轮结束时工具写出 JSON，全部完成后 `complete` 为真。`acrossRounds` 列出成功轮次中 rAF、CPU 提交和可用整帧 GPU 三项 p95 的最小值、中位数和最大值。当前 Three 原型只覆盖部分场景。渲染比例、资源、通道与设备一致后，才能用多轮分位数评估迁移收益。
 
 请求 WebGPU 并使用 `--gpu-passes` 时，工具启用 `gpuProfile=1`。支持 `timestamp-query` 的设备可返回异步 GPU 渲染通道耗时，并报告跳过的不完整样本，通道间隔与整帧耗时仍缺测。对应样本中的绘制次数、三角形数和资源字节来自 Three 的统计，资源字节仅覆盖引擎跟踪的分配。Three WebGL2 路径以及缺少计时能力的设备会标出不可用。正常 rAF 对照单独采集。
+
+WebGPU 默认用全屏绘制更新云历史。将同一条 `--renderer=webgpu` 命令分别以默认方式和 `--cloud-compute` 运行，可以比较该项计算工作。后者会核实 `backend.capabilities.cloudHistory.actual` 为 `compute`，缺少能力而回到全屏绘制的结果会标记失败。
 
 `--visuals=目录` 会在所有计时结束后，为各场景和后端另开会话。工具在固定种子和模拟步数下输出 PNG，再从同一船位用正常 rAF 录制 10 秒 WebM。报告同时记录静帧的相机、船型、模拟时刻和像素尺寸，便于检查对照条件。录像需要 Playwright 的 FFmpeg，可通过 `npx playwright-core install ffmpeg` 安装。桌面结果只覆盖报告标注的浏览器和图形后端，iPhone、Android 和其他桌面平台需各自实测。

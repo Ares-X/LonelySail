@@ -53,9 +53,13 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 | `?renderer=webgpu` | 优先请求 adapter/device，通过 Three 的公开坐标系统确认后端。保留原镜头偏移，转换投影 Z 至 0…1，TSL 生成 WGSL | 初始化失败时在新画布试 Three WebGL2，再退原生。启动后可查询 `window.LoneSailRenderer` 的请求、实际后端和原因 |
 | `?renderer=forceWebGL` | Three WebGPURenderer 的 WebGL2 后端，GLSL、裁剪深度 −1…1，在独立画布创建全部资源 | 失败回原生。计时样本按实际后端标明。手动回到默认入口可移除 `renderer` 参数 |
 
-候选 PBR 船壳、帆和近港码头取自游戏的程序化几何。海面移植几何波段、风浪波包、浪峰泡沫近似和镜面反射。天空使用两张时间切片插值。原型的海网格密度、泡沫、天空历史和雾算法与 A 有差异；原生完整的雨幕体积、船尾流、海床折射、生物、景观、接触阴影和后处理仍需逐项对齐。即使同为 1280×720，当前场景的帧率也只能反映各自工作量。[候选场景与后端](../../src/experimental/three/index.js) · [海面](../../src/experimental/three/ocean.js) · [云历史](../../src/experimental/three/clouds.js) · [船与港口](../../src/experimental/three/scene-assets.js)
+候选 PBR 船壳、帆、近港码头、灯塔和礁石取自游戏的程序化几何，两处港湾的地表取自原有测深函数。海面移植几何波段、风浪波包、浪峰泡沫近似和镜面反射。天空使用两张 256² 云密度切片插值，雨滴接受场景深度遮挡。原型的海网格密度、泡沫、天空历史和雾算法与 A 有差异；原生完整的雨幕体积、船尾流、海床折射、生物、景观、接触阴影和后处理仍需逐项对齐。即使同为 1280×720，当前场景的帧率也只能反映各自工作量。[候选场景与后端](../../src/experimental/three/index.js) · [海面](../../src/experimental/three/ocean.js) · [云历史](../../src/experimental/three/clouds.js) · [船与港口](../../src/experimental/three/scene-assets.js)
 
-容量验收需记录实际纹理尺寸上限、颜色格式的渲染/过滤能力、深度格式、MSAA 与成功分配的附件。WebGPU 的 `timestamp-query` 和 GL 的异步计时扩展各自探测；只有收到有效 GPU 查询结果才报告 GPU 毫秒。后续 compute 应另用同一后端的开关复测 dispatch 和内存，WebGL2 可选 fullscreen ping-pong 或解析波。FFT 继续由 #114 对照。Three 的 storage texture 仅适用于 WebGPU；保留 CPU 浮力，使 GPU 工作不阻塞操船。[WebGPURenderer 参数](https://threejs.org/docs/pages/WebGPURenderer.html) · [StorageTexture 适用范围](https://threejs.org/docs/pages/StorageTexture.html) · [波谱实验 #114](https://github.com/Ares-X/LonelySail/issues/114)
+容量验收需记录实际纹理尺寸上限、颜色格式的渲染/过滤能力、深度格式、MSAA 与成功分配的附件。WebGPU 的 `timestamp-query` 和 GL 的异步计时扩展各自探测；只有收到有效 GPU 查询结果才报告 GPU 毫秒。候选云历史用相同密度函数、纹理格式和更新周期；在 WebGPU 请求上追加 `cloudCompute=1` 可把全屏绘制换成 8×8 工作组的写纹理计算。能力不足时仍用全屏绘制，实测路径见 `LoneSailRenderer.capabilities.cloudHistory`。FFT 继续由 #114 对照。Three 的 storage texture 仅适用于 WebGPU；保留 CPU 浮力，使 GPU 工作不阻塞操船。[WebGPURenderer 参数](https://threejs.org/docs/pages/WebGPURenderer.html) · [StorageTexture 适用范围](https://threejs.org/docs/pages/StorageTexture.html) · [波谱实验 #114](https://github.com/Ares-X/LonelySail/issues/114)
+
+实验支持港口和已接入的航线。未迁移的直达航线在创建图形设备前选择原生；在海上打开船坞、进入钓鱼或潜水等玩法时，会从航行检查点切换，首帧后恢复这次操作。移除查询参数即可重新从默认入口进入。切换沿用原有自由航行检查点的范围：绝对船位、船型、航向、速度、帆态、里程、航时和天气选择。瞬时波相、船身摇摆和镜头偏移没有序列化。IndexedDB 库名和存档结构保持兼容。
+
+维护上，加入一个近港资产时，几何与局部坐标来自现有玩法资源，Three 适配层只负责几何属性、材质、姿态和释放。改变船岸遮挡顺序仍要在两个后端各自验证。原生图形通道合并到 `render/frame.js` 的 89 行编排中，后续修改着色器的并行分支应在对应的 `render/legacy/` 模块重新接入并生成离线 HTML。
 
 ## 推广门槛
 

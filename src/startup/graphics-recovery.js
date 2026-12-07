@@ -22,7 +22,12 @@ async function restartWithRenderer(next, reason, action) {
   bootStatus('正在恢复航行画面');
   if (scenePresented && underway) saveGraphicsVoyage();
   if (Ledger.loaded) checkpointVoyageWrites();
-  const fallback = {requested: requestedRenderer, next, reason: String(reason), action};
+  // A click can launch the boat while its first GPU frame is still pending.
+  // That voyage has no presented position to checkpoint yet.
+  const departing = !scenePresented && underway && !voyage && !fromRlyeh &&
+    !QS.has('nostart') && !resumeVoyage;
+  const fallback = {requested: requestedRenderer, next, reason: String(reason), departing,
+    action:action ?? (!scenePresented ? rendererResume?.action : undefined)};
   // The URL path also works when the browser refuses history state writes.
   let retryURL;
   try {
@@ -35,7 +40,8 @@ async function restartWithRenderer(next, reason, action) {
   finally {
     const old = voyageRenderer;
     voyageRenderer = null;
-    try { old?.dispose(); }
+    try { await old?.dispose(); }
+    catch (error) { console.warn('renderer disposal', error); }
     finally {
       if (retryURL) location.replace(retryURL);
       else location.reload();

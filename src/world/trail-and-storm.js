@@ -76,7 +76,7 @@ const Storm = {
     if (!this.remainingKinds.length) this.remainingKinds = ['crack', 'double', 'roll', 'peel'];
     // Draw without replacement; also avoid repeating the last strike across two draws.
     const choices = this.remainingKinds.filter(kind => kind !== this.kind);
-    const kind = choices[Math.floor(Math.random()*choices.length)];
+    const kind = choices[Math.floor(voyageRandom()*choices.length)];
     this.remainingKinds.splice(this.remainingKinds.indexOf(kind), 1);
     this.kind = kind;
     return kind;
@@ -94,10 +94,10 @@ const Storm = {
     const charge = W.lightning;
     this.timer -= dt * charge;
     if (charge > 0 && this.timer <= 0) {
-      this.timer = 5 + Math.random() * 14;
-      const az = Math.atan2(Cam.dir[0], Cam.dir[2]) + (Math.random() - .5) * 1.6;
-      this.bolt = [az, Math.random()*100, 0, 0];
-      const range = Math.random(), delay = .4 + range*3.5;
+      this.timer = 5 + voyageRandom() * 14;
+      const az = Math.atan2(Cam.dir[0], Cam.dir[2]) + (voyageRandom() - .5) * 1.6;
+      this.bolt = [az, voyageRandom()*100, 0, 0];
+      const range = voyageRandom(), delay = .4 + range*3.5;
       this.strength = (.4 + .6*charge)*(1 - .12*range);
       const kind = this.nextKind(), strokes = lightningStrokes(kind);
       this.seq = strokes; this.st = 0;

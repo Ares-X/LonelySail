@@ -1,11 +1,11 @@
 // Runs before the classic game: a canvas can only ever belong to one graphics API.
-const requestedRenderer = ['webgpu', 'forceWebGL'].includes(bootQuery.get('renderer'))
-  ? bootQuery.get('renderer') : 'legacy';
-const previousRenderer = history.state?.loneSailRenderer;
-const rendererResume = previousRenderer?.requested === requestedRenderer ? previousRenderer : null;
-// The two authored underwater starts require native water-column rendering.
-const nativeStart = ['19', '20'].includes(bootQuery.get('scene'));
-const initialRenderer = graphicsRecoveryMode || nativeStart ? 'legacy' : (rendererResume?.next || requestedRenderer);
+// Only these authored routes have their defining scenery in the prototype.
+// Plain harbour departures and open-water voyages can use either backend.
+const experimentRoutes = ['01','02','03','04','05','07','09','11','12','13'];
+const sceneId = bootQuery.get('scene');
+const nativeSceneReason = sceneId && !experimentRoutes.includes(sceneId) ? 'native route: ' + sceneId :
+  !sceneId && bootQuery.get('encounter') === 'rlyeh' ? 'native encounter: rlyeh' : null;
+const initialRenderer = graphicsRecoveryMode || nativeSceneReason ? 'legacy' : (rendererResume?.next || requestedRenderer);
 const needsRendererPreparation = initialRenderer === 'webgpu' || initialRenderer === 'forceWebGL';
 let voyageRenderer = null;
 let pendingRendererLoss;
@@ -13,7 +13,7 @@ let useLegacyGraphics = true;
 const rendererInfo = window.LoneSailRenderer = {
   requested: requestedRenderer, actual: null,
   fallbackReason: rendererResume?.reason || (requestedRenderer === 'legacy' ? null :
-    graphicsRecoveryMode ? 'graphics-safe' : nativeStart ? 'underwater scene' : null),
+    graphicsRecoveryMode ? 'graphics-safe' : nativeSceneReason),
   capabilities: {}, revision: null
 };
 
@@ -46,7 +46,8 @@ async function prepareVoyageRenderer() {
         rendererInfo.fallbackReason = 'Three.js selected WebGL2';
       return;
     } catch (error) {
-      adapter?.dispose();
+      try { await adapter?.dispose(); }
+      catch (disposeError) { console.warn('renderer disposal', disposeError); }
       rendererInfo.fallbackReason = [rendererInfo.fallbackReason, requested + ': ' + error.message].filter(Boolean).join(' / ');
       // A failed init may already have acquired a context on this element.
       target.replaceWith(target.cloneNode(false));
