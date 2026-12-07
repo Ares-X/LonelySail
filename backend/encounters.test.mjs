@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
 import worker, {EncounterRendezvous} from './worker.mjs';
-import {ENCOUNTER_PROTOCOL, ENCOUNTER_SCOPE} from './encounter-rendezvous.mjs';
+import {ENCOUNTER_PROTOCOL, ENCOUNTER_SCOPE, UUID} from './encounter-rendezvous.mjs';
 
 const origin = 'https://staging.example.test', api = 'https://api.example.test';
 const ticketPath = '/v1/encounters/ticket';
@@ -69,6 +69,7 @@ function fixture() {
     env, db, socket,
     restart: () => { service = new EncounterRendezvous(ctx, env); },
     runAlarm: async () => { alarm = null; await service.alarm(); },
+    write: (socket, message) => service.webSocketMessage(socket, JSON.stringify(message)),
     send(path, options = {}) {
       const headers = new Headers({Origin:origin, ...options.headers});
       return worker.fetch(new Request(api + path, {...options, headers}), env);
@@ -197,6 +198,124 @@ test('a failed connection holds its socket pair in cooldown but permits a signed
     await join(restarted);
     assert.equal(a.state.pair.peer, restarted.state.session);
     assert.notEqual(a.state.pair.id, pairId);
+  } finally { f.db.close(); }
+});
+
+test('a private invitation pairs only its two members and keeps public discovery independent', async () => {
+  const f = fixture();
+  try {
+    const host = f.socket(), guest = f.socket(), otherHost = f.socket(), outsider = f.socket();
+    const publicA = f.socket(), publicB = f.socket();
+    await f.write(host, {type:'join',col:0,row:8});
+    await f.write(host, {type:'invite-create'});
+    const ready = host.messages[0];
+    assert.equal(ready.type, 'invite-ready');
+    assert.match(ready.code, UUID);
+    assert.ok(ready.expiresAt > Date.now());
+    await f.write(otherHost, {type:'invite-create'});
+    assert.notEqual(otherHost.messages[0].code, ready.code);
+    await f.write(host, {type:'join',col:0,row:8});
+    await f.write(publicA, {type:'join',col:1,row:8});
+    await f.write(publicB, {type:'join',col:0,row:8});
+    assert.equal(publicA.state.pair.peer, publicB.state.session);
+    assert.equal(host.state.col, null);
+    assert.equal(host.state.pair, null);
+
+    await f.write(guest, {type:'join',invite:ready.code});
+    const [joined, guestPair] = guest.messages;
+    const hostPair = host.messages.at(-1);
+    assert.deepEqual(joined, {type:'invite-joined',code:ready.code,expiresAt:ready.expiresAt,host:false});
+    assert.deepEqual(guestPair, {type:'pair',pairId:hostPair.pairId,offerer:!hostPair.offerer});
+    assert.equal(guest.state.col, null);
+    assert.equal(otherHost.state.pair, null);
+    await f.write(outsider, {type:'join',invite:ready.code});
+    assert.deepEqual(outsider.messages, [{type:'invite-rejected',reason:'full'}]);
+
+    const offerer = hostPair.offerer ? host : guest;
+    const answerer = hostPair.offerer ? guest : host;
+    const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+    const offer = {type:'signal',pairId:hostPair.pairId,description:{type:'offer',sdp}};
+    await f.write(outsider, offer);
+    assert.equal(answerer.messages.at(-1).type, 'pair');
+    await f.write(offerer, offer);
+    assert.deepEqual(answerer.messages.at(-1), offer);
+    const answer = {...offer, description:{type:'answer',sdp}};
+    await f.write(answerer, answer);
+    assert.deepEqual(offerer.messages.at(-1), answer);
+    assert.deepEqual(outsider.messages, [{type:'invite-rejected',reason:'full'}]);
+    const messageCount = guest.messages.length;
+    guest.state.lastPrivateJoin = 0;
+    await f.write(guest, {type:'join',invite:ready.code});
+    assert.equal(guest.messages.length, messageCount);
+    assert.equal(guest.state.pair.id, guestPair.pairId);
+  } finally { f.db.close(); }
+});
+
+test('only the creator can revoke, and the registered guest can reconnect after hibernation', async () => {
+  const f = fixture();
+  try {
+    const host = f.socket(), guest = f.socket();
+    await f.write(host, {type:'invite-create'});
+    const {code} = host.messages[0];
+    await f.write(guest, {type:'join',invite:code});
+    const firstPair = guest.state.pair.id;
+    const hostOwner = host.state.owner, guestOwner = guest.state.owner;
+    await f.write(guest, {type:'invite-revoke',invite:code});
+    assert.deepEqual(guest.messages.at(-1), {type:'invite-rejected',reason:'unavailable'});
+    assert.equal(host.state.pair.id, firstPair);
+    f.service.webSocketClose(guest, 1006);
+    f.service.webSocketClose(host, 1006);
+
+    const expiredAt = Date.now() - 1;
+    f.db.prepare('UPDATE invitations SET expires_at = ?').run(expiredAt);
+    f.restart();
+    await f.runAlarm();
+    const returningHost = f.socket(hostOwner), returningGuest = f.socket(guestOwner), stranger = f.socket();
+    await f.write(stranger, {type:'join',invite:code});
+    assert.deepEqual(stranger.messages, [{type:'invite-rejected',reason:'full'}]);
+    await f.write(returningHost, {type:'join',invite:code});
+    await f.write(returningGuest, {type:'join',invite:code});
+    assert.deepEqual(returningHost.messages[0], {type:'invite-joined',code,expiresAt:expiredAt,host:true});
+    assert.deepEqual(returningGuest.messages[0], {type:'invite-joined',code,expiresAt:expiredAt,host:false});
+    assert.equal(returningHost.state.pair.peer, returningGuest.state.session);
+    assert.notEqual(returningHost.state.pair.id, firstPair);
+
+    await f.write(returningHost, {type:'invite-revoke',invite:code});
+    for (const ws of [returningHost, returningGuest]) {
+      assert.ok(ws.messages.some(message => message.type === 'invite-rejected' && message.reason === 'revoked'));
+      assert.equal(ws.state, null);
+      assert.equal(ws.closeCode, 1000);
+    }
+    const revokedGuest = f.socket(guestOwner);
+    await f.write(revokedGuest, {type:'join',invite:code});
+    assert.deepEqual(revokedGuest.messages, [{type:'invite-rejected',reason:'expired'}]);
+  } finally { f.db.close(); }
+});
+
+test('an alarm removes unclaimed invitations and retires established rooms on schedule', async () => {
+  const f = fixture();
+  try {
+    const waiting = f.socket(), host = f.socket(), guest = f.socket();
+    await f.write(waiting, {type:'invite-create'});
+    await f.write(host, {type:'invite-create'});
+    const waitingCode = waiting.messages[0].code, activeCode = host.messages[0].code;
+    await f.write(guest, {type:'join',invite:activeCode});
+    const expiredAt = Date.now() - 1;
+    f.db.prepare('UPDATE invitations SET expires_at = ? WHERE code = ?').run(expiredAt, waitingCode);
+    f.db.prepare('UPDATE invitations SET retire_at = ? WHERE code = ?').run(expiredAt, activeCode);
+    f.restart();
+    await f.runAlarm();
+
+    for (const ws of [waiting, host, guest]) {
+      assert.ok(ws.messages.some(message => message.type === 'invite-rejected' && message.reason === 'expired'));
+      assert.equal(ws.state, null);
+      assert.equal(ws.closeCode, 1000);
+    }
+    assert.equal(f.db.prepare('SELECT count(*) AS total FROM invitations').get().total, 0);
+    const late = f.socket();
+    await f.write(late, {type:'join',invite:waitingCode});
+    assert.deepEqual(late.messages, [{type:'invite-rejected',reason:'expired'}]);
+    assert.equal(late.readyState, 1);
   } finally { f.db.close(); }
 });
 

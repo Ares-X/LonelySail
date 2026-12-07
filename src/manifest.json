@@ -123,6 +123,7 @@
     "community/bottles.js",
     "community/encounter-pose.js",
     "community/encounter-network.js",
+    "community/encounter-invite.js",
     "community/encounter-watch.js",
     "startup/voyage.js"
   ]
