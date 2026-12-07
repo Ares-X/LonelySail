@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const bundleScene = require('./bundle-three.cjs');
+const {addWebSeo} = require('./web-seo.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -26,6 +27,21 @@ function assemble() {
   return {startup, game, page};
 }
 
+function webAnalytics() {
+  const measurementId = process.env.LONELYSAIL_GA_MEASUREMENT_ID || '';
+  const cloudflareToken = process.env.LONELYSAIL_CF_ANALYTICS_TOKEN || '';
+  if (measurementId && !/^G-[A-Z0-9]+$/.test(measurementId)) {
+    throw Error('LONELYSAIL_GA_MEASUREMENT_ID must be a GA4 web measurement ID');
+  }
+  if (cloudflareToken && !/^[\da-f]{32}$/.test(cloudflareToken)) {
+    throw Error('LONELYSAIL_CF_ANALYTICS_TOKEN must be a Cloudflare Web Analytics site token');
+  }
+  if (!measurementId && !cloudflareToken) return '';
+
+  return '<script data-measurement-id="' + measurementId + '" data-cloudflare-token="' + cloudflareToken + '">\n' +
+    read('startup/web-analytics.js') + '</script>\n';
+}
+
 function renderBuild(online, scene = bundleScene(root)) {
   const {startup, game, page} = assemble();
   const files = new Map(), media = new Map();
@@ -46,9 +62,11 @@ function renderBuild(online, scene = bundleScene(root)) {
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
-    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file))
-      .replace(/(<meta property="og:image" content=")(\/assets\/)/, '$1https://lonelysail.app$2');
-    files.set('discover/index.html', discover);
+    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file));
+    const seo = addWebSeo(files, html, discover, assetURL);
+    const analytics = webAnalytics();
+    html = seo.html.replace('</head>', () => analytics + '</head>');
+    files.set('discover/index.html', seo.discover.replace('</head>', () => analytics + '</head>'));
     html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="/discover/">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
@@ -86,7 +104,8 @@ function main() {
   if (command === '--check') {
     const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
-    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js'];
+    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js',
+      'startup/web-analytics.js'];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
     const included = new Set();
     for (const file of ordered) {

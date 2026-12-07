@@ -49,6 +49,9 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   if (!PassagePilot.target && advanced<elapsed*.85) S.clockSlowed=true;
   else if (PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
   presentVoyage(presentDt,elapsed);
+  if (underway && !Anchorage.point && !CampShore.active && VoyageSurvival.phase==='aboard') {
+    window.recordLonelySailTime?.(advanced);
+  }
 }
 function frame(now) {
   const paused = modalPaused();
