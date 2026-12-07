@@ -254,8 +254,6 @@ function showDockModels() {
     }
     const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
     if (status !== gl.FRAMEBUFFER_COMPLETE) throw Error('船坞预览 framebuffer 0x' + status.toString(16));
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.byteLength, gl.STREAM_READ);
   }
   function paintCard(card) {
     // Find the two silhouette edges per row. Intervening pixels cannot change the crop.
@@ -288,6 +286,8 @@ function showDockModels() {
         paintedDye = Shipyard.fit(id).dye;
         drawDockedShip(FLEET.find(ship => ship.id === id), fbo, width, height);
         gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+        // Respecify the store before each transfer to release Chrome's old readback shadow.
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.byteLength, gl.STREAM_READ);
         // The offset overload queues a GPU transfer. Fence the transfer as well as the draw.
         gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -298,7 +298,7 @@ function showDockModels() {
       } else {
         const status = gl.clientWaitSync(fence, 0, 0);
         if (status === gl.WAIT_FAILED ||
-            (status === gl.TIMEOUT_EXPIRED && performance.now() - pendingSince > 10000)) {
+            (status === gl.TIMEOUT_EXPIRED && performance.now() - pendingSince > 30000)) {
           throw Error('船坞预览同步失败');
         }
         if (status !== gl.TIMEOUT_EXPIRED) {

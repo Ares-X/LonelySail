@@ -70,6 +70,10 @@ async function dockPixels(page) {
   });
 }
 async function reopenAfterPreviewFailure(page) {
+  const shadowWarnings=[];
+  page.on('console',message=>{
+    if (message.text().includes('READ-usage buffer was written, then fenced')) shadowWarnings.push(message.text());
+  });
   await page.goto(url);
   await page.evaluate(()=>{
     const copy=gl.getBufferSubData;
@@ -117,6 +121,7 @@ async function reopenAfterPreviewFailure(page) {
   }));
   assert.deepEqual(trace,{queued:count, copied:count, seaFrames:0, invalid:[]});
   assert.ok(silhouettes,'All previews preserve a visible ship against a transparent background');
+  assert.deepEqual(shadowWarnings,[],'Each queued transfer gets a fresh PBO store');
   assert.equal(await page.evaluate(()=>gl.getError()),0);
 }
 async function main() {
