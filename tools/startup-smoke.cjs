@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const http=require('node:http');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
 
 async function checkDownload(browser) {
@@ -100,22 +100,16 @@ async function check(browser,mode) {
         assert.equal(await page.locator('#boot-percent').textContent(),await page.locator('#boot-progress').evaluate(bar=>Math.round(bar.value/bar.max*100)+'%'));
         assert.equal(await page.locator('html').getAttribute('data-boot'),'loading');
         await page.locator('#launch').click();
-        assert.deepEqual(await page.evaluate(()=>[!!window.GAME,underway]),[false,true]);
+        assert.deepEqual(await page.evaluate(()=>[!!window.GAME,underway,queuedDeparture]),[false,false,true]);
+        await page.evaluate(()=>{bootProbe.release=true;});
+        await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway);
         await page.keyboard.press('h');
-        const stopped=await page.evaluate(()=>{
-          const draw=render;
-          bootProbe.frames=0;
-          render=(...args)=>{draw(...args); bootProbe.frames++;};
-          bootProbe.release=true;
-          return S.simT;
-        });
-        await page.waitForFunction(()=>bootProbe.frames===1);
-        assert.equal(await page.locator('html').getAttribute('data-boot'),'ready');
-        assert.ok(await page.locator('#help').isVisible());
+        await page.locator('#help[open]').waitFor();
+        const stopped=await page.evaluate(()=>S.simT);
         await page.setViewportSize({width:720,height:480});
         await page.waitForFunction(()=>canvas.width===720 && canvas.height===480);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-        assert.deepEqual(await page.evaluate(()=>[S.simT,bootProbe.frames]),[stopped,2]);
+        assert.equal(await page.evaluate(()=>S.simT),stopped);
         await page.keyboard.press('Escape');
       }
     }
@@ -123,15 +117,15 @@ async function check(browser,mode) {
     if(mode==='fallback'){
       await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
       const idle=await page.evaluate(async()=>{
-        const draw=render, time=S.simT;
+        const draw=render, start=[Boat.x,Boat.z], time=S.simT, distance=S.dist, started=performance.now();
         let frames=0;
         render=(...args)=>{frames++; return draw(...args);};
         try {
-          for(let i=0;i<6;i++) await new Promise(resolve=>requestAnimationFrame(resolve));
-          return {frames,elapsed:S.simT-time};
+          while(frames<2 && performance.now()-started<1800) await new Promise(resolve=>requestAnimationFrame(resolve));
+          return {frames,elapsed:S.simT-time,travel:Math.hypot(Boat.x-start[0],Boat.z-start[1]),earned:S.dist-distance};
         } finally { render=draw; }
       });
-      assert.ok(idle.elapsed>0 && idle.frames===0,JSON.stringify(idle));
+      assert.ok(idle.elapsed>0 && idle.frames>=2 && idle.travel>0 && idle.earned===0,JSON.stringify(idle));
     }
     if(!await page.evaluate(()=>underway)) await page.locator('#launch').click();
     const last=await page.evaluate(()=>GAME.S.simT);
@@ -142,46 +136,67 @@ async function check(browser,mode) {
     assert.equal(result.error,0); assert.equal(result.message,'');
   } finally { await page.close(); }
 }
-async function checkTempleEntry(browser){
-  const page=await browser.newPage({viewport:{width:720,height:480}});
-  try{
-    await page.goto(game);
+async function checkPassages(browser) {
+  const page=await browser.newPage({viewport:{width:920,height:620},offline:true});
+  try {
+    await page.goto(game+'?seed=0');
     await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
-    if(await page.evaluate(()=>!!parallelCompile)){
-      const deferred=await page.evaluate(()=>{
-        if(PR.undersea || PR.plankton)return false;
-        const query=gl.getProgramParameter.bind(gl);
-        window.releaseTempleLinks=false;
-        gl.getProgramParameter=(p,kind)=>{
-          if(!window.releaseTempleLinks && kind===parallelCompile.COMPLETION_STATUS_KHR &&
-              (p===PR.undersea?.p || p===PR.plankton?.p))return false;
-          return query(p,kind);
-        };
-        Waves.originX=templeSite.x+200; Waves.originZ=templeSite.z;
-        Boat.x=Boat.z=0;
-        TempleView.update();
-        if(!PR.undersea || !PR.plankton || TempleView.near)return false;
-        Waves.originX=templeSite.x+18;
-        TempleView.update();
-        return !TempleView.near && byId('temple-look').hidden;
-      });
-      assert.ok(deferred,'Normal sailing should prepare the dive programs on approach');
-      await page.evaluate(()=>{window.releaseTempleLinks=true;});
-      await page.waitForFunction(()=>{TempleView.update();return TempleView.near;});
-      await page.evaluate(()=>{byId('temple-look').click(); GAME.render();});
-      assert.deepEqual(await page.evaluate(()=>[TempleView.active,gl.getError()]),[true,0]);
+    const control=page.locator('#departure-weather');
+    await control.waitFor();
+    const seen=[];
+    for(let i=0;i<4;i++) {
+      const sample=await page.evaluate(()=>({weather:OVR[Weather.ovr].name,chosen:harbourPassage.hour,hour:Weather.hour}));
+      assert.ok(Math.abs(sample.hour-sample.chosen)<.25);
+      seen.push(sample);
+      await control.click();
     }
-    await page.goto(game+'?scene=19');
+    assert.equal(new Set(seen.map(p=>p.weather)).size,4);
+    assert.equal(new Set(seen.map(p=>Math.floor(p.chosen))).size,4);
+    assert.equal(await page.evaluate(()=>OVR[Weather.ovr].name),seen[0].weather);
+    console.log('First-screen passages:',seen.map(p=>p.weather+' '+p.chosen).join(', '));
+    await control.click();
+    const passage=await page.evaluate(()=>{
+      const before={x:Boat.x,z:Boat.z,heading:Boat.heading,hour:Weather.hour};
+      const waiting=!underway;
+      byId('launch').click();
+      return {waiting,underway,positionShift:Math.hypot(Boat.x-before.x,Boat.z-before.z),
+        turn:Boat.heading-before.heading,clockShift:Weather.hour-before.hour};
+    });
+    assert.ok(passage.waiting && passage.underway);
+    assert.deepEqual([passage.positionShift,passage.turn,passage.clockShift],[0,0,0],'Castoff inherits the displayed vessel and clock');
+    await page.goto(game+'?test');
+    await page.waitForFunction(()=>window.GAME && document.documentElement.hasAttribute('data-manual-frames'));
+    assert.equal(await page.evaluate(()=>scenePresented),false);
+    await page.evaluate(()=>GAME.render());
     await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+  } finally {await page.close();}
+}
+async function checkTempleEntry(browser) {
+  const page=await browser.newPage({viewport:{width:720,height:480},offline:true});
+  try {
+    await page.goto(game);
+    await page.waitForFunction(()=>bootRoot.dataset.boot==='ready');
+    assert.ok(await page.evaluate(()=>PR.undersea?.u.uEye && !!PR.plankton?.u.uSite),
+      'The two underwater programs are linked before the helm is handed over');
+    await page.locator('#launch').click();
+    await page.evaluate(()=>{
+      Waves.originX=templeSite.x+18; Waves.originZ=templeSite.z;
+      Boat.x=Boat.z=0; TempleView.update();
+    });
+    await page.locator('#temple-look').click();
+    assert.deepEqual(await page.evaluate(()=>[TempleView.active,gl.getError()]),[true,0]);
+    await page.goto(game+'?scene=19');
+    await page.waitForFunction(()=>bootRoot.dataset.boot==='ready');
     assert.deepEqual(await page.evaluate(()=>[TempleView.active,!!PR.undersea.u.uEye,!!PR.plankton.u.uSite,gl.getError()]),
       [true,true,true,0]);
-  }finally{await page.close();}
+  } finally {await page.close();}
 }
 
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     await checkDownload(browser);
+    await checkPassages(browser);
     await checkTempleEntry(browser);
     for (const mode of ['parallel','fallback','invalid','no-webgl']) await check(browser,mode);
   }

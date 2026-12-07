@@ -192,6 +192,13 @@ function resetInput() {
 addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  if (bootRoot.dataset.boot!=='ready' && !bootRoot.hasAttribute('data-manual-frames')) {
+    if (helmKeys.has(e.code) && !e.target.closest?.('button, a, select, input, textarea')) {
+      e.preventDefault();
+      requestDeparture();
+    }
+    return;
+  }
   if (CampShore.handleKey(e) || VoyageSurvival.keyboard(e,true) || byId('decision').open) return;
   // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
   const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
@@ -202,7 +209,6 @@ addEventListener('keydown', e => {
   }
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
-  if (['b','c','f','g','h','k','p','u'].includes(k)) previewHarbour();
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
   if (Fishing.phase !== 'off') {
     if (document.querySelector('dialog[open]')) return;
