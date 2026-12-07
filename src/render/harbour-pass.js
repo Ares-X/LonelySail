@@ -20,6 +20,7 @@ function harbourRendererOptions() {
 
 const warmHarbourLight=[1,.59,.22], greenHarbourLight=[.19,1,.60], towerLight=[1,.79,.48];
 const unlitSecondLamp=[0,0,0,0];
+const unlitWorldProp={colour:towerLight,lamp:[0,0,0],intensity:0,secondLamp:unlitSecondLamp};
 
 function lightHarbourPort(object) {
   const floating=object.port.id==='home', fitted=!!Ledger.state?.freight?.lensInstalled;
@@ -39,6 +40,8 @@ function lightHarbourPort(object) {
 
 function bindHarbourObject(P,object) {
   const {model,light}=object;
+  const wet=object.wet ?? Weather.cur.rain*.65;
+  if (P.propWet!==wet) { setU(P,'uWet',wet); P.propWet=wet; }
   setU(P,'uModel',model); setU(P,'uLanternCol',light.colour);
   setU(P,'uLanternOn',light.intensity); setU(P,'uLanternPos',light.lamp);
   setU(P,'uSecondLamp',light.secondLamp);
@@ -55,7 +58,7 @@ function bindHarbourPass(P,pass) {
   setU(P,'uWashStation',1/waterplanes.get(Boat.ship)[0].z);
   setU(P,'uHullWash',Boat.hullWash || dryWash);
   setU(P,'uBreakerReach',.36+.65*Math.min(Waves.Hs,3.8));
-  setU(P,'uWet',W.rain*.65);
+  P.propWet=null;
   gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
 }
 
@@ -105,5 +108,6 @@ function drawHarbourObjects(P,pass,lights) {
     objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
       light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:S.lanternOn*(.045+3.1*beacon.fl),secondLamp:unlitSecondLamp}});
   }
+  for (const collect of worldPropCollectors) collect(pass,objects,lights);
   drawHarbourPass(P,objects,pass);
 }

@@ -10,7 +10,7 @@ const glassLagoon = {
   description:'航标在湾外六米多深的水道。朝南侧白沙滩靠近，俯看可见帆影落在沙上。'
 };
 const campRoadstead = {
-  ...PineCampSite.landingWater, name:'风剪松岛 · 林边锚地', radius:15,
+  ...PineCampSite.landingWater, name:'风剪松岛 · 林边锚地', symbol:'pines', radius:15,
   description:'松林下的背风沙底。收帆减速，抛锚后可从这里登岸，沿小径走到火塘。'
 };
 const voyages = [

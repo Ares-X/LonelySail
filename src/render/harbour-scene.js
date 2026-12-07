@@ -1,5 +1,8 @@
 // One record per charted berth. The colour pass and water reflection share the
 // same mesh, floating pose, lamp positions and saved cargo.
+// Offshore content contributes opaque props to the same main and reflection passes as berths.
+const worldPropCollectors = new Set();
+
 const HarbourScene = {
   ports:HARBOURS.map(port=>{
     const work=harbourWorks[port.id];

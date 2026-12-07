@@ -1,5 +1,11 @@
 // The mirror and main view share simulation poses, the coast streaming deadline and one WebGL2 context.
 const mirrorProjectionScale = .84;
+function seaReflectionView(vp) {
+  const flip=M4.ident(); flip[5]=-1;
+  const wide=M4.ident(); wide[0]=wide[5]=mirrorProjectionScale;
+  return M4.mul(wide,M4.mul(vp,flip));
+}
+
 let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
   if(startupPrograms || runtimeHalted) return false;
@@ -38,9 +44,7 @@ function drawVoyageFrame(omit, timer) {
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
   gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
-  const flip = M4.ident(); flip[5] = -1;
-  const wide = M4.ident(); wide[0] = wide[5] = mirrorProjectionScale;
-  const mirrorVP = M4.mul(wide, M4.mul(Cam.vp, flip));
+  const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);

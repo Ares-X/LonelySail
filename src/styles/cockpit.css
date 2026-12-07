@@ -250,6 +250,17 @@ html[data-boot="ready"][data-underway] #boot-feedback,#hud:is(.fishing-active,.o
   #boot-feedback{bottom:max(10px,env(safe-area-inset-bottom));font-size:11px}
 }
 
+#home-bay-panel{width:min(350px,calc(100vw - 24px));background:#f3ead6;color:#273d42}
+#home-bay-panel .panel-head{background:#173541;color:#f9e9ca}
+.home-bay-controls{display:grid;gap:10px;padding:15px 18px}
+.home-bay-controls p{margin:0;font:14px/1.55 var(--sans)}
+.home-bay-controls button,.home-bay-controls select{min-height:44px;padding:6px 10px;background:#f9f0dd;color:#24424a;border:1px solid #bbaa85;border-radius:5px;font:600 13px var(--sans)}
+.home-bay-controls button:disabled,.home-bay-controls select:disabled{opacity:.55}
+#home-bay-fittings{display:grid;gap:8px}
+#home-bay-fittings label{display:flex;gap:8px;align-items:center}
+#home-bay-fittings select{flex:1}
+#home-bay-panel [hidden]{display:none}
+
 #cabin-controls{position:absolute;display:flex;flex-wrap:wrap;justify-content:center;gap:3px;left:50%;bottom:max(17px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:4px;background:#16262aeb;border:1px solid #cfb17b77;border-radius:6px;pointer-events:auto}
 #cabin-controls[hidden],#cabin-controls button[hidden]{display:none}
 #cabin-controls button{min-height:39px;padding:0 9px;border:0;box-shadow:none;background:transparent}

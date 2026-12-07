@@ -1,0 +1,16 @@
+<dialog id="home-bay-panel" aria-labelledby="home-bay-title">
+  <header class="panel-head"><h2 id="home-bay-title">归帆湾</h2><button class="panel-close" aria-label="关闭归帆湾">×</button></header>
+  <div class="home-bay-controls">
+    <p id="home-bay-note"></p>
+    <button id="home-bay-mark" type="button">在海图标出泊位</button>
+    <button id="home-bay-tie" type="button">系在泊位浮标</button>
+    <button id="home-bay-claim" type="button">记作归航海湾</button>
+    <div id="home-bay-fittings" hidden>
+      <button id="home-bay-light" type="button" aria-pressed="false">点亮灯塔</button>
+      <label for="home-bay-ornament">屋前纪念品<select id="home-bay-ornament">
+        <option value="none">留空</option><option value="pennant">青帆小旗</option><option value="shell">贝壳</option>
+      </select></label>
+    </div>
+    <p id="home-bay-status" role="status"></p>
+  </div>
+</dialog>
