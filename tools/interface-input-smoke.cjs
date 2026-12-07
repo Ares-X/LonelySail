@@ -55,6 +55,7 @@ async function main() {
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url+'?test');
     await page.locator('#launch').tap(); await elapsed(page);
+    await page.getByRole('button',{name:'原速 1×',exact:true}).tap();
     await page.getByRole('button',{name:'快航 3×',exact:true}).tap();
     assert.equal(await page.getByRole('button',{name:'原速 1×',exact:true}).getAttribute('aria-pressed'),'false');
     const menu=page.locator('#deck-tools-toggle');
