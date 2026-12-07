@@ -589,12 +589,12 @@ function updateSkyReflection(timer) {
   timer?.end();
 }
 
-// Test each island's full bounds against both the main and mirrored views.
-// A rejected island incurs neither terrain sampling nor mesh draws for that view.
-function inView(vp, x, z, radius, height) {
+// A conservative box must overlap all six clip planes of the requested view.
+// Island boxes are centered on the sea; birds pass their altitude explicitly.
+function inView(vp, x, z, radius, height, y=0) {
   for (let axis = 0; axis < 3; axis++) for (let sign = -1; sign <= 1; sign += 2) {
     const nx=vp[3]+sign*vp[axis], ny=vp[7]+sign*vp[axis+4], nz=vp[11]+sign*vp[axis+8];
-    const farCorner=nx*x+nz*z+vp[15]+sign*vp[axis+12]+radius*(Math.abs(nx)+Math.abs(nz))+height*Math.abs(ny);
+    const farCorner=nx*x+ny*y+nz*z+vp[15]+sign*vp[axis+12]+radius*(Math.abs(nx)+Math.abs(nz))+height*Math.abs(ny);
     if (farCorner < 0) return false;
   }
   return true;
@@ -773,7 +773,15 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
+  const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
+  if(cabinWick) {
+    const wick=M4.xform(Boat.model,junkShelter.wick);
+    const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+    setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
+  }
   drawVessel(P,vessel,Boat,!mirrored);
+  if(cabinWick) setU(P,'uSecondLamp',[0,0,0,0]);
+  Anchorage.draw(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -893,9 +901,11 @@ function drawSpindrift(W, timer) {
   setU(P,'uTint',add3(tint,scale3([.66,.74,.86],Storm.flash)));
   gl.uniform1i(P.u.uCloudNoise,7); gl.bindVertexArray(emptyVAO);
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  const small=RT.w<700, aerosolCount=small?30:48;
-  setU(P,'uAerosolCount',aerosolCount);
-  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+(small?72:132),21*21*2);
+  const small=RT.w<700, aerosolLimit=small?30:48;
+  const aerosolCount=Math.min(aerosolLimit,RT.profile.aerosol);
+  const drops=Math.min(small?72:132,RT.profile.drops);
+  setU(P,'uAerosolCount',aerosolCount); setU(P,'uDropStart',aerosolLimit);
+  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+drops,21*21*2);
   timer?.end();
 }
 
@@ -998,7 +1008,7 @@ function render(omit, timer) {
   // Catch-up steps still advance every animal and water contact. Both views
   // share the final poses, including when a test or photo renders twice.
   if (wildlifeFrameTime !== S.simT || Schools.survey!==Fishing.shoals) {
-    Fish.prepareInstances(); Schools.prepareUniforms(); Birds.build();
+    Fish.prepareInstances(); Schools.prepareUniforms();
     wildlifeFrameTime = S.simT;
   }
   WMap.update();
@@ -1039,6 +1049,7 @@ function render(omit, timer) {
   const flip = M4.ident(); flip[5] = -1;
   const wide = M4.ident(); wide[0] = wide[5] = .84;
   const mirrorVP = M4.mul(wide, M4.mul(Cam.vp, flip));
+  Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
@@ -1181,12 +1192,15 @@ function render(omit, timer) {
   if (W.rain > .001) {
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     P=PR.rain;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
+    const sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
+    setU(P,'uSheltered',+!!sheltered);
+    if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
     setU(P,'uT',S.simT%256);setU(P,'uRain',W.rain);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
     Waves.bind(P);
-    const count=13200*Math.pow(W.rain,.82);
+    const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
     setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));

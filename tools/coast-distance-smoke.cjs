@@ -22,6 +22,9 @@ async function checkTransitions() {
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
   gl.viewport(0,0,width,height);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.useProgram(P.p);
+  // This probe program uses the same sampler bindings as the live terrain.
+  gl.uniform1i(P.u.uIslandReliefMap,14);
+  gl.uniform1i(P.u.uLastReliefMap,15);
   const results=[];
   Islands.prepareChart();
   for(const I of [Islands.worldLand.find(i=>i.landGroup==='north-reach'),Islands.allSites.find(i=>i.id==='-87,18')]){
