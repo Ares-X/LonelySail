@@ -26,6 +26,7 @@ const Ledger = {
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
     }
+    Naturalist.validateDiscoveries(saved.journal.discoveries);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;

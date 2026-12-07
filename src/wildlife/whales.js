@@ -37,7 +37,7 @@ void main(){
   o=vec4(uTint*a,a);
 }`;
 const Whales = {
-  list: [], timer: 120, songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
+  list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
     return { x,z,y:-8, heading:Math.atan2(wp[0]-x,wp[1]-z), spd:2.2, pitch:0, roll:0, bend:0, fluke:0,
       state:'approach', t:0, wp, surf:0, surfMax, breach, blown:false, breath:null, splashed:false, vy:0, life:0, model:M4.ident() };
@@ -81,11 +81,6 @@ const Whales = {
         this.list.push(w);this.gyreIn=56+9*Math.sin(n*2.41)+(1-dark)*17;
       }else this.gyreIn=8;
     }
-    this.timer -= dt;
-    if (this.timer <= 0) {
-      this.timer = 60;
-      if (!this.list.length && W.storm < 0.55 && Math.random() < 0.15 + 0.6 * Weather.F.whale) { this.spawn(false); this.timer = 220 + Math.random() * 240; }
-    }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const w = this.list[i]; w.t += dt; w.life += dt;
       const range=SeaRegions.metric(gyre,w.x+Waves.originX,w.z+Waves.originZ);
@@ -115,7 +110,13 @@ const Whales = {
         if (w.t > 11) {
           w.surf++;
           if (w.surf >= w.surfMax) { w.state = 'fluke'; w.t = 0; }
-          else { w.state = 'shallow'; w.t = 0; const f = [Math.sin(w.heading), Math.cos(w.heading)]; w.wp = [w.x + f[0] * 200 + (Math.random() - .5) * 120, w.z + f[1] * 200 + (Math.random() - .5) * 120]; }
+          else {
+            w.state = 'shallow'; w.t = 0;
+            if (!w.crossing) {
+              const f=[Math.sin(w.heading),Math.cos(w.heading)];
+              w.wp=[w.x+f[0]*200+(Math.random()-.5)*120,w.z+f[1]*200+(Math.random()-.5)*120];
+            }
+          }
         }
       } else if (w.state === 'fluke') {
         const e = smooth(0, 5, w.t);

@@ -99,6 +99,10 @@
 #office-content .nature-remove:hover{background:#f2dcd0;color:#813c29}
 .nature-index{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
 #office-content .nature-index button{color:#2d5348;background:transparent}
+.nature-discoveries{margin:0 0 14px;border-block:1px solid #5d705b78;padding-block:8px}
+.nature-discoveries ul{list-style:none;margin:0;padding:0}
+.nature-discoveries li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 0;color:#293e35}
+.nature-discoveries li span{color:#596452;font:12px var(--sans);text-align:right}
 @media(max-width:510px){
   .nature-site{grid-template-columns:1fr}.nature-site-image{min-height:126px;max-height:18dvh;background-position:50% 29%}
   .nature-site-copy{padding:12px 14px}.nature-site-copy>strong{font-size:19px}
