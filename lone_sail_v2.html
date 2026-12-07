@@ -1025,6 +1025,17 @@ html[data-boot="ready"][data-underway] #boot-feedback,#hud:is(.fishing-active,.o
   #departure #launch-hint{margin-top:5px}
   #boot-feedback{bottom:max(10px,env(safe-area-inset-bottom));font-size:11px}
 }
+
+#home-bay-panel{width:min(350px,calc(100vw - 24px));background:#f3ead6;color:#273d42}
+#home-bay-panel .panel-head{background:#173541;color:#f9e9ca}
+.home-bay-controls{display:grid;gap:10px;padding:15px 18px}
+.home-bay-controls p{margin:0;font:14px/1.55 var(--sans)}
+.home-bay-controls button,.home-bay-controls select{min-height:44px;padding:6px 10px;background:#f9f0dd;color:#24424a;border:1px solid #bbaa85;border-radius:5px;font:600 13px var(--sans)}
+.home-bay-controls button:disabled,.home-bay-controls select:disabled{opacity:.55}
+#home-bay-fittings{display:grid;gap:8px}
+#home-bay-fittings label{display:flex;gap:8px;align-items:center}
+#home-bay-fittings select{flex:1}
+#home-bay-panel [hidden]{display:none}
 </style>
 </head>
 <body>
@@ -1163,6 +1174,7 @@ SOFTWARE. -->
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg>归帆湾</button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
@@ -1340,6 +1352,22 @@ SOFTWARE. -->
     <div id="office-content"></div>
     <p id="office-status" role="status" aria-live="polite"></p>
   </main>
+</dialog>
+<dialog id="home-bay-panel" aria-labelledby="home-bay-title">
+  <header class="panel-head"><h2 id="home-bay-title">归帆湾</h2><button class="panel-close" aria-label="关闭归帆湾">×</button></header>
+  <div class="home-bay-controls">
+    <p id="home-bay-note"></p>
+    <button id="home-bay-mark" type="button">在海图标出泊位</button>
+    <button id="home-bay-tie" type="button">系在泊位浮标</button>
+    <button id="home-bay-claim" type="button">记作归航海湾</button>
+    <div id="home-bay-fittings" hidden>
+      <button id="home-bay-light" type="button" aria-pressed="false">点亮灯塔</button>
+      <label for="home-bay-ornament">屋前纪念品<select id="home-bay-ornament">
+        <option value="none">留空</option><option value="pennant">青帆小旗</option><option value="shell">贝壳</option>
+      </select></label>
+    </div>
+    <p id="home-bay-status" role="status"></p>
+  </div>
 </dialog>
 <template id="treasury-page">
   <section class="treasury-sheet" aria-label="钱庄账户">
@@ -16904,12 +16932,21 @@ const harbourWorks = {
   home:{x:24,z:19,deck:1.10,halfWidth:2.45,halfLength:8.2,gangway:0},
   cape:{x:-22,z:16,deck:1.76,halfWidth:3.1,halfLength:9.4,gangway:46},
 };
+// The shallow pier is on the beach; the separate berth leaves ample room for the frigate.
+const homeBayShore={x:DEPARTURE.x-1712,z:DEPARTURE.z+6320};
+const homeBayBerth={id:'home-bay',kind:'sounding',symbol:'lighthouse',name:'归帆湾',
+  x:homeBayShore.x-24,z:homeBayShore.z-6,R:18,radius:12,
+  description:'白沙浅湾外的砂底泊位。沿南边木栈桥望见塔屋，入夜时两次短闪是归帆湾的灯号。'};
+const homeBayPier={x:46,z:-20,halfWidth:25,halfLength:1.55,gangway:0,
+  fenders:[{x:0,z:0,width:25,length:1.55}]};
+const collisionPiers=[...HARBOURS,homeBayBerth];
+
 // Test the oriented waterline against each fender face. Chart soundings use
 // point probes here as well, so the pilot leaves the same structures clear.
 function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
   const reach=halfLength+halfBeam;
-  for(const port of HARBOURS){
-    const work=harbourWorks[port.id];
+  for(const port of collisionPiers){
+    const work=port===homeBayBerth?homeBayPier:harbourWorks[port.id];
     const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
     if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
     for(const box of work.fenders){
@@ -18392,7 +18429,7 @@ const Boat = {
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
+    const moored=!underway || HomeBay.held || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
     // the lateral slip and gradually bends the track into the new heading.
@@ -23647,6 +23684,168 @@ const Cam = {
   }
 };
 
+const homeBayOrnaments=['none','pennant','shell'];
+const HomeBay={
+  tiedShip:null, writing:false, bellWatch:-1,
+  fresh() { return {owned:false,lit:false,ornament:'none'}; },
+  validate(state) {
+    if (typeof state.owned!=='boolean' || typeof state.lit!=='boolean' ||
+        !homeBayOrnaments.includes(state.ornament) || (!state.owned && (state.lit || state.ornament!=='none')))
+      throw Error('归帆湾存档无效。');
+  },
+  get state() { return Ledger.state?.homeBay; },
+  get range() { return Math.hypot(Globe.dx(homeBayBerth.x-Weather.absX()),homeBayBerth.z-Weather.absZ()); },
+  get held() { return this.tiedShip===Boat.ship && this.range<21; },
+  get anchored() { return typeof Anchorage!=='undefined' && !!Anchorage.point && this.range<21; },
+  canTie() {
+    if (this.range>=18 || !underway || this.anchored || Boat.ground>0 ||
+        Fishing.phase!=='off' || TempleView.active || SailTrial.phase==='sailing' ||
+        Weather.cur.storm>.63 || Waves.Hs>2.3 || Boat.area>.10 || Math.hypot(Boat.u,Boat.v)>.72) return false;
+    // Keep even loaded and twin-hulled boats off the shallows and fender.
+    const sections=waterplanes.get(Boat.ship);
+    const draft=1.3*Boat.ship.depth+Boat.ship.loadDraft+Freight.cargoKg/(seaDensity*sections.hydro.waterplaneM2);
+    const x=Weather.absX(), z=Weather.absZ(), length=Boat.ship.length*.56;
+    const headingX=Math.sin(Boat.heading), headingZ=Math.cos(Boat.heading);
+    for (const fore of [-length,0,length]) for (const side of [-Boat.ship.beam*.55,0,Boat.ship.beam*.55]) {
+      if (Islands.chartDepth(x+fore*headingX+side*headingZ,z+fore*headingZ-side*headingX)>-draft-.5) return false;
+    }
+    return !harbourContact(x,z,headingX,headingZ,length,Boat.ship.beam*.55);
+  },
+  init() {
+    this.panel=byId('home-bay-panel');
+    this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
+    byId('home-bay-open').onclick=()=>{
+      if (this.range>80) {UI.locateOnChart(homeBayBerth);return;}
+      this.refresh();
+      UI.togglePanel('home-bay-panel');
+    };
+    byId('home-bay-mark').onclick=()=>UI.locateOnChart(homeBayBerth);
+    byId('home-bay-tie').onclick=()=>this.toggleTie();
+    byId('home-bay-claim').onclick=()=>this.edit(state=>{state.owned=true;},'已记下这处归航泊位。');
+    byId('home-bay-light').onclick=()=>this.edit(state=>{
+      if (state.owned) state.lit=!state.lit;
+    },'灯火设置已保存。');
+    byId('home-bay-ornament').onchange=event=>{
+      const ornament=event.target.value;
+      if (homeBayOrnaments.includes(ornament)) this.edit(state=>{if (state.owned) state.ornament=ornament;},'纪念品已摆好。');
+    };
+    addEventListener('ledgerchange',()=>{if(this.panel.open)this.refresh();});
+  },
+  toggleTie() {
+    if (this.held) {this.tiedShip=null;this.refresh();return;}
+    if (!this.canTie()) return;
+    PassagePilot.stop();
+    PassagePilot.departureHeading=null;
+    resetInput(); this.tiedShip=Boat.ship;
+    this.refresh();
+  },
+  refresh() {
+    const held=this.held || this.anchored, state=this.state;
+    setReadout(byId('home-bay-note'), held ? '船已停稳，风浪仍从船底经过。' : this.range<18 ?
+      '收帆并等船慢下来，即可系在外侧浮标。' : '从西北侧驶向泊位浮标。浅滩上的木栈桥不能穿过。');
+    const tie=byId('home-bay-tie');
+    tie.disabled=!this.held && !this.canTie();
+    setReadout(tie,this.held?'解开缆绳':'系在泊位浮标');
+    const claim=byId('home-bay-claim'); claim.hidden=!!state?.owned;
+    claim.disabled=!Ledger.loaded || !held || this.writing;
+    byId('home-bay-fittings').hidden=!state?.owned;
+    const lamp=byId('home-bay-light');lamp.disabled=!held || this.writing;
+    setReadout(lamp,state?.lit?'熄灯':'点亮灯塔');
+    lamp.setAttribute('aria-pressed',String(!!state?.lit));
+    const decoration=byId('home-bay-ornament');decoration.disabled=!held || this.writing;
+    decoration.value=state?.ornament || 'none';
+  },
+  async edit(change,message) {
+    if (this.writing || !Ledger.loaded || !(this.held || this.anchored)) return;
+    this.writing=true;this.refresh();
+    const status=byId('home-bay-status');
+    try {
+      await Ledger.change(account=>change(account.homeBay));
+      setReadout(status,message);
+    } catch (error) {setReadout(status,'归航记录未写入 · '+error.message);}
+    finally {this.writing=false;this.refresh();}
+  },
+  updateSound() {
+    if (!(this.state?.lit && Sky.night>.42 && Snd.ready && Snd.ctx.state==='running' && this.range<200)) return;
+    const watch=Math.floor(S.t/18);
+    if (watch===this.bellWatch) return;
+    this.bellWatch=watch;
+    const volume=.032*(1-this.range/200), start=Snd.ctx.currentTime+.02;
+    Snd.tone(start,.36,461,456,volume,Snd.amb,'sine',.015);
+    Snd.tone(start+.57,.39,473,466,volume*.62,Snd.amb,'sine',.013);
+  },
+  build() {
+    const wood=[.31,.235,.151], weathered=[.27,.243,.192], iron=[.077,.085,.078];
+    const pier=new MeshBuilder(), buoy=new MeshBuilder(), house=new MeshBuilder(), tower=new MeshBuilder();
+    const towerLow=new MeshBuilder(), objects=homeBayOrnaments.slice(1).map(()=>new MeshBuilder());
+    const pileX=homeBayBerth.x+homeBayPier.x,pileZ=homeBayBerth.z+homeBayPier.z;
+    for (let x=-25;x<25;x+=.37)
+      pier.box(x,.78,-1.55,Math.min(x+.35,25),.91,1.55,wood,vesselMaterial.planking);
+    for (let x=-22;x<=24;x+=4.6) for (const z of [-1.29,1.29]) {
+      const bed=Islands.chartDepth(pileX+x,pileZ+z);
+      pier.cyl([x,Math.min(.76,bed-.24),z],[x,1.15,z],.16,.14,7,weathered,15);
+    }
+    buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,[.25,.25,.12],7,true);
+    buoy.cyl([0,.34,0],[0,.57,0],.08,.08,8,iron,2,true);
+    house.box(-4,-1,-2.9,4,3.1,2.9,weathered,15);
+    const roof=[.205,.097,.074], door=[.063,.082,.073];
+    house.quad([-4.3,3,-3.25],[-4.3,4.6,0],[4.3,4.6,0],[4.3,3,-3.25],roof,7);
+    house.quad([4.3,3,3.25],[4.3,4.6,0],[-4.3,4.6,0],[-4.3,3,3.25],roof,7);
+    house.tri([-4.03,3,2.9],[-4.03,4.6,0],[-4.03,3,-2.9],weathered,15);
+    house.tri([4.03,3,-2.9],[4.03,4.6,0],[4.03,3,2.9],weathered,15);
+    house.box(-4.06,.02,-.55,-3.96,2.08,.55,door,15);
+    for (const z of [-1.8,1.8]) house.box(-4.09,1.12,z-.36,-4.02,1.93,z+.36,[.16,.26,.25],3);
+    house.box(-6.1,-.12,-2.72,-4,.13,2.72,wood,15);
+    house.box(-5.8,.13,1.26,-5.12,1.02,2.32,weathered,15);
+    const ivory=[.62,.55,.40], black=[.096,.113,.111], glass=[.62,.48,.22];
+    for (const [mesh,segments] of [[tower,14],[towerLow,7]]) {
+      mesh.cyl([0,-.65,0],[0,8.4,0],1.34,.93,segments,ivory,7,true);
+      mesh.cyl([0,8.16,0],[0,8.43,0],1.4,1.4,segments,black,2,true);
+      mesh.cyl([0,8.44,0],[0,9.52,0],.75,.65,segments,glass,3,true);
+      mesh.cyl([0,9.45,0],[0,10.65,0],1.04,.09,segments,black,2,true);
+    }
+    objects[0].cyl([0,0,0],[0,2.4,0],.05,.04,7,wood,15);
+    addShorePennant(objects[0],0,2.3,0,-1.06,.54,[.17,.34,.36]);
+    objects[1].cyl([0,0,0],[0,.46,0],.36,.32,8,[.31,.34,.29],7,true);
+    for (let i=-2;i<=2;i++) objects[1].cyl([0,.42,0],[.13*i,.86-.029*i*i,.09*i],.078,.027,6,[.88,.71,.53],7,true);
+    this.towerHeight=Islands.chartDepth(homeBayShore.x+72,homeBayShore.z-74);
+    this.houseHeight=Islands.chartDepth(homeBayShore.x+69,homeBayShore.z-57);
+    return {pier:pier.build(),buoy:buoy.build(),house:house.build(),tower:tower.build(),towerLow:towerLow.build(),
+      objects:objects.map(mesh=>mesh.build())};
+  },
+  draw(P,vp,eye,mirrored,lights) {
+    const x=Globe.dx(homeBayShore.x-Waves.originX), z=homeBayShore.z-Waves.originZ;
+    const range=Math.hypot(x-eye[0],z-eye[2]);
+    if (range>1650 || !inView(vp,x+36,z-35,84,23)) return;
+    const models=this.models ||= this.build();
+    const pierX=x-24+homeBayPier.x, pierZ=z-6+homeBayPier.z;
+    const render=(mesh,px,py,pz)=>{
+      setU(P,'uModel',M4.trs([px,py,pz],0,0,0));
+      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    };
+    setU(P,'uWet',Weather.cur.rain*.35); setU(P,'uSecondLamp',[0,0,0,0]);
+    setU(P,'uLanternOn',0);
+    if (range<430) {
+      render(models.pier,pierX,0,pierZ);
+      render(models.buoy,x-24,Waves.height(x-24,z-6),z-6);
+    }
+    if (!this.state?.owned) return;
+    const towerX=x+72, towerZ=z-74, towerY=this.towerHeight;
+    const lamp=[towerX,towerY+9.02,towerZ], colour=[1,.69,.34], phase=S.t%10;
+    const flash=smooth(0,.10,phase)*(1-smooth(.26,.50,phase))+
+      smooth(.64,.74,phase)*(1-smooth(.89,1.14,phase));
+    const power=this.state.lit ? smooth(.03,.87,Sky.night)*(.24+1.65*flash) : 0;
+    setU(P,'uLanternCol',colour);setU(P,'uLanternPos',lamp);setU(P,'uLanternOn',power);
+    render(range<340 && !mirrored ? models.tower : models.towerLow,towerX,towerY,towerZ);
+    if (!mirrored && power>.05) lights.push({harbour:true,p:lamp,colour,intensity:power});
+    if (range>610) return;
+    render(models.house,x+69,this.houseHeight,z-57);
+    const decoration=homeBayOrnaments.indexOf(this.state.ornament)-1;
+    if (decoration>=0 && range<220 && !mirrored) render(models.objects[decoration],x+63,
+      this.houseHeight+.13,z-56);
+  },
+};
+
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const byId = id => document.getElementById(id);
 function setReadout(el, text) {
@@ -24206,7 +24405,7 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
-  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS],
+  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
@@ -24231,7 +24430,7 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      const symbol = I.symbol || I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
@@ -24634,7 +24833,7 @@ const Chart = {
       }
       if(this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if(!sea && !art || sea && I===this.target){
-          const symbol=this.symbols.get(I.voyageId || (sea?I.id:I.kind));
+          const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#e8dec2';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
@@ -24867,6 +25066,7 @@ const SailTrial = {
   },
   start() {
     if (this.phase==='sailing') return '试航已在进行中';
+    if (HomeBay.held) return '先解开归帆湾的缆绳';
     if (Fishing.phase!=='off') return '先收竿，再开始试航';
     if (TempleView.active) return '先回到水面，再开始试航';
     const x=Weather.absX(), z=Weather.absZ(), ship=Boat.ship;
@@ -24981,6 +25181,7 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
+    if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
@@ -31073,7 +31274,7 @@ function common(P, eye=Cam.pos) {
 const BIO = [0.15, 0.75, 1.0];
 function modalPaused() {
   return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
+    byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
@@ -31171,6 +31372,7 @@ function presentVoyage(presentDt) {
   const W=Weather.cur;
   Storm.update(presentDt,W);
   ReefSwimmers.update();
+  HomeBay.updateSound();
   ElderGaze.update(presentDt,W);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
@@ -32107,6 +32309,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     }
   }
   setU(P,'uSecondLamp',[0,0,0,0]);
+  HomeBay.draw(P,vp,eye,mirrored,lights);
   setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
     if(light.harbour || light.vessel) continue;
@@ -32641,7 +32844,7 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh(), homeBay:HomeBay.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -32670,6 +32873,7 @@ const Ledger = {
       if (bait[id]===undefined) bait[id]=amount;
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
+    HomeBay.validate(saved.homeBay);
     return saved;
   },
   init() {
@@ -35204,6 +35408,7 @@ byId('quay-deliver').onclick=async function() {
 };
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
+HomeBay.init();
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
 // Enter on the western shoulder of the swell, crossing the reef on a reach.

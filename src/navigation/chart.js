@@ -557,7 +557,7 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
-  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS],
+  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
@@ -582,7 +582,7 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      const symbol = I.symbol || I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
@@ -985,7 +985,7 @@ const Chart = {
       }
       if(this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if(!sea && !art || sea && I===this.target){
-          const symbol=this.symbols.get(I.voyageId || (sea?I.id:I.kind));
+          const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#e8dec2';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();

@@ -845,6 +845,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     }
   }
   setU(P,'uSecondLamp',[0,0,0,0]);
+  HomeBay.draw(P,vp,eye,mirrored,lights);
   setU(P,'uLanternCol',[1,.79,.48]);
   for (const light of lights) {
     if(light.harbour || light.vessel) continue;

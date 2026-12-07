@@ -38,6 +38,7 @@ const SailTrial = {
   },
   start() {
     if (this.phase==='sailing') return '试航已在进行中';
+    if (HomeBay.held) return '先解开归帆湾的缆绳';
     if (Fishing.phase!=='off') return '先收竿，再开始试航';
     if (TempleView.active) return '先回到水面，再开始试航';
     const x=Weather.absX(), z=Weather.absZ(), ship=Boat.ship;
@@ -152,6 +153,7 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
+    if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.

@@ -54,7 +54,7 @@ function common(P, eye=Cam.pos) {
 const BIO = [0.15, 0.75, 1.0];
 function modalPaused() {
   return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
+    byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
@@ -152,6 +152,7 @@ function presentVoyage(presentDt) {
   const W=Weather.cur;
   Storm.update(presentDt,W);
   ReefSwimmers.update();
+  HomeBay.updateSound();
   ElderGaze.update(presentDt,W);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;

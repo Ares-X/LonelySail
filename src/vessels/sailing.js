@@ -580,7 +580,7 @@ const Boat = {
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
+    const moored=!underway || HomeBay.held || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
     // the lateral slip and gradually bends the track into the new heading.

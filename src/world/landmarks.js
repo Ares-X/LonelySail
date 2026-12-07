@@ -105,12 +105,21 @@ const harbourWorks = {
   home:{x:24,z:19,deck:1.10,halfWidth:2.45,halfLength:8.2,gangway:0},
   cape:{x:-22,z:16,deck:1.76,halfWidth:3.1,halfLength:9.4,gangway:46},
 };
+// The shallow pier is on the beach; the separate berth leaves ample room for the frigate.
+const homeBayShore={x:DEPARTURE.x-1712,z:DEPARTURE.z+6320};
+const homeBayBerth={id:'home-bay',kind:'sounding',symbol:'lighthouse',name:'归帆湾',
+  x:homeBayShore.x-24,z:homeBayShore.z-6,R:18,radius:12,
+  description:'白沙浅湾外的砂底泊位。沿南边木栈桥望见塔屋，入夜时两次短闪是归帆湾的灯号。'};
+const homeBayPier={x:46,z:-20,halfWidth:25,halfLength:1.55,gangway:0,
+  fenders:[{x:0,z:0,width:25,length:1.55}]};
+const collisionPiers=[...HARBOURS,homeBayBerth];
+
 // Test the oriented waterline against each fender face. Chart soundings use
 // point probes here as well, so the pilot leaves the same structures clear.
 function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
   const reach=halfLength+halfBeam;
-  for(const port of HARBOURS){
-    const work=harbourWorks[port.id];
+  for(const port of collisionPiers){
+    const work=port===homeBayBerth?homeBayPier:harbourWorks[port.id];
     const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
     if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
     for(const box of work.fenders){
