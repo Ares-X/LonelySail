@@ -81,12 +81,15 @@ function measure() {
         });
         assert.deepEqual(moved,[512,4]);
       }else await page.evaluate(()=>GAME.render());
-      const {results,gl}=await page.evaluate(measure);
-      console.log(id,JSON.stringify(results));
-      assert.equal(gl,0);
-      for(const q of results){
-        assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
-        assert.ok(q.stern>.10,JSON.stringify(q));
+      for(const level of id==='sloop' ? [6,5,4] : [4]){
+        await page.evaluate(level=>{RenderResolution.level=level;GAME.render();},level);
+        const {results,gl}=await page.evaluate(measure);
+        console.log(id,level,JSON.stringify(results));
+        assert.equal(gl,0);
+        for(const q of results){
+          assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
+          assert.ok(q.stern>.10,JSON.stringify(q));
+        }
       }
       await page.close();
     }
