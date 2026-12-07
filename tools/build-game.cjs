@@ -4,12 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const bundleScene = require('./bundle-three.cjs');
+const {transformSync} = require('esbuild');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
-const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4'};
+const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
@@ -21,7 +22,12 @@ function assemble() {
   for (const slot of ['startup', 'styles', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
-  const styles = join(manifest.styles), startup = read('startup/cover.js'), game = join(manifest.scripts);
+  const styles = join(manifest.styles), startup = read('startup/cover.js');
+  // The concatenated game and its browser review tools share classic-script bindings.
+  // Compact the source while preserving names, shader strings and notices.
+  const game = transformSync(join(manifest.scripts), {
+    target:'es2022', charset:'utf8', minifyWhitespace:true, lineLimit:240, legalComments:'inline'
+  }).code;
   const page = template.replace('<!-- styles -->', () => '<style>\n' + styles + '</style>');
   return {startup, game, page};
 }
@@ -110,7 +116,7 @@ function main() {
     const record = path.join(root, '.pages-files.json');
     if (fs.existsSync(record)) {
       for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4))$/.test(name))
+        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4|mp3))$/.test(name))
           fs.rmSync(path.join(pages, name), {force:true});
       }
     }
