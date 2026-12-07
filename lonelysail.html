@@ -25377,17 +25377,17 @@ const Fish = {
       }`,PREC+`
       in vec2 vXZ;flat in vec4 vShape;uniform vec3 uLight;out vec4 o;
       void main(){
-        float t=vShape.x,end=vShape.w,entry=vShape.y,seed=vShape.z;
+        float t=vShape.x,end=vShape.w,entry=min(1.,vShape.y),foam=max(0.,vShape.y-1.),seed=vShape.z;
         vec2 q=vXZ/vec2(.80,1.13);float r=length(q), a=atan(q.y,q.x);
         float radius=.055+.66*t, aa=max(.012,fwidth(r)*.50);
         float d=r-radius-.025*sin(3.*a+seed+.6*t)-.014*sin(7.*a-seed);
-        float outer=1.-smoothstep(aa,aa+.021+.008*t,abs(d));
+        float outer=1.-smoothstep(aa,aa+.021+.008*t+.035*foam,abs(d));
         float inner=(1.-smoothstep(.013,.040+aa,abs(d+.13)))*smoothstep(.12,.38,t);
         float flank=abs(q.x)/max(.025,r),facet=.32+.68*smoothstep(-.72,.44,sin(3.*a+seed)+.60*sin(7.*a-seed-.6*t));
         float fan=smoothstep(.22,.82,flank+.20*(-q.y/max(.025,r)));
         float crest=(outer+.30*inner)*facet*fan;
         float stitch=exp(-14.*abs(q.x)-4.8*abs(q.y+.16))*(.6+.4*cos(28.*q.y))*(1.-smoothstep(.1,.53,t));
-        float alpha=(crest*.41+stitch*.54)*(1.-smoothstep(.09,end,t))*(.64+.36*entry);
+        float alpha=clamp((crest*(.41+.28*foam)+stitch*.54)*(1.-smoothstep(.09,end,t))*(.64+.36*entry),0.,1.);
         float dark=(1.-smoothstep(aa,.052+aa,abs(d+.053)))*fan*facet*(1.-smoothstep(.18,end,t))*.28;
         o=vec4(uLight*(.46*alpha+.035*dark),alpha+dark*(1.-alpha));
       }`,'flying fish surface rings');
@@ -25424,9 +25424,9 @@ const Fish = {
         tone:.83+.29*rng(),lead:i===0,launched:false,clearance:0});
     }
   },
-  surfaceRing(x,z,dx,dz,entry,seed,end) {
+  surfaceRing(x,z,dx,dz,entry,seed,end,schoolId=null) {
     if(this.rings.length === FISH_RINGS) this.rings.shift();
-    this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end});
+    this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end,schoolId});
   },
   contact(F,entry) {
     const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
@@ -26533,8 +26533,32 @@ const Schools = {
       if (Islands.heightAt(nx,nz)<-.38) { s.x=nx; s.z=nz; }
       else { s.vx=0; s.vz=0; }
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
-      if (s.k>.06 && !Fishing.shoals.some(survey=>survey.source===s)) this.waterContacts(s,dt,false);
-      if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
+      const range=Math.hypot(s.x-Boat.x,s.z-Boat.z);
+      if (s.t>s.life || range>2500) { this.list.splice(i,1); continue; }
+      if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
+      // Near the boat, actual fins and bodies generate the short contacts.
+      // Mid-distance shoals leave a few wider swirls without simulating every fin.
+      if (range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48) this.waterContacts(s,dt,false);
+      this.feedingSigns(s,W,range);
+    }
+  },
+  feedingSigns(s,W,range) {
+    if (!s.schoolId || s.k<.25) return;
+    const period=8.6+.40*s.seed;
+    const window=Math.floor((s.t-5+s.seed*.52)/period);
+    if (window<0 || window===s.lastFeedingWindow) return;
+    s.lastFeedingWindow=window;
+    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42 || Sky.sunDir[1]<-.055) return;
+    const directionX=Math.sin(s.heading),directionZ=Math.cos(s.heading);
+    const radius=clamp(s.R*.40,2.6,4.5);
+    const first=(Math.floor(s.seed*97)+window*3)%s.count;
+    let emitted=0;
+    for (let i=0;i<s.count && emitted<2;i++) {
+      const fish=feedingTurn(s,(first+i)%s.count,S.t,radius);
+      if (fish.depth>Math.max(.12,.56*fish.length) || Islands.heightAt(fish.x,fish.z)>-.40) continue;
+      Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
+      if (!emitted) s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
+      emitted++;
     }
   },
   surfaceTracks:new WeakMap(),
@@ -26570,7 +26594,7 @@ const Schools = {
         const speed=Math.abs(gap-prev.gap)/dt, entry=gap<0;
         const since=gap/(gap-prev.gap);
         const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
-        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91));
+        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91),s.schoolId);
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);
           splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,
@@ -26737,11 +26761,12 @@ const Birds = {
     }
   },
   spawnHunters(sc) {
-    const n = 4 + Math.floor(voyageRandom() * 8);
+    const n=3+Math.floor(voyageRandom()*4);
     for (let i = 0; i < n; i++) {
       const a = voyageRandom() * TAU;
       this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + voyageRandom() * 15, alt: 10 + voyageRandom() * 10, ang: a, dirn: voyageRandom() < 0.5 ? 1 : -1,
-        p: [sc.x + Math.cos(a) * 200, 30, sc.z + Math.sin(a) * 200], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life, dive: 0, cBody: [0.85, 0.85, 0.85], cWing: [0.7, 0.7, 0.72] });
+        p: [sc.x + Math.cos(a) * 165, 30, sc.z + Math.sin(a) * 165], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life,
+        leadHunter:i===0,dive:0,divePoint:null,cBody:[0.85,0.85,0.85],cWing:[0.7,0.7,0.72] });
     }
   },
   update(dt, W) {
@@ -26793,15 +26818,29 @@ const Birds = {
         if (b.life < 0) { this.list.splice(i, 1); continue; }
       } else if (b.mode === 'hunt') {
         const sc = b.school;
-        if (b.life < 0 || !Schools.list.includes(sc)) { b.mode = 'leave'; b.life = 0; continue; }
+        if (b.life < 0 || !Schools.list.includes(sc)) { b.mode='leave'; b.life=0; b.school=null; continue; }
         if (b.dive > 0) {
-          b.dive -= dt; tgt = [sc.x + Math.cos(b.ang) * sc.R * 0.5, -1, sc.z + Math.sin(b.ang) * sc.R * 0.5]; spd = 16;
+          const offset=b.divePoint;
+          b.dive-=dt; spd=16;
+          tgt=[sc.x+(offset?.dx ?? Math.cos(b.ang)*sc.R*.5),-1,sc.z+(offset?.dz ?? Math.sin(b.ang)*sc.R*.5)];
           const h = Waves.height(b.p[0], b.p[2]);
-          if (b.p[1] < h + 0.2) { splash(b.p[0], b.p[2], 12, 2.5, 0.5, 0.6, 0.3); b.dive = 0; b.p[1] = h + 0.3; b.v[1] = 4; }
+          if (b.p[1] < h+.2) {
+            const [x,,z]=b.p;
+            if (Islands.heightAt(x,z)<-.4) {
+              splash(x,z,12,2.5,.5,.6,.3,sc);
+              Fish.surfaceRing(x,z,Math.sin(b.ang),Math.cos(b.ang),true,sc.seed,1.7,sc.schoolId);
+            }
+            b.dive=0; b.p[1]=h+.3; b.v[1]=4;
+          }
         } else {
           b.ang += b.dirn * spd / b.rad * dt;
           tgt = [sc.x + Math.cos(b.ang) * b.rad, b.alt, sc.z + Math.sin(b.ang) * b.rad];
-          if (voyageRandom() < dt * 0.12) b.dive = 2;
+          const sign=sc.feedingSign;
+          if (b.leadHunter && sign && b.lastFeedingWindow!==sign.window && sc.t-sign.time<3 &&
+              Math.hypot(b.p[0]-sc.x,b.p[2]-sc.z)<29) {
+            b.lastFeedingWindow=sign.window;
+            b.dive=3.2; b.divePoint=sign;
+          } else if (voyageRandom()<dt*.09) { b.dive=2; b.divePoint=null; }
         }
       }
       if (tgt) {
