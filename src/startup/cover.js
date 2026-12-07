@@ -2,7 +2,7 @@
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
-const requestedRenderer = ['webgpu', 'forceWebGL'].includes(bootQuery.get('renderer'))
+const requestedRenderer = ['classic', 'webgpu', 'forceWebGL'].includes(bootQuery.get('renderer'))
   ? bootQuery.get('renderer') : 'legacy';
 const previousRenderer = history.state?.loneSailRenderer;
 const rendererResume = previousRenderer?.requested === requestedRenderer ? previousRenderer : null;

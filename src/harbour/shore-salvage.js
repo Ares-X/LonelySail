@@ -213,12 +213,25 @@ const ShoreSalvage = {
       this.paint(P,this.find(s.landed).kind,M4.mul(Boat.model,local));
     }
   },
-  drawRack(P,port,work,model) {
-    const rack=Ledger.state?.salvage?.returned[port.id];
-    rack?.forEach((kind,i)=>{
-      const pos=[.45-work.halfWidth,work.deck+.24,work.halfLength*.59-i*1.7];
-      this.paint(P,kind,M4.mul(model,M4.trs(pos,-.65,.12,0)));
-    });
+  collectRack(port,objects) {
+    const kinds=Ledger.state?.salvage?.returned?.[port.port.id];
+    if (!kinds) return;
+    const {work,rack}=port;
+    for (let i=0;i<kinds.length;i++) {
+      const kind=kinds[i];
+      let item=rack[i];
+      if (!item || item.kind!==kind) {
+        const pos=[.45-work.halfWidth,work.deck+.24,work.halfLength*.59-i*1.7];
+        const name=this.finds.find(find=>find.kind===kind)?.name || kind;
+        item=rack[i]={key:port.port.id+':rack:'+i+':'+kind,kind,name,mesh:this.mesh(kind),
+          local:M4.trs(pos,-.65,.12,0),light:port.light};
+      }
+      if (item.stamp!==port.stamp || item.x!==port.x || item.z!==port.z) {
+        item.model=M4.mul(port.model,item.local);
+        item.stamp=port.stamp; item.x=port.x; item.z=port.z;
+      }
+      objects.push(item);
+    }
   }
 };
 

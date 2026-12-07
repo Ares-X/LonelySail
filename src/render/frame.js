@@ -1,6 +1,6 @@
-// Native pass order. The mirrored and main views share one set of poses and one coast streaming deadline.
+// One pass order for native and classic Three WebGL2. The mirrored and main views share one set of poses and one coast streaming deadline.
 let wildlifeFrameTime = -1;
-function renderLegacy(omit, timer) {
+function renderGameWebGL(omit, timer) {
   if(startupPrograms || runtimeHalted) return false;
   resize();
   const W = Weather.cur;

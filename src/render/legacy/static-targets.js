@@ -31,7 +31,7 @@ function buildCloudVoxels() {
   return rgba;
 }
 // A 16 m surface patch stores short-wave slopes and foam coverage.
-const seaFilmProgram = useLegacyGraphics ? program(VS_FS, PREC + `
+const seaFilmProgram = useGameWebGL ? program(VS_FS, PREC + `
 in vec2 vUv; out vec4 o;
 vec2 seed(vec2 p){
   vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -91,7 +91,7 @@ void main(){
 // Bake a high-precision two-band seamless Fourier ocean slope spectrum once at startup.
 // RG holds 72 directional medium gravity-capillary modes (0.44m-8m) with Stokes crest advection;
 // BA holds 72 independent fine capillary micro-facet modes (0.075m-0.61m) advected onto crests.
-const waveDetailProgram = useLegacyGraphics ? program(VS_FS, PREC + `
+const waveDetailProgram = useGameWebGL ? program(VS_FS, PREC + `
 in vec2 vUv; out vec4 o;
 vec2 seed(vec2 p){
   vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -256,7 +256,7 @@ let pineShadowSun=[0,0,0];
 
 const shadowSize=512, pineShadowSize=192;
 const {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
-  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO} = useLegacyGraphics ? createLegacyStaticTargets() : {};
+  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO} = useGameWebGL ? createLegacyStaticTargets() : {};
 
 function createLegacyStaticTargets(){
   const cloudNoise=gl.createTexture();

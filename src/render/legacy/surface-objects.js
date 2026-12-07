@@ -174,7 +174,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       batch.island=I;batch.surveyLevel=surveyLevel;
       batch.model[12]=lx;batch.model[14]=lz;batchCount++;
     }
-    if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
+    if (I.light) lights.push({key:I.light,p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   if(depthOnly)return;
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
@@ -232,43 +232,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   setU(P,'uReliefSurvey',[0,0,0,0]);
   gl.activeTexture(gl.TEXTURE0);
-  // Fixed pier and moored lighter participate in the normal reflection pass.
-  // Warm running lamp at home, paired green leading lights after the lens arrives.
-  for(const port of HARBOURS){
-    const work=harbourWorks[port.id], floating=port.id==='home';
-    const x=Globe.dx(port.x-Waves.originX)+work.x,z=port.z-Waves.originZ+work.z;
-    if(Math.hypot(x-eye[0],z-eye[2])>1200 || !inView(vp,x,z,work.gangway+11,13)) continue;
-    const model=harbourModel(x,z,floating);
-    const fitted=!!Ledger.state?.freight?.lensInstalled;
-    const escort=FogVoyage.live;
-    // Before the lens delivery the keeper puts one low oil wick in the near
-    // pier housing for the returning fishing boat. The paired greens stay earned.
-    const wick=!floating && !fitted && escort?.stage==='escort' && escort.leg===FogWater.routes[escort.route].length-1;
-    const colour=floating||wick?[1,.59,.22]:[.19,1,.60];
-    const lamps=work.lamps.map(p=>M4.xform(model,p));
-    const signal=fitted&&!floating?Freight.lampSignal():0;
-    const intensity=floating || fitted ? S.lanternOn+signal : (wick ? .72*S.lanternOn : 0);
-    const secondary=fitted?intensity:0;
-    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',intensity);
-    setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],secondary]:[0,0,0,0]);
-    gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
-    ShoreSalvage.drawRack(P,port,work,model);
-    if(!mirrored) for(let i=0;i<lamps.length;i++){
-      const power=i===0?intensity:secondary;
-      if(power>.05) lights.push({harbour:true,p:lamps[i],colour,intensity:power});
-    }
-  }
-  setU(P,'uSecondLamp',[0,0,0,0]);
-  setU(P,'uLanternCol',[1,.79,.48]);
-  for (const light of lights) {
-    if(light.harbour || light.vessel) continue;
-    const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
-    // One sweep per revolution. The coast bears a faint pilot between flashes.
-    light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
-    setU(P,'uLanternPos',[light.p[0],light.p[1]+lighthouseLensY,light.p[2]]);
-    setU(P,'uModel',M4.trs(light.p,0,0,0)); setU(P,'uLanternOn',S.lanternOn*(.045+3.1*light.fl));
-    gl.bindVertexArray(lightMesh.vao); gl.drawArrays(gl.TRIANGLES,0,lightMesh.count);
-  }
+  drawHarbourObjects(P,{vp,eye,lightVP,lanternPos,frameTime,mirrored},lights);
   return lights;
 }
 

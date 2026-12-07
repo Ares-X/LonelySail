@@ -306,7 +306,7 @@ const WMap = {
   N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null,
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
-    if (!useLegacyGraphics) return;
+    if (!useGameWebGL) return;
     this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.N, this.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);

@@ -239,7 +239,7 @@ function inspectLegacyTargetLimits() {
 }
 function resize() {
   if (RT.w && performance.now()<RT.settleUntil) return false;
-  if (useLegacyGraphics) inspectLegacyTargetLimits();
+  if (useGameWebGL) inspectLegacyTargetLimits();
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
   const requested=Math.min(RenderResolution.density(),(RT.maxExtent?.[0] ?? Infinity)/width,(RT.maxExtent?.[1] ?? Infinity)/height);
   for (let attempt=0;attempt<3;attempt++) {
@@ -249,7 +249,7 @@ function resize() {
     if (w===RT.w && h===RT.h && profile===RT.profile) return false;
     // The Three renderer allocates its own targets in render(). Both backends
     // consume the same display budget and viewport for the game camera.
-    if (!useLegacyGraphics) {
+    if (!useGameWebGL) {
       RT.w=w; RT.h=h; RT.profile=profile;
       return true;
     }

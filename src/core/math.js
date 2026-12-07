@@ -68,6 +68,12 @@ const M4 = {
     const m = M4.mul(M4.mul(new Float32Array(Ry), new Float32Array(Rx)), new Float32Array(Rz));
     m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m;
   },
-  xform(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]]; },
+  xform(m, v, out=[]) {
+    const x=v[0], y=v[1], z=v[2];
+    out[0]=m[0]*x + m[4]*y + m[8]*z + m[12];
+    out[1]=m[1]*x + m[5]*y + m[9]*z + m[13];
+    out[2]=m[2]*x + m[6]*y + m[10]*z + m[14];
+    return out;
+  },
   xdir(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]]; },
 };

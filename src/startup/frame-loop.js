@@ -62,7 +62,7 @@ function frame(now) {
       const eco=RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
       if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
-        const timed=useLegacyGraphics && !paused && !coverVisible && RenderResolution.automatic &&
+        const timed=useGameWebGL && !paused && !coverVisible && RenderResolution.automatic &&
           (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
@@ -78,16 +78,16 @@ function frame(now) {
     console.error(error);
     if (runtimeHalted) return;
     if (++faultStreak >= 3) {
-      if (!useLegacyGraphics) { requestLegacyGraphics(error.message); return; }
+      if (!useGameWebGL) { requestLegacyGraphics(error.message); return; }
       haltVoyage('航行连续出错，已暂停。刷新后可重新启航，已写入航簿的进度会保留。', error?.stack || error);
       return;
     }
     byId('err').textContent='航行画面暂时中断，正在恢复。';
   }
-  if (running && useLegacyGraphics) requestAnimationFrame(frame);
+  if (running && useGameWebGL) requestAnimationFrame(frame);
 }
 
 function startVoyageLoop() {
-  if (useLegacyGraphics) requestAnimationFrame(frame);
+  if (useGameWebGL) requestAnimationFrame(frame);
   else voyageRenderer.setAnimationLoop(frame);
 }

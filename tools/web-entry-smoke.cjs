@@ -73,18 +73,21 @@ async function queuedVoyage(page, site) {
   assert.ok(site.requests.includes(local));
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
   assert.equal(await page.evaluate(() => gl.getError()), 0);
-  await checkExperimentModule(page);
+  await checkRendererModule(page, 'webgpu');
   assert.equal(site.requests.filter(name => /^assets\/render\/three\.[\da-f]{16}\.js$/.test(name)).length, 1);
+  assert.equal(site.requests.filter(name => name.startsWith('assets/render/')).length, 1);
 }
 
-async function checkExperimentModule(page) {
+async function checkRendererModule(page, kind) {
   // Importing the optional code must neither acquire the game's canvas nor start a second voyage.
-  await page.evaluate(async () => {
+  await page.evaluate(async kind => {
     const game = window.GAME;
-    const [first, second] = await Promise.all([loadThreeExperiment(), loadThreeExperiment()]);
-    if (first !== second || typeof first.createRenderer !== 'function' || window.GAME !== game)
+    const load = kind === 'classic' ? loadClassicHarbourRenderer : loadThreeExperiment;
+    const [first, second] = await Promise.all([load(), load()]);
+    const create = kind === 'classic' ? first.createClassicHarbourRenderer : first.createRenderer;
+    if (first !== second || typeof create !== 'function' || window.GAME !== game)
       throw new Error('The optional renderer must be a shared, lazily initialized module');
-  });
+  }, kind);
 }
 
 async function checkIcons(page, online) {
@@ -114,14 +117,19 @@ async function retryAndDirectVoyage(page, site) {
   await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
   assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
+  await checkRendererModule(page, 'classic');
+  assert.equal(site.requests.filter(name => /^assets\/render\/three-classic\.[\da-f]{16}\.js$/.test(name)).length, 1);
+  assert.equal(site.requests.filter(name => name.startsWith('assets/render/')).length, 1);
 }
 
 async function missingExperiment(page, site) {
-  await page.route('**/assets/render/three.*.js', route => route.abort());
-  await page.goto(site.url + '?scene=13&renderer=webgpu');
-  await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
-  assert.deepEqual(await page.evaluate(() => [LoneSailRenderer.actual, voyage.id, underway]), ['legacy', '13', true]);
-  assert.match(await page.evaluate(() => LoneSailRenderer.fallbackReason), /Three\.js/);
+  await page.route('**/assets/render/*.js', route => route.abort());
+  for (const renderer of ['webgpu', 'classic']) {
+    await page.goto(site.url + '?scene=13&renderer=' + renderer);
+    await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
+    assert.deepEqual(await page.evaluate(() => [LoneSailRenderer.actual, voyage.id, underway]), ['legacy', '13', true]);
+    assert.match(await page.evaluate(() => LoneSailRenderer.fallbackReason), /Three/);
+  }
 }
 
 async function offlineVoyage(page) {
@@ -141,18 +149,20 @@ async function offlineVoyage(page) {
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
-    await checkExperimentModule(page);
+    await checkRendererModule(page, 'webgpu');
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     assert.equal(await page.evaluate(() => gl.getError()), 0);
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'sloop'));
     await page.reload();
     await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'A previous selection takes priority over the cover ship');
+    await checkRendererModule(page, 'classic');
+    assert.deepEqual(external, [], 'The classic harbour module must also work without companion files');
   } finally { await fs.rm(temp, {recursive:true, force:true}); }
 }
 
 (async () => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser = await chromium.launch({headless:true, channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   let site;
   try {

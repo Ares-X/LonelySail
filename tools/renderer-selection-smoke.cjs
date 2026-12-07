@@ -32,16 +32,18 @@ function checkRouteSelection() {
     ['scene=glacier-approach', 'native route: glacier-approach'], ['encounter=rlyeh', 'native encounter: rlyeh'],
     ['scene=04', null], ['scene=13', null], ['', null],
   ];
-  for (const renderer of ['legacy', 'webgpu', 'forceWebGL']) {
+  for (const renderer of ['legacy', 'classic', 'webgpu', 'forceWebGL']) {
     for (const [route, nativeReason] of cases) {
       const bootQuery = new URLSearchParams(route);
       bootQuery.set('renderer', renderer);
       const {result} = boot(bootQuery.toString());
-      const expected = nativeReason ? 'legacy' : renderer;
-      assert.deepEqual(result, [expected, expected !== 'legacy', renderer === 'legacy' ? null : nativeReason],
+      const reason = renderer === 'legacy' || renderer === 'classic' ? null : nativeReason;
+      const expected = reason ? 'legacy' : renderer;
+      assert.deepEqual(result, [expected, expected !== 'legacy', reason],
         renderer + ' ' + route);
     }
   }
+  assert.deepEqual(boot('renderer=classic&graphics=safe').result, ['legacy',false,'graphics-safe']);
   const history = {loneSailRenderer:{requested:'forceWebGL', next:'legacy', reason:'first frame failed', departing:true}};
   assert.equal(boot('renderer=forceWebGL', history).direct, true, 'A pending departure hides the launch before the game loads.');
   assert.equal(boot('renderer=webgpu', history).direct, false, 'An unrelated history entry must not hide the launch.');

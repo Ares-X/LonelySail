@@ -5,9 +5,10 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const {pathToFileURL} = require('node:url');
 const captureSeed = 9848;
-const backendForRequest = {legacy:'legacy',webgpu:'webgpu',forceWebGL:'three-webgl2'};
+const backendForRequest = {legacy:'legacy',classic:'classic',webgpu:'webgpu',forceWebGL:'three-webgl2'};
 const scenarios = {
   harbour: {query:'nostart'},
+  'home-landing': {query:'nostart',action:'home-landing',focused:true},
   calm: {query:'scene=02'},
   storm: {query:'scene=04'},
   glacier: {query:'scene=glacier-approach'},
@@ -51,8 +52,69 @@ async function positionBenchmarkWindow(page,headless){
     return bounds;
   }finally{await session.detach();}
 }
+// Keep the landing in both views as the real simulation advances and rebases.
+// Playwright serializes this function for both visual and cadence checks.
+function frameHomeLanding(){
+  if(Cam.update.name!=='updateHomeLanding'){
+    const update=Cam.update;
+    Cam.update=function updateHomeLanding(...args){
+      update.apply(this,args);
+      const port=HARBOURS.find(p=>p.id==='home'), work=harbourWorks.home;
+      const x=Globe.dx(port.x-Waves.originX)+work.x, z=port.z-Waves.originZ+work.z;
+      this.pos=[x-7,3.3,z+10.5];
+      this.tgt=[x-.5,1.6,z+2.3];
+      this.up=[0,1,0];
+      this.dir=norm3(this.tgt.map((v,i)=>v-this.pos[i]));
+      this.fov=52*Math.PI/180;
+      this.proj=M4.persp(this.fov,canvas.width/canvas.height,.3,60000);
+      this.view=M4.lookAt(this.pos,this.tgt,this.up);
+      this.vp=M4.mul(this.proj,this.view);
+      const rotation=this.view.slice();
+      rotation[12]=rotation[13]=rotation[14]=0;
+      this.invVProt=M4.inv(M4.mul(this.proj,rotation));
+    };
+  }
+  Cam.update(0);
+}
+// A separate --harbour-profile run wraps the same group of visible objects
+// at the shared submission boundary; ordinary cadence has no draw wrapper.
+function installHarbourProfile(){
+  const state=window.__sailPerf,original=drawHarbourPass,home=harbourWorks.home.mesh;
+  const names=new Map(HARBOURS.map(port=>[harbourWorks[port.id].mesh,port.id]));
+  names.set(lightMesh,'lighthouse');
+  const stats=()=>({calls:0,homeVisiblePasses:0,cpuMs:[],meshGroups:{}});
+  state.harbour={homeMain:stats(),homeMirror:stats()};
+  drawHarbourPass=function(P,objects,pass){
+    if(!state.inFrame || !objects.length)return original.apply(this,arguments);
+    const key=pass.mirrored?'homeMirror':'homeMain',data=state.harbour[key],timer=state.harbourTimer;
+    const sampled=timer?.selected===key && !state.harbourQueryIssued;
+    if(sampled){timer.begin(key);state.harbourQueryIssued=true;}
+    const start=performance.now();
+    try{
+      const value=original.apply(this,arguments);
+      const elapsed=performance.now()-start;
+      if(sampled)timer.end();
+      if(!timer)data.cpuMs.push(elapsed);
+      data.calls++;
+      if(objects.some(object=>object.mesh===home))data.homeVisiblePasses++;
+      const group=objects.map(({mesh,kind})=>(names.get(mesh) || kind || 'fixture')+'@'+mesh.count/3).join('+');
+      data.meshGroups[group]=(data.meshGroups[group] || 0)+1;
+      if(!data.target)data.target={width:pass.width,height:pass.height};
+      return value;
+    }finally{if(sampled)timer.end(false);}
+  };
+}
 async function configureScene(page,o,name){
   const config=scenarios[name];
+  if(config.action==='home-landing'){
+    // Both home salvage returns are reachable in the real game. Include the
+    // rack to exercise multiple neighbouring draws in each shared target.
+    await page.evaluate(()=>Ledger.change(draft=>{
+      draft.salvage.landed=3;
+      draft.salvage.returned.home=['keepsake','box'];
+    }));
+    await page.evaluate(frameHomeLanding);
+  }
   if(config.action==='black-pearl'){
     await page.keyboard.press('b');
     await page.locator('#fleet-list button[data-ship="black-pearl"]').click();
@@ -140,4 +202,4 @@ async function captureVisuals(browser,o,scenario,renderer){
   }finally{await context.close();}
 }
 
-module.exports={captureSeed,backendForRequest,scenarios,seedGame,readBackend,gameURL,configureScene,captureVisuals,positionBenchmarkWindow};
+module.exports={captureSeed,backendForRequest,scenarios,seedGame,readBackend,gameURL,configureScene,frameHomeLanding,captureVisuals,positionBenchmarkWindow,installHarbourProfile};

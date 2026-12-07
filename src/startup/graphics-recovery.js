@@ -9,7 +9,7 @@ function checkpointVoyageWrites() {
     tx.oncomplete=tx.onabort=resolve;
   })).catch(error=>console.warn('voyage checkpoint',error));
 }
-if (useLegacyGraphics) canvas.addEventListener('webglcontextlost', checkpointVoyageWrites);
+if (useGameWebGL) canvas.addEventListener('webglcontextlost', checkpointVoyageWrites);
 
 // Once the game has bound input handlers and GPU resources, switching backend
 // requires a fresh document. The history entry carries the one-way fallback.
@@ -53,7 +53,7 @@ function requestLegacyGraphics(reason) {
 }
 
 function handoffRenderer(action) {
-  if (useLegacyGraphics) return false;
+  if (useGameWebGL) return false;
   restartWithRenderer('legacy', '原生场景 · ' + action, action);
   return true;
 }

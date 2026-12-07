@@ -12,7 +12,7 @@ byId('quay-deliver').onclick=async function() {
   } catch (error) { UI.toast(error.message); }
   finally { this.disabled=false; }
 };
-if (useLegacyGraphics) { Spray.init(); Fish.init(); Birds.init(); }
+if (useGameWebGL) { Spray.init(); Fish.init(); Birds.init(); }
  UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();

@@ -93,7 +93,7 @@ const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
 
 const {islHi,islLo,islHorizon,mainlandCoast,reliefMesh,whaleMesh,lightMesh} =
-  useLegacyGraphics ? buildLegacyScenery() : {};
+  useGameWebGL ? buildLegacyScenery() : {};
 function buildLegacyScenery() {
   for (const I of outerSkerries) {
     const b = new MeshBuilder();

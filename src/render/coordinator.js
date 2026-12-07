@@ -18,7 +18,7 @@ function markScenePresented() {
       history.replaceState(state, '');
     } catch {}
     if (recoveredVoyage) UI.toast('已接回中断时的船位');
-    if (useLegacyGraphics && rendererResume?.action) queueMicrotask(() => resumeRendererAction(rendererResume.action));
+    if (useGameWebGL && rendererResume?.action) queueMicrotask(() => resumeRendererAction(rendererResume.action));
   }
   bootRoot.removeAttribute('data-departing');
   window.removeEventListener('error', startupError);
@@ -26,8 +26,8 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
-  if (useLegacyGraphics) {
-    if (renderLegacy(omit, timer) && !gl.isContextLost()) markScenePresented();
+  if (useGameWebGL) {
+    if (renderGameWebGL(omit, timer) && !gl.isContextLost()) markScenePresented();
     return;
   }
   if (!voyageRenderer || runtimeHalted) return;
@@ -47,11 +47,36 @@ function voyageRendererReady() {
   }
 }
 
+// The classic renderer submits harbour meshes inside the game's WebGL frame graph.
+// On a failed port draw the game can submit the same mesh to the same attachments.
+function disableClassicHarbour(error) {
+  const adapter = classicHarbourRenderer;
+  classicHarbourRenderer = null;
+  rendererInfo.actual = 'legacy';
+  rendererInfo.revision = null;
+  rendererInfo.capabilities = {sceneColor:COLOR_FORMAT_NAME};
+  rendererInfo.fallbackReason = 'Three WebGLRenderer: ' + (error?.message || error);
+  try { adapter?.dispose(); }
+  catch (disposeError) { console.warn('harbour renderer disposal', disposeError); }
+}
+
+function startHarbourScene() {
+  rendererInfo.actual = 'legacy';
+  rendererInfo.capabilities = {sceneColor:COLOR_FORMAT_NAME};
+  if (classicHarbourFactory) {
+    try {
+      classicHarbourRenderer = classicHarbourFactory.createClassicHarbourRenderer(classicHarbourOptions());
+      rendererInfo.actual = 'classic';
+      rendererInfo.revision = classicHarbourRenderer.capabilities.threeRevision;
+      rendererInfo.capabilities = {...classicHarbourRenderer.capabilities, sceneColor:COLOR_FORMAT_NAME};
+    } catch (error) { disableClassicHarbour(error); }
+  }
+  voyageRendererReady();
+}
+
 async function startVoyageRenderer() {
-  if (useLegacyGraphics) {
-    rendererInfo.actual = 'legacy';
-    rendererInfo.capabilities = {sceneColor:COLOR_FORMAT_NAME};
-    startLegacyRenderer(voyageRendererReady);
+  if (useGameWebGL) {
+    startGameWebGL(startHarbourScene);
     return;
   }
   const adapter = voyageRenderer;

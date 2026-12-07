@@ -36,10 +36,27 @@ function buildHarbourGround(island) {
   return {geometry:{positions,normals,colors,indices}};
 }
 
-const harbourScenePorts = useLegacyGraphics ? [] : HARBOURS.map(port=>({
-  port, mesh:harbourWorks[port.id].mesh, model:M4.ident()
-}));
-const harbourSceneIslands = useLegacyGraphics ? [] : Islands.landmarks
+// Port mesh data and collision fenders come from the same authored work. The
+// native colour pass, its reflection and both Three renderers borrow this pose.
+const harbourScenePorts = HARBOURS.map(port=>{
+  const work=harbourWorks[port.id];
+  const lamps=work.lamps.map(()=>[0,0,0]);
+  return {key:port,name:port.name,port,work,mesh:work.mesh,model:M4.ident(),x:NaN,z:NaN,stamp:null,
+    lamps,light:{lamp:lamps[0],secondLamp:[0,0,0,0]},rack:[]};
+});
+
+function visibleHarbourPort(object,eye,vp,stamp) {
+  const {port,work,model}=object;
+  const x=Globe.dx(port.x-Waves.originX)+work.x, z=port.z-Waves.originZ+work.z;
+  if (Math.hypot(x-eye[0],z-eye[2])>1200 || (vp && !inView(vp,x,z,work.gangway+11,13))) return false;
+  if (stamp!==object.stamp || x!==object.x || z!==object.z) {
+    harbourModel(x,z,port.id==='home',model);
+    for (const [i,local] of work.lamps.entries()) M4.xform(model,local,object.lamps[i]);
+    object.stamp=stamp; object.x=x; object.z=z;
+  }
+  return true;
+}
+const harbourSceneIslands = useGameWebGL ? [] : Islands.landmarks
   .filter(island=>island.kind==='needles' || island.kind==='lighthouse')
   .map(island=>({island, objects:null, model:M4.ident()}));
 const visibleHarbourObjects = [];
@@ -47,11 +64,7 @@ const visibleHarbourObjects = [];
 function candidateHarbourScene() {
   visibleHarbourObjects.length=0;
   for (const object of harbourScenePorts) {
-    const {port,model}=object, work=harbourWorks[port.id];
-    const x=Globe.dx(port.x-Waves.originX)+work.x, z=port.z-Waves.originZ+work.z;
-    if (Math.hypot(x-Cam.pos[0],z-Cam.pos[2])>1200) continue;
-    harbourModel(x,z,port.id==='home',model);
-    visibleHarbourObjects.push(object);
+    if (visibleHarbourPort(object,Cam.pos,null,S.simT)) visibleHarbourObjects.push(object);
   }
   for (const entry of harbourSceneIslands) {
     const {island,model}=entry;

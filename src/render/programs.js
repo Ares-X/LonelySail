@@ -1,4 +1,4 @@
-const PR = useLegacyGraphics ? {
+const PR = useGameWebGL ? {
   sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
   reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
   spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const context = vm.createContext({bootQuery:new URLSearchParams(), useLegacyGraphics:false,
+const context = vm.createContext({bootQuery:new URLSearchParams(), useGameWebGL:false,
   makeVAO:attributes => ({attributes}),
   PREC:'', BOAT_SHADOW:'', CLOUD_LIGHT:'', COASTAL_STONE:'', SURFACE_LIGHT:'', GLSL_COAST_LIGHT:''});
 for (const file of ['core/math.js','shaders/vessels.js','vessels/geometry.js']) {
@@ -21,7 +21,7 @@ const fixture = vm.runInContext(`(() => {
   builder.tri(...triangle,[.27,.15,.07],vesselMaterial.planking);
   const authored=new Float32Array(builder.c);
   const {geometry}=builder.build();
-  useLegacyGraphics=true;
+  useGameWebGL=true;
   const native=builder.build().attributes;
   return {authored, geometry, native, hemp:pearlHemp};
 })()`,context);

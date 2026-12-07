@@ -276,7 +276,7 @@ function buildJunk(ship) {
     // height and rake once to avoid deriving sail coordinates every frame.
     function buildHardSail(builder) {
       const mesh=builder.build();
-      if (!useLegacyGraphics) return mesh;
+      if (!useGameWebGL) return mesh;
       const data=new Float32Array(mesh.count*2);
       for (let i=0; i<mesh.count; i++) {
         const y=builder.p[i*3+1], localZ=builder.p[i*3+2]/scale;

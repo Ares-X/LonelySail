@@ -23,7 +23,7 @@ function finishStartupPrograms() {
   waveDetail=bakeSurfaceTexture(waveDetailProgram,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,'海浪频谱');
 }
 
-function startLegacyRenderer(onReady) {
+function startGameWebGL(onReady) {
   const testing=QS.has('test'), total=startupPrograms.length;
   let linked=0;
   function linkPrograms() {

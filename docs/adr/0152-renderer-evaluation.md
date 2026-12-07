@@ -2,7 +2,7 @@
 
 **决定**　维护一个航行模拟和一套游戏状态。生产入口继续使用原生 WebGL2。Three.js WebGPURenderer 通过显式参数试验 WebGPU 和 Three 的 WebGL2 后端。推广条件是同等场景下同时获得可见的画质提升与可重复的性能收益。[提案 #152](https://github.com/Ares-X/LonelySail/issues/152)
 
-**选型建议**　新做的灯塔浅水场景表明，同一套预过滤和 8× 各向异性采样能在四条路径上提高保真度并降低 GPU 开销。经典 Three WebGLRenderer 在相同 GLSL 下与原生逐像素相同，能复用现有海天算法，并提供标准资产工作流，是此项目下一步整合场景与资产的首选。当前游戏仍以原生 WebGL2 发布。已实现的 WebGPU/TSL 整游戏原型保留为实验；经典 Three 的整游戏接入尚需验证共享深度、倒影、透明、资源寿命及移动性能。[等复杂度实验与数据](../renderer-study.md)
+**选型建议**　新做的灯塔浅水场景表明，同一套预过滤和 8× 各向异性采样能在四条路径上提高保真度并降低 GPU 开销。经典 Three WebGLRenderer 在相同 GLSL 下与原生逐像素相同，能复用现有海天算法，并提供标准资产工作流，是此项目下一步整合场景与资产的首选。当前游戏仍以原生 WebGL2 发布。经典 Three 已通过 `renderer=classic` 接入正式港口资产，主画面和倒影共用游戏的颜色、深度、灯光和材质程序源码。WebGPU/TSL 原型仍独立试验。[等复杂度实验与数据](../renderer-study.md)
 
 ## 对《孤帆》选型建议的判断
 
@@ -77,6 +77,7 @@ WebGPU 上的另一项等画质实验使用相同的 256² 云密度缓存，分
 | 请求 | 后端、坐标和资源 | 失败与诊断 |
 | --- | --- | --- |
 | 默认或 `?renderer=legacy` | 原生 WebGL2，裁剪深度 −1…1，沿用上表资源 | 沿用一次自动图形恢复、低显存档及航行检查点 |
+| `?renderer=classic` | 经典 `WebGLRenderer` 在正常 WebGL2 帧图中提交起航港浮驳、灯岬栈桥、灯塔与归还的打捞物。使用同一画布、顶点缓冲和原有 GLSL | 模块或程序不可用时使用原生港口；绘制失败时在本帧接管，航行操作和存档沿用原路径 |
 | `?renderer=webgpu` | 优先请求 adapter/device，通过 Three 的公开坐标系统确认后端。保留原镜头偏移，转换投影 Z 至 0…1，TSL 生成 WGSL | 初始化失败时在新画布试 Three WebGL2，再退原生。启动后可查询 `window.LoneSailRenderer` 的请求、实际后端和原因 |
 | `?renderer=forceWebGL` | Three WebGPURenderer 的 WebGL2 后端，GLSL、裁剪深度 −1…1，在独立画布创建全部资源 | 失败回原生。计时样本按实际后端标明。手动回到默认入口可移除 `renderer` 参数 |
 
@@ -84,7 +85,7 @@ WebGPU 上的另一项等画质实验使用相同的 256² 云密度缓存，分
 
 容量验收需记录实际纹理尺寸上限、颜色格式的渲染/过滤能力、深度格式、MSAA 与成功分配的附件。WebGPU 的 `timestamp-query` 和 GL 的异步计时扩展各自探测；只有收到有效 GPU 查询结果才报告 GPU 毫秒。候选云历史用相同密度函数、纹理格式和更新周期；在 WebGPU 请求上追加 `cloudCompute=1` 可把全屏绘制换成 8×8 工作组的写纹理计算。能力不足时仍用全屏绘制，实测路径见 `LoneSailRenderer.capabilities.cloudHistory`。FFT 继续由 #114 对照。Three 的 storage texture 仅适用于 WebGPU；保留 CPU 浮力，使 GPU 工作不阻塞操船。[WebGPURenderer 参数](https://threejs.org/docs/pages/WebGPURenderer.html) · [StorageTexture 适用范围](https://threejs.org/docs/pages/StorageTexture.html) · [波谱实验 #114](https://github.com/Ares-X/LonelySail/issues/114)
 
-实验支持港口和已接入的航线。未迁移的直达航线在创建图形设备前选择原生；在海上打开船坞、进入钓鱼或潜水等玩法时，会从航行检查点切换，首帧后恢复这次操作。移除查询参数即可重新从默认入口进入。切换沿用原有自由航行检查点的范围：绝对船位、船型、航向、速度、帆态、里程、航时和天气选择。瞬时波相、船身摇摆和镜头偏移没有序列化。IndexedDB 库名和存档结构保持兼容。
+WebGPU/TSL 实验支持港口和已接入的航线。未迁移的直达航线在创建图形设备前选择原生；在海上打开船坞、进入钓鱼或潜水等玩法时，会从航行检查点切换，首帧后恢复这次操作。移除查询参数即可重新从默认入口进入。切换沿用原有自由航行检查点的范围：绝对船位、船型、航向、速度、帆态、里程、航时和天气选择。瞬时波相、船身摇摆和镜头偏移没有序列化。IndexedDB 库名和存档结构保持兼容。
 
 维护上，加入一个近港资产时，几何与局部坐标来自现有玩法资源，Three 适配层只负责几何属性、材质、姿态和释放。改变船岸遮挡顺序仍要在两个后端各自验证。原生图形通道合并到 `render/frame.js` 的 89 行编排中，后续修改着色器的并行分支应在对应的 `render/legacy/` 模块重新接入并生成离线 HTML。
 

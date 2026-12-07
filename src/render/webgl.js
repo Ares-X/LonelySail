@@ -1,8 +1,8 @@
 /* ---------------- GL helpers ---------------- */
 const canvas = document.getElementById('c');
 // Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
-const gl = useLegacyGraphics ? canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }) : null;
-if (useLegacyGraphics && !gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
+const gl = useGameWebGL ? canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }) : null;
+if (useGameWebGL && !gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
 let runtimeHalted = false;
 function haltVoyage(message, details, retry) {
   runtimeHalted = true;
@@ -79,6 +79,14 @@ function compile(type, source) {
   gl.compileShader(shader);
   return shader;
 }
+function loadUniformLocations(p, uniforms={}) {
+  const count = gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
+  for (let i=0;i<count;i++) {
+    const info = gl.getActiveUniform(p,i);
+    uniforms[info.name.replace(/\[0\]$/,'')] = gl.getUniformLocation(p,info.name);
+  }
+  return uniforms;
+}
 function program(vs, fs, name) {
   const p=gl.createProgram(), u={};
   const vertex=compile(gl.VERTEX_SHADER,vs), fragment=compile(gl.FRAGMENT_SHADER,fs);
@@ -96,11 +104,7 @@ function program(vs, fs, name) {
     }
     if (!HAS_FLOAT && fs.includes(COLOR_STORAGE))
       gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
-    const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
-    for (let i=0;i<n;i++) {
-      const info=gl.getActiveUniform(p,i);
-      u[info.name.replace(/\[0\]$/,'')]=gl.getUniformLocation(p,info.name);
-    }
+    loadUniformLocations(p,u);
     gl.detachShader(p,vertex); gl.deleteShader(vertex);
     gl.detachShader(p,fragment); gl.deleteShader(fragment);
   }
@@ -109,12 +113,15 @@ function program(vs, fs, name) {
 }
 // All scene layers share one linear exposure before the hardware sRGB write.
 // Leaving alpha in its original units preserves coverage and premultiplied blending.
-function sceneProgram(vs, fs, name) {
+function sceneFragmentSource(fs) {
   if (!HAS_FLOAT) {
     fs = fs.replace(PREC, PREC + COLOR_STORAGE + '#define main shadeScene\n')
       + '\n#undef main\nvoid main(){shadeScene();o.rgb*=storageScale.x;}';
   }
-  return program(vs,fs,name);
+  return fs;
+}
+function sceneProgram(vs, fs, name) {
+  return program(vs,sceneFragmentSource(fs),name);
 }
 // generic uniform setter by value shape
 function setU(prog, name, v) {

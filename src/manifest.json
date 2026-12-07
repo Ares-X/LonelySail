@@ -65,6 +65,7 @@
     "voyage/simulation.js",
     "render/performance.js",
     "render/legacy/vessels.js",
+    "render/harbour-pass.js",
     "render/legacy/dock-preview.js",
     "render/legacy/apparitions.js",
     "render/legacy/atmosphere.js",

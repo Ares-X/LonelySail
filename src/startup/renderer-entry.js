@@ -3,13 +3,18 @@
 // Plain harbour departures and open-water voyages can use either backend.
 const experimentRoutes = ['01','02','03','04','05','07','09','11','12','13'];
 const sceneId = bootQuery.get('scene');
-const nativeSceneReason = sceneId && !experimentRoutes.includes(sceneId) ? 'native route: ' + sceneId :
-  !sceneId && bootQuery.get('encounter') === 'rlyeh' ? 'native encounter: rlyeh' : null;
+const modernRequest = requestedRenderer === 'webgpu' || requestedRenderer === 'forceWebGL';
+let nativeSceneReason = null;
+if (modernRequest) {
+  if (sceneId && !experimentRoutes.includes(sceneId)) nativeSceneReason = 'native route: ' + sceneId;
+  else if (!sceneId && bootQuery.get('encounter') === 'rlyeh') nativeSceneReason = 'native encounter: rlyeh';
+}
 const initialRenderer = graphicsRecoveryMode || nativeSceneReason ? 'legacy' : (rendererResume?.next || requestedRenderer);
-const needsRendererPreparation = initialRenderer === 'webgpu' || initialRenderer === 'forceWebGL';
+const needsRendererPreparation = initialRenderer !== 'legacy';
+let classicHarbourFactory = null, classicHarbourRenderer = null;
 let voyageRenderer = null;
 let pendingRendererLoss;
-let useLegacyGraphics = true;
+let useGameWebGL = true;
 const rendererInfo = window.LoneSailRenderer = {
   requested: requestedRenderer, actual: null,
   fallbackReason: rendererResume?.reason || (requestedRenderer === 'legacy' ? null :
@@ -18,6 +23,11 @@ const rendererInfo = window.LoneSailRenderer = {
 };
 
 async function prepareVoyageRenderer() {
+  if (initialRenderer === 'classic') {
+    try { classicHarbourFactory = await loadClassicHarbourRenderer(); }
+    catch (error) { rendererInfo.fallbackReason = 'Three WebGLRenderer: ' + error.message; }
+    return;
+  }
   let factory;
   try {
     factory = await loadThreeExperiment();
@@ -39,7 +49,7 @@ async function prepareVoyageRenderer() {
       }});
       if (lost) throw Error(lost);
       voyageRenderer = adapter;
-      useLegacyGraphics = false;
+      useGameWebGL = false;
       rendererInfo.capabilities = adapter.capabilities;
       rendererInfo.revision = adapter.capabilities.threeRevision;
       if (requested === 'webgpu' && adapter.backend !== 'webgpu')
