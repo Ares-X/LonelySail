@@ -98,7 +98,26 @@
 #office-content .nature-remove{display:grid;place-items:center;min-width:42px;padding:0;background:transparent;border-color:transparent;color:#686756}
 #office-content .nature-remove:hover{background:#f2dcd0;color:#813c29}
 .nature-index{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+#office-content .nature-photo-controls{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+#office-content .nature-photo-controls button{padding-inline:7px}
+#office-content :is(.voyage-log-history,.voyage-log-history details){display:grid;gap:10px}
+#office-content .voyage-log-history{margin-top:12px}
+#office-content .voyage-log-history details{border-block-start:1px solid #ad986e75;padding:9px 0}
+#office-content .voyage-log-history summary{cursor:pointer;font-weight:600;color:#2d4b3f}
+#office-content .voyage-log-history ol{list-style:none;padding:0;margin:8px 0}
+#office-content .voyage-log-history li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;border-bottom:1px solid #ad986e48}
+#office-content .voyage-log-history time{color:#665636;font:12px var(--mono)}
+#office-content .voyage-log-history button{margin:4px 0;min-height:36px}
+#office-content :is(#voyage-log-search,.voyage-log-history textarea,#postcard-message){max-width:100%;padding:8px;border:1px solid #96866592;
+  border-radius:3px;background:#fff7df;color:#304038;font:16px var(--sans)}
+#office-content #voyage-log-search{width:min(100%,300px);box-sizing:border-box}
+#office-content :is(.voyage-log-history textarea,#postcard-message){display:block;box-sizing:border-box;width:100%;max-width:600px;margin:8px 0;resize:vertical}
+#postcard-preview{display:block;max-width:100%;max-height:min(44dvh,370px);width:auto;height:auto;margin-inline:auto}
 #office-content .nature-index button{color:#2d5348;background:transparent}
+.nature-discoveries{margin:0 0 14px;border-block:1px solid #5d705b78;padding-block:8px}
+.nature-discoveries ul{list-style:none;margin:0;padding:0}
+.nature-discoveries li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 0;color:#293e35}
+.nature-discoveries li span{color:#596452;font:12px var(--sans);text-align:right}
 @media(max-width:510px){
   .nature-site{grid-template-columns:1fr}.nature-site-image{min-height:126px;max-height:18dvh;background-position:50% 29%}
   .nature-site-copy{padding:12px 14px}.nature-site-copy>strong{font-size:19px}
@@ -116,3 +135,16 @@
 @media(pointer:coarse){#fish-sound{min-height:36px;min-width:44px}}
 #fish-range-control[hidden]{display:none}
 #fish-range{flex:1;min-width:0;height:18px;accent-color:#ddc495;margin:0;cursor:pointer}
+
+#archaeology-watch{pointer-events:none;width:min(250px,calc(100vw - 34px));padding:9px 11px;background:#163038ed;border:1px solid #a8956580;border-radius:5px;font:13px/1.48 var(--sans);color:#f1e5cb}
+#archaeology-watch strong{color:#e3c896}
+#archaeology-watch p{margin:3px 0 7px}
+#archaeology-watch div{display:flex;flex-wrap:wrap;gap:5px}
+#archaeology-watch div:not(:has(button:not([hidden]))){display:none}
+#archaeology-watch button{pointer-events:auto;min-height:38px;padding:4px 8px;border:1px solid #c8b47d70;background:#304942;border-radius:4px}
+#archaeology-watch button[hidden]{display:none}
+.archaeology-book{padding:14px 16px 17px;margin-bottom:16px;border:1px solid #b9a47e65;border-radius:5px;background:#283e3a;color:#f1e6cf}
+#office-content .archaeology-book h3{font-weight:500;margin:0 0 10px;color:#e7cea0}
+.archaeology-book details,.archaeology-book p{font:13px/1.7 var(--sans)}
+.archaeology-book details{padding:5px 0;border-bottom:1px solid #b9a47e30}
+.archaeology-book > button{margin-right:6px}

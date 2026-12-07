@@ -3,7 +3,7 @@ const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOf
 
 function modalPaused() {
   return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
+    byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
@@ -64,13 +64,19 @@ function simulateVoyage(dt, helmDt, viewDt) {
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   TempleView.update();
+  if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
+  VoyageEncounters.update(W);
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
-function presentVoyage(presentDt) {
+function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
-  Storm.update(presentDt,W);
+  VoyageEncounters.cue();
+  VoyageLog.update();
+  Storm.update(presentDt,W,wallDt);
+  NightMeteors.update(W);
   ReefSwimmers.update();
+  HomeBay.updateSound();
   ElderGaze.update(presentDt,W);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
@@ -78,5 +84,6 @@ function presentVoyage(presentDt) {
   }
   S.pendingHullSound = null;
   Boat.gybe = 0;
+  ChartSurvey.watch(presentDt);
   UI.update(presentDt, W); FishingHUD.update(presentDt);
 }

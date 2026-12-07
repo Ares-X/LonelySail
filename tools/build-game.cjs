@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
-const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2'};
+const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary'};
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
@@ -42,7 +42,7 @@ function renderBuild(online, scene = bundleScene(root)) {
   }
 
   // The scene and the ordered game sources execute as one strict classic script.
-  const runtime = "'use strict';\n" + scene.code + '\n' + game.replace(mediaReference, assetURL);
+  const runtime = "'use strict';\n" + scene.code.replace(mediaReference, assetURL) + '\n' + game.replace(mediaReference, assetURL);
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
@@ -96,7 +96,7 @@ function main() {
     const record = path.join(root, '.pages-files.json');
     if (fs.existsSync(record)) {
       for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|js))$/.test(name))
+        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js))$/.test(name))
           fs.rmSync(path.join(pages, name), {force:true});
       }
     }

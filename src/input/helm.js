@@ -176,6 +176,7 @@ const TouchHelm = {
   }
 };
 function resetInput() {
+  CampShore.resetMovement();
   TouchHelm.release();
   sailingKeySources.clear();
   for (const code in Keys) Keys[code] = false;
@@ -191,6 +192,7 @@ function resetInput() {
 addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  if (CampShore.handleKey(e)) return;
   if (byId('decision').open) return;
   // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
   const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
@@ -282,6 +284,7 @@ addEventListener('keydown', e => {
   if (k === 'u') DeckWalk.toggleHUD();
 });
 addEventListener('keyup', e => {
+  CampShore.releaseKey(e.code);
   releaseSailingKey(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {
@@ -327,6 +330,7 @@ canvas.addEventListener('pointermove', e => {
     drag.phase=Fishing.phase;
   }
   drag.x=e.clientX; drag.y=e.clientY;
+  if (CampShore.active) { CampShore.look(dx,dy); return; }
   if (Fishing.phase !== 'off') {
     const pull=drag.startY-e.clientY;
     if (Fishing.phase==='ready') FishingStation.adjustAim(dx*.004);
@@ -362,7 +366,7 @@ canvas.addEventListener('lostpointercapture', e => {
   if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
 });
 function zoomCamera(ratio) {
-  if(Cabin.active)return;
+  if(Cabin.active || CampShore.active)return;
   if (TempleView.active) TempleView.zoom(TempleView.distance*(ratio-1));
   else if (Fishing.phase!=='off') FishingStation.lensScale=clamp(FishingStation.lensScale/ratio,.7,2.5);
   else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);

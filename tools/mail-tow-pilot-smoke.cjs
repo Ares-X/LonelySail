@@ -1,0 +1,101 @@
+// Resume the actual cloud-mirror mailboat tow captured after the seed-203
+// meeting aboard 丹霞. From this saved fix both hulls move only by simulation.
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+
+async function returnTow(page, portId, weather) {
+  await page.goto(pathToFileURL(file).href + '?test');
+  await page.evaluate(async () => {
+    await Ledger.ready;
+    const hull = Object.assign(MailboatWater.spawn('mirror', 203), {
+      x:-276634.3628695147, z:54493.55788070117, heading:.7767353462619028,
+      vx:.002913284042012907, vz:-.025665695616168816,
+      anchorX:-276634.36287242797, anchorZ:54493.55790636686,
+      time:411.5690000000587, lineOut:20, towed:false
+    });
+    const boat = {x:-276624.15619620925, z:54498.972401128296, heading:-1.8936806731689533,
+      area:.3693999999999995, ship:'junk', u:.5357780082576985, v:.12382418605994144,
+      sheet:.6243771911328684, autoTrim:true, hour:13.674531973592906, hourTgt:null};
+    await Ledger.change(draft => {
+      draft.offshoreMail.active = {id:'tow-203', owner:'prior-voyage', route:'mirror', stage:'tow',
+        line:'long', hull, seed:203, boat, bearings:[], seq:14, rest:true};
+    });
+  });
+  await page.locator('#port-open').click();
+  await page.locator('[data-office=mail]').click();
+  await page.locator('[data-mail-office=resume]').click();
+  await page.waitForFunction(() => OffshoreMail.live?.stage === 'tow');
+  if (weather) {
+    await page.evaluate(name => {
+      const index = OVR.findIndex(preset => preset.name === name);
+      if (index < 0) throw new Error('Missing weather preset ' + name);
+      Weather.setOverride(index);
+    }, weather);
+  }
+  await page.locator('[data-mail-action=map]').click();
+  const name = portId === 'home' ? '起航港' : '灯岬港';
+  await page.locator('#places .place').filter({has:page.getByText(name, {exact:true})}).click();
+  await page.locator('#passage-start').click();
+  const report = await page.evaluate(() => {
+    const start=S.simT, destination=Chart.target, initial=courseTo(destination).range;
+    let grounded=false, eased=false;
+    // Only the pilot commands the helm and handles the loaded line.
+    while (S.simT-start<1400 && PassagePilot.target && OffshoreMail.live.stage==='tow' && !OffshoreMail.fix().canLand) {
+      GAME.step(.05,0);
+      grounded ||= Boat.ground>0;
+      eased ||= OffshoreMail.strain>.55 && input.spill;
+    }
+    const trip=OffshoreMail.live;
+    return {port:destination.id, stage:trip.stage, elapsed:Math.round(S.simT-start), initial,
+      range:courseTo(destination).range, water:Islands.chartDepth(Weather.absX(),Weather.absZ()),
+      towedWater:Islands.chartDepth(trip.hull.x,trip.hull.z), pilot:!!PassagePilot.target, grounded, eased,
+      arrived:OffshoreMail.fix().canLand, message:byId('toast').textContent};
+  });
+  assert.equal(report.port, portId);
+  assert.equal(report.stage, 'tow', JSON.stringify(report));
+  assert.equal(report.grounded, false);
+  if (weather) {
+    assert.match(report.message, /三分钟未能接近下一航标/);
+    assert.ok(report.elapsed < 500, JSON.stringify(report));
+  } else {
+    assert.ok(report.eased, 'The pilot must ease the sail under load without a manual spill input.');
+    assert.ok(report.range < report.initial - 200, JSON.stringify(report));
+  }
+  if (!report.arrived) {
+    assert.equal(report.pilot, false, JSON.stringify(report));
+    assert.ok(report.water < -4 && report.towedWater < -4, JSON.stringify(report));
+    assert.match(report.message, /交还船舵|请接管船舵/);
+    // The player can turn the real rudder and still owns the unsettled tow.
+    const key=await page.evaluate(()=>Boat.rudder>0?'d':'a');
+    await page.keyboard.down(key);
+    try {
+      const rudder=await page.evaluate(()=>{ for(let i=0;i<20;i++) GAME.step(.05,0); return Boat.rudder; });
+      assert.ok(key==='a' ? rudder>.12 : rudder<-.12);
+    } finally { await page.keyboard.up(key); }
+    const result=await page.evaluate(async () => {
+      const coins=Ledger.state.coins;
+      await OffshoreMail.act('land').then(()=>{throw Error('Premature settlement');},
+        error=>{if(!error.message.includes('泊区')) throw error;});
+      await OffshoreMail.act('pause'); await OffshoreMail.act('resume');
+      return [OffshoreMail.live.id, OffshoreMail.live.stage, OffshoreMail.live.line, Ledger.state.coins===coins,
+        Ledger.state.offshoreMail.log.mirror===undefined];
+    });
+    assert.deepEqual(result, ['tow-203','tow','long',true,true]);
+  }
+  console.log(name, weather || '自然天气', JSON.stringify(report));
+}
+
+(async () => {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome', headless:true,
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    for (const [port, weather] of [['home'], ['cape'], ['home','晴朗']]) {
+      const page=await browser.newPage({viewport:{width:950,height:680}});
+      try { await returnTow(page,port,weather); } finally { await page.close(); }
+    }
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

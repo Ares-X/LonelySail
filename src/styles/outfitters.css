@@ -30,6 +30,7 @@
 @media(prefers-reduced-motion:reduce){#grilling-fish{transition:none}#hearth .coals{animation:none!important}}
 #office-content .market-menu .market-pay{color:#725528;font:600 12px/1.5 var(--sans);margin-top:4px}
 .market-actions{display:flex;gap:6px;align-items:center}
+.market-season-row .market-actions{flex-direction:column;align-items:stretch;flex-shrink:0}
 #office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
 #office-content .market-served{margin:0 0 8px;color:#665337;font:14px/1.5 var(--serif)}
 .market-details{margin:6px 0;border-bottom:1px solid var(--ledger-rule)}
@@ -63,6 +64,8 @@
   .yard-dyes .yard-swatch{width:100%;height:24px}
 }
 @media(max-width:420px){#office-content .market-menu .market-row{gap:7px}#office-content .market-active-order{grid-template-columns:1fr}.market-actions{flex-wrap:wrap}
+  .market-hold .market-season-row{display:grid;grid-template-columns:minmax(0,1fr)}
+  .market-season-row .market-actions{flex-direction:row}.market-season-row button{flex:1}
   #office-content .yard-row{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}.yard-row>svg,.yard-swatch{width:20px;height:20px}
   .market-shop .port-list{gap:8px}.yard-rank i{width:6px}}
 #fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}

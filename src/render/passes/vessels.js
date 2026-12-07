@@ -1,10 +1,10 @@
 function boatCommon(P, W, lanternPos) {
-  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBolt',Storm.bolt);
+  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uStrike',Storm.light);
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
-  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
+  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
   setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t);
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }

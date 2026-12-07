@@ -167,6 +167,18 @@ function chartLeg(x,z,toX,toZ) {
   const dx=Globe.dx(toX-x), dz=toZ-z;
   return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
 }
+function chartPointAlongRoute(x,z,points,distance) {
+  for (const point of points) {
+    const leg=chartLeg(x,z,point.x,point.z);
+    if (distance<leg.range) {
+      const fraction=distance/leg.range;
+      return {x:lerp(x,leg.x,fraction),z:lerp(z,leg.z,fraction)};
+    }
+    distance-=leg.range;
+    x=leg.x; z=leg.z;
+  }
+  return {x,z};
+}
 function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   const centre=chartLeg(x,z,I.x,I.z);
   if (I.kind !== 'sea') return {...centre,inside:false};
@@ -558,7 +570,7 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
-  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS],
+  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
@@ -583,16 +595,17 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      const symbol = I.symbol || I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
       this.symbols.set(symbol, new Path2D(byId('i-' + symbol).querySelector('path').getAttribute('d')));
       button.hidden = !inWaterDirectory(I);
-      button.onclick = () => this.select(I);
+      button.onclick = () => { if (ChartSurvey.knows(I)) this.select(I); };
       byId('places').appendChild(button);
       this.rows.set(I.id, button);
     }
+    ChartSurvey.init();
     byId('chart-in').onclick = () => { this.zoom = Math.min(3, this.zoom+1); this.draw(); };
     byId('chart-out').onclick = () => { this.zoom = Math.max(this.world ? 0 : -3,this.zoom-1); this.draw(); };
     byId('chart-center').onclick = () => this.setScale(false,Boat);
@@ -601,6 +614,8 @@ const Chart = {
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
+    byId('chart-weather').addEventListener('toggle',()=>this.draw());
+    byId('chart-share').onclick = () => this.copyMark();
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -651,7 +666,7 @@ const Chart = {
       const v=this.view;
       if (!v || x<v.l || x>v.r || y<v.t || y>v.b) return;
       const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,v.cz-(y-v.h/2)/v.scale);
-      if (area) this.select(area);
+      if (area && ChartSurvey.knows(area)) this.select(area);
     };
     new ResizeObserver(() => { if (byId('chart').open) this.draw(); }).observe(this.plot);
   },
@@ -666,8 +681,28 @@ const Chart = {
     this.waters = waters; this.focus = null; this.zoom = 0;
     byId('chart-waters').setAttribute('aria-pressed',String(waters));
     byId('chart-coasts').setAttribute('aria-pressed',String(!waters));
-    for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters;
+    for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters || !ChartSurvey.knows(I);
     this.setScale(waters);
+  },
+  async copyMark() {
+    const mark=this.target;
+    if (!mark || !this.places.includes(mark)) return;
+    const site=location.protocol==='file:' ? 'https://lonelysail.ares-x.com/' : location.origin+location.pathname;
+    const url=new URL(site);
+    url.searchParams.set('mark',mark.id);
+    const input=byId('chart-share-link'), status=byId('chart-share-status');
+    try {
+      await navigator.clipboard.writeText(url.href);
+      if (this.target!==mark) return;
+      status.textContent='已复制航标链接';
+    } catch {
+      if (this.target!==mark) return;
+      input.value=url.href;
+      input.hidden=false;
+      input.select();
+      status.textContent='请选择并复制上方链接';
+    }
+    status.hidden=false;
   },
   select(I) {
     if (this.target !== I) {
@@ -679,9 +714,12 @@ const Chart = {
     this.target = I;
     if (I && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
     this.focus = I; this.pan=null;
-    byId('chart-destination').textContent=I ? I.name : '选择目的地';
+    byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
+    ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-marginalia').open=false;
+    byId('chart-share').hidden=!I || !this.places.includes(I);
+    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
@@ -864,6 +902,46 @@ const Chart = {
       }
     }
   },
+  updateForecast(pilot) {
+    const forecast=byId('chart-weather');
+    if (!forecast.open) return [];
+    const table=byId('chart-weather-table'), note=byId('chart-weather-note');
+    let unavailable='';
+    if (Weather.ovr>=0) unavailable='当前为天气预览 · '+OVR[Weather.ovr].name+'。恢复自然天气后可查预报。';
+    else if (Weather.preview.amount>.02) unavailable='正在恢复自然天气，等预览天气散去后可查预报。';
+    else if (Weather.paused || Weather.hourTgt!==null) unavailable='船钟恢复正常走时后可查预报。';
+    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable='当前航程的近岸雾情以同行渔船的观察为准。';
+    table.hidden=!!unavailable;
+    if (unavailable) {setReadout(note,unavailable);return [];}
+
+    const x=Weather.absX(), z=Weather.absZ();
+    const hasRoute=pilot.mode==='direct' || pilot.mode==='tack';
+    const points=hasRoute ? (pilot.turn ? [pilot.turn,...pilot.points] : pilot.points) : [];
+    const speed=Boat.u>.5 ? Boat.u : 2;
+    byId('chart-weather-route').hidden=!hasRoute;
+    const windKnots=wind=>Math.round(wind*1.944)+' 节';
+    setReadout(note,hasRoute ? '按 '+windKnots(speed)+' 沿图上航线估算。阵风、减速和改道会影响实际天气。' :
+      '估算原地天气。标出可航路线后可比较沿途天气。');
+    const format=weather=>{
+      const {wind,windFrom,swell}=weather;
+      const breeze=wind<CALM_WIND ? '风微' : compassPoint(windFrom)+'来风 '+windKnots(wind);
+      return skyReading(weather,0)[1]+' · '+breeze+(swell>=2.5?' · 大涌浪':'');
+    };
+    const marks=[];
+    for (const hours of [1,3]) {
+      const t=S.wt+hours*60, hour=(Weather.hour+hours)%24;
+      setReadout(byId('chart-weather-stay-'+hours),format(Weather.forecastAt(x,z,t,hour)));
+      const ahead=byId('chart-weather-ahead-'+hours);
+      ahead.hidden=!hasRoute;
+      if (!hasRoute) continue;
+      const point=chartPointAlongRoute(x,z,points,hours/Weather.timeFlow*speed);
+      const solarHour=(hour-24*Globe.dx(point.x-x)/Globe.width+24)%24;
+      const weather=Weather.forecastAt(point.x,point.z,t,solarHour);
+      setReadout(ahead,format(weather));
+      marks.push({...point,hours,wind:weather.wind,windFrom:weather.windFrom});
+    }
+    return marks;
+  },
   draw(panOnly=false) {
     if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
@@ -873,7 +951,8 @@ const Chart = {
       document.fonts?.load('16px '+this.quill,'海图').then(()=>this.draw(),()=>{});
     }
     const plate=this.world ? this.worldPlate : this.paintings;
-    if (!plate.hasAttribute('src')) plate.src=plate.dataset.src;
+    const exploring=ChartSurvey.enabled;
+    if ((!exploring || !this.world) && !plate.hasAttribute('src')) plate.src=plate.dataset.src;
     const cv = this.plot, c = this.ctx, w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -883,6 +962,7 @@ const Chart = {
     c.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
     const pilot = panOnly && this.lastPilot ? this.lastPilot : this.pilotage();
     if (!panOnly) this.updateRoute(pilot);
+    const weather=panOnly ? this.weatherMarks : (this.weatherMarks=this.updateForecast(pilot));
     const ax = Weather.absX(), az = Weather.absZ();
     const overview=this.world, compact=w<490, home=this.homeCoast;
     const localScale=Math.min(w/1050,h/890);
@@ -934,7 +1014,7 @@ const Chart = {
     const rx=w/(2*scale),rz=h/(2*scale);
     c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
     const illustrationBounds=[];
-    if(overview && this.worldPlate.naturalWidth) {
+    if(overview && !exploring && this.worldPlate.naturalWidth) {
       // Full longitude, north-up, from the same zero-elevation survey as the keel.
       // The plate repeats at the date line while chart coordinates stay continuous.
       for(const copy of [-1,0,1]){
@@ -956,6 +1036,7 @@ const Chart = {
     }
     this.hits=[];this.areas=[];
     for (const I of SeaRegions.places) {
+      if (!ChartSurvey.knows(I)) continue;
       const rim=seaRim(I),y=Y(I.z),radius=I.R*scale;
       for (const copy of [-1,0,1]) {
         const x=X(I.x)+copy*period;
@@ -975,7 +1056,7 @@ const Chart = {
       const x=X(I.x),y=Y(I.z),rad=I.R*scale;
       if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
       c.save();c.translate(x,y);
-      const sea=I.kind==='sea',art=this.landmarkArt[I.kind];
+      const sea=I.kind==='sea', known=ChartSurvey.knows(I), art=known && this.landmarkArt[I.kind];
       if(!overview && !sea && I!==templeSite && I.kind!=='harbour' && I.kind!=='sounding')drawChartLand(c,I,rad);
       let rise=0;
       if(!overview && art && rad>=8 && this.paintings.naturalWidth){
@@ -984,9 +1065,9 @@ const Chart = {
         rise=width*.83-oy;
         c.drawImage(this.paintings,art.col*size,art.row*size,size,size,ox-width/2,oy-width*.83,width,width);
       }
-      if(this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
+      if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if(!sea && !art || sea && I===this.target){
-          const symbol=this.symbols.get(I.voyageId || (sea?I.id:I.kind));
+          const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#e8dec2';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
@@ -1009,6 +1090,16 @@ const Chart = {
         this.hits.push({I:run.mark,x,y,r:8,rise:0});
       }
       c.restore();
+    }
+    if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
+    // A personal sounding appears only after its clue is marked in the log.
+    if(this.target?.journalMark && !overview) {
+      const I=this.target,x=X(I.x),y=Y(I.z);
+      if(x>l && x<r && y>t && y<b){
+        c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;
+        c.beginPath(); c.arc(x,y,5,0,TAU); c.fill(); c.stroke(); c.restore();
+        this.hits.push({I,x,y,r:8,rise:0});
+      }
     }
     c.save();c.scale(w,h);
     c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill(this.mend);
@@ -1034,6 +1125,26 @@ const Chart = {
       }
       c.restore();
     }
+    if (weather?.length) {
+      c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+      c.strokeStyle='#275b69';c.fillStyle='#275b69';c.lineWidth=1.7;
+      c.font='600 11px '+this.quill;c.textAlign='left';c.textBaseline='middle';
+      let previousX=X(ax), previousY=Y(az);
+      for (const mark of weather) {
+        const x=X(mark.x), y=Y(mark.z);
+        if (Math.hypot(x-previousX,y-previousY)<26) continue;
+        previousX=x;previousY=y;
+        c.save();c.translate(x,y);
+        c.beginPath();c.arc(0,0,3,0,TAU);c.fill();
+        c.fillText('+'+mark.hours+' 时',7,9);
+        if (mark.wind>=CALM_WIND) {
+          c.rotate(mark.windFrom*radiansPerDegree);
+          c.beginPath();c.moveTo(0,-16);c.lineTo(0,-3);c.moveTo(-3,-7);c.lineTo(0,-3);c.lineTo(3,-7);c.stroke();
+        }
+        c.restore();
+      }
+      c.restore();
+    }
     this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
     const labelSize=overview?(compact?13:20):(compact?17:22);
     placed.push(...illustrationBounds);
@@ -1050,7 +1161,8 @@ const Chart = {
     c.font = labelSize+'px '+this.quill; c.textAlign = 'center'; c.textBaseline='middle';
     this.hits.sort((a,b)=>Number(b.I===this.target)-Number(a.I===this.target));
     for (const hit of this.hits) {
-      const half=c.measureText(hit.I.name).width/2+4, gap=hit.r+labelSize/2+3;
+      const name=ChartSurvey.name(hit.I);
+      const half=c.measureText(name).width/2+4, gap=hit.r+labelSize/2+3;
       const side=hit.r+half+2;
       const spots=[...(overview?[[0,0]]:[]),[0,gap],[0,-hit.rise-gap],[side,0],[-side,0],[side,gap],[-side,gap],
         [0,2*gap],[0,-2*gap],[side,-gap],[-side,-gap],[side,2*gap],[-side,2*gap]];
@@ -1065,8 +1177,8 @@ const Chart = {
         c.fillStyle='#714926';c.beginPath();c.arc(hit.x,hit.y,1.8,0,TAU);c.fill();
       }
       const water=inWaterDirectory(hit.I);
-      c.lineJoin='round'; c.strokeStyle='#f4dba9c7'; c.lineWidth=compact?1.8:2.3; c.strokeText(hit.I.name,tx,ty);
-      c.fillStyle=hit.I===this.target?'#86291a':water?'#244951':'#3f281b'; c.fillText(hit.I.name,tx,ty);
+      c.lineJoin='round'; c.strokeStyle='#f4dba9c7'; c.lineWidth=compact?1.8:2.3; c.strokeText(name,tx,ty);
+      c.fillStyle=hit.I===this.target?'#86291a':water?'#244951':'#3f281b'; c.fillText(name,tx,ty);
       reserve(tx,ty,half,labelSize/2+2); Object.assign(hit,{left:tx-half,right:tx+half,top:ty-labelSize/2,bottom:ty+labelSize/2});
     }
     // With north up the bow rotates clockwise with compass bearing.
@@ -1081,16 +1193,24 @@ const Chart = {
     byId('chart-in').toggleAttribute('disabled', this.zoom === 3);
     byId('chart-out').toggleAttribute('disabled', this.zoom === (this.world?0:-3));
     const water=SeaRegions.at(ax,az), lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
-    setReadout(byId('chart-position'), (water?.name || '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
+    setReadout(byId('chart-position'), (water && ChartSurvey.knows(water) ? water.name : '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
       ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E'));
-    setReadout(byId('chart-log'), '航程 ' + distanceText(S.dist,2) + ' · 已遇岛屿 ' + Islands.found.size);
+    setReadout(byId('chart-log'), '航程 ' + distanceText(S.dist,2) +
+      (exploring ? ' · 已测绘 '+ChartSurvey.count+' 格' : ' · 已遇岛屿 '+Islands.found.size));
+    byId('chart-survey-empty').hidden=!exploring;
+    ChartSurvey.documentPlace(this.target);
+    if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
     const prev=this.directoryFix;
-    if (prev && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
+    if (prev && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
         prev.visited===TempleView.visited && prev.target===this.target) return;
-    this.directoryFix={x:ax,z:az,found:Islands.found.size,visited:TempleView.visited,target:this.target};
+    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target};
     let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
-      const row = this.rows.get(I.id), nav = courseTo(I,ax,az);
+      const row = this.rows.get(I.id), known=ChartSurvey.knows(I);
+      row.hidden=!known || inWaterDirectory(I)!==this.waters;
+      if (!known) continue;
+      setReadout(row.querySelector('.place-name'), ChartSurvey.name(I));
+      const nav=courseTo(I,ax,az);
       if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
       setReadout(row.querySelector('.place-range'), nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : ''));
       setReadoutAttribute(row, 'aria-pressed', String(I === this.target));
@@ -1108,10 +1228,10 @@ const Chart = {
       for(const copy of [-1,0,1]){
         const x=w/2-Globe.dx(I.x-cx)*scale+copy*period;
         if(x+2*rad<l || x-2*rad>r)continue;
-        if(!this.world || !this.worldPlate.naturalWidth){
+        if(ChartSurvey.enabled || !this.world || !this.worldPlate.naturalWidth){
           c.save();c.translate(x,y);drawChartLand(c,I,rad);c.restore();
         }
-        if(this.world && I.labelLand && rad>14 && x>=l && x<=r && y>t+10 && y<b-10){
+        if(this.world && ChartSurvey.knows(I) && I.labelLand && rad>14 && x>=l && x<=r && y>t+10 && y<b-10){
           const size=w<490?14:clamp(rad*.42,17,28);
           c.font=size+'px '+this.quill;c.textAlign='center';c.textBaseline='middle';
           const half=c.measureText(I.name).width/2+2,tx=clamp(x,l+half+2,r-half-2);

@@ -5,6 +5,7 @@ import {
   NoBlending, NoToneMapping, PerspectiveCamera, RawShaderMaterial, REVISION,
   Scene, Sphere, Vector3, WebGLRenderer
 } from 'three';
+import {campScene} from './camp.js';
 
 const attributes = [['aPos',3], ['aNor',3], ['aCol',3], ['aMat',1]];
 const shaderBody = source => source.replace(/^\s*#version 300 es\s*\n/, '');
@@ -60,6 +61,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   camera.matrixAutoUpdate = false;
   camera.matrixWorldAutoUpdate = false;
   scene.name = 'Harbour';
+  let camp;
   let writeObject;
   const warmGeometry = new BufferGeometry();
 
@@ -72,6 +74,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
       for (const [name] of attributes) geometry.deleteAttribute(name);
       geometry.dispose();
     }
+    camp?.release();
     geometries.clear();
     instances.clear();
     visible.length = 0;
@@ -83,6 +86,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
 
   try {
     renderer = new WebGLRenderer({canvas,context:gl,antialias:false});
+    camp=campScene(scene,renderer);
     renderer.autoClear = false;
     renderer.sortObjects = false;
     renderer.toneMapping = NoToneMapping;
@@ -168,16 +172,17 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   }
 
   return {
-    renderer, scene, camera, drawCounts, passCounts,
+    renderer, scene, camera, camp, drawCounts, passCounts,
     capabilities:{
       harbourRenderer:'WebGLRenderer', threeRevision:REVISION, sharedContext:true,
       baseHarbourMeshes:meshes.length, drawCounts:readCounts(drawCounts), passCounts:readCounts(passCounts)
     },
     dispose,
-    drawPass({objects, camera:source, projectionScale, framebuffer, width, height, mirrored, writePassUniforms, writeObjectUniforms}) {
+    drawPass({objects, campFrame, camera:source, projectionScale, framebuffer, width, height, mirrored, writePassUniforms, writeObjectUniforms}) {
       if (disposed) throw Error('Harbour renderer has been disposed');
       prepareScene(objects);
-      if (!objects.length) return;
+      const hasCamp=camp.prepare(campFrame,mirrored);
+      if (!objects.length && !hasCamp) return;
       // Keep Three's world and projection transforms in sync with the pass,
       // including the wider, reflected view and off-centre voyage framing.
       camera.matrixWorldInverse.fromArray(source.view);
@@ -200,13 +205,17 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
         renderer.resetState();
         gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
         renderer.setViewport(0,0,width,height);
-        gl.useProgram(shader.p);
-        writePassUniforms(shader);
-        writeObject = writeObjectUniforms;
+        if (objects.length) {
+          gl.useProgram(shader.p);
+          writePassUniforms(shader);
+          writeObject = writeObjectUniforms;
+        }
+        const pass = mirrored ? 'mirror' : 'main', oldCampDraws=camp.drawCounts[pass];
         renderer.render(scene,camera);
-        const pass = mirrored ? 'mirror' : 'main';
-        drawCounts[pass] += renderer.info.render.calls;
-        passCounts[pass]++;
+        const campDraws=camp.drawCounts[pass]-oldCampDraws;
+        drawCounts[pass] += renderer.info.render.calls-campDraws;
+        if(objects.length) passCounts[pass]++;
+        if(campDraws) camp.submitted();
       } finally {
         writeObject = null;
         gl.bindVertexArray(null);

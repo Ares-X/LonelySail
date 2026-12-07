@@ -1,6 +1,6 @@
 /* ---------- boot ---------- */
-Galley.init(); ShoreSalvage.init(); MailRelay.init();
-PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
+Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
+PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); DriftLantern.init(); Ledger.init();
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();
   if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
@@ -16,7 +16,9 @@ Spray.init(); Fish.init(); Birds.init();
  UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();
+HomeBay.init();
 Anchorage.init();
+CampShore.init();
 const savedAnchorage=Anchorage.read();
 const resumeVoyage=savedAnchorage?.position || recoveredVoyage;
 if (savedAnchorage) {
@@ -74,7 +76,7 @@ function resumeVoyageAudio() {
 }
 document.addEventListener('visibilitychange', () => {
   resetVoyageClock();
-  if (document.hidden) { resetInput(); Storm.pending = null; }
+  if (document.hidden) { resetInput(); Storm.pending = null; VoyageLog.flush(true); }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
@@ -159,5 +161,10 @@ if (!savedAnchorage) {
 }
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
+const sharedMarkId=QS.get('mark');
+if (sharedMarkId && !Chart.target) {
+  const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
+  if (sharedMark) Chart.select(sharedMark);
+}
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();

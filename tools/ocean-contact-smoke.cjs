@@ -23,19 +23,22 @@ function measure() {
   setU(probe,'uSternHead',[.8,.7]);
   const far=122;
   const centers=[[x,z],[x+36,z],[x+far,z],[x-far*.8,z+far*.6]];
+  const draw=(time,cx,cz,tx,tz)=>{
+    Waves.update(time);Waves.bind(probe);
+    const vp=[2/span,0,0,0, 0,0,0,0, 0,2/span,0,0, -2*tx/span,-2*tz/span,0,1];
+    setU(probe,'uVP',vp);setU(probe,'uCenter',[cx,cz]);
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+    oceanMesh.draw(cx,cz);
+  };
   const results=[];
   for(const [wind,swell,chop] of [[6,1.3,.65],[17,5.5,.88]]){
     Waves.setSea(wind,swell,chop,1);
     for(const [cx,cz] of centers){
       let errors=0,total=0,worst=0,stern=0;
       for(let i=0;i<5;i++){
-        Waves.update(21.5+i*3.1);Waves.bind(probe);
         // Shift the readback astern on alternate frames to sample both the hull and its wake.
         const aft=i%2 ? ship.length*.9 : 0,tx=x-aft*foreX,tz=z-aft*foreZ;
-        const vp=[2/span,0,0,0, 0,0,0,0, 0,2/span,0,0, -2*tx/span,-2*tz/span,0,1];
-        setU(probe,'uVP',vp);setU(probe,'uCenter',[cx,cz]);
-        gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-        oceanMesh.draw(cx,cz);
+        draw(21.5+i*3.1,cx,cz,tx,tz);
         gl.readPixels(0,0,W,W,gl.RGBA,gl.FLOAT,pixels);
         for(let j=0;j<W;j++)for(let k=0;k<W;k++){
           const n=4*(j*W+k),dx=(k+.5)/W*span-span/2,dz=(j+.5)/W*span-span/2;
@@ -50,8 +53,24 @@ function measure() {
       results.push({range:Math.round(Math.hypot(cx-x,cz-z)),wind,rms:Math.sqrt(errors/total),worst,stern});
     }
   }
+  // Compare the manual surge with the same background sea, clock and sample position.
+  // The displaced camera centre exercises the near-ship mesh across its LODs.
+  Waves.startSurge();
+  const event=Waves.surge, pixel=W/2, pixelOffset=.5*span/W;
+  const sample=(time,surge)=>{
+    Waves.surge=surge;
+    draw(time,x+far,z,x,z);
+    gl.readPixels(pixel,pixel,1,1,gl.RGBA,gl.FLOAT,pixels);
+    if(!pixels[3])throw Error('Surge contact sample is outside the water mesh');
+    return {gpu:pixels[0],cpu:Waves.height(x+pixelOffset,z+pixelOffset)};
+  };
+  const surge=[0,10,20,30,48].map(age=>{
+    const time=event.start+age;
+    const without=sample(time,null), withSurge=sample(time,event);
+    return {age,active:Waves.surge!==null,cpu:withSurge.cpu-without.cpu,gpu:withSurge.gpu-without.gpu};
+  });
   gl.deleteProgram(probe.p);gl.deleteFramebuffer(fbo);gl.deleteTexture(texture);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {results,gl:gl.getError()};
+  return {results,surge,gl:gl.getError()};
 }
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -83,12 +102,23 @@ function measure() {
       }else await page.evaluate(()=>GAME.render());
       for(const level of id==='sloop' ? [6,5,4] : [4]){
         await page.evaluate(level=>{RenderResolution.level=level;GAME.render();},level);
-        const {results,gl}=await page.evaluate(measure);
+        const {results,surge,gl}=await page.evaluate(measure);
         console.log(id,level,JSON.stringify(results));
+        console.log(id,level,'manual surge',JSON.stringify(surge));
         assert.equal(gl,0);
         for(const q of results){
           assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
           assert.ok(q.stern>.10,JSON.stringify(q));
+        }
+        for(const [i,q] of surge.entries()){
+          const expectedSign=[0,-1,1,-1,0][i], label=JSON.stringify(q);
+          assert.equal(q.active,q.age<48,label);
+          assert.ok(Math.abs(q.cpu-q.gpu)<.035,label);
+          if(expectedSign){
+            assert.ok(q.cpu*expectedSign>.5 && q.gpu*expectedSign>.5,label);
+          }else{
+            assert.ok(Math.abs(q.cpu)<.001 && Math.abs(q.gpu)<.001,label);
+          }
         }
       }
       await page.close();

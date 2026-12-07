@@ -36,7 +36,7 @@
 | 浮翠环礁 | 热带岛屿、红树林与清浅海水 |
 | 北冕外海 | 碎冰、冰川与极光 |
 
-[去白沙浅湾看海](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [驶向弦月列岛北槽](https://lonelysail.ares-x.com/?scene=ink-sea)
+[去风剪松岛露营](https://lonelysail.ares-x.com/?scene=pine-camp) · [去白沙浅湾看海](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [驶向弦月列岛北槽](https://lonelysail.ares-x.com/?scene=ink-sea)
 
 ## 第一次出海
 

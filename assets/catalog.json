@@ -1,0 +1,30 @@
+[
+  {
+    "id": "stone-fire-pit",
+    "usage": "风剪松岛营地火塘",
+    "file": "camp/stone-fire-pit.glb",
+    "sha256": "f8a620acee444f46ec9cde95b119b40b230681ef0e135cfaafdc6d5baeed1302",
+    "source": "https://polyhaven.com/a/stone_fire_pit",
+    "sourceAsset": "stone_fire_pit",
+    "sourceVersion": "1k glTF, f3a23e45ee66802ccc7a5462a9371ae3 (MD5 of source glTF)",
+    "author": "Sebastian Platen / Poly Haven",
+    "license": "CC0-1.0",
+    "licenseEvidence": "https://polyhaven.com/license",
+    "licenseURL": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attributionRequired": false,
+    "verifiedOn": "2026-12-07",
+    "changes": "Original UVs, geometry and material preserved. Centred X/Z and placed the bottom at Y=0. Packed the scan and three JPEG textures into a single GLB; bound packed red-channel ambient occlusion. Resized albedo and tangent-space normal to 512², AO/roughness/metal to 256². Baked MikkTSpace vertex tangents for the retained normal map.",
+    "triangles": 3887,
+    "vertices": 2278,
+    "materialPrimitives": 1,
+    "bytes": 386172,
+    "dimensionsMetersXYZ": [
+      1.4485,
+      0.3883,
+      1.4332
+    ],
+    "lod": "Camp near field only",
+    "animation": "Static",
+    "review": "Verified source checksums and Khronos validation. Compared against the original textures and the missing-asset fallback. Checked matched in-game daylight and rainy dusk views on desktop, a touch viewport, web/offline loading and disposal."
+  }
+]

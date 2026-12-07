@@ -404,7 +404,14 @@ const Fishing = {
     } else if (this.phase==='bite') {
       this.setHook();
     } else if (this.phase==='landed' || this.phase==='lost') {
-      if (this.phase==='landed' && this.alongside(this.catchFish)) FishingVisual.release(this.catchFish);
+      if (this.phase==='landed' && this.alongside(this.catchFish)) {
+        const fish=this.catchFish;
+        FishingVisual.release(fish);
+        if (fish.voyageReceipt) {
+          const release=VoyageLog.fishEvent(fish.voyageReceipt,'放流'+fish.species.name);
+          Ledger.change(draft=>VoyageLog.merge(draft.logbook,release)).catch(error=>UI.toast('放流日志未保存 · '+error.message));
+        }
+      }
       this.reset();
     }
   },
@@ -1077,6 +1084,7 @@ const Fishing = {
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
+    fish.voyageReceipt=key;
     FishMarket.recordCatch(key,fish,note,kept).then(()=>{
       this.pendingNotes.delete(key); this.readLog();
       if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';

@@ -38,6 +38,7 @@ const SailTrial = {
   },
   start() {
     if (this.phase==='sailing') return '试航已在进行中';
+    if (HomeBay.held) return '先解开归帆湾的缆绳';
     if (Anchorage.point) return '先起锚，再开始试航';
     if (Fishing.phase!=='off') return '先收竿，再开始试航';
     if (TempleView.active) return '先回到水面，再开始试航';
@@ -143,8 +144,8 @@ const PassagePilot = {
       !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
-    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point));
-    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':wait?'守航候风':'循标远航');
+    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
+    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':HomeBay.held?'解缆后可循标':wait?'守航候风':'循标远航');
     this.helm.toggleAttribute('hidden',!this.target);
     if(this.target) {
       const pace=this.measuredRate==null ? '最高 '+this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
@@ -153,6 +154,7 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
+    if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
     if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
@@ -160,7 +162,7 @@ const PassagePilot = {
       // Keep the original camera and trim until the player actually takes over.
       if (!Chart.target || Boat.ship!==this.ship) {this.stop();return;}
       this.target=Chart.target;
-      this.nextFix=this.nextTack=0; this.approachWatch=null;
+      this.nextFix=this.nextTack=0; this.approachWatch=this.towWatch=null;
       this.entered=p.nav.inside; this.waiting=p.mode==='calm';
       if (!this.sync(p)) this.stop('前方无安全航线，改由手舵');
       return;
@@ -186,9 +188,10 @@ const PassagePilot = {
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
     this.sail=Boat.area>.12?Boat.area:1;
     // Shake out the boarding reef when setting course for the receiving quay.
-    if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=mail?.stage==='tow' ? .82 : .95;
+    if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
+    else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
     this.headway=Boat.u; this.slip=Boat.v;
-    this.approachWatch=null;
+    this.approachWatch=this.towWatch=null;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
@@ -217,6 +220,7 @@ const PassagePilot = {
     if(!this.target) return;
     if(input.steer || input.sheet || input.sail || (this.waiting && input.spill) || Fishing.phase!=='off' || TempleView.active ||
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
+    const towing=OffshoreMail.live?.stage==='tow';
     this.nextFix-=dt;
     if(this.nextFix<=0) {
       this.nextFix=.65;
@@ -229,6 +233,7 @@ const PassagePilot = {
         this.entered=true; UI.toast('进'+this.target.name+'了，接着往近处靠');
       }
       if(p.mode==='calm') {
+        this.towWatch=null;
         this.waiting=true; this.effectiveRate=this.rate;
         if (!this.sync(p)) this.stop('风太轻，船舵交回给你');
         return;
@@ -236,6 +241,18 @@ const PassagePilot = {
       if(this.waiting) {this.waiting=false; this.sync(p);}
       if(p.aim==null) {this.stop('前方无安全航线，改由手舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
+      if (towing && this.target.kind==='harbour') {
+        // Read progress toward the next navigable waypoint. A crosswind leg
+        // can legitimately move away from the receiving quay.
+        const waypoint=p.points[0], range=chartLeg(x,z,waypoint.x,waypoint.z).range;
+        const watch=this.towWatch;
+        if (!watch || watch.x!==waypoint.x || watch.z!==waypoint.z || range<watch.range-Boat.ship.length) {
+          this.towWatch={x:waypoint.x,z:waypoint.z,range,since:S.simT};
+        } else if (S.simT-watch.since>=180) {
+          this.stop('拖艇三分钟未能接近下一航标，已交还船舵。拖缆仍在，可换舷或改标另一港。');
+          return;
+        }
+      }
       if (Chart.approachFromSea && this.target.kind==='harbour') {
         const range=courseTo(this.target,x,z).range, watch=this.approachWatch;
         if ((!watch && range<1100) || (watch && range<watch.range-90)) {
@@ -268,7 +285,12 @@ const PassagePilot = {
       this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
     if(this.waiting) return;
-    if (OffshoreMail.live?.stage==='tow' && OffshoreMail.strain>.72) this.effectiveRate=1;
+    if (towing) {
+      // Ease the working sail before a snatch parts the tow. The real sheet
+      // takes time to unload; keep it eased until the strain has fallen.
+      if (OffshoreMail.strain>.55 || (Boat.spill>.1 && OffshoreMail.strain>.35)) input.spill=true;
+      if (OffshoreMail.strain>.72) this.effectiveRate=1;
+    }
     const sternFlow=Boat.u-Boat.waterFlow[5], settle=-Math.expm1(-dt/3);
     this.headway+=(sternFlow-this.headway)*settle;
     this.slip+=(Boat.v-this.slip)*settle;
@@ -281,7 +303,7 @@ const PassagePilot = {
     let error=angWrap(target-current-drift);
     // An unladen hull can wear through the lee. With a tow the long turn can
     // stall broadside as the sail and rudder balance; take the shorter turn.
-    if(OffshoreMail.live?.stage!=='tow' && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    if(!towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=Math.min(this.sail,.95-.56*smooth(7,17,Boat.aws));

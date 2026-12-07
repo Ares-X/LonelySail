@@ -9,7 +9,13 @@ const glassLagoon = {
   name:'白沙浅湾', x:DEPARTURE.x-1712, z:DEPARTURE.z+6320, radius:25,
   description:'航标在湾外六米多深的水道。朝南侧白沙滩靠近，俯看可见帆影落在沙上。'
 };
+const campRoadstead = {
+  ...PineCampSite.landingWater, name:'风剪松岛 · 林边锚地', symbol:'pines', radius:15,
+  description:'松林下的背风沙底。收帆减速，抛锚后可从这里登岸，沿小径走到火塘。'
+};
 const voyages = [
+  { id:'pine-camp', title:campRoadstead.name, waterMark:campRoadstead, dx:4, dz:-3,
+    weather:'微风', hour:16.6, course:75, orbit:-24, distance:10, pitch:.13, speed:.35, area:0 },
   { id:'glass-lagoon', title:glassLagoon.name, waterMark:glassLagoon, dx:6,dz:-17, weather:'微风', hour:13.30,
     course:297.5,orbit:40,distance:13,pitch:.36,speed:1.25,frameY:.06 },
   { id:'01', title:'灯岬 · 晴朗', ...capeCourse, course:20, orbit:-42, minFrameAspect:1.65, weather:'晴朗' },

@@ -13,6 +13,7 @@ const Anchorage = {
   sync() {
     byId('anchor-drop').hidden=!underway || !!this.point || TempleView.active;
     byId('anchor-watch').hidden=!this.point;
+    CampShore.syncLanding();
     if (!this.point) return;
     setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
   },
@@ -62,6 +63,7 @@ const Anchorage = {
     return true;
   },
   drop() {
+    if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
     if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
     if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       UI.toast('先结束正在进行的试航或外海任务'); return;
@@ -84,6 +86,7 @@ const Anchorage = {
   },
   raise(quiet=false) {
     if (!this.point) return;
+    if (CampShore.active) CampShore.returnToBoat();
     this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
     this.point=null;
     if (!quiet) {
@@ -108,7 +111,7 @@ const Anchorage = {
     Object.assign(Weather.cur,Weather.compute(Weather.F));
     Sky.update(Weather.cur,dawn);
     WMap.build();
-    Storm.pending=null; Storm.seq=null; Storm.flash=0; Storm.bolt[2]=0;
+    Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
     this.save();
     UI.toast('清晨已到 · 船仍在锚位');
@@ -139,13 +142,20 @@ const Anchorage = {
     }
     if (!raising) Snd.burst(Snd.brown,t+.43,.20,410,.65,.25,'lowpass',out,.016,190);
   },
+  contains(point,x,z) {
+    return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
+  },
   save() {
+    if (Ledger.restarting) return;
     try {
-      const state={...history.state};
-      if (this.point) {
-        state.loneSailAnchorage={x:this.point.x,z:this.point.z,cargoKg:Freight.cargoKg,
-          position:{...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast}};
+      const state={...history.state}, point=this.point;
+      if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
+        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint()};
       } else {
+        // An excursion beyond the swing circle cannot be restored. Retain the
+        // last usable position for this berth until the crew weighs anchor.
+        const previous=state.loneSailAnchorage;
+        if (point && previous?.x===point.x && previous.z===point.z && previous.position?.ship===Boat.ship.id) return true;
         if (!state.loneSailAnchorage) return;
         // A previous graphics checkpoint of this same anchored position
         // must not become a second source of truth after weighing anchor.
@@ -166,8 +176,7 @@ const Anchorage = {
         const ship=FLEET.find(s=>s.id===position.ship);
         const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
         const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
-        if (typeof survey!=='string' &&
-            Math.hypot(Globe.dx(position.x-point.x),position.z-point.z)<=survey.radius+1) return {position,point:survey,ship};
+        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) return {position,point:survey,ship};
       }
       this.save();
       return null;

@@ -6,7 +6,7 @@
 #brand-mark{width:34px;height:39px;color:#f6e4c3}
 #masthead>div{display:grid;gap:3px}
 #deck-location{font:600 18px/1.1 var(--serif);letter-spacing:.08em}
-#deck-vessel{color:#eee9dc;font:500 11px/1.3 var(--sans);letter-spacing:.09em}
+#deck-vessel{max-width:min(24ch,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#eee9dc;font:500 11px/1.3 var(--sans);letter-spacing:.09em}
 #actions{top:max(18px,env(safe-area-inset-top));right:max(var(--deck-edge),env(safe-area-inset-right));align-items:center;gap:1px;padding:3px;background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:9px;box-shadow:0 3px 14px #0a26323b}
 #actions .hud-button{min-height:44px;min-width:52px;padding:0 12px;border-radius:5px;gap:7px;color:var(--deck-light);font:500 13px var(--sans)}
 #actions .icon,#deck-tools .icon{color:#d5e1dc;width:19px;height:19px}
@@ -250,6 +250,17 @@ html[data-boot="ready"][data-underway] #boot-feedback,#hud:is(.fishing-active,.o
   #boot-feedback{bottom:max(10px,env(safe-area-inset-bottom));font-size:11px}
 }
 
+#home-bay-panel{width:min(350px,calc(100vw - 24px));background:#f3ead6;color:#273d42}
+#home-bay-panel .panel-head{background:#173541;color:#f9e9ca}
+.home-bay-controls{display:grid;gap:10px;padding:15px 18px}
+.home-bay-controls p{margin:0;font:14px/1.55 var(--sans)}
+.home-bay-controls button,.home-bay-controls select{min-height:44px;padding:6px 10px;background:#f9f0dd;color:#24424a;border:1px solid #bbaa85;border-radius:5px;font:600 13px var(--sans)}
+.home-bay-controls button:disabled,.home-bay-controls select:disabled{opacity:.55}
+#home-bay-fittings{display:grid;gap:8px}
+#home-bay-fittings label{display:flex;gap:8px;align-items:center}
+#home-bay-fittings select{flex:1}
+#home-bay-panel [hidden]{display:none}
+
 #cabin-controls{position:absolute;display:flex;flex-wrap:wrap;justify-content:center;gap:3px;left:50%;bottom:max(17px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:4px;background:#16262aeb;border:1px solid #cfb17b77;border-radius:6px;pointer-events:auto}
 #cabin-controls[hidden],#cabin-controls button[hidden]{display:none}
 #cabin-controls button{min-height:39px;padding:0 9px;border:0;box-shadow:none;background:transparent}
@@ -261,3 +272,4 @@ html[data-boot="ready"][data-underway] #boot-feedback,#hud:is(.fishing-active,.o
 .cabin-log-body p{margin:0;font:12px var(--sans);color:#e7cf9e}
 .cabin-log-body textarea{width:100%;min-height:110px;resize:vertical;border:0;border-radius:4px;padding:10px 12px;background:#e9dcc0;color:#262823;font:15px/1.65 var(--serif)}
 .cabin-log-body button{justify-self:end}
+html:not([data-ashore]) #camp-audio-options { display:none; }

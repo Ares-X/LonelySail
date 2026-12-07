@@ -580,7 +580,7 @@ const Boat = {
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+    const moored=!underway || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
     if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests

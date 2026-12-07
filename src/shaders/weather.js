@@ -135,12 +135,13 @@ void main(){
   o=vec4(uTint*(.90+.40*strands+.32*min(grain,1.))*alpha,alpha);
 }`;
 
-const VS_RAIN = PREC + OCEAN_UNI + RAIN_CONTACT + `
+const VS_RAIN = PREC + OCEAN_UNI + RAIN_CONTACT + LIGHTNING_LIGHT + `
 uniform mat4 uVP; uniform vec3 uCamPos; uniform float uT,uCount,uFocal,uRain;
 uniform vec2 uWindV,uTravel,uViewport;
 uniform vec3 uRainKey,uRainDirect;
-uniform vec4 uRainBolt;
 uniform mat4 uShelterFromWorld; uniform float uSheltered;
+uniform vec4 uCampAxes,uCampBounds;
+uniform vec2 uCampOrigin,uCampHeights;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
@@ -198,7 +199,15 @@ void main(){
     shutter=mix(.019,.046,calibre)*(.87+.26*rainUnit(seed+6u));
   }
   float range=length(p-uCamPos);
-  if(uSheltered>.5 && range<6.){
+  if(uSheltered>1.5){
+    vec2 offset=p.xz-uCampOrigin, local=vec2(dot(offset,uCampAxes.xy),dot(offset,uCampAxes.zw));
+    float front=(local.y-uCampBounds.z)/(uCampBounds.w-uCampBounds.z);
+    float canopy=mix(uCampHeights.x,uCampHeights.y,clamp(front,0.,1.));
+    // Include the tail of a fast streak as it passes the canvas lip.
+    if(all(greaterThanEqual(local,uCampBounds.xz)) && all(lessThanEqual(local,uCampBounds.yw)) && p.y<canopy+.12){
+      vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;
+    }
+  }else if(uSheltered>.5 && range<6.){
     vec3 local=(uShelterFromWorld*vec4(p,1.)).xyz;
     if(abs(local.x)<1.13 && local.y>.75 && local.y<2.25 && local.z>${junkShelter.stern} && local.z<${junkShelter.bow}){
       vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;
@@ -214,9 +223,12 @@ void main(){
   clip.xy+=side*(halfWidth*vDrop.x*(1.-.33*vDrop.y))*clip.w*2./uViewport;
   vec3 sight=(p-uCamPos)/max(range,.01);
   float direct=max(0.,dot(sight,uRainKey));
-  float flash=max(0.,dot(sight,uRainBolt.xyz));
-  vRainLight=uRainDirect*(.04+.62*direct*direct*direct*direct)
-      +vec3(.43,.49,.61)*uRainBolt.w*(.12+.97*flash*flash*flash*flash);
+  vRainLight=uRainDirect*(.04+.62*direct*direct*direct*direct);
+  if(uStrike.w>.001){
+    vec3 delta=lightningDelta(p);
+    float toward=max(0.,dot(sight,delta)/max(length(delta),1.));
+    vRainLight+=vec3(.43,.49,.61)*(2.5*lightningIrradiance(delta))*(.12+.97*pow(toward,4.));
+  }
   vA=weight*min(1.,px/halfWidth)*(.59+.24*uRain);
   gl_Position=clip;
 }`;

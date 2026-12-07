@@ -12,6 +12,12 @@ async function voyage(context) {
   return page;
 }
 
+async function confirmArchiveImport(page) {
+  // The old document publishes the restored coins before requesting its reload.
+  await Promise.all([page.waitForEvent('domcontentloaded'),page.locator('#decision-accept').click()]);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+}
+
 async function unavailableDatabase(browser) {
   const context=await browser.newContext();
   await context.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw Error('access denied');}}));
@@ -95,9 +101,34 @@ async function restoredTabs(context,page) {
   });
   assert.equal(before.backup.account.fishMarket.hold.sardine.count,1);
   assert.ok(before.settled && !before.backup.account.fishMarket.receipts);
+  const priorLogs=[];
+  for (const tab of [page,observer]) {
+    await tab.goto(game+'&scene=fishing-ledge');
+    await tab.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await tab.evaluate(()=>{GAME.render();GAME.step(.03);});
+    await tab.locator('#deck-tools-toggle').click();
+    await tab.locator('#anchor-drop').click();
+    const priorLog=await tab.evaluate(()=>history.state?.loneSailAnchorage?.position.logbook?.id);
+    assert.ok(priorLog,'The old voyage is anchored with a journal checkpoint');
+    assert.ok(!before.backup.account.logbook.voyages.some(entry=>entry.id===priorLog));
+    priorLogs.push(priorLog);
+  }
   const oldObserver=await observer.evaluate(()=>Freight.owner);
-  await page.evaluate(data=>SaveArchive.apply(data,false),before.backup);
+  await page.locator('#save-import-file').setInputFiles({name:'captain.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(before.backup))});
+  await confirmArchiveImport(page);
+  const account=await page.evaluate(()=>({id:Ledger.state.archiveId,coins:Ledger.state.coins}));
+  assert.notEqual(account.id,before.archiveId); assert.equal(account.coins,603);
   await observer.waitForFunction(prior=>window.GAME && Ledger.loaded && Freight.owner!==prior && Ledger.state.coins===603,oldObserver);
+  for (const tab of [page,observer]) {
+    const voyage=await tab.evaluate(async()=>{
+      GAME.render();GAME.step(.03);
+      await VoyageLog.flush(true);
+      return {anchor:Anchorage.point,checkpoint:history.state?.loneSailAnchorage,position:history.state?.loneSailPosition,
+        id:VoyageLog.id,logIds:Ledger.state.logbook.voyages.map(entry=>entry.id)};
+    });
+    assert.ok(!voyage.anchor && !voyage.checkpoint && !voyage.position,'An imported account must discard the previous anchor and position');
+    assert.ok(voyage.id && !priorLogs.includes(voyage.id) && !priorLogs.some(id=>voyage.logIds.includes(id)));
+  }
   assert.deepEqual(await observer.evaluate(()=>[UI.previewHotkeys,byId('volA').value,localStorage.getItem('lone-sail.ship')]),[false,'0.25',null]);
   await owner.evaluate(()=>{
     const cargo=Freight.current(); cargo.elapsed=8181; Freight.sinceSave=5; Freight.checkpoint();
@@ -131,8 +162,8 @@ async function repairDamagedAccount(browser) {
   await page.reload(); await page.waitForFunction(()=>Ledger.damagedAccount);
   await assert.rejects(page.evaluate(b=>SaveArchive.apply({version:1,format:b.format,account:{coins:45}},false),backup),/完整备份/);
   await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
-  await page.locator('#decision-accept').click();
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded && Ledger.state.coins===513);
+  await confirmArchiveImport(page);
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),513);
   assert.match(await page.locator('#save-status').textContent(),/存档已恢复/);
   const recovered=await page.evaluate(async()=>{
     const get=key=>new Promise((resolve,reject)=>{

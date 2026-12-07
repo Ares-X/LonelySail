@@ -185,7 +185,11 @@ async function checkControls(context, base, record) {
   await free.keyboard.press('g');
   const listings = free.locator('#places .place:visible .place-name');
   const soundings=await free.evaluate(()=>markedWaters.map(mark=>[mark.id,mark.name]));
-  assert.deepEqual(soundings,[['glass-lagoon','白沙浅湾'],['ink-sea','弦月列岛北槽']]);
+  const waterMarks=new Map(soundings);
+  assert.equal(waterMarks.size,soundings.length,'Each chart mark needs a unique route');
+  for (const [id,name] of [['pine-camp','风剪松岛 · 林边锚地'],['glass-lagoon','白沙浅湾'],['ink-sea','弦月列岛北槽']]) {
+    assert.equal(waterMarks.get(id),name);
+  }
   assert.deepEqual(await listings.allTextContents(), [...waters,...soundings].map(([,name]) => name));
   for(const [id,name] of soundings){
     await free.locator('#places').getByRole('button',{name:new RegExp(name)}).click();

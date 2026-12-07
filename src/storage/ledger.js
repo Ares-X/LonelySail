@@ -2,7 +2,9 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
+      journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
+      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -25,12 +27,22 @@ const Ledger = {
     }
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
+      if (Object.hasOwn(fit,'name')) {
+        const name=Shipyard.cleanName(fit.name);
+        if (name && [...name].length<=Shipyard.nameLimit) fit.name=name;
+        else delete fit.name;
+      }
     }
+    Naturalist.validateDiscoveries(saved.journal.discoveries);
+    Archaeology.validate(saved.archaeology);
+    VoyageLog.validate(saved.logbook);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
+    HomeBay.validate(saved.homeBay);
+    ChartSurvey.validate(saved.exploration);
     return saved;
   },
   init() {
@@ -63,10 +75,20 @@ const Ledger = {
     this.loaded=true; this.state=state;
     dispatchEvent(new Event('ledgerchange'));
   },
+  prepareArchiveReload() {
+    this.restarting=true;
+    // Positions belong to the account that was sailing in this history entry.
+    try {
+      const state={...history.state};
+      delete state.loneSailAnchorage;
+      delete state.loneSailPosition;
+      history.replaceState(state,'');
+    } catch {}
+  },
   checkArchive(state) {
     if (this.restarting) throw Error('存档已恢复，正在刷新。');
     if (this.loaded && state.archiveId!==this.state.archiveId) {
-      this.restarting=true; location.reload();
+      this.prepareArchiveReload(); location.reload();
       throw Error('另一标签页已恢复存档，正在刷新。');
     }
   },
@@ -79,7 +101,7 @@ const Ledger = {
         let saved;
         try {saved=this.readAccount(req.result);} catch (err) {this.damagedAccount=true;reject(err);return;}
         try {
-          if (this.damagedAccount) {this.restarting=true;location.reload();}
+          if (this.damagedAccount) {this.prepareArchiveReload();location.reload();}
           else {this.checkArchive(saved); this.publish(saved);}
           resolve();
         } catch (err) { reject(err); }

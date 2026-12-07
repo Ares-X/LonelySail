@@ -3,7 +3,7 @@ function checkpointVoyageWrites() {
   Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
-  pendingVoyageWrites=Ledger.ready.then(()=>new Promise(resolve=>{
+  pendingVoyageWrites=Promise.all([Ledger.ready,VoyageLog.flush(true)]).then(()=>new Promise(resolve=>{
     const tx=Ledger.db.transaction('accounts','readonly');
     tx.objectStore('accounts').getKey('captain');
     tx.oncomplete=tx.onabort=resolve;

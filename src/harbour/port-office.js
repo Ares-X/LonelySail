@@ -28,6 +28,7 @@ const PortOffice = {
   },
   visit(tab) {
     this.tab=tab; this.readLetter=false;
+    if (tab==='voyages') VoyageLog.flush(true);
     this.status.textContent='';
     this.refresh();
     this.content.scrollTop=0;
@@ -55,7 +56,8 @@ const PortOffice = {
     byId('office-title').textContent=port?.name || '海上翻看';
     byId('office-place').textContent=port ? '港务 · 港区内' : '港务 · 航行中';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
-    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
+    const highlighted=['voyages','postcard'].includes(this.tab) ? 'journal' : this.tab;
+    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
     const active=document.activeElement, scroll=this.content.scrollTop;
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
@@ -70,7 +72,12 @@ const PortOffice = {
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (this.tab==='mail') OffshoreMail.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
-    else if (this.tab==='journal') Naturalist.render(this.content);
+    else if (this.tab==='journal') {
+      Naturalist.render(this.content);
+      Archaeology.render(this.content,port);
+    }
+    else if (this.tab==='voyages') VoyageJournal.render(this.content);
+    else if (this.tab==='postcard') VoyageJournal.postcard(this.content);
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');

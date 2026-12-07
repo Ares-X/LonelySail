@@ -91,12 +91,36 @@ async function desktop(page) {
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>Fishing.phase),'off');
 
-  // Trigger a real save and reload the same history entry.
+  const voyage=await page.evaluate(async()=>{
+    GAME.render(); GAME.step(.02);
+    await VoyageLog.flush(true);
+    return {id:VoyageLog.id,started:VoyageLog.started};
+  });
+  assert.ok(voyage.id && voyage.started);
+  // A wave can put the ship outside its validated swing at the instant the
+  // page checkpoints. Reopening must use the last valid pose at this berth.
+  const excursion=await page.evaluate(()=>{
+    Anchorage.save();
+    const safe=history.state.loneSailAnchorage.position;
+    Boat.x+=Anchorage.point.radius*3;
+    const displaced=Weather.absX();
+    const kept=Anchorage.save() && history.state.loneSailAnchorage.position;
+    return {safe,displaced,kept};
+  });
+  assert.ok(Math.abs(excursion.displaced-excursion.safe.x)>saved.point.radius+1);
+  assert.deepEqual(excursion.kept,excursion.safe);
   await page.reload();
   await page.waitForFunction(()=>window.GAME,undefined,{timeout:90000});
   const resumed=await page.evaluate(state);
   assert.deepEqual(resumed.point,saved.point);
   assert.equal(resumed.ship,saved.ship);
+  const logbook=await page.evaluate(async()=>{
+    await Ledger.ready;
+    GAME.render(); GAME.step(.02);
+    await VoyageLog.flush(true);
+    return {id:VoyageLog.id,started:VoyageLog.started,rows:Ledger.state.logbook.voyages.length};
+  });
+  assert.deepEqual(logbook,{...voyage,rows:1},'Reloading at anchor must continue the same voyage journal');
   assert.ok(Math.abs(resumed.clock-6.1)<.08);
   assert.ok(Math.hypot(resumed.x-dawn.x,resumed.z-dawn.z)<1);
   if (process.env.ANCHORAGE_SHOT) {

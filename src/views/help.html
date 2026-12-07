@@ -16,6 +16,7 @@
   <p>水面成片密纹是阵风区。船稳时可以冲进去借风；侧倾压得太狠时按住 <kbd>X</kbd> 临时卸风，稳住了再松手。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
+  <p>起航港东口的青瓶会引出一条寻访旧窑的航线。捞到后可在「港务 → 手记」重读线索、标记外水和遗迹。</p>
   <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 取出相机拍鲸和海鸟。替阿岚捎去灯塔透镜后，夜里栈桥会亮起两盏绿灯。</p>
   <p>开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。</p>
   <p>在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。</p>
@@ -41,8 +42,9 @@
   <button type="button" class="hud-button" id="sea-surge">试一次海啸长浪</button>
   <details><summary>天气与时段快捷键</summary><label><input id="preview-hotkeys" type="checkbox" checked>航行中启用天气、时段与鲸鸟快捷键</label><p>1 晴朗 · Y 阴天 · 3 暴雨 · 2 无风 · 4 浓雾 · 0 恢复自然天气<br>5 黄昏 · 6 深夜 · 7 清晨 · 8 鲸鱼 · 9 海鸟</p></details>
   </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><label><input id="auto-quality" type="checkbox" checked>自动调整画质</label><label>手动画质 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></label>
+  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><div id="camp-audio-options"><label><input id="camp-fire-sound" type="checkbox" checked>营火与添柴声</label><label><input id="camp-roof-sound" type="checkbox" checked>天幕雨声</label></div><label><input id="auto-quality" type="checkbox" checked>自动调整画质</label><label>手动画质 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></label>
     <label><input id="eco-quality" type="checkbox">节能模式（画面上限 30 帧）</label>
+    <label>雾中漂灯<select id="drift-lantern-mode"><option value="standard">标准</option><option value="quiet">低强度</option><option value="off">关闭</option></select></label>
     <p id="graphics-recovery-note" hidden>显卡中断过画面，本页已启用低显存模式。<button type="button" id="graphics-normal">按原画质重新启航</button></p>
 </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档备份</summary><p>将港务账本（银币、货运、船坞、手记）与本机鱼类图鉴、船只设置打包保存，或从备份文件恢复。</p><div class="manual-backup"><button type="button" class="hud-button" id="save-export">导出存档</button><button type="button" class="hud-button" id="save-import">导入存档</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="save-status" role="status"></p><p>以前在 GitHub Pages 玩过？用原来的浏览器<a href="https://ares-x.github.io/LonelySail/save-export.html" target="_blank" rel="noopener noreferrer">导出旧站存档</a>，再在这里导入。</p></details>
