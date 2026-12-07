@@ -130,13 +130,13 @@ export class EncounterRendezvous {
     if (!pair) return;
     const other = this.peer(state);
     state.pair = null;
-    if (coolOff && other) state.skipped = {owner:other[1].owner, until:now + PAIR_COOLDOWN};
+    if (coolOff && other) state.skipped = {session:other[1].session, until:now + PAIR_COOLDOWN};
     ws.serializeAttachment(state);
     if (ws.readyState === 1) websocketReply(ws, {type:'left', pairId:pair.id});
     if (other) {
       const [peer, member] = other;
       member.pair = null;
-      if (coolOff) member.skipped = {owner:state.owner, until:now + PAIR_COOLDOWN};
+      if (coolOff) member.skipped = {session:state.session, until:now + PAIR_COOLDOWN};
       peer.serializeAttachment(member);
       websocketReply(peer, {type:'left', pairId:pair.id});
     }
@@ -179,10 +179,12 @@ export class EncounterRendezvous {
   }
 
   match(ws, state, now) {
-    const blocked = (member, owner) => member.skipped?.owner === owner && member.skipped.until > now;
+    // Cooldown prevents two open sockets from retrying each other. A new one-use
+    // ticket creates a new socket session, so recovery can match immediately.
+    const blocked = (member, session) => member.skipped?.session === session && member.skipped.until > now;
     for (const [peer, other] of this.members()) {
       if (peer === ws || other.pair || other.expires <= now || !nearby(state, other) ||
-          blocked(state, other.owner) || blocked(other, state.owner)) continue;
+          blocked(state, other.session) || blocked(other, state.session)) continue;
       const id = crypto.randomUUID(), offerer = state.session < other.session, deadline = now + PAIR_LIFETIME;
       state.pair = {id, peer:other.session, offerer, phase:'offer', deadline};
       other.pair = {id, peer:state.session, offerer:!offerer, phase:'offer', deadline};

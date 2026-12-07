@@ -173,6 +173,33 @@ test('pairs one adjacent peer across longitude wrap and restores pair fencing af
   } finally { f.db.close(); }
 });
 
+test('a failed connection holds its socket pair in cooldown but permits a signed reconnect', async () => {
+  const f = fixture();
+  try {
+    const write = (socket, message) => f.service.webSocketMessage(socket, JSON.stringify(message));
+    const join = socket => write(socket, {type:'join',col:31,row:8});
+    const a = f.socket(), b = f.socket();
+    await join(a);
+    await join(b);
+    const pairId = a.state.pair.id;
+
+    // The surviving connection can release while the other browser has lost its network.
+    await write(a, {type:'leave',pairId});
+    a.state.lastJoin = b.state.lastJoin = 0;
+    await join(a);
+    await join(b);
+    assert.equal(a.state.pair, null);
+    assert.equal(b.state.pair, null);
+
+    const owner = b.state.owner;
+    f.service.webSocketClose(b, 1006);
+    const restarted = f.socket(owner);
+    await join(restarted);
+    assert.equal(a.state.pair.peer, restarted.state.session);
+    assert.notEqual(a.state.pair.id, pairId);
+  } finally { f.db.close(); }
+});
+
 test('accepts data-only WebRTC descriptions and rejects anonymous WS abuse', async () => {
   const f = fixture();
   try {

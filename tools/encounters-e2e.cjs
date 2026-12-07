@@ -73,8 +73,8 @@ async function stats(page) {
       });
     }
     const entry=new URL('/?test&nostart',site);
-    await Promise.all([a,b].map(page=>page.goto(entry.href)));
-    await Promise.all([a,b].map(page=>page.waitForFunction(()=>window.GAME && EncounterWatch.network)));
+    await Promise.all([a,b].map(page=>page.goto(entry.href,{waitUntil:'domcontentloaded',timeout:45000})));
+    await Promise.all([a,b].map(page=>page.waitForFunction(()=>window.GAME && EncounterWatch.network,undefined,{timeout:45000})));
     assert.equal(authCalls.length,0);
     assert.equal(signal.length,0);
 
@@ -110,11 +110,18 @@ async function stats(page) {
     }
 
     await place(b,east-88,north+3,1.4,0.35);
-    await a.waitForFunction(({x,z})=>{
+    const sailorShip=await b.evaluate(()=>Boat.ship.id);
+    await a.waitForFunction(({x,z,ship})=>{
       const pose=EncounterVessel.sample();
-      return pose?.ship==='junk' && Math.abs(Globe.dx(pose.x-x))<3 &&
+      return pose?.ship===ship && Math.abs(Globe.dx(pose.x-x))<3 &&
         Math.abs(pose.z-z)<3 && Math.abs(pose.heading-1.4)<.08 && Math.abs(pose.sail-.35)<.02;
-    },{x:east-88,z:north+3});
+    },{x:east-88,z:north+3,ship:sailorShip});
+    const changedShip=await b.evaluate(()=>{
+      const other=FLEET.find(ship=>ship.id!==Boat.ship.id);
+      UI.board(other);
+      return other.id;
+    });
+    await a.waitForFunction(ship=>EncounterVessel.sample()?.ship===ship,changedShip);
 
     await place(b,west+12000,north,1.4,0.35);
     await Promise.all([status(a,'searching'),status(b,'searching'),noPeer(a),noPeer(b)]);
@@ -144,7 +151,7 @@ async function stats(page) {
     assert.ok(signal.every(frame=>['join','signal','leave'].includes(frame.type) &&
       !Object.hasOwn(frame,'x') && !Object.hasOwn(frame,'z')));
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({direct:paths,signalFrames:signal.length,flows:['wrap','position','heading','sail','interest-loss','reconnect','opt-out']}));
+    console.log(JSON.stringify({direct:paths,signalFrames:signal.length,flows:['wrap','position','heading','ship','sail','interest-loss','reconnect','opt-out']}));
   } finally {
     await Promise.all([desktop.close(),mobile?.close()]);
   }
