@@ -63,9 +63,9 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  VoyageEncounters.update(W);
   TempleView.update();
   Cam.update(dt,viewDt);
+  VoyageEncounters.update(W);
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function presentVoyage(presentDt) {

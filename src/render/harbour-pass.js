@@ -95,5 +95,6 @@ function drawHarbourObjects(P,pass,lights) {
     objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
       light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:S.lanternOn*(.045+3.1*beacon.fl),secondLamp:unlitSecondLamp}});
   }
+  for (const collect of worldPropCollectors) collect(pass,objects,lights);
   drawHarbourPass(P,objects,pass);
 }

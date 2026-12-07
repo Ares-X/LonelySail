@@ -108,7 +108,7 @@ const Naturalist = {
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
     let text=VoyageEncounters.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
-    if (this.lastSighting && S.t-this.lastSighting.time<42) {
+    if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
@@ -147,12 +147,17 @@ const Naturalist = {
       }
     }
     for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    const lantern=VoyageEncounters.active;
+    if (lantern?.id===DriftLantern.id) {
+      const light=DriftLantern.sighting(lantern);
+      if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
+    }
     return best && {omit:best.omit,title:best.title,encounter:best.encounter,patches:best.omit===Birds ? flock : [best]};
   },
   async capture() {
     if (!window.GAME || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
     const subject=this.subject();
-    if (!subject) { this.report('取景框里没拍着鲸或海鸟，转转视角或拉近试试。'); return; }
+    if (!subject) { this.report('取景框里没有可以记录的发现，转转视角或拉近试试。'); return; }
     this.saving=true; byId('nature-shutter').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));

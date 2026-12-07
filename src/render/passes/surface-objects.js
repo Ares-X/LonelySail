@@ -232,7 +232,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   setU(P,'uReliefSurvey',[0,0,0,0]);
   gl.activeTexture(gl.TEXTURE0);
-  drawHarbourObjects(P,{vp,eye,lightVP,lanternPos,frameTime,mirrored},lights);
+  drawHarbourObjects(P,{vp,eye,lightVP,lanternPos,frameTime,mirrored,omit},lights);
   return lights;
 }
 
