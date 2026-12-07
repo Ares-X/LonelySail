@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 | [白沙浅湾](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) | [灯岬雷暴](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) |
 | --- | --- |
-| [![帆船和帆影掠过白沙浅湾](./docs/media/glass-lagoon.gif)](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) | [![闪电照亮帆船和浪花](./docs/media/lightning-at-sea.gif)](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) |
+| ![帆船和帆影掠过白沙浅湾](./docs/media/glass-lagoon.gif) | ![闪电照亮帆船和浪花](./docs/media/lightning-at-sea.gif) |
 
 [月门岩夕照](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [南回海盆鲸跃](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [双脊冰川极光](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [灯岬暴雨](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [风暴海峡](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 

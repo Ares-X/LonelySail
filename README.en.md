@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 | [Glass Lagoon](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) | [Cape thunderstorm](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) |
 | --- | --- |
-| [![A sailboat and its shadow glide over a shallow sandbank](./docs/media/glass-lagoon.gif)](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) | [![Lightning illuminates a sailboat and breaking waves](./docs/media/lightning-at-sea.gif)](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) |
+| ![A sailboat and its shadow glide over a shallow sandbank](./docs/media/glass-lagoon.gif) | ![Lightning illuminates a sailboat and breaking waves](./docs/media/lightning-at-sea.gif) |
 
 [Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Southern Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
