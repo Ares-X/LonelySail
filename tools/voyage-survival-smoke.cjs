@@ -109,6 +109,9 @@ async function checkPhysicalWave(page) {
     const times=Array.from({length:96},(_,i)=>i*360+180);
     S.wt=times.find(time=>SeaRisk.forecast(sea.x,sea.z,time)>.8);
     Weather.sampleNatural();
+    // The boat was moved directly offshore. Allow the departure weather to give way
+    // to the local front, as it would over a normal voyage here.
+    Weather.advancePreview(600);
     const warned=new Map();
     for (let tick=0;tick<50*30;tick++) {
       const time=tick/30;
