@@ -33,17 +33,21 @@ vec4 density(vec3 p){
   float height=max(.001,uFire.x), h=y/height;
   vec2 curled=q.xz+curl;
   float licks=0.;
-  if(uFire.y>.001 && y<height*1.17)licks=tongue(curled,y,vec2(-.18,-.082),vec2(.077,.013),height*1.16,.5,curl)
-    +tongue(curled,y,vec2(.175,-.055),vec2(-.041,.065),height*.88,3.6,curl)
-    +tongue(curled,y,vec2(.022,.16),vec2(.023,-.065),height*.99,1.8,curl);
+  if(uFire.y>.001 && y<height*1.17)licks=tongue(curled,y,vec2(-.16,-.21),vec2(.085,.048),height*1.16,.5,curl)
+    +tongue(curled,y,vec2(.20,.008),vec2(-.065,.043),height*.77,3.6,curl)
+    +tongue(curled,y,vec2(.015,.225),vec2(.048,-.070),height*.96,1.8,curl);
   float pulse=sin(q.x*21.+q.z*18.+y*22.-uTime*7.+3.*noise.g);
   float body=min(1.,licks)*(.76+.24*pulse);
   float flame=body*(4.+2.*noise.r)*min(1.,uFire.y);
   // Scattered embers sit in the cracks around the dark logs, close to the ash bed.
-  vec2 grain=fract(p.xz*vec2(19.,16.)+noise.gb*1.6)-.5;
-  float broken=(1.-smoothstep(.20,.46,length(grain)))*(.38+.62*noise.r);
-  float coal=uGlow.y*(1.-smoothstep(.23,.43,length(p.xz)))*
-    exp(-abs(p.y+.043)*40.)*broken*7.;
+  float coal=0.;
+  if(abs(p.y+.043)<.11 && uGlow.y>.001){
+    vec2 bed=mat2(17.,-8.,6.,18.)*p.xz;
+    float seed=fract(sin(dot(floor(bed),vec2(37.,51.)))*139.75);
+    vec2 grain=fract(bed)-.5-.23*(vec2(seed,fract(seed*17.))-.5);
+    float broken=(1.-smoothstep(.19,.44,length(grain)))*(.38+.62*noise.r);
+    coal=uGlow.y*(1.-smoothstep(.23,.43,length(p.xz)))*exp(-abs(p.y+.043)*40.)*broken*7.;
+  }
   float plume=(1.-smoothstep(.10+.09*y,.29+.18*y,radius))*
     smoothstep(.15,.62,y)*(1.-smoothstep(1.3,2.45,y));
   float smoke=uFire.z*.31*plume*smoothstep(.23,.76,noise.g+.16*pulse);
@@ -143,15 +147,17 @@ const CampFirePass={
   },
   pixels(center){
     const m=Cam.vp;
-    let x0=1,y0=1,x1=-1,y1=-1,near=0;
+    let x0=1,y0=1,x1=-1,y1=-1,near=0,outside=15;
     for(let i=0;i<8;i++){
       const x=center[0]+(i&1?1.4:-1.4),y=center[1]+(i&2?2.45:-.12),z=center[2]+(i&4?1.4:-1.4);
       const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+      const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13];
+      outside&=(cx < -w ? 1:0)|(cx > w ? 2:0)|(cy < -w ? 4:0)|(cy > w ? 8:0);
       if(w<=.05){near++;continue;}
-      const sx=(m[0]*x+m[4]*y+m[8]*z+m[12])/w,sy=(m[1]*x+m[5]*y+m[9]*z+m[13])/w;
+      const sx=cx/w,sy=cy/w;
       x0=Math.min(x0,sx);x1=Math.max(x1,sx);y0=Math.min(y0,sy);y1=Math.max(y1,sy);
     }
-    if(near===8)return null;
+    if(near===8 || outside)return null;
     if(near){x0=y0=-1;x1=y1=1;}
     const left=clamp(Math.floor((x0*.5+.5)*RT.w),0,RT.w),bottom=clamp(Math.floor((y0*.5+.5)*RT.h),0,RT.h);
     const width=clamp(Math.ceil((x1*.5+.5)*RT.w),0,RT.w)-left,height=clamp(Math.ceil((y1*.5+.5)*RT.h),0,RT.h)-bottom;

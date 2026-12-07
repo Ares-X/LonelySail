@@ -95,9 +95,33 @@ async function restoredTabs(context,page) {
   });
   assert.equal(before.backup.account.fishMarket.hold.sardine.count,1);
   assert.ok(before.settled && !before.backup.account.fishMarket.receipts);
+  const priorLogs=[];
+  for (const tab of [page,observer]) {
+    await tab.goto(game+'&scene=fishing-ledge');
+    await tab.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await tab.evaluate(()=>{GAME.render();GAME.step(.03);});
+    await tab.locator('#deck-tools-toggle').click();
+    await tab.locator('#anchor-drop').click();
+    const priorLog=await tab.evaluate(()=>history.state?.loneSailAnchorage?.position.logbook?.id);
+    assert.ok(priorLog,'The old voyage is anchored with a journal checkpoint');
+    assert.ok(!before.backup.account.logbook.voyages.some(entry=>entry.id===priorLog));
+    priorLogs.push(priorLog);
+  }
   const oldObserver=await observer.evaluate(()=>Freight.owner);
-  await page.evaluate(data=>SaveArchive.apply(data,false),before.backup);
+  await page.locator('#save-import-file').setInputFiles({name:'captain.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(before.backup))});
+  await page.locator('#decision-accept').click();
+  await page.waitForFunction(prior=>window.GAME && Ledger.loaded && Ledger.state.archiveId!==prior && Ledger.state.coins===603,before.archiveId);
   await observer.waitForFunction(prior=>window.GAME && Ledger.loaded && Freight.owner!==prior && Ledger.state.coins===603,oldObserver);
+  for (const tab of [page,observer]) {
+    const voyage=await tab.evaluate(async()=>{
+      GAME.render();GAME.step(.03);
+      await VoyageLog.flush(true);
+      return {anchor:Anchorage.point,checkpoint:history.state?.loneSailAnchorage,position:history.state?.loneSailPosition,
+        id:VoyageLog.id,logIds:Ledger.state.logbook.voyages.map(entry=>entry.id)};
+    });
+    assert.ok(!voyage.anchor && !voyage.checkpoint && !voyage.position,'An imported account must discard the previous anchor and position');
+    assert.ok(voyage.id && !priorLogs.includes(voyage.id) && !priorLogs.some(id=>voyage.logIds.includes(id)));
+  }
   assert.deepEqual(await observer.evaluate(()=>[UI.previewHotkeys,byId('volA').value,localStorage.getItem('lone-sail.ship')]),[false,'0.25',null]);
   await owner.evaluate(()=>{
     const cargo=Freight.current(); cargo.elapsed=8181; Freight.sinceSave=5; Freight.checkpoint();

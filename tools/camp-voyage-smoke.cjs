@@ -113,7 +113,7 @@ async function retainedFish(page) {
     const species=Fishing.species.find(f=>f.id==='sardine');
     const fish={species,length:18,weight:.18};
     await FishMarket.recordCatch(FishMarket.receiptPrefix+'camp-voyage-sardine',fish,
-      {at:Date.now(),length:18,weight:.18},true);
+      {at:Date.now(),length:18,weight:.18,ground:fishingGroundAt(voyagePosition()).id},true);
   });
   assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hold.sardine.count),1);
 }
@@ -264,6 +264,7 @@ async function ashore(page,session,anchor,mode) {
   await page.locator('#shore-help')[press]();
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
+  for(let i=0;i<22 && await page.evaluate(()=>Anchorage.exposed(Anchorage.point));i++) await tick(page,8);
   return {landing,flame,roof:inside.listener.roof,rain:inside.seaRain};
 }
 
@@ -289,6 +290,10 @@ async function leave(page,press) {
 
 async function repeatedVisits(page,baseline) {
   for(let n=0;n<20;n++) {
+    const ready=await page.evaluate(()=>({ready:!!CampShore.canLand(),idle:CampShore.idle(),
+      speed:Math.hypot(Boat.u,Boat.v),range:Math.hypot(Globe.dx(Weather.absX()-Anchorage.point.x),Weather.absZ()-Anchorage.point.z),
+      exposed:Anchorage.exposed(Anchorage.point),hidden:byId('shore-land').hidden}));
+    assert.ok(ready.ready && !ready.hidden,JSON.stringify({n,ready}));
     await page.locator('#shore-land').click();
     await tick(page,.1);
     // Alternate fully loaded and immediate exits to cover late GLTF callbacks.

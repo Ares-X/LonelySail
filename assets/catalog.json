@@ -25,6 +25,6 @@
     ],
     "lod": "Camp near field only",
     "animation": "Static",
-    "review": "Source package and texture checksums verified; geometry, bounds and embedded textures inspected."
+    "review": "Verified source checksums and Khronos validation. Compared against the original textures and the missing-asset fallback. Checked matched in-game daylight and rainy dusk views on desktop, a touch viewport, web/offline loading and disposal."
   }
 ]

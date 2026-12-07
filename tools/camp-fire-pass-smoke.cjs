@@ -7,6 +7,25 @@ const {renderBuild}=require('./build-game.cjs');
 // A fixed fire pose and a known opaque half-plane isolate the volume pass.
 async function exercise({quality,samples}) {
   const width=samples?1280:320,height=samples?720:180,profile=renderProfiles[quality];
+  let wetCPU;
+  if(quality==='high'){
+    CampShore.active=true;CampShore.player=PineCampSite.world(-2.1,3.2);CampLife.enter(PineCampSite);
+    const evolve=CampLife.advanceWetness, skip=value=>value, paired=[], full=[];
+    for(let round=0;round<35;round++){
+      let effect,baseline;
+      for(const enabled of [round%2===0,round%2!==0]){
+        CampLife.advanceWetness=enabled?evolve:skip;
+        const start=performance.now();
+        for(let k=0;k<100;k++)CampLife.refresh(1/60);
+        const perStep=(performance.now()-start)/100;
+        if(enabled)effect=perStep;else baseline=perStep;
+      }
+      if(round>=4){paired.push(effect-baseline);full.push(effect);}
+    }
+    const p95=a=>a.sort((a,b)=>a-b)[Math.ceil(a.length*.95)-1];
+    wetCPU={pairs:paired.length,stepsPerBatch:100,deltaP95Ms:p95(paired),wholeSampleP95Ms:p95(full)};
+    CampLife.advanceWetness=evolve;CampLife.leave();CampShore.active=false;CampShore.player=null;
+  }
   releaseSceneTargets(); allocateSceneTargets(width,height,profile);
   const eye=[.62,1.15,2.25],target=[0,.50,0];
   Cam.pos=eye;Cam.dir=norm3(target.map((v,i)=>v-eye[i]));
@@ -88,7 +107,7 @@ async function exercise({quality,samples}) {
         freed:!gl.isTexture(partialTexture)&&!gl.isFramebuffer(partialFBO)};
     } finally {gl.checkFramebufferStatus=check;CampFirePass.release();CampLife.sample=()=>null;}
   }
-  return {quality,storage:COLOR_FORMAT_NAME,msaa:!!RT.ms,open,screen,stats,side,timings,
+  return {quality,storage:COLOR_FORMAT_NAME,msaa:!!RT.ms,open,screen,stats,side,timings,wetCPU,
     after:CampFirePass.stats.targets,afterPrograms:CampFirePass.stats.programs,coldKept,
     fallback,freed:!gl.isTexture(tex) && !gl.isFramebuffer(fbo) && programs.every(p=>!gl.isProgram(p)),
     awayDraws:CampFirePass.stats.draws-before,error:gl.getError()};
@@ -115,7 +134,7 @@ async function main(){
         });
         await page.goto('http://127.0.0.1:45276/?test&seed=154',{waitUntil:'domcontentloaded'});
         await page.waitForFunction(()=>window.GAME || document.documentElement.dataset.boot==='error',null,{timeout:120000});
-        assert.ok(await page.evaluate(()=>!!window.GAME),await page.locator('#err').innerText());
+        assert.ok(await page.evaluate(()=>!!window.GAME),await page.locator('#err').textContent());
         for(const [quality,steps] of [['high',32],['medium',16],['low',0]]){
           const r=await page.evaluate(exercise,{quality,samples});
           assert.equal(r.error,0);assert.equal(r.stats.lastSteps,steps);assert.equal(r.stats.targets,1);

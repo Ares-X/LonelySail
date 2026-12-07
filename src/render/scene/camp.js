@@ -24,8 +24,22 @@ function campMaterial(material,uniforms,furniture) {
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 campMetres;')
         .replace('#include <color_fragment>',`#include <color_fragment>
           float footprint=max(length(dFdx(campMetres)),length(dFdy(campMetres)));
-          vec2 grain=sin(campMetres*vec2(748.,691.));
-          diffuseColor.rgb*=1.-.045*grain.x*grain.y*(1.-smoothstep(.001,.007,footprint));`);
+          if(campMetres.x>5.){
+            vec2 q=vec2(campMetres.x-6.,campMetres.y);
+            float radius=length(q*vec2(1.06,.91));
+            float ring=.5+.5*sin(radius*151.+1.8*sin(q.x*24.+q.y*8.));
+            float split=abs(sin(atan(q.y,q.x)*2.5+3.*radius));
+            diffuseColor.rgb*=.82+.26*ring-.26*(1.-smoothstep(.015,.09,split))*smoothstep(.11,.35,radius);
+          }else if(campMetres.x>1.5){
+            float along=campMetres.y,across=campMetres.x;
+            float ridge=sin(310.*across+1.4*sin(7.7*along+32.*across)+.8*sin(21.*along+57.*across));
+            float fine=sin(881.*across+5.*along+2.*ridge);
+            float strength=campMetres.x>3.5?.17:.35;
+            diffuseColor.rgb*=1.-strength*smoothstep(.16,1.,ridge)+.065*fine*(1.-smoothstep(.001,.01,footprint));
+          }else{
+            vec2 thread=sin(campMetres*vec2(748.,691.));
+            diffuseColor.rgb*=1.-.045*thread.x*thread.y*(1.-smoothstep(.001,.007,footprint));
+          }`);
     }
   };
   material.customProgramCacheKey=()=>furniture?'pine-camp-furniture':'pine-camp-stone';

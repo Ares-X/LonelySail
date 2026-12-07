@@ -146,6 +146,7 @@ const Anchorage = {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
   save() {
+    if (Ledger.restarting) return;
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {

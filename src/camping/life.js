@@ -13,7 +13,7 @@ const CampLife = {
     if (this.site) this.leave();
     this.site=site;
     this.fire=new CampfireSimulation('out');
-    this.illumination=createFireIllumination('windward-pines');
+    this.illumination=createFireIllumination(site.id);
     const origin=site.world(0,0), u=site.world(1,0), v=site.world(0,1), r=this.roof;
     this.origin=origin;
     this.axes=[Globe.dx(u.x-origin.x),u.z-origin.z,Globe.dx(v.x-origin.x),v.z-origin.z];

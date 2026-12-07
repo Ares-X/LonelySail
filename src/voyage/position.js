@@ -39,6 +39,7 @@ function readGraphicsVoyage(saved) {
   } catch { return null; }
 }
 function saveGraphicsVoyage() {
+  if (Ledger.restarting) return;
   if (Anchorage.point) return Anchorage.save();
   if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||

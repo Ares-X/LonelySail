@@ -117,7 +117,7 @@ const SaveArchive = {
         if (parsed.storage) this.replaceSettings(parsed.storage,undo);
       },()=>{
         if (Ledger.damagedAccount) {Ledger.damagedAccount=false;Ledger.error='';Ledger.ready=Promise.resolve();}
-        if (reload) Ledger.restarting=true;
+        if (reload) Ledger.prepareArchiveReload();
       },repair);
     } catch (err) {
       // IndexedDB aborts the ledger and photos together. Undo just this import's

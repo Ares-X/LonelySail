@@ -52,6 +52,56 @@ export function makeCampFurniture(ground,roof) {
     geometry.setAttribute('color',new Float32BufferAttribute(colors,3));
     geometry.applyMatrix4(transform);parts.push(geometry);
   }
+  // Split billets retain a curved bark face and two torn, planar faces.
+  // Each chopping blow leaves a different shoulder and a sloping end.
+  function billet(a,b,radius,scorched,seed) {
+    const along=b.clone().sub(a).normalize(),side=new Vector3(0,1,0).cross(along).normalize();
+    const up=along.clone().cross(side),section=[],rows=[],positions=[],colors=[],uvs=[];
+    const perimeter=9,levels=[0,.32,.68,1];
+    const twist=.8*Math.sin(seed*2.7),width=1.07+.18*Math.cos(seed);
+    for(let i=0;i<perimeter-1;i++) {
+      const angle=twist+(-.14+i*.32)*Math.PI,rough=.90+.11*Math.sin(i*2.54+seed);
+      section.push([Math.cos(angle)*width*rough,Math.sin(angle)*rough]);
+    }
+    section.push([.19*Math.cos(twist),-.06+.16*Math.sin(seed)]);
+    for(const t of levels) {
+      rows.push(section.map(([x,y],i)=>{
+        const taper=radius*(1-.20*t)*(1+.035*Math.sin(10*t+i*.7+seed));
+        const end=(t===0 || t===1)?radius*(.32*Math.sin(i*2.21+seed)+.20*x):0;
+        return a.clone().lerp(b,t).addScaledVector(along,end)
+          .addScaledVector(side,taper*x+.05*radius*Math.sin(t*7+seed)).addScaledVector(up,taper*y);
+      }));
+    }
+    function point(pos,uv,color) {positions.push(pos.x,pos.y,pos.z);uvs.push(...uv);colors.push(color.r,color.g,color.b);}
+    const charcoal=new Color(0x211e1c),bark=new Color(0x69513a),grain=new Color(0xb18751);
+    for(let i=0;i<perimeter;i++) {
+      const next=(i+1)%perimeter,isBark=i<perimeter-2,start=isBark?2:4;
+      const color=(isBark?bark:grain).clone().multiplyScalar(.88+.21*Math.cos(2.1*i+seed));
+      for(let j=0;j<levels.length-1;j++) {
+        for(const [k,edge] of [[j,0],[j,1],[j+1,1],[j,0],[j+1,1],[j+1,0]]){
+          const t=levels[k],burn=scorched?(.31+.39*(1-t)+.19*Math.sin(seed+t*8+i)):.04;
+          point(rows[k][edge?next:i],[start+.90*(i+edge)/perimeter,t],color.clone().lerp(charcoal,burn));
+        }
+      }
+    }
+    for(const [end,row] of [[0,rows[0]],[1,rows.at(-1)]]) {
+      const centre=a.clone().lerp(b,end).addScaledVector(side,-radius*.12);
+      const color=grain.clone().lerp(charcoal,scorched?.48:.12);
+      for(let k=0;k<perimeter;k++){
+        const next=(k+1)%perimeter;
+        point(centre,[6,0],color);
+        for(const i of end?[k,next]:[next,k]){
+          const [x,y]=section[i],edge=color.clone().lerp(charcoal,scorched?.78:.30);
+          point(row[i],[6+x*.39,y*.39],edge);
+        }
+      }
+    }
+    const g=new BufferGeometry();
+    g.setAttribute('position',new Float32BufferAttribute(positions,3));
+    g.setAttribute('uv',new Float32BufferAttribute(uvs,2));
+    g.setAttribute('color',new Float32BufferAttribute(colors,3));
+    g.computeVertexNormals();parts.push(g);
+  }
   const foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
   const rope=(a,b,r=.009)=>rod(a,b,r,r,0xb2a389,5);
   parts.push(canvasGeometry(ground,roof));
@@ -100,17 +150,17 @@ export function makeCampFurniture(ground,roof) {
   // visible beside the seat. Only the four hearth billets change with feeding.
   for(let k=0;k<9;k++){
     const x=-3.12+(k%4)*.137,z=3.49+(k%3)*.07,y=.095+Math.floor(k/4)*.128;
-    rod(foot(x,z,y),foot(x+.021*Math.sin(k),z+.61+.09*Math.sin(3*k),y+.018),.07,.055,0x735841,k%2?8:9);
+    billet(foot(x,z,y),foot(x+.039*Math.sin(k),z+.61+.09*Math.sin(3*k),y+.018),.075,false,k+10);
   }
   for(let k=0;k<5;k++){
     const angle=k*2.19,dx=.31*Math.cos(angle),dz=.31*Math.sin(angle);
-    rod(foot(-dx,-dz,.07+.018*k),foot(dx,dz,.08+.021*k),.061,.047,0x342820,10);
+    billet(foot(-dx,-dz,.07+.018*k),foot(dx,dz,.08+.021*k),.068,true,k*3);
   }
   const vertexCount=()=>parts.reduce((n,g)=>n+g.attributes.position.count,0);
   const initialCount=vertexCount();
   for(let i=0;i<4;i++) {
     const angle=.43+i*1.94,dx=.32*Math.cos(angle),dz=.32*Math.sin(angle);
-    rod(foot(-dx,-dz,.12+i*.028),foot(dx+.055,dz,.16+i*.033),.072,.053,0x775033,10);
+    billet(foot(-dx,-dz,.12+i*.028),foot(dx+.055,dz,.16+i*.033),.076,false,i+23);
     logEnds.push(vertexCount());
   }
   const geometry=mergeGeometries(parts);for(const part of parts) part.dispose();

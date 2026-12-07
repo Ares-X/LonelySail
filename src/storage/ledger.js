@@ -75,10 +75,20 @@ const Ledger = {
     this.loaded=true; this.state=state;
     dispatchEvent(new Event('ledgerchange'));
   },
+  prepareArchiveReload() {
+    this.restarting=true;
+    // Positions belong to the account that was sailing in this history entry.
+    try {
+      const state={...history.state};
+      delete state.loneSailAnchorage;
+      delete state.loneSailPosition;
+      history.replaceState(state,'');
+    } catch {}
+  },
   checkArchive(state) {
     if (this.restarting) throw Error('存档已恢复，正在刷新。');
     if (this.loaded && state.archiveId!==this.state.archiveId) {
-      this.restarting=true; location.reload();
+      this.prepareArchiveReload(); location.reload();
       throw Error('另一标签页已恢复存档，正在刷新。');
     }
   },
@@ -91,7 +101,7 @@ const Ledger = {
         let saved;
         try {saved=this.readAccount(req.result);} catch (err) {this.damagedAccount=true;reject(err);return;}
         try {
-          if (this.damagedAccount) {this.restarting=true;location.reload();}
+          if (this.damagedAccount) {this.prepareArchiveReload();location.reload();}
           else {this.checkArchive(saved); this.publish(saved);}
           resolve();
         } catch (err) { reject(err); }
