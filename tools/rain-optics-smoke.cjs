@@ -102,9 +102,25 @@ async function measure(browser,compatibility){
       ray(0,0,1);
       const turnBack=sample(220);
       const nearSail=sample(9);
+      const solo=seaMistParameters(W);
+      function compositePixel(range,withRain){
+        const depth=(Cam.proj[14]/range-Cam.proj[10]+1)*.5;
+        gl.bindFramebuffer(gl.FRAMEBUFFER,RT.ms || RT.sceneFBO);
+        gl.depthMask(true);gl.clearDepth(depth);gl.clearColor(.012,.012,.012,1.);
+        gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);gl.clearDepth(1.);
+        if(withRain)drawSeaMist(W,null,solo,true);
+        finishScene(W,false,withRain);
+        const pixel=new Uint8Array(4);
+        gl.readPixels(RT.w>>1,RT.h>>1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        return (pixel[0]+pixel[1]+pixel[2])/3;
+      }
+      const columnEffect=[9,220].map(range=>compositePixel(range,true)-compositePixel(range,false));
+      Object.assign(Weather.cur,{rain:0,wind:0,fogA:0});
+      GAME.render();
+      const columnActive=gl.getUniform(PR.comp.p,PR.comp.u.uRainColumnActive);
       const clear=Weather.compute({...Weather.F,fog:0,storm:0}).fog;
       const wet=Weather.compute({...Weather.F,fog:0,storm:1}).fog;
-      return {kind:COLOR_FORMAT_NAME,depths,preset,far,expected,deckTop,track,forward,backward,turnBack,nearSail,
+      return {kind:COLOR_FORMAT_NAME,depths,preset,far,expected,deckTop,track,forward,backward,turnBack,nearSail,columnEffect,columnActive,
         clear,wet,glError:gl.getError(),renderer:gl.getParameter(gl.RENDERER)};
     });
     assert.deepEqual(errors,[]);
@@ -123,6 +139,9 @@ async function measure(browser,compatibility){
       assert.ok(Math.abs(alpha-result.track[i])<.065,'crossing the world-space rain edge creates no opacity jump');
     }
     assert.ok(result.nearSail<.04 && result.forward>result.nearSail*6,'the foreground sail retains contrast');
+    assert.equal(result.columnActive,1,'a local shower uses the final composition when spray and mist are absent');
+    assert.ok(result.columnEffect[1]>3 && result.columnEffect[0]<result.columnEffect[1]*.5,
+      'the resolved depth keeps a 9 m sail clear against the full rain column');
     assert.equal(result.forward,result.turnBack,'looking away and back leaves the cell in its world position');
     assert.ok(Math.abs(result.forward-result.backward)>.005,'opposite bearings see different depth through the same core');
     assert.equal(result.clear,result.wet,'the generic fog path does not include rainfall again');

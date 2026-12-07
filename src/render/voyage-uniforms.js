@@ -46,9 +46,12 @@ function common(P, eye=Cam.pos) {
   setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix);
-  if(P.u.uWeatherEye) setU(P,'uWeatherEye',[
-    Globe.dx(Waves.originX+eye[0]-Weather.showerX),eye[1],Waves.originZ+eye[2]-Weather.showerZ
-  ]);
+  if(P.u.uWeatherEye) {
+    const offset=P===PR.shower
+      ? [Globe.dx(Waves.originX+eye[0]-Weather.showerX),eye[1],Waves.originZ+eye[2]-Weather.showerZ]
+      : [eye[0]-Boat.x,eye[1],eye[2]-Boat.z];
+    setU(P,'uWeatherEye',offset);
+  }
   if(P.u.uRainTransport) setU(P,'uRainTransport',Weather.rainTransport());
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
   if (P.u.uWMap) gl.uniform1i(P.u.uWMap, 3);

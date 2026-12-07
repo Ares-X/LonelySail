@@ -12,7 +12,7 @@ function resolveSea(mask) {
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
   gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,mask,gl.NEAREST);
 }
-function finishScene(W,sceneResolved=false) {
+function finishScene(W,sceneResolved=false,showerOnly=false) {
   let P;
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
@@ -20,7 +20,7 @@ function finishScene(W,sceneResolved=false) {
   const air=!TempleView.active && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
   if (!sceneResolved) {
-    resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));
+    resolveSea(gl.COLOR_BUFFER_BIT|(air>0 || showerOnly?gl.DEPTH_BUFFER_BIT:0));
   }
   gl.disable(gl.DEPTH_TEST);
   ElderGaze.remember();
@@ -39,7 +39,12 @@ function finishScene(W,sceneResolved=false) {
   ElderGaze.bind(P);
   setU(P,'uAir',air);
   gl.uniform1i(P.u.uDepth,2); gl.uniform1i(P.u.uSkyReflection,4);
-  if(air>0){
+  setU(P,'uRainColumnActive',showerOnly?1:0);
+  gl.uniform1i(P.u.uRainColumn,showerOnly?5:0);
+  if(showerOnly){
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,RT.mistTex);
+  }
+  if(air>0 || showerOnly){
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
     setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uForward',Cam.dir);

@@ -6456,76 +6456,10 @@ function makeFBO(tex, label) {
   return f;
 }
 
-/* ============================================================
-   GLSL — sky, ocean, boat, particles, post
-   ============================================================ */
-const SWELL_BANDS = 3, WIND_SET_END = 12, SURGE_WAVE = 16, NW = SURGE_WAVE + 1, ND = 16; // surface waves, then normal-only detail
-
-const SKY_RADIANCE = `
-uniform highp sampler2D uSkyReflection;
-vec3 skyRadianceAt(vec2 uv,float lod){
-  return textureLod(uSkyReflection,uv,lod).rgb${HAS_FLOAT ? '' : '*storageScale.z'};
-}`;
-const CLOUD_LIGHT = SKY_RADIANCE + `
-uniform float uCloudBase;
-vec2 skyProbeUV(vec3 d){
-  float az=dot(d.xz,d.xz)>.00000001?atan(d.x,d.z):0.;
-  return vec2(az/6.2831853+.5,asin(clamp(d.y,0.,1.))/1.5707963);
-}
-// Angular transmittance is stored alongside sky radiance. Intersect the
-// illumination ray from this point with the deck before looking up its gap.
-float deckTransmission(vec3 rel,vec3 key,float lod){
-  float reach=max(0.,uCloudBase-rel.y)/max(key.y,.032);
-  vec3 hit=rel+key*reach;
-  return textureLod(uSkyReflection,skyProbeUV(normalize(hit)),lod).a;
-}
-vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
-  vec2 vis=vec2(1.);
-  if(radiance.x>0.) vis.x=mix(.14,1.,deckTransmission(rel,sun,1.6));
-  if(radiance.y>0.) vis.y=mix(.14,1.,deckTransmission(rel,moon,1.6));
-  return vis;
-}`;
-
-const LIGHTNING_TRUNK_SEGMENTS=24, LIGHTNING_BRANCH_SEGMENTS=6;
-const LIGHTNING_SEGMENTS=LIGHTNING_TRUNK_SEGMENTS+2*LIGHTNING_BRANCH_SEGMENTS;
-const LIGHTNING_LIGHT = `
-uniform vec4 uStrike; // rebased position and exposure-averaged radiance
-vec3 lightningDelta(vec3 p){ return uStrike.xyz-p; }
-float lightningIrradiance(vec3 delta){
-  // A finite luminous channel has a bounded near field.
-  return uStrike.w/(1.+dot(delta,delta)*.00000625);
-}
-vec3 lightningSource(vec3 p,float optical){
-  float spread=lightningIrradiance(lightningDelta(p));
-  return vec3(.67,.79,1.)*spread*2.65*exp(-max(0.,optical)*3.);
-}`;
-const SHOWER_INV_WIDTH=.435, SHOWER_FLOOR=-.23;
-const SHOWER_WIDTH=1536, SHOWER_HEIGHT=384, SHOWER_STRIPS=16;
-const GLSL_SHOWER_ATLAS_SAMPLING = `
-uniform float uShowerBlend[${SHOWER_STRIPS}];
-vec4 blendShowerLayers(highp sampler2DArray atlas,vec2 uv,float amount){
-  if(amount<=0.) return textureLod(atlas,vec3(uv,0.),0.);
-  if(amount>=1.) return textureLod(atlas,vec3(uv,1.),0.);
-  return mix(textureLod(atlas,vec3(uv,0.),0.),textureLod(atlas,vec3(uv,1.),0.),amount);
-}
-vec4 sampleShowerAtlas(highp sampler2DArray atlas,vec2 uv){
-  const float width=${SHOWER_WIDTH}.;
-  const int stripWidth=${SHOWER_WIDTH / SHOWER_STRIPS};
-  float x=uv.x*width-.5;
-  int left=int(floor(x)), right=left+1;
-  // Wrap azimuth, including between the final and first strip. Interpolate
-  // each neighbour at its own time before filtering across a strip boundary.
-  int leftStrip=((left+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
-  int rightStrip=((right+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
-  float a=uShowerBlend[leftStrip], b=uShowerBlend[rightStrip];
-  if(a==b) return blendShowerLayers(atlas,uv,a);
-  vec2 leftUV=vec2((float(left)+.5)/width,uv.y);
-  vec2 rightUV=vec2((float(right)+.5)/width,uv.y);
-  return mix(blendShowerLayers(atlas,leftUV,a),blendShowerLayers(atlas,rightUV,b),fract(x));
-}
-`;
+// Optical depth and scattering shared by the offshore atlas and the finite local rain path.
+const SHOWER_INV_WIDTH=.435;
 const NEAR_RAIN_LIMIT=220;
-const RAIN_TRANSPORT = `
+const NEAR_RAIN_PATH = `
 // Complementary extinction weights let the local depth pass stop at a sail
 // or wave while the panoramic atlas keeps the long extinction path.
 float nearRainShare(float range){return 1.-clamp((range-80.)/(${NEAR_RAIN_LIMIT}.-80.),0.,1.);}
@@ -6533,6 +6467,8 @@ float nearRainLength(float range){
   float blend=clamp(range-80.,0.,${NEAR_RAIN_LIMIT}.-80.);
   return min(range,80.)+blend*(1.-.5*blend/(${NEAR_RAIN_LIMIT}.-80.));
 }
+`;
+const RAIN_TRANSPORT = NEAR_RAIN_PATH + `
 vec2 deckRainSegment(float eyeHeight,float slope,float from,float to){
   if(abs(slope)<.0001) return eyeHeight>=-8. && eyeHeight<=410. ? vec2(from,to) : vec2(from);
   vec2 edge=(vec2(-8.,410.)-eyeHeight)/slope;
@@ -6589,6 +6525,75 @@ vec3 showerAirlight(vec3 light,vec3 fog,float bands,float height){
   return mix(light*(1.13-.46*bands),fog*.56,low*.37);
 }
 `;
+
+/* ============================================================
+   GLSL — sky, ocean, boat, particles, post
+   ============================================================ */
+const SWELL_BANDS = 3, WIND_SET_END = 12, SURGE_WAVE = 16, NW = SURGE_WAVE + 1, ND = 16; // surface waves, then normal-only detail
+
+const SKY_RADIANCE = `
+uniform highp sampler2D uSkyReflection;
+vec3 skyRadianceAt(vec2 uv,float lod){
+  return textureLod(uSkyReflection,uv,lod).rgb${HAS_FLOAT ? '' : '*storageScale.z'};
+}`;
+const CLOUD_LIGHT = SKY_RADIANCE + `
+uniform float uCloudBase;
+vec2 skyProbeUV(vec3 d){
+  float az=dot(d.xz,d.xz)>.00000001?atan(d.x,d.z):0.;
+  return vec2(az/6.2831853+.5,asin(clamp(d.y,0.,1.))/1.5707963);
+}
+// Angular transmittance is stored alongside sky radiance. Intersect the
+// illumination ray from this point with the deck before looking up its gap.
+float deckTransmission(vec3 rel,vec3 key,float lod){
+  float reach=max(0.,uCloudBase-rel.y)/max(key.y,.032);
+  vec3 hit=rel+key*reach;
+  return textureLod(uSkyReflection,skyProbeUV(normalize(hit)),lod).a;
+}
+vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
+  vec2 vis=vec2(1.);
+  if(radiance.x>0.) vis.x=mix(.14,1.,deckTransmission(rel,sun,1.6));
+  if(radiance.y>0.) vis.y=mix(.14,1.,deckTransmission(rel,moon,1.6));
+  return vis;
+}`;
+
+const LIGHTNING_TRUNK_SEGMENTS=24, LIGHTNING_BRANCH_SEGMENTS=6;
+const LIGHTNING_SEGMENTS=LIGHTNING_TRUNK_SEGMENTS+2*LIGHTNING_BRANCH_SEGMENTS;
+const LIGHTNING_LIGHT = `
+uniform vec4 uStrike; // rebased position and exposure-averaged radiance
+vec3 lightningDelta(vec3 p){ return uStrike.xyz-p; }
+float lightningIrradiance(vec3 delta){
+  // A finite luminous channel has a bounded near field.
+  return uStrike.w/(1.+dot(delta,delta)*.00000625);
+}
+vec3 lightningSource(vec3 p,float optical){
+  float spread=lightningIrradiance(lightningDelta(p));
+  return vec3(.67,.79,1.)*spread*2.65*exp(-max(0.,optical)*3.);
+}`;
+const SHOWER_FLOOR=-.23;
+const SHOWER_WIDTH=1536, SHOWER_HEIGHT=384, SHOWER_STRIPS=16;
+const GLSL_SHOWER_ATLAS_SAMPLING = `
+uniform float uShowerBlend[${SHOWER_STRIPS}];
+vec4 blendShowerLayers(highp sampler2DArray atlas,vec2 uv,float amount){
+  if(amount<=0.) return textureLod(atlas,vec3(uv,0.),0.);
+  if(amount>=1.) return textureLod(atlas,vec3(uv,1.),0.);
+  return mix(textureLod(atlas,vec3(uv,0.),0.),textureLod(atlas,vec3(uv,1.),0.),amount);
+}
+vec4 sampleShowerAtlas(highp sampler2DArray atlas,vec2 uv){
+  const float width=${SHOWER_WIDTH}.;
+  const int stripWidth=${SHOWER_WIDTH / SHOWER_STRIPS};
+  float x=uv.x*width-.5;
+  int left=int(floor(x)), right=left+1;
+  // Wrap azimuth, including between the final and first strip. Interpolate
+  // each neighbour at its own time before filtering across a strip boundary.
+  int leftStrip=((left+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  int rightStrip=((right+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  float a=uShowerBlend[leftStrip], b=uShowerBlend[rightStrip];
+  if(a==b) return blendShowerLayers(atlas,uv,a);
+  vec2 leftUV=vec2((float(left)+.5)/width,uv.y);
+  vec2 rightUV=vec2((float(right)+.5)/width,uv.y);
+  return mix(blendShowerLayers(atlas,leftUV,a),blendShowerLayers(atlas,rightUV,b),fract(x));
+}
+`;
 const GLSL_COMMON = CLOUD_LIGHT + LIGHTNING_LIGHT + RAIN_TRANSPORT + `
 uniform vec4 uSeaRegion; // mirror, sunset swell, luminous tide, flying fish at the vessel
 uniform float uTime;
@@ -6616,7 +6621,7 @@ uniform float uNearestShower;
 uniform vec3 uWeatherEye; // XZ relative to the shower sample origin, Y above sea level
 uniform vec2 uRainTransport; // deck extinction, offshore visibility
 void deckRainView(vec3 ray,float range,inout vec3 color){
-  if(uRainTransport.x<.000001) return;
+  if(uRainTransport.x<.000001 || range<=80.) return;
   vec2 segment=deckRainSegment(uWeatherEye.y,ray.y,0.,range);
   float distance=segment.y-segment.x-nearRainLength(segment.y)+nearRainLength(segment.x);
   float opacity=1.-exp(-uRainTransport.x*max(0.,distance));
@@ -14240,6 +14245,7 @@ uniform vec3 uRainAmbient,uRainFog;
 uniform float uRainNight;
 uniform vec4 uNearShowers[6]; // relative to current eye in X/Z
 uniform int uNearShowerCount;
+uniform float uRainColumnOnly;
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
 uniform sampler2D uPineShadow;
@@ -14251,17 +14257,65 @@ uniform vec3 uPhase;
 uniform float uSea;
 in vec2 vUv; out vec4 o;
 float noise3(vec3 p){return texture(uNoise,p/32.).r;}
+// The nearest rain cells span hundreds of metres. Integrate their source on
+// three weighted intervals of the near path, independently of sea-spray steps.
+vec4 nearRainLayer(vec3 ray,float distance){
+  if(uNearShowerCount==0 && uRainTransport.x<=.000001) return vec4(0.);
+  float limit=min(distance,${NEAR_RAIN_LIMIT}.);
+  vec2 deck=deckRainSegment(uEye.y,ray.y,0.,limit);
+  float depth=uRainTransport.x*(nearRainLength(deck.y)-nearRainLength(deck.x));
+  vec3 ambient=rainAirlight(uRainFog,uRainAmbient,uSunCol+uMoonCol,ray,mix(uSunDir,uMoonDir,uRainNight));
+  vec3 source=depth*ambient;
+  if(uNearShowerCount>0){
+    mat2 basis=showerWindFrame(uRainCloudWind);
+    float wind=min(length(uRainCloudWind),1.4);
+    for(int j=0;j<6;j++){
+      if(j>=uNearShowerCount)break;
+      vec4 cell=uNearShowers[j];
+      vec3 seed=showerNoiseSeed(cell.z,basis,uRainCloudOff);
+      const vec4 bounds=vec4(0.,80.,150.,${NEAR_RAIN_LIMIT}.);
+      for(int i=0;i<3;i++){
+        float first=bounds[i],last=min(bounds[i+1],limit);
+        if(last<=first)break;
+        float a=nearRainShare(first),b=nearRainShare(last);
+        float lengthWeight=(last-first)*.5*(a+b);
+        float t=first+(last-first)*(a+2.*b)/(3.*(a+b));
+        vec2 offset=ray.xz*t-cell.xy;
+        vec3 p=vec3(offset.x,uEye.y+ray.y*t,offset.y)/cell.z;
+        vec3 boundary=showerVolumeCoordinates(p);
+        if(dot(boundary,boundary)>=1.)continue;
+        p.xz=basis*p.xz;
+        float base=.66+.10*p.x;
+        if(p.y>.24){
+          vec3 uv=p*vec3(.53,.78,.58)+seed;
+          vec4 bulk=textureLod(uNoise,uv,0.);
+          vec4 lobes=textureLod(uNoise,uv*2.9+.22*bulk.abg,0.);
+          base=showerProfile(p,bulk,lobes).y;
+        }
+        vec2 rain=showerRain(p,cell.z,base,wind,seed,uNoise);
+        float optical=rain.x*1.24*cell.w*uRainTransport.y*lengthWeight/cell.z;
+        source+=optical*showerAirlight(ambient,uRainFog,rain.y,p.y);
+        depth+=optical;
+      }
+    }
+  }
+  if(depth<=0.)return vec4(0.);
+  float opacity=1.-exp(-depth);
+  vec3 light=source/depth;
+  if(uStrike.w>.001)light+=.7*lightningSource(uEye+ray*(.5*limit),0.);
+  return vec4(light*opacity,opacity);
+}
 void main(){
   vec4 h=uInvRotationVP*vec4(vUv*2.-1.,1.,1.);
   vec3 ray=normalize(h.xyz/h.w);
+  if(uRainColumnOnly>.5){o=nearRainLayer(ray,${NEAR_RAIN_LIMIT}.);return;}
   float dist=min(760.,forwardDepth(vUv)/max(.18,dot(ray,uForward)));
   float ceiling=mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z), bottom=-max(8.,uSea);
-  bool hasRain=uNearShowerCount>0 || uRainTransport.x>.000001;
-  if(hasRain) ceiling=max(ceiling,uEye.y+${NEAR_RAIN_LIMIT}.);
+  vec4 rain=nearRainLayer(ray,dist);
   float invY=1./(abs(ray.y)>.0001?ray.y:.0001);
   float a=(bottom-uEye.y)*invY,b=(ceiling-uEye.y)*invY;
   float begin=max(0.,min(a,b)), end=min(dist,max(a,b));
-  if(end<=begin){o=vec4(0.);return;}
+  if(end<=begin || (uMist.x+uMist.y+uFogBank.z+uPineMist.z+uTabletSpray.z<=.00001)){o=rain;return;}
   // The two horizons exchange light gradually while the mist retains its shape.
   float day=smoothstep(-.13,-.016,uSunDir.y);
   float backlight=0.; vec3 cloudLight=vec3(0.), scatterDir=vec3(0.), beam=vec3(0.);
@@ -14293,9 +14347,6 @@ void main(){
                      uSwell2.z*dot(uSwell2.xy,ray.xz));
   float trans=1.,previous=begin;
   vec3 light=vec3(0);
-  mat2 rainBasis=showerWindFrame(uRainCloudWind);
-  float rainWind=min(length(uRainCloudWind),1.4);
-  vec3 rainLight=rainAirlight(uRainFog,uRainAmbient,uSunCol+uMoonCol,ray,mix(uSunDir,uMoonDir,uRainNight));
   // The sample lattice stays fixed when a ray grazes a wave or leaves the layer.
   // Rescaling all samples to the hit distance would imprint bands across the horizon.
   float innerReef=1.-smoothstep(735.,846.,length(uEye.xz-uFogBank.xy));
@@ -14310,7 +14361,7 @@ void main(){
     float station=float(i<16?i+1:16+2*(i-15)), q=station/40.;
     float next=min(end,760.*q*(.060+.94*q));
     if(next<=previous)continue;
-    float from=previous, ds=next-previous, t=previous+.5*ds; previous=next;
+    float ds=next-previous, t=previous+.5*ds; previous=next;
     float footprint=min(ds,1.14+.893*(station-.5));
     vec3 local=uEye+ray*t;
     vec2 world=local.xz+uWorldOrigin;
@@ -14457,36 +14508,6 @@ void main(){
       float shelf=exp(-abs(z-(7.+7.*curl))*.090);
       density+=pineAir*.0031*shelf*(.38+1.2*cloud)*fetch;
     }
-    float rainExt=0.;
-    vec3 rainSource=vec3(0.);
-    if(hasRain && from<${NEAR_RAIN_LIMIT}.){
-      vec2 deck=deckRainSegment(uEye.y,ray.y,from,next);
-      rainExt=uRainTransport.x*(nearRainLength(deck.y)-nearRainLength(deck.x))/ds;
-      rainSource=rainExt*rainLight;
-      float weight=nearRainShare(t)*uRainTransport.y;
-      if(weight>.0001) for(int j=0;j<6;j++){
-        if(j>=uNearShowerCount) break;
-        vec4 cell=uNearShowers[j];
-        vec2 offset=ray.xz*t-cell.xy;
-        vec3 p=vec3(offset.x,local.y,offset.y)/cell.z;
-        vec3 boundary=showerVolumeCoordinates(p);
-        if(dot(boundary,boundary)>=1.) continue;
-        p.xz=rainBasis*p.xz;
-        vec3 seed=showerNoiseSeed(cell.z,rainBasis,uRainCloudOff);
-        float base=.66+.10*p.x;
-        if(p.y>.24){
-          vec3 uv=p*vec3(.53,.78,.58)+seed;
-          vec4 bulk=textureLod(uNoise,uv,0.);
-          vec4 lobes=textureLod(uNoise,uv*2.9+.22*bulk.abg,0.);
-          base=showerProfile(p,bulk,lobes).y;
-        }
-        vec2 rain=showerRain(p,cell.z,base,rainWind,seed,uNoise);
-        float ext=rain.x*1.24*cell.w*weight/cell.z;
-        rainExt+=ext;
-        rainSource+=ext*showerAirlight(rainLight,uRainFog,rain.y,p.y);
-      }
-      density+=rainExt;
-    }
     float breakingShelf=0.;
     if(uTabletSpray.z>.001 && z<11.){
       vec2 reef=local.xz-uTabletSpray.xy;
@@ -14542,14 +14563,17 @@ void main(){
       vec3 illuminated=shade+uSunCol*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
       radiance=mix(radiance,illuminated,pineAir);
     }
-    if(rainExt>0.) radiance=(radiance*(density-rainExt)+rainSource)/max(density,1.e-7);
     radiance=mix(radiance,uLit*vec3(.94,1.02,1.04)*(1.04+.36*curl),min(1.,breakingShelf*2.1));
     if(uStrike.w>.001)radiance+=.7*lightningSource(local,.0);
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;
     if(trans<.025 || next>=end)break;
   }
-  o=vec4(light,1.-trans);
+  // Premultiplied sources share the path. Split rain optical depth around
+  // the shallow mixed layer, retaining the exact product of both transmissions.
+  float halfRain=sqrt(max(0.,1.-rain.a));
+  vec3 rainHalf=rain.rgb/(1.+halfRain);
+  o=vec4(rainHalf*(1.+halfRain*trans)+halfRain*light,1.-(1.-rain.a)*trans);
 }`;
 const FS_MIST_UP = PREC + MIST_DEPTH + `
 uniform sampler2D uMistImage;
@@ -14588,8 +14612,8 @@ void main(){
   ${HAS_FLOAT ? '' : 'luminance*=storageScale.y;'}
   o=vec4(clamp(.75+log2(.003+luminance)/12.,0.,1.),0.,0.,1.);
 }`;
-const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
-uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
+const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + NEAR_RAIN_PATH + `in vec2 vUv;
+uniform sampler2D uScene,uBloom,uRainColumn; uniform float uExpo,uBloomK,uSat,uAir,uRainColumnActive;
 uniform sampler2D uRetina;
 uniform float uWatch; // mutual gaze, after visibility and hold time
 uniform vec4 uGaze; // pressure, slow contraction, optical motion, afterimage
@@ -14629,6 +14653,19 @@ void main(){
   vec3 b=texture(uBloom,uv).rgb;
   c+=b*uBloomK;
   ${HAS_FLOAT ? '' : 'c*=storageScale.y;'}
+  if(uRainColumnActive>.5){
+    // A clear boat can enter a wide shower without awakening the sea mist.
+    // Depth clips its local column per pixel, including wires and sail edges.
+    vec4 rain=texture(uRainColumn,uv);
+    if(rain.a>.00001){
+      vec4 h=uInvRotationVP*vec4(uv*2.-1.,1.,1.);
+      vec3 ray=normalize(h.xyz/h.w);
+      float range=forwardDepth(uv)/max(.18,dot(ray,uForward));
+      float portion=nearRainLength(min(range,${NEAR_RAIN_LIMIT}.))/nearRainLength(${NEAR_RAIN_LIMIT}.);
+      float opacity=1.-pow(max(1.-rain.a,.00001),portion);
+      c=mix(c,rain.rgb${HAS_FLOAT?'':'*storageScale.y'}/rain.a,opacity);
+    }
+  }
   if(uAir>0.){
     vec4 clip=uInvRotationVP*vec4(uv*2.-1.,1.,1.);
     vec3 ray=normalize(clip.xyz/clip.w);
@@ -41251,9 +41288,12 @@ function common(P, eye=Cam.pos) {
   setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix);
-  if(P.u.uWeatherEye) setU(P,'uWeatherEye',[
-    Globe.dx(Waves.originX+eye[0]-Weather.showerX),eye[1],Waves.originZ+eye[2]-Weather.showerZ
-  ]);
+  if(P.u.uWeatherEye) {
+    const offset=P===PR.shower
+      ? [Globe.dx(Waves.originX+eye[0]-Weather.showerX),eye[1],Waves.originZ+eye[2]-Weather.showerZ]
+      : [eye[0]-Boat.x,eye[1],eye[2]-Boat.z];
+    setU(P,'uWeatherEye',offset);
+  }
   if(P.u.uRainTransport) setU(P,'uRainTransport',Weather.rainTransport());
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
   if (P.u.uWMap) gl.uniform1i(P.u.uWMap, 3);
@@ -42218,7 +42258,7 @@ function drawSpindrift(W, timer) {
 }
 
 const nearShowerCells=new Float32Array(24);
-function drawSeaMist(W, timer) {
+function seaMistParameters(W) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
@@ -42239,9 +42279,16 @@ function drawSeaMist(W, timer) {
       nearShowerCells[slot+3]=Weather.showers[i+3];
     }
   }
-  if (spray*.6+moisture+reefSpray < .045 && !nearCount && rainTransport[0]<.000001) return false;
+  const aerosol=spray*.6+moisture+reefSpray>=.045;
+  if(!aerosol && !nearCount && rainTransport[0]<.000001)return null;
+  return {spray,fogBank,rainAir,reefSpray,rainTransport,nearCount,aerosol};
+}
+
+function drawSeaMist(W,timer,parameters=seaMistParameters(W),columnOnly=false) {
+  if(!parameters)return false;
+  const {spray,fogBank,rainAir,reefSpray,rainTransport,nearCount}=parameters;
   timer?.begin('seaMist');
-  resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  if(!columnOnly)resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
@@ -42266,6 +42313,7 @@ function drawSeaMist(W, timer) {
   setU(P,'uWind',[Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const stillFog=smooth(.43,.82,W.fogA)*(1-smooth(.08,.42,W.rain))*(1-smooth(6,12,W.wind));
   setU(P,'uMist',[spray,fogBank,rainAir]);
+  setU(P,'uRainColumnOnly',+columnOnly);
   setU(P,'uRainTransport',rainTransport);
   if(nearCount) gl.uniform4fv(P.u.uNearShowers,nearShowerCells);
   gl.uniform1i(P.u.uNearShowerCount,nearCount);
@@ -42285,6 +42333,7 @@ function drawSeaMist(W, timer) {
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uStrike',Storm.light);
   drawFS();
+  if(columnOnly){timer?.end();return false;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
   P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,RT.mistTex);gl.uniform1i(P.u.uMistImage,1);
@@ -42744,7 +42793,7 @@ function resolveSea(mask) {
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
   gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,mask,gl.NEAREST);
 }
-function finishScene(W,sceneResolved=false) {
+function finishScene(W,sceneResolved=false,showerOnly=false) {
   let P;
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
@@ -42752,7 +42801,7 @@ function finishScene(W,sceneResolved=false) {
   const air=!TempleView.active && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
   if (!sceneResolved) {
-    resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));
+    resolveSea(gl.COLOR_BUFFER_BIT|(air>0 || showerOnly?gl.DEPTH_BUFFER_BIT:0));
   }
   gl.disable(gl.DEPTH_TEST);
   ElderGaze.remember();
@@ -42771,7 +42820,12 @@ function finishScene(W,sceneResolved=false) {
   ElderGaze.bind(P);
   setU(P,'uAir',air);
   gl.uniform1i(P.u.uDepth,2); gl.uniform1i(P.u.uSkyReflection,4);
-  if(air>0){
+  setU(P,'uRainColumnActive',showerOnly?1:0);
+  gl.uniform1i(P.u.uRainColumn,showerOnly?5:0);
+  if(showerOnly){
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,RT.mistTex);
+  }
+  if(air>0 || showerOnly){
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
     setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uForward',Cam.dir);
@@ -43134,14 +43188,19 @@ function drawVoyageFrame(omit, timer) {
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
-  const mistResolved = drawSeaMist(W, timer);
+  const atmosphere=seaMistParameters(W);
+  // A distant shower can overlap a clear, still boat. Keep the remaining
+  // scene draws on MSAA and composite that rain once upon the final resolve.
+  const showerOnly=atmosphere && !atmosphere.aerosol && atmosphere.rainTransport[0]<.000001;
+  const mistResolved=!showerOnly && drawSeaMist(W,timer,atmosphere);
   const sceneResolved = CampFirePass.draw(mistResolved,timer);
   drawSpindrift(W, timer);
   gl.enable(gl.BLEND); gl.depthMask(false);
   drawNavigationLights(W, lights, lanternPos);
   drawRainAndSpray(W, omit);
+  if(showerOnly)drawSeaMist(W,timer,atmosphere,true);
   timer?.begin('postProcess');
-  finishScene(W,sceneResolved);
+  finishScene(W,sceneResolved,showerOnly);
   timer?.end();
   return true;
 }

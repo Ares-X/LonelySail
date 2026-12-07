@@ -96,7 +96,7 @@ function drawSpindrift(W, timer) {
 }
 
 const nearShowerCells=new Float32Array(24);
-function drawSeaMist(W, timer) {
+function seaMistParameters(W) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
@@ -117,9 +117,16 @@ function drawSeaMist(W, timer) {
       nearShowerCells[slot+3]=Weather.showers[i+3];
     }
   }
-  if (spray*.6+moisture+reefSpray < .045 && !nearCount && rainTransport[0]<.000001) return false;
+  const aerosol=spray*.6+moisture+reefSpray>=.045;
+  if(!aerosol && !nearCount && rainTransport[0]<.000001)return null;
+  return {spray,fogBank,rainAir,reefSpray,rainTransport,nearCount,aerosol};
+}
+
+function drawSeaMist(W,timer,parameters=seaMistParameters(W),columnOnly=false) {
+  if(!parameters)return false;
+  const {spray,fogBank,rainAir,reefSpray,rainTransport,nearCount}=parameters;
   timer?.begin('seaMist');
-  resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  if(!columnOnly)resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
@@ -144,6 +151,7 @@ function drawSeaMist(W, timer) {
   setU(P,'uWind',[Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const stillFog=smooth(.43,.82,W.fogA)*(1-smooth(.08,.42,W.rain))*(1-smooth(6,12,W.wind));
   setU(P,'uMist',[spray,fogBank,rainAir]);
+  setU(P,'uRainColumnOnly',+columnOnly);
   setU(P,'uRainTransport',rainTransport);
   if(nearCount) gl.uniform4fv(P.u.uNearShowers,nearShowerCells);
   gl.uniform1i(P.u.uNearShowerCount,nearCount);
@@ -163,6 +171,7 @@ function drawSeaMist(W, timer) {
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uStrike',Storm.light);
   drawFS();
+  if(columnOnly){timer?.end();return false;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
   P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,RT.mistTex);gl.uniform1i(P.u.uMistImage,1);

@@ -13,6 +13,7 @@
     "core/math.js",
     "camping/campfire.js",
     "render/webgl.js",
+    "shaders/rain-field.js",
     "shaders/sky.js",
     "shaders/ocean.js",
     "shaders/undersea.js",
