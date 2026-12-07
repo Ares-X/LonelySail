@@ -178,7 +178,10 @@ addEventListener('keydown', voyageGesture, true);
 addEventListener('pointerdown', resumeVoyageAudio, true);
 // The helmsman holds the heading the voyage opens on until the player steers.
 function steadyDeparture(heading=Boat.heading) {
-  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=heading;
+  if (!PassagePilot.target && SailTrial.phase!=='sailing') {
+    PassagePilot.departureHeading=heading;
+    PassagePilot.turningOut=Math.abs(angWrap(heading-Boat.heading))>.12;
+  }
 }
 function setSail(manual=false) {
   if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
@@ -191,8 +194,9 @@ function setSail(manual=false) {
   }
   // The harbour circuit can be on any tack when the player takes over.
   // Keep the hull's momentum and let the tiller come onto the clear outbound reach.
-  const departureHeading=isDeparturePreview() ? harbourReach : Boat.heading;
-  if (isDeparturePreview()) finishDeparturePreview();
+  const leavingCircuit=isDeparturePreview();
+  const departureHeading=leavingCircuit ? harbourReach : Boat.heading;
+  if (leavingCircuit) finishDeparturePreview();
   else {
     Boat.u=manual ? 2.4 : 2;
     if (manual) Boat.area=.8;

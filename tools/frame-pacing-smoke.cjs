@@ -46,6 +46,8 @@ async function passage(page, interval, rate) {
   const pace=page.locator('#manual-pace');
   if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
   const result=await page.evaluate(ms=>{
+    // Compare both clocks on the same established reach, after casting off.
+    GAME.warm(30);
     const workClock=performance.now, started=performance.now();
     let now=started;
     // Test work scheduled at a given timestamp independently from how
