@@ -1,4 +1,5 @@
 const Shipyard = {
+  grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
   standard:{helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[]},
   fittings:{
     helm:{name:'转向 · 舵叶', detail:'加宽舵叶，每级增加 22% 舵力。', prices:[36,64,96]},
@@ -25,6 +26,8 @@ const Shipyard = {
     const custom=this.cleanName(name);
     if ([...custom].length>this.nameLimit) throw Error('船名最多 '+this.nameLimit+' 个字符。');
     return Ledger.change(draft=>{
+      this.requireVoyage(draft);
+      if (draft.fleet.active!==ship.id) throw Error('请重新打开当前船只的档案。');
       const fit={...this.fit(ship.id,draft.shipyard)};
       if (name!==undefined) {
         if (custom) fit.name=custom;
@@ -39,6 +42,76 @@ const Shipyard = {
       draft.shipyard[ship.id]=fit;
     });
   },
+  freshFleet() { return {active:'sloop',owned:{sloop:true}}; },
+  active(account=Ledger.state) {
+    return FLEET.find(ship=>ship.id===account.fleet.active);
+  },
+  requireVoyage(account) {
+    if (isVoyagePreview()) throw Error('试航场景中不办理正式港务。');
+    if (account.navigation?.casualty || account.navigation?.position?.swimmer || !VoyageSurvival.canAct)
+      throw Error('请先回到船上或完成海难结算。');
+    if (account.fleet.active!==Boat.ship.id) throw Error('当前船只已在另一标签页变更。请刷新航程。');
+  },
+  berthBlock(ship,account=Ledger.state) {
+    if (account.navigation?.casualty || !VoyageSurvival.canAct) return '请先回到船上或完成海难结算';
+    if (Anchorage.point) return '先起锚，再换船';
+    if (!PortOffice.atPort()) return '靠港后才能换船';
+    if (account.freight.cargo || account.offshoreMail.active || account.mailRelay?.active || account.fogVoyage?.active)
+      return '先交接或撤销在途委托';
+    if (FishMarket.holdKg(account.fishMarket)>ship.capacityKg) return '现有鱼获超过这艘船的装载上限';
+    return '';
+  },
+  // Claim the recorded boat and the contract in one transaction. The epoch
+  // notifies every tab of this exact position, including the tab that resumed.
+  resumeContract(account,trip,saved,other) {
+    this.requireVoyage(account);
+    if (!trip || trip.id!==saved.id || trip.owner!==saved.owner || trip.seq!==saved.seq ||
+        account.navigation.epoch!==VoyageSurvival.epoch)
+      throw Error('船位刚在另一处更新，请重新打开航簿。');
+    if ((other && !other.rest) || account.freight.cargo || account.mailRelay?.active ||
+        Anchorage.point || HomeBay.held || CampShore.active ||
+        Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+      throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
+    const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
+    if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');
+    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获超过原船载重，先回港卸货。');
+    const {x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt}=b;
+    const position={...VoyageSurvival.position(),x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt,
+      ship:ship.id,swimmer:null,flood:ship===Boat.ship ? VoyageSurvival.flood : b.flood ?? 0};
+    if (!Number.isSafeInteger(trip.seq) || trip.seq<0 || trip.seq>=Number.MAX_SAFE_INTEGER ||
+        account.navigation.epoch>=Number.MAX_SAFE_INTEGER ||
+        !readGraphicsVoyage({...position,airTime:position.weatherTime,weather:Weather.ovr}))
+      throw Error('航簿缺少完整的船位，无法续航。');
+    account.fleet.active=ship.id;
+    account.navigation.epoch++;
+    account.navigation.position=position;
+    account.navigation.weatherTime=position.weatherTime;
+    trip.owner=Freight.owner;
+    trip.rest=false;
+    trip.seq++;
+    return structuredClone(trip);
+  },
+  canLoad(ship,amount,account=Ledger.state) {
+    return FishMarket.holdKg(account.fishMarket)+amount<=ship.capacityKg;
+  },
+  board(ship,purchase) {
+    const port=PortOffice.atPort();
+    return Ledger.change(draft=>{
+      PortOffice.requirePort(port?.id);
+      this.requireVoyage(draft);
+      const block=this.berthBlock(ship,draft);
+      if (block) throw Error(block+'。');
+      if (!draft.fleet.owned[ship.id]) {
+        if (!purchase) throw Error('这艘船须先从船坞购买。');
+        Treasury.post(draft,-ship.price,'购买'+ship.name);
+        draft.fleet.owned[ship.id]=true;
+      }
+      draft.fleet.active=ship.id;
+      draft.navigation.epoch++;
+      draft.navigation.berth=port.id;
+      draft.navigation.position=null;
+    });
+  },
   fit(shipId, yard=Ledger.state.shipyard) {
     const saved=yard[shipId];
     if (!saved) return this.standard;
@@ -49,14 +122,18 @@ const Shipyard = {
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition) { return Math.ceil((100-condition)*.45); },
   async strike(shipId, closing) {
+    const epoch=Ledger.state.navigation.epoch;
     try {
-      await Ledger.change(draft=>{
+      const applied=await Ledger.change(draft=>{
+        if (draft.navigation.epoch!==epoch || draft.navigation.casualty ||
+            (!isVoyagePreview() && draft.fleet.active!==shipId)) return false;
         const fit=this.fit(shipId,draft.shipyard);
         const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard));
         draft.shipyard[shipId]={...fit, condition:Math.max(0,fit.condition-loss)};
+        return true;
       });
       const ship=FLEET.find(vessel=>vessel.id===shipId);
-      UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
+      if (applied) UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
   render(root) {
@@ -65,6 +142,10 @@ const Shipyard = {
     heading.append(document.createElement('bdi'), ' · '+ship.type);
     heading.firstElementChild.textContent=this.displayName(ship);
     root.append(heading);
+    const fleet=document.createElement('button');
+    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.textContent='选购或换乘船只';
+    fleet.onclick=()=>UI.togglePanel('fleet');
+    root.append(fleet);
     const group=(title,kind)=>{
       const section=document.createElement(title?'section':'div');
       section.className='yard-section yard-'+kind;
@@ -84,6 +165,7 @@ const Shipyard = {
       if (available && !port) button.title='靠港后才能办';
       else if (balance<price) button.title='银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
+        this.requireVoyage(draft);
         if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
@@ -95,7 +177,7 @@ const Shipyard = {
     };
     const repairs=group(null,'repairs');
     const repair=this.repairPrice(fit.condition);
-    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '触礁会磕坏船板，低于七成后航速会掉下来。',
+    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '巨浪和触礁都会伤船。船况低于七成后航速会下降。',
       repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
         if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
         return {...current,condition:100};
@@ -660,7 +742,9 @@ function buildBoat(ship) {
   const heel=[0,.18,.40], tip=[.017,.28,1.17], grip=mix3(heel,tip,.625);
   rudder.cyl([0,.04,0],heel,.064,.045,9,oak,15,true);
   rudder.cyl(heel,tip,.046,.031,9,wornOak,15,true);
+  const crewStart=hull.m.length;
   const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,-.30,seatY,seatZ,rudder,grip,tip);
+  const crewSpan=[crewStart,hull.m.length];
 
   const lantern=[.63,1.13,stern+.27];
   hull.cyl([.72,1.306,lantern[2]],[.63,1.306,lantern[2]],.018,.014,6,iron,2);
@@ -791,7 +875,7 @@ function buildBoat(ship) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+  return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
     flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     deckStations:{
       bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),

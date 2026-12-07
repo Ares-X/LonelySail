@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 
 const file = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
 const game = pathToFileURL(path.resolve(file));
@@ -12,8 +13,7 @@ const phase = page => page.evaluate(() => Fishing.phase);
 
 async function enter(page) {
   await page.goto(game.href + '?test');
-  assert.equal(await page.evaluate(() => !!window.GAME), true);
-  await page.locator('#launch').click();
+  await ensureUnderway(page);
   await page.keyboard.down('s'); await advance(page, .7); await page.keyboard.up('s');
   const sailingArea = await page.evaluate(() => GAME.Boat.area);
   assert.ok(sailingArea > 0 && sailingArea < 1);
@@ -306,8 +306,9 @@ async function main() {
     await page.locator('#fish-waters').selectOption('polar-drift');
     assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
     assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '长屿水道的黑枪鱼不列入寒流手记');
-    for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['','offshore']]) {
+    for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['13','offshore']]) {
       await page.goto(game.href + '?test&scene=' + scene);
+      await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded);
       await page.locator('#fish-open').click();
       const spot = await page.evaluate(() => {
         const id = Fishing.location().id;

@@ -22,12 +22,6 @@ function vesselMeshes(ship) {
 }
 if (voyage || recoveredVoyage) {
   Boat.ship = FLEET.find(ship => ship.id === (recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
-} else if (!fromRlyeh) {
-  Boat.ship = FLEET.find(ship => ship.id === 'junk');
-  try {
-    const savedShip = localStorage.getItem('lone-sail.ship');
-    Boat.ship = FLEET.find(ship => ship.id === savedShip) || Boat.ship;
-  } catch {}
 }
 let vessel = vesselMeshes(Boat.ship);
 // Every vertex lands on the height lattice (or a power-of-two subset).

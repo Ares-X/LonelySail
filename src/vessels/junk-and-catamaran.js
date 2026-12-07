@@ -716,18 +716,23 @@ function buildCatamaran(ship) {
 // Natural heave, pitch and roll periods in seconds and damping ratio.
 const FLEET = [
   { id: 'sloop', name: '白鹭', handling: '灵活转舵', type: '单桅斜桁渔船', note: '掌舵人坐在艉板上，一面补过的灰麻帆撑开两根木桁。船轻，遇短浪抬头快。',
+    grade: 1, price: 0, capacityKg: 240, seaworthiness: 1,
     motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71},
     length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1, build: buildBoat },
   { id: 'corsair', name: '夜鸦', handling: '顺风走货', type: '双桅海盗船', note: '烟褐横帆低悬，艏斜桅牵着一面盐白色前帆。顺风拉满横帆最省力，只是船重，转弯得早些打舵。',
+    grade: 3, price: 460, capacityKg: 900, seaworthiness: 1.9,
     motion: {heave: 4.10, pitch: 4.65, roll: 5.80, damping: .78},
     length: 11.6, beam: 3.35, loadDraft: 0, sternTaper: .3, depth: 1.45, hullOffset: 0, inertia: 1.65, drive: 1.48, hullSpeed: 3.25, helm: .68, heel: .77, squareRig: true, build: buildCorsair },
   { id: 'junk', name: '丹霞', handling: '横浪稳航', type: '中式硬帆船', note: '旧赭主帆补过几幅布，灰麻前帆张在竹骨上。宽木壳遇到横浪，摇得缓。',
+    grade: 2, price: 190, capacityKg: 520, seaworthiness: 1.5,
     motion: {heave: 3.00, pitch: 3.35, roll: 3.75, damping: .94},
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67, build: buildJunk },
   { id: 'catamaran', name: '渡星', handling: '横风快航', type: '远洋木制双舟', note: '藤绳束住两条独木舟，蟹爪帆斜张在竹台之上。横风里走得轻快，靠艉侧长桨掌舵。',
+    grade: 3, price: 320, capacityKg: 360, seaworthiness: 1.35,
     motion: {heave: 1.85, pitch: 2.48, roll: 2.68, damping: .89},
     length: 8.1, beam: .78, loadDraft: 0, sternTaper: .3, depth: .78, hullOffset: 1.36, inertia: .86, drive: 1.43, hullSpeed: 4.1, helm: 1.05, heel: .40, build: buildCatamaran },
   { id: 'black-pearl', name: '黑珍珠号', handling: '顺风远航', type: '三桅黑帆海盗船', note: '黑帆自桅顶逐层收起，艏像托着一只飞鸟，艉廊点着三盏灯。顺风极快，大船惯性沉，变向须留足水程。',
+    grade: 4, price: 760, capacityKg: 1600, seaworthiness: 2.7,
     motion: {heave: 4.95, pitch: 5.65, roll: 7.05, damping: .73},
     length: 26, beam: 6.5, depth: 2.7, loadDraft: .21, sternTaper: .40, waistRise: .51, hullOffset: 0, rigHeight: 24.15, followQuarter: .62,
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true, build: buildBlackPearl }

@@ -1,5 +1,6 @@
 // Sail with the distant camera along charted shorelines and check the entire sightline.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -14,9 +15,11 @@ async function voyage(browser,touch) {
     await page.goto(url+'?test');
     await page.waitForFunction(()=>!!window.GAME);
     if(touch){
+      await grantFixtureHull(page,'black-pearl');
       await page.locator('#deck-tools-toggle').tap();
       await page.locator('#fleet-open').tap();
       await page.locator('[data-ship="black-pearl"]').tap();
+      await waitForFixtureHull(page,'black-pearl');
     }
     await page.locator('#launch').click();
     await page.keyboard.press('c');

@@ -7,7 +7,7 @@
     "build:web": "node tools/build-game.cjs --web",
     "build:pages": "npm run build:web",
     "test": "node tools/run-all-smoke.cjs",
-    "check": "node tools/build-game.cjs --check && node tools/check-source.cjs && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs backend/bottles.test.mjs",
+    "check": "node tools/build-game.cjs --check && node tools/check-source.cjs && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs",
     "pretest": "node tools/build-game.cjs --check"
   },
   "devDependencies": {

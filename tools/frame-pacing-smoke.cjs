@@ -43,7 +43,7 @@ async function passage(page, interval, rate) {
   await page.locator('#launch').click();
   const pace=page.locator('#manual-pace');
   if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
-  return page.evaluate(ms=>{
+  const result=await page.evaluate(ms=>{
     const workClock=performance.now, started=performance.now();
     let now=started;
     // Test work scheduled at a given timestamp independently from how
@@ -98,6 +98,20 @@ async function passage(page, interval, rate) {
     result.errors=[gl.getError(),document.getElementById('err').textContent];
     return result;
   },interval);
+  await resetVoyage(page);
+  return result;
+}
+
+// Compare frame cadence from one departure and one weather window. Campaign
+// reloads resume an active position, which belongs to a different test case.
+function resetVoyage(page) {
+  return page.evaluate(async()=>{
+    underway=false;
+    await Ledger.change(draft=>{
+      draft.navigation.position=null;
+      draft.navigation.weatherTime=0;
+    });
+  });
 }
 
 async function cpuBudget(page) {
@@ -299,9 +313,11 @@ async function modalTransitions(page) {
     assert.equal(await pace.textContent(),'原速 1×','a fresh voyage opens at normal pace');
     assert.equal(await elapsed(),200);
     await pace.click();
-    await page.reload(); await page.locator('#launch').click();
+    await page.reload(); await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+    if (!await page.evaluate(()=>underway)) await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'快航 3×','an explicitly selected fast pace survives reload');
     assert.equal(await elapsed(),600);
+    await resetVoyage(page);
     const fastDistances={};
     let fastTurn;
     for(const rate of [3,1]){

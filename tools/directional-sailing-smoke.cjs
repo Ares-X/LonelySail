@@ -1,5 +1,6 @@
 /* Run with an installed Playwright and Chrome. An optional HTML path selects the game. */
 'use strict';
+const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -9,9 +10,13 @@ const file = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
 const url = pathToFileURL(path.resolve(file)).href + '?test&nostart';
 
 async function measure(page, kind, degrees) {
+  await resetFixtureVoyage(page);
   await page.goto(url);
+  await grantFixtureHull(page,'black-pearl');
   await page.keyboard.press('b');
   await page.locator('[data-ship="black-pearl"]').click();
+  await waitForFixtureHull(page,'black-pearl');
+  await page.keyboard.press('a');
   return page.evaluate(({kind, degrees}) => {
     const windTest = kind === 'wind', bearing = degrees * Math.PI / 180;
     const speed = windTest ? 0 : 2.5, dt = 1 / 60;

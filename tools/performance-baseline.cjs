@@ -131,6 +131,10 @@ function selfTest(){
   const seededURL=gameURL(options([]),'harbour',true);
   assert.equal(new URL(seededURL).searchParams.get('seed'),String(captureSeed));
   assert.deepEqual([...new URL(seededURL).searchParams.keys()],['nostart','seed','test']);
+  for(const name of ['calm','storm','glacier','fishing','pine-approach','pine-camp','myth','black-pearl']){
+    assert.ok(new URL(gameURL(options([]),name)).searchParams.has('practice'),name+' uses the authored scene or ship');
+  }
+  assert.ok(!new URL(gameURL(options([]),'home-landing')).searchParams.has('practice'));
   testGameRandomness();
   testPassProfiler();
   testHarbourProfile();

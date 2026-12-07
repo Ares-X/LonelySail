@@ -2,6 +2,7 @@ let last = null, running = true, faultStreak = 0, scenePresented = false, coverW
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
+  if (VoyageSurvival.forcedPace) return 1;
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }

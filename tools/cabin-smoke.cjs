@@ -6,7 +6,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
 
 async function ready(page,scene,ticking=false){
-  await page.goto(game+'?'+(ticking?'':'test&')+'scene='+scene);
+  await page.goto(game+'?'+(ticking?'':'test&')+'practice&scene='+scene);
   await page.waitForFunction(()=>!!window.GAME && !runtimeHalted);
   if(!ticking) await page.evaluate(()=>GAME.render());
 }

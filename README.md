@@ -32,7 +32,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **Chase the changing light** — Experience dawn, sunsets, moonlit waters, thick fog, and thunderstorms. Watch the ocean reflect the changing sky, with bioluminescent waters and the northern lights on night voyages.
 - **Explore eight connected seas** — Discover tropical atolls, glaciers, volcanic islands, and offshore storms across a world spanning 76.8 km east to west and 38.4 km north to south.
 - **Go fishing** — Try float fishing, lure fishing, and bottom fishing. Learn to cast, play, and land your catch as you discover 125 fish species and fill your fish almanac.
-- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, upgrade your boat, and discover the people and stories of coastal ports.
+- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, purchase and outfit new vessels, and discover the people and stories of coastal ports.
 - **Remember your voyage** — Choose from different sailing vessels and photograph whales, seabirds, and ocean scenery. Follow mysterious rumors into the fog to discover unusual ruins.
 
 ## Where will the wind take you?
@@ -68,6 +68,8 @@ The following controls will help you navigate the current Chinese-language game 
 | Open the sailing guide | H |
 
 On a touchscreen, drag the helm in the lower-left corner and open the sail controls (帆装) in the lower-right corner to raise or lower your sails.
+
+You start aboard the Egret (白鹭) with 120 silver. The chart marks four levels of danger. When an orange wave warning appears, shorten sail and turn the bow toward the crest. A breaking wave on the beam can sweep cargo or crew overboard or capsize the boat. You can swim back aboard. After a shipwreck, you lose that vessel and its cargo and start again at your last port.
 
 Prefer to sail offline? Download [lonelysail.html](./lonelysail.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.app/?graphics=safe).
 

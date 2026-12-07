@@ -7,7 +7,7 @@ const OffshoreMail = {
       boarded:'阿穗把油布信袋递过来，跟着跨上你的船。「信是干的。我的小艇……你看这阵风，咱们拖得动吗？」',
       ride:'阿穗赶上了过路的船工，把联络的铃号教给他们。下一趟寻船，有人会先替你听一耳朵。',
       tow:'阿穗把艇系在邮栈，解下用过的麻缆。船匠在里面编进一截能吃劲的软索，留给你下次拖船。'},
-    squall:{title:'风口换班',person:'小满',pay:120,
+    squall:{title:'风口换班',person:'小满',pay:120,grade:3,
       lead:'风口上的报潮员小满托船带话：「半截桅还挂着灯，我守完这班。来接我，把这几天的涌向带给两港。」',
       brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 120 银币。',
       boarded:'小满把记满涌向的簿子塞进信袋。「站了三夜，今天换我坐船。空艇要是拖不稳，就让它在这里候风。」',
@@ -44,7 +44,7 @@ const OffshoreMail = {
       canTow:onDeck && (t.stage==='aboard' || t.stage==='ride') && alongside && slow,canLand};
   },
   async save(t) {
-    t.boat=voyagePosition(); t.seq++;
+    t.boat={...voyagePosition(),flood:VoyageSurvival.flood}; t.seq++;
     const snapshot=structuredClone(t);
     await Ledger.change(d=>{
       const saved=d.offshoreMail.active;
@@ -77,9 +77,11 @@ const OffshoreMail = {
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
-      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:voyagePosition()};
+      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
+      Shipyard.requireVoyage(d);
       PortOffice.requirePort(port.id);
+      if (story.grade && Boat.ship.grade<story.grade) throw Error('风口换班需要 III 级远洋船。');
       const book=d.offshoreMail;
       if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
       if (d.fogVoyage?.active && !d.fogVoyage.active.rest) throw Error('赭帆船主还在等你。先把她的航簿收好，便可改走邮路。');
@@ -102,16 +104,9 @@ const OffshoreMail = {
     const saved=this.book?.active;
     if (!saved) throw Error('这封邮报已经结清。');
     if (this.live) return;
-    if (Freight.current() || MailRelay.live || FogVoyage.live && !FogVoyage.live.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
-      throw Error('先收好眼下的运单或活动，再回到上次记下的船位。');
-    const t=await Ledger.change(d=>{
-      const a=d.offshoreMail.active;
-      if (a?.id!==saved.id || a.owner!==saved.owner || a.seq!==saved.seq) throw Error('船位刚更新，再翻开看看。');
-      a.owner=Freight.owner; a.rest=false; a.seq++;
-      return structuredClone(a);
-    });
-    this.trip=t; this.strain=0; this.saveAt=performance.now()+6000;
-    returnToVoyage(t.boat); return '接回航程。';
+    this.trip=await Ledger.change(d=>Shipyard.resumeContract(d,d.offshoreMail.active,saved,d.fogVoyage?.active));
+    this.strain=0; this.saveAt=performance.now()+6000;
+    return '接回航程。';
   },
   async land(t) {
     const story=this.stories[t.route], port=PortOffice.atPort();
@@ -125,8 +120,10 @@ const OffshoreMail = {
       const paid=Treasury.settle(d,story.pay,'外海邮资 · '+story.title);
       receipt.withheld=paid.withheld;
       b.log[t.route]=receipt; b.last=receipt; b.active=null;
+      VoyageSurvival.recordBerth(d,port.id);
       return paid;
     });
+    VoyageSurvival.berth=port.id;
     this.trip=null; this.strain=0; this.clearMark();
     const reply=story[outcome]+' 邮资 '+payment.gross+' 银币'+(payment.withheld?'，扣还船贷 '+payment.withheld+'，实收 '+payment.net:'已入账')+'。';
     UI.toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
@@ -246,7 +243,11 @@ const OffshoreMail = {
         card.append(log); MailRelay.office(root,port); root.append(card); return;
       }
       title.append('外海邮报 · '+story.title); words.textContent=story.lead;
-      if (port) add('start-'+route,route==='mirror'?'我去应铃':'我去接班');
+      if (port) {
+        const locked=story.grade && Boat.ship.grade<story.grade;
+        add('start-'+route,locked?'需要 III 级远洋船':route==='mirror'?'我去应铃':'我去接班');
+        actions.lastElementChild.disabled=!!locked;
+      }
     }
     card.prepend(title);
     if (!active || active.stage==='search') card.append(byId('mail-identity').content.cloneNode(true));

@@ -410,8 +410,9 @@ function sampleHullFlow(state, sections, sinH, cosH) {
   }
   return waveResistance;
 }
+function keelDraft(ship) { return 1.3*ship.depth+ship.loadDraft; }
 function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
-  const draft = 1.3 * ship.depth + ship.loadDraft + extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
+  const draft = keelDraft(ship)+extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
   let floor = -draft, contact = null;
   for (const I of Islands.active) {
     const dx = wx - I.x, dz = wz - I.z, reach = I.R * 1.6 + ship.length;
@@ -478,7 +479,8 @@ const Boat = {
     }
     const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
     const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
-    const cargoKg = Freight.cargoKg;
+    const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30;
+    const cargoKg = Freight.cargoKg+waterKg;
     const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
     // Horizontal force coefficients are calibrated at the design displacement.
     const massRatio = sections.hydro.dryMassKg / massKg;

@@ -35,7 +35,7 @@ async function run() {
     assert.ok(await page.evaluate(()=>S.dist>0 && !gl.isContextLost()));
 
     for(const id of ['04','09','15','18']) {
-      await page.goto(game+'?test&scene='+id);
+      await page.goto(game+'?test&practice&scene='+id);
       if (id==='04') { await page.keyboard.press('c'); await page.keyboard.press('c'); }
       const sample=await page.evaluate(()=>{
         let lo=90,hi=-90,clearance=Infinity;

@@ -11,12 +11,12 @@ const legacy = {count: 3, bestLength: .36, bestWeight: .51};
 
 async function rig(page, ship, size) {
   const trophy = size !== 'small';
-  await page.goto(game.href + '?test&scene=flying-fish');
+  await page.goto(game.href + '?test&practice&scene=flying-fish');
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + ship + '"]').click();
   await page.evaluate(({legacy, seed, target}) => {
-    localStorage.setItem('lone-sail.fishing-log.older-voyage', JSON.stringify({scad: legacy}));
+    localStorage.setItem(Fishing.logPrefix+'older-voyage', JSON.stringify({scad: legacy}));
     const selectBite = Fishing.beginBite;
     Fishing.beginBite = function () {
       const previous=Math.random, draw=pickFeedingFish;

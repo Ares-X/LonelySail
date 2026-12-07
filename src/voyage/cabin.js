@@ -1,7 +1,7 @@
 /* ---------- a seat under the stern shelter ---------- */
 const Cabin = {
   active:false, interior:false, lit:true, steady:false, tea:false, lookYaw:.18, lookPitch:-.047, shift:null,
-  preference:'lone-sail.cabin-steady', notebook:'lone-sail.cabin-note',
+  preference:'lone-sail.cabin-steady', notebook:voyageProgressPrefix()+'cabin-note',
   preferenceMedia:matchMedia('(prefers-reduced-motion: reduce)'),
   init() {
     this.controls=byId('cabin-controls');

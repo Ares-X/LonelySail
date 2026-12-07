@@ -6,6 +6,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'../lonelysail.html'))).href;
 const scene='?test&scene=fishing-ledge';
 
@@ -137,7 +138,13 @@ async function desktop(page) {
   console.log('Bay, bounded swing, anchorage UI, rest, sounding, refresh and raising:',moving);
 }
 async function waterAndHeavyHull(page) {
+  await boot(page,'?test');
+  await grantFixtureHull(page,'black-pearl');
+  await page.keyboard.press('b');
+  await page.locator('#fleet [data-ship="black-pearl"]').click();
+  await waitForFixtureHull(page,'black-pearl');
   await boot(page);
+  await page.waitForFunction(()=>Ledger.loaded && Boat.ship.id==='black-pearl');
   const checks=await page.evaluate(()=>{
     const sites=Array.from({length:13},(_,i)=>({x:glassLagoon.x-50,z:glassLagoon.z-40+5*i}));
     const bay=sites.map(point=>Anchorage.survey(point,FLEET[4],720)).find(result=>typeof result==='object');

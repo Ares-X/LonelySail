@@ -183,6 +183,11 @@ const UI = {
       try { localStorage.setItem('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0'); } catch {}
     });
     byId('save-export').onclick = () => SaveArchive.exportFile();
+    if (isVoyagePreview()) {
+      byId('campaign-save-help').hidden=true;
+      byId('campaign-save-buttons').hidden=true;
+      byId('preview-save-help').hidden=false;
+    }
     byId('save-import').onclick = () => byId('save-import-file').click();
     byId('save-import-file').onchange = async e => {
       const file = e.target.files?.[0];
@@ -190,9 +195,9 @@ const UI = {
       if (file) await SaveArchive.importFile(file);
     };
     try {
-      const notice=sessionStorage.getItem('lone-sail.import-result');
+      const notice=sessionStorage.getItem(voyageStoragePrefix+'import-result');
       if (notice) {
-        sessionStorage.removeItem('lone-sail.import-result');
+        sessionStorage.removeItem(voyageStoragePrefix+'import-result');
         byId('save-status').textContent=notice; this.toast(notice);
       }
     } catch {}
@@ -218,6 +223,7 @@ const UI = {
     course.onchange = routeLink; routeLink();
     this.surgeButton = byId('sea-surge');
     this.surgeButton.onclick = () => {
+      if (!isVoyagePreview() && !QS.has('test')) { this.openPractice(-1,true); return; }
       if (Waves.surge) return;
       byId('help').close();
       setSail(); Waves.startSurge();
@@ -251,28 +257,50 @@ const UI = {
       } catch (error) { status.textContent=error.message; }
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
-    for (const ship of FLEET) {
+    for (const ship of [...FLEET].sort((a,b)=>a.price-b.price)) {
       const card = document.createElement('button'); card.className = 'fleet-ship';
+      card.type='button';
       card.dataset.ship = ship.id;
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
-          <span class="ship-spec"><span class="ship-type">${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length" data-load hidden></span></span>
-          <span class="ship-note">${ship.note}</span><span class="ship-board">换乘此船 <svg class="icon" aria-hidden="true"><use href="#i-course"/></svg></span>
+          <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
+          <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
-      card.onclick = () => {
+      card.onclick = async () => {
+        if (this.fleetBusy) return;
+        if (ship===Boat.ship) {byId('fleet').close(); return;}
         if (Anchorage.point && ship!==Boat.ship) {
           byId('fleet').close();
           this.toast('先起锚，再换船');
           return;
         }
-        this.board(ship);
-        byId('fleet').close();
+        this.fleetBusy=true;
+        this.markShip();
+        try {
+          const preview=isVoyagePreview(), purchase=!Ledger.state.fleet.owned[ship.id];
+          if (!preview) await Shipyard.board(ship,purchase);
+          this.board(ship);
+          try { localStorage.setItem(voyageProgressPrefix()+'ship',ship.id); } catch {}
+          byId('fleet').close();
+          this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase?'已购并换乘':'已换乘'));
+        } catch(error) {
+          byId('fleet-status').textContent=error.message;
+        } finally {
+          this.fleetBusy=false;
+          this.markShip();
+        }
       };
       list.append(card);
     }
     this.markShip();
-    addEventListener('ledgerchange',()=>{ if (byId('fleet').open) this.markShip(); });
+    addEventListener('ledgerchange',()=>{
+      if (!this.fleetLoaded) {
+        this.fleetLoaded=true;
+        if (!isVoyagePreview() && !recoveredVoyage && !Ledger.state.navigation?.casualty) this.board(Shipyard.active());
+      }
+      if (byId('fleet').open) this.markShip();
+    });
   },
   board(ship) {
     if (ship===Boat.ship) return;
@@ -282,8 +310,7 @@ const UI = {
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
-    try { localStorage.setItem('lone-sail.ship', ship.id); } catch {}
-    this.markShip(); this.toast(Shipyard.displayName(ship) + ' · ' + ship.type);
+    this.markShip();
   },
   toggleTrim() {
     const auto = !Boat.autoTrim;
@@ -372,18 +399,36 @@ const UI = {
     ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(4.5,5); ctx.lineTo(0,3); ctx.lineTo(-4.5,5); ctx.closePath();
     ctx.fillStyle='#fff5d8'; ctx.fill(); ctx.strokeStyle='#173c40'; ctx.lineWidth=1.4; ctx.stroke(); ctx.restore();
   },
+  openPractice(i,surge=false) {
+    const url=new URL(location.href);
+    url.search='';
+    url.searchParams.set('practice','1');
+    url.searchParams.set('scene','04');
+    if (i>=0) url.searchParams.set('weather-practice',i);
+    if (surge) url.searchParams.set('swell-practice','1');
+    location.assign(url);
+  },
   previewWeather(i) {
+    if (!isVoyagePreview() && !QS.has('test')) {
+      if (i>=0) this.openPractice(i);
+      return;
+    }
     activateVoyageAudio();
     Weather.setOverride(i); byId('weather-mode').value = String(i);
     this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list');
+    const preview=isVoyagePreview(), account=Ledger.state;
     for (const card of list.children) {
-      const aboard=card.dataset.ship===Boat.ship.id;
-      card.setAttribute('aria-pressed', String(aboard));
       const ship=FLEET.find(item=>item.id===card.dataset.ship);
+      const aboard=ship===Boat.ship, owned=!!account.fleet.owned[ship.id];
+      card.setAttribute('aria-pressed', String(aboard));
       setReadout(card.querySelector('.ship-name'), Shipyard.displayName(ship));
+      const block=!preview && (Shipyard.berthBlock(ship,account) || (!owned && account.coins<ship.price?'银币不足':''));
+      card.disabled=!aboard && (this.fleetBusy || (!preview && (!Ledger.loaded || !!block)));
+      const action=preview?'试航':owned?'已购 · 换乘':'购买 · '+ship.price+' 银币';
+      card.querySelector('.ship-board').textContent=block?action+' · '+block:action;
       const load=card.querySelector('[data-load]');
       load.hidden=!aboard || !Freight.cargoKg;
       if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
@@ -415,7 +460,7 @@ const UI = {
     }
     if (changedShip || dye.value===dye.dataset.saved) dye.value=fit.dye;
     dye.dataset.saved=fit.dye;
-    const busy=!Ledger.loaded || Object.hasOwn(form.dataset,'saving');
+    const busy=!Ledger.loaded || isVoyagePreview() || !VoyageSurvival.canAct || Object.hasOwn(form.dataset,'saving');
     name.readOnly=busy;
     dye.disabled=busy || !PortOffice.atPort() || colors.length<2;
     form.querySelector('button').disabled=busy ||
@@ -452,6 +497,7 @@ const UI = {
     }
     if (id === 'chart') Chart.draw();
     if (id === 'fleet') {
+      byId('fleet-status').textContent=isVoyagePreview()?'试航场景':'持有 '+Ledger.state.coins+' 银币';
       byId('fleet-identity-status').textContent='';
       this.markShip(true);
       panel.querySelector('[aria-pressed=true]').focus();
