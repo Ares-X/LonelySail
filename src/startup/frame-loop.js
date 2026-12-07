@@ -1,13 +1,13 @@
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
 const ecoFrameInterval=1000/30;
-let nextEcoFrame=-Infinity;
+let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
   if (VoyageSurvival.forcedPace) return 1;
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }
 function resetVoyageClock() {
-  last=null; nextEcoFrame=-Infinity;
+  last=null; nextEcoFrame=-Infinity; lastSlowFrameEnd=null;
   S.clockSlowed=false;
 }
 function observeVoyagePauses() {
@@ -18,14 +18,17 @@ function observeVoyagePauses() {
     observer.observe(panel,{attributeFilter:['open']});
   }
 }
-function advanceFrame(elapsed) {
+function advanceFrame(elapsed, betweenFramesMs=0) {
   if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
   const presentDt=Math.min(elapsed,.5);
   const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
   // The skipper still works the sheets at real-time speed in manual cruise.
   // The pilot trims in simulation time and may downshift before landfall.
   const inputScale=presentDt/interval;
-  const deadline=performance.now()+7;
+  // Use at most 9 ms of the gap between slow game callbacks. Reserve the
+  // first 16 ms and keep the usual budget after an isolated stall.
+  const extraMs=betweenFramesMs>16 ? Math.min(9,(betweenFramesMs-16)*.25) : 0;
+  const deadline=performance.now()+7+extraMs;
   let remaining=interval, simulated=0;
   // Keep some progress after every visible stall. Discard the excess rather
   // than carrying old inputs into later frames, which can lead to a second stall.
@@ -43,13 +46,16 @@ function advanceFrame(elapsed) {
   const advanced=interval-remaining;
   // Fast passage already displays its measured multiplier. Surface overload
   // for normal sailing and fishing when their clock has materially slowed.
-  if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
-  else if (elapsed-advanced<.025) S.clockSlowed=false;
+  if (!PassagePilot.target && advanced<elapsed*.85) S.clockSlowed=true;
+  else if (PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
   presentVoyage(presentDt,elapsed);
 }
 function frame(now) {
   const paused = modalPaused();
   const elapsed=last===null || paused ? 0 : (now-last)/1000;
+  const slowFrame=elapsed>=.04 && elapsed<=.5;
+  const betweenFramesMs=slowFrame && lastSlowFrameEnd!==null ? now-lastSlowFrameEnd : 0;
+  lastSlowFrameEnd=null;
   last=document.hidden || paused ? null : now;
   if (runtimeHalted) return;
   try {
@@ -61,7 +67,7 @@ function frame(now) {
         const simStart=measure ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(elapsed);
+          advanceFrame(elapsed,coverVisible ? 0 : betweenFramesMs);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
@@ -81,6 +87,7 @@ function frame(now) {
           (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
       coverWasVisible=coverVisible;
+      if (slowFrame && !coverVisible) lastSlowFrameEnd=performance.now();
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
   } catch (error) {

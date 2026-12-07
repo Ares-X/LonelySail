@@ -14,7 +14,7 @@ function measureCanvas(square,...pieces) {
   }
   return {area,y:yMoment/area,z:zMoment/area,low,high,chord:area/(high-low)};
 }
-function rigAirState(sails) {
+function rigAirState(sails, ship, mastPlan) {
   const panels=[], byPlan=new Map();
   let area=0,height=0,balanceZ=0;
   const loads=sails.map(sail=>{
@@ -25,7 +25,8 @@ function rigAirState(sails) {
     area+=p.area; height+=p.area*p.y; balanceZ+=p.area*(sail.z+p.z);
     return panel;
   });
-  return {sails,panels,loads,area,height:height/area,balanceZ:balanceZ/area};
+  return {sails,panels,loads,area,height:height/area,balanceZ:balanceZ/area,
+    strain:RigStrain.create(mastPlan,panels,ship,area)};
 }
 function sailCoef(a) {
   // a: angle of attack (rad, 0..PI). returns [CL, CD]
@@ -36,9 +37,10 @@ function sailCoef(a) {
   const sa = Math.sin(a);
   return [CL, 0.06 + 0.15 * CL * CL + 1.25 * sa * sa];
 }
-function sailForces(boat,sails,windX,windZ,dt) {
-  if(boat.airRig?.sails!==sails) boat.airRig=rigAirState(sails);
-  const rig=boat.airRig, ship=boat.ship;
+function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
+  if(boat.airRig?.sails!==sails) boat.airRig=rigAirState(sails,boat.ship,mastPlan);
+  const rig=boat.airRig, ship=boat.ship, strain=RigStrain.enabled?rig.strain:null;
+  if (strain) RigStrain.begin(strain);
   const cr=Math.cos(boat.roll),sr=Math.sin(boat.roll),cp=Math.cos(boat.pitch),sp=Math.sin(boat.pitch);
   // Angular velocity in the rotating hull frame, for Ry(heading) Rx(pitch) Rz(roll).
   const wx=boat.pv*cr+boat.yawRate*cp*sr, wy=-boat.pv*sr+boat.yawRate*cp*cr, wz=boat.rv-boat.yawRate*sp;
@@ -127,6 +129,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
     // is integrated once per physical sail, including its exposed fraction.
     const areaShare=cut.area*p.open/rig.area, scale=areaShare*ship.drive*(.011/.6125);
     const fx=scale*(p.pressure*p.nx+qAir*tangent*p.cx), fz=scale*(p.pressure*p.nz+qAir*tangent*p.cz);
+    if (strain) RigStrain.load(p,fx,fz);
     side+=cr*fx; drive+=cp*fz+sr*sp*fx; vertical+=cp*sr*fx-sp*fz;
     heel+=fx*p.y/rig.height;
     yaw+=(p.z-rig.balanceZ-.018*ship.length)*fx-p.x*fz;
@@ -136,6 +139,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
       jibArea+=areaShare; jibBillow+=areaShare*p.billow; jibLuff+=areaShare*p.luff;
     }
   }
+  if (strain) RigStrain.finish(strain,dt);
   boat.billow=billow/Math.max(.001,openArea); boat.luff=luff/Math.max(.001,openArea);
   boat.jibBillow=jibBillow/Math.max(.001,jibArea); boat.jibLuff=jibLuff/Math.max(.001,jibArea);
   boat.alpha=alpha/Math.max(.001,openArea); boat.sailLoadRevision++;
@@ -503,7 +507,7 @@ const Boat = {
       const yard=lee*tack*clamp(Math.PI/2-bFree,0,1.04);
       this.yard+=(yard-this.yard)*-Math.expm1(-dt*1.9);
     }
-    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt);
+    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
     const windage=.0011*aws*aws;
     const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
     const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
@@ -684,6 +688,7 @@ const Boat = {
     this.wet = clamp(this.wet + W.rain * .8 * dt - dt * .03, 0, 1);
     this.model = M4.trs([this.x, this.y, this.z], this.heading, this.pitch, this.roll);
     this.inv = M4.inv(this.model);
+    DeckWash.update(this,dt,W.wind);
     // The buoyancy probes already have water height and vertical velocity.
     // Keep the highest soaked fibres longer than the free film draining below.
     for(const row of sections.hydro.rows){

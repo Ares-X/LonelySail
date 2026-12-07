@@ -93,11 +93,24 @@ function deckParcel(kind) {
   const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
 }
 
+const rigidSpars=[1,0,0,0];
+function bindRigFlex(P,state,parts) {
+  const strain=RigStrain.enabled ? state.airRig?.strain : null;
+  const count=strain && strain.plan===parts.flexMasts ? strain.masts.length : 0;
+  if (count) {
+    setU(P,'uRigMastFrame',strain.field);
+    setU(P,'uRigMastBend',strain.bend);
+  }
+  setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
+  return count;
+}
 function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uHullWash',state.hullWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
-  const model = state.model, apparent = state.apparent;
+  const model = state.model, apparent = state.apparent, mastCount=bindRigFlex(P,state,parts);
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
+  const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && VoyageSurvival.phase!=='aboard';
@@ -108,6 +121,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.drawArrays(gl.TRIANGLES,0,start);
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
+  if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && VoyageSurvival.phase!=='wrecked') {
     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
@@ -136,6 +151,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
     const yaw = square ? state.yard : jib ? 0 : state.boom;
     const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
+    if (mastCount) setU(P,'uRigFlexTransform',[mast[0],mast[8],sail.z,mastCount]);
     setU(P, 'uModel', M4.mul(model,mast));
     setU(P, 'uRigKind', square ? 2 : jib ? 1 : sail.rig === 'claw' ? 4 : sail.rig === 'gaff' ? 5 : state.ship.id === 'junk' ? 3 : 0);
     setU(P, 'uReef', [sail.footY, area]);
@@ -155,13 +171,14 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
+  if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
   drawRunningRig(P,parts,state,filtered);
-
+  if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
 }
 
 function drawFilteredRigging(W, lightVP, lantern) {
   const p=PR.rigging; gl.useProgram(p.p);
-  boatCommon(p,W,lantern);
+  boatCommon(p,W,lantern); bindRigFlex(p,Boat,vessel);
   if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
   setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
   gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);

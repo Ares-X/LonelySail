@@ -876,6 +876,7 @@ function buildBoat(ship) {
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
   return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+    flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     deckStations:{
       bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),
       mast:deckStation(-.83,fleetDeck(ship,.66),.66,-1.10),
@@ -942,17 +943,21 @@ function sailArea(sail, state){
   // The crew brails up the courses. Topsails and staysails keep drawing.
   return sail.rig==='square' && band?.[0]===0 ? area*(1-.76*state.spill) : area;
 }
-function updateRunningRig(rig, state, sagX, sagY, sagZ) {
+function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
   let cursor = 0, span = 0;
-  function rope(a, b, radius, slack) {
+  function rope(a, b, radius, slack, ripple, phase) {
     const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2], length2=dx*dx+dy*dy+dz*dz;
     const drop=Math.min(Math.sqrt(length2)*slack,.23*Math.abs(dy)+.09);
     const along=(sagX*dx+sagY*dy+sagZ*dz)/Math.max(.000001,length2);
     const cx=drop*(sagX-along*dx), cy=drop*(sagY-along*dy), cz=drop*(sagZ-along*dz);
+    const axis=ripple?(Math.hypot(dx,dz)||1):1, wiggleX=ripple*dz/axis, wiggleZ=-ripple*dx/axis;
+    const wave=7.7, origin=phase+.017*span;
     let lastX=a[0], lastY=a[1], lastZ=a[2], runLength=0;
     for (let j = 0; j <= RIG_SPANS; j++) {
       const t=j/RIG_SPANS, bend=4*t*(1-t);
-      const x=a[0]+dx*t+cx*bend, y=a[1]+dy*t+cy*bend, z=a[2]+dz*t+cz*bend;
+      const angle=origin-wave*t, oscillation=ripple?Math.sin(angle):0;
+      const x=a[0]+dx*t+(cx+wiggleX*oscillation)*bend, y=a[1]+dy*t+cy*bend;
+      const z=a[2]+dz*t+(cz+wiggleZ*oscillation)*bend;
       if (j) {
         const data=rig.spans;
         data[span]=lastX; data[span+1]=lastY; data[span+2]=lastZ; data[span+3]=radius;
@@ -962,7 +967,9 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ) {
         span+=12;
       }
       lastX=x; lastY=y; lastZ=z;
-      const gradient=4*(1-2*t), tx=dx+cx*gradient, ty=dy+cy*gradient, tz=dz+cz*gradient;
+      const gradient=4*(1-2*t);
+      const waveSlope=ripple?gradient*oscillation-bend*wave*Math.cos(angle):0;
+      const tx=dx+cx*gradient+wiggleX*waveSlope, ty=dy+cy*gradient, tz=dz+cz*gradient+wiggleZ*waveSlope;
       const run=Math.hypot(tx,tz), length=Math.hypot(run,ty)||1;
       const ux=run>.0001 ? tz/run : 1, uz=run>.0001 ? -tx/run : 0;
       // Unit binormal formed with the local tangent of this hanging span.
@@ -999,17 +1006,19 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ) {
     const airLoad=state.sailLoads?.[sailIndex];
     const pressure=airLoad?.billow ?? state.billow;
     const load=clamp(Math.abs(pressure)*sailArea(sail,state)/1.4,0,1);
+    const ripple=motion*Math.min(.009,Math.abs(airLoad?.mast?.rate || 0)*.004)*(.55+.45*load);
+    const phase=airLoad?.phase || 0;
     if (gathered) {
       const ends = spars.map(sparPoint), euphroe = mix3(ends[1], deck, .62);
-      for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load));
-      rope(euphroe, deck, .022, .012 + .05 * (1 - load));
+      for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load),ripple,phase);
+      rope(euphroe, deck, .022, .012 + .05 * (1 - load),ripple,phase);
     } else {
       // As the spar swings over, the opposing brace or sheet pays out slack.
       const cross=airLoad ? (sail.rig==='square' ? airLoad.crossFlow : Math.tanh(2.5*pressure)) : s;
       const slackSide=Math.max(0,-Math.sign(deck[0])*cross);
       const end=toYard ? [deck[0]*c+deck[2]*s,deck[1],sail.z-deck[0]*s+deck[2]*c] : deck;
       rope(sparPoint(spars[0]),end,squareClew ? .017 : sail.rig==='square' ? .022 : .018,
-        .010+.093*slackSide+.067*(1-load));
+        .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
   gl.bindBuffer(gl.ARRAY_BUFFER,rig.strokes.buffer); gl.bufferSubData(gl.ARRAY_BUFFER,0,rig.spans);
@@ -1023,10 +1032,12 @@ function drawRunningRig(P, parts, state, filtered) {
   const windFactor=.004*Math.min(18,state.aws);
   const sagX=-state.model[1]+clamp(state.apparent[0]*windFactor,-1.1,1.1);
   const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
-  if (state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
+  const motion=RigStrain.enabled && state.airRig?.strain && !RigStrain.reducedMotion.matches ? (RT.profile===renderProfiles.low?.25:1) : 0;
+  if (motion !== rig.motion || state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
       state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
       state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
-    updateRunningRig(rig, state, sagX, sagY, sagZ);
+    updateRunningRig(rig, state, sagX, sagY, sagZ,motion);
+    rig.motion=motion;
     rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
     rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;

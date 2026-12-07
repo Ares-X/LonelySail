@@ -279,12 +279,12 @@ function feedingFishLength(school,index) {
   const [small,large]=school.species.length;
   return Math.min(.72,lerp(small,large,.30+.66*((index*7+3)%11)/10));
 }
-function schoolProfile(ground, seed, hunting, previous=[]) {
+function schoolProfile(ground, seed, hunting, scatter=false) {
   const random=mulberry32(seed), water=fishingGrounds[ground];
   const conditions=fishingConditions();
   const forage=fishingSpecies.filter(f=>water.forage.includes(f.id) ||
     (f.grounds[ground] && f.fight==='school' && f.length[1]<.85));
-  const species=pickFeedingFish(f=>feedingWeight(f,ground,conditions)*(previous.some(s=>s.species===f)?.12:1),random,forage);
+  const species=pickFeedingFish(f=>feedingWeight(f,ground,conditions),random,forage);
   let predator=null;
   if (hunting) {
     const hunters=fishingSpecies.filter(f=>water.hunters.includes(f.id) || (f.trophy && f.grounds[ground]));
@@ -295,7 +295,7 @@ function schoolProfile(ground, seed, hunting, previous=[]) {
         ? feedingWeight(f,ground,conditions) : 0,random);
     }
   }
-  const formation=predator ? 'ball' : previous.some(s=>s.formation==='ribbon') ? 'scatter' : 'ribbon';
+  const formation=predator ? 'ball' : scatter ? 'scatter' : 'ribbon';
   const count=formation==='ball' ? 10 : formation==='ribbon' ? 7 : 5;
   return {species,predator,formation,count,seed:random()*TAU,heading:random()*TAU,pressure:0};
 }
