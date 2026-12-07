@@ -15,7 +15,7 @@ const campRoadstead = {
 };
 const turtleReef = {
   x:turtleHabitat.x,z:turtleHabitat.z-5, name:'浮翠环礁 · 海龟浅沟',symbol:'verdant-atoll',radius:14,
-  description:'林岛外的浅沟。收帆减速，留意水面换气的绿海龟，用博物相机记录。'
+  description:'林岛外的浅沟。收帆减速，留意水面换气的绿海龟，用望远镜观察，把所见记入手记。'
 };
 const voyages = [
   {id:'turtle-reef',title:turtleReef.name,waterMark:turtleReef,weather:'微风',hour:15.50,course:326,

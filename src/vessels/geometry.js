@@ -418,6 +418,23 @@ function addPennant(mesh, z, top, length, height, color, notch) {
     mesh.tri(a.pos,c.pos,d.pos,[a.ink,c.ink,d.ink],14,[a.cloth,c.cloth,d.cloth]);
   }
 }
+
+function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane) {
+  const point=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z+size*r*Math.cos(a)];
+  for(const [lo,hi,r0,r1,tone] of [
+    [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,frame],
+    [.130,.148,.142,.158,brass],[.148,.209,.158,.087,frame],
+    [.209,.242,.082,.061,brass],[.253,.269,.081,.042,frame]
+  ]) mesh.cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
+  for(let i=0;i<8;i++){
+    const a=i*TAU/8, b=(i+1)*TAU/8;
+    const low=point(.099,-.124,a), high=point(.14,.130,a);
+    mesh.quad(low,point(.099,-.124,b),point(.14,.130,b),high,scale3(pane,.89+.09*Math.cos(i*2)),3);
+    mesh.cyl(low,high,.009*size,.008*size,6,brass,2);
+    if(i%2===0) mesh.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
+  }
+}
+
 function buildShipsWheel(oak, brass) {
   const wheel = new MeshBuilder();
   // Eight felloe pieces, each with a scarf and rounded, hand-worn arrises.

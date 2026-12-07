@@ -280,17 +280,10 @@ function drawNavigationLights(W, lights, lanternPos) {
       }
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
-      if (L.d<2500) {
-        const bearing=(S.t+L.ph)*.8, reach=310/(1.+W.fog*210.);
-        setU(P,'uP',gp); setU(P,'uBeam',[reach*Math.sin(bearing),-.012*reach,reach*Math.cos(bearing)]);
-        setU(P,'uCol',scale3([1.,.80,.57],beacon*(.025+.13*haze)*Math.exp(-L.d*W.fog)));
-        gl.drawArrays(gl.POINTS,0,48);
-        setU(P,'uBeam',[0,0,0]);
-      }
       setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
-      const opticPixels=RT.h*.56/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
-      setU(P,'uSize',Math.max(2,Math.min(12,opticPixels)+(4.+(18.+7.*haze)*Math.sqrt(L.fl))*RT.h/900));
-      setU(P,'uCol',scale3([1,.79,.48],beacon*(.08+4.2*L.fl)*Math.exp(-L.d*W.fog*.8)));
+      const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
+      setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
+      setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
       gl.drawArrays(gl.POINTS, 0, 1);
     }
   }

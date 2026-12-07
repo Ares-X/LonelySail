@@ -5,7 +5,7 @@ const VoyageJournal = {
     title.textContent='航海日志';
     const album=document.createElement('button');
     album.type='button'; album.className='nature-action';
-    album.textContent='航海相册'; album.onclick=()=>PortOffice.visit('journal');
+    album.textContent='航海图册'; album.onclick=()=>PortOffice.visit('journal');
     const head=document.createElement('div');
     head.className='nature-head'; head.append(title,album);
     const search=document.createElement('input');
@@ -13,10 +13,11 @@ const VoyageJournal = {
     search.setAttribute('aria-label','查找航海日志'); search.value=this.search;
     const history=document.createElement('div');
     history.className='voyage-log-history';
+    const eventTitle=e=>e.id.startsWith('photo:') ? e.label.replace(/^拍下/,'记下') : e.label;
     const draw=()=>{
       const needle=search.value.trim().toLocaleLowerCase();
       const match=Ledger.state.logbook.voyages.filter(v=>!needle ||
-        [v.ship,v.note,...v.events.map(e=>e.water+' '+e.label)].some(text=>text.toLocaleLowerCase().includes(needle)));
+        [v.ship,v.note,...v.events.map(e=>e.water+' '+eventTitle(e))].some(text=>text.toLocaleLowerCase().includes(needle)));
       history.replaceChildren();
       for (const v of match) {
         const details=document.createElement('details');
@@ -31,11 +32,12 @@ const VoyageJournal = {
           const stamp=document.createElement('time');
           stamp.textContent=e.clock;
           const label=document.createElement('span');
-          label.textContent=e.label+' · '+e.water;
+          const title=eventTitle(e);
+          label.textContent=title+' · '+e.water;
           const map=document.createElement('button');
           map.type='button'; map.className='nature-action';
           map.textContent='在海图标记';
-          map.onclick=()=>UI.locateOnChart({id:'log-'+e.id,kind:'sounding',name:e.label,x:e.x,z:e.z,R:8,radius:25,
+          map.onclick=()=>UI.locateOnChart({id:'log-'+e.id,kind:'sounding',name:title,x:e.x,z:e.z,R:8,radius:25,
             description:e.water+' · '+VoyageLog.coordinates(e.x,e.z)});
           item.append(stamp,label,map); timeline.append(item);
         }
@@ -79,7 +81,7 @@ const VoyageJournal = {
     head.className='nature-head';
     const title=document.createElement('h3'); title.textContent='海上明信片';
     const back=document.createElement('button');
-    back.type='button'; back.className='nature-action'; back.textContent='返回相册';
+    back.type='button'; back.className='nature-action'; back.textContent='返回图册';
     back.onclick=()=>PortOffice.visit('journal');
     head.append(title,back);
     const preview=document.createElement('canvas');
@@ -95,7 +97,7 @@ const VoyageJournal = {
     root.replaceChildren(head,preview,message,download);
     try {
       const source=await Naturalist.readImage(photo);
-      if (!source) throw Error('照片未能读取。');
+      if (!source) throw Error('图册原图未能读取。');
       const image=new Image(); image.src=source;
       await image.decode();
       if (!preview.isConnected) return;
@@ -110,7 +112,7 @@ const VoyageJournal = {
         setTimeout(()=>URL.revokeObjectURL(href),5000);
       },'image/png');
     } catch {
-      if (preview.isConnected) PortOffice.status.textContent='照片未能读取。';
+      if (preview.isConnected) PortOffice.status.textContent='图册原图未能读取。';
     }
   },
   drawCard(preview,image,photo,message) {

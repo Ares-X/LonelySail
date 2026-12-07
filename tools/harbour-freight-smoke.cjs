@@ -162,7 +162,7 @@ async function main() {
     }
     await office(page);
     await loadCargo(page,'glass');
-    assert.ok(await page.locator('#quay-deliver').isHidden(),'刚出港不能把透镜交给对岸');
+    assert.ok(await page.locator('#quay-deliver').isHidden(),'刚出港不能把引航灯交给对岸');
     await other.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='glass');
     await other.evaluate(()=>{
       Weather.init(OVR.find(p=>p.name==='晴朗'));
@@ -176,7 +176,7 @@ async function main() {
     await sail(page,'cape');
     await page.evaluate(()=>GAME.warm(.7));
     await page.locator('#quay-deliver').waitFor();
-    assert.match(await page.locator('#quay-deliver').innerText(),/递上透镜/);
+    assert.match(await page.locator('#quay-deliver').innerText(),/递上引航灯/);
     assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
     const lens=await page.evaluate(()=>({...Freight.current(),fee:Freight.payment(Freight.current())}));
     await page.keyboard.press('j');
