@@ -15,7 +15,7 @@ const os = require('node:os');
 const vm = require('node:vm');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
-const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile} = require('./performance-scenes.cjs');
+const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
 const renderPasses = ['ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
 
 function distribution(values) {
@@ -306,6 +306,7 @@ async function measure(browser,o,name){
         samples:RT.ms?RT.supportedSamples:0,waveAnisotropy,profile:RT.profile};
     });
     if(o.harbourProfile)await page.evaluate(installHarbourProfile);
+    const passes=scenarios[name].pine ? ['gameRender','campFire',...renderPasses] : renderPasses;
     await page.evaluate(({gpuPasses,harbourProfile,renderPasses})=>{
       const state=window.__sailPerf,advance=advanceFrame,draw=render;
       state.contextLosses=0;
@@ -328,10 +329,11 @@ async function measure(browser,o,name){
         const timer=state.profiler?.frame(start,!RenderResolution.automatic);
         state.harbourTimer=harbourProfile?timer:null;
         state.harbourQueryIssued=false;
-        if(harbourProfile)timer?.begin('gameRender');
+        const wholeFrame=timer?.selected==='gameRender';
+        if(wholeFrame)timer.begin('gameRender');
         try{
-          const value=draw.call(this,args[0],harbourProfile?null:timer);
-          if(harbourProfile && timer?.selected==='gameRender')timer.end();
+          const value=draw.call(this,args[0],wholeFrame || harbourProfile ? null : timer);
+          if(wholeFrame)timer.end();
           return value;
         }finally{
           // If a draw faults halfway through a pass, close that query before
@@ -359,7 +361,7 @@ async function measure(browser,o,name){
       state.hidden=document.hidden;
       state.start=performance.now();
       state.active=true;
-    },{gpuPasses:o.gpuPasses,harbourProfile:o.harbourProfile,renderPasses});
+    },{gpuPasses:o.gpuPasses,harbourProfile:o.harbourProfile,renderPasses:passes});
     capturing=true;
     await page.waitForTimeout(o.seconds*1000);
     const capture=await page.evaluate(()=>{
@@ -379,6 +381,7 @@ async function measure(browser,o,name){
           ...s.harbourCounts()}};
     });
     const summary=summarize(capture.frames,capture.gpu,capture.wall);
+    if(scenarios[name].pine)summary.postCaptureDiagnostic=await page.evaluate(pineDrawCensus);
     const warnings=[];
     if(!device.renderer)warnings.push('GPU renderer unavailable; cannot confirm hardware acceleration');
     if(/swiftshader|llvmpipe|software|softpipe/i.test(device.renderer||''))warnings.push('Software renderer: not representative of hardware performance');

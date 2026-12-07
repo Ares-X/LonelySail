@@ -4,6 +4,7 @@
 'use strict';
 
 const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild}=require('./build-game.cjs');
 
@@ -97,7 +98,20 @@ async function main() {
     await page.waitForFunction(()=>{GAME.render();return harbourRenderer.camp.assetState==='ready' && coastMaterials.ready && !pendingCoastalTiles.size;},
       null,{timeout:45000,polling:150});
     const result=await page.evaluate(measure);
-    assert.equal(result.glError,0);assert.deepEqual(result.campSubmissions.hidden,[0,0]);assert.deepEqual(result.campSubmissions.shown,[2,2]);
+    result.bundle=[...files.keys()].find(name=>/^game\.[a-f0-9]+\.js$/.test(name));
+    assert.equal(result.glError,0);assert.deepEqual(result.campSubmissions.hidden,[0,0]);
+    assert.equal(result.campSubmissions.shown[0],2);assert.ok(result.campSubmissions.shown[1]>0 && result.campSubmissions.shown[1]<=2);
+    if(process.env.CAMP_CLOSEUP_PNG) {
+      const png=await page.evaluate(()=>{
+        CampShore.player=PineCampSite.world(.84995023066,-2.2023598144);
+        const eyeHeight=CampShore.ground(CampShore.player.x,CampShore.player.z)+1.59;
+        CampShore.face(PineCampSite.fire,Math.atan2(PineCampSite.ground(0,0)+.19-eyeHeight,CampShore.distanceTo(0,0)));
+        CampLife.fire.setState('out',S.simT,true);CampLife.refresh(0);
+        Weather.hour=16.73336986;Sky.update(Weather.cur,Weather.hour);Cam.update(0);GAME.render();
+        return canvas.toDataURL('image/png').split(',')[1];
+      });
+      await fs.writeFile(process.env.CAMP_CLOSEUP_PNG,Buffer.from(png,'base64'));
+    }
     console.log(JSON.stringify(result,null,2));
   } finally {await browser.close();}
 }

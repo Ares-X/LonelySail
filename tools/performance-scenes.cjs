@@ -12,6 +12,8 @@ const scenarios = {
   storm: {query:'scene=04'},
   glacier: {query:'scene=glacier-approach'},
   fishing: {query:'scene=fishing-ledge', action:'fishing'},
+  'pine-approach': {query:'scene=08',pine:'sailing'},
+  'pine-camp': {query:'scene=08',pine:'ashore'},
   myth: {query:'scene=17'},
   'black-pearl': {query:'nostart',action:'black-pearl'}
 };
@@ -90,6 +92,56 @@ function installHarbourProfile(){
     }finally{if(sampled)timer.end(false);}
   };
 }
+async function configurePines(page,station){
+  // Both builds start with the charted morning course and an unlocked sound bus.
+  await page.keyboard.press('Alt');
+  await page.waitForFunction(()=>Snd.ctx?.state==='running');
+  await page.evaluate(ashore=>{
+    const island=Islands.landmarks.find(i=>i.kind===voyage.site);
+    const b={...voyagePosition(),x:island.x+voyage.dx,z:island.z+voyage.dz,
+      u:voyage.speed??2.4,v:0,heading:-voyage.course*Math.PI/180,area:voyage.area??1,hour:voyage.hour,hourTgt:null};
+    if(ashore){
+      const water=PineCampSite.landingWater;
+      Object.assign(b,{x:water.x,z:water.z-Anchorage.bow,heading:0,area:0,u:0});
+    }
+    returnToVoyage(b); resetInput(); steadyDeparture();
+    if(ashore){
+      Anchorage.drop();
+      if(!CampShore.land())throw Error('Could not land at the pine anchorage');
+    }
+  },station==='ashore');
+  if(station!=='ashore')return;
+  await page.keyboard.down('w');
+  try{
+    await page.waitForFunction(()=>{
+      if(QS.has('test'))GAME.step(.05);
+      return CampLife.inReach();
+    },null,{timeout:15000,polling:35});
+  }finally{await page.keyboard.up('w');}
+  await page.locator('#camp-ignite').click();
+  await page.locator('#camp-add-wood').click();
+  await page.waitForFunction(()=>{
+    if(QS.has('test')){GAME.step(.05);GAME.render();}
+    return harbourRenderer.camp.assetState==='ready' && CampFirePass.stats.draws>0;
+  });
+}
+
+// One additional frame after recording: GL draw wrappers do not affect timing.
+function pineDrawCensus(){
+  const calls={}, originals=new Map();
+  for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){
+    const draw=gl[name]; originals.set(name,draw);
+    gl[name]=function(...args){calls[name]=(calls[name]||0)+1;return draw.apply(this,args);};
+  }
+  try{GAME.render();}finally{for(const [name,draw] of originals)gl[name]=draw;}
+  const camp=harbourRenderer.camp;
+  return {calls,total:Object.values(calls).reduce((sum,n)=>sum+n,0),
+    art:camp?.assetState??null,draws:camp?.drawCounts??null,
+    fire:typeof CampLife==='undefined'?null:CampLife.sample()?.fire.state??null,
+    firePass:typeof CampFirePass==='undefined'?null:CampFirePass.stats,
+    audio:typeof CampAudio==='undefined'?null:CampAudio.stats(),
+    coordinates:[Weather.absX(),Weather.absZ()],weather:Weather.cur.rain};
+}
 async function configureScene(page,o,name){
   const config=scenarios[name];
   if(config.action==='home-landing'){
@@ -116,6 +168,7 @@ async function configureScene(page,o,name){
     RT.quality=quality;
     RenderResolution.observe(0);
   },o.quality);
+  if(config.pine)await configurePines(page,config.pine);
 }
 
 // Render the still at the same simulation tick in a fresh session, then run the
@@ -183,4 +236,4 @@ async function captureVisuals(browser,o,scenario){
   }finally{await context.close();}
 }
 
-module.exports={captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,installHarbourProfile};
+module.exports={captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,installHarbourProfile,pineDrawCensus};

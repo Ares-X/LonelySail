@@ -39,3 +39,24 @@ node tools/performance-baseline.cjs --scenario=home-landing --rounds=3 --width=1
 `home-landing` 将相机固定在起航港驳船前方，在独立测试存档中把玻璃浮球和船钉匣放回货架。报告记录海浪细节纹理的实际各向异性参数、主画面与镜面目标、MSAA、辉光和海雾分辨率，以及港口物件在两个视图的绘制次数和批次数。
 
 `--harbour-profile` 测量主画面和倒影中整批可见港口物件的 Three WebGLRenderer 提交，记录驳船出现次数、物件次序与三角形数。GPU 查询轮流测主画面港口批次、镜面港口批次和整次游戏渲染。在未发起 GPU 查询的帧，工具记录每次港口提交的 CPU 墙钟耗时。短调用可能低于浏览器时钟粒度，分析时应核对样本数、均值和原始零值。
+
+## 风剪松岛航行与营地
+
+2026-12-07 在 Apple M3 Max、无头 Chrome 158（ANGLE Metal）上，用同一种子、同一艘船、DPR 1 和中档实渲 1280×720 测量。每组预热 30 秒、连续采样 30 秒。海上两组都从航线 08 同一船位出发，营地组在岛岸固定站位点燃稳火。旧版取自主线 `1a568e8`，集成版取自 `f504ea0`。这次每组一轮，营地镜头另有构图，三个场景的帧率应分别解读。
+
+| 场景 | 帧数 | 平均 FPS | 帧间隔 p95 | 模拟 CPU p95 | 绘制提交 CPU p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 旧版海上 | 928 | 30.92 | 50.0 ms | 0.70 ms | 1.00 ms |
+| 集成版同一航线 | 911 | 30.35 | 50.0 ms | 0.80 ms | 1.30 ms |
+| 集成版岸上稳火 | 1,110 | 36.97 | 33.4 ms | 0.70 ms | 2.00 ms |
+
+海上两组采样后的诊断帧均提交 626 次绘制，途经岛外时营地提交、营火目标及营地音频节点为零。岸上镜头诊断帧共 778 次绘制，摄像机可见的地形、树木和船舶也随镜头改变。该设备在这组镜头下未稳定达到 60 FPS。竖屏触控覆盖功能流程，手机真机的持续帧率与耗电仍需实测。
+
+在最终发布候选的高档固定机位，石圈和合批道具在主视角与倒影各提交两次。48 对开关测试中，两个场景通道合计的配对 GPU 增量 p95 为 0.369 ms。整个游戏帧的高档单次开关波动较大。营火另测 384 对，覆盖三档及两种颜色目标，固定机位同档配对 GPU 增量 p95 为 0.094–1.016 ms，含所需的深度解析。每档提交两次，使用一个不超过 160×160 的局部目标。详见[营地道具基准](../tools/camp-props-profile.cjs)与[营火通道测试](../tools/camp-fire-pass-smoke.cjs)。
+
+复跑相同的两种镜头可使用以下命令。`pine-approach` 也接受 `--file=<旧版离线文件>`，用于对照此前的完整游戏包。
+
+```sh
+node tools/performance-baseline.cjs --scenario=pine-approach --width=1600 --height=900 --dpr=1 --quality=0.8 --warmup=30 --seconds=30 --gpu-passes --raw --output=output/perf-pine-approach.json
+node tools/performance-baseline.cjs --scenario=pine-camp --width=1600 --height=900 --dpr=1 --quality=0.8 --warmup=30 --seconds=30 --gpu-passes --raw --output=output/perf-pine-camp.json
+```
