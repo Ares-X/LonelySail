@@ -9,11 +9,12 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html')));
 const hours = {dawn:6, day:12, dusk:18, night:23};
 const presets = {clear:'无风', cloud:'阴天', wind:'大风', rain:'中雨', fog:'浓雾', storm:'暴雨'};
-const scene = ground => ground === 'coast' ? 'fishing-ledge' : ground === 'offshore' ? '' : ground;
+const groundRoutes = {coast:'fishing-ledge',offshore:'13'};
 
-async function enter(page, ground, hour, preset, route=scene(ground)) {
+async function enter(page, ground, hour, preset, route=groundRoutes[ground] ?? ground) {
   await page.goto(game.href + '?test&scene=' + route);
-  if (await page.locator('#launch').isVisible()) await page.locator('#launch').click();
+  await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded);
+  assert.equal(await page.evaluate(()=>underway && voyage?.id),route,'The selected fishing route starts under way');
   const sample = await page.evaluate(({hour, preset}) => {
     Weather.hour=hour; Weather.paused=true; Weather.init(OVR.find(p=>p.name===preset));
     Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);

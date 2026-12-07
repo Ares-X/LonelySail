@@ -1,6 +1,6 @@
 // Choose a port on the chart and inspect the rendered follow camera through turns and takeover.
 'use strict';
-const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
+const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -15,7 +15,7 @@ async function check(page, ship, rate, touch, scene) {
   await press(page.locator('#fleet-open'));
   await press(page.locator('[data-ship="'+ship+'"]'));
   await waitForFixtureHull(page,ship);
-  if (await page.locator('#launch').isVisible()) await press(page.locator('#launch'));
+  await ensureUnderway(page,touch);
   if (touch) await page.keyboard.press('c'); // enter the chart with the distant view selected
   const camera = () => page.evaluate(() => [Cam.mode, Cam.yawOff, Cam.pitch]);
   const previous = await camera();

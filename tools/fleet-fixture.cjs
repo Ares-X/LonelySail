@@ -1,5 +1,15 @@
 'use strict';
 
+async function ensureUnderway(page,touch=false) {
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded && VoyageSurvival.loaded);
+  // After restoration #launch can offer sound even when the boat is already sailing.
+  if (!await page.evaluate(()=>underway)) {
+    const launch=page.locator('#launch');
+    if (touch) await launch.tap(); else await launch.click();
+  }
+  await page.waitForFunction(()=>underway);
+}
+
 // These tests exercise a specific hull while leaving the captain's normal shipyard controls in use.
 async function grantFixtureHull(page,id) {
   await page.evaluate(async ship=>{
@@ -26,4 +36,4 @@ async function resetFixtureVoyage(page) {
   });
 }
 
-module.exports={grantFixtureHull,waitForFixtureHull,resetFixtureVoyage};
+module.exports={ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage};
