@@ -1,0 +1,107 @@
+/* Disturbed schools retain pressure in world coordinates, independently of rod or camera. */
+const FishingEcology = {
+  storageKey:'lone-sail.school-pressure', limit:64, ttl:7*86400000, decay:.004,
+  records:null,
+  identity(kind,cx,cz,cellSize) {
+    const wrapped=Globe.xNear(cx*cellSize,DEPARTURE.x)/cellSize;
+    return kind+':'+wrapped+':'+cz;
+  },
+  localCell(cx,cz) {
+    const seed=feedingCell(cx,cz,4), random=mulberry32(seed);
+    const x=(cx+.2+.6*random())*4, z=(cz+.2+.6*random())*4;
+    return {seed,x,z,anchorX:x,anchorZ:z,radius:2.1+random()*.7};
+  },
+  roamingId(x,z) {
+    return this.identity('roaming',Math.floor(x/8),Math.floor(z/8),8)+':'+Math.floor(S.simT/24);
+  },
+  load(wall=Date.now()) {
+    const byId=new Map();
+    try {
+      const raw=localStorage.getItem(this.storageKey);
+      if (!raw || raw.length>16384) return byId;
+      const rows=JSON.parse(raw);
+      if (!Array.isArray(rows)) return byId;
+      for (const row of rows.slice(0,this.limit).reverse()) {
+        if (!Array.isArray(row)) continue;
+        const [id,pressure,written]=row;
+        if (typeof id!=='string' || !/^(?:local:-?\d{1,7}:-?\d{1,7}|roaming:-?\d{1,7}:-?\d{1,7}:\d{1,9})$/.test(id) ||
+            !(Number.isFinite(pressure) && pressure>0 && pressure<=1) ||
+            !Number.isSafeInteger(written) || written<wall-this.ttl || written>wall+60000) continue;
+        byId.set(id,{pressure,written,at:S.simT,savedPressure:pressure});
+      }
+    } catch {}
+    return byId;
+  },
+  pressure(record) {
+    return Math.max(0,record.pressure-this.decay*Math.max(0,S.simT-record.at));
+  },
+  attach(s) {
+    const state=this.records ??= this.load();
+    const record=state.get(s.schoolId);
+    if (!record) return;
+    s.pressure=this.pressure(record);
+    if (record.scatter && S.simT-record.scatterAt<13) {
+      s.scatter={...record.scatter,age:Math.max(0,S.simT-record.scatterAt)};
+    }
+  },
+  disturb(s,amount,scatter) {
+    if (!s || (!(amount>0) && !scatter)) return;
+    const pressure=Math.min(1,(s.pressure || 0)+amount);
+    s.pressure=pressure;
+    if (scatter) s.scatter=scatter;
+    // A debug or pre-existing fixture can still be startled without a world identity.
+    if (!s.schoolId) return;
+    const state=this.records ??= this.load(), other=state.get(s.schoolId);
+    const record={pressure,written:Date.now(),at:S.simT,dirty:true};
+    if (scatter) {
+      record.scatter={...scatter}; record.scatterAt=S.simT;
+    } else if (other?.scatter && S.simT-other.scatterAt<13) {
+      record.scatter=other.scatter; record.scatterAt=other.scatterAt;
+    }
+    state.delete(s.schoolId);
+    state.set(s.schoolId,record);
+    if (state.size>this.limit) state.delete(state.keys().next().value);
+    this.flush();
+  },
+  flush() {
+    if (!this.records || ![...this.records.values()].some(record=>record.dirty)) return;
+    const stored=this.load();
+    for (const [id,record] of this.records) {
+      if (!record.dirty || stored.get(id)?.written>record.written) continue;
+      const pressure=this.pressure(record);
+      if (pressure>0) stored.set(id,{pressure,written:record.written});
+      else stored.delete(id);
+    }
+    const rows=[...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit)
+      .map(([id,row])=>[id,row.pressure,row.written]);
+    try {
+      localStorage.setItem(this.storageKey,JSON.stringify(rows));
+      for (const [id,record] of this.records) {
+        record.dirty=false;
+        record.savedPressure=stored.get(id)?.pressure || 0;
+      }
+    } catch {}
+  },
+  checkpoint() {
+    if (!this.records) return;
+    for (const record of this.records.values()) {
+      if (!record.savedPressure) continue;
+      const pressure=this.pressure(record);
+      if (record.savedPressure-pressure>.025 || pressure===0) record.dirty=true;
+    }
+    this.flush();
+  }
+};
+addEventListener('pagehide',()=>FishingEcology.checkpoint());
+// Backup imports reload the voyage. The next survey restores its sparse table.
+addEventListener('storage',event=>{
+  if (event.key!==FishingEcology.storageKey || !FishingEcology.records) return;
+  for (const [id,record] of FishingEcology.load()) {
+    const own=FishingEcology.records.get(id);
+    if (own && own.written>=record.written) continue;
+    FishingEcology.records.delete(id);
+    FishingEcology.records.set(id,record);
+  }
+  while (FishingEcology.records.size>FishingEcology.limit)
+    FishingEcology.records.delete(FishingEcology.records.keys().next().value);
+});
