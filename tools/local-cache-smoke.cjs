@@ -8,6 +8,8 @@ const http = require('node:http');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {addLocalCache} = require('./local-cache.cjs');
 
+const poll = {polling:100, timeout:15000};
+
 function fixture(version) {
   const files = new Map();
   function resource(path, ext, bytes) {
@@ -21,6 +23,43 @@ function fixture(version) {
   files.set('index.html',addLocalCache(files,html,[game,shared]));
   return {files,game,shared};
 }
+
+async function openControlledPage(context, url, version) {
+  // A freshly activated worker may not control the initial client. Verify
+  // control from a new navigation instead of relying on an in-place reload.
+  for (let attempt=0; attempt<10; attempt++) {
+    const page = await context.newPage();
+    try {
+      await page.goto(url, {timeout:10000});
+      const matches = await page.evaluate(expected =>
+        window.release === expected && !!navigator.serviceWorker.controller, version);
+      if (matches) return page;
+    } catch (error) {
+      await page.close();
+      throw error;
+    }
+    await page.close();
+    await new Promise(resolve=>setTimeout(resolve,150));
+  }
+  throw Error('No controlled page for '+version);
+}
+
+function fixtureLedger(write) {
+  return new Promise((resolve,reject)=>{
+    const open = indexedDB.open('cache-smoke-ledger',1);
+    open.onupgradeneeded = ()=>open.result.createObjectStore('accounts');
+    open.onerror = ()=>reject(open.error);
+    open.onsuccess = ()=>{
+      const db = open.result;
+      const tx = db.transaction('accounts',write?'readwrite':'readonly');
+      const store = tx.objectStore('accounts');
+      const request = write ? store.put({silver:72, voyages:1},'captain') : store.get('captain');
+      tx.oncomplete = ()=>{db.close(); resolve(request.result);};
+      tx.onabort = ()=>{db.close(); reject(tx.error);};
+    };
+  });
+}
+
 async function main() {
   const first = fixture('v1'), broken = fixture('broken'), next = fixture('v2');
   let current = first, corrupt = false;
@@ -41,58 +80,78 @@ async function main() {
   try {
     browser = await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',args:['--no-sandbox']});
     const context = await browser.newContext();
-    let page = await context.newPage();
-    await page.goto(url);
-    await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.active?.state==='activated');
-    await page.reload();
-    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    const initialPage = await context.newPage();
+    await initialPage.goto(url);
+    await initialPage.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.active?.state==='activated',null,poll);
+    await initialPage.close();
+    const gameAssetRequests = ()=>requests.filter(path=>path===first.game || path===first.shared).length;
+    const afterInstall = gameAssetRequests();
+    let page = await openControlledPage(context,url,'v1');
+    const secondPage = await openControlledPage(context,url,'v1');
+    assert.equal(await page.evaluate(()=>fetch(window.asset).then(r=>r.text())),'same bytes');
+    assert.equal(gameAssetRequests(),afterInstall,'warm online tabs must reuse cached assets');
     await page.evaluate(()=>{localStorage.setItem('lone-sail.cache-test','preserve'); return caches.open('unrelated-cache');});
+    await page.evaluate(fixtureLedger, true);
     await context.setOffline(true);
-    await page.goto(url+'?scene=practice');
+    await page.close();
+    page = await openControlledPage(context,url+'?scene=practice','v1');
     assert.equal(await page.evaluate(()=>window.release),'v1');
     assert.equal(await page.evaluate(()=>location.search),'?scene=practice');
     assert.equal(await page.evaluate(()=>fetch(window.asset).then(r=>r.text())),'same bytes');
+    assert.equal(gameAssetRequests(),afterInstall,'offline reopen must make no asset requests');
     await assert.rejects(page.evaluate(()=>fetch('/api/test')));
     await context.setOffline(false);
     assert.equal(await page.evaluate(()=>fetch('/api/test').then(r=>r.text())),'live');
     const before = requests.filter(path=>path===first.shared).length;
+    const cachedV1 = await page.evaluate(()=>caches.keys());
     current=broken; corrupt=true;
     await page.evaluate(async()=>{
       const reg=await navigator.serviceWorker.getRegistration();
-      const failed=new Promise(resolve=>reg.addEventListener('updatefound',()=>{
-        const worker=reg.installing;
-        const check=()=>{if(worker.state==='redundant') resolve();};
-        worker.addEventListener('statechange',check); check();
-      },{once:true}));
+      const failed=new Promise(resolve=>{
+        const timer=setTimeout(()=>resolve(false),10000);
+        reg.addEventListener('updatefound',()=>{
+          const worker=reg.installing;
+          if (!worker) return;
+          const check=()=>{
+            if(worker.state!=='redundant') return;
+            clearTimeout(timer);
+            worker.removeEventListener('statechange',check);
+            resolve(true);
+          };
+          worker.addEventListener('statechange',check); check();
+        },{once:true});
+      });
       await reg.update();
-      await failed;
+      if (!await failed) throw Error('Corrupt update did not become redundant');
     });
     assert.equal(await page.evaluate(()=>window.release),'v1');
+    assert.deepEqual(await page.evaluate(()=>caches.keys()),cachedV1,'failed installation must not retain a partial cache');
     current=next; corrupt=false;
     await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration(); await reg.update();});
-    await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.waiting?.state==='installed');
+    await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.waiting?.state==='installed',null,poll);
     assert.equal(requests.filter(path=>path===first.shared).length,before);
     assert.equal(await page.evaluate(()=>window.release),'v1');
-    // The active page must not be forced to update. Closing all controlled pages
-    // allows the browser's normal activation algorithm to switch the release.
+    assert.equal(await secondPage.evaluate(()=>window.release),'v1');
+    assert.ok(await secondPage.evaluate(()=>!!navigator.serviceWorker.controller));
     await page.close();
-    page=await context.newPage();
-    // Keep visiting until the old worker finishes releasing its final client.
-    for(let attempt=0;attempt<15;attempt++) {
-      await page.goto(url);
-      if(await page.evaluate(()=>window.release)==='v2') break;
-      await page.close();
-      await new Promise(resolve=>setTimeout(resolve,200));
-      page=await context.newPage();
-    }
-    assert.equal(await page.evaluate(()=>window.release),'v2');
+    // Closing just one tab must not activate the waiting release.
+    await secondPage.reload();
+    assert.equal(await secondPage.evaluate(()=>window.release),'v1');
+    assert.equal(await secondPage.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.waiting?.state),'installed');
+    await secondPage.close();
+    page = await openControlledPage(context,url,'v2');
     assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.cache-test')),'preserve');
-    assert.ok(await page.evaluate(async()=> (await caches.keys()).includes('unrelated-cache')));
+    assert.deepEqual(await page.evaluate(fixtureLedger, false),{silver:72, voyages:1});
+    const activated = await page.evaluate(()=>caches.keys());
+    assert.ok(activated.includes('unrelated-cache'));
+    const projectCaches = activated.filter(name=>name.startsWith('lonelysail-web-v1-'));
+    assert.equal(projectCaches.length,1);
+    assert.ok(!cachedV1.includes(projectCaches[0]),'activation must remove the obsolete v1 cache');
     await context.setOffline(true);
     await page.reload();
     assert.equal(await page.evaluate(()=>window.release),'v2');
     await context.close();
-    console.log('Local cache: real browser offline launch, failed update, incremental reuse and safe activation passed.');
+    console.log('Local cache: offline reopen, failed update, incremental reuse, two-tab activation and stored progress passed.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve=>server.close(resolve));
