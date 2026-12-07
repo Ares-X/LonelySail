@@ -10,7 +10,7 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 
-const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
+const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
 const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
@@ -107,14 +107,60 @@ async function discoverVoyage(page, site) {
   site.requests.length = 0;
   await page.locator('#discover-link').click();
   assert.equal(new URL(page.url()).pathname, '/discover/');
-  assert.ok(!site.requests.some(name => name.endsWith('.mp4') || name.endsWith('.glb') || /^game\./.test(name)));
+  assert.ok(!site.requests.some(name => /voyage-film.*\.mp4$/.test(name) || /^game\./.test(name)));
+  const cover = page.locator('.sail-cover');
+  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'live');
+  assert.equal(await page.evaluate(() => !!window.GAME), false, 'The website must not start a game');
+  assert.ok(!site.requests.some(name => /-passage\..*\.mp4$|assets\/website\/(?:lagoon|dusk)\..*\.webp$/.test(name)),
+    'The first view loads only the selected environment and no fallback film');
+  await page.locator('[data-view="lagoon"]').click();
+  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.scene === 'lagoon');
+  await page.locator('.sail-motion').click();
+  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.motion === 'still');
+  assert.equal(await cover.getAttribute('data-surface'), 'live');
+  await page.getByRole('navigation', {name:'主导航'}).getByRole('link', {name:'航海指南'}).click();
+  await page.getByRole('heading', {name:'第一次出港'}).waitFor();
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://wiki.lonelysail.app/guide/');
+  await page.getByRole('link', {name:'孤帆官网首页'}).click();
   await page.locator('#watch-film').click();
-  await page.waitForFunction(() => document.querySelector('video').currentTime > 0);
+  await page.waitForFunction(() => document.querySelector('#film video').currentTime > 0);
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.querySelector('video').paused && document.activeElement.id === 'watch-film');
+  await page.waitForFunction(() => document.querySelector('#film video').paused && document.activeElement.id === 'watch-film');
   await page.getByRole('link', {name:/白沙浅湾/}).click();
   await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
   assert.deepEqual(await page.evaluate(() => [voyage.id, isVoyagePreview(), underway]), ['glass-lagoon', true, true]);
+}
+
+async function reducedMotionAndReplay(page, site) {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.route('**/assets/website/sailing.*.js', route => route.abort());
+  site.requests.length = 0;
+  await page.goto(site.url + 'discover/');
+  await page.getByRole('button', {name:'播放自动航行'}).waitFor();
+  assert.ok(!site.requests.some(name => /sailing\.[\da-f]+\.js$|-passage\..*\.mp4$/.test(name)),
+    'Reduced motion should load the still cover without any moving background');
+  await page.getByRole('button', {name:'播放自动航行'}).click();
+  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'replay'
+    && document.querySelector('.sail-replay').currentTime > 0);
+  assert.deepEqual(await page.locator('.sail-replay').evaluate(video => [video.muted,video.loop,video.controls]), [true,true,false]);
+  await page.getByRole('button', {name:'暂停自动航行'}).click();
+  assert.equal(await page.locator('.sail-replay').evaluate(video => video.paused), true);
+  assert.equal(await page.evaluate(() => localStorage.length), 0, 'Watching the website must leave the save untouched');
+}
+
+// Deep links and language choices must always keep the reader in the same chapter.
+async function localizedChapter(page, site) {
+  const route = 'discover/ja/guide/?from=site#questions';
+  await page.goto(site.url + route);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'ja');
+  await page.locator('details.language summary').click();
+  await page.locator('a[data-language="en"]').click();
+  await page.waitForURL(site.url + 'discover/en/guide/?from=site#questions');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await page.goto('about:blank');
+  await page.goto(site.url + 'discover/');
+  await page.waitForURL(site.url + 'discover/en/');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
 }
 
 // A slow cover can still be in flight when the runtime and its texture decoder start.
@@ -245,8 +291,8 @@ async function offlineVoyage(page) {
   let site;
   try {
     site = await startSite();
-    for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, missingAudio, discoverVoyage]) {
-      const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
+    for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, missingAudio, discoverVoyage, reducedMotionAndReplay, localizedChapter]) {
+      const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, locale:'zh-CN'});
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       try {

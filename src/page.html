@@ -19,6 +19,7 @@
 <div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
+    <div id="departure-bearing" aria-hidden="true"><span class="cover-compass"></span></div>
     <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
     <p id="departure-intro">从起航港驶向八片海域。<br>去邻港捎信，或在浅湾收帆垂钓。</p>
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
@@ -30,7 +31,7 @@
   </section>
   <div id="departure-footer">
     <div id="boot-feedback">
-      <strong id="boot-heading">正在进入海域</strong>
+      <strong id="boot-heading"><span class="cover-compass" aria-hidden="true"></span>正在进入海域</strong>
       <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
       <span id="boot-percent" aria-hidden="true" hidden></span>
       <progress id="boot-progress" aria-label="海景准备进度"></progress>
