@@ -112,11 +112,12 @@ const Birds = {
     }
   },
   spawnHunters(sc) {
-    const n = 4 + Math.floor(voyageRandom() * 8);
+    const n=3+Math.floor(voyageRandom()*4);
     for (let i = 0; i < n; i++) {
       const a = voyageRandom() * TAU;
       this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + voyageRandom() * 15, alt: 10 + voyageRandom() * 10, ang: a, dirn: voyageRandom() < 0.5 ? 1 : -1,
-        p: [sc.x + Math.cos(a) * 200, 30, sc.z + Math.sin(a) * 200], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life, dive: 0, cBody: [0.85, 0.85, 0.85], cWing: [0.7, 0.7, 0.72] });
+        p: [sc.x + Math.cos(a) * 165, 30, sc.z + Math.sin(a) * 165], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life,
+        leadHunter:i===0,dive:0,divePoint:null,cBody:[0.85,0.85,0.85],cWing:[0.7,0.7,0.72] });
     }
   },
   update(dt, W) {
@@ -168,15 +169,29 @@ const Birds = {
         if (b.life < 0) { this.list.splice(i, 1); continue; }
       } else if (b.mode === 'hunt') {
         const sc = b.school;
-        if (b.life < 0 || !Schools.list.includes(sc)) { b.mode = 'leave'; b.life = 0; continue; }
+        if (b.life < 0 || !Schools.list.includes(sc)) { b.mode='leave'; b.life=0; b.school=null; continue; }
         if (b.dive > 0) {
-          b.dive -= dt; tgt = [sc.x + Math.cos(b.ang) * sc.R * 0.5, -1, sc.z + Math.sin(b.ang) * sc.R * 0.5]; spd = 16;
+          const offset=b.divePoint;
+          b.dive-=dt; spd=16;
+          tgt=[sc.x+(offset?.dx ?? Math.cos(b.ang)*sc.R*.5),-1,sc.z+(offset?.dz ?? Math.sin(b.ang)*sc.R*.5)];
           const h = Waves.height(b.p[0], b.p[2]);
-          if (b.p[1] < h + 0.2) { splash(b.p[0], b.p[2], 12, 2.5, 0.5, 0.6, 0.3); b.dive = 0; b.p[1] = h + 0.3; b.v[1] = 4; }
+          if (b.p[1] < h+.2) {
+            const [x,,z]=b.p;
+            if (Islands.heightAt(x,z)<-.4) {
+              splash(x,z,12,2.5,.5,.6,.3,sc);
+              Fish.surfaceRing(x,z,Math.sin(b.ang),Math.cos(b.ang),true,sc.seed,1.7,sc.schoolId);
+            }
+            b.dive=0; b.p[1]=h+.3; b.v[1]=4;
+          }
         } else {
           b.ang += b.dirn * spd / b.rad * dt;
           tgt = [sc.x + Math.cos(b.ang) * b.rad, b.alt, sc.z + Math.sin(b.ang) * b.rad];
-          if (voyageRandom() < dt * 0.12) b.dive = 2;
+          const sign=sc.feedingSign;
+          if (b.leadHunter && sign && b.lastFeedingWindow!==sign.window && sc.t-sign.time<3 &&
+              Math.hypot(b.p[0]-sc.x,b.p[2]-sc.z)<29) {
+            b.lastFeedingWindow=sign.window;
+            b.dive=3.2; b.divePoint=sign;
+          } else if (voyageRandom()<dt*.09) { b.dive=2; b.divePoint=null; }
         }
       }
       if (tgt) {
