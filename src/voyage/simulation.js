@@ -143,7 +143,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (presentDt) Storm.update(presentDt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
-  S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
   if (!presentDt) return;
   ReefSwimmers.update();
   ElderGaze.update(presentDt,W);
