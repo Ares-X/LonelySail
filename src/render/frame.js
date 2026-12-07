@@ -679,6 +679,12 @@ const trialBuoys = {
   }
 };
 
+function seaReflectionView(vp) {
+  const flip=M4.ident(); flip[5]=-1;
+  const wide=M4.ident(); wide[0]=wide[5]=.84;
+  return M4.mul(wide,M4.mul(vp,flip));
+}
+
 const sceneryBatches=[];
 function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
   const W = Weather.cur, lights = [];
@@ -785,6 +791,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
+  const driftLight=DriftLantern.draw(P,vp,mirrored,omit,lanternPos);
+  if (driftLight) lights.push(driftLight);
   const packetLamp=MailRelay.draw(P,vp,eye);
   if (packetLamp) {
     if (!mirrored && packetLamp.intensity>.05) lights.push(packetLamp);
@@ -1014,9 +1022,7 @@ function render(omit, timer) {
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
   gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
-  const flip = M4.ident(); flip[5] = -1;
-  const wide = M4.ident(); wide[0] = wide[5] = .84;
-  const mirrorVP = M4.mul(wide, M4.mul(Cam.vp, flip));
+  const mirrorVP = seaReflectionView(Cam.vp);
   timer?.begin('sceneReflection');
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);

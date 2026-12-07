@@ -34,6 +34,7 @@
     "wildlife/schools.js",
     "wildlife/seabirds.js",
     "wildlife/whales.js",
+    "world/drift-lantern.js",
     "world/voyage-encounters.js",
     "audio/soundscape.js",
     "voyage/routes.js",

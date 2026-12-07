@@ -1479,6 +1479,7 @@ SOFTWARE. -->
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><label><input id="auto-quality" type="checkbox" checked>自动调整画质</label><label>手动画质 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></label>
     <label><input id="eco-quality" type="checkbox">节能模式（画面上限 30 帧）</label>
+    <label>雾中漂灯<select id="drift-lantern-mode"><option value="standard">标准</option><option value="quiet">低强度</option><option value="off">关闭</option></select></label>
     <p id="graphics-recovery-note" hidden>显卡中断过画面，本页已启用低显存模式。<button type="button" id="graphics-normal">按原画质重新启航</button></p>
 </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档备份</summary><p>将港务账本（银币、货运、船坞、手记）与本机鱼类图鉴、船只设置打包保存，或从备份文件恢复。</p><div class="manual-backup"><button type="button" class="hud-button" id="save-export">导出存档</button><button type="button" class="hud-button" id="save-import">导入存档</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="save-status" role="status"></p><p>以前在 GitHub Pages 玩过？用原来的浏览器<a href="https://ares-x.github.io/LonelySail/save-export.html" target="_blank" rel="noopener noreferrer">导出旧站存档</a>，再在这里导入。</p></details>
@@ -20591,6 +20592,121 @@ const Whales = {
   }); }
 };
 
+/* An unmoored lamp shares the weather, wave surface and voyage clock. */
+const DriftLantern = {
+  id:'unmoored-lantern',
+  name:'无主漂灯',
+  setting:'lone-sail.drift-lantern',
+  mode:'standard',
+  motion:matchMedia('(prefers-reduced-motion: reduce)'),
+  mesh:null,
+
+  init() {
+    const select=byId('drift-lantern-mode');
+    try {
+      const saved=localStorage.getItem(this.setting);
+      if (saved==='off' || saved==='quiet') this.mode=saved;
+    } catch {}
+    select.value=this.mode;
+    select.addEventListener('change',()=>{
+      this.mode=select.value;
+      try { localStorage.setItem(this.setting,this.mode); } catch {}
+      if (this.mode==='off' && VoyageEncounters.active?.id===this.id) VoyageEncounters.end();
+    });
+  },
+  quiet() { return this.mode==='quiet' || this.motion.matches; },
+  start(W,cellX,cellZ,seed) {
+    if (this.mode==='off' || W.fogA<.40 || W.rain>.45 || W.storm>.52 || !Cam.vp) return null;
+    const chance=(this.quiet() ? .043 : .095)*lerp(.42,1,smooth(.40,.82,W.fogA));
+    if (ihash(cellX,cellZ,seed+387)>=chance) return null;
+    const random=mulberry32(Math.floor(ihash(cellZ,cellX,seed+719)*4294967296));
+    const fore=90+random()*46, cross=165+random()*39, sign=random()<.5?-1:1;
+    const [fx,fz]=Boat.fwd();
+    const drift=.12+.07*clamp(W.wind,0,4);
+    const vx=drift*Math.sin(Waves.windAng)+.06*(random()-.5);
+    const vz=drift*Math.cos(Waves.windAng)+.06*(random()-.5);
+    for (const side of [sign,-sign]) {
+      const x=Boat.x+fx*fore+fz*cross*side, z=Boat.z+fz*fore-fx*cross*side;
+      if (this.inView(x,z,5)) continue;
+      if ([0,60,120,180].some(age=>Islands.heightAt(x+vx*age,z+vz*age)>-14)) continue;
+      return {id:this.id,x:Globe.xNear(Waves.originX+x,DEPARTURE.x),z:Waves.originZ+z,
+        vx,vz,yaw:random()*TAU,startedAt:S.simT,expiresAt:S.simT+180,cued:false};
+    }
+    return null;
+  },
+  position(event) {
+    const age=S.simT-event.startedAt;
+    return [Globe.dx(event.x-Waves.originX+age*event.vx),event.z-Waves.originZ+age*event.vz];
+  },
+  inView(x,z,radius) {
+    if (inView(Cam.vp,x,z,radius,8)) return true;
+    return inView(seaReflectionView(Cam.vp),x,z,radius,8);
+  },
+  leaves(event) {
+    const [x,z]=this.position(event);
+    const range=Math.hypot(x-Boat.x,z-Boat.z);
+    if (range>480) return true;
+    const second=Math.floor(S.simT);
+    // A sailor who follows closely can take time to observe the lamp.
+    if (range<85 || (range<380 && S.simT<event.expiresAt) || event.checkedAt===second) return false;
+    event.checkedAt=second;
+    return !this.inView(x,z,4);
+  },
+  pose(event,x,z) {
+    if (event.pose?.time===S.simT && event.pose.x===x && event.pose.z===z) return event.pose;
+    const y=Waves.height(x,z), span=1.12;
+    const slopeX=(Waves.height(x+span,z)-Waves.height(x-span,z))/(2*span);
+    const slopeZ=(Waves.height(x,z+span)-Waves.height(x,z-span))/(2*span);
+    const c=Math.cos(event.yaw),s=Math.sin(event.yaw), tilt=this.quiet() ? .34 : .78;
+    const model=M4.trs([x,y,z],event.yaw,-tilt*Math.atan(slopeX*s+slopeZ*c),tilt*Math.atan(slopeX*c-slopeZ*s));
+    return event.pose={time:S.simT,x,z,model,light:M4.xform(model,[.12,1.10,-.12])};
+  },
+  build() {
+    const b=new MeshBuilder(), dark=[.085,.063,.043], wood=[.23,.16,.097], iron=[.13,.153,.127];
+    // Broken mooring rope, slatted float and a single caged navigation lamp.
+    for (const side of [-1,1]) {
+      const x=side*.59;
+      b.box(x-.24,-.22,-1.23,x+.24,.16,1.26,dark,0);
+      b.box(x-.29,.09,-1.15,x+.29,.22,1.12,wood,0);
+    }
+    for (const z of [-.96,-.54,-.13,.31,.76,1.03]) {
+      b.box(-.86,.18,z-.13,.86,.27,z+.13,wood,0);
+    }
+    b.cyl([-.81,.29,.81],[-.54,.27,.53],.036,.032,6,[.27,.22,.151],2);
+    b.cyl([-.54,.27,.53],[-.23,.27,.59],.032,.024,6,[.27,.22,.151],2);
+    b.box(-.15,.23,-.35,.36,.35,.11,dark,0);
+    b.cyl([.12,.33,-.12],[.12,.94,-.12],.079,.079,8,iron,0);
+    b.cyl([.12,.91,-.12],[.12,.98,-.12],.24,.21,10,iron,0,true);
+    b.cyl([.12,.98,-.12],[.12,1.23,-.12],.165,.131,10,[.45,.52,.32],3,true);
+    b.cyl([.12,1.22,-.12],[.12,1.36,-.12],.21,.086,10,iron,0,true);
+    for (const [x,z] of [[-.19,0],[.19,0],[0,-.19],[0,.19]]) {
+      b.cyl([.12+x,.95,-.12+z],[.12+.76*x,1.26,-.12+.76*z],.024,.022,6,iron,0);
+    }
+    return b.build();
+  },
+  draw(P,vp,mirrored,omit,lanternPos) {
+    const event=VoyageEncounters.active;
+    if (event?.id!==this.id || event===omit) return null;
+    const [x,z]=this.position(event);
+    if (!inView(vp,x,z,3,6)) return null;
+    this.mesh ??= this.build();
+    const {model,light}=this.pose(event,x,z), colour=[.73,.81,.43];
+    const range=Math.hypot(x-Boat.x,z-Boat.z);
+    const reach=1-smooth(335,440,range);
+    const intensity=(this.quiet() ? .48 : .82)*lerp(.35,1,smooth(0,3,S.simT-event.startedAt))*reach;
+    setU(P,'uModel',model); setU(P,'uLanternPos',light);
+    setU(P,'uLanternCol',colour); setU(P,'uLanternOn',intensity);
+    gl.bindVertexArray(this.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,this.mesh.count);
+    setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
+    return mirrored ? null : {p:light,colour,intensity,vessel:true};
+  },
+  sighting(event) {
+    const [x,z]=this.position(event);
+    if (Math.hypot(x-Boat.x,z-Boat.z)>94) return null;
+    return this.pose(event,x,z).light;
+  }
+};
+
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {
   seed:72029,
@@ -20600,11 +20716,15 @@ const VoyageEncounters = {
   short:{chance:.16, quiet:220},
   long:{chance:.075, quiet:430},
   active:null, lastWindow:-1, eligibleAt:75,
-  names:{'passing-whale':'远洋过鲸'},
+  names:{'passing-whale':'远洋过鲸',[DriftLantern.id]:DriftLantern.name},
   pace() { return S.dist<1800 ? this.short : this.long; },
   update(W) {
     if (!underway || document.hidden || TempleView.active || SailTrial.phase==='sailing') return;
     const time=S.simT, event=this.active;
+    if (event?.id===DriftLantern.id) {
+      if (DriftLantern.leaves(event)) this.end();
+      return;
+    }
     if (event) {
       const range=this.range(event);
       if (range>630 || (!event.whale && W.storm>.75) || time>=event.expiresAt ||
@@ -20625,12 +20745,14 @@ const VoyageEncounters = {
     const window=Math.floor(time/this.interval);
     if (window===this.lastWindow) return;
     this.lastWindow=window;
-    if (S.dist<110 || Boat.area<.14 || Boat.u<.75 || Whales.list.length ||
-        W.storm>.56 || W.fogA>.68 || Sky.sunDir[1]<-.18) return;
+    if (S.dist<110 || Boat.area<.14 || Boat.u<.75) return;
 
     const x=Weather.absX(), z=Weather.absZ();
     const cellX=Math.floor(Globe.dx(x-DEPARTURE.x)/256);
     const cellZ=Math.floor((z-DEPARTURE.z)/256);
+    this.active=DriftLantern.start(W,cellX,cellZ,this.seed+window);
+    if (this.active || Whales.list.length || W.storm>.56 || W.fogA>.68 || Sky.sunDir[1]<-.18) return;
+
     const habitat=.30+.70*Weather.F.whale;
     const twilight=1-.35*smooth(.10,.65,Math.abs(Sky.sunDir[1]));
     const chance=this.pace().chance*habitat*twilight;
@@ -20654,6 +20776,10 @@ const VoyageEncounters = {
     return Math.hypot(Globe.dx(event.x-Weather.absX()),event.z-Weather.absZ());
   },
   bearing(event) {
+    if (event.id===DriftLantern.id) {
+      const [x,z]=DriftLantern.position(event);
+      return compassPoint(bearingDeg(Math.atan2(Boat.x-x,z-Boat.z)));
+    }
     const whale=event.whale;
     const dx=whale ? whale.x-Boat.x : Globe.dx(event.x-Weather.absX());
     const dz=whale ? whale.z-Boat.z : event.z-Weather.absZ();
@@ -20663,6 +20789,10 @@ const VoyageEncounters = {
     const event=this.active;
     if (!event || event.cued) return;
     event.cued=true;
+    if (event.id===DriftLantern.id) {
+      if (!Naturalist.active && !UI.hidden) UI.toast(this.bearing(event)+'面雾里透出一盏漂灯。','encounter');
+      return;
+    }
     if (Snd.ready) {
       const x=Globe.dx(event.x-Waves.originX), z=event.z-Waves.originZ;
       Snd.song(...Snd.location(x,-8,z));
@@ -20673,6 +20803,7 @@ const VoyageEncounters = {
     const event=this.active;
     if (!event) return '';
     const from=this.bearing(event);
+    if (event.id===DriftLantern.id) return from+'面有漂灯，靠近后可以拍下这件旧物。';
     return event.whale ? '留意'+from+'面的鲸息，等鲸背浮出。' : from+'面有低沉鲸鸣。';
   },
   sighting(whale) {
@@ -25884,7 +26015,7 @@ const Naturalist = {
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
     let text=VoyageEncounters.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
-    if (this.lastSighting && S.t-this.lastSighting.time<42) {
+    if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
@@ -25923,12 +26054,17 @@ const Naturalist = {
       }
     }
     for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    const lantern=VoyageEncounters.active;
+    if (lantern?.id===DriftLantern.id) {
+      const light=DriftLantern.sighting(lantern);
+      if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
+    }
     return best && {omit:best.omit,title:best.title,encounter:best.encounter,patches:best.omit===Birds ? flock : [best]};
   },
   async capture() {
     if (!window.GAME || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
     const subject=this.subject();
-    if (!subject) { this.report('取景框里没拍着鲸或海鸟，转转视角或拉近试试。'); return; }
+    if (!subject) { this.report('取景框里没有可以记录的发现，转转视角或拉近试试。'); return; }
     this.saving=true; byId('nature-shutter').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));
@@ -31479,9 +31615,9 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  VoyageEncounters.update(W);
   TempleView.update();
   Cam.update(dt,viewDt);
+  VoyageEncounters.update(W);
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function presentVoyage(presentDt) {
@@ -32259,6 +32395,12 @@ const trialBuoys = {
   }
 };
 
+function seaReflectionView(vp) {
+  const flip=M4.ident(); flip[5]=-1;
+  const wide=M4.ident(); wide[0]=wide[5]=.84;
+  return M4.mul(wide,M4.mul(vp,flip));
+}
+
 const sceneryBatches=[];
 function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
   const W = Weather.cur, lights = [];
@@ -32365,6 +32507,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
+  const driftLight=DriftLantern.draw(P,vp,mirrored,omit,lanternPos);
+  if (driftLight) lights.push(driftLight);
   const packetLamp=MailRelay.draw(P,vp,eye);
   if (packetLamp) {
     if (!mirrored && packetLamp.intensity>.05) lights.push(packetLamp);
@@ -32594,9 +32738,7 @@ function render(omit, timer) {
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
   gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
-  const flip = M4.ident(); flip[5] = -1;
-  const wide = M4.ident(); wide[0] = wide[5] = .84;
-  const mirrorVP = M4.mul(wide, M4.mul(Cam.vp, flip));
+  const mirrorVP = seaReflectionView(Cam.vp);
   timer?.begin('sceneReflection');
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
@@ -35498,7 +35640,7 @@ const FogVoyage = {
 
 /* ---------- boot ---------- */
 Galley.init(); ShoreSalvage.init(); MailRelay.init();
-PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
+PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); DriftLantern.init(); Ledger.init();
 canvas.addEventListener('webglcontextlost', () => {
   if (!Ledger.loaded) return;
   Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();

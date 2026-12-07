@@ -7,11 +7,15 @@ const VoyageEncounters = {
   short:{chance:.16, quiet:220},
   long:{chance:.075, quiet:430},
   active:null, lastWindow:-1, eligibleAt:75,
-  names:{'passing-whale':'远洋过鲸'},
+  names:{'passing-whale':'远洋过鲸',[DriftLantern.id]:DriftLantern.name},
   pace() { return S.dist<1800 ? this.short : this.long; },
   update(W) {
     if (!underway || document.hidden || TempleView.active || SailTrial.phase==='sailing') return;
     const time=S.simT, event=this.active;
+    if (event?.id===DriftLantern.id) {
+      if (DriftLantern.leaves(event)) this.end();
+      return;
+    }
     if (event) {
       const range=this.range(event);
       if (range>630 || (!event.whale && W.storm>.75) || time>=event.expiresAt ||
@@ -32,12 +36,14 @@ const VoyageEncounters = {
     const window=Math.floor(time/this.interval);
     if (window===this.lastWindow) return;
     this.lastWindow=window;
-    if (S.dist<110 || Boat.area<.14 || Boat.u<.75 || Whales.list.length ||
-        W.storm>.56 || W.fogA>.68 || Sky.sunDir[1]<-.18) return;
+    if (S.dist<110 || Boat.area<.14 || Boat.u<.75) return;
 
     const x=Weather.absX(), z=Weather.absZ();
     const cellX=Math.floor(Globe.dx(x-DEPARTURE.x)/256);
     const cellZ=Math.floor((z-DEPARTURE.z)/256);
+    this.active=DriftLantern.start(W,cellX,cellZ,this.seed+window);
+    if (this.active || Whales.list.length || W.storm>.56 || W.fogA>.68 || Sky.sunDir[1]<-.18) return;
+
     const habitat=.30+.70*Weather.F.whale;
     const twilight=1-.35*smooth(.10,.65,Math.abs(Sky.sunDir[1]));
     const chance=this.pace().chance*habitat*twilight;
@@ -61,6 +67,10 @@ const VoyageEncounters = {
     return Math.hypot(Globe.dx(event.x-Weather.absX()),event.z-Weather.absZ());
   },
   bearing(event) {
+    if (event.id===DriftLantern.id) {
+      const [x,z]=DriftLantern.position(event);
+      return compassPoint(bearingDeg(Math.atan2(Boat.x-x,z-Boat.z)));
+    }
     const whale=event.whale;
     const dx=whale ? whale.x-Boat.x : Globe.dx(event.x-Weather.absX());
     const dz=whale ? whale.z-Boat.z : event.z-Weather.absZ();
@@ -70,6 +80,10 @@ const VoyageEncounters = {
     const event=this.active;
     if (!event || event.cued) return;
     event.cued=true;
+    if (event.id===DriftLantern.id) {
+      if (!Naturalist.active && !UI.hidden) UI.toast(this.bearing(event)+'面雾里透出一盏漂灯。','encounter');
+      return;
+    }
     if (Snd.ready) {
       const x=Globe.dx(event.x-Waves.originX), z=event.z-Waves.originZ;
       Snd.song(...Snd.location(x,-8,z));
@@ -80,6 +94,7 @@ const VoyageEncounters = {
     const event=this.active;
     if (!event) return '';
     const from=this.bearing(event);
+    if (event.id===DriftLantern.id) return from+'面有漂灯，靠近后可以拍下这件旧物。';
     return event.whale ? '留意'+from+'面的鲸息，等鲸背浮出。' : from+'面有低沉鲸鸣。';
   },
   sighting(whale) {

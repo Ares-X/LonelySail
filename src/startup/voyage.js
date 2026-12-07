@@ -1,6 +1,6 @@
 /* ---------- boot ---------- */
 Galley.init(); ShoreSalvage.init(); MailRelay.init();
-PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
+PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); DriftLantern.init(); Ledger.init();
 canvas.addEventListener('webglcontextlost', () => {
   if (!Ledger.loaded) return;
   Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
