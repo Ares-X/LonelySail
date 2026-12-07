@@ -4,7 +4,7 @@
 
 > ひとりの船乗り、一隻の帆船、果てしなく広がる海。
 
-[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介（中国語）](https://lonelysail.app/discover/) · [オフライン版](./lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
+[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介](https://wiki.lonelysail.app/ja/) · [オフライン版](./lonelysail.html) · [航海ガイド](https://wiki.lonelysail.app/ja/guide/)
 
 [![LonelySail のゲームカバー](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -73,7 +73,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 オフラインで遊ぶには、[lonelysail.html](./lonelysail.html) をダウンロードし、WebGL 2 対応のブラウザーで開きます。進行状況は使用中のブラウザーに保存されます。端末やサイトを切り替える際は、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、移行先で読み込めます。画面の停止が続いたり、グラフィックメモリーが不足したりする場合は、[低メモリーモード](https://lonelysail.app/?graphics=safe)をお試しください。
 
-操船のコツ、航路、港の物語、セーブデータの移行については、[航海ガイド（中国語）](./docs/player-guide.md)をご覧ください。
+操船のコツ、航路、港の物語、セーブデータの移行については、[航海ガイド](https://wiki.lonelysail.app/ja/guide/)をご覧ください。
 
 ## このプロジェクトについて
 

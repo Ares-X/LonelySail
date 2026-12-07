@@ -4,7 +4,7 @@
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-[**Set sail · Play in your browser**](https://lonelysail.app/) · [Discover the game (中文)](https://lonelysail.app/discover/) · [Offline edition](./lonelysail.html) · [Sailing guide (中文)](./docs/player-guide.md)
+[**Set sail · Play in your browser**](https://lonelysail.app/) · [Discover the game](https://wiki.lonelysail.app/en/) · [Offline edition](./lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
 [![LonelySail — game cover](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 

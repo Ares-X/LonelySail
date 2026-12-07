@@ -1,10 +1,12 @@
 // This script is included only in the web edition.
 (() => {
-  const origin = 'https://lonelysail.app';
+  const website = document.currentScript.dataset.website === 'wiki';
+  const origin = website ? 'https://wiki.lonelysail.app' : 'https://lonelysail.app';
   const url = new URL(location.href);
-  const path = url.pathname === '/discover' ? '/discover/' : url.pathname;
-  if (url.origin !== origin || (path !== '/' && path !== '/discover/') || url.searchParams.has('test')) return;
+  if (url.origin !== origin || url.searchParams.has('test') || document.documentElement.dataset.languageRedirect === 'true') return;
   if (url.searchParams.get('practice') === 'companion' || url.hash.startsWith('#sail-with=')) return;
+  const path = url.pathname;
+  if (website ? !['/', '/en/', '/ja/'].includes(path) : path !== '/') return;
 
   const {measurementId, cloudflareToken} = document.currentScript.dataset;
   if (cloudflareToken) {
@@ -56,7 +58,7 @@
   tag.referrerPolicy = 'origin';
   document.head.append(tag);
 
-  if (path !== '/') return;
+  if (website) return;
   const root = document.documentElement;
   let ready = false;
   let entered = false;

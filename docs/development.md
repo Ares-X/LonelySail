@@ -7,6 +7,10 @@
 - 海图手写字使用马善政毛笔楷书的字形子集，依 SIL Open Font License 1.1 内嵌在离线 HTML 中。 [字体来源和许可证](https://github.com/googlefonts/mashanzheng)
 - 岸岩与地被贴图使用 Poly Haven 的 CC0 摄影材质（[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05)、[Cliff Side](https://polyhaven.com/a/cliff_side)、[Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02)，[许可说明](https://polyhaven.com/license)），已直接嵌入 HTML 以便离线使用。
 
+## 官网的自动航行背景
+
+官网源码位于 `website/`，中文页面在根目录，英文和日文分别在 `en/` 和 `ja/`。同一章节在三种语言中使用相同的锚点，便于读到一半时切换语言。构建时，`tools/build-cinematic.cjs` 使用游戏的造船代码生成中式硬帆船网格，搭配从游戏中拍摄的极夜、月门岩与浅湾环境图。访问首页时，浏览器按需加载独立的 WebGL 海面和船只渲染器。无法绘制场景时，改播同海域的静音实机循环片段。片段与极夜封面截自项目自己的实机预告素材。
+
 ## 音效制作
 
 船身、帆布、拍舷、雨、阵风和远雷的采样使用 ElevenLabs Sound Effects 辅助创作。经试听、剪辑后接入游戏，由船体受力、风雨和闪电距离驱动混音。
@@ -25,6 +29,7 @@
 
 ```sh
 npm ci
+npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，并更新根目录的离线 HTML
 npm run check            # 检查游戏和工具的 JavaScript 语法
 npm test                 # 顺序运行全部冒烟与航线检查
