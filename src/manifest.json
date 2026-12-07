@@ -20,6 +20,7 @@
     "shaders/shore.js",
     "world/waves.js",
     "world/sky.js",
+    "world/night-meteors.js",
     "render/ocean-mesh.js",
     "vessels/geometry.js",
     "vessels/square-riggers.js",

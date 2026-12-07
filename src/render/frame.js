@@ -70,11 +70,7 @@ function drawVoyageFrame(omit, timer) {
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
-  gl.depthMask(false);
-  timer?.begin('sky');
-  const P = PR.sky; gl.useProgram(P.p); common(P);
-  setU(P, 'uInvVP', Cam.invVProt); setU(P, 'uCamPos', [0,0,0]); drawFS();
-  timer?.end();
+  drawVoyageSky(timer);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
