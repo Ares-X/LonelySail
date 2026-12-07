@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe, homeBayBerth, homeBayShore } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
 import { M4, smooth } from '../core/math.js';
-import { vesselMaterial } from '../shaders/vessels.js';
+import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';

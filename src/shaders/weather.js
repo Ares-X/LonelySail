@@ -1,7 +1,7 @@
 import { COLOR_STORAGE } from '../render/context.js';
 import { CLOUD_LIGHT, LIGHTNING_LIGHT, NW, PREC, SURGE_WAVE } from './sky.js';
 import { OCEAN_UNI, RAIN_CONTACT, WAIST_SHEER } from './ocean.js';
-import { junkShelter } from './vessels.js';
+import { junkShelter } from '../vessels/junk-geometry.js';
 
 /* ---------- rain (lines) ---------- */
 // Wind strips water from short breaking sections. Dense, fine aerosol and

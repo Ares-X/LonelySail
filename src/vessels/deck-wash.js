@@ -1,8 +1,8 @@
 import { clamp } from '../core/math.js';
 import { junkDeckWashSpan } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
-import { fleetDeck, fleetHalfBeam } from './geometry.js';
-import { junkBulwarkHeight } from './junk-and-catamaran.js';
+import { fleetDeck, fleetHalfBeam } from './hull-geometry.js';
+import { junkBulwarkHeight } from './junk-geometry.js';
 
 import { createDeckWater } from './deck-water.js';
 

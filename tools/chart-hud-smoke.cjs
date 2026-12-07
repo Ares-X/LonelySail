@@ -13,10 +13,6 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
   try {
     const page=await browser.newPage({viewport:{width:800,height:550}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
-    await page.addInitScript(()=>{
-      const raf=requestAnimationFrame.bind(window);
-      window.requestAnimationFrame=fn=>fn.name==='frame'?0:raf(fn);
-    });
     await page.goto(url+'?test');
     await page.locator('#launch').click();
     await page.locator('#chart-open').click();

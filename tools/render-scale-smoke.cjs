@@ -1,5 +1,6 @@
 // Exercise canvas sizing through the sailing frame and the player's quality controls.
 'use strict';
+const {holdVoyageFrames}=require('./manual-voyage-frames.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -17,14 +18,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     await page.context().setOffline(true);
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
-    await page.addInitScript(() => {
-      const request = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = cb => {
-        if (cb.name !== 'frame') return request(cb);
-        window.drawSailingFrame = cb;
-        return 0;
-      };
-    });
+    await page.addInitScript(holdVoyageFrames,{slot:'drawSailingFrame'});
     await page.goto(game + '?scene=12');
     await page.waitForFunction(() => typeof window.drawSailingFrame === 'function');
     assert.deepEqual(await dimensions(page), [1920, 1080]);

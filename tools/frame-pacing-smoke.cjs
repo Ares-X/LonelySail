@@ -1,6 +1,7 @@
 // Drive the ordinary launch loop with reproducible foreground frame intervals.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {holdVoyageFrames} = require('./manual-voyage-frames.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -300,16 +301,7 @@ async function modalTransitions(page) {
   try {
     const page=await browser.newPage({viewport:{width:800,height:520}}), errors=[];
     page.on('pageerror',err=>errors.push(err.message));
-    await page.addInitScript(()=>{
-      const request=window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame=callback=>{
-        if(callback.name!=='frame') return request(callback);
-        // The real first presentation releases the loading cover before input.
-        if (!window.nextSailingFrame) sailQA.render();
-        window.nextSailingFrame=callback;
-        return 0;
-      };
-    });
+    await page.addInitScript(holdVoyageFrames,{slot:'nextSailingFrame',presentFirst:true});
     const pace=page.locator('#manual-pace');
     const elapsed=()=>page.evaluate(()=>{
       const before=sailQA.S.simT;

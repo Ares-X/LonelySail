@@ -4,15 +4,14 @@ import { officeIcon } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { TAU, add3, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { makeVAO, setU } from '../render/webgl.js';
-import { CLAW_OPENING, pearlCordMaterial, pearlHemp, pearlSheetTone, vesselMaterial } from '../shaders/vessels.js';
-import {
-  MeshBuilder, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck,
-  fleetHalfBeam
-} from './geometry.js';
+import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
+import { pearlCordMaterial, vesselMaterial } from './materials.js';
+import { MeshBuilder, addPaneLantern } from './geometry.js';
+import { addFleetHull, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam } from './hull-geometry.js';
 import { FLEET } from './junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
-import { measureCanvas } from './sailing.js';
+import { measureCanvas } from './sail-plan.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { HomeBay } from '../voyage/home-bay.js';

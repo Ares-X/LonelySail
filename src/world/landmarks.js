@@ -1,9 +1,8 @@
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import {
-  coastMaterial, farPierLens, pearlDeckMaterial, pearlFinish, shoreCanvas, vesselMaterial
-} from '../shaders/vessels.js';
+import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders/vessels.js';
+import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';

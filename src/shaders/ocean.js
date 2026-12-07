@@ -1,3 +1,4 @@
+import { waistStations } from '../vessels/hull-geometry.js';
 import { HAS_FLOAT } from '../render/context.js';
 import {
   BOAT_SHADOW, GLSL_ANGWRAP, GLSL_COMMON, ND, NW, PREC, SURGE_WAVE, SWELL_BANDS, WIND_SET_END
@@ -120,7 +121,6 @@ vec3 nearWavePoint(vec2 q,float age){
 `;
 // Each pressure wave starts at the intersection of the incident water and its
 // own hull. The two canoes each have an inboard and an outboard shoulder.
-const waistStations=[-6.55,-3.8,7.4,10.0];
 const WAIST_SHEER=`
 uniform float uWaistRise;
 float waistRiseAt(float z){
@@ -2272,5 +2272,5 @@ void main(){
 export {
   EEL_SWIM, FS_OCEAN, OCEAN_UNI, PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, RAIN_CONTACT, STORM_WAVE_SPACING,
   STORM_WAVE_SPEED, STORM_WAVE_TRAINS, STORM_WAVE_WIDTH, TRENCH, VS_OCEAN, WAIST_SHEER, bowHead,
-  shoreEncoding, waistStations
+  shoreEncoding
 };

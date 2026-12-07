@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { fleetDeck, fleetHalfBeam } from '../vessels/geometry.js';
+import { fleetDeck, fleetHalfBeam } from '../vessels/hull-geometry.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Snd } from '../audio/soundscape.js';

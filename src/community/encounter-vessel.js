@@ -5,7 +5,8 @@ import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smoot
 import { setU } from '../render/webgl.js';
 import { shoreCanvas } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
-import { MeshBuilder, fleetDeck, fleetHullSection } from '../vessels/geometry.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { fleetDeck, fleetHullSection } from '../vessels/hull-geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { inView } from '../render/passes/surface-objects.js';

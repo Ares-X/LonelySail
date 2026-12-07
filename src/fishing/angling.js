@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { fleetHalfBeam } from '../vessels/geometry.js';
+import { fleetHalfBeam } from '../vessels/hull-geometry.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Fish } from '../wildlife/flying-fish.js';

@@ -1,6 +1,7 @@
 import { disposeVoyageObject, loadVoyageGLTF } from '../render/scene/index.js';
 import { TAU, lerp, norm3, scale3 } from '../core/math.js';
-import { pearlFinish, vesselMaterial } from '../shaders/vessels.js';
+import { pearlFinish } from '../shaders/vessels.js';
+import { vesselMaterial } from '../vessels/materials.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { ihash } from './weather.js';
 import { Islands } from './coastlines.js';

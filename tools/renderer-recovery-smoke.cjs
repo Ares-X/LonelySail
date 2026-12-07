@@ -1,5 +1,6 @@
 // Exercise the shipped WebGL entry point in an isolated browser profile.
 'use strict';
+const {holdVoyageFrames}=require('./manual-voyage-frames.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -236,16 +237,9 @@ async function blockedSessionStorage(page) {
 }
 
 async function frameFailures(page) {
-  await page.addInitScript(() => {
-    const raf = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = callback => {
-      if (callback.name !== 'frame') return raf(callback);
-      window.nextFrame = callback;
-      return 0;
-    };
-  });
+  await page.addInitScript(holdVoyageFrames,{slot:'nextFrame'});
   await page.goto(url);
-  await page.waitForFunction(() => !!window.sailQA?.rendererReady);
+  await page.waitForFunction(() => window.sailQA?.rendererReady && typeof window.nextFrame === 'function');
   await page.locator('#launch').click();
   const states = await page.evaluate(() => {
     let clock = performance.now(), inject = false;

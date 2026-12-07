@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {buildSailingBackdrop} = require('./build-cinematic.cjs');
+const {buildSailingBackdrop} = require('./build-cinematic.mjs');
 
 const {webAnalytics} = require('./web-analytics.cjs');
 const {locales} = require('./website-locales.cjs');

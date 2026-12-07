@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { junkShelter } from '../shaders/vessels.js';
+import { junkShelter } from '../vessels/junk-geometry.js';
 import { CabinFittings } from '../vessels/cabin-fitout.js';
 import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';

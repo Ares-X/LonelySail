@@ -7,7 +7,8 @@ import { CLAW_OPENING } from '../shaders/vessels.js';
 import { BOW_SHEET_VERTS } from '../shaders/weather.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
-import { HULL, fleetDeck, fleetHalfBeam, fleetHullSection, hullWaterlineAt } from './geometry.js';
+import { HULL, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
+import { hullWaterlineAt } from './geometry.js';
 import { FLEET } from './junk-and-catamaran.js';
 import { Shipyard, sailArea } from './shipyard.js';
 import { Weather } from '../world/weather.js';
@@ -33,21 +34,6 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { voyageRandom } from '../core/voyage-seed.js';
 
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
-// Integrate the cut canvas once, before the CPU mesh is released. Spars, holes
-// and fittings carry no sail area. A differently dyed repair can share this plan.
-function measureCanvas(square,...pieces) {
-  let area=0, yMoment=0, zMoment=0, low=Infinity, high=-Infinity;
-  for(const {p,m} of pieces) for(let i=0;i<m.length;i+=3) {
-    if(m[i]!==1) continue;
-    const a=i*3, b=a+3, c=a+6, k=square?0:2;
-    const tri=.5*Math.abs((p[b+k]-p[a+k])*(p[c+1]-p[a+1])-(p[c+k]-p[a+k])*(p[b+1]-p[a+1]));
-    area+=tri;
-    yMoment+=tri*(p[a+1]+p[b+1]+p[c+1])/3;
-    zMoment+=tri*(p[a+2]+p[b+2]+p[c+2])/3;
-    low=Math.min(low,p[a+1],p[b+1],p[c+1]); high=Math.max(high,p[a+1],p[b+1],p[c+1]);
-  }
-  return {area,y:yMoment/area,z:zMoment/area,low,high,chord:area/(high-low)};
-}
 function rigAirState(sails, ship, mastPlan) {
   const panels=[], byPlan=new Map();
   let area=0,height=0,balanceZ=0;
@@ -953,4 +939,4 @@ function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
   for (let i = 0; i < n; i++) Spray.emit([x + (voyageRandom() - .5) * spread, h, z + (voyageRandom() - .5) * spread], [0, up * (0.5 + voyageRandom()), 0], spread, life, 1, size * (0.6 + voyageRandom() * 0.8));
 }
 
-export { updateBoat, SPRAY_N, Spray, initializeWaterplanes, keelDraft, measureCanvas, seaDensity, splash, waterplanes };
+export { updateBoat, SPRAY_N, Spray, initializeWaterplanes, keelDraft, seaDensity, splash, waterplanes };

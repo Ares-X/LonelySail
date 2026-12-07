@@ -1,13 +1,9 @@
 import { TAU, add3, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import {
-  pearlCordMaterial, pearlDeckMaterial, pearlFinish, pearlGlass, pearlMastMaterial, pearlSideLamp,
-  pearlYardZ, vesselMaterial
-} from '../shaders/vessels.js';
-import {
-  HULL, MeshBuilder, addCapstan, addFleetHull, addPaneLantern, addPennant, addRudderBlade,
-  addWheelBitts, buildShipsWheel, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection
-} from './geometry.js';
-import { measureCanvas } from './sailing.js';
+import { pearlCordMaterial, pearlDeckMaterial, vesselMaterial } from './materials.js';
+import { pearlFinish, pearlGlass, pearlMastMaterial, pearlSideLamp, pearlYardZ } from '../shaders/vessels.js';
+import { HULL, addFleetHull, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
+import { MeshBuilder, addCapstan, addPaneLantern, addWheelBitts, buildShipsWheel } from './geometry.js';
+import { measureCanvas } from './sail-plan.js';
 
 function buildCorsair(ship) {
   const B = new MeshBuilder(), sails = [];
