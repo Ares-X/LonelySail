@@ -11,7 +11,14 @@ const {renderBuild} = require('./build-game.cjs');
 const bundleRenderers = require('./bundle-three.cjs');
 const {captureSeed, seedGame, frameHomeLanding} = require('./performance-scenes.cjs');
 
-function observeContexts() {
+function observeContexts(denyFloat) {
+  if (denyFloat) {
+    const api = WebGL2RenderingContext.prototype;
+    const getExtension = api.getExtension;
+    api.getExtension = function(name) {
+      return name === 'EXT_color_buffer_float' ? null : getExtension.call(this,name);
+    };
+  }
   const original = HTMLCanvasElement.prototype.getContext;
   window.gameContexts = new Set();
   HTMLCanvasElement.prototype.getContext = function(type, ...args) {
@@ -61,6 +68,20 @@ function captureBerth() {
       owner.depthOK &&= gl.isEnabled(gl.DEPTH_TEST) && gl.getParameter(gl.DEPTH_WRITEMASK);
       owner.colorOK &&= gl.getParameter(gl.COLOR_WRITEMASK).every(Boolean);
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      if (!HAS_FLOAT) {
+        const block = gl.getUniformBlockIndex(program,'ColorStorage');
+        if (block === gl.INVALID_INDEX) throw Error('Missing active ColorStorage uniform block');
+        const binding = gl.getActiveUniformBlockParameter(program,block,gl.UNIFORM_BLOCK_BINDING);
+        const buffer = gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING,binding);
+        const previous = gl.getParameter(gl.COPY_READ_BUFFER_BINDING);
+        const values = new Float32Array(4);
+        gl.bindBuffer(gl.COPY_READ_BUFFER,buffer);
+        gl.getBufferSubData(gl.COPY_READ_BUFFER,0,values);
+        gl.bindBuffer(gl.COPY_READ_BUFFER,previous);
+        owner.storage = {sRGB:gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,
+          gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING) === gl.SRGB, bound:binding === colorStorageBinding && buffer === colorStorage,
+          matches:values.every((v,i)=>v === storageScale[i]), encode:values[0], decode:values[1]};
+      }
       owner.lantern = gl.getUniform(program, gl.getUniformLocation(program,'uLanternOn'));
       owner.colour = Array.from(gl.getUniform(program, gl.getUniformLocation(program,'uLanternCol')));
     } else if (buffer === home.bufs[0]) {
@@ -124,7 +145,7 @@ function captureBerth() {
     omit = true;
     GAME.render();
     const hidden = readTargets();
-    return {stats, shown, hidden, error:gl.getError(), backend:LoneSailRenderer.actual,
+    return {stats, shown, hidden, storage:COLOR_FORMAT_NAME, error:gl.getError(), backend:LoneSailRenderer.actual,
       camera:Array.from(Cam.pos), matrix:Array.from(Cam.vp), hour:Weather.hour, time:S.simT, lantern:S.lanternOn,
       size:[RT.w,RT.h,RT.mirrorW,RT.mirrorH]};
   } finally {
@@ -134,7 +155,8 @@ function captureBerth() {
   }
 }
 
-function verifyDraws(frame, backend) {
+function verifyDraws(frame, backend, forceSrgb) {
+  if (forceSrgb) assert.equal(frame.storage,'SRGB8_ALPHA8');
   const {stats} = frame;
   assert.equal(frame.error, 0, 'The game and target readbacks must finish without GL errors');
   assert.equal(frame.backend, backend);
@@ -152,6 +174,11 @@ function verifyDraws(frame, backend) {
     assert.deepEqual([pass.homeDraws,pass.three,pass.threeDraws],
       [1,+stats.classic,stats.classic ? pass.expected.length : 0],'Actual scene submission in ' + target);
     assert.ok(pass.targetOK && pass.viewportOK && pass.depthOK && pass.colorOK, JSON.stringify(pass));
+    if (forceSrgb) {
+      const storage = pass.storage;
+      assert.ok(storage?.sRGB && storage.bound && storage.matches, 'Both port passes need the shared ColorStorage buffer');
+      assert.ok(storage.decode > 1 && Math.abs(storage.encode*storage.decode - 1) < 1e-6, JSON.stringify(storage));
+    }
     assert.ok(Math.abs(pass.lantern-frame.lantern) < 1e-5, 'Actual harbour shader lost the solar lamp intensity');
     assert.ok(pass.colour.every((channel,i)=>Math.abs(channel-[1,.59,.22][i]) < 1e-5),
       'Home berth must use its warm lamp colour in both passes');
@@ -205,14 +232,58 @@ function failHarbourDraw() {
     reason:LoneSailRenderer.fallbackReason, backend:LoneSailRenderer.actual, error:gl.getError(), contexts:gameContexts.size};
 }
 
-async function entry(browser, base, backend, failImport=false) {
+async function recoverSharedContext(page) {
+  let documents = 0;
+  page.on('request',r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documents++; });
+  const saved = await page.evaluate(async () => {
+    await Ledger.change(draft => { draft.coins += 7; });
+    const renderer = classicHarbourRenderer.renderer;
+    if (!renderer.isWebGLRenderer || renderer.getContext() !== gl) throw Error('Expected active shared Three context');
+    window.classicContextLoss = renderer.getContext().getExtension('WEBGL_lose_context');
+    const checkpoint = {...voyagePosition(),distance:S.dist,coins:Ledger.state.coins,revision:Ledger.state.revision,origin:performance.timeOrigin};
+    classicContextLoss.loseContext();
+    return checkpoint;
+  });
+  await page.locator('#err button').waitFor();
+  assert.deepEqual(await page.evaluate(()=>[gl.isContextLost(),runtimeHalted,!!history.state?.loneSailPosition]),
+    [true,true,true], 'Losing the real drawing context must pause the voyage and save the boat');
+  await Promise.all([page.waitForEvent('load'),page.evaluate(()=>classicContextLoss.restoreContext())]);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded,null,{timeout:90000});
+  const restored = await page.evaluate(() => {
+    GAME.render();
+    return {...voyagePosition(),distance:S.dist,requested:LoneSailRenderer.requested,actual:LoneSailRenderer.actual,
+      reason:LoneSailRenderer.fallbackReason,origin:performance.timeOrigin,consumed:!history.state?.loneSailPosition,
+      underway,coins:Ledger.state.coins,revision:Ledger.state.revision,contexts:gameContexts.size,
+      healthy:gameContexts.has(gl) && !gl.isContextLost() && !runtimeHalted && gl.getError() === 0};
+  });
+  assert.equal(documents,1,'Physical context restore must cause exactly one fresh game document');
+  assert.notEqual(restored.origin,saved.origin);
+  assert.deepEqual([restored.requested,restored.actual,restored.reason,restored.underway,restored.consumed,
+    restored.contexts,restored.healthy],['classic','legacy','graphics-safe',true,true,1,true]);
+  assert.deepEqual([restored.ship,restored.area,restored.coins,restored.revision],
+    [saved.ship,saved.area,saved.coins,saved.revision]);
+  assert.ok(Math.hypot(restored.x-saved.x,restored.z-saved.z)<4 && Math.abs(restored.distance-saved.distance)<4);
+  assert.ok(Math.abs(Math.atan2(Math.sin(restored.heading-saved.heading),Math.cos(restored.heading-saved.heading))) < .06);
+  await page.keyboard.down('d');
+  try {
+    const steering = await page.evaluate(() => {
+      const before=S.dist;
+      GAME.warm(1); GAME.render();
+      return S.dist>before && Math.abs(Boat.rudder)>.1 && !document.querySelector('#err').textContent;
+    });
+    assert.ok(steering,'The recovered boat must still advance and accept helm input');
+  } finally { await page.keyboard.up('d'); }
+  console.log('True WebGL context loss recovered classic voyage on graphics-safe native renderer in one reload.');
+}
+
+async function entry(browser, base, backend, {failImport=false,forceSrgb=false}={}) {
   const page = await browser.newPage({viewport:{width:480,height:320},deviceScaleFactor:1});
   const errors = [], network = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', r => network.push(r.url()));
   try {
     await page.addInitScript(seedGame, captureSeed);
-    await page.addInitScript(observeContexts);
+    await page.addInitScript(observeContexts,forceSrgb);
     if (failImport) await page.route('**/assets/render/three-classic.*.js', route => route.abort('failed'));
     const url = new URL(base);
     url.search = new URLSearchParams({renderer:backend,seed:String(captureSeed),test:''});
@@ -228,7 +299,7 @@ async function entry(browser, base, backend, failImport=false) {
         await page.evaluate(hour => {Weather.paused = true; Weather.hourTgt = null; Weather.hour = hour; GAME.step(1/30);},hour);
         await page.evaluate(settle);
         const frame = await page.evaluate(captureBerth);
-        verifyDraws(frame,backend);
+        verifyDraws(frame,backend,forceSrgb);
         states.push(frame);
         if (hour === 1) assert.ok(frame.lantern > .8, 'Night berth needs lit dock lamps');
       }
@@ -248,7 +319,9 @@ async function entry(browser, base, backend, failImport=false) {
     });
     assert.ok(voyage.underway && voyage.advance > .1 && voyage.width > 480 && voyage.height > 320,JSON.stringify(voyage));
     assert.deepEqual([voyage.backend,voyage.error,voyage.gl,voyage.contexts], [failImport?'legacy':backend,'',0,1]);
-    if (backend === 'classic' && !failImport && base.startsWith('http')) {
+    if (backend === 'classic' && forceSrgb) {
+      await recoverSharedContext(page);
+    } else if (backend === 'classic' && !failImport && base.startsWith('http')) {
       const loss = await page.evaluate(failHarbourDraw);
       assert.deepEqual([loss.failures,loss.mirror,loss.main,loss.live,loss.backend,loss.error,loss.contexts],
         [1,1,1,true,'legacy',0,1],'Failed scene must replay into the same frame with live native buffers');
@@ -281,12 +354,18 @@ async function main() {
     const online = 'http://127.0.0.1:' + server.address().port + '/';
     browser = await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
       args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
-    for (const base of [online,pathToFileURL(offline).href]) {
-      const native = await entry(browser,base,'legacy'), classic = await entry(browser,base,'classic');
-      native.forEach((state,i) => comparePort(state,classic[i],new URL(base).protocol + ' ' + state.hour + 'h'));
+    if (!process.argv.includes('--recovery-color')) {
+      for (const base of [online,pathToFileURL(offline).href]) {
+        const native = await entry(browser,base,'legacy'), classic = await entry(browser,base,'classic');
+        native.forEach((state,i) => comparePort(state,classic[i],new URL(base).protocol + ' ' + state.hour + 'h'));
+      }
+      await entry(browser,online,'classic',{failImport:true});
+      console.log('Online and offline shared-context harbour, reflection, night lamps, resize, voyage, and module failure passed.');
     }
-    await entry(browser,online,'classic',true);
-    console.log('Online and offline shared-context harbour, reflection, night lamps, resize, voyage, and module failure passed.');
+    const srgb = {forceSrgb:true};
+    const native = await entry(browser,online,'legacy',srgb), classic = await entry(browser,online,'classic',srgb);
+    native.forEach((state,i) => comparePort(state,classic[i],'SRGB8_ALPHA8 ' + state.hour + 'h'));
+    console.log('Both sRGB port passes used the live ColorStorage UBO and matched native dock output.');
   } finally {
     await browser?.close();
     if (server.listening) await new Promise(resolve=>server.close(resolve));

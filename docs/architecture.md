@@ -16,7 +16,7 @@
 
 ## 两种构建
 
-在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。主游戏由 Node.js 按清单拼接，Three.js 实验模块由锁定版本的 esbuild 打包。开发前先运行 `npm ci`。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
+在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。主游戏由 Node.js 按清单拼接，经典 Three 港口模块和 WebGPU 实验模块由锁定版本的 esbuild 分别打包。开发前先运行 `npm ci`。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
 
 修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。Vercel 根据仓库根目录的 `vercel.json` 在 `main` 更新时运行 `npm run build:web`，将 `dist/` 发布到 `lonelysail.vercel.app`。原 GitHub Pages 地址保留书签跳转和旧域存档导出。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
 
@@ -36,12 +36,12 @@
 | --- | --- |
 | 改浪高、风向或浮力 | 先检查 `world/waves.js`、`voyage/sea-state.js` 和船体求解。后端只读取这一模拟步的结果。用相同浪相、航向和浮动原点对照 CPU 与画面 |
 | 加一个原生渲染通道 | 在 `render/legacy/` 对应职责中实现，明确读写的颜色、深度与历史，在 `render/frame.js` 放入正确顺序。阴影、倒影和主场景共享物体姿态 |
-| 改画质与资源寿命 | `render/targets.js` 决定共用像素预算并管理原生可变尺寸目标。`render/legacy/static-targets.js` 管原生固定目标。Three 的几何、材质和历史由 `experimental/three/` 的创建者释放 |
+| 改画质与资源寿命 | `render/targets.js` 决定共用像素预算并管理原生可变尺寸目标。`render/legacy/static-targets.js` 管原生固定目标。经典港口由 `render/three-classic/` 释放自己的场景、材质和 VAO，游戏拥有被借用的顶点缓冲。WebGPU 实验的几何、材质和历史由 `experimental/three/` 管理 |
 | 新增共享港口物件 | 从所属玩法提供稳定实例键、网格、局部或世界变换和灯光。`render/harbour-pass.js` 将可见实例按同一顺序提交到主画面和倒影。陈列架上的打捞物示例见 `ShoreSalvage.collectRack`。 |
 | 改 WebGPU 候选场景 | `render/coordinator.js` 提供当前帧的相机、天气、波参数和几何。`render/harbour-scene.js` 从现有地形与船港资料取得近景，Three 模块用显式 import 组合海面、云和物体 |
 | WebGPU 实验遇到尚未迁移的玩法 | 从玩法入口请求切回原生。首帧后只恢复已登记的用户操作，见 `voyage/renderer-actions.js`。港务账本和航程检查点仍由原有玩法模块写入 |
 
-默认进入原生 WebGL2。追加 `renderer=classic` 可在实际航行中使用经典 Three `WebGLRenderer` 绘制港口。`render/frame.js` 拥有一帧的通道顺序、主深度和倒影目标。起航港的浮驳、灯岬栈桥、导航灯塔和陈列架上的打捞物由持久的 Three 场景节点提交。游戏提供两台镜头的投影、物件姿态、灯光及原有 GLSL；后端借用游戏的顶点缓冲，每个有可见港口物件的视图只调用一次 `renderer.render()`。Three 负责自己的程序、几何包装与 VAO。模块或着色器加载失败可继续原生航行，绘制异常时原生路径在本帧的同一目标重画港口物件。[共享港口通道](../src/render/harbour-pass.js) · [经典 Three 实现](../src/render/three-classic/index.js)
+默认进入原生 WebGL2。追加 `renderer=classic` 可在实际航行中使用经典 Three `WebGLRenderer` 绘制港口。`render/frame.js` 拥有一帧的通道顺序、主深度和倒影目标。起航港的浮驳、灯岬栈桥、导航灯塔和陈列架上的打捞物由持久的 Three 场景节点提交。游戏提供两台镜头的投影、物件姿态、灯光及原有 GLSL；后端借用游戏的顶点缓冲，每个有可见港口物件的视图只调用一次 `renderer.render()`。Three 负责自己的程序、几何包装与 VAO。模块或着色器加载失败可继续原生航行，绘制异常时原生路径在本帧的同一目标重画港口物件。[共享港口通道](../src/render/harbour-pass.js) · [经典 Three 实现](../src/render/three-classic/index.js) · [体验灯岬晴航](https://lonelysail.ares-x.com/?scene=01&renderer=classic)
 
 `renderer=webgpu` 和 `renderer=forceWebGL` 运行独立的 WebGPU/TSL 实验。各条路线沿用一个航行时钟，实际后端、能力与回退原因从 `window.LoneSailRenderer` 读取。在线版只下载当前选择的模块，单文件版内嵌两份可选模块。[#152 引擎决策记录](adr/0152-renderer-evaluation.md)
 
