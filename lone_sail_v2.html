@@ -24270,6 +24270,10 @@ const Chart = {
     const labelSize=overview?(compact?13:20):(compact?17:22);
     placed.push(...illustrationBounds);
     const reserve=(x,y,half,height)=>placed.push({x,y,half,height});
+    const sx=17, sy=h-17, scaleText=unit>=1000?unit/1000+' km':unit+' m';
+    c.font='bold 11px Georgia';
+    const scaleWidth=Math.max(grid/2,c.measureText(scaleText).width);
+    reserve(sx+scaleWidth/2,sy-5,scaleWidth/2+3,10);
     reserve(X(ax),Y(az),14,14);
     reserve(w-70,h-31,66,22);
     if (pilot.turn) reserve(X(pilot.turn.x)+14,Y(pilot.turn.z),23,8);
@@ -24302,10 +24306,9 @@ const Chart = {
     c.strokeStyle='#87422d'; c.setLineDash([3,3]); c.beginPath(); c.moveTo(0,-12); c.lineTo(0,-27); c.stroke(); c.setLineDash([]);
     c.beginPath(); c.moveTo(0,-11); c.lineTo(6,8); c.lineTo(0,5); c.lineTo(-6,8); c.closePath();
     c.strokeStyle='#fff0d0'; c.lineWidth=3; c.stroke(); c.fillStyle='#963f2a'; c.fill(); c.restore();
-    const sx=17, sy=h-17;
     c.fillStyle='#625338'; c.fillRect(sx,sy,grid/2,3); c.strokeStyle='#625338'; c.lineWidth=1; c.strokeRect(sx,sy,grid,3);
     c.textAlign='left'; c.font='bold 11px Georgia'; c.strokeStyle='#e4cfaa'; c.lineWidth=2.5;
-    const scaleText=unit>=1000?unit/1000+' km':unit+' m'; c.strokeText(scaleText,sx,sy-6);c.fillText(scaleText,sx,sy-6);
+    c.strokeText(scaleText,sx,sy-6);c.fillText(scaleText,sx,sy-6);
     if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
     byId('chart-in').toggleAttribute('disabled', this.zoom === 3);
     byId('chart-out').toggleAttribute('disabled', this.zoom === (this.world?0:-3));
