@@ -83,6 +83,7 @@ const UI = {
       }
     }, true);
     byId('deck-camera').onclick = () => Naturalist.open();
+    DeckWalk.init();
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('rig-toggle').onclick = () => {
@@ -240,6 +241,7 @@ const UI = {
   },
   board(ship) {
     if (ship===Boat.ship) return;
+    DeckWalk.close();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
