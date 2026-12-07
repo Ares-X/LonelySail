@@ -58,37 +58,44 @@ async function capture(page, name) {
 
 // A manual voyage can leave the compositor idle between game frames. Use the
 // visible hit target, and present newly shown camp controls before touching them.
-async function pressControl(page, selector, touchSession) {
+async function pressControl(page, selector, touchSession, gesture='tap') {
   const hit=await page.waitForFunction(selector=>{
     const button=document.querySelector(selector);
     if (!button || button.disabled) return false;
     button.scrollIntoView({block:'nearest',inline:'nearest'});
     const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
     if (!r.width || !r.height || !button.contains(document.elementFromPoint(x,y))) return false;
-    const hit={x,y,clicked:false,events:[]};
+    const hit={x,y,awayX:r.left>40 ? r.left-30 : r.right+30,received:[],events:[]};
     const record=event=>{
       const point=event.changedTouches?.[0] || event;
       hit.events.push({type:event.type,target:event.target.id || event.target.tagName,
-        x:Math.round(point.clientX),y:Math.round(point.clientY)});
+        x:Math.round(point.clientX),y:Math.round(point.clientY),time:Math.round(event.timeStamp)});
       if (hit.events.length>12) hit.events.shift();
-      if (event.type==='click' && event.isTrusted && button.contains(event.target)) hit.clicked=true;
+      if (event.isTrusted && button.contains(event.target)) hit.received.push(event.type);
     };
-    const types=['touchstart','touchend','touchcancel','click'];
+    const types=['pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','click'];
     for (const type of types) document.addEventListener(type,record,{capture:true,passive:true});
     hit.stop=()=>{for (const type of types) document.removeEventListener(type,record,true);};
     return hit;
   },selector,{polling:100});
   try {
-    const {x,y}=await hit.evaluate(({x,y})=>({x,y}));
+    const {x,y,awayX}=await hit.evaluate(({x,y,awayX})=>({x,y,awayX}));
+    let accepted=['click'];
     if (touchSession) {
       if (selector.startsWith('#camp-')) {
         await touchSession.send('Page.captureScreenshot',{fromSurface:true,captureBeyondViewport:false,
           clip:{x:Math.floor(x),y:Math.floor(y),width:1,height:1,scale:1}});
       }
       await touchSession.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
-      await touchSession.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      if (gesture==='drag-out') await touchSession.send('Input.dispatchTouchEvent',{
+        type:'touchMove',touchPoints:[{x:awayX,y,id:1}]});
+      const cancelled=gesture==='cancel';
+      await touchSession.send('Input.dispatchTouchEvent',{type:cancelled?'touchCancel':'touchEnd',touchPoints:[]});
+      if (selector.startsWith('#camp-')) {
+        accepted=cancelled ? ['touchcancel'] : gesture==='drag-out' ? ['touchend','touchcancel'] : ['touchend','click'];
+      }
     } else await page.mouse.click(x,y);
-    await page.waitForFunction(hit=>hit.clicked,hit,{polling:100});
+    await page.waitForFunction(({hit,accepted})=>accepted.some(type=>hit.received.includes(type)),{hit,accepted},{polling:100});
   } catch (cause) {
     const observation=await hit.evaluate((hit,selector)=>{
       const box=document.querySelector(selector)?.getBoundingClientRect(), view=visualViewport;
@@ -260,7 +267,16 @@ async function fireCycle(page,session) {
   },null,{polling:100});
   const before=await fireState(page);
   const soundBefore=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
+  if (session) {
+    for (const gesture of ['drag-out','cancel']) {
+      await pressControl(page,'#camp-add-wood',session,gesture);
+      assert.equal((await fireState(page)).fire.feedId,before.fire.feedId,gesture+' must not add wood');
+    }
+  }
   await pressControl(page,'#camp-add-wood',session);
+  // Allow the browser's delayed compatibility click as well as immediate native
+  // events to arrive before checking that one tap produced exactly one log and sound.
+  if (session) await new Promise(resolve=>setTimeout(resolve,500));
   await page.evaluate(()=>sailQA.step(.05));
   const cold=await fireState(page);
   assert.equal(cold.fire.state,'out');
@@ -337,10 +353,13 @@ async function cook(page,session) {
 
 async function fillHearth(page,session) {
   const button=page.locator('#camp-add-wood');
-  await pressControl(page,'#camp-add-wood',session);
+  const previous=await fireState(page);
+  if (session) await pressControl(page,'#camp-add-wood',session);
+  else await button.press('Enter');
   await page.evaluate(()=>sailQA.step(.05));
   assert.equal(await button.isDisabled(),true,'A full hearth disables the wood control');
   const full=await fireState(page);
+  assert.equal(full.fire.feedId,previous.fire.feedId+1,'One activation must add exactly one log');
   const audio=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
   // The action also has to reject stale or duplicate input at the capacity limit.
   assert.equal(await page.evaluate(()=>sailQA.CampLife.act('add')),false);
