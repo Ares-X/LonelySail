@@ -1,0 +1,73 @@
+<main id="main" class="sail-home">
+  <section class="sail-cover" data-scene="polar" data-renderer="{{RENDERER}}" aria-labelledby="cover-title">
+    <div class="sail-cover-art">
+      <img class="hero-image" src="assets/discover/polar-cover.webp" width="1920" height="1080" alt="A sailboat leaves a luminous wake off a glacier beneath the northern lights" fetchpriority="high">
+      <canvas class="sail-passage" aria-hidden="true"></canvas>
+      <video class="sail-replay" muted playsinline loop preload="none" tabindex="-1" aria-hidden="true"></video>
+    </div>
+    <svg class="sail-rose" viewBox="0 0 150 150" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor"><circle class="sail-ring" cx="75" cy="75" r="57"/><circle cx="75" cy="75" r="51" stroke-dasharray="1 5.676"/><path d="M75 13v18M75 119v18M13 75h18m88 0h18" opacity=".8"/></g>
+      <g class="sail-needle"><path d="M75 33 83 75 75 117 67 75Z" stroke="currentColor" fill="none"/><path d="m75 33 8 42h-8Zm0 84-8-42h8Z" fill="currentColor"/></g>
+      <text x="75" y="10" text-anchor="middle" fill="currentColor">N</text>
+    </svg>
+    <div class="sail-cover-frame wrap">
+      <div class="sail-cover-copy">
+        <p class="sail-genre">LonelySail <span aria-hidden="true"></span> A browser sailing game</p>
+        <h1 id="cover-title">Sail with <br><em>the wind.</em></h1>
+        <p class="sail-intro">Cast off and explore eight connected seas.<br>Carry a letter, cast a line, or stay out for the sunset.</p>
+        <div class="sail-actions">
+          <a class="action play" href="{{GAME}}">Set sail <span aria-hidden="true">↗</span></a>
+          <a class="action film" id="watch-film" href="assets/discover/voyage-film.mp4"><i aria-hidden="true"></i>Watch the trailer</a>
+        </div>
+      </div>
+      <div class="sail-scene-strip">
+        <dl class="sail-facts" aria-label="Game at a glance">
+          <div><dt>seas</dt><dd>8</dd></div>
+          <div><dt>boats</dt><dd>5</dd></div>
+          <div><dt>fish species</dt><dd>125</dd></div>
+        </dl>
+        <div class="sail-controls" hidden>
+          <div class="sail-scenes" role="group" aria-label="Choose a seascape">
+            <button type="button" data-view="dusk" data-passage="assets/discover/dusk-passage.mp4" data-src="assets/discover/moon-arch.webp" data-alt="A red-sailed junk passes Moon Gate Arch at sunset" aria-pressed="false">Dusk</button>
+            <button type="button" data-view="lagoon" data-passage="assets/discover/lagoon-passage.mp4" data-src="assets/discover/glass-lagoon.webp" data-alt="A boat floats over clear turquoise water, its sail casting a shadow on the seabed" aria-pressed="false">Lagoon</button>
+            <button type="button" data-view="polar" data-passage="assets/discover/polar-passage.mp4" data-src="assets/discover/polar-cover.webp" data-alt="A sailboat leaves a luminous wake off a glacier beneath the northern lights" aria-pressed="true">Polar night</button>
+          </div>
+          <button class="sail-motion" type="button" aria-label="Pause the sailing scene" title="Pause the sailing scene"><span aria-hidden="true"></span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sail-voyages wrap" id="routes" aria-labelledby="routes-title">
+    <header class="sail-section-head">
+      <h2 id="routes-title">Where will you set sail?</h2>
+      <p>Choose a scene to take the helm<br class="sail-wide-break"> right where you see the boat.</p>
+    </header>
+    <div class="sail-ports">
+      <a class="port" href="{{GAME}}?practice&amp;scene=glass-lagoon">
+        <img src="assets/discover/glass-lagoon.webp" width="800" height="450" loading="lazy" alt="A small white sailboat casts its shadow on a sunlit sandbank">
+        <div class="sail-port-caption"><div><h3>Glass Lagoon</h3><p>An afternoon breeze carries your shadow across the sand.</p></div><span aria-hidden="true">↗</span></div>
+      </a>
+      <a class="port" href="{{GAME}}?practice&amp;scene=06">
+        <img src="assets/discover/moon-arch.webp" width="800" height="450" loading="lazy" alt="A wave-cut arch rises from the cliffs ahead of the red sails">
+        <div class="sail-port-caption"><div><h3>Moon Gate Arch</h3><p>Sail up to the arch and look through to the open sea.</p></div><span aria-hidden="true">↗</span></div>
+      </a>
+      <a class="port" href="{{GAME}}?practice&amp;scene=polar-night">
+        <img src="assets/discover/aurora-sailing.webp" width="800" height="450" loading="lazy" alt="Green bands of aurora hang above the glacier and a glowing ship’s lantern">
+        <div class="sail-port-caption"><div><h3>Twin Ridge Glacier</h3><p>Follow the ice at night as the sea mirrors the aurora.</p></div><span aria-hidden="true">↗</span></div>
+      </a>
+    </div>
+  </section>
+  <section class="life" id="life" aria-labelledby="life-title"><div class="wrap sail-life-layout">
+    <figure><img src="assets/ui/port-office.webp" width="1320" height="440" loading="lazy" alt="A wooden boat lies in harbor beside the lighthouse"></figure>
+    <div><h2 id="life-title">Life ashore</h2>
+      <p>Pick up a mail run at the harbor or sell your catch to the local restaurant. At Windswept Pine Island, drop anchor and carry a fish ashore to cook over the campfire.</p>
+      <a href="{{GAME}}?practice&amp;scene=pine-camp">Visit the woodland anchorage <span aria-hidden="true">→</span></a>
+    </div>
+  </div></section>
+</main>
+<dialog id="film" class="sail-film" aria-labelledby="film-title">
+  <header><h2 id="film-title">LonelySail gameplay trailer</h2><form method="dialog"><button type="submit" autofocus>Close</button></form></header>
+  <video controls playsinline preload="none" aria-label="LonelySail gameplay trailer" aria-describedby="film-note"></video>
+  <p id="film-note">Leave Glass Lagoon, dive into a submerged temple, and sail past Moon Gate Arch into a storm. The voyage ends with a breaching whale and a night under the aurora. Music and sound are from the game.</p>
+</dialog>

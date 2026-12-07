@@ -1,7 +1,7 @@
+import { HARBOURS } from '../world/geography.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
 import { Naturalist } from '../journal/naturalist.js';

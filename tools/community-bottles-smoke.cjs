@@ -35,15 +35,15 @@ async function localSite() {
   });
   const savedApi=process.env.LONELYSAIL_COMMUNITY_API;
   process.env.LONELYSAIL_COMMUNITY_API=api.origin;
-  const files=renderBuild(true,{diagnostics:true});
+  const files=renderBuild(true);
   if (savedApi===undefined) delete process.env.LONELYSAIL_COMMUNITY_API;
   else process.env.LONELYSAIL_COMMUNITY_API=savedApi;
   const types={'.js':'text/javascript','.html':'text/html; charset=utf-8','.woff2':'font/woff2','.webp':'image/webp',
-    '.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary'};
+    '.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.mp4':'video/mp4','.css':'text/css'};
   const site=await serve((req,res)=>{
     const file=new URL(req.url,site.origin).pathname.slice(1) || 'index.html';
     if (!files.has(file)) return res.writeHead(404).end();
-    res.writeHead(200,{'Content-Type':types[path.extname(file)]}).end(files.get(file));
+    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream'}).end(files.get(file));
   });
   env.ALLOWED_ORIGIN=site.origin;
   return {url:site.origin,api:api.origin,calls,close:()=>{ site.close(); api.close(); db.close(); }};
@@ -52,11 +52,7 @@ async function localSite() {
 async function ready(page,url) {
   await page.bringToFront();
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.waitForFunction(()=>{
-    if (!window.sailQA?.rendererReady) return false;
-    if (document.documentElement.dataset.boot!=='ready') sailQA.render();
-    return document.documentElement.dataset.boot==='ready';
-  },undefined,{timeout:45000});
+  await page.locator('html[data-boot=ready]').waitFor({timeout:45000});
 }
 async function open(page) {
   await page.bringToFront();
@@ -72,7 +68,7 @@ async function status(page,message) {
   const deployed=process.env.LONELYSAIL_COMMUNITY_TEST_URL || process.env.LONELYSAIL_STAGING_URL;
   const fixture=deployed ? null : await localSite();
   const site=deployed || fixture.url;
-  const url=new URL('/?test&nostart',site).href;
+  const url=new URL('/?nostart',site).href;
   const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
   try {
@@ -138,12 +134,13 @@ async function status(page,message) {
     await status(visitor,'可以继续航行');
     await visitor.locator('#sea-bottles .panel-close').click();
     await visitor.locator('#chart .panel-close').click();
-    if (!await visitor.evaluate(()=>sailQA.underway)) await visitor.locator('#launch').tap();
-    assert.equal(await visitor.evaluate(()=>{
-      const distance=sailQA.S.dist;
-      sailQA.step(1/30);
-      return sailQA.underway && sailQA.S.dist>distance;
-    }),true);
+    if (!await visitor.locator('html[data-underway]').count()) await visitor.locator('#launch').tap();
+    const distance = () => document.querySelector('#status').textContent.match(/已航 ([\d.]+ (?:米|海里))/)?.[1];
+    const before = await visitor.evaluate(distance);
+    await visitor.waitForFunction(previous => {
+      const travelled = document.querySelector('#status').textContent.match(/已航 ([\d.]+ (?:米|海里))/)?.[1];
+      return document.documentElement.hasAttribute('data-underway') && travelled && travelled!==previous;
+    },before);
     assert.deepEqual(errors,[]);
     console.log('Two browser contexts passed consent, publish, discovery, chart, report, withdrawal and failure fallback.');
   } finally {

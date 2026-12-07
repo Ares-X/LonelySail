@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
-import { Globe } from '../world/geography.js';
+import { Globe, homeBayBerth } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
 import { SURGE_WAVE } from '../shaders/sky.js';
 import { junkShelter } from '../shaders/vessels.js';
@@ -9,7 +9,7 @@ import { Waves } from '../world/waves.js';
 import { fleetDeck, fleetHalfBeam } from '../vessels/geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { CALM_WIND, Weather, vnJ } from '../world/weather.js';
-import { collisionPiers, harbourWorks, homeBayBerth, homeBayPier } from '../world/landmarks.js';
+import { collisionPiers, harbourWorks, homeBayPier } from '../world/landmarks.js';
 import { DeckWash } from '../vessels/deck-wash.js';
 import { RigStrain } from '../vessels/rig-strain.js';
 import { seaDensity } from '../vessels/sailing.js';

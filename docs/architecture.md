@@ -1,6 +1,6 @@
 # 孤帆的源码与发布
 
-游戏有两个入口。Cloudflare Pages 在线版先发首页和封面，浏览器再取游戏脚本、海岸材质和当前用到的图版。离线版把同一份程序、样式、图片和字体嵌入 `lonelysail.html`，下载后可以直接双击。
+游戏有两个入口。Cloudflare Pages 在线版先发首页和封面，浏览器再取游戏脚本、海岸材质和当前用到的图版。录音在玩家开启声音后异步下载。离线版把同一份程序、样式、图片、字体和录音嵌入 `lonelysail.html`，下载后可以直接双击。
 
 ## 从哪里改
 
@@ -20,6 +20,10 @@
 以[外海测候](../src/harbour/weather-survey.js)为例，委托模块拥有自己的存档分节名、默认数据、校验、港务页面和海图航标。把新委托加入[港务目录](../src/harbour/contracts.js)即可接入对应的港务、账本和海图。需要逐帧推进或保存航行检查点时，实现与[海上邮栈](../src/harbour/offshore-mail.js)相同的钩子。持久化名称也是旧存档的字段名。付款、扣货和任务完结放在同一次 `Ledger.change` 回调中，读取事务内的最新账本再判定是否允许交割。
 
 同一地点由[海岸与海图数据](../src/world/geography.js)提供给航线和动物行为。邮艇的[运动与拖缆](../src/vessels/mailboat.js)和[绘制](../src/render/passes/mailboat.js)各自拥有实现，存档模块处理玩家数据的导入、导出和替换。
+
+## 船位、时钟和界面暂停
+
+读取船位、速度、航向或帆态时，直接从 [boat-state.js](../src/vessels/boat-state.js) 引入 `Boat`。每个物理子步由模拟器调用 [updateBoat](../src/vessels/sailing.js)，将船体、操舵输入和海况一起传入。航行、界面和音效从 [state.js](../src/voyage/state.js) 读取同一航行时钟，菜单与自动航线共用[暂停判断](../src/ui/voyage-pause.js)。船体状态、海区坐标和邮艇拖缆都可在 Node 中直接载入和测试。
 
 ## 两种构建
 
@@ -72,7 +76,7 @@
 
 ## 验证
 
-`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup renderer-recovery render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。
+`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup renderer-recovery render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。网页入口测试操作正式产物的按钮、海图和下载文件。需要固定海况、推进模拟或读 GPU 计数器的检查使用单独的诊断构建，相应探针在 `tools/qa-bindings.cjs` 中声明。
 
 `npm test -- cloud-continuity film-response` 检查云雨捕获之间的逐帧变化、半浮点/兼容路径的预乘距离、暂停/回退/迁移后的缓存，以及天空和海面读取的雨幕纹理。固定前沿回归可以证明不再硬切换，不能代替自然云运动的实机录像和性能对照。
 

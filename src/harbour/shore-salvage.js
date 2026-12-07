@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, lerp, scale3, smooth } from '../core/math.js';
@@ -8,7 +8,7 @@ import { vesselMaterial } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
-import { HARBOURS, addShorePennant } from '../world/landmarks.js';
+import { addShorePennant } from '../world/landmarks.js';
 import { underway } from '../voyage/routes.js';
 import { vessel } from '../render/scene-resources.js';
 import { HarbourScene } from '../render/harbour-scene.js';

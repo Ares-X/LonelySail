@@ -1,10 +1,9 @@
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { Waves } from '../world/waves.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { underway } from '../voyage/routes.js';
 import {
   Chart, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText

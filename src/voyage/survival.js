@@ -1,3 +1,4 @@
+import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
@@ -9,7 +10,6 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';

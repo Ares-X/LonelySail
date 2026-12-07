@@ -1,5 +1,5 @@
+import { HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { courseTo, distanceText } from '../navigation/chart.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { fishingGrounds } from '../fishing/grounds-and-gear.js';

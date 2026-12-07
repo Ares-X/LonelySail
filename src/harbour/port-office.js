@@ -1,8 +1,8 @@
+import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, officeIcon } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { Chart, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';

@@ -1,6 +1,8 @@
 import { Boat } from '../vessels/boat-state.js';
 import { prepareTemplePrograms } from '../render/programs.js';
-import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import {
+  DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth, moonGateIsland, moonGateSight
+} from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
@@ -12,7 +14,7 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { addSeatedHelmsman } from '../vessels/shipyard.js';
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries } from '../world/coastlines.js';
-import { HARBOURS, harbourContact, homeBayBerth, moonGateSight } from '../world/landmarks.js';
+import { harbourContact } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { vesselMeshes } from '../render/scene-resources.js';
 import { RenderResolution } from '../render/targets.js';
@@ -196,11 +198,10 @@ function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
 }
 // The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
 const FogWater = (() => {
-  const arch = Islands.landmarks.find(site=>site.kind==='arch');
   const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
   function onArch(u,v,name) {
     const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
-    return {x:arch.x+c*u+s*v,z:arch.z-s*u+c*v,name};
+    return {x:moonGateIsland.x+c*u+s*v,z:moonGateIsland.z-s*u+c*v,name};
   }
   const look=onArch(-36,116,'月门岩北望位');
   const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
@@ -281,7 +282,6 @@ const FogWater = (() => {
     if(Islands.chartDepth(at.x,at.z)>-2){ship.speed=0;return;}
     ship.x=at.x;ship.z=at.z;ship.along=next;
   }
-  const junk=FLEET.find(item=>item.id==='junk');
   const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};
   // A net mender sits on the forward hatch. Reuse the clothed sailor and
   // bind the working hand to her wooden shuttle in deck coordinates.
@@ -306,6 +306,7 @@ const FogWater = (() => {
     if(!ship) return;
     const x=Globe.dx(ship.x-Waves.originX),z=ship.z-Waves.originZ;
     if(Math.hypot(x-eye[0],z-eye[2])>1100 || !inView(vp,x,z,12,19)) return;
+    const junk=FLEET.find(item=>item.id==='junk');
     const sn=Math.sin(ship.heading),cs=Math.cos(ship.heading),speed=ship.speed||0;
     const bow=Waves.height(x+4*sn,z+4*cs),stern=Waves.height(x-4*sn,z-4*cs);
     const star=Waves.height(x+1.4*cs,z-1.4*sn),port=Waves.height(x-1.4*cs,z+1.4*sn);

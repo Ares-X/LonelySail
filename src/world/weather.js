@@ -1,12 +1,11 @@
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, SeaRegions, elderBanks, inkSeaMark, sleeperBank } from './geography.js';
+import { DEPARTURE, Globe, HARBOURS, SeaRegions, elderBanks, inkSeaMark, sleeperBank } from './geography.js';
 import { glassLagoon, isVoyagePreview } from '../voyage/catalog.js';
 import { gl } from '../render/context.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
-import { HARBOURS } from './landmarks.js';
 import { bearingDeg } from '../navigation/chart.js';
 import { S } from '../voyage/state.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';

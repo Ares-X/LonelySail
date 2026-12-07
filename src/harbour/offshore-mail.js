@@ -1,12 +1,11 @@
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
-import { Globe } from '../world/geography.js';
+import { Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { TAU, clamp, radiansPerDegree } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';

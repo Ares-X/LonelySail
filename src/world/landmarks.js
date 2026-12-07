@@ -1,4 +1,4 @@
-import { DEPARTURE, Globe } from './geography.js';
+import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import {
@@ -109,12 +109,6 @@ function buildLighthouse() {
   return B.build();
 }
 
-// Centres are navigable water alongside each berth, also used for trading and pilotage.
-const HARBOURS = [
-  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
-  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
-].map(port=>({...port, kind:'harbour', R:8, radius:40}));
-
 // Fixed landing stages use metres relative to their charted mooring. The
 // centre of each mooring stays clear for a frigate to swing alongside.
 const harbourWorks = {
@@ -133,11 +127,6 @@ function harbourModel(x,z,floating,out=M4.ident()){
   out[9]=-sp; out[10]=cp; out[12]=x; out[13]=h; out[14]=z;
   return out;
 }
-// The shallow pier is on the beach; the separate berth leaves ample room for the frigate.
-const homeBayShore={x:DEPARTURE.x-1712,z:DEPARTURE.z+6320};
-const homeBayBerth={id:'home-bay',kind:'sounding',symbol:'lighthouse',name:'归帆湾',
-  x:homeBayShore.x-24,z:homeBayShore.z-6,R:18,radius:12,
-  description:'白沙浅湾外的砂底泊位。沿南边木栈桥望见塔屋，入夜时两次短闪是归帆湾的灯号。'};
 const homeBayPier={x:46,z:-20,halfWidth:25,halfLength:1.55,gangway:0,
   fenders:[{x:0,z:0,width:25,length:1.55}]};
 const collisionPiers=[...HARBOURS,homeBayBerth];
@@ -656,7 +645,6 @@ function buildReefRemains(I) {
 }
 // Eroded arch on a low rock shelf. Each section joins inner wall, outer
 // crown and both faces, so the opening reads from either side of the island.
-const moonGateSight = {angle:.49, u:14, v:-40};
 function buildStoneArch(I) {
   const B = new MeshBuilder(), r = mulberry32(321);
   const rings = [], shades = [];
@@ -1073,8 +1061,8 @@ function buildCoastalPines(I) {
 }
 
 export {
-  HARBOURS, addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
+  addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
   buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildReefRemains,
-  buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks, homeBayBerth,
-  homeBayPier, homeBayShore, lighthouseLensY, moonGateSight, placeShoreRocks
+  buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
+  homeBayPier, lighthouseLensY, placeShoreRocks
 };

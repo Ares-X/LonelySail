@@ -7,13 +7,17 @@
 - 海图手写字使用马善政毛笔楷书的字形子集，依 SIL Open Font License 1.1 内嵌在离线 HTML 中。 [字体来源和许可证](https://github.com/googlefonts/mashanzheng)
 - 岸岩与地被贴图使用 Poly Haven 的 CC0 摄影材质（[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05)、[Cliff Side](https://polyhaven.com/a/cliff_side)、[Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02)，[许可说明](https://polyhaven.com/license)），已直接嵌入 HTML 以便离线使用。
 
+## 官网的自动航行背景
+
+官网源码位于 `website/`，中文页面在根目录，英文和日文分别在 `en/` 和 `ja/`。同一章节在三种语言中使用相同的锚点，便于读到一半时切换语言。构建时，`tools/build-cinematic.cjs` 使用游戏的造船代码生成中式硬帆船网格，搭配从游戏中拍摄的极夜、月门岩与浅湾环境图。访问首页时，浏览器按需加载独立的 WebGL 海面和船只渲染器。无法绘制场景时，改播同海域的静音实机循环片段。片段与极夜封面截自项目自己的实机预告素材。
+
 ## 音效制作
 
 船身、帆布、拍舷、雨、阵风和远雷的采样使用 ElevenLabs Sound Effects 辅助创作。经试听、剪辑后接入游戏，由船体受力、风雨和闪电距离驱动混音。
 
 松岛营地的篝火、雨棚、添柴、脚步和烤鱼，以及锚具、船舱茶杯、甲板过水和落水自救，也使用剪辑后的 ElevenLabs Sound Effects 采样。现场位置、火势、雨量、甲板积水及操作时机由游戏决定。 [ElevenLabs](https://elevenlabs.io/) · [音效使用条款](https://elevenlabs.io/creative-terms)
 
-细化声景新增林冠风声、夜间虫鸣、木码头和不同岸质的浪声。脚步和帆索按材质及动作轮换短声，海上细雨、暴雨和舱顶雨根据天气和听者位置混合。剪辑后的录音与动作时间一起内嵌在网页版和离线版中。
+细化声景新增林冠风声、夜间虫鸣、木码头和不同岸质的浪声。脚步和帆索按材质及动作轮换短声，海上细雨、暴雨和舱顶雨根据天气和听者位置混合。网页版在开启声音后异步下载压缩录音，离线版直接内嵌。更新编码时从原始底稿重做，保留采样偏移并核对起音、频带、响度及循环接缝。
 
 ## 本地检查与复现
 
@@ -25,6 +29,7 @@
 
 ```sh
 npm ci
+npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
 npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
 npm test                 # 顺序运行全部冒烟与航线检查

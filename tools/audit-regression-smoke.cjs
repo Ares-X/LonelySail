@@ -41,15 +41,15 @@ async function main() {
     assert.deepEqual(clocks, ['00:00', '23:59', '00:00', '23:30'], 'shipClock wraps modulo 24h');
 
     // 3. TempleView exits on Escape
-    const temple = await page.evaluate(() => {
+    await page.evaluate(() => {
       sailQA.Waves.originX = sailQA.templeSite.x; sailQA.Waves.originZ = sailQA.templeSite.z; sailQA.Boat.x = 0; sailQA.Boat.z = 0;
-      sailQA.TempleView.update();
-      sailQA.TempleView.toggle();
-      const opened = sailQA.TempleView.active;
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape' }));
-      return { opened, afterEsc: sailQA.TempleView.active };
     });
-    assert.deepEqual(temple, { opened: true, afterEsc: false }, 'Escape exits TempleView');
+    // Arrival starts the underwater shaders. The dive prompt appears once they finish linking.
+    await page.waitForFunction(() => !document.getElementById('temple-look').hidden);
+    await page.keyboard.press('v');
+    assert.equal(await page.evaluate(() => sailQA.TempleView.active), true, 'V opens the dive at the temple');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => sailQA.TempleView.active), false, 'Escape exits TempleView');
 
     // 4. toggleFishing closes Naturalist immediately without waiting for UI.update
     const handoff = await page.evaluate(() => {

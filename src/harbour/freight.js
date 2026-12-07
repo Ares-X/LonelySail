@@ -1,10 +1,9 @@
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, sleeperBank } from '../world/geography.js';
+import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
 import { byId, confirmAction } from '../ui/dom.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
-import { HARBOURS } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { Chart, TempleView, chartLeg, courseTo } from '../navigation/chart.js';

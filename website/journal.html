@@ -1,0 +1,25 @@
+<header class="article-head">
+  <h1>开发日志</h1>
+  <p>一条鱼的斑纹、一座岛的火光，还有点下「启航」的那一刻。这些细节是怎么做进《孤帆》的？</p>
+</header>
+<div class="article-body">
+  <section aria-labelledby="fish-patterns">
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 垂钓手记</p>
+    <h2 id="fish-patterns">认出刚才那条鱼</h2>
+    <p>鱼追饵时，最先看到的是水下侧身的一闪。等它到了船舷，身上的斑点和条纹本该能与那一眼对上。如果翻开鱼谱时花纹又变了，图上留下的就只是一条同种的鱼。</p>
+    <p>这套鱼纹先在试玩站验证，随后随 12 月 7 日的航海更新进入正式版。花纹跟着同一尾鱼走，从追饵、上钩一直到放流。鱼谱翻到某个物种时会画出最近钓获的个体，首获与最重纪录各自保留。旧笔记也能按已有资料重绘。</p>
+    <p>为了核对这件事，测试在八片海域里选饵、下竿和抄网，又用同一尾鱼回放了顺利抄起、断线和脱钩的几种结局。<a href="https://github.com/Ares-X/LonelySail/pull/198">鱼纹与实钓记录</a></p>
+  </section>
+  <section aria-labelledby="first-input">
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 启航界面</p>
+    <h2 id="first-input">让第一次点击就算数</h2>
+    <p>封面里的帆船已经看得见，海面还在准备。这中间玩家最想知道的，是刚才的「启航」到底有没有点上。游戏先记下这次操作，显示已收到指令，等海景就绪便驶出港口。那次点击也负责开启航行声音。</p>
+    <p>慢网测试还揭出了另一处等待。封面落后于航行程序时，海岸贴图可能在下载前就被要求解码。现在由海岸渲染器先请求六张贴图，再解码。开发时让封面刻意迟到，确认礁岸仍能显出应有的纹理。这项启动修复已进入正式游戏。<a href="https://github.com/Ares-X/LonelySail/pull/195">启航界面的改动与验证</a></p>
+  </section>
+  <section aria-labelledby="camp">
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 风剪松岛</p>
+    <h2 id="camp">下船以后，海上的时间还在走</h2>
+    <p>林边营地从一处锚地开始。玩家把船泊在沙底，带一条鱼上岸，添柴、避雨，再沿小径回到原船。如果登岛后另起一场天气，刚才催人靠岸的那阵雨就失去了来由。</p>
+    <p>营地沿用海上的船钟和天气，烤鱼也从这趟航行的鱼舱取用。测试让五艘船分别从海上进湾，实际完成抛锚、登岸、返船和起锚。这个营地已经可以在正式游戏里探访。<a href="https://github.com/Ares-X/LonelySail/pull/170">风剪松岛的制作记录</a></p>
+  </section>
+</div>

@@ -17,7 +17,8 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     page.on('pageerror',error=>errors.push(error.message));
     const open=async()=>page.locator('#chart-open').click();
     const close=async()=>page.locator('#chart .panel-close').click();
-    const mode=page.locator('#chart-survey-mode'), basin=page.getByRole('button',{name:/风暴海峡/});
+    const mode=page.locator('#chart-survey-mode');
+    const basin=page.locator('#chart button.place').filter({has:page.getByText('风暴海峡',{exact:true})});
     await page.goto(url);
     await page.evaluate(()=>sailQA.Ledger.ready);
     await page.locator('#launch').click();

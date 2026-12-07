@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { Globe } from '../world/geography.js';
+import { Globe, homeBayBerth, homeBayShore } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
 import { M4, smooth } from '../core/math.js';
 import { vesselMaterial } from '../shaders/vessels.js';
@@ -8,9 +8,7 @@ import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import {
-  addShoreOilBurner, addShorePennant, harbourContact, homeBayBerth, homeBayPier, homeBayShore
-} from '../world/landmarks.js';
+import { addShoreOilBurner, addShorePennant, harbourContact, homeBayPier } from '../world/landmarks.js';
 import { seaDensity, waterplanes } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from './routes.js';

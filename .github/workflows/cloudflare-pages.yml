@@ -60,7 +60,9 @@ jobs:
         run: |
           [[ "$DEPLOYMENT_URL" == https://*."$PAGES_PROJECT".pages.dev ]]
           curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/" | cmp dist/index.html -
-          curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/discover/" | cmp dist/discover/index.html -
+          if [[ "$GITHUB_REF_NAME" == "release/next" ]]; then
+            curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/discover/" | cmp dist/discover/index.html -
+          fi
           for path in robots.txt sitemap.xml; do
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/$path" | cmp "dist/$path" -
           done

@@ -2,6 +2,18 @@ import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
 
 // The charted group lies in the warm, open water used for departure.
 const DEPARTURE = { x: -275712, z: 54016 };
+// Centres are navigable water alongside each berth, also used for trading and pilotage.
+const HARBOURS = [
+  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
+  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
+].map(port=>({...port, kind:'harbour', R:8, radius:40}));
+
+// The shallow pier is on the beach; the separate berth leaves ample room for the frigate.
+const homeBayShore={x:DEPARTURE.x-1712,z:DEPARTURE.z+6320};
+const homeBayBerth={id:'home-bay',kind:'sounding',symbol:'lighthouse',name:'归帆湾',
+  x:homeBayShore.x-24,z:homeBayShore.z-6,R:18,radius:12,
+  description:'白沙浅湾外的砂底泊位。沿南边木栈桥望见塔屋，入夜时两次短闪是归帆湾的灯号。'};
+
 // The navigation chart is an equidistant cylinder at game scale. The
 // simulation keeps continuous metres on deck; chart longitudes repeat.
 const Globe = {
@@ -178,10 +190,13 @@ const tabletSite=chartedLandmarks.find(i=>i.kind==='dagon-tablet');
 const devilReef=chartedLandmarks.find(i=>i.kind==='devil-reef');
 const pineIsland=chartedLandmarks.find(site=>site.kind==='pines');
 
+const moonGateIsland=chartedLandmarks.find(site=>site.kind==='arch');
+const moonGateSight = {angle:.49, u:14, v:-40};
+
 const pineLandingWater={x:-275107.4,z:53682.6};
 
 export {
-  DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
-  devilReef, distantSeaBounds, distantSeaWeights, elderBanks, inkSeaMark, nearSeaBounds, nearSeaWeights,
-  pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat
+  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
+  devilReef, distantSeaBounds, distantSeaWeights, elderBanks, homeBayBerth, homeBayShore, inkSeaMark,
+  moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights, pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat
 };
