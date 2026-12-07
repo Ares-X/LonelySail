@@ -5,6 +5,28 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
+// Streaming two neighbouring coastlines must not duplicate their index store.
+function sharedCoastIndices(){
+  const x=Weather.absX(),z=Weather.absZ(),seg=31,rings=[5,3,2];
+  const request=(id,offset)=>requestScenery(id,x+offset,z,100,islandMeshRows(seg,rings),true).mesh;
+  const first=request('test-west-grid',0),second=request('test-east-grid',400);
+  gl.bindVertexArray(second.vao);
+  const data=new Uint16Array(second.count);
+  gl.getBufferSubData(gl.ELEMENT_ARRAY_BUFFER,0,data);
+  let ordered=true;
+  for(let i=0;i<data.length;i+=6){
+    const cell=i/6,row=Math.floor(cell/seg),j=cell%seg,a=row*seg+j,b=row*seg+(j+1)%seg;
+    const expected=[a,a+seg,b,b,a+seg,b+seg];
+    if(!expected.every((v,k)=>data[i+k]===v))ordered=false;
+  }
+  gl.bindVertexArray(null);
+  const shared=first.ib===second.ib && first.indexType===gl.UNSIGNED_SHORT;
+  releaseDistantScenery(x+400,z);
+  const survived=gl.isBuffer(second.ib) && gl.isVertexArray(second.vao) && !gl.isVertexArray(first.vao);
+  releaseDistantScenery(x+800,z);
+  return {ordered,shared,survived,released:!gl.isBuffer(first.ib),error:gl.getError()};
+}
+
 async function probe(kind){
   const site=kind==='bank' ? Islands.worldLand.find(i=>i.landGroup==='west-fells') :
     kind==='island' ? Islands.gen(-87,18) : Islands.worldLand.find(i=>i.glacier);
@@ -37,7 +59,7 @@ async function probe(kind){
   const retained=entry && selected().includes(entry) && gl.isVertexArray(entry.mesh.vao);
   releaseDistantScenery(Weather.absX(),Weather.absZ()+100000);
   const removed=!selected().length && !pendingScenery.size && meshes.every(m=>!gl.isVertexArray(m.vao) &&
-    Object.values(m.bufs).every(buffer=>!gl.isBuffer(buffer)) && (!m.ib || !gl.isBuffer(m.ib)));
+    Object.values(m.bufs).every(buffer=>!gl.isBuffer(buffer)) && (!m.ib || gl.isBuffer(m.ib)===Boolean(m.topology?.users)));
   // Evict again before a single idle turn. No detached generator may upload later.
   GAME.render();
   releaseDistantScenery(Weather.absX(),Weather.absZ()+100000);
@@ -53,6 +75,7 @@ async function probe(kind){
     const page=await browser.newPage({viewport:{width:720,height:420}});
     await page.goto(pathToFileURL(path.resolve(file))+'?test&scene=01');
     await page.waitForFunction(()=>!!window.GAME);
+    assert.deepEqual(await page.evaluate(sharedCoastIndices),{ordered:true,shared:true,survived:true,released:true,error:0});
     for(const kind of ['island','bank','ice']){
       const result=await page.evaluate(probe,kind);
       console.log(result);
