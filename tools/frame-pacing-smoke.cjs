@@ -13,24 +13,26 @@ async function wildlifeUploads(page) {
     fish.spawn(1); birds.morningPass();
     for(let i=0;i<16;i++) GAME.step(1/30);
     const upload=gl.bufferSubData;
-    let fishWrites=0,birdWrites=0;
+    let fishWrites=0,birdWrites=0,sprayWrites=0;
     gl.bufferSubData=function(...args){
       const data=args[2];
       if(data===fish.poses)fishWrites++;
       if(data===birds.soup.P)birdWrites++;
+      if(data===Spray.p || data===Spray.sz || data===Spray.v)sprayWrites++;
       return upload.apply(this,args);
     };
     try{
       for(let i=0;i<4;i++) GAME.step(1/40,i===3?.1:0);
-      const simulated=[fishWrites,birdWrites];
+      const simulated=[fishWrites,birdWrites,sprayWrites];
       GAME.render(); GAME.render();
-      return {simulated,drawn:[fishWrites,birdWrites],live:fish.count,glError:gl.getError()};
+      return {simulated,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:gl.getError()};
     } finally {gl.bufferSubData=upload;}
   });
   assert.ok(counts.live>0 && counts.glError===0,JSON.stringify(counts));
-  assert.deepEqual(counts.simulated,[0,0],'substeps retain wildlife poses on the CPU');
+  assert.deepEqual(counts.simulated,[0,0,0],'substeps retain wildlife and spray on the CPU');
   assert.equal(counts.drawn[0],1,'fish share one pose upload across all draws of the same state');
   assert.equal(counts.drawn[1],1,'birds share one mesh across all draws of the same state');
+  assert.equal(counts.drawn[2],6,'three spray buffers are uploaded once per draw');
 }
 
 async function passage(page, interval, rate) {
@@ -40,19 +42,19 @@ async function passage(page, interval, rate) {
   const pace=page.locator('#manual-pace');
   if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
   return page.evaluate(ms=>{
-    let now=performance.now();
+    const workClock=performance.now, started=performance.now();
+    let now=started;
+    // Test work scheduled at a given timestamp independently from how
+    // quickly Chrome completes it on this test machine.
+    performance.now=()=>started;
     const tick=delta=>window.nextSailingFrame(now+=delta);
     tick(0);
     const before=S.simT, x=Boat.x, z=Boat.z;
-    const original=step;
-    let maxStep=0, presentations=0;
-    let helmTime=0, audioTime=0;
-    step=(dt,present=dt,helmDt=dt)=>{
-      helmTime+=helmDt; audioTime+=present;
-      maxStep=Math.max(dt,maxStep);
-      if (present>0) presentations++;
-      original(dt,present,helmDt);
-    };
+    const simulate=simulateVoyage, present=presentVoyage, updateBoat=Boat.update;
+    let maxStep=0,presentations=0,helmTime=0,audioTime=0;
+    simulateVoyage=(dt,helmDt,viewDt)=>{helmTime+=helmDt; simulate(dt,helmDt,viewDt);};
+    presentVoyage=dt=>{presentations++; audioTime+=dt; present(dt);};
+    Boat.update=function(dt,...rest) {maxStep=Math.max(dt,maxStep); return updateBoat.call(this,dt,...rest);};
     const count=3000/ms;
     for(let i=0;i<count;i++) tick(ms);
     const result={time:S.simT-before,metres:Math.hypot(Boat.x-x,Boat.z-z),maxStep,presentations,count,helmTime,audioTime};
@@ -64,10 +66,24 @@ async function passage(page, interval, rate) {
     result.hiddenAdvance=S.simT-stoppedAt;
     tick(100); result.resumeTime=S.simT-stoppedAt;
     const beforeSleep=S.simT;
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pageshow'));
     tick(20000); result.sleepAdvance=S.simT-beforeSleep;
     tick(100); result.wakeTime=S.simT-beforeSleep;
     const beforeStall=S.simT;
     tick(1500); result.stallTime=S.simT-beforeStall;
+    const beforeLong=S.simT, longStart=Weather.hour, longDistance=S.dist;
+    result.longSteps=[];
+    for (let i=0;i<4;i++) {
+      const t=S.simT;
+      tick(5500);
+      result.longSteps.push(S.simT-t);
+    }
+    result.longClock=Weather.hour-longStart;
+    result.longDistance=S.dist-longDistance;
+    result.slowNotice=byId('status').textContent.includes('航行时钟已减速');
+    tick(100); result.recovered=S.simT-beforeLong-result.longSteps.reduce((a,b)=>a+b,0);
+    result.recoveryNotice=byId('status').textContent.includes('航行时钟已减速');
     if(ms===50){
       const heading=Boat.heading;
       dispatchEvent(new KeyboardEvent('keydown',{code:'KeyA',key:'a'}));
@@ -75,10 +91,97 @@ async function passage(page, interval, rate) {
       result.turn={held:keyHelm.held,angle:Math.abs(angWrap(Boat.heading-heading))};
       dispatchEvent(new KeyboardEvent('keyup',{code:'KeyA',key:'a'}));
     }
-    step=original;
+    simulateVoyage=simulate; presentVoyage=present; Boat.update=updateBoat;
+    performance.now=workClock;
     result.errors=[gl.getError(),document.getElementById('err').textContent];
     return result;
   },interval);
+}
+
+async function cpuBudget(page) {
+  await page.goto(url+'?scene=12');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  const result=await page.evaluate(()=>{
+    const workClock=performance.now, simulate=simulateVoyage, present=presentVoyage;
+    const now=performance.now(), start=S.simT;
+    let work=0,steps=0,presentations=0;
+    window.nextSailingFrame(now);
+    try {
+      performance.now=()=>now+work;
+      simulateVoyage=(...args)=>{simulate(...args); steps++; work+=8;};
+      presentVoyage=dt=>{present(dt); presentations++;};
+      window.nextSailingFrame(now+5500);
+      const advanced=S.simT-start;
+      const limited={steps,presentations,advanced};
+      window.nextSailingFrame(now+5516);
+      return {...limited,recovery:S.simT-start-advanced,gl:gl.getError()};
+    } finally {
+      performance.now=workClock; simulateVoyage=simulate; presentVoyage=present;
+    }
+  });
+  assert.ok(result.steps===1 && result.presentations===1 && Math.abs(result.advanced-.04)<1e-6,JSON.stringify(result));
+  assert.ok(Math.abs(result.recovery-.016)<1e-6 && result.gl===0,JSON.stringify(result));
+}
+
+async function stalledSounding(page) {
+  await page.goto(url+'?scene=fishing-ledge');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.keyboard.press('f');
+  await page.locator('#fish-sound').click();
+  const result=await page.evaluate(()=>{
+    let now=performance.now();
+    window.nextSailingFrame(now);
+    const depths=[], before=S.simT;
+    for (let i=0;i<7;i++) {
+      window.nextSailingFrame(now+=5500);
+      depths.push(FishingLead.depth);
+    }
+    return {depths,seconds:S.simT-before,reading:byId('fish-reading').textContent,message:byId('fish-message').textContent,
+      stage:FishingLead.stage,marks:FishingLead.marks.length,gl:gl.getError()};
+  });
+  assert.ok(result.depths.at(-1)>0 && result.depths.some((depth,i)=>depth>0 && depth>result.depths[i-1]),JSON.stringify(result));
+  assert.ok(result.seconds>0 && result.seconds<=3.500001 && result.marks<=1,JSON.stringify(result));
+  assert.match(result.reading,/放线 [1-9]\d*\.\d 米/);
+  assert.match(result.message,/帧率过低，动作暂时放慢/);
+  assert.equal(result.gl,0);
+  console.log('sounding with 5.5 s frames:',result.depths.map(d=>d.toFixed(2)).join(' → '),'m');
+  if (process.env.FRAME_PACING_SCREENSHOT) await page.screenshot({path:process.env.FRAME_PACING_SCREENSHOT});
+}
+
+async function stalledPilot(page, rate) {
+  await page.goto(url+'?scene=12');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.locator('#chart-open').click();
+  await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+  await page.locator('#passage-rate').selectOption(String(rate));
+  await page.locator('#passage-start').click();
+  const result=await page.evaluate(()=>{
+    if (!PassagePilot.target) throw new Error('pilot did not start');
+    let now=performance.now();
+    window.nextSailingFrame(now);
+    const before=S.dist, frames=[];
+    let ground=0;
+    for (const ms of [16,100,250,500,5500,5500,16]) {
+      const t=S.simT;
+      window.nextSailingFrame(now+=ms);
+      frames.push({ms,advance:S.simT-t,rate:PassagePilot.effectiveRate});
+      ground=Math.max(ground,Boat.ground);
+    }
+    const t=S.simT;
+    byId('help').showModal();
+    window.nextSailingFrame(now+=5500);
+    byId('help').close();
+    window.nextSailingFrame(now+=5500);
+    const paused=S.simT-t;
+    window.nextSailingFrame(now+=16);
+    return {frames,ground,paused,resumed:S.simT-t,measured:PassagePilot.measuredRate,
+      metres:S.dist-before,pilot:!!PassagePilot.target,gl:gl.getError()};
+  });
+  assert.ok(result.pilot && result.metres>1 && result.ground===0 && result.gl===0,JSON.stringify(result));
+  assert.ok(result.frames.every(f=>f.advance>0 && f.advance<=Math.min(1.2,f.ms/1000*rate)+1e-6),JSON.stringify(result));
+  assert.ok(result.frames.every(f=>f.rate===rate),JSON.stringify(result));
+  assert.ok(result.measured>0 && result.measured<rate && result.paused===0 && result.resumed>0,JSON.stringify(result));
+  console.log('pilot '+rate+'×, simulated seconds:',result.frames.map(f=>f.advance.toFixed(3)).join(', '));
 }
 
 (async()=>{
@@ -112,22 +215,26 @@ async function passage(page, interval, rate) {
     let fastTurn;
     for(const rate of [3,1]){
       const distances=[];
-      for(const ms of [30,50,100,150,250]){
+      for(const ms of [30,50,100,150,250,500]){
         const r=await passage(page,ms,rate);
-        assert.ok(Math.abs(r.time-3*rate)<1e-6 && r.metres>1,JSON.stringify(r));
-        assert.ok(r.maxStep<=.050001 && r.presentations===r.count,JSON.stringify(r));
-        assert.ok(Math.abs(r.helmTime-3)<1e-6 && Math.abs(r.audioTime-3)<1e-6,JSON.stringify(r));
+        const wall=Math.min(3,rate===3?r.count*.25:3);
+        assert.ok(Math.abs(r.time-wall*rate)<1e-6 && r.metres>1,JSON.stringify(r));
+        assert.ok(r.maxStep<=.020001 && r.presentations===r.count,JSON.stringify(r));
+        assert.ok(Math.abs(r.helmTime-r.time/(wall*rate)*3)<1e-6 && Math.abs(r.audioTime-3)<1e-6,JSON.stringify(r));
         assert.ok(r.hiddenAdvance===0 && r.sleepAdvance===0 && Math.abs(r.resumeTime-.1*rate)<1e-6 &&
           Math.abs(r.wakeTime-.1*rate)<1e-6,JSON.stringify(r));
-        assert.ok(Math.abs(r.stallTime-(rate===3?.75:.5))<1e-6,JSON.stringify(r));
-        assert.deepEqual(r.errors,[0,'']); distances.push(r.metres);
+        assert.ok(r.stallTime>0 && r.stallTime<=(rate===3?.750001:.500001),JSON.stringify(r));
+        assert.ok(r.longSteps.every(dt=>dt>0 && dt<=(rate===3?.750001:.500001)),JSON.stringify(r));
+        assert.ok(r.longClock>0 && r.longDistance>.2 && r.slowNotice && !r.recoveryNotice,JSON.stringify(r));
+        assert.ok(Math.abs(r.recovered-.1*rate)<1e-6,JSON.stringify(r));
+        assert.deepEqual(r.errors,[0,'']); if (ms<=250 || rate===1) distances.push(r.metres);
         if(ms===50){
           assert.ok(Math.abs(r.turn.held-.4)<1e-6 && r.turn.angle>0,JSON.stringify(r.turn));
           if(rate===3) fastTurn=r.turn.angle;
           else assert.ok(fastTurn>r.turn.angle,'equal real helm time turns through more sailing time at 3×');
         }
         if (rate===3) fastDistances[ms]=r.metres;
-        else assert.ok(fastDistances[ms]/r.metres>2.7,'distance sailed at threefold pace');
+        else if(ms<=250) assert.ok(fastDistances[ms]/r.metres>2.7,'distance sailed at threefold pace');
         console.log(rate+'×, '+ms+' ms/frame:',r.time.toFixed(3)+' sim s,',r.metres.toFixed(2)+' m');
       }
       assert.ok(Math.max(...distances)-Math.min(...distances)<.05*Math.max(...distances));
@@ -159,6 +266,9 @@ async function passage(page, interval, rate) {
     await page.locator('#passage-helm').click(); assert.equal(await elapsed(),600);
     await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');
     assert.equal(await pace.textContent(),'原速 1×');
+    await cpuBudget(page);
+    await stalledSounding(page);
+    for (const rate of [1,8,24]) await stalledPilot(page,rate);
     await wildlifeUploads(page);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

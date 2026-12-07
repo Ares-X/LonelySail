@@ -1,0 +1,74 @@
+# Lone Sail · 孤帆
+
+[简体中文](./README.md) · **English**
+
+> One sailor, one sailboat, and a seemingly endless sea.
+
+[**Set sail · Play in your browser**](https://lonelysail.ares-x.com/) · [Offline edition](./lone_sail_v2.html) · [Sailing guide (中文)](./docs/player-guide.md)
+
+[![Lone Sail — game cover](./assets/ui/harbour-cover.webp)](https://lonelysail.ares-x.com/)
+
+**Lone Sail is a 3D sailing game about the freedom of the open sea, playable directly in your browser.**
+
+Leave the harbor behind and follow the wind. Sail through towering waves and thunderstorms, cross the ocean alone beneath the moon, or lower your sails in a sheltered lagoon and cast a fishing line. Listen to the waves against the hull as daylight slowly fades.
+
+There is no rush to be anywhere. Explore the far side of the chart when you feel adventurous, or simply drift with the wind when you need a quiet moment. Carry a letter for a stranger, discover a story at the next port, or do nothing at all and watch the sea.
+
+## Life at sea
+
+- **Sail at your own pace** — Take the helm, raise your sails, trim the sheets, and feel how wind and swell shape your journey. Or follow a charted route and watch the coastline slip away.
+- **Chase the changing light** — Experience dawn, sunsets, moonlit waters, thick fog, and thunderstorms. Watch the ocean reflect the changing sky, with bioluminescent waters and the northern lights on night voyages.
+- **Explore eight connected seas** — Discover tropical atolls, glaciers, volcanic islands, and offshore storms across a world spanning 76.8 km east to west and 38.4 km north to south.
+- **Go fishing** — Try float fishing, lure fishing, and bottom fishing. Learn to cast, play, and land your catch as you discover 125 fish species and fill your fish almanac.
+- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, upgrade your boat, and discover the people and stories of coastal ports.
+- **Remember your voyage** — Choose from different sailing vessels and photograph whales, seabirds, and ocean scenery. Follow mysterious rumors into the fog to discover unusual ruins.
+
+## Where will the wind take you?
+
+| Sea region | What awaits |
+| --- | --- |
+| Cloudmirror Sea (云镜海) | Clouds reflected on calm waters |
+| Homeward Basin (回帆海盆) | Ocean swells and golden sunsets |
+| Startide Sea (星潮海) | Deep blue nights and glowing waters |
+| Long Isles Channel (长屿水道) | Turquoise currents and leaping flying fish |
+| Southern Basin (南回海盆) | Jellyfish, whales, and warm ocean eddies |
+| Storm Strait (风暴海峡) | Sheets of rain, strong winds, and towering waves |
+| Emerald Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
+| Northern Crown Sea (北冕外海) | Drifting ice, glaciers, and auroras |
+
+[Visit the glass lagoon (白沙浅湾)](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.ares-x.com/?scene=ink-sea)
+
+## Your first voyage
+
+Open [lonelysail.ares-x.com](https://lonelysail.ares-x.com/) and select **启航** (Set sail). No installation is required. Keyboard and touch controls are supported.
+
+The following controls will help you navigate the current Chinese-language game interface. The Chinese names of the sea regions above also correspond to the in-game chart.
+
+| Action | Key |
+| --- | --- |
+| Raise sails / lower sails | W / S |
+| Steer left / right | A / D |
+| Switch camera view | C |
+| Open the nautical chart | G |
+| Go fishing | F |
+| Take out the camera | P |
+| Hide the interface and enjoy the view | U |
+| Open the sailing guide | H |
+
+On a touchscreen, drag the helm in the lower-left corner and open the sail controls (帆装) in the lower-right corner to raise or lower your sails.
+
+Prefer to sail offline? Download [lone_sail_v2.html](./lone_sail_v2.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.ares-x.com/?graphics=safe).
+
+For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
+
+## About the project
+
+Lone Sail is meant to be a little world at sea that you can return to whenever you like — somewhere for both the adventure of a storm and the quiet pleasure of an ordinary voyage.
+
+If you encounter a problem or have an idea for something you would love to do at sea, share it in [Issues](https://github.com/Ares-X/LonelySail/issues).
+
+For developers: [Source and architecture (中文)](./docs/architecture.md) · [Build, tests, and asset credits (中文)](./docs/development.md)
+
+---
+
+May every voyage bring you something new to discover.
