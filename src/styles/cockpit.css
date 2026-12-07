@@ -6,7 +6,7 @@
 #brand-mark{width:34px;height:39px;color:#f6e4c3}
 #masthead>div{display:grid;gap:3px}
 #deck-location{font:600 18px/1.1 var(--serif);letter-spacing:.08em}
-#deck-vessel{color:#eee9dc;font:500 11px/1.3 var(--sans);letter-spacing:.09em}
+#deck-vessel{max-width:min(24ch,30vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#eee9dc;font:500 11px/1.3 var(--sans);letter-spacing:.09em}
 #actions{top:max(18px,env(safe-area-inset-top));right:max(var(--deck-edge),env(safe-area-inset-right));align-items:center;gap:1px;padding:3px;background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:9px;box-shadow:0 3px 14px #0a26323b}
 #actions .hud-button{min-height:44px;min-width:52px;padding:0 12px;border-radius:5px;gap:7px;color:var(--deck-light);font:500 13px var(--sans)}
 #actions .icon,#deck-tools .icon{color:#d5e1dc;width:19px;height:19px}

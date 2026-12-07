@@ -11,6 +11,34 @@ const Shipyard = {
     madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
   },
   fresh() { return {}; },
+  nameLimit:24,
+  cleanName(value) {
+    if (typeof value!=='string') return '';
+    // Strip control and bidi formatting characters, retaining joiners for
+    // scripts and emoji. Render names as text and isolate their direction.
+    return value.normalize('NFC')
+      .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu,'')
+      .replace(/\s+/gu,' ').trim();
+  },
+  displayName(ship) { return Ledger.state?.shipyard[ship.id]?.name || ship.name; },
+  personalize(ship, {name,dye}) {
+    const custom=this.cleanName(name);
+    if ([...custom].length>this.nameLimit) throw Error('船名最多 '+this.nameLimit+' 个字符。');
+    return Ledger.change(draft=>{
+      const fit={...this.fit(ship.id,draft.shipyard)};
+      if (name!==undefined) {
+        if (custom) fit.name=custom;
+        else delete fit.name;
+      }
+      if (dye!==undefined && dye!==fit.dye) {
+        if (!PortOffice.atPort() || Boat.ship!==ship) throw Error('靠港后才可更换帆布。');
+        if (!Object.hasOwn(this.dyes,dye) || (dye!=='original' && !fit.wardrobe.includes(dye)))
+          throw Error('可更换本船帆柜里已有的颜色。');
+        fit.dye=dye;
+      }
+      draft.shipyard[ship.id]=fit;
+    });
+  },
   fit(shipId, yard=Ledger.state.shipyard) {
     const saved=yard[shipId];
     if (!saved) return this.standard;
@@ -27,13 +55,15 @@ const Shipyard = {
         const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard));
         draft.shipyard[shipId]={...fit, condition:Math.max(0,fit.condition-loss)};
       });
-      UI.toast('触礁 · '+FLEET.find(ship=>ship.id===shipId).name+'船况 '+this.fit(shipId).condition+'%');
+      const ship=FLEET.find(vessel=>vessel.id===shipId);
+      UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
   render(root) {
     const ship=Boat.ship, fit=this.fit(ship.id), balance=Ledger.state.coins, port=PortOffice.atPort();
     const heading=document.createElement('h3');
-    heading.textContent=ship.name+' · '+ship.type;
+    heading.append(document.createElement('bdi'), ' · '+ship.type);
+    heading.firstElementChild.textContent=this.displayName(ship);
     root.append(heading);
     const group=(title,kind)=>{
       const section=document.createElement(title?'section':'div');

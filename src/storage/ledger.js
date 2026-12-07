@@ -2,7 +2,9 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh(), homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
+      journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
+      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -25,15 +27,22 @@ const Ledger = {
     }
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
+      if (Object.hasOwn(fit,'name')) {
+        const name=Shipyard.cleanName(fit.name);
+        if (name && [...name].length<=Shipyard.nameLimit) fit.name=name;
+        else delete fit.name;
+      }
     }
     Naturalist.validateDiscoveries(saved.journal.discoveries);
     Archaeology.validate(saved.archaeology);
+    VoyageLog.validate(saved.logbook);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
     HomeBay.validate(saved.homeBay);
+    ChartSurvey.validate(saved.exploration);
     return saved;
   },
   init() {

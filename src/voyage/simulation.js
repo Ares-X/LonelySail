@@ -72,7 +72,9 @@ function simulateVoyage(dt, helmDt, viewDt) {
 function presentVoyage(presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
+  VoyageLog.update();
   Storm.update(presentDt,W);
+  NightMeteors.update(W);
   ReefSwimmers.update();
   HomeBay.updateSound();
   ElderGaze.update(presentDt,W);
@@ -82,5 +84,6 @@ function presentVoyage(presentDt) {
   }
   S.pendingHullSound = null;
   Boat.gybe = 0;
+  ChartSurvey.watch(presentDt);
   UI.update(presentDt, W); FishingHUD.update(presentDt);
 }

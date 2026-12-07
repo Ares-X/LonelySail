@@ -76,7 +76,7 @@ function resumeVoyageAudio() {
 }
 document.addEventListener('visibilitychange', () => {
   resetVoyageClock();
-  if (document.hidden) { resetInput(); Storm.pending = null; }
+  if (document.hidden) { resetInput(); Storm.pending = null; VoyageLog.flush(true); }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
@@ -161,5 +161,10 @@ if (!savedAnchorage) {
 }
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
+const sharedMarkId=QS.get('mark');
+if (sharedMarkId && !Chart.target) {
+  const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
+  if (sharedMark) Chart.select(sharedMark);
+}
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();

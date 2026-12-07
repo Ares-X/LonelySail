@@ -52,6 +52,20 @@ function updateSkyReflection(timer) {
   timer?.end();
 }
 
+function drawVoyageSky(timer) {
+  gl.depthMask(false);
+  timer?.begin('sky');
+  const sky = PR.sky;
+  gl.useProgram(sky.p);
+  common(sky);
+  gl.uniform4fv(sky.u.uMeteorHead, NightMeteors.head);
+  gl.uniform4fv(sky.u.uMeteorTail, NightMeteors.tail);
+  setU(sky, 'uInvVP', Cam.invVProt);
+  setU(sky, 'uCamPos', [0,0,0]);
+  drawFS();
+  timer?.end();
+}
+
 function drawSpindrift(W, timer) {
   const dryWind=smooth(7.8,14.3,W.wind);
   const stormWind=smooth(6.8,11.25,W.wind)*Math.max(smooth(.16,.61,W.rain),smooth(.36,.75,W.storm),smooth(.33,.65,W.fogA));

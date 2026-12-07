@@ -15,7 +15,7 @@ const skySymbols = {
   fog: '<path d="M20 25h20m-16 5h21m-27 5h23m-18 5h20"/>',
   calm: '<path d="M18 29q5-4 10 0t10 0t9 0m-29 8q5-4 10 0t10 0t9 0"/>',
 };
-function skyReading(W) {
+function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
   if (W.rain > .90) return ['downpour','暴雨'];
@@ -28,7 +28,7 @@ function skyReading(W) {
   if (W.wind < 3.4) return ['breeze','微风'];
   if (W.cloud > .77) return ['overcast','阴天'];
   if (W.cloud > .47) return ['cloud','多云'];
-  return Sky.sunDir[1] < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
+  return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
 }
 const UI = {
   toastT: 0, t: 0, chartT: 0, hidden: false, weatherSign: '', previewHotkeys: true,
@@ -229,13 +229,33 @@ const UI = {
     this.initFleet(); Chart.init(); PassagePilot.init();
   },
   initFleet() {
-    const list = byId('fleet-list');
+    const list = byId('fleet-list'), form=byId('fleet-identity');
+    const name=byId('fleet-name'), dye=byId('fleet-dye'), status=byId('fleet-identity-status');
+    const save=form.querySelector('button');
+    form.oninput=()=>{ status.textContent=''; this.syncFleetIdentity(); };
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if (save.disabled) return;
+      const ship=Boat.ship, nameEdit=name.value===name.dataset.saved ? undefined : name.value;
+      const dyeEdit=dye.disabled || dye.value===dye.dataset.saved ? undefined : dye.value;
+      form.dataset.saving='';
+      this.syncFleetIdentity();
+      try {
+        await Shipyard.personalize(ship,{name:nameEdit,dye:dyeEdit});
+        if (Boat.ship===ship) {
+          this.markShip(true);
+          if (dyeEdit!==undefined && byId('fleet').open) showDockModels();
+          status.textContent='船只档案已保存。';
+        }
+      } catch (error) { status.textContent=error.message; }
+      finally { delete form.dataset.saving; this.syncFleetIdentity(); }
+    };
     for (const ship of FLEET) {
       const card = document.createElement('button'); card.className = 'fleet-ship';
       card.dataset.ship = ship.id;
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
-          <span class="ship-name">${ship.name}</span><span class="ship-handling">${ship.handling}</span>
+          <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
           <span class="ship-spec"><span class="ship-type">${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board">换乘此船 <svg class="icon" aria-hidden="true"><use href="#i-course"/></svg></span>
         </span>`;
@@ -262,7 +282,7 @@ const UI = {
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
     try { localStorage.setItem('lone-sail.ship', ship.id); } catch {}
-    this.markShip(); this.toast(ship.name + ' · ' + ship.type);
+    this.markShip(); this.toast(Shipyard.displayName(ship) + ' · ' + ship.type);
   },
   toggleTrim() {
     const auto = !Boat.autoTrim;
@@ -356,11 +376,13 @@ const UI = {
     Weather.setOverride(i); byId('weather-mode').value = String(i);
     this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
   },
-  markShip() {
+  markShip(resetIdentity=false) {
     const list=byId('fleet-list');
     for (const card of list.children) {
       const aboard=card.dataset.ship===Boat.ship.id;
       card.setAttribute('aria-pressed', String(aboard));
+      const ship=FLEET.find(item=>item.id===card.dataset.ship);
+      setReadout(card.querySelector('.ship-name'), Shipyard.displayName(ship));
       const load=card.querySelector('[data-load]');
       load.hidden=!aboard || !Freight.cargoKg;
       if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
@@ -371,7 +393,32 @@ const UI = {
       list.prepend(current);
       if (focus) focus.focus({preventScroll:true});
     }
-    byId('fleet-open').title = '船坞（B） · ' + Boat.ship.name + ' · ' + Boat.ship.type;
+    this.syncFleetIdentity(resetIdentity);
+    const name=Shipyard.displayName(Boat.ship);
+    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type;
+    setReadout(byId('deck-vessel'),name);
+  },
+  syncFleetIdentity(resetFields=false) {
+    const form=byId('fleet-identity'), name=byId('fleet-name'), dye=byId('fleet-dye');
+    const ship=Boat.ship, fit=Shipyard.fit(ship.id);
+    const changedShip=resetFields || name.dataset.profileVessel!==ship.id;
+    if (changedShip || name.value===name.dataset.saved) name.value=fit.name || '';
+    name.dataset.profileVessel=ship.id; name.dataset.saved=fit.name || '';
+    name.placeholder=ship.name;
+    const owned=Array.isArray(fit.wardrobe)?fit.wardrobe:[];
+    const colors=Object.keys(Shipyard.dyes).filter(id=>id==='original' || owned.includes(id));
+    if (colors.join(',')!==dye.dataset.colors) {
+      dye.replaceChildren(...colors.map(id=>new Option(Shipyard.dyes[id].name,id)));
+      dye.dataset.colors=colors.join(',');
+      dye.value=fit.dye;
+    }
+    if (changedShip || dye.value===dye.dataset.saved) dye.value=fit.dye;
+    dye.dataset.saved=fit.dye;
+    const busy=!Ledger.loaded || Object.hasOwn(form.dataset,'saving');
+    name.readOnly=busy;
+    dye.disabled=busy || !PortOffice.atPort() || colors.length<2;
+    form.querySelector('button').disabled=busy ||
+      (name.value===name.dataset.saved && (dye.disabled || dye.value===dye.dataset.saved));
   },
   leaveChart() {
     byId('chart').close();
@@ -403,7 +450,12 @@ const UI = {
       view.disabled=Fishing.phase!=='off' || TempleView.active;
     }
     if (id === 'chart') Chart.draw();
-    if (id === 'fleet') { this.markShip(); panel.querySelector('[aria-pressed=true]').focus(); showDockModels(); }
+    if (id === 'fleet') {
+      byId('fleet-identity-status').textContent='';
+      this.markShip(true);
+      panel.querySelector('[aria-pressed=true]').focus();
+      showDockModels();
+    }
   },
   toggleMusic() {
     Snd.musicOn=!Snd.musicOn;
@@ -445,7 +497,7 @@ const UI = {
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
     const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
-    setReadout(byId('deck-vessel'), Boat.ship.name);
+    setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));
     const clockNote=S.clockSlowed ? ' · 航行时钟已减速' : '';
     setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2) + clockNote);
     Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
