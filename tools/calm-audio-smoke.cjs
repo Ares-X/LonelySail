@@ -76,6 +76,7 @@ async function main() {
       await page.keyboard.press('h');
       await page.locator('#sailing-view').selectOption('2');
       await page.waitForFunction(() => window.GAME && Snd.ready && Snd.ctx.state === 'running');
+      assert.ok(await page.evaluate(() => Snd.foleyReady), 'offline wind recording decodes');
       await page.evaluate(() => {
         const stems = {air: Snd.windPan, ocean: gainNode(Snd.ocean.gain), wash: gainNode(Snd.wash.gain),
           wake: gainNode(Snd.wake.gain), shore: Snd.shorePan, ambience: Snd.amb};
