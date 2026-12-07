@@ -8929,7 +8929,7 @@ uniform vec4 uRainBolt;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
-  const vec2 corners[6]=vec2[6](vec2(-1,0),vec2(1,0),vec2(-1,1),vec2(-1,1),vec2(1,0),vec2(1,1));
+  const vec2 corners[4]=vec2[4](vec2(-1,0),vec2(1,0),vec2(-1,1),vec2(1,1));
   int i=gl_InstanceID;uint id=uint(i);vDrop=corners[gl_VertexID];
   vec3 p,vel;float diameter,weight,shutter;
   vBead=0.;vFlash=rainUnit(id+536u);
@@ -31932,7 +31932,7 @@ function render(omit) {
     const bearing=Storm.bolt[0];
     setU(P,'uRainBolt',[Math.sin(bearing)*.982,.189,Math.cos(bearing)*.982,Storm.flash]);
     setU(P,'uCount',count);
-    gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLES,0,6,576+Math.ceil(count));
+    gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,576+Math.ceil(count));
   }
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
