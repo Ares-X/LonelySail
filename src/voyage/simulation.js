@@ -1,7 +1,7 @@
 // Authoritative voyage time and motion persist across presentation frames.
 const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 
-const voyagePausePanels = ['port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper'].map(id=>byId(id));
+const voyagePausePanels = ['port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper','sea-bottles'].map(id=>byId(id));
 const voyageChartPanel = byId('chart');
 
 function modalPaused() {
