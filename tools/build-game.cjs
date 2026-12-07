@@ -30,7 +30,7 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, {page, startup}) {
+function renderEdition(online, code, {page, startup}, previewWebsite) {
   const files = new Map(), media = new Map();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
@@ -48,12 +48,11 @@ function renderEdition(online, code, {page, startup}) {
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
-    const production = process.env.GITHUB_REF_NAME === 'main';
-    if (!production) {
+    if (previewWebsite) {
       for (const [name, content] of websiteFiles(true)) files.set(name, content);
     }
     html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
-    const websiteURL = production ? 'https://wiki.lonelysail.app/' : '/discover/';
+    const websiteURL = previewWebsite ? '/discover/' : 'https://wiki.lonelysail.app/';
     html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
@@ -92,7 +91,8 @@ function renderBuild(online, options = {}) {
   }
   const offline = renderEdition(false, game.code, shell);
   if (!online) return offline;
-  const files = renderEdition(true, game.code, shell);
+  const previewWebsite = options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main');
+  const files = renderEdition(true, game.code, shell, previewWebsite);
   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
   return files;
 }

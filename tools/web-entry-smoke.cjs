@@ -16,7 +16,7 @@ const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', 
 const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
 async function startSite() {
-  const files = renderBuild(true);
+  const files = renderBuild(true, {previewWebsite:true});
   const requests = [];
   const state = {requests, scriptFailure:null, gate:null, audioGate:null, audioFailure:false};
   const server = http.createServer(async (req, res) => {
@@ -361,11 +361,9 @@ async function offlineVoyage(page, site) {
       await page.addInitScript(observeBrowserAudio);
       await page.addInitScript(observeFoleyBanks);
       page.setDefaultTimeout(process.env.CI ? 90000 : 30000);
-      const errors = [];
-      page.on('pageerror', error => errors.push(error.message));
+      const pageError = new Promise((_, reject) => page.once('pageerror', reject));
       try {
-        await test(page, site);
-        assert.deepEqual(errors, []);
+        await Promise.race([test(page, site), pageError]);
       } finally { await page.close(); }
     }
     console.log('The web build keeps one game download, accepts an early touch, loads charts on demand and retries a failed scene link. The offline game sails without network requests.');

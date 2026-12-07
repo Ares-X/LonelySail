@@ -14,6 +14,7 @@ const websiteSources = fs.readdirSync(path.join(__dirname, '../website'), {recur
 for (const preview of [false, true]) {
   const origin = preview ? 'https://lonelysail-staging.pages.dev' : official;
   const mount = preview ? '/discover/' : '/';
+  const game = preview ? '/' : 'https://lonelysail.app/';
   const files = websiteFiles(preview);
   const publishedAssets = new Set([...files.keys()]
     .filter(name => name.startsWith('assets/website/'))
@@ -34,7 +35,10 @@ for (const preview of [false, true]) {
       assert.ok(html.includes('<link rel="canonical" href="' + official + publicPath + '">'),localPath);
       if (!preview) assert.ok(files.get('sitemap.xml').includes('<loc>' + official + publicPath + '</loc>'));
       assert.equal((html.match(/<h1[\s>]/g) || []).length, 1, localPath);
-      assert.ok(html.includes('href="' + (preview ? '/' : 'https://lonelysail.app/') + '"'), 'Missing game link ' + localPath);
+      assert.ok(html.includes('href="' + game + '"'), 'Missing game link ' + localPath);
+      if (route==='guide/') {
+        assert.ok(html.includes('href="' + game + 'download/lonelysail.html"'), 'Missing game download at ' + localPath);
+      }
       for (const target of locales) {
         assert.ok(html.includes('rel="alternate" hreflang="' + target.lang + '" href="' + official + '/' + target.prefix + route + '"'));
         assert.ok(html.includes('hreflang="' + target.lang + '" href="' + mount + target.prefix + route + '"'), 'Missing language switch at ' + localPath);

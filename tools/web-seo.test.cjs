@@ -28,7 +28,9 @@ function checkSharing(files, file, canonical) {
 }
 
 test('game advertises its canonical share image and host-specific sitemap', () => {
-  const files = renderBuild(true);
+  const files = renderBuild(true, {previewWebsite:false});
+  assert.ok(files.get('index.html').includes('id="discover-link" href="' + wiki + '"'));
+  assert.ok(![...files.keys()].some(name => name.startsWith('discover/')));
   const {game, image} = checkSharing(files,'index.html',homepage);
   assert.match(image.pathname, /^\/assets\/ui\/harbour-cover\./);
   assert.equal(game.image, image.href);

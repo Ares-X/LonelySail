@@ -113,7 +113,7 @@ async function schoolEntry(page,edge) {
   await finishCast(page);
   const sample=()=>page.evaluate(()=>{
     const s=sailQA.Fishing.shoals[0], delta=Math.hypot(s.x-sailQA.Fishing.target.x,s.z-sailQA.Fishing.target.z);
-    return {pressure:s.pressure,alarm:s.alarm || 0,delta};
+    return {schoolId:s.schoolId,pressure:s.pressure,alarm:s.alarm || 0,delta};
   });
   const landed=await sample(); await advance(page,2); const startled=await sample();
   await advance(page,12); const settled=await sample();
@@ -195,7 +195,16 @@ async function main() {
     await action.press('Enter');
     const enterCast=await finishCast(mobile);
     assert.equal(Math.round(enterCast.range),15,'单次激活按预设抛距');
-    const centre=await schoolEntry(page,false), edge=await schoolEntry(page,true);
+    // School pressure survives a reload. Compare the same shoal in two untouched saves.
+    async function freshCast(edge) {
+      const trial=await browser.newPage();
+      trial.on('pageerror',e=>errors.push(e.message));
+      try { return await schoolEntry(trial,edge); }
+      finally { await trial.close(); }
+    }
+    const centre=await freshCast(false), edge=await freshCast(true);
+    assert.ok(centre.landed.schoolId);
+    assert.equal(edge.landed.schoolId,centre.landed.schoolId);
     assert.ok(centre.startled.alarm>.40 && centre.startled.delta>centre.landed.delta+1,
       '重饵投进鱼群中心后小鱼散开，原钓点离鱼群变远');
     assert.ok(centre.landed.pressure>.1 && edge.landed.pressure===0 && edge.startled.alarm===0,
