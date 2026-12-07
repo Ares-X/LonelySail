@@ -126,6 +126,7 @@ void main(){clipIslandBed();o=vec4(0.);}
 const FS_ISL = PREC + ISLAND_BED_CLIP + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast, uKeeperCape;
 uniform vec3 uBedrock; uniform vec4 uIslS;
+uniform vec4 uCampSite,uCampAxes,uCampRoof,uCampRain,uCampFire,uCampGlow;
 uniform vec3 uCamPos; in vec3 vW, vN; in vec2 vLP; out vec4 o;
 
 
@@ -754,6 +755,36 @@ void main(){
   alb*=mix(vec3(1.),mix(vec3(.53,.56,.54),vec3(.34,.42,.29),wrack),tide*(1.-.55*swashMask));
   alb*=mix(vec3(1.),vec3(.78,.78,.75),swash);
   alb*=1.-uWet*.15;
+  // The clearing uses the surveyed island itself. In the boot-worn strip
+  // sand shows through the pine litter; the tarp and rock ring shade the soil.
+  float campArea=0.,campRoof=0.,campPuddle=0.,campSoot=0.;
+  if(uPineCoast>.5 && uCampSite.w>.5){
+    vec2 delta=vW.xz-uCampSite.xz;
+    vec2 uv=vec2(dot(delta,uCampAxes.xy),dot(delta,uCampAxes.zw));
+    campArea=1.-smoothstep(6.,10.,length(uv));
+    if(campArea>0.){
+      vec2 a=uv-vec2(2.4,-7.),line=vec2(-2.65,7.2);
+      float path=length(a-line*clamp(dot(a,line)/dot(line,line),0.,1.));
+      float traffic=1.-smoothstep(.36,.82+.18*n2,min(path,abs(length(uv)-1.)));
+      float inside=min(min(uv.x-uCampRoof.x,uCampRoof.y-uv.x),min(uv.y-uCampRoof.z,uCampRoof.w-uv.y));
+      campRoof=smoothstep(-.18,.17,inside);
+      float wet=mix(uCampRain.x,uCampRain.y,campRoof);
+      float grit=vnoise(vLP*14.2+.35*n2);
+      vec3 earth=mix(vec3(.075,.049,.027),vec3(.29,.221,.126),.30+.34*n2+.30*grit);
+      alb=mix(alb,earth,campArea*(.73*traffic+.16*campRoof));
+      alb*=1.-campArea*(.24*wet+.20*campRoof);
+      campSoot=(1.-smoothstep(.52,1.03+.08*n2,length(uv)))*campArea;
+      alb=mix(alb,vec3(.035,.025,.019)*(.64+.60*grit),.82*campSoot);
+      campPuddle=wet*wet*campArea*(1.-campRoof)*smoothstep(.52,.72,n2)*smoothstep(.80,.985,N.y);
+      if(campPuddle>.005){
+        vec2 tiled=uv*2.7,id=floor(tiled),centre=.25+.50*vec2(hash12(id),hash12(id+4.7));
+        vec2 r=fract(tiled)-centre;
+        float phase=fract(uCampRain.w*.78+hash12(id+7.12)),edge=length(r)-phase*.42;
+        float ring=sin(edge*115.)*exp(-abs(edge)*40.)*(1.-phase)*uCampRain.z;
+        N=normalize(N+vec3(r.x,0.,r.y)*ring*.19*campPuddle);
+      }
+    }
+  }
   float ndl=max(dot(N,uSunDir),0.);
   vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
   float skyVisibility=1.;
@@ -767,6 +798,17 @@ void main(){
   vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+diffuseSky(N,uSunDir,uAmbBot,uAmbTop)*(.9*skyVisibility);
   if(uFlash>.001) lit+=uFlash*flashIrradiance(N,boltDirection(uBolt.x));
   vec3 col=alb*lit;
+  if(campArea>0.){
+    col*=1.-.44*campRoof;
+    vec3 toFire=uCampFire.xyz-vW;float d2=dot(toFire,toFire);
+    vec3 fireLight=uCampGlow.rgb*(uCampFire.w+.14*uCampGlow.w)*campArea/(1.+d2);
+    col+=alb*fireLight*(.12+.76*max(dot(N,toFire*inversesqrt(max(.01,d2))),0.));
+    if(campPuddle>.005){
+      vec3 R=reflect(-V,N);float fresnel=.035+.42*pow(1.-max(dot(N,V),0.),4.);
+      col=mix(col,skyRadianceAt(skyProbeUV(R),2.1),campPuddle*fresnel);
+      col+=fireLight*campPuddle*pow(max(dot(R,normalize(toFire)),0.),25.)*.34;
+    }
+  }
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
   if(wetMirror>.005){
     vec3 swR=reflect(-V,N);

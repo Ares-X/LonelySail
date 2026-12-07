@@ -17,6 +17,7 @@ Spray.init(); Fish.init(); Birds.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();
 Anchorage.init();
+CampShore.init();
 const savedAnchorage=Anchorage.read();
 const resumeVoyage=savedAnchorage?.position || recoveredVoyage;
 if (savedAnchorage) {

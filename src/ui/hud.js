@@ -123,6 +123,15 @@ const UI = {
         this.applyVol();
       });
     }
+    for(const [id,layer] of [['camp-fire-sound','fireOn'],['camp-roof-sound','rainOn']]){
+      const input=byId(id), key='lone-sail.'+id;
+      try { input.checked=localStorage.getItem(key)!=='0'; } catch {}
+      CampAudio[layer]=input.checked;
+      input.addEventListener('change',()=>{
+        try { localStorage.setItem(key,input.checked?'1':'0'); } catch {}
+        CampAudio.setEnabled(layer,input.checked);
+      });
+    }
     try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
     byId('music-toggle').onclick=()=>this.toggleMusic();
     this.applyVol();

@@ -11,7 +11,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
-  '.webp':'image/webp', '.woff2':'font/woff2'};
+  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary'};
 
 async function startSite() {
   const files = renderBuild(true);
@@ -62,6 +62,7 @@ async function queuedVoyage(page, site) {
   const chartImages = await page.evaluate(() => ['chart-paper', 'chart-world-paint', 'chart-landmarks'].map(id =>
     new URL(document.getElementById(id).dataset.src, location.href).pathname));
   const [paper, world, local] = chartImages.map(url => url.slice(1));
+  assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'Offshore sailing must not download camp models');
   assert.ok([paper, world, local].every(name => !site.requests.includes(name)), 'Map art downloaded before opening the chart');
   await page.keyboard.press('g');
   await page.locator('#chart[open]').waitFor();

@@ -41,6 +41,12 @@ const Cam = {
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
+    if (CampShore.active) {
+      CampShore.camera(this);
+      this.near=.09;
+      this.updateMatrices(aspect);
+      return;
+    }
     // Some routes compose the boat and a landmark across the horizon.
     // On narrow displays open the vertical field to keep both.
     const fishing = Fishing.phase !== 'off';
@@ -201,6 +207,9 @@ const Cam = {
     // Seated deck views also need room for nearby shrouds and cabin rails.
     const onDeck=deck && DeckWalk.station!=='helm';
     this.near=Cabin.active || Cabin.shift ? .10 : this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
+    this.updateMatrices(aspect,sceneFrame,frameAspect);
+  },
+  updateMatrices(aspect,sceneFrame=false,frameAspect=aspect) {
     this.far=60000;
     this.proj = M4.persp(this.fov, aspect, this.near, this.far);
     // Horizontal lens shift composes the landmark alongside the hull. Keep

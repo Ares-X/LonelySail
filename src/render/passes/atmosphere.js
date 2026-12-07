@@ -139,9 +139,13 @@ function drawRainAndSpray(W, omit) {
   if (W.rain > .001) {
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const P=PR.rain;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
-    const sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
-    setU(P,'uSheltered',+!!sheltered);
-    if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
+    const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
+    setU(P,'uSheltered',camp?2:+!!sheltered);
+    if(camp){
+      const r=CampLife.roof;
+      setU(P,'uCampOrigin',[camp.firePoint[0],camp.firePoint[2]]);setU(P,'uCampAxes',camp.roofAxes);
+      setU(P,'uCampHeights',camp.roofHeights);setU(P,'uCampBounds',[r.uMin,r.uMax,r.vMin,r.vMax]);
+    } else if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
     setU(P,'uT',S.simT%256);setU(P,'uRain',W.rain);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);

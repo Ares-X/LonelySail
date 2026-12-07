@@ -1,0 +1,106 @@
+// The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
+const CampLife = {
+  roof:Object.freeze({uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65,frontHeight:2.05,backHeight:1.22}),
+  visit:0, site:null, current:null, controls:null,
+  coverage(u,v) {
+    const r=this.roof;
+    return smooth(-.10,.12,Math.min(u-r.uMin,r.uMax-u,v-r.vMin,r.vMax-v));
+  },
+  sample() { return this.current; },
+  inReach() { return !!this.site && CampShore.distanceTo(0,0)<=2.75; },
+  enter(site) {
+    if (this.site===site) return;
+    if (this.site) this.leave();
+    this.site=site;
+    this.fire=new CampfireSimulation('out');
+    this.illumination=createFireIllumination('windward-pines');
+    const origin=site.world(0,0), u=site.world(1,0), v=site.world(0,1), r=this.roof;
+    this.origin=origin;
+    this.axes=[Globe.dx(u.x-origin.x),u.z-origin.z,Globe.dx(v.x-origin.x),v.z-origin.z];
+    this.floorY=site.ground(0,0);
+    this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
+      firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
+      roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
+                   site.ground((r.uMin+r.uMax)*.5,r.vMax)+r.backHeight]};
+    this.refresh(0);
+    const actions=document.getElementById('camp-actions');
+    this.mount(actions);
+    CampCooking.mount(actions);
+  },
+  advanceWetness(value,target,dt) {
+    return lerp(value,target,-Math.expm1(-dt/(target>value?25:180)));
+  },
+  refresh(dt) {
+    const sample=this.current, listener=sample.listener, local=sample.weather;
+    const w=Weather.cur, pos=CampShore.player, uv=this.site.local(pos.x,pos.z);
+    sample.elapsed=S.simT;
+    sample.fire=this.fire.snapshot(S.simT);
+    sample.firePoint[0]=Globe.dx(this.origin.x-Waves.originX);
+    sample.firePoint[1]=this.floorY+.11;
+    sample.firePoint[2]=this.origin.z-Waves.originZ;
+    local.rain=w.rain; local.wind=w.wind; local.fog=w.fog; local.sun=Math.max(0,Sky.sunDir[1]);
+    local.windX=w.wind*Math.sin(Waves.windAng); local.windZ=w.wind*Math.cos(Waves.windAng);
+    local.flash=Storm.flash;
+    local.wetOpen=this.advanceWetness(local.wetOpen,local.rain,dt);
+    // Wind-blown spray still dampens the floor under canvas.
+    local.wetCovered=this.advanceWetness(local.wetCovered,local.rain*.055,dt);
+    listener.roof=this.coverage(uv.u,uv.v);
+    listener.rain=local.rain*(1-listener.roof);
+    listener.wetness=lerp(local.wetOpen,local.wetCovered,listener.roof);
+    listener.distance=Math.hypot(uv.u,uv.v);
+    this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
+    this.syncControls();
+  },
+  update(dt) {
+    if (!this.current) return;
+    this.fire.advance(dt,S.simT);
+    this.refresh(dt);
+    CampCooking.update(dt);
+  },
+  act(action) {
+    if (!this.inReach()) return false;
+    const fire=this.current.fire;
+    let changed=false;
+    if (action==='add') {
+      changed=this.fire.addWood(S.simT);
+      if (changed && fire.state==='small') this.fire.setState('steady',S.simT);
+      if (changed && fire.state==='steady') this.fire.setState('roaring',S.simT);
+    }
+    if (action==='ignite' && fire.state==='out') changed=this.fire.setState('small',S.simT);
+    if (action==='bank' && fire.flame>0) changed=this.fire.setState('embers',S.simT);
+    if (action==='extinguish' && fire.state!=='out') changed=this.fire.setState('out',S.simT);
+    if (changed) { this.refresh(0); CampCooking.update(0); }
+    return changed;
+  },
+  mount(parent) {
+    const group=document.createElement('div');
+    const button=(id,label,action)=>{
+      const b=document.createElement('button'); b.type='button'; b.id=id; b.textContent=label;
+      b.onclick=()=>this.act(action); group.appendChild(b); return b;
+    };
+    this.controls={group,add:button('camp-add-wood','添柴','add'),
+      ignite:button('camp-ignite','点火','ignite'),bank:button('camp-bank','压成余烬','bank'),
+      out:button('camp-extinguish','熄火','extinguish')};
+    parent.appendChild(group); this.syncControls();
+  },
+  syncControls() {
+    if (!this.controls) return;
+    const c=this.controls, f=this.current.fire, cold=f.state==='out', near=this.current.listener.distance<=2.75;
+    if(c.group.hidden===near) c.group.hidden=!near;
+    if(c.ignite.hidden===cold) c.ignite.hidden=!cold;
+    const banked=cold || f.state==='embers';
+    if(c.bank.hidden!==banked) c.bank.hidden=banked;
+    if(c.out.hidden!==cold) c.out.hidden=cold;
+    const full=f.fuel>=.98 && f.addedLogs>=CAMPFIRE_LOG_SLOTS;
+    if(c.add.disabled!==full) c.add.disabled=full;
+  },
+  leave() {
+    if (!this.current) return;
+    CampCooking.leave();
+    this.controls?.group.remove();
+    this.controls=null;
+    CampFirePass.release();
+    harbourRenderer?.camp.release();
+    this.site=this.current=this.fire=this.illumination=null;
+  }
+};

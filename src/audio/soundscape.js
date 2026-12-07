@@ -222,6 +222,9 @@ const Snd = {
       this.foley = foley;
       return true;
     }).catch(() => false);
+    C.addEventListener('statechange',()=>{if(C.state!=='running')CampAudio.leave(true);});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)CampAudio.leave(true);});
+    window.addEventListener('pagehide',()=>CampAudio.leave(true));
     this.ready = true;
   },
   async loadFoley() {
@@ -255,6 +258,10 @@ const Snd = {
   setVol(m, a) {
     if (!this.ready) return;
     this.musicLevel = m;
+    const wasMuted=!this.ambientLevel;
+    this.ambientLevel=a;
+    if(!a)CampAudio.leave(true);
+    else if(wasMuted)CampAudio.update(CampLife.sample());
     const t = this.ctx.currentTime;
     for (const [param, value] of [[this.mus.gain, this.musicOn ? m : 0], [this.amb.gain, a]]) {
       param.cancelScheduledValues(t); param.setTargetAtTime(value, t, .035);
@@ -356,6 +363,9 @@ const Snd = {
     // Control-rate filters glide between updates; contacts still use each simulation frame.
     this.mixClock += dt;
     if (this.mixClock >= .040) {
+      const camp=CampLife.sample();
+      CampAudio.update(camp);
+      const shelter=camp?.listener.roof || 0;
       const elapsed = this.mixClock;
       this.mixClock = 0;
       const swell = smooth(.06, 3.4, H), rise = clamp(s.vy / 2, -1, 1);
@@ -386,7 +396,7 @@ const Snd = {
       // rigging, while longer gusts move the lower band around the listener.
       const eddy = vnJ(this.windTravel / 19, .011*(Waves.originX+x+z+Waves.originZ), 103);
       const gustFront = vnJ(this.windTravel / 47, .007*(Waves.originZ+z), 211);
-      const windBody = (.22*breeze + .24*gale) * (.32 + .55*gust + .58*gustFront);
+      const windBody = (.22*breeze + .24*gale) * (.32 + .55*gust + .58*gustFront) * (1-.23*shelter);
       this.P(this.wind.gain, windBody * (this.windFoley ? .22 : 1));
       this.P(this.wind.filter.frequency, 420 + 640 * breeze + 980 * gale + (110 + 350 * gale) * eddy);
       this.P(this.wind.rate, .87 + .37*eddy, .23);
@@ -411,7 +421,7 @@ const Snd = {
       this.P(this.rigWind.gain, (.34 + .75*singing) * smooth(4, 17, relativeWind) * near
         * (.12 + .92*smooth(.38,.76,eddy)) * (.43+.57*gust));
       this.P(this.rigWind.filter.frequency, (460 + 50 * relativeWind + 290 * eddy) * this.hullPitch(), .18);
-      this.mixRain(s.rain, gust, gale, eddy);
+      this.mixRain(s.rain*(1-.42*shelter), gust, gale, eddy);
       // Small laps carry only along the beach. Large breakers reach listeners farther offshore.
       const runup = smooth(.045, .55, H*.5);
       let coast = s.island ? runup*Math.exp(-Math.max(0, s.shore)/(14 + 145*runup)) : 0;

@@ -8,6 +8,18 @@ const Galley = {
     const reserved=FishMarket.reservation(market);
     return Object.entries(market.hold).filter(([id,lot])=>Fishing.species.some(f=>f.id===id) && lot.count>(id===reserved?.id?reserved.quantity:0));
   },
+  takePortion(market,id,kg) {
+    const lot=this.portions(market).find(([key])=>key===id)?.[1];
+    if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-kg)>.001)
+      throw Error('舱里的鱼刚动过，重挑一尾。');
+    FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
+  },
+  thickness(kg) { return clamp(.75+.60*Math.sqrt(kg),.78,1.72); },
+  advanceDoneness(round,seconds,heat=1) {
+    round.faces[round.side]+=seconds*heat*(round.hot ? .142 : .034)/Math.sqrt(round.thickness);
+    round.core+=seconds*heat*(round.hot ? .063 : .049)/round.thickness;
+  },
+  cooked(round) { return round.core>=.78 && Math.min(...round.faces)>=.32; },
   init() {
     const dialog=byId('galley');
     byId('galley-close').onclick=byId('galley-done').onclick=()=>dialog.close();
@@ -81,7 +93,7 @@ const Galley = {
     r.species=Fishing.species.find(f=>f.id===(r.practice?'sardine':id));
     const lot=Ledger.state.fishMarket.hold[id];
     r.kg=r.practice ? .18 : lot ? FishMarket.lotKg(id,lot)/lot.count : 0;
-    r.thickness=clamp(.75+.60*Math.sqrt(r.kg),.78,1.72);
+    r.thickness=this.thickness(r.kg);
     const canvas=byId('grilling-fish');
     delete canvas.dataset.plate;
     drawFishPlate(canvas,r.species,true);
@@ -107,8 +119,7 @@ const Galley = {
     const now=performance.now(), elapsed=now-r.last;
     if (!document.hidden && elapsed>=85) {
       const seconds=Math.min(.30,elapsed/1000);
-      r.faces[r.side]+=seconds*(r.hot ? .142 : .034)/Math.sqrt(r.thickness);
-      r.core+=seconds*(r.hot ? .063 : .049)/r.thickness;
+      this.advanceDoneness(r,seconds);
       r.last=now;
       if (now>=r.nextSizzle && Snd.ready && Snd.ctx.state==='running') {
         // Wet skin spits as it meets the iron. On the cooler side the pops grow sparse.
@@ -152,7 +163,7 @@ const Galley = {
   outcome(r) {
     const lo=Math.min(...r.faces),hi=Math.max(...r.faces);
     if (hi>=1.48) return {dish:'焦边烤鱼',words:'掌勺刮下发苦的焦边。「下回闻到焦香，就把鱼挪离炭心。」'};
-    if (r.core<.78 || lo<.32) return {dish:'回炉烤鱼',words:'掌勺把鱼移回余烬。「心里还差一点，一起在炉边等它熟。」'};
+    if (!this.cooked(r)) return {dish:'回炉烤鱼',words:'掌勺把鱼移回余烬。「心里还差一点，一起在炉边等它熟。」'};
     if (r.core>=1.54) return {dish:'烤鱼茶泡饭',words:'鱼肉紧了，掌勺拆下鱼肉，浇一匙热茶，换了道吃法。'};
     if (lo>=.68) return {dish:'双面脆皮',words:this.port.id==='cape'?'阿岚用筷尖敲了两下鱼皮。「就这个响儿。」她把这道菜记上窗边的小牌。':'掌勺掰开一角金皮，留给了刚下工的伙计。「你这一手烤得脆。」'};
     return {dish:'余烬嫩烤',words:this.port.id==='cape'?'阿岚尝了一筷。「这口很嫩。下回给我在炭心多留一瞬，我爱脆皮。」':'掌勺夹开鱼肉，两瓣刚好分开。「给我留块鱼腮。这道我替你写上去。」'};
@@ -199,10 +210,8 @@ const Galley = {
         const gift=await Ledger.change(draft=>{
           PortOffice.requirePort(portId);
           const market=draft.fishMarket;
-          const lot=this.portions(market).find(([key])=>key===id)?.[1];
-          if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-r.kg)>.001) throw Error('舱里的鱼刚动过，重挑一尾。');
           if (r.sister && !this.sisterAt(portId,draft)) throw Error('小禾已经吃过这桌饭了。这尾鱼还在船上。');
-          FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
+          this.takePortion(market,id,r.kg);
           const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
           board.fish=r.species.name; board.dish=result.dish;
           if (r.sister && result.dish==='烤鱼茶泡饭') board.teaForSister=r.species.name;

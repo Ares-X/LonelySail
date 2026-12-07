@@ -13,6 +13,7 @@ const Anchorage = {
   sync() {
     byId('anchor-drop').hidden=!underway || !!this.point || TempleView.active;
     byId('anchor-watch').hidden=!this.point;
+    CampShore.syncLanding();
     if (!this.point) return;
     setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
   },
@@ -84,6 +85,7 @@ const Anchorage = {
   },
   raise(quiet=false) {
     if (!this.point) return;
+    if (CampShore.active) CampShore.returnToBoat();
     this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
     this.point=null;
     if (!quiet) {

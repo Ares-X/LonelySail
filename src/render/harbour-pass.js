@@ -60,13 +60,23 @@ function bindHarbourPass(P,pass) {
 }
 
 function drawHarbourPass(P,objects,pass) {
+  const sample=CampLife.sample();
+  const campFrame=sample && {sample,site:CampLife.site,roof:CampLife.roof,sky:Sky,storageScale:storageScale[0]};
   harbourRenderer.drawPass({
-    objects,camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
+    objects,campFrame,camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
     framebuffer:pass.framebuffer,width:pass.width,height:pass.height,
     writePassUniforms:program=>bindHarbourPass(program,pass),
     writeObjectUniforms:bindHarbourObject
   });
-  if (objects.length) gl.useProgram(P.p);
+  if (campFrame) {
+    // Three uploads the stone's base colour, normals and packed material
+    // maps on its low texture units. The atmosphere and ocean share 3–5.
+    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,WMap.tex);
+    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  if (objects.length || campFrame) gl.useProgram(P.p);
 }
 
 // Reused synchronously by both colour passes. Each record has its own model

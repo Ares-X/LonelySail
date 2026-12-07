@@ -78,7 +78,8 @@ function drawVoyageFrame(omit, timer) {
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
-  const sceneResolved = drawSeaMist(W, timer);
+  const mistResolved = drawSeaMist(W, timer);
+  const sceneResolved = CampFirePass.draw(mistResolved,timer);
   drawSpindrift(W, timer);
   gl.enable(gl.BLEND); gl.depthMask(false);
   drawNavigationLights(W, lights, lanternPos);

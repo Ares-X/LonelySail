@@ -54,7 +54,8 @@
   </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
-    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <p id="shore-approach" hidden>林边有处营地。收帆减速，在沙底抛锚可登岸。</p>
     <section id="deck-controls" aria-label="甲板活动" hidden>
       <div role="group" aria-label="甲板位置">
         <button type="button" data-deck-station="helm">舵位</button>
@@ -153,6 +154,7 @@
     <button type="button" id="fish-action"><span id="fish-verb"></span><kbd aria-hidden="true">空格</kbd></button>
   </div>
 </section>
+<!-- include views/shore.html -->
 <!-- include views/mail-paper.html -->
 <!-- include views/fish-book.html -->
 </div>

@@ -141,6 +141,8 @@ uniform vec2 uWindV,uTravel,uViewport;
 uniform vec3 uRainKey,uRainDirect;
 uniform vec4 uRainBolt;
 uniform mat4 uShelterFromWorld; uniform float uSheltered;
+uniform vec4 uCampAxes,uCampBounds;
+uniform vec2 uCampOrigin,uCampHeights;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
@@ -198,7 +200,15 @@ void main(){
     shutter=mix(.019,.046,calibre)*(.87+.26*rainUnit(seed+6u));
   }
   float range=length(p-uCamPos);
-  if(uSheltered>.5 && range<6.){
+  if(uSheltered>1.5){
+    vec2 offset=p.xz-uCampOrigin, local=vec2(dot(offset,uCampAxes.xy),dot(offset,uCampAxes.zw));
+    float front=(local.y-uCampBounds.z)/(uCampBounds.w-uCampBounds.z);
+    float canopy=mix(uCampHeights.x,uCampHeights.y,clamp(front,0.,1.));
+    // Include the tail of a fast streak as it passes the canvas lip.
+    if(all(greaterThanEqual(local,uCampBounds.xz)) && all(lessThanEqual(local,uCampBounds.yw)) && p.y<canopy+.12){
+      vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;
+    }
+  }else if(uSheltered>.5 && range<6.){
     vec3 local=(uShelterFromWorld*vec4(p,1.)).xyz;
     if(abs(local.x)<1.13 && local.y>.75 && local.y<2.25 && local.z>${junkShelter.stern} && local.z<${junkShelter.bow}){
       vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;

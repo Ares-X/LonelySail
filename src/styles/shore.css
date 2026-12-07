@@ -1,0 +1,55 @@
+#shore-approach {
+  max-width:22em;margin:0;padding:7px 11px;border-radius:5px;
+  background:var(--deck-surface);color:var(--deck-light);font:13px/1.5 var(--sans);
+}
+#shore-controls[hidden],#shore-controls [hidden],#shore-land[hidden],#shore-approach[hidden] {display:none}
+html[data-ashore] #hud > :is(#masthead,#actions,#deck-tools,#instruments,#sail-trim,#helm),
+html[data-ashore] #sail-orders > :not(#toast) {display:none}
+#shore-controls {
+  position:absolute;inset:0;pointer-events:none;font:14px/1.4 var(--sans);
+  --camp-edge:max(15px,env(safe-area-inset-left));--camp-rim:max(15px,env(safe-area-inset-right));
+  --camp-base:max(16px,env(safe-area-inset-bottom));
+}
+#shore-controls header {
+  position:absolute;top:max(13px,env(safe-area-inset-top));left:var(--camp-edge);
+  display:flex;align-items:center;gap:6px;padding:3px 4px 3px 12px;border:1px solid var(--deck-outline);
+  border-radius:6px;background:var(--deck-surface);color:var(--deck-light)
+}
+#shore-controls header strong {margin-right:10px;font:600 15px var(--serif)}
+#shore-controls :is(button,select) {
+  min-height:39px;padding:6px 10px;border:1px solid var(--deck-outline);border-radius:4px;
+  background:var(--deck-surface);color:var(--deck-light);font:inherit;pointer-events:auto
+}
+#shore-controls button:hover {background:#344c5a}
+#shore-controls button:disabled {opacity:.55}
+#shore-walk-hint {
+  position:absolute;left:var(--camp-edge);top:calc(max(13px,env(safe-area-inset-top)) + 44px);
+  margin:7px 0;color:#fff5df;font-size:12px;text-shadow:0 1px 3px #001019,0 0 5px #001019
+}
+#shore-walk-hint .touch-hint,#shore-move {display:none}
+#shore-seat {position:absolute;left:var(--camp-edge);bottom:var(--camp-base)}
+#camp-actions {
+  position:absolute;right:var(--camp-rim);bottom:var(--camp-base);
+  display:grid;gap:5px;max-width:min(395px,calc(100vw - 155px));
+}
+#camp-actions > div {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px}
+#camp-actions #camp-cook-status {
+  flex:1 0 100%;max-width:100%;text-align:right;color:#fff6e7;font-size:12px;line-height:1.5;
+  text-shadow:0 1px 3px #001018,0 0 4px #001018
+}
+#camp-actions select {max-width:100%}
+@media (pointer:coarse) {
+  #shore-walk-hint .key-hint {display:none}
+  #shore-walk-hint .touch-hint {display:inline}
+  #shore-controls :is(button,select) {min-height:44px}
+  #shore-move {
+    display:grid;place-items:center;position:absolute;left:var(--camp-edge);bottom:var(--camp-base);
+    width:90px;aspect-ratio:1;border:1px solid #ecdfbe9c;border-radius:50%;
+    background:#2034377a;box-shadow:inset 0 0 0 9px #1a323530;
+    touch-action:none;pointer-events:auto
+  }
+  #shore-move span {width:31%;aspect-ratio:1;border:1px solid #e9dfc4b3;border-radius:50%;
+    background:#889795a6;transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
+  #shore-seat {bottom:calc(var(--camp-base) + 98px)}
+  #camp-actions {max-width:min(395px,calc(100vw - 129px))}
+}

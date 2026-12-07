@@ -89,6 +89,21 @@ const trialBuoys = {
 };
 
 const sceneryBatches=[];
+let campGroundActive=false;
+function bindCampGround(P) {
+  const sample=CampLife.sample();
+  if(!sample) {
+    if(campGroundActive) setU(P,'uCampSite',[0,0,0,0]);
+    campGroundActive=false;return;
+  }
+  campGroundActive=true;
+  const {firePoint:p,roofAxes,weather,light}=sample,roof=CampLife.roof;
+  setU(P,'uCampSite',[p[0],p[1],p[2],1]);setU(P,'uCampAxes',roofAxes);
+  setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]);
+  setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
+  setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
+  setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
+}
 function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
   const W = Weather.cur, lights = [];
   let batchCount=0;
@@ -96,7 +111,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   gl.useProgram(P.p);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   if(!depthOnly){
-    common(P,eye); setU(P,'uCamPos',eye);
+    common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY,coastMaterials.texture);
     gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
     gl.activeTexture(gl.TEXTURE0);

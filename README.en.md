@@ -36,7 +36,7 @@ There is no rush to be anywhere. Explore the far side of the chart when you feel
 | Emerald Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
 | Northern Crown Sea (北冕外海) | Drifting ice, glaciers, and auroras |
 
-[Visit the glass lagoon (白沙浅湾)](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.ares-x.com/?scene=ink-sea)
+[Camp on Windswept Pine Island (风剪松岛)](https://lonelysail.ares-x.com/?scene=pine-camp) · [Visit the glass lagoon (白沙浅湾)](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.ares-x.com/?scene=ink-sea)
 
 ## Your first voyage
 

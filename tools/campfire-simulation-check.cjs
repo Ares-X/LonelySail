@@ -10,6 +10,7 @@ const src = path.join(__dirname, '..', 'src');
 const load = file => fs.readFileSync(path.join(src, file), 'utf8');
 const { CampfireSimulation, createFireIllumination } = vm.runInNewContext(
   load('core/math.js') + '\n' + load('camping/campfire.js') + '\n({ CampfireSimulation, createFireIllumination })',
+  {bootQuery:new URLSearchParams()},
 );
 
 function stepFire(fire, duration, steps) {
