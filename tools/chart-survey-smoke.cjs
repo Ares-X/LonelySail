@@ -18,8 +18,11 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     const close=async()=>page.locator('#chart .panel-close').click();
     const mode=page.locator('#chart-survey-mode'), basin=page.locator('#places').getByRole('button',{name:/风暴海峡/});
     await page.goto(url);
+    // In manual-frame mode, the launch click paints the first frame once assets are ready.
+    await page.waitForFunction(()=>window.GAME);
     await page.evaluate(()=>Ledger.ready);
     await page.locator('#launch').click();
+    assert.equal(await page.evaluate(()=>underway),true);
     await open();
     assert.equal(await mode.getAttribute('aria-pressed'),'false');
     assert.equal(await basin.isVisible(),true);
@@ -48,8 +51,6 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     assert.equal(png.readUInt32BE(16),960);
     if (process.env.CHART_SURVEY_CAPTURE) await page.locator('#chart').screenshot({path:process.env.CHART_SURVEY_CAPTURE});
     await close();
-    // Launch may be queued while the offline resources finish decoding.
-    await page.waitForFunction(()=>underway);
     const result=await page.evaluate(async()=>{
       await ChartSurvey.flush();
       const local=ChartSurvey.count;

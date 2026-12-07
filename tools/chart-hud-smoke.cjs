@@ -17,6 +17,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
       window.requestAnimationFrame=fn=>fn.name==='frame'?0:raf(fn);
     });
     await page.goto(url+'?test');
+    await page.waitForFunction(()=>window.GAME);
     await page.locator('#launch').click();
     await page.locator('#chart-open').click();
     const stationary=await page.evaluate(async()=>{
