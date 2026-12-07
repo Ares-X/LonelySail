@@ -1,5 +1,7 @@
 # 孤帆 · Lone Sail
 
+**简体中文** · [English](./README.en.md)
+
 > 一个人，一艘帆船，一片没有尽头般的海。
 
 [**启航 · 在线游玩**](https://lonelysail.ares-x.com/) ｜ [离线版](./lone_sail_v2.html) ｜ [航海手册](./docs/player-guide.md)
