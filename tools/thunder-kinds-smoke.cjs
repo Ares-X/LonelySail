@@ -23,6 +23,7 @@ async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) 
     Math.random = mulberry32(718);
     const synth = {...Snd, ready: false};
     synth.init();
+    if (!(await synth.foleyReady)) throw Error('Unable to decode the offline thunder recording');
     // Leave the music return open so a misplaced reverb send fails the mute check.
     synth.setVol(1, volume);
     Math.random = mulberry32(seed);
