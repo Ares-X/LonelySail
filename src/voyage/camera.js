@@ -1,3 +1,28 @@
+import { isDeparturePreview } from '../startup/departure-preview.js';
+import { Boat } from '../vessels/boat-state.js';
+import { fromRlyeh, voyage } from './catalog.js';
+import { Globe, sleeperBank } from '../world/geography.js';
+import { M4, add3, angWrap, clamp, lerp, mix3, norm3, scale3, smooth, radiansPerDegree } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { underway } from './routes.js';
+import { vessel } from '../render/scene-resources.js';
+import { RT } from '../render/targets.js';
+import { DeckWalk } from './deck-walk.js';
+import { Cabin } from './cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingStation } from '../fishing/station-and-sound.js';
+import { VoyageSurvival } from './survival.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { CampShore } from '../camping/shore.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
@@ -38,6 +63,7 @@ const Cam = {
   },
   update(dt, helmDt=dt) {
     this.idle += helmDt;
+    this.departureFraming=isDeparturePreview() ? 1 : (this.departureFraming || 0)*Math.exp(-helmDt*2.8);
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
@@ -116,6 +142,9 @@ const Cam = {
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));
       // Fade the automatic swell pullback as the player wheels in to see the cockpit.
       const seaRoom=smooth(7,16,this.dist);
+      // Gain a little height over the crests while the harbour camera follows
+      // the rig. The same damped eye settles back to the helm after cast-off.
+      const harbourSea=this.departureFraming*smooth(.15,.62,Weather.cur.storm)*smooth(1.8,5.3,hs);
       // A tall square rig needs room above the truck and a low view across the rail.
       const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
       const dd=(this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom)*(1-.32*helm*room);
@@ -126,9 +155,9 @@ const Cam = {
       const side = passage ? 0 : rough * smooth(.8,1.6,aspect) * dd * .13;
       // Lead the bow along the arc the hull is actually turning through.
       const lead = passage ? 0 : helm*room*Boat.ship.length*.19*smooth(.3,3.8,Boat.u);
-      const tgt = [Boat.x + Math.cos(yaw)*side + Math.sin(Boat.heading+turn)*lead, eyeBase + rough*1.45*scale,
+      const tgt = [Boat.x + Math.cos(yaw)*side + Math.sin(Boat.heading+turn)*lead, eyeBase + rough*1.45*scale - harbourSea*.14*hs,
         Boat.z - Math.sin(yaw)*side + Math.cos(Boat.heading+turn)*lead];
-      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 - eyeDrop - .6*scale*helm*room,
+      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 + harbourSea*.57*hs - eyeDrop - .6*scale*helm*room,
         Boat.z + Math.cos(yaw)*Math.cos(p)*dd];
       this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 3));
       // Keep the camera on the keel line through a turn, damping only its height.
@@ -224,9 +253,16 @@ const Cam = {
     // the full sailing corridor on portrait screens and when changing camera.
     if (sceneFrame && this.frameX) this.proj[8] = this.frameX * smooth(.85,1.65,frameAspect);
     if (sceneFrame && this.frameY) this.proj[9] = this.frameY;
+    if (sceneFrame && this.departureFraming>.001) {
+      const landscape=smooth(.8,1.5,aspect);
+      this.proj[8]-=.40*landscape*this.departureFraming;
+      this.proj[9]-=.18*(1-landscape)*this.departureFraming;
+    }
     this.view = M4.lookAt(this.pos, this.tgt, this.up);
     this.vp = M4.mul(this.proj, this.view);
     const vr = this.view.slice(); vr[12] = vr[13] = vr[14] = 0;
     this.invVProt = M4.inv(M4.mul(this.proj, vr));
   }
 };
+
+export { Cam };

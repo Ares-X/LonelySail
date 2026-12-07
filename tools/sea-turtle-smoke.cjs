@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -9,7 +10,7 @@ const {renderBuild}=require('./build-game.cjs');
 
 const origin='http://127.0.0.1:46128';
 const scene='/?test&scene=turtle-reef&seed=154';
-const offline=pathToFileURL(path.resolve(__dirname,'../lonelysail.html')).href;
+const offline=pathToFileURL(qaGamePath()).href;
 
 function serve(page,files,missing=false) {
   return page.route(origin+'/**',route=>{
@@ -24,10 +25,10 @@ function serve(page,files,missing=false) {
 }
 async function ready(page,url,state='ready') {
   await page.goto(url);
-  await page.waitForFunction(()=>!!window.GAME,undefined,{timeout:60000});
+  await page.waitForFunction(()=>!!window.sailQA?.rendererReady,undefined,{timeout:60000});
   await page.waitForFunction(expected=>{
-    GAME.render();
-    return harbourRenderer.turtle.assetState===expected;
+    sailQA.render();
+    return sailQA.harbourRenderer.turtle.assetState===expected;
   },state,{timeout:30000,polling:100});
 }
 async function capture(page,touch) {
@@ -39,20 +40,20 @@ async function capture(page,touch) {
   await page.locator('#nature-zoom')[touch?'tap':'click']();
   await page.locator('#nature-zoom')[touch?'tap':'click']();
   const state=await page.evaluate(()=>{
-    const texture=harbourRenderer.scene.getObjectByName('绿海龟');
+    const texture=sailQA.harbourRenderer.scene.getObjectByName('绿海龟');
     const samples=[];
     for(let i=0;i<24;i++){
       const angle=i*Math.PI/12;
-      samples.push(Islands.chartDepth(turtleHabitat.x+14*Math.cos(angle),turtleHabitat.z+9*Math.sin(angle)));
+      samples.push(sailQA.Islands.chartDepth(sailQA.turtleHabitat.x+14*Math.cos(angle),sailQA.turtleHabitat.z+9*Math.sin(angle)));
     }
-    const before=harbourRenderer.turtle.drawCount;
-    GAME.render(SeaTurtle);
-    const masked=harbourRenderer.turtle.drawCount-before;
-    GAME.render();
-    const shown=harbourRenderer.turtle.drawCount-before;
-    return {subject:Naturalist.subject()?.title,range:SeaTurtle.animal.boatRange,masked,shown,
+    const before=sailQA.harbourRenderer.turtle.drawCount;
+    sailQA.render(sailQA.SeaTurtle);
+    const masked=sailQA.harbourRenderer.turtle.drawCount-before;
+    sailQA.render();
+    const shown=sailQA.harbourRenderer.turtle.drawCount-before;
+    return {subject:sailQA.Naturalist.subject()?.title,range:sailQA.SeaTurtle.animal.boatRange,masked,shown,
       finiteLight:texture.children.find(node=>node.isHemisphereLight).color.toArray().every(Number.isFinite),
-      gl:gl.getError(),bed:[Math.min(...samples),Math.max(...samples)]};
+      gl:sailQA.gl.getError(),bed:[Math.min(...samples),Math.max(...samples)]};
   });
   assert.equal(state.subject,'绿海龟换气');
   assert.ok(state.range<20);
@@ -61,11 +62,11 @@ async function capture(page,touch) {
   assert.ok(state.bed[0]>-18 && state.bed[1]<-3,'The whole swim loop must clear the surveyed rock');
 
   await page.locator('#nature-shutter')[touch?'tap':'click']();
-  await page.waitForFunction(()=>!Naturalist.saving);
+  await page.waitForFunction(()=>!sailQA.Naturalist.saving);
   const photo=await page.evaluate(async()=>{
-    const shot=Ledger.state.journal.photos[0];
-    if(!shot) return {feedback:byId('nature-trace').textContent};
-    const src=await Naturalist.readImage(shot),img=new Image();
+    const shot=sailQA.Ledger.state.journal.photos[0];
+    if(!shot) return {feedback:sailQA.byId('nature-trace').textContent};
+    const src=await sailQA.Naturalist.readImage(shot),img=new Image();
     img.src=src;await img.decode();
     return {title:shot.title,water:shot.water,src,width:img.naturalWidth,height:img.naturalHeight};
   });
@@ -81,7 +82,7 @@ async function capture(page,touch) {
 }
 
 async function main() {
-  const files=renderBuild(true),launch={channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
+  const files=renderBuild(true,{diagnostics:true}),launch={channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]};
   const browser=await chromium.launch(launch);
   try {
@@ -91,11 +92,11 @@ async function main() {
     await ready(desktop,origin+scene);
     const online=await capture(desktop,false);
     const glide=await desktop.evaluate(()=>{
-      for(let i=0;i<180;i++) GAME.step(1/30,0);
-      const start=harbourRenderer.turtle.drawCount;
-      GAME.render();
-      return {height:SeaTurtle.animal.height,draws:harbourRenderer.turtle.drawCount-start,
-        photoCandidate:!!SeaTurtle.sighting()};
+      for(let i=0;i<180;i++) sailQA.step(1/30,0);
+      const start=sailQA.harbourRenderer.turtle.drawCount;
+      sailQA.render();
+      return {height:sailQA.SeaTurtle.animal.height,draws:sailQA.harbourRenderer.turtle.drawCount-start,
+        photoCandidate:!!sailQA.SeaTurtle.sighting()};
     });
     assert.ok(glide.height<-.45);
     assert.equal(glide.draws,0);
@@ -110,10 +111,10 @@ async function main() {
     missing.on('pageerror',error=>errors.push(error.message));
     await serve(missing,files,true);
     await ready(missing,origin+scene,'fallback');
-    assert.deepEqual(await missing.evaluate(()=>[harbourRenderer.turtle.drawCount,!!SeaTurtle.sighting(),gl.getError()]),[0,false,0]);
+    assert.deepEqual(await missing.evaluate(()=>[sailQA.harbourRenderer.turtle.drawCount,!!sailQA.SeaTurtle.sighting(),sailQA.gl.getError()]),[0,false,0]);
     await missing.goto(origin+'/?test&scene=polar-drift');
-    await missing.waitForFunction(()=>!!window.GAME,undefined,{timeout:60000});
-    assert.equal(await missing.evaluate(()=>{GAME.render();return harbourRenderer.turtle.assetState;}),'idle');
+    await missing.waitForFunction(()=>!!window.sailQA?.rendererReady,undefined,{timeout:60000});
+    assert.equal(await missing.evaluate(()=>{sailQA.render();return sailQA.harbourRenderer.turtle.assetState;}),'idle');
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({online,offlineTouch,glide,unavailableAssetSafe:true}));
   } finally {await browser.close();}

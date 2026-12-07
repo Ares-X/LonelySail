@@ -1,6 +1,7 @@
 {
   "name": "lonelysail",
   "private": true,
+  "type": "module",
   "description": "孤帆 · LonelySail WebGL2 帆船游戏，发布网页与单文件离线版",
   "scripts": {
     "build": "node tools/build-game.cjs",
@@ -8,11 +9,13 @@
     "build:wiki": "node tools/build-website.cjs",
     "build:pages": "npm run build:web",
     "test": "node tools/run-all-smoke.cjs",
-    "check": "node tools/build-game.cjs --check && node tools/check-source.cjs && node tools/website-check.cjs && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs tools/web-seo.test.cjs tools/web-analytics.test.cjs",
-    "pretest": "node tools/build-game.cjs --check"
+    "check": "eslint src && node tools/build-game.cjs --check && node tools/website-check.cjs && node tools/performance-baseline.cjs --self-test && node tools/qa-bindings-check.cjs && node --test tools/boat-state-check.cjs tools/mailboat-physics-check.cjs tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs tools/harbour-contract-catalog-check.cjs tools/web-seo.test.cjs tools/web-analytics.test.cjs tools/release-docs.test.cjs",
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
     "playwright-core": "^1.65.2"
   },
   "dependencies": {

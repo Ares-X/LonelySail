@@ -1,39 +1,45 @@
 // Exercise the sailing panels and the two-finger camera without synthesizing game actions.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForGameControls,waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+async function openManualVoyage(page,query='') {
+  await page.goto(url+'?test'+query);
+  await waitForGameControls(page);
+}
 async function elapsed(page) {
   return page.evaluate(()=>{
-    const t=S.simT;
-    for(let i=0;i<12;i++) GAME.step(1/30);
-    return S.simT-t;
+    const t=sailQA.S.simT;
+    for(let i=0;i<12;i++) sailQA.step(1/30);
+    return sailQA.S.simT-t;
   });
 }
 async function checkTitlePanels(page) {
   const launchHint=page.locator('#launch-hint'), toast=page.locator('#toast');
   assert.ok(await launchHint.isVisible());
   for (const [key,id] of [['h','help'],['g','chart'],['k','port-office']]) {
-    await page.evaluate(()=>UI.toast('航行提示'));
+    await page.evaluate(()=>sailQA.UI.toast('航行提示'));
     await page.keyboard.press(key);
     assert.ok(await page.locator('#'+id).isVisible());
     assert.ok(await launchHint.isHidden());
     assert.ok(await toast.isHidden());
     if (id==='port-office') {
-      await page.evaluate(()=>Ledger.ready);
+      await page.evaluate(()=>sailQA.Ledger.ready);
       assert.equal(await page.locator('#office-title').innerText(),'起航港');
       assert.equal(await page.locator('#office-place').innerText(),'港务 · 港区内');
       const otherPositions=await page.evaluate(()=>{
-        const [home,cape]=HARBOURS, {x,z}=Boat;
+        const [home,cape]=sailQA.HARBOURS, {x,z}=sailQA.Boat;
         try {
           return [cape,{x:home.x,z:home.z+home.radius+10}].map(p=>{
-            Boat.x=Globe.dx(p.x-Waves.originX); Boat.z=p.z-Waves.originZ;
-            PortOffice.refresh();
-            return [byId('office-title').textContent,byId('office-place').textContent];
+            sailQA.Boat.x=sailQA.Globe.dx(p.x-sailQA.Waves.originX); sailQA.Boat.z=p.z-sailQA.Waves.originZ;
+            sailQA.PortOffice.refresh();
+            return [sailQA.byId('office-title').textContent,sailQA.byId('office-place').textContent];
           });
-        } finally {Object.assign(Boat,{x,z}); PortOffice.refresh();}
+        } finally {Object.assign(sailQA.Boat,{x,z}); sailQA.PortOffice.refresh();}
       });
       assert.deepEqual(otherPositions,[['灯岬港','港务 · 港区内'],['海上翻看','港务 · 航行中']]);
     }
@@ -57,14 +63,14 @@ async function checkLegacyDeckTools(browser) {
       });
       observer.observe(document,{subtree:true,childList:true});
     });
-    await page.goto(url+'?test');
+    await openManualVoyage(page);
     const toggle=page.locator('#deck-tools-toggle'), panel=page.locator('#deck-tools');
     assert.ok(await panel.isHidden());
     await toggle.tap();
     assert.ok(await panel.isVisible());
     assert.equal(await toggle.getAttribute('aria-expanded'),'true');
     await page.keyboard.press('End');
-    assert.ok(await page.evaluate(()=>document.activeElement===byId('deck-tools').lastElementChild));
+    assert.ok(await page.evaluate(()=>document.activeElement===sailQA.byId('deck-tools').lastElementChild));
     await page.keyboard.press('Escape');
     assert.ok(await panel.isHidden());
     assert.equal(await page.evaluate(()=>document.activeElement.id),'deck-tools-toggle');
@@ -83,7 +89,7 @@ async function main() {
   try {
     const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(url+'?test');
+    await openManualVoyage(page);
     await checkTitlePanels(page);
     await page.locator('#launch').tap(); await elapsed(page);
     await page.getByRole('button',{name:'原速 1×',exact:true}).tap();
@@ -111,7 +117,7 @@ async function main() {
     await page.getByRole('button',{name:/灯岬港/}).tap();
     await page.locator('#passage-start').tap(); await page.keyboard.press('g');
     assert.ok(await elapsed(page)>.39);
-    assert.equal(await page.evaluate(()=>PassagePilot.target.id),'cape');
+    assert.equal(await page.evaluate(()=>sailQA.PassagePilot.target.id),'cape');
     await page.keyboard.press('Escape'); await page.keyboard.press('a');
 
     const client=await page.context().newCDPSession(page);
@@ -121,36 +127,38 @@ async function main() {
       assert.ok(await page.evaluate(()=>[155,235].every(x=>document.elementFromPoint(x,320).id==='c')));
       await send('touchStart',points(40)); await send('touchMove',points(60)); await send('touchEnd',[]);
     };
-    const start=await page.evaluate(()=>[Cam.dist,Cam.yawOff]);
+    const start=await page.evaluate(()=>[sailQA.Cam.dist,sailQA.Cam.yawOff]);
     await pinch();
-    const end=await page.evaluate(()=>[Cam.dist,Cam.yawOff]);
+    const end=await page.evaluate(()=>[sailQA.Cam.dist,sailQA.Cam.yawOff]);
     assert.ok(Math.abs(end[0]-start[0]*2/3)<.01);assert.equal(end[1],start[1]);
     await page.keyboard.press('f');
-    const aim=await page.evaluate(()=>FishingStation.aim);
+    const aim=await page.evaluate(()=>sailQA.FishingStation.aim);
     await pinch();
-    assert.equal(await page.evaluate(()=>FishingStation.aim),aim);
-    assert.ok(await page.evaluate(()=>FishingStation.lensScale>1.4));
-    await page.goto(url+'?test&scene=19');
+    assert.equal(await page.evaluate(()=>sailQA.FishingStation.aim),aim);
+    assert.ok(await page.evaluate(()=>sailQA.FishingStation.lensScale>1.4));
+    await openManualVoyage(page,'&scene=19');
     await menu.tap();
-    await page.waitForFunction(()=>byId('deck-tools-toggle').getAttribute('aria-expanded')==='true');
+    await page.waitForFunction(()=>sailQA.byId('deck-tools-toggle').getAttribute('aria-expanded')==='true');
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('#deck-tools').isHidden());
-    assert.ok(await page.evaluate(()=>TempleView.active),'closing the menu must keep the current view');
-    const original=await page.evaluate(()=>[TempleView.distance,TempleView.yaw]);
+    assert.ok(await page.evaluate(()=>sailQA.TempleView.active),'closing the menu must keep the current view');
+    const original=await page.evaluate(()=>[sailQA.TempleView.distance,sailQA.TempleView.yaw]);
     await pinch();
-    assert.ok(await page.evaluate(()=>TempleView.active));
-    const temple=await page.evaluate(()=>[TempleView.distance,TempleView.yaw]);
+    assert.ok(await page.evaluate(()=>sailQA.TempleView.active));
+    const temple=await page.evaluate(()=>[sailQA.TempleView.distance,sailQA.TempleView.yaw]);
     assert.ok(temple[0]<original[0]);assert.equal(temple[1],original[1]);
     // Verify the same pause boundary on the ordinary browser animation loop.
     await page.goto(url);
-    await page.locator('#launch').tap();
+    await waitForVoyageFrame(page);
+    await page.locator('#launch').tap({timeout:90000});
+    await page.locator('html[data-underway]').waitFor({state:'attached'});
     await page.keyboard.press('h');
     await page.waitForSelector('#help[open]');
-    const paused=await page.evaluate(()=>S.simT);
+    const paused=await page.evaluate(()=>sailQA.S.simT);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    assert.equal(await page.evaluate(()=>S.simT),paused);
+    assert.equal(await page.evaluate(()=>sailQA.S.simT),paused);
     await page.keyboard.press('Escape');
-    await page.waitForFunction(time=>S.simT>time,paused);
+    await page.waitForFunction(time=>sailQA.S.simT>time,paused);
     assert.deepEqual(errors,[]);
     await page.close(); await checkLegacyDeckTools(browser);
     console.log('Manual panels pause, pilot chart sails, shortcuts and focus hold, pinch zoom works in sailing, fishing and diving.');

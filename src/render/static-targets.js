@@ -1,3 +1,13 @@
+import { imageReady } from '../startup/cover-state.js';
+import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, gl } from './context.js';
+import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { checkFBO, makeFBO, makeTex, program } from './webgl.js';
+import { PREC, SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH, VS_FS } from '../shaders/sky.js';
+import { shoreEncoding } from '../shaders/ocean.js';
+import { Islands, islHeightJ } from '../world/coastlines.js';
+import { ShorePropagation } from '../world/shore-propagation.js';
+import { drawFS } from './passes/composite.js';
+
 /* ---------- native WebGL textures retained across target resizes ---------- */
 // A periodic 3D lattice supplies the cloud volume without external assets.
 function buildCloudVoxels() {
@@ -173,17 +183,18 @@ function bakeSurfaceTexture(material,format,label) {
   return tex;
 }
 let seaFilm, waveDetail;
+function bakeOceanTextures(){
+  seaFilm=bakeSurfaceTexture(seaFilmProgram,gl.RGBA8,'浪面纹理 RGBA8');
+  waveDetail=bakeSurfaceTexture(waveDetailProgram,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,'海浪频谱');
+}
 
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
-  // In the web build, start the requests before decode(), even if the cover is still loading.
-  for (const image of images) {
-    if (image.dataset.coastSrc) image.src=image.dataset.coastSrc;
-  }
   const surface={texture:gl.createTexture(),ready:false};
   function upload(){
-    if(!images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))return;
+    if (images.length!==6 || !images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))
+      throw Error('海岸材质的尺寸或图层数不正确');
     const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,images.length);
@@ -197,8 +208,12 @@ function loadCoastMaterials(){
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
     surface.ready=true;
   }
-  if (QS.has('test') && images.every(im=>im.complete)) upload();
-  else Promise.all(images.map(im=>im.decode())).then(upload).catch(error=>console.warn('Coast materials',error));
+  if (images.every(im=>im.complete && im.naturalWidth)) {
+    upload(); surface.prepared=Promise.resolve();
+  } else {
+    surface.prepared=Promise.all(images.map(im=>imageReady(im) || im.decode())).then(upload);
+    surface.prepared.catch(()=>{});
+  }
   return surface;
 }
 // Bake the same bed used by the rock meshes and keel soundings. A two-pass
@@ -257,11 +272,15 @@ const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0
   changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
   blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
-let pineShadowSun=[0,0,0];
+
 
 const shadowSize=512, pineShadowSize=192;
-const {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
-  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO} = createStaticTargets();
+let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
+function initializeStaticTargets(){
+  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO}=createStaticTargets());
+}
 
 function createStaticTargets(){
   const cloudNoise=gl.createTexture();
@@ -319,3 +338,9 @@ function createStaticTargets(){
   return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
+
+export {
+  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
+  pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW, seaFilm, shadowFBO, shadowSize,
+  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail
+};

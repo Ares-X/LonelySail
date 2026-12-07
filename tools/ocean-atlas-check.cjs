@@ -2,18 +2,21 @@
    publish a 12-second sailing clip alongside the eight JPGs, contact sheet and checks.
    PLAYWRIGHT_PATH and CHROME_CHANNEL work as in capture-scene-review.cjs. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
+const {offlineRevision} = require('./offline-revision.cjs');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const root = path.resolve(__dirname, '..');
 const atlas = path.join(root, 'output', '奇幻海域');
-const gameFile = path.join(root, 'lonelysail.html');
+const gameFile = qaGamePath();
 const game = pathToFileURL(gameFile).href;
 const ids = ['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
 const viewport = {width:1440, height:858};
@@ -21,9 +24,9 @@ const capture = process.argv.includes('--capture');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function terrainSurvey({port, rows, columns}) {
-  const {Globe, Islands, SeaRegions} = GAME;
+  const {Globe, Islands, SeaRegions} = sailQA;
   const width=Globe.width, height=2*Globe.pole;
-  const x0=DEPARTURE.x-width/2, z0=DEPARTURE.z-height/2;
+  const x0=sailQA.DEPARTURE.x-width/2, z0=sailQA.DEPARTURE.z-height/2;
   const sx=width/columns, sz=height/rows, threshold=-4;
   const cellCount=rows*columns, accessible=new Uint8Array(cellCount);
   const east=new Uint8Array(cellCount), south=new Uint8Array(cellCount);
@@ -90,9 +93,9 @@ function terrainSurvey({port, rows, columns}) {
 }
 
 async function state(page) {
-  await page.waitForFunction(()=>!!window.GAME);
+  await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
   return page.evaluate(()=>{
-    const {S,Boat,Weather,Sky,SeaRegions}=GAME;
+    const {S,Boat,Weather,Sky,SeaRegions}=sailQA;
     const gl=document.querySelector('#c').getContext('webgl2');
     const info=gl.getExtension('WEBGL_debug_renderer_info');
     const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
@@ -112,8 +115,8 @@ async function midnightAndNoon(page,id) {
     await page.keyboard.down('s');
     try {
       const area=await page.evaluate(()=>{
-        for(let i=0;i<120;i++) GAME.step(1/30);
-        return GAME.Boat.area;
+        for(let i=0;i<120;i++) sailQA.step(1/30);
+        return sailQA.Boat.area;
       });
       assert.equal(area,0,id+' 未完成收帆');
     } finally {await page.keyboard.up('s');}
@@ -121,7 +124,7 @@ async function midnightAndNoon(page,id) {
   // Use the same clock-speed control a player can use; never move the ship or assign the time.
   for(let i=0;i<5;i++) await page.keyboard.press(']');
   return page.evaluate(()=>{
-    const {Weather,Sky,S,SeaRegions}=GAME;
+    const {Weather,Sky,S,SeaRegions}=sailQA;
     let midnight,noon,elapsedHours=0;
     function observation() {
       const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
@@ -130,12 +133,12 @@ async function midnightAndNoon(page,id) {
         rain:Weather.cur.rain,bio:Weather.cur.bio,water:Array.from(Weather.cur.water)};
     }
     for(let tick=0;tick<30*90;tick++){
-      const previous=Weather.hour; GAME.step(1/30);
-      if(VoyageSurvival.phase!=='aboard')
-        throw Error(voyage.id+' 跨日航行中断：'+VoyageSurvival.phase+' · '+VoyageSurvival.reason);
+      const previous=Weather.hour; sailQA.step(1/30);
+      if(sailQA.VoyageSurvival.phase!=='aboard')
+        throw Error(sailQA.voyage.id+' 跨日航行中断：'+sailQA.VoyageSurvival.phase+' · '+sailQA.VoyageSurvival.reason);
       elapsedHours+=(Weather.hour-previous+24)%24;
-      if(!midnight && previous>23 && Weather.hour<1) {GAME.render();midnight=observation();}
-      if(midnight && !noon && previous<12 && Weather.hour>=12) {GAME.render();noon=observation();}
+      if(!midnight && previous>23 && Weather.hour<1) {sailQA.render();midnight=observation();}
+      if(midnight && !noon && previous<12 && Weather.hour>=12) {sailQA.render();noon=observation();}
       if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours};
     }
     throw Error('同一航程未跨过午夜和次日正午');
@@ -147,9 +150,9 @@ async function captureSea(page,id,stage) {
   // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
   const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
   const jpeg=await page.evaluate(total=>{
-    for(let i=0;i<Math.min(20,total);i++) GAME.step(1/60);
-    GAME.render();
-    if(total>20){for(let i=20;i<total;i++) GAME.step(1/60); GAME.render();}
+    for(let i=0;i<Math.min(20,total);i++) sailQA.step(1/60);
+    sailQA.render();
+    if(total>20){for(let i=20;i<total;i++) sailQA.step(1/60); sailQA.render();}
     return document.querySelector('#c').toDataURL('image/jpeg',.965).split(',')[1];
   },total);
   const snapshot=await state(page);
@@ -174,7 +177,7 @@ photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
 // Sail out of the ordinary harbor, passing north of the lighthouse before making
 // for the basin. The test sends helm keys to the game's normal event handlers.
 function harborPassage(){
-  const {Boat,Weather,S,SeaRegions,Islands,Globe}=GAME;
+  const {Boat,Weather,S,SeaRegions,Islands,Globe}=sailQA;
   const sea=SeaRegions.places.find(p=>p.id==='cloud-mirror'), index=SeaRegions.places.indexOf(sea);
   function position(){return {x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,sim:S.simT,
     sailed:S.dist,heading:Boat.heading,weight:SeaRegions.weights[index]};}
@@ -197,12 +200,12 @@ function harborPassage(){
       if(Math.abs(angle)<.76)course=windFrom+(angle<0?-.76:.76);
       const error=wrap(course-Boat.heading)-1.6*Boat.yawRate;
       steer(Math.abs(error)<.025?'':error>0?'a':'d');
-      for(let f=0;f<30;f++) GAME.step(1/30);
+      for(let f=0;f<30;f++) sailQA.step(1/30);
       peakRudder=Math.max(peakRudder,Math.abs(Boat.rudder));
       highestBottom=Math.max(highestBottom,Islands.chartDepth(Weather.absX(),Weather.absZ()));
       if((sec+1)%60===0)track.push(position());
       if(SeaRegions.weights[index]>.6){
-        GAME.render();const finish=position();track.push(finish);
+        sailQA.render();const finish=position();track.push(finish);
         return {start,finish,track,helmChanges,peakRudder,highestBottom,stepSeconds:1/30,
           sameDocument:performance.timeOrigin===origin && url===location.href,sceneInUrl:new URL(url).searchParams.get('scene')};
       }
@@ -240,13 +243,19 @@ async function realEntrances(page,gallery) {
   })));
   assert.deepEqual(images,ids.map(()=>[1280,763,true]));
   await page.locator('header a').click(); await page.locator('#launch').click();
-  const port=await state(page); await page.keyboard.down('d');
-  try{await page.waitForFunction(start=>GAME.S.simT>start+.55,port.sim);}finally{await page.keyboard.up('d');}
-  const moved=await state(page);
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(()=>sailQA.underway && sailQA.VoyageSurvival.loaded);
+  const port=await state(page);
+  let moved;
+  await page.keyboard.down('d');
+  try {
+    await page.waitForFunction(start=>sailQA.S.simT>start+.55,port.sim);
+    moved=await state(page);
+  } finally {await page.keyboard.up('d');}
   assert.ok(moved.rudder<-.04 && Math.hypot(moved.x-port.x,moved.z-port.z)>.05);
   await page.keyboard.press('g');
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();
-  const soundings=await page.evaluate(()=>markedWaters.map(mark=>mark.name));
+  const soundings=await page.evaluate(()=>sailQA.markedWaters.map(mark=>mark.name));
   assert.deepEqual(entries,[...links.map(l=>l.name),...soundings]);
   const seaMark=name=>page.locator('#places').getByRole('button').filter({has:page.getByText(name,{exact:true})});
   for(const l of links){
@@ -264,11 +273,11 @@ async function realEntrances(page,gallery) {
   for(const l of links){
     await page.goto(gallery); await page.locator('a.depart[href$="?scene='+l.id+'"]').click();
     assert.equal(page.url(),game+'?scene='+l.id);
-    const before=await state(page); await page.waitForFunction(t=>GAME.S.simT>t+.08,before.sim);
+    const before=await state(page); await page.waitForFunction(t=>sailQA.S.simT>t+.08,before.sim);
     const after=await state(page);
     assert.equal(after.region,l.id);assert.ok(after.weight>.8 && after.speed>0);
     assert.equal(after.weather,-1);assert.deepEqual([after.glError,after.contextLost,after.error],[0,false,'']);
-    assert.ok(await page.evaluate(()=>underway),l.name+' 应已启航');
+    assert.ok(await page.evaluate(()=>sailQA.underway),l.name+' 应已启航');
     const launch=page.locator('#launch');
     if(await launch.isVisible()) assert.equal((await launch.textContent()).trim(),'开启声音');
     realtime.push({id:l.id,name:l.name,hour:after.hour,ship:after.ship});
@@ -317,17 +326,17 @@ async function recordLantern(browser,stage) {
       const recorder=new MediaRecorder(stream,{mimeType:'video/webm;codecs=vp8',videoBitsPerSecond:7200000});
       recorder.ondataavailable=e=>{if(e.data.size) chunks.push(e.data);};
       const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(e.error);});
-      const startSim=GAME.S.simT;
+      const startSim=sailQA.S.simT;
       recorder.start();
       try{await new Promise(resolve=>setTimeout(resolve,12400));recorder.stop();await stopped;}
       finally{stream.getTracks().forEach(track=>track.stop());}
-      const endSim=GAME.S.simT;
+      const endSim=sailQA.S.simT;
       const data=await new Promise((resolve,reject)=>{
         const reader=new FileReader();
         reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
         reader.readAsDataURL(new Blob(chunks,{type:'video/webm'}));
       });
-      return {data,startSim,endSim,ship:GAME.Boat.ship.id,query:location.search};
+      return {data,startSim,endSim,ship:sailQA.Boat.ship.id,query:location.search};
     });
     assert.ok(take.endSim-take.startSim>10,'实时录屏期间游戏航行不足十秒');
     const raw=path.join(stage,'recording.webm');
@@ -365,10 +374,9 @@ async function main() {
   const source=await fs.readFile(gameFile);
   let revision;
   if(capture){
-    revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-    const recorded=execFileSync('git',['rev-parse',revision+':lonelysail.html'],{cwd:root,encoding:'utf8'}).trim();
-    const actual=execFileSync('git',['hash-object','--stdin'],{cwd:root,input:source,encoding:'utf8'}).trim();
-    assert.equal(actual,recorded,'正式出图需锁定游戏源码');
+    const committed=offlineRevision(root,'HEAD',{diagnostics:true});
+    revision=committed.commit;
+    assert.ok(source.equals(committed.html),'正式出图需锁定游戏源码');
     await fs.mkdir(path.dirname(atlas),{recursive:true});
   }
   // A captured page moves to a sibling directory, so its relative game link stays valid.
@@ -387,7 +395,7 @@ async function main() {
     const still=await shots.newPage();watch(still);const frames=[];
     for(const id of ids){frames.push(await captureSea(still,id,stage));console.log('已验证海区及跨日',id);}
     assert.equal(new Set(frames.map(f=>f.sha256)).size,ids.length);
-    const regions=await still.evaluate(()=>GAME.SeaRegions.places.map(({id,name,description})=>({id,name,description})));
+    const regions=await still.evaluate(()=>sailQA.SeaRegions.places.map(({id,name,description})=>({id,name,description})));
     assert.deepEqual(regions.map(p=>p.id),ids);await shots.close();
     const gallery=await writeGallery(stage,regions);
     const sailing=await browser.newContext({viewport,deviceScaleFactor:1});const normal=await sailing.newPage();watch(normal);

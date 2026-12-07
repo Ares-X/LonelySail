@@ -1,3 +1,16 @@
+import { HAS_FLOAT, gl, setStorageRange } from '../context.js';
+import { clamp, scale3, smooth } from '../../core/math.js';
+import { setU } from '../webgl.js';
+import { Sky } from '../../world/sky.js';
+import { PR } from '../programs.js';
+import { emptyVAO } from '../scene-resources.js';
+import { reflectionTex } from '../static-targets.js';
+import { RT } from '../targets.js';
+import { Storm } from '../../world/trail-and-storm.js';
+import { Cam } from '../../voyage/camera.js';
+import { TempleView } from '../../navigation/chart.js';
+import { ElderGaze } from './apparitions.js';
+
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
 function sceneStorageRange(W) {
@@ -53,3 +66,5 @@ function finishScene(W,sceneResolved=false) {
   // Independently rendered shipyard cards use unit exposure.
   if (!HAS_FLOAT) setStorageRange(1);
 }
+
+export { drawFS, finishScene, resolveSea, sceneStorageRange };

@@ -1,66 +1,61 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const {withContractGame} = require('./contract-game.cjs');
 
-const boat={u:0,v:0,ground:0,ship:{id:'black-pearl',grade:4}};
-const context=vm.createContext({
-  assert,structuredClone,crypto,URLSearchParams,location:{search:''},bootQuery:new URLSearchParams(),
-  graphicsRecoveryMode:false,bootRoot:{toggleAttribute(){}},Waves:{originX:0,originZ:0},Boat:boat,
-  Shipyard:{requireVoyage(){}},VoyageSurvival:{recordBerth(){}},
-  courseTo:point=>({range:Math.hypot(boat.x-point.x,boat.z-point.z)})
-});
-for (const section of ['core/math','world/weather','world/coastlines','camping/site','world/landmarks','wildlife/sea-turtle',
-  'voyage/routes','fishing/grounds-and-gear','harbour/treasury','harbour/freight']) {
-  const file=path.resolve(__dirname,'../src',section+'.js');
-  vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
+async function check(page) {
+  const result=await page.evaluate(async()=>{
+    const {Boat,Weather,Globe,Ledger,UI,FLEET,Freight,HARBOURS,rlyehSurveyMark,glassLagoon,fishingBedAt}=sailQA;
+    const cape=HARBOURS.find(port=>port.id==='cape'), ship=FLEET.find(hull=>hull.id==='black-pearl');
+    const unmeasured={x:-277335.00289,z:52280.93347,depth:999}, oldReading={x:-277373,z:52198,depth:53};
+    const cargo={id:'chart',owner:Freight.owner,kind:'survey',destination:'cape',condition:1,station:unmeasured,elapsed:0};
+    await Ledger.change(d=>{
+      d.fleet.owned[ship.id]=true; d.fleet.active=ship.id; d.freight.cargo=cargo;
+    });
+    UI.board(ship);
+    const place=point=>{
+      Boat.x+=Globe.dx(point.x-Weather.absX()); Boat.z+=point.z-Weather.absZ();
+    };
+    const rejection=async action=>{
+      try { await action(); return null; } catch(error) { return error.message; }
+    };
+    const station=reading=>Freight.hasStation({...cargo,station:reading});
+    const other={x:glassLagoon.x,z:glassLagoon.z,depth:Math.round(fishingBedAt(glassLagoon,0).depth)};
+    const readings={bed:fishingBedAt(unmeasured,0).kind,usedMark:Freight.nextMark(cargo)===rlyehSurveyMark,
+      old:station(oldReading),offByOne:station({...oldReading,depth:oldReading.depth+1}),
+      nonFinite:station({...oldReading,x:Infinity}),other:station(other)};
+    place(cape);
+    const initialCoins=Ledger.state.coins;
+    const premature=await rejection(()=>Freight.deliver(cargo.id));
+    const beforeRetry={coins:Ledger.state.coins,depth:Ledger.state.freight.cargo.station.depth};
+    place(rlyehSurveyMark); Object.assign(Boat,{u:2,v:0,ground:0});
+    const moving=await rejection(()=>Freight.recordWaypoint(cargo));
+    Boat.u=0; Boat.ground=1;
+    const grounded=await rejection(()=>Freight.recordWaypoint(cargo));
+    Boat.ground=0;
+    await Freight.recordWaypoint(cargo);
+    const depth=Ledger.state.freight.cargo.station.depth;
+    const expected=Math.round(fishingBedAt({x:Weather.absX(),z:Weather.absZ()},0).depth);
+    const returning=Freight.nextMark(Ledger.state.freight.cargo)===cape;
+    place(cape); await Freight.deliver(cargo.id);
+    const repeated=await rejection(()=>Freight.deliver(cargo.id));
+    return {readings,premature,beforeRetry,moving,grounded,depth,expected,returning,repeated,
+      receipt:Ledger.state.freight.voyages.survey,completed:Ledger.state.freight.completed,
+      initialCoins,coins:Ledger.state.coins};
+  });
+  assert.deepEqual(result.readings,{bed:'deep',usedMark:true,old:true,offByOne:false,nonFinite:false,other:false});
+  assert.equal(result.initialCoins,120);
+  assert.match(result.premature,/完成海上这一站/);
+  assert.deepEqual(result.beforeRetry,{coins:120,depth:999});
+  assert.match(result.moving,/减速/);
+  assert.match(result.grounded,/贴着礁岸/);
+  assert.equal(result.depth,result.expected);
+  assert.ok(result.returning);
+  assert.equal(result.receipt.depth,result.depth);
+  assert.match(result.repeated,/再交/);
+  assert.equal(result.coins,430);
+  assert.equal(result.completed,1);
 }
-
-async function check() {
-  const cape=HARBOURS.find(port=>port.id==='cape');
-  globalThis.PortOffice={atPort:()=>Math.hypot(Boat.x-cape.x,Boat.z-cape.z)<cape.radius?cape:null,mark(){}};
-  const unmeasured={x:-277335.00289,z:52280.93347,depth:999};
-  const oldReading={x:-277373,z:52198,depth:53};
-  const cargo={id:'chart',owner:Freight.owner,kind:'survey',destination:'cape',condition:1,station:unmeasured};
-  globalThis.Ledger={state:{coins:120,finance:Treasury.fresh(),freight:{cargo,completed:0,voyages:{}}},
-    async change(edit) {
-      const draft=structuredClone(this.state);
-      const result=edit(draft);
-      this.state=draft;
-      return result;
-    }};
-  assert.equal(fishingBedAt(unmeasured,0).kind,'deep');
-  assert.equal(Freight.nextMark(cargo),rlyehSurveyMark);
-  assert.equal(Freight.hasStation({...cargo,station:oldReading}),true,'genuine sounding from the former mark');
-  assert.equal(Freight.hasStation({...cargo,station:{...oldReading,depth:oldReading.depth+1}}),false);
-  assert.equal(Freight.hasStation({...cargo,station:{x:Infinity,z:0,depth:18}}),false);
-  const coast=glassLagoon,other={x:coast.x,z:coast.z,depth:Math.round(fishingBedAt(coast,0).depth)};
-  assert.equal(Freight.hasStation({...cargo,station:other}),false,'a depth from another coast');
-
-  Object.assign(Boat,{x:cape.x,z:cape.z});
-  await assert.rejects(Freight.deliver(cargo.id),/完成海上这一站/);
-  assert.equal(Ledger.state.coins,120);
-  assert.equal(Ledger.state.freight.cargo.station.depth,999);
-  Object.assign(Boat,{x:rlyehSurveyMark.x,z:rlyehSurveyMark.z,u:2});
-  await assert.rejects(Freight.recordWaypoint(cargo),/减速/);
-  Boat.u=0;
-  Boat.ground=1;
-  await assert.rejects(Freight.recordWaypoint(cargo),/贴着礁岸/);
-  Boat.ground=0;
-  await Freight.recordWaypoint(cargo);
-  const expected=Math.round(fishingBedAt(Boat,0).depth);
-  assert.equal(Ledger.state.freight.cargo.station.depth,expected);
-  assert.equal(Freight.nextMark(Ledger.state.freight.cargo),cape);
-  Object.assign(Boat,{x:cape.x,z:cape.z});
-  await Freight.deliver(cargo.id);
-  assert.equal(Ledger.state.freight.voyages.survey.depth,expected);
-  await assert.rejects(Freight.deliver(cargo.id),/再交/);
-  assert.equal(Ledger.state.coins,430);
-  assert.equal(Ledger.state.freight.completed,1);
-}
-
-vm.runInContext('('+check.toString()+')()',context)
-  .then(()=>console.log('原海床验证通过，合法旧测绘可交，无底及错数可重测，返港只结算一次。'))
+withContractGame(check)
+  .then(()=>console.log('原海床与航簿验证通过，合法旧测绘可交，无底及错数可重测，返港只结算一次。'))
   .catch(error=>{console.error(error);process.exitCode=1;});

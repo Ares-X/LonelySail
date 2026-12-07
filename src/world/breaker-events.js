@@ -1,3 +1,11 @@
+import { Boat } from '../vessels/boat-state.js';
+import { Globe } from './geography.js';
+import { TAU, smooth } from '../core/math.js';
+import { SWELL_BANDS } from '../shaders/sky.js';
+import { Waves } from './waves.js';
+import { Weather, ihash } from './weather.js';
+import { Islands } from './coastlines.js';
+
 /* ---------- Local storm crest events ---------- */
 const BREAKER_LIMIT = 12, BREAKER_RIBS = 32, BREAKER_ROWS = 8;
 const BREAKER_CELL = 40, BREAKER_LIFE = 2.7;
@@ -65,3 +73,5 @@ const BreakerEvents = {
     out[1]=event.z+event.dz*(travel+meander)-event.dx*across;
   }
 };
+
+export { BREAKER_LIMIT, BREAKER_RIBS, BREAKER_ROWS, BreakerEvents };

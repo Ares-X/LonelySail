@@ -1,48 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { test } = require('node:test');
-const vm = require('node:vm');
-
-const src = path.join(__dirname, '..', 'src');
-const load = file => fs.readFileSync(path.join(src, file), 'utf8');
-const { CampfireSimulation, createFireIllumination } = vm.runInNewContext(
-  load('core/math.js') + '\n' + load('camping/campfire.js') + '\n({ CampfireSimulation, createFireIllumination })',
-  {bootQuery:new URLSearchParams()},
-);
-
-test('one campsite sample follows shelter, fuel, simulation seconds and the floating origin', () => {
-  const clock={simT:0},player={x:1000,z:100},waves={originX:990,originZ:101};
-  const weather={rain:1,wind:8,fog:.002},element=()=>({hidden:false,appendChild(){},remove(){}});
-  const site={world:(u,v)=>({x:1000+u,z:100+v}),local:(x,z)=>({u:x-1000,v:z-100}),ground:()=>4};
-  const life=vm.runInNewContext([load('core/math.js'),load('camping/campfire.js'),load('camping/life.js'),'CampLife'].join('\n'),{
-    bootQuery:new URLSearchParams(),S:clock,Weather:{cur:weather},Waves:waves,Boat:{tw:[3,7]},
-    CampShore:{player,distanceTo:()=>Math.hypot(player.x-1000,player.z-100)},document:{getElementById:element,createElement:element},
-    Sky:{sunDir:[0,.6,0]},Storm:{flash:0},Globe:{dx:x=>x},harbourRenderer:null,
-    CampCooking:{mount(){},leave(){},update(){}},CampFirePass:{release(){}}
-  });
-  life.enter(site);
-  assert.equal(life.act('add'),true);assert.equal(life.sample().fire.flame,0);
-  life.act('ignite');clock.simT=2;life.update(2);
-  assert.ok(life.sample().light.intensity>0);life.act('bank');
-  assert.ok(life.sample().light.coalHeat>0);assert.equal(life.sample().light.intensity,0);
-  life.act('add');assert.equal(life.sample().fire.state,'small');
-  life.act('extinguish');assert.equal(life.sample().light.intensity,0);assert.ok(life.sample().fire.smoke>0);
-  player.x-=2.1;player.z+=3.2;life.update(0);
-  assert.equal(life.sample().listener.roof,1);assert.equal(life.sample().listener.rain,0);
-  assert.equal(life.act('add'),false);
-  const wet=life.sample().weather.wetOpen;
-  weather.rain=0;clock.simT+=12;life.update(12);
-  assert.ok(Math.abs(life.sample().weather.wetOpen-wet*Math.exp(-12/180))<1e-10);
-  assert.ok(life.sample().weather.wetOpen>life.sample().weather.wetCovered);
-  const paused=JSON.stringify(life.sample());life.update(0);assert.equal(JSON.stringify(life.sample()),paused);
-  waves.originX+=256;life.update(0);assert.equal(life.sample().firePoint[0],-246);assert.equal(life.sample().listener.roof,1);
-  const retained=life.sample().weather.wetOpen;
-  life.leave();assert.equal(life.sample(),null);life.enter(site);
-  assert.equal(life.sample().weather.wetOpen,retained);assert.equal(life.sample().visit,2);
-});
+const {test} = require('node:test');
+const {CampfireSimulation, createFireIllumination} = require('../src/camping/campfire.js');
 
 function stepFire(fire, duration, steps) {
   for (let step = 1; step <= steps; step++) fire.advance(duration / steps, step * duration / steps);

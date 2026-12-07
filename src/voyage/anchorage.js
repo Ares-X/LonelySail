@@ -1,3 +1,42 @@
+import { Boat } from '../vessels/boat-state.js';
+import { byId, confirmAction, setReadout } from '../ui/dom.js';
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { gl } from '../render/context.js';
+import { M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { fleetDeck } from '../vessels/hull-geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { WMap, Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { harbourContact } from '../world/landmarks.js';
+import { seaDensity, waterplanes } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from './routes.js';
+import { showerCapture } from '../render/static-targets.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { HomeBay } from './home-bay.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { fishingBedAt, fishingBedNames } from '../fishing/grounds-and-gear.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from './survival.js';
+import { S } from './state.js';
+import { modalPaused } from '../ui/voyage-pause.js';
+import { skyCapture } from '../render/passes/atmosphere.js';
+import { Ledger } from '../storage/ledger.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { readGraphicsVoyage, voyageCheckpoint, voyagePosition } from './position.js';
+import { CampShore } from '../camping/shore.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+
 const Anchorage = {
   point:null, motion:null,
   get bow() { return .38*Boat.ship.length; },
@@ -65,7 +104,7 @@ const Anchorage = {
   drop() {
     if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
-    if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
+    if (!underway || this.point || modalPaused(PassagePilot.target) || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
     if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       UI.toast('先结束正在进行的试航或外海任务'); return;
     }
@@ -100,7 +139,7 @@ const Anchorage = {
   },
   async rest() {
     const point=this.point;
-    if (!point || !VoyageSurvival.canAct || modalPaused()) return;
+    if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
     if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
     if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
@@ -228,3 +267,5 @@ const Anchorage = {
     }
   }
 };
+
+export { Anchorage };

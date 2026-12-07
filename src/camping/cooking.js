@@ -1,3 +1,12 @@
+import { byId } from '../ui/dom.js';
+import { CampAudio } from '../audio/camp-ambience.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishMarket } from '../harbour/fish-market.js';
+import { Galley } from '../harbour/galley.js';
+import { CampLife } from './life.js';
+import { Ledger } from '../storage/ledger.js';
+import { CampShore } from './shore.js';
+
 // The camp never reserves or removes stock while the fish is cooking. Only a
 // completed serving goes through the same serialized fish-hold debit as Galley.
 const CampCooking = {
@@ -103,3 +112,5 @@ const CampCooking = {
     }
   }
 };
+
+export { CampCooking };

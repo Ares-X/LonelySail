@@ -1,9 +1,9 @@
-'use strict';
 /* ============================================================
    孤帆 LonelySail — pure-code WebGL2 ocean voyage
    core: math + GL helpers
    ============================================================ */
 const TAU = Math.PI * 2;
+const radiansPerDegree = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -17,11 +17,16 @@ const angWrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += T
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-// Fixed-seed comparisons keep gameplay independent of incidental engine draws
-// (for example Three.js UUIDs). Ordinary voyages retain the browser RNG.
-const voyageSeed = bootQuery.get('seed');
-const voyageRandom = voyageSeed !== null && /^\d{1,10}$/.test(voyageSeed) && Number(voyageSeed) <= 0xffffffff
-  ? mulberry32(Number(voyageSeed)) : () => Math.random();
+// A conservative box must overlap all six clip planes of the requested view.
+// Island boxes are centered on the sea; birds pass their altitude explicitly.
+function inView(vp, x, z, radius, height, y=0) {
+  for (let axis = 0; axis < 3; axis++) for (let sign = -1; sign <= 1; sign += 2) {
+    const nx=vp[3]+sign*vp[axis], ny=vp[7]+sign*vp[axis+4], nz=vp[11]+sign*vp[axis+8];
+    const farCorner=nx*x+ny*y+nz*z+vp[15]+sign*vp[axis+12]+radius*(Math.abs(nx)+Math.abs(nz))+height*Math.abs(ny);
+    if (farCorner < 0) return false;
+  }
+  return true;
+}
 
 const M4 = {
   ident() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
@@ -84,3 +89,5 @@ const M4 = {
   },
   xdir(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]]; },
 };
+
+export { TAU, radiansPerDegree, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, inView, M4 };

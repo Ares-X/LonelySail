@@ -1,3 +1,5 @@
+import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
+
 /* Transient spar and rope response. Hull force still comes from sailForces. */
 const RigStrain = {
   enabled:new URLSearchParams(location.search).get('rigload')!=='off',
@@ -69,3 +71,5 @@ const RigStrain = {
     return [lerp(left[0],right[0],t),lerp(left[1],right[1],t)];
   }
 };
+
+export { RigStrain };

@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -7,37 +8,37 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 // Find a real re-entry, then listen to the same contact at two distances.
 async function checkShoal(page) {
   const results = await page.evaluate(async () => {
-    const dt=1/60, x=Boat.x+5, z=Boat.z+3;
-    const profile=schoolProfile(fishingGroundAt({x:x+Waves.originX,z:z+Waves.originZ}).id,385,true);
+    const dt=1/60, x=sailQA.Boat.x+5, z=sailQA.Boat.z+3;
+    const profile=sailQA.schoolProfile(sailQA.fishingGroundAt({x:x+sailQA.Waves.originX,z:z+sailQA.Waves.originZ}).id,385,true);
     const school={...profile,x,z,vx:0,vz:0,R:8,k:1,t:30,life:120};
     let hit,frame=0;
     for(;frame<60*90 && !hit;frame++){
-      S.t=dt*frame;
-      const before=Spray.next;
-      Schools.waterContacts(school,dt,false);
-      if(Spray.next!==before) {
-        const ring=Fish.rings.at(-1);
-        if(ring.entry) hit={time:S.t,x:ring.x,z:ring.z};
+      sailQA.S.t=dt*frame;
+      const before=sailQA.Spray.next;
+      sailQA.Schools.waterContacts(school,dt,false);
+      if(sailQA.Spray.next!==before) {
+        const ring=sailQA.Fish.rings.at(-1);
+        if(ring.entry) hit={time:sailQA.S.t,x:ring.x,z:ring.z};
       }
     }
     if(!hit) throw Error('no surfacing fish returned through the film in 90 seconds');
     const rate = 48000, ctx = new OfflineAudioContext(2, 5.7*rate, rate);
     window.AudioContext = function () { return ctx; };
-    Snd.init();
-    if (Snd.ctx!==ctx) throw Error('Fish contacts must render into the OfflineAudioContext being measured');
-    Snd.setVol(0, .85);
+    sailQA.Snd.init();
+    if (sailQA.Snd.ctx!==ctx) throw Error('Fish contacts must render into the OfflineAudioContext being measured');
+    sailQA.Snd.setVol(0, .85);
     const events = [[.22,5,true], [.57,5,true], [.92,5,false], [2.25,5,true], [3.6,45,true], [4.8,45,false]];
     const waits = events.map(([when]) => ctx.suspend(when));
     const rendering = ctx.startRendering(), particles = [];
     for (const [i, [, distance, feeding]] of events.entries()) {
       await waits[i];
-      const before = Spray.next;
-      Cam.pos=[hit.x+distance,Waves.height(hit.x,hit.z),hit.z];
+      const before = sailQA.Spray.next;
+      sailQA.Cam.pos=[hit.x+distance,sailQA.Waves.height(hit.x,hit.z),hit.z];
       if (feeding) {
-        S.t=hit.time-dt; Schools.waterContacts(school,dt,false);
-        S.t=hit.time; Schools.waterContacts(school,dt,false);
-      } else splash(hit.x,hit.z,6,1.6,.6,.5,.25);
-      particles.push((Spray.next - before + SPRAY_N) % SPRAY_N);
+        sailQA.S.t=hit.time-dt; sailQA.Schools.waterContacts(school,dt,false);
+        sailQA.S.t=hit.time; sailQA.Schools.waterContacts(school,dt,false);
+      } else sailQA.splash(hit.x,hit.z,6,1.6,.6,.5,.25);
+      particles.push((sailQA.Spray.next - before + sailQA.SPRAY_N) % sailQA.SPRAY_N);
       await ctx.resume();
     }
     const pcm = (await rendering).getChannelData(0);
@@ -55,7 +56,7 @@ async function checkShoal(page) {
 }
 
 async function main() {
-  const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+  const file = path.resolve(process.argv[2] || qaGamePath());
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome', headless: true,
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
@@ -77,54 +78,54 @@ async function main() {
       await page.goto(pathToFileURL(file).href + '?test&scene=' + scene);
       await page.keyboard.press('h');
       await page.locator('#sailing-view').selectOption('2');
-      await page.waitForFunction(() => window.GAME && Snd.ready && Snd.ctx.state === 'running');
-      assert.ok(await page.evaluate(() => Snd.foleyReady), 'offline wind recording decodes');
+      await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
+      assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline wind recording decodes');
       await page.evaluate(() => {
-        const stems = {air: Snd.windPan, ocean: gainNode(Snd.ocean.gain), wash: gainNode(Snd.wash.gain),
-          wake: gainNode(Snd.wake.gain), shore: Snd.shorePan, ambience: Snd.amb};
+        const stems = {air: sailQA.Snd.windPan, ocean: gainNode(sailQA.Snd.ocean.gain), wash: gainNode(sailQA.Snd.wash.gain),
+          wake: gainNode(sailQA.Snd.wake.gain), shore: sailQA.Snd.shorePan, ambience: sailQA.Snd.amb};
         const meters = Object.fromEntries(Object.entries(stems).map(([key, source]) => {
-          const meter = Snd.ctx.createAnalyser();
+          const meter = sailQA.Snd.ctx.createAnalyser();
           meter.fftSize = 2048;
           source.connect(meter);
           return [key, meter];
         }));
         const buffer = new Float32Array(2048);
-        Boat.area = 0;
+        sailQA.Boat.area = 0;
         // Advance the weather front and the wave spectrum through their shipping
         // transition functions while the boat stays on station. Each PCM window
         // below runs the complete game step at native audio-clock speed.
         window.advanceFront = seconds => {
           for (let left = seconds; left > 0; left -= .5) {
             const dt = Math.min(.5, left);
-            Weather.update(dt);
-            const w = Weather.cur;
-            Waves.setSea(w.wind, w.swell, w.chop, w.ripple, dt);
+            sailQA.Weather.update(dt);
+            const w = sailQA.Weather.cur;
+            sailQA.Waves.setSea(w.wind, w.swell, w.chop, w.ripple, dt);
           }
         };
         window.readSea = async (glide = false) => {
-          if (glide) Boat.u = 4;
+          if (glide) sailQA.Boat.u = 4;
           const energy = Object.fromEntries(Object.keys(meters).map(key => [key, 0]));
-          let samples = 0, wakeFrames = 0, last = Snd.ctx.currentTime;
+          let samples = 0, wakeFrames = 0, last = sailQA.Snd.ctx.currentTime;
           const start = last, deadline = performance.now() + 8000;
-          while (Snd.ctx.currentTime - start < 2.3) {
-            const now = Snd.ctx.currentTime;
+          while (sailQA.Snd.ctx.currentTime - start < 2.3) {
+            const now = sailQA.Snd.ctx.currentTime;
             if (performance.now() > deadline) throw new Error('Web Audio clock stalled');
-            if (!glide) Boat.u = Boat.v = 0;
-            if (now > last) GAME.step(Math.min(.08, now - last));
+            if (!glide) sailQA.Boat.u = sailQA.Boat.v = 0;
+            if (now > last) sailQA.step(Math.min(.08, now - last));
             last = now;
             if (now - start > 1) {
               for (const [key, meter] of Object.entries(meters)) {
                 meter.getFloatTimeDomainData(buffer);
                 for (const x of buffer) energy[key] += x*x;
               }
-              if (Trail.head?.t === S.simT) wakeFrames++;
+              if (sailQA.Trail.head?.t === sailQA.S.simT) wakeFrames++;
               samples += buffer.length;
             }
             await new Promise(resolve => setTimeout(resolve, 32));
           }
           const db = n => n ? 10*Math.log10(n/samples) : -Infinity;
-          return {wind: Weather.cur.wind, wave: Waves.windSeaHeight, swell: Waves.Hs, speed: Boat.u,
-            coast: Islands.nearestShore(Cam.pos[0], Cam.pos[2]).d, wakeFrames,
+          return {wind: sailQA.Weather.cur.wind, wave: sailQA.Waves.windSeaHeight, swell: sailQA.Waves.Hs, speed: sailQA.Boat.u,
+            coast: sailQA.Islands.nearestShore(sailQA.Cam.pos[0], sailQA.Cam.pos[2]).d, wakeFrames,
             ...Object.fromEntries(Object.entries(energy).map(([key, n]) => [key, db(n)]))};
         };
       });
@@ -147,7 +148,7 @@ async function main() {
     await weather('大风');
     const gale = await read(240);
     await weather('无风');
-    const beforeEasing = await page.evaluate(() => Weather.cur.wind);
+    const beforeEasing = await page.evaluate(() => sailQA.Weather.cur.wind);
     const easing = await read(8), after = await read(240);
     await open('fishing-ledge');
     await weather('无风');
@@ -176,7 +177,7 @@ async function main() {
     const shoal=await browser.newPage();
     shoal.on('pageerror',e=>errors.push(e.message));
     await shoal.goto(pathToFileURL(file).href+'?test');
-    await shoal.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await shoal.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await checkShoal(shoal);
     assert.deepEqual(errors, []);
   } finally {

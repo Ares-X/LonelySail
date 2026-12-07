@@ -8,7 +8,6 @@
 <link rel="canonical" href="https://lonelysail.app/">
 <link rel="icon" type="image/png" sizes="180x180" href="assets/ui/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/ui/favicon.png">
-<link rel="preload" as="image" href="assets/ui/harbour-cover.webp" fetchpriority="high">
 <meta name="description" content="一款可以自由航行的帆船游戏。掌舵穿过八片相连的海域，在港口捎信、在浅湾垂钓。">
 <!-- startup -->
 <!-- styles -->
@@ -19,6 +18,8 @@
 <div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
+    <span id="departure-weather" hidden></span>
+    <!-- departure-passages -->
     <div id="departure-bearing" aria-hidden="true"><span class="cover-compass"></span></div>
     <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
     <p id="departure-intro">从起航港驶向八片海域。<br>去邻港捎信，或在浅湾收帆垂钓。</p>
@@ -38,7 +39,6 @@
     </div>
     <!-- discover-link -->
   </div>
-  <div id="cover-art" aria-hidden="true"><img alt="" width="1680" height="1020" draggable="false" onerror="this.remove()" fetchpriority="high" src="assets/ui/harbour-cover.webp"></div>
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><strong id="deck-location">起航港</strong><bdi id="deck-vessel"></bdi></div></header>
   <nav id="actions" aria-label="航行工具">
     <a id="practice-return" class="hud-button" href="?" hidden>正式航程</a>

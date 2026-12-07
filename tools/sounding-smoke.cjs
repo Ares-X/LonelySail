@@ -1,28 +1,29 @@
 /* Exercise the handheld sounding lead from the casting station with real player inputs. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-const marks=page=>page.evaluate(()=>FishingLead.marks);
+const marks=page=>page.evaluate(()=>sailQA.FishingLead.marks);
 const assets=page=>page.evaluate(async()=>{
-  await Ledger.ready;
-  return {bait:Ledger.state.fishMarket.bait,hold:Ledger.state.fishMarket.hold,records:Fishing.records};
+  await sailQA.Ledger.ready;
+  return {bait:sailQA.Ledger.state.fishMarket.bait,hold:sailQA.Ledger.state.fishMarket.hold,records:sailQA.Fishing.records};
 });
 
 async function advanceTo(page,stage) {
   const result=await page.evaluate(goal=>{
-    for(let i=0;i<1500 && (goal==='ready' ? Fishing.phase!=='ready' : FishingLead.stage!==goal);i++) {
-      if (Fishing.phase!=='sound' || Fishing.catchFish || Fishing.take) break;
-      GAME.step(1/30);
+    for(let i=0;i<1500 && (goal==='ready' ? sailQA.Fishing.phase!=='ready' : sailQA.FishingLead.stage!==goal);i++) {
+      if (sailQA.Fishing.phase!=='sound' || sailQA.Fishing.catchFish || sailQA.Fishing.take) break;
+      sailQA.step(1/30);
     }
-    FishingHUD.update(0);
-    return {stage:FishingLead.stage,phase:Fishing.phase,depth:FishingLead.depth,
-      message:byId('fish-message').textContent,mark:FishingLead.marks[0],
-      bed:fishingBedAt(FishingLead.mark),reach:Fishing.bottomReach(FishingLead.mark)};
+    sailQA.FishingHUD.update(0);
+    return {stage:sailQA.FishingLead.stage,phase:sailQA.Fishing.phase,depth:sailQA.FishingLead.depth,
+      message:sailQA.byId('fish-message').textContent,mark:sailQA.FishingLead.marks[0],
+      bed:sailQA.fishingBedAt(sailQA.FishingLead.mark),reach:sailQA.Fishing.bottomReach(sailQA.FishingLead.mark)};
   },stage);
   assert.equal(stage==='ready'?result.phase:result.stage,stage,JSON.stringify(result));
   return result;
@@ -31,18 +32,18 @@ async function advanceTo(page,stage) {
 async function start(page,key=false) {
   if (key) await page.keyboard.press('p');
   else await page.locator('#fish-sound').click();
-  assert.equal(await page.evaluate(()=>FishingLead.stage),'cast');
+  assert.equal(await page.evaluate(()=>sailQA.FishingLead.stage),'cast');
 }
 
 async function checkHaulAudio(page,interrupt) {
-  await page.waitForFunction(()=>Snd.ready && Snd.ctx.state==='running');
+  await page.waitForFunction(()=>sailQA.Snd.ready && sailQA.Snd.ctx.state==='running');
   const meter=await page.evaluateHandle(async()=>{
-    GAME.warm(FishingLead.duration*.38);
+    sailQA.warm(sailQA.FishingLead.duration*.38);
     // Give the native audio thread a turn before sampling the current winding speed.
-    await new Promise(r=>setTimeout(r,32)); GAME.step(1/30);
-    const wheel=FishingSound.windWheel.voice;
-    if (!wheel || FishingSound.dragWheel.voice) throw Error('收铅时线轮方向不符');
-    const meter=Snd.ctx.createAnalyser(); wheel.pan.connect(meter); return meter;
+    await new Promise(r=>setTimeout(r,32)); sailQA.step(1/30);
+    const wheel=sailQA.FishingSound.windWheel.voice;
+    if (!wheel || sailQA.FishingSound.dragWheel.voice) throw Error('收铅时线轮方向不符');
+    const meter=sailQA.Snd.ctx.createAnalyser(); wheel.pan.connect(meter); return meter;
   });
   const peak=await page.evaluate(async meter=>{
     const wave=new Float32Array(meter.fftSize); let loudest=0;
@@ -55,12 +56,12 @@ async function checkHaulAudio(page,interrupt) {
   assert.ok(peak>.001,'收铅线轮应产生可辨的声音 '+peak);
   if (interrupt) {
     await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(()=>Fishing.phase),'off');
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'off');
   } else await advanceTo(page,'ready');
   // The isolated wheel tap excludes the rod stow that also plays on Escape.
   await page.waitForFunction(meter=>{
     const wave=new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(wave);
-    return !FishingSound.windWheel.voice && !FishingSound.windWheel.retiring && wave.every(v=>Math.abs(v)<.00005);
+    return !sailQA.FishingSound.windWheel.voice && !sailQA.FishingSound.windWheel.retiring && wave.every(v=>Math.abs(v)<.00005);
   },meter);
   await meter.dispose(); return peak;
 }
@@ -82,7 +83,7 @@ async function sound(page,key=false) {
 }
 
 async function aim(page,steps,range) {
-  const current=await page.evaluate(()=>Math.round(FishingStation.aim/(Math.PI/24)));
+  const current=await page.evaluate(()=>Math.round(sailQA.FishingStation.aim/(Math.PI/24)));
   const button=page.locator(current>steps?'#fish-left':'#fish-right');
   for(let i=0;i<Math.abs(current-steps);i++) await button.click();
   const slider=page.locator('#fish-range');
@@ -97,7 +98,7 @@ async function choose(page,mark) {
   assert.ok(index>=0,'原始测点仍在记录中');
   await page.locator('#fish-sound-marks').selectOption(String(index));
   assert.equal(await page.locator('#fish-book').isVisible(),false);
-  const target=await page.evaluate(()=>Fishing.castPoint());
+  const target=await page.evaluate(()=>sailQA.Fishing.castPoint());
   assert.ok(distance(target,mark)<.7,'复投误差须在钓位的半径内：'+distance(target,mark));
   assert.equal(await page.locator('#fish-sound-note').isVisible(),true);
   return target;
@@ -116,10 +117,10 @@ async function main() {
 
     // Stop the lead while it is still in open water. No bottom mark has been earned.
     await start(page,true); await advanceTo(page,'drop');
-    await page.evaluate(()=>GAME.warm(.2));
-    assert.ok(await page.evaluate(()=>FishingLead.depth>0 && !FishingLead.measured));
+    await page.evaluate(()=>sailQA.warm(.2));
+    assert.ok(await page.evaluate(()=>sailQA.FishingLead.depth>0 && !sailQA.FishingLead.measured));
     await page.locator('#fish-action').click();
-    assert.equal(await page.evaluate(()=>FishingLead.stage),'haul');
+    assert.equal(await page.evaluate(()=>sailQA.FishingLead.stage),'haul');
     const haulPeak=await checkHaulAudio(page,false); assert.deepEqual(await marks(page),[]);
     await start(page); await advanceTo(page,'drop'); await page.locator('#fish-action').click();
     const interruptedPeak=await checkHaulAudio(page,true);

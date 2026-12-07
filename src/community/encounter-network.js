@@ -1,3 +1,7 @@
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { SeaBottles } from './bottles.js';
+import { EncounterPose } from './encounter-pose.js';
+
 // Public encounters use chart cells. Private invitations use a room on the same
 // signed socket. Precise boat poses travel on one WebRTC connection.
 class EncounterNetwork {
@@ -8,8 +12,15 @@ class EncounterNetwork {
   static poseTimeoutMs=6000;
   static connectTimeoutMs=15000;
   static peerTimeoutMs=22000;
+  static relayWaitMs=25000;
+  static pathCheckMs=2000;
   static retryMs=[1500,4000,10000];
   static id=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  static turnUrls=Object.freeze([
+    'turn:free.expressturn.com:3478?transport=udp',
+    'turn:free.expressturn.com:3478?transport=tcp'
+  ]);
+  static turnText=/^[\x21-\x7e]{1,512}$/;
 
   constructor({endpoint,getPose,onStatus,onPose,onPeerLost,isShip,onInvite=()=>{},onInviteRejected=()=>{}}) {
     this.endpoint=new URL(endpoint);
@@ -30,6 +41,7 @@ class EncounterNetwork {
     this.invite=null;
     this.inviteAdmitted=false;
     this.revokeTimer=null;
+    this.relayPending=null;
   }
 
   start(invite=null) {
@@ -59,6 +71,7 @@ class EncounterNetwork {
     if (!invite?.host || !this.inviteAdmitted || this.revokeTimer!==null ||
         !this.sendSignal({type:'invite-revoke',invite:invite.code})) return false;
     this.revokeTimer=setTimeout(()=>this.rejectInvite('unavailable'),5000);
+    this.clearRelayPending();
     this.clearPeer();
     return true;
   }
@@ -182,6 +195,7 @@ class EncounterNetwork {
     this.inviteAdmitted=false;
     const socket=this.socket;
     this.socket=null;
+    this.clearRelayPending();
     this.clearPeer();
     if (socket) {
       socket.onopen=socket.onmessage=socket.onclose=null;
@@ -256,6 +270,17 @@ class EncounterNetwork {
     if (!peer || !peer.open) return;
     if (now-peer.lastPoseAt>=EncounterNetwork.poseTimeoutMs) { this.failPeer(peer); return; }
     if (pose) EncounterPose.send(peer.channel,peer.poseFrame,pose);
+    if (peer.withTurn && now>=peer.nextPathCheck) this.updateRelayPath(peer,now);
+  }
+
+  updateRelayPath(peer,now) {
+    const next=now+EncounterNetwork.pathCheckMs;
+    peer.nextPathCheck=next;
+    this.inspectPeerPath().then(path=>{
+      if (this.peer!==peer || peer.nextPathCheck!==next) return;
+      if (path?.local==='relay' || path?.remote==='relay') this.setStatus('relay-connected');
+      else this.setStatus(path?.local && path.remote ? 'connected' : 'connected-path-pending');
+    },()=>{});
   }
 
   receiveSignal(data) {
@@ -272,8 +297,14 @@ class EncounterNetwork {
       return;
     }
     if (!message || typeof message.pairId!=='string' || !EncounterNetwork.id.test(message.pairId)) return;
+    if (this.relayPending) {
+      this.acceptRelayResponse(message);
+      return;
+    }
     if (message.type==='pair' && typeof message.offerer==='boolean') {
-      if (!this.peer) this.beginPeer(message.pairId,message.offerer);
+      if (!this.peer && !Object.hasOwn(message,'iceServer')) {
+        this.beginPeer(message.pairId,message.offerer,{relayAvailable:!!this.invite && message.relayAvailable===true});
+      }
       return;
     }
     const peer=this.peer;
@@ -301,21 +332,53 @@ class EncounterNetwork {
     this.onInvite({...this.invite,expiresAt:message.expiresAt});
   }
 
-  beginPeer(id,offerer) {
+  acceptRelayResponse(message) {
+    const {id}=this.relayPending;
+    if (message.type==='left' && message.pairId===id) {
+      this.clearRelayPending();
+      this.setStatus('searching');
+      return;
+    }
+    if (!this.inviteAdmitted || message.type!=='pair' || message.pairId.toLowerCase()===id.toLowerCase() ||
+        typeof message.offerer!=='boolean') return;
+    const iceServer=message.iceServer;
+    if (!iceServer || typeof iceServer!=='object' || Object.keys(iceServer).length!==3) return;
+    const {urls,username,credential}=iceServer;
+    if (!Array.isArray(urls) || urls.length!==EncounterNetwork.turnUrls.length ||
+        !EncounterNetwork.turnUrls.every(url=>urls.includes(url)) ||
+        typeof username!=='string' || !EncounterNetwork.turnText.test(username) ||
+        typeof credential!=='string' || !EncounterNetwork.turnText.test(credential)) return;
+    this.clearRelayPending();
+    this.beginPeer(message.pairId,message.offerer,{iceServer:{urls:EncounterNetwork.turnUrls,username,credential}});
+  }
+
+  clearRelayPending() {
+    clearTimeout(this.relayPending?.timer);
+    this.relayPending=null;
+  }
+
+  beginPeer(id,offerer,{relayAvailable=false,iceServer}={}) {
+    const iceServers=[{urls:'stun:stun.cloudflare.com:3478'}];
+    if (iceServer) iceServers.push(iceServer);
     let pc;
-    try { pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]}); }
+    try { pc=new RTCPeerConnection({iceServers}); }
     catch {
-      if (this.sendSignal({type:'leave',pairId:id})) this.setStatus('searching');
-      else this.retry(this.generation);
+      this.leavePair(id);
       return;
     }
     const peer={id,offerer,pc,open:false,channel:null,receivedDescription:false,
+      relayAvailable,withTurn:!!iceServer,nextPathCheck:0,
       poseFrame:{v:1,seq:0},received:0,lastReadAt:-Infinity,lastPoseAt:0};
     this.peer=peer;
-    this.setStatus('negotiating');
-    peer.deadline=setTimeout(()=>this.failPeer(peer),EncounterNetwork.peerTimeoutMs);
+    this.setStatus(peer.withTurn ? 'relay-negotiating' : 'negotiating');
+    peer.deadline=setTimeout(()=>this.failPeer(peer,true),EncounterNetwork.peerTimeoutMs);
+    pc.oniceconnectionstatechange=()=>{
+      if (pc.iceConnectionState==='failed') this.failPeer(peer,true);
+    };
     pc.onconnectionstatechange=()=>{
-      if (pc.connectionState==='failed' || pc.connectionState==='closed') this.failPeer(peer);
+      if (pc.connectionState==='failed' || pc.connectionState==='closed') {
+        this.failPeer(peer,pc.iceConnectionState==='failed');
+      }
     };
     pc.ondatachannel=event=>this.attachChannel(peer,event.channel);
     if (offerer) this.offer(peer).catch(()=>this.failPeer(peer));
@@ -356,7 +419,7 @@ class EncounterNetwork {
         peer.finishGathering=null;
         resolve();
       };
-      const timeout=setTimeout(done,6500);
+      const timeout=setTimeout(done,peer.withTurn ? 8000 : 6500);
       peer.finishGathering=done;
       pc.addEventListener('icegatheringstatechange',changed);
     });
@@ -373,7 +436,8 @@ class EncounterNetwork {
       clearTimeout(peer.deadline);
       peer.open=true;
       peer.lastPoseAt=performance.now();
-      this.setStatus('connected');
+      this.setStatus(peer.withTurn ? 'connected-path-pending' : 'connected');
+      if (peer.withTurn) this.updateRelayPath(peer,peer.lastPoseAt);
     };
     channel.onmessage=event=>this.receivePose(peer,event.data);
     channel.onclose=channel.onerror=()=>this.failPeer(peer);
@@ -403,15 +467,33 @@ class EncounterNetwork {
       peer.channel.onopen=peer.channel.onmessage=peer.channel.onclose=peer.channel.onerror=null;
       peer.channel.close();
     }
-    peer.pc.ondatachannel=peer.pc.onconnectionstatechange=null;
+    peer.pc.ondatachannel=peer.pc.onconnectionstatechange=peer.pc.oniceconnectionstatechange=null;
     peer.pc.close();
     this.onPeerLost();
   }
 
-  failPeer(peer) {
+  failPeer(peer,directFailed=false) {
     if (this.peer!==peer) return;
+    const canRelay=directFailed && this.inviteAdmitted && peer.relayAvailable && !peer.open &&
+      peer.channel?.readyState!=='open';
     this.clearPeer();
-    if (this.sendSignal({type:'leave',pairId:peer.id})) this.setStatus('searching');
+    if (canRelay && this.sendSignal({type:'turn-request',pairId:peer.id})) {
+      const pending={id:peer.id,timer:setTimeout(()=>{
+        if (this.relayPending!==pending) return;
+        this.clearRelayPending();
+        this.leavePair(pending.id);
+      },EncounterNetwork.relayWaitMs)};
+      this.relayPending=pending;
+      this.setStatus('relay-negotiating');
+      return;
+    }
+    this.leavePair(peer.id);
+  }
+
+  leavePair(id) {
+    if (this.sendSignal({type:'leave',pairId:id})) this.setStatus('searching');
     else this.retry(this.generation);
   }
 }
+
+export { EncounterNetwork };

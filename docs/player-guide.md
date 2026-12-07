@@ -2,7 +2,7 @@
 
 [返回游戏介绍](../README.zh-CN.md)
 
-WebGL 2 航海游戏。**[在线启航](https://lonelysail.app/)**，也可以下载 [lonelysail.html](../lonelysail.html)，在支持 WebGL 2 的浏览器里离线游玩。
+WebGL 2 航海游戏。**[在线启航](https://lonelysail.app/)**，也可以下载 [lonelysail.html](https://lonelysail.app/download/lonelysail.html)，在支持 WebGL 2 的浏览器里离线游玩。
 
 如果航行中反复提示图形上下文丢失，可以从[低显存入口](https://lonelysail.app/?graphics=safe)启航。它减少画面缓冲的显存占用。要恢复原画质，打开手册里的「声音与画质」。
 

@@ -1,15 +1,24 @@
+import { Globe, HARBOURS } from '../world/geography.js';
+import { inView, M4 } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { harbourModel, harbourWorks } from '../world/landmarks.js';
+
 // One record per charted berth. The colour pass and water reflection share the
 // same mesh, floating pose, lamp positions and saved cargo.
 // Offshore content contributes opaque props to the same main and reflection passes as berths.
 const worldPropCollectors = new Set();
 
 const HarbourScene = {
-  ports:HARBOURS.map(port=>{
-    const work=harbourWorks[port.id];
-    const lamps=work.lamps.map(()=>[0,0,0]);
-    return {key:port,name:port.name,port,work,mesh:work.mesh,model:M4.ident(),x:NaN,z:NaN,stamp:null,
-      lamps,light:{lamp:lamps[0],secondLamp:[0,0,0,0]}};
-  }),
+  ports:[],
+  initializePorts() {
+    if (this.ports.length) return;
+    this.ports=HARBOURS.map(port=>{
+      const work=harbourWorks[port.id];
+      const lamps=work.lamps.map(()=>[0,0,0]);
+      return {key:port,name:port.name,port,work,mesh:work.mesh,model:M4.ident(),x:NaN,z:NaN,stamp:null,
+        lamps,light:{lamp:lamps[0],secondLamp:[0,0,0,0]}};
+    });
+  },
   propCollectors:new Set(),
   // Register once from the owning gameplay module. For each visible berth,
   // append {key,name,mesh,model,light} to objects. Reuse a mesh across
@@ -28,3 +37,5 @@ function visibleHarbourPort(object,eye,vp,stamp) {
   }
   return true;
 }
+
+export { HarbourScene, visibleHarbourPort, worldPropCollectors };

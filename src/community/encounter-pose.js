@@ -1,6 +1,6 @@
 // Ported from LonelySky native-broker-transport.js at d29858f322f735e122ef45c9c524f0ce104f5200.
 // Keep LonelySail's existing v1 envelope and label so loaded staging clients can still pair.
-const EncounterPose = {
+export const EncounterPose = {
   label:'lonelysail-pose-v1',
   options:{ordered:false,maxRetransmits:0},
 

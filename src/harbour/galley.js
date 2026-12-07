@@ -1,3 +1,14 @@
+import { byId } from '../ui/dom.js';
+import { TAU, clamp, mulberry32 } from '../core/math.js';
+import { Snd } from '../audio/soundscape.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishMarket } from './fish-market.js';
+import { drawFishPlate } from '../fishing/catch-journal.js';
+import { Ledger } from '../storage/ledger.js';
+import { PortOffice } from './port-office.js';
+import { activateVoyageAudio } from '../startup/voyage.js';
+import { voyageRandom } from '../core/voyage-seed.js';
+
 const Galley = {
   round:null, frame:0, source:null,
   favorite(portId) { return portId==='cape'?'双面脆皮':'余烬嫩烤'; },
@@ -234,3 +245,5 @@ const Galley = {
     byId('galley-done').focus({preventScroll:true});
   }
 };
+
+export { Galley };

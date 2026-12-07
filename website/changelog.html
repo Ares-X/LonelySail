@@ -1,12 +1,28 @@
 <header class="article-head">
   <h1>更新记录</h1>
-  <p>按上线位置查看玩家能亲自体验的变化。试玩站和正式游戏使用各自的浏览器存档。</p>
+  <p>查看正式游戏与官网的更新。每批发布都附有说明，可直接查到你关心的玩法。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="departure-chart">
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
+    <h2 id="departure-chart">从码头选一场天气出海</h2>
+    <p>出航前就能看到船和实时海面，也可以选定天气再启航。打开重绘的羊皮纸海图，放大后可辨认船位附近的小岛和港口。网页版与单文件离线版都能使用这张海图。</p>
+  </section>
   <section aria-labelledby="website">
     <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 官网更新</p>
     <h2 id="website">一本可以随时翻开的航海手册</h2>
-    <p>官网有了独立地址，提供简体中文、English 和日本語。切换语言时会保留当前页面与章节。打开首页，帆船就会自动驶过极夜、落日或浅湾。可以切换海景、暂停航行画面，也可以点开实机预告。出航前可查阅<a href="{{SITE}}guide/">航海指南</a>，也可以翻看<a href="{{SITE}}journal/">开发日志</a>和<a href="{{SITE}}roadmap/">路线图</a>。</p>
+    <p>官网有了独立地址，提供简体中文、English 和日本語。切换语言时会保留当前页面与章节。打开首页，黑珍珠号会随机从五种海景中的一处启航。画面会自动轮换，你可能先遇上外海的风暴，再看见落日下的月门岩。随时可以暂停航行画面，或点开实机预告。出航前可查阅<a href="{{SITE}}guide/">航海指南</a>，也可以翻看<a href="{{SITE}}journal/">开发日志</a>和<a href="{{SITE}}roadmap/">路线图</a>。</p>
+  </section>
+  <section aria-labelledby="playtest">
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 此前正式发布</p>
+    <h2 id="playtest">约朋友出海，给鱼获留张纪念卡</h2>
+    <ul>
+      <li><strong>好友结伴。</strong>启航后可从海图发起双人邀请。朋友确认后，会在会合点附近开启独立保存的试航。发起人可以撤销邀请。<a href="{{SITE}}guide/#encounters">查看结伴步骤</a></li>
+      <li><strong>给鱼获留张纪念卡。</strong>在随船鱼谱选最近、首获或最重的一尾，就能下载印有个体花纹、尺寸与海域的 PNG。钓具新增「辅助控线」，按住收线时会随张力自动放线、收线，扬竿和抄鱼仍由船长操作。<a href="https://github.com/Ares-X/LonelySail/pull/204">控线与纪念卡</a></li>
+      <li><strong>舱内与甲板。</strong>在丹霞后舱点灯，烛光会照亮茶桌与黄铜镜筒。驳船的木桶、绳柄船箱也有了贴近甲板的柔和暗影。<a href="https://github.com/Ares-X/LonelySail/pull/205">船上材质改动</a></li>
+      <li><strong>启航与快航。</strong>封面和海域加载提示加入刻度罗盘，开启系统「减少动态效果」时指针保持静止。这一批也改善了首帧、海面与快航的绘制，并修复旧标签页占用存档时的升级流程。</li>
+    </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/222">本次正式发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
   </section>
   <section aria-labelledby="public-release">
     <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 正式发布</p>
@@ -20,13 +36,6 @@
       <li><strong>启航反馈提前。</strong>程序仍在下载时就可点击启航，看到指令确认与海景准备进度。<a href="https://github.com/Ares-X/LonelySail/pull/195">首次启航改动</a></li>
     </ul>
     <p><a href="https://github.com/Ares-X/LonelySail/pull/202">本次正式发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
-  </section>
-  <section aria-labelledby="playtest">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 游戏预生产</p>
-    <h2 id="playtest">鱼获纪念卡与船上的灯火</h2>
-    <p>在随船鱼谱选最近、首获或最重的一尾，可以下载 1200 × 800 的鱼获纪念卡，留下这尾鱼自己的花纹、尺寸和海域。钓具里还可自选「辅助控线」，按住收线时，遇上高张力会暂时放线，张力回落后继续收线；扬竿和抄鱼仍由船长操作。<a href="https://github.com/Ares-X/LonelySail/pull/204">控线与纪念卡</a></p>
-    <p>在丹霞后舱点灯，烛光收在茶桌附近，灯身和望远镜的镜片会映出不同的光。驳船的铁箍木桶和绳柄船箱也更贴近甲板，底下留着一层柔和的暗影。<a href="https://github.com/Ares-X/LonelySail/pull/205">舱内与货具美术</a></p>
-    <p>封面和海域加载提示加入刻度罗盘，出港时的指针短暂转动。开启系统「减少动态效果」会显示静止罗盘。<a href="https://lonelysail-staging.pages.dev/">前往预生产试玩站</a></p>
   </section>
   <section aria-labelledby="first-release">
     <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 较早的正式发布</p>

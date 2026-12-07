@@ -1,3 +1,6 @@
+import { COLOR_STORAGE, HAS_FLOAT } from '../render/context.js';
+import { CLOUD_LIGHT, LIGHTNING_LIGHT, PREC } from './sky.js';
+
 /* ---------- post ---------- */
 const FS_BRIGHT = PREC + COLOR_STORAGE + `in vec2 vUv; uniform sampler2D uTex; uniform float uTh; out vec4 o;
 void main(){ vec2 t=1./vec2(textureSize(uTex,0));
@@ -505,3 +508,8 @@ void main(){
   float weight=vScatter<0. ? lens+air : vScatter*exp(-2.8*r2);
   o=vec4(uCol*weight*rim,1.);
 }`;
+
+export {
+  FS_BRIGHT, FS_COMP, FS_DOWN, FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, FS_UP,
+  MIST_DEPTH, PINE_HEIGHT_WIDTH, VS_GLOW
+};

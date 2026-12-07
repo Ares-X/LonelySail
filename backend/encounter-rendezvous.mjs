@@ -6,10 +6,23 @@ const SOCKET_LIMIT = 48, TICKET_LIMIT = 512;
 const TICKET_LIFETIME = 30_000, JOIN_LIFETIME = 15_000, LEASE_LIFETIME = 90_000;
 const PAIR_LIFETIME = 30_000, PAIR_COOLDOWN = 60_000;
 const INVITE_LIMIT = 48, INVITE_LIFETIME = 15 * 60_000, INVITE_ROOM_LIFETIME = 6 * 60 * 60_000;
+const EXPRESSTURN_ENDPOINT = 'free.expressturn.com:3478';
 
 function fields(value, ...names) {
   return value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length === names.length && names.every(key => Object.hasOwn(value, key));
+}
+
+function expressTurn(value) {
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  let config;
+  try { config = JSON.parse(value); } catch { return null; }
+  if (!fields(config, 'endpoint', 'username', 'password') || config.endpoint !== EXPRESSTURN_ENDPOINT) return null;
+  const {endpoint, username, password} = config;
+  const credential = /^[!-~]{1,512}$/;
+  if (typeof username !== 'string' || !credential.test(username) ||
+      typeof password !== 'string' || !credential.test(password)) return null;
+  return {urls:[`turn:${endpoint}?transport=udp`, `turn:${endpoint}?transport=tcp`], username, credential:password};
 }
 
 function nearby(a, b) {
@@ -29,13 +42,13 @@ function validCell(col, row) {
     Number.isInteger(row) && row >= 0 && row < 16;
 }
 
-function validDescription(description) {
+function validDescription(description, allowRelay) {
   return fields(description, 'type', 'sdp') && ['offer', 'answer'].includes(description.type) &&
     typeof description.sdp === 'string' && description.sdp.length <= 12_000 &&
     description.sdp.startsWith('v=0') &&
     /(?:^|\r?\n)m=application\s/.test(description.sdp) &&
     !/(?:^|\r?\n)m=(?!application\s)/.test(description.sdp) &&
-    !/(?:^|\r?\n)a=candidate:[^\r\n]*\styp\s+relay(?:\s|$)/i.test(description.sdp);
+    (allowRelay || !/(?:^|\r?\n)a=candidate:[^\r\n]*\styp\s+relay(?:\s|$)/i.test(description.sdp));
 }
 
 function websocketReply(ws, message) {
@@ -53,6 +66,7 @@ export class EncounterRendezvous {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+    this.turnServer = env.ENCOUNTER_RELAY_ENABLED === 'true' ? expressTurn(env.ENCOUNTER_EXPRESSTURN) : null;
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS tickets (
       nonce TEXT PRIMARY KEY, ticket TEXT UNIQUE, owner TEXT NOT NULL, network TEXT NOT NULL,
@@ -143,12 +157,14 @@ export class EncounterRendezvous {
     if (!pair) return;
     const other = this.peer(state);
     state.pair = null;
+    state.lastReleasedPair = pair.id;
     if (coolOff && other) state.skipped = {session:other[1].session, until:now + PAIR_COOLDOWN};
     ws.serializeAttachment(state);
     if (ws.readyState === 1) websocketReply(ws, {type:'left', pairId:pair.id});
     if (other) {
       const [peer, member] = other;
       member.pair = null;
+      member.lastReleasedPair = pair.id;
       if (coolOff) member.skipped = {session:state.session, until:now + PAIR_COOLDOWN};
       peer.serializeAttachment(member);
       websocketReply(peer, {type:'left', pairId:pair.id});
@@ -219,15 +235,40 @@ export class EncounterRendezvous {
     for (const [peer, other] of this.members()) {
       if (peer === ws || other.pair || other.expires <= now || !canPair(state, other) ||
           blocked(state, other.session) || blocked(other, state.session)) continue;
-      const id = crypto.randomUUID(), offerer = state.session < other.session, deadline = now + PAIR_LIFETIME;
-      state.pair = {id, peer:other.session, offerer, phase:'offer', deadline};
-      other.pair = {id, peer:state.session, offerer:!offerer, phase:'offer', deadline};
-      ws.serializeAttachment(state);
-      peer.serializeAttachment(other);
-      websocketReply(ws, {type:'pair', pairId:id, offerer});
-      websocketReply(peer, {type:'pair', pairId:id, offerer:!offerer});
+      this.pairSockets(ws, state, peer, other, now);
       return;
     }
+  }
+
+  pairSockets(ws, state, peer, other, now, iceServer = null) {
+    const id = crypto.randomUUID(), offerer = state.session < other.session;
+    const attempt = {id, phase:'offer', deadline:now + PAIR_LIFETIME, relay:iceServer !== null};
+    state.pair = {...attempt, peer:other.session, offerer};
+    other.pair = {...attempt, peer:state.session, offerer:!offerer};
+    ws.serializeAttachment(state);
+    peer.serializeAttachment(other);
+    const packet = {type:'pair', pairId:id};
+    if (iceServer) packet.iceServer = iceServer;
+    else if (state.invite && this.turnServer) packet.relayAvailable = true;
+    websocketReply(ws, {...packet, offerer});
+    websocketReply(peer, {...packet, offerer:!offerer});
+  }
+
+  requestTurn(ws, state, pairId, now) {
+    const pair = state.pair;
+    if (!this.turnServer || !state.invite || pair?.id !== pairId || pair.relay) return false;
+    const other = this.peer(state);
+    if (!other || !canPair(state, other[1])) return false;
+    const [peer, member] = other;
+    if (!member.pair.turnRequested) {
+      pair.turnRequested = true;
+      ws.serializeAttachment(state);
+      return false;
+    }
+    // Both original private sockets requested fallback. Replace the direct pair
+    // before sending credentials so delayed descriptions cannot affect the retry.
+    this.pairSockets(ws, state, peer, member, now, this.turnServer);
+    return true;
   }
 
   enterInvitation(ws, state, room, now) {
@@ -346,10 +387,17 @@ export class EncounterRendezvous {
       await this.schedule(now);
     } else if (message?.type === 'leave' && fields(message, 'type', 'pairId') && UUID.test(message.pairId)) {
       if (state.pair?.id === message.pairId) this.release(ws, state, now, true);
+    } else if (message?.type === 'turn-request' && fields(message, 'type', 'pairId') && UUID.test(message.pairId)) {
+      if (this.requestTurn(ws, state, message.pairId, now)) await this.schedule(now);
     } else if (message?.type === 'signal' && fields(message, 'type', 'pairId', 'description') &&
-        UUID.test(message.pairId) && validDescription(message.description)) {
+        UUID.test(message.pairId)) {
       const pair = state.pair;
-      if (!pair || pair.id !== message.pairId) return;
+      if (pair ? pair.id !== message.pairId : state.lastReleasedPair === message.pairId) return;
+      if (!validDescription(message.description, pair?.relay === true)) {
+        this.end(ws, state, 1008, 'INVALID_SIGNAL');
+        return;
+      }
+      if (!pair) return;
       const type = message.description.type;
       if (pair.phase !== type || pair.offerer !== (type === 'offer')) return;
       const other = this.peer(state);

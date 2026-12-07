@@ -1,3 +1,15 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { gl } from '../render/context.js';
+import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { shoreCanvas } from '../shaders/vessels.js';
+import { Waves } from '../world/waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { fleetDeck, fleetHullSection } from '../vessels/hull-geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Weather } from '../world/weather.js';
+
 // The low-detail ships share the fleet's hull sections, proportions and rig
 // silhouettes. They stay outside physics, navigation hazards and the ledger.
 const encounterShipShapes = {
@@ -171,3 +183,5 @@ const EncounterVessel = {
     if (!mirrored) this.visible=true;
   }
 };
+
+export { EncounterVessel };

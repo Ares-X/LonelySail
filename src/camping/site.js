@@ -1,6 +1,9 @@
+import { Globe, pineIsland, pineLandingWater } from '../world/geography.js';
+import { islHeightJ } from '../world/coastlines.js';
+
 // Chart metres. Positive v runs from the landing beach towards the pine woods.
 const PineCampSite = (() => {
-  const landingWater={x:-275107.4,z:53682.6};
+  const landingWater=pineLandingWater;
   const dx=Globe.dx(pineIsland.x-landingWater.x), dz=pineIsland.z-landingWater.z;
   const length=Math.hypot(dx,dz), vx=dx/length, vz=dz/length;
   const fire={x:landingWater.x+vx*64,z:landingWater.z+vz*64};
@@ -17,3 +20,5 @@ const PineCampSite = (() => {
     }
   };
 })();
+
+export { PineCampSite };

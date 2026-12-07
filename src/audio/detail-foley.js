@@ -41,3 +41,5 @@ const DETAIL_FOLEY_CUES = {
 };
 
 const DETAIL_FOLEY_MP3 = 'assets/audio/detail-foley.mp3';
+
+export { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 };

@@ -1,5 +1,6 @@
 // Run with the game HTML and, optionally, an .m4a destination for the four-strike listening test.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
@@ -21,8 +22,8 @@ async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) 
   const recordings=[];
   try {
     window.AudioContext = function () { return ctx; };
-    Math.random = mulberry32(718);
-    const synth = {...Snd, ready: false};
+    Math.random = sailQA.mulberry32(718);
+    const synth = {...sailQA.Snd, ready: false};
     synth.init();
     if (!(await synth.foleyReady)) throw Error('Unable to decode the offline thunder recording');
     if (!(await synth.detailFoleyReady) || !['thunderCrackA','thunderCrackB','thunderCrackC','thunderLow'].every(name=>synth.foley[name]))
@@ -40,7 +41,7 @@ async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) 
     };
     // Leave the music return open so a misplaced reverb send fails the mute check.
     synth.setVol(1, volume);
-    Math.random = mulberry32(seed);
+    Math.random = sailQA.mulberry32(seed);
     for (const kind of kinds) synth.thunder(delay, strength, 0, delay, kind);
   } finally {
     window.AudioContext = nativeContext;
@@ -147,51 +148,51 @@ async function checkStormSelection(page) {
   const observations = await page.evaluate(() => {
     const seen = [], nativeRandom = Math.random;
     try {
-      Math.random = mulberry32(853);
+      Math.random = sailQA.mulberry32(853);
       for (let i=0; i<48; i++) {
-        Storm.timer = 0;
-        Storm.update(.02, {lightning:1});
-        seen.push(Storm.kind);
-        if (Storm.pending?.kind!==Storm.kind || Storm.pending?.strokes!==Storm.strike.strokes)
+        sailQA.Storm.timer = 0;
+        sailQA.Storm.update(.02, {lightning:1});
+        seen.push(sailQA.Storm.kind);
+        if (sailQA.Storm.pending?.kind!==sailQA.Storm.kind || sailQA.Storm.pending?.strokes!==sailQA.Storm.strike.strokes)
           throw new Error('The pending sound lost its flash pattern');
-        if (seen.length>=24 && Storm.pending.delay>2.5) break;
+        if (seen.length>=24 && sailQA.Storm.pending.delay>2.5) break;
       }
     } finally { Math.random = nativeRandom; }
-    const play = Snd.thunder;
+    const play = sailQA.Snd.thunder;
     window.thunderCalls = [];
-    Snd.thunder = function(delay, level, pan, wait, kind, strokes) {
+    sailQA.Snd.thunder = function(delay, level, pan, wait, kind, strokes) {
       window.thunderCalls.push({delay,wait,kind,strokes});
       return play.call(this,delay,level,pan,wait,kind,strokes);
     };
-    return {seen, pending:Storm.pending};
+    return {seen, pending:sailQA.Storm.pending};
   });
   for (let i=0;i+4<=observations.seen.length;i+=4)
     assert.deepEqual(observations.seen.slice(i,i+4).sort(),[...kinds].sort());
   assert.ok(observations.seen.every((k,i,all)=>i===0 || all[i-1]!==k),'Consecutive lightning repeated');
   await page.locator('#launch').click();
-  await page.waitForFunction(()=>Snd.ctx?.state==='running' && !Storm.pending && window.thunderCalls.length);
+  await page.waitForFunction(()=>sailQA.Snd.ctx?.state==='running' && !sailQA.Storm.pending && window.thunderCalls.length);
   const resumed = await page.evaluate(()=>window.thunderCalls[0]);
   assert.equal(resumed.kind,observations.pending.kind);
   assert.deepEqual(resumed.strokes,observations.pending.strokes);
   assert.ok(resumed.wait>0 && resumed.wait<=resumed.delay);
   const immediate = await page.evaluate(()=>{
-    Storm.timer=0;
-    Storm.update(.02,{lightning:1});
-    return {kind:Storm.kind,strokes:Storm.strike.strokes,sound:window.thunderCalls.at(-1)};
+    sailQA.Storm.timer=0;
+    sailQA.Storm.update(.02,{lightning:1});
+    return {kind:sailQA.Storm.kind,strokes:sailQA.Storm.strike.strokes,sound:window.thunderCalls.at(-1)};
   });
   assert.equal(immediate.kind,immediate.sound.kind);
   assert.deepEqual(immediate.strokes,immediate.sound.strokes);
 }
 
 async function main() {
-  const file = path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'));
+  const file = path.resolve(process.argv[2] || qaGamePath());
   const sample = process.argv[3];
   const args = process.platform === 'darwin' ? ['--use-angle=metal'] : [];
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args});
   try {
     const page = await browser.newPage();
     await page.goto(pathToFileURL(file).href+'?test');
-    await page.waitForFunction(()=>typeof Snd==='object');
+    await page.waitForFunction(()=>typeof sailQA.Snd==='object');
     const byKind = {}, clips = {};
     for (const kind of kinds) {
       byKind[kind] = []; clips[kind] = {};

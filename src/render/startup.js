@@ -1,5 +1,18 @@
+import { gl, parallelCompile } from './context.js';
+import { QS } from '../voyage/catalog.js';
+import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
+import { bootWork } from '../startup/cover-state.js';
+import { finishProgramQueue, startupPrograms } from './webgl.js';
+import { NW } from '../shaders/sky.js';
+import { Waves } from '../world/waves.js';
+import { Schools } from '../wildlife/schools.js';
+import { PR } from './programs.js';
+import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
+import { bakeOceanTextures } from './static-targets.js';
+import { bindWindPatches } from './voyage-uniforms.js';
+
 function finishStartupPrograms() {
-  startupPrograms=null;
+  finishProgramQueue();
   // These samplers are active even on open ocean before the first coast tile.
   // Unit 0 can hold the same scene colour texture the single-sample pass writes.
   for (const program of [PR.boat, PR.isl, PR.islDepth]) {
@@ -19,8 +32,7 @@ function finishStartupPrograms() {
   Schools.bindPoses(PR.ocean);
   bindSleeperRelief(PR.sleeper);
   bindMantleSculpt(PR.sleeper);
-  seaFilm=bakeSurfaceTexture(seaFilmProgram,gl.RGBA8,'浪面纹理 RGBA8');
-  waveDetail=bakeSurfaceTexture(waveDetailProgram,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,'海浪频谱');
+  bakeOceanTextures();
 }
 
 function startGameWebGL(onReady) {
@@ -41,19 +53,21 @@ function startGameWebGL(onReady) {
         if (!testing && performance.now() >= deadline) break;
       }
       if (linked < total) {
-        bootStatus('正在准备航行画面',linked,total+2);
+        bootWork('renderer','正在准备航行画面',linked,total+2);
         requestAnimationFrame(linkPrograms);
         return;
       }
       finishStartupPrograms();
-      bootStatus('正在绘制海面',total+1,total+2);
+      bootWork('renderer','正在绘制海面',total+1,total+2);
       onReady();
     } catch (error) {
       haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
       console.error(error);
     }
   }
-  bootStatus('正在准备航行画面',0,total+2);
+  bootWork('renderer','正在准备航行画面',0,total+2);
   if (testing) linkPrograms();
   else requestAnimationFrame(linkPrograms);
 }
+
+export { startGameWebGL };

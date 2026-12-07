@@ -8,6 +8,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const {captureSeed, seedGame, frameHomeLanding} = require('./performance-scenes.cjs');
 
 function observeContexts(denyFloat) {
@@ -27,91 +28,130 @@ function observeContexts(denyFloat) {
   };
 }
 
+// Manual-frame voyages drive the real coastal survey, mesh upload and scenery callbacks
+// even when a software renderer gives the browser almost no idle opportunities.
+function observeIdleWork() {
+  const jobs=new Map();
+  let completed=0;
+  const request=window.requestIdleCallback.bind(window), cancel=window.cancelIdleCallback.bind(window);
+  window.requestIdleCallback=(work,options)=>{
+    const run=deadline=>{jobs.delete(id); work(deadline); completed++;};
+    const id=request(run,options);
+    jobs.set(id,run);
+    return id;
+  };
+  window.cancelIdleCallback=id=>{jobs.delete(id); cancel(id);};
+  window.advanceCoastWork=()=>{
+    const end=performance.now()+16;
+    const deadline={didTimeout:false,timeRemaining:()=>Math.max(0,end-performance.now())};
+    while (jobs.size && deadline.timeRemaining()>0) {
+      const [id,work]=jobs.entries().next().value;
+      window.cancelIdleCallback(id);
+      work(deadline);
+    }
+    return completed;
+  };
+}
+
 async function settle() {
-  // Keep the sun, boat and camera fixed while asynchronous coast meshes and atlases settle.
-  const end = performance.now() + 40000;
+  const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size;
+  sailQA.render();
+  let lastWork=-1, lastProgress=performance.now();
   do {
-    GAME.render();
-    if (coastMaterials?.ready && !pendingCoastalTiles.size && !pendingScenery.size && !pendingGroves.size) return;
-    await new Promise(resolve => setTimeout(resolve, 30));
-  } while (performance.now() < end);
-  throw Error('Coast streaming did not settle');
+    const completed=window.advanceCoastWork();
+    if (lastWork!==completed) {
+      lastWork=completed;
+      lastProgress=performance.now();
+    }
+    if (!pending() && sailQA.coastMaterials.ready) {
+      // Drawing the finished silhouette can request a closer level of detail.
+      sailQA.render();
+      if (!pending()) return;
+      lastProgress=performance.now();
+    }
+    await new Promise(resolve=>setTimeout(resolve,0));
+  } while (performance.now()-lastProgress<40000);
+  throw Error('Coast streaming did not settle: '+JSON.stringify({
+    tiles:sailQA.pendingCoastalTiles.size, scenery:sailQA.pendingScenery.size, groves:sailQA.pendingGroves.size,
+    materials:sailQA.coastMaterials.ready, contexts:[...gameContexts].map(gl=>[gl.canvas.id,gl.isContextLost()]),
+    callbacks:lastWork, boot:document.documentElement.dataset.boot, error:document.querySelector('#err').textContent
+  }));
 }
 
 function captureBerth() {
-  const renderer = harbourRenderer.renderer;
+  const renderer = sailQA.harbourRenderer.renderer;
   const context = renderer.getContext();
-  const stats = {isThree:renderer.isWebGLRenderer, shared:context === gl && renderer.domElement === gl.canvas,
-    contexts:gameContexts.size, gameCanvas:gameContexts.has(gl) && gl.canvas === document.querySelector('#c'),
+  const stats = {isThree:renderer.isWebGLRenderer, shared:context === sailQA.gl && renderer.domElement === sailQA.gl.canvas,
+    contexts:gameContexts.size, gameCanvas:gameContexts.has(sailQA.gl) && sailQA.gl.canvas === document.querySelector('#c'),
     frame:{}, outsidePass:0, clearedDuringOwner:0};
-  const home = harbourWorks.home.mesh;
-  const original = drawHarbourPass, drawArrays = gl.drawArrays, drawElements = gl.drawElements;
-  const clear = gl.clear, render = renderer.render;
+  const home = sailQA.harbourWorks.home.mesh;
+  const original = sailQA.drawHarbourPass, drawArrays = sailQA.gl.drawArrays, drawElements = sailQA.gl.drawElements;
+  const clear = sailQA.gl.clear, render = renderer.render;
   let owner = null, inThree = false, omit = false;
 
   function record(draw, args) {
-    const buffer = gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING);
+    const buffer = sailQA.gl.getVertexAttrib(0, sailQA.gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING);
     if (owner) {
       const mirror = owner === stats.frame.mirror;
       const i = owner.buffers.indexOf(buffer);
-      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const program = sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM);
       if (i < 0) {
-        if (!inThree || !gl.getUniformLocation(program,'sceneStorage'))
+        if (!inThree || !sailQA.gl.getUniformLocation(program,'sceneStorage'))
           throw Error('Unexpected material or geometry inside the opaque harbour pass');
         owner.cargoDraws++;
-        return draw.apply(gl,args);
+        return draw.apply(sailQA.gl,args);
       }
       owner.drawOrder.push(i);
       if (inThree) owner.threeDraws++;
-      const pose = gl.getUniform(program,gl.getUniformLocation(program,'uModel'));
+      const pose = sailQA.gl.getUniform(program,sailQA.gl.getUniformLocation(program,'uModel'));
       const recordPose = owner.models[owner.drawOrder.length-1];
       owner.posesOK &&= recordPose.every((value,i)=>Math.abs(pose[i]-value)<1e-5);
-      if (buffer !== home.bufs[0]) return draw.apply(gl,args);
+      if (buffer !== home.bufs[0]) return draw.apply(sailQA.gl,args);
       owner.homeDraws++;
-      const target = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-      const size = mirror ? [RT.mirrorW, RT.mirrorH] : [RT.w, RT.h];
-      const viewport = gl.getParameter(gl.VIEWPORT);
-      owner.targetOK &&= target === (mirror ? RT.mirrorFBO : RT.ms || RT.sceneFBO);
+      const target = sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING);
+      const size = mirror ? [sailQA.RT.mirrorW, sailQA.RT.mirrorH] : [sailQA.RT.w, sailQA.RT.h];
+      const viewport = sailQA.gl.getParameter(sailQA.gl.VIEWPORT);
+      owner.targetOK &&= target === (mirror ? sailQA.RT.mirrorFBO : sailQA.RT.ms || sailQA.RT.sceneFBO);
       owner.viewportOK &&= viewport[0] === 0 && viewport[1] === 0 && viewport[2] === size[0] && viewport[3] === size[1];
-      owner.depthOK &&= gl.isEnabled(gl.DEPTH_TEST) && gl.getParameter(gl.DEPTH_WRITEMASK);
-      owner.colorOK &&= gl.getParameter(gl.COLOR_WRITEMASK).every(Boolean);
-      if (!HAS_FLOAT) {
-        const block = gl.getUniformBlockIndex(program,'ColorStorage');
-        if (block === gl.INVALID_INDEX) throw Error('Missing active ColorStorage uniform block');
-        const binding = gl.getActiveUniformBlockParameter(program,block,gl.UNIFORM_BLOCK_BINDING);
-        const buffer = gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING,binding);
-        const previous = gl.getParameter(gl.COPY_READ_BUFFER_BINDING);
+      owner.depthOK &&= sailQA.gl.isEnabled(sailQA.gl.DEPTH_TEST) && sailQA.gl.getParameter(sailQA.gl.DEPTH_WRITEMASK);
+      owner.colorOK &&= sailQA.gl.getParameter(sailQA.gl.COLOR_WRITEMASK).every(Boolean);
+      if (!sailQA.HAS_FLOAT) {
+        const block = sailQA.gl.getUniformBlockIndex(program,'ColorStorage');
+        if (block === sailQA.gl.INVALID_INDEX) throw Error('Missing active ColorStorage uniform block');
+        const binding = sailQA.gl.getActiveUniformBlockParameter(program,block,sailQA.gl.UNIFORM_BLOCK_BINDING);
+        const buffer = sailQA.gl.getIndexedParameter(sailQA.gl.UNIFORM_BUFFER_BINDING,binding);
+        const previous = sailQA.gl.getParameter(sailQA.gl.COPY_READ_BUFFER_BINDING);
         const values = new Float32Array(4);
-        gl.bindBuffer(gl.COPY_READ_BUFFER,buffer);
-        gl.getBufferSubData(gl.COPY_READ_BUFFER,0,values);
-        gl.bindBuffer(gl.COPY_READ_BUFFER,previous);
-        owner.storage = {sRGB:gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,
-          gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING) === gl.SRGB, bound:binding === colorStorageBinding && buffer === colorStorage,
-          matches:values.every((v,i)=>v === storageScale[i]), encode:values[0], decode:values[1]};
+        sailQA.gl.bindBuffer(sailQA.gl.COPY_READ_BUFFER,buffer);
+        sailQA.gl.getBufferSubData(sailQA.gl.COPY_READ_BUFFER,0,values);
+        sailQA.gl.bindBuffer(sailQA.gl.COPY_READ_BUFFER,previous);
+        owner.storage = {sRGB:sailQA.gl.getFramebufferAttachmentParameter(sailQA.gl.DRAW_FRAMEBUFFER,sailQA.gl.COLOR_ATTACHMENT0,
+          sailQA.gl.FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING) === sailQA.gl.SRGB, bound:binding === sailQA.colorStorageBinding && buffer === sailQA.colorStorage,
+          matches:values.every((v,i)=>v === sailQA.storageScale[i]), encode:values[0], decode:values[1]};
       }
-      owner.lantern = gl.getUniform(program, gl.getUniformLocation(program,'uLanternOn'));
-      owner.colour = Array.from(gl.getUniform(program, gl.getUniformLocation(program,'uLanternCol')));
+      owner.lantern = sailQA.gl.getUniform(program, sailQA.gl.getUniformLocation(program,'uLanternOn'));
+      owner.colour = Array.from(sailQA.gl.getUniform(program, sailQA.gl.getUniformLocation(program,'uLanternCol')));
     } else if (buffer === home.bufs[0]) {
       stats.outsidePass++;
     }
-    return draw.apply(gl, args);
+    return draw.apply(sailQA.gl, args);
   }
 
   function readTargets() {
-    const canvas = gl.canvas;
+    const canvas = sailQA.gl.canvas;
     const surface = document.createElement('canvas');
     surface.width = canvas.width;
     surface.height = canvas.height;
     const copy = surface.getContext('2d', {willReadFrequently:true});
     copy.drawImage(canvas, 0, 0);
     const main = copy.getImageData(0, 0, canvas.width, canvas.height).data;
-    const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.mirrorFBO);
-    const pixels = RT.mirrorW * RT.mirrorH;
-    const hdr = HAS_FLOAT;
+    const previous = sailQA.gl.getParameter(sailQA.gl.READ_FRAMEBUFFER_BINDING);
+    sailQA.gl.bindFramebuffer(sailQA.gl.READ_FRAMEBUFFER, sailQA.RT.mirrorFBO);
+    const pixels = sailQA.RT.mirrorW * sailQA.RT.mirrorH;
+    const hdr = sailQA.HAS_FLOAT;
     const mirror = hdr ? new Float32Array(pixels * 4) : new Uint8Array(pixels * 4);
-    gl.readPixels(0, 0, RT.mirrorW, RT.mirrorH, gl.RGBA, hdr ? gl.FLOAT : gl.UNSIGNED_BYTE, mirror);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
+    sailQA.gl.readPixels(0, 0, sailQA.RT.mirrorW, sailQA.RT.mirrorH, sailQA.gl.RGBA, hdr ? sailQA.gl.FLOAT : sailQA.gl.UNSIGNED_BYTE, mirror);
+    sailQA.gl.bindFramebuffer(sailQA.gl.READ_FRAMEBUFFER, previous);
     // The reflection target holds scene-linear RGB in HDR. Compress once to
     // 8-bit for comparison. Alpha remains an independent coverage channel.
     const encoded = hdr ? Uint8Array.from(mirror, (v, i) => i % 4 === 3 ?
@@ -132,7 +172,7 @@ function captureBerth() {
   }
 
   try {
-    drawHarbourPass = function(P, objects, pass) {
+    sailQA.drawHarbourPass = function(P, objects, pass) {
       if (omit) return original(P,objects.filter(object=>object.mesh !== home),pass);
       const key = pass.mirrored ? 'mirror' : 'main';
       if (stats.frame[key]) throw Error('Submitted the harbour scene twice to the same target');
@@ -140,31 +180,31 @@ function captureBerth() {
         buffers:objects.map(o=>o.mesh.bufs[0]),models:objects.map(o=>o.model),posesOK:true,targetOK:true,viewportOK:true,depthOK:true,colorOK:true};
       // Several transforms can share one attribute buffer.
       owner.expected = owner.buffers.map(buffer=>owner.buffers.indexOf(buffer));
-      owner.rack = ['keepsake','box'].every(kind=>objects.some(o=>o.mesh===ShoreSalvage.meshes?.get(kind)));
+      owner.rack = ['keepsake','box'].every(kind=>objects.some(o=>o.mesh===sailQA.ShoreSalvage.meshes?.get(kind)));
       try { return original(P,objects,pass); } finally { delete owner.buffers; delete owner.models; owner = null; }
     };
-    gl.drawArrays = function(...args) { return record(drawArrays, args); };
-    gl.drawElements = function(...args) { return record(drawElements, args); };
-    gl.clear = function(...args) {
+    sailQA.gl.drawArrays = function(...args) { return record(drawArrays, args); };
+    sailQA.gl.drawElements = function(...args) { return record(drawElements, args); };
+    sailQA.gl.clear = function(...args) {
       if (owner) stats.clearedDuringOwner++;
-      return clear.apply(gl,args);
+      return clear.apply(sailQA.gl,args);
     };
     renderer.render = function(...args) {
       if (owner) owner.three++;
       inThree = true;
       try { return render.apply(this,args); } finally { inThree = false; }
     };
-    GAME.render();
+    sailQA.render();
     const shown = readTargets();
     omit = true;
-    GAME.render();
+    sailQA.render();
     const hidden = readTargets();
     const visible = {main:visibleDock(shown.main,hidden.main),mirror:visibleDock(shown.mirror,hidden.mirror)};
-    return {stats, visible, storage:COLOR_FORMAT_NAME, error:gl.getError(), backend:LonelySailRenderer.actual,
-      hour:Weather.hour, lantern:S.lanternOn};
+    return {stats, visible, storage:sailQA.COLOR_FORMAT_NAME, error:sailQA.gl.getError(), backend:sailQA.rendererInfo.actual,
+      hour:sailQA.Weather.hour, lantern:sailQA.S.lanternOn};
   } finally {
-    drawHarbourPass = original;
-    gl.drawArrays = drawArrays; gl.drawElements = drawElements; gl.clear = clear;
+    sailQA.drawHarbourPass = original;
+    sailQA.gl.drawArrays = drawArrays; sailQA.gl.drawElements = drawElements; sailQA.gl.clear = clear;
     renderer.render = render;
   }
 }
@@ -206,26 +246,26 @@ async function recoverSharedContext(page) {
   let documents = 0;
   page.on('request',r => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) documents++; });
   const saved = await page.evaluate(async () => {
-    await Ledger.change(draft => { draft.coins += 7; });
-    const renderer = harbourRenderer.renderer;
-    if (!renderer.isWebGLRenderer || renderer.getContext() !== gl) throw Error('Expected active shared Three context');
+    await sailQA.Ledger.change(draft => { draft.coins += 7; });
+    const renderer = sailQA.harbourRenderer.renderer;
+    if (!renderer.isWebGLRenderer || renderer.getContext() !== sailQA.gl) throw Error('Expected active shared Three context');
     window.contextLoss = renderer.getContext().getExtension('WEBGL_lose_context');
-    const checkpoint = {...voyagePosition(),distance:S.dist,coins:Ledger.state.coins,revision:Ledger.state.revision,origin:performance.timeOrigin};
+    const checkpoint = {...sailQA.voyagePosition(),distance:sailQA.S.dist,coins:sailQA.Ledger.state.coins,revision:sailQA.Ledger.state.revision,origin:performance.timeOrigin};
     contextLoss.loseContext();
     return checkpoint;
   });
   await page.locator('#err button').waitFor();
-  assert.deepEqual(await page.evaluate(()=>[gl.isContextLost(),runtimeHalted,!!history.state?.loneSailPosition]),
+  assert.deepEqual(await page.evaluate(()=>[sailQA.gl.isContextLost(),sailQA.runtimeHalted,!!history.state?.loneSailPosition]),
     [true,true,true], 'Losing the real drawing context must pause the voyage and save the boat');
   await Promise.all([page.waitForEvent('load'),page.evaluate(()=>contextLoss.restoreContext())]);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded,null,{timeout:90000});
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded,null,{timeout:90000});
   const restored = await page.evaluate(() => {
-    GAME.render();
-    return {...voyagePosition(),distance:S.dist,actual:LonelySailRenderer.actual,origin:performance.timeOrigin,
-      consumed:!history.state?.loneSailPosition, shared:harbourRenderer.renderer.getContext()===gl,
-      reduced:graphicsRecoveryMode && RT.profile===renderProfiles.low && Number.isFinite(RT.pixelLimit) && !RT.ms,
-      underway,coins:Ledger.state.coins,revision:Ledger.state.revision,contexts:gameContexts.size,
-      healthy:gameContexts.has(gl) && !gl.isContextLost() && !runtimeHalted && gl.getError() === 0};
+    sailQA.render();
+    return {...sailQA.voyagePosition(),distance:sailQA.S.dist,actual:sailQA.rendererInfo.actual,origin:performance.timeOrigin,
+      consumed:!history.state?.loneSailPosition, shared:sailQA.harbourRenderer.renderer.getContext()===sailQA.gl,
+      reduced:sailQA.graphicsRecoveryMode && sailQA.RT.profile===sailQA.renderProfiles.low && Number.isFinite(sailQA.RT.pixelLimit) && !sailQA.RT.ms,
+      underway:sailQA.underway,coins:sailQA.Ledger.state.coins,revision:sailQA.Ledger.state.revision,contexts:gameContexts.size,
+      healthy:gameContexts.has(sailQA.gl) && !sailQA.gl.isContextLost() && !sailQA.runtimeHalted && sailQA.gl.getError() === 0};
   });
   assert.equal(documents,1,'Physical context restore must cause exactly one fresh game document');
   assert.notEqual(restored.origin,saved.origin);
@@ -238,9 +278,9 @@ async function recoverSharedContext(page) {
   await page.keyboard.down('d');
   try {
     const steering = await page.evaluate(() => {
-      const before=S.dist;
-      GAME.warm(1); GAME.render();
-      return S.dist>before && Math.abs(Boat.rudder)>.1 && !document.querySelector('#err').textContent;
+      const before=sailQA.S.dist;
+      sailQA.warm(1); sailQA.render();
+      return sailQA.S.dist>before && Math.abs(sailQA.Boat.rudder)>.1 && !document.querySelector('#err').textContent;
     });
     assert.ok(steering,'The recovered boat must still advance and accept helm input');
   } finally { await page.keyboard.up('d'); }
@@ -253,10 +293,10 @@ async function recoverSharedContext(page) {
 
 async function readyCargo(page) {
   await page.waitForFunction(()=>{
-    GAME.render();
-    return harbourRenderer.cargo.assetState==='ready';
+    sailQA.render();
+    return sailQA.harbourRenderer.cargo.assetState==='ready';
   },null,{timeout:45000});
-  const names=await page.evaluate(()=>harbourRenderer.cargo.models.children.map(node=>node.name).sort());
+  const names=await page.evaluate(()=>sailQA.harbourRenderer.cargo.models.children.map(node=>node.name).sort());
   assert.deepEqual(names,['交接木箱','抄网','果箱','橡木桶','缆绳','铁箍橡木桶','绳柄船箱'].sort());
 }
 
@@ -268,17 +308,22 @@ async function entry(browser, base, forceSrgb=false) {
   try {
     await page.addInitScript(seedGame, captureSeed);
     await page.addInitScript(observeContexts,forceSrgb);
+    await page.addInitScript(observeIdleWork);
     const url = new URL(base);
     url.search = new URLSearchParams({seed:String(captureSeed),test:''});
     await page.goto(url.href,{timeout:120000});
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded || document.querySelector('#err button'),null,{timeout:120000});
-    assert.ok(await page.evaluate(()=>!!window.GAME),await page.locator('#err').innerText());
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded || document.querySelector('#err button'),null,{timeout:120000});
+    assert.ok(await page.evaluate(()=>!!window.sailQA?.rendererReady),await page.locator('#err').innerText());
 
-    await page.evaluate(()=>Ledger.change(draft=>{draft.salvage.returned.home=['keepsake','box'];}));
+    // Take the helm before fixing the ship clock for the two lighting measurements.
+    await waitForVoyageFrame(page);
+    await page.locator('#launch').click();
+    assert.ok(await page.evaluate(()=>sailQA.underway && !sailQA.harbourPassage));
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.salvage.returned.home=['keepsake','box'];}));
     await page.evaluate(frameHomeLanding);
     const frames = [];
     for (const hour of [15,1]) {
-      await page.evaluate(hour=>{Weather.paused=true; Weather.hourTgt=null; Weather.hour=hour; GAME.step(1/30);},hour);
+      await page.evaluate(hour=>{sailQA.Weather.paused=true; sailQA.Weather.hourTgt=null; sailQA.Weather.hour=hour; sailQA.step(1/30);},hour);
       await page.evaluate(settle);
       await readyCargo(page);
       const frame = await page.evaluate(captureBerth);
@@ -288,6 +333,7 @@ async function entry(browser, base, forceSrgb=false) {
         'reflection pixels',frame.visible.mirror.count);
     }
     const [day,night] = frames;
+    assert.deepEqual([day.hour,night.hour],[15,1]);
     assert.ok(night.lantern > .8 && day.lantern < night.lantern, 'Dock lamps must respond to solar time');
     assert.ok(day.visible.main.luma > night.visible.main.luma, 'The lit daytime berth must differ from the night image');
 
@@ -301,12 +347,12 @@ async function entry(browser, base, forceSrgb=false) {
     }
 
     await page.setViewportSize({width:540,height:350});
-    await page.locator('#launch').click();
+    await page.waitForFunction(()=>sailQA.RenderResolution.width===innerWidth && performance.now()>=sailQA.RT.settleUntil);
     const voyage = await page.evaluate(()=>{
-      const before=S.dist;
-      GAME.warm(4); GAME.render();
-      return {underway,advance:S.dist-before,width:RT.w,height:RT.h,backend:LonelySailRenderer.actual,
-        error:document.querySelector('#err').textContent,gl:gl.getError(),contexts:gameContexts.size};
+      const before=sailQA.S.dist;
+      sailQA.warm(4); sailQA.render();
+      return {underway:sailQA.underway,advance:sailQA.S.dist-before,width:sailQA.RT.w,height:sailQA.RT.h,backend:sailQA.rendererInfo.actual,
+        error:document.querySelector('#err').textContent,gl:sailQA.gl.getError(),contexts:gameContexts.size};
     });
     assert.ok(voyage.underway && voyage.advance>.1 && voyage.width>480 && voyage.height>320,JSON.stringify(voyage));
     assert.deepEqual([voyage.backend,voyage.error,voyage.gl,voyage.contexts],['three-webgl2','',0,1]);
@@ -316,7 +362,7 @@ async function entry(browser, base, forceSrgb=false) {
 }
 
 async function main() {
-  const pages = renderBuild(true);
+  const pages = renderBuild(true,{diagnostics:true});
   const server = http.createServer((request,response) => {
     const name = new URL(request.url,'http://localhost').pathname.slice(1) || 'index.html';
     if (!pages.has(name)) return response.writeHead(404).end();
@@ -326,7 +372,7 @@ async function main() {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(),'lonely-sail-harbour-'));
   let browser;
   try {
-    const [[name,html]] = renderBuild(false);
+    const [[name,html]] = renderBuild(false,{diagnostics:true});
     const offline = path.join(tmp,name);
     await fs.writeFile(offline,html);
     await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));

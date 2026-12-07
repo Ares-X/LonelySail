@@ -1,3 +1,20 @@
+import { Boat } from '../vessels/boat-state.js';
+import { gl } from '../render/context.js';
+import { SeaRegions } from '../world/geography.js';
+import { TAU, lerp, mulberry32, norm3, smooth } from '../core/math.js';
+import { makeVAO, sceneProgram, setU } from '../render/webgl.js';
+import { PREC } from '../shaders/sky.js';
+import { OCEAN_UNI } from '../shaders/ocean.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { Spray } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { Cam } from '../voyage/camera.js';
+import { voyageRandom } from '../core/voyage-seed.js';
+
 /* dynamic triangle soup drawn with the boat shader */
 class Soup {
   constructor(maxTris, mat) {
@@ -240,3 +257,5 @@ const Fish = {
     for(const r of this.rings){r.x-=dx;r.z-=dz;}
   }
 };
+
+export { Fish, Soup };

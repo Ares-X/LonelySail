@@ -5,18 +5,19 @@ on:
     branches: [release/next]
     paths:
       - 'website/**'
-      - 'assets/ui/**'
-      - 'assets/discover/**'
+      - 'assets/**'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'tools/build-website.cjs'
+      - 'tools/game-runtime.cjs'
+      - 'tools/bundle-game.cjs'
+      - 'tools/build-game.cjs'
       - 'tools/web-analytics.cjs'
-      - 'src/startup/web-analytics.js'
       - '.github/cloudflare/_headers'
-      - 'tools/build-cinematic.cjs'
-      - 'src/vessels/**'
-      - 'src/core/math.js'
-      - 'src/shaders/vessels.js'
       - 'tools/website-check.cjs'
       - 'tools/website-locales.cjs'
+      - 'tools/website-passages.cjs'
       - '.github/workflows/cloudflare-wiki.yml'
   workflow_dispatch:
 
@@ -42,6 +43,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node tools/website-check.cjs && node tools/build-website.cjs
         env:
           LONELYSAIL_WIKI_GA_MEASUREMENT_ID: ${{ vars.LONELYSAIL_WIKI_GA_MEASUREMENT_ID }}
@@ -63,4 +66,8 @@ jobs:
             for path in "" "guide/" "journal/" "changelog/" "roadmap/"; do
               curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/$lang$path" | cmp "dist-wiki/$lang${path}index.html" -
             done
+          done
+          curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/observer/" | cmp dist-wiki/observer/index.html -
+          for bundle in dist-wiki/assets/website/observer.*.js; do
+            curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${bundle#dist-wiki/}" | cmp "$bundle" -
           done

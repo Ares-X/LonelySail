@@ -1,4 +1,43 @@
+import { Waves } from '../world/waves.js';
+import { Islands } from '../world/coastlines.js';
+import { Boat } from '../vessels/boat-state.js';
+import { Globe, HARBOURS } from '../world/geography.js';
+import { byId, officeIcon } from '../ui/dom.js';
+import { TAU, clamp, radiansPerDegree } from '../core/math.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { Weather } from '../world/weather.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { Cam } from '../voyage/camera.js';
+import {
+  Chart, TempleView, bearingText, chartLeg, compassPoint, courseTo, distanceText
+} from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { MailRelay } from './mail-relay.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { voyagePosition } from '../voyage/position.js';
+import { activateVoyageAudio } from '../startup/voyage.js';
+import { MailboatWater } from '../vessels/mailboat.js';
+
+const mailboatDepthAt=(x,z)=>Islands.chartDepth(x,z);
+
 const OffshoreMail = {
+  section:'offshoreMail',
+  station:{tab:'mail',group:'quay',label:'海上邮栈',short:'邮栈',icon:'post'},
+  quayNotice() {
+    return {key:'open-post',action:'去邮栈',detail:this.book.active ? '寻船簿还夹在邮栈。' :
+      this.book.log.squall ? '外海邮班已复航，可以捎一袋信出海。' : '蓝篷邮艇迟了，邮栈还有人在等信。'};
+  },
+  get towing() { return this.live?.stage==='tow'; },
+  changeApproach(previous,next) { if (this.live && this.mark===previous) this.mark=next; },
   trip:null, busy:false, writing:false, saveAt:0, strain:0,
   stories:{
     mirror:{title:'一袋迟到的信',person:'阿穗',pay:44,
@@ -20,10 +59,7 @@ const OffshoreMail = {
     const a=this.book?.active;
     return a && !a.rest && a.owner===Freight.owner && a.id===this.trip?.id ? this.trip : null;
   },
-  init() {
-    addEventListener('pagehide',()=>this.checkpoint());
-    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
-  },
+  init() { Mailwatch.init(); },
   nearestPort() {
     return HARBOURS.reduce((near,p)=>courseTo(p).range<courseTo(near).range?p:near);
   },
@@ -61,7 +97,9 @@ const OffshoreMail = {
   update(dt) {
     const t=this.live;
     if (!t || !underway || this.busy || dt<=0) return;
-    const result=MailboatWater.step(t.hull,dt,t);
+    const result=MailboatWater.step(t.hull,dt,t,Boat,{
+      wind:Waves.windAng, waveHeight:Waves.Hs, tugX:Weather.absX(), tugZ:Weather.absZ(), depthAt:mailboatDepthAt
+    });
     this.strain=result.strain;
     if (t.stage==='tow' && result.parted) {
       t.stage='aboard'; t.lastSeen={x:t.hull.x,z:t.hull.z}; this.strain=0;
@@ -534,3 +572,5 @@ const Mailwatch = {
     byId('mail-erase').hidden=!guess;
   }
 };
+
+export { Mailwatch, OffshoreMail };

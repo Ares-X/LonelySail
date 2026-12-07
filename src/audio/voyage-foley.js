@@ -12,3 +12,5 @@ const VOYAGE_FOLEY_CUES = {
 };
 
 const VOYAGE_FOLEY_MP3 = 'assets/audio/voyage-foley.mp3';
+
+export { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 };

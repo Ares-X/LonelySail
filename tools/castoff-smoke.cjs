@@ -1,43 +1,70 @@
 // The normal launch controls, with the sailing clock advanced at a repeatable rate.
 'use strict';
-const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
 
 async function castOff(page, ship='sloop') {
-  if (new URL(page.url()).searchParams.has('scene')) await page.goto(url);
-  await resetFixtureVoyage(page);
-  await page.goto(url);
-  if (await page.evaluate(()=>Boat.ship.id)!==ship) {
+  await resetFixtureVoyage(page,url);
+  await openBreezeDeparture(page,url);
+  if (await page.evaluate(()=>sailQA.Boat.ship.id)!==ship) {
     await grantFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#fleet-open').click();
     await page.locator('[data-ship="'+ship+'"]').click();
     await waitForFixtureHull(page,ship);
+    // Boarding resets the boat at the quay. Re-enter with the chosen hull to sail the opening circuit.
+    await openBreezeDeparture(page,url);
+    await waitForFixtureHull(page,ship);
   }
-  await page.locator('#launch').click();
-  assert.deepEqual(await page.evaluate(()=>[Boat.ship.id, underway, Boat.autoTrim]), [ship,true,true]);
+  const circuit=await page.evaluate(()=>{
+    const {Boat,harbourPassage,Weather,OVR}=sailQA;
+    const heading=Boat.heading;
+    for (let i=0;i<180;i++) sailQA.step(1/60,0);
+    return {label:harbourPassage?.weather,preset:OVR[Weather.ovr]?.name,turn:sailQA.angWrap(Boat.heading-heading)};
+  });
+  assert.equal(circuit.label,'微风');
+  assert.equal(circuit.preset,circuit.label);
+  assert.ok(circuit.turn<-.25,'the unattended helmsman sails the harbour circle');
+  await page.locator('#launch').click({timeout:90000});
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Boat.ship.id,sailQA.underway,sailQA.Boat.autoTrim,
+    sailQA.harbourPassage,sailQA.Weather.ovr,sailQA.PassagePilot.turningOut]),[ship,true,true,null,-1,true]);
+  // The click retains the circle's tangent. Give the real helmsman time to join the outbound reach.
+  const acquired=await page.evaluate(()=>{
+    const {Boat,PassagePilot,angWrap}=sailQA, course=PassagePilot.departureHeading;
+    for (let i=0;i<60*60;i++) {
+      sailQA.step(1/60,0);
+      if (PassagePilot.departureHeading!==course || Boat.ground>0) break;
+      if (!PassagePilot.turningOut && Math.abs(angWrap(Boat.heading-course))<.12) return (i+1)/60;
+    }
+    return null;
+  });
+  assert.ok(acquired!==null,'the departure helm reaches its outbound course on '+ship);
 }
 
 async function coast(page, seconds, hz=60) {
   return page.evaluate(({seconds,hz})=>{
-    const heading=Boat.heading, x=Weather.absX(), z=Weather.absZ(), dt=1/hz;
-    let maxTurn=0, minSpeed=Infinity, wet=0, grounded=false;
+    const heading=sailQA.Boat.heading, x=sailQA.Weather.absX(), z=sailQA.Weather.absZ(), dt=1/hz;
+    const course=sailQA.PassagePilot.departureHeading;
+    let courseError=0, maxTurn=0, minSpeed=Infinity, wet=0, grounded=false;
     for (let i=0;i<seconds*hz;i++) {
-      GAME.step(dt,0);
-      maxTurn=Math.max(maxTurn,Math.abs(angWrap(Boat.heading-heading)));
-      minSpeed=Math.min(minSpeed,Boat.u);
-      wet+=Number(Boat.waterborne);
-      grounded ||= Boat.ground>0;
+      sailQA.step(dt,0);
+      if (course!==null) courseError=Math.max(courseError,Math.abs(sailQA.angWrap(sailQA.Boat.heading-course)));
+      maxTurn=Math.max(maxTurn,Math.abs(sailQA.angWrap(sailQA.Boat.heading-heading)));
+      minSpeed=Math.min(minSpeed,sailQA.Boat.u);
+      wet+=Number(sailQA.Boat.waterborne);
+      grounded ||= sailQA.Boat.ground>0;
     }
-    return {metres:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z),
-      heading,turn:angWrap(Boat.heading-heading),maxTurn,minKnots:minSpeed*1.944,
-      knots:Boat.u*1.944,wetFraction:wet/(seconds*hz),grounded,rudder:Boat.rudder,
-      hasHold:PassagePilot.departureHeading!==null,trim:Boat.autoTrim};
+    return {metres:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-x),sailQA.Weather.absZ()-z),
+      heading,courseError,turn:sailQA.angWrap(sailQA.Boat.heading-heading),maxTurn,minKnots:minSpeed*1.944,
+      knots:sailQA.Boat.u*1.944,wetFraction:wet/(seconds*hz),grounded,rudder:sailQA.Boat.rudder,
+      hasHold:sailQA.PassagePilot.departureHeading!==null,trim:sailQA.Boat.autoTrim};
   },{seconds,hz});
 }
 
@@ -57,7 +84,7 @@ async function checkTakeover(page,touch) {
   } else {
     // A tap wholly between two physics frames must release the departure helm too.
     await page.keyboard.press('a');
-    assert.equal(await page.evaluate(()=>PassagePilot.departureHeading),null);
+    assert.equal(await page.evaluate(()=>sailQA.PassagePilot.departureHeading),null);
     await page.keyboard.down('d');
     const held=await coast(page,4);
     await page.keyboard.up('d');
@@ -80,14 +107,15 @@ async function main() {
       console.log(ship, JSON.stringify(r));
       assert.ok(r.hasHold && r.trim && !r.grounded && r.wetFraction>.98, 'normal sailing '+ship);
       assert.ok(r.metres>135 && r.minKnots>1 && r.knots>2, 'continues making way '+ship);
-      assert.ok(r.maxTurn<.25, 'keeps the starting reach '+ship);
+      assert.ok(r.courseError<.25, 'keeps the outbound reach '+ship);
     }
     for (const scene of ['01','07']) {
-      await page.goto(url+'&practice&scene='+scene);
+      await page.goto(url+'&practice&scene='+scene,{waitUntil:'domcontentloaded',timeout:90000});
+      await waitForVoyageFrame(page);
       const r=await coast(page,600,30);
       assert.ok(r.hasHold && !r.grounded && r.metres>900 && r.minKnots>1,scene+' '+JSON.stringify(r));
       await page.keyboard.press('a');
-      assert.equal(await page.evaluate(()=>PassagePilot.departureHeading),null,scene+' helm takeover');
+      assert.equal(await page.evaluate(()=>sailQA.PassagePilot.departureHeading),null,scene+' helm takeover');
       console.log(scene,Math.round(r.metres)+' m clear in ten minutes');
     }
     await checkTakeover(page,false);
@@ -98,26 +126,26 @@ async function main() {
     await page.locator('#scene-sail').click();
     const storm=await opening;
     storm.on('pageerror',e=>errors.push(e.message));
-    await storm.waitForFunction(()=>!!window.GAME);
+    await storm.waitForFunction(()=>!!window.sailQA?.rendererReady);
     // The scene opens with the voyage under way and the helmsman on the tiller. In a
     // squall the rudder saturates and the boat still falls off, so only the hold is asserted.
     assert.deepEqual(await storm.evaluate(()=>{
-      GAME.warm(2);
-      const held=Number.isFinite(PassagePilot.departureHeading) && input.steer!==0;
-      return [voyage?.id,underway,held,Boat.waterborne,document.querySelector('#err').textContent,gl.getError()];
+      sailQA.warm(2);
+      const held=Number.isFinite(sailQA.PassagePilot.departureHeading) && sailQA.input.steer!==0;
+      return [sailQA.voyage?.id,sailQA.underway,held,sailQA.Boat.waterborne,document.querySelector('#err').textContent,sailQA.gl.getError()];
     }),['squall-passage',true,true,true,'',0]);
     const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const phone=await mobile.newPage();
     phone.on('pageerror',e=>errors.push(e.message));
     await checkTakeover(phone,true);
-    await resetFixtureVoyage(phone);
-    await phone.goto(url);
+    await resetFixtureVoyage(phone,url);
+    await openBreezeDeparture(phone,url);
     assert.ok(await phone.locator('#instruments').isHidden());
     assert.ok(await phone.locator('#helm').isHidden());
     await phone.locator('#deck-tools-toggle').tap();
     await phone.keyboard.press('End');
     assert.equal(await phone.evaluate(()=>document.activeElement.id),'help-open');
-    assert.equal(await phone.evaluate(()=>underway),false);
+    assert.equal(await phone.evaluate(()=>sailQA.underway),false);
     await phone.keyboard.press('Enter');
     assert.ok(await phone.locator('#help').isVisible());
     await phone.keyboard.press('Escape');

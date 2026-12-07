@@ -1,3 +1,27 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { byId, setReadout } from '../ui/dom.js';
+import { inView, M4 } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { buildArchaeologyProp, loadKilnWreck } from '../world/archaeology-props.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { worldPropCollectors } from '../render/harbour-scene.js';
+import { Cam } from '../voyage/camera.js';
+import { Chart, TempleView, templeSite } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { shipClock } from '../input/helm.js';
+import { Naturalist } from './naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/state.js';
+import { unlitSecondLamp } from '../render/harbour-pass.js';
+import { Ledger } from '../storage/ledger.js';
+import { PortOffice } from '../harbour/port-office.js';
+
 /* ---------- From the broken light to the sunken kiln ---------- */
 const archaeologyMark=(id,name,dx,dz,radius,description)=>({
   id:'archaeology-'+id, name, x:DEPARTURE.x+dx, z:DEPARTURE.z+dz,
@@ -186,3 +210,5 @@ const Archaeology = {
     objects.push({key:'archaeology:'+id,name:place.name || id,mesh:asset.wreckMesh || asset.mesh,model,light,wet});
   }
 };
+
+export { Archaeology };

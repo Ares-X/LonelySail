@@ -1,3 +1,5 @@
+import { HAS_FLOAT } from '../render/context.js';
+
 /* ============================================================
    GLSL — sky, ocean, boat, particles, post
    ============================================================ */
@@ -1540,3 +1542,10 @@ vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon,float radius){
 vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
   return vesselLightAt(world,sun,moon,.73);
 }`;
+
+export {
+  BOAT_SHADOW, CLOUD_LIGHT, FS_LIGHTNING, FS_OFFSHORE_ATLAS, FS_SKY, FS_SKY_REFLECTION, GLSL_ANGWRAP,
+  GLSL_COMMON, LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_LIGHT, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS,
+  ND, NW, PREC, SHOWER_HEIGHT, SHOWER_INV_WIDTH, SHOWER_STRIPS, SHOWER_WIDTH, SKY_RADIANCE, SURGE_WAVE,
+  SWELL_BANDS, VS_FS, VS_LIGHTNING, WIND_SET_END
+};

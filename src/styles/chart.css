@@ -6,8 +6,8 @@
 #chart{
   --chart-ink:#243b43;--faded:#57656a;--rule:#b8b29e;--red-ink:#86492d;--sea-ink:#295963;
   --quill:"Sail Chart","Kaiti SC","STKaiti","KaiTi","BiauKai","Songti SC",serif;
-  width:min(1190px,calc(100vw - 34px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);
-  overflow:hidden;color:var(--chart-ink);background:transparent;border:1px solid #657073;border-radius:10px;
+  width:min(1560px,calc(100vw - 28px));max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);
+  overflow:hidden;color:var(--chart-ink);background:#e9d7ae;user-select:none;-webkit-user-select:none;border:1px solid #657073;border-radius:10px;
 }
 .chart-leaf,.chart-imprint{position:relative}
 #chart .panel-head{gap:17px;padding:12px 18px;background:#142d39;border:0;color:#fff3d9}
@@ -20,12 +20,13 @@
 .chart-readings dt{color:#bcc8ca}.chart-readings dd{font-variant-numeric:tabular-nums;white-space:nowrap}
 #chart .panel-close,.chart-control{min-width:40px;min-height:40px;border-radius:5px;padding:0 6px}
 #chart .panel-close{color:#f4e9d3;border:1px solid #9ca8a766;font:25px/1 var(--sans)}
-.chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,25vw,300px);height:clamp(265px,67dvh,620px)}
+.chart-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(245px,22vw,300px);height:clamp(240px,calc(100dvh - 116px),1000px)}
 #plot-wrap{position:relative;min-width:0;min-height:0;overflow:hidden}
-.chart-sheet{position:absolute;inset:0;isolation:isolate;background:#eadfc7;mask:var(--chart-paper,none) 0 0/100% 100% no-repeat}
-.chart-sheet::before{content:"";position:absolute;inset:0;background:var(--chart-paper,none) 0 0/100% 100% no-repeat;pointer-events:none;z-index:-1;opacity:.45}
+.chart-sheet{position:absolute;inset:0;isolation:isolate;background:radial-gradient(ellipse at 48% 46%,#f4e8c7 35%,#e6d0a2 77%,#c8a974)}
+.chart-sheet::before{content:"";position:absolute;inset:0;background:var(--chart-paper,none) center/110% 110% no-repeat;pointer-events:none;z-index:-1;opacity:.24;mix-blend-mode:multiply}
 #chart-plot{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
-#chart-plot:active{cursor:grabbing}
+#plot-wrap[data-view=world] #chart-plot{cursor:default}
+#chart :is(input,textarea){user-select:text;-webkit-user-select:text}
 .chart-tools{z-index:1;position:absolute;bottom:12px;right:12px;display:flex;gap:1px;overflow:hidden;border:1px solid #ab9d83;border-radius:6px;box-shadow:0 2px 8px #483b292e;background:#adab97}
 .chart-control{border:0;border-radius:0;background:#f8f1e1;color:#30444a;font:19px var(--sans)}
 .chart-control:disabled{color:#978f7e;cursor:default}
@@ -130,14 +131,14 @@
   .chart-title-block{gap:7px}.chart-seal{width:29px;height:29px}#chart-title{font-size:clamp(17px,5.4vw,21px)}.chart-scales button{min-width:42px;padding:4px 5px}
   .chart-readings{grid-column:1/-1;grid-row:2;margin:0;gap:14px}.chart-readings div{display:flex;align-items:baseline;gap:5px}
   .chart-readings dt,.chart-readings dd{font-size:11px}#chart .panel-close{grid-column:3;grid-row:1}
-  .chart-body{grid-template-columns:1fr;grid-template-rows:minmax(105px,1fr) auto;height:min(630px,calc(100dvh - 125px))}
-  .chart-aside{border-left:0;border-top:1px solid #b2ad9e;padding:6px 10px;max-height:min(48dvh,338px)}
+  .chart-body{grid-template-columns:1fr;grid-template-rows:minmax(155px,1fr) auto;height:calc(100dvh - 122px)}
+  .chart-aside{border-left:0;border-top:1px solid #b2ad9e;padding:6px 10px;max-height:min(35dvh,305px)}
   .chart-aside>h3{display:none}.chart-catalog{margin:0 0 4px}
   #places{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:86px;min-height:44px;gap:0 6px;flex-shrink:0}
   .place{padding:4px 6px;gap:6px}.place-name{font-size:16px}.place-range{font-size:10px}.place .icon{width:19px;height:19px}
   #chart-detail{padding:6px 0 0;margin-top:4px;font-size:12px}#chart-detail h3{font-size:20px}
   #chart-marginalia[open]{max-height:100px}
-  .chart-tools{top:7px;bottom:auto;right:7px}
+  .chart-tools{bottom:9px;right:9px}
   #chart-foot{font-size:10px;padding:4px 8px;gap:4px;flex-wrap:wrap}.chart-key{gap:6px}
   #chart-log{margin-left:auto}
 }

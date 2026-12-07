@@ -1,3 +1,29 @@
+import { Boat } from '../vessels/boat-state.js';
+import { Globe, homeBayBerth, homeBayShore } from '../world/geography.js';
+import { byId, setReadout } from '../ui/dom.js';
+import { inView, M4, smooth } from '../core/math.js';
+import { vesselMaterial } from '../vessels/materials.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { addShoreOilBurner, addShorePennant, harbourContact, homeBayPier } from '../world/landmarks.js';
+import { seaDensity, waterplanes } from '../vessels/sailing.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from './routes.js';
+import { worldPropCollectors } from '../render/harbour-scene.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from './state.js';
+import { unlitSecondLamp, unlitWorldProp } from '../render/harbour-pass.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from '../harbour/freight.js';
+import { Anchorage } from './anchorage.js';
+
 const homeBayOrnaments=['none','pennant','shell'];
 const HomeBay={
   tiedShip:null, writing:false, bellWatch:-1,
@@ -170,3 +196,5 @@ const HomeBay={
       this.houseHeight+.13,z-56);
   },
 };
+
+export { HomeBay };

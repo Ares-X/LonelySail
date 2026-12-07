@@ -1,4 +1,21 @@
-let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
+import { Sky } from '../world/sky.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { CampShore } from '../camping/shore.js';
+import { haltVoyage, runtimeHalted } from './runtime-status.js';
+import { bootRoot } from './cover-state.js';
+import { gl } from '../render/context.js';
+import { byId } from '../ui/dom.js';
+import { manualPace, underway } from '../voyage/routes.js';
+import { RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { S } from '../voyage/state.js';
+import { modalPaused, voyageChartPanel, voyagePausePanels } from '../ui/voyage-pause.js';
+import { presentVoyage, simulateVoyage } from '../voyage/simulation.js';
+import { render } from '../render/coordinator.js';
+import { isDeparturePreview } from './departure-preview.js';
+
+let last = null, running = true, faultStreak = 0, scenePresented = false;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
@@ -19,7 +36,7 @@ function observeVoyagePauses() {
   }
 }
 function advanceFrame(elapsed, betweenFramesMs=0) {
-  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
+  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused(PassagePilot.target)) return;
   const presentDt=Math.min(elapsed,.5);
   const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
   // The skipper still works the sheets at real-time speed in manual cruise.
@@ -32,7 +49,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   let remaining=interval, simulated=0;
   // Keep some progress after every visible stall. Discard the excess rather
   // than carrying old inputs into later frames, which can lead to a second stall.
-  while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused()) {
+  while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused(PassagePilot.target)) {
     const rate=voyageRate();
     const piloting=!!PassagePilot.target;
     const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
@@ -57,7 +74,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   }
 }
 function frame(now) {
-  const paused = modalPaused();
+  const paused = modalPaused(PassagePilot.target);
   const elapsed=last===null || paused ? 0 : (now-last)/1000;
   const slowFrame=elapsed>=.04 && elapsed<=.5;
   const betweenFramesMs=slowFrame && lastSlowFrameEnd!==null ? now-lastSlowFrameEnd : 0;
@@ -66,24 +83,24 @@ function frame(now) {
   if (runtimeHalted) return;
   try {
     if (!document.hidden) {
-      const coverVisible=scenePresented && !underway && !UI.hidden && !Naturalist.active &&
-        Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
-      if (!paused) {
-        const measure=RenderResolution.automatic && !coverVisible;
+      const preview=isDeparturePreview();
+      const advancing=!paused && (preview || bootRoot.dataset.boot==='ready');
+      if (advancing) {
+        const measure=RenderResolution.automatic;
         const simStart=measure ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(elapsed,coverVisible ? 0 : betweenFramesMs);
+          advanceFrame(elapsed,betweenFramesMs);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
       }
-      // Keep the clock running under the cover. The first frame, unlike
-      // subsequent covered frames, must be drawn even with an open panel.
-      const eco=RenderResolution.eco;
+      // A saved voyage can present its first frame while its assets are arriving.
+      // Only the harbour preview moves before the player can take the helm.
+      const eco=preview || RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
-      if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
-        const timed=!paused && !coverVisible && RenderResolution.automatic &&
+      if ((advancing && due) || !scenePresented || resize() || faultStreak) {
+        const timed=advancing && RenderResolution.automatic &&
           (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
@@ -92,8 +109,7 @@ function frame(now) {
         nextEcoFrame=!eco ? -Infinity :
           (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
-      coverWasVisible=coverVisible;
-      if (slowFrame && !coverVisible) lastSlowFrameEnd=performance.now();
+      if (slowFrame && advancing) lastSlowFrameEnd=performance.now();
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
   } catch (error) {
@@ -107,3 +123,11 @@ function frame(now) {
   }
   if (running) requestAnimationFrame(frame);
 }
+
+function presentFirstFrame() {scenePresented=true;}
+function stopAnimationLoop() {running=false;}
+
+export {
+  frame, observeVoyagePauses, presentFirstFrame, resetVoyageClock, scenePresented, stopAnimationLoop,
+  voyageRate
+};

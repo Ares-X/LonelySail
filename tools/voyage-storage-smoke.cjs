@@ -1,58 +1,61 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(__dirname,'../lonelysail.html')).href+'?test';
+const game=pathToFileURL(qaGamePath()).href+'?test';
 
 async function ready(page) {
-  await page.goto(game); await page.evaluate(()=>Ledger.ready.then(()=>true));
+  await page.goto(game);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  await page.evaluate(()=>sailQA.render());
 }
 
 async function verifyWatch(page) {
   await page.keyboard.press('k');
   await page.locator('[data-fog-action="start"]').click();
-  await page.waitForFunction(()=>FogVoyage.live?.stage==='out' && !FogVoyage.busy);
+  await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='out' && !sailQA.FogVoyage.busy);
   const result=await page.evaluate(async()=>{
     const photo={id:'older-watch',title:'鲸',water:'公海',clock:'06:05',image:'data:image/jpeg;base64,older-photo'};
     // Populate the previous persisted layout before the next checkpoint.
-    const db=Ledger.db, account=structuredClone(Ledger.state); account.journal.photos=[photo]; account.revision++;
+    const db=sailQA.Ledger.db, account=structuredClone(sailQA.Ledger.state); account.journal.photos=[photo]; account.revision++;
     await new Promise((resolve,reject)=>{
       const tx=db.transaction('accounts','readwrite'); tx.objectStore('accounts').put(account,'captain');
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
     });
-    await Ledger.reload();
+    await sailQA.Ledger.reload();
     const writes=[], put=IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put=function(value,key){
       writes.push([key,key==='captain' && value.journal.photos.some(p=>'image' in p)]);
       return put.call(this,value,key);
     };
-    try {await FogVoyage.save(); await FogVoyage.save();} finally {IDBObjectStore.prototype.put=put;}
-    const storedPhoto=Ledger.state.journal.photos[0];
-    const image=await Naturalist.readImage(storedPhoto);
-    await FogVoyage.act('rest');
-    const saved=structuredClone(FogVoyage.book.active);
+    try {await sailQA.FogVoyage.save(); await sailQA.FogVoyage.save();} finally {IDBObjectStore.prototype.put=put;}
+    const storedPhoto=sailQA.Ledger.state.journal.photos[0];
+    const image=await sailQA.Naturalist.readImage(storedPhoto);
+    await sailQA.FogVoyage.act('rest');
+    const saved=structuredClone(sailQA.FogVoyage.book.active);
     const rejected=[];
     for (const field of ['log','boat','crew','route']){
-      await Ledger.change(d=>{
+      await sailQA.Ledger.change(d=>{
         const bad=structuredClone(saved); bad.owner='other-watch';
         if (field==='route') {bad.stage='escort';bad.route='unmapped';} else delete bad[field];
         d.fogVoyage.active=bad;
       });
-      const revision=Ledger.state.revision;
-      try {await FogVoyage.act('resume');} catch (error) {
-        rejected.push([/航簿/.test(error.message),Ledger.state.revision===revision,FogVoyage.book.active.owner==='other-watch']);
+      const revision=sailQA.Ledger.state.revision;
+      try {await sailQA.FogVoyage.act('resume');} catch (error) {
+        rejected.push([/航簿/.test(error.message),sailQA.Ledger.state.revision===revision,sailQA.FogVoyage.book.active.owner==='other-watch']);
       }
     }
-    await Ledger.change(d=>{d.fogVoyage.active=saved;});
-    Boat.x+=70; Weather.hour=(saved.boat.hour+6)%24;
-    Spray.emit([Boat.x,0,Boat.z],[0,1,0],1,1,1,.5);
-    Fish.rings.push({x:Boat.x,z:Boat.z}); Schools.list.push({x:Boat.x,z:Boat.z});
-    const jump=Math.abs(Weather.absX()-saved.boat.x);
-    await FogVoyage.act('resume');
+    await sailQA.Ledger.change(d=>{d.fogVoyage.active=saved;});
+    sailQA.Boat.x+=70; sailQA.Weather.hour=(saved.boat.hour+6)%24;
+    sailQA.Spray.emit([sailQA.Boat.x,0,sailQA.Boat.z],[0,1,0],1,1,1,.5);
+    sailQA.Fish.rings.push({x:sailQA.Boat.x,z:sailQA.Boat.z}); sailQA.Schools.list.push({x:sailQA.Boat.x,z:sailQA.Boat.z});
+    const jump=Math.abs(sailQA.Weather.absX()-saved.boat.x);
+    await sailQA.FogVoyage.act('resume');
     return {writes,image,metadata:!('image' in storedPhoto),rejected,jump,
-      restored:Math.abs(Weather.absX()-saved.boat.x)<.001 && Weather.hour===saved.boat.hour,
-      stale:Schools.list.length+Fish.rings.length+Spray.p.filter((v,i)=>i%4===3 && v>0).length};
+      restored:Math.abs(sailQA.Weather.absX()-saved.boat.x)<.001 && sailQA.Weather.hour===saved.boat.hour,
+      stale:sailQA.Schools.list.length+sailQA.Fish.rings.length+sailQA.Spray.p.filter((v,i)=>i%4===3 && v>0).length};
   });
   assert.deepEqual(result.writes,[['photo:older-watch',false],['captain',false],['captain',false]]);
   assert.ok(result.metadata && result.image==='data:image/jpeg;base64,older-photo');
@@ -61,26 +64,26 @@ async function verifyWatch(page) {
 }
 
 async function verifyFishLog(context,page) {
-  await page.evaluate(()=>localStorage.setItem(Fishing.logPrefix+'previous-watch',JSON.stringify({scad:{count:2,bestLength:.35,bestWeight:.55}})));
+  await page.evaluate(()=>localStorage.setItem(sailQA.Fishing.logPrefix+'previous-watch',JSON.stringify({scad:{count:2,bestLength:.35,bestWeight:.55}})));
   const second=await context.newPage(); await ready(second);
   await Promise.all([page,second].map((p,i)=>p.evaluate(async i=>{
     const note={at:100+i,hour:6,length:.4,weight:.7,ground:'coast',period:'dawn',weather:'clear',bait:'worm',method:'float',rod:'shore'};
-    const fish={species:Fishing.species.find(f=>f.id==='scad'),weight:note.weight};
+    const fish={species:sailQA.Fishing.species.find(f=>f.id==='scad'),weight:note.weight};
     // One released and one retained specimen share a species; both tabs write at once.
-    await FishMarket.recordCatch(FishMarket.receiptPrefix+'tab-'+i,fish,note,i===1);
+    await sailQA.FishMarket.recordCatch(sailQA.FishMarket.receiptPrefix+'tab-'+i,fish,note,i===1);
   },i)));
   await ready(page);
   const logs=await page.evaluate(async()=>{
-    const key=FishMarket.receiptPrefix+'broken', raw='{broken'; localStorage.setItem(key,raw);
-    await FishMarket.restore(); await FishMarket.restore(); Fishing.readLog();
-    const m=Ledger.state.fishMarket;
+    const key=sailQA.FishMarket.receiptPrefix+'broken', raw='{broken'; localStorage.setItem(key,raw);
+    await sailQA.FishMarket.restore(); await sailQA.FishMarket.restore(); sailQA.Fishing.readLog();
+    const m=sailQA.Ledger.state.fishMarket;
     const rejected=await new Promise((resolve,reject)=>{
-      const req=Ledger.db.transaction('accounts').objectStore('accounts').get('rejected-fish:broken');
+      const req=sailQA.Ledger.db.transaction('accounts').objectStore('accounts').get('rejected-fish:broken');
       req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
     });
-    return {count:Fishing.records.scad.count,persisted:m.log.scad.count,kept:m.hold.scad.count,
-      legacy:Object.keys(localStorage).filter(k=>k.startsWith(Fishing.logPrefix)),
-      pending:Object.keys(localStorage).filter(k=>k.startsWith(FishMarket.receiptPrefix)),
+    return {count:sailQA.Fishing.records.scad.count,persisted:m.log.scad.count,kept:m.hold.scad.count,
+      legacy:Object.keys(localStorage).filter(k=>k.startsWith(sailQA.Fishing.logPrefix)),
+      pending:Object.keys(localStorage).filter(k=>k.startsWith(sailQA.FishMarket.receiptPrefix)),
       rejected};
   });
   assert.deepEqual(logs,{count:4,persisted:2,kept:1,legacy:['lone-sail.fishing-log.previous-watch'],pending:[],rejected:'{broken'});
@@ -88,19 +91,19 @@ async function verifyFishLog(context,page) {
 
 async function verifyQuotaFallback(page) {
   const result=await page.evaluate(async()=>{
-    FishingHUD.openBook(false);
-    const fish={species:Fishing.species.find(f=>f.id==='mackerel'),length:.4,weight:.7,
+    sailQA.FishingHUD.openBook(false);
+    const fish={species:sailQA.Fishing.species.find(f=>f.id==='mackerel'),length:.4,weight:.7,
       bite:{hour:6,ground:'coast',period:'dawn',weather:'clear',bait:'worm',method:'float',rod:'shore'}};
-    const {key,note}=Fishing.logCatch(fish);
+    const {key,note}=sailQA.Fishing.logCatch(fish);
     const store=Storage.prototype, set=store.setItem, remove=store.removeItem, put=IDBObjectStore.prototype.put;
-    const otherKey=FishMarket.receiptPrefix+'waiting-for-cleanup';
+    const otherKey=sailQA.FishMarket.receiptPrefix+'waiting-for-cleanup';
     try {
       store.removeItem=function(k){
         if (k===otherKey) throw new DOMException('cleanup blocked','SecurityError');
         return remove.call(this,k);
       };
-      const scad={...fish,species:Fishing.species.find(f=>f.id==='scad')};
-      await FishMarket.recordCatch(otherKey,scad,note,false);
+      const scad={...fish,species:sailQA.Fishing.species.find(f=>f.id==='scad')};
+      await sailQA.FishMarket.recordCatch(otherKey,scad,note,false);
     } finally {store.removeItem=remove;}
     let failed, stillPending, published;
     try {
@@ -112,20 +115,20 @@ async function verifyQuotaFallback(page) {
         if (k==='captain') throw Error('abort catch write');
         return put.call(this,value,k);
       };
-      try {await FishMarket.recordCatch(key,fish,note,true);} catch (error) {failed=error.message;}
-      stillPending=Fishing.pendingNotes.has(key);
+      try {await sailQA.FishMarket.recordCatch(key,fish,note,true);} catch (error) {failed=error.message;}
+      stillPending=sailQA.Fishing.pendingNotes.has(key);
       IDBObjectStore.prototype.put=put;
       addEventListener('ledgerchange',()=>{
         published=document.querySelector('#fish-records [data-species=mackerel]').textContent;
       },{once:true});
-      await FishMarket.recordCatch(key,fish,note,true);
+      await sailQA.FishMarket.recordCatch(key,fish,note,true);
     } finally {store.setItem=set; IDBObjectStore.prototype.put=put;}
-    const market=Ledger.state.fishMarket;
+    const market=sailQA.Ledger.state.fishMarket;
     const receiptKept=market.receipts.length===1 && market.receipts[0]===otherKey;
-    await FishMarket.restore(); await FishMarket.settle([otherKey]);
-    return {failed,stillPending,published,queued:Fishing.pendingNotes.has(key),slip:localStorage.getItem(key),
-      receiptKept,receipts:Ledger.state.fishMarket.receipts,otherSlip:localStorage.getItem(otherKey),
-      otherCreditedOnce:Ledger.state.fishMarket.log.scad.count===market.log.scad.count,
+    await sailQA.FishMarket.restore(); await sailQA.FishMarket.settle([otherKey]);
+    return {failed,stillPending,published,queued:sailQA.Fishing.pendingNotes.has(key),slip:localStorage.getItem(key),
+      receiptKept,receipts:sailQA.Ledger.state.fishMarket.receipts,otherSlip:localStorage.getItem(otherKey),
+      otherCreditedOnce:sailQA.Ledger.state.fishMarket.log.scad.count===market.log.scad.count,
       logged:market.log.mackerel.count,held:market.hold.mackerel.count};
   });
   assert.equal(result.failed,'abort catch write'); assert.ok(result.stillPending);

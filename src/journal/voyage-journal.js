@@ -1,3 +1,10 @@
+import { distanceText } from '../navigation/chart.js';
+import { Naturalist } from './naturalist.js';
+import { VoyageLog } from './voyage-log.js';
+import { UI } from '../ui/hud.js';
+import { Ledger } from '../storage/ledger.js';
+import { PortOffice } from '../harbour/port-office.js';
+
 const VoyageJournal = {
   search:'', selected:null, photo:null, drafts:new Map(),
   render(root) {
@@ -144,3 +151,5 @@ const VoyageJournal = {
     for (const [i,line] of visible.entries()) c.fillText(line,38,516+20*i,724);
   }
 };
+
+export { VoyageJournal };

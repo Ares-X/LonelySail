@@ -4,7 +4,7 @@
 
 **《孤帆》（LonelySail）是一款可在浏览器免费游玩的 3D 航海游戏。** 你可以掌舵扬帆，自由探索八片相连的海域，在浅湾垂钓，或在港口之间运货、交易和送信。
 
-[**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](./lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
+[**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](https://lonelysail.app/download/lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
 
 [![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -73,7 +73,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 ### 离线游玩
 
-在 GitHub 打开 [lonelysail.html](./lonelysail.html)，点击 **Download raw file** 下载，再用支持 WebGL 2 的浏览器打开。游戏和素材都在这一份 HTML 文件里。进度保存在浏览器中。换设备或在网页版和离线版之间切换时，可通过游戏内的「航海手册」导出和导入存档。
+下载 [lonelysail.html](https://lonelysail.app/download/lonelysail.html)，用支持 WebGL 2 的浏览器打开。游戏和素材都在这一份 HTML 文件里。进度保存在浏览器中。换设备或在网页版和离线版之间切换时，可通过游戏内的「航海手册」导出和导入存档。
 
 [完整航海手册](./docs/player-guide.md)收录了操船技巧、推荐航线、港口故事和存档迁移步骤。
 

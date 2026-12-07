@@ -3,10 +3,12 @@ name: Deploy Cloudflare Pages
 on:
   push:
     branches: [release/next, main]
+    paths-ignore: ['AGENTS.md', '.github/ci/**', '.github/workflows/check.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -30,13 +32,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
+      - name: Verify documentation against the last production deployment
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          last_release=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/cloudflare-pages.yml/runs" \
+            -f branch=main -f status=success -F per_page=1 --jq '.workflow_runs[0].head_sha // empty')
+          if [[ "$last_release" == "$GITHUB_SHA" ]]; then
+            echo "Redeploying the current production version $GITHUB_SHA."
+          else
+            node tools/check-release-docs.cjs "${last_release:-${PUSH_BASE:-$GITHUB_SHA^1}}" "$GITHUB_SHA"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run check
-      - name: Build the web edition
+      - if: github.ref == 'refs/heads/main'
+        run: npm run check
+      - name: Build the web and offline editions
         env:
           LONELYSAIL_COMMUNITY_API: ${{ vars.LONELYSAIL_COMMUNITY_API }}
           LONELYSAIL_GA_MEASUREMENT_ID: ${{ vars.LONELYSAIL_GA_MEASUREMENT_ID }}
@@ -62,12 +79,23 @@ jobs:
           curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/" | cmp dist/index.html -
           if [[ "$GITHUB_REF_NAME" == "release/next" ]]; then
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/discover/" | cmp dist/discover/index.html -
+            curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/discover/observer/" | cmp dist/discover/observer/index.html -
           fi
           for path in robots.txt sitemap.xml; do
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/$path" | cmp "dist/$path" -
           done
           for bundle in dist/game.*.js; do
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${bundle##*/}" | cmp "$bundle" -
+          done
+          curl --fail --silent --show-error --location --retry 4 --retry-all-errors \
+            --dump-header "$RUNNER_TEMP/download-headers" --output "$RUNNER_TEMP/lonelysail.html" \
+            "$DEPLOYMENT_URL/download/lonelysail.html"
+          cmp dist/download/lonelysail.html "$RUNNER_TEMP/lonelysail.html"
+          # Check headers on the final response after Pages normalizes HTML paths.
+          tr -d '\r' < "$RUNNER_TEMP/download-headers" | awk 'BEGIN {RS=""} /HTTP\// {last=$0} END {print last}' | \
+            grep -Eiq '^content-disposition: attachment; *filename="?lonelysail\.html"?$'
+          for retired in lone_sail_v2.html lonelysail.html; do
+            test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$DEPLOYMENT_URL/$retired")" = 404
           done
           status=$(curl --silent --show-error --output "$RUNNER_TEMP/missing-page" --write-out '%{http_code}' "$DEPLOYMENT_URL/missing-page")
           test "$status" = 404

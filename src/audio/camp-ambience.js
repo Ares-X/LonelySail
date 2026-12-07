@@ -1,3 +1,8 @@
+import { clamp, mulberry32, smooth } from '../core/math.js';
+import { Snd } from './soundscape.js';
+import { CampCooking } from '../camping/cooking.js';
+import { CampLife } from '../camping/life.js';
+
 // Local voices for Pine Bay. Wind, breaking water, sea rain and thunder keep their voyage buses.
 function makeCampSounds(ctx) {
   const rate=24000, random=mulberry32(163048);
@@ -222,3 +227,5 @@ const CampAudio = {
     return {loops,transients,nodes:3*(loops+transients),woodEvents:this.woodEvents};
   }
 };
+
+export { CampAudio };

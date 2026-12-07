@@ -1,8 +1,9 @@
 <main id="main" class="sail-home">
-  <section class="sail-cover" data-scene="polar" data-renderer="{{RENDERER}}" aria-labelledby="cover-title">
+  <section class="sail-cover" data-renderer="{{RENDERER}}" aria-labelledby="cover-title">
     <div class="sail-cover-art">
-      <img class="hero-image" src="assets/discover/polar-cover.webp" width="1920" height="1080" alt="A sailboat leaves a luminous wake off a glacier beneath the northern lights" fetchpriority="high">
-      <canvas class="sail-passage" aria-hidden="true"></canvas>
+      <img class="hero-image" width="1920" height="1080" alt="" fetchpriority="high">
+      <noscript><img class="hero-image" src="{{STILL_IMAGE}}" width="1920" height="1080" alt="{{STILL_ALT}}"></noscript>
+      <iframe class="sail-passage" title="The Black Pearl sailing automatically" tabindex="-1" aria-hidden="true" inert></iframe>
       <video class="sail-replay" muted playsinline loop preload="none" tabindex="-1" aria-hidden="true"></video>
     </div>
     <svg class="sail-rose" viewBox="0 0 150 150" aria-hidden="true" focusable="false">
@@ -12,7 +13,7 @@
     </svg>
     <div class="sail-cover-frame wrap">
       <div class="sail-cover-copy">
-        <p class="sail-genre">LonelySail <span aria-hidden="true"></span> A browser sailing game</p>
+        <p class="sail-genre">The Black Pearl <span aria-hidden="true"></span> Three masts, black sails</p>
         <h1 id="cover-title">Sail with <br><em>the wind.</em></h1>
         <p class="sail-intro">Cast off and explore eight connected seas.<br>Carry a letter, cast a line, or stay out for the sunset.</p>
         <div class="sail-actions">
@@ -26,12 +27,10 @@
           <div><dt>boats</dt><dd>5</dd></div>
           <div><dt>fish species</dt><dd>125</dd></div>
         </dl>
+        <template class="sail-scenes">{{SCENES}}</template>
+        <noscript><span class="sail-scene-name">{{STILL_NAME}}</span></noscript>
         <div class="sail-controls" hidden>
-          <div class="sail-scenes" role="group" aria-label="Choose a seascape">
-            <button type="button" data-view="dusk" data-passage="assets/discover/dusk-passage.mp4" data-src="assets/discover/moon-arch.webp" data-alt="A red-sailed junk passes Moon Gate Arch at sunset" aria-pressed="false">Dusk</button>
-            <button type="button" data-view="lagoon" data-passage="assets/discover/lagoon-passage.mp4" data-src="assets/discover/glass-lagoon.webp" data-alt="A boat floats over clear turquoise water, its sail casting a shadow on the seabed" aria-pressed="false">Lagoon</button>
-            <button type="button" data-view="polar" data-passage="assets/discover/polar-passage.mp4" data-src="assets/discover/polar-cover.webp" data-alt="A sailboat leaves a luminous wake off a glacier beneath the northern lights" aria-pressed="true">Polar night</button>
-          </div>
+          <span class="sail-scene-name"></span>
           <button class="sail-motion" type="button" aria-label="Pause the sailing scene" title="Pause the sailing scene"><span aria-hidden="true"></span></button>
         </div>
       </div>

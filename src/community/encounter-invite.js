@@ -1,3 +1,7 @@
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { Chart } from '../navigation/chart.js';
+import { EncounterNetwork } from './encounter-network.js';
+
 const EncounterInvite = {
   read(hash) {
     const match=/^#sail-with=1,([a-f\d-]{36}),(-?\d{1,7}),(-?\d{1,7})$/i.exec(hash);
@@ -31,3 +35,5 @@ const EncounterInvite = {
     return url.href;
   }
 };
+
+export { EncounterInvite };

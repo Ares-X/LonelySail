@@ -1,13 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const vm=require('node:vm');
-
-const sources=['core/math.js','shaders/shore-propagation.js','world/shore-propagation.js']
-  .map(p=>fs.readFileSync(path.join(__dirname,'../src',p),'utf8'));
-const {solveShoreField,shoreWaveNumber}=vm.runInNewContext(sources.join('\n')+'\n({solveShoreField,shoreWaveNumber})',{bootQuery:new URLSearchParams()});
+const { solveShoreField, shoreWaveNumber } = require('../src/world/shore-wave-field.js');
 const n=64,step=2,kDeep=2*Math.PI/156;
 
 function solve(depthAt){

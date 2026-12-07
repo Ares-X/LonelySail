@@ -1,12 +1,14 @@
 // Exercise the shipped WebGL entry point in an isolated browser profile.
 'use strict';
+const {holdVoyageFrames}=require('./manual-voyage-frames.cjs');
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const {fileURLToPath, pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function recoverEarlyDeparture(page) {
   // Stream the shipped single file as a slow download. Its cover accepts a real
@@ -27,8 +29,8 @@ async function recoverEarlyDeparture(page) {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('hold-first-launch')) return;
       const raf = window.requestAnimationFrame.bind(window);
-      // Hold the initial program-link callback after the queued launch has been
-      // applied. Rendering cannot win a race against WEBGL_lose_context below.
+      // Hold the initial program-link callback while the queued launch waits for
+      // the first usable frame. Rendering cannot win a race against WEBGL_lose_context below.
       window.requestAnimationFrame = callback => {
         if (!document.currentScript || !document.documentElement.hasAttribute('data-controls-ready')) return raf(callback);
         window.requestAnimationFrame = raf;
@@ -39,45 +41,45 @@ async function recoverEarlyDeparture(page) {
     const origin = 'http://127.0.0.1:' + server.address().port + '/';
     await page.goto(origin, {waitUntil:'commit'});
     await page.locator('#launch').click();
-    assert.deepEqual(await page.evaluate(() => [queuedDeparture, typeof gl, !!window.GAME]), [true, 'undefined', false]);
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.hasAttribute('data-departing'), typeof window.sailQA, !!window.sailQA?.rendererReady]), [true, 'undefined', false]);
     finishDownload();
     finishDownload = null;
 
-    await page.waitForFunction(() => typeof Ledger !== 'undefined' && Ledger.loaded && underway);
+    await page.waitForFunction(() => window.sailQA?.Ledger && sailQA.Ledger.loaded && document.documentElement.hasAttribute('data-departing'));
     const account = await page.evaluate(async () => {
-      await Ledger.change(draft => { draft.coins += 7; });
-      return {coins:Ledger.state.coins, revision:Ledger.state.revision};
+      await sailQA.Ledger.change(draft => { draft.coins += 7; });
+      return {coins:sailQA.Ledger.state.coins, revision:sailQA.Ledger.state.revision};
     });
-    assert.deepEqual(await page.evaluate(() => [!!window.GAME, scenePresented, Boat.area]), [false, false, .8]);
+    assert.deepEqual(await page.evaluate(() => [!!window.sailQA?.rendererReady, sailQA.scenePresented, sailQA.underway]), [false, false, false]);
     await page.evaluate(() => {
-      window.loss = gl.getExtension('WEBGL_lose_context');
+      window.loss = sailQA.gl.getExtension('WEBGL_lose_context');
       loss.loseContext();
     });
     await page.locator('#err button').waitFor();
     assert.equal(await page.evaluate(() => history.state?.loneSailDeparture), true);
     await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
-    await page.waitForFunction(() => window.GAME && scenePresented && Ledger.loaded &&
-      Ledger.state.logbook.voyages.some(v=>v.id===VoyageLog.id));
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.scenePresented && sailQA.Ledger.loaded &&
+      sailQA.Ledger.state.logbook.voyages.some(v=>v.id===sailQA.VoyageLog.id));
     assert.deepEqual(await page.evaluate(() => [
-      location.search, graphicsRecoveryMode, underway, Boat.area, Boat.ship.id, Ledger.state.coins,
-      Ledger.state.revision, !history.state?.loneSailDeparture, LonelySailRenderer.actual, gl.getError(),
-    ]), ['', true, true, .8, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
-    assert.deepEqual(await page.evaluate(() => Ledger.state.logbook.voyages.map(
+      location.search, sailQA.graphicsRecoveryMode, sailQA.underway, sailQA.Boat.ship.id, sailQA.Ledger.state.coins,
+      sailQA.Ledger.state.revision, !history.state?.loneSailDeparture, sailQA.rendererInfo.actual, sailQA.gl.getError(),
+    ]), ['', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    assert.deepEqual(await page.evaluate(() => sailQA.Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
     await page.keyboard.down('a');
-    try { await page.waitForFunction(() => Math.abs(Boat.rudder) > .12); }
+    try { await page.waitForFunction(() => Math.abs(sailQA.Boat.rudder) > .12); }
     finally { await page.keyboard.up('a'); }
 
     // A second real driver recovery stays paused and leaves retry to the player.
     await page.evaluate(() => {
-      window.loss = gl.getExtension('WEBGL_lose_context');
+      window.loss = sailQA.gl.getExtension('WEBGL_lose_context');
       loss.loseContext();
     });
     await page.locator('#err button').waitFor();
     await page.evaluate(() => loss.restoreContext());
-    await page.waitForFunction(() => !gl.isContextLost());
-    assert.deepEqual(await page.evaluate(() => [graphicsRestarting, runtimeHalted]), [false, true]);
+    await page.waitForFunction(() => !sailQA.gl.isContextLost());
+    assert.deepEqual(await page.evaluate(() => [sailQA.graphicsRestarting, sailQA.runtimeHalted]), [false, true]);
     assert.equal(documents, 2);
     console.log('Manual castoff during download survives a pre-frame WebGL loss, the helm and ledger recover, and a second loss stays paused.');
   } finally {
@@ -88,85 +90,85 @@ async function recoverEarlyDeparture(page) {
 
 async function contextRestore(page) {
   await page.goto(url);
-  await page.waitForFunction(() => !!window.GAME);
+  await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   await page.locator('#launch').click();
-  await page.waitForFunction(() => S.simT > 1 && Snd.ctx?.state === 'running');
+  await page.waitForFunction(() => sailQA.S.simT > 1 && sailQA.Snd.ctx?.state === 'running');
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
   const saved = await page.evaluate(async () => {
-    await Ledger.ready;
-    await Ledger.change(draft => { draft.coins += 7; });
-    await Freight.start('mail');
-    window.loss = gl.getExtension('WEBGL_lose_context');
+    await sailQA.Ledger.ready;
+    await sailQA.Ledger.change(draft => { draft.coins += 7; });
+    await sailQA.Freight.start('mail');
+    window.loss = sailQA.gl.getExtension('WEBGL_lose_context');
     // Leave some progress in the live cargo, between its periodic checkpoints.
-    const cargo=Freight.current();
-    cargo.elapsed=5.5; Freight.sinceSave=.5;
+    const cargo=sailQA.Freight.current();
+    cargo.elapsed=5.5; sailQA.Freight.sinceSave=.5;
     loss.loseContext();
-    return {coins:Ledger.state.coins,id:cargo.id,elapsed:cargo.elapsed};
+    return {coins:sailQA.Ledger.state.coins,id:cargo.id,elapsed:cargo.elapsed};
   });
   await page.locator('#err button').waitFor();
   assert.equal(await page.locator('dialog[open]').count(),0,'the retry stays reachable over a modal');
   assert.ok(await page.evaluate(()=>!history.state?.loneSailPosition),'freight uses its own checkpoint');
-  const time = await page.evaluate(() => S.simT);
+  const time = await page.evaluate(() => sailQA.S.simT);
   await page.locator('#c').dispatchEvent('pointerdown');
   await page.waitForTimeout(250);
-  assert.deepEqual(await page.evaluate(() => [S.simT, gl.isContextLost(), Snd.ctx.state]), [time,true,'suspended']);
+  assert.deepEqual(await page.evaluate(() => [sailQA.S.simT, sailQA.gl.isContextLost(), sailQA.Snd.ctx.state]), [time,true,'suspended']);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
-  await page.waitForFunction(() => window.GAME && Ledger.loaded);
+  await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   assert.deepEqual(await page.evaluate(() => {
-    const cargo=Ledger.state.freight.cargo;
-    return [graphicsRecoveryMode,Ledger.state.coins,cargo.id,cargo.elapsed,gl.isContextLost(),document.querySelector('#err').textContent];
+    const cargo=sailQA.Ledger.state.freight.cargo;
+    return [sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,cargo.id,cargo.elapsed,sailQA.gl.isContextLost(),document.querySelector('#err').textContent];
   }),[true,saved.coins,saved.id,saved.elapsed,false,'']);
 
-  await page.waitForFunction(()=>underway && S.dist>1);
+  await page.waitForFunction(()=>sailQA.underway && sailQA.S.dist>1);
   await page.keyboard.down('a');
-  await page.waitForFunction(()=>Math.abs(Boat.rudder)>.1);
+  await page.waitForFunction(()=>Math.abs(sailQA.Boat.rudder)>.1);
   await page.keyboard.up('a');
   await page.evaluate(() => {
-    window.loss=gl.getExtension('WEBGL_lose_context');
+    window.loss=sailQA.gl.getExtension('WEBGL_lose_context');
     window.secondDocument=performance.timeOrigin;
     loss.loseContext();
   });
   await page.locator('#err button').waitFor();
   await page.evaluate(() => loss.restoreContext());
-  await page.waitForFunction(()=>!gl.isContextLost());
+  await page.waitForFunction(()=>!sailQA.gl.isContextLost());
   await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>window.secondDocument===performance.timeOrigin),true);
   assert.match(await page.locator('#err').textContent(),/再次/);
   await Promise.all([page.waitForEvent('load'),page.locator('#err button').click()]);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-  assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[true,saved.coins,0]);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
+  assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[true,saved.coins,0]);
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
   await page.getByText('声音与画质',{exact:true}).click();
   await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-  assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[false,saved.coins,0]);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
+  assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[false,saved.coins,0]);
   console.log('One automatic recovery, then a manual retry. Helm, cargo checkpoint, balance and quality reset survive.');
 }
 
 async function underwayRestore(page) {
   await page.goto(url);
   await page.locator('#launch').click();
-  await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded);
+  await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded);
   const original=await page.evaluate(()=>{
-    const position=voyagePosition(), start=S.dist, x=Waves.originX,z=Waves.originZ;
+    const position=sailQA.voyagePosition(), start=sailQA.S.dist, x=sailQA.Waves.originX,z=sailQA.Waves.originZ;
     // Travel out of the harbour using the real sailing step, including a world-origin shift.
-    for(let i=0;i<2400 && S.dist<start+760;i++) advanceFrame(.25);
-    return {position,shifted:Waves.originX!==x || Waves.originZ!==z};
+    for(let i=0;i<2400 && sailQA.S.dist<start+760;i++) sailQA.advanceFrame(.25);
+    return {position,shifted:sailQA.Waves.originX!==x || sailQA.Waves.originZ!==z};
   });
   assert.ok(original.shifted,'the logged position must survive a world-origin shift');
-  await page.keyboard.down('a'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.14); await page.keyboard.up('a');
+  await page.keyboard.down('a'); await page.waitForFunction(()=>Math.abs(sailQA.Boat.rudder)>.14); await page.keyboard.up('a');
   await page.keyboard.press('h'); await page.locator('#help[open]').waitFor();
   const saved=await page.evaluate(async()=>{
-    await VoyageLog.flush(true);
+    await sailQA.VoyageLog.flush(true);
     // Leave one unwritten entry while the help dialog holds the boat still.
-    VoyageLog.add('recovery-watch','记录交班船位');
-    VoyageSurvival.flood=.43;
-    const {revision,navigation,logbook,...account}=Ledger.state;
-    const here={...voyagePosition(),distance:S.dist,revision,account,epoch:navigation.epoch,cargoLoss:navigation.cargoLoss,
-      journal:VoyageLog.id};
-    window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext();
+    sailQA.VoyageLog.add('recovery-watch','记录交班船位');
+    sailQA.VoyageSurvival.flood=.43;
+    const {revision,navigation,logbook,...account}=sailQA.Ledger.state;
+    const here={...sailQA.voyagePosition(),distance:sailQA.S.dist,revision,account,epoch:navigation.epoch,cargoLoss:navigation.cargoLoss,
+      journal:sailQA.VoyageLog.id};
+    window.loss=sailQA.gl.getExtension('WEBGL_lose_context'); loss.loseContext();
     return here;
   });
   const sailed=Math.hypot(saved.x-original.position.x,saved.z-original.position.z);
@@ -178,20 +180,20 @@ async function underwayRestore(page) {
   await page.addInitScript(()=>{
     const ready=new MutationObserver(()=>{
       if(document.documentElement?.dataset.boot==='ready'){
-        window.firstRestoredPosition=voyagePosition();
+        window.firstRestoredPosition=sailQA.voyagePosition();
         ready.disconnect();
       }
     });
     ready.observe(document,{subtree:true,attributes:true,attributeFilter:['data-boot']});
   });
   await Promise.all([page.waitForEvent('load'),page.evaluate(()=>loss.restoreContext())]);
-  await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded && VoyageLog.id);
+  await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded && sailQA.VoyageLog.id);
   const restored=await page.evaluate(()=>{
-    const voyages=Ledger.state.logbook.voyages;
-    const record=voyages.find(v=>v.id===VoyageLog.id);
-    const {revision,navigation,logbook,...account}=Ledger.state;
-    return {...voyagePosition(),distance:S.dist,revision,account,epoch:navigation.epoch,cargoLoss:navigation.cargoLoss,
-      consumed:!history.state?.loneSailPosition,gl:gl.getError(),journal:VoyageLog.id,flood:VoyageSurvival.flood,
+    const voyages=sailQA.Ledger.state.logbook.voyages;
+    const record=voyages.find(v=>v.id===sailQA.VoyageLog.id);
+    const {revision,navigation,logbook,...account}=sailQA.Ledger.state;
+    return {...sailQA.voyagePosition(),distance:sailQA.S.dist,revision,account,epoch:navigation.epoch,cargoLoss:navigation.cargoLoss,
+      consumed:!history.state?.loneSailPosition,gl:sailQA.gl.getError(),journal:sailQA.VoyageLog.id,flood:sailQA.VoyageSurvival.flood,
       voyageCount:voyages.length,events:record?.events.map(e=>e.id)};
   });
   const first=await page.evaluate(()=>window.firstRestoredPosition);
@@ -214,7 +216,7 @@ async function underwayRestore(page) {
   assert.equal(restored.voyageCount,1);
   assert.equal(restored.events.filter(id=>id==='departure').length,1);
   assert.equal(restored.events.filter(id=>id==='recovery-watch').length,1);
-  await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.15); await page.keyboard.up('d');
+  await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(sailQA.Boat.rudder)>.15); await page.keyboard.up('d');
   console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+firstDelta.toFixed(2)+' m on the first frame and '+delta.toFixed(2)+' m after ledger load, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
 }
 
@@ -223,33 +225,26 @@ async function blockedSessionStorage(page) {
     Object.defineProperty(window,'sessionStorage',{get(){ throw new DOMException('blocked','SecurityError'); }});
   });
   await page.goto(url+'?scene=13#sea');
-  await page.waitForFunction(()=>window.GAME && underway);
-  await page.evaluate(()=>{ window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext(); });
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.underway);
+  await page.evaluate(()=>{ window.loss=sailQA.gl.getExtension('WEBGL_lose_context'); loss.loseContext(); });
   await page.locator('#err button').waitFor();
   const reload=page.waitForEvent('load');
   await page.evaluate(()=>loss.restoreContext());
   await reload;
-  await page.waitForFunction(()=>window.GAME && underway && S.dist>1);
-  assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,voyage.id,location.hash,gl.getError()]),[true,'13','#sea',0]);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.underway && sailQA.S.dist>1);
+  assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.voyage.id,location.hash,sailQA.gl.getError()]),[true,'13','#sea',0]);
   console.log('A session with blocked storage can restore the same night voyage using the URL fallback.');
 }
 
 async function frameFailures(page) {
-  await page.addInitScript(() => {
-    const raf = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = callback => {
-      if (callback.name !== 'frame') return raf(callback);
-      window.nextFrame = callback;
-      return 0;
-    };
-  });
+  await page.addInitScript(holdVoyageFrames,{slot:'nextFrame'});
   await page.goto(url);
-  await page.waitForFunction(() => !!window.GAME);
+  await page.waitForFunction(() => window.sailQA?.rendererReady && typeof window.nextFrame === 'function');
   await page.locator('#launch').click();
   const states = await page.evaluate(() => {
     let clock = performance.now(), inject = false;
-    const draw = render;
-    render = () => { if (inject) throw new Error('test frame failure'); draw(); };
+    const draw = sailQA.render;
+    sailQA.render = () => { if (inject) throw new Error('test frame failure'); draw(); };
     return [true,false,true,true,true].map(fail => {
       inject = fail;
       const callback = window.nextFrame;
@@ -288,16 +283,16 @@ async function framebufferFailures(page) {
     };
   });
   await page.goto(url+'?test');
-  await page.waitForFunction(() => !!window.GAME);
+  await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   const result = await page.evaluate(() => {
     let copies=0;
-    const blit=gl.blitFramebuffer;
-    gl.blitFramebuffer=function(...args){copies++;return blit.apply(this,args);};
-    try {GAME.step(1/30); GAME.render();} finally {gl.blitFramebuffer=blit;}
-    gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);
-    const depthType=gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    return [window.rejectedSamples,RT.ms===null,depthType===gl.TEXTURE,copies,gl.getError(),document.querySelector('#err').textContent];
+    const blit=sailQA.gl.blitFramebuffer;
+    sailQA.gl.blitFramebuffer=function(...args){copies++;return blit.apply(this,args);};
+    try {sailQA.step(1/30); sailQA.render();} finally {sailQA.gl.blitFramebuffer=blit;}
+    sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,sailQA.RT.sceneFBO);
+    const depthType=sailQA.gl.getFramebufferAttachmentParameter(sailQA.gl.FRAMEBUFFER,sailQA.gl.DEPTH_ATTACHMENT,sailQA.gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+    sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,null);
+    return [window.rejectedSamples,sailQA.RT.ms===null,depthType===sailQA.gl.TEXTURE,copies,sailQA.gl.getError(),document.querySelector('#err').textContent];
   });
   assert.ok(result[0]>0,'test backend must offer an MSAA sample count');
   assert.deepEqual(result.slice(1),[true,true,0,0,'']);
@@ -305,7 +300,7 @@ async function framebufferFailures(page) {
   await page.locator('#err button').waitFor();
   assert.match(await page.locator('#err').textContent(),/雨幕.*0x8cdd/s);
   assert.equal(await page.locator('#err button').count(),1);
-  assert.equal(await page.evaluate(() => !!window.GAME),false);
+  assert.equal(await page.evaluate(() => !!window.sailQA?.rendererReady),false);
   console.log('An incomplete MSAA target falls back to a real single-sample frame. An unsupported rain target stops before drawing.');
 }
 

@@ -1,3 +1,10 @@
+import { byId } from '../ui/dom.js';
+import { bootRoot } from '../startup/cover-state.js';
+import { DEPARTURE, Globe } from '../world/geography.js';
+import { Weather } from '../world/weather.js';
+import { Chart } from '../navigation/chart.js';
+import { UI } from '../ui/hud.js';
+
 const SeaBottles = {
   init() {
     const entry=byId('sea-bottles-open'), panel=byId('sea-bottles');
@@ -237,3 +244,5 @@ const SeaBottles = {
     } finally { db.close(); }
   }
 };
+
+export { SeaBottles };

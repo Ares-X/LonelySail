@@ -1,3 +1,15 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe, HARBOURS, SeaRegions, elderBanks, inkSeaMark, sleeperBank } from './geography.js';
+import { glassLagoon, isVoyagePreview } from '../voyage/catalog.js';
+import { gl } from '../render/context.js';
+import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
+import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
+import { Waves } from './waves.js';
+import { Sky } from './sky.js';
+import { bearingDeg } from '../navigation/chart.js';
+import { S } from '../voyage/state.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+
 /* ---------------- World fields: climate & weather tied to position ---------------- */
 function ihash(ix, iz, s) {
   let h = Math.imul(ix | 0, 374761393) ^ Math.imul(iz | 0, 668265263) ^ Math.imul(s | 0, 2246822519);
@@ -435,10 +447,10 @@ const Weather = {
     let dh = h - this.hour; if (dh < 0) dh += 24;
     this.hourTgt = h; this.hourRate = Math.max(dh / 8, 0.05);
   },
-  update(dt) {
+  update(dt, frontDt=dt) {
     this.timer -= dt;
     if (this.timer <= 0) { this.timer = .25; this.sampleNatural(); }
-    this.advancePreview(dt);
+    this.advancePreview(frontDt);
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
@@ -476,6 +488,8 @@ const WMap = {
   N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null, builtAt:-Infinity,
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
+    this.airBytes = new Uint8Array(this.N * this.N * 2);
+    this.builtAt = -Infinity;
     this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.N, this.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -486,21 +500,39 @@ const WMap = {
     // anchored to world geography while drifting within their weather window.
     const N = this.N, D = this.data, cell = this.size / N, drift = Field.drift(S.wt);
     const fronts=SeaRisk.fronts;
-    this.cx = Math.round((Weather.absX()-drift[0])/cell)*cell;
-    this.cz = Math.round((Weather.absZ()-drift[1])/cell)*cell;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = this.cx + (i+.5-N/2)*cell, z = this.cz + (j+.5-N/2)*cell;
-      const air = Field.air(x,z), o = (j*N+i)*4;
-      const wx=x+drift[0], wz=z+drift[1];
-      let storm=0;
-      for (const front of fronts) {
-        if (Math.abs(Globe.dx(wx-front.x))>front.along || Math.abs(wz-front.z)>front.along) continue;
-        const strength=SeaRisk.strength(front,wx,wz);
-        if (strength>storm && SeaRisk.at(wx,wz).id===front.area.id) storm=strength;
+    const gridX=Math.round((Weather.absX()-drift[0])/cell);
+    const gridZ=Math.round((Weather.absZ()-drift[1])/cell);
+    const shiftX=gridX-this.cx/cell, shiftZ=gridZ-this.cz/cell;
+    this.cx=gridX*cell; this.cz=gridZ*cell;
+    // Air mass values depend only on their snapped cell. A circular cache keeps
+    // overlapping rows and columns in place as the map moves across the world.
+    const cacheX=((gridX%N)+N)%N, cacheZ=((gridZ%N)+N)%N;
+    const hasAir=Number.isFinite(this.builtAt);
+    const rowFronts=[];
+    for (let j=0;j<N;j++) {
+      const z=this.cz+(j+.5-N/2)*cell, wz=z+drift[1];
+      const cachedRow=hasAir && j+shiftZ>=0 && j+shiftZ<N;
+      const rowOffset=((cacheZ+j)%N)*N;
+      rowFronts.length=0;
+      for(const front of fronts) if(Math.abs(wz-front.z)<=front.along) rowFronts.push(front);
+      for (let i=0;i<N;i++) {
+        const x=this.cx+(i+.5-N/2)*cell, wx=x+drift[0], o=(j*N+i)*4;
+        const k=(rowOffset+(cacheX+i)%N)*2;
+        if(!cachedRow || i+shiftX<0 || i+shiftX>=N) {
+          const air=Field.air(x,z);
+          this.airBytes[k]=Math.round(air.cover*255);
+          this.airBytes[k+1]=Math.round(Math.min(air.storm,.60)*255);
+        }
+        let storm=0;
+        for (const front of rowFronts) {
+          if (Math.abs(Globe.dx(wx-front.x))>front.along) continue;
+          const strength=SeaRisk.strength(front,wx,wz);
+          if (strength>storm && SeaRisk.at(wx,wz).id===front.area.id) storm=strength;
+        }
+        D[o]=Math.max(this.airBytes[k],Math.round(.98*storm*255));
+        D[o+1]=Math.max(this.airBytes[k+1],Math.round(.99*storm*255));
+        D[o+3]=255;
       }
-      D[o] = Math.round(Math.max(air.cover,.98*storm)*255);
-      D[o+1] = Math.round(Math.max(Math.min(air.storm,.60),.99*storm)*255);
-      D[o+3] = 255;
     }
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, D);
@@ -512,3 +544,5 @@ const WMap = {
         Math.max(Math.abs(Weather.absX()-d[0]-this.cx),Math.abs(Weather.absZ()-d[1]-this.cz))>this.size*.085) this.build();
   }
 };
+
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ };

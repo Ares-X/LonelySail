@@ -1,3 +1,5 @@
+import { clamp, lerp } from '../core/math.js';
+
 // Adapted from YunYanJi's CampfireSimulation and fireIllumination at 01acc695.
 const CAMPFIRE_LEVELS = {
   out: { flame: 0, embers: 0, heat: 0 },
@@ -7,7 +9,7 @@ const CAMPFIRE_LEVELS = {
   roaring: { flame: .98, embers: 1, heat: 1 },
 };
 const CAMPFIRE_FUEL_PER_LOG = .18;
-const CAMPFIRE_LOG_SLOTS = 4;
+export const CAMPFIRE_LOG_SLOTS = 4;
 
 function checkCampfireTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) {
@@ -15,7 +17,7 @@ function checkCampfireTime(seconds) {
   }
 }
 
-class CampfireSimulation {
+export class CampfireSimulation {
   #initialState;
   #state;
   #fuel;
@@ -139,7 +141,7 @@ function campfireDrift(time, seed) {
 
 // The returned sample is reused. Offsets are hearth-local metres and colours are linear RGB.
 // intensity is flame light. coalHeat supplies the independent ember glow on the same sample.
-function createFireIllumination(seed) {
+export function createFireIllumination(seed) {
   const key = `${seed}/combustion`;
   let identity = 2166136261;
   for (let i = 0; i < key.length; i++) {

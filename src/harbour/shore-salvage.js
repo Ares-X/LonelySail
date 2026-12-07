@@ -1,3 +1,29 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
+import { byId, officeIcon } from '../ui/dom.js';
+import { gl } from '../render/context.js';
+import { M4, TAU, lerp, scale3, smooth } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { vesselMaterial } from '../vessels/materials.js';
+import { Waves } from '../world/waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { Weather } from '../world/weather.js';
+import { addShorePennant } from '../world/landmarks.js';
+import { underway } from '../voyage/routes.js';
+import { vessel } from '../render/scene-resources.js';
+import { HarbourScene } from '../render/harbour-scene.js';
+import { TempleView } from '../navigation/chart.js';
+import { SailTrial } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/state.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { FogVoyage } from './fog-voyage.js';
+
 const ShoreSalvage = {
   finds:[
     {kind:'keepsake',name:'刻了「禾」字的玻璃浮球',owner:'home',who:'禾婆婆',price:26,sign:'找浪里一截红布，底下系着青色玻璃。',
@@ -111,8 +137,10 @@ const ShoreSalvage = {
     });
   },
   init() {
+    if (this.card) return;
     this.card=byId('shore-watch');
     this.card.onclick=e=>{const side=e.target.closest('[data-hook]')?.dataset.hook;if (side) this.hook(side);};
+    HarbourScene.addPortProps((berth,objects)=>this.collectRack(berth,objects));
   },
   hud() {
     if (!this.card) return;
@@ -237,4 +265,4 @@ const ShoreSalvage = {
   }
 };
 
-HarbourScene.addPortProps((berth,objects)=>ShoreSalvage.collectRack(berth,objects));
+export { ShoreSalvage };

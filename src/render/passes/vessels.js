@@ -1,3 +1,28 @@
+import { Boat } from '../../vessels/boat-state.js';
+import { gl } from '../context.js';
+import { M4, TAU, add3, norm3, scale3 } from '../../core/math.js';
+import { setU } from '../webgl.js';
+import { pearlFinish } from '../../shaders/vessels.js';
+import { vesselMaterial } from '../../vessels/materials.js';
+import { Waves } from '../../world/waves.js';
+import { Sky } from '../../world/sky.js';
+import { MeshBuilder } from '../../vessels/geometry.js';
+import { CabinFittings } from '../../vessels/cabin-fitout.js';
+import { Shipyard, drawRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+import { DeckWash } from '../../vessels/deck-wash.js';
+import { RigStrain } from '../../vessels/rig-strain.js';
+import { waterplanes } from '../../vessels/sailing.js';
+import { PR } from '../programs.js';
+import { vessel } from '../scene-resources.js';
+import { shadowFBO, shadowSize } from '../static-targets.js';
+import { RT } from '../targets.js';
+import { Storm } from '../../world/trail-and-storm.js';
+import { Cam } from '../../voyage/camera.js';
+import { VoyageSurvival } from '../../voyage/survival.js';
+import { S } from '../../voyage/state.js';
+import { Ledger } from '../../storage/ledger.js';
+import { Freight } from '../../harbour/freight.js';
+
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
 // glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
 function vesselAnimationTime(seconds){
@@ -232,3 +257,5 @@ function drawOverboardSailor(P) {
   setU(P,'uModel',M4.trs([crew.x,y,crew.z],crew.heading,-.14,.14*Math.sin(S.simT*5.2)));
   gl.bindVertexArray(overboardBody.vao); gl.drawArrays(gl.TRIANGLES,0,overboardBody.count);
 }
+
+export { boatCommon, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };

@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {renderBuild} = require('./build-game.cjs');
 
-const scene = {code: ''};
 const homepage = 'https://lonelysail.app/';
 const {websiteFiles} = require('./build-website.cjs');
 const wiki = 'https://wiki.lonelysail.app/';
@@ -29,7 +28,9 @@ function checkSharing(files, file, canonical) {
 }
 
 test('game advertises its canonical share image and host-specific sitemap', () => {
-  const files = renderBuild(true, scene);
+  const files = renderBuild(true, {previewWebsite:false});
+  assert.ok(files.get('index.html').includes('id="discover-link" href="' + wiki + '"'));
+  assert.ok(![...files.keys()].some(name => name.startsWith('discover/')));
   const {game, image} = checkSharing(files,'index.html',homepage);
   assert.match(image.pathname, /^\/assets\/ui\/harbour-cover\./);
   assert.equal(game.image, image.href);
@@ -63,7 +64,7 @@ test('all public and preview language pages share canonical localized cards and 
 });
 
 test('offline build omits web sharing markup and crawler files', () => {
-  const files = renderBuild(false, scene);
+  const files = renderBuild(false);
   assert.deepEqual([...files.keys()], ['lonelysail.html']);
   const head = files.get('lonelysail.html').split('</head>')[0];
   assert.doesNotMatch(head, /property="og:|name="twitter:|application\/ld\+json/);

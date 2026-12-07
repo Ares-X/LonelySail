@@ -4,6 +4,7 @@
    --baseline-frames=DIR adds detail comparisons from local 1440 × 810 PNG frames.
    CHROME_CHANNEL defaults to chrome. The game runs in a disposable browser context. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -11,7 +12,7 @@ const path = require('node:path');
 const http = require('node:http');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const {offlineRevision} = require('./offline-revision.cjs');
 const { pathToFileURL } = require('node:url');
 const { detailSheet } = require('./scene-detail-sheet.cjs');
 
@@ -40,11 +41,11 @@ async function serveGame(bytes) {
 }
 
 async function ready(page) {
-  await page.waitForFunction(() => window.GAME || document.getElementById('err').textContent);
+  await page.waitForFunction(() => window.sailQA?.rendererReady || document.getElementById('err').textContent);
   assert.equal((await page.locator('#err').textContent()).trim(), '');
 }
 async function progress(page, seconds) {
-  return page.evaluate(s => { GAME.warm(s); GAME.render(); return GAME.S.simT; }, seconds);
+  return page.evaluate(s => { sailQA.warm(s); sailQA.render(); return sailQA.S.simT; }, seconds);
 }
 async function selectCourse(page, id) {
   await page.locator('#deck-tools-toggle').click();
@@ -57,32 +58,32 @@ async function checkChartSeam(page,base) {
   await page.goto(base+'?test');
   await ready(page);
   const result=await page.evaluate(()=>{
-    const sea=SeaRegions.places.find(a=>a.id==='polar-drift');
-    const startX=DEPARTURE.x-35000,startZ=DEPARTURE.z+11200;
+    const sea=sailQA.SeaRegions.places.find(a=>a.id==='polar-drift');
+    const startX=sailQA.DEPARTURE.x-35000,startZ=sailQA.DEPARTURE.z+11200;
     function setPosition(x,z) {
-      Chart.select(null);
-      Boat.x=x-Waves.originX;Boat.z=z-Waves.originZ;
-      Chart.select(sea);
+      sailQA.Chart.select(null);
+      sailQA.Boat.x=x-sailQA.Waves.originX;sailQA.Boat.z=z-sailQA.Waves.originZ;
+      sailQA.Chart.select(sea);
     }
     function sound(x) {
-      setPosition(x,startZ);Boat.tw=[0,-6];
-      const next=Chart.pilotage().points[0],first=chartLeg(x,startZ,next.x,next.z).bearing*Math.PI/180;
-      Boat.tw=[6*Math.sin(first),-6*Math.cos(first)];
+      setPosition(x,startZ);sailQA.Boat.tw=[0,-6];
+      const next=sailQA.Chart.pilotage().points[0],first=sailQA.chartLeg(x,startZ,next.x,next.z).bearing*Math.PI/180;
+      sailQA.Boat.tw=[6*Math.sin(first),-6*Math.cos(first)];
       return ['port','starboard'].map(side=>{
-        Chart.firstTack=side;
-        const p=Chart.pilotage(),points=[{x,z:startZ},p.turn,...p.points];
-        const legs=points.slice(1).map((q,i)=>chartLeg(points[i].x,points[i].z,q.x,q.z));
+        sailQA.Chart.firstTack=side;
+        const p=sailQA.Chart.pilotage(),points=[{x,z:startZ},p.turn,...p.points];
+        const legs=points.slice(1).map((q,i)=>sailQA.chartLeg(points[i].x,points[i].z,q.x,q.z));
         return {mode:p.mode,tack:p.tack,aim:p.aim,range:p.nav.range,length:legs.reduce((n,q)=>n+q.range,0),
-          safe:points.slice(1).every((q,i)=>Globe.clearLeg(points[i].x,points[i].z,q.x,q.z)),
+          safe:points.slice(1).every((q,i)=>sailQA.Globe.clearLeg(points[i].x,points[i].z,q.x,q.z)),
           destination:p.points.at(-1)};
       });
     }
-    const a=sound(startX),b=sound(startX+Globe.width);
-    const rim=SeaRegions.rim(sea,0), fraction=(sea.R+sea.inner)/(2*sea.R);
-    setPosition(sea.x+Globe.dx(rim.x-sea.x)*fraction,sea.z+(rim.z-sea.z)*fraction);
-    const fringe=Chart.pilotage();
+    const a=sound(startX),b=sound(startX+sailQA.Globe.width);
+    const rim=sailQA.SeaRegions.rim(sea,0), fraction=(sea.R+sea.inner)/(2*sea.R);
+    setPosition(sea.x+sailQA.Globe.dx(rim.x-sea.x)*fraction,sea.z+(rim.z-sea.z)*fraction);
+    const fringe=sailQA.Chart.pilotage();
     setPosition(a[0].destination.x,a[0].destination.z);
-    return {a,b,fringe:[fringe.nav.inside,fringe.nav.core,fringe.mode],arrived:Chart.pilotage().mode};
+    return {a,b,fringe:[fringe.nav.inside,fringe.nav.core,fringe.mode],arrived:sailQA.Chart.pilotage().mode};
   });
   for(const [i,leg] of result.a.entries()){
     const twin=result.b[i];
@@ -94,9 +95,9 @@ async function checkChartSeam(page,base) {
   assert.equal(result.arrived,'arrived');
 }
 
-// Compare the rendered fold to intact paper, including when the sheet turns on a phone.
-async function checkChartTear(page) {
-  await page.evaluate(async()=>{await Chart.paper.decode();Chart.draw();});
+// The aged paper stays legible on a phone and across different colours of sea.
+async function checkChartPaper(page) {
+  await page.evaluate(async()=>{await sailQA.Chart.paper.decode();sailQA.Chart.draw();});
   const greens=[];
   for(const backdrop of ['#ff00ff','#00ff00']){
     const style=await page.addStyleTag({content:'#chart::backdrop{background:'+backdrop+'}'});
@@ -106,15 +107,14 @@ async function checkChartTear(page) {
         const frame=new Image();frame.src='data:image/png;base64,'+png;await frame.decode();
         const cv=document.createElement('canvas');cv.width=frame.width;cv.height=frame.height;
         const ctx=cv.getContext('2d');ctx.drawImage(frame,0,0);
-        const bounds=Chart.plot.getBoundingClientRect();
+        const bounds=sailQA.Chart.plot.getBoundingClientRect();
         return [[.63,.94],[.60,.90]].map(([u,v])=>{
           return ctx.getImageData(Math.round(bounds.left+u*bounds.width),Math.round(bounds.top+v*bounds.height),1,1).data[1];
         });
       },shot.toString('base64')));
     } finally {await style.evaluate(el=>el.remove());}
   }
-  assert.ok(greens[1][0]-greens[0][0]>40,'海面应能从旧纸的折口透出');
-  assert.ok(Math.abs(greens[1][1]-greens[0][1])<24,'完整的纸面应遮住海面');
+  assert.deepEqual(greens[0],greens[1],'纸张折痕和图框下方均有完整底色');
 }
 
 async function checkPocketChart(browser,base) {
@@ -122,16 +122,26 @@ async function checkPocketChart(browser,base) {
   try {
     const page=await touch.newPage();
     await page.goto(base+'?test');await ready(page);await page.locator('#chart-open').tap();
-    await checkChartTear(page);
-    const ids=await page.evaluate(()=>[...SeaRegions.places,...markedWaters].map(place=>place.id));
+    await checkChartPaper(page);
+    const ids=await page.evaluate(()=>[...sailQA.SeaRegions.places,...sailQA.markedWaters].map(place=>place.id));
     for(const id of ids){
+      await page.locator('#chart-world').tap();
       const point=await page.evaluate(id=>{
-        const hit=Chart.hits.find(h=>h.I.id===id),bounds=Chart.plot.getBoundingClientRect();
+        const hit=sailQA.Chart.hits.find(h=>h.I.id===id),bounds=sailQA.Chart.plot.getBoundingClientRect();
         return {x:bounds.left+hit.x,y:bounds.top+hit.y};
       },id);
       await page.touchscreen.tap(point.x,point.y);
-      assert.equal(await page.evaluate(()=>Chart.target?.id),id,'触屏海图航标 '+id);
+      assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),id,'触屏海图航标 '+id);
+      if (id==='squall-passage') assert.equal(await page.locator('#chart-title').textContent(),'风暴海峡');
     }
+    await page.locator('#chart-world').tap();
+    const session=await touch.newCDPSession(page);
+    const plot=await page.locator('#chart-plot').boundingBox();
+    const x=plot.x+plot.width/2,y=plot.y+plot.height/2;
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-30,y,id:1},{x:x+30,y,id:2}]});
+    await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-61,y,id:1},{x:x+61,y,id:2}]});
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await page.evaluate(()=>sailQA.Chart.world),false,'双指展开应离开世界全览');
     await page.locator('#chart-center').tap();
     assert.equal(await page.locator('#chart-local').getAttribute('aria-pressed'),'true');
   } finally {await touch.close();}
@@ -144,14 +154,14 @@ async function checkControls(context, base, record) {
   assert.ok(await free.locator('#launch').isVisible());
   await free.locator('#launch').click();
   await free.locator('#launch').waitFor({state:'hidden'});
-  const start = await free.evaluate(() => GAME.S.simT);
-  await free.waitForFunction(t => GAME.S.simT > t + .04, start);
+  const start = await free.evaluate(() => sailQA.S.simT);
+  await free.waitForFunction(t => sailQA.S.simT > t + .04, start);
   record.push('普通入口点击启航后，启航按钮收起，实时帧循环持续推进。');
   // Use the test clock for repeatable input and isolation checks in the handoff.
   await free.goto(base + '?test');
   await ready(free);
   await free.locator('#launch').click();
-  const startShip = await free.evaluate(() => GAME.Boat.ship.id);
+  const startShip = await free.evaluate(() => sailQA.Boat.ship.id);
   await grantFixtureHull(free,'black-pearl');
   await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
@@ -159,38 +169,38 @@ async function checkControls(context, base, record) {
   await pearl.click();
   await waitForFixtureHull(free,'black-pearl');
   await free.keyboard.press('w');
-  assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),'black-pearl');
-  const raised=await free.evaluate(()=>GAME.Boat.area);
+  assert.equal(await free.evaluate(()=>sailQA.Boat.ship.id),'black-pearl');
+  const raised=await free.evaluate(()=>sailQA.Boat.area);
   await free.keyboard.down('s'); await progress(free,2); await free.keyboard.up('s');
-  const reefed=await free.evaluate(()=>GAME.Boat.area); assert.ok(reefed < raised-.01);
+  const reefed=await free.evaluate(()=>sailQA.Boat.area); assert.ok(reefed < raised-.01);
   await free.keyboard.down('w'); await progress(free,2); await free.keyboard.up('w');
-  assert.ok(await free.evaluate(area=>GAME.Boat.area>area+.01,reefed));
+  assert.ok(await free.evaluate(area=>sailQA.Boat.area>area+.01,reefed));
   await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   await free.locator('#fleet-list button[data-ship="'+startShip+'"]').click();
   await waitForFixtureHull(free,startShip);
   await free.keyboard.press('w');
-  assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),startShip);
+  assert.equal(await free.evaluate(()=>sailQA.Boat.ship.id),startShip);
   record.push('船坞中切换至第五艘黑珍珠号，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。');
-  const controls = await free.evaluate(() => ({mode:GAME.Cam.mode, rudder:GAME.Boat.rudder, heading:GAME.Boat.heading}));
+  const controls = await free.evaluate(() => ({mode:sailQA.Cam.mode, rudder:sailQA.Boat.rudder, heading:sailQA.Boat.heading}));
   await free.keyboard.down('a');
   await progress(free, 1.5);
   await free.keyboard.up('a');
-  const left = await free.evaluate(() => ({rudder:GAME.Boat.rudder,heading:GAME.Boat.heading}));
+  const left = await free.evaluate(() => ({rudder:sailQA.Boat.rudder,heading:sailQA.Boat.heading}));
   assert.ok(left.rudder > controls.rudder + .1 && Math.abs(left.heading - controls.heading) > .0001);
   await free.keyboard.down('d');
   await progress(free, 1.5);
   await free.keyboard.up('d');
-  assert.ok(await free.evaluate(() => GAME.Boat.rudder < -.1));
+  assert.ok(await free.evaluate(() => sailQA.Boat.rudder < -.1));
   for (let i = 1; i <= 3; i++) {
     await free.keyboard.press('c');
-    assert.equal(await free.evaluate(() => GAME.Cam.mode), (controls.mode+i)%3);
+    assert.equal(await free.evaluate(() => sailQA.Cam.mode), (controls.mode+i)%3);
   }
   record.push('左右操舵均改变舵角，船首朝向改变。C 连续切换追随、远景、甲板并返回。');
-  const waters = await free.evaluate(() => SeaRegions.places.map(sea => [sea.id, sea.name]));
+  const waters = await free.evaluate(() => sailQA.SeaRegions.places.map(sea => [sea.id, sea.name]));
   await free.keyboard.press('g');
   const listings = free.locator('#places .place:visible .place-name');
-  const soundings=await free.evaluate(()=>markedWaters.map(mark=>[mark.id,mark.name]));
+  const soundings=await free.evaluate(()=>sailQA.markedWaters.map(mark=>[mark.id,mark.name]));
   const waterMarks=new Map(soundings);
   assert.equal(waterMarks.size,soundings.length,'Each chart mark needs a unique route');
   for (const [id,name] of [['pine-camp','风剪松岛 · 林边锚地'],['glass-lagoon','白沙浅湾'],['ink-sea','弦月列岛北槽']]) {
@@ -200,7 +210,7 @@ async function checkControls(context, base, record) {
   for(const [id,name] of soundings){
     await free.locator('#places').getByText(name,{exact:true}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'),'?scene='+id);
-    assert.ok(await free.evaluate(()=>Chart.pilotage().points.length>0));
+    assert.ok(await free.evaluate(()=>sailQA.Chart.pilotage().points.length>0));
   }
   for (const [id,name] of waters) {
     await free.locator('#places').getByText(name,{exact:true}).click();
@@ -210,27 +220,27 @@ async function checkControls(context, base, record) {
   // Put the breeze directly on the selected bearing. The clock is stopped, so
   // changing the first leg must move the compass bug without moving the hull.
   await free.locator('#chart-coasts').click();
-  await checkChartTear(free);
+  await checkChartPaper(free);
   const islands=await free.evaluate(async()=>{
-    await Promise.all([Chart.worldPlate.decode(),Chart.paintings.decode(),Chart.paper.decode()]);
-    Chart.draw();
-    return Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
+    await Promise.all([sailQA.Chart.worldPlate.decode(),sailQA.Chart.paintings.decode(),sailQA.Chart.paper.decode()]);
+    sailQA.Chart.draw();
+    return sailQA.Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
   });
   assert.deepEqual(islands,['arch','lighthouse','needles','pines']);
   const plot=await free.locator('#chart-plot').boundingBox();
   const x=plot.x+plot.width/2, y=plot.y+plot.height/2;
   await free.mouse.move(x,y); await free.mouse.down();
   await free.mouse.move(x+56,y+18,{steps:4}); await free.mouse.up();
-  assert.ok(await free.evaluate(()=>Chart.pan && Chart.target?.kind==='sea'));
+  assert.ok(await free.evaluate(()=>sailQA.Chart.pan && sailQA.Chart.target?.kind==='sea'));
   await free.locator('#chart-center').click();
-  assert.ok(await free.evaluate(()=>!Chart.pan && Chart.focus===Boat));
+  assert.ok(await free.evaluate(()=>!sailQA.Chart.pan && sailQA.Chart.focus===sailQA.Boat));
   record.push('近海可见四座岛的地标，拖图保留航标，定位键返回本船。');
   await free.getByRole('button',{name:/达贡碑礁/}).click();
   const beforeTack = await free.evaluate(() => {
-    const bearing = courseTo(Chart.target).bearing * Math.PI / 180;
-    Boat.tw = [6*Math.sin(bearing),-6*Math.cos(bearing)];
-    Chart.draw();
-    return Boat.heading;
+    const bearing = sailQA.courseTo(sailQA.Chart.target).bearing * Math.PI / 180;
+    sailQA.Boat.tw = [6*Math.sin(bearing),-6*Math.cos(bearing)];
+    sailQA.Chart.draw();
+    return sailQA.Boat.heading;
   });
   assert.ok(await free.locator('#tack-options').isVisible());
   const bugs = [];
@@ -239,14 +249,14 @@ async function checkControls(context, base, record) {
     await button.click();
     assert.equal(await button.getAttribute('aria-pressed'),'true');
     const leg=await free.evaluate(() => {
-      const {turn,aim}=Chart.pilotage();
-      return {aim, plotted:bearingDeg(Math.atan2(Weather.absX()-turn.x,turn.z-Weather.absZ()))};
+      const {turn,aim}=sailQA.Chart.pilotage();
+      return {aim, plotted:sailQA.bearingDeg(Math.atan2(sailQA.Weather.absX()-turn.x,turn.z-sailQA.Weather.absZ()))};
     });
     assert.ok(Math.abs(leg.aim-leg.plotted)<.01);
     bugs.push(await free.locator('#course-bug').getAttribute('transform'));
   }
   assert.notEqual(bugs[0],bugs[1]);
-  assert.equal(await free.evaluate(()=>Boat.heading),beforeTack);
+  assert.equal(await free.evaluate(()=>sailQA.Boat.heading),beforeTack);
   await free.locator('#chart-marginalia summary').click();
   await free.locator('#clear-target').click();
   assert.ok(await free.locator('#route').isHidden());
@@ -262,13 +272,13 @@ async function checkControls(context, base, record) {
   await ready(scene);
   assert.ok(new URL(scene.url()).searchParams.has('test'));
   assert.equal(new URL(free.url()).searchParams.has('scene'), false);
-  assert.equal(await free.evaluate(() => GAME.Boat.ship.id), startShip);
+  assert.equal(await free.evaluate(() => sailQA.Boat.ship.id), startShip);
   assert.ok(await free.locator('#launch').isHidden());
   record.push('自由航行手册列出 20 项，点击 04 在独立标签启航，原标签保留原船与航行状态。');
   await scene.keyboard.press('1');
-  assert.equal(await scene.evaluate(() => GAME.Weather.ovr), 0);
+  assert.equal(await scene.evaluate(() => sailQA.Weather.ovr), 0);
   await scene.keyboard.press('0');
-  assert.equal(await scene.evaluate(() => GAME.Weather.ovr), -1);
+  assert.equal(await scene.evaluate(() => sailQA.Weather.ovr), -1);
   await progress(scene, 2);
   record.push('在 04 航程中可从暴雨换至晴朗，再用 0 撤回自然天气。');
   for (const id of ['19','20','01','01']) {
@@ -287,11 +297,11 @@ async function checkControls(context, base, record) {
   for (const [index,[id]] of waters.entries()) {
     await scene.goto(base + '?test&practice&scene=' + id);
     await ready(scene);
-    const start=await scene.evaluate(()=>[Weather.absX(),Weather.absZ()]);
+    const start=await scene.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ()]);
     await progress(scene, 1);
     const local = await scene.evaluate(([x,z]) => ({
-      weights:Array.from(SeaRegions.weights), weather:GAME.Weather.ovr,
-      travel:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z), ground:Boat.ground,
+      weights:Array.from(sailQA.SeaRegions.weights), weather:sailQA.Weather.ovr,
+      travel:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-x),sailQA.Weather.absZ()-z), ground:sailQA.Boat.ground,
       error:document.querySelector('#c').getContext('webgl2').getError()
     }),start);
     assert.equal(local.weights[index], 1);
@@ -310,7 +320,7 @@ async function checkControls(context, base, record) {
   record.push('过经线同一物理船位的双舷航向和里程一致，两段实测可通航。外缘继续领航，进入观景核心才抵达。');
   await free.goto(base + '?test&encounter=rlyeh');
   await ready(free);
-  assert.ok(await free.evaluate(() => GAME.Cam.encounter));
+  assert.ok(await free.evaluate(() => sailQA.Cam.encounter));
   await progress(free, .1);
   record.push('原拉莱耶独立入口仍能启动并渲染。');
   await free.close();
@@ -319,8 +329,8 @@ async function checkControls(context, base, record) {
 async function sceneList(page, base) {
   await page.goto(base+'?test');
   await ready(page);
-  const scenes=await page.evaluate(()=>voyages.filter(v=>/^\d{2}$/.test(v.id)).map(v=>({
-    id:v.id,title:v.title,ship:(FLEET.find(ship=>ship.id===v.ship)||FLEET[0]).name,
+  const scenes=await page.evaluate(()=>sailQA.voyages.filter(v=>/^\d{2}$/.test(v.id)).map(v=>({
+    id:v.id,title:v.title,ship:(sailQA.FLEET.find(ship=>ship.id===v.ship)||sailQA.FLEET[0]).name,
     camera:v.site==='temple'?'水下潜望':['追随','远景','甲板'][v.view||0],weather:v.weather||'自然天气'
   })));
   assert.deepEqual(scenes.map(s=>s.id),Array.from({length:20},(_,i)=>String(i+1).padStart(2,'0')));
@@ -341,15 +351,15 @@ async function takeFrame(page, base, scene, dir) {
   // These events develop in the simulation after entry. Keep all other scenes at the first navigable frame.
   const seconds = ({'10':10,'14':8.5,'15':1})[scene.id] || 1/30;
   const state = await page.evaluate(async seconds => {
-    const {Boat,Weather,Cam,Waves,Whales,Birds,S} = GAME;
-    GAME.warm(seconds);
-    GAME.render();
+    const {Boat,Weather,Cam,Waves,Whales,Birds,S} = sailQA;
+    sailQA.warm(seconds);
+    sailQA.render();
     const deadline=performance.now()+45000;
-    while(typeof pendingScenery!=='undefined' && pendingScenery.size){
+    while(typeof sailQA.pendingScenery!=='undefined' && sailQA.pendingScenery.size){
       if(performance.now()>deadline)throw Error('场景地貌未完成');
       await new Promise(done=>setTimeout(done,16));
     }
-    GAME.render();
+    sailQA.render();
     const canvas = document.querySelector('#c'), gl = canvas.getContext('webgl2');
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
     return {
@@ -528,18 +538,20 @@ async function overview(browser, scenes, dir, output, paired = false) {
 
 async function main() {
   const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-  const filename=path.join(root,'lonelysail.html');
+  const filename=qaGamePath();
   const html=await fs.readFile(filename);
   const check=process.argv.includes('--check');
   const draft=process.argv.find(arg=>arg==='--draft' || arg.startsWith('--draft='));
   const baselineArg=process.argv.find(arg=>arg.startsWith('--baseline-frames='));
   const baselineFrames=baselineArg && path.resolve(baselineArg.slice('--baseline-frames='.length));
   let gitCommit=null,gameMatchesCommit=false;
-  try {
-    gitCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
-    const committedGame=execFileSync('git',['show',gitCommit+':lonelysail.html'],{cwd:root,maxBuffer:16*1024*1024,stdio:['ignore','pipe','ignore']});
-    gameMatchesCommit=html.equals(committedGame);
-  } catch (error) { if(!draft && !check)throw error; }
+  if (!check || draft) {
+    try {
+      const revision=offlineRevision(root,'HEAD',{diagnostics:true});
+      gitCommit=revision.commit;
+      gameMatchesCommit=html.equals(revision.html);
+    } catch (error) { if(!draft)throw error; }
+  }
   if (!draft && !check) assert.ok(gameMatchesCommit,'正式截图需要游戏文件与当前 Git 提交一致');
   let pending;
   const customDir=process.argv.find(arg=>arg.startsWith('--dir='));

@@ -19,3 +19,5 @@ vec2 shoreSwellControl(vec2 material,vec2 axis,float amplitude) {
   return vec2(0.);
 }
 `;
+
+export { SHORE_RAY_LAYERS, SHORE_RAY_SIZE, SHORE_WAVE_GLSL };

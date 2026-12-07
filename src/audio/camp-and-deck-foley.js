@@ -15,3 +15,5 @@ const CAMP_AND_DECK_FOLEY_CUES = {
 };
 
 const CAMP_AND_DECK_FOLEY_MP3 = 'assets/audio/camp-and-deck-foley.mp3';
+
+export { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 };

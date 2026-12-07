@@ -1,7 +1,24 @@
+import { Boat } from '../vessels/boat-state.js';
+import { bootRoot } from '../startup/cover-state.js';
+import { byId } from '../ui/dom.js';
+import { runtimeHalted } from '../startup/runtime-status.js';
+import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Weather } from '../world/weather.js';
+import { manualPace, underway } from '../voyage/routes.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { UI } from '../ui/hud.js';
+import { EncounterVessel } from './encounter-vessel.js';
+import { CampShore } from '../camping/shore.js';
+import { EncounterNetwork } from './encounter-network.js';
+import { setSail } from '../startup/voyage.js';
+import { EncounterInvite } from './encounter-invite.js';
+
 const EncounterWatch = {
   network:null,
 
-  init() {
+  init(incomingInvite) {
     const endpoint=bootRoot.dataset.communityApi;
     if (!endpoint || !globalThis.RTCPeerConnection || !globalThis.crypto?.subtle || !globalThis.indexedDB) return;
     const panel=byId('chart-encounters'), start=byId('encounter-toggle');
@@ -21,6 +38,8 @@ const EncounterWatch = {
       creating:'正在准备私人邀请…', waiting:'等待朋友加入…',
       joining:'正在加入结伴…', rejoining:'等待同行的朋友重新连接…',
       introducing:'朋友已加入，正在尝试直连…', together:'已与朋友直连',
+      'relay-negotiating':'直连未建立，正在尝试备用连接…',
+      'connected-path-pending':'已与朋友联机', 'relay-connected':'已通过免费中继与朋友联机',
       revoking:'正在撤销邀请…', revoked:'邀请已撤销。',
       expired:'邀请已过期，或房主已结束邀请。', full:'这份邀请已有两位船长。',
       shallows:'请驶到附近有足够水深的海域，再创建邀请。',
@@ -28,7 +47,7 @@ const EncounterWatch = {
       invalid:'邀请链接无效。', left:'已离开结伴，链接会按原有效期失效。'
     };
     let requested=false, suspended=false, timer=null, invitation=null, room=null, meeting=null;
-    let incoming=companionDeparture ? companionInvite : null;
+    let incoming=incomingInvite;
     const show=state=>{
       if (panel.dataset.state===state) return;
       const privateMessages={
@@ -191,3 +210,5 @@ const EncounterWatch = {
     }
   }
 };
+
+export { EncounterWatch };

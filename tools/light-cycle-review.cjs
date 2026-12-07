@@ -3,6 +3,7 @@
    --baseline-ref=REV selects another Git revision for comparison.
    --baseline=/some/path writes only that baseline's photographs. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -12,11 +13,15 @@ const {once} = require('node:events');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {offlineRevision} = require('./offline-revision.cjs');
 
 const root = path.join(__dirname,'..');
 const output = path.join(root,'output','全天候光影');
 const viewport = {width:1280,height:720};
 const sourceFile = 'lonelysail.html';
+// A practice session without a course keeps the ship at the departure mooring.
+// The live cover now sails between seven weather presets.
+const mooringQuery = '?test&practice';
 const camera = {eye:[-14,4.9,3],target:[2,2.6,3],fov:46};
 const clock = [
   ['dawn','黎明',5.60],['morning','晨光',6.60],['noon','正午',12],
@@ -56,13 +61,14 @@ async function context(browser,options={},lowPrecision=false) {
 }
 
 function readState() {
-  const {Weather,Sky,Boat,S,Cam}=GAME;
+  // Historical photos use the clock and camera shipped in that revision.
+  const {Weather,Sky,Boat,S,Cam}=window.sailQA ?? window.GAME;
   const gl=document.querySelector('#c').getContext('webgl2');
   return {ship:Boat.ship.id,boat:[Boat.x,Boat.z],eye:Cam.pos,target:Cam.tgt,hour:Weather.hour,
     sim:S.simT,mode:Weather.ovr,wind:Weather.cur.wind,rain:Weather.cur.rain,fog:Weather.cur.fogA,
-    cloud:Weather.cur.cloud,lightning:Weather.cur.lightning,flash:Storm.flash,wet:Boat.wet,
+    cloud:Weather.cur.cloud,lightning:Weather.cur.lightning,flash:(window.sailQA?.Storm ?? Storm).flash,wet:Boat.wet,
     sun:Sky.sunDir,moon:Sky.moonDir,zen:Sky.zen,horizon:Sky.hor,ambient:Sky.ambTop,sunColor:Sky.sunCol,
-    skyFog:Weather.cur.skyFog,floatColor:HAS_FLOAT,glError:gl.getError(),contextLost:gl.isContextLost()};
+    skyFog:Weather.cur.skyFog,floatColor:window.sailQA?.HAS_FLOAT ?? HAS_FLOAT,glError:gl.getError(),contextLost:gl.isContextLost()};
 }
 
 async function photographs(browser,file,dest) {
@@ -73,9 +79,10 @@ async function photographs(browser,file,dest) {
   try {
     const frames=[];
     for(const item of photos){
-      await page.goto(file+'?test');
+      await page.goto(file+mooringQuery);
       const recorded=await page.evaluate(({item,camera})=>{
-        const {Weather,Cam}=GAME;
+        const {Weather,Cam,Boat,warm,step,render}=window.sailQA ?? window.GAME;
+        const storm=window.sailQA?.Storm ?? Storm;
         const options=Array.from(document.querySelector('#weather-mode').options);
         const choose=name=>{
           const option=options.find(o=>o.textContent===name);
@@ -86,16 +93,16 @@ async function photographs(browser,file,dest) {
         // diagnostic world camera; camera position, target, FOV, and wave time match.
         Cam.mode=3;Cam.dbgPos=camera.eye;Cam.dbgTgt=camera.target;Cam.dbgFov=camera.fov;
         Weather.paused=true;Weather.jumpHour(item.hour);choose(item.weather);
-        GAME.warm(30);
-        const before={rain:Weather.cur.rain,wet:GAME.Boat.wet};
+        warm(30);
+        const before={rain:Weather.cur.rain,wet:Boat.wet};
         if(item.id==='clearing')choose('晴朗');
-        GAME.warm(18);
+        warm(18);
         let extra=0;
         if(item.id==='thunder'){
-          while(Storm.flash<.25 && extra<30*30){GAME.step(1/30);extra++;}
-          if(Storm.flash<.25)throw Error('雷暴未出现可见闪光');
+          while(storm.flash<.25 && extra<30*30){step(1/30);extra++;}
+          if(storm.flash<.25)throw Error('雷暴未出现可见闪光');
         }
-        Cam.update(0);GAME.render();
+        Cam.update(0);render();
         const canvas=document.querySelector('#c'),copy=document.createElement('canvas');
         copy.width=canvas.width;copy.height=canvas.height;
         const ctx=copy.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0);
@@ -142,13 +149,13 @@ async function checkPlayback(browser,file) {
   const result={};
   try{
     await page.goto(file);await page.locator('#launch').click();await page.locator('#launch').waitFor({state:'hidden'});
-    await page.waitForFunction(()=>!!window.GAME);
-    const start=await page.evaluate(()=>GAME.S.simT);
+    await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
+    const start=await page.evaluate(()=>sailQA.S.simT);
     await page.keyboard.down('d');
-    try{await page.waitForFunction(s=>GAME.S.simT>s+.65,start);}finally{await page.keyboard.up('d');}
-    result.ordinary=await page.evaluate(()=>({clock:GAME.Weather.hour,sim:GAME.S.simT,dist:GAME.S.dist,rudder:GAME.Boat.rudder}));
+    try{await page.waitForFunction(s=>sailQA.S.simT>s+.65,start);}finally{await page.keyboard.up('d');}
+    result.ordinary=await page.evaluate(()=>({clock:sailQA.Weather.hour,sim:sailQA.S.simT,dist:sailQA.S.dist,rudder:sailQA.Boat.rudder}));
     assert.ok(result.ordinary.dist>0 && result.ordinary.rudder<-.05);
-    await page.goto(file+'?test');
+    await page.goto(file+mooringQuery);
     const options=await page.locator('#weather-mode option').evaluateAll(list=>list.map(o=>({name:o.textContent,value:Number(o.value)})));
     assert.ok(options.some(o=>o.value===-1));assert.equal(new Set(options.map(o=>o.value)).size,options.length);
     result.presets=[];
@@ -156,14 +163,14 @@ async function checkPlayback(browser,file) {
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#help-open').click();await page.locator('#weather-mode').selectOption(String(opt.value));
       const evidence=await page.evaluate(()=>{
-        const {Weather}=GAME;
+        const {Weather}=sailQA;
         const sample=()=>[Weather.cur.rain,Weather.cur.fogA,Weather.cur.cloud,Weather.cur.lightning];
         let previous=sample(),maxStep=0;
         for(let i=0;i<36*30;i++){
-          GAME.step(1/30);const now=sample();
+          sailQA.step(1/30);const now=sample();
           maxStep=Math.max(maxStep,...now.map((v,j)=>Math.abs(v-previous[j])));previous=now;
         }
-        GAME.render();
+        sailQA.render();
         return {mode:Weather.ovr,maxStep,rain:Weather.cur.rain,fog:Weather.cur.fogA,cloud:Weather.cur.cloud,
           lightning:Weather.cur.lightning,glError:document.querySelector('#c').getContext('webgl2').getError()};
       });
@@ -172,10 +179,10 @@ async function checkPlayback(browser,file) {
     }
     for(let i=0;i<5;i++)await page.keyboard.press(']');
     result.continuity=await page.evaluate(()=>{
-      const {Weather,Sky}=GAME;
+      const {Weather,Sky}=sailQA;
       let previous=[...Sky.zen,...Sky.hor,...Sky.ambTop],prevHour=Weather.hour,wraps=0,worst=0,atMidnight=0;
       for(let i=0;i<49*30;i++){
-        GAME.step(1/30);const now=[...Sky.zen,...Sky.hor,...Sky.ambTop];
+        sailQA.step(1/30);const now=[...Sky.zen,...Sky.hor,...Sky.ambTop];
         const d=Math.max(...now.map((v,j)=>Math.abs(v-previous[j])));
         if(prevHour>23&&Weather.hour<1){wraps++;atMidnight=Math.max(atMidnight,d);}
         worst=Math.max(worst,d);previous=now;prevHour=Weather.hour;
@@ -183,14 +190,15 @@ async function checkPlayback(browser,file) {
       return {wraps,worst,atMidnight,step:1/30,clockRate:Weather.timeFlow};
     });
     assert.ok(result.continuity.wraps>=1&&Number.isFinite(result.continuity.worst));assert.ok(result.continuity.atMidnight<.1);
-    await page.goto(file+'?test');
+    await page.goto(file+mooringQuery);
     result.polarContinuity=await page.evaluate(()=>{
-      const {Weather,Sky,Boat,Waves,Globe}=GAME;
+      const {Weather,Sky,Boat,Waves,Globe}=sailQA;
       const clear=Array.from(document.querySelector('#weather-mode').options).find(o=>o.textContent==='晴朗');
-      Weather.setOverride(Number(clear.value));GAME.warm(40);
+      Weather.setOverride(Number(clear.value));sailQA.warm(40);
       const air=structuredClone(Weather.cur),samples=[];
       for(const latitude of [83,90]){
-        Waves.originZ=DEPARTURE.z+Globe.pole*(latitude/90)-Boat.z;
+        Waves.originZ=sailQA.DEPARTURE.z+Globe.pole*(latitude/90)-Boat.z;
+        Weather.update(0); // Settle the observing position before timing the fixed meridian.
         for(const hour of [12,0]){
           Weather.hour=(hour+24-10/60)%24;
           const first=Weather.hour,check={latitude:Globe.latitude(Weather.absZ())*90,center:hour,first};
@@ -209,14 +217,14 @@ async function checkPlayback(browser,file) {
       return samples;
     });
     for(const s of result.polarContinuity){
-      assert.ok(Math.abs(((s.crossing-s.center+36)%24)-12)<1e-6);
-      assert.ok(Math.abs((s.end-s.first+24)%24-20/60)<1e-6);
+      assert.ok(Math.abs(((s.crossing-s.center+36)%24)-12)<1e-6,JSON.stringify(s));
+      assert.ok(Math.abs((s.end-s.first+24)%24-20/60)<1e-6,JSON.stringify(s));
       assert.ok(Number.isFinite(s.maxDelta)&&s.maxDelta<.02,JSON.stringify(s));
     }
     await page.goto(file+'?test&practice&scene=10');
     result.naturalRainEdge=await page.evaluate(()=>{
-      GAME.warm(10);GAME.render();
-      const w=GAME.Weather;
+      sailQA.warm(10);sailQA.render();
+      const w=sailQA.Weather;
       return {mode:w.ovr,localRain:w.cur.rain,rainbow:w.cur.rainbow,farStorm:w.farStorm,
         clock:w.hour,gl:document.querySelector('#c').getContext('webgl2').getError()};
     });
@@ -228,33 +236,36 @@ async function checkPlayback(browser,file) {
   try{
     const p=await mobile.newPage();p.on('pageerror',e=>errors.push(e.message));
     await p.goto(file);await p.locator('#launch').tap();
-    await p.waitForFunction(()=>!!window.GAME);
+    await p.waitForFunction(()=>!!window.sailQA?.rendererReady);
     await p.locator('#deck-tools-toggle').tap();
     await p.locator('#help-open').tap();await p.locator('#weather-mode').selectOption({label:'雷暴'});
-    const btn=p.locator('#helm button[data-steer="KeyD"]'),box=await btn.boundingBox();assert.ok(box);
-    const cdp=await mobile.newCDPSession(p),point={x:box.x+box.width/2,y:box.y+box.height/2};
+    await p.waitForFunction(()=>window.sailQA?.rendererReady && document.documentElement.dataset.boot==='ready');
+    const box=await p.locator('#helm-axis').boundingBox();assert.ok(box);
+    const cdp=await mobile.newCDPSession(p),point={x:box.x+box.width*.85,y:box.y+box.height/2};
+    const t=await p.evaluate(()=>sailQA.S.simT);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
-    const t=await p.evaluate(()=>GAME.S.simT);
-    try{await p.waitForFunction(t=>GAME.S.simT>t+.8,t);}finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
-    result.mobile=await p.evaluate(()=>{
-      GAME.render();const gl=document.querySelector('#c').getContext('webgl2');
-      const programs=__lightPrograms.get(gl).filter(p=>gl.isProgram(p));
-      const prior=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
-      const rgbaBits=['RED','GREEN','BLUE','ALPHA'].map(c=>gl.getFramebufferAttachmentParameter(
-        gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl['FRAMEBUFFER_ATTACHMENT_'+c+'_SIZE']));
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,prior);
-      return {viewport:[innerWidth,innerHeight],floatColor:HAS_FLOAT,rgbaBits,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
-        programs:programs.length,mode:GAME.Weather.ovr,rudder:GAME.Boat.rudder,sailed:GAME.S.dist,
-        glError:gl.getError(),lost:gl.isContextLost()};
-    });
+    try {
+      await p.waitForFunction(t=>sailQA.S.simT>t+.8 && sailQA.Boat.rudder<-.05,t);
+      result.mobile=await p.evaluate(()=>{
+        sailQA.render();const gl=document.querySelector('#c').getContext('webgl2');
+        const programs=__lightPrograms.get(gl).filter(p=>gl.isProgram(p));
+        const prior=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,sailQA.RT.sceneFBO);
+        const rgbaBits=['RED','GREEN','BLUE','ALPHA'].map(c=>gl.getFramebufferAttachmentParameter(
+          gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl['FRAMEBUFFER_ATTACHMENT_'+c+'_SIZE']));
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,prior);
+        return {viewport:[innerWidth,innerHeight],floatColor:sailQA.HAS_FLOAT,rgbaBits,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
+          programs:programs.length,mode:sailQA.Weather.ovr,rudder:sailQA.Boat.rudder,sailed:sailQA.S.dist,
+          glError:gl.getError(),lost:gl.isContextLost()};
+      });
+    } finally {await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     const m=result.mobile;
     assert.equal(m.floatColor,false);assert.deepEqual(m.rgbaBits,[8,8,8,8]);assert.ok(m.programs>10&&m.linked===m.programs,JSON.stringify(m));assert.ok(m.sailed>0&&m.rudder<-.05);
     assert.equal(m.glError,0);assert.equal(m.lost,false);
     // Let the actual storm settle, then read the low-precision framebuffer at night.
     await p.keyboard.press('6');
     m.nightStorm=await p.evaluate(()=>{
-      GAME.warm(40);GAME.render();
+      sailQA.warm(40);sailQA.render();
       const cv=document.querySelector('#c'),tiny=document.createElement('canvas');tiny.width=32;tiny.height=56;
       const ctx=tiny.getContext('2d',{willReadFrequently:true});ctx.drawImage(cv,0,0,32,56);
       const pixels=ctx.getImageData(0,0,32,56).data;let sum=0,peak=0,black=0;
@@ -262,7 +273,7 @@ async function checkPlayback(browser,file) {
         const l=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
         sum+=l;peak=Math.max(peak,l);if(l<1)black++;
       }
-      return {hour:GAME.Weather.hour,rain:GAME.Weather.cur.rain,meanLuma:sum/(32*56),peak,blackFraction:black/(32*56),
+      return {hour:sailQA.Weather.hour,rain:sailQA.Weather.cur.rain,meanLuma:sum/(32*56),peak,blackFraction:black/(32*56),
         gl:cv.getContext('webgl2').getError()};
     });
     assert.ok(m.nightStorm.rain>.65&&m.nightStorm.peak>8&&m.nightStorm.blackFraction<.98&&m.nightStorm.gl===0,JSON.stringify(m.nightStorm));
@@ -279,18 +290,18 @@ async function main() {
   try{
     browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
       args:process.platform==='darwin'?['--use-angle=metal']:[]});
-    const gamePath=path.join(root,sourceFile),url=pathToFileURL(gamePath).href;
+    const gamePath=qaGamePath(),url=pathToFileURL(gamePath).href;
     if(!capture&&!baselineOnly){
       const checks=await checkPlayback(browser,url);
       console.log('天气选项',checks.presets.length,'昼夜跨日',checks.continuity.wraps,'RGBA8',checks.mobile.linked);
       return;
     }
     const explicit=process.argv.find(v=>v.startsWith('--baseline-ref='));
-    const baseline=explicit
-      ? git('rev-parse','--verify','--end-of-options',explicit.slice('--baseline-ref='.length)+'^{commit}').toString().trim()
-      : git('log','-1','--skip=1','--format=%H','--',sourceFile).toString().trim();
-    assert.ok(baseline,'当前历史没有更早的游戏版本，可用 --baseline-ref=REV 指定已知版本');
-    const archived=git('show',baseline+':'+sourceFile);
+    const ref=explicit ? explicit.slice('--baseline-ref='.length)
+      : git('log','-1','--skip=1','--format=%H','--','src','assets','tools/build*',
+        'tools/bundle*','package.json','package-lock.json',sourceFile,'lone_sail_v2.html').toString().trim();
+    assert.ok(ref,'当前历史没有更早的游戏版本，可用 --baseline-ref=REV 指定已知版本');
+    const {commit:baseline,html:archived}=offlineRevision(root,ref,{diagnostics:true});
     const oldFile=path.join(tmp,sourceFile);await fs.writeFile(oldFile,archived);
     const oldURL=pathToFileURL(oldFile).href;
     if(baselineOnly){
@@ -298,9 +309,9 @@ async function main() {
       await fs.writeFile(path.join(dest,'baseline.json'),JSON.stringify({baseline,sourceSha256:digest(archived),frames}));
       console.log('基线',baseline,frames.length,'幅',dest);return;
     }
-    const current=git('rev-parse','HEAD').toString().trim();
+    const {commit:current,html:committedGame}=offlineRevision(root,'HEAD',{diagnostics:true});
     const source=await fs.readFile(gamePath);
-    assert.ok(source.equals(git('show',current+':'+sourceFile)),'正式取样需使用已提交游戏源码');
+    assert.ok(source.equals(committedGame),'正式取样需使用已提交游戏源码');
     const checks=await checkPlayback(browser,url);
     const previous=path.join(tmp,'previous'),newDir=path.join(tmp,'new');
     await photographs(browser,oldURL,previous);
@@ -426,18 +437,18 @@ async function timelapse(browser,file,dest) {
   const name='出发港-昼夜实机延时.mp4',frames=432;
   let encoder;
   try{
-    const page=await ctx.newPage();await page.goto(file+'?test');
+    const page=await ctx.newPage();await page.goto(file+mooringQuery);
     await page.evaluate(camera=>{
-      const {Weather,Cam}=GAME;
+      const {Weather,Cam}=sailQA;
       const clear=Array.from(document.querySelector('#weather-mode').options).find(o=>o.textContent==='晴朗');
       Weather.paused=true;Weather.jumpHour(4.50);Weather.setOverride(Number(clear.value));
       Cam.mode=3;Cam.dbgPos=camera.eye;Cam.dbgTgt=camera.target;Cam.dbgFov=camera.fov;
-      GAME.warm(48);
+      sailQA.warm(48);
       const cv=document.createElement('canvas');cv.width=1280;cv.height=720;
       window.__cycleCanvas=cv;
     },camera);
     for(let i=0;i<5;i++)await page.keyboard.press(']');
-    const initial=await page.evaluate(()=>({hour:GAME.Weather.hour,rate:GAME.Weather.timeFlow,sim:GAME.S.simT}));
+    const initial=await page.evaluate(()=>({hour:sailQA.Weather.hour,rate:sailQA.Weather.timeFlow,sim:sailQA.S.simT}));
     assert.ok(Math.abs(initial.rate-32/60)<1e-8);
     encoder=spawn('ffmpeg',['-hide_banner','-loglevel','error','-f','image2pipe','-framerate','24','-vcodec','mjpeg','-i','pipe:0',
       '-an','-c:v','libx264','-preset','slow','-crf','24','-pix_fmt','yuv420p','-movflags','+faststart',path.join(dest,name)],
@@ -451,14 +462,14 @@ async function timelapse(browser,file,dest) {
     const samples=[];
     for(let i=0;i<frames;i++){
       const frame=await page.evaluate(()=>{
-        GAME.render();
+        sailQA.render();
         const cv=window.__cycleCanvas,c=cv.getContext('2d');c.drawImage(document.querySelector('#c'),0,0);
-        const hour=GAME.Weather.hour,minutes=Math.floor(hour*60+.00001)%1440;
+        const hour=sailQA.Weather.hour,minutes=Math.floor(hour*60+.00001)%1440;
         const label=[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,'0')).join(':');
         c.fillStyle='rgba(9,21,27,.79)';c.fillRect(18,17,150,37);
         c.fillStyle='#f4f0de';c.font='19px system-ui';c.fillText('船钟　'+label,30,42);
-        const bytes=cv.toDataURL('image/jpeg',.93).split(',')[1],sunY=GAME.Sky.sunDir[1];
-        for(let step=0;step<5;step++)GAME.step(1/48);
+        const bytes=cv.toDataURL('image/jpeg',.93).split(',')[1],sunY=sailQA.Sky.sunDir[1];
+        for(let step=0;step<5;step++)sailQA.step(1/48);
         return {hour,sunY,bytes};
       });
       if(inputError)throw inputError;
@@ -468,7 +479,7 @@ async function timelapse(browser,file,dest) {
       if(i%48===0||i===frames-1)samples.push({frame:i,hour:frame.hour,sunY:frame.sunY});
     }
     encoder.stdin.end();const [status]=await done;assert.equal(status,0,log);encoder=null;
-    const end=await page.evaluate(()=>({hour:GAME.Weather.hour,sim:GAME.S.simT,gl:document.querySelector('#c').getContext('webgl2').getError()}));
+    const end=await page.evaluate(()=>({hour:sailQA.Weather.hour,sim:sailQA.S.simT,gl:document.querySelector('#c').getContext('webgl2').getError()}));
     assert.ok(wraps===1&&minSun<-.5&&maxSun>.5&&Math.abs(end.hour-initial.hour)<.01);
     assert.equal(end.gl,0);
     return {filename:name,frames,seconds:18,fps:24,step:1/48,stepsPerFrame:5,initial,end,wraps,minSun,maxSun,samples};

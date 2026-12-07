@@ -1,3 +1,27 @@
+import { HARBOURS } from '../world/geography.js';
+import { Boat } from '../vessels/boat-state.js';
+import { byId, confirmAction, officeIcon } from '../ui/dom.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { Weather } from '../world/weather.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from '../voyage/routes.js';
+import { Chart, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { Archaeology } from '../journal/archaeology.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { VoyageJournal } from '../journal/voyage-journal.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishMarket } from './fish-market.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Ledger } from '../storage/ledger.js';
+import { ShoreSalvage } from './shore-salvage.js';
+import { Freight, renderTreasury } from './freight.js';
+import { FogVoyage } from './fog-voyage.js';
+import { activateVoyageAudio, setSail } from '../startup/voyage.js';
+import { HarbourContracts } from './contracts.js';
+
 const PortOffice = {
   tab:'freight', busy:false,
   requirePort(id) {
@@ -21,11 +45,27 @@ const PortOffice = {
         if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) this.panel.close();
       }
     });
+    const slots=new Map(Array.from(this.panel.querySelectorAll('[data-contract-stations]'),
+      slot=>[slot.dataset.contractStations,slot]));
+    for (const {station} of HarbourContracts.entries) {
+      const slot=slots.get(station.group);
+      if (!slot) throw Error('找不到港务页签分组：'+station.group);
+      const button=document.createElement('button');
+      button.type='button'; button.dataset.office=station.tab;
+      button.setAttribute('aria-label',station.label); button.setAttribute('aria-controls','office-content');
+      const short=document.createElement('span'), full=document.createElement('span');
+      short.className='station-name'; short.textContent=station.short;
+      full.className='station-full'; full.textContent=station.label;
+      button.append(officeIcon(station.icon),short,full);
+      slot.before(button);
+    }
+    for (const slot of slots.values()) slot.remove();
     for (const b of this.panel.querySelectorAll('[data-office]')) b.onclick=()=>this.visit(b.dataset.office);
     addEventListener('ledgerchange',()=>this.refresh());
-    document.addEventListener('visibilitychange',()=>{if (document.hidden) Freight.checkpoint();});
-    addEventListener('pagehide',()=>Freight.checkpoint());
+    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
+    addEventListener('pagehide',()=>this.checkpoint());
   },
+  checkpoint() { Freight.checkpoint(); HarbourContracts.checkpoint(); },
   visit(tab) {
     this.tab=tab; this.readLetter=false;
     if (tab==='voyages') VoyageLog.flush(true);
@@ -36,7 +76,7 @@ const PortOffice = {
   open(tab=this.tab,readLetter=false) {
     if (!VoyageSurvival.canAct) return;
     this.tab=tab; this.readLetter=readLetter;
-    if (!this.panel.open) {Freight.checkpoint(); OffshoreMail.checkpoint(); UI.togglePanel('port-office');}
+    if (!this.panel.open) {this.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
   },
@@ -69,9 +109,10 @@ const PortOffice = {
     const focusInShare=share?.contains(active);
     this.content.replaceChildren();
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
+    const contract=HarbourContracts.forTab(this.tab);
     if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
-    else if (this.tab==='mail') OffshoreMail.office(this.content,port);
+    else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
     else if (this.tab==='journal') {
       Naturalist.render(this.content);
@@ -79,7 +120,6 @@ const PortOffice = {
     }
     else if (this.tab==='voyages') VoyageJournal.render(this.content);
     else if (this.tab==='postcard') VoyageJournal.postcard(this.content);
-    else if (this.tab==='weather-survey') WeatherSurvey.office(this.content,port);
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
@@ -228,10 +268,12 @@ const PortOffice = {
     }
     if (!this.readLetter) {
       ShoreSalvage.office(root,port);
-      const active=Ledger.state.offshoreMail.active;
-      const pier=button('open-post','去邮栈',()=>this.visit('mail'));
-      entry('post','海上邮栈',active?'寻船簿还夹在邮栈。':
-        Ledger.state.offshoreMail.log.squall?'外海邮班已复航，可以捎一袋信出海。':'蓝篷邮艇迟了，邮栈还有人在等信。',pier);
+      for (const contract of HarbourContracts.entries) {
+        const notice=contract.quayNotice?.(port);
+        if (!notice) continue;
+        const {tab,icon,label}=contract.station;
+        entry(icon,label,notice.detail,button(notice.key,notice.action,()=>this.visit(tab)));
+      }
     }
     heading('沿岸泊位','anchor',berths);
     for (const p of HARBOURS) {
@@ -280,3 +322,5 @@ const PortOffice = {
     card.append(title,pricing,choices,policy,quote,buy);
   }
 };
+
+export { PortOffice };

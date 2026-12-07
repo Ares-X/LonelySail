@@ -1,12 +1,13 @@
 /* Real casts on the game's fixed-step clock. Seed the bite draw so the hull and
    brake comparisons get the same fish regardless of the ship's spray particles. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html')));
+const game = pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const legacy = {count: 3, bestLength: .36, bestWeight: .51};
 
 async function rig(page, ship, size) {
@@ -16,71 +17,71 @@ async function rig(page, ship, size) {
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + ship + '"]').click();
   await page.evaluate(({legacy, seed, target}) => {
-    localStorage.setItem(Fishing.logPrefix+'older-voyage', JSON.stringify({scad: legacy}));
-    const selectBite = Fishing.beginBite;
-    Fishing.beginBite = function () {
-      const previous=Math.random, draw=pickFeedingFish;
-      Math.random=mulberry32(seed);
-      pickFeedingFish=(weight,random,pool)=>{
+    localStorage.setItem(sailQA.Fishing.logPrefix+'older-voyage', JSON.stringify({scad: legacy}));
+    const selectBite = sailQA.Fishing.beginBite;
+    sailQA.Fishing.beginBite = function () {
+      const previous=Math.random, draw=sailQA.pickFeedingFish;
+      Math.random=sailQA.mulberry32(seed);
+      sailQA.pickFeedingFish=(weight,random,pool)=>{
         const scores=pool.map(weight), i=pool.findIndex(f=>f.id===target);
         if(i<0 || !scores[i]) throw new Error('对照鱼种不在当前咬钩范围 '+target);
         const start=scores.slice(0,i).reduce((a,b)=>a+b,0), total=scores.reduce((a,b)=>a+b,0);
         // Select a point in the actual CDF. Keep subsequent size and mass draws on the same seed.
         return draw(weight,()=>{random();return (start+scores[i]/2)/total},pool);
       };
-      try {return selectBite.call(this);} finally {Math.random=previous;pickFeedingFish=draw;}
+      try {return selectBite.call(this);} finally {Math.random=previous;sailQA.pickFeedingFish=draw;}
     };
   }, {legacy, target:trophy?'black-marlin':'flying-fish',seed:{small:3,large:1,giant:111}[size]});
   await page.locator('#fish-open').click();
   // Keep the same midday, settled calm sea for the small fish, hull and brake trials.
   await page.evaluate(() => {
-    Weather.hour=12.5; Weather.paused=true;
-    Weather.init(OVR.find(p=>p.name==='无风'));
-    const w=Weather.cur;
-    Waves.setSea(w.wind,w.swell,w.chop,w.ripple);
-    GAME.warm(3);
+    sailQA.Weather.hour=12.5; sailQA.Weather.paused=true;
+    sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
+    const w=sailQA.Weather.cur;
+    sailQA.Waves.setSea(w.wind,w.swell,w.chop,w.ripple);
+    sailQA.warm(3);
   });
   const first = await page.evaluate(() => ({
-    position: [Weather.absX(), Weather.absZ()],
-    sea:{height:Waves.Hs,wind:Weather.cur.wind,storm:Weather.cur.storm,hour:Weather.hour},
-    schools: Fishing.shoals.map(s => ({x:s.x,z:s.z,formation:s.formation})),
-    log: Fishing.records.scad
+    position: [sailQA.Weather.absX(), sailQA.Weather.absZ()],
+    sea:{height:sailQA.Waves.Hs,wind:sailQA.Weather.cur.wind,storm:sailQA.Weather.cur.storm,hour:sailQA.Weather.hour},
+    schools: sailQA.Fishing.shoals.map(s => ({x:s.x,z:s.z,formation:s.formation})),
+    log: sailQA.Fishing.records.scad
   }));
   assert.ok(first.sea.height<.6 && first.sea.wind<.7 && first.sea.storm<.01, JSON.stringify(first.sea));
   assert.ok(first.log.count >= legacy.count && first.log.bestLength >= legacy.bestLength && first.log.bestWeight >= legacy.bestWeight,
     '旧航程的竹荚鱼纪录可在新鱼谱读取');
   assert.ok(first.schools.length >= 2 && new Set(first.schools.map(s => s.formation)).size >= 2, '有不同队形的可钓鱼群');
-  await page.evaluate(() => GAME.warm(1));
-  assert.ok(await page.evaluate(initial => Fishing.shoals.some((s,i) =>
+  await page.evaluate(() => sailQA.warm(1));
+  assert.ok(await page.evaluate(initial => sailQA.Fishing.shoals.some((s,i) =>
     Math.hypot(s.x-initial[i].x,s.z-initial[i].z) > .015), first.schools), '鱼群随时间移动');
   await page.locator('#fish-kit').click();
   await page.locator('#fish-rod').selectOption('boat');
   await page.locator('#fish-bait').selectOption(trophy ? 'live-scad' : 'worm');
   await page.locator('#fish-kit-done').click();
   const aim = await page.evaluate(trophy => {
-    const s = (trophy && Fishing.shoals.find(s => s.predator?.id === 'black-marlin')) || Fishing.school;
-    const o=FishingStation.origin,dx=s.x-o.x,dz=s.z-o.z;
-    return {angle:angWrap(Math.atan2(dx,dz)-FishingStation.bearing),range:Math.min(Fishing.rod.range,Math.round(Math.hypot(dx,dz)))};
+    const s = (trophy && sailQA.Fishing.shoals.find(s => s.predator?.id === 'black-marlin')) || sailQA.Fishing.school;
+    const o=sailQA.FishingStation.origin,dx=s.x-o.x,dz=s.z-o.z;
+    return {angle:sailQA.angWrap(Math.atan2(dx,dz)-sailQA.FishingStation.bearing),range:Math.min(sailQA.Fishing.rod.range,Math.round(Math.hypot(dx,dz)))};
   }, trophy);
   const direction = aim.angle > 0 ? '#fish-left' : '#fish-right';
   for (let i=0; i<Math.round(Math.abs(aim.angle)/(Math.PI/24)); i++) await page.locator(direction).click();
   const range = page.locator('#fish-range');
   await range.press('End');
   for (let i=Number(await range.inputValue()); i>aim.range; i--) await range.press('ArrowLeft');
-  await page.evaluate(() => { Math.random = mulberry32(83); });
+  await page.evaluate(() => { Math.random = sailQA.mulberry32(83); });
   await page.locator('#fish-action').click();
-  await page.waitForFunction(()=>Fishing.phase==='cast');
+  await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
   const bite = await page.evaluate(() => {
     let frames=0;
-    while (frames<1800 && Fishing.phase!=='bite') { GAME.step(1/30); frames++; }
-    return {seconds:frames/30,phase:Fishing.phase, name:Fishing.catchFish?.species.id, size:Fishing.fightClass, previousCount:Fishing.records[Fishing.catchFish?.species.id]?.count||0, kg:Fishing.catchFish?.weight, position:[Weather.absX(),Weather.absZ()]};
+    while (frames<1800 && sailQA.Fishing.phase!=='bite') { sailQA.step(1/30); frames++; }
+    return {seconds:frames/30,phase:sailQA.Fishing.phase, name:sailQA.Fishing.catchFish?.species.id, size:sailQA.Fishing.fightClass, previousCount:sailQA.Fishing.records[sailQA.Fishing.catchFish?.species.id]?.count||0, kg:sailQA.Fishing.catchFish?.weight, position:[sailQA.Weather.absX(),sailQA.Weather.absZ()]};
   });
   assert.equal(bite.phase, 'bite');
   assert.deepEqual(bite.position,first.position,'候漂期间船保持停泊');
   assert.equal(bite.size, size, '钓获体量与预期一致 ' + JSON.stringify(bite));
-  await page.evaluate(() => { Math.random = mulberry32(707); });
+  await page.evaluate(() => { Math.random = sailQA.mulberry32(707); });
   await page.keyboard.press('Space');
-  assert.equal(await page.evaluate(() => Fishing.phase), 'fight');
+  assert.equal(await page.evaluate(() => sailQA.Fishing.phase), 'fight');
   return {...bite,cast:aim,sea:first.sea};
 }
 
@@ -90,27 +91,27 @@ async function fight(page, seconds, mode) {
   return page.evaluate(({seconds, mode}) => {
     const key=(pressed) => window.dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
-    const x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading, initialRange=Fishing.distance, initialLine=Fishing.lineOut;
+    const x=sailQA.Weather.absX(),z=sailQA.Weather.absZ(),heading=sailQA.Boat.heading, initialRange=sailQA.Fishing.distance, initialLine=sailQA.Fishing.lineOut;
     let travel=0, maxRoll=0, yaw=0, peakLoad=0, peakTension=0, elapsed=0;
-    for (let i=0; i<seconds*30 && Fishing.phase==='fight'; i++) {
-      if (mode==='hold' && !Fishing.held) key(true);
+    for (let i=0; i<seconds*30 && sailQA.Fishing.phase==='fight'; i++) {
+      if (mode==='hold' && !sailQA.Fishing.held) key(true);
       if (mode==='play') {
-        if (Fishing.canLand && !Number.isFinite(Fishing.rail.netAge)) document.getElementById('fish-land').click();
-        if (Fishing.held && Fishing.tension>.72) key(false);
-        else if (!Fishing.held && Fishing.tension<.46) key(true);
+        if (sailQA.Fishing.canLand && !Number.isFinite(sailQA.Fishing.rail.netAge)) document.getElementById('fish-land').click();
+        if (sailQA.Fishing.held && sailQA.Fishing.tension>.72) key(false);
+        else if (!sailQA.Fishing.held && sailQA.Fishing.tension<.46) key(true);
       }
-      const px=Weather.absX(),pz=Weather.absZ();
-      GAME.step(1/30); elapsed+=1/30;
-      travel+=Math.hypot(Weather.absX()-px,Weather.absZ()-pz);
-      maxRoll=Math.max(maxRoll,Math.abs(Boat.roll)*180/Math.PI);
-      yaw=Math.max(yaw,Math.abs(angWrap(Boat.heading-heading))*180/Math.PI);
-      peakLoad=Math.max(peakLoad,Fishing.towLoad);
-      peakTension=Math.max(peakTension,Fishing.tension);
+      const px=sailQA.Weather.absX(),pz=sailQA.Weather.absZ();
+      sailQA.step(1/30); elapsed+=1/30;
+      travel+=Math.hypot(sailQA.Weather.absX()-px,sailQA.Weather.absZ()-pz);
+      maxRoll=Math.max(maxRoll,Math.abs(sailQA.Boat.roll)*180/Math.PI);
+      yaw=Math.max(yaw,Math.abs(sailQA.angWrap(sailQA.Boat.heading-heading))*180/Math.PI);
+      peakLoad=Math.max(peakLoad,sailQA.Fishing.towLoad);
+      peakTension=Math.max(peakTension,sailQA.Fishing.tension);
     }
     key(false);
-    GAME.render();
-    return {travel,maxRoll,yaw,peakLoad,peakTension,elapsed,net:Math.hypot(Weather.absX()-x,Weather.absZ()-z),
-      rangeChange:Fishing.distance-initialRange,lineChange:Fishing.lineOut-initialLine,phase:Fishing.phase,message:Fishing.message,
+    sailQA.render();
+    return {travel,maxRoll,yaw,peakLoad,peakTension,elapsed,net:Math.hypot(sailQA.Weather.absX()-x,sailQA.Weather.absZ()-z),
+      rangeChange:sailQA.Fishing.distance-initialRange,lineChange:sailQA.Fishing.lineOut-initialLine,phase:sailQA.Fishing.phase,message:sailQA.Fishing.message,
       gl:document.querySelector('#c').getContext('webgl2').getError(),error:document.querySelector('#err').textContent};
   }, {seconds, mode});
 }
@@ -124,15 +125,15 @@ async function main() {
     const trial=async (ship, size, drag, seconds, mode) => {
       const bite=await rig(page,ship,size);
       if(size==='giant') {
-        assert.ok(await page.evaluate(()=>FishingStation.chaseActive()),'巨鱼自动进入船尾视角');
+        assert.ok(await page.evaluate(()=>sailQA.FishingStation.chaseActive()),'巨鱼自动进入船尾视角');
         await page.locator('#fish-view').click();
-        const rail = await page.evaluate(()=>({eye:[...Cam.pos],chase:FishingStation.chaseActive()}));
+        const rail = await page.evaluate(()=>({eye:[...sailQA.Cam.pos],chase:sailQA.FishingStation.chaseActive()}));
         assert.equal(rail.chase,false);
         await page.keyboard.press('c');
-        const stern = await page.evaluate(()=>({eye:[...Cam.pos],chase:FishingStation.chaseActive()}));
+        const stern = await page.evaluate(()=>({eye:[...sailQA.Cam.pos],chase:sailQA.FishingStation.chaseActive()}));
         assert.ok(stern.chase && Math.hypot(...stern.eye.map((v,i)=>v-rail.eye[i]))>2,'船体全景与船舷机位不同');
         if (drag!==1) await page.locator('#fish-drag').press(drag===0?'Home':'End');
-        assert.equal(await page.evaluate(()=>Fishing.dragIndex),drag);
+        assert.equal(await page.evaluate(()=>sailQA.Fishing.dragIndex),drag);
         await page.locator('#fish-action').focus();
       }
       const result=await fight(page,seconds,mode);
@@ -147,13 +148,13 @@ async function main() {
     const light=await trial('sloop','giant',1,240,'play');
     assert.equal(light.phase,'landed',JSON.stringify(light));
     assert.ok(light.travel>3 && light.net>2 && light.maxRoll>ordinary.maxRoll+5 && light.yaw>2,JSON.stringify(light));
-    assert.equal(await page.evaluate(() => Fishing.records[Fishing.catchFish.species.id].count),light.previousCount+1);
+    assert.equal(await page.evaluate(() => sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id].count),light.previousCount+1);
     await page.locator('#fish-action').click();
-    assert.equal(await page.evaluate(()=>Fishing.phase),'ready','舷边放流后可再抛竿');
-    assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.hold['black-marlin']),undefined,'放流的黑枪鱼不入舱贩卖');
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready','舷边放流后可再抛竿');
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold['black-marlin']),undefined,'放流的黑枪鱼不入舱贩卖');
     await page.keyboard.press('Escape');
-    await page.keyboard.down('a'); await page.evaluate(()=>GAME.warm(.5)); await page.keyboard.up('a');
-    assert.ok(await page.evaluate(()=>Fishing.phase==='off' && Boat.rudder>.08),'收竿后恢复舵效');
+    await page.keyboard.down('a'); await page.evaluate(()=>sailQA.warm(.5)); await page.keyboard.up('a');
+    assert.ok(await page.evaluate(()=>sailQA.Fishing.phase==='off' && sailQA.Boat.rudder>.08),'收竿后恢复舵效');
     const heavy=await trial('black-pearl','giant',1,240,'play');
     assert.equal(heavy.phase,'landed',JSON.stringify(heavy));
     assert.equal(heavy.kg,light.kg);
@@ -196,11 +197,11 @@ async function checkPump(browser) {
     const pumpCycle=async (tab,lift)=>{
       await rig(tab,'sloop','giant');
       await tab.evaluate(()=>{
-        for (let i=0;i<180 && Fishing.phase==='fight' && Fishing.runClock<Fishing.runDuration+.03;i++) GAME.step(1/30);
-        if (Fishing.phase!=='fight' || Fishing.burst>.05) throw Error('测试鱼尚未结束第一段冲刺');
+        for (let i=0;i<180 && sailQA.Fishing.phase==='fight' && sailQA.Fishing.runClock<sailQA.Fishing.runDuration+.03;i++) sailQA.step(1/30);
+        if (sailQA.Fishing.phase!=='fight' || sailQA.Fishing.burst>.05) throw Error('测试鱼尚未结束第一段冲刺');
       });
       if (lift) await tab.locator('#fish-pump').tap();
-      const high=await tab.evaluate(()=>{GAME.warm(.9); return Fishing.rodLift;});
+      const high=await tab.evaluate(()=>{sailQA.warm(.9); return sailQA.Fishing.rodLift;});
       if (lift) {
         assert.ok(high>.75 && high<1,'竿位连续上升');
         const cdp=await tab.context().newCDPSession(tab);
@@ -211,15 +212,15 @@ async function checkPump(browser) {
         const reel=await point('#fish-action',1), pump=await point('#fish-pump',2);
         await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[reel]});
         await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[reel,pump]});
-        assert.ok(await tab.evaluate(()=>Fishing.liftTarget===0 && Fishing.held),'收线时第二指可落竿');
-        await tab.evaluate(()=>GAME.warm(.8));
+        assert.ok(await tab.evaluate(()=>sailQA.Fishing.liftTarget===0 && sailQA.Fishing.held),'收线时第二指可落竿');
+        await tab.evaluate(()=>sailQA.warm(.8));
         await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         await cdp.detach();
       } else {
-        await tab.keyboard.down('Space'); await tab.evaluate(()=>GAME.warm(.8)); await tab.keyboard.up('Space');
+        await tab.keyboard.down('Space'); await tab.evaluate(()=>sailQA.warm(.8)); await tab.keyboard.up('Space');
       }
-      return tab.evaluate(()=>({line:Fishing.lineOut,range:Fishing.distance,stamina:Fishing.stamina,
-        ready:Fishing.phase==='fight' && Fishing.rodLift<.10 && !Fishing.held}));
+      return tab.evaluate(()=>({line:sailQA.Fishing.lineOut,range:sailQA.Fishing.distance,stamina:sailQA.Fishing.stamina,
+        ready:sailQA.Fishing.phase==='fight' && sailQA.Fishing.rodLift<.10 && !sailQA.Fishing.held}));
     };
     const plain=await pumpCycle(page,false), paced=await pumpCycle(touch,true);
     assert.ok(plain.ready && paced.ready);
@@ -230,22 +231,22 @@ async function checkPump(browser) {
     async function pull(high) {
       await rig(page,'sloop','giant');
       if (high) await page.keyboard.press('ArrowUp');
-      await page.keyboard.down('Space'); await page.evaluate(()=>GAME.warm(1.2));
-      const load=await page.evaluate(()=>Fishing.tension);
+      await page.keyboard.down('Space'); await page.evaluate(()=>sailQA.warm(1.2));
+      const load=await page.evaluate(()=>sailQA.Fishing.tension);
       if (!high) {await page.keyboard.up('Space'); await page.keyboard.press('ArrowDown');}
-      await page.evaluate(()=>GAME.warm(1.3));
+      await page.evaluate(()=>sailQA.warm(1.3));
       await page.keyboard.up('Space');
       if (!high) {
         const halfStroke=await page.locator('#c').evaluate(c=>Math.min(150,Math.max(72,c.clientHeight*.22))*.5);
         await page.mouse.move(440,230); await page.mouse.down();
         await page.mouse.move(440,230-halfStroke,{steps:4}); await page.mouse.up();
         const mid=await page.evaluate(()=>{
-          GAME.warm(1.25);
-          return {target:Fishing.liftTarget,lift:Fishing.rodLift};
+          sailQA.warm(1.25);
+          return {target:sailQA.Fishing.liftTarget,lift:sailQA.Fishing.rodLift};
         });
         assert.ok(Math.abs(mid.target-.5)<.01 && mid.lift>.45 && mid.lift<.51,'水面拖至半竿放开后保持该竿位 '+JSON.stringify(mid));
       }
-      return {load,phase:await page.evaluate(()=>Fishing.phase)};
+      return {load,phase:await page.evaluate(()=>sailQA.Fishing.phase)};
     }
     const level=await pull(false), high=await pull(true);
     assert.ok(high.load>level.load+.025 && high.phase==='lost' && level.phase==='fight',JSON.stringify({level,high}));

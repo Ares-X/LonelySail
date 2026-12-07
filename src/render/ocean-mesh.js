@@ -1,3 +1,10 @@
+import { Boat } from '../vessels/boat-state.js';
+import { NW } from '../shaders/sky.js';
+import { Waves } from '../world/waves.js';
+import { gl } from './context.js';
+import { TAU, angWrap, clamp, lerp } from '../core/math.js';
+import { makeVAO } from './webgl.js';
+
 /* ---------------- Ocean mesh ---------------- */
 const OCEAN_WEDGES=16;
 function buildOcean(sectors, farSpacing) {
@@ -271,3 +278,5 @@ function oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,indexBytes
   return {positions:positions.subarray(0,vpos),indices:indices.subarray(0,ipos),
     counts:ranges.subarray(0,counts.length),offsets:starts.subarray(0,offsets.length)};
 }
+
+export { buildOcean };

@@ -1,18 +1,24 @@
 name: Source checks
 
-on: pull_request
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  push:
+    branches: [release/next]
+    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/chromium.cjs']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: source-checks-${{ github.event.pull_request.number }}
+  group: source-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   release-source:
     name: Release from staging
-    if: github.base_ref == 'main'
+    if: github.base_ref == 'main' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - name: Verify release branch
@@ -24,11 +30,23 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2 # The PR merge commit and both parents.
+          persist-credentials: false
+      - name: Verify localized release documentation
+        env:
+          PRODUCTION_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node tools/check-release-docs.cjs "$PRODUCTION_BASE" "$GITHUB_SHA"
+
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request' && (github.base_ref != 'main' || !github.event.pull_request.draft)
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -37,7 +55,55 @@ jobs:
       - run: npm run check
       - name: Keep local captures and design drafts out of Git
         run: |
-          if [ -n "$(git ls-files -- output/ 设计/)" ]; then
-            echo 'Local captures and design drafts must be removed from this change.'
+          if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/)" ]; then
+            echo 'Generated builds, local captures and design drafts must stay out of Git.'
             exit 1
           fi
+
+  scenarios:
+    if: github.event_name != 'pull_request' || (github.base_ref == 'main' && !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    outputs:
+      gameplay: ${{ steps.suite.outputs.gameplay }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+      - name: Select gameplay checks
+        id: suite
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ && ! "$BEFORE" =~ ^0+$ ]]; then
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
+            checks=$(git diff --name-only --no-renames -z "$BEFORE" "$GITHUB_SHA" | node .github/ci/select-gameplay.cjs)
+          else
+            checks=$(node .github/ci/select-gameplay.cjs main </dev/null)
+          fi
+          if [[ "$checks" != '{"include":[]}' ]]; then echo "gameplay=$checks" >> "$GITHUB_OUTPUT"; fi
+
+  gameplay:
+    needs: scenarios
+    if: needs.scenarios.outputs.gameplay != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.scenarios.outputs.gameplay) }}
+    name: Gameplay (${{ matrix.label }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run headless gameplay
+        env:
+          SMOKE: ${{ matrix.check }}
+          SMOKE_GROUP: ${{ matrix.group }}
+          PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
+        run: |
+          google-chrome --version
+          npm test -- "$SMOKE-smoke.cjs"

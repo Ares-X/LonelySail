@@ -1,25 +1,27 @@
 /* Run with an installed Playwright and Chrome, like capture-scene-review.cjs.
    An optional HTML path lets a worktree test its own standalone game. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 
-const file = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
+const file = process.argv[2] || qaGamePath();
 const game = pathToFileURL(path.resolve(file));
-const phase = page => page.evaluate(() => Fishing.phase);
+const phase = page => page.evaluate(() => sailQA.Fishing.phase);
 
 async function enter(page) {
   await page.goto(game.href + '?test');
   await ensureUnderway(page);
   await page.keyboard.down('s'); await advance(page, .7); await page.keyboard.up('s');
-  const sailingArea = await page.evaluate(() => GAME.Boat.area);
+  const sailingArea = await page.evaluate(() => sailQA.Boat.area);
   assert.ok(sailingArea > 0 && sailingArea < 1);
   await page.locator('#fish-open').click();
   assert.equal(await phase(page), 'ready');
-  assert.equal(await page.evaluate(() => GAME.Boat.area), 0, '停船时收帆');
+  assert.equal(await page.evaluate(() => sailQA.Boat.area), 0, '停船时收帆');
   return sailingArea;
 }
 
@@ -27,8 +29,8 @@ async function enter(page) {
 // Keyboard and touch enter through the same event listeners as a player's input.
 async function advance(page, seconds, from) {
   return page.evaluate(({seconds, from}) => {
-    for (let i = 0; i < Math.ceil(seconds * 30) && (!from || Fishing.phase === from); i++) GAME.step(1 / 30);
-    return Fishing.phase;
+    for (let i = 0; i < Math.ceil(seconds * 30) && (!from || sailQA.Fishing.phase === from); i++) sailQA.step(1 / 30);
+    return sailQA.Fishing.phase;
   }, {seconds, from});
 }
 
@@ -40,13 +42,13 @@ async function cast(page, method) {
   const bait = method === 'float' ? 'worm' : 'minnow';
   await page.locator('#fish-rod').selectOption(rod);
   await page.locator('#fish-bait').selectOption(bait);
-  assert.deepEqual(await page.evaluate(() => [Fishing.rodId, Fishing.baitId, Fishing.bait.method]), [rod, bait, method]);
+  assert.deepEqual(await page.evaluate(() => [sailQA.Fishing.rodId, sailQA.Fishing.baitId, sailQA.Fishing.bait.method]), [rod, bait, method]);
   await page.locator('#fish-book-close').click();
   const slider = page.locator('#fish-range');
   const range = await page.evaluate(() => {
-    const {x, z} = FishingStation.origin;
-    const distance = Math.hypot(Fishing.school.x - x, Fishing.school.z - z);
-    return Math.max(6, Math.min(Fishing.rod.range - 1, Math.round(distance)));
+    const {x, z} = sailQA.FishingStation.origin;
+    const distance = Math.hypot(sailQA.Fishing.school.x - x, sailQA.Fishing.school.z - z);
+    return Math.max(6, Math.min(sailQA.Fishing.rod.range - 1, Math.round(distance)));
   });
   await slider.press('End');
   const max = Number(await slider.inputValue());
@@ -59,17 +61,17 @@ async function cast(page, method) {
   assert.equal(Number(await slider.inputValue()), range);
   for (let i = 0; i < 12; i++) {
     const offset = await page.evaluate(() => {
-      const {x, z} = FishingStation.origin;
-      const bearing = Math.atan2(Fishing.school.x - x, Fishing.school.z - z);
-      return angWrap(bearing - FishingStation.bearing);
+      const {x, z} = sailQA.FishingStation.origin;
+      const bearing = Math.atan2(sailQA.Fishing.school.x - x, sailQA.Fishing.school.z - z);
+      return sailQA.angWrap(bearing - sailQA.FishingStation.bearing);
     });
     if (Math.abs(offset) < .1) break;
     await page.locator(offset > 0 ? '#fish-left' : '#fish-right').click();
   }
   await page.keyboard.press('Space');
-  await page.waitForFunction(() => Fishing.phase === 'cast');
+  await page.waitForFunction(() => sailQA.Fishing.phase === 'cast');
   assert.equal(await advance(page, 4, 'cast'), method === 'float' ? 'wait' : 'retrieve');
-  const carried = await page.evaluate(() => Math.hypot(Fishing.target.x - Fishing.castFrom.x, Fishing.target.z - Fishing.castFrom.z));
+  const carried = await page.evaluate(() => Math.hypot(sailQA.Fishing.target.x - sailQA.Fishing.castFrom.x, sailQA.Fishing.target.z - sailQA.Fishing.castFrom.z));
   assert.ok(Math.abs(carried - range) < .02, '钩饵落在选定的抛距');
 }
 
@@ -88,23 +90,23 @@ async function findBite(page, method) {
 }
 
 async function land(page) {
-  if (await page.evaluate(()=>Fishing.held)) await page.keyboard.up('Space');
+  if (await page.evaluate(()=>sailQA.Fishing.held)) await page.keyboard.up('Space');
   else await page.keyboard.press('Space');
   assert.equal(await phase(page), 'fight');
   let reeling = false;
   for (let i = 0; i < 360 && await phase(page) === 'fight'; i++) {
-    const {tension, canLand} = await page.evaluate(() => ({tension:Fishing.tension, canLand:Fishing.canLand && !Number.isFinite(Fishing.rail.netAge)}));
+    const {tension, canLand} = await page.evaluate(() => ({tension:sailQA.Fishing.tension, canLand:sailQA.Fishing.canLand && !Number.isFinite(sailQA.Fishing.rail.netAge)}));
     if (canLand) await page.keyboard.press('n');
     if (!reeling && tension < .46) { await page.keyboard.down('Space'); reeling = true; }
     if (reeling && tension > .72) { await page.keyboard.up('Space'); reeling = false; }
     await advance(page, .25, 'fight');
   }
   if (reeling) await page.keyboard.up('Space');
-  assert.equal(await phase(page), 'landed', await page.evaluate(() => Fishing.message));
+  assert.equal(await phase(page), 'landed', await page.evaluate(() => sailQA.Fishing.message));
   const caught = await page.evaluate(() => ({
-    id: Fishing.catchFish.species.id, name: Fishing.catchFish.species.name,
-    length: Fishing.catchFish.length, weight: Fishing.catchFish.weight,
-    count: Fishing.records[Fishing.catchFish.species.id]?.count
+    id: sailQA.Fishing.catchFish.species.id, name: sailQA.Fishing.catchFish.species.name,
+    length: sailQA.Fishing.catchFish.length, weight: sailQA.Fishing.catchFish.weight,
+    count: sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id]?.count
   }));
   assert.ok(caught.length > 0 && caught.weight > 0 && caught.count >= 1);
   return caught;
@@ -112,7 +114,7 @@ async function land(page) {
 
 async function checkFrame(page) {
   const state = await page.evaluate(() => {
-    GAME.render();
+    sailQA.render();
     const gl = document.querySelector('#c').getContext('webgl2');
     return [gl.getError(), gl.isContextLost(), document.querySelector('#err').textContent.trim()];
   });
@@ -121,7 +123,7 @@ async function checkFrame(page) {
 
 async function checkLurePresentations(page) {
   await page.evaluate(() => {
-    Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(w=>w.name==='无风')); Fishing.findSchool();
+    sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风')); sailQA.Fishing.findSchool();
   });
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').click();
@@ -129,30 +131,30 @@ async function checkLurePresentations(page) {
   for (const [style,favorite] of Object.entries(favorites)) {
     await page.locator('#fish-action').click(); assert.equal(await advance(page,4,'cast'),'retrieve');
     // Delay the first encounter until the player has established each presentation.
-    await page.evaluate(()=>{Fishing.threshold=50;});
+    await page.evaluate(()=>{sailQA.Fishing.threshold=50;});
     await page.keyboard.down('Space'); await advance(page,.8,'retrieve');
     if (style!=='swim') {
       await page.keyboard.up('Space'); await advance(page,.3,'retrieve');
       if (style==='twitch') { await page.keyboard.down('Space'); await advance(page,.2,'retrieve'); }
     }
     const result=await page.evaluate(() => {
-      const ratios={}, original=Fishing.biteWeight, motion=Fishing.retrieveMotion;
-      Fishing.biteWeight=function(f,ground,c,school,near,edge,action) {
+      const ratios={}, original=sailQA.Fishing.biteWeight, motion=sailQA.Fishing.retrieveMotion;
+      sailQA.Fishing.biteWeight=function(f,ground,c,school,near,edge,action) {
         const actual=original.call(this,f,ground,c,school,near,edge,action);
         if (action) ratios[f.id]=actual/original.call(this,f,ground,c,school,near,edge);
         return actual;
       };
       // Start the encounter on this cast. The same fish must physically intercept the lure.
-      try { Fishing.threshold=Fishing.interest+.0001; GAME.step(1/30); } finally { Fishing.biteWeight=original; }
-      const sailfish=Fishing.species.find(f=>f.id==='sailfish');
+      try { sailQA.Fishing.threshold=sailQA.Fishing.interest+.0001; sailQA.step(1/30); } finally { sailQA.Fishing.biteWeight=original; }
+      const sailfish=sailQA.Fishing.species.find(f=>f.id==='sailfish');
       const weight=(ground,period,weather,bait)=>original.call({baitId:bait},sailfish,ground,{period,weather},null,0,0,motion);
       const windows=[weight('flying-fish','day','wind','feather'),weight('coast','day','wind','feather'),
         weight('flying-fish','night','wind','feather'),weight('flying-fish','day','clear','feather'),weight('flying-fish','day','wind','spoon')];
-      const follow=Fishing.pursuit, silent=!Fishing.takeCue();
-      for(let i=0;i<180 && !Fishing.takeCue() && Fishing.phase==='retrieve';i++) GAME.step(1/30);
-      const touch=Fishing.takeCue();
-      for(let i=0;i<100 && Fishing.phase==='retrieve';i++) GAME.step(1/30);
-      return {motion,ratios,windows,silent,same:follow?.take.species===Fishing.catchFish?.species,touch,phase:Fishing.phase};
+      const follow=sailQA.Fishing.pursuit, silent=!sailQA.Fishing.takeCue();
+      for(let i=0;i<180 && !sailQA.Fishing.takeCue() && sailQA.Fishing.phase==='retrieve';i++) sailQA.step(1/30);
+      const touch=sailQA.Fishing.takeCue();
+      for(let i=0;i<100 && sailQA.Fishing.phase==='retrieve';i++) sailQA.step(1/30);
+      return {motion,ratios,windows,silent,same:follow?.take.species===sailQA.Fishing.catchFish?.species,touch,phase:sailQA.Fishing.phase};
     });
     assert.equal(result.motion,style); assert.ok(result.silent && result.same,'同一尾鱼从跟饵游至真实接触');
     assert.equal(result.touch?.ready,false); assert.equal(result.phase,'bite');
@@ -170,15 +172,16 @@ async function checkLurePresentations(page) {
 
 async function checkRetrieveGears(page) {
   await page.goto(game.href+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption('jig'); await page.locator('#fish-kit-done').click();
   await page.keyboard.press('Space');
   assert.equal(await advance(page,4,'cast'),'retrieve');
   // Keep this single lure in the water long enough to compare both gears.
-  await page.evaluate(()=>{Fishing.threshold=100});
-  const read=()=>page.evaluate(()=>({x:Fishing.target.x,z:Fishing.target.z,depth:Fishing.lureDepth,
-    motion:Fishing.retrieveMotion,held:Fishing.held,winding:Fishing.winding,phase:Fishing.phase}));
+  await page.evaluate(()=>{sailQA.Fishing.threshold=100});
+  const read=()=>page.evaluate(()=>({x:sailQA.Fishing.target.x,z:sailQA.Fishing.target.z,depth:sailQA.Fishing.lureDepth,
+    motion:sailQA.Fishing.retrieveMotion,held:sailQA.Fishing.held,winding:sailQA.Fishing.winding,phase:sailQA.Fishing.phase}));
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   await advance(page,3,'retrieve');
   const sunk=await read();
@@ -217,8 +220,9 @@ async function checkRetrieveGears(page) {
 
 async function checkTouchStrike(page) {
   await page.goto(game.href+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').tap();
-  await page.evaluate(()=>{Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(w=>w.name==='无风')); Fishing.findSchool();});
+  await page.evaluate(()=>{sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风')); sailQA.Fishing.findSchool();});
   await page.locator('#fish-kit').tap(); await page.locator('#fish-method-lure').tap();
   await page.locator('#fish-bait').selectOption('spoon'); await page.locator('#fish-kit-done').tap();
   const action=page.locator('#fish-action'), cdp=await page.context().newCDPSession(page);
@@ -235,7 +239,7 @@ async function checkTouchStrike(page) {
     if (ending==='touchCancel') {
       assert.equal(await page.locator('#fish-verb').innerText(),'扬竿刺鱼');
       assert.equal(await advance(page,3,'bite'),'retrieve');
-      assert.equal(await page.evaluate(()=>Fishing.catchFish),null,'鱼吐饵后继续这一竿');
+      assert.equal(await page.evaluate(()=>sailQA.Fishing.catchFish),null,'鱼吐饵后继续这一竿');
     }
   }
 }
@@ -252,7 +256,7 @@ async function main() {
     await page.locator('#launch').click();
     await page.locator('#fish-open').click();
     await page.locator('#fish-action').click();
-    await page.waitForFunction(() => Fishing.phase === 'wait');
+    await page.waitForFunction(() => sailQA.Fishing.phase === 'wait');
     await page.keyboard.press('Escape');
     assert.equal(await phase(page), 'off');
     const sailingArea = await enter(page);
@@ -270,50 +274,50 @@ async function main() {
       assert.equal(await phase(angler), 'ready');
     }
     await second.locator('#fish-journal').click();
-    assert.equal(await second.evaluate(() => Object.values(Fishing.records).reduce((sum, r) => sum + r.count, 0)), 2,
+    assert.equal(await second.evaluate(() => Object.values(sailQA.Fishing.records).reduce((sum, r) => sum + r.count, 0)), 2,
       '打开另一航程的鱼获手记也能看到两边的新鱼获');
     await second.close();
     await page.locator('#fish-range').press('Home');
     assert.equal(await page.locator('#fish-range').inputValue(), '5');
     await page.locator('#fish-kit').click();
     await page.locator('#fish-rod').selectOption('boat');
-    await page.evaluate(()=>byId('fish-book-close').addEventListener('click',()=>byId('fish-range').focus(),{once:true}));
+    await page.evaluate(()=>sailQA.byId('fish-book-close').addEventListener('click',()=>sailQA.byId('fish-range').focus(),{once:true}));
     await page.locator('#fish-book-close').click();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(()=>document.activeElement.id),'fish-range','合上钓具后可立即用键盘调抛距');
-    assert.equal(await page.evaluate(() => Fishing.castRange), 5, '切到短竿后仍满足最低抛距');
+    assert.equal(await page.evaluate(() => sailQA.Fishing.castRange), 5, '切到短竿后仍满足最低抛距');
     await cast(page, 'float');
     await findBite(page, 'float');
     assert.equal(await advance(page, 8, 'bite'), 'lost', '错过鱼口后脱钩');
-    const before = await page.evaluate(() => Fishing.records);
+    const before = await page.evaluate(() => sailQA.Fishing.records);
     assert.equal(Object.values(before).reduce((sum, rec) => sum + rec.count, 0), 2);
 
     await page.keyboard.press('Escape');
     assert.equal(await phase(page), 'off');
-    assert.equal(await page.evaluate(() => GAME.Boat.area), sailingArea, '收竿后恢复原有帆面');
-    const rudder = await page.evaluate(() => GAME.Boat.rudder);
+    assert.equal(await page.evaluate(() => sailQA.Boat.area), sailingArea, '收竿后恢复原有帆面');
+    const rudder = await page.evaluate(() => sailQA.Boat.rudder);
     await page.keyboard.down('a'); await advance(page, .7); await page.keyboard.up('a');
-    assert.ok(await page.evaluate(r => GAME.Boat.rudder > r + .05, rudder), '收竿后可重新掌舵');
+    assert.ok(await page.evaluate(r => sailQA.Boat.rudder > r + .05, rudder), '收竿后可重新掌舵');
 
     await enter(page);
     await page.locator('#fish-journal').click();
-    assert.deepEqual(await page.evaluate(() => Fishing.records), before);
+    assert.deepEqual(await page.evaluate(() => sailQA.Fishing.records), before);
     for (const fish of catches) {
       const entry = page.locator('#fish-records .fish-caught[data-species="' + fish.id + '"]');
       assert.ok((await entry.innerText()).includes(fish.name), fish.name + ' 已记为钓获');
     }
-    const waters = await page.evaluate(() => SeaRegions.places.map(sea => sea.id));
+    const waters = await page.evaluate(() => sailQA.SeaRegions.places.map(sea => sea.id));
     await page.locator('#fish-waters').selectOption('polar-drift');
     assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
     assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '长屿水道的黑枪鱼不列入寒流手记');
     for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['13','offshore']]) {
       await page.goto(game.href + '?test&scene=' + scene);
-      await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded);
+      await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.VoyageSurvival.loaded);
       await page.locator('#fish-open').click();
       const spot = await page.evaluate(() => {
-        const id = Fishing.location().id;
-        return {id, weights: Fishing.shoals.map(s => s.species.grounds[id]),
-          hunter: Fishing.shoals.find(s => s.predator)?.predator.grounds[id]};
+        const id = sailQA.Fishing.location().id;
+        return {id, weights: sailQA.Fishing.shoals.map(s => s.species.grounds[id]),
+          hunter: sailQA.Fishing.shoals.find(s => s.predator)?.predator.grounds[id]};
       });
       assert.equal(spot.id, region);
       assert.ok(spot.weights.length > 0 && spot.weights.every(w => w > 0), region + ' 有适应该海域的鱼群');
@@ -328,7 +332,7 @@ async function main() {
     await mobile.goto(game.href + '?test');
     await mobile.locator('#launch').tap(); await mobile.locator('#fish-open').tap();
     await mobile.locator('#fish-action').tap();
-    await mobile.waitForFunction(() => Fishing.phase === 'cast');
+    await mobile.waitForFunction(() => sailQA.Fishing.phase === 'cast');
     assert.equal(await advance(mobile, 4, 'cast'), 'wait');
     await findBite(mobile, 'float');
     await mobile.locator('#fish-action').tap();
@@ -343,10 +347,10 @@ async function main() {
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spool]});
     await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[spool,left]});
     await advance(mobile,.38);
-    assert.ok(await mobile.evaluate(()=>Fishing.held && Fishing.sidePressure<-.60),'收线和侧牵可同时双指操作');
+    assert.ok(await mobile.evaluate(()=>sailQA.Fishing.held && sailQA.Fishing.sidePressure<-.60),'收线和侧牵可同时双指操作');
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await mobile.locator('#fish-left').tap();
-    assert.ok(await mobile.evaluate(()=>!Fishing.held && Fishing.sideTarget===0),'同侧再点一次收回竿身');
+    assert.ok(await mobile.evaluate(()=>!sailQA.Fishing.held && sailQA.Fishing.sideTarget===0),'同侧再点一次收回竿身');
     await checkTouchStrike(mobile); await checkFrame(mobile);
     assert.deepEqual(errors, []);
     console.log('浮钓与路亚均已上鱼，浮钓错过咬口会空钩，路亚吐饵后仍可继续收线，重开游戏保留鱼获。收竿掌舵和手机触控抛竿、扬竿通过。');
