@@ -29,7 +29,9 @@ function buildOcean(sectors, farSpacing) {
   }
   // Keep the near disk contiguous: it contains the hull cutout in common
   // helm views. Farther rings run outwards in wedges to merge offscreen ranges.
-  const wedgeCount=sectors%OCEAN_WEDGES===0 ? OCEAN_WEDGES : 1;
+  // Without multi-draw keep the original ring order and its compact hull ranges.
+  const multi=gl.getExtension('WEBGL_multi_draw');
+  const wedgeCount=multi && sectors%OCEAN_WEDGES===0 ? OCEAN_WEDGES : 1;
   const wedgeWidth=sectors/wedgeCount, nearRing=radii.findIndex(radius=>radius>=16);
   const nearSize=sectors*(3+6*(nearRing-1)),wedgeSize=(indices.length-nearSize)/wedgeCount;
   for(let j=0;j<sectors;j++){
@@ -49,7 +51,6 @@ function buildOcean(sectors, farSpacing) {
   for(let j=0;j<sectors;j+=wedgeWidth)addRings(nearRing,radii.length-1,j,j+wedgeWidth);
   const mesh=makeVAO([{loc:0,size:3,data:vertices}],indices);
   mesh.vertexCount=vertexCount; mesh.count=indices.length;
-  const multi=gl.getExtension('WEBGL_multi_draw');
   const patch=makeVAO([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
   const scratch={cells:new Uint8Array(radii.length*sectors),ordered:[],offsets:[],counts:[]};
   const capacities={};
@@ -247,15 +248,18 @@ function oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,indexBytes
       }
     }
   }
-  // Convert the hull cells to offsets in the wedge-major base index buffer.
+  // Ring-major cell IDs are already sorted. Reorder only a subdivided buffer.
   const nearSize=sectors*(3+6*(nearRing-1)), wedgeSize=6*wedgeWidth*(radii.length-1-nearRing);
-  for(let i=0;i<ordered.length;i++){
-    const id=ordered[i],ring=Math.floor(id/sectors),j=id%sectors;
-    ordered[i]=ring<nearRing ? 3*sectors+6*((ring-1)*sectors+j)
-      : nearSize+Math.floor(j/wedgeWidth)*wedgeSize+6*((ring-nearRing)*wedgeWidth+j%wedgeWidth);
+  if(wedgeWidth<sectors){
+    for(let i=0;i<ordered.length;i++){
+      const id=ordered[i],ring=Math.floor(id/sectors),j=id%sectors;
+      ordered[i]=ring<nearRing ? 3*sectors+6*((ring-1)*sectors+j)
+        : nearSize+Math.floor(j/wedgeWidth)*wedgeSize+6*((ring-nearRing)*wedgeWidth+j%wedgeWidth);
+    }
+    ordered.sort((a,b)=>a-b);
   }
-  ordered.sort((a,b)=>a-b);
-  for(const at of ordered){
+  for(const cellOrIndex of ordered){
+    const at=wedgeWidth===sectors ? 3*sectors+6*(cellOrIndex-sectors) : cellOrIndex;
     if(at>first){offsets.push(indexBytes*first);counts.push(at-first);}
     first=at+6;
   }
