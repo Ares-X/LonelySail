@@ -1,9 +1,9 @@
+import { Boat } from '../vessels/boat-state.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { gl } from './context.js';
 import { TAU, angWrap, clamp, lerp } from '../core/math.js';
 import { makeVAO } from './webgl.js';
-import { Boat } from '../vessels/sailing.js';
 
 /* ---------------- Ocean mesh ---------------- */
 const OCEAN_WEDGES=16;

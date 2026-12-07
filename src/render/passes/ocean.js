@@ -1,3 +1,4 @@
+import { Boat } from '../../vessels/boat-state.js';
 import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { clamp, lerp, scale3, smooth } from '../../core/math.js';
@@ -7,7 +8,6 @@ import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather } from '../../world/weather.js';
 import { Islands } from '../../world/coastlines.js';
-import { Boat } from '../../vessels/sailing.js';
 import { Schools, StarTide } from '../../wildlife/schools.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -19,7 +19,7 @@ import { templeSite } from '../../navigation/chart.js';
 import { Fishing } from '../../fishing/angling.js';
 import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { BIO, common } from '../voyage-uniforms.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 
 const oceanGridCenter=[0,0];

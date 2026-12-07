@@ -3,7 +3,7 @@ import { Sky } from './sky.js';
 import { Weather } from './weather.js';
 import { underway } from '../voyage/routes.js';
 import { TempleView } from '../navigation/chart.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { voyageRate } from '../startup/frame-loop.js';
 
 /* ---------- meteors ---------- */

@@ -1,6 +1,6 @@
 import { TAU, angWrap, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { S } from './simulation.js';
+import { S } from './state.js';
 
 // The advected wind is periodic over 512 m. Its storm-dependent strength
 // is linear, so the ocean can interpolate two signed coefficients per site.

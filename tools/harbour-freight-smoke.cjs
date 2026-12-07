@@ -33,10 +33,10 @@ async function sail(page,destination) {
       const intervals=[.1,.25,.5,5.5,5.5];
       let arrived=false;
       // A fast passage can take several physics steps per displayed frame.
-      const update=sailQA.Boat.update;
-      sailQA.Boat.update=function(...args) {
-        const slam=update.apply(this,args);
-        if (this.ground>0 || sailQA.Islands.heightAt(this.x,this.z)>=0)
+      const update=sailQA.updateBoat;
+      sailQA.updateBoat=function(boat,...args) {
+        const slam=update(boat,...args);
+        if (boat.ground>0 || sailQA.Islands.heightAt(boat.x,boat.z)>=0)
           throw Error('循标船在长帧中触岸');
         return slam;
       };
@@ -45,7 +45,7 @@ async function sail(page,destination) {
           sailQA.advanceFrame(intervals[i%intervals.length]);
           arrived=sailQA.PortOffice.atPort()?.id===id;
         }
-      } finally { sailQA.Boat.update=update; }
+      } finally { sailQA.updateBoat=update; }
       if (Math.abs((sailQA.S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)
         throw Error('运单累计的航行时间与实际模拟时间不符');
       if (sailQA.Ledger.state.freight.completed!==completed || sailQA.Ledger.state.coins!==coins)

@@ -3,6 +3,7 @@
    core: math + GL helpers
    ============================================================ */
 const TAU = Math.PI * 2;
+const radiansPerDegree = Math.PI / 180;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -78,4 +79,4 @@ const M4 = {
   xdir(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]]; },
 };
 
-export { TAU, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, M4 };
+export { TAU, radiansPerDegree, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, M4 };

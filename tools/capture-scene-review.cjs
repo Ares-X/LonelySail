@@ -538,7 +538,7 @@ async function main() {
   let gitCommit=null,gameMatchesCommit=false;
   if (!check || draft) {
     try {
-      const revision=offlineRevision(root);
+      const revision=offlineRevision(root,'HEAD',{diagnostics:true});
       gitCommit=revision.commit;
       gameMatchesCommit=html.equals(revision.html);
     } catch (error) { if(!draft)throw error; }

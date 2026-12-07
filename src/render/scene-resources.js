@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
 import { TAU, smooth } from '../core/math.js';
@@ -14,7 +15,6 @@ import {
   addShoreRocks, buildCapeScenery, buildCoastalPines, buildDagonTablet, buildHarbourWorks,
   buildLighthouse, buildReefRemains, buildStoneArch, buildWhale, harbourWorks
 } from '../world/landmarks.js';
-import { Boat } from '../vessels/sailing.js';
 import { ReefSwimmers } from '../wildlife/ice-and-reef.js';
 import { recoveredVoyage } from '../voyage/routes.js';
 import { HarbourScene } from './harbour-scene.js';

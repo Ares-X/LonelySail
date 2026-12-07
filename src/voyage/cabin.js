@@ -1,8 +1,8 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { junkShelter } from '../shaders/vessels.js';
 import { CabinFittings } from '../vessels/cabin-fitout.js';
-import { Boat } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { DeckWalk } from './deck-walk.js';
@@ -12,7 +12,7 @@ import { shipClock } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
-import { voyageProgressPrefix } from '../storage/ledger.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 import { activateVoyageAudio, previewHarbour } from '../startup/voyage.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 

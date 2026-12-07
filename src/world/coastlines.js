@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
   sleeperBank, tabletSite
@@ -12,13 +13,12 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Field, Weather, fbmJ, ihash, vnJ } from './weather.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
-import { Boat } from '../vessels/sailing.js';
 import { underway } from '../voyage/routes.js';
 import { glacierMeshLevels, polarShelfMeshLevels } from '../render/scene-resources.js';
 import { Cam } from '../voyage/camera.js';
 import { islandSightRange } from '../navigation/chart.js';
 import { UI } from '../ui/hud.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { elderWeather } from '../render/passes/apparitions.js';
 import { inView } from '../render/passes/surface-objects.js';
 import { scenePresented } from '../startup/frame-loop.js';

@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
@@ -7,7 +8,6 @@ import { Waves } from '../world/waves.js';
 import { MeshBuilder, fleetDeck, fleetHullSection } from '../vessels/geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { inView } from '../render/passes/surface-objects.js';
 
 // The low-detail ships share the fleet's hull sections, proportions and rig

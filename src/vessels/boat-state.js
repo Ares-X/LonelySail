@@ -1,0 +1,23 @@
+import { M4, radiansPerDegree } from '../core/math.js';
+
+export const Boat = {
+  ship: null, yard: 0,
+  x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
+  sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
+  airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
+  get sailLoads() { return this.airRig?.loads; },
+  heel: 0, trimErr: 0, ideal: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
+  massKg: 0,
+  hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
+  waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
+  waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
+  entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
+  bowArmed: false, bowHit: {strength: 0, side: 0, entry: 0, x: 0, y: 0, z: 0},
+  bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
+  model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
+  get backing() { return this.u < -.1; },
+  castOff(bearing) {
+    this.heading=-bearing*radiansPerDegree; this.u=1; this.v=0; this.yawRate=0; this.rudder=0;
+  },
+  fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; }
+};

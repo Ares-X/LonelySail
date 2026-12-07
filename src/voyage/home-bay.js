@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
 import { M4, smooth } from '../core/math.js';
@@ -10,7 +11,7 @@ import { Islands } from '../world/coastlines.js';
 import {
   addShoreOilBurner, addShorePennant, harbourContact, homeBayBerth, homeBayPier, homeBayShore
 } from '../world/landmarks.js';
-import { Boat, seaDensity, waterplanes } from '../vessels/sailing.js';
+import { seaDensity, waterplanes } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from './routes.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
@@ -19,7 +20,7 @@ import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
-import { S } from './simulation.js';
+import { S } from './state.js';
 import { unlitSecondLamp, unlitWorldProp } from '../render/harbour-pass.js';
 import { inView } from '../render/passes/surface-objects.js';
 import { Ledger } from '../storage/ledger.js';

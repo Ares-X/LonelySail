@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
@@ -8,7 +9,6 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
@@ -17,7 +17,7 @@ import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */

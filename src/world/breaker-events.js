@@ -1,10 +1,10 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from './geography.js';
 import { TAU, smooth } from '../core/math.js';
 import { SWELL_BANDS } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Weather, ihash } from './weather.js';
 import { Islands } from './coastlines.js';
-import { Boat } from '../vessels/sailing.js';
 
 /* ---------- Local storm crest events ---------- */
 const BREAKER_LIMIT = 12, BREAKER_RIBS = 32, BREAKER_ROWS = 8;

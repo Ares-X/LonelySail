@@ -1,3 +1,4 @@
+import { Boat } from './boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { gl } from '../render/context.js';
 import { loadVoyageSolid } from '../render/scene/index.js';
@@ -5,9 +6,8 @@ import { M4, scale3 } from '../core/math.js';
 import { makeVAO, setU } from '../render/webgl.js';
 import { junkShelter, pearlFinish, vesselMaterial } from '../shaders/vessels.js';
 import { MeshBuilder } from './geometry.js';
-import { Boat } from './sailing.js';
 import { Cabin } from '../voyage/cabin.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 
 /* ---------- 丹霞's stern shelter ---------- */
 function fitJunkShelter(hull) {

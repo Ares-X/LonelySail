@@ -7,6 +7,10 @@ const promotion = process.argv[2] === 'main';
 const checks = ['web-entry'];
 const scenarios = {
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
+  'interface-input': [
+    'src/input/', 'src/ui/voyage-pause.js', 'src/voyage/state.js', 'src/voyage/simulation.js',
+    'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
+  ],
   'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],

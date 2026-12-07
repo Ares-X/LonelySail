@@ -1,14 +1,14 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { CAMPFIRE_LOG_SLOTS, CampfireSimulation, createFireIllumination } from './campfire.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { CampCooking } from './cooking.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { CampFirePass } from '../render/passes/camp-fire.js';
 import { CampShore } from './shore.js';
 import { harbourRenderer } from '../render/coordinator.js';

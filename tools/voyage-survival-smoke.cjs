@@ -196,7 +196,7 @@ async function warningAndCasualty(page,other,balance) {
       for(let i=0;i<3;i++) sailQA.advanceFrame(.04);
       const started=sailQA.S.simT;
       sailQA.advanceFrame(.1);
-      return {elapsed:sailQA.S.simT-started,danger:sailQA.VoyageSurvival.danger,underway:sailQA.underway,paused:sailQA.modalPaused()};
+      return {elapsed:sailQA.S.simT-started,danger:sailQA.VoyageSurvival.danger,underway:sailQA.underway,paused:sailQA.modalPaused(sailQA.PassagePilot.target)};
     } finally { sailQA.SeaRisk.encounter=original; }
   });
   assert.ok(warning.underway && warning.danger>0 && Math.abs(warning.elapsed-.1)<1e-6,
@@ -217,7 +217,7 @@ async function warningAndCasualty(page,other,balance) {
         sailQA.step(.02,0);
       }
       return {phase:sailQA.VoyageSurvival.phase,heading:sailQA.Boat.heading,seaworthiness:sailQA.Boat.ship.seaworthiness,
-        speed:sailQA.Boat.u,paused:sailQA.modalPaused(),underway:sailQA.underway,seen:[...sailQA.VoyageSurvival.seen],flood:sailQA.VoyageSurvival.flood};
+        speed:sailQA.Boat.u,paused:sailQA.modalPaused(sailQA.PassagePilot.target),underway:sailQA.underway,seen:[...sailQA.VoyageSurvival.seen],flood:sailQA.VoyageSurvival.flood};
     } finally { sailQA.SeaRisk.encounter=original; }
   });
   assert.match(accident.phase,/overboard|wrecked/,'Repeated heavy beam strikes should put the crew in the water: '+JSON.stringify(accident));
@@ -297,7 +297,7 @@ async function swimAndClimb(context,touch) {
     for(let i=0;i<35;i++) sailQA.step(1/30,0);
     sailQA.step(1/30);
     return {x:sailQA.VoyageSurvival.swimmer.x,climb:sailQA.VoyageSurvival.canClimb(),underway:sailQA.underway,
-      paused:sailQA.modalPaused(),advanced:sailQA.S.simT-before,held};
+      paused:sailQA.modalPaused(sailQA.PassagePilot.target),advanced:sailQA.S.simT-before,held};
   });
   let rescue;
   if (touch) {

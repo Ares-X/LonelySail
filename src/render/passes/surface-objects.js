@@ -1,3 +1,4 @@
+import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
@@ -12,7 +13,6 @@ import {
   needleSurveyMesh, polarSceneryView, prepareGroveWood, requestScenery
 } from '../../world/coastlines.js';
 import { lighthouseLensY } from '../../world/landmarks.js';
-import { Boat } from '../../vessels/sailing.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { Schools } from '../../wildlife/schools.js';
@@ -32,7 +32,7 @@ import { Fishing } from '../../fishing/angling.js';
 import { CampLife } from '../../camping/life.js';
 import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { common } from '../voyage-uniforms.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime } from './vessels.js';
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { EncounterVessel } from '../../community/encounter-vessel.js';

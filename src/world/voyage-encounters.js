@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { driftLanternId, driftLanternName } from './drift-lantern-identity.js';
 import { DEPARTURE, Globe } from './geography.js';
 import { M4, mulberry32, smooth } from '../core/math.js';
@@ -5,7 +6,6 @@ import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { Weather, ihash } from './weather.js';
 import { Islands } from './coastlines.js';
-import { Boat } from '../vessels/sailing.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
 import { Snd } from '../audio/soundscape.js';
@@ -14,7 +14,7 @@ import { TempleView, bearingDeg, compassPoint } from '../navigation/chart.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {

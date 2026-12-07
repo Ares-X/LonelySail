@@ -58,13 +58,14 @@ async function context(browser,options={},lowPrecision=false) {
 }
 
 function readState() {
-  const {Weather,Sky,Boat,S,Cam}=sailQA;
+  // Historical photos use the clock and camera shipped in that revision.
+  const {Weather,Sky,Boat,S,Cam}=window.sailQA ?? window.GAME;
   const gl=document.querySelector('#c').getContext('webgl2');
   return {ship:Boat.ship.id,boat:[Boat.x,Boat.z],eye:Cam.pos,target:Cam.tgt,hour:Weather.hour,
     sim:S.simT,mode:Weather.ovr,wind:Weather.cur.wind,rain:Weather.cur.rain,fog:Weather.cur.fogA,
-    cloud:Weather.cur.cloud,lightning:Weather.cur.lightning,flash:sailQA.Storm.flash,wet:Boat.wet,
+    cloud:Weather.cur.cloud,lightning:Weather.cur.lightning,flash:(window.sailQA?.Storm ?? Storm).flash,wet:Boat.wet,
     sun:Sky.sunDir,moon:Sky.moonDir,zen:Sky.zen,horizon:Sky.hor,ambient:Sky.ambTop,sunColor:Sky.sunCol,
-    skyFog:Weather.cur.skyFog,floatColor:sailQA.HAS_FLOAT,glError:gl.getError(),contextLost:gl.isContextLost()};
+    skyFog:Weather.cur.skyFog,floatColor:window.sailQA?.HAS_FLOAT ?? HAS_FLOAT,glError:gl.getError(),contextLost:gl.isContextLost()};
 }
 
 async function photographs(browser,file,dest) {
@@ -77,7 +78,8 @@ async function photographs(browser,file,dest) {
     for(const item of photos){
       await page.goto(file+'?test');
       const recorded=await page.evaluate(({item,camera})=>{
-        const {Weather,Cam}=sailQA;
+        const {Weather,Cam,Boat,warm,step,render}=window.sailQA ?? window.GAME;
+        const storm=window.sailQA?.Storm ?? Storm;
         const options=Array.from(document.querySelector('#weather-mode').options);
         const choose=name=>{
           const option=options.find(o=>o.textContent===name);
@@ -88,16 +90,16 @@ async function photographs(browser,file,dest) {
         // diagnostic world camera; camera position, target, FOV, and wave time match.
         Cam.mode=3;Cam.dbgPos=camera.eye;Cam.dbgTgt=camera.target;Cam.dbgFov=camera.fov;
         Weather.paused=true;Weather.jumpHour(item.hour);choose(item.weather);
-        sailQA.warm(30);
-        const before={rain:Weather.cur.rain,wet:sailQA.Boat.wet};
+        warm(30);
+        const before={rain:Weather.cur.rain,wet:Boat.wet};
         if(item.id==='clearing')choose('晴朗');
-        sailQA.warm(18);
+        warm(18);
         let extra=0;
         if(item.id==='thunder'){
-          while(sailQA.Storm.flash<.25 && extra<30*30){sailQA.step(1/30);extra++;}
-          if(sailQA.Storm.flash<.25)throw Error('雷暴未出现可见闪光');
+          while(storm.flash<.25 && extra<30*30){step(1/30);extra++;}
+          if(storm.flash<.25)throw Error('雷暴未出现可见闪光');
         }
-        Cam.update(0);sailQA.render();
+        Cam.update(0);render();
         const canvas=document.querySelector('#c'),copy=document.createElement('canvas');
         copy.width=canvas.width;copy.height=canvas.height;
         const ctx=copy.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0);
@@ -292,7 +294,7 @@ async function main() {
       : git('log','-1','--skip=1','--format=%H','--','src','assets','tools/build*',
         'tools/bundle*','package.json','package-lock.json',sourceFile,'lone_sail_v2.html').toString().trim();
     assert.ok(ref,'当前历史没有更早的游戏版本，可用 --baseline-ref=REV 指定已知版本');
-    const {commit:baseline,html:archived}=offlineRevision(root,ref);
+    const {commit:baseline,html:archived}=offlineRevision(root,ref,{diagnostics:true});
     const oldFile=path.join(tmp,sourceFile);await fs.writeFile(oldFile,archived);
     const oldURL=pathToFileURL(oldFile).href;
     if(baselineOnly){
@@ -300,7 +302,7 @@ async function main() {
       await fs.writeFile(path.join(dest,'baseline.json'),JSON.stringify({baseline,sourceSha256:digest(archived),frames}));
       console.log('基线',baseline,frames.length,'幅',dest);return;
     }
-    const {commit:current,html:committedGame}=offlineRevision(root);
+    const {commit:current,html:committedGame}=offlineRevision(root,'HEAD',{diagnostics:true});
     const source=await fs.readFile(gamePath);
     assert.ok(source.equals(committedGame),'正式取样需使用已提交游戏源码');
     const checks=await checkPlayback(browser,url);

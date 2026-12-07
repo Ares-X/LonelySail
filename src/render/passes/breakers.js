@@ -10,7 +10,7 @@ import { Sky } from '../../world/sky.js';
 import { emptyVAO } from '../scene-resources.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { inView } from './surface-objects.js';
 import { CampShore } from '../../camping/shore.js';
 

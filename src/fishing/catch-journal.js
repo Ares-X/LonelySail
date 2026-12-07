@@ -1,9 +1,9 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { Chart } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
@@ -15,8 +15,9 @@ import {
 import { Fishing, specimenVisualSeed } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
-import { S } from '../voyage/simulation.js';
-import { Ledger, voyageProgressPrefix } from '../storage/ledger.js';
+import { S } from '../voyage/state.js';
+import { Ledger } from '../storage/ledger.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 
 /* ---------- tackle, fishing controls and the catch journal ---------- */
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish

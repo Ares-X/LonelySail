@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { HAS_FLOAT, gl, setStorageRange } from './context.js';
 import { Globe } from '../world/geography.js';
@@ -5,7 +6,6 @@ import { M4 } from '../core/math.js';
 import { startupPrograms } from './webgl.js';
 import { Waves } from '../world/waves.js';
 import { WMap, Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
@@ -17,7 +17,7 @@ import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { TempleView, templeSite } from '../navigation/chart.js';
 import { Fishing } from '../fishing/angling.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow } from './passes/vessels.js';
 import { ElderGaze, drawUndersea, drawVeils, elderWeather } from './passes/apparitions.js';
 import {

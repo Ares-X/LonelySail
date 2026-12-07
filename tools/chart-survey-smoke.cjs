@@ -24,7 +24,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     await open();
     assert.equal(await mode.getAttribute('aria-pressed'),'false');
     assert.equal(await basin.isVisible(),true);
-    const oldAccount=await page.evaluate(()=>{ const account=sailQA.Ledger.fresh();delete account.exploration;return sailQA.Ledger.readAccount(account).exploration; });
+    const oldAccount=await page.evaluate(()=>{ const account=sailQA.AccountSchema.fresh();delete account.exploration;return sailQA.AccountSchema.readAccount(account).exploration; });
     assert.deepEqual(oldAccount,{cells:'',places:{}});
     await mode.click();
     assert.equal(await mode.getAttribute('aria-pressed'),'true');

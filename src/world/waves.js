@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from './geography.js';
 import { gl } from '../render/context.js';
 import { TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -9,8 +10,7 @@ import {
 import { SeaRisk, Weather, ihash } from './weather.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
-import { Boat } from '../vessels/sailing.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {

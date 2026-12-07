@@ -119,7 +119,7 @@ async function main() {
     const saved=await page.evaluate(async()=>{
       let rejected=false;try {await sailQA.ShoreSalvage.land(0,'home',false);}catch {rejected=true;}
       return {coins:sailQA.Ledger.state.coins,rack:sailQA.Ledger.state.salvage.returned.home,rejected,
-        legacy:sailQA.Ledger.readAccount({coins:120,freight:{completed:0}}).salvage,
+        legacy:sailQA.AccountSchema.readAccount({coins:120,freight:{completed:0}}).salvage,
         safe:sailQA.ShoreSalvage.waters.every(([x,z])=>[-5,0,5].every(a=>[-5,0,5].every(b=>
           sailQA.Islands.chartDepth(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b)<=-4 && !sailQA.harbourContact(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b,0,1,3.5,1.2))))};
     });

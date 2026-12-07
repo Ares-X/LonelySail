@@ -1,0 +1,15 @@
+// Shared voyage clock and motion state persist across simulation and presentation frames.
+export const S = {
+  t: 0,
+  simT: 0,
+  wt: 0,
+  clockSlowed: false,
+  windTravel: [0, 0],
+  cloudOff: [0, 0],
+  gust: {k: 1, dir: 0, shiftX: 0, shiftZ: 0},
+  lanternOn: 0,
+  slam: 0,
+  pendingHullSound: null,
+  lastLandingAt: -Infinity,
+  dist: 0
+};

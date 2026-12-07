@@ -1,9 +1,9 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, deckToolsOpen } from '../ui/dom.js';
 import { QS, isVoyagePreview } from '../voyage/catalog.js';
 import { canvas } from '../render/context.js';
 import { clamp, smooth } from '../core/math.js';
 import { Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { DeckWalk } from '../voyage/deck-walk.js';

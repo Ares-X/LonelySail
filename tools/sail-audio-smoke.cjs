@@ -46,7 +46,7 @@ async function main() {
           // sails, the yards, the spatial mix and the audio clock run normally.
           sailQA.Boat.heading = sailQA.Boat.u = sailQA.Boat.v = sailQA.Boat.yawRate = 0; sailQA.Boat.area = area;
           sailQA.Waves.windAng = (108 + 144 * sailQA.smooth(.65, 2.9, elapsed)) * Math.PI / 180;
-          sailQA.Boat.update(dt, input, {...sailQA.Weather.cur, wind, rain: 0}, gust);
+          sailQA.updateBoat(sailQA.Boat, dt, input, {...sailQA.Weather.cur, wind, rain: 0}, gust);
           sailQA.Cam.update(dt);
           sailQA.Snd.update(dt, {waveH: 0, wind, gust: 1, rain: 0, vy: sailQA.Boat.vy,
             slam: 0, rv: sailQA.Boat.rv, shore: 1200, island: null, gybe: sailQA.Boat.gybe});

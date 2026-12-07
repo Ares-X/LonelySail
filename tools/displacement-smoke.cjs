@@ -56,7 +56,7 @@ async function tankRun(page, drop = false) {
     for (let i=0; i<1800; i++) {
       const before = sailQA.Boat.vy;
       sailQA.Waves.update(sailQA.S.simT + i*dt);
-      sailQA.Boat.update(dt, controls, weather, gust);
+      sailQA.updateBoat(sailQA.Boat, dt, controls, weather, gust);
       if (![sailQA.Boat.y, sailQA.Boat.vy, sailQA.Boat.roll, sailQA.Boat.pitch, sailQA.Boat.displacedM3, sailQA.Boat.massKg, sailQA.Boat.entryImpact].every(Number.isFinite))
         throw Error(sailQA.Boat.ship.id + ' has nonfinite hull state at step ' + i);
       if (sailQA.Boat.waterborne) {
@@ -113,7 +113,7 @@ async function groundPass(page) {
       sailQA.islHeightJ=()=>grounded ? -.6*draft : -40;
       let deepest=0;
       for(let i=0;i<60;i++){
-        sailQA.Boat.update(1/60,controls,weather,{k:1,dir:0});
+        sailQA.updateBoat(sailQA.Boat, 1/60,controls,weather,{k:1,dir:0});
         deepest=Math.max(deepest,edge-sailQA.Boat.x);
       }
       return {speed:Math.hypot(sailQA.Boat.u,sailQA.Boat.v),yaw:Math.abs(sailQA.Boat.yawRate),deepest};
@@ -147,7 +147,7 @@ async function firstWindImpulse(page) {
     Object.assign(sailQA.Boat,{heading:0, area:1, boom:-.7, jib:-.5, sheet:.7, spill:0, rudder:0,
       u:0,v:0,vy:0,pitch:0,pv:0,roll:0,rv:0,yawRate:0,airRig:null,autoTrim:false});
     sailQA.Waves.windAng=Math.PI*.58;
-    sailQA.Boat.update(dt,{steer:0,sheet:0,sail:0,spill:false},{...sailQA.Weather.cur,wind:10},{dir:0,k:1});
+    sailQA.updateBoat(sailQA.Boat, dt,{steer:0,sheet:0,sail:0,spill:false},{...sailQA.Weather.cur,wind:10},{dir:0,k:1});
     return {cargo:sailQA.Freight.cargoKg,mass:sailQA.Boat.massKg,drive:sailQA.Boat.drive,acceleration:sailQA.Boat.u/dt};
   });
 }

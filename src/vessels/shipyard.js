@@ -1,3 +1,4 @@
+import { Boat } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { officeIcon } from '../ui/dom.js';
 import { gl } from '../render/context.js';
@@ -11,7 +12,7 @@ import {
 import { FLEET } from './junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
-import { Boat, measureCanvas } from './sailing.js';
+import { measureCanvas } from './sailing.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { HomeBay } from '../voyage/home-bay.js';

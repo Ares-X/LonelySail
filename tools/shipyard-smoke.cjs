@@ -29,7 +29,7 @@ async function sail(page, steering) {
       y:0,vy:0,waterShip:null,rudder:0,autoTrim:true,airRig:null});
     for(let i=0;i<(steer?30:720);i++) {
       sailQA.Waves.update(i/60);
-      sailQA.Boat.update(1/60,{steer:steer?1:0,sail:0,sheet:0},{...sailQA.Weather.cur,wind:steer?0:10,rain:0},{k:1,dir:0});
+      sailQA.updateBoat(sailQA.Boat, 1/60,{steer:steer?1:0,sail:0,sheet:0},{...sailQA.Weather.cur,wind:steer?0:10,rain:0},{k:1,dir:0});
     }
     return steer?Math.abs(sailQA.Boat.heading):sailQA.Boat.u;
   },steering);
@@ -46,7 +46,7 @@ async function reef(page) {
       const hit=sailQA.keelContact(0,z,0,1,ship,sections);
       if (!hit || hit.nz<.6) continue;
       Object.assign(sailQA.Boat,{x:0,z,heading:0,u:5,v:0,yawRate:0,ground:0,area:0,rudder:0,waterShip:null});
-      sailQA.Boat.update(1/60,{steer:0,sail:0,sheet:0},sailQA.Weather.cur,{k:1,dir:0});
+      sailQA.updateBoat(sailQA.Boat, 1/60,{steer:0,sail:0,sheet:0},sailQA.Weather.cur,{k:1,dir:0});
       if (sailQA.Boat.ground>0) return;
     }
     throw Error('Did not hit the surveyed reef');

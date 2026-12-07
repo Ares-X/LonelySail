@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -8,7 +9,7 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Boat, splash } from '../vessels/sailing.js';
+import { splash } from '../vessels/sailing.js';
 import { Fish } from './flying-fish.js';
 import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
@@ -16,7 +17,7 @@ import { feedingCell, feedingTurn, fishingGroundAt, schoolProfile } from '../fis
 import { FishingEcology } from '../fishing/school-ecology.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingVisual } from '../fishing/tackle-renderer.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
 
 /* ---------------- lantern jelly bloom ---------------- */

@@ -252,7 +252,8 @@ async function offlineVoyage(page, site) {
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'black-pearl'));
     await page.reload();
     await page.locator('html[data-boot=ready]').waitFor();
-    await page.locator('#fleet-open').click();
+    await page.locator('#deck-tools-toggle').tap();
+    await page.locator('#fleet-open').tap();
     await page.locator('#fleet[open]').waitFor();
     assert.deepEqual(await page.locator('#fleet-list [data-ship]').evaluateAll(cards =>
       cards.filter(card => card.querySelector('.ship-board').textContent.startsWith('已购')).map(card => card.dataset.ship)),

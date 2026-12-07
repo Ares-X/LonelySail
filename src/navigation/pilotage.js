@@ -1,19 +1,20 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
-import { TAU, angWrap, clamp, smooth } from '../core/math.js';
+import { TAU, angWrap, clamp, smooth, radiansPerDegree } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Boat } from '../vessels/sailing.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import {
-  Chart, FogWater, TempleView, bearingDeg, chartLeg, courseTo, passageRoom, radiansPerDegree
+  Chart, FogWater, TempleView, bearingDeg, chartLeg, courseTo, passageRoom
 } from './chart.js';
 import { input, keyHelm } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S, voyageChartPanel } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
+import { voyageChartPanel } from '../ui/voyage-pause.js';
 import { trialBuoys } from '../render/passes/surface-objects.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';

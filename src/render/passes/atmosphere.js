@@ -1,3 +1,4 @@
+import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { HAS_FLOAT, gl, setStorageRange, storageScale } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
@@ -7,7 +8,7 @@ import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
 import { Weather } from '../../world/weather.js';
-import { Boat, SPRAY_N, Spray } from '../../vessels/sailing.js';
+import { SPRAY_N, Spray } from '../../vessels/sailing.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -22,7 +23,7 @@ import { Cam } from '../../voyage/camera.js';
 import { Cabin } from '../../voyage/cabin.js';
 import { CampLife } from '../../camping/life.js';
 import { BIO, common } from '../voyage-uniforms.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { drawFS, resolveSea } from './composite.js';
 
 let pineShadowSun=[0,0,0];

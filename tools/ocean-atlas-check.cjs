@@ -367,7 +367,7 @@ async function main() {
   const source=await fs.readFile(gameFile);
   let revision;
   if(capture){
-    const committed=offlineRevision(root);
+    const committed=offlineRevision(root,'HEAD',{diagnostics:true});
     revision=committed.commit;
     assert.ok(source.equals(committed.html),'正式出图需锁定游戏源码');
     await fs.mkdir(path.dirname(atlas),{recursive:true});

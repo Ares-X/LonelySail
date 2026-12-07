@@ -2,20 +2,23 @@
 
 const {renderBuild} = require('./build-game.cjs');
 
-// Keep the real origin, HTML, content hashes, authentication and WebRTC service.
-// Only a byte-matched release script in this disposable browser is instrumented.
+// Keep the selected site's HTML, authentication and WebRTC service. Instrument
+// only its local-equivalent game runtime in the disposable test browser.
 function instrumentEncounterSite(site) {
   const script = files => [...files].find(([name]) => /^game\.[a-f\d]{16}\.js$/.test(name));
-  const [releaseName] = script(renderBuild(true));
+  const [releaseName, release] = script(renderBuild(true));
   const [, probes] = script(renderBuild(true,{diagnostics:true}));
-  const origin = new URL(site).origin;
+  const remote = new URL(releaseName,site).href;
+  let verified;
   return async page => {
-    await page.route(url => url.origin===origin && /\/game\.[a-f\d]{16}\.js$/.test(url.pathname), route => {
-      if (new URL(route.request().url()).pathname.split('/').pop() !== releaseName) {
-        throw Error('The selected deployment differs from this checkout. Run with the matching game revision.');
+    verified ??= page.request.get(remote).then(async response => {
+      if (!response.ok() || await response.text() !== release) {
+        throw Error('The deployment does not serve this checkout’s game bundle. Select the matching revision.');
       }
-      return route.fulfill({contentType:'text/javascript; charset=utf-8',body:probes});
+      console.log('Testing real encounter signaling and WebRTC with browser probes for ' + releaseName);
     });
+    await verified;
+    await page.route(remote,route => route.fulfill({contentType:'text/javascript; charset=utf-8',body:probes}));
   };
 }
 module.exports = {instrumentEncounterSite};

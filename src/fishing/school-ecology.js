@@ -1,7 +1,7 @@
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { mulberry32 } from '../core/math.js';
 import { feedingCell } from './grounds-and-gear.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 
 /* Disturbed schools retain pressure in world coordinates, independently of rod or camera. */
 const FishingEcology = {

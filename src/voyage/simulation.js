@@ -1,11 +1,12 @@
-import { byId } from '../ui/dom.js';
+import { Boat } from '../vessels/boat-state.js';
+import { modalPaused } from '../ui/voyage-pause.js';
 import { clamp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { NightMeteors } from '../world/night-meteors.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Islands, SleeperPassage } from '../world/coastlines.js';
-import { Boat, Spray } from '../vessels/sailing.js';
+import { Spray, updateBoat } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
 import { Schools, StarTide } from '../wildlife/schools.js';
@@ -29,6 +30,7 @@ import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingRodMotion } from '../fishing/tackle-renderer.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
+import { S } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { VoyageSurvival } from './survival.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
@@ -39,17 +41,8 @@ import { CampShore } from '../camping/shore.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
-// Authoritative voyage time and motion persist across presentation frames.
-const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
-
-const voyagePausePanels = ['wreck-report','port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper','sea-bottles'].map(id=>byId(id));
-const voyageChartPanel = byId('chart');
-
-function modalPaused() {
-  return (voyageChartPanel.open && !PassagePilot.target) || voyagePausePanels.some(panel=>panel.open);
-}
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
-  if (modalPaused()) return;
+  if (modalPaused(PassagePilot.target)) return;
   simulateVoyage(dt,helmDt,viewDt);
   Sky.updateLighting();
   if (presentDt) presentVoyage(presentDt);
@@ -74,7 +67,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
     if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
     if (VoyageSurvival.phase==='overboard') Object.assign(input,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
-    slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust, helmDt / n));
+    slam = Math.max(slam, updateBoat(Boat, dt / n, input, W, S.gust, helmDt / n));
     if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
@@ -138,4 +131,4 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }
 
-export { S, modalPaused, presentVoyage, simulateVoyage, step, voyageChartPanel, voyagePausePanels };
+export { presentVoyage, simulateVoyage, step };

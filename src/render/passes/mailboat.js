@@ -1,3 +1,4 @@
+import { Boat } from '../../vessels/boat-state.js';
 import { gl } from '../context.js';
 import { Globe } from '../../world/geography.js';
 import { M4, clamp, cross3, lerp, norm3, scale3 } from '../../core/math.js';
@@ -6,8 +7,7 @@ import { shoreCanvas } from '../../shaders/vessels.js';
 import { Waves } from '../../world/waves.js';
 import { MeshBuilder, addFleetHull, fleetDeck } from '../../vessels/geometry.js';
 import { addSeatedHelmsman } from '../../vessels/shipyard.js';
-import { Boat } from '../../vessels/sailing.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { inView } from './surface-objects.js';
 import { MailboatWater } from '../../vessels/mailboat.js';
 

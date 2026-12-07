@@ -109,10 +109,10 @@ async function playEncounter(page) {
   const state=await page.evaluate(async()=>{
     const backup=await sailQA.SaveArchive.snapshot();
     const data=sailQA.SaveArchive.parse(JSON.stringify(backup));
-    const old=sailQA.Ledger.fresh();
+    const old=sailQA.AccountSchema.fresh();
     delete old.journal.discoveries;
     return {photos:data.account.journal.photos.length,discoveries:data.account.journal.discoveries,
-      legacy:sailQA.Ledger.readAccount(old).journal.discoveries,coins:sailQA.Ledger.state.coins,
+      legacy:sailQA.AccountSchema.readAccount(old).journal.discoveries,coins:sailQA.Ledger.state.coins,
       error:sailQA.gl.getError()};
   });
   assert.equal(state.photos,2);

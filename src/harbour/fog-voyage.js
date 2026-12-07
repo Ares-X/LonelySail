@@ -1,15 +1,15 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
-import { angWrap, smooth } from '../core/math.js';
+import { angWrap, smooth, radiansPerDegree } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { HARBOURS } from '../world/landmarks.js';
-import { Boat } from '../vessels/sailing.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
 import {
-  Chart, FogWater, TempleView, bearingText, chartLeg, courseTo, distanceText, radiansPerDegree
+  Chart, FogWater, TempleView, bearingText, chartLeg, courseTo, distanceText
 } from '../navigation/chart.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -18,7 +18,7 @@ import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';

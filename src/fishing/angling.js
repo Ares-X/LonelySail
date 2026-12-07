@@ -1,10 +1,10 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { fleetHalfBeam } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Boat } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -20,8 +20,9 @@ import { FishMarket } from '../harbour/fish-market.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
-import { S } from '../voyage/simulation.js';
-import { Ledger, voyageProgressPrefix } from '../storage/ledger.js';
+import { S } from '../voyage/state.js';
+import { Ledger } from '../storage/ledger.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.

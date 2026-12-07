@@ -79,7 +79,7 @@ async function main() {
     await load(page);
     // Seed the prior published schema directly in this temporary browser profile.
     await page.evaluate(async()=>{
-      const legacy=sailQA.Ledger.fresh();
+      const legacy=sailQA.AccountSchema.fresh();
       delete legacy.finance;
       legacy.coins=73; legacy.freight.completed=3; legacy.fishMarket.bait.worm=17;
       await new Promise((resolve,reject)=>{
@@ -132,14 +132,14 @@ async function main() {
 
     // Stress the bounded paper trail separately from the account tested above.
     const longRun=await page.evaluate(()=>{
-      const d=sailQA.Ledger.fresh(); d.coins=0;
+      const d=sailQA.AccountSchema.fresh(); d.coins=0;
       for (let period=0;period<40;period++) sailQA.Treasury.settle(d,40,'急信底薪');
       const {entries,turn,income}=d.finance;
       return [entries.length,turn,income,d.coins,entries.at(-1).balance,sailQA.Treasury.terms(d).limit,sailQA.Treasury.quote(d,220).total];
     });
     assert.deepEqual(longRun,[32,40,1600,1600,360,220,234]);
     const capped=await page.evaluate(()=>{
-      const d=sailQA.Ledger.fresh();
+      const d=sailQA.AccountSchema.fresh();
       d.finance.share={...sailQA.Treasury.shares[1],start:0,turnover:0,ticket:1};
       for (let i=0;i<7;i++) sailQA.Treasury.settle(d,200,'整舱交割');
       const pos=sailQA.Treasury.position(d);

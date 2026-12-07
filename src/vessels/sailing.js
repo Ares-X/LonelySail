@@ -21,12 +21,12 @@ import { PR } from '../render/programs.js';
 import { emptyVAO, vessel } from '../render/scene-resources.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { radiansPerDegree } from '../navigation/chart.js';
+import { Boat } from './boat-state.js';
 import { keyHalyard } from '../input/helm.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingStation } from '../fishing/station-and-sound.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { Freight } from '../harbour/freight.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
@@ -478,280 +478,259 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
   const slope = Math.max(Math.hypot(gx, gz), .001);
   return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
 }
-const Boat = {
-  ship: null, yard: 0,
-  x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
-  sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
-  airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,
-  get sailLoads() { return this.airRig?.loads; },
-  heel: 0, trimErr: 0, ideal: 0, wet: 0, slamCD: 0, drive: 0, autoTrim: false, ground: 0, gybe: 0,
-  massKg: 0,
-  hullSea: new Float32Array(6), hullWash: new Float32Array(5*4),
-  waterFlow: new Float64Array(6), waterAcceleration: new Float64Array(6), sectionWet: [1,1,1],
-  waterShip: null, displacedM3: 0, waterborne: false, airTime: 0, reentryAge: -1,
-  entryImpact: 0, entryPoint: {x:0,y:0,z:0,side:0,entry:0},
-  bowArmed: false, bowHit: {strength: 0, side: 0, entry: 0, x: 0, y: 0, z: 0},
-  bowWater: [0,0], bowWet: [1,1], bowEntry: [0,0], bowImmersion: [0,0],
-  model: M4.ident(), inv: M4.ident(), hb: 0, hs: 0, tw: [0, 0], apparent: [0, 0], twFrom: 0,
-  get backing() { return this.u < -.1; },
-  castOff(bearing) {
-    this.heading=-bearing*radiansPerDegree; this.u=1; this.v=0; this.yawRate=0; this.rudder=0;
-  },
-  fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; },
-  update(dt, input, W, gust, helmDt=dt) {
-    const f = this.fwd(), sx = [Math.cos(this.heading), -Math.sin(this.heading)]; // sx = port (+x local)
-    // wind (air velocity)
-    const wa = Waves.windAng + gust.dir, ws = W.wind * gust.k;
-    const tw = [Math.sin(wa) * ws, Math.cos(wa) * ws]; this.tw = tw;
-    const ap = this.apparent; // air velocity relative to the hull, port and forward in m/s
-    ap[0] = tw[0] * sx[0] + tw[1] * sx[1] - this.v;
-    ap[1] = tw[0] * f[0] + tw[1] * f[1] - this.u;
-    const aws = this.aws = Math.hypot(ap[0], ap[1]);
-    const uF = [ap[0] / (aws || 1), ap[1] / (aws || 1)];
-    const awa = this.awa = aws ? Math.atan2(Math.abs(ap[0]), -ap[1]) : 0;
-    if (Math.abs(ap[0]) > .14) {
-      const newLee = Math.sign(ap[0]);
-      if (newLee !== this.lee && ap[1] > .6 && this.area > .1) this.gybe = 1;
-      this.lee = newLee;
-    }
-    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
-    const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
-    const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30;
-    const cargoKg = Freight.cargoKg+waterKg;
-    const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
-    // Horizontal force coefficients are calibrated at the design displacement.
-    const massRatio = sections.hydro.dryMassKg / massKg;
-    // controls
-    this.sheet = clamp(this.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
-    this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
-    if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
-    this.area = anchored ? 0 : clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
-    // boom: pushed to leeward, limited by sheet and by the wind itself
-    // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
-    // On square rigs the crew works the course clewlines, with a longer haul.
-    const spillTarget = input.spill ? 1 : 0;
-    const spillRate = ship.squareRig ? (input.spill ? .52 : .36)/Math.sqrt(ship.inertia) : input.spill ? 3 : 1.25;
-    this.spill += clamp(spillTarget-this.spill, -dt*spillRate, dt*spillRate);
-    const workingSheet = ship.squareRig ? this.sheet : lerp(this.sheet,1.57,this.spill);
-    const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
-    const bT = -lee * bFree;
-    const swing = Math.abs(bT - this.boom) > 0.6;
-    this.boom += (bT - this.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
-    const jT = -lee * Math.min(this.sheet * 0.72, Math.max(awa - 0.05, 0), 0.85);
-    this.jib += (jT - this.jib) * (1 - Math.exp(-dt * 3));
-    if(ship.squareRig) {
-      const tack=smooth(.014,.10,Math.abs(uF[0]));
-      const yard=lee*tack*clamp(Math.PI/2-bFree,0,1.04);
-      this.yard+=(yard-this.yard)*-Math.expm1(-dt*1.9);
-    }
-    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
-    const windage=.0011*aws*aws;
-    const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
-    const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
-    const heel=1.02*Math.tanh(.27*ship.heel*rigForce.heel/1.02);
-    this.heel=Math.abs(heel); this.drive=Fz;
-    const trimDelta=this.sheet-this.ideal;
-    this.trimErr=this.area<.02||aws<.35?0:trimDelta<-.22?-1:trimDelta>.20&&this.alpha<.19?1:0;
-    const towing=Fishing.phase==='fight' && Fishing.fightClass!=='small';
-    let lineSide=0, lineFore=0, lineYaw=0, lineRoll=0, linePitch=0, lineDown=0;
-    if (towing) {
-      const grip=FishingStation.grip;
-      const horizontal=Math.sqrt(Math.max(0,1-Fishing.lineSlope**2));
-      const bearing=Fishing.angle-this.heading;
-      const breadth=ship.beam+2*ship.hullOffset;
-      const displacement=(ship.length/7)**1.45*(breadth/2.24)**.65;
-      const pull=(.75+6.2*(1-Math.exp(-(Fishing.catchFish.weight-12)/85)))*Fishing.towLoad/displacement;
-      lineSide=pull*horizontal*Math.sin(bearing); lineFore=pull*horizontal*Math.cos(bearing);
-      lineDown=pull*Fishing.lineSlope;
-      const armY=grip[1]-this.y;
-      const armX=(grip[0]-this.x)*sx[0]+(grip[2]-this.z)*sx[1];
-      const armZ=(grip[0]-this.x)*f[0]+(grip[2]-this.z)*f[1];
-      // The keel resists spinning while the hull is pulled broadside.
-      lineYaw=armZ*lineSide-armX*lineFore-this.yawRate*ship.length**2*(.11+.035*Math.abs(this.v));
-      lineRoll=-.70*Math.tanh((armY*lineSide+armX*lineDown)*.23*ship.heel/breadth);
-      linePitch=.27*Math.tanh((armY*lineFore+armZ*lineDown)*.45/ship.length);
-    }
-    const waveResistance=sampleHullFlow(this,sections,f[0],f[1]);
-    const flow=this.waterFlow, accel=this.waterAcceleration;
-    // The stern moves sideways as the hull yaws. Water pressure normal to the
-    // blade both turns the boat and takes speed off when the helm is put over.
-    this.rudder += (input.steer * .6 - this.rudder) * (1 - Math.exp(-dt * 4));
-    const lever = .44 * ship.length, breadth = ship.beam + 2 * ship.hullOffset;
-    const yawInertia = (ship.length ** 2 + breadth ** 2) / 12;
-    const sternSide = this.v - lever * this.yawRate - flow[4];
-    const sternAhead = this.u - flow[5];
-    const rs = Math.sin(this.rudder), rc = Math.cos(this.rudder);
-    const bladeWet=sameHull?this.sectionWet[2]:1;
-    const rudderLoad = -.19 * ship.helm * (1 + .22 * fit.helm) * bladeWet * Math.hypot(sternAhead, sternSide) * (sternAhead * rs + sternSide * rc);
-    const rudderSide = rudderLoad * rc;
-    // Waterline drag rises sharply above each hull's displacement speed.
-    const u = this.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig);
-    let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0, wetHull=0;
-    for(let i=0;i<3;i++){
-      const s=sections[i], w=s.massFraction, wet=sameHull?this.sectionWet[i]:1, ahead=u-flow[2*i+1];
-      wetHull+=w*wet; meanAhead+=w*flow[2*i+1];
-      const lateral=this.v+this.yawRate*s.flowArm-flow[2*i];
-      // First-order pressure integrates over the mean displaced volume.
-      // Drag acts on the actually wetted section and opposes relative slip.
-      surge+=w*wet*.78*accel[2*i+1];
-      const crossforce=wet*(.56*accel[2*i]-(.58+.40*Math.abs(lateral)/s.flowDraft)*lateral/ship.inertia);
-      sway+=w*crossforce;
-      waterMoment+=w*s.flowArm*crossforce;
-      drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
-               .55*Math.max(0,ahead-hullSpeed)**2);
-    }
-    // Manual headway assist keeps a little steerage directly into wind.
-    // Request pace from true wind, and force from speed through the water.
-    // The sails already contribute Fz. Rudder drag and cargo still act.
-    let aheadForce=0;
-    if (input.ahead && wetHull>0 && !input.spill) {
-      const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
-      const windLoad=-Math.expm1(-.38*ws);
-      const pace=hullSpeed*(.44+windLoad*(.17+1.24*following));
-      const demand=(pace-(u-meanAhead))*1.2+drag-Fz;
-      aheadForce=clamp(demand,0,1.8*Math.sqrt(ship.inertia))*Math.min(wetHull,1)*(1-this.spill);
-    }
-    this.u += massRatio*((Fz + aheadForce + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
-    this.u = lerp(this.u, meanAhead+clamp(this.u-meanAhead,-1.2,8), Math.min(1,wetHull));
-    // The keel's lift acts near midships; the two ends can meet entirely
-    // different crossflows when a crest strikes the quarter.
-    const keelAhead=u-flow[3], keelSide=(this.v-flow[2])*(sameHull?this.sectionWet[1]:1);
-    this.v += massRatio*((Fx*.55+lineSide+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
-    const rigMoment=rigForce.yaw;
-    const weatherMoment = -.13 * wetHull * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
-    const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(this.yawRate))*this.yawRate;
-    this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
-                     waterMoment/yawInertia)*dt;
-    // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
-    if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
-    if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
-    // Preserve earth-frame momentum through the turn. The keel then arrests
-    // the lateral slip and gradually bends the track into the new heading.
-    this.heading += this.yawRate * dt;
-    const sinH = Math.sin(this.heading), cosH = Math.cos(this.heading);
-    let vx = f[0] * this.u + sx[0] * this.v, vz = f[1] * this.u + sx[1] * this.v;
-    let nx = this.x + vx * dt, nz = this.z + vz * dt;
-    this.ground = Math.max(0, this.ground - dt);
-    // A grounding correction can carry a hull into the adjacent quay. Test
-    // its fenders against that corrected position, even on the same step.
-    for(let surface=0;!moored && surface<2;surface++) {
-      const hit=surface===0 ?
-        keelContact(nx,nz,sinH,cosH,ship,sections,cargoKg/(seaDensity*sections.hydro.waterplaneM2)) :
-        harbourContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship.length*.48,sections[1].edge);
-      if(!hit)continue;
-      const stepReach = (Math.hypot(vx, vz) + Math.abs(this.yawRate) * ship.length + .7) * dt;
-      const closing = vx * hit.nx + vz * hit.nz + this.yawRate * hit.lever;
-      if (closing > 0) {
-        const impulse = closing / (1 + hit.lever * hit.lever / yawInertia);
-        vx -= hit.nx * impulse; vz -= hit.nz * impulse;
-        this.yawRate -= hit.lever * impulse / yawInertia;
-        if (this.ground <= 0 && closing > .4) {
-          if (closing>1 && fit.condition>0) Shipyard.strike(ship.id,closing);
-          if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
-            Snd.directionPan(hit.nx, hit.nz));
-          this.ground = 1.2;
-        }
-      }
-      if(hit.burial>0) {
-        // The fraction of weight borne by the bed arrests tangential slip;
-        // with a level bottom the whole horizontal velocity is tangential.
-        const load=clamp(hit.burial/ship.depth,0,1);
-        const normalSpeed=vx*hit.nx+vz*hit.nz;
-        const tx=vx-normalSpeed*hit.nx, tz=vz-normalSpeed*hit.nz;
-        const drag=Math.min(1,.48*gravity*load*dt/Math.max(.001,Math.hypot(tx,tz)));
-        vx-=tx*drag; vz-=tz*drag;
-        this.yawRate*=Math.exp(-3*load*dt);
-      }
-      // A newly exchanged, larger hull can already straddle a shoal.
-      // Recover steadily while allowing motion along or away from the bank.
-      const correction = Math.min(hit.depth, stepReach);
-      nx -= hit.nx * correction; nz -= hit.nz * correction;
-    }
-    if (towing) Fishing.towedMetres+=Math.hypot(nx-this.x,nz-this.z);
-    this.x = nx; this.z = nz;
-    this.u = vx * sinH + vz * cosH; this.v = vx * cosH - vz * sinH;
-    this.speed = this.u;
-
-    const rigLever=this.airRig.height/ship.inertia;
-    const maxHeelLever=.17*ship.beam+.25*ship.hullOffset;
-    const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*
-      Math.tanh(rigForce.heel*rigLever/(gravity*maxHeelLever));
-    floatHull(this,sections,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown);
-    const invStep=sameHull&&dt>0 ? 1/dt : 0;
-    let alongSlope=0,crossSlope=0;
-    for(const row of sections.hydro.rows){
-      if(row.section<0) continue;
-      const s=sections[row.section];
-      alongSlope+=.5*(row.port+row.star)*s.pitchWeight;
-      crossSlope+=(row.port-row.star)*s.rollWeight;
-    }
-    // Waterline height uses the same pitch/roll order as the rendered hull.
-    // The two floats can enter different crests even when their mean is flat.
-    const bow = sections[0], bowY = this.y - Math.sin(this.pitch) * bow.z;
-    const bowHeel = Math.cos(this.pitch) * Math.sin(this.roll) * bow.support;
-    const previousDepth = (this.bowImmersion[0] + this.bowImmersion[1]) * .5;
-    for (let i = 0; i < 2; i++) {
-      const immersion = this.bowWater[i] - (bowY + (i === 0 ? bowHeel : -bowHeel));
-      const wet = this.waterborne ? smooth(-bow.draft, -.88 * bow.draft, immersion) : 0;
-      this.bowEntry[i] = Math.max(0,(immersion-this.bowImmersion[i])*invStep)*wet;
-      this.bowWet[i] = wet; this.bowImmersion[i] = immersion;
-    }
-    const [port, starboard] = this.bowImmersion, depth = (port + starboard) * .5;
-    // A rail can dip from heel alone. A deck-breaking impact needs the bow
-    // to enter a rising crest, and a new trough before it can strike again.
-    const flooded = depth + Math.min(Math.abs(port - starboard) * .23, .22 * ship.depth) - .15 * ship.depth;
-    if (!sameHull) { this.slamCD = 0; this.bowArmed = false; }
-    if (flooded < -.07 * ship.depth) this.bowArmed = true;
-    this.slamCD = Math.max(0, this.slamCD - dt);
-    let slamI = 0;
-    if (sameHull && this.waterborne && this.bowArmed && this.slamCD === 0 && flooded > .015 * ship.depth) {
-      const [portRate, starRate] = this.bowEntry;
-      const entry = (depth-previousDepth)*invStep + .20*Math.abs(portRate-starRate);
-      const headSea = smooth(.012, .18, alongSlope) * clamp(alongSlope / Math.max(.04, Math.hypot(alongSlope, crossSlope)), 0, 1);
-      if (entry > lerp(.96, .68, headSea)) {
-        slamI = clamp(((entry - .32) * (.70 + .58 * headSea) + .62 * flooded) *
-          (1 + .055 * Math.max(this.u, 0) * headSea), .12, 3);
-        const bias = clamp((port - starboard) / (.46 * ship.depth) + .14 * (portRate - starRate), -1, 1);
-        const half = bias < 0 ? -1 : 1;
-        const side = ship.hullOffset ? half * Math.max(.04, Math.abs(bias)) : bias;
-        const offset = (ship.hullOffset ? half : side) * bow.support;
-        Object.assign(this.bowHit, {strength: slamI, side, entry,
-          x: this.x + sinH * bow.z + cosH * offset, z: this.z + cosH * bow.z - sinH * offset,
-          y: lerp(this.bowWater[1], this.bowWater[0], .5 + .5 * offset / bow.support)});
-        this.bowArmed = false; this.slamCD = .40;
-      }
-    }
-    this.wet = clamp(this.wet + W.rain * .8 * dt - dt * .03, 0, 1);
-    this.model = M4.trs([this.x, this.y, this.z], this.heading, this.pitch, this.roll);
-    this.inv = M4.inv(this.model);
-    DeckWash.update(this,dt,W.wind);
-    // The buoyancy probes already have water height and vertical velocity.
-    // Keep the highest soaked fibres longer than the free film draining below.
-    for(const row of sections.hydro.rows){
-      if(row.section<0) continue;
-      const section=sections[row.section];
-      const mid=(row.port+row.star)*.5-this.y-this.model[9]*row.z;
-      const across=(row.port-row.star)*.5*section.edge/row.support-this.model[1]*section.edge;
-      const station=Math.round(2+2*row.z/sections[0].z);
-      const bowWeight=Math.max(0,row.z/sections[0].z), rail=fleetDeck(ship,row.z)+.08;
-      for(let side=0;side<2;side++){
-        const sign=side?-1:1, index=4*station+2*side;
-        const water=(mid+sign*across)/Math.max(.28,this.model[5]);
-        // A rising crest and the head of water at a moving bow throw wash
-        // above the still waterline. An airborne hull receives no spray.
-        const closing=(side?row.starV:row.portV)-this.vy+this.pv*row.z-sign*this.rv*section.edge;
-        const head=(.62*Math.max(0,closing)**2+.32*bowWeight*Math.max(0,this.u)**2)/(2*gravity);
-        const splash=this.waterborne?smooth(-section.draft,0,water)*Math.min(.62*ship.depth,head):0;
-        const level=clamp(water+splash,-ship.depth,rail);
-        const wash=this.hullWash;
-        wash[index]=sameHull?Math.max(level,wash[index]-dt*(.008+.0012*W.wind)):level;
-        wash[index+1]=sameHull?Math.max(level,wash[index+1]-dt*(.058+.016*ship.depth)):level;
-      }
-    }
-    return slamI;
+function updateBoat(boat, dt, input, W, gust, helmDt=dt) {
+  const f = boat.fwd(), sx = [Math.cos(boat.heading), -Math.sin(boat.heading)]; // sx = port (+x local)
+  // wind (air velocity)
+  const wa = Waves.windAng + gust.dir, ws = W.wind * gust.k;
+  const tw = [Math.sin(wa) * ws, Math.cos(wa) * ws]; boat.tw = tw;
+  const ap = boat.apparent; // air velocity relative to the hull, port and forward in m/s
+  ap[0] = tw[0] * sx[0] + tw[1] * sx[1] - boat.v;
+  ap[1] = tw[0] * f[0] + tw[1] * f[1] - boat.u;
+  const aws = boat.aws = Math.hypot(ap[0], ap[1]);
+  const uF = [ap[0] / (aws || 1), ap[1] / (aws || 1)];
+  const awa = boat.awa = aws ? Math.atan2(Math.abs(ap[0]), -ap[1]) : 0;
+  if (Math.abs(ap[0]) > .14) {
+    const newLee = Math.sign(ap[0]);
+    if (newLee !== boat.lee && ap[1] > .6 && boat.area > .1) boat.gybe = 1;
+    boat.lee = newLee;
   }
-};
+  const lee = boat.lee, ship = boat.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
+  const sections = waterplanes.get(ship), sameHull = boat.waterShip === ship;
+  const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30;
+  const cargoKg = Freight.cargoKg+waterKg;
+  const massKg = boat.massKg = sections.hydro.dryMassKg + cargoKg;
+  // Horizontal force coefficients are calibrated at the design displacement.
+  const massRatio = sections.hydro.dryMassKg / massKg;
+  // controls
+  boat.sheet = clamp(boat.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
+  boat.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
+  if (boat.autoTrim) boat.sheet += (boat.ideal - boat.sheet) * (1 - Math.exp(-dt * 1.5));
+  boat.area = anchored ? 0 : clamp(boat.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
+  // boom: pushed to leeward, limited by sheet and by the wind itself
+  // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
+  // On square rigs the crew works the course clewlines, with a longer haul.
+  const spillTarget = input.spill ? 1 : 0;
+  const spillRate = ship.squareRig ? (input.spill ? .52 : .36)/Math.sqrt(ship.inertia) : input.spill ? 3 : 1.25;
+  boat.spill += clamp(spillTarget-boat.spill, -dt*spillRate, dt*spillRate);
+  const workingSheet = ship.squareRig ? boat.sheet : lerp(boat.sheet,1.57,boat.spill);
+  const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
+  const bT = -lee * bFree;
+  const swing = Math.abs(bT - boat.boom) > 0.6;
+  boat.boom += (bT - boat.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
+  const jT = -lee * Math.min(boat.sheet * 0.72, Math.max(awa - 0.05, 0), 0.85);
+  boat.jib += (jT - boat.jib) * (1 - Math.exp(-dt * 3));
+  if(ship.squareRig) {
+    const tack=smooth(.014,.10,Math.abs(uF[0]));
+    const yard=lee*tack*clamp(Math.PI/2-bFree,0,1.04);
+    boat.yard+=(yard-boat.yard)*-Math.expm1(-dt*1.9);
+  }
+  const rigForce=sailForces(boat,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
+  const windage=.0011*aws*aws;
+  const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
+  const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
+  const heel=1.02*Math.tanh(.27*ship.heel*rigForce.heel/1.02);
+  boat.heel=Math.abs(heel); boat.drive=Fz;
+  const trimDelta=boat.sheet-boat.ideal;
+  boat.trimErr=boat.area<.02||aws<.35?0:trimDelta<-.22?-1:trimDelta>.20&&boat.alpha<.19?1:0;
+  const towing=Fishing.phase==='fight' && Fishing.fightClass!=='small';
+  let lineSide=0, lineFore=0, lineYaw=0, lineRoll=0, linePitch=0, lineDown=0;
+  if (towing) {
+    const grip=FishingStation.grip;
+    const horizontal=Math.sqrt(Math.max(0,1-Fishing.lineSlope**2));
+    const bearing=Fishing.angle-boat.heading;
+    const breadth=ship.beam+2*ship.hullOffset;
+    const displacement=(ship.length/7)**1.45*(breadth/2.24)**.65;
+    const pull=(.75+6.2*(1-Math.exp(-(Fishing.catchFish.weight-12)/85)))*Fishing.towLoad/displacement;
+    lineSide=pull*horizontal*Math.sin(bearing); lineFore=pull*horizontal*Math.cos(bearing);
+    lineDown=pull*Fishing.lineSlope;
+    const armY=grip[1]-boat.y;
+    const armX=(grip[0]-boat.x)*sx[0]+(grip[2]-boat.z)*sx[1];
+    const armZ=(grip[0]-boat.x)*f[0]+(grip[2]-boat.z)*f[1];
+    // The keel resists spinning while the hull is pulled broadside.
+    lineYaw=armZ*lineSide-armX*lineFore-boat.yawRate*ship.length**2*(.11+.035*Math.abs(boat.v));
+    lineRoll=-.70*Math.tanh((armY*lineSide+armX*lineDown)*.23*ship.heel/breadth);
+    linePitch=.27*Math.tanh((armY*lineFore+armZ*lineDown)*.45/ship.length);
+  }
+  const waveResistance=sampleHullFlow(boat,sections,f[0],f[1]);
+  const flow=boat.waterFlow, accel=boat.waterAcceleration;
+  // The stern moves sideways as the hull yaws. Water pressure normal to the
+  // blade both turns the boat and takes speed off when the helm is put over.
+  boat.rudder += (input.steer * .6 - boat.rudder) * (1 - Math.exp(-dt * 4));
+  const lever = .44 * ship.length, breadth = ship.beam + 2 * ship.hullOffset;
+  const yawInertia = (ship.length ** 2 + breadth ** 2) / 12;
+  const sternSide = boat.v - lever * boat.yawRate - flow[4];
+  const sternAhead = boat.u - flow[5];
+  const rs = Math.sin(boat.rudder), rc = Math.cos(boat.rudder);
+  const bladeWet=sameHull?boat.sectionWet[2]:1;
+  const rudderLoad = -.19 * ship.helm * (1 + .22 * fit.helm) * bladeWet * Math.hypot(sternAhead, sternSide) * (sternAhead * rs + sternSide * rc);
+  const rudderSide = rudderLoad * rc;
+  // Waterline drag rises sharply above each hull's displacement speed.
+  const u = boat.u, hullSpeed=ship.hullSpeed*(1+.05*fit.rig);
+  let drag=0, surge=0, sway=0, waterMoment=0, meanAhead=0, wetHull=0;
+  for(let i=0;i<3;i++){
+    const s=sections[i], w=s.massFraction, wet=sameHull?boat.sectionWet[i]:1, ahead=u-flow[2*i+1];
+    wetHull+=w*wet; meanAhead+=w*flow[2*i+1];
+    const lateral=boat.v+boat.yawRate*s.flowArm-flow[2*i];
+    // First-order pressure integrates over the mean displaced volume.
+    // Drag acts on the actually wetted section and opposes relative slip.
+    surge+=w*wet*.78*accel[2*i+1];
+    const crossforce=wet*(.56*accel[2*i]-(.58+.40*Math.abs(lateral)/s.flowDraft)*lateral/ship.inertia);
+    sway+=w*crossforce;
+    waterMoment+=w*s.flowArm*crossforce;
+    drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
+             .55*Math.max(0,ahead-hullSpeed)**2);
+  }
+  // Manual headway assist keeps a little steerage directly into wind.
+  // Request pace from true wind, and force from speed through the water.
+  // The sails already contribute Fz. Rudder drag and cargo still act.
+  let aheadForce=0;
+  if (input.ahead && wetHull>0 && !input.spill) {
+    const following=.5+.5*(tw[0]*f[0]+tw[1]*f[1])/Math.max(ws,.01);
+    const windLoad=-Math.expm1(-.38*ws);
+    const pace=hullSpeed*(.44+windLoad*(.17+1.24*following));
+    const demand=(pace-(u-meanAhead))*1.2+drag-Fz;
+    aheadForce=clamp(demand,0,1.8*Math.sqrt(ship.inertia))*Math.min(wetHull,1)*(1-boat.spill);
+  }
+  boat.u += massRatio*((Fz + aheadForce + lineFore + rudderLoad * rs - drag) / ship.inertia + surge) * dt;
+  boat.u = lerp(boat.u, meanAhead+clamp(boat.u-meanAhead,-1.2,8), Math.min(1,wetHull));
+  // The keel's lift acts near midships; the two ends can meet entirely
+  // different crossflows when a crest strikes the quarter.
+  const keelAhead=u-flow[3], keelSide=(boat.v-flow[2])*(sameHull?boat.sectionWet[1]:1);
+  boat.v += massRatio*((Fx*.55+lineSide+rudderSide-keelSide*(.32+2.4*Math.min(Math.abs(keelAhead),3)))/ship.inertia+sway)*dt;
+  const rigMoment=rigForce.yaw;
+  const weatherMoment = -.13 * wetHull * heel * Math.abs(heel) * Math.max(u, 0) ** 2;
+  const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(boat.yawRate))*boat.yawRate;
+  boat.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
+                   waterMoment/yawInertia)*dt;
+  // Hold the starting mooring while the sea and the hull continue moving.
+  const moored=!underway || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+  if (anchored) Anchorage.restrain(boat,dt,f[0],f[1]);
+  if (moored) { boat.u = 0; boat.v = 0; boat.yawRate = 0; }
+  // Preserve earth-frame momentum through the turn. The keel then arrests
+  // the lateral slip and gradually bends the track into the new heading.
+  boat.heading += boat.yawRate * dt;
+  const sinH = Math.sin(boat.heading), cosH = Math.cos(boat.heading);
+  let vx = f[0] * boat.u + sx[0] * boat.v, vz = f[1] * boat.u + sx[1] * boat.v;
+  let nx = boat.x + vx * dt, nz = boat.z + vz * dt;
+  boat.ground = Math.max(0, boat.ground - dt);
+  // A grounding correction can carry a hull into the adjacent quay. Test
+  // its fenders against that corrected position, even on the same step.
+  for(let surface=0;!moored && surface<2;surface++) {
+    const hit=surface===0 ?
+      keelContact(nx,nz,sinH,cosH,ship,sections,cargoKg/(seaDensity*sections.hydro.waterplaneM2)) :
+      harbourContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship.length*.48,sections[1].edge);
+    if(!hit)continue;
+    const stepReach = (Math.hypot(vx, vz) + Math.abs(boat.yawRate) * ship.length + .7) * dt;
+    const closing = vx * hit.nx + vz * hit.nz + boat.yawRate * hit.lever;
+    if (closing > 0) {
+      const impulse = closing / (1 + hit.lever * hit.lever / yawInertia);
+      vx -= hit.nx * impulse; vz -= hit.nz * impulse;
+      boat.yawRate -= hit.lever * impulse / yawInertia;
+      if (boat.ground <= 0 && closing > .4) {
+        if (closing>1 && fit.condition>0) Shipyard.strike(ship.id,closing);
+        if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
+          Snd.directionPan(hit.nx, hit.nz));
+        boat.ground = 1.2;
+      }
+    }
+    if(hit.burial>0) {
+      // The fraction of weight borne by the bed arrests tangential slip;
+      // with a level bottom the whole horizontal velocity is tangential.
+      const load=clamp(hit.burial/ship.depth,0,1);
+      const normalSpeed=vx*hit.nx+vz*hit.nz;
+      const tx=vx-normalSpeed*hit.nx, tz=vz-normalSpeed*hit.nz;
+      const drag=Math.min(1,.48*gravity*load*dt/Math.max(.001,Math.hypot(tx,tz)));
+      vx-=tx*drag; vz-=tz*drag;
+      boat.yawRate*=Math.exp(-3*load*dt);
+    }
+    // A newly exchanged, larger hull can already straddle a shoal.
+    // Recover steadily while allowing motion along or away from the bank.
+    const correction = Math.min(hit.depth, stepReach);
+    nx -= hit.nx * correction; nz -= hit.nz * correction;
+  }
+  if (towing) Fishing.towedMetres+=Math.hypot(nx-boat.x,nz-boat.z);
+  boat.x = nx; boat.z = nz;
+  boat.u = vx * sinH + vz * cosH; boat.v = vx * cosH - vz * sinH;
+  boat.speed = boat.u;
+
+  const rigLever=boat.airRig.height/ship.inertia;
+  const maxHeelLever=.17*ship.beam+.25*ship.hullOffset;
+  const sailMoment=sections.hydro.dryMassKg*gravity*maxHeelLever*
+    Math.tanh(rigForce.heel*rigLever/(gravity*maxHeelLever));
+  floatHull(boat,sections,massKg,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,rigForce.vertical/ship.inertia-lineDown);
+  const invStep=sameHull&&dt>0 ? 1/dt : 0;
+  let alongSlope=0,crossSlope=0;
+  for(const row of sections.hydro.rows){
+    if(row.section<0) continue;
+    const s=sections[row.section];
+    alongSlope+=.5*(row.port+row.star)*s.pitchWeight;
+    crossSlope+=(row.port-row.star)*s.rollWeight;
+  }
+  // Waterline height uses the same pitch/roll order as the rendered hull.
+  // The two floats can enter different crests even when their mean is flat.
+  const bow = sections[0], bowY = boat.y - Math.sin(boat.pitch) * bow.z;
+  const bowHeel = Math.cos(boat.pitch) * Math.sin(boat.roll) * bow.support;
+  const previousDepth = (boat.bowImmersion[0] + boat.bowImmersion[1]) * .5;
+  for (let i = 0; i < 2; i++) {
+    const immersion = boat.bowWater[i] - (bowY + (i === 0 ? bowHeel : -bowHeel));
+    const wet = boat.waterborne ? smooth(-bow.draft, -.88 * bow.draft, immersion) : 0;
+    boat.bowEntry[i] = Math.max(0,(immersion-boat.bowImmersion[i])*invStep)*wet;
+    boat.bowWet[i] = wet; boat.bowImmersion[i] = immersion;
+  }
+  const [port, starboard] = boat.bowImmersion, depth = (port + starboard) * .5;
+  // A rail can dip from heel alone. A deck-breaking impact needs the bow
+  // to enter a rising crest, and a new trough before it can strike again.
+  const flooded = depth + Math.min(Math.abs(port - starboard) * .23, .22 * ship.depth) - .15 * ship.depth;
+  if (!sameHull) { boat.slamCD = 0; boat.bowArmed = false; }
+  if (flooded < -.07 * ship.depth) boat.bowArmed = true;
+  boat.slamCD = Math.max(0, boat.slamCD - dt);
+  let slamI = 0;
+  if (sameHull && boat.waterborne && boat.bowArmed && boat.slamCD === 0 && flooded > .015 * ship.depth) {
+    const [portRate, starRate] = boat.bowEntry;
+    const entry = (depth-previousDepth)*invStep + .20*Math.abs(portRate-starRate);
+    const headSea = smooth(.012, .18, alongSlope) * clamp(alongSlope / Math.max(.04, Math.hypot(alongSlope, crossSlope)), 0, 1);
+    if (entry > lerp(.96, .68, headSea)) {
+      slamI = clamp(((entry - .32) * (.70 + .58 * headSea) + .62 * flooded) *
+        (1 + .055 * Math.max(boat.u, 0) * headSea), .12, 3);
+      const bias = clamp((port - starboard) / (.46 * ship.depth) + .14 * (portRate - starRate), -1, 1);
+      const half = bias < 0 ? -1 : 1;
+      const side = ship.hullOffset ? half * Math.max(.04, Math.abs(bias)) : bias;
+      const offset = (ship.hullOffset ? half : side) * bow.support;
+      Object.assign(boat.bowHit, {strength: slamI, side, entry,
+        x: boat.x + sinH * bow.z + cosH * offset, z: boat.z + cosH * bow.z - sinH * offset,
+        y: lerp(boat.bowWater[1], boat.bowWater[0], .5 + .5 * offset / bow.support)});
+      boat.bowArmed = false; boat.slamCD = .40;
+    }
+  }
+  boat.wet = clamp(boat.wet + W.rain * .8 * dt - dt * .03, 0, 1);
+  boat.model = M4.trs([boat.x, boat.y, boat.z], boat.heading, boat.pitch, boat.roll);
+  boat.inv = M4.inv(boat.model);
+  DeckWash.update(boat,dt,W.wind);
+  // The buoyancy probes already have water height and vertical velocity.
+  // Keep the highest soaked fibres longer than the free film draining below.
+  for(const row of sections.hydro.rows){
+    if(row.section<0) continue;
+    const section=sections[row.section];
+    const mid=(row.port+row.star)*.5-boat.y-boat.model[9]*row.z;
+    const across=(row.port-row.star)*.5*section.edge/row.support-boat.model[1]*section.edge;
+    const station=Math.round(2+2*row.z/sections[0].z);
+    const bowWeight=Math.max(0,row.z/sections[0].z), rail=fleetDeck(ship,row.z)+.08;
+    for(let side=0;side<2;side++){
+      const sign=side?-1:1, index=4*station+2*side;
+      const water=(mid+sign*across)/Math.max(.28,boat.model[5]);
+      // A rising crest and the head of water at a moving bow throw wash
+      // above the still waterline. An airborne hull receives no spray.
+      const closing=(side?row.starV:row.portV)-boat.vy+boat.pv*row.z-sign*boat.rv*section.edge;
+      const head=(.62*Math.max(0,closing)**2+.32*bowWeight*Math.max(0,boat.u)**2)/(2*gravity);
+      const splash=boat.waterborne?smooth(-section.draft,0,water)*Math.min(.62*ship.depth,head):0;
+      const level=clamp(water+splash,-ship.depth,rail);
+      const wash=boat.hullWash;
+      wash[index]=sameHull?Math.max(level,wash[index]-dt*(.008+.0012*W.wind)):level;
+      wash[index+1]=sameHull?Math.max(level,wash[index+1]-dt*(.058+.016*ship.depth)):level;
+    }
+  }
+  return slamI;
+}
 
 /* ============================================================
    life: spray, flying fish, fish schools, seabirds, whales
@@ -974,4 +953,4 @@ function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
   for (let i = 0; i < n; i++) Spray.emit([x + (voyageRandom() - .5) * spread, h, z + (voyageRandom() - .5) * spread], [0, up * (0.5 + voyageRandom()), 0], spread, life, 1, size * (0.6 + voyageRandom() * 0.8));
 }
 
-export { Boat, SPRAY_N, Spray, initializeWaterplanes, keelDraft, measureCanvas, seaDensity, splash, waterplanes };
+export { updateBoat, SPRAY_N, Spray, initializeWaterplanes, keelDraft, measureCanvas, seaDensity, splash, waterplanes };

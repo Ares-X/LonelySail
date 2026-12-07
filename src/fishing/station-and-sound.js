@@ -1,8 +1,9 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { fleetDeck, fleetHalfBeam } from '../vessels/geometry.js';
-import { Boat, Spray } from '../vessels/sailing.js';
+import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Snd } from '../audio/soundscape.js';
 import { RT } from '../render/targets.js';
@@ -17,7 +18,7 @@ import { fishingBedAt } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingHUD } from './catch-journal.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { setSail } from '../startup/voyage.js';
 
 /* ---------- fishing from the port rail ---------- */

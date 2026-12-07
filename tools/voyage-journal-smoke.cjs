@@ -123,8 +123,8 @@ async function log(page) {
 
     const persistence=await page.evaluate(async()=>{
       const book=sailQA.Ledger.state.logbook;
-      const old=sailQA.Ledger.fresh(); delete old.logbook;
-      const oldAccount=sailQA.Ledger.readAccount(old);
+      const old=sailQA.AccountSchema.fresh(); delete old.logbook;
+      const oldAccount=sailQA.AccountSchema.readAccount(old);
       const legacyHasEntries=oldAccount.logbook.voyages.length;
       const backup=await sailQA.SaveArchive.snapshot();
       const parsed=sailQA.SaveArchive.parse(JSON.stringify(backup));

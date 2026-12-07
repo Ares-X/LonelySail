@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from './geography.js';
 import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
 import { LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS } from '../shaders/sky.js';
@@ -5,7 +6,6 @@ import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { HULL, fleetHalfBeam, hullWaterlineAt } from '../vessels/geometry.js';
 import { Weather } from './weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { Snd, lightningStrokes } from '../audio/soundscape.js';
 import { Cam } from '../voyage/camera.js';
 import { voyageRandom } from '../core/voyage-seed.js';

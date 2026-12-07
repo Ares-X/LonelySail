@@ -14,7 +14,7 @@ import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { TempleView } from '../../navigation/chart.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { inView } from './surface-objects.js';
 import { drawFS } from './composite.js';
 

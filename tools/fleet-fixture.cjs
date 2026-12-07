@@ -26,7 +26,7 @@ async function waitForFixtureHull(page,id) {
 // Independent steering samples start at the same berth and clock even if a previous sample was saved.
 async function resetFixtureVoyage(page) {
   await page.evaluate(async()=>{
-    if (typeof sailQA.Ledger==='undefined' || sailQA.isVoyagePreview()) return;
+    if (!window.sailQA?.Ledger || sailQA.isVoyagePreview()) return;
     await sailQA.Ledger.ready;
     sailQA.VoyageSurvival.placeAtPort('home');
     await sailQA.Ledger.change(draft=>{

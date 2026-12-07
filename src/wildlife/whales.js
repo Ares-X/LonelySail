@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
@@ -5,7 +6,7 @@ import { setU } from '../render/webgl.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Islands } from '../world/coastlines.js';
-import { Boat, Spray, splash } from '../vessels/sailing.js';
+import { Spray, splash } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { PR } from '../render/programs.js';
 import { emptyVAO } from '../render/scene-resources.js';

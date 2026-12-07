@@ -1,9 +1,10 @@
+import { Boat } from '../vessels/boat-state.js';
 import { prepareTemplePrograms } from '../render/programs.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
-import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree } from '../core/math.js';
 import { setU } from '../render/webgl.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -12,7 +13,6 @@ import { addSeatedHelmsman } from '../vessels/shipyard.js';
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries } from '../world/coastlines.js';
 import { HARBOURS, harbourContact, homeBayBerth, moonGateSight } from '../world/landmarks.js';
-import { Boat } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { vesselMeshes } from '../render/scene-resources.js';
 import { RenderResolution } from '../render/targets.js';
@@ -24,7 +24,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { UI, skyReading } from '../ui/hud.js';
 import { fishingGrounds } from '../fishing/grounds-and-gear.js';
 import { Fishing } from '../fishing/angling.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { drawVessel } from '../render/passes/vessels.js';
 import { inView } from '../render/passes/surface-objects.js';
 import { Ledger } from '../storage/ledger.js';
@@ -35,7 +35,6 @@ import { setSail } from '../startup/voyage.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const radiansPerDegree = Math.PI / 180;
 const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
@@ -1403,5 +1402,5 @@ const Chart = {
 
 export {
   Chart, FogWater, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText,
-  islandSightRange, noGoAngle, passageRoom, radiansPerDegree, templeSite
+  islandSightRange, noGoAngle, passageRoom, templeSite
 };

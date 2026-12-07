@@ -45,7 +45,7 @@ async function measure(page, kind, degrees) {
       sailQA.Boat.heading = 0; sailQA.Boat.u = speed; sailQA.Boat.v = 0; sailQA.Boat.yawRate = 0;
       const previousPitch = sailQA.Boat.pitch;
       sailQA.Waves.update(frame * dt);
-      sailQA.Boat.update(dt, input, weather, gust);
+      sailQA.updateBoat(sailQA.Boat, dt, input, weather, gust);
       if (frame * dt <= 10 || windTest) continue;
       if (sailQA.Boat.pitch > 0 && previousPitch <= 0) crossings.push(frame * dt);
       if (frame % 12 === 0) yaw.push(sailQA.Boat.yawRate / dt);

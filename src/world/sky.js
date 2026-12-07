@@ -1,7 +1,7 @@
 import { DEPARTURE, Globe, devilReef, pineIsland, sleeperBank, tabletSite } from './geography.js';
 import { TAU, add3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { Weather } from './weather.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { elderWeather } from '../render/passes/apparitions.js';
 
 /* ---------------- Sky model (CPU) ---------------- */

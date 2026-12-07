@@ -6,6 +6,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from './ledger.js';
+import { AccountSchema } from './account-schema.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 const SaveArchive = {
@@ -43,7 +44,7 @@ const SaveArchive = {
       req.onerror=()=>reject(req.error);
       req.onsuccess=async()=>{
         try {
-          const account=Ledger.readAccount(req.result);
+          const account=AccountSchema.readAccount(req.result);
           Ledger.checkArchive(account);
           this.settledSlips(account.fishMarket);
           delete account.fishMarket.receipts;
@@ -63,7 +64,7 @@ const SaveArchive = {
     if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error('存档里缺了港务账本。');
     const albumComplete=Naturalist.validateArchiveAlbum(data.account.journal,data.version);
     if (data.version===3 && (!data.account.fleet || !data.account.navigation)) throw Error('备份缺少船队或航程记录。');
-    const account=Ledger.readAccount(data.account,data.storage?.['lone-sail.ship'] ?? null);
+    const account=AccountSchema.readAccount(data.account,data.storage?.['lone-sail.ship'] ?? null);
     if (data.version!==1 || data.storage!==undefined) {
       if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
         throw Error('存档里的本机设置读不出来。');

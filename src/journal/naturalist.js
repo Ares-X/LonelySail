@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, confirmAction, officeIcon } from '../ui/dom.js';
 import { canvas } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
@@ -5,7 +6,6 @@ import { M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
@@ -20,7 +20,7 @@ import { VoyageJournal } from './voyage-journal.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { render, rendererReady } from '../render/coordinator.js';
@@ -43,13 +43,6 @@ const Naturalist = {
   },
   // Old saves embed photographs in captain. Move each image on the next successful
   // ledger write, in the same transaction as its metadata.
-  storeImages(journal,store) {
-    for (const entry of journal?.photos || []) {
-      if (entry.id && typeof entry.image==='string') {
-        store.put(entry.image,'photo:'+entry.id); delete entry.image;
-      }
-    }
-  },
   async readImage(entry,store) {
     if (entry.image) return entry.image;
     store ??= Ledger.transaction().objectStore('accounts');

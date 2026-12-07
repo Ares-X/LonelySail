@@ -1,3 +1,4 @@
+import { Boat } from '../../vessels/boat-state.js';
 import { gl } from '../context.js';
 import { M4, TAU, add3, norm3, scale3 } from '../../core/math.js';
 import { setU } from '../webgl.js';
@@ -9,7 +10,7 @@ import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Shipyard, drawRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
-import { Boat, waterplanes } from '../../vessels/sailing.js';
+import { waterplanes } from '../../vessels/sailing.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
 import { shadowFBO, shadowSize } from '../static-targets.js';
@@ -17,7 +18,7 @@ import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { VoyageSurvival } from '../../voyage/survival.js';
-import { S } from '../../voyage/simulation.js';
+import { S } from '../../voyage/state.js';
 import { Ledger } from '../../storage/ledger.js';
 import { Freight } from '../../harbour/freight.js';
 

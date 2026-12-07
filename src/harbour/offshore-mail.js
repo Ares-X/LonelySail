@@ -1,15 +1,17 @@
+import { Waves } from '../world/waves.js';
+import { Islands } from '../world/coastlines.js';
+import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
-import { TAU, clamp } from '../core/math.js';
+import { TAU, clamp, radiansPerDegree } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { HARBOURS } from '../world/landmarks.js';
-import { Boat } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
 import {
-  Chart, TempleView, bearingText, chartLeg, compassPoint, courseTo, distanceText, radiansPerDegree
+  Chart, TempleView, bearingText, chartLeg, compassPoint, courseTo, distanceText
 } from '../navigation/chart.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
@@ -25,6 +27,8 @@ import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
 import { activateVoyageAudio } from '../startup/voyage.js';
 import { MailboatWater } from '../vessels/mailboat.js';
+
+const mailboatDepthAt=(x,z)=>Islands.chartDepth(x,z);
 
 const OffshoreMail = {
   section:'offshoreMail',
@@ -94,7 +98,9 @@ const OffshoreMail = {
   update(dt) {
     const t=this.live;
     if (!t || !underway || this.busy || dt<=0) return;
-    const result=MailboatWater.step(t.hull,dt,t);
+    const result=MailboatWater.step(t.hull,dt,t,Boat,{
+      wind:Waves.windAng, waveHeight:Waves.Hs, tugX:Weather.absX(), tugZ:Weather.absZ(), depthAt:mailboatDepthAt
+    });
     this.strain=result.strain;
     if (t.stage==='tow' && result.parted) {
       t.stage='aboard'; t.lastSeen={x:t.hull.x,z:t.hull.z}; this.strain=0;

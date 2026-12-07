@@ -9,7 +9,7 @@ const bindings = require('./qa-bindings.cjs');
 const writable = new Set([
   'advanceFrame', 'bindCampGround', 'courseTo', 'drawHarbourPass', 'islHeightJ', 'needleSurveyMesh',
   'pickFeedingFish', 'polarSceneryView', 'presentVoyage', 'render', 'running', 'showDockModels',
-  'simulateVoyage', 'underway', 'wildlifeFrameTime'
+  'simulateVoyage', 'underway', 'updateBoat', 'wildlifeFrameTime'
 ]);
 
 async function compile(options) {

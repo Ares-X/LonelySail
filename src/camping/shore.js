@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
 import { canvas } from '../render/context.js';
@@ -5,7 +6,6 @@ import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { PineCampSite } from './site.js';
-import { Boat } from '../vessels/sailing.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { underway } from '../voyage/routes.js';
 import { DeckWalk } from '../voyage/deck-walk.js';

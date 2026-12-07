@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { runtimeHalted } from './runtime-status.js';
 import { bootRoot, isDepartureQueued, releaseLaunchListener, requestDeparture } from './cover-state.js';
@@ -8,7 +9,7 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Boat, Spray, initializeWaterplanes } from '../vessels/sailing.js';
+import { Spray, initializeWaterplanes } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
@@ -34,8 +35,9 @@ import { Galley } from '../harbour/galley.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S, step } from '../voyage/simulation.js';
-import { Ledger } from '../storage/ledger.js';
+import { S } from '../voyage/state.js';
+import { step } from '../voyage/simulation.js';
+import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
@@ -131,7 +133,7 @@ function startVoyage() {
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
   Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
-  PortOffice.init(); FogVoyage.init(); HarbourContracts.init(); DriftLantern.init(); Ledger.init();
+  PortOffice.init(); FogVoyage.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||

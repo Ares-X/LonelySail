@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import {
   Globe, SeaRegions, devilReef, distantSeaWeights, nearSeaWeights, sleeperBank, tabletSite
 } from '../world/geography.js';
@@ -7,14 +8,13 @@ import { setU } from './webgl.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Field, WMap, Weather } from '../world/weather.js';
-import { Boat } from '../vessels/sailing.js';
 import { PR } from './programs.js';
 import { showerCapture } from './static-targets.js';
 import { RT } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { windPatch } from '../voyage/sea-state.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 
 /* ---------- uniforms ---------- */
 const cloudStreetAxes=[[0,1],[1,1],[1,0],[1,-1]];

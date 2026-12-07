@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-function offlineRevision(root, ref = 'HEAD') {
+function offlineRevision(root, ref = 'HEAD', {diagnostics=false} = {}) {
   const git = (...args) => execFileSync('git', args, {cwd: root, maxBuffer: constants.MAX_LENGTH});
   const commit = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').toString().trim();
   const tracked = git('ls-tree', '--name-only', commit, '--', 'lonelysail.html', 'lone_sail_v2.html')
@@ -29,6 +29,10 @@ function offlineRevision(root, ref = 'HEAD') {
       shell: process.platform === 'win32'
     };
     execFileSync('npm', ['ci', '--include=dev', '--prefer-offline', '--ignore-scripts', '--no-fund', '--no-audit'], options);
+    if (diagnostics) {
+      const filename = execFileSync(process.execPath, ['-e', "process.stdout.write(require('./tools/qa-build.cjs').qaGamePath())"], options).toString();
+      return {commit, html:fs.readFileSync(filename)};
+    }
     execFileSync('npm', ['run', 'build'], options);
     return {commit, html: fs.readFileSync(path.join(source, 'lonelysail.html'))};
   } finally {

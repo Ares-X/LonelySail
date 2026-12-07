@@ -1,3 +1,4 @@
+import { Boat } from '../vessels/boat-state.js';
 import { driftLanternId, driftLanternName } from './drift-lantern-identity.js';
 import { byId } from '../ui/dom.js';
 import { DEPARTURE, Globe } from './geography.js';
@@ -6,11 +7,10 @@ import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { ihash } from './weather.js';
 import { Islands } from './coastlines.js';
-import { Boat } from '../vessels/sailing.js';
 import { VoyageEncounters } from './voyage-encounters.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
 import { Cam } from '../voyage/camera.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { unlitSecondLamp } from '../render/harbour-pass.js';
 import { inView } from '../render/passes/surface-objects.js';
 import { seaReflectionView } from '../render/frame.js';

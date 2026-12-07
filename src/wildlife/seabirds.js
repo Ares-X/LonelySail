@@ -1,16 +1,17 @@
+import { Boat } from '../vessels/boat-state.js';
 import { TAU, add3, angWrap, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Boat, splash } from '../vessels/sailing.js';
+import { splash } from '../vessels/sailing.js';
 import { Fish, Soup } from './flying-fish.js';
 import { Schools } from './schools.js';
 import { Snd } from '../audio/soundscape.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
-import { S } from '../voyage/simulation.js';
+import { S } from '../voyage/state.js';
 import { inView } from '../render/passes/surface-objects.js';
 import { voyageRandom } from '../core/voyage-seed.js';
 

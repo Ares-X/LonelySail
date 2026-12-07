@@ -6,7 +6,8 @@ import { fishingGrounds } from '../fishing/grounds-and-gear.js';
 import { Fishing } from '../fishing/angling.js';
 import { Galley } from './galley.js';
 import { Treasury } from './treasury.js';
-import { Ledger, voyageProgressPrefix } from '../storage/ledger.js';
+import { Ledger } from '../storage/ledger.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 import { PortOffice } from './port-office.js';
 
 /* The hold tracks retained fish separately from the lifetime angling journal. */
