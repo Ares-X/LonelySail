@@ -65,6 +65,17 @@
 .cargo-art[data-goods=lens]>.office-icon{width:52%;height:52%}
 .cargo-copy strong{display:block;font:650 20px/1.3 var(--serif);color:#253c31}
 .cargo-copy small{display:block;margin-top:4px;font:13px/1.55 var(--sans);color:#595b4d}
+.wave-rating{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:4px 0 3px;font:600 11px/1.3 var(--sans)}
+.wave-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 7px;border-radius:3px;border:1px solid currentColor;background:#fffaf0cc;font-variant-numeric:tabular-nums}
+.wave-rating[data-tone=safe] .wave-badge{color:#2f5c53;background:#e4efe9}
+.wave-rating[data-tone=fair] .wave-badge{color:#6d5432;background:#f4ead6}
+.wave-rating[data-tone=wind] .wave-badge{color:#7c4d21;background:#f7e4cd}
+.wave-rating[data-tone=danger] .wave-badge{color:#8f3e26;background:#f7ded5}
+.wave-rating[data-tone=abyss] .wave-badge{color:#5a3963;background:#ece1f0}
+.wave-pips{display:inline-flex;align-items:center;gap:2px}
+.wave-pips i{width:5px;height:7px;border-radius:1px;border:1px solid currentColor;opacity:.35}
+.wave-pips i.wave-on{background:currentColor;opacity:1}
+.wave-tag{padding:2px 6px;border-radius:3px;color:#4f5447;background:#ebe4d1;border:1px solid #d1c6ab;font:550 11px/1.25 var(--sans)}
 .cargo-offer footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:7px;border-top:1px solid #d6cbb1;padding-top:9px}
 .cargo-fee{display:inline-flex;align-items:center;gap:5px;color:#745220;font:650 15px/1.3 var(--sans);font-variant-numeric:tabular-nums}
 .cargo-fee .office-icon{width:17px;height:17px}

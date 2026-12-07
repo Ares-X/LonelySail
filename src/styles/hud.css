@@ -70,9 +70,14 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #voyage-danger,#voyage-waterline{margin:4px auto 0;padding:4px 7px;border-radius:4px;background:var(--panel);text-align:center;font:12px var(--sans)}
 #voyage-danger{color:#ffd4a4;border:1px solid #a36d53}
 #voyage-waterline{color:#eee0c1}
-#wreck-report{width:min(380px,calc(100% - 32px));padding:22px;background:#142f34}
+#wreck-report{width:min(410px,calc(100% - 32px));padding:22px;background:#142f34}
 #wreck-report h2{margin:0 0 10px;font-size:24px}
 #wreck-report p{line-height:1.55;margin:8px 0 12px}
+#wreck-badge{display:inline-block;margin:0 0 8px!important;padding:3px 9px;border-radius:3px;font:600 12px/1.35 var(--sans);letter-spacing:.04em;border:1px solid currentColor}
+#wreck-badge[hidden]{display:none}
+#wreck-badge[data-status=insured]{color:#ffe4a8;background:#254b42;border-color:#88bfa3}
+#wreck-badge[data-status=lost]{color:#ffd7cb;background:#552720;border-color:#c97b68}
+#wreck-badge[data-status=free]{color:#d7e8e7;background:#214048;border-color:#7d9ea4}
 #voyage-swim{position:absolute;z-index:4;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 22px);padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-align:center;font:13px var(--sans)}
 #voyage-swim time{color:#ffbd91;margin-left:6px;font-variant-numeric:tabular-nums}
 #swim-controls{margin-top:8px;display:flex;justify-content:center;gap:4px}

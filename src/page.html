@@ -186,7 +186,7 @@
       <cite>灯岬栈桥　阿岚</cite>
     </div>
     <span class="cargo-art" data-goods="lens" aria-hidden="true"><svg class="office-icon" viewBox="0 0 24 24"><use href="#pi-crate"/></svg></span>
-    <footer><small>送到栈桥<br>按成色付 24–96 银币</small></footer>
+    <footer><small>送到栈桥<br>按成色付 16–48 银币 · 首次亮灯另赠 72 银币</small></footer>
   </article>
 </template>
 <!-- include views/galley.html -->
@@ -212,6 +212,12 @@
     <div class="treasury-options"></div>
     <p class="treasury-offshore" hidden>海上能看账，回港才能借还。</p>
   </section>
+  <section class="treasury-insurance" aria-labelledby="treasury-ins-title">
+    <header><h3 id="treasury-ins-title">按船船险与打捞</h3><small class="treasury-ncd"></small></header>
+    <p class="treasury-ins-note">每艘自购船独立投保，每份保 4 次正式交单（自由看海与停坞不扣期数）。已投保海难保留改装与帆柜，付总费用 30% 打捞；未投保海难即失船。</p>
+    <div class="treasury-salvage" hidden></div>
+    <div class="treasury-policies"></div>
+  </section>
   <details class="treasury-share">
     <summary data-office-key="share-summary"><strong>航运合伙</strong><span></span></summary>
     <p class="treasury-share-intro">出钱入伙后，每次交货或给饭馆送鱼算一期。满期领回本钱，并按这几期的回款分红，零头抹去。半途退伙会扣掉部分本钱，也不再分红。</p>
@@ -230,6 +236,7 @@
 <!-- include views/icons.html -->
 <!-- include views/decision.html -->
 <dialog id="wreck-report" aria-labelledby="wreck-title">
+  <p id="wreck-badge" hidden></p>
   <h2 id="wreck-title">沉船</h2>
   <p id="wreck-reason"></p><p id="wreck-loss"></p>
   <button type="button" class="hud-button" id="wreck-return">返回港口</button>

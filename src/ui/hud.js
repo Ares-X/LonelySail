@@ -308,12 +308,16 @@ const UI = {
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
     for (const ship of [...FLEET].sort((a,b)=>a.price-b.price)) {
+      const wrap = document.createElement('article');
+      wrap.className = 'fleet-card';
+      wrap.dataset.vessel = ship.id;
       const card = document.createElement('button'); card.className = 'fleet-ship';
       card.type='button';
       card.dataset.ship = ship.id;
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
+          <span class="ship-pills"></span>
           <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
@@ -341,7 +345,11 @@ const UI = {
           this.markShip();
         }
       };
-      list.append(card);
+      const extra = document.createElement('div');
+      extra.className = 'ship-extra';
+      extra.hidden = true;
+      wrap.append(card, extra);
+      list.append(wrap);
     }
     this.markShip();
     addEventListener('ledgerchange',()=>{
@@ -468,22 +476,137 @@ const UI = {
     this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
   },
   markShip(resetIdentity=false) {
-    const list=byId('fleet-list');
-    const preview=isVoyagePreview(), account=Ledger.state;
-    for (const card of list.children) {
+    const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
+    const preview=isVoyagePreview(), account=Ledger.state, port=PortOffice.atPort();
+    const runFleetAction=async fn=>{
+      if (this.fleetBusy) return;
+      this.fleetBusy=true; this.markShip();
+      try {
+        const msg=await fn();
+        byId('fleet-status').textContent=typeof msg==='string'?msg:'';
+      } catch (err) { byId('fleet-status').textContent=err.message; }
+      finally { this.fleetBusy=false; this.markShip(); }
+    };
+    if (seaStrip) {
+      if (preview || !Ledger.loaded) {
+        seaStrip.hidden=true;
+      } else {
+        seaStrip.hidden=false;
+        const s=Shipyard.seamanship(account);
+        const salvageCount=Object.keys(account.fleet.salvage || {}).length;
+        const wrecks=(account.navigation?.wrecks || []).length;
+        seaStrip.replaceChildren();
+        const items=[
+          ['领航历', s.helm.turn+' 笔交割'+(s.helm.lens?' · 灯塔已亮':'')],
+          ['渔火历', '鱼谱 '+s.hearth.species+' 种 · 交菜 '+s.hearth.orders+' 次'],
+          ['博物历', '实拍 '+s.lore.photos+' · 发现 '+s.lore.discoveries+(s.lore.weather?' · 已测候':'')],
+          ['钱袋与船险', account.coins+' 银币'+(salvageCount?' · 待打捞 '+salvageCount:'')+(wrecks?' · 沉船标 '+wrecks:'')]
+        ];
+        for (const [label,val] of items) {
+          const cell=document.createElement('div'); cell.className='seamanship-cell';
+          const dt=document.createElement('span'); dt.textContent=label;
+          const dd=document.createElement('strong'); dd.textContent=val;
+          cell.append(dt,dd); seaStrip.append(cell);
+        }
+      }
+    }
+    for (const wrap of list.children) {
+      const card=wrap.querySelector('.fleet-ship');
+      const extra=wrap.querySelector('.ship-extra');
       const ship=FLEET.find(item=>item.id===card.dataset.ship);
       const aboard=ship===Boat.ship, owned=!!account.fleet.owned[ship.id];
+      const salvage=!preview && account.fleet.salvage?.[ship.id];
+      const unlock=Shipyard.unlockStatus(ship,account);
+      const val=Shipyard.valuation(ship,account.shipyard);
+      const policy=owned && ship.price>0 ? Shipyard.policyOf(ship.id,account.shipyard) : null;
+      const wasOpen=!!extra.querySelector('details.ship-unlock')?.open;
+      wrap.dataset.aboard=String(aboard);
+      wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':unlock.unlocked?'unlocked':'locked';
       card.setAttribute('aria-pressed', String(aboard));
-      setReadout(card.querySelector('.ship-name'), Shipyard.displayName(ship));
-      const block=!preview && (Shipyard.berthBlock(ship,account) || (!owned && account.coins<ship.price?'银币不足':''));
+      setReadout(card.querySelector('.ship-name'), salvage?.name || Shipyard.displayName(ship));
+      const pills=card.querySelector('.ship-pills');
+      pills.replaceChildren();
+      const addPill=(text,tone)=>{
+        const tag=document.createElement('span'); tag.className='ship-pill'; tag.dataset.tone=tone; tag.textContent=text; pills.append(tag);
+      };
+      if (!preview && Ledger.loaded) {
+        if (salvage) {
+          addPill('待打捞 · 30% = '+salvage.fee+' 银币','salvage');
+        } else if (owned && ship.price>0) {
+          addPill(policy?'已投保 · 余 '+policy.remaining+'/'+policy.total+' 期':'未投保 · 海难即失船', policy?'insured':'uninsured');
+          addPill('总值 '+val.total+' · 捞 '+val.salvageFee,'value');
+        } else if (owned && !ship.price) {
+          addPill('免费兜底船','free');
+        } else if (ship.price>0) {
+          addPill(unlock.unlocked?'优待凭照已解锁':'可商行直购 · 免任务', unlock.unlocked?'voucher':'direct');
+          if (!unlock.unlocked) addPill('优待价 '+unlock.price,'muted');
+        }
+      }
+      const needCoins=!owned && !salvage && account.coins<unlock.activePrice;
+      const block=!preview && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
       card.disabled=!aboard && (this.fleetBusy || (!preview && (!Ledger.loaded || !!block)));
-      const action=preview?'试航':owned?'已购 · 换乘':'购买 · '+ship.price+' 银币';
-      card.querySelector('.ship-board').textContent=block?action+' · '+block:action;
+      let action;
+      if (preview) action='试航';
+      else if (salvage) action='沉没待打捞 · '+salvage.fee+' 银币';
+      else if (owned) action='已购 · 换乘';
+      else if (unlock.unlocked) action='优待购船 · '+unlock.price+' 银币';
+      else action='商行直购 · '+unlock.directPrice+' 银币';
+      card.querySelector('.ship-board').textContent=block && !salvage?action+' · '+block:action;
       const load=card.querySelector('[data-load]');
       load.hidden=!aboard || !Freight.cargoKg;
       if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
+
+      extra.replaceChildren();
+      if (preview || !Ledger.loaded) {
+        extra.hidden=true;
+      } else if (salvage) {
+        extra.hidden=false;
+        Shipyard.renderSalvageEntries(extra, {...account, fleet:{...account.fleet, salvage:{[ship.id]:salvage}}}, port, 'fleet', runFleetAction);
+      } else if (!owned && ship.price>0) {
+        extra.hidden=false;
+        if (unlock.unlocked) {
+          const line=document.createElement('p'); line.className='ship-voucher-ready';
+          const saved=unlock.directPrice-unlock.price;
+          line.textContent='已达优待凭照（三线任一即可），省 '+saved+' 银币（原商行直购 '+unlock.directPrice+'）。';
+          extra.append(line);
+        } else {
+          const details=document.createElement('details'); details.className='ship-unlock'; details.open=wasOpen;
+          const summary=document.createElement('summary');
+          summary.textContent='任务解锁优待价 '+unlock.price+' 银币（省 '+(unlock.directPrice-unlock.price)+'，三线任一即可）';
+          const ul=document.createElement('ul'); ul.className='ship-unlock-list'; ul.setAttribute('role','list');
+          for (const path of unlock.paths) {
+            const li=document.createElement('li'); li.dataset.done=String(path.done);
+            const tag=document.createElement('strong'); tag.textContent=(path.done?'✓ ':'○ ')+path.label;
+            const desc=document.createElement('span'); desc.textContent=path.summary;
+            li.append(tag,desc); ul.append(li);
+          }
+          details.append(summary,ul);
+          extra.append(details);
+        }
+      } else if (owned && ship.price>0) {
+        extra.hidden=false;
+        const bar=document.createElement('div'); bar.className='ship-policy-bar';
+        const info=document.createElement('small');
+        const quote=Shipyard.insuranceQuote(ship,account);
+        info.textContent=policy
+          ? '按船船险余 '+policy.remaining+'/'+policy.total+' 期 · 总费用 '+val.total+'（30% 打捞 '+val.salvageFee+'）'
+          : '未投保 · 总费用 '+val.total+' 银币（投保 4 期需 '+quote.premium+' 银币，沉船可花 '+val.salvageFee+' 打捞）';
+        bar.append(info);
+        if (!policy || policy.remaining<=1) {
+          const ins=document.createElement('button'); ins.type='button'; ins.className='ship-insure-btn';
+          ins.dataset.fleetInsure=ship.id;
+          ins.textContent=(policy?'续保 ':'投保 ')+quote.premium+' 银币';
+          ins.setAttribute('aria-label',Shipyard.displayName(ship)+' · '+ins.textContent);
+          ins.disabled=!port || this.fleetBusy || account.coins<quote.premium;
+          ins.onclick=()=>runFleetAction(()=>Shipyard.insure(port.id,ship.id,quote.premium));
+          bar.append(ins);
+        }
+        extra.append(bar);
+      } else {
+        extra.hidden=true;
+      }
     }
-    const current=list.querySelector('[aria-pressed=true]');
+    const current=list.querySelector('.fleet-card[data-aboard=true]');
     if (current && list.firstElementChild!==current) {
       const focus=current.contains(document.activeElement) && document.activeElement;
       list.prepend(current);
@@ -491,7 +614,9 @@ const UI = {
     }
     this.syncFleetIdentity(resetIdentity);
     const name=Shipyard.displayName(Boat.ship);
-    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type;
+    const activePolicy=Boat.ship.price>0 ? Shipyard.policyOf(Boat.ship.id) : null;
+    const riskSuffix=!preview && Ledger.loaded && Boat.ship.price>0 ? (activePolicy?' · 已投保':' · 未投保') : '';
+    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type + riskSuffix;
     setReadout(byId('deck-vessel'),name);
   },
   syncFleetIdentity(resetFields=false) {

@@ -56,7 +56,7 @@ async function partnership(browser) {
   assert.deepEqual(await page.evaluate(()=>{
     const p=sailQA.Treasury.position(sailQA.Ledger.state);
     return [sailQA.Ledger.state.coins,p.turnover,p.elapsed,p.dividend,p.payout];
-  }),[298,288,4,11,111]);
+  }),[154,144,4,5,105]);
   assert.ok(await page.evaluate(p=>sailQA.Treasury.redeem('home',p.ticket,p.payout).then(()=>false,()=>true),pending),
     '到期后不能照旧的退出价结算');
   await page.reload(); await openOffice(page,'finance');
@@ -64,9 +64,9 @@ async function partnership(browser) {
   if (process.env.SHARE_SCREENSHOT) await page.screenshot({path:process.env.SHARE_SCREENSHOT,quality:90});
   await page.locator('[data-office-key=share-collect]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.finance.share===null);
-  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),409);
-  assert.ok(await page.evaluate(id=>sailQA.Treasury.redeem('home',id,111).then(()=>false,()=>true),pending.ticket));
-  assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.finance.income,sailQA.Ledger.state.finance.expense]),[288,0]);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),259);
+  assert.ok(await page.evaluate(id=>sailQA.Treasury.redeem('home',id,105).then(()=>false,()=>true),pending.ticket));
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.finance.income,sailQA.Ledger.state.finance.expense]),[144,0]);
   await context.close();
 }
 async function main() {
@@ -99,7 +99,7 @@ async function main() {
     await page.waitForFunction(()=>sailQA.Ledger.state.finance.debt===88 && sailQA.Ledger.state.coins===153);
     await openOffice(page,'shipyard');
     await page.locator('[data-shipyard=rig]').click();
-    await page.waitForFunction(()=>sailQA.Ledger.state.coins===105);
+    await page.waitForFunction(()=>sailQA.Ledger.state.coins===129);
     await deliverMail(page,'cape');
     await page.waitForFunction(()=>sailQA.Ledger.state.finance.turn===4);
     await openOffice(page,'finance');
@@ -107,27 +107,27 @@ async function main() {
       const {coins,finance}=sailQA.Ledger.state;
       return [coins,finance.debt,finance.income,finance.expense,sailQA.Treasury.terms(sailQA.Ledger.state).limit,
         finance.entries.map(e=>[e.amount,e.balance])];
-    }),[159,70,72,48,140,[[-18,159],[72,177],[-48,105],[80,153]]]);
+    }),[156,79,36,24,140,[[-9,156],[36,165],[-24,129],[80,153]]]);
     if (process.env.FINANCE_SCREENSHOT) {
       await page.locator('.treasury-log tbody tr').last().scrollIntoViewIfNeeded();
       await page.screenshot({path:process.env.FINANCE_SCREENSHOT,quality:90});
     }
 
-    await other.waitForFunction(()=>sailQA.Ledger.state.finance.debt===70);
+    await other.waitForFunction(()=>sailQA.Ledger.state.finance.debt===79);
     const note=await page.evaluate(()=>sailQA.Ledger.state.finance.loanId);
     const results=await Promise.all([[page,'cape'],[other,'home']].map(([tab,port])=>tab.evaluate(async ({port,note})=>{
-      try {await sailQA.Treasury.repay(port,20,note,70);return true;} catch {return false;}
+      try {await sailQA.Treasury.repay(port,20,note,79);return true;} catch {return false;}
     },{port,note})));
     assert.deepEqual(results.sort(),[false,true],'过期还款报价不会重复扣钱');
-    await page.locator('[data-office-key=repay-50]').click();
+    await page.locator('[data-office-key=repay-59]').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.finance.debt===0);
-    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),89);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),77);
     await page.locator('[data-office-key=borrow-140]').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.finance.debt===152);
-    assert.ok(await page.evaluate(old=>sailQA.Treasury.repay('cape',20,old,70).then(()=>false,()=>true),note));
+    assert.ok(await page.evaluate(old=>sailQA.Treasury.repay('cape',20,old,79).then(()=>false,()=>true),note));
     await load(page,'&scene=polar-drift'); await openOffice(page,'finance');
     assert.ok(await page.locator('[data-office-key=repay-20]').isDisabled());
-    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.debt,sailQA.Treasury.terms(sailQA.Ledger.state).rate]),[229,152,8]);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.debt,sailQA.Treasury.terms(sailQA.Ledger.state).rate]),[217,152,8]);
     assert.ok(await page.evaluate(()=>sailQA.Treasury.repay('home',20).then(()=>false,()=>true)));
 
     // Stress the bounded paper trail separately from the account tested above.
@@ -149,7 +149,7 @@ async function main() {
     assert.deepEqual(errors,[]);
     await context.close();
     await partnership(browser);
-    console.log('旧档 73 银币 → 借 80 → 改帆 48 → 急信交付 72、代扣 18 → 钱包 159、余债 70；并发还款、商誉升档、海上只读及 40 期对账通过。合伙连续四票实航回款 288，赎回本金 100 和分红 11。');
+    console.log('旧档 73 银币 → 借 80 → 改帆 24 → 急信交付 36、代扣 9 → 钱包 156、余债 79；并发还款、商誉升档、海上只读及 40 期对账通过。合伙连续四票实航回款 144，赎回本金 100 和分红 5。');
   } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -17,7 +17,7 @@ import { FishMarket } from './fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
 import { ShoreSalvage } from './shore-salvage.js';
-import { Freight, renderTreasury } from './freight.js';
+import { Freight, renderTreasury, renderWaveDifficulty } from './freight.js';
 import { FogVoyage } from './fog-voyage.js';
 import { activateVoyageAudio, setSail } from '../startup/voyage.js';
 import { HarbourContracts } from './contracts.js';
@@ -177,7 +177,7 @@ const PortOffice = {
       if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
       const title=document.createElement('strong'), note=document.createElement('small');
       title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
-      copy.className='cargo-copy'; copy.append(title,note);
+      copy.className='cargo-copy'; copy.append(title,renderWaveDifficulty(Freight.difficulty(kind)),note);
       const footer=document.createElement('footer'), money=document.createElement('span');
       money.className='cargo-fee'; money.append(officeIcon('coin'),document.createTextNode(fee+' 银币'));
       footer.append(money,action); card.append(art,copy,footer); list.append(card);
@@ -248,7 +248,8 @@ const PortOffice = {
       } else heading('发往'+dest.name,'crate');
       offers.className='freight-offers'; (other || root).append(offers);
       for (const kind of letter?['mail']:['mail','glass']) {
-        parcel(offers,kind,port.id,'',kind==='mail'?'40–72':'24–96',
+        const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
+        parcel(offers,kind,port.id,'',feeText,
           button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
       }
       if (!this.readLetter) {
@@ -294,11 +295,15 @@ const PortOffice = {
     const terms=Freight.terms(lotId,insured), lot=Freight.lots[lotId];
     const card=document.createElement('section'); card.className='trade-offer'; root.append(card);
     const title=document.createElement('strong'); title.textContent=Freight.job('glass',port.id).name+' · '+dest.name+'收货';
+    const quota=Freight.tradeQuota(lotId);
+    const turnsToNext=4-(Ledger.state.finance.turn%4);
     const choices=document.createElement('div'); choices.className='trade-choices';
     const size=document.createElement('select'); size.id='trade-size'; size.setAttribute('aria-label','采购批量');
     for (const [id,l] of Object.entries(Freight.lots)) {
       const locked=Ledger.state.finance.turn<l.turn, full=!Shipyard.canLoad(Boat.ship,l.kg);
-      const option=new Option(l.name+(locked?' · 跑满 '+l.turn+' 笔后开放':full?' · 本船载重不足':''),id);
+      const q=Freight.tradeQuota(id);
+      const suffix=locked?' · 跑满 '+l.turn+' 笔后开放':full?' · 本船载重不足':q.left<=0?' · 本季售罄':' · 本季余 '+q.left+'/'+q.cap;
+      const option=new Option(l.name+suffix,id);
       option.disabled=locked || full; size.add(option);
     }
     size.value=lotId;
@@ -309,17 +314,18 @@ const PortOffice = {
     insure.className='office-secondary'; insure.setAttribute('aria-pressed',String(insured));
     insure.prepend(officeIcon('hull')); choices.append(size,insure);
     const pricing=document.createElement('p');
-    pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币。';
+    pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币 · 本航季余 '+quota.left+'/'+quota.cap+' 批（再交 '+turnsToNext+' 单换季）。';
     const policy=document.createElement('small');
     policy.textContent='互保在抵港交货时按成色结算，超过 '+terms.deductible+'% 的破损按比例赔，最高 '+lot.limit+' 银币。货物落海或沉船时运单作废。';
     const quote=document.createElement('p'); quote.className='trade-forecast';
     quote.textContent='完好赚 '+Freight.proceeds(terms,1).profit+' · 全损亏 '+(-Freight.proceeds(terms,0).profit)+
       ' · 保本完好 '+Freight.breakEven(terms)+'%';
     const total=terms.cost+terms.premium, enough=Ledger.state.coins>=total, full=!Shipyard.canLoad(Boat.ship,lot.kg);
-    const buy=button('buy-glass',full?'装载空间不足':enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
+    const soldOut=quota.left<=0;
+    const buy=button('buy-glass',soldOut?'本航季已售罄':full?'装载空间不足':enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
       this.run(()=>Freight.start('trade',{size:lotId,insured,origin:port.id}),'货本已付，抵港按成色结算。');
-    },!enough || full);
-    card.append(title,pricing,choices,policy,quote,buy);
+    },soldOut || !enough || full);
+    card.append(title,renderWaveDifficulty(Freight.difficulty('trade')),pricing,choices,policy,quote,buy);
   }
 };
 
