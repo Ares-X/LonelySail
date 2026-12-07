@@ -1,6 +1,6 @@
 # 孤帆 · 航海手册
 
-[返回游戏介绍](../README.md)
+[返回游戏介绍](../README.zh-CN.md)
 
 WebGL 2 航海游戏。**[在线启航](https://lonelysail.app/)**，也可以下载 [lonelysail.html](../lonelysail.html)，在支持 WebGL 2 的浏览器里离线游玩。
 
