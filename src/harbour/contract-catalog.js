@@ -34,8 +34,8 @@ function createHarbourContracts(contracts) {
     changeApproach(previous,next) {
       for (const contract of contracts) contract.changeApproach?.(previous,next);
     },
-    get towing() { return voyages.some(contract=>contract.towing); },
-    get sailing() { return voyages.some(contract=>contract.live); },
+    get towing() { return contracts.some(contract=>contract.towing); },
+    get sailing() { return contracts.some(contract=>contract.live); },
     init() {
       for (const contract of contracts) contract.init?.();
     },

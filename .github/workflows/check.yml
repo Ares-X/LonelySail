@@ -48,6 +48,7 @@ jobs:
       - name: Select gameplay checks for this merge
         id: suite
         run: |
+          set -o pipefail
           checks=$(git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/ci/select-gameplay.cjs "$GITHUB_BASE_REF")
           echo "gameplay=$checks" >> "$GITHUB_OUTPUT"
 
@@ -70,6 +71,7 @@ jobs:
       - name: Run headless gameplay
         env:
           SMOKE: ${{ matrix.check }}
+          PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
           google-chrome --version
           npm test -- "$SMOKE-smoke.cjs"

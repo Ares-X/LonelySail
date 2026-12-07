@@ -347,6 +347,23 @@ async function ashore(page,session,anchor,mode) {
   assert.equal(inside.weather.wind,inside.seaWind);
   assert.ok(inside.listener.roof>.9 && inside.listener.rain<.12*outside.rain);
   assert.ok(inside.weather.wetCovered<inside.weather.wetOpen && inside.listener.wetness<outside.wetness);
+  // Rebase the actual island under a sheltered listener. The drying law and
+  // shelter sample must follow simulation time even across this origin change.
+  const drying=await page.evaluate(()=>{
+    const sample=CampLife.sample(), local=sample.weather, origin=Waves.originX, rain=Weather.cur.rain;
+    const open=local.wetOpen, covered=local.wetCovered, fireX=sample.firePoint[0];
+    try {
+      Weather.cur.rain=0; Waves.originX+=256; CampLife.refresh(12);
+      return {open,after:local.wetOpen,covered:local.wetCovered,roof:sample.listener.roof,
+        fireDelta:sample.firePoint[0]-fireX,canFeed:CampLife.act('add')};
+    } finally {
+      Weather.cur.rain=rain; Waves.originX=origin;
+      local.wetOpen=open; local.wetCovered=covered; CampLife.refresh(0);
+    }
+  });
+  assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
+  assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
+  assert.equal(drying.fireDelta,-256);
   await page.locator('#shore-seat')[press]();
   assert.equal(await page.evaluate(()=>CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
@@ -385,7 +402,13 @@ async function repeatedVisits(page,baseline) {
       speed:Math.hypot(Boat.u,Boat.v),range:Math.hypot(Globe.dx(Weather.absX()-Anchorage.point.x),Weather.absZ()-Anchorage.point.z),
       exposed:Anchorage.exposed(Anchorage.point),hidden:byId('shore-land').hidden}));
     assert.ok(ready.ready && !ready.hidden,JSON.stringify({n,ready}));
+    const ground=await page.evaluate(()=>({time:S.simT,wet:CampLife.lastGround.open,
+      departed:CampLife.lastGround.time,visit:CampLife.visit,rain:Weather.cur.rain}));
     await page.locator('#shore-land').click();
+    const entered=await page.evaluate(()=>({visit:CampLife.sample().visit,wet:CampLife.sample().weather.wetOpen}));
+    const expected=ground.rain+(ground.wet-ground.rain)*Math.exp(-(ground.time-ground.departed)/(ground.rain>ground.wet?25:180));
+    assert.equal(entered.visit,ground.visit+1);
+    assert.ok(Math.abs(entered.wet-expected)<1e-10,'A returning visitor inherits and ages the actual ground moisture');
     await tick(page,.1);
     // Alternate a fully rendered fire with an immediate exit during GLTF loading.
     if(n%2===0) {
