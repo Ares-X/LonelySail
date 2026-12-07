@@ -13,7 +13,12 @@ async function main(){
     const p=await context.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     const url=pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'..','lonelysail.html'))).href+'?test';
-    const ready=page=>page.waitForFunction(()=>window.GAME && Ledger.loaded && VoyageSurvival.loaded);
+    const ready=async page=>{
+      await page.waitForFunction(()=>window.GAME && Ledger.loaded && VoyageSurvival.loaded);
+      // The test clock owns the first frame. Present the restored voyage before using its cockpit.
+      await page.evaluate(()=>GAME.render());
+      await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    };
     const office=async(page=p)=>{
       await page.locator('#port-open').click();
       await page.locator('[data-office="mail"]').click();
