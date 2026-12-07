@@ -16,10 +16,13 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     page.on('pageerror',error=>errors.push(error.message));
     const open=async()=>page.locator('#chart-open').click();
     const close=async()=>page.locator('#chart .panel-close').click();
-    const mode=page.locator('#chart-survey-mode'), basin=page.getByRole('button',{name:/风暴海峡/});
+    const mode=page.locator('#chart-survey-mode'), basin=page.locator('#places').getByRole('button',{name:/风暴海峡/});
     await page.goto(url);
+    // In manual-frame mode, the launch click paints the first frame once assets are ready.
+    await page.waitForFunction(()=>window.GAME);
     await page.evaluate(()=>Ledger.ready);
     await page.locator('#launch').click();
+    assert.equal(await page.evaluate(()=>underway),true);
     await open();
     assert.equal(await mode.getAttribute('aria-pressed'),'false');
     assert.equal(await basin.isVisible(),true);

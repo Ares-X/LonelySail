@@ -50,12 +50,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     assert.equal(positionLink.search,'');
     assert.equal(positionLink.hash,'#waypoint=1,-275712,54016');
     assert.equal(await page.evaluate(()=>Chart.target),null);
-    await page.goto(game.href+positionLink.hash);
+    await page.goto(game.href+'?test'+positionLink.hash);
     await page.waitForFunction(()=>window.GAME);
     assert.deepEqual(await page.evaluate(()=>[Chart.target.id,Chart.target.x,Chart.target.z,underway,
       Weather.absX(),Weather.absZ(),PassagePilot.target]),
       ['shared-waypoint',-275712,54016,false,-275712,54016,null]);
     await page.keyboard.press('g');
+    await page.locator('#chart[open]').waitFor();
     assert.equal(await page.locator('#chart-destination').textContent(),'共享航点');
     assert.equal(await page.evaluate(()=>Chart.hits.some(hit=>hit.I===Chart.target)),true);
 
