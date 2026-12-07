@@ -79,6 +79,34 @@ async function exercise(browser,mode) {
     console.log(start.kind,JSON.stringify({attempts:start.attempts,dragAllocations:end.count,live:end.live}));
   } finally { await page.close(); }
 }
+async function stableVoyage(browser) {
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  try {
+    await page.goto(url+'?test&scene=04');
+    await page.waitForFunction(()=>window.GAME && RT.w>0);
+    const runs=await page.evaluate(()=>[true,false].map(hasTimer=>{
+      const resolution=RenderResolution;
+      resolution.observe(0); resolution.level=6; resize();
+      let time=0, changes=0;
+      // This viewport just makes the display deadline at level 5, but misses
+      // it at 6. Count actual framebuffer rebuilds across three simulated minutes.
+      while(time<180){
+        const full=resolution.level===6, elapsed=full?.034:.0167;
+        time+=elapsed;
+        resolution.observe(elapsed,.003,hasTimer ? (full?.030:.014) : null);
+        if(resize())changes++;
+      }
+      const last=resolution.level;
+      for(let i=0;i<4200;i++)resolution.observe(.0167,.003,hasTimer ? .006 : null);
+      resize(); GAME.render();
+      return {hasTimer,changes,last,recovered:resolution.level,gl:gl.getError()};
+    }));
+    assert.deepEqual(runs[0],{hasTimer:true,changes:3,last:5,recovered:6,gl:0});
+    assert.ok(runs[1].changes<=11 && runs[1].last===5 && runs[1].recovered===6 && !runs[1].gl);
+    console.log('Stable marginal GPU for 180 seconds',runs);
+  } finally { await page.close(); }
+}
+
 async function recoveredTab(browser) {
   const page=await browser.newPage({viewport:{width:1920,height:1080}});
   try {
@@ -103,5 +131,6 @@ async function recoveredTab(browser) {
     for(const rgba8 of [false,true])await exercise(browser,{maxPixels:650000,rgba8});
     await exercise(browser,{maxPixels:0,rgba8:false});
     await recoveredTab(browser);
+    await stableVoyage(browser);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
