@@ -83,11 +83,12 @@ function captureBerth() {
   const context = renderer.getContext();
   const stats = {isThree:renderer.isWebGLRenderer, shared:context === sailQA.gl && renderer.domElement === sailQA.gl.canvas,
     contexts:gameContexts.size, gameCanvas:gameContexts.has(sailQA.gl) && sailQA.gl.canvas === document.querySelector('#c'),
-    frame:{}, outsidePass:0, clearedDuringOwner:0};
+    frame:{}, outsidePass:0, clearedDuringOwner:0, cast:null};
   const home = sailQA.harbourWorks.home.mesh;
-  const original = sailQA.drawHarbourPass, drawArrays = sailQA.gl.drawArrays, drawElements = sailQA.gl.drawElements;
+  const original = sailQA.drawHarbourPass, castShadow = sailQA.harbourRenderer.drawShadow;
+  const drawArrays = sailQA.gl.drawArrays, drawElements = sailQA.gl.drawElements;
   const clear = sailQA.gl.clear, render = renderer.render;
-  let owner = null, inThree = false, omit = false;
+  let owner = null, cast = null, inThree = false, omit = false, shadowOff = false;
 
   function record(draw, args) {
     const buffer = sailQA.gl.getVertexAttrib(0, sailQA.gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING);
@@ -131,6 +132,15 @@ function captureBerth() {
       }
       owner.lantern = sailQA.gl.getUniform(program, sailQA.gl.getUniformLocation(program,'uLanternOn'));
       owner.colour = Array.from(sailQA.gl.getUniform(program, sailQA.gl.getUniformLocation(program,'uLanternCol')));
+    } else if (cast) {
+      // The sun's depth map. Only the pose and the target matter here.
+      cast.draws++;
+      if (buffer !== home.bufs[0]) return draw.apply(sailQA.gl,args);
+      cast.homeDraws++;
+      cast.targetOK &&= sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING) === sailQA.worksFBO;
+      const viewport = sailQA.gl.getParameter(sailQA.gl.VIEWPORT);
+      cast.viewportOK &&= viewport[0] === 0 && viewport[1] === 0 && viewport[2] === sailQA.shadowSize && viewport[3] === sailQA.shadowSize;
+      cast.depthOK &&= sailQA.gl.isEnabled(sailQA.gl.DEPTH_TEST) && sailQA.gl.getParameter(sailQA.gl.DEPTH_WRITEMASK);
     } else if (buffer === home.bufs[0]) {
       stats.outsidePass++;
     }
@@ -171,6 +181,17 @@ function captureBerth() {
     return {count, pixels:shown.length/4, luma:count ? brightness/count : 0};
   }
 
+  function castShadowPixels(shown, unshaded) {
+    // Pixels the works' own shadow darkens in the final image, and any it lit by mistake.
+    let darker = 0, brighter = 0;
+    for (let i=0; i<shown.length; i+=4) {
+      const luma = k => .2126*k[i] + .7152*k[i+1] + .0722*k[i+2];
+      const delta = luma(shown) - luma(unshaded);
+      if (delta <= -5) darker++; else if (delta >= 5) brighter++;
+    }
+    return {darker, brighter, pixels:shown.length/4};
+  }
+
   try {
     sailQA.drawHarbourPass = function(P, objects, pass) {
       if (omit) return original(P,objects.filter(object=>object.mesh !== home),pass);
@@ -189,8 +210,15 @@ function captureBerth() {
       if (owner) stats.clearedDuringOwner++;
       return clear.apply(sailQA.gl,args);
     };
+    sailQA.harbourRenderer.drawShadow = function(options) {
+      // An empty cast leaves the layer clear: the frame shows the berth unshaded.
+      if (shadowOff) return castShadow.call(this,{...options,objects:[]});
+      cast = stats.cast = {draws:0, homeDraws:0, three:0, targetOK:true, viewportOK:true, depthOK:true};
+      try { return castShadow.call(this,options); } finally { cast = null; }
+    };
     renderer.render = function(...args) {
       if (owner) owner.three++;
+      if (cast) cast.three++;
       inThree = true;
       try { return render.apply(this,args); } finally { inThree = false; }
     };
@@ -199,11 +227,17 @@ function captureBerth() {
     omit = true;
     sailQA.render();
     const hidden = readTargets();
+    // The unshaded frame only feeds the pixel comparison; its passes are not counted again.
+    const passes = stats.frame; stats.frame = {};
+    omit = false; shadowOff = true;
+    sailQA.render();
+    stats.frame = passes;
+    const unshaded = readTargets();
     const visible = {main:visibleDock(shown.main,hidden.main),mirror:visibleDock(shown.mirror,hidden.mirror)};
-    return {stats, visible, storage:sailQA.COLOR_FORMAT_NAME, error:sailQA.gl.getError(), backend:sailQA.rendererInfo.actual,
-      hour:sailQA.Weather.hour, lantern:sailQA.S.lanternOn};
+    return {stats, visible, shadow:castShadowPixels(shown.main,unshaded.main), storage:sailQA.COLOR_FORMAT_NAME, error:sailQA.gl.getError(), backend:sailQA.rendererInfo.actual,
+      hour:sailQA.Weather.hour, lantern:sailQA.S.lanternOn, sun:sailQA.Sky.sunCol};
   } finally {
-    sailQA.drawHarbourPass = original;
+    sailQA.drawHarbourPass = original; sailQA.harbourRenderer.drawShadow = castShadow;
     sailQA.gl.drawArrays = drawArrays; sailQA.gl.drawElements = drawElements; sailQA.gl.clear = clear;
     renderer.render = render;
   }
@@ -217,8 +251,13 @@ function verifyDraws(frame, forceSrgb) {
   assert.equal(stats.gameCanvas, true);
   assert.equal(stats.contexts, 1, 'The harbour may not allocate a second graphics context');
   assert.ok(stats.isThree && stats.shared, 'THREE.WebGLRenderer must own the actual game canvas and context');
-  assert.equal(stats.outsidePass, 0, 'Home pier was submitted a second time outside its owner');
+  assert.equal(stats.outsidePass, 0, 'Home pier was submitted a second time outside its owner or the sun’s depth map');
   assert.equal(stats.clearedDuringOwner, 0, 'The dock renderer cleared another scene pass');
+  if (stats.cast) {
+    const cast = stats.cast;
+    assert.ok(cast.targetOK && cast.viewportOK && cast.depthOK, 'The works must cast depth into their own shadow layer: ' + JSON.stringify(cast));
+    assert.deepEqual([cast.homeDraws,cast.three,cast.draws],[1,1,cast.draws], 'The home berth must cast exactly once through the scene renderer');
+  }
   for (const target of ['main','mirror']) {
     const pass = stats.frame[target];
     const visible = frame.visible[target];
@@ -330,10 +369,11 @@ async function entry(browser, base, forceSrgb=false) {
       verifyDraws(frame,forceSrgb);
       frames.push(frame);
       console.log(url.protocol,frame.storage,hour+'h','visible dock pixels',frame.visible.main.count,
-        'reflection pixels',frame.visible.mirror.count);
+        'reflection pixels',frame.visible.mirror.count,'shadowed pixels',frame.shadow.darker);
     }
     const [day,night] = frames;
     assert.deepEqual([day.hour,night.hour],[15,1]);
+
     assert.ok(night.lantern > .8 && day.lantern < night.lantern, 'Dock lamps must respond to solar time');
     assert.ok(day.visible.main.luma > night.visible.main.luma, 'The lit daytime berth must differ from the night image');
 
@@ -357,6 +397,21 @@ async function entry(browser, base, forceSrgb=false) {
     assert.ok(voyage.underway && voyage.advance>.1 && voyage.width>480 && voyage.height>320,JSON.stringify(voyage));
     assert.deepEqual([voyage.backend,voyage.error,voyage.gl,voyage.contexts],['three-webgl2','',0,1]);
     if (forceSrgb) await recoverSharedContext(page);
+
+    // The opening weather of this seed hides the sun. Clear it before asking
+    // the works' shadow to show: one frame with the cast, one with the layer empty.
+    await page.evaluate(()=>{sailQA.Weather.setOverride(0); sailQA.warm(40);});
+    await page.evaluate(hour=>{sailQA.Weather.paused=true; sailQA.Weather.hourTgt=null; sailQA.Weather.hour=hour; sailQA.step(1/30);},15);
+    await page.evaluate(frameHomeLanding);
+    await page.evaluate(settle);
+    await readyCargo(page);
+    const lit = await page.evaluate(captureBerth);
+    verifyDraws(lit,forceSrgb);
+    assert.ok(Math.max(...lit.sun) > 1, 'The cleared afternoon must have a sun: ' + JSON.stringify(lit.sun));
+    assert.ok(lit.stats.cast, 'In sunlight the harbour works must cast into the sun’s shadow layer');
+    assert.ok(lit.shadow.darker > 60 && lit.shadow.darker > 3*lit.shadow.brighter,
+      'The works’ shadow must darken the berth without lighting anything: ' + JSON.stringify(lit.shadow));
+    console.log(url.protocol,forceSrgb ? lit.storage : '','clear 15h','shadowed pixels',lit.shadow.darker,'lit by mistake',lit.shadow.brighter);
     assert.deepEqual(errors,[]);
   } finally { await page.close(); }
 }

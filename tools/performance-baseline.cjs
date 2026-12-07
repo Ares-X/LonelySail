@@ -14,7 +14,7 @@ const os = require('node:os');
 const {createHash} = require('node:crypto');
 const {execFileSync,spawnSync} = require('node:child_process');
 const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
-const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
+const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','worksShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
 
 function distribution(values) {
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);

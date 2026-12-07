@@ -33,8 +33,8 @@ import { CampLife } from '../../camping/life.js';
 import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime } from './vessels.js';
-import { drawHarbourObjects } from '../harbour-pass.js';
+import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
+import { drawHarbourObjects, lighthouseBeacons } from '../harbour-pass.js';
 import { EncounterVessel } from '../../community/encounter-vessel.js';
 import { ShoreSalvage } from '../../harbour/shore-salvage.js';
 import { MailRelay } from '../../harbour/mail-relay.js';
@@ -150,6 +150,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
     gl.activeTexture(gl.TEXTURE0);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
+    // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
+    gl.uniform1i(P.u.uBoatShadow,5); setU(P,'uLightVP',lightVP);
+    setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
@@ -225,9 +228,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       batch.island=I;batch.surveyLevel=surveyLevel;
       batch.model[12]=lx;batch.model[14]=lz;batchCount++;
     }
-    if (I.light) lights.push({key:I.light,p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
   if(depthOnly)return;
+  lights.push(...lighthouseBeacons(eye,vp));
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
   gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);

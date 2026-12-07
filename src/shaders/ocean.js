@@ -1696,6 +1696,7 @@ void main(){
   }
   vec2 skyDirect=direct;
   if(nearVessel) direct*=vesselLightAt(vWorld,L,uMoonDir);
+  direct*=worksLightAt(vWorld,vec3(0.,1.,0.),L,uMoonDir);
   vec3 sunlight=uSunCol*direct.x, moonlight=uMoonCol*direct.y;
   vec3 amb=uAmbTop*(1.-.88*blockedSky);
   vec3 body=uWaterCol*(amb*.74+sunlight*max(dot(N,L),0.)*.29+moonlight*.15)*(1.-.6*uMirror);

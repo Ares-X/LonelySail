@@ -1,6 +1,6 @@
 import { Boat } from '../../vessels/boat-state.js';
 import { gl } from '../context.js';
-import { M4, TAU, add3, norm3, scale3 } from '../../core/math.js';
+import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
 import { setU } from '../webgl.js';
 import { pearlFinish } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../../vessels/materials.js';
@@ -14,7 +14,7 @@ import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/sailing.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
-import { shadowFBO, shadowSize } from '../static-targets.js';
+import { shadowFBO, shadowSize, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
@@ -22,6 +22,7 @@ import { VoyageSurvival } from '../../voyage/survival.js';
 import { S } from '../../voyage/state.js';
 import { Ledger } from '../../storage/ledger.js';
 import { Freight } from '../../harbour/freight.js';
+import { drawHarbourShadow } from '../harbour-pass.js';
 
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
 // glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
@@ -38,6 +39,7 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
   setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', vesselAnimationTime(S.t));
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
+  setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
 }
 const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
 // Freight is loaded into the hull model's local frame. One immutable mesh per
@@ -258,4 +260,64 @@ function drawOverboardSailor(P) {
   gl.bindVertexArray(overboardBody.vao); gl.drawArrays(gl.TRIANGLES,0,overboardBody.count);
 }
 
-export { boatCommon, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
+export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
+
+// The harbour works and lighthouses near the camera take the second shadow
+// layer. The fit follows the nearest group and holds the vessel while it lies
+// alongside; it reaches far enough for a tall tower to lay its shadow on the
+// shore. Open water leaves the layer empty, and every shader then skips it.
+let worksLightVP=M4.ident(), worksReady=0, worksTexel=0, worksDepth=0, worksAnchorKey=null, worksAboard=false;
+export { worksDepth, worksLightVP, worksReady, worksTexel };
+function drawWorksShadow(timer, works) {
+  worksReady=0;
+  const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
+  if (!works?.length || lightDir[1] <= 0) return;
+  const eye=Cam.pos;
+  const solids=works.map(object=>{
+    const {c,r,h=0}=object.mesh.bounds || {c:[0,0,0],r:0};
+    const p=M4.xform(object.model,c);
+    return {object,r,h,p,d:Math.hypot(p[0]-eye[0],p[2]-eye[2])};
+  }).sort((a,b)=>a.d-b.d);
+  // Keep the current group until another is clearly the nearer.
+  let anchor=solids.find(s=>s.object.key===worksAnchorKey);
+  if (!anchor || anchor.d>solids[0].d*.8) { anchor=solids[0]; worksAnchorKey=anchor.object.key; }
+  if (anchor.d>700) return;
+  const group=solids.filter(s=>Math.hypot(s.p[0]-anchor.p[0],s.p[2]-anchor.p[2])<70);
+  const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z], span=Math.max(10,Boat.ship.length*1.2);
+  const mooring=Math.hypot(target[0]-anchor.p[0],target[2]-anchor.p[2]);
+  worksAboard=mooring<(worksAboard?24:18)+span*.5;
+  const held=group.map(({p,r})=>({p,r}));
+  if (worksAboard) held.push({p:target,r:span});
+  const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
+  for (const {p,r} of held) for (let a=0;a<3;a++){ lo[a]=Math.min(lo[a],p[a]-r); hi[a]=Math.max(hi[a],p[a]+r); }
+  const centre=[(lo[0]+hi[0])*.5,(lo[1]+hi[1])*.5,(lo[2]+hi[2])*.5];
+  const right=norm3(cross3([0,1,0],lightDir)), up=cross3(lightDir,right);
+  let radius=12, along=0;
+  for (const {p,r} of held) {
+    const d=add3(p,scale3(centre,-1));
+    radius=Math.max(radius,Math.abs(dot3(d,right))+r,Math.abs(dot3(d,up))+r);
+    along=Math.max(along,Math.abs(dot3(d,lightDir))+r);
+  }
+  // A tall tower lays its shadow away from the light; the fit follows it there.
+  const tall=Math.max(0,...group.map(s=>s.h));
+  const flat=Math.max(.02,Math.hypot(lightDir[0],lightDir[2]));
+  const reach=Math.min(56,tall*.5/Math.max(.1,lightDir[1]/flat));
+  centre[0]-=lightDir[0]/flat*reach*.42; centre[2]-=lightDir[2]/flat*reach*.42;
+  radius+=reach*.5;
+  const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
+  const lightProj=M4.ident();
+  lightProj[0]=lightProj[5]=1/radius; lightProj[10]=-2/range; lightProj[14]=-1;
+  worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));
+  worksTexel=2*radius/shadowSize; worksDepth=1/range;
+  timer?.begin('worksShadow');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, worksFBO); gl.viewport(0,0,shadowSize,shadowSize);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5,2);
+  const caster=PR.shadow; gl.useProgram(caster.p);
+  setU(caster,'uVP',worksLightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
+  if (worksAboard) drawVessel(caster);
+  drawHarbourShadow(worksFBO, worksLightVP, group.map(s=>s.object));
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  timer?.end();
+  worksReady=1;
+}
