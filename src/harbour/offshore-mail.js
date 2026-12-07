@@ -44,7 +44,7 @@ const OffshoreMail = {
       canTow:onDeck && (t.stage==='aboard' || t.stage==='ride') && alongside && slow,canLand};
   },
   async save(t) {
-    t.boat=voyagePosition(); t.seq++;
+    t.boat={...voyagePosition(),flood:VoyageSurvival.flood}; t.seq++;
     const snapshot=structuredClone(t);
     await Ledger.change(d=>{
       const saved=d.offshoreMail.active;
@@ -77,7 +77,7 @@ const OffshoreMail = {
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
-      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:voyagePosition()};
+      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
       PortOffice.requirePort(port.id);
@@ -104,16 +104,9 @@ const OffshoreMail = {
     const saved=this.book?.active;
     if (!saved) throw Error('这封邮报已经结清。');
     if (this.live) return;
-    if (Freight.current() || MailRelay.live || FogVoyage.live && !FogVoyage.live.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
-      throw Error('先收好眼下的运单或活动，再回到上次记下的船位。');
-    const t=await Ledger.change(d=>{
-      const a=d.offshoreMail.active;
-      if (a?.id!==saved.id || a.owner!==saved.owner || a.seq!==saved.seq) throw Error('船位刚更新，再翻开看看。');
-      a.owner=Freight.owner; a.rest=false; a.seq++;
-      return structuredClone(a);
-    });
-    this.trip=t; this.strain=0; this.saveAt=performance.now()+6000;
-    returnToVoyage(t.boat); return '接回航程。';
+    this.trip=await Ledger.change(d=>Shipyard.resumeContract(d,d.offshoreMail.active,saved,d.fogVoyage?.active));
+    this.strain=0; this.saveAt=performance.now()+6000;
+    return '接回航程。';
   },
   async land(t) {
     const story=this.stories[t.route], port=PortOffice.atPort();

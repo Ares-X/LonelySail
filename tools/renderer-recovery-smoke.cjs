@@ -163,7 +163,8 @@ async function underwayRestore(page) {
     // Leave one unwritten entry while the help dialog holds the boat still.
     VoyageLog.add('recovery-watch','记录交班船位');
     VoyageSurvival.flood=.43;
-    const here={...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins,
+    const {revision,navigation,logbook,...account}=Ledger.state;
+    const here={...voyagePosition(),distance:S.dist,revision,account,epoch:navigation.epoch,cargoLoss:navigation.cargoLoss,
       journal:VoyageLog.id};
     window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext();
     return here;
@@ -177,7 +178,8 @@ async function underwayRestore(page) {
   const restored=await page.evaluate(()=>{
     const voyages=Ledger.state.logbook.voyages;
     const record=voyages.find(v=>v.id===VoyageLog.id);
-    return {...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins,
+    const {revision,navigation,logbook,...account}=Ledger.state;
+    return {...voyagePosition(),distance:S.dist,revision,account,epoch:navigation.epoch,cargoLoss:navigation.cargoLoss,
       consumed:!history.state?.loneSailPosition,gl:gl.getError(),journal:VoyageLog.id,flood:VoyageSurvival.flood,
       voyageCount:voyages.length,events:record?.events.map(e=>e.id)};
   });
@@ -186,8 +188,13 @@ async function underwayRestore(page) {
   const angle=restored.heading-saved.heading, degrees=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))*180/Math.PI;
   assert.ok(degrees<3,'heading changed by '+degrees+' degrees');
   assert.ok(Math.abs(restored.distance-saved.distance)<4);
-  assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.revision,restored.coins,restored.consumed,restored.gl],
-    [saved.ship,saved.area,saved.autoTrim,saved.revision+1,saved.coins,true,0]);
+  assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.epoch,restored.cargoLoss,restored.consumed,restored.gl],
+    [saved.ship,saved.area,saved.autoTrim,saved.epoch,saved.cargoLoss,true,0]);
+  assert.deepEqual(restored.account,saved.account,'Recovery keeps every account section outside navigation and the logbook');
+  // The journal flush commits once. A pagehide or a first post-reload sailing
+  // frame can also commit its navigation checkpoint in the measurement interval.
+  assert.ok(restored.revision>=saved.revision+1 && restored.revision<=saved.revision+3,
+    'Unexpected recovery writes: '+saved.revision+' → '+restored.revision);
   assert.ok(Math.abs(restored.flood-.43)<.015,'graphics recovery keeps water in the hull');
   assert.equal(restored.journal,saved.journal);
   assert.equal(restored.voyageCount,1);

@@ -227,7 +227,9 @@ const PassagePilot = {
       this.nextFix=.65;
       let p=Chart.pilotage();
       if(p.mode==='arrived') {
-        this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        if (this.target.kind==='harbour' && OffshoreMail.live?.stage==='tow' && !OffshoreMail.fix().canLand)
+          this.stop('主船已到'+this.target.name+'，请接管船舵，把拖艇带入泊区。');
+        else this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
         return;
       }
       if(!this.entered && p.nav?.inside) {

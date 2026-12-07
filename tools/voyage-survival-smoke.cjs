@@ -258,6 +258,16 @@ async function warningAndCasualty(page,other,balance) {
 async function swimAndClimb(context,touch) {
   const page=await context.newPage();
   await boot(page);
+  let observer,manifest;
+  if (!touch) {
+    manifest=await page.evaluate(async()=>{
+      await Freight.start('mail');
+      const species=Fishing.species.find(fish=>fish.id==='scad');
+      await FishMarket.recordCatch(FishMarket.receiptPrefix+'swimmer-test',{species,weight:.5},null,true);
+      return {id:Ledger.state.freight.cargo.id,fish:Ledger.state.fishMarket.hold.scad,epoch:Ledger.state.navigation.epoch};
+    });
+    assert.equal(manifest.fish.count,1);
+  }
   const launch=page.locator('#launch');
   if (touch) await launch.tap(); else await launch.click();
   const initial=await page.evaluate(()=>{
@@ -266,9 +276,19 @@ async function swimAndClimb(context,touch) {
     VoyageSurvival.fall(Math.PI/2);
     VoyageSurvival.swimmer.x+=1.7;
     VoyageSurvival.refresh();
-    return {x:VoyageSurvival.swimmer.x,climb:VoyageSurvival.canClimb()};
+    return {x:VoyageSurvival.swimmer.x,climb:VoyageSurvival.canClimb(),rescue:VoyageSurvival.rescueId};
   });
   assert.equal(initial.climb,false,'The swimmer starts too far from the gunwale to climb.');
+  if (!touch) {
+    await page.waitForFunction(id=>Ledger.state.navigation.position?.swimmer?.id===id,initial.rescue);
+    observer=await context.newPage();
+    await boot(observer);
+    await observer.waitForFunction(id=>VoyageSurvival.swimmer?.id===id && VoyageSurvival.phase==='overboard',initial.rescue);
+    // Model a suspended tab which has not processed the rescue broadcast.
+    // Its own subsequent IndexedDB transactions still read the current account.
+    await observer.evaluate(()=>{ Ledger.channel.onmessage=null; });
+    await page.bringToFront();
+  }
   const march=()=>page.evaluate(()=>{
     const before=S.simT;
     const held=[...VoyageSurvival.swimKeys.values()];
@@ -299,6 +319,24 @@ async function swimAndClimb(context,touch) {
   await page.waitForFunction(()=>VoyageSurvival.phase==='aboard' && !VoyageSurvival.swimmer);
   assert.equal(await page.evaluate(()=>Boat.ship.id),'sloop');
   if (!touch) {
+    await page.waitForFunction(epoch=>Ledger.state.navigation.epoch===epoch+1 && !Ledger.state.navigation.position.swimmer,manifest.epoch);
+    const late=await observer.evaluate(async()=>{
+      const id=VoyageSurvival.swimmer?.id;
+      for(let i=0;i<650 && VoyageSurvival.phase==='overboard';i++) GAME.step(.03,0);
+      const expired=VoyageSurvival.phase==='wrecked';
+      await VoyageSurvival.settling;
+      return {id,expired};
+    });
+    assert.deepEqual(late,{id:initial.rescue,expired:true},'The delayed tab actually reached its original drowning deadline');
+    for(const tab of [page,observer]){
+      await tab.waitForFunction(()=>VoyageSurvival.phase==='aboard' && !VoyageSurvival.swimmer && !VoyageSurvival.pending);
+      await tab.evaluate(async()=>{await VoyageLog.flush(true); await Ledger.reload();});
+      assert.deepEqual(await tab.evaluate(()=>[Boat.ship.id,Ledger.state.freight.cargo?.id,Ledger.state.fishMarket.hold.scad,
+        Ledger.state.navigation.epoch,Ledger.state.navigation.cargoLoss,Ledger.state.navigation.casualty,
+        Ledger.state.logbook.voyages.flatMap(record=>record.events).filter(event=>event.id.startsWith('wreck:'))]),
+        ['sloop',manifest.id,manifest.fish,manifest.epoch+1,0,null,[]]);
+    }
+    await observer.close();
     await page.evaluate(()=>{
       VoyageSurvival.fall(Math.PI/2);
       for(let i=0;i<650 && !byId('wreck-report').open;i++) GAME.step(.03,0);
