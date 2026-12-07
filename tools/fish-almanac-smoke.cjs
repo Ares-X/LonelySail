@@ -234,7 +234,23 @@ async function plateHash(page) {
   return createHash('sha256').update(Buffer.from(uri.split(',')[1],'base64')).digest('hex');
 }
 
-async function checkSpecimenBackup(page,fish,hash) {
+async function downloadCard(page,id,seed,captureName) {
+  const button=page.locator('#fish-export-card');
+  const touch=await page.evaluate(()=>navigator.maxTouchPoints>0);
+  const [download]=await Promise.all([
+    page.waitForEvent('download'), touch?button.tap():button.click()
+  ]);
+  const filename=download.suggestedFilename();
+  if (seed!==undefined) assert.equal(filename,'lonelysail-'+id+'-'+seed+'.png');
+  const png=await fs.readFile(await download.path());
+  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16),1200);
+  assert.equal(png.readUInt32BE(20),800);
+  if (captures && captureName) await fs.writeFile(path.join(captures,captureName+'.png'),png);
+  return createHash('sha256').update(png).digest('hex');
+}
+
+async function checkSpecimenBackup(page,fish,hash,cardHash) {
   const route=groundRoutes[fish.ground] ?? fish.ground;
   await openVoyage(page,route);
   await page.locator('#deck-tools-toggle').click();
@@ -245,6 +261,22 @@ async function checkSpecimenBackup(page,fish,hash) {
   const journal=data.account.fishMarket.log[fish.id];
   assert.ok(journal.count>=2 && journal.latest.visualSeed!==journal.heaviest.visualSeed,
     'A smaller later specimen survives export alongside the personal best');
+
+  const touchPage=await page.context().browser().newPage({viewport:{width:390,height:844},hasTouch:true,
+    isMobile:true,offline:game.protocol==='file:'});
+  try {
+    await openVoyage(touchPage,route);
+    await touchPage.locator('#save-import-file').setInputFiles({name:'fish.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(data))});
+    await Promise.all([touchPage.waitForEvent('domcontentloaded'),touchPage.locator('#decision-accept').tap()]);
+    await touchPage.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await touchPage.locator('#fish-open').tap();
+    await touchPage.locator('#fish-journal').tap();
+    await touchPage.locator('#fish-records [data-species="'+fish.id+'"] button').tap();
+    assert.equal(await downloadCard(touchPage,fish.id,journal.latest.visualSeed),cardHash,
+      'The exported card retains its resolution and markings on a portrait screen');
+    if (captures) await touchPage.screenshot({path:path.join(captures,'portrait-keepsake.png')});
+  } finally {await touchPage.close();}
 
   const restored=await page.context().browser().newPage({viewport:page.viewportSize(),offline:game.protocol==='file:'});
   try {
@@ -260,16 +292,20 @@ async function checkSpecimenBackup(page,fish,hash) {
       return plateHash(restored);
     }
     assert.equal(await importAndRead(data),hash,'Restored ink drawing matches the latest catch pixel for pixel');
+    assert.equal(await downloadCard(restored,fish.id,journal.latest.visualSeed),cardHash,
+      'The same specimen exports identically after restoring to a different captain');
     // Archives from before individual markings contain the same first and heaviest notes.
     await restored.locator('#fish-book-close').click();
     delete journal.latest;
     for (const note of [journal.first,journal.heaviest]) delete note.visualSeed;
     const oldPlate=await importAndRead(data);
+    const oldCard=await downloadCard(restored,fish.id);
     await restored.reload();
     await restored.waitForFunction(()=>window.GAME && Ledger.loaded);
     await restored.locator('#fish-open').click();
     await restored.locator('#fish-journal').click();
     await selectEntry(restored,fish.id);
+    assert.equal(await downloadCard(restored,fish.id),oldCard,'Pre-marking notes export a stable card');
     assert.equal(await plateHash(restored),oldPlate,'An older specimen keeps its markings after reloading');
     assert.equal(await restored.evaluate(id=>Fishing.records[id].count,fish.id),journal.count);
   } finally {await restored.close();}
@@ -413,6 +449,7 @@ async function pursue(page,t) {
   const status=page.locator('#fish-collection-status');
   await status.selectOption('caught'); await selectEntry(page,'scad');
   assert.ok((await page.locator('#fish-detail').innerText()).includes('竹荚鱼'));
+  assert.equal(await page.locator('#fish-export-card').isVisible(),false,'An old tally with no specimen has no card');
   assert.equal(await page.evaluate(()=>Fishing.records.scad.first),null,'旧航程已解锁，保留未知首获');
   await status.selectOption('missing');
   await page.locator('#fish-waters').selectOption(t.ground);
@@ -421,6 +458,7 @@ async function pursue(page,t) {
   assert.equal(await page.locator('#fish-detail').getAttribute('data-unlocked'),'false');
   assert.ok(await page.locator('#fish-plate').isVisible());
   assert.ok(!(await page.locator('#fish-facts dt').allTextContents()).includes('个人纪录'));
+  assert.equal(await page.locator('#fish-export-card').isVisible(),false,'Undiscovered fish have no catch to export');
   await page.locator('#fish-track').click();
   assert.deepEqual(await weights(),before,'追踪不能改变鱼种咬钩权重');
   const stock=()=>page.evaluate(()=>Ledger.state.fishMarket.bait);
@@ -537,6 +575,8 @@ async function main() {
     if (captures) await fs.mkdir(captures,{recursive:true});
     const first=await attempt(collection,t,t,'first');
     const firstPlate=await plateHash(collection);
+    const firstCard=await downloadCard(collection,t.id,first.first.visualSeed,'first-card');
+    assert.equal(await collection.locator('#fish-specimen option').count(),1,'The first catch occupies all three records');
     await collection.locator('#fish-repeat').click();
     assert.equal(await collection.evaluate(()=>FishGuide.targetWeight),first.bestWeight);
     assert.equal(await collection.evaluate(()=>FishGuide.goalMet),false);
@@ -546,7 +586,19 @@ async function main() {
     const smallerPlate=await plateHash(collection);
     assert.notEqual(smallerPlate,firstPlate,'Two fish of the same species produce different ink drawings');
     assert.equal(await collection.evaluate(()=>FishGuide.goalMet),false,'同种小鱼仍入册，追钓纪录仍待突破');
-    await checkSpecimenBackup(collection,t,smallerPlate);
+    const inventory=()=>collection.evaluate(id=>({count:Fishing.records[id].count,hold:Ledger.state.fishMarket.hold,coins:Ledger.state.coins}),t.id);
+    const beforeDownload=await inventory();
+    const smallerCard=await downloadCard(collection,t.id,smaller.latest.visualSeed,'latest-card');
+    assert.notEqual(smallerCard,firstCard);
+    const choices=collection.locator('#fish-specimen');
+    assert.equal(await choices.locator('option').count(),2,'First and heaviest describe the same older fish');
+    await choices.selectOption({index:1});
+    assert.equal(await plateHash(collection),firstPlate);
+    assert.equal(await downloadCard(collection,t.id,first.first.visualSeed),firstCard);
+    await choices.selectOption({index:0});
+    assert.equal(await plateHash(collection),smallerPlate);
+    assert.deepEqual(await inventory(),beforeDownload,'Saving the two cards preserves journal count, hold and coins');
+    await checkSpecimenBackup(collection,t,smallerPlate,smallerCard);
     const best=await attempt(collection,t,t,'record');
     assert.deepEqual(best.first,first.first,'跨航程更新纪录保留第一尾标本');
     assert.ok(best.heaviest.weight>first.heaviest.weight);

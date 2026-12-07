@@ -67,7 +67,8 @@ const Fishing = {
       this.spookedUntil=this.age+1.2;
     }
   },
-  dragIndex:1, lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
+  dragIndex:1, lineAssist:false, assistSlipping:false,
+  lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
   linePull:0, lineSlope:0, looseLine:0, windRate:0, payoutRate:0,
   sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, rail:null,
   get rodLiftAngle() { return .54*this.rodLift; },
@@ -125,6 +126,7 @@ const Fishing = {
     if (this.phase==='retrieve' || this.phase==='fight' || this.phase==='sound') FishingSound.stopSpool();
     if (this.phase!==phase) {
       this.windRate=this.payoutRate=0;
+      this.assistSlipping=false;
       if (this.phase==='fight') this.lineSlope=this.linePull=this.looseLine=this.towLoad=0;
     }
     if (phase==='wait' && this.method==='bottom') {
@@ -503,7 +505,7 @@ const Fishing = {
       FishingSound.stopSpool();
       this.pauseAge=0;
     }
-    this.held=false;
+    this.held=false; this.assistSlipping=false;
   },
   lose(message,sound='lost') {
     this.held=false; this.burst=0; this.leap=0; this.tension=0;
@@ -842,7 +844,7 @@ const Fishing = {
   },
   fight(dt) {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
-    const towing=this.fightClass!=='small', drag=towing?this.dragIndex-1:0;
+    const towing=this.fightClass!=='small';
     const oldLift=this.rodLift;
     this.rodLift=lerp(oldLift,this.liftTarget,-Math.expm1(-dt*(this.liftTarget>oldLift?2.4:3.6)));
     this.sidePressure=lerp(this.sidePressure,this.sideTarget,-Math.expm1(-dt*3.7));
@@ -853,6 +855,7 @@ const Fishing = {
       const release=Math.exp(-dt*6);
       this.burst*=release; this.tension*=release; this.linePull*=release; this.towLoad*=release;
       this.windRate=this.payoutRate=0;
+      this.assistSlipping=false;
       this.tailPhase+=dt*2;
       if (r.netAge>=.85) this.finishLanding();
       return;
@@ -900,7 +903,13 @@ const Fishing = {
     const drop=grip[1]-water+this.fishDepth-this.leap+rise, span=Math.hypot(range+sweep,drop);
     // The working hand leaves the crank for the net or leader. The clutch
     // still pays out if the fish loads the held rod, including on a missed scoop.
-    const winding=this.held && !Number.isFinite(r?.netAge);
+    const holdingReel=this.held && !Number.isFinite(r?.netAge);
+    // Give line at high tension and wait for the rod to unload before winding again.
+    const assistThreshold=this.assistSlipping ? .52 : .78;
+    this.assistSlipping=this.lineAssist && holdingReel && this.tension>=assistThreshold;
+    const winding=holdingReel && !this.assistSlipping;
+    const selectedDrag=towing ? this.dragIndex-1 : 0;
+    const drag=this.assistSlipping ? -1 : selectedDrag;
     const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*bulk);
     const previousLine=this.lineOut;
     // Turning the handle as the rod drops gathers unloaded line. Dropping
@@ -1039,7 +1048,7 @@ const Fishing = {
         }
       }
     }
-    this.message=this.tension>.82?(this.rodLift>.24?'线吃紧了，落竿松手让线！':'竿尖压低，松手让线！'):
+    this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.tension>.82?(this.rodLift>.24?'线吃紧了，落竿松手让线！':'竿尖压低，松手让线！'):
       this.slack>1.6?'线肚松了，按住收紧。':this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
       this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。');
     if (r) {
