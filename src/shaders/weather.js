@@ -3,7 +3,7 @@
 // larger ballistic drops leave the displaced surface in the same packets.
 const VS_SPINDRIFT = PREC + OCEAN_UNI + `
 uniform mat4 uVP; uniform vec3 uCamPos; uniform vec2 uOrigin,uGridId,uWind;
-uniform float uT,uSeaHeight,uWindSpeed,uStrength,uAerosolCount,uFocal,uAspect;
+uniform float uT,uSeaHeight,uWindSpeed,uStrength,uAerosolCount,uDropStart,uFocal,uAspect;
 flat out vec4 vSpray; flat out vec4 vJet;
 float sprayHash(vec2 p){
   vec3 v=fract(p.xyx*vec3(.1031,.0973,.1099));v+=dot(v,v.yzx+33.33);
@@ -26,6 +26,7 @@ void main(){
   float scale=(ring==0?1.:1.68)*(.77+.49*random.x)*(.77+.12*min(6.,uSeaHeight));
   vec4 centre=uVP*vec4(site.x,0.,site.y,1.);
   bool drops=float(vid)>=uAerosolCount;
+  if(drops)vid+=int(uDropStart-uAerosolCount);
   vSpray=vec4(0.);vJet=vec4(0.);gl_PointSize=1.;
   if(fade<.002 || age>1.78 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
     gl_Position=vec4(2.,2.,2.,1.);return;

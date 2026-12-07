@@ -900,9 +900,11 @@ function drawSpindrift(W, timer) {
   setU(P,'uTint',add3(tint,scale3([.66,.74,.86],Storm.flash)));
   gl.uniform1i(P.u.uCloudNoise,7); gl.bindVertexArray(emptyVAO);
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  const small=RT.w<700, aerosolCount=small?30:48;
-  setU(P,'uAerosolCount',aerosolCount);
-  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+(small?72:132),21*21*2);
+  const small=RT.w<700, aerosolLimit=small?30:48;
+  const aerosolCount=Math.min(aerosolLimit,RT.profile.aerosol);
+  const drops=Math.min(small?72:132,RT.profile.drops);
+  setU(P,'uAerosolCount',aerosolCount); setU(P,'uDropStart',aerosolLimit);
+  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+drops,21*21*2);
   timer?.end();
 }
 
@@ -1172,7 +1174,7 @@ function render(omit, timer) {
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
     Waves.bind(P);
-    const count=13200*Math.pow(W.rain,.82);
+    const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
     setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));

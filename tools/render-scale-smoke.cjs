@@ -67,10 +67,13 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
         cpu:run(()=>.040,.030,null),
         capped:run(()=>1/30,0,.009),
         unknown:run(()=>1/30,0,null),
-        isolated:run(i=>i%15===0?.25:1/60,0,null)
+        isolated:run(i=>i%15===0?.25:1/60,0,null),
+        longStalls:run(()=>.8,.01,null),
+        cpuStalls:run(()=>.8,.6,null)
       };
     });
-    assert.deepEqual(cadence,{cpu:[6],capped:[6],unknown:[6,5,6],isolated:[6]});
+    assert.deepEqual(cadence,{cpu:[6],capped:[6],unknown:[6,5,6],isolated:[6],
+      longStalls:[6,5,4],cpuStalls:[6]});
 
     await page.keyboard.press('h');
     await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
@@ -85,9 +88,26 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
     await page.keyboard.press('h');
     await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
     await page.locator('#auto-quality').check();
+    await page.locator('#eco-quality').check();
     await page.reload();
     assert.deepEqual(await dimensions(page), [1920,1080]);
     assert.equal(await page.locator('#qual').isDisabled(), true);
+    assert.equal(await page.locator('#eco-quality').isChecked(), true);
+    await page.waitForFunction(()=>window.GAME && !startupPrograms);
+    const capped=await page.evaluate(()=>{
+      RenderResolution.automatic=false;
+      GAME.render();
+      const draw=render;
+      try{
+        let presented=0;
+        render=()=>presented++;
+        const before=S.simT, now=performance.now();
+        for(let i=0;i<=120;i++)window.drawSailingFrame(now+i*1000/60);
+        return {presented,simulated:S.simT-before};
+      }finally{render=draw;}
+    });
+    assert.ok(capped.presented>=59 && capped.presented<=61,JSON.stringify(capped));
+    assert.ok(capped.simulated>=1.96 && capped.simulated<=2.04,JSON.stringify(capped));
     await page.close();
 
     const phone = await browser.newPage({viewport:{width:390,height:844}, deviceScaleFactor:3, isMobile:true, hasTouch:true});
@@ -103,8 +123,33 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
     assert.deepEqual(await dimensions(phone), [780,1688]);
     await phone.setViewportSize({width:844,height:390});
     await phone.waitForFunction(() => { GAME.render(); return canvas.width === 1688 && canvas.height === 780; });
+    const profiles=await phone.evaluate(()=>{
+      // Hold pixel work constant to prove that changing quality also scales
+      // geometry and offscreen targets, even on the 8-bit fallback path.
+      RenderResolution.automatic=false;
+      RenderResolution.density=()=>2;
+      const meshes=[];
+      const profiles=[1,.85,.5,1].map(scale=>{
+        RT.quality=scale;
+        GAME.render();
+        const mesh=currentOceanMesh();
+        meshes.push(mesh);
+        return {pixels:[RT.w,RT.h],vertices:mesh.vertexCount,mirror:RT.mirrorW,mist:RT.mistW,
+          bloom:RT.bl[0].w,ms:!!RT.ms};
+      });
+      return {profiles,reused:meshes[0]===meshes[3]};
+    });
+    const [high,medium,low,highAgain]=profiles.profiles;
+    assert.deepEqual(high,highAgain);
+    assert.equal(profiles.reused,true,'returning to an existing quality tier must reuse its ocean VAO');
+    assert.deepEqual(high.pixels,low.pixels);
+    assert.ok(high.vertices>medium.vertices && medium.vertices>low.vertices && low.vertices<high.vertices*.5);
+    assert.ok(high.mirror>medium.mirror && medium.mirror>low.mirror);
+    assert.ok(high.mist>medium.mist && medium.mist>low.mist);
+    assert.equal(low.bloom,high.bloom/2);
+    assert.equal(low.ms,false);
     assert.equal(await phone.evaluate(() => gl.getError()), 0);
     assert.deepEqual(errors, []);
-    console.log('4K 自动分辨率、持续慢帧与恢复、手动设置往返、手机 RGBA8 横竖屏通过');
+    console.log('4K 自动画质、连续长帧与恢复、手动设置、30 帧节能模式及手机 RGBA8 横竖屏通过');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
