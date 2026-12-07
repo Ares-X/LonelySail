@@ -29,14 +29,16 @@ const breakerLips = {
       const event=BreakerEvents.events[i];
       BreakerEvents.section(event,.5,S.simT,this.center);
       const x=this.center[0]-Waves.originX, z=this.center[1]-Waves.originZ;
-      if (!inView(Cam.vp,x,z,event.halfSpan+6,12)) continue;
+      const range=Math.hypot(x-Cam.pos[0],z-Cam.pos[2]);
+      const visible=event.strength*smooth(9,19,range)*(1-smooth(108,129,range));
+      if (visible<.02 || !inView(Cam.vp,x,z,event.halfSpan+6,12)) continue;
       const n=count++*4;
       // The shader bends sections independently around the uncurved centre.
       const meander=.58*Math.sin(TAU*(.5+event.seed));
       this.crest[n]=x-event.dx*meander; this.crest[n+1]=z-event.dz*meander;
       this.crest[n+2]=event.halfSpan; this.crest[n+3]=S.simT-event.born;
       this.motion[n]=event.dx; this.motion[n+1]=event.dz;
-      this.motion[n+2]=event.strength; this.motion[n+3]=event.seed;
+      this.motion[n+2]=visible; this.motion[n+3]=event.seed;
     }
     if (!count) return;
     this.count=count;
