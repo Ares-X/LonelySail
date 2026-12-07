@@ -132,7 +132,10 @@ function main() {
     throw Error('Usage: node tools/build-game.cjs [--web|--check]');
   }
   const files = renderBuild(true, {checkSources: true});
-  if (command === '--check') require('./check-source.cjs')(files);
+  if (command === '--check') {
+    require('./check-source.cjs')(files);
+    return;
+  }
   const record = path.join(root, '.pages-files.json');
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.
@@ -143,9 +146,9 @@ function main() {
     }
   }
   write(files, pages);
-  fs.writeFileSync(path.join(root, 'lonelysail.html'), files.get('download/lonelysail.html'));
+  if (!command) fs.writeFileSync(path.join(root, 'lonelysail.html'), files.get('download/lonelysail.html'));
   fs.writeFileSync(record, JSON.stringify([...files.keys()]));
-  console.log('已生成网页、发布下载和本地离线版。');
+  console.log(command ? '已生成网页与发布下载。' : '已生成网页、发布下载和本地离线版。');
 }
 
 module.exports = {renderBuild};
