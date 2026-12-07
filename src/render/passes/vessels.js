@@ -217,6 +217,9 @@ function drawFilteredRigging(W, lightVP, lantern) {
   gl.disable(gl.BLEND);
 }
 
+// The vessel layer's fit, for the Three materials that shade the harbour cargo.
+let vesselLightVP=M4.ident();
+export { vesselLightVP };
 function drawVesselShadow(timer) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
   const lightProj = M4.ident();
@@ -224,6 +227,7 @@ function drawVesselShadow(timer) {
   lightProj[0]=lightProj[5]=1/span; lightProj[10]=-2/180; lightProj[14]=-1;
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
   const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
+  vesselLightVP=lightVP;
   if (lightDir[1] > 0) {
     timer?.begin('vesselShadow');
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);

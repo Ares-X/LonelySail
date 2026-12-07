@@ -5,6 +5,7 @@ import {
   NoBlending, NoToneMapping, PerspectiveCamera, RawShaderMaterial, REVISION,
   Scene, Sphere, Vector3, WebGLRenderer
 } from 'three';
+import {PREC} from '../../shaders/sky.js';
 import {campScene} from './camp.js';
 import {harbourCargoScene} from './harbour-cargo.js';
 import {seaTurtleScene} from './sea-turtle.js';
@@ -43,7 +44,7 @@ function opaquePassState(gl, framebuffer, width, height, mirrored) {
 
 // The colour pass and the sun shadow share the scene and its instances. The shadow
 // swaps in a depth-only fragment and takes the fitted light from the game.
-export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader, depthFragmentShader, meshes, initializeProgram, initializeDepthProgram}) {
+export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader, depthFragmentShader, meshes, initializeProgram, initializeDepthProgram, cargoShadows}) {
   if (gl.canvas !== canvas) throw Error('The harbour must share the voyage canvas and WebGL2 context');
   // Creating a renderer initializes placeholder textures on the active texture
   // unit. Capture those startup bindings once, before the first voyage frame.
@@ -59,7 +60,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   const previousRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
   const previousDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
   const viewport = gl.getParameter(gl.VIEWPORT);
-  let renderer, material, shader, depthMaterial, depthShader, disposed = false;
+  let renderer, material, shader, depthMaterial, depthShader, cargoDepthMaterial, disposed = false;
   const geometries = new Map(), instances = new Map(), visible = [];
   const scene = new Scene(), camera = new PerspectiveCamera();
   const waterReflection = new Matrix4().makeScale(1,-1,1), mirrorLens = new Matrix4();
@@ -74,6 +75,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   function dispose() {
     if (disposed) return;
     disposed = true;
+    cargoDepthMaterial?.dispose();
     for (const geometry of geometries.values()) {
       // WebGLAttributes.remove deletes a GLBufferAttribute's GL buffer too.
       // Detach the borrowed attributes before releasing Three's own VAO.
@@ -96,7 +98,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   try {
     renderer = new WebGLRenderer({canvas,context:gl,antialias:false});
     camp=campScene(scene,renderer);
-    cargo=harbourCargoScene(scene,renderer);
+    cargo=harbourCargoScene(scene,renderer,cargoShadows);
     turtle=seaTurtleScene(scene,renderer);
     renderer.autoClear = false;
     renderer.sortObjects = false;
@@ -141,6 +143,16 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
     renderer.render(scene,camera);
     scene.remove(warmDepth);
     if (!depthShader?.p || renderer.info.render.calls !== 0) throw Error('Three harbour depth shader preparation failed');
+    // The GLTF cargo keeps its own vertex buffers. Three's camera carries the
+    // same fitted light, so its model matrices need no second set of uniforms.
+    cargoDepthMaterial = new RawShaderMaterial({
+      glslVersion:GLSL3, vertexShader:shaderBody(PREC+`in vec3 position;
+        uniform mat4 modelViewMatrix, projectionMatrix;
+        void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`),
+      fragmentShader:shaderBody(PREC+'void main(){}'),
+      uniforms:{}, side:DoubleSide, depthTest:true, depthWrite:true, depthFunc:LessEqualDepth,
+      blending:NoBlending, toneMapped:false
+    });
     for (const source of meshes) geometries.set(source, borrowGeometry(gl,source));
     renderer.sortObjects = true;
   } catch (error) {
@@ -207,13 +219,16 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
     },
     dispose,
     // Depth only, for the sun shadow. The caller clears the target and sets the
-    // caster bias; the returned count is the number of submitted casts. The camp,
-    // the cargo models and the turtle keep their own shaders and stay out of it.
-    drawShadow({objects, framebuffer, width, height, writePassUniforms, writeObjectUniforms}) {
+    // caster bias; the returned count is the number of submitted casts. The cargo
+    // models on the berth cast with a depth material of their own; the camp and
+    // the turtle keep their own shaders and stay out of it.
+    drawShadow({objects, lightVP, framebuffer, width, height, writePassUniforms, writeObjectUniforms}) {
       if (disposed) throw Error('Harbour renderer has been disposed');
       prepareScene(objects);
       if (!objects.length) return 0;
       let casts = 0;
+      // Read the cargo before its group is hidden with the other scene children.
+      const cargoCasts = cargo?.casting, cargoGroup = cargo?.models?.parent;
       const hidden = scene.children.filter(node => node.visible && !visible.includes(node));
       for (const node of hidden) node.visible = false;
       writeObject = writeObjectUniforms; current = depthShader;
@@ -228,8 +243,20 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
         scene.overrideMaterial = depthMaterial;
         renderer.render(scene,camera);
         casts = renderer.info.render.calls;
+        if (cargoCasts) {
+          for (const node of visible) node.visible = false;
+          cargoGroup.visible = true;
+          cargo.setCast(true);
+          camera.projectionMatrix.fromArray(lightVP);
+          camera.matrixWorldInverse.identity();
+          scene.overrideMaterial = cargoDepthMaterial;
+          renderer.render(scene,camera);
+          casts += renderer.info.render.calls;
+        }
       } finally {
+        cargo?.setCast(false);
         for (const node of hidden) node.visible = true;
+        for (const node of visible) node.visible = true;
         scene.overrideMaterial = null;
         writeObject = null; current = null;
         gl.bindVertexArray(null);
