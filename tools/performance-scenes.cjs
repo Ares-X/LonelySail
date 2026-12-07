@@ -167,7 +167,7 @@ async function configureScene(page,o,name){
     RenderResolution.automatic=false;
     RT.quality=quality;
     RenderResolution.observe(0);
-    if(renderScale!==null){
+    if(renderScale!=null){
       RenderResolution.density=()=>renderScale;
       resize();
     }
