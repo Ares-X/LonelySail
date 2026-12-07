@@ -870,7 +870,6 @@ void main(){
   col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)*(1.-.52*dryHeight)));
   float rainPath=0.;
   offshoreView(-V,dist,0.,col,rainPath);
-  deckRainView(-V,dist,col);
   o=vec4(col,1.);
 }`;
 

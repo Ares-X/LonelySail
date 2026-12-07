@@ -43,18 +43,12 @@ void main(){
   }
   o=vec4(skyline,0.,1.);
 }`;
-const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + LIGHTNING_LIGHT + RAIN_TRANSPORT + `
+const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + LIGHTNING_LIGHT + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
 uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind;
-uniform vec3 uMist; // breaking spray, advected fog, falling rain
-uniform vec2 uRainTransport,uRainCloudOff,uRainCloudWind;
-uniform vec3 uRainAmbient,uRainFog;
-uniform float uRainNight;
-uniform vec4 uNearShowers[6]; // relative to current eye in X/Z
-uniform int uNearShowerCount;
-uniform float uRainColumnOnly;
+uniform vec4 uMist; // breaking spray, advected fog, falling rain, horizontal drift per metre of fall
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
 uniform sampler2D uPineShadow;
@@ -66,65 +60,15 @@ uniform vec3 uPhase;
 uniform float uSea;
 in vec2 vUv; out vec4 o;
 float noise3(vec3 p){return texture(uNoise,p/32.).r;}
-// The nearest rain cells span hundreds of metres. Integrate their source on
-// three weighted intervals of the near path, independently of sea-spray steps.
-vec4 nearRainLayer(vec3 ray,float distance){
-  if(uNearShowerCount==0 && uRainTransport.x<=.000001) return vec4(0.);
-  float limit=min(distance,${NEAR_RAIN_LIMIT}.);
-  vec2 deck=deckRainSegment(uEye.y,ray.y,0.,limit);
-  float depth=uRainTransport.x*(nearRainLength(deck.y)-nearRainLength(deck.x));
-  vec3 ambient=rainAirlight(uRainFog,uRainAmbient,uSunCol+uMoonCol,ray,mix(uSunDir,uMoonDir,uRainNight));
-  vec3 source=depth*ambient;
-  if(uNearShowerCount>0){
-    mat2 basis=showerWindFrame(uRainCloudWind);
-    float wind=min(length(uRainCloudWind),1.4);
-    for(int j=0;j<6;j++){
-      if(j>=uNearShowerCount)break;
-      vec4 cell=uNearShowers[j];
-      vec3 seed=showerNoiseSeed(cell.z,basis,uRainCloudOff);
-      const vec4 bounds=vec4(0.,80.,150.,${NEAR_RAIN_LIMIT}.);
-      for(int i=0;i<3;i++){
-        float first=bounds[i],last=min(bounds[i+1],limit);
-        if(last<=first)break;
-        float a=nearRainShare(first),b=nearRainShare(last);
-        float lengthWeight=(last-first)*.5*(a+b);
-        float t=first+(last-first)*(a+2.*b)/(3.*(a+b));
-        vec2 offset=ray.xz*t-cell.xy;
-        vec3 p=vec3(offset.x,uEye.y+ray.y*t,offset.y)/cell.z;
-        vec3 boundary=showerVolumeCoordinates(p);
-        if(dot(boundary,boundary)>=1.)continue;
-        p.xz=basis*p.xz;
-        float base=.66+.10*p.x;
-        if(p.y>.24){
-          vec3 uv=p*vec3(.53,.78,.58)+seed;
-          vec4 bulk=textureLod(uNoise,uv,0.);
-          vec4 lobes=textureLod(uNoise,uv*2.9+.22*bulk.abg,0.);
-          base=showerProfile(p,bulk,lobes).y;
-        }
-        vec2 rain=showerRain(p,cell.z,base,wind,seed,uNoise);
-        float optical=rain.x*1.24*cell.w*uRainTransport.y*lengthWeight/cell.z;
-        source+=optical*showerAirlight(ambient,uRainFog,rain.y,p.y);
-        depth+=optical;
-      }
-    }
-  }
-  if(depth<=0.)return vec4(0.);
-  float opacity=1.-exp(-depth);
-  vec3 light=source/depth;
-  if(uStrike.w>.001)light+=.7*lightningSource(uEye+ray*(.5*limit),0.);
-  return vec4(light*opacity,opacity);
-}
 void main(){
   vec4 h=uInvRotationVP*vec4(vUv*2.-1.,1.,1.);
   vec3 ray=normalize(h.xyz/h.w);
-  if(uRainColumnOnly>.5){o=nearRainLayer(ray,${NEAR_RAIN_LIMIT}.);return;}
   float dist=min(760.,forwardDepth(vUv)/max(.18,dot(ray,uForward)));
-  float ceiling=mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z), bottom=-max(8.,uSea);
-  vec4 rain=nearRainLayer(ray,dist);
+  float ceiling=max(mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z),94.*uMist.z), bottom=-max(6.,uSea);
   float invY=1./(abs(ray.y)>.0001?ray.y:.0001);
   float a=(bottom-uEye.y)*invY,b=(ceiling-uEye.y)*invY;
   float begin=max(0.,min(a,b)), end=min(dist,max(a,b));
-  if(end<=begin || (uMist.x+uMist.y+uFogBank.z+uPineMist.z+uTabletSpray.z<=.00001)){o=rain;return;}
+  if(end<=begin){o=vec4(0.);return;}
   // The two horizons exchange light gradually while the mist retains its shape.
   float day=smoothstep(-.13,-.016,uSunDir.y);
   float backlight=0.; vec3 cloudLight=vec3(0.), scatterDir=vec3(0.), beam=vec3(0.);
@@ -317,6 +261,17 @@ void main(){
       float shelf=exp(-abs(z-(7.+7.*curl))*.090);
       density+=pineAir*.0031*shelf*(.38+1.2*cloud)*fetch;
     }
+    // Integrate patches of airborne rain along their slanted fall path.
+    // Unlike fog they extend above the crests, with open air between showers.
+    float rainExt=0.;
+    if(uMist.z>.001){
+      vec2 fallFoot=world-uTravel*4.+uWind*max(local.y,0.)*uMist.w;
+      vec4 rainCell=texture(uNoise,vec3(fallFoot/vec2(384.,512.),.43+local.y/320.));
+      float wet=smoothstep(.30,.73,.66*rainCell.g+.34*rainCell.b+.13*(curl-.5));
+      float aloft=1.-smoothstep(18.*uMist.z,94.*uMist.z,local.y);
+      rainExt=.0023*uMist.z*wet*wet*aloft*fetch*(1.-bank)*smoothstep(-4.,1.,z+uSea*.42);
+      density+=rainExt;
+    }
     float breakingShelf=0.;
     if(uTabletSpray.z>.001 && z<11.){
       vec2 reef=local.xz-uTabletSpray.xy;
@@ -372,17 +327,17 @@ void main(){
       vec3 illuminated=shade+uSunCol*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
       radiance=mix(radiance,illuminated,pineAir);
     }
+    if(rainExt>0.){
+      vec3 scattered=mix(uShade,skyRim,.36+.34*backlight+.19*opening);
+      radiance=mix(radiance,scattered,rainExt/max(density,1.e-7));
+    }
     radiance=mix(radiance,uLit*vec3(.94,1.02,1.04)*(1.04+.36*curl),min(1.,breakingShelf*2.1));
     if(uStrike.w>.001)radiance+=.7*lightningSource(local,.0);
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;
     if(trans<.025 || next>=end)break;
   }
-  // Premultiplied sources share the path. Split rain optical depth around
-  // the shallow mixed layer, retaining the exact product of both transmissions.
-  float halfRain=sqrt(max(0.,1.-rain.a));
-  vec3 rainHalf=rain.rgb/(1.+halfRain);
-  o=vec4(rainHalf*(1.+halfRain*trans)+halfRain*light,1.-(1.-rain.a)*trans);
+  o=vec4(light,1.-trans);
 }`;
 const FS_MIST_UP = PREC + MIST_DEPTH + `
 uniform sampler2D uMistImage;
@@ -421,8 +376,8 @@ void main(){
   ${HAS_FLOAT ? '' : 'luminance*=storageScale.y;'}
   o=vec4(clamp(.75+log2(.003+luminance)/12.,0.,1.),0.,0.,1.);
 }`;
-const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + NEAR_RAIN_PATH + `in vec2 vUv;
-uniform sampler2D uScene,uBloom,uRainColumn; uniform float uExpo,uBloomK,uSat,uAir,uRainColumnActive;
+const FS_COMP = PREC + COLOR_STORAGE + MIST_DEPTH + CLOUD_LIGHT + `in vec2 vUv;
+uniform sampler2D uScene,uBloom; uniform float uExpo,uBloomK,uSat,uAir;
 uniform sampler2D uRetina;
 uniform float uWatch; // mutual gaze, after visibility and hold time
 uniform vec4 uGaze; // pressure, slow contraction, optical motion, afterimage
@@ -462,19 +417,6 @@ void main(){
   vec3 b=texture(uBloom,uv).rgb;
   c+=b*uBloomK;
   ${HAS_FLOAT ? '' : 'c*=storageScale.y;'}
-  if(uRainColumnActive>.5){
-    // A clear boat can enter a wide shower without awakening the sea mist.
-    // Depth clips its local column per pixel, including wires and sail edges.
-    vec4 rain=texture(uRainColumn,uv);
-    if(rain.a>.00001){
-      vec4 h=uInvRotationVP*vec4(uv*2.-1.,1.,1.);
-      vec3 ray=normalize(h.xyz/h.w);
-      float range=forwardDepth(uv)/max(.18,dot(ray,uForward));
-      float portion=nearRainLength(min(range,${NEAR_RAIN_LIMIT}.))/nearRainLength(${NEAR_RAIN_LIMIT}.);
-      float opacity=1.-pow(max(1.-rain.a,.00001),portion);
-      c=mix(c,rain.rgb${HAS_FLOAT?'':'*storageScale.y'}/rain.a,opacity);
-    }
-  }
   if(uAir>0.){
     vec4 clip=uInvRotationVP*vec4(uv*2.-1.,1.,1.);
     vec3 ray=normalize(clip.xyz/clip.w);
