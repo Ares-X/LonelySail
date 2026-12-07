@@ -1422,6 +1422,17 @@ void main(){
   depths=vec4(wet,cover*rainBounds.x/16000.,rainMoment/16000.,cover*rainBounds.y/16000.);
 }`;
 
+// A cheap two-attachment resolve runs between expensive angular strip captures.
+// Fixed-function blending interpolates light, coverage and distance moments with
+// the same weight; never blend unpremultiplied distances across a cloud edge.
+const FS_SHOWER_RESOLVE = PREC + `
+uniform highp sampler2D uLight,uDepth;
+in vec2 vUv;
+layout(location=0) out vec4 light;
+layout(location=1) out vec4 depths;
+void main(){light=texture(uLight,vUv);depths=texture(uDepth,vUv);}
+`;
+
 // Angular radiance map for rough water. Solar and lunar glints are resolved at screen resolution.
 const FS_SKY_REFLECTION = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
 in vec2 vUv; out vec4 o;

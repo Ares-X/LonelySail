@@ -506,16 +506,35 @@ function updateShowerAtlas(){
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
   const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
-  if(!refresh && age<.045) return;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
   const strips=16, width=showerWidth/strips;
-  gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO); gl.viewport(0,0,showerWidth,showerHeight);
-  if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(cache.strip*width,0,width,showerHeight);}
-  const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
-  gl.disable(gl.SCISSOR_TEST);
+  gl.viewport(0,0,showerWidth,showerHeight);
+  if(refresh || age>=.045){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,showerNextFBO);
+    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(cache.strip*width,0,width,showerHeight);}
+    const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
+    gl.disable(gl.SCISSOR_TEST);
+    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(cache.strip+1)%strips,ready:true});
+  }
+  // The old path exposed each new strip in one frame (a bearing refreshed only
+  // every ~0.8–1.1 s). Continue presenting between captures without re-marching
+  // the cloud volume. Exponential response is independent of the display rate.
+  const dt=S.t-cache.presentTime;
+  if(refresh || dt>0){
+    const P=PR.showerResolve;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO); gl.useProgram(P.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,showerNextLight); gl.uniform1i(P.u.uLight,0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,showerNextDepth); gl.uniform1i(P.u.uDepth,1);
+    if(!refresh){
+      const blend=-Math.expm1(-dt/.28);
+      gl.enable(gl.BLEND); gl.blendColor(0,0,0,blend);
+      gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);
+    }
+    drawFS(); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
+    cache.presentTime=S.t;
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(cache.strip+1)%strips,ready:true});
 }
 function updateSkyReflection() {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;

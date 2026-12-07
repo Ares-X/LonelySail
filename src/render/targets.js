@@ -285,6 +285,13 @@ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,shower
 gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
 checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME);
 const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false};
+// Keep the expensive strip captures separate from the image being presented.
+// Both premultiplied attachments must converge together, including their alpha.
+const showerNextLight=showerTarget(), showerNextDepth=showerTarget(), showerNextFBO=makeFBO(showerNextLight);
+gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,showerNextDepth,0);
+gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+checkFBO('雨幕连续显示 ' + COLOR_FORMAT_NAME);
+showerCapture.presentTime=-Infinity;
 const reflectionW = 512, reflectionH = 128;
 const reflectionTex = makeTex(reflectionW, reflectionH, true);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
