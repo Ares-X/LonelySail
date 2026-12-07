@@ -813,6 +813,17 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #deck-tools .hud-button{justify-content:flex-start;gap:13px;min-height:45px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;box-shadow:none;font:500 14px var(--sans)}
 #deck-tools .shortcut{display:inline-block;margin-left:auto;color:var(--deck-muted);border:0;font:11px var(--mono)}
 #deck-tools .hud-button[hidden]{display:none}
+#deck-veil{position:fixed;inset:0;pointer-events:none;background:#102936;opacity:0}
+#deck-controls{display:grid;justify-items:start;gap:4px;max-width:100%}
+#deck-controls[hidden],#deck-show-hud{display:none}
+#deck-controls>div{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--deck-outline);border-radius:7px;background:var(--deck-surface)}
+#deck-controls button{pointer-events:auto;min-height:38px;padding:0 8px;border:1px solid transparent;border-radius:4px;background:none;color:var(--deck-light);font:500 12px var(--sans)}
+#deck-controls button:not(:disabled):is(:hover,:focus-visible,[aria-pressed=true]){background:#365361;border-color:var(--deck-outline)}
+#deck-controls button:disabled{opacity:.55;cursor:default}
+#hud:has(#deck-controls:not([hidden])) #departure{display:none}
+#hud.hud-hidden:has(#deck-controls:not([hidden])) ~ #deck-show-hud{display:inline-flex;position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:44px}
+#hud:has(#deck-controls:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+@media(pointer:coarse){#deck-controls button{min-width:44px;min-height:44px;padding-inline:6px}}
 #sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
 #trial-panel:has(#trial-card[hidden]){display:none}
 #route,#trial-card,#quay-reply{background:var(--deck-surface);border-color:var(--deck-outline)}
@@ -1134,6 +1145,7 @@ SOFTWARE. -->
   </form>
 </dialog>
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
+<div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <div id="departure-name"><span lang="en">Lone Sail</span><h1 id="departure-title">孤帆</h1></div>
@@ -1158,16 +1170,32 @@ SOFTWARE. -->
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
-    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <section id="deck-controls" aria-label="甲板活动" hidden>
+      <div role="group" aria-label="甲板位置">
+        <button type="button" data-deck-station="helm">舵位</button>
+        <button type="button" data-deck-station="bow">船头</button>
+        <button type="button" data-deck-station="mast">桅旁</button>
+        <button type="button" data-deck-station="stern">船尾</button>
+      </div>
+      <div role="group" aria-label="甲板用具">
+        <button type="button" id="deck-seat">坐下</button>
+        <button type="button" id="deck-glass">望远镜</button>
+        <button type="button" id="deck-light">船灯 · 自动</button>
+        <button type="button" id="deck-hide-hud">隐藏界面</button>
+        <button type="button" id="deck-leave">离开甲板</button>
+      </div>
+    </section>
     <section id="trial-panel" aria-label="绕标试航">
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
@@ -1285,6 +1313,7 @@ SOFTWARE. -->
   </div>
 </dialog>
 </div>
+<button type="button" class="hud-button" id="deck-show-hud">显示界面</button>
 <template id="keeper-letter">
   <article class="keeper-letter">
     <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
@@ -1409,6 +1438,7 @@ SOFTWARE. -->
   <div class="manual-course"><label>场景航线 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a></div>
   <label>航行视角 <select id="sailing-view"><option value="0">追随镜头</option><option value="1">远景镜头</option><option value="2">甲板视角</option></select></label>
+  <p>在「航具」选择「甲板活动」（<kbd>L</kbd>），可去船头、桅旁或船尾。拖动画面环顾，掌舵时回到舵位。</p>
   <label>天气预览 <select id="weather-mode" title="选择后返回航行"><option value="-1">自然天气</option></select></label>
   </section>
 <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</summary>
@@ -11402,6 +11432,10 @@ class MeshBuilder {
     return m;
   }
 }
+// Standing and seated eye heights are added above the same navigable deck point.
+function deckStation(x,y,z,yaw=0) {
+  return {foot:[x,y,z],yaw};
+}
 function fleetHalfBeam(ship, z) {
   return HULL.hb(z * 7 / ship.length, ship.sternTaper) * ship.beam / 2.24;
 }
@@ -12010,7 +12044,12 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
+  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55],
+    deckStations:{
+      bow:deckStation(.63,deck(4.22),4.22,.18),
+      mast:deckStation(-.80,deck(1.57),1.57,-1.08),
+      stern:deckStation(-.37,cabinTop+.10,-5.35,-Math.PI+.26)
+    }, helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
@@ -13130,6 +13169,11 @@ function buildBlackPearl(ship) {
   }
   return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
+    deckStations:{
+      bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
+      mast:deckStation(-1.37,deck(.22),.22,-1.07),
+      stern:deckStation(-1.09,quarterLevel,-11.31,-Math.PI+.16)
+    },
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
       {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
 }
@@ -13427,7 +13471,12 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
+    deckStations:{
+      bow:deckStation(.59,fleetDeck(ship,3.65),3.65,.2),
+      mast:deckStation(-.87,fleetDeck(ship,-.33),-.33,-1.1),
+      stern:deckStation(1.30,fleetDeck(ship,-2.95),-2.95,Math.PI-.35)
+    }, helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
@@ -13821,6 +13870,11 @@ function buildCatamaran(ship) {
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
   return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
+    deckStations:{
+      bow:deckStation(-.81,beamY+.24,1.95,-.21),
+      mast:deckStation(-.49,beamY+.24,.30,-1.1),
+      stern:deckStation(.42,beamY+.24,-2.73,Math.PI-.33)
+    },
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
 
@@ -14610,6 +14664,11 @@ function buildBoat(ship) {
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
   return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+    deckStations:{
+      bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),
+      mast:deckStation(-.83,fleetDeck(ship,.66),.66,-1.10),
+      stern:deckStation(.52,fleetDeck(ship,-2.83),-2.83,Math.PI-.2)
+    },
     helmParts:[{mesh:rudder.build(),pivot:[0,stockY,stockZ],axis:'rudder',gain:-1,sleeve}],
     sails:[{mesh:sail.build(),plan:measureCanvas(false,sail),z:mastZ,footY,rig:'gaff',color:flax,sheetLeads:leads,
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
@@ -23449,6 +23508,116 @@ const Storm = {
   }
 };
 
+/* ---------- deck stations ---------- */
+const DeckWalk = {
+  previousView:null, station:'helm', sitting:false, spyglass:false, lantern:null, eyeHeight:1.52,
+  motion:matchMedia('(prefers-reduced-motion: reduce)'), cut:null,
+  init() {
+    this.controls=byId('deck-controls');
+    this.glass=byId('deck-glass');
+    this.seat=byId('deck-seat');
+    this.light=byId('deck-light');
+    this.veil=byId('deck-veil');
+    this.stations=this.controls.querySelectorAll('[data-deck-station]');
+    byId('deck-walk').onclick=()=>this.toggle();
+    byId('deck-leave').onclick=()=>this.close();
+    byId('deck-hide-hud').onclick=()=>this.toggleHUD();
+    byId('deck-show-hud').onclick=()=>{this.toggleHUD();byId('deck-hide-hud').focus();};
+    for(const button of this.stations) button.onclick=()=>this.move(button.dataset.deckStation);
+    this.seat.onclick=()=>{this.sitting=!this.sitting;this.sync();};
+    this.glass.onclick=()=>{this.spyglass=!this.spyglass;this.sync();};
+    this.light.onclick=()=>{
+      this.lantern=this.lantern===null ? 1 : this.lantern===1 ? 0 : null;
+      this.sync();
+    };
+    this.sync();
+  },
+  toggle() {
+    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active) return;
+    if(this.previousView){this.close();return;}
+    previewHarbour();
+    const {mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye}=Cam;
+    this.previousView={mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye};
+    Cam.mode=2; Cam.encounter=false; Cam.glanceUntil=0;
+    Cam.frameX=Cam.frameY=Cam.minFrameAspect=0; Cam.deckEye=null;
+    this.arrive('helm');
+    this.showControls(true);
+    this.controls.querySelector('[data-deck-station="helm"]').focus({preventScroll:true});
+  },
+  close() {
+    if(!this.previousView) return;
+    this.cancelCut();
+    Object.assign(Cam,this.previousView);
+    this.previousView=null; Cam.first=true;
+    const returnFocus=this.controls.contains(document.activeElement);
+    this.controls.hidden=true;
+    if(UI.hidden) this.toggleHUD();
+    if(returnFocus) byId('deck-tools-toggle').focus({preventScroll:true});
+  },
+  cancelCut() {
+    this.cut?.cancel();
+    this.cut=null;
+  },
+  arrive(station) {
+    this.station=station; this.sitting=this.spyglass=false;
+    this.eyeHeight=1.52;
+    Cam.yawOff=vessel.deckStations[station]?.yaw ?? 0;
+    Cam.pitch=station==='bow' ? -.12 : station==='helm' ? .1 : .02;
+    Cam.idle=0; Cam.lensScale=1; Cam.first=true;
+    this.sync();
+  },
+  async move(station) {
+    this.cancelCut();
+    if(!this.previousView || station===this.station) return;
+    if(this.motion.matches || typeof this.veil.animate!=='function'){this.arrive(station);return;}
+    // A short dip hides the change of vantage point across the cabin and rig.
+    const cover=this.veil.animate([{opacity:0},{opacity:1}],{duration:118,fill:'forwards'});
+    this.cut=cover;
+    await cover.finished.catch(()=>{});
+    if(this.cut!==cover) return;
+    this.arrive(station);
+    Cam.update(0);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(this.cut!==cover) return;
+      const reveal=this.veil.animate([{opacity:1},{opacity:0}],{duration:152});
+      this.cut=reveal;
+      cover.cancel();
+      reveal.finished.then(()=>{if(this.cut===reveal)this.cut=null;},()=>{});
+    }));
+  },
+  takeHelm() {
+    if(!this.previousView || (this.station==='helm' && !this.spyglass && !this.cut)) return;
+    this.cancelCut(); this.arrive('helm');
+  },
+  toggleHUD() {
+    closeDeckTools(); UI.hidden=!UI.hidden;
+    if(UI.hidden) cancelSailingButtons();
+    byId('hud').classList.toggle('hud-hidden',UI.hidden);
+  },
+  showControls(visible) {
+    const hidden=!visible;
+    if(this.controls.hidden===hidden) return;
+    this.cancelCut();
+    this.controls.hidden=hidden;
+  },
+  sync() {
+    for(const button of this.stations) button.setAttribute('aria-pressed',String(button.dataset.deckStation===this.station));
+    this.seat.disabled=this.station==='helm';
+    this.seat.setAttribute('aria-pressed',String(this.sitting));
+    this.seat.textContent=this.sitting?'站起':'坐下';
+    this.glass.setAttribute('aria-pressed',String(this.spyglass));
+    this.glass.textContent=this.spyglass?'收起望远镜':'望远镜';
+    this.light.textContent='船灯 · '+(this.lantern===null?'自动':this.lantern?'亮':'灭');
+  },
+  eye(dt) {
+    const point=vessel.deckStations[this.station];
+    if(!point) return vessel.eye;
+    const {foot}=point, height=this.sitting ? .94 : 1.52;
+    this.eyeHeight=this.motion.matches ? height : lerp(this.eyeHeight,height,-Math.expm1(-9*dt));
+    return [foot[0],foot[1]+this.eyeHeight,foot[2]];
+  }
+};
+
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
@@ -23459,6 +23628,7 @@ const Cam = {
     this.first=true; this.update(0);
   },
   selectView(mode) {
+    DeckWalk.close();
     this.glanceUntil=0; this.lensScale=1;
     if (!PassagePilot.target) {
       this.frameX=this.frameY=this.minFrameAspect=0;
@@ -23472,10 +23642,12 @@ const Cam = {
     UI.toast(['追随镜头','远景镜头','甲板视角'][mode]);
   },
   enterPassage() {
+    DeckWalk.close();
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
     this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
   },
   leavePassage() {
+    DeckWalk.close();
     Object.assign(this,this.beforePassage);
     this.beforePassage=null; this.first=true;
   },
@@ -23493,6 +23665,8 @@ const Cam = {
         MailRelay.live && MailRelay.fix().boat : !FogVoyage.live?.rest && FogVoyage.companion);
     const glancing=companion && performance.now()<this.glanceUntil;
     if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
+    const deck=!!DeckWalk.previousView && !glancing && !TempleView.active && !fishing;
+    if (DeckWalk.previousView) DeckWalk.showControls(deck && !Naturalist.active);
     const sceneFrame = !glancing && !TempleView.active && !fishing && !passage;
     const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
     if (glancing) {
@@ -23604,8 +23778,8 @@ const Cam = {
     } else {
       const m = Boat.model;
       const yaw = Boat.heading + this.yawOff, p = this.pitch - 0.12;
-      let eye=this.deckEye || vessel.eye;
-      this.atCrewEye=!!vessel.neck && !this.deckEye;
+      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.eye;
+      this.atCrewEye=!!vessel.neck && !this.deckEye && (!deck || DeckWalk.station==='helm');
       if(this.atCrewEye) {
         // Turn about the nape. When glancing down the eyes move forward over
         // the collar, rather than pivoting in place inside the coat.
@@ -23617,9 +23791,11 @@ const Cam = {
           joint[2]+Math.cos(this.yawOff)*offset];
       }
       this.pos = M4.xform(m,eye);
+      if (deck) this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.42);
       // Brace against the deck while steadying the gaze on the horizon. A
       // beam sea tilts the view in a different direction when looking abeam.
-      this.up = norm3(mix3([0,1,0], M4.xdir(m,[0,1,0]), .36));
+      const sway=deck && DeckWalk.motion.matches ? 0 : deck && DeckWalk.spyglass ? .17 : .36;
+      this.up = norm3(mix3([0,1,0], M4.xdir(m,[0,1,0]),sway));
       const sx=Math.sin(yaw), cz=Math.cos(yaw);
       const ahead=norm3([sx,-(this.up[0]*sx+this.up[2]*cz)/this.up[1],cz]);
       this.tgt=add3(this.pos,add3(scale3(ahead,Math.cos(p)),scale3(this.up,Math.sin(p))));
@@ -23631,10 +23807,12 @@ const Cam = {
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
     if (!glancing && !TempleView.active && !this.encounter && !fishing && this.mode!==0 && this.lensScale!==1)
       this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
+    if (deck && DeckWalk.spyglass && !Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
     if (Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
-    // Only the downward cockpit view needs the shoulder and tiller closer
-    // than 30 cm. Keep offshore depth precision when sighting the coast.
-    const near=this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : .3;
+    // The downward cockpit view sees the shoulder and tiller at close range.
+    // Seated deck views also need room for nearby shrouds and cabin rails.
+    const onDeck=deck && DeckWalk.station!=='helm';
+    const near=this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
     this.proj = M4.persp(this.fov, aspect, near, 60000);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.
@@ -25118,6 +25296,7 @@ const PassagePilot = {
 
 /* ---------- input ---------- */
 const Keys = {};
+const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
 // The helm command builds with a sustained press. The blade and the hull
 // still answer through the same rudder actuator and stern water flow.
@@ -25166,6 +25345,7 @@ const keyHalyard = {
 // A shortcut, a focused button and multiple fingers can hold the same order.
 const sailingKeySources = new Map();
 function pressSailingKey(code, source='shortcut') {
+  if (helmKeys.has(code)) DeckWalk.takeHelm();
   let sources=sailingKeySources.get(code);
   if (!sources) {
     sources=new Set();
@@ -25268,6 +25448,7 @@ const TouchHelm = {
     thumb.onpointerdown=e=>{
       if(this.pointer!==null || e.button!==0) return;
       e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
+      DeckWalk.takeHelm();
       this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
     };
     thumb.onpointermove=move;
@@ -25278,7 +25459,7 @@ const TouchHelm = {
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       if(this.pointer!==null) return;
-      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true);}
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true); DeckWalk.takeHelm();}
       if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
       else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
     };
@@ -25365,7 +25546,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
-  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+  if (helmKeys.has(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail(true);
   }
   pressSailingKey(e.code);
@@ -25389,11 +25570,11 @@ addEventListener('keydown', e => {
   if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
-  if (k === 'u') {
-    closeDeckTools(); UI.hidden = !UI.hidden;
-    if (UI.hidden) cancelSailingButtons();
-    byId('hud').classList.toggle('hud-hidden', UI.hidden);
+  if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Naturalist.active && !TempleView.active)) {
+    DeckWalk.toggle();
+    e.preventDefault(); return;
   }
+  if (k === 'u') DeckWalk.toggleHUD();
 });
 addEventListener('keyup', e => {
   releaseSailingKey(e.code);
@@ -25811,6 +25992,7 @@ const UI = {
       }
     }, true);
     byId('deck-camera').onclick = () => Naturalist.open();
+    DeckWalk.init();
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('rig-toggle').onclick = () => {
@@ -25968,6 +26150,7 @@ const UI = {
   },
   board(ship) {
     if (ship===Boat.ship) return;
+    DeckWalk.close();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
@@ -31165,7 +31348,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
-  S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function presentVoyage(presentDt) {
   const W=Weather.cur;

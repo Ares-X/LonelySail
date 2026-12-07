@@ -1,0 +1,109 @@
+/* ---------- deck stations ---------- */
+const DeckWalk = {
+  previousView:null, station:'helm', sitting:false, spyglass:false, lantern:null, eyeHeight:1.52,
+  motion:matchMedia('(prefers-reduced-motion: reduce)'), cut:null,
+  init() {
+    this.controls=byId('deck-controls');
+    this.glass=byId('deck-glass');
+    this.seat=byId('deck-seat');
+    this.light=byId('deck-light');
+    this.veil=byId('deck-veil');
+    this.stations=this.controls.querySelectorAll('[data-deck-station]');
+    byId('deck-walk').onclick=()=>this.toggle();
+    byId('deck-leave').onclick=()=>this.close();
+    byId('deck-hide-hud').onclick=()=>this.toggleHUD();
+    byId('deck-show-hud').onclick=()=>{this.toggleHUD();byId('deck-hide-hud').focus();};
+    for(const button of this.stations) button.onclick=()=>this.move(button.dataset.deckStation);
+    this.seat.onclick=()=>{this.sitting=!this.sitting;this.sync();};
+    this.glass.onclick=()=>{this.spyglass=!this.spyglass;this.sync();};
+    this.light.onclick=()=>{
+      this.lantern=this.lantern===null ? 1 : this.lantern===1 ? 0 : null;
+      this.sync();
+    };
+    this.sync();
+  },
+  toggle() {
+    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active) return;
+    if(this.previousView){this.close();return;}
+    previewHarbour();
+    const {mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye}=Cam;
+    this.previousView={mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye};
+    Cam.mode=2; Cam.encounter=false; Cam.glanceUntil=0;
+    Cam.frameX=Cam.frameY=Cam.minFrameAspect=0; Cam.deckEye=null;
+    this.arrive('helm');
+    this.showControls(true);
+    this.controls.querySelector('[data-deck-station="helm"]').focus({preventScroll:true});
+  },
+  close() {
+    if(!this.previousView) return;
+    this.cancelCut();
+    Object.assign(Cam,this.previousView);
+    this.previousView=null; Cam.first=true;
+    const returnFocus=this.controls.contains(document.activeElement);
+    this.controls.hidden=true;
+    if(UI.hidden) this.toggleHUD();
+    if(returnFocus) byId('deck-tools-toggle').focus({preventScroll:true});
+  },
+  cancelCut() {
+    this.cut?.cancel();
+    this.cut=null;
+  },
+  arrive(station) {
+    this.station=station; this.sitting=this.spyglass=false;
+    this.eyeHeight=1.52;
+    Cam.yawOff=vessel.deckStations[station]?.yaw ?? 0;
+    Cam.pitch=station==='bow' ? -.12 : station==='helm' ? .1 : .02;
+    Cam.idle=0; Cam.lensScale=1; Cam.first=true;
+    this.sync();
+  },
+  async move(station) {
+    this.cancelCut();
+    if(!this.previousView || station===this.station) return;
+    if(this.motion.matches || typeof this.veil.animate!=='function'){this.arrive(station);return;}
+    // A short dip hides the change of vantage point across the cabin and rig.
+    const cover=this.veil.animate([{opacity:0},{opacity:1}],{duration:118,fill:'forwards'});
+    this.cut=cover;
+    await cover.finished.catch(()=>{});
+    if(this.cut!==cover) return;
+    this.arrive(station);
+    Cam.update(0);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(this.cut!==cover) return;
+      const reveal=this.veil.animate([{opacity:1},{opacity:0}],{duration:152});
+      this.cut=reveal;
+      cover.cancel();
+      reveal.finished.then(()=>{if(this.cut===reveal)this.cut=null;},()=>{});
+    }));
+  },
+  takeHelm() {
+    if(!this.previousView || (this.station==='helm' && !this.spyglass && !this.cut)) return;
+    this.cancelCut(); this.arrive('helm');
+  },
+  toggleHUD() {
+    closeDeckTools(); UI.hidden=!UI.hidden;
+    if(UI.hidden) cancelSailingButtons();
+    byId('hud').classList.toggle('hud-hidden',UI.hidden);
+  },
+  showControls(visible) {
+    const hidden=!visible;
+    if(this.controls.hidden===hidden) return;
+    this.cancelCut();
+    this.controls.hidden=hidden;
+  },
+  sync() {
+    for(const button of this.stations) button.setAttribute('aria-pressed',String(button.dataset.deckStation===this.station));
+    this.seat.disabled=this.station==='helm';
+    this.seat.setAttribute('aria-pressed',String(this.sitting));
+    this.seat.textContent=this.sitting?'站起':'坐下';
+    this.glass.setAttribute('aria-pressed',String(this.spyglass));
+    this.glass.textContent=this.spyglass?'收起望远镜':'望远镜';
+    this.light.textContent='船灯 · '+(this.lantern===null?'自动':this.lantern?'亮':'灭');
+  },
+  eye(dt) {
+    const point=vessel.deckStations[this.station];
+    if(!point) return vessel.eye;
+    const {foot}=point, height=this.sitting ? .94 : 1.52;
+    this.eyeHeight=this.motion.matches ? height : lerp(this.eyeHeight,height,-Math.expm1(-9*dt));
+    return [foot[0],foot[1]+this.eyeHeight,foot[2]];
+  }
+};
