@@ -3,6 +3,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const {createHash} = require('node:crypto');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
@@ -171,11 +172,18 @@ async function failedAsset(page,site) {
   assert.equal(await page.locator('#err').innerText(),'');
 }
 
+async function renderFingerprint(frame) {
+  const sources = await frame.evaluate(() => [drawVoyageFrame, drawVessel, drawOceanSurface,
+    drawVoyageSky, drawLightning, drawRainAndSpray, FS_BOAT, FS_OCEAN, FS_SKY, FS_LIGHTNING, FS_RAIN].join('\n'));
+  return createHash('sha256').update(sources).digest('hex');
+}
+
 // The public introduction stays readable without fetching the game or the trailer.
 async function discoverVoyage(page, site) {
   await page.goto(site.url);
   await page.locator('#discover-link').waitFor();
   await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+  const gameplayRenderer = await renderFingerprint(page);
   site.requests.length = 0;
   await page.locator('#discover-link').click();
   assert.equal(new URL(page.url()).pathname, '/discover/');
@@ -183,13 +191,21 @@ async function discoverVoyage(page, site) {
   const cover = page.locator('.sail-cover');
   await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'live');
   assert.equal(await page.evaluate(() => !!window.GAME), false, 'The website must not start a game');
-  assert.ok(!site.requests.some(name => /-passage\..*\.mp4$|assets\/website\/(?:lagoon|dusk)\..*\.webp$/.test(name)),
-    'The first view loads only the selected environment and no fallback film');
-  await page.locator('[data-view="lagoon"]').click();
-  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.scene === 'lagoon');
+  const first = await cover.getAttribute('data-scene');
+  const observer = page.frames().find(frame => new URL(frame.url()).pathname === '/discover/observer/');
+  assert.ok(observer, 'The local website embeds its own game observer');
+  await checkScene(observer);
+  assert.equal(await renderFingerprint(observer), gameplayRenderer, 'Both entry points use the same scene passes and shaders');
+  assert.equal(await observer.evaluate(() => Boat.ship.id), 'black-pearl');
+  assert.equal(await page.locator('.sail-passage').evaluate(frame => frame.inert && frame.tabIndex < 0), true);
+  assert.ok(!site.requests.some(isRecording), 'Watching the background does not fetch game audio');
+  assert.ok(!site.requests.some(name => /-passage\..*\.mp4$/.test(name)));
+  assert.equal(await page.locator('.sail-controls button').count(), 1, 'Only pause is interactive');
+  await page.waitForFunction(previous => document.querySelector('.sail-cover').dataset.scene !== previous, first, {timeout:30000});
   await page.locator('.sail-motion').click();
   await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.motion === 'still');
-  assert.equal(await cover.getAttribute('data-surface'), 'live');
+  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'live');
+  assert.equal(await observer.evaluate(() => Boat.ship.id), 'black-pearl');
   await page.getByRole('navigation', {name:'主导航'}).getByRole('link', {name:'航海指南'}).click();
   await page.getByRole('heading', {name:'第一次出港'}).waitFor();
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://wiki.lonelysail.app/guide/');
@@ -205,11 +221,11 @@ async function discoverVoyage(page, site) {
 
 async function reducedMotionAndReplay(page, site) {
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.route('**/assets/website/sailing.*.js', route => route.abort());
+  await page.route('**/discover/observer/', route => route.fulfill({status:404, contentType:'text/html', body:'Observer unavailable'}));
   site.requests.length = 0;
   await page.goto(site.url + 'discover/');
   await page.getByRole('button', {name:'播放自动航行'}).waitFor();
-  assert.ok(!site.requests.some(name => /sailing\.[\da-f]+\.js$|-passage\..*\.mp4$/.test(name)),
+  assert.ok(!site.requests.some(name => name.includes('/observer/') || /-passage\..*\.mp4$/.test(name)),
     'Reduced motion should load the still cover without any moving background');
   await page.getByRole('button', {name:'播放自动航行'}).click();
   await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'replay'
@@ -217,7 +233,14 @@ async function reducedMotionAndReplay(page, site) {
   assert.deepEqual(await page.locator('.sail-replay').evaluate(video => [video.muted,video.loop,video.controls]), [true,true,false]);
   await page.getByRole('button', {name:'暂停自动航行'}).click();
   assert.equal(await page.locator('.sail-replay').evaluate(video => video.paused), true);
-  assert.equal(await page.evaluate(() => localStorage.length), 0, 'Watching the website must leave the save untouched');
+  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('lonelysail.website.opening')));
+  await page.reload();
+  await page.getByRole('button', {name:'播放自动航行'}).waitFor();
+  const next = await page.evaluate(() => JSON.parse(localStorage.getItem('lonelysail.website.opening')));
+  for (const key of ['id','hour','band']) assert.notEqual(first[key], next[key], key + ' changes on reopening');
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ['lonelysail.website.opening'],
+    'Only the website presentation preference may be written');
+
 }
 
 // Deep links and language choices must always keep the reader in the same chapter.

@@ -189,8 +189,8 @@ function resetInput() {
   if (Fishing.held) Fishing.actionUp();
   if (Fishing.phase==='fight' || Fishing.phase==='sound') FishingSound.stopSpool();
 }
-addEventListener('blur', resetInput);
-addEventListener('keydown', e => {
+if (!spectatorMode) addEventListener('blur', resetInput);
+if (!spectatorMode) addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
   if (bootRoot.dataset.boot!=='ready' && !bootRoot.hasAttribute('data-manual-frames')) {
     if (helmKeys.has(e.code) && !e.target.closest?.('button, a, select, input, textarea')) {
@@ -288,7 +288,7 @@ addEventListener('keydown', e => {
   }
   if (k === 'u') DeckWalk.toggleHUD();
 });
-addEventListener('keyup', e => {
+if (!spectatorMode) addEventListener('keyup', e => {
   CampShore.releaseKey(e.code);
   if (VoyageSurvival.keyboard(e,false)) return;
   releaseSailingKey(e.code);
@@ -299,7 +299,7 @@ addEventListener('keyup', e => {
   }
 });
 let drag = null;
-canvas.addEventListener('pointerdown', e => {
+if (!spectatorMode) canvas.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   if (drag) {
     if (drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
@@ -313,7 +313,7 @@ canvas.addEventListener('pointerdown', e => {
     lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
   canvas.setPointerCapture(e.pointerId);
 });
-canvas.addEventListener('pointermove', e => {
+if (!spectatorMode) canvas.addEventListener('pointermove', e => {
   if (!drag) return;
   if (drag.second) {
     const finger=e.pointerId===drag.id ? drag : e.pointerId===drag.second.id ? drag.second : null;
@@ -368,7 +368,7 @@ canvas.addEventListener('pointermove', e => {
   const inv = Cam.mode === 2 ? -1 : 1;
   Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -1.14 : -0.04, 1.35); Cam.idle = 0;
 });
-canvas.addEventListener('lostpointercapture', e => {
+if (!spectatorMode) canvas.addEventListener('lostpointercapture', e => {
   if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
 });
 function zoomCamera(ratio) {
@@ -378,7 +378,7 @@ function zoomCamera(ratio) {
   else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);
   else Cam.dist=clamp(Cam.dist*ratio,7,90);
 }
-canvas.addEventListener('wheel', e => {
+if (!spectatorMode) canvas.addEventListener('wheel', e => {
   zoomCamera(Math.exp(clamp(e.deltaY*.001,-3,3)));
   e.preventDefault();
 }, { passive: false });

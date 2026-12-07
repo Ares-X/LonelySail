@@ -20,7 +20,9 @@ function vesselMeshes(ship) {
   }
   return fleetMeshes.get(ship);
 }
-if (voyage || recoveredVoyage) {
+if (spectatorMode) {
+  Boat.ship=FLEET.find(ship=>ship.id==='black-pearl');
+} else if (voyage || recoveredVoyage) {
   Boat.ship = FLEET.find(ship => ship.id === (recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
 }
 let vessel = vesselMeshes(Boat.ship);

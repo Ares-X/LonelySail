@@ -11,4 +11,4 @@ function checkpointVoyageWrites() {
     tx.oncomplete=tx.onabort=resolve;
   })).catch(error=>console.warn('voyage checkpoint',error));
 }
-canvas.addEventListener('webglcontextlost', checkpointVoyageWrites);
+if (!spectatorMode) canvas.addEventListener('webglcontextlost', checkpointVoyageWrites);

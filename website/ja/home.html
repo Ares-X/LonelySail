@@ -1,8 +1,9 @@
 <main id="main" class="sail-home">
-  <section class="sail-cover" data-scene="polar" data-renderer="{{RENDERER}}" aria-labelledby="cover-title">
+  <section class="sail-cover" data-renderer="{{RENDERER}}" aria-labelledby="cover-title">
     <div class="sail-cover-art">
-      <img class="hero-image" src="assets/discover/polar-cover.webp" width="1920" height="1080" alt="オーロラの下、氷河の前を帆船が進む。群青の海に航跡が淡く光る" fetchpriority="high">
-      <canvas class="sail-passage" aria-hidden="true"></canvas>
+      <img class="hero-image" width="1920" height="1080" alt="" fetchpriority="high">
+      <noscript><img class="hero-image" src="{{STILL_IMAGE}}" width="1920" height="1080" alt="{{STILL_ALT}}"></noscript>
+      <iframe class="sail-passage" title="ブラックパール号の自動航行を映す背景" tabindex="-1" aria-hidden="true" inert></iframe>
       <video class="sail-replay" muted playsinline loop preload="none" tabindex="-1" aria-hidden="true"></video>
     </div>
     <svg class="sail-rose" viewBox="0 0 150 150" aria-hidden="true" focusable="false">
@@ -12,7 +13,7 @@
     </svg>
     <div class="sail-cover-frame wrap">
       <div class="sail-cover-copy">
-        <p class="sail-genre">孤帆 <span aria-hidden="true"></span> ブラウザー航海ゲーム</p>
+        <p class="sail-genre">ブラックパール号 <span aria-hidden="true"></span> 三本マストの黒帆船</p>
         <h1 id="cover-title">帆に<br><em>風を。</em></h1>
         <p class="sail-intro">港を出れば、八つの海がつながっている。<br>手紙を届け、魚を釣る。海の上で夕日を待つ。</p>
         <div class="sail-actions">
@@ -26,12 +27,10 @@
           <div><dt>隻の帆船</dt><dd>5</dd></div>
           <div><dt>種の魚</dt><dd>125</dd></div>
         </dl>
+        <template class="sail-scenes">{{SCENES}}</template>
+        <noscript><span class="sail-scene-name">{{STILL_NAME}}</span></noscript>
         <div class="sail-controls" hidden>
-          <div class="sail-scenes" role="group" aria-label="背景の海を選ぶ">
-            <button type="button" data-view="dusk" data-passage="assets/discover/dusk-passage.mp4" data-src="assets/discover/moon-arch.webp" data-alt="夕日に染まる月門岩の前を、赤褐色の帆を張ったジャンク船が進む" aria-pressed="false">夕暮れ</button>
-            <button type="button" data-view="lagoon" data-passage="assets/discover/lagoon-passage.mp4" data-src="assets/discover/glass-lagoon.webp" data-alt="青緑の入り江に小舟が浮かび、砂底に帆の影が落ちている" aria-pressed="false">入り江</button>
-            <button type="button" data-view="polar" data-passage="assets/discover/polar-passage.mp4" data-src="assets/discover/polar-cover.webp" data-alt="オーロラの下、氷河の前を帆船が進む。群青の海に航跡が淡く光る" aria-pressed="true">極夜</button>
-          </div>
+          <span class="sail-scene-name"></span>
           <button class="sail-motion" type="button" aria-label="背景の航行を一時停止" title="背景の航行を一時停止"><span aria-hidden="true"></span></button>
         </div>
       </div>

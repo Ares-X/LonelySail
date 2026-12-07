@@ -5,7 +5,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const bundleScene = require('./bundle-three.cjs');
 const buildDepartureSea = require('./build-departure-sea.cjs');
-const {transformSync} = require('esbuild');
+const {compileGameScripts,gameRuntime,mediaReference,observerSources,pageTemplate} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
@@ -15,23 +15,17 @@ const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
-const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
   const manifest = JSON.parse(read('manifest.json'));
   // Preserve declaration order and classic-script scope for offline saves and review tools.
   const join = files => files.map(read).join('\n');
-  const template = read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
-    (_, file) => read(file).trimEnd());
+  const template = pageTemplate();
   for (const slot of ['startup', 'styles', 'departure-sea', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const styles = join(manifest.styles), startup = read('startup/cover.js');
-  // The concatenated game and its browser review tools share classic-script bindings.
-  // Compact the source while preserving names, shader strings and notices.
-  const game = transformSync(join(manifest.scripts), {
-    target:'es2022', charset:'utf8', minifyWhitespace:true, lineLimit:240, legalComments:'inline'
-  }).code;
+  const game = compileGameScripts(manifest.scripts);
   const page = template.replace('<!-- styles -->', () => '<style>\n' + styles + '</style>');
   return {startup, game, page};
 }
@@ -51,21 +45,7 @@ function renderBuild(online, scene = bundleScene(root)) {
     return url;
   }
 
-  // Keep one copy of each model in the single-file build. The runtime takes
-  // an already parsed glTF the first time each model enters the camera.
-  const models=new Map();
-  function scriptAssets(source) {
-    const withModels=source.replace(/(["'])(assets\/[\w/-]+\.glb)\1/g,(_,quote,file)=>{
-      if (!models.has(file)) models.set(file,models.size);
-      return 'voyageModelFiles['+models.get(file)+']';
-    });
-    return withModels.replace(mediaReference,assetURL);
-  }
-  const sceneCode=scriptAssets(scene.code), gameCode=scriptAssets(game);
-  const modelFiles=JSON.stringify(Array.from(models.keys(),assetURL));
-  const runtime="'use strict';\nconst voyageModelFiles="+modelFiles+';\n'+sceneCode+
-    '\nwindow.voyageAssetsReady=Promise.all([window.voyageAssetsReady,VoyageScene.prepareVoyageModels(voyageModelFiles)]).then(()=>{});'+
-    '\nwindow.voyageAssetsReady.catch(()=>{});\n'+gameCode;
+  const runtime = gameRuntime(scene,game,assetURL);
   // CSS backgrounds can first become visible long after casting off. Bind
   // them to the same in-memory files as the renderer and the illustrated chart.
   const backgrounds=[];
@@ -82,7 +62,7 @@ function renderBuild(online, scene = bundleScene(root)) {
   if (online) {
     const production = process.env.GITHUB_REF_NAME === 'main';
     if (!production) {
-      for (const [name, content] of websiteFiles(true)) files.set(name, content);
+      for (const [name, content] of websiteFiles(true,scene)) files.set(name, content);
     }
     html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
     const websiteURL = production ? 'https://wiki.lonelysail.app/' : '/discover/';
@@ -124,7 +104,7 @@ function main() {
     const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
     const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js',
-      'startup/web-analytics.js', 'startup/departure-sea.js'];
+      'startup/web-analytics.js', 'startup/departure-sea.js', ...observerSources];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
     const included = new Set();
     for (const file of ordered) {

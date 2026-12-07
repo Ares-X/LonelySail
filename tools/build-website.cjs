@@ -3,17 +3,19 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {buildSailingBackdrop} = require('./build-cinematic.cjs');
+const bundleScene = require('./bundle-three.cjs');
+const {observerPage} = require('./game-runtime.cjs');
 
 const {webAnalytics} = require('./web-analytics.cjs');
 const {locales} = require('./website-locales.cjs');
+const {passages} = require('./website-passages.cjs');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, 'website', name), 'utf8');
 const official = 'https://wiki.lonelysail.app/';
 const game = 'https://lonelysail.app/';
 const images = {
-  '':'assets/discover/polar-cover.webp', guide:'assets/discover/glass-lagoon.webp',
+  '':passages[0].poster, guide:'assets/discover/glass-lagoon.webp',
   journal:'assets/ui/port-office.webp', changelog:'assets/discover/moon-arch.webp',
   roadmap:'assets/discover/aurora-sailing.webp'
 };
@@ -21,7 +23,7 @@ const slugs = Object.keys(images);
 const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<','&lt;').replaceAll('>', '&gt;');
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
-function websiteFiles(preview = false) {
+function websiteFiles(preview = false, scene = bundleScene(root)) {
   const files = new Map();
   const media = new Map();
   const mount = preview ? '/discover/' : '/';
@@ -42,11 +44,8 @@ function websiteFiles(preview = false) {
   }
   const style = resource('site.css'), homeStyle = resource('home.css');
   const homeScript = resource('home.js'), readerScript = resource('reader.js'), languageScript = resource('language.js');
-  const horizons = ['polar','dusk','lagoon'].map(name => {
-    const filename = name + '.webp';
-    return asset('assets/website/' + filename, fs.readFileSync(path.join(root,'website','passages',filename)));
-  });
-  const sailing = asset('assets/website/sailing.js', buildSailingBackdrop(horizons));
+  const observer = mount+'observer/';
+  files.set(observer.slice(1)+'index.html',observerPage(scene,asset,mediaURL));
   const layout = read('layout.html');
   const sitemap = [];
   const analytics = preview ? '' : webAnalytics('wiki', script => asset('assets/website/analytics.js', script));
@@ -65,7 +64,16 @@ function websiteFiles(preview = false) {
       '"><span aria-hidden="true">◎</span> <span>' + locale.short + '</span></summary><nav aria-label="' +
       escapeText(locale.languageLabel) + '">' + choices.join('') + '</nav></details>';
     let content = read(locale.prefix + (slug || 'home') + '.html');
-    if (!home) {
+    const stillText = passages[0].text[locale.lang];
+    if (home) {
+      const scenes = passages.map(({id, from, to, poster, replay, text}) => {
+        const {name, alt} = text[locale.lang];
+        return `<span data-view="${id}" data-from="${from}" data-to="${to}" data-src="${poster}" data-passage="${replay}" data-alt="${escapeText(alt)}">${escapeText(name)}</span>`;
+      });
+      content = content.replace('{{SCENES}}', scenes.join('\n'))
+        .replace('{{STILL_IMAGE}}', passages[0].poster).replace('{{STILL_NAME}}', escapeText(stillText.name))
+        .replace('{{STILL_ALT}}', escapeText(stillText.alt));
+    } else {
       const headings = [...content.matchAll(/<h2 id="([\w-]+)">([^<]+)<\/h2>/g)];
       if (!headings.length) throw Error('Missing chapter headings in ' + base + route);
       const entries = headings.map(([, id, label]) => '<li><a href="#' + id + '">' + label + '</a></li>').join('');
@@ -90,7 +98,7 @@ function websiteFiles(preview = false) {
       FOOTER_NAV:escapeText(locale.footerNav), GUIDE_LABEL:escapeText(locale.guideLabel),
       FEEDBACK:escapeText(locale.feedbackLabel), LAUNCH:escapeText(locale.launchLabel),
       TITLE:escapeText(page.title), DESCRIPTION:escapeText(page.description), ALTERNATES:alternatives.join('\n  '),
-      CANONICAL:publicURL, SOCIAL_IMAGE:imageURL, SOCIAL_ALT:escapeText(page.alt), STYLE:style,
+      CANONICAL:publicURL, SOCIAL_IMAGE:imageURL, SOCIAL_ALT:escapeText(home ? stillText.alt : page.alt), STYLE:style,
       STRUCTURED_DATA:JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c'),
       EXTRA_HEAD:home ? '<link rel="stylesheet" href="' + homeStyle + '">' : '',
       SLUG:slug || 'home', NAV:nav, LANGUAGE_MENU:switcher, CONTENT:content,
@@ -98,7 +106,7 @@ function websiteFiles(preview = false) {
         (home ? homeScript : readerScript) + '"' + scriptLabels + '></script>' + (home ? analytics : '')
     };
     const html = layout.replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => tokens[key] ?? mark)
-      .replaceAll('{{RENDERER}}', sailing).replaceAll('{{SITE}}', base).replaceAll('{{GAME}}', targetGame).replace(mediaReference, mediaURL);
+      .replaceAll('{{RENDERER}}', observer).replaceAll('{{SITE}}', base).replaceAll('{{GAME}}', targetGame).replace(mediaReference, mediaURL);
     if (/\{\{[A-Z_]+\}\}/.test(html)) throw Error('Unresolved template slot in ' + base + route);
     files.set(base.slice(1) + route + 'index.html', html);
     sitemap.push('<url><loc>' + publicURL + '</loc></url>');
@@ -133,7 +141,7 @@ if (require.main === module) {
   const assetRoot = path.join(dir, 'assets');
   for (const previous of fs.readdirSync(assetRoot, {recursive:true})) {
     const name = 'assets/' + previous.split(path.sep).join('/');
-    if (!output.has(name) && /\.[a-f0-9]{16}\.(?:css|js|mp4|webp|png|jpg)$/.test(name))
+    if (!output.has(name) && /\.[a-f0-9]{16}\.(?:css|js|mp4|webp|png|jpg|mp3|glb)$/.test(name))
       fs.rmSync(path.join(dir, name));
   }
   console.log('已生成独立官网 dist-wiki/。');

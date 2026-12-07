@@ -1,4 +1,5 @@
 /* ---------------- GL helpers ---------------- */
+const spectatorMode = document.documentElement.hasAttribute('data-observer');
 const canvas = document.getElementById('c');
 // Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -29,6 +30,7 @@ async function restartGraphics() {
 }
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
+  if (spectatorMode) { haltVoyage('观景画面已中断。'); return; }
   // Remember the first failure before any reload, including a manual browser refresh.
   try { sessionStorage.setItem(graphicsRecoveryKey,'1'); }
   catch {
@@ -47,7 +49,7 @@ canvas.addEventListener('webglcontextlost', event => {
 });
 // Only the first failure can restart the page automatically. Repeated resets
 // on an unstable driver leave the message and a user-controlled retry in place.
-canvas.addEventListener('webglcontextrestored', () => { if (!graphicsRecoveryMode) restartGraphics(); });
+canvas.addEventListener('webglcontextrestored', () => { if (!spectatorMode && !graphicsRecoveryMode) restartGraphics(); });
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
 
