@@ -2,7 +2,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
-const {openBreezeDeparture} = require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -15,14 +14,17 @@ async function enterVoyage(page,entry=url) {
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
 }
 async function harbour(page) {
-  await openBreezeDeparture(page,url);
-  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await enterVoyage(page);
   await page.locator('#port-open').click();
   await page.locator('button[data-office="shipyard"]').click();
 }
 async function buy(page, part, expected) {
   await page.locator('[data-shipyard="'+part+'"]').click();
   await page.waitForFunction(coins=>sailQA.Ledger.state.coins===coins,expected);
+}
+async function wearDye(page,dye) {
+  await page.locator('[data-shipyard="'+dye+'"]').click();
+  await page.waitForFunction(id=>sailQA.Shipyard.fit(sailQA.Boat.ship.id).dye===id,dye);
 }
 async function sail(page, steering) {
   await enterVoyage(page,url+'&nostart');
@@ -146,13 +148,16 @@ async function main() {
     let coloured=0;
     for(let i=0;i<blue.length;i+=4) if(original[i]-blue[i]>12 && blue[i+2]-blue[i]>8) coloured++;
     assert.ok(coloured>50,'Blue canvas covers visible sail pixels: '+coloured);
+    // Restoring a voyage can change its sky. Compare the original cloth in the same rendered light.
+    await wearDye(page,'original');
+    assert.ok(Buffer.from(await dockPixels(page)).equals(Buffer.from(original)),'Original cloth pixels must be restored');
+    await wearDye(page,'indigo');
     const newTurn=await sail(page,true), newSpeed=await sail(page,false);
     assert.ok(newTurn>baseTurn*1.06,'Rudder must turn a moving boat faster');
     assert.ok(newSpeed>baseSpeed*1.015,'Tuned rig must sail faster on the same reach');
     await harbour(page);
-    await page.locator('[data-shipyard="original"]').click();
-    await page.waitForFunction(()=>sailQA.Shipyard.fit(sailQA.Boat.ship.id).dye==='original');
-    assert.deepEqual(await dockPixels(page),original);
+    assert.equal(await page.evaluate(()=>sailQA.Shipyard.fit(sailQA.Boat.ship.id).dye),'indigo');
+    await wearDye(page,'original');
     assert.equal(await page.evaluate(()=>sailQA.Shipyard.fit(sailQA.FLEET.find(ship=>ship!==sailQA.Boat.ship).id).rig),0,
       'Fittings belong to the purchased hull');
     const plainCondition=await reef(page);
