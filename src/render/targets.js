@@ -101,13 +101,18 @@ const RenderResolution = {
     // Keep detail on a refresh-capped display, and during CPU/streaming stalls.
     // Where timers are unavailable, keep a lower level only if it helped.
     const spareGpuTime=gpuTime!==null && gpuTime<gpuBudget-.001;
+    const gpuOverBudget=gpuTime!==null && gpuTime>=gpuBudget;
     const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<gpuBudget;
     const retrying=this.rejectedLevel===this.level+1;
     const fastCadence=average<(this.eco ? 1/30+.001 : .019);
     const fast=gpuTime!==null && (retrying || this.eco) ? roomToRaise : (fastCadence || roomToRaise);
     this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
-    if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
-    if (this.trialCadence && average>this.trialCadence*.94) {
+    if (this.unhelpfulCadence && (gpuOverBudget || Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence)) this.unhelpfulCadence=0;
+    // Adjacent GPU-bound tiers can both miss the same display refresh. Keep
+    // lowering while measured GPU work exceeds the budget, even if rAF has
+    // not crossed its next cadence step yet. Unknown/capped displays still
+    // undo a trial that brought no observable improvement.
+    if (this.trialCadence && !gpuOverBudget && average>this.trialCadence*.94) {
       this.level++;
       this.unhelpfulCadence=this.trialCadence;
       this.trialCadence=0;
