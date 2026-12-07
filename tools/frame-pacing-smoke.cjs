@@ -39,7 +39,7 @@ async function wildlifeUploads(page) {
 }
 
 async function passage(page, interval, rate) {
-  await page.goto(url+'?seed=1');
+  await page.goto(url+'?seed=2');
   await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && bootRoot.dataset.boot==='ready');
   await page.locator('#launch').click();
   await page.waitForFunction(()=>underway && bootRoot.dataset.boot==='ready');
@@ -319,7 +319,7 @@ async function modalTransitions(page) {
       for(let i=0;i<10;i++) advanceFrame(.02);
       return Math.round((S.simT-before)*1000);
     });
-    await page.goto(url+'?seed=1'); await page.locator('#launch').click();
+    await page.goto(url+'?seed=2'); await page.locator('#launch').click();
     await page.waitForFunction(()=>underway && bootRoot.dataset.boot==='ready');
     assert.equal(await pace.textContent(),'原速 1×','a fresh voyage opens at normal pace');
     assert.equal(await elapsed(),200);
