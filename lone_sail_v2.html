@@ -22818,9 +22818,36 @@ let pineShadowSun=[0,0,0];
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
 const RT = { w: 0, h: 0, quality: 1 };
+// Sample an occasional sea frame only while cadence is low. Never wait for
+// the GPU; limited or disjoint timers fall back to the observed frame cadence.
+const seaFrameTimer = {
+  ext:gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
+  reset() {
+    if (this.query) gl.deleteQuery(this.query);
+    this.query=null; this.next=0;
+  },
+  read(now) {
+    if (!this.query || now<this.next) return null;
+    this.next=now+100;
+    if (!gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)) return null;
+    const seconds=gl.getParameter(this.ext.GPU_DISJOINT_EXT) ? 0 : gl.getQueryParameter(this.query,gl.QUERY_RESULT)*1e-9;
+    gl.deleteQuery(this.query); this.query=null;
+    return seconds>0 && Number.isFinite(seconds) ? seconds : null;
+  },
+  begin(now) {
+    if (!this.ext || this.query || now<this.next) return false;
+    this.next=now+500;
+    if (gl.getQuery(this.ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)) return false;
+    this.query=gl.createQuery();
+    if (!this.query) return false;
+    gl.beginQuery(this.ext.TIME_ELAPSED_EXT,this.query);
+    return true;
+  }
+};
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
   automatic: true, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
+  slowFrames:0, cpuFrames:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   density() {
     const dpr = window.devicePixelRatio || 1;
     if (!this.automatic) return Math.min(dpr, 1.25) * RT.quality;
@@ -22828,39 +22855,80 @@ const RenderResolution = {
     const budget = Math.sqrt(1920 * 1080 / Math.max(1, this.width * this.height));
     return Math.min(dpr, 2, budget) * this.level / 6;
   },
-  observe(elapsed) {
-    if (!this.automatic) return;
+  clearWindow() {
+    this.seconds=this.frames=this.slowFrames=this.cpuFrames=0;
+    this.gpuSeconds=this.gpuSamples=0;
+  },
+  observe(elapsed,simulation=0,gpu=null) {
     if (elapsed <= 0 || elapsed > .5) {
-      this.seconds = this.frames = this.fastSeconds = 0;
+      this.clearWindow();
+      this.fastSeconds=0;
+      if (this.trialCadence) this.level=Math.min(6,this.level+1);
+      this.trialCadence=this.unhelpfulCadence=0;
+      seaFrameTimer.reset();
       return;
     }
+    if (!this.automatic) return;
     this.seconds += elapsed;
     this.frames++;
+    if (elapsed>.028) this.slowFrames++;
+    if (simulation>.016 && simulation>elapsed*.6) this.cpuFrames++;
+    if (gpu!==null) { this.gpuSeconds+=gpu; this.gpuSamples++; }
     if (this.seconds < 2) return;
+    const priorLevel=this.level;
     const average = this.seconds / this.frames;
-    this.fastSeconds = average < .019 ? this.fastSeconds + this.seconds : 0;
-    if (average > .028) this.level = Math.max(4, this.level - 1);
-    else if (this.fastSeconds >= 8) {
-      this.level = Math.min(6, this.level + 1);
-      this.fastSeconds = 0;
+    const gpuTime=this.gpuSamples ? this.gpuSeconds/this.gpuSamples : null;
+    const slow=average>.028 && this.slowFrames*3>=this.frames;
+    const cpuBusy=this.cpuFrames*2>=this.frames;
+    // Keep detail on a refresh-capped display, and during CPU/streaming stalls.
+    // Where timers are unavailable, keep a lower level only if it helped.
+    const gpuHasRoom=gpuTime!==null && gpuTime<.015;
+    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<.016;
+    this.fastSeconds=average<.019 || roomToRaise ? this.fastSeconds+this.seconds : 0;
+    if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
+    if (this.trialCadence && average>this.trialCadence*.94) {
+      this.level++;
+      this.unhelpfulCadence=this.trialCadence;
+      this.trialCadence=0;
+      this.fastSeconds=0;
+    } else if (slow && !cpuBusy && !gpuHasRoom && !this.unhelpfulCadence && this.level>4) {
+      this.trialCadence=average;
+      this.level--;
+    } else {
+      this.trialCadence=0;
+      if (this.fastSeconds>=8) {
+        this.level=Math.min(6,this.level+1);
+        this.fastSeconds=0;
+      }
     }
-    this.seconds = this.frames = 0;
+    if (priorLevel!==this.level) seaFrameTimer.reset();
+    this.clearWindow();
   }
 };
 new ResizeObserver(([entry]) => {
+  if (entry.contentRect.width!==RenderResolution.width || entry.contentRect.height!==RenderResolution.height) RenderResolution.observe(0);
   RenderResolution.width = entry.contentRect.width;
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
+function releaseMultisampleTarget() {
+  if (!RT.ms) return;
+  gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD);
+  RT.ms=RT.msC=RT.msD=null;
+}
 function resize() {
   const dpr = RenderResolution.density();
   const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
   if (w === RT.w && h === RT.h) return false;
   RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
-  const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
-  const colorSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-  const samples = Math.max(0,...(colorSamples || []).filter(n => n<=4 && depthSamples?.includes(n)));
-  if (RT.ms) { gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD); gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
+  if (RT.supportedSamples===undefined) {
+    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
+    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
+  }
+  const samples=RT.supportedSamples;
+  releaseMultisampleTarget();
+  if (RT.sceneFBO) { gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
   if (RT.mistFBO) { gl.deleteTexture(RT.sceneDepth); gl.deleteTexture(RT.mistTex); gl.deleteFramebuffer(RT.mistFBO); gl.deleteFramebuffer(RT.mistComposite); }
   if (RT.mirrorFBO) {
     gl.deleteFramebuffer(RT.mirrorFBO); gl.deleteTexture(RT.mirrorTex); gl.deleteRenderbuffer(RT.mirrorDepth);
@@ -22875,12 +22943,11 @@ function resize() {
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
   checkFBO('水面倒影 ' + COLOR_FORMAT_NAME + '/DEPTH_COMPONENT16');
   // Some drivers advertise a multisample count that the colour/depth pair cannot use.
-  const sceneBuffer = (count) => {
+  if (samples) {
     const allocate = (format) => {
       const buffer = gl.createRenderbuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-      if (count) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, w, h);
-      else gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
       return buffer;
     };
     RT.msC = allocate(COLOR_FORMAT);
@@ -22888,11 +22955,9 @@ function resize() {
     RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
-    return checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${count}`, count > 0);
-  };
-  if (!sceneBuffer(samples)) {
-    gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD);
-    sceneBuffer(0);
+    if (!checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${samples}`, true)) {
+      releaseMultisampleTarget();
+    }
   }
   RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
   RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
@@ -31222,7 +31287,7 @@ function templeDaylight() {
   return smooth(-.12,.36,Sky.sunDir[1])*(1-.44*Weather.cur.dark);
 }
 function drawUndersea(x, z) {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0,0,RT.w,RT.h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0,0,RT.w,RT.h);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   let P = PR.undersea; gl.useProgram(P.p);
@@ -31585,8 +31650,7 @@ function drawSeaMist(W) {
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
   if (spray*.6+moisture+reefSpray < .045) return false;
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
-  gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+  resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
@@ -31696,7 +31760,7 @@ function render(omit) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0, 0, RT.w, RT.h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0, 0, RT.w, RT.h);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   // Resolve the opaque island depths before shading water or the overlapping
@@ -31860,6 +31924,12 @@ function render(omit) {
   gl.disable(gl.BLEND); gl.depthMask(true);
   finishScene(W,sceneResolved);
 }
+function resolveSea(mask) {
+  // Single-sample drivers already drew into the composite textures.
+  if (!RT.ms) return;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
+  gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,mask,gl.NEAREST);
+}
 function finishScene(W,sceneResolved=false) {
   let P;
   const sun=Sky.sunDir;
@@ -31868,8 +31938,7 @@ function finishScene(W,sceneResolved=false) {
   const air=!TempleView.active && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
   if (!sceneResolved) {
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RT.sceneFBO);
-    gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0),gl.NEAREST);
+    resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));
   }
   gl.disable(gl.DEPTH_TEST);
   ElderGaze.remember();
@@ -34612,17 +34681,22 @@ function frame(now) {
         Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
       if (!paused) {
         // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
+        const measure=RenderResolution.automatic && !coverVisible;
+        const simStart=measure ? performance.now() : 0;
         if (elapsed>0 && elapsed<5) {
           const pilot=PassagePilot.target, before=S.simT;
           advanceFrame(Math.min(elapsed,.5));
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
-        if(!coverVisible) RenderResolution.observe(elapsed);
+        if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
       }
       // Keep the clock running under the cover. The first frame, unlike
       // subsequent covered frames, must be drawn even with an open panel.
       if ((!paused && !coverVisible) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
-        render();
+        const timed=!paused && !coverVisible && RenderResolution.automatic &&
+          (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
+        try { render(); }
+        finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
       }
       coverWasVisible=coverVisible;
     }

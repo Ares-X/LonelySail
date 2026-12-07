@@ -38,12 +38,12 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
       // Replay sustained cadence without submitting hundreds of synthetic GPU frames.
       render = resize; advanceFrame = () => {};
       function draw(interval, count) {
-        for (let i = 0; i < count; i++) window.drawSailingFrame(now += interval);
+        for (let i = 0; i < count; i++) window.drawSailingFrame(now += typeof interval==='function' ? interval() : interval);
         return [RT.w, RT.h];
       }
       try {
         const afterSleep = draw(1500, 1);
-        const slow = draw(40, 110);
+        const slow = draw(()=>({6:45,5:34,4:24}[RenderResolution.level]), 125);
         const shortRecovery = draw(16, 130);
         const fast = draw(16, 1100);
         return {afterSleep, slow, shortRecovery, fast, reads, error: gl.getError()};
@@ -51,6 +51,26 @@ const dimensions = page => page.evaluate(() => [canvas.width, canvas.height]);
     });
     assert.deepEqual(windows, {afterSleep: [1920,1080], slow: [1280,720],
       shortRecovery: [1280,720], fast: [1920,1080], reads: 0, error: 0});
+
+    const cadence=await page.evaluate(()=>{
+      function run(intervals,cpu,gpu) {
+        RenderResolution.observe(0);
+        RenderResolution.level=6;
+        const levels=[6];
+        for(let i=0;i<400;i++){
+          RenderResolution.observe(intervals(i),cpu,gpu);
+          if(levels.at(-1)!==RenderResolution.level) levels.push(RenderResolution.level);
+        }
+        return levels;
+      }
+      return {
+        cpu:run(()=>.040,.030,null),
+        capped:run(()=>1/30,0,.009),
+        unknown:run(()=>1/30,0,null),
+        isolated:run(i=>i%15===0?.25:1/60,0,null)
+      };
+    });
+    assert.deepEqual(cadence,{cpu:[6],capped:[6],unknown:[6,5,6],isolated:[6]});
 
     await page.keyboard.press('h');
     await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
