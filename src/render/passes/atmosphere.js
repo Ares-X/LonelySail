@@ -1,3 +1,32 @@
+import { Boat } from '../../vessels/boat-state.js';
+import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
+import { HAS_FLOAT, gl, setStorageRange, storageScale } from '../context.js';
+import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
+import { setU } from '../webgl.js';
+import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
+import { Waves } from '../../world/waves.js';
+import { Sky } from '../../world/sky.js';
+import { NightMeteors } from '../../world/night-meteors.js';
+import { Weather } from '../../world/weather.js';
+import { SPRAY_N, Spray } from '../../vessels/sailing.js';
+import { Fish } from '../../wildlife/flying-fish.js';
+import { Whales } from '../../wildlife/whales.js';
+import { PR } from '../programs.js';
+import { emptyVAO } from '../scene-resources.js';
+import {
+  pineShadowFBO, pineShadowSize, pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW,
+  showerCapture, showerFBO
+} from '../static-targets.js';
+import { RT } from '../targets.js';
+import { Storm } from '../../world/trail-and-storm.js';
+import { Cam } from '../../voyage/camera.js';
+import { Cabin } from '../../voyage/cabin.js';
+import { CampLife } from '../../camping/life.js';
+import { BIO, common } from '../voyage-uniforms.js';
+import { S } from '../../voyage/state.js';
+import { drawFS, resolveSea } from './composite.js';
+
+let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.
 const skyCapture = { time: -Infinity, x: 0, z: 0, sun: new Float64Array(3), cloud: 0 };
 function updateShowerAtlas(){
@@ -241,3 +270,8 @@ function drawLightning(vp, eye, width, height, mirrored) {
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Storm.segmentCount);
   gl.disable(gl.BLEND);
 }
+
+export {
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, skyCapture,
+  updateShowerAtlas, updateSkyReflection
+};

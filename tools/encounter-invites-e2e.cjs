@@ -1,5 +1,6 @@
 // Exercise private invitations and real WebRTC against an explicitly selected deployment.
 'use strict';
+const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
 const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
@@ -24,8 +25,8 @@ const pairFields = ['offerer,pairId,type','offerer,pairId,relayAvailable,type','
 async function boot(page,url) {
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
   await page.waitForFunction(()=>{
-    if (!window.GAME || !EncounterWatch.network) return false;
-    if (document.documentElement.dataset.boot!=='ready') GAME.render();
+    if (!window.sailQA?.rendererReady || !sailQA.EncounterWatch.network) return false;
+    if (document.documentElement.dataset.boot!=='ready') sailQA.render();
     return document.documentElement.dataset.boot==='ready';
   },undefined,{timeout:45000});
 }
@@ -38,24 +39,24 @@ async function openEncounters(page) {
 
 const status = (page,state)=>page.waitForFunction(
   state=>document.querySelector('#chart-encounters').dataset.state===state,state,{timeout:60000});
-const noPeer = page=>page.waitForFunction(()=>EncounterVessel.sample()===null);
+const noPeer = page=>page.waitForFunction(()=>sailQA.EncounterVessel.sample()===null);
 const poseAt = (page,{x,z,heading,sail})=>page.waitForFunction(({x,z,heading,sail})=>{
-  const pose = EncounterVessel.sample();
-  return pose && Math.abs(Globe.dx(pose.x-x))<3 && Math.abs(pose.z-z)<3 &&
-    Math.abs(angWrap(pose.heading-heading))<.08 && Math.abs(pose.sail-sail)<.02;
+  const pose = sailQA.EncounterVessel.sample();
+  return pose && Math.abs(sailQA.Globe.dx(pose.x-x))<3 && Math.abs(pose.z-z)<3 &&
+    Math.abs(sailQA.angWrap(pose.heading-heading))<.08 && Math.abs(pose.sail-sail)<.02;
 },{x,z,heading,sail});
 
 async function place(page,{x,z,heading,sail}) {
   await page.evaluate(({x,z,heading,sail})=>{
-    Waves.originX=x;
-    Waves.originZ=z;
-    Boat.x=Boat.z=0;
-    Boat.model[12]=Boat.model[14]=0;
-    Boat.heading=heading;
-    Boat.area=sail;
-    Cam.first=true;
-    Islands.update(0);
-    Waves.update(S.simT);
+    sailQA.Waves.originX=x;
+    sailQA.Waves.originZ=z;
+    sailQA.Boat.x=sailQA.Boat.z=0;
+    sailQA.Boat.model[12]=sailQA.Boat.model[14]=0;
+    sailQA.Boat.heading=heading;
+    sailQA.Boat.area=sail;
+    sailQA.Cam.first=true;
+    sailQA.Islands.update(0);
+    sailQA.Waves.update(sailQA.S.simT);
   },{x,z,heading,sail});
 }
 
@@ -88,7 +89,7 @@ function observe(page,currentCode) {
 
 async function inspectPath(page) {
   const handle = await page.waitForFunction(async()=>{
-    const selected = await EncounterWatch.network.inspectPeerPath();
+    const selected = await sailQA.EncounterWatch.network.inspectPeerPath();
     return selected?.sent>0 && selected?.received>0 && selected;
   });
   const selected = await handle.jsonValue();
@@ -101,11 +102,12 @@ async function inspectPath(page) {
 
 async function waitForInvitePrompt(page) {
   await page.locator('#encounter-invite-join').waitFor({state:'visible'});
-  assert.equal(await page.evaluate(()=>underway),false,'The invitation preview must wait for consent to sail.');
+  assert.equal(await page.evaluate(()=>sailQA.underway),false,'The invitation preview must wait for consent to sail.');
 }
 
 let stage = 'browser startup';
 (async()=>{
+  const instrument = instrumentEncounterSite(site);
   const launch = {headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin' ? ['--use-angle=metal'] : []};
   const desktop = await chromium.launch(launch);
@@ -114,6 +116,7 @@ let stage = 'browser startup';
     mobile = await chromium.launch(launch);
     const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
     const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
+    await Promise.all([host,guest].map(instrument));
     const hostTraffic = observe(host,()=>code), guestTraffic = observe(guest,()=>code);
     if (forceRelay) await Promise.all([host,guest].map(page=>page.addInitScript(()=>{
       const Native = globalThis.RTCPeerConnection;
@@ -129,7 +132,7 @@ let stage = 'browser startup';
     stage = 'create and copy';
     await boot(host,new URL('/?test&nostart',site));
     await place(host,hostPose);
-    assert.ok(await host.evaluate(()=>EncounterInvite.meetingAt(Weather.absX(),Weather.absZ())!==null),
+    assert.ok(await host.evaluate(()=>sailQA.EncounterInvite.meetingAt(sailQA.Weather.absX(),sailQA.Weather.absZ())!==null),
       'The host fixture must be in open water with room for the guest.');
     await openEncounters(host);
     assert.equal(hostTraffic.auth,0,'Opening the chart must not opt the host in.');
@@ -156,8 +159,8 @@ let stage = 'browser startup';
     assert.equal(guestTraffic.auth,0,'Opening an invitation must not request authentication.');
     assert.equal(guestTraffic.sockets,0,'Opening an invitation must not start signaling.');
     await guest.locator('#encounter-invite-join').click();
-    await guest.waitForFunction(()=>underway);
-    const distance = await guest.evaluate(({x,z})=>Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z),hostPose);
+    await guest.waitForFunction(()=>sailQA.underway);
+    const distance = await guest.evaluate(({x,z})=>Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-x),sailQA.Weather.absZ()-z),hostPose);
     assert.ok(distance>=50 && distance<=120,`Expected the guest to sail near the host, distance ${distance} m.`);
     const connected = forceRelay ? 'relay-connected' : 'connected';
     await Promise.all([status(host,connected),status(guest,connected)]);
@@ -187,6 +190,7 @@ let stage = 'browser startup';
     stage = 'third captain rejected';
     thirdBrowser = await chromium.launch(launch);
     const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce'});
+    await instrument(third);
     const thirdTraffic = observe(third,()=>code);
     await boot(third,invite);
     await waitForInvitePrompt(third);

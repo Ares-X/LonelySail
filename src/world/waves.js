@@ -1,3 +1,17 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe } from './geography.js';
+import { gl } from '../render/context.js';
+import { TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { ND, NW, SURGE_WAVE, SWELL_BANDS, WIND_SET_END } from '../shaders/sky.js';
+import {
+  PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, STORM_WAVE_SPACING, STORM_WAVE_SPEED, STORM_WAVE_TRAINS,
+  STORM_WAVE_WIDTH
+} from '../shaders/ocean.js';
+import { SeaRisk, Weather, ihash } from './weather.js';
+import { Islands, SleeperPassage } from './coastlines.js';
+import { ShorePropagation } from './shore-propagation.js';
+import { S } from '../voyage/state.js';
+
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {
   n: NW + ND, dir: [], k: [], L: [], om: [], phi0: [],
@@ -351,3 +365,5 @@ const Waves = {
       this.passageHeight(x,z)+this.stormHeight(x,z);
   }
 };
+
+export { Waves };

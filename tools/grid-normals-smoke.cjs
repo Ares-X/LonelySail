@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -14,12 +15,12 @@ async function run() {
     args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
   try {
     const page = await browser.newPage();
-    const file = path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'));
+    const file = path.resolve(process.argv[2] || qaGamePath());
     await page.goto(pathToFileURL(file).href+'?test');
-    await page.waitForFunction(() => !!window.GAME);
+    await page.waitForFunction(() => !!window.sailQA?.rendererReady);
     async function grid(points, flip=false) {
       const {p,n,c,m} = await page.evaluate(({points,flip}) => {
-        const mesh = new MeshBuilder();
+        const mesh = new sailQA.MeshBuilder();
         mesh.grid(points,points.map((row,i) => row.map((_,j) => [i,j,.5])),17,flip);
         return {p:mesh.p,n:mesh.n,c:mesh.c,m:mesh.m};
       }, {points,flip});

@@ -39,11 +39,11 @@ async function localSite() {
   if (savedApi===undefined) delete process.env.LONELYSAIL_COMMUNITY_API;
   else process.env.LONELYSAIL_COMMUNITY_API=savedApi;
   const types={'.js':'text/javascript','.html':'text/html; charset=utf-8','.woff2':'font/woff2','.webp':'image/webp',
-    '.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary'};
+    '.jpg':'image/jpeg','.png':'image/png','.glb':'model/gltf-binary','.mp3':'audio/mpeg','.mp4':'video/mp4','.css':'text/css'};
   const site=await serve((req,res)=>{
     const file=new URL(req.url,site.origin).pathname.slice(1) || 'index.html';
     if (!files.has(file)) return res.writeHead(404).end();
-    res.writeHead(200,{'Content-Type':types[path.extname(file)]}).end(files.get(file));
+    res.writeHead(200,{'Content-Type':types[path.extname(file)] || 'application/octet-stream'}).end(files.get(file));
   });
   env.ALLOWED_ORIGIN=site.origin;
   return {url:site.origin,api:api.origin,calls,close:()=>{ site.close(); api.close(); db.close(); }};
@@ -51,17 +51,30 @@ async function localSite() {
 
 async function ready(page,url) {
   await page.bringToFront();
-  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.waitForFunction(()=>{
-    if (!window.GAME) return false;
-    if (document.documentElement.dataset.boot!=='ready') GAME.render();
-    return document.documentElement.dataset.boot==='ready';
-  },undefined,{timeout:45000});
+  await page.goto(url,{waitUntil:'commit',timeout:90000});
+  await page.locator('html[data-boot=ready]').waitFor({state:'attached',timeout:90000});
 }
-async function open(page) {
+async function tapButton(page,selector) {
+  const hit=await page.waitForFunction(selector=>{
+    const button=document.querySelector(selector);
+    if (!button || button.disabled) return false;
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
+    const box=button.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
+    return box.width && box.height && button.contains(document.elementFromPoint(x,y)) && {x,y};
+  },selector,{polling:100,timeout:90000});
+  const {x,y}=await hit.jsonValue();
+  await hit.dispose();
+  await page.touchscreen.tap(x,y);
+}
+async function open(page,touch=false) {
   await page.bringToFront();
-  if (!await page.locator('#chart').evaluate(dialog=>dialog.open)) await page.locator('#chart-open').click();
-  await page.locator('#sea-bottles-open').click();
+  if (!await page.locator('#chart').evaluate(dialog=>dialog.open)) {
+    if (touch) await tapButton(page,'#chart-open');
+    else await page.keyboard.press('g');
+  }
+  await page.locator('#chart[open]').waitFor({state:'attached',timeout:90000});
+  if (touch) await tapButton(page,'#sea-bottles-open');
+  else await page.locator('#sea-bottles-open').press('Enter');
   await page.locator('#sea-bottles[open]').waitFor();
 }
 async function status(page,message) {
@@ -72,7 +85,7 @@ async function status(page,message) {
   const deployed=process.env.LONELYSAIL_COMMUNITY_TEST_URL || process.env.LONELYSAIL_STAGING_URL;
   const fixture=deployed ? null : await localSite();
   const site=deployed || fixture.url;
-  const url=new URL('/?test&nostart',site).href;
+  const url=new URL('/?nostart',site).href;
   const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
   try {
@@ -96,7 +109,7 @@ async function status(page,message) {
     await status(captain,'已投放漂流瓶');
 
     await ready(visitor,url);
-    await open(visitor);
+    await open(visitor,true);
     await visitor.locator('#sea-bottles-enabled').check();
     await visitor.locator('#sea-bottles-nearby').click();
     await status(visitor,'附近海域');
@@ -106,7 +119,7 @@ async function status(page,message) {
     await remote.getByRole('button',{name:'标到海图'}).click();
     await visitor.locator('#chart[open]').waitFor();
     assert.equal(await visitor.locator('#chart-destination').textContent(),'共享航点');
-    await open(visitor);
+    await open(visitor,true);
     await visitor.locator('#sea-bottles-nearby').click();
     await remote.waitFor();
     await remote.getByRole('button',{name:'举报'}).click();
@@ -138,12 +151,13 @@ async function status(page,message) {
     await status(visitor,'可以继续航行');
     await visitor.locator('#sea-bottles .panel-close').click();
     await visitor.locator('#chart .panel-close').click();
-    if (!await visitor.evaluate(()=>underway)) await visitor.locator('#launch').tap();
-    assert.equal(await visitor.evaluate(()=>{
-      const distance=S.dist;
-      GAME.step(1/30);
-      return underway && S.dist>distance;
-    }),true);
+    if (!await visitor.locator('html[data-underway]').count()) await visitor.locator('#launch').tap();
+    const distance = () => document.querySelector('#status').textContent.match(/已航 ([\d.]+ (?:米|海里))/)?.[1];
+    const before = await visitor.evaluate(distance);
+    await visitor.waitForFunction(previous => {
+      const travelled = document.querySelector('#status').textContent.match(/已航 ([\d.]+ (?:米|海里))/)?.[1];
+      return document.documentElement.hasAttribute('data-underway') && travelled && travelled!==previous;
+    },before);
     assert.deepEqual(errors,[]);
     console.log('Two browser contexts passed consent, publish, discovery, chart, report, withdrawal and failure fallback.');
   } finally {

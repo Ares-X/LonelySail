@@ -1,21 +1,22 @@
 // Operate the production HUD through keyboard, pointer and assistive button activation.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function exercise(page) {
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   await page.goto(url);
   await page.locator('#launch').tap();
-  await page.waitForFunction(()=>underway && document.documentElement.dataset.boot==='ready');
+  await page.waitForFunction(()=>sailQA.underway && document.documentElement.dataset.boot==='ready');
   await page.locator('#rig-toggle').tap();
   await page.locator('#trim-mode').tap(); // Reveal both sheet buttons on a touch-sized screen.
   const button=code=>page.locator('[data-steer="'+code+'"]');
-  const held=code=>page.evaluate(code=>!!Keys[code],code);
+  const held=code=>page.evaluate(code=>!!sailQA.Keys[code],code);
   const action={KeyS:'sail',KeyW:'ahead',KeyA:'steer',KeyD:'steer',KeyQ:'sheet',KeyE:'sheet',KeyX:'spill'};
   for (const key of ['Enter','Space']) {
     for (const [code,field] of Object.entries(action)) {
@@ -24,7 +25,7 @@ async function exercise(page) {
       await element.focus();
       await page.keyboard.down(key);
       assert.equal(await held(code),true,key+' '+code);
-      await page.waitForFunction(([field,sign])=>Number(input[field])*sign>0,[field,['KeyD','KeyQ','KeyS'].includes(code)?-1:1]);
+      await page.waitForFunction(([field,sign])=>Number(sailQA.input[field])*sign>0,[field,['KeyD','KeyQ','KeyS'].includes(code)?-1:1]);
       await page.keyboard.up(key);
       assert.equal(await held(code),false,'release '+key+' '+code);
     }
@@ -32,12 +33,12 @@ async function exercise(page) {
 
   const sail=button('KeyS');
   await sail.focus(); await page.keyboard.down('Enter');
-  const target=await page.evaluate(()=>keyHalyard.target);
+  const target=await page.evaluate(()=>sailQA.keyHalyard.target);
   await page.keyboard.down('Enter'); // Repeat must not order another fifth of the sail.
-  assert.equal(await page.evaluate(()=>keyHalyard.target),target);
+  assert.equal(await page.evaluate(()=>sailQA.keyHalyard.target),target);
   await page.keyboard.press('Tab');
   assert.equal(await held('KeyS'),false);
-  assert.equal(await page.evaluate(()=>keyHalyard.target),null);
+  assert.equal(await page.evaluate(()=>sailQA.keyHalyard.target),null);
   await page.keyboard.up('Enter');
 
   const rudder=button('KeyA');
@@ -77,9 +78,9 @@ async function exercise(page) {
   await page.keyboard.up('Enter');
   await spill.evaluate(el=>el.click());
   assert.equal(await held('KeyX'),true);
-  await page.waitForFunction(()=>Boat.spill>.015);
-  await page.waitForFunction(()=>!Keys.KeyX);
-  await page.waitForFunction(()=>!input.spill);
+  await page.waitForFunction(()=>sailQA.Boat.spill>.015);
+  await page.waitForFunction(()=>!sailQA.Keys.KeyX);
+  await page.waitForFunction(()=>!sailQA.input.spill);
   await sail.focus(); await page.keyboard.down('Space');
   await page.keyboard.press('h');
   await page.waitForSelector('#help[open]');
@@ -95,11 +96,11 @@ async function exercise(page) {
   await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:false});
   const other=await page.context().newPage();
   await other.bringToFront();
-  await page.waitForFunction(()=>!document.hasFocus() && !Keys.KeyX);
+  await page.waitForFunction(()=>!document.hasFocus() && !sailQA.Keys.KeyX);
   await page.bringToFront(); await other.close();
   await page.keyboard.up('Space');
   assert.deepEqual(errors,[]);
-  assert.equal(await page.evaluate(()=>gl.getError()),0);
+  assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
 }
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});

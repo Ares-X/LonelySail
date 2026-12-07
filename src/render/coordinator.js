@@ -1,5 +1,28 @@
-let harbourRenderer;
+import { spectatorMode } from '../startup/page-mode.js';
+import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
+import {
+  bootRoot, bootStatus, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
+} from '../startup/cover-state.js';
+import { COLOR_FORMAT_NAME, gl } from './context.js';
+import { byId } from '../ui/dom.js';
+import { QS } from '../voyage/catalog.js';
+import { createHarbourRenderer } from './scene/index.js';
+import { recoveredVoyage } from '../voyage/routes.js';
+import { resize } from './targets.js';
+import { UI } from '../ui/hud.js';
+import { harbourRendererOptions } from './harbour-pass.js';
+import { showDockModels } from './passes/dock-preview.js';
+import { startGameWebGL } from './startup.js';
+import { drawVoyageFrame } from './frame.js';
+import { clearGraphicsVoyage } from '../voyage/position.js';
+import { frame, presentFirstFrame, resetVoyageClock, scenePresented, stopAnimationLoop } from '../startup/frame-loop.js';
+import { refreshDepartureWeather } from '../startup/departure-preview.js';
+import { setSail } from '../startup/voyage.js';
+import { Snd } from '../audio/soundscape.js';
+import { coastMaterials } from './static-targets.js';
 
+let harbourRenderer;
+let rendererReady=false, rendererInfo=null;
 let departureResourcesReady=false;
 
 function finishVoyageStartup() {
@@ -10,7 +33,7 @@ function finishVoyageStartup() {
     clearGraphicsVoyage();
     UI.toast('已接回中断时的船位');
   }
-  if (queuedDeparture) setSail(true);
+  if (isDepartureQueued()) setSail(true);
   consumeRecoveredDeparture();
   bootRoot.removeAttribute('data-departing');
   window.removeEventListener('error',startupError);
@@ -19,7 +42,7 @@ function finishVoyageStartup() {
 
 function markScenePresented() {
   if (scenePresented || runtimeHalted) return;
-  scenePresented=true;
+  presentFirstFrame();
   bootRoot.setAttribute('data-scene-presented','');
   refreshDepartureWeather();
   bootWork('renderer','海面就绪',1,1);
@@ -33,17 +56,16 @@ function render(omit, timer) {
 }
 
 function initializeHarbourRenderer() {
-  harbourRenderer = VoyageScene.createHarbourRenderer(harbourRendererOptions());
+  harbourRenderer = createHarbourRenderer(harbourRendererOptions());
   const capabilities = harbourRenderer.capabilities;
-  const info = Object.freeze({
+  rendererInfo = Object.freeze({
     actual:'three-webgl2', revision:capabilities.threeRevision,
     capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
   });
-  Object.defineProperty(window,'LonelySailRenderer',{value:info, enumerable:true});
 }
 
-function startVoyageRenderer() {
-  const resources=Promise.all([window.voyageAssetsReady, coastMaterials.prepared, Snd.prepareFoley()]);
+function startVoyageRenderer(modelsReady) {
+  const resources=Promise.all([getAssetsReady(), modelsReady, coastMaterials.prepared, Snd.prepareFoley()]);
   resources.then(()=>{
     departureResourcesReady=true;
     finishVoyageStartup();
@@ -52,20 +74,21 @@ function startVoyageRenderer() {
   });
   startGameWebGL(() => {
     initializeHarbourRenderer();
-    const game={warm,step,render,Cam,Boat,Weather,Sky,Waves,Fish,Fishing,Birds,Whales,Islands,Schools,S,WMap,Globe,SeaRegions,Chart};
     if (byId('fleet').open) showDockModels();
     if (QS.has('test')) {
-      running=false;
+      stopAnimationLoop();
       resize();
-      // Test drivers supply their own frames once the same assets are ready.
+      // Manual drivers take the helm after the same resources as an interactive voyage.
       resources.then(()=>{
         if (runtimeHalted) return;
         bootRoot.setAttribute('data-manual-frames','');
-        window.GAME=game;
+        rendererReady=true;
       },()=>{});
     } else {
-      window.GAME=game;
+      rendererReady=true;
       requestAnimationFrame(frame);
     }
   });
 }
+
+export { harbourRenderer, initializeHarbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };

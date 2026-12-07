@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -41,7 +42,7 @@ async function measure(browser, file, name, scene, preset) {
       };
     }, {effects, rate, seconds});
     await page.goto(pathToFileURL(file).href + '?test' + (scene ? '&scene=' + scene : ''));
-    await page.waitForFunction(() => window.GAME);
+    await page.waitForFunction(() => window.sailQA?.rendererReady);
     if (name === 'moored') {
       await page.keyboard.press('g'); await page.keyboard.press('g');
     } else {
@@ -51,59 +52,59 @@ async function measure(browser, file, name, scene, preset) {
       await page.keyboard.press('h');
       await page.locator('#weather-mode').selectOption({label: preset});
       await page.evaluate(() => {
-        Weather.update(100);
-        const w = Weather.cur; Waves.setSea(w.wind, w.swell, w.chop, w.ripple);
+        sailQA.Weather.update(100);
+        const w = sailQA.Weather.cur; sailQA.Waves.setSea(w.wind, w.swell, w.chop, w.ripple);
       });
     }
     if (name === 'manual') {
-      const key = await page.evaluate(() => Boat.sheet > .8 ? 'q' : 'e');
+      const key = await page.evaluate(() => sailQA.Boat.sheet > .8 ? 'q' : 'e');
       await page.keyboard.down(key);
     }
     const capture = !!process.env.HULL_AUDIO_CAPTURE;
     const row = await page.evaluate(async ({effects, rate, seconds, capture, name}) => {
-      if (!(await Snd.foleyReady)) throw Error('Unable to decode the offline voyage sound effects');
-      if (!(await Snd.detailFoleyReady)) throw Error('Unable to decode the offline rig recordings');
-      const ctx = Snd.ctx, events = Object.fromEntries(effects.map(key => [key, []]));
+      if (!(await sailQA.Snd.foleyReady)) throw Error('Unable to decode the offline voyage sound effects');
+      if (!(await sailQA.Snd.detailFoleyReady)) throw Error('Unable to decode the offline rig recordings');
+      const ctx = sailQA.Snd.ctx, events = Object.fromEntries(effects.map(key => [key, []]));
       const heel = [];
       if (name === 'steady') {
         // Isolate a full drawing sail under unchanging transverse load, at the
         // audio input boundary. All the other trials use the untouched hull.
-        const update = Snd.update;
-        Snd.update = function (dt, state) {
-          const {roll, rv, billow} = Boat;
-          Object.assign(Boat, {roll: .25, rv: 0, billow: 1});
+        const update = sailQA.Snd.update;
+        sailQA.Snd.update = function (dt, state) {
+          const {roll, rv, billow} = sailQA.Boat;
+          Object.assign(sailQA.Boat, {roll: .25, rv: 0, billow: 1});
           try { update.call(this, dt, {...state, rv: 0}); }
-          finally { Object.assign(Boat, {roll, rv, billow}); }
+          finally { Object.assign(sailQA.Boat, {roll, rv, billow}); }
         };
       }
       let active = -1;
-      const recordedHauls = [], playFoley = Snd.playFoley, haulIndex = effects.indexOf('haul');
-      Snd.playFoley = function (cue, ...args) {
+      const recordedHauls = [], playFoley = sailQA.Snd.playFoley, haulIndex = effects.indexOf('haul');
+      sailQA.Snd.playFoley = function (cue, ...args) {
         const source = playFoley.call(this, cue, ...args);
         if (source && active === haulIndex) recordedHauls.push(cue);
         return source;
       };
-      const pan = Snd.fxPan;
-      Snd.fxPan = function (...args) {
+      const pan = sailQA.Snd.fxPan;
+      sailQA.Snd.fxPan = function (...args) {
         const source = pan.apply(this, args);
         if (active >= 0) source.connect(taps[active]);
         return source;
       };
       effects.forEach((key, index) => {
-        const sound = Snd[key];
-        Snd[key] = function (...args) {
+        const sound = sailQA.Snd[key];
+        sailQA.Snd[key] = function (...args) {
           events[key].push(ctx.currentTime);
-          if (key === 'creak') heel.push([+Boat.roll.toFixed(3), +Boat.rv.toFixed(3)]);
+          if (key === 'creak') heel.push([+sailQA.Boat.roll.toFixed(3), +sailQA.Boat.rv.toFixed(3)]);
           active = index;
           try { return sound.apply(this, args); } finally { active = -1; }
         };
       });
-      const start = S.simT, dt = 1024 / rate;
+      const start = sailQA.S.simT, dt = 1024 / rate;
       let checkpoint = ctx.suspend(dt);
       const rendering = ctx.startRendering();
       for (let turn = 1; turn * dt < seconds; turn++) {
         await checkpoint;
-        advanceFrame(dt);
+        sailQA.advanceFrame(dt);
         if ((turn + 1)*dt < seconds) checkpoint = ctx.suspend((turn + 1)*dt);
         await resumeRender();
       }
@@ -134,7 +135,7 @@ async function measure(browser, file, name, scene, preset) {
         for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode(...bytes.subarray(i, i+8192)));
         clip = btoa(chunks.join(''));
       }
-      return {effects: report, heel, recordedHauls, simulation: +(S.simT - start).toFixed(1), wind: +Weather.cur.wind.toFixed(2), clip};
+      return {effects: report, heel, recordedHauls, simulation: +(sailQA.S.simT - start).toFixed(1), wind: +sailQA.Weather.cur.wind.toFixed(2), clip};
     }, {effects, rate, seconds, capture, name});
     assert.deepEqual(errors, []);
     if (capture) {
@@ -155,7 +156,7 @@ async function main() {
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
-    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
+    const file = path.resolve(process.argv[2] || qaGamePath());
     const results = {};
     for (const trial of [['moored'], ['departure'], ['calm','02'], ['fair','01'], ['gale','01','大风'],
       ['manual','01'], ['steady','01']]) {

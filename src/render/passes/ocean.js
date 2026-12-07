@@ -1,3 +1,27 @@
+import { Boat } from '../../vessels/boat-state.js';
+import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds } from '../../world/geography.js';
+import { gl } from '../context.js';
+import { clamp, lerp, scale3, smooth } from '../../core/math.js';
+import { setU } from '../webgl.js';
+import { bowHead } from '../../shaders/ocean.js';
+import { Waves } from '../../world/waves.js';
+import { Sky } from '../../world/sky.js';
+import { Weather } from '../../world/weather.js';
+import { Islands } from '../../world/coastlines.js';
+import { Schools, StarTide } from '../../wildlife/schools.js';
+import { Whales } from '../../wildlife/whales.js';
+import { PR } from '../programs.js';
+import { oceanMesh, vessel } from '../scene-resources.js';
+import { seaFilm, shoreSurvey, waveDetail } from '../static-targets.js';
+import { Trail } from '../../world/trail-and-storm.js';
+import { Cam } from '../../voyage/camera.js';
+import { templeSite } from '../../navigation/chart.js';
+import { Fishing } from '../../fishing/angling.js';
+import { FishingVisual } from '../../fishing/tackle-renderer.js';
+import { BIO, common } from '../voyage-uniforms.js';
+import { S } from '../../voyage/state.js';
+import { templeDaylight } from './apparitions.js';
+
 const oceanGridCenter=[0,0];
 function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   const W = Weather.cur;
@@ -7,7 +31,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   const P = PR.ocean; gl.useProgram(P.p); common(P);
   gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D,StarTide.tex || seaFilm); gl.uniform1i(P.u.uSwimmerMap,10);
   setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
-  SeaRegions.relativeBounds();
+  SeaRegions.relativeBounds(Waves.originX,Waves.originZ);
   gl.uniform4f(P.u.uInkBasin,Globe.dx(inkSeaMark.x-Waves.originX),inkSeaMark.z-Waves.originZ,
     1/inkSeaMark.along,1/inkSeaMark.across);
   gl.uniform4fv(P.u.uSeaArea,nearSeaBounds);
@@ -68,3 +92,5 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   oceanMesh.draw(oceanX,oceanZ,Cam);
   timer?.end();
 }
+
+export { drawOceanSurface, oceanGridCenter };

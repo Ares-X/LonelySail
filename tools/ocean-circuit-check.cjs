@@ -2,13 +2,15 @@
 // sheets and natural weather. The browser advances the same 20 ms hull solver
 // offline and renders a frame every five simulated minutes.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const gameFile = path.resolve(__dirname, '../lonelysail.html');
+const gameFile = qaGamePath();
 
 function sailLeg({start, width}) {
   const dt = .12;
@@ -17,48 +19,48 @@ function sailLeg({start, width}) {
   let reefedSeconds = 0;
 
   for (let i = 0; i < 2500; i++) {
-    const x = Weather.absX(), z = Weather.absZ();
+    const x = sailQA.Weather.absX(), z = sailQA.Weather.absZ();
     const remaining = width - (x - start.x);
     // Sail west in the northern ocean. Skirt the west wind in the strait on
     // its southern side, then return to the original latitude for landfall.
     const lookAhead = 500;
-    const straitDistance = Math.abs(Globe.dx(x + lookAhead - SeaRegions.places[5].x));
-    const fairway = DEPARTURE.z + 5100 + 2260 * smooth(1600, 5700, straitDistance);
-    const lane = start.z + (fairway - start.z) * smooth(300, 3500, remaining - lookAhead);
-    const lookout = VoyageSurvival.lookout;
+    const straitDistance = Math.abs(sailQA.Globe.dx(x + lookAhead - sailQA.SeaRegions.places[5].x));
+    const fairway = sailQA.DEPARTURE.z + 5100 + 2260 * sailQA.smooth(1600, 5700, straitDistance);
+    const lane = start.z + (fairway - start.z) * sailQA.smooth(300, 3500, remaining - lookAhead);
+    const lookout = sailQA.VoyageSurvival.lookout;
     const facingCrest = lookout && !lookout.impact && lookout.seconds > 0;
     if (facingCrest) warnings.add(lookout.id);
-    const desired = facingCrest ? lookout.bearing : Math.atan2(lookAhead, clamp(lane - z, -620, 620));
-    const slip = clamp(Math.atan2(Boat.v, Math.max(1, Boat.u)), -.14, .14);
-    const turn = angWrap(desired - Boat.heading) - slip - Boat.yawRate * .9;
-    const helm = turn * (Boat.u - Boat.waterFlow[5] < -.06 ? -1 : 1);
-    Keys.KeyA = helm > .055;
-    Keys.KeyD = helm < -.055;
-    const roughChannel = SeaRisk.current.level >= 3 && Waves.Hs >= 2;
-    const cruisingSail = .95 - .56 * smooth(7, 17, Boat.aws);
+    const desired = facingCrest ? lookout.bearing : Math.atan2(lookAhead, sailQA.clamp(lane - z, -620, 620));
+    const slip = sailQA.clamp(Math.atan2(sailQA.Boat.v, Math.max(1, sailQA.Boat.u)), -.14, .14);
+    const turn = sailQA.angWrap(desired - sailQA.Boat.heading) - slip - sailQA.Boat.yawRate * .9;
+    const helm = turn * (sailQA.Boat.u - sailQA.Boat.waterFlow[5] < -.06 ? -1 : 1);
+    sailQA.Keys.KeyA = helm > .055;
+    sailQA.Keys.KeyD = helm < -.055;
+    const roughChannel = sailQA.SeaRisk.current.level >= 3 && sailQA.Waves.Hs >= 2;
+    const cruisingSail = .95 - .56 * sailQA.smooth(7, 17, sailQA.Boat.aws);
     const maxSail = facingCrest ? .10 : roughChannel ? .35 : 1;
     const sail = Math.min(cruisingSail, maxSail);
-    if (roughChannel && Boat.area <= .37) reefedSeconds += dt;
-    Keys.KeyW = Boat.area < sail - .015;
-    Keys.KeyS = Boat.area > sail + .015;
-    GAME.step(dt);
-    const nextX = Weather.absX(), nextZ = Weather.absZ();
+    if (roughChannel && sailQA.Boat.area <= .37) reefedSeconds += dt;
+    sailQA.Keys.KeyW = sailQA.Boat.area < sail - .015;
+    sailQA.Keys.KeyS = sailQA.Boat.area > sail + .015;
+    sailQA.step(dt);
+    const nextX = sailQA.Weather.absX(), nextZ = sailQA.Weather.absZ();
     const advance = Math.hypot(nextX - x, nextZ - z);
     maxStep = Math.max(maxStep, advance);
-    if (i % 25 === 0) minDepth = Math.min(minDepth, -Islands.chartDepth(nextX, nextZ));
-    if (Boat.ground > .01) groundContacts++;
-    const from = Globe.dx(x - DEPARTURE.x), to = Globe.dx(nextX - DEPARTURE.x);
-    if (to < from - width / 2) seam = { from, to, advance, time: S.simT };
-    if (nextX - start.x >= width || VoyageSurvival.phase !== 'aboard') break;
+    if (i % 25 === 0) minDepth = Math.min(minDepth, -sailQA.Islands.chartDepth(nextX, nextZ));
+    if (sailQA.Boat.ground > .01) groundContacts++;
+    const from = sailQA.Globe.dx(x - sailQA.DEPARTURE.x), to = sailQA.Globe.dx(nextX - sailQA.DEPARTURE.x);
+    if (to < from - width / 2) seam = { from, to, advance, time: sailQA.S.simT };
+    if (nextX - start.x >= width || sailQA.VoyageSurvival.phase !== 'aboard') break;
   }
-  GAME.render();
-  return { x: Weather.absX(), z: Weather.absZ(), distance: S.dist, time: S.simT,
-    region: SeaRegions.at(Weather.absX(), Weather.absZ())?.id,
+  sailQA.render();
+  return { x: sailQA.Weather.absX(), z: sailQA.Weather.absZ(), distance: sailQA.S.dist, time: sailQA.S.simT,
+    region: sailQA.SeaRegions.at(sailQA.Weather.absX(), sailQA.Weather.absZ())?.id,
     sameDocument: performance.timeOrigin === start.documentTime,
-    originX: Waves.originX, maxStep, minDepth, groundContacts, seam,
-    ship: Boat.ship.id, phase: VoyageSurvival.phase, condition: VoyageSurvival.condition(),
-    warnings: [...warnings], reefedSeconds, sea: SeaRisk.current.id, waveHeight: Waves.Hs, wind: Weather.cur.wind,
-    flood: VoyageSurvival.flood, pilot: PassagePilot.target?.id, casualty: VoyageSurvival.pending?.reason,
+    originX: sailQA.Waves.originX, maxStep, minDepth, groundContacts, seam,
+    ship: sailQA.Boat.ship.id, phase: sailQA.VoyageSurvival.phase, condition: sailQA.VoyageSurvival.condition(),
+    warnings: [...warnings], reefedSeconds, sea: sailQA.SeaRisk.current.id, waveHeight: sailQA.Waves.Hs, wind: sailQA.Weather.cur.wind,
+    flood: sailQA.VoyageSurvival.flood, pilot: sailQA.PassagePilot.target?.id, casualty: sailQA.VoyageSurvival.pending?.reason,
     glError: document.querySelector('#c').getContext('webgl2').getError() };
 }
 
@@ -76,20 +78,22 @@ async function main() {
     });
     const url = pathToFileURL(gameFile).href;
     await page.goto(url + '?test');
-    await page.waitForFunction(() => Ledger.loaded && VoyageSurvival.loaded);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
     // Provision the purchase at the home shipyard before entering Star Tide.
-    await page.evaluate(() => Ledger.change(draft => {
-      draft.coins += FLEET.find(ship => ship.id === 'black-pearl').price;
+    await page.evaluate(() => sailQA.Ledger.change(draft => {
+      draft.coins += sailQA.FLEET.find(ship => ship.id === 'black-pearl').price;
     }));
     await page.keyboard.press('b');
     await page.locator('#fleet [data-ship="black-pearl"]').click();
-    await page.waitForFunction(() => Ledger.state.fleet.owned['black-pearl'] && Boat.ship.id === 'black-pearl');
+    await page.waitForFunction(() => sailQA.Ledger.state.fleet.owned['black-pearl'] && sailQA.Boat.ship.id === 'black-pearl');
     await page.goto(url + '?test&scene=star-tide');
-    await page.waitForFunction(() => Ledger.loaded && VoyageSurvival.loaded && Boat.ship.id === 'black-pearl');
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === 'black-pearl');
     const {start,width} = await page.evaluate(() => ({
-      width: Globe.width,
-      start: {x:Weather.absX(),z:Weather.absZ(),distance:S.dist,time:S.simT,
-        documentTime:performance.timeOrigin,region:SeaRegions.at(Weather.absX(),Weather.absZ())?.id}
+      width: sailQA.Globe.width,
+      start: {x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),distance:sailQA.S.dist,time:sailQA.S.simT,
+        documentTime:performance.timeOrigin,region:sailQA.SeaRegions.at(sailQA.Weather.absX(),sailQA.Weather.absZ())?.id}
     }));
     const log = [];
     let last;

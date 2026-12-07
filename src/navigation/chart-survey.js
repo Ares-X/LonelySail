@@ -1,3 +1,13 @@
+import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { byId } from '../ui/dom.js';
+import { clamp } from '../core/math.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { underway } from '../voyage/routes.js';
+import { Chart, islandSightRange } from './chart.js';
+import { UI } from '../ui/hud.js';
+import { Ledger } from '../storage/ledger.js';
+
 // Chart pixels and saved cell indices both run east and south from the map's upper-left corner.
 const surveyCellSize=300;
 const surveyColumns=Globe.width/surveyCellSize, surveyRows=2*Globe.pole/surveyCellSize;
@@ -196,3 +206,5 @@ const ChartSurvey={
     c.restore();
   },
 };
+
+export { ChartSurvey };

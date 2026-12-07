@@ -1,3 +1,22 @@
+import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
+import { gl } from '../context.js';
+import { inView, clamp, dot3, smooth } from '../../core/math.js';
+import { makeFBO, makeTex, setU } from '../webgl.js';
+import { Waves } from '../../world/waves.js';
+import { Sky } from '../../world/sky.js';
+import { Weather } from '../../world/weather.js';
+import { SleeperPassage } from '../../world/coastlines.js';
+import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
+import { underway } from '../../voyage/routes.js';
+import { PR } from '../programs.js';
+import { emptyVAO } from '../scene-resources.js';
+import { RT } from '../targets.js';
+import { Storm } from '../../world/trail-and-storm.js';
+import { Cam } from '../../voyage/camera.js';
+import { TempleView } from '../../navigation/chart.js';
+import { S } from '../../voyage/state.js';
+import { drawFS } from './composite.js';
+
 // A clear horizon contains only the charted reefs. Regional fog, downpours and
 // storm fronts uncover the offshore fields. This gate also drives the deep-water trace.
 function elderWeather(w) {
@@ -205,3 +224,5 @@ function drawUndersea(x, z) {
   gl.bindVertexArray(emptyVAO); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE);
   gl.drawArrays(gl.POINTS,0,1650); gl.disable(gl.BLEND); gl.depthMask(true);
 }
+
+export { ElderGaze, drawUndersea, drawVeils, elderWeather, templeDaylight };

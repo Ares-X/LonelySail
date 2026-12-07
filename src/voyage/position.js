@@ -1,3 +1,42 @@
+import { bootRoot } from '../startup/cover-state.js';
+import { byId } from '../ui/dom.js';
+import { finishDeparturePreview, isDeparturePreview } from '../startup/departure-preview.js';
+import { Boat } from '../vessels/boat-state.js';
+import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
+import { Globe } from '../world/geography.js';
+import { M4 } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { Shipyard } from '../vessels/shipyard.js';
+import { OVR, Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { Spray } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { Schools } from '../wildlife/schools.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { Whales } from '../wildlife/whales.js';
+import { manualPace, setUnderway, underway } from './routes.js';
+import { Trail } from '../world/trail-and-storm.js';
+import { Cam } from './camera.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { resetInput } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from './survival.js';
+import { S } from './state.js';
+import { Ledger } from '../storage/ledger.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { Anchorage } from './anchorage.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { scenePresented } from '../startup/frame-loop.js';
+import { syncVoyageAudio } from '../startup/voyage.js';
+
 // Shift every local-space consumer by the same number of metres. The landing
 // and any queued hull sound may outlive the physics substep that created them.
 function rebaseVoyage(landing) {
@@ -73,7 +112,7 @@ function returnToVoyage(b) {
   finishDeparturePreview(true);
   // A loaded checkpoint is already at sea. Restore its exact way and sail area
   // even when the renderer is still waiting for the last resource.
-  underway=true; byId('keeper-call').hidden=true;
+  setUnderway(true); byId('keeper-call').hidden=true;
   bootRoot.setAttribute('data-direct-voyage','');
   syncVoyageAudio(); manualPace.sync();
   resetInput(); UI.board(ship);
@@ -88,3 +127,8 @@ function returnToVoyage(b) {
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
   PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
 }
+
+export {
+  clearGraphicsVoyage, readGraphicsVoyage, rebaseVoyage, returnToVoyage, saveGraphicsVoyage,
+  voyageCheckpoint, voyagePosition
+};

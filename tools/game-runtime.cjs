@@ -2,51 +2,39 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {transformSync} = require('esbuild');
+const bundleGame = require('./bundle-game.cjs');
+const {passages} = require('./website-passages.cjs');
 
 const source = path.resolve(__dirname, '../src');
 const read = file => fs.readFileSync(path.join(source, file), 'utf8');
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
-const observerSources = ['startup/spectator-cover.js','voyage/observer-scene.js','startup/spectator.js'];
 
 function pageTemplate() {
   return read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
     (_, file) => read(file).trimEnd());
 }
 
-function compileGameScripts(scripts) {
-  // Classic-script scope and declaration order are shared by the renderer and its review tools.
-  return transformSync(scripts.map(read).join('\n'), {
-    target:'es2022', charset:'utf8', minifyWhitespace:true, lineLimit:240, legalComments:'inline'
-  }).code;
+// Keep a single mapping of stable model IDs to hashed URLs or embedded data on each page.
+function runtimeAssets(program, assetURL) {
+  const modelFiles = {};
+  const runtime = program.replace(mediaReference, file => {
+    if (!file.endsWith('.glb')) return assetURL(file);
+    modelFiles[file] = assetURL(file);
+    return file;
+  });
+  return {runtime, modelFiles};
 }
 
-function gameRuntime(scene, game, assetURL, observer = false) {
-  const models = new Map();
-  function scriptAssets(source) {
-    const withModels = source.replace(/(["'])(assets\/[\w/-]+\.glb)\1/g, (_,quote,file) => {
-      if (!models.has(file)) models.set(file,models.size);
-      return 'voyageModelFiles['+models.get(file)+']';
-    });
-    return withModels.replace(mediaReference,assetURL);
-  }
-  const sceneCode = scriptAssets(scene.code), gameCode = scriptAssets(game);
-  const modelFiles = JSON.stringify(Array.from(models.keys(),assetURL));
-  const prepare = observer ? '\nwindow.voyageAssetsReady=Promise.resolve();' :
-    '\nwindow.voyageAssetsReady=Promise.all([window.voyageAssetsReady,VoyageScene.prepareVoyageModels(voyageModelFiles)]).then(()=>{});'+
-    '\nwindow.voyageAssetsReady.catch(()=>{});';
-  return "'use strict';\nconst voyageModelFiles="+modelFiles+';\n'+sceneCode+prepare+'\n'+gameCode;
-}
-
-function observerPage(scene, asset, mediaURL, passages) {
-  const manifest = JSON.parse(read('manifest.json'));
-  // The world up to the entry point is the game's own. Replace the interactive
-  // startup rather than launching a saved voyage and hiding its controls.
-  if (manifest.scripts.at(-1) !== 'startup/voyage.js') throw Error('Unknown sailing entry point');
-  const scripts = [...manifest.scripts.slice(0,-1), ...observerSources.slice(1)];
+function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
-  const program = 'const observerShots='+JSON.stringify(shots)+';\n'+compileGameScripts(scripts);
-  const runtime = gameRuntime(scene,program,mediaURL,true);
+  return bundleGame(path.dirname(source), {entry:{
+    sourcefile:'observer-entry.js',
+    contents:"import {startSpectator} from './src/startup/spectator.js';\nstartSpectator("+JSON.stringify(shots)+");"
+  }});
+}
+
+function observerPage(bundle, asset, mediaURL) {
+  const {runtime, modelFiles} = runtimeAssets(bundle.code,mediaURL);
   const url = asset('assets/website/observer.js',runtime);
   // Shared modules still look up game DOM nodes. Keep them inert and strip UI
   // art at build time; only the renderer's coastline layers get an image src.
@@ -60,8 +48,8 @@ function observerPage(scene, asset, mediaURL, passages) {
     '<meta name="robots" content="noindex"><title>孤帆 · LonelySail</title>\n'+
     '<style>html,body,#c{margin:0;width:100%;height:100%;overflow:hidden;background:#112027}'+
     'body>:not(#c){display:none!important}#c{display:block;pointer-events:none}</style>\n'+
-    '<script>\n'+read(observerSources[0])+'</script></head>\n<body inert>'+shell+
-    '<script src="'+url+'"></script>\n</body></html>\n';
+    '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert>'+shell+
+    '<script id="observer-runtime" data-models=\''+JSON.stringify(modelFiles)+'\' src="'+url+'"></script>\n</body></html>\n';
 }
 
-module.exports = {compileGameScripts,gameRuntime,mediaReference,observerPage,observerSources,pageTemplate};
+module.exports = {bundleObserver, mediaReference, observerPage, pageTemplate, runtimeAssets};

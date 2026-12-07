@@ -1,3 +1,5 @@
+import { gl } from '../render/context.js';
+
 // Crease centrelines on the sculpt, in signed 1/10000 body-height units.
 // Each stroke gives a local radius in 1/100000 units followed by its 3-D knots.
 const mantleStrokes = [
@@ -977,3 +979,5 @@ function bindMantleSculpt(prog){
   }
   gl.bindBuffer(gl.UNIFORM_BUFFER,null);
 }
+
+export { bindMantleSculpt, bindSleeperRelief };

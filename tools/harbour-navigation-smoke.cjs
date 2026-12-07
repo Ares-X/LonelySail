@@ -1,5 +1,6 @@
 // Check the input and return paths that cross sailing, the harbour journal and the chart.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -13,15 +14,15 @@ async function main() {
       const page=await browser.newPage({viewport:{width,height:800},hasTouch:width===390});
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.goto(pathToFileURL(path.resolve(__dirname,'..','lonelysail.html')).href+'?test');
-      await page.evaluate(async()=>{await Ledger.ready; GAME.render();});
+      await page.goto(pathToFileURL(qaGamePath()).href+'?test');
+      await page.evaluate(async()=>{await sailQA.Ledger.ready; sailQA.render();});
 
-      const middle=width*.5, prior=await page.evaluate(()=>Cam.yawOff);
+      const middle=width*.5, prior=await page.evaluate(()=>sailQA.Cam.yawOff);
       await page.mouse.move(middle,330);
       await page.mouse.down();
       await page.mouse.move(middle+50,330,{steps:5});
       await page.mouse.up();
-      const looking=await page.evaluate(()=>({angle:Cam.yawOff,underway}));
+      const looking=await page.evaluate(()=>({angle:sailQA.Cam.yawOff,underway:sailQA.underway}));
       assert.notEqual(looking.angle,prior,'can look around the berth');
       assert.equal(looking.underway,false,'looking around leaves the ship moored');
 
@@ -33,13 +34,13 @@ async function main() {
       assert.ok(await page.locator('#fish-book').isHidden());
       assert.ok(await page.locator('#port-office').isVisible(),'closing the guide returns to the journal');
       await page.getByRole('button',{name:'海图上标记观鲸水域'}).click();
-      assert.equal(await page.evaluate(()=>Chart.target.id),'lantern-gyre');
+      assert.equal(await page.evaluate(()=>sailQA.Chart.target.id),'lantern-gyre');
       await page.getByRole('button',{name:'返回港务',exact:true}).click();
       assert.ok(await page.locator('#nature-open').isVisible(),'return to the same port section');
 
       await page.getByRole('button',{name:'海图上标记观鲸水域'}).click();
       await page.locator('#passage-start').click();
-      assert.deepEqual(await page.evaluate(()=>[!!PassagePilot.target,underway,document.querySelectorAll('dialog[open]').length]),
+      assert.deepEqual(await page.evaluate(()=>[!!sailQA.PassagePilot.target,sailQA.underway,document.querySelectorAll('dialog[open]').length]),
         [true,true,0],'departing goes straight from chart to sea');
       await page.keyboard.press('h');
       await page.locator('#scene-course').focus();
@@ -53,7 +54,7 @@ async function main() {
       const volume=await page.locator('#volA').inputValue();
       assert.equal(Number(volume),.01);
       await page.reload();
-      await page.waitForFunction(()=>!!window.GAME);
+      await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
       assert.equal(await page.locator('#music-toggle').getAttribute('aria-pressed'),'false');
       assert.equal(await page.locator('#volA').inputValue(),volume);
       await page.keyboard.press('m');

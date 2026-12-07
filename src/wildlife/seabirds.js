@@ -1,3 +1,19 @@
+import { Boat } from '../vessels/boat-state.js';
+import { inView, TAU, add3, angWrap, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { coastMaterial } from '../shaders/vessels.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { splash } from '../vessels/sailing.js';
+import { Fish, Soup } from './flying-fish.js';
+import { Schools } from './schools.js';
+import { Snd } from '../audio/soundscape.js';
+import { RT } from '../render/targets.js';
+import { Cam } from '../voyage/camera.js';
+import { S } from '../voyage/state.js';
+import { voyageRandom } from '../core/voyage-seed.js';
+
 /* ---------------- seabirds ---------------- */
 const BIRD_MAX = 80;
 // A nearby albatross needs a neck, curved airfoils and dark primaries that survive a bank.
@@ -283,3 +299,5 @@ const Birds = {
   },
   shift(dx, dz) { this.list.forEach(b => { b.p[0] -= dx; b.p[2] -= dz; if (b.c) { b.c[0] -= dx; b.c[1] -= dz; } }); }
 };
+
+export { Birds };

@@ -1,9 +1,10 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game=new URL(process.argv[2] || pathToFileURL(path.join(__dirname,'..','lonelysail.html')));
+const game=new URL(process.argv[2] || pathToFileURL(qaGamePath()));
 game.searchParams.set('test','');
 const future=new URL(game);
 future.searchParams.set('future-build','');
@@ -23,9 +24,9 @@ async function upgrade(context) {
   });
   const old=await context.newPage(), next=await context.newPage();
   await old.goto(game.href);
-  await old.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await old.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   const saved=await old.evaluate(async()=>{
-    await Ledger.ready;
+    await sailQA.Ledger.ready;
     // Simulate a third connection left behind by an older release with no
     // versionchange handler. The upgrade must resume once this user leaves.
     await new Promise((resolve,reject)=>{
@@ -33,42 +34,42 @@ async function upgrade(context) {
       req.onsuccess=()=>{window.legacyConnection=req.result; resolve();};
       req.onerror=()=>reject(req.error);
     });
-    await Ledger.change((draft,store)=>{
+    await sailQA.Ledger.change((draft,store)=>{
       draft.coins=537;
       store.put('original JPEG fixture','photo:upgrade');
     });
-    return structuredClone(Ledger.state);
+    return structuredClone(sailQA.Ledger.state);
   });
   await next.goto(future.href);
   await next.waitForFunction(()=>window.upgradeBlocked);
   const notices=await Promise.all([old,next].map(p=>p.evaluate(()=>{
-    PortOffice.open();
-    return {loaded:Ledger.loaded,error:Ledger.error,port:byId('office-content').textContent};
+    sailQA.PortOffice.open();
+    return {loaded:sailQA.Ledger.loaded,error:sailQA.Ledger.error,port:sailQA.byId('office-content').textContent};
   })));
   assert.equal(notices[0].loaded,false,'the old tab must release its upgraded database');
   assert.match(notices[0].port,/刷新/);
   assert.match(notices[1].port,/关闭其他.*标签页/);
-  await assert.rejects(old.evaluate(()=>Ledger.change(d=>{d.coins=0;})),/刷新/);
-  await assert.rejects(old.evaluate(()=>Ledger.reload()),/刷新/);
-  await assert.rejects(old.evaluate(()=>Naturalist.readImage({id:'upgrade'})),/刷新/);
-  await old.evaluate(()=>SaveArchive.exportFile());
+  await assert.rejects(old.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=0;})),/刷新/);
+  await assert.rejects(old.evaluate(()=>sailQA.Ledger.reload()),/刷新/);
+  await assert.rejects(old.evaluate(()=>sailQA.Naturalist.readImage({id:'upgrade'})),/刷新/);
+  await old.evaluate(()=>sailQA.SaveArchive.exportFile());
   assert.match(await old.locator('#save-status').textContent(),/导出失败.*刷新/);
 
-  await next.waitForFunction(()=>byId('office-content').textContent.includes('仍在等待'));
+  await next.waitForFunction(()=>sailQA.byId('office-content').textContent.includes('仍在等待'));
   await old.evaluate(()=>legacyConnection.close());
-  await next.waitForFunction(()=>Ledger.loaded);
-  const upgraded=await next.evaluate(async()=>({account:Ledger.state,version:Ledger.db.version,
-    photo:await Naturalist.readImage({id:'upgrade'}),error:Ledger.error}));
+  await next.waitForFunction(()=>sailQA.Ledger.loaded);
+  const upgraded=await next.evaluate(async()=>({account:sailQA.Ledger.state,version:sailQA.Ledger.db.version,
+    photo:await sailQA.Naturalist.readImage({id:'upgrade'}),error:sailQA.Ledger.error}));
   assert.deepEqual(upgraded,{account:saved,version:2,photo:'original JPEG fixture',error:''});
   await old.reload();
-  await old.waitForFunction(()=>window.GAME && Ledger.error);
-  assert.match(await old.evaluate(()=>Ledger.error),/新版/);
-  await next.evaluate(()=>Ledger.change(d=>{d.coins++;}));
+  await old.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.error);
+  assert.match(await old.evaluate(()=>sailQA.Ledger.error),/新版/);
+  await next.evaluate(()=>sailQA.Ledger.change(d=>{d.coins++;}));
   await old.goto(future.href);
-  await old.waitForFunction(()=>window.GAME && Ledger.loaded && Ledger.state.coins===538);
-  await old.evaluate(()=>Ledger.change(d=>{d.coins++;}));
-  await next.waitForFunction(()=>Ledger.state.coins===539);
-  assert.equal(await next.evaluate(()=>Ledger.state.revision),saved.revision+2);
+  await old.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.Ledger.state.coins===538);
+  await old.evaluate(()=>sailQA.Ledger.change(d=>{d.coins++;}));
+  await next.waitForFunction(()=>sailQA.Ledger.state.coins===539);
+  assert.equal(await next.evaluate(()=>sailQA.Ledger.state.revision),saved.revision+2);
   console.log('Version 1 yielded to version 2, the blocked upgrade resumed, captain and photo rows survived, and two refreshed tabs synchronized writes.');
 }
 

@@ -1,10 +1,11 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const file = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'))).href;
+const file = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function album(page) {
   await page.locator('#port-open').click();
@@ -14,15 +15,15 @@ async function album(page) {
 
 async function capture(page, scene, expected, touch) {
   await page.goto(file+'?test&scene='+scene);
-  await page.waitForFunction(() => !!window.GAME);
+  await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   await album(page);
   await page.locator('#nature-open')[touch ? 'tap':'click']();
   if (touch) await page.locator('#nature-shutter').tap();
   else await page.keyboard.press('p');
-  await page.waitForFunction(() => !Naturalist.saving);
+  await page.waitForFunction(() => !sailQA.Naturalist.saving);
   const shot = await page.evaluate(async () => {
-    const photo=Ledger.state.journal.photos[0];
-    return {title:photo?.title, image:photo && await Naturalist.readImage(photo), clock:photo?.clock, water:photo?.water,
+    const photo=sailQA.Ledger.state.journal.photos[0];
+    return {title:photo?.title, image:photo && await sailQA.Naturalist.readImage(photo), clock:photo?.clock, water:photo?.water,
       feedback:document.querySelector('#nature-trace').textContent};
   });
   assert.match(shot.title || '',expected,shot.feedback);
@@ -52,18 +53,18 @@ async function capture(page, scene, expected, touch) {
     const box=await page.locator('#c').boundingBox();
     await page.mouse.move(box.width*.15,box.height*.51); await page.mouse.down();
     await page.mouse.move(box.width*.15+Math.PI/.005,box.height*.51); await page.mouse.up();
-    await page.evaluate(()=>GAME.step(1/30));
+    await page.evaluate(()=>sailQA.step(1/30));
     await page.locator('#nature-shutter').click();
-    await page.waitForFunction(()=>!Naturalist.saving);
-    assert.equal(await page.evaluate(()=>Ledger.state.journal.photos.length),count,'空镜不得入册');
+    await page.waitForFunction(()=>!sailQA.Naturalist.saving);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.journal.photos.length),count,'空镜不得入册');
     const gyre=await capture(page,'lantern-gyre',/鲸息/,false);
     await page.locator('#nature-open').click();
     assert.match(await page.locator('#nature-trace').textContent(),/面传来鲸息，鲸正向/);
     const phases=await page.evaluate(()=>{
       const observed=new Set();
       for (let i=0;i<1200;i++) {
-        GAME.step(1/30);
-        const whale=Whales.list.find(w=>w.gyre);
+        sailQA.step(1/30);
+        const whale=sailQA.Whales.list.find(w=>w.gyre);
         if (!whale) break;
         observed.add(whale.state);
         if (whale.state==='breach' && whale.y>2.3) break;
@@ -72,9 +73,9 @@ async function capture(page, scene, expected, touch) {
     });
     assert.deepEqual(phases,['surface','shallow','breach']);
     await page.locator('#nature-shutter').click();
-    await page.waitForFunction(()=>!Naturalist.saving);
+    await page.waitForFunction(()=>!sailQA.Naturalist.saving);
     const breach=await page.evaluate(()=>{
-      const {title,water,clock}=Ledger.state.journal.photos[0];
+      const {title,water,clock}=sailQA.Ledger.state.journal.photos[0];
       return {title,water,clock};
     });
     assert.equal(breach.title,'鲸跃'); assert.equal(breach.water,'南回海盆');
@@ -87,7 +88,7 @@ async function capture(page, scene, expected, touch) {
     await remove.tap(); await phone.keyboard.press('Escape');
     assert.equal(await phone.locator('.nature-album figure').count(),1);
     await remove.tap(); await phone.locator('#decision-accept').tap();
-    await phone.waitForFunction(()=>Ledger.state.journal.photos.length===0);
+    await phone.waitForFunction(()=>sailQA.Ledger.state.journal.photos.length===0);
     assert.equal(await phone.locator('#err').textContent(),'');
     console.log(JSON.stringify({whale,bird,gyre,breach}));
   } finally {await browser.close();}

@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -13,8 +14,8 @@ async function recordVoyage(browser,file,dir){
   try{
     const page=await context.newPage();
     await page.goto(pathToFileURL(file).href+entry);
-    await page.waitForFunction(()=>window.GAME);
-    await page.evaluate(()=>GAME.render());
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.render());
     await approach(page,null);
     await page.locator('#shore-land').click(); await tick(page,1.5);
     const axes=await walkingAxes(page,null);
@@ -24,18 +25,18 @@ async function recordVoyage(browser,file,dir){
     await page.locator('#shore-help').click();
     await page.locator('#weather-mode').selectOption({label:'中雨'}); await tick(page,28);
     await page.evaluate(()=>{
-      const ctx=Snd.ctx,stream=ctx.createMediaStreamDestination(),chunks=[];
+      const ctx=sailQA.Snd.ctx,stream=ctx.createMediaStreamDestination(),chunks=[];
       const recorder=new MediaRecorder(stream.stream,{mimeType:'audio/webm;codecs=opus'});
-      Snd.amb.connect(stream);
+      sailQA.Snd.amb.connect(stream);
       recorder.ondataavailable=e=>chunks.push(e.data);
       const done=new Promise(resolve=>recorder.onstop=resolve), start=ctx.currentTime;
       window.campTrack={stages:[],mark(name){
-        const camp=CampLife.sample();
-        this.stages.push({name,seconds:ctx.currentTime-start,simT:S.simT,fire:camp?.fire.state,feedId:camp?.fire.feedId,
-          roof:camp?.listener.roof,rain:Weather.cur.rain,seated:CampShore.seated,voices:CampAudio.stats()});
+        const camp=sailQA.CampLife.sample();
+        this.stages.push({name,seconds:ctx.currentTime-start,simT:sailQA.S.simT,fire:camp?.fire.state,feedId:camp?.fire.feedId,
+          roof:camp?.listener.roof,rain:sailQA.Weather.cur.rain,seated:sailQA.CampShore.seated,voices:sailQA.CampAudio.stats()});
       },async finish(){
         recorder.stop();await done;
-        Snd.amb.disconnect(stream); stream.stream.getTracks().forEach(t=>t.stop());
+        sailQA.Snd.amb.disconnect(stream); stream.stream.getTracks().forEach(t=>t.stop());
         const data=new Uint8Array(await new Blob(chunks).arrayBuffer());
         let binary='';for(const b of data)binary+=String.fromCharCode(b);
         return {audio:btoa(binary),stages:this.stages};
@@ -43,11 +44,11 @@ async function recordVoyage(browser,file,dir){
       recorder.start();
     });
     const advance=(p,seconds)=>p.evaluate(async seconds=>{
-      const ctx=Snd.ctx,deadline=ctx.currentTime+seconds;
+      const ctx=sailQA.Snd.ctx,deadline=ctx.currentTime+seconds;
       let previous=ctx.currentTime;
       while(ctx.currentTime<deadline){
         await new Promise(resolve=>setTimeout(resolve,32));
-        const t=ctx.currentTime; GAME.step(Math.min(.12,t-previous));previous=t;
+        const t=ctx.currentTime; sailQA.step(Math.min(.12,t-previous));previous=t;
       }
     },seconds);
     const hold=async(name,seconds)=>{
@@ -88,31 +89,31 @@ async function main(){
         return Reflect.construct(target,args);
       }});
     });
-    const file=path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'));
+    const file=path.resolve(process.argv[2] || qaGamePath());
     await page.goto(pathToFileURL(file).href+'?test&nostart&seed=163');
-    await page.waitForFunction(()=>window.GAME);
-    await page.evaluate(()=>GAME.render());
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.render());
     assert.equal(await page.evaluate(()=>window.campAudioContexts),0);
     await page.evaluate(()=>{
       // Freeze the camera and drive the real fire simulation and 25 Hz mix
       // deterministically. Camp-voyage covers walking and boarding from the helm.
-      const fire=new CampfireSimulation('steady'), glow=createFireIllumination('test-pines');
+      const fire=new sailQA.CampfireSimulation('steady'), glow=sailQA.createFireIllumination('test-pines');
       const frame={visit:1,elapsed:0,firePoint:[1,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
         weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0},light:glow.state};
       const fixture=window.audioCamp={fire,frame,ashore:true};
-      CampLife.sample=()=>fixture.ashore?frame:null;
-      Cam.pos=[0,1.3,0]; Cam.view=M4.lookAt(Cam.pos,[0,1.3,-1],[0,1,0]);
+      sailQA.CampLife.sample=()=>fixture.ashore?frame:null;
+      sailQA.Cam.pos=[0,1.3,0]; sailQA.Cam.view=sailQA.M4.lookAt(sailQA.Cam.pos,[0,1.3,-1],[0,1,0]);
       fixture.step=(dt=.05)=>{
         frame.elapsed+=dt;
         fire.advance(dt,frame.elapsed); frame.fire=fire.snapshot(frame.elapsed);
         glow.update(frame.elapsed,.25,.1,frame.fire);
-        Snd.update(dt,{waveH:.35,wind:2,gust:1,rain:frame.weather.rain,vy:0,rv:0,slam:0,shore:10});
+        sailQA.Snd.update(dt,{waveH:.35,wind:2,gust:1,rain:frame.weather.rain,vy:0,rv:0,slam:0,shore:10});
       };
       fire.addWood(0); fixture.step(); // event before the real audio gesture
       window.trackCampNodes=new Set();
       let tracking=false;
-      const voice=CampAudio.voice;
-      CampAudio.voice=function(...args){
+      const voice=sailQA.CampAudio.voice;
+      sailQA.CampAudio.voice=function(...args){
         tracking=true;
         try{return voice.apply(this,args);}finally{tracking=false;}
       };
@@ -127,12 +128,12 @@ async function main(){
       };
     });
     await page.locator('#launch').click();
-    await page.waitForFunction(()=>Snd.ready && Snd.ctx.state==='running');
-    assert.equal(await page.evaluate(()=>Snd.actionFoleyReady),true,'Camp sound samples decode');
-    assert.equal(await page.evaluate(()=>Snd.detailFoleyReady),true,'Camp detail samples decode');
+    await page.waitForFunction(()=>sailQA.Snd.ready && sailQA.Snd.ctx.state==='running');
+    assert.equal(await page.evaluate(()=>sailQA.Snd.actionFoleyReady),true,'Camp sound samples decode');
+    assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'Camp detail samples decode');
     const capture=process.env.CAMP_AUDIO_CAPTURE;
     const r=await page.evaluate(async()=>{
-      const {fire,frame,step}=audioCamp,ctx=Snd.ctx;
+      const {fire,frame,step}=audioCamp,ctx=sailQA.Snd.ctx;
       const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       async function run(ms){
         const end=performance.now()+ms;
@@ -159,69 +160,69 @@ async function main(){
       const begin=ctx.currentTime;
       mark('走向火塘');
       // Hold back only the flame asset to reproduce the gesture/decode race.
-      const flame=Snd.foley.campFire;
-      delete Snd.foley.campFire;
-      CampAudio.leave(true); step();
-      const fallback=CampAudio.loops.get('flame');
-      Snd.foley.campFire=flame;
+      const flame=sailQA.Snd.foley.campFire;
+      delete sailQA.Snd.foley.campFire;
+      sailQA.CampAudio.leave(true); step();
+      const fallback=sailQA.CampAudio.loops.get('flame');
+      sailQA.Snd.foley.campFire=flame;
       step();
       const retiringFallback=fallback.source.buffer!==flame && fallback.stopping;
       await run(180);
-      const before=CampAudio.stats().woodEvents;
-      const sampledFire=CampAudio.loops.get('flame').source.buffer===Snd.foley.campFire;
-      const right=await peak(CampAudio.loops.get('flame'),300);
-      const rightPan=CampAudio.loops.get('flame').spatial.pan.value;
+      const before=sailQA.CampAudio.stats().woodEvents;
+      const sampledFire=sailQA.CampAudio.loops.get('flame').source.buffer===sailQA.Snd.foley.campFire;
+      const right=await peak(sailQA.CampAudio.loops.get('flame'),300);
+      const rightPan=sailQA.CampAudio.loops.get('flame').spatial.pan.value;
       frame.firePoint[0]=-1; await run(250);
-      const left=await peak(CampAudio.loops.get('flame'),250);
-      const closeGain=CampAudio.loops.get('flame').gain.gain.value;
+      const left=await peak(sailQA.CampAudio.loops.get('flame'),250);
+      const closeGain=sailQA.CampAudio.loops.get('flame').gain.gain.value;
       frame.firePoint[0]=-17; await run(400);
-      const farGain=CampAudio.loops.get('flame').gain.gain.value;
+      const farGain=sailQA.CampAudio.loops.get('flame').gain.gain.value;
       mark('进入天幕');frame.firePoint[0]=-1; frame.weather.rain=.79; frame.listener.roof=1;
       await run(230);
-      const sampledRoof=CampAudio.loops.get('roof').source.buffer===Snd.foley.campRoof;
-      const roof=await peak(CampAudio.loops.get('roof'),340);
+      const sampledRoof=sailQA.CampAudio.loops.get('roof').source.buffer===sailQA.Snd.foley.campRoof;
+      const roof=await peak(sailQA.CampAudio.loops.get('roof'),340);
       mark('添柴'); fire.addWood(frame.elapsed); step();
-      const woodVoice=[...CampAudio.transients][0];
-      const sampledLog=[Snd.foley.campLog,Snd.foley.campLogB].includes(woodVoice.source.buffer);
+      const woodVoice=[...sailQA.CampAudio.transients][0];
+      const sampledLog=[sailQA.Snd.foley.campLog,sailQA.Snd.foley.campLogB].includes(woodVoice.source.buffer);
       const wood=await peak(woodVoice,320);
-      const afterWood=CampAudio.stats().woodEvents;
+      const afterWood=sailQA.CampAudio.stats().woodEvents;
       step();step();
-      const repeated=CampAudio.stats().woodEvents;
+      const repeated=sailQA.CampAudio.stats().woodEvents;
       mark('压低火焰，留下余烬'); fire.setState('embers',frame.elapsed); await run(140);
-      const embers=await peak(CampAudio.loops.get('embers'),900);
-      const emberOnly=!CampAudio.loops.has('flame');
+      const embers=await peak(sailQA.CampAudio.loops.get('embers'),900);
+      const emberOnly=!sailQA.CampAudio.loops.has('flame');
       mark('熄火，雨落在棚布'); fire.setState('out',frame.elapsed); await run(160);
-      const extinguished=[...CampAudio.loops.keys()];
+      const extinguished=[...sailQA.CampAudio.loops.keys()];
       const checkbox=document.getElementById('camp-roof-sound'); checkbox.click(); await run(120);
-      const roofMuted=CampAudio.stats().nodes===0; checkbox.click(); await run(100);
-      const roofRestored=CampAudio.loops.has('roof');
+      const roofMuted=sailQA.CampAudio.stats().nodes===0; checkbox.click(); await run(100);
+      const roofRestored=sailQA.CampAudio.loops.has('roof');
       mark('走出天幕并回船'); frame.listener.roof=0; await run(150);
       audioCamp.ashore=false; await run(100);
-      const aboard=CampAudio.stats();
+      const aboard=sailQA.CampAudio.stats();
       // Re-enter, mute during a feed and turn sound back on within the .25s event window.
       audioCamp.ashore=true; frame.visit++; fire.setState('small',frame.elapsed);step();
-      Snd.setVol(0,0); fire.addWood(frame.elapsed); step(); Snd.setVol(0,.85);step();
-      const afterMute=CampAudio.stats().woodEvents;
+      sailQA.Snd.setVol(0,0); fire.addWood(frame.elapsed); step(); sailQA.Snd.setVol(0,.85);step();
+      const afterMute=sailQA.CampAudio.stats().woodEvents;
       // Likewise consume events while the page was away. Use the project's
       // tab visibility lifecycle and wait for the real context suspension.
       Object.defineProperty(document,'hidden',{configurable:true,value:true});
       document.dispatchEvent(new Event('visibilitychange'));
       await ctx.suspend();
-      const hidden=CampAudio.stats();
+      const hidden=sailQA.CampAudio.stats();
       fire.reset();fire.addWood(frame.elapsed);frame.fire=fire.snapshot(frame.elapsed);
       delete document.hidden;document.dispatchEvent(new Event('visibilitychange')); await ctx.resume();step();
-      const afterResume=CampAudio.stats().woodEvents;
+      const afterResume=sailQA.CampAudio.stats().woodEvents;
       fire.reset(); step();
-      fire.addWood(frame.elapsed); step(.35); const stale=CampAudio.stats().woodEvents;
+      fire.addWood(frame.elapsed); step(.35); const stale=sailQA.CampAudio.stats().woodEvents;
       const fireCheckbox=document.getElementById('camp-fire-sound'); fireCheckbox.click();
       fire.addWood(frame.elapsed);step();fireCheckbox.click();step();
-      const afterStemMute=CampAudio.stats().woodEvents;
+      const afterStemMute=sailQA.CampAudio.stats().woodEvents;
       let maxLoops=0,maxTransients=0;
       for(let i=0;i<20;i++){
         audioCamp.ashore=true;frame.visit++;frame.listener.roof=1; fire.reset();step();
         for(let j=0;j<3;j++){
           fire.addWood(frame.elapsed);step();
-          const counts=CampAudio.stats();
+          const counts=sailQA.CampAudio.stats();
           maxLoops=Math.max(maxLoops,counts.loops);maxTransients=Math.max(maxTransients,counts.transients);
         }
         audioCamp.ashore=false;step();
@@ -229,22 +230,22 @@ async function main(){
       audioCamp.ashore=true;frame.visit++;
       Object.assign(frame.weather,{rain:0,windX:8,sunElevation:.3});
       await run(150);
-      const scopedDay=[...CampAudio.loops.keys()];
-      const sampledPines=CampAudio.loops.get('pines')?.source.buffer===Snd.foley.campPines;
-      const sampledTarp=CampAudio.loops.get('tarp')?.source.buffer===Snd.foley.campTarpWind;
+      const scopedDay=[...sailQA.CampAudio.loops.keys()];
+      const sampledPines=sailQA.CampAudio.loops.get('pines')?.source.buffer===sailQA.Snd.foley.campPines;
+      const sampledTarp=sailQA.CampAudio.loops.get('tarp')?.source.buffer===sailQA.Snd.foley.campTarpWind;
       Object.assign(frame.weather,{windX:2,sunElevation:-.3});
       await run(160);
-      const sampledNight=CampAudio.loops.get('night')?.source.buffer===Snd.foley.campNight;
-      const dryNight=CampAudio.loops.get('night')?.gain.gain.value ?? 0;
+      const sampledNight=sailQA.CampAudio.loops.get('night')?.source.buffer===sailQA.Snd.foley.campNight;
+      const dryNight=sailQA.CampAudio.loops.get('night')?.gain.gain.value ?? 0;
       Object.assign(frame.weather,{rain:.82,windX:11});
       await run(160);
-      const wetNight=CampAudio.loops.has('night');
+      const wetNight=sailQA.CampAudio.loops.has('night');
       audioCamp.ashore=false;step();
       await delay(150);
       return {contexts:campAudioContexts,before,retiringFallback,sampledFire,sampledRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
         embers,emberOnly,extinguished,roofMuted,roofRestored,aboard,afterMute,hidden,afterResume,stale,afterStemMute,
         maxLoops,maxTransients,scopedDay,sampledPines,sampledTarp,sampledNight,dryNight,wetNight,
-        final:CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
+        final:sailQA.CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
     });
     assert.equal(r.contexts,1);assert.equal(r.before,0);
     assert.ok(r.retiringFallback && r.sampledFire && r.sampledRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');

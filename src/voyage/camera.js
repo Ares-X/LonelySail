@@ -1,3 +1,28 @@
+import { isDeparturePreview } from '../startup/departure-preview.js';
+import { Boat } from '../vessels/boat-state.js';
+import { fromRlyeh, voyage } from './catalog.js';
+import { Globe, sleeperBank } from '../world/geography.js';
+import { M4, add3, angWrap, clamp, lerp, mix3, norm3, scale3, smooth, radiansPerDegree } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { underway } from './routes.js';
+import { vessel } from '../render/scene-resources.js';
+import { RT } from '../render/targets.js';
+import { DeckWalk } from './deck-walk.js';
+import { Cabin } from './cabin.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingStation } from '../fishing/station-and-sound.js';
+import { VoyageSurvival } from './survival.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { CampShore } from '../camping/shore.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
@@ -239,3 +264,5 @@ const Cam = {
     this.invVProt = M4.inv(M4.mul(this.proj, vr));
   }
 };
+
+export { Cam };

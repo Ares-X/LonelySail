@@ -1,0 +1,37 @@
+const byId = id => document.getElementById(id);
+function setReadout(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+function setReadoutAttribute(el, name, value) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+function deckToolsOpen() {
+  const menu=byId('deck-tools');
+  return menu.hasAttribute('popover') ? menu.matches(':popover-open') : menu.classList.contains('menu-open');
+}
+function closeDeckTools() {
+  const menu=byId('deck-tools');
+  if (menu.hasAttribute('popover')) menu.hidePopover?.();
+  else {
+    menu.classList.remove('menu-open');
+    byId('deck-tools-toggle').setAttribute('aria-expanded','false');
+  }
+}
+function confirmAction(title,message,accept) {
+  const dialog=byId('decision');
+  byId('decision-title').textContent=title;
+  byId('decision-message').textContent=message;
+  byId('decision-accept').textContent=accept;
+  dialog.returnValue='';
+  dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true}));
+}
+function officeIcon(name) {
+  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), use=document.createElementNS(ns,'use');
+  svg.setAttribute('class','office-icon'); svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true'); svg.setAttribute('focusable','false');
+  use.setAttribute('href','#pi-'+name); svg.append(use);
+  return svg;
+}
+
+export { byId, closeDeckTools, confirmAction, deckToolsOpen, officeIcon, setReadout, setReadoutAttribute };

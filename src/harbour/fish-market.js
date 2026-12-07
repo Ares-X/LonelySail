@@ -1,3 +1,15 @@
+import { HARBOURS } from '../world/geography.js';
+import { byId, officeIcon } from '../ui/dom.js';
+import { courseTo, distanceText } from '../navigation/chart.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { fishingGrounds } from '../fishing/grounds-and-gear.js';
+import { Fishing } from '../fishing/angling.js';
+import { Galley } from './galley.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
+import { PortOffice } from './port-office.js';
+
 /* The hold tracks retained fish separately from the lifetime angling journal. */
 const FishMarket = {
   packSize:6, selectedBait:'shrimp', selectedRod:'surf', showQuotes:false,
@@ -411,3 +423,5 @@ const FishMarket = {
 };
 
 // The stove borrows a fish from the hold only when the player serves it.
+
+export { FishMarket };

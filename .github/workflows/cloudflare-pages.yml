@@ -51,7 +51,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
-      - name: Build the web edition
+      - name: Build the web and offline editions
         env:
           LONELYSAIL_COMMUNITY_API: ${{ vars.LONELYSAIL_COMMUNITY_API }}
           LONELYSAIL_GA_MEASUREMENT_ID: ${{ vars.LONELYSAIL_GA_MEASUREMENT_ID }}
@@ -84,6 +84,16 @@ jobs:
           done
           for bundle in dist/game.*.js; do
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${bundle##*/}" | cmp "$bundle" -
+          done
+          curl --fail --silent --show-error --location --retry 4 --retry-all-errors \
+            --dump-header "$RUNNER_TEMP/download-headers" --output "$RUNNER_TEMP/lonelysail.html" \
+            "$DEPLOYMENT_URL/download/lonelysail.html"
+          cmp dist/download/lonelysail.html "$RUNNER_TEMP/lonelysail.html"
+          # Check headers on the final response after Pages normalizes HTML paths.
+          tr -d '\r' < "$RUNNER_TEMP/download-headers" | awk 'BEGIN {RS=""} /HTTP\// {last=$0} END {print last}' | \
+            grep -Eiq '^content-disposition: attachment; *filename="?lonelysail\.html"?$'
+          for retired in lone_sail_v2.html lonelysail.html; do
+            test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$DEPLOYMENT_URL/$retired")" = 404
           done
           status=$(curl --silent --show-error --output "$RUNNER_TEMP/missing-page" --write-out '%{http_code}' "$DEPLOYMENT_URL/missing-page")
           test "$status" = 404

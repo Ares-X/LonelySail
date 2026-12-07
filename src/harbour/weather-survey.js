@@ -1,5 +1,29 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe, HARBOURS, SeaRegions } from '../world/geography.js';
+import { confirmAction, officeIcon } from '../ui/dom.js';
+import { Waves } from '../world/waves.js';
+import { CALM_WIND, Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { underway } from '../voyage/routes.js';
+import {
+  Chart, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText
+} from '../navigation/chart.js';
+import { SailTrial } from '../navigation/pilotage.js';
+import { shipClock } from '../input/helm.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/state.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { CampShore } from '../camping/shore.js';
+
 // A voluntary round trip. The record and its port receipt live alongside freight.
 const WeatherSurvey = {
+  section:'weatherSurvey',
+  station:{tab:'weather-survey',group:'aboard',label:'外海测候',short:'测候',icon:'compass'},
+  chartMarks() { return this.active?.phase==='survey' ? this.sites : []; },
   id:'squall-observation-v1', portId:'cape', pay:150, minDepth:4, maxSpeed:2.5,
   sites:[
     {id:'channel-station', name:'风口测候区', dx:2700, dz:-850,
@@ -154,3 +178,5 @@ const WeatherSurvey = {
     });
   }
 };
+
+export { WeatherSurvey };

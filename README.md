@@ -4,7 +4,7 @@
 
 **LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Take the helm, explore eight connected seas, and spend your voyages fishing, trading cargo, or carrying letters from port to port.
 
-[**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](./lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
+[**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
 [![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -75,7 +75,7 @@ If you encounter repeated graphics interruptions or limited video memory, try th
 
 ### Play offline
 
-Open [lonelysail.html](./lonelysail.html) on GitHub, choose **Download raw file**, and open the downloaded HTML in a browser that supports WebGL 2. The file contains the game and its assets. Progress is saved in your browser. To move a voyage between devices or editions, export and import the save using the in-game sailing guide (**航海手册**).
+Download [lonelysail.html](https://lonelysail.app/download/lonelysail.html) and open it in a browser that supports WebGL 2. The file contains the game and its assets. Progress is saved in your browser. To move a voyage between devices or editions, export and import the save using the in-game sailing guide (**航海手册**).
 
 For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
 

@@ -1,4 +1,5 @@
 'use strict';
+window.LoneSailCover = (() => {
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
@@ -111,3 +112,28 @@ document.addEventListener('DOMContentLoaded',()=>{
     showError('游戏资料未完整载入。请检查网络并刷新页面。');
   }
 },{once:true});
+
+function takeEarlyVoyageAudio() {
+  const audio=earlyVoyageAudio;
+  earlyVoyageAudio=null;
+  return audio;
+}
+// The document prepares this kit once, before starting the game module.
+let voyageAssets, passageRotation;
+return Object.freeze({
+  installDeparturePassages(rotation) { passageRotation=rotation; },
+  getDeparturePassage:()=>passageRotation?.current() || null,
+  stopDeparturePassages:()=>passageRotation?.stop(),
+  bootWork,
+  installAssets(assets) { voyageAssets=assets; },
+  getAssetsReady:()=>voyageAssets.ready,
+  getModelFiles:()=>voyageAssets.modelFiles,
+  readAssetFile:url=>voyageAssets.readFile(url),
+  imageReady:image=>voyageAssets.imageReady(image),
+  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
+  savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
+  takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
+  requestDeparture,
+  releaseLaunchListener:()=>document.removeEventListener('click',queueEarlyDeparture)
+});
+})();

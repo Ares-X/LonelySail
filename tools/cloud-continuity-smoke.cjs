@@ -1,11 +1,12 @@
 // Exercise temporal presentation through the real atlas scheduler and GPU MRT
 // path. A known cloud front isolates cache jumps from stochastic cloud shading.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function exercise(browser,rgba8){
   const page=await browser.newPage({viewport:{width:480,height:320}});
@@ -18,14 +19,14 @@ async function exercise(browser,rgba8){
       };
     });
     await page.goto(url+'?test&scene=04');
-    await page.waitForFunction(()=>window.GAME && !startupPrograms);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && !sailQA.startupPrograms);
     const result=await page.evaluate(()=>{
-      GAME.render();
-      const original=PR.shower, saved={nearest:Weather.nearestShower,mix:Weather.skyMix[2],squall:Sky.squall};
-      const fixture=program(VS_FS,PREC+`uniform float uTime;
+      sailQA.render();
+      const original=sailQA.PR.shower, saved={nearest:sailQA.Weather.nearestShower,mix:sailQA.Weather.skyMix[2],squall:sailQA.Sky.squall};
+      const fixture=sailQA.program(sailQA.VS_FS,sailQA.PREC+`uniform float uTime;
         layout(location=0) out vec4 light;layout(location=1) out vec4 depths;
-        void main(){float v=step(1000.025,uTime);light=v*vec4(vec3(.8,.4,.2)*${HAS_FLOAT?'1.':'.25'},1.);depths=v*vec4(.2,.3,.4,.5);}`,'cloud test front');
-      const probe=program(VS_FS,PREC+'const vec3 storageScale=vec3(1.);\n'+GLSL_ANGWRAP+GLSL_COMMON+`
+        void main(){float v=step(1000.025,uTime);light=v*vec4(vec3(.8,.4,.2)*${sailQA.HAS_FLOAT?'1.':'.25'},1.);depths=v*vec4(.2,.3,.4,.5);}`,'cloud test front');
+      const probe=sailQA.program(sailQA.VS_FS,sailQA.PREC+'const vec3 storageScale=vec3(1.);\n'+sailQA.GLSL_ANGWRAP+sailQA.GLSL_COMMON+`
         uniform float uProbeX;out vec4 o;
         void main(){
           float az=(uProbeX-.5)*6.2831853, el=mix(showerFloor,1.5707963,.25);
@@ -35,64 +36,64 @@ async function exercise(browser,rgba8){
           vec4 depth=sampleShowerAtlas(uShowerDepth,vec2(uProbeX,.5));
           o=vec4(col.r,1.-clearSun,depth.g,depth.a);
         }`,'cloud test readback');
-      const tex=makeTex(1,1,false), fbo=makeFBO(tex,'cloud test');
+      const tex=sailQA.makeTex(1,1,false), fbo=sailQA.makeFBO(tex,'cloud test');
       let captures=0;
-      const draw=gl.drawArrays;
-      gl.drawArrays=function(...args){
-        const p=gl.getParameter(gl.CURRENT_PROGRAM);
+      const draw=sailQA.gl.drawArrays;
+      sailQA.gl.drawArrays=function(...args){
+        const p=sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM);
         if(p===fixture.p) captures++;
         return draw.apply(this,args);
       };
       function read(x=10.5){
-        gl.bindFramebuffer(gl.FRAMEBUFFER,fbo); gl.viewport(0,0,1,1); gl.useProgram(probe.p);
-        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);gl.uniform1i(probe.u.uShowerLight,0);
-        gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);gl.uniform1i(probe.u.uShowerDepth,1);
-        gl.uniform1f(probe.u.uShowerReady,1);
-        gl.uniform1fv(probe.u.uShowerBlend,showerCapture.blend);
-        gl.uniform1f(probe.u.uProbeX,x/SHOWER_WIDTH);
-        drawFS(); const out=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,out);
-        gl.bindFramebuffer(gl.FRAMEBUFFER,null);return Array.from(out);
+        sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,fbo); sailQA.gl.viewport(0,0,1,1); sailQA.gl.useProgram(probe.p);
+        sailQA.gl.activeTexture(sailQA.gl.TEXTURE0);sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D_ARRAY,sailQA.showerLight);sailQA.gl.uniform1i(probe.u.uShowerLight,0);
+        sailQA.gl.activeTexture(sailQA.gl.TEXTURE1);sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D_ARRAY,sailQA.showerDepth);sailQA.gl.uniform1i(probe.u.uShowerDepth,1);
+        sailQA.gl.uniform1f(probe.u.uShowerReady,1);
+        sailQA.gl.uniform1fv(probe.u.uShowerBlend,sailQA.showerCapture.blend);
+        sailQA.gl.uniform1f(probe.u.uProbeX,x/sailQA.SHOWER_WIDTH);
+        sailQA.drawFS(); const out=new Uint8Array(4);sailQA.gl.readPixels(0,0,1,1,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,out);
+        sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,null);return Array.from(out);
       }
       function reset(){
-        Weather.nearestShower=0;Weather.skyMix[2]=0;Sky.squall=0;
-        S.t=1000;showerCapture.ready=false;gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);updateShowerAtlas();
+        sailQA.Weather.nearestShower=0;sailQA.Weather.skyMix[2]=0;sailQA.Sky.squall=0;
+        sailQA.S.t=1000;sailQA.showerCapture.ready=false;sailQA.gl.disable(sailQA.gl.BLEND);sailQA.gl.disable(sailQA.gl.DEPTH_TEST);sailQA.updateShowerAtlas();
       }
       try{
-        PR.shower=fixture;reset(); const initial=read();
-        S.t+=.05;updateShowerAtlas();const first=read();
+        sailQA.PR.shower=fixture;reset(); const initial=read();
+        sailQA.S.t+=.05;sailQA.updateShowerAtlas();const first=read();
         const samples=[first], captureCounts=[captures];
-        for(let i=0;i<6;i++){S.t+=1/60;updateShowerAtlas();samples.push(read());captureCounts.push(captures);}
-        const before=read(), drawBefore=captures;updateShowerAtlas();const paused=read();
+        for(let i=0;i<6;i++){sailQA.S.t+=1/60;sailQA.updateShowerAtlas();samples.push(read());captureCounts.push(captures);}
+        const before=read(), drawBefore=captures;sailQA.updateShowerAtlas();const paused=read();
         const repeatDraws=captures-drawBefore;
-        const stripWidth=SHOWER_WIDTH/SHOWER_STRIPS;
+        const stripWidth=sailQA.SHOWER_WIDTH/sailQA.SHOWER_STRIPS;
         const stripEdge=[stripWidth-.5,stripWidth,stripWidth+.5].map(read);
-        const wrapEdge=[SHOWER_WIDTH-.5,0,.5].map(read);
-        S.t=999;updateShowerAtlas();const rollback=read();
-        reset();S.t+=.05;updateShowerAtlas();S.t+=.06;updateShowerAtlas();const thirty=read();
-        reset();S.t+=.05;updateShowerAtlas();for(let i=0;i<3;i++){S.t+=.02;updateShowerAtlas();}const fifty=read();
+        const wrapEdge=[sailQA.SHOWER_WIDTH-.5,0,.5].map(read);
+        sailQA.S.t=999;sailQA.updateShowerAtlas();const rollback=read();
+        reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.S.t+=.06;sailQA.updateShowerAtlas();const thirty=read();
+        reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();for(let i=0;i<3;i++){sailQA.S.t+=.02;sailQA.updateShowerAtlas();}const fifty=read();
         // A change to the visible atlas must also reach the rough-water sky probe
         // in this frame. Drive both passes in the same order as drawVoyageFrame.
-        updateSkyReflection();
-        Weather.nearestShower=32000;updateShowerAtlas();updateSkyReflection();const hidden=!showerCapture.ready;
-        const mirrorHidden=gl.getUniform(PR.reflection.p,PR.reflection.u.uShowerReady);
-        Weather.nearestShower=0;updateShowerAtlas();updateSkyReflection();const resumed=read();
-        const mirrorResumed=gl.getUniform(PR.reflection.p,PR.reflection.u.uShowerReady);
+        sailQA.updateSkyReflection();
+        sailQA.Weather.nearestShower=32000;sailQA.updateShowerAtlas();sailQA.updateSkyReflection();const hidden=!sailQA.showerCapture.ready;
+        const mirrorHidden=sailQA.gl.getUniform(sailQA.PR.reflection.p,sailQA.PR.reflection.u.uShowerReady);
+        sailQA.Weather.nearestShower=0;sailQA.updateShowerAtlas();sailQA.updateSkyReflection();const resumed=read();
+        const mirrorResumed=sailQA.gl.getUniform(sailQA.PR.reflection.p,sailQA.PR.reflection.u.uShowerReady);
         let sunUpdates=0;
         const counter={begin(){sunUpdates++;},end(){}};
-        const sun=Sky.sunDir.slice();
+        const sun=sailQA.Sky.sunDir.slice();
         try{
-          [Sky.sunDir[0],Sky.sunDir[2]]=[-sun[2],sun[0]];
-          updateSkyReflection(counter);updateSkyReflection(counter);
-        }finally{for(let i=0;i<3;i++) Sky.sunDir[i]=sun[i];}
-        reset();S.t+=.05;updateShowerAtlas();Cam.pos[0]+=100;S.t+=.01;updateShowerAtlas();const relocated=read();Cam.pos[0]-=100;
-        reset();S.t+=.05;updateShowerAtlas();S.t+=.025;updateShowerAtlas();
-        S.t-=.01;updateShowerAtlas();const subStripRollback=read();
-        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,kind:COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:gl.getError()};
+          [sailQA.Sky.sunDir[0],sailQA.Sky.sunDir[2]]=[-sun[2],sun[0]];
+          sailQA.updateSkyReflection(counter);sailQA.updateSkyReflection(counter);
+        }finally{for(let i=0;i<3;i++) sailQA.Sky.sunDir[i]=sun[i];}
+        reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.Cam.pos[0]+=100;sailQA.S.t+=.01;sailQA.updateShowerAtlas();const relocated=read();sailQA.Cam.pos[0]-=100;
+        reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.S.t+=.025;sailQA.updateShowerAtlas();
+        sailQA.S.t-=.01;sailQA.updateShowerAtlas();const subStripRollback=read();
+        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,kind:sailQA.COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:sailQA.gl.getError()};
       }finally{
-        gl.drawArrays=draw;PR.shower=original;
-        Weather.nearestShower=saved.nearest;Weather.skyMix[2]=saved.mix;Sky.squall=saved.squall;
-        showerCapture.ready=false;
-        gl.deleteProgram(fixture.p);gl.deleteProgram(probe.p);gl.deleteFramebuffer(fbo);gl.deleteTexture(tex);
+        sailQA.gl.drawArrays=draw;sailQA.PR.shower=original;
+        sailQA.Weather.nearestShower=saved.nearest;sailQA.Weather.skyMix[2]=saved.mix;sailQA.Sky.squall=saved.squall;
+        sailQA.showerCapture.ready=false;
+        sailQA.gl.deleteProgram(fixture.p);sailQA.gl.deleteProgram(probe.p);sailQA.gl.deleteFramebuffer(fbo);sailQA.gl.deleteTexture(tex);
       }
     });
     assert.equal(result.gl,0,JSON.stringify(result));
@@ -121,7 +122,7 @@ async function exercise(browser,rgba8){
       assert.notEqual(left[1],right[1]);
       for(let channel=0;channel<4;channel++)assert.ok(Math.abs(edge[channel]-(left[channel]+right[channel])/2)<=1);
     }
-    await page.evaluate(()=>{GAME.render();});
+    await page.evaluate(()=>{sailQA.render();});
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(result));
   }finally{await page.close();}

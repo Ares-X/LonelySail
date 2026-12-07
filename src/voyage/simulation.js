@@ -1,14 +1,49 @@
-// Authoritative voyage time and motion persist across presentation frames.
-const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
+import { advanceDepartureLight, departureSailArea, isDeparturePreview } from '../startup/departure-preview.js';
+import { Boat } from '../vessels/boat-state.js';
+import { modalPaused } from '../ui/voyage-pause.js';
+import { clamp, lerp, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { NightMeteors } from '../world/night-meteors.js';
+import { SeaRisk, Weather } from '../world/weather.js';
+import { Islands, SleeperPassage } from '../world/coastlines.js';
+import { Spray, updateBoat } from '../vessels/sailing.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
+import { Schools, StarTide } from '../wildlife/schools.js';
+import { Birds } from '../wildlife/seabirds.js';
+import { Whales } from '../wildlife/whales.js';
+import { SeaTurtle } from '../wildlife/sea-turtle.js';
+import { VoyageEncounters } from '../world/voyage-encounters.js';
+import { Snd } from '../audio/soundscape.js';
+import { underway } from './routes.js';
+import { Storm, Trail } from '../world/trail-and-storm.js';
+import { DeckWalk } from './deck-walk.js';
+import { Cam } from './camera.js';
+import { HomeBay } from './home-bay.js';
+import { ChartSurvey } from '../navigation/chart-survey.js';
+import { TempleView } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { VoyageLog } from '../journal/voyage-log.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingRodMotion } from '../fishing/tackle-renderer.js';
+import { FishingHUD } from '../fishing/catch-journal.js';
+import { S } from './state.js';
+import { advanceSeaState } from './sea-state.js';
+import { VoyageSurvival } from './survival.js';
+import { ElderGaze } from '../render/passes/apparitions.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { rebaseVoyage } from './position.js';
+import { CampShore } from '../camping/shore.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { HarbourContracts } from '../harbour/contracts.js';
 
-const voyagePausePanels = ['wreck-report','port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper','sea-bottles'].map(id=>byId(id));
-const voyageChartPanel = byId('chart');
-
-function modalPaused() {
-  return (voyageChartPanel.open && !PassagePilot.target) || voyagePausePanels.some(panel=>panel.open);
-}
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
-  if (modalPaused()) return;
+  if (modalPaused(PassagePilot.target)) return;
   simulateVoyage(dt,helmDt,viewDt);
   Sky.updateLighting();
   if (presentDt) presentVoyage(presentDt);
@@ -35,7 +70,7 @@ function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
     if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
     if (VoyageSurvival.phase==='overboard') Object.assign(controls,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
-    slam = Math.max(slam, Boat.update(dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
+    slam = Math.max(slam, updateBoat(Boat, dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
     if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
@@ -74,7 +109,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
     MailRelay.update(dt);
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
     FogVoyage.update(dt);
-    OffshoreMail.update(dt);
+    HarbourContracts.update(dt);
   }
   VoyageSurvival.checkpoint();
   rebaseVoyage(landing);
@@ -116,3 +151,5 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   ChartSurvey.watch(presentDt);
   UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }
+
+export { advanceVoyageHull, advanceVoyageSea, presentVoyage, simulateVoyage, step, updateVoyageLantern, updateVoyageWaterEffects };

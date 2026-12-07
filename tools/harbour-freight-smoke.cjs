@@ -1,12 +1,13 @@
 /* Sail both piers under long frames and settle each delivery once across tabs. */
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {grantFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test&seed=9848';
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848';
 
 async function office(page) {
   await page.locator('#port-open').click();
@@ -16,7 +17,7 @@ async function loadCargo(page,kind) {
   const accept=page.locator('[data-office-key=accept-'+kind+']');
   if (!await accept.isVisible()) await page.locator('.freight-counter summary').click();
   await accept.click();
-  await page.waitForFunction(k=>Ledger.state.freight.cargo?.kind===k,kind);
+  await page.waitForFunction(k=>sailQA.Ledger.state.freight.cargo?.kind===k,kind);
 }
 async function sail(page,destination) {
   if (destination==='home') await page.getByRole('button',{name:'循标出港'}).click();
@@ -27,27 +28,27 @@ async function sail(page,destination) {
   }
   for (let batch=0;batch<40;batch++) {
     const reached=await page.evaluate(id=>{
-      const cargo=Freight.current(), clock=S.simT, elapsed=cargo.elapsed;
-      const completed=Ledger.state.freight.completed, coins=Ledger.state.coins;
+      const cargo=sailQA.Freight.current(), clock=sailQA.S.simT, elapsed=cargo.elapsed;
+      const completed=sailQA.Ledger.state.freight.completed, coins=sailQA.Ledger.state.coins;
       const intervals=[.1,.25,.5,5.5,5.5];
       let arrived=false;
       // A fast passage can take several physics steps per displayed frame.
-      const update=Boat.update;
-      Boat.update=function(...args) {
-        const slam=update.apply(this,args);
-        if (this.ground>0 || Islands.heightAt(this.x,this.z)>=0)
+      const update=sailQA.updateBoat;
+      sailQA.updateBoat=function(boat,...args) {
+        const slam=update(boat,...args);
+        if (boat.ground>0 || sailQA.Islands.heightAt(boat.x,boat.z)>=0)
           throw Error('循标船在长帧中触岸');
         return slam;
       };
       try {
         for (let i=0;i<100 && !arrived;i++) {
-          advanceFrame(intervals[i%intervals.length]);
-          arrived=PortOffice.atPort()?.id===id;
+          sailQA.advanceFrame(intervals[i%intervals.length]);
+          arrived=sailQA.PortOffice.atPort()?.id===id;
         }
-      } finally { Boat.update=update; }
-      if (Math.abs((S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)
+      } finally { sailQA.updateBoat=update; }
+      if (Math.abs((sailQA.S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)
         throw Error('运单累计的航行时间与实际模拟时间不符');
-      if (Ledger.state.freight.completed!==completed || Ledger.state.coins!==coins)
+      if (sailQA.Ledger.state.freight.completed!==completed || sailQA.Ledger.state.coins!==coins)
         throw Error('递交前运单已结算');
       return arrived;
     },destination);
@@ -57,7 +58,7 @@ async function sail(page,destination) {
 }
 async function pierView(page) {
   return page.evaluate(()=>{
-    GAME.render();
+    sailQA.render();
     const gl=document.querySelector('#c').getContext('webgl2');
     if (gl.getError()!==gl.NO_ERROR) throw Error('栈桥渲染错误');
     const canvas=gl.canvas, sample=document.createElement('canvas');
@@ -77,36 +78,36 @@ async function merchantTrips(page,other,opening) {
   const buy=page.locator('[data-office-key=buy-glass]');
   if (!await buy.isVisible()) await page.locator('.freight-counter summary').click();
   assert.ok(await page.locator('#trade-size option[value=large]').isDisabled());
-  const stale=await other.evaluate(()=>Freight.start('trade',{size:'large',insured:false,origin:'home'}).then(()=>false,()=>true));
+  const stale=await other.evaluate(()=>sailQA.Freight.start('trade',{size:'large',insured:false,origin:'home'}).then(()=>false,()=>true));
   assert.ok(stale,'未满三期不能买整舱');
   await buy.click();
-  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
-  const terms=await page.evaluate(()=>Freight.current().terms);
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='trade');
+  const terms=await page.evaluate(()=>sailQA.Freight.current().terms);
   assert.ok(await page.evaluate(()=>{
-    for (const size of Object.keys(Freight.lots)) {
-      const insured=Freight.terms(size,true);
+    for (const size of Object.keys(sailQA.Freight.lots)) {
+      const insured=sailQA.Freight.terms(size,true);
       let previous=-1;
       for (let step=0;step<=10000;step++) {
-        const {gross}=Freight.proceeds(insured,step/10000);
+        const {gross}=sailQA.Freight.proceeds(insured,step/10000);
         if (gross<previous) return false;
         previous=gross;
       }
     }
     return true;
   }),'任何完好度下故意增加货损都无法多领银币');
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),opening-terms.cost);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening-terms.cost);
   await page.reload();
-  await page.evaluate(()=>Ledger.ready);
+  await page.evaluate(()=>sailQA.Ledger.ready);
   await office(page);
   await page.getByRole('button',{name:'接续运单'}).click();
-  await page.waitForFunction(()=>!!Freight.current());
-  assert.deepEqual(await page.evaluate(()=>Freight.current().terms),terms,'重开后保留锁定的买价与收购价');
+  await page.waitForFunction(()=>!!sailQA.Freight.current());
+  assert.deepEqual(await page.evaluate(()=>sailQA.Freight.current().terms),terms,'重开后保留锁定的买价与收购价');
   await sail(page,'cape');
   await office(page);
-  const first=await page.evaluate(()=>Freight.proceeds(Freight.current().terms,Freight.current().condition));
+  const first=await page.evaluate(()=>sailQA.Freight.proceeds(sailQA.Freight.current().terms,sailQA.Freight.current().condition));
   await page.getByRole('button',{name:'交货收款'}).click();
-  await page.waitForFunction(()=>Ledger.state.finance.turn===3);
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),opening+first.profit);
+  await page.waitForFunction(()=>sailQA.Ledger.state.finance.turn===3);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening+first.profit);
   assert.ok(first.profit>96,'安全自营航次比免费玻璃委托多获利');
 
   if (!await buy.isVisible()) await page.locator('.freight-counter summary').click();
@@ -114,14 +115,14 @@ async function merchantTrips(page,other,opening) {
   await page.locator('[data-office-key=trade-insure]').click();
   assert.match(await buy.innerText(),/202/);
   await buy.click();
-  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
-  const insured=await page.evaluate(()=>Freight.current().terms);
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='trade');
+  const insured=await page.evaluate(()=>sailQA.Freight.current().terms);
   assert.equal(insured.cost+insured.premium,202);
   await sail(page,'home');
   // Repeated heavy wave impacts run through the same cargo-damage function as a storm at sea.
   const damaged=await page.evaluate(()=>{
-    for (let i=0;i<1500;i++) Freight.update(1/30,2.2);
-    const c=Freight.current(), result=Freight.proceeds(c.terms,c.condition);
+    for (let i=0;i<1500;i++) sailQA.Freight.update(1/30,2.2);
+    const c=sailQA.Freight.current(), result=sailQA.Freight.proceeds(c.terms,c.condition);
     return {id:c.id,condition:c.condition,...result};
   });
   assert.equal(damaged.condition,0);
@@ -129,24 +130,24 @@ async function merchantTrips(page,other,opening) {
   await office(page);
   assert.match(await page.locator('.trade-terms').innerText(),/预计亏 68/);
   await page.getByRole('button',{name:'交货收款'}).click();
-  await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),opening+first.profit+damaged.profit);
-  assert.ok(await other.evaluate(id=>Freight.deliver(id).then(()=>false,()=>true),damaged.id),'货款与互保只付一次');
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening+first.profit+damaged.profit);
+  assert.ok(await other.evaluate(id=>sailQA.Freight.deliver(id).then(()=>false,()=>true),damaged.id),'货款与互保只付一次');
 
   await page.locator('#trade-size').selectOption('small');
   await buy.click();
-  await page.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='trade');
-  const afterBuy=await page.evaluate(()=>Ledger.state.coins);
-  const id=await page.evaluate(()=>Freight.current().id);
-  assert.ok(await other.evaluate(id=>Freight.cancel(id).then(()=>false,()=>true),id),'另一标签页不能丢弃在途的货物');
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='trade');
+  const afterBuy=await page.evaluate(()=>sailQA.Ledger.state.coins);
+  const id=await page.evaluate(()=>sailQA.Freight.current().id);
+  assert.ok(await other.evaluate(id=>sailQA.Freight.cancel(id).then(()=>false,()=>true),id),'另一标签页不能丢弃在途的货物');
   await page.getByRole('button',{name:'放弃货物'}).click();
   await page.locator('#decision').getByRole('button',{name:'取消'}).click();
-  assert.ok(await page.evaluate(()=>!!Ledger.state.freight.cargo));
+  assert.ok(await page.evaluate(()=>!!sailQA.Ledger.state.freight.cargo));
   await page.getByRole('button',{name:'放弃货物'}).click();
   await page.locator('#decision-accept').click();
-  await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
-  assert.equal(await page.evaluate(()=>Ledger.state.coins),afterBuy,'弃货的货本和保费不能取回');
-  assert.equal(await page.evaluate(()=>Ledger.state.finance.turn),4,'弃货不增长商誉');
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),afterBuy,'弃货的货本和保费不能取回');
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.finance.turn),4,'弃货不增长商誉');
   return {available:afterBuy,safeProfit:first.profit,wreckProfit:damaged.profit,indemnity:damaged.claim};
 }
 async function main() {
@@ -157,28 +158,30 @@ async function main() {
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) {
       tab.on('pageerror',e=>errors.push(e.message));
-      await tab.goto(url);
-      await tab.evaluate(()=>Ledger.ready);
+      // The second tab watches the pier through a fixed lens from a voyage already
+      // at sea. Keep the departure cover's offset composition on the departing tab.
+      await tab.goto(tab===other ? url+'&nostart' : url);
+      await tab.evaluate(()=>sailQA.Ledger.ready);
     }
     await office(page);
     await loadCargo(page,'glass');
     assert.ok(await page.locator('#quay-deliver').isHidden(),'刚出港不能把引航灯交给对岸');
-    await other.waitForFunction(()=>Ledger.state.freight.cargo?.kind==='glass');
+    await other.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='glass');
     await other.evaluate(()=>{
-      Weather.init(OVR.find(p=>p.name==='晴朗'));
-      Weather.hour=21; Weather.hourTgt=null; Weather.paused=true; GAME.warm(.3);
-      Object.assign(Cam,{mode:3,dbgPos:[-146,6.1,72],dbgTgt:[-179,4.9,97],dbgFov:39}); Cam.update(0);
+      sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='晴朗'));
+      sailQA.Weather.hour=21; sailQA.Weather.hourTgt=null; sailQA.Weather.paused=true; sailQA.warm(.3);
+      Object.assign(sailQA.Cam,{mode:3,dbgPos:[-146,6.1,72],dbgTgt:[-179,4.9,97],dbgFov:39}); sailQA.Cam.update(0);
     });
     const darkPier=await pierView(other);
     await office(other);
     assert.ok(await other.getByRole('button',{name:'交货收款'}).isDisabled());
-    const id=await page.evaluate(()=>Ledger.state.freight.cargo.id);
+    const id=await page.evaluate(()=>sailQA.Ledger.state.freight.cargo.id);
     await sail(page,'cape');
-    await page.evaluate(()=>GAME.warm(.7));
+    await page.evaluate(()=>sailQA.warm(.7));
     await page.locator('#quay-deliver').waitFor();
     assert.match(await page.locator('#quay-deliver').innerText(),/递上引航灯/);
     assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
-    const lens=await page.evaluate(()=>({...Freight.current(),fee:Freight.payment(Freight.current())}));
+    const lens=await page.evaluate(()=>({...sailQA.Freight.current(),fee:sailQA.Freight.payment(sailQA.Freight.current())}));
     await page.keyboard.press('j');
     await page.locator('#quay-reply').waitFor();
     assert.match(await page.locator('#quay-reply').innerText(),/阿岚.*试两下灯/);
@@ -186,15 +189,15 @@ async function main() {
     const signal=await page.evaluate(()=>{
       const readings=[];
       for (const time of [.3,1.4,2.3,4.2]) {
-        while (S.simT<Freight.litAt+time) GAME.step(1/30,0);
-        readings.push(Freight.lampSignal()>.5);
+        while (sailQA.S.simT<sailQA.Freight.litAt+time) sailQA.step(1/30,0);
+        readings.push(sailQA.Freight.lampSignal()>.5);
       }
       return readings;
     });
     assert.deepEqual(signal,[true,false,true,false],'守灯人的试灯有两次独立的明灭');
-    await page.waitForFunction(()=>Ledger.state.freight.completed===1);
-    assert.ok(await page.evaluate(()=>Ledger.state.freight.lensInstalled));
-    await other.waitForFunction(()=>Ledger.state.freight.cargo===null);
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+    assert.ok(await page.evaluate(()=>sailQA.Ledger.state.freight.lensInstalled));
+    await other.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
     const litPier=await pierView(other);
     for (let i=0;i<2;i++) assert.ok(litPier.lamps[i]>darkPier.lamps[i]+10,'交货后两盏绿灯各自亮起');
     if (process.env.FREIGHT_PHOTOS) {
@@ -202,48 +205,48 @@ async function main() {
         await fs.writeFile(path.join(process.env.FREIGHT_PHOTOS,'灯岬栈桥-'+name+'.jpg'),Buffer.from(jpeg,'base64'));
       }
     }
-    const rejected=await other.evaluate(async id=>{try {await Freight.deliver(id);return false;} catch {return true;}},id);
+    const rejected=await other.evaluate(async id=>{try {await sailQA.Freight.deliver(id);return false;} catch {return true;}},id);
     assert.ok(rejected,'已结清的运单不会重复入账');
     await office(page);
     await loadCargo(page,'mail');
     await sail(page,'home');
     await office(page);
-    const mail=await page.evaluate(()=>({...Freight.current(),fee:Freight.payment(Freight.current())}));
+    const mail=await page.evaluate(()=>({...sailQA.Freight.current(),fee:sailQA.Freight.payment(sailQA.Freight.current())}));
     await page.getByRole('button',{name:'交货收款'}).click();
-    await page.waitForFunction(()=>Ledger.state.freight.completed===2);
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===2);
     await page.reload();
-    await page.evaluate(()=>Ledger.ready);
-    const coins=await page.evaluate(()=>Ledger.state.coins);
+    await page.evaluate(()=>sailQA.Ledger.ready);
+    const coins=await page.evaluate(()=>sailQA.Ledger.state.coins);
     assert.equal(coins,120+lens.fee+mail.fee);
 
     await office(page);
     await loadCargo(page,'mail');
     await page.reload();
-    await page.evaluate(()=>Ledger.ready);
+    await page.evaluate(()=>sailQA.Ledger.ready);
     await office(page);
     await page.getByRole('button',{name:'接续运单'}).click();
-    await page.waitForFunction(()=>!!Freight.current());
-    assert.equal(await page.evaluate(()=>Freight.payment({...Freight.current(),elapsed:181})),40);
+    await page.waitForFunction(()=>!!sailQA.Freight.current());
+    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:181})),40);
     await page.getByRole('button',{name:'撤单',exact:true}).click();
-    await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
-    assert.equal(await page.evaluate(()=>Ledger.state.coins),coins);
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),coins);
     await page.keyboard.press('Escape');
     await grantFixtureHull(page,'junk');
     await page.keyboard.press('b');
     await page.locator('[data-ship=junk]').click();
-    await page.waitForFunction(()=>Boat.ship.id==='junk');
+    await page.waitForFunction(()=>sailQA.Boat.ship.id==='junk');
     await office(page);
     const merchant=await merchantTrips(page,other,coins);
     // Competing quotes must read the committed balance, including when one sale is rejected.
     const spend=tab=>tab.evaluate(async price=>{
       try {
-        await Ledger.change(d=>{if (d.coins<price) throw Error('余额不足'); d.coins-=price;});
+        await sailQA.Ledger.change(d=>{if (d.coins<price) throw Error('余额不足'); d.coins-=price;});
         return true;
       } catch {return false;}
     },merchant.available);
     assert.deepEqual((await Promise.all([spend(page),spend(other)])).sort(),[false,true]);
-    await other.waitForFunction(()=>Ledger.state.coins===0);
-    await page.waitForFunction(()=>Ledger.state.coins===0);
+    await other.waitForFunction(()=>sailQA.Ledger.state.coins===0);
+    await page.waitForFunction(()=>sailQA.Ledger.state.coins===0);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({lensSeconds:lens.elapsed,lensCondition:lens.condition,lensFee:lens.fee,
       mailSeconds:mail.elapsed,mailFee:mail.fee,coinsAfterTwoTrips:coins,merchant}));

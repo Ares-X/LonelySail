@@ -1,10 +1,11 @@
 // Test the ordinary voyage clock and the main WebGL sky pass in both formats.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function verify(browser, compatibility){
   const page=await browser.newPage({viewport:{width:640,height:450},reducedMotion:'reduce'});
@@ -21,21 +22,21 @@ async function verify(browser, compatibility){
       };
     },{compatibility});
     await page.goto(game+'?test&scene=13');
-    await page.waitForFunction(()=>window.GAME && !startupPrograms);
-    await page.evaluate(()=>GAME.render());
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && !sailQA.startupPrograms);
+    await page.evaluate(()=>sailQA.render());
     const state=await page.evaluate(()=>{
-      const meteor=NightMeteors, clear={...Weather.cur,cloud:.04,skyFog:.005,fogA:0,storm:0,rain:0,cirrus:0};
+      const meteor=sailQA.NightMeteors, clear={...sailQA.Weather.cur,cloud:.04,skyFog:.005,fogA:0,storm:0,rain:0,cirrus:0};
       function sky(hour=22.5) {
-        Object.assign(Weather.cur,clear);
-        Weather.hour=hour;
-        Weather.hourTgt=null;
-        Weather.paused=false;
-        Weather.timeFlow=1/60;
-        manualPace.fast=false;
-        Sky.update(Weather.cur,hour);
+        Object.assign(sailQA.Weather.cur,clear);
+        sailQA.Weather.hour=hour;
+        sailQA.Weather.hourTgt=null;
+        sailQA.Weather.paused=false;
+        sailQA.Weather.timeFlow=1/60;
+        sailQA.manualPace.fast=false;
+        sailQA.Sky.update(sailQA.Weather.cur,hour);
       }
-      function clock(seconds, sim=seconds, weather=Weather.cur) {
-        S.wt=seconds; S.simT=sim;
+      function clock(seconds, sim=seconds, weather=sailQA.Weather.cur) {
+        sailQA.S.wt=seconds; sailQA.S.simT=sim;
         meteor.update(weather);
       }
       const first=Array.from({length:60},(_,i)=>meteor.encounter(i)).find(event=>event && !event.fireball);
@@ -49,38 +50,38 @@ async function verify(browser, compatibility){
         clock(event.when-.03);
       }
       begin();
-      const t=S.simT;
-      GAME.step(.1);
-      assertBrowser(meteor.active?.when===first.when && S.simT>t && meteor.head[3]>0,
+      const t=sailQA.S.simT;
+      sailQA.step(.1);
+      assertBrowser(meteor.active?.when===first.when && sailQA.S.simT>t && meteor.head[3]>0,
         'normal simulation must reach the meteor window');
       clock(first.when+.29);
       const head=Array.from(meteor.head), tail=Array.from(meteor.tail);
-      Cam.mode=3;
-      Cam.dbgPos=[Boat.x,2.6,Boat.z];
-      Cam.dbgTgt=add3(Cam.dbgPos,norm3(mix3(head,tail,.5)));
-      Cam.update(0);
+      sailQA.Cam.mode=3;
+      sailQA.Cam.dbgPos=[sailQA.Boat.x,2.6,sailQA.Boat.z];
+      sailQA.Cam.dbgTgt=sailQA.add3(sailQA.Cam.dbgPos,sailQA.norm3(sailQA.mix3(head,tail,.5)));
+      sailQA.Cam.update(0);
       clock(first.when+.41);
       const moved=Math.hypot(...meteor.head.slice(0,3).map((x,i)=>x-head[i]));
       clock(first.when+1.1);
       const ended=meteor.active===null && meteor.head[3]===0;
 
       begin();
-      Weather.paused=true;
+      sailQA.Weather.paused=true;
       clock(first.when-.03,first.when+.5);
       const paused=meteor.head[3]===0;
-      Weather.paused=false;
+      sailQA.Weather.paused=false;
       clock(first.when+.15);
-      manualPace.fast=true;
+      sailQA.manualPace.fast=true;
       clock(first.when+.22);
-      const fast=meteor.head[3]===0 && meteor.active===null && voyageRate()===3;
-      manualPace.fast=false;
+      const fast=meteor.head[3]===0 && meteor.active===null && sailQA.voyageRate()===3;
+      sailQA.manualPace.fast=false;
       clock(first.when+.35);
       const noBackfill=meteor.head[3]===0;
       begin(first,12);
       clock(first.when+.15);
       const daylight=meteor.head[3]===0;
       begin();
-      Weather.hourTgt=1;
+      sailQA.Weather.hourTgt=1;
       clock(first.when+.15);
       const jumping=meteor.head[3]===0;
       begin();
@@ -90,7 +91,7 @@ async function verify(browser, compatibility){
       clock(first.when+2);
       const skipped=meteor.head[3]===0;
       begin();
-      Weather.timeFlow=1/120;
+      sailQA.Weather.timeFlow=1/120;
       clock(first.when+.04,first.when+.08);
       clock(first.when+.60,first.when+1.2);
       const shortInSlowClock=meteor.head[3]===0;
@@ -98,11 +99,11 @@ async function verify(browser, compatibility){
       begin(rare);
       clock(rare.when+.55);
       assertBrowser(meteor.tail[3]===1 && meteor.head[3]>.5,'fireball must already be in flight');
-      Cam.mode=3; Cam.dbgPos=[Boat.x,2.6,Boat.z];
-      Cam.dbgTgt=add3(Cam.dbgPos,norm3(mix3(meteor.head,meteor.tail,.48)));
-      Cam.dbgFov=52; Cam.update(0);
-      return {hour:Weather.hour,reproducible,warm:count(0),rest:count(360),moved,ended,paused,fast,
-        noBackfill,daylight,jumping,raining,skipped,shortInSlowClock,format:COLOR_FORMAT_NAME,exposure:Sky.expo};
+      sailQA.Cam.mode=3; sailQA.Cam.dbgPos=[sailQA.Boat.x,2.6,sailQA.Boat.z];
+      sailQA.Cam.dbgTgt=sailQA.add3(sailQA.Cam.dbgPos,sailQA.norm3(sailQA.mix3(meteor.head,meteor.tail,.48)));
+      sailQA.Cam.dbgFov=52; sailQA.Cam.update(0);
+      return {hour:sailQA.Weather.hour,reproducible,warm:count(0),rest:count(360),moved,ended,paused,fast,
+        noBackfill,daylight,jumping,raining,skipped,shortInSlowClock,format:sailQA.COLOR_FORMAT_NAME,exposure:sailQA.Sky.expo};
       function assertBrowser(condition,message) {if(!condition) throw Error(message);}
     });
     assert.equal(state.format,compatibility?'SRGB8_ALPHA8':'RGBA16F');
@@ -113,13 +114,13 @@ async function verify(browser, compatibility){
     }
     const visible=await page.evaluate(()=>{
       const snapshot=()=>{
-        GAME.render();
-        const data=new Uint8Array(RT.w*RT.h*4);
-        gl.readPixels(0,0,RT.w,RT.h,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        sailQA.render();
+        const data=new Uint8Array(sailQA.RT.w*sailQA.RT.h*4);
+        sailQA.gl.readPixels(0,0,sailQA.RT.w,sailQA.RT.h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,data);
         return data;
       };
-      const strength=NightMeteors.head[3], on=snapshot();
-      NightMeteors.head[3]=0;
+      const strength=sailQA.NightMeteors.head[3], on=snapshot();
+      sailQA.NightMeteors.head[3]=0;
       const off=snapshot();
       let brighter=0,peak=0;
       for(let i=0;i<on.length;i+=4) {
@@ -127,9 +128,9 @@ async function verify(browser, compatibility){
         if(light>=18) brighter++;
         peak=Math.max(light,peak);
       }
-      NightMeteors.head[3]=strength;
-      GAME.render();
-      return {brighter,peak,pixels:RT.w*RT.h,error:gl.getError(),exposure:Sky.expo};
+      sailQA.NightMeteors.head[3]=strength;
+      sailQA.render();
+      return {brighter,peak,pixels:sailQA.RT.w*sailQA.RT.h,error:sailQA.gl.getError(),exposure:sailQA.Sky.expo};
     });
     assert.equal(visible.error,0);
     assert.equal(visible.exposure,state.exposure,'a local event cannot change the sky exposure');

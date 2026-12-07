@@ -1,81 +1,9 @@
-/* ---------------- GL helpers ---------------- */
-const spectatorMode = document.documentElement.hasAttribute('data-observer');
-const canvas = document.getElementById('c');
-// Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-if (!gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
-let runtimeHalted = false;
-function haltVoyage(message, details, retry) {
-  runtimeHalted = true;
-  // A context can be lost before the audio subsystem has finished initializing.
-  try { Snd.ctx?.suspend().catch(error => console.warn('audio suspend', error)); } catch {}
-  showError(message, details, retry);
-}
-let graphicsRetryURL, graphicsRestarting=false, pendingVoyageWrites;
-async function restartGraphics() {
-  if (graphicsRestarting) return;
-  graphicsRestarting=true;
-  const reload=()=>{
-    if (graphicsRetryURL && graphicsRetryURL!==location.href) location.replace(graphicsRetryURL);
-    else location.reload();
-  };
-  if (pendingVoyageWrites) {
-    const notice=setTimeout(()=>{
-      showError('航簿仍在保存。可以继续等候，或从上次写入的进度重新启航。',undefined,reload);
-    },3000);
-    await pendingVoyageWrites;
-    clearTimeout(notice);
-  }
-  reload();
-}
-canvas.addEventListener('webglcontextlost', event => {
-  event.preventDefault();
-  if (spectatorMode) { haltVoyage('观景画面已中断。'); return; }
-  // Remember the first failure before any reload, including a manual browser refresh.
-  try { sessionStorage.setItem(graphicsRecoveryKey,'1'); }
-  catch {
-    const url=new URL(location.href);
-    url.searchParams.set('graphics','safe');
-    graphicsRetryURL=url.href;
-    try { history.replaceState(history.state,'',url); } catch {}
-  }
-  savePendingDeparture();
-  const savedPosition=window.GAME && saveGraphicsVoyage();
-  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-  const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。' :
-    '显卡中断了画面，图形恢复后会自动重启一次。';
-  const restartAt=savedPosition ? '低显存模式将从刚才的船位续航。' : '重新启航会打开当前航线。';
-  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',undefined,restartGraphics);
-});
-// Only the first failure can restart the page automatically. Repeated resets
-// on an unstable driver leave the message and a user-controlled retry in place.
-canvas.addEventListener('webglcontextrestored', () => { if (!spectatorMode && !graphicsRecoveryMode) restartGraphics(); });
-const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
-gl.getExtension('OES_texture_float_linear');
+import { COLOR_FORMAT, COLOR_STORAGE, HAS_FLOAT, colorStorageBinding, gl } from './context.js';
+import { haltVoyage } from '../startup/runtime-status.js';
+import { PREC } from '../shaders/sky.js';
 
-const COLOR_FORMAT = HAS_FLOAT ? gl.RGBA16F : gl.SRGB8_ALPHA8;
-const COLOR_FORMAT_NAME = HAS_FLOAT ? 'RGBA16F' : 'SRGB8_ALPHA8';
-const COLOR_STORAGE = HAS_FLOAT ? '' : 'layout(std140) uniform ColorStorage { vec3 storageScale; };\n';
-const colorStorageBinding = 5, colorStorage = HAS_FLOAT ? null : gl.createBuffer();
-// RGB write scale, scene read scale, cached sky read scale, then std140 padding.
-const storageScale = new Float32Array([1,1,1,0]);
-if (colorStorage) {
-  gl.bindBuffer(gl.UNIFORM_BUFFER,colorStorage);
-  gl.bufferData(gl.UNIFORM_BUFFER,storageScale,gl.DYNAMIC_DRAW);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER,colorStorageBinding,colorStorage);
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
-}
-function setStorageRange(range, skyRange=storageScale[2]) {
-  if (storageScale[1] === range && storageScale[2] === skyRange) return;
-  storageScale[0] = 1/range; storageScale[1] = range; storageScale[2] = skyRange;
-  gl.bindBuffer(gl.UNIFORM_BUFFER,colorStorage);
-  gl.bufferSubData(gl.UNIFORM_BUFFER,0,storageScale);
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
-}
-
-// Submit the startup programs together so the driver can compile while the CPU builds the world.
-const parallelCompile=gl.getExtension('KHR_parallel_shader_compile');
 let startupPrograms=[];
+function finishProgramQueue(){startupPrograms=null;}
 function compile(type, source) {
   const shader=gl.createShader(type);
   gl.shaderSource(shader,source);
@@ -175,3 +103,8 @@ function makeFBO(tex, label) {
   if (label) checkFBO(label);
   return f;
 }
+
+export {
+  checkFBO, finishProgramQueue, loadUniformLocations, makeFBO, makeTex, makeVAO, program,
+  sceneFragmentSource, sceneProgram, setU, startupPrograms
+};

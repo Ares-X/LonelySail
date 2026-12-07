@@ -1,3 +1,6 @@
+import { PREC } from './sky.js';
+import { TRENCH } from './ocean.js';
+
 /* ---------- The fault is traced directly from either side of the surface. ---------- */
 const FS_UNDERSEA = PREC + TRENCH + `
 in vec2 vUv;
@@ -1994,3 +1997,8 @@ const FS_PLANKTON = PREC + `
 in float vLight; out vec4 o;
 void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.-dot(p,p)),0.);}
 `;
+
+export {
+  FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL, sleeperEye, sleeperNeck,
+  sleeperSight
+};

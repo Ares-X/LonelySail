@@ -1,4 +1,5 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -7,87 +8,87 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 function exerciseLightning() {
   const weather={lightning:1};
   const intervals=[30,60].map(rate=>{
-    Storm.timer=100;
-    Storm.strike={age:0,decay:.059,strength:1,strokes:[[0,1],[.223,.54],[.414,.8]]};
+    sailQA.Storm.timer=100;
+    sailQA.Storm.strike={age:0,decay:.059,strength:1,strokes:[[0,1],[.223,.54],[.414,.8]]};
     let exposure=0;
     for(let frame=0;frame<rate;frame++){
-      Storm.update(1/rate,weather);
-      exposure+=Storm.flash/rate;
+      sailQA.Storm.update(1/rate,weather);
+      exposure+=sailQA.Storm.flash/rate;
     }
     return exposure;
   });
 
   // An already-started flash cannot survive a long foreground render stall
   // just because the voyage clock caps its work at half a second per frame.
-  Storm.timer=100;
-  Storm.strike={age:0,decay:.059,strength:1,strokes:[[0,1]]};
-  advanceFrame(6);
-  const expiredAfterStall=Storm.flash===0 && Storm.strike===null;
+  sailQA.Storm.timer=100;
+  sailQA.Storm.strike={age:0,decay:.059,strength:1,strokes:[[0,1]]};
+  sailQA.advanceFrame(6);
+  const expiredAfterStall=sailQA.Storm.flash===0 && sailQA.Storm.strike===null;
 
-  const storm=OVR.find(entry=>entry.name==='雷暴');
-  Weather.hour=17.25; Weather.init(storm); Sky.update(Weather.cur,Weather.hour);
-  Cam.mode=3; Cam.dbgPos=[-10,6,-18]; Cam.dbgTgt=[0,20,130]; Cam.dbgFov=62; Cam.update(0);
+  const storm=sailQA.OVR.find(entry=>entry.name==='雷暴');
+  sailQA.Weather.hour=17.25; sailQA.Weather.init(storm); sailQA.Sky.update(sailQA.Weather.cur,sailQA.Weather.hour);
+  sailQA.Cam.mode=3; sailQA.Cam.dbgPos=[-10,6,-18]; sailQA.Cam.dbgTgt=[0,20,130]; sailQA.Cam.dbgFov=62; sailQA.Cam.update(0);
   const random=Math.random;
   try{
-    Storm.timer=0; Storm.kind=null; Storm.remainingKinds=[];
-    Waves.windAng=0;
+    sailQA.Storm.timer=0; sailQA.Storm.kind=null; sailQA.Storm.remainingKinds=[];
+    sailQA.Waves.windAng=0;
     Math.random=()=>.5;
-    Storm.update(1/60,weather);
+    sailQA.Storm.update(1/60,weather);
   }finally{ Math.random=random; }
-  const strike=Storm.strike;
-  const {x,y,z}=Storm.listener();
-  const delay=thunderDelay(strike,{x,y,z});
-  const timed=[343,1029].map(m=>thunderDelay({x,y,z:z+m},{x,y,z}));
-  const actual=Storm.pending.delay;
+  const strike=sailQA.Storm.strike;
+  const {x,y,z}=sailQA.Storm.listener();
+  const delay=sailQA.thunderDelay(strike,{x,y,z});
+  const timed=[343,1029].map(m=>sailQA.thunderDelay({x,y,z:z+m},{x,y,z}));
+  const actual=sailQA.Storm.pending.delay;
   const center=[strike.x,strike.y,strike.z];
-  const firstLine=Array.from(Storm.segments);
-  Storm.generateChannel(strike);
-  const deterministic=Storm.segments.every((value,i)=>value===firstLine[i] && Number.isFinite(value));
-  Storm.prepareLight();
-  const before=Array.from(Storm.light);
-  Waves.originX+=Globe.width+290; Waves.originZ+=144;
-  Storm.prepareLight();
-  const rebased=Array.from(Storm.light);
-  Waves.originX-=Globe.width+290; Waves.originZ-=144;
-  Storm.prepareLight();
+  const firstLine=Array.from(sailQA.Storm.segments);
+  sailQA.Storm.generateChannel(strike);
+  const deterministic=sailQA.Storm.segments.every((value,i)=>value===firstLine[i] && Number.isFinite(value));
+  sailQA.Storm.prepareLight();
+  const before=Array.from(sailQA.Storm.light);
+  sailQA.Waves.originX+=sailQA.Globe.width+290; sailQA.Waves.originZ+=144;
+  sailQA.Storm.prepareLight();
+  const rebased=Array.from(sailQA.Storm.light);
+  sailQA.Waves.originX-=sailQA.Globe.width+290; sailQA.Waves.originZ-=144;
+  sailQA.Storm.prepareLight();
 
-  const draws=[], draw=gl.drawArraysInstanced;
-  gl.drawArraysInstanced=function(...args) {
-    if(gl.getParameter(gl.CURRENT_PROGRAM)===PR.lightning.p){
-      const fbo=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-      draws.push({target:fbo===RT.mirrorFBO?'mirror':fbo===RT.sceneFBO || fbo===RT.ms?'scene':'other',count:args[3]});
+  const draws=[], draw=sailQA.gl.drawArraysInstanced;
+  sailQA.gl.drawArraysInstanced=function(...args) {
+    if(sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM)===sailQA.PR.lightning.p){
+      const fbo=sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING);
+      draws.push({target:fbo===sailQA.RT.mirrorFBO?'mirror':fbo===sailQA.RT.sceneFBO || fbo===sailQA.RT.ms?'scene':'other',count:args[3]});
     }
     return draw.apply(this,args);
   };
-  try{ GAME.render(); }finally{ gl.drawArraysInstanced=draw; }
-  const probeDisabled=gl.getUniform(PR.reflection.p,PR.reflection.u.uStrike)[3]===0;
-  const renderError=gl.getError();
+  try{ sailQA.render(); }finally{ sailQA.gl.drawArraysInstanced=draw; }
+  const probeDisabled=sailQA.gl.getUniform(sailQA.PR.reflection.p,sailQA.PR.reflection.u.uStrike)[3]===0;
+  const renderError=sailQA.gl.getError();
 
   function drawAgainstDepth(depth) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);
-    gl.viewport(0,0,RT.w,RT.h);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
-    gl.clearDepth(depth); gl.clearColor(0,0,0,0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
-    const pixels=HAS_FLOAT?new Float32Array(RT.w*RT.h*4):new Uint8Array(RT.w*RT.h*4);
-    gl.readPixels(0,0,RT.w,RT.h,gl.RGBA,HAS_FLOAT?gl.FLOAT:gl.UNSIGNED_BYTE,pixels);
+    sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,sailQA.RT.sceneFBO);
+    sailQA.gl.viewport(0,0,sailQA.RT.w,sailQA.RT.h);
+    sailQA.gl.enable(sailQA.gl.DEPTH_TEST); sailQA.gl.depthMask(true); sailQA.gl.depthFunc(sailQA.gl.LEQUAL);
+    sailQA.gl.clearDepth(depth); sailQA.gl.clearColor(0,0,0,0);
+    sailQA.gl.clear(sailQA.gl.COLOR_BUFFER_BIT | sailQA.gl.DEPTH_BUFFER_BIT);
+    sailQA.drawLightning(sailQA.Cam.vp,sailQA.Cam.pos,sailQA.RT.w,sailQA.RT.h,false);
+    const pixels=sailQA.HAS_FLOAT?new Float32Array(sailQA.RT.w*sailQA.RT.h*4):new Uint8Array(sailQA.RT.w*sailQA.RT.h*4);
+    sailQA.gl.readPixels(0,0,sailQA.RT.w,sailQA.RT.h,sailQA.gl.RGBA,sailQA.HAS_FLOAT?sailQA.gl.FLOAT:sailQA.gl.UNSIGNED_BYTE,pixels);
     let lit=0, horizontal=0;
-    for(let i=0;i<pixels.length;i+=4) if(pixels[i]>(HAS_FLOAT?.01:12)){
+    for(let i=0;i<pixels.length;i+=4) if(pixels[i]>(sailQA.HAS_FLOAT?.01:12)){
       lit++;
-      horizontal+=(i/4)%RT.w;
+      horizontal+=(i/4)%sailQA.RT.w;
     }
     return {lit, horizontal:lit?horizontal/lit:0};
   }
   const visible=drawAgainstDepth(1), blocked=drawAgainstDepth(0);
-  Cam.dbgPos=[Cam.dbgPos[0]+125,Cam.dbgPos[1],Cam.dbgPos[2]];
-  Cam.dbgTgt=[Cam.dbgTgt[0]+125,Cam.dbgTgt[1],Cam.dbgTgt[2]];
-  Cam.update(0);
+  sailQA.Cam.dbgPos=[sailQA.Cam.dbgPos[0]+125,sailQA.Cam.dbgPos[1],sailQA.Cam.dbgPos[2]];
+  sailQA.Cam.dbgTgt=[sailQA.Cam.dbgTgt[0]+125,sailQA.Cam.dbgTgt[1],sailQA.Cam.dbgTgt[2]];
+  sailQA.Cam.update(0);
   const moved=drawAgainstDepth(1);
-  gl.clearDepth(1); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {intervals, timed, delay, actual, deterministic, count:Storm.segmentCount, before, rebased,
+  sailQA.gl.clearDepth(1); sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,null);
+  return {intervals, timed, delay, actual, deterministic, count:sailQA.Storm.segmentCount, before, rebased,
     center, after:[strike.x,strike.y,strike.z], draws, probeDisabled, visible, blocked, moved, kind:strike.kind,
-    format:COLOR_FORMAT_NAME, expiredAfterStall, renderError, glError:gl.getError()};
+    format:sailQA.COLOR_FORMAT_NAME, expiredAfterStall, renderError, glError:sailQA.gl.getError()};
 }
 
 async function main(){
@@ -106,9 +107,9 @@ async function main(){
             return name==='EXT_color_buffer_float'?null:get.call(this,name);
           };
         });
-        const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
+        const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
         await page.goto(url.href+'?test&scene=04');
-        await page.waitForFunction(()=>Boolean(window.GAME) && !startupPrograms,{},{timeout:45000});
+        await page.waitForFunction(()=>Boolean(window.sailQA?.rendererReady) && !sailQA.startupPrograms,{},{timeout:45000});
         const result=await page.evaluate(exerciseLightning);
         console.log(JSON.stringify(result));
         assert.deepEqual(errors,[]);

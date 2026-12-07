@@ -1,11 +1,13 @@
+import { readAssetFile } from '../../startup/cover-state.js';
 import {Matrix3,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 const preparedModels=new Map();
 async function parseModel(url,signal) {
   let bytes;
-  if (window.voyageAssetFile) {
-    const file=await window.voyageAssetFile(url);
+  const downloaded=readAssetFile(url);
+  if (downloaded) {
+    const file=await downloaded;
     if (signal?.aborted) throw signal.reason;
     bytes=await file.arrayBuffer();
   } else {

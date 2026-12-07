@@ -3,8 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const bundleScene = require('./bundle-three.cjs');
-const {observerPage} = require('./game-runtime.cjs');
+const {bundleObserver, mediaReference, observerPage} = require('./game-runtime.cjs');
 
 const {webAnalytics} = require('./web-analytics.cjs');
 const {locales} = require('./website-locales.cjs');
@@ -21,9 +20,8 @@ const images = {
 };
 const slugs = Object.keys(images);
 const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<','&lt;').replaceAll('>', '&gt;');
-const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
-function websiteFiles(preview = false, scene = bundleScene(root)) {
+function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const files = new Map();
   const media = new Map();
   const mount = preview ? '/discover/' : '/';
@@ -45,7 +43,7 @@ function websiteFiles(preview = false, scene = bundleScene(root)) {
   const style = resource('site.css'), homeStyle = resource('home.css');
   const homeScript = resource('home.js'), readerScript = resource('reader.js'), languageScript = resource('language.js');
   const observer = mount+'observer/';
-  files.set(observer.slice(1)+'index.html',observerPage(scene,asset,mediaURL,passages));
+  files.set(observer.slice(1)+'index.html',observerPage(observerBundle,asset,mediaURL));
   const layout = read('layout.html');
   const sitemap = [];
   const analytics = preview ? '' : webAnalytics('wiki', script => asset('assets/website/analytics.js', script));

@@ -1,39 +1,40 @@
 // Compare the shipping sea program with and without horizontal sector culling.
 'use strict';
+const {qaGamePath}=require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 function verify(quality){
-  RenderResolution.automatic=false;RT.quality=quality;GAME.warm(2);GAME.render();
-  Waves.setSea(24,8,1,1);Waves.startSurge();Waves.update(S.simT+12);
-  const w=canvas.width,h=canvas.height,mesh=currentOceanMesh(),multi=gl.getExtension('WEBGL_multi_draw');
-  const tex=makeTex(w,h,false),target=makeFBO(tex,'sector readback'),depth=gl.createRenderbuffer();
-  gl.bindRenderbuffer(gl.RENDERBUFFER,depth);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);checkFBO('sector readback');
+  sailQA.RenderResolution.automatic=false;sailQA.RT.quality=quality;sailQA.warm(2);sailQA.render();
+  sailQA.Waves.setSea(24,8,1,1);sailQA.Waves.startSurge();sailQA.Waves.update(sailQA.S.simT+12);
+  const w=sailQA.canvas.width,h=sailQA.canvas.height,mesh=sailQA.currentOceanMesh(),multi=sailQA.gl.getExtension('WEBGL_multi_draw');
+  const tex=sailQA.makeTex(w,h,false),target=sailQA.makeFBO(tex,'sector readback'),depth=sailQA.gl.createRenderbuffer();
+  sailQA.gl.bindRenderbuffer(sailQA.gl.RENDERBUFFER,depth);sailQA.gl.renderbufferStorage(sailQA.gl.RENDERBUFFER,sailQA.gl.DEPTH_COMPONENT24,w,h);
+  sailQA.gl.framebufferRenderbuffer(sailQA.gl.FRAMEBUFFER,sailQA.gl.DEPTH_ATTACHMENT,sailQA.gl.RENDERBUFFER,depth);sailQA.checkFBO('sector readback');
   const reference=new Uint8Array(4*w*h),visible=new Uint8Array(reference.length);
-  const draw=oceanMesh.draw,stop={},results=[];
+  const draw=sailQA.oceanMesh.draw,stop={},results=[];
   function sample(name){
     let inputs;
-    oceanMesh.draw=(...args)=>{inputs=args;throw stop;};
-    try{GAME.render();}catch(error){if(error!==stop)throw error;}finally{oceanMesh.draw=draw;}
+    sailQA.oceanMesh.draw=(...args)=>{inputs=args;throw stop;};
+    try{sailQA.render();}catch(error){if(error!==stop)throw error;}finally{sailQA.oceanMesh.draw=draw;}
     if(!inputs)throw Error('Missing indexed ocean pass');
-    gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(0,0,w,h);
-    gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
+    sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,target);sailQA.gl.viewport(0,0,w,h);
+    sailQA.gl.disable(sailQA.gl.BLEND);sailQA.gl.depthMask(true);sailQA.gl.enable(sailQA.gl.DEPTH_TEST);
     function read(camera,bytes){
-      const elements=gl.drawElements,batch=multi?.multiDrawElementsWEBGL;
+      const elements=sailQA.gl.drawElements,batch=multi?.multiDrawElementsWEBGL;
       let indices=0,calls=0;
-      gl.drawElements=function(...a){calls++;indices+=a[1];return elements.apply(gl,a);};
+      sailQA.gl.drawElements=function(...a){calls++;indices+=a[1];return elements.apply(sailQA.gl,a);};
       if(multi)multi.multiDrawElementsWEBGL=function(mode,counts,first,type,offsets,start,n){
         calls++;for(let i=0;i<n;i++)indices+=counts[first+i];
         return batch.call(multi,mode,counts,first,type,offsets,start,n);
       };
       try{
-        gl.clearColor(.9,0,.4,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        sailQA.gl.clearColor(.9,0,.4,1);sailQA.gl.clear(sailQA.gl.COLOR_BUFFER_BIT|sailQA.gl.DEPTH_BUFFER_BIT);
         mesh.draw(inputs[0],inputs[1],camera);
-        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
-      }finally{gl.drawElements=elements;if(multi)multi.multiDrawElementsWEBGL=batch;}
+        sailQA.gl.readPixels(0,0,w,h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
+      }finally{sailQA.gl.drawElements=elements;if(multi)multi.multiDrawElementsWEBGL=batch;}
       return {indices,calls};
     }
     const full=read(null,reference),clipped=read(inputs[2],visible);
@@ -52,18 +53,18 @@ function verify(quality){
     ['nadir',[0,-1,0],[0,0,-1],100],['zenith',[0,1,0],[0,0,1],0],
     ['rolled',[.53,-.12,-.83],[.55,.72,.17],0],['distant hull',[-.71,0,.70],[0,1,0],500]
   ]){
-    Cam.pos=[Boat.x+delta,delta===100?100:2.3,Boat.z];
-    Cam.dir=norm3(dir);Cam.tgt=add3(Cam.pos,Cam.dir);Cam.up=norm3(up);
-    Cam.updateMatrices(w/h);sample(name);
+    sailQA.Cam.pos=[sailQA.Boat.x+delta,delta===100?100:2.3,sailQA.Boat.z];
+    sailQA.Cam.dir=sailQA.norm3(dir);sailQA.Cam.tgt=sailQA.add3(sailQA.Cam.pos,sailQA.Cam.dir);sailQA.Cam.up=sailQA.norm3(up);
+    sailQA.Cam.updateMatrices(w/h);sample(name);
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(target);gl.deleteTexture(tex);gl.deleteRenderbuffer(depth);
-  return {results,multi:!!multi,error:gl.getError()};
+  sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,null);sailQA.gl.deleteFramebuffer(target);sailQA.gl.deleteTexture(tex);sailQA.gl.deleteRenderbuffer(depth);
+  return {results,multi:!!multi,error:sailQA.gl.getError()};
 }
 
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
-  const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
+  const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
   url.search='?test&scene=04&seed=9848';
   try{
     for(const fallback of [false,true]){
@@ -73,7 +74,7 @@ function verify(quality){
           const get=WebGL2RenderingContext.prototype.getExtension;
           WebGL2RenderingContext.prototype.getExtension=function(n){return n==='WEBGL_multi_draw'?null:get.call(this,n);};
         });
-        await page.goto(url.href);await page.waitForFunction(()=>!!window.GAME);
+        await page.goto(url.href);await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
         for(const quality of fallback ? [1,.65] : [1,.85,.65]){
           const r=await page.evaluate(verify,quality);
           assert.equal(r.error,0);if(fallback)assert.equal(r.multi,false);

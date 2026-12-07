@@ -1,5 +1,6 @@
 // Two real browser WebRTC connections against an explicitly selected deployment.
 'use strict';
+const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,22 +12,22 @@ if (!site) throw new Error('Set LONELYSAIL_ENCOUNTER_URL to the staging site or 
 
 const west=-314112, east=-237312, north=56000;
 const status=(page,state)=>page.waitForFunction(state=>document.querySelector('#chart-encounters').dataset.state===state,state);
-const noPeer=page=>page.waitForFunction(()=>EncounterVessel.sample()===null);
+const noPeer=page=>page.waitForFunction(()=>sailQA.EncounterVessel.sample()===null);
 const at=(page,x,z)=>page.waitForFunction(({x,z})=>{
-  const pose=EncounterVessel.sample();
-  return pose && Math.abs(Globe.dx(pose.x-x))<3 && Math.abs(pose.z-z)<3;
+  const pose=sailQA.EncounterVessel.sample();
+  return pose && Math.abs(sailQA.Globe.dx(pose.x-x))<3 && Math.abs(pose.z-z)<3;
 },{x,z});
 async function place(page,x,z,heading,sail) {
   await page.evaluate(({x,z,heading,sail})=>{
-    Waves.originX=x;
-    Waves.originZ=z;
-    Boat.x=Boat.z=0;
-    Boat.model[12]=Boat.model[14]=0;
-    Boat.heading=heading;
-    Boat.area=sail;
-    Cam.first=true;
-    Islands.update(0);
-    Waves.update(S.simT);
+    sailQA.Waves.originX=x;
+    sailQA.Waves.originZ=z;
+    sailQA.Boat.x=sailQA.Boat.z=0;
+    sailQA.Boat.model[12]=sailQA.Boat.model[14]=0;
+    sailQA.Boat.heading=heading;
+    sailQA.Boat.area=sail;
+    sailQA.Cam.first=true;
+    sailQA.Islands.update(0);
+    sailQA.Waves.update(sailQA.S.simT);
   },{x,z,heading,sail});
 }
 async function consent(page) {
@@ -35,7 +36,7 @@ async function consent(page) {
   await page.locator('#encounter-toggle').click();
   await page.locator('#chart .panel-close').click();
 }
-const stats=page=>page.evaluate(()=>EncounterWatch.network.inspectPeerPath());
+const stats=page=>page.evaluate(()=>sailQA.EncounterWatch.network.inspectPeerPath());
 
 (async()=>{
   const launch={headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
@@ -46,6 +47,8 @@ const stats=page=>page.evaluate(()=>EncounterWatch.network.inspectPeerPath());
     mobile=await chromium.launch(launch);
     const a=await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
     const b=await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
+    const instrument=instrumentEncounterSite(site);
+    await Promise.all([a,b].map(instrument));
     const errors=[], signal=[], authCalls=[];
     for (const [captain,page] of [[0,a],[1,b]]) {
       page.on('pageerror',error=>errors.push(error.message));
@@ -62,8 +65,8 @@ const stats=page=>page.evaluate(()=>EncounterWatch.network.inspectPeerPath());
     const entry=new URL('/?test&nostart',site);
     await Promise.all([a,b].map(page=>page.goto(entry.href,{waitUntil:'domcontentloaded',timeout:45000})));
     await Promise.all([a,b].map(page=>page.waitForFunction(()=>{
-      if (!window.GAME || !EncounterWatch.network) return false;
-      if (document.documentElement.dataset.boot!=='ready') GAME.render();
+      if (!window.sailQA?.rendererReady || !sailQA.EncounterWatch.network) return false;
+      if (document.documentElement.dataset.boot!=='ready') sailQA.render();
       return document.documentElement.dataset.boot==='ready';
     },undefined,{timeout:45000})));
     assert.equal(authCalls.length,0);
@@ -84,12 +87,12 @@ const stats=page=>page.evaluate(()=>EncounterWatch.network.inspectPeerPath());
 
     // Aim the test camera at the real peer received across the wrapped seam.
     const drawn=await a.evaluate(()=>{
-      Cam.pos=[18,8,-11];
-      Cam.tgt=[-90,3,0];
-      Cam.near=.1;
-      Cam.updateMatrices(RT.w/RT.h);
-      GAME.render();
-      return [EncounterVessel.visible,gl.getError()];
+      sailQA.Cam.pos=[18,8,-11];
+      sailQA.Cam.tgt=[-90,3,0];
+      sailQA.Cam.near=.1;
+      sailQA.Cam.updateMatrices(sailQA.RT.w/sailQA.RT.h);
+      sailQA.render();
+      return [sailQA.EncounterVessel.visible,sailQA.gl.getError()];
     });
     assert.deepEqual(drawn,[true,0]);
     if (captures) {
@@ -101,18 +104,18 @@ const stats=page=>page.evaluate(()=>EncounterWatch.network.inspectPeerPath());
     }
 
     await place(b,east-88,north+3,1.4,0.35);
-    const sailorShip=await b.evaluate(()=>Boat.ship.id);
+    const sailorShip=await b.evaluate(()=>sailQA.Boat.ship.id);
     await a.waitForFunction(({x,z,ship})=>{
-      const pose=EncounterVessel.sample();
-      return pose?.ship===ship && Math.abs(Globe.dx(pose.x-x))<3 &&
+      const pose=sailQA.EncounterVessel.sample();
+      return pose?.ship===ship && Math.abs(sailQA.Globe.dx(pose.x-x))<3 &&
         Math.abs(pose.z-z)<3 && Math.abs(pose.heading-1.4)<.08 && Math.abs(pose.sail-.35)<.02;
     },{x:east-88,z:north+3,ship:sailorShip});
     const changedShip=await b.evaluate(()=>{
-      const other=FLEET.find(ship=>ship.id!==Boat.ship.id);
-      UI.board(other);
+      const other=sailQA.FLEET.find(ship=>ship.id!==sailQA.Boat.ship.id);
+      sailQA.UI.board(other);
       return other.id;
     });
-    await a.waitForFunction(ship=>EncounterVessel.sample()?.ship===ship,changedShip);
+    await a.waitForFunction(ship=>sailQA.EncounterVessel.sample()?.ship===ship,changedShip);
 
     await place(b,west+12000,north,1.4,0.35);
     await Promise.all([status(a,'searching'),status(b,'searching'),noPeer(a),noPeer(b)]);

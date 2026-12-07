@@ -1,10 +1,11 @@
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const assert=require('node:assert/strict');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function openLog(page){
   if(!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();
@@ -17,27 +18,27 @@ async function pilot(page){
 async function navigate(page,stage,approach){
   await openLog(page);
   await page.locator('[data-office-key="archaeology-'+(approach?'offing':'mark')+'"]').click();
-  const plan=await page.evaluate(()=>Chart.pilotage().mode);
+  const plan=await page.evaluate(()=>sailQA.Chart.pilotage().mode);
   assert.ok(['arrived','direct','tack'].includes(plan),plan);
   if(plan==='arrived') await page.keyboard.press('Escape');
   else await pilot(page);
   for(let lap=0;lap<55;lap++){
     const state=await page.evaluate(({stage,approach})=>{
       let ground=false, reached=false, n=0;
-      const dest=approach?Archaeology.approaches[stage]:Archaeology.mark(stage);
+      const dest=approach?sailQA.Archaeology.approaches[stage]:sailQA.Archaeology.mark(stage);
       for(;n<420;n++){
-        const next=Archaeology.condition(stage);
-        reached=approach ? Archaeology.range(dest)<=dest.radius : stage===3 ? TempleView.near : !!next?.action;
+        const next=sailQA.Archaeology.condition(stage);
+        reached=approach ? sailQA.Archaeology.range(dest)<=dest.radius : stage===3 ? sailQA.TempleView.near : !!next?.action;
         if(reached)break;
-        if(stage===0 && !PassagePilot.target && next){Keys.KeyS=true;Keys.KeyX=true;}
-        if(!PassagePilot.target && (n>=130 || stage!==0))break;
-        GAME.step(.09,0);
-        ground ||= Boat.ground>0;
+        if(stage===0 && !sailQA.PassagePilot.target && next){sailQA.Keys.KeyS=true;sailQA.Keys.KeyX=true;}
+        if(!sailQA.PassagePilot.target && (n>=130 || stage!==0))break;
+        sailQA.step(.09,0);
+        ground ||= sailQA.Boat.ground>0;
       }
-      resetInput();GAME.step(.001);Archaeology.hud();
-      return {stage,approach,ground,reached,n,active:!!PassagePilot.target,mode:Chart.pilotage().mode,
-        range:Math.round(Archaeology.range(dest)),clock:shipClock(),distance:Math.round(S.dist),
-        region:SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海'};
+      sailQA.resetInput();sailQA.step(.001);sailQA.Archaeology.hud();
+      return {stage,approach,ground,reached,n,active:!!sailQA.PassagePilot.target,mode:sailQA.Chart.pilotage().mode,
+        range:Math.round(sailQA.Archaeology.range(dest)),clock:sailQA.shipClock(),distance:Math.round(sailQA.S.dist),
+        region:sailQA.SeaRegions.at(sailQA.Weather.absX(),sailQA.Weather.absZ())?.name || '公海'};
     },{stage,approach});
     assert.equal(state.ground,false,'Grounding on the archaeology passage '+JSON.stringify(state));
     if(state.reached){
@@ -56,19 +57,19 @@ async function shot(page,id){
   if(!dir)return;
   await fs.mkdir(dir,{recursive:true});
   await page.evaluate(kind=>{
-    if(kind==='book'){GAME.render();return;}
-    const mark=kind==='bottle'?Archaeology.bottle():Archaeology.props[kind];
-    Cam.mode=3;
-    const x=Globe.dx(mark.x-Waves.originX), z=mark.z-Waves.originZ;
+    if(kind==='book'){sailQA.render();return;}
+    const mark=kind==='bottle'?sailQA.Archaeology.bottle():sailQA.Archaeology.props[kind];
+    sailQA.Cam.mode=3;
+    const x=sailQA.Globe.dx(mark.x-sailQA.Waves.originX), z=mark.z-sailQA.Waves.originZ;
     if(kind==='bottle'){
-      Cam.dbgPos=[x+4,2.2,z-5];Cam.dbgTgt=[x,.17,z];Cam.dbgFov=44;
+      sailQA.Cam.dbgPos=[x+4,2.2,z-5];sailQA.Cam.dbgTgt=[x,.17,z];sailQA.Cam.dbgFov=44;
     }else if(kind==='light'){
-      Cam.dbgPos=[x+27,11,z+42];Cam.dbgTgt=[x,6,z];Cam.dbgFov=47;
+      sailQA.Cam.dbgPos=[x+27,11,z+42];sailQA.Cam.dbgTgt=[x,6,z];sailQA.Cam.dbgFov=47;
     }else{
-      Cam.dbgPos=[x+18,8,z+39];Cam.dbgTgt=[x,2.75,z];Cam.dbgFov=42;
+      sailQA.Cam.dbgPos=[x+18,8,z+39];sailQA.Cam.dbgTgt=[x,2.75,z];sailQA.Cam.dbgFov=42;
     }
-    Weather.hour=15;Sky.update(Weather.cur,15);
-    Cam.update(0);GAME.render();
+    sailQA.Weather.hour=15;sailQA.Sky.update(sailQA.Weather.cur,15);
+    sailQA.Cam.update(0);sailQA.render();
   },id);
   await page.screenshot({path:path.join(dir,id+'.png')});
 }
@@ -81,15 +82,15 @@ async function shot(page,id){
     const page=await browser.newPage({viewport:{width:880,height:525},offline:true,reducedMotion:'reduce'});
     page.on('pageerror',error=>failures.push(error.message));
     await page.goto(url+'?test');
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
-    await page.evaluate(()=>GAME.render());
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await page.evaluate(()=>sailQA.render());
     const saveFromBeforeArchaeology=await page.evaluate(async()=>{
-      const snap=await SaveArchive.snapshot();
+      const snap=await sailQA.SaveArchive.snapshot();
       delete snap.account.archaeology;
-      return SaveArchive.parse(JSON.stringify(snap)).account.archaeology.finds;
+      return sailQA.SaveArchive.parse(JSON.stringify(snap)).account.archaeology.finds;
     });
     assert.deepEqual(saveFromBeforeArchaeology,[]);
-    await assert.rejects(page.evaluate(()=>Archaeology.find('bottle')),/够不着/);
+    await assert.rejects(page.evaluate(()=>sailQA.Archaeology.find('bottle')),/够不着/);
     await page.locator('#launch').click();
     await page.keyboard.press('Digit1'); // Use the cockpit's fair-weather preview for a repeatable full passage.
     const snapshots=[];
@@ -97,21 +98,21 @@ async function shot(page,id){
       await navigate(page,stage,approach);
       if(approach)continue;
       if(stage===3){
-        snapshots[3]=await page.evaluate(()=>SaveArchive.snapshot());
-        await page.waitForFunction(()=>Archaeology.condition(3)?.action==='surface');
+        snapshots[3]=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
+        await page.waitForFunction(()=>sailQA.Archaeology.condition(3)?.action==='surface');
       }
       await page.locator('#archaeology-act').click();
-      await page.waitForFunction(n=>Archaeology.progress()===n,stage+1);
-      assert.equal(await page.evaluate(()=>Boat.ground),0);
-      snapshots[stage]=await page.evaluate(()=>SaveArchive.snapshot());
+      await page.waitForFunction(n=>sailQA.Archaeology.progress()===n,stage+1);
+      assert.equal(await page.evaluate(()=>sailQA.Boat.ground),0);
+      snapshots[stage]=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
     }
-    assert.deepEqual(await page.evaluate(()=>Ledger.state.archaeology.finds.map(e=>e.id)),['bottle','tower','wreck','surface']);
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.archaeology.finds.map(e=>e.id)),['bottle','tower','wreck','surface']);
     const waters=await page.evaluate(()=>{
-      const {x,z}=Archaeology.sites[2];
-      return SeaRegions.at(x,z)?.name;
+      const {x,z}=sailQA.Archaeology.sites[2];
+      return sailQA.SeaRegions.at(x,z)?.name;
     });
     assert.equal(waters,'云镜海');
-    assert.equal((await page.evaluate(()=>SaveArchive.snapshot())).account.coins,120);
+    assert.equal((await page.evaluate(()=>sailQA.SaveArchive.snapshot())).account.coins,120);
     await openLog(page);
     assert.equal(await page.locator('.archaeology-book details').count(),4);
     await page.locator('.archaeology-book details summary').last().click();
@@ -122,46 +123,46 @@ async function shot(page,id){
     // through the waves, but the existing underwater camera remains available.
     await page.locator('#port-office .panel-close').click();
     await page.evaluate(async snap=>{
-      await SaveArchive.apply(snap,false);
-      Weather.hour=23;Sky.update(Weather.cur,23);Archaeology.hud();
+      await sailQA.SaveArchive.apply(snap,false);
+      sailQA.Weather.hour=23;sailQA.Sky.update(sailQA.Weather.cur,23);sailQA.Archaeology.hud();
     },snapshots[2]);
-    assert.equal(await page.evaluate(()=>Archaeology.progress()),3);
+    assert.equal(await page.evaluate(()=>sailQA.Archaeology.progress()),3);
     assert.equal(await page.locator('#archaeology-act').isVisible(),false);
     await page.keyboard.press('v');
-    await page.evaluate(()=>{GAME.step(.01);GAME.render();Archaeology.hud();});
+    await page.evaluate(()=>{sailQA.step(.01);sailQA.render();sailQA.Archaeology.hud();});
     await page.getByRole('button',{name:'临摹水下窑印'}).click();
-    await page.waitForFunction(()=>Ledger.state.archaeology.finds[3]?.id==='below');
+    await page.waitForFunction(()=>sailQA.Ledger.state.archaeology.finds[3]?.id==='below');
     await page.reload();
-    await page.waitForFunction(()=>window.GAME && Ledger.loaded && Archaeology.progress()===4);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.Archaeology.progress()===4);
     assert.deepEqual(failures,[]);
     console.log('Entire clue trail, offshore waypoints, alternate underwater discovery and saved notebook passed.');
 
     // The same archived chart can be read in the harbour without visiting the old light.
     const alternate=await browser.newPage({viewport:{width:880,height:525},offline:true});
     await alternate.goto(url+'?test&nostart');
-    await alternate.waitForFunction(()=>window.GAME && Ledger.loaded);
-    await alternate.evaluate(async snap=>{await SaveArchive.apply(snap,false);GAME.render();},snapshots[0]);
+    await alternate.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await alternate.evaluate(async snap=>{await sailQA.SaveArchive.apply(snap,false);sailQA.render();},snapshots[0]);
     await alternate.keyboard.press('Digit1');
     await alternate.keyboard.press('g');
     await alternate.locator('#chart-coasts').click();
     await alternate.locator('#places .place').filter({hasText:'灯岬港'}).click();
     await pilot(alternate);
-    for(let i=0;i<20 && !await alternate.evaluate(()=>PortOffice.atPort()?.id==='cape');i++){
-      await alternate.evaluate(()=>{for(let n=0;n<300 && PortOffice.atPort()?.id!=='cape';n++) GAME.step(.075,0);});
+    for(let i=0;i<20 && !await alternate.evaluate(()=>sailQA.PortOffice.atPort()?.id==='cape');i++){
+      await alternate.evaluate(()=>{for(let n=0;n<300 && sailQA.PortOffice.atPort()?.id!=='cape';n++) sailQA.step(.075,0);});
     }
-    assert.equal(await alternate.evaluate(()=>PortOffice.atPort()?.id),'cape');
+    assert.equal(await alternate.evaluate(()=>sailQA.PortOffice.atPort()?.id),'cape');
     await openLog(alternate);
     await alternate.locator('[data-office-key="archaeology-lookup"]').click();
-    await alternate.waitForFunction(()=>Ledger.state.archaeology.finds[1]?.id==='archive');
-    assert.equal(await alternate.evaluate(()=>Archaeology.mark().id),'archaeology-wreck');
+    await alternate.waitForFunction(()=>sailQA.Ledger.state.archaeology.finds[1]?.id==='archive');
+    assert.equal(await alternate.evaluate(()=>sailQA.Archaeology.mark().id),'archaeology-wreck');
     await alternate.close();
 
     // Render each clue asset at the same world coordinates used by normal play.
     if(process.env.ARCHAEOLOGY_CAPTURE_DIR){
       await page.locator('#launch').click();
-      await page.evaluate(snap=>SaveArchive.apply(snap,false),snapshots[0]);
+      await page.evaluate(snap=>sailQA.SaveArchive.apply(snap,false),snapshots[0]);
       await shot(page,'light'); await shot(page,'wreck');
-      await page.evaluate(()=>Ledger.change(draft=>{draft.archaeology.finds=[];}));
+      await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.archaeology.finds=[];}));
       await shot(page,'bottle');
     }
   }finally{await browser.close();}

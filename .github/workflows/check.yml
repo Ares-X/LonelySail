@@ -35,9 +35,13 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
+    outputs:
+      gameplay: ${{ steps.suite.outputs.gameplay }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -46,7 +50,37 @@ jobs:
       - run: npm run check
       - name: Keep local captures and design drafts out of Git
         run: |
-          if [ -n "$(git ls-files -- output/ 设计/)" ]; then
-            echo 'Local captures and design drafts must be removed from this change.'
+          if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/)" ]; then
+            echo 'Generated builds, local captures and design drafts must stay out of Git.'
             exit 1
           fi
+      - name: Select gameplay checks for this merge
+        id: suite
+        run: |
+          set -o pipefail
+          checks=$(git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/ci/select-gameplay.cjs "$GITHUB_BASE_REF")
+          echo "gameplay=$checks" >> "$GITHUB_OUTPUT"
+
+  gameplay:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.gameplay) }}
+    name: Gameplay (${{ matrix.label }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run headless gameplay
+        env:
+          SMOKE: ${{ matrix.check }}
+          SMOKE_GROUP: ${{ matrix.group }}
+          PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
+        run: |
+          google-chrome --version
+          npm test -- "$SMOKE-smoke.cjs"

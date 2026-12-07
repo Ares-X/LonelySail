@@ -98,7 +98,7 @@ test('analytics does not run on preview, offline, QA, private invitations, or un
 });
 
 test('game and wiki analytics use independent provider configuration', () => {
-  const scene = {code: ''};
+
   const keys = ['LONELYSAIL_GA_MEASUREMENT_ID', 'LONELYSAIL_CF_ANALYTICS_TOKEN',
     'LONELYSAIL_WIKI_GA_MEASUREMENT_ID','LONELYSAIL_WIKI_CF_ANALYTICS_TOKEN'];
   const original = keys.map(key => process.env[key]);
@@ -106,7 +106,7 @@ test('game and wiki analytics use independent provider configuration', () => {
     keys.forEach(key => delete process.env[key]);
     process.env.LONELYSAIL_GA_MEASUREMENT_ID = measurementId;
     process.env.LONELYSAIL_CF_ANALYTICS_TOKEN = cloudflareToken;
-    const web = renderBuild(true, scene);
+    const web = renderBuild(true);
     assert.ok(web.get('index.html').includes('data-measurement-id="' + measurementId + '"'));
     assert.doesNotMatch(websiteFiles().get('index.html'), /data-measurement-id=/);
     process.env.LONELYSAIL_WIKI_GA_MEASUREMENT_ID = 'G-WIKITEST';
@@ -116,9 +116,11 @@ test('game and wiki analytics use independent provider configuration', () => {
       assert.doesNotMatch(wiki.get(prefix + 'guide/index.html'), /data-measurement-id=/);
     }
     assert.doesNotMatch(websiteFiles(true).get('discover/index.html'), /data-measurement-id=/);
-    assert.doesNotMatch(renderBuild(false, scene).get('lonelysail.html'), /www.googletagmanager.com/);
+    const offline = renderBuild(false).get('lonelysail.html');
+    assert.equal(web.get('download/lonelysail.html'), offline);
+    assert.doesNotMatch(offline, /www\.googletagmanager\.com|static\.cloudflareinsights\.com|<script data-website=/);
     process.env.LONELYSAIL_GA_MEASUREMENT_ID = '"invalid';
-    assert.throws(() => renderBuild(true, scene), /GA4 web measurement ID/);
+    assert.throws(() => renderBuild(true), /GA4 web measurement ID/);
   } finally {
     keys.forEach((key, i) => {
       if (original[i] === undefined) delete process.env[key];

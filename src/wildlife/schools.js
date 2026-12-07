@@ -1,3 +1,25 @@
+import { Boat } from '../vessels/boat-state.js';
+import { Globe, SeaRegions } from '../world/geography.js';
+import { gl } from '../render/context.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { makeFBO, makeTex, makeVAO, program, sceneProgram, setU } from '../render/webgl.js';
+import { PREC } from '../shaders/sky.js';
+import { OCEAN_UNI } from '../shaders/ocean.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { splash } from '../vessels/sailing.js';
+import { Fish } from './flying-fish.js';
+import { Birds } from './seabirds.js';
+import { Cam } from '../voyage/camera.js';
+import { feedingCell, feedingTurn, fishingGroundAt, schoolProfile } from '../fishing/grounds-and-gear.js';
+import { FishingEcology } from '../fishing/school-ecology.js';
+import { Fishing } from '../fishing/angling.js';
+import { FishingVisual } from '../fishing/tackle-renderer.js';
+import { S } from '../voyage/state.js';
+import { voyageRandom } from '../core/voyage-seed.js';
+
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.
 // The same seeded colony is present if the ship turns back or returns by another route.
@@ -529,3 +551,5 @@ const Schools = {
   },
   shift(dx, dz) { this.list.forEach(s => { s.x -= dx; s.z -= dz; }); }
 };
+
+export { LanternJellies, Schools, StarTide };

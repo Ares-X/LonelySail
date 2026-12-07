@@ -1,3 +1,21 @@
+import { Boat } from '../vessels/boat-state.js';
+import {
+  Globe, SeaRegions, devilReef, distantSeaWeights, nearSeaWeights, sleeperBank, tabletSite
+} from '../world/geography.js';
+import { gl } from './context.js';
+import { smooth } from '../core/math.js';
+import { setU } from './webgl.js';
+import { Waves } from '../world/waves.js';
+import { Sky } from '../world/sky.js';
+import { Field, WMap, Weather } from '../world/weather.js';
+import { PR } from './programs.js';
+import { showerCapture } from './static-targets.js';
+import { RT } from './targets.js';
+import { Storm } from '../world/trail-and-storm.js';
+import { Cam } from '../voyage/camera.js';
+import { windPatch } from '../voyage/sea-state.js';
+import { S } from '../voyage/state.js';
+
 /* ---------- uniforms ---------- */
 const cloudStreetAxes=[[0,1],[1,1],[1,0],[1,-1]];
 const inactiveStrike=new Float32Array(4);
@@ -53,3 +71,19 @@ function common(P, eye=Cam.pos) {
 }
 
 const BIO = [0.15, 0.75, 1.0];
+
+function bindWindPatches(ocean){
+  const field=new Uint32Array(64*64);
+  for(let z=0;z<64;z++) for(let x=0;x<64;x++){
+    const {base,shear}=windPatch(8*x,8*z,0);
+    field[64*z+x]=(Math.round(32767*base)&65535)|(Math.round(32767*shear)<<16);
+  }
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
+  gl.bufferData(gl.UNIFORM_BUFFER,field,gl.STATIC_DRAW);
+  gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'WindPatches'),4);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER,4,buffer);
+  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+}
+
+export { BIO, bindWindPatches, common, inactiveStrike };

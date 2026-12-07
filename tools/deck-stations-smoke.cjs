@@ -1,10 +1,11 @@
 // Drive deck stations through the same controls a desktop or touch player uses.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 const captureDir=process.env.DECK_CAPTURE_DIR;
 
 function station(page, name) {
@@ -23,19 +24,19 @@ async function desktop(browser) {
     await page.locator('#launch').click();
     await page.keyboard.press('l');
     await station(page,'helm').waitFor();
-    assert.equal(await page.evaluate(()=>Snd.detailFoleyReady),true,'deck recordings decode after launch');
+    assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'deck recordings decode after launch');
     await page.evaluate(()=>{
-      const play=Snd.playFoley;
+      const play=sailQA.Snd.playFoley;
       window.deckSteps=[];
-      Snd.playFoley=function(name,...args) {
+      sailQA.Snd.playFoley=function(name,...args) {
         const source=play.call(this,name,...args);
         if(source && name.startsWith('deckStep')) deckSteps.push(name);
         return source;
       };
-      Boat.wet=0;
+      sailQA.Boat.wet=0;
     });
     await station(page,'bow').click();
-    await page.waitForFunction(()=>DeckWalk.station==='bow' && !DeckWalk.cut);
+    await page.waitForFunction(()=>sailQA.DeckWalk.station==='bow' && !sailQA.DeckWalk.cut);
     assert.equal(await station(page,'bow').getAttribute('aria-pressed'),'true');
     const dry=await page.evaluate(()=>deckSteps.slice());
     assert.ok(dry.length>=2 && dry.every(name=>name.startsWith('deckStepDry')));
@@ -43,38 +44,38 @@ async function desktop(browser) {
     await station(page,'bow').click();
     assert.equal(await page.evaluate(()=>deckSteps.length),dry.length,'the current station is silent');
     await capture(page,'desktop-bow');
-    const fov=await page.evaluate(()=>Cam.fov);
+    const fov=await page.evaluate(()=>sailQA.Cam.fov);
     await page.locator('#deck-glass').click();
-    await page.waitForFunction(fov=>Cam.fov<fov*.65,fov);
-    assert.ok(Math.abs(Math.tan(fov/2)/Math.tan(await page.evaluate(()=>Cam.fov/2))-3)<.001);
+    await page.waitForFunction(fov=>sailQA.Cam.fov<fov*.65,fov);
+    assert.ok(Math.abs(Math.tan(fov/2)/Math.tan(await page.evaluate(()=>sailQA.Cam.fov/2))-3)<.001);
     await capture(page,'desktop-spyglass');
 
     await page.locator('#deck-seat').click();
-    await page.waitForFunction(()=>DeckWalk.eyeHeight<1);
-    const before=await page.evaluate(()=>Cam.yawOff);
+    await page.waitForFunction(()=>sailQA.DeckWalk.eyeHeight<1);
+    const before=await page.evaluate(()=>sailQA.Cam.yawOff);
     await page.mouse.move(300,253); await page.mouse.down(); await page.mouse.move(400,273); await page.mouse.up();
-    assert.ok(Math.abs(await page.evaluate(()=>Cam.yawOff)-before)>.3);
-    await page.evaluate(()=>{Boat.wet=.95;});
+    assert.ok(Math.abs(await page.evaluate(()=>sailQA.Cam.yawOff)-before)>.3);
+    await page.evaluate(()=>{sailQA.Boat.wet=.95;});
     await page.keyboard.press('d');
-    assert.equal(await page.evaluate(()=>DeckWalk.station),'helm');
+    assert.equal(await page.evaluate(()=>sailQA.DeckWalk.station),'helm');
     const wet=await page.evaluate(n=>deckSteps.slice(n),dry.length);
     assert.ok(wet.length>=2 && wet.every(name=>name.startsWith('deckStepWet')));
     assert.ok(wet.every((name,i)=>i===0 || name!==wet[i-1]),'wet footfalls change from step to step');
     assert.equal(await page.locator('#deck-glass').getAttribute('aria-pressed'),'false');
     await page.locator('#deck-light').click();
-    await page.waitForFunction(()=>S.lanternOn===1);
+    await page.waitForFunction(()=>sailQA.S.lanternOn===1);
     await page.locator('#deck-light').click();
-    await page.waitForFunction(()=>S.lanternOn===0);
+    await page.waitForFunction(()=>sailQA.S.lanternOn===0);
     await page.locator('#deck-light').click();
-    assert.equal(await page.evaluate(()=>DeckWalk.lantern),null);
+    assert.equal(await page.evaluate(()=>sailQA.DeckWalk.lantern),null);
     await page.keyboard.press('f');
     await page.locator('#deck-controls').waitFor({state:'hidden'});
-    assert.notEqual(await page.evaluate(()=>Fishing.phase),'off');
+    assert.notEqual(await page.evaluate(()=>sailQA.Fishing.phase),'off');
     await page.keyboard.press('f');
     await page.locator('#deck-controls').waitFor();
     await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(()=>Cam.mode),0);
-    assert.equal(await page.evaluate(()=>gl.getError()),0);
+    assert.equal(await page.evaluate(()=>sailQA.Cam.mode),0);
+    assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }
@@ -84,32 +85,32 @@ async function environments(browser) {
   try {
     for(const scene of ['02','04','09']) {
       await page.goto(game+'?test&practice&scene='+scene);
-      await page.waitForFunction(()=>window.GAME && !startupPrograms);
+      await page.waitForFunction(()=>window.sailQA?.rendererReady && !sailQA.startupPrograms);
       const measurements=await page.evaluate(()=>{
         const output=[];
-        for(const hull of FLEET) {
-          if(Boat.ship!==hull) UI.board(hull);
-          DeckWalk.toggle();
+        for(const hull of sailQA.FLEET) {
+          if(sailQA.Boat.ship!==hull) sailQA.UI.board(hull);
+          sailQA.DeckWalk.toggle();
           for(const station of ['helm','bow','mast','stern']) {
-            DeckWalk.move(station);
+            sailQA.DeckWalk.move(station);
             const distances=[];
             for(let i=0;i<30;i++){
-              GAME.step(1/30);
-              distances.push(Cam.pos[1]-Waves.height(Cam.pos[0],Cam.pos[2]));
+              sailQA.step(1/30);
+              distances.push(sailQA.Cam.pos[1]-sailQA.Waves.height(sailQA.Cam.pos[0],sailQA.Cam.pos[2]));
             }
             if(station!=='helm'){
-              DeckWalk.sitting=true;
-              GAME.step(1/30);
-              const point=vessel.deckStations[station].foot;
-              const [,deckY]=M4.xform(Boat.model,point);
-              if(Cam.pos[1]<deckY+.60) throw Error(hull.id+' '+station+' submerged');
+              sailQA.DeckWalk.sitting=true;
+              sailQA.step(1/30);
+              const point=sailQA.vessel.deckStations[station].foot;
+              const [,deckY]=sailQA.M4.xform(sailQA.Boat.model,point);
+              if(sailQA.Cam.pos[1]<deckY+.60) throw Error(hull.id+' '+station+' submerged');
             }
-            output.push({ship:hull.id,station,clearance:Math.min(...distances),up:Cam.up[1]});
+            output.push({ship:hull.id,station,clearance:Math.min(...distances),up:sailQA.Cam.up[1]});
           }
-          DeckWalk.close();
+          sailQA.DeckWalk.close();
         }
-        GAME.render();
-        return {output,error:gl.getError()};
+        sailQA.render();
+        return {output,error:sailQA.gl.getError()};
       });
       assert.equal(measurements.error,0);
       for(const {ship,station,clearance,up} of measurements.output) {
@@ -130,15 +131,15 @@ async function touch(browser){
     await page.getByRole('button',{name:/灯岬港/}).tap(); await page.locator('#passage-start').tap();
     await page.locator('#deck-tools-toggle').tap(); await page.locator('#deck-walk').tap();
     await station(page,'mast').tap();
-    await page.evaluate(()=>{advanceFrame(.04); GAME.render();});
-    assert.equal(await page.evaluate(()=>[PassagePilot.target.id,DeckWalk.station].join(' ')),'cape mast');
+    await page.evaluate(()=>{sailQA.advanceFrame(.04); sailQA.render();});
+    assert.equal(await page.evaluate(()=>[sailQA.PassagePilot.target.id,sailQA.DeckWalk.station].join(' ')),'cape mast');
     const route=await page.locator('#route').boundingBox(), controls=await page.locator('#deck-controls').boundingBox();
     assert.ok(route.y+route.height<=controls.y && controls.x+controls.width<=390);
     const client=await page.context().newCDPSession(page);
     const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:310}]:[]});
-    const start=await page.evaluate(()=>Cam.yawOff);
+    const start=await page.evaluate(()=>sailQA.Cam.yawOff);
     await touch('touchStart',190); await touch('touchMove',270); await touch('touchEnd');
-    assert.ok(Math.abs(await page.evaluate(()=>Cam.yawOff)-start)>.3);
+    assert.ok(Math.abs(await page.evaluate(()=>sailQA.Cam.yawOff)-start)>.3);
     await capture(page,'touch-mast');
     await page.locator('#deck-hide-hud').tap();
     assert.ok(await page.locator('#deck-show-hud').isVisible());
@@ -146,7 +147,7 @@ async function touch(browser){
     await page.locator('#deck-show-hud').tap();
     assert.ok(await page.locator('#deck-controls').isVisible());
     await page.locator('#passage-helm').tap();
-    assert.equal(await page.evaluate(()=>[PassagePilot.target,DeckWalk.previousView].every(value=>!value)),true);
+    assert.equal(await page.evaluate(()=>[sailQA.PassagePilot.target,sailQA.DeckWalk.previousView].every(value=>!value)),true);
   } finally {await page.close();}
 }
 

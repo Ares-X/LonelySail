@@ -2,13 +2,14 @@
 // Example: FISHING_VOYAGE_OUTPUT=./output/grounds node tools/fishing-ground-voyages.cjs
 // Pass an HTTPS or file URL and optionally region IDs to replay a subset.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
-const game = new URL(process.argv[2] || pathToFileURL(path.resolve(__dirname, '../lonelysail.html')));
+const game = new URL(process.argv[2] || pathToFileURL(qaGamePath()));
 const output = process.env.FISHING_VOYAGE_OUTPUT;
 const voyages = [
   ['cloud-mirror', 'halfbeak', 'float', 'shrimp', 6.25],
@@ -21,7 +22,7 @@ const voyages = [
   ['polar-drift', 'pacific-halibut', 'float', 'live-scad']
 ];
 
-function render() { GAME.render(); }
+function render() { sailQA.render(); }
 async function capture(page, name) {
   await page.evaluate(render);
   if (output) await page.screenshot({path:path.join(output, name+'.png')});
@@ -46,7 +47,7 @@ async function aim(page) {
 }
 
 function playCast() {
-  const f=Fishing, dt=1/30;
+  const f=sailQA.Fishing, dt=1/30;
   const space=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{
     key:' ',code:'Space',bubbles:true,cancelable:true
   }));
@@ -70,7 +71,7 @@ function playCast() {
     } else if(['landed','lost','ready'].includes(f.phase)) break;
     const signal=f.takeCue();
     if(signal && !signal.ready && !cue) cue=signal.text;
-    GAME.step(dt);
+    sailQA.step(dt);
   }
   if(f.held) space(false);
   const landed=f.phase==='landed' ? f.catchFish : null;
@@ -78,13 +79,13 @@ function playCast() {
     id:landed?.species.id, length:landed?.length, kg:landed?.weight,
     biteDepth:landed?.bite.depth, ground:landed?.bite.ground, note:f.message,
     count:landed ? f.records[landed.species.id]?.count : undefined,
-    method:f.method,bait:f.baitId,weather:fishingConditions().weather};
+    method:f.method,bait:f.baitId,weather:sailQA.fishingConditions().weather};
 }
 
 async function castFromRail(page) {
   const aimed=await aim(page);
   await page.locator('#fish-action').click();
-  await page.waitForFunction(()=>Fishing.phase==='cast');
+  await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
   return {...await page.evaluate(playCast),aimed};
 }
 
@@ -96,28 +97,28 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
     const url=new URL(game); url.searchParams.set('test','');
     url.searchParams.set('scene',ground); url.searchParams.set('seed',String(31415+index));
     await page.goto(url.href,{timeout:90000,waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>window.GAME,null,{timeout:90000});
+    await page.waitForFunction(()=>window.sailQA?.rendererReady,null,{timeout:90000});
     await page.evaluate(render);
-    await page.waitForFunction(()=>Ledger.loaded && VoyageSurvival.loaded);
+    await page.waitForFunction(()=>sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
     const start=await page.evaluate(hour=>{
-      if (hour!==null) Weather.hour=hour;
-      Weather.paused=true;
-      return {x:Weather.absX(),z:Weather.absZ()};
+      if (hour!==null) sailQA.Weather.hour=hour;
+      sailQA.Weather.paused=true;
+      return {x:sailQA.Weather.absX(),z:sailQA.Weather.absZ()};
     },hour ?? null);
     await page.keyboard.down('w');
-    await page.evaluate(()=>GAME.warm(1));
+    await page.evaluate(()=>sailQA.warm(1));
     await page.keyboard.up('w');
     const route=await page.evaluate(start=>{
-      for(let n=0;n<30*14;n++) GAME.step(1/30);
-      return {route:voyage.id,name:voyage.region.name,hour:Weather.hour,...fishingConditions(),
-        sailed:Math.hypot(Globe.dx(Weather.absX()-start.x),Weather.absZ()-start.z),grounded:Boat.ground,
+      for(let n=0;n<30*14;n++) sailQA.step(1/30);
+      return {route:sailQA.voyage.id,name:sailQA.voyage.region.name,hour:sailQA.Weather.hour,...sailQA.fishingConditions(),
+        sailed:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-start.x),sailQA.Weather.absZ()-start.z),grounded:sailQA.Boat.ground,
         bundle:[...document.scripts].map(s=>s.src).find(s=>/game\.[a-f0-9]+\.js/.test(s))};
     },start);
     assert.equal(route.route,ground);
     assert.ok(route.sailed>2 && route.grounded<.01,JSON.stringify(route));
     await capture(page,ground+'-sail');
     await page.locator('#fish-open').click();
-    assert.equal(await page.evaluate(()=>Fishing.location().id),ground);
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.location().id),ground);
     await page.locator('#fish-journal').click();
     await page.locator('#fish-waters').selectOption(ground);
     const entry=page.locator('#fish-records [data-species="'+target+'"] button');
@@ -139,8 +140,8 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
     if(ground==='polar-drift'){
       await page.locator('#fish-sound').click();
       sounding=await page.evaluate(()=>{
-        for(let i=0;i<1100 && Fishing.phase==='sound';i++) GAME.step(1/30);
-        return FishingLead.marks[0] && FishingLead.describe(FishingLead.marks[0]);
+        for(let i=0;i<1100 && sailQA.Fishing.phase==='sound';i++) sailQA.step(1/30);
+        return sailQA.FishingLead.marks[0] && sailQA.FishingLead.describe(sailQA.FishingLead.marks[0]);
       });
       assert.ok(sounding);
       await page.locator('#fish-kit').click();
@@ -150,14 +151,14 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
       const bottom=await castFromRail(page);
       casts.push(bottom);
       if(bottom.phase!=='ready') await page.locator('#fish-action').click();
-      assert.equal(await page.evaluate(()=>Fishing.phase),'ready');
+      assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
       // Try the guide's cloudy morning window with a suspended bait once the lead has sounded the site.
       await page.evaluate(()=>{
-        Weather.init(OVR.find(p=>p.name==='阴天'));
-        Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
-        GAME.step(1/30);
+        sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='阴天'));
+        sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+        sailQA.step(1/30);
       });
-      assert.equal(await page.evaluate(()=>fishingConditions().weather),'cloud');
+      assert.equal(await page.evaluate(()=>sailQA.fishingConditions().weather),'cloud');
       await page.locator('#fish-kit').click();
       await page.locator('#fish-method-float').click();
       await page.locator('#fish-bait').selectOption('live-scad');
@@ -168,17 +169,17 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
       if(ground==='star-tide' && n>0 && n%2===0) {
         // After two bycatch, follow the tide to fresh water using the helm.
         await page.keyboard.press('f');
-        const before=await page.evaluate(()=>S.dist);
+        const before=await page.evaluate(()=>sailQA.S.dist);
         await page.keyboard.down('w');
-        await page.evaluate(()=>GAME.warm(2));
+        await page.evaluate(()=>sailQA.warm(2));
         await page.keyboard.up('w');
-        await page.evaluate(()=>GAME.warm(28));
-        const moved=await page.evaluate(d=>S.dist-d,before);
+        await page.evaluate(()=>sailQA.warm(28));
+        const moved=await page.evaluate(d=>sailQA.S.dist-d,before);
         assert.ok(moved>4,'The skipper must reach a different patch of water');
         await page.locator('#fish-open').click();
         casts[n-1].sailedToNextCast=moved;
       }
-      if(await page.evaluate(()=>Fishing.outOfBait)) break;
+      if(await page.evaluate(()=>sailQA.Fishing.outOfBait)) break;
       const cast=await castFromRail(page);
       casts.push(cast);
       if(cast.fish){
@@ -199,7 +200,7 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
       }
     }
     assert.deepEqual(errors,[]);
-    assert.equal(await page.evaluate(()=>gl.getError()),0);
+    assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
     return {ground,target,seed:31415+index,...route,plan,method,bait,water,sign,sounding,casts};
   } finally {await context.close();}
 }

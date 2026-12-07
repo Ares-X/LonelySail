@@ -4,7 +4,7 @@
 
 **『LonelySail（孤帆）』は、ブラウザーで無料で遊べる 3D セーリングゲームです。** 帆船の舵を取り、つながった 8 つの海域を自由に探検できます。入り江で釣りをしたり、港から港へ荷物や手紙を運んだりしながら、自分のペースで旅をしましょう。
 
-[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介](https://wiki.lonelysail.app/ja/) · [オフライン版 HTML](./lonelysail.html) · [航海ガイド](https://wiki.lonelysail.app/ja/guide/)
+[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介](https://wiki.lonelysail.app/ja/) · [オフライン版 HTML](https://lonelysail.app/download/lonelysail.html) · [航海ガイド](https://wiki.lonelysail.app/ja/guide/)
 
 [![『LonelySail』で赤と白の帆を張った木造船が夕暮れの海を進む](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -75,7 +75,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 ### オフラインで遊ぶ
 
-GitHub で [lonelysail.html](./lonelysail.html) を開き、**Download raw file** を選びます。ダウンロードした HTML ファイルを WebGL 2 対応のブラウザーで開くと遊べます。ゲーム本体と素材はこの 1 ファイルに収録されています。進行状況はブラウザーに保存されます。端末やプレイ環境を変えるときは、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、新しい環境で読み込んでください。
+[lonelysail.html](https://lonelysail.app/download/lonelysail.html) をダウンロードします。ダウンロードした HTML ファイルを WebGL 2 対応のブラウザーで開くと遊べます。ゲーム本体と素材はこの 1 ファイルに収録されています。進行状況はブラウザーに保存されます。端末やプレイ環境を変えるときは、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、新しい環境で読み込んでください。
 
 操船のコツ、航路、港の物語、セーブデータの移行については、[航海ガイド](https://wiki.lonelysail.app/ja/guide/)をご覧ください。
 

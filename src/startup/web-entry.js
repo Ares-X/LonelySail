@@ -1,7 +1,9 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
+  const {bootRoot,bootWork,showError,installAssets}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
+  const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
@@ -28,7 +30,6 @@
     return downloads.get(url);
   }
   if (bundle) {
-    window.voyageAssetFile=readFile;
     bootRoot.setAttribute('data-entry-scheduled','');
     const pendingBundle=setTimeout(()=>{ parallel=1; pumpDownloads(); },1200);
     const script=document.createElement('script');
@@ -101,12 +102,19 @@
     return ready;
   });
   // The renderer must await the same decode before uploading all six coast layers.
-  window.voyageImageReady=image=>imageRequests.get(image);
-  window.voyageAssetsReady=Promise.all([...preparation,
+  const ready=Promise.all([...preparation,
     ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
   // A slow runtime download must not hide an earlier file failure. Once the
   // game controls exist, its startup gate also stops the renderer on failure.
-  window.voyageAssetsReady.catch(error=>{
+  installAssets({
+    ready, modelFiles:Object.keys(modelFiles),
+    readFile(url) {
+      if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
+      return bundle ? readFile(url) : null;
+    },
+    imageReady:image=>imageRequests.get(image)
+  });
+  ready.catch(error=>{
     if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
       showError('航行资源未能载入。请检查网络后刷新页面。',error.message);
   });

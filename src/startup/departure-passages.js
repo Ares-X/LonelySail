@@ -1,15 +1,15 @@
-// The harbour uses normal game weather presets. Count each scene from its first visible frame.
-const departurePassages=[
-  {hour:6.35,period:'清晨',weather:'晨间薄雾'}, {hour:13.4,period:'午后',weather:'微风'},
-  {hour:17.65,period:'黄昏',weather:'晴朗'}, {hour:21.2,period:'夜航',weather:'小雨'},
-  {hour:16.3,period:'午后',weather:'风暴'}, {hour:19.7,period:'入夜',weather:'雷暴'},
-  {hour:10.6,period:'上午',weather:'暴雨'}
-];
-const formatDeparturePassage=passage=>passage.period+' · '+passage.weather;
-let departurePassage=null;
-const stopDeparturePassages=(()=>{
+(() => {
+  const {bootRoot,bootQuery,voyageStoragePrefix,isDepartureQueued,installDeparturePassages}=window.LoneSailCover;
+  // The harbour uses normal game weather presets. Count each scene from its first visible frame.
+  const departurePassages=[
+    {hour:6.35,period:'清晨',weather:'晨间薄雾'}, {hour:13.4,period:'午后',weather:'微风'},
+    {hour:17.65,period:'黄昏',weather:'晴朗'}, {hour:21.2,period:'夜航',weather:'小雨'},
+    {hour:16.3,period:'午后',weather:'风暴'}, {hour:19.7,period:'入夜',weather:'雷暴'},
+    {hour:10.6,period:'上午',weather:'暴雨'}
+  ];
+  const formatDeparturePassage=passage=>passage.period+' · '+passage.weather;
   if (bootRoot.hasAttribute('data-direct-voyage') || bootQuery.has('practice') || bootQuery.has('mark') || location.hash)
-    return ()=>{};
+    return;
   const all=departurePassages.map((_,index)=>index);
   const pick=items=>items[Math.floor(Math.random()*items.length)];
   const seed=bootQuery.get('seed'), seeded=seed!==null && /^\d{1,10}$/.test(seed) && Number(seed)<=0xffffffff;
@@ -46,8 +46,7 @@ const stopDeparturePassages=(()=>{
   remember([...openings,current],current);
   const label=document.getElementById('departure-weather');
   function show() {
-    departurePassage=departurePassages[current];
-    label.textContent=formatDeparturePassage(departurePassage);
+    label.textContent=formatDeparturePassage(departurePassages[current]);
     label.hidden=false;
   }
   show();
@@ -77,12 +76,13 @@ const stopDeparturePassages=(()=>{
     window.removeEventListener('pageshow',restore);
   }
   const observer=new MutationObserver(records=>{
-    if (queuedDeparture || bootRoot.matches('[data-underway],[data-direct-voyage],[data-boot="error"]')) stop();
+    if (isDepartureQueued() || bootRoot.matches('[data-underway],[data-direct-voyage],[data-boot="error"]')) stop();
     else if (records.some(record=>record.attributeName==='data-scene-presented')) schedule();
   });
   observer.observe(bootRoot,{attributes:true,attributeFilter:['data-underway','data-direct-voyage','data-departing','data-boot','data-scene-presented']});
   document.addEventListener('visibilitychange',schedule);
   window.addEventListener('pagehide',pause);
   window.addEventListener('pageshow',restore);
-  return stop;
+  installDeparturePassages({current:()=>departurePassages[current],stop});
+  if (isDepartureQueued()) stop();
 })();

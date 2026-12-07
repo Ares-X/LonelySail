@@ -8,7 +8,7 @@ import {
 import {campScene} from './camp.js';
 import {harbourCargoScene} from './harbour-cargo.js';
 import {seaTurtleScene} from './sea-turtle.js';
-export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid,prepareVoyageModels} from './asset-gltf.js';
+export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid} from './asset-gltf.js';
 
 const attributes = [['aPos',3], ['aNor',3], ['aCol',3], ['aMat',1]];
 const shaderBody = source => source.replace(/^\s*#version 300 es\s*\n/, '');

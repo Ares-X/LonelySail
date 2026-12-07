@@ -1,5 +1,5 @@
 // The performance harness instantiates this only during a fixed-quality capture.
-class RenderPassProfiler {
+export class RenderPassProfiler {
   constructor(context, extension, passes) {
     this.gl = context;
     this.ext = extension;

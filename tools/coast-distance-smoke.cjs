@@ -2,6 +2,7 @@
 // change the lighting on a slope. Render the actual terrain vertex shader
 // on both sides of each switch after the elevation survey is available.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -9,43 +10,43 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 async function checkTransitions() {
   const width=960,height=540;
-  const P=program(VS_ISL,PREC+`
+  const P=sailQA.program(sailQA.VS_ISL,sailQA.PREC+`
     in vec3 vN; in float vH; out vec4 colour;
     void main(){if(vH<0.)discard;colour=vec4(normalize(vN)*.5+.5,1.);}`,'coast distance');
-  const colour=gl.createTexture(),depth=gl.createRenderbuffer(),frame=gl.createFramebuffer();
-  gl.bindTexture(gl.TEXTURE_2D,colour);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,width,height);
-  gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
-  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,width,height);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,colour,0);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
-  gl.viewport(0,0,width,height);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
-  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.clearColor(0,0,0,0);gl.useProgram(P.p);
+  const colour=sailQA.gl.createTexture(),depth=sailQA.gl.createRenderbuffer(),frame=sailQA.gl.createFramebuffer();
+  sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D,colour);
+  sailQA.gl.texStorage2D(sailQA.gl.TEXTURE_2D,1,sailQA.gl.RGBA8,width,height);
+  sailQA.gl.bindRenderbuffer(sailQA.gl.RENDERBUFFER,depth);
+  sailQA.gl.renderbufferStorage(sailQA.gl.RENDERBUFFER,sailQA.gl.DEPTH_COMPONENT24,width,height);
+  sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,frame);
+  sailQA.gl.framebufferTexture2D(sailQA.gl.FRAMEBUFFER,sailQA.gl.COLOR_ATTACHMENT0,sailQA.gl.TEXTURE_2D,colour,0);
+  sailQA.gl.framebufferRenderbuffer(sailQA.gl.FRAMEBUFFER,sailQA.gl.DEPTH_ATTACHMENT,sailQA.gl.RENDERBUFFER,depth);
+  sailQA.gl.viewport(0,0,width,height);sailQA.gl.disable(sailQA.gl.BLEND);sailQA.gl.disable(sailQA.gl.CULL_FACE);
+  sailQA.gl.enable(sailQA.gl.DEPTH_TEST);sailQA.gl.depthMask(true);sailQA.gl.clearColor(0,0,0,0);sailQA.gl.useProgram(P.p);
   // This probe program uses the same sampler bindings as the live terrain.
-  gl.uniform1i(P.u.uIslandReliefMap,14);
-  gl.uniform1i(P.u.uLastReliefMap,15);
+  sailQA.gl.uniform1i(P.u.uIslandReliefMap,14);
+  sailQA.gl.uniform1i(P.u.uLastReliefMap,15);
   const results=[];
-  Islands.prepareChart();
-  for(const I of [Islands.worldLand.find(i=>i.landGroup==='north-reach'),Islands.allSites.find(i=>i.id==='-87,18')]){
-    bindCoastalSurvey(P,I,0);
-    while(pendingCoastalTiles.size)await new Promise(done=>setTimeout(done,10));
-    bindCoastalSurvey(P,I,0);
-    const survey=coastalSurvey(I);setU(P,'uReliefBlend',[survey.previous.uv,1]);
-    setU(P,'uSurveyArrival',1);
-    setU(P,'uIsl',[0,0,I.R,I.H]);setU(P,'uIslA2',I.a);setU(P,'uIslP',I.p);
-    setU(P,'uIslS',I.s);setU(P,'uIslType',I.type);
+  sailQA.Islands.prepareChart();
+  for(const I of [sailQA.Islands.worldLand.find(i=>i.landGroup==='north-reach'),sailQA.Islands.allSites.find(i=>i.id==='-87,18')]){
+    sailQA.bindCoastalSurvey(P,I,0);
+    while(sailQA.pendingCoastalTiles.size)await new Promise(done=>setTimeout(done,10));
+    sailQA.bindCoastalSurvey(P,I,0);
+    const survey=sailQA.coastalSurvey(I);sailQA.setU(P,'uReliefBlend',[survey.previous.uv,1]);
+    sailQA.setU(P,'uSurveyArrival',1);
+    sailQA.setU(P,'uIsl',[0,0,I.R,I.H]);sailQA.setU(P,'uIslA2',I.a);sailQA.setU(P,'uIslP',I.p);
+    sailQA.setU(P,'uIslS',I.s);sailQA.setU(P,'uIslType',I.type);
     for(const boundary of [0,1]){
       // Keep the on-screen size fixed for both frames. The optical zoom
       // magnifies any disagreement near the horizon to expose small seams.
       const eye=[I.R*1.47,4,-I.R*2.1];
-      const vp=M4.mul(M4.persp(.63,width/height,Math.max(.3,I.R*.05),90000),M4.lookAt(eye,[0,I.H*.43,0],[0,1,0]));
-      setU(P,'uVP',vp);setU(P,'uCamXZ',[eye[0],eye[2]]);
+      const vp=sailQA.M4.mul(sailQA.M4.persp(.63,width/height,Math.max(.3,I.R*.05),90000),sailQA.M4.lookAt(eye,[0,I.H*.43,0],[0,1,0]));
+      sailQA.setU(P,'uVP',vp);sailQA.setU(P,'uCamXZ',[eye[0],eye[2]]);
       function pixels(detail) {
-        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        drawReliefPatches(P,I,0,0,vp,detail);
+        sailQA.gl.clear(sailQA.gl.COLOR_BUFFER_BIT|sailQA.gl.DEPTH_BUFFER_BIT);
+        sailQA.drawReliefPatches(P,I,0,0,vp,detail);
         const bytes=new Uint8Array(width*height*4);
-        gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+        sailQA.gl.readPixels(0,0,width,height,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
         return bytes;
       }
       const a=pixels(boundary),b=pixels(boundary+.000001);
@@ -57,10 +58,10 @@ async function checkTransitions() {
           if(Math.abs(a[i]-b[i])>2 || Math.abs(a[i+1]-b[i+1])>2 || Math.abs(a[i+2]-b[i+2])>2)changedNormals++;
         }
       }
-      results.push({id:I.id,boundary,covered,changedCoverage,changedNormals,glError:gl.getError()});
+      results.push({id:I.id,boundary,covered,changedCoverage,changedNormals,glError:sailQA.gl.getError()});
     }
   }
-  gl.deleteFramebuffer(frame);gl.deleteRenderbuffer(depth);gl.deleteTexture(colour);gl.deleteProgram(P.p);
+  sailQA.gl.deleteFramebuffer(frame);sailQA.gl.deleteRenderbuffer(depth);sailQA.gl.deleteTexture(colour);sailQA.gl.deleteProgram(P.p);
   return results;
 }
 (async()=>{
@@ -68,7 +69,7 @@ async function checkTransitions() {
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
     const page=await browser.newPage();
-    const gameFile=path.resolve(process.argv[2]||path.join(__dirname,'../lonelysail.html'));
+    const gameFile=path.resolve(process.argv[2]||qaGamePath());
     await page.goto(pathToFileURL(gameFile).href+'?test&scene=01');
     const results=await page.evaluate(checkTransitions);
     console.table(results);

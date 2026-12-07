@@ -15,17 +15,27 @@
 | 登岸、步行、营火与烤鱼 | `src/camping/` 定义营地位置、交互和燃烧状态，`src/voyage/anchorage.js` 判定泊位，`src/audio/camp-ambience.js` 处理营火和天幕雨声 |
 | 环境声、航行配乐和材质原图 | `src/audio/` 生成声音，`assets/` 保存游戏使用的图片和字体 |
 
+## 新增港务委托
+
+以[外海测候](../src/harbour/weather-survey.js)为例，委托模块拥有自己的存档分节名、默认数据、校验、港务页面和海图航标。把新委托加入[港务目录](../src/harbour/contracts.js)即可接入对应的港务、账本和海图。需要逐帧推进或保存航行检查点时，实现与[海上邮栈](../src/harbour/offshore-mail.js)相同的钩子。持久化名称也是旧存档的字段名。付款、扣货和任务完结放在同一次 `Ledger.change` 回调中，读取事务内的最新账本再判定是否允许交割。
+
+同一地点由[海岸与海图数据](../src/world/geography.js)提供给航线和动物行为。邮艇的[运动与拖缆](../src/vessels/mailboat.js)和[绘制](../src/render/passes/mailboat.js)各自拥有实现，[账户格式](../src/storage/account-schema.js)定义字段、默认值和旧档迁移，[账本](../src/storage/ledger.js)负责 IndexedDB 事务和跨标签页同步。
+
+## 船位、时钟和界面暂停
+
+读取船位、速度、航向或帆态时，直接从 [boat-state.js](../src/vessels/boat-state.js) 引入 `Boat`。每个物理子步由模拟器调用 [updateBoat](../src/vessels/sailing.js)，将船体、操舵输入和海况一起传入。航行、界面和音效从 [state.js](../src/voyage/state.js) 读取同一航行时钟，菜单与自动航线共用[暂停判断](../src/ui/voyage-pause.js)。船体状态、海区坐标和邮艇拖缆都可在 Node 中直接载入和测试。
+
 ## 两种构建
 
-在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。构建器用 esbuild 打包 Three 场景模块，再按清单合成完整游戏。网页下载一个带内容哈希的游戏脚本，离线版把相同场景代码直接嵌入页面。开发前先运行 `npm ci`。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
+在仓库根目录运行 `npm ci`、`npm run build`。esbuild 从 [游戏入口](../src/game-entry.js) 解析玩法与 Three 场景的静态依赖，同一份运行代码生成网页和单文件。网页按内容哈希加载程序和素材，离线版将所需字节内嵌。网页可用 `python3 -m http.server 8000 --directory dist` 试玩，本地离线版可直接双击根目录的 `lonelysail.html`。
 
-修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。小变更通过 PR 合入 `release/next` 后，GitHub Actions 运行构建和源码检查，再用 `wrangler-action` 发布 `dist/`，可在[预生产试玩站](https://lonelysail-staging.pages.dev/)验收。经过预生产验收的大版本再从 `release/next` 合入 `main`。`main` 触发同一[部署工作流](../.github/workflows/cloudflare-pages.yml)，将网页发布到 [lonelysail.app](https://lonelysail.app/)。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
+发布工作流从源码生成 `dist/`，其中 `download/lonelysail.html` 是供玩家下载的完整离线文件。开发分支只提交源码和原始素材。`npm run check` 会验证模块引用、运行代码、资源和存档规则，并重新生成两个版本。功能 PR 进入 `release/next` 预生产，验收后的大版本通过发布 PR 晋级 `main`。[发布流程](../AGENTS.md)
 
 [联机架构](online-architecture.md)记录匿名身份、漂流瓶、预生产 Worker 与后续双人直连的接口和费用边界。
 
 ## 运行顺序
 
-`src/manifest.json` 列出样式叠放顺序和游戏脚本的求值顺序。构建器将游戏脚本接成一个经典脚本，保留旧版的词法作用域、函数声明提升和帧循环顺序。添加主游戏脚本时，把它放在对应目录并在清单中登记。场景模块内部使用 ES module import，构建时解析依赖。修改 GLSL 时，同时核对渲染代码设置的 uniform 与顶点布局。
+游戏模块通过具名 `import` / `export` 引用状态所有者。新增文件从实际使用处导入。入口保留启动时必须执行的步骤，样式的层叠顺序在 [game.css](../src/styles/game.css) 中声明。
 
 首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。提前点击启航会解锁声音并登记一次接舵请求，待游戏文件、音频解码、模型解析、海岸纹理及首个游戏画面就绪后执行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
 
@@ -36,6 +46,8 @@
 会暂停航行的面板在开关时重置帧时钟，即使在同一次绘制间隔内打开又关闭。开始循标时，手动查看海图所用的时间不会计入航程。循标中的海图和舱内手记随船继续运行。
 
 每次帧回调最多更新一次音频与面板。天气图和飞沫缓冲在绘制时上传，追赶期间可以继续计算而无需反复上传。`npm test -- frame-pacing` 注入长帧并检查航行、测铅和恢复。
+
+官网的观景页和可操作的游戏共享船体几何、航行动力、海况、相机和绘制模块。修改船壳、帆装或掌舵人时，在 `src/vessels/` 修改几何，`src/render/` 负责上传与绘制。官网通过独立的[观景入口](../src/startup/spectator.js)播放黑珍珠号的航行。航线、镜头和三语文字集中在[官网镜头清单](../tools/website-passages.cjs)。
 
 ## 修改渲染或玩法
 
@@ -68,7 +80,7 @@
 
 ## 验证
 
-`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup renderer-recovery render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。
+`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup renderer-recovery render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。网页入口测试操作正式产物的按钮、海图和下载文件。需要固定海况、推进模拟或读 GPU 计数器的检查使用单独的诊断构建，相应探针在 `tools/qa-bindings.cjs` 中声明。
 
 `npm test -- cloud-continuity film-response` 检查云雨捕获之间的逐帧变化、半浮点/兼容路径的预乘距离、暂停/回退/迁移后的缓存，以及天空和海面读取的雨幕纹理。固定前沿回归可以证明不再硬切换，不能代替自然云运动的实机录像和性能对照。
 

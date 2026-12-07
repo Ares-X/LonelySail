@@ -1,3 +1,30 @@
+import { Boat } from '../vessels/boat-state.js';
+import { Globe } from '../world/geography.js';
+import { byId, setReadout } from '../ui/dom.js';
+import { TAU, angWrap, clamp, smooth, radiansPerDegree } from '../core/math.js';
+import { Weather } from '../world/weather.js';
+import { Islands } from '../world/coastlines.js';
+import { Cam } from '../voyage/camera.js';
+import { HomeBay } from '../voyage/home-bay.js';
+import {
+  Chart, FogWater, TempleView, bearingDeg, chartLeg, courseTo, passageRoom
+} from './chart.js';
+import { input, keyHelm } from '../input/helm.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { S } from '../voyage/state.js';
+import { voyageChartPanel } from '../ui/voyage-pause.js';
+import { trialBuoys } from '../render/passes/surface-objects.js';
+import { MailRelay } from '../harbour/mail-relay.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { resetVoyageClock } from '../startup/frame-loop.js';
+import { setSail } from '../startup/voyage.js';
+
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
   phase:'idle', gates:[], index:0, splits:[], elapsed:0, previous:null, missed:false, range:0, bearing:0, vmg:0,
@@ -321,3 +348,5 @@ const PassagePilot = {
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
+
+export { PassagePilot, SailTrial };

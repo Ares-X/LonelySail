@@ -1,3 +1,15 @@
+import { COLOR_FORMAT, gl } from '../context.js';
+import { clamp, scale3 } from '../../core/math.js';
+import { program, sceneProgram, setU } from '../webgl.js';
+import { PREC, VS_FS } from '../../shaders/sky.js';
+import { MIST_DEPTH } from '../../shaders/composite.js';
+import { Sky } from '../../world/sky.js';
+import { RT, renderProfiles } from '../targets.js';
+import { Storm } from '../../world/trail-and-storm.js';
+import { Cam } from '../../voyage/camera.js';
+import { CampLife } from '../../camping/life.js';
+import { drawFS, resolveSea } from './composite.js';
+
 // The attachment read by the fire is the voyage's resolved opaque depth.
 // The small premultiplied volume and colour-only composite have separate FBOs.
 const campVolumeFS=PREC+MIST_DEPTH+`
@@ -202,3 +214,5 @@ const CampFirePass={
     timer?.end();return true;
   }
 };
+
+export { CampFirePass };

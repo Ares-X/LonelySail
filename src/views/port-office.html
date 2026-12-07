@@ -10,7 +10,7 @@
   <nav id="office-tabs" aria-label="港务页签">
     <div class="office-stations" role="group" aria-label="码头"><h3>码头</h3>
       <button type="button" data-office="freight" aria-label="货运栈桥" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-crate"/></svg><span class="station-name">货运</span><span class="station-full">货运栈桥</span></button>
-      <button type="button" data-office="mail" aria-label="海上邮栈" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-post"/></svg><span class="station-name">邮栈</span><span class="station-full">海上邮栈</span></button>
+      <template data-contract-stations="quay"></template>
       <button type="button" data-office="market" aria-label="码头饭馆" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-soup"/></svg><span class="station-name">饭馆</span><span class="station-full">码头饭馆</span></button>
       <button type="button" data-office="fishhold" aria-label="鱼市收购" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-fish"/></svg><span class="station-name">鱼市</span><span class="station-full">鱼市收购</span></button>
     </div>
@@ -21,7 +21,7 @@
     </div>
     <div class="office-stations" role="group" aria-label="随船"><h3>随船</h3>
       <button type="button" data-office="journal" aria-label="博物手记" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-book"/></svg><span class="station-name">手记</span><span class="station-full">博物手记</span></button>
-      <button type="button" data-office="weather-survey" aria-label="外海测候" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-compass"/></svg><span class="station-name">测候</span><span class="station-full">外海测候</span></button>
+      <template data-contract-stations="aboard"></template>
     </div>
   </nav>
   <main id="office-desk">

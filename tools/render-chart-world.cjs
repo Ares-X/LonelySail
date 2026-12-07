@@ -6,20 +6,23 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
-const { chromium } = require('playwright-core');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const root = path.resolve(__dirname, '..');
 const build = () => execFileSync(process.execPath, ['tools/build-game.cjs'], { cwd: root, stdio: 'inherit' });
 
 (async () => {
-  build();
   const browser = await chromium.launch({
-    channel: process.env.CHROME_CHANNEL || 'chrome',
+    headless:true, channel: process.env.CHROME_CHANNEL || 'chrome',
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : [],
   });
   try {
     const page = await browser.newPage({ offline: true });
-    await page.goto(pathToFileURL(path.join(root, 'lonelysail.html')).href + '?test');
+    await page.goto(pathToFileURL(qaGamePath()).href + '?test&nostart');
+    await waitForVoyageFrame(page);
     const plate = await page.evaluate(() => {
+      const {Chart,DEPARTURE,Globe} = sailQA;
       const canvas = document.createElement('canvas');
       canvas.width = 2560;
       canvas.height = 1280;

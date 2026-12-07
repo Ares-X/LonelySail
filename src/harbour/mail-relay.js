@@ -1,3 +1,27 @@
+import { Boat } from '../vessels/boat-state.js';
+import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
+import { byId, officeIcon } from '../ui/dom.js';
+import { gl } from '../render/context.js';
+import { M4, angWrap, clamp, lerp } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { Waves } from '../world/waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { Weather } from '../world/weather.js';
+import { underway } from '../voyage/routes.js';
+import { Cam } from '../voyage/camera.js';
+import { Chart, TempleView, bearingDeg, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI } from '../ui/hud.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/state.js';
+import { Treasury } from './treasury.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from './freight.js';
+import { PortOffice } from './port-office.js';
+import { FogVoyage } from './fog-voyage.js';
+import { MailboatRenderer } from '../render/passes/mailboat.js';
+
 const MailRelay = {
   lines:{
     sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:38,
@@ -219,7 +243,7 @@ const MailRelay = {
     const j=this.live;
     if (!j) return;
     const hull=this.pose(j.line,this.track(j).travel);
-    const lamp=MailboatWater.drawPacket(P,vp,eye,hull);
+    const lamp=MailboatRenderer.drawPacket(P,vp,eye,hull);
     if (this.handAt?.id!==j.id) return lamp;
     const age=S.simT-this.handAt.time;
     if (age>=2.7) return lamp;
@@ -247,3 +271,5 @@ const MailRelay = {
     return lamp;
   }
 };
+
+export { MailRelay };

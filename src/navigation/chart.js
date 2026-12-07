@@ -1,40 +1,41 @@
+import { Boat } from '../vessels/boat-state.js';
+import {
+  DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth, moonGateIsland, moonGateSight
+} from '../world/geography.js';
+import { gl } from '../render/context.js';
+import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
+import { voyages } from '../voyage/catalog.js';
+import { inView, M4, TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree } from '../core/math.js';
+import { setU } from '../render/webgl.js';
+import { Waves } from '../world/waves.js';
+import { MeshBuilder } from '../vessels/geometry.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { addSeatedHelmsman } from '../vessels/helmsman-geometry.js';
+import { uploadTillerSleeve } from '../vessels/tiller-sleeve.js';
+import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
+import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries } from '../world/coastlines.js';
+import { harbourContact } from '../world/landmarks.js';
+import { Snd } from '../audio/soundscape.js';
+import { vesselMeshes } from '../render/scene-resources.js';
+import { RenderResolution } from '../render/targets.js';
+import { Cam } from '../voyage/camera.js';
+import { Cabin } from '../voyage/cabin.js';
+import { ChartSurvey } from './chart-survey.js';
+import { PassagePilot, SailTrial } from './pilotage.js';
+import { Naturalist } from '../journal/naturalist.js';
+import { UI, skyReading } from '../ui/hud.js';
+import { fishingGrounds } from '../fishing/grounds-and-gear.js';
+import { Fishing } from '../fishing/angling.js';
+import { S } from '../voyage/state.js';
+import { drawVessel } from '../render/passes/vessels.js';
+import { Ledger } from '../storage/ledger.js';
+import { Freight } from '../harbour/freight.js';
+import { PortOffice } from '../harbour/port-office.js';
+import { FogVoyage } from '../harbour/fog-voyage.js';
+import { setSail } from '../startup/voyage.js';
+import { HarbourContracts } from '../harbour/contracts.js';
+
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const byId = id => document.getElementById(id);
-function setReadout(el, text) {
-  if (el.textContent !== text) el.textContent = text;
-}
-function setReadoutAttribute(el, name, value) {
-  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
-}
-function deckToolsOpen() {
-  const menu=byId('deck-tools');
-  return menu.hasAttribute('popover') ? menu.matches(':popover-open') : menu.classList.contains('menu-open');
-}
-function closeDeckTools() {
-  const menu=byId('deck-tools');
-  if (menu.hasAttribute('popover')) menu.hidePopover?.();
-  else {
-    menu.classList.remove('menu-open');
-    byId('deck-tools-toggle').setAttribute('aria-expanded','false');
-  }
-}
-function confirmAction(title,message,accept) {
-  const dialog=byId('decision');
-  byId('decision-title').textContent=title;
-  byId('decision-message').textContent=message;
-  byId('decision-accept').textContent=accept;
-  dialog.returnValue='';
-  dialog.showModal();
-  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true}));
-}
-function officeIcon(name) {
-  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), use=document.createElementNS(ns,'use');
-  svg.setAttribute('class','office-icon'); svg.setAttribute('viewBox','0 0 24 24');
-  svg.setAttribute('aria-hidden','true'); svg.setAttribute('focusable','false');
-  use.setAttribute('href','#pi-'+name); svg.append(use);
-  return svg;
-}
-const radiansPerDegree = Math.PI / 180;
 const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
@@ -196,11 +197,10 @@ function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
 }
 // The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
 const FogWater = (() => {
-  const arch = Islands.landmarks.find(site=>site.kind==='arch');
   const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
   function onArch(u,v,name) {
     const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
-    return {x:arch.x+c*u+s*v,z:arch.z-s*u+c*v,name};
+    return {x:moonGateIsland.x+c*u+s*v,z:moonGateIsland.z-s*u+c*v,name};
   }
   const look=onArch(-36,116,'月门岩北望位');
   const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
@@ -281,7 +281,6 @@ const FogWater = (() => {
     if(Islands.chartDepth(at.x,at.z)>-2){ship.speed=0;return;}
     ship.x=at.x;ship.z=at.z;ship.along=next;
   }
-  const junk=FLEET.find(item=>item.id==='junk');
   const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};
   // A net mender sits on the forward hatch. Reuse the clothed sailor and
   // bind the working hand to her wooden shuttle in deck coordinates.
@@ -289,7 +288,8 @@ const FogWater = (() => {
   function netMender(){
     if(fisher) return fisher;
     const b=new MeshBuilder(),grip=[.12,1.28,1.53],tip=[.13,1.32,1.67];
-    const {sleeve}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
+    const {sleeve:attachment}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
+    const sleeve=uploadTillerSleeve(attachment);
     b.cyl([.10,1.22,1.33],tip,.017,.013,7,[.39,.25,.11],15,true);
     // Mesh net laid across the foredeck, with corks tied to its top rope.
     for(let i=0;i<=8;i++){
@@ -306,6 +306,7 @@ const FogWater = (() => {
     if(!ship) return;
     const x=Globe.dx(ship.x-Waves.originX),z=ship.z-Waves.originZ;
     if(Math.hypot(x-eye[0],z-eye[2])>1100 || !inView(vp,x,z,12,19)) return;
+    const junk=FLEET.find(item=>item.id==='junk');
     const sn=Math.sin(ship.heading),cs=Math.cos(ship.heading),speed=ship.speed||0;
     const bow=Waves.height(x+4*sn,z+4*cs),stern=Waves.height(x-4*sn,z-4*cs);
     const star=Waves.height(x+1.4*cs,z-1.4*sn),port=Waves.height(x-1.4*cs,z+1.4*sn);
@@ -599,10 +600,11 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
-  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth],
+  places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
+    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth];
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
@@ -656,7 +658,7 @@ const Chart = {
     };
     byId('southern-approach').onclick=()=>{
       const next=this.target===southernApproach ? this.approachPort : southernApproach;
-      if (OffshoreMail.live && OffshoreMail.mark===this.target) OffshoreMail.mark=next;
+      HarbourContracts.changeApproach(this.target,next);
       this.select(next); this.updateRoute();
     };
     byId('chart-nearest').onclick = () => {
@@ -967,7 +969,7 @@ const Chart = {
     // On a passage from open water, a light fore-and-aft rig can point higher
     // as it closes the harbour. The plotted laylines and steering share that change.
     const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
-      Freight.cargoKg<=Boat.massKg*.01 && OffshoreMail.live?.stage!=='tow';
+      Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
     p.helmReach=inshore ? 1 : Math.max(noGoAngle(Boat.ship)+.48,1.17);
     const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
@@ -1267,11 +1269,11 @@ const Chart = {
       c.restore();
     }
     if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
-    // Chart the disclosed survey sites beside the player's own or shared mark.
-    const surveyMarks=WeatherSurvey.active?.phase==='survey' ? WeatherSurvey.sites : [];
+    // Show the active commissions' landmarks alongside the player's selected mark.
+    const contractMarks=HarbourContracts.chartMarks();
     const mark=this.target;
-    const showMark=(mark?.kind==='waypoint' || (mark?.journalMark && !overview)) && !surveyMarks.includes(mark);
-    for (const point of showMark ? [...surveyMarks,mark] : surveyMarks) {
+    const showMark=(mark?.kind==='waypoint' || (mark?.journalMark && !overview)) && !contractMarks.includes(mark);
+    for (const point of showMark ? [...contractMarks,mark] : contractMarks) {
       const y=Y(point.z);
       for (const copy of (point.kind==='waypoint' ? [-1,0,1] : [0])) {
         const x=X(point.x)+copy*period;
@@ -1575,4 +1577,9 @@ const Chart = {
     }
     c.fillStyle=ink;c.beginPath();c.arc(0,0,2.3,0,TAU);c.fill();c.restore();
   }
+};
+
+export {
+  Chart, FogWater, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText,
+  islandSightRange, noGoAngle, passageRoom, templeSite
 };

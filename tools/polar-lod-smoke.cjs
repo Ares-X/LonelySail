@@ -1,5 +1,6 @@
 // Cold arrival, both distance thresholds and registered parent geometry, using the real WebGL passes.
 'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 const path=require('node:path');
@@ -7,26 +8,26 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 async function probe({kind,save}){
-  const island=Islands.active.find(I=>I.kind===kind);
+  const island=sailQA.Islands.active.find(I=>I.kind===kind);
   if(!island) throw Error('Route did not reach '+kind);
   // Keep the voyage camera and sun. Isolate this coastline from unrelated streamed tiles.
-  Islands.active=[island];
-  releaseDistantScenery(Weather.absX(),Weather.absZ()+100000);
-  const choose=polarSceneryView, pictures=[], errors=[];
+  sailQA.Islands.active=[island];
+  sailQA.releaseDistantScenery(sailQA.Weather.absX(),sailQA.Weather.absZ()+100000);
+  const choose=sailQA.polarSceneryView, pictures=[], errors=[];
   let time=10, radius=22, passes=[], previous, boundaryDifference=0, maxStep=0, maxChanged=0;
-  polarSceneryView=(site,_screenRadius)=>{
+  sailQA.polarSceneryView=(site,_screenRadius)=>{
     const view=choose(site,radius,time);
     passes.push({level:view.level,mesh:view.mesh,amount:view.parentMix});
     return view;
   };
   function frame(capture){
     passes=[];
-    GAME.render();
+    sailQA.render();
     if(passes.length!==3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
       throw Error('Mirror/depth/main disagree at '+time+' ('+passes.length+' passes)');
     if(capture){
-      const bytes=new Uint8Array(canvas.width*canvas.height*4);
-      gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+      const bytes=new Uint8Array(sailQA.canvas.width*sailQA.canvas.height*4);
+      sailQA.gl.readPixels(0,0,sailQA.canvas.width,sailQA.canvas.height,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
       if(previous && ['ready','step','half'].includes(capture)){
         let diff=0, changed=0;
         for(let i=0;i<bytes.length;i+=4){
@@ -38,12 +39,12 @@ async function probe({kind,save}){
         else {maxStep=Math.max(maxStep,diff);maxChanged=Math.max(maxChanged,changed);}
       }
       previous=bytes;
-      if(save && capture!=='step')pictures.push([capture,canvas.toDataURL('image/jpeg',.89).split(',')[1]]);
+      if(save && capture!=='step')pictures.push([capture,sailQA.canvas.toDataURL('image/jpeg',.89).split(',')[1]]);
     }
     return passes[0].level;
   }
   async function arrive(level){
-    const entry=nearbyScenery.get(island.id+'/ice/'+level);
+    const entry=sailQA.nearbyScenery.get(island.id+'/ice/'+level);
     if(!entry)throw Error('Missing background request at level '+level);
     const until=performance.now()+30000;
     while(!entry.mesh){
@@ -59,19 +60,19 @@ async function probe({kind,save}){
     const grid=parent.iceGrid, byVertex=new Map();
     for(let i=0;i<grid.pos.length/2;i++)byVertex.set(key(grid.pos,grid.samples,i),i);
     const buffer=(handle,Type,target)=>{
-      gl.bindBuffer(target,handle);
-      const a=new Type(gl.getBufferParameter(target,gl.BUFFER_SIZE)/Type.BYTES_PER_ELEMENT);
-      gl.getBufferSubData(target,0,a);return a;
+      sailQA.gl.bindBuffer(target,handle);
+      const a=new Type(sailQA.gl.getBufferParameter(target,sailQA.gl.BUFFER_SIZE)/Type.BYTES_PER_ELEMENT);
+      sailQA.gl.getBufferSubData(target,0,a);return a;
     };
-    gl.bindVertexArray(null);
-    const pos=buffer(fine.bufs[2],Float32Array,gl.ARRAY_BUFFER),normal=buffer(fine.bufs[3],Float32Array,gl.ARRAY_BUFFER);
+    sailQA.gl.bindVertexArray(null);
+    const pos=buffer(fine.bufs[2],Float32Array,sailQA.gl.ARRAY_BUFFER),normal=buffer(fine.bufs[3],Float32Array,sailQA.gl.ARRAY_BUFFER);
     const parentId=new Uint32Array(pos.length/2);
     for(let i=0;i<parentId.length;i++){
       const id=byVertex.get(key(pos,normal,i)); if(id===undefined)throw Error('Unregistered child vertex');
       parentId[i]=id;
     }
-    const indices=buffer(fine.ib,fine.indexType===gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
-    const previousIndices=buffer(parent.ib,parent.indexType===gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
+    const indices=buffer(fine.ib,fine.indexType===sailQA.gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,sailQA.gl.ELEMENT_ARRAY_BUFFER);
+    const previousIndices=buffer(parent.ib,parent.indexType===sailQA.gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,sailQA.gl.ELEMENT_ARRAY_BUFFER);
     const triangles=new Set();
     for(let i=0;i<previousIndices.length;i+=3)triangles.add(previousIndices[i]+','+previousIndices[i+1]+','+previousIndices[i+2]);
     for(let i=0;i<indices.length;i+=3){
@@ -79,7 +80,7 @@ async function probe({kind,save}){
       if(a!==b && b!==c && a!==c && !triangles.delete(a+','+b+','+c))throw Error('Child triangle crosses the parent surface');
     }
     if(triangles.size)throw Error('Missing parent faces');
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
+    sailQA.gl.bindBuffer(sailQA.gl.ELEMENT_ARRAY_BUFFER,null);
     return previousIndices.length/3;
   }
   function settle(target,from){
@@ -116,9 +117,9 @@ async function probe({kind,save}){
       radius=px;time+=34;if(frame()!==1)throw Error('Mid tier chatter');
     }
     radius=25;time+=34;frame();settle(2,1);
-    errors.push(gl.getError());
+    errors.push(sailQA.gl.getError());
     return {faces,boundaryDifference,maxStep,maxChanged,pictures,errors};
-  }finally{polarSceneryView=choose;}
+  }finally{sailQA.polarSceneryView=choose;}
 }
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -128,8 +129,8 @@ async function probe({kind,save}){
       try{
         const errors=[];
         page.on('pageerror',e=>errors.push(e.message));
-        await page.goto(pathToFileURL(path.resolve(__dirname,'../lonelysail.html'))+'?test&scene='+scene);
-        await page.waitForFunction(()=>!!window.GAME);
+        await page.goto(pathToFileURL(qaGamePath())+'?test&scene='+scene);
+        await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
         const dir=process.env.POLAR_FRAMES_DIR;
         const result=await page.evaluate(probe,{kind,save:!!dir});
         for(const [label,base64] of result.pictures)

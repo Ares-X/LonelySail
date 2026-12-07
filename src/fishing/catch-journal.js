@@ -1,3 +1,24 @@
+import { Boat } from '../vessels/boat-state.js';
+import { byId, closeDeckTools } from '../ui/dom.js';
+import { Globe } from '../world/geography.js';
+import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
+import { Waves } from '../world/waves.js';
+import { Weather } from '../world/weather.js';
+import { Snd } from '../audio/soundscape.js';
+import { Chart } from '../navigation/chart.js';
+import { shipClock } from '../input/helm.js';
+import { UI } from '../ui/hud.js';
+import {
+  fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
+  fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers
+} from './grounds-and-gear.js';
+import { Fishing, specimenVisualSeed } from './angling.js';
+import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
+import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
+import { S } from '../voyage/state.js';
+import { Ledger } from '../storage/ledger.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
+
 /* ---------- tackle, fishing controls and the catch journal ---------- */
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
 // that was landed. Project just the selected specimen into paper and ink;
@@ -894,3 +915,5 @@ const FishingHUD = {
     else byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[phase];
   }
 };
+
+export { FishGuide, FishingHUD, FishingLead, drawFishPlate };
