@@ -1134,11 +1134,13 @@ const Chart = {
       c.restore();
     }
     if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
-    // Personal soundings belong to the local chart; shared waypoints can also guide an ocean crossing.
-    const point=this.target, shared=point?.kind==='waypoint';
-    if (shared || (point?.journalMark && !overview)) {
+    // Chart the disclosed survey sites beside the player's own or shared mark.
+    const surveyMarks=WeatherSurvey.active?.phase==='survey' ? WeatherSurvey.sites : [];
+    const mark=this.target;
+    const showMark=(mark?.kind==='waypoint' || (mark?.journalMark && !overview)) && !surveyMarks.includes(mark);
+    for (const point of showMark ? [...surveyMarks,mark] : surveyMarks) {
       const y=Y(point.z);
-      for (const copy of (shared ? [-1,0,1] : [0])) {
+      for (const copy of (point.kind==='waypoint' ? [-1,0,1] : [0])) {
         const x=X(point.x)+copy*period;
         if (x<l || x>r || y<t || y>b) continue;
         c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;

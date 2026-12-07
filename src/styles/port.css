@@ -44,6 +44,7 @@
 #office-content button.office-secondary{background:transparent;color:#355448;border-color:#95a58a}
 #office-content button.office-secondary:hover:not(:disabled){background:#e1e6d5}
 #office-content button.office-cancel{background:transparent;color:#805340;border-color:#bba594}
+#office-content .survey-office-actions{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 #office-content select{color:#273d32;background-color:#faf4e4;max-width:100%}
 #office-content button:disabled{color:#646756;background:#e1e1cf;border-color:#c3c6af;opacity:1;cursor:default}
 #port-office :focus-visible{outline:3px solid #a6552c;outline-offset:2px}

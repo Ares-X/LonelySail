@@ -4,7 +4,7 @@ const Ledger = {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
       offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
       journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
-      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()};
+      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh(), weatherSurvey:WeatherSurvey.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -36,6 +36,7 @@ const Ledger = {
     Naturalist.validateDiscoveries(saved.journal.discoveries);
     Archaeology.validate(saved.archaeology);
     VoyageLog.validate(saved.logbook);
+    WeatherSurvey.validate(saved.weatherSurvey);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;

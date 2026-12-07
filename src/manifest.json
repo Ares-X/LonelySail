@@ -101,6 +101,7 @@
     "harbour/shore-salvage.js",
     "harbour/mail-relay.js",
     "harbour/freight.js",
+    "harbour/weather-survey.js",
     "harbour/port-office.js",
     "voyage/position.js",
     "voyage/anchorage.js",
