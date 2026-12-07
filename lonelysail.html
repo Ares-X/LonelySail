@@ -39571,7 +39571,7 @@ const Naturalist = {
   },
   async readImage(entry,store) {
     if (entry.image) return entry.image;
-    store ??= Ledger.db.transaction('accounts').objectStore('accounts');
+    store ??= Ledger.transaction().objectStore('accounts');
     const req=store.get('photo:'+entry.id);
     return new Promise((resolve,reject)=>{
       req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
@@ -49190,9 +49190,34 @@ const Ledger = {
     this.state=this.fresh();
     this.ready=new Promise((resolve,reject)=>{
       const req=indexedDB.open(voyageProgressPrefix()+'harbour',1);
-      req.onupgradeneeded=()=>req.result.createObjectStore('accounts');
-      req.onerror=()=>reject(req.error);
-      req.onsuccess=()=>{this.db=req.result; resolve();};
+      let reminder;
+      req.onblocked=()=>{
+        this.showNotice('请关闭其他孤帆标签页，以便升级航海存档。');
+        reminder=setTimeout(()=>this.showNotice('存档升级仍在等待。请关闭其他孤帆标签页，升级会自动继续。'),8000);
+      };
+      req.onupgradeneeded=event=>{
+        clearTimeout(reminder);
+        if (event.oldVersion===0) req.result.createObjectStore('accounts');
+      };
+      req.onerror=()=>{
+        clearTimeout(reminder);
+        reject(req.error.name==='VersionError' ? Error('请用新版孤帆打开这份存档。') : req.error);
+      };
+      req.onsuccess=()=>{
+        clearTimeout(reminder);
+        this.db=req.result;
+        this.error='';
+        this.db.onversionchange=()=>{
+          // Existing transactions can finish. Further reads and writes belong
+          // to the upgraded page, including focus and BroadcastChannel refreshes.
+          this.db.close();
+          this.db=null;
+          this.loaded=false;
+          this.restarting=true;
+          this.showNotice('另一标签页正在更改航海存档。请刷新并使用新版孤帆继续。');
+        };
+        resolve();
+      };
     }).then(async()=>{
       try { await FishMarket.restore(); } catch (err) { UI.toast('鱼没收进舱 · '+err.message); }
       await this.reload();
@@ -49208,10 +49233,20 @@ const Ledger = {
     addEventListener('focus',()=>this.sync());
     document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
   },
+  showNotice(message) {
+    this.error=message;
+    PortOffice.refresh();
+    UI.toast(message);
+  },
+  transaction(mode='readonly') {
+    if (!this.db) throw Error(this.error || '正在读取航海账本。');
+    return this.db.transaction('accounts',mode);
+  },
   sync() {
-    if (this.loaded || this.damagedAccount) this.reload().catch(err=>UI.toast('账本没读出来 · '+err.message));
+    if (this.db && (this.loaded || this.damagedAccount)) this.reload().catch(err=>UI.toast('账本没读出来 · '+err.message));
   },
   publish(state) {
+    if (!this.db) return;
     if (this.loaded && state.archiveId===this.state.archiveId && state.revision<=this.state.revision) return;
     this.loaded=true; this.state=state;
     dispatchEvent(new Event('ledgerchange'));
@@ -49229,7 +49264,7 @@ const Ledger = {
   },
   reload() {
     return new Promise((resolve,reject)=>{
-      const req=this.db.transaction('accounts').objectStore('accounts').get('captain');
+      const req=this.transaction().objectStore('accounts').get('captain');
       // A record readAccount rejects ends the promise here; an exception in this
       // callback would settle nothing and leave every "await Ledger.ready" hanging.
       req.onsuccess=()=>{
@@ -49250,7 +49285,7 @@ const Ledger = {
   },
   write(edit,beforePublish,repair) {
     return new Promise((resolve,reject)=>{
-      const tx=this.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
+      const tx=this.transaction('readwrite'), store=tx.objectStore('accounts');
       const req=store.get('captain');
       let draft, result, cause;
       req.onsuccess=()=>{
@@ -49314,7 +49349,7 @@ const SaveArchive = {
     if (await VoyageLog.flush(true)===false) throw Error('航海日志尚未保存，请稍后再备份。');
     await FishMarket.restore();
     return new Promise((resolve,reject)=>{
-      const tx=Ledger.db.transaction('accounts'), store=tx.objectStore('accounts');
+      const tx=Ledger.transaction(), store=tx.objectStore('accounts');
       const req=store.get('captain');
       req.onerror=()=>reject(req.error);
       req.onsuccess=async()=>{
@@ -52474,7 +52509,7 @@ function checkpointVoyageWrites() {
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
   pendingVoyageWrites=Promise.all([Ledger.ready,VoyageLog.flush(true),saveAtSea && VoyageSurvival.checkpoint(true)]).then(()=>new Promise(resolve=>{
-    const tx=Ledger.db.transaction('accounts','readonly');
+    const tx=Ledger.transaction();
     tx.objectStore('accounts').getKey('captain');
     tx.oncomplete=tx.onabort=resolve;
   })).catch(error=>console.warn('voyage checkpoint',error));
