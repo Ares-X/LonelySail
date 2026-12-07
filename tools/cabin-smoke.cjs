@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function ready(page,scene,ticking=false){
@@ -28,7 +28,7 @@ async function lightSample(page){
   });
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   const errors=[];
   try{
     const desktop=await browser.newContext({viewport:{width:960,height:540},offline:true});

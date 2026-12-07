@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const kinds = ['crack', 'double', 'roll', 'peel'];
 const seeds = [213, 509, 781, 1201];
@@ -187,8 +187,7 @@ async function checkStormSelection(page) {
 async function main() {
   const file = path.resolve(process.argv[2] || qaGamePath());
   const sample = process.argv[3];
-  const args = process.platform === 'darwin' ? ['--use-angle=metal'] : [];
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args});
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage();
     await page.goto(pathToFileURL(file).href+'?test');

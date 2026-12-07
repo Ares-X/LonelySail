@@ -12,7 +12,7 @@ const {execFileSync,spawn} = require('node:child_process');
 const {once} = require('node:events');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const {offlineRevision} = require('./offline-revision.cjs');
 
 const root = path.join(__dirname,'..');
@@ -288,8 +288,7 @@ async function main() {
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'lone-light-render-'));
   let browser;
   try{
-    browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-      args:process.platform==='darwin'?['--use-angle=metal']:[]});
+    browser=await launchBrowser();
     const gamePath=qaGamePath(),url=pathToFileURL(gamePath).href;
     if(!capture&&!baselineOnly){
       const checks=await checkPlayback(browser,url);

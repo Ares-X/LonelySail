@@ -8,7 +8,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 
@@ -560,8 +560,7 @@ async function offlineVoyage(page, site) {
 }
 
 (async () => {
-  const browser = await chromium.launch({headless:true, channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   let site;
   try {
     const remote=process.argv[2];

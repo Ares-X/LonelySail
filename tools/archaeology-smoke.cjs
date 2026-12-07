@@ -1,6 +1,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const fs=require('node:fs/promises');
@@ -75,8 +75,7 @@ async function shot(page,id){
 }
 
 (async()=>{
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   const failures=[];
   try{
     const page=await browser.newPage({viewport:{width:880,height:525},offline:true,reducedMotion:'reduce'});

@@ -2,7 +2,7 @@
 'use strict';
 const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
-const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {devices, launchBrowser} = require('./browser.cjs');
 
 const site = process.env.LONELYSAIL_ENCOUNTER_URL;
 const forceRelay = process.env.LONELYSAIL_ENCOUNTER_TEST_TURN==='1';
@@ -108,12 +108,10 @@ async function waitForInvitePrompt(page) {
 let stage = 'browser startup';
 (async()=>{
   const instrument = instrumentEncounterSite(site);
-  const launch = {headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []};
-  const desktop = await chromium.launch(launch);
+  const desktop = await launchBrowser();
   let mobile, thirdBrowser, code;
   try {
-    mobile = await chromium.launch(launch);
+    mobile = await launchBrowser();
     const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
     const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
     await Promise.all([host,guest].map(instrument));
@@ -188,7 +186,7 @@ let stage = 'browser startup';
     }
 
     stage = 'third captain rejected';
-    thirdBrowser = await chromium.launch(launch);
+    thirdBrowser = await launchBrowser();
     const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce'});
     await instrument(third);
     const thirdTraffic = observe(third,()=>code);

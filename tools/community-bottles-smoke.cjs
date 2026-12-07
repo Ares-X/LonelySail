@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {devices, launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 
 async function serve(handler) {
@@ -86,8 +86,7 @@ async function status(page,message) {
   const fixture=deployed ? null : await localSite();
   const site=deployed || fixture.url;
   const url=new URL('/?nostart',site).href;
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
+  const browser=await launchBrowser();
   try {
     const captain=await browser.newPage(), visitor=await browser.newPage(devices['Pixel 7']);
     const errors=[], calls=[];
