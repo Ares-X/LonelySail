@@ -261,11 +261,10 @@ const Snd = {
     window.addEventListener('pagehide',quietLocalVoices);
     this.ready = true;
   },
-  async loadFoley(encoded, cues) {
-    const ctx = this.ctx, binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
-    const bank = await ctx.decodeAudioData(bytes.buffer);
+  async loadFoley(url, cues) {
+    const ctx = this.ctx, response = await fetch(url);
+    if (!response.ok) throw Error('Unable to load voyage audio: ' + response.status);
+    const bank = await ctx.decodeAudioData(await response.arrayBuffer());
     const clips = {};
     for (const [name, [offset, duration, channels]] of Object.entries(cues)) {
       const start = Math.round(offset * bank.sampleRate), length = Math.round(duration * bank.sampleRate);

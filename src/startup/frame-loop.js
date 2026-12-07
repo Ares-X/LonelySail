@@ -48,6 +48,9 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // for normal sailing and fishing when their clock has materially slowed.
   if (!PassagePilot.target && advanced<elapsed*.85) S.clockSlowed=true;
   else if (PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
+  // The sun and night level drive the world on every step. Mix the final
+  // sky palette before thunder, meteors and the renderer consume it.
+  if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
   if (underway && !Anchorage.point && !CampShore.active && VoyageSurvival.phase==='aboard') {
     window.recordLonelySailTime?.(advanced);

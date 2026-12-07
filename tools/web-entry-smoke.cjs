@@ -11,7 +11,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
-  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4'};
+  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
 
 async function startSite() {
   const files = renderBuild(true);
@@ -55,6 +55,8 @@ async function queuedVoyage(page, site) {
   }
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
+  assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
+  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
   assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
   await page.waitForFunction(() => coastMaterials.ready);
   assert.ok(await page.locator('#departure-footer').isHidden());
@@ -170,6 +172,7 @@ async function retryAndDirectVoyage(page, site) {
   assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
   assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'An offshore entry must leave near-field models unloaded');
+  assert.ok(!site.requests.some(name => name.endsWith('.mp3')), 'Silent sailing must leave audio banks unloaded');
   await checkScene(page);
 }
 
@@ -188,6 +191,7 @@ async function offlineVoyage(page) {
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop');
+    assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
     await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');

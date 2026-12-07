@@ -1,3 +1,9 @@
+// The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
+// glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
+function vesselAnimationTime(seconds){
+  return seconds%(100*TAU);
+}
+
 function boatCommon(P, W, lanternPos) {
   setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uStrike',Storm.light);
   setU(P,'uSecondLamp',[0,0,0,0]);
@@ -5,7 +11,7 @@ function boatCommon(P, W, lanternPos) {
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
   setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
-  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t);
+  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', vesselAnimationTime(S.t));
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
 const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
@@ -197,7 +203,7 @@ function drawVesselShadow(timer) {
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
     const caster=PR.shadow; gl.useProgram(caster.p);
-    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
+    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',vesselAnimationTime(S.t));
     drawVessel(caster);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     timer?.end();

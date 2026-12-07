@@ -79,12 +79,12 @@ const trialBuoys = {
     setU(P,'uApparent',Boat.tw);
     for (let i=0;i<2;i++) {
       const m=this.meshes[i];
-      setU(P,'uT',S.t + i*.37);
+      setU(P,'uT',vesselAnimationTime(S.t+i*.37));
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
       gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
     }
-    setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
+    setU(P,'uT',vesselAnimationTime(S.t)); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 
