@@ -16,6 +16,7 @@
 <!-- include views/icons.html -->
 <!-- include views/decision.html -->
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
+<div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <div id="departure-name"><span lang="en">Lone Sail</span><h1 id="departure-title">孤帆</h1></div>
@@ -40,17 +41,35 @@
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
-    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
+    <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
     <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
     <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg>归帆湾</button>
+    <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <section id="deck-controls" aria-label="甲板活动" hidden>
+      <div role="group" aria-label="甲板位置">
+        <button type="button" data-deck-station="helm">舵位</button>
+        <button type="button" data-deck-station="bow">船头</button>
+        <button type="button" data-deck-station="mast">桅旁</button>
+        <button type="button" data-deck-station="stern">船尾</button>
+      </div>
+      <div role="group" aria-label="甲板用具">
+        <button type="button" id="deck-seat">坐下</button>
+        <button type="button" id="deck-glass">望远镜</button>
+        <button type="button" id="deck-light">船灯 · 自动</button>
+        <button type="button" id="deck-hide-hud">隐藏界面</button>
+        <button type="button" id="deck-leave">离开甲板</button>
+      </div>
+    </section>
     <section id="trial-panel" aria-label="绕标试航">
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
@@ -130,6 +149,7 @@
 <!-- include views/mail-paper.html -->
 <!-- include views/fish-book.html -->
 </div>
+<button type="button" class="hud-button" id="deck-show-hud">显示界面</button>
 <template id="keeper-letter">
   <article class="keeper-letter">
     <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>

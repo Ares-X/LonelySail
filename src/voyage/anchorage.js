@@ -1,0 +1,210 @@
+const Anchorage = {
+  point:null, motion:null,
+  get bow() { return .38*Boat.ship.length; },
+  init() {
+    byId('anchor-drop').onclick=()=>this.drop();
+    byId('anchor-raise').onclick=()=>this.raise();
+    byId('anchor-rest').onclick=()=>this.rest();
+    addEventListener('pagehide',()=>this.save());
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) this.save();
+    });
+  },
+  sync() {
+    byId('anchor-drop').hidden=!underway || !!this.point || TempleView.active;
+    byId('anchor-watch').hidden=!this.point;
+    if (!this.point) return;
+    setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
+  },
+  survey(point,ship,cargoKg,position) {
+    // Sound from mean sea level so a passing crest cannot change a berth.
+    const bed=fishingBedAt(point,0);
+    if (bed.kind==='deep' || bed.depth>18) return '水太深，找一处浅湾再抛锚';
+    if (bed.kind==='rock') return '岩礁底容易挂锚，找砂砾或软泥底';
+    const sections=waterplanes.get(ship);
+    const draft=1.3*ship.depth+ship.loadDraft+cargoKg/(seaDensity*sections.hydro.waterplaneM2);
+    const safeDepth=draft+.55;
+    if (bed.depth<safeDepth) return '水太浅，船底留不出安全余量';
+    const bow=.38*ship.length, scope=clamp(.38*bed.depth,1.2,5);
+    // The entire swept berth has to clear the bed, including the loaded keel
+    // and stern as the boat swings around its bow. Test the same quay fenders
+    // used by steering and let normal collision resolution handle motion.
+    const radius=bow+scope;
+    const clear=(x,z,fx,fz)=>{
+      if (harbourContact(x,z,fx,fz,ship.length*.53,sections[1].edge+.7))
+        return '附近有码头或栈桥，留出回转余地再抛锚';
+      for (const section of sections) for (let side=-1;side<=1;side+=2) {
+        const edge=side*(section.edge+.7);
+        if (Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx)>-safeDepth)
+          return '附近有浅礁，留出回转余地再抛锚';
+      }
+      return '';
+    };
+    if (position) {
+      const danger=clear(position.x,position.z,Math.sin(position.heading),Math.cos(position.heading));
+      if (danger) return danger;
+    }
+    for (let i=0;i<16;i++) {
+      const angle=TAU*i/16, dx=Math.sin(angle), dz=Math.cos(angle);
+      const danger=clear(point.x+radius*dx,point.z+radius*dz,-dx,-dz);
+      if (danger) return danger;
+    }
+    return {...point,...bed,radius};
+  },
+  exposed(point) {
+    const W=Weather.cur;
+    if (W.storm>.50 || Waves.Hs>2.3 || W.wind>15) return true;
+    if (W.wind<10 && Waves.Hs<1.45) return false;
+    const dx=Math.sin(Waves.windAng), dz=Math.cos(Waves.windAng);
+    for (let d=35;d<=245;d+=15) {
+      if (Islands.chartDepth(point.x-d*dx,point.z-d*dz)>1) return false;
+    }
+    return true;
+  },
+  drop() {
+    if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
+    if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
+    if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
+      UI.toast('先结束正在进行的试航或外海任务'); return;
+    }
+    if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { UI.toast('先收帆，等船慢下来再抛锚'); return; }
+    const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
+    const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
+    const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
+    if (typeof survey==='string') { UI.toast(survey); return; }
+    if (this.exposed(survey)) { UI.toast('这里风浪太大，找一处背风湾'); return; }
+    PassagePilot.stop(); PassagePilot.departureHeading=null;
+    resetInput();
+    this.point=survey;
+    this.motion={point:survey, started:S.simT, raising:false};
+    Boat.area=0;
+    this.play(false);
+    this.sync();
+    this.save();
+    UI.toast('锚已下水，可以留在湾里休息或钓鱼');
+  },
+  raise(quiet=false) {
+    if (!this.point) return;
+    this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    this.point=null;
+    if (!quiet) {
+      resetInput();
+      this.play(true);
+      UI.toast('已起锚，可以升帆');
+    }
+    this.sync();
+    this.save();
+  },
+  async rest() {
+    const point=this.point;
+    if (!point || modalPaused()) return;
+    if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
+    if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (point!==this.point || this.exposed(point)) return;
+    const dawn=6.1;
+    const hours=(dawn-Weather.hour+24)%24;
+    S.wt+=60*hours;
+    Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
+    Weather.sampleNatural(); Weather.advancePreview(0);
+    Object.assign(Weather.cur,Weather.compute(Weather.F));
+    Sky.update(Weather.cur,dawn);
+    WMap.build();
+    Storm.pending=null; Storm.seq=null; Storm.flash=0; Storm.bolt[2]=0;
+    showerCapture.ready=false; skyCapture.time=-Infinity;
+    this.save();
+    UI.toast('清晨已到 · 船仍在锚位');
+  },
+  // Damped restraint in earth coordinates. Keep normal heave and wave forces,
+  // and swing slowly toward the wind without bypassing keel or quay contact.
+  restrain(boat,dt,fx,fz) {
+    const point=this.point, wind=Weather.cur.wind<.7?boat.heading+Math.PI:Waves.windAng;
+    const downX=Math.sin(wind), downZ=Math.cos(wind);
+    const dx=Globe.dx(point.x-Weather.absX()), dz=point.z-Weather.absZ();
+    const aft=.70*point.radius;
+    const goalX=dx+aft*downX, goalZ=dz+aft*downZ;
+    const damp=Math.exp(-1.9*dt);
+    boat.u=boat.u*damp+.28*(goalX*fx+goalZ*fz)*dt;
+    boat.v=boat.v*damp+.28*(goalX*fz-goalZ*fx)*dt;
+    const speed=Math.hypot(boat.u,boat.v), scale=Math.min(1,.65/Math.max(.01,speed));
+    boat.u*=scale; boat.v*=scale;
+    const angle=angWrap(wind+Math.PI-boat.heading);
+    boat.yawRate=clamp(boat.yawRate*damp+.15*angle*dt,-.21,.21);
+  },
+  play(raising) {
+    if (!Snd.ready || Snd.ctx.state!=='running') return;
+    const t=Snd.ctx.currentTime, out=Snd.fxPan(Snd.directionPan(-Math.sin(Boat.heading),-Math.cos(Boat.heading))*.35);
+    for (let i=0;i<5;i++) {
+      const at=t+i*(raising?.13:.066);
+      Snd.burst(Snd.pink,at,.057,1250+210*i,2.2,.11,'bandpass',out,.004,550);
+      Snd.tone(at,.062,780+32*i,598,.024,out,'triangle',.002);
+    }
+    if (!raising) Snd.burst(Snd.brown,t+.43,.20,410,.65,.25,'lowpass',out,.016,190);
+  },
+  save() {
+    try {
+      const state={...history.state};
+      if (this.point) {
+        state.loneSailAnchorage={x:this.point.x,z:this.point.z,cargoKg:Freight.cargoKg,
+          position:{...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast}};
+      } else {
+        if (!state.loneSailAnchorage) return;
+        // A previous graphics checkpoint of this same anchored position
+        // must not become a second source of truth after weighing anchor.
+        delete state.loneSailAnchorage;
+        delete state.loneSailPosition;
+      }
+      history.replaceState(state,'');
+      return true;
+    } catch { return false; }
+  },
+  read() {
+    try {
+      const saved=history.state?.loneSailAnchorage;
+      if (!saved) return null;
+      const position=saved.position && readGraphicsVoyage(saved.position);
+      if (position && [saved.x,saved.z,saved.cargoKg].every(Number.isFinite) &&
+          saved.cargoKg>=0 && position.area<=.08) {
+        const ship=FLEET.find(s=>s.id===position.ship);
+        const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
+        const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
+        if (typeof survey!=='string' &&
+            Math.hypot(Globe.dx(position.x-point.x),position.z-point.z)<=survey.radius+1) return {position,point:survey,ship};
+      }
+      this.save();
+      return null;
+    } catch { return null; }
+  },
+  draw(P) {
+    const active=this.motion;
+    const elapsed=active ? S.simT-active.started : Infinity;
+    if (!this.point && elapsed>1.3) return;
+    const point=this.point || active.point;
+    const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
+    const bow=this.bow, ship=Boat.ship;
+    const start=M4.xform(Boat.model,[0,fleetDeck(ship,bow)+.03,bow]);
+    const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
+    const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
+    if (!this.chain) {
+      const chain=new MeshBuilder(), iron=[.23,.205,.167];
+      chain.cyl([0,0,0],[0,0,1],.021,.021,6,iron,0);
+      this.chain=chain.build();
+      const anchor=new MeshBuilder();
+      anchor.cyl([0,-.16,0],[0,.37,0],.038,.025,6,iron,0,true);
+      anchor.cyl([-.21,.28,0],[.21,.28,0],.025,.025,6,iron,0,true);
+      for (const side of [-1,1]) {
+        anchor.cyl([0,-.16,0],[side*.18,-.09,.02],.040,.035,6,iron,0);
+        anchor.cyl([side*.18,-.09,.02],[side*.26,.07,.06],.035,.012,6,iron,0,true);
+      }
+      this.iron=anchor.build();
+    }
+    const rise=end[1]-start[1], span=Math.hypot(end[0]-start[0],end[2]-start[2]);
+    const model=M4.trs(start,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
+    const length=Math.hypot(rise,span);
+    for (let i=8;i<=10;i++) model[i]*=length;
+    setU(P,'uModel',model); gl.bindVertexArray(this.chain.vao); gl.drawArrays(gl.TRIANGLES,0,this.chain.count);
+    if (elapsed<1.3) {
+      setU(P,'uModel',M4.trs(end,Boat.heading,0,0));
+      gl.bindVertexArray(this.iron.vao); gl.drawArrays(gl.TRIANGLES,0,this.iron.count);
+    }
+  }
+};

@@ -472,7 +472,7 @@ const Boat = {
       if (newLee !== this.lee && ap[1] > .6 && this.area > .1) this.gybe = 1;
       this.lee = newLee;
     }
-    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id);
+    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
     const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
     const cargoKg = Freight.cargoKg;
     const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
@@ -482,7 +482,7 @@ const Boat = {
     this.sheet = clamp(this.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
-    this.area = clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
+    this.area = anchored ? 0 : clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
     // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
     // On square rigs the crew works the course clewlines, with a longer haul.
@@ -580,7 +580,8 @@ const Boat = {
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || HomeBay.held || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
+    const moored=!underway || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+    if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
     // the lateral slip and gradually bends the track into the new heading.

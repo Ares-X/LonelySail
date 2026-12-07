@@ -10,7 +10,7 @@ const HomeBay={
   get state() { return Ledger.state?.homeBay; },
   get range() { return Math.hypot(Globe.dx(homeBayBerth.x-Weather.absX()),homeBayBerth.z-Weather.absZ()); },
   get held() { return this.tiedShip===Boat.ship && this.range<21; },
-  get anchored() { return typeof Anchorage!=='undefined' && !!Anchorage.point && this.range<21; },
+  get anchored() { return !!Anchorage.point && this.range<21; },
   canTie() {
     if (this.range>=18 || !underway || this.anchored || Boat.ground>0 ||
         Fishing.phase!=='off' || TempleView.active || SailTrial.phase==='sailing' ||
