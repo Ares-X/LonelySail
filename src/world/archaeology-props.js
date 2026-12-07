@@ -76,6 +76,7 @@ function buildArchaeologyProp(kind,wreckHull) {
     const {x,z,yaw}=Archaeology.props.wreck, base=Islands.chartDepth(x,z);
     const cos=Math.cos(yaw),sin=Math.sin(yaw);
     const ground=(x0,z0)=>Islands.chartDepth(x+x0*cos+z0*sin,z-x0*sin+z0*cos)-base;
+    const wreckWood=wreckHull?[.222,.154,.101]:wood;
     if (wreckHull) {
       addKilnWreckHull(b,wreckHull,ground);
       const bed=(x0,z0)=>[x0,ground(x0,z0)+.07,z0];
@@ -89,13 +90,14 @@ function buildArchaeologyProp(kind,wreckHull) {
         [bed(-1.92,.46),bed(-2.62,1.78),.103],
         [bed(-1.88,1.71),bed(-1.94,2.98),.096],
         [bed(.40,-2.09),bed(.88,-.94),.068]
-      ]) b.cyl(a,c,width,.027,5,scale3(wood,.68),15,true);
+      ]) b.cyl(a,c,width,.027,5,scale3(wreckWood,.72),15,true);
     }
     const curve=(z0,a,rise)=>{
       const centre=-.7+.16*z0, breadth=2.1+.65*Math.sin(Math.PI*(z0+7)/15);
       const x0=centre+breadth*Math.sin(a);
       return [x0,ground(centre,z0)+.22+rise*(1-Math.cos(a)),z0];
     };
+    const iron=[.075,.052,.037];
     for(let i=0;i<12;i++){
       const z0=-7.2+i*1.31;
       if (wreckHull && (z0 < -3 || z0 > 3.6)) continue;
@@ -103,7 +105,16 @@ function buildArchaeologyProp(kind,wreckHull) {
       const rise=2.8+.54*ihash(i,2,475);
       for(let j=0;j<12;j++){
         const p=curve(z0,lerp(start,end,j/12),rise), q=curve(z0,lerp(start,end,(j+1)/12),rise);
-        b.cyl(p,q,.148,.136,7,i%3===0?tar:wood,15);
+        b.cyl(p,q,.148,.136,7,i%3===0?tar:wreckWood,15);
+      }
+      if (wreckHull) {
+        // Corroded fastening heads survive on the exposed frame joints.
+        for (const a of [-.97,-.68]) {
+          const [x0,y0]=curve(z0,a,rise);
+          b.cyl([x0-.136,y0,z0],[x0-.159,y0,z0],.030,.023,5,iron,vesselMaterial.forgedIron,true);
+        }
+        const splitEnd=curve(z0,start,rise), inside=curve(z0,start+.035,rise);
+        b.cyl(inside,splitEnd,.145,.122,7,scale3(wreckWood,.98),15,true);
       }
     }
     for(let j=0;j<7;j++){
@@ -112,13 +123,13 @@ function buildArchaeologyProp(kind,wreckHull) {
       const runs=wreckHull ? 3 : 5;
       for(let i=0;i<runs;i++){
         const z0=start+1.23*i, p=curve(z0,a,3.13), q=curve(z0+1.23,a,3.13);
-        b.cyl(p,q,.16,.18,7,scale3(wood,.62+.10*j),15);
+        b.cyl(p,q,.16,.18,7,scale3(wreckWood,.62+.10*j),15);
       }
     }
     const mastY=ground(-.2,-.87)+.62;
-    b.cyl([-.2,mastY,-.87],[-1.35,mastY+5.8,1.3],.195,.134,11,wood,15);
+    b.cyl([-.2,mastY,-.87],[-1.35,mastY+5.8,1.3],.195,.134,11,wreckWood,15);
     if (wreckHull) {
-      const split=[.41,.24,.53,.14,.29], exposedOak=[.37,.267,.169];
+      const split=[.41,.24,.53,.14,.29], exposedOak=[.246,.174,.113];
       for (let i=0;i<split.length;i++) {
         const a=i*TAU/split.length, dx=.095*Math.cos(a), dz=.095*Math.sin(a);
         b.cyl([-1.34+dx,mastY+5.73,1.29+dz],
