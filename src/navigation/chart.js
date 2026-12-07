@@ -525,8 +525,7 @@ const TempleView = {
   active: false, visited: false, near: false, yaw: .16, distance: 29,
   update() {
     const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
-    const ready=distance<300 && prepareTemplePrograms();
-    const near = ready && distance <= (this.active ? 105 : 80);
+    const near = distance <= (this.active ? 105 : 80);
     if (near === this.near) return;
     this.near = near;
     if (this.near) this.visited = true;
@@ -586,7 +585,8 @@ const Chart = {
       this.plot.parentElement.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
       this.draw();
     };
-    this.paper.addEventListener('load',showPaper,{once:true});
+    if (this.paper.naturalWidth) showPaper();
+    else this.paper.addEventListener('load',showPaper,{once:true});
     // The four stitches sit above the survey ink. The helm marks are drawn afterwards.
     this.mend=new Path2D('M.609 .496 Q.634 .484 .667 .487 L.751 .484 L.758 .507 Q.711 .522 .613 .53 Z');
     for (const image of [this.paintings,this.worldPlate]) image.addEventListener('load',()=>this.draw(),{once:true});
@@ -999,14 +999,8 @@ const Chart = {
   draw(panOnly=false) {
     if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
-    // The first draw can already show the survey, ports and routes as the manuscript downloads.
-    if (!this.paper.hasAttribute('src')) {
-      this.paper.src=this.paper.dataset.src;
-      document.fonts?.load('16px '+this.quill,'海图').then(()=>this.draw(),()=>{});
-    }
     const plate=this.world ? this.worldPlate : this.paintings;
     const exploring=ChartSurvey.enabled;
-    if ((!exploring || !this.world) && !plate.hasAttribute('src')) plate.src=plate.dataset.src;
     const cv = this.plot, c = this.ctx, w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);

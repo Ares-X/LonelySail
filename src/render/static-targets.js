@@ -177,13 +177,10 @@ let seaFilm, waveDetail;
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
-  // In the web build, start the requests before decode(), even if the cover is still loading.
-  for (const image of images) {
-    if (image.dataset.coastSrc) image.src=image.dataset.coastSrc;
-  }
   const surface={texture:gl.createTexture(),ready:false};
   function upload(){
-    if(!images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))return;
+    if (images.length!==6 || !images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))
+      throw Error('海岸材质的尺寸或图层数不正确');
     const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,images.length);
@@ -197,8 +194,12 @@ function loadCoastMaterials(){
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
     surface.ready=true;
   }
-  if (QS.has('test') && images.every(im=>im.complete)) upload();
-  else Promise.all(images.map(im=>im.decode())).then(upload).catch(error=>console.warn('Coast materials',error));
+  if (images.every(im=>im.complete && im.naturalWidth)) {
+    upload(); surface.prepared=Promise.resolve();
+  } else {
+    surface.prepared=Promise.all(images.map(im=>window.voyageImageReady?.(im) || im.decode())).then(upload);
+    surface.prepared.catch(()=>{});
+  }
   return surface;
 }
 // Bake the same bed used by the rock meshes and keel soundings. A two-pass

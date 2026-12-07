@@ -6,7 +6,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game=pathToFileURL(path.resolve(__dirname,'../lonelysail.html')).href+'?test';
 
 async function ready(page) {
-  await page.goto(game); await page.evaluate(()=>Ledger.ready.then(()=>true));
+  await page.goto(game);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await page.evaluate(()=>GAME.render());
 }
 
 async function verifyWatch(page) {

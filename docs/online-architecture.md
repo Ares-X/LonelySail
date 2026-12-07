@@ -53,7 +53,7 @@ node backend/prepare-community.cjs "$environment" "$community_build"
 
 审核员可在专用 D1 按 `reports.created_at` 查看举报并以 `bottle_id` 关联短笺。确认需要下架时，向对应 `bottles.id` 设置毫秒时间戳 `hidden_at`，作者仍可查看和撤回。服务每 30 分钟按有效期索引批量清理过期数据。
 
-现行 Cloudflare Free 上限为 Workers 100,000 请求/日、每次 10ms CPU，D1 500 万行读取和 10 万行写入/日，账号总存储 5GB。读取一页发起一次 D1 批查询，最多九条有界索引查询，成功签名请求通常为挑战、操作和可能的 CORS 预检。D1 写入还包括索引、配额和过期清理。预生产限制每分钟每边缘节点每 IP 约 60 次动态请求，每天最多接受 2,300 次签名操作。只靠近似的边缘限流无法给公开读流量承诺总量。上线前在 Worker Analytics 和 D1 Row Metrics 记录 CPU 与实际行读写，参考每日额度的 50%/70%/85%/95% 分级观察并用上线开关限制高峰。Free 用完由 Cloudflare 停止服务。该实现使用 Workers 和 D1，未配置 TURN、SFU、R2 或付费兜底。[Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) · [边缘限流语义](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+现行 Cloudflare Free 上限为 Workers 100,000 请求/日、每次 10ms CPU，D1 500 万行读取和 10 万行写入/日，账号总存储 5GB。读取一页发起一次 D1 批查询，最多九条有界索引查询，成功签名请求通常为挑战、操作和可能的 CORS 预检。D1 写入还包括索引、配额和过期清理。预生产限制每分钟每边缘节点每 IP 约 60 次动态请求，每天最多接受 2,300 次签名操作。只靠近似的边缘限流无法给公开读流量承诺总量。上线前在 Worker Analytics 和 D1 Row Metrics 记录 CPU 与实际行读写，参考每日额度的 50%/70%/85%/95% 分级观察并用上线开关限制高峰。Free 用完由 Cloudflare 停止服务。Cloudflare 承载 Workers、D1 和签名信令，好友中继使用单独的 ExpressTURN 免费档。[Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) · [边缘限流语义](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
 ## 双人实时偶遇
 
@@ -78,7 +78,9 @@ node backend/prepare-community.cjs "$environment" "$community_build"
 
 原有签名 WebSocket 新增 `invite-create`、带邀请码的 `join` 与 `invite-revoke`。协调器为房主保留一个房间，邀请发出后 15 分钟内可由首位访客占用第二个席位，随后房间在创建后 6 小时内仅允许原有双方凭各自签名身份重连。房主可以提前撤销。私人信令只按邀请码配对，不发送公开偶遇的格子或精确船位。船位继续沿用 WebRTC DataChannel。
 
-好友结伴与公开偶遇都使用 STUN 和 WebRTC P2P 直连。直连失败可以继续单机。将来接入 TURN 时只用于兜底，并需先核实免费服务的额度用尽停用与账单行为。Cloudflare Realtime 提供共享免费额度，超额有费用。 [Cloudflare Realtime 计费](https://developers.cloudflare.com/realtime/sfu/platform/pricing/)
+好友结伴和公开偶遇都先用 STUN 建立 WebRTC P2P。好友房间中，双方首次直连失败后可各发送一次 `turn-request`。服务端收到同一房间双方请求后，分配新的协商 ID，并提供 ExpressTURN Free 的 UDP 和 TCP 地址。备用连接仍允许 ICE 选择直连。只有实际选中中继，界面才显示「已通过免费中继与朋友联机」。公开偶遇继续使用直连。
+
+发布 Worker 时，可用 `LONELYSAIL_ENCOUNTER_RELAY_ENABLED=true` 为目标环境启用备用中继，并通过 `ENCOUNTER_EXPRESSTURN` Secret 提供 JSON 字段 `endpoint`、`username`、`password`，endpoint 使用 `free.expressturn.com:3478`。默认关闭。ExpressTURN Free 使用长期凭据，备用连接的浏览器可读取它。同一账号共用服务商标注的每月 1,000 GB。关闭应用开关会停止向新会话提供凭据；静态凭据的作废由供应商管理。 [ExpressTURN Free](https://www.expressturn.com/) · [LonelySky ExpressTURN 记录](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/docs/turn-operations-20261117.md#expressturn)
 
 ## 验收入口
 
@@ -86,4 +88,5 @@ node backend/prepare-community.cjs "$environment" "$community_build"
 - `npm test -- chart-share community-bottles` 检查离线链接和两个浏览器上下文的漂流瓶流程。设置 `LONELYSAIL_COMMUNITY_TEST_URL` 可用同一流程验证预生产或正式站，测试会撤回自己发布的短笺。
 - `LONELYSAIL_ENCOUNTER_URL=https://lonelysail-staging.pages.dev node tools/encounters-e2e.cjs` 从正式游戏入口检查两浏览器实连、海区环绕、船位和帆态、退区、断网恢复及主动关闭。它通过 WebRTC 统计核对实际候选路径。可选 `LONELYSAIL_ENCOUNTER_CAPTURES` 保存屏幕截图。
 - `LONELYSAIL_ENCOUNTER_URL=https://lonelysail-staging.pages.dev node tools/encounter-invites-e2e.cjs` 检查浏览器邀请、主动加入、P2P 船位同步、断网重连、第三人拒绝和房主撤销。
+- 使用同一验收命令并设置 `LONELYSAIL_ENCOUNTER_TEST_TURN=1`，在两端浏览器禁用直连候选，检查直连失败后才接到备用配置、双方实际中继同步船位和房主撤销。
 - 跨运营商、不同 NAT、手机真机及同屏远端船的帧时仍需独立验收。可将上述验收命令指向正式站，漂流瓶测试会撤回自己发布的测试内容。

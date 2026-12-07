@@ -106,7 +106,6 @@ async function helm(page, away, stopAt) {
     });
     assert.equal(subject,'unmoored-lantern');
     if(process.env.ENCOUNTER_CAPTURES) {
-      await page.waitForFunction(()=>getComputedStyle(byId('cover-art')).opacity==='0');
       await page.screenshot({path:path.join(process.env.ENCOUNTER_CAPTURES,'unmoored-lantern.png')});
     }
     await page.locator('#nature-shutter').click();

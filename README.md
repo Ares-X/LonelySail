@@ -4,7 +4,7 @@
 
 **LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Take the helm, explore eight connected seas, and spend your voyages fishing, trading cargo, or carrying letters from port to port.
 
-[**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview (中文)](https://lonelysail.app/discover/) · [Offline HTML edition](./lonelysail.html) · [Sailing guide (中文)](./docs/player-guide.md)
+[**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](./lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
 [![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 

@@ -391,6 +391,7 @@ const VoyageSurvival = {
     if (this.sinkTime>=3) this.report();
   },
   placeAtPort(id) {
+    finishDeparturePreview(true);
     const port=HARBOURS.find(berth=>berth.id===id) || HARBOURS[0];
     const ship=FLEET.find(hull=>hull.id===Ledger.state?.fleet?.active) || FLEET[0];
     if (!isVoyagePreview()) UI.board(ship);
@@ -414,7 +415,6 @@ const VoyageSurvival = {
     bootRoot.toggleAttribute('data-underway',false);
     bootRoot.removeAttribute('data-departing');
     bootRoot.removeAttribute('data-direct-voyage');
-    bootRoot.toggleAttribute('data-preview-water',true);
     PortOffice.refresh(); manualPace.sync();
   },
   report() {

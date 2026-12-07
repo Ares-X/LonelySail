@@ -20,7 +20,6 @@ async function capture(page,name) {
   if (!directory) return;
   await fs.mkdir(directory,{recursive:true});
   await page.evaluate(()=>GAME.render());
-  await page.waitForFunction(()=>getComputedStyle(byId('cover-art')).visibility==='hidden');
   await page.screenshot({path:path.join(directory,name+'.png')});
 }
 
@@ -101,6 +100,8 @@ async function checkChart(page) {
 }
 
 async function checkPhysicalWave(page) {
+  await page.locator('#launch').click();
+  await page.waitForFunction(()=>underway && bootRoot.dataset.boot==='ready');
   const wave=await page.evaluate(()=>{
     const sea=SeaRegions.places.find(place=>place.id==='squall-passage');
     Object.assign(Boat,{x:0,z:0,heading:0,u:0,v:0});
@@ -108,6 +109,9 @@ async function checkPhysicalWave(page) {
     const times=Array.from({length:96},(_,i)=>i*360+180);
     S.wt=times.find(time=>SeaRisk.forecast(sea.x,sea.z,time)>.8);
     Weather.sampleNatural();
+    // The boat was moved directly offshore. Allow the departure weather to give way
+    // to the local front, as it would over a normal voyage here.
+    Weather.advancePreview(600);
     const warned=new Map();
     for (let tick=0;tick<50*30;tick++) {
       const time=tick/30;
@@ -413,17 +417,24 @@ async function main() {
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const errors=[];
-    const context=await browser.newContext({viewport:{width:1080,height:720}});
+    const viewport={width:1080,height:720};
+    // The wave probe casts off and saves its offshore position on pagehide.
+    // Give the first-time freight captain a separate harbour ledger.
+    const offshore=await browser.newPage({viewport});
+    offshore.on('pageerror',error=>errors.push(error.message));
+    await boot(offshore);
+    await checkChart(offshore);
+    await regionForecast(offshore);
+    await checkPhysicalWave(offshore);
+    await offshore.close();
+
+    const context=await browser.newContext({viewport});
     const page=await context.newPage();
     const other=await context.newPage();
     for (const tab of [page,other]) tab.on('pageerror',error=>errors.push(error.message));
     await boot(page);
-    await checkChart(page);
-    await regionForecast(page);
-    await checkPhysicalWave(page);
-    await boot(page);
     await boot(other);
-    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Boat.ship.id]),[120,'sloop']);
+    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Boat.ship.id,PortOffice.atPort()?.id]),[120,'sloop','home']);
     const balance=await earnAndBuy(page);
     await warningAndCasualty(page,other,balance);
     await practiceIsolation(browser);

@@ -53,16 +53,30 @@ function bootStatus(text,completed,total) {
     if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
   }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
 }
-function queueEarlyDeparture(event) {
-  if(!event.target.closest?.('#launch') || queuedDeparture || bootRoot.dataset.boot==='error') return;
+// Downloads and GPU linking overlap. Show the active phase and its own units.
+const bootPhases=new Map();
+function bootWork(phase,text,completed,total) {
+  if (bootRoot.dataset.boot!=='loading') return;
+  bootPhases.set(phase,{text,completed,total});
+  const files=bootPhases.get('files'), renderer=bootPhases.get('renderer');
+  const current=files && files.completed<files.total ? files : renderer && renderer.completed<renderer.total ? renderer : null;
+  if (current) bootStatus(current.text,current.completed,current.total);
+  else bootStatus('正在整理航海装备');
+}
+
+function requestDeparture() {
+  if (queuedDeparture || bootRoot.dataset.boot!=='loading') return;
   queuedDeparture=true;
   bootRoot.setAttribute('data-departing','');
-  bootStatus('已收到启航指令，正在载入航行程序');
+  if (!bootPhases.size) bootStatus('启航后将接管船舵，正在载入航行程序');
   // Unlock audio in the original gesture, even if the game arrives seconds later.
   try {
     earlyVoyageAudio=new (window.AudioContext || window.webkitAudioContext)();
     earlyVoyageAudio.resume().catch(()=>{});
   } catch {}
+}
+function queueEarlyDeparture(event) {
+  if (event.target.closest?.('#launch')) requestDeparture();
 }
 document.addEventListener('click',queueEarlyDeparture);
 // A failure the voyage cannot continue from: say what happened in plain words, keep the

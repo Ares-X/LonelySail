@@ -5,9 +5,10 @@
   "scripts": {
     "build": "node tools/build-game.cjs",
     "build:web": "node tools/build-game.cjs --web",
+    "build:wiki": "node tools/build-website.cjs",
     "build:pages": "npm run build:web",
     "test": "node tools/run-all-smoke.cjs",
-    "check": "node tools/build-game.cjs --check && node tools/check-source.cjs && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs tools/web-seo.test.cjs tools/web-analytics.test.cjs",
+    "check": "node tools/build-game.cjs --check && node tools/check-source.cjs && node tools/website-check.cjs && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs tools/web-seo.test.cjs tools/web-analytics.test.cjs",
     "pretest": "node tools/build-game.cjs --check"
   },
   "devDependencies": {

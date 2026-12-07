@@ -1,0 +1,53 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {Script} = require('node:vm');
+const {websiteFiles} = require('./build-website.cjs');
+const {locales} = require('./website-locales.cjs');
+const official = 'https://wiki.lonelysail.app';
+const routes = ['', 'guide/', 'journal/', 'changelog/', 'roadmap/'];
+
+for (const preview of [false, true]) {
+  const origin = preview ? 'https://lonelysail-staging.pages.dev' : official;
+  const mount = preview ? '/discover/' : '/';
+  const files = websiteFiles(preview);
+  const chapters = new Map();
+  for (const [name, content] of files) {
+    if (name.endsWith('.js')) new Script(content, {filename:name});
+  }
+  for (const locale of locales) {
+    for (const route of routes) {
+      const publicPath = '/' + locale.prefix + route, localPath = mount + locale.prefix + route;
+      const html = files.get(localPath.slice(1) + 'index.html');
+      assert.ok(html, 'Missing ' + localPath);
+      assert.ok(html.includes('<html lang="' + locale.lang + '">'),localPath);
+      assert.ok(html.includes('<link rel="canonical" href="' + official + publicPath + '">'),localPath);
+      if (!preview) {
+        assert.ok(files.get('sitemap.xml').includes('<loc>' + official + publicPath + '</loc>'));
+        assert.ok(files.get('_headers').includes(publicPath + '\n  Cache-Control: public, max-age=0, must-revalidate, no-transform\n'));
+      }
+      assert.equal((html.match(/<h1[\s>]/g) || []).length, 1, localPath);
+      assert.ok(html.includes('href="' + (preview ? '/' : 'https://lonelysail.app/') + '"'), 'Missing game link ' + localPath);
+      for (const target of locales) {
+        assert.ok(html.includes('rel="alternate" hreflang="' + target.lang + '" href="' + official + '/' + target.prefix + route + '"'));
+        assert.ok(html.includes('hreflang="' + target.lang + '" href="' + mount + target.prefix + route + '"'), 'Missing language switch at ' + localPath);
+      }
+      const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+      assert.equal(new Set(ids).size, ids.length, 'Duplicate ID at ' + localPath);
+      if (chapters.has(route)) assert.deepEqual(ids,chapters.get(route),'Language switch must retain anchors at ' + localPath);
+      else chapters.set(route,ids);
+      for (const [, value] of html.matchAll(/(?:\s(?:href|src)|data-(?:src|passage|renderer))="([^"]+)"/g)) {
+        const target = new URL(value.replaceAll('&amp;', '&'), origin + localPath);
+        if (target.origin !== origin) continue;
+        const name = target.pathname.slice(1);
+        if (name.startsWith('assets/')) assert.ok(files.has(name), 'Missing ' + value);
+        else if (target.pathname.startsWith(mount)) {
+          const destination = files.get(name + 'index.html');
+          assert.ok(destination, 'Missing linked page ' + value);
+          if (target.hash) assert.ok(destination.includes('id="' + target.hash.slice(1) + '"'), 'Missing anchor ' + value);
+        }
+      }
+    }
+  }
+}
+console.log('Verified 15 localized pages on both hosts, including scripts, language alternatives, matching chapter anchors, media and game links.');

@@ -21,6 +21,8 @@ const EncounterWatch = {
       creating:'正在准备私人邀请…', waiting:'等待朋友加入…',
       joining:'正在加入结伴…', rejoining:'等待同行的朋友重新连接…',
       introducing:'朋友已加入，正在尝试直连…', together:'已与朋友直连',
+      'relay-negotiating':'直连未建立，正在尝试备用连接…',
+      'connected-path-pending':'已与朋友联机', 'relay-connected':'已通过免费中继与朋友联机',
       revoking:'正在撤销邀请…', revoked:'邀请已撤销。',
       expired:'邀请已过期，或房主已结束邀请。', full:'这份邀请已有两位船长。',
       shallows:'请驶到附近有足够水深的海域，再创建邀请。',

@@ -1,0 +1,25 @@
+<header class="article-head">
+  <h1>Dev journal</h1>
+  <p>The marks on a fish, the glow of an island campfire, the moment you press Set sail. Here are the stories behind those details in LonelySail.</p>
+</header>
+<div class="article-body">
+  <section aria-labelledby="fish-patterns">
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Fishing notes</p>
+    <h2 id="fish-patterns">That flash beneath the surface</h2>
+    <p>When a fish chases your bait, the first thing you see is a flash of its flank. Haul it alongside the boat and the spots and stripes should match that glimpse. Open the almanac later and you should still recognize the fish you caught.</p>
+    <p>We tested individual markings on the playtest site before bringing them into the December 7 release. The pattern stays with each fish as it chases, takes the hook, and swims free. Open a species page and the almanac draws your most recent catch. It keeps separate records for your first and heaviest, and can redraw older entries from the details already in your log.</p>
+    <p>We selected bait, cast, and landed fish in all eight seas, then replayed encounters with the same individual to see its markings when it came to the net, broke the line, or slipped the hook. <a href="https://github.com/Ares-X/LonelySail/pull/198">Fish markings and field tests</a></p>
+  </section>
+  <section aria-labelledby="first-input">
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · At the harbor</p>
+    <h2 id="first-input">Making the first tap count</h2>
+    <p>The boat is already visible on the opening screen while the sea is still loading. If you tap Set sail, you want to know the game heard you. It now remembers the tap, acknowledges it on screen, and takes you out of harbor as soon as the water is ready. That first tap also turns on the sounds of sailing.</p>
+    <p>Slow connections revealed another timing problem. When the cover image lagged behind the game, the coast renderer could try to decode its textures before downloading them. It now requests all six textures first. We deliberately held back the cover and checked that the reefs and shoreline still drew correctly. The fix is in the live game. <a href="https://github.com/Ares-X/LonelySail/pull/195">Departure changes and tests</a></p>
+  </section>
+  <section aria-labelledby="camp">
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Windswept Pine Island</p>
+    <h2 id="camp">The ship’s clock keeps time ashore</h2>
+    <p>The woodland camp began with an anchorage. Drop the hook over sand, bring a fish ashore, feed the fire, shelter from the rain, then follow the path back to your boat. A sudden change of weather on landing would make little sense when that same shower had just sent you looking for shelter.</p>
+    <p>The camp shares the ship’s clock and weather, and the fish you cook comes from your own hold. We sailed all five boats into the bay and took each one through anchoring, landing, returning aboard, and weighing anchor. You can now make the trip in the live game. <a href="https://github.com/Ares-X/LonelySail/pull/170">Making Windswept Pine Island</a></p>
+  </section>
+</div>

@@ -2,7 +2,6 @@
 
 const site = 'https://lonelysail.app';
 const homepage = site + '/';
-const discoverPage = site + '/discover/';
 const language = 'zh-CN';
 const name = '孤帆 · LonelySail';
 const coverAlt = '一艘红帆船迎着海上落日航行';
@@ -37,15 +36,11 @@ function withSeo(html, page, graph) {
     + '<script type="application/ld+json">' + structuredData + '</script>');
 }
 
-function addWebSeo(files, html, discover, assetURL) {
+function addGameSeo(files, html, assetURL) {
   const image = homepage + assetURL('assets/ui/harbour-cover.webp');
   const home = {
     url: homepage, title: name + '｜帆船航海游戏', image,
     description: '驾驶帆船穿过八片相连的海域，在港口送信，到浅湾垂钓，或在岛上抛锚露营。',
-  };
-  const about = {
-    url: discoverPage, title: '认识孤帆 · LonelySail｜玩法与实机预告', image,
-    description: '看实机预告，选一处浅湾、石拱或冰川，在浏览器中开启一段练习航程。',
   };
   const website = {
     '@type': 'WebSite', '@id': homepage + '#website', url: homepage, name, inLanguage: language,
@@ -56,26 +51,17 @@ function addWebSeo(files, html, discover, assetURL) {
     genre: '航海模拟', gamePlatform: 'Web browser', softwareRequirements: 'WebGL 2',
     image, mainEntityOfPage: homepage,
   };
-  const aboutPage = {
-    '@type': 'AboutPage', '@id': discoverPage + '#webpage', url: discoverPage,
-    name: about.title, description: about.description, inLanguage: language,
-    isPartOf: {'@id': website['@id']}, about: {'@id': game['@id']},
-  };
-
   files.set('robots.txt', [
     'User-agent: *', 'Allow: /', 'Disallow: /api/', '', 'Sitemap: ' + site + '/sitemap.xml', '',
   ].join('\n'));
   files.set('sitemap.xml', [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    ...[homepage, discoverPage].map(url => '  <url><loc>' + url + '</loc></url>'),
+    '  <url><loc>' + homepage + '</loc></url>',
     '</urlset>', '',
   ].join('\n'));
 
-  return {
-    html: withSeo(html, home, [website, game]),
-    discover: withSeo(discover, about, [website, game, aboutPage]),
-  };
+  return withSeo(html, home, [website, game]);
 }
 
-module.exports = {addWebSeo};
+module.exports = {addGameSeo};

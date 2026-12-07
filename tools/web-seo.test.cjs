@@ -6,45 +6,60 @@ const {renderBuild} = require('./build-game.cjs');
 
 const scene = {code: ''};
 const homepage = 'https://lonelysail.app/';
-const discover = homepage + 'discover/';
+const {websiteFiles} = require('./build-website.cjs');
+const wiki = 'https://wiki.lonelysail.app/';
 
-test('web build writes canonical crawl and sharing metadata for both public pages', () => {
+function checkSharing(files, file, canonical) {
+  const head = files.get(file).split('</head>')[0];
+  assert.deepEqual(Array.from(head.matchAll(/<link rel="canonical" href="([^"]+)">/g), match => match[1]), [canonical]);
+  assert.match(head, /<meta name="description" content="[^"]+">/);
+  assert.ok(head.includes('<meta property="og:url" content="' + canonical + '">'));
+  const images = Array.from(head.matchAll(/<meta property="og:image" content="([^"]+)">/g), match => match[1]);
+  assert.equal(images.length, 1);
+  const image = new URL(images[0]);
+  assert.equal(image.origin, new URL(canonical).origin);
+  assert.match(image.pathname, /\.[\da-f]{16}\.webp$/);
+  assert.ok(files.has(image.pathname.slice(1)));
+  assert.ok(head.includes('<meta name="twitter:image" content="' + image.href + '">'));
+  const data = JSON.parse(head.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  assert.equal(data['@context'], 'https://schema.org');
+  const game = data['@graph'].find(entry => entry['@type'] === 'VideoGame');
+  assert.equal(game.url, homepage);
+  return {head, graph:data['@graph'], game, image};
+}
+
+test('game advertises its canonical share image and host-specific sitemap', () => {
   const files = renderBuild(true, scene);
-  const routes = [['index.html', homepage], ['discover/index.html', discover]];
-  const titles = [];
+  const {game, image} = checkSharing(files,'index.html',homepage);
+  assert.match(image.pathname, /^\/assets\/ui\/harbour-cover\./);
+  assert.equal(game.image, image.href);
+  assert.deepEqual(Array.from(files.get('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), [homepage]);
+  assert.match(files.get('robots.txt'), /^Sitemap: https:\/\/lonelysail\.app\/sitemap\.xml$/m);
+});
 
-  for (const [file, canonical] of routes) {
-    const head = files.get(file).split('</head>')[0];
-    const canonicalLinks = Array.from(head.matchAll(/<link rel="canonical" href="([^"]+)">/g), match => match[1]);
-    assert.deepEqual(canonicalLinks, [canonical]);
-    titles.push(head.match(/<title>([^<]+)<\/title>/)[1]);
-    assert.match(head, /<meta name="description" content="[^"]+">/);
-    assert.ok(head.includes('<meta property="og:url" content="' + canonical + '">'));
-
-    const images = Array.from(head.matchAll(/<meta property="og:image" content="([^"]+)">/g), match => match[1]);
-    assert.equal(images.length, 1);
-    const image = new URL(images[0]);
-    assert.equal(image.origin, new URL(homepage).origin);
-    assert.match(image.pathname, /^\/assets\/ui\/harbour-cover\.[\da-f]{16}\.webp$/);
-    assert.ok(files.has(image.pathname.slice(1)));
-    assert.ok(head.includes('<meta name="twitter:image" content="' + image.href + '">'));
-
-    const data = JSON.parse(head.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
-    assert.equal(data['@context'], 'https://schema.org');
-    const game = data['@graph'].find(entry => entry['@type'] === 'VideoGame');
-    assert.equal(game.url, homepage);
-    assert.equal(game.image, image.href);
-    if (canonical === discover) {
-      const about = data['@graph'].find(entry => entry['@type'] === 'AboutPage');
-      assert.equal(about.url, discover);
-      assert.equal(about.about['@id'], game['@id']);
+test('all public and preview language pages share canonical localized cards and structured data', () => {
+  for (const preview of [false,true]) {
+    const files = websiteFiles(preview);
+    const urls = [];
+    for (const [prefix,lang] of [['','zh-CN'],['en/','en'],['ja/','ja']]) {
+      for (const slug of ['', 'guide/', 'journal/', 'changelog/', 'roadmap/']) {
+        const canonical = wiki + prefix + slug;
+        urls.push(canonical);
+        const path = (preview ? 'discover/' : '') + prefix + slug + 'index.html';
+        const {graph,game,image} = checkSharing(files,path,canonical);
+        const page = graph.find(entity => entity['@type'] === (slug ? 'WebPage' : 'AboutPage'));
+        assert.equal(page.url,canonical);
+        assert.equal(page.inLanguage,lang);
+        assert.equal(page.image,image.href);
+        assert.equal(page.about['@id'],game['@id']);
+      }
+    }
+    if (!preview) {
+      assert.deepEqual(Array.from(files.get('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), urls);
+      assert.ok(files.get('robots.txt').includes('Sitemap: ' + wiki + 'sitemap.xml'));
+      assert.ok(files.get('_headers').includes('https://:project.pages.dev/*\n  X-Robots-Tag: noindex'));
     }
   }
-
-  assert.notEqual(titles[0], titles[1]);
-  const sitemap = files.get('sitemap.xml');
-  assert.deepEqual(Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), [homepage, discover]);
-  assert.match(files.get('robots.txt'), /^Sitemap: https:\/\/lonelysail\.app\/sitemap\.xml$/m);
 });
 
 test('offline build omits web sharing markup and crawler files', () => {
