@@ -19,8 +19,27 @@
         <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
         <details id="chart-encounters" hidden>
           <summary>海上偶遇</summary>
-          <p>在正常速度自由航行时，向附近玩家共享游戏内船位。直连可能让对方看到你的网络地址。</p>
-          <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
+          <p id="encounter-disclosure">在正常速度自由航行时共享游戏内船位。直连可能让对方看到你的网络地址。</p>
+          <div id="encounter-options" class="encounter-actions">
+            <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
+            <button id="encounter-invite-create" type="button">邀请朋友</button>
+          </div>
+          <div id="encounter-invite-preview" hidden>
+            <p>朋友邀请你结伴航行。加入后，你们会在约定海域会合，本次试航独立保存。</p>
+            <div class="encounter-actions">
+              <button id="encounter-invite-join" type="button">加入结伴</button>
+              <button id="encounter-invite-decline" type="button">暂不加入</button>
+            </div>
+          </div>
+          <div id="encounter-invite-share" hidden>
+            <p>把链接发给一位朋友。请在附近海域等候，朋友需要在 15 分钟内首次加入。</p>
+            <input id="encounter-invite-link" type="url" aria-label="私人结伴链接" readonly>
+            <div class="encounter-actions">
+              <button id="encounter-invite-copy" type="button">复制邀请</button>
+              <button id="encounter-invite-revoke" type="button">撤销邀请</button>
+            </div>
+            <p id="encounter-invite-note" role="status"></p>
+          </div>
           <p id="encounter-chart-status" role="status"></p>
         </details>
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>

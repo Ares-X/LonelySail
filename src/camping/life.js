@@ -18,8 +18,13 @@ const CampLife = {
     this.origin=origin;
     this.axes=[Globe.dx(u.x-origin.x),u.z-origin.z,Globe.dx(v.x-origin.x),v.z-origin.z];
     this.floorY=site.ground(0,0);
+    const canvasU=(r.uMin+r.uMax)*.5, canvasV=(r.vMin+r.vMax)*.5;
+    this.canvasOrigin=site.world(canvasU,canvasV);
+    this.pinesOrigin=site.world(1.5,8.5);
     this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
       firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
+      canvasPoint:[0,site.ground(canvasU,canvasV)+(r.frontHeight+r.backHeight)*.5,0],
+      pinesPoint:[0,site.ground(1.5,8.5)+2.6,0],
       roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
                    site.ground((r.uMin+r.uMax)*.5,r.vMax)+r.backHeight]};
     const ground=this.lastGround;
@@ -35,6 +40,14 @@ const CampLife = {
   advanceWetness(value,target,dt) {
     return lerp(value,target,-Math.expm1(-dt/(target>value?25:180)));
   },
+  sand(u,v) {
+    // Follow the worn landing path and the strip of bare ground around the
+    // fire ring used by the shore material. Step off them into pine litter.
+    const x=u-2.4,z=v+7, along=clamp((-2.65*x+7.2*z)/(2.65**2+7.2**2),0,1);
+    const track=Math.hypot(x+2.65*along,z-7.2*along);
+    const bare=1-smooth(.36,1,Math.min(track,Math.abs(Math.hypot(u,v)-1)));
+    return Math.max(bare,1-smooth(-6.6,-3.1,v));
+  },
   refresh(dt) {
     const sample=this.current, listener=sample.listener, local=sample.weather;
     const w=Weather.cur, pos=CampShore.player, uv=this.site.local(pos.x,pos.z);
@@ -43,7 +56,12 @@ const CampLife = {
     sample.firePoint[0]=Globe.dx(this.origin.x-Waves.originX);
     sample.firePoint[1]=this.floorY+.11;
     sample.firePoint[2]=this.origin.z-Waves.originZ;
-    local.rain=w.rain; local.wind=w.wind; local.fog=w.fog; local.sun=Math.max(0,Sky.sunDir[1]);
+    sample.canvasPoint[0]=Globe.dx(this.canvasOrigin.x-Waves.originX);
+    sample.canvasPoint[2]=this.canvasOrigin.z-Waves.originZ;
+    sample.pinesPoint[0]=Globe.dx(this.pinesOrigin.x-Waves.originX);
+    sample.pinesPoint[2]=this.pinesOrigin.z-Waves.originZ;
+    local.rain=w.rain; local.wind=w.wind; local.fog=w.fog;
+    local.sunElevation=Sky.sunDir[1]; local.sun=Math.max(0,local.sunElevation);
     // The anchored vessel supplies the true wind, including the same gust that tilts the rain.
     local.windX=Boat.tw[0]; local.windZ=Boat.tw[1];
     local.flash=Storm.flash;
@@ -53,6 +71,7 @@ const CampLife = {
     listener.roof=this.coverage(uv.u,uv.v);
     listener.rain=local.rain*(1-listener.roof);
     listener.wetness=lerp(local.wetOpen,local.wetCovered,listener.roof);
+    listener.sand=this.sand(uv.u,uv.v);
     listener.distance=Math.hypot(uv.u,uv.v);
     this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
     this.syncControls();
@@ -82,7 +101,10 @@ const CampLife = {
     const group=document.createElement('div');
     const button=(id,label,action)=>{
       const b=document.createElement('button'); b.type='button'; b.id=id; b.textContent=label;
-      b.onclick=()=>this.act(action); group.appendChild(b); return b;
+      b.onclick=()=>{
+        if(this.act(action) && action==='ignite')CampAudio.hearth('ignite',this.current);
+      };
+      group.appendChild(b); return b;
     };
     this.controls={group,add:button('camp-add-wood','添柴','add'),
       ignite:button('camp-ignite','点火','ignite'),bank:button('camp-bank','压成余烬','bank'),

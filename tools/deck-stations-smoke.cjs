@@ -23,9 +23,25 @@ async function desktop(browser) {
     await page.locator('#launch').click();
     await page.keyboard.press('l');
     await station(page,'helm').waitFor();
+    assert.equal(await page.evaluate(()=>Snd.detailFoleyReady),true,'deck recordings decode after launch');
+    await page.evaluate(()=>{
+      const play=Snd.playFoley;
+      window.deckSteps=[];
+      Snd.playFoley=function(name,...args) {
+        const source=play.call(this,name,...args);
+        if(source && name.startsWith('deckStep')) deckSteps.push(name);
+        return source;
+      };
+      Boat.wet=0;
+    });
     await station(page,'bow').click();
     await page.waitForFunction(()=>DeckWalk.station==='bow' && !DeckWalk.cut);
     assert.equal(await station(page,'bow').getAttribute('aria-pressed'),'true');
+    const dry=await page.evaluate(()=>deckSteps.slice());
+    assert.ok(dry.length>=2 && dry.every(name=>name.startsWith('deckStepDry')));
+    assert.ok(dry.every((name,i)=>i===0 || name!==dry[i-1]),'dry footfalls change from step to step');
+    await station(page,'bow').click();
+    assert.equal(await page.evaluate(()=>deckSteps.length),dry.length,'the current station is silent');
     await capture(page,'desktop-bow');
     const fov=await page.evaluate(()=>Cam.fov);
     await page.locator('#deck-glass').click();
@@ -38,8 +54,12 @@ async function desktop(browser) {
     const before=await page.evaluate(()=>Cam.yawOff);
     await page.mouse.move(300,253); await page.mouse.down(); await page.mouse.move(400,273); await page.mouse.up();
     assert.ok(Math.abs(await page.evaluate(()=>Cam.yawOff)-before)>.3);
+    await page.evaluate(()=>{Boat.wet=.95;});
     await page.keyboard.press('d');
     assert.equal(await page.evaluate(()=>DeckWalk.station),'helm');
+    const wet=await page.evaluate(n=>deckSteps.slice(n),dry.length);
+    assert.ok(wet.length>=2 && wet.every(name=>name.startsWith('deckStepWet')));
+    assert.ok(wet.every((name,i)=>i===0 || name!==wet[i-1]),'wet footfalls change from step to step');
     assert.equal(await page.locator('#deck-glass').getAttribute('aria-pressed'),'false');
     await page.locator('#deck-light').click();
     await page.waitForFunction(()=>S.lanternOn===1);

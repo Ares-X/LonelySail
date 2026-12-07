@@ -5,6 +5,7 @@ const identity = /^[A-Za-z0-9_-]{43}$/;
 const SOCKET_LIMIT = 48, TICKET_LIMIT = 512;
 const TICKET_LIFETIME = 30_000, JOIN_LIFETIME = 15_000, LEASE_LIFETIME = 90_000;
 const PAIR_LIFETIME = 30_000, PAIR_COOLDOWN = 60_000;
+const INVITE_LIMIT = 48, INVITE_LIFETIME = 15 * 60_000, INVITE_ROOM_LIFETIME = 6 * 60 * 60_000;
 
 function fields(value, ...names) {
   return value && typeof value === 'object' && !Array.isArray(value) &&
@@ -15,6 +16,12 @@ function nearby(a, b) {
   if (a.col === null || b.col === null) return false;
   const dx = Math.abs(a.col - b.col);
   return Math.min(dx, 32 - dx) <= 1 && Math.abs(a.row - b.row) <= 1;
+}
+
+function canPair(a, b) {
+  if (a.owner === b.owner) return false;
+  if (a.invite || b.invite) return Boolean(a.invite && a.invite === b.invite);
+  return nearby(a, b);
 }
 
 function validCell(col, row) {
@@ -52,6 +59,12 @@ export class EncounterRendezvous {
       issued_at INTEGER NOT NULL, ticket_expires_at INTEGER NOT NULL, replay_expires_at INTEGER NOT NULL
     )`);
     this.sql.exec('CREATE INDEX IF NOT EXISTS tickets_expiry ON tickets(replay_expires_at)');
+    // As in LonelySky's private room reservations, membership is scoped to a
+    // bounded room and survives a lost WebSocket without reopening its guest slot.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS invitations (
+      code TEXT PRIMARY KEY, owner TEXT UNIQUE NOT NULL, guest TEXT,
+      expires_at INTEGER NOT NULL, retire_at INTEGER NOT NULL
+    )`);
   }
 
   async fetch(request) {
@@ -153,7 +166,8 @@ export class EncounterRendezvous {
       // The previous iteration may have already removed this member's pair.
       const state = ws.deserializeAttachment();
       if (!state) continue;
-      if (snapshot.expires <= now) this.end(ws, state, 1001, 'LEASE_EXPIRED');
+      if (state.inviteRetiresAt <= now) this.closeInvitation(state.invite, 'expired');
+      else if (snapshot.expires <= now) this.end(ws, state, 1001, 'LEASE_EXPIRED');
       else if (state.pair?.deadline && state.pair.deadline <= now) this.release(ws, state, now, true);
     }
   }
@@ -162,8 +176,27 @@ export class EncounterRendezvous {
     this.sql.exec('DELETE FROM tickets WHERE replay_expires_at <= ?', now);
   }
 
+  closeInvitation(code, reason, except = null) {
+    this.sql.exec('DELETE FROM invitations WHERE code = ?', code);
+    for (const [ws, {invite}] of this.members()) {
+      if (invite !== code || ws === except) continue;
+      const state = ws.deserializeAttachment();
+      websocketReply(ws, {type:'invite-rejected', reason});
+      this.end(ws, state, 1000, reason === 'revoked' ? 'INVITE_REVOKED' : 'INVITE_EXPIRED');
+    }
+  }
+
+  expireInvitations(now) {
+    const expired = this.sql.exec(`SELECT code FROM invitations
+      WHERE retire_at <= ? OR (guest IS NULL AND expires_at <= ?)`, now, now).toArray();
+    for (const {code} of expired) this.closeInvitation(code, 'expired');
+  }
+
   async schedule(now) {
     let next = this.sql.exec('SELECT min(replay_expires_at) AS expires FROM tickets').one().expires ?? Infinity;
+    const invitation = this.sql.exec(`SELECT min(CASE WHEN guest IS NULL THEN expires_at ELSE retire_at END)
+      AS expires FROM invitations`).one().expires;
+    next = Math.min(next, invitation ?? Infinity);
     for (const [, state] of this.members()) next = Math.min(next, state.expires, state.pair?.deadline || Infinity);
     const alarm = await this.ctx.storage.getAlarm();
     if (Number.isFinite(next) && (alarm === null || next < alarm)) {
@@ -174,6 +207,7 @@ export class EncounterRendezvous {
   async alarm() {
     const now = Date.now();
     this.expireTickets(now);
+    this.expireInvitations(now);
     this.expireSessions(now);
     await this.schedule(now);
   }
@@ -183,7 +217,7 @@ export class EncounterRendezvous {
     // ticket creates a new socket session, so recovery can match immediately.
     const blocked = (member, session) => member.skipped?.session === session && member.skipped.until > now;
     for (const [peer, other] of this.members()) {
-      if (peer === ws || other.pair || other.expires <= now || !nearby(state, other) ||
+      if (peer === ws || other.pair || other.expires <= now || !canPair(state, other) ||
           blocked(state, other.session) || blocked(other, state.session)) continue;
       const id = crypto.randomUUID(), offerer = state.session < other.session, deadline = now + PAIR_LIFETIME;
       state.pair = {id, peer:other.session, offerer, phase:'offer', deadline};
@@ -193,6 +227,71 @@ export class EncounterRendezvous {
       websocketReply(ws, {type:'pair', pairId:id, offerer});
       websocketReply(peer, {type:'pair', pairId:id, offerer:!offerer});
       return;
+    }
+  }
+
+  enterInvitation(ws, state, room, now) {
+    if (state.invite !== room.code) {
+      this.release(ws, state, now);
+      Object.assign(state, {invite:room.code, inviteRetiresAt:room.retire_at, col:null, row:null, skipped:null});
+    }
+    state.expires = now + LEASE_LIFETIME;
+    ws.serializeAttachment(state);
+  }
+
+  createInvitation(ws, state, now) {
+    this.expireInvitations(now);
+    state = ws.deserializeAttachment();
+    if (!state) return;
+    let room = this.sql.exec('SELECT * FROM invitations WHERE owner = ?', state.owner).toArray()[0];
+    if (room?.expires_at <= now) {
+      // Explicitly creating another link can replace an expired link. Rejoining
+      // its existing room still works until the host creates a new invitation.
+      this.closeInvitation(room.code, 'revoked', ws);
+      state = ws.deserializeAttachment();
+      room = null;
+    }
+    if (!room) {
+      if (this.sql.exec('SELECT count(*) AS total FROM invitations').one().total >= INVITE_LIMIT) {
+        return websocketReply(ws, {type:'invite-rejected', reason:'unavailable'});
+      }
+      room = {code:crypto.randomUUID(), expires_at:now + INVITE_LIFETIME, retire_at:now + INVITE_ROOM_LIFETIME};
+      this.sql.exec('INSERT INTO invitations (code, owner, expires_at, retire_at) VALUES (?, ?, ?, ?)',
+        room.code, state.owner, room.expires_at, room.retire_at);
+    }
+    this.enterInvitation(ws, state, room, now);
+    websocketReply(ws, {type:'invite-ready', code:room.code, expiresAt:room.expires_at});
+    if (!state.pair) this.match(ws, state, now);
+  }
+
+  joinInvitation(ws, state, code, now) {
+    const alreadyJoined = state.invite === code;
+    const room = UUID.test(code) && this.sql.exec('SELECT * FROM invitations WHERE code = ?', code).toArray()[0];
+    if (!room) return websocketReply(ws, {type:'invite-rejected', reason:'expired'});
+    if (room.retire_at <= now || (!room.guest && room.expires_at <= now)) {
+      this.closeInvitation(code, 'expired');
+      if (!alreadyJoined) websocketReply(ws, {type:'invite-rejected', reason:'expired'});
+      return;
+    }
+    const host = state.owner === room.owner;
+    if (!host) {
+      if (room.guest && room.guest !== state.owner) {
+        return websocketReply(ws, {type:'invite-rejected', reason:'full'});
+      }
+      // No await between checking and consuming the second seat.
+      if (!room.guest) this.sql.exec('UPDATE invitations SET guest = ? WHERE code = ?', state.owner, code);
+    }
+    this.enterInvitation(ws, state, room, now);
+    if (!alreadyJoined) websocketReply(ws, {type:'invite-joined', code, expiresAt:room.expires_at, host});
+    if (!state.pair) this.match(ws, state, now);
+  }
+
+  revokeInvitation(ws, state, code) {
+    if (UUID.test(code) && this.sql.exec('SELECT 1 FROM invitations WHERE code = ? AND owner = ?', code, state.owner).toArray().length) {
+      this.closeInvitation(code, 'revoked');
+      if (state.invite !== code) websocketReply(ws, {type:'invite-rejected', reason:'revoked'});
+    } else {
+      websocketReply(ws, {type:'invite-rejected', reason:'unavailable'});
     }
   }
 
@@ -221,7 +320,22 @@ export class EncounterRendezvous {
     if (typeof raw === 'string' && raw.length <= 16_384) {
       try { message = JSON.parse(raw); } catch { /* Reject malformed messages below. */ }
     }
-    if (message?.type === 'join' && fields(message, 'type', 'col', 'row') && validCell(message.col, message.row)) {
+    if (message?.type === 'invite-create' && fields(message, 'type')) {
+      if (now - (state.lastInvite ?? 0) < 1000) return;
+      state.lastInvite = now;
+      ws.serializeAttachment(state);
+      this.createInvitation(ws, state, now);
+      await this.schedule(now);
+    } else if (message?.type === 'join' && fields(message, 'type', 'invite') && typeof message.invite === 'string') {
+      if (now - (state.lastPrivateJoin ?? 0) < 1000) return;
+      state.lastPrivateJoin = now;
+      ws.serializeAttachment(state);
+      this.joinInvitation(ws, state, message.invite, now);
+      await this.schedule(now);
+    } else if (message?.type === 'invite-revoke' && fields(message, 'type', 'invite') && typeof message.invite === 'string') {
+      this.revokeInvitation(ws, state, message.invite);
+    } else if (message?.type === 'join' && fields(message, 'type', 'col', 'row') && validCell(message.col, message.row)) {
+      if (state.invite) return;
       if (now - state.lastJoin < 1000) return;
       if (state.col !== message.col || state.row !== message.row) state.skipped = null;
       Object.assign(state, {col:message.col, row:message.row, expires:now + LEASE_LIFETIME, lastJoin:now});

@@ -72,11 +72,18 @@ node backend/prepare-community.cjs "$environment" "$community_build"
 
 偶遇和漂流瓶共用各自环境的 Worker 域名。设置 `LONELYSAIL_ENCOUNTERS_ENABLED=false` 重发 Worker 可单独暂停偶遇。费用按首次挑战和握手、DO 票据/租约操作、入站 WebSocket 消息与告警计量。连续 1 小时约 144 条续约/客户端。以 48 人全天在线估算，心跳约折合 8,300 次 DO 计费请求/日，另含握手、海区变化、SQLite 操作和告警。船位数据不会增加服务端帧流量。最终容量取决于边缘请求、DO 时长、SQLite 行操作及真实连接成功率。[Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
-此切片之外包括双方同意后的共享海况、邀请、鸣笛挥手、临时船队和海难互助。跨 ISP、不同 NAT 与手机真机验证用于决定后续上线范围。
+## 好友结伴
+
+在安全水域按正常速度启航后，从「海图 → 海上偶遇 → 邀请朋友」复制私人链接。链接携带同一部署的随机邀请码和当时的游戏内会合坐标，存放在 URL 片段。朋友打开链接会预览在会合点附近的独立试航，点击「加入结伴」后才启动签名信令和 WebRTC。房主继续自己的航程。访客的试航和正式航程使用各自的存档。邀请流程参考 LonelySky 的链接预览、主动加入和私人房间。 [LonelySky 邀请界面](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/src/ui.js#L1034-L1077) · [LonelySky 私人邀请](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/docs/public-turn-invitations-20261118.md)
+
+原有签名 WebSocket 新增 `invite-create`、带邀请码的 `join` 与 `invite-revoke`。协调器为房主保留一个房间，邀请发出后 15 分钟内可由首位访客占用第二个席位，随后房间在创建后 6 小时内仅允许原有双方凭各自签名身份重连。房主可以提前撤销。私人信令只按邀请码配对，不发送公开偶遇的格子或精确船位。船位继续沿用 WebRTC DataChannel。
+
+好友结伴与公开偶遇都使用 STUN 和 WebRTC P2P 直连。直连失败可以继续单机。将来接入 TURN 时只用于兜底，并需先核实免费服务的额度用尽停用与账单行为。Cloudflare Realtime 提供共享免费额度，超额有费用。 [Cloudflare Realtime 计费](https://developers.cloudflare.com/realtime/sfu/platform/pricing/)
 
 ## 验收入口
 
 - `npm run check` 包含签名、重放、越权、限流、环绕分页和过期测试。
 - `npm test -- chart-share community-bottles` 检查离线链接和两个浏览器上下文的漂流瓶流程。设置 `LONELYSAIL_COMMUNITY_TEST_URL` 可用同一流程验证预生产或正式站，测试会撤回自己发布的短笺。
 - `LONELYSAIL_ENCOUNTER_URL=https://lonelysail-staging.pages.dev node tools/encounters-e2e.cjs` 从正式游戏入口检查两浏览器实连、海区环绕、船位和帆态、退区、断网恢复及主动关闭。它通过 WebRTC 统计核对实际候选路径。可选 `LONELYSAIL_ENCOUNTER_CAPTURES` 保存屏幕截图。
+- `LONELYSAIL_ENCOUNTER_URL=https://lonelysail-staging.pages.dev node tools/encounter-invites-e2e.cjs` 检查浏览器邀请、主动加入、P2P 船位同步、断网重连、第三人拒绝和房主撤销。
 - 跨运营商、不同 NAT、手机真机及同屏远端船的帧时仍需独立验收。可将上述验收命令指向正式站，漂流瓶测试会撤回自己发布的测试内容。

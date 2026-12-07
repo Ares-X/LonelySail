@@ -17,13 +17,15 @@ async function enterFixture(page) {
     actions.style.cssText='position:fixed;inset:0 0 auto;z-index:999;background:#fff;color:#111;padding:8px';
     document.body.append(actions);
     const sim=new CampfireSimulation('steady');
-    const f=window.grillFixture={distance:0,sim,time:0,sample:{visit:1}};
+    const sample={visit:1,elapsed:0,firePoint:[0,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
+      weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0},light:{height:0}};
+    const f=window.grillFixture={distance:0,sim,time:0,sample};
     Object.defineProperty(CampShore,'active',{configurable:true,value:true});
     CampShore.distanceTo=()=>f.distance;
     CampLife.site={}; CampLife.sample=()=>f.sample;
     f.advance=seconds=>{
       f.time+=seconds; sim.advance(seconds,f.time);
-      f.sample.fire=sim.snapshot(f.time); CampCooking.update(seconds);
+      f.sample.elapsed=f.time; f.sample.fire=sim.snapshot(f.time); CampCooking.update(seconds);
     };
     f.setFire=state=>{sim.setState(state,f.time,true); f.advance(0);};
     f.advance(0); CampCooking.mount(actions);

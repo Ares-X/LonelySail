@@ -55,8 +55,8 @@ async function queuedVoyage(page, site) {
   }
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
-  assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady])), [true,true]);
-  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 2);
+  assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
+  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
   assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
   await page.waitForFunction(() => coastMaterials.ready);
   assert.ok(await page.locator('#departure-footer').isHidden());
@@ -184,7 +184,7 @@ async function offlineVoyage(page) {
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop');
-    assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady])), [true,true]);
+    assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
     await checkBrand(page);
     await checkIcons(page, false);
     await page.keyboard.press('g');
