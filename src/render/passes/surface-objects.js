@@ -33,7 +33,7 @@ import { CampLife } from '../../camping/life.js';
 import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/simulation.js';
-import { boatCommon, drawOverboardSailor, drawVessel } from './vessels.js';
+import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime } from './vessels.js';
 import { drawHarbourObjects } from '../harbour-pass.js';
 import { EncounterVessel } from '../../community/encounter-vessel.js';
 import { ShoreSalvage } from '../../harbour/shore-salvage.js';
@@ -124,12 +124,12 @@ const trialBuoys = {
     setU(P,'uApparent',Boat.tw);
     for (let i=0;i<2;i++) {
       const m=this.meshes[i];
-      setU(P,'uT',S.t + i*.37);
+      setU(P,'uT',vesselAnimationTime(S.t+i*.37));
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
       gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
     }
-    setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
+    setU(P,'uT',vesselAnimationTime(S.t)); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 

@@ -51,6 +51,7 @@ function modalPaused() {
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused()) return;
   simulateVoyage(dt,helmDt,viewDt);
+  Sky.updateLighting();
   if (presentDt) presentVoyage(presentDt);
 }
 function simulateVoyage(dt, helmDt, viewDt) {
@@ -58,7 +59,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
   const W = Weather.cur;
-  Sky.update(W, Weather.hour);
+  Sky.sampleSun(W, Weather.hour);
   SleeperPassage.update(dt,W);
   const wind = advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ());
   input.steer = keyHelm.sample(helmDt);

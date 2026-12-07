@@ -54,13 +54,15 @@ async function passage(page, interval, rate) {
     tick(0);
     const before=sailQA.S.simT, x=sailQA.Boat.x, z=sailQA.Boat.z;
     const simulate=sailQA.simulateVoyage, present=sailQA.presentVoyage, updateBoat=sailQA.Boat.update;
-    let maxStep=0,presentations=0,helmTime=0,audioTime=0;
+    const lighting=sailQA.Sky.updateLighting;
+    let maxStep=0,presentations=0,helmTime=0,audioTime=0,skyPalettes=0;
+    sailQA.Sky.updateLighting=function(){skyPalettes++; return lighting.call(this);};
     sailQA.simulateVoyage=(dt,helmDt,viewDt)=>{helmTime+=helmDt; simulate(dt,helmDt,viewDt);};
     sailQA.presentVoyage=dt=>{presentations++; audioTime+=dt; present(dt);};
     sailQA.Boat.update=function(dt,...rest) {maxStep=Math.max(dt,maxStep); return updateBoat.call(this,dt,...rest);};
     const count=3000/ms;
     for(let i=0;i<count;i++) tick(ms);
-    const result={time:sailQA.S.simT-before,metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),maxStep,presentations,count,helmTime,audioTime};
+    const result={time:sailQA.S.simT-before,metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),maxStep,presentations,count,helmTime,audioTime,skyPalettes};
     const stoppedAt=sailQA.S.simT;
     Object.defineProperty(document,'hidden',{configurable:true,value:true});
     document.dispatchEvent(new Event('visibilitychange')); tick(200);
@@ -94,7 +96,7 @@ async function passage(page, interval, rate) {
       result.turn={held:sailQA.keyHelm.held,angle:Math.abs(sailQA.angWrap(sailQA.Boat.heading-heading))};
       dispatchEvent(new KeyboardEvent('keyup',{code:'KeyA',key:'a'}));
     }
-    sailQA.simulateVoyage=simulate; sailQA.presentVoyage=present; sailQA.Boat.update=updateBoat;
+    sailQA.simulateVoyage=simulate; sailQA.presentVoyage=present; sailQA.Boat.update=updateBoat; sailQA.Sky.updateLighting=lighting;
     performance.now=workClock;
     result.errors=[sailQA.gl.getError(),document.getElementById('err').textContent];
     return result;
@@ -108,6 +110,8 @@ async function passage(page, interval, rate) {
 function resetVoyage(page) {
   return page.evaluate(async()=>{
     sailQA.underway=false;
+    // The synthetic pagehide above also wrote the tab recovery position.
+    sessionStorage.removeItem(sailQA.VoyageSurvival.departureKey);
     await sailQA.Ledger.change(draft=>{
       draft.navigation.position=null;
       draft.navigation.weatherTime=0;
@@ -300,6 +304,8 @@ async function modalTransitions(page) {
       const request=window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame=callback=>{
         if(callback.name!=='frame') return request(callback);
+        // The real first presentation releases the loading cover before input.
+        if (!window.nextSailingFrame) sailQA.render();
         window.nextSailingFrame=callback;
         return 0;
       };
@@ -328,6 +334,7 @@ async function modalTransitions(page) {
         const wall=Math.min(3,rate===3?r.count*.25:3);
         assert.ok(Math.abs(r.time-wall*rate)<1e-6 && r.metres>1,JSON.stringify(r));
         assert.ok(r.maxStep<=.020001 && r.presentations===r.count,JSON.stringify(r));
+        assert.equal(r.skyPalettes,r.presentations,'each presented frame mixes one sky palette');
         assert.ok(Math.abs(r.helmTime-r.time/(wall*rate)*3)<1e-6 && Math.abs(r.audioTime-3)<1e-6,JSON.stringify(r));
         assert.ok(r.hiddenAdvance===0 && r.sleepAdvance===0 && Math.abs(r.resumeTime-.1*rate)<1e-6 &&
           Math.abs(r.wakeTime-.1*rate)<1e-6,JSON.stringify(r));

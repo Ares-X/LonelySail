@@ -18,7 +18,13 @@ const SKYKEYS = [
 const Sky = {
   fogReach: 0, sunDir: [0, 1, 0], moonDir: [0, -1, 0], zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sunCol: [0, 0, 0], sunDisk: [0, 0, 0],
   moonCol: [0, 0, 0], moonDisk: [0, 0, 0], fogCol: [0, 0, 0], ambTop: [0, 0, 0], ambBot: [0, 0, 0], night: 0, expo: 1, stars: 0, cloudBase: 1250,
+  // Preserve the position at which weather was sampled, before the hull advances.
+  lightSample: {},
   update(W, hour) {
+    this.sampleSun(W,hour);
+    this.updateLighting();
+  },
+  sampleSun(W, hour) {
     const maxE = 62 * Math.PI / 180;
     const e = maxE * Math.sin((hour - 6) / 12 * Math.PI);
     // In this world north is +Z and east is -X. The sun moves east to west.
@@ -27,7 +33,8 @@ const Sky = {
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
     // Outside the home archipelago, a low polar sun grazes the swells even
     // at noon. Use a fixed northern spring declination for this voyage.
-    const latitude=Globe.latitude(Weather.absZ());
+    const vesselX=Weather.absX(), vesselZ=Weather.absZ();
+    const latitude=Globe.latitude(vesselZ);
     const highLat=smooth(.18,.61,Math.abs(latitude));
     if(highLat>0){
       const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
@@ -37,12 +44,19 @@ const Sky = {
         Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*meridian];
       this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
     }
+    this.night = smooth(0.0, -0.18, this.sunDir[1]);
+    const sample=this.lightSample;
+    sample.W=W; sample.hour=hour; sample.az=az; sample.latitude=latitude; sample.highLat=highLat;
+    sample.vesselX=vesselX; sample.vesselZ=vesselZ; sample.simT=S.simT;
+  },
+  updateLighting() {
+    const {W,hour,az,latitude,highLat,vesselX,vesselZ,simT}=this.lightSample;
     const s = this.sunDir[1];
     const darkSky=smooth(-.055,-.25,s);
     const polarNight=smooth(.49,.725,Math.abs(latitude))*darkSky;
     const transparency=(1-smooth(.22,.81,W.skyFog))*(1-smooth(.22,.81,W.rain))*(1-.88*smooth(.46,.96,W.cloud));
-    const auroraTime=S.simT*.024;
-    const longitude=Globe.dx(Weather.absX()-DEPARTURE.x)*TAU/Globe.width;
+    const auroraTime=simT*.024;
+    const longitude=Globe.dx(vesselX-DEPARTURE.x)*TAU/Globe.width;
     this.aurora=[Math.sign(latitude)*polarNight*transparency,Math.sin(auroraTime),Math.cos(auroraTime*.66),Math.cos(longitude)];
     let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
@@ -60,7 +74,7 @@ const Sky = {
     const overhead = .65*smooth(-.17,.10,s)+.35*smooth(.02,.54,s);
     this.cloudIllumination = .009 + .96*overhead;
     this.cloudBase = 1250 - 360 * ov - 480 * wet;
-    const bankRange=Math.hypot(Globe.dx(Weather.absX()-sleeperBank.x),Weather.absZ()-sleeperBank.z);
+    const bankRange=Math.hypot(Globe.dx(vesselX-sleeperBank.x),vesselZ-sleeperBank.z);
     // A non-convective marine layer scatters skylight from every bearing.
     // Reserve the deep local shelf for the actual fog bank at the offshore ruins.
     const marineLayer=smooth(.38,.91,W.fogA)*(1-smooth(.08,.43,W.storm));
@@ -69,7 +83,7 @@ const Sky = {
     this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
     // Long optical paths separate the cool upper sky from the warm marine
     // horizon. Evening aerosol carries more red light into the antisolar sky.
-    const pineDistance=Math.hypot(Globe.dx(Weather.absX()-pineIsland.x),Weather.absZ()-pineIsland.z);
+    const pineDistance=Math.hypot(Globe.dx(vesselX-pineIsland.x),vesselZ-pineIsland.z);
     // At high latitudes the sun can graze the horizon through midnight or
     // noon. Its rising/setting phase changes gradually at either culmination.
     const dailyRange=lerp(1,Math.cos(latitude*Math.PI*.5),highLat);
@@ -134,7 +148,6 @@ const Sky = {
     const moonAzimuth=az+Math.PI, moonHorizontal=Math.cos(moonElevation);
     this.moonDir=[moonHorizontal*Math.sin(moonAzimuth), Math.sin(moonElevation), moonHorizontal*Math.cos(moonAzimuth)];
     const mvis = smooth(-0.02, 0.08, this.moonDir[1]) * smooth(0.05, -0.12, s);
-    this.night = smooth(0.0, -0.18, s);
     const moonHeight=smooth(.025,.28,this.moonDir[1]);
     this.moonCol = scale3(mix3([.97,.86,.74],[.93,.95,1.0],moonHeight),.055*mvis*transmission);
     this.moonDisk = scale3(mix3([1.0,.84,.69],[1.0,.98,.93],moonHeight),1.17*mvis*transmission);
@@ -153,7 +166,6 @@ const Sky = {
     this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
     // Low cloud over these outer shoals catches a strip of dawn below its base.
     // The sky probe, waves and diffuse light use the same local weather window.
-    const vesselX=Weather.absX(), vesselZ=Weather.absZ();
     const nearShoal=site=>1-smooth(280,1250,Math.hypot(Globe.dx(vesselX-site.x),vesselZ-site.z));
     const tabletReach=nearShoal(tabletSite), reefReach=nearShoal(devilReef);
     this.mythReef=reefReach>tabletReach ? 1 : 0;

@@ -145,10 +145,47 @@ async function check(browser,mode) {
     assert.equal(result.error,0); assert.equal(result.message,'');
   } finally { await page.close(); }
 }
+async function checkTempleEntry(browser){
+  const page=await browser.newPage({viewport:{width:720,height:480}});
+  try{
+    await page.goto(game);
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    if(await page.evaluate(()=>!!sailQA.parallelCompile)){
+      const deferred=await page.evaluate(()=>{
+        if(sailQA.PR.undersea || sailQA.PR.plankton)return false;
+        const query=sailQA.gl.getProgramParameter.bind(sailQA.gl);
+        window.releaseTempleLinks=false;
+        sailQA.gl.getProgramParameter=(p,kind)=>{
+          if(!window.releaseTempleLinks && kind===sailQA.parallelCompile.COMPLETION_STATUS_KHR &&
+              (p===sailQA.PR.undersea?.p || p===sailQA.PR.plankton?.p))return false;
+          return query(p,kind);
+        };
+        sailQA.Waves.originX=sailQA.templeSite.x+200; sailQA.Waves.originZ=sailQA.templeSite.z;
+        sailQA.Boat.x=sailQA.Boat.z=0;
+        sailQA.TempleView.update();
+        if(!sailQA.PR.undersea || !sailQA.PR.plankton || sailQA.TempleView.near)return false;
+        sailQA.Waves.originX=sailQA.templeSite.x+18;
+        sailQA.TempleView.update();
+        return !sailQA.TempleView.near && sailQA.byId('temple-look').hidden;
+      });
+      assert.ok(deferred,'Normal sailing should prepare the dive programs on approach');
+      await page.evaluate(()=>{window.releaseTempleLinks=true;});
+      await page.waitForFunction(()=>{sailQA.TempleView.update();return sailQA.TempleView.near;});
+      await page.evaluate(()=>{sailQA.byId('temple-look').click(); sailQA.render();});
+      assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.gl.getError()]),[true,0]);
+    }
+    await page.goto(game+'?scene=19');
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,!!sailQA.PR.undersea.u.uEye,!!sailQA.PR.plankton.u.uSite,sailQA.gl.getError()]),
+      [true,true,true,0]);
+  }finally{await page.close();}
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     await checkDownload(browser);
+    await checkTempleEntry(browser);
     for (const mode of ['parallel','fallback','invalid','no-webgl']) await check(browser,mode);
   }
   finally { await browser.close(); }

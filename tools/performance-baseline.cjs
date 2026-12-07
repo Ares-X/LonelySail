@@ -109,6 +109,11 @@ function selfTest(){
   assert.equal(summarize([],[],100).averageFps,null);
   assert.deepEqual(measurements(options(['--scenario=home-landing','--rounds=3'])).map(m=>m.round),[1,2,3]);
   assert.equal(measurements(options([])).some(m=>m.scenario==='home-landing'),false);
+  const numbered='09';
+  assert.deepEqual(measurements(options(['--scenario='+numbered])),[{scenario:numbered,round:1}]);
+  assert.ok(!measurements(options([])).some(item=>item.scenario===numbered));
+  assert.equal(new URL(gameURL(options([]),numbered)).searchParams.get('scene'),numbered);
+  assert.throws(()=>options(['--scenario=21']),/Unknown scenario/);
   assert.throws(()=>options(['--harbour-profile']),/requires --scenario=home-landing/);
   assert.equal(options(['--scenario=home-landing','--harbour-profile']).quality,1);
   assert.equal(options(['--gpu-passes']).quality,1);
@@ -345,10 +350,11 @@ async function measure(browser,o,name){
     await configureScene(page,o,name);
     const renderer=await page.evaluate(readRenderer);
     const device=await page.evaluate(()=>{
-      const info=sailQA.gl.getExtension('WEBGL_debug_renderer_info');
-      return {renderer:info?sailQA.gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
-        vendor:info?sailQA.gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
-        timerQuery:!!sailQA.seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
+      const {gl,seaFrameTimer}=sailQA;
+      const info=gl.getExtension('WEBGL_debug_renderer_info');
+      return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
+        vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
+        timerQuery:!!seaFrameTimer.ext,multiDraw:!!gl.getExtension('WEBGL_multi_draw'),devicePixelRatio:window.devicePixelRatio,
         secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);
@@ -511,7 +517,7 @@ async function saveReport(file,report){
 // The last pre-module sampler measures archived standalone games through their
 // original frame hooks. Keep the shipping build and current sampler free of them.
 async function measureClassicFile(args,options) {
-  const revision='7fa9bda5f239e7a71b477a4ff2b45e5f4bb17804';
+  const revision='dccb53a04a276569cbb72180334e7b37cbef271b';
   const root=path.resolve(__dirname,'..');
   const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'lonelysail-classic-perf-'));
   const output=path.join(temporary,'report.json');
@@ -530,8 +536,10 @@ async function measureClassicFile(args,options) {
     const report=JSON.parse(await fs.readFile(output,'utf8'));
     report.harnessCheckout={head:revision,modified:false};
     report.instrumentation='classic';
-    if(options.output)await saveReport(options.output,report);
-    else process.stdout.write(JSON.stringify(report,null,2)+'\n');
+    if(options.output) {
+      await saveReport(options.output,report);
+      console.error('Report: '+path.resolve(options.output));
+    } else process.stdout.write(JSON.stringify(report,null,2)+'\n');
   } finally { await fs.rm(temporary,{recursive:true,force:true}); }
 }
 async function main(){
@@ -544,7 +552,7 @@ async function main(){
   const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
-  const report={schemaVersion:5,instrumentation:'esm-qa',createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
+  const report={schemaVersion:5,instrumentation:explicit?null:'esm-qa',createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
     harnessCheckout:checkoutRevision(),gameBytes:bytes.length,
     gameSha256:createHash('sha256').update(bytes).digest('hex'),
     host:{platform:os.platform(),kernel:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,memoryBytes:os.totalmem(),browser:browser.version()},
@@ -562,6 +570,7 @@ async function main(){
     for(const {scenario,round} of plan){
       try{
         const result=await measure(browser,o,scenario);
+        report.instrumentation='esm-qa';
         report.scenarios.push({...result,round});
         console.error(scenario+' #'+round+': '+(result.summary.averageFps?.toFixed(1)??'n/a')+' FPS; '+result.warnings.join('; '));
         if(result.failed)process.exitCode=1;

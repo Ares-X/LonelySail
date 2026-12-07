@@ -8,9 +8,21 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 function measure() {
+  const phases=[];
+  for (const time of [100*sailQA.TAU-.001,100*sailQA.TAU+.001,100000.013,1000000.027]) {
+    sailQA.S.t=time; sailQA.render();
+    const clocks=[sailQA.PR.boat,sailQA.PR.shadow].map(program=>sailQA.gl.getUniform(program.p,program.u.uT));
+    for (const clock of clocks) {
+      // Include the pennant harmonic, the wick and the refracted glints.
+      for (const rate of [8.1,18.63,8.2,12.7,2.3,1.4,1.9,1.2]) {
+        const phase=Math.fround(Math.fround(rate)*clock)-rate*time;
+        phases.push(2*Math.abs(Math.sin(phase*.5)));
+      }
+    }
+  }
   sailQA.S.t = 1000.02;
   sailQA.render();
-  const clocks = [sailQA.PR.sky, sailQA.PR.boat].map((p, i) => sailQA.gl.getUniform(p.p, i ? p.u.uT : p.u.uTime));
+  const skyClock = sailQA.gl.getUniform(sailQA.PR.sky.p, sailQA.PR.sky.u.uTime);
   const texture = sailQA.gl.createTexture();
   sailQA.gl.activeTexture(sailQA.gl.TEXTURE0);
   sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D, texture);
@@ -33,7 +45,7 @@ function measure() {
   const greys = [.015,.05,.18,1,3,7,12,32].map(x => sample([x,x,x])[0]);
   const lamp = sample([11,4,.9]);
   sailQA.gl.deleteTexture(texture);
-  return {clocks, greys, lamp, glError:sailQA.gl.getError()};
+  return {skyClock, worstPhaseError:Math.max(...phases), greys, lamp, glError:sailQA.gl.getError()};
 }
 
 // The cloud path and water detail can both be valid 2D textures. WebGL will
@@ -117,7 +129,8 @@ function waterContinuity(check) {
     const r = await page.evaluate(measure);
     console.log(r);
     assert.equal(r.glError, 0);
-    assert.ok(r.clocks.every(t => Math.abs(t - 1000.02) < .001), 'sky and sail animation phases survive 1000 seconds');
+    assert.ok(Math.abs(r.skyClock - 1000.02) < .001, 'sky animation keeps its own clock');
+    assert.ok(r.worstPhaseError<.003,'long-voyage vessel, buoy and shadow phases: '+r.worstPhaseError);
     assert.ok(r.greys.every((v,i,a) => i === 0 || v > a[i-1]), 'grey highlights remain separable through the final display transform');
     assert.ok(r.lamp[0] > r.lamp[1] && r.lamp[1] > r.lamp[2], 'a warm source retains its colour');
     await page.goto(pathToFileURL(game).href + '?test&practice&scene=18');

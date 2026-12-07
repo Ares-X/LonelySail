@@ -78,10 +78,17 @@ async function exercise(browser,rgba8){
         const mirrorHidden=sailQA.gl.getUniform(sailQA.PR.reflection.p,sailQA.PR.reflection.u.uShowerReady);
         sailQA.Weather.nearestShower=0;sailQA.updateShowerAtlas();sailQA.updateSkyReflection();const resumed=read();
         const mirrorResumed=sailQA.gl.getUniform(sailQA.PR.reflection.p,sailQA.PR.reflection.u.uShowerReady);
+        let sunUpdates=0;
+        const counter={begin(){sunUpdates++;},end(){}};
+        const sun=sailQA.Sky.sunDir.slice();
+        try{
+          [sailQA.Sky.sunDir[0],sailQA.Sky.sunDir[2]]=[-sun[2],sun[0]];
+          sailQA.updateSkyReflection(counter);sailQA.updateSkyReflection(counter);
+        }finally{for(let i=0;i<3;i++) sailQA.Sky.sunDir[i]=sun[i];}
         reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.Cam.pos[0]+=100;sailQA.S.t+=.01;sailQA.updateShowerAtlas();const relocated=read();sailQA.Cam.pos[0]-=100;
         reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.S.t+=.025;sailQA.updateShowerAtlas();
         sailQA.S.t-=.01;sailQA.updateShowerAtlas();const subStripRollback=read();
-        return {mirrorHidden,mirrorResumed,subStripRollback,kind:sailQA.COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:sailQA.gl.getError()};
+        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,kind:sailQA.COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:sailQA.gl.getError()};
       }finally{
         sailQA.gl.drawArrays=draw;sailQA.PR.shower=original;
         sailQA.Weather.nearestShower=saved.nearest;sailQA.Weather.skyMix[2]=saved.mix;sailQA.Sky.squall=saved.squall;
@@ -90,6 +97,7 @@ async function exercise(browser,rgba8){
       }
     });
     assert.equal(result.gl,0,JSON.stringify(result));
+    assert.equal(result.sunUpdates,1,'in-place sun rotation must refresh the probe exactly once at the same timestamp');
     assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
     assert.equal(result.mirrorResumed,1,'the water probe must pick up a new shower immediately');
     assert.equal(result.subStripRollback[1],255,'rewinding between captures must discard the future presentation');

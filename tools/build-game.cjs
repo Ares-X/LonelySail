@@ -5,12 +5,13 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {buildSync} = require('esbuild');
 const bundleGame = require('./bundle-game.cjs');
+const {addWebSeo} = require('./web-seo.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
-const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4'};
+const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
@@ -25,6 +26,21 @@ function assemble() {
   }
   const page = template.replace('<!-- styles -->', () => '<style>\n' + css.outputFiles[0].text + '</style>');
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
+}
+
+function webAnalytics() {
+  const measurementId = process.env.LONELYSAIL_GA_MEASUREMENT_ID || '';
+  const cloudflareToken = process.env.LONELYSAIL_CF_ANALYTICS_TOKEN || '';
+  if (measurementId && !/^G-[A-Z0-9]+$/.test(measurementId)) {
+    throw Error('LONELYSAIL_GA_MEASUREMENT_ID must be a GA4 web measurement ID');
+  }
+  if (cloudflareToken && !/^[\da-f]{32}$/.test(cloudflareToken)) {
+    throw Error('LONELYSAIL_CF_ANALYTICS_TOKEN must be a Cloudflare Web Analytics site token');
+  }
+  if (!measurementId && !cloudflareToken) return '';
+
+  return '<script data-measurement-id="' + measurementId + '" data-cloudflare-token="' + cloudflareToken + '">\n' +
+    read('startup/web-analytics.js') + '</script>\n';
 }
 
 function renderEdition(online, code, {page, startup}) {
@@ -45,9 +61,11 @@ function renderEdition(online, code, {page, startup}) {
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
-    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file))
-      .replace(/(<meta property="og:image" content=")(\/assets\/)/, '$1https://lonelysail.app$2');
-    files.set('discover/index.html', discover);
+    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file));
+    const seo = addWebSeo(files, html, discover, assetURL);
+    const analytics = webAnalytics();
+    html = seo.html.replace('</head>', () => analytics + '</head>');
+    files.set('discover/index.html', seo.discover.replace('</head>', () => analytics + '</head>'));
     html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="/discover/">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
@@ -75,7 +93,8 @@ function renderBuild(online, options = {}) {
   const game = bundleGame(root, options);
   const shell = assemble();
   if (options.checkSources) {
-    const included = new Set([...game.sources, ...shell.styles, 'src/startup/cover.js', 'src/startup/web-entry.js']);
+    const included = new Set([...game.sources, ...shell.styles, 'src/startup/cover.js', 'src/startup/web-entry.js',
+      'src/startup/web-analytics.js']);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {
@@ -110,7 +129,7 @@ function main() {
   if (fs.existsSync(record)) {
     // Only prune content-addressed files listed by this checkout's previous build.
     for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-      if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4))$/.test(name)) {
+      if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4|mp3))$/.test(name)) {
         fs.rmSync(path.join(pages, name), {force: true});
       }
     }

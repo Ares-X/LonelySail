@@ -1,3 +1,6 @@
+import { Sky } from '../world/sky.js';
+import { Anchorage } from '../voyage/anchorage.js';
+import { CampShore } from '../camping/shore.js';
 import { haltVoyage, runtimeHalted } from './runtime-status.js';
 import { bootRoot } from './cover-state.js';
 import { gl } from '../render/context.js';
@@ -64,7 +67,13 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // for normal sailing and fishing when their clock has materially slowed.
   if (!PassagePilot.target && advanced<elapsed*.85) S.clockSlowed=true;
   else if (PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
+  // The sun and night level drive the world on every step. Mix the final
+  // sky palette before thunder, meteors and the renderer consume it.
+  if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
+  if (underway && !Anchorage.point && !CampShore.active && VoyageSurvival.phase==='aboard') {
+    window.recordLonelySailTime?.(advanced);
+  }
 }
 function frame(now) {
   const paused = modalPaused();

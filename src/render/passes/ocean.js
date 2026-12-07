@@ -89,7 +89,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  oceanMesh.draw(oceanX,oceanZ);
+  oceanMesh.draw(oceanX,oceanZ,Cam);
   timer?.end();
 }
 

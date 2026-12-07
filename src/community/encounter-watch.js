@@ -1,7 +1,7 @@
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
-import { fromRlyeh, voyage } from '../voyage/catalog.js';
+import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { Boat } from '../vessels/sailing.js';
@@ -190,6 +190,11 @@ const EncounterWatch = {
     document.addEventListener('freeze',()=>{ suspended=true; sync(); });
     document.addEventListener('resume',()=>{ suspended=false; sync(); });
     addEventListener('pagehide',()=>disable());
+    // Reopening a link in the same companion tab can change only the fragment.
+    // Boot the new preview at its own meeting point, as on a fresh navigation.
+    if (QS.get('practice')==='companion') addEventListener('hashchange',()=>{
+      if (location.hash.startsWith('#sail-with=')) location.reload();
+    });
     panel.hidden=false;
     if (location.hash.startsWith('#sail-with=')) {
       panel.open=true;

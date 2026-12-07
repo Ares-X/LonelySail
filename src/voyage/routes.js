@@ -18,9 +18,14 @@ bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 // Scripted scenes open at their authored pace. The helm can switch pace once aboard.
 const manualPace = {
   fast: false,
+  // Catch-up checks this on every step. The live collection also sees new panels.
+  dialogs: document.getElementsByTagName('dialog'),
   available() {
-    return underway && !Anchorage.point && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
-      !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
+    const sailing=underway && !Anchorage.point && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
+      !Naturalist.active && !TempleView.active;
+    if (!sailing) return false;
+    for (const panel of this.dialogs) if (panel.open) return false;
+    return true;
   },
   sync() {
     const button=byId('manual-pace');

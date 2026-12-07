@@ -12,7 +12,7 @@ const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
-  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4'};
+  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
 
 async function startSite() {
   const files = renderBuild(true);
@@ -59,8 +59,10 @@ async function queuedVoyage(page, site) {
   assert.deepEqual(await page.evaluate(() => window.observedAudioContexts.map(audio => audio.state)), ['running']);
   assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
   await waitForCoast(page);
+  await waitForFoleyBanks(page);
+  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
   assert.ok(await page.locator('#departure-footer').isHidden());
-  await checkBrand(page);
+  await checkBrand(page, true);
   await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
@@ -143,6 +145,21 @@ async function checkScene(page) {
   }), [true,true,0,'undefined','undefined','undefined','undefined']);
 }
 
+// Count decoded banks on the browser's audio context, including embedded offline data.
+function observeFoleyBanks() {
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  window.decodedFoleyBanks = 0;
+  BaseAudioContext.prototype.decodeAudioData = async function(...args) {
+    const bank = await decode.apply(this, args);
+    if (bank.length > 0) window.decodedFoleyBanks++;
+    return bank;
+  };
+}
+
+async function waitForFoleyBanks(page) {
+  await page.waitForFunction(() => window.decodedFoleyBanks === 3);
+}
+
 async function waitForCoast(page) {
   await page.waitForFunction(() => [...document.querySelectorAll('#coast-materials img')].every(image => image.naturalWidth > 0));
 }
@@ -152,14 +169,21 @@ async function waitForSailing(page) {
   await page.waitForFunction(() => /已航 [1-9]/.test(document.querySelector('#status').textContent));
 }
 
-async function checkBrand(page) {
-  const title = '孤帆 · LonelySail';
+async function checkBrand(page, online) {
+  const title = '孤帆 · LonelySail｜帆船航海游戏';
   const site = 'https://lonelysail.app/';
   assert.equal(await page.title(), title);
   assert.equal(await page.locator('#departure-name [lang="en"]').textContent(), 'LonelySail');
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), site);
-  assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), title);
-  assert.equal(await page.locator('meta[property="og:url"]').getAttribute('content'), site);
+  const socialTitle = page.locator('meta[property="og:title"]');
+  const socialUrl = page.locator('meta[property="og:url"]');
+  if (online) {
+    assert.equal(await socialTitle.getAttribute('content'), title);
+    assert.equal(await socialUrl.getAttribute('content'), site);
+  } else {
+    assert.equal(await socialTitle.count(), 0);
+    assert.equal(await socialUrl.count(), 0);
+  }
 }
 
 async function checkIcons(page, online) {
@@ -191,6 +215,7 @@ async function retryAndDirectVoyage(page, site) {
   assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
   assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'An offshore entry must leave near-field models unloaded');
+  assert.ok(!site.requests.some(name => name.endsWith('.mp3')), 'Silent sailing must leave audio banks unloaded');
   await checkScene(page);
 }
 
@@ -217,7 +242,8 @@ async function offlineVoyage(page, site) {
     await page.locator('#launch').click();
     await waitForSailing(page);
     assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
-    await checkBrand(page);
+    await waitForFoleyBanks(page);
+    await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => document.querySelector('#chart-world-paint').naturalWidth > 0);
@@ -246,6 +272,7 @@ async function offlineVoyage(page, site) {
     for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, discoverVoyage]) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
       await page.addInitScript(watchVoyageFrame);
+      await page.addInitScript(observeFoleyBanks);
       page.setDefaultTimeout(process.env.CI ? 90000 : 30000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

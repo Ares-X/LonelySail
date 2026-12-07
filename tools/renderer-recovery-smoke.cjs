@@ -174,6 +174,17 @@ async function underwayRestore(page) {
   assert.ok(sailed>540,'should be well clear of the original berth: '+sailed);
   await page.locator('#err button').waitFor();
   assert.ok(await page.evaluate(()=>!!history.state?.loneSailPosition),'free sailing has a tab-only position');
+  // Observe the first recovered frame before the next rAF advances the hull.
+  // A later Playwright read also includes sailing while the ledger loads.
+  await page.addInitScript(()=>{
+    const ready=new MutationObserver(()=>{
+      if(document.documentElement?.dataset.boot==='ready'){
+        window.firstRestoredPosition=sailQA.voyagePosition();
+        ready.disconnect();
+      }
+    });
+    ready.observe(document,{subtree:true,attributes:true,attributeFilter:['data-boot']});
+  });
   await Promise.all([page.waitForEvent('load'),page.evaluate(()=>loss.restoreContext())]);
   await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded && sailQA.VoyageLog.id);
   const restored=await page.evaluate(()=>{
@@ -184,6 +195,9 @@ async function underwayRestore(page) {
       consumed:!history.state?.loneSailPosition,gl:sailQA.gl.getError(),journal:sailQA.VoyageLog.id,flood:sailQA.VoyageSurvival.flood,
       voyageCount:voyages.length,events:record?.events.map(e=>e.id)};
   });
+  const first=await page.evaluate(()=>window.firstRestoredPosition);
+  const firstDelta=Math.hypot(first.x-saved.x,first.z-saved.z);
+  assert.ok(firstDelta<1,'the first recovered frame moved '+firstDelta+' m');
   const delta=Math.hypot(restored.x-saved.x,restored.z-saved.z);
   assert.ok(delta<4,'restored position moved '+delta+' m');
   const angle=restored.heading-saved.heading, degrees=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))*180/Math.PI;
@@ -202,7 +216,7 @@ async function underwayRestore(page) {
   assert.equal(restored.events.filter(id=>id==='departure').length,1);
   assert.equal(restored.events.filter(id=>id==='recovery-watch').length,1);
   await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(sailQA.Boat.rudder)>.15); await page.keyboard.up('d');
-  console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+delta.toFixed(2)+' m, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
+  console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+firstDelta.toFixed(2)+' m on the first frame and '+delta.toFixed(2)+' m after ledger load, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
 }
 
 async function blockedSessionStorage(page) {

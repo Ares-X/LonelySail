@@ -54,12 +54,19 @@ const M4 = {
   },
   // T * Ry(yaw) * Rx(pitch) * Rz(roll)
   trs(p, yaw, pitch, roll) {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
-    const Ry = [cy, 0, -sy, 0, 0, 1, 0, 0, sy, 0, cy, 0, 0, 0, 0, 1];
-    const Rx = [1, 0, 0, 0, 0, cp, sp, 0, 0, -sp, cp, 0, 0, 0, 0, 1];
-    const Rz = [cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-    const m = M4.mul(M4.mul(new Float32Array(Ry), new Float32Array(Rx)), new Float32Array(Rz));
-    m[12] = p[0]; m[13] = p[1]; m[14] = p[2]; return m;
+    // Keep the Float32 rounding of the three basis rotations and the first
+    // matrix product. Hull contacts and camera poses share these transforms.
+    const cy=Math.fround(Math.cos(yaw)), sy=Math.fround(Math.sin(yaw));
+    const cp=Math.fround(Math.cos(pitch)), sp=Math.fround(Math.sin(pitch));
+    const cr=Math.fround(Math.cos(roll)), sr=Math.fround(Math.sin(roll));
+    const sysp=Math.fround(sy*sp), cysp=Math.fround(cy*sp);
+    const m=new Float32Array(16);
+    // The dot products start at +0, including rotations about a single axis.
+    m[0]=0+cy*cr+sysp*sr; m[1]=0+cp*sr; m[2]=0-sy*cr+cysp*sr;
+    m[4]=0-cy*sr+sysp*cr; m[5]=0+cp*cr; m[6]=0+sy*sr+cysp*cr;
+    m[8]=0+sy*cp; m[9]=0-sp; m[10]=0+cy*cp;
+    m[12]=p[0]; m[13]=p[1]; m[14]=p[2]; m[15]=1;
+    return m;
   },
   xform(m, v, out=[]) {
     const x=v[0], y=v[1], z=v[2];

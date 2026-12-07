@@ -53,7 +53,7 @@ module.exports = {
   "render/scene-resources.js": "currentOceanMesh drawReliefPatches lightMesh oceanMesh vessel",
   "render/static-targets.js": "cloudNoise coastMaterials showerCapture showerDepth showerLight waveDetail",
   "render/targets.js": "RT RenderResolution allocateSceneTargets releaseSceneTargets renderProfiles resize seaFrameTimer",
-  "render/webgl.js": "compile loadUniformLocations makeFBO makeTex makeVAO program sceneProgram setU startupPrograms",
+  "render/webgl.js": "checkFBO compile loadUniformLocations makeFBO makeTex makeVAO program sceneProgram setU startupPrograms",
   "shaders/breakers.js": "BREAKER_GEOMETRY VS_BREAKER_LIP",
   "shaders/ocean.js": "FS_OCEAN OCEAN_UNI VS_OCEAN bowHead",
   "shaders/shore.js": "VS_ISL",
