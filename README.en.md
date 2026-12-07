@@ -14,6 +14,12 @@ Leave the harbor behind and follow the wind. Sail through towering waves and thu
 
 There is no rush to be anywhere. Explore the far side of the chart when you feel adventurous, or simply drift with the wind when you need a quiet moment. Carry a letter for a stranger, discover a story at the next port, or do nothing at all and watch the sea.
 
+## Gameplay footage
+
+| Glass Lagoon | Cape thunderstorm |
+| --- | --- |
+| [![A sailboat and its shadow glide over a shallow sandbank](./docs/media/glass-lagoon.gif)](https://lonelysail.ares-x.com/?scene=glass-lagoon) | [![Lightning illuminates a sailboat and breaking waves](./docs/media/lightning-at-sea.gif)](https://lonelysail.ares-x.com/?scene=squall-passage) |
+
 ## Life at sea
 
 - **Sail at your own pace** — Take the helm, raise your sails, trim the sheets, and feel how wind and swell shape your journey. Or follow a charted route and watch the coastline slip away.

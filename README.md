@@ -14,6 +14,12 @@
 
 不必急着抵达哪里。想探索时，就去海图的另一端；想休息时，就让船随风漂荡。偶尔替陌生人捎一封信，在下一座港口听一段故事，或者只是什么都不做，静静看海。
 
+## 实机航行
+
+| 白沙浅湾 | 灯岬雷暴 |
+| --- | --- |
+| [![帆船和帆影掠过白沙浅湾](./docs/media/glass-lagoon.gif)](https://lonelysail.ares-x.com/?scene=glass-lagoon) | [![闪电照亮帆船和浪花](./docs/media/lightning-at-sea.gif)](https://lonelysail.ares-x.com/?scene=squall-passage) |
+
 ## 在海上，你可以
 
 - **随心远航** — 掌舵、升帆、调整帆索，感受风向、涌浪与船身的起伏；也可以开启循标远航，让海岸慢慢退到身后。
