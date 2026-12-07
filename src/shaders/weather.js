@@ -3,7 +3,7 @@
 // larger ballistic drops leave the displaced surface in the same packets.
 const VS_SPINDRIFT = PREC + OCEAN_UNI + `
 uniform mat4 uVP; uniform vec3 uCamPos; uniform vec2 uOrigin,uGridId,uWind;
-uniform float uT,uSeaHeight,uWindSpeed,uStrength,uAerosolCount,uFocal,uAspect;
+uniform float uT,uSeaHeight,uWindSpeed,uStrength,uAerosolCount,uDropStart,uFocal,uAspect;
 flat out vec4 vSpray; flat out vec4 vJet;
 float sprayHash(vec2 p){
   vec3 v=fract(p.xyx*vec3(.1031,.0973,.1099));v+=dot(v,v.yzx+33.33);
@@ -26,6 +26,7 @@ void main(){
   float scale=(ring==0?1.:1.68)*(.77+.49*random.x)*(.77+.12*min(6.,uSeaHeight));
   vec4 centre=uVP*vec4(site.x,0.,site.y,1.);
   bool drops=float(vid)>=uAerosolCount;
+  if(drops)vid+=int(uDropStart-uAerosolCount);
   vSpray=vec4(0.);vJet=vec4(0.);gl_PointSize=1.;
   if(fade<.002 || age>1.78 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
     gl_Position=vec4(2.,2.,2.,1.);return;
@@ -139,6 +140,7 @@ uniform mat4 uVP; uniform vec3 uCamPos; uniform float uT,uCount,uFocal,uRain;
 uniform vec2 uWindV,uTravel,uViewport;
 uniform vec3 uRainKey,uRainDirect;
 uniform vec4 uRainBolt;
+uniform mat4 uShelterFromWorld; uniform float uSheltered;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
@@ -196,6 +198,12 @@ void main(){
     shutter=mix(.019,.046,calibre)*(.87+.26*rainUnit(seed+6u));
   }
   float range=length(p-uCamPos);
+  if(uSheltered>.5 && range<6.){
+    vec3 local=(uShelterFromWorld*vec4(p,1.)).xyz;
+    if(abs(local.x)<1.13 && local.y>.75 && local.y<2.25 && local.z>${junkShelter.stern} && local.z<${junkShelter.bow}){
+      vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;
+    }
+  }
   shutter=min(shutter,range*.042/max(.1,length(vel)));
   vec4 head=uVP*vec4(p,1.),tail=uVP*vec4(p-vel*shutter,1.);
   if(min(head.w,tail.w)<.23 || weight<.001){vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;}

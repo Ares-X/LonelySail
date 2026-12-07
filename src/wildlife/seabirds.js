@@ -213,29 +213,40 @@ const Birds = {
       }
     }
   },
-  build() {
-    const S = this.soup; S.begin();
+  build(vp, mirrorVP) {
+    if (this.drawTime===S.simT && this.drawView===vp && this.drawList===this.list &&
+        this.drawListLength===this.list.length) return;
+    const soup = this.soup;
+    soup.begin();
     let closeBirds=0;
     for (const b of this.list) {
-      const s = b.span, f = norm3(b.v[0] || b.v[2] ? b.v : [1, 0, 0]);
+      const [x,y,z]=b.p, span=b.span;
+      const detailed=(b.kind==='alba' || b.lowPass) && closeBirds<4 &&
+        Math.hypot(x-Cam.pos[0],y-Cam.pos[1],z-Cam.pos[2])<115;
+      // Preserve the original detail budget and order across camera turns.
+      if (detailed) closeBirds++;
+      // Include flexed wing tips and birds visible only in the reflection.
+      const radius=.75*span;
+      if (!inView(vp,x,z,radius,radius,y) && !inView(mirrorVP,x,z,radius,radius,y)) continue;
+      const f = norm3(b.v[0] || b.v[2] ? b.v : [1, 0, 0]);
       let r = norm3(cross3(f, [0, 1, 0])); let u = cross3(r, f);
       const cb = Math.cos(b.bank), sb = Math.sin(b.bank);
       const r2 = add3(scale3(r, cb), scale3(u, sb)), u2 = add3(scale3(u, cb), scale3(r, -sb)); r = r2; u = u2;
-      const P = (a, c, d) => [b.p[0] + f[0] * a + r[0] * c + u[0] * d, b.p[1] + f[1] * a + r[1] * c + u[1] * d, b.p[2] + f[2] * a + r[2] * c + u[2] * d];
+      const P = (a, c, d) => [x + f[0]*a + r[0]*c + u[0]*d, y + f[1]*a + r[1]*c + u[1]*d, z + f[2]*a + r[2]*c + u[2]*d];
       const fl=Math.sin(b.ph)*.75*b.flapK+(1-b.flapK)*.25, fl2=Math.sin(b.ph-.6)*.95*b.flapK+(1-b.flapK)*-.77;
-      const L = s * 0.5;
-      if ((b.kind==='alba' || b.lowPass) && closeBirds<4 && Math.hypot(b.p[0]-Cam.pos[0],b.p[1]-Cam.pos[1],b.p[2]-Cam.pos[2])<115) {
+      const L = span * 0.5;
+      if (detailed) {
         // The two low-flying gulls have broader wing chords at their own span.
         const point=b.lowPass?(fore,side,up)=>P(fore*1.19,side,up*1.12):P;
-        buildGlidingBird(S,point,L,fl+.048*Math.sin(b.t*1.45+.2),fl2,b.t); closeBirds++; continue;
+        buildGlidingBird(soup,point,L,fl+.048*Math.sin(b.t*1.45+.2),fl2,b.t); continue;
       }
       const nose=P(L*.35,0,L*.07), tail=P(-L*.41,0,0), top=P(.04*L,0,.115*L), belly=P(.03*L,0,-.085*L);
       const left=P(.03*L,-.079*L,0), right=P(.03*L,.079*L,0);
       for (const [a,z] of [[left,top],[top,right],[right,belly],[belly,left]]) {
-        S.tri(nose,a,z,b.cBody); S.tri(tail,z,a,b.cBody);
+        soup.tri(nose,a,z,b.cBody); soup.tri(tail,z,a,b.cBody);
       }
-      S.tri(nose,P(.29*L,.044*L,.023*L),P(.48*L,0,.035*L),[.59,.44,.23]);
-      S.tri(tail, P(-L*.55,L*.125,.025*L), P(-L*.55,-L*.125,.025*L), b.cWing);
+      soup.tri(nose,P(.29*L,.044*L,.023*L),P(.48*L,0,.035*L),[.59,.44,.23]);
+      soup.tri(tail, P(-L*.55,L*.125,.025*L), P(-L*.55,-L*.125,.025*L), b.cWing);
       for (const sd of [1, -1]) {
         const w1 = L * 0.45, w2 = L * 0.55;
         const e = P(0.0, sd * w1 * Math.cos(fl), w1 * Math.sin(fl));
@@ -244,12 +255,16 @@ const Birds = {
         const sf=P(L*.12,sd*L*.05,0), sbk=P(-L*.18,sd*L*.05,0);
         const ef=add3(e,scale3(f,L*.14)), eb=add3(e,scale3(f,-L*.14));
         const wrist=add3(scale3(ef,.49),scale3(tip,.51)), trailing=add3(scale3(eb,.58),scale3(tip,.42));
-        S.tri(sf,ef,sbk,b.cWing); S.tri(sbk,ef,eb,b.cWing);
-        S.tri(ef,wrist,eb,b.cWing); S.tri(eb,wrist,trailing,b.cWing);
-        S.tri(wrist,tip,trailing,[.075,.072,.069]);
+        soup.tri(sf,ef,sbk,b.cWing); soup.tri(sbk,ef,eb,b.cWing);
+        soup.tri(ef,wrist,eb,b.cWing); soup.tri(eb,wrist,trailing,b.cWing);
+        soup.tri(wrist,tip,trailing,[.075,.072,.069]);
       }
     }
-    S.end();
+    soup.end();
+    this.drawTime=S.simT;
+    this.drawView=vp;
+    this.drawList=this.list;
+    this.drawListLength=this.list.length;
   },
   shift(dx, dz) { this.list.forEach(b => { b.p[0] -= dx; b.p[2] -= dz; if (b.c) { b.c[0] -= dx; b.c[1] -= dz; } }); }
 };

@@ -1,0 +1,147 @@
+/* ---------- a seat under the stern shelter ---------- */
+const Cabin = {
+  active:false, interior:false, lit:true, steady:false, tea:false, lookYaw:.18, lookPitch:-.047, shift:null,
+  preference:'lone-sail.cabin-steady', notebook:'lone-sail.cabin-note',
+  preferenceMedia:matchMedia('(prefers-reduced-motion: reduce)'),
+  init() {
+    this.controls=byId('cabin-controls');
+    this.note=byId('cabin-notebook');
+    try {
+      const saved=localStorage.getItem(this.preference);
+      this.steady=saved===null ? this.preferenceMedia.matches : saved==='true';
+    } catch { this.steady=this.preferenceMedia.matches; }
+    byId('cabin-open').onclick=()=>this.open();
+    byId('passage-helm').addEventListener('click',()=>this.close(),{capture:true});
+    byId('cabin-leave').onclick=()=>this.close(false);
+    byId('cabin-lamp').onclick=()=>{this.lit=!this.lit;this.sync();};
+    byId('cabin-seat').onclick=()=>this.seat();
+    byId('cabin-log').onclick=()=>this.openLog();
+    byId('cabin-steady').onclick=()=>{
+      this.steady=!this.steady;
+      try {localStorage.setItem(this.preference,String(this.steady));} catch {}
+      this.sync();
+    };
+    byId('cabin-log-form').onsubmit=e=>{
+      e.preventDefault();
+      try {
+        localStorage.setItem(this.notebook,JSON.stringify({text:byId('cabin-log-text').value,clock:shipClock()}));
+      } catch {
+        byId('cabin-log-status').textContent='这次未写入本地存储，文字仍在纸上。';
+        return;
+      }
+      this.note.close();
+      UI.toast('已收起航海手记');
+    };
+    byId('cabin-log-close').onclick=()=>this.note.close();
+    this.sync();
+  },
+  open() {
+    if(this.active){this.close(false);return;}
+    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active || document.querySelector('dialog[open]')) return;
+    DeckWalk.close();
+    closeDeckTools(); previewHarbour();
+    this.interior=Boat.ship.id==='junk';
+    this.previous={mode:Cam.mode,encounter:Cam.encounter,frameX:Cam.frameX,frameY:Cam.frameY,
+      minFrameAspect:Cam.minFrameAspect,yawOff:Cam.yawOff,pitch:Cam.pitch,lensScale:Cam.lensScale,deckEye:Cam.deckEye};
+    this.beginShift(true);
+    this.active=true; this.lookYaw=this.interior?-.20:0; this.lookPitch=this.interior?-.086:0;
+    this.tea=false;
+    Object.assign(Cam,{mode:2,encounter:false,glanceUntil:0,frameX:0,frameY:0,minFrameAspect:0,lensScale:1,deckEye:null,first:true});
+    this.sync(); byId('cabin-leave').focus({preventScroll:true});
+  },
+  close(immediate=true) {
+    if(!this.active){if(immediate)this.shift=null;return;}
+    this.beginShift(false);
+    if(immediate) this.shift=null;
+    this.active=false;
+    Object.assign(Cam,this.previous);
+    this.previous=null; Cam.first=true;
+    const restoreFocus=this.controls.contains(document.activeElement);
+    this.sync();
+    if(restoreFocus) byId('deck-tools-toggle').focus({preventScroll:true});
+  },
+  beginShift(entering) {
+    this.shift=null;
+    if(this.steady || this.preferenceMedia.matches || !Cam.vp) return;
+    const eye=M4.xform(Boat.inv,Cam.pos);
+    const cabinToCamera=this.interior?Math.max(0,Math.hypot(...eye)-8):0;
+    this.shift={entering,time:0,duration:(this.interior?.76:.38)+Math.min(3.2,cabinToCamera/27),eye,
+      dir:M4.xdir(Boat.inv,Cam.dir),up:M4.xdir(Boat.inv,Cam.up),fov:Cam.fov};
+  },
+  adjust(dx,dy) {
+    this.lookYaw=clamp(this.lookYaw+dx*.004,-1.18,1.18);
+    this.lookPitch=clamp(this.lookPitch-dy*.004,-.67,.32);
+  },
+  camera(cam) {
+    // The eye remains on the actual hull. Comfort mode stabilizes the view
+    // roll without freezing the relative motion of the windows and horizon.
+    const local=this.interior ? junkShelter.eye : vessel.eye;
+    const yaw=this.lookYaw+(this.interior?0:(vessel.deckStations?.helm?.yaw??0));
+    const pitch=this.lookPitch;
+    const aimed=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
+    cam.pos=M4.xform(Boat.model,local);
+    cam.up=norm3(mix3([0,1,0],M4.xdir(Boat.model,[0,1,0]),this.steady?.12:.88));
+    cam.tgt=add3(cam.pos,M4.xdir(Boat.model,aimed));
+    cam.fov=(this.interior?67:59)*Math.PI/180;
+    cam.atCrewEye=!this.interior && !!vessel.neck;
+  },
+  animateCamera(cam,dt) {
+    const shift=this.shift;
+    if(!shift) return;
+    shift.time+=dt;
+    const end=M4.xform(Boat.inv,cam.pos), heading=norm3(cam.tgt.map((v,i)=>v-cam.pos[i]));
+    if(!shift.entering && shift.time===dt && this.interior) shift.duration+=Math.min(3.2,Math.max(0,Math.hypot(...end)-8)/27);
+    const t=clamp(shift.time/shift.duration,0,1);
+    if(t>=1){this.shift=null;return;}
+    let eye=mix3(shift.eye,end,smooth(0,1,t));
+    if(this.interior){
+      // Travel from the exterior via the open stern. Drop beneath the roof
+      // outside the transom, then pass through the centre of the arch.
+      const door=junkShelter.doorway;
+      const outside=[0,3.05,-5.37];
+      const way=shift.entering?[shift.eye,outside,door,end]:[shift.eye,door,outside,end];
+      const part=Math.min(2,Math.floor(t*3));
+      eye=mix3(way[part],way[part+1],smooth(0,1,t*3-part));
+    }
+    const eased=smooth(0,1,t);
+    cam.pos=M4.xform(Boat.model,eye);
+    const startDir=M4.xdir(Boat.model,shift.dir), startUp=M4.xdir(Boat.model,shift.up);
+    const cosTurn=clamp(dot3(startDir,heading),-1,1), turn=Math.acos(cosTurn)*eased;
+    const tangent=cosTurn<-.9999 ? norm3(cross3(Math.abs(startDir[1])>.9?[1,0,0]:[0,1,0],startDir)) :
+      norm3(add3(heading,scale3(startDir,-cosTurn)));
+    cam.tgt=add3(cam.pos,add3(scale3(startDir,Math.cos(turn)),scale3(tangent,Math.sin(turn))));
+    cam.up=norm3(mix3(startUp,cam.up,eased));
+    cam.fov=lerp(shift.fov,cam.fov,eased);
+  },
+  seat() {
+    this.tea=!this.tea;
+    this.lookYaw=this.tea&&this.interior?-.55:-.20;
+    this.lookPitch=this.tea&&this.interior?-.33:-.086;
+    if(this.tea && this.interior) {
+      activateVoyageAudio();
+      if(Snd.ready && Snd.ctx.state==='running'){
+        const t=Snd.ctx.currentTime,out=Snd.fxPan(-.18,.12);
+        Snd.tone(t,.12,1570,910,.028,out,'sine',.006);
+        Snd.burst(Snd.pink,t+.13,.29,980,.85,.044,'bandpass',out,.06,620);
+      }
+    }
+    this.sync();
+  },
+  openLog() {
+    if(!this.active || this.note.open) return;
+    let saved=null;
+    try {saved=JSON.parse(localStorage.getItem(this.notebook));} catch {}
+    byId('cabin-log-text').value=typeof saved?.text==='string'?saved.text.slice(0,1200):'';
+    byId('cabin-log-status').textContent=typeof saved?.clock==='string'?'上次笔记 · 船钟 '+saved.clock:'船钟 '+shipClock();
+    Snd.unfoldPaper(false);
+    this.note.showModal();
+  },
+  sync() {
+    this.controls.hidden=!this.active;
+    byId('cabin-lamp').hidden=!this.interior;
+    byId('cabin-seat').hidden=!this.interior;
+    byId('cabin-lamp').setAttribute('aria-pressed',String(this.lit));
+    byId('cabin-seat').setAttribute('aria-pressed',String(this.tea));
+    byId('cabin-steady').setAttribute('aria-pressed',String(this.steady));
+  }
+};

@@ -111,7 +111,7 @@ function buildJunk(ship) {
     sweep.cyl([-.094,y,z],[.094,y,z],.021,.021,6,[.095,.085,.069],2,true);
 
   // A woven barrel-roof shelter above the stern hold.
-  const roofStart=-4.40, roofEnd=-1.64, eave=1.49;
+  const {stern:roofStart,bow:roofEnd}=junkShelter, eave=1.49;
   const roof = (angle,z) => {
     const bowing=1+.038*Math.sin(Math.PI*(z-roofStart)/(roofEnd-roofStart));
     return [1.14*bowing*Math.sin(angle),1.17+1.10*bowing*Math.cos(angle),z];
@@ -133,7 +133,20 @@ function buildJunk(ship) {
       }
       rows.push(points);coords.push(uv);
     }
-    hull.grid(rows,coords,vesselMaterial.reedMat,true);
+    if(bay!==2) hull.grid(rows,coords,vesselMaterial.reedMat,true);
+    else {
+      const panel=(a,b,c,d)=>hull.grid(rows.slice(a,b+1).map(row=>row.slice(c,d+1)),
+        coords.slice(a,b+1).map(row=>row.slice(c,d+1)),vesselMaterial.reedMat,true);
+      for(const [lo,hi] of [[0,1],[5,19],[23,24]]) panel(lo,hi,0,6);
+      for(const [lo,hi] of [[1,5],[19,23]]){
+        panel(lo,hi,0,2); panel(lo,hi,5,6);
+        // The rolled side mat leaves a direct view of the sea.
+        for(const i of [lo,hi]) for(let j=2;j<5;j++)
+          hull.cyl(rows[i][j],rows[i][j+1],.027,.027,7,bamboo,15);
+        for(const j of [2,5]) for(let i=lo;i<hi;i++)
+          hull.cyl(rows[i][j],rows[i+1][j],.025,.025,7,bamboo,15);
+      }
+    }
     for(let i=1;i<rows.length;i++){
       const a=rows[i-1][0],b=rows[i][0];
       hull.quad(a,b,[b[0]*.991,b[1]-.008,b[2]+.016],[a[0]*.991,a[1]-.008,a[2]+.016],worn,0);
@@ -161,6 +174,7 @@ function buildJunk(ship) {
     hull.box(x-.063,.80,roofEnd-.13,x+.063,top,roofEnd-.085,scale3(timber,i%2 ? .65 : .81),15);
   }
   hull.box(-.95,.96,-3.94,.96,1.09,-3.54,worn,15);
+  fitJunkShelter(hull);
   for (const side of [-1, 1]) {
     const x=1.12*side;
     for (const z of [roofStart+.06,-3.54,-2.57,roofEnd-.06])
@@ -291,7 +305,12 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
+    deckStations:{
+      bow:deckStation(.59,fleetDeck(ship,3.65),3.65,.2),
+      mast:deckStation(-.87,fleetDeck(ship,-.33),-.33,-1.1),
+      stern:deckStation(1.30,fleetDeck(ship,-2.95),-2.95,Math.PI-.35)
+    }, helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
@@ -685,6 +704,11 @@ function buildCatamaran(ship) {
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
   return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
+    deckStations:{
+      bow:deckStation(-.81,beamY+.24,1.95,-.21),
+      mast:deckStation(-.49,beamY+.24,.30,-1.1),
+      stern:deckStation(.42,beamY+.24,-2.73,Math.PI-.33)
+    },
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
 

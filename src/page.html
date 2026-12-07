@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>孤帆 · Lone Sail</title>
+<link rel="icon" type="image/png" sizes="180x180" href="assets/ui/favicon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/ui/favicon.png">
 <link rel="preload" as="image" href="assets/ui/harbour-cover.webp" fetchpriority="high">
 <meta name="description" content="一款可以自由航行的帆船游戏。掌舵穿过八片相连的海域，在港口捎信、在浅湾垂钓。">
 <!-- startup -->
@@ -14,6 +16,7 @@
 <!-- include views/icons.html -->
 <!-- include views/decision.html -->
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
+<div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <div id="departure-name"><span lang="en">Lone Sail</span><h1 id="departure-title">孤帆</h1></div>
@@ -38,16 +41,35 @@
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
-    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
+    <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
     <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
+    <button type="button" id="cabin-open" class="hud-button" aria-controls="cabin-controls"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船上休息</span></button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <section id="deck-controls" aria-label="甲板活动" hidden>
+      <div role="group" aria-label="甲板位置">
+        <button type="button" data-deck-station="helm">舵位</button>
+        <button type="button" data-deck-station="bow">船头</button>
+        <button type="button" data-deck-station="mast">桅旁</button>
+        <button type="button" data-deck-station="stern">船尾</button>
+      </div>
+      <div role="group" aria-label="甲板用具">
+        <button type="button" id="deck-seat">坐下</button>
+        <button type="button" id="deck-glass">望远镜</button>
+        <button type="button" id="deck-light">船灯 · 自动</button>
+        <button type="button" id="deck-hide-hud">隐藏界面</button>
+        <button type="button" id="deck-leave">离开甲板</button>
+      </div>
+    </section>
     <section id="trial-panel" aria-label="绕标试航">
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
@@ -81,6 +103,13 @@
         <button type="button" id="nature-shutter"><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg>拍摄 <span class="shortcut" aria-hidden="true">P</span></button>
       </div>
     </div>
+  </section>
+  <section id="cabin-controls" aria-label="船上休息" hidden>
+    <button type="button" id="cabin-leave" class="hud-button" aria-keyshortcuts="Escape">回舵</button>
+    <button type="button" id="cabin-lamp" class="hud-button" aria-pressed="true">油灯</button>
+    <button type="button" id="cabin-seat" class="hud-button" aria-pressed="false">喝茶</button>
+    <button type="button" id="cabin-log" class="hud-button" aria-haspopup="dialog">手记</button>
+    <button type="button" id="cabin-steady" class="hud-button" aria-pressed="false">稳视角</button>
   </section>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">航向</span><span id="course-read" class="inst-value"></span></div>
@@ -127,6 +156,7 @@
 <!-- include views/mail-paper.html -->
 <!-- include views/fish-book.html -->
 </div>
+<button type="button" class="hud-button" id="deck-show-hud">显示界面</button>
 <template id="keeper-letter">
   <article class="keeper-letter">
     <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
@@ -190,6 +220,14 @@
   <img alt="" data-layer="moss-normal" width="512" height="512" data-coast-src="assets/coast/moss-normal.jpg">
 </div>
 
+<dialog id="cabin-notebook" aria-labelledby="cabin-log-title">
+  <header class="panel-head"><h2 id="cabin-log-title">航海手记</h2><button type="button" id="cabin-log-close" class="panel-close" aria-label="合上手记">×</button></header>
+  <form id="cabin-log-form" class="cabin-log-body">
+    <p id="cabin-log-status" role="status"></p>
+    <textarea id="cabin-log-text" aria-label="航海手记正文" maxlength="1200" rows="7"></textarea>
+    <button type="submit" class="hud-button">保存手记</button>
+  </form>
+</dialog>
 <!-- game -->
 </body>
 </html>

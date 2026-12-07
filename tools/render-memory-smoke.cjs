@@ -50,15 +50,19 @@ async function exercise(browser,mode) {
     await page.waitForFunction(()=>window.GAME && RT.w>0);
     const start=await page.evaluate(()=>{
       GAME.step(1/30);GAME.render();
-      return {attempts:probe.attempts,kind:COLOR_FORMAT_NAME,ms:!!RT.ms,depth:gl.getContextAttributes().depth,live:probe.live.size,gl:gl.getError()};
+      return {attempts:probe.attempts,kind:COLOR_FORMAT_NAME,ms:!!RT.ms,bloom:RT.bl.length,
+        low:RT.profile===renderProfiles.low,depth:gl.getContextAttributes().depth,live:probe.live.size,gl:gl.getError()};
     });
-    assert.ok(start.live>=20);
+    assert.equal(start.live,9+2*start.bloom+(start.ms?3:0),'failed allocations must release every target');
     assert.equal(start.gl,0);
     assert.equal(start.depth,false);
     assert.equal(start.kind,mode.rgba8?'SRGB8_ALPHA8':'RGBA16F');
     assert.deepEqual(start.attempts[0],[1366,768]);
     assert.equal(start.attempts.length,mode.maxPixels<1366*768 ? 2 : 1);
-    if (start.attempts.length>1) assert.equal(start.ms,false);
+    if (start.attempts.length>1) {
+      assert.equal(start.ms,false);
+      assert.equal(start.low,true);
+    }
     await page.evaluate(()=>{probe.attempts.length=0;});
     // Use the browser's resize notifications and give the renderer a turn during the drag.
     for(let i=0;i<9;i++) {
