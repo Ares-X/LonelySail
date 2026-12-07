@@ -12,17 +12,22 @@ const {renderBuild} = require('./build-game.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
+const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
 async function startSite() {
   const files = renderBuild(true);
   const requests = [];
-  const state = {requests, scriptFailure:null, gate:null};
+  const state = {requests, scriptFailure:null, gate:null, audioGate:null, audioFailure:false};
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
+    if (isRecording(name)) {
+      if (state.audioGate) await state.audioGate;
+      if (state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
+    }
     if (name.endsWith('.js')) {
       if (state.gate) await state.gate;
       if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
@@ -36,24 +41,33 @@ async function startSite() {
 }
 
 async function queuedVoyage(page, site) {
-  let release;
+  let release, releaseAudio;
   site.gate = new Promise(resolve => { release = resolve; });
+  site.audioGate = new Promise(resolve => { releaseAudio = resolve; });
   try {
-    await page.goto(site.url, {waitUntil:'commit'});
-    await page.waitForFunction(() => document.querySelector('#cover-art img')?.naturalWidth > 0);
-    assert.ok(!site.requests.some(name => name.startsWith('assets/coast/')), 'The six coast textures must leave bandwidth for the game download');
-    await page.locator('#launch').tap();
-    assert.ok(await page.locator('#boot-heading').isVisible());
-    assert.ok(await page.locator('#boot-progress').isVisible());
-    assert.deepEqual(await page.evaluate(() => {
-      window.gestureAudio = earlyVoyageAudio;
-      return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
-    }), [true, false, 'loading']);
+    try {
+      await page.goto(site.url, {waitUntil:'commit'});
+      await page.waitForFunction(() => document.querySelector('#cover-art img')?.naturalWidth > 0);
+      assert.ok(!site.requests.some(name => name.startsWith('assets/coast/')), 'The six coast textures must leave bandwidth for the game download');
+      assert.ok(!site.requests.some(isRecording), 'Recordings stay off the initial page load');
+      await page.locator('#launch').tap();
+      assert.ok(await page.locator('#boot-heading').isVisible());
+      assert.ok(await page.locator('#boot-progress').isVisible());
+      assert.deepEqual(await page.evaluate(() => {
+        window.gestureAudio = earlyVoyageAudio;
+        return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
+      }), [true, false, 'loading']);
+    } finally {
+      release();
+      site.gate = null;
+    }
+    await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
+    assert.equal(site.requests.filter(isRecording).length, 3, 'The audio gesture requests the three banks');
+    assert.equal(await page.evaluate(() => Object.keys(Snd.foley).length), 0, 'Sailing works while the recordings are held');
   } finally {
-    release();
-    site.gate = null;
+    releaseAudio();
+    site.audioGate = null;
   }
-  await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
   assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
   assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
@@ -176,6 +190,22 @@ async function retryAndDirectVoyage(page, site) {
   await checkScene(page);
 }
 
+async function missingAudio(page, site) {
+  site.audioFailure = true;
+  try {
+    await page.goto(site.url);
+    await page.locator('#launch').tap();
+    await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
+    assert.deepEqual(await page.evaluate(() => Promise.all([
+      Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady
+    ])), [false, false, false], 'Playback uses the live synth after recording downloads return 404');
+    assert.ok(await page.evaluate(() => Boolean(Snd.wind.rate && Snd.ocean.rate)), 'Live wind and sea keep working');
+    assert.equal(await page.locator('#err').isVisible(), false);
+  } finally {
+    site.audioFailure = false;
+  }
+}
+
 async function offlineVoyage(page) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lonelysail-offline-'));
   try {
@@ -215,7 +245,7 @@ async function offlineVoyage(page) {
   let site;
   try {
     site = await startSite();
-    for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, discoverVoyage]) {
+    for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, missingAudio, discoverVoyage]) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
