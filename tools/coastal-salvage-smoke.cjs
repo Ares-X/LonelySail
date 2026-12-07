@@ -61,7 +61,7 @@ async function main() {
       // Chart the real home mooring. The compass bearing drives ordinary A/D input.
       await page.locator('[data-office-key=mark-home]').click();
       await page.keyboard.press('Escape');
-      const home=await page.evaluate(()=>{
+      const home=await page.evaluate(async()=>{
         let held='',grounded=false;
         function steer(next) {
           if (next===held) return;
@@ -78,7 +78,9 @@ async function main() {
           steer(Math.abs(error)<.035?'':error>0?'A':'D');
           for(let j=0;j<4;j++){GAME.step(1/30);grounded ||=Boat.ground>0;}
         }
-        steer(''); GAME.render(); return {port:PortOffice.atPort()?.id,seconds:n*4/30,grounded};
+        steer(''); GAME.render();
+        return {port:PortOffice.atPort()?.id,seconds:n*4/30,grounded,x:Weather.absX(),z:Weather.absZ(),
+          cargo:Ledger.state.freight.cargo?.id};
       });
       assert.equal(home.port,'home',JSON.stringify(home)); assert.ok(!home.grounded);
       return {approach,home};
@@ -87,8 +89,13 @@ async function main() {
     page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
     page.on('pageerror',e=>errors.push(e.message));
     const other=await recover(true);
-    await visit();
-    assert.ok(await page.evaluate(()=>Ledger.state.salvage.aboard && Ledger.state.freight.cargo.kind==='mail'));
+    await page.reload();
+    await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded);
+    const restored=await page.evaluate(()=>({port:PortOffice.atPort()?.id,x:Weather.absX(),z:Weather.absZ(),
+      salvage:Ledger.state.salvage.aboard,cargo:Ledger.state.freight.cargo}));
+    assert.equal(restored.port,'home','Reload keeps the home berth reached under sail');
+    assert.ok(Math.hypot(restored.x-other.home.x,restored.z-other.home.z)<1,'Reload restores the last metre sailed');
+    assert.ok(restored.salvage && restored.cargo.kind==='mail' && restored.cargo.id===other.home.cargo);
     await page.locator('#port-open').click();
     await action('sell').click();
     await page.waitForFunction(()=>Ledger.state.salvage.landed===1);
