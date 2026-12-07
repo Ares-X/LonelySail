@@ -1110,6 +1110,7 @@ function render(omit, timer) {
   gl.depthMask(false);
   timer?.begin('sky');
   P = PR.sky; gl.useProgram(P.p); common(P);
+  gl.uniform4fv(P.u.uMeteorHead,NightMeteors.head); gl.uniform4fv(P.u.uMeteorTail,NightMeteors.tail);
   setU(P, 'uInvVP', Cam.invVProt); setU(P, 'uCamPos', [0,0,0]); drawFS();
   timer?.end();
   ElderGaze.testDepth();

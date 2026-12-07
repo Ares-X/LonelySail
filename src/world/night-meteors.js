@@ -1,0 +1,62 @@
+/* ---------- meteors ---------- */
+const NightMeteors = {
+  // The weather clock advances in local-sky minutes at normal sailing speed.
+  // Every 24-day cycle starts with six nights of a seasonal radiant.
+  seed:79019, interval:24, window:-1, time:-Infinity, next:null, active:null,
+  head:new Float32Array(4), tail:new Float32Array(4),
+  encounter(slot) {
+    const day=Math.floor(slot*this.interval/1440);
+    const shower=(day%24+24)%24<6;
+    const random=mulberry32(this.seed^Math.imul(slot,1013904223));
+    const when=slot*this.interval+lerp(4,20,random());
+    if(random()>=(shower ? .34 : .075)) return null;
+    const fireball=random()<.095;
+    // Nearby shower paths share a radiant. Sporadic fireballs can cross from
+    // another bearing. Bearings are fixed in the world, independent of aim.
+    const showerTrack=shower && !fireball;
+    const bearing=showerTrack ? lerp(.29,1.43,random()) : TAU*random();
+    const altitude=lerp(.38,.94,random());
+    const span=fireball ? lerp(.22,.37,random()) : lerp(.09,.21,random());
+    const side=showerTrack || random()>=.5 ? 1 : -1;
+    const cross=span*lerp(.65,1.08,random())*side;
+    return {when,fireball,from:this.direction(bearing,altitude),
+      to:this.direction(bearing+cross,altitude-span),duration:fireball ? 1.24 : .82};
+  },
+  direction(bearing,altitude) {
+    const radius=Math.cos(altitude);
+    return [radius*Math.sin(bearing),Math.sin(altitude),radius*Math.cos(bearing)];
+  },
+  update(W) {
+    this.head[3]=0;
+    const time=S.wt, slot=Math.floor(time/this.interval);
+    const continuous=time>=this.time && time-this.time<=1.2;
+    if(slot!==this.window || !continuous) {
+      this.window=slot;
+      this.next=this.encounter(slot);
+      this.active=null;
+    }
+    const eligible=Sky.sunDir[1]<-.17 && Sky.stars>.075 && W.cloud<.78 && W.rain<.3 &&
+      underway && !document.hidden && !TempleView.active && !Weather.paused &&
+      Weather.hourTgt===null && Weather.timeFlow<=1/60 && voyageRate()===1;
+    const next=this.next;
+    if(next && time>=next.when) {
+      // Never replay missed sky events after a preview jump, loading, fast
+      // travel or a change in local sky conditions.
+      if(continuous && this.time<next.when && eligible) {
+        next.startedAt=S.simT-(time-next.when)/(Weather.timeFlow*60);
+        this.active=next;
+      }
+      this.next=null;
+    }
+    this.time=time;
+    const event=this.active;
+    if(!event) return;
+    const elapsed=S.simT-event.startedAt;
+    if(!eligible || elapsed>=event.duration) {this.active=null;return;}
+    const progress=elapsed/event.duration;
+    this.head.set(norm3(mix3(event.from,event.to,progress)));
+    this.tail.set(norm3(mix3(event.from,event.to,Math.max(0,progress-.35))));
+    this.head[3]=smooth(0,.09,progress)*(1-smooth(.64,1,progress));
+    this.tail[3]=Number(event.fireball);
+  }
+};

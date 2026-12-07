@@ -807,6 +807,28 @@ float leaderOffset(float height,float seed){
   vec3 hi=vec3(hash12(vec2(i.x+1.,seed)),hash12(vec2(i.y+1.,seed+1.)),hash12(vec2(i.z+1.,seed+3.)));
   return dot(mix(lo,hi,f)-.5,vec3(.078,.029,.009));
 }
+#ifdef SKY_METEOR
+uniform vec4 uMeteorHead,uMeteorTail;
+vec3 meteorLight(vec3 ray){
+  // Integrate a narrow trail over a pixel footprint at the active lens angle.
+  // The cap test confines the work to the small patch around the track.
+  if(uMeteorHead.w<.001 || dot(ray,uMeteorHead.xyz)<.98) return vec3(0.);
+  vec3 path=uMeteorHead.xyz-uMeteorTail.xyz;
+  float phase=clamp(dot(ray-uMeteorTail.xyz,path)/max(.000001,dot(path,path)),0.,1.);
+  vec3 nearest=mix(uMeteorTail.xyz,uMeteorHead.xyz,phase);
+  float separation=length(ray-normalize(nearest));
+  float fire=uMeteorTail.w, pixel=max(uPixAngle,.00008);
+  float intrinsic=mix(.00042,.00096,fire);
+  float width=sqrt(intrinsic*intrinsic+pixel*pixel*.35);
+  float core=exp(-pow(separation/width,2.))*intrinsic/width;
+  float wake=exp(-pow(separation/(width*3.2),2.));
+  vec3 head=mix(vec3(.52,.77,1.0),vec3(.96,.91,.64),fire);
+  vec3 tail=mix(vec3(.20,.37,.61),vec3(.95,.36,.091),fire);
+  return uMeteorHead.w*(core*pow(phase,1.05)*head+
+    .13*wake*phase*phase*tail)*mix(.68,2.1,fire);
+}
+#endif
+
 vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   float y=d.y, yc=max(y,0.);
   float sd=dot(d,uSunDir), sdp=max(sd,0.);
@@ -869,6 +891,9 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
   // High-altitude emission is behind the weather. The sea samples the same
   // moving arcs from its reflection probe before wave slopes break them up.
   if(withClouds && abs(uAurora.x)>.0001 && y>.008) col+=auroralArc(d);
+#ifdef SKY_METEOR
+  if(y>.02) col+=meteorLight(d)*smoothstep(.02,.15,y);
+#endif
   // cirrus
   if(withClouds && y>0. && uCirrus>.001){
     vec2 cp=d.xz/(y+.12);
@@ -1303,7 +1328,8 @@ out vec2 vUv;
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);vUv=p;gl_Position=vec4(p*2.-1.,1.,1.);}`;
 
 /* ---------- sky ---------- */
-const FS_SKY = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
+const FS_SKY = PREC + `#define SKY_METEOR
+` + GLSL_ANGWRAP + GLSL_COMMON + `
 in vec2 vUv; uniform mat4 uInvVP; uniform vec3 uCamPos; out vec4 o;
 void main(){
   vec4 p=uInvVP*vec4(vUv*2.-1.,1.,1.); vec3 d=normalize(p.xyz/p.w-uCamPos);

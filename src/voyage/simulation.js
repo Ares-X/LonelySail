@@ -151,6 +151,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
 function presentVoyage(presentDt) {
   const W=Weather.cur;
   Storm.update(presentDt,W);
+  NightMeteors.update(W);
   ReefSwimmers.update();
   ElderGaze.update(presentDt,W);
   if (Snd.ready) {
