@@ -525,7 +525,8 @@ const TempleView = {
   active: false, visited: false, near: false, yaw: .16, distance: 29,
   update() {
     const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
-    const near = distance <= (this.active ? 105 : 80);
+    const ready=distance<300 && prepareTemplePrograms();
+    const near = ready && distance <= (this.active ? 105 : 80);
     if (near === this.near) return;
     this.near = near;
     if (this.near) this.visited = true;
