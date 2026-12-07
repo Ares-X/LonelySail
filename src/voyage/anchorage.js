@@ -111,7 +111,7 @@ const Anchorage = {
     Object.assign(Weather.cur,Weather.compute(Weather.F));
     Sky.update(Weather.cur,dawn);
     WMap.build();
-    Storm.pending=null; Storm.seq=null; Storm.flash=0; Storm.bolt[2]=0;
+    Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
     this.save();
     UI.toast('清晨已到 · 船仍在锚位');

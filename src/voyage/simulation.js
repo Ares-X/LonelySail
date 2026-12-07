@@ -69,11 +69,11 @@ function simulateVoyage(dt, helmDt, viewDt) {
   VoyageEncounters.update(W);
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
-function presentVoyage(presentDt) {
+function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
   VoyageLog.update();
-  Storm.update(presentDt,W);
+  Storm.update(presentDt,W,wallDt);
   NightMeteors.update(W);
   ReefSwimmers.update();
   HomeBay.updateSound();

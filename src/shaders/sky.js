@@ -28,6 +28,19 @@ vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
   return vis;
 }`;
 
+const LIGHTNING_TRUNK_SEGMENTS=24, LIGHTNING_BRANCH_SEGMENTS=6;
+const LIGHTNING_SEGMENTS=LIGHTNING_TRUNK_SEGMENTS+2*LIGHTNING_BRANCH_SEGMENTS;
+const LIGHTNING_LIGHT = `
+uniform vec4 uStrike; // rebased position and exposure-averaged radiance
+vec3 lightningDelta(vec3 p){ return uStrike.xyz-p; }
+float lightningIrradiance(vec3 delta){
+  // A finite luminous channel has a bounded near field.
+  return uStrike.w/(1.+dot(delta,delta)*.00000625);
+}
+vec3 lightningSource(vec3 p,float optical){
+  float spread=lightningIrradiance(lightningDelta(p));
+  return vec3(.67,.79,1.)*spread*2.65*exp(-max(0.,optical)*3.);
+}`;
 const SHOWER_INV_WIDTH=.435, SHOWER_FLOOR=-.23;
 const SHOWER_WIDTH=1536, SHOWER_HEIGHT=384, SHOWER_STRIPS=16;
 const GLSL_SHOWER_ATLAS_SAMPLING = `
@@ -53,7 +66,7 @@ vec4 sampleShowerAtlas(highp sampler2DArray atlas,vec2 uv){
   return mix(blendShowerLayers(atlas,leftUV,a),blendShowerLayers(atlas,rightUV,b),fract(x));
 }
 `;
-const GLSL_COMMON = CLOUD_LIGHT + `
+const GLSL_COMMON = CLOUD_LIGHT + LIGHTNING_LIGHT + `
 uniform vec4 uSeaRegion; // mirror, sunset swell, luminous tide, flying fish at the vessel
 uniform float uTime;
 uniform vec3 uSunDir, uMoonDir, uSunCol, uSunDisk, uMoonCol, uMoonDisk;
@@ -61,7 +74,7 @@ uniform vec3 uZenith, uHorizon, uHorAnti, uGlowCol, uFogCol, uAmbTop, uAmbBot;
 uniform float uCirrus, uStars, uFogDen, uSkyFog, uRainbow, uFlash, uPixAngle, uNight;
 uniform vec4 uStarFrame; // cosine/sine of the night rotation, sine/cosine of latitude
 uniform vec2 uCloudOff, uCloudWind;
-uniform vec4 uBolt;
+uniform vec3 uSkyEye;
 uniform sampler2D uWMap; uniform vec2 uCamMap, uCloudOrigin; uniform float uMapSize;
 uniform highp sampler3D uCloudNoise;
 uniform vec2 uSquall; // local rain-deck coverage, light above the deck
@@ -161,7 +174,7 @@ float rainCloudMass(vec3 p){
   vec4 droplets=texture(uCloudNoise,p*25.+fray.aba*.12);
   return bulk.g*.43+bulk.b*.14+lobes.b*.23+fray.b*.14+droplets.g*.035+droplets.b*.025;
 }
-vec4 rainDeck(vec3 d){
+vec4 rainDeck(vec3 d,float stopAt){
   float y=max(d.y,0.);
   // A storm also surrounds the viewer horizontally. A curved front gives
   // side-on anvils and scud their vertical span even right at the horizon.
@@ -188,6 +201,7 @@ vec4 rainDeck(vec3 d){
   for(int i=0;i<8;i++){
     float h=(float(i)+.42)/8.;
     float travel=front+h*560.;
+    if(travel>stopAt)break;
     vec3 p=vec3((d.xz*travel+uCloudOrigin)/2048.-uCloudOff*(.43+.12*h),d.y*travel/1430.+.10*h+.37);
     p.xy-=uCloudWind*(h-.42)*uCloudWeather.x*.22;
     p.z+=belly*(.13+.07*h);
@@ -209,6 +223,7 @@ vec4 rainDeck(vec3 d){
     vec3 diffuse=core*(.86+.73*h)+silver*(.030+.041*rimLight)*(1.-.64*cavity);
     vec3 radiance=diffuse+silver*lit*((.035+.21*rimLight+.080*facing)*(1.-.62*cavity)+.22*lining);
     radiance*=1.-.44*belly*(1.-.47*rimLight);
+    if(uStrike.w>.001 && stopAt>30000.)radiance+=lightningSource(uSkyEye+d*travel,optical);
     scattering+=trans*opacity*radiance; trans*=1.-opacity;
     if(trans<.008) break;
   }
@@ -249,6 +264,16 @@ vec4 rainDeck(vec3 d){
   float sheetOpacity=sheet*(.48+.43*smoothstep(.26,.73,surface));
   col=mix(col,sheetLight,sheetOpacity); opening*=1.-sheetOpacity;
   float lowOpacity=scud*(.75+.17*uCloudWeather.x);
+  float scudDistance=795./(.49+y);
+  if(stopAt<=30000.){
+    float veilTrans=trans;
+    if(stopAt>front+830.)veilTrans*=.18+.82*upperGap;
+    if(stopAt>scudDistance)veilTrans*=(1.-lowOpacity)*(1.-sheetOpacity);
+    return vec4(vec3(0.),veilTrans);
+  }
+  if(uStrike.w>.001){
+    lower+=lightningSource(uSkyEye+d*scudDistance,.28*scudMass);
+  }
   col=mix(col,lower,lowOpacity); opening*=1.-lowOpacity;
   float haze=1.-smoothstep(-.035,.18,y);
   col=mix(col,uFogCol*.82,haze*.62);
@@ -568,6 +593,10 @@ vec4 cloudLayer(vec3 d){
       lit=mix(lit,shade+direct*(1.-.28*rim), daylight*(1.-deck));
     }
     lit+=uGlowCol*facing*lighting*.37*(1.-.78*wet);
+    if(uStrike.w>.001){
+      float altitude=uCloudBase+h*thickness;
+      lit+=lightningSource(uSkyEye+vec3(P.x,altitude,P.y),depth*.35);
+    }
     scatter+=transmission*opacity*lit;
     transmission*=1.-opacity;
     if(transmission<.012) break;
@@ -782,6 +811,7 @@ void offshoreView(vec3 d,float range,float fairCover,inout vec3 col,inout float 
   float fairRange=uCloudBase/max(.015,d.y);
   visible*=fraction*(1.-fairCover*smoothstep(.84*fairRange,1.24*fairRange,centre));
   ${HAS_FLOAT?'':'cloud.rgb=cloud.rgb*cloud.rgb*4.;'}
+  if(uStrike.w>.001)cloud.rgb+=cloud.a*lightningSource(uSkyEye+d*min(centre,range),.32*cloud.a);
   col+=visible*(cloud.rgb-col*cloud.a);
   clearSun*=1.-visible*cloud.a;
   water=max(water,visible*path.r);
@@ -800,13 +830,6 @@ vec3 showerBow(float sd,float y,float rainWater){
   return vec3(0.);
 }
 
-float leaderOffset(float height,float seed){
-  vec3 segment=height*vec3(16.,51.,137.);
-  vec3 i=floor(segment), f=fract(segment);
-  vec3 lo=vec3(hash12(vec2(i.x,seed)),hash12(vec2(i.y,seed+1.)),hash12(vec2(i.z,seed+3.)));
-  vec3 hi=vec3(hash12(vec2(i.x+1.,seed)),hash12(vec2(i.y+1.,seed+1.)),hash12(vec2(i.z+1.,seed+3.)));
-  return dot(mix(lo,hi,f)-.5,vec3(.078,.029,.009));
-}
 #ifdef SKY_METEOR
 uniform vec4 uMeteorHead,uMeteorTail;
 vec3 meteorLight(vec3 ray){
@@ -950,41 +973,11 @@ vec3 skyCol(vec3 d,bool withSun,bool withClouds){
     col=mix(col,c.rgb,cover); clearSun*=1.-cover; rainWater*=1.-cover;
   }
   if(withClouds && uSquall.x>.001 && y>-.025){
-    vec4 c=rainDeck(d);
+    vec4 c=rainDeck(d,32000.);
     float k=uSquall.x*smoothstep(-.025,.012,y);
     col=mix(col,c.rgb,k); clearSun=mix(clearSun,c.a,k); rainWater*=1.-k;
   }
   if(withClouds) col+=showerBow(sd,y,rainWater);
-  if(uFlash>.001){
-    float angle=angWrapF(atan(d.x,d.z)-uBolt.x);
-    float seed=uBolt.y, crown=.29+.11*hash12(vec2(seed,7.));
-    vec2 delta=vec2(angle,(yc-crown)*1.55);
-    float reach=dot(delta,delta), halo=exp(-4.5*reach);
-    // The discharge lights the cloud from within. A dense foreground fold
-    // stays silhouetted while thinner flanks around the source transmit light.
-    float flank=smoothstep(.025,.31,dot(col,vec3(.21,.72,.07)));
-    float pass=mix(.57,.16+.77*flank+.29*sqrt(clamp(clearSun,0.,1.)),uSquall.x);
-    col+=vec3(.47,.57,.80)*uFlash*(.025+halo*(.24+.96*exp(-11.*reach))*pass);
-    if(withClouds && uBolt.z>.003 && yc>0. && yc<crown+.055 && abs(angle)<.32){
-      float lean=(hash12(vec2(seed,1.))-.5)*.43;
-      float offset=leaderOffset(yc,seed)+(yc-crown)*lean;
-      float gap=abs(angle-offset);
-      float pixel=withSun?uPixAngle:.0123;
-      float width=.00105+pixel*.40;
-      float channel=exp(-gap/width)*(.0091/width)+exp(-gap*91.)*.32;
-      float join=crown*(.51+.18*hash12(vec2(seed,2.)));
-      if(yc<join){
-        float side=hash12(vec2(seed,3.))>.5?1.:-1.;
-        float branch=leaderOffset(join,seed)+(join-crown)*lean
-          +side*(join-yc)*.54+(leaderOffset(yc,seed+5.)-leaderOffset(join,seed+5.))*.48;
-        float vein=exp(-abs(angle-branch)/width)*(.0024/width);
-        channel+=vein*smoothstep(join*.22,join*.77,yc);
-      }
-      float cloud=smoothstep(.04,crown,yc)*uSquall.x*(1.-clamp(clearSun,0.,1.));
-      channel*=(1.-.89*cloud)*(1.-smoothstep(crown-.045,crown+.055,yc));
-      col+=vec3(.82,.87,1.)*uBolt.z*channel;
-    }
-  }
   // fog toward horizon
   float fh=uSkyFog*exp(-yc*mix(10.,2.5,uSkyFog))*(1.-.79*uSquall.x);
   // Broad forward scattering makes the seaward veil lighter toward its source
@@ -1334,6 +1327,49 @@ in vec2 vUv; uniform mat4 uInvVP; uniform vec3 uCamPos; out vec4 o;
 void main(){
   vec4 p=uInvVP*vec4(vUv*2.-1.,1.,1.); vec3 d=normalize(p.xyz/p.w-uCamPos);
   o=vec4(skyOverShoals(d,true),1.);
+}`;
+
+// Project each finite channel segment to an antialiased ribbon while keeping
+// its real scene depth. The same vertices draw in the main and mirrored views.
+const VS_LIGHTNING = PREC + `
+uniform mat4 uVP;
+uniform vec2 uViewport;
+uniform vec4 uStrike;
+uniform vec4 uSegments[${2*LIGHTNING_SEGMENTS}];
+out vec3 vPosition;
+out float vAcross;
+flat out float vWeight;
+void main(){
+  vec4 a=uSegments[2*gl_InstanceID], b=uSegments[2*gl_InstanceID+1];
+  vec3 start=uStrike.xyz+a.xyz, end=uStrike.xyz+b.xyz;
+  vec4 head=uVP*vec4(start,1.), tail=uVP*vec4(end,1.);
+  vAcross=(gl_VertexID&1)==0?-1.:1.;
+  bool next=gl_VertexID>=2;
+  vPosition=next?end:start;
+  vWeight=a.w;
+  if(min(head.w,tail.w)<.2){gl_Position=vec4(2.,2.,2.,1.);return;}
+  vec2 line=(tail.xy/tail.w-head.xy/head.w)*uViewport;
+  vec2 axis=line/max(length(line),.001), side=vec2(-axis.y,axis.x);
+  vec4 clip=next?tail:head;
+  clip.xy+=(side*vAcross*3.9+axis*(next?1.4:-1.4))*clip.w/uViewport;
+  gl_Position=clip;
+}`;
+const FS_LIGHTNING = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
+in vec3 vPosition;
+in float vAcross;
+flat in float vWeight;
+out vec4 o;
+void main(){
+  vec3 fromEye=vPosition-uSkyEye;
+  float travel=length(fromEye);
+  vec3 ray=fromEye/max(travel,.01);
+  float trans=1.;
+  if(uSquall.x>.001)trans=mix(1.,rainDeck(ray,travel).a,uSquall.x);
+  float air=exp(-travel*(.00012+.00060*uSkyFog));
+  float core=exp(-8.*vAcross*vAcross), bloom=1.-smoothstep(.23,1.,abs(vAcross));
+  float field=vWeight*trans*air;
+  float emission=uStrike.w*field*(9.5*core+1.1*bloom);
+  o=vec4(vec3(.77,.86,1.)*emission,clamp(field*(core+.18*bloom),0.,1.));
 }`;
 
 const FS_OFFSHORE_ATLAS = PREC + `

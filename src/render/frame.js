@@ -10,6 +10,7 @@ let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
   if(startupPrograms || runtimeHalted) return false;
   resize();
+  Storm.prepareLight();
   const W = Weather.cur;
   if (TempleView.active) {
     if (!HAS_FLOAT) setStorageRange(1.25);
@@ -55,6 +56,7 @@ function drawVoyageFrame(omit, timer) {
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
+  drawLightning(mirrorVP,mirrorEye,RT.mirrorW,RT.mirrorH,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
@@ -75,6 +77,7 @@ function drawVoyageFrame(omit, timer) {
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
+  drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
