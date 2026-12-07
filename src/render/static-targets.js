@@ -211,11 +211,21 @@ function loadCoastMaterials(){
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,im);
       if (traceEnabled) trace('layer.'+i+'.upload.end');
     });
+    trace('sampler.filters.start');
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    trace('sampler.filters.end');
+    trace('sampler.extension.start');
     const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
-    if(aniso)gl.texParameterf(gl.TEXTURE_2D_ARRAY,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    trace('sampler.extension.end');
+    if(aniso){
+      trace('sampler.limit.start');
+      const max=gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+      trace('sampler.limit.end');
+      trace('sampler.apply.start');
+      gl.texParameterf(gl.TEXTURE_2D_ARRAY,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,max));
+      trace('sampler.apply.end');
+    }
     trace('mipmaps.start');
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     trace('mipmaps.end');
