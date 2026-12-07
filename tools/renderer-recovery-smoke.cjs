@@ -56,11 +56,14 @@ async function recoverEarlyDeparture(page) {
     await page.locator('#err button').waitFor();
     assert.equal(await page.evaluate(() => history.state?.loneSailDeparture), true);
     await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
-    await page.waitForFunction(() => window.GAME && scenePresented && Ledger.loaded);
+    await page.waitForFunction(() => window.GAME && scenePresented && Ledger.loaded &&
+      Ledger.state.logbook.voyages.some(v=>v.id===VoyageLog.id));
     assert.deepEqual(await page.evaluate(() => [
       location.search, graphicsRecoveryMode, underway, Boat.area, Boat.ship.id, Ledger.state.coins,
       Ledger.state.revision, !history.state?.loneSailDeparture, LoneSailRenderer.actual, gl.getError(),
-    ]), ['', true, true, .8, 'junk', account.coins, account.revision, true, 'three-webgl2', 0]);
+    ]), ['', true, true, .8, 'junk', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    assert.deepEqual(await page.evaluate(() => Ledger.state.logbook.voyages.map(
+      v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
     await page.keyboard.down('a');
     try { await page.waitForFunction(() => Math.abs(Boat.rudder) > .12); }
@@ -156,8 +159,12 @@ async function underwayRestore(page) {
   assert.ok(original.shifted,'the logged position must survive a world-origin shift');
   await page.keyboard.down('a'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.14); await page.keyboard.up('a');
   await page.keyboard.press('h'); await page.locator('#help[open]').waitFor();
-  const saved=await page.evaluate(()=>{
-    const here={...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins};
+  const saved=await page.evaluate(async()=>{
+    await VoyageLog.flush(true);
+    // Leave one unwritten entry while the help dialog holds the boat still.
+    VoyageLog.add('recovery-watch','记录交班船位');
+    const here={...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins,
+      journal:VoyageLog.id};
     window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext();
     return here;
   });
@@ -166,16 +173,25 @@ async function underwayRestore(page) {
   await page.locator('#err button').waitFor();
   assert.ok(await page.evaluate(()=>!!history.state?.loneSailPosition),'free sailing has a tab-only position');
   await Promise.all([page.waitForEvent('load'),page.evaluate(()=>loss.restoreContext())]);
-  await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded);
-  const restored=await page.evaluate(()=>({...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,
-    coins:Ledger.state.coins,consumed:!history.state?.loneSailPosition,gl:gl.getError()}));
+  await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded && VoyageLog.id);
+  const restored=await page.evaluate(()=>{
+    const voyages=Ledger.state.logbook.voyages;
+    const record=voyages.find(v=>v.id===VoyageLog.id);
+    return {...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins,
+      consumed:!history.state?.loneSailPosition,gl:gl.getError(),journal:VoyageLog.id,
+      voyageCount:voyages.length,events:record?.events.map(e=>e.id)};
+  });
   const delta=Math.hypot(restored.x-saved.x,restored.z-saved.z);
   assert.ok(delta<4,'restored position moved '+delta+' m');
   const angle=restored.heading-saved.heading, degrees=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))*180/Math.PI;
   assert.ok(degrees<3,'heading changed by '+degrees+' degrees');
   assert.ok(Math.abs(restored.distance-saved.distance)<4);
   assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.revision,restored.coins,restored.consumed,restored.gl],
-    [saved.ship,saved.area,saved.autoTrim,saved.revision,saved.coins,true,0]);
+    [saved.ship,saved.area,saved.autoTrim,saved.revision+1,saved.coins,true,0]);
+  assert.equal(restored.journal,saved.journal);
+  assert.equal(restored.voyageCount,1);
+  assert.equal(restored.events.filter(id=>id==='departure').length,1);
+  assert.equal(restored.events.filter(id=>id==='recovery-watch').length,1);
   await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.15); await page.keyboard.up('d');
   console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+delta.toFixed(2)+' m, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
 }
