@@ -35,6 +35,7 @@ async function lightSample(page){
     await ready(page,'18');
     const before=await page.evaluate(()=>({eye:Cam.pos.slice(),clock:S.simT,x:Weather.absX(),z:Weather.absZ()}));
     await enter(page);
+    await page.waitForFunction(()=>CabinFittings.lantern.mesh && CabinFittings.spyglass.mesh);
     const voyage=await page.evaluate(initial=>{
       const points=[];
       for(let i=0;i<65;i++){GAME.step(1/60);points.push(Cam.pos.slice());}
@@ -94,6 +95,7 @@ async function lightSample(page){
     const phone=await mobile.newPage(); phone.on('pageerror',e=>errors.push(e.message));
     await ready(phone,'18');
     await enter(phone,true);
+    await phone.waitForFunction(()=>CabinFittings.lantern.mesh && CabinFittings.spyglass.mesh);
     const controls=await phone.locator('#cabin-controls').boundingBox();
     assert.ok(controls.x>=0 && controls.x+controls.width<=393 && controls.y+controls.height<852);
     await phone.locator('#cabin-leave').tap();

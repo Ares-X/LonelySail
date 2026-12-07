@@ -201,7 +201,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
   if(cabinWick) {
-    const wick=M4.xform(Boat.model,junkShelter.wick);
+    const wick=M4.xform(Boat.model,CabinFittings.wick);
     const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
     setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
   }

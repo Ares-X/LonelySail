@@ -115,6 +115,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
   if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
+  if(state.ship.id==='junk') CabinFittings.draw(P,state);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && VoyageSurvival.phase!=='wrecked') {
     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
