@@ -42,6 +42,7 @@
     "render/targets.js",
     "world/trail-and-storm.js",
     "voyage/camera.js",
+    "navigation/chart-survey.js",
     "navigation/chart.js",
     "navigation/pilotage.js",
     "input/helm.js",

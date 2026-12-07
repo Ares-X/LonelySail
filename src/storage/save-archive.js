@@ -18,6 +18,7 @@ const SaveArchive = {
   },
   async snapshot() {
     await Ledger.ready;
+    await ChartSurvey.flush();
     await FishMarket.restore();
     return new Promise((resolve,reject)=>{
       const tx=Ledger.db.transaction('accounts'), store=tx.objectStore('accounts');
