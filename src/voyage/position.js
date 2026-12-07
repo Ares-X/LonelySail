@@ -5,9 +5,9 @@ function voyagePosition() {
 }
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
-function readGraphicsVoyage() {
+function readGraphicsVoyage(saved) {
   try {
-    const b=history.state?.loneSailPosition;
+    const b=saved ?? history.state?.loneSailPosition;
     if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime].every(Number.isFinite) ||
         b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
         b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
@@ -17,6 +17,7 @@ function readGraphicsVoyage() {
   } catch { return null; }
 }
 function saveGraphicsVoyage() {
+  if (Anchorage.point) return Anchorage.save();
   if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
@@ -28,6 +29,7 @@ function saveGraphicsVoyage() {
   } catch { return false; }
 }
 function returnToVoyage(b) {
+  Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
   setSail(); resetInput();
