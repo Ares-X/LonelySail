@@ -27,8 +27,9 @@ function prepareCommunity(environment, destination) {
   const databaseId = process.env.LONELYSAIL_BOTTLES_DATABASE_ID ?? target?.database;
   const enabled = process.env.LONELYSAIL_COMMUNITY_ENABLED ?? 'true';
   const encounters = process.env.LONELYSAIL_ENCOUNTERS_ENABLED ?? 'true';
+  const relay = process.env.LONELYSAIL_ENCOUNTER_RELAY_ENABLED ?? 'false';
   if (!destination || !target || accountId !== '35552a95d8d360466b496cf1e038fd80' ||
-      databaseId !== target.database || ![enabled, encounters].every(flag => ['true', 'false'].includes(flag))) {
+      databaseId !== target.database || ![enabled, encounters, relay].every(flag => ['true', 'false'].includes(flag))) {
     throw Error('Supply staging or production, a build directory, the dedicated LonelySail account and the matching D1 database.');
   }
 
@@ -54,6 +55,8 @@ function prepareCommunity(environment, destination) {
       ALLOWED_ORIGIN: { type: 'text', value: target.origin },
       ONLINE_ENABLED: { type: 'text', value: enabled },
       ENCOUNTERS_ENABLED: { type: 'text', value: encounters },
+      ENCOUNTER_RELAY_ENABLED: { type: 'text', value: relay },
+      ...(relay === 'true' ? { ENCOUNTER_EXPRESSTURN: { type: 'secret' } } : {}),
       ENCOUNTERS: { type: 'durable-object', worker: target.worker, exportName: 'EncounterRendezvous' },
       CHALLENGE_SECRET: { type: 'secret' }
     },

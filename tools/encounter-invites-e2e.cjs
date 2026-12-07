@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 const site = process.env.LONELYSAIL_ENCOUNTER_URL;
+const forceRelay = process.env.LONELYSAIL_ENCOUNTER_TEST_TURN==='1';
 if (!site) throw new Error('Set LONELYSAIL_ENCOUNTER_URL to the staging site or a local test site.');
 
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
@@ -12,12 +13,13 @@ const hostPose = {x:-313057,z:56000,heading:-Math.PI/2,sail:.8};
 const guestPose = {x:-301057,z:56020,heading:1.4,sail:.35};
 const outboundFields = {
   'invite-create':'type', join:'invite,type', signal:'description,pairId,type',
-  leave:'pairId,type', 'invite-revoke':'invite,type'
+  leave:'pairId,type', 'invite-revoke':'invite,type', 'turn-request':'pairId,type'
 };
 const inboundFields = {
   'invite-ready':'code,expiresAt,type', 'invite-joined':'code,expiresAt,host,type',
-  'invite-rejected':'reason,type', pair:'offerer,pairId,type', signal:'description,pairId,type', left:'pairId,type'
+  'invite-rejected':'reason,type', signal:'description,pairId,type', left:'pairId,type'
 };
+const pairFields = ['offerer,pairId,type','offerer,pairId,relayAvailable,type','iceServer,offerer,pairId,type'];
 
 async function boot(page,url) {
   await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:45000});
@@ -34,7 +36,8 @@ async function openEncounters(page) {
   if (!await panel.evaluate(element=>element.open)) await panel.locator('summary').click();
 }
 
-const status = (page,state)=>page.waitForFunction(state=>document.querySelector('#chart-encounters').dataset.state===state,state);
+const status = (page,state)=>page.waitForFunction(
+  state=>document.querySelector('#chart-encounters').dataset.state===state,state,{timeout:60000});
 const noPeer = page=>page.waitForFunction(()=>EncounterVessel.sample()===null);
 const poseAt = (page,{x,z,heading,sail})=>page.waitForFunction(({x,z,heading,sail})=>{
   const pose = EncounterVessel.sample();
@@ -70,10 +73,12 @@ function observe(page,currentCode) {
         let message;
         try { message=JSON.parse(payload); } catch { /* Count invalid messages below. */ }
         const type = message?.type;
-        const valid = allowed[type]===Object.keys(message ?? {}).sort().join(',') &&
+        const keys = Object.keys(message ?? {}).sort().join(',');
+        const valid = (event==='framereceived' && type==='pair' ? pairFields.includes(keys) : allowed[type]===keys) &&
           (type!=='signal' || Object.keys(message.description ?? {}).sort().join(',')==='sdp,type');
         // Keep the test output free of invite codes, ICE addresses, and raw frames.
         trace.frames.push({event,type,valid,description:message?.description?.type,reason:message?.reason,
+          relayConfig:type==='pair' && Boolean(message.iceServer),
           sameRoom:message?.invite===currentCode()});
       });
     }
@@ -81,15 +86,16 @@ function observe(page,currentCode) {
   return trace;
 }
 
-async function inspectDirectPath(page) {
+async function inspectPath(page) {
   const handle = await page.waitForFunction(async()=>{
     const selected = await EncounterWatch.network.inspectPeerPath();
     return selected?.sent>0 && selected?.received>0 && selected;
   });
   const selected = await handle.jsonValue();
   await handle.dispose();
-  assert.ok(directCandidates.includes(selected.local) && directCandidates.includes(selected.remote),
-    `Expected a direct ICE pair, selected ${selected.local}/${selected.remote}.`);
+  assert.ok(forceRelay ? selected.local==='relay' :
+    directCandidates.includes(selected.local) && directCandidates.includes(selected.remote),
+  `Expected a ${forceRelay?'relay':'direct'} ICE pair, selected ${selected.local}/${selected.remote}.`);
   return selected;
 }
 
@@ -109,6 +115,16 @@ let stage = 'browser startup';
     const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
     const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
     const hostTraffic = observe(host,()=>code), guestTraffic = observe(guest,()=>code);
+    if (forceRelay) await Promise.all([host,guest].map(page=>page.addInitScript(()=>{
+      const Native = globalThis.RTCPeerConnection;
+      globalThis.RTCPeerConnection = class extends Native {
+        constructor(configuration) {
+          // Every initial connection has only STUN, so it cannot obtain a usable
+          // candidate in this test. The application must request a new TURN pair.
+          super({...configuration,iceTransportPolicy:'relay'});
+        }
+      };
+    })));
 
     stage = 'create and copy';
     await boot(host,new URL('/?test&nostart',site));
@@ -143,12 +159,30 @@ let stage = 'browser startup';
     await guest.waitForFunction(()=>underway);
     const distance = await guest.evaluate(({x,z})=>Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z),hostPose);
     assert.ok(distance>=50 && distance<=120,`Expected the guest to sail near the host, distance ${distance} m.`);
-    await Promise.all([status(host,'connected'),status(guest,'connected')]);
+    const connected = forceRelay ? 'relay-connected' : 'connected';
+    await Promise.all([status(host,connected),status(guest,connected)]);
 
-    stage = 'bidirectional direct boat poses';
+    stage = 'bidirectional boat poses';
     await place(guest,guestPose);
     await Promise.all([poseAt(host,guestPose),poseAt(guest,hostPose)]);
-    const paths = await Promise.all([host,guest].map(inspectDirectPath));
+    const paths = await Promise.all([host,guest].map(inspectPath));
+    if (forceRelay) {
+      stage = 'ExpressTURN fallback order and cleanup';
+      for (const trace of [hostTraffic,guestTraffic]) {
+        assert.ok(trace.frames.every(frame=>frame.valid),'Unexpected relay negotiation frame.');
+        const request = trace.frames.findIndex(frame=>frame.event==='framesent' && frame.type==='turn-request');
+        const original = trace.frames.findIndex(frame=>frame.event==='framereceived' && frame.type==='pair' && !frame.relayConfig);
+        const relay = trace.frames.findIndex(frame=>frame.event==='framereceived' && frame.relayConfig);
+        assert.ok(original>=0 && request>original && relay>request,
+          'The initial private pair must fail before receiving its relay configuration.');
+        assert.deepEqual(trace.errors,[]);
+      }
+      await openEncounters(host);
+      await host.locator('#encounter-invite-revoke').click();
+      await Promise.all([status(host,'revoked'),status(guest,'revoked'),noPeer(host),noPeer(guest)]);
+      console.log(JSON.stringify({relay:paths,flows:['direct-attempt','relay-fallback','position','heading','sail','revoke']}));
+      return;
+    }
 
     stage = 'third captain rejected';
     thirdBrowser = await chromium.launch(launch);
@@ -190,6 +224,8 @@ let stage = 'browser startup';
     const traces = [hostTraffic,guestTraffic,thirdTraffic];
     const frames = traces.flatMap(trace=>trace.frames);
     assert.ok(frames.every(frame=>frame.valid),'Private signaling contained unexpected fields or an unexpected frame.');
+    assert.ok(frames.every(frame=>frame.type!=='turn-request' && !frame.relayConfig),
+      'Successful direct connections must not request or receive relay configuration.');
     assert.ok(frames.filter(frame=>frame.event==='framesent' && ['join','invite-revoke'].includes(frame.type))
       .every(frame=>frame.sameRoom),'Private joins and revocations must address the same invitation.');
     assert.ok(frames.some(frame=>frame.event==='framesent' && frame.description==='offer'));
