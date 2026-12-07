@@ -117,8 +117,8 @@ function measure() {
           return name==='WEBGL_multi_draw' ? null : get.call(this,name);
         };
       });
-      await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test');
-      await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
+      // The forecast crest needs natural weather from the first physics step.
+      await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&nostart');
       await grantFixtureHull(page,id);
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#fleet-open').click();

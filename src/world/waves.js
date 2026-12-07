@@ -321,8 +321,23 @@ const Waves = {
       }
     }
   },
+  heightBands: Array.from({length:NW},()=>({})),
+  // Each hull section samples the same instantaneous spectrum. Keep its band
+  // coefficients in double precision through all points of that hull solve.
+  prepareHeightBands() {
+    const bands=this.heightBands, count=this.surge ? NW : SURGE_WAVE;
+    for (let i=0;i<count;i++) {
+      const band=bands[i], direction=this.dir[i];
+      const amplitude=this.A[i]*this.nearBand[i], displacement=this.Q[i]*amplitude;
+      band.dx=direction[0]; band.dz=direction[1]; band.k=this.k[i]; band.phase=this.ph[i];
+      band.amplitude=amplitude; band.shape=this.shape[i]*this.nearBound[i];
+      band.offsetX=band.dx*displacement; band.offsetZ=band.dz*displacement;
+      band.compression=displacement*band.k;
+    }
+    return bands;
+  },
   // height of the displaced surface at local (x,z)
-  height(x, z, materialXZ) {
+  height(x, z, materialXZ, bands=this.prepareHeightBands()) {
     let x0 = x, z0 = z, y = 0, setSin = 0, setCos = 0;
     const count = this.surge ? NW : SURGE_WAVE;
     // Invert the displaced grid with its horizontal Jacobian. The compressed
@@ -331,12 +346,11 @@ const Waves = {
       let dx = x0 - x, dz = z0 - z, jxx = 1, jzz = 1, jxz = 0;
       y = 0; setSin = 0; setCos = 0;
       for (let i = 0; i < count; i++) {
-        const d = this.dir[i], k = this.k[i], a = this.A[i] * this.nearBand[i];
-        const th = k * (d[0] * x0 + d[1] * z0) + this.ph[i];
-        const s = Math.sin(th), c = Math.cos(th), qa = this.Q[i] * a;
-        const squeeze = qa * k * s, shape = this.shape[i] * this.nearBound[i];
-        dx += d[0] * qa * c; dz += d[1] * qa * c;
-        jxx -= squeeze * d[0] * d[0]; jzz -= squeeze * d[1] * d[1]; jxz -= squeeze * d[0] * d[1];
+        const band=bands[i], a=band.amplitude, shape=band.shape;
+        const th=band.k*(band.dx*x0+band.dz*z0)+band.phase;
+        const s=Math.sin(th), c=Math.cos(th), squeeze=band.compression*s;
+        dx+=band.offsetX*c; dz+=band.offsetZ*c;
+        jxx-=squeeze*band.dx*band.dx; jzz-=squeeze*band.dz*band.dz; jxz-=squeeze*band.dx*band.dz;
         if (i >= SWELL_BANDS && i < WIND_SET_END) { setSin += a*s; setCos += a*c; }
         y += a * (s + shape * (.82 * (s*s - c*c) - 1.36 * s*c));
       }

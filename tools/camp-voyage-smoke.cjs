@@ -56,6 +56,22 @@ async function capture(page, name) {
   if (shots) await page.screenshot({path:path.join(shots,name+'.png'),scale:'css'});
 }
 
+// Send a physical tap or click to the visible control. A manual voyage need not
+// produce compositor frames between actions; a hit test also catches occlusion.
+async function pressControl(page, selector, action='click') {
+  const hit=await page.waitForFunction(selector=>{
+    const button=document.querySelector(selector);
+    if (!button || button.disabled) return false;
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
+    const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    return r.width && r.height && button.contains(document.elementFromPoint(x,y)) ? {x,y} : false;
+  },selector,{polling:100});
+  const {x,y}=await hit.jsonValue();
+  await hit.dispose();
+  if (action==='tap') await page.touchscreen.tap(x,y);
+  else await page.mouse.click(x,y);
+}
+
 async function touchAt(page, session, selector, action) {
   const box = await page.locator(selector).boundingBox();
   assert.ok(box, 'Missing touch control '+selector);
@@ -79,10 +95,10 @@ async function approach(page, session) {
   await waitForVoyageFrame(page);
   const press = session?'tap':'click';
   const start = await page.evaluate(() => ({ship:sailQA.Boat.ship.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),sailed:sailQA.S.dist}));
-  await page.locator('#deck-tools-toggle')[press]();
-  await page.locator('#anchor-drop')[press]();
+  await pressControl(page,'#deck-tools-toggle',press);
+  await pressControl(page,'#anchor-drop',press);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
-  if (session) await page.locator('#rig-toggle').tap();
+  if (session) await pressControl(page,'#rig-toggle','tap');
   await hold(page,session,'d',8.25);
   await tick(page,7.75);
   await hold(page,session,'s',5.5);
@@ -102,9 +118,9 @@ async function approach(page, session) {
     return {range,speed,grounded,sailed:sailQA.S.dist,area:sailQA.Boat.area};
   });
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
-  if (session) await page.locator('#rig-toggle').tap();
-  await page.locator('#deck-tools-toggle')[press]();
-  await page.locator('#anchor-drop')[press]();
+  if (session) await pressControl(page,'#rig-toggle','tap');
+  await pressControl(page,'#deck-tools-toggle',press);
+  await pressControl(page,'#anchor-drop',press);
   const anchor = await page.evaluate(()=>sailQA.Anchorage.point);
   assert.ok(anchor?.kind==='sand' && anchor.depth>8 && anchor.depth<11,JSON.stringify(anchor));
   return {start,anchor,sailed:leg.sailed-start.sailed};
@@ -152,7 +168,7 @@ async function restoreAtAnchor(page) {
     return journal;
   });
   assert.ok(voyage.id && voyage.started);
-  await page.waitForFunction(()=>sailQA.gl.isContextLost() && sailQA.runtimeHalted);
+  await page.waitForFunction(()=>sailQA.gl.isContextLost() && sailQA.runtimeHalted,null,{polling:100});
   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.evaluate(()=>window.campLoss.restoreContext())]);
   await waitForVoyageFrame(page);
   await page.waitForFunction(()=>!!sailQA.Anchorage.point,null,{polling:100});
@@ -209,10 +225,10 @@ async function fireCycle(page,press) {
   await page.waitForFunction(()=>{
     sailQA.step(.05);
     return sailQA.Snd.ready && sailQA.Snd.ctx.state==='running' && sailQA.CampAudio.visit===sailQA.CampLife.sample().visit;
-  });
+  },null,{polling:100});
   const before=await fireState(page);
   const soundBefore=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
-  await page.locator('#camp-add-wood')[press]();
+  await pressControl(page,'#camp-add-wood',press);
   await page.evaluate(()=>sailQA.step(.05));
   const cold=await fireState(page);
   assert.equal(cold.fire.state,'out');
@@ -221,7 +237,7 @@ async function fireCycle(page,press) {
   assert.deepEqual([cold.fire.flame,cold.fire.heat,cold.light.intensity,cold.light.coalHeat],[0,0,0,0]);
   assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),soundBefore+1);
 
-  await page.locator('#camp-ignite')[press]();
+  await pressControl(page,'#camp-ignite',press);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
     'Starting the fire plays its own recorded action');
   await tick(page,2);
@@ -229,13 +245,13 @@ async function fireCycle(page,press) {
   assert.equal(lit.fire.state,'small');
   assert.ok(lit.fire.flame>0 && lit.light.intensity>0 && lit.light.coalHeat>0);
 
-  await page.locator('#camp-bank')[press]();
+  await pressControl(page,'#camp-bank',press);
   const banked=await fireState(page);
   assert.equal(banked.fire.state,'embers');
   assert.deepEqual([banked.fire.flame,banked.light.intensity],[0,0]);
   assert.ok(banked.fire.embers>0 && banked.light.coalHeat>0);
 
-  await page.locator('#camp-add-wood')[press]();
+  await pressControl(page,'#camp-add-wood',press);
   await page.evaluate(()=>sailQA.step(.05));
   await tick(page,2);
   const relit=await fireState(page);
@@ -243,7 +259,7 @@ async function fireCycle(page,press) {
   assert.equal(relit.fire.feedId,banked.fire.feedId+1);
   assert.ok(relit.fire.flame>0 && relit.light.intensity>0);
 
-  await page.locator('#camp-extinguish')[press]();
+  await pressControl(page,'#camp-extinguish',press);
   const out=await fireState(page);
   assert.equal(out.fire.state,'out');
   assert.deepEqual([out.fire.flame,out.fire.embers,out.fire.heat,out.light.intensity,out.light.coalHeat],[0,0,0,0,0]);
@@ -256,15 +272,15 @@ async function fireCycle(page,press) {
 }
 
 async function cook(page,press) {
-  await page.locator('#camp-ignite')[press]();
+  await pressControl(page,'#camp-ignite',press);
   await tick(page,.5);
   const before=await page.evaluate(()=>sailQA.CampLife.sample().fire.feedId);
-  await page.locator('#camp-add-wood')[press]();
+  await pressControl(page,'#camp-add-wood',press);
   await tick(page,2);
   const hot=await page.evaluate(()=>sailQA.CampLife.sample().fire);
   assert.ok(hot.heat>0 && hot.feedId===before+1);
   await page.locator('#camp-fish').selectOption('sardine');
-  await page.locator('#camp-grill')[press]();
+  await pressControl(page,'#camp-grill',press);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillSet' && cue.sampled)),
     'Placing fish on the grill plays its own recorded action');
   await page.evaluate(()=>{
@@ -274,22 +290,22 @@ async function cook(page,press) {
   });
   assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.foley.campSizzle),
     'Fish on the grill plays the sampled sizzle');
-  await page.locator('#camp-turn')[press]();
+  await pressControl(page,'#camp-turn',press);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillTurn' && cue.sampled)),
     'Turning the fish plays a distinct recorded action');
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
   });
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
-  await page.locator('#camp-serve')[press]();
-  await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round);
-  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.CampAudio.loops.has('sizzle');});
+  await pressControl(page,'#camp-serve',press);
+  await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round,null,{polling:100});
+  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.CampAudio.loops.has('sizzle');},null,{polling:100});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 
 async function fillHearth(page,press) {
   const button=page.locator('#camp-add-wood');
-  await button[press]();
+  await pressControl(page,'#camp-add-wood',press);
   await page.evaluate(()=>sailQA.step(.05));
   assert.equal(await button.isDisabled(),true,'A full hearth disables the wood control');
   const full=await fireState(page);
@@ -304,8 +320,8 @@ async function fillHearth(page,press) {
 
 async function ashore(page,session,anchor,mode) {
   const press=session?'tap':'click';
-  await page.locator('#shore-land')[press]();
-  await page.waitForFunction(()=>sailQA.CampShore.active);
+  await pressControl(page,'#shore-land',press);
+  await page.waitForFunction(()=>sailQA.CampShore.active,null,{polling:100});
   await tick(page,1);
   await waitForProps(page);
   await capture(page,mode+'-dawn');
@@ -345,7 +361,7 @@ async function ashore(page,session,anchor,mode) {
   const flame=await page.evaluate(()=>({fire:sailQA.CampLife.sample().fire.state,draws:sailQA.CampFirePass.stats.draws,
     objects:sailQA.harbourRenderer.camp.drawCounts.main,clock:sailQA.Weather.hour}));
   assert.ok(flame.draws>0 && flame.objects>0 && flame.clock>21,JSON.stringify(flame));
-  await page.locator('#shore-help')[press]();
+  await pressControl(page,'#shore-help',press);
   const paused=await fireState(page);
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>sailQA.S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
@@ -381,12 +397,12 @@ async function ashore(page,session,anchor,mode) {
   assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
   assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
   assert.equal(drying.fireDelta,-256);
-  await page.locator('#shore-seat')[press]();
+  await pressControl(page,'#shore-seat',press);
   assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
   assert.deepEqual(await page.evaluate(()=>sailQA.Anchorage.point),anchor);
   // Return to morning sailing conditions before weighing. Time and weather run on the same voyage clock ashore.
-  await page.locator('#shore-help')[press]();
+  await pressControl(page,'#shore-help',press);
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
   for(let i=0;i<22 && await page.evaluate(()=>sailQA.Anchorage.exposed(sailQA.Anchorage.point));i++) await tick(page,8);
@@ -403,10 +419,10 @@ function resources(page) {
 }
 
 async function leave(page,press) {
-  await page.locator('#shore-return')[press]();
+  await pressControl(page,'#shore-return',press);
   await tick(page,.2);
   await page.evaluate(()=>sailQA.render());
-  await page.waitForFunction(()=>!sailQA.CampAudio.stats().nodes);
+  await page.waitForFunction(()=>!sailQA.CampAudio.stats().nodes,null,{polling:100});
   const stats=await resources(page);
   assert.ok(!stats.active && !stats.life && !stats.group && stats.state==='idle' && !stats.targets && !stats.programs && !stats.voices,JSON.stringify(stats));
   assert.deepEqual(stats.contexts,[1,1]);
@@ -421,7 +437,7 @@ async function repeatedVisits(page,baseline) {
     assert.ok(ready.ready && !ready.hidden,JSON.stringify({n,ready}));
     const ground=await page.evaluate(()=>({time:sailQA.S.simT,wet:sailQA.CampLife.lastGround.open,
       departed:sailQA.CampLife.lastGround.time,visit:sailQA.CampLife.visit,rain:sailQA.Weather.cur.rain}));
-    await page.locator('#shore-land').click();
+    await pressControl(page,'#shore-land');
     const entered=await page.evaluate(()=>({visit:sailQA.CampLife.sample().visit,wet:sailQA.CampLife.sample().weather.wetOpen}));
     const expected=ground.rain+(ground.wet-ground.rain)*Math.exp(-(ground.time-ground.departed)/(ground.rain>ground.wet?25:180));
     assert.equal(entered.visit,ground.visit+1);
@@ -432,7 +448,7 @@ async function repeatedVisits(page,baseline) {
       await waitForProps(page);
       const axes=await walkingAxes(page,null);
       await walkTo(page,null,axes,1.3,-.8);
-      await page.locator('#camp-ignite').click();
+      await pressControl(page,'#camp-ignite');
       await tick(page,2);
       const active=await page.evaluate(()=>{
         const before=sailQA.CampFirePass.stats.draws;
@@ -470,7 +486,7 @@ async function run(browser,site,mobile) {
     });
     const session=mobile?await context.newCDPSession(page):null;
     const mode=mobile?'touch-offline':'desktop-web', press=mobile?'tap':'click';
-    await page.goto((mobile?offline:site.origin+'/')+entry);
+    await page.goto((mobile?offline:site.origin+'/')+entry,{waitUntil:'commit'});
     await waitForVoyageFrame(page);
     const campRequests=()=>requests.filter(name=>/^\/assets\/camp\/stone-fire-pit\.[a-f0-9]{16}\.glb$/.test(name)).length;
     assert.equal(campRequests(),mobile?0:1,'The voyage prepares the camp model before handing over the helm');
@@ -492,9 +508,9 @@ async function run(browser,site,mobile) {
           throw new DOMException('Unreadable camp fixture','NotReadableError');
         };
       });
-      await page.locator('#shore-land').click();
+      await pressControl(page,'#shore-land');
       await tick(page,.2);
-      await page.waitForFunction(()=>{sailQA.render(); return sailQA.harbourRenderer.camp.assetState==='fallback';});
+      await page.waitForFunction(()=>{sailQA.render(); return sailQA.harbourRenderer.camp.assetState==='fallback';},null,{polling:100});
       assert.ok(await page.evaluate(()=>sailQA.harbourRenderer.camp.group.children.length>0 && !sailQA.gl.getError()));
       await capture(page,'desktop-missing-asset');
       await restoreAtAnchor(page);
@@ -502,9 +518,9 @@ async function run(browser,site,mobile) {
     const restored=await page.evaluate(()=>({ship:sailQA.Boat.ship.id,anchor:sailQA.Anchorage.point}));
     assert.equal(restored.ship,leg.start.ship);
     assert.deepEqual(restored.anchor,leg.anchor);
-    await page.locator('#anchor-raise')[press]();
+    await pressControl(page,'#anchor-raise',press);
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-    if(mobile) await page.locator('#rig-toggle').tap();
+    if(mobile) await pressControl(page,'#rig-toggle','tap');
     await hold(page,session,'w',1.8);
     await hold(page,session,'a',1);
     const sailing=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u,rudder:sailQA.Boat.rudder,error:sailQA.gl.getError()}));

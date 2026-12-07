@@ -86,7 +86,7 @@ async function main() {
       assert.ok(r.maxTurn<.25, 'keeps the starting reach '+ship);
     }
     for (const scene of ['01','07']) {
-      await page.goto(url+'&practice&scene='+scene);
+      await page.goto(url+'&practice&scene='+scene,{waitUntil:'domcontentloaded',timeout:90000});
       await waitForGameControls(page);
       const r=await coast(page,600,30);
       assert.ok(r.hasHold && !r.grounded && r.metres>900 && r.minKnots>1,scene+' '+JSON.stringify(r));

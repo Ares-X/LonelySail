@@ -1,7 +1,7 @@
 // Exercise the sailing panels and the two-finger camera without synthesizing game actions.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {waitForGameControls} = require('./game-ready.cjs');
+const {waitForGameControls,waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -149,8 +149,8 @@ async function main() {
     assert.ok(temple[0]<original[0]);assert.equal(temple[1],original[1]);
     // Verify the same pause boundary on the ordinary browser animation loop.
     await page.goto(url);
-    await page.locator('#launch').tap();
-    await waitForGameControls(page);
+    await waitForVoyageFrame(page);
+    await page.locator('#launch').tap({timeout:90000});
     await page.locator('html[data-underway]').waitFor({state:'attached'});
     await page.keyboard.press('h');
     await page.waitForSelector('#help[open]');

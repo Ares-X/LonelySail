@@ -1,4 +1,5 @@
 'use strict';
+const {waitForVoyageFrame}=require('./game-ready.cjs');
 
 async function ensureUnderway(page,touch=false) {
   await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
@@ -12,6 +13,8 @@ async function ensureUnderway(page,touch=false) {
 
 // These tests exercise a specific hull while leaving the captain's normal shipyard controls in use.
 async function grantFixtureHull(page,id) {
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(()=>sailQA.VoyageSurvival.loaded,null,{polling:100,timeout:90000});
   await page.evaluate(async ship=>{
     await sailQA.Ledger.ready;
     if (sailQA.isVoyagePreview() || sailQA.Ledger.state.fleet.owned[ship]) return;

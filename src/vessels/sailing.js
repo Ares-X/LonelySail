@@ -271,12 +271,13 @@ function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch
       hitZ+=w*(cp*row.z+sp*(sr*col.x+cr*surfaceY));
     }
   }
+  const bands=Waves.prepareHeightBands();
   for(const row of h.rows){
     // Sample the displaced sea beneath both sides of this tilted section.
     const half=row.support, rz=cp*row.z, dx=cr*half, dz=sp*sr*half;
     const midX=boat.x+sinH*rz, midZ=boat.z+cosH*rz;
     const offX=cosH*dx+sinH*dz, offZ=-sinH*dx+cosH*dz;
-    const port=Waves.height(midX+offX,midZ+offZ),star=Waves.height(midX-offX,midZ-offZ);
+    const port=Waves.height(midX+offX,midZ+offZ,null,bands),star=Waves.height(midX-offX,midZ-offZ,null,bands);
     const portV=clamp((port-row.port)*invStep,-20,20),starV=clamp((star-row.star)*invStep,-20,20);
     row.port=port; row.star=star; row.portV=portV; row.starV=starV;
     if(row.section>=0){
@@ -306,10 +307,10 @@ function floatHull(boat,sections,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch
       for(const col of row.columns){
         const bx=cr*col.x-sr*col.bottom,bz=cp*row.z+sp*(sr*col.x+cr*col.bottom);
         const wx=boat.x+cosH*bx+sinH*bz,wz=boat.z-sinH*bx+cosH*bz;
-        const sea0=Waves.height(wx,wz), localHeight=col.top-col.bottom;
+        const sea0=Waves.height(wx,wz,null,bands), localHeight=col.top-col.bottom;
         const gap0=boat.y+cp*sr*col.x-sp*row.z+vertical*col.bottom-sea0;
         const dx=-sr*localHeight,dz=sp*cr*localHeight;
-        const sea1=localHeight>0 ? Waves.height(wx+cosH*dx+sinH*dz,wz-sinH*dx+cosH*dz) : sea0;
+        const sea1=localHeight>0 ? Waves.height(wx+cosH*dx+sinH*dz,wz-sinH*dx+cosH*dz,null,bands) : sea0;
         const gap1=gap0+vertical*localHeight+sea0-sea1;
         if(gap0>=0 && gap1>=0) continue;
         const fromBottom=gap0<=gap1;

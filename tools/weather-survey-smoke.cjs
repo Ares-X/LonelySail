@@ -1,7 +1,7 @@
 // Exercise the offline PortOffice and its IndexedDB boundaries for a survey watch.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {waitForGameControls}=require('./game-ready.cjs');
+const {waitForVoyageFrame}=require('./game-ready.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -31,11 +31,10 @@ async function report() {
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   await context.route(/^https?:/,request=>request.abort());
   const page=await context.newPage(), errors=[];
-  const boot=async page=>{
+  const boot=async (page,entry=url)=>{
     page.on('pageerror',error=>errors.push(error.message));
-    await page.goto(url);
-    await waitForGameControls(page);
-    await page.evaluate(()=>sailQA.render());
+    await page.goto(entry);
+    await waitForVoyageFrame(page);
     await ensureUnderway(page,true);
   };
   try {
@@ -116,7 +115,7 @@ async function report() {
 
     // A fresh tab can take over the same record, invalidating the previous watch.
     const contender=await context.newPage();
-    await boot(contender);
+    await boot(contender,url+'&nostart');
     await stationFixture(contender,'home');
     await office(contender);
     await action(contender,'resume').tap();
