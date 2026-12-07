@@ -1,20 +1,18 @@
-# LonelySail · 孤帆
+# LonelySail · 孤帆 — オープンワールドの 3D セーリングゲーム
 
 [English](./README.md) · [简体中文](./README.zh-CN.md) · **日本語**
 
+**『LonelySail（孤帆）』は、ブラウザーで無料で遊べる 3D セーリングゲームです。** 帆船の舵を取り、つながった 8 つの海域を自由に探検できます。入り江で釣りをしたり、港から港へ荷物や手紙を運んだりしながら、自分のペースで旅をしましょう。
+
+[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介（中国語）](https://lonelysail.app/discover/) · [オフライン版 HTML](./lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
+
+[![『LonelySail』で赤と白の帆を張った木造船が夕暮れの海を進む](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+
 > ひとりの船乗り、一隻の帆船、果てしなく広がる海。
 
-[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介（中国語）](https://lonelysail.app/discover/) · [オフライン版](./lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
+港を離れ、風に帆を預けましょう。嵐を切り抜けることも、月明かりを頼りにひとりで海を渡ることもできます。穏やかな入り江では錨を下ろし、暮れていく空を眺めながら、船べりに寄せる波の音に耳を傾けましょう。
 
-[![LonelySail のゲームカバー](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
-
-**『LonelySail』は、ブラウザーで大海原を自由に旅する 3D セーリングゲームです。**
-
-港を離れ、風に帆を預けましょう。荒波や雷雨を切り抜けることも、月明かりを頼りにひとりで海を渡ることもできます。穏やかな入り江では帆を下ろして釣り糸を垂らし、暮れていく空を眺めながら、船べりに寄せる波の音に耳を傾けましょう。
-
-旅のペースは自分で決められます。冒険したい日は海図の向こうまで足を延ばし、静かに過ごしたい日は風のままに漂う。誰かの手紙を届け、次の港で話を聞く。海を眺めるだけの一日も、思いのままです。
-
-## ゲームプレイ映像
+## トレーラーと航海映像
 
 https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
@@ -26,7 +24,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 [夕暮れの月門岩](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [南の海盆で跳ねるクジラ](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [双稜氷河のオーロラ](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [岬沖の豪雨](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [嵐の海峡](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
-## 海の上でできること
+## 帆走と釣り、海での暮らし
 
 - **自分のペースで帆走する** — 舵を取り、帆を上げ、シートを調整しながら、風とうねりをつかみましょう。海図に引いた航路に任せて、遠ざかる海岸を眺めることもできます。
 - **移り変わる光を追う** — 朝焼け、夕暮れ、月明かり、濃霧、雷雨。空の色を映して変わる海を眺め、夜の航海では海の生物発光やオーロラに出会いましょう。
@@ -35,7 +33,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **海で暮らす** — 郵便や荷物を運び、品物を売買し、魚を焼き、海に落ちた物を拾い上げましょう。銀貨を稼いで船を改良し、港を巡って人々と出会い、その土地の物語に触れられます。
 - **航海を記録する** — さまざまな帆船から好きな船を選び、望遠鏡でクジラや海鳥を観察して、見たものを航海日誌に記録しましょう。不思議な噂を頼りに霧を進めば、変わった遺跡も見つかります。
 
-## どの海へ向かいますか？
+## 8 つの海域
 
 | 海域 | 見どころ |
 | --- | --- |
@@ -50,7 +48,9 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 [風に吹かれる松の島（风剪松岛）でキャンプする](https://lonelysail.app/?scene=pine-camp) · [白砂の入り江（白沙浅湾）を訪ねる](https://lonelysail.app/?scene=glass-lagoon) · [弦月列島の北水路（弦月列岛北槽）を進む](https://lonelysail.app/?scene=ink-sea)
 
-## 初めての航海
+## 遊び方
+
+### ブラウザーで遊ぶ
 
 [lonelysail.app](https://lonelysail.app/) を開き、**「启航」（出航）** を選ぶとすぐに遊べます。ブラウザー上で、キーボードとタッチ操作の両方に対応しています。
 
@@ -71,7 +71,11 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 最初の船は白鷺（白鹭）で、所持金は銀貨120枚です。海図では海域の危険度を4段階で確認できます。オレンジ色の高波警報が出たら帆を絞り、船首を波に向けてください。横波で積み荷が流されたり、船が転覆したりすることがあります。海に落ちても、船まで泳ぎ戻れます。難破した場合はその船と積み荷を失い、最後に寄港した港から再出航します。
 
-オフラインで遊ぶには、[lonelysail.html](./lonelysail.html) をダウンロードし、WebGL 2 対応のブラウザーで開きます。進行状況は使用中のブラウザーに保存されます。端末やサイトを切り替える際は、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、移行先で読み込めます。画面の停止が続いたり、グラフィックメモリーが不足したりする場合は、[低メモリーモード](https://lonelysail.app/?graphics=safe)をお試しください。
+画面の停止が続いたり、グラフィックメモリーが不足したりする場合は、[低メモリーモード](https://lonelysail.app/?graphics=safe)をお試しください。
+
+### オフラインで遊ぶ
+
+GitHub で [lonelysail.html](./lonelysail.html) を開き、**Download raw file** を選びます。ダウンロードした HTML ファイルを WebGL 2 対応のブラウザーで開くと遊べます。ゲーム本体と素材はこの 1 ファイルに収録されています。進行状況はブラウザーに保存されます。端末やプレイ環境を変えるときは、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、新しい環境で読み込んでください。
 
 操船のコツ、航路、港の物語、セーブデータの移行については、[航海ガイド（中国語）](./docs/player-guide.md)をご覧ください。
 
@@ -81,7 +85,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 問題を見つけたときや、この海で体験してみたいことがあるときは、[Issues](https://github.com/Ares-X/LonelySail/issues) にお寄せください。
 
-開発者向け資料は[ソースコードと構成（中国語）](./docs/architecture.md)と[ビルド、テスト、素材クレジット（中国語）](./docs/development.md)をご覧ください。
+ゲームは JavaScript、WebGL 2、Three.js を使用しています。[ソースコードと構成（中国語）](./docs/architecture.md) · [ローカルビルド、テスト、素材クレジット（中国語）](./docs/development.md)
 
 ---
 
