@@ -214,7 +214,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
-  const mailLamp=MailboatWater.draw(P,vp,eye,typeof OffshoreMail==='undefined'?null:OffshoreMail.live);
+  const mailLamp=MailboatRenderer.draw(P,vp,eye,typeof OffshoreMail==='undefined'?null:OffshoreMail.live);
   if (mailLamp) {
     if (!mirrored) lights.push(mailLamp);
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);

@@ -549,6 +549,7 @@ for(const [i,a] of SeaRegions.places.entries()){
 }
 const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
+const turtleHabitat={x:DEPARTURE.x+20275,z:DEPARTURE.z+5100};
 const inkSeaMark={
   x:DEPARTURE.x-23900,z:DEPARTURE.z+4900,name:'弦月列岛北槽',radius:90,
   description:'弦月列岛北侧的深水槽。俯看船边，波谷呈墨蓝；迎向天际，薄浪脊仍映着云和月光。',

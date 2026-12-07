@@ -1,14 +1,15 @@
 {
   "name": "lonelysail",
   "private": true,
+  "type": "module",
   "description": "孤帆 · LonelySail WebGL2 帆船游戏，发布网页与单文件离线版",
   "scripts": {
     "build": "node tools/build-game.cjs",
     "build:web": "node tools/build-game.cjs --web",
     "build:pages": "npm run build:web",
     "test": "node tools/run-all-smoke.cjs",
-    "check": "node tools/build-game.cjs --check && node tools/check-source.cjs && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs",
-    "pretest": "node tools/build-game.cjs --check"
+    "check": "node tools/build-game.cjs --check && node tools/performance-baseline.cjs --self-test && node --test tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs",
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

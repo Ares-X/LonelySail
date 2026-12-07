@@ -1,0 +1,75 @@
+// The lost mailboat is saved in chart coordinates, including its paid-out towline.
+const MailboatWater = (() => {
+  const sites={};
+  for (const [id,dx,dz,name] of [
+    ['mirror',-820,460,'云镜海东口'], ['squall',-20000,8000,'风暴海峡东口']
+  ]) sites[id]={x:DEPARTURE.x+dx,z:DEPARTURE.z+dz,name,kind:'sounding',id:'mail-search-'+id,R:8,radius:22,
+    description:'邮班最后传信的水面。到这里需要再辨认失帆邮艇的位置。'};
+  const bowAttachmentZ=3.18;
+  const ropeLength=line=>line==='long'?20:7.5;
+  function spawn(route,seed) {
+    const water=sites[route], rng=mulberry32(seed), angle=TAU*rng(), range=88+rng()*68;
+    const x=water.x+range*Math.sin(angle), z=water.z+range*Math.cos(angle);
+    return {x,z,heading:TAU*rng(),vx:0,vz:0,anchorX:x,anchorZ:z,phase:TAU*rng(),time:0,strain:0,overload:0};
+  }
+  function step(h,dt,{stage,line,snubber=false}) {
+    if (!(dt>0)) return {strain:h.strain,parted:false};
+    const wind=Waves.windAng;
+    if (stage!=='tow') {
+      if (h.towed) {
+        h.anchorX=h.x; h.anchorZ=h.z; h.towed=false;
+        h.vx*=.45; h.vz*=.45;
+      }
+      // A small hove-to craft swings around its sea anchor; it cannot drift out
+      // of a notebook full of sightings while the player is away or reads the chart.
+      h.time+=dt;
+      const phi=h.phase+h.time*.021, along=3.2*Math.sin(phi), across=2.2*Math.cos(phi*.67);
+      const dx=Globe.dx(h.anchorX-h.x)+along*Math.sin(wind)+across*Math.cos(wind);
+      const dz=h.anchorZ-h.z+along*Math.cos(wind)-across*Math.sin(wind);
+      h.vx+=(.15*dx-h.vx)*-Math.expm1(-dt*.65); h.vz+=(.15*dz-h.vz)*-Math.expm1(-dt*.65);
+      h.x+=h.vx*dt; h.z+=h.vz*dt;
+      h.heading=angWrap(h.heading+angWrap(wind+.52+.34*Math.sin(phi)-h.heading)*-Math.expm1(-dt*.17));
+      h.overload=0; h.strain=0; return {strain:0,parted:false};
+    }
+    h.towed=true;
+    const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading), stern=Boat.ship.length*.43;
+    const tx=Weather.absX()-fx*stern, tz=Weather.absZ()-fz*stern;
+    const dx=Globe.dx(tx-h.x)-bowAttachmentZ*Math.sin(h.heading), dz=tz-h.z-bowAttachmentZ*Math.cos(h.heading);
+    const span=Math.max(.01,Math.hypot(dx,dz)), nx=dx/span, nz=dz/span;
+    // Pay out freely. Haul hand over hand, pausing when a crest loads the line.
+    // Old logs have the requested length only, and start at that length.
+    const requested=ropeLength(line);
+    h.lineOut ??= requested;
+    const haul=.75*(1-smooth(.55,.95,h.strain));
+    h.lineOut+=clamp(requested-h.lineOut,-haul*dt,2.4*dt);
+    const paidFraction=(h.lineOut-ropeLength('short'))/(ropeLength('long')-ropeLength('short'));
+    const stretch=Math.max(0,span-h.lineOut);
+    const speed=Math.hypot(h.vx,h.vz), windBeam=Math.abs(Math.sin(h.heading-wind));
+    const fore=nx*fx+nz*fz, lateral=nx*fz-nz*fx;
+    const separating=Boat.u*fore+Boat.v*lateral-Boat.yawRate*stern*lateral-h.vx*nx-h.vz*nz;
+    const pull=clamp(stretch*lerp(.93,.62,paidFraction)+clamp(stretch,0,1)*separating*.86,0,6);
+    const drag=.18+.064*speed;
+    h.vx+=(nx*pull-h.vx*drag)*dt; h.vz+=(nz*pull-h.vz*drag)*dt;
+    // The pull on the stern cleat also checks the towing boat and turns her
+    // stern toward the load. A light open hull feels this before a frigate does.
+    const reaction=Math.min(.23,1800/Math.max(8000,Boat.massKg))*pull*dt;
+    Boat.u-=reaction*fore; Boat.v-=reaction*lateral;
+    Boat.yawRate+=lateral*reaction/(Boat.ship.length*.30);
+    if (pull>.02) h.heading=angWrap(h.heading+clamp(angWrap(Math.atan2(nx,nz)-h.heading),-1,1)*dt*Math.min(.89,pull*.7));
+    let nextX=h.x+h.vx*dt, nextZ=h.z+h.vz*dt;
+    // Keep the towed hull out of the tug when the line goes slack in a turn.
+    const ox=Globe.dx(nextX-Weather.absX()), oz=nextZ-Weather.absZ();
+    const longitudinal=ox*fx+oz*fz, transverse=ox*fz-oz*fx;
+    const radius=Math.hypot(longitudinal/(stern+2.7),transverse/(Boat.ship.beam*.49+1.05));
+    if (radius<1 && radius>.001) {nextX+=ox*(1/radius-1); nextZ+=oz*(1/radius-1);}
+    const aground=Islands.chartDepth(nextX,nextZ)>-.95;
+    if (aground) {h.vx=0; h.vz=0;} else {h.x=nextX;h.z=nextZ;}
+    const snatch=lerp(1,.45,paidFraction)*Math.min(1.8,Waves.Hs)*windBeam*smooth(.7,3.6,speed);
+    const sharpTurn=Math.abs(Boat.yawRate)*Math.abs(Boat.u)*lerp(.68,.19,paidFraction);
+    const load=(pull/lerp(2.65,3.15,paidFraction)+snatch*.57+sharpTurn)*smooth(0,.48,stretch);
+    h.strain+=(load-h.strain)*-Math.expm1(-dt/(snubber?1.55:.72));
+    h.overload=clamp(h.overload+dt*(h.strain>1?Math.min(1.7,.58+2*(h.strain-1)):-1.3),0,5);
+    return {strain:h.strain,parted:h.overload>=(snubber?3.65:2.9)};
+  }
+  return {site:id=>sites[id],bowAttachmentZ,ropeLength,spawn,step};
+})();

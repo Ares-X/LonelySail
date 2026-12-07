@@ -4,7 +4,7 @@
 
 > ひとりの船乗り、一隻の帆船、果てしなく広がる海。
 
-[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介（中国語）](https://lonelysail.app/discover/) · [オフライン版](./lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
+[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介（中国語）](https://lonelysail.app/discover/) · [オフライン版](https://lonelysail.app/download/lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
 
 [![LonelySail のゲームカバー](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -71,7 +71,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 最初の船は白鷺（白鹭）で、所持金は銀貨120枚です。海図では海域の危険度を4段階で確認できます。オレンジ色の高波警報が出たら帆を絞り、船首を波に向けてください。横波で積み荷が流されたり、船が転覆したりすることがあります。海に落ちても、船まで泳ぎ戻れます。難破した場合はその船と積み荷を失い、最後に寄港した港から再出航します。
 
-オフラインで遊ぶには、[lonelysail.html](./lonelysail.html) をダウンロードし、WebGL 2 対応のブラウザーで開きます。進行状況は使用中のブラウザーに保存されます。端末やサイトを切り替える際は、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、移行先で読み込めます。画面の停止が続いたり、グラフィックメモリーが不足したりする場合は、[低メモリーモード](https://lonelysail.app/?graphics=safe)をお試しください。
+オフラインで遊ぶには、[lonelysail.html](https://lonelysail.app/download/lonelysail.html) をダウンロードし、WebGL 2 対応のブラウザーで開きます。進行状況は使用中のブラウザーに保存されます。端末やサイトを切り替える際は、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、移行先で読み込めます。画面の停止が続いたり、グラフィックメモリーが不足したりする場合は、[低メモリーモード](https://lonelysail.app/?graphics=safe)をお試しください。
 
 操船のコツ、航路、港の物語、セーブデータの移行については、[航海ガイド（中国語）](./docs/player-guide.md)をご覧ください。
 

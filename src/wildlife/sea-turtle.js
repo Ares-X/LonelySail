@@ -1,5 +1,4 @@
 // A resident turtle forages in the sheltered, charted reef channel.
-const turtleHabitat={x:DEPARTURE.x+20275,z:DEPARTURE.z+5100};
 const SeaTurtle={
   animal:null,
   update(W) {

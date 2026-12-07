@@ -7,6 +7,7 @@
 - `main` 更新后，同一工作流发布到 [Cloudflare Pages 正式站](https://lonelysail.app/)。把已在预生产环境一起验收的改动组成一个大版本，通过本仓库的 `release/next → main` 发布 PR 晋级。发布说明列出玩家可见的变化、预生产验收结果和候选提交。日常修复随下一批发布。
 - 官网、海图分享及玩家文档统一使用 `https://lonelysail.app/`。预生产试玩使用 `https://lonelysail-staging.pages.dev/`。域名退役时移除旧链接和跳转。
 - 在预生产地址验证网页入口和受影响的玩法。涉及存档时，用测试账户验证升级与恢复；涉及离线版时，另从生成的 HTML 断网启动。交付时分别说明预生产和生产的实际版本。
+- 提交源码、锁文件与原始素材。构建器生成的根目录 `lonelysail.html` 和 `dist/` 由 Git 忽略。两个发布环境都在 `/download/lonelysail.html` 提供本次构建的单文件离线版。
 - 长期保留 `main` 和 `release/next`。
 
 ## 本地收尾与清理

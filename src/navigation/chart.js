@@ -624,7 +624,7 @@ const Chart = {
     };
     byId('southern-approach').onclick=()=>{
       const next=this.target===southernApproach ? this.approachPort : southernApproach;
-      if (OffshoreMail.live && OffshoreMail.mark===this.target) OffshoreMail.mark=next;
+      HarbourContracts.changeApproach(this.target,next);
       this.select(next); this.updateRoute();
     };
     byId('chart-nearest').onclick = () => { if(this.nearest)this.select(this.nearest); };
@@ -824,7 +824,7 @@ const Chart = {
     // On a passage from open water, a light fore-and-aft rig can point higher
     // as it closes the harbour. The plotted laylines and steering share that change.
     const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
-      Freight.cargoKg<=Boat.massKg*.01 && OffshoreMail.live?.stage!=='tow';
+      Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
     p.helmReach=inshore ? 1 : Math.max(noGoAngle(Boat.ship)+.48,1.17);
     const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
@@ -1146,11 +1146,11 @@ const Chart = {
       c.restore();
     }
     if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
-    // Chart the disclosed survey sites beside the player's own or shared mark.
-    const surveyMarks=WeatherSurvey.active?.phase==='survey' ? WeatherSurvey.sites : [];
+    // Show the active commissions' landmarks alongside the player's selected mark.
+    const contractMarks=HarbourContracts.chartMarks();
     const mark=this.target;
-    const showMark=(mark?.kind==='waypoint' || (mark?.journalMark && !overview)) && !surveyMarks.includes(mark);
-    for (const point of showMark ? [...surveyMarks,mark] : surveyMarks) {
+    const showMark=(mark?.kind==='waypoint' || (mark?.journalMark && !overview)) && !contractMarks.includes(mark);
+    for (const point of showMark ? [...contractMarks,mark] : contractMarks) {
       const y=Y(point.z);
       for (const copy of (point.kind==='waypoint' ? [-1,0,1] : [0])) {
         const x=X(point.x)+copy*period;

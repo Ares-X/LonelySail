@@ -1,12 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 const {test} = require('node:test');
-
-const source=fs.readFileSync(path.join(__dirname,'../src/community/encounter-pose.js'),'utf8');
-const protocol=vm.runInNewContext(source+'\nEncounterPose');
+const { EncounterPose: protocol } = require('../src/community/encounter-pose.js');
 const pose={x:-275712,z:54016,heading:1.2,ship:'sloop',sail:.8};
 
 test('only accepts the unordered, non-retransmitting WebRTC channel',()=>{

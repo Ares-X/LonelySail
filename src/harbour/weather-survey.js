@@ -1,5 +1,8 @@
 // A voluntary round trip. The record and its port receipt live alongside freight.
 const WeatherSurvey = {
+  section:'weatherSurvey',
+  station:{tab:'weather-survey',group:'aboard',label:'外海测候',short:'测候',icon:'compass'},
+  chartMarks() { return this.active?.phase==='survey' ? this.sites : []; },
   id:'squall-observation-v1', portId:'cape', pay:150, minDepth:4, maxSpeed:2.5,
   sites:[
     {id:'channel-station', name:'风口测候区', dx:2700, dz:-850,

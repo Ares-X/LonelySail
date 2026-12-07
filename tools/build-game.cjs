@@ -3,7 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const bundleScene = require('./bundle-three.cjs');
+const {buildSync} = require('esbuild');
+const bundleGame = require('./bundle-game.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -13,21 +14,20 @@ const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', 
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
-  const manifest = JSON.parse(read('manifest.json'));
-  // Preserve declaration order and classic-script scope for offline saves and review tools.
-  const join = files => files.map(read).join('\n');
+  const css = buildSync({
+    absWorkingDir: root, entryPoints: ['src/styles/game.css'],
+    bundle: true, external: ['assets/*'], charset: 'utf8', metafile: true, write: false
+  });
   const template = read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
     (_, file) => read(file).trimEnd());
   for (const slot of ['startup', 'styles', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
-  const styles = join(manifest.styles), startup = read('startup/cover.js'), game = join(manifest.scripts);
-  const page = template.replace('<!-- styles -->', () => '<style>\n' + styles + '</style>');
-  return {startup, game, page};
+  const page = template.replace('<!-- styles -->', () => '<style>\n' + css.outputFiles[0].text + '</style>');
+  return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderBuild(online, scene = bundleScene(root)) {
-  const {startup, game, page} = assemble();
+function renderEdition(online, code, {page, startup}) {
   const files = new Map(), media = new Map();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
@@ -41,8 +41,7 @@ function renderBuild(online, scene = bundleScene(root)) {
     return url;
   }
 
-  // The scene and the ordered game sources execute as one strict classic script.
-  const runtime = "'use strict';\n" + scene.code.replace(mediaReference, assetURL) + '\n' + game.replace(mediaReference, assetURL);
+  const runtime = code.replace(mediaReference, assetURL);
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
@@ -72,6 +71,25 @@ function renderBuild(online, scene = bundleScene(root)) {
   return files;
 }
 
+function renderBuild(online, options = {}) {
+  const game = bundleGame(root, options);
+  const shell = assemble();
+  if (options.checkSources) {
+    const included = new Set([...game.sources, ...shell.styles, 'src/startup/cover.js', 'src/startup/web-entry.js']);
+    for (const name of fs.readdirSync(src, {recursive: true})) {
+      const relative = 'src/' + name.split(path.sep).join('/');
+      if (/\.(js|css)$/.test(relative) && !included.has(relative)) {
+        throw Error('Source is unreachable from the game or page entry: ' + relative);
+      }
+    }
+  }
+  const offline = renderEdition(false, game.code, shell);
+  if (!online) return offline;
+  const files = renderEdition(true, game.code, shell);
+  files.set('download/lonelysail.html', offline.get('lonelysail.html'));
+  return files;
+}
+
 function write(files, dir) {
   for (const [name, bytes] of files) {
     const target = path.join(dir, name);
@@ -83,44 +101,24 @@ function write(files, dir) {
 function main() {
   const pages = path.join(root, 'dist');
   const command = process.argv[2];
-  if (command === '--check') {
-    const scene = bundleScene(root);
-    const manifest = JSON.parse(read('manifest.json'));
-    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js'];
-    const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
-    const included = new Set();
-    for (const file of ordered) {
-      if (included.has(file)) throw Error('Source included more than once: ' + file);
-      included.add(file);
-    }
-    const orphans = sources.filter(file => !included.has(file));
-    if (orphans.length) throw Error('Source missing from the game manifest or scene imports: ' + orphans.join(', '));
-
-    const [[file, expected]] = renderBuild(false, scene);
-    if (fs.readFileSync(path.join(root, file), 'utf8') !== expected) {
-      console.error('离线版与 src/ 不一致。请运行 npm run build 重新生成。');
-      process.exitCode = 1;
-    }
-    renderBuild(true, scene);
-  } else if (!command || command === '--web' || command === '--pages') {
-    const scene = bundleScene(root);
-    if (!command) write(renderBuild(false, scene), root);
-    // dist is generated. Only remove obsolete hashed files from our previous build.
-    const files = renderBuild(true, scene);
-    const record = path.join(root, '.pages-files.json');
-    if (fs.existsSync(record)) {
-      for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4))$/.test(name))
-          fs.rmSync(path.join(pages, name), {force:true});
+  if (command && !['--check', '--web', '--pages'].includes(command)) {
+    throw Error('Usage: node tools/build-game.cjs [--web|--check]');
+  }
+  const files = renderBuild(true, {checkSources: true});
+  if (command === '--check') require('./check-source.cjs')(files);
+  const record = path.join(root, '.pages-files.json');
+  if (fs.existsSync(record)) {
+    // Only prune content-addressed files listed by this checkout's previous build.
+    for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
+      if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4))$/.test(name)) {
+        fs.rmSync(path.join(pages, name), {force: true});
       }
     }
-    write(files, pages);
-    fs.writeFileSync(record, JSON.stringify([...files.keys()]));
-    console.log('已生成游戏、宣传页与 ' + (files.size-2) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lonelysail.html。'));
-  } else {
-    console.error('Usage: node tools/build-game.cjs [--web|--check]');
-    process.exitCode = 2;
   }
+  write(files, pages);
+  fs.writeFileSync(path.join(root, 'lonelysail.html'), files.get('download/lonelysail.html'));
+  fs.writeFileSync(record, JSON.stringify([...files.keys()]));
+  console.log('已生成网页、发布下载和本地离线版。');
 }
 
 module.exports = {renderBuild};

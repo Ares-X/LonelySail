@@ -11,7 +11,7 @@ const path = require('node:path');
 const http = require('node:http');
 const os = require('node:os');
 const { createHash } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const {offlineRevision} = require('./offline-revision.cjs');
 const { pathToFileURL } = require('node:url');
 const { detailSheet } = require('./scene-detail-sheet.cjs');
 
@@ -535,11 +535,13 @@ async function main() {
   const baselineArg=process.argv.find(arg=>arg.startsWith('--baseline-frames='));
   const baselineFrames=baselineArg && path.resolve(baselineArg.slice('--baseline-frames='.length));
   let gitCommit=null,gameMatchesCommit=false;
-  try {
-    gitCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
-    const committedGame=execFileSync('git',['show',gitCommit+':lonelysail.html'],{cwd:root,maxBuffer:16*1024*1024,stdio:['ignore','pipe','ignore']});
-    gameMatchesCommit=html.equals(committedGame);
-  } catch (error) { if(!draft && !check)throw error; }
+  if (!check || draft) {
+    try {
+      const revision=offlineRevision(root);
+      gitCommit=revision.commit;
+      gameMatchesCommit=html.equals(revision.html);
+    } catch (error) { if(!draft)throw error; }
+  }
   if (!draft && !check) assert.ok(gameMatchesCommit,'正式截图需要游戏文件与当前 Git 提交一致');
   let pending;
   const customDir=process.argv.find(arg=>arg.startsWith('--dir='));

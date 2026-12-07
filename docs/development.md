@@ -23,13 +23,17 @@
 
 ```sh
 npm ci
-npm run build            # 生成网页 dist/，并更新根目录的离线 HTML
-npm run check            # 检查游戏和工具的 JavaScript 语法
+npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
+npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
 npm test                 # 顺序运行全部冒烟与航线检查
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
-需要单独调用工具时，先设置 Playwright 的包路径，再运行对应命令。
+构建后可以断网，双击根目录的 `lonelysail.html` 试玩。该文件和 `dist/` 都是本地生成物。Pages 将相同的离线 HTML 随网页一起发布，在[预生产下载](https://lonelysail-staging.pages.dev/download/lonelysail.html)或[正式下载](https://lonelysail.app/download/lonelysail.html)取得对应版本。通过 GitHub 查看 README 时，离线版链接指向正式下载。
+
+每个 PR 都会运行网页启动与单文件断网开航检查。PR 涉及的模块决定其余无头玩法检查；从 `release/next` 晋级 `main` 时会覆盖全部代表场景。CI 检查交互和游戏状态，帧时间仍通过本机 GPU 性能评估。
+
+需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 
 ```sh
 export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"

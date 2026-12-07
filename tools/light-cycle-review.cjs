@@ -12,6 +12,7 @@ const {once} = require('node:events');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {offlineRevision} = require('./offline-revision.cjs');
 
 const root = path.join(__dirname,'..');
 const output = path.join(root,'output','全天候光影');
@@ -286,11 +287,11 @@ async function main() {
       return;
     }
     const explicit=process.argv.find(v=>v.startsWith('--baseline-ref='));
-    const baseline=explicit
-      ? git('rev-parse','--verify','--end-of-options',explicit.slice('--baseline-ref='.length)+'^{commit}').toString().trim()
-      : git('log','-1','--skip=1','--format=%H','--',sourceFile).toString().trim();
-    assert.ok(baseline,'当前历史没有更早的游戏版本，可用 --baseline-ref=REV 指定已知版本');
-    const archived=git('show',baseline+':'+sourceFile);
+    const ref=explicit ? explicit.slice('--baseline-ref='.length)
+      : git('log','-1','--skip=1','--format=%H','--','src','assets','tools/build*',
+        'tools/bundle*','package.json','package-lock.json',sourceFile,'lone_sail_v2.html').toString().trim();
+    assert.ok(ref,'当前历史没有更早的游戏版本，可用 --baseline-ref=REV 指定已知版本');
+    const {commit:baseline,html:archived}=offlineRevision(root,ref);
     const oldFile=path.join(tmp,sourceFile);await fs.writeFile(oldFile,archived);
     const oldURL=pathToFileURL(oldFile).href;
     if(baselineOnly){
@@ -298,9 +299,9 @@ async function main() {
       await fs.writeFile(path.join(dest,'baseline.json'),JSON.stringify({baseline,sourceSha256:digest(archived),frames}));
       console.log('基线',baseline,frames.length,'幅',dest);return;
     }
-    const current=git('rev-parse','HEAD').toString().trim();
+    const {commit:current,html:committedGame}=offlineRevision(root);
     const source=await fs.readFile(gamePath);
-    assert.ok(source.equals(git('show',current+':'+sourceFile)),'正式取样需使用已提交游戏源码');
+    assert.ok(source.equals(committedGame),'正式取样需使用已提交游戏源码');
     const checks=await checkPlayback(browser,url);
     const previous=path.join(tmp,'previous'),newDir=path.join(tmp,'new');
     await photographs(browser,oldURL,previous);

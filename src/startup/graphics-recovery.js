@@ -1,8 +1,8 @@
 function checkpointVoyageWrites() {
   if (!Ledger.loaded) return;
   const saveAtSea=scenePresented && (VoyageSurvival.phase==='overboard' || Freight.current() ||
-    FogVoyage.live || MailRelay.live || OffshoreMail.live);
-  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
+    FogVoyage.live || MailRelay.live || HarbourContracts.sailing);
+  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); HarbourContracts.checkpoint();
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
   pendingVoyageWrites=Promise.all([Ledger.ready,VoyageLog.flush(true),saveAtSea && VoyageSurvival.checkpoint(true)]).then(()=>new Promise(resolve=>{

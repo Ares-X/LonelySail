@@ -219,7 +219,7 @@ const MailRelay = {
     const j=this.live;
     if (!j) return;
     const hull=this.pose(j.line,this.track(j).travel);
-    const lamp=MailboatWater.drawPacket(P,vp,eye,hull);
+    const lamp=MailboatRenderer.drawPacket(P,vp,eye,hull);
     if (this.handAt?.id!==j.id) return lamp;
     const age=S.simT-this.handAt.time;
     if (age>=2.7) return lamp;

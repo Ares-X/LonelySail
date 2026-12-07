@@ -43,7 +43,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
     MailRelay.update(dt);
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
     FogVoyage.update(dt);
-    OffshoreMail.update(dt);
+    HarbourContracts.update(dt);
   }
   VoyageSurvival.checkpoint();
   rebaseVoyage(landing);

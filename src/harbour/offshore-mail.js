@@ -1,4 +1,12 @@
 const OffshoreMail = {
+  section:'offshoreMail',
+  station:{tab:'mail',group:'quay',label:'海上邮栈',short:'邮栈',icon:'post'},
+  quayNotice() {
+    return {key:'open-post',action:'去邮栈',detail:this.book.active ? '寻船簿还夹在邮栈。' :
+      this.book.log.squall ? '外海邮班已复航，可以捎一袋信出海。' : '蓝篷邮艇迟了，邮栈还有人在等信。'};
+  },
+  get towing() { return this.live?.stage==='tow'; },
+  changeApproach(previous,next) { if (this.live && this.mark===previous) this.mark=next; },
   trip:null, busy:false, writing:false, saveAt:0, strain:0,
   stories:{
     mirror:{title:'一袋迟到的信',person:'阿穗',pay:44,
@@ -20,10 +28,7 @@ const OffshoreMail = {
     const a=this.book?.active;
     return a && !a.rest && a.owner===Freight.owner && a.id===this.trip?.id ? this.trip : null;
   },
-  init() {
-    addEventListener('pagehide',()=>this.checkpoint());
-    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
-  },
+  init() { Mailwatch.init(); },
   nearestPort() {
     return HARBOURS.reduce((near,p)=>courseTo(p).range<courseTo(near).range?p:near);
   },

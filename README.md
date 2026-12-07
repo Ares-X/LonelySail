@@ -4,7 +4,7 @@
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-[**Set sail · Play in your browser**](https://lonelysail.app/) · [Discover the game (中文)](https://lonelysail.app/discover/) · [Offline edition](./lonelysail.html) · [Sailing guide (中文)](./docs/player-guide.md)
+[**Set sail · Play in your browser**](https://lonelysail.app/) · [Discover the game (中文)](https://lonelysail.app/discover/) · [Offline edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide (中文)](./docs/player-guide.md)
 
 [![LonelySail — game cover](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -71,7 +71,7 @@ On a touchscreen, drag the helm in the lower-left corner and open the sail contr
 
 You start aboard the Egret (白鹭) with 120 silver. The chart marks four levels of danger. When an orange wave warning appears, shorten sail and turn the bow toward the crest. A breaking wave on the beam can sweep cargo or crew overboard or capsize the boat. You can swim back aboard. After a shipwreck, you lose that vessel and its cargo and start again at your last port.
 
-Prefer to sail offline? Download [lonelysail.html](./lonelysail.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.app/?graphics=safe).
+Prefer to sail offline? Download [lonelysail.html](https://lonelysail.app/download/lonelysail.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.app/?graphics=safe).
 
 For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
 

@@ -106,6 +106,7 @@ async function report() {
     await contender.keyboard.press('Escape');
     await stationFixture(contender,'cape');
     await office(contender);
+    const openVoyage=await contender.evaluate(()=>SaveArchive.snapshot());
     await action(contender,'deliver').tap();
     await contender.waitForFunction(()=>Ledger.state.weatherSurvey.receipt?.id);
     const settlement=await contender.evaluate(async()=>{
@@ -117,6 +118,23 @@ async function report() {
     assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:150,net:150});
     await assert.rejects(contender.evaluate(()=>WeatherSurvey.deliver()),/没有待办/);
     await page.waitForFunction(id=>Ledger.state.weatherSurvey.receipt?.id===id,id);
+    // Restoring a backup from this same tab must also release its old ownership.
+    await page.close();
+    await contender.evaluate(backup=>SaveArchive.apply(backup,false),openVoyage);
+    await action(contender,'resume').waitFor();
+    const restored=await contender.evaluate(()=>({
+      owner:WeatherSurvey.active.owner,archiveId:Ledger.state.archiveId,id:WeatherSurvey.active.id,
+      coins:Ledger.state.coins,reading:WeatherSurvey.active.reading
+    }));
+    assert.equal(restored.owner,restored.archiveId);
+    assert.equal(restored.coins,legacy.coins);
+    assert.equal(restored.id,id);
+    assert.deepEqual(restored.reading,recorded);
+    await assert.rejects(contender.evaluate(()=>WeatherSurvey.deliver()),/状态已更新/);
+    await action(contender,'resume').tap();
+    await action(contender,'deliver').tap();
+    await contender.waitForFunction(()=>Ledger.state.weatherSurvey.receipt?.id);
+    assert.equal(await contender.evaluate(()=>Ledger.state.coins),settlement.coins);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
   console.log('Offline weather survey, old backup, mapped waypoint, natural-weather guard, longitude wrap, cross-tab takeover and one port receipt passed.');

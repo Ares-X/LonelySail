@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const {execFileSync} = require('node:child_process');
+const {offlineRevision} = require('./offline-revision.cjs');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -365,10 +366,9 @@ async function main() {
   const source=await fs.readFile(gameFile);
   let revision;
   if(capture){
-    revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-    const recorded=execFileSync('git',['rev-parse',revision+':lonelysail.html'],{cwd:root,encoding:'utf8'}).trim();
-    const actual=execFileSync('git',['hash-object','--stdin'],{cwd:root,input:source,encoding:'utf8'}).trim();
-    assert.equal(actual,recorded,'正式出图需锁定游戏源码');
+    const committed=offlineRevision(root);
+    revision=committed.commit;
+    assert.ok(source.equals(committed.html),'正式出图需锁定游戏源码');
     await fs.mkdir(path.dirname(atlas),{recursive:true});
   }
   // A captured page moves to a sibling directory, so its relative game link stays valid.

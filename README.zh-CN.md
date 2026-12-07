@@ -4,7 +4,7 @@
 
 > 一个人，一艘帆船，一片没有尽头般的海。
 
-[**启航 · 在线游玩**](https://lonelysail.app/) ｜ [游戏宣传站](https://lonelysail.app/discover/) ｜ [离线版](./lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
+[**启航 · 在线游玩**](https://lonelysail.app/) ｜ [游戏宣传站](https://lonelysail.app/discover/) ｜ [离线版](https://lonelysail.app/download/lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
 
 [![孤帆游戏封面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
@@ -69,7 +69,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 新航程从免费白鹭和 120 银币开始。海图标出安全、普通、危险及深渊海域。看到橙色来浪标就收帆减速，用船首迎浪。横浪可能打坏船、卷走货物或造成翻船。落水时可游回船边，海难损失本航次的船和货，在上次靠泊的港口重新出发。
 
-想离线游玩？下载 [lonelysail.html](./lonelysail.html) 到本地，在支持 WebGL 2 的浏览器中打开即可。游戏进度保存在当前浏览器；换设备或网站前可通过航海手册备份存档。若遇到显存不足或画面反复中断，可开启[低显存画质](https://lonelysail.app/?graphics=safe)。
+想离线游玩？下载 [lonelysail.html](https://lonelysail.app/download/lonelysail.html) 到本地，在支持 WebGL 2 的浏览器中打开即可。游戏进度保存在当前浏览器；换设备或网站前可通过航海手册备份存档。若遇到显存不足或画面反复中断，可开启[低显存画质](https://lonelysail.app/?graphics=safe)。
 
 更多操船技巧、航线、港口故事与存档迁移：[完整航海手册](./docs/player-guide.md)。
 

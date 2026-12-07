@@ -1,16 +1,13 @@
 // Local deck water balance, real vessel vertices, and one dry-weather overtop.
 'use strict';
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
 const path=require('node:path');
-const vm=require('node:vm');
+const {createDeckWater}=require('../src/vessels/deck-water.js');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
 
 function verifyBalance(){
-  const source=fs.readFileSync(path.join(__dirname,'../src/vessels/deck-wash.js'),'utf8');
-  const setup=()=>vm.runInNewContext(source+'\nDeckWash');
   const mass=wash=>wash.water.reduce((total,value)=>total+value,0);
   const check=(wash,across,along,dt)=>{
     const before=mass(wash)+wash.influx.reduce((total,value)=>total+value,0);
@@ -19,18 +16,18 @@ function verifyBalance(){
     wash.influx.fill(0);
     return shed;
   };
-  const level=setup();
+  const level=createDeckWater();
   check(level,0,0,.02);
   assert.equal(mass(level),0);
   assert.equal(level.visible,false);
-  const port=setup(), starboard=setup();
+  const port=createDeckWater(), starboard=createDeckWater();
   port.influx[4]=1.4; starboard.influx[5]=1.4;
   assert.ok(check(port,.32,.24,.02)>.4,'excess water spills over a full cell');
   check(starboard,-.32,.24,.02);
   assert.ok(port.water[4]>port.water[5] && port.water[5]>0 && port.water[2]>0);
   assert.ok(port.water[2]>port.water[0],'bow water must reach the waist before the stern');
   for(let i=0;i<6;i++) assert.ok(Math.abs(port.water[i]-starboard.water[i^1])<1e-10);
-  const whole=setup(), split=setup();
+  const whole=createDeckWater(), split=createDeckWater();
   whole.water[3]=split.water[3]=.5;
   check(whole,.25,.18,.04);
   for(let i=0;i<2;i++) check(split,.25,.18,.02);

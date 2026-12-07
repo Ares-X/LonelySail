@@ -8,11 +8,9 @@
 */
 'use strict';
 const assert = require('node:assert/strict');
-const {readFileSync} = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const vm = require('node:vm');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
@@ -141,44 +139,45 @@ function selfTest(){
   console.log('Performance baseline aggregation and asynchronous GPU timing self-tests passed');
 }
 function testGameRandomness(){
-  const source=readFileSync(path.join(__dirname,'..','src','core','math.js'),'utf8');
-  const draw=(query,code)=>vm.runInNewContext(source+'\n'+code,{bootQuery:new URLSearchParams(query)});
-  const query='seed='+captureSeed;
-  const baseline=draw(query,'[voyageRandom(),voyageRandom(),voyageRandom()]');
-  const older=vm.runInNewContext('('+seedGame.toString()+')('+captureSeed+'); [Math.random(),Math.random(),Math.random()]');
-  assert.deepEqual(Array.from(older),Array.from(baseline));
-  const withEngine=draw(query,'[voyageRandom(),(Math.random(),voyageRandom()),(Math.random(),voyageRandom())]');
-  assert.deepEqual(Array.from(withEngine),Array.from(baseline));
-  assert.notDeepEqual(Array.from(draw('seed=23','[voyageRandom(),voyageRandom(),voyageRandom()]')),Array.from(baseline));
-  assert.equal(draw('','Math.random=()=>.625; voyageRandom()'),.625);
+  const {createVoyageRandom}=require('../src/core/voyage-random.js');
+  const original=Math.random, query=new URLSearchParams({seed:String(captureSeed)});
+  const draw=random=>[random(),random(),random()];
+  try {
+    const baseline=draw(createVoyageRandom(query));
+    seedGame(captureSeed);
+    assert.deepEqual(draw(Math.random),baseline);
+    const current=createVoyageRandom(query);
+    const withEngine=Array.from({length:3},()=>{ Math.random(); return current(); });
+    assert.deepEqual(withEngine,baseline);
+    assert.notDeepEqual(draw(createVoyageRandom(new URLSearchParams('seed=23'))),baseline);
+    const ordinary=createVoyageRandom(new URLSearchParams());
+    Math.random=()=>.625;
+    assert.equal(ordinary(),.625);
+  } finally { Math.random=original; }
 }
 function testHarbourProfile(){
-  const home={count:300},tower={count:24}, log=[];
-  const state={inFrame:true}, clock={now:()=>1};
-  const fixture={window:{__sailPerf:state},HARBOURS:[{id:'home'}],harbourWorks:{home:{mesh:home}},lightMesh:tower,
-    performance:clock,drawHarbourPass(){log.push('draw');return 7;}};
-  const context=vm.createContext(fixture);
-  vm.runInContext('('+installHarbourProfile.toString()+')()',context);
+  const home={count:300},tower={count:24},log=[];
+  const state={inFrame:true};
+  const draw=installHarbourProfile({state,works:{home:{mesh:home}},light:tower,draw(){log.push('draw');return 7;}});
   const objects=[{mesh:home},{mesh:tower}], pass={width:640,height:360,mirrored:true};
-  assert.equal(fixture.drawHarbourPass(null,objects,pass),7);
+  assert.equal(draw(null,objects,pass),7);
   assert.deepEqual(log,['draw']);
   assert.equal(state.harbour.homeMirror.homeVisiblePasses,1);
   assert.equal(state.harbour.homeMirror.meshGroups['home@100+lighthouse@8'],1);
   assert.equal(state.harbour.homeMirror.cpuMs.length,1);
   state.harbourTimer={selected:'homeMirror',begin:()=>log.push('begin'),end:ok=>{if(ok!==false)log.push('end');}};
-  fixture.drawHarbourPass(null,objects,pass);
+  draw(null,objects,pass);
   assert.deepEqual(log,['draw','begin','draw','end']);
   assert.equal(state.harbour.homeMirror.cpuMs.length,1);
   state.harbourQueryIssued=false;
   state.harbourTimer.selected='gameRender';
-  fixture.drawHarbourPass(null,objects,pass);
+  draw(null,objects,pass);
   assert.deepEqual(log,['draw','begin','draw','end','draw']);
   assert.equal(state.harbour.homeMirror.calls,3);
   assert.equal(state.harbour.homeMain.calls,0);
 }
 function testPassProfiler() {
-  const source=readFileSync(path.join(__dirname,'..','src','render','performance.js'),'utf8');
-  const RenderPassProfiler=vm.runInNewContext(source+'\nRenderPassProfiler;');
+  const {RenderPassProfiler}=require('../src/render/performance.js');
   const ext={TIME_ELAPSED_EXT:1,GPU_DISJOINT_EXT:2};
   let active=null, disjoint=false, available=false, lost=false, deleted=0;
   const gl={

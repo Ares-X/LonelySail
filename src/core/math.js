@@ -1,4 +1,3 @@
-'use strict';
 /* ============================================================
    孤帆 LonelySail — pure-code WebGL2 ocean voyage
    core: math + GL helpers
@@ -16,12 +15,6 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const angWrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-
-// Fixed-seed comparisons keep gameplay independent of incidental engine draws
-// (for example Three.js UUIDs). Ordinary voyages retain the browser RNG.
-const voyageSeed = bootQuery.get('seed');
-const voyageRandom = voyageSeed !== null && /^\d{1,10}$/.test(voyageSeed) && Number(voyageSeed) <= 0xffffffff
-  ? mulberry32(Number(voyageSeed)) : () => Math.random();
 
 const M4 = {
   ident() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
@@ -77,3 +70,5 @@ const M4 = {
   },
   xdir(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]]; },
 };
+
+export { TAU, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, M4 };

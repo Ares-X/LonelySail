@@ -66,13 +66,16 @@ function frameHomeLanding(){
 }
 // A separate --harbour-profile run wraps the same group of visible objects
 // at the shared submission boundary; ordinary cadence has no draw wrapper.
-function installHarbourProfile(){
-  const state=window.__sailPerf,original=drawHarbourPass,home=harbourWorks.home.mesh;
-  const names=new Map(HARBOURS.map(port=>[harbourWorks[port.id].mesh,port.id]));
-  names.set(lightMesh,'lighthouse');
+function installHarbourProfile(fixture){
+  const state=fixture?.state ?? window.__sailPerf;
+  const original=fixture?.draw ?? drawHarbourPass;
+  const works=fixture?.works ?? harbourWorks;
+  const home=works.home.mesh;
+  const names=new Map(Object.entries(works).map(([id,work])=>[work.mesh,id]));
+  names.set(fixture?.light ?? lightMesh,'lighthouse');
   const stats=()=>({calls:0,homeVisiblePasses:0,cpuMs:[],meshGroups:{}});
   state.harbour={homeMain:stats(),homeMirror:stats()};
-  drawHarbourPass=function(P,objects,pass){
+  const measured=function(P,objects,pass){
     if(!state.inFrame || !objects.length)return original.apply(this,arguments);
     const key=pass.mirrored?'homeMirror':'homeMain',data=state.harbour[key],timer=state.harbourTimer;
     const sampled=timer?.selected===key && !state.harbourQueryIssued;
@@ -91,6 +94,8 @@ function installHarbourProfile(){
       return value;
     }finally{if(sampled)timer.end(false);}
   };
+  if(fixture)return measured;
+  drawHarbourPass=measured;
 }
 async function configurePines(page,station){
   // Both builds start with the charted morning course and an unlocked sound bus.

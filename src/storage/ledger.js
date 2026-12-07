@@ -6,11 +6,11 @@ const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
 const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
-    return {revision:0, coins:120, navigation:VoyageSurvival.fresh(), fleet:Shipyard.freshFleet(),
+    return HarbourContracts.addSections({revision:0, coins:120, navigation:VoyageSurvival.fresh(), fleet:Shipyard.freshFleet(),
       freight:{cargo:null, completed:0, lensInstalled:false,voyages:{}},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
+      salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
       journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
-      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh(), weatherSurvey:WeatherSurvey.fresh()};
+      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()});
   },
   readAccount(saved,legacyShip) {
     const record=value=>value!==null && typeof value==='object' && Object.getPrototypeOf(value)===Object.prototype;
@@ -78,7 +78,7 @@ const Ledger = {
     if (nav.casualty!==null && (!record(nav.casualty) || (!FLEET.some(ship=>ship.id===nav.casualty.ship)) ||
         ![nav.casualty.id,nav.casualty.reason,nav.casualty.death].every(value=>typeof value==='string') ||
         !Number.isFinite(nav.casualty.weatherTime))) throw Error('海难记录无效。');
-    WeatherSurvey.validate(saved.weatherSurvey);
+    HarbourContracts.validate(saved);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;

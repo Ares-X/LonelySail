@@ -23,6 +23,7 @@ async function startSite() {
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
+    if (name === 'download/lonelysail.html') res.setHeader('Content-Disposition', 'attachment; filename="lonelysail.html"');
     if (name.endsWith('.js')) {
       if (state.gate) await state.gate;
       if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
@@ -166,11 +167,19 @@ async function retryAndDirectVoyage(page, site) {
   await checkScene(page);
 }
 
-async function offlineVoyage(page) {
+async function offlineVoyage(page, site) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lonelysail-offline-'));
   try {
     const file = 'lonelysail.html', target = path.join(temp, file);
-    await fs.writeFile(target, renderBuild(false).get(file));
+    // Use a browser download, then open only that file in a disconnected context.
+    const waiting = page.waitForEvent('download');
+    await page.setContent('<a href="' + site.url + 'download/lonelysail.html">Download</a>');
+    await page.getByRole('link', {name:'Download'}).click();
+    const download = await waiting;
+    assert.equal(download.suggestedFilename(), file);
+    await download.saveAs(target);
+    const published = path.resolve(__dirname, '../dist/download', file);
+    assert.deepEqual(await fs.readFile(target), await fs.readFile(published));
     await page.context().setOffline(true);
     const external = [];
     page.on('request', req => {
@@ -206,6 +215,7 @@ async function offlineVoyage(page) {
     site = await startSite();
     for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, discoverVoyage]) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
+      page.setDefaultTimeout(process.env.CI ? 90000 : 30000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       try {
