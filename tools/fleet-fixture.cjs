@@ -2,7 +2,8 @@
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 
 async function ensureUnderway(page,touch=false) {
-  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(()=>sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded,null,{polling:100,timeout:90000});
   // After restoration #launch can offer sound even when the boat is already sailing.
   if (!await page.evaluate(()=>sailQA.underway)) {
     const launch=page.locator('#launch');

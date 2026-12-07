@@ -19,7 +19,7 @@
 
 以[外海测候](../src/harbour/weather-survey.js)为例，委托模块拥有自己的存档分节名、默认数据、校验、港务页面和海图航标。把新委托加入[港务目录](../src/harbour/contracts.js)即可接入对应的港务、账本和海图。需要逐帧推进或保存航行检查点时，实现与[海上邮栈](../src/harbour/offshore-mail.js)相同的钩子。持久化名称也是旧存档的字段名。付款、扣货和任务完结放在同一次 `Ledger.change` 回调中，读取事务内的最新账本再判定是否允许交割。
 
-同一地点由[海岸与海图数据](../src/world/geography.js)提供给航线和动物行为。邮艇的[运动与拖缆](../src/vessels/mailboat.js)和[绘制](../src/render/passes/mailboat.js)各自拥有实现，存档模块处理玩家数据的导入、导出和替换。
+同一地点由[海岸与海图数据](../src/world/geography.js)提供给航线和动物行为。邮艇的[运动与拖缆](../src/vessels/mailboat.js)和[绘制](../src/render/passes/mailboat.js)各自拥有实现，[账户格式](../src/storage/account-schema.js)定义字段、默认值和旧档迁移，[账本](../src/storage/ledger.js)负责 IndexedDB 事务和跨标签页同步。
 
 ## 船位、时钟和界面暂停
 
@@ -46,6 +46,8 @@
 会暂停航行的面板在开关时重置帧时钟，即使在同一次绘制间隔内打开又关闭。开始循标时，手动查看海图所用的时间不会计入航程。循标中的海图和舱内手记随船继续运行。
 
 每次帧回调最多更新一次音频与面板。天气图和飞沫缓冲在绘制时上传，追赶期间可以继续计算而无需反复上传。`npm test -- frame-pacing` 注入长帧并检查航行、测铅和恢复。
+
+官网的船和启航首屏用同一套 CPU 船体几何生成器。修改船壳、帆装或掌舵人的形状时，从 `src/vessels/` 修改模型。游戏渲染器负责上传 GPU 缓冲，网站构建器只需要顶点和索引。[官网烘焙](../tools/build-cinematic.mjs) · [首屏烘焙](../tools/build-departure-sea.mjs)
 
 ## 修改渲染或玩法
 
