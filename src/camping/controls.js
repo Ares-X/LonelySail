@@ -1,6 +1,6 @@
-// The hearth and galley use native buttons for mouse and keyboard activation.
+// Shore controls use native buttons for mouse and keyboard activation.
 // A touch release can arrive without a browser-generated click after walking.
-export function bindCampActionTouches(panel) {
+export function bindShoreButtonTouches(panel) {
   let press = null;
   const cancel = () => { press = null; };
   const moved = (point, start) => Math.hypot(point.clientX - start.x, point.clientY - start.y) > 10;

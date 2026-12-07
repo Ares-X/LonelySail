@@ -65,7 +65,7 @@ async function pressControl(page, selector, touchSession, gesture='tap') {
     button.scrollIntoView({block:'nearest',inline:'nearest'});
     const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
     if (!r.width || !r.height || !button.contains(document.elementFromPoint(x,y))) return false;
-    const hit={x,y,awayX:r.left>40 ? r.left-30 : r.right+30,received:[],events:[]};
+    const hit={x,y,awayX:r.left>40 ? r.left-30 : r.right+30,campButton:button.matches('#shore-controls button'),received:[],events:[]};
     const record=event=>{
       const point=event.changedTouches?.[0] || event;
       hit.events.push({type:event.type,target:event.target.id || event.target.tagName,
@@ -79,10 +79,10 @@ async function pressControl(page, selector, touchSession, gesture='tap') {
     return hit;
   },selector,{polling:100});
   try {
-    const {x,y,awayX}=await hit.evaluate(({x,y,awayX})=>({x,y,awayX}));
+    const {x,y,awayX,campButton}=await hit.evaluate(({x,y,awayX,campButton})=>({x,y,awayX,campButton}));
     let accepted=['click'];
     if (touchSession) {
-      if (selector.startsWith('#camp-')) {
+      if (campButton) {
         await touchSession.send('Page.captureScreenshot',{fromSurface:true,captureBeyondViewport:false,
           clip:{x:Math.floor(x),y:Math.floor(y),width:1,height:1,scale:1}});
       }
@@ -91,7 +91,7 @@ async function pressControl(page, selector, touchSession, gesture='tap') {
         type:'touchMove',touchPoints:[{x:awayX,y,id:1}]});
       const cancelled=gesture==='cancel';
       await touchSession.send('Input.dispatchTouchEvent',{type:cancelled?'touchCancel':'touchEnd',touchPoints:[]});
-      if (selector.startsWith('#camp-')) {
+      if (campButton) {
         accepted=cancelled ? ['touchcancel'] : gesture==='drag-out' ? ['touchend','touchcancel'] : ['touchend','click'];
       }
     } else await page.mouse.click(x,y);
@@ -474,6 +474,7 @@ async function leave(page,session) {
   await page.evaluate(()=>sailQA.render());
   await page.waitForFunction(()=>!sailQA.CampAudio.stats().nodes,null,{polling:100});
   const stats=await resources(page);
+  assert.equal(await page.locator('html[data-ashore]').count(),0,'Returning to the boat closes the shore controls');
   assert.ok(!stats.active && !stats.life && !stats.group && stats.state==='idle' && !stats.targets && !stats.programs && !stats.voices,JSON.stringify(stats));
   assert.deepEqual(stats.contexts,[1,1]);
   return stats;
@@ -571,7 +572,11 @@ async function run(browser,site,mobile) {
     assert.deepEqual(restored.anchor,leg.anchor);
     await pressControl(page,'#anchor-raise',session);
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-    if(mobile) await pressControl(page,'#rig-toggle',session);
+    if(mobile) {
+      await pressControl(page,'#rig-toggle',session);
+      assert.equal(await page.locator('#rig-toggle').getAttribute('aria-expanded'),'true');
+      assert.ok(await page.locator('#rig-controls').isVisible());
+    }
     await hold(page,session,'w',1.8);
     await hold(page,session,'a',1);
     const sailing=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u,rudder:sailQA.Boat.rudder,error:sailQA.gl.getError()}));

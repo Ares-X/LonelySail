@@ -44,12 +44,25 @@ function selectedWeather(page) {
 }
 
 async function repeatVisits(page,site) {
+  await page.addInitScript(()=>{
+    // A slow readback can cross the next eleven-second weather change. Sample
+    // the label and the normal gameplay control in the first frame's own turn.
+    const presented=new MutationObserver(()=>{
+      if (!document.documentElement.hasAttribute('data-scene-presented')) return;
+      window.firstVoyageWeather={
+        label:document.getElementById('departure-weather').textContent,
+        weather:document.querySelector('#weather-mode option:checked').textContent
+      };
+      presented.disconnect();
+    });
+    presented.observe(document,{subtree:true,attributes:true,attributeFilter:['data-scene-presented']});
+  });
   const openings=[];
   for(let i=0;i<7;i++) {
     await page.goto(site.url,{waitUntil:'commit'});
     await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
-    const weather=await selectedWeather(page);
-    assert.ok((await page.locator('#departure-weather').textContent()).includes(weather));
+    const {label,weather}=await page.evaluate(()=>window.firstVoyageWeather);
+    assert.ok(label.includes(weather));
     assert.notEqual(weather,openings.at(-1),'Consecutive unseeded visits must open on different skies');
     openings.push(weather);
   }

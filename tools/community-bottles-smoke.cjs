@@ -54,10 +54,27 @@ async function ready(page,url) {
   await page.goto(url,{waitUntil:'commit',timeout:90000});
   await page.locator('html[data-boot=ready]').waitFor({state:'attached',timeout:90000});
 }
-async function open(page) {
+async function tapButton(page,selector) {
+  const hit=await page.waitForFunction(selector=>{
+    const button=document.querySelector(selector);
+    if (!button || button.disabled) return false;
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
+    const box=button.getBoundingClientRect(),x=box.left+box.width/2,y=box.top+box.height/2;
+    return box.width && box.height && button.contains(document.elementFromPoint(x,y)) && {x,y};
+  },selector,{polling:100,timeout:90000});
+  const {x,y}=await hit.jsonValue();
+  await hit.dispose();
+  await page.touchscreen.tap(x,y);
+}
+async function open(page,touch=false) {
   await page.bringToFront();
-  if (!await page.locator('#chart').evaluate(dialog=>dialog.open)) await page.locator('#chart-open').click();
-  await page.locator('#sea-bottles-open').click();
+  if (!await page.locator('#chart').evaluate(dialog=>dialog.open)) {
+    if (touch) await tapButton(page,'#chart-open');
+    else await page.keyboard.press('g');
+  }
+  await page.locator('#chart[open]').waitFor({state:'attached',timeout:90000});
+  if (touch) await tapButton(page,'#sea-bottles-open');
+  else await page.locator('#sea-bottles-open').press('Enter');
   await page.locator('#sea-bottles[open]').waitFor();
 }
 async function status(page,message) {
@@ -92,7 +109,7 @@ async function status(page,message) {
     await status(captain,'已投放漂流瓶');
 
     await ready(visitor,url);
-    await open(visitor);
+    await open(visitor,true);
     await visitor.locator('#sea-bottles-enabled').check();
     await visitor.locator('#sea-bottles-nearby').click();
     await status(visitor,'附近海域');
@@ -102,7 +119,7 @@ async function status(page,message) {
     await remote.getByRole('button',{name:'标到海图'}).click();
     await visitor.locator('#chart[open]').waitFor();
     assert.equal(await visitor.locator('#chart-destination').textContent(),'共享航点');
-    await open(visitor);
+    await open(visitor,true);
     await visitor.locator('#sea-bottles-nearby').click();
     await remote.waitFor();
     await remote.getByRole('button',{name:'举报'}).click();

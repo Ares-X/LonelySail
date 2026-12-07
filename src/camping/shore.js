@@ -18,7 +18,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { CampLife } from './life.js';
-import { bindCampActionTouches } from './controls.js';
+import { bindShoreButtonTouches } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { voyagePosition } from '../voyage/position.js';
@@ -33,7 +33,7 @@ const CampShore = {
   init() {
     this.landButton=byId('shore-land'); this.approach=byId('shore-approach');
     this.controls=byId('shore-controls'); this.seatButton=byId('shore-seat');
-    bindCampActionTouches(byId('camp-actions'));
+    bindShoreButtonTouches(this.controls);
     this.landButton.onclick=()=>this.land();
     byId('shore-return').onclick=()=>this.returnToBoat();
     byId('shore-help').onclick=()=>UI.togglePanel('help');
