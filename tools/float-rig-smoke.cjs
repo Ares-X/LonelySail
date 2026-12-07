@@ -10,7 +10,8 @@ const {land}=require('./fishing-smoke.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function rig(page,shallow) {
-  await page.goto(game.href+'?test'+(shallow?'':'&scene=flying-fish'));
+  // The shallow case opens on the ordinary harbour: keep the seeded noon breeze.
+  await page.goto(game.href+'?test'+(shallow?'&seed=154':'&scene=flying-fish'));
   await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.evaluate(()=>{
@@ -87,7 +88,7 @@ async function main() {
     const older=await browser.newPage();
     older.on('pageerror',err=>errors.push(err.message));
     await older.addInitScript(log=>localStorage.setItem('lone-sail.fishing-log.old',JSON.stringify(log)),legacy);
-    await older.goto(game.href+'?test');
+    await older.goto(game.href+'?test&seed=154');
     await waitForVoyageFrame(older);
     await older.locator('#fish-open').click(); await older.locator('#fish-journal').click();
     await older.locator('#fish-records button').filter({hasText:fish.name}).first().click();
