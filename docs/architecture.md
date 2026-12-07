@@ -1,12 +1,12 @@
 # 孤帆的源码与发布
 
-在线版打开时就用游戏船厂生成的白鹭船绘制海上航行。浏览器同时加载主程序及游戏所需的图版、字体、材质、模型与录音，完成准备后即可接舵。离线版把同一份程序、样式、图片、字体和录音嵌入 `lonelysail.html`，下载后可以直接双击。
+在线版从页面头部预载游戏主程序。第一帧起就用实际航行的渲染器、船模及海况绘制起航港。图版、字体、材质、模型及录音全部准备好后即可接舵。离线版把同一份程序、样式、图片、字体和录音嵌入 `lonelysail.html`，下载后可以直接双击。
 
 ## 从哪里改
 
 | 任务 | 目录与入口 |
 | --- | --- |
-| 首屏航行、进度、提前启航与重试 | `src/page.html`、`src/startup/departure-sea.js`、`src/startup/cover.js` 和 `src/startup/web-entry.js` |
+| 首屏航行、进度、提前启航与重试 | `src/page.html`、`src/startup/departure-passages.js`、`src/startup/cover.js` 和 `src/startup/web-entry.js` |
 | 手册、海图、港务和垂钓面板 | `src/views/` 保存 HTML，`src/styles/` 保存样式，`src/ui/` 管仪表 |
 | 海色、近岸光照和帆面 | `src/shaders/` 定义着色器；`src/render/` 负责网格、帧缓冲和每帧绘制 |
 | 风浪、岛岸、船体和生物 | `src/world/`、`src/vessels/`、`src/wildlife/`；`src/core/math.js` 提供共享数学函数 |
@@ -37,7 +37,7 @@
 
 游戏模块通过具名 `import` / `export` 引用状态所有者。新增文件从实际使用处导入。入口保留启动时必须执行的步骤，样式的层叠顺序在 [game.css](../src/styles/game.css) 中声明。
 
-首屏在主程序到达前绘制海面和船，玩家可以在晨雾、午后、黄昏和夜雨间切换。完整海面接管画面后沿用所选的时间和天气。提前点击启航会解锁声音并登记一次接舵请求，待游戏文件、音频解码、模型解析、海岸纹理及首个游戏画面就绪后执行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
+首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。提前点击启航会解锁声音并登记一次接舵请求，待游戏文件、音频解码、模型解析、海岸纹理及首个游戏画面就绪后执行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
 
 航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点与船位恢复共用 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。正式航程使用同一船长账本，读档时补齐船队记录；只有手册明确开启的试航（`?practice`）隔离进度。第 3 版备份包含船队与海难记录。
 
@@ -47,7 +47,7 @@
 
 每次帧回调最多更新一次音频与面板。天气图和飞沫缓冲在绘制时上传，追赶期间可以继续计算而无需反复上传。`npm test -- frame-pacing` 注入长帧并检查航行、测铅和恢复。
 
-官网的船和启航首屏用同一套 CPU 船体几何生成器。修改船壳、帆装或掌舵人的形状时，从 `src/vessels/` 修改模型。游戏渲染器负责上传 GPU 缓冲，网站构建器只需要顶点和索引。[官网烘焙](../tools/build-cinematic.mjs) · [首屏烘焙](../tools/build-departure-sea.mjs)
+官网与航行画面使用同一套 CPU 船体几何生成器。修改船壳、帆装或掌舵人的形状时，从 `src/vessels/` 修改模型。游戏渲染器负责上传 GPU 缓冲，网站构建器只需要顶点和索引。[官网烘焙](../tools/build-cinematic.mjs)
 
 ## 修改渲染或玩法
 

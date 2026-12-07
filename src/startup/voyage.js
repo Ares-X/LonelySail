@@ -53,7 +53,8 @@ import { EncounterInvite } from '../community/encounter-invite.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 import { angWrap, radiansPerDegree } from '../core/math.js';
 import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
-import { beginDeparturePreview, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
+import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
+import { advanceSeaState } from '../voyage/sea-state.js';
 
 let resumeVoyage, harbourReach;
 
@@ -208,7 +209,18 @@ function startVoyage() {
   if (fromRlyeh) Cam.yawOff = 0;
   Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
   if (harbourPassage) {
-    Boat.area=.8;
+    const W=Weather.cur;
+    Boat.area=departureSailArea(W.wind);
+    // Float the boat on the actual swell from its first frame, including when
+    // the starting berth happens to lie in the trough or on the face of a crest.
+    advanceSeaState(0,W,Waves.windAng,Weather.absX(),Weather.absZ());
+    Waves.update(S.simT);
+    const sx=Math.sin(Boat.heading),cz=Math.cos(Boat.heading);
+    const span=.33*Boat.ship.length,beam=.4*Boat.ship.beam;
+    const bow=Waves.height(Boat.x+sx*span,Boat.z+cz*span), stern=Waves.height(Boat.x-sx*span,Boat.z-cz*span);
+    const port=Waves.height(Boat.x+cz*beam,Boat.z-sx*beam), starboard=Waves.height(Boat.x-cz*beam,Boat.z+sx*beam);
+    Boat.y=(bow+stern+port+starboard)*.25-Boat.ship.loadDraft-.02;
+    Boat.pitch=Math.atan2(stern-bow,2*span); Boat.roll=Math.atan2(port-starboard,2*beam);
     Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
     Cam.dist=14; Cam.pitch=.11;
   }

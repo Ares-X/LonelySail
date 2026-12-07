@@ -8,8 +8,8 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
-async function contact(page,scene,id,bait) {
-  await page.goto(game.href+'?test&scene='+scene);
+async function contact(page,scene,id,bait,nextFish) {
+  await page.goto(game.href+'?test&scene='+scene+'&seed=31');
   await waitForVoyageFrame(page);
   // Each species/presentation case starts on an unworked patch. Miss and
   // recapture steps inside a case retain pressure from their own cast.
@@ -22,11 +22,12 @@ async function contact(page,scene,id,bait) {
   if (lure) await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption(bait);
   await page.locator('#fish-kit-done').click();
-  await page.evaluate(id=>{
+  await page.evaluate(targets=>{
     sailQA.Weather.paused=true; sailQA.Weather.hour=12.3; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
     sailQA.Fishing.findSchool();
     const begin=sailQA.Fishing.beginBite;
     sailQA.Fishing.beginBite=function(){
+      const id=targets.shift();
       const pick=sailQA.pickFeedingFish;
       sailQA.pickFeedingFish=(weight,random,pool)=>{
         const scores=pool.map(weight),i=pool.findIndex(f=>f.id===id);
@@ -34,10 +35,13 @@ async function contact(page,scene,id,bait) {
         const quantile=(scores.slice(0,i).reduce((a,b)=>a+b,0)+scores[i]/2)/scores.reduce((a,b)=>a+b,0);
         return pick(weight,()=>quantile,pool);
       };
-      try { return begin.call(this); } finally { sailQA.pickFeedingFish=pick; sailQA.Fishing.beginBite=begin; }
+      try { return begin.call(this); }
+      finally {
+        sailQA.pickFeedingFish=pick;
+        if (!targets.length) sailQA.Fishing.beginBite=begin;
+      }
     };
-    Math.random=sailQA.mulberry32(31);
-  },id);
+  },nextFish?[id,nextFish]:[id]);
   await page.locator('#fish-action').click();
   await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
   const phase=await page.evaluate(()=>{
@@ -45,7 +49,11 @@ async function contact(page,scene,id,bait) {
     return sailQA.Fishing.phase;
   });
   assert.equal(phase,lure?'retrieve':'wait');
-  if (lure) await page.keyboard.down('Space');
+  if (lure) {
+    // Keep enough line out for both fish to follow and reach the lure.
+    if (nextFish) await page.keyboard.press('ArrowLeft');
+    await page.keyboard.down('Space');
+  }
   const cue=await page.evaluate(()=>{
     for (let i=0;i<1050 && !sailQA.Fishing.takeCue() && ['retrieve','wait'].includes(sailQA.Fishing.phase);i++) sailQA.step(1/30);
     return sailQA.Fishing.takeCue();
@@ -124,7 +132,7 @@ async function main() {
       await page.keyboard.up('Space');
     }
     // Miss a surface take and keep working the same lure from the fish's mouth.
-    await contact(page,'flying-fish','mahi','spoon');
+    await contact(page,'flying-fish','mahi','spoon','rainbow-runner');
     assert.ok((await sample(page)).cue.ready);
     const missed=await page.evaluate(()=>{
       const stock=JSON.stringify(sailQA.Ledger.state.fishMarket.bait), log=JSON.stringify(sailQA.Fishing.records);
@@ -143,9 +151,10 @@ async function main() {
     await page.keyboard.press('ArrowLeft');
     const again=await page.evaluate(()=>{
       for(let i=0;i<1500 && sailQA.Fishing.phase==='retrieve';i++) sailQA.step(1/30);
-      return {phase:sailQA.Fishing.phase,range:sailQA.Fishing.distance};
+      return {phase:sailQA.Fishing.phase,range:sailQA.Fishing.distance,species:sailQA.Fishing.catchFish?.species.id};
     });
     assert.ok(again.phase==='bite' && again.range<missed.range,JSON.stringify({missed,again}));
+    assert.equal(again.species,'rainbow-runner');
     await page.keyboard.up('Space');
     assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'fight','同一竿错过第一口后仍能刺中下一尾');
     // A strict feeding window closes while the same animal is mouthing the bait.

@@ -1,7 +1,6 @@
 // Exercise the offline PortOffice and its IndexedDB boundaries for a survey watch.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {waitForVoyageFrame}=require('./game-ready.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -34,7 +33,6 @@ async function report() {
   const boot=async (page,entry=url)=>{
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(entry);
-    await waitForVoyageFrame(page);
     await ensureUnderway(page,true);
   };
   try {

@@ -44,8 +44,8 @@ function addCoirFender(hull,ship,station) {
   }
 }
 
-export function buildSloopGeometry(ship = sloopSpecification, Geometry = MeshGeometry) {
-  const hull = new Geometry(), sail = new Geometry(), rudder = new Geometry();
+export function buildSloopGeometry(ship = sloopSpecification) {
+  const hull = new MeshGeometry(), sail = new MeshGeometry(), rudder = new MeshGeometry();
   const oak = [.120,.078,.047], wornOak = [.223,.154,.094], tar = [.036,.030,.023];
   const hemp = [.172,.139,.092], iron = [.088,.086,.073], flax = [.397,.393,.368];
   const mastZ = 1.04, mastH = 6.63, stern = -ship.length/2;

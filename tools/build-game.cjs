@@ -5,7 +5,6 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {buildSync} = require('esbuild');
 const bundleGame = require('./bundle-game.cjs');
-const {buildDepartureSea} = require('./build-departure-sea.mjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
@@ -24,7 +23,7 @@ function assemble() {
   });
   const template = read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
     (_, file) => read(file).trimEnd());
-  for (const slot of ['startup', 'styles', 'departure-sea', 'game']) {
+  for (const slot of ['startup', 'styles', 'departure-passages', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const page = template.replace('<!-- styles -->', () => '<style>\n' + css.outputFiles[0].text + '</style>');
@@ -59,7 +58,7 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
     return 'var(--voyage-image-' + backgrounds.indexOf(url) + ')';
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
-    .replace('<!-- departure-sea -->', () => '<script>\n' + buildDepartureSea() + '</script>');
+    .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()] : [];
   const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
@@ -83,6 +82,7 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
     }
     const bundle = 'game.' + digest(runtime) + '.js';
     files.set(bundle, runtime);
+    html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
@@ -98,7 +98,7 @@ function renderBuild(online, options = {}) {
   const shell = assemble();
   if (options.checkSources) {
     const included = new Set([...game.sources, ...shell.styles, 'src/startup/cover.js', 'src/startup/web-entry.js',
-      'src/startup/web-analytics.js', 'src/startup/departure-sea.js']);
+      'src/startup/web-analytics.js', 'src/startup/departure-passages.js']);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {

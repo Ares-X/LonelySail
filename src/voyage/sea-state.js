@@ -14,7 +14,7 @@ function windPatch(x, z, storm) {
 
 // Sample at the hull's absolute position before it moves. The hull feels
 // each gust immediately, while larger waves respond over a wider fetch.
-function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ) {
+function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ, weatherDt=dt) {
   Waves.windAng += angWrap(windBearing - Waves.windAng) * -Math.expm1(-dt / 5);
   const {gust, windTravel, cloudOff} = S;
   gust.shiftX = 4 * windTravel[0] % 512;
@@ -25,7 +25,7 @@ function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ) {
   gust.dir = (.04 + .075 * weather.storm) * patch.turn;
   const localBearing = Waves.windAng + gust.dir, localWind = weather.wind * gust.k;
   const wind = [Math.sin(localBearing) * localWind, Math.cos(localBearing) * localWind];
-  Waves.setSea(lerp(weather.wind, localWind, .32), weather.swell, weather.chop, weather.ripple * gust.k + weather.rain * .7, dt);
+  Waves.setSea(lerp(weather.wind, localWind, .32), weather.swell, weather.chop, weather.ripple * gust.k + weather.rain * .7, weatherDt);
 
   // The long fog period is a multiple of the 4096 m near-field texture period.
   windTravel[0] = (windTravel[0] + wind[0] * .14 * dt) % 147456;

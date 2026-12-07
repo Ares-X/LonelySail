@@ -142,22 +142,58 @@ async function check(browser,mode) {
 async function checkPassages(browser) {
   const page=await browser.newPage({viewport:{width:920,height:620},offline:true});
   try {
+    const storms={};
+    for (const [seed,weather] of [[4,'风暴'],[5,'雷暴'],[6,'暴雨']]) {
+      await page.goto(game+'?seed='+seed);
+      await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+      const sample=await page.evaluate(()=>{
+        let flash=0;
+        for (let i=0;i<360;i++) {
+          sailQA.step(1/30);
+          flash=Math.max(flash,sailQA.Storm.flash);
+        }
+        return {weather:sailQA.OVR[sailQA.Weather.ovr].name,wind:sailQA.Weather.cur.wind,rain:sailQA.Weather.cur.rain,
+          lightning:sailQA.Weather.cur.lightning,wave:sailQA.Waves.Hs,flash};
+      });
+      assert.equal(sample.weather,weather);
+      storms[weather]=sample;
+    }
+    const gale=storms['风暴'], thunder=storms['雷暴'], rain=storms['暴雨'];
+    assert.ok(gale.wind>thunder.wind && gale.wave>rain.wave,JSON.stringify(storms));
+    assert.ok(rain.rain>gale.rain && rain.rain>0.9,JSON.stringify(storms));
+    assert.ok(thunder.lightning>.5 && thunder.flash>0,JSON.stringify(thunder));
+    assert.equal(gale.flash+rain.flash,0);
+    console.log('Offline storm seas:',JSON.stringify(storms));
+
+    await page.clock.install();
     await page.goto(game+'?seed=0');
     await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
-    const control=page.locator('#departure-weather');
-    await control.waitFor();
-    const seen=[];
-    for(let i=0;i<4;i++) {
-      const sample=await page.evaluate(()=>({weather:sailQA.OVR[sailQA.Weather.ovr].name,chosen:sailQA.harbourPassage.hour,hour:sailQA.Weather.hour}));
-      assert.ok(Math.abs(sample.hour-sample.chosen)<.25);
-      seen.push(sample);
-      await control.click();
+    const label=page.locator('#departure-weather');
+    await label.waitFor();
+    const firstCanvas=await page.locator('#c').elementHandle();
+    assert.equal(await page.evaluate(c=>sailQA.gl.canvas===c && sailQA.harbourRenderer.renderer.getContext()===sailQA.gl,firstCanvas),true);
+    assert.ok(await label.evaluate(el=>el.tabIndex<0 && !el.matches('button,a,input,[role=button]')));
+    const read=()=>page.evaluate(()=>({
+      weather:sailQA.OVR[sailQA.Weather.ovr].name,selection:sailQA.harbourPassage.weather,
+      hour:sailQA.harbourPassage.hour,label:document.querySelector('#departure-weather').textContent
+    }));
+    const first=await read();
+    assert.equal(first.weather,'晨间薄雾');
+    await label.evaluate(el=>el.click());
+    assert.deepEqual(await read(),first,'The weather description is passive');
+    const seen=[first.weather];
+    for(let i=0;i<7;i++) {
+      await page.clock.fastForward(11000);
+      const sample=await read();
+      assert.equal(sample.weather,sample.selection);
+      assert.ok(sample.label.includes(sample.weather),sample.label);
+      const hour=await page.evaluate(()=>{sailQA.warm(2.6); return sailQA.Weather.hour;});
+      assert.ok(Math.abs(hour-sample.hour)<.1,`The ship clock reached ${hour} for ${sample.weather} at ${sample.hour}`);
+      assert.notEqual(sample.weather,seen.at(-1));
+      seen.push(sample.weather);
     }
-    assert.equal(new Set(seen.map(p=>p.weather)).size,4);
-    assert.equal(new Set(seen.map(p=>Math.floor(p.chosen))).size,4);
-    assert.equal(await page.evaluate(()=>sailQA.OVR[sailQA.Weather.ovr].name),seen[0].weather);
-    console.log('First-screen passages:',seen.map(p=>p.weather+' '+p.chosen).join(', '));
-    await control.click();
+    assert.deepEqual(seen.slice(0,7).sort(),['晨间薄雾','微风','晴朗','小雨','风暴','雷暴','暴雨'].sort());
+    console.log('Automatic first-screen passages:',seen.join(', '));
     const passage=await page.evaluate(()=>{
       const before={x:sailQA.Boat.x,z:sailQA.Boat.z,heading:sailQA.Boat.heading,hour:sailQA.Weather.hour};
       const waiting=!sailQA.underway;
@@ -166,7 +202,15 @@ async function checkPassages(browser) {
         turn:sailQA.Boat.heading-before.heading,clockShift:sailQA.Weather.hour-before.hour};
     });
     assert.ok(passage.waiting && passage.underway);
+    assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && sailQA.gl.canvas===c,firstCanvas),true);
+    await firstCanvas.dispose();
     assert.deepEqual([passage.positionShift,passage.turn,passage.clockShift],[0,0,0],'Castoff inherits the displayed vessel and clock');
+    await page.evaluate(()=>{
+      window.latePassages=0;
+      document.addEventListener('departurepassagechange',()=>window.latePassages++);
+    });
+    await page.clock.fastForward(22500);
+    assert.deepEqual(await page.evaluate(()=>[window.latePassages,sailQA.Weather.ovr,sailQA.underway]),[0,-1,true]);
     await page.goto(game+'?test');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && document.documentElement.hasAttribute('data-manual-frames'));
     assert.equal(await page.evaluate(()=>sailQA.scenePresented),false);
@@ -188,10 +232,17 @@ async function checkTempleEntry(browser) {
     });
     await page.locator('#temple-look').click();
     assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.gl.getError()]),[true,0]);
+    await page.clock.install();
+    await page.addInitScript(()=>{
+      window.passageChanges=0;
+      document.addEventListener('departurepassagechange',()=>window.passageChanges++);
+    });
     await page.goto(game+'?scene=19');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
     assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,!!sailQA.PR.undersea.u.uEye,!!sailQA.PR.plankton.u.uSite,sailQA.gl.getError()]),
       [true,true,true,0]);
+    await page.clock.fastForward(22500);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.underway,sailQA.TempleView.active,window.passageChanges]),[true,true,0]);
   } finally {await page.close();}
 }
 

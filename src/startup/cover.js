@@ -3,19 +3,6 @@ window.LoneSailCover = (() => {
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
-// Shared with the full simulation so the first light on the sails agrees with
-// the sea it hands over to. Seeded voyages remain reproducible.
-const departurePassages = [
-  {hour:6.35,weather:'晨间薄雾'}, {hour:13.4,weather:'微风'},
-  {hour:17.65,weather:'晴朗'}, {hour:21.2,weather:'小雨'}
-];
-const departurePassage = (() => {
-  const seed=bootQuery.get('seed');
-  const index=seed!==null && /^\d{1,10}$/.test(seed) && Number(seed)<=0xffffffff ?
-    Number(seed)%departurePassages.length : Math.floor(Math.random()*departurePassages.length);
-  return departurePassages[index];
-})();
-
 const voyageStoragePrefix='lone-sail.';
 const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
@@ -132,9 +119,12 @@ function takeEarlyVoyageAudio() {
   return audio;
 }
 // The document prepares this kit once, before starting the game module.
-let voyageAssets;
+let voyageAssets, passageRotation;
 return Object.freeze({
-  departurePassages, departurePassage, bootWork,
+  installDeparturePassages(rotation) { passageRotation=rotation; },
+  getDeparturePassage:()=>passageRotation?.current() || null,
+  stopDeparturePassages:()=>passageRotation?.stop(),
+  bootWork,
   installAssets(assets) { voyageAssets=assets; },
   getAssetsReady:()=>voyageAssets.ready,
   getModelFiles:()=>voyageAssets.modelFiles,
