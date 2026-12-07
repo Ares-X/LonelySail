@@ -4,7 +4,8 @@
   "description": "孤帆 WebGL2 帆船游戏，发布网页与单文件离线版",
   "scripts": {
     "build": "node tools/build-game.cjs",
-    "build:pages": "node tools/build-game.cjs --pages",
+    "build:web": "node tools/build-game.cjs --web",
+    "build:pages": "npm run build:web",
     "test": "node tools/run-all-smoke.cjs",
     "check": "node tools/build-game.cjs --check && node tools/check-source.cjs",
     "pretest": "node tools/build-game.cjs --check"

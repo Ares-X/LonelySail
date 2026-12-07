@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://lonelysail.vercel.app/">
+<title>孤帆已迁至新港</title>
+</head>
+<body>
+<p>孤帆已迁至新址。<a id="play" href="https://lonelysail.vercel.app/">前往孤帆</a></p>
+<p><a href="save-export.html">从这个浏览器导出旧站存档</a></p>
+<script>
+const destination = new URL(document.getElementById('play').href);
+destination.search = location.search;
+destination.hash = location.hash;
+location.replace(destination.href);
+</script>
+</body>
+</html>

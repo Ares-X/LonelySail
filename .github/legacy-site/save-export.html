@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>导出旧站存档 · 孤帆</title>
+<style>
+:root {color-scheme: light dark; font: 1rem/1.65 system-ui, sans-serif}
+main {max-width: 32rem; margin: min(12vh, 6rem) auto; padding: 0 1.25rem}
+button {font: inherit; padding: .45rem .9rem; cursor: pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>导出孤帆旧站存档</h1>
+<p>请用原来游玩的设备和浏览器打开此页。下载的文件包含你的港务账本、鱼类图鉴、相册和设置。</p>
+<button id="save-export" type="button" disabled>下载旧站存档</button>
+<p id="save-status" role="status"></p>
+<noscript>请启用 JavaScript 后重新打开此页。</noscript>
+<p>下载后<a href="https://lonelysail.vercel.app/">前往孤帆新址</a>，在航海手册的「存档备份」里选择「导入存档」。导入会替换新址已有的进度。</p>
+</main>
+<script src="archive.js"></script>
+<script>
+const byId = id => document.getElementById(id);
+const statusLine = byId('save-status');
+const button = byId('save-export');
+const UI = {toast(message) { statusLine.textContent = message; }};
+const PortOffice = {refresh() { statusLine.textContent = Ledger.error; }};
+button.disabled = false;
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  statusLine.textContent = '正在读取本机的航海记录…';
+  try {
+    if (!Ledger.ready) Ledger.init();
+    await Ledger.ready;
+    const captain = Ledger.db.transaction('accounts').objectStore('accounts').getKey('captain');
+    const hasLedger = await new Promise((resolve, reject) => {
+      captain.onsuccess = () => resolve(captain.result !== undefined);
+      captain.onerror = () => reject(captain.error);
+    });
+    if (hasLedger || Object.keys(SaveArchive.settings()).length) await SaveArchive.exportFile();
+    else statusLine.textContent = '这个浏览器里没有找到旧站存档。请在原来的设备和浏览器里再试。';
+  } catch (error) {
+    statusLine.textContent = '旧站存档读取失败 · ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
