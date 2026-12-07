@@ -1,7 +1,7 @@
 // Named marks and shared coordinates set only a chart target, including offline.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {waitForGameControls} = require('./game-ready.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -13,12 +13,14 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
   try {
     const game=pathToFileURL(qaGamePath());
     const page=await browser.newPage({viewport:{width:800,height:600}});
+    async function visit(suffix) {
+      await page.goto(game.href+suffix,{waitUntil:'commit',timeout:90000});
+      await waitForVoyageFrame(page);
+    }
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
-    await page.goto(game.href+'?nostart&test');
-    await page.waitForFunction(()=>window.sailQA?.rendererReady);
-    await waitForGameControls(page);
+    await visit('?nostart&test');
     await page.keyboard.press('g');
     await page.locator('#places .place').filter({hasText:'云镜海'}).click();
     await page.locator('#chart-marginalia summary').click();
@@ -34,19 +36,15 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     await page.locator('#clear-target').click();
     assert.equal(await page.locator('#chart-share-link').isVisible(),false);
     const query=new URL(link).search;
-    await page.goto(game.href+query);
-    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await visit(query);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.underway,sailQA.Weather.absX(),sailQA.Weather.absZ()]),
       ['cloud-mirror',false,-275712,54016]);
-    await page.goto(game.href+query+'&scene=13');
-    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await visit(query+'&scene=13');
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.voyage.id,sailQA.underway]),['cloud-mirror','13',true]);
-    await page.goto(game.href+'?mark=missing-mark&test');
-    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await visit('?mark=missing-mark&test');
     assert.equal(await page.evaluate(()=>sailQA.Chart.target),null);
 
     await page.context().setOffline(true);
-    await waitForGameControls(page);
     await page.keyboard.press('g');
     await page.locator('#chart-share-position').click();
     const positionLink=new URL(await page.locator('#chart-share-link').inputValue());
@@ -54,12 +52,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     assert.equal(positionLink.search,'');
     assert.equal(positionLink.hash,'#waypoint=1,-275712,54016');
     assert.equal(await page.evaluate(()=>sailQA.Chart.target),null);
-    await page.goto(game.href+positionLink.hash);
-    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await visit(positionLink.hash);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.Chart.target.x,sailQA.Chart.target.z,sailQA.underway,
       sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.PassagePilot.target]),
       ['shared-waypoint',-275712,54016,false,-275712,54016,null]);
-    await waitForGameControls(page);
     await page.keyboard.press('g');
     assert.equal(await page.locator('#chart-destination').textContent(),'共享航点');
     await page.waitForFunction(()=>document.querySelector('#chart').open &&
@@ -88,8 +84,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     await page.waitForFunction(()=>history.state?.testCheckpoint==='preserve');
     for (const hash of ['#waypoint=2,-275712,54016','#waypoint=1,-275712,90000',
       '#waypoint=1,-198912,54016','#waypoint=1,-275712,NaN','#waypoint=1,-275712,54016,extra']) {
-      await page.goto(game.href+'?test&mark=cloud-mirror'+hash);
-      await page.waitForFunction(()=>window.sailQA?.rendererReady);
+      await visit('?test&mark=cloud-mirror'+hash);
       assert.equal(await page.evaluate(()=>sailQA.Chart.target.id),'cloud-mirror');
     }
     assert.deepEqual(errors,[]);

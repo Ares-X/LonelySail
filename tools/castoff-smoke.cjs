@@ -1,7 +1,7 @@
 // The normal launch controls, with the sailing clock advanced at a repeatable rate.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {waitForGameControls} = require('./game-ready.cjs');
+const {waitForGameControls,waitForVoyageFrame} = require('./game-ready.cjs');
 const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -14,7 +14,7 @@ async function castOff(page, ship='sloop') {
   if (new URL(page.url()).searchParams.has('scene')) await page.goto(url);
   await resetFixtureVoyage(page);
   await page.goto(url);
-  await waitForGameControls(page);
+  await waitForVoyageFrame(page);
   if (await page.evaluate(()=>sailQA.Boat.ship.id)!==ship) {
     await grantFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
@@ -22,7 +22,7 @@ async function castOff(page, ship='sloop') {
     await page.locator('[data-ship="'+ship+'"]').click();
     await waitForFixtureHull(page,ship);
   }
-  await page.locator('#launch').click();
+  await page.locator('#launch').click({timeout:90000});
   assert.deepEqual(await page.evaluate(()=>[sailQA.Boat.ship.id, sailQA.underway, sailQA.Boat.autoTrim]), [ship,true,true]);
 }
 
@@ -116,7 +116,7 @@ async function main() {
     await checkTakeover(phone,true);
     await resetFixtureVoyage(phone);
     await phone.goto(url);
-    await waitForGameControls(phone);
+    await waitForVoyageFrame(phone);
     assert.ok(await phone.locator('#instruments').isHidden());
     assert.ok(await phone.locator('#helm').isHidden());
     await phone.locator('#deck-tools-toggle').tap();

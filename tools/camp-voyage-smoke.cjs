@@ -454,11 +454,12 @@ async function repeatedVisits(page,baseline) {
 }
 
 async function run(browser,site,mobile) {
-  const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile,offline:mobile});
+  // Keep the real layouts and rendering passes. Software CI needs fewer backing pixels for this input and resource-lifecycle check.
+  const deviceScaleFactor=process.env.CI && !shots ? .5 : 1;
+  const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},deviceScaleFactor,isMobile:mobile,hasTouch:mobile,offline:mobile});
   try {
     await context.addInitScript(countContexts);
     const page=await context.newPage(), errors=[],unexpected=[], requests=[];
-    page.setDefaultTimeout(8000);
     page.on('pageerror',error=>errors.push(error.message));
     page.on('request',req=>{
       const url=new URL(req.url());

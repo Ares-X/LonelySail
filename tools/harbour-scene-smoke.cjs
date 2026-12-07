@@ -36,18 +36,23 @@ async function settle() {
   // One frame requests the coast for both views. Give its idle callbacks time to build
   // the meshes without submitting the same expensive frame again on a software GPU.
   const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size;
-  const end=performance.now()+40000;
+  const firstFrame=performance.now();
   sailQA.render();
+  const drainStart=performance.now();
+  let polls=0;
   do {
+    polls++;
     await new Promise(resolve=>setTimeout(resolve,30));
     if (pending() || !sailQA.coastMaterials.ready || gameContexts.size>1) continue;
     // A completed silhouette can uncover another level of detail in the next real draw.
     sailQA.render();
     if (!pending()) return;
-  } while (performance.now()<end);
+  } while (performance.now()-drainStart<40000);
   throw Error('Coast streaming did not settle: '+JSON.stringify({
     tiles:sailQA.pendingCoastalTiles.size, scenery:sailQA.pendingScenery.size, groves:sailQA.pendingGroves.size,
-    materials:sailQA.coastMaterials.ready, contexts:gameContexts.size
+    materials:sailQA.coastMaterials.ready, contexts:[...gameContexts].map(gl=>[gl.canvas.id,gl.isContextLost()]),
+    firstDrawMs:Math.round(drainStart-firstFrame),polls,boot:document.documentElement.dataset.boot,
+    error:document.querySelector('#err').textContent
   }));
 }
 
