@@ -1,11 +1,16 @@
 // Exercise the sailing panels and the two-finger camera without synthesizing game actions.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForGameControls} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+async function openManualVoyage(page,query='') {
+  await page.goto(url+'?test'+query);
+  await waitForGameControls(page);
+}
 async function elapsed(page) {
   return page.evaluate(()=>{
     const t=sailQA.S.simT;
@@ -58,7 +63,7 @@ async function checkLegacyDeckTools(browser) {
       });
       observer.observe(document,{subtree:true,childList:true});
     });
-    await page.goto(url+'?test');
+    await openManualVoyage(page);
     const toggle=page.locator('#deck-tools-toggle'), panel=page.locator('#deck-tools');
     assert.ok(await panel.isHidden());
     await toggle.tap();
@@ -84,7 +89,7 @@ async function main() {
   try {
     const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(url+'?test');
+    await openManualVoyage(page);
     await checkTitlePanels(page);
     await page.locator('#launch').tap(); await elapsed(page);
     await page.getByRole('button',{name:'原速 1×',exact:true}).tap();
@@ -131,7 +136,7 @@ async function main() {
     await pinch();
     assert.equal(await page.evaluate(()=>sailQA.FishingStation.aim),aim);
     assert.ok(await page.evaluate(()=>sailQA.FishingStation.lensScale>1.4));
-    await page.goto(url+'?test&scene=19');
+    await openManualVoyage(page,'&scene=19');
     await menu.tap();
     await page.waitForFunction(()=>sailQA.byId('deck-tools-toggle').getAttribute('aria-expanded')==='true');
     await page.keyboard.press('Escape');
@@ -145,6 +150,8 @@ async function main() {
     // Verify the same pause boundary on the ordinary browser animation loop.
     await page.goto(url);
     await page.locator('#launch').tap();
+    await waitForGameControls(page);
+    await page.locator('html[data-underway]').waitFor({state:'attached'});
     await page.keyboard.press('h');
     await page.waitForSelector('#help[open]');
     const paused=await page.evaluate(()=>sailQA.S.simT);

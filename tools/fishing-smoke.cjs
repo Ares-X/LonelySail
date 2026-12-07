@@ -2,6 +2,7 @@
    An optional HTML path lets a worktree test its own standalone game. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -171,6 +172,7 @@ async function checkLurePresentations(page) {
 
 async function checkRetrieveGears(page) {
   await page.goto(game.href+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption('jig'); await page.locator('#fish-kit-done').click();
@@ -218,6 +220,7 @@ async function checkRetrieveGears(page) {
 
 async function checkTouchStrike(page) {
   await page.goto(game.href+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').tap();
   await page.evaluate(()=>{sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风')); sailQA.Fishing.findSchool();});
   await page.locator('#fish-kit').tap(); await page.locator('#fish-method-lure').tap();

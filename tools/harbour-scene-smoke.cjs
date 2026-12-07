@@ -22,20 +22,33 @@ function observeContexts(denyFloat) {
   window.gameContexts = new Set();
   HTMLCanvasElement.prototype.getContext = function(type, ...args) {
     const context = original.call(this, type, ...args);
-    if (context && ['webgl', 'webgl2', 'webgpu'].includes(type)) gameContexts.add(context);
+    if (context && ['webgl', 'webgl2', 'webgpu'].includes(type) && !gameContexts.has(context)) {
+      gameContexts.add(context);
+      if (this.id==='departure-sea') {
+        this.addEventListener('webglcontextlost',()=>gameContexts.delete(context),{once:true});
+      }
+    }
     return context;
   };
 }
 
 async function settle() {
-  // Keep the sun, boat and camera fixed while asynchronous coast meshes and atlases settle.
-  const end = performance.now() + 40000;
+  // One frame requests the coast for both views. Give its idle callbacks time to build
+  // the meshes without submitting the same expensive frame again on a software GPU.
+  const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size;
+  const end=performance.now()+40000;
+  sailQA.render();
   do {
+    await new Promise(resolve=>setTimeout(resolve,30));
+    if (pending() || !sailQA.coastMaterials.ready || gameContexts.size>1) continue;
+    // A completed silhouette can uncover another level of detail in the next real draw.
     sailQA.render();
-    if (sailQA.coastMaterials?.ready && !sailQA.pendingCoastalTiles.size && !sailQA.pendingScenery.size && !sailQA.pendingGroves.size) return;
-    await new Promise(resolve => setTimeout(resolve, 30));
-  } while (performance.now() < end);
-  throw Error('Coast streaming did not settle');
+    if (!pending()) return;
+  } while (performance.now()<end);
+  throw Error('Coast streaming did not settle: '+JSON.stringify({
+    tiles:sailQA.pendingCoastalTiles.size, scenery:sailQA.pendingScenery.size, groves:sailQA.pendingGroves.size,
+    materials:sailQA.coastMaterials.ready, contexts:gameContexts.size
+  }));
 }
 
 function captureBerth() {

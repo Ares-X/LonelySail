@@ -1,6 +1,8 @@
 // Exercise the offline PortOffice and its IndexedDB boundaries for a survey watch.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForGameControls}=require('./game-ready.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -19,8 +21,6 @@ async function stationFixture(page,id,period=0) {
     const mark=sailQA.HARBOURS.find(port=>port.id===id) || sailQA.WeatherSurvey.site(id);
     sailQA.Waves.originX=mark.x+period*sailQA.Globe.width;sailQA.Waves.originZ=mark.z;sailQA.Boat.x=sailQA.Boat.z=0;
     sailQA.Boat.u=.7;sailQA.Boat.v=0;sailQA.Boat.ground=0;
-    if (!sailQA.underway) sailQA.setSail();
-    sailQA.Boat.u=.7;
     sailQA.Weather.sampleNatural();sailQA.Weather.advancePreview(0);
   },{id,period});
 }
@@ -34,7 +34,9 @@ async function report() {
   const boot=async page=>{
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(url);
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await waitForGameControls(page);
+    await page.evaluate(()=>sailQA.render());
+    await ensureUnderway(page,true);
   };
   try {
     await boot(page);
@@ -69,21 +71,40 @@ async function report() {
     await page.keyboard.press('Escape');
 
     await stationFixture(page,'south-station',1);
-    await page.evaluate(()=>sailQA.Weather.setOverride(2));
+    const observe=action(page,'observe-south-station');
+    const reason=observe.locator('..').locator('small');
+    await page.evaluate(()=>{
+      sailQA.Weather.setOverride(2);
+      sailQA.Weather.update(5);
+    });
     await office(page);
-    assert.ok(await action(page,'observe-south-station').isDisabled());
+    assert.equal(await observe.isDisabled(),true);
+    assert.match(await reason.innerText(),/等自然天气恢复/);
     await page.keyboard.press('Escape');
-    await page.evaluate(()=>{sailQA.Weather.setOverride(-1);sailQA.Boat.u=8;});
+    await page.evaluate(()=>sailQA.Weather.setOverride(-1));
     await office(page);
-    assert.ok(await action(page,'observe-south-station').isDisabled());
+    assert.equal(await observe.isDisabled(),true);
+    assert.match(await reason.innerText(),/等自然天气恢复/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{
+      // Manual frames keep this station fixed. Let the real weather transition
+      // settle before exercising the independent speed and grounding checks.
+      for (let second=0;second<60;second++) sailQA.Weather.update(1);
+      sailQA.Boat.u=8;
+    });
+    await office(page);
+    assert.equal(await observe.isDisabled(),true);
+    assert.match(await reason.innerText(),/降帆减速/);
     await page.keyboard.press('Escape');
     await page.evaluate(()=>{sailQA.Boat.u=.7;sailQA.Boat.ground=.5;});
     await office(page);
-    assert.ok(await action(page,'observe-south-station').isDisabled());
+    assert.equal(await observe.isDisabled(),true);
+    assert.match(await reason.innerText(),/水深至少 4 米/);
     await page.keyboard.press('Escape');
     await page.evaluate(()=>{sailQA.Boat.ground=0;});
     await office(page);
-    await action(page,'observe-south-station').tap();
+    assert.equal(await reason.innerText(),'可记录实况');
+    await observe.tap();
     await action(page,'deliver').waitFor();
     const recorded=await page.evaluate(()=>structuredClone(sailQA.WeatherSurvey.active.reading));
     assert.equal(recorded.id,id+'/reading');

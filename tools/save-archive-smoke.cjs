@@ -139,7 +139,7 @@ async function failedWrites(page) {
 async function restoredTabs(context,page) {
   const owner=await voyage(context), observer=await voyage(context);
   await owner.evaluate(()=>sailQA.Freight.start('mail'));
-  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='mail');
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='mail',null,{polling:100});
   const oldOwner=await owner.evaluate(()=>{
     // Simulate a background tab that misses the notification and writes before resuming.
     sailQA.Ledger.channel.close(); sailQA.Ledger.channel=null; sailQA.Ledger.sync=()=>{};
@@ -173,7 +173,9 @@ async function restoredTabs(context,page) {
   await confirmArchiveImport(page);
   const account=await page.evaluate(()=>({id:sailQA.Ledger.state.archiveId,coins:sailQA.Ledger.state.coins}));
   assert.notEqual(account.id,before.archiveId); assert.equal(account.coins,603);
-  await observer.waitForFunction(prior=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.Freight.owner!==prior && sailQA.Ledger.state.coins===603,oldObserver);
+  await observer.waitForFunction(({prior,id})=>window.sailQA?.rendererReady && sailQA.Ledger.loaded &&
+    sailQA.Freight.owner!==prior && sailQA.Ledger.state.archiveId===id && sailQA.Ledger.state.coins===603,
+    {prior:oldObserver,id:account.id},{polling:100,timeout:90000});
   for (const tab of [page,observer]) {
     const voyage=await tab.evaluate(async()=>{
       sailQA.render();sailQA.step(.03);
@@ -185,10 +187,13 @@ async function restoredTabs(context,page) {
     assert.ok(voyage.id && !priorLogs.includes(voyage.id) && !priorLogs.some(id=>voyage.logIds.includes(id)));
   }
   assert.deepEqual(await observer.evaluate(()=>[sailQA.UI.previewHotkeys,sailQA.byId('volA').value,localStorage.getItem('lone-sail.ship')]),[false,'0.25',null]);
-  await owner.evaluate(()=>{
+  // This tab missed the broadcast. Its rejected stale write must trigger a new
+  // document, even when the browser is withholding animation frames from it.
+  await Promise.all([owner.waitForEvent('domcontentloaded',{timeout:90000}),owner.evaluate(()=>{
     const cargo=sailQA.Freight.current(); cargo.elapsed=8181; sailQA.Freight.sinceSave=5; sailQA.Freight.checkpoint();
-  });
-  await owner.waitForFunction(prior=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.Freight.owner!==prior,oldOwner);
+  })]);
+  await owner.waitForFunction(({prior,id})=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.Freight.owner!==prior &&
+    sailQA.Ledger.state.archiveId===id,{prior:oldOwner,id:account.id},{polling:100,timeout:90000});
   const after=await page.evaluate(async prior=>{
     // A slip from the previous voyage can appear after the replacing transaction.
     localStorage.setItem(sailQA.FishMarket.receiptPrefix+'late',JSON.stringify({species:'sardine',value:5,archiveId:prior}));
@@ -238,7 +243,7 @@ async function repairDamagedAccount(browser) {
   try {
     await unavailableDatabase(browser);
     await classicFleetMigration(browser);
-    const context=await browser.newContext(), page=await voyage(context);
+    const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
     await context.close(); await repairDamagedAccount(browser);
     console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts and active voyages across restored tabs.');

@@ -1,6 +1,7 @@
 /* Exercise real casts, presentations and strikes. Fix only the draw inside an eligible fish's interval. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -9,6 +10,7 @@ const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function contact(page,scene,id,bait) {
   await page.goto(game.href+'?test&scene='+scene);
+  await waitForVoyageFrame(page);
   // Each species/presentation case starts on an unworked patch. Miss and
   // recapture steps inside a case retain pressure from their own cast.
   await page.evaluate(()=>{
@@ -65,7 +67,7 @@ async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
-    const page=await browser.newPage(),errors=[],results={};
+    const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[],results={};
     page.on('pageerror',e=>errors.push(e.message));
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');

@@ -2,6 +2,7 @@
    The other fishing smoke tests cover cast, selection and the landed log. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -10,6 +11,7 @@ const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function trial(page,id,play) {
   await page.goto(game.href+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   return page.evaluate(({id,play})=>{
     const f=sailQA.Fishing, dt=1/30;
@@ -92,6 +94,7 @@ async function trial(page,id,play) {
 
 async function trophyFight(page,id) {
   await page.goto(game.href+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   return page.evaluate(id=>{
     const f=sailQA.Fishing, dt=1/30, species=f.species.find(s=>s.id===id);

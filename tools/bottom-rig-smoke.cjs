@@ -1,6 +1,7 @@
 /* Compare sinkers in the temple current, land a natural bottom bite at the lighthouse, then cast offshore. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -22,6 +23,7 @@ async function cast(browser,{scene,grams,wind,touch=false,leftClicks=0}) {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(game.href+'?test&scene='+scene);
+  await waitForVoyageFrame(page);
   await press('#fish-open');
   await page.evaluate(windy=>{
     sailQA.Weather.paused=true;
@@ -142,7 +144,9 @@ async function main() {
     const note=await page.locator('#fish-first-note').innerText();
     assert.match(note,/沉底钓/); assert.match(note,/45\s*克/); assert.match(note,/咬钩水深/);
     await capture(page,'沉底首获笔记');
-    await page.goto(game.href+'?test&scene=19'); await page.locator('#fish-open').click();
+    await page.goto(game.href+'?test&scene=19');
+    await waitForVoyageFrame(page);
+    await page.locator('#fish-open').click();
     const saved=await page.evaluate(id=>sailQA.Fishing.records[id].first,caught.id);
     assert.deepEqual([saved.method,saved.depth,saved.sinkerGrams,saved.bedKind,saved.bottomState],
       ['bottom',bite.note.depth,45,bite.bed.kind,'holding']);

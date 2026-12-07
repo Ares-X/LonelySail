@@ -88,7 +88,7 @@ node tools/naturalist-smoke.cjs
 
 每处 64×64 的传播场以入射平面波为边界，解有限水深色散关系和二维首达相位。较浅水域的群速度决定浅化增益，前方浅滩限制可传递的振幅。越过岬角后，直达能量减弱，两侧早到的浪仍可进入背风水面。这是首达近似，未模拟干涉、反射和完整绕射。同一套场在沿岸流式任务的时间预算内逐行构建，海上航行期间重复使用，缓存固定为两个 CPU 场与一张双层 GPU 纹理。
 
-`npm test -- shore-propagation` 在离线入口检查两个地点的海面顶点、船体水高、浮动原点及三档实际水面网格。使用 `node tools/shore-propagation-profile.cjs --baseline=/绝对路径/main.html --site=arch --visuals`，可以固定机位对比两版正常游戏、记录逐帧时间并生成动态录像。
+`npm test -- shore-propagation` 在离线入口检查两个地点的海面顶点、船体水高、浮动原点及三档实际水面网格。使用 `node tools/shore-propagation-profile.cjs --baseline=/绝对路径/main.html --site=arch --visuals`，可以固定机位对比两版正常游戏、记录逐帧时间并生成动态录像。候选版本默认从当前源码生成。基准文件可使用相同探针格式的独立诊断构建。旧版正式 HTML 请用其对应提交的取样工具。
 
 ### 深水破浪
 

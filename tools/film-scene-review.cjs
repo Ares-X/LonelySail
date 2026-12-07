@@ -1,5 +1,5 @@
-// node tools/film-scene-review.cjs GAME.html EXTERNAL_RAW_DIR REVIEW_DIR [WORKING_GAME.html]
-// Set PLAYWRIGHT_PATH to a locally installed Playwright. Each entry gets a fresh
+// node tools/film-scene-review.cjs [GAME.html] EXTERNAL_RAW_DIR REVIEW_DIR [WORKING_GAME.html]
+// Each entry gets a fresh
 // browser context; all contexts belong to one Chrome process. Capture can resume.
 'use strict';
 
@@ -9,10 +9,15 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {reviewArtifact} = require('./review-artifact.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
-const [source, rawDir, reviewDir, workingSource] = process.argv.slice(2).map(p => path.resolve(p));
-if (!source || !rawDir || !reviewDir) throw Error('Expected GAME.html EXTERNAL_RAW_DIR REVIEW_DIR [WORKING_GAME.html]');
+const args=process.argv.slice(2).map(p=>path.resolve(p));
+if (args.length<2 || args.length>4) throw Error('Expected [GAME.html] EXTERNAL_RAW_DIR REVIEW_DIR [WORKING_GAME.html]');
+const [explicit,rawDir,reviewDir,workingSource]=args.length===2?[undefined,...args]:args;
+const primary=reviewArtifact(explicit), source=primary.source;
+const secondary=workingSource ? reviewArtifact(workingSource) : primary;
 const viewport = {width:1440, height:810};
 const seed = 9848;
 const times = [0, 4, 9];
@@ -23,16 +28,18 @@ const gameLink = route => path.relative(reviewDir,source).split(path.sep).map(en
 async function saveJSON(file, data) { await fs.writeFile(file,JSON.stringify(data,null,2)+'\n'); }
 function clock(h) { const minutes=Math.floor(((h%24+24)%24)*60);return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0'); }
 
-async function snapshot(file,name) {
-  const bytes=await fs.readFile(file), digest=hash(bytes), dest=path.join(rawDir,name+'-'+digest.slice(0,12)+'.html');
+async function snapshot(artifact,name) {
+  const file=artifact.source;
+  const bytes=await fs.readFile(artifact.sample), digest=hash(bytes), dest=path.join(rawDir,name+'-'+digest.slice(0,12)+'.html');
   await fs.writeFile(dest,bytes);
+  const sourceSha256=artifact.source===artifact.sample ? digest : hash(await fs.readFile(artifact.source));
   let commit=null;
   try {
     const cwd=path.dirname(file);
-    if(hash(execFileSync('git',['show','HEAD:'+path.basename(file)],{cwd,maxBuffer:32*1024*1024,stdio:['ignore','pipe','ignore']}))===digest)
+    if(hash(execFileSync('git',['show','HEAD:'+path.basename(file)],{cwd,maxBuffer:32*1024*1024,stdio:['ignore','pipe','ignore']}))===sourceSha256)
       commit=execFileSync('git',['rev-parse','HEAD'],{cwd,encoding:'utf8'}).trim();
   } catch {}
-  return {file:dest,url:pathToFileURL(dest).href,sha256:digest,commit};
+  return {file:dest,url:pathToFileURL(dest).href,sha256:digest,sourceSha256,commit};
 }
 
 async function context(browser) {
@@ -47,6 +54,7 @@ async function inventory(browser,game) {
   try {
     const page=await c.newPage();
     await page.goto(game.url+'?test',{waitUntil:'load'});
+    await waitForVoyageFrame(page);
     return await page.evaluate(()=>{
       const seaIDs=new Set(sailQA.SeaRegions.places.map(s=>s.id));
       const scenes=sailQA.voyages.map(v=>({id:v.id,title:v.title,query:'scene='+encodeURIComponent(v.id),
@@ -59,10 +67,9 @@ async function inventory(browser,game) {
       if(typeof sailQA.OffshoreMail!=='undefined')for(const story of Object.values(sailQA.OffshoreMail.stories||sailQA.OffshoreMail.routes||{}))if(story.title)stories.push('外海邮班 · '+story.title);
       if(typeof sailQA.MailRelay!=='undefined')for(const line of Object.values(sailQA.MailRelay.lines||{}))if(line.name||line.title)stories.push('并舷交邮 · '+(line.name||line.title));
       if(typeof sailQA.ShoreSalvage!=='undefined')for(const w of sailQA.ShoreSalvage.waters||[])stories.push('近岸打捞 · '+w[2]);
-      const scripts=[...document.scripts].map(s=>s.textContent).join('\n');
       const entries=[{id:'harbour',title:'起航港 · 停泊与启航',query:'',group:'港口与航行',action:'launch'},...scenes];
-      if(scripts.includes("QS.get('encounter') === 'rlyeh'"))entries.push({id:'rlyeh-encounter',title:'拉莱耶 · 独立遭遇入口',query:'encounter=rlyeh',group:'特殊入口'});
-      if(scripts.includes("QS.has('nostart')"))entries.push({id:'harbour-underway',title:'起航港 · 直接在航',query:'nostart',group:'港口与航行'});
+      entries.push({id:'rlyeh-encounter',title:'拉莱耶 · 独立遭遇入口',query:'encounter=rlyeh',group:'特殊入口'});
+      entries.push({id:'harbour-underway',title:'起航港 · 直接在航',query:'nostart',group:'港口与航行'});
       const actions=[
         ['buoy-trial','起航港 · 三门绕标','trial-start','','trial','打开航具后点「绕标试航」。'],
         ['keeper-letter','起航港 · 捎上引航灯','keeper-call','','letter','打开「灯岬来信」后点「捎上引航灯，出港」。'],
@@ -126,6 +133,7 @@ async function capture(browser,game,route) {
     const p=await c.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     await p.goto(game.url+'?test'+(route.query?'&'+route.query:''),{waitUntil:'load',timeout:120000});
+    await waitForVoyageFrame(p);
     assert.equal(await p.evaluate(()=>Boolean(window.sailQA?.rendererReady)),true);
     assert.equal(await p.evaluate(()=>sailQA.voyage?.id||null),new URLSearchParams(route.query).get('scene'));
     await prepareAction(p,route.action);
@@ -271,7 +279,7 @@ function pageHTML(rows, game, working, extras, screening) {
 
 (async()=>{
   await Promise.all([fs.mkdir(rawDir,{recursive:true}),fs.mkdir(path.join(reviewDir,'frames'),{recursive:true})]);
-  const game=await snapshot(source,'game'),working=workingSource?await snapshot(workingSource,'working'):game;
+  const game=await snapshot(primary,'game'),working=workingSource?await snapshot(secondary,'working'):game;
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']});
   try {
     const actual=await inventory(browser,game),local=working.sha256===game.sha256?actual:await inventory(browser,working);
@@ -279,7 +287,7 @@ function pageHTML(rows, game, working, extras, screening) {
     await saveJSON(path.join(rawDir,'inventory.json'),{source:game.sha256,working:working.sha256,actual,local,extras});
     const rows=[];
     for(const entry of actual.entries)rows.push(await capture(browser,game,entry));
-    await saveJSON(path.join(reviewDir,'shots.json'),{source:{sha256:game.sha256,commit:game.commit},browser:browser.version(),viewport,seed,times,entries:rows,workingOnly:extras});
+    await saveJSON(path.join(reviewDir,'shots.json'),{source:{sha256:game.sourceSha256,sampleSha256:game.sha256,commit:game.commit},browser:browser.version(),viewport,seed,times,entries:rows,workingOnly:extras});
     await fs.writeFile(path.join(reviewDir,'index.html'),pageHTML(rows,game,working,extras,await localScreening()));
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

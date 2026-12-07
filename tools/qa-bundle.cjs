@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const bindings = require('./qa-bindings.cjs');
+const probeMarker = '/*! LonelySail browser probes v1 */';
 
 // These probes temporarily replace the actual frame, fishing and streaming callbacks.
 const writable = new Set([
@@ -53,7 +54,7 @@ async function compile(options) {
   if (Object.values(result.metafile.outputs).some(output => output.imports.length)) {
     throw Error('The browser probe build must be self-contained');
   }
-  return {code:result.outputFiles[0].text, sources:Object.keys(result.metafile.inputs)};
+  return {code:probeMarker+'\n'+result.outputFiles[0].text, sources:Object.keys(result.metafile.inputs)};
 }
 
 // The release builder is synchronous. Only the diagnostic build needs an esbuild plugin.
@@ -63,6 +64,8 @@ module.exports = function bundleDiagnostics(root, options) {
   });
   return JSON.parse(result);
 };
+
+module.exports.probeMarker = probeMarker;
 
 if (require.main === module) {
   compile(JSON.parse(fs.readFileSync(0, 'utf8')))

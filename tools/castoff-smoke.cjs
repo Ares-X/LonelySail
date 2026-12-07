@@ -1,6 +1,7 @@
 // The normal launch controls, with the sailing clock advanced at a repeatable rate.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForGameControls} = require('./game-ready.cjs');
 const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -13,6 +14,7 @@ async function castOff(page, ship='sloop') {
   if (new URL(page.url()).searchParams.has('scene')) await page.goto(url);
   await resetFixtureVoyage(page);
   await page.goto(url);
+  await waitForGameControls(page);
   if (await page.evaluate(()=>sailQA.Boat.ship.id)!==ship) {
     await grantFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
@@ -85,6 +87,7 @@ async function main() {
     }
     for (const scene of ['01','07']) {
       await page.goto(url+'&practice&scene='+scene);
+      await waitForGameControls(page);
       const r=await coast(page,600,30);
       assert.ok(r.hasHold && !r.grounded && r.metres>900 && r.minKnots>1,scene+' '+JSON.stringify(r));
       await page.keyboard.press('a');
@@ -113,6 +116,7 @@ async function main() {
     await checkTakeover(phone,true);
     await resetFixtureVoyage(phone);
     await phone.goto(url);
+    await waitForGameControls(phone);
     assert.ok(await phone.locator('#instruments').isHidden());
     assert.ok(await phone.locator('#helm').isHidden());
     await phone.locator('#deck-tools-toggle').tap();

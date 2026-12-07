@@ -1,8 +1,9 @@
 // GitHub's Linux runners have no hardware GPU. Gameplay still uses a real WebGL2 context.
 'use strict';
 
-const {chromium} = require('playwright-core');
+const {chromium, devices} = require('playwright-core');
 module.exports = {
+  devices,
   chromium: {
     launch(options = {}) {
       return chromium.launch({

@@ -2,6 +2,7 @@
    land a rare fish. Pin a draw inside the eligible pool and small/large size rolls for comparable records. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -371,6 +372,7 @@ async function checkFishingDirections(page) {
 
 async function checkBottomGuide(page) {
   await page.goto(game.href+'?test&scene=19');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.evaluate(async ()=>{
     sailQA.Weather.paused=true; sailQA.Weather.hour=6; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));

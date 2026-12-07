@@ -1,6 +1,7 @@
 /* Set the float stop from the tackle box, then watch the hook settle and land the fish. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -10,6 +11,7 @@ const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function rig(page,shallow) {
   await page.goto(game.href+'?test'+(shallow?'':'&scene=flying-fish'));
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.evaluate(()=>{
     sailQA.Weather.paused=true; sailQA.Weather.hour=12; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
@@ -86,6 +88,7 @@ async function main() {
     older.on('pageerror',err=>errors.push(err.message));
     await older.addInitScript(log=>localStorage.setItem('lone-sail.fishing-log.old',JSON.stringify(log)),legacy);
     await older.goto(game.href+'?test');
+    await waitForVoyageFrame(older);
     await older.locator('#fish-open').click(); await older.locator('#fish-journal').click();
     await older.locator('#fish-records button').filter({hasText:fish.name}).first().click();
     const note=await older.locator('#fish-first-note').innerText();

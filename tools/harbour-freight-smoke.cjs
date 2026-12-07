@@ -158,7 +158,9 @@ async function main() {
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) {
       tab.on('pageerror',e=>errors.push(e.message));
-      await tab.goto(url);
+      // The second tab watches the pier through a fixed lens from a voyage already
+      // at sea. Keep the departure cover's offset composition on the departing tab.
+      await tab.goto(tab===other ? url+'&nostart' : url);
       await tab.evaluate(()=>sailQA.Ledger.ready);
     }
     await office(page);

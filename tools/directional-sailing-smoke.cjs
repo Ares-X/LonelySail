@@ -1,7 +1,7 @@
 /* Run with an installed Playwright and Chrome. An optional HTML path selects the game. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
+const {ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -13,6 +13,7 @@ const url = pathToFileURL(path.resolve(file)).href + '?test&nostart';
 async function measure(page, kind, degrees) {
   await resetFixtureVoyage(page);
   await page.goto(url);
+  await ensureUnderway(page);
   await grantFixtureHull(page,'black-pearl');
   await page.keyboard.press('b');
   await page.locator('[data-ship="black-pearl"]').click();

@@ -1,6 +1,7 @@
 // Charge, cancel and release through the player's keyboard, touchscreen and button.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -9,6 +10,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 async function enter(page) {
   await page.goto(game+'?test&scene=flying-fish');
+  await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.evaluate(()=>sailQA.Ledger.ready);
 }

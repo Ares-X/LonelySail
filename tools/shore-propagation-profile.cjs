@@ -6,7 +6,7 @@
 // --visuals captures a separate fixed-camera clip, advancing real boat physics.
 // --ocean-only alternates both release shaders in one fenced WebGL context.
 'use strict';
-const {qaGamePath} = require('./qa-build.cjs');
+const {reviewArtifact} = require('./review-artifact.cjs');
 const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
@@ -252,7 +252,7 @@ function pairedOceanStatistics(blocks){
 }
 
 async function main(){
-  const opts={baseline:'',candidate:qaGamePath(),site:'arch',
+  const opts={baseline:'',candidate:'',site:'arch',
     output:path.join(__dirname,'..','output','nearshore'),quick:false,visuals:false,'visuals-only':false,'offshore-parity':false,'ocean-only':false};
   for(const arg of process.argv.slice(2)){
     const key=arg.slice(2).split('=')[0],value=arg.slice(key.length+3);
@@ -260,10 +260,15 @@ async function main(){
     opts[key]=typeof opts[key]==='boolean'?true:value;
   }
   if(!opts.baseline || !['arch','needles','offshore'].includes(opts.site) && !(opts['visuals-only'] && opts.site==='both'))throw Error('Provide --baseline=MAIN.html and --site=arch|needles|offshore');
-  const output=path.resolve(opts.output);await fs.mkdir(output,{recursive:true});
-  const files={main:opts.baseline,candidate:opts.candidate},hashes={};
-  for(const [label,file] of Object.entries(files))hashes[label]=createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  const files={}, hashes={};
+  for(const [label,input] of Object.entries({main:opts.baseline,candidate:opts.candidate})){
+    const {source,sample}=reviewArtifact(input);
+    files[label]=sample;
+    hashes[label]=createHash('sha256').update(await fs.readFile(sample)).digest('hex');
+    if(source!==sample)hashes[label+'Source']=createHash('sha256').update(await fs.readFile(source)).digest('hex');
+  }
   assert.notEqual(hashes.main,hashes.candidate,'A/B requires two different builds');
+  const output=path.resolve(opts.output);await fs.mkdir(output,{recursive:true});
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal','--enable-webgl-draft-extensions']:['--enable-webgl-draft-extensions']});
   const rounds=opts.quick?1:3,spec={frames:opts.quick?64:600,warmSeconds:opts.quick?2:30},runs=[];

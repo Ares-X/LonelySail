@@ -2,6 +2,7 @@
 // Only the simulation clock and the previously retained sardine are fixtures.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
@@ -75,6 +76,7 @@ async function hold(page, session, key, seconds) {
 }
 
 async function approach(page, session) {
+  await waitForVoyageFrame(page);
   const press = session?'tap':'click';
   const start = await page.evaluate(() => ({ship:sailQA.Boat.ship.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),sailed:sailQA.S.dist}));
   await page.locator('#deck-tools-toggle')[press]();
@@ -152,7 +154,8 @@ async function restoreAtAnchor(page) {
   assert.ok(voyage.id && voyage.started);
   await page.waitForFunction(()=>sailQA.gl.isContextLost() && sailQA.runtimeHalted);
   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.evaluate(()=>window.campLoss.restoreContext())]);
-  await page.waitForFunction(()=>window.sailQA?.rendererReady && !!sailQA.Anchorage.point);
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(()=>!!sailQA.Anchorage.point,null,{polling:100});
   assert.ok(await page.evaluate(()=>sailQA.graphicsRecoveryMode && !sailQA.CampShore.active && !sailQA.harbourRenderer.camp.active));
   const restored=await page.evaluate(async()=>{
     await sailQA.Ledger.ready;
@@ -467,18 +470,27 @@ async function run(browser,site,mobile) {
     const session=mobile?await context.newCDPSession(page):null;
     const mode=mobile?'touch-offline':'desktop-web', press=mobile?'tap':'click';
     await page.goto((mobile?offline:site.origin+'/')+entry);
-    await page.waitForFunction(()=>window.sailQA?.rendererReady,undefined,{timeout:90000});
-    await page.evaluate(()=>sailQA.render());
+    await waitForVoyageFrame(page);
+    const campRequests=()=>requests.filter(name=>/^\/assets\/camp\/stone-fire-pit\.[a-f0-9]{16}\.glb$/.test(name)).length;
+    assert.equal(campRequests(),mobile?0:1,'The voyage prepares the camp model before handing over the helm');
     const idle=await resources(page);
     assert.ok(!idle.active && !idle.group && !idle.life && !idle.targets && !idle.programs && !idle.draws && !idle.props && !idle.voices,JSON.stringify(idle));
     await retainedFish(page);
     const leg=await approach(page,session);
-    assert.ok(!requests.some(name=>name.endsWith('.glb')),'Passing the island must not fetch the camp model');
+    assert.equal(campRequests(),mobile?0:1,'Passing the island reuses the prepared camp model');
     const ashoreResult=await ashore(page,session,leg.anchor,mode);
     const baseline=await leave(page,press);
     if(!mobile) {
       await repeatedVisits(page,baseline);
-      await page.route('**/*.glb',route=>route.fulfill({status:404,body:'missing'}));
+      assert.equal(campRequests(),1,'Repeated visits must reuse the retained model bytes');
+      // Simulate a read failure after the voyage has already retained and used the file.
+      await page.evaluate(async()=>{
+        const file=await window.LoneSailCover.readAssetFile('assets/camp/stone-fire-pit.glb');
+        file.arrayBuffer=async function() {
+          delete this.arrayBuffer;
+          throw new DOMException('Unreadable camp fixture','NotReadableError');
+        };
+      });
       await page.locator('#shore-land').click();
       await tick(page,.2);
       await page.waitForFunction(()=>{sailQA.render(); return sailQA.harbourRenderer.camp.assetState==='fallback';});

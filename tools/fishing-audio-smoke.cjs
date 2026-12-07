@@ -1,5 +1,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
@@ -14,6 +15,7 @@ async function main() {
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     const file=path.resolve(process.argv[2] || qaGamePath());
     await page.goto(pathToFileURL(file).href+'?test&scene=flying-fish');
+    await waitForVoyageFrame(page);
     await page.locator('#fish-open').click();
     await page.waitForFunction(()=>sailQA.Snd.ready && sailQA.Snd.ctx.state==='running');
     await page.evaluate(() => {

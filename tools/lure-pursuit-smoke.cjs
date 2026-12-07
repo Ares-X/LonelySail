@@ -1,6 +1,7 @@
 // Follow a single eligible fish through the water. Only the weighted draw and sea state are fixed.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -15,7 +16,9 @@ async function capture(page,name) {
 async function cast(browser,{scene,id,bait,fall=0}) {
   const page=await browser.newPage({hasTouch:true,viewport:{width:1200,height:800}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(game.href+'?test&seed=43&scene='+scene); await page.locator('#fish-open').click();
+  await page.goto(game.href+'?test&seed=43&scene='+scene);
+  await waitForVoyageFrame(page);
+  await page.locator('#fish-open').click();
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption(bait); await page.locator('#fish-kit-done').click();
   await page.evaluate(id=>{

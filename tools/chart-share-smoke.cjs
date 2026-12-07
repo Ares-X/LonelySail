@@ -1,6 +1,7 @@
 // Named marks and shared coordinates set only a chart target, including offline.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForGameControls} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -17,6 +18,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
     await page.goto(game.href+'?nostart&test');
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await waitForGameControls(page);
     await page.keyboard.press('g');
     await page.locator('#places .place').filter({hasText:'云镜海'}).click();
     await page.locator('#chart-marginalia summary').click();
@@ -44,6 +46,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     assert.equal(await page.evaluate(()=>sailQA.Chart.target),null);
 
     await page.context().setOffline(true);
+    await waitForGameControls(page);
     await page.keyboard.press('g');
     await page.locator('#chart-share-position').click();
     const positionLink=new URL(await page.locator('#chart-share-link').inputValue());
@@ -56,9 +59,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.Chart.target.x,sailQA.Chart.target.z,sailQA.underway,
       sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.PassagePilot.target]),
       ['shared-waypoint',-275712,54016,false,-275712,54016,null]);
+    await waitForGameControls(page);
     await page.keyboard.press('g');
     assert.equal(await page.locator('#chart-destination').textContent(),'共享航点');
-    assert.equal(await page.evaluate(()=>sailQA.Chart.hits.some(hit=>hit.I===sailQA.Chart.target)),true);
+    await page.waitForFunction(()=>document.querySelector('#chart').open &&
+      sailQA.Chart.hits.some(hit=>hit.I===sailQA.Chart.target),null,{polling:100});
 
     const seam=await page.evaluate(()=>{
       const x=sailQA.DEPARTURE.x-sailQA.Globe.width/2;
