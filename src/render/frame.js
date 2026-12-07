@@ -82,15 +82,20 @@ function drawVoyageFrame(omit, timer) {
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
   breakerLips.draw(W,oceanGridCenter,timer);
-  const mistResolved = drawSeaMist(W, timer);
+  const atmosphere=seaMistParameters(W);
+  // A distant shower can overlap a clear, still boat. Keep the remaining
+  // scene draws on MSAA and composite that rain once upon the final resolve.
+  const showerOnly=atmosphere && !atmosphere.aerosol && atmosphere.rainTransport[0]<.000001;
+  const mistResolved=!showerOnly && drawSeaMist(W,timer,atmosphere);
   const sceneResolved = CampFirePass.draw(mistResolved,timer);
   drawSpindrift(W, timer);
   breakerLips.drawSpray(W,timer);
   gl.enable(gl.BLEND); gl.depthMask(false);
   drawNavigationLights(W, lights, lanternPos);
   drawRainAndSpray(W, omit);
+  if(showerOnly)drawSeaMist(W,timer,atmosphere,true);
   timer?.begin('postProcess');
-  finishScene(W,sceneResolved);
+  finishScene(W,sceneResolved,showerOnly);
   timer?.end();
   return true;
 }
