@@ -367,10 +367,6 @@ function scheduleCoastWork(){
   else setTimeout(slice,16);
 }
 function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
-  if(!P.reliefSamplers){
-    gl.uniform1i(P.u.uIslandReliefMap,14);gl.uniform1i(P.u.uLastReliefMap,15);
-    P.reliefSamplers=true;
-  }
   if(!I.bedrock){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   const s=coastalSurvey(I);
   const want=s.active && s.active.step<=(1<<lod) ? s.active : surveyTile(s,lod);

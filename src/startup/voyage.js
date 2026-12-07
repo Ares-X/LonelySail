@@ -218,6 +218,13 @@ if(queuedDeparture) setSail(true);
 syncVoyageAudio();
 function finishStartupPrograms() {
   startupPrograms=null;
+  // These samplers are active even on open ocean before the first coast tile.
+  // Unit 0 can hold the same scene colour texture the single-sample pass writes.
+  for (const program of [PR.boat, PR.isl, PR.islDepth]) {
+    gl.useProgram(program.p);
+    gl.uniform1i(program.u.uIslandReliefMap, 14);
+    gl.uniform1i(program.u.uLastReliefMap, 15);
+  }
   bindWindPatches(PR.ocean);
   // Water parcels use the same dispersion as boat physics at both foam ages.
   const foamLag=new Float32Array(NW*4);
