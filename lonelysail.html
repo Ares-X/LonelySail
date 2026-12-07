@@ -12229,7 +12229,8 @@ void main(){vec2 p=gl_PointCoord*2.-1.;o=vec4(vec3(.32,.43,.25)*vLight*max(0.,1.
 /* ---------- boat / props ---------- */
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
-const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27, cabinWick:38};
+const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27, cabinWick:38, washDeck:39};
+const junkDeckWashSpan=3.2;
 const junkShelter = {stern:-4.40,bow:-1.64,wick:[-.76,1.47,-2.73],doorway:[0,1.94,-4.44],eye:[.08,1.57,-3.70]};
 const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625,coastalBed:8.09375,quayStone:8.3125,drownedStone:8.4375};
 const pearlGlass = {sash:28, lantern:29};
@@ -12322,10 +12323,18 @@ vec3 gaffSurface(vec2 uv){
 out vec3 vW,vN,vC; flat out float vM; out vec2 vWash; out vec2 vUV;
 // Five longitudinal stations, packed as (damp wood, draining film) for each side.
 uniform vec4 uHullWash[5]; uniform float uWashStation;
+uniform vec4 uDeckWash[3]; // aft, waist, bow. Damp wood and film for port, then starboard.
 void main(){
   vec3 p=aPos; vec3 n=aNor;
   vUV=aMat==${coastMaterial.pineNeedles} || aMat==${coastMaterial.mangroveLeaves} || aMat==${coastMaterial.coastalScrub} || aMat==${coastMaterial.hillsideTrees} ? aCol.xy : aPos.xz;
   vWash=vec2(-1.);
+  bool washDeck=aMat==${vesselMaterial.washDeck}.;
+  if(washDeck){
+    float station=clamp(aPos.z/${junkDeckWashSpan},-1.,1.);
+    vec4 wet=mix(uDeckWash[1],station<0.?uDeckWash[0]:uDeckWash[2],smoothstep(0.,1.,abs(station)));
+    vWash=mix(wet.zw,wet.xy,smoothstep(-.7,.7,aPos.x));
+    vUV=aPos.zx;
+  }
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
   if(aMat==${pearlFinish.carved}. || aMat==${pearlFinish.bronze}. || aMat==${pearlFinish.shingle}.) {
     // Oblique stock coordinates stay continuous across the cheeks of a carving,
@@ -12521,7 +12530,7 @@ void main(){
     p.y+=uBend*zt*zt*.035+uFluke*smoothstep(4.,7.6,-p.z)*(-p.z-4.)*.35;
   }
   vec4 w=uModel*vec4(p,1.);
-  vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=uRigKind==4. && aMat==16. ? 15. : aMat;
+  vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=washDeck || (uRigKind==4. && aMat==16.) ? 15. : aMat;
   if(aMat==${vesselMaterial.boltRope}.) vM=2.;
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*w;
@@ -13103,18 +13112,21 @@ void main(){
     // Hand-rubbed marine spar oil on deck/cabin joinery catches satin sky sheen;
     // rain deepens the timber and pools into glossy puddles.
     float rainPool=uWet*smoothstep(.16,.72,.48*pores+.32*grain+.20*(1.-salt));
+    float deckFilm=vM==15. ? smoothstep(.015,.44,vWash.y) : 0.;
+    float pooling=max(rainPool,deckFilm);
     float satinOil=shell?0.:(.30*(1.-.45*bleached)*(.62+.38*max(0.,N.y)));
-    timberFilm=max(rainPool,satinOil);
+    timberFilm=max(pooling,satinOil);
     if(shell){
       hullFilm=moisture.y; timberFilm=0.;
       relief=relief*(1.-.54*hullFilm)+moisture.z;
       gloss=mix(10.,72.,hullFilm);
       specK=mix(.039,.48,hullFilm);
     }else{
-      alb*=1.-.26*rainPool;
-      relief*=1.-.48*rainPool;
-      gloss=mix(32.,118.,rainPool);
-      specK=mix(.13*(1.-.32*bleached),.44,rainPool);
+      float deckWood=vM==15. ? max(0.,vWash.x) : 0.;
+      alb*=(1.-.26*pooling)*(1.-.36*deckWood);
+      relief*=1.-.48*pooling;
+      gloss=mix(32.,118.,pooling);
+      specK=mix(.13*(1.-.32*bleached),.44,pooling);
     }
   } else if(vM==${vesselMaterial.reedMat}.){
     // Two-over, two-under split bamboo. The reed lifts over its neighbour,
@@ -16561,6 +16573,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,endWood);
   }
   const deckPoint=(z,f)=>[centerX+f*fleetHalfBeam(ship,z)*.985,fleetDeck(ship,z)-.015,z];
+  const deckMaterial=ship.id==='junk' ? vesselMaterial.washDeck : 15;
   const cockpitStart=-3.30, cockpitEnd=-.44;
   // Cut the deck around the after cockpit at the actual end beams.
   const cuts=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
@@ -16578,7 +16591,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       const board=Math.floor((i+p*3+8)/16);
       const sap=.49+.27*Math.sin(2.83*p+5.07*board)+.18*Math.sin(1.32*p-2.17*board);
       const wood=mix3(palette.deckAlt,palette.deck,sap);
-      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,15);
+      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
       if(seam) B.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
       if((i+p*3)%16===8){
         const joint=[deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z0+.011,a+seam),deckPoint(z0+.011,b)];
@@ -18146,6 +18159,9 @@ function fitJunkShelter(hull) {
   turn(x,z,y+.108,y+.127,.092,.054,end);
 }
 
+function junkBulwarkHeight(z) {
+  return .25+.87*Math.max(0,z/4.7)**3+.68*Math.max(0,-z/4.7)**3;
+}
 function buildJunk(ship) {
   const hull = new MeshBuilder();
   const lacquer = [.188, .085, .047], trim = [.092, .068, .045], bamboo = [.169, .105, .049];
@@ -18157,11 +18173,9 @@ function buildJunk(ship) {
   });
 
   // Curved bulwarks sweep up into the stem and the high transom.
-  const sheer = z => .25 + .87 * Math.pow(Math.max(0, z / 4.7), 3)
-                          + .68 * Math.pow(Math.max(0, -z / 4.7), 3);
   const plank = (side, z, v, relief = 0) => [
     side * (fleetHalfBeam(ship, z) * (.99 + .025 * v) + relief),
-    fleetDeck(ship, z) - .04 + v * sheer(z), z,
+    fleetDeck(ship, z) - .04 + v * junkBulwarkHeight(z), z,
   ];
   for (const side of [-1, 1]) {
     for (let i = 0; i < 28; i++) {
@@ -18189,7 +18203,7 @@ function buildJunk(ship) {
     };
     eyePatch(.27, .225, .021, trim); eyePatch(.221, .174, .032, [.53, .456, .341]); eyePatch(.088, .145, .041, [.059, .052, .041]);
   }
-  const stern = -ship.length / 2, transomTop = fleetDeck(ship, stern) + sheer(stern);
+  const stern = -ship.length / 2, transomTop = fleetDeck(ship, stern) + junkBulwarkHeight(stern);
   const sternBeam = fleetHalfBeam(ship, stern);
   const sill = fleetDeck(ship, stern) - .02;
   hull.box(-sternBeam, sill, stern + .012, sternBeam, transomTop, stern + .09, trim, 0);
@@ -23035,6 +23049,92 @@ function buildArchaeologyProp(kind) {
   return b.build();
 }
 
+/* Water over the junk's rails. Three local stations, positive-X side first. */
+const DeckWash = {
+  water:new Float64Array(6), wood:new Float64Array(6), head:new Float64Array(6),
+  influx:new Float64Array(6), packed:new Float32Array(12), dry:new Float32Array(12),
+  rails:null, visible:false,
+  reset() {
+    this.water.fill(0);
+    this.wood.fill(0);
+    this.head.fill(0);
+    this.influx.fill(0);
+    this.packed.fill(0);
+    this.visible=false;
+  },
+  prepare(ship) {
+    this.rails=[];
+    for(const z of [-junkDeckWashSpan,0,junkDeckWashSpan]){
+      const x=fleetHalfBeam(ship,z)*1.015, y=fleetDeck(ship,z)-.04+junkBulwarkHeight(z)+.032;
+      this.rails.push([x,y,z],[-x,y,z]);
+    }
+  },
+  update(boat, dt, wind) {
+    if(!(dt>0) || boat.ship.id!=='junk') return;
+    if(!this.rails) this.prepare(boat.ship);
+    this.influx.fill(0);
+    const m=boat.model;
+    if(boat.waterborne) {
+      // Probe the actual outside edge of the bulwark on the same displaced
+      // wave surface as the hull, including any regional crest correction.
+      for(let i=0;i<this.rails.length;i++){
+        const [x,y,z]=this.rails[i], railY=m[13]+m[1]*x+m[5]*y+m[9]*z;
+        const waterY=Waves.height(m[12]+m[0]*x+m[4]*y+m[8]*z,m[14]+m[2]*x+m[6]*y+m[10]*z);
+        const head=Math.max(0,waterY-railY);
+        const entry=clamp((head-this.head[i])/dt,0,3);
+        this.head[i]=head;
+        // Free film uses a bounded reservoir per cell. A rising crest
+        // admits water faster while a steady submerged rail keeps feeding.
+        this.influx[i]=Math.min(4,3.1*head*Math.sqrt(head)*(1+.17*entry))*dt;
+      }
+    } else this.head.fill(0);
+    this.advance(m[1],m[9],dt,wind);
+  },
+  move(from, to, fraction) {
+    const moved=Math.min(this.water[from]*fraction,1-this.water[to]);
+    this.water[from]-=moved;
+    this.water[to]+=moved;
+  },
+  advance(across, along, dt, wind) {
+    let shed=0;
+    const water=this.water, wood=this.wood;
+    const sideFlow=-Math.expm1(-4.2*Math.abs(across)*dt), lengthFlow=-Math.expm1(-2.7*Math.abs(along)*dt);
+    for(let i=0;i<water.length;i++){
+      const before=water[i]+this.influx[i];
+      water[i]=Math.min(1,before);
+      shed+=before-water[i];
+    }
+    const high=across>=0 ? 0 : 1;
+    for(let i=0;i<water.length;i+=2) this.move(i+high,i+1-high,sideFlow);
+    for(let side=0;side<2;side++){
+      // Walk upstream first. Newly received water cannot cross the next
+      // station within the same integrator step.
+      if(along>=0){
+        this.move(side+2,side,lengthFlow);
+        this.move(side+4,side+2,lengthFlow);
+      }else{
+        this.move(side+2,side+4,lengthFlow);
+        this.move(side,side+2,lengthFlow);
+      }
+    }
+    this.visible=false;
+    const drying=Math.exp(-(.024+.0017*wind)*dt);
+    for(let i=0;i<water.length;i++){
+      const lowSide=Math.max(0,i%2===0 ? -across : across);
+      const drainage=.57+1.55*lowSide+(i<2 ? .26 : 0);
+      const before=water[i], remaining=before*Math.exp(-drainage*dt);
+      const soak=-Math.expm1(-5.1*Math.min(1,water[i]*3)*dt);
+      wood[i]=(wood[i]+(1-wood[i])*soak)*drying;
+      water[i]=remaining>1e-6 ? remaining : 0;
+      shed+=before-water[i];
+      this.packed[i*2]=wood[i];
+      this.packed[i*2+1]=water[i];
+      this.visible ||= Math.max(wood[i],water[i])>1e-4;
+    }
+    return shed;
+  }
+};
+
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 // Integrate the cut canvas once, before the CPU mesh is released. Spars, holes
 // and fittings carry no sail area. A differently dyed repair can share this plan.
@@ -23719,6 +23819,7 @@ const Boat = {
     this.wet = clamp(this.wet + W.rain * .8 * dt - dt * .03, 0, 1);
     this.model = M4.trs([this.x, this.y, this.z], this.heading, this.pitch, this.roll);
     this.inv = M4.inv(this.model);
+    DeckWash.update(this,dt,W.wind);
     // The buoyancy probes already have water height and vertical velocity.
     // Keep the highest soaked fibres longer than the free film draining below.
     for(const row of sections.hydro.rows){
@@ -35719,7 +35820,7 @@ const UI = {
     if (ship===Boat.ship) return;
     HomeBay.release();
     Cabin.close();
-    DeckWalk.close();
+    DeckWalk.close(); DeckWash.reset();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
@@ -41465,6 +41566,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent;
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
+  const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   // The wearer's own hood stays in reflections, shadows and external views.
@@ -41473,6 +41576,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.drawArrays(gl.TRIANGLES,0,start);
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.owner===Freight.owner) {
     const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');

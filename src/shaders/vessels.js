@@ -1,7 +1,8 @@
 /* ---------- boat / props ---------- */
 const CLAW_OPENING = -1.53; // signed angle from the peak to the forward horn
 // New hull, rig and crew meshes share these values across all render passes.
-const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27, cabinWick:38};
+const vesselMaterial = {planking:17, transom:18, oilskin:19, boltRope:20, skin:21, reedMat:22, cabinPane:23, tarredPlank:24, tarredTransom:25, forgedIron:26, parcelGlass:27, cabinWick:38, washDeck:39};
+const junkDeckWashSpan=3.2;
 const junkShelter = {stern:-4.40,bow:-1.64,wick:[-.76,1.47,-2.73],doorway:[0,1.94,-4.44],eye:[.08,1.57,-3.70]};
 const coastMaterial={flightFeathers:7.25,pineNeedles:7.375,mangroveLeaves:7.4375,coastalScrub:7.46875,hillsideTrees:7.484375,talus:8.0625,coastalBed:8.09375,quayStone:8.3125,drownedStone:8.4375};
 const pearlGlass = {sash:28, lantern:29};
@@ -94,10 +95,18 @@ vec3 gaffSurface(vec2 uv){
 out vec3 vW,vN,vC; flat out float vM; out vec2 vWash; out vec2 vUV;
 // Five longitudinal stations, packed as (damp wood, draining film) for each side.
 uniform vec4 uHullWash[5]; uniform float uWashStation;
+uniform vec4 uDeckWash[3]; // aft, waist, bow. Damp wood and film for port, then starboard.
 void main(){
   vec3 p=aPos; vec3 n=aNor;
   vUV=aMat==${coastMaterial.pineNeedles} || aMat==${coastMaterial.mangroveLeaves} || aMat==${coastMaterial.coastalScrub} || aMat==${coastMaterial.hillsideTrees} ? aCol.xy : aPos.xz;
   vWash=vec2(-1.);
+  bool washDeck=aMat==${vesselMaterial.washDeck}.;
+  if(washDeck){
+    float station=clamp(aPos.z/${junkDeckWashSpan},-1.,1.);
+    vec4 wet=mix(uDeckWash[1],station<0.?uDeckWash[0]:uDeckWash[2],smoothstep(0.,1.,abs(station)));
+    vWash=mix(wet.zw,wet.xy,smoothstep(-.7,.7,aPos.x));
+    vUV=aPos.zx;
+  }
   if(aMat==${vesselMaterial.forgedIron}.) vUV=vec2(aPos.z+aPos.x*.68,aPos.y-aPos.x*.54);
   if(aMat==${pearlFinish.carved}. || aMat==${pearlFinish.bronze}. || aMat==${pearlFinish.shingle}.) {
     // Oblique stock coordinates stay continuous across the cheeks of a carving,
@@ -293,7 +302,7 @@ void main(){
     p.y+=uBend*zt*zt*.035+uFluke*smoothstep(4.,7.6,-p.z)*(-p.z-4.)*.35;
   }
   vec4 w=uModel*vec4(p,1.);
-  vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=uRigKind==4. && aMat==16. ? 15. : aMat;
+  vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=washDeck || (uRigKind==4. && aMat==16.) ? 15. : aMat;
   if(aMat==${vesselMaterial.boltRope}.) vM=2.;
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
   gl_Position=uVP*w;
@@ -875,18 +884,21 @@ void main(){
     // Hand-rubbed marine spar oil on deck/cabin joinery catches satin sky sheen;
     // rain deepens the timber and pools into glossy puddles.
     float rainPool=uWet*smoothstep(.16,.72,.48*pores+.32*grain+.20*(1.-salt));
+    float deckFilm=vM==15. ? smoothstep(.015,.44,vWash.y) : 0.;
+    float pooling=max(rainPool,deckFilm);
     float satinOil=shell?0.:(.30*(1.-.45*bleached)*(.62+.38*max(0.,N.y)));
-    timberFilm=max(rainPool,satinOil);
+    timberFilm=max(pooling,satinOil);
     if(shell){
       hullFilm=moisture.y; timberFilm=0.;
       relief=relief*(1.-.54*hullFilm)+moisture.z;
       gloss=mix(10.,72.,hullFilm);
       specK=mix(.039,.48,hullFilm);
     }else{
-      alb*=1.-.26*rainPool;
-      relief*=1.-.48*rainPool;
-      gloss=mix(32.,118.,rainPool);
-      specK=mix(.13*(1.-.32*bleached),.44,rainPool);
+      float deckWood=vM==15. ? max(0.,vWash.x) : 0.;
+      alb*=(1.-.26*pooling)*(1.-.36*deckWood);
+      relief*=1.-.48*pooling;
+      gloss=mix(32.,118.,pooling);
+      specK=mix(.13*(1.-.32*bleached),.44,pooling);
     }
   } else if(vM==${vesselMaterial.reedMat}.){
     // Two-over, two-under split bamboo. The reed lifts over its neighbour,

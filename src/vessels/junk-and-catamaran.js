@@ -1,3 +1,6 @@
+function junkBulwarkHeight(z) {
+  return .25+.87*Math.max(0,z/4.7)**3+.68*Math.max(0,-z/4.7)**3;
+}
 function buildJunk(ship) {
   const hull = new MeshBuilder();
   const lacquer = [.188, .085, .047], trim = [.092, .068, .045], bamboo = [.169, .105, .049];
@@ -9,11 +12,9 @@ function buildJunk(ship) {
   });
 
   // Curved bulwarks sweep up into the stem and the high transom.
-  const sheer = z => .25 + .87 * Math.pow(Math.max(0, z / 4.7), 3)
-                          + .68 * Math.pow(Math.max(0, -z / 4.7), 3);
   const plank = (side, z, v, relief = 0) => [
     side * (fleetHalfBeam(ship, z) * (.99 + .025 * v) + relief),
-    fleetDeck(ship, z) - .04 + v * sheer(z), z,
+    fleetDeck(ship, z) - .04 + v * junkBulwarkHeight(z), z,
   ];
   for (const side of [-1, 1]) {
     for (let i = 0; i < 28; i++) {
@@ -41,7 +42,7 @@ function buildJunk(ship) {
     };
     eyePatch(.27, .225, .021, trim); eyePatch(.221, .174, .032, [.53, .456, .341]); eyePatch(.088, .145, .041, [.059, .052, .041]);
   }
-  const stern = -ship.length / 2, transomTop = fleetDeck(ship, stern) + sheer(stern);
+  const stern = -ship.length / 2, transomTop = fleetDeck(ship, stern) + junkBulwarkHeight(stern);
   const sternBeam = fleetHalfBeam(ship, stern);
   const sill = fleetDeck(ship, stern) - .02;
   hull.box(-sternBeam, sill, stern + .012, sternBeam, transomTop, stern + .09, trim, 0);

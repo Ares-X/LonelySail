@@ -98,6 +98,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent;
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
+  const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   // The wearer's own hood stays in reflections, shadows and external views.
@@ -106,6 +108,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.drawArrays(gl.TRIANGLES,0,start);
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.owner===Freight.owner) {
     const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');

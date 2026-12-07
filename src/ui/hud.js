@@ -277,7 +277,7 @@ const UI = {
     if (ship===Boat.ship) return;
     HomeBay.release();
     Cabin.close();
-    DeckWalk.close();
+    DeckWalk.close(); DeckWash.reset();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();

@@ -338,6 +338,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,endWood);
   }
   const deckPoint=(z,f)=>[centerX+f*fleetHalfBeam(ship,z)*.985,fleetDeck(ship,z)-.015,z];
+  const deckMaterial=ship.id==='junk' ? vesselMaterial.washDeck : 15;
   const cockpitStart=-3.30, cockpitEnd=-.44;
   // Cut the deck around the after cockpit at the actual end beams.
   const cuts=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
@@ -355,7 +356,7 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       const board=Math.floor((i+p*3+8)/16);
       const sap=.49+.27*Math.sin(2.83*p+5.07*board)+.18*Math.sin(1.32*p-2.17*board);
       const wood=mix3(palette.deckAlt,palette.deck,sap);
-      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,15);
+      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
       if(seam) B.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
       if((i+p*3)%16===8){
         const joint=[deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z0+.011,a+seam),deckPoint(z0+.011,b)];

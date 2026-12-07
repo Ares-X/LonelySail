@@ -682,6 +682,7 @@ const Boat = {
     this.wet = clamp(this.wet + W.rain * .8 * dt - dt * .03, 0, 1);
     this.model = M4.trs([this.x, this.y, this.z], this.heading, this.pitch, this.roll);
     this.inv = M4.inv(this.model);
+    DeckWash.update(this,dt,W.wind);
     // The buoyancy probes already have water height and vertical velocity.
     // Keep the highest soaked fibres longer than the free film draining below.
     for(const row of sections.hydro.rows){
