@@ -208,7 +208,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .passage-controls button:disabled{color:#818c88;background:#e1e3d9}
 #chart-marginalia summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
 #chart-marginalia[open]{max-height:140px;overflow:auto}
-#chart-detail a,#clear-target,#chart-nearest{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
+#chart-detail a,#clear-target,#chart-nearest,#chart-share{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
+#chart-share-link{box-sizing:border-box;width:100%;border:1px solid #9caa9f;border-radius:4px;padding:5px;color:var(--chart-ink);background:#f8f6ef;font:12px var(--sans)}
 #chart-foot{display:flex;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid #c3beac;color:#4b5c61;background:#eeeade;font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .chart-key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 #fog-track-key{white-space:nowrap}#fog-track-key .own-trace{color:#21545f}#fog-track-key .crew-trace{margin-left:4px;color:#a34a21}
@@ -1396,7 +1397,11 @@ SOFTWARE. -->
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
-        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
+        <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
+          <button id="chart-share" type="button" hidden>复制航标链接</button>
+          <input id="chart-share-link" type="url" aria-label="航标链接" readonly hidden>
+          <p id="chart-share-status" role="status" hidden></p>
+        </details>
       </section>
     </aside>
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
@@ -24249,6 +24254,7 @@ const Chart = {
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
+    byId('chart-share').onclick = () => this.copyMark();
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -24317,6 +24323,27 @@ const Chart = {
     for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters;
     this.setScale(waters);
   },
+  async copyMark() {
+    const mark=this.target;
+    if (!mark || !this.places.includes(mark)) return;
+    const site=location.protocol==='file:' ? 'https://lonelysail.ares-x.com/' : location.href;
+    const url=new URL(site);
+    url.search=''; url.hash='';
+    url.searchParams.set('mark',mark.id);
+    const input=byId('chart-share-link'), status=byId('chart-share-status');
+    try {
+      await navigator.clipboard.writeText(url.href);
+      if (this.target!==mark) return;
+      status.textContent='已复制航标链接';
+    } catch {
+      if (this.target!==mark) return;
+      input.value=url.href;
+      input.hidden=false;
+      input.select();
+      status.textContent='请选择并复制上方链接';
+    }
+    status.hidden=false;
+  },
   select(I) {
     if (this.target !== I) {
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
@@ -24330,6 +24357,8 @@ const Chart = {
     byId('chart-destination').textContent=I ? I.name : '选择目的地';
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-marginalia').open=false;
+    byId('chart-share').hidden=!I || !this.places.includes(I);
+    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
@@ -35420,6 +35449,11 @@ if (voyage?.id === '16') Birds.morningPass();
 if (fromRlyeh) { underway = true; Boat.u = 2; }
 if(queuedDeparture) setSail(true);
 syncVoyageAudio();
+const sharedMarkId=QS.get('mark');
+if (sharedMarkId && !Chart.target) {
+  const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
+  if (sharedMark) Chart.select(sharedMark);
+}
 function finishStartupPrograms() {
   startupPrograms=null;
   // These samplers are active even on open ocean before the first coast tile.

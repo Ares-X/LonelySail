@@ -241,6 +241,11 @@ if (voyage?.id === '16') Birds.morningPass();
 if (fromRlyeh) { underway = true; Boat.u = 2; }
 if(queuedDeparture) setSail(true);
 syncVoyageAudio();
+const sharedMarkId=QS.get('mark');
+if (sharedMarkId && !Chart.target) {
+  const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
+  if (sharedMark) Chart.select(sharedMark);
+}
 function finishStartupPrograms() {
   startupPrograms=null;
   // These samplers are active even on open ocean before the first coast tile.
