@@ -18530,12 +18530,22 @@ class Soup {
   begin() { this.k = 0; }
   tri(a, b, c, col, normals) {
     if ((this.k + 3) * 3 > this.P.length) return;
-    const flat = normals ? null : norm3(cross3([b[0]-a[0],b[1]-a[1],b[2]-a[2]],[c[0]-a[0],c[1]-a[1],c[2]-a[2]]));
-    const vertices=[a,b,c];
-    for (let i=0;i<3;i++) {
-      const offset=this.k++*3;
-      this.P.set(vertices[i],offset); this.N.set(normals ? normals[i] : flat,offset); this.C.set(col,offset);
+    let flat;
+    if (!normals) {
+      const bx=b[0]-a[0], by=b[1]-a[1], bz=b[2]-a[2];
+      const cx=c[0]-a[0], cy=c[1]-a[1], cz=c[2]-a[2];
+      flat=norm3([by*cz-bz*cy,bz*cx-bx*cz,bx*cy-by*cx]);
     }
+    // Each flock is rebuilt every frame. Writing each triplet directly avoids
+    // nine bulk TypedArray.set calls for every three-vertex triangle.
+    let offset=this.k*3;
+    for (let i=0;i<3;i++,offset+=3) {
+      const p=i===0?a:i===1?b:c, n=normals ? normals[i] : flat;
+      this.P[offset]=p[0]; this.P[offset+1]=p[1]; this.P[offset+2]=p[2];
+      this.N[offset]=n[0]; this.N[offset+1]=n[1]; this.N[offset+2]=n[2];
+      this.C[offset]=col[0]; this.C[offset+1]=col[1]; this.C[offset+2]=col[2];
+    }
+    this.k+=3;
   }
   end() {
     this.count = this.k; if (!this.k) return;
