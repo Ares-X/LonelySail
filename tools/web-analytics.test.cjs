@@ -74,11 +74,12 @@ test('ready, entering a voyage, and elapsed sailing milestones emit once', () =>
   assert.deepEqual(page.events().slice(3).map(([, , data]) => data.threshold_seconds), [60, 300, 600]);
 });
 
-test('analytics does not run on preview, offline, QA, or unrelated paths', () => {
+test('analytics does not run on preview, offline, QA, private invitations, or unrelated paths', () => {
   for (const url of [
     'https://lonelysail-staging.pages.dev/', 'https://lonelysail.pages.dev/discover/',
     'http://localhost:9000/', 'file:///lonelysail.html', 'https://wiki.lonelysail.app/',
     'https://lonelysail.app/404.html', 'https://lonelysail.app/?test',
+    'https://lonelysail.app/?practice=companion', 'https://lonelysail.app/#sail-with=1,example',
   ]) {
     assert.equal(run(url).scripts.length, 0, url);
   }
