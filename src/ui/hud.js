@@ -240,6 +240,11 @@ const UI = {
       card.onclick = async () => {
         if (this.fleetBusy) return;
         if (ship===Boat.ship) {byId('fleet').close(); return;}
+        if (Anchorage.point && ship!==Boat.ship) {
+          byId('fleet').close();
+          this.toast('先起锚，再换船');
+          return;
+        }
         this.fleetBusy=true;
         this.markShip();
         try {
@@ -459,7 +464,7 @@ const UI = {
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
-    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update();
+    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);

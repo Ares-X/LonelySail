@@ -39,8 +39,8 @@ const VoyageSurvival = {
   restore() {
     const nav=Ledger.state.navigation;
     const changed=this.epoch!==nav.epoch;
-    const graphicsValid=!this.loaded && recoveredVoyage && recoveredVoyage.epoch===nav.epoch &&
-      recoveredVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
+    const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
+      resumeVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
     this.loaded=true; this.epoch=nav.epoch; this.berth=nav.berth;
     if (!nav.position && !graphicsValid) S.wt=nav.weatherTime;
     if (nav.casualty) {
@@ -51,7 +51,7 @@ const VoyageSurvival = {
       if (!this.sinkTime || this.sinkTime>=3) this.report();
     } else if (nav.position && !graphicsValid) {
       this.applyPosition(nav.position);
-    } else if (changed || (!graphicsValid && recoveredVoyage) || (!underway && nav.berth!=='home')) {
+    } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
       this.resetAtPort(nav.berth);
       if (wasWrecked) byId('launch').focus();
@@ -274,6 +274,7 @@ const VoyageSurvival = {
       ship:Boat.ship.id, berth:this.berth, reason:(this.reason?this.reason+' · ':'')+reason, death, weatherTime:S.wt};
     this.pending=casualty;
     this.phase='wrecked'; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
+    Anchorage.raise(true);
     this.wreckRoll=Math.sign(Boat.rv || Boat.roll || 1);
     Cam.mode=0; Cam.encounter=false; Cam.yawOff=.42;
     Boat.area=0;
@@ -320,6 +321,7 @@ const VoyageSurvival = {
     const ship=FLEET.find(hull=>hull.id===Ledger.state?.fleet?.active) || FLEET[0];
     if (!isVoyagePreview()) UI.board(ship);
     underway=false;
+    Anchorage.raise(true); Anchorage.sync();
     Object.assign(Boat,{x:0,z:0,y:0,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
       pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:true});
     Waves.originX=port.x; Waves.originZ=port.z;

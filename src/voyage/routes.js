@@ -59,7 +59,7 @@ bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 const manualPace = {
   fast: false,
   available() {
-    return underway && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
+    return underway && !Anchorage.point && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
   },
   sync() {

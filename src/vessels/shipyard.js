@@ -22,6 +22,7 @@ const Shipyard = {
     if (account.fleet.active!==Boat.ship.id) throw Error('当前船只已在另一标签页变更。请刷新航程。');
   },
   berthBlock(ship,account=Ledger.state) {
+    if (Anchorage.point) return '先起锚，再换船';
     if (!PortOffice.atPort()) return '靠港后才能换船';
     if (account.freight.cargo || account.offshoreMail.active || account.mailRelay?.active || account.fogVoyage?.active)
       return '先交接或撤销在途委托';
