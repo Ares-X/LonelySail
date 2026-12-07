@@ -29,6 +29,30 @@ vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
 }`;
 
 const SHOWER_INV_WIDTH=.435, SHOWER_FLOOR=-.23;
+const SHOWER_WIDTH=1536, SHOWER_HEIGHT=384, SHOWER_STRIPS=16;
+const GLSL_SHOWER_ATLAS_SAMPLING = `
+uniform float uShowerBlend[${SHOWER_STRIPS}];
+vec4 blendShowerLayers(highp sampler2DArray atlas,vec2 uv,float amount){
+  if(amount<=0.) return textureLod(atlas,vec3(uv,0.),0.);
+  if(amount>=1.) return textureLod(atlas,vec3(uv,1.),0.);
+  return mix(textureLod(atlas,vec3(uv,0.),0.),textureLod(atlas,vec3(uv,1.),0.),amount);
+}
+vec4 sampleShowerAtlas(highp sampler2DArray atlas,vec2 uv){
+  const float width=${SHOWER_WIDTH}.;
+  const int stripWidth=${SHOWER_WIDTH / SHOWER_STRIPS};
+  float x=uv.x*width-.5;
+  int left=int(floor(x)), right=left+1;
+  // Wrap azimuth, including between the final and first strip. Interpolate
+  // each neighbour at its own time before filtering across a strip boundary.
+  int leftStrip=((left+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  int rightStrip=((right+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  float a=uShowerBlend[leftStrip], b=uShowerBlend[rightStrip];
+  if(a==b) return blendShowerLayers(atlas,uv,a);
+  vec2 leftUV=vec2((float(left)+.5)/width,uv.y);
+  vec2 rightUV=vec2((float(right)+.5)/width,uv.y);
+  return mix(blendShowerLayers(atlas,leftUV,a),blendShowerLayers(atlas,rightUV,b),fract(x));
+}
+`;
 const GLSL_COMMON = CLOUD_LIGHT + `
 uniform vec4 uSeaRegion; // mirror, sunset swell, luminous tide, flying fish at the vessel
 uniform float uTime;
@@ -732,7 +756,8 @@ vec3 galacticLight(vec3 p){
   return (haze+stars+vec3(.024,.032,.045)*dusting)*(.48+.67*bulge)*(1.-rift);
 }
 
-uniform highp sampler2D uShowerLight,uShowerDepth;
+${GLSL_SHOWER_ATLAS_SAMPLING}
+uniform highp sampler2DArray uShowerLight,uShowerDepth;
 uniform float uShowerReady;
 const float showerFloor=${SHOWER_FLOOR};
 vec2 showerUV(vec3 d){
@@ -746,9 +771,9 @@ void offshoreView(vec3 d,float range,float fairCover,inout vec3 col,inout float 
   float visible=(1.-uWeatherMix.z)*(1.-.66*uNight)*(1.-uSquall.x);
   if(uShowerReady<.5 || visible<.002 || range<uNearestShower || d.y<sin(showerFloor)) return;
   vec2 uv=showerUV(d);
-  vec4 cloud=textureLod(uShowerLight,uv,0.);
+  vec4 cloud=sampleShowerAtlas(uShowerLight,uv);
   if(cloud.a<.001) return;
-  vec4 path=textureLod(uShowerDepth,uv,0.);
+  vec4 path=sampleShowerAtlas(uShowerDepth,uv);
   // The distance channels are premultiplied too, keeping sky gaps from
   // pulling the depth towards the eye at the sides of a fall.
   vec3 distances=path.gba*(16000./cloud.a);
@@ -1421,17 +1446,6 @@ void main(){
   light=vec4(${HAS_FLOAT?'col':'sqrt(max(vec3(0.),col*.25))'},cover);
   depths=vec4(wet,cover*rainBounds.x/16000.,rainMoment/16000.,cover*rainBounds.y/16000.);
 }`;
-
-// A cheap two-attachment resolve runs between expensive angular strip captures.
-// Fixed-function blending interpolates light, coverage and distance moments with
-// the same weight; never blend unpremultiplied distances across a cloud edge.
-const FS_SHOWER_RESOLVE = PREC + `
-uniform highp sampler2D uLight,uDepth;
-in vec2 vUv;
-layout(location=0) out vec4 light;
-layout(location=1) out vec4 depths;
-void main(){light=texture(uLight,vUv);depths=texture(uDepth,vUv);}
-`;
 
 // Angular radiance map for rough water. Solar and lunar glints are resolved at screen resolution.
 const FS_SKY_REFLECTION = PREC + GLSL_ANGWRAP + GLSL_COMMON + `

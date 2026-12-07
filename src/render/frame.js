@@ -508,33 +508,30 @@ function updateShowerAtlas(){
   const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const strips=16, width=showerWidth/strips;
-  gl.viewport(0,0,showerWidth,showerHeight);
+  const width=SHOWER_WIDTH/SHOWER_STRIPS;
   if(refresh || age>=.045){
-    gl.bindFramebuffer(gl.FRAMEBUFFER,showerNextFBO);
-    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(cache.strip*width,0,width,showerHeight);}
+    const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO[layer]);
+    gl.viewport(0,0,SHOWER_WIDTH,SHOWER_HEIGHT);
+    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(strip*width,0,width,SHOWER_HEIGHT);}
     const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
     gl.disable(gl.SCISSOR_TEST);
-    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(cache.strip+1)%strips,ready:true});
-  }
-  // The old path exposed each new strip in one frame (a bearing refreshed only
-  // every ~0.8–1.1 s). Continue presenting between captures without re-marching
-  // the cloud volume. Exponential response is independent of the display rate.
-  const dt=S.t-cache.presentTime;
-  if(refresh || dt>0){
-    const P=PR.showerResolve;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO); gl.useProgram(P.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,showerNextLight); gl.uniform1i(P.u.uLight,0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,showerNextDepth); gl.uniform1i(P.u.uDepth,1);
-    if(!refresh){
-      const blend=-Math.expm1(-dt/.28);
-      gl.enable(gl.BLEND); gl.blendColor(0,0,0,blend);
-      gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(refresh){
+      cache.layer.fill(0);
+      cache.changed.fill(-Infinity);
+    } else {
+      cache.layer[strip]=layer;
+      cache.changed[strip]=S.t;
     }
-    drawFS(); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
-    cache.presentTime=S.t;
+    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(strip+1)%SHOWER_STRIPS,ready:true});
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  // The fade finishes before the strip's shortest possible refresh cycle
+  // (.045 s × 16). Presentation reads the two captures directly.
+  for(let strip=0;strip<SHOWER_STRIPS;strip++){
+    const progress=smooth(0,.32,S.t-cache.changed[strip]);
+    cache.blend[strip]=cache.layer[strip]?progress:1-progress;
+  }
 }
 function updateSkyReflection() {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
@@ -938,8 +935,8 @@ function render(omit) {
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   if (!HAS_FLOAT) setStorageRange(sceneStorageRange(W));
   updateShowerAtlas();
-  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D,showerLight);
-  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D,showerDepth);
+  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection();
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;

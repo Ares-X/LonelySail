@@ -274,24 +274,31 @@ checkFBO('日影 DEPTH_COMPONENT24');
 // A sailor can turn through 360 degrees between atmospheric updates. The two
 // panoramic maps stay in world bearings. The sky, distant land and water
 // sample the same light across the longitude seam.
-const showerWidth=1536,showerHeight=384;
 const showerTarget=()=>{
-  const texture=makeTex(showerWidth,showerHeight,true);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,COLOR_FORMAT,SHOWER_WIDTH,SHOWER_HEIGHT,2);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return texture;
 };
-const showerLight=showerTarget(), showerDepth=showerTarget(), showerFBO=makeFBO(showerLight);
-gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,showerDepth,0);
-gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME);
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false};
-// Keep the expensive strip captures separate from the image being presented.
-// Both premultiplied attachments must converge together, including their alpha.
-const showerNextLight=showerTarget(), showerNextDepth=showerTarget(), showerNextFBO=makeFBO(showerNextLight);
-gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,showerNextDepth,0);
-gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-checkFBO('雨幕连续显示 ' + COLOR_FORMAT_NAME);
-showerCapture.presentTime=-Infinity;
+const showerLight=showerTarget(), showerDepth=showerTarget();
+const showerFBO=[0,1].map(layer=>{
+  const fbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,showerLight,0,layer);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,showerDepth,0,layer);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME + '/' + layer);
+  return fbo;
+});
+// Each strip alternates between the layers. Light and premultiplied distances
+// always share the same history and weight, including on the sRGB path.
+const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+  changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
+  blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
 const reflectionTex = makeTex(reflectionW, reflectionH, true);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);

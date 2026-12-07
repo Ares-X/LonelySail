@@ -16,7 +16,6 @@ const PR = {
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
   pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
   shower: program(VS_FS, FS_OFFSHORE_ATLAS, 'offshore air'),
-  showerResolve: program(VS_FS, FS_SHOWER_RESOLVE, 'offshore air continuity'),
   mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
   bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
 };

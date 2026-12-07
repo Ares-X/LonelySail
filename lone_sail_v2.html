@@ -1725,6 +1725,30 @@ vec2 cloudLightAt(vec3 rel,vec3 sun,vec3 moon,vec2 radiance){
 }`;
 
 const SHOWER_INV_WIDTH=.435, SHOWER_FLOOR=-.23;
+const SHOWER_WIDTH=1536, SHOWER_HEIGHT=384, SHOWER_STRIPS=16;
+const GLSL_SHOWER_ATLAS_SAMPLING = `
+uniform float uShowerBlend[${SHOWER_STRIPS}];
+vec4 blendShowerLayers(highp sampler2DArray atlas,vec2 uv,float amount){
+  if(amount<=0.) return textureLod(atlas,vec3(uv,0.),0.);
+  if(amount>=1.) return textureLod(atlas,vec3(uv,1.),0.);
+  return mix(textureLod(atlas,vec3(uv,0.),0.),textureLod(atlas,vec3(uv,1.),0.),amount);
+}
+vec4 sampleShowerAtlas(highp sampler2DArray atlas,vec2 uv){
+  const float width=${SHOWER_WIDTH}.;
+  const int stripWidth=${SHOWER_WIDTH / SHOWER_STRIPS};
+  float x=uv.x*width-.5;
+  int left=int(floor(x)), right=left+1;
+  // Wrap azimuth, including between the final and first strip. Interpolate
+  // each neighbour at its own time before filtering across a strip boundary.
+  int leftStrip=((left+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  int rightStrip=((right+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  float a=uShowerBlend[leftStrip], b=uShowerBlend[rightStrip];
+  if(a==b) return blendShowerLayers(atlas,uv,a);
+  vec2 leftUV=vec2((float(left)+.5)/width,uv.y);
+  vec2 rightUV=vec2((float(right)+.5)/width,uv.y);
+  return mix(blendShowerLayers(atlas,leftUV,a),blendShowerLayers(atlas,rightUV,b),fract(x));
+}
+`;
 const GLSL_COMMON = CLOUD_LIGHT + `
 uniform vec4 uSeaRegion; // mirror, sunset swell, luminous tide, flying fish at the vessel
 uniform float uTime;
@@ -2428,7 +2452,8 @@ vec3 galacticLight(vec3 p){
   return (haze+stars+vec3(.024,.032,.045)*dusting)*(.48+.67*bulge)*(1.-rift);
 }
 
-uniform highp sampler2D uShowerLight,uShowerDepth;
+${GLSL_SHOWER_ATLAS_SAMPLING}
+uniform highp sampler2DArray uShowerLight,uShowerDepth;
 uniform float uShowerReady;
 const float showerFloor=${SHOWER_FLOOR};
 vec2 showerUV(vec3 d){
@@ -2442,9 +2467,9 @@ void offshoreView(vec3 d,float range,float fairCover,inout vec3 col,inout float 
   float visible=(1.-uWeatherMix.z)*(1.-.66*uNight)*(1.-uSquall.x);
   if(uShowerReady<.5 || visible<.002 || range<uNearestShower || d.y<sin(showerFloor)) return;
   vec2 uv=showerUV(d);
-  vec4 cloud=textureLod(uShowerLight,uv,0.);
+  vec4 cloud=sampleShowerAtlas(uShowerLight,uv);
   if(cloud.a<.001) return;
-  vec4 path=textureLod(uShowerDepth,uv,0.);
+  vec4 path=sampleShowerAtlas(uShowerDepth,uv);
   // The distance channels are premultiplied too, keeping sky gaps from
   // pulling the depth towards the eye at the sides of a fall.
   vec3 distances=path.gba*(16000./cloud.a);
@@ -3117,17 +3142,6 @@ void main(){
   light=vec4(${HAS_FLOAT?'col':'sqrt(max(vec3(0.),col*.25))'},cover);
   depths=vec4(wet,cover*rainBounds.x/16000.,rainMoment/16000.,cover*rainBounds.y/16000.);
 }`;
-
-// A cheap two-attachment resolve runs between expensive angular strip captures.
-// Fixed-function blending interpolates light, coverage and distance moments with
-// the same weight; never blend unpremultiplied distances across a cloud edge.
-const FS_SHOWER_RESOLVE = PREC + `
-uniform highp sampler2D uLight,uDepth;
-in vec2 vUv;
-layout(location=0) out vec4 light;
-layout(location=1) out vec4 depths;
-void main(){light=texture(uLight,vUv);depths=texture(uDepth,vUv);}
-`;
 
 // Angular radiance map for rough water. Solar and lunar glints are resolved at screen resolution.
 const FS_SKY_REFLECTION = PREC + GLSL_ANGWRAP + GLSL_COMMON + `
@@ -21574,7 +21588,6 @@ const PR = {
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
   pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
   shower: program(VS_FS, FS_OFFSHORE_ATLAS, 'offshore air'),
-  showerResolve: program(VS_FS, FS_SHOWER_RESOLVE, 'offshore air continuity'),
   mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
   bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
 };
@@ -22952,24 +22965,31 @@ checkFBO('日影 DEPTH_COMPONENT24');
 // A sailor can turn through 360 degrees between atmospheric updates. The two
 // panoramic maps stay in world bearings. The sky, distant land and water
 // sample the same light across the longitude seam.
-const showerWidth=1536,showerHeight=384;
 const showerTarget=()=>{
-  const texture=makeTex(showerWidth,showerHeight,true);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,COLOR_FORMAT,SHOWER_WIDTH,SHOWER_HEIGHT,2);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return texture;
 };
-const showerLight=showerTarget(), showerDepth=showerTarget(), showerFBO=makeFBO(showerLight);
-gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,showerDepth,0);
-gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME);
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false};
-// Keep the expensive strip captures separate from the image being presented.
-// Both premultiplied attachments must converge together, including their alpha.
-const showerNextLight=showerTarget(), showerNextDepth=showerTarget(), showerNextFBO=makeFBO(showerNextLight);
-gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,showerNextDepth,0);
-gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-checkFBO('雨幕连续显示 ' + COLOR_FORMAT_NAME);
-showerCapture.presentTime=-Infinity;
+const showerLight=showerTarget(), showerDepth=showerTarget();
+const showerFBO=[0,1].map(layer=>{
+  const fbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,showerLight,0,layer);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,showerDepth,0,layer);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME + '/' + layer);
+  return fbo;
+});
+// Each strip alternates between the layers. Light and premultiplied distances
+// always share the same history and weight, including on the sRGB path.
+const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+  changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
+  blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
 const reflectionTex = makeTex(reflectionW, reflectionH, true);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -30928,6 +30948,7 @@ function common(P, eye=Cam.pos) {
   if(P.u.uShower) gl.uniform4fv(P.u.uShower,Weather.showers);
   if(P.u.uShowerLight){
     gl.uniform1i(P.u.uShowerLight,12); gl.uniform1i(P.u.uShowerDepth,13);
+    gl.uniform1fv(P.u.uShowerBlend,showerCapture.blend);
     setU(P,'uShowerReady',+showerCapture.ready);
     const offset=Math.hypot(eye[0]-Boat.x,eye[2]-Boat.z);
     setU(P,'uNearestShower',Math.max(0,(Weather.nearestShower??32000)-offset));
@@ -31575,33 +31596,30 @@ function updateShowerAtlas(){
   const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const strips=16, width=showerWidth/strips;
-  gl.viewport(0,0,showerWidth,showerHeight);
+  const width=SHOWER_WIDTH/SHOWER_STRIPS;
   if(refresh || age>=.045){
-    gl.bindFramebuffer(gl.FRAMEBUFFER,showerNextFBO);
-    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(cache.strip*width,0,width,showerHeight);}
+    const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO[layer]);
+    gl.viewport(0,0,SHOWER_WIDTH,SHOWER_HEIGHT);
+    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(strip*width,0,width,SHOWER_HEIGHT);}
     const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
     gl.disable(gl.SCISSOR_TEST);
-    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(cache.strip+1)%strips,ready:true});
-  }
-  // The old path exposed each new strip in one frame (a bearing refreshed only
-  // every ~0.8–1.1 s). Continue presenting between captures without re-marching
-  // the cloud volume. Exponential response is independent of the display rate.
-  const dt=S.t-cache.presentTime;
-  if(refresh || dt>0){
-    const P=PR.showerResolve;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO); gl.useProgram(P.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,showerNextLight); gl.uniform1i(P.u.uLight,0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,showerNextDepth); gl.uniform1i(P.u.uDepth,1);
-    if(!refresh){
-      const blend=-Math.expm1(-dt/.28);
-      gl.enable(gl.BLEND); gl.blendColor(0,0,0,blend);
-      gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(refresh){
+      cache.layer.fill(0);
+      cache.changed.fill(-Infinity);
+    } else {
+      cache.layer[strip]=layer;
+      cache.changed[strip]=S.t;
     }
-    drawFS(); gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
-    cache.presentTime=S.t;
+    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(strip+1)%SHOWER_STRIPS,ready:true});
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  // The fade finishes before the strip's shortest possible refresh cycle
+  // (.045 s × 16). Presentation reads the two captures directly.
+  for(let strip=0;strip<SHOWER_STRIPS;strip++){
+    const progress=smooth(0,.32,S.t-cache.changed[strip]);
+    cache.blend[strip]=cache.layer[strip]?progress:1-progress;
+  }
 }
 function updateSkyReflection() {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
@@ -32005,8 +32023,8 @@ function render(omit) {
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   if (!HAS_FLOAT) setStorageRange(sceneStorageRange(W));
   updateShowerAtlas();
-  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D,showerLight);
-  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D,showerDepth);
+  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection();
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
