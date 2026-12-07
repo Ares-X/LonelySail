@@ -1,0 +1,343 @@
+/* The hold tracks retained fish separately from the lifetime angling journal. */
+const FishMarket = {
+  packSize:6, selectedBait:'shrimp', selectedRod:'surf', showQuotes:false,
+  menu:[
+    {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12,request:'给刚靠岸的船工煮锅热汤，捎一尾小鱼就成。'},
+    {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32,request:'客人要一人一尾的盐烤，正差两尾竹荚鱼。'},
+    {id:'stew',name:'味噌青花鲭',species:'mackerel',quantity:2,bonus:40,request:'味噌汤底备好了，等两尾青花鲭切段入锅。'},
+  ],
+  fresh() {
+    const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
+    return {bait,rods:[],hold:{},order:null};
+  },
+  receiptPrefix:'lone-sail.pending-fish.',
+  baseValue:{common:4,uncommon:9,rare:18},
+  lotKg(id,lot) {
+    if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;
+    // Old holds and delivery slips kept only the value rounded at four coins per kg.
+    const species=Fishing.species.find(f=>f.id===id);
+    // A fish that rounded to zero extra coins still weighed up to 0.125 kg.
+    return species ? Math.max(.0625*lot.count,(lot.value-this.baseValue[species.rarity]*lot.count)/4) : 0;
+  },
+  holdKg(market) {
+    return Object.entries(market.hold).reduce((kg,[id,lot])=>kg+this.lotKg(id,lot),0);
+  },
+  recordCatch(key,fish,note,kept) {
+    const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
+    const slip={species,value,kg,note,kept,archiveId:Ledger.state?.archiveId};
+    try { localStorage.setItem(key,JSON.stringify(slip)); }
+    catch {
+      // With no localStorage slip, retire the optimistic note at commit before
+      // the open guide combines the new ledger with this tab's pending catches.
+      return Ledger.change(({fishMarket})=>this.credit(fishMarket,slip),()=>Fishing.pendingNotes.delete(key));
+    }
+    return Ledger.ready.then(()=>this.settle([key]));
+  },
+  credit(market,slip) {
+    if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
+    if (slip.kept===false) return;
+    const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
+    lot.kg=this.lotKg(species,lot)+this.lotKg(species,{count:1,value,kg:slip.kg});
+    lot.count++; lot.value+=value;
+  },
+  async restore() {
+    let keys;
+    try { keys=Object.keys(localStorage).filter(key=>key.startsWith(this.receiptPrefix)); } catch { return; }
+    if (keys.length) await this.settle(keys);
+  },
+  async settle(keys) {
+    // A landed fish stays on the delivery slip through a reload. Its receipt
+    // and hold balance commit together, including when a second tab gets here first.
+    const settled=await Ledger.write(({fishMarket,archiveId},store)=>{
+      const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
+      const done=[];
+      for (const key of keys) {
+        const raw=localStorage.getItem(key);
+        if (raw===null) continue;
+        if (!receipts.includes(key)) {
+          let slip;
+          try { slip=JSON.parse(raw); } catch {}
+          const id=slip?.species, note=slip?.note;
+          const valid=typeof id==='string' && id.length>0 && !Object.hasOwn(Object.prototype,id) &&
+            Number.isSafeInteger(slip.value) && slip.value>0 &&
+            (!note || (Number.isSafeInteger(note.at) && note.at>0 && Object.hasOwn(fishingGrounds,note.ground) &&
+              Number.isFinite(note.length) && note.length>0 && Number.isFinite(note.weight) && note.weight>0));
+          if (!valid) {
+            // Retain the original slip for recovery, outside the pending queue.
+            store.put(raw,'rejected-fish:'+key.slice(this.receiptPrefix.length));
+            done.push(key);
+            continue;
+          }
+          // Skip a previous voyage's catch if it landed during restoration. Keep
+          // the receipt until localStorage cleanup succeeds, as for credited fish.
+          if (slip.archiveId===archiveId) this.credit(fishMarket,slip);
+          receipts.push(key);
+        }
+        done.push(key);
+      }
+      fishMarket.receipts=receipts;
+      return done;
+    });
+    // If the browser denies cleanup, the committed receipt still prevents re-credit.
+    try { for (const key of settled) localStorage.removeItem(key); } catch {}
+  },
+  // The buyer pays the blended price for an entire lot. Each successive fish
+  // uses the next demand step, including when one boat unloads the whole hold.
+  grades:{coast:{name:'近岸鱼',home:100,cape:130}, offshore:{name:'外海鱼',home:130,cape:100}},
+  stockCap:8, discount:5, recovery:2,
+  // A lot left by an older build can name a fish this build no longer lists. It still
+  // sells, at the offshore rate, instead of taking the whole market panel down with it.
+  unlisted:{name:'未登记的鱼'},
+  grade(id) { return Fishing.species.find(f=>f.id===id)?.grounds.coast ? 'coast' : 'offshore'; },
+  supply(draft,portId,grade) {
+    const stock=draft.fishMarket.stock?.[portId]?.[grade];
+    return stock ? Math.max(0,stock.count-(draft.finance.turn-stock.turn)*this.recovery) : 0;
+  },
+  rate(draft,portId,grade) {
+    return this.grades[grade][portId]-this.discount*this.supply(draft,portId,grade);
+  },
+  bid(draft,portId,grade,lot) {
+    const stock=this.supply(draft,portId,grade), firstRate=this.rate(draft,portId,grade);
+    const steps=Math.min(lot.count,this.stockCap-stock);
+    let totalRate=(lot.count-steps)*(this.grades[grade][portId]-this.stockCap*this.discount);
+    for (let i=0;i<steps;i++) totalRate+=firstRate-i*this.discount;
+    return Math.round(lot.value*(totalRate/lot.count)/100);
+  },
+  terms(draft,portId,recipe) {
+    if (recipe.species) {
+      const rate=this.rate(draft,portId,this.grade(recipe.species));
+      return {rate,bonus:Math.round(recipe.bonus*rate/100)};
+    }
+    const rate=Math.round((this.rate(draft,portId,'coast')+this.rate(draft,portId,'offshore'))/2);
+    return {rate,bonus:recipe.bonus};
+  },
+  contract(order,recipe) { return order.terms || {rate:100,bonus:recipe.bonus}; },
+  mealValue(item,terms) { return Math.round(item.value*terms.rate/100)+terms.bonus; },
+  buy(id,portId) {
+    const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
+    const rod=Fishing.rods.find(r=>r.id===id && r.price);
+    return Ledger.change(draft=>{
+      PortOffice.requirePort(portId);
+      const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
+      if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
+      Treasury.post(draft,-price,'购入'+(bait || rod).name);
+      if (bait) market.bait[id]+=this.packSize;
+      else market.rods.push(id);
+    });
+  },
+  reservation(market) {
+    const recipe=market.order && this.menu.find(r=>r.id===market.order.recipe);
+    if (!recipe) return null;
+    const id=recipe.species || this.ingredients(recipe,market.hold)?.id;
+    return id ? {id,quantity:recipe.quantity} : null;
+  },
+  sell(id,lot,offer,portId) {
+    return Ledger.change(draft=>{
+      PortOffice.requirePort(portId);
+      const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
+      if (this.reservation(market)?.id===id) throw Error('这批鱼要交给饭馆，退单后才能整批卖出。');
+      if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
+        throw new Error('鱼舱或收购价已有变动，请查看新报价。');
+      const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
+      const ports=market.stock ||= {}, stock=ports[portId] ||= {};
+      stock[grade]={turn:draft.finance.turn,count};
+      Treasury.post(draft,offer,'鱼市卖鱼');
+      delete market.hold[id];
+      return '鱼贩已付 '+offer+' 银币。';
+    });
+  },
+  accept(recipe,portId,offer) {
+    return Ledger.change(draft=>{
+      const port=PortOffice.requirePort(portId), market=draft.fishMarket;
+      if (market.order) throw new Error('已有一份饭馆委托待交。');
+      const terms=this.terms(draft,portId,recipe);
+      if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
+      market.order={recipe:recipe.id,port:port.id,place:port.name,terms,
+        ticket:crypto.getRandomValues(new Uint32Array(3)).join('-')};
+    });
+  },
+  ingredients(recipe,hold) {
+    const entries=Object.entries(hold).filter(([id,lot])=>(!recipe.species || id===recipe.species) && lot.count>=recipe.quantity);
+    // The daily soup takes the least valuable fish in the hold.
+    entries.sort(([,a],[,b])=>a.value/a.count-b.value/b.count);
+    if (!entries.length) return null;
+    const [id,lot]=entries[0];
+    return {id,value:Math.round(lot.value*recipe.quantity/lot.count)};
+  },
+  take(market,id,quantity,value) {
+    const lot=market.hold[id];
+    lot.kg=this.lotKg(id,lot)*(lot.count-quantity)/lot.count;
+    lot.count-=quantity; lot.value-=value;
+    if (!lot.count) delete market.hold[id];
+  },
+  finish(ticket,deliver,quotedFish) {
+    return Ledger.change(draft=>{
+      const market=draft.fishMarket, order=market.order;
+      if (!order || order.ticket!==ticket) throw new Error('这份饭馆委托已结束。');
+      PortOffice.requirePort(order.port);
+      if (deliver) {
+        const recipe=this.menu.find(entry=>entry.id===order.recipe);
+        const item=this.ingredients(recipe,market.hold);
+        if (!item) throw new Error('鱼舱还缺菜单所需的鱼。');
+        if (item.id!==quotedFish.id || item.value!==quotedFish.value) throw Error('舱里能交单的鱼刚变过，再核一眼。');
+        const terms=this.contract(order,recipe);
+        this.take(market,item.id,recipe.quantity,item.value);
+        const fish=Fishing.species.find(f=>f.id===item.id);
+        const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
+        const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
+        (market.lastDish ||= {})[order.port]=dish;
+        market.order=null;
+        return dish+'端上桌了。掌勺付了 '+receipt.gross+' 银币'+
+          (receipt.withheld?'，其中 '+receipt.withheld+' 还了船贷，实收 '+receipt.net:'')+'。';
+      }
+      market.order=null;
+    });
+  },
+  render(root,desk) {
+    const {fishMarket:market,coins}=Ledger.state, port=PortOffice.atPort(), portId=port?.id;
+    const el=(tag,text='',cls='')=>{
+      const node=document.createElement(tag); node.textContent=text;
+      if (cls) node.className=cls;
+      return node;
+    };
+    const group=(title,icon,kind)=>{
+      const section=el('section','','market-group market-'+kind);
+      const heading=el('h3'); heading.append(officeIcon(icon),title);
+      const list=el('div','','port-list'); section.append(heading,list); root.append(section); return list;
+    };
+    const row=(list,title,detail)=>{
+      const line=el('div','','port-row market-row'), copy=el('div','','port-copy');
+      copy.append(el('strong',title),el('small',detail)); line.append(copy); list.append(line);
+      return line;
+    };
+    const button=(line,label,act,disabled,id,message)=>{
+      const btn=el('button',label); btn.type='button'; btn.disabled=disabled; btn.id=id;
+      btn.onclick=()=>PortOffice.run(act, message);
+      line.append(btn); return btn;
+    };
+    const species=id=>Fishing.species.find(f=>f.id===id);
+    const fishName=id=>(species(id) || this.unlisted).name;
+    if (!port) root.append(el('p','海上能看行情，回港才能买卖。','office-offshore'));
+    if (desk==='market') {
+      const recipes=group('码头饭馆','soup','menu');
+      const lastDish=market.lastDish?.[portId];
+      if (lastDish) recipes.before(el('p','上回你送来的鱼，做了'+lastDish+'。','market-served'));
+      if (market.order) {
+        const order=market.order, recipe=this.menu.find(entry=>entry.id===order.recipe);
+        const terms=this.contract(order,recipe), item=this.ingredients(recipe,market.hold);
+        const fish=species(recipe.species);
+        const remaining=recipe.quantity-(market.hold[recipe.species]?.count || 0);
+        const need=fish?'还差 '+remaining+' 尾'+fish.name+'，可在'+fish.habitat+'找找。':'还差一尾能抄上船的小鱼。';
+        const detail=item?'从舱里取 '+recipe.quantity+' 尾'+fishName(item.id)+'，共 '+this.mealValue(item,terms)+' 银币。':need;
+        const line=row(recipes,recipe.name,detail);
+        line.classList.add('market-active-order');
+        line.querySelector('.port-copy').append(el('small',order.place+'交鱼 · 赏金 '+terms.bonus+' 银币，另付鱼钱。','market-pay'));
+        const actions=el('div','','market-actions'); line.append(actions);
+        button(actions,'把鱼递给掌勺',()=>this.finish(order.ticket,true,item),!item || portId!==order.port,'market-deliver');
+        button(actions,'退单',()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel','已经跟掌勺说好，这道菜另找鱼。');
+      } else {
+        // When the hold could supply several dishes, show the matching house specialty before the all-fish soup.
+        const choices=this.menu.map(recipe=>({recipe,item:this.ingredients(recipe,market.hold)}));
+        choices.sort((a,b)=>(b.item?b.recipe.quantity:0)-(a.item?a.recipe.quantity:0));
+        for (const {recipe,item} of choices) {
+          const terms=port && this.terms(Ledger.state,portId,recipe);
+          const detail=item?'舱里有 '+recipe.quantity+' 尾'+fishName(item.id)+'可做这道菜。':recipe.request;
+          const line=row(recipes,recipe.name,detail);
+          const pay=terms?(item?'连鱼钱共 '+this.mealValue(item,terms)+' 银币':'另给 '+terms.bonus+' 银币赏金'):'靠港问价';
+          line.querySelector('.port-copy').append(el('small',pay,'market-pay'));
+          button(line,item?'留给这道菜':'我来捎鱼',()=>this.accept(recipe,portId,terms),!port,'market-order-'+recipe.id,
+            item?'掌勺已备好灶，等你把鱼递过来。':'掌勺记下了，回本港时把鱼捎来。');
+        }
+      }
+      if (port) {
+        const board=market.hearth?.[portId], hearth=group('饭馆后厨','soup','hearth');
+        const favorite=Galley.favorite(portId);
+        const tea=market.hearth?.cape?.teaForSister;
+        const sister=Galley.sisterAt(portId,Ledger.state);
+        if (sister) root.prepend(hearth.parentElement);
+        const family=sister?'补网的小禾留了一碗茶饭，想听听阿姊的消息。':
+          tea && portId==='home'?'说起那碗'+tea+'茶饭，禾婆婆笑了。「我就知道她还记得。」':
+          board?.teaForSister?'小禾在食单上写了「阿姊的'+tea+'茶泡饭」。':'';
+        const chalk=board?.signature?'窗边挂着你做的「'+favorite+' · '+board.signature+'」。':
+          board && !family?'掌勺记得你上回的「'+board.dish+' · '+board.fish+'」。':'';
+        const note=family+chalk || '掌勺留了半炉炭。空手来也能拿一尾小沙丁试试火。';
+        const line=row(hearth,'借灶烤鱼',note), enter=el('button','借灶');
+        enter.id='galley-open'; enter.type='button'; enter.onclick=()=>Galley.open(port); line.append(enter);
+      }
+      return;
+    }
+    if (desk==='fishhold') {
+      const hold=group('随船鱼舱','fish','hold');
+      const order=market.order, reserved=this.reservation(market);
+      if (reserved && market.hold[reserved.id]) {
+        const promise=el('div','','market-promise'), go=el('button','查看委托','office-secondary');
+        go.type='button'; go.dataset.officeKey='meal-promise';
+        go.onclick=()=>{
+          PortOffice.visit('market');
+          const handover=byId('market-deliver');
+          (handover.disabled?byId('office-tabs').querySelector('[data-office=market]'):handover).focus();
+        };
+        promise.append(el('span',order.place+'饭馆在等 '+reserved.quantity+' 尾'+fishName(reserved.id)+'。'),go);
+        hold.append(promise);
+      }
+      const quotes=el('table','','market-quotes');
+      quotes.setAttribute('aria-label','两港鱼贩下一尾的报价，占鱼获基价的百分比');
+      const header=quotes.createTHead().insertRow();
+      for (const label of ['鱼贩收购价',...Object.values(this.grades).map(g=>g.name)]) {
+        const th=el('th',label); th.scope='col'; header.append(th);
+      }
+      const body=quotes.createTBody();
+      for (const harbour of HARBOURS) {
+        const tr=body.insertRow(), th=el('th',harbour.name+(harbour===port?' · 本港':'')); th.scope='row'; tr.append(th);
+        for (const grade of Object.keys(this.grades)) tr.insertCell().textContent=this.rate(Ledger.state,harbour.id,grade)+'%';
+      }
+      if (!Object.keys(market.hold).length) hold.append(el('p','舱里还没有鱼。用抄网带上船的小鱼可以交给饭馆，也能卖给鱼贩。'));
+      for (const [id,lot] of Object.entries(market.hold)) {
+        const grade=this.grade(id);
+        const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
+        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
+        const offer=port && this.bid(Ledger.state,portId,grade,lot);
+        const promised=reserved?.id===id;
+        button(line,promised?'留给饭馆':port?'卖出 · '+offer+' 银币':'靠港卖鱼',
+          ()=>this.sell(id,lot,offer,portId),promised || !port,'market-sell-'+id);
+      }
+      const details=el('details','','market-details');
+      details.open=this.showQuotes;
+      details.ontoggle=()=>{if (details.isConnected) this.showQuotes=details.open;};
+      const summary=el('summary','两港行情与饭馆约价'); summary.dataset.officeKey='market-quotes';
+      details.append(summary,quotes,el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
+        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。每交一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+      const quoteNotes=[];
+      for (const recipe of this.menu) {
+        const order=market.order;
+        if (order && order.recipe!==recipe.id) continue;
+        const terms=order?this.contract(order,recipe):port && this.terms(Ledger.state,portId,recipe);
+        if (terms) quoteNotes.push(recipe.name+' · '+(order?'签约鱼价 ':'鱼价 ')+terms.rate+'% · 赏金 '+terms.bonus+' 银币');
+      }
+      if (quoteNotes.length) details.append(el('p',quoteNotes.join('。')+'。接单时锁价。','market-explain'));
+      hold.append(details);
+      return;
+    }
+    const shop=group('码头钓具铺','store','shop');
+    const shelf=(list,selected,key,caption,detail)=>{
+      const item=list.find(x=>x.id===selected), select=el('select');
+      select.setAttribute('aria-label',caption);
+      for (const entry of list) select.add(new Option(entry.name,entry.id));
+      select.value=selected; select.id='market-'+key;
+      const line=row(shop,'',detail(item));
+      const label=el('label',caption); label.htmlFor=select.id;
+      const field=el('span','','market-field'); field.append(officeIcon(item.price?'rod':'bait'),label);
+      line.querySelector('strong').replaceChildren(field,select);
+      select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
+      const owned=item.price && market.rods.includes(item.id);
+      const price=item.price ?? item.packPrice;
+      button(line,owned?'已入钓具箱':'买入 · '+price+' 银币',()=>this.buy(item.id,portId),
+        !port || coins<price || !!owned,'market-buy-'+key,item.name+(item.price?'已收入钓具箱。':'已补充。'));
+    };
+    shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait','购买饵料',
+      b=>'每包 '+this.packSize+' 份 · 随船 '+market.bait[b.id]+' 份');
+    shelf(Fishing.rods.filter(r=>r.price),this.selectedRod,'selectedRod','购买钓竿',r=>r.note);
+  }
+};
+
+// The stove borrows a fish from the hold only when the player serves it.

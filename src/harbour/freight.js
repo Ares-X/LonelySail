@@ -1,0 +1,270 @@
+const Freight = {
+  owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
+  job(kind, origin) {
+    if (kind==='mail') return {name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
+    return origin==='home' ? {name:'灯塔透镜',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留块备用透镜，下次起风时就能换上。':'阿岚在栈桥等这块透镜。保住六成完好，两盏引航灯就能亮起来。'} :
+      {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
+  },
+  manifestKg(cargo) {
+    return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin).kg;
+  },
+  get cargoKg() {
+    // Ledger publishes a new snapshot after each committed load, sale or handover.
+    if (this.weighedAccount !== Ledger.state) {
+      const cargo=this.current();
+      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+(cargo ? this.manifestKg(cargo) : 0);
+      this.weighedAccount=Ledger.state;
+    }
+    return this.loadedKg;
+  },
+  lots:{
+    small:{name:'小批',kg:180,turn:0,cost:72,full:192,salvage:12,premium:8,limit:45},
+    large:{name:'整舱',kg:480,turn:3,cost:184,full:364,salvage:20,premium:18,limit:114}
+  },
+  terms(size,insured) {
+    const lot=this.lots[size];
+    return {size,cost:lot.cost,full:lot.full,salvage:lot.salvage,
+      premium:insured?lot.premium:0,limit:insured?lot.limit:0,deductible:10};
+  },
+  proceeds(terms,condition) {
+    const sale=terms.salvage+Math.round((terms.full-terms.salvage)*condition);
+    // Base the indemnity on the rounded sale value: another broken pane can never increase the total payout.
+    const coveredValue=Math.round((terms.full-terms.salvage)*(1-terms.deductible/100));
+    const insuredLoss=Math.max(0,terms.salvage+coveredValue-sale);
+    const claim=Math.round(terms.limit*insuredLoss/coveredValue);
+    return {sale,claim,gross:sale+claim,profit:sale+claim-terms.cost-terms.premium};
+  },
+  breakEven(terms) {
+    let percent=0;
+    while (percent<100 && this.proceeds(terms,percent/100).profit<0) percent++;
+    return percent;
+  },
+  payment(cargo) {
+    if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
+    return cargo.kind==='mail' ? (cargo.elapsed<=180 ? 72 : 40) : 24+Math.round(72*cargo.condition);
+  },
+  start(kind,order) {
+    return Ledger.change(draft=>{
+      const from=PortOffice.atPort();
+      if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
+      const to=HARBOURS.find(p=>p!==from);
+      const cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
+        owner:this.owner, kind, origin:from.id, destination:to.id,
+        x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
+      if (kind==='trade') {
+        const lot=this.lots[order.size];
+        if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('这批货眼下还接不了。');
+        const terms=this.terms(order.size,order.insured);
+        if (draft.coins<terms.cost+terms.premium) throw Error('随身银币不够货本和保费。');
+        Treasury.post(draft,-terms.cost,'买进玻璃');
+        if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
+        cargo.terms=terms;
+      }
+      draft.freight.cargo=cargo;
+    }).then(()=>this.markDestination());
+  },
+  current() {
+    const saved=Ledger.state.freight.cargo;
+    if (!saved || saved.owner!==this.owner) {this.voyage=null; return null;}
+    if (this.voyage?.id!==saved.id) {this.voyage={...saved}; this.sinceSave=0;}
+    return this.voyage;
+  },
+  markDestination() {
+    const cargo=Ledger.state.freight.cargo;
+    if (cargo) PortOffice.mark(HARBOURS.find(p=>p.id===cargo.destination));
+  },
+  update(dt, slam, landing = false) {
+    const c=this.current();
+    if (!c || !underway) return;
+    c.elapsed+=dt;
+    if (c.kind!=='mail') {
+      const heel=Math.max(0,Math.abs(Boat.roll)-.24);
+      const previous=c.condition;
+      const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
+      // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
+      const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018);
+      c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor());
+      const impacts=slam>1.15 || heel>.13;
+      if (impacts && !c.rattling && c.condition<previous && S.simT>=(c.nextClink || 0)) {
+        c.clinkHint=landing?'船底拍进浪里，玻璃箱跟着一震':slam>1.15?'箱里叮地一碰，船头正在拍浪':'玻璃碰着箱边了，试着收一点帆';
+        c.clinkUntil=S.simT+4; c.nextClink=S.simT+14;
+        if (Fishing.phase==='off' && !Naturalist.active && !TempleView.active) {
+          Snd.glassTap(c.origin==='home',clamp(Math.max(heel,slam/3),0,1));
+        }
+      }
+      c.rattling=impacts;
+    }
+    c.x=Weather.absX(); c.z=Weather.absZ();
+    this.sinceSave+=dt;
+    if (this.sinceSave>=10) this.checkpoint();
+  },
+  checkpoint() {
+    const live=this.current();
+    if (!live || this.saving || this.sinceSave<=0) return;
+    this.saving=true; this.sinceSave=0;
+    const {id,x,z,elapsed,condition}=live;
+    Ledger.change(d=>{
+      const c=d.freight.cargo;
+      if (c?.id===id && c.owner===this.owner) Object.assign(c,{x,z,elapsed,condition});
+    }).catch(err=>UI.toast('货运进度保存失败 · '+err.message)).finally(()=>{this.saving=false;});
+  },
+  resume(id) {
+    return Ledger.change(d=>{
+      const c=d.freight.cargo;
+      if (c?.id!==id || chartLeg(Weather.absX(),Weather.absZ(),c.x,c.z).range>40) throw Error('靠近货物上次记录的船位后可接续');
+      c.owner=this.owner;
+    }).then(()=>{this.voyage=null; this.markDestination();});
+  },
+  lampSignal() {
+    const t=S.simT-this.litAt;
+    if (t<0 || t>=4) return 0;
+    const phase=t%2;
+    return 1.6*smooth(0,.16,phase)*(1-smooth(.85,1.16,phase));
+  },
+  deliver(id,fromDeck=false) {
+    return Ledger.change(d=>{
+      const saved=d.freight.cargo, live=this.current();
+      if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
+          PortOffice.atPort()?.id!==saved.destination) throw Error('把货送到收货港再交。');
+      const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
+      const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'卖出玻璃':'港口运费');
+      const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
+      const firstLight=lit && !d.freight.lensInstalled;
+      d.freight.completed++;
+      d.freight.lensInstalled ||= lit;
+      d.freight.cargo=null;
+      const amount=trade?'货款 '+trade.sale+' · 赔付 '+trade.claim+' · 本航'+
+        (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':'交货收入 '+receipt.gross+' 银币';
+      let words;
+      if (firstLight) words='阿岚举起透镜。「朝栈桥看，我试两下灯。」';
+      else if (saved.kind==='mail') words=live.elapsed<=180?'「来得正好！」岸上的人接过信，拆开了封蜡。':'「还以为信丢了。」收信人把信揣进了怀里。';
+      else if (trade) words=live.condition<.6?'货商拨开碎玻璃，逐件验了剩下的货。':'货商揭开草垫，招呼伙计把玻璃抬上岸。';
+      else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这块备用，下回起风我就放心了。」':'阿岚捧起裂了的透镜。「可惜，这一块装不上。」';
+      else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';
+      return {firstLight,words,amount:amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};
+    }).then(result=>{
+      if (result.firstLight) this.litAt=S.simT;
+      if (fromDeck) {
+        const el=byId('quay-reply');
+        el.firstElementChild.textContent=result.words; el.lastElementChild.textContent=result.amount;
+        this.reply={until:S.t+7}; Chart.updateRoute();
+      }
+      return result.words+' '+result.amount;
+    });
+  },
+  cancel(id) {
+    return Ledger.change(d=>{
+      if (d.freight.cargo?.id!==id) throw Error('运单已经变更');
+      if (d.freight.cargo.owner!==this.owner) throw Error('先接回这批货再撤。');
+      d.freight.cargo=null;
+    });
+  }
+};
+
+function renderPartnership(details,account,port,wasOpen) {
+  const holding=Treasury.position(account);
+  details.open=wasOpen ?? !!holding?.mature;
+  const summary=details.querySelector('summary span');
+  summary.textContent=holding
+    ? holding.elapsed+'/'+holding.periods+' 期 · '+(holding.mature?'可领 ':'可退 ')+holding.payout+' 银币'
+    : Treasury.shares.length+' 种份额可选';
+  if (holding?.mature) details.querySelector('.treasury-share-intro').textContent='本期分红已结算。靠港领回本金和分红后，可以再次入伙。';
+  const container=details.querySelector('.treasury-offers');
+  for (const share of holding?[holding]:Treasury.shares) {
+    const card=document.createElement('article'), header=document.createElement('header'), title=document.createElement('h4');
+    card.className='treasury-offer'; title.textContent=share.name;
+    const duration=document.createElement('span');
+    duration.textContent=holding ? (share.mature?'已到期':'已过 '+share.elapsed+' / '+share.periods+' 期') : share.periods+' 期合伙';
+    header.append(title,duration);
+    const terms=document.createElement('p'), foot=document.createElement('footer'), note=document.createElement('small'), button=document.createElement('button');
+    terms.id='share-terms-'+share.id; button.type='button'; button.setAttribute('aria-describedby',terms.id);
+    terms.textContent='本金 '+share.capital+' 银币 · 回款分红 '+share.percent+'%，最多 '+share.cap+' 银币。';
+    if (holding) {
+      const loss=share.capital-share.early;
+      note.textContent=share.mature ? '本金 '+share.capital+' + 分红 '+share.dividend :
+        '已累计分红 '+share.dividend+'。早退损失 '+loss+' 本金。';
+      button.textContent=(share.mature?'到期领取 ':'提前退伙 ')+share.payout;
+      button.dataset.officeKey=share.mature?'share-collect':'share-exit';
+      button.disabled=!port;
+      if (!share.mature) button.className='office-cancel';
+      button.onclick=async()=>{
+        if (!share.mature && !await confirmAction('提前退伙','收回 '+share.early+' 银币，损失 '+loss+' 银币本金，并放弃 '+share.dividend+' 银币分红。','退伙')) return;
+        PortOffice.run(()=>Treasury.redeem(port.id,share.ticket,share.payout,share.dividend));
+      };
+    } else {
+      const shortfall=Math.max(0,share.capital-account.coins);
+      note.textContent='提前退伙返 '+share.early+' 银币。'+(shortfall?'钱包还差 '+shortfall+' 银币。':'');
+      button.textContent='出资 '+share.capital; button.dataset.officeKey='share-buy-'+share.id;
+      button.disabled=!port || shortfall>0;
+      button.onclick=()=>PortOffice.run(()=>Treasury.subscribe(port.id,share.id));
+    }
+    foot.append(note,button); card.append(header,terms,foot); container.append(card);
+  }
+}
+
+function renderTreasury(root,shareOpen) {
+  const account=Ledger.state, {finance,coins}=account, {debt,turn}=finance;
+  const port=PortOffice.atPort(), terms=Treasury.terms(account);
+  root.append(byId('treasury-page').content.cloneNode(true));
+  const field=selector=>root.querySelector(selector);
+  const number=value=>value.toLocaleString('zh-CN');
+  field('[data-figure=cash]').textContent=number(coins);
+  field('[data-figure=debt]').textContent=number(debt);
+  field('[data-figure=debt]').toggleAttribute('data-owing',debt>0);
+  field('[data-figure=net]').textContent=number(coins-debt);
+
+  field('.treasury-rank').textContent=terms.rank;
+  const next=!terms.nextTier?'已跑完 '+number(turn)+' 笔，信誉到顶了':'再跑 '+number(terms.nextTier.turn-turn)+' 笔升档（'+number(turn)+' / '+number(terms.nextTier.turn)+'）';
+  field('.treasury-standing').textContent='可借额度 '+number(terms.limit)+' 银币 · '+next;
+  if (terms.nextTier) {
+    const preview=field('.treasury-next'); preview.hidden=false;
+    preview.textContent='下档可借 '+number(terms.nextTier.limit)+' 银币，票费降至 '+terms.nextTier.rate+'%。';
+  }
+  if (debt && finance.loan) {
+    const {principal,fee,total}=finance.loan, original=field('.treasury-original');
+    original.hidden=false; original.textContent='原借据 · 本金 '+number(principal)+' + 票费 '+number(fee)+' · 已还 '+number(total-debt)+' 银币';
+  }
+  field('.treasury-offshore').hidden=!!port;
+  const paymentRule='交货、交邮或给饭馆交鱼时，拿这笔收入的 25% 还款。有零头按一枚银币算，直到还清。';
+  field('.treasury-terms').textContent=debt
+    ? paymentRule+' 靠港可提前归还，结清后可再借。'
+    : '借款一次收 '+terms.rate+'% 票费，有零头按一枚银币算。以后不再计息。'+paymentRule;
+
+  const option=(label,key,description,allowed,callback)=>{
+    const row=document.createElement('div'), note=document.createElement('small'), button=document.createElement('button');
+    row.className='treasury-option'; note.id='terms-'+key; note.textContent=description;
+    button.type='button'; button.dataset.officeKey=key; button.textContent=label;
+    button.disabled=!port || !allowed; button.setAttribute('aria-describedby',note.id);
+    button.onclick=()=>PortOffice.run(callback);
+    row.append(note,button); field('.treasury-options').append(row);
+  };
+  if (debt) {
+    for (const amount of new Set([Math.min(20,debt),debt])) {
+      const left=debt-amount, available=amount<=coins;
+      option((left?'还款 ':'结清 ')+number(amount),'repay-'+amount,
+        available ? (left?'还后欠 '+number(left)+' 银币':'还后欠款归零') : '钱包还差 '+number(amount-coins)+' 银币',
+        available,()=>Treasury.repay(port.id,amount,finance.loanId,debt));
+    }
+  } else {
+    for (const amount of new Set([40,terms.limit])) {
+      const quote=Treasury.quote(account,amount);
+      option('借入 '+number(quote.principal),'borrow-'+amount,
+        '票费 '+number(quote.fee)+' · 共还 '+number(quote.total),true,()=>Treasury.borrow(port.id,quote.principal));
+    }
+  }
+
+  renderPartnership(field('.treasury-share'),account,port,shareOpen);
+  field('.treasury-totals').textContent='一共进账 '+number(finance.income)+' · 花出 '+number(finance.expense)+' 银币';
+  const table=field('.treasury-log table'), body=table.tBodies[0];
+  table.hidden=!finance.entries.length;
+  field('.treasury-empty').hidden=!!finance.entries.length;
+  for (const entry of finance.entries) {
+    const row=body.insertRow(), incoming=entry.amount>0;
+    row.insertCell().textContent=number(entry.turn);
+    row.insertCell().textContent=entry.label;
+    const amount=row.insertCell(); amount.textContent=(incoming?'+':'')+number(entry.amount);
+    amount.dataset.direction=incoming?'in':'out';
+    row.insertCell().textContent=number(entry.balance);
+  }
+}

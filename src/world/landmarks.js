@@ -1,0 +1,1012 @@
+/* ---------------- Whale & lighthouse geometry ---------------- */
+function buildWhale() {
+  const B = new MeshBuilder();
+  const NZ = 40, NA = 18, L0 = -7.6, L1 = 7.4;
+  const prof = z => { const t = (z - L0) / (L1 - L0); return 1.6 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.72)), 0.85) + 0.12; };
+  const P = [], C = [];
+  for (let i = 0; i <= NZ; i++) {
+    const z = L0 + (L1 - L0) * i / NZ, r = prof(z); P[i] = []; C[i] = [];
+    for (let j = 0; j <= NA; j++) {
+      const a = j / NA * TAU; const cx = Math.cos(a), cy = Math.sin(a);
+      const flat = z > 3 ? 0.78 : 0.9;
+      const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
+      const y = cy*r*flat*(cy<0?.95:1)+arch*Math.max(cy,0)**2+(z>4?(z-4)*-.06:0);
+      const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
+      P[i][j] = [cx*(r*1.05+rostrum), y, z];
+      const belly = smooth(-0.1, -0.6, cy);
+      let col = mix3([0.022, 0.024, 0.028], [0.5, 0.5, 0.52], belly * 0.85);
+      if (cy < -0.4 && z > -2 && z < 5) col = mix3(col, [0.35, 0.36, 0.38], 0.5 * Math.abs(Math.sin(a * 14))); // throat grooves
+      C[i][j] = col;
+    }
+  }
+  B.grid(P, C, 6, true);
+  const D = [0.022, 0.024, 0.028], Wt = [0.55, 0.55, 0.57];
+  // Cambered pectorals and flukes have a thick root and a tapering,
+  // recurved tip. Their pale undersides emerge as the breaching whale rolls.
+  const pectoral=[[1.10,-.47,2.67,1.30,.18],[1.73,-.62,2.79,.92,.19],[2.42,-.83,2.54,.44,.17],
+    [3.15,-1.11,2.07,.13,.13],[3.96,-1.43,1.30,-.12,.09],[4.73,-1.76,.61,-.36,.06],[5.28,-2.10,-.19,-.30,.018]];
+  const fluke=[[.01,0,-6.95,-8.21,.22],[.36,.012,-7.07,-8.70,.22],[1.08,.05,-7.20,-8.91,.18],
+    [1.84,.14,-7.69,-9.15,.13],[2.59,.22,-8.26,-9.30,.073],[3.10,.32,-8.95,-9.13,.022]];
+  for (const sx of [1, -1]) {
+    for(const section of [pectoral,fluke]){
+      const fins=[],tones=[];
+      for(const [x,y,front,aft,h] of section){
+        const ring=[],colors=[];
+        for(let i=0;i<=12;i++){
+          const angle=TAU*i/12, side=Math.sin(angle);
+          ring.push([x*sx,y+h*side,lerp(aft,front,.5+.5*Math.cos(angle))]);
+          colors.push(mix3(D,Wt,smooth(.14,-.85,side)*(section===fluke?.78:.92)));
+        }
+        fins.push(ring);tones.push(colors);
+      }
+      B.grid(fins,tones,6,sx<0);
+    }
+  }
+  // The short recurved dorsal rises from a long, low hump behind mid-back.
+  const finTip=[0,2.13,-3.57], crest=[0,1.90,-2.99], root=[0,1.45,-1.55], notch=[0,1.47,-3.29], aft=[0,1.13,-4.13];
+  for (const side of [-1,1]) {
+    const heel=[side*.26,1.1,-2.94];
+    B.tri(root,crest,heel,D,6); B.tri(heel,crest,finTip,D,6); B.tri(heel,finTip,notch,D,6); B.tri(heel,notch,aft,D,6);
+  }
+  return B.build();
+}
+const lighthouseLensY=19.4;
+function buildLighthouse() {
+  const B = new MeshBuilder();
+  for (let i = 0; i < 6; i++) {
+    const y0=i*3, y1=y0+3;
+    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i%2?[.49,.076,.048]:[.82,.79,.67],7);
+  }
+  B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], 2);
+  const iron = [0.047, 0.061, 0.061];
+  B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,2,true);
+  B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,2,true);
+  // The compact Fresnel optic is visible between the gallery uprights.
+  const glass=[.59,.66,.57];
+  for(let i=0;i<5;i++){
+    const y=18.94+i*.18, waist=.43+.13*Math.sin(Math.PI*(i+.5)/5);
+    B.cyl([0,y,0],[0,y+.13,0],waist*.89,waist,16,glass,3);
+    B.cyl([0,y+.13,0],[0,y+.18,0],waist,waist*.88,16,glass,3);
+  }
+  // Recessed landings follow the spiral staircase around the striped shaft.
+  for(let i=0;i<4;i++){
+    const y=3.1+3.6*i, a=.47+i*1.79, rad=2.3-.14*y/3+.012;
+    const wall=(side,height)=>[(rad-.0467*height)*Math.cos(a)+side*Math.sin(a),y+height,
+      (rad-.0467*height)*Math.sin(a)-side*Math.cos(a)];
+    B.quad(wall(-.24,0),wall(.24,0),wall(.24,.71),wall(-.24,.71),iron,7);
+  }
+  for (let i = 0; i < 8; i++) {
+    const phi = i / 8 * TAU, x = 1.28 * Math.cos(phi), z = 1.28 * Math.sin(phi);
+    B.cyl([x,18.3,z], [x,20.5,z], 0.095, 0.095, 4, iron, 2);
+    const rail=[2.04*Math.cos(phi),19.03,2.04*Math.sin(phi)];
+    B.cyl([rail[0],18.33,rail[2]],rail,.046,.046,5,iron,2);
+    B.cyl(rail,[2.04*Math.cos(phi+TAU/8),19.03,2.04*Math.sin(phi+TAU/8)],.053,.053,5,iron,2);
+  }
+  B.cyl([0, 20.4, 0], [0, 21.8, 0], 1.45, 0.15, 12, [0.08, 0.08, 0.08], 2);
+  B.cyl([0, 21.7, 0], [0, 22.7, 0], .09, .035, 6, iron, 2);
+  B.box(-3, -1, -3, 3, 0.2, 3, [0.5, 0.48, 0.45], 0);
+  B.box(1.5, 0, -1.4, 5.5, 3.2, 1.4, [0.82, 0.8, 0.76], 0);
+  const roof = [0.27,0.09,0.067];
+  B.quad([1.2,3.15,-1.7], [1.2,4.35,0], [5.8,4.35,0], [5.8,3.15,-1.7], roof, 7);
+  B.quad([5.8,3.15,1.7], [5.8,4.35,0], [1.2,4.35,0], [1.2,3.15,1.7], roof, 7);
+  B.tri([5.55,3.2,-1.4], [5.55,4.22,0], [5.55,3.2,1.4], [0.72,0.67,0.57], 7);
+  return B.build();
+}
+
+// Centres are navigable water alongside each berth, also used for trading and pilotage.
+const HARBOURS = [
+  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
+  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
+].map(port=>({...port, kind:'harbour', R:8, radius:40}));
+
+// Fixed landing stages use metres relative to their charted mooring. The
+// centre of each mooring stays clear for a frigate to swing alongside.
+const harbourWorks = {
+  home:{x:24,z:19,deck:1.10,halfWidth:2.45,halfLength:8.2,gangway:0},
+  cape:{x:-22,z:16,deck:1.76,halfWidth:3.1,halfLength:9.4,gangway:46},
+};
+// Test the oriented waterline against each fender face. Chart soundings use
+// point probes here as well, so the pilot leaves the same structures clear.
+function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
+  const reach=halfLength+halfBeam;
+  for(const port of HARBOURS){
+    const work=harbourWorks[port.id];
+    const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
+    if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
+    for(const box of work.fenders){
+      const dx=x-box.x,dz=z-box.z;
+      let depth=Infinity,nx=0,nz=0;
+      for(const [ax,az] of [[1,0],[0,1],[sinH,cosH],[cosH,-sinH]]){
+        const offset=dx*ax+dz*az;
+        const pier=box.width*Math.abs(ax)+box.length*Math.abs(az);
+        const hull=halfLength*Math.abs(ax*sinH+az*cosH)+halfBeam*Math.abs(ax*cosH-az*sinH);
+        const overlap=pier+hull-Math.abs(offset);
+        if(overlap<=0){depth=0;break;}
+        if(overlap<depth){depth=overlap;const toward=offset>0?-1:1;nx=toward*ax;nz=toward*az;}
+      }
+      if(depth>0){
+        const rx=clamp(dx,-box.width,box.width)-dx,rz=clamp(dz,-box.length,box.length)-dz;
+        return {nx,nz,depth,lever:rz*nx-rx*nz};
+      }
+    }
+  }
+  return null;
+}
+// Small mooring signals are cut on the bias. The tied hoist stays straight while
+// the unsupported tip falls to leeward, exposing both sides of the cloth.
+function addShorePennant(mesh,x,y,z,length,drop,colour) {
+  const rows=[], colours=[];
+  for(let i=0;i<=12;i++){
+    const u=i/12, remaining=1-.98*u;
+    const curl=length*.14*Math.sin(8.4*u+.5)*u;
+    const mid=y-drop*(.32*u+.21*Math.sin(Math.PI*u));
+    rows.push([[x+length*u,mid+.5*drop*remaining,z+curl],
+      [x+length*u,mid-.5*drop*remaining,z+curl+.047*length*Math.sin(Math.PI*u)]]);
+    colours.push([scale3(colour,1.01-.05*u),scale3(colour,.84+.08*u)]);
+  }
+  mesh.grid(rows,colours,shoreCanvas,false);
+  mesh.grid(rows,colours,shoreCanvas,true);
+}
+function buildHarbourWorks(id) {
+  const B=new MeshBuilder(), work=harbourWorks[id], {deck,halfWidth:w,halfLength:l}=work;
+  const wood=[.31,.185,.087], worn=[.47,.319,.169], tar=[.045,.047,.039];
+  const cream=[.78,.69,.47], teal=[.054,.238,.218], iron=[.085,.106,.101], brass=[.46,.29,.111];
+  const lamps=[], timber=5;
+  function signal(x,z,height){
+    const y=deck+height;
+    B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,cream,0,true);
+    B.cyl([x,y-.52,z],[x,y-.37,z],.35,.30,12,iron,vesselMaterial.forgedIron,true);
+    B.cyl([x,y-.36,z],[x,y+.24,z],.245,.245,12,[.43,.64,.48],lamps.length?farPierLens:3,true);
+    for(let i=0;i<4;i++){
+      const a=i*Math.PI/2,px=x+.25*Math.sin(a),pz=z+.25*Math.cos(a);
+      B.cyl([px,y-.39,pz],[px,y+.28,pz],.024,.022,5,brass,2);
+    }
+    B.cyl([x,y+.25,z],[x,y+.48,z],.35,.09,12,iron,vesselMaterial.forgedIron,true);
+    lamps.push([x,y-.06,z]);
+  }
+  function crate(x,y,z,size){
+    const h=1.27*size, half=.72*size;
+    const crateWood=id==='home'?[.29,.227,.164]:worn;
+    for(let i=0;i<5;i++){
+      const bx=x-size+2*size*i/5;
+      B.box(bx,y,z-half,bx+2*size/5-.012,y+h,z+half,scale3(crateWood,id==='home'?.76+.043*i:.72+.051*i),timber);
+    }
+    for(const side of [-1,1]){
+      const px=x+side*size;
+      for(const by of [y+.085,y+h-.085]) B.box(px-.025,by-.054,z-half,px+.025,by+.054,z+half,wood,timber);
+    }
+    if(id==='home') for(const side of [-1,1]){
+      const face=z+side*(half+.014), start=x-size*.91,end=x+size*.91;
+      B.quad([start,y+.10,face],[start,y+.21,face],[end,y+h-.09,face],[end,y+h-.20,face],[.208,.168,.121],timber);
+      for(const [px,py] of [[start+.064,y+.163],[end-.064,y+h-.157]]){
+        B.cyl([px,py,face],[px,py,face+side*.012],.018,.018,7,iron,vesselMaterial.forgedIron,true);
+      }
+    }
+    for(const a of [-.74,.74]) B.box(x+size*a-.055,y-.012,z-size*.73,
+      x+size*a+.055,y+1.29*size,z+size*.73,tar,2);
+  }
+  if(id==='home'){
+    // A moored stores lighter: shallow hard-chined hull, painted boot stripe,
+    // raised stern and a canvas awning over the open delivery hatch.
+    const stations=[[-l,.44],[-l*.87,.87],[-l*.55,1],[l*.52,1],[l*.87,.71],[l,.08]];
+    // Fair the waterline through the surveyed ends and the parallel cargo hold.
+    const slope=i=>(stations[i+1][1]-stations[i][1])/(stations[i+1][0]-stations[i][0]);
+    const tangent=i=>{
+      if(i===0) return slope(0);
+      if(i===stations.length-1) return slope(i-1);
+      const a=slope(i-1), b=slope(i);
+      return a*b>0?2*a*b/(a+b):0;
+    };
+    const sections=[];
+    for(let i=0;i<stations.length-1;i++){
+      const [z,f]=stations[i], [end,g]=stations[i+1], dz=end-z, count=Math.ceil(dz/.55);
+      for(let j=0;j<count;j++){
+        const t=j/count, k=t*(1-t);
+        const wide=lerp(f,g,t*t*(3-2*t))+dz*k*((1-t)*tangent(i)-t*tangent(i+1));
+        sections.push([z+dz*t,w*wide]);
+      }
+    }
+    sections.push([l,w*.08]);
+    const boards=[[-.58,.18,.68,.94,tar],[.18,.43,.94,.975,[.057,.154,.133]],
+      [.43,.65,.975,.996,[.080,.197,.165]],[.65,.72,.996,1,[.37,.36,.265]],
+      [.72,.87,1,1,[.101,.217,.176]],[.87,deck,1,1,wood]];
+    for(let i=1;i<sections.length;i++){
+      const [z0,r0]=sections[i-1], [z1,r1]=sections[i];
+      for(const side of [-1,1]){
+        for(const [low,high,k0,k1,col] of boards){
+          const a=[side*r0*k0,low,z0], b=[side*r1*k0,low,z1], c=[side*r1*k1,high,z1], d=[side*r0*k1,high,z0];
+          if(side>0) B.quad(a,d,c,b,col,timber); else B.quad(a,b,c,d,col,timber);
+        }
+        // A projecting rubbing strake and a rounded rail throw a narrow shadow.
+        for(const [y,radius,pigment] of [[.76,.038,[.138,.115,.086]],[deck,.064,[.180,.157,.124]]]){
+          B.cyl([side*r0,y,z0],[side*r1,y,z1],radius,radius,8,pigment,timber);
+        }
+      }
+      B.quad([-r0,deck,z0],[-r1,deck,z1],[r1,deck,z1],[r0,deck,z0],[.283,.228,.167],pearlDeckMaterial);
+    }
+    for(const [z,r] of [sections[0],sections.at(-1)]) {
+      B.box(-r,-.30,z-.035,r,deck-.12,z+.035,[.083,.175,.142],timber);
+      B.box(-r,deck-.12,z-.039,r,deck,z+.039,wood,timber);
+    }
+    const canopy=[.302,.260,.206], binding=[.401,.368,.312], posts=[-4.9,.55];
+    for(const z of posts){
+      for(const x of [-1.73,1.73]) B.cyl([x,deck,z],[x,3.32,z],.076,.063,7,wood,timber);
+      B.cyl([-1.8,3.24,z],[1.8,3.24,z],.076,.076,7,worn,timber);
+    }
+    for(const side of [-1,1]){
+      const cloth=(u,t)=>{
+        const z=-5.3+6.24*t, sag=Math.sin(Math.PI*t);
+        const scallop=Math.sin(4*Math.PI*t+.25)*Math.sin(Math.PI*u);
+        return [side*(2.01*u+.018*scallop),3.94-.80*u-.20*Math.sin(Math.PI*u)
+          -.16*sag*(.68+.32*u)+.042*scallop,z];
+      };
+      for(let panel=0;panel<6;panel++){
+        const surface=[], shade=[], tone=scale3(canopy,1+.08*Math.sin(panel*5.7));
+        for(let j=0;j<=5;j++){
+          const t=(panel+j/5)/6, row=[], ink=[];
+          for(let k=0;k<=8;k++){
+            const u=k/8; row.push(cloth(u,t));
+            ink.push(scale3(tone,.92+.08*u-.05*Math.sin(Math.PI*j/5)*u+.04*Math.sin(k*1.7+t*.8)));
+          }
+          surface.push(row); shade.push(ink);
+          if(j>0){
+            const last=surface[j-1][8], hem=row[8];
+            B.quad(last,hem,[hem[0],hem[1]-.068,hem[2]],[last[0],last[1]-.068,last[2]],binding,shoreCanvas);
+          }
+        }
+        B.grid(surface,shade,shoreCanvas,side<0);
+        B.grid(surface,shade,shoreCanvas,side>0);
+        B.cord(surface[0].map(([x,y,z])=>[x,y+.009,z]),.010,.46,5);
+      }
+      for(const z of posts) {
+        const tip=cloth(1,(z+5.3)/6.24);
+        B.cord([tip,[side*2.14,2.44,z+.18],[side*2.26,deck+.07,z+.52]],.024,.50);
+      }
+      for(const z of [-4.9,-.6,3.5]){
+        // A continuous coil swells around the core of the hanging fender.
+        const length=Array.from({length:55},(_,j)=>{
+          const t=j/54,a=TAU*5.5*t,r=.085+.059*Math.sin(Math.PI*t);
+          return [side*(w+.073)+r*Math.cos(a),.40+.49*t,z+r*Math.sin(a)];
+        });
+        B.cord(length,.047,.33,6);
+        B.cord([[side*(w+.073),.87,z],[side*w,deck+.06,z+.07],[side*(w-.25),deck+.04,z+.18]],.026,.34,6);
+      }
+    }
+    crate(-.91,deck,-3.1,.75); crate(.68,deck,-3.8,.71); crate(.60,deck,-2.27,.65);
+    crate(-.65,deck,1.7,.71); crate(.42,deck,3.4,.83);
+    const mastZ=4.75;
+    B.cyl([0,deck,mastZ],[0,5.16,mastZ],.115,.073,8,wood,timber,true);
+    addShorePennant(B,0,4.78,mastZ,-1.72,.65,teal);
+    signal(-1.42,-5.89,2.46);
+  } else {
+    const top=deck-.13, joist=[.108,.087,.060], greyOak=[.246,.209,.149], damp=[.051,.064,.050];
+    const island=Islands.landmarks.find(i=>i.kind==='lighthouse'),port=HARBOURS.find(p=>p.id===id);
+    const bed=(x,z)=>islHeightJ(island,Globe.dx(port.x+work.x-island.x)+x,port.z+work.z-island.z+z);
+    const r=mulberry32(23904);
+    function pile(x,z,radius,cap){
+      const toe=bed(x,z)-.58,phase=r()*TAU,capTone=scale3(greyOak,.85+.19*r());
+      // Uneven splash marks wind round the whole trunk. At low water the
+      // dark tidal foot emerges below the silvered, end-grain head.
+      const rings=[],colour=[];
+      for(const [y,rad,col] of [[toe,.90,damp],[.02,.96,damp],[.51,.95,[.076,.077,.058]],
+        [.81,.98,[.142,.120,.083]],[cap-.05,1,capTone],[cap,.93,capTone]]){
+        const ring=[],tones=[];
+        for(let j=0;j<=12;j++){
+          const a=TAU*j/12,flute=1+.049*Math.sin(3*a+phase)+.025*Math.sin(5*a-phase);
+          const level=y===toe || y>cap-.09 ? y : y+.08*Math.sin(a+phase)+.035*Math.sin(3*a+phase);
+          ring.push([x+radius*flute*rad*Math.cos(a),Math.max(toe,level),z+radius*flute*rad*Math.sin(a)]);
+          tones.push(scale3(col,.92+.10*Math.sin(3*a+phase)));
+        }
+        rings.push(ring);colour.push(tones);
+      }
+      B.grid(rings,colour,timber,false);
+      const rim=rings.at(-1);
+      for(let i=0;i<12;i++)B.tri(rim[i+1],rim[i],[x,cap,z],capTone,timber);
+    }
+    const ties=[-8.4,-3,3,8.4],px=w-.39;
+    for(let i=0;i<80;i++){
+      const z=-l+i*2*l/80;
+      B.box(-w,top,z,w,deck,z+2*l/80-.010,scale3(greyOak,.84+.28*r()),timber);
+    }
+    for(const x of [-px,0,px])B.box(x-.13,top-.26,-l,x+.13,top,l,joist,timber);
+    for(const z of ties){
+      B.box(-w+.05,top-.53,z-.19,w-.05,top-.26,z+.19,scale3(joist,1.18),timber);
+      for(const side of [-1,1]){
+        const x=side*px;
+        pile(x,z,.25,deck+.22);
+        B.cyl([x,deck+.096,z],[x,deck+.16,z],.258,.258,12,iron,vesselMaterial.forgedIron);
+        // These knees carry the transverse cap back to its two bearing piles.
+        B.cyl([x,.41,z],[x-side*.92,top-.35,z],.124,.122,4,joist,timber);
+      }
+    }
+    for(const side of [-1,1]){
+      const x=side*(px+.13);
+      for(let i=1;i<ties.length;i++){
+        const z0=ties[i-1],z1=ties[i],up=i%2===1;
+        B.cyl([x,up?.32:top-.38,z0],[x,up?top-.38:.32,z1],.106,.106,4,joist,timber);
+        for(const [z,y] of [[z0,up?.32:top-.38],[z1,up?top-.38:.32]])
+          B.cyl([x,y,z],[x+side*.118,y,z],.052,.052,6,iron,vesselMaterial.forgedIron,true);
+      }
+    }
+    // The bed rises across the gangway at a skew. End the timber at the dry
+    // shoulder and bed the last treads into that slope, well above the wash.
+    let landing=-w;
+    while(landing> -work.gangway && bed(landing,0)<.12)landing-=.25;
+    const bays=Math.ceil((-landing-w)/3.75),bay=(-landing-w)/bays;
+    const boards=Math.round((-landing-w)/.23),board=(-landing-w)/boards;
+    for(let i=0;i<boards;i++){
+      const x=landing+i*board;
+      B.box(x,top,-1.14,x+board-.012,deck,1.14,scale3(greyOak,.78+.27*r()),timber);
+    }
+    for(const z of [-.88,.88])B.box(landing,top-.24,z-.105,-w,top,z+.105,joist,timber);
+    for(let i=0;i<=bays;i++){
+      const x=landing+i*bay;
+      B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
+      for(const z of [-1.05,1.05]){
+        pile(x,z,.155,deck+.92);
+        if(i<bays)B.cyl([x,deck+.82,z],[x+bay,deck+.82,z],.054,.054,8,worn,timber);
+      }
+    }
+    const sandstone=[.163,.149,.113];
+    // Trace both cheeks back to the measured bed at each riser. A straight
+    // flight here would stand clear of the falling side of the shore.
+    function shoulder(z,h){
+      let x=landing;
+      while(x> -work.gangway && bed(x,z)<h)x-=.20;
+      const low=bed(x+.20,z),rise=bed(x,z)-low;
+      return rise>.001 ? x+.20*(1-clamp((h-low)/rise,0,1)) : x;
+    }
+    // The first landing rests on coursed rubble. Only exposed cheeks are
+    // faced; the uphill ends of the courses disappear into the surveyed bed.
+    function abutment(a,b,cap){
+      const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+      const at=(u,y,push)=>[a[0]+dx*u-dz/length*push,y,a[1]+dz*u+dx/length*push];
+      for(let y=-.4;y<cap-.08;){
+        const high=Math.min(cap,y+.26+.11*r());
+        for(let u=0;u<1-.001;){
+          const v=Math.min(1,u+(.48+.54*r())/length),p=(v-u)*.026;
+          if(Math.min(bed(a[0]+dx*u,a[1]+dz*u),bed(a[0]+dx*v,a[1]+dz*v))<high){
+            const stone=scale3(sandstone,.56+.39*r()),rise=r()*.016,belly=.026+.024*r();
+            const lo=[at(u+p,y+.010,belly*.45),at(v-p,y+.013,belly*.48)];
+            const lip=[at(u+p*.4,high-.030-rise,belly),at(v-p*.5,high-.024,belly)];
+            const crown=[at(u+p,high-.008-rise,.010),at(v-p,high-.006,.010)];
+            B.quad(lo[0],lo[1],lip[1],lip[0],stone,coastMaterial.quayStone);
+            B.quad(lip[0],lip[1],crown[1],crown[0],scale3(stone,1.08),coastMaterial.quayStone);
+          }
+          u=v;
+        }
+        y=high;
+      }
+    }
+    const stepCorner=(i,t)=>{
+      const z=-.095*i+(2*t-1)*(1.13-.023*i);
+      return [i===0?landing:shoulder(z,deck+.165*(i-1)-.21),z];
+    };
+    for(let i=0;i<10;i++){
+      const h=deck+.165*i;
+      const cuts=[0,.27+.14*r(),.63+.13*r(),1];
+      for(let j=0;j<3;j++){
+        const a=cuts[j]+.003,b=cuts[j+1]-.003;
+        const outline=[stepCorner(i,a),stepCorner(i+1,a),stepCorner(i+1,b),stepCorner(i,b)];
+        const cx=outline.reduce((v,p)=>v+p[0],0)*.25,cz=outline.reduce((v,p)=>v+p[1],0)*.25;
+        const foot=outline.map(([x,z])=>[x,Math.min(h-.21,bed(x,z)-.16),z]);
+        const edge=outline.map(([x,z])=>[x,h-.035-.018*r(),z]);
+        const cap=outline.map(([x,z])=>[lerp(x,cx,.045),h+.012*r(),lerp(z,cz,.035)]);
+        const stone=scale3(sandstone,.76+.29*r());
+        for(let k=0;k<4;k++){
+          const next=(k+1)%4;
+          B.quad(foot[k],foot[next],edge[next],edge[k],scale3(stone,i===0?.46:.76),coastMaterial.quayStone);
+          B.quad(edge[k],edge[next],cap[next],cap[k],stone,coastMaterial.quayStone);
+        }
+        B.quad(...cap,stone,coastMaterial.quayStone);
+        if(i===0){
+          if(j===0)abutment(outline[0],outline[1],h-.14);
+          if(j===2)abutment(outline[2],outline[3],h-.14);
+          abutment(outline[3],outline[0],h-.14);
+        }
+      }
+    }
+    crate(-1.36,deck,-3.0,.77);crate(-1.38,deck,-4.39,.65);crate(-1.38,deck+.98,-3,.58);
+    // Braced unloading jib, head sheave and the slack return to the hand winch.
+    const z=1.85;
+    B.cyl([-1.32,deck,z],[-1.32,deck+4.6,z],.19,.145,9,wood,timber,true);
+    B.cyl([-1.32,deck+3.24,z],[2.72,deck+4.6,z],.141,.106,8,worn,timber,true);
+    B.cyl([-1.32,deck+1.02,z],[.92,deck+3.98,z],.12,.089,7,wood,timber);
+    B.cyl([-1.32,deck+4.54,z],[2.72,deck+4.60,z],.044,.044,6,tar,0);
+    B.cyl([2.63,deck+4.59,z-.14],[2.63,deck+4.59,z+.14],.21,.21,9,iron,vesselMaterial.forgedIron,true);
+    B.cyl([2.63,deck+4.41,z],[2.63,deck+1.68,z],.034,.034,6,tar,0);
+    for(const pz of [-7.08,7.08]) signal(w-.38,pz,3.30);
+  }
+  for(const z of [-l*.70,l*.69]) {
+    B.cyl([w-.56,deck,z],[w-.56,deck+.39,z],.12,.14,8,iron,vesselMaterial.forgedIron,true);
+    B.cyl([w-.56,deck+.37,z-.24],[w-.56,deck+.37,z+.24],.086,.086,8,iron,vesselMaterial.forgedIron,true);
+  }
+  const fenders=[{x:0,z:0,width:w,length:l}];
+  if(work.gangway) fenders.push({x:-(work.gangway+w)/2,z:0,width:(work.gangway-w)/2,length:1.18});
+  return {mesh:B.build(),lamps,fenders};
+}
+
+// Short bent-grass tussocks catch side light along the lighthouse terraces.
+// Sample the real cliff before planting each stool, including sloping roots.
+function addKeeperGrasses(B,I){
+  const r=mulberry32(45803),wind=I.s[1]+.45,wx=Math.cos(wind),wz=Math.sin(wind);
+  for(let i=0;i<200;i++){
+    const a=r()*TAU,rad=.96*Math.sqrt(r())*I.R*islShapeJ(I,a);
+    const cx=Math.cos(a)*rad,cz=Math.sin(a)*rad,spread=1.1+3.5*r();
+    const size=.20+.29*r(),sunlit=r(),count=3+Math.floor(9*r());
+    for(let j=0;j<count;j++){
+      const u=(r()-.5)*spread*2.8,v=(r()-.5)*spread;
+      const x=cx+wx*u-wz*v,z=cz+wz*u+wx*v,y=islHeightJ(I,x,z);
+      if(y<3.2 || (x>8.7 && x<18.9 && z>-12.4 && z<-5.6))continue;
+      const gx=(islHeightJ(I,x+.35,z)-islHeightJ(I,x-.35,z))/.70;
+      const gz=(islHeightJ(I,x,z+.35)-islHeightJ(I,x,z-.35))/.70;
+      const grade=Math.hypot(gx,gz);
+      if(grade>1.24)continue;
+      const h=size*(.78+.48*r())/(1+.26*grade);
+      const root=mix3([.039,.072,.024],[.090,.120,.037],sunlit);
+      for(let k=0;k<8;k++){
+        const f=r()*TAU,dx=Math.cos(f),dz=Math.sin(f),reach=h*(.28+.52*r());
+        const sx=x+dx*h*.28,sz=z+dz*h*.28,sy=y+gx*(sx-x)+gz*(sz-z)-.018;
+        const ex=dx*reach+wx*h*.46,ez=dz*reach+wz*h*.46,length=h*(.66+.50*r());
+        const width=.014+.030*h;
+        const tip=mix3(root,[.228,.230,.080],.24+.42*r());
+        const n=norm3([dx*.43-gx*.31,1,dz*.43-gz*.31]);
+        const left=[sx-dz*width,sy,sz+dx*width],right=[sx+dz*width,sy,sz-dx*width];
+        const elbow=[sx+ex*.33-dz*width*.65,sy+length*.68,sz+ez*.33+dx*width*.65];
+        B.tri(left,right,elbow,[root,root,tip],0,[n,n,n]);
+        B.tri(right,[sx+ex,sy+length,sz+ez],elbow,[root,tip,tip],0,[n,n,n]);
+      }
+    }
+  }
+}
+
+function addCapeRockfall(B,I){
+  const r=mulberry32(5419),stone=[.098,.077,.057];
+  // Detached bedding slabs fall in fans below the sandstone scarps. Find the
+  // *dry* foot on each ray. The existing quay and gangway each get clearance.
+  for(let fan=0;fan<22;fan++){
+    const a=TAU*(fan+.13+.74*r())/22,ux=Math.cos(a),uz=Math.sin(a);
+    const rim=I.R*islShapeJ(I,a);
+    let lo=0,hi=I.R*.24;
+    for(let k=0;k<8;k++){
+      const inset=(lo+hi)*.5;
+      if(islHeightJ(I,ux*(rim-inset),uz*(rim-inset))<1.05)lo=inset;else hi=inset;
+    }
+    const apron=rim-hi,back=islHeightJ(I,ux*(apron-6),uz*(apron-6));
+    if(back<4.5)continue;
+    const size=2.4+1.8*r(),strike=a+Math.PI*.5+(r()-.5)*.55;
+    const pieces=3+Math.floor(3*r());
+    for(let k=0;k<pieces;k++){
+      const toe=k/pieces,shift=(k-(pieces-1)*.5)*size*.86+(r()-.5)*1.8;
+      const rad=apron-.9-.7*r()+toe*.72,x=rad*ux-shift*uz,z=rad*uz+shift*ux;
+      const y=islHeightJ(I,x,z),w=size*(k===1?1.17:.37+.54*r()),d=w*(.34+.25*r());
+      if(y<.70 || y>3.75 || harbourContact(I.x+x,I.z+z,0,1,w+2,w+2))continue;
+      const h=w*(.33+.32*r()),tint=scale3(stone,.88+.27*r());
+      addShoreBoulder(B,I,r,x,y,z,w,d,h,tint,strike+(r()-.5)*.37,true);
+      // The cracked toe sheds smaller fragments down the same bedding plane.
+      const chips=mulberry32(8271+fan*217+k*19);
+      for(let j=0;j<3;j++){
+        const u=(chips()-.5)*w*3.2,v=(chips()-.26)*d*1.8;
+        const bx=x-uz*u+ux*v,bz=z+ux*u+uz*v,base=islHeightJ(I,bx,bz);
+        const width=w*(.15+.25*chips());
+        if(base<.25 || base>3.9 || harbourContact(I.x+bx,I.z+bz,0,1,width+2,width+2))continue;
+        addShoreBoulder(B,I,chips,bx,base,bz,width,width*.62,width*.44,tint,strike+.8*(chips()-.5),true);
+      }
+    }
+  }
+}
+
+function* placeShoreRocks(B,I,color,seed,count,size=1) {
+  const r=mulberry32(seed),strike=I.s[0]+.36*Math.sin(I.s[2]);
+  // A fractured rib supplies both the exposed cap and a tail of progressively
+  // smaller stones. Leave stretches of sand between these talus fans.
+  for(let i=0;i<Math.ceil(count/3);i++){
+    yield;
+    const a=r()*TAU,ux=Math.cos(a),uz=Math.sin(a),rim=I.R*islShapeJ(I,a);
+    const radius=(.65+.29*r())*rim,cx=radius*ux,cz=radius*uz,y=islHeightJ(I,cx,cz);
+    if(y<.24 || y>10)continue;
+    const rise=islHeightJ(I,cx-ux*2,cz-uz*2)-y;
+    if(rise<.40 && r()>.23)continue;
+    const width=size*(.83+2.5*r())*(1+.16*clamp(rise,0,2)),drift=strike+.43*(r()-.5);
+    const pieces=3+Math.floor(4*r());
+    for(let k=0;k<pieces;k++){
+      const toe=k/pieces,fan=(r()-.5)*width*(1+1.7*toe);
+      const x=cx+ux*width*2.5*toe+Math.cos(drift)*fan,z=cz+uz*width*2.5*toe+Math.sin(drift)*fan;
+      const ground=islHeightJ(I,x,z);
+      if(ground<.08 || ground>10.3)continue;
+      const w=width*(k?(.20+.32*r())*(1-.60*toe):1),d=w*(.39+.34*r());
+      addShoreBoulder(B,I,r,x,ground,z,w,d,w*(k?.28+.29*r():.27+.19*r()),color,drift+.43*(r()-.5));
+    }
+  }
+}
+function addShoreRocks(B,I,color,seed,count,size=1){
+  finishScenery(placeShoreRocks(B,I,color,seed,count,size));
+}
+function addShoreBoulder(B,I,r,x,y,z,w,d,h,color,stance,rockfall=false){
+  // A jointed plan, a single dipping cap and a chipped rim keep neighbouring
+  // fragments in the same bed. Their landward feet bury in the measured slope.
+  const strike=stance??(I.s[0]+.30*Math.sin(x*.034+z*.017)+.44*(r()-.5));
+  const co=Math.cos(strike),si=Math.sin(strike),rise=h*(.26+.36*r()),slip=h*(r()-.5)*.38;
+  const dry=smooth(1.3,6,y),weather=scale3(color,.82+.20*r());
+  const cap=mix3(scale3(weather,1.05),rockfall?[.133,.107,.076]:[.26,.264,.167],dry*(.12+.19*r()));
+  const notch=.11+.35*r(),back=.48+.61*r(),foot=[],edge=[],lip=[],top=[];
+  let low=y,high=y;
+  for(const [u,v] of [[-1,-.20],[-.87,-.71],[-.18,-1],[.65,-.88],[1,-.27],[.89,.52],[.30,back],[-.61,.86],[-.93,notch]]){
+    const du=u*w*(.92+.10*r()),dv=v*d*(.9+.15*r());
+    const dx=du*co-dv*si,dz=du*si+dv*co,ground=islHeightJ(I,x+dx,z+dz);
+    if(ground<(rockfall?.12:-.35))return;
+    low=Math.min(low,ground); high=Math.max(high,ground);
+    const plane=y+h*(.68+.09*r())+rise*u+slip*v;
+    const crest=Math.min(plane,ground+h*(.70+.25*r())),bevel=.74+.19*r();
+    foot.push([x+dx*.96,Math.min(ground-.36*w-.19,crest-.32*h),z+dz*.96]);
+    edge.push([x+dx,lerp(ground-.11,crest,.31),z+dz]);
+    lip.push([x+dx*.99,crest-.14*h,z+dz*.99]);
+    top.push([x+bevel*dx,crest,z+bevel*dz]);
+  }
+  // Loose blocks settle against a bank or in a pocket. Reject sites
+  // where the lower end would cantilever clear of a steep escarpment.
+  if(!rockfall && high-low>.68*w+.48*h)return;
+  const centre=[x-.10*w*co,y+.69*h-.10*rise,z-.10*w*si];
+  for(let k=0;k<top.length;k++){
+    const j=(k+1)%top.length;
+    const face=scale3(weather,.65+.17*r()),shoulder=mix3(face,cap,.34);
+    B.quad(foot[k],edge[k],edge[j],foot[j],face,coastMaterial.talus);
+    B.quad(edge[k],lip[k],lip[j],edge[j],shoulder,coastMaterial.talus);
+    B.quad(lip[k],top[k],top[j],lip[j],mix3(face,cap,.74),coastMaterial.talus);
+    B.tri(top[j],top[k],centre,cap,coastMaterial.talus);
+  }
+}
+// The two drowned reefs retain a few stones above their surveyed shelves.
+// The low broken footing and the tilted tablets remain visible in clear air.
+function buildReefRemains(I) {
+  const city=I.kind==='rlyeh', random=mulberry32(city?141:253), b=new MeshBuilder();
+  const blocks=city ? [
+    [65,-26,7.0,3.8,2.2,1.36], [66,-12,6.3,3.8,2.6,1.41], [67,1,5.7,3.6,2.4,1.44],
+    [69,15,4.6,3.4,1.4,1.31], [62,-30,4.6,3.2,1.6,-.24], [50,-28,5.1,3.0,1.25,-.22],
+    [54,-12,5.9,2.9,1.8,1.38], [57,1,4.5,2.4,1.4,1.43], [72,-6,3.0,1.8,1.1,-.61]
+  ] : [
+    [14,-14,3.3,1.6,5.5,.28], [20,-12,2.3,1.2,2.0,.31], [15,-21,5.7,2.1,1.7,-1.08],
+    [-2,-8,4.6,1.5,2.3,.40], [-10,9,3.0,1.7,1.6,-.74], [26,-9,2.3,1.4,.9,.61]
+  ];
+  for(const [x,z,halfLength,halfWidth,height,angle] of blocks){
+    const co=Math.cos(angle),si=Math.sin(angle),foot=[],joint=[],rim=[],cap=[];
+    const base=islHeightJ(I,x,z),lean=height*(city?.13:.29),fracture=(random()-.5)*.48;
+    const tint=scale3(city?[.094,.098,.083]:[.092,.112,.104],.88+.26*random());
+    for(const [u,v] of [[-.97,-.62],[-.73,-1],[.64,-1],[1,-.63],[.96,.62],[.57,1],[-.79,.92],[-1,.43]]){
+      const along=u*halfLength,across=v*halfWidth;
+      const dx=co*along-si*across,dz=si*along+co*across;
+      const ground=islHeightJ(I,x+dx,z+dz);
+      const top=base+height*(.85+fracture*u+.12*v+.10*random());
+      foot.push([x+dx,Math.min(ground-.42,top-.55*height),z+dz]);
+      joint.push([x+.99*dx-.13*si*lean,top-.36*height,z+.99*dz+.13*co*lean]);
+      rim.push([x+.97*dx-.70*si*lean,top-.13*height,z+.97*dz+.70*co*lean]);
+      cap.push([x+.84*dx-si*lean,top,z+.84*dz+co*lean]);
+    }
+    const crest=[x-si*lean,base+.92*height,z+co*lean];
+    for(let i=0;i<cap.length;i++){
+      const j=(i+1)%cap.length,face=scale3(tint,.72+.15*random());
+      b.quad(foot[i],joint[i],joint[j],foot[j],face,8);
+      b.quad(joint[i],rim[i],rim[j],joint[j],scale3(face,.86),8);
+      b.quad(rim[i],cap[i],cap[j],rim[j],tint,8);
+      b.tri(cap[j],cap[i],crest,scale3(tint,1.27),8);
+    }
+  }
+  return b.build();
+}
+// Eroded arch on a low rock shelf. Each section joins inner wall, outer
+// crown and both faces, so the opening reads from either side of the island.
+const moonGateSight = {angle:.49, u:14, v:-40};
+function buildStoneArch(I) {
+  const B = new MeshBuilder(), r = mulberry32(321);
+  const rings = [], shades = [];
+  const yaw = moonGateSight.angle, co = Math.cos(yaw), si = Math.sin(yaw);
+  addShoreRocks(B,I,[.44,.375,.265],901,145);
+  // The soffit follows the tidal cut. Sheet bedding gives the outside a broad,
+  // sloping roof and undercut lips, independent of the curve inside the vault.
+  const section = [[0,-.80],[.08,-1.01],[.23,-.89],[.26,-1.08],[.43,-1.02],[.48,-.88],[.54,-1.03],
+    [.70,-.94],[.79,-1.06],[.92,-.85],[.97,-.50],[1,-.14],[.99,.24],[.95,.69],[.84,.96],
+    [.78,1.04],[.72,.90],[.52,.96],[.41,1.05],[.27,.90],[.18,1.04],[.06,.92],[0,.74],[-.02,.19],[.02,-.27]];
+  for (let i=0;i<=106;i++) {
+    const t=Math.PI*i/106, sn=Math.sin(t), cs=Math.cos(t);
+    const vaultX = 15.4*cs+2.1*sn+.84*Math.sin(2*t);
+    const vaultY = -1.6+16.3*Math.pow(sn,.83)+1.16*Math.sin(3*t-.32)+.61*Math.sin(8*t);
+    const outerX = 41*cs+4.2*sn;
+    const outerY=.7+24.3*Math.pow(sn,.65)+4.1*cs+2.8*Math.sin(4*t+.6);
+    const depth = 7.2+3.6*cs*cs+1.9*Math.cos(3*t);
+    const drift = 2.1*Math.sin(2*t) + 1.6*cs;
+    rings[i] = []; shades[i] = [];
+    for (const [height, side] of section) {
+      const strata=fbmJ(t*11.7+.42*side,height*5.8+side*1.7,440,3);
+      const crack=smooth(.58,.80,strata);
+      const inner=smooth(.0,.46,height),weather=fbmJ(13.3*t+.37*side,1.8*side,791,3);
+      const xx=lerp(vaultX,outerX,height)+(strata-.5)*(1.15+.92*inner);
+      const zz=drift+side*(depth+(strata-.5)*4.1-2.0*crack)+1.05*Math.sin(5*t+height*2);
+      const y=lerp(vaultY,outerY,height)+.62*Math.sin(t*7+side)+(2.2+1.1*inner)*(strata-.5)-1.08*crack+.63*(weather-.44);
+      rings[i].push([co*xx+si*zz,y,-si*xx+co*zz]);
+      const exposure=.48+.46*height+.19*strata-.13*crack;
+      const shelter=(1-smooth(.055,.44,height))*(1-.52*smooth(.42,1.04,Math.abs(side)));
+      shades[i].push([exposure,shelter,side]);
+    }
+  }
+  // The two open ends are buried beneath the shelf.
+  rings.forEach(row => row.push(row[0]));
+  shades.forEach(row => row.push(row[0]));
+  B.grid(rings, shades, 8.375, false);
+  // Broken abutments taper into the shelf on each side of the opening.
+  for (const [cx, cz, rx, rz, h, chalk] of [[-30,1,16,14,12],[-42,2,12,11,6],[31,1,17,12,14],
+    [40,-6,15,9,10],[44,6,11,8,8],[23,-9,10,5,8],[-24,8,11,5,6],[moonGateSight.u,moonGateSight.v,3.3,3,7.2,true]]) {
+    const strata = [], colors = [], faults = Array.from({length:12}, () => .78 + .33*r());
+    const shelf = islHeightJ(I, co*cx+si*cz, -si*cx+co*cz);
+    for (const [height, radius] of [[-.2,1],[.19,.98],[.35,.86],[.68,.79],[.75,.66],[.93,.51],[1,.12]]) {
+      const row = [], color = [];
+      for (let k = 0; k < faults.length; k++) {
+        const a = k/faults.length*TAU, rad = radius*faults[k]*(.97+.06*r());
+        const x = cx + rx*rad*Math.cos(a) - Math.sign(cx)*height*2, z = cz + rz*rad*Math.sin(a);
+        row.push([co*x+si*z,shelf+h*height+.7*Math.sin(a+.5),-si*x+co*z]);
+        color.push(scale3(chalk?[.94,.91,.80]:[.59,.51,.405],.76+.24*r()));
+      }
+      row.push(row[0]); color.push(color[0]); strata.push(row); colors.push(color);
+    }
+    B.grid(strata, colors, 8.25, false);
+    const cap = strata[strata.length-1];
+    for (let i=1;i<cap.length-2;i++) B.tri(cap[0],cap[i],cap[i+1],[.45,.36,.26],8.25);
+  }
+  return B.build();
+}
+
+// The engraved foreplate and the fractured bedding behind it occupy separate
+// volumes. All of the relief depths are measured along the normal of the slab.
+function* buildDagonTablet(I,detailed) {
+  const mesh=new MeshBuilder(), mat=coastMaterial.drownedStone, random=mulberry32(551);
+  const yaw=-.19, co=Math.cos(yaw), si=Math.sin(yaw);
+  const world=(x,y,z)=>[co*x+si*z,y,25-si*x+co*z];
+  const stone=[.106,.117,.114], raw=[.075,.085,.086];
+  const tint=(rgb,k)=>[rgb[0]*k,rgb[1]*k,rgb[2]*k];
+  // Split fins rise through the broken crown and recede in several thick
+  // leaves on the uncarved flank. Joined bed edges end at different heights.
+  function splinter(x,z,half,depth,h,lean,slope,basal=false){
+    const face=[[-1,-.59],[-.76,-1],[.45,-.96],[.92,-.75],[1,.12],[.81,.89],[.08,1],[-.93,.73]];
+    const bed=face.map(([a,b])=>[a*(.93+.10*random()),b*(.92+.12*random()),random()]);
+    const rings=[], colours=[];
+    const breakAt=.36+.34*random(), topBias=.35+.92*random();
+    const exposed=basal ? .91 : 1.-.57*smooth(1.4,8.,-z-2.);
+    for(const [v,r] of [[0,1.04],[.16,1],[breakAt-.035,.97],[breakAt,.955],
+      [.79,.965],[.925,.94],[.974,.93],[1,.88]]){
+      const ring=[], shades=[];
+      for(const [a,b,k] of bed){
+        const top=h*(1+slope*a-(basal ? .07 : .047)*b)+Math.min(1.65,.18*h)*(k-.5)*topBias;
+        const yy=lerp(-1.,top,v);
+        const split=(k-.5)*.69*Math.sin(v*7.8+.7*k)+.15*Math.sin(11*v+.4*x);
+        const shear=smooth(breakAt-.035,breakAt,v)*(basal ? .22 : .56);
+        const chipped=v>.97 ? (1-k)**2*(basal ? .32 : .83) : 0;
+        ring.push(world(x+a*(r*half-chipped)+lean*v+split+shear,yy,
+          z+b*(r*depth-chipped)-(basal ? 0 : .14)*yy-.72*shear));
+        shades.push(tint(raw,exposed*(.76+.37*k+.24*v)*(b>.5?1.05:.81)*(v===breakAt ? .76 : 1)));
+      }
+      ring.push(ring[0]); shades.push(shades[0]); rings.push(ring); colours.push(shades);
+    }
+    // Geometric facet normals at the joints keep the rock angular at all distances.
+    for(let j=0;j<bed.length;j++)for(let i=0;i<rings.length-1;i++){
+      const a=rings[i][j],b=rings[i+1][j],c=rings[i+1][j+1],d=rings[i][j+1];
+      mesh.tri(a,b,c,[colours[i][j],colours[i+1][j],colours[i+1][j+1]],mat);
+      mesh.tri(a,c,d,[colours[i][j],colours[i+1][j+1],colours[i][j+1]],mat);
+    }
+    const last=rings.at(-1);
+    for(let j=1;j<bed.length-1;j++)mesh.tri(last[0],last[j+1],last[j],tint(stone,.99+.12*random()),mat);
+  }
+  for(const plate of [
+    [-9.2,-3,2.1,2.5,21.6,3.7,.055],[-6.9,-3.1,2,2.1,24.3,3.9,.050],
+    [-4.5,-3.4,2.45,2.3,26.3,4.4,.045],[-1.9,-3.1,2.15,2.2,28.7,4.9,.035],
+    [.6,-3.0,2.1,2.6,29.6,4.8,.048],[3.1,-3.3,1.72,2.15,29.1,4.9,.061],
+    [5.1,-3.9,1.92,2.15,31.0,4.8,.036],[7.5,-4.2,2.3,2.6,32.8,5.0,.040],
+    [9.7,-6,2.7,3.4,31.5,4.6,.040],[10.3,-7.5,1.35,2.4,29.2,5.1,-.058],
+    [11.0,-8.8,2.4,3.45,27.4,4.1,-.078],[11.9,-9.6,1.55,3.5,24.3,3.8,-.072],
+    [12.4,-11.0,2.7,3.4,22.4,4.0,-.096],[13.7,-13.5,3.3,4.5,16.8,3.7,-.10],
+    [15.8,-17.2,5.2,5.5,11.4,2,-.18],[19.8,-19.8,7.3,5.3,8.8,.8,-.37],
+    [23.3,-17.9,7.6,3.3,6.4,-.3,-.36]]) splinter(...plate);
+  for(const ledge of [
+    [-14,-5,6.8,3.1,5.5,1,.35],[-14,-.8,5.7,2.9,3.8,.3,.28],[-16,1.8,6.1,2.7,2.7,0,.25],
+    [-10,4.1,7.5,2.3,2.4,0,-.24],[-8,6.1,5,1.8,1.48,-.3,-.18],
+    [-1,5.0,6.5,2.6,1.53,-.3,-.18],[5.2,5.4,4.8,1.6,1.17,0,-.24],
+    [10.6,3.1,5.6,3.1,2.46,0,-.16],[17.8,1.7,8.4,2.5,3.42,.2,-.39],
+    [20.3,4.1,9.2,2.4,2.31,.2,-.31],[18.9,6.7,6.7,1.75,1.43,.1,-.28],
+    [25.0,-2.1,8.2,2.65,3.95,0,-.46]]) splinter(...ledge,true);
+
+  // Sculptor's layout coordinates on the face. Each closed silhouette gives
+  // a rounded rise above the cut field; the shallow grooves never add ink.
+  const sx=p=>(p-267)*.035, sy=p=>1.05+(725-p)*.035;
+  function contour(path,closed){
+    const pts=path.map(([x,y])=>[sx(x),sy(y)]);
+    const segments=pts.slice(closed?0:1).map((_,i)=>{
+      const [x,y]=pts[i], end=pts[(i+1)%pts.length], dx=end[0]-x,dy=end[1]-y;
+      return [x,y,dx,dy,1/Math.max(.0000001,dx*dx+dy*dy)];
+    });
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+    const l=Math.min(...xs)-.38,r=Math.max(...xs)+.38,b=Math.min(...ys)-.38,t=Math.max(...ys)+.38;
+    return (x,y)=>{
+      if(x<l || x>r || y<b || y>t)return -3;
+      let inside=false, near=1e6;
+      for(const [ox,oy,dx,dy,inv] of segments){
+        const a=x-ox,c=y-oy,f=clamp((a*dx+c*dy)*inv,0,1);
+        near=Math.min(near,(a-dx*f)**2+(c-dy*f)**2);
+        if(closed && (oy>y)!==(oy+dy>y) && a<c*dx/dy)inside=!inside;
+      }
+      return (inside?1:-1)*Math.sqrt(near);
+    };
+  }
+  const whale=contour([[55,188],[59,173],[76,162],[115,156],[164,151],[186,142],[198,142],
+    [207,137],[208,145],[271,139],[332,133],[356,126],[377,115],[384,114],[381,126],[418,139],
+    [452,144],[479,139],[504,128],[525,107],[531,93],[518,86],[504,83],[494,77],
+    [486,61],[485,55],[493,59],[510,59],[524,61],[534,70],[542,81],[550,71],[561,58],
+    [575,52],[597,47],[609,40],[600,57],[590,73],[576,82],[552,91],[540,106],[534,127],
+    [525,144],[509,163],[491,181],[459,202],[420,222],[373,236],[323,246],[305,245],
+    [317,257],[337,273],[349,275],[335,280],[308,279],[294,287],[289,299],[286,287],
+    [288,274],[271,261],[262,251],[248,259],[224,264],[194,262],[163,254],[130,242],
+    [97,226],[71,211],[58,199]],true);
+  const frog=contour([[87,696],[102,675],[109,658],[123,651],[139,627],[139,612],
+    [130,596],[125,583],[126,564],[137,531],[150,499],[157,477],[148,478],[127,493],
+    [115,501],[109,501],[104,484],[102,459],[102,438],[97,431],[78,430],[65,434],[49,440],
+    [59,431],[68,417],[66,404],[59,388],[67,397],[80,406],[93,409],[87,388],[83,366],
+    [92,380],[101,379],[108,369],[114,354],[115,381],[116,401],[128,391],[137,368],[138,387],
+    [149,393],[139,398],[125,408],[113,425],[115,447],[120,476],[142,462],[160,451],
+    [178,443],[191,432],[204,420],[200,413],[196,412],[210,401],[197,402],[214,386],
+    [226,371],[241,360],[251,353],[266,349],[285,347],[297,349],[312,352],[308,361],[295,375],
+    [287,388],[305,382],[317,378],[322,381],[314,387],[285,403],[275,415],[256,429],
+    [260,433],[279,430],[293,430],[312,426],[339,420],[355,400],[376,372],[384,355],
+    [383,343],[371,320],[366,312],[374,309],[389,327],[390,303],[397,282],[399,297],
+    [409,293],[421,282],[432,266],[430,283],[419,308],[437,303],[449,290],[453,282],
+    [455,289],[447,309],[469,308],[459,315],[438,331],[457,338],[466,350],[451,347],
+    [422,352],[404,360],[392,380],[379,409],[360,432],[347,443],[324,450],[295,462],
+    [275,468],[261,481],[251,508],[240,538],[221,560],[241,566],[266,572],[291,583],
+    [310,591],[321,599],[323,612],[314,623],[292,638],[271,655],[249,666],[217,684],
+    [216,689],[229,696],[242,706],[223,702],[218,707],[230,723],[215,715],[202,704],
+    [195,712],[180,723],[189,708],[199,697],[198,689],[202,677],[222,668],[239,651],
+    [254,629],[264,617],[272,607],[244,612],[220,616],[195,617],[176,613],[167,629],
+    [159,649],[154,674],[157,681],[169,684],[179,692],[159,689],[152,688],[141,694],
+    [125,707],[133,691],[111,697],[97,708],[105,690]],true);
+  // Convex anatomy under the raised outline. Long axes follow the back, thighs
+  // and forearms; several low lobes give the whale its characteristic arched jaw.
+  const muscles=[
+    [145,207,90,22,-.31,.43],[269,184,115,42,.07,.52],[401,169,87,27,.13,.44],
+    [483,143,57,15,.49,.31],[305,258,34,10,-.61,.29],[531,83,26,6,-.27,.18],
+    [263,369,32,18,.28,.40],[236,401,23,22,.37,.33],[203,482,68,27,.99,.65],
+    [161,569,41,19,1.20,.30],[239,595,67,20,-.05,.65],[266,644,48,13,.70,.46],
+    [288,442,49,12,.20,.47],[362,397,39,9,1.02,.35],[149,470,31,9,.49,.29],
+    [110,453,29,5,1.63,.22]];
+  const lobes=muscles.map(([x,y,a,b,angle,h])=>[sx(x),sy(y),a*.035,b*.035,Math.cos(angle),Math.sin(angle),h]);
+  function muscle(x,y){
+    let value=0;
+    for(const [ox,oy,a,b,c,s,h] of lobes){
+      const dx=x-ox,dy=y-oy,u=(dx*c+dy*s)/a,v=(dy*c-dx*s)/b;
+      const d=1-u*u-v*v; if(d>0)value+=h*d*d;
+    }
+    return value;
+  }
+  const crown=[[-1,20.1],[-.94,20.74],[-.76,21.18],[-.66,21.05],[-.41,22.19],
+    [-.36,22.04],[-.21,22.72],[.12,23.61],[.54,24.74],[.69,24.83],[.94,25.74],[1,25.86]];
+  function summit(u){
+    let i=1;while(i<crown.length-1 && crown[i][0]<u)i++;
+    const a=crown[i-1],b=crown[i];return lerp(a[1],b[1],(u-a[0])/(b[0]-a[0]));
+  }
+  function carved(x,y){
+    const basalt=fbmJ(x*.69,y*.77,461,2), grit=vnJ(x*3.4,y*3.7,854);
+    const xx=x+.043*(grit-.5),yy=y+.048*(basalt-.5);
+    const d=Math.max(whale(xx,yy),frog(xx,yy));
+    if(d<=-.24) return [0,0,0];
+    const skin=smooth(-.028,.10,d);
+    const shoulder=skin*(.34+.23*smooth(0,.47,d)+muscle(xx,yy));
+    const trough=(1-skin)*smooth(-.24,-.027,d);
+    return [shoulder-.19*trough,skin,trough];
+  }
+  function faceZ(x,y){
+    const coarse=fbmJ(x*.23,y*.25,733,2);
+    const strike=vnJ(x*.12,(y-.43*x)*1.2,423);
+    const fracture=x+.49*y-7.1+.23*Math.sin(y*.91);
+    return 2.42-.159*y+.034*x+.24*(coarse-.5)+.075*strike
+      -.18*(1-smooth(.05,.22,Math.abs(fracture)))*(1-smooth(4,11,y))
+      -.44*Math.max(0,x-9.4-.083*y);
+  }
+  function panel(u,v,front){
+    const y=lerp(-1.5,summit(u),v)-(1-front)*.25*v;
+    const x=lerp(-11.7+.19*y,9.55+.143*y,(u+1)*.5)+.16*(vnJ(y*.65,u+5,85)-.5)*(u**6);
+    const [rise,skin,trough]=front===1?carved(x,y):[0,0,0];
+    const lip=smooth(.95,.995,v)-smooth(.995,1.,v);
+    const z=faceZ(x,y)-(1-front)*(2.18+.35*Math.sin(.39*x)) +rise+.16*lip*front;
+    const base=fbmJ(x*.47,y*.39,233,2), spall=vnJ(x*2.31,y*2.64,92), tide=1-smooth(1,4.6,y+.76*base);
+    const worn=skin*(.90+.27*smooth(.36,.60,base));
+    const col=tint([.102+.059*worn-.023*tide,.112+.057*worn-.023*tide,.122+.049*worn-.021*tide],
+      (.78+.32*base+.18*spall)*(1-.50*trough)*(1-.36*tide)*(front===1?1+.12*lip:.64));
+    return [world(x,y,z),col];
+  }
+  function* grid(cols,rows,coords,flip){
+    const pp=[],cc=[];
+    for(let i=0;i<=cols;i++){
+      const row=[],shades=[];
+      for(let j=0;j<=rows;j++){const [p,c]=panel(...coords(i/cols,j/rows));row.push(p);shades.push(c);}
+      pp.push(row);cc.push(shades);
+      yield;
+    }
+    yield* mesh.gridRows(pp,cc,mat,flip);
+  }
+  const cols=detailed?112:26,rows=detailed?138:31;
+  yield* grid(cols,rows,(u,v)=>[2*u-1,v,1],false);
+  yield* grid(18,16,(u,v)=>[2*u-1,v,0],true);
+  yield* grid(cols,3,(u,v)=>[2*u-1,1,v],true);
+  yield* grid(3,rows,(u,v)=>[-1,v,u],false);
+  yield* grid(3,rows,(u,v)=>[1,v,u],true);
+  function surfacePoint(px,py,offset){
+    const x=sx(px),y=sy(py);return world(x,y,faceZ(x,y)+carved(x,y)[0]+offset);
+  }
+  I.reliefSamples=[[142,199],[269,365],[398,350]].map(([px,py])=>surfacePoint(px,py,.20));
+  if(detailed){
+    // The eye rims, scalloped throat, and load-bearing digits have tight edges
+    // below the rough slab's sampling interval. Each is a curved stone rib
+    // sunk into the figure, with a shadowed root and salt-rubbed crown.
+    function rib(path,width,rise,tone=1){
+      const points=[],colors=[];
+      const centres=[];
+      for(let k=0;k<path.length-1;k++){
+        const a=path[k],b=path[k+1],p=path[Math.max(0,k-1)],q=path[Math.min(path.length-1,k+2)];
+        const count=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/6));
+        for(let j=0;j<count;j++){
+          const t=j/count,t2=t*t,t3=t2*t;
+          centres.push([0,1].map(i=>.5*((2*a[i])+(-p[i]+b[i])*t+(2*p[i]-5*a[i]+4*b[i]-q[i])*t2+(-p[i]+3*a[i]-3*b[i]+q[i])*t3)));
+        }
+      }
+      centres.push(path.at(-1));
+      for(let i=0;i<centres.length;i++){
+        const [x,y]=centres[i],a=centres[Math.max(i-1,0)],b=centres[Math.min(i+1,centres.length-1)];
+        const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+        const abrasion=vnJ(x*.041,y*.037,383);
+        const taper=(.20+.80*smooth(0,2.5,Math.min(i,centres.length-1-i)))*(.68+.37*abrasion);
+        const row=[],sh=[];
+        for(const [w,h,k] of [[-1,-.046,.45],[-.51,.56,1.08],[0,1,1.29],[.52,.47,.88],[1,-.048,.47]]){
+          row.push(surfacePoint(x-w*dy/len*width*taper,y+w*dx/len*width*taper,h<0?h:h*rise*taper));
+          sh.push(tint([.198,.205,.197],tone*k*(.76+.37*abrasion)));
+        }
+        points.push(row);colors.push(sh);
+      }
+      mesh.grid(points,colors,mat,true);
+    }
+    rib([[58,188],[78,181],[131,181],[164,184],[184,191],[198,203],[213,208],[228,205]],3.1,.14,1.18);
+    rib([[194,204],[205,211],[219,214],[238,208],[248,201]],2.1,.12);
+    for(let k=0;k<8;k++){
+      const j=k*6;
+      rib([[65+j,192],[77+j*1.35,208],[106+j*1.75,226],[157+j*1.46,246-j*.12],[202+j*.72,253-j*.63],[227+j*.41,252-j*.87]],2.0,.085,1.04);
+    }
+    rib([[210,196],[218,191],[225,194],[224,199],[217,201],[211,198]],2.3,.12);
+    rib([[259,241],[258,228],[264,217],[275,217],[289,224]],2.3,.12);
+    rib([[484,60],[495,76],[519,87],[532,95],[525,112],[507,133]],2.25,.11);
+    rib([[532,95],[549,79],[570,65],[594,53]],2.1,.11);
+    rib([[310,356],[296,364],[282,381],[273,399],[280,403],[299,393],[317,384]],3.1,.16,1.20);
+    const eye=[];for(let k=0;k<=24;k++){const a=k/24*2*Math.PI;eye.push([267+10.4*Math.cos(a),364+9.4*Math.sin(a)]);}
+    rib(eye,2.85,.19,1.28);
+    // A surviving vitreous boss sits below its protective rim. The dark
+    // central pit is cut towards the whale and is visible above the jawline.
+    const eyeRows=[],eyeTones=[];
+    for(const [r,h,t] of [[1,-.027,.45],[.83,.035,.72],[.49,.15,1.11],[.26,.19,.58],[.08,.16,.41]]){
+      const row=[],shades=[];
+      for(let k=0;k<=20;k++){
+        const a=k*Math.PI/10;
+        row.push(surfacePoint(267+7.7*r*Math.cos(a)+1.2*(1-r),364-7.1*r*Math.sin(a)-(1-r),h));
+        shades.push(tint([.136,.146,.14],t*(.89+.11*Math.sin(a))));
+      }
+      eyeRows.push(row);eyeTones.push(shades);
+    }
+    mesh.grid(eyeRows,eyeTones,mat,true);
+    for(let k=0;k<3;k++){
+      const s=1-.20*k;
+      rib([[196,406],[214,394],[230,388],[241,393],[248,404],[244,416],[231,422],[210,416]].map(([a,b])=>[231+(a-231)*s,405+(b-405)*s]),2.3,.125,1.05);
+    }
+    rib([[152,551],[166,519],[190,484],[218,452],[239,437]],3.5,.14);
+    rib([[172,584],[188,574],[211,571],[240,576],[280,590],[303,598]],3.3,.17);
+    rib([[258,645],[271,630],[289,620],[306,613]],2.9,.12);
+    for(const path of [
+      [[64,388],[81,408],[102,424],[108,439],[111,464]],[[86,366],[92,387],[102,414],[105,426]],
+      [[114,356],[112,384],[109,410],[105,426]],[[139,369],[130,394],[118,410],[105,426]],
+      [[53,436],[77,427],[92,426],[105,426]],[[113,491],[125,478],[148,463],[161,453]],
+      [[369,313],[382,333],[391,349],[382,366],[367,392]],[[399,282],[397,310],[396,332],[391,350]],
+      [[432,270],[421,296],[407,324],[392,350]],[[454,284],[442,306],[418,329],[393,350]],
+      [[468,310],[439,325],[418,337],[393,350]],[[466,350],[439,348],[414,349],[393,352]],
+      [[269,453],[297,448],[322,439],[342,431],[352,417]]]) rib(path,2.1,.108,1.03);
+  }
+  return mesh.build();
+}
+
+function buildCoastalPines(I) {
+  const B=new MeshBuilder(), r=mulberry32(6831), bark=[.112,.085,.062];
+  // Two-metre cells store the actual shore and crown elevations for mist lighting.
+  const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
+  for(let z=0;z<size;z++) for(let x=0;x<size;x++){
+    const terrain=islHeightJ(I,2*x+1-size,2*z+1-size);
+    heights[2*(z*size+x)]=Math.round(clamp(terrain*4,0,255));
+  }
+  // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
+  // and darker interior, with depth shared by the terrain and the trees.
+  function spray(x,y,z,width,height,bearing) {
+    const peak=Math.round(clamp((y+height)*4,0,255)), rad=width+.8;
+    for(let row=Math.max(0,Math.floor((z+size-rad)/2));row<size && 2*row+1-size<z+rad;row++){
+      for(let col=Math.max(0,Math.floor((x+size-rad)/2));col<size && 2*col+1-size<x+rad;col++){
+        if((2*col+1-size-x)**2+(2*row+1-size-z)**2>rad*rad) continue;
+        const i=2*(row*size+col)+1; heights[i]=Math.max(heights[i],peak);
+      }
+    }
+    for(let plane=0;plane<3;plane++){
+      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=r();
+      const dx=c*width, dz=sn*width, lift=(r()-.5)*height*.44;
+      const at=(side,t)=>[x+side*dx+.22*t*width,y+t*height+side*lift,z+side*dz];
+      const p=[at(-1,-1),at(1,-1),at(1,1),at(-1,1)];
+      const uv=[[0,0,seed],[1,0,seed],[1,1,seed],[0,1,seed]];
+      const left=norm3([-c,.54,-sn]),right=norm3([c,.58,sn]), up=[.08,.98,.15];
+      B.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]],coastMaterial.pineNeedles,[left,right,up]);
+      B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],coastMaterial.pineNeedles,[left,up,up]);
+    }
+  }
+  // The oldest trees stand just below the crest. Front ranks are shorter,
+  // overlapped stands descending diagonally toward the eastern beach.
+  for(const [cx,cz,spread,count,scale] of [[-28,20,20,14,.90],[6,12,21,15,.80],[35,2,22,15,.68],[-19,45,23,19,.57],[19,42,15,14,.48],[6,-24,17,9,.66],[-15,-9,16,17,.64]]){
+    for(let i=0;i<count;i++){
+      const a=r()*TAU, radial=Math.sqrt(r())*spread;
+      const x=cx+radial*Math.cos(a), z=cz+radial*Math.sin(a), y=islHeightJ(I,x,z)-.44;
+      if(y<1.45) continue;
+      const h=(4.7+5.8*r()**1.6)*scale, lean=h*(.27+.25*r()), kink=(r()-.5)*h*.24;
+      const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
+      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7); B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
+      const phase=r()*TAU;
+      for(let tier=0;tier<5;tier++){
+        const t=.03+tier*.226, arm=phase+tier*2.41+.36*r();
+        const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
+        const range=h*(.40-.060*tier)*(.85+.36*r()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
+        const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
+        B.cyl(root,elbow,.018*h,.009*h,5,bark,7);
+        for(let j=0;j<4;j++){
+          const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
+          const y1=elbow[1]+h*(.05+.04*r()+.035*(j%2)), w=h*(.165+.065*r());
+          B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,7);
+          spray(x1,y1+.13*w,z1,w*(1.23-.055*tier),w*(.46+.2*r()),arm+j*.69);
+        }
+      }
+    }
+  }
+  for(let patch=0;patch<100;patch++){
+    const a=r()*TAU, radius=I.R*(.30+.65*r())*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);
+    const size=.82+1.8*r();
+    for(let j=0;j<7;j++){
+      const xx=x+size*(r()-.5)*4.9, zz=z+size*(r()-.5)*3.4, y=islHeightJ(I,xx,zz);
+      if(y>2.75) spray(xx,y-.055*size,zz,size*(.71+.48*r()),size*(.30+.18*r()),r()*TAU);
+    }
+  }
+  // Jointed rock shelves emerge from the same surveyed slope under every
+  // edge. Their low landward ends disappear into the shingle and heather.
+  for(const [x,z,length] of [[-34,43,21],[2,57,27],[34,36,23],[40,18,13],[-10,21,22],[-51,8,18],[7,-13,16]]){
+    for(let block=0;block<15;block++){
+      const run=(r()-.5)*length, cx=x+run,cz=z+.41*run+5.2*(r()-.5);
+      const foot=islHeightJ(I,cx,cz);
+      if(foot<.75) continue;
+      const width=.65+2.75*r(), height=.21+.16*width, rim=[], brow=[];
+      const light=.77+.36*r(), top=scale3([.31,.306,.26],light), side=scale3(top,.71);
+      for(let k=0;k<12;k++){
+        const a=k/12*TAU, u=width*(.72+.27*r())*Math.cos(a),v=width*(.39+.07*r())*Math.sin(a);
+        const dx=u-.38*v,dz=.38*u+v, px=cx+dx,pz=cz+dz;
+        rim.push([px,islHeightJ(I,px,pz)-.38,pz]);
+        const bx=cx+.80*dx,bz=cz+.80*dz;
+        // A broken slab has a dipping upper face; its uphill edge is buried.
+        brow.push([bx,foot+height*(.68+.17*r())+.11*u-.16*v,bz]);
+      }
+      const cap=[cx,foot+.77*height,cz];
+      for(let k=0;k<12;k++){
+        const j=(k+1)%12;
+        B.quad(rim[k],brow[k],brow[j],rim[j],side,8);
+        B.tri(brow[j],brow[k],cap,top,8);
+      }
+    }
+  }
+  I.mistHeights=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,I.mistHeights);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,size,size,0,gl.RG,gl.UNSIGNED_BYTE,heights);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return B.build();
+}

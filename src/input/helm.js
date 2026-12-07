@@ -1,0 +1,373 @@
+/* ---------- input ---------- */
+const Keys = {};
+const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
+// The helm command builds with a sustained press. The blade and the hull
+// still answer through the same rudder actuator and stern water flow.
+const keyHelm = {
+  side:0, held:0, pending:0,
+  pressedSide() {
+    return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
+  },
+  sample(dt) {
+    const side = this.pressedSide() || this.pending;
+    this.pending = 0;
+    if (TouchHelm.axis !== null || !side) {
+      this.side = this.held = 0;
+      return TouchHelm.axis ?? 0;
+    }
+    if (side !== this.side) {
+      // Start counterhelm promptly when the blade is still over to the other side.
+      this.held = .55 * smooth(.08,.48,-side*Boat.rudder);
+      this.side = side;
+    }
+    const fraction = .48 + .52*smooth(.08,.48,this.held+dt*.5);
+    this.held = Math.min(.62,this.held+dt);
+    return side*fraction;
+  }
+};
+// A short haul is an order to move a fifth of the sail. The halyard still
+// travels in helm time, including when the whole press falls between frames.
+const keyHalyard = {
+  target:null, rate:.3,
+  side() {
+    return Number(!!(Keys.KeyW || Keys.ArrowUp)) - Number(!!(Keys.KeyS || Keys.ArrowDown));
+  },
+  order(side) {
+    if (!side) { this.target=null; return; }
+    const extend=this.target!==null && side*(this.target-Boat.area)>0;
+    this.target=clamp((extend ? this.target : Boat.area)+side*.2,0,1);
+  },
+  sample(dt) {
+    const held=this.side();
+    if (this.target===null || dt<=0) return held;
+    const gap=this.target-Boat.area, travel=this.rate*dt;
+    if (Math.abs(gap)<=travel+1e-8) this.target=null;
+    return held || clamp(gap/travel,-1,1);
+  }
+};
+// A shortcut, a focused button and multiple fingers can hold the same order.
+const sailingKeySources = new Map();
+function pressSailingKey(code, source='shortcut') {
+  let sources=sailingKeySources.get(code);
+  if (!sources) {
+    sources=new Set();
+    sailingKeySources.set(code,sources);
+  }
+  sources.add(source);
+  if (Keys[code]) return;
+  // A complete tap can land between two rendered frames.
+  const before = keyHelm.pressedSide(), sailBefore=keyHalyard.side();
+  Keys[code] = true;
+  const after = keyHelm.pressedSide();
+  const sailAfter=keyHalyard.side();
+  if (sailAfter!==sailBefore) keyHalyard.order(sailAfter);
+  if (after !== before) {
+    keyHelm.pending = after;
+    PassagePilot.departureHeading=null;
+  }
+}
+function releaseSailingKey(code, source='shortcut', cancelled=false) {
+  const sources=sailingKeySources.get(code);
+  if (!sources?.delete(source) || sources.size) return;
+  sailingKeySources.delete(code);
+  const rudderBefore=keyHelm.pressedSide(), before=keyHalyard.side();
+  Keys[code]=false;
+  const after=keyHalyard.side();
+  // When opposite orders overlap, the last key still held takes the line.
+  if (!before && after) keyHalyard.order(after);
+  if (cancelled && before && !after) keyHalyard.target=null;
+  if (cancelled && rudderBefore!==keyHelm.pressedSide()) keyHelm.pending=keyHelm.pressedSide();
+}
+function cancelButtonOrder(code, keepPointers=false) {
+  for (const source of sailingKeySources.get(code) || []) {
+    if (source==='shortcut' || (keepPointers && typeof source==='number')) continue;
+    releaseSailingKey(code,source,true);
+  }
+}
+function cancelSailingButtons(group=document) {
+  for (const button of group.querySelectorAll('[data-steer]')) cancelButtonOrder(button.dataset.steer);
+}
+function bindSailingButton(button) {
+  const code=button.dataset.steer;
+  let pulseTimer;
+  const press=source=>{
+    PassagePilot.stop('已接管船舵'); setSail(true);
+    pressSailingKey(code,source);
+  };
+  button.onpointerdown=e=>{
+    if (e.button!==0) return;
+    button.setPointerCapture(e.pointerId);
+    press(e.pointerId);
+  };
+  button.onpointerup=e=>releaseSailingKey(code,e.pointerId);
+  button.onpointercancel=button.onlostpointercapture=e=>releaseSailingKey(code,e.pointerId,true);
+  const activation=e=>e.key===' ' || e.key==='Enter';
+  button.onkeydown=e=>{
+    if (!activation(e) || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) press(e.code || e.key);
+  };
+  button.onkeyup=e=>{
+    if (!activation(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    releaseSailingKey(code,e.code || e.key);
+  };
+  // A second finger may change focus while the first still has pointer capture.
+  button.onblur=()=>cancelButtonOrder(code,true);
+  button.onclick=e=>{
+    // Pointer presses already issued their order. Assistive clicks have no press duration.
+    if (e.detail!==0) return;
+    clearTimeout(pulseTimer);
+    releaseSailingKey(code,'click');
+    press('click');
+    pulseTimer=setTimeout(()=>releaseSailingKey(code,'click'),180);
+  };
+}
+const TouchHelm = {
+  axis: null, pointer: null,
+  set(fraction) {
+    const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
+    PassagePilot.departureHeading=null;
+    this.axis=-value; // Screen left is positive in the boat's steering frame.
+    thumb.style.setProperty('--grip',(50+50*value)+'%');
+    thumb.setAttribute('aria-valuenow',String(percent));
+    thumb.setAttribute('aria-valuetext',percent===0 ? '中舵' : (percent<0?'左舵 ':'右舵 ')+Math.abs(percent)+'%');
+  },
+  release() {
+    if(this.axis===null) return;
+    const thumb=byId('helm-axis'), id=this.pointer;
+    this.pointer=null;
+    this.set(0); this.axis=null;
+    if(id!==null && thumb.hasPointerCapture(id)) thumb.releasePointerCapture(id);
+  },
+  init() {
+    const thumb=byId('helm-axis'), rail=byId('helm-rail');
+    const move=e=>{
+      if(e.pointerId!==this.pointer) return;
+      const box=rail.getBoundingClientRect();
+      this.set(2*(e.clientX-box.left)/box.width-1);
+    };
+    thumb.onpointerdown=e=>{
+      if(this.pointer!==null || e.button!==0) return;
+      e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
+      this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
+    };
+    thumb.onpointermove=move;
+    thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
+      if(e.pointerId===this.pointer) this.release();
+    };
+    thumb.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer!==null) return;
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true);}
+      if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
+      else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
+    };
+    thumb.onkeyup=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation();
+      if(this.pointer===null) this.release();
+    };
+    thumb.onblur=()=>{if(this.pointer===null) this.release();};
+  }
+};
+function resetInput() {
+  TouchHelm.release();
+  sailingKeySources.clear();
+  for (const code in Keys) Keys[code] = false;
+  keyHelm.side = keyHelm.held = keyHelm.pending = 0;
+  keyHalyard.target=null;
+  FishingHUD.sideKeys.clear();
+  Fishing.sideTarget=0;
+  drag = null;
+  FishingHUD.release();
+  if (Fishing.held) Fishing.actionUp();
+  if (Fishing.phase==='fight' || Fishing.phase==='sound') FishingSound.stopSpool();
+}
+addEventListener('blur', resetInput);
+addEventListener('keydown', e => {
+  if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  if (byId('decision').open) return;
+  // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
+  const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
+    e.code.startsWith('Digit') ? e.code.slice(5) : e.code.startsWith('Numpad') && /^\d$/.test(e.key) ? e.key : e.code;
+  if (k==='Escape') cancelSailingButtons();
+  if (k==='Escape' && deckToolsOpen()) {
+    e.preventDefault(); closeDeckTools(); byId('deck-tools-toggle').focus(); return;
+  }
+  if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
+  if (byId('fish-book').open || byId('galley').open) return;
+  if (['b','c','f','g','h','k','p','u'].includes(k)) previewHarbour();
+  if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
+  if (Fishing.phase !== 'off') {
+    if (document.querySelector('dialog[open]')) return;
+    if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
+    if (k === 'f' || k === 'Escape') {
+      if (!e.repeat) toggleFishing();
+    } else if (e.code === 'Space') {
+      if (e.target.closest?.('button') && e.target.id !== 'fish-action') return;
+      if (!e.repeat) Fishing.actionDown();
+    } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      const direction = e.code === 'ArrowLeft' ? -1 : 1;
+      if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
+      else if (Fishing.phase==='retrieve') Fishing.reelGear=clamp(Fishing.reelGear+direction,0,2);
+      else FishingStation.adjustAim(direction * Math.PI / 24);
+    } else if (Fishing.phase==='fight' && (e.code==='KeyA' || e.code==='KeyD')) {
+      FishingHUD.sideKey(e.code,true);
+    } else if (e.code==='KeyN' && Fishing.phase==='fight') {
+      if (!e.repeat) Fishing.tryLand();
+    } else if (k==='p' && Fishing.phase==='ready') {
+      if (!e.repeat) FishingLead.start();
+    } else if (k === 'c') {
+      if (!e.repeat) FishingStation.toggleView();
+    } else if (k==='j' && Fishing.canTwitch) {
+      if (!e.repeat) Fishing.twitch();
+    } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+      if (Fishing.phase === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
+      else if (Fishing.phase==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
+    } else return;
+    e.preventDefault(); FishingHUD.update(0); return;
+  }
+  if (k === 'f' && !document.querySelector('dialog[open]')) {
+    if (!e.repeat) toggleFishing();
+    e.preventDefault(); return;
+  }
+  if (k==='k' && (!document.querySelector('dialog[open]') || PortOffice.panel.open)) {
+    if (!e.repeat) {if (PortOffice.panel.open) PortOffice.panel.close(); else PortOffice.open();}
+    e.preventDefault(); return;
+  }
+  if (k === 'g' || k === 'h' || k === 'b') {
+    if (!e.repeat) UI.togglePanel(k === 'g' ? 'chart' : k === 'b' ? 'fleet' : 'help');
+    e.preventDefault(); return;
+  }
+  if (document.querySelector('dialog[open]')) return;
+  if (k==='j' && !UI.hidden && !byId('quay-deliver').hidden) {
+    if (!e.repeat) byId('quay-deliver').click();
+    e.preventDefault(); return;
+  }
+  if (e.code.startsWith('Arrow')) e.preventDefault();
+  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+    PassagePilot.stop('已接管船舵'); setSail(true);
+  }
+  pressSailingKey(e.code);
+  if (e.repeat) return;
+  if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
+  if (k === 'Escape' && Naturalist.active) Naturalist.close();
+  if (UI.previewHotkeys) {
+    if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
+    if (k === 'y') UI.previewWeather(4);
+    if (k === '0') UI.previewWeather(-1);
+    if (k === '5') { Weather.jumpHour(17.55); UI.toast('时间 → 黄昏'); }
+    if (k === '6') { Weather.jumpHour(23); UI.toast('时间 → 深夜'); }
+    if (k === '7') { Weather.jumpHour(6.1); UI.toast('时间 → 清晨'); }
+    if (k === '8') { Whales.spawn(true); UI.toast('附近出现了鲸鱼'); }
+    if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); UI.toast('海鸟飞来'); }
+  }
+  if (k === 'r') UI.toggleTrim();
+  if (k === 'v' || ((k === 'c' || k === 'Escape') && TempleView.active)) { TempleView.toggle(); return; }
+  if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
+  if (k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
+  if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
+  if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
+  if (k === 'm') UI.toggleMusic();
+  if (k === 'u') {
+    closeDeckTools(); UI.hidden = !UI.hidden;
+    if (UI.hidden) cancelSailingButtons();
+    byId('hud').classList.toggle('hud-hidden', UI.hidden);
+  }
+});
+addEventListener('keyup', e => {
+  releaseSailingKey(e.code);
+  if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
+  if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {
+    if (FishingHUD.pointer === null) Fishing.actionUp(true);
+    FishingHUD.update(0);
+  }
+});
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  if (drag) {
+    if (drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
+      drag.second={id:e.pointerId,x:e.clientX,y:e.clientY};
+      canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
+  if (Cam.glanceUntil) {Cam.glanceUntil=0; Cam.first=true;}
+  drag={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Fishing.phase,
+    lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (drag.second) {
+    const finger=e.pointerId===drag.id ? drag : e.pointerId===drag.second.id ? drag.second : null;
+    if (!finger) return;
+    const before=Math.hypot(drag.x-drag.second.x,drag.y-drag.second.y);
+    finger.x=e.clientX; finger.y=e.clientY;
+    const after=Math.hypot(drag.x-drag.second.x,drag.y-drag.second.y);
+    if (before>2 && after>2) zoomCamera(before/after);
+    return;
+  }
+  if (e.pointerId!==drag.id) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if (drag.phase!==Fishing.phase) {
+    if (Fishing.phase==='fight' && ['retrieve','wait','bite'].includes(drag.phase)) {
+      // Start fight control at the last hand position and the rod's actual strike pose.
+      drag.startX=drag.x; drag.startY=drag.y; drag.lift=Fishing.liftTarget; drag.side=Fishing.sideTarget;
+    } else if (Fishing.phase==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
+      if (drag.phase==='wait') drag.startY=drag.y;
+    } else return;
+    drag.phase=Fishing.phase;
+  }
+  drag.x=e.clientX; drag.y=e.clientY;
+  if (Fishing.phase !== 'off') {
+    const pull=drag.startY-e.clientY;
+    if (Fishing.phase==='ready') FishingStation.adjustAim(dx*.004);
+    else if (Fishing.phase==='fight') {
+      Fishing.liftTarget=clamp(drag.lift+pull/clamp(canvas.clientHeight*.22,72,150),0,1);
+      Fishing.sideTarget=clamp(drag.side+(e.clientX-drag.startX)/clamp(canvas.clientWidth*.18,65,140),-1,1);
+    }
+    else if (Fishing.phase==='bite' || Fishing.canTwitch) {
+      if (!drag.flicked && pull>24) {
+        if (Fishing.phase==='bite') Fishing.setHook();
+        else Fishing.twitch();
+        drag.flicked=true;
+      }
+      // One lift per stroke. Lowering the hand resets it for the next lift.
+      if (drag.flicked) drag.startY=Math.min(drag.startY,e.clientY);
+      if (e.clientY>drag.startY) {
+        if (e.clientY-drag.startY>18) drag.flicked=false;
+        if (!drag.flicked) drag.startY=e.clientY;
+      }
+    }
+    return;
+  }
+  if (TempleView.active) {
+    TempleView.yaw = clamp(TempleView.yaw-dx*.004,-1.05,1.05);
+    TempleView.zoom(dy*.067);
+    return;
+  }
+  const inv = Cam.mode === 2 ? -1 : 1;
+  Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -1.14 : -0.04, 1.35); Cam.idle = 0;
+});
+canvas.addEventListener('lostpointercapture', e => {
+  if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
+});
+function zoomCamera(ratio) {
+  if (TempleView.active) TempleView.zoom(TempleView.distance*(ratio-1));
+  else if (Fishing.phase!=='off') FishingStation.lensScale=clamp(FishingStation.lensScale/ratio,.7,2.5);
+  else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);
+  else Cam.dist=clamp(Cam.dist*ratio,7,90);
+}
+canvas.addEventListener('wheel', e => {
+  zoomCamera(Math.exp(clamp(e.deltaY*.001,-3,3)));
+  e.preventDefault();
+}, { passive: false });
+
+function shipClock(hour=Weather.hour) {
+  const minutes=((Math.floor(hour*60)%1440)+1440)%1440;
+  return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
