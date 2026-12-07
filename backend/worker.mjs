@@ -1,3 +1,7 @@
+import {ENCOUNTER_PROTOCOL, ENCOUNTER_SCOPE, UUID} from './encounter-rendezvous.mjs';
+export {EncounterRendezvous} from './encounter-rendezvous.mjs';
+
+const BOTTLES_SCOPE = 'lonelysail:bottles:v1';
 const WORLD = 1;
 // World v1 follows DEPARTURE and Globe in src/world/coastlines.js.
 const X_MIN = -314112, X_WIDTH = 76800, Z_MIN = 34816, Z_MAX = 73216;
@@ -6,7 +10,6 @@ const PAGE_SIZE = 12;
 const DAY = 86_400_000;
 const TTL = 30 * DAY;
 const CHALLENGE_TTL = 120_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const encoder = new TextEncoder();
 const bodyDecoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const budgets = {
@@ -58,13 +61,13 @@ function hmacKey(secret) {
   return crypto.subtle.importKey('raw', encoder.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign', 'verify']);
 }
 
-function hmacData(kind, url, origin, value) {
-  return encoder.encode(`lonelysail:bottles:v1:${kind}\n${url.origin}\n${origin}\n${value}`);
+function hmacData(kind, url, origin, value, scope) {
+  return encoder.encode(`${scope}:${kind}\n${url.origin}\n${origin}\n${value}`);
 }
 
-async function challenge(secret, url, origin, now) {
+async function challenge(secret, url, origin, now, scope = BOTTLES_SCOPE) {
   const value = `${now + CHALLENGE_TTL}.${crypto.randomUUID()}`;
-  const mac = await crypto.subtle.sign('HMAC', await hmacKey(secret), hmacData('challenge', url, origin, value));
+  const mac = await crypto.subtle.sign('HMAC', await hmacKey(secret), hmacData('challenge', url, origin, value, scope));
   return `${value}.${encode(mac)}`;
 }
 
@@ -97,7 +100,7 @@ async function readBody(request) {
 // LonelySky signs the exact method, target and body with a browser-generated
 // P-256 identity. Bind this protocol to LonelySail, this API origin, and a
 // short-lived server challenge for a different application and replay domain.
-async function authenticate(request, url, secret, origin, now, body) {
+async function authenticate(request, url, secret, origin, now, body, scope = BOTTLES_SCOPE) {
   const token = request.headers.get('X-LS-Challenge') || '';
   if (token.length !== 94) reject(401, 'INVALID_SIGNATURE', '匿名签名无效或已过期。');
   const [expires, nonce, tag] = token.split('.');
@@ -106,11 +109,11 @@ async function authenticate(request, url, secret, origin, now, body) {
   }
   try {
     const key = await hmacKey(secret);
-    const validChallenge = await crypto.subtle.verify('HMAC', key, decode(tag, 32), hmacData('challenge', url, origin, `${expires}.${nonce}`));
+    const validChallenge = await crypto.subtle.verify('HMAC', key, decode(tag, 32), hmacData('challenge', url, origin, `${expires}.${nonce}`, scope));
     if (!validChallenge) throw new Error('challenge');
     const publicKey = decode(request.headers.get('X-LS-Key'), 65);
     const verifier = await crypto.subtle.importKey('raw', publicKey, {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
-    const canonical = `lonelysail:bottles:v1\n${url.origin}\n${request.method}\n${url.pathname}${url.search}\n${token}\n${body}`;
+    const canonical = `${scope}\n${url.origin}\n${request.method}\n${url.pathname}${url.search}\n${token}\n${body}`;
     const signature = decode(request.headers.get('X-LS-Signature'), 64);
     if (!await crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, verifier, signature, encoder.encode(canonical))) throw new Error('signature');
     const owner = encode(await crypto.subtle.digest('SHA-256', publicKey));
@@ -118,8 +121,8 @@ async function authenticate(request, url, secret, origin, now, body) {
     // Keep the edge-provided address out of the database. Rotate the keyed
     // network counter each UTC day and also limit every anonymous public key.
     const networkKey = network && network.length <= 64 ? encode(await crypto.subtle.sign('HMAC', key,
-      hmacData('network', url, origin, `${Math.floor(now / DAY)}\n${network}`))) : owner;
-    return {owner, nonce, networkKey};
+      hmacData('network', url, origin, `${Math.floor(now / DAY)}\n${network}`, scope))) : owner;
+    return {owner, nonce, networkKey, challengeExpiresAt:Number(expires)};
   } catch {
     reject(401, 'INVALID_SIGNATURE', '匿名签名无效或已过期。');
   }
@@ -280,6 +283,38 @@ async function signedRequest(request, url, env, origin, now, action, id) {
   return response({ok: true}, origin);
 }
 
+async function encounters(request, url, env, origin, now, route) {
+  if (env.ENCOUNTERS_ENABLED !== 'true' || !env.ENCOUNTERS) {
+    reject(503, 'ENCOUNTERS_UNAVAILABLE', '海上偶遇暂不可用。', 60);
+  }
+  if (url.search) reject(400, 'INVALID_QUERY', '请求格式不正确。');
+  if (route === 'GET /v1/encounters/health') return response({ok: true, world: WORLD}, origin);
+  if (route === 'GET /v1/encounters/challenge') {
+    return response({challenge: await challenge(env.CHALLENGE_SECRET, url, origin, now, ENCOUNTER_SCOPE)}, origin);
+  }
+  if (route === 'POST /v1/encounters/ticket') {
+    const body = await readBody(request);
+    if (body) reject(400, 'INVALID_BODY', '偶遇凭证请求不接受正文。');
+    const auth = await authenticate(request, url, env.CHALLENGE_SECRET, origin, now, body, ENCOUNTER_SCOPE);
+    const instance = env.ENCOUNTERS.getByName('world-1');
+    const result = await instance.fetch('https://encounters.internal/ticket', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(auth)
+    });
+    return response(await result.json(), origin, result.status, result.status === 429 ? 60 : undefined);
+  }
+  if (route === 'GET /v1/encounters/socket') {
+    const [protocol, ticket, ...extra] = (request.headers.get('Sec-WebSocket-Protocol') || '').split(',').map(part => part.trim());
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket' ||
+        protocol !== ENCOUNTER_PROTOCOL || !UUID.test(ticket) || extra.length) {
+      reject(400, 'INVALID_SOCKET', '偶遇连接格式不正确。');
+    }
+    return env.ENCOUNTERS.getByName('world-1').fetch('https://encounters.internal/socket', {
+      headers:{Upgrade:'websocket', 'Sec-WebSocket-Protocol':ENCOUNTER_PROTOCOL, 'X-LS-Encounter-Ticket':ticket}
+    });
+  }
+  reject(404, 'NOT_FOUND', '找不到海上偶遇的这个入口。');
+}
+
 export async function prune(db, now) {
   // Child reports cascade on removal and are capped at 24 per bottle.
   await db.batch([
@@ -299,7 +334,7 @@ export default {
     try {
       if (url.href.length > 1024) reject(414, 'INVALID_QUERY', '请求过长。');
       if (request.method === 'OPTIONS') return response(null, origin, 204);
-      if (env.ONLINE_ENABLED === 'false' || !env.DB || !env.CHALLENGE_SECRET || env.CHALLENGE_SECRET.length < 32) {
+      if (env.ONLINE_ENABLED === 'false' || !env.CHALLENGE_SECRET || env.CHALLENGE_SECRET.length < 32) {
         reject(503, 'UNAVAILABLE', '海上邮局暂时休息。', 60);
       }
       if (env.REQUEST_LIMITER) {
@@ -307,6 +342,8 @@ export default {
         if (network && !(await env.REQUEST_LIMITER.limit({key: network})).success) reject(429, 'RATE_LIMIT', '请稍后再试。', 60);
       }
       const route = `${request.method} ${url.pathname}`;
+      if (url.pathname.startsWith('/v1/encounters/')) return await encounters(request, url, env, origin, now, route);
+      if (!env.DB) reject(503, 'UNAVAILABLE', '海上邮局暂时休息。', 60);
       if (route === 'GET /v1/health') {
         await statement(env.DB, 'SELECT 1 FROM bottles LIMIT 1').first();
         return response({ok: true, world: WORLD}, origin);
