@@ -30,7 +30,7 @@ function startVoyageRenderer() {
       actual:'three-webgl2', revision:capabilities.threeRevision,
       capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
     });
-    Object.defineProperty(window,'LoneSailRenderer',{value:info, enumerable:true});
+    Object.defineProperty(window,'LonelySailRenderer',{value:info, enumerable:true});
     window.GAME = {warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart};
     if (byId('fleet').open) showDockModels();
     if (QS.has('test')) {

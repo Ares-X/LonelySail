@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game=pathToFileURL(path.join(__dirname,'..','lone_sail_v2.html')).href+'?test';
+const game=pathToFileURL(path.join(__dirname,'..','lonelysail.html')).href+'?test';
 
 async function voyage(context) {
   const page=await context.newPage();

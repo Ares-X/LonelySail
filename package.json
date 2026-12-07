@@ -1,7 +1,7 @@
 {
-  "name": "lonely-sail",
+  "name": "lonelysail",
   "private": true,
-  "description": "孤帆 WebGL2 帆船游戏，发布网页与单文件离线版",
+  "description": "孤帆 · LonelySail WebGL2 帆船游戏，发布网页与单文件离线版",
   "scripts": {
     "build": "node tools/build-game.cjs",
     "build:web": "node tools/build-game.cjs --web",

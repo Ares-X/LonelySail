@@ -11,7 +11,7 @@ async function main() {
     let page=await browser.newPage({viewport:{width:1000,height:760}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     const visit=async()=>{
-      await page.goto(pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test');
+      await page.goto(pathToFileURL(path.resolve(__dirname,'..','lonelysail.html')).href+'?test');
       await page.evaluate(()=>Ledger.ready.then(()=>true));
     };
     const action=key=>page.locator('[data-office-key=salvage-'+key+']');

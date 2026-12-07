@@ -170,7 +170,7 @@ function drawnContact({x,z}){
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
-    const file=path.resolve(process.argv[2] || path.join(__dirname,'../lone_sail_v2.html'));
+    const file=path.resolve(process.argv[2] || path.join(__dirname,'../lonelysail.html'));
     for(const [scene,kind] of [['06','arch'],['07','needles']])for(const forceSRGB of [false,true]){
       const page=await browser.newPage({viewport:{width:960,height:540},offline:true});
       try{

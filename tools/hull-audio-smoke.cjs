@@ -148,7 +148,7 @@ async function main() {
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
-    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
     const results = {};
     for (const trial of [['moored'], ['departure'], ['calm','02'], ['fair','01'], ['gale','01','大风'],
       ['manual','01'], ['steady','01']]) {

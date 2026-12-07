@@ -13,7 +13,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const root = path.resolve(__dirname, '..');
 const atlas = path.join(root, 'output', '奇幻海域');
-const gameFile = path.join(root, 'lone_sail_v2.html');
+const gameFile = path.join(root, 'lonelysail.html');
 const game = pathToFileURL(gameFile).href;
 const ids = ['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
 const viewport = {width:1440, height:858};
@@ -349,7 +349,7 @@ async function main() {
   let revision;
   if(capture){
     revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-    const recorded=execFileSync('git',['show',revision+':lone_sail_v2.html'],{cwd:root,maxBuffer:8e6});
+    const recorded=execFileSync('git',['show',revision+':lonelysail.html'],{cwd:root,maxBuffer:8e6});
     assert.ok(source.equals(recorded),'正式出图需锁定游戏源码');
     await fs.mkdir(path.dirname(atlas),{recursive:true});
   }

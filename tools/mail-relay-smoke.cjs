@@ -12,7 +12,7 @@ async function main(){
     const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1060,height:740},hasTouch:touch});
     const p=await context.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
-    const url=pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test';
+    const url=pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'..','lonelysail.html'))).href+'?test';
     const load=async()=>{await p.goto(url);await p.evaluate(()=>Ledger.ready.then(()=>true));};
     const office=async()=>{
       await p.locator('#port-open').click();

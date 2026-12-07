@@ -5,7 +5,7 @@ const path=require('node:path');
 const {mkdir}=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html')));
+const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
 const photos=process.env.GALLEY_PHOTOS;
 
 async function restaurant(page) {

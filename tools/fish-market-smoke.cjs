@@ -5,7 +5,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const {cast,findBite,land}=require('./fishing-smoke.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html')));
+const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
 
 async function market(page,desk='market') {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();

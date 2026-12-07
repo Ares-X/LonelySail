@@ -125,7 +125,7 @@ async function captureMotion(page,dir,label){
 }
 
 async function main(){
-  const opts={baseline:'',candidate:path.join(__dirname,'..','lone_sail_v2.html'),site:'arch',
+  const opts={baseline:'',candidate:path.join(__dirname,'..','lonelysail.html'),site:'arch',
     output:path.join(__dirname,'..','output','nearshore'),quick:false,visuals:false,'visuals-only':false};
   for(const arg of process.argv.slice(2)){
     const key=arg.slice(2).split('=')[0],value=arg.slice(key.length+3);

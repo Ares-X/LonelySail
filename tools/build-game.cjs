@@ -54,7 +54,7 @@ function renderBuild(online, scene = bundleScene(root)) {
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
       .replace('<!-- game -->', () => '<script>\n' + runtime + '</script>');
   }
-  files.set(online ? 'index.html' : 'lone_sail_v2.html', html);
+  files.set(online ? 'index.html' : 'lonelysail.html', html);
   return files;
 }
 
@@ -102,7 +102,7 @@ function main() {
     }
     write(files, pages);
     fs.writeFileSync(record, JSON.stringify([...files.keys()]));
-    console.log('已生成 dist/index.html 与 ' + (files.size-1) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lone_sail_v2.html。'));
+    console.log('已生成 dist/index.html 与 ' + (files.size-1) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lonelysail.html。'));
   } else {
     console.error('Usage: node tools/build-game.cjs [--web|--check]');
     process.exitCode = 2;

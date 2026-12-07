@@ -152,7 +152,7 @@ function measureMovement() {
     await page.addInitScript(()=>{
       let seed=991;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
     });
-    const file=path.resolve(process.argv[2]||path.join(__dirname,'..','lone_sail_v2.html'));
+    const file=path.resolve(process.argv[2]||path.join(__dirname,'..','lonelysail.html'));
     await page.goto(pathToFileURL(file).href+'?test&scene=flying-fish');
     await page.waitForFunction(()=>!!window.GAME);
     await page.evaluate(waitForShoal);

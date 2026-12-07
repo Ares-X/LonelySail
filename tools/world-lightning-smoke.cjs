@@ -106,7 +106,7 @@ async function main(){
             return name==='EXT_color_buffer_float'?null:get.call(this,name);
           };
         });
-        const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html')));
+        const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
         await page.goto(url.href+'?test&scene=04');
         await page.waitForFunction(()=>Boolean(window.GAME) && !startupPrograms,{},{timeout:45000});
         const result=await page.evaluate(exerciseLightning);

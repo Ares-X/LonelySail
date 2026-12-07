@@ -110,7 +110,7 @@ async function probe() {
   return results;
 }
 (async()=>{
-  const file=process.argv[2]||path.resolve(__dirname,'../lone_sail_v2.html');
+  const file=process.argv[2]||path.resolve(__dirname,'../lonelysail.html');
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{

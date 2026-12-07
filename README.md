@@ -1,12 +1,12 @@
-# 孤帆 · Lone Sail
+# 孤帆 · LonelySail
 
 **简体中文** · [English](./README.en.md)
 
 > 一个人，一艘帆船，一片没有尽头般的海。
 
-[**启航 · 在线游玩**](https://lonelysail.ares-x.com/) ｜ [离线版](./lone_sail_v2.html) ｜ [航海手册](./docs/player-guide.md)
+[**启航 · 在线游玩**](https://lonelysail.app/) ｜ [离线版](./lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
 
-[![孤帆游戏封面](./assets/ui/harbour-cover.webp)](https://lonelysail.ares-x.com/)
+[![孤帆游戏封面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
 **《孤帆》是一款可以在浏览器中自由航行的 3D 帆船游戏。**
 
@@ -48,11 +48,11 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 | 浮翠环礁 | 热带岛屿、红树林与清浅海水 |
 | 北冕外海 | 碎冰、冰川与极光 |
 
-[去风剪松岛露营](https://lonelysail.ares-x.com/?scene=pine-camp) · [去白沙浅湾看海](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [驶向弦月列岛北槽](https://lonelysail.ares-x.com/?scene=ink-sea)
+[去风剪松岛露营](https://lonelysail.app/?scene=pine-camp) · [去白沙浅湾看海](https://lonelysail.app/?scene=glass-lagoon) · [驶向弦月列岛北槽](https://lonelysail.app/?scene=ink-sea)
 
 ## 第一次出海
 
-打开 [lonelysail.ares-x.com](https://lonelysail.ares-x.com/)，点击「启航」即可开始。支持键盘和触屏操作，无需安装。
+打开 [lonelysail.app](https://lonelysail.app/)，点击「启航」即可开始。支持键盘和触屏操作，无需安装。
 
 | 操作 | 按键 |
 | --- | --- |
@@ -67,7 +67,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 触屏玩家可拖动左下方的舵柄，在右下角「帆装」中升降帆。
 
-想离线游玩？下载 [lone_sail_v2.html](./lone_sail_v2.html) 到本地，在支持 WebGL 2 的浏览器中打开即可。游戏进度保存在当前浏览器；换设备或网站前可通过航海手册备份存档。若遇到显存不足或画面反复中断，可开启[低显存画质](https://lonelysail.ares-x.com/?graphics=safe)。
+想离线游玩？下载 [lonelysail.html](./lonelysail.html) 到本地，在支持 WebGL 2 的浏览器中打开即可。游戏进度保存在当前浏览器；换设备或网站前可通过航海手册备份存档。若遇到显存不足或画面反复中断，可开启[低显存画质](https://lonelysail.app/?graphics=safe)。
 
 更多操船技巧、航线、港口故事与存档迁移：[完整航海手册](./docs/player-guide.md)。
 

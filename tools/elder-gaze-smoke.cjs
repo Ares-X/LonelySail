@@ -12,7 +12,7 @@ async function main() {
     const page = await browser.newPage({viewport: {width: 768, height: 432}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    const url = pathToFileURL(path.join(__dirname, '..', 'lone_sail_v2.html'));
+    const url = pathToFileURL(path.join(__dirname, '..', 'lonelysail.html'));
     // Render only the apparition. Hold the fog at the first instant so that
     // drifting mist or a rolling camera cannot make an immobile body pass.
     for (const route of ['encounter=rlyeh','scene=17']) {

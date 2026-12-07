@@ -10,7 +10,7 @@ async function main() {
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
-    const url=pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test';
+    const url=pathToFileURL(path.resolve(__dirname,'..','lonelysail.html')).href+'?test';
     await page.goto(url); await page.evaluate(async()=>{await Ledger.ready; GAME.render();});
     await page.locator('#port-open').tap();
     assert.ok(await page.locator('.freight-counter summary').isVisible());

@@ -9,7 +9,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
   const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
-    const game=pathToFileURL(path.join(__dirname,'../lone_sail_v2.html'));
+    const game=pathToFileURL(path.join(__dirname,'../lonelysail.html'));
     const page=await browser.newPage({viewport:{width:800,height:600}});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -21,7 +21,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     await page.locator('#chart-marginalia summary').click();
     await page.locator('#chart-share').click();
     const link=await page.locator('#chart-share-link').inputValue();
-    assert.equal(link,'https://lonelysail.ares-x.com/?mark=cloud-mirror');
+    assert.equal(link,'https://lonelysail.app/?mark=cloud-mirror');
     await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{
       value:{writeText:async value=>{window.copiedMark=value;}}
     }));

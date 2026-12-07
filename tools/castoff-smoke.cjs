@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
 const url = pathToFileURL(file).href + '?test';
 
 async function castOff(page, ship='sloop') {

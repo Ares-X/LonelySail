@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
     const page=await browser.newPage({viewport:{width:850,height:650}});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(pathToFileURL(path.join(__dirname,'..','lone_sail_v2.html')).href+'?test');
+    await page.goto(pathToFileURL(path.join(__dirname,'..','lonelysail.html')).href+'?test');
     await page.evaluate(async()=>{
       await Ledger.ready;
       const boat={x:-277193.86557848833,z:55615.85441090777,heading:2.117106007433103,ship:'sloop',

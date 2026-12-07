@@ -6,7 +6,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html')));
+const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html')));
 const hours = {dawn:6, day:12, dusk:18, night:23};
 const presets = {clear:'无风', cloud:'阴天', wind:'大风', rain:'中雨', fog:'浓雾', storm:'暴雨'};
 const scene = ground => ground === 'coast' ? 'fishing-ledge' : ground === 'offshore' ? '' : ground;

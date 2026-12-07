@@ -5,7 +5,7 @@ const {mkdir}=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.join(__dirname,'..','lone_sail_v2.html')).href+'?test';
+const game=pathToFileURL(path.join(__dirname,'..','lonelysail.html')).href+'?test';
 async function post(page) {
   await page.locator('#port-open').click();
   await page.getByRole('button',{name:'海上邮栈',exact:true}).click();
