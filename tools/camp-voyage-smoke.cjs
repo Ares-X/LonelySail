@@ -56,40 +56,49 @@ async function capture(page, name) {
   if (shots) await page.screenshot({path:path.join(shots,name+'.png'),scale:'css'});
 }
 
-// Wait for the browser to paint a stable, hittable button, then for the actual
-// trusted click. Touch input can reach the compositor before the DOM click.
-async function pressControl(page, selector, action='click') {
-  const button=page.locator(selector);
-  const receipt=await button.evaluateHandle(element=>{
-    const events=[];
-    const receipt={clicked:false,events};
+// A manual voyage can leave the compositor idle between game frames. Use the
+// visible hit target, and present newly shown camp controls before touching them.
+async function pressControl(page, selector, touchSession) {
+  const hit=await page.waitForFunction(selector=>{
+    const button=document.querySelector(selector);
+    if (!button || button.disabled) return false;
+    button.scrollIntoView({block:'nearest',inline:'nearest'});
+    const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+    if (!r.width || !r.height || !button.contains(document.elementFromPoint(x,y))) return false;
+    const hit={x,y,clicked:false,events:[]};
     const record=event=>{
       const point=event.changedTouches?.[0] || event;
-      events.push({type:event.type,target:event.target.id || event.target.tagName,
+      hit.events.push({type:event.type,target:event.target.id || event.target.tagName,
         x:Math.round(point.clientX),y:Math.round(point.clientY)});
-      if (events.length>12) events.shift();
-      if (event.type==='click' && event.isTrusted && element.contains(event.target)) receipt.clicked=true;
+      if (hit.events.length>12) hit.events.shift();
+      if (event.type==='click' && event.isTrusted && button.contains(event.target)) hit.clicked=true;
     };
     const types=['touchstart','touchend','touchcancel','click'];
     for (const type of types) document.addEventListener(type,record,{capture:true,passive:true});
-    receipt.stop=()=>{for (const type of types) document.removeEventListener(type,record,true);};
-    return receipt;
-  });
+    hit.stop=()=>{for (const type of types) document.removeEventListener(type,record,true);};
+    return hit;
+  },selector,{polling:100});
   try {
-    if (action==='tap') await button.tap();
-    else await button.click();
-    await page.waitForFunction(receipt=>receipt.clicked,receipt,{polling:100});
+    const {x,y}=await hit.evaluate(({x,y})=>({x,y}));
+    if (touchSession) {
+      if (selector.startsWith('#camp-')) {
+        await touchSession.send('Page.captureScreenshot',{fromSurface:true,captureBeyondViewport:false,
+          clip:{x:Math.floor(x),y:Math.floor(y),width:1,height:1,scale:1}});
+      }
+      await touchSession.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+      await touchSession.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } else await page.mouse.click(x,y);
+    await page.waitForFunction(hit=>hit.clicked,hit,{polling:100});
   } catch (cause) {
-    const observation=await receipt.evaluate((receipt,selector)=>{
-      const box=document.querySelector(selector)?.getBoundingClientRect();
-      const view=visualViewport;
-      return {events:receipt.events,box:box?.toJSON(),dpr:devicePixelRatio,
+    const observation=await hit.evaluate((hit,selector)=>{
+      const box=document.querySelector(selector)?.getBoundingClientRect(), view=visualViewport;
+      return {x:hit.x,y:hit.y,events:hit.events,box:box?.toJSON(),dpr:devicePixelRatio,
         viewport:{width:view.width,height:view.height,scale:view.scale,left:view.offsetLeft,top:view.offsetTop}};
     },selector);
-    throw new Error('The '+action+' did not activate '+selector+': '+JSON.stringify(observation),{cause});
+    throw new Error('Input did not activate '+selector+': '+JSON.stringify(observation),{cause});
   } finally {
-    await receipt.evaluate(receipt=>receipt.stop());
-    await receipt.dispose();
+    await hit.evaluate(hit=>hit.stop());
+    await hit.dispose();
   }
 }
 
@@ -114,12 +123,11 @@ async function hold(page, session, key, seconds) {
 
 async function approach(page, session) {
   await waitForVoyageFrame(page);
-  const press = session?'tap':'click';
   const start = await page.evaluate(() => ({ship:sailQA.Boat.ship.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),sailed:sailQA.S.dist}));
-  await pressControl(page,'#deck-tools-toggle',press);
-  await pressControl(page,'#anchor-drop',press);
+  await pressControl(page,'#deck-tools-toggle',session);
+  await pressControl(page,'#anchor-drop',session);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
-  if (session) await pressControl(page,'#rig-toggle','tap');
+  if (session) await pressControl(page,'#rig-toggle',session);
   await hold(page,session,'d',8.25);
   await tick(page,7.75);
   await hold(page,session,'s',5.5);
@@ -139,9 +147,9 @@ async function approach(page, session) {
     return {range,speed,grounded,sailed:sailQA.S.dist,area:sailQA.Boat.area};
   });
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
-  if (session) await pressControl(page,'#rig-toggle','tap');
-  await pressControl(page,'#deck-tools-toggle',press);
-  await pressControl(page,'#anchor-drop',press);
+  if (session) await pressControl(page,'#rig-toggle',session);
+  await pressControl(page,'#deck-tools-toggle',session);
+  await pressControl(page,'#anchor-drop',session);
   const anchor = await page.evaluate(()=>sailQA.Anchorage.point);
   assert.ok(anchor?.kind==='sand' && anchor.depth>8 && anchor.depth<11,JSON.stringify(anchor));
   return {start,anchor,sailed:leg.sailed-start.sailed};
@@ -245,14 +253,14 @@ function fireState(page) {
   });
 }
 
-async function fireCycle(page,press) {
+async function fireCycle(page,session) {
   await page.waitForFunction(()=>{
     sailQA.step(.05);
     return sailQA.Snd.ready && sailQA.Snd.ctx.state==='running' && sailQA.CampAudio.visit===sailQA.CampLife.sample().visit;
   },null,{polling:100});
   const before=await fireState(page);
   const soundBefore=await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents);
-  await pressControl(page,'#camp-add-wood',press);
+  await pressControl(page,'#camp-add-wood',session);
   await page.evaluate(()=>sailQA.step(.05));
   const cold=await fireState(page);
   assert.equal(cold.fire.state,'out');
@@ -261,7 +269,7 @@ async function fireCycle(page,press) {
   assert.deepEqual([cold.fire.flame,cold.fire.heat,cold.light.intensity,cold.light.coalHeat],[0,0,0,0]);
   assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),soundBefore+1);
 
-  await pressControl(page,'#camp-ignite',press);
+  await pressControl(page,'#camp-ignite',session);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
     'Starting the fire plays its own recorded action');
   await tick(page,2);
@@ -269,13 +277,13 @@ async function fireCycle(page,press) {
   assert.equal(lit.fire.state,'small');
   assert.ok(lit.fire.flame>0 && lit.light.intensity>0 && lit.light.coalHeat>0);
 
-  await pressControl(page,'#camp-bank',press);
+  await pressControl(page,'#camp-bank',session);
   const banked=await fireState(page);
   assert.equal(banked.fire.state,'embers');
   assert.deepEqual([banked.fire.flame,banked.light.intensity],[0,0]);
   assert.ok(banked.fire.embers>0 && banked.light.coalHeat>0);
 
-  await pressControl(page,'#camp-add-wood',press);
+  await pressControl(page,'#camp-add-wood',session);
   await page.evaluate(()=>sailQA.step(.05));
   await tick(page,2);
   const relit=await fireState(page);
@@ -283,7 +291,7 @@ async function fireCycle(page,press) {
   assert.equal(relit.fire.feedId,banked.fire.feedId+1);
   assert.ok(relit.fire.flame>0 && relit.light.intensity>0);
 
-  await pressControl(page,'#camp-extinguish',press);
+  await pressControl(page,'#camp-extinguish',session);
   const out=await fireState(page);
   assert.equal(out.fire.state,'out');
   assert.deepEqual([out.fire.flame,out.fire.embers,out.fire.heat,out.light.intensity,out.light.coalHeat],[0,0,0,0,0]);
@@ -295,16 +303,16 @@ async function fireCycle(page,press) {
   assert.ok(woodTakes.every(cue=>cue.sampled));
 }
 
-async function cook(page,press) {
-  await pressControl(page,'#camp-ignite',press);
+async function cook(page,session) {
+  await pressControl(page,'#camp-ignite',session);
   await tick(page,.5);
   const before=await page.evaluate(()=>sailQA.CampLife.sample().fire.feedId);
-  await pressControl(page,'#camp-add-wood',press);
+  await pressControl(page,'#camp-add-wood',session);
   await tick(page,2);
   const hot=await page.evaluate(()=>sailQA.CampLife.sample().fire);
   assert.ok(hot.heat>0 && hot.feedId===before+1);
   await page.locator('#camp-fish').selectOption('sardine');
-  await pressControl(page,'#camp-grill',press);
+  await pressControl(page,'#camp-grill',session);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillSet' && cue.sampled)),
     'Placing fish on the grill plays its own recorded action');
   await page.evaluate(()=>{
@@ -314,22 +322,22 @@ async function cook(page,press) {
   });
   assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.foley.campSizzle),
     'Fish on the grill plays the sampled sizzle');
-  await pressControl(page,'#camp-turn',press);
+  await pressControl(page,'#camp-turn',session);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillTurn' && cue.sampled)),
     'Turning the fish plays a distinct recorded action');
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
   });
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
-  await pressControl(page,'#camp-serve',press);
+  await pressControl(page,'#camp-serve',session);
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round,null,{polling:100});
   await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.CampAudio.loops.has('sizzle');},null,{polling:100});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 
-async function fillHearth(page,press) {
+async function fillHearth(page,session) {
   const button=page.locator('#camp-add-wood');
-  await pressControl(page,'#camp-add-wood',press);
+  await pressControl(page,'#camp-add-wood',session);
   await page.evaluate(()=>sailQA.step(.05));
   assert.equal(await button.isDisabled(),true,'A full hearth disables the wood control');
   const full=await fireState(page);
@@ -343,8 +351,7 @@ async function fillHearth(page,press) {
 }
 
 async function ashore(page,session,anchor,mode) {
-  const press=session?'tap':'click';
-  await pressControl(page,'#shore-land',press);
+  await pressControl(page,'#shore-land',session);
   await page.waitForFunction(()=>sailQA.CampShore.active,null,{polling:100});
   await tick(page,1);
   await waitForProps(page);
@@ -375,9 +382,9 @@ async function ashore(page,session,anchor,mode) {
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');
   assert.equal(await page.evaluate(()=>sailQA.CampLife.inReach()),true);
-  await fireCycle(page,press);
-  await cook(page,press);
-  await fillHearth(page,press);
+  await fireCycle(page,session);
+  await cook(page,session);
+  await fillHearth(page,session);
   await walkTo(page,session,axes,1.3,-3.5);
   await page.evaluate(()=>sailQA.Weather.jumpHour(22));
   await tick(page,12);
@@ -385,7 +392,7 @@ async function ashore(page,session,anchor,mode) {
   const flame=await page.evaluate(()=>({fire:sailQA.CampLife.sample().fire.state,draws:sailQA.CampFirePass.stats.draws,
     objects:sailQA.harbourRenderer.camp.drawCounts.main,clock:sailQA.Weather.hour}));
   assert.ok(flame.draws>0 && flame.objects>0 && flame.clock>21,JSON.stringify(flame));
-  await pressControl(page,'#shore-help',press);
+  await pressControl(page,'#shore-help',session);
   const paused=await fireState(page);
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>sailQA.S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
@@ -421,12 +428,12 @@ async function ashore(page,session,anchor,mode) {
   assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
   assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
   assert.equal(drying.fireDelta,-256);
-  await pressControl(page,'#shore-seat',press);
+  await pressControl(page,'#shore-seat',session);
   assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
   assert.deepEqual(await page.evaluate(()=>sailQA.Anchorage.point),anchor);
   // Return to morning sailing conditions before weighing. Time and weather run on the same voyage clock ashore.
-  await pressControl(page,'#shore-help',press);
+  await pressControl(page,'#shore-help',session);
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
   for(let i=0;i<22 && await page.evaluate(()=>sailQA.Anchorage.exposed(sailQA.Anchorage.point));i++) await tick(page,8);
@@ -442,8 +449,8 @@ function resources(page) {
   });
 }
 
-async function leave(page,press) {
-  await pressControl(page,'#shore-return',press);
+async function leave(page,session) {
+  await pressControl(page,'#shore-return',session);
   await tick(page,.2);
   await page.evaluate(()=>sailQA.render());
   await page.waitForFunction(()=>!sailQA.CampAudio.stats().nodes,null,{polling:100});
@@ -483,7 +490,7 @@ async function repeatedVisits(page,baseline) {
       assert.ok(active.submissions>0 && active.targets>0 && active.programs>0 && !active.error,
         `Fire must render before leaving visit ${n+1}: ${JSON.stringify(active)}`);
     }
-    const stats=await leave(page,'click');
+    const stats=await leave(page);
     assert.deepEqual([stats.geometry,stats.textures],[baseline.geometry,baseline.textures],`Resource count after visit ${n+1}: ${JSON.stringify(stats)}`);
   }
   await tick(page,2);
@@ -510,7 +517,7 @@ async function run(browser,site,mobile) {
       } else if(url.protocol==='file:' && url.pathname!==new URL(offline).pathname) unexpected.push(url.href);
     });
     const session=mobile?await context.newCDPSession(page):null;
-    const mode=mobile?'touch-offline':'desktop-web', press=mobile?'tap':'click';
+    const mode=mobile?'touch-offline':'desktop-web';
     await page.goto((mobile?offline:site.origin+'/')+entry,{waitUntil:'commit'});
     await waitForVoyageFrame(page);
     const campRequests=()=>requests.filter(name=>/^\/assets\/camp\/stone-fire-pit\.[a-f0-9]{16}\.glb$/.test(name)).length;
@@ -521,7 +528,7 @@ async function run(browser,site,mobile) {
     const leg=await approach(page,session);
     assert.equal(campRequests(),mobile?0:1,'Passing the island reuses the prepared camp model');
     const ashoreResult=await ashore(page,session,leg.anchor,mode);
-    const baseline=await leave(page,press);
+    const baseline=await leave(page,session);
     if(!mobile) {
       await repeatedVisits(page,baseline);
       assert.equal(campRequests(),1,'Repeated visits must reuse the retained model bytes');
@@ -543,9 +550,9 @@ async function run(browser,site,mobile) {
     const restored=await page.evaluate(()=>({ship:sailQA.Boat.ship.id,anchor:sailQA.Anchorage.point}));
     assert.equal(restored.ship,leg.start.ship);
     assert.deepEqual(restored.anchor,leg.anchor);
-    await pressControl(page,'#anchor-raise',press);
+    await pressControl(page,'#anchor-raise',session);
     assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-    if(mobile) await pressControl(page,'#rig-toggle','tap');
+    if(mobile) await pressControl(page,'#rig-toggle',session);
     await hold(page,session,'w',1.8);
     await hold(page,session,'a',1);
     const sailing=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u,rudder:sailQA.Boat.rudder,error:sailQA.gl.getError()}));

@@ -1,6 +1,7 @@
 // Check the chart through pointer input, and the helm's time readout against actual simulated time.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -14,7 +15,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
     const page=await browser.newPage({viewport:{width:800,height:550}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url+'?test');
-    await page.locator('#launch').click();
+    await ensureUnderway(page);
     await page.locator('#chart-open').click();
     const stationary=await page.evaluate(async()=>{
       // The world chart opens first. Coastal landmarks load with the local chart.
@@ -30,8 +31,39 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
       const count=observer.takeRecords().length; observer.disconnect();
       return count;
     });
-    const box=await page.locator('#chart-plot').boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;
-    await page.mouse.move(x,y); await page.mouse.down();
+    const box=await page.locator('#chart-plot').boundingBox();
+    const drag=async(x,y,dx,dy)=>{
+      await page.mouse.move(x,y);await page.mouse.down();
+      await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
+    };
+    const centre=await page.evaluate(()=>sailQA.Chart.view.cx);
+    await drag(box.x+box.width*.45,box.y+box.height*.49,80,0);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.world,sailQA.Chart.view.cx,sailQA.Chart.target]),[true,centre,null]);
+    const entry=await page.evaluate(()=>{
+      const label=sailQA.Chart.labels.find(label=>label.I?.id==='star-tide');
+      return [(label.left+label.right)/2,(label.top+label.bottom)/2];
+    });
+    await page.mouse.click(box.x+entry[0],box.y+entry[1]);
+    assert.equal(await page.locator('#chart-title').textContent(),'星潮海');
+    const scale=await page.evaluate(()=>sailQA.Chart.view.scale);
+    await page.mouse.move(box.x+box.width*.6,box.y+box.height*.45);
+    await page.mouse.wheel(0,-120);
+    await page.waitForFunction(scale=>sailQA.Chart.view.scale>scale,scale);
+    await page.mouse.click(box.x+box.width*.5,box.y+box.height*.5,{button:'right'});
+    assert.equal(await page.locator('#chart-title').textContent(),'世界航海图');
+    await page.locator('#chart-local').click();
+    const label=await page.evaluate(()=>{
+      const label=sailQA.Chart.labels.find(label=>label.I);
+      return [(label.left+label.right)/2,(label.top+label.bottom)/2];
+    });
+    const local=await page.evaluate(()=>sailQA.Chart.view.cx);
+    await drag(box.x+label[0],box.y+label[1],40,35);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.view.cx,sailQA.Chart.target.id]),[local,'star-tide']);
+    const heading=await page.locator('#chart-title').boundingBox();
+    await drag(heading.x+3,heading.y+heading.height/2,heading.width-4,0);
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'');
+    const x=box.x+box.width*.44,y=box.y+box.height*.47;
+    await page.mouse.move(x,y);await page.mouse.down();
     const pan=await page.evaluate(async({x,y})=>{
       const draw=sailQA.Chart.draw, course=sailQA.courseTo, cx=sailQA.Chart.view.cx;
       let paints=0, courses=0;

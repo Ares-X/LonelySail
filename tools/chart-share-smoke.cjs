@@ -52,11 +52,12 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     assert.equal(positionLink.search,'');
     assert.equal(positionLink.hash,'#waypoint=1,-275712,54016');
     assert.equal(await page.evaluate(()=>sailQA.Chart.target),null);
-    await visit(positionLink.hash);
+    await visit('?test'+positionLink.hash);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.Chart.target.x,sailQA.Chart.target.z,sailQA.underway,
       sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.PassagePilot.target]),
       ['shared-waypoint',-275712,54016,false,-275712,54016,null]);
     await page.keyboard.press('g');
+    await page.locator('#chart[open]').waitFor();
     assert.equal(await page.locator('#chart-destination').textContent(),'共享航点');
     await page.waitForFunction(()=>document.querySelector('#chart').open &&
       sailQA.Chart.hits.some(hit=>hit.I===sailQA.Chart.target),null,{polling:100});

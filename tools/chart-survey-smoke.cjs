@@ -1,6 +1,8 @@
 // Verify the opt-in chart, the wrapped bitmap, and the normal download/import path.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
+const {waitForVoyageFrame}=require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
@@ -18,10 +20,9 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     const open=async()=>page.locator('#chart-open').click();
     const close=async()=>page.locator('#chart .panel-close').click();
     const mode=page.locator('#chart-survey-mode');
-    const basin=page.locator('#chart button.place').filter({has:page.getByText('风暴海峡',{exact:true})});
+    const basin=page.locator('#places').getByRole('button',{name:/风暴海峡/});
     await page.goto(url);
-    await page.evaluate(()=>sailQA.Ledger.ready);
-    await page.locator('#launch').click();
+    await ensureUnderway(page);
     await open();
     assert.equal(await mode.getAttribute('aria-pressed'),'false');
     assert.equal(await basin.isVisible(),true);
@@ -77,6 +78,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.equal(snapshot.account.exploration.cells,result.saved);
     assert.equal(snapshot.account.exploration.places.home,'回帆湾');
     await page.reload();
+    await waitForVoyageFrame(page);
     await page.evaluate(()=>sailQA.Ledger.ready);
     await open();
     assert.equal(await mode.getAttribute('aria-pressed'),'true');
