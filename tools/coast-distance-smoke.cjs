@@ -68,7 +68,7 @@ async function checkTransitions() {
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
     const page=await browser.newPage();
-    const gameFile=path.resolve(process.argv[2]||path.join(__dirname,'../lone_sail_v2.html'));
+    const gameFile=path.resolve(process.argv[2]||path.join(__dirname,'../lonelysail.html'));
     await page.goto(pathToFileURL(gameFile).href+'?test&scene=01');
     const results=await page.evaluate(checkTransitions);
     console.table(results);

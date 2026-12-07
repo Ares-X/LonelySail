@@ -1,6 +1,6 @@
 'use strict';
 /* ============================================================
-   孤帆 LONE SAIL — pure-code WebGL2 ocean voyage
+   孤帆 LonelySail — pure-code WebGL2 ocean voyage
    core: math + GL helpers
    ============================================================ */
 const TAU = Math.PI * 2;

@@ -14,7 +14,7 @@ function checkHTML(html, filename) {
   for (const [, source] of scripts) new Script(source, {filename});
 }
 
-const gamePath = path.join(__dirname, '..', 'lone_sail_v2.html');
+const gamePath = path.join(__dirname, '..', 'lonelysail.html');
 checkHTML(fs.readFileSync(gamePath, 'utf8'), gamePath);
 for (const [name, content] of renderBuild(true)) {
   if (name.endsWith('.html')) checkHTML(content, name);

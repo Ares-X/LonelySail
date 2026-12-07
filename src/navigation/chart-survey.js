@@ -122,7 +122,7 @@ const ChartSurvey={
     card.toBlob(blob=>{
       if (!blob) {byId('chart-survey-status').textContent='明信片未能生成。';return;}
       const href=URL.createObjectURL(blob), link=document.createElement('a');
-      link.href=href;link.download='lone-sail-'+place.id+'-postcard.png';
+      link.href=href;link.download='lonelysail-'+place.id+'-postcard.png';
       document.body.append(link);link.click();link.remove();
       setTimeout(()=>URL.revokeObjectURL(href),1000);
     });

@@ -27,12 +27,12 @@ async function serveGame(bytes) {
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') { res.writeHead(204); res.end(); return; }
-    if (pathname !== '/lone_sail_v2.html') { res.writeHead(404); res.end(); return; }
+    if (pathname !== '/lonelysail.html') { res.writeHead(404); res.end(); return; }
     res.writeHead(200, {'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
     res.end(bytes);
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
-  return { url: 'http://127.0.0.1:' + server.address().port + '/lone_sail_v2.html', close: () => {
+  return { url: 'http://127.0.0.1:' + server.address().port + '/lonelysail.html', close: () => {
     server.closeAllConnections();
     return new Promise(resolve => server.close(resolve));
   }};
@@ -422,7 +422,7 @@ function reviewHTML(scenes, report) {
     return `<article id="s${id}">
       <div class="scene-head">
         <h2><b>${id}</b> ${escape(title)}</h2>
-        <a class="sail" href="../../lone_sail_v2.html?scene=${id}" target="_blank" rel="noopener">从这里启航 ↗</a>
+        <a class="sail" href="../../lonelysail.html?scene=${id}" target="_blank" rel="noopener">从这里启航 ↗</a>
       </div>
       <p>${[place,weather,'目标镜头 '+camera].filter(Boolean).map(escape).join('　·　')}</p>
       <div class="pair">${src ? figure(path.relative(out,path.join(targets,src)),'目标效果图',title):''}${figure('frames/'+id+'.png','实机 WebGL 截图',title)}</div>
@@ -522,7 +522,7 @@ async function overview(browser, scenes, dir, output, paired = false) {
 
 async function main() {
   const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-  const filename=path.join(root,'lone_sail_v2.html');
+  const filename=path.join(root,'lonelysail.html');
   const html=await fs.readFile(filename);
   const check=process.argv.includes('--check');
   const draft=process.argv.find(arg=>arg==='--draft' || arg.startsWith('--draft='));
@@ -531,7 +531,7 @@ async function main() {
   let gitCommit=null,gameMatchesCommit=false;
   try {
     gitCommit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
-    const committedGame=execFileSync('git',['show',gitCommit+':lone_sail_v2.html'],{cwd:root,maxBuffer:16*1024*1024,stdio:['ignore','pipe','ignore']});
+    const committedGame=execFileSync('git',['show',gitCommit+':lonelysail.html'],{cwd:root,maxBuffer:16*1024*1024,stdio:['ignore','pipe','ignore']});
     gameMatchesCommit=html.equals(committedGame);
   } catch (error) { if(!draft && !check)throw error; }
   if (!draft && !check) assert.ok(gameMatchesCommit,'正式截图需要游戏文件与当前 Git 提交一致');
@@ -561,7 +561,7 @@ async function main() {
       const requested=draft.includes('=') ? new Set(draft.slice(8).split(',')) : new Set(scenes.map(s=>s.id));
       const chosen=scenes.filter(s=>requested.has(s.id));
       assert.ok(chosen.length>0 && chosen.length===requested.size,'填入 01 至 20 的编号');
-      const dest=customDir?path.resolve(customDir.slice(6)):await fs.mkdtemp(path.join(os.tmpdir(),'lone-sail-draft-'));
+      const dest=customDir?path.resolve(customDir.slice(6)):await fs.mkdtemp(path.join(os.tmpdir(),'lonelysail-draft-'));
       await fs.mkdir(dest,{recursive:true});
       console.log('候选截图目录',dest);
       for(const scene of chosen) {

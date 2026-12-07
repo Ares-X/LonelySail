@@ -185,7 +185,7 @@ function testPassProfiler() {
 }
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
-    file:path.resolve(__dirname,'..','lone_sail_v2.html'),output:null,
+    file:path.resolve(__dirname,'..','lonelysail.html'),output:null,
     quality:0,gpuPasses:false,harbourProfile:false,rounds:1,raw:false,visuals:null};
   for(const a of args){
     if(a==='--headless')continue;
@@ -350,7 +350,7 @@ async function measure(browser,o,name){
         return value;
       };
       state.harbourCounts=()=>{
-        const info=window.LoneSailRenderer?.capabilities;
+        const info=window.LonelySailRenderer?.capabilities;
         if(!info?.drawCounts || !info.passCounts)return {};
         return {drawCounts:{...info.drawCounts},passCounts:{...info.passCounts}};
       };

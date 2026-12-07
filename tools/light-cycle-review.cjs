@@ -16,7 +16,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const root = path.join(__dirname,'..');
 const output = path.join(root,'output','全天候光影');
 const viewport = {width:1280,height:720};
-const sourceFile = 'lone_sail_v2.html';
+const sourceFile = 'lonelysail.html';
 const camera = {eye:[-14,4.9,3],target:[2,2.6,3],fov:46};
 const clock = [
   ['dawn','黎明',5.60],['morning','晨光',6.60],['noon','正午',12],
@@ -355,7 +355,7 @@ function reviewPage() {
 <title>全天候光影 · 孤帆</title><style>
 *{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#102027;color:#f4eddd;font:16px/1.6 system-ui,sans-serif}main{max-width:1420px;margin:auto;padding:clamp(20px,4vw,60px)}h1,h2{font-family:"Songti SC",serif;font-weight:550}h1{font-size:clamp(34px,5vw,58px);margin:.1em 0}h2{margin:1.7em 0 .4em}p{max-width:55em;color:#c3cfcb}a{color:#edd9aa;text-underline-offset:.25em}nav{display:flex;gap:1.2em;flex-wrap:wrap}video{display:block;width:100%;max-width:1040px;height:auto;background:#0a1219}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}figure{margin:0}figure img{display:block;width:100%;height:auto}figure a{text-decoration:none;color:inherit;cursor:zoom-in}figcaption{margin-top:.35em}a:focus-visible{outline:2px solid #f2d49a;outline-offset:3px}@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
 </style></head><body><main><h1>全天候光影</h1><p>白鹭系泊在出发港，镜头始终朝西。可对比帆布上的明暗、市集灯火、岛影和水面反射。点图打开原尺寸。</p>
-<nav><a href="全天候光影总览.jpg">十二幅实机总览</a><a href="同机位光影前后对照.jpg">五组前后对照</a><a href="验收说明.md">验收说明</a><a href="取样记录.json">原始记录</a><a href="../../lone_sail_v2.html">从港口启航 ↗</a></nav>
+<nav><a href="全天候光影总览.jpg">十二幅实机总览</a><a href="同机位光影前后对照.jpg">五组前后对照</a><a href="验收说明.md">验收说明</a><a href="取样记录.json">原始记录</a><a href="../../lonelysail.html">从港口启航 ↗</a></nav>
 <h2>晴朗港口的一天</h2><video controls playsinline preload="metadata" width="1280" height="720" poster="原图/dawn.jpg" src="出发港-昼夜实机延时.mp4"></video><p>18 秒走过 24 个游戏小时。每一帧均为当前船钟的实机渲染，左上角显示船钟。</p>
 <h2>晴朗 · 六个船钟</h2><p>镜头朝西。黎明时，左侧低空的白色圆盘是落月。傍晚同一方向可见落日。</p><div class="grid">${clock.map(card).join('')}</div>
 <h2>17:15 · 六种天气状态</h2><p>雷暴取自实际闪光。雨歇取自暴雨转晴后 18 秒，水面和船体仍保留前一阵雨的痕迹。</p><div class="grid">${weather.map(card).join('')}</div></main></body></html>`;

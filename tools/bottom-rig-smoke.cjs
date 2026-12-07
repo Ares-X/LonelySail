@@ -6,7 +6,7 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const {land} = require('./fishing-smoke.cjs');
 
-const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html')));
+const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html')));
 const captureDir = process.env.FISH_BOTTOM_CAPTURE_DIR;
 async function capture(page,name) {
   if (!captureDir) return;

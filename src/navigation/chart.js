@@ -687,8 +687,7 @@ const Chart = {
   async copyMark() {
     const mark=this.target;
     if (!mark || !this.places.includes(mark)) return;
-    const site=location.protocol==='file:' ? 'https://lonelysail.ares-x.com/' : location.origin+location.pathname;
-    const url=new URL(site);
+    const url=new URL(document.querySelector('link[rel="canonical"]').href);
     url.searchParams.set('mark',mark.id);
     const input=byId('chart-share-link'), status=byId('chart-share-status');
     try {

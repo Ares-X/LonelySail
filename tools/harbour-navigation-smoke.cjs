@@ -13,7 +13,7 @@ async function main() {
       const page=await browser.newPage({viewport:{width,height:800},hasTouch:width===390});
       const errors=[];
       page.on('pageerror',e=>errors.push(e.message));
-      await page.goto(pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test');
+      await page.goto(pathToFileURL(path.resolve(__dirname,'..','lonelysail.html')).href+'?test');
       await page.evaluate(async()=>{await Ledger.ready; GAME.render();});
 
       const middle=width*.5, prior=await page.evaluate(()=>Cam.yawOff);

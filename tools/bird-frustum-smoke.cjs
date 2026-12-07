@@ -12,7 +12,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    const game=path.resolve(process.argv[2]||path.join(__dirname,'..','lone_sail_v2.html'));
+    const game=path.resolve(process.argv[2]||path.join(__dirname,'..','lonelysail.html'));
     await page.goto(pathToFileURL(game).href+'?test&scene=16');
     await page.waitForFunction(()=>Boolean(window.GAME));
     const results=await page.evaluate(()=>{

@@ -29,7 +29,7 @@ function seedGame(seed){
   };
 }
 function readRenderer(){
-  const info=window.LoneSailRenderer;
+  const info=window.LonelySailRenderer;
   if(!info)return null;
   return {actual:info.actual,revision:info.revision,capabilities:info.capabilities};
 }
