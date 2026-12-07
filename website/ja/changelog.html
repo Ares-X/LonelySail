@@ -1,6 +1,6 @@
 <header class="article-head">
   <h1>更新履歴</h1>
-  <p>正式版とテスト版で、いま体験できる変更をまとめています。航海の記録は、それぞれのサイトに別々に保存されます。</p>
+  <p>公式サイトと正式版ゲームの更新をまとめています。正式版と公開テスト版では、航海の記録がそれぞれのサイトに別々に保存されます。</p>
 </header>
 <div class="article-body">
   <section aria-labelledby="website">
@@ -8,8 +8,16 @@
     <h2 id="website">いつでも開ける航海の手引き</h2>
     <p>公式サイトが専用アドレスに移りました。トップページを開くと、極夜の海や夕暮れ、浅い入り江を帆船が自動で進みます。海の切り替え、航行画面の一時停止、ゲームプレイトレーラーの再生もできます。日本語・簡体字中国語・英語に対応し、言語を替えても同じページ・章を開いたまま読み続けられます。出航前には<a href="{{SITE}}guide/">航海ガイド</a>を。制作の記録は<a href="{{SITE}}journal/">開発日誌</a>に、今後の予定は<a href="{{SITE}}roadmap/">ロードマップ</a>にまとめています。</p>
   </section>
+  <section aria-labelledby="playtest">
+    <p class="article-meta"><time datetime="2026-12-07">2026年12月7日</time> · 最新の正式リリース</p>
+    <h2 id="playtest">友だちとの帆走、一尾の記念カード、船の灯</h2>
+    <p>出航後、「海图 → 海上偶遇 → 邀请朋友」から友だち一人に招待リンクを送れるようになりました。相手が招待を受けると、待ち合わせ地点の近くで普段の航海とは別に保存される試し航海が始まります。招待した船長はリンクを無効にできます。</p>
+    <p>船の魚図鑑で直近、初めて、最重量のいずれかの一尾を選ぶと、その模様や大きさ、海域を載せた1200 × 800ピクセルの記念カードをダウンロードできます。釣具の「辅助控线」をオンにすると、巻き取り中に糸が強く張ったときだけ自動で糸を送り、張りが緩めばまた巻き取ります。合わせと取り込みは自分の手で。<a href="https://github.com/Ares-X/LonelySail/pull/204">糸の扱いと記念カード</a></p>
+    <p>「丹霞」の後部船室で灯をともすと、茶卓の周りにろうそくの明かりが落ち、灯具と望遠鏡のレンズがそれぞれ違う光を返します。はしけの鉄たがの木樽や、縄の取っ手が付いた船箱は、甲板との隙間が小さくなり、足元にやわらかな影ができました。<a href="https://github.com/Ares-X/LonelySail/pull/205">船室と荷具の美術</a></p>
+    <p>表紙と海域の読み込み表示には目盛り付きのコンパスが加わり、出航時に針が短く回ります。端末で動きを減らす設定を有効にすると、針は静止します。<a href="https://github.com/Ares-X/LonelySail/pull/222">最新の正式版リリースノート</a></p>
+  </section>
   <section aria-labelledby="public-release">
-    <p class="article-meta"><time datetime="2026-12-07">2026年12月7日</time> · 正式版</p>
+    <p class="article-meta"><time datetime="2026-12-07">2026年12月7日</time> · 以前の正式リリース</p>
     <h2 id="public-release">航海アップデートと海上での出会い</h2>
     <ul>
       <li><strong>海で出会う。</strong>海図から航海地点を共有したり、匿名のボトルメールを流したりできます。海上の出会いを有効にすると、近くにいるもう一人の船長の位置、針路、船種、帆の状態が見えます。</li>
@@ -19,14 +27,7 @@
       <li><strong>望遠鏡で航海の発見を記録。</strong>クジラの背、低く飛ぶ海鳥、霧に漂う灯。望遠鏡を向けて手帳に書き留められます。<a href="https://github.com/Ares-X/LonelySail/pull/194">帆船時代の道具と船</a></li>
       <li><strong>出航のひと押しにすぐ応答。</strong>プログラムのダウンロード中でも出航を押せます。受付表示と海の準備の進み具合が画面に出ます。<a href="https://github.com/Ares-X/LonelySail/pull/195">初回出航の変更</a></li>
     </ul>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/202">今回の正式版リリースノート</a> · <a href="{{GAME}}">ゲームを開く</a></p>
-  </section>
-  <section aria-labelledby="playtest">
-    <p class="article-meta"><time datetime="2026-12-07">2026年12月7日</time> · 公開テスト版</p>
-    <h2 id="playtest">一尾の記念カードと船の灯</h2>
-    <p>船の魚図鑑で直近、初めて、最重量のいずれかの一尾を選ぶと、その模様や大きさ、海域を載せた1200 × 800ピクセルの記念カードをダウンロードできます。釣具の「辅助控线」をオンにすると、巻き取り中に糸が強く張ったときだけ自動で糸を送り、張りが緩めばまた巻き取ります。合わせと取り込みは自分の手で。<a href="https://github.com/Ares-X/LonelySail/pull/204">糸の扱いと記念カード</a></p>
-    <p>「丹霞」の後部船室で灯をともすと、茶卓の周りにろうそくの明かりが落ち、灯具と望遠鏡のレンズがそれぞれ違う光を返します。はしけの鉄たがの木樽や、縄の取っ手が付いた船箱は、甲板との隙間が小さくなり、足元にやわらかな影ができました。<a href="https://github.com/Ares-X/LonelySail/pull/205">船室と荷具の美術</a></p>
-    <p>表紙と海域の読み込み表示には目盛り付きのコンパスが加わり、出航時に針が短く回ります。端末で動きを減らす設定を有効にすると、針は静止します。<a href="https://lonelysail-staging.pages.dev/">公開テスト版で試す</a></p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/202">この版のリリースノート</a> · <a href="{{GAME}}">ゲームを開く</a></p>
   </section>
   <section aria-labelledby="first-release">
     <p class="article-meta"><time datetime="2026-12-07">2026年12月7日</time> · 以前の正式リリース</p>

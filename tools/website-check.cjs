@@ -22,7 +22,10 @@ for (const preview of [false, true]) {
       assert.ok(html, 'Missing ' + localPath);
       assert.ok(html.includes('<html lang="' + locale.lang + '">'),localPath);
       assert.ok(html.includes('<link rel="canonical" href="' + official + publicPath + '">'),localPath);
-      if (!preview) assert.ok(files.get('sitemap.xml').includes('<loc>' + official + publicPath + '</loc>'));
+      if (!preview) {
+        assert.ok(files.get('sitemap.xml').includes('<loc>' + official + publicPath + '</loc>'));
+        assert.ok(files.get('_headers').includes(publicPath + '\n  Cache-Control: public, max-age=0, must-revalidate, no-transform\n'));
+      }
       assert.equal((html.match(/<h1[\s>]/g) || []).length, 1, localPath);
       assert.ok(html.includes('href="' + (preview ? '/' : 'https://lonelysail.app/') + '"'), 'Missing game link ' + localPath);
       for (const target of locales) {
