@@ -1561,10 +1561,12 @@ canvas.addEventListener('webglcontextlost', event => {
     graphicsRetryURL=url.href;
     try { history.replaceState(history.state,'',url); } catch {}
   }
+  const savedPosition=window.GAME && Ledger.loaded && saveGraphicsVoyage();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
-  const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。关闭其他占用显卡的页面后，可以重新启航。' :
-    '显卡中断了画面。图形恢复后，将以低显存模式重新打开当前航线。';
-  haltVoyage(message+' 已写入航簿的进度会保留。',undefined,restartGraphics);
+  const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。' :
+    '显卡中断了画面，图形恢复后会自动重启一次。';
+  const restartAt=savedPosition ? '低显存模式将从刚才的船位续航。' : '重新启航会打开当前航线。';
+  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',undefined,restartGraphics);
 });
 // Only the first failure can restart the page automatically. Repeated resets
 // on an unstable driver leave the message and a user-controlled retry in place.
@@ -21455,7 +21457,8 @@ for (const region of SeaRegions.places) {
 }
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
-let underway = !!voyage || QS.has('nostart');
+const recoveredVoyage=graphicsRecoveryMode ? readGraphicsVoyage() : null;
+let underway = !!voyage || !!recoveredVoyage || QS.has('nostart');
 bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 // Scripted scenes open at their authored pace. The helm can switch pace once aboard.
 const manualPace = {
@@ -22484,8 +22487,8 @@ function vesselMeshes(ship) {
   }
   return fleetMeshes.get(ship);
 }
-if (voyage) {
-  Boat.ship = FLEET.find(ship => ship.id === voyage.ship) || FLEET[0];
+if (voyage || recoveredVoyage) {
+  Boat.ship = FLEET.find(ship => ship.id === (recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
 } else if (!fromRlyeh) {
   try { Boat.ship = FLEET.find(ship => ship.id === localStorage.getItem('lone-sail.ship')) || FLEET[0]; } catch {}
 }
@@ -32053,6 +32056,14 @@ function finishScene(W,sceneResolved=false) {
   if(!scenePresented && !runtimeHalted && !gl.isContextLost()){
     scenePresented=true;
     bootRoot.dataset.boot='ready';
+    if (recoveredVoyage) {
+      try {
+        const state={...history.state};
+        delete state.loneSailPosition;
+        history.replaceState(state,'');
+      } catch {}
+      UI.toast('已接回中断时的船位');
+    }
     bootRoot.removeAttribute('data-departing');
     window.removeEventListener('error',startupError);
     bootStatus('海面就绪',linkedPrograms+2,linkedPrograms+2);
@@ -33687,6 +33698,30 @@ function voyagePosition() {
   return {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
     u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt};
 }
+// An interrupted free sail belongs to this one browser history entry. It
+// neither claims a cargo/mission nor writes a transaction to the captain's ledger.
+function readGraphicsVoyage() {
+  try {
+    const b=history.state?.loneSailPosition;
+    if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime].every(Number.isFinite) ||
+        b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
+        b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
+        b.distance<0 || b.airTime<0 || !Number.isInteger(b.weather) || b.weather< -1 || b.weather>=OVR.length ||
+        !FLEET.some(ship=>ship.id===b.ship)) return null;
+    return b;
+  } catch { return null; }
+}
+function saveGraphicsVoyage() {
+  if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
+      Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
+      Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
+      FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
+  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast};
+  try {
+    history.replaceState({...history.state,loneSailPosition:b},'');
+    return true;
+  } catch { return false; }
+}
 function returnToVoyage(b) {
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
@@ -34715,9 +34750,15 @@ const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleep
 const approachBearing = sleeperBank.yaw - 12 / 660;
 Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
 Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : station.z + (voyage?.dz || 0);
+if (recoveredVoyage) {
+  Waves.originX=recoveredVoyage.x; Waves.originZ=recoveredVoyage.z;
+  S.dist=recoveredVoyage.distance; S.wt=recoveredVoyage.airTime;
+  manualPace.fast=recoveredVoyage.fast===true; manualPace.sync();
+}
 Islands.update(0);
-Weather.hour = voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
-Weather.init(fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
+Weather.hour = recoveredVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+Weather.init(recoveredVoyage ? OVR[recoveredVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
+if (recoveredVoyage?.hourTgt!=null) Weather.jumpHour(recoveredVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
@@ -34735,6 +34776,10 @@ if (voyage) {
     Cam.minFrameAspect = voyage.minFrameAspect;
     Cam.vistaRange = voyage.vistaRange; Cam.vistaEye = voyage.vistaEye; Cam.deckEye = voyage.deckEye;
   }
+}
+if (recoveredVoyage) {
+  const {heading,u,v,area,sheet,autoTrim}=recoveredVoyage;
+  Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});
 }
 WMap.build();
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
@@ -34879,11 +34924,11 @@ byId('actions').addEventListener('click',previewHarbour);
 byId('keeper-call').addEventListener('click',previewHarbour);
 launch.addEventListener('click', () => setSail(true));
 resize();
-warm(fromRlyeh ? 4 : voyage ? 2.4 : .5);
+warm(recoveredVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
 // Scene links and the Rlyeh encounter open with the voyage already under way and never
 // pass through setSail(), so they get the same steady hand on the tiller. A scene that
 // opens at anchor does not: a hard-over rudder on a stopped boat only looks wrong.
-if (fromRlyeh || (voyage && voyage.speed!==0)) steadyDeparture();
+if (recoveredVoyage ? recoveredVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0)) steadyDeparture();
 if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
 if (voyage?.id === '15') Whales.surfacePass();
 if (voyage?.id === '16') Birds.morningPass();
