@@ -70,21 +70,58 @@ async function dockPixels(page) {
   });
 }
 async function reopenAfterPreviewFailure(page) {
+  const shadowWarnings=[];
+  page.on('console',message=>{
+    if (message.text().includes('READ-usage buffer was written, then fenced')) shadowWarnings.push(message.text());
+  });
   await page.goto(url);
   await page.evaluate(()=>{
-    const read=gl.readPixels;
-    gl.readPixels=function(){
-      gl.readPixels=read;
-      throw Error('forced preview read failure');
+    const copy=gl.getBufferSubData;
+    gl.getBufferSubData=function(){
+      gl.getBufferSubData=copy;
+      throw Error('forced preview transfer failure');
     };
   });
-  const failure=page.waitForEvent('console',{predicate:m=>m.text().includes('forced preview read failure')});
+  const failure=page.waitForEvent('console',{predicate:m=>m.text().includes('forced preview transfer failure')});
   await page.keyboard.press('b');
   await failure;
-  assert.equal(await page.evaluate(()=>gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)),null);
+  assert.ok(await page.evaluate(()=>[gl.READ_FRAMEBUFFER_BINDING, gl.DRAW_FRAMEBUFFER_BINDING, gl.PIXEL_PACK_BUFFER_BINDING]
+    .every(binding=>gl.getParameter(binding)===null)), 'Failed preview left WebGL bindings active');
   await page.locator('#fleet .panel-close').click();
+
+  await page.evaluate(()=>{
+    const trace=window.dockTransferTrace={queued:0, copied:0, seaFrames:0, invalid:[]};
+    const read=gl.readPixels, poll=gl.clientWaitSync, copy=gl.getBufferSubData, drawSea=render;
+    let ready=false;
+    gl.readPixels=function(...args){
+      if (args[6]!==0 || !gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING)) trace.invalid.push('synchronous pixel read');
+      trace.queued++; ready=false;
+      return read.apply(this,args);
+    };
+    gl.clientWaitSync=function(...args){
+      const result=poll.apply(this,args);
+      ready=result===gl.ALREADY_SIGNALED || result===gl.CONDITION_SATISFIED;
+      if (args[2]!==0) trace.invalid.push('blocking fence poll');
+      return result;
+    };
+    gl.getBufferSubData=function(...args){
+      if (!ready || args[0]!==gl.PIXEL_PACK_BUFFER) trace.invalid.push('copy before fence');
+      trace.copied++; ready=false;
+      return copy.apply(this,args);
+    };
+    render=(...args)=>{ trace.seaFrames++; return drawSea(...args); };
+  });
   await page.keyboard.press('b');
   await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===FLEET.length);
+  const {count, trace, silhouettes}=await page.evaluate(()=>({count:FLEET.length, trace:dockTransferTrace,
+    silhouettes:[...document.querySelectorAll('#fleet canvas')].every(card=>{
+      const {data}=card.getContext('2d').getImageData(0,0,card.width,card.height);
+      return data[3]===0 && data.some((value,index)=>index%4===3 && value===255);
+    }),
+  }));
+  assert.deepEqual(trace,{queued:count, copied:count, seaFrames:0, invalid:[]});
+  assert.ok(silhouettes,'All previews preserve a visible ship against a transparent background');
+  assert.deepEqual(shadowWarnings,[],'Each queued transfer gets a fresh PBO store');
   assert.equal(await page.evaluate(()=>gl.getError()),0);
 }
 async function main() {

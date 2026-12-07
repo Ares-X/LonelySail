@@ -1,6 +1,6 @@
 /* ---------- uniforms ---------- */
 const cloudStreetAxes=[[0,1],[1,1],[1,0],[1,-1]];
-const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
+const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 function common(P, eye=Cam.pos) {
   const W = Weather.cur;
   setU(P,'uSeaRegion',nearSeaWeights);
@@ -58,6 +58,10 @@ function modalPaused() {
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused()) return;
+  simulateVoyage(dt,helmDt,viewDt);
+  if (presentDt) presentVoyage(presentDt);
+}
+function simulateVoyage(dt, helmDt, viewDt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
@@ -120,7 +124,6 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   SailTrial.update(dt);
   if (approaching && SailTrial.currentGate !== approaching) Snd.trialBell(approaching,SailTrial.phase==='finished');
   Islands.update(dt);
-  WMap.update();
   Trail.update(dt, S.simT);
   DriftIce.update();
   StarTide.sampleBoat();
@@ -140,15 +143,15 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  if (presentDt) Storm.update(presentDt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
-  if (!presentDt) return;
+}
+function presentVoyage(presentDt) {
+  const W=Weather.cur;
+  Storm.update(presentDt,W);
   ReefSwimmers.update();
   ElderGaze.update(presentDt,W);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
     Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, contact: hit, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
