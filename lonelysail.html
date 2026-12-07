@@ -1011,6 +1011,13 @@ html:is([data-direct-voyage],[data-boot="error"]) #departure-sea{display:none}
 html:not([data-boot="ready"]):not([data-manual-frames]) :is(#actions,#keeper-call),html[data-boot="error"] :is(#actions,#departure-actions,#departure-weather,#launch-hint,#boot-feedback){visibility:hidden}
 html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:hidden}
 #departure{position:absolute;left:var(--cover-inset);bottom:max(17dvh,106px);max-width:calc(100% - var(--cover-inset) - var(--cover-right));color:var(--cover-paper)}
+/* An engraved wind rose sets the bearing before the harbour gives way to the sea. */
+#departure-bearing{display:flex;align-items:center;gap:12px;margin-bottom:9px;color:var(--cover-brass)}
+#departure-bearing::after{content:"";height:1px;width:clamp(60px,6vw,100px);background:linear-gradient(90deg,currentColor,transparent);transform-origin:left}
+.cover-compass{display:inline-block;position:relative;flex:none;width:40px;aspect-ratio:1;color:var(--cover-brass);border:1px solid #edc9918a;border-radius:50%}
+.cover-compass::before,.cover-compass::after{content:"";position:absolute}
+.cover-compass::before{inset:2px;border-radius:50%;background:repeating-conic-gradient(from -1deg,currentColor 0 2deg,transparent 2deg 15deg);mask-image:radial-gradient(closest-side,transparent 76%,black 80%)}
+.cover-compass::after{inset:4px;background:linear-gradient(90deg,#fff1cc 50%,#cf9c62 50%);clip-path:polygon(50% 0,58% 40%,84% 50%,58% 59%,50% 100%,42% 59%,16% 50%,42% 40%);transform:rotate(24deg)}
 #departure-name{display:flex;align-items:baseline;gap:clamp(14px,1.65vw,28px)}
 #departure-title{margin:0;font:500 clamp(82px,8.75vw,150px)/1.12 var(--serif);letter-spacing:.045em;text-shadow:0 2px 18px #11242b40}
 #departure-name>span{font:italic 400 clamp(22px,2.3vw,40px)/1 Georgia,var(--serif);color:var(--cover-brass)}
@@ -1054,7 +1061,19 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #discover-li
 html[data-boot="loading"]:not([data-manual-frames]):is([data-direct-voyage],[data-departing]) :is(#actions,#sail-orders,#instruments,#helm,#sail-trim){visibility:hidden}
 html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #departure-footer{bottom:max(12dvh,48px);border:0}
 html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-feedback{width:min(330px,100%);grid-template-columns:1fr auto;gap:8px 12px;padding:18px 20px 20px;background:#102731ed;border-left:2px solid var(--cover-brass)}
-html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-heading{grid-column:1 / -1;display:block;font:500 clamp(24px,2.4vw,36px)/1.35 var(--serif);letter-spacing:.04em}
+html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-heading{grid-column:1 / -1;display:flex;align-items:center;gap:12px;font:500 clamp(24px,2.4vw,36px)/1.35 var(--serif);letter-spacing:.04em}
+#boot-heading .cover-compass{width:30px}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-underway],[data-direct-voyage],[data-departing],[data-boot="error"]) #departure-bearing::after{animation:plot-bearing .9s ease-out}
+  html:not([data-underway],[data-direct-voyage],[data-departing],[data-boot="error"]) #departure-bearing .cover-compass::after,
+  html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-heading .cover-compass::after{animation:take-bearing 1.3s cubic-bezier(.2,.65,.25,1)}
+  html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-feedback{animation:departure-note .32s ease-out}
+  @keyframes plot-bearing{from{transform:scaleX(.15);opacity:.35}}
+  @keyframes take-bearing{from{transform:rotate(-58deg)}68%{transform:rotate(32deg)}}
+  @keyframes departure-note{from{transform:translateY(7px);opacity:.8}}
+}
+@media(max-height:540px) and (orientation:landscape){#departure-bearing{display:none}}
+@media(max-width:560px){#departure-bearing{gap:9px;margin-bottom:6px}#departure-bearing .cover-compass{width:30px}}
 @media(prefers-reduced-motion:reduce){#hud,#departure-sea{transition:none!important}}
 #hud.underway #departure,#hud.fishing-active #departure,#hud.observing :is(#departure,#helm),#hud:not(.underway) :is(#instruments,#sail-trim,#helm){display:none}
 #instruments,#sail-trim{bottom:max(20px,env(safe-area-inset-bottom));color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px;text-shadow:none;box-shadow:0 3px 18px #071c2738}
@@ -1558,6 +1577,7 @@ const departurePassage = (() => {
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <button id="departure-weather" type="button" hidden></button>
+    <div id="departure-bearing" aria-hidden="true"><span class="cover-compass"></span></div>
     <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
     <p id="departure-intro">从起航港驶向八片海域。<br>去邻港捎信，或在浅湾收帆垂钓。</p>
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
@@ -1569,7 +1589,7 @@ const departurePassage = (() => {
   </section>
   <div id="departure-footer">
     <div id="boot-feedback">
-      <strong id="boot-heading">正在进入海域</strong>
+      <strong id="boot-heading"><span class="cover-compass" aria-hidden="true"></span>正在进入海域</strong>
       <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
       <span id="boot-percent" aria-hidden="true" hidden></span>
       <progress id="boot-progress" aria-label="海景准备进度"></progress>

@@ -4,7 +4,7 @@
 
 **《孤帆》（LonelySail）是一款可在浏览器免费游玩的 3D 航海游戏。** 你可以掌舵扬帆，自由探索八片相连的海域，在浅湾垂钓，或在港口之间运货、交易和送信。
 
-[**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://lonelysail.app/discover/) ｜ [单文件离线版](./lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
+[**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](./lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
 
 [![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
