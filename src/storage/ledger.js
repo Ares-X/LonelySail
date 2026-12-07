@@ -25,6 +25,11 @@ const Ledger = {
     }
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
+      if (Object.hasOwn(fit,'name')) {
+        const name=Shipyard.cleanName(fit.name);
+        if (name && [...name].length<=Shipyard.nameLimit) fit.name=name;
+        else delete fit.name;
+      }
     }
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
