@@ -198,12 +198,12 @@ async function checkControls(context, base, record) {
   }
   assert.deepEqual(await listings.allTextContents(), [...waters,...soundings].map(([,name]) => name));
   for(const [id,name] of soundings){
-    await free.locator('#places').getByRole('button',{name:new RegExp(name)}).click();
+    await free.locator('#places').getByText(name,{exact:true}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'),'?scene='+id);
     assert.ok(await free.evaluate(()=>Chart.pilotage().points.length>0));
   }
   for (const [id,name] of waters) {
-    await free.locator('#places').getByRole('button', {name:new RegExp(name)}).click();
+    await free.locator('#places').getByText(name,{exact:true}).click();
     assert.equal(await free.locator('#sea-depart').getAttribute('href'), '?scene=' + id);
     assert.match(await free.locator('#route').textContent(), new RegExp(name));
   }
