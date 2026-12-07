@@ -187,6 +187,8 @@ async function play(browser,towing) {
   const context=await browser.newContext({viewport:towing?{width:1040,height:750}:{width:390,height:844},hasTouch:!towing});
   const page=await context.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  // Run the established tow recovery on 白鹭 and the boarding route on 丹霞.
+  await page.addInitScript(ship=>localStorage.setItem('lone-sail.ship',ship),towing?'sloop':'junk');
   // Both crews see the same report and drifting hull before making their choice.
   // Keep real owner and receipt tokens; only the one-word route seed is fixed.
   await page.addInitScript(()=>{
