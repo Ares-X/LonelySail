@@ -10,6 +10,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-source:
+    name: Release from staging
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify release branch
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$GITHUB_HEAD_REF" != "release/next" || "$SOURCE_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo '::error::日常 PR 请以 release/next 为目标。正式发布请从本仓库的 release/next 向 main 提交大版本发布 PR。'
+            exit 1
+          fi
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 3
