@@ -136,6 +136,7 @@ const UI = {
       };
     }
     const quality = byId('qual'), autoQuality = byId('auto-quality');
+    const eco = byId('eco-quality');
     try {
       const saved = Number(localStorage.getItem('lone-sail.quality'));
       if (saved >= +quality.min && saved <= +quality.max) {
@@ -143,6 +144,12 @@ const UI = {
         RenderResolution.automatic = false;
       }
     } catch {}
+    try { RenderResolution.eco=localStorage.getItem('lone-sail.eco-quality')==='1'; } catch {}
+    eco.checked=RenderResolution.eco;
+    eco.addEventListener('change', () => {
+      RenderResolution.eco=eco.checked;
+      try { localStorage.setItem('lone-sail.eco-quality',String(+eco.checked)); } catch {}
+    });
     autoQuality.checked = quality.disabled = RenderResolution.automatic;
     autoQuality.addEventListener('change', () => {
       RenderResolution.automatic = quality.disabled = autoQuality.checked;

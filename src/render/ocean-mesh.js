@@ -1,28 +1,55 @@
 /* ---------------- Ocean mesh ---------------- */
-function buildOcean() {
+function buildOcean(sectors, farSpacing) {
   const radii = [0], steps = [0.4];
   let r = 0; while (r < 26) { r += 0.4; radii.push(r); steps.push(0.4); }
-  while (r < 45000) { const st = r * 0.034; r += st; radii.push(r); steps.push(st); }
-  const SEG = 320;
-  const pos = [0, 0, 0.4];
-  for (let i = 1; i < radii.length; i++) for (let j = 0; j < SEG; j++) {
-    const a = j / SEG * TAU, rr = radii[i];
-    pos.push(Math.cos(a) * rr, Math.sin(a) * rr, Math.max(steps[i], TAU * rr / SEG));
+  while (r < 45000) {
+    const step = r * (r < 240 ? .034 : farSpacing);
+    r += step; radii.push(r); steps.push(step);
   }
-  const idx = [];
-  for (let j = 0; j < SEG; j++) idx.push(0, 1 + (j + 1) % SEG, 1 + j);
-  for (let i = 1; i < radii.length - 1; i++) {
-    const a0 = 1 + (i - 1) * SEG, a1 = 1 + i * SEG;
-    for (let j = 0; j < SEG; j++) {
-      const j1 = (j + 1) % SEG;
-      idx.push(a0 + j, a0 + j1, a1 + j, a0 + j1, a1 + j1, a1 + j);
+  const vertexCount=1+(radii.length-1)*sectors;
+  // 0xffff is reserved for primitive restart. Keep the smaller tiers in
+  // 16-bit indices, with the same indexed contact replacement as the high tier.
+  const IndexArray=vertexCount<=65535 ? Uint16Array : Uint32Array;
+  const indexBytes=IndexArray.BYTES_PER_ELEMENT;
+  const indexType=indexBytes===2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
+  const vertices=new Float32Array(3*vertexCount), indices=new IndexArray(sectors*(3+6*(radii.length-2)));
+  vertices[2]=.4;
+  const cos=new Float64Array(sectors), sin=new Float64Array(sectors);
+  for (let j=0;j<sectors;j++) {
+    const a=j/sectors*TAU;
+    cos[j]=Math.cos(a); sin[j]=Math.sin(a);
+  }
+  let v=3, k=0;
+  for (let i=1;i<radii.length;i++) {
+    const radius=radii[i], filter=Math.max(steps[i],TAU*radius/sectors);
+    for (let j=0;j<sectors;j++) {
+      vertices[v++]=cos[j]*radius; vertices[v++]=sin[j]*radius; vertices[v++]=filter;
     }
   }
-  const vertices=new Float32Array(pos);
-  const mesh=makeVAO([{loc:0,size:3,data:vertices}],new Uint32Array(idx));
-  mesh.count=idx.length;
+  for (let j=0;j<sectors;j++) {
+    indices[k++]=0; indices[k++]=1+(j+1)%sectors; indices[k++]=1+j;
+  }
+  for (let i = 1; i < radii.length - 1; i++) {
+    const a0=1+(i-1)*sectors, a1=a0+sectors;
+    for (let j=0;j<sectors;j++) {
+      const next=(j+1)%sectors;
+      indices[k++]=a0+j; indices[k++]=a0+next; indices[k++]=a1+j;
+      indices[k++]=a0+next; indices[k++]=a1+next; indices[k++]=a1+j;
+    }
+  }
+  const mesh=makeVAO([{loc:0,size:3,data:vertices}],indices);
+  mesh.vertexCount=vertexCount; mesh.count=indices.length;
   const multi=gl.getExtension('WEBGL_multi_draw');
   const patch=makeVAO([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
+  const scratch={cells:new Uint8Array(radii.length*sectors),ordered:[],offsets:[],counts:[]};
+  const capacities={};
+  function upload(target, slot, data) {
+    if (data.byteLength>(capacities[slot] || 0)) {
+      capacities[slot]=data.buffer.byteLength;
+      gl.bufferData(target,capacities[slot],gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(target,0,data);
+  }
   let x=Infinity,z=Infinity,heading=0,length=0,beam=0,counts,offsets,patchCount=0,patchType;
   mesh.draw=(cx,cz)=>{
     const bx=Boat.x-cx,bz=Boat.z-cz,ship=Boat.ship;
@@ -31,36 +58,45 @@ function buildOcean() {
     if(Math.hypot(bx-x,bz-z)>3 || length!==ship.length || beam!==ship.beam ||
        Math.abs(angWrap(Boat.heading-heading))*ship.length>1.5){
       x=bx; z=bz; heading=Boat.heading; length=ship.length; beam=ship.beam;
-      const cut=oceanContactCells(vertices,radii,SEG,x,z,heading,length,beam);
+      const cut=oceanContactCells(vertices,radii,sectors,indexBytes,scratch,x,z,heading,length,beam);
       patchCount=cut.indices.length;
       if(patchCount){
         patchType=cut.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
         gl.bindVertexArray(patch.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER,patch.bufs[0]);
-        gl.bufferData(gl.ARRAY_BUFFER,cut.positions,gl.DYNAMIC_DRAW);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,cut.indices,gl.DYNAMIC_DRAW);
+        upload(gl.ARRAY_BUFFER,'vertices',cut.positions);
+        upload(gl.ELEMENT_ARRAY_BUFFER,'indices',cut.indices);
         counts=cut.counts; offsets=cut.offsets;
       }
     }
     gl.bindVertexArray(mesh.vao);
-    if(!patchCount){gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_INT,0);return;}
-    if(multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES,counts,0,gl.UNSIGNED_INT,offsets,0,counts.length);
-    else for(let i=0;i<counts.length;i++)gl.drawElements(gl.TRIANGLES,counts[i],gl.UNSIGNED_INT,offsets[i]);
+    if(!patchCount){gl.drawElements(gl.TRIANGLES,mesh.count,indexType,0);return;}
+    if(multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES,counts,0,indexType,offsets,0,counts.length);
+    else for(let i=0;i<counts.length;i++)gl.drawElements(gl.TRIANGLES,counts[i],indexType,offsets[i]);
     gl.bindVertexArray(patch.vao);
     gl.drawElements(gl.TRIANGLES,patchCount,patchType,0);
   };
   return mesh;
 }
 
+function oceanScratch(scratch, key, ArrayType, length) {
+  const buffer=scratch[key];
+  if(!buffer || buffer.length<length) {
+    scratch[key]=new ArrayType(Math.max(length,Math.ceil((buffer?.length || 0)*1.5)));
+  }
+  return scratch[key];
+}
+
 // Replace just the coarse polar cells that cover the hull, bow and stern wake.
 // The outer edges keep their original endpoints and wavelength filter, so the
 // contact mesh and the camera-centred sea share one watertight surface.
-function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
+function oceanContactCells(vertices,radii,sectors,indexBytes,scratch,x,z,yaw,length,beam){
   const fore=.65*length,aft=2.8*length,side=beam*.7+7;
   const d=Math.hypot(x,z),reach=aft+side,angle=TAU/sectors;
   const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
-  const cells=new Uint8Array(radii.length*sectors), ordered=[];
-  const offsets=[],counts=[];
+  const {cells,ordered,offsets,counts}=scratch;
+  cells.fill(0);
+  ordered.length=offsets.length=counts.length=0;
   let first=0,outerRadius=0;
   const cell=(r,j)=>r*sectors+(j+sectors)%sectors;
   const vertex=(r,j)=>3*(1+(r-1)*sectors+(j+sectors)%sectors);
@@ -94,16 +130,17 @@ function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
     vertexCount+=(rows+(cells[id-sectors]?0:1))*(columns+(sharesSide(id)?0:1));
     indexCount+=6*rows*columns;
   }
-  const positions=new Float32Array(vertexCount*3);
-  // 0xffff is reserved for primitive restart in WebGL2.
-  const indices=vertexCount<=65535 ? new Uint16Array(indexCount) : new Uint32Array(indexCount);
-  const stride=columns+1, vertexIds=new Uint32Array((maxRows+1)*stride);
-  const ringEdge=new Uint32Array(sectors*stride),sectorEdge=new Uint32Array(maxRows+1);
+  const positions=oceanScratch(scratch,'positions',Float32Array,vertexCount*3);
+  const indices=vertexCount<=65535 ? oceanScratch(scratch,'indices16',Uint16Array,indexCount)
+    : oceanScratch(scratch,'indices32',Uint32Array,indexCount);
+  const stride=columns+1, vertexIds=oceanScratch(scratch,'vertexIds',Uint32Array,(maxRows+1)*stride);
+  const ringEdge=oceanScratch(scratch,'ringEdge',Uint32Array,sectors*stride);
+  const sectorEdge=oceanScratch(scratch,'sectorEdge',Uint32Array,maxRows+1);
   let vpos=0,ipos=0;
   for(const id of ordered){
     const r=Math.floor(id/sectors),j=id%sectors;
     const at=sectors*3+((r-1)*sectors+j)*6;
-    if(at>first){offsets.push(4*first);counts.push(at-first);}
+    if(at>first){offsets.push(indexBytes*first);counts.push(at-first);}
     first=at+6;
     const a=vertex(r,j),b=vertex(r,j+1),c=vertex(r+1,j),e=vertex(r+1,j+1);
     const rows=rowCount(r);
@@ -140,6 +177,10 @@ function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
     }
   }
   const end=sectors*(3+6*(radii.length-2));
-  if(first<end){offsets.push(4*first);counts.push(end-first);}
-  return {positions,indices,counts:new Int32Array(counts),offsets:new Int32Array(offsets)};
+  if(first<end){offsets.push(indexBytes*first);counts.push(end-first);}
+  const ranges=oceanScratch(scratch,'drawCounts',Int32Array,counts.length);
+  const starts=oceanScratch(scratch,'drawOffsets',Int32Array,offsets.length);
+  ranges.set(counts); starts.set(offsets);
+  return {positions:positions.subarray(0,vpos),indices:indices.subarray(0,ipos),
+    counts:ranges.subarray(0,counts.length),offsets:starts.subarray(0,offsets.length)};
 }
