@@ -24,6 +24,17 @@ async function waitForWorker(page, slot, expected) {
   throw Error('Service Worker '+slot+' did not reach '+expected);
 }
 
+async function waitForCacheKeys(page, expected) {
+  const deadline = Date.now()+10000;
+  let keys;
+  do {
+    keys = await page.evaluate(async()=>(await caches.keys()).sort());
+    if (keys.length === expected.length && keys.every((key,index)=>key===expected[index])) return;
+    await pause(100);
+  } while (Date.now()<deadline);
+  assert.deepEqual(keys,expected,'failed installation must not retain a partial cache');
+}
+
 function fixture(version) {
   const files = new Map();
   function resource(path, ext, bytes) {
@@ -120,7 +131,7 @@ async function main() {
     await context.setOffline(false);
     assert.equal(await page.evaluate(()=>fetch('/api/test').then(r=>r.text())),'live');
     const before = requests.filter(path=>path===first.shared).length;
-    const cachedV1 = await page.evaluate(()=>caches.keys());
+    const cachedV1 = await page.evaluate(async()=>(await caches.keys()).sort());
     current=broken; corrupt=true;
     await page.evaluate(async()=>{
       const reg=await navigator.serviceWorker.getRegistration();
@@ -142,7 +153,10 @@ async function main() {
       if (!await failed) throw Error('Corrupt update did not become redundant');
     });
     assert.equal(await page.evaluate(()=>window.release),'v1');
-    assert.deepEqual(await page.evaluate(()=>caches.keys()),cachedV1,'failed installation must not retain a partial cache');
+    // Redundant marks the failed worker, not the end of every update check
+    // initiated by the two open documents. Wait for observable cleanup, but
+    // do not move on to v2 if the failed install's cache persists.
+    await waitForCacheKeys(page,cachedV1);
     current=next; corrupt=false;
     await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration(); await reg.update();});
     await waitForWorker(page,'waiting','installed');
