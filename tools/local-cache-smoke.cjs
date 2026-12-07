@@ -8,7 +8,21 @@ const http = require('node:http');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {addLocalCache} = require('./local-cache.cjs');
 
-const poll = {polling:100, timeout:15000};
+const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
+
+async function waitForWorker(page, slot, expected) {
+  // waitForFunction checks the predicate's return value for truthiness before
+  // awaiting it. An async predicate returns a truthy Promise even when its
+  // resolved value is false, so poll the resolved registration state here.
+  const deadline = Date.now()+15000;
+  do {
+    const state = await page.evaluate(async key =>
+      (await navigator.serviceWorker.getRegistration())?.[key]?.state, slot);
+    if (state === expected) return;
+    await pause(100);
+  } while (Date.now()<deadline);
+  throw Error('Service Worker '+slot+' did not reach '+expected);
+}
 
 function fixture(version) {
   const files = new Map();
@@ -39,7 +53,7 @@ async function openControlledPage(context, url, version) {
       throw error;
     }
     await page.close();
-    await new Promise(resolve=>setTimeout(resolve,150));
+    await pause(150);
   }
   throw Error('No controlled page for '+version);
 }
@@ -72,7 +86,10 @@ async function main() {
     if (body === undefined) return res.writeHead(404).end();
     res.writeHead(200,{'Cache-Control':'no-store',
       'Content-Type':path.endsWith('.js')?'text/javascript':path.endsWith('.html')?'text/html':'image/webp'});
-    res.end(corrupt && path===current.game?'bad data':body);
+    const bytes = corrupt && path===current.game?'bad data':body;
+    // Force an observable install interval before the first worker is active.
+    if (current===first && path===first.shared) setTimeout(()=>res.end(bytes), 250);
+    else res.end(bytes);
   });
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
   const url = 'http://127.0.0.1:'+server.address().port+'/';
@@ -82,7 +99,7 @@ async function main() {
     const context = await browser.newContext();
     const initialPage = await context.newPage();
     await initialPage.goto(url);
-    await initialPage.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.active?.state==='activated',null,poll);
+    await waitForWorker(initialPage,'active','activated');
     await initialPage.close();
     const gameAssetRequests = ()=>requests.filter(path=>path===first.game || path===first.shared).length;
     const afterInstall = gameAssetRequests();
@@ -128,7 +145,7 @@ async function main() {
     assert.deepEqual(await page.evaluate(()=>caches.keys()),cachedV1,'failed installation must not retain a partial cache');
     current=next; corrupt=false;
     await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration(); await reg.update();});
-    await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration())?.waiting?.state==='installed',null,poll);
+    await waitForWorker(page,'waiting','installed');
     assert.equal(requests.filter(path=>path===first.shared).length,before);
     assert.equal(await page.evaluate(()=>window.release),'v1');
     assert.equal(await secondPage.evaluate(()=>window.release),'v1');
