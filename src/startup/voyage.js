@@ -64,28 +64,42 @@ if (recoveredVoyage) {
 }
 WMap.build();
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
-function advanceFrame(dt) {
-  if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
-    // Fast cruising advances the sea and hull together. The player works
-    // the helm and halyards in real time; timed gate trials run at 1×.
-    // Following a long stall, cap fast-cruise catch-up at 15 physical steps.
-    const voyageDt=manualPace.fast && manualPace.available()?Math.min(dt,.25)*3:dt;
-    const steps=Math.ceil(voyageDt/.05);
-    for(let i=0;i<steps;i++) step(voyageDt/steps,i===steps-1?dt:0,dt/steps);
-    return;
+function voyageRate() {
+  if (PassagePilot.target) return PassagePilot.effectiveRate;
+  return manualPace.fast && manualPace.available() ? 3 : 1;
+}
+function resetVoyageClock() {
+  last=null;
+  S.clockSlowed=false;
+}
+function advanceFrame(elapsed) {
+  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
+  const presentDt=Math.min(elapsed,.5);
+  const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
+  // The skipper still works the sheets at real-time speed in manual cruise.
+  // The pilot trims in simulation time and may downshift before landfall.
+  const inputScale=presentDt/interval;
+  const deadline=performance.now()+7;
+  let remaining=interval, simulated=0;
+  // Keep some progress after every visible stall. Discard the excess rather
+  // than carrying old inputs into later frames, which can lead to a second stall.
+  while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused()) {
+    const rate=voyageRate();
+    const piloting=!!PassagePilot.target;
+    const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
+    const wall=dt/rate;
+    const inputDt=wall*inputScale;
+    simulateVoyage(dt,piloting ? dt : inputDt,inputDt);
+    simulated+=dt;
+    remaining-=wall;
+    if (remaining>1e-7 && performance.now()>=deadline) break;
   }
-  let remaining=dt, batches=0;
-  const started=performance.now();
-  while(remaining>1e-7){
-    const rate=PassagePilot.effectiveRate;
-    const sim=Math.min(remaining*rate,.12);
-    remaining-=sim/rate;
-    // One render, audio update and GPU upload per frame. Leave time for input
-    // on slower devices instead of queuing unbounded catch-up frames.
-    const last=remaining<=1e-7 || ++batches>=10 || performance.now()-started>=7;
-    step(sim,last?dt:0,sim,sim/rate);
-    if(last) break;
-  }
+  const advanced=interval-remaining;
+  // Fast passage already displays its measured multiplier. Surface overload
+  // for normal sailing and fishing when their clock has materially slowed.
+  if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
+  else if (elapsed-advanced<.025) S.clockSlowed=false;
+  presentVoyage(presentDt);
 }
 function frame(now) {
   const paused = modalPaused();
@@ -97,12 +111,11 @@ function frame(now) {
       const coverVisible=scenePresented && !underway && !UI.hidden && !Naturalist.active &&
         Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
       if (!paused) {
-        // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
         const measure=RenderResolution.automatic && !coverVisible;
         const simStart=measure ? performance.now() : 0;
-        if (elapsed>0 && elapsed<5) {
+        if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(Math.min(elapsed,.5));
+          advanceFrame(elapsed);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
@@ -138,12 +151,16 @@ function resumeVoyageAudio() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  last=null;
+  resetVoyageClock();
   if (document.hidden) { resetInput(); Storm.pending = null; }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
 });
+addEventListener('pagehide', resetVoyageClock);
+addEventListener('pageshow', resetVoyageClock);
+document.addEventListener('freeze', resetVoyageClock);
+document.addEventListener('resume', resetVoyageClock);
 function syncVoyageAudio() {
   bootRoot.toggleAttribute('data-underway',underway);
   if (underway) {
