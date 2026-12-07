@@ -5,7 +5,7 @@ const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test';
+const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test';
 
 (async()=>{
   const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
@@ -43,7 +43,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     await page.locator('#chart-survey-card').click();
     const card=await cardDownload;
     const png=await fs.readFile(await card.path());
-    assert.equal(card.suggestedFilename(),'lone-sail-home-postcard.png');
+    assert.equal(card.suggestedFilename(),'lonelysail-home-postcard.png');
     assert.equal(png.toString('ascii',1,4),'PNG');
     assert.equal(png.readUInt32BE(16),960);
     if (process.env.CHART_SURVEY_CAPTURE) await page.locator('#chart').screenshot({path:process.env.CHART_SURVEY_CAPTURE});

@@ -53,6 +53,7 @@ async function queuedVoyage(page, site) {
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
   assert.equal(await page.evaluate(() => Boat.ship.id), 'junk', 'The first voyage starts aboard the cover ship');
+  await checkBrand(page);
   await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
@@ -81,6 +82,16 @@ async function checkScene(page) {
   assert.equal(await page.evaluate(() => harbourRenderer.renderer.isWebGLRenderer &&
     harbourRenderer.renderer.getContext() === gl && gl.canvas === document.getElementById('c')), true,
   'The production scene must draw on the voyage canvas.');
+}
+
+async function checkBrand(page) {
+  const title = '孤帆 · LonelySail';
+  const site = 'https://lonelysail.app/';
+  assert.equal(await page.title(), title);
+  assert.equal(await page.locator('#departure-name [lang="en"]').textContent(), 'LonelySail');
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), site);
+  assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), title);
+  assert.equal(await page.locator('meta[property="og:url"]').getAttribute('content'), site);
 }
 
 async function checkIcons(page, online) {
@@ -114,9 +125,9 @@ async function retryAndDirectVoyage(page, site) {
 }
 
 async function offlineVoyage(page) {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lone-sail-offline-'));
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lonelysail-offline-'));
   try {
-    const file = 'lone_sail_v2.html', target = path.join(temp, file);
+    const file = 'lonelysail.html', target = path.join(temp, file);
     await fs.writeFile(target, renderBuild(false).get(file));
     const external = [];
     page.on('request', req => {
@@ -127,7 +138,8 @@ async function offlineVoyage(page) {
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'junk');
-    await checkIcons(page, false);
+    await checkBrand(page);
+  await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
     await checkScene(page);

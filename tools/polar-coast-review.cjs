@@ -13,7 +13,7 @@ const routes = [
 ];
 const stages = [['far',2100], ['middle',680], ['near',85]];
 const targetDir = path.resolve(process.argv[2] || path.join(__dirname,'..','output','polar-coast-review'));
-const html = path.resolve(process.env.GAME_HTML || path.join(__dirname,'../lone_sail_v2.html'));
+const html = path.resolve(process.env.GAME_HTML || path.join(__dirname,'../lonelysail.html'));
 
 async function sail(page,route){
   const url=pathToFileURL(html);

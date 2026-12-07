@@ -5,7 +5,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 async function run() {
-  const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+  const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
   const ship = process.argv[3] || 'sloop';
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
     args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});

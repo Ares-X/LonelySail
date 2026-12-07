@@ -21,7 +21,7 @@ const generated = process.argv[3]==='--generated';
 const requestedId = generated ? process.argv[4] : process.argv[3];
 const stops = generated ? [['far',1510], ['middle',520], ['near',65]]
                         : [['far',3600], ['middle',780], ['near',78]];
-const html = path.resolve(process.env.GAME_HTML || path.join(__dirname,'../lone_sail_v2.html'));
+const html = path.resolve(process.env.GAME_HTML || path.join(__dirname,'../lonelysail.html'));
 const output = path.resolve(process.argv[2] || path.join(__dirname,'..','output','island-coast-review'));
 const hashGame = () => createHash('sha256').update(fs.readFileSync(html)).digest('hex');
 

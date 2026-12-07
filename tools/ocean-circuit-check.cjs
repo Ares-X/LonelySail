@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const gameFile = path.resolve(__dirname, '../lone_sail_v2.html');
+const gameFile = path.resolve(__dirname, '../lonelysail.html');
 
 function sailLeg({start, width}) {
   const dt = .12;

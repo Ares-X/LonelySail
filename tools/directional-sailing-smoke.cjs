@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const file = process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html');
+const file = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
 const url = pathToFileURL(path.resolve(file)).href + '?test&nostart';
 
 async function measure(page, kind, degrees) {

@@ -155,7 +155,7 @@ function captureBerth() {
     GAME.render();
     const hidden = readTargets();
     const visible = {main:visibleDock(shown.main,hidden.main),mirror:visibleDock(shown.mirror,hidden.mirror)};
-    return {stats, visible, storage:COLOR_FORMAT_NAME, error:gl.getError(), backend:LoneSailRenderer.actual,
+    return {stats, visible, storage:COLOR_FORMAT_NAME, error:gl.getError(), backend:LonelySailRenderer.actual,
       hour:Weather.hour, lantern:S.lanternOn};
   } finally {
     drawHarbourPass = original;
@@ -215,7 +215,7 @@ async function recoverSharedContext(page) {
   await page.waitForFunction(()=>window.GAME && Ledger.loaded,null,{timeout:90000});
   const restored = await page.evaluate(() => {
     GAME.render();
-    return {...voyagePosition(),distance:S.dist,actual:LoneSailRenderer.actual,origin:performance.timeOrigin,
+    return {...voyagePosition(),distance:S.dist,actual:LonelySailRenderer.actual,origin:performance.timeOrigin,
       consumed:!history.state?.loneSailPosition, shared:harbourRenderer.renderer.getContext()===gl,
       reduced:graphicsRecoveryMode && RT.profile===renderProfiles.low && Number.isFinite(RT.pixelLimit) && !RT.ms,
       underway,coins:Ledger.state.coins,revision:Ledger.state.revision,contexts:gameContexts.size,
@@ -288,7 +288,7 @@ async function entry(browser, base, forceSrgb=false) {
     const voyage = await page.evaluate(()=>{
       const before=S.dist;
       GAME.warm(4); GAME.render();
-      return {underway,advance:S.dist-before,width:RT.w,height:RT.h,backend:LoneSailRenderer.actual,
+      return {underway,advance:S.dist-before,width:RT.w,height:RT.h,backend:LonelySailRenderer.actual,
         error:document.querySelector('#err').textContent,gl:gl.getError(),contexts:gameContexts.size};
     });
     assert.ok(voyage.underway && voyage.advance>.1 && voyage.width>480 && voyage.height>320,JSON.stringify(voyage));

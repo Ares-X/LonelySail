@@ -14,7 +14,7 @@ async function run() {
     args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
   try {
     const page = await browser.newPage();
-    const file = path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'));
+    const file = path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'));
     await page.goto(pathToFileURL(file).href+'?test');
     await page.waitForFunction(() => !!window.GAME);
     async function grid(points, flip=false) {

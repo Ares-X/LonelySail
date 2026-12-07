@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(__dirname,'../lone_sail_v2.html')).href+'?test';
+const game=pathToFileURL(path.resolve(__dirname,'../lonelysail.html')).href+'?test';
 
 async function ready(page) {
   await page.goto(game); await page.evaluate(()=>Ledger.ready.then(()=>true));

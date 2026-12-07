@@ -128,7 +128,7 @@ async function probe({kind,save}){
       try{
         const errors=[];
         page.on('pageerror',e=>errors.push(e.message));
-        await page.goto(pathToFileURL(path.resolve(__dirname,'../lone_sail_v2.html'))+'?test&scene='+scene);
+        await page.goto(pathToFileURL(path.resolve(__dirname,'../lonelysail.html'))+'?test&scene='+scene);
         await page.waitForFunction(()=>!!window.GAME);
         const dir=process.env.POLAR_FRAMES_DIR;
         const result=await page.evaluate(probe,{kind,save:!!dir});

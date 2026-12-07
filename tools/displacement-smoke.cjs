@@ -5,7 +5,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const base = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'))).href;
+const base = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'))).href;
 const ships = ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl'];
 const seawater = 1025;
 

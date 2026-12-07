@@ -1,14 +1,14 @@
-# Lone Sail · 孤帆
+# LonelySail · 孤帆
 
 [简体中文](./README.md) · **English**
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-[**Set sail · Play in your browser**](https://lonelysail.ares-x.com/) · [Offline edition](./lone_sail_v2.html) · [Sailing guide (中文)](./docs/player-guide.md)
+[**Set sail · Play in your browser**](https://lonelysail.app/) · [Offline edition](./lonelysail.html) · [Sailing guide (中文)](./docs/player-guide.md)
 
-[![Lone Sail — game cover](./assets/ui/harbour-cover.webp)](https://lonelysail.ares-x.com/)
+[![LonelySail — game cover](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 
-**Lone Sail is a 3D sailing game about the freedom of the open sea, playable directly in your browser.**
+**LonelySail is a 3D sailing game about the freedom of the open sea, playable directly in your browser.**
 
 Leave the harbor behind and follow the wind. Sail through towering waves and thunderstorms, cross the ocean alone beneath the moon, or lower your sails in a sheltered lagoon and cast a fishing line. Listen to the waves against the hull as daylight slowly fades.
 
@@ -48,11 +48,11 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 | Emerald Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
 | Northern Crown Sea (北冕外海) | Drifting ice, glaciers, and auroras |
 
-[Camp on Windswept Pine Island (风剪松岛)](https://lonelysail.ares-x.com/?scene=pine-camp) · [Visit the glass lagoon (白沙浅湾)](https://lonelysail.ares-x.com/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.ares-x.com/?scene=ink-sea)
+[Camp on Windswept Pine Island (风剪松岛)](https://lonelysail.app/?scene=pine-camp) · [Visit the glass lagoon (白沙浅湾)](https://lonelysail.app/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.app/?scene=ink-sea)
 
 ## Your first voyage
 
-Open [lonelysail.ares-x.com](https://lonelysail.ares-x.com/) and select **启航** (Set sail). No installation is required. Keyboard and touch controls are supported.
+Open [lonelysail.app](https://lonelysail.app/) and select **启航** (Set sail). No installation is required. Keyboard and touch controls are supported.
 
 The following controls will help you navigate the current Chinese-language game interface. The Chinese names of the sea regions above also correspond to the in-game chart.
 
@@ -69,13 +69,13 @@ The following controls will help you navigate the current Chinese-language game 
 
 On a touchscreen, drag the helm in the lower-left corner and open the sail controls (帆装) in the lower-right corner to raise or lower your sails.
 
-Prefer to sail offline? Download [lone_sail_v2.html](./lone_sail_v2.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.ares-x.com/?graphics=safe).
+Prefer to sail offline? Download [lonelysail.html](./lonelysail.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.app/?graphics=safe).
 
 For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
 
 ## About the project
 
-Lone Sail is meant to be a little world at sea that you can return to whenever you like — somewhere for both the adventure of a storm and the quiet pleasure of an ordinary voyage.
+LonelySail is meant to be a little world at sea that you can return to whenever you like — somewhere for both the adventure of a storm and the quiet pleasure of an ordinary voyage.
 
 If you encounter a problem or have an idea for something you would love to do at sea, share it in [Issues](https://github.com/Ares-X/LonelySail/issues).
 

@@ -13,6 +13,7 @@
     }
   ],
   "redirects": [
+    { "source": "/lonelysail.html", "destination": "/", "permanent": true },
     { "source": "/lone_sail_v2.html", "destination": "/", "permanent": true }
   ]
 }

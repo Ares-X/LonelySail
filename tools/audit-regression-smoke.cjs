@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
-const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
 const url = pathToFileURL(file).href;
 
 async function main() {
@@ -188,7 +188,7 @@ async function main() {
     const { buffer } = require('node:stream/consumers');
     const backup = { name: download.suggestedFilename(), mimeType: 'application/json',
       buffer: await buffer(await download.createReadStream()) };
-    assert.match(backup.name, /^lone-sail-save-.*\.json$/);
+    assert.match(backup.name, /^lonelysail-save-.*\.json$/);
     const account = JSON.parse(backup.buffer).account;
     assert.equal(account.coins, 777);
     await page.evaluate(async () => {
