@@ -1465,18 +1465,27 @@ const Chart = {
       const size=overview?(compact?12:19):selected?(compact?16:21):(compact?14:18);
       const name=ChartSurvey.name(I);
       const ink=selected?'#873d29':inWaterDirectory(I)?'#244f55':'#4e3524';
-      const gap=r+size/2+4;
+      const gap=r+size/2+4,widthLimit=(right-left)*.53;
+      c.font=size+'px '+this.quill;
+      const half=Math.min(c.measureText(name).width,widthLimit)/2;
+      const side=r+half+7;
       const positions=overview && sea && !selected ? [[x,y],[x,y+gap],[x,y-gap],[x,y+gap+size],[x,y-gap-size]]
-        : [[x,y+gap],[x,y-rise-gap],[x-r-size,y],[x+r+size,y]];
+        : [[x,y+gap],[x,y-rise-gap],[x-side,y],[x+side,y]];
       for (const [tx,ty] of positions) {
-        if (place(name,tx,ty,size,ink,I,(right-left)*.53)) break;
+        if (!place(name,tx,ty,size,ink,I,widthLimit)) continue;
+        if (tx!==x) {
+          const sign=Math.sign(tx-x);
+          c.strokeStyle='#6f583a8f';c.lineWidth=.75;c.beginPath();
+          c.moveTo(x+sign*(r-3),y);c.lineTo(tx-sign*(half+3),y);c.stroke();
+        }
+        break;
       }
     }
     for (const I of Islands.worldLand) {
       if (!I.labelLand || !ChartSurvey.knows(I)) continue;
       const polar=I.landGroup==='north-ice' || I.landGroup==='south-ice';
       const rad=I.R*this.view.scale;
-      if (overview && rad<7 || !overview && (polar || rad<22)) continue;
+      if (overview && rad<7 || !overview && (polar || rad<14)) continue;
       const x=polar?this.view.w/2:X(I.x),y=polar?(I.z>DEPARTURE.z?top:bottom)+Math.sign(I.z-DEPARTURE.z)*(compact?10:15):Y(I.z);
       const small=overview && rad<15 && !polar;
       const size=compact?(overview?11:14):small?14:overview?19:22;
