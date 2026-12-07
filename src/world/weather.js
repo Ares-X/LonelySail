@@ -87,7 +87,7 @@ const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const Weather = {
   cur: null, F: null, hour: 16.4, hourTgt: null, hourRate: 0, timeFlow: 1 / 60, paused: false,
-  ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24),
+  ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24), showerX: 0, showerZ: 0,
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: { amount: 0, cover: 0, storm: 0, fog: 0, calm: 0, windOffset: 0, swellOffset: 0, electric: 0 }, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
@@ -188,6 +188,7 @@ const Weather = {
     }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);
+    this.showerX=x; this.showerZ=z;
     this.showers.fill(0);
     cores.forEach((c,k)=>this.showers.set([c.dx,c.dz,c.width,c.strength],4*k));
     this.nearestShower=cores.reduce((near,c)=>Math.min(near,c.range-c.width/SHOWER_INV_WIDTH),32000);
@@ -219,6 +220,14 @@ const Weather = {
     this.F = { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
       calm: n.calm*(1-p.amount)+p.calm, fog: n.fog*(1-p.amount)+p.fog };
   },
+  rainTransport() {
+    const p=this.preview, natural=1-p.amount;
+    const preset=p.amount>0 ? p.amount*smooth(.36,.93,p.storm/p.amount) : 0;
+    // Manual presets and the underside of a continuous rain deck have broad
+    // rainfall. The open-sky portion keeps the finite world-space showers.
+    const deck=.00128*(preset+natural*Sky.squall*this.cur.rain);
+    return [deck,natural*(1-Sky.squall)*(1-.66*Sky.night)];
+  },
   compute(F) {
     const s = F.storm, calm = F.calm * (1 - s);
     const o = {};
@@ -241,7 +250,7 @@ const Weather = {
     o.fogA = fogA;
     // At full marine fog the near rigging retains contrast while the cape, a
     // few hundred metres away, becomes a soft silhouette against the horizon.
-    o.fog = .00001+.00370*Math.pow(fogA,1.5)+.00036*smooth(.71,.97,fogA)*(1-s)+s*.0011;
+    o.fog = .00001+.00370*Math.pow(fogA,1.5)+.00036*smooth(.71,.97,fogA)*(1-s);
     o.skyFog = Math.max(fogA * 0.92, s * 0.55);
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);

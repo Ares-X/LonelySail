@@ -855,13 +855,29 @@ function drawSpindrift(W) {
   gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+(small?72:132),21*21*2);
 }
 
+const nearShowerCells=new Float32Array(24);
 function drawSeaMist(W) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  if (spray*.6+moisture+reefSpray < .045) return false;
+  const rainTransport=Weather.rainTransport();
+  const eyeX=Globe.dx(Waves.originX+Cam.pos[0]-Weather.showerX);
+  const eyeZ=Waves.originZ+Cam.pos[2]-Weather.showerZ;
+  let nearCount=0;
+  if(rainTransport[1]>.002) for(let i=0;i<Weather.showers.length;i+=4){
+    const radius=Weather.showers[i+2], reach=radius/SHOWER_INV_WIDTH+NEAR_RAIN_LIMIT;
+    const x=Weather.showers[i]-eyeX, z=Weather.showers[i+1]-eyeZ;
+    if(Weather.showers[i+3]>.01 && x*x+z*z<reach*reach){
+      const slot=4*nearCount++;
+      nearShowerCells[slot]=x;
+      nearShowerCells[slot+1]=z;
+      nearShowerCells[slot+2]=radius;
+      nearShowerCells[slot+3]=Weather.showers[i+3];
+    }
+  }
+  if (spray*.6+moisture+reefSpray < .045 && !nearCount && rainTransport[0]<.000001) return false;
   resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
@@ -886,7 +902,15 @@ function drawSeaMist(W) {
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
   setU(P,'uWind',[Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const stillFog=smooth(.43,.82,W.fogA)*(1-smooth(.08,.42,W.rain))*(1-smooth(6,12,W.wind));
-  setU(P,'uMist',[spray,fogBank,rainAir,Math.min(3.,W.wind*.56/6.)]);
+  setU(P,'uMist',[spray,fogBank,rainAir]);
+  setU(P,'uRainTransport',rainTransport);
+  if(nearCount) gl.uniform4fv(P.u.uNearShowers,nearShowerCells);
+  gl.uniform1i(P.u.uNearShowerCount,nearCount);
+  setU(P,'uRainCloudOff',S.cloudOff);
+  setU(P,'uRainCloudWind',[Math.sin(Waves.windAng)*W.wind/16,Math.cos(Waves.windAng)*W.wind/16]);
+  setU(P,'uRainAmbient',Sky.ambTop);
+  setU(P,'uRainFog',Sky.fogCol);
+  setU(P,'uRainNight',Sky.night);
   setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
   for(let i=0;i<3;i++)setU(P,'uSwell'+i,Waves.uW.subarray(i*4,i*4+4));
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);

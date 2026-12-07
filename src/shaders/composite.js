@@ -43,12 +43,17 @@ void main(){
   }
   o=vec4(skyline,0.,1.);
 }`;
-const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + `
+const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + RAIN_TRANSPORT + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
 uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
 uniform vec2 uWorldOrigin,uTravel,uWind;
-uniform vec4 uMist; // breaking spray, advected fog, falling rain, horizontal drift per metre of fall
+uniform vec3 uMist; // breaking spray, advected fog, falling rain
+uniform vec2 uRainTransport,uRainCloudOff,uRainCloudWind;
+uniform vec3 uRainAmbient,uRainFog;
+uniform float uRainNight;
+uniform vec4 uNearShowers[6]; // relative to current eye in X/Z
+uniform int uNearShowerCount;
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
 uniform vec3 uMistBolt; // horizontal bearing and flash intensity
@@ -65,7 +70,9 @@ void main(){
   vec4 h=uInvRotationVP*vec4(vUv*2.-1.,1.,1.);
   vec3 ray=normalize(h.xyz/h.w);
   float dist=min(760.,forwardDepth(vUv)/max(.18,dot(ray,uForward)));
-  float ceiling=max(mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z),94.*uMist.z), bottom=-max(6.,uSea);
+  float ceiling=mix(19.+36.*uMist.y+5.*uMist.x,129.,uFogBank.z), bottom=-max(8.,uSea);
+  bool hasRain=uNearShowerCount>0 || uRainTransport.x>.000001;
+  if(hasRain) ceiling=max(ceiling,uEye.y+${NEAR_RAIN_LIMIT}.);
   float invY=1./(abs(ray.y)>.0001?ray.y:.0001);
   float a=(bottom-uEye.y)*invY,b=(ceiling-uEye.y)*invY;
   float begin=max(0.,min(a,b)), end=min(dist,max(a,b));
@@ -101,6 +108,9 @@ void main(){
                      uSwell2.z*dot(uSwell2.xy,ray.xz));
   float trans=1.,previous=begin;
   vec3 light=vec3(0);
+  mat2 rainBasis=showerWindFrame(uRainCloudWind);
+  float rainWind=min(length(uRainCloudWind),1.4);
+  vec3 rainLight=rainAirlight(uRainFog,uRainAmbient,uSunCol+uMoonCol,ray,mix(uSunDir,uMoonDir,uRainNight));
   // The sample lattice stays fixed when a ray grazes a wave or leaves the layer.
   // Rescaling all samples to the hit distance would imprint bands across the horizon.
   float innerReef=1.-smoothstep(735.,846.,length(uEye.xz-uFogBank.xy));
@@ -115,7 +125,7 @@ void main(){
     float station=float(i<16?i+1:16+2*(i-15)), q=station/40.;
     float next=min(end,760.*q*(.060+.94*q));
     if(next<=previous)continue;
-    float ds=next-previous, t=previous+.5*ds; previous=next;
+    float from=previous, ds=next-previous, t=previous+.5*ds; previous=next;
     float footprint=min(ds,1.14+.893*(station-.5));
     vec3 local=uEye+ray*t;
     vec2 world=local.xz+uWorldOrigin;
@@ -262,15 +272,34 @@ void main(){
       float shelf=exp(-abs(z-(7.+7.*curl))*.090);
       density+=pineAir*.0031*shelf*(.38+1.2*cloud)*fetch;
     }
-    // Integrate patches of airborne rain along their slanted fall path.
-    // Unlike fog they extend above the crests, with open air between showers.
     float rainExt=0.;
-    if(uMist.z>.001){
-      vec2 fallFoot=world-uTravel*4.+uWind*max(local.y,0.)*uMist.w;
-      vec4 rainCell=texture(uNoise,vec3(fallFoot/vec2(384.,512.),.43+local.y/320.));
-      float wet=smoothstep(.30,.73,.66*rainCell.g+.34*rainCell.b+.13*(curl-.5));
-      float aloft=1.-smoothstep(18.*uMist.z,94.*uMist.z,local.y);
-      rainExt=.0023*uMist.z*wet*wet*aloft*fetch*(1.-bank)*smoothstep(-4.,1.,z+uSea*.42);
+    vec3 rainSource=vec3(0.);
+    if(hasRain && from<${NEAR_RAIN_LIMIT}.){
+      vec2 deck=deckRainSegment(uEye.y,ray.y,from,next);
+      rainExt=uRainTransport.x*(nearRainLength(deck.y)-nearRainLength(deck.x))/ds;
+      rainSource=rainExt*rainLight;
+      float weight=nearRainShare(t)*uRainTransport.y;
+      if(weight>.0001) for(int j=0;j<6;j++){
+        if(j>=uNearShowerCount) break;
+        vec4 cell=uNearShowers[j];
+        vec2 offset=ray.xz*t-cell.xy;
+        vec3 p=vec3(offset.x,local.y,offset.y)/cell.z;
+        vec3 boundary=showerVolumeCoordinates(p);
+        if(dot(boundary,boundary)>=1.) continue;
+        p.xz=rainBasis*p.xz;
+        vec3 seed=showerNoiseSeed(cell.z,rainBasis,uRainCloudOff);
+        float base=.66+.10*p.x;
+        if(p.y>.24){
+          vec3 uv=p*vec3(.53,.78,.58)+seed;
+          vec4 bulk=textureLod(uNoise,uv,0.);
+          vec4 lobes=textureLod(uNoise,uv*2.9+.22*bulk.abg,0.);
+          base=showerProfile(p,bulk,lobes).y;
+        }
+        vec2 rain=showerRain(p,cell.z,base,rainWind,seed,uNoise);
+        float ext=rain.x*1.24*cell.w*weight/cell.z;
+        rainExt+=ext;
+        rainSource+=ext*showerAirlight(rainLight,uRainFog,rain.y,p.y);
+      }
       density+=rainExt;
     }
     float breakingShelf=0.;
@@ -328,10 +357,7 @@ void main(){
       vec3 illuminated=shade+uSunCol*vec3(1.24,.84,.58)*(.24*pinePhase+sun*(.13+3.0*pinePhase))*(.63+.59*curl);
       radiance=mix(radiance,illuminated,pineAir);
     }
-    if(rainExt>0.){
-      vec3 scattered=mix(uShade,skyRim,.36+.34*backlight+.19*opening);
-      radiance=mix(radiance,scattered,rainExt/max(density,1.e-7));
-    }
+    if(rainExt>0.) radiance=(radiance*(density-rainExt)+rainSource)/max(density,1.e-7);
     radiance=mix(radiance,uLit*vec3(.94,1.02,1.04)*(1.04+.36*curl),min(1.,breakingShelf*2.1));
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;

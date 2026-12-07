@@ -23,7 +23,7 @@ function common(P, eye=Cam.pos) {
     gl.uniform1i(P.u.uShowerLight,12); gl.uniform1i(P.u.uShowerDepth,13);
     gl.uniform1fv(P.u.uShowerBlend,showerCapture.blend);
     setU(P,'uShowerReady',+showerCapture.ready);
-    const offset=Math.hypot(eye[0]-Boat.x,eye[2]-Boat.z);
+    const offset=Math.hypot(Globe.dx(Waves.originX+eye[0]-Weather.showerX),Waves.originZ+eye[2]-Weather.showerZ);
     setU(P,'uNearestShower',Math.max(0,(Weather.nearestShower??32000)-offset));
   }
   setU(P, 'uAurora', Sky.aurora);
@@ -43,7 +43,11 @@ function common(P, eye=Cam.pos) {
   const drift = Field.drift(S.wt);
   setU(P, 'uCoastalBank', [Globe.dx(sleeperBank.x-ax),sleeperBank.z-az,Sky.bankCloud,Sky.fogReach]);
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
-  setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uWeatherEye', [eye[0]-Boat.x, eye[1], eye[2]-Boat.z]);
+  setU(P, 'uWeatherMix', Weather.skyMix);
+  if(P.u.uWeatherEye) setU(P,'uWeatherEye',[
+    Globe.dx(Waves.originX+eye[0]-Weather.showerX),eye[1],Waves.originZ+eye[2]-Weather.showerZ
+  ]);
+  if(P.u.uRainTransport) setU(P,'uRainTransport',Weather.rainTransport());
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
   if (P.u.uWMap) gl.uniform1i(P.u.uWMap, 3);
   if (P.u.uSkyReflection) gl.uniform1i(P.u.uSkyReflection, 4);
