@@ -46,14 +46,23 @@
     document.head.appendChild(preload);
     // Warm caches can deliver the whole game in one task. Present the cover
     // before synchronous WebGL setup; hidden tabs also need a way to proceed.
-    let started = false;
+    let started = false, paintObserver;
     function runOnce() {
       if (started) return;
       started = true;
       clearTimeout(fallback);
+      paintObserver?.disconnect();
       run();
     }
     const fallback = setTimeout(runOnce, 150);
-    requestAnimationFrame(() => requestAnimationFrame(runOnce));
+    if (performance.getEntriesByName('first-contentful-paint').length) return runOnce();
+    if (window.PerformanceObserver?.supportedEntryTypes?.includes('paint')) {
+      paintObserver = new PerformanceObserver(list => {
+        if (list.getEntriesByName('first-contentful-paint').length) runOnce();
+      });
+      paintObserver.observe({type:'paint', buffered:true});
+    } else {
+      requestAnimationFrame(() => requestAnimationFrame(runOnce));
+    }
   }, 250);
 })();
