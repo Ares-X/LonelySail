@@ -74,7 +74,7 @@ function resumeVoyageAudio() {
 }
 document.addEventListener('visibilitychange', () => {
   resetVoyageClock();
-  if (document.hidden) { resetInput(); Storm.pending = null; }
+  if (document.hidden) { resetInput(); Storm.pending = null; VoyageLog.flush(true); }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();

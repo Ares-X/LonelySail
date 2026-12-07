@@ -19,6 +19,7 @@ const SaveArchive = {
   async snapshot() {
     await Ledger.ready;
     await ChartSurvey.flush();
+    if (await VoyageLog.flush(true)===false) throw Error('航海日志尚未保存，请稍后再备份。');
     await FishMarket.restore();
     return new Promise((resolve,reject)=>{
       const tx=Ledger.db.transaction('accounts'), store=tx.objectStore('accounts');

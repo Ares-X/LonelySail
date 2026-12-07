@@ -69,6 +69,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
 }
 function presentVoyage(presentDt) {
   const W=Weather.cur;
+  VoyageLog.update();
   Storm.update(presentDt,W);
   NightMeteors.update(W);
   ReefSwimmers.update();

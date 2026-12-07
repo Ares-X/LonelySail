@@ -2,7 +2,8 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
+      journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -31,6 +32,7 @@ const Ledger = {
         else delete fit.name;
       }
     }
+    VoyageLog.validate(saved.logbook);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;

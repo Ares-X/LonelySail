@@ -166,10 +166,12 @@ const Naturalist = {
       });
       if (!visible) { this.report('船帆或山影挡着了，换个角度再拍。'); return; }
       const photo={id:crypto.getRandomValues(new Uint32Array(4)).join('-'),title:subject.title,
-        water:SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海',clock:shipClock(),image:picture.toDataURL('image/jpeg',.82)};
+        ...VoyageLog.position(),ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
+      const observation=VoyageLog.photoEvent(photo);
       await Ledger.change(draft=>{
         if (draft.journal.photos.length>=this.capacity) throw new Error('相册已满，请在手记中移除一张照片。');
         draft.journal.photos.unshift(photo);
+        VoyageLog.merge(draft.logbook,observation);
       });
       this.report('已收入手记 · '+photo.title+' · '+photo.clock);
     } catch(error) { this.report(error.message || '照片未能保存。'); }
@@ -213,7 +215,14 @@ const Naturalist = {
         }); }
         catch(error) { UI.toast(error.message); }
       };
-      caption.append(text,remove); figure.append(img,caption); gallery.append(figure);
+      const postcard=action('camera','明信片',()=>{
+        VoyageJournal.photo=entry;
+        PortOffice.visit('postcard');
+      });
+      postcard.setAttribute('aria-label','制作明信片 · '+entry.title);
+      const controls=make('div','nature-photo-controls');
+      controls.append(postcard,remove);
+      caption.append(text,controls); figure.append(img,caption); gallery.append(figure);
     }
     const index=make('div','nature-index');
     if (!photos.length) {
@@ -226,6 +235,7 @@ const Naturalist = {
       index.append(waters);
       root.replaceChildren(head,gallery,index);
     }
+    index.prepend(action('book','航海日志',()=>PortOffice.visit('voyages')));
     index.append(action('book','翻阅鱼类图鉴',()=>FishingHUD.openBook(false)));
   }
 };
