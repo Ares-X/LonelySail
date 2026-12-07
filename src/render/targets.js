@@ -56,10 +56,16 @@ const RenderResolution = {
     this.seconds=this.frames=this.slowFrames=this.cpuFrames=0;
     this.gpuSeconds=this.gpuSamples=0;
   },
+  slowInterval() {
+    // A native 30 Hz callback can meet the eco target even on a fast GPU.
+    return this.eco ? 1/30+.003 : .028;
+  },
   observe(elapsed,simulation=0,gpu=null) {
+    const gpuBudget=this.eco ? .032 : .016;
+    const gpuHasRoom=gpu!==null && gpu<gpuBudget-.001;
     // One stall can be shader startup or a suspended page. A run of stalls
     // during visible sailing needs a cheaper scene even without a GPU timer.
-    if(this.automatic && elapsed>.5 && simulation<elapsed*.6 && (gpu===null || gpu>=.015)){
+    if(this.automatic && elapsed>.5 && simulation<elapsed*.6 && !gpuHasRoom){
       if(++this.stalls===3){
         this.level=Math.max(4,this.level-1);
         this.stalls=0; this.trialCadence=0;
@@ -77,7 +83,7 @@ const RenderResolution = {
     if (!this.automatic) return;
     this.seconds += elapsed;
     this.frames++;
-    if (elapsed>.028) this.slowFrames++;
+    if (elapsed>this.slowInterval()) this.slowFrames++;
     if (simulation>.016 && simulation>elapsed*.6) this.cpuFrames++;
     if (gpu!==null) { this.gpuSeconds+=gpu; this.gpuSamples++; }
     if (this.seconds < 2) return;
@@ -85,14 +91,15 @@ const RenderResolution = {
     this.justRaised=false;
     const average = this.seconds / this.frames;
     const gpuTime=this.gpuSamples ? this.gpuSeconds/this.gpuSamples : null;
-    const slow=average>.028 && this.slowFrames*3>=this.frames;
+    const slow=average>this.slowInterval() && this.slowFrames*3>=this.frames;
     const cpuBusy=this.cpuFrames*2>=this.frames;
     // Keep detail on a refresh-capped display, and during CPU/streaming stalls.
     // Where timers are unavailable, keep a lower level only if it helped.
-    const gpuHasRoom=gpuTime!==null && gpuTime<.015;
-    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<.016;
+    const spareGpuTime=gpuTime!==null && gpuTime<gpuBudget-.001;
+    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<gpuBudget;
     const retrying=this.rejectedLevel===this.level+1;
-    const fast=retrying && gpuTime!==null ? roomToRaise : (average<.019 || roomToRaise);
+    const fastCadence=average<(this.eco ? 1/30+.001 : .019);
+    const fast=gpuTime!==null && (retrying || this.eco) ? roomToRaise : (fastCadence || roomToRaise);
     this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
     if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
     if (this.trialCadence && average>this.trialCadence*.94) {
@@ -100,7 +107,7 @@ const RenderResolution = {
       this.unhelpfulCadence=this.trialCadence;
       this.trialCadence=0;
       this.fastSeconds=0;
-    } else if (slow && !cpuBusy && !gpuHasRoom && !this.unhelpfulCadence && this.level>4) {
+    } else if (slow && !cpuBusy && !spareGpuTime && !this.unhelpfulCadence && this.level>4) {
       if (raised) {
         // The larger targets just missed cadence. Recreating them every eight
         // seconds can churn hundreds of megabytes during an otherwise steady voyage.
