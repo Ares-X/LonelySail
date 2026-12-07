@@ -20,7 +20,6 @@ async function capture(page,name) {
   if (!directory) return;
   await fs.mkdir(directory,{recursive:true});
   await page.evaluate(()=>GAME.render());
-  await page.waitForFunction(()=>getComputedStyle(byId('cover-art')).visibility==='hidden');
   await page.screenshot({path:path.join(directory,name+'.png')});
 }
 

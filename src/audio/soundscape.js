@@ -223,21 +223,21 @@ const Snd = {
     this.harbourLaps = null;
     this.harbourCreakAt = 0;
     this.harbourCreakIndex = 0;
-    // Sound unlock and procedural fallback are immediate. The assets can
-    // decode in the background even if the first gesture coincides with rain.
-    this.foleyReady = this.loadFoley(VOYAGE_FOLEY_MP3, VOYAGE_FOLEY_CUES).then(foley => {
+    // Activating the device only connects clips already prepared for this voyage.
+    this.prepareFoley();
+    this.foleyReady = this.voyageBank.then(foley => {
       this.windFoley = bed(foley.wind, 'lowpass', 950, .70, this.windPan, 1, 0);
       this.deckPatter.buffer = foley.deckRain;
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
-    this.actionFoleyReady = this.loadFoley(CAMP_AND_DECK_FOLEY_MP3, CAMP_AND_DECK_FOLEY_CUES).then(foley => {
+    this.actionFoleyReady = this.actionBank.then(foley => {
       this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
       this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
-    this.detailFoleyReady = this.loadFoley(DETAIL_FOLEY_MP3, DETAIL_FOLEY_CUES).then(foley => {
+    this.detailFoleyReady = this.detailBank.then(foley => {
       this.seaRainLight.buffer = foley.rainSeaLight;
       this.seaRainHeavy.buffer = foley.rainSeaHeavy;
       this.cabinRain.buffer = foley.rainCabin;
@@ -261,11 +261,27 @@ const Snd = {
     window.addEventListener('pagehide',quietLocalVoices);
     this.ready = true;
   },
-  async loadFoley(encoded, cues) {
-    const ctx = this.ctx, binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
-    const bank = await ctx.decodeAudioData(bytes.buffer);
+  prepareFoley() {
+    if (this.banksReady) return this.banksReady;
+    // AudioBuffer can be played by the live context at any device sample rate.
+    // Decode without activating the speakers or requiring a departure gesture.
+    const ctx=new OfflineAudioContext(1,1,44100);
+    this.voyageBank=this.loadFoley(ctx,VOYAGE_FOLEY_MP3,VOYAGE_FOLEY_CUES);
+    this.actionBank=this.loadFoley(ctx,CAMP_AND_DECK_FOLEY_MP3,CAMP_AND_DECK_FOLEY_CUES);
+    this.detailBank=this.loadFoley(ctx,DETAIL_FOLEY_MP3,DETAIL_FOLEY_CUES);
+    this.banksReady=Promise.all([this.voyageBank,this.actionBank,this.detailBank]).then(()=>{});
+    this.banksReady.catch(()=>{});
+    return this.banksReady;
+  },
+  async loadFoley(ctx,url,cues) {
+    let bytes;
+    if (window.voyageAssetFile) bytes=await (await window.voyageAssetFile(url)).arrayBuffer();
+    else {
+      const response=await fetch(url);
+      if (!response.ok) throw Error('航行录音读取失败 ('+response.status+')');
+      bytes=await response.arrayBuffer();
+    }
+    const bank=await ctx.decodeAudioData(bytes);
     const clips = {};
     for (const [name, [offset, duration, channels]] of Object.entries(cues)) {
       const start = Math.round(offset * bank.sampleRate), length = Math.round(duration * bank.sampleRate);

@@ -39,7 +39,7 @@ const Cabin = {
     if(this.active){this.close(false);return;}
     if(Fishing.phase!=='off' || TempleView.active || Naturalist.active || document.querySelector('dialog[open]')) return;
     DeckWalk.close();
-    closeDeckTools(); previewHarbour();
+    closeDeckTools();
     this.interior=Boat.ship.id==='junk';
     if(this.interior) CabinFittings.load();
     this.previous={mode:Cam.mode,encounter:Cam.encounter,frameX:Cam.frameX,frameY:Cam.frameY,

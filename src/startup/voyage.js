@@ -26,7 +26,6 @@ const resumeVoyage=companionDeparture ? null : savedAnchorage?.position || recov
 if (companionDeparture) {
   underway=false;
   bootRoot.removeAttribute('data-direct-voyage');
-  bootRoot.setAttribute('data-preview-water','');
 }
 if (savedAnchorage) {
   UI.board(savedAnchorage.ship);
@@ -34,6 +33,42 @@ if (savedAnchorage) {
   bootRoot.setAttribute('data-direct-voyage','');
   Anchorage.point=savedAnchorage.point;
 }
+// Shared bearings, invitations and recovered boats retain their original starting position.
+let harbourPassage=!underway && !resumeVoyage && !fromRlyeh && !companionDeparture &&
+  !isVoyagePreview() && !QS.has('mark') && !location.hash ? departurePassage : null;
+function isDeparturePreview() {
+  return !!harbourPassage && !underway && VoyageSurvival.phase==='aboard';
+}
+function refreshDepartureWeather() {
+  const button=byId('departure-weather');
+  button.hidden=!isDeparturePreview() || !scenePresented;
+  if (button.hidden) return;
+  const {hour,weather}=harbourPassage;
+  const period=hour<9?'清晨':hour<16?'午后':hour<19?'黄昏':'夜航';
+  button.textContent=period+' · '+weather+'　↻';
+  button.setAttribute('aria-label','当前为'+period+weather+'，切换首屏的天气与时段');
+}
+function finishDeparturePreview(restoring=false) {
+  if (!harbourPassage) return;
+  harbourPassage=null;
+  byId('departure-weather').hidden=true;
+  Weather.setOverride(-1);
+  byId('weather-mode').value='-1';
+  if (restoring) {
+    Object.assign(Weather.preview,NATURAL_PREVIEW);
+    Object.assign(Weather.lead,NATURAL_PREVIEW);
+    Cam.departureFraming=0; Cam.dist=16; Cam.pitch=.1;
+    Cam.yawRest=Cam.yawOff=.45;
+  }
+}
+byId('departure-weather').onclick=()=>{
+  if (!isDeparturePreview()) return;
+  harbourPassage=departurePassages[(departurePassages.indexOf(harbourPassage)+1)%departurePassages.length];
+  Weather.hour=harbourPassage.hour;
+  Weather.setOverride(OVR.findIndex(p=>p.name===harbourPassage.weather));
+  byId('weather-mode').value=String(Weather.ovr);
+  refreshDepartureWeather();
+};
 Anchorage.sync();
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
@@ -51,10 +86,10 @@ if (companionDeparture) {
   Waves.originZ=companionDeparture.z;
 }
 Islands.update(0);
-Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? harbourPassage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
 byId('practice-return').hidden=!isVoyagePreview();
 const practiceWeather=QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
-Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather)));
+Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
 if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
@@ -63,6 +98,11 @@ Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : Waves.windAng - Mat
 if (companionDeparture) Boat.heading=companionDeparture.heading;
 if (fromRlyeh) Cam.yawOff = 0;
 Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+if (harbourPassage) {
+  Boat.heading=-Math.PI/4; Boat.area=.8;
+  Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
+  Cam.dist=14; Cam.pitch=.11;
+}
 if (voyage) {
   if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
   Boat.u = voyage.speed ?? 2.4; Boat.area = voyage.area ?? 1;
@@ -128,6 +168,7 @@ function activateVoyageAudio(castOff=false) {
 }
 // Scene links begin underway. A gesture on any control can unlock their audio.
 function voyageGesture() {
+  if (bootRoot.dataset.boot!=='ready') return;
   if (underway && !Snd.ready) activateVoyageAudio();
   else resumeVoyageAudio();
 }
@@ -139,30 +180,26 @@ function steadyDeparture() {
   if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
 }
 function setSail(manual=false) {
+  if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
+  if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
   if (VoyageSurvival.phase!=='aboard') return;
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
   }
+  if (isDeparturePreview()) finishDeparturePreview();
+  else {
+    Boat.u=manual ? 2.4 : 2;
+    if (manual) Boat.area=.8;
+  }
   underway=true;
-  if (manual && !scenePresented) queuedDeparture=true;
-  if(bootRoot.dataset.boot==='loading') bootRoot.setAttribute('data-departing','');
-  Boat.u=manual ? 2.4 : 2;
-  if (manual) Boat.area=.8;
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture();
   activateVoyageAudio(true);
   UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
 document.removeEventListener('click',queueEarlyDeparture);
-function previewHarbour() {
-  if (!underway) document.documentElement.toggleAttribute('data-preview-water',true);
-}
-canvas.addEventListener('pointerdown',previewHarbour);
-canvas.addEventListener('wheel',previewHarbour,{passive:true});
-byId('actions').addEventListener('click',previewHarbour);
-byId('keeper-call').addEventListener('click',previewHarbour);
 launch.addEventListener('click', () => setSail(true));
 resize();
 warm(resumeVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
@@ -177,7 +214,6 @@ if (!savedAnchorage) {
   if (fromRlyeh) { underway = true; Boat.u = 2; }
 }
 if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
-if (queuedDeparture) setSail(true);
 syncVoyageAudio();
 SeaBottles.init();
 EncounterWatch.init();

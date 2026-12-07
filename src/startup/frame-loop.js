@@ -1,4 +1,4 @@
-let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
+let last = null, running = true, faultStreak = 0, scenePresented = false;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
@@ -60,24 +60,24 @@ function frame(now) {
   if (runtimeHalted) return;
   try {
     if (!document.hidden) {
-      const coverVisible=scenePresented && !underway && !UI.hidden && !Naturalist.active &&
-        Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
-      if (!paused) {
-        const measure=RenderResolution.automatic && !coverVisible;
+      const preview=isDeparturePreview();
+      const advancing=!paused && (preview || bootRoot.dataset.boot==='ready');
+      if (advancing) {
+        const measure=RenderResolution.automatic;
         const simStart=measure ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(elapsed,coverVisible ? 0 : betweenFramesMs);
+          advanceFrame(elapsed,betweenFramesMs);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
       }
-      // Keep the clock running under the cover. The first frame, unlike
-      // subsequent covered frames, must be drawn even with an open panel.
-      const eco=RenderResolution.eco;
+      // A saved voyage can present its first frame while its assets are arriving.
+      // Only the harbour preview moves before the player can take the helm.
+      const eco=preview || RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
-      if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
-        const timed=!paused && !coverVisible && RenderResolution.automatic &&
+      if ((advancing && due) || !scenePresented || resize() || faultStreak) {
+        const timed=advancing && RenderResolution.automatic &&
           (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
@@ -86,8 +86,7 @@ function frame(now) {
         nextEcoFrame=!eco ? -Infinity :
           (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
-      coverWasVisible=coverVisible;
-      if (slowFrame && !coverVisible) lastSlowFrameEnd=performance.now();
+      if (slowFrame && advancing) lastSlowFrameEnd=performance.now();
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
   } catch (error) {

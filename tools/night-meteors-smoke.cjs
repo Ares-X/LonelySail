@@ -23,7 +23,6 @@ async function verify(browser, compatibility){
     await page.goto(game+'?test&scene=13');
     await page.waitForFunction(()=>window.GAME && !startupPrograms);
     await page.evaluate(()=>GAME.render());
-    await page.locator('#cover-art').waitFor({state:'hidden'});
     const state=await page.evaluate(()=>{
       const meteor=NightMeteors, clear={...Weather.cur,cloud:.04,skyFog:.005,fogA:0,storm:0,rain:0,cirrus:0};
       function sky(hour=22.5) {

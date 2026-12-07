@@ -1,63 +1,87 @@
-// Online build only. The offline build embeds the runtime and its textures directly.
+// Runs after the game's interface exists, before the main runtime. Retain each
+// game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
-  const url = document.currentScript.dataset.game;
-  const cover = document.querySelector('#cover-art img');
-  const direct = bootRoot.hasAttribute('data-direct-voyage') || document.hidden;
-  bootRoot.setAttribute('data-entry-scheduled', '');
-
-  function afterCover(callback, limit) {
-    if (direct || !cover || cover.complete) return callback();
-    const timer = setTimeout(start, limit);
-    function start() {
-      clearTimeout(timer);
-      cover.removeEventListener('load', start);
-      cover.removeEventListener('error', start);
-      callback();
+  const entry=document.currentScript, bundle=entry.dataset.game;
+  const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
+  const backgrounds=JSON.parse(entry.dataset.images);
+  const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
+  function readFile(url) {
+    if (!downloads.has(url)) {
+      downloads.set(url,fetch(url).then(response=>{
+        if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+          throw Error('航行资源读取失败：'+url+' ('+response.status+')');
+        return response.blob();
+      }));
     }
-    cover.addEventListener('load', start);
-    cover.addEventListener('error', start);
+    return downloads.get(url);
+  }
+  if (bundle) {
+    window.voyageAssetFile=readFile;
+    bootRoot.setAttribute('data-entry-scheduled','');
+    const script=document.createElement('script');
+    script.src=bundle; script.fetchPriority='high';
+    script.onerror=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
+    script.onload=()=>{
+      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
+        showError('航行程序未完整载入，请刷新页面。');
+    };
+    document.head.appendChild(script);
   }
 
-  afterCover(() => {
-    if (!queuedDeparture) bootStatus('正在载入航行程序');
-    function run() {
-      const script = document.createElement('script');
-      script.src = url;
-      script.fetchPriority = 'high';
-      script.onerror = () => showError('航行程序下载失败。请检查网络后刷新页面。');
-      script.onload = () => {
-        if (bootRoot.dataset.boot === 'loading' && !bootRoot.hasAttribute('data-controls-ready'))
-          showError('航行程序未完整载入，请刷新页面。');
-      };
-      document.head.appendChild(script);
+  // Include image sources held in templates, which the browser only displays
+  // once a letter, chart or harbour panel is first opened.
+  for (const root of [document,...Array.from(document.querySelectorAll('template'),t=>t.content)]) {
+    for (const image of root.querySelectorAll('img')) {
+      const url=image.dataset.coastSrc || image.dataset.src || image.getAttribute('src');
+      if (!url || !(files.has(url) || url.startsWith('data:image/'))) continue;
+      if (!images.has(url)) images.set(url,[]);
+      images.get(url).push(image);
     }
-    if (direct || document.hidden) return run();
-
-    const preload = document.createElement('link');
-    preload.rel = 'preload';
-    preload.as = 'script';
-    preload.href = url;
-    preload.fetchPriority = 'high';
-    document.head.appendChild(preload);
-    // Warm caches can deliver the whole game in one task. Present the cover
-    // before synchronous WebGL setup; hidden tabs also need a way to proceed.
-    let started = false, paintObserver;
-    function runOnce() {
-      if (started) return;
-      started = true;
-      clearTimeout(fallback);
-      paintObserver?.disconnect();
-      run();
-    }
-    const fallback = setTimeout(runOnce, 150);
-    if (performance.getEntriesByName('first-contentful-paint').length) return runOnce();
-    if (window.PerformanceObserver?.supportedEntryTypes?.includes('paint')) {
-      paintObserver = new PerformanceObserver(list => {
-        if (list.getEntriesByName('first-contentful-paint').length) runOnce();
-      });
-      paintObserver.observe({type:'paint', buffered:true});
+  }
+  const fonts=Array.from(document.fonts || []);
+  const fontFiles=new Set([...files].filter(url=>url.endsWith('.woff2')));
+  const resources=new Set([...files,...images.keys(),...backgrounds]);
+  // The @font-face owns the decoded typeface and reuses it with HTTP caching disabled.
+  for (const url of fontFiles) resources.delete(url);
+  const total=resources.size+fonts.length;
+  let done=0;
+  function progress() {bootWork('files','正在准备航行资源',done,total);}
+  progress();
+  async function prepare(url) {
+    const targets=images.get(url) || [], background=backgrounds.indexOf(url);
+    if (targets.length || background>=0) {
+      const src=bundle ? URL.createObjectURL(await readFile(url)) : url;
+      if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');
+      // A template belongs to an inert document. Decode its image in the live
+      // document and let the visible clone keep the same local URL.
+      const active=[];
+      for (const image of targets) {
+        if (image.dataset.src) image.dataset.src=src;
+        if (image.dataset.coastSrc) image.dataset.coastSrc=src;
+        if (image.getAttribute('src')!==src) image.src=src;
+        if (image.isConnected) active.push(image);
+      }
+      if (!active.length) {
+        const image=new Image();
+        image.src=src;
+        active.push(image);
+      }
+      await Promise.all(active.map(image=>image.decode()));
     } else {
-      requestAnimationFrame(() => requestAnimationFrame(runOnce));
+      await readFile(url);
     }
-  }, 250);
+    done++;progress();
+  }
+  const preparation=Array.from(resources,url=>{
+    const ready=prepare(url);
+    for (const image of images.get(url) || []) imageRequests.set(image,ready);
+    return ready;
+  });
+  // The renderer must await the same decode before uploading all six coast layers.
+  window.voyageImageReady=image=>imageRequests.get(image);
+  window.voyageAssetsReady=Promise.all([...preparation,
+    ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
+  // Rendering and media start concurrently. Retain the failure for the launch
+  // gate even when the graphics driver takes longer to present its first frame.
+  window.voyageAssetsReady.catch(()=>{});
 })();

@@ -69,7 +69,14 @@ function returnToVoyage(b) {
   Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
-  setSail(); resetInput(); UI.board(ship);
+  const wasPreviewing=isDeparturePreview();
+  finishDeparturePreview(true);
+  // A loaded checkpoint is already at sea. Restore its exact way and sail area
+  // even when the renderer is still waiting for the last resource.
+  underway=true; byId('keeper-call').hidden=true;
+  bootRoot.setAttribute('data-direct-voyage','');
+  syncVoyageAudio(); manualPace.sync();
+  resetInput(); UI.board(ship);
   Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
   Spray.p.fill(0); Spray.pointSpan=0; Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
@@ -77,6 +84,7 @@ function returnToVoyage(b) {
   Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear();
   Whales.list.length=0; Whales.impactStrength=0; Whales.gyreIn=1.3;
   Weather.hour=b.hour; Weather.hourTgt=null; Weather.lastSolarX=b.x;
+  if (wasPreviewing) Weather.init();
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
   PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
 }

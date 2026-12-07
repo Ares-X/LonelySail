@@ -461,7 +461,7 @@ const Boat = {
     this.heading=-bearing*radiansPerDegree; this.u=1; this.v=0; this.yawRate=0; this.rudder=0;
   },
   fwd() { return [Math.sin(this.heading), Math.cos(this.heading)]; },
-  update(dt, input, W, gust, helmDt=dt) {
+  update(dt, input, W, gust, helmDt=dt, harbourCircuit=false) {
     const f = this.fwd(), sx = [Math.cos(this.heading), -Math.sin(this.heading)]; // sx = port (+x local)
     // wind (air velocity)
     const wa = Waves.windAng + gust.dir, ws = W.wind * gust.k;
@@ -585,8 +585,12 @@ const Boat = {
     const yawDamping = wetHull*(.21+.20*Math.abs(keelAhead)+.08*lever*Math.abs(this.yawRate))*this.yawRate;
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
-    // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+    // The unattended helm sails a small circle in the fair water southwest of the pier.
+    // Its tangent and headway carry into free sailing, with the same rig, buoyancy and wake.
+    if (harbourCircuit) {
+      this.u=1.65; this.v=0; this.yawRate=-this.u/16;
+    }
+    const moored=(!underway && !harbourCircuit) || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
     if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests

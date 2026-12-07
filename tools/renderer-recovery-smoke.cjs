@@ -27,8 +27,8 @@ async function recoverEarlyDeparture(page) {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('hold-first-launch')) return;
       const raf = window.requestAnimationFrame.bind(window);
-      // Hold the initial program-link callback after the queued launch has been
-      // applied. Rendering cannot win a race against WEBGL_lose_context below.
+      // Hold the initial program-link callback while the queued launch waits for
+      // the first usable frame. Rendering cannot win a race against WEBGL_lose_context below.
       window.requestAnimationFrame = callback => {
         if (!document.currentScript || !document.documentElement.hasAttribute('data-controls-ready')) return raf(callback);
         window.requestAnimationFrame = raf;
@@ -43,12 +43,12 @@ async function recoverEarlyDeparture(page) {
     finishDownload();
     finishDownload = null;
 
-    await page.waitForFunction(() => typeof Ledger !== 'undefined' && Ledger.loaded && underway);
+    await page.waitForFunction(() => typeof Ledger !== 'undefined' && Ledger.loaded && queuedDeparture);
     const account = await page.evaluate(async () => {
       await Ledger.change(draft => { draft.coins += 7; });
       return {coins:Ledger.state.coins, revision:Ledger.state.revision};
     });
-    assert.deepEqual(await page.evaluate(() => [!!window.GAME, scenePresented, Boat.area]), [false, false, .8]);
+    assert.deepEqual(await page.evaluate(() => [!!window.GAME, scenePresented, underway]), [false, false, false]);
     await page.evaluate(() => {
       window.loss = gl.getExtension('WEBGL_lose_context');
       loss.loseContext();
@@ -59,9 +59,9 @@ async function recoverEarlyDeparture(page) {
     await page.waitForFunction(() => window.GAME && scenePresented && Ledger.loaded &&
       Ledger.state.logbook.voyages.some(v=>v.id===VoyageLog.id));
     assert.deepEqual(await page.evaluate(() => [
-      location.search, graphicsRecoveryMode, underway, Boat.area, Boat.ship.id, Ledger.state.coins,
+      location.search, graphicsRecoveryMode, underway, Boat.ship.id, Ledger.state.coins,
       Ledger.state.revision, !history.state?.loneSailDeparture, LonelySailRenderer.actual, gl.getError(),
-    ]), ['', true, true, .8, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    ]), ['', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
     assert.deepEqual(await page.evaluate(() => Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
