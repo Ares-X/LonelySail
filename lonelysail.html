@@ -24935,6 +24935,7 @@ const LanternJellies = {
     this.mesh.count=indices.length;
     // A seven-by-seven neighborhood with at most four animals per cell.
     this.poses=new Float32Array(49*4*8);this.buffer=Fish.instanceBuffer(this.mesh.vao,this.poses,1,2);
+    this.uploadedPoses=[];
     this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
       uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
@@ -25080,13 +25081,30 @@ const LanternJellies = {
     if(!this.shader)this.init();
     const ix=Math.floor(x/this.spacing),iz=Math.floor(z/this.spacing);
     if(ix!==this.cx||iz!==this.cz)this.populate(ix,iz,area);
-    let n=0;
-    for(const pose of this.cells)if(Math.hypot(pose[0]-x,pose[1]-z)<50)this.poses.set(pose,8*n++);
+    // A pose is fixed for its cell. The shader animates the drift and pulse,
+    // so only a change in draw membership requires updating the GPU buffer.
+    let n=0, firstDirty=-1, lastDirty=-1;
+    for(const pose of this.cells){
+      if(Math.hypot(pose[0]-x,pose[1]-z)>=50)continue;
+      if(this.uploadedPoses[n]!==pose){
+        this.uploadedPoses[n]=pose;
+        this.poses.set(pose,8*n);
+        if(firstDirty<0)firstDirty=n;
+        lastDirty=n;
+      }
+      n++;
+    }
+    this.uploadedPoses.length=n;
     if(!n)return;
     const P=this.shader;gl.useProgram(P.p);Waves.bind(P);setU(P,'uVP',Cam.vp);setU(P,'uEye',Cam.pos);
     setU(P,'uTime',S.simT);setU(P,'uOffset',[ox,oz]);setU(P,'uAmbient',Sky.ambTop);setU(P,'uSunlight',Sky.sunCol);
     setU(P,'uVis',[1-smooth(-.13,.08,Sky.sunDir[1]),1-.76*Math.max(W.storm,.70*W.rain,.70*W.fogA)]);
-    gl.bindVertexArray(this.mesh.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.poses,0,8*n);
+    gl.bindVertexArray(this.mesh.vao);
+    if(firstDirty>=0){
+      const start=8*firstDirty, length=8*(lastDirty-firstDirty+1);
+      gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,this.poses,start,length);
+    }
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,n);
     gl.depthMask(true);gl.disable(gl.BLEND);
