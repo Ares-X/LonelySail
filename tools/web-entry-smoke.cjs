@@ -11,7 +11,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
-  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary'};
+  '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4'};
 
 async function startSite() {
   const files = renderBuild(true);
@@ -20,7 +20,7 @@ async function startSite() {
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
-    const name = pathname.slice(1) || 'index.html';
+    const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
     if (name.endsWith('.js')) {
@@ -41,7 +41,10 @@ async function queuedVoyage(page, site) {
   try {
     await page.goto(site.url, {waitUntil:'commit'});
     await page.waitForFunction(() => document.querySelector('#cover-art img')?.naturalWidth > 0);
+    assert.ok(!site.requests.some(name => name.startsWith('assets/coast/')), 'The six coast textures must leave bandwidth for the game download');
     await page.locator('#launch').tap();
+    assert.ok(await page.locator('#boot-heading').isVisible());
+    assert.ok(await page.locator('#boot-progress').isVisible());
     assert.deepEqual(await page.evaluate(() => {
       window.gestureAudio = earlyVoyageAudio;
       return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
@@ -53,6 +56,8 @@ async function queuedVoyage(page, site) {
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
   assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
+  await page.waitForFunction(() => coastMaterials.ready);
+  assert.ok(await page.locator('#departure-footer').isHidden());
   await checkBrand(page);
   await checkIcons(page, true);
   await page.keyboard.down('a');
@@ -77,6 +82,41 @@ async function queuedVoyage(page, site) {
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
   assert.equal(await page.evaluate(() => gl.getError()), 0);
   await checkScene(page);
+}
+
+// The public introduction stays readable without fetching the game or the trailer.
+async function discoverVoyage(page, site) {
+  await page.goto(site.url);
+  await page.locator('#discover-link').waitFor();
+  site.requests.length = 0;
+  await page.locator('#discover-link').click();
+  assert.equal(new URL(page.url()).pathname, '/discover/');
+  assert.ok(!site.requests.some(name => name.endsWith('.mp4') || name.endsWith('.glb') || /^game\./.test(name)));
+  await page.locator('#watch-film').click();
+  await page.waitForFunction(() => document.querySelector('video').currentTime > 0);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('video').paused && document.activeElement.id === 'watch-film');
+  await page.getByRole('link', {name:/白沙浅湾/}).click();
+  await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
+  assert.deepEqual(await page.evaluate(() => [voyage.id, isVoyagePreview(), underway]), ['glass-lagoon', true, true]);
+}
+
+// A slow cover can still be in flight when the runtime and its texture decoder start.
+async function lateCover(page, site) {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/harbour-cover.*.webp', async route => {
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto(site.url, {waitUntil:'commit'});
+    await page.waitForFunction(() => window.GAME && coastMaterials.ready);
+    assert.equal(await page.locator('#cover-art img').evaluate(img => img.complete), false);
+  } finally {
+    release();
+    await page.unrouteAll({behavior:'wait'});
+  }
 }
 
 async function checkScene(page) {
@@ -131,6 +171,7 @@ async function offlineVoyage(page) {
   try {
     const file = 'lonelysail.html', target = path.join(temp, file);
     await fs.writeFile(target, renderBuild(false).get(file));
+    await page.context().setOffline(true);
     const external = [];
     page.on('request', req => {
       if (/^https?:/.test(req.url()) || req.url().startsWith('file:') && req.url() !== pathToFileURL(target).href)
@@ -163,7 +204,7 @@ async function offlineVoyage(page) {
   let site;
   try {
     site = await startSite();
-    for (const test of [queuedVoyage, retryAndDirectVoyage, offlineVoyage]) {
+    for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, discoverVoyage]) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

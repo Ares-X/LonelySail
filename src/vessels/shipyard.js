@@ -749,25 +749,7 @@ function buildBoat(ship) {
   const lantern=[.63,1.13,stern+.27];
   hull.cyl([.72,1.306,lantern[2]],[.63,1.306,lantern[2]],.018,.014,6,iron,2);
   hull.cyl([.72,transomY,lantern[2]],[.72,1.38,lantern[2]],.030,.023,7,oak,15);
-  // A bulged globe sits above the oil reservoir. Its guard wires clear the
-  // glass, and the carrying bail hangs over the bracket at the transom.
-  const brass=[.158,.119,.062], smokedGlass=[.37,.255,.128], lampWire=[.067,.059,.043];
-  const lampAt=(r,y,a=0)=>[lantern[0]+r*Math.cos(a),y,lantern[2]+r*Math.sin(a)];
-  for(const [a,b,r0,r1,col,mat] of [
-    [.975,.994,.073,.101,iron,2],[.994,1.029,.101,.085,brass,2],[1.029,1.051,.085,.058,iron,2],
-    [1.051,1.086,.058,.083,smokedGlass,3],[1.086,1.124,.083,.087,[.51,.33,.143],3],
-    [1.124,1.182,.087,.062,smokedGlass,3],[1.182,1.195,.062,.103,iron,2],
-    [1.195,1.227,.103,.054,brass,2],[1.227,1.254,.049,.043,iron,2]])
-    hull.cyl(lampAt(0,a),lampAt(0,b),r0,r1,12,col,mat,true);
-  for(let i=0;i<4;i++){
-    const a=Math.PI*(.25+i*.5),mid=lampAt(.099,1.104,a+.35);
-    hull.cyl(lampAt(.085,1.030,a),mid,.0065,.007,5,lampWire,2);
-    hull.cyl(mid,lampAt(.098,1.194,a+.63),.007,.0065,5,lampWire,2);
-  }
-  for(let i=0;i<10;i++){
-    const bail=t=>[lantern[0],1.222+.087*Math.sin(t),lantern[2]+.061*Math.cos(t)];
-    hull.cyl(bail(Math.PI*i/10),bail(Math.PI*(i+1)/10),.006,.006,5,iron,2);
-  }
+  addPaneLantern(hull,lantern,.68,[.158,.119,.062],iron,[.47,.326,.166]);
 
   // The outer stem ties the plank ends together. The iron shoe follows its
   // leading edge; the forestay is seized through the head of the timber.

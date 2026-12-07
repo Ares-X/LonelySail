@@ -1,4 +1,4 @@
-/* Read the letter, steer by the gold compass needle and hand over the lens from the boat. */
+/* Read the letter, steer by the gold compass needle and hand over the signal lamps from the boat. */
 'use strict';
 const assert=require('node:assert/strict');
 const path=require('node:path');

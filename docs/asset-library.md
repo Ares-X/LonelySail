@@ -31,6 +31,19 @@ Sebastian Platen 的 Stone Fire Pit 以近乎原始尺度放在营地火位。�
 
 起航港运货驳的船板用焦油与橡木色处理，后甲板搁着木桨。浮驳的纵摇、横摇和灯光与货具同步。木箱保留原版拆分的箱盖和锁扣，抄网采用弯木框和麻网，绳盘也按天然麻绳处理。货具组进入距镜头 115 米内的港口视野时加载，远离后释放。五件的文件合计约 796 KB，码头和倒影各最多增加八次绘制。[来源与网格数据](../assets/catalog.json)
 
-在海图选择「浮翠环礁 · 海龟浅沟」，也可以直接打开 `?scene=turtle-reef`。绿海龟在浅沟周期换气，靠近和恶劣海况会让它多待在水下。既有相机只在拍到真正露出水面的海龟时记录发现。[海龟模型](https://tevy.dev/models/sea-turtle)
+在海图选择「浮翠环礁 · 海龟浅沟」，也可以直接打开 `?scene=turtle-reef`。绿海龟在浅沟周期换气，靠近和恶劣海况会让它多待在水下。用望远镜观察时，只有真正露出水面的海龟才会记入手记。[海龟模型](https://tevy.dev/models/sea-turtle)
 
 「云镜海南口 · 断桅」使用 Kenney 船骸保留的船壳轮廓，重新切成两段并配合礁面重绘盐渍和浸水木材。近处载入船壳，远处先显示原船骨和断桅，读取失败时也可照常辨认瓷印和继续调查。[原始素材](https://kenney.nl/assets/pirate-kit)
+
+## 帆船时代可复用素材
+
+以下候选已核对下载文件和许可。面数和体积对应核对过的原件。接入时以该道具的实际镜头和交互需求选择网格档位。
+
+| 候选 | 放置与接法 | 素材 |
+| --- | --- | --- |
+| 黄铜望远镜 | 适合甲板望远镜或船舱桌面。原件约 6,964 面、636 KB，镜筒与底架在同一网格，需要手持时先拆分。 | [Grab3D Spyglass · CC0](https://grab3d.com/models/props/spyglass/) |
+| 铁箍橡木桶 | 甲板打水桶、码头杂物或营地用具。远档 348 面、48 KB，可沿用 Tevy 的离线转码流程。 | [Tevy Old Oak Bucket · CC0](https://tevy.dev/models/old-oak-bucket) |
+| 烛火船灯 | 船舱近景或港口内景。约 13,344 面，灯门、玻璃、火焰独立，适合减面并由游戏控制火光。 | [Grab3D Ship Lantern · CC0](https://grab3d.com/models/props/ship-lantern/) |
+| 值更砂漏 | 舱内计时或轮值陈设。两组材质，约 7,544 面，有独立玻璃，适合近景。 | [Grab3D Hourglass · CC0](https://grab3d.com/models/props/hourglass/) |
+| 梁秤 | 钱庄柜台上的银币秤。932 面、111 KB，已拆出横梁、抽屉和两侧秤盘上的砝码。采用 GLB 时记录作者和署名。 | [Polyfork Gold Balance Scale · CC BY 4.0](https://polyfork.dev/asset/gold-balance-scale-66497b) |
+| 绳柄船箱 | 船舱储物或开箱交接。5,176 面，箱盖独立。缩小贴图后可沿用现有木箱加载路径。 | [Poly Haven Wooden Crate 02 · CC0](https://polyhaven.com/a/wooden_crate_02) |

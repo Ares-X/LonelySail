@@ -119,7 +119,7 @@ const VoyageLog = {
   },
   photoEvent(photo) {
     this.begin();
-    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:'拍下'+photo.title,
+    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:'记下'+photo.title,
       x:photo.x,z:photo.z,water:photo.water,clock:photo.clock}]);
   },
   fishEvent(key,label) {

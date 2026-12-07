@@ -134,6 +134,7 @@ const PortOffice = {
       card.className='port-row cargo-offer';
       const art=document.createElement('span'), copy=document.createElement('div');
       art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : origin==='home' ? 'lens' : 'float'; art.setAttribute('aria-hidden','true');
+      if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
       const title=document.createElement('strong'), note=document.createElement('small');
       title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
       copy.className='cargo-copy'; copy.append(title,note);
@@ -194,13 +195,13 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
-        card.querySelector('footer').append(button('accept-glass','捎上透镜，出港',()=>this.run(async()=>{
+        card.querySelector('footer').append(button('accept-glass','捎上引航灯，出港',()=>this.run(async()=>{
           // Open audio on the actual touch, before waiting on the cargo transaction.
           activateVoyageAudio();
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          UI.toast('透镜装好了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          UI.toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;

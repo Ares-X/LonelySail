@@ -17,7 +17,7 @@ const Freight = {
   job(kind, origin) {
     if (this.routes[kind]) return this.routes[kind];
     if (kind==='mail') return {name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
-    return origin==='home' ? {name:'灯塔透镜',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留块备用透镜，下次起风时就能换上。':'阿岚在栈桥等这块透镜。保住六成完好，两盏引航灯就能亮起来。'} :
+    return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用引航灯，下次起风时就能换上。':'阿岚在栈桥等这箱引航灯。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
   manifestKg(cargo) {
@@ -212,12 +212,12 @@ const Freight = {
       const amount=trade?'货款 '+trade.sale+' · 赔付 '+trade.claim+' · 本航'+
         (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':'交货收入 '+receipt.gross+' 银币';
       let words;
-      if (firstLight) words='阿岚举起透镜。「朝栈桥看，我试两下灯。」';
+      if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
       else if (saved.kind==='survey') words='制图员把水深添到雾海图上。「这页航海记录留在这里。」';
       else if (saved.kind==='offshore') words='伙计验过封条和转运记号，开始把补给抬下船。';
       else if (saved.kind==='mail') words=live.elapsed<=180?'「来得正好！」岸上的人接过信，拆开了封蜡。':'「还以为信丢了。」收信人把信揣进了怀里。';
       else if (trade) words=live.condition<.6?'货商拨开碎玻璃，逐件验了剩下的货。':'货商揭开草垫，招呼伙计把玻璃抬上岸。';
-      else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这块备用，下回起风我就放心了。」':'阿岚捧起裂了的透镜。「可惜，这一块装不上。」';
+      else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这箱留着备用，下回起风我就放心了。」':'阿岚看了看摔裂的灯罩。「可惜，这次点不起来了。」';
       else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';
       return {firstLight,words,berth:saved.destination,
         amount:amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};

@@ -877,7 +877,7 @@ const Chart = {
     unload.toggleAttribute('hidden', !arrived);
     if (arrived) {
       const label={mail:'递交急信',trade:'卸下玻璃',offshore:'交接补给',survey:'交测绘簿'}[cargo.kind] ||
-        (cargo.origin==='home'?'递上透镜':'递上浮球');
+        (cargo.origin==='home'?'递上引航灯':'递上浮球');
       setReadout(unload.firstElementChild, label);
     }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);

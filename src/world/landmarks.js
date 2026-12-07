@@ -51,24 +51,28 @@ function buildWhale() {
   return B.build();
 }
 const lighthouseLensY=19.4;
+function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
+  const brass=[.33,.211,.093], soot=[.093,.062,.034];
+  mesh.cyl([x,y-radius*1.26,z],[x,y-radius*.74,z],radius,radius*.86,10,brass,pearlFinish.bronze,true);
+  mesh.cyl([x,y-radius*.74,z],[x,y-radius*.28,z],radius*.37,radius*.29,8,soot,2,true);
+  mesh.cyl([x,y-radius*.28,z],[x,y+radius*.52,z],radius*.19,radius*.075,7,[.84,.56,.24],wickMaterial,true);
+}
+
 function buildLighthouse() {
   const B = new MeshBuilder();
+  const limewash=[.76,.70,.57], ochre=[.49,.14,.075];
   for (let i = 0; i < 6; i++) {
     const y0=i*3, y1=y0+3;
-    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i%2?[.49,.076,.048]:[.82,.79,.67],7);
+    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(limewash,.90+.019*i),7);
   }
   B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], 2);
   const iron = [0.047, 0.061, 0.061];
   B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,2,true);
   B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,2,true);
-  // The compact Fresnel optic is visible between the gallery uprights.
-  const glass=[.59,.66,.57];
-  for(let i=0;i<5;i++){
-    const y=18.94+i*.18, waist=.43+.13*Math.sin(Math.PI*(i+.5)/5);
-    B.cyl([0,y,0],[0,y+.13,0],waist*.89,waist,16,glass,3);
-    B.cyl([0,y+.13,0],[0,y+.18,0],waist,waist*.88,16,glass,3);
-  }
-  // Recessed landings follow the spiral staircase around the striped shaft.
+  addShoreOilBurner(B,0,lighthouseLensY,0,.36);
+  // A brass backplate reflects the oil flame through the seaward opening.
+  B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,14,[.38,.25,.116],pearlFinish.bronze,true);
+  // Recessed landings follow the stairs around the limewashed shaft.
   for(let i=0;i<4;i++){
     const y=3.1+3.6*i, a=.47+i*1.79, rad=2.3-.14*y/3+.012;
     const wall=(side,height)=>[(rad-.0467*height)*Math.cos(a)+side*Math.sin(a),y+height,
@@ -84,8 +88,8 @@ function buildLighthouse() {
   }
   B.cyl([0, 20.4, 0], [0, 21.8, 0], 1.45, 0.15, 12, [0.08, 0.08, 0.08], 2);
   B.cyl([0, 21.7, 0], [0, 22.7, 0], .09, .035, 6, iron, 2);
-  B.box(-3, -1, -3, 3, 0.2, 3, [0.5, 0.48, 0.45], 0);
-  B.box(1.5, 0, -1.4, 5.5, 3.2, 1.4, [0.82, 0.8, 0.76], 0);
+  B.box(-3, -1, -3, 3, 0.2, 3, [0.40, 0.35, 0.28], coastMaterial.quayStone);
+  B.box(1.5, 0, -1.4, 5.5, 3.2, 1.4, limewash, 7);
   const roof = [0.27,0.09,0.067];
   B.quad([1.2,3.15,-1.7], [1.2,4.35,0], [5.8,4.35,0], [5.8,3.15,-1.7], roof, 7);
   B.quad([5.8,3.15,1.7], [5.8,4.35,0], [1.2,4.35,0], [1.2,3.15,1.7], roof, 7);
@@ -171,20 +175,23 @@ function addShorePennant(mesh,x,y,z,length,drop,colour) {
 function buildHarbourWorks(id) {
   const B=new MeshBuilder(), work=harbourWorks[id], {deck,halfWidth:w,halfLength:l}=work;
   const wood=[.31,.185,.087], worn=[.47,.319,.169], tar=[.045,.047,.039];
-  const cream=[.78,.69,.47], teal=[.054,.238,.218], iron=[.085,.106,.101], brass=[.46,.29,.111];
+  const iron=[.085,.106,.101], brass=[.46,.29,.111];
   const lamps=[], timber=5;
   function signal(x,z,height){
     const y=deck+height;
-    const post=id==='home'?worn:cream;
-    B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,post,id==='home'?timber:0,true);
+    B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,worn,timber,true);
     B.cyl([x,y-.52,z],[x,y-.37,z],.35,.30,12,iron,vesselMaterial.forgedIron,true);
-    B.cyl([x,y-.36,z],[x,y+.24,z],.245,.245,12,[.43,.64,.48],lamps.length?farPierLens:3,true);
+    const wickMaterial=lamps.length?farPierLens:3, wickY=y-.06;
+    addShoreOilBurner(B,x,wickY,z,.18,wickMaterial);
     for(let i=0;i<4;i++){
-      const a=i*Math.PI/2,px=x+.25*Math.sin(a),pz=z+.25*Math.cos(a);
-      B.cyl([px,y-.39,pz],[px,y+.28,pz],.024,.022,5,brass,2);
+      const a=(i+.5)*Math.PI/2, p=[x+.30*Math.sin(a),z+.30*Math.cos(a)];
+      const q=[x+.30*Math.sin(a+Math.PI/2),z+.30*Math.cos(a+Math.PI/2)];
+      B.quad([p[0],y-.28,p[1]],[q[0],y-.28,q[1]],[q[0],y+.16,q[1]],[p[0],y+.16,p[1]],
+        id==='home'?[.47,.37,.23]:[.40,.56,.42],wickMaterial);
+      B.cyl([p[0],y-.38,p[1]],[p[0],y+.27,p[1]],.025,.021,5,brass,pearlFinish.bronze);
     }
     B.cyl([x,y+.25,z],[x,y+.48,z],.35,.09,12,iron,vesselMaterial.forgedIron,true);
-    lamps.push([x,y-.06,z]);
+    lamps.push([x,wickY,z]);
   }
   function crate(x,y,z,size){
     const h=1.27*size, half=.72*size;

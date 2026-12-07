@@ -177,6 +177,10 @@ let seaFilm, waveDetail;
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
+  // In the web build, start the requests before decode(), even if the cover is still loading.
+  for (const image of images) {
+    if (image.dataset.coastSrc) image.src=image.dataset.coastSrc;
+  }
   const surface={texture:gl.createTexture(),ready:false};
   function upload(){
     if(!images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))return;

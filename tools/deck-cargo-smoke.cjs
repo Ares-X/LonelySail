@@ -87,13 +87,13 @@ async function settledReference(page) {
       await settledReference(page);
       await harbour(page); await page.locator('[data-office-key=accept-glass]').click();
       await page.waitForFunction(()=>!!Freight.current());
-      assert.ok(await changedFraction(page)>minimumCargoCoverage,ship+' 应能从舵位看到船上的透镜');
+      assert.ok(await changedFraction(page)>minimumCargoCoverage,ship+' 应能从舵位看到船上的引航灯');
       await harbour(page); await page.locator('[data-office-key=cancel]').click();
       await page.waitForFunction(()=>!Ledger.state.freight.cargo);
       assert.equal(await changedFraction(page),0,ship+' 卸货后的甲板恢复原状');
       assert.deepEqual(errors,[]);
       await page.close();
     }
-    console.log('五艘船均可从舵位看到透镜，卸货后恢复空舱。');
+    console.log('五艘船均可从舵位看到引航灯，卸货后恢复空舱。');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

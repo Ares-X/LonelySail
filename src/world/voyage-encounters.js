@@ -94,7 +94,7 @@ const VoyageEncounters = {
     const event=this.active;
     if (!event) return '';
     const from=this.bearing(event);
-    if (event.id===DriftLantern.id) return from+'面有漂灯，靠近后可以拍下这件旧物。';
+    if (event.id===DriftLantern.id) return from+'面有漂灯，靠近后可以记下这件旧物。';
     return event.whale ? '留意'+from+'面的鲸息，等鲸背浮出。' : from+'面有低沉鲸鸣。';
   },
   sighting(whale) {
