@@ -349,6 +349,8 @@ float trenchRock(vec3 p) {
   return max(trenchBevel(banks,rear,.71),max(p.z-45.,abs(p.x)-46.));
 }
 float trenchShelf(vec2 p) {
+  // The deposit tapers to zero beyond the far end of the shelf.
+  if(p.y<=-15.)return 0.;
   float along=p.y-.32*p.x;
   float slips=trenchNoise(vec2(.34*along,6.))+ .44*trenchNoise(p*.78);
   float dip=p.x+.61*p.y;
@@ -361,7 +363,9 @@ float trenchShelf(vec2 p) {
 }
 float trenchClast(vec2 p,float seed) {
   vec2 cell=floor(p), f=fract(p)-.5;
-  float size=trenchHash(cell+seed), turn=6.28*trenchHash(cell+seed+17.);
+  float size=trenchHash(cell+seed);
+  if(size<=.36)return 0.;
+  float turn=6.28*trenchHash(cell+seed+17.);
   f+=.46*(vec2(trenchHash(cell),trenchHash(cell+57.))-.5);
   vec2 q=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*f;
   q.y*=1.31+.62*size;
