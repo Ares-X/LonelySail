@@ -64,6 +64,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
+  SeaTurtle.update(W);
   TempleView.update();
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
