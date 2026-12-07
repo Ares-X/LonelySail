@@ -1,4 +1,4 @@
-// Exercise the Pages project path and the separately downloadable offline game.
+// Exercise the public site root and the separately downloadable offline game.
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -10,7 +10,6 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 
-const prefix = '/LonelySail/';
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg',
   '.webp':'image/webp', '.woff2':'font/woff2'};
 
@@ -21,8 +20,7 @@ async function startSite() {
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
-    if (!pathname.startsWith(prefix)) return res.writeHead(404).end();
-    const name = pathname.slice(prefix.length) || 'index.html';
+    const name = pathname.slice(1) || 'index.html';
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
     if (name.endsWith('.js')) {
@@ -34,7 +32,7 @@ async function startSite() {
       'Cache-Control':name === 'index.html' ? 'no-cache' : 'public, max-age=600'}).end(files.get(name));
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
-  return Object.assign(state, {url:'http://127.0.0.1:' + server.address().port + prefix, server});
+  return Object.assign(state, {url:'http://127.0.0.1:' + server.address().port + '/', server});
 }
 
 async function queuedVoyage(page, site) {
@@ -61,7 +59,7 @@ async function queuedVoyage(page, site) {
 
   const chartImages = await page.evaluate(() => ['chart-paper', 'chart-world-paint', 'chart-landmarks'].map(id =>
     new URL(document.getElementById(id).dataset.src, location.href).pathname));
-  const [paper, world, local] = chartImages.map(url => url.slice(prefix.length));
+  const [paper, world, local] = chartImages.map(url => url.slice(1));
   assert.ok([paper, world, local].every(name => !site.requests.includes(name)), 'Map art downloaded before opening the chart');
   await page.keyboard.press('g');
   await page.locator('#chart[open]').waitFor();
@@ -127,7 +125,7 @@ async function offlineVoyage(page) {
         assert.deepEqual(errors, []);
       } finally { await page.close(); }
     }
-    console.log('Pages keeps one game download, accepts an early touch, loads charts on demand and retries a failed scene link. The offline game sails without network requests.');
+    console.log('The web build keeps one game download, accepts an early touch, loads charts on demand and retries a failed scene link. The offline game sails without network requests.');
   } finally {
     await browser.close();
     if (site) await new Promise(resolve => site.server.close(resolve));

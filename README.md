@@ -1,8 +1,10 @@
 # 孤帆
 
-WebGL 2 航海游戏。**[在线启航](https://ares-x.github.io/LonelySail/)**，也可以下载 [lone_sail_v2.html](./lone_sail_v2.html)，在支持 WebGL 2 的浏览器里离线游玩。
+WebGL 2 航海游戏。**[在线启航](https://lonelysail.vercel.app/)**，也可以下载 [lone_sail_v2.html](./lone_sail_v2.html)，在支持 WebGL 2 的浏览器里离线游玩。
 
-如果航行中反复提示图形上下文丢失，可以从[低显存入口](https://ares-x.github.io/LonelySail/?graphics=safe)启航。它减少画面缓冲的显存占用。要恢复原画质，打开手册里的「声音与画质」。
+如果航行中反复提示图形上下文丢失，可以从[低显存入口](https://lonelysail.vercel.app/?graphics=safe)启航。它减少画面缓冲的显存占用。要恢复原画质，打开手册里的「声音与画质」。
+
+以前在 GitHub Pages 玩过的玩家，可以用原来的浏览器[导出旧站存档](https://ares-x.github.io/LonelySail/save-export.html)，然后在新站打开航海手册 → 存档备份 → 导入存档。
 
 在线版和离线版各自保存进度。要把已有航程带到另一边，在航海手册的「存档备份」里先导出，再到另一边导入。
 
@@ -41,8 +43,8 @@ WebGL 2 航海游戏。**[在线启航](https://ares-x.github.io/LonelySail/)**�
 
 在 **海图 → 开放海域** 点选白沙浅湾或弦月列岛北槽，可以从现有船位沿海图驶入。两处也可从手册的「海图航线」直接启航。
 
-- [白沙浅湾](https://ares-x.github.io/LonelySail/?scene=glass-lagoon)位于沙岛背风岸。海图将船引到浅湾外沿，大船可留在深处。开场的小帆船位于约三米水深处，俯看能见沙底和帆影，把镜头放低则能看见天空的倒影。
-- [弦月列岛北槽](https://ares-x.github.io/LonelySail/?scene=ink-sea)位于火山岛链以北的深水。阴天下浪谷呈石墨色，晴昼的浪面映蓝天，月夜朝月亮望去可见细碎银光。
+- [白沙浅湾](https://lonelysail.vercel.app/?scene=glass-lagoon)位于沙岛背风岸。海图将船引到浅湾外沿，大船可留在深处。开场的小帆船位于约三米水深处，俯看能见沙底和帆影，把镜头放低则能看见天空的倒影。
+- [弦月列岛北槽](https://lonelysail.vercel.app/?scene=ink-sea)位于火山岛链以北的深水。阴天下浪谷呈石墨色，晴昼的浪面映蓝天，月夜朝月亮望去可见细碎银光。
 
 ## 海上异闻
 

@@ -79,7 +79,7 @@ function main() {
       process.exitCode = 1;
     }
     renderBuild(true);
-  } else if (!command || command === '--pages') {
+  } else if (!command || command === '--web' || command === '--pages') {
     if (!command) write(renderBuild(false), root);
     // dist is generated. Only remove obsolete hashed files from our previous build.
     const files = renderBuild(true);
@@ -94,7 +94,7 @@ function main() {
     fs.writeFileSync(record, JSON.stringify([...files.keys()]));
     console.log('已生成 dist/index.html 与 ' + (files.size-1) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lone_sail_v2.html。'));
   } else {
-    console.error('Usage: node tools/build-game.cjs [--pages|--check]');
+    console.error('Usage: node tools/build-game.cjs [--web|--check]');
     process.exitCode = 2;
   }
 }

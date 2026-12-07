@@ -1,4 +1,4 @@
-// Pages only. The offline build embeds the runtime and its textures directly.
+// Online build only. The offline build embeds the runtime and its textures directly.
 (() => {
   const url = document.currentScript.dataset.game;
   const cover = document.querySelector('#cover-art img');
