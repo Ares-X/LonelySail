@@ -8,6 +8,14 @@ if (!gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
 
+// Probe this context's immutable capability before submitting the heavy startup
+// shaders/draws. A late synchronous capability query can wait for queued GL work.
+const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
+const coastAnisotropy = anisotropy ? Object.freeze({
+  pname: anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
+  level: Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT))
+}) : null;
+
 const COLOR_FORMAT = HAS_FLOAT ? gl.RGBA16F : gl.SRGB8_ALPHA8;
 const COLOR_FORMAT_NAME = HAS_FLOAT ? 'RGBA16F' : 'SRGB8_ALPHA8';
 const COLOR_STORAGE = HAS_FLOAT ? '' : 'layout(std140) uniform ColorStorage { vec3 storageScale; };\n';
@@ -32,6 +40,6 @@ function setStorageRange(range, skyRange=storageScale[2]) {
 const parallelCompile=gl.getExtension('KHR_parallel_shader_compile');
 
 export {
-  COLOR_FORMAT, COLOR_FORMAT_NAME, COLOR_STORAGE, HAS_FLOAT, canvas, colorStorageBinding, gl,
+  COLOR_FORMAT, COLOR_FORMAT_NAME, COLOR_STORAGE, HAS_FLOAT, canvas, coastAnisotropy, colorStorageBinding, gl,
   parallelCompile, setStorageRange, storageScale
 };

@@ -1,5 +1,5 @@
 import { imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, gl } from './context.js';
+import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, coastAnisotropy, gl } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { checkFBO, makeFBO, makeTex, program } from './webgl.js';
 import { PREC, SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH, VS_FS } from '../shaders/sky.js';
@@ -201,9 +201,7 @@ function loadCoastMaterials(){
     images.forEach((im,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,im));
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
-    if(aniso)gl.texParameterf(gl.TEXTURE_2D_ARRAY,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    if(coastAnisotropy)gl.texParameterf(gl.TEXTURE_2D_ARRAY,coastAnisotropy.pname,coastAnisotropy.level);
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
     surface.ready=true;
