@@ -4,6 +4,7 @@
     <div class="fish-methods" role="group" aria-label="钓法"><button id="fish-method-float" type="button">浮漂垂钓</button><button id="fish-method-lure" type="button">路亚抛投</button><button id="fish-method-bottom" type="button">沉底钓</button></div>
     <div class="fish-fit-row"><label for="fish-rod">钓竿</label><div><select id="fish-rod" aria-describedby="fish-rod-note"></select><p id="fish-rod-note"></p></div></div>
     <div class="fish-fit-row"><label for="fish-bait">钓饵</label><div><select id="fish-bait" aria-describedby="fish-bait-note"></select><p id="fish-bait-note"></p></div></div>
+    <div class="fish-fit-row"><label for="fish-line-assist">辅助控线</label><div><select id="fish-line-assist" aria-describedby="fish-line-assist-note"><option value="off">关闭</option><option value="on">开启</option></select><p id="fish-line-assist-note">中鱼后按住收线，线绷紧时卷线器会卸力，拉力减小后继续收线。扬竿和抄鱼由你掌握。</p></div></div>
     <div class="fish-fit-row" id="fish-float-fitting"><label for="fish-float-depth">钓棚</label><div><select id="fish-float-depth" aria-describedby="fish-float-note"><option value="0.5">0.5 米</option><option value="1.5" selected>1.5 米</option><option value="3">3 米</option><option value="6">6 米</option></select><p id="fish-float-note">浮漂到钩饵的距离。饵会逐渐下沉，在浅水处贴近海床。</p></div></div>
     <div class="fish-fit-row" id="fish-bottom-fitting" hidden><label for="fish-sinker">铅坠</label><div><select id="fish-sinker" aria-describedby="fish-sinker-note"><option value="15">轻铅 · 15 克</option><option value="45" selected>中铅 · 45 克</option><option value="90">重铅 · 90 克</option></select><p id="fish-sinker-note">轻铅适合缓水。急流里加重能定住钩饵，入水声也更大。落底后看竿梢的红白目。</p></div></div>
     <div class="fish-fit-row" id="fish-sound-log" hidden><label for="fish-sound-marks">测过的点</label><div><select id="fish-sound-marks"></select></div></div>
@@ -26,6 +27,10 @@
       <button type="button" id="fish-index-back">‹ 鱼种目录</button>
       <div class="fish-plate-head"><h3 id="fish-name" tabindex="-1"></h3><span id="fish-seal"></span></div>
       <figure><canvas id="fish-plate" role="img"></canvas><figcaption id="fish-caption"></figcaption></figure>
+      <div id="fish-keepsake" hidden>
+        <select id="fish-specimen" aria-label="选择鱼获标本"></select>
+        <button type="button" id="fish-export-card">保存鱼获纪念卡</button>
+      </div>
       <dl id="fish-facts"></dl><p id="fish-first-note" hidden></p>
       <div class="fish-detail-controls"><button id="fish-track" type="button"></button><button id="fish-repeat" type="button" hidden>再挑战纪录</button><button id="fish-prepare" type="button" hidden></button><button id="fish-mark-ground" type="button" hidden></button></div>
     </article>

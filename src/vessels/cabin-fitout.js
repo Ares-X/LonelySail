@@ -10,9 +10,18 @@ function fitJunkShelter(hull) {
     box([x,1.157,-3.895],[x+.009,1.164,-3.594],scale3(cloth,.77));
 
   // Small low table to port, with a tea set and a bound notebook.
-  box([-.99,1.18,-3.16],[-.36,1.24,-2.47],wood,15);
+  const board=vesselMaterial.cabinTable;
+  const rim=(y,inset)=>[[-.99+inset,y,-2.47-inset],[-.36-inset,y,-2.47-inset],
+    [-.36-inset,y,-3.16+inset],[-.99+inset,y,-3.16+inset]];
+  const edges=[rim(1.18,.005),rim(1.188,0),rim(1.232,0),rim(1.24,.007)];
+  hull.quad(...edges[3],wood,board);
+  hull.quad(...edges[0].slice().reverse(),end,board);
+  for(let i=1;i<edges.length;i++) for(let j=0;j<4;j++){
+    const next=(j+1)%4;
+    hull.quad(edges[i-1][j],edges[i-1][next],edges[i][next],edges[i][j],wood,board);
+  }
   for(const x of [-.91,-.47]) for(const z of [-3.08,-2.54])
-    box([x-.023,.80,z-.023],[x+.023,1.18,z+.023],end,15);
+    box([x-.023,.80,z-.023],[x+.023,1.18,z+.023],end,vesselMaterial.cabinTable);
   box([-.64,1.244,-3.13],[-.405,1.264,-2.93],end);
   box([-.624,1.265,-3.12],[-.425,1.280,-2.942],paper);
   box([-.625,1.280,-3.124],[-.609,1.286,-2.94],wood);
@@ -44,17 +53,19 @@ function buildCabinLampFallback() {
 // Only the occupied 丹霞 shelter requests the close-up fits. Their native
 // buffers stay with the cached fleet geometry, and the decoded glTF is released.
 const CabinFittings={
-  lantern:{url:'assets/vessels/cabin-lantern.glb',position:[-.81,1.242,-2.62],yaw:-.19},
-  spyglass:{url:'assets/vessels/cabin-spyglass.glb',position:[-.50,1.242,-2.72],yaw:Math.PI*.5},
+  lantern:{url:'assets/vessels/cabin-lantern.glb',position:junkShelter.tableLamp,yaw:-.19},
+  spyglass:{url:'assets/vessels/cabin-spyglass.glb',position:junkShelter.tableGlass,yaw:Math.PI*.5},
   wickOffset:[0,.1321,0],
   load() {
     for(const prop of [this.lantern,this.spyglass]){
       if(prop.pending) continue;
       prop.pose=M4.trs(prop.position,prop.yaw,0,0);
       prop.pending=VoyageScene.loadVoyageSolid(prop.url,name=>{
-        if(/brass/i.test(name)) return pearlFinish.bronze;
+        if(/brass/i.test(name)) return vesselMaterial.cabinBrass;
         if(/iron/i.test(name)) return vesselMaterial.forgedIron;
-        if(/walnut|wood/i.test(name)) return 15;
+        if(/walnut|wood/i.test(name)) return vesselMaterial.cabinTable;
+        if(/leather/i.test(name)) return vesselMaterial.cabinLeather;
+        if(/glass/i.test(name)) return vesselMaterial.cabinLens;
         return 0;
       }).then(({positions,normals,colors,materials,indices})=>{
         if(runtimeHalted || gl.isContextLost()) return;
@@ -87,10 +98,14 @@ const CabinFittings={
     if(lamp && Cabin.lit){
       if(!this.flame){
         const b=new MeshBuilder();
-        b.cyl([0,.002,0],[.003,.04,0],.015,.004,12,[.92,.57,.17],vesselMaterial.cabinWick,true);
+        const rings=[[0,.002,.003],[0,.010,.008],[.001,.019,.009],[.003,.033,.005],[.006,.043,.0009]];
+        for(let i=1;i<rings.length;i++){
+          const [x,a,r]=rings[i-1], [u,z,s]=rings[i];
+          b.cyl([x,a,0],[u,z,0],r,s,12,[.92,.57,.17],vesselMaterial.cabinWick,i===1 || i===rings.length-1);
+        }
         this.flame=b.build();
       }
-      setU(P,'uModel',M4.mul(model,M4.trs(this.wick,0,0,0)));
+      setU(P,'uModel',M4.mul(model,M4.trs(this.wick,0,.075*Math.sin(S.t*8.1),.095*Math.sin(S.t*6.4))));
       gl.bindVertexArray(this.flame.vao);
       gl.drawArrays(gl.TRIANGLES,0,this.flame.count);
     }

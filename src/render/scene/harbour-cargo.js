@@ -1,4 +1,7 @@
-import {Box3,DirectionalLight,Group,HemisphereLight,PointLight,Vector3} from 'three';
+import {
+  Box3,BufferGeometry,DirectionalLight,DoubleSide,Float32BufferAttribute,Group,HemisphereLight,
+  Mesh,PointLight,ShaderMaterial,Vector3
+} from 'three';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
 import {shadeVoyageObject} from './scene-material.js';
 
@@ -8,9 +11,55 @@ const supplies=[
   {name:'抄网',url:'assets/harbour/landing-net.glb',x:-1.88,z:2.22,yaw:-.17},
   {name:'果箱',url:'assets/harbour/produce-crate.glb',x:1.49,z:4.45,yaw:-.21},
   {name:'橡木桶',url:'assets/harbour/oak-barrel.glb',x:-1.48,z:-1.31,yaw:.44},
-  {name:'铁箍橡木桶',url:'assets/harbour/old-oak-bucket.glb',x:-2.02,z:4.02,yaw:.36},
-  {name:'绳柄船箱',url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14}
+  {name:'铁箍橡木桶',url:'assets/harbour/old-oak-bucket.glb',x:-2.02,z:4.02,yaw:.36,footprint:[.166,.151,1]},
+  {name:'绳柄船箱',url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14,footprint:[.255,.557,.48]}
 ];
+
+// Soft contact occlusion grounds small cargo without a second shadow map.
+function cargoContactMesh(specs,deck,uniforms) {
+  const positions=[], opacity=[], indices=[], sides=20;
+  const rounded=(value,power)=>Math.sign(value)*Math.pow(Math.abs(value),power);
+  for(const {x,z,yaw,footprint:[width,depth,rounding]} of specs) {
+    const start=opacity.length, cos=Math.cos(yaw), sin=Math.sin(yaw);
+    for(const [ring,[scale,alpha]] of [[0,.30],[.76,.30],[1,.15],[1.33,0]].entries()) {
+      for(let i=0;i<sides;i++) {
+        const angle=i*Math.PI*2/sides;
+        const u=scale*width*rounded(Math.cos(angle),rounding);
+        const v=scale*depth*rounded(Math.sin(angle),rounding);
+        positions.push(x+u*cos+v*sin,deck+.004,z-u*sin+v*cos);
+        opacity.push(alpha);
+        if(ring) {
+          const a=start+ring*sides+i, b=start+ring*sides+(i+1)%sides;
+          indices.push(a-sides,a,b,b,b-sides,a-sides);
+        }
+      }
+    }
+  }
+  const geometry=new BufferGeometry();
+  geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
+  geometry.setAttribute('contactOpacity',new Float32BufferAttribute(opacity,1));
+  geometry.setIndex(indices);
+  const material=new ShaderMaterial({
+    uniforms,side:DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
+    vertexShader:`
+      attribute float contactOpacity;
+      varying vec2 contact;
+      void main() {
+        vec4 viewPoint=modelViewMatrix*vec4(position,1.);
+        contact=vec2(contactOpacity,length(viewPoint.xyz));
+        gl_Position=projectionMatrix*viewPoint;
+      }`,
+    fragmentShader:`
+      uniform float sceneStorage, sceneFog;
+      varying vec2 contact;
+      void main() {
+        gl_FragColor=vec4(vec3(.0001*sceneStorage),contact.x*exp(-sceneFog*contact.y));
+      }`
+  });
+  const mesh=new Mesh(geometry,material);
+  mesh.matrixAutoUpdate=false;
+  return mesh;
+}
 
 function buildCargo(scene,deck) {
   const controller=new AbortController(), {signal}=controller;
@@ -23,7 +72,8 @@ function buildCargo(scene,deck) {
   const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
   group.add(models,fill,sun,moon,lantern);
   scene.add(group);
-  let state='loading';
+  const contactSpecs=[];
+  let state='loading', contact;
   Promise.allSettled(supplies.map(async spec=>{
     const {scene:object}=await loadVoyageGLTF(spec.url,signal);
     if(signal.aborted) {disposeVoyageObject(object);return;}
@@ -43,18 +93,24 @@ function buildCargo(scene,deck) {
     });
     slot.name=spec.name;
     slot.renderOrder=10000;
-    slot.position.set(spec.x,deck+.012,spec.z);slot.rotation.y=spec.yaw;
+    slot.position.set(spec.x,deck+(spec.footprint ? .002 : .012),spec.z);slot.rotation.y=spec.yaw;
     slot.add(object);models.add(slot);
+    if(spec.footprint) contactSpecs.push(spec);
   })).then(results=>{
     if(signal.aborted) return;
     const failed=results.filter(result=>result.status==='rejected');
     state=failed.length===0?'ready':models.children.length?'partial':'fallback';
+    if(contactSpecs.length) {
+      contact=cargoContactMesh(contactSpecs,deck,uniforms);
+      group.add(contact);
+    }
     if(failed.length) console.warn('起航港货具部分未载入',failed.map(result=>result.reason));
   });
   return {
     group,models,get assetState(){return state;},
     update({berth,sky,weather,flash,storageScale}) {
       models.matrix.fromArray(berth.model);models.matrixWorldNeedsUpdate=true;
+      if(contact) {contact.matrix.copy(models.matrix);contact.matrixWorldNeedsUpdate=true;}
       fill.color.fromArray(sky.ambTop).addScalar(flash*.44);
       fill.groundColor.fromArray(sky.ambBot);
       sun.color.fromArray(sky.sunCol);sun.position.fromArray(sky.sunDir);
@@ -67,7 +123,7 @@ function buildCargo(scene,deck) {
       uniforms.sceneFogColor.value.fromArray(sky.fogCol);
     },
     dispose() {
-      controller.abort();group.removeFromParent();disposeVoyageObject(models);group.clear();
+      controller.abort();group.removeFromParent();disposeVoyageObject(group);group.clear();
     }
   };
 }
