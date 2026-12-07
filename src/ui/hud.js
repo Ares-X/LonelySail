@@ -376,7 +376,6 @@ const UI = {
   togglePanel(id, fromOffice=false) {
     const panel = byId(id);
     if (panel.open) { panel.close(); return; }
-    if (id === 'fleet' && handoffRenderer('fleet')) return;
     if (!fromOffice) {
       for (const other of document.querySelectorAll('dialog[open]')) other.close();
     }

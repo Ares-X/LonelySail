@@ -1,7 +1,7 @@
-// Port/lighthouse slice of the native opaque pass. The game owns the context,
+// Harbour scene in the voyage frame graph. The game owns the context,
 // FBO, textures, uniform values and VBOs. Three owns its program, VAOs and scene.
 import {
-  BufferGeometry, DoubleSide, GLSL3, GLBufferAttribute, LessEqualDepth, Mesh,
+  BufferGeometry, DoubleSide, GLSL3, GLBufferAttribute, LessEqualDepth, Matrix4, Mesh,
   NoBlending, NoToneMapping, PerspectiveCamera, RawShaderMaterial, REVISION,
   Scene, Sphere, Vector3, WebGLRenderer
 } from 'three';
@@ -37,7 +37,7 @@ function opaquePassState(gl, framebuffer, width, height, mirrored) {
   gl.clearColor(0,0,0,mirrored ? 0 : 1);
 }
 
-export function createClassicHarbourRenderer({canvas, gl, vertexShader, fragmentShader, meshes, initializeProgram}) {
+export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader, meshes, initializeProgram}) {
   if (gl.canvas !== canvas) throw Error('The harbour must share the voyage canvas and WebGL2 context');
   // Creating a renderer initializes placeholder textures on the active texture
   // unit. Capture those startup bindings once, before the first voyage frame.
@@ -56,6 +56,9 @@ export function createClassicHarbourRenderer({canvas, gl, vertexShader, fragment
   let renderer, material, shader, disposed = false;
   const geometries = new Map(), instances = new Map(), visible = [];
   const scene = new Scene(), camera = new PerspectiveCamera();
+  const waterReflection = new Matrix4().makeScale(1,-1,1), mirrorLens = new Matrix4();
+  camera.matrixAutoUpdate = false;
+  camera.matrixWorldAutoUpdate = false;
   scene.name = 'Harbour';
   let writeObject;
   const warmGeometry = new BufferGeometry();
@@ -93,8 +96,8 @@ export function createClassicHarbourRenderer({canvas, gl, vertexShader, fragment
     });
     material.defaultAttributeValues = {aSleeveUV:[0,0], aBatten:[0,0]};
     // An empty BufferGeometry has no drawable range. Three still prepares its
-    // linked program before the public onAfterRender callback. No fallback
-    // pixels, dummy FBO, duplicate native program, or per-frame query is needed.
+    // linked program before the public onAfterRender callback. Capture it once
+    // so the voyage can bind the same lighting and shadow maps on each pass.
     const warm = new Mesh(warmGeometry,material);
     warm.frustumCulled = false;
     warm.onAfterRender = () => {
@@ -124,6 +127,9 @@ export function createClassicHarbourRenderer({canvas, gl, vertexShader, fragment
   }
 
   const drawCounts = {main:0, mirror:0}, passCounts = {main:0, mirror:0};
+  const readCounts = counts => Object.freeze({
+    get main() { return counts.main; }, get mirror() { return counts.mirror; }
+  });
 
   function prepareScene(objects) {
     for (const node of visible) node.visible = false;
@@ -140,7 +146,7 @@ export function createClassicHarbourRenderer({canvas, gl, vertexShader, fragment
       let instance = instances.get(record.key);
       if (!instance) {
         const node = new Mesh(geometry,material);
-        node.frustumCulled = false; // the native culler already selected the pass
+        node.frustumCulled = false; // the voyage culler already selected the pass
         node.matrixAutoUpdate = false;
         node.visible = false;
         instance = {node,record};
@@ -162,19 +168,35 @@ export function createClassicHarbourRenderer({canvas, gl, vertexShader, fragment
   }
 
   return {
-    renderer, scene, drawCounts, passCounts,
+    renderer, scene, camera, drawCounts, passCounts,
     capabilities:{
       harbourRenderer:'WebGLRenderer', threeRevision:REVISION, sharedContext:true,
-      baseHarbourMeshes:meshes.length, drawCounts, passCounts
+      baseHarbourMeshes:meshes.length, drawCounts:readCounts(drawCounts), passCounts:readCounts(passCounts)
     },
     dispose,
-    drawPass({objects, framebuffer, width, height, mirrored, writePassUniforms, writeObjectUniforms}) {
+    drawPass({objects, camera:source, projectionScale, framebuffer, width, height, mirrored, writePassUniforms, writeObjectUniforms}) {
       if (disposed) throw Error('Harbour renderer has been disposed');
       prepareScene(objects);
       if (!objects.length) return;
+      // Keep Three's world and projection transforms in sync with the pass,
+      // including the wider, reflected view and off-centre voyage framing.
+      camera.matrixWorldInverse.fromArray(source.view);
+      camera.projectionMatrix.fromArray(source.proj);
+      if (mirrored) {
+        camera.matrixWorldInverse.multiply(waterReflection);
+        camera.projectionMatrix.premultiply(mirrorLens.makeScale(projectionScale,projectionScale,1));
+      }
+      camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+      camera.matrix.copy(camera.matrixWorld);
+      camera.matrix.decompose(camera.position,camera.quaternion,camera.scale);
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+      const p = camera.projectionMatrix.elements;
+      camera.fov = 2 * Math.atan(1/p[5]) * 180/Math.PI;
+      camera.aspect = p[5]/p[0];
+      camera.near = source.near;
+      camera.far = source.far;
       try {
-        // Native rendering changed GL state. Re-establish the boundary once
-        // for the whole view, retaining the native MSAA/color/depth attachments.
+        // Re-establish GL state once for this view on its existing attachments.
         renderer.resetState();
         gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
         renderer.setViewport(0,0,width,height);

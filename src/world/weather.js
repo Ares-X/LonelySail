@@ -306,7 +306,6 @@ const WMap = {
   N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null,
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
-    if (!useGameWebGL) return;
     this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.N, this.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -322,7 +321,6 @@ const WMap = {
       const air = Field.air(x,z), o = (j*N+i)*4;
       D[o] = Math.round(air.cover*255); D[o+1] = Math.round(air.storm*255); D[o+3] = 255;
     }
-    if (!this.tex) return;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, D);
   },

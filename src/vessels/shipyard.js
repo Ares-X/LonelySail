@@ -111,7 +111,6 @@ const Shipyard = {
 // Two bones guide a continuous, creased sleeve. The shoulder lives in hull space;
 // the wrist is bolted to the same moving tiller mesh as the hand.
 function createTillerSleeve(shoulder, wrist, oilskin) {
-  if (!useGameWebGL) return null;
   const rings = [[0,.066],[.08,.091],[.28,.096],[.48,.083],[.61,.079],[.68,.071],
     [.77,.080],[.92,.070],[1,.072],[1.14,.066],[1.20,.071],[1.32,.064],[1.58,.055],
     [1.69,.057],[1.77,.049],[1.82,.053],[1.87,.052],[1.88,.043],[2,.039]];

@@ -1,6 +1,6 @@
 # 灯塔浅水场景的架构对照
 
-为 #152 从同一起点比较四条路径。场景有一座带栏杆与灯室的红白灯塔、一段岩岸、浅海和低角度日光。六张连续画面取自同一条移动镜头轨迹。标准几何共 4,591 个三角形，另有一个全屏三角形绘制天空与海面；每帧两次绘制。[实验源码](../tools/renderer-study) · [架构决策](adr/0152-renderer-evaluation.md)
+为 #152 从同一起点比较四条路径。场景有一座带栏杆与灯室的红白灯塔、一段岩岸、浅海和低角度日光。六张连续画面取自同一条移动镜头轨迹。标准几何共 4,591 个三角形，另有一个全屏三角形绘制天空与海面；每帧两次绘制。[实验源码](https://github.com/Ares-X/LonelySail/tree/888a68da9af7cbc8fedcd7238b42756baf5a6cb2/tools/renderer-study) · [架构决策](adr/0152-renderer-evaluation.md)
 
 | 运行路径 | 接入机制 |
 | --- | --- |
@@ -25,7 +25,7 @@
 | 预滤、三线性 | 1.170 | 1.902 | 1.502 | 0.9736 | 0.544 |
 | 预滤、8× 各向异性 | 0.630 | 1.679 | 0.476 | 0.9881 | 0.467 |
 
-原生与经典 Three 的全部 18 对图逐像素一致。Three WebGPU 与原生输出之间的整幅 RGB 平均绝对误差低于 0.001 个色阶，个别边缘像素有更大的差异。72 张测试图覆盖四条路线、三种采样和六个姿态。镜头、波相和太阳方向由模拟时刻确定。[场景与波谱](../tools/renderer-study/scene.mjs) · [画质评分](../tools/renderer-study/quality.py)
+原生与经典 Three 的全部 18 对图逐像素一致。Three WebGPU 与原生输出之间的整幅 RGB 平均绝对误差低于 0.001 个色阶，个别边缘像素有更大的差异。72 张测试图覆盖四条路线、三种采样和六个姿态。镜头、波相和太阳方向由模拟时刻确定。[场景与波谱](https://github.com/Ares-X/LonelySail/blob/888a68da9af7cbc8fedcd7238b42756baf5a6cb2/tools/renderer-study/scene.mjs) · [画质评分](https://github.com/Ares-X/LonelySail/blob/888a68da9af7cbc8fedcd7238b42756baf5a6cb2/tools/renderer-study/quality.py)
 
 ## 性能结果与架构选择
 
@@ -42,21 +42,24 @@ WebGPU 报出了最低的通道时间，其采集粒度在本机约为 0.0655 ms
 
 960×540 另测了 12 轮、共 5,184 个有效 GPU 查询。两种分辨率的测试均无丢弃、无 disjoint。在 540p 下原生与经典 Three 的 8× 版本画面相同，经典 Three 每帧 CPU 提交比原生多约 0.008 ms（配对中位数）；各配置的实际 rAF p95 约 9.1–9.2 ms，接近显示上限。540p 的早期经典实现给全屏三角形提供二维位置，Three 首次计算包围球时发出警告。改为三维位置后，在无头 Chrome 重拍的 72 张图和 6 张参考原图均与原样逐像素相同，1080p 最终测试没有页面错误或控制台警告。
 
-**《孤帆》当前综合首选经典 Three WebGLRenderer 管理场景与标准资产，海洋、天气及后处理沿用自研 GLSL。** 对这个已有海天管线的项目，它复用现有着色公式，又能接入标准模型、材质和动画。原生直接提交有最低的 CPU 开销，可继续承担生产基准。WebGPU/TSL 适合单独验证确实受计算限制的效果，等收益覆盖迁移与兼容成本后再决定推广。小场景的实际设备性能仅覆盖 Apple M3 Max 和 Chrome；移动、Windows、极端海况、材质种类和 draw 数量显著增加时需要另测。此处的工程判断依据实际改动面和导入试验，未测团队开发工时。
+**《孤帆》当前综合首选经典 Three WebGLRenderer 管理场景与标准资产，海洋、天气及后处理沿用自研 GLSL。** 对这个已有海天管线的项目，它复用现有着色公式，又能接入标准模型、材质和动画。实验中的原生直接提交有最低的 CPU 开销，历史构建可用于对照。WebGPU/TSL 适合单独验证确实受计算限制的效果，等收益覆盖迁移与兼容成本后再决定推广。小场景的实际设备性能仅覆盖 Apple M3 Max 和 Chrome；移动、Windows、极端海况、材质种类和 draw 数量显著增加时需要另测。此处的工程判断依据实际改动面和导入试验，未测团队开发工时。
 
 ## 正式海面上的过滤选择
 
 游戏已将 144 组细浪烘成 1024²、11 级 mip 的坡度纹理，并对其使用最高 4× 各向异性过滤。在相同游戏构建上只切换这张实际纹理的过滤倍率，暴雨和石拱落日各取六个姿态，与 2880×1620 的参考图比较。960×540 下，静态亮度平均误差分别从 1.229 到 1.227、从 2.031 到 2.021；落日的帧间误差从 1.748 上升到 1.755。用 4× 和 8× 两组高分辨率参考复核得到了相同方向。
 
-M3 Max 的无头 Chrome/Metal 上共测 320 次游戏海面 GPU 通道。两种天气的 8 轮配对各有 6 轮在 8× 时更慢。分轮中位数再取中位数，暴雨从 8.83 增至 9.20 ms，落日从 5.83 增至 6.10 ms。正式海面继续按设备能力使用最高 4×。这一选择与港口后端独立。[正式版海面与纹理](../src/render/legacy/ocean.js)
+M3 Max 的无头 Chrome/Metal 上共测 320 次游戏海面 GPU 通道。两种天气的 8 轮配对各有 6 轮在 8× 时更慢。分轮中位数再取中位数，暴雨从 8.83 增至 9.20 ms，落日从 5.83 增至 6.10 ms。正式海面继续按设备能力使用最高 4×。这一选择与港口后端独立。[正式版海面与纹理](../src/render/passes/ocean.js)
 
 ## 测量方法与复现
 
-画面读取、正常绘制与 GPU 查询分别采集。Chrome 在同一台交流供电的 M3 Max 上运行，DPR 1。每轮轮换四个后端与三种采样方法的次序。CPU 提交计入相机计算和提交命令，GPU 取两次绘制的设备时间戳；rAF 帧间隔还包含显示刷新和浏览器调度。WebGL2 的异步计时和 WebGPU 的通道时间戳边界并不完全一样，细小跨 API 差异要结合量化精度和逐轮波动解读。[测试驱动](../tools/renderer-study/browser.mjs) · [GPU 查询](../tools/renderer-study/timer.mjs)
+画面读取、正常绘制与 GPU 查询分别采集。Chrome 在同一台交流供电的 M3 Max 上运行，DPR 1。每轮轮换四个后端与三种采样方法的次序。CPU 提交计入相机计算和提交命令，GPU 取两次绘制的设备时间戳；rAF 帧间隔还包含显示刷新和浏览器调度。WebGL2 的异步计时和 WebGPU 的通道时间戳边界并不完全一样，细小跨 API 差异要结合量化精度和逐轮波动解读。[测试驱动](https://github.com/Ares-X/LonelySail/blob/888a68da9af7cbc8fedcd7238b42756baf5a6cb2/tools/renderer-study/browser.mjs) · [GPU 查询](https://github.com/Ares-X/LonelySail/blob/888a68da9af7cbc8fedcd7238b42756baf5a6cb2/tools/renderer-study/timer.mjs)
 
-安装项目锁定的 Node 依赖；画质评分脚本使用 Python 3、Pillow 和 NumPy。从仓库根目录执行，运行器使用无头 Chrome，不创建前台窗口。无头环境的 rAF 调度可与已记录的屏幕呈现结果有差异，应同时核对报告内的实际 GPU 和设备计时。默认产物在 `output/issue152/minimal/`。
+安装项目锁定的 Node 依赖；画质评分脚本使用 Python 3、Pillow 和 NumPy。在下述固定实验提交的独立目录执行，运行器使用无头 Chrome，不创建前台窗口。无头环境的 rAF 调度可与已记录的屏幕呈现结果有差异，应同时核对报告内的实际 GPU 和设备计时。默认产物在 `output/issue152/minimal/`。
 
 ```sh
+git clone https://github.com/Ares-X/LonelySail.git lonelysail-render-study
+cd lonelysail-render-study
+git checkout --detach 888a68da9af7cbc8fedcd7238b42756baf5a6cb2
 npm ci
 node tools/renderer-study/run.cjs --rounds=12 --frames=120 --groups=6 --cadence=48
 node tools/renderer-study/run.cjs --gpu-only --rounds=12 --frames=36

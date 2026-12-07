@@ -356,7 +356,6 @@ const FishingSound = {
 
 function toggleFishing() {
   if (document.querySelector('dialog[open]')) return;
-  if (Fishing.phase === 'off' && handoffRenderer('fishing')) return;
   Cabin.close();
   resetInput();
   Cam.first = true;

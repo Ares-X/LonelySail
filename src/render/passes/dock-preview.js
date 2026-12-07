@@ -45,7 +45,7 @@ function drawDockedShip(ship, framebuffer, width, height) {
 // Render and transfer one card at a time without touching the voyage canvas.
 let cancelDockModels;
 function showDockModels() {
-  if (runtimeHalted || handoffRenderer('fleet')) return;
+  if (runtimeHalted) return;
   if (startupPrograms || gl.isContextLost()) return;
   const panel = byId('fleet');
   const cards = [...panel.querySelectorAll('canvas')].filter(card =>

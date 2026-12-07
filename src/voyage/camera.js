@@ -200,8 +200,9 @@ const Cam = {
     // The downward cockpit view sees the shoulder and tiller at close range.
     // Seated deck views also need room for nearby shrouds and cabin rails.
     const onDeck=deck && DeckWalk.station!=='helm';
-    const near=Cabin.active || Cabin.shift ? .10 : this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
-    this.proj = M4.persp(this.fov, aspect, near, 60000);
+    this.near=Cabin.active || Cabin.shift ? .10 : this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
+    this.far=60000;
+    this.proj = M4.persp(this.fov, aspect, this.near, this.far);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.
     if (sceneFrame && this.frameX) this.proj[8] = this.frameX * smooth(.85,1.65,frameAspect);

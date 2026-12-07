@@ -5,7 +5,6 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const {pathToFileURL} = require('node:url');
 const captureSeed = 9848;
-const backendForRequest = {legacy:'legacy',classic:'classic',webgpu:'webgpu',forceWebGL:'three-webgl2'};
 const scenarios = {
   harbour: {query:'nostart'},
   'home-landing': {query:'nostart',action:'home-landing',focused:true},
@@ -18,39 +17,26 @@ const scenarios = {
 };
 
 function seedGame(seed){
-  Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  // Older offline builds read Math.random directly. Match the current game's
+  // Mulberry32 gameplay stream, including its first draw.
+  Math.random=()=>{
+    seed=(seed+0x6d2b79f5)|0;
+    let value=Math.imul(seed^(seed>>>15),1|seed);
+    value=(value+Math.imul(value^(value>>>7),61|value))^value;
+    return ((value^(value>>>14))>>>0)/4294967296;
+  };
 }
-function readBackend(){
+function readRenderer(){
   const info=window.LoneSailRenderer;
-  // Historical baseline builds predate the selector. Only the already-running
-  // native context can identify those builds, never the URL or navigator.gpu.
-  if(!info)return {requested:null,actual:typeof gl!=='undefined' && gl instanceof WebGL2RenderingContext?'legacy':null,
-    fallbackReason:null,capabilities:null,revision:null};
-  const {requested,actual,fallbackReason,capabilities,revision}=info;
-  return {requested,actual,fallbackReason,capabilities,revision};
+  if(!info)return null;
+  return {actual:info.actual,revision:info.revision,capabilities:info.capabilities};
 }
-function gameURL(o,name,renderer,testing=false) {
+function gameURL(o,name,testing=false) {
   const url=pathToFileURL(path.resolve(o.file));
   url.search=scenarios[name].query;
-  url.searchParams.set('renderer',renderer);
   url.searchParams.set('seed',String(captureSeed));
-  if(o.cloudCompute)url.searchParams.set('cloudCompute','1');
-  if(o.gpuPasses && renderer==='webgpu' && !testing)url.searchParams.set('gpuProfile','1');
   if(testing)url.searchParams.set('test','');
   return url.href;
-}
-async function positionBenchmarkWindow(page,headless){
-  if(headless)return null;
-  // Fresh browser contexts open new windows. Keep their top-left on the
-  // primary display; moving between e.g. 120 Hz and 170 Hz changes RAF.
-  const session=await page.context().newCDPSession(page);
-  try{
-    const {windowId}=await session.send('Browser.getWindowForTarget');
-    await session.send('Browser.setWindowBounds',{windowId,bounds:{left:24,top:58}});
-    const {bounds}=await session.send('Browser.getWindowBounds',{windowId});
-    if(Math.abs(bounds.left-24)>8 || Math.abs(bounds.top-58)>8)throw Error('Could not place benchmark on the primary display');
-    return bounds;
-  }finally{await session.detach();}
 }
 // Keep the landing in both views as the real simulation advances and rebases.
 // Playwright serializes this function for both visual and cadence checks.
@@ -134,15 +120,14 @@ async function configureScene(page,o,name){
 
 // Render the still at the same simulation tick in a fresh session, then run the
 // ordinary frame callback for the video. Recording never shares a timed run.
-async function captureVisuals(browser,o,scenario,renderer){
+async function captureVisuals(browser,o,scenario){
   const viewport={width:o.width,height:o.height};
   const context=await browser.newContext({viewport,deviceScaleFactor:o.dpr});
   try{
     const page=await context.newPage(),errors=[];
-    await positionBenchmarkWindow(page,o.headless);
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(seedGame,captureSeed);
-    await page.goto(gameURL(o,scenario,renderer,true),{timeout:120000});
+    await page.goto(gameURL(o,scenario,true),{timeout:120000});
     await page.waitForFunction(()=>window.GAME,null,{timeout:120000});
     await configureScene(page,o,scenario);
     const pose=await page.evaluate(async()=>{
@@ -163,9 +148,6 @@ async function captureVisuals(browser,o,scenario,renderer){
       return {simT:GAME.S.simT,camera:Array.from(GAME.Cam.pos),width:surface.width,height:surface.height,
         ship:GAME.Boat.ship.id,hour:GAME.Weather.hour,origin:[GAME.Waves.originX,GAME.Waves.originZ]};
     });
-    const backend=await page.evaluate(readBackend);
-    assert.equal(backend.actual,backendForRequest[renderer],'Visual capture selected a different backend');
-    if(o.cloudCompute)assert.equal(backend.capabilities?.cloudHistory?.actual,'compute','Visual capture selected fullscreen cloud history');
     await page.waitForFunction(()=>{
       const cover=document.getElementById('cover-art');
       return !cover || (getComputedStyle(cover).visibility==='hidden' && Number(getComputedStyle(cover).opacity)===0);
@@ -179,7 +161,7 @@ async function captureVisuals(browser,o,scenario,renderer){
         [...hud.querySelectorAll('button')].every(button=>!button.getClientRects().length) &&
         document.getElementById('c').getClientRects().length===1;
     }),'Fixed-world capture still contains instruments');
-    const prefix=path.resolve(o.visuals,scenario+'-'+renderer+(o.cloudCompute?'-compute':''));
+    const prefix=path.resolve(o.visuals,scenario);
     await fs.mkdir(path.dirname(prefix),{recursive:true});
     const still=prefix+'.png',video=prefix+'.webm';
     await page.screenshot({path:still});
@@ -190,16 +172,15 @@ async function captureVisuals(browser,o,scenario,renderer){
         running=true;
         resetVoyageClock();
         if(typeof startVoyageLoop==='function')startVoyageLoop();
-        else requestAnimationFrame(frame); // historical native baseline
+        else requestAnimationFrame(frame); // earlier offline builds
       });
       await page.waitForTimeout(10000);
     }finally{await page.screencast.stop();}
     const end=await page.evaluate(()=>({simT:GAME.S.simT,error:document.getElementById('err').textContent}));
     assert.ok(end.simT>pose.simT && !end.error, 'Visual capture did not sustain an active voyage: '+end.error);
     assert.deepEqual(errors,[]);
-    assert.equal((await page.evaluate(readBackend)).actual,backend.actual,'Backend changed while recording');
-    return {scenario,renderer,backend:backend.actual,pose,finalSimT:end.simT,still,video};
+    return {scenario,renderer:await page.evaluate(readRenderer),pose,finalSimT:end.simT,still,video};
   }finally{await context.close();}
 }
 
-module.exports={captureSeed,backendForRequest,scenarios,seedGame,readBackend,gameURL,configureScene,frameHomeLanding,captureVisuals,positionBenchmarkWindow,installHarbourProfile};
+module.exports={captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,installHarbourProfile};

@@ -25,7 +25,6 @@ const DeckWalk = {
   toggle() {
     if(Fishing.phase!=='off' || TempleView.active || Naturalist.active) return;
     if(this.previousView){this.close();return;}
-    if (handoffRenderer('deck')) return;
     Cabin.close();
     previewHarbour();
     const {mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye}=Cam;

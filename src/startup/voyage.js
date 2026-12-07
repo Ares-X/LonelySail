@@ -12,7 +12,7 @@ byId('quay-deliver').onclick=async function() {
   } catch (error) { UI.toast(error.message); }
   finally { this.disabled=false; }
 };
-if (useGameWebGL) { Spray.init(); Fish.init(); Birds.init(); }
+Spray.init(); Fish.init(); Birds.init();
  UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();
@@ -127,6 +127,7 @@ function setSail(manual=false) {
     return;
   }
   underway=true;
+  if (manual && !scenePresented) queuedDeparture=true;
   if(bootRoot.dataset.boot==='loading') bootRoot.setAttribute('data-departing','');
   Boat.u=manual ? 2.4 : 2;
   if (manual) Boat.area=.8;
@@ -156,7 +157,7 @@ if (!savedAnchorage) {
   if (voyage?.id === '16') Birds.morningPass();
   if (fromRlyeh) { underway = true; Boat.u = 2; }
 }
-if (queuedDeparture || rendererResume?.departing) setSail(true);
+if (queuedDeparture) setSail(true);
 syncVoyageAudio();
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();

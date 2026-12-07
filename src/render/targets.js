@@ -12,7 +12,7 @@ const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 1280*720 : Inf
 // Sample an occasional sea frame only while cadence is low. Never wait for
 // the GPU; limited or disjoint timers fall back to the observed frame cadence.
 const seaFrameTimer = {
-  ext:gl?.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
+  ext:gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
   reset() {
     if (this.query) gl.deleteQuery(this.query);
     this.query=null; this.next=0;
@@ -225,7 +225,7 @@ function allocateSceneTargets(w,h,profile) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   RT.w=w; RT.h=h; RT.profile=profile;
 }
-function inspectLegacyTargetLimits() {
+function inspectTargetLimits() {
   if (RT.supportedSamples===undefined) {
     const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
     const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
@@ -239,7 +239,7 @@ function inspectLegacyTargetLimits() {
 }
 function resize() {
   if (RT.w && performance.now()<RT.settleUntil) return false;
-  if (useGameWebGL) inspectLegacyTargetLimits();
+  inspectTargetLimits();
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
   const requested=Math.min(RenderResolution.density(),(RT.maxExtent?.[0] ?? Infinity)/width,(RT.maxExtent?.[1] ?? Infinity)/height);
   for (let attempt=0;attempt<3;attempt++) {
@@ -247,12 +247,6 @@ function resize() {
     const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
     const profile=RenderResolution.profile();
     if (w===RT.w && h===RT.h && profile===RT.profile) return false;
-    // The Three renderer allocates its own targets in render(). Both backends
-    // consume the same display budget and viewport for the game camera.
-    if (!useGameWebGL) {
-      RT.w=w; RT.h=h; RT.profile=profile;
-      return true;
-    }
     releaseSceneTargets();
     try {
       allocateSceneTargets(w,h,profile);

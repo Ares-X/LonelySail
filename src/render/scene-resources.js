@@ -1,5 +1,5 @@
-if (gl) gl.flush();
-const emptyVAO = gl?.createVertexArray();
+gl.flush();
+const emptyVAO = gl.createVertexArray();
 const oceanMeshes = new Map();
 function currentOceanMesh() {
   const profile=RT.profile;
@@ -89,12 +89,12 @@ function drawReliefPatches(P,I,lx,lz,vp,detail){
 }
 const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
-// Both renderers consume the port meshes. Their fenders also constrain the hull.
+// The port mesh and the hull collision fenders share the same authored layout.
 for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
 
 const {islHi,islLo,islHorizon,mainlandCoast,reliefMesh,whaleMesh,lightMesh} =
-  useGameWebGL ? buildLegacyScenery() : {};
-function buildLegacyScenery() {
+  buildScenery();
+function buildScenery() {
   for (const I of outerSkerries) {
     const b = new MeshBuilder();
     addShoreRocks(b,I,[.077,.084,.078],Math.round(I.R*29),180);

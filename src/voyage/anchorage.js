@@ -72,7 +72,6 @@ const Anchorage = {
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
     if (typeof survey==='string') { UI.toast(survey); return; }
     if (this.exposed(survey)) { UI.toast('这里风浪太大，找一处背风湾'); return; }
-    if (handoffRenderer('anchor')) return;
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
     this.point=survey;

@@ -4,31 +4,6 @@ const HULL = {
   deck(z) { const t = z / 3.5; return 0.62 + 0.36 * Math.pow(Math.max(t, 0), 2) + 0.08 * Math.pow(Math.max(-t, 0), 2); },
   keel(z) { return -0.62 * (1 - Math.pow(Math.abs(z) / 3.62, 3)) - 0.02; },
 };
-// FS_BOAT interprets these five material colours as UVs plus an ageing,
-// rope-tone or glass parameter. Bake their base albedo once for the PBR
-// export; the native shader and the sail/rig authoring data retain the inputs.
-function bakeVesselAlbedo(colors, materials) {
-  for (let i=0; i<materials.length; i++) {
-    const offset=3*i, material=materials[i];
-    if (material===vesselMaterial.reedMat) {
-      const aged=.5+.18*colors[offset+2]; // mean of the two native weathering noise fields
-      colors[offset]=lerp(.095,.355,aged);
-      colors[offset+1]=lerp(.054,.252,aged);
-      colors[offset+2]=lerp(.022,.132,aged);
-    } else if (material===pearlCordMaterial) {
-      const tone=colors[offset+2];
-      for (let c=0; c<3; c++) colors[offset+c]=pearlHemp[c]*tone;
-    } else if (material===vesselMaterial.cabinPane) {
-      colors.set([.061,.073,.069],offset);
-    } else if (material===pearlGlass.sash) {
-      colors.set([.042,.034,.026],offset);
-    } else if (material===pearlGlass.lantern) {
-      colors.set([.062,.047,.031],offset);
-    }
-  }
-  return colors;
-}
-
 class MeshBuilder {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; }
   tri(a, b, c, col, mat, nrm) {
@@ -149,24 +124,16 @@ class MeshBuilder {
   build() {
     const solidCount = this.p.length / 3;
     for (const segment of this.stays || []) this.cyl(...segment);
-    const positions=new Float32Array(this.p), normals=new Float32Array(this.n);
-    const colors=new Float32Array(this.c), materials=new Float32Array(this.m);
-    // Each backend owns its buffers. The authoring data is also used to measure
-    // real sail area and place the camera, independently of GPU availability.
-    const m = useGameWebGL ? makeVAO([
-      {loc:0,size:3,data:positions}, {loc:1,size:3,data:normals},
-      {loc:2,size:3,data:colors}, {loc:3,size:1,data:materials}
-    ]) : {geometry:{positions,normals,colors:bakeVesselAlbedo(colors,materials),materials}};
+    const m = makeVAO([{ loc: 0, size: 3, data: new Float32Array(this.p) }, { loc: 1, size: 3, data: new Float32Array(this.n) },
+    { loc: 2, size: 3, data: new Float32Array(this.c) }, { loc: 3, size: 1, data: new Float32Array(this.m) }]);
     m.count = this.p.length / 3;
     m.solidCount = solidCount;
     if (this.stays) {
-      if (useGameWebGL) {
-        const spans = this.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
-          const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
-          return [...a,r0,...b,r1,...fiber,0];
-        });
-        m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
-      }
+      const spans = this.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
+        const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
+        return [...a,r0,...b,r1,...fiber,0];
+      });
+      m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
       this.p.length=this.n.length=this.c.length=solidCount*3;
       this.m.length=solidCount;
     }

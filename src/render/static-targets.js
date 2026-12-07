@@ -31,7 +31,7 @@ function buildCloudVoxels() {
   return rgba;
 }
 // A 16 m surface patch stores short-wave slopes and foam coverage.
-const seaFilmProgram = useGameWebGL ? program(VS_FS, PREC + `
+const seaFilmProgram = program(VS_FS, PREC + `
 in vec2 vUv; out vec4 o;
 vec2 seed(vec2 p){
   vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -42,7 +42,7 @@ float noiseAt(vec2 uv,float cells){
   return mix(mix(seed(mod(i,cells)).x,seed(mod(i+vec2(1,0),cells)).x,f.x),
              mix(seed(mod(i+vec2(0,1),cells)).x,seed(mod(i+1.,cells)).x,f.x),f.y);
 }
-// A periodic directional gravity/capillary spectrum for uSeaFilm.rg legacy readers.
+// A periodic directional gravity/capillary spectrum for the signed slopes in uSeaFilm.rg.
 vec2 surfaceSlopes(vec2 uv){
   vec2 slope=vec2(0.);
   for(int i=0;i<48;i++){
@@ -87,11 +87,11 @@ void main(){
   float aeration=clamp(smoothstep(.37,.63,islands)+.38*fineWeb-.32*smoothstep(.21,.61,small.y),0.,1.);
   vec2 slope=surfaceSlopes(uv);
   o=vec4(clamp(.5+slope,0.,1.),membranes,aeration);
-}`, 'sea surface film') : null;
+}`, 'sea surface film');
 // Bake a high-precision two-band seamless Fourier ocean slope spectrum once at startup.
 // RG holds 72 directional medium gravity-capillary modes (0.44m-8m) with Stokes crest advection;
 // BA holds 72 independent fine capillary micro-facet modes (0.075m-0.61m) advected onto crests.
-const waveDetailProgram = useGameWebGL ? program(VS_FS, PREC + `
+const waveDetailProgram = program(VS_FS, PREC + `
 in vec2 vUv; out vec4 o;
 vec2 seed(vec2 p){
   vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -155,7 +155,7 @@ void main(){
   sMed*=.078;
   sCap*=.068;
   o=${HAS_FLOAT ? 'vec4(sMed,sCap)' : 'clamp(vec4(.5)+vec4(sMed,sCap)*.5,0.,1.)'};
-}`, 'ocean spectral detail') : null;
+}`, 'ocean spectral detail');
 function bakeSurfaceTexture(material,format,label) {
   const size=1024, tex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,tex);
@@ -256,9 +256,9 @@ let pineShadowSun=[0,0,0];
 
 const shadowSize=512, pineShadowSize=192;
 const {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
-  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO} = useGameWebGL ? createLegacyStaticTargets() : {};
+  reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO} = createStaticTargets();
 
-function createLegacyStaticTargets(){
+function createStaticTargets(){
   const cloudNoise=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_3D,cloudNoise);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, buildCloudVoxels());

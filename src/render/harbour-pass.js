@@ -1,10 +1,9 @@
-// The fixed pier, floating lighter and lighthouse are opaque surface objects.
-// Both backends submit them at the same place after the ocean / coastal scenery.
-// The native island-only depth prepass and the later lamp-glow pass stay separate.
-function classicHarbourOptions() {
+// Berths, cargo and lighthouses share the vessel material. Their colour and
+// depth go straight into the voyage's opaque pass and its water reflection.
+function harbourRendererOptions() {
   return {
     canvas, gl, vertexShader:VS_BOAT, fragmentShader:sceneFragmentSource(FS_BOAT),
-    meshes:[...harbourScenePorts.map(port=>port.mesh),lightMesh],
+    meshes:[...HarbourScene.ports.map(port=>port.mesh),lightMesh],
     initializeProgram(p) {
       const u=loadUniformLocations(p);
       if (!HAS_FLOAT) gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
@@ -45,10 +44,9 @@ function bindHarbourObject(P,object) {
   setU(P,'uSecondLamp',light.secondLamp);
 }
 
-function bindClassicHarbourPass(P,pass) {
-  // Same shader and texture slots as the native vessel material. State that
-  // the native program already owns has to be populated on Three's program.
-  gl.useProgram(P.p);
+function bindHarbourPass(P,pass) {
+  // The harbour shader samples the same sky, coastal materials and shadow map
+  // as the vessel shader. The scene renderer binds its program before this call.
   const W=Weather.cur;
   boatCommon(P,W,pass.lanternPos);
   setU(P,'uVP',pass.vp); setU(P,'uCamPos',pass.eye);
@@ -62,31 +60,13 @@ function bindClassicHarbourPass(P,pass) {
 }
 
 function drawHarbourPass(P,objects,pass) {
-  if (classicHarbourRenderer) {
-    try {
-      classicHarbourRenderer.drawPass({
-        objects,framebuffer:pass.framebuffer,width:pass.width,height:pass.height,mirrored:pass.mirrored,
-        writePassUniforms:program=>bindClassicHarbourPass(program,pass),
-        writeObjectUniforms:bindHarbourObject
-      });
-      if (objects.length) gl.useProgram(P.p);
-      return;
-    } catch (error) {
-      disableClassicHarbour(error);
-      // The material is opaque and uses LEQUAL. Replaying these objects onto
-      // the existing attachments also recovers a partially submitted pass.
-      gl.bindFramebuffer(gl.FRAMEBUFFER,pass.framebuffer);
-      gl.viewport(0,0,pass.width,pass.height);
-      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
-      gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.activeTexture(gl.TEXTURE0);
-      gl.clearColor(0,0,0,pass.mirrored?0:1); gl.useProgram(P.p);
-    }
-  }
-  for (const object of objects) {
-    bindHarbourObject(P,object);
-    gl.bindVertexArray(object.mesh.vao);
-    gl.drawArrays(gl.TRIANGLES,0,object.mesh.count);
-  }
+  harbourRenderer.drawPass({
+    objects,camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
+    framebuffer:pass.framebuffer,width:pass.width,height:pass.height,
+    writePassUniforms:program=>bindHarbourPass(program,pass),
+    writeObjectUniforms:bindHarbourObject
+  });
+  if (objects.length) gl.useProgram(P.p);
 }
 
 // Reused synchronously by both colour passes. Each record has its own model
@@ -98,11 +78,11 @@ function drawHarbourObjects(P,pass,lights) {
   pass.framebuffer=mirrored ? RT.mirrorFBO : RT.ms || RT.sceneFBO;
   pass.width=mirrored ? RT.mirrorW : RT.w;
   pass.height=mirrored ? RT.mirrorH : RT.h;
-  for (const port of harbourScenePorts) {
+  for (const port of HarbourScene.ports) {
     if (!visibleHarbourPort(port,eye,vp,frameTime)) continue;
     lightHarbourPort(port);
     objects.push(port);
-    ShoreSalvage.collectRack(port,objects);
+    for (const collect of HarbourScene.propCollectors) collect(port,objects);
     if (!mirrored) for (const [i,p] of port.lamps.entries()) {
       const intensity=i===0 ? port.light.intensity : port.light.secondLamp[3];
       if (intensity>.05) lights.push({harbour:true,p,colour:port.light.colour,intensity});

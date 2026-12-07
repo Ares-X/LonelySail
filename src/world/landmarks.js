@@ -105,7 +105,7 @@ const harbourWorks = {
   home:{x:24,z:19,deck:1.10,halfWidth:2.45,halfLength:8.2,gangway:0},
   cape:{x:-22,z:16,deck:1.76,halfWidth:3.1,halfLength:9.4,gangway:46},
 };
-// The lighter rides the same local swell in both renderers. The fixed pier
+// The lighter rides the local swell in every harbour pass. The fixed pier
 // stays level. Reuse the output when a renderer retains its scene transform.
 function harbourModel(x,z,floating,out=M4.ident()){
   const h=floating?Waves.height(x,z):0;

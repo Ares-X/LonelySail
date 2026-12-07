@@ -1,10 +1,87 @@
 // Exercise the shipped WebGL entry point in an isolated browser profile.
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const http = require('node:http');
 const path = require('node:path');
-const {pathToFileURL} = require('node:url');
+const {fileURLToPath, pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
+
+async function recoverEarlyDeparture(page) {
+  // Stream the shipped single file as a slow download. Its cover accepts a real
+  // click before any game script has arrived; the restored document loads normally.
+  const html = await fs.readFile(fileURLToPath(url), 'utf8');
+  const split = html.indexOf('<div id="coast-materials"');
+  assert.ok(split > html.indexOf('id="launch"'));
+  let finishDownload, documents = 0;
+  const server = http.createServer((request, response) => {
+    if (request.url !== '/') return response.writeHead(404).end();
+    response.writeHead(200, {'Content-Type':'text/html;charset=utf-8', 'Cache-Control':'no-store'});
+    if (++documents > 1) return response.end(html);
+    response.write(html.slice(0, split));
+    finishDownload = () => response.end(html.slice(split));
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('hold-first-launch')) return;
+      const raf = window.requestAnimationFrame.bind(window);
+      // Hold the initial program-link callback after the queued launch has been
+      // applied. Rendering cannot win a race against WEBGL_lose_context below.
+      window.requestAnimationFrame = callback => {
+        if (!document.currentScript || !document.documentElement.hasAttribute('data-controls-ready')) return raf(callback);
+        window.requestAnimationFrame = raf;
+        sessionStorage.setItem('hold-first-launch', '1');
+        return 0;
+      };
+    });
+    const origin = 'http://127.0.0.1:' + server.address().port + '/';
+    await page.goto(origin, {waitUntil:'commit'});
+    await page.locator('#launch').click();
+    assert.deepEqual(await page.evaluate(() => [queuedDeparture, typeof gl, !!window.GAME]), [true, 'undefined', false]);
+    finishDownload();
+    finishDownload = null;
+
+    await page.waitForFunction(() => typeof Ledger !== 'undefined' && Ledger.loaded && underway);
+    const account = await page.evaluate(async () => {
+      await Ledger.change(draft => { draft.coins += 7; });
+      return {coins:Ledger.state.coins, revision:Ledger.state.revision};
+    });
+    assert.deepEqual(await page.evaluate(() => [!!window.GAME, scenePresented, Boat.area]), [false, false, .8]);
+    await page.evaluate(() => {
+      window.loss = gl.getExtension('WEBGL_lose_context');
+      loss.loseContext();
+    });
+    await page.locator('#err button').waitFor();
+    assert.equal(await page.evaluate(() => history.state?.loneSailDeparture), true);
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
+    await page.waitForFunction(() => window.GAME && scenePresented && Ledger.loaded);
+    assert.deepEqual(await page.evaluate(() => [
+      location.search, graphicsRecoveryMode, underway, Boat.area, Boat.ship.id, Ledger.state.coins,
+      Ledger.state.revision, !history.state?.loneSailDeparture, LoneSailRenderer.actual, gl.getError(),
+    ]), ['', true, true, .8, 'junk', account.coins, account.revision, true, 'three-webgl2', 0]);
+    await page.locator('#departure').waitFor({state:'hidden'});
+    await page.keyboard.down('a');
+    try { await page.waitForFunction(() => Math.abs(Boat.rudder) > .12); }
+    finally { await page.keyboard.up('a'); }
+
+    // A second real driver recovery stays paused and leaves retry to the player.
+    await page.evaluate(() => {
+      window.loss = gl.getExtension('WEBGL_lose_context');
+      loss.loseContext();
+    });
+    await page.locator('#err button').waitFor();
+    await page.evaluate(() => loss.restoreContext());
+    await page.waitForFunction(() => !gl.isContextLost());
+    assert.deepEqual(await page.evaluate(() => [graphicsRestarting, runtimeHalted]), [false, true]);
+    assert.equal(documents, 2);
+    console.log('Manual castoff during download survives a pre-frame WebGL loss, the helm and ledger recover, and a second loss stays paused.');
+  } finally {
+    finishDownload?.();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
 
 async function contextRestore(page) {
   await page.goto(url);
@@ -198,7 +275,7 @@ async function framebufferFailures(page) {
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
-    for (const check of [contextRestore,underwayRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
+    for (const check of [recoverEarlyDeparture,contextRestore,underwayRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
       const page = await browser.newPage({viewport:{width:720,height:440}});
       try { await check(page); } finally { await page.close(); }
     }
