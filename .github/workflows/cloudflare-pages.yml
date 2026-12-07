@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -30,6 +31,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
+      - name: Verify documentation against the last production deployment
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          last_release=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/cloudflare-pages.yml/runs" \
+            -f branch=main -f status=success -F per_page=1 --jq '.workflow_runs[0].head_sha // empty')
+          if [[ "$last_release" == "$GITHUB_SHA" ]]; then
+            echo "Redeploying the current production version $GITHUB_SHA."
+          else
+            node tools/check-release-docs.cjs "${last_release:-${PUSH_BASE:-$GITHUB_SHA^1}}" "$GITHUB_SHA"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
