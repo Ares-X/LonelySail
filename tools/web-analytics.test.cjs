@@ -1,0 +1,128 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const {renderBuild} = require('./build-game.cjs');
+const {websiteFiles} = require('./build-website.cjs');
+
+const measurementId = 'G-AAA000TEST';
+const cloudflareToken = 'a'.repeat(32);
+const script = fs.readFileSync(path.join(__dirname, '../src/startup/web-analytics.js'), 'utf8');
+
+function run(href, providers = {measurementId, cloudflareToken}, extraDataset = {}) {
+  const root = {
+    dataset: {boot: 'loading', ...extraDataset},
+    underway: false,
+    hasAttribute(name) { return name === 'data-underway' && this.underway; },
+  };
+  let listener;
+  class MutationObserver {
+    constructor(callback) { listener = callback; }
+    observe() {}
+    disconnect() { listener = null; }
+  }
+  const window = {}, scripts = [];
+  const document = {
+    title: 'LonelySail',
+    referrer: 'https://example.com/source?personal=private',
+    currentScript: {dataset: providers},
+    head: {append: element => scripts.push(element)},
+    documentElement: root,
+    createElement: () => ({dataset: {}}),
+  };
+  vm.runInNewContext(script, {URL, location: {href}, document, window, MutationObserver});
+  const calls = () => Array.from(window.dataLayer || [], args => Array.from(args));
+  const events = () => calls().filter(([command]) => command === 'event');
+  return {root, window, scripts, calls, events, notify: () => listener?.()};
+}
+
+test('game and localized landing pages use canonical locations and keep only approved campaign fields', () => {
+  for (const canonical of ['https://lonelysail.app/', 'https://wiki.lonelysail.app/', 'https://wiki.lonelysail.app/en/', 'https://wiki.lonelysail.app/ja/']) {
+    const website = canonical.includes('wiki.') ? 'wiki' : 'game';
+    const page = run(canonical + '?mark=private&utm_source=guide&utm_medium=%0Ainvalid&utm_campaign=' +
+      'x'.repeat(101) + '#private', {measurementId, cloudflareToken, website});
+    assert.equal(page.scripts.length, 2);
+    assert.deepEqual(JSON.parse(page.scripts[0].dataset.cfBeacon), {token: cloudflareToken, spa: false});
+    const config = page.calls().find(([command]) => command === 'config')[2];
+    assert.equal(config.page_location, canonical);
+    assert.equal(config.page_referrer, 'https://example.com');
+    assert.equal(config.campaign_source, 'guide');
+    assert.equal(config.campaign_medium, undefined);
+    assert.equal(config.campaign_name, undefined);
+    assert.equal(config.send_page_view, false);
+    assert.deepEqual(page.events().map(([, name]) => name), ['page_view']);
+    assert.equal(page.events()[0][2].page_location, canonical);
+    assert.equal(page.scripts[1].referrerPolicy, 'origin');
+    if (website === 'wiki') assert.equal(page.window.recordLonelySailTime, undefined);
+  }
+});
+
+test('ready, entering a voyage, and elapsed sailing milestones emit once', () => {
+  const page = run('https://lonelysail.app/?scene=practice');
+  const addTime = page.window.recordLonelySailTime;
+  page.root.underway = true;
+  page.notify();
+  addTime(60);
+  assert.deepEqual(page.events().map(([, name]) => name), ['page_view']);
+  page.root.dataset.boot = 'ready';
+  page.notify();
+  page.notify();
+  for (let frame = 0; frame < 4800; frame++) addTime(0.25);
+  assert.deepEqual(page.events().map(([, name]) => name),
+    ['page_view', 'game_ready', 'voyage_start', 'play_milestone', 'play_milestone', 'play_milestone']);
+  assert.deepEqual(page.events().slice(3).map(([, , data]) => data.threshold_seconds), [60, 300, 600]);
+});
+
+test('analytics does not run on preview, offline, QA, private invitations, or unrelated paths', () => {
+  for (const url of [
+    'https://lonelysail-staging.pages.dev/', 'https://lonelysail.pages.dev/discover/',
+    'http://localhost:9000/', 'file:///lonelysail.html', 'https://wiki.lonelysail.app/',
+    'https://lonelysail.app/404.html', 'https://lonelysail.app/?test',
+    'https://lonelysail.app/?practice=companion', 'https://lonelysail.app/#sail-with=1,example',
+  ]) {
+    assert.equal(run(url).scripts.length, 0, url);
+  }
+  const wiki = {measurementId, cloudflareToken, website:'wiki'};
+  for (const url of ['https://lonelysail.app/', 'https://wiki.lonelysail.app/ja/guide/',
+    'https://wiki.lonelysail.app/ja/?test', 'https://lonelysail-wiki.pages.dev/en/',
+    'https://wiki.lonelysail.app/en/#sail-with=1,example', 'https://wiki.lonelysail.app/?practice=companion']) {
+    assert.equal(run(url,wiki).scripts.length, 0, url);
+  }
+  assert.equal(run('https://wiki.lonelysail.app/', wiki, {languageRedirect:'true'}).scripts.length, 0);
+  const rumOnly = run('https://lonelysail.app/', {cloudflareToken});
+  assert.equal(rumOnly.scripts.length, 1);
+  assert.equal(rumOnly.calls().length, 0);
+});
+
+test('game and wiki analytics use independent provider configuration', () => {
+  const scene = {code: ''};
+  const keys = ['LONELYSAIL_GA_MEASUREMENT_ID', 'LONELYSAIL_CF_ANALYTICS_TOKEN',
+    'LONELYSAIL_WIKI_GA_MEASUREMENT_ID','LONELYSAIL_WIKI_CF_ANALYTICS_TOKEN'];
+  const original = keys.map(key => process.env[key]);
+  try {
+    keys.forEach(key => delete process.env[key]);
+    process.env.LONELYSAIL_GA_MEASUREMENT_ID = measurementId;
+    process.env.LONELYSAIL_CF_ANALYTICS_TOKEN = cloudflareToken;
+    const web = renderBuild(true, scene);
+    assert.ok(web.get('index.html').includes('data-measurement-id="' + measurementId + '"'));
+    assert.doesNotMatch(websiteFiles().get('index.html'), /data-measurement-id=/);
+    process.env.LONELYSAIL_WIKI_GA_MEASUREMENT_ID = 'G-WIKITEST';
+    const wiki = websiteFiles();
+    for (const prefix of ['', 'en/', 'ja/']) {
+      assert.ok(wiki.get(prefix + 'index.html').includes('data-measurement-id="G-WIKITEST"'));
+      assert.doesNotMatch(wiki.get(prefix + 'guide/index.html'), /data-measurement-id=/);
+    }
+    assert.doesNotMatch(websiteFiles(true).get('discover/index.html'), /data-measurement-id=/);
+    assert.doesNotMatch(renderBuild(false, scene).get('lonelysail.html'), /www.googletagmanager.com/);
+    process.env.LONELYSAIL_GA_MEASUREMENT_ID = '"invalid';
+    assert.throws(() => renderBuild(true, scene), /GA4 web measurement ID/);
+  } finally {
+    keys.forEach((key, i) => {
+      if (original[i] === undefined) delete process.env[key];
+      else process.env[key] = original[i];
+    });
+  }
+});

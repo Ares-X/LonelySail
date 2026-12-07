@@ -39,6 +39,8 @@ jobs:
       - name: Build the web edition
         env:
           LONELYSAIL_COMMUNITY_API: ${{ vars.LONELYSAIL_COMMUNITY_API }}
+          LONELYSAIL_GA_MEASUREMENT_ID: ${{ vars.LONELYSAIL_GA_MEASUREMENT_ID }}
+          LONELYSAIL_CF_ANALYTICS_TOKEN: ${{ vars.LONELYSAIL_CF_ANALYTICS_TOKEN }}
         run: |
           npm run build:web
           cp .github/cloudflare/_headers .github/cloudflare/404.html dist/
@@ -58,6 +60,12 @@ jobs:
         run: |
           [[ "$DEPLOYMENT_URL" == https://*."$PAGES_PROJECT".pages.dev ]]
           curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/" | cmp dist/index.html -
+          if [[ "$GITHUB_REF_NAME" == "release/next" ]]; then
+            curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/discover/" | cmp dist/discover/index.html -
+          fi
+          for path in robots.txt sitemap.xml; do
+            curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/$path" | cmp "dist/$path" -
+          done
           for bundle in dist/game.*.js; do
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${bundle##*/}" | cmp "$bundle" -
           done

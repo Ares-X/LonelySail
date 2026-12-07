@@ -79,12 +79,12 @@ const trialBuoys = {
     setU(P,'uApparent',Boat.tw);
     for (let i=0;i<2;i++) {
       const m=this.meshes[i];
-      setU(P,'uT',S.t + i*.37);
+      setU(P,'uT',vesselAnimationTime(S.t+i*.37));
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
       gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
     }
-    setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
+    setU(P,'uT',vesselAnimationTime(S.t)); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 
@@ -199,14 +199,20 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
-  const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
-  if(cabinWick) {
+  const shelter=Boat.ship.id==='junk';
+  if(shelter) {
     const wick=M4.xform(Boat.model,CabinFittings.wick);
-    const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
-    setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
+    setU(P,'uShelterLight',[...wick,1]);
+    if(Cabin.lit){
+      const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+      setU(P,'uSecondLamp',[...wick,flame*lerp(.35,.36,Sky.night)]);
+    }
   }
   drawVessel(P,vessel,Boat,!mirrored);
-  if(cabinWick) setU(P,'uSecondLamp',[0,0,0,0]);
+  if(shelter){
+    setU(P,'uSecondLamp',[0,0,0,0]);
+    setU(P,'uShelterLight',[0,0,0,0]);
+  }
   Anchorage.draw(P);
   drawOverboardSailor(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);

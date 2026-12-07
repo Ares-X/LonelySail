@@ -142,10 +142,47 @@ async function check(browser,mode) {
     assert.equal(result.error,0); assert.equal(result.message,'');
   } finally { await page.close(); }
 }
+async function checkTempleEntry(browser){
+  const page=await browser.newPage({viewport:{width:720,height:480}});
+  try{
+    await page.goto(game);
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    if(await page.evaluate(()=>!!parallelCompile)){
+      const deferred=await page.evaluate(()=>{
+        if(PR.undersea || PR.plankton)return false;
+        const query=gl.getProgramParameter.bind(gl);
+        window.releaseTempleLinks=false;
+        gl.getProgramParameter=(p,kind)=>{
+          if(!window.releaseTempleLinks && kind===parallelCompile.COMPLETION_STATUS_KHR &&
+              (p===PR.undersea?.p || p===PR.plankton?.p))return false;
+          return query(p,kind);
+        };
+        Waves.originX=templeSite.x+200; Waves.originZ=templeSite.z;
+        Boat.x=Boat.z=0;
+        TempleView.update();
+        if(!PR.undersea || !PR.plankton || TempleView.near)return false;
+        Waves.originX=templeSite.x+18;
+        TempleView.update();
+        return !TempleView.near && byId('temple-look').hidden;
+      });
+      assert.ok(deferred,'Normal sailing should prepare the dive programs on approach');
+      await page.evaluate(()=>{window.releaseTempleLinks=true;});
+      await page.waitForFunction(()=>{TempleView.update();return TempleView.near;});
+      await page.evaluate(()=>{byId('temple-look').click(); GAME.render();});
+      assert.deepEqual(await page.evaluate(()=>[TempleView.active,gl.getError()]),[true,0]);
+    }
+    await page.goto(game+'?scene=19');
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    assert.deepEqual(await page.evaluate(()=>[TempleView.active,!!PR.undersea.u.uEye,!!PR.plankton.u.uSite,gl.getError()]),
+      [true,true,true,0]);
+  }finally{await page.close();}
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     await checkDownload(browser);
+    await checkTempleEntry(browser);
     for (const mode of ['parallel','fallback','invalid','no-webgl']) await check(browser,mode);
   }
   finally { await browser.close(); }

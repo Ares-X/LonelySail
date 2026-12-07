@@ -19,9 +19,10 @@ const CampCooking = {
     this.cancelButton=byId('camp-cancel'); this.status=byId('camp-cook-status');
     this.grill.onclick=()=>this.start();
     this.turn.onclick=()=>{
-      const r=this.round;
-      if (r && !r.serving && this.fire()?.visit===r.visit) {
+      const r=this.round, sample=this.fire();
+      if (r && !r.serving && sample?.visit===r.visit) {
         r.side=1-r.side;
+        CampAudio.hearth('grillTurn',sample);
         this.update(0);
       }
     };
@@ -47,6 +48,7 @@ const CampCooking = {
     const kg=FishMarket.lotKg(id,lot)/lot.count;
     this.round={id,kg,name:Fishing.species.find(f=>f.id===id).name,visit:sample.visit,archiveId:Ledger.state.archiveId,
       hot:true,thickness:Galley.thickness(kg),side:0,faces:[0,0],core:0,serving:false};
+    CampAudio.hearth('grillSet',sample);
     this.message=''; this.update(0);
     this.turn.focus({preventScroll:true});
   },

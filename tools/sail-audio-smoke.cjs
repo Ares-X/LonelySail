@@ -17,6 +17,7 @@ async function main() {
     await page.locator('#launch').click();
     await page.waitForFunction(() => Snd.ready && Snd.ctx.state === 'running');
     assert.ok(await page.evaluate(() => Snd.foleyReady), 'offline sail and rain recordings decode');
+    assert.ok(await page.evaluate(() => Snd.detailFoleyReady), 'offline rain variations decode');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
     await grantFixtureHull(page,ship);
@@ -73,13 +74,22 @@ async function main() {
       }
       const near = await rainAt([0, fleetDeck(Boat.ship, 0) + 1.6, 0]);
       const far = await rainAt([120, 8, 0]);
+      async function seaRainMix(amount, gale) {
+        Snd.mixRain(amount, .5, gale, .5);
+        await new Promise(done => setTimeout(done, 820));
+        if (Snd.seaRainLight.source.buffer !== Snd.foley.rainSeaLight ||
+            Snd.seaRainHeavy.source.buffer !== Snd.foley.rainSeaHeavy) throw Error('Recorded sea rain is disconnected');
+        return {light:Snd.seaRainLight.gain.value, heavy:Snd.seaRainHeavy.gain.value};
+      }
+      const drizzle = await seaRainMix(.18, 0);
+      const downpour = await seaRainMix(.97, 1);
       Snd.mixRain(0, 0, 0, 0);
       await new Promise(done => setTimeout(done, 1350));
       Snd.mixRain(0, 0, 0, 0);
       const stopped = Snd.rainLayers.every(layer => !layer.source);
       Snd.mixRain(.3, .5, 0, .5);
       const restarted = Snd.rainLayers.every(layer => layer.source?.buffer === layer.buffer);
-      return {tack, furled, calm, near, far, stopped, restarted};
+      return {tack, furled, calm, near, far, drizzle, downpour, stopped, restarted};
     });
     assert.ok(result.tack.flap && result.tack.fill && result.tack.peak > .001, JSON.stringify(result.tack));
     for (const silent of [result.furled, result.calm]) {
@@ -88,6 +98,8 @@ async function main() {
     }
     assert.ok(result.far.sea > .01 && result.near.wood > .01);
     assert.ok(result.near.wood / result.near.sea > 10 * result.far.wood / result.far.sea);
+    assert.ok(result.drizzle.light>.06 && result.drizzle.heavy<.025, 'light rain exposes the recorded trickle');
+    assert.ok(result.downpour.heavy>.22 && result.downpour.light<.08, 'a squall crossfades to the denser recording');
     assert.ok(result.stopped && result.restarted);
     assert.deepEqual(errors, []);
     console.log(ship, JSON.stringify(result));

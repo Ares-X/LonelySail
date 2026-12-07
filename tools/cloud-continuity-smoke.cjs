@@ -77,10 +77,17 @@ async function exercise(browser,rgba8){
         const mirrorHidden=gl.getUniform(PR.reflection.p,PR.reflection.u.uShowerReady);
         Weather.nearestShower=0;updateShowerAtlas();updateSkyReflection();const resumed=read();
         const mirrorResumed=gl.getUniform(PR.reflection.p,PR.reflection.u.uShowerReady);
+        let sunUpdates=0;
+        const counter={begin(){sunUpdates++;},end(){}};
+        const sun=Sky.sunDir.slice();
+        try{
+          [Sky.sunDir[0],Sky.sunDir[2]]=[-sun[2],sun[0]];
+          updateSkyReflection(counter);updateSkyReflection(counter);
+        }finally{for(let i=0;i<3;i++) Sky.sunDir[i]=sun[i];}
         reset();S.t+=.05;updateShowerAtlas();Cam.pos[0]+=100;S.t+=.01;updateShowerAtlas();const relocated=read();Cam.pos[0]-=100;
         reset();S.t+=.05;updateShowerAtlas();S.t+=.025;updateShowerAtlas();
         S.t-=.01;updateShowerAtlas();const subStripRollback=read();
-        return {mirrorHidden,mirrorResumed,subStripRollback,kind:COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:gl.getError()};
+        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,kind:COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:gl.getError()};
       }finally{
         gl.drawArrays=draw;PR.shower=original;
         Weather.nearestShower=saved.nearest;Weather.skyMix[2]=saved.mix;Sky.squall=saved.squall;
@@ -89,6 +96,7 @@ async function exercise(browser,rgba8){
       }
     });
     assert.equal(result.gl,0,JSON.stringify(result));
+    assert.equal(result.sunUpdates,1,'in-place sun rotation must refresh the probe exactly once at the same timestamp');
     assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
     assert.equal(result.mirrorResumed,1,'the water probe must pick up a new shower immediately');
     assert.equal(result.subStripRollback[1],255,'rewinding between captures must discard the future presentation');

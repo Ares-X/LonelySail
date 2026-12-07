@@ -1,20 +1,18 @@
-# 孤帆 · LonelySail
+# 孤帆 · LonelySail｜开放世界 3D 帆船游戏
 
 [English](./README.md) · **简体中文** · [日本語](./README.ja.md)
 
+**《孤帆》（LonelySail）是一款可在浏览器免费游玩的 3D 航海游戏。** 你可以掌舵扬帆，自由探索八片相连的海域，在浅湾垂钓，或在港口之间运货、交易和送信。
+
+[**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](./lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
+
+[![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+
 > 一个人，一艘帆船，一片没有尽头般的海。
 
-[**启航 · 在线游玩**](https://lonelysail.app/) ｜ [游戏宣传站](https://lonelysail.app/discover/) ｜ [离线版](./lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
+驶离港口，把船交给风。你可以穿过风暴，在月色下独自远航，也可以在一片清澈的浅湾抛锚垂钓，听海浪拍打船舷，看天色一点点暗下来。
 
-[![孤帆游戏封面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
-
-**《孤帆》是一款可以在浏览器中自由航行的 3D 帆船游戏。**
-
-驶离港口，把船交给风。你可以穿过惊涛骇浪，在月色下独自远航，也可以在一片清澈的浅湾收帆垂钓，听海浪拍打船舷，看天色一点点暗下来。
-
-不必急着抵达哪里。想探索时，就去海图的另一端；想休息时，就让船随风漂荡。偶尔替陌生人捎一封信，在下一座港口听一段故事，或者只是什么都不做，静静看海。
-
-## 实机航行
+## 实机预告与航行片段
 
 https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
@@ -26,7 +24,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 [月门岩夕照](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [南回海盆鲸跃](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [双脊冰川极光](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [灯岬暴雨](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [风暴海峡](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
-## 在海上，你可以
+## 航海、垂钓与海上生活
 
 - **随心远航** — 掌舵、升帆、调整帆索，感受风向、涌浪与船身的起伏；也可以开启循标远航，让海岸慢慢退到身后。
 - **追逐风景** — 在朝霞、落日、月光、浓雾与雷暴之间航行。海水随天空变色，风浪改变海面的模样，夜航有机会看到荧光与极光。
@@ -35,7 +33,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **过自己的海上生活** — 送信、运货、交易、烤鱼、打捞失物，赚取银币，买船并改装，在不同港口遇见不同的人与故事。
 - **记录旅途** — 驾驶风格各异的帆船，用望远镜观察偶遇的鲸和海鸟，把所见记入手记；或循着传闻驶入迷雾，寻找不寻常的海上遗迹。
 
-## 你想去哪里？
+## 探索八片海域
 
 | 航区 | 海上的风景 |
 | --- | --- |
@@ -50,7 +48,9 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 [去风剪松岛露营](https://lonelysail.app/?scene=pine-camp) · [去白沙浅湾看海](https://lonelysail.app/?scene=glass-lagoon) · [驶向弦月列岛北槽](https://lonelysail.app/?scene=ink-sea)
 
-## 第一次出海
+## 怎么玩
+
+### 在线启航
 
 打开 [lonelysail.app](https://lonelysail.app/)，点击「启航」即可开始。支持键盘和触屏操作，无需安装。
 
@@ -69,9 +69,13 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 新航程从免费白鹭和 120 银币开始。海图标出安全、普通、危险及深渊海域。看到橙色来浪标就收帆减速，用船首迎浪。横浪可能打坏船、卷走货物或造成翻船。落水时可游回船边，海难损失本航次的船和货，在上次靠泊的港口重新出发。
 
-想离线游玩？下载 [lonelysail.html](./lonelysail.html) 到本地，在支持 WebGL 2 的浏览器中打开即可。游戏进度保存在当前浏览器；换设备或网站前可通过航海手册备份存档。若遇到显存不足或画面反复中断，可开启[低显存画质](https://lonelysail.app/?graphics=safe)。
+若遇到显存不足或画面反复中断，可开启[低显存画质](https://lonelysail.app/?graphics=safe)。
 
-更多操船技巧、航线、港口故事与存档迁移：[完整航海手册](./docs/player-guide.md)。
+### 离线游玩
+
+在 GitHub 打开 [lonelysail.html](./lonelysail.html)，点击 **Download raw file** 下载，再用支持 WebGL 2 的浏览器打开。游戏和素材都在这一份 HTML 文件里。进度保存在浏览器中。换设备或在网页版和离线版之间切换时，可通过游戏内的「航海手册」导出和导入存档。
+
+[完整航海手册](./docs/player-guide.md)收录了操船技巧、推荐航线、港口故事和存档迁移步骤。
 
 ## 关于项目
 
@@ -79,7 +83,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 如果你遇到了问题，或有想在这片海上体验的新玩法，欢迎在 [Issues](https://github.com/Ares-X/LonelySail/issues) 中分享。
 
-开发相关：[源码与架构](./docs/architecture.md) · [本地构建、测试与素材许可](./docs/development.md)
+游戏使用 JavaScript、WebGL 2 和 Three.js。[源码与架构](./docs/architecture.md) · [本地构建、测试与素材许可](./docs/development.md)
 
 ---
 

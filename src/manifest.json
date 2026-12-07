@@ -53,7 +53,9 @@
     "world/voyage-encounters.js",
     "audio/voyage-foley.js",
     "audio/camp-and-deck-foley.js",
+    "audio/detail-foley.js",
     "audio/camp-ambience.js",
+    "audio/deck-detail.js",
     "audio/soundscape.js",
     "voyage/routes.js",
     "render/programs.js",
@@ -123,6 +125,7 @@
     "community/bottles.js",
     "community/encounter-pose.js",
     "community/encounter-network.js",
+    "community/encounter-invite.js",
     "community/encounter-watch.js",
     "startup/voyage.js"
   ]

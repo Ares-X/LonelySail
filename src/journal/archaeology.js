@@ -108,7 +108,13 @@ const Archaeology = {
         if(PassagePilot.target===Chart.target) PassagePilot.stop();
         Chart.select(null); Chart.updateRoute();
       }
-      Snd.unfoldPaper(false,'letter');
+      if (id==='bottle' && Snd.ready && Snd.ctx.state==='running' && Snd.foley.bottleLift) {
+        const bottle=this.bottle(), x=Cam.pos[0]+Globe.dx(bottle.x-Waves.originX-Cam.pos[0]);
+        const [distance,pan]=Snd.location(x, .2, bottle.z-Waves.originZ);
+        const out=Snd.fxPan(pan,.08);
+        const cue=Snd.playFoley('bottleLift',Snd.ctx.currentTime,1,.61/(1+(distance/18)**1.35),out);
+        cue.onended=()=>out.disconnect();
+      } else Snd.unfoldPaper(false,'letter');
       return (stage===3?'发现回潮窑':'已记下'+this.chapters[stage].title)+' · 可在港务手记重读';
     }finally{this.busy=false;this.hud();}
   },

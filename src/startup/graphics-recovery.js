@@ -6,7 +6,7 @@ function checkpointVoyageWrites() {
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
   pendingVoyageWrites=Promise.all([Ledger.ready,VoyageLog.flush(true),saveAtSea && VoyageSurvival.checkpoint(true)]).then(()=>new Promise(resolve=>{
-    const tx=Ledger.db.transaction('accounts','readonly');
+    const tx=Ledger.transaction();
     tx.objectStore('accounts').getKey('captain');
     tx.oncomplete=tx.onabort=resolve;
   })).catch(error=>console.warn('voyage checkpoint',error));

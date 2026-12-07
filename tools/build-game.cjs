@@ -4,12 +4,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const bundleScene = require('./bundle-three.cjs');
+const {transformSync} = require('esbuild');
+const {addGameSeo} = require('./web-seo.cjs');
+const {webAnalytics} = require('./web-analytics.cjs');
+const {websiteFiles} = require('./build-website.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
-const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4'};
+const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
@@ -21,7 +25,12 @@ function assemble() {
   for (const slot of ['startup', 'styles', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
-  const styles = join(manifest.styles), startup = read('startup/cover.js'), game = join(manifest.scripts);
+  const styles = join(manifest.styles), startup = read('startup/cover.js');
+  // The concatenated game and its browser review tools share classic-script bindings.
+  // Compact the source while preserving names, shader strings and notices.
+  const game = transformSync(join(manifest.scripts), {
+    target:'es2022', charset:'utf8', minifyWhitespace:true, lineLimit:240, legalComments:'inline'
+  }).code;
   const page = template.replace('<!-- styles -->', () => '<style>\n' + styles + '</style>');
   return {startup, game, page};
 }
@@ -46,10 +55,13 @@ function renderBuild(online, scene = bundleScene(root)) {
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
-    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file))
-      .replace(/(<meta property="og:image" content=")(\/assets\/)/, '$1https://lonelysail.app$2');
-    files.set('discover/index.html', discover);
-    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="/discover/">认识孤帆 <span aria-hidden="true">↗</span></a>');
+    const production = process.env.GITHUB_REF_NAME === 'main';
+    if (!production) {
+      for (const [name, content] of websiteFiles(true)) files.set(name, content);
+    }
+    html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
+    const websiteURL = production ? 'https://wiki.lonelysail.app/' : '/discover/';
+    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
       const api = new URL(configuredApi);
@@ -86,7 +98,8 @@ function main() {
   if (command === '--check') {
     const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
-    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js'];
+    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js',
+      'startup/web-analytics.js'];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
     const included = new Set();
     for (const file of ordered) {
@@ -110,13 +123,13 @@ function main() {
     const record = path.join(root, '.pages-files.json');
     if (fs.existsSync(record)) {
       for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4))$/.test(name))
+        if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name))
           fs.rmSync(path.join(pages, name), {force:true});
       }
     }
     write(files, pages);
     fs.writeFileSync(record, JSON.stringify([...files.keys()]));
-    console.log('已生成游戏、宣传页与 ' + (files.size-2) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lonelysail.html。'));
+    console.log('已生成网页和 ' + [...files.keys()].filter(name => !name.endsWith('.html')).length + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lonelysail.html。'));
   } else {
     console.error('Usage: node tools/build-game.cjs [--web|--check]');
     process.exitCode = 2;

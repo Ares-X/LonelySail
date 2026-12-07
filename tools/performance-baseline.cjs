@@ -111,6 +111,11 @@ function selfTest(){
   assert.equal(summarize([],[],100).averageFps,null);
   assert.deepEqual(measurements(options(['--scenario=home-landing','--rounds=3'])).map(m=>m.round),[1,2,3]);
   assert.equal(measurements(options([])).some(m=>m.scenario==='home-landing'),false);
+  const numbered='09';
+  assert.deepEqual(measurements(options(['--scenario='+numbered])),[{scenario:numbered,round:1}]);
+  assert.ok(!measurements(options([])).some(item=>item.scenario===numbered));
+  assert.equal(new URL(gameURL(options([]),numbered)).searchParams.get('scene'),numbered);
+  assert.throws(()=>options(['--scenario=21']),/Unknown scenario/);
   assert.throws(()=>options(['--harbour-profile']),/requires --scenario=home-landing/);
   assert.equal(options(['--scenario=home-landing','--harbour-profile']).quality,1);
   assert.equal(options(['--gpu-passes']).quality,1);
@@ -347,7 +352,7 @@ async function measure(browser,o,name){
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
         vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
-        timerQuery:!!seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
+        timerQuery:!!seaFrameTimer.ext,multiDraw:!!gl.getExtension('WEBGL_multi_draw'),devicePixelRatio:window.devicePixelRatio,
         secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);
