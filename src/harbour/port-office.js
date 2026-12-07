@@ -172,9 +172,9 @@ const PortOffice = {
           button('resume','接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40));
       }
       if (station) {
-        const close=live && Freight.atMark(cargo);
-        entry('compass',mark.name,mark.description,
-          close?button('record-waypoint',cargo.kind==='survey'?'记录水深':'核对封条',()=>this.run(()=>Freight.recordWaypoint(cargo))):
+        const reading=live && Freight.waypointReading(cargo);
+        entry('compass',mark.name,reading?.hint || mark.description,
+          reading?.station?button('record-waypoint',cargo.kind==='survey'?'记录水深':'核对封条',()=>this.run(()=>Freight.recordWaypoint(cargo))):
             button('mark-waypoint',port===from?'循标出港':'标出'+mark.name,()=>this.mark(mark,port===from)));
       } else if (live && port===from) {
         entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>this.mark(dest,true)));
