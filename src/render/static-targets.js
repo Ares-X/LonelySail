@@ -190,28 +190,51 @@ function bakeOceanTextures(){
 
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
+  const traceEnabled=new URLSearchParams(location.search).get('boottrace')==='1';
+  function trace(stage) {
+    if (!traceEnabled) return;
+    try { performance.mark('ls.boot.coast.'+stage); }
+    catch { /* Diagnostics must not interfere with startup. */ }
+  }
+  trace('prepare.start');
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
   const surface={texture:gl.createTexture(),ready:false};
   function upload(){
+    trace('upload.start');
     if (images.length!==6 || !images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))
       throw Error('海岸材质的尺寸或图层数不正确');
     const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,images.length);
-    images.forEach((im,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,im));
+    images.forEach((im,i)=>{
+      if (traceEnabled) trace('layer.'+i+'.upload.start');
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,im);
+      if (traceEnabled) trace('layer.'+i+'.upload.end');
+    });
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
     const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
     if(aniso)gl.texParameterf(gl.TEXTURE_2D_ARRAY,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
       Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    trace('mipmaps.start');
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    trace('mipmaps.end');
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
     surface.ready=true;
+    trace('upload.end');
+    trace('prepare.ready');
   }
   if (images.every(im=>im.complete && im.naturalWidth)) {
+    trace('images.already-complete');
     upload(); surface.prepared=Promise.resolve();
   } else {
-    surface.prepared=Promise.all(images.map(im=>imageReady(im) || im.decode())).then(upload);
+    surface.prepared=Promise.all(images.map((im,i)=>{
+      const existing=imageReady(im);
+      if (traceEnabled) trace('layer.'+i+(existing?'.wait.loader':'.wait.decode'));
+      const ready=existing || im.decode();
+      if (traceEnabled) ready.then(()=>trace('layer.'+i+'.image-ready'),()=>trace('layer.'+i+'.image-failed'));
+      return ready;
+    })).then(upload);
     surface.prepared.catch(()=>{});
   }
   return surface;

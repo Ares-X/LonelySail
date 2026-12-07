@@ -22,11 +22,16 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 function med(xs) { const a=xs.slice().sort((x,y)=>x-y); return a[Math.floor(a.length/2)]; }
 async function notes(page) {
  return page.evaluate(()=>{const entries=performance.getEntriesByType('resource'),nav=performance.getEntriesByType('navigation')[0],assets=entries.filter(x=>new URL(x.name).origin===location.origin&&/\/(assets\/|game\.)/.test(new URL(x.name).pathname));
- const trace=performance.getEntriesByType('mark').filter(m=>m.name.startsWith('ls.boot.')).map(m=>[m.name,Math.round(m.startTime)]);
- return {trace,firstScene:Math.round(window.benchScene??0),navFirstByte:Math.round(nav?.responseStart??0),navLastByte:Math.round(nav?.responseEnd??0),assetTail:Math.round(Math.max(0,...assets.map(x=>x.responseEnd))),ready:Math.round(window.benchReady??0),boot:document.documentElement.dataset.boot,rendered:document.documentElement.hasAttribute('data-scene-presented'),failure:document.querySelector('#err')?.textContent.trim(),assetCount:assets.length,resourceBytes:assets.reduce((s,x)=>s+x.transferSize,0),navBytes:nav?.transferSize,workerNav:!!nav?.workerStart,workerRequests:assets.filter(x=>x.workerStart>0).length,hasController:!!navigator.serviceWorker.controller};});
+ const longTasks=window.lsTraceLongTasks||[];
+ const trace=performance.getEntriesByType('mark').filter(m=>m.name.startsWith('ls.boot.')||m.name.startsWith('ls.asset.')).map(m=>[m.name,Math.round(m.startTime)]);
+ return {trace,longTasks,firstScene:Math.round(window.benchScene??0),navFirstByte:Math.round(nav?.responseStart??0),navLastByte:Math.round(nav?.responseEnd??0),assetTail:Math.round(Math.max(0,...assets.map(x=>x.responseEnd))),ready:Math.round(window.benchReady??0),boot:document.documentElement.dataset.boot,rendered:document.documentElement.hasAttribute('data-scene-presented'),failure:document.querySelector('#err')?.textContent.trim(),assetCount:assets.length,resourceBytes:assets.reduce((s,x)=>s+x.transferSize,0),navBytes:nav?.transferSize,workerNav:!!nav?.workerStart,workerRequests:assets.filter(x=>x.workerStart>0).length,hasController:!!navigator.serviceWorker.controller};});
 }
 async function setup(page) {
  await page.addInitScript(()=>{
+  window.lsTraceLongTasks=[];
+  if (PerformanceObserver.supportedEntryTypes?.includes('longtask')) new PerformanceObserver(list=>{
+    for (const task of list.getEntries()) if (task.duration>=150 && window.lsTraceLongTasks.length<30) window.lsTraceLongTasks.push([Math.round(task.startTime),Math.round(task.duration)]);
+  }).observe({type:'longtask',buffered:true});
   const check=()=>{
     const html=document.documentElement;
     if (html?.hasAttribute('data-scene-presented') && window.benchScene===undefined) window.benchScene=performance.now();
@@ -45,6 +50,8 @@ async function measure(page,cdp,stage,path=input) {
  await page.waitForFunction(()=>window.benchReady!==undefined||document.documentElement?.dataset.boot==='error',null,{polling:100,timeout:135000});
  const state=await notes(page);
  console.log(JSON.stringify({stage,...state}));
+ assert.ok(state.trace.some(([n])=>n.startsWith('ls.asset.decode-ready.')));
+ assert.ok(state.trace.some(([n])=>n==='ls.boot.coast.prepare.ready'));
  assert.equal(state.boot,'ready',state.failure);
  assert.ok(state.rendered && state.ready>0);
  assert.ok(['start','assets.resolved','models.resolved','coast.resolved','foley.resolved','first-scene','ready'].every(key=>state.trace.some(([n])=>n==='ls.boot.'+key)), JSON.stringify(state.trace));

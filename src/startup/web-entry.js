@@ -7,6 +7,18 @@
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
+  const trace=new URLSearchParams(location.search).get('boottrace')==='1';
+  let traceCount=0;
+  function traceAsset(stage,url) {
+    if (!trace || traceCount>=180 || url?.startsWith('data:')) return;
+    try {
+      const leaf=url?.split(/[?#]/,1)[0].split('/').pop()
+        .replace(/\.[0-9a-f]{16}(?=\.)/,'').replace(/[^a-zA-Z0-9._-]/g,'-').slice(0,80);
+      performance.mark('ls.asset.'+stage+(leaf ? '.'+leaf : ''));
+      traceCount++;
+    } catch { /* Diagnostics must not interfere with asset preparation. */ }
+  }
+  traceAsset('start');
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
@@ -15,11 +27,18 @@
     while (active<parallel && waiting.length) {
       const {url,resolve,reject}=waiting.shift();
       active++;
+      traceAsset('fetch-start',url);
       fetch(url,{priority:'low'}).then(response=>{
         if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
           throw Error('航行资源读取失败：'+url+' ('+response.status+')');
         return response.blob();
-      }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
+      }).then(blob=>{
+        traceAsset('blob-ready',url);
+        resolve(blob);
+      },error=>{
+        traceAsset('fetch-error',url);
+        reject(error);
+      }).finally(()=>{ active--; pumpDownloads(); });
     }
   }
   function readFile(url) {
@@ -90,7 +109,14 @@
         image.src=src;
         active.push(image);
       }
-      await Promise.all(active.map(image=>image.decode()));
+      traceAsset('decode-start',url);
+      try {
+        await Promise.all(active.map(image=>image.decode()));
+        traceAsset('decode-ready',url);
+      } catch (error) {
+        traceAsset('decode-error',url);
+        throw error;
+      }
     } else {
       await readFile(url);
     }
@@ -103,7 +129,16 @@
   });
   // The renderer must await the same decode before uploading all six coast layers.
   const ready=Promise.all([...preparation,
-    ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
+    ...fonts.map(face=>{
+      if (trace) traceAsset('font-start',face.family);
+      return face.load().then(()=>{
+        if (trace) traceAsset('font-ready',face.family);
+        done++;progress();
+      },error=>{
+        if (trace) traceAsset('font-error',face.family);
+        throw error;
+      });
+    })]).then(()=>{ traceAsset('ready'); });
   // A slow runtime download must not hide an earlier file failure. Once the
   // game controls exist, its startup gate also stops the renderer on failure.
   installAssets({
@@ -115,6 +150,7 @@
     imageReady:image=>imageRequests.get(image)
   });
   ready.catch(error=>{
+    traceAsset('error');
     if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
       showError('航行资源未能载入。请检查网络后刷新页面。',error.message);
   });
