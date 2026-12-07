@@ -427,7 +427,8 @@ const UI = {
     const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Boat.ship.name);
-    setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2));
+    const clockNote=S.clockSlowed ? ' · 航行时钟已减速' : '';
+    setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2) + clockNote);
     Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
   },
   gauge() {
