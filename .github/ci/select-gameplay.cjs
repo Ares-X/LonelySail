@@ -33,7 +33,7 @@ const scenarios = {
   'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],
   'harbour-freight': ['src/harbour/'],
   'weather-survey': [
-    'src/harbour/contracts.js', 'src/harbour/contracts/', 'src/harbour/contract-catalog.js',
+    'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',
     'src/storage/save-archive.js'
   ],
