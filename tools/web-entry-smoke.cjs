@@ -165,6 +165,14 @@ async function queuedVoyage(page, site) {
   await checkScene(page);
 }
 
+async function canvasCrop(page, canvas) {
+  const clip=await canvas.boundingBox();
+  assert.ok(clip && clip.width>0 && clip.height>0,'Expected a visible voyage canvas');
+  // The canvas fills the viewport; clipping captures its real pixels without entering
+  // the locator scroll/stability animation loop while the render clock is being driven.
+  return page.screenshot({clip});
+}
+
 // Keep the last map painting in flight after the production ocean starts drawing.
 async function delayedResource(page, site) {
   const asset='**/chart-landmarks.*.webp';
@@ -180,10 +188,10 @@ async function delayedResource(page, site) {
     releaseGame();
     await page.locator('html[data-scene-presented]').waitFor({state:'attached',timeout:90000});
     await checkScene(page);
-    const sea=page.locator('#c'), beforeFrame=await sea.screenshot();
+    const sea=page.locator('#c'), beforeFrame=await canvasCrop(page,sea);
     const draws=await page.evaluate(()=>window.voyageDraws);
     await page.waitForFunction(previous=>window.voyageDraws>previous,draws,{polling:100});
-    assert.notDeepEqual(await sea.screenshot(),beforeFrame,'The voyage canvas animates before the chart arrives');
+    assert.notDeepEqual(await canvasCrop(page,sea),beforeFrame,'The voyage canvas animates before the chart arrives');
     assert.equal(await page.locator('html[data-boot=loading]:not([data-underway])').count(),1);
     const weather=await selectedWeather(page);
     await page.clock.fastForward(11000);
