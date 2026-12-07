@@ -31067,7 +31067,7 @@ class RenderPassProfiler {
       this.discardPending();
       return null;
     }
-    this.poll();
+    if (this.pending.length || now >= this.nextSample) this.poll();
     if (now < this.nextSample || this.pending.length >= 16 ||
         this.gl.getQuery(this.ext.TIME_ELAPSED_EXT, this.gl.CURRENT_QUERY)) return null;
     // Some drivers submit command buffers at query boundaries. Rotate a

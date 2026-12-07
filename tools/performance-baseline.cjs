@@ -168,6 +168,10 @@ async function measure(browser,o,name){
     const page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     page.on('crash',()=>errors.push('page crashed'));
+    let capturing=false;
+    page.on('framenavigated',frame=>{
+      if(capturing && frame===page.mainFrame())errors.push('game navigated or reloaded during capture');
+    });
     // Capture the actual game callback. No manual rendering, no synthetic clock and no readPixels.
     await page.addInitScript(seed=>{
       Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -216,6 +220,10 @@ async function measure(browser,o,name){
     await page.waitForTimeout(o.warmup*1000);
     await page.evaluate(({gpuPasses,renderPasses})=>{
       const state=window.__sailPerf,advance=advanceFrame,draw=render,read=seaFrameTimer.read;
+      state.contextLosses=0;
+      canvas.addEventListener('webglcontextlost',()=>state.contextLosses++);
+      // A query queued during warm-up is outside the measured interval.
+      seaFrameTimer.reset();
       const ext=seaFrameTimer.ext;
       state.profileAvailable=gpuPasses && typeof RenderPassProfiler!=='undefined' && !!ext &&
         gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT)>0;
@@ -247,6 +255,7 @@ async function measure(browser,o,name){
       state.start=performance.now();
       state.active=true;
     },{gpuPasses:o.gpuPasses,renderPasses});
+    capturing=true;
     await page.waitForTimeout(o.seconds*1000);
     const capture=await page.evaluate(()=>{
       const s=window.__sailPerf;
@@ -259,7 +268,7 @@ async function measure(browser,o,name){
       }
       return {frames:s.frames,gpu:s.gpu,wall,profileAvailable:s.profileAvailable,
         passSamples:s.profiler?.samples, disjointEvents:s.profiler?.disjoint, droppedQueries:s.profiler?.dropped,
-        initial:s.initial, contextLost, glError:contextLost?null:gl.getError(),
+        initial:s.initial, contextLost, contextLosses:s.contextLosses, glError:contextLost?null:gl.getError(),
         errorText:document.getElementById('err').textContent, hidden:s.hidden,
         final:{clock:GAME.S.wt,hour:GAME.Weather.hour,ship:GAME.Boat.ship.id}};
     });
@@ -280,10 +289,10 @@ async function measure(browser,o,name){
       warnings.push('ANGLE Metal times command-buffer intervals. Treat per-pass values as approximate and verify changes with a separate cadence capture.');
     if(!o.gpuPasses && !o.quality && summary.gpuSampleMs===null)
       warnings.push('No adaptive whole-frame GPU samples in this capture');
-    const failed=!!(capture.contextLost||capture.errorText||capture.glError||errors.length||insufficient||capture.hidden);
-    if(capture.contextLost||capture.errorText||capture.glError||errors.length)warnings.push('Runtime error/context loss during run');
-    return {scenario:name,query:config.query,device,summary,gpuPasses,warnings,failed,
-      contextLost:capture.contextLost,glError:capture.glError,errorText:capture.errorText,errors,
+    const runtimeError=!!(capture.contextLost||capture.contextLosses||capture.errorText||capture.glError||errors.length);
+    if(runtimeError)warnings.push('Runtime error/context loss during run');
+    return {scenario:name,query:config.query,device,summary,gpuPasses,warnings,failed:runtimeError||insufficient||capture.hidden,
+      contextLost:capture.contextLost,contextLosses:capture.contextLosses,glError:capture.glError,errorText:capture.errorText,errors,
       initial:capture.initial,final:capture.final};
   }finally{await context.close();}
 }
