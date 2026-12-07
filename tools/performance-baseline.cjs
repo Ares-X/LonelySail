@@ -50,7 +50,7 @@ function summarize(frames,gpu,captureWallMs) {
     gpuSampleMs:distribution(gpu),
     longFrameOver33msRatio:intervals.length?intervals.filter(v=>v>33.34).length/intervals.length:null,
     longFrameOver50msRatio:intervals.length?intervals.filter(v=>v>50).length/intervals.length:null,
-    maxGapIncludingCaptureEndMs:frames.length?Math.max(frames[0].ts, ...intervals, captureWallMs-frames.at(-1).ts):captureWallMs,
+    maxGapIncludingCaptureEndMs:frames.length?intervals.reduce((max,value)=>Math.max(max,value),Math.max(frames[0].ts,captureWallMs-frames.at(-1).ts)):captureWallMs,
     dimensionsAndQualityFrames:dimensions};
 }
 function selfTest(){
@@ -62,6 +62,7 @@ function selfTest(){
   assert.equal(s.frameIntervalMs.p95,60);
   assert.equal(s.longFrameOver50msRatio,1/3);
   assert.equal(s.gpuSampleMs.mean,8);
+  assert.equal(s.maxGapIncludingCaptureEndMs,60);
   assert.equal(s.dimensionsAndQualityFrames['800x450@6'],4);
   assert.ok(Math.abs(s.simulationSecondsPerWallSecond-.75)<1e-9);
   assert.equal(summarize([],[],100).averageFps,null);
