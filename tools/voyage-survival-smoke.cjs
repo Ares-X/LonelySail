@@ -100,8 +100,6 @@ async function checkChart(page) {
 }
 
 async function checkPhysicalWave(page) {
-  await page.locator('#launch').click();
-  await page.waitForFunction(()=>underway && bootRoot.dataset.boot==='ready');
   const wave=await page.evaluate(()=>{
     const sea=SeaRegions.places.find(place=>place.id==='squall-passage');
     Object.assign(Boat,{x:0,z:0,heading:0,u:0,v:0});
@@ -422,8 +420,12 @@ async function main() {
     // Give the first-time freight captain a separate harbour ledger.
     const offshore=await browser.newPage({viewport});
     offshore.on('pageerror',error=>errors.push(error.message));
-    await boot(offshore);
+    await boot(offshore,'?test&seed=5');
     await checkChart(offshore);
+    await offshore.locator('#launch').click();
+    await offshore.waitForFunction(()=>underway && bootRoot.dataset.boot==='ready');
+    // The regional shelter probe samples a settled natural front after a thundery departure.
+    await offshore.evaluate(()=>Weather.advancePreview(600));
     await regionForecast(offshore);
     await checkPhysicalWave(offshore);
     await offshore.close();

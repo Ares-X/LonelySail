@@ -16,11 +16,17 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
 function simulateVoyage(dt, helmDt, viewDt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
-  Weather.update(dt);
+  const harbourCircuit=isDeparturePreview();
+  // Each harbour sky lasts a few seconds. Bring the same cloud and wave spectra
+  // to their new equilibrium over that interval while the hull keeps sailing in real time.
+  const weatherDt=harbourCircuit ? dt*12 : dt;
+  Weather.update(dt,weatherDt);
+  if (harbourCircuit) advanceDepartureLight(dt);
   const W = Weather.cur;
+  if (harbourCircuit) Boat.area=lerp(Boat.area,departureSailArea(W.wind),-Math.expm1(-dt/1.3));
   Sky.sampleSun(W, Weather.hour);
   SleeperPassage.update(dt,W);
-  const wind = advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ());
+  const wind = advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
   input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Fishing.phase==='off' && !TempleView.active && !Naturalist.active;
@@ -28,7 +34,6 @@ function simulateVoyage(dt, helmDt, viewDt) {
   input.spill = !!Keys.KeyX;
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
-  const harbourCircuit=isDeparturePreview();
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
@@ -83,7 +88,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
   VoyageLog.update();
-  Storm.update(presentDt,W,wallDt);
+  Storm.update(presentDt,W,wallDt,isDeparturePreview());
   NightMeteors.update(W);
   ReefSwimmers.update();
   HomeBay.updateSound();

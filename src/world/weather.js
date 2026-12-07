@@ -435,10 +435,10 @@ const Weather = {
     let dh = h - this.hour; if (dh < 0) dh += 24;
     this.hourTgt = h; this.hourRate = Math.max(dh / 8, 0.05);
   },
-  update(dt) {
+  update(dt, frontDt=dt) {
     this.timer -= dt;
     if (this.timer <= 0) { this.timer = .25; this.sampleNatural(); }
-    this.advancePreview(dt);
+    this.advancePreview(frontDt);
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
