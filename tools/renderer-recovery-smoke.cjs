@@ -26,6 +26,7 @@ async function contextRestore(page) {
   });
   await page.locator('#err button').waitFor();
   assert.equal(await page.locator('dialog[open]').count(),0,'the retry stays reachable over a modal');
+  assert.ok(await page.evaluate(()=>!history.state?.loneSailPosition),'freight uses its own checkpoint');
   const time = await page.evaluate(() => S.simT);
   await page.locator('#c').dispatchEvent('pointerdown');
   await page.waitForTimeout(250);
@@ -63,6 +64,43 @@ async function contextRestore(page) {
   await page.waitForFunction(()=>window.GAME && Ledger.loaded);
   assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[false,saved.coins,0]);
   console.log('One automatic recovery, then a manual retry. Helm, cargo checkpoint, balance and quality reset survive.');
+}
+
+async function underwayRestore(page) {
+  await page.goto(url);
+  await page.locator('#launch').click();
+  await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded);
+  const original=await page.evaluate(()=>{
+    const position=voyagePosition(), start=S.dist, x=Waves.originX,z=Waves.originZ;
+    // Travel out of the harbour using the real sailing step, including a world-origin shift.
+    for(let i=0;i<2400 && S.dist<start+760;i++) advanceFrame(.25);
+    return {position,shifted:Waves.originX!==x || Waves.originZ!==z};
+  });
+  assert.ok(original.shifted,'the logged position must survive a world-origin shift');
+  await page.keyboard.down('a'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.14); await page.keyboard.up('a');
+  await page.keyboard.press('h'); await page.locator('#help[open]').waitFor();
+  const saved=await page.evaluate(()=>{
+    const here={...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins};
+    window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext();
+    return here;
+  });
+  const sailed=Math.hypot(saved.x-original.position.x,saved.z-original.position.z);
+  assert.ok(sailed>540,'should be well clear of the original berth: '+sailed);
+  await page.locator('#err button').waitFor();
+  assert.ok(await page.evaluate(()=>!!history.state?.loneSailPosition),'free sailing has a tab-only position');
+  await Promise.all([page.waitForEvent('load'),page.evaluate(()=>loss.restoreContext())]);
+  await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded);
+  const restored=await page.evaluate(()=>({...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,
+    coins:Ledger.state.coins,consumed:!history.state?.loneSailPosition,gl:gl.getError()}));
+  const delta=Math.hypot(restored.x-saved.x,restored.z-saved.z);
+  assert.ok(delta<4,'restored position moved '+delta+' m');
+  const angle=restored.heading-saved.heading, degrees=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))*180/Math.PI;
+  assert.ok(degrees<3,'heading changed by '+degrees+' degrees');
+  assert.ok(Math.abs(restored.distance-saved.distance)<4);
+  assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.revision,restored.coins,restored.consumed,restored.gl],
+    [saved.ship,saved.area,saved.autoTrim,saved.revision,saved.coins,true,0]);
+  await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.15); await page.keyboard.up('d');
+  console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+delta.toFixed(2)+' m, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
 }
 
 async function blockedSessionStorage(page) {
@@ -160,7 +198,7 @@ async function framebufferFailures(page) {
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
-    for (const check of [contextRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
+    for (const check of [contextRestore,underwayRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
       const page = await browser.newPage({viewport:{width:720,height:440}});
       try { await check(page); } finally { await page.close(); }
     }
