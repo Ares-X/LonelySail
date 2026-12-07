@@ -12,8 +12,8 @@ const context=vm.createContext({
   Shipyard:{requireVoyage(){}},VoyageSurvival:{recordBerth(){}},
   courseTo:point=>({range:Math.hypot(boat.x-point.x,boat.z-point.z)})
 });
-for (const section of ['core/math','world/weather','world/coastlines','camping/site','world/landmarks','voyage/routes',
-  'fishing/grounds-and-gear','harbour/treasury','harbour/freight']) {
+for (const section of ['core/math','world/weather','world/coastlines','camping/site','world/landmarks','wildlife/sea-turtle',
+  'voyage/routes','fishing/grounds-and-gear','harbour/treasury','harbour/freight']) {
   const file=path.resolve(__dirname,'../src',section+'.js');
   vm.runInContext(fs.readFileSync(file,'utf8'),context,{filename:file});
 }
