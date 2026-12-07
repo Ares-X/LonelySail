@@ -8,8 +8,8 @@ if (!site) throw new Error('Set LONELYSAIL_ENCOUNTER_URL to the staging site or 
 
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 const directCandidates = ['host','srflx','prflx'];
-const hostPose = {x:-314057,z:56000,heading:-Math.PI/2,sail:.8};
-const guestPose = {x:-302057,z:56020,heading:1.4,sail:.35};
+const hostPose = {x:-313057,z:56000,heading:-Math.PI/2,sail:.8};
+const guestPose = {x:-301057,z:56020,heading:1.4,sail:.35};
 const outboundFields = {
   'invite-create':'type', join:'invite,type', signal:'description,pairId,type',
   leave:'pairId,type', 'invite-revoke':'invite,type'
@@ -113,6 +113,8 @@ let stage = 'browser startup';
     stage = 'create and copy';
     await boot(host,new URL('/?test&nostart',site));
     await place(host,hostPose);
+    assert.ok(await host.evaluate(()=>EncounterInvite.meetingAt(Weather.absX(),Weather.absZ())!==null),
+      'The host fixture must be in open water with room for the guest.');
     await openEncounters(host);
     assert.equal(hostTraffic.auth,0,'Opening the chart must not opt the host in.');
     await host.locator('#encounter-invite-create').click();

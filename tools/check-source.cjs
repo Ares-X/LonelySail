@@ -9,9 +9,12 @@ const { Script } = require('node:vm');
 const {renderBuild} = require('./build-game.cjs');
 
 function checkHTML(html, filename) {
-  const scripts = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi));
+  const scripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi));
   assert.ok(scripts.length, '游戏缺少启动脚本');
-  for (const [, source] of scripts) new Script(source, {filename});
+  for (const [, attributes, source] of scripts) {
+    if (/\btype=["']application\/ld\+json["']/i.test(attributes)) JSON.parse(source);
+    else new Script(source, {filename});
+  }
 }
 
 const gamePath = path.join(__dirname, '..', 'lonelysail.html');

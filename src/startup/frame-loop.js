@@ -52,6 +52,9 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // sky palette before thunder, meteors and the renderer consume it.
   if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
+  if (underway && !Anchorage.point && !CampShore.active && VoyageSurvival.phase==='aboard') {
+    window.recordLonelySailTime?.(advanced);
+  }
 }
 function frame(now) {
   const paused = modalPaused();
