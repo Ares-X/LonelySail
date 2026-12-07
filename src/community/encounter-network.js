@@ -1,4 +1,5 @@
-// Signaling uses coarse chart cells. Precise boat poses travel on one WebRTC connection.
+// Public encounters use chart cells. Private invitations use a room on the same
+// signed socket. Precise boat poses travel on one WebRTC connection.
 class EncounterNetwork {
   static protocol='lonelysail-encounters-v1';
   static cellSize=2400;
@@ -10,12 +11,14 @@ class EncounterNetwork {
   static retryMs=[1500,4000,10000];
   static id=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-  constructor({endpoint,getPose,onStatus,onPose,onPeerLost,isShip}) {
+  constructor({endpoint,getPose,onStatus,onPose,onPeerLost,isShip,onInvite=()=>{},onInviteRejected=()=>{}}) {
     this.endpoint=new URL(endpoint);
     this.getPose=getPose;
     this.onStatus=onStatus;
     this.onPose=onPose;
     this.onPeerLost=onPeerLost;
+    this.onInvite=onInvite;
+    this.onInviteRejected=onInviteRejected;
     this.isShip=isShip;
     this.generation=0;
     this.active=false;
@@ -24,10 +27,18 @@ class EncounterNetwork {
     this.socket=null;
     this.peer=null;
     this.attempt=null;
+    this.invite=null;
+    this.inviteAdmitted=false;
+    this.revokeTimer=null;
   }
 
-  start() {
+  start(invite=null) {
     if (this.active) return;
+    if (invite!==null && invite?.create!==true &&
+        (typeof invite?.code!=='string' || !EncounterNetwork.id.test(invite.code))) {
+      throw new TypeError('Invalid private sailing invitation');
+    }
+    this.invite=invite===null ? null : {code:invite.create===true ? null : invite.code.toLowerCase(),host:false};
     this.active=true;
     this.retries=0;
     this.connect(++this.generation);
@@ -39,7 +50,23 @@ class EncounterNetwork {
     ++this.generation;
     clearTimeout(this.retryTimer);
     this.clearSocket();
+    this.invite=null;
     this.setStatus('idle');
+  }
+
+  revokeInvite() {
+    const invite=this.invite;
+    if (!invite?.host || !this.inviteAdmitted || this.revokeTimer!==null ||
+        !this.sendSignal({type:'invite-revoke',invite:invite.code})) return false;
+    this.revokeTimer=setTimeout(()=>this.rejectInvite('unavailable'),5000);
+    this.clearPeer();
+    return true;
+  }
+
+  rejectInvite(reason) {
+    this.clearSocket();
+    this.setStatus('unavailable');
+    this.onInviteRejected(reason);
   }
 
   // The current SCTP ICE pair is authoritative, as in LonelySky's inspectPeerPath.
@@ -129,7 +156,9 @@ class EncounterNetwork {
       };
       socket.onclose=event=>{
         if (socket!==this.socket) return;
-        if (event.reason==='SUPERSEDED') {
+        if (this.revokeTimer!==null) {
+          this.rejectInvite('unavailable');
+        } else if (event.reason==='SUPERSEDED') {
           this.clearSocket();
           this.setStatus('superseded');
         } else this.retry(generation);
@@ -147,7 +176,10 @@ class EncounterNetwork {
     this.attempt?.abort();
     this.attempt=null;
     clearInterval(this.ticker);
+    clearTimeout(this.revokeTimer);
+    this.revokeTimer=null;
     this.lastJoin=null;
+    this.inviteAdmitted=false;
     const socket=this.socket;
     this.socket=null;
     this.clearPeer();
@@ -195,11 +227,22 @@ class EncounterNetwork {
   }
 
   tick(socket,generation) {
-    if (this.socket!==socket) return;
+    if (this.socket!==socket || this.revokeTimer!==null) return;
     const now=performance.now();
     if (now-this.openedAt>=30000) this.retries=0;
     const pose=this.sample(), last=this.lastJoin;
-    if (pose) {
+    if (this.invite) {
+      if (!this.inviteAdmitted && now-this.openedAt>=EncounterNetwork.connectTimeoutMs) {
+        this.retry(generation);
+        return;
+      }
+      if (!last || this.inviteAdmitted && now-last.at>=EncounterNetwork.renewMs) {
+        const code=this.invite.code;
+        const message=code ? {type:'join',invite:code} : {type:'invite-create'};
+        if (!this.sendSignal(message)) { this.retry(generation); return; }
+        this.lastJoin={at:now};
+      }
+    } else if (pose) {
       const cell=EncounterNetwork.cellSize;
       const col=Math.floor((pose.x-DEPARTURE.x+Globe.width/2)/cell);
       const row=Math.min(Math.floor(2*Globe.pole/cell)-1,Math.floor((pose.z-DEPARTURE.z+Globe.pole)/cell));
@@ -219,6 +262,15 @@ class EncounterNetwork {
     if (typeof data!=='string' || data.length>16384 || EncounterPose.utf8Bytes(data)>16384) return;
     let message;
     try { message=JSON.parse(data); } catch { return; }
+    if (this.invite && message?.type==='invite-rejected' && typeof message.reason==='string') {
+      this.rejectInvite(message.reason);
+      return;
+    }
+    if (this.revokeTimer!==null) return;
+    if (this.invite && !this.inviteAdmitted) {
+      this.acceptInvitation(message);
+      return;
+    }
     if (!message || typeof message.pairId!=='string' || !EncounterNetwork.id.test(message.pairId)) return;
     if (message.type==='pair' && typeof message.offerer==='boolean') {
       if (!this.peer) this.beginPeer(message.pairId,message.offerer);
@@ -236,6 +288,17 @@ class EncounterNetwork {
         typeof desc.sdp!=='string' || desc.sdp.length>16000) return;
     peer.receivedDescription=true;
     this.acceptDescription(peer,desc).catch(()=>this.failPeer(peer));
+  }
+
+  acceptInvitation(message) {
+    const creating=this.invite.code===null;
+    const type=creating ? 'invite-ready' : 'invite-joined';
+    if (message?.type!==type || typeof message.code!=='string' ||
+        !EncounterNetwork.id.test(message.code) || !Number.isSafeInteger(message.expiresAt) ||
+        message.expiresAt<=0 || !creating && (message.code!==this.invite.code || typeof message.host!=='boolean')) return;
+    this.invite={code:message.code,host:creating || message.host};
+    this.inviteAdmitted=true;
+    this.onInvite({...this.invite,expiresAt:message.expiresAt});
   }
 
   beginPeer(id,offerer) {

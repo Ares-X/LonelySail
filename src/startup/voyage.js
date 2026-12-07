@@ -18,8 +18,16 @@ Cabin.init();
 HomeBay.init();
 Anchorage.init();
 CampShore.init();
-const savedAnchorage=Anchorage.read();
-const resumeVoyage=savedAnchorage?.position || recoveredVoyage;
+const companionInvite=bootRoot.dataset.communityApi && QS.get('practice')==='companion' &&
+  !voyage && !fromRlyeh && EncounterInvite.read(location.hash);
+const companionDeparture=companionInvite && EncounterInvite.departureNear(companionInvite);
+const savedAnchorage=companionDeparture ? null : Anchorage.read();
+const resumeVoyage=companionDeparture ? null : savedAnchorage?.position || recoveredVoyage;
+if (companionDeparture) {
+  underway=false;
+  bootRoot.removeAttribute('data-direct-voyage');
+  bootRoot.setAttribute('data-preview-water','');
+}
 if (savedAnchorage) {
   UI.board(savedAnchorage.ship);
   underway=true;
@@ -38,6 +46,10 @@ if (resumeVoyage) {
   S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
   manualPace.fast=resumeVoyage.fast===true; manualPace.sync();
 }
+if (companionDeparture) {
+  Waves.originX=companionDeparture.x;
+  Waves.originZ=companionDeparture.z;
+}
 Islands.update(0);
 Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
 byId('practice-return').hidden=!isVoyagePreview();
@@ -48,6 +60,7 @@ byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
 Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : Waves.windAng - Math.PI / 2 - .07;
+if (companionDeparture) Boat.heading=companionDeparture.heading;
 if (fromRlyeh) Cam.yawOff = 0;
 Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
 if (voyage) {

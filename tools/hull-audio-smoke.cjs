@@ -62,6 +62,7 @@ async function measure(browser, file, name, scene, preset) {
     const capture = !!process.env.HULL_AUDIO_CAPTURE;
     const row = await page.evaluate(async ({effects, rate, seconds, capture, name}) => {
       if (!(await Snd.foleyReady)) throw Error('Unable to decode the offline voyage sound effects');
+      if (!(await Snd.detailFoleyReady)) throw Error('Unable to decode the offline rig recordings');
       const ctx = Snd.ctx, events = Object.fromEntries(effects.map(key => [key, []]));
       const heel = [];
       if (name === 'steady') {
@@ -76,6 +77,12 @@ async function measure(browser, file, name, scene, preset) {
         };
       }
       let active = -1;
+      const recordedHauls = [], playFoley = Snd.playFoley, haulIndex = effects.indexOf('haul');
+      Snd.playFoley = function (cue, ...args) {
+        const source = playFoley.call(this, cue, ...args);
+        if (source && active === haulIndex) recordedHauls.push(cue);
+        return source;
+      };
       const pan = Snd.fxPan;
       Snd.fxPan = function (...args) {
         const source = pan.apply(this, args);
@@ -127,7 +134,7 @@ async function measure(browser, file, name, scene, preset) {
         for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode(...bytes.subarray(i, i+8192)));
         clip = btoa(chunks.join(''));
       }
-      return {effects: report, heel, simulation: +(S.simT - start).toFixed(1), wind: +Weather.cur.wind.toFixed(2), clip};
+      return {effects: report, heel, recordedHauls, simulation: +(S.simT - start).toFixed(1), wind: +Weather.cur.wind.toFixed(2), clip};
     }, {effects, rate, seconds, capture, name});
     assert.deepEqual(errors, []);
     if (capture) {
@@ -163,6 +170,9 @@ async function main() {
     }
     const rope = results.manual.effects.haul;
     assert.ok(rope.times.length && rope.peak > .001 && rope.times.at(-1) < 5, 'manual sheet travel, then end stop');
+    const takes = results.manual.recordedHauls;
+    assert.ok(takes.length>1 && takes.every((cue,i)=>i===0 || cue!==takes[i-1]),
+      'the player draws different rope recordings across successive strokes');
     const rough = results.gale;
     assert.ok(rough.effects.creak.times.length && rough.effects.creak.peak > .001 &&
       rough.heel.some(([angle, velocity]) => Math.abs(angle) > .18 && angle*velocity > .018),
