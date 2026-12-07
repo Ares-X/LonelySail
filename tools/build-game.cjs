@@ -9,6 +9,7 @@ const {bundleObserver, mediaReference, pageTemplate, runtimeAssets} = require('.
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
+const {addLocalCache} = require('./local-cache.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -29,7 +30,7 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, {page, startup}, previewSite) {
+function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false) {
   const files = new Map(), media = new Map();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
@@ -77,6 +78,7 @@ function renderEdition(online, code, {page, startup}, previewSite) {
     files.set(bundle, runtime);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
@@ -107,7 +109,10 @@ function renderBuild(online, options = {}) {
   const offline = renderEdition(false, game.code, shell);
   if (!online) return offline;
   const previewSite = previewWebsite ? websiteFiles(true, observer) : null;
-  const files = renderEdition(true, game.code, shell, previewSite);
+  // A diagnostic run measures its own network requests and can publish a
+  // different bundle on the same fixture origin. Only player builds should
+  // install an origin-wide cache.
+  const files = renderEdition(true, game.code, shell, previewSite, !options.diagnostics);
   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
   return files;
 }
