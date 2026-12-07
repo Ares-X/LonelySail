@@ -9,6 +9,7 @@ const {bundleObserver, mediaReference, pageTemplate, runtimeAssets} = require('.
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
+const {addLocalCache} = require('./local-cache.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -77,6 +78,7 @@ function renderEdition(online, code, {page, startup}, previewSite) {
     files.set(bundle, runtime);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')

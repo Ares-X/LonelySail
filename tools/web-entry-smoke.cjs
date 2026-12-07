@@ -573,7 +573,7 @@ async function offlineVoyage(page, site) {
     const tests=remote ? [queuedVoyage,repeatVisits,delayedResource,failedAsset] :
       group ? groups[group] : Object.values(groups).flat();
     for (const test of tests) {
-      const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, locale:'zh-CN'});
+      const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, locale:'zh-CN', serviceWorkers:'block'});
       await page.addInitScript(watchVoyageFrame);
       await page.addInitScript(observeBrowserAudio);
       await page.addInitScript(observeFoleyBanks);
