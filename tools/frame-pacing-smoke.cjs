@@ -125,6 +125,52 @@ async function cpuBudget(page) {
   assert.ok(Math.abs(result.recovery-.016)<1e-6 && result.gl===0,JSON.stringify(result));
 }
 
+async function idleBudget(page,mode) {
+  const fishing=mode==='sounding',fast=mode==='fast';
+  await page.goto(url+'?scene='+(fishing?'fishing-ledge':'12'));
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  if(fast) await page.locator('#manual-pace').click();
+  if(fishing) {
+    await page.keyboard.press('f');
+    await page.locator('#fish-sound').click();
+  }
+  const ms=fast?50:100;
+  const result=await page.evaluate(ms=>{
+    const clock=performance.now, simulate=simulateVoyage, draw=render;
+    let now=performance.now(),work=0,minimumWork=0;
+    const tick=interval=>{
+      const start=S.simT;
+      now+=interval; work=0; window.nextSailingFrame(now);
+      return S.simT-start;
+    };
+    try {
+      performance.now=()=>now+work;
+      simulateVoyage=(...args)=>{simulate(...args);work+=8;};
+      render=(...args)=>{draw(...args);work=Math.max(work,minimumWork);};
+      resetVoyageClock(); tick(0);
+      // Keep the whole callback busy, leaving only 2 ms before the next one.
+      minimumWork=ms-2;
+      const busy=[tick(ms),tick(ms),tick(ms)];
+      const warned=S.clockSlowed, message=byId('fish-message').textContent;
+      // The first cheap render must finish before its spare time can be used.
+      minimumWork=0;
+      const idle=[tick(ms),tick(ms),tick(ms)];
+      const isolated=tick(1500);
+      const recovered=tick(10);
+      return {busy,idle,warned,message,isolated,recovered,slowAfterRecovery:S.clockSlowed,gl:gl.getError()};
+    } finally {
+      performance.now=clock; simulateVoyage=simulate; render=draw;
+    }
+  },ms);
+  const near=(a,b)=>Math.abs(a-b)<1e-6;
+  assert.ok(result.busy.every(t=>near(t,.04)) && result.warned,JSON.stringify(result));
+  if(fishing) assert.match(result.message,/帧率过低，动作暂时放慢/);
+  assert.ok(near(result.idle[0],.04) && result.idle.slice(1).every(t=>near(t,.08)),JSON.stringify(result));
+  assert.ok(near(result.isolated,.04) && near(result.recovered,fast?.03:.01) && !result.slowAfterRecovery && !result.gl,JSON.stringify(result));
+  console.log(mode+' under budget pressure, busy and idle simulation rates:',
+    (result.busy[2]*1000/ms).toFixed(2),(result.idle[2]*1000/ms).toFixed(2));
+}
+
 async function stalledSounding(page) {
   await page.goto(url+'?scene=fishing-ledge');
   await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
@@ -312,6 +358,7 @@ async function modalTransitions(page) {
     await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');
     assert.equal(await pace.textContent(),'原速 1×');
     await cpuBudget(page);
+    for(const mode of ['normal','fast','sounding']) await idleBudget(page,mode);
     await stalledSounding(page);
     for (const rate of [1,8,24]) await stalledPilot(page,rate);
     await modalTransitions(page);
