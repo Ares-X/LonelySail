@@ -45813,7 +45813,7 @@ const offshoreFreightMark={id:'offshore-freight',kind:'sounding',name:'云镜海
   x:DEPARTURE.x-800,z:DEPARTURE.z+1100,R:8,radius:95,description:'驶入航标范围，在港务核对补给箱封条。'};
 const rlyehSurveyMark={
   id:'rlyeh-soundings',kind:'sounding',name:'拉莱耶外礁测深点',
-  x:sleeperBank.x-316,z:sleeperBank.z-843,R:8,radius:95,description:'进外礁水道后收帆减速，在港务记下这处水深。'
+  x:sleeperBank.x-376,z:sleeperBank.z-976,R:8,radius:60,description:'进外礁水道后收帆减速，在港务记下这处水深。'
 };
 
 const Freight = {
@@ -45911,19 +45911,27 @@ const Freight = {
     if (cargo.kind==='offshore') return offshoreFreightMark;
     return rlyehSurveyMark;
   },
-  atMark(cargo) {
+  waypointReading(cargo) {
     const mark=this.nextMark(cargo);
-    return mark.kind==='sounding' && courseTo(mark).range<=mark.radius &&
-      (cargo.kind!=='survey' || (!Boat.ground && Math.hypot(Boat.u,Boat.v)<=1.2));
+    if (mark.kind!=='sounding' || courseTo(mark).range>mark.radius) return null;
+    const x=Weather.absX(),z=Weather.absZ();
+    if (cargo.kind!=='survey') return {station:{x,z,depth:null}};
+    const bed=fishingBedAt({x,z},0);
+    if (bed.kind==='deep' || !Number.isFinite(bed.depth)) return {hint:'测深铅还没触底，向外礁航标中心靠近。'};
+    if (bed.kind==='dry' || Boat.ground) return {hint:'船底贴着礁岸，退回航标旁的水道再测。'};
+    if (Math.hypot(Boat.u,Boat.v)>1.2) return {hint:'收帆减速，稳住船再放测深铅。'};
+    return {station:{x,z,depth:Math.round(bed.depth)}};
   },
+  atMark(cargo) { return !!this.waypointReading(cargo)?.station; },
   async recordWaypoint(cargo) {
     const station=await Ledger.change(draft=>{
       Shipyard.requireVoyage(draft);
       const saved=draft.freight.cargo;
-      if (saved?.id!==cargo.id || saved.owner!==this.owner || saved.station || !this.atMark(saved))
-        throw Error('到航标范围内稳住船，再记下这一站。');
-      const x=Weather.absX(),z=Weather.absZ();
-      saved.station={x,z,depth:saved.kind==='survey' ? Math.max(0,Math.round(-Islands.chartDepth(x,z))) : null};
+      if (saved?.id!==cargo.id || saved.owner!==this.owner || saved.station)
+        throw Error('这趟运单已经变更。');
+      const reading=this.waypointReading(saved);
+      if (!reading?.station) throw Error(reading?.hint || '到航标范围内稳住船，再记下这一站。');
+      saved.station=reading.station;
       return saved.station;
     });
     const live=this.current();
@@ -46311,9 +46319,9 @@ const PortOffice = {
           button('resume','接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40));
       }
       if (station) {
-        const close=live && Freight.atMark(cargo);
-        entry('compass',mark.name,mark.description,
-          close?button('record-waypoint',cargo.kind==='survey'?'记录水深':'核对封条',()=>this.run(()=>Freight.recordWaypoint(cargo))):
+        const reading=live && Freight.waypointReading(cargo);
+        entry('compass',mark.name,reading?.hint || mark.description,
+          reading?.station?button('record-waypoint',cargo.kind==='survey'?'记录水深':'核对封条',()=>this.run(()=>Freight.recordWaypoint(cargo))):
             button('mark-waypoint',port===from?'循标出港':'标出'+mark.name,()=>this.mark(mark,port===from)));
       } else if (live && port===from) {
         entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>this.mark(dest,true)));
