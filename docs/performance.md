@@ -19,7 +19,7 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 `--visuals=目录` 在全部计时结束后另开会话，将同一模拟步数的世界画面保存为 PNG，再用正常 rAF 录制 10 秒 WebM。对照不同构建时分别指定录像目录。录像使用 Playwright 的 FFmpeg，可通过 `npx playwright-core install ffmpeg` 安装。
 
-可用两位航线编号（`--scenario=01` 至 `--scenario=20`）单独复测同一条试玩航线。例如，`--scenario=04` 会按设计的船只和天气进入灯岬暴雨。
+可用两位航线编号（`--scenario=01` 至 `--scenario=20`）单独复测同一条试玩航线。例如，`--scenario=04` 会按设计的船只和天气进入灯岬暴雨。对照海面裁剪时，同时核对 `device.multiDraw` 和实际画布尺寸。支持 `WEBGL_multi_draw` 的驱动会合并可见扇区；缺少扩展时，海面按原来的环带顺序提交。
 
 ## GPU 通道
 
