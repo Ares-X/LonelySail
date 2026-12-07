@@ -61,6 +61,8 @@ async function queuedVoyage(page, site) {
   }
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
+  assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
+  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
   assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
   await page.waitForFunction(() => coastMaterials.ready);
   const assets=await page.locator('script[data-game]').evaluate(script=>JSON.parse(script.dataset.assets));
@@ -68,7 +70,7 @@ async function queuedVoyage(page, site) {
   assert.ok(assets.every(name=>site.requests.includes(new URL(name,site.url).pathname.slice(1))),'All packaged game assets arrived before the helm');
   assert.ok(!site.requests.some(name=>name.startsWith('assets/discover/')),'Playing does not preload the separate promotional site');
   assert.ok(await page.locator('#departure-footer').isHidden());
-  await checkBrand(page);
+  await checkBrand(page, true);
   await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
@@ -184,14 +186,21 @@ async function checkScene(page) {
   'The production scene must draw on the voyage canvas.');
 }
 
-async function checkBrand(page) {
-  const title = '孤帆 · LonelySail';
+async function checkBrand(page, online) {
+  const title = '孤帆 · LonelySail｜帆船航海游戏';
   const site = 'https://lonelysail.app/';
   assert.equal(await page.title(), title);
   assert.equal(await page.locator('#departure-name [lang="en"]').textContent(), 'LonelySail');
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), site);
-  assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), title);
-  assert.equal(await page.locator('meta[property="og:url"]').getAttribute('content'), site);
+  const socialTitle = page.locator('meta[property="og:title"]');
+  const socialUrl = page.locator('meta[property="og:url"]');
+  if (online) {
+    assert.equal(await socialTitle.getAttribute('content'), title);
+    assert.equal(await socialUrl.getAttribute('content'), site);
+  } else {
+    assert.equal(await socialTitle.count(), 0);
+    assert.equal(await socialUrl.count(), 0);
+  }
 }
 
 async function checkIcons(page, online) {
@@ -221,7 +230,8 @@ async function retryAndDirectVoyage(page, site) {
   await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
   assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
-  assert.ok(site.requests.some(name=>name.endsWith('.glb')), 'A scene link also prepares the gameplay models');
+  assert.ok(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('.glb'))),
+    'The recovered scene link prepares game models even when the HTTP cache already has them');
   await checkScene(page);
   await firstUseOffline(page);
 }
@@ -241,7 +251,8 @@ async function offlineVoyage(page) {
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop');
-    await checkBrand(page);
+    assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
+    await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);

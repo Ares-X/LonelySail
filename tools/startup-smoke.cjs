@@ -171,12 +171,33 @@ async function checkPassages(browser) {
     await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
   } finally {await page.close();}
 }
+async function checkTempleEntry(browser) {
+  const page=await browser.newPage({viewport:{width:720,height:480},offline:true});
+  try {
+    await page.goto(game);
+    await page.waitForFunction(()=>bootRoot.dataset.boot==='ready');
+    assert.ok(await page.evaluate(()=>PR.undersea?.u.uEye && !!PR.plankton?.u.uSite),
+      'The two underwater programs are linked before the helm is handed over');
+    await page.locator('#launch').click();
+    await page.evaluate(()=>{
+      Waves.originX=templeSite.x+18; Waves.originZ=templeSite.z;
+      Boat.x=Boat.z=0; TempleView.update();
+    });
+    await page.locator('#temple-look').click();
+    assert.deepEqual(await page.evaluate(()=>[TempleView.active,gl.getError()]),[true,0]);
+    await page.goto(game+'?scene=19');
+    await page.waitForFunction(()=>bootRoot.dataset.boot==='ready');
+    assert.deepEqual(await page.evaluate(()=>[TempleView.active,!!PR.undersea.u.uEye,!!PR.plankton.u.uSite,gl.getError()]),
+      [true,true,true,0]);
+  } finally {await page.close();}
+}
 
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     await checkDownload(browser);
     await checkPassages(browser);
+    await checkTempleEntry(browser);
     for (const mode of ['parallel','fallback','invalid','no-webgl']) await check(browser,mode);
   }
   finally { await browser.close(); }

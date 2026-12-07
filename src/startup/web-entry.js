@@ -81,7 +81,10 @@
   window.voyageImageReady=image=>imageRequests.get(image);
   window.voyageAssetsReady=Promise.all([...preparation,
     ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
-  // Rendering and media start concurrently. Retain the failure for the launch
-  // gate even when the graphics driver takes longer to present its first frame.
-  window.voyageAssetsReady.catch(()=>{});
+  // A slow runtime download must not hide an earlier file failure. Once the
+  // game controls exist, its startup gate also stops the renderer on failure.
+  window.voyageAssetsReady.catch(error=>{
+    if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
+      showError('航行资源未能载入。请检查网络后刷新页面。',error.message);
+  });
 })();

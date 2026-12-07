@@ -1,5 +1,4 @@
 // Edited from ElevenLabs Sound Effects takes for LonelySail. Offsets and lengths are in seconds.
-// Included in the voyage script for the hosted and standalone game.
 const CAMP_AND_DECK_FOLEY_CUES = {
   campFire: [0.12000000, 9.85000000, 1],
   campRoof: [10.09000000, 8.81000000, 1],

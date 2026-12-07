@@ -1,5 +1,4 @@
 // Edited from the six approved ElevenLabs SFX takes. Offsets and lengths are in seconds.
-// The compressed audio lives inside the game, including the standalone offline build.
 const VOYAGE_FOLEY_CUES = {
   creakSoft: [0.12000000, 0.62000000, 1],
   creakLoad: [0.86000000, 0.75000000, 1],

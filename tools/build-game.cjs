@@ -5,6 +5,8 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const bundleScene = require('./bundle-three.cjs');
 const buildDepartureSea = require('./build-departure-sea.cjs');
+const {transformSync} = require('esbuild');
+const {addWebSeo} = require('./web-seo.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -22,9 +24,29 @@ function assemble() {
   for (const slot of ['startup', 'styles', 'departure-sea', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
-  const styles = join(manifest.styles), startup = read('startup/cover.js'), game = join(manifest.scripts);
+  const styles = join(manifest.styles), startup = read('startup/cover.js');
+  // The concatenated game and its browser review tools share classic-script bindings.
+  // Compact the source while preserving names, shader strings and notices.
+  const game = transformSync(join(manifest.scripts), {
+    target:'es2022', charset:'utf8', minifyWhitespace:true, lineLimit:240, legalComments:'inline'
+  }).code;
   const page = template.replace('<!-- styles -->', () => '<style>\n' + styles + '</style>');
   return {startup, game, page};
+}
+
+function webAnalytics() {
+  const measurementId = process.env.LONELYSAIL_GA_MEASUREMENT_ID || '';
+  const cloudflareToken = process.env.LONELYSAIL_CF_ANALYTICS_TOKEN || '';
+  if (measurementId && !/^G-[A-Z0-9]+$/.test(measurementId)) {
+    throw Error('LONELYSAIL_GA_MEASUREMENT_ID must be a GA4 web measurement ID');
+  }
+  if (cloudflareToken && !/^[\da-f]{32}$/.test(cloudflareToken)) {
+    throw Error('LONELYSAIL_CF_ANALYTICS_TOKEN must be a Cloudflare Web Analytics site token');
+  }
+  if (!measurementId && !cloudflareToken) return '';
+
+  return '<script data-measurement-id="' + measurementId + '" data-cloudflare-token="' + cloudflareToken + '">\n' +
+    read('startup/web-analytics.js') + '</script>\n';
 }
 
 function renderBuild(online, scene = bundleScene(root)) {
@@ -71,9 +93,11 @@ function renderBuild(online, scene = bundleScene(root)) {
   const mediaList=online ? JSON.stringify([...files.keys()]) : '[]';
   const assetData=" data-assets='"+mediaList+"' data-images='"+JSON.stringify(backgrounds)+"'";
   if (online) {
-    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file))
-      .replace(/(<meta property="og:image" content=")(\/assets\/)/, '$1https://lonelysail.app$2');
-    files.set('discover/index.html', discover);
+    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file));
+    const seo = addWebSeo(files, html, discover, assetURL);
+    const analytics = webAnalytics();
+    html = seo.html.replace('</head>', () => analytics + '</head>');
+    files.set('discover/index.html', seo.discover.replace('</head>', () => analytics + '</head>'));
     html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="/discover/">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
@@ -111,7 +135,8 @@ function main() {
   if (command === '--check') {
     const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
-    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js', 'startup/departure-sea.js'];
+    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js',
+      'startup/web-analytics.js', 'startup/departure-sea.js'];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
     const included = new Set();
     for (const file of ordered) {

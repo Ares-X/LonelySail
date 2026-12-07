@@ -18,6 +18,12 @@ const scenarios = {
   'black-pearl': {query:'practice&nostart',action:'black-pearl'}
 };
 
+// Numbered courses are available individually without expanding the default suite.
+for(let number=1;number<=20;number++){
+  const id=String(number).padStart(2,'0');
+  scenarios[id]={query:'practice&scene='+id,focused:true};
+}
+
 function seedGame(seed){
   // Older offline builds read Math.random directly. Match the current game's
   // Mulberry32 gameplay stream, including its first draw.

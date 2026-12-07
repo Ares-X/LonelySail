@@ -349,6 +349,8 @@ float trenchRock(vec3 p) {
   return max(trenchBevel(banks,rear,.71),max(p.z-45.,abs(p.x)-46.));
 }
 float trenchShelf(vec2 p) {
+  // The deposit tapers to zero beyond the far end of the shelf.
+  if(p.y<=-15.)return 0.;
   float along=p.y-.32*p.x;
   float slips=trenchNoise(vec2(.34*along,6.))+ .44*trenchNoise(p*.78);
   float dip=p.x+.61*p.y;
@@ -361,7 +363,9 @@ float trenchShelf(vec2 p) {
 }
 float trenchClast(vec2 p,float seed) {
   vec2 cell=floor(p), f=fract(p)-.5;
-  float size=trenchHash(cell+seed), turn=6.28*trenchHash(cell+seed+17.);
+  float size=trenchHash(cell+seed);
+  if(size<=.36)return 0.;
+  float turn=6.28*trenchHash(cell+seed+17.);
   f+=.46*(vec2(trenchHash(cell),trenchHash(cell+57.))-.5);
   vec2 q=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*f;
   q.y*=1.31+.62*size;
@@ -1077,13 +1081,16 @@ void main(){
     // Keep the directional metre waves, then hand the shorter crests to the
     // filtered high-precision spectral cascades so crossing trains never form a lattice.
     float bend=dot(transverse,warp)+.45*dot(w.xy,warp2);
+    float bandWeight=mix(.76,.22,smoothstep(3.,11.,band));
+    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.78+.32*bend);
+    unresolvedVariance+=.5*slopeAmplitude*slopeAmplitude*(1.-lod*lod);
+    // A fully filtered wave still broadens the highlight. Its phase and
+    // bound harmonic cannot contribute a slope to this pixel.
+    if(lod==0.)continue;
     float drift=mix(.72,1.28,smoothstep(0.,15.,band));
     float th=w.z*dot(w.xy,xz)+w2.z+drift*bend;
     float c=cos(th);
-    float bandWeight=mix(.76,.22,smoothstep(3.,11.,band));
-    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.78+.32*bend);
     float kA=slopeAmplitude*lod;
-    unresolvedVariance+=.5*slopeAmplitude*slopeAmplitude*(1.-lod*lod);
     // Parasitic ripples ride on the metre-scale carriers. The bound
     // harmonic steepens their advancing faces only where the carrier resolves.
     if(i<${NW+5}){
