@@ -1,20 +1,18 @@
-# LonelySail · 孤帆
+# LonelySail · 孤帆 — Open-World 3D Sailing Game
 
 **English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
 
+**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Take the helm, explore eight connected seas, and spend your voyages fishing, trading cargo, or carrying letters from port to port.
+
+[**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](./lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
+
+[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+
 > One sailor, one sailboat, and a seemingly endless sea.
 
-[**Set sail · Play in your browser**](https://lonelysail.app/) · [Discover the game](https://wiki.lonelysail.app/en/) · [Offline edition](./lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
+Leave the harbor behind and follow the wind. Cross the ocean in a thunderstorm, sail by moonlight, or drop anchor in a sheltered lagoon and cast a line. Explore the far side of the chart when you feel adventurous, or let the boat drift and watch the light fade.
 
-[![LonelySail — game cover](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
-
-**LonelySail is a 3D sailing game about the freedom of the open sea, playable directly in your browser.**
-
-Leave the harbor behind and follow the wind. Sail through towering waves and thunderstorms, cross the ocean alone beneath the moon, or lower your sails in a sheltered lagoon and cast a fishing line. Listen to the waves against the hull as daylight slowly fades.
-
-There is no rush to be anywhere. Explore the far side of the chart when you feel adventurous, or simply drift with the wind when you need a quiet moment. Carry a letter for a stranger, discover a story at the next port, or do nothing at all and watch the sea.
-
-## Gameplay footage
+## Gameplay trailer and sailing clips
 
 https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
@@ -26,7 +24,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 [Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Southern Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
-## Life at sea
+## Sailing, fishing, and life at sea
 
 - **Sail at your own pace** — Take the helm, raise your sails, trim the sheets, and feel how wind and swell shape your journey. Or follow a charted route and watch the coastline slip away.
 - **Chase the changing light** — Experience dawn, sunsets, moonlit waters, thick fog, and thunderstorms. Watch the ocean reflect the changing sky, with bioluminescent waters and the northern lights on night voyages.
@@ -35,7 +33,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, purchase and outfit new vessels, and discover the people and stories of coastal ports.
 - **Remember your voyage** — Sail different vessels, observe whales and seabirds through a spyglass, and record what you see in your journal. Follow mysterious rumors into the fog to discover unusual ruins.
 
-## Where will the wind take you?
+## The eight seas
 
 | Sea region | What awaits |
 | --- | --- |
@@ -50,7 +48,9 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 [Camp on Windswept Pine Island (风剪松岛)](https://lonelysail.app/?scene=pine-camp) · [Visit the glass lagoon (白沙浅湾)](https://lonelysail.app/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.app/?scene=ink-sea)
 
-## Your first voyage
+## How to play
+
+### Play online
 
 Open [lonelysail.app](https://lonelysail.app/) and select **启航** (Set sail). No installation is required. Keyboard and touch controls are supported.
 
@@ -71,7 +71,11 @@ On a touchscreen, drag the helm in the lower-left corner and open the sail contr
 
 You start aboard the Egret (白鹭) with 120 silver. The chart marks four levels of danger. When an orange wave warning appears, shorten sail and turn the bow toward the crest. A breaking wave on the beam can sweep cargo or crew overboard or capsize the boat. You can swim back aboard. After a shipwreck, you lose that vessel and its cargo and start again at your last port.
 
-Prefer to sail offline? Download [lonelysail.html](./lonelysail.html) and open it locally in a WebGL 2-capable browser. Progress is saved in the current browser. You can export and import a save through the in-game sailing guide (航海手册) before switching devices or websites. If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.app/?graphics=safe).
+If you encounter repeated graphics interruptions or limited video memory, try the [low-memory mode](https://lonelysail.app/?graphics=safe).
+
+### Play offline
+
+Open [lonelysail.html](./lonelysail.html) on GitHub, choose **Download raw file**, and open the downloaded HTML in a browser that supports WebGL 2. The file contains the game and its assets. Progress is saved in your browser. To move a voyage between devices or editions, export and import the save using the in-game sailing guide (**航海手册**).
 
 For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
 
@@ -81,7 +85,7 @@ LonelySail is meant to be a little world at sea that you can return to whenever 
 
 If you encounter a problem or have an idea for something you would love to do at sea, share it in [Issues](https://github.com/Ares-X/LonelySail/issues).
 
-For developers: [Source and architecture (中文)](./docs/architecture.md) · [Build, tests, and asset credits (中文)](./docs/development.md)
+LonelySail uses JavaScript, WebGL 2, and Three.js. [Source and architecture (中文)](./docs/architecture.md) · [Local builds, tests, and asset credits (中文)](./docs/development.md)
 
 ---
 
