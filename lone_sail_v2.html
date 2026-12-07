@@ -1192,7 +1192,7 @@ SOFTWARE. -->
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
   </div><div id="status"></div></section>
-  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="true" title="在原速与三倍快航间切换，表上仍显示实际船速">快航 3×</button></div><div id="trim-read"></div>
+  <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="false" title="在原速与三倍快航间切换，表上仍显示实际船速">原速 1×</button></div><div id="trim-read"></div>
     <div id="helm-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
       <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
@@ -1397,7 +1397,7 @@ SOFTWARE. -->
   <label>天气预览 <select id="weather-mode" title="选择后返回航行"><option value="-1">自然天气</option></select></label>
   </section>
 <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</summary>
-  <p>出港默认开启三倍快航，点航速旁的「快航 3×」可切回原速，靠岸或过浅滩时更好拿捏。</p>
+  <p>首次出港使用原速。点航速旁的「原速 1×」可开启三倍快航，再点可切回原速。游戏会记住手动航行的速度选择。</p>
   <p>按住 <kbd>W</kbd> 向船头方向加速。逆风也能缓行，顺风更快。松开后船带着余速继续吃风。按住 <kbd>A</kbd> 左转、<kbd>D</kbd> 右转，可和 <kbd>W</kbd> 同时按。<kbd>S</kbd> 降帆减速。触屏可拖左下舵柄，在右下「帆装」里按住「前进」。</p>
   <p>轻点 <kbd>W</kbd> 或 <kbd>S</kbd> 可升降两成帆，按住会连续升降。<kbd>R</kbd> 切换自动或手动调帆角，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。</p>
   <p><kbd>C</kbd> 切换镜头，<kbd>B</kbd> 打开船坞换船。在沉没神殿上方按 <kbd>V</kbd> 或点「潜入海底」可下潜，再按一次回水面。</p>
@@ -21385,7 +21385,7 @@ let underway = !!voyage || QS.has('nostart');
 bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 // Scripted scenes open at their authored pace. The helm can switch pace once aboard.
 const manualPace = {
-  fast: !voyage && !fromRlyeh,
+  fast: false,
   available() {
     return underway && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
@@ -25398,7 +25398,7 @@ const UI = {
     };
     byId('trim-mode').onclick = () => this.toggleTrim();
     if (!voyage && !fromRlyeh) {
-      try { manualPace.fast=localStorage.getItem('lone-sail.manual-pace')!=='1'; } catch {}
+      try { manualPace.fast=localStorage.getItem('lone-sail.manual-pace')==='3'; } catch {}
     }
     byId('manual-pace').onclick=()=>{
       manualPace.fast=!manualPace.fast;

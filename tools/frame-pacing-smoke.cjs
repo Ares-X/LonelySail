@@ -95,6 +95,19 @@ async function passage(page, interval, rate) {
         return 0;
       };
     });
+    const pace=page.locator('#manual-pace');
+    const elapsed=()=>page.evaluate(()=>{
+      const before=S.simT;
+      for(let i=0;i<10;i++) advanceFrame(.02);
+      return Math.round((S.simT-before)*1000);
+    });
+    await page.goto(url); await page.locator('#launch').click();
+    assert.equal(await pace.textContent(),'原速 1×','a fresh voyage opens at normal pace');
+    assert.equal(await elapsed(),200);
+    await pace.click();
+    await page.reload(); await page.locator('#launch').click();
+    assert.equal(await pace.textContent(),'快航 3×','an explicitly selected fast pace survives reload');
+    assert.equal(await elapsed(),600);
     const fastDistances={};
     let fastTurn;
     for(const rate of [3,1]){
@@ -119,12 +132,6 @@ async function passage(page, interval, rate) {
       }
       assert.ok(Math.max(...distances)-Math.min(...distances)<.05*Math.max(...distances));
     }
-    const pace=page.locator('#manual-pace');
-    const elapsed=()=>page.evaluate(()=>{
-      const before=S.simT;
-      for(let i=0;i<10;i++) advanceFrame(.02);
-      return Math.round((S.simT-before)*1000);
-    });
     await page.reload(); await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'原速 1×','normal launch remembers the helm setting');
     await pace.click(); assert.equal(await elapsed(),600);
