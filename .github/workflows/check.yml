@@ -79,7 +79,7 @@ jobs:
       - name: Run headless gameplay
         env:
           SMOKE: ${{ matrix.check }}
-          WEB_ENTRY_GROUP: ${{ matrix.group }}
+          SMOKE_GROUP: ${{ matrix.group }}
           PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
           google-chrome --version

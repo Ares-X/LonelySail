@@ -555,8 +555,8 @@ async function offlineVoyage(page, site) {
     if (!remote) site=await startSite();
     const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,failedAsset,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
-    const group=process.env.WEB_ENTRY_GROUP;
-    if (group && !Object.hasOwn(groups,group)) throw Error('Unknown WEB_ENTRY_GROUP: '+group);
+    const group=process.env.SMOKE_GROUP;
+    if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
     const tests=remote ? [queuedVoyage,repeatVisits,delayedResource,failedAsset] :
       group ? groups[group] : Object.values(groups).flat();
     for (const test of tests) {

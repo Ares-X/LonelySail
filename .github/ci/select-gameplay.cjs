@@ -3,8 +3,15 @@
 
 const fs = require('node:fs');
 const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
-const groups = ['departure', 'recovery', 'offline', 'website'];
-const checks = groups.map(group => ({label:'web-entry / '+group, check:'web-entry', group}));
+const groups = {
+  'web-entry': ['departure', 'recovery', 'offline', 'website'],
+  'camp-voyage': ['desktop-web', 'touch-offline']
+};
+function jobsFor(check) {
+  if (!groups[check]) return [{label:check, check}];
+  return groups[check].map(group => ({label:check+' / '+group, check, group}));
+}
+const checks = jobsFor('web-entry');
 const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
   'tools/qa-build.cjs', 'tools/qa-bundle.cjs', '.github/ci/', '.github/workflows/check.yml'];
 function touched(paths) {
@@ -34,7 +41,7 @@ const scenarios = {
 for (const [name, inputs] of Object.entries(scenarios)) {
   const paths = [...inputs, 'tools/' + name + '-smoke.cjs'];
   if (runAll || touched(paths)) {
-    checks.push({label:name, check:name});
+    checks.push(...jobsFor(name));
   }
 }
 process.stdout.write(JSON.stringify({include:checks}));

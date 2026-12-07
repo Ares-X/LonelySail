@@ -64,12 +64,20 @@ async function pressControl(page, selector, action='click') {
     if (!button || button.disabled) return false;
     button.scrollIntoView({block:'nearest',inline:'nearest'});
     const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
-    return r.width && r.height && button.contains(document.elementFromPoint(x,y)) ? {x,y} : false;
+    if (!r.width || !r.height || !button.contains(document.elementFromPoint(x,y))) return false;
+    const hit={x,y,clicked:false};
+    // Chrome can acknowledge touchEnd before delivering the synthesized click.
+    button.addEventListener('click',event=>{hit.clicked=event.isTrusted;},{once:true});
+    return hit;
   },selector,{polling:100});
-  const {x,y}=await hit.jsonValue();
-  await hit.dispose();
-  if (action==='tap') await page.touchscreen.tap(x,y);
-  else await page.mouse.click(x,y);
+  try {
+    const {x,y}=await hit.jsonValue();
+    if (action==='tap') await page.touchscreen.tap(x,y);
+    else await page.mouse.click(x,y);
+    await page.waitForFunction(hit=>hit.clicked,hit,{polling:100});
+  } catch (cause) {
+    throw new Error('The '+action+' did not activate '+selector,{cause});
+  } finally { await hit.dispose(); }
 }
 
 async function touchAt(page, session, selector, action) {
@@ -536,11 +544,16 @@ async function run(browser,site,mobile) {
 }
 
 async function main() {
+  const group=process.env.SMOKE_GROUP;
+  if (group && !['desktop-web','touch-offline'].includes(group)) throw new Error('Unknown camp voyage SMOKE_GROUP: '+group);
   if(shots) await fs.mkdir(shots,{recursive:true});
   const site=await openSite();
   try {
     const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
-    try {await run(browser,site,false); await run(browser,site,true);} finally {await browser.close();}
+    try {
+      if (!group || group==='desktop-web') await run(browser,site,false);
+      if (!group || group==='touch-offline') await run(browser,site,true);
+    } finally { await browser.close(); }
   } finally {await new Promise(resolve=>site.server.close(resolve));}
 }
 
