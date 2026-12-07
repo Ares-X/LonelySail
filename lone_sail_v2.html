@@ -22886,6 +22886,7 @@ const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
   automatic: true, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
+  justRaised:false, rejectedLevel:0, raiseDelay:8,
   density() {
     const dpr = window.devicePixelRatio || 1;
     if (!this.automatic) return Math.min(dpr, 1.25) * RT.quality;
@@ -22903,6 +22904,7 @@ const RenderResolution = {
       this.fastSeconds=0;
       if (this.trialCadence) this.level=Math.min(6,this.level+1);
       this.trialCadence=this.unhelpfulCadence=0;
+      this.justRaised=false; this.rejectedLevel=0; this.raiseDelay=8;
       seaFrameTimer.reset();
       return;
     }
@@ -22913,7 +22915,8 @@ const RenderResolution = {
     if (simulation>.016 && simulation>elapsed*.6) this.cpuFrames++;
     if (gpu!==null) { this.gpuSeconds+=gpu; this.gpuSamples++; }
     if (this.seconds < 2) return;
-    const priorLevel=this.level;
+    const priorLevel=this.level, raised=this.justRaised;
+    this.justRaised=false;
     const average = this.seconds / this.frames;
     const gpuTime=this.gpuSamples ? this.gpuSeconds/this.gpuSamples : null;
     const slow=average>.028 && this.slowFrames*3>=this.frames;
@@ -22922,7 +22925,9 @@ const RenderResolution = {
     // Where timers are unavailable, keep a lower level only if it helped.
     const gpuHasRoom=gpuTime!==null && gpuTime<.015;
     const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<.016;
-    this.fastSeconds=average<.019 || roomToRaise ? this.fastSeconds+this.seconds : 0;
+    const retrying=this.rejectedLevel===this.level+1;
+    const fast=retrying && gpuTime!==null ? roomToRaise : (average<.019 || roomToRaise);
+    this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
     if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
     if (this.trialCadence && average>this.trialCadence*.94) {
       this.level++;
@@ -22930,12 +22935,22 @@ const RenderResolution = {
       this.trialCadence=0;
       this.fastSeconds=0;
     } else if (slow && !cpuBusy && !gpuHasRoom && !this.unhelpfulCadence && this.level>4) {
+      if (raised) {
+        // The larger targets just missed cadence. Recreating them every eight
+        // seconds can churn hundreds of megabytes during an otherwise steady voyage.
+        this.raiseDelay=this.rejectedLevel===this.level ? Math.min(64,this.raiseDelay*2) : 16;
+        this.rejectedLevel=this.level;
+      }
       this.trialCadence=average;
       this.level--;
     } else {
       this.trialCadence=0;
-      if (this.fastSeconds>=8) {
-        this.level=Math.min(6,this.level+1);
+      if (raised && !slow && this.rejectedLevel===this.level) {
+        this.rejectedLevel=0; this.raiseDelay=8;
+      }
+      const delay=retrying && gpuTime===null ? this.raiseDelay : 8;
+      if (this.level<6 && this.fastSeconds>=delay) {
+        this.level++; this.justRaised=true;
         this.fastSeconds=0;
       }
     }
