@@ -826,6 +826,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(pointer:coarse){#deck-controls button{min-width:44px;min-height:44px;padding-inline:6px}}
 #sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
 #trial-panel:has(#trial-card[hidden]){display:none}
+#anchor-watch{padding:8px 10px;color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px}
+#anchor-watch strong{display:block;font:600 12px var(--sans);color:var(--deck-gold);margin-bottom:6px}
+#anchor-watch div{display:flex;gap:6px}
+#anchor-watch button{pointer-events:auto;min-height:38px;padding:0 8px;background:#1d3b48;border:1px solid var(--deck-outline);border-radius:4px;font:500 12px var(--sans)}
+#anchor-watch button:is(:hover,:focus-visible){background:#344c5a}
+@media(pointer:coarse){#anchor-watch button{min-height:44px}}
 #route,#trial-card,#quay-reply{background:var(--deck-surface);border-color:var(--deck-outline)}
 #hud{isolation:isolate;--cover-inset:max(clamp(30px,6.6vw,108px),env(safe-area-inset-left))}
 #cover-art{position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(165deg,#755e59,#384951 48%,#102b30 82%);opacity:1;transition:opacity .38s ease,visibility 0s}
@@ -1174,6 +1180,7 @@ SOFTWARE. -->
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
+    <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
     <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
     <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
@@ -1181,6 +1188,7 @@ SOFTWARE. -->
   </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
     <section id="deck-controls" aria-label="甲板活动" hidden>
       <div role="group" aria-label="甲板位置">
         <button type="button" data-deck-station="helm">舵位</button>
@@ -1451,6 +1459,7 @@ SOFTWARE. -->
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
   <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 取出相机拍鲸和海鸟。替阿岚捎去灯塔透镜后，夜里栈桥会亮起两盏绿灯。</p>
   <p>开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。</p>
+  <p>在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>船边垂钓</summary>
   <p>按 <kbd>F</kbd> 收帆备竿，点「钓具」换竿、换饵或改钓法。<kbd>←</kbd> <kbd>→</kbd> 瞄准，<kbd>↑</kbd> <kbd>↓</kbd> 调抛距，轻点空格按预设抛投，按住蓄力松手出手。</p>
@@ -18343,7 +18352,7 @@ const Boat = {
       if (newLee !== this.lee && ap[1] > .6 && this.area > .1) this.gybe = 1;
       this.lee = newLee;
     }
-    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id);
+    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
     const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
     const cargoKg = Freight.cargoKg;
     const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
@@ -18353,7 +18362,7 @@ const Boat = {
     this.sheet = clamp(this.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
-    this.area = clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
+    this.area = anchored ? 0 : clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
     // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
     // On square rigs the crew works the course clewlines, with a longer haul.
@@ -18451,7 +18460,8 @@ const Boat = {
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
+    const moored=!underway || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+    if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
     // the lateral slip and gradually bends the track into the new heading.
@@ -21665,7 +21675,7 @@ bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 const manualPace = {
   fast: false,
   available() {
-    return underway && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
+    return underway && !Anchorage.point && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
   },
   sync() {
@@ -25045,6 +25055,7 @@ const SailTrial = {
   },
   start() {
     if (this.phase==='sailing') return '试航已在进行中';
+    if (Anchorage.point) return '先起锚，再开始试航';
     if (Fishing.phase!=='off') return '先收竿，再开始试航';
     if (TempleView.active) return '先回到水面，再开始试航';
     const x=Weather.absX(), z=Weather.absZ(), ship=Boat.ship;
@@ -25149,8 +25160,8 @@ const PassagePilot = {
       !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
-    this.button.toggleAttribute('disabled', !this.target && !available);
-    setReadout(this.button, this.target?'结束循标远航':wait?'守航候风':'循标远航');
+    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point));
+    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':wait?'守航候风':'循标远航');
     this.helm.toggleAttribute('hidden',!this.target);
     if(this.target) {
       const pace=this.measuredRate==null ? '最高 '+this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
@@ -25159,6 +25170,7 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
+    if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
@@ -26140,6 +26152,11 @@ const UI = {
           <span class="ship-note">${ship.note}</span><span class="ship-board">换乘此船 <svg class="icon" aria-hidden="true"><use href="#i-course"/></svg></span>
         </span>`;
       card.onclick = () => {
+        if (Anchorage.point && ship!==Boat.ship) {
+          byId('fleet').close();
+          this.toast('先起锚，再换船');
+          return;
+        }
         this.board(ship);
         byId('fleet').close();
       };
@@ -26321,7 +26338,7 @@ const UI = {
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
-    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update();
+    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
@@ -26626,11 +26643,11 @@ function fishingLayerWeight(species,depth,column) {
   }
 }
 const fishingBedNames={sand:'砂砾底',rock:'岩礁底',silt:'软泥底',deep:'未触底',dry:'岸石'};
-function fishingBedAt(point) {
+function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ)) {
   // The highest overlapping terrain surface carries both the seabed and the sounding lead.
   const bed={};
   const y=Islands.chartDepth(point.x,point.z,bed);
-  const depth=Math.max(0,Waves.height(point.x-Waves.originX,point.z-Waves.originZ)-y);
+  const depth=Math.max(0,surface-y);
   let kind='deep';
   if (y>=-.38) kind='dry';
   else if (bed.site) {
@@ -32219,6 +32236,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
+  Anchorage.draw(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -34343,9 +34361,9 @@ function voyagePosition() {
 }
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
-function readGraphicsVoyage() {
+function readGraphicsVoyage(saved) {
   try {
-    const b=history.state?.loneSailPosition;
+    const b=saved ?? history.state?.loneSailPosition;
     if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime].every(Number.isFinite) ||
         b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
         b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
@@ -34355,6 +34373,7 @@ function readGraphicsVoyage() {
   } catch { return null; }
 }
 function saveGraphicsVoyage() {
+  if (Anchorage.point) return Anchorage.save();
   if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
@@ -34366,6 +34385,7 @@ function saveGraphicsVoyage() {
   } catch { return false; }
 }
 function returnToVoyage(b) {
+  Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
   setSail(); resetInput();
@@ -34381,6 +34401,216 @@ function returnToVoyage(b) {
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
   PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
 }
+
+const Anchorage = {
+  point:null, motion:null,
+  get bow() { return .38*Boat.ship.length; },
+  init() {
+    byId('anchor-drop').onclick=()=>this.drop();
+    byId('anchor-raise').onclick=()=>this.raise();
+    byId('anchor-rest').onclick=()=>this.rest();
+    addEventListener('pagehide',()=>this.save());
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) this.save();
+    });
+  },
+  sync() {
+    byId('anchor-drop').hidden=!underway || !!this.point || TempleView.active;
+    byId('anchor-watch').hidden=!this.point;
+    if (!this.point) return;
+    setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
+  },
+  survey(point,ship,cargoKg,position) {
+    // Sound from mean sea level so a passing crest cannot change a berth.
+    const bed=fishingBedAt(point,0);
+    if (bed.kind==='deep' || bed.depth>18) return '水太深，找一处浅湾再抛锚';
+    if (bed.kind==='rock') return '岩礁底容易挂锚，找砂砾或软泥底';
+    const sections=waterplanes.get(ship);
+    const draft=1.3*ship.depth+ship.loadDraft+cargoKg/(seaDensity*sections.hydro.waterplaneM2);
+    const safeDepth=draft+.55;
+    if (bed.depth<safeDepth) return '水太浅，船底留不出安全余量';
+    const bow=.38*ship.length, scope=clamp(.38*bed.depth,1.2,5);
+    // The entire swept berth has to clear the bed, including the loaded keel
+    // and stern as the boat swings around its bow. Test the same quay fenders
+    // used by steering and let normal collision resolution handle motion.
+    const radius=bow+scope;
+    const clear=(x,z,fx,fz)=>{
+      if (harbourContact(x,z,fx,fz,ship.length*.53,sections[1].edge+.7))
+        return '附近有码头或栈桥，留出回转余地再抛锚';
+      for (const section of sections) for (let side=-1;side<=1;side+=2) {
+        const edge=side*(section.edge+.7);
+        if (Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx)>-safeDepth)
+          return '附近有浅礁，留出回转余地再抛锚';
+      }
+      return '';
+    };
+    if (position) {
+      const danger=clear(position.x,position.z,Math.sin(position.heading),Math.cos(position.heading));
+      if (danger) return danger;
+    }
+    for (let i=0;i<16;i++) {
+      const angle=TAU*i/16, dx=Math.sin(angle), dz=Math.cos(angle);
+      const danger=clear(point.x+radius*dx,point.z+radius*dz,-dx,-dz);
+      if (danger) return danger;
+    }
+    return {...point,...bed,radius};
+  },
+  exposed(point) {
+    const W=Weather.cur;
+    if (W.storm>.50 || Waves.Hs>2.3 || W.wind>15) return true;
+    if (W.wind<10 && Waves.Hs<1.45) return false;
+    const dx=Math.sin(Waves.windAng), dz=Math.cos(Waves.windAng);
+    for (let d=35;d<=245;d+=15) {
+      if (Islands.chartDepth(point.x-d*dx,point.z-d*dz)>1) return false;
+    }
+    return true;
+  },
+  drop() {
+    if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
+    if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
+      UI.toast('先结束正在进行的试航或外海任务'); return;
+    }
+    if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { UI.toast('先收帆，等船慢下来再抛锚'); return; }
+    const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
+    const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
+    const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
+    if (typeof survey==='string') { UI.toast(survey); return; }
+    if (this.exposed(survey)) { UI.toast('这里风浪太大，找一处背风湾'); return; }
+    PassagePilot.stop(); PassagePilot.departureHeading=null;
+    resetInput();
+    this.point=survey;
+    this.motion={point:survey, started:S.simT, raising:false};
+    Boat.area=0;
+    this.play(false);
+    this.sync();
+    this.save();
+    UI.toast('锚已下水，可以留在湾里休息或钓鱼');
+  },
+  raise(quiet=false) {
+    if (!this.point) return;
+    this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    this.point=null;
+    if (!quiet) {
+      resetInput();
+      this.play(true);
+      UI.toast('已起锚，可以升帆');
+    }
+    this.sync();
+    this.save();
+  },
+  async rest() {
+    const point=this.point;
+    if (!point || modalPaused()) return;
+    if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
+    if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (point!==this.point || this.exposed(point)) return;
+    const dawn=6.1;
+    const hours=(dawn-Weather.hour+24)%24;
+    S.wt+=60*hours;
+    Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
+    Weather.sampleNatural(); Weather.advancePreview(0);
+    Object.assign(Weather.cur,Weather.compute(Weather.F));
+    Sky.update(Weather.cur,dawn);
+    WMap.build();
+    Storm.pending=null; Storm.seq=null; Storm.flash=0; Storm.bolt[2]=0;
+    showerCapture.ready=false; skyCapture.time=-Infinity;
+    this.save();
+    UI.toast('清晨已到 · 船仍在锚位');
+  },
+  // Damped restraint in earth coordinates. Keep normal heave and wave forces,
+  // and swing slowly toward the wind without bypassing keel or quay contact.
+  restrain(boat,dt,fx,fz) {
+    const point=this.point, wind=Weather.cur.wind<.7?boat.heading+Math.PI:Waves.windAng;
+    const downX=Math.sin(wind), downZ=Math.cos(wind);
+    const dx=Globe.dx(point.x-Weather.absX()), dz=point.z-Weather.absZ();
+    const aft=.70*point.radius;
+    const goalX=dx+aft*downX, goalZ=dz+aft*downZ;
+    const damp=Math.exp(-1.9*dt);
+    boat.u=boat.u*damp+.28*(goalX*fx+goalZ*fz)*dt;
+    boat.v=boat.v*damp+.28*(goalX*fz-goalZ*fx)*dt;
+    const speed=Math.hypot(boat.u,boat.v), scale=Math.min(1,.65/Math.max(.01,speed));
+    boat.u*=scale; boat.v*=scale;
+    const angle=angWrap(wind+Math.PI-boat.heading);
+    boat.yawRate=clamp(boat.yawRate*damp+.15*angle*dt,-.21,.21);
+  },
+  play(raising) {
+    if (!Snd.ready || Snd.ctx.state!=='running') return;
+    const t=Snd.ctx.currentTime, out=Snd.fxPan(Snd.directionPan(-Math.sin(Boat.heading),-Math.cos(Boat.heading))*.35);
+    for (let i=0;i<5;i++) {
+      const at=t+i*(raising?.13:.066);
+      Snd.burst(Snd.pink,at,.057,1250+210*i,2.2,.11,'bandpass',out,.004,550);
+      Snd.tone(at,.062,780+32*i,598,.024,out,'triangle',.002);
+    }
+    if (!raising) Snd.burst(Snd.brown,t+.43,.20,410,.65,.25,'lowpass',out,.016,190);
+  },
+  save() {
+    try {
+      const state={...history.state};
+      if (this.point) {
+        state.loneSailAnchorage={x:this.point.x,z:this.point.z,cargoKg:Freight.cargoKg,
+          position:{...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast}};
+      } else {
+        if (!state.loneSailAnchorage) return;
+        // A previous graphics checkpoint of this same anchored position
+        // must not become a second source of truth after weighing anchor.
+        delete state.loneSailAnchorage;
+        delete state.loneSailPosition;
+      }
+      history.replaceState(state,'');
+      return true;
+    } catch { return false; }
+  },
+  read() {
+    try {
+      const saved=history.state?.loneSailAnchorage;
+      if (!saved) return null;
+      const position=saved.position && readGraphicsVoyage(saved.position);
+      if (position && [saved.x,saved.z,saved.cargoKg].every(Number.isFinite) &&
+          saved.cargoKg>=0 && position.area<=.08) {
+        const ship=FLEET.find(s=>s.id===position.ship);
+        const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
+        const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
+        if (typeof survey!=='string' &&
+            Math.hypot(Globe.dx(position.x-point.x),position.z-point.z)<=survey.radius+1) return {position,point:survey,ship};
+      }
+      this.save();
+      return null;
+    } catch { return null; }
+  },
+  draw(P) {
+    const active=this.motion;
+    const elapsed=active ? S.simT-active.started : Infinity;
+    if (!this.point && elapsed>1.3) return;
+    const point=this.point || active.point;
+    const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
+    const bow=this.bow, ship=Boat.ship;
+    const start=M4.xform(Boat.model,[0,fleetDeck(ship,bow)+.03,bow]);
+    const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
+    const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
+    if (!this.chain) {
+      const chain=new MeshBuilder(), iron=[.23,.205,.167];
+      chain.cyl([0,0,0],[0,0,1],.021,.021,6,iron,0);
+      this.chain=chain.build();
+      const anchor=new MeshBuilder();
+      anchor.cyl([0,-.16,0],[0,.37,0],.038,.025,6,iron,0,true);
+      anchor.cyl([-.21,.28,0],[.21,.28,0],.025,.025,6,iron,0,true);
+      for (const side of [-1,1]) {
+        anchor.cyl([0,-.16,0],[side*.18,-.09,.02],.040,.035,6,iron,0);
+        anchor.cyl([side*.18,-.09,.02],[side*.26,.07,.06],.035,.012,6,iron,0,true);
+      }
+      this.iron=anchor.build();
+    }
+    const rise=end[1]-start[1], span=Math.hypot(end[0]-start[0],end[2]-start[2]);
+    const model=M4.trs(start,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
+    const length=Math.hypot(rise,span);
+    for (let i=8;i<=10;i++) model[i]*=length;
+    setU(P,'uModel',model); gl.bindVertexArray(this.chain.vao); gl.drawArrays(gl.TRIANGLES,0,this.chain.count);
+    if (elapsed<1.3) {
+      setU(P,'uModel',M4.trs(end,Boat.heading,0,0));
+      gl.bindVertexArray(this.iron.vao); gl.drawArrays(gl.TRIANGLES,0,this.iron.count);
+    }
+  }
+};
 
 const OffshoreMail = {
   trip:null, busy:false, writing:false, saveAt:0, strain:0,
@@ -35387,21 +35617,31 @@ byId('quay-deliver').onclick=async function() {
 };
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
+Anchorage.init();
+const savedAnchorage=Anchorage.read();
+const resumeVoyage=savedAnchorage?.position || recoveredVoyage;
+if (savedAnchorage) {
+  UI.board(savedAnchorage.ship);
+  underway=true;
+  bootRoot.setAttribute('data-direct-voyage','');
+  Anchorage.point=savedAnchorage.point;
+}
+Anchorage.sync();
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
 // Enter on the western shoulder of the swell, crossing the reef on a reach.
 const approachBearing = sleeperBank.yaw - 12 / 660;
 Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
 Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : station.z + (voyage?.dz || 0);
-if (recoveredVoyage) {
-  Waves.originX=recoveredVoyage.x; Waves.originZ=recoveredVoyage.z;
-  S.dist=recoveredVoyage.distance; S.wt=recoveredVoyage.airTime;
-  manualPace.fast=recoveredVoyage.fast===true; manualPace.sync();
+if (resumeVoyage) {
+  Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
+  S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
+  manualPace.fast=resumeVoyage.fast===true; manualPace.sync();
 }
 Islands.update(0);
-Weather.hour = recoveredVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
-Weather.init(recoveredVoyage ? OVR[recoveredVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
-if (recoveredVoyage?.hourTgt!=null) Weather.jumpHour(recoveredVoyage.hourTgt);
+Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+Weather.init(resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
+if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
@@ -35420,8 +35660,8 @@ if (voyage) {
     Cam.vistaRange = voyage.vistaRange; Cam.vistaEye = voyage.vistaEye; Cam.deckEye = voyage.deckEye;
   }
 }
-if (recoveredVoyage) {
-  const {heading,u,v,area,sheet,autoTrim}=recoveredVoyage;
+if (resumeVoyage) {
+  const {heading,u,v,area,sheet,autoTrim}=resumeVoyage;
   Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});
 }
 WMap.build();
@@ -35592,15 +35832,17 @@ byId('actions').addEventListener('click',previewHarbour);
 byId('keeper-call').addEventListener('click',previewHarbour);
 launch.addEventListener('click', () => setSail(true));
 resize();
-warm(recoveredVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
+warm(resumeVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
 // Scene links and the Rlyeh encounter open with the voyage already under way and never
 // pass through setSail(), so they get the same steady hand on the tiller. A scene that
 // opens at anchor does not: a hard-over rudder on a stopped boat only looks wrong.
-if (recoveredVoyage ? recoveredVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0)) steadyDeparture();
-if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
-if (voyage?.id === '15') Whales.surfacePass();
-if (voyage?.id === '16') Birds.morningPass();
-if (fromRlyeh) { underway = true; Boat.u = 2; }
+if (!Anchorage.point && (resumeVoyage ? resumeVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0))) steadyDeparture();
+if (!savedAnchorage) {
+  if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
+  if (voyage?.id === '15') Whales.surfacePass();
+  if (voyage?.id === '16') Birds.morningPass();
+  if (fromRlyeh) { underway = true; Boat.u = 2; }
+}
 if(queuedDeparture) setSail(true);
 syncVoyageAudio();
 function finishStartupPrograms() {
