@@ -272,6 +272,8 @@ async function checkSpecimenBackup(page,fish,hash,cardHash) {
     await touchPage.waitForFunction(()=>window.GAME && Ledger.loaded);
     await touchPage.locator('#fish-open').tap();
     await touchPage.locator('#fish-journal').tap();
+    assert.equal(await touchPage.locator('#fish-name').innerText(),fish.name,'The restored pursuit opens directly on the tracked fish');
+    await touchPage.locator('#fish-index-back').tap();
     await touchPage.locator('#fish-records [data-species="'+fish.id+'"] button').tap();
     assert.equal(await downloadCard(touchPage,fish.id,journal.latest.visualSeed),cardHash,
       'The exported card retains its resolution and markings on a portrait screen');
