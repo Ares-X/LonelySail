@@ -11,7 +11,6 @@ const Cabin = {
       this.steady=saved===null ? this.preferenceMedia.matches : saved==='true';
     } catch { this.steady=this.preferenceMedia.matches; }
     byId('cabin-open').onclick=()=>this.open();
-    byId('deck-walk')?.addEventListener('click',()=>this.close(),{capture:true});
     byId('passage-helm').addEventListener('click',()=>this.close(),{capture:true});
     byId('cabin-leave').onclick=()=>this.close(false);
     byId('cabin-lamp').onclick=()=>{this.lit=!this.lit;this.sync();};
@@ -39,7 +38,7 @@ const Cabin = {
   open() {
     if(this.active){this.close(false);return;}
     if(Fishing.phase!=='off' || TempleView.active || Naturalist.active || document.querySelector('dialog[open]')) return;
-    if(typeof DeckWalk!=='undefined') DeckWalk.close();
+    DeckWalk.close();
     closeDeckTools(); previewHarbour();
     this.interior=Boat.ship.id==='junk';
     this.previous={mode:Cam.mode,encounter:Cam.encounter,frameX:Cam.frameX,frameY:Cam.frameY,

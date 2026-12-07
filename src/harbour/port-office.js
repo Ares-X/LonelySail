@@ -53,7 +53,7 @@ const PortOffice = {
     close.lastElementChild.textContent=this.readLetter?'收起信纸':'回到船上';
     close.setAttribute('aria-label',close.lastElementChild.textContent);
     byId('office-title').textContent=port?.name || '海上翻看';
-    byId('office-place').textContent=port ? '港务 · 已靠泊' : '港务 · 航行中';
+    byId('office-place').textContent=port ? '港务 · 港区内' : '港务 · 航行中';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
     const active=document.activeElement, scroll=this.content.scrollTop;
@@ -204,9 +204,9 @@ const PortOffice = {
     }
     heading('沿岸泊位','anchor',berths);
     for (const p of HARBOURS) {
-      const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'已靠泊':'设为航标',()=>this.mark(p),here);
+      const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'本船所在':'设为航标',()=>this.mark(p),here);
       action.className='office-secondary';
-      entry(here?'anchor':'pin',p.name,here ? '船正停在这里，能接货、卖鱼、修船。' :
+      entry(here?'anchor':'pin',p.name,here ? '船在本港水域，能接货、卖鱼、修船。' :
         compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action,berths);
     }
     if (!ledger.completed) return;

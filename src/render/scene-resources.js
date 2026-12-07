@@ -23,7 +23,11 @@ function vesselMeshes(ship) {
 if (voyage || recoveredVoyage) {
   Boat.ship = FLEET.find(ship => ship.id === (recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
 } else if (!fromRlyeh) {
-  try { Boat.ship = FLEET.find(ship => ship.id === localStorage.getItem('lone-sail.ship')) || FLEET[0]; } catch {}
+  Boat.ship = FLEET.find(ship => ship.id === 'junk');
+  try {
+    const savedShip = localStorage.getItem('lone-sail.ship');
+    Boat.ship = FLEET.find(ship => ship.id === savedShip) || Boat.ship;
+  } catch {}
 }
 let vessel = vesselMeshes(Boat.ship);
 for (const I of outerSkerries) {

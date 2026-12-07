@@ -1,5 +1,6 @@
 /* ---------- input ---------- */
 const Keys = {};
+const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
 // The helm command builds with a sustained press. The blade and the hull
 // still answer through the same rudder actuator and stern water flow.
@@ -48,6 +49,7 @@ const keyHalyard = {
 // A shortcut, a focused button and multiple fingers can hold the same order.
 const sailingKeySources = new Map();
 function pressSailingKey(code, source='shortcut') {
+  if (helmKeys.has(code)) DeckWalk.takeHelm();
   let sources=sailingKeySources.get(code);
   if (!sources) {
     sources=new Set();
@@ -150,6 +152,7 @@ const TouchHelm = {
     thumb.onpointerdown=e=>{
       if(this.pointer!==null || e.button!==0) return;
       e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
+      DeckWalk.takeHelm();
       this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
     };
     thumb.onpointermove=move;
@@ -160,7 +163,7 @@ const TouchHelm = {
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       if(this.pointer!==null) return;
-      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true);}
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true); DeckWalk.takeHelm();}
       if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
       else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
     };
@@ -248,7 +251,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
-  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+  if (helmKeys.has(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail(true);
   }
   pressSailingKey(e.code);
@@ -272,11 +275,11 @@ addEventListener('keydown', e => {
   if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
-  if (k === 'u') {
-    closeDeckTools(); UI.hidden = !UI.hidden;
-    if (UI.hidden) cancelSailingButtons();
-    byId('hud').classList.toggle('hud-hidden', UI.hidden);
+  if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Naturalist.active && !TempleView.active)) {
+    DeckWalk.toggle();
+    e.preventDefault(); return;
   }
+  if (k === 'u') DeckWalk.toggleHUD();
 });
 addEventListener('keyup', e => {
   releaseSailingKey(e.code);

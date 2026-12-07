@@ -20,8 +20,25 @@
 #deck-tools .hud-button{justify-content:flex-start;gap:13px;min-height:45px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;box-shadow:none;font:500 14px var(--sans)}
 #deck-tools .shortcut{display:inline-block;margin-left:auto;color:var(--deck-muted);border:0;font:11px var(--mono)}
 #deck-tools .hud-button[hidden]{display:none}
+#deck-veil{position:fixed;inset:0;pointer-events:none;background:#102936;opacity:0}
+#deck-controls{display:grid;justify-items:start;gap:4px;max-width:100%}
+#deck-controls[hidden],#deck-show-hud{display:none}
+#deck-controls>div{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--deck-outline);border-radius:7px;background:var(--deck-surface)}
+#deck-controls button{pointer-events:auto;min-height:38px;padding:0 8px;border:1px solid transparent;border-radius:4px;background:none;color:var(--deck-light);font:500 12px var(--sans)}
+#deck-controls button:not(:disabled):is(:hover,:focus-visible,[aria-pressed=true]){background:#365361;border-color:var(--deck-outline)}
+#deck-controls button:disabled{opacity:.55;cursor:default}
+#hud:has(#deck-controls:not([hidden])) #departure{display:none}
+#hud.hud-hidden:has(#deck-controls:not([hidden])) ~ #deck-show-hud{display:inline-flex;position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:44px}
+#hud:has(#deck-controls:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+@media(pointer:coarse){#deck-controls button{min-width:44px;min-height:44px;padding-inline:6px}}
 #sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
 #trial-panel:has(#trial-card[hidden]){display:none}
+#anchor-watch{padding:8px 10px;color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px}
+#anchor-watch strong{display:block;font:600 12px var(--sans);color:var(--deck-gold);margin-bottom:6px}
+#anchor-watch div{display:flex;gap:6px}
+#anchor-watch button{pointer-events:auto;min-height:38px;padding:0 8px;background:#1d3b48;border:1px solid var(--deck-outline);border-radius:4px;font:500 12px var(--sans)}
+#anchor-watch button:is(:hover,:focus-visible){background:#344c5a}
+@media(pointer:coarse){#anchor-watch button{min-height:44px}}
 #route,#trial-card,#quay-reply{background:var(--deck-surface);border-color:var(--deck-outline)}
 #hud{isolation:isolate;--cover-inset:max(clamp(30px,6.6vw,108px),env(safe-area-inset-left))}
 #cover-art{position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(165deg,#755e59,#384951 48%,#102b30 82%);opacity:1;transition:opacity .38s ease,visibility 0s}

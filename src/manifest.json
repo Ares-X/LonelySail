@@ -42,6 +42,7 @@
     "render/scene-resources.js",
     "render/targets.js",
     "world/trail-and-storm.js",
+    "voyage/deck-walk.js",
     "voyage/camera.js",
     "voyage/cabin.js",
     "navigation/chart.js",
@@ -67,6 +68,7 @@
     "harbour/freight.js",
     "harbour/port-office.js",
     "voyage/position.js",
+    "voyage/anchorage.js",
     "harbour/offshore-mail.js",
     "harbour/fog-voyage.js",
     "startup/voyage.js"
