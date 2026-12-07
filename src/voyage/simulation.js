@@ -78,5 +78,6 @@ function presentVoyage(presentDt) {
   }
   S.pendingHullSound = null;
   Boat.gybe = 0;
+  ChartSurvey.watch(presentDt);
   UI.update(presentDt, W); FishingHUD.update(presentDt);
 }

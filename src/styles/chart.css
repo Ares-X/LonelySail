@@ -37,6 +37,14 @@
 .chart-scales{margin-left:auto}.chart-scales .chart-catalog{margin:0}
 .chart-scales button{color:#dce5e1;border-color:#82949a88;min-width:54px}
 .chart-scales button[aria-pressed=true]{background:#f0dfba;color:#223c44;border-color:#f0dfba}
+#chart-survey-mode{align-self:flex-start;min-height:36px;margin:2px 0 1px;padding:5px 10px;border:1px solid #aea68f;border-radius:4px;background:#f6edda;color:#29434a;font:600 12px var(--sans)}
+#chart-survey-mode[aria-pressed=true]{background:#284c56;border-color:#284c56;color:#fff6df}
+#chart-survey-empty{margin:2px 0 7px;color:#596562;font:12px/1.45 var(--sans)}
+#chart-survey-place{display:grid;gap:4px;padding-top:6px}
+#chart-survey-alias-form{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px}
+#chart-survey-place :is(input,button){min-width:0;min-height:34px;border:1px solid #b9ad96;border-radius:4px;background:#f9f3e3;color:var(--chart-ink);font:inherit;padding:4px 6px}
+#chart-survey-place button{justify-self:start}
+@media(pointer:coarse){#chart-survey-mode,#chart-survey-place :is(input,button){min-height:44px}}
 #places{flex:1 1 auto;min-height:66px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#a9b0a7 transparent}
 .place{display:flex;align-items:center;gap:10px;width:100%;min-height:43px;text-align:left;border:0;border-bottom:1px solid #b7b4a95c;background:none;padding:6px 7px;color:var(--chart-ink)}
 .place:hover{background:#e4e5db}.place[aria-pressed=true]{background:#d8e4df;box-shadow:inset 3px 0 #397079}

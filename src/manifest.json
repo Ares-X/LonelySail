@@ -48,6 +48,7 @@
     "voyage/deck-walk.js",
     "voyage/camera.js",
     "voyage/cabin.js",
+    "navigation/chart-survey.js",
     "navigation/chart.js",
     "navigation/pilotage.js",
     "input/helm.js",
