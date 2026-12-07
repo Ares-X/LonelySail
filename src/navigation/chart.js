@@ -522,6 +522,7 @@ const TempleView = {
   },
   toggle() {
     if (!this.near && !this.active) return;
+    Cabin.close();
     this.active = !this.active;
     if (this.active) { SailTrial.stop(); this.yaw = .16; this.distance = 29; }
     Cam.first = true;

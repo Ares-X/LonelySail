@@ -245,6 +245,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (document.querySelector('dialog[open]')) return;
+  if (k==='Escape' && Cabin.active){e.preventDefault(); Cabin.close(false); return;}
   if (k==='j' && !UI.hidden && !byId('quay-deliver').hidden) {
     if (!e.repeat) byId('quay-deliver').click();
     e.preventDefault(); return;
@@ -348,6 +349,7 @@ canvas.addEventListener('pointermove', e => {
     }
     return;
   }
+  if (Cabin.active) { Cabin.adjust(dx,dy); return; }
   if (TempleView.active) {
     TempleView.yaw = clamp(TempleView.yaw-dx*.004,-1.05,1.05);
     TempleView.zoom(dy*.067);
@@ -360,6 +362,7 @@ canvas.addEventListener('lostpointercapture', e => {
   if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
 });
 function zoomCamera(ratio) {
+  if(Cabin.active)return;
   if (TempleView.active) TempleView.zoom(TempleView.distance*(ratio-1));
   else if (Fishing.phase!=='off') FishingStation.lensScale=clamp(FishingStation.lensScale/ratio,.7,2.5);
   else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);

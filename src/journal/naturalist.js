@@ -66,6 +66,7 @@ const Naturalist = {
   },
   open() {
     if (Fishing.phase!=='off') { UI.toast('先收竿，再取出相机。'); return; }
+    Cabin.close();
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
