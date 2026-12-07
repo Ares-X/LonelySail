@@ -21,6 +21,7 @@ function common(P, eye=Cam.pos) {
   if(P.u.uShower) gl.uniform4fv(P.u.uShower,Weather.showers);
   if(P.u.uShowerLight){
     gl.uniform1i(P.u.uShowerLight,12); gl.uniform1i(P.u.uShowerDepth,13);
+    gl.uniform1fv(P.u.uShowerBlend,showerCapture.blend);
     setU(P,'uShowerReady',+showerCapture.ready);
     const offset=Math.hypot(eye[0]-Boat.x,eye[2]-Boat.z);
     setU(P,'uNearestShower',Math.max(0,(Weather.nearestShower??32000)-offset));
@@ -147,7 +148,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
-  S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;

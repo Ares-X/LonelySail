@@ -548,16 +548,32 @@ function updateShowerAtlas(){
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
   const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
-  if(!refresh && age<.045) return;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const strips=16, width=showerWidth/strips;
-  gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO); gl.viewport(0,0,showerWidth,showerHeight);
-  if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(cache.strip*width,0,width,showerHeight);}
-  const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
-  gl.disable(gl.SCISSOR_TEST);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(cache.strip+1)%strips,ready:true});
+  const width=SHOWER_WIDTH/SHOWER_STRIPS;
+  if(refresh || age>=.045){
+    const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO[layer]);
+    gl.viewport(0,0,SHOWER_WIDTH,SHOWER_HEIGHT);
+    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(strip*width,0,width,SHOWER_HEIGHT);}
+    const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(refresh){
+      cache.layer.fill(0);
+      cache.changed.fill(-Infinity);
+    } else {
+      cache.layer[strip]=layer;
+      cache.changed[strip]=S.t;
+    }
+    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(strip+1)%SHOWER_STRIPS,ready:true});
+  }
+  // The fade finishes before the strip's shortest possible refresh cycle
+  // (.045 s × 16). Presentation reads the two captures directly.
+  for(let strip=0;strip<SHOWER_STRIPS;strip++){
+    const progress=smooth(0,.32,S.t-cache.changed[strip]);
+    cache.blend[strip]=cache.layer[strip]?progress:1-progress;
+  }
 }
 function updateSkyReflection(timer) {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
@@ -759,7 +775,15 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
+  const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
+  if(cabinWick) {
+    const wick=M4.xform(Boat.model,junkShelter.wick);
+    const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+    setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
+  }
   drawVessel(P,vessel,Boat,!mirrored);
+  if(cabinWick) setU(P,'uSecondLamp',[0,0,0,0]);
+  Anchorage.draw(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -879,9 +903,11 @@ function drawSpindrift(W, timer) {
   setU(P,'uTint',add3(tint,scale3([.66,.74,.86],Storm.flash)));
   gl.uniform1i(P.u.uCloudNoise,7); gl.bindVertexArray(emptyVAO);
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  const small=RT.w<700, aerosolCount=small?30:48;
-  setU(P,'uAerosolCount',aerosolCount);
-  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+(small?72:132),21*21*2);
+  const small=RT.w<700, aerosolLimit=small?30:48;
+  const aerosolCount=Math.min(aerosolLimit,RT.profile.aerosol);
+  const drops=Math.min(small?72:132,RT.profile.drops);
+  setU(P,'uAerosolCount',aerosolCount); setU(P,'uDropStart',aerosolLimit);
+  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+drops,21*21*2);
   timer?.end();
 }
 
@@ -994,8 +1020,8 @@ function render(omit, timer) {
   timer?.begin('showerAtlas');
   updateShowerAtlas();
   timer?.end();
-  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D,showerLight);
-  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D,showerDepth);
+  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection(timer);
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
@@ -1165,12 +1191,15 @@ function render(omit, timer) {
   if (W.rain > .001) {
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     P=PR.rain;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
+    const sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
+    setU(P,'uSheltered',+!!sheltered);
+    if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
     setU(P,'uT',S.simT%256);setU(P,'uRain',W.rain);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
     Waves.bind(P);
-    const count=13200*Math.pow(W.rain,.82);
+    const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
     setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
