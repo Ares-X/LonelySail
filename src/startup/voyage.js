@@ -166,5 +166,6 @@ if (sharedMarkId && !Chart.target) {
   const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
   if (sharedMark) Chart.select(sharedMark);
 }
+observeVoyagePauses();
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();

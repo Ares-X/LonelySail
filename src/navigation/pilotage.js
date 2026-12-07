@@ -182,6 +182,8 @@ const PassagePilot = {
       if (castOffFromNet) FogVoyage.live.castOff=true;
       Boat.castOff(p.aim);
     }
+    // The chart was pausing the voyage until this handover to the pilot.
+    if (voyageChartPanel.open) resetVoyageClock();
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
