@@ -26396,16 +26396,20 @@ function allocateSceneTargets(w,h,profile) {
   RT.w=w; RT.h=h; RT.profile=profile;
 }
 function inspectLegacyTargetLimits() {
-  const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
-  const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-  RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
-  const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
-  const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
-  RT.maxExtent=[Math.min(limit,viewport[0]),Math.min(limit,viewport[1])];
+  if (RT.supportedSamples===undefined) {
+    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
+    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
+  }
+  if (!RT.maxExtent) {
+    const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    RT.maxExtent=[Math.min(limit,viewport[0]),Math.min(limit,viewport[1])];
+  }
 }
 function resize() {
   if (RT.w && performance.now()<RT.settleUntil) return false;
-  if (useLegacyGraphics && !RT.maxExtent) inspectLegacyTargetLimits();
+  if (useLegacyGraphics) inspectLegacyTargetLimits();
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
   const requested=Math.min(RenderResolution.density(),(RT.maxExtent?.[0] ?? Infinity)/width,(RT.maxExtent?.[1] ?? Infinity)/height);
   for (let attempt=0;attempt<3;attempt++) {
