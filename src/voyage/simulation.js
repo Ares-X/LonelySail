@@ -23,6 +23,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Weather.update(dt,weatherDt);
   if (harbourCircuit) advanceDepartureLight(dt);
   const W = Weather.cur;
+  if (harbourCircuit) Boat.area=lerp(Boat.area,departureSailArea(W.wind),-Math.expm1(-dt/1.3));
   Sky.sampleSun(W, Weather.hour);
   SleeperPassage.update(dt,W);
   const wind = advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
@@ -87,7 +88,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
   VoyageLog.update();
-  Storm.update(presentDt,W,wallDt,harbourPassage?.weather);
+  Storm.update(presentDt,W,wallDt,isDeparturePreview());
   NightMeteors.update(W);
   ReefSwimmers.update();
   HomeBay.updateSound();

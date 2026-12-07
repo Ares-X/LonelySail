@@ -117,6 +117,9 @@ const Cam = {
       const rough = smooth(.15,.85,Weather.cur.storm) * smooth(1.5,5.4,hs) * (1-smooth(.25,.75,this.pitch));
       // Fade the automatic swell pullback as the player wheels in to see the cockpit.
       const seaRoom=smooth(7,16,this.dist);
+      // Gain a little height over the crests while the harbour camera follows
+      // the rig. The same damped eye settles back to the helm after cast-off.
+      const harbourSea=this.departureFraming*smooth(.15,.62,Weather.cur.storm)*smooth(1.8,5.3,hs);
       // A tall square rig needs room above the truck and a low view across the rail.
       const rigRoom=(Boat.ship.rigHeight || 0)*seaRoom;
       const dd=(this.dist*scale+hs*lerp(2.2,1.2,rough)*seaRoom+.15*rigRoom)*(1-.32*helm*room);
@@ -127,9 +130,9 @@ const Cam = {
       const side = passage ? 0 : rough * smooth(.8,1.6,aspect) * dd * .13;
       // Lead the bow along the arc the hull is actually turning through.
       const lead = passage ? 0 : helm*room*Boat.ship.length*.19*smooth(.3,3.8,Boat.u);
-      const tgt = [Boat.x + Math.cos(yaw)*side + Math.sin(Boat.heading+turn)*lead, eyeBase + rough*1.45*scale,
+      const tgt = [Boat.x + Math.cos(yaw)*side + Math.sin(Boat.heading+turn)*lead, eyeBase + rough*1.45*scale - harbourSea*.14*hs,
         Boat.z - Math.sin(yaw)*side + Math.cos(Boat.heading+turn)*lead];
-      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 - eyeDrop - .6*scale*helm*room,
+      const want = [Boat.x + Math.sin(yaw)*Math.cos(p)*dd, eyeBase + Math.sin(p)*dd - rough*2.7 + harbourSea*.57*hs - eyeDrop - .6*scale*helm*room,
         Boat.z + Math.cos(yaw)*Math.cos(p)*dd];
       this.pos = this.first ? want : mix3(this.pos, want, 1 - Math.exp(-dt * 3));
       // Keep the camera on the keel line through a turn, damping only its height.

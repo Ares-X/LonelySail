@@ -176,13 +176,13 @@ const Storm = {
     this.light[2]=strike.z-Waves.originZ;
     this.light[3]=this.flash;
   },
-  update(dt, W, wallDt=dt, departureWeather=null) {
+  update(dt, W, wallDt=dt, departure=false) {
     this.flash=0;
     const charge=W.lightning;
     let until=Infinity;
-    if (departureWeather) {
+    if (departure) {
       if (this.motion.matches) { this.strike=null; return; }
-      if (departureWeather==='雷暴') {
+      if (OVR[Weather.ovr]?.f.electric) {
         until=Math.max(0,this.departureTimer);
         this.departureTimer-=Math.min(wallDt,2);
       }
@@ -195,9 +195,9 @@ const Storm = {
     // existing flash expire there without triggering unseen new strikes.
     if (strike) strike.age+=Math.max(0,wallDt-dt);
     if (until<=dt) {
-      if (departureWeather) this.departureTimer=6.2;
+      if (departure) this.departureTimer=6.2;
       else this.timer=5+voyageRandom()*14;
-      strike=this.discharge(charge,until,dt,!!departureWeather);
+      strike=this.discharge(charge,until,dt,departure);
     }
     if (!strike) return;
     const begin=strike.age, end=begin+dt;

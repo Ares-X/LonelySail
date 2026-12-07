@@ -42,9 +42,7 @@ function isDeparturePreview() {
   return !!harbourPassage && !underway && VoyageSurvival.phase==='aboard';
 }
 function refreshDepartureWeather() {
-  const label=byId('departure-weather');
-  label.hidden=!isDeparturePreview();
-  if (!label.hidden) label.textContent=formatDeparturePassage(harbourPassage);
+  byId('departure-weather').hidden=!isDeparturePreview();
 }
 function finishDeparturePreview(restoring=false) {
   if (!harbourPassage) return;
@@ -70,7 +68,6 @@ document.addEventListener('departurepassagechange',()=>{
   Weather.setOverride(OVR.findIndex(p=>p.name===harbourPassage.weather));
   byId('weather-mode').value=String(Weather.ovr);
   Storm.departureTimer=2.3;
-  refreshDepartureWeather();
 });
 function advanceDepartureLight(dt) {
   if (!harbourLight) return;
@@ -109,8 +106,22 @@ Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
 if (companionDeparture) Boat.heading=companionDeparture.heading;
 if (fromRlyeh) Cam.yawOff = 0;
 Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+function departureSailArea(wind) {
+  return lerp(.8,.42,smooth(9,19,wind));
+}
 if (harbourPassage) {
-  Boat.area=.8;
+  const W=Weather.cur;
+  Boat.area=departureSailArea(W.wind);
+  // Float the boat on the actual swell from its first frame, including when
+  // the starting berth happens to lie in the trough or on the face of a crest.
+  advanceSeaState(0,W,Waves.windAng,Weather.absX(),Weather.absZ());
+  Waves.update(S.simT);
+  const sx=Math.sin(Boat.heading),cz=Math.cos(Boat.heading);
+  const span=.33*Boat.ship.length,beam=.4*Boat.ship.beam;
+  const bow=Waves.height(Boat.x+sx*span,Boat.z+cz*span), stern=Waves.height(Boat.x-sx*span,Boat.z-cz*span);
+  const port=Waves.height(Boat.x+cz*beam,Boat.z-sx*beam), starboard=Waves.height(Boat.x-cz*beam,Boat.z+sx*beam);
+  Boat.y=(bow+stern+port+starboard)*.25-Boat.ship.loadDraft-.02;
+  Boat.pitch=Math.atan2(stern-bow,2*span); Boat.roll=Math.atan2(port-starboard,2*beam);
   Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
   Cam.dist=14; Cam.pitch=.11;
 }

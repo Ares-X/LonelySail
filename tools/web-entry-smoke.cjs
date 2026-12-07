@@ -40,7 +40,9 @@ async function repeatVisits(page,site) {
   const openings=[];
   for(let i=0;i<7;i++) {
     await page.goto(site.url,{waitUntil:'domcontentloaded'});
-    const weather=await page.evaluate(()=>departurePassage.weather);
+    await page.waitForFunction(()=>document.documentElement.hasAttribute('data-scene-presented'));
+    const weather=await page.evaluate(()=>OVR[Weather.ovr].name);
+    assert.ok((await page.locator('#departure-weather').textContent()).includes(weather));
     assert.notEqual(weather,openings.at(-1),'Consecutive unseeded visits must open on different skies');
     openings.push(weather);
   }

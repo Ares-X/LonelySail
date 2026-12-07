@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test';
+const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test&nostart';
 
 async function checkControls(page) {
   await page.goto(url);
@@ -74,6 +74,31 @@ async function checkForecast(page) {
     JSON.stringify(result));
 }
 
+// Drift normally exposes only a strip of new air. Crossing the longitude seam,
+// jumping the clock, and a storm clearing must also match a freshly built map.
+async function checkWeatherMap(page) {
+  const result=await page.evaluate(()=>{
+    const fresh={...WMap};
+    fresh.init();
+    const area=SeaRisk.regions().find(region=>region.id==='abyss');
+    const front={x:area.x,z:area.z,area,along:area.R,across:area.R,activity:1};
+    const cell=WMap.size/WMap.N,frames=[];
+    for(const [dx,dz,time,storm] of [
+      [0,0,0,true],[0,0,0,false],[1,-1,0,false],[-2,3,0,true],
+      [Globe.width/cell-.5,4,55,true],[-130,160,750,false],[0,0,0,true]
+    ]){
+      Waves.originX=area.x+dx*cell-Boat.x; Waves.originZ=area.z+dz*cell-Boat.z;
+      S.wt=time; SeaRisk.fronts=storm?[front]:[];
+      WMap.build(); fresh.builtAt=-Infinity; fresh.build();
+      if(!WMap.data.every((v,i)=>v===fresh.data[i]))throw Error('Weather cache differs from a full rebuild');
+      frames.push(WMap.data.slice());
+    }
+    gl.deleteTexture(fresh.tex);
+    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i]),error:gl.getError()};
+  });
+  assert.deepEqual(result,{stormCleared:true,error:0});
+}
+
 (async()=>{
   const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -83,7 +108,7 @@ async function checkForecast(page) {
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
       try {
         await checkControls(page);
-        if (viewport.width>400) await checkForecast(page);
+        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page);}
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
