@@ -2212,16 +2212,15 @@ void main(){
       col+=light*turn*shreds*(vec3(.003,.09,.42)+beads*vec3(.016,.49,.83));
     }
   }
-  if(uFlash>.001){
-    // The sky probe already contains the bolt and its reflected cloud halo.
-    // Transmitted cloud light enters from the struck bank; wet shoulders and
-    // bubbles catch it before the camera's haze attenuates the water.
-    vec3 strike=vec3(sin(uBolt.x)*.970,.243,cos(uBolt.x)*.970);
+  if(uStrike.w>.001){
+    // The mirror already contains the channel. An extended cloud source
+    // reaches rough facets and bubbles outside that sharp reflection.
+    vec3 delta=lightningDelta(vWorld), strike=delta/max(length(delta),1.);
     float lit=smoothstep(-.20,.63,dot(swellNormal,strike));
     float reflected=pow(max(dot(R,strike),0.),12.)*openSky;
     float exposed=lit*(.12+.62*crestDepth);
     float kick=.025+.21*exposed+(.09+.34*lit)*foam+.26*reflected*F*(1.-cover);
-    col+=vec3(.55,.64,.83)*uFlash*kick;
+    col+=2.8*vec3(.55,.64,.83)*lightningIrradiance(delta)*kick;
   }
   // distance haze into horizon
   vec3 hd=normalize(vec3(-V.x,0.,-V.z)+vec3(0.,.012,0.));

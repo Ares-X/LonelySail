@@ -360,17 +360,17 @@ vec3 ledgeSky(vec3 normal,vec3 view,float wet){
   float rim=pow(1.-max(dot(normal,view),0.),3.);
   return skyRadianceAt(uv,3.6)*wet*(.025+.21*rim)*smoothstep(-.2,.32,r.y);
 }`;
-// A warm horizon lights upright faces from one side. A lightning flash also
-// has a bearing, shared with the bolt in the sky and its return on the waves.
+// A warm horizon lights upright faces from one side.
 const SURFACE_LIGHT = `
 uniform vec3 uHorizonBias;
 vec3 diffuseSky(vec3 n,vec3 sun,vec3 lower,vec3 upper){
   vec3 base=mix(lower,upper,.5+.5*n.y);
   return max(.53*base,base+uHorizonBias*dot(n.xz,sun.xz));
 }
-vec3 boltDirection(float bearing){ return vec3(.88*sin(bearing),.475,.88*cos(bearing)); }
-vec3 flashIrradiance(vec3 n,vec3 strike){
-  return vec3(.54,.66,.86)*(.10+.68*max(dot(n,strike),0.)+.10*max(n.y,0.));
+vec3 strikeSurfaceLight(vec3 n,vec3 point){
+  vec3 delta=lightningDelta(point);
+  vec3 strike=delta/max(length(delta),1.);
+  return 2.5*lightningIrradiance(delta)*vec3(.54,.66,.86)*(.10+.68*max(dot(n,strike),0.)+.10*max(n.y,0.));
 }`;
 const GLSL_ISLAND_RELIEF = `
 uniform sampler2D uIslandReliefMap;
@@ -421,11 +421,11 @@ vec2 coastalVisibility(vec2 site,float height,vec3 light){
   return vec2(sky,sun);
 }
 `;
-const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
+const FS_BOAT = PREC + BOAT_SHADOW + CLOUD_LIGHT + LIGHTNING_LIGHT + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 in vec3 vW,vN,vC; flat in float vM; in vec2 vWash; in vec2 vUV;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos,uLanternCol;
-uniform vec4 uBolt,uSecondLamp; uniform vec3 uWaterCol;
-uniform float uReflectionPass,uFogDen,uFlash,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres,uReef,uSailSize;
+uniform vec4 uSecondLamp; uniform vec3 uWaterCol;
+uniform float uReflectionPass,uFogDen,uLanternOn,uWet,uClothSeed,uRigKind,uPineDawn,uWhaleGlow; uniform vec3 uCanvasColor; uniform vec2 uCanvasMetres,uReef,uSailSize;
 uniform mat4 uModel; uniform float uT;
 out vec4 o;
 // Signed distance in cloth coordinates to an off-square piece of sailcloth.
@@ -1345,10 +1345,10 @@ void main(){
   }
   float fr=pow(1.-ndv,5.); col+=hemi*fr*min(specK,.5)*.6;
   col+=emit;
-  if(uFlash>.001){
-    vec3 strike=boltDirection(uBolt.x);
+  if(uStrike.w>.001){
+    vec3 delta=lightningDelta(vW), strike=delta/max(length(delta),1.);
     float rim=pow(max(dot(N,normalize(V+strike)),0.),gloss)*specK*max(dot(N,strike),0.);
-    col+=uFlash*(alb*flashIrradiance(N,strike)+vec3(.54,.66,.86)*rim);
+    col+=alb*strikeSurfaceLight(N,vW)+2.5*lightningIrradiance(delta)*vec3(.54,.66,.86)*rim;
   }
   float d=length(uCamPos-vW);
   if(vM==${coastMaterial.mangroveLeaves}){
@@ -1393,11 +1393,10 @@ void main(){
   vWorld=mix(a,b,t);
   vTurns=(aFiberRun.w+t*length(b-a))/(10.*mix(aStart.w,aEnd.w,t));
 }`;
-const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + SURFACE_LIGHT + `
+const FS_RIGGING = PREC + BOAT_SHADOW + CLOUD_LIGHT + LIGHTNING_LIGHT + SURFACE_LIGHT + `
 flat in vec4 vLine; flat in vec2 vRadii; flat in vec3 vAxis,vFiber; in vec3 vWorld; in float vTurns;
 uniform vec3 uCamPos,uSunDir,uSunCol,uMoonDir,uMoonCol,uAmbTop,uAmbBot,uFogCol,uLanternPos;
-uniform vec4 uBolt;
-uniform float uFogDen,uWet,uFlash,uLanternOn; out vec4 o;
+uniform float uFogDen,uWet,uLanternOn; out vec4 o;
 // A square pixel projects a trapezoid onto the rope normal. Integrate
 // its coverage and first moment to antialias both width and flank lighting.
 vec2 ropePixel(float x,vec2 halfWidth){
@@ -1437,7 +1436,7 @@ void main(){
   // A three-strand lay appears only while the projected fibres are resolved.
   float lay=3.*vTurns+.47746*asin(arc);
   float relief=cos(6.28318*lay)*smoothstep(1.3,3.3,r)*(1.-smoothstep(.16,.52,fwidth(lay)));
-  if(uFlash>.001) light+=uFlash*flashIrradiance(normal,boltDirection(uBolt.x));
+  if(uStrike.w>.001)light+=strikeSurfaceLight(normal,vWorld);
   vec3 color=vFiber*(1.+.12*relief)*(1.-.28*uWet)*light;
   color=mix(uFogCol,color,exp(-length(uCamPos-vWorld)*uFogDen));
   o=vec4(color*cover,cover);

@@ -134,11 +134,10 @@ void main(){
   o=vec4(uTint*(.90+.40*strands+.32*min(grain,1.))*alpha,alpha);
 }`;
 
-const VS_RAIN = PREC + OCEAN_UNI + RAIN_CONTACT + `
+const VS_RAIN = PREC + OCEAN_UNI + RAIN_CONTACT + LIGHTNING_LIGHT + `
 uniform mat4 uVP; uniform vec3 uCamPos; uniform float uT,uCount,uFocal,uRain;
 uniform vec2 uWindV,uTravel,uViewport;
 uniform vec3 uRainKey,uRainDirect;
-uniform vec4 uRainBolt;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
@@ -206,9 +205,12 @@ void main(){
   clip.xy+=side*(halfWidth*vDrop.x*(1.-.33*vDrop.y))*clip.w*2./uViewport;
   vec3 sight=(p-uCamPos)/max(range,.01);
   float direct=max(0.,dot(sight,uRainKey));
-  float flash=max(0.,dot(sight,uRainBolt.xyz));
-  vRainLight=uRainDirect*(.04+.62*direct*direct*direct*direct)
-      +vec3(.43,.49,.61)*uRainBolt.w*(.12+.97*flash*flash*flash*flash);
+  vRainLight=uRainDirect*(.04+.62*direct*direct*direct*direct);
+  if(uStrike.w>.001){
+    vec3 delta=lightningDelta(p);
+    float toward=max(0.,dot(sight,delta)/max(length(delta),1.));
+    vRainLight+=vec3(.43,.49,.61)*(2.5*lightningIrradiance(delta))*(.12+.97*pow(toward,4.));
+  }
   vA=weight*min(1.,px/halfWidth)*(.59+.24*uRain);
   gl_Position=clip;
 }`;

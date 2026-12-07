@@ -43,7 +43,7 @@ void main(){
   }
   o=vec4(skyline,0.,1.);
 }`;
-const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + `
+const FS_SEA_MIST = PREC + MIST_DEPTH + CLOUD_LIGHT + LIGHTNING_LIGHT + `
 uniform highp sampler3D uNoise;
 uniform mat4 uInvRotationVP;
 uniform vec3 uEye,uForward,uSunDir,uMoonDir,uShade,uLit;
@@ -51,7 +51,6 @@ uniform vec2 uWorldOrigin,uTravel,uWind;
 uniform vec4 uMist; // breaking spray, advected fog, falling rain, horizontal drift per metre of fall
 uniform vec4 uFogBank; // rebased centre, storm bank, outer marine layer
 uniform vec2 uCoastalFog; // offshore cloud bank, still-air coastal fog
-uniform vec3 uMistBolt; // horizontal bearing and flash intensity
 uniform sampler2D uPineShadow;
 uniform vec3 uPineMist; // island centre in rebased world and dawn illumination
 uniform vec3 uSunCol,uMoonCol;
@@ -333,13 +332,10 @@ void main(){
       radiance=mix(radiance,scattered,rainExt/max(density,1.e-7));
     }
     radiance=mix(radiance,uLit*vec3(.94,1.02,1.04)*(1.04+.36*curl),min(1.,breakingShelf*2.1));
+    if(uStrike.w>.001)radiance+=.7*lightningSource(local,.0);
     light+=trans*(1.-attenuation)*radiance;
     trans*=attenuation;
     if(trans<.025 || next>=end)break;
-  }
-  if(uMistBolt.z>.001){
-    float toward=max(0.,dot(ray,vec3(uMistBolt.x*.982,.189,uMistBolt.y*.982)));
-    light+=vec3(.55,.64,.83)*uMistBolt.z*(.075+.96*pow(toward,10.))*(1.-trans);
   }
   o=vec4(light,1.-trans);
 }`;

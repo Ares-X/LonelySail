@@ -1,12 +1,13 @@
 /* ---------- render ---------- */
+const inactiveStrike=new Float32Array(4);
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 function boatCommon(P, W, lanternPos) {
-  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBolt',Storm.bolt);
+  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uStrike',Storm.light);
   setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
   setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
   setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
-  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
+  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
   setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t);
   setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
 }
@@ -195,6 +196,7 @@ function drawDockedShip(ship, framebuffer, width, height) {
   setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.lantern);
   setU(P, 'uHorizonBias', [0,0,0]); setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
+  setU(P,'uStrike',inactiveStrike);
   for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.uniform1i(P.u.uSkyReflection, 4);
   gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(P.u.uBoatShadow, 5);
@@ -496,7 +498,7 @@ function drawUndersea(x, z) {
 }
 
 // Render the sky radiance field independently of display resolution or camera rotation.
-const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0, flash: 0 };
+const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
@@ -521,14 +523,14 @@ function updateSkyReflection() {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
   const age = S.t - skyCapture.time;
   if (age >= 0 && age < 1/12 && dot3(Sky.sunDir, skyCapture.sun) > .999998 && Math.abs(Weather.cur.cloud - skyCapture.cloud) < .015 &&
-      Math.abs(Storm.flash - skyCapture.flash) < .08 && Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
+      Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
   // The probe is cached between frames. Decode its RGB with its last captured range.
   if (!HAS_FLOAT) setStorageRange(storageScale[1], storageScale[1]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO); gl.viewport(0,0,reflectionW,reflectionH);
   gl.useProgram(PR.reflection.p); common(PR.reflection); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.generateMipmap(gl.TEXTURE_2D);
-  Object.assign(skyCapture, {time:S.t, x, z, sun:Sky.sunDir, cloud:Weather.cur.cloud, flash:Storm.flash});
+  Object.assign(skyCapture, {time:S.t, x, z, sun:Sky.sunDir, cloud:Weather.cur.cloud});
 }
 
 // Test each island's full bounds against both the main and mirrored views.
@@ -874,13 +876,13 @@ function drawSeaMist(W) {
   setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
   for(let i=0;i<3;i++)setU(P,'uSwell'+i,Waves.uW.subarray(i*4,i*4+4));
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);
-  const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
+  const amb=Sky.ambTop, fog=Sky.fogCol;
   setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   setU(P,'uSunCol',Sky.sunCol); setU(P,'uMoonCol',Sky.moonCol);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
-  setU(P,'uMistBolt',[Math.sin(Storm.bolt[0]),Math.cos(Storm.bolt[0]),flash]);
+  setU(P,'uStrike',Storm.light);
   drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
   P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
@@ -895,10 +897,30 @@ function sceneStorageRange(W) {
   // A flash can cross the clipping threshold even under a dense rain deck.
   return 1.25+6.75*Math.max(direct,clamp(Storm.flash,0,1));
 }
+// Lightning is rendered into both current views, independently of the slower
+// cloud radiance probe. Opaque sea, land and rig depth still occlude the bolt.
+let drawnStrike=null;
+function drawLightning(vp, eye, width, height, mirrored) {
+  if(Storm.light[3]<=.001)return;
+  const P=PR.lightning;
+  gl.useProgram(P.p); common(P,eye);
+  setU(P,'uVP',vp); setU(P,'uViewport',[width,height]);
+  if(drawnStrike!==Storm.strike){
+    setU(P,'uSegments',Storm.segments);
+    drawnStrike=Storm.strike;
+  }
+  gl.enable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
+  if(mirrored)gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  else gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);
+  gl.bindVertexArray(emptyVAO);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Storm.segmentCount);
+  gl.disable(gl.BLEND);
+}
 let wildlifeFrameTime = -1;
 function render(omit) {
   if(startupPrograms || runtimeHalted) return;
   resize();
+  Storm.prepareLight();
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   if (TempleView.active) {
@@ -952,6 +974,7 @@ function render(omit) {
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
+  drawLightning(mirrorVP,mirrorEye,RT.mirrorW,RT.mirrorH,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
@@ -1034,6 +1057,7 @@ function render(omit) {
   gl.depthMask(false);
   P = PR.sky; gl.useProgram(P.p); common(P);
   setU(P, 'uInvVP', Cam.invVProt); setU(P, 'uCamPos', [0,0,0]); drawFS();
+  drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   const beacon = S.lanternOn;
@@ -1090,8 +1114,7 @@ function render(omit) {
     setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
-    const bearing=Storm.bolt[0];
-    setU(P,'uRainBolt',[Math.sin(bearing)*.982,.189,Math.cos(bearing)*.982,Storm.flash]);
+    setU(P,'uStrike',Storm.light);
     setU(P,'uCount',count);
     gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,576+Math.ceil(count));
   }
