@@ -110,7 +110,13 @@ async function captureVisuals(browser,o,scenario,renderer){
     });
     // Keep the same lens and gameplay state, and isolate the rendered world
     // from the instruments, cover art, and browser overlays in both captures.
-    await page.addStyleTag({content:'body > :not(#c) { opacity: 0 !important; pointer-events: none !important; }'});
+    await page.addStyleTag({content:'body > :not(#c) { display: none !important; }'});
+    assert.ok(await page.evaluate(()=>{
+      const hud=document.getElementById('hud');
+      return getComputedStyle(hud).display==='none' &&
+        [...hud.querySelectorAll('button')].every(button=>!button.getClientRects().length) &&
+        document.getElementById('c').getClientRects().length===1;
+    }),'Fixed-world capture still contains instruments');
     const prefix=path.resolve(o.visuals,scenario+'-'+renderer+(o.cloudCompute?'-compute':''));
     await fs.mkdir(path.dirname(prefix),{recursive:true});
     const still=prefix+'.png',video=prefix+'.webm';

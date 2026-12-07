@@ -11431,6 +11431,31 @@ const HULL = {
   deck(z) { const t = z / 3.5; return 0.62 + 0.36 * Math.pow(Math.max(t, 0), 2) + 0.08 * Math.pow(Math.max(-t, 0), 2); },
   keel(z) { return -0.62 * (1 - Math.pow(Math.abs(z) / 3.62, 3)) - 0.02; },
 };
+// FS_BOAT interprets these five material colours as UVs plus an ageing,
+// rope-tone or glass parameter. Bake their base albedo once for the PBR
+// export; the native shader and the sail/rig authoring data retain the inputs.
+function bakeVesselAlbedo(colors, materials) {
+  for (let i=0; i<materials.length; i++) {
+    const offset=3*i, material=materials[i];
+    if (material===vesselMaterial.reedMat) {
+      const aged=.5+.18*colors[offset+2]; // mean of the two native weathering noise fields
+      colors[offset]=lerp(.095,.355,aged);
+      colors[offset+1]=lerp(.054,.252,aged);
+      colors[offset+2]=lerp(.022,.132,aged);
+    } else if (material===pearlCordMaterial) {
+      const tone=colors[offset+2];
+      for (let c=0; c<3; c++) colors[offset+c]=pearlHemp[c]*tone;
+    } else if (material===vesselMaterial.cabinPane) {
+      colors.set([.061,.073,.069],offset);
+    } else if (material===pearlGlass.sash) {
+      colors.set([.042,.034,.026],offset);
+    } else if (material===pearlGlass.lantern) {
+      colors.set([.062,.047,.031],offset);
+    }
+  }
+  return colors;
+}
+
 class MeshBuilder {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; }
   tri(a, b, c, col, mat, nrm) {
@@ -11558,7 +11583,7 @@ class MeshBuilder {
     const m = useLegacyGraphics ? makeVAO([
       {loc:0,size:3,data:positions}, {loc:1,size:3,data:normals},
       {loc:2,size:3,data:colors}, {loc:3,size:1,data:materials}
-    ]) : {geometry:{positions,normals,colors,materials}};
+    ]) : {geometry:{positions,normals,colors:bakeVesselAlbedo(colors,materials),materials}};
     m.count = this.p.length / 3;
     m.solidCount = solidCount;
     if (this.stays) {
