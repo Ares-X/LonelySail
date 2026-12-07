@@ -12,17 +12,22 @@ const {renderBuild} = require('./build-game.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
+const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
 async function startSite() {
   const files = renderBuild(true);
   const requests = [];
-  const state = {requests, scriptFailure:null, gate:null};
+  const state = {requests, scriptFailure:null, gate:null, audioGate:null, audioFailure:false};
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
+    if (isRecording(name)) {
+      if (state.audioGate) await state.audioGate;
+      if (state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
+    }
     if (name.endsWith('.js')) {
       if (state.gate) await state.gate;
       if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
@@ -36,8 +41,9 @@ async function startSite() {
 }
 
 async function queuedVoyage(page, site) {
-  let release;
+  let release, releaseAudio;
   site.gate = new Promise(resolve => { release = resolve; });
+  site.audioGate = new Promise(resolve => { releaseAudio = resolve; });
   try {
     await page.goto(site.url, {waitUntil:'commit'});
     const sea=page.locator('#departure-sea');
@@ -55,11 +61,14 @@ async function queuedVoyage(page, site) {
       window.gestureAudio = earlyVoyageAudio;
       return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
     }), [true, false, 'loading']);
+    release(); site.gate=null;
+    await page.waitForFunction(()=>document.documentElement.hasAttribute('data-scene-presented'));
+    assert.deepEqual(await page.evaluate(()=>[bootRoot.dataset.boot,queuedDeparture,underway]),['loading',true,false]);
   } finally {
-    release();
-    site.gate = null;
+    release(); site.gate=null;
+    releaseAudio(); site.audioGate=null;
   }
-  await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
+  await page.waitForFunction(()=>window.GAME && underway && S.dist>1 && Snd.ctx?.state==='running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
   assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
   assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
@@ -236,6 +245,25 @@ async function retryAndDirectVoyage(page, site) {
   await firstUseOffline(page);
 }
 
+async function missingAudio(page, site) {
+  site.audioFailure = true;
+  try {
+    await page.goto(site.url,{waitUntil:'domcontentloaded'});
+    const retry=page.locator('#err button');
+    await retry.waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
+    assert.equal(await page.evaluate(()=>typeof underway!=='undefined' && underway),false);
+    site.audioFailure=false;
+    await retry.click();
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    await page.locator('#launch').tap();
+    await page.waitForFunction(()=>underway && Snd.ready);
+    assert.deepEqual(await page.evaluate(()=>Promise.all([Snd.foleyReady,Snd.actionFoleyReady,Snd.detailFoleyReady])),[true,true,true]);
+  } finally {
+    site.audioFailure = false;
+  }
+}
+
 async function offlineVoyage(page) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lonelysail-offline-'));
   try {
@@ -276,7 +304,7 @@ async function offlineVoyage(page) {
   try {
     const remote=process.argv[2];
     if (!remote) site = await startSite();
-    const tests=remote?[delayedResource,failedAsset]:[queuedVoyage,delayedResource,failedAsset,retryAndDirectVoyage,offlineVoyage,discoverVoyage];
+    const tests=remote?[delayedResource,failedAsset]:[queuedVoyage,delayedResource,failedAsset,retryAndDirectVoyage,offlineVoyage,missingAudio,discoverVoyage];
     for (const test of tests) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
       const errors = [];
