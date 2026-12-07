@@ -175,7 +175,8 @@ function buildHarbourWorks(id) {
   const lamps=[], timber=5;
   function signal(x,z,height){
     const y=deck+height;
-    B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,cream,0,true);
+    const post=id==='home'?worn:cream;
+    B.cyl([x,deck,z],[x,y-.52,z],.145,.115,8,post,id==='home'?timber:0,true);
     B.cyl([x,y-.52,z],[x,y-.37,z],.35,.30,12,iron,vesselMaterial.forgedIron,true);
     B.cyl([x,y-.36,z],[x,y+.24,z],.245,.245,12,[.43,.64,.48],lamps.length?farPierLens:3,true);
     for(let i=0;i<4;i++){
@@ -207,8 +208,8 @@ function buildHarbourWorks(id) {
       x+size*a+.055,y+1.29*size,z+size*.73,tar,2);
   }
   if(id==='home'){
-    // A moored stores lighter: shallow hard-chined hull, painted boot stripe,
-    // raised stern and a canvas awning over the open delivery hatch.
+    // The stores lighter has a tarred waterline, oak strakes and an awning
+    // lashed over the delivery deck.
     const stations=[[-l,.44],[-l*.87,.87],[-l*.55,1],[l*.52,1],[l*.87,.71],[l,.08]];
     // Fair the waterline through the surveyed ends and the parallel cargo hold.
     const slope=i=>(stations[i+1][1]-stations[i][1])/(stations[i+1][0]-stations[i][0]);
@@ -228,9 +229,9 @@ function buildHarbourWorks(id) {
       }
     }
     sections.push([l,w*.08]);
-    const boards=[[-.58,.18,.68,.94,tar],[.18,.43,.94,.975,[.057,.154,.133]],
-      [.43,.65,.975,.996,[.080,.197,.165]],[.65,.72,.996,1,[.37,.36,.265]],
-      [.72,.87,1,1,[.101,.217,.176]],[.87,deck,1,1,wood]];
+    const boards=[[-.58,.18,.68,.94,tar],[.18,.43,.94,.975,[.103,.065,.034]],
+      [.43,.65,.975,.996,[.147,.088,.041]],[.65,.72,.996,1,[.101,.067,.037]],
+      [.72,.87,1,1,[.220,.138,.064]],[.87,deck,1,1,[.304,.209,.111]]];
     for(let i=1;i<sections.length;i++){
       const [z0,r0]=sections[i-1], [z1,r1]=sections[i];
       for(const side of [-1,1]){
@@ -246,9 +247,18 @@ function buildHarbourWorks(id) {
       B.quad([-r0,deck,z0],[-r1,deck,z1],[r1,deck,z1],[r0,deck,z0],[.283,.228,.167],pearlDeckMaterial);
     }
     for(const [z,r] of [sections[0],sections.at(-1)]) {
-      B.box(-r,-.30,z-.035,r,deck-.12,z+.035,[.083,.175,.142],timber);
+      B.box(-r,-.30,z-.035,r,deck-.12,z+.035,[.128,.080,.042],timber);
       B.box(-r,deck-.12,z-.039,r,deck,z+.039,wood,timber);
     }
+    B.cyl([0,-.24,l-.07],[0,deck+.16,l+.055],.124,.092,8,worn,timber,true);
+    // A spare sweep rests on the aft deck. Its broad blade and scarf joint
+    // read from the side even when the berth is otherwise fully laden.
+    const sweepStart=[.50,deck+.095,-4.58], sweepNeck=[.47,deck+.092,-6.74];
+    B.cyl(sweepStart,sweepNeck,.035,.055,8,worn,timber,true);
+    B.quad([.42,deck+.099,-6.65],[.51,deck+.099,-6.65],
+      [.59,deck+.085,-7.74],[.33,deck+.085,-7.74],[.441,.296,.150],timber);
+    B.quad([.33,deck+.085,-7.74],[.59,deck+.085,-7.74],
+      [.56,deck+.080,-8.01],[.36,deck+.080,-8.01],[.309,.209,.106],timber);
     const canopy=[.302,.260,.206], binding=[.401,.368,.312], posts=[-4.9,.55];
     for(const z of posts){
       for(const x of [-1.73,1.73]) B.cyl([x,deck,z],[x,3.32,z],.076,.063,7,wood,timber);
@@ -297,7 +307,7 @@ function buildHarbourWorks(id) {
     crate(-.65,deck,1.7,.71); crate(.42,deck,3.4,.83);
     const mastZ=4.75;
     B.cyl([0,deck,mastZ],[0,5.16,mastZ],.115,.073,8,wood,timber,true);
-    addShorePennant(B,0,4.78,mastZ,-1.72,.65,teal);
+    addShorePennant(B,0,4.78,mastZ,-1.72,.65,[.42,.13,.076]);
     signal(-1.42,-5.89,2.46);
   } else {
     const top=deck-.13, joist=[.108,.087,.060], greyOak=[.246,.209,.149], damp=[.051,.064,.050];
