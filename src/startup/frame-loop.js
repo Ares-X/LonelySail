@@ -1,0 +1,87 @@
+let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
+const ecoFrameInterval=1000/30;
+let nextEcoFrame=-Infinity;
+function voyageRate() {
+  if (PassagePilot.target) return PassagePilot.effectiveRate;
+  return manualPace.fast && manualPace.available() ? 3 : 1;
+}
+function resetVoyageClock() {
+  last=null; nextEcoFrame=-Infinity;
+  S.clockSlowed=false;
+}
+function advanceFrame(elapsed) {
+  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
+  const presentDt=Math.min(elapsed,.5);
+  const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
+  // The skipper still works the sheets at real-time speed in manual cruise.
+  // The pilot trims in simulation time and may downshift before landfall.
+  const inputScale=presentDt/interval;
+  const deadline=performance.now()+7;
+  let remaining=interval, simulated=0;
+  // Keep some progress after every visible stall. Discard the excess rather
+  // than carrying old inputs into later frames, which can lead to a second stall.
+  while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused()) {
+    const rate=voyageRate();
+    const piloting=!!PassagePilot.target;
+    const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
+    const wall=dt/rate;
+    const inputDt=wall*inputScale;
+    simulateVoyage(dt,piloting ? dt : inputDt,inputDt);
+    simulated+=dt;
+    remaining-=wall;
+    if (remaining>1e-7 && performance.now()>=deadline) break;
+  }
+  const advanced=interval-remaining;
+  // Fast passage already displays its measured multiplier. Surface overload
+  // for normal sailing and fishing when their clock has materially slowed.
+  if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
+  else if (elapsed-advanced<.025) S.clockSlowed=false;
+  presentVoyage(presentDt);
+}
+function frame(now) {
+  const paused = modalPaused();
+  const elapsed=last===null || paused ? 0 : (now-last)/1000;
+  last=document.hidden || paused ? null : now;
+  if (runtimeHalted) return;
+  try {
+    if (!document.hidden) {
+      const coverVisible=scenePresented && !underway && !UI.hidden && !Naturalist.active &&
+        Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
+      if (!paused) {
+        const measure=RenderResolution.automatic && !coverVisible;
+        const simStart=measure ? performance.now() : 0;
+        if (elapsed>0) {
+          const pilot=PassagePilot.target, before=S.simT;
+          advanceFrame(elapsed);
+          if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
+        }
+        if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
+      }
+      // Keep the clock running under the cover. The first frame, unlike
+      // subsequent covered frames, must be drawn even with an open panel.
+      const eco=RenderResolution.eco;
+      const due=!eco || now>=nextEcoFrame-1;
+      if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
+        const timed=!paused && !coverVisible && RenderResolution.automatic &&
+          (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
+        try { render(); }
+        finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
+        // Align to the scheduled time on normal frames to avoid drifting to
+        // 20–25 FPS on screens whose refresh rate is not a multiple of 30.
+        nextEcoFrame=!eco ? -Infinity :
+          (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
+      }
+      coverWasVisible=coverVisible;
+    }
+    if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
+  } catch (error) {
+    console.error(error);
+    if (runtimeHalted) return;
+    if (++faultStreak >= 3) {
+      haltVoyage('航行连续出错，已暂停。刷新后可重新启航，已写入航簿的进度会保留。', error?.stack || error);
+      return;
+    }
+    byId('err').textContent='航行画面暂时中断，正在恢复。';
+  }
+  if (running) requestAnimationFrame(frame);
+}

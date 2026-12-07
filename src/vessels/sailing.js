@@ -773,7 +773,7 @@ const Spray = {
       if (!strike && this.bowClock[lane] < 1) continue;
       this.bowClock[lane] = strike ? 0 : this.bowClock[lane] % 1;
 
-      const z = fore - ship.length * (.017 + Math.random() * .051), center = half * ship.hullOffset;
+      const z = fore - ship.length * (.017 + voyageRandom() * .051), center = half * ship.hullOffset;
       const station = z * 7 / ship.length, keel = HULL.keel(station) * ship.depth;
       const deck = fleetDeck(ship, z), beam = fleetHalfBeam(ship, z);
       // Intersect the heeled hull section with the sampled fore waterplane.
@@ -797,19 +797,19 @@ const Spray = {
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
           outward,upward,span,widening,
-          0,clamp(.21*upward+.10,.32,1.16),Math.random()*TAU,strength], this.sheetCount++ * 16);
+          0,clamp(.21*upward+.10,.32,1.16),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
       }
       // Each peeled ligament produces a small family of drops sharing a departure point and momentum.
       const bundles=Math.round(1+2*run+3*impact+(strike?2:0));
       for (let j=0;j<bundles;j++) {
-        const start=Math.random(), lift=.61+.55*Math.random(), fan=outward*(.68+.73*Math.random());
-        const count=3+Math.floor(3*Math.random());
+        const start=voyageRandom(), lift=.61+.55*voyageRandom(), fan=outward*(.68+.73*voyageRandom());
+        const count=3+Math.floor(3*voyageRandom());
         for (let i=0;i<count;i++) {
-          const mist=i===0 && (impact>.12 || j===0), along=clamp(start+(Math.random()-.5)*.15,0,1);
-          const h=side*(along*widening+.018+.065*Math.random()), runout=along*span;
+          const mist=i===0 && (impact>.12 || j===0), along=clamp(start+(voyageRandom()-.5)*.15,0,1);
+          const h=side*(along*widening+.018+.065*voyageRandom()), runout=along*span;
           const pos=[root[0]-f[0]*runout+f[1]*h,root[1]+.02,root[2]-f[1]*runout-f[0]*h];
-          const drift=lateral+side*fan*(.87+.26*Math.random()), vy=upward*lift*(.77+.42*Math.random());
-          const size=mist ? .18+.11*Math.random() : (.014+.039*Math.random()**2)*(1+.38*impact);
+          const drift=lateral+side*fan*(.87+.26*voyageRandom()), vy=upward*lift*(.77+.42*voyageRandom());
+          const size=mist ? .18+.11*voyageRandom() : (.014+.039*voyageRandom()**2)*(1+.38*impact);
           this.emit(pos,[f[0]*retained+f[1]*drift,vy,f[1]*retained-f[0]*drift],
             .22,.18*vy+(mist ? .27 : .14),mist ? .43 : 1,-size);
         }
@@ -830,15 +830,15 @@ const Spray = {
       const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
-          0,clamp(2*lift/9.81,.18,1.4),Math.random()*TAU,.24+.76*strength],this.sheetCount++*16);
+          0,clamp(2*lift/9.81,.18,1.4),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
       }
       const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
       for (let j = 0; j < drops; j++) {
-        const along = (Math.random()-.5)*span;
-        const drift = sway + side*fan*(.45+.8*Math.random()), vy = lift*(.5+.7*Math.random());
-        const fore = surge + (Math.random()-.5)*.65*fan;
+        const along = (voyageRandom()-.5)*span;
+        const drift = sway + side*fan*(.45+.8*voyageRandom()), vy = lift*(.5+.7*voyageRandom());
+        const fore = surge + (voyageRandom()-.5)*.65*fan;
         this.emit([hit.x+f[0]*along,hit.y+.035,hit.z+f[1]*along],
-          [f[0]*fore+f[1]*drift,vy,f[1]*fore-f[0]*drift],.15,.10+2*vy/9.81,1,-(.022+.05*Math.random()));
+          [f[0]*fore+f[1]*drift,vy,f[1]*fore-f[0]*drift],.15,.10+2*vy/9.81,1,-(.022+.05*voyageRandom()));
       }
     }
   },
@@ -883,8 +883,8 @@ const Spray = {
   emit(pos, vel, spread, life, g = 1, size = 0.15) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
     this.p.set([pos[0], pos[1], pos[2], 1], i * 4);
-    this.v[i * 3] = vel[0] + (Math.random() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (Math.random() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (Math.random() - .5) * spread;
-    this.life[i] = life * (0.7 + Math.random() * 0.6); this.g[i] = g;
+    this.v[i * 3] = vel[0] + (voyageRandom() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (voyageRandom() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (voyageRandom() - .5) * spread;
+    this.life[i] = life * (0.7 + voyageRandom() * 0.6); this.g[i] = g;
   },
   update(dt, wind) {
     for (let i = this.sheetCount - 1; i >= 0; i--) {
@@ -914,5 +914,5 @@ const Spray = {
 function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
   const h = Waves.height(x, z);
   if (Snd.ready) Snd.ripple(x, h, z, spread, up, school);
-  for (let i = 0; i < n; i++) Spray.emit([x + (Math.random() - .5) * spread, h, z + (Math.random() - .5) * spread], [0, up * (0.5 + Math.random()), 0], spread, life, 1, size * (0.6 + Math.random() * 0.8));
+  for (let i = 0; i < n; i++) Spray.emit([x + (voyageRandom() - .5) * spread, h, z + (voyageRandom() - .5) * spread], [0, up * (0.5 + voyageRandom()), 0], spread, life, 1, size * (0.6 + voyageRandom() * 0.8));
 }

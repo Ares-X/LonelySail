@@ -1,0 +1,27 @@
+// One record per charted berth. The colour pass and water reflection share the
+// same mesh, floating pose, lamp positions and saved cargo.
+const HarbourScene = {
+  ports:HARBOURS.map(port=>{
+    const work=harbourWorks[port.id];
+    const lamps=work.lamps.map(()=>[0,0,0]);
+    return {key:port,name:port.name,port,work,mesh:work.mesh,model:M4.ident(),x:NaN,z:NaN,stamp:null,
+      lamps,light:{lamp:lamps[0],secondLamp:[0,0,0,0]}};
+  }),
+  propCollectors:new Set(),
+  // Register once from the owning gameplay module. For each visible berth,
+  // append {key,name,mesh,model,light} to objects. Reuse a mesh across
+  // instances, a stable key per instance, and berth.light for local lighting.
+  addPortProps(collect) { this.propCollectors.add(collect); }
+};
+
+function visibleHarbourPort(object,eye,vp,stamp) {
+  const {port,work,model}=object;
+  const x=Globe.dx(port.x-Waves.originX)+work.x, z=port.z-Waves.originZ+work.z;
+  if (Math.hypot(x-eye[0],z-eye[2])>1200 || !inView(vp,x,z,work.gangway+11,13)) return false;
+  if (stamp!==object.stamp || x!==object.x || z!==object.z) {
+    harbourModel(x,z,port.id==='home',model);
+    for (const [i,local] of work.lamps.entries()) M4.xform(model,local,object.lamps[i]);
+    object.stamp=stamp; object.x=x; object.z=z;
+  }
+  return true;
+}

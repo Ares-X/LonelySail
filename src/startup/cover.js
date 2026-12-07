@@ -5,8 +5,34 @@ const bootQuery=new URLSearchParams(location.search);
 const graphicsRecoveryKey='lone-sail.graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
-bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart'));
-let queuedDeparture=false, earlyVoyageAudio=null;
+// A real context loss can arrive between the launch click and the first
+// presented frame. At that point there is no free-sailing position to save.
+const departureRecoveryKey='lone-sail.pending-departure';
+let queuedDeparture=graphicsRecoveryMode && history.state?.loneSailDeparture===true;
+try { queuedDeparture ||= graphicsRecoveryMode && sessionStorage.getItem(departureRecoveryKey)===location.href; } catch {}
+bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' ||
+  bootQuery.has('nostart') || queuedDeparture || !!(graphicsRecoveryMode && history.state?.loneSailPosition));
+let earlyVoyageAudio=null;
+
+function savePendingDeparture() {
+  if (!queuedDeparture) return;
+  try { history.replaceState({...history.state,loneSailDeparture:true},''); }
+  catch { try { sessionStorage.setItem(departureRecoveryKey,location.href); } catch {} }
+}
+
+function consumeRecoveredDeparture() {
+  queuedDeparture=false;
+  try {
+    if (history.state?.loneSailDeparture) {
+      const state={...history.state};
+      delete state.loneSailDeparture;
+      history.replaceState(state,'');
+    }
+  } catch {}
+  try {
+    if (sessionStorage.getItem(departureRecoveryKey)===location.href) sessionStorage.removeItem(departureRecoveryKey);
+  } catch {}
+}
 function bootStatus(text,completed,total) {
   const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');
   if(label){

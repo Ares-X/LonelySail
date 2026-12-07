@@ -354,7 +354,7 @@ const Fishing = {
     const grip=FishingStation.grip, height=Math.max(.5,grip[1]-Waves.height(grip[0],grip[2])+.28*this.rod.length);
     // Time for a throw at a shallow launch angle to fall from rail height to water.
     this.flightTime=Math.sqrt(2*(height+.32*this.throwRange)/9.81);
-    this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+Math.random()*2.2;
+    this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+voyageRandom()*2.2;
     this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0;
     this.transition('cast','饵线出手');
     FishingHUD.update(0);
@@ -445,7 +445,7 @@ const Fishing = {
     this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
     FishingStation.fightBearing=this.angle;
     this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],water-this.strikeDepth-grip[1])-.25);
-    this.runSide=Math.random()<.5?-1:1;
+    this.runSide=voyageRandom()<.5?-1:1;
     this.fightStyle=fishBehaviour(this.catchFish.species);
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
@@ -500,9 +500,9 @@ const Fishing = {
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
     const depth=this.hookDepth, column=this.waterColumn;
-    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),Math.random,pool);
+    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
-    const length=lerp(...species.length,Math.random()**1.32), weight=species.mass*length**3*(.92+Math.random()*.16);
+    const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
     const kind=fishBehaviour(species), profile=fishBehaviourNotes[kind];
     const maturity=(length-species.length[0])/(species.length[1]-species.length[0]);
     const caution=near*Math.max(school?.alarm || 0,school?.pressure || 0);
@@ -512,7 +512,7 @@ const Fishing = {
     const window=profile.strikeWindow*(.96+.08*maturity-.16*caution);
     // Project the approach onto screen-right (the cast faces down its own bearing).
     const cross=school ? Math.cos(this.angle)*(this.target.x-school.x)-Math.sin(this.angle)*(this.target.z-school.z) : 0;
-    const side=Math.abs(cross)>.12 ? -Math.sign(cross) : Math.random()<.5?-1:1;
+    const side=Math.abs(cross)>.12 ? -Math.sign(cross) : voyageRandom()<.5?-1:1;
     const take={species,length,weight,kind,side,elapsed:0,duration,window};
     if (this.method!=='lure') { this.take=take; return; }
     // Pursuit starts outside the lure's wake. Ambush feeders rise from below;
@@ -792,13 +792,13 @@ const Fishing = {
     this.cover=this.fightStyle==='reef'?this.nearbyCover():null;
     this.inbound=this.fightStyle==='shoal' && this.runNumber%2===0;
     const sprint=this.cover?3.15:this.fightStyle==='glide'?2.55:type==='dive'?2.35:type==='dash'?1.90:1.38;
-    this.runDuration=sprint*(1+.82*bulk)+Math.random()*.55;
-    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+Math.random()*1.35;
+    this.runDuration=sprint*(1+.82*bulk)+voyageRandom()*.55;
+    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+voyageRandom()*1.35;
     this.runPower=(type==='school'?.73:.96)+.25*bulk;
     // Each run keeps its world heading as the boat heels, yaws and travels.
     const crossing=this.fightStyle==='shoal' || this.fightStyle==='glide';
     const sweep=crossing?1.47:type==='dash'?.88:type==='jump'?.67:.43;
-    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*Math.random());
+    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*voyageRandom());
     if (this.inbound) this.runHeading=this.angle+Math.PI+this.runSide*.19;
     if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
     if (this.circling) this.runHeading=this.angle+this.runSide*1.36;

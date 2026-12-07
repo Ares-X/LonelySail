@@ -3,7 +3,7 @@
    node tools/performance-baseline.cjs --scenario=storm --seconds=30
    node tools/performance-baseline.cjs --scenario=all --seconds=30 --output=output/perf.json
    node tools/performance-baseline.cjs --scenario=storm --seconds=1800 --width=390 --height=844 --dpr=3
-   Headed Chrome is the default. A small viewport is not a mobile-device benchmark.
+   Chrome runs headless. A small viewport is not a mobile-device benchmark.
    CHROME_CHANNEL and PLAYWRIGHT_PATH work like the existing smoke tools.
 */
 'use strict';
@@ -14,18 +14,9 @@ const path = require('node:path');
 const os = require('node:os');
 const vm = require('node:vm');
 const {createHash} = require('node:crypto');
-const {pathToFileURL} = require('node:url');
-const captureSeed = 9848;
+const {execFileSync} = require('node:child_process');
+const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile} = require('./performance-scenes.cjs');
 const renderPasses = ['ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
-const scenarios = {
-  harbour: {query:'nostart'},
-  calm: {query:'scene=02'},
-  storm: {query:'scene=04'},
-  glacier: {query:'scene=glacier-approach'},
-  fishing: {query:'scene=fishing-ledge', action:'fishing'},
-  myth: {query:'scene=17'},
-  'black-pearl': {query:'nostart',action:'black-pearl'}
-};
 
 function distribution(values) {
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -82,11 +73,62 @@ function selfTest(){
   assert.ok(Math.abs(s.effectiveSpeedKnots-5.831532)<1e-9);
   assert.ok(Math.abs(s.simulationSecondsPerWallSecond-.75)<1e-9);
   assert.equal(summarize([],[],100).averageFps,null);
+  assert.deepEqual(measurements(options(['--scenario=home-landing','--rounds=3'])).map(m=>m.round),[1,2,3]);
+  assert.equal(measurements(options([])).some(m=>m.scenario==='home-landing'),false);
+  assert.throws(()=>options(['--harbour-profile']),/requires --scenario=home-landing/);
+  assert.equal(options(['--scenario=home-landing','--harbour-profile']).quality,1);
   assert.equal(options(['--gpu-passes']).quality,1);
   assert.equal(options(['--gpu-passes','--quality=.75']).quality,.75);
   assert.throws(()=>options(['--quality=.1']),/Invalid quality/);
+  assert.throws(()=>options(['--rounds=1.5']),/Invalid rounds/);
+  const route={scenario:'storm'};
+  const [rounds]=summarizeRounds([1,2,50].map(p95=>({...route,failed:p95===50,summary:{frameIntervalMs:{p95}}})));
+  assert.deepEqual(rounds.rafP95Ms,{min:1,median:1.5,max:2});
+  assert.equal(rounds.excludedRounds,1);
+  assert.equal(rounds.gpuP95Ms,null);
+  const seededURL=gameURL(options([]),'harbour',true);
+  assert.equal(new URL(seededURL).searchParams.get('seed'),String(captureSeed));
+  assert.deepEqual([...new URL(seededURL).searchParams.keys()],['nostart','seed','test']);
+  testGameRandomness();
   testPassProfiler();
+  testHarbourProfile();
   console.log('Performance baseline aggregation and asynchronous GPU timing self-tests passed');
+}
+function testGameRandomness(){
+  const source=readFileSync(path.join(__dirname,'..','src','core','math.js'),'utf8');
+  const draw=(query,code)=>vm.runInNewContext(source+'\n'+code,{bootQuery:new URLSearchParams(query)});
+  const query='seed='+captureSeed;
+  const baseline=draw(query,'[voyageRandom(),voyageRandom(),voyageRandom()]');
+  const older=vm.runInNewContext('('+seedGame.toString()+')('+captureSeed+'); [Math.random(),Math.random(),Math.random()]');
+  assert.deepEqual(Array.from(older),Array.from(baseline));
+  const withEngine=draw(query,'[voyageRandom(),(Math.random(),voyageRandom()),(Math.random(),voyageRandom())]');
+  assert.deepEqual(Array.from(withEngine),Array.from(baseline));
+  assert.notDeepEqual(Array.from(draw('seed=23','[voyageRandom(),voyageRandom(),voyageRandom()]')),Array.from(baseline));
+  assert.equal(draw('','Math.random=()=>.625; voyageRandom()'),.625);
+}
+function testHarbourProfile(){
+  const home={count:300},tower={count:24}, log=[];
+  const state={inFrame:true}, clock={now:()=>1};
+  const fixture={window:{__sailPerf:state},HARBOURS:[{id:'home'}],harbourWorks:{home:{mesh:home}},lightMesh:tower,
+    performance:clock,drawHarbourPass(){log.push('draw');return 7;}};
+  const context=vm.createContext(fixture);
+  vm.runInContext('('+installHarbourProfile.toString()+')()',context);
+  const objects=[{mesh:home},{mesh:tower}], pass={width:640,height:360,mirrored:true};
+  assert.equal(fixture.drawHarbourPass(null,objects,pass),7);
+  assert.deepEqual(log,['draw']);
+  assert.equal(state.harbour.homeMirror.homeVisiblePasses,1);
+  assert.equal(state.harbour.homeMirror.meshGroups['home@100+lighthouse@8'],1);
+  assert.equal(state.harbour.homeMirror.cpuMs.length,1);
+  state.harbourTimer={selected:'homeMirror',begin:()=>log.push('begin'),end:ok=>{if(ok!==false)log.push('end');}};
+  fixture.drawHarbourPass(null,objects,pass);
+  assert.deepEqual(log,['draw','begin','draw','end']);
+  assert.equal(state.harbour.homeMirror.cpuMs.length,1);
+  state.harbourQueryIssued=false;
+  state.harbourTimer.selected='gameRender';
+  fixture.drawHarbourPass(null,objects,pass);
+  assert.deepEqual(log,['draw','begin','draw','end','draw']);
+  assert.equal(state.harbour.homeMirror.calls,3);
+  assert.equal(state.harbour.homeMain.calls,0);
 }
 function testPassProfiler() {
   const source=readFileSync(path.join(__dirname,'..','src','render','performance.js'),'utf8');
@@ -143,11 +185,13 @@ function testPassProfiler() {
 }
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
-    file:path.resolve(__dirname,'..','lone_sail_v2.html'),output:null,headless:false,
-    quality:0,gpuPasses:false};
+    file:path.resolve(__dirname,'..','lone_sail_v2.html'),output:null,
+    quality:0,gpuPasses:false,harbourProfile:false,rounds:1,raw:false,visuals:null};
   for(const a of args){
-    if(a==='--headless'){o.headless=true;continue;}
+    if(a==='--headless')continue;
     if(a==='--gpu-passes'){o.gpuPasses=true;continue;}
+    if(a==='--harbour-profile'){o.harbourProfile=true;continue;}
+    if(a==='--raw'){o.raw=true;continue;}
     const m=/^--([^=]+)=(.+)$/.exec(a);
     if(!m||!Object.hasOwn(o,m[1])||typeof o[m[1]]==='boolean')throw Error('Unknown option: '+a);
     o[m[1]]=typeof o[m[1]]==='number'?Number(m[2]):m[2];
@@ -157,12 +201,45 @@ function options(args){
   }
   if(!Number.isSafeInteger(o.width)||!Number.isSafeInteger(o.height)||o.width>7680||o.height>4320||o.dpr>4||o.seconds>3600||o.warmup>120)throw Error('Invalid size or capture duration');
   if(o.quality!==0 && (!Number.isFinite(o.quality)||o.quality<.5||o.quality>1.5))throw Error('Invalid quality');
-  if(o.gpuPasses && !o.quality)o.quality=1;
+  if((o.gpuPasses || o.harbourProfile) && !o.quality)o.quality=1;
   if(o.scenario!=='all'&&!Object.hasOwn(scenarios,o.scenario))throw Error('Unknown scenario '+o.scenario);
+  if(!Number.isInteger(o.rounds)||o.rounds<1||o.rounds>30)throw Error('Invalid rounds');
+  if(o.harbourProfile && (o.gpuPasses || o.scenario!=='home-landing'))
+    throw Error('--harbour-profile requires --scenario=home-landing and a separate run from --gpu-passes');
   return o;
 }
+function measurements(o) {
+  const plan=[];
+  for(const scenario of o.scenario==='all'?Object.keys(scenarios).filter(key=>!scenarios[key].focused):[o.scenario]){
+    for(let round=1;round<=o.rounds;round++)plan.push({scenario,round});
+  }
+  return plan;
+}
+function summarizeRounds(runs){
+  const groups=new Map();
+  for(const run of runs){
+    const key=run.scenario;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(run);
+  }
+  return [...groups.values()].map(group=>{
+    const valid=group.filter(run=>!run.failed);
+    const spread=values=>{
+      const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
+      if(!sorted.length)return null;
+      const middle=Math.floor(sorted.length/2);
+      const median=sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
+      return {min:sorted[0],median,max:sorted.at(-1)};
+    };
+    return {scenario:group[0].scenario,validRounds:valid.length,
+      excludedRounds:group.length-valid.length,firstFrameReadyMs:spread(valid.map(r=>r.firstFrameReadyMs)),
+      averageFps:spread(valid.map(r=>r.summary.averageFps)),cpuSubmitMeanMs:spread(valid.map(r=>r.summary.renderSubmissionWallMs?.mean)),
+      rafP95Ms:spread(valid.map(r=>r.summary.frameIntervalMs?.p95)),
+      cpuSubmitP95Ms:spread(valid.map(r=>r.summary.renderSubmissionWallMs?.p95)),
+      gpuP95Ms:spread(valid.map(r=>r.summary.gpuSampleMs?.p95))};
+  });
+}
 async function measure(browser,o,name){
-  const config=scenarios[name];
   const context=await browser.newContext({viewport:{width:o.width,height:o.height},deviceScaleFactor:o.dpr});
   try{
     const page=await context.newPage(), errors=[];
@@ -173,61 +250,73 @@ async function measure(browser,o,name){
       if(capturing && frame===page.mainFrame())errors.push('game navigated or reloaded during capture');
     });
     // Capture the actual game callback. No manual rendering, no synthetic clock and no readPixels.
-    await page.addInitScript(seed=>{
-      Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    await page.addInitScript(seedGame,captureSeed);
+    await page.addInitScript(()=>{
       const state=window.__sailPerf={active:false,inFrame:false,hidden:false,frames:[],gpu:[],simMs:0,renderMs:0,steps:0,draws:0,start:0};
+      const ready=new MutationObserver(()=>{
+        if(document.documentElement?.dataset.boot==='ready'){
+          state.readyMs=performance.now();
+          ready.disconnect();
+        }
+      });
+      ready.observe(document,{subtree:true,attributes:true,attributeFilter:['data-boot']});
       document.addEventListener('visibilitychange',()=>{
         if(state.active && document.hidden)state.hidden=true;
       });
       const raf=window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame=cb=>cb.name==='frame'?raf(ts=>{
+      window.requestAnimationFrame=cb=>raf(ts=>{
         if(!state.active){cb(ts);return;}
         const start=performance.now();
         state.simMs=state.renderMs=state.steps=state.draws=0;
         state.inFrame=true;
         try{cb(ts);}finally{state.inFrame=false;}
+        // Ignore animation callbacks that never simulated or drew a game frame.
+        if(cb.name!=='frame' && !state.steps && !state.draws)return;
         const callback=performance.now()-start;
         state.frames.push({ts:ts-state.start,callback,sim:GAME.S.simT,clock:GAME.S.wt,distance:GAME.S.dist,
           simMs:state.simMs,renderMs:state.renderMs,steps:state.steps,draws:state.draws,
-          width:RT.w,height:RT.h,quality:RenderResolution.automatic?'auto:'+RenderResolution.level:'manual:'+RT.quality});
-      }):raf(cb);
-    },captureSeed);
-    await page.goto(pathToFileURL(path.resolve(o.file)).href+'?'+config.query,{timeout:120000});
+          width:state.canvas.width,height:state.canvas.height,quality:RenderResolution.automatic?'auto:'+RenderResolution.level:'manual:'+RT.quality});
+      });
+    });
+    const url=gameURL(o,name);
+    await page.goto(url,{timeout:120000});
     await page.waitForFunction(()=>Boolean(window.GAME) && document.documentElement.dataset.boot==='ready',
       null,{timeout:120000});
-    if(config.action==='black-pearl'){
-      await page.keyboard.press('b');
-      await page.locator('#fleet-list button[data-ship="black-pearl"]').click();
-      if(await page.locator('#fleet').evaluate(el=>el.open))await page.locator('#fleet .panel-close').click();
-      assert.equal(await page.evaluate(()=>GAME.Boat.ship.id),'black-pearl');
-    }
-    if(config.action==='fishing'){
-      await page.keyboard.press('f');
-      await page.waitForFunction(()=>GAME.Fishing.phase!=='off');
-    }
-    if(o.quality)await page.evaluate(quality=>{
-      RenderResolution.automatic=false;
-      RT.quality=quality;
-      RenderResolution.observe(0);
-    },o.quality);
+    await configureScene(page,o,name);
+    const renderer=await page.evaluate(readRenderer);
     const device=await page.evaluate(()=>{
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
         vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
         timerQuery:!!seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
-        userAgent:navigator.userAgent};
+        secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);
-    await page.evaluate(({gpuPasses,renderPasses})=>{
-      const state=window.__sailPerf,advance=advanceFrame,draw=render,read=seaFrameTimer.read;
+    const sharedTargets=await page.evaluate(()=>{
+      const af=gl.getExtension('EXT_texture_filter_anisotropic');
+      let waveAnisotropy=null;
+      if(af && typeof waveDetail!=='undefined' && waveDetail){
+        const previous=gl.getParameter(gl.TEXTURE_BINDING_2D);
+        gl.bindTexture(gl.TEXTURE_2D,waveDetail);
+        try{waveAnisotropy=gl.getTexParameter(gl.TEXTURE_2D,af.TEXTURE_MAX_ANISOTROPY_EXT);}
+        finally{gl.bindTexture(gl.TEXTURE_2D,previous);}
+      }
+      return {canvas:[RT.w,RT.h],mirror:[RT.mirrorW,RT.mirrorH],mist:[RT.mistW,RT.mistH],
+        bloom:RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof COLOR_FORMAT_NAME==='string'?COLOR_FORMAT_NAME:null,
+        samples:RT.ms?RT.supportedSamples:0,waveAnisotropy,profile:RT.profile};
+    });
+    if(o.harbourProfile)await page.evaluate(installHarbourProfile);
+    await page.evaluate(({gpuPasses,harbourProfile,renderPasses})=>{
+      const state=window.__sailPerf,advance=advanceFrame,draw=render;
       state.contextLosses=0;
-      canvas.addEventListener('webglcontextlost',()=>state.contextLosses++);
+      state.canvas=document.getElementById('c');
+      state.canvas.addEventListener('webglcontextlost',()=>state.contextLosses++);
       // A query queued during warm-up is outside the measured interval.
       seaFrameTimer.reset();
       const ext=seaFrameTimer.ext;
-      state.profileAvailable=gpuPasses && typeof RenderPassProfiler!=='undefined' && !!ext &&
+      state.profileAvailable=(gpuPasses || harbourProfile) && typeof RenderPassProfiler!=='undefined' && !!ext &&
         gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT)>0;
-      if(state.profileAvailable)state.profiler=new RenderPassProfiler(gl,ext,renderPasses);
+      if(state.profileAvailable)state.profiler=new RenderPassProfiler(gl,ext,harbourProfile?['homeMain','homeMirror','gameRender']:renderPasses);
       advanceFrame=function(...args){
         if(!state.inFrame)return advance.apply(this,args);
         const start=performance.now();
@@ -237,7 +326,14 @@ async function measure(browser,o,name){
         if(!state.inFrame)return draw.apply(this,args);
         const start=performance.now();
         const timer=state.profiler?.frame(start,!RenderResolution.automatic);
-        try{return draw.call(this,args[0],timer);}finally{
+        state.harbourTimer=harbourProfile?timer:null;
+        state.harbourQueryIssued=false;
+        if(harbourProfile)timer?.begin('gameRender');
+        try{
+          const value=draw.call(this,args[0],harbourProfile?null:timer);
+          if(harbourProfile && timer?.selected==='gameRender')timer.end();
+          return value;
+        }finally{
           // If a draw faults halfway through a pass, close that query before
           // yielding to the browser and discard the incomplete measurement.
           timer?.end(false);
@@ -245,16 +341,25 @@ async function measure(browser,o,name){
           state.renderMs+=performance.now()-start;
         }
       };
+      const read=seaFrameTimer.read;
       seaFrameTimer.read=function(...args){
         const value=read.apply(this,args);
         if(state.inFrame&&value!==null&&Number.isFinite(value))state.gpu.push(value*1000);
         return value;
       };
-      state.initial={clock:GAME.S.wt,hour:GAME.Weather.hour,weather:{...GAME.Weather.cur},ship:GAME.Boat.ship.id};
+      state.harbourCounts=()=>{
+        const info=window.LoneSailRenderer?.capabilities;
+        if(!info?.drawCounts || !info.passCounts)return {};
+        return {drawCounts:{...info.drawCounts},passCounts:{...info.passCounts}};
+      };
+      state.initial={simT:GAME.S.simT,clock:GAME.S.wt,hour:GAME.Weather.hour,weather:{...GAME.Weather.cur},
+        gameplaySeed:typeof voyageSeed==='string'?voyageSeed:null,
+        camera:Array.from(GAME.Cam.pos),ship:GAME.Boat.ship.id,profile:RenderResolution.profile(),
+        ...state.harbourCounts()};
       state.hidden=document.hidden;
       state.start=performance.now();
       state.active=true;
-    },{gpuPasses:o.gpuPasses,renderPasses});
+    },{gpuPasses:o.gpuPasses,harbourProfile:o.harbourProfile,renderPasses});
     capturing=true;
     await page.waitForTimeout(o.seconds*1000);
     const capture=await page.evaluate(()=>{
@@ -266,11 +371,12 @@ async function measure(browser,o,name){
         if(!contextLost)s.profiler.poll();
         s.profiler.discardPending();
       }
-      return {frames:s.frames,gpu:s.gpu,wall,profileAvailable:s.profileAvailable,
+      return {frames:s.frames,gpu:s.gpu,wall,readyMs:s.readyMs,profileAvailable:s.profileAvailable,
         passSamples:s.profiler?.samples, disjointEvents:s.profiler?.disjoint, droppedQueries:s.profiler?.dropped,
-        initial:s.initial, contextLost, contextLosses:s.contextLosses, glError:contextLost?null:gl.getError(),
+        initial:s.initial, harbour:s.harbour, contextLost, contextLosses:s.contextLosses, glError:!contextLost?gl.getError():null,
         errorText:document.getElementById('err').textContent, hidden:s.hidden,
-        final:{clock:GAME.S.wt,hour:GAME.Weather.hour,ship:GAME.Boat.ship.id}};
+        final:{clock:GAME.S.wt,hour:GAME.Weather.hour,ship:GAME.Boat.ship.id,camera:Array.from(GAME.Cam.pos),
+          ...s.harbourCounts()}};
     });
     const summary=summarize(capture.frames,capture.gpu,capture.wall);
     const warnings=[];
@@ -279,7 +385,20 @@ async function measure(browser,o,name){
     const insufficient=capture.frames.length<2 || summary.presentationCount<2 || capture.wall<o.seconds*1000*.95;
     if(insufficient)warnings.push('Insufficient frame capture');
     if(capture.hidden)warnings.push('Page was hidden during capture');
-    const gpuPasses=o.gpuPasses?{
+    const counterDelta=key=>{
+      const initial=capture.initial[key],final=capture.final[key];
+      return initial && final?{main:final.main-initial.main,mirror:final.mirror-initial.mirror}:null;
+    };
+    const harbourDraws=counterDelta('drawCounts'),harbourPasses=counterDelta('passCounts');
+    // Older files can supply cadence without exposing per-view submission counters.
+    const landingDrawn=name!=='home-landing' || renderer?.actual!=='three-webgl2' ||
+      (harbourDraws?.main>0 && harbourDraws?.mirror>0 && harbourPasses?.main>0 && harbourPasses?.mirror>0);
+    const harbourProfile=capture.harbour?Object.fromEntries(Object.entries(capture.harbour).map(([key,stats])=>[key,{
+      calls:stats.calls,homeVisiblePasses:stats.homeVisiblePasses,target:stats.target,meshGroups:stats.meshGroups,cpuWallMs:distribution(stats.cpuMs)
+    }])):null;
+    const bothViews=!o.harbourProfile || (harbourProfile?.homeMain.homeVisiblePasses>0 && harbourProfile?.homeMirror.homeVisiblePasses>0);
+    if(!landingDrawn || !bothViews)warnings.push('Home landing draw missing from main or mirror view');
+    const gpuPasses=(o.gpuPasses || o.harbourProfile)?{
       supported:capture.profileAvailable,
       elapsedMs:Object.fromEntries(Object.entries(capture.passSamples??{}).map(([pass,values])=>[pass,distribution(values)])),
       disjointEvents:capture.disjointEvents??0,droppedQueries:capture.droppedQueries??0
@@ -291,10 +410,29 @@ async function measure(browser,o,name){
       warnings.push('No adaptive whole-frame GPU samples in this capture');
     const runtimeError=!!(capture.contextLost||capture.contextLosses||capture.errorText||capture.glError||errors.length);
     if(runtimeError)warnings.push('Runtime error/context loss during run');
-    return {scenario:name,query:config.query,device,summary,gpuPasses,warnings,failed:runtimeError||insufficient||capture.hidden,
+    return {scenario:name,query:new URL(url).search.slice(1),renderer,device,summary,gpuPasses,sharedTargets,harbourDraws,harbourPasses,harbourProfile,
+      gpuTiming:{source:device.timerQuery?'EXT_disjoint_timer_query_webgl2':null,wholeFrameAvailable:summary.gpuSampleMs!==null || !!gpuPasses?.elapsedMs?.gameRender,
+        passStatus:!gpuPasses?'not-requested':Object.keys(gpuPasses.elapsedMs).length?'sampled':'unavailable'},
+      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||capture.hidden||!landingDrawn||!bothViews,
+      raw:o.raw?{frames:capture.frames,wholeFrameGpuMs:capture.gpu,passGpuMs:capture.passSamples??{},harbourDraws:capture.harbour}:undefined,
       contextLost:capture.contextLost,contextLosses:capture.contextLosses,glError:capture.glError,errorText:capture.errorText,errors,
       initial:capture.initial,final:capture.final};
   }finally{await context.close();}
+}
+function checkoutRevision() {
+  const cwd=path.join(__dirname,'..');
+  const git=(...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+  try {return {head:git('rev-parse','HEAD'),modified:!!git('status','--porcelain')};}
+  catch {return null;}
+}
+async function saveReport(file,report){
+  const target=path.resolve(file);
+  await fs.mkdir(path.dirname(target),{recursive:true});
+  const temporary=target+'.'+process.pid+'.tmp';
+  try{
+    await fs.writeFile(temporary,JSON.stringify(report,null,2)+'\n');
+    await fs.rename(temporary,target);
+  }finally{await fs.rm(temporary,{force:true});}
 }
 async function main(){
   if(process.argv.includes('--self-test')){selfTest();return;}
@@ -302,31 +440,43 @@ async function main(){
   const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
   const bytes=await fs.readFile(o.file);
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    headless:o.headless,args:process.platform==='darwin'?['--use-angle=metal']:[]});
-  const report={schemaVersion:2,createdAt:new Date().toISOString(),options:o,randomSeed:captureSeed,
+    headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const report={schemaVersion:4,createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
+    harnessCheckout:checkoutRevision(),gameBytes:bytes.length,
     gameSha256:createHash('sha256').update(bytes).digest('hex'),
-    host:{platform:os.platform(),arch:os.arch(),cpu:os.cpus()[0]?.model,memoryBytes:os.totalmem(),browser:browser.version()},
-    notes:['Actual requestAnimationFrame cadence, not synthetic ?test frames.',
+    host:{platform:os.platform(),kernel:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,memoryBytes:os.totalmem(),browser:browser.version()},
+    notes:['Headless mode measures browser-scheduled callbacks without a physical display presentation rate.',
+      'Harbour profiling times submission of all visible harbour meshes in each main and mirror pass. Mesh groups record ordered object names and triangle counts. Host time is collected only on frames without an active diagnostic timer. gameRender spans the full render call on other sampled frames.',
+      'Actual requestAnimationFrame cadence, not synthetic ?test frames.',
       'CPU callback wall time can include driver blocking; render submission is not GPU elapsed time.',
       'Adaptive-quality GPU samples come from the existing conditional whole-frame timer.',
-      'Optional fixed-quality pass capture rotates one query per sampled frame. Use a separate capture without GPU pass queries to assess frame cadence.',
+      'Pass capture rotates one asynchronous WebGL2 timer query per sampled frame. Pass durations exclude time between passes.',
       'Browser viewport/DPR emulation is not physical mobile testing. No cross-device FPS pass/fail threshold.'],
-    scenarios:[]};
+    complete:false,scenarios:[]};
   try{
-    for(const name of o.scenario==='all'?Object.keys(scenarios):[o.scenario]){
+    const plan=measurements(o);
+    for(const {scenario,round} of plan){
       try{
-        const result=await measure(browser,o,name);
-        report.scenarios.push(result);
-        console.error(name+': '+(result.summary.averageFps?.toFixed(1)??'n/a')+' FPS; '+result.warnings.join('; '));
+        const result=await measure(browser,o,scenario);
+        report.scenarios.push({...result,round});
+        console.error(scenario+' #'+round+': '+(result.summary.averageFps?.toFixed(1)??'n/a')+' FPS; '+result.warnings.join('; '));
         if(result.failed)process.exitCode=1;
-      }catch(e){report.scenarios.push({scenario:name,error:String(e)});console.error(name+': '+e);process.exitCode=1;}
+      }catch(e){report.scenarios.push({scenario,round,error:String(e),failed:true});console.error(scenario+' #'+round+': '+e);process.exitCode=1;}
+      if(o.output)await saveReport(o.output,report);
+    }
+    if(o.visuals){
+      report.visuals=[];
+      for(const {scenario} of plan.filter(m=>m.round===1)){
+        try{report.visuals.push(await captureVisuals(browser,o,scenario));}
+        catch(e){report.visuals.push({scenario,error:String(e)});console.error(scenario+' capture: '+e);process.exitCode=1;}
+      }
     }
   }finally{await browser.close();}
-  const json=JSON.stringify(report,null,2)+'\n';
+  report.acrossRounds=summarizeRounds(report.scenarios);
+  report.complete=true;
   if(o.output){
-    await fs.mkdir(path.dirname(path.resolve(o.output)),{recursive:true});
-    await fs.writeFile(o.output,json);
+    await saveReport(o.output,report);
     console.error('Report: '+path.resolve(o.output));
-  }else process.stdout.write(json);
+  }else process.stdout.write(JSON.stringify(report,null,2)+'\n');
 }
 if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});

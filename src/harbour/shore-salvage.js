@@ -213,13 +213,28 @@ const ShoreSalvage = {
       this.paint(P,this.find(s.landed).kind,M4.mul(Boat.model,local));
     }
   },
-  drawRack(P,port,work,model) {
-    const rack=Ledger.state?.salvage?.returned[port.id];
-    rack?.forEach((kind,i)=>{
-      const pos=[.45-work.halfWidth,work.deck+.24,work.halfLength*.59-i*1.7];
-      this.paint(P,kind,M4.mul(model,M4.trs(pos,-.65,.12,0)));
-    });
+  racks:{},
+  collectRack(berth,objects) {
+    const {port,work}=berth;
+    const kinds=Ledger.state?.salvage?.returned?.[port.id];
+    if (!kinds) return;
+    const rack=this.racks[port.id] ??= [];
+    for (let i=0;i<kinds.length;i++) {
+      const kind=kinds[i];
+      let item=rack[i];
+      if (!item || item.kind!==kind) {
+        const pos=[.45-work.halfWidth,work.deck+.24,work.halfLength*.59-i*1.7];
+        const name=this.finds.find(find=>find.kind===kind)?.name || kind;
+        item=rack[i]={key:port.id+':rack:'+i+':'+kind,kind,name,mesh:this.mesh(kind),
+          local:M4.trs(pos,-.65,.12,0),light:berth.light};
+      }
+      if (item.stamp!==berth.stamp || item.x!==berth.x || item.z!==berth.z) {
+        item.model=M4.mul(berth.model,item.local);
+        item.stamp=berth.stamp; item.x=berth.x; item.z=berth.z;
+      }
+      objects.push(item);
+    }
   }
 };
 
-// A packet runs a printed circuit at sea. Its two turns are chart marks, not delivery zones.
+HarbourScene.addPortProps((berth,objects)=>ShoreSalvage.collectRack(berth,objects));

@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const bundleScene = require('./bundle-three.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -25,7 +26,7 @@ function assemble() {
   return {startup, game, page};
 }
 
-function renderBuild(online) {
+function renderBuild(online, scene = bundleScene(root)) {
   const {startup, game, page} = assemble();
   const files = new Map(), media = new Map();
   function assetURL(file) {
@@ -40,8 +41,10 @@ function renderBuild(online) {
     return url;
   }
 
-  const runtime = game.replace(mediaReference, assetURL);
-  let html = page.replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
+  // The scene and the ordered game sources execute as one strict classic script.
+  const runtime = "'use strict';\n" + scene.code + '\n' + game.replace(mediaReference, assetURL);
+  let html = page.replace(mediaReference, assetURL)
+    .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
     const bundle = 'game.' + digest(runtime) + '.js';
     files.set(bundle, runtime);
@@ -51,7 +54,7 @@ function renderBuild(online) {
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
       .replace('<!-- game -->', () => '<script>\n' + runtime + '</script>');
   }
-  files.set(online ? 'index.html' : 'lone_sail_v2.html', html.replace(mediaReference, assetURL));
+  files.set(online ? 'index.html' : 'lone_sail_v2.html', html);
   return files;
 }
 
@@ -67,26 +70,33 @@ function main() {
   const pages = path.join(root, 'dist');
   const command = process.argv[2];
   if (command === '--check') {
+    const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
-    const ordered = [...manifest.scripts, ...manifest.styles, 'startup/web-entry.js', 'startup/cover.js'];
+    const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js'];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
-    if (new Set(ordered).size !== ordered.length || sources.some(file => !ordered.includes(file)))
-      throw Error('Check src/manifest.json for duplicate or missing scripts and styles.');
+    const included = new Set();
+    for (const file of ordered) {
+      if (included.has(file)) throw Error('Source included more than once: ' + file);
+      included.add(file);
+    }
+    const orphans = sources.filter(file => !included.has(file));
+    if (orphans.length) throw Error('Source missing from the game manifest or scene imports: ' + orphans.join(', '));
 
-    const [[file, expected]] = renderBuild(false);
+    const [[file, expected]] = renderBuild(false, scene);
     if (fs.readFileSync(path.join(root, file), 'utf8') !== expected) {
       console.error('离线版与 src/ 不一致。请运行 npm run build 重新生成。');
       process.exitCode = 1;
     }
-    renderBuild(true);
+    renderBuild(true, scene);
   } else if (!command || command === '--web' || command === '--pages') {
-    if (!command) write(renderBuild(false), root);
+    const scene = bundleScene(root);
+    if (!command) write(renderBuild(false, scene), root);
     // dist is generated. Only remove obsolete hashed files from our previous build.
-    const files = renderBuild(true);
+    const files = renderBuild(true, scene);
     const record = path.join(root, '.pages-files.json');
     if (fs.existsSync(record)) {
       for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2))$/.test(name))
+        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|js))$/.test(name))
           fs.rmSync(path.join(pages, name), {force:true});
       }
     }

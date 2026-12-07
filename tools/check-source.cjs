@@ -18,7 +18,7 @@ const gamePath = path.join(__dirname, '..', 'lone_sail_v2.html');
 checkHTML(fs.readFileSync(gamePath, 'utf8'), gamePath);
 for (const [name, content] of renderBuild(true)) {
   if (name.endsWith('.html')) checkHTML(content, name);
-  if (name.endsWith('.js')) new Script(content, {filename: name});
+  else if (name.endsWith('.js')) new Script(content, {filename: name});
 }
 
 const tools = fs.readdirSync(__dirname).filter(name => name.endsWith('.cjs'));

@@ -105,6 +105,18 @@ const harbourWorks = {
   home:{x:24,z:19,deck:1.10,halfWidth:2.45,halfLength:8.2,gangway:0},
   cape:{x:-22,z:16,deck:1.76,halfWidth:3.1,halfLength:9.4,gangway:46},
 };
+// The lighter rides the local swell in every harbour pass. The fixed pier
+// stays level. Reuse the output when a renderer retains its scene transform.
+function harbourModel(x,z,floating,out=M4.ident()){
+  const h=floating?Waves.height(x,z):0;
+  const roll=floating?clamp((Waves.height(x+2,z)-Waves.height(x-2,z))/4,-.13,.13):0;
+  const pitch=floating?clamp((Waves.height(x,z-6)-Waves.height(x,z+6))/12,-.13,.13):0;
+  const cr=Math.cos(roll),sr=Math.sin(roll),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  out[0]=cr; out[1]=cp*sr; out[2]=sp*sr;
+  out[4]=-sr; out[5]=cp*cr; out[6]=sp*cr;
+  out[9]=-sp; out[10]=cp; out[12]=x; out[13]=h; out[14]=z;
+  return out;
+}
 // Test the oriented waterline against each fender face. Chart soundings use
 // point probes here as well, so the pilot leaves the same structures clear.
 function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
@@ -424,6 +436,17 @@ function buildHarbourWorks(id) {
   const fenders=[{x:0,z:0,width:w,length:l}];
   if(work.gangway) fenders.push({x:-(work.gangway+w)/2,z:0,width:(work.gangway-w)/2,length:1.18});
   return {mesh:B.build(),lamps,fenders};
+}
+
+function buildCapeScenery(island) {
+  const basalt=island.kind==='needles', builder=new MeshBuilder();
+  if (!basalt) {
+    finishScenery(addIslandScrub(builder,island));
+    addCapeRockfall(builder,island);
+    addKeeperGrasses(builder,island);
+  }
+  addShoreRocks(builder,island,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
+  return builder.build();
 }
 
 // Short bent-grass tussocks catch side light along the lighthouse terraces.

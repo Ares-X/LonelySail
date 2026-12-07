@@ -347,20 +347,20 @@ const Schools = {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
     if (this.timer <= 0) {
-      this.timer = 24 + Math.random() * 42;
-      if (this.list.length < 3 && W.storm < .67 && Math.random() < (day || W.bio>.4 ? .72 : .36)+.18*W.warm) {
-        const f = Boat.fwd(), a = (Math.random() - 0.5) * 2.2, d = 32 + Math.random() * 96;
+      this.timer = 24 + voyageRandom() * 42;
+      if (this.list.length < 3 && W.storm < .67 && voyageRandom() < (day || W.bio>.4 ? .72 : .36)+.18*W.warm) {
+        const f = Boat.fwd(), a = (voyageRandom() - 0.5) * 2.2, d = 32 + voyageRandom() * 96;
         const ca = Math.cos(a), sa = Math.sin(a);
         const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
-        const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + Math.random() * 14,
-          cruise:.28+.35*Math.random(), weave:.18+.27*Math.random(), vx:0, vz:0, life:140+Math.random()*120, t:0, k:0 };
+        const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + voyageRandom() * 14,
+          cruise:.28+.35*voyageRandom(), weave:.18+.27*voyageRandom(), vx:0, vz:0, life:140+voyageRandom()*120, t:0, k:0 };
         if (Islands.heightAt(sc.x,sc.z)<-.38) {
           const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
           const ground=fishingGroundAt({x:gx,z:gz}).id;
-          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),Math.random()<.43));
+          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),voyageRandom()<.43));
           sc.course=sc.heading;
           this.list.push(sc);
-          if (day && Math.random()<.7) Birds.spawnHunters(sc);
+          if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
         }
       }
     }

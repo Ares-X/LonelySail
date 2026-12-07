@@ -1,0 +1,194 @@
+function boatCommon(P, W, lanternPos) {
+  setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBolt',Storm.bolt);
+  setU(P,'uSecondLamp',[0,0,0,0]);
+  setU(P, 'uWaterCol',W.water); setU(P, 'uCloudBase', Sky.cloudBase); setU(P,'uPineDawn',Sky.pineDawn);
+  setU(P, 'uSunDir', Sky.sunDir); setU(P, 'uMoonDir', Sky.moonDir);
+  setU(P, 'uCamPos', Cam.pos); setU(P, 'uCamXZ', [Cam.pos[0], Cam.pos[2]]); setU(P, 'uSunCol', Sky.sunCol); setU(P, 'uMoonCol', Sky.moonCol); setU(P, 'uAmbTop', Sky.ambTop); setU(P, 'uAmbBot', Sky.ambBot);
+  setU(P, 'uFogCol', Sky.fogCol); setU(P, 'uFogDen', W.fog); setU(P, 'uFlash', Storm.flash); setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', [1.0, 0.6, 0.26]);
+  setU(P, 'uLanternOn', S.lanternOn); setU(P, 'uWet', Boat.wet); setU(P, 'uVP', Cam.vp); setU(P, 'uT', S.t);
+  setU(P, 'uBillow', 0); setU(P, 'uLuff', 0); setU(P, 'uBend', 0); setU(P, 'uFluke', 0);
+}
+const dryWash=new Float32Array(5*4).fill(-8), plainCanvas=[0,0];
+// Freight is loaded into the hull model's local frame. One immutable mesh per
+// parcel serves the water reflection, the sun shadow and the player's boat.
+const freightMeshes=new Map();
+function deckParcel(kind) {
+  if (freightMeshes.has(kind)) return freightMeshes.get(kind);
+  const b=new MeshBuilder(), wood=[.28,.14,.06], end=[.18,.082,.032];
+  const rope=[.39,.28,.14], brass=[.36,.222,.078], rim=[.165,.113,.058];
+  const cord=(a,c,r=.012)=>b.cyl(a,c,r,r,6,rope,0);
+  // A lathed rim can turn inwards across the lip. Its slope supplies the
+  // optical normals for the prism steps and the curved shoulders of a float.
+  const stave=(y0,y1,r0,r1,color,mat=pearlFinish.bronze)=>{
+    for (let j=0;j<32;j++) {
+      const a=j*TAU/32,c=(j+1)*TAU/32;
+      const point=(angle,y,r)=>[r*Math.cos(angle),y,r*Math.sin(angle)];
+      const normal=angle=>norm3([(y1-y0)*Math.cos(angle),r0-r1,(y1-y0)*Math.sin(angle)]);
+      const p=point(a,y0,r0),q=point(c,y0,r0),u=point(a,y1,r1),v=point(c,y1,r1),n=normal(a),m=normal(c);
+      b.tri(p,u,v,color,mat,[n,n,m]); b.tri(p,v,q,color,mat,[n,m,m]);
+    }
+  };
+  if (kind==='mail') {
+    // Waxed chart case with a rolled seam, two tie straps and a sealed docket.
+    b.box(-.25,0,-.16,.25,.115,.16,[.33,.125,.046],vesselMaterial.oilskin);
+    b.box(-.26,.095,-.157,.26,.128,.045,[.50,.236,.075],vesselMaterial.oilskin);
+    b.box(-.09,.128,-.072,.099,.136,.12,[.74,.64,.43],0);
+    b.cyl([.04,.136,.078],[.04,.146,.078],.031,.027,12,[.38,.03,.018],0,true);
+    for (const x of [-.17,.17]) {
+      cord([x,.014,-.166],[x,.135,-.151]); cord([x,.135,-.151],[x,.130,.156]); cord([x,.130,.156],[x,.014,.163]);
+    }
+  } else {
+    // Open-sided wooden carrier: the glass is visible between the uprights.
+    b.box(-.30,.005,-.28,.30,.075,.28,wood,15);
+    for (const x of [-.27,.27]) for (const z of [-.25,.25]) {
+      b.box(x-.025,.014,z-.025,x+.025,.345,z+.025,end,15);
+    }
+    for (const z of [-.253,.253]) b.box(-.29,.158,z-.023,.29,.219,z+.023,wood,15);
+    for (const x of [-.271,.271]) b.box(x-.024,.105,-.275,x+.024,.167,.275,wood,15);
+    if (kind==='lens') {
+      stave(.075,.154,.195,.230,rim); stave(.154,.184,.233,.235,brass);
+      // Stepped facets catch different sky and sun angles on each glass prism.
+      for (let i=0;i<7;i++) {
+        const y=.184+i*.048, r=.190+.022*Math.sin(Math.PI*(i+.5)/7);
+        stave(y,y+.033,r-.014,r+.008,[.38,.76,.64],vesselMaterial.parcelGlass);
+        stave(y+.033,y+.048,r+.008,r-.014,[.39,.69,.52],vesselMaterial.parcelGlass);
+      }
+      stave(.520,.55,.22,.229,brass); stave(.55,.565,.229,.184,rim);
+      stave(.565,.549,.184,.172,rim);
+      // A shallow convex optical crown closes the drum, within its metal rim.
+      for(let i=0;i<5;i++) {
+        const r=.172*(1-i/5),next=.172*(1-(i+1)/5);
+        const top=r=>.55+.077*Math.sqrt(Math.max(0,1-(r/.172)**2));
+        stave(top(r),top(next),r,next,[.34,.68,.53],vesselMaterial.parcelGlass);
+      }
+      for (let i=0;i<14;i++) {
+        const bail=a=>[.04,.548+.147*Math.sin(a),.20*Math.cos(a)];
+        b.cyl(bail(i*Math.PI/14),bail((i+1)*Math.PI/14),.011,.011,7,rim,pearlFinish.bronze);
+      }
+      for (let j=0;j<4;j++) {
+        const a=(j+.5)*TAU/4, x=.214*Math.cos(a),z=.214*Math.sin(a);
+        b.cyl([x,.167,z],[x,.538,z],.012,.012,8,brass,pearlFinish.bronze);
+      }
+    } else {
+      const radius=.222, middle=.298;
+      const at=(lat,lon,r=radius)=>[r*Math.cos(lat)*Math.cos(lon),middle+r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
+      for (let i=0;i<12;i++) {
+        const a=(i/12-.5)*Math.PI,c=((i+1)/12-.5)*Math.PI;
+        stave(middle+radius*Math.sin(a),middle+radius*Math.sin(c),radius*Math.cos(a),radius*Math.cos(c),[.11,.54,.37],vesselMaterial.parcelGlass);
+      }
+      // Knotted diamond net hugs the sphere down to its supporting tray.
+      for (let band=0;band<4;band++) for (let j=0;j<8;j++) {
+        const a=(band-2)*.55,angle=(j+(band%2)*.5)*TAU/8;
+        for (const sign of [-1,1]) {
+          const to=angle+sign*TAU/16, half=at(a+.275,(angle+to)/2,radius+.007);
+          cord(at(a,angle,radius+.007),half,.0075); cord(half,at(a+.55,to,radius+.007),.0075);
+        }
+      }
+      stave(.512,.536,.053,.044,[.10,.29,.20],4);
+    }
+    for (const z of [-.24,.24]) {
+      cord([-.325,.006,z],[0,.160,z+.03]); cord([0,.160,z+.03],[.325,.006,z]);
+    }
+  }
+  const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
+}
+
+function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
+  setU(P,'uHullWash',state.hullWash || dryWash);
+  setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
+  const model = state.model, apparent = state.apparent;
+  setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
+  gl.bindVertexArray(parts.hull.vao);
+  const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
+  // The wearer's own hood stays in reflections, shadows and external views.
+  if (filtered && state===Boat && Cam.atCrewEye && parts.headSpan) {
+    const [start,end]=parts.headSpan;
+    gl.drawArrays(gl.TRIANGLES,0,start);
+    gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
+  } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
+  const cargo=state===Boat && Ledger.state?.freight.cargo;
+  if (cargo && cargo.owner===Freight.owner) {
+    const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');
+    setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
+    gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);
+  }
+  for (const part of parts.helmParts) {
+    const angle = state.rudder * part.gain;
+    const [x,y,z] = part.pivot;
+    const pivot = part.axis === 'link'
+      ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
+    const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
+    setU(P, 'uModel', M4.mul(model, helm));
+    gl.bindVertexArray(part.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, part.mesh.count);
+    if(part.sleeve){
+      part.sleeve.pose(angle,helm);
+      setU(P,'uModel',model);gl.bindVertexArray(part.sleeve.vao);
+      gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
+    }
+  }
+  const dye=state.canvasDye || Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
+  for (const [i,sail] of parts.sails.entries()) {
+    // Take the upper canvas in first, leaving the courses drawing in a rising wind.
+    const area = sailArea(sail,state);
+    const load = state.sailLoads?.[i];
+    const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
+    const yaw = square ? state.yard : jib ? 0 : state.boom;
+    const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
+    setU(P, 'uModel', M4.mul(model,mast));
+    setU(P, 'uRigKind', square ? 2 : jib ? 1 : sail.rig === 'claw' ? 4 : sail.rig === 'gaff' ? 5 : state.ship.id === 'junk' ? 3 : 0);
+    setU(P, 'uReef', [sail.footY, area]);
+    if (sail.rig === 'gaff') {
+      setU(P, 'uGaffFoot', sail.foot); setU(P, 'uGaffHead', sail.head);
+      setU(P, 'uGaffShift', gaffHeadShift(sail, area));
+    }
+    setU(P, 'uJib', jib ? [state.jib*(sail.sheetTravel ?? 1), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
+    setU(P, 'uBillow', (load?.billow ?? (jib ? state.jibBillow : state.billow)) * area);
+    setU(P, 'uLuff', (load?.luff ?? (jib ? state.jibLuff : state.luff)) * area);
+    setU(P, 'uSailFlow', load ? [load.twist*area,load.phase,load.crossFlow] : [0,0,0]);
+    if(sail.gaskets) setU(P,'uGaskets',sail.gaskets);
+    setU(P, 'uSailSize', sail.cutSize);
+    setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
+    setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
+    setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
+    gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
+  }
+  setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
+  drawRunningRig(P,parts,state,filtered);
+
+}
+
+function drawFilteredRigging(W, lightVP, lantern) {
+  const p=PR.rigging; gl.useProgram(p.p);
+  boatCommon(p,W,lantern);
+  if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
+  setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
+  gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);
+  setU(p,'uViewport',[RT.w,RT.h]); setU(p,'uFocalPixels',.5*RT.h/Math.tan(Cam.fov*.5));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  for (const strokes of [vessel.hull.stays,vessel.runningRig.strokes]) {
+    if (!strokes) continue;
+    gl.bindVertexArray(strokes.vao); gl.drawArraysInstanced(gl.TRIANGLES,0,6,strokes.count);
+  }
+  gl.disable(gl.BLEND);
+}
+
+function drawVesselShadow(timer) {
+  const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
+  const lightProj = M4.ident();
+  const span = Math.max(10, Boat.ship.length * 1.2);
+  lightProj[0]=lightProj[5]=1/span; lightProj[10]=-2/180; lightProj[14]=-1;
+  const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
+  const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
+  if (lightDir[1] > 0) {
+    timer?.begin('vesselShadow');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+    const caster=PR.shadow; gl.useProgram(caster.p);
+    setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
+    drawVessel(caster);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    timer?.end();
+  }
+  return lightVP;
+}

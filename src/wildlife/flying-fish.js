@@ -146,7 +146,7 @@ const Fish = {
     gl.bindVertexArray(null);return buf;
   },
   spawn(regional=0) {
-    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):Math.random;
+    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):voyageRandom;
     const side=rng()<.5?-1:1, startAcross=regional?side*(8.3+4*rng()):side*(7+12*rng());
     const startAhead=regional?8.2+1.08*Math.max(Boat.u,0)+2.6*rng():22+23*rng();
     const cx=Boat.x+f[0]*startAhead+f[1]*startAcross,cz=Boat.z+f[1]*startAhead-f[0]*startAcross;
@@ -180,8 +180,8 @@ const Fish = {
     const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
     this.surfaceRing(x,z,dx,dz,entry,F.ph,(entry?1.68:1.22)*F.scale);
     for(let i=0;i<(entry?7:4);i++){
-      const across=(Math.random()-.5)*.98,along=(entry?.95:-.72)+Math.random()*.75;
-      Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+Math.random()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*Math.random(),1,.033+.055*Math.random());
+      const across=(voyageRandom()-.5)*.98,along=(entry?.95:-.72)+voyageRandom()*.75;
+      Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+voyageRandom()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*voyageRandom(),1,.033+.055*voyageRandom());
     }
     if(F.lead && Snd.ready)Snd.ripple(x,y,z,(entry?.8:.52)*F.scale,Math.abs(F.v[1]));
   },
@@ -189,8 +189,8 @@ const Fish = {
     const day=smooth(-.10,.12,Sky.sunDir[1]),calm=1-smooth(.28,.76,Math.max(.93*W.rain,W.storm));
     const region=SeaRegions.weights[3]*calm*(.035+.965*day)*(1-.77*smooth(11,19,W.wind));
     if(region<.045)this.passIn=.40;
-    else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+Math.random()*3.2;}
-    if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && Math.random()<dt*.03*W.fish*(1-region))this.spawn();
+    else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+voyageRandom()*3.2;}
+    if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && voyageRandom()<dt*.03*W.fish*(1-region))this.spawn();
     for(let i=this.rings.length-1;i>=0;i--){const ring=this.rings[i];ring.age+=dt;if(ring.age>=ring.end)this.rings.splice(i,1);}
     this.count=0;
     for(let i=this.list.length-1;i>=0;i--){

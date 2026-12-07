@@ -73,6 +73,13 @@ async function queuedVoyage(page, site) {
   assert.ok(site.requests.includes(local));
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
   assert.equal(await page.evaluate(() => gl.getError()), 0);
+  await checkScene(page);
+}
+
+async function checkScene(page) {
+  assert.equal(await page.evaluate(() => harbourRenderer.renderer.isWebGLRenderer &&
+    harbourRenderer.renderer.getContext() === gl && gl.canvas === document.getElementById('c')), true,
+  'The production scene must draw on the voyage canvas.');
 }
 
 async function checkIcons(page, online) {
@@ -102,6 +109,7 @@ async function retryAndDirectVoyage(page, site) {
   await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
   assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
+  await checkScene(page);
 }
 
 async function offlineVoyage(page) {
@@ -121,17 +129,20 @@ async function offlineVoyage(page) {
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
+    await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     assert.equal(await page.evaluate(() => gl.getError()), 0);
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'sloop'));
     await page.reload();
     await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'A previous selection takes priority over the cover ship');
+    await checkScene(page);
+    assert.deepEqual(external, [], 'Reloading the offline voyage must also remain self-contained');
   } finally { await fs.rm(temp, {recursive:true, force:true}); }
 }
 
 (async () => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser = await chromium.launch({headless:true, channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   let site;
   try {

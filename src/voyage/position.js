@@ -1,3 +1,21 @@
+// Shift every local-space consumer by the same number of metres. The landing
+// and any queued hull sound may outlive the physics substep that created them.
+function rebaseVoyage(landing) {
+  const outside = Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512;
+  if (!outside) return;
+  const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
+  Boat.x -= dx; Boat.z -= dz;
+  Boat.bowHit.x -= dx; Boat.bowHit.z -= dz;
+  Boat.entryPoint.x -= dx; Boat.entryPoint.z -= dz;
+  if (landing) { landing.x -= dx; landing.z -= dz; }
+  if (S.pendingHullSound) { S.pendingHullSound.x -= dx; S.pendingHullSound.z -= dz; }
+  Boat.model[12] = Boat.x; Boat.model[14] = Boat.z; Boat.inv = M4.inv(Boat.model);
+  Cam.pos[0] -= dx; Cam.pos[2] -= dz; Cam.tgt[0] -= dx; Cam.tgt[2] -= dz;
+  Waves.originX += dx; Waves.originZ += dz;
+  [Trail, Spray, Fish, Schools, Birds, Whales].forEach(o => o.shift(dx, dz));
+  Waves.update(S.simT);
+}
+
 // A logged ship position uses absolute chart coordinates, including across a world-origin shift.
 function voyagePosition() {
   return {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,

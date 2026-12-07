@@ -11,6 +11,10 @@
     "pretest": "node tools/build-game.cjs --check"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "playwright-core": "^1.65.2"
+  },
+  "dependencies": {
+    "three": "0.187.0"
   }
 }
