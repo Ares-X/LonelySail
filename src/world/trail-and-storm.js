@@ -163,12 +163,15 @@ const Storm = {
     this.light[2]=strike.z-Waves.originZ;
     this.light[3]=this.flash;
   },
-  update(dt, W) {
+  update(dt, W, wallDt=dt) {
     this.flash=0;
     const charge=W.lightning;
     const until=charge>0?Math.max(0,this.timer/charge):Infinity;
     this.timer-=dt*charge;
     let strike=this.strike;
+    // The audio clock keeps running through a visible render stall. Let an
+    // existing flash expire there without triggering unseen new strikes.
+    if (strike) strike.age+=Math.max(0,wallDt-dt);
     if (until<=dt) {
       this.timer=5+Math.random()*14;
       strike=this.discharge(charge,until,dt);

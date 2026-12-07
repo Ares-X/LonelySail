@@ -17,6 +17,13 @@ function exerciseLightning() {
     return exposure;
   });
 
+  // An already-started flash cannot survive a long foreground render stall
+  // just because the voyage clock caps its work at half a second per frame.
+  Storm.timer=100;
+  Storm.strike={age:0,decay:.059,strength:1,strokes:[[0,1]]};
+  advanceFrame(6);
+  const expiredAfterStall=Storm.flash===0 && Storm.strike===null;
+
   const storm=OVR.find(entry=>entry.name==='雷暴');
   Weather.hour=17.25; Weather.init(storm); Sky.update(Weather.cur,Weather.hour);
   Cam.mode=3; Cam.dbgPos=[-10,6,-18]; Cam.dbgTgt=[0,20,130]; Cam.dbgFov=62; Cam.update(0);
@@ -80,7 +87,7 @@ function exerciseLightning() {
   gl.clearDepth(1); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   return {intervals, timed, delay, actual, deterministic, count:Storm.segmentCount, before, rebased,
     center, after:[strike.x,strike.y,strike.z], draws, probeDisabled, visible, blocked, moved, kind:strike.kind,
-    format:COLOR_FORMAT_NAME, renderError, glError:gl.getError()};
+    format:COLOR_FORMAT_NAME, expiredAfterStall, renderError, glError:gl.getError()};
 }
 
 async function main(){
@@ -108,6 +115,7 @@ async function main(){
         assert.deepEqual(result.timed,[1,3]);
         assert.ok(result.delay>.6 && result.delay<7 && result.actual===result.delay);
         assert.ok(result.deterministic && result.count>24 && result.count<=512);
+        assert.ok(result.expiredAfterStall);
         assert.ok(Math.abs(result.intervals[0]/result.intervals[1]-1)<.10);
         assert.deepEqual(result.center,result.after);
         assert.ok(Math.abs(result.before[0]-290-result.rebased[0])<.001);
