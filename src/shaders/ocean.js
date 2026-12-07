@@ -2,6 +2,7 @@
 // Two faces on a monohull, or the outer and inner faces of each canoe.
 const bowHead = new Float32Array(4);
 const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
+const STORM_WAVE_TRAINS=2, STORM_WAVE_SPACING=216, STORM_WAVE_WIDTH=14, STORM_WAVE_SPEED=11.6;
 const OCEAN_UNI = SHORE_WAVE_GLSL + `
 uniform vec4 uW[${NW + ND}]; // dir.x, dir.z, k, A
 uniform vec4 uW2[${NW + ND}]; // horizontal steepness, bound harmonic, phase, wavelength
@@ -10,16 +11,33 @@ uniform vec3 uPassageWater; // floating-origin XZ, activity
 uniform vec3 uPassageHull; // travel direction and attached shoulder height
 uniform vec4 uPassageFront[${PASSAGE_FRONTS}]; // emission XZ, radius, amplitude
 uniform vec2 uPassageAxis[${PASSAGE_FRONTS}];
+uniform vec4 uStormSwell[${STORM_WAVE_TRAINS}]; // travel direction, floating-origin phase, amplitude
 // Pressure lip followed by a longer drawdown. Its height and derivative
 // vanish continuously at both edges of a packet.
 vec2 passageProfile(float a){
   float b=(a+1.35)*.64,lip=max(0.,1.-a*a),lee=max(0.,1.-b*b);
   return vec2(lip*lip*lip-.59*lee*lee*lee,6.*(.59*.64*b*lee*lee-a*lip*lip));
 }
+vec4 stormSwell(vec2 p,float age){
+  vec4 result=vec4(0.);
+  for(int i=0;i<${STORM_WAVE_TRAINS};i++){
+    vec4 train=uStormSwell[i];
+    if(train.w<=0.)continue;
+    float phase=mod(dot(p,train.xy)+train.z+${STORM_WAVE_SPEED}*age+${STORM_WAVE_SPACING}.0*.5,
+      ${STORM_WAVE_SPACING}.0)-${STORM_WAVE_SPACING}.0*.5;
+    float a=phase/${STORM_WAVE_WIDTH}.0;
+    if(a>1. || a< -3.)continue;
+    vec2 profile=passageProfile(a)*train.w;
+    result.x+=profile.x;
+    result.yz+=profile.y*train.xy/${STORM_WAVE_WIDTH}.0;
+    result.w=max(result.w,max(profile.x,0.)/${STORM_WAVE_WIDTH}.0);
+  }
+  return result;
+}
 // A heave of the submerged flank sheds a widening shoulder and a following
 // drawdown. Return elevation, world-space gradient and lip steepness.
 vec4 passageSwell(vec2 p,float age){
-  vec4 result=vec4(0.);
+  vec4 result=stormSwell(p,age);
   if(uPassageWater.z<=0. || any(greaterThan(abs(p-uPassageWater.xy),vec2(2100.))))return result;
   vec2 fromBody=p-uPassageWater.xy, lateral=vec2(uPassageHull.y,-uPassageHull.x);
   float run=156.-dot(fromBody,uPassageHull.xy), across=dot(fromBody,lateral);
@@ -35,9 +53,9 @@ vec4 passageSwell(vec2 p,float age){
     float slope=amplitude*profile.y/width;
     float edgeSlope=.48-.00066*run+.042*a;
     float along=uPassageHull.z*(6.*rise*(1.-rise)*follow/70.-lead*6.*tail*(1.-tail)/203.);
-    result.x=amplitude*profile.x;
-    result.yz=sign(across)*lateral*slope+uPassageHull.xy*(slope*edgeSlope-profile.x*along);
-    result.w=amplitude*max(profile.x,0.)/width;
+    result.x+=amplitude*profile.x;
+    result.yz+=sign(across)*lateral*slope+uPassageHull.xy*(slope*edgeSlope-profile.x*along);
+    result.w=max(result.w,amplitude*max(profile.x,0.)/width);
   }
   for(int i=0;i<${PASSAGE_FRONTS};i++){
     vec4 front=uPassageFront[i]; vec2 d=p-front.xy;

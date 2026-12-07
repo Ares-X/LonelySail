@@ -25,7 +25,7 @@ canvas#c:active{cursor:grabbing}
 .shortcut,#help kbd{font:11px var(--mono);color:#e6d7b8;border:1px solid var(--line);border-radius:3px;padding:1px 4px}
 #sail-orders{position:absolute;top:89px;left:30px;max-width:calc(100vw - 32px);display:grid;justify-items:start;gap:8px}
 #route{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:7px 10px;font:12px var(--sans)}
-#quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
+#practice-return[hidden],#quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:13px var(--sans);color:var(--paper);background:var(--panel);padding:8px 14px;border-radius:3px;max-width:80vw;opacity:0;transition:opacity .4s;text-align:center}
 body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){visibility:hidden}
 @media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden]),#fog-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
@@ -67,3 +67,16 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .panel-head{display:flex;align-items:center;justify-content:space-between;padding:19px 23px;border-bottom:1px solid var(--line)}
 .panel-head h2{font-size:24px;font-weight:500;letter-spacing:.13em;margin:3px 0 0}
 .panel-close{padding:0;width:36px;min-height:36px;background:transparent;font:24px/1 var(--sans)}
+#voyage-danger,#voyage-waterline{margin:4px auto 0;padding:4px 7px;border-radius:4px;background:var(--panel);text-align:center;font:12px var(--sans)}
+#voyage-danger{color:#ffd4a4;border:1px solid #a36d53}
+#voyage-waterline{color:#eee0c1}
+#wreck-report{width:min(380px,calc(100% - 32px));padding:22px;background:#142f34}
+#wreck-report h2{margin:0 0 10px;font-size:24px}
+#wreck-report p{line-height:1.55;margin:8px 0 12px}
+#voyage-swim{position:absolute;z-index:4;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 22px);padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-align:center;font:13px var(--sans)}
+#voyage-swim time{color:#ffbd91;margin-left:6px;font-variant-numeric:tabular-nums}
+#swim-controls{margin-top:8px;display:flex;justify-content:center;gap:4px}
+#swim-controls button{pointer-events:auto;touch-action:none;min-width:34px;min-height:36px;padding:0 7px;border:1px solid var(--line);border-radius:4px;background:#244446}
+#swim-controls button:disabled{opacity:.55;cursor:default}
+.survival-swimming #actions,.survival-swimming #sail-trim,.survival-swimming #helm,.survival-swimming #sail-orders,.survival-swimming #instruments{visibility:hidden}
+@media(pointer:coarse){#swim-controls button{min-width:43px;min-height:44px}}

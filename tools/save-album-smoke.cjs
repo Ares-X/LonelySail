@@ -55,7 +55,7 @@ async function main() {
     const bytes=await fs.readFile(await download.path()), backup=JSON.parse(bytes);
     assert.equal(backup.account.coins,271,'export must read the persisted account');
     assert.deepEqual(backup.account.journal.photos.map(p=>[p.id,p.image]),[photo,['old-'+photo[0],photo[1]]]);
-    assert.equal(backup.version,2);
+    assert.equal(backup.version,3);
     await source.close();
 
     const fresh=await browser.newContext({viewport:{width:1024,height:640}}), target=await voyage(fresh);

@@ -1,5 +1,6 @@
 // Choose a port on the chart and inspect the rendered follow camera through turns and takeover.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -7,11 +8,13 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
 
 async function check(page, ship, rate, touch, scene) {
-  await page.goto(url+'?test'+(scene?'&scene='+scene:''));
+  await page.goto(url+'?test'+(scene?'&practice&scene='+scene:''));
+  await grantFixtureHull(page,ship);
   const press = locator => touch ? locator.tap() : locator.click();
   await press(page.locator('#deck-tools-toggle'));
   await press(page.locator('#fleet-open'));
   await press(page.locator('[data-ship="'+ship+'"]'));
+  await waitForFixtureHull(page,ship);
   if (await page.locator('#launch').isVisible()) await press(page.locator('#launch'));
   if (touch) await page.keyboard.press('c'); // enter the chart with the distant view selected
   const camera = () => page.evaluate(() => [Cam.mode, Cam.yawOff, Cam.pitch]);

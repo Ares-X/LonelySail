@@ -830,10 +830,11 @@ const Chart = {
     const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
     const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
-    const arrived=sailing && cargo && berth?.id===cargo.destination;
+    const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
     unload.toggleAttribute('hidden', !arrived);
     if (arrived) {
-      const label=cargo.kind==='mail'?'递交急信':cargo.kind==='trade'?'卸下玻璃':cargo.origin==='home'?'递上透镜':'递上浮球';
+      const label={mail:'递交急信',trade:'卸下玻璃',offshore:'交接补给',survey:'交测绘簿'}[cargo.kind] ||
+        (cargo.origin==='home'?'递上透镜':'递上浮球');
       setReadout(unload.firstElementChild, label);
     }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
@@ -892,6 +893,16 @@ const Chart = {
       setReadout(byId('heading-reading'), compassPoint(p.heading) + ' ' + bearingText(p.heading));
       if(!I && this.nearest) note='可从下方选择最近海区，也可点图中的航标。';
       setReadout(byId('pilot-note'), note);
+      const points=p.turn ? [p.turn,...p.points] : p.points;
+      const ax=Weather.absX(),az=Weather.absZ();
+      const hasRoute=!!points.length, markOnly=I && !hasRoute && p.mode!=='arrived';
+      const risk=markOnly ? SeaRisk.route(I.x,I.z,[]) : SeaRisk.route(ax,az,points);
+      const riskLabel=hasRoute ? '航线最高风险' : markOnly ? '航标所在' : '当前';
+      const recommended=['','I','II','III','IV'][risk.level];
+      const storm=risk.storm ? (hasRoute ? ' · 航线上有风暴' : ' · 风暴经过') : '';
+      const riskReadout=byId('chart-risk');
+      setReadoutAttribute(riskReadout,'data-level',String(risk.level));
+      setReadout(riskReadout,riskLabel+' · '+risk.label+' · 建议 '+recommended+' 级船'+storm);
       byId('tack-options').toggleAttribute('hidden', p.mode !== 'tack');
       if (p.mode === 'tack') for (const side of ['port','starboard']) {
         const btn = byId('tack-' + side);
@@ -1051,6 +1062,7 @@ const Chart = {
       }
     }
     const placed=this.drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b);
+    this.drawRisks(c,X,Y,scale,period,l,r,t,b);
     for (const I of islands) {
       const x=X(I.x),y=Y(I.z),rad=I.R*scale;
       if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
@@ -1191,8 +1203,10 @@ const Chart = {
     if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
     byId('chart-in').toggleAttribute('disabled', this.zoom === 3);
     byId('chart-out').toggleAttribute('disabled', this.zoom === (this.world?0:-3));
-    const water=SeaRegions.at(ax,az), lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
-    setReadout(byId('chart-position'), (water && ChartSurvey.knows(water) ? water.name : '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
+    const region=SeaRegions.at(ax,az), risk=SeaRisk.at(ax,az);
+    const water=ChartSurvey.enabled ? (region && ChartSurvey.knows(region) ? ChartSurvey.name(region) : '公海') : risk.name;
+    const lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
+    setReadout(byId('chart-position'), water+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
       ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E'));
     setReadout(byId('chart-log'), '航程 ' + distanceText(S.dist,2) +
       (exploring ? ' · 已测绘 '+ChartSurvey.count+' 格' : ' · 已遇岛屿 '+Islands.found.size));
@@ -1211,12 +1225,50 @@ const Chart = {
       setReadout(row.querySelector('.place-name'), ChartSurvey.name(I));
       const nav=courseTo(I,ax,az);
       if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
-      setReadout(row.querySelector('.place-range'), nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : ''));
+      const risk=inWaterDirectory(I) ? SeaRisk.at(I.x,I.z).label+' · ' : '';
+      const range=nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
+      setReadout(row.querySelector('.place-range'),risk+range);
       setReadoutAttribute(row, 'aria-pressed', String(I === this.target));
     }
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
     if(nearest) setReadout(nearestButton, '标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best));
+  },
+  drawRisks(c,X,Y,scale,period,l,r,t,b) {
+    for (const area of SeaRisk.regions()) {
+      if (area.level===2) continue;
+      const radius=1.19*area.R*scale,y=Y(area.z);
+      if (y+radius<t || y-radius>b || radius<1.8) continue;
+      const rim=seaRim(area);
+      for (const copy of [-1,0,1]) {
+        const x=X(area.x)+copy*period;
+        if (x+radius<l || x-radius>r) continue;
+        c.beginPath();
+        rim.forEach((point,k)=>{
+          const px=x-point.x*scale,py=y-point.z*scale;
+          if (k) c.lineTo(px,py);
+          else c.moveTo(px,py);
+        });
+        c.closePath();
+        c.fillStyle=area.ink+'1d';c.fill();
+        c.strokeStyle=area.ink+'a5';c.lineWidth=.9;
+        c.setLineDash([4,4]);c.stroke();c.setLineDash([]);
+      }
+    }
+    for (const front of SeaRisk.fronts) {
+      if (front.activity<.18 || SeaRisk.at(front.x,front.z).id!==front.area.id) continue;
+      const x=X(front.x),y=Y(front.z),rx=front.along*scale,ry=front.across*scale;
+      if (y+rx<t || y-rx>b) continue;
+      for (const copy of [-1,0,1]) {
+        const center=x+copy*period;
+        if (center+rx<l || center-rx>r) continue;
+        c.beginPath();
+        c.ellipse(center,y,rx,ry,Math.atan2(front.area.sin,front.area.cos),0,TAU);
+        c.fillStyle='#6d475f39';c.fill();
+        c.strokeStyle='#6d475faa';c.lineWidth=1.2;
+        c.setLineDash([2,4]);c.stroke();c.setLineDash([]);
+      }
+    }
   },
   drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
     const period=Globe.width*scale,labels=[];

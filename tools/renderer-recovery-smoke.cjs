@@ -61,7 +61,7 @@ async function recoverEarlyDeparture(page) {
     assert.deepEqual(await page.evaluate(() => [
       location.search, graphicsRecoveryMode, underway, Boat.area, Boat.ship.id, Ledger.state.coins,
       Ledger.state.revision, !history.state?.loneSailDeparture, LonelySailRenderer.actual, gl.getError(),
-    ]), ['', true, true, .8, 'junk', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    ]), ['', true, true, .8, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
     assert.deepEqual(await page.evaluate(() => Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
@@ -118,8 +118,7 @@ async function contextRestore(page) {
     return [graphicsRecoveryMode,Ledger.state.coins,cargo.id,cargo.elapsed,gl.isContextLost(),document.querySelector('#err').textContent];
   }),[true,saved.coins,saved.id,saved.elapsed,false,'']);
 
-  await page.locator('#launch').click();
-  await page.waitForFunction(()=>S.dist>1);
+  await page.waitForFunction(()=>underway && S.dist>1);
   await page.keyboard.down('a');
   await page.waitForFunction(()=>Math.abs(Boat.rudder)>.1);
   await page.keyboard.up('a');
@@ -163,6 +162,7 @@ async function underwayRestore(page) {
     await VoyageLog.flush(true);
     // Leave one unwritten entry while the help dialog holds the boat still.
     VoyageLog.add('recovery-watch','记录交班船位');
+    VoyageSurvival.flood=.43;
     const here={...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins,
       journal:VoyageLog.id};
     window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext();
@@ -178,7 +178,7 @@ async function underwayRestore(page) {
     const voyages=Ledger.state.logbook.voyages;
     const record=voyages.find(v=>v.id===VoyageLog.id);
     return {...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins,
-      consumed:!history.state?.loneSailPosition,gl:gl.getError(),journal:VoyageLog.id,
+      consumed:!history.state?.loneSailPosition,gl:gl.getError(),journal:VoyageLog.id,flood:VoyageSurvival.flood,
       voyageCount:voyages.length,events:record?.events.map(e=>e.id)};
   });
   const delta=Math.hypot(restored.x-saved.x,restored.z-saved.z);
@@ -188,6 +188,7 @@ async function underwayRestore(page) {
   assert.ok(Math.abs(restored.distance-saved.distance)<4);
   assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.revision,restored.coins,restored.consumed,restored.gl],
     [saved.ship,saved.area,saved.autoTrim,saved.revision+1,saved.coins,true,0]);
+  assert.ok(Math.abs(restored.flood-.43)<.015,'graphics recovery keeps water in the hull');
   assert.equal(restored.journal,saved.journal);
   assert.equal(restored.voyageCount,1);
   assert.equal(restored.events.filter(id=>id==='departure').length,1);
@@ -288,7 +289,7 @@ async function framebufferFailures(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
     for (const check of [recoverEarlyDeparture,contextRestore,underwayRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {

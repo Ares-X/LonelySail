@@ -1,5 +1,6 @@
 /* A cargo mesh counts as loaded only when the helmsman's ordinary deck camera can see it. */
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -77,8 +78,10 @@ async function settledReference(page) {
       page.on('pageerror',error=>errors.push(error.message));
       await page.goto(game); await page.evaluate(()=>Ledger.ready.then(()=>true));
       if (ship!=='sloop') {
+        await grantFixtureHull(page,ship);
         await page.locator('#deck-tools-toggle').click();
         await page.locator('#fleet-open').click(); await page.locator('[data-ship="'+ship+'"]').click();
+        await waitForFixtureHull(page,ship);
       }
       await lookAtCargoBed(page);
       await settledReference(page);

@@ -112,14 +112,14 @@ function waterContinuity(check) {
       let seed = 1961;
       Math.random = () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
     });
-    await page.goto(pathToFileURL(game).href + '?test&scene=14');
+    await page.goto(pathToFileURL(game).href + '?test&practice&scene=14');
     const r = await page.evaluate(measure);
     console.log(r);
     assert.equal(r.glError, 0);
     assert.ok(r.clocks.every(t => Math.abs(t - 1000.02) < .001), 'sky and sail animation phases survive 1000 seconds');
     assert.ok(r.greys.every((v,i,a) => i === 0 || v > a[i-1]), 'grey highlights remain separable through the final display transform');
     assert.ok(r.lamp[0] > r.lamp[1] && r.lamp[1] > r.lamp[2], 'a warm source retains its colour');
-    await page.goto(pathToFileURL(game).href + '?test&scene=18');
+    await page.goto(pathToFileURL(game).href + '?test&practice&scene=18');
     const finite = await page.evaluate(() => {
       if (!HAS_FLOAT) return true;
       GAME.warm(2); GAME.render();
@@ -129,7 +129,7 @@ function waterContinuity(check) {
       return gl.getError() === 0 && hdr.every(Number.isFinite);
     });
     assert.ok(finite, 'rain above and below the summit of the spray plume produces finite radiance');
-    await page.goto(pathToFileURL(game).href + '?test&scene=10');
+    await page.goto(pathToFileURL(game).href + '?test&practice&scene=10');
     const depth = await page.evaluate(inspectShowerDepth);
     const bow = await page.evaluate(() => {
       const readSky = () => {
@@ -155,9 +155,9 @@ function waterContinuity(check) {
       }
       return {red, blue, weather:Weather.ovr, glError:gl.getError()};
     });
-    await page.goto(pathToFileURL(game).href + '?test&scene=02');
+    await page.goto(pathToFileURL(game).href + '?test&practice&scene=02');
     const twilight = await page.evaluate(waterContinuity,'twilight');
-    await page.goto(pathToFileURL(game).href + '?test&scene=glass-lagoon');
+    await page.goto(pathToFileURL(game).href + '?test&practice&scene=glass-lagoon');
     const wind = await page.evaluate(waterContinuity,'wind');
     console.log({bow, depth, twilight, wind});
     assert.deepEqual(depth, {ocean:true, sky:true}, 'both draws must sample the offshore rain depth');

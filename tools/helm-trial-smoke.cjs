@@ -1,4 +1,5 @@
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -15,8 +16,10 @@ async function run() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(pathToFileURL(file).href + '?test');
     await page.locator('#launch').click();
+    await grantFixtureHull(page,ship);
     await page.keyboard.press('b');
     await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
+    await waitForFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#trial-start').click();
     await page.keyboard.down('w');

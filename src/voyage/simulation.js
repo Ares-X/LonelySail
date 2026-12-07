@@ -2,7 +2,7 @@
 const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 
 function modalPaused() {
-  return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
+  return byId('wreck-report').open || PortOffice.panel.open || byId('help').open || byId('fleet').open ||
     byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
@@ -29,16 +29,22 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
+    if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
+    if (VoyageSurvival.phase==='overboard') Object.assign(input,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
     slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust, helmDt / n));
+    if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
   S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
   S.slam = Math.max(slam, landing?.strength || 0);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
-  MailRelay.update(dt);
-  Freight.update(dt,settling ? 0 : S.slam,!!landing);
-  FogVoyage.update(dt);
-  OffshoreMail.update(dt);
+  if (VoyageSurvival.phase==='aboard') {
+    MailRelay.update(dt);
+    Freight.update(dt,settling ? 0 : S.slam,!!landing);
+    FogVoyage.update(dt);
+    OffshoreMail.update(dt);
+  }
+  VoyageSurvival.checkpoint();
   rebaseVoyage(landing);
   const approaching = SailTrial.currentGate;
   SailTrial.update(dt);
@@ -85,5 +91,5 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   S.pendingHullSound = null;
   Boat.gybe = 0;
   ChartSurvey.watch(presentDt);
-  UI.update(presentDt, W); FishingHUD.update(presentDt);
+  UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }

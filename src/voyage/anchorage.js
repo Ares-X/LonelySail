@@ -64,6 +64,7 @@ const Anchorage = {
   },
   drop() {
     if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
+    if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
     if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       UI.toast('先结束正在进行的试航或外海任务'); return;
@@ -99,10 +100,10 @@ const Anchorage = {
   },
   async rest() {
     const point=this.point;
-    if (!point || modalPaused()) return;
+    if (!point || !VoyageSurvival.canAct || modalPaused()) return;
     if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
     if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
-    if (point!==this.point || this.exposed(point)) return;
+    if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
     S.wt+=60*hours;
@@ -146,7 +147,7 @@ const Anchorage = {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
   save() {
-    if (Ledger.restarting) return;
+    if (Ledger.restarting || (this.point && VoyageSurvival.phase!=='aboard')) return;
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
@@ -163,6 +164,7 @@ const Anchorage = {
         delete state.loneSailPosition;
       }
       history.replaceState(state,'');
+      VoyageSurvival.checkpoint(true);
       return true;
     } catch { return false; }
   },

@@ -7,7 +7,7 @@ const OffshoreMail = {
       boarded:'阿穗把油布信袋递过来，跟着跨上你的船。「信是干的。我的小艇……你看这阵风，咱们拖得动吗？」',
       ride:'阿穗赶上了过路的船工，把联络的铃号教给他们。下一趟寻船，有人会先替你听一耳朵。',
       tow:'阿穗把艇系在邮栈，解下用过的麻缆。船匠在里面编进一截能吃劲的软索，留给你下次拖船。'},
-    squall:{title:'风口换班',person:'小满',pay:120,
+    squall:{title:'风口换班',person:'小满',pay:120,grade:3,
       lead:'风口上的报潮员小满托船带话：「半截桅还挂着灯，我守完这班。来接我，把这几天的涌向带给两港。」',
       brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 120 银币。',
       boarded:'小满把记满涌向的簿子塞进信袋。「站了三夜，今天换我坐船。空艇要是拖不稳，就让它在这里候风。」',
@@ -79,7 +79,9 @@ const OffshoreMail = {
     const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
       bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:voyagePosition()};
     await Ledger.change(d=>{
+      Shipyard.requireVoyage(d);
       PortOffice.requirePort(port.id);
+      if (story.grade && Boat.ship.grade<story.grade) throw Error('风口换班需要 III 级远洋船。');
       const book=d.offshoreMail;
       if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
       if (d.fogVoyage?.active && !d.fogVoyage.active.rest) throw Error('赭帆船主还在等你。先把她的航簿收好，便可改走邮路。');
@@ -125,8 +127,10 @@ const OffshoreMail = {
       const paid=Treasury.settle(d,story.pay,'外海邮资 · '+story.title);
       receipt.withheld=paid.withheld;
       b.log[t.route]=receipt; b.last=receipt; b.active=null;
+      VoyageSurvival.recordBerth(d,port.id);
       return paid;
     });
+    VoyageSurvival.berth=port.id;
     this.trip=null; this.strain=0; this.clearMark();
     const reply=story[outcome]+' 邮资 '+payment.gross+' 银币'+(payment.withheld?'，扣还船贷 '+payment.withheld+'，实收 '+payment.net:'已入账')+'。';
     UI.toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
@@ -246,7 +250,11 @@ const OffshoreMail = {
         card.append(log); MailRelay.office(root,port); root.append(card); return;
       }
       title.append('外海邮报 · '+story.title); words.textContent=story.lead;
-      if (port) add('start-'+route,route==='mirror'?'我去应铃':'我去接班');
+      if (port) {
+        const locked=story.grade && Boat.ship.grade<story.grade;
+        add('start-'+route,locked?'需要 III 级远洋船':route==='mirror'?'我去应铃':'我去接班');
+        actions.lastElementChild.disabled=!!locked;
+      }
     }
     card.prepend(title);
     if (!active || active.stage==='search') card.append(byId('mail-identity').content.cloneNode(true));

@@ -1,0 +1,429 @@
+// Irreversible loss is first recorded as a small receipt. If the page closes
+// before IndexedDB commits, the next tab can finish the same transaction.
+const VoyageSurvival = {
+  phase:'aboard', flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
+  wreckKey:'lone-sail.wreck', ship:null, pending:null, practiceLoss:0,
+  fresh() { return {epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[]}; },
+  init() {
+    byId('voyage-climb').onclick=()=>this.climb();
+    byId('wreck-return').onclick=()=>this.returnToPort();
+    byId('wreck-report').addEventListener('cancel',event=>event.preventDefault());
+    for (const button of byId('swim-controls').querySelectorAll('[data-swim]')) {
+      button.onpointerdown=event=>{
+        if (event.button!==0) return;
+        event.preventDefault(); button.setPointerCapture(event.pointerId);
+        this.swimKeys.set(event.pointerId,button.dataset.swim);
+      };
+      button.onpointerup=button.onpointercancel=button.onlostpointercapture=event=>this.swimKeys.delete(event.pointerId);
+      button.onclick=event=>{if (!event.detail) this.swim(button.dataset.swim,.3);};
+    }
+    if (isVoyagePreview()) { this.loaded=true; return; }
+    Ledger.ready.then(async()=>{
+      if (this.wreckReceipt()) await this.settle();
+      this.restore();
+      addEventListener('ledgerchange',()=>{
+        if (Ledger.state.navigation.epoch!==this.epoch) this.restore();
+      });
+    }).catch(error=>UI.toast(error.message));
+    addEventListener('storage',event=>{
+      if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>UI.toast(error.message));
+    });
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) this.checkpoint(true);
+    });
+    addEventListener('pagehide',()=>this.checkpoint(true));
+  },
+  get forcedPace() { return this.phase!=='aboard' || this.danger>0; },
+  get canAct() { return this.phase==='aboard' && !this.wreckReceipt(); },
+  restore() {
+    const nav=Ledger.state.navigation;
+    const changed=this.loaded && this.epoch!==nav.epoch;
+    const enteringRoute=!this.loaded && (voyage || fromRlyeh) && !nav.position?.swimmer;
+    const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
+      resumeVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
+    if (!this.loaded && resumeVoyage && !graphicsValid) clearGraphicsVoyage();
+    this.loaded=true; this.epoch=nav.epoch; this.berth=nav.berth;
+    if (!nav.position && !graphicsValid) S.wt=nav.weatherTime;
+    if (nav.casualty) {
+      if (changed) this.clearDeck(true);
+      this.pending=nav.casualty;
+      this.phase='wrecked';
+      this.swimKeys.clear();
+      if (!underway || !this.sinkTime) this.placeAtPort(nav.berth);
+      if (!this.sinkTime || this.sinkTime>=3) this.report();
+    } else if (enteringRoute && !resumeVoyage) {
+      this.ship=Boat.ship.id; this.flood=nav.position?.flood ?? 0;
+    } else if (nav.position && !graphicsValid) {
+      this.applyPosition(nav.position);
+    } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
+      const wasWrecked=this.phase==='wrecked';
+      this.resetAtPort(nav.berth);
+      if (wasWrecked) byId('launch').focus();
+    }
+  },
+  applyPosition(position) {
+    const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
+    if (!ship || ship.id!==position.ship) return;
+    returnToVoyage(position);
+    this.resumedLog=position.logbook;
+    S.dist=position.distance ?? S.dist;
+    S.wt=position.weatherTime;
+    S.simT=position.waveTime;
+    Weather.lastSolarX=position.x;
+    Weather.timer=0;
+    this.ship=ship.id;
+    this.flood=position.flood;
+    this.phase=position.swimmer?'overboard':'aboard';
+    this.swimmer=position.swimmer && {...position.swimmer};
+    this.rescueId=this.swimmer?.id;
+    if (this.swimmer) {
+      this.reason='巨浪把你扫下船';
+      this.swimmer.x+=Boat.x;
+      this.swimmer.z+=Boat.z;
+    }
+    this.refresh();
+  },
+  position() {
+    return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
+      weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
+      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z}};
+  },
+  recordBerth(draft,berth) {
+    Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});
+  },
+  checkpoint(force=false) {
+    if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway ||
+        (!force && S.simT<this.nextSave)) return;
+    this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
+    const epoch=this.epoch, position=this.position(), berth=this.berth, rescueId=this.rescueId;
+    const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition};
+    return Ledger.change(draft=>{
+      const nav=draft.navigation;
+      if (nav.epoch!==epoch || nav.casualty || draft.fleet.active!==position.ship ||
+          (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
+      Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
+      const onboard=draft.freight.cargo;
+      if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
+    }).catch(error=>UI.toast(error.message));
+  },
+  observe(crest,dt) {
+    if (!underway || !this.loaded || this.phase==='wrecked' || CampShore.active || HomeBay.held) return;
+    if (this.ship!==Boat.ship.id) {
+      this.ship=Boat.ship.id;
+      this.flood=this.tiltTime=this.practiceLoss=0;
+    }
+    this.danger=Math.max(0,this.danger-dt);
+    if (crest && !this.seen.has(crest.id)) {
+      this.lookout={...crest};
+      if (!this.danger) {
+        const pilot=PassagePilot.target;
+        PassagePilot.stop('来浪逼近 · 已交还船舵');
+        PassagePilot.departureHeading=null;
+        if (pilot && byId('chart').open) byId('chart').close();
+      }
+      this.danger=Math.max(this.danger,crest.seconds+4);
+      const notice=this.warned.get(crest.id) || 0;
+      if (crest.impact) {
+        this.seen.add(crest.id); this.warned.delete(crest.id);
+        if (this.seen.size>32) this.seen.delete(this.seen.values().next().value);
+        this.strike(crest,notice);
+      } else {
+        this.warned.set(crest.id,notice+dt);
+        if (this.warned.size>8) this.warned.delete(this.warned.keys().next().value);
+      }
+    } else if (this.lookout) {
+      this.lookout.seconds=Math.max(0,this.lookout.seconds-dt);
+      if (!this.danger) this.lookout=null;
+    }
+    const condition=this.condition();
+    const listing=Math.abs(Boat.roll);
+    if (condition<36) this.flood=Math.min(1,this.flood+dt*(36-condition)*.0013);
+    else if (listing<.25) this.flood=Math.max(0,this.flood-dt*.005);
+    const dangerousSea=SeaRisk.current?.level>=3 && Waves.Hs>=2.3;
+    const canCapsize=dangerousSea || this.flood>=.45;
+    this.tiltTime=canCapsize && listing>1.25?this.tiltTime+dt:Math.max(0,this.tiltTime-2*dt);
+    if (this.tiltTime>.65 || this.flood>=1 || condition<=0) {
+      this.lose(this.tiltTime>.65?'船身倾覆':'船舱进水，船只沉没');
+      return;
+    }
+    if (this.phase==='overboard') this.updateSwimmer(dt);
+  },
+  condition() { return Math.max(0,Shipyard.fit(Boat.ship.id).condition-this.practiceLoss); },
+  strike(crest,notice) {
+    const ship=Boat.ship;
+    const yaw=angWrap(crest.bearing-Boat.heading), angle=Math.abs(yaw);
+    const beam=Math.abs(Math.sin(yaw));
+    const fast=smooth(1.25,5,Math.max(0,Boat.u));
+    const load=clamp(Freight.cargoKg/ship.capacityKg,0,1);
+    const fit=Shipyard.fit(ship.id);
+    const resistance=ship.seaworthiness*lerp(.58,1,this.condition()/100)*(1+.12*fit.hull);
+    const exposure=.18+.95*beam+.35*smooth(2,3.1,angle)+.38*Boat.area+.42*fast+.16*load;
+    const contact=crest.height*exposure/(1.75*resistance);
+    // A crest can form inside the lookout range on crossing a weather boundary.
+    // Its first contact still damages the hull. Give the helm a readable warning
+    // before a wave can sweep the deck or turn the ship over outright.
+    const severity=lerp(Math.min(contact,1.25),contact,smooth(.9,3.2,notice));
+    const loss=Math.max(0,Math.round(8*(severity-.52)));
+    this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'横浪拍上船舷':angle>=2*Math.PI/3?'尾浪冲偏船尾':'船首拍进浪里';
+    Boat.rv+=Math.sign(yaw || Boat.roll || 1)*Math.min(2.4,.57*severity*beam);
+    this.flood=clamp(this.flood+Math.max(0,severity-.85)*.22,0,1);
+    if (loss) this.damageHold(loss,severity,crest.id);
+    if (severity>=2.7 && beam>.69) {
+      this.lose('船身倾覆');
+    } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
+      this.fall(yaw);
+    } else if (loss) {
+      UI.toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
+    }
+  },
+  damageHold(loss,severity,crestId) {
+    if (isVoyagePreview()) { this.practiceLoss+=loss; return; }
+    if (!Ledger.loaded) return;
+    const epoch=this.epoch, ship=this.ship, cargo=Freight.current();
+    const cargoLost=severity>=1.65 && !!cargo;
+    if (cargoLost) Freight.lostCargoId=cargo.id;
+    else if (cargo && cargo.kind!=='mail') cargo.condition=Math.max(0,cargo.condition-loss*.011);
+    const condition=cargo?.condition;
+    Ledger.change(draft=>{
+      if (draft.navigation.epoch!==epoch || draft.navigation.casualty || draft.fleet.active!==ship ||
+          draft.navigation.crests.includes(crestId)) return;
+      draft.navigation.crests.push(crestId);
+      if (draft.navigation.crests.length>32) draft.navigation.crests.shift();
+      const fit=Shipyard.fit(ship,draft.shipyard);
+      draft.shipyard[ship]={...fit,condition:Math.max(0,fit.condition-loss)};
+      if (cargo && draft.freight.cargo?.id===cargo.id) {
+        if (cargoLost) draft.freight.cargo=null;
+        else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
+      }
+    }).then(()=>{if (cargoLost && !this.pending) UI.toast('破浪冲过甲板 · 货物已经落海');})
+      .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; UI.toast(error.message);});
+  },
+  clearDeck(closePanels=false) {
+    if (CampShore.active) CampShore.returnToBoat();
+    Cabin.close(); HomeBay.release();
+    PassagePilot.stop(); PassagePilot.departureHeading=null; SailTrial.stop();
+    if (Fishing.phase!=='off') toggleFishing();
+    if (Naturalist.active) Naturalist.close();
+    if (TempleView.active) TempleView.toggle();
+    DeckWalk.close(); closeDeckTools();
+    if (closePanels) {
+      for (const panel of document.querySelectorAll('dialog[open]')) if (panel.id!=='wreck-report') panel.close();
+    }
+    UI.hidden=false; byId('hud').classList.remove('hud-hidden');
+    resetInput(); Cam.first=true;
+  },
+  fall(yaw) {
+    const side=Math.sign(yaw || 1), offset=Boat.ship.beam*.5+Boat.ship.hullOffset+.35;
+    this.clearDeck();
+    Boat.area=0;
+    this.phase='overboard';
+    this.rescueId=crypto.randomUUID();
+    this.swimmer={id:this.rescueId,x:Boat.x+side*Math.cos(Boat.heading)*offset,z:Boat.z-side*Math.sin(Boat.heading)*offset,
+      seconds:15,heading:Boat.heading-side*Math.PI/2};
+    this.checkpoint(true);
+    this.refresh();
+  },
+  updateSwimmer(dt) {
+    const crew=this.swimmer;
+    crew.seconds=Math.max(0,crew.seconds-dt);
+    if (!crew.seconds) { this.lose('落水后没能攀回船'); return; }
+    this.swim([...this.swimKeys.values()],dt);
+  },
+  swim(commands,dt) {
+    if (this.phase!=='overboard' || !this.swimmer) return;
+    const moves=Array.isArray(commands)?new Set(commands):new Set([commands]);
+    const x=Number(moves.has('right'))-Number(moves.has('left'));
+    const z=Number(moves.has('ahead'))-Number(moves.has('back'));
+    const speed=dt*1.73/Math.max(1,Math.hypot(x,z)), crew=this.swimmer;
+    const hx=Math.sin(crew.heading), hz=Math.cos(crew.heading);
+    crew.x+=(-hz*x+hx*z)*speed;
+    crew.z+=(hx*x+hz*z)*speed;
+  },
+  canClimb() {
+    if (this.phase!=='overboard' || !this.swimmer || Math.abs(Boat.roll)>.68 || this.flood>.84) return false;
+    const x=this.swimmer.x-Boat.x, z=this.swimmer.z-Boat.z;
+    const sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
+    const length=Boat.ship.length*.49, beam=Boat.ship.beam*.5+Boat.ship.hullOffset;
+    const fore=Math.max(0,Math.abs(x*sin+z*cos)-length);
+    const side=Math.max(0,Math.abs(x*cos-z*sin)-beam);
+    return Math.hypot(fore,side)<1.35 && Math.hypot(Boat.u,Boat.v)<2.15;
+  },
+  climb() {
+    if (!this.canClimb()) return;
+    this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
+    Cam.first=true; UI.toast('已攀回船 · 先稳住船身');
+    this.checkpoint(true); this.refresh();
+  },
+  keyboard(event,pressed) {
+    if (this.phase==='aboard') return false;
+    if (this.phase==='wrecked') return true;
+    const direction={KeyW:'ahead',ArrowUp:'ahead',KeyS:'back',ArrowDown:'back',
+      KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right'}[event.code];
+    if (direction) {
+      if (pressed) this.swimKeys.set(event.code,direction);
+      else this.swimKeys.delete(event.code);
+      event.preventDefault();
+    } else if (pressed && event.code==='Space' && !event.repeat) {
+      this.climb(); event.preventDefault();
+    }
+    return true;
+  },
+  shift(x,z) { if (this.swimmer) { this.swimmer.x-=x; this.swimmer.z-=z; } },
+  wreckReceipt() {
+    if (isVoyagePreview()) return null;
+    try {
+      const record=JSON.parse(localStorage.getItem(this.wreckKey));
+      if (record?.id && Number.isSafeInteger(record.epoch) && FLEET.some(ship=>ship.id===record.ship) &&
+          typeof record.reason==='string' && HARBOURS.some(port=>port.id===record.berth)) return record;
+    } catch {}
+    return null;
+  },
+  lose(reason) {
+    if (this.phase==='wrecked') return;
+    const death=this.phase==='overboard'?'溺亡':'沉船 · 船长遇难';
+    this.clearDeck(true);
+    const casualty={id:crypto.randomUUID(),epoch:this.epoch,archive:Ledger.state?.archiveId ?? null,
+      ship:Boat.ship.id, berth:this.berth, reason:(this.reason?this.reason+' · ':'')+reason, death, weatherTime:S.wt};
+    if (!isVoyagePreview()) {
+      VoyageLog.begin();
+      VoyageLog.add('wreck:'+casualty.id,'海难 · '+reason);
+      casualty.journal=VoyageLog.snapshot(VoyageLog.pending.slice());
+    }
+    this.pending=casualty;
+    this.phase='wrecked'; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
+    Anchorage.raise(true);
+    this.wreckRoll=Math.sign(Boat.rv || Boat.roll || 1);
+    Cam.mode=0; Cam.encounter=false; Cam.yawOff=.42;
+    Boat.area=0;
+    this.refresh();
+    if (isVoyagePreview()) return;
+    try { localStorage.setItem(this.wreckKey,JSON.stringify(casualty)); } catch {}
+    this.settle().catch(error=>{UI.toast(error.message); this.report();});
+  },
+  settle() {
+    if (this.settling) return this.settling;
+    const casualty=this.pending || this.wreckReceipt();
+    if (!casualty || isVoyagePreview()) return Promise.resolve();
+    this.settling=Ledger.change(draft=>{
+      const nav=draft.navigation;
+      if (nav.casualty?.id===casualty.id || nav.epoch!==casualty.epoch ||
+          (draft.archiveId ?? null)!==casualty.archive || draft.fleet.active!==casualty.ship) return;
+      if (casualty.journal) VoyageLog.merge(draft.logbook,casualty.journal);
+      delete draft.fleet.owned[casualty.ship];
+      delete draft.shipyard[casualty.ship];
+      draft.fleet.owned.sloop=true; draft.fleet.active='sloop';
+      draft.freight.cargo=null; draft.fishMarket.hold={}; draft.salvage.aboard=false;
+      draft.offshoreMail.active=null;
+      if (draft.mailRelay) draft.mailRelay.active=null;
+      if (draft.fogVoyage) draft.fogVoyage.active=null;
+      Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty,crests:[]});
+    }).then(()=>{
+      if (this.wreckReceipt()?.id===casualty.id) try { localStorage.removeItem(this.wreckKey); } catch {}
+      this.pending=Ledger.state.navigation.casualty;
+    }).finally(()=>{ this.settling=null; this.refresh(); });
+    return this.settling;
+  },
+  sink(dt) {
+    this.sinkTime+=dt;
+    const ease=-Math.expm1(-dt*1.25);
+    Boat.roll=lerp(Boat.roll,this.wreckRoll*2.87,ease);
+    Boat.pitch=lerp(Boat.pitch,.36,ease);
+    Boat.y=lerp(Boat.y,Waves.height(Boat.x,Boat.z)-.8*Boat.ship.depth*this.sinkTime,ease);
+    Boat.rudder=Boat.u=Boat.v=Boat.speed=0;
+    Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,Boat.pitch,Boat.roll);
+    Boat.inv=M4.inv(Boat.model);
+    if (this.sinkTime>=3) this.report();
+  },
+  placeAtPort(id) {
+    const port=HARBOURS.find(berth=>berth.id===id) || HARBOURS[0];
+    const ship=FLEET.find(hull=>hull.id===Ledger.state?.fleet?.active) || FLEET[0];
+    if (!isVoyagePreview()) UI.board(ship);
+    underway=false;
+    Anchorage.raise(true); Anchorage.sync();
+    Object.assign(Boat,{x:0,z:0,y:0,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
+      pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:true});
+    Waves.originX=port.x; Waves.originZ=port.z;
+    Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);
+    PassagePilot.departureHeading=null; Cam.first=true; Trail.reset();
+    Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+    Fish.count=0; Fish.list.length=0; Fish.rings.length=0;
+    Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear(); Whales.list.length=0;
+    Weather.lastSolarX=port.x; Weather.timer=0; Weather.sampleNatural(); Weather.advancePreview(0);
+    Weather.cur=Weather.compute(Weather.F);
+    Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple); Waves.update(S.simT);
+    FishingHUD.update(0); Islands.update(0); Cam.update(0);
+    const launch=byId('launch');
+    byId('departure-actions').prepend(launch);
+    byId('hud').classList.remove('underway'); launch.hidden=false; launch.textContent='启航 →';
+    bootRoot.toggleAttribute('data-underway',false);
+    bootRoot.removeAttribute('data-departing');
+    bootRoot.removeAttribute('data-direct-voyage');
+    bootRoot.toggleAttribute('data-preview-water',true);
+    PortOffice.refresh(); manualPace.sync();
+  },
+  report() {
+    const casualty=this.pending || Ledger.state?.navigation.casualty;
+    if (!casualty) return;
+    const panel=byId('wreck-report');
+    if (!panel.open) {
+      const ship=FLEET.find(hull=>hull.id===casualty.ship);
+      byId('wreck-title').textContent=casualty.death;
+      byId('wreck-reason').textContent=casualty.reason;
+      byId('wreck-loss').textContent=isVoyagePreview()?'试航结束':`${ship.name}与随船货物已损失。船坞备有一艘白鹭。`;
+      panel.showModal();
+    }
+    this.refresh();
+  },
+  resetAtPort(berth) {
+    if (this.phase==='wrecked') { VoyageLog.finish(); S.dist=0; }
+    this.phase='aboard'; this.pending=null; this.lookout=null; this.reason='';
+    this.swimmer=null; this.swimKeys.clear();
+    this.sinkTime=this.flood=this.danger=this.tiltTime=0; this.rescueId=null;
+    this.resumedLog=null;
+    this.seen.clear(); this.warned.clear(); Freight.lostCargoId=null;
+    this.placeAtPort(berth);
+    this.refresh(); byId('wreck-report').close();
+  },
+  async returnToPort() {
+    const button=byId('wreck-return'); button.disabled=true;
+    try {
+      if (isVoyagePreview()) { location.reload(); return; }
+      await this.settle();
+      const record=Ledger.state.navigation.casualty;
+      if (record) await Ledger.change(draft=>{
+        if (draft.navigation.casualty?.id!==record.id) return;
+        Object.assign(draft.navigation,{casualty:null,epoch:draft.navigation.epoch+1});
+      });
+      if (this.phase==='wrecked') this.resetAtPort(Ledger.state.navigation.berth);
+      byId('launch').focus();
+    } catch (error) { byId('wreck-loss').textContent=error.message+' · 可以重试回港'; }
+    finally {button.disabled=false;}
+  },
+  refresh() {
+    if (this.phase==='aboard' && underway && this.danger<=0) {
+      const port=PortOffice.atPort();
+      if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
+    }
+    const a=this.lookout, notice=byId('voyage-danger'), bug=byId('wave-bug');
+    notice.hidden=!a || this.phase!=='aboard' || a.seconds<=0;
+    bug.setAttribute('visibility',notice.hidden?'hidden':'visible');
+    if (!notice.hidden) {
+      bug.setAttribute('transform',`rotate(${-(a.bearing-Boat.heading)/radiansPerDegree} 32 32)`);
+      const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
+      setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · 收帆迎浪`);
+    }
+    const water=byId('voyage-waterline');
+    const condition=this.condition();
+    water.hidden=this.phase!=='aboard' || !underway || (condition>=95 && this.flood<.05);
+    if (!water.hidden) setReadout(water,`船况 ${condition}% · 进水 ${Math.round(this.flood*100)}%`);
+    const swim=byId('voyage-swim'); swim.hidden=this.phase!=='overboard';
+    byId('hud').classList.toggle('survival-swimming',!swim.hidden);
+    if (!swim.hidden) {
+      const seconds=Math.ceil(this.swimmer.seconds);
+      setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      byId('voyage-climb').disabled=!this.canClimb();
+    }
+    if (byId('wreck-report').open) byId('wreck-return').disabled=!!this.settling;
+  }
+};
