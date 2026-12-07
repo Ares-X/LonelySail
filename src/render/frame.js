@@ -202,89 +202,129 @@ function drawDockedShip(ship, framebuffer, width, height) {
   drawVessel(P, parts, state);
 }
 
-// Render one card at a time on first display. Never wait on an unfinished GPU frame.
-let dockRendering = false;
+// Render and transfer one card at a time without touching the voyage canvas.
+let cancelDockModels;
 function showDockModels() {
-  if (startupPrograms) return;
+  if (startupPrograms || runtimeHalted || gl.isContextLost()) return;
   const panel = byId('fleet');
-  const cards = [...panel.querySelectorAll('canvas')].filter(card=>
-    card.dataset.drawn!==Shipyard.fit(card.parentNode.dataset.ship).dye);
-  if (!cards.length || dockRendering) return;
-  const width=cards[0].width*2, height=cards[0].height*2;
-  const plate=document.createElement('canvas');
-  plate.width=width; plate.height=height;
-  const plateCtx=plate.getContext('2d');
+  const cards = [...panel.querySelectorAll('canvas')].filter(card =>
+    card.dataset.drawn !== Shipyard.fit(card.parentNode.dataset.ship).dye);
+  cancelDockModels?.();
+  if (!cards.length || !panel.open) return;
+
+  const width = cards[0].width * 2, height = cards[0].height * 2;
+  const plate = document.createElement('canvas');
+  plate.width = width; plate.height = height;
+  const plateCtx = plate.getContext('2d');
   if (!plateCtx) return;
-  const pixels=plateCtx.createImageData(width,height);
-  let fbo=null, color=null, depth=null, fence=null, paintedDye;
-  function attach(buffer, format, attachment) {
-    gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-    gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
+  const pixels = plateCtx.createImageData(width, height);
+  const bytes = new Uint8Array(pixels.data.buffer);
+  let frame, fbo, color, depth, pack, fence, pendingSince, paintedDye;
+
+  function unbind() {
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
   }
   function finish() {
-    dockRendering = false;
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindRenderbuffer(gl.RENDERBUFFER,null);
-    gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+    cancelAnimationFrame(frame);
+    cancelDockModels = undefined;
+    if (gl.isContextLost()) return;
+    unbind();
     if (fence) gl.deleteSync(fence);
-    gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(depth); gl.deleteRenderbuffer(color);
+    if (pack) gl.deleteBuffer(pack);
+    if (depth) gl.deleteRenderbuffer(depth);
+    if (color) gl.deleteRenderbuffer(color);
+    if (fbo) gl.deleteFramebuffer(fbo);
+  }
+  function allocate() {
+    fbo = gl.createFramebuffer(); color = gl.createRenderbuffer();
+    depth = gl.createRenderbuffer(); pack = gl.createBuffer();
+    if (!fbo || !color || !depth || !pack) throw Error('船坞预览无法分配画布');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    for (const [buffer, format, attachment] of [
+      [color, gl.SRGB8_ALPHA8, gl.COLOR_ATTACHMENT0],
+      [depth, gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT],
+    ]) {
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
+    }
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    if (status !== gl.FRAMEBUFFER_COMPLETE) throw Error('船坞预览 framebuffer 0x' + status.toString(16));
+  }
+  function paintCard(card) {
+    // Find the two silhouette edges per row. Intervening pixels cannot change the crop.
+    let left = width, right = -1, top = height, bottom = -1;
+    for (let y = 0; y < height; y++) {
+      const row = y * width * 4 + 3;
+      let first = 0;
+      while (first < width && bytes[row + first * 4] === 0) first++;
+      if (first === width) continue;
+      let last = width - 1;
+      while (last > first && bytes[row + last * 4] === 0) last--;
+      left = Math.min(left, first); right = Math.max(right, last);
+      top = Math.min(top, y); bottom = y;
+    }
+    if (right < left) throw Error('船坞预览未收到船模像素');
+    plateCtx.putImageData(pixels, 0, 0);
+    const cropW = right - left + 1, cropH = bottom - top + 1;
+    const scale = Math.min(card.width * .89 / cropW, card.height * .86 / cropH);
+    const w = cropW * scale, h = cropH * scale, ctx = card.getContext('2d');
+    if (!ctx) throw Error('船坞预览无法绘制卡片');
+    ctx.clearRect(0, 0, card.width, card.height); ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(plate, left, top, cropW, cropH, (card.width - w) / 2, (card.height - h) / 2, w, h);
   }
   function next() {
-    if (!panel.open || !cards.length || gl.isContextLost()) { finish(); return; }
+    if (!panel.open || !cards.length || runtimeHalted || gl.isContextLost()) { finish(); return; }
+    const card = cards[0], id = card.parentNode.dataset.ship;
     try {
-      const card = cards[0];
+      if (!fbo) allocate();
       if (!fence) {
-        paintedDye=Shipyard.fit(card.parentNode.dataset.ship).dye;
-        drawDockedShip(FLEET.find(ship => ship.id === card.parentNode.dataset.ship), fbo, width, height);
+        paintedDye = Shipyard.fit(id).dye;
+        drawDockedShip(FLEET.find(ship => ship.id === id), fbo, width, height);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+        // Respecify the store before each transfer to release Chrome's old readback shadow.
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.byteLength, gl.STREAM_READ);
+        // The offset overload queues a GPU transfer. Fence the transfer as well as the draw.
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (!fence) throw new Error('船坞预览同步失败');
+        if (!fence) throw Error('船坞预览同步失败');
         gl.flush();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      } else if (gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) {
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.data.buffer));
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-        plateCtx.putImageData(pixels,0,0);
-        let left=width, right=-1, top=height, bottom=-1;
-        for(let y=0;y<height;y++) {
-          for(let x=0;x<width;x++) {
-            if(pixels.data[(y*width+x)*4+3]===0) continue;
-            left=Math.min(left,x); right=Math.max(right,x); top=Math.min(top,y); bottom=y;
+        pendingSince = performance.now();
+        unbind();
+      } else {
+        const status = gl.clientWaitSync(fence, 0, 0);
+        if (status === gl.WAIT_FAILED ||
+            (status === gl.TIMEOUT_EXPIRED && performance.now() - pendingSince > 30000)) {
+          throw Error('船坞预览同步失败');
+        }
+        if (status !== gl.TIMEOUT_EXPIRED) {
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes);
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+          const error = gl.getError();
+          if (error) throw Error('船坞预览复制失败 0x' + error.toString(16));
+          gl.deleteSync(fence); fence = null;
+          if (paintedDye === Shipyard.fit(id).dye) {
+            paintCard(card);
+            card.dataset.drawn = paintedDye;
+            cards.shift();
           }
         }
-        if(right>=left) {
-          const cropW=right-left+1, cropH=bottom-top+1;
-          const scale=Math.min(card.width*.89/cropW,card.height*.86/cropH);
-          const w=cropW*scale, h=cropH*scale, ctx=card.getContext('2d');
-          ctx.clearRect(0,0,card.width,card.height); ctx.imageSmoothingQuality='high';
-          ctx.drawImage(plate,left,top,cropW,cropH,(card.width-w)/2,(card.height-h)/2,w,h);
-        }
-        card.dataset.drawn = paintedDye;
-        if (paintedDye===Shipyard.fit(card.parentNode.dataset.ship).dye) cards.shift();
-        gl.deleteSync(fence); fence = null;
       }
-      requestAnimationFrame(next);
     } catch (error) {
-      finish(); console.error('船坞预览',error);
+      finish();
+      console.error('船坞预览', error);
+      return;
     }
+    if (cards.length) frame = requestAnimationFrame(next);
+    else finish();
   }
-  dockRendering = true;
-  try {
-    fbo=gl.createFramebuffer(); color=gl.createRenderbuffer(); depth=gl.createRenderbuffer();
-    if (!fbo || !color || !depth) throw new Error('船坞预览无法分配画布');
-    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
-    attach(color,gl.SRGB8_ALPHA8,gl.COLOR_ATTACHMENT0);
-    attach(depth,gl.DEPTH_COMPONENT16,gl.DEPTH_ATTACHMENT);
-    const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-    if (status!==gl.FRAMEBUFFER_COMPLETE) throw new Error('船坞预览 framebuffer 0x'+status.toString(16));
-    gl.bindRenderbuffer(gl.RENDERBUFFER,null); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    requestAnimationFrame(next);
-  } catch (error) {
-    finish(); console.error('船坞预览',error);
-  }
+  cancelDockModels = finish;
+  frame = requestAnimationFrame(next);
 }
 
 // A clear horizon contains only the charted reefs. Regional fog, downpours and
@@ -533,11 +573,12 @@ function updateShowerAtlas(){
     cache.blend[strip]=cache.layer[strip]?progress:1-progress;
   }
 }
-function updateSkyReflection() {
+function updateSkyReflection(timer) {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
   const age = S.t - skyCapture.time;
   if (age >= 0 && age < 1/12 && dot3(Sky.sunDir, skyCapture.sun) > .999998 && Math.abs(Weather.cur.cloud - skyCapture.cloud) < .015 &&
       Math.abs(Storm.flash - skyCapture.flash) < .08 && Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
+  timer?.begin('skyReflection');
   // The probe is cached between frames. Decode its RGB with its last captured range.
   if (!HAS_FLOAT) setStorageRange(storageScale[1], storageScale[1]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO); gl.viewport(0,0,reflectionW,reflectionH);
@@ -545,6 +586,7 @@ function updateSkyReflection() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.generateMipmap(gl.TEXTURE_2D);
   Object.assign(skyCapture, {time:S.t, x, z, sun:Sky.sunDir, cloud:Weather.cur.cloud, flash:Storm.flash});
+  timer?.end();
 }
 
 // Test each island's full bounds against both the main and mirrored views.
@@ -830,12 +872,13 @@ function drawFilteredRigging(W, lightVP, lantern) {
   }
   gl.disable(gl.BLEND);
 }
-function drawSpindrift(W) {
+function drawSpindrift(W, timer) {
   const dryWind=smooth(7.8,14.3,W.wind);
   const stormWind=smooth(6.8,11.25,W.wind)*Math.max(smooth(.16,.61,W.rain),smooth(.36,.75,W.storm),smooth(.33,.65,W.fogA));
   const saltation=Math.max(.035*smooth(6.3,8.8,W.wind)+.965*dryWind*dryWind,stormWind);
   const strength=saltation*smooth(.46,1.80,Waves.windSeaHeight);
   if (strength < .008) return;
+  timer?.begin('spindrift');
   const P = PR.spindrift;
   gl.useProgram(P.p); Waves.bind(P);
   setU(P,'uVP',Cam.vp); setU(P,'uCamPos',Cam.pos);
@@ -853,10 +896,11 @@ function drawSpindrift(W) {
   const small=RT.w<700, aerosolCount=small?30:48;
   setU(P,'uAerosolCount',aerosolCount);
   gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+(small?72:132),21*21*2);
+  timer?.end();
 }
 
 const nearShowerCells=new Float32Array(24);
-function drawSeaMist(W) {
+function drawSeaMist(W, timer) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
@@ -878,6 +922,7 @@ function drawSeaMist(W) {
     }
   }
   if (spray*.6+moisture+reefSpray < .045 && !nearCount && rainTransport[0]<.000001) return false;
+  timer?.begin('seaMist');
   resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
@@ -928,6 +973,7 @@ function drawSeaMist(W) {
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);drawFS();
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+  timer?.end();
   return true;
 }
 function sceneStorageRange(W) {
@@ -936,14 +982,18 @@ function sceneStorageRange(W) {
   return 1.25+6.75*Math.max(direct,clamp(Storm.flash,0,1));
 }
 let wildlifeFrameTime = -1;
-function render(omit) {
+function render(omit, timer) {
   if(startupPrograms || runtimeHalted) return;
   resize();
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   if (TempleView.active) {
     if (!HAS_FLOAT) setStorageRange(1.25);
-    drawUndersea(templeX,templeZ); finishScene(W); return;
+    drawUndersea(templeX,templeZ);
+    timer?.begin('postProcess');
+    finishScene(W);
+    timer?.end();
+    return;
   }
   // Catch-up steps still advance every animal and water contact. Both views
   // share the final poses, including when a test or photo renders twice.
@@ -951,6 +1001,7 @@ function render(omit) {
     Fish.prepareInstances(); Schools.prepareUniforms(); Birds.build();
     wildlifeFrameTime = S.simT;
   }
+  WMap.update();
   StarTide.update(W);
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
   const weatherVeil=elderWeather(W);
@@ -958,11 +1009,13 @@ function render(omit) {
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, WMap.tex); gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   if (!HAS_FLOAT) setStorageRange(sceneStorageRange(W));
+  timer?.begin('showerAtlas');
   updateShowerAtlas();
+  timer?.end();
   gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);
   gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
-  updateSkyReflection();
+  updateSkyReflection(timer);
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
   const lightProj = M4.ident();
   const span = Math.max(10, Boat.ship.length * 1.2);
@@ -970,6 +1023,7 @@ function render(omit) {
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
   const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
   if (lightDir[1] > 0) {
+    timer?.begin('vesselShadow');
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
@@ -977,6 +1031,7 @@ function render(omit) {
     setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
     drawVessel(caster);
     gl.disable(gl.POLYGON_OFFSET_FILL);
+    timer?.end();
   }
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
   gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
@@ -984,6 +1039,7 @@ function render(omit) {
   const flip = M4.ident(); flip[5] = -1;
   const wide = M4.ident(); wide[0] = wide[5] = .84;
   const mirrorVP = M4.mul(wide, M4.mul(Cam.vp, flip));
+  timer?.begin('sceneReflection');
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -995,6 +1051,7 @@ function render(omit) {
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
+  timer?.end();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0, 0, RT.w, RT.h);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1005,7 +1062,7 @@ function render(omit) {
   gl.colorMask(false,false,false,false);
   drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,true);
   gl.colorMask(true,true,true,true);
-  // ocean
+  timer?.begin('ocean');
   let P = PR.ocean; gl.useProgram(P.p); common(P);
   gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D,StarTide.tex || seaFilm); gl.uniform1i(P.u.uSwimmerMap,10);
   setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
@@ -1067,19 +1124,22 @@ function render(omit) {
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
   oceanMesh.draw(oceanX,oceanZ);
+  timer?.end();
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   gl.depthMask(false);
+  timer?.begin('sky');
   P = PR.sky; gl.useProgram(P.p); common(P);
   setU(P, 'uInvVP', Cam.invVProt); setU(P, 'uCamPos', [0,0,0]); drawFS();
+  timer?.end();
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   const beacon = S.lanternOn;
   drawFilteredRigging(W,lightVP,lanternPos);
-  const sceneResolved = drawSeaMist(W);
-  drawSpindrift(W);
+  const sceneResolved = drawSeaMist(W, timer);
+  drawSpindrift(W, timer);
   // glows
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
   if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
@@ -1156,9 +1216,14 @@ function render(omit) {
   setU(P,'uWhaleImpact',Whales.impact);
   setU(P, 'uViewport', [RT.w, RT.h]);
   setU(P, 'uCol', mistColor); setU(P, 'uBowCol', sprayLight);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
   gl.disable(gl.BLEND); gl.depthMask(true);
+  timer?.begin('postProcess');
   finishScene(W,sceneResolved);
+  timer?.end();
 }
 function resolveSea(mask) {
   // Single-sample drivers already drew into the composite textures.
