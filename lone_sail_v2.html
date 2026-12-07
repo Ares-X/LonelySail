@@ -8929,7 +8929,7 @@ uniform vec4 uRainBolt;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
-  const vec2 corners[6]=vec2[6](vec2(-1,0),vec2(1,0),vec2(-1,1),vec2(-1,1),vec2(1,0),vec2(1,1));
+  const vec2 corners[4]=vec2[4](vec2(-1,0),vec2(1,0),vec2(-1,1),vec2(1,1));
   int i=gl_InstanceID;uint id=uint(i);vDrop=corners[gl_VertexID];
   vec3 p,vel;float diameter,weight,shutter;
   vBead=0.;vFlash=rainUnit(id+536u);
@@ -11025,7 +11025,7 @@ function buildOcean() {
   mesh.count=idx.length;
   const multi=gl.getExtension('WEBGL_multi_draw');
   const patch=makeVAO([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
-  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,counts,offsets,patchCount=0;
+  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,counts,offsets,patchCount=0,patchType;
   mesh.draw=(cx,cz)=>{
     const bx=Boat.x-cx,bz=Boat.z-cz,ship=Boat.ship;
     // Leave a guard beyond the hull and recent tail so a turn or translation
@@ -11036,6 +11036,7 @@ function buildOcean() {
       const cut=oceanContactCells(vertices,radii,SEG,x,z,heading,length,beam);
       patchCount=cut.indices.length;
       if(patchCount){
+        patchType=cut.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
         gl.bindVertexArray(patch.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER,patch.bufs[0]);
         gl.bufferData(gl.ARRAY_BUFFER,cut.positions,gl.DYNAMIC_DRAW);
@@ -11048,7 +11049,7 @@ function buildOcean() {
     if(multi) multi.multiDrawElementsWEBGL(gl.TRIANGLES,counts,0,gl.UNSIGNED_INT,offsets,0,counts.length);
     else for(let i=0;i<counts.length;i++)gl.drawElements(gl.TRIANGLES,counts[i],gl.UNSIGNED_INT,offsets[i]);
     gl.bindVertexArray(patch.vao);
-    gl.drawElements(gl.TRIANGLES,patchCount,gl.UNSIGNED_INT,0);
+    gl.drawElements(gl.TRIANGLES,patchCount,patchType,0);
   };
   return mesh;
 }
@@ -11059,7 +11060,8 @@ function buildOcean() {
 function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
   const fore=.65*length,aft=2.8*length,side=beam*.7+7;
   const d=Math.hypot(x,z),reach=aft+side,angle=TAU/sectors;
-  const alongX=Math.sin(yaw),alongZ=Math.cos(yaw),cells=new Set();
+  const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
+  const cells=new Uint8Array(radii.length*sectors), ordered=[];
   const offsets=[],counts=[];
   let first=0,outerRadius=0;
   const cell=(r,j)=>r*sectors+(j+sectors)%sectors;
@@ -11074,22 +11076,31 @@ function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
       const a=vertex(r,j),b=vertex(r+1,j+1);
       const dx=(vertices[a]+vertices[b])*.5-x,dz=(vertices[a+1]+vertices[b+1])*.5-z;
       const t=clamp(dx*alongX+dz*alongZ,-aft,fore);
-      if(Math.hypot(dx-t*alongX,dz-t*alongZ)>side+1.5*step)continue;
-      cells.add(cell(r,j)); outerRadius=hi;
+      const ex=dx-t*alongX,ez=dz-t*alongZ,edge=side+1.5*step;
+      if(ex*ex+ez*ez>edge*edge)continue;
+      const id=cell(r,j); cells[id]=1; ordered.push(id); outerRadius=hi;
     }
   }
   // The shortest wave is already attenuated by the buoyancy filter. Half-metre
   // triangles carry this spectrum through the contact zone without refining the horizon.
-  const pitch=.55, columns=clamp(Math.ceil(angle*outerRadius/pitch),1,32);
-  const rowCount=r=>clamp(Math.ceil((radii[r+1]-radii[r])/pitch),1,48);
-  const full=(r,j)=>Number(cells.has(cell(r,j)) && cells.has(cell(r,j-1)) && cells.has(cell(r-1,j)) && cells.has(cell(r-1,j-1)));
-  const ordered=Array.from(cells).sort((a,b)=>a-b);
+  const pitch=.55, maxRows=48, columns=clamp(Math.ceil(angle*outerRadius/pitch),1,32);
+  const rowCount=r=>clamp(Math.ceil((radii[r+1]-radii[r])/pitch),1,maxRows);
+  const full=(r,j)=>cells[cell(r,j)] & cells[cell(r,j-1)] & cells[cell(r-1,j)] & cells[cell(r-1,j-1)];
+  // Keep quadrant joins separate: interpolation ending on a trig axis can
+  // round differently from interpolation starting on its nearly zero coordinate.
+  const sharesSide=id=>id%(sectors/4)!==0 && cells[id-1]!==0;
+  ordered.sort((a,b)=>a-b);
   let vertexCount=0,indexCount=0;
   for(const id of ordered){
     const rows=rowCount(Math.floor(id/sectors));
-    vertexCount+=(rows+1)*(columns+1); indexCount+=6*rows*columns;
+    vertexCount+=(rows+(cells[id-sectors]?0:1))*(columns+(sharesSide(id)?0:1));
+    indexCount+=6*rows*columns;
   }
-  const positions=new Float32Array(vertexCount*3),indices=new Uint32Array(indexCount);
+  const positions=new Float32Array(vertexCount*3);
+  // 0xffff is reserved for primitive restart in WebGL2.
+  const indices=vertexCount<=65535 ? new Uint16Array(indexCount) : new Uint32Array(indexCount);
+  const stride=columns+1, vertexIds=new Uint32Array((maxRows+1)*stride);
+  const ringEdge=new Uint32Array(sectors*stride),sectorEdge=new Uint32Array(maxRows+1);
   let vpos=0,ipos=0;
   for(const id of ordered){
     const r=Math.floor(id/sectors),j=id%sectors;
@@ -11098,21 +11109,35 @@ function oceanContactCells(vertices,radii,sectors,x,z,yaw,length,beam){
     first=at+6;
     const a=vertex(r,j),b=vertex(r,j+1),c=vertex(r+1,j),e=vertex(r+1,j+1);
     const rows=rowCount(r);
-    const inner=!cells.has(cell(r-1,j)),outer=!cells.has(cell(r+1,j));
-    const left=!cells.has(cell(r,j-1)),right=!cells.has(cell(r,j+1));
+    const inner=!cells[cell(r-1,j)],outer=!cells[cell(r+1,j)];
+    const left=!cells[cell(r,j-1)],right=!cells[cell(r,j+1)];
     const f00=full(r,j),f10=full(r,j+1),f01=full(r+1,j),f11=full(r+1,j+1);
-    const start=vpos/3;
+    const shareSide=sharesSide(id);
+    // Both cells interpolate the same edge. Share already produced vertices
+    // so the wave shader runs once at an interior seam. Keep triangle order.
     for(let k=0;k<=rows;k++)for(let h=0;h<=columns;h++){
-      let u=h/columns,v=k/rows;
-      if((inner && !k)||(outer && k===rows))u=Math.round(u);
-      if((left && !h)||(right && h===columns))v=Math.round(v);
-      const fade=lerp(lerp(f00,f10,u),lerp(f01,f11,u),v);
-      for(let n=0;n<2;n++)positions[vpos++]=lerp(lerp(vertices[a+n],vertices[b+n],u),lerp(vertices[c+n],vertices[e+n],u),v);
-      positions[vpos++]=lerp(lerp(vertices[a+2],vertices[c+2],v),.4,fade);
-      if(k<rows && h<columns){
-        const p=start+k*(columns+1)+h,q=p+columns+1;
-        indices[ipos++]=p; indices[ipos++]=p+1; indices[ipos++]=q;
-        indices[ipos++]=p+1; indices[ipos++]=q+1; indices[ipos++]=q;
+      const slot=k*stride+h;
+      let vertexId;
+      if(k===0 && !inner){
+        vertexId=ringEdge[j*stride+h];
+      }else if(h===0 && shareSide){
+        vertexId=sectorEdge[k];
+      }else{
+        vertexId=vpos/3;
+        let u=h/columns,v=k/rows;
+        if((inner && !k)||(outer && k===rows))u=Math.round(u);
+        if((left && !h)||(right && h===columns))v=Math.round(v);
+        const fade=lerp(lerp(f00,f10,u),lerp(f01,f11,u),v);
+        for(let n=0;n<2;n++)positions[vpos++]=lerp(lerp(vertices[a+n],vertices[b+n],u),lerp(vertices[c+n],vertices[e+n],u),v);
+        positions[vpos++]=lerp(lerp(vertices[a+2],vertices[c+2],v),.4,fade);
+      }
+      vertexIds[slot]=vertexId;
+      if(h===columns)sectorEdge[k]=vertexId;
+      if(k===rows)ringEdge[j*stride+h]=vertexId;
+      if(k>0 && h>0){
+        const p=slot-stride-1;
+        indices[ipos++]=vertexIds[p]; indices[ipos++]=vertexIds[p+1]; indices[ipos++]=vertexIds[slot-1];
+        indices[ipos++]=vertexIds[p+1]; indices[ipos++]=vertexId; indices[ipos++]=vertexIds[slot-1];
       }
     }
   }
@@ -18534,12 +18559,22 @@ class Soup {
   begin() { this.k = 0; }
   tri(a, b, c, col, normals) {
     if ((this.k + 3) * 3 > this.P.length) return;
-    const flat = normals ? null : norm3(cross3([b[0]-a[0],b[1]-a[1],b[2]-a[2]],[c[0]-a[0],c[1]-a[1],c[2]-a[2]]));
-    const vertices=[a,b,c];
-    for (let i=0;i<3;i++) {
-      const offset=this.k++*3;
-      this.P.set(vertices[i],offset); this.N.set(normals ? normals[i] : flat,offset); this.C.set(col,offset);
+    let flat;
+    if (!normals) {
+      const bx=b[0]-a[0], by=b[1]-a[1], bz=b[2]-a[2];
+      const cx=c[0]-a[0], cy=c[1]-a[1], cz=c[2]-a[2];
+      flat=norm3([by*cz-bz*cy,bz*cx-bx*cz,bx*cy-by*cx]);
     }
+    // Each flock is rebuilt every frame. Writing each triplet directly avoids
+    // nine bulk TypedArray.set calls for every three-vertex triangle.
+    let offset=this.k*3;
+    for (let i=0;i<3;i++,offset+=3) {
+      const p=i===0?a:i===1?b:c, n=normals ? normals[i] : flat;
+      this.P[offset]=p[0]; this.P[offset+1]=p[1]; this.P[offset+2]=p[2];
+      this.N[offset]=n[0]; this.N[offset+1]=n[1]; this.N[offset+2]=n[2];
+      this.C[offset]=col[0]; this.C[offset+1]=col[1]; this.C[offset+2]=col[2];
+    }
+    this.k+=3;
   }
   end() {
     this.count = this.k; if (!this.k) return;
@@ -22818,9 +22853,36 @@ let pineShadowSun=[0,0,0];
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
 const RT = { w: 0, h: 0, quality: 1 };
+// Sample an occasional sea frame only while cadence is low. Never wait for
+// the GPU; limited or disjoint timers fall back to the observed frame cadence.
+const seaFrameTimer = {
+  ext:gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
+  reset() {
+    if (this.query) gl.deleteQuery(this.query);
+    this.query=null; this.next=0;
+  },
+  read(now) {
+    if (!this.query || now<this.next) return null;
+    this.next=now+100;
+    if (!gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)) return null;
+    const seconds=gl.getParameter(this.ext.GPU_DISJOINT_EXT) ? 0 : gl.getQueryParameter(this.query,gl.QUERY_RESULT)*1e-9;
+    gl.deleteQuery(this.query); this.query=null;
+    return seconds>0 && Number.isFinite(seconds) ? seconds : null;
+  },
+  begin(now) {
+    if (!this.ext || this.query || now<this.next) return false;
+    this.next=now+500;
+    if (gl.getQuery(this.ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)) return false;
+    this.query=gl.createQuery();
+    if (!this.query) return false;
+    gl.beginQuery(this.ext.TIME_ELAPSED_EXT,this.query);
+    return true;
+  }
+};
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
   automatic: true, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
+  slowFrames:0, cpuFrames:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   density() {
     const dpr = window.devicePixelRatio || 1;
     if (!this.automatic) return Math.min(dpr, 1.25) * RT.quality;
@@ -22828,39 +22890,80 @@ const RenderResolution = {
     const budget = Math.sqrt(1920 * 1080 / Math.max(1, this.width * this.height));
     return Math.min(dpr, 2, budget) * this.level / 6;
   },
-  observe(elapsed) {
-    if (!this.automatic) return;
+  clearWindow() {
+    this.seconds=this.frames=this.slowFrames=this.cpuFrames=0;
+    this.gpuSeconds=this.gpuSamples=0;
+  },
+  observe(elapsed,simulation=0,gpu=null) {
     if (elapsed <= 0 || elapsed > .5) {
-      this.seconds = this.frames = this.fastSeconds = 0;
+      this.clearWindow();
+      this.fastSeconds=0;
+      if (this.trialCadence) this.level=Math.min(6,this.level+1);
+      this.trialCadence=this.unhelpfulCadence=0;
+      seaFrameTimer.reset();
       return;
     }
+    if (!this.automatic) return;
     this.seconds += elapsed;
     this.frames++;
+    if (elapsed>.028) this.slowFrames++;
+    if (simulation>.016 && simulation>elapsed*.6) this.cpuFrames++;
+    if (gpu!==null) { this.gpuSeconds+=gpu; this.gpuSamples++; }
     if (this.seconds < 2) return;
+    const priorLevel=this.level;
     const average = this.seconds / this.frames;
-    this.fastSeconds = average < .019 ? this.fastSeconds + this.seconds : 0;
-    if (average > .028) this.level = Math.max(4, this.level - 1);
-    else if (this.fastSeconds >= 8) {
-      this.level = Math.min(6, this.level + 1);
-      this.fastSeconds = 0;
+    const gpuTime=this.gpuSamples ? this.gpuSeconds/this.gpuSamples : null;
+    const slow=average>.028 && this.slowFrames*3>=this.frames;
+    const cpuBusy=this.cpuFrames*2>=this.frames;
+    // Keep detail on a refresh-capped display, and during CPU/streaming stalls.
+    // Where timers are unavailable, keep a lower level only if it helped.
+    const gpuHasRoom=gpuTime!==null && gpuTime<.015;
+    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<.016;
+    this.fastSeconds=average<.019 || roomToRaise ? this.fastSeconds+this.seconds : 0;
+    if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
+    if (this.trialCadence && average>this.trialCadence*.94) {
+      this.level++;
+      this.unhelpfulCadence=this.trialCadence;
+      this.trialCadence=0;
+      this.fastSeconds=0;
+    } else if (slow && !cpuBusy && !gpuHasRoom && !this.unhelpfulCadence && this.level>4) {
+      this.trialCadence=average;
+      this.level--;
+    } else {
+      this.trialCadence=0;
+      if (this.fastSeconds>=8) {
+        this.level=Math.min(6,this.level+1);
+        this.fastSeconds=0;
+      }
     }
-    this.seconds = this.frames = 0;
+    if (priorLevel!==this.level) seaFrameTimer.reset();
+    this.clearWindow();
   }
 };
 new ResizeObserver(([entry]) => {
+  if (entry.contentRect.width!==RenderResolution.width || entry.contentRect.height!==RenderResolution.height) RenderResolution.observe(0);
   RenderResolution.width = entry.contentRect.width;
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
+function releaseMultisampleTarget() {
+  if (!RT.ms) return;
+  gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD);
+  RT.ms=RT.msC=RT.msD=null;
+}
 function resize() {
   const dpr = RenderResolution.density();
   const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
   if (w === RT.w && h === RT.h) return false;
   RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
-  const depthSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
-  const colorSamples = gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-  const samples = Math.max(0,...(colorSamples || []).filter(n => n<=4 && depthSamples?.includes(n)));
-  if (RT.ms) { gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD); gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
+  if (RT.supportedSamples===undefined) {
+    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
+    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
+  }
+  const samples=RT.supportedSamples;
+  releaseMultisampleTarget();
+  if (RT.sceneFBO) { gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
   if (RT.mistFBO) { gl.deleteTexture(RT.sceneDepth); gl.deleteTexture(RT.mistTex); gl.deleteFramebuffer(RT.mistFBO); gl.deleteFramebuffer(RT.mistComposite); }
   if (RT.mirrorFBO) {
     gl.deleteFramebuffer(RT.mirrorFBO); gl.deleteTexture(RT.mirrorTex); gl.deleteRenderbuffer(RT.mirrorDepth);
@@ -22875,12 +22978,11 @@ function resize() {
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
   checkFBO('水面倒影 ' + COLOR_FORMAT_NAME + '/DEPTH_COMPONENT16');
   // Some drivers advertise a multisample count that the colour/depth pair cannot use.
-  const sceneBuffer = (count) => {
+  if (samples) {
     const allocate = (format) => {
       const buffer = gl.createRenderbuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-      if (count) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, w, h);
-      else gl.renderbufferStorage(gl.RENDERBUFFER, format, w, h);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
       return buffer;
     };
     RT.msC = allocate(COLOR_FORMAT);
@@ -22888,11 +22990,9 @@ function resize() {
     RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
-    return checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${count}`, count > 0);
-  };
-  if (!sceneBuffer(samples)) {
-    gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD);
-    sceneBuffer(0);
+    if (!checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${samples}`, true)) {
+      releaseMultisampleTarget();
+    }
   }
   RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
   RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
@@ -31222,7 +31322,7 @@ function templeDaylight() {
   return smooth(-.12,.36,Sky.sunDir[1])*(1-.44*Weather.cur.dark);
 }
 function drawUndersea(x, z) {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0,0,RT.w,RT.h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0,0,RT.w,RT.h);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
   let P = PR.undersea; gl.useProgram(P.p);
@@ -31585,8 +31685,7 @@ function drawSeaMist(W) {
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
   if (spray*.6+moisture+reefSpray < .045) return false;
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
-  gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+  resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
@@ -31696,7 +31795,7 @@ function render(omit) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
   gl.activeTexture(gl.TEXTURE0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms); gl.viewport(0, 0, RT.w, RT.h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0, 0, RT.w, RT.h);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   // Resolve the opaque island depths before shading water or the overlapping
@@ -31833,7 +31932,7 @@ function render(omit) {
     const bearing=Storm.bolt[0];
     setU(P,'uRainBolt',[Math.sin(bearing)*.982,.189,Math.cos(bearing)*.982,Storm.flash]);
     setU(P,'uCount',count);
-    gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLES,0,6,576+Math.ceil(count));
+    gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,576+Math.ceil(count));
   }
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
@@ -31860,6 +31959,12 @@ function render(omit) {
   gl.disable(gl.BLEND); gl.depthMask(true);
   finishScene(W,sceneResolved);
 }
+function resolveSea(mask) {
+  // Single-sample drivers already drew into the composite textures.
+  if (!RT.ms) return;
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
+  gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,mask,gl.NEAREST);
+}
 function finishScene(W,sceneResolved=false) {
   let P;
   const sun=Sky.sunDir;
@@ -31868,8 +31973,7 @@ function finishScene(W,sceneResolved=false) {
   const air=!TempleView.active && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
   if (!sceneResolved) {
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, RT.sceneFBO);
-    gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0),gl.NEAREST);
+    resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));
   }
   gl.disable(gl.DEPTH_TEST);
   ElderGaze.remember();
@@ -34612,17 +34716,22 @@ function frame(now) {
         Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
       if (!paused) {
         // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
+        const measure=RenderResolution.automatic && !coverVisible;
+        const simStart=measure ? performance.now() : 0;
         if (elapsed>0 && elapsed<5) {
           const pilot=PassagePilot.target, before=S.simT;
           advanceFrame(Math.min(elapsed,.5));
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
-        if(!coverVisible) RenderResolution.observe(elapsed);
+        if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
       }
       // Keep the clock running under the cover. The first frame, unlike
       // subsequent covered frames, must be drawn even with an open panel.
       if ((!paused && !coverVisible) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
-        render();
+        const timed=!paused && !coverVisible && RenderResolution.automatic &&
+          (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
+        try { render(); }
+        finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
       }
       coverWasVisible=coverVisible;
     }

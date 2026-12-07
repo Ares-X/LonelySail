@@ -85,13 +85,17 @@ async function framebufferFailures(page) {
   await page.goto(url+'?test');
   await page.waitForFunction(() => !!window.GAME);
   const result = await page.evaluate(() => {
-    GAME.step(1/30); GAME.render();
-    gl.bindRenderbuffer(gl.RENDERBUFFER,RT.msC);
-    return [window.rejectedSamples,gl.getRenderbufferParameter(gl.RENDERBUFFER,gl.RENDERBUFFER_SAMPLES),
-      gl.getError(),document.querySelector('#err').textContent];
+    let copies=0;
+    const blit=gl.blitFramebuffer;
+    gl.blitFramebuffer=function(...args){copies++;return blit.apply(this,args);};
+    try {GAME.step(1/30); GAME.render();} finally {gl.blitFramebuffer=blit;}
+    gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);
+    const depthType=gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    return [window.rejectedSamples,RT.ms===null,depthType===gl.TEXTURE,copies,gl.getError(),document.querySelector('#err').textContent];
   });
   assert.ok(result[0]>0,'test backend must offer an MSAA sample count');
-  assert.deepEqual(result.slice(1),[0,0,'']);
+  assert.deepEqual(result.slice(1),[true,true,0,0,'']);
   await page.goto(url+'?test&failRain');
   await page.locator('#err button').waitFor();
   assert.match(await page.locator('#err').textContent(),/雨幕.*0x8cdd/s);

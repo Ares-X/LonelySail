@@ -139,12 +139,17 @@ async function main() {
       const orig = gl.getInternalformatParameter.bind(gl);
       gl.getInternalformatParameter = () => null;
       const prevW = RT.w;
+      const advertised = RT.supportedSamples;
+      delete RT.supportedSamples;
       RT.w = 0;
       try {
         resize();
-        return RT.w === prevW && gl.getError() === 0;
+        return RT.w === prevW && RT.supportedSamples === 0 && !RT.ms && gl.getError() === 0;
       } finally {
+        RT.supportedSamples = advertised;
         gl.getInternalformatParameter = orig;
+        RT.w = 0;
+        resize();
       }
     });
     assert.equal(resizeSafe, true, 'resize() handles null getInternalformatParameter');

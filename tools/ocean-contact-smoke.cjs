@@ -75,7 +75,7 @@ function measure() {
           Boat.x=520;
           const before=Waves.originX;
           GAME.step(1/60);
-          for(let f=0;f<150;f++)RenderResolution.observe(.042);
+          for(let f=0;f<150;f++)RenderResolution.observe(.022+.010*(RenderResolution.level-4));
           GAME.render();
           return [Waves.originX-before,RenderResolution.level];
         });
