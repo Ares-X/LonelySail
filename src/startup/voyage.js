@@ -3,7 +3,7 @@ Galley.init(); ShoreSalvage.init(); MailRelay.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
 canvas.addEventListener('webglcontextlost', () => {
   if (!Ledger.loaded) return;
-  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
+  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint(); VoyageLog.flush(true);
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
   pendingVoyageWrites=Ledger.ready.then(()=>new Promise(resolve=>{
@@ -160,7 +160,7 @@ function resumeVoyageAudio() {
 }
 document.addEventListener('visibilitychange', () => {
   resetVoyageClock();
-  if (document.hidden) { resetInput(); Storm.pending = null; }
+  if (document.hidden) { resetInput(); Storm.pending = null; VoyageLog.flush(true); }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();

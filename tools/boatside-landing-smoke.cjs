@@ -83,6 +83,10 @@ async function main(){
     await page.locator('#fish-action').click(); await page.keyboard.press('n');
     assert.equal(await page.evaluate(()=>Fishing.phase),'ready');
     assert.deepEqual(await count(page,giant.name),{guide:before.guide+1,hold:before.hold},'放流与重复按键不重复结算');
+    await page.waitForFunction(()=>Ledger.state.logbook.voyages.some(v=>v.events.some(e=>e.label.startsWith('放流'))));
+    const release=await page.evaluate(()=>Ledger.state.logbook.voyages.flatMap(v=>v.events).filter(e=>e.id.startsWith('fish:')));
+    assert.equal(release.length,1,'舷边测量和实际放流只生成一条放流日志');
+    assert.match(release[0].label,/^放流/);
 
     const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     phone.on('pageerror',e=>errors.push(e.message));

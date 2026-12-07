@@ -263,6 +263,9 @@ async function main() {
       }
     }
     assert.equal(await page.evaluate(()=>Ledger.state.fishMarket.bait.worm),10);
+    const keeps=await page.evaluate(()=>Ledger.state.logbook.voyages.flatMap(v=>v.events).filter(e=>e.label==='留存沙丁鱼'));
+    assert.equal(keeps.length,2,'两尾入舱各写一条留存日志，跨页结算不重复');
+    assert.notEqual(keeps[0].id,keeps[1].id);
     await page.keyboard.press('Escape');
     const catchValue=await page.evaluate(()=>Ledger.state.fishMarket.hold.sardine.value);
 

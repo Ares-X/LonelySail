@@ -525,6 +525,21 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #office-content .nature-remove{display:grid;place-items:center;min-width:42px;padding:0;background:transparent;border-color:transparent;color:#686756}
 #office-content .nature-remove:hover{background:#f2dcd0;color:#813c29}
 .nature-index{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+#office-content .nature-photo-controls{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+#office-content .nature-photo-controls button{padding-inline:7px}
+#office-content :is(.voyage-log-history,.voyage-log-history details){display:grid;gap:10px}
+#office-content .voyage-log-history{margin-top:12px}
+#office-content .voyage-log-history details{border-block-start:1px solid #ad986e75;padding:9px 0}
+#office-content .voyage-log-history summary{cursor:pointer;font-weight:600;color:#2d4b3f}
+#office-content .voyage-log-history ol{list-style:none;padding:0;margin:8px 0}
+#office-content .voyage-log-history li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;border-bottom:1px solid #ad986e48}
+#office-content .voyage-log-history time{color:#665636;font:12px var(--mono)}
+#office-content .voyage-log-history button{margin:4px 0;min-height:36px}
+#office-content :is(#voyage-log-search,.voyage-log-history textarea,#postcard-message){max-width:100%;padding:8px;border:1px solid #96866592;
+  border-radius:3px;background:#fff7df;color:#304038;font:16px var(--sans)}
+#office-content #voyage-log-search{width:min(100%,300px);box-sizing:border-box}
+#office-content :is(.voyage-log-history textarea,#postcard-message){display:block;box-sizing:border-box;width:100%;max-width:600px;margin:8px 0;resize:vertical}
+#postcard-preview{display:block;max-width:100%;max-height:min(44dvh,370px);width:auto;height:auto;margin-inline:auto}
 #office-content .nature-index button{color:#2d5348;background:transparent}
 @media(max-width:510px){
   .nature-site{grid-template-columns:1fr}.nature-site-image{min-height:126px;max-height:18dvh;background-position:50% 29%}
@@ -25838,10 +25853,12 @@ const Naturalist = {
       });
       if (!visible) { this.report('船帆或山影挡着了，换个角度再拍。'); return; }
       const photo={id:crypto.getRandomValues(new Uint32Array(4)).join('-'),title:subject.title,
-        water:SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海',clock:shipClock(),image:picture.toDataURL('image/jpeg',.82)};
+        ...VoyageLog.position(),ship:Boat.ship.name,image:picture.toDataURL('image/jpeg',.82)};
+      const observation=VoyageLog.photoEvent(photo);
       await Ledger.change(draft=>{
         if (draft.journal.photos.length>=this.capacity) throw new Error('相册已满，请在手记中移除一张照片。');
         draft.journal.photos.unshift(photo);
+        VoyageLog.merge(draft.logbook,observation);
       });
       this.report('已收入手记 · '+photo.title+' · '+photo.clock);
     } catch(error) { this.report(error.message || '照片未能保存。'); }
@@ -25885,7 +25902,14 @@ const Naturalist = {
         }); }
         catch(error) { UI.toast(error.message); }
       };
-      caption.append(text,remove); figure.append(img,caption); gallery.append(figure);
+      const postcard=action('camera','明信片',()=>{
+        VoyageJournal.photo=entry;
+        PortOffice.visit('postcard');
+      });
+      postcard.setAttribute('aria-label','制作明信片 · '+entry.title);
+      const controls=make('div','nature-photo-controls');
+      controls.append(postcard,remove);
+      caption.append(text,controls); figure.append(img,caption); gallery.append(figure);
     }
     const index=make('div','nature-index');
     if (!photos.length) {
@@ -25898,6 +25922,7 @@ const Naturalist = {
       index.append(waters);
       root.replaceChildren(head,gallery,index);
     }
+    index.prepend(action('book','航海日志',()=>PortOffice.visit('voyages')));
     index.append(action('book','翻阅鱼类图鉴',()=>FishingHUD.openBook(false)));
   }
 };
@@ -25905,6 +25930,274 @@ byId('nature-shutter').onclick=()=>Naturalist.capture();
 byId('nature-stow').onclick=()=>Naturalist.close();
 byId('nature-zoom').onclick=()=>{
   Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').lastElementChild.textContent=Naturalist.zoom+'×'; Cam.update(0);
+};
+
+/* One local history entry per continuous sail. IndexedDB writes are batched. */
+const VoyageLog = {
+  voyageLimit:24, eventLimit:36, noteLimit:320,
+  id:null, pending:[], nextSample:0, lastWrite:-Infinity, savedDistance:0,
+  port:null, portCandidate:null, portSince:0, weather:null, weatherCandidate:null, weatherSince:0, leg:0,
+  fresh() { return {voyages:[]}; },
+  validId(id) { return typeof id==='string' && /^(?:\d{1,10}-){2}\d{1,10}$/.test(id); },
+  validate(book) {
+    const text=(value,limit)=>typeof value==='string' && value.length<=limit;
+    const stamp=value=>Number.isSafeInteger(value) && value>0 && value<=8640000000000000;
+    const ids=new Set();
+    if (book.voyages.length>this.voyageLimit) throw Error('航程日志数量超出上限。');
+    for (const v of book.voyages) {
+      if (!this.validId(v?.id) || ids.has(v.id) || !stamp(v.started) || !text(v.note,this.noteLimit) ||
+          !text(v.ship,48) || !Number.isSafeInteger(v.distance) || v.distance<0 ||
+          !Array.isArray(v.events) || v.events.length>this.eventLimit) throw Error('航程日志格式无效。');
+      ids.add(v.id);
+      const keys=new Set();
+      for (const e of v.events) {
+        if (!text(e?.id,112) || keys.has(e.id) || !text(e.label,80) || !text(e.water,48) ||
+            !text(e.clock,5) || !Number.isSafeInteger(e.x) || !Number.isSafeInteger(e.z) ||
+            Math.abs(e.x-DEPARTURE.x)>Globe.width/2+1 || Math.abs(e.z-DEPARTURE.z)>Globe.pole+128)
+          throw Error('航程日志事件格式无效。');
+        keys.add(e.id);
+      }
+    }
+  },
+  position() {
+    const x=Weather.absX(), z=Weather.absZ();
+    return {x:Math.round(Globe.xNear(x,DEPARTURE.x)),z:Math.round(clamp(z,DEPARTURE.z-Globe.pole,DEPARTURE.z+Globe.pole)),
+      water:SeaRegions.at(x,z)?.name || '公海',clock:shipClock()};
+  },
+  coordinates(x,z) {
+    const lat=Globe.latitude(z)*90, lon=-Globe.dx(x-DEPARTURE.x)*360/Globe.width;
+    return Math.abs(lat).toFixed(2)+'°'+(lat<0?'S':'N')+' '+Math.abs(lon).toFixed(2)+'°'+(lon<0?'W':'E');
+  },
+  begin() {
+    if (this.id) return;
+    const resumed=recoveredVoyage?.logbook;
+    const restored=resumed && this.validId(resumed.id) && Number.isSafeInteger(resumed.started) &&
+      resumed.started>0 && resumed.started<=8640000000000000;
+    this.id=restored ? resumed.id : crypto.getRandomValues(new Uint32Array(3)).join('-');
+    this.started=restored ? resumed.started : Date.now();
+    this.port=this.portCandidate=PortOffice.atPort();
+    this.weather=skyReading(Weather.cur)[1];
+    this.leg=Math.floor(S.dist/600);
+    if (restored) this.savedDistance=Math.floor(S.dist);
+    else this.add('departure','启航 · '+this.weather);
+  },
+  add(id,label,position=this.position()) {
+    this.pending.push({id,label,x:position.x,z:position.z,water:position.water,clock:position.clock});
+    if (this.pending.length>this.eventLimit) this.pending.splice(1,1);
+  },
+  update() {
+    if (!underway || !scenePresented || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
+    this.begin();
+    this.nextSample=S.simT+2;
+    const port=PortOffice.atPort();
+    if (port!==this.portCandidate) {
+      this.portCandidate=port;
+      this.portSince=S.simT;
+    } else if (port!==this.port && S.simT-this.portSince>=5) {
+      this.port=port;
+      if (port) this.add('port:'+port.id+':'+Date.now(),'驶入'+port.name+'水域');
+    }
+    const leg=Math.floor(S.dist/600);
+    if (leg>this.leg) {
+      this.leg=leg;
+      this.add('leg:'+leg,'航过 '+distanceText(S.dist,2));
+    }
+    const weather=skyReading(Weather.cur)[1];
+    if (weather!==this.weatherCandidate) {
+      this.weatherCandidate=weather;
+      this.weatherSince=S.simT;
+    } else if (weather!==this.weather && S.simT-this.weatherSince>=12) {
+      this.weather=weather;
+      this.add('weather:'+Date.now(),'海况转为'+weather);
+    }
+    this.flush();
+  },
+  snapshot(events=[]) {
+    return {id:this.id,started:this.started,ship:Boat.ship.name,distance:Math.floor(S.dist),events};
+  },
+  merge(book,data) {
+    let entry=book.voyages.find(v=>v.id===data.id);
+    if (!entry) {
+      entry={id:data.id,started:data.started,ship:data.ship,distance:0,note:'',events:[]};
+      book.voyages.unshift(entry);
+      book.voyages.sort((a,b)=>b.started-a.started);
+      book.voyages.length=Math.min(book.voyages.length,this.voyageLimit);
+    }
+    entry.distance=Math.max(entry.distance,data.distance);
+    for (const event of data.events) {
+      if (entry.events.some(e=>e.id===event.id)) continue;
+      entry.events.push(event);
+      if (entry.events.length>this.eventLimit) entry.events.splice(1,1);
+    }
+  },
+  flush(force=false) {
+    if (!this.id || this.writing || Ledger.restarting || (!this.pending.length && S.dist-this.savedDistance<25) ||
+        (!force && performance.now()-this.lastWrite<30000)) return;
+    const batch=this.pending.splice(0);
+    const record=this.snapshot(batch);
+    this.lastWrite=performance.now(); this.writing=true;
+    return Ledger.change(draft=>this.merge(draft.logbook,record)).then(()=>{
+      this.savedDistance=Math.max(this.savedDistance,record.distance);
+    }).catch(error=>{
+      this.pending=batch.concat(this.pending).slice(-this.eventLimit);
+      console.warn('航海日志',error);
+    }).finally(()=>{this.writing=false;});
+  },
+  photoEvent(photo) {
+    this.begin();
+    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:'拍下'+photo.title,
+      x:photo.x,z:photo.z,water:photo.water,clock:photo.clock}]);
+  },
+  fishEvent(key,label) {
+    this.begin();
+    const p=this.position();
+    return this.snapshot([{...p,id:'fish:'+key,label}]);
+  }
+};
+
+const VoyageJournal = {
+  search:'', selected:null, photo:null, drafts:new Map(),
+  render(root) {
+    const title=document.createElement('h3');
+    title.textContent='航海日志';
+    const album=document.createElement('button');
+    album.type='button'; album.className='nature-action';
+    album.textContent='航海相册'; album.onclick=()=>PortOffice.visit('journal');
+    const head=document.createElement('div');
+    head.className='nature-head'; head.append(title,album);
+    const search=document.createElement('input');
+    search.id='voyage-log-search'; search.type='search'; search.placeholder='查找船名、海域或笔记';
+    search.setAttribute('aria-label','查找航海日志'); search.value=this.search;
+    const history=document.createElement('div');
+    history.className='voyage-log-history';
+    const draw=()=>{
+      const needle=search.value.trim().toLocaleLowerCase();
+      const match=Ledger.state.logbook.voyages.filter(v=>!needle ||
+        [v.ship,v.note,...v.events.map(e=>e.water+' '+e.label)].some(text=>text.toLocaleLowerCase().includes(needle)));
+      history.replaceChildren();
+      for (const v of match) {
+        const details=document.createElement('details');
+        const summary=document.createElement('summary');
+        const time=new Date(v.started).toLocaleDateString('zh-CN');
+        summary.textContent=time+' · '+v.ship+' · '+distanceText(v.distance,2);
+        details.open=this.selected ? v.id===this.selected : v===match[0];
+        summary.onclick=()=>{this.selected=details.open ? null : v.id;};
+        const timeline=document.createElement('ol');
+        for (const e of v.events) {
+          const item=document.createElement('li');
+          const stamp=document.createElement('time');
+          stamp.textContent=e.clock;
+          const label=document.createElement('span');
+          label.textContent=e.label+' · '+e.water;
+          const map=document.createElement('button');
+          map.type='button'; map.className='nature-action';
+          map.textContent='在海图标记';
+          map.onclick=()=>UI.locateOnChart({id:'log-'+e.id,kind:'sounding',name:e.label,x:e.x,z:e.z,R:8,radius:25,
+            description:e.water+' · '+VoyageLog.coordinates(e.x,e.z)});
+          item.append(stamp,label,map); timeline.append(item);
+        }
+        const note=document.createElement('textarea');
+        note.id='voyage-note-'+v.id; note.rows=3; note.maxLength=VoyageLog.noteLimit;
+        note.value=this.drafts.get(v.id) ?? v.note; note.placeholder='为这次航程留一句话';
+        note.oninput=()=>this.drafts.set(v.id,note.value);
+        note.setAttribute('aria-label','为'+time+'的航程写笔记');
+        const save=document.createElement('button');
+        save.type='button'; save.className='nature-action'; save.textContent='保存笔记';
+        save.onclick=async()=>{
+          save.disabled=true;
+          const text=note.value;
+          try {
+            await Ledger.change(draft=>{
+              const row=draft.logbook.voyages.find(x=>x.id===v.id);
+              if (!row) throw Error('这次航程已滚出日志。');
+              row.note=text.trim();
+            });
+            if (this.drafts.get(v.id)===text) this.drafts.delete(v.id);
+            PortOffice.status.textContent='笔记已保存。';
+          } catch (err) { PortOffice.status.textContent=err.message; }
+          finally {save.disabled=false;}
+        };
+        details.append(summary,timeline,note,save); history.append(details);
+      }
+      if (!match.length) {
+        const empty=document.createElement('p');
+        empty.textContent=needle ? '没有匹配的航程。' : '启航后，沿途的航迹与见闻会记在这里。';
+        history.append(empty);
+      }
+    };
+    search.oninput=()=>{this.search=search.value; draw();};
+    root.replaceChildren(head,search,history);
+    draw();
+  },
+  async postcard(root) {
+    const photo=this.photo;
+    if (!photo) {PortOffice.visit('journal'); return;}
+    const head=document.createElement('div');
+    head.className='nature-head';
+    const title=document.createElement('h3'); title.textContent='海上明信片';
+    const back=document.createElement('button');
+    back.type='button'; back.className='nature-action'; back.textContent='返回相册';
+    back.onclick=()=>PortOffice.visit('journal');
+    head.append(title,back);
+    const preview=document.createElement('canvas');
+    preview.id='postcard-preview'; preview.width=800; preview.height=610;
+    preview.setAttribute('aria-label','明信片预览');
+    const message=document.createElement('textarea');
+    message.id='postcard-message'; message.maxLength=96; message.rows=2;
+    message.placeholder='写一句想留在明信片上的话';
+    message.setAttribute('aria-label','明信片留言');
+    const download=document.createElement('button');
+    download.type='button'; download.id='postcard-download'; download.className='nature-action';
+    download.textContent='下载 PNG'; download.disabled=true;
+    root.replaceChildren(head,preview,message,download);
+    try {
+      const source=await Naturalist.readImage(photo);
+      if (!source) throw Error('照片未能读取。');
+      const image=new Image(); image.src=source;
+      await image.decode();
+      if (!preview.isConnected) return;
+      const draw=()=>this.drawCard(preview,image,photo,message.value);
+      message.oninput=draw; draw();
+      download.disabled=false;
+      download.onclick=()=>preview.toBlob(blob=>{
+        if (!blob) {PortOffice.status.textContent='明信片未能生成。'; return;}
+        const href=URL.createObjectURL(blob);
+        const link=document.createElement('a');
+        link.href=href; link.download='孤帆-海上明信片.png'; link.click();
+        setTimeout(()=>URL.revokeObjectURL(href),5000);
+      },'image/png');
+    } catch {
+      if (preview.isConnected) PortOffice.status.textContent='照片未能读取。';
+    }
+  },
+  drawCard(preview,image,photo,message) {
+    const c=preview.getContext('2d'), w=preview.width;
+    c.fillStyle='#f4ead3'; c.fillRect(0,0,w,preview.height);
+    c.strokeStyle='#9a8155'; c.strokeRect(19.5,19.5,w-39,preview.height-39);
+    c.fillStyle='#263b35'; c.font='600 23px Georgia, serif';
+    c.fillText('孤帆 · '+photo.title,38,51,724);
+    const scale=Math.min(724/image.naturalWidth,388/image.naturalHeight);
+    const width=image.naturalWidth*scale, height=image.naturalHeight*scale;
+    c.fillStyle='#d9c9a9'; c.fillRect(38,65,724,388);
+    c.drawImage(image,(w-width)/2,65+(388-height)/2,width,height);
+    c.fillStyle='#514a37'; c.font='16px system-ui, sans-serif';
+    const coordinates=Number.isFinite(photo.x) && Number.isFinite(photo.z) ? VoyageLog.coordinates(photo.x,photo.z) : '';
+    c.fillText([photo.water,coordinates,photo.ship,photo.clock].filter(Boolean).join('  ·  '),38,478,724);
+    c.strokeStyle='#bda77e'; c.beginPath(); c.moveTo(38,491.5); c.lineTo(762,491.5); c.stroke();
+    c.font='italic 19px Georgia, serif'; c.fillStyle='#383d31';
+    const lines=[];
+    for (const paragraph of message.split('\n')) {
+      let line='';
+      for (const ch of paragraph) {
+        if (c.measureText(line+ch).width>724) {lines.push(line); line='';}
+        line+=ch;
+      }
+      lines.push(line);
+    }
+    const visible=lines.slice(0,4);
+    if (lines.length>4) visible[3]=visible[3].slice(0,-1)+'…';
+    for (const [i,line] of visible.entries()) c.fillText(line,38,516+20*i,724);
+  }
 };
 
 /* ---------- HUD ---------- */
@@ -27198,7 +27491,14 @@ const Fishing = {
     } else if (this.phase==='bite') {
       this.setHook();
     } else if (this.phase==='landed' || this.phase==='lost') {
-      if (this.phase==='landed' && this.alongside(this.catchFish)) FishingVisual.release(this.catchFish);
+      if (this.phase==='landed' && this.alongside(this.catchFish)) {
+        const fish=this.catchFish;
+        FishingVisual.release(fish);
+        if (fish.voyageReceipt) {
+          const release=VoyageLog.fishEvent(fish.voyageReceipt,'放流'+fish.species.name);
+          Ledger.change(draft=>VoyageLog.merge(draft.logbook,release)).catch(error=>UI.toast('放流日志未保存 · '+error.message));
+        }
+      }
       this.reset();
     }
   },
@@ -27871,6 +28171,7 @@ const Fishing = {
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
+    fish.voyageReceipt=key;
     FishMarket.recordCatch(key,fish,note,kept).then(()=>{
       this.pendingNotes.delete(key); this.readLog();
       if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
@@ -28041,12 +28342,16 @@ const FishMarket = {
   },
   recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
-    const slip={species,value,kg,note,kept,archiveId:Ledger.state?.archiveId};
+    const log=kept ? VoyageLog.fishEvent(key,'留存'+fish.species.name) : null;
+    const slip={species,value,kg,note,kept,log,archiveId:Ledger.state?.archiveId};
     try { localStorage.setItem(key,JSON.stringify(slip)); }
     catch {
       // With no localStorage slip, retire the optimistic note at commit before
       // the open guide combines the new ledger with this tab's pending catches.
-      return Ledger.change(({fishMarket})=>this.credit(fishMarket,slip),()=>Fishing.pendingNotes.delete(key));
+      return Ledger.change(draft=>{
+        this.credit(draft.fishMarket,slip);
+        if (log) VoyageLog.merge(draft.logbook,log);
+      },()=>Fishing.pendingNotes.delete(key));
     }
     return Ledger.ready.then(()=>this.settle([key]));
   },
@@ -28065,7 +28370,7 @@ const FishMarket = {
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
-    const settled=await Ledger.write(({fishMarket,archiveId},store)=>{
+    const settled=await Ledger.write(({fishMarket,archiveId,logbook},store)=>{
       const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
       const done=[];
       for (const key of keys) {
@@ -28087,7 +28392,15 @@ const FishMarket = {
           }
           // Skip a previous voyage's catch if it landed during restoration. Keep
           // the receipt until localStorage cleanup succeeds, as for credited fish.
-          if (slip.archiveId===archiveId) this.credit(fishMarket,slip);
+          if (slip.archiveId===archiveId) {
+            this.credit(fishMarket,slip);
+            const log=slip.log;
+            if (log && VoyageLog.validId(log.id) && Number.isSafeInteger(log.started) &&
+                Number.isSafeInteger(log.distance) && Array.isArray(log.events) && log.events.length<=1) {
+              // Fish settlement is authoritative even if optional history data is damaged.
+              try { VoyageLog.validate({voyages:[{...log,note:''}]}); VoyageLog.merge(logbook,log); } catch {}
+            }
+          }
           receipts.push(key);
         }
         done.push(key);
@@ -31352,6 +31665,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
 }
 function presentVoyage(presentDt) {
   const W=Weather.cur;
+  VoyageLog.update();
   Storm.update(presentDt,W);
   ReefSwimmers.update();
   ElderGaze.update(presentDt,W);
@@ -32824,7 +33138,8 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
+      journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -32848,6 +33163,7 @@ const Ledger = {
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
     }
+    VoyageLog.validate(saved.logbook);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
@@ -34116,6 +34432,7 @@ const PortOffice = {
   },
   visit(tab) {
     this.tab=tab; this.readLetter=false;
+    if (tab==='voyages') VoyageLog.flush(true);
     this.status.textContent='';
     this.refresh();
     this.content.scrollTop=0;
@@ -34143,7 +34460,8 @@ const PortOffice = {
     byId('office-title').textContent=port?.name || '海上翻看';
     byId('office-place').textContent=port ? '港务 · 港区内' : '港务 · 航行中';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
-    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(this.tab===b.dataset.office));
+    const highlighted=['voyages','postcard'].includes(this.tab) ? 'journal' : this.tab;
+    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
     const active=document.activeElement, scroll=this.content.scrollTop;
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
@@ -34159,6 +34477,8 @@ const PortOffice = {
     else if (this.tab==='mail') OffshoreMail.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
     else if (this.tab==='journal') Naturalist.render(this.content);
+    else if (this.tab==='voyages') VoyageJournal.render(this.content);
+    else if (this.tab==='postcard') VoyageJournal.postcard(this.content);
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
@@ -34359,7 +34679,8 @@ function saveGraphicsVoyage() {
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
-  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast};
+  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
+    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started}};
   try {
     history.replaceState({...history.state,loneSailPosition:b},'');
     return true;
@@ -35365,7 +35686,7 @@ Galley.init(); ShoreSalvage.init(); MailRelay.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
 canvas.addEventListener('webglcontextlost', () => {
   if (!Ledger.loaded) return;
-  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
+  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint(); VoyageLog.flush(true);
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
   pendingVoyageWrites=Ledger.ready.then(()=>new Promise(resolve=>{
@@ -35522,7 +35843,7 @@ function resumeVoyageAudio() {
 }
 document.addEventListener('visibilitychange', () => {
   resetVoyageClock();
-  if (document.hidden) { resetInput(); Storm.pending = null; }
+  if (document.hidden) { resetInput(); Storm.pending = null; VoyageLog.flush(true); }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();

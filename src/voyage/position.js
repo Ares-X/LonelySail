@@ -21,7 +21,8 @@ function saveGraphicsVoyage() {
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
-  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast};
+  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
+    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started}};
   try {
     history.replaceState({...history.state,loneSailPosition:b},'');
     return true;

@@ -47,6 +47,8 @@
     "navigation/pilotage.js",
     "input/helm.js",
     "journal/naturalist.js",
+    "journal/voyage-log.js",
+    "journal/voyage-journal.js",
     "ui/hud.js",
     "fishing/grounds-and-gear.js",
     "fishing/angling.js",
