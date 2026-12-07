@@ -120,6 +120,7 @@
     "startup/frame-loop.js",
     "render/coordinator.js",
     "community/bottles.js",
+    "community/encounter-pose.js",
     "community/encounter-network.js",
     "community/encounter-watch.js",
     "startup/voyage.js"

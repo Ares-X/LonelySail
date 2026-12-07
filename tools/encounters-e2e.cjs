@@ -35,20 +35,7 @@ async function consent(page) {
   await page.locator('#encounter-toggle').click();
   await page.locator('#chart .panel-close').click();
 }
-async function stats(page) {
-  return page.evaluate(async ()=>{
-    const report=await EncounterWatch.network.getStats();
-    if (!report) return null;
-    const rows=[...report.values()];
-    const link=rows.find(row=>row.type==='transport' && row.selectedCandidatePairId);
-    const pair=link ? report.get(link.selectedCandidatePairId) :
-      rows.find(row=>row.type==='candidate-pair' && row.nominated && row.state==='succeeded');
-    const channel=rows.find(row=>row.type==='data-channel' && row.label==='lonelysail-pose-v1');
-    return {local:report.get(pair?.localCandidateId)?.candidateType,
-      remote:report.get(pair?.remoteCandidateId)?.candidateType,
-      sent:channel?.messagesSent,received:channel?.messagesReceived};
-  });
-}
+const stats=page=>page.evaluate(()=>EncounterWatch.network.inspectPeerPath());
 
 (async()=>{
   const launch={headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
@@ -74,7 +61,11 @@ async function stats(page) {
     }
     const entry=new URL('/?test&nostart',site);
     await Promise.all([a,b].map(page=>page.goto(entry.href,{waitUntil:'domcontentloaded',timeout:45000})));
-    await Promise.all([a,b].map(page=>page.waitForFunction(()=>window.GAME && EncounterWatch.network,undefined,{timeout:45000})));
+    await Promise.all([a,b].map(page=>page.waitForFunction(()=>{
+      if (!window.GAME || !EncounterWatch.network) return false;
+      if (document.documentElement.dataset.boot!=='ready') GAME.render();
+      return document.documentElement.dataset.boot==='ready';
+    },undefined,{timeout:45000})));
     assert.equal(authCalls.length,0);
     assert.equal(signal.length,0);
 
@@ -86,7 +77,7 @@ async function stats(page) {
 
     const paths=await Promise.all([a,b].map(stats));
     for (const selected of paths) {
-      assert.ok(['host','srflx','prflx'].includes(selected.local),JSON.stringify(selected));
+      assert.ok(['host','srflx','prflx'].includes(selected?.local),JSON.stringify(selected));
       assert.ok(['host','srflx','prflx'].includes(selected.remote),JSON.stringify(selected));
       assert.ok(selected.sent>0 && selected.received>0,JSON.stringify(selected));
     }

@@ -1,7 +1,6 @@
 // Signaling uses coarse chart cells. Precise boat poses travel on one WebRTC connection.
 class EncounterNetwork {
   static protocol='lonelysail-encounters-v1';
-  static channelLabel='lonelysail-pose-v1';
   static cellSize=2400;
   static tickMs=500;
   static renewMs=25000;
@@ -43,8 +42,33 @@ class EncounterNetwork {
     this.setStatus('idle');
   }
 
-  getStats() {
-    return this.peer?.pc.getStats().catch(()=>null) ?? Promise.resolve(null);
+  // The current SCTP ICE pair is authoritative, as in LonelySky's inspectPeerPath.
+  // Keep raw RTC candidates and addresses inside the transport.
+  async inspectPeerPath() {
+    const peer=this.peer, pc=peer?.pc;
+    if (peer?.channel?.readyState!=='open') return null;
+    const ice=pc.sctp?.transport?.iceTransport;
+    const hasCurrentPair=typeof ice?.getSelectedCandidatePair==='function';
+    const current=hasCurrentPair && ['connected','completed'].includes(ice.state) ? ice.getSelectedCandidatePair() : null;
+    if (hasCurrentPair && !current) return null;
+    const statistics=await pc.getStats().catch(()=>null);
+    if (this.peer!==peer || peer.channel?.readyState!=='open' || !statistics) return null;
+    let local=current?.local?.type, remote=current?.remote?.type;
+    if (!hasCurrentPair) {
+      const selected=new Set();
+      for (const entry of statistics.values()) {
+        if (entry.type==='transport' && typeof entry.selectedCandidatePairId==='string') selected.add(entry.selectedCandidatePairId);
+      }
+      if (selected.size!==1) return null;
+      const pair=statistics.get([...selected][0]);
+      if (pair?.type!=='candidate-pair' || pair.state!=='succeeded') return null;
+      local=statistics.get(pair.localCandidateId)?.candidateType;
+      remote=statistics.get(pair.remoteCandidateId)?.candidateType;
+    }
+    const channel=[...statistics.values()].find(entry=>entry.type==='data-channel' && entry.label===EncounterPose.label && entry.state==='open');
+    const candidateType=value=>['host','srflx','prflx','relay'].includes(value) ? value : null;
+    return {local:candidateType(local),remote:candidateType(remote),
+      sent:channel?.messagesSent ?? 0,received:channel?.messagesReceived ?? 0};
   }
 
   setStatus(status) {
@@ -147,8 +171,12 @@ class EncounterNetwork {
 
   sendSignal(value) {
     const socket=this.socket;
-    if (socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>32768) return false;
-    try { socket.send(JSON.stringify(value)); return true; }
+    if (socket?.readyState!==WebSocket.OPEN) return false;
+    // LonelySky's WebSocket writer checks both the frame and the resulting send queue.
+    const text=JSON.stringify(value);
+    const bytes=EncounterPose.utf8Bytes(text);
+    if (bytes>16384 || socket.bufferedAmount+bytes>32768) return false;
+    try { socket.send(text); return true; }
     catch { return false; }
   }
 
@@ -184,12 +212,11 @@ class EncounterNetwork {
     const peer=this.peer;
     if (!peer || !peer.open) return;
     if (now-peer.lastPoseAt>=EncounterNetwork.poseTimeoutMs) { this.failPeer(peer); return; }
-    if (!pose || peer.channel?.readyState!=='open' || peer.channel.bufferedAmount!==0) return;
-    try { peer.channel.send(JSON.stringify({v:1,seq:++peer.sent,...pose})); } catch {}
+    if (pose) EncounterPose.send(peer.channel,peer.poseFrame,pose);
   }
 
   receiveSignal(data) {
-    if (typeof data!=='string' || data.length>16384) return;
+    if (typeof data!=='string' || data.length>16384 || EncounterPose.utf8Bytes(data)>16384) return;
     let message;
     try { message=JSON.parse(data); } catch { return; }
     if (!message || typeof message.pairId!=='string' || !EncounterNetwork.id.test(message.pairId)) return;
@@ -220,7 +247,7 @@ class EncounterNetwork {
       return;
     }
     const peer={id,offerer,pc,open:false,channel:null,receivedDescription:false,
-      sent:0,received:0,lastReadAt:-Infinity,lastPoseAt:0};
+      poseFrame:{v:1,seq:0},received:0,lastReadAt:-Infinity,lastPoseAt:0};
     this.peer=peer;
     this.setStatus('negotiating');
     peer.deadline=setTimeout(()=>this.failPeer(peer),EncounterNetwork.peerTimeoutMs);
@@ -232,7 +259,7 @@ class EncounterNetwork {
   }
 
   async offer(peer) {
-    this.attachChannel(peer,peer.pc.createDataChannel(EncounterNetwork.channelLabel,{ordered:false,maxRetransmits:0}));
+    this.attachChannel(peer,peer.pc.createDataChannel(EncounterPose.label,EncounterPose.options));
     await this.sendDescription(peer,await peer.pc.createOffer());
   }
 
@@ -273,8 +300,7 @@ class EncounterNetwork {
   }
 
   attachChannel(peer,channel) {
-    if (this.peer!==peer || peer.channel || channel.label!==EncounterNetwork.channelLabel ||
-        channel.ordered || channel.maxRetransmits!==0) {
+    if (this.peer!==peer || peer.channel || !EncounterPose.accepts(channel)) {
       channel.close();
       return;
     }
@@ -292,13 +318,12 @@ class EncounterNetwork {
   }
 
   receivePose(peer,data) {
-    if (this.peer!==peer || typeof data!=='string' || data.length>380) return;
+    if (this.peer!==peer || peer.channel?.readyState!=='open') return;
     const now=performance.now();
     if (now-peer.lastReadAt<80) return;
     peer.lastReadAt=now;
-    let value;
-    try { value=JSON.parse(data); } catch { return; }
-    if (value?.v!==1 || !Number.isSafeInteger(value.seq) || value.seq<=peer.received || !this.validPose(value)) return;
+    const value=EncounterPose.read(data,peer.received);
+    if (!value || !this.validPose(value)) return;
     peer.received=value.seq;
     peer.lastPoseAt=now;
     const {x,z,heading,ship,sail}=value;
