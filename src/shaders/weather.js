@@ -23,12 +23,14 @@ void main(){
   float fade=1.-smoothstep(spacing*8.,spacing*10.,range);
   if(ring==1)fade*=smoothstep(32.,46.,range);
   fade*=smoothstep(5.,12.,range);
+  // Late droplets can still be visible when the cell reseeds or reaches its age cap.
+  fade*=smoothstep(0.,.16,min(cadence,1.78)-age);
   float scale=(ring==0?1.:1.68)*(.77+.49*random.x)*(.77+.12*min(6.,uSeaHeight));
   vec4 centre=uVP*vec4(site.x,0.,site.y,1.);
   bool drops=float(vid)>=uAerosolCount;
   if(drops)vid+=int(uDropStart-uAerosolCount);
   vSpray=vec4(0.);vJet=vec4(0.);gl_PointSize=1.;
-  if(fade<.002 || age>1.78 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
+  if(fade<.002 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
   // Correlated groups follow fingers of water tearing off the same ridge.
