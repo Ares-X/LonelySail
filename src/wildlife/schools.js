@@ -416,8 +416,32 @@ const Schools = {
       if (Islands.heightAt(nx,nz)<-.38) { s.x=nx; s.z=nz; }
       else { s.vx=0; s.vz=0; }
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
-      if (s.k>.06 && !Fishing.shoals.some(survey=>survey.source===s)) this.waterContacts(s,dt,false);
-      if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
+      const range=Math.hypot(s.x-Boat.x,s.z-Boat.z);
+      if (s.t>s.life || range>2500) { this.list.splice(i,1); continue; }
+      if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
+      // Near the boat, actual fins and bodies generate the short contacts.
+      // Mid-distance shoals leave a few wider swirls without simulating every fin.
+      if (range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48) this.waterContacts(s,dt,false);
+      this.feedingSigns(s,W,range);
+    }
+  },
+  feedingSigns(s,W,range) {
+    if (!s.schoolId || s.k<.25) return;
+    const period=8.6+.40*s.seed;
+    const window=Math.floor((s.t-5+s.seed*.52)/period);
+    if (window<0 || window===s.lastFeedingWindow) return;
+    s.lastFeedingWindow=window;
+    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42 || Sky.sunDir[1]<-.055) return;
+    const directionX=Math.sin(s.heading),directionZ=Math.cos(s.heading);
+    const radius=clamp(s.R*.40,2.6,4.5);
+    const first=(Math.floor(s.seed*97)+window*3)%s.count;
+    let emitted=0;
+    for (let i=0;i<s.count && emitted<2;i++) {
+      const fish=feedingTurn(s,(first+i)%s.count,S.t,radius);
+      if (fish.depth>Math.max(.12,.56*fish.length) || Islands.heightAt(fish.x,fish.z)>-.40) continue;
+      Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
+      if (!emitted) s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
+      emitted++;
     }
   },
   surfaceTracks:new WeakMap(),
@@ -453,7 +477,7 @@ const Schools = {
         const speed=Math.abs(gap-prev.gap)/dt, entry=gap<0;
         const since=gap/(gap-prev.gap);
         const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
-        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91));
+        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91),s.schoolId);
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);
           splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,

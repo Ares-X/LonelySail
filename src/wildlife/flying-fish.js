@@ -125,17 +125,17 @@ const Fish = {
       }`,PREC+`
       in vec2 vXZ;flat in vec4 vShape;uniform vec3 uLight;out vec4 o;
       void main(){
-        float t=vShape.x,end=vShape.w,entry=vShape.y,seed=vShape.z;
+        float t=vShape.x,end=vShape.w,entry=min(1.,vShape.y),foam=max(0.,vShape.y-1.),seed=vShape.z;
         vec2 q=vXZ/vec2(.80,1.13);float r=length(q), a=atan(q.y,q.x);
         float radius=.055+.66*t, aa=max(.012,fwidth(r)*.50);
         float d=r-radius-.025*sin(3.*a+seed+.6*t)-.014*sin(7.*a-seed);
-        float outer=1.-smoothstep(aa,aa+.021+.008*t,abs(d));
+        float outer=1.-smoothstep(aa,aa+.021+.008*t+.035*foam,abs(d));
         float inner=(1.-smoothstep(.013,.040+aa,abs(d+.13)))*smoothstep(.12,.38,t);
         float flank=abs(q.x)/max(.025,r),facet=.32+.68*smoothstep(-.72,.44,sin(3.*a+seed)+.60*sin(7.*a-seed-.6*t));
         float fan=smoothstep(.22,.82,flank+.20*(-q.y/max(.025,r)));
         float crest=(outer+.30*inner)*facet*fan;
         float stitch=exp(-14.*abs(q.x)-4.8*abs(q.y+.16))*(.6+.4*cos(28.*q.y))*(1.-smoothstep(.1,.53,t));
-        float alpha=(crest*.41+stitch*.54)*(1.-smoothstep(.09,end,t))*(.64+.36*entry);
+        float alpha=clamp((crest*(.41+.28*foam)+stitch*.54)*(1.-smoothstep(.09,end,t))*(.64+.36*entry),0.,1.);
         float dark=(1.-smoothstep(aa,.052+aa,abs(d+.053)))*fan*facet*(1.-smoothstep(.18,end,t))*.28;
         o=vec4(uLight*(.46*alpha+.035*dark),alpha+dark*(1.-alpha));
       }`,'flying fish surface rings');
@@ -172,9 +172,9 @@ const Fish = {
         tone:.83+.29*rng(),lead:i===0,launched:false,clearance:0});
     }
   },
-  surfaceRing(x,z,dx,dz,entry,seed,end) {
+  surfaceRing(x,z,dx,dz,entry,seed,end,schoolId=null) {
     if(this.rings.length === FISH_RINGS) this.rings.shift();
-    this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end});
+    this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end,schoolId});
   },
   contact(F,entry) {
     const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
