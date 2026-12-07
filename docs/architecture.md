@@ -21,6 +21,8 @@
 
 修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。小变更通过 PR 合入 `release/next` 后，GitHub Actions 运行构建和源码检查，再用 `wrangler-action` 发布 `dist/`，可在[预生产试玩站](https://lonelysail-staging.pages.dev/)验收。经过预生产验收的大版本再从 `release/next` 合入 `main`。`main` 触发同一[部署工作流](../.github/workflows/cloudflare-pages.yml)，将网页发布到 [lonelysail.app](https://lonelysail.app/)。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
 
+[联机架构](online-architecture.md)记录匿名身份、漂流瓶、预生产 Worker 与后续双人直连的接口和费用边界。
+
 ## 运行顺序
 
 `src/manifest.json` 列出样式叠放顺序和游戏脚本的求值顺序。构建器将游戏脚本接成一个经典脚本，保留旧版的词法作用域、函数声明提升和帧循环顺序。添加主游戏脚本时，把它放在对应目录并在清单中登记。场景模块内部使用 ES module import，构建时解析依赖。修改 GLSL 时，同时核对渲染代码设置的 uniform 与顶点布局。

@@ -2,6 +2,7 @@
   "styles": [
     "styles/hud.css",
     "styles/chart.css",
+    "styles/sea-bottles.css",
     "styles/fishing.css",
     "styles/journal.css",
     "styles/outfitters.css",
@@ -112,6 +113,7 @@
     "startup/graphics-recovery.js",
     "startup/frame-loop.js",
     "render/coordinator.js",
+    "community/bottles.js",
     "startup/voyage.js"
   ]
 }

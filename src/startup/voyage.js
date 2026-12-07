@@ -166,6 +166,8 @@ if (!savedAnchorage) {
 if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
+SeaBottles.init();
+Chart.openSharedWaypoint(location.hash);
 const sharedMarkId=QS.get('mark');
 if (sharedMarkId && !Chart.target) {
   const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);

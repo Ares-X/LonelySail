@@ -1,0 +1,24 @@
+<dialog id="sea-bottles" aria-labelledby="sea-bottles-title">
+  <header class="panel-head">
+    <h2 id="sea-bottles-title">漂流瓶</h2>
+    <button type="button" class="panel-close" aria-label="返回海图">×</button>
+  </header>
+  <div class="sea-bottles-paper">
+    <label class="sea-bottles-switch"><input id="sea-bottles-enabled" type="checkbox"> 开启匿名漂流瓶</label>
+    <p>短笺与游戏内坐标会公开至多 30 天，可随时撤回。请勿填写个人信息。</p>
+    <div id="sea-bottles-controls" hidden>
+      <form id="sea-bottles-form">
+        <label for="sea-bottles-message">留给海上的短笺</label>
+        <textarea id="sea-bottles-message" maxlength="160" rows="3" required></textarea>
+        <button id="sea-bottles-send" type="submit">投放漂流瓶</button>
+      </form>
+      <div class="sea-bottles-actions">
+        <button id="sea-bottles-nearby" type="button">查找附近</button>
+        <button id="sea-bottles-mine" type="button">我的漂流瓶</button>
+      </div>
+      <p id="sea-bottles-status" role="status"></p>
+      <ul id="sea-bottles-list"></ul>
+      <button id="sea-bottles-more" type="button" hidden>查看更多</button>
+    </div>
+  </div>
+</dialog>
