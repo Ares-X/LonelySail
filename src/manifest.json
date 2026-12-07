@@ -10,6 +10,7 @@
   ],
   "scripts": [
     "core/math.js",
+    "camping/campfire.js",
     "render/webgl.js",
     "shaders/sky.js",
     "shaders/ocean.js",
