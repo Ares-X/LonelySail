@@ -12,6 +12,13 @@ async function ensureUnderway(page,touch=false) {
 
 // These tests exercise a specific hull while leaving the captain's normal shipyard controls in use.
 async function grantFixtureHull(page,id) {
+  // Manual-frame voyages expose GAME after assets load. Present the first
+  // frame before sending the keyboard shortcut or clicking the shipyard.
+  await page.waitForFunction(()=>{
+    if (!window.GAME) return false;
+    if (bootRoot.hasAttribute('data-manual-frames') && !scenePresented) GAME.render();
+    return bootRoot.dataset.boot==='ready' && VoyageSurvival.loaded;
+  });
   await page.evaluate(async ship=>{
     await Ledger.ready;
     if (isVoyagePreview() || Ledger.state.fleet.owned[ship]) return;
