@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
-const game=pathToFileURL(path.join(__dirname,'..','lone_sail_v2.html')).href;
+const game=pathToFileURL(path.join(__dirname,'..','lonelysail.html')).href;
 
 async function album(page) {
   if (!await page.locator('#port-office').isVisible()) await page.locator('#port-open').click();

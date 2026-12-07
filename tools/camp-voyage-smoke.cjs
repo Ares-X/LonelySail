@@ -11,7 +11,7 @@ const {renderBuild} = require('./build-game.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
 const entry = '?test&scene=08&seed=154';
-const offline = pathToFileURL(path.resolve(process.env.CAMP_TEST_FILE || path.join(__dirname,'../lone_sail_v2.html'))).href;
+const offline = pathToFileURL(path.resolve(process.env.CAMP_TEST_FILE || path.join(__dirname,'../lonelysail.html'))).href;
 
 async function openSite() {
   const files = renderBuild(true);

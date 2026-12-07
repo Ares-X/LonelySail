@@ -6,7 +6,7 @@ const http = require('node:http');
 const path = require('node:path');
 const {fileURLToPath, pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
+const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href;
 
 async function recoverEarlyDeparture(page) {
   // Stream the shipped single file as a slow download. Its cover accepts a real
@@ -60,7 +60,7 @@ async function recoverEarlyDeparture(page) {
       Ledger.state.logbook.voyages.some(v=>v.id===VoyageLog.id));
     assert.deepEqual(await page.evaluate(() => [
       location.search, graphicsRecoveryMode, underway, Boat.area, Boat.ship.id, Ledger.state.coins,
-      Ledger.state.revision, !history.state?.loneSailDeparture, LoneSailRenderer.actual, gl.getError(),
+      Ledger.state.revision, !history.state?.loneSailDeparture, LonelySailRenderer.actual, gl.getError(),
     ]), ['', true, true, .8, 'junk', account.coins, account.revision+1, true, 'three-webgl2', 0]);
     assert.deepEqual(await page.evaluate(() => Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);

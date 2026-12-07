@@ -26,7 +26,7 @@ const archive = [
 ];
 
 fs.mkdirSync(output, {recursive: true});
-for (const entry of ['index.html', 'lone_sail_v2.html']) {
+for (const entry of ['index.html', 'lonelysail.html', 'lone_sail_v2.html']) {
   fs.copyFileSync(path.join(__dirname, 'index.html'), path.join(output, entry));
 }
 fs.copyFileSync(path.join(__dirname, 'save-export.html'), path.join(output, 'save-export.html'));

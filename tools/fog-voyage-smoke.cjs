@@ -93,7 +93,7 @@ async function run(browser,route) {
     await page.locator(scope+' [data-fog-action="'+id+'"]').click();
   };
   try {
-    await page.goto(pathToFileURL(path.resolve(__dirname,'..','lone_sail_v2.html')).href+'?test');
+    await page.goto(pathToFileURL(path.resolve(__dirname,'..','lonelysail.html')).href+'?test');
     await ready(); await office(); await action('start');
     await page.waitForFunction(()=>FogVoyage.live?.stage==='out' && !FogVoyage.busy);
     const outward=await sailUntil(page,'out');

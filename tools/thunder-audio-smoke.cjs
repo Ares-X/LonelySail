@@ -10,7 +10,7 @@ async function main() {
   if (process.platform === 'darwin') args.push('--use-angle=metal');
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome', args});
   try {
-    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
     const url = pathToFileURL(file).href;
     const errors = [];
     const page = await browser.newPage();

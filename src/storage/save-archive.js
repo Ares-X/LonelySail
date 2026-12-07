@@ -1,4 +1,5 @@
 const SaveArchive = {
+  // Keep the format and storage keys stable for archives created before the rename.
   format:'lone-sail-save', version:2,
   isSetting(key) {return key.startsWith('lone-sail.') && !key.startsWith(FishMarket.receiptPrefix);},
   settings() {
@@ -62,7 +63,7 @@ const SaveArchive = {
       const data=await this.snapshot(), stamp=data.exportedAt.slice(0,10).replace(/-/g,'');
       const href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
       const a=document.createElement('a');
-      a.href=href; a.download='lone-sail-save-'+stamp+'.json';
+      a.href=href; a.download='lonelysail-save-'+stamp+'.json';
       document.body.append(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(href),1000);
       status.textContent='已导出存档备份（'+data.account.coins+' 银币）。';

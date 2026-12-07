@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const file = process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html');
+const file = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
 const game = pathToFileURL(path.resolve(file));
 const phase = page => page.evaluate(() => Fishing.phase);
 

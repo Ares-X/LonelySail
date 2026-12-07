@@ -88,7 +88,7 @@ async function main(){
         return Reflect.construct(target,args);
       }});
     });
-    const file=path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'));
+    const file=path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'));
     await page.goto(pathToFileURL(file).href+'?test&nostart&seed=163');
     await page.waitForFunction(()=>window.GAME);
     await page.evaluate(()=>GAME.render());

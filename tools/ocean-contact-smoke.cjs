@@ -83,7 +83,7 @@ function measure() {
           return name==='WEBGL_multi_draw' ? null : get.call(this,name);
         };
       });
-      await page.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test');
+      await page.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test');
       await page.waitForFunction(()=>!!window.GAME);
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#fleet-open').click();

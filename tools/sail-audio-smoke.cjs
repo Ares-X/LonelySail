@@ -11,7 +11,7 @@ async function main() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
+    const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html'));
     await page.goto(pathToFileURL(file).href + '?test');
     await page.locator('#launch').click();
     await page.waitForFunction(() => Snd.ready && Snd.ctx.state === 'running');
