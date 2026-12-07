@@ -54,10 +54,15 @@ function captureBerth() {
     if (owner) {
       const mirror = owner === stats.frame.mirror;
       const i = owner.buffers.indexOf(buffer);
-      if (i < 0) throw Error('Unexpected material or geometry inside the opaque harbour pass');
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      if (i < 0) {
+        if (!inThree || !gl.getUniformLocation(program,'sceneStorage'))
+          throw Error('Unexpected material or geometry inside the opaque harbour pass');
+        owner.cargoDraws++;
+        return draw.apply(gl,args);
+      }
       owner.drawOrder.push(i);
       if (inThree) owner.threeDraws++;
-      const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const pose = gl.getUniform(program,gl.getUniformLocation(program,'uModel'));
       const recordPose = owner.models[owner.drawOrder.length-1];
       owner.posesOK &&= recordPose.every((value,i)=>Math.abs(pose[i]-value)<1e-5);
@@ -131,7 +136,7 @@ function captureBerth() {
       if (omit) return original(P,objects.filter(object=>object.mesh !== home),pass);
       const key = pass.mirrored ? 'mirror' : 'main';
       if (stats.frame[key]) throw Error('Submitted the harbour scene twice to the same target');
-      owner = stats.frame[key] = {homeDraws:0,three:0,threeDraws:0,drawOrder:[],
+      owner = stats.frame[key] = {homeDraws:0,three:0,threeDraws:0,cargoDraws:0,drawOrder:[],
         buffers:objects.map(o=>o.mesh.bufs[0]),models:objects.map(o=>o.model),posesOK:true,targetOK:true,viewportOK:true,depthOK:true,colorOK:true};
       // Several transforms can share one attribute buffer.
       owner.expected = owner.buffers.map(buffer=>owner.buffers.indexOf(buffer));
@@ -180,6 +185,7 @@ function verifyDraws(frame, forceSrgb) {
     assert.ok(visible.count/visible.pixels > .003 && visible.luma > 0, 'Berth made no visible contribution to ' + target);
     assert.ok(pass, 'Close berth missing in ' + target);
     assert.ok(pass.rack && pass.expected.length >= 3,'The close berth and its two returned salvage items must join the same scene');
+    assert.ok(pass.cargoDraws>=5,'The textured berth supplies must draw in '+target);
     assert.ok(pass.posesOK,'The shader must receive each visible prop’s own model transform');
     assert.deepEqual(pass.drawOrder, pass.expected, 'Exactly one actual GL draw per queued object in scene order');
     assert.deepEqual([pass.homeDraws,pass.three,pass.threeDraws],
@@ -240,8 +246,18 @@ async function recoverSharedContext(page) {
   } finally { await page.keyboard.up('d'); }
   await page.evaluate(frameHomeLanding);
   await page.evaluate(settle);
+  await readyCargo(page);
   verifyDraws(await page.evaluate(captureBerth),true);
   console.log('Context loss restored the same Three engine in its reduced graphics profile, including the dock and reflection.');
+}
+
+async function readyCargo(page) {
+  await page.waitForFunction(()=>{
+    GAME.render();
+    return harbourRenderer.cargo.assetState==='ready';
+  },null,{timeout:45000});
+  const names=await page.evaluate(()=>harbourRenderer.cargo.models.children.map(node=>node.name).sort());
+  assert.deepEqual(names,['交接木箱','抄网','果箱','橡木桶','缆绳'].sort());
 }
 
 async function entry(browser, base, forceSrgb=false) {
@@ -264,6 +280,7 @@ async function entry(browser, base, forceSrgb=false) {
     for (const hour of [15,1]) {
       await page.evaluate(hour=>{Weather.paused=true; Weather.hourTgt=null; Weather.hour=hour; GAME.step(1/30);},hour);
       await page.evaluate(settle);
+      await readyCargo(page);
       const frame = await page.evaluate(captureBerth);
       verifyDraws(frame,forceSrgb);
       frames.push(frame);

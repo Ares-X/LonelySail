@@ -877,7 +877,12 @@ const Fishing = {
     // without winding leaves the same slack available to the fish.
     const gather=Math.min(Math.max(0,-liftStep)*this.rod.length*.59, Math.max(0,this.lineOut-span));
     const netDrop=offBed?Math.max(.1,grip[1]-water+rise):drop;
-    if (winding) this.lineOut=Math.max(Math.hypot(reach*.38,netDrop),this.lineOut-gain*dt-gather);
+    if (winding) {
+      // A rising rail can bring the winding limit past the line already out.
+      // Stop taking line in at that limit; only the clutch can give line back.
+      const minimumLine=Math.hypot(reach*.38,netDrop);
+      this.lineOut-=Math.min(gain*dt+gather,Math.max(0,this.lineOut-minimumLine));
+    }
     const woundLine=this.lineOut;
     const overrun=Math.max(0,span-this.lineOut-(winding?1.16:.19+.62*this.rodLift)-.23*drag);
     this.lineOut+=dt*overrun*(winding?.64:3.4-1.6*this.rodLift)*(1-.33*drag);

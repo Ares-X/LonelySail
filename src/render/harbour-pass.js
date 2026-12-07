@@ -65,21 +65,27 @@ function bindHarbourPass(P,pass) {
 function drawHarbourPass(P,objects,pass) {
   const sample=CampLife.sample();
   const campFrame=sample && {sample,site:CampLife.site,roof:CampLife.roof,sky:Sky,storageScale:storageScale[0]};
-  harbourRenderer.drawPass({
-    objects,campFrame,camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
+  const berth=HarbourScene.ports[0], {port,work}=berth;
+  const berthX=Globe.dx(port.x-Waves.originX)+work.x, berthZ=port.z-Waves.originZ+work.z;
+  const closeToCargo=Math.hypot(berthX-pass.eye[0],berthZ-pass.eye[2])<115;
+  const cargoFrame=closeToCargo && {berth,visible:objects.includes(berth),sky:Sky,weather:Weather.cur,
+    flash:Storm.flash,storageScale:storageScale[0]};
+  const texturedProps=harbourRenderer.drawPass({
+    objects,campFrame,cargoFrame,turtleFrame:SeaTurtle.frame(pass),
+    camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
     framebuffer:pass.framebuffer,width:pass.width,height:pass.height,
     writePassUniforms:program=>bindHarbourPass(program,pass),
     writeObjectUniforms:bindHarbourObject
   });
-  if (campFrame) {
-    // Three uploads the stone's base colour, normals and packed material
-    // maps on its low texture units. The atmosphere and ocean share 3–5.
+  if (texturedProps) {
+    // Three uploads model material maps on its low texture units. Restore
+    // the voyage's atmosphere, reflection and shadow inputs on units 3–5.
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,WMap.tex);
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
     gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
     gl.activeTexture(gl.TEXTURE0);
   }
-  if (objects.length || campFrame) gl.useProgram(P.p);
+  if (objects.length || texturedProps) gl.useProgram(P.p);
 }
 
 // Reused synchronously by both colour passes. Each record has its own model

@@ -19,7 +19,7 @@
 
 在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。构建器用 esbuild 打包 Three 场景模块，再按清单合成完整游戏。网页下载一个带内容哈希的游戏脚本，离线版把相同场景代码直接嵌入页面。开发前先运行 `npm ci`。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
 
-修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。小变更通过 PR 合入 `release/next` 后，GitHub Actions 运行构建和源码检查，再用 `wrangler-action` 发布 `dist/`，可在[预生产试玩站](https://lonelysail-staging.pages.dev/)验收。经过预生产验收的大版本再从 `release/next` 合入 `main`。`main` 触发同一[部署工作流](../.github/workflows/cloudflare-pages.yml)，将网页发布到 [lonelysail.app](https://lonelysail.app/)。原 GitHub Pages 地址保留书签跳转和旧域存档导出。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
+修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。小变更通过 PR 合入 `release/next` 后，GitHub Actions 运行构建和源码检查，再用 `wrangler-action` 发布 `dist/`，可在[预生产试玩站](https://lonelysail-staging.pages.dev/)验收。经过预生产验收的大版本再从 `release/next` 合入 `main`。`main` 触发同一[部署工作流](../.github/workflows/cloudflare-pages.yml)，将网页发布到 [lonelysail.app](https://lonelysail.app/)。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
 
 ## 运行顺序
 
@@ -28,6 +28,8 @@
 首页在游戏初始化之前就能接受启航手势并解锁声音。网页优先呈现封面，海图和图鉴在用到时取图；离线版从内嵌数据读取。航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点与船位恢复共用 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。
 
 航行循环用浏览器提供的单调帧时间。前台出现长帧时，最多处理半秒墙上时间，手动 3× 最多用其中 0.25 秒推进航行。每帧最多推进 1.2 秒模拟时间，船体每步最多 20 毫秒。每批模拟结束后检查 7 毫秒的处理预算，剩余时间舍弃。航行、测铅与任务按实际模拟时间推进，手舵和帆索按本帧处理的现实时间更新。页面隐藏、浏览器暂停和模态面板会停住模拟，恢复时从新的帧时间起算。
+
+会暂停航行的面板在开关时重置帧时钟，即使在同一次绘制间隔内打开又关闭。开始循标时，手动查看海图所用的时间不会计入航程。循标中的海图和舱内手记随船继续运行。
 
 每次帧回调最多更新一次音频与面板。天气图和飞沫缓冲在绘制时上传，追赶期间可以继续计算而无需反复上传。`npm test -- frame-pacing` 注入长帧并检查航行、测铅和恢复。
 
