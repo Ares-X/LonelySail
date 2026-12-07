@@ -32,3 +32,12 @@ export function bindShoreButtonTouches(panel) {
     start.button.click();
   });
 }
+
+export function advanceShoreGait(state,distance,dt,reducedMotion=false) {
+  // Advance the gait from accepted terrain displacement, not input intent.
+  // A blocked walk retains its phase and settles smoothly to a still eye.
+  state.stride+=distance*4.2;
+  const target=distance>1e-5?1:0;
+  state.gaitAmount=target+(state.gaitAmount-target)*Math.exp(-12*dt);
+  state.bob=reducedMotion?0:Math.sin(state.stride)*.022*state.gaitAmount;
+}

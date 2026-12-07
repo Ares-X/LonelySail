@@ -18,7 +18,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { CampLife } from './life.js';
-import { bindShoreButtonTouches } from './controls.js';
+import { advanceShoreGait, bindShoreButtonTouches } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { voyagePosition } from '../voyage/position.js';
@@ -29,6 +29,7 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
   active:false, seated:false, site:PineCampSite, player:null, anchor:null,
+  motion:matchMedia('(prefers-reduced-motion: reduce)'),
   held:new Set(), releasedOnBoat:new Set(), stick:{x:0,y:0,pointer:null},
   init() {
     this.landButton=byId('shore-land'); this.approach=byId('shore-approach');
@@ -87,11 +88,11 @@ const CampShore = {
     const anchor=Anchorage.point;
     if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition())==='string') return false;
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
-    this.player={...this.site.landing}; this.seated=false; this.stride=0; this.bob=0;
+    this.player={...this.site.landing}; this.seated=false; this.stride=0; this.gaitAmount=0; this.bob=0;
     this.stepDistance=0; this.rightStep=false;
     const target=this.site.world(1.3,-.7);
     this.face(target,-.12);
-    this.crossing=matchMedia('(prefers-reduced-motion: reduce)').matches ? null :
+    this.crossing=this.motion.matches ? null :
       {x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,t:0};
     for (const code of Object.keys(Keys)) if (Keys[code]) this.releasedOnBoat.add(code);
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
@@ -139,6 +140,7 @@ const CampShore = {
   toggleSeat() {
     if (!this.active || this.distanceTo(-1.3,2.25)>2.4) return;
     this.seated=!this.seated; this.resetMovement();
+    this.bob=this.gaitAmount=0;
     if (this.seated) { this.player=this.site.world(-1.3,2.25); this.face(this.site.fire,-.27); }
     this.syncSeat(); Cam.update(0);
   },
@@ -194,27 +196,27 @@ const CampShore = {
     const forward=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')+this.stick.y;
     const right=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')+this.stick.x;
     const length=Math.hypot(forward,right);
-    let footfall=false;
+    let footfall=false, distance=0;
     if (length>.04) {
       this.seated=false;
       const sn=Math.sin(this.yaw), cs=Math.cos(this.yaw), step=1.75*viewDt/Math.max(1,length);
       const previous=this.player;
       this.walk((sn*forward-cs*right)*step,(cs*forward+sn*right)*step);
+      distance=Math.hypot(Globe.dx(this.player.x-previous.x),this.player.z-previous.z);
       // Measure the movement accepted by the terrain so blocked input
       // and the initial boat-to-shore camera transition stay silent.
       if (!this.crossing) {
         const strideMetres=.73;
-        this.stepDistance+=Math.hypot(Globe.dx(this.player.x-previous.x),this.player.z-previous.z);
+        this.stepDistance+=distance;
         if (this.stepDistance>=strideMetres) {
           this.stepDistance%=strideMetres;
           this.rightStep=!this.rightStep;
           footfall=true;
         }
       }
-      this.stride+=step*length*4.2;
       this.syncSeat();
     }
-    this.bob=length>.04 ? Math.sin(this.stride)*.022 : 0;
+    advanceShoreGait(this,this.crossing?0:distance,viewDt,this.motion.matches);
     CampLife.update(dt);
     if(footfall) {
       const {wetness,sand}=CampLife.sample().listener;
