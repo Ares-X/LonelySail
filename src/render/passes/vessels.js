@@ -18,7 +18,7 @@ function deckParcel(kind) {
   const rope=[.39,.28,.14], brass=[.36,.222,.078], rim=[.165,.113,.058];
   const cord=(a,c,r=.012)=>b.cyl(a,c,r,r,6,rope,0);
   // A lathed rim can turn inwards across the lip. Its slope supplies the
-  // optical normals for the prism steps and the curved shoulders of a float.
+  // normals for the metal rims and the curved shoulders of a float.
   const stave=(y0,y1,r0,r1,color,mat=pearlFinish.bronze)=>{
     for (let j=0;j<32;j++) {
       const a=j*TAU/32,c=(j+1)*TAU/32;
@@ -47,27 +47,19 @@ function deckParcel(kind) {
     for (const x of [-.271,.271]) b.box(x-.024,.105,-.275,x+.024,.167,.275,wood,15);
     if (kind==='lens') {
       stave(.075,.154,.195,.230,rim); stave(.154,.184,.233,.235,brass);
-      // Stepped facets catch different sky and sun angles on each glass prism.
-      for (let i=0;i<7;i++) {
-        const y=.184+i*.048, r=.190+.022*Math.sin(Math.PI*(i+.5)/7);
-        stave(y,y+.033,r-.014,r+.008,[.38,.76,.64],vesselMaterial.parcelGlass);
-        stave(y+.033,y+.048,r+.008,r-.014,[.39,.69,.52],vesselMaterial.parcelGlass);
+      const glass=[.33,.62,.46], corner=.149;
+      const panes=[[-corner,-corner],[corner,-corner],[corner,corner],[-corner,corner]];
+      for (let i=0;i<panes.length;i++) {
+        const [x,z]=panes[i], [a,c]=panes[(i+1)%panes.length];
+        b.quad([x,.188,z],[a,.188,c],[a,.501,c],[x,.501,z],glass,vesselMaterial.parcelGlass);
+        b.cyl([x,.174,z],[x,.519,z],.018,.017,7,brass,pearlFinish.bronze);
       }
-      stave(.520,.55,.22,.229,brass); stave(.55,.565,.229,.184,rim);
-      stave(.565,.549,.184,.172,rim);
-      // A shallow convex optical crown closes the drum, within its metal rim.
-      for(let i=0;i<5;i++) {
-        const r=.172*(1-i/5),next=.172*(1-(i+1)/5);
-        const top=r=>.55+.077*Math.sqrt(Math.max(0,1-(r/.172)**2));
-        stave(top(r),top(next),r,next,[.34,.68,.53],vesselMaterial.parcelGlass);
-      }
+      stave(.501,.529,.221,.231,brass);
+      stave(.529,.589,.231,.122,rim);
+      b.cyl([0,.589,0],[0,.616,0],.122,.109,14,brass,pearlFinish.bronze,true);
       for (let i=0;i<14;i++) {
         const bail=a=>[.04,.548+.147*Math.sin(a),.20*Math.cos(a)];
         b.cyl(bail(i*Math.PI/14),bail((i+1)*Math.PI/14),.011,.011,7,rim,pearlFinish.bronze);
-      }
-      for (let j=0;j<4;j++) {
-        const a=(j+.5)*TAU/4, x=.214*Math.cos(a),z=.214*Math.sin(a);
-        b.cyl([x,.167,z],[x,.538,z],.012,.012,8,brass,pearlFinish.bronze);
       }
     } else {
       const radius=.222, middle=.298;

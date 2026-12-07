@@ -101,7 +101,9 @@ const HomeBay={
       const bed=Islands.chartDepth(pileX+x,pileZ+z);
       pier.cyl([x,Math.min(.76,bed-.24),z],[x,1.15,z],.16,.14,7,weathered,15);
     }
-    buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,[.25,.25,.12],7,true);
+    buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,wood,vesselMaterial.planking,true);
+    for (const [y,r] of [[-.13,.441],[.20,.393]])
+      buoy.cyl([0,y,0],[0,y+.052,0],r,r,10,iron,vesselMaterial.forgedIron);
     buoy.cyl([0,.34,0],[0,.57,0],.08,.08,8,iron,2,true);
     house.box(-4,-1,-2.9,4,3.1,2.9,weathered,15);
     const roof=[.205,.097,.074], door=[.063,.082,.073];
@@ -110,14 +112,22 @@ const HomeBay={
     house.tri([-4.03,3,2.9],[-4.03,4.6,0],[-4.03,3,-2.9],weathered,15);
     house.tri([4.03,3,-2.9],[4.03,4.6,0],[4.03,3,2.9],weathered,15);
     house.box(-4.06,.02,-.55,-3.96,2.08,.55,door,15);
-    for (const z of [-1.8,1.8]) house.box(-4.09,1.12,z-.36,-4.02,1.93,z+.36,[.16,.26,.25],3);
+    for (const z of [-1.8,1.8]) {
+      house.box(-4.09,1.12,z-.36,-4.02,1.93,z+.36,[.13,.093,.059],vesselMaterial.planking);
+      for (const dz of [-.33,-.021,.30])
+        house.box(-4.12,1.15,z+dz,-4.08,1.90,z+dz+.035,wood,15);
+    }
     house.box(-6.1,-.12,-2.72,-4,.13,2.72,wood,15);
     house.box(-5.8,.13,1.26,-5.12,1.02,2.32,weathered,15);
-    const ivory=[.62,.55,.40], black=[.096,.113,.111], glass=[.62,.48,.22];
+    const ivory=[.62,.55,.40], black=[.096,.113,.111], towerWickY=9.02;
     for (const [mesh,segments] of [[tower,14],[towerLow,7]]) {
       mesh.cyl([0,-.65,0],[0,8.4,0],1.34,.93,segments,ivory,7,true);
       mesh.cyl([0,8.16,0],[0,8.43,0],1.4,1.4,segments,black,2,true);
-      mesh.cyl([0,8.44,0],[0,9.52,0],.75,.65,segments,glass,3,true);
+      addShoreOilBurner(mesh,0,towerWickY,0,.30);
+      for(const direction of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
+        const x=Math.cos(direction)*.69,z=Math.sin(direction)*.69;
+        mesh.cyl([x,8.40,z],[x,9.53,z],.04,.037,5,black,vesselMaterial.forgedIron);
+      }
       mesh.cyl([0,9.45,0],[0,10.65,0],1.04,.09,segments,black,2,true);
     }
     objects[0].cyl([0,0,0],[0,2.4,0],.05,.04,7,wood,15);

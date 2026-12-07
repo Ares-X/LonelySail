@@ -83,7 +83,7 @@ async function capture(page, scene, expected, touch) {
     const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const phone=await mobile.newPage();
     const bird=await capture(phone,'16',/海鸟/,true);
-    const remove=phone.getByRole('button',{name:'移除照片 · '+bird.title});
+    const remove=phone.getByRole('button',{name:'移除记录 · '+bird.title});
     await remove.tap(); await phone.keyboard.press('Escape');
     assert.equal(await phone.locator('.nature-album figure').count(),1);
     await remove.tap(); await phone.locator('#decision-accept').tap();
