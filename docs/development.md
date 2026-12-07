@@ -11,6 +11,8 @@
 
 船身、帆布、拍舷、雨、阵风和远雷的采样使用 ElevenLabs Sound Effects 辅助创作。经试听、剪辑后接入游戏，由船体受力、风雨和闪电距离驱动混音。
 
+松岛营地的篝火、雨棚、添柴、脚步和烤鱼，以及锚具、船舱茶杯、甲板过水和落水自救，也使用剪辑后的 ElevenLabs Sound Effects 采样。现场位置、火势、雨量、甲板积水及操作时机由游戏决定。 [ElevenLabs](https://elevenlabs.io/) · [音效使用条款](https://elevenlabs.io/creative-terms)
+
 ## 本地检查与复现
 
 游戏源码在 `src/`，图片和字体在 `assets/`。网页与可下载的单文件离线版都由这些源文件生成。目录分工和发布方法见[项目架构](architecture.md)。

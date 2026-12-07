@@ -258,7 +258,10 @@ async function cook(page,press) {
   await page.evaluate(()=>{
     for(let i=0;i<600 && CampCooking.round.faces[0]<.40;i++) GAME.step(.1,0);
     if(CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
+    GAME.step(.05);
   });
+  assert.ok(await page.evaluate(()=>CampAudio.loops.get('sizzle')?.source.buffer===Snd.foley.campSizzle),
+    'Fish on the grill plays the sampled sizzle');
   await page.locator('#camp-turn')[press]();
   await page.evaluate(()=>{
     for(let i=0;i<600 && byId('camp-serve').disabled;i++) GAME.step(.1,0);
@@ -266,6 +269,7 @@ async function cook(page,press) {
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
   await page.locator('#camp-serve')[press]();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine && !CampCooking.round);
+  await page.waitForFunction(()=>{GAME.step(.05); return !CampAudio.loops.has('sizzle');});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 
@@ -293,8 +297,26 @@ async function ashore(page,session,anchor,mode) {
   await capture(page,mode+'-dawn');
   const landing=await locationOnSite(page);
   assert.ok(Math.hypot(landing.u,landing.v)>4,'Arrive on the beach and walk to the hearth');
+  assert.equal(await page.evaluate(()=>Snd.actionFoleyReady),true,'Camp sound samples decode');
+  await page.evaluate(()=>{
+    window.campFootsteps=[];
+    const voice=CampAudio.voice;
+    CampAudio.voice=function(name,...args){
+      const audio=voice.call(this,name,...args);
+      if (name==='stepA' || name==='stepB') {
+        const cue=name==='stepA'?'campStepA':'campStepB';
+        campFootsteps.push({name,sampled:audio.source.buffer===Snd.foley[cue]});
+      }
+      return audio;
+    };
+  });
   const axes=await walkingAxes(page,session);
   await walkTo(page,session,axes,1.3,-.8);
+  const footsteps=await page.evaluate(()=>campFootsteps.slice());
+  assert.deepEqual([...new Set(footsteps.map(step=>step.name))].sort(),['stepA','stepB'],'Walking alternates footsteps');
+  assert.ok(footsteps.every(step=>step.sampled),'Walking plays the camp recordings');
+  await tick(page,.5);
+  assert.equal(await page.evaluate(()=>campFootsteps.length),footsteps.length,'Stationary sailors make no footsteps');
   assert.equal(await page.evaluate(()=>CampLife.inReach()),true);
   await fireCycle(page,press);
   await cook(page,press);

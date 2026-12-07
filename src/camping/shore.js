@@ -59,6 +59,7 @@ const CampShore = {
     if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition())==='string') return false;
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
     this.player={...this.site.landing}; this.seated=false; this.stride=0; this.bob=0;
+    this.stepDistance=0; this.rightStep=false;
     const target=this.site.world(1.3,-.7);
     this.face(target,-.12);
     this.crossing=matchMedia('(prefers-reduced-motion: reduce)').matches ? null :
@@ -167,7 +168,19 @@ const CampShore = {
     if (length>.04) {
       this.seated=false;
       const sn=Math.sin(this.yaw), cs=Math.cos(this.yaw), step=1.75*viewDt/Math.max(1,length);
+      const previous=this.player;
       this.walk((sn*forward-cs*right)*step,(cs*forward+sn*right)*step);
+      // Measure the movement accepted by the terrain so blocked input
+      // and the initial boat-to-shore camera transition stay silent.
+      if (!this.crossing) {
+        const strideMetres=.73;
+        this.stepDistance+=Math.hypot(Globe.dx(this.player.x-previous.x),this.player.z-previous.z);
+        if (this.stepDistance>=strideMetres) {
+          this.stepDistance%=strideMetres;
+          this.rightStep=!this.rightStep;
+          CampAudio.step(this.rightStep,Math.min(1,length),CampLife.sample().listener.wetness);
+        }
+      }
       this.stride+=step*length*4.2;
       this.syncSeat();
     }

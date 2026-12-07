@@ -13,6 +13,7 @@ const scene='?test&scene=fishing-ledge';
 async function boot(page,query=scene) {
   await page.goto(game+query);
   await page.waitForFunction(()=>window.GAME,undefined,{timeout:90000});
+  await page.evaluate(()=>GAME.render());
 }
 async function drop(page,touch=false) {
   const act=touch?'tap':'click';

@@ -127,6 +127,7 @@ async function main(){
     });
     await page.locator('#launch').click();
     await page.waitForFunction(()=>Snd.ready && Snd.ctx.state==='running');
+    assert.equal(await page.evaluate(()=>Snd.actionFoleyReady),true,'Camp sound samples decode');
     const capture=process.env.CAMP_AUDIO_CAPTURE;
     const r=await page.evaluate(async()=>{
       const {fire,frame,step}=audioCamp,ctx=Snd.ctx;
@@ -154,7 +155,18 @@ async function main(){
       }
       const stages=[],mark=name=>stages.push({name,seconds:ctx.currentTime-begin});
       const begin=ctx.currentTime;
-      mark('走向火塘'); step(); const before=CampAudio.stats().woodEvents;
+      mark('走向火塘');
+      // Hold back only the flame asset to reproduce the gesture/decode race.
+      const flame=Snd.foley.campFire;
+      delete Snd.foley.campFire;
+      CampAudio.leave(true); step();
+      const fallback=CampAudio.loops.get('flame');
+      Snd.foley.campFire=flame;
+      step();
+      const retiringFallback=fallback.source.buffer!==flame && fallback.stopping;
+      await run(180);
+      const before=CampAudio.stats().woodEvents;
+      const sampledFire=CampAudio.loops.get('flame').source.buffer===Snd.foley.campFire;
       const right=await peak(CampAudio.loops.get('flame'),300);
       const rightPan=CampAudio.loops.get('flame').spatial.pan.value;
       frame.firePoint[0]=-1; await run(250);
@@ -164,9 +176,12 @@ async function main(){
       const farGain=CampAudio.loops.get('flame').gain.gain.value;
       mark('进入天幕');frame.firePoint[0]=-1; frame.weather.rain=.79; frame.listener.roof=1;
       await run(230);
+      const sampledRoof=CampAudio.loops.get('roof').source.buffer===Snd.foley.campRoof;
       const roof=await peak(CampAudio.loops.get('roof'),340);
       mark('添柴'); fire.addWood(frame.elapsed); step();
-      const wood=await peak([...CampAudio.transients][0],320);
+      const woodVoice=[...CampAudio.transients][0];
+      const sampledLog=woodVoice.source.buffer===Snd.foley.campLog;
+      const wood=await peak(woodVoice,320);
       const afterWood=CampAudio.stats().woodEvents;
       step();step();
       const repeated=CampAudio.stats().woodEvents;
@@ -210,11 +225,12 @@ async function main(){
         audioCamp.ashore=false;step();
       }
       await delay(150);
-      return {contexts:campAudioContexts,before,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
+      return {contexts:campAudioContexts,before,retiringFallback,sampledFire,sampledRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
         embers,emberOnly,extinguished,roofMuted,roofRestored,aboard,afterMute,hidden,afterResume,stale,afterStemMute,
         maxLoops,maxTransients,final:CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
     });
     assert.equal(r.contexts,1);assert.equal(r.before,0);
+    assert.ok(r.retiringFallback && r.sampledFire && r.sampledRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');
     assert.ok(r.right[1]>r.right[0]*1.2 && r.left[0]>r.left[1]*1.2 && r.rightPan>.3,'listener-relative stereo');
     assert.ok(r.closeGain>r.farGain*4,'distance attenuation');
     assert.ok(Math.max(...r.roof)>.01 && Math.max(...r.embers)>.001 && Math.max(...r.wood)>.02,'measurable independent stems and attack');
