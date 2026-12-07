@@ -23,6 +23,7 @@ const website = ['website/', 'assets/discover/', 'tools/build-website.cjs', 'too
 if (runAll || touched(entry)) checks.push(...jobsFor('web-entry'));
 else if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
 const scenarios = {
+  'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', '.github/cloudflare/_headers'],
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
   'interface-input': [
     'src/input/', 'src/ui/voyage-pause.js', 'src/voyage/state.js', 'src/voyage/simulation.js',
