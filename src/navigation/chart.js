@@ -1091,9 +1091,11 @@ const Chart = {
       c.restore();
     }
     if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
-    // A personal sounding appears only after its clue is marked in the log.
-    if(this.target?.journalMark && !overview) {
-      const I=this.target,x=X(I.x),y=Y(I.z);
+    // Personal and commissioned soundings are charted only when disclosed.
+    const surveyMarks=WeatherSurvey.active?.phase==='survey' ? WeatherSurvey.sites : [];
+    const personalMark=this.target?.journalMark && !overview && !surveyMarks.includes(this.target) ? this.target : null;
+    for (const I of personalMark ? [...surveyMarks,personalMark] : surveyMarks) {
+      const x=X(I.x),y=Y(I.z);
       if(x>l && x<r && y>t && y<b){
         c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;
         c.beginPath(); c.arc(x,y,5,0,TAU); c.fill(); c.stroke(); c.restore();
