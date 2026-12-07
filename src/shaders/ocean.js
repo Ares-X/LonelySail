@@ -2,7 +2,7 @@
 // Two faces on a monohull, or the outer and inner faces of each canoe.
 const bowHead = new Float32Array(4);
 const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
-const OCEAN_UNI = `
+const OCEAN_UNI = SHORE_WAVE_GLSL + `
 uniform vec4 uW[${NW + ND}]; // dir.x, dir.z, k, A
 uniform vec4 uW2[${NW + ND}]; // horizontal steepness, bound harmonic, phase, wavelength
 uniform float uSetBound;
@@ -66,15 +66,30 @@ vec2 waveProfile(float s,float c,float shape){
   return vec2(s+shape*(.82*(s*s-c*c)-1.36*s*c),
               c+shape*(3.28*s*c-1.36*(c*c-s*s)));
 }
+// Convert only the leading incoming band's elevation. Keep its horizontal
+// particle map, including the inverse used for ship buoyancy, unchanged.
+vec3 shoreSwell(vec2 q,float age,float lod,float harmonic){
+  vec4 w=uW[0],b=uW2[0];
+  vec2 field=shoreSwellControl(q,w.xy,w.w);
+  if(field==vec2(0.))return vec3(0.);
+  float phase=w.z*dot(w.xy,q)+b.z+sqrt(9.81*w.z)*age;
+  float moved=phase+field.x,shape=b.y*harmonic;
+  float correction=(1.+field.y)*waveProfile(sin(moved),cos(moved),shape).x-
+    waveProfile(sin(phase),cos(phase),shape).x;
+  return vec3(field,w.w*lod*correction);
+}
 // Position of the near-field mesh at contact. A positive age reconstructs a past wave phase.
 vec3 nearWavePoint(vec2 q,float age){
   vec2 xz=q,packet=vec2(0.); float y=0.;
+  y+=shoreSwell(q,age,smoothstep(1.,2.,uW2[0].w),smoothstep(2.,4.,uW2[0].w)).z;
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],b=uW2[i]; if(i==${SURGE_WAVE} && w.w==0.)break;
     float th=w.z*dot(w.xy,q)+b.z+sqrt(9.81*w.z)*age;
     float s=sin(th),c=cos(th),a=w.w*smoothstep(1.,2.,b.w);
     if(inWindSet(i))packet+=a*vec2(s,c);
-    xz+=b.x*a*c*w.xy; y+=a*waveProfile(s,c,b.y*smoothstep(2.,4.,b.w)).x;
+    xz+=b.x*a*c*w.xy;
+    float shape=b.y*smoothstep(2.,4.,b.w);
+    y+=a*waveProfile(s,c,shape).x;
   }
   return vec3(xz.x,y+boundSet(packet)+passageSwell(xz,age).x,xz.y);
 }
@@ -187,7 +202,7 @@ uniform mat4 uVP; uniform vec2 uCenter;
 uniform vec4 uFoamLag[${NW}];
 uniform vec2 uGaleSea;
 out vec2 vPastCompression;
-out vec3 vWorld,vPassageFace; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
+out vec3 vWorld,vPassageFace,vShoreSwell; out vec2 vXZ, vSetSlope; out float vH,vWindPuff;
 uniform vec4 uGustWater; // periodic origin in metres, storm fraction, visible ripple response
 layout(std140) uniform WindPatches { highp uvec4 uPatchGrid[1024]; };
 vec2 windCell(ivec2 cell){
@@ -216,6 +231,8 @@ void main(){
   vPastCompression=vec2(0.);
   vec3 P=vec3(xz.x,0.,xz.y);
   vec2 packet=vec2(0.),gradSin=vec2(0.),gradCos=vec2(0.);
+  vShoreSwell=shoreSwell(xz,0.,smoothstep(2.5*sp,5.*sp,uW2[0].w),smoothstep(5.*sp,10.*sp,uW2[0].w));
+  P.y+=vShoreSwell.z;
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],w2=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.) break;
@@ -234,7 +251,8 @@ void main(){
       vec2 sc=A*harmonicLod*vec2(s,c);
       packet+=sc; gradSin+=w.xy*(w.z*sc.y); gradCos-=w.xy*(w.z*sc.x);
     }
-    P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c; P.y+=A*waveProfile(s,c,bound).x;
+    P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c;
+    P.y+=A*waveProfile(s,c,bound).x;
   }
   vec4 passage=passageSwell(P.xz,0.);
   vPassageFace=passage.yzw;
@@ -631,7 +649,7 @@ vec2 eelWave(float z,float time,float vigor){
 `;
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
 in vec2 vPastCompression;
-in vec3 vWorld,vPassageFace; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
+in vec3 vWorld,vPassageFace,vShoreSwell; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
 uniform vec4 uInkBasin; // centre relative to the floating origin, reciprocal half-widths
@@ -1003,7 +1021,14 @@ void main(){
   capillary*=windSkin*(1.-.50*beaten);
   float J=jxx*jzz-jxz*jxz;
   // The two horizontal tangents shear across each other where a crossing sea folds.
-  N.xz-=vSetSlope;
+  // The change in the actual mesh elevation includes both the refracted
+  // phase gradient and the amplitude gradient at the edge of a reef shadow.
+  vec2 screenSlope=vec2(dFdx(vShoreSwell.z),dFdy(vShoreSwell.z));
+  float parcelArea=parcelDx.x*parcelDy.y-parcelDx.y*parcelDy.x;
+  vec2 shoreSlope=abs(parcelArea)>.0000001?
+    (screenSlope.x*vec2(parcelDy.y,-parcelDy.x)+screenSlope.y*vec2(-parcelDx.y,parcelDx.x))/parcelArea:vec2(0.);
+  N.xz-=vSetSlope+shoreSlope;
+  oceanSwell.xz-=shoreSlope;
   vec3 analytic=vec3(N.x*jzz-N.z*jxz,J,N.z*jxx-N.x*jxz);
   N=mix(N,analytic,uGaleSea.x);
   N.xz-=N.y*vPassageFace.xy;
@@ -1232,7 +1257,7 @@ void main(){
         float facing=smoothstep(-.73,.68,-dot(seaward,uW[0].xy));
         float exposure=.28+.72*facing;
         vec2 foot=vWorld.xz-d*seaward;
-        float swell=uW[0].z*dot(uW[0].xy,foot)+uW2[0].z;
+        float swell=uW[0].z*dot(uW[0].xy,foot)+uW2[0].z+vShoreSwell.x;
         float crossing=uW[1].z*dot(uW[1].xy,foot)+uW2[1].z;
         float fissures=pnoise((local+warp*.91)*.1875,vec2(64.));
         float cove=pnoise(local*.0625,vec2(64.));
@@ -1253,7 +1278,7 @@ void main(){
         float contact=exp(-abs(d-vWorld.y*1.7)/(2.4+run))*smoothstep(.13,.71,pockets+.24*sin(swell))*(.35+.65*web);
         float veil=reach*exposure*(1.38*front*(.24+.76*pockets)+wash*(.24+.91*pockets))+contact*1.10;
         float waterline=1.-smoothstep(2.5+2.1*run,5.+2.8*run,depth);
-        float energy=waterline*smoothstep(.045,.43,run)*(1.-smoothstep(16.,54.,fp));
+        float energy=waterline*clamp(1.+vShoreSwell.y,.20,1.35)*smoothstep(.045,.43,run)*(1.-smoothstep(16.,54.,fp));
         rockFoam=max(rockFoam,clamp(veil,0.,1.)*energy*mix(1.,.60,smoothstep(1.4,7.5,fp)));
         // A shoaling crest leans toward its bank; the longer rear shoulder
         // reflects the sky again as the film drains away.
