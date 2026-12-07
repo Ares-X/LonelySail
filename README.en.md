@@ -14,6 +14,18 @@ Leave the harbor behind and follow the wind. Sail through towering waves and thu
 
 There is no rush to be anywhere. Explore the far side of the chart when you feel adventurous, or simply drift with the wind when you need a quiet moment. Carry a letter for a stranger, discover a story at the next port, or do nothing at all and watch the sea.
 
+## Gameplay footage
+
+https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
+
+[Landscape trailer (23.5 s)](https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930) · [Vertical trailer](https://github.com/user-attachments/assets/345afa6b-2a5b-463e-b525-d0b2d2f3295c)
+
+| [Glass Lagoon](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) | [Cape thunderstorm](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) |
+| --- | --- |
+| ![A sailboat and its shadow glide over a shallow sandbank](./docs/media/glass-lagoon.gif) | ![Lightning illuminates a sailboat and breaking waves](./docs/media/lightning-at-sea.gif) |
+
+[Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Southern Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
+
 ## Life at sea
 
 - **Sail at your own pace** — Take the helm, raise your sails, trim the sheets, and feel how wind and swell shape your journey. Or follow a charted route and watch the coastline slip away.

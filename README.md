@@ -14,6 +14,18 @@
 
 不必急着抵达哪里。想探索时，就去海图的另一端；想休息时，就让船随风漂荡。偶尔替陌生人捎一封信，在下一座港口听一段故事，或者只是什么都不做，静静看海。
 
+## 实机航行
+
+https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
+
+[横版预告（23.5 秒）](https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930) · [竖版预告](https://github.com/user-attachments/assets/345afa6b-2a5b-463e-b525-d0b2d2f3295c)
+
+| [白沙浅湾](https://github.com/user-attachments/assets/4f8d676e-9afe-4d75-8051-9498d1a1e3e1) | [灯岬雷暴](https://github.com/user-attachments/assets/13e58762-3c6b-42bd-8bca-6bffed53cb7b) |
+| --- | --- |
+| ![帆船和帆影掠过白沙浅湾](./docs/media/glass-lagoon.gif) | ![闪电照亮帆船和浪花](./docs/media/lightning-at-sea.gif) |
+
+[月门岩夕照](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [南回海盆鲸跃](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [双脊冰川极光](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [灯岬暴雨](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [风暴海峡](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
+
 ## 在海上，你可以
 
 - **随心远航** — 掌舵、升帆、调整帆索，感受风向、涌浪与船身的起伏；也可以开启循标远航，让海岸慢慢退到身后。
