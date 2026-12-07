@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
-const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary'};
+const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4'};
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
@@ -46,6 +46,10 @@ function renderBuild(online, scene = bundleScene(root)) {
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
+    const discover = read('discover.html').replace(mediaReference, file => '/' + assetURL(file))
+      .replace(/(<meta property="og:image" content=")(\/assets\/)/, '$1https://lonelysail.app$2');
+    files.set('discover/index.html', discover);
+    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="/discover/">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
       const api = new URL(configuredApi);
@@ -60,7 +64,7 @@ function renderBuild(online, scene = bundleScene(root)) {
     files.set(bundle, runtime);
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '">\n' + read('startup/web-entry.js') + '</script>');
   } else {
-    html = html.replaceAll('data-coast-src=', 'src=');
+    html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
       .replace('<!-- game -->', () => '<script>\n' + runtime + '</script>');
   }
@@ -106,13 +110,13 @@ function main() {
     const record = path.join(root, '.pages-files.json');
     if (fs.existsSync(record)) {
       for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js))$/.test(name))
+        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|mp4))$/.test(name))
           fs.rmSync(path.join(pages, name), {force:true});
       }
     }
     write(files, pages);
     fs.writeFileSync(record, JSON.stringify([...files.keys()]));
-    console.log('已生成 dist/index.html 与 ' + (files.size-1) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lonelysail.html。'));
+    console.log('已生成游戏、宣传页与 ' + (files.size-2) + ' 个按内容命名的资源' + (command ? '。' : '，以及可离线打开的 lonelysail.html。'));
   } else {
     console.error('Usage: node tools/build-game.cjs [--web|--check]');
     process.exitCode = 2;
