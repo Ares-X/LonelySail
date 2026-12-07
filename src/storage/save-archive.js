@@ -28,7 +28,7 @@ const SaveArchive = {
     if (await VoyageLog.flush(true)===false) throw Error('航海日志尚未保存，请稍后再备份。');
     await FishMarket.restore();
     return new Promise((resolve,reject)=>{
-      const tx=Ledger.db.transaction('accounts'), store=tx.objectStore('accounts');
+      const tx=Ledger.transaction(), store=tx.objectStore('accounts');
       const req=store.get('captain');
       req.onerror=()=>reject(req.error);
       req.onsuccess=async()=>{

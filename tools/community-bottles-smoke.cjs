@@ -51,8 +51,12 @@ async function localSite() {
 
 async function ready(page,url) {
   await page.bringToFront();
-  await page.goto(url);
-  await page.waitForFunction(()=>window.GAME);
+  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+  await page.waitForFunction(()=>{
+    if (!window.GAME) return false;
+    if (document.documentElement.dataset.boot!=='ready') GAME.render();
+    return document.documentElement.dataset.boot==='ready';
+  },undefined,{timeout:45000});
 }
 async function open(page) {
   await page.bringToFront();
@@ -65,7 +69,7 @@ async function status(page,message) {
 }
 
 (async()=>{
-  const deployed=process.env.LONELYSAIL_STAGING_URL;
+  const deployed=process.env.LONELYSAIL_COMMUNITY_TEST_URL || process.env.LONELYSAIL_STAGING_URL;
   const fixture=deployed ? null : await localSite();
   const site=deployed || fixture.url;
   const url=new URL('/?test&nostart',site).href;
