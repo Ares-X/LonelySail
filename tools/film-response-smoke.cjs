@@ -47,7 +47,7 @@ function inspectShowerDepth() {
         const previous = gl.getParameter(gl.ACTIVE_TEXTURE);
         const unit = gl.getUniform(program.p, program.u.uShowerDepth);
         gl.activeTexture(gl.TEXTURE0 + unit);
-        bound[pass] = gl.getParameter(gl.TEXTURE_BINDING_2D) === showerDepth;
+        bound[pass] = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY) === showerDepth;
         gl.activeTexture(previous);
         delete gl[method];
       }

@@ -546,16 +546,32 @@ function updateShowerAtlas(){
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
   const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
-  if(!refresh && age<.045) return;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const strips=16, width=showerWidth/strips;
-  gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO); gl.viewport(0,0,showerWidth,showerHeight);
-  if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(cache.strip*width,0,width,showerHeight);}
-  const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
-  gl.disable(gl.SCISSOR_TEST);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(cache.strip+1)%strips,ready:true});
+  const width=SHOWER_WIDTH/SHOWER_STRIPS;
+  if(refresh || age>=.045){
+    const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
+    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO[layer]);
+    gl.viewport(0,0,SHOWER_WIDTH,SHOWER_HEIGHT);
+    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(strip*width,0,width,SHOWER_HEIGHT);}
+    const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(refresh){
+      cache.layer.fill(0);
+      cache.changed.fill(-Infinity);
+    } else {
+      cache.layer[strip]=layer;
+      cache.changed[strip]=S.t;
+    }
+    Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(strip+1)%SHOWER_STRIPS,ready:true});
+  }
+  // The fade finishes before the strip's shortest possible refresh cycle
+  // (.045 s × 16). Presentation reads the two captures directly.
+  for(let strip=0;strip<SHOWER_STRIPS;strip++){
+    const progress=smooth(0,.32,S.t-cache.changed[strip]);
+    cache.blend[strip]=cache.layer[strip]?progress:1-progress;
+  }
 }
 function updateSkyReflection(timer) {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
@@ -974,8 +990,8 @@ function render(omit, timer) {
   timer?.begin('showerAtlas');
   updateShowerAtlas();
   timer?.end();
-  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D,showerLight);
-  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D,showerDepth);
+  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);
+  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection(timer);
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
