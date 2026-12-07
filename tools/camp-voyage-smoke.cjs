@@ -56,28 +56,41 @@ async function capture(page, name) {
   if (shots) await page.screenshot({path:path.join(shots,name+'.png'),scale:'css'});
 }
 
-// Send a physical tap or click to the visible control. A manual voyage need not
-// produce compositor frames between actions; a hit test also catches occlusion.
+// Wait for the browser to paint a stable, hittable button, then for the actual
+// trusted click. Touch input can reach the compositor before the DOM click.
 async function pressControl(page, selector, action='click') {
-  const hit=await page.waitForFunction(selector=>{
-    const button=document.querySelector(selector);
-    if (!button || button.disabled) return false;
-    button.scrollIntoView({block:'nearest',inline:'nearest'});
-    const r=button.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
-    if (!r.width || !r.height || !button.contains(document.elementFromPoint(x,y))) return false;
-    const hit={x,y,clicked:false};
-    // Chrome can acknowledge touchEnd before delivering the synthesized click.
-    button.addEventListener('click',event=>{hit.clicked=event.isTrusted;},{once:true});
-    return hit;
-  },selector,{polling:100});
+  const button=page.locator(selector);
+  const receipt=await button.evaluateHandle(element=>{
+    const events=[];
+    const receipt={clicked:false,events};
+    const record=event=>{
+      const point=event.changedTouches?.[0] || event;
+      events.push({type:event.type,target:event.target.id || event.target.tagName,
+        x:Math.round(point.clientX),y:Math.round(point.clientY)});
+      if (events.length>12) events.shift();
+      if (event.type==='click' && event.isTrusted && element.contains(event.target)) receipt.clicked=true;
+    };
+    const types=['touchstart','touchend','touchcancel','click'];
+    for (const type of types) document.addEventListener(type,record,{capture:true,passive:true});
+    receipt.stop=()=>{for (const type of types) document.removeEventListener(type,record,true);};
+    return receipt;
+  });
   try {
-    const {x,y}=await hit.jsonValue();
-    if (action==='tap') await page.touchscreen.tap(x,y);
-    else await page.mouse.click(x,y);
-    await page.waitForFunction(hit=>hit.clicked,hit,{polling:100});
+    if (action==='tap') await button.tap();
+    else await button.click();
+    await page.waitForFunction(receipt=>receipt.clicked,receipt,{polling:100});
   } catch (cause) {
-    throw new Error('The '+action+' did not activate '+selector,{cause});
-  } finally { await hit.dispose(); }
+    const observation=await receipt.evaluate((receipt,selector)=>{
+      const box=document.querySelector(selector)?.getBoundingClientRect();
+      const view=visualViewport;
+      return {events:receipt.events,box:box?.toJSON(),dpr:devicePixelRatio,
+        viewport:{width:view.width,height:view.height,scale:view.scale,left:view.offsetLeft,top:view.offsetTop}};
+    },selector);
+    throw new Error('The '+action+' did not activate '+selector+': '+JSON.stringify(observation),{cause});
+  } finally {
+    await receipt.evaluate(receipt=>receipt.stop());
+    await receipt.dispose();
+  }
 }
 
 async function touchAt(page, session, selector, action) {
@@ -481,8 +494,9 @@ async function repeatedVisits(page,baseline) {
 }
 
 async function run(browser,site,mobile) {
-  // Keep the real layouts and rendering passes. Software CI needs fewer backing pixels for this input and resource-lifecycle check.
-  const deviceScaleFactor=process.env.CI && !shots ? .5 : 1;
+  // The desktop resource-lifecycle check can draw fewer backing pixels in CI.
+  // Keep at least one device pixel per CSS pixel for Chromium's mobile touch targeting.
+  const deviceScaleFactor=!mobile && process.env.CI && !shots ? .5 : 1;
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},deviceScaleFactor,isMobile:mobile,hasTouch:mobile,offline:mobile});
   try {
     await context.addInitScript(countContexts);
