@@ -59,8 +59,13 @@
 .passage-controls :is(button,select){min-height:39px}
 .passage-controls #passage-rate{flex:.95}
 .passage-controls button:disabled{color:#818c88;background:#e1e3d9}
-#chart-marginalia summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
+#chart-detail details summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
 #chart-marginalia[open]{max-height:140px;overflow:auto}
+#chart-detail #chart-weather summary{color:var(--sea-ink);font-weight:600}
+#chart-weather p{font-size:11px}
+#chart-weather-table{width:100%;border-collapse:collapse;text-align:left;font-size:11px;font-variant-numeric:tabular-nums}
+#chart-weather-table :is(th,td){padding:4px 3px;border-bottom:1px solid #d6cebb;vertical-align:top}
+#chart-weather-table th{font-weight:600;white-space:nowrap}
 #chart-detail a,#clear-target,#chart-nearest{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
 #chart-foot{display:flex;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid #c3beac;color:#4b5c61;background:#eeeade;font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .chart-key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -131,6 +136,7 @@
   #chart-log{margin-left:auto}
 }
 @media(pointer:coarse){.chart-control,.chart-catalog button,.passage-controls :is(button,select),#tack-options button,#chart .panel-close{min-height:44px}.chart-control,#chart .panel-close{min-width:44px}}
+@media(pointer:coarse){#chart-detail #chart-weather summary{min-height:44px;align-content:center}}
 @media(max-height:540px) and (min-width:561px){
   .panel-head{padding:6px 15px}.panel-head h2{font-size:18px}
   #chart .panel-head{padding:4px 12px;gap:10px}#chart-title{font-size:21px}.chart-seal{height:29px;width:29px}

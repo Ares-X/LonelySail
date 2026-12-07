@@ -20,6 +20,16 @@
           <label for="chart-survey-coordinate">坐标</label><input id="chart-survey-coordinate" readonly>
           <button id="chart-survey-card" type="button">下载海图明信片</button><p id="chart-survey-status" role="status"></p>
         </div></details>
+        <details id="chart-weather"><summary>短期天气预报</summary>
+          <p id="chart-weather-note"></p>
+          <table id="chart-weather-table" aria-label="未来船时天气估计" hidden>
+            <thead><tr><th scope="col">船时</th><th scope="col">留在原地</th><th scope="col" id="chart-weather-route">沿领航线</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">+1 小时</th><td id="chart-weather-stay-1"></td><td id="chart-weather-ahead-1"></td></tr>
+              <tr><th scope="row">+3 小时</th><td id="chart-weather-stay-3"></td><td id="chart-weather-ahead-3"></td></tr>
+            </tbody>
+          </table>
+        </details>
       </section>
     </aside>
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>

@@ -167,6 +167,18 @@ function chartLeg(x,z,toX,toZ) {
   const dx=Globe.dx(toX-x), dz=toZ-z;
   return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
 }
+function chartPointAlongRoute(x,z,points,distance) {
+  for (const point of points) {
+    const leg=chartLeg(x,z,point.x,point.z);
+    if (distance<leg.range) {
+      const fraction=distance/leg.range;
+      return {x:lerp(x,leg.x,fraction),z:lerp(z,leg.z,fraction)};
+    }
+    distance-=leg.range;
+    x=leg.x; z=leg.z;
+  }
+  return {x,z};
+}
 function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   const centre=chartLeg(x,z,I.x,I.z);
   if (I.kind !== 'sea') return {...centre,inside:false};
@@ -602,6 +614,7 @@ const Chart = {
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
+    byId('chart-weather').addEventListener('toggle',()=>this.draw());
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -866,6 +879,46 @@ const Chart = {
       }
     }
   },
+  updateForecast(pilot) {
+    const forecast=byId('chart-weather');
+    if (!forecast.open) return [];
+    const table=byId('chart-weather-table'), note=byId('chart-weather-note');
+    let unavailable='';
+    if (Weather.ovr>=0) unavailable='当前为天气预览 · '+OVR[Weather.ovr].name+'。恢复自然天气后可查预报。';
+    else if (Weather.preview.amount>.02) unavailable='正在恢复自然天气，等预览天气散去后可查预报。';
+    else if (Weather.paused || Weather.hourTgt!==null) unavailable='船钟恢复正常走时后可查预报。';
+    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable='当前航程的近岸雾情以同行渔船的观察为准。';
+    table.hidden=!!unavailable;
+    if (unavailable) {setReadout(note,unavailable);return [];}
+
+    const x=Weather.absX(), z=Weather.absZ();
+    const hasRoute=pilot.mode==='direct' || pilot.mode==='tack';
+    const points=hasRoute ? (pilot.turn ? [pilot.turn,...pilot.points] : pilot.points) : [];
+    const speed=Boat.u>.5 ? Boat.u : 2;
+    byId('chart-weather-route').hidden=!hasRoute;
+    const windKnots=wind=>Math.round(wind*1.944)+' 节';
+    setReadout(note,hasRoute ? '按 '+windKnots(speed)+' 沿图上航线估算。阵风、减速和改道会影响实际天气。' :
+      '估算原地天气。标出可航路线后可比较沿途天气。');
+    const format=weather=>{
+      const {wind,windFrom,swell}=weather;
+      const breeze=wind<CALM_WIND ? '风微' : compassPoint(windFrom)+'来风 '+windKnots(wind);
+      return skyReading(weather,0)[1]+' · '+breeze+(swell>=2.5?' · 大涌浪':'');
+    };
+    const marks=[];
+    for (const hours of [1,3]) {
+      const t=S.wt+hours*60, hour=(Weather.hour+hours)%24;
+      setReadout(byId('chart-weather-stay-'+hours),format(Weather.forecastAt(x,z,t,hour)));
+      const ahead=byId('chart-weather-ahead-'+hours);
+      ahead.hidden=!hasRoute;
+      if (!hasRoute) continue;
+      const point=chartPointAlongRoute(x,z,points,hours/Weather.timeFlow*speed);
+      const solarHour=(hour-24*Globe.dx(point.x-x)/Globe.width+24)%24;
+      const weather=Weather.forecastAt(point.x,point.z,t,solarHour);
+      setReadout(ahead,format(weather));
+      marks.push({...point,hours,wind:weather.wind,windFrom:weather.windFrom});
+    }
+    return marks;
+  },
   draw(panOnly=false) {
     if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
@@ -886,6 +939,7 @@ const Chart = {
     c.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
     const pilot = panOnly && this.lastPilot ? this.lastPilot : this.pilotage();
     if (!panOnly) this.updateRoute(pilot);
+    const weather=panOnly ? this.weatherMarks : (this.weatherMarks=this.updateForecast(pilot));
     const ax = Weather.absX(), az = Weather.absZ();
     const overview=this.world, compact=w<490, home=this.homeCoast;
     const localScale=Math.min(w/1050,h/890);
@@ -1036,6 +1090,26 @@ const Chart = {
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
         c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
         c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText('换舷',x+7,y);c.fillStyle='#863f2d';c.fillText('换舷',x+7,y);
+      }
+      c.restore();
+    }
+    if (weather?.length) {
+      c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+      c.strokeStyle='#275b69';c.fillStyle='#275b69';c.lineWidth=1.7;
+      c.font='600 11px '+this.quill;c.textAlign='left';c.textBaseline='middle';
+      let previousX=X(ax), previousY=Y(az);
+      for (const mark of weather) {
+        const x=X(mark.x), y=Y(mark.z);
+        if (Math.hypot(x-previousX,y-previousY)<26) continue;
+        previousX=x;previousY=y;
+        c.save();c.translate(x,y);
+        c.beginPath();c.arc(0,0,3,0,TAU);c.fill();
+        c.fillText('+'+mark.hours+' 时',7,9);
+        if (mark.wind>=CALM_WIND) {
+          c.rotate(mark.windFrom*radiansPerDegree);
+          c.beginPath();c.moveTo(0,-16);c.lineTo(0,-3);c.moveTo(-3,-7);c.lineTo(0,-3);c.lineTo(3,-7);c.stroke();
+        }
+        c.restore();
       }
       c.restore();
     }
