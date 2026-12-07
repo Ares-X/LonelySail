@@ -417,17 +417,24 @@ async function main() {
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const errors=[];
-    const context=await browser.newContext({viewport:{width:1080,height:720}});
+    const viewport={width:1080,height:720};
+    // The wave probe casts off and saves its offshore position on pagehide.
+    // Give the first-time freight captain a separate harbour ledger.
+    const offshore=await browser.newPage({viewport});
+    offshore.on('pageerror',error=>errors.push(error.message));
+    await boot(offshore);
+    await checkChart(offshore);
+    await regionForecast(offshore);
+    await checkPhysicalWave(offshore);
+    await offshore.close();
+
+    const context=await browser.newContext({viewport});
     const page=await context.newPage();
     const other=await context.newPage();
     for (const tab of [page,other]) tab.on('pageerror',error=>errors.push(error.message));
     await boot(page);
-    await checkChart(page);
-    await regionForecast(page);
-    await checkPhysicalWave(page);
-    await boot(page);
     await boot(other);
-    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Boat.ship.id]),[120,'sloop']);
+    assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Boat.ship.id,PortOffice.atPort()?.id]),[120,'sloop','home']);
     const balance=await earnAndBuy(page);
     await warningAndCasualty(page,other,balance);
     await practiceIsolation(browser);
