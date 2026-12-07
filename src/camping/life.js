@@ -22,7 +22,12 @@ const CampLife = {
       firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
       roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
                    site.ground((r.uMin+r.uMax)*.5,r.vMax)+r.backHeight]};
-    this.refresh(0);
+    const ground=this.lastGround;
+    if (ground?.site===site) {
+      this.current.weather.wetOpen=ground.open;
+      this.current.weather.wetCovered=ground.covered;
+    }
+    this.refresh(ground?.site===site ? Math.max(0,S.simT-ground.time) : 0);
     const actions=document.getElementById('camp-actions');
     this.mount(actions);
     CampCooking.mount(actions);
@@ -39,7 +44,8 @@ const CampLife = {
     sample.firePoint[1]=this.floorY+.11;
     sample.firePoint[2]=this.origin.z-Waves.originZ;
     local.rain=w.rain; local.wind=w.wind; local.fog=w.fog; local.sun=Math.max(0,Sky.sunDir[1]);
-    local.windX=w.wind*Math.sin(Waves.windAng); local.windZ=w.wind*Math.cos(Waves.windAng);
+    // The anchored vessel supplies the true wind, including the same gust that tilts the rain.
+    local.windX=Boat.tw[0]; local.windZ=Boat.tw[1];
     local.flash=Storm.flash;
     local.wetOpen=this.advanceWetness(local.wetOpen,local.rain,dt);
     // Wind-blown spray still dampens the floor under canvas.
@@ -99,6 +105,7 @@ const CampLife = {
     CampCooking.leave();
     this.controls?.group.remove();
     this.controls=null;
+    this.lastGround={site:this.site,time:S.simT,open:this.current.weather.wetOpen,covered:this.current.weather.wetCovered};
     CampFirePass.release();
     harbourRenderer?.camp.release();
     this.site=this.current=this.fire=this.illumination=null;

@@ -54,7 +54,7 @@ const CampCooking = {
     if (!this.panel) return;
     const sample=this.fire();
     this.panel.hidden=!CampShore.active || !CampLife.inReach();
-    if (this.round && (!sample || this.round.visit!==sample.visit)) {
+    if (this.round && !this.round.debitStarted && (!sample || this.round.visit!==sample.visit)) {
       this.round=null; this.message='烤制中断，鱼还在舱里。'; this.market=null;
     }
     if (this.panel.hidden) return;
@@ -92,6 +92,8 @@ const CampCooking = {
       await Ledger.change(draft=>{
         if (this.round!==r || this.fire()?.visit!==r.visit || draft.archiveId!==r.archiveId) throw Error('烤制已取消，鱼还在舱里。');
         Galley.takePortion(draft.fishMarket,r.id,r.kg);
+        // Once the atomic debit has started, report its actual commit/abort.
+        r.debitStarted=true;
       });
       if (this.round===r) this.clear('烤好了'+r.name+'，已从鱼舱取用一尾。');
     } catch (error) {

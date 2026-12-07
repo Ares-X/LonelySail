@@ -447,7 +447,7 @@ const UI = {
     if (id === 'help') {
       const view=byId('sailing-view');
       view.value=String(Cam.mode);
-      view.disabled=Fishing.phase!=='off' || TempleView.active;
+      view.disabled=CampShore.active || Fishing.phase!=='off' || TempleView.active;
     }
     if (id === 'chart') Chart.draw();
     if (id === 'fleet') {

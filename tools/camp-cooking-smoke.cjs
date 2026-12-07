@@ -10,7 +10,8 @@ game.search='scene=01&test';
 
 async function enterFixture(page) {
   await page.goto(game.href);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded || document.documentElement.dataset.boot==='error');
+  assert.equal(await page.evaluate(()=>!!window.GAME),true,await page.locator('#err').textContent());
   await page.evaluate(()=>{
     const actions=document.createElement('div');
     actions.style.cssText='position:fixed;inset:0 0 auto;z-index:999;background:#fff;color:#111;padding:8px';

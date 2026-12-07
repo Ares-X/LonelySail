@@ -5,6 +5,74 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
+// Capture the ambience bus in the actual world as the player walks and sits.
+// Between input changes advance gameplay against the existing audio clock.
+async function recordVoyage(browser,file,dir){
+  const {approach,tick,walkingAxes,walkTo,entry}=require('./camp-voyage-smoke.cjs');
+  const context=await browser.newContext({offline:true,viewport:{width:1280,height:720}});
+  try{
+    const page=await context.newPage();
+    await page.goto(pathToFileURL(file).href+entry);
+    await page.waitForFunction(()=>window.GAME);
+    await page.evaluate(()=>GAME.render());
+    await approach(page,null);
+    await page.locator('#shore-land').click(); await tick(page,1.5);
+    const axes=await walkingAxes(page,null);
+    await walkTo(page,null,axes,1.3,-.8);
+    await page.locator('#camp-ignite').click();
+    await page.locator('#camp-add-wood').click();
+    await page.locator('#shore-help').click();
+    await page.locator('#weather-mode').selectOption({label:'中雨'}); await tick(page,28);
+    await page.evaluate(()=>{
+      const ctx=Snd.ctx,stream=ctx.createMediaStreamDestination(),chunks=[];
+      const recorder=new MediaRecorder(stream.stream,{mimeType:'audio/webm;codecs=opus'});
+      Snd.amb.connect(stream);
+      recorder.ondataavailable=e=>chunks.push(e.data);
+      const done=new Promise(resolve=>recorder.onstop=resolve), start=ctx.currentTime;
+      window.campTrack={stages:[],mark(name){
+        const camp=CampLife.sample();
+        this.stages.push({name,seconds:ctx.currentTime-start,simT:S.simT,fire:camp?.fire.state,feedId:camp?.fire.feedId,
+          roof:camp?.listener.roof,rain:Weather.cur.rain,seated:CampShore.seated,voices:CampAudio.stats()});
+      },async finish(){
+        recorder.stop();await done;
+        Snd.amb.disconnect(stream); stream.stream.getTracks().forEach(t=>t.stop());
+        const data=new Uint8Array(await new Blob(chunks).arrayBuffer());
+        let binary='';for(const b of data)binary+=String.fromCharCode(b);
+        return {audio:btoa(binary),stages:this.stages};
+      }};
+      recorder.start();
+    });
+    const advance=(p,seconds)=>p.evaluate(async seconds=>{
+      const ctx=Snd.ctx,deadline=ctx.currentTime+seconds;
+      let previous=ctx.currentTime;
+      while(ctx.currentTime<deadline){
+        await new Promise(resolve=>setTimeout(resolve,32));
+        const t=ctx.currentTime; GAME.step(Math.min(.12,t-previous));previous=t;
+      }
+    },seconds);
+    const hold=async(name,seconds)=>{
+      await advance(page,.06);
+      await page.evaluate(name=>campTrack.mark(name),name);
+      await advance(page,seconds);
+    };
+    await hold('雨中火塘',1.3);
+    await walkTo(page,null,axes,-1.3,2.25,advance);
+    await page.locator('#shore-seat').click(); await hold('天幕下坐听棚雨',1.5);
+    await page.locator('#camp-bank').click(); await hold('压低火焰，留下余烬',1.5);
+    await page.locator('#camp-add-wood').click(); await hold('向余烬添柴',1.4);
+    await page.locator('#camp-extinguish').click(); await hold('熄火后留下棚雨与海声',1.2);
+    await page.locator('#shore-seat').click();
+    await walkTo(page,null,await walkingAxes(page,null),-1.3,.8,advance);
+    await hold('走出天幕',1);
+    await page.locator('#shore-return').click(); await hold('回船，岸浪仍在',1.1);
+    const {audio,stages}=await page.evaluate(()=>campTrack.finish());
+    assert.ok(stages[1].roof>.9 && stages[1].seated && stages[2].fire==='embers' && stages[4].fire==='out');
+    assert.ok(stages[3].voices.woodEvents>stages[2].voices.woodEvents && stages.at(-1).voices.nodes===0);
+    await fs.writeFile(path.join(dir,'camp-voyage.webm'),Buffer.from(audio,'base64'));
+    await fs.writeFile(path.join(dir,'camp-voyage.json'),JSON.stringify(stages,null,2)+'\n');
+  }finally{await context.close();}
+}
+
 async function main(){
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -23,6 +91,7 @@ async function main(){
     const file=path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'));
     await page.goto(pathToFileURL(file).href+'?test&nostart&seed=163');
     await page.waitForFunction(()=>window.GAME);
+    await page.evaluate(()=>GAME.render());
     assert.equal(await page.evaluate(()=>window.campAudioContexts),0);
     await page.evaluate(()=>{
       // Freeze the camera and drive the real fire simulation and 25 Hz mix
@@ -59,17 +128,9 @@ async function main(){
     await page.locator('#launch').click();
     await page.waitForFunction(()=>Snd.ready && Snd.ctx.state==='running');
     const capture=process.env.CAMP_AUDIO_CAPTURE;
-    const result=await page.evaluate(async record=>{
+    const r=await page.evaluate(async()=>{
       const {fire,frame,step}=audioCamp,ctx=Snd.ctx;
       const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-      let recorder,stream,chunks=[],stopped;
-      if(record){
-        stream=ctx.createMediaStreamDestination(); Snd.amb.connect(stream);
-        recorder=new MediaRecorder(stream.stream,{mimeType:'audio/webm;codecs=opus'});
-        recorder.ondataavailable=e=>chunks.push(e.data);
-        stopped=new Promise(resolve=>recorder.onstop=resolve);
-        recorder.start();
-      }
       async function run(ms){
         const end=performance.now()+ms;
         do{step(.04);await delay(40);}while(performance.now()<end);
@@ -94,40 +155,32 @@ async function main(){
       const stages=[],mark=name=>stages.push({name,seconds:ctx.currentTime-begin});
       const begin=ctx.currentTime;
       mark('走向火塘'); step(); const before=CampAudio.stats().woodEvents;
-      const right=await peak(CampAudio.loops.get('flame'),record?800:300);
+      const right=await peak(CampAudio.loops.get('flame'),300);
       const rightPan=CampAudio.loops.get('flame').spatial.pan.value;
       frame.firePoint[0]=-1; await run(250);
-      const left=await peak(CampAudio.loops.get('flame'),record?650:250);
+      const left=await peak(CampAudio.loops.get('flame'),250);
       const closeGain=CampAudio.loops.get('flame').gain.gain.value;
       frame.firePoint[0]=-17; await run(400);
       const farGain=CampAudio.loops.get('flame').gain.gain.value;
       mark('进入天幕');frame.firePoint[0]=-1; frame.weather.rain=.79; frame.listener.roof=1;
       await run(230);
-      const roof=await peak(CampAudio.loops.get('roof'),record?900:340);
+      const roof=await peak(CampAudio.loops.get('roof'),340);
       mark('添柴'); fire.addWood(frame.elapsed); step();
       const wood=await peak([...CampAudio.transients][0],320);
       const afterWood=CampAudio.stats().woodEvents;
       step();step();
       const repeated=CampAudio.stats().woodEvents;
       mark('压低火焰，留下余烬'); fire.setState('embers',frame.elapsed); await run(140);
-      const embers=await peak(CampAudio.loops.get('embers'),record?1300:900);
+      const embers=await peak(CampAudio.loops.get('embers'),900);
       const emberOnly=!CampAudio.loops.has('flame');
-      mark('熄火，雨落在棚布'); fire.setState('out',frame.elapsed); await run(record?900:160);
+      mark('熄火，雨落在棚布'); fire.setState('out',frame.elapsed); await run(160);
       const extinguished=[...CampAudio.loops.keys()];
       const checkbox=document.getElementById('camp-roof-sound'); checkbox.click(); await run(120);
       const roofMuted=CampAudio.stats().nodes===0; checkbox.click(); await run(100);
       const roofRestored=CampAudio.loops.has('roof');
-      mark('走出天幕并回船'); frame.listener.roof=0; await run(record?800:150);
-      audioCamp.ashore=false; await run(record?650:100);
+      mark('走出天幕并回船'); frame.listener.roof=0; await run(150);
+      audioCamp.ashore=false; await run(100);
       const aboard=CampAudio.stats();
-      let recording=null;
-      if(record){
-        recorder.stop();await stopped;
-        Snd.amb.disconnect(stream); stream.stream.getTracks().forEach(t=>t.stop());
-        const data=new Uint8Array(await new Blob(chunks).arrayBuffer());
-        let binary='';for(const octet of data)binary+=String.fromCharCode(octet);
-        recording=btoa(binary);
-      }
       // Re-enter, mute during a feed and turn sound back on within the .25s event window.
       audioCamp.ashore=true; frame.visit++; fire.setState('small',frame.elapsed);step();
       Snd.setVol(0,0); fire.addWood(frame.elapsed); step(); Snd.setVol(0,.85);step();
@@ -159,9 +212,8 @@ async function main(){
       await delay(150);
       return {contexts:campAudioContexts,before,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
         embers,emberOnly,extinguished,roofMuted,roofRestored,aboard,afterMute,hidden,afterResume,stale,afterStemMute,
-        maxLoops,maxTransients,final:CampAudio.stats(),connectedNodes:trackCampNodes.size,stages,recording};
-    },!!capture);
-    const {recording,...r}=result;
+        maxLoops,maxTransients,final:CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
+    });
     assert.equal(r.contexts,1);assert.equal(r.before,0);
     assert.ok(r.right[1]>r.right[0]*1.2 && r.left[0]>r.left[1]*1.2 && r.rightPan>.3,'listener-relative stereo');
     assert.ok(r.closeGain>r.farGain*4,'distance attenuation');
@@ -175,7 +227,7 @@ async function main(){
     assert.equal(r.connectedNodes,0);assert.deepEqual(errors,[]);
     if(capture){
       await fs.mkdir(capture,{recursive:true});
-      await fs.writeFile(path.join(capture,'camp-voyage.webm'),Buffer.from(recording,'base64'));
+      await recordVoyage(browser,file,capture);
       await fs.writeFile(path.join(capture,'camp-audio.json'),JSON.stringify(r,null,2)+'\n');
     }
     console.log(JSON.stringify(r));

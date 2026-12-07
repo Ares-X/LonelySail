@@ -7,7 +7,7 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
 
-async function returnTow(page, portId) {
+async function returnTow(page, portId, weather) {
   await page.goto(pathToFileURL(file).href + '?test');
   await page.evaluate(async () => {
     await Ledger.ready;
@@ -28,14 +28,20 @@ async function returnTow(page, portId) {
   await page.locator('#port-open').click();
   await page.locator('[data-office=mail]').click();
   await page.locator('[data-mail-office=resume]').click();
-  await page.locator('[data-mail-action=map]').click();
+  if (weather) {
+    await page.keyboard.press('h');
+    await page.locator('#weather-mode').selectOption({label:weather});
+    await page.keyboard.press('g');
+  } else {
+    await page.locator('[data-mail-action=map]').click();
+  }
   const name = portId === 'home' ? '起航港' : '灯岬港';
   await page.locator('#places .place').filter({has:page.getByText(name, {exact:true})}).click();
   await page.locator('#passage-start').click();
   const report = await page.evaluate(() => {
     const start=S.simT, destination=Chart.target, initial=courseTo(destination).range;
     let grounded=false, eased=false;
-    // No simulated helmsman, forced wind or intervention when the line loads.
+    // Only the pilot commands the helm and handles the loaded line.
     while (S.simT-start<1400 && PassagePilot.target && OffshoreMail.live.stage==='tow' && !OffshoreMail.fix().canLand) {
       GAME.step(.05,0);
       grounded ||= Boat.ground>0;
@@ -50,13 +56,24 @@ async function returnTow(page, portId) {
   assert.equal(report.port, portId);
   assert.equal(report.stage, 'tow', JSON.stringify(report));
   assert.equal(report.grounded, false);
-  assert.ok(report.eased, 'The pilot must ease the sail under load without a manual spill input.');
-  assert.ok(report.range < report.initial - 200, JSON.stringify(report));
+  if (weather) {
+    assert.match(report.message, /三分钟未能接近下一航标/);
+    assert.ok(report.elapsed < 500, JSON.stringify(report));
+  } else {
+    assert.ok(report.eased, 'The pilot must ease the sail under load without a manual spill input.');
+    assert.ok(report.range < report.initial - 200, JSON.stringify(report));
+  }
   if (!report.arrived) {
     assert.equal(report.pilot, false, JSON.stringify(report));
     assert.ok(report.water < -4 && report.towedWater < -4, JSON.stringify(report));
     assert.match(report.message, /交还船舵|请接管船舵/);
-    // The player has the helm and still owns an unsettled, attached tow.
+    // The player can turn the real rudder and still owns the unsettled tow.
+    const key=await page.evaluate(()=>Boat.rudder>0?'d':'a');
+    await page.keyboard.down(key);
+    try {
+      const rudder=await page.evaluate(()=>{ for(let i=0;i<20;i++) GAME.step(.05,0); return Boat.rudder; });
+      assert.ok(key==='a' ? rudder>.12 : rudder<-.12);
+    } finally { await page.keyboard.up(key); }
     const result=await page.evaluate(async () => {
       const coins=Ledger.state.coins;
       await OffshoreMail.act('land').then(()=>{throw Error('Premature settlement');},
@@ -67,16 +84,16 @@ async function returnTow(page, portId) {
     });
     assert.deepEqual(result, ['tow-203','tow','long',true,true]);
   }
-  console.log(name, JSON.stringify(report));
+  console.log(name, weather || '自然天气', JSON.stringify(report));
 }
 
 (async () => {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome', headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
-    for (const port of ['home','cape']) {
+    for (const [port, weather] of [['home'], ['cape'], ['home','晴朗']]) {
       const page=await browser.newPage({viewport:{width:950,height:680}});
-      try { await returnTow(page,port); } finally { await page.close(); }
+      try { await returnTow(page,port,weather); } finally { await page.close(); }
     }
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

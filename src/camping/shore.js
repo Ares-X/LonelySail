@@ -142,7 +142,12 @@ const CampShore = {
     const p=this.site.local(this.player.x+dx,this.player.z+dz);
     p.u=clamp(p.u,-10,10); p.v=clamp(p.v,-9,8);
     const r=Math.hypot(p.u,p.v);
-    if (r<.91) { p.u*=.91/Math.max(.001,r); p.v*=.91/Math.max(.001,r); }
+    if (r<.91) {
+      // Keep the last approach direction even if a full stride hits the centre.
+      const previous=r>.001 ? p : this.site.local(this.player.x,this.player.z);
+      const angle=Math.atan2(previous.u,previous.v);
+      p.u=.91*Math.sin(angle); p.v=.91*Math.cos(angle);
+    }
     if (this.site.ground(p.u,p.v)<.65) return;
     this.player=this.site.world(p.u,p.v);
   },
@@ -171,7 +176,17 @@ const CampShore = {
   },
   camera(cam) {
     let x=Globe.dx(this.player.x-Waves.originX), z=this.player.z-Waves.originZ;
-    let y=this.ground(this.player.x,this.player.z)+(this.seated?1.03:1.59)+this.bob;
+    const uv=this.site.local(this.player.x,this.player.z);
+    let y=this.site.ground(uv.u,uv.v)+(this.seated?1.03:1.59)+this.bob;
+    const roof=CampLife.roof;
+    if (uv.u>roof.uMin-.4 && uv.u<roof.uMax+.4 && uv.v>roof.vMin-.4 && uv.v<roof.vMax+.4) {
+      // Duck under the low rear edge, including the sag in the middle of the canvas.
+      const t=clamp((uv.v-roof.vMin)/(roof.vMax-roof.vMin),0,1);
+      const [front,back]=CampLife.sample().roofHeights;
+      const high=lerp(front,back,t)-.43;
+      const edge=Math.min(uv.u-roof.uMin,roof.uMax-uv.u,uv.v-roof.vMin,roof.vMax-uv.v);
+      y=lerp(y,Math.min(y,high),smooth(-.4,0,edge));
+    }
     if (this.crossing) {
       const c=this.crossing, t=smooth(0,1.2,c.t);
       x+=Globe.dx(c.x-this.player.x)*(1-t); z+=(c.z-this.player.z)*(1-t);

@@ -125,10 +125,10 @@ async function waitForProps(page) {
   },undefined,{timeout:25000,polling:100});
 }
 
-async function move(page,session,key,seconds) {
+async function move(page,session,key,seconds,advance=tick) {
   if (!session) {
     await page.keyboard.down(key);
-    try {await tick(page,seconds);} finally {await page.keyboard.up(key);}
+    try {await advance(page,seconds);} finally {await page.keyboard.up(key);}
     return;
   }
   const [x,y]={w:[0,-1],s:[0,1],a:[-1,0],d:[1,0]}[key];
@@ -136,7 +136,7 @@ async function move(page,session,key,seconds) {
     const radius=Math.min(bounds.width,bounds.height)*.47;
     const tip={...point,x:point.x+x*radius,y:point.y+y*radius};
     await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[tip]});
-    await tick(page,seconds);
+    await advance(page,seconds);
   });
 }
 
@@ -170,7 +170,7 @@ async function walkingAxes(page,session) {
   return {forward:axis(p,q),right:axis(q,r)};
 }
 
-async function walkTo(page,session,axes,u,v) {
+async function walkTo(page,session,axes,u,v,advance=tick) {
   for(let i=0;i<20;i++) {
     const p=await locationOnSite(page), du=u-p.u,dv=v-p.v;
     if(Math.hypot(du,dv)<.45) return p;
@@ -179,7 +179,7 @@ async function walkTo(page,session,axes,u,v) {
     const longitudinal=Math.abs(forward)>Math.abs(right);
     const distance=longitudinal?forward:right;
     const key=longitudinal?(distance>0?'w':'s'):(distance>0?'d':'a');
-    await move(page,session,key,Math.min(2,Math.abs(distance)/(longitudinal?axes.forward.speed:axes.right.speed)));
+    await move(page,session,key,Math.min(2,Math.abs(distance)/(longitudinal?axes.forward.speed:axes.right.speed)),advance);
   }
   assert.fail(`Could not walk to ${u},${v} from ${JSON.stringify(await locationOnSite(page))}`);
 }
@@ -261,7 +261,7 @@ function resources(page) {
   return page.evaluate(()=>{
     const camp=harbourRenderer.camp, fire=CampFirePass.stats, memory=harbourRenderer.renderer.info.memory;
     return {active:CampShore.active,group:camp.group!==null,state:camp.assetState,life:!!CampLife.sample(),
-      targets:fire.targets,draws:fire.draws,props:camp.drawCounts.main+camp.drawCounts.mirror,
+      targets:fire.targets,programs:fire.programs,draws:fire.draws,props:camp.drawCounts.main+camp.drawCounts.mirror,
       geometry:memory.geometries,textures:memory.textures,voices:CampAudio.stats().nodes,contexts:campContextCounts()};
   });
 }
@@ -272,7 +272,7 @@ async function leave(page,press) {
   await page.evaluate(()=>GAME.render());
   await page.waitForFunction(()=>!CampAudio.stats().nodes);
   const stats=await resources(page);
-  assert.ok(!stats.active && !stats.life && !stats.group && stats.state==='idle' && !stats.targets && !stats.voices,JSON.stringify(stats));
+  assert.ok(!stats.active && !stats.life && !stats.group && stats.state==='idle' && !stats.targets && !stats.programs && !stats.voices,JSON.stringify(stats));
   assert.deepEqual(stats.contexts,[1,1]);
   return stats;
 }
@@ -314,7 +314,7 @@ async function run(browser,site,mobile) {
     await page.waitForFunction(()=>window.GAME,undefined,{timeout:90000});
     await page.evaluate(()=>GAME.render());
     const idle=await resources(page);
-    assert.ok(!idle.active && !idle.group && !idle.life && !idle.targets && !idle.draws && !idle.props && !idle.voices,JSON.stringify(idle));
+    assert.ok(!idle.active && !idle.group && !idle.life && !idle.targets && !idle.programs && !idle.draws && !idle.props && !idle.voices,JSON.stringify(idle));
     await retainedFish(page);
     const leg=await approach(page,session);
     assert.ok(!requests.some(name=>name.endsWith('.glb')),'Passing the island must not fetch the camp model');
@@ -347,11 +347,14 @@ async function run(browser,site,mobile) {
   } finally { await context.close(); }
 }
 
-(async()=>{
+async function main() {
   if(shots) await fs.mkdir(shots,{recursive:true});
   const site=await openSite();
   try {
     const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
     try {await run(browser,site,false); await run(browser,site,true);} finally {await browser.close();}
   } finally {await new Promise(resolve=>site.server.close(resolve));}
-})().catch(error=>{console.error(error);process.exitCode=1;});
+}
+
+module.exports={approach,tick,walkingAxes,walkTo,entry,offline};
+if(require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});

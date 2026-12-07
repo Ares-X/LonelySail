@@ -84,18 +84,31 @@ void main(){
 const CampFirePass={
   target:null,volume:null,composite:null,
   stats:{draws:0,lastSteps:0,targets:0,programs:0},
-  release(){
+  releaseTarget(){
     if(this.target){gl.deleteFramebuffer(this.target.fbo);gl.deleteTexture(this.target.tex);this.target=null;}
     this.stats.targets=0; this.stats.lastSteps=0;
   },
+  release(){
+    this.releaseTarget();
+    if(this.volume || this.composite){
+      // A deleted program remains live while it is current (e.g. leaving during a paused frame).
+      const current=gl.getParameter(gl.CURRENT_PROGRAM);
+      if(current===this.volume?.p || current===this.composite?.p)gl.useProgram(null);
+    }
+    if(this.volume)gl.deleteProgram(this.volume.p);
+    if(this.composite)gl.deleteProgram(this.composite.p);
+    this.volume=this.composite=null;this.stats.programs=0;
+  },
   prepare(size){
     if(!this.volume){
-      this.volume=sceneProgram(VS_FS,campVolumeFS,'camp flame and smoke');
-      this.composite=program(VS_FS,campUpsampleFS,'camp fire composite');
-      this.stats.programs=2;
+      try {
+        this.volume=sceneProgram(VS_FS,campVolumeFS,'camp flame and smoke');
+        this.composite=program(VS_FS,campUpsampleFS,'camp fire composite');
+        this.stats.programs=2;
+      } catch(error){this.release();throw error;}
     }
     if(this.target?.size===size)return;
-    this.release();
+    this.releaseTarget();
     const tex=makeTex(size,size,true),fbo=makeFBO(tex,'营火');
     this.target={size,tex,fbo};this.stats.targets=1;
   },
