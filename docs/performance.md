@@ -9,7 +9,7 @@ node tools/performance-baseline.cjs --scenario=all --warmup=30 --seconds=30 --ou
 node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --rounds=3 --warmup=30 --seconds=30 --raw --output=output/perf-storm.json
 ```
 
-`all` 依次运行港口、无风海面、灯岬暴雨、双脊冰川、礁坡船钓、拉莱耶和黑珍珠号。默认沿用游戏的自动画质，`--quality` 固定渲染比例。`--seconds=1800` 可连续记录单个场景半小时。对照两个构建时，分别指定 `--file=离线文件路径` 和各自的输出文件，保持场景、视口、DPR、预热、采样时长及画质一致。HTML 的 SHA-256 标识每次实际测试的构建。
+`all` 依次运行港口、无风海面、灯岬暴雨、双脊冰川、礁坡船钓、拉莱耶和黑珍珠号。默认沿用游戏的自动画质，`--quality` 固定渲染比例。`--seconds=1800` 可连续记录单个场景半小时。对照两个构建时，分别指定 `--file=离线文件路径` 和各自的输出文件，保持场景、视口、DPR、预热、采样时长及画质一致。HTML 的 SHA-256 标识每次实际测试的构建。工具向尚未支持玩法种子的旧版注入同一条 Mulberry32 序列，便于复现此前的视点和物件。
 
 ## 读取报告
 
