@@ -70,8 +70,8 @@ async function probe({kind,save}){
       const id=byVertex.get(key(pos,normal,i)); if(id===undefined)throw Error('Unregistered child vertex');
       parentId[i]=id;
     }
-    const indices=buffer(fine.ib,Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
-    const previousIndices=buffer(parent.ib,Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
+    const indices=buffer(fine.ib,fine.indexType===gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
+    const previousIndices=buffer(parent.ib,parent.indexType===gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,gl.ELEMENT_ARRAY_BUFFER);
     const triangles=new Set();
     for(let i=0;i<previousIndices.length;i+=3)triangles.add(previousIndices[i]+','+previousIndices[i+1]+','+previousIndices[i+2]);
     for(let i=0;i<indices.length;i+=3){

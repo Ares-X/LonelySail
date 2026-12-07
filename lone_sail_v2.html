@@ -1613,7 +1613,7 @@ function setU(prog, name, v) {
   else if (v.length === 16) gl.uniformMatrix4fv(loc, false, v);
   else gl.uniform4fv(loc, v);
 }
-function makeVAO(attribs, index) {
+function makeVAO(attribs, index, sharedIndex) {
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   const bufs = {};
   attribs.forEach(a => {
@@ -1622,8 +1622,9 @@ function makeVAO(attribs, index) {
     gl.enableVertexAttribArray(a.loc); gl.vertexAttribPointer(a.loc, a.size, gl.FLOAT, false, 0, 0);
     bufs[a.loc] = b;
   });
-  let ib = null;
-  if (index) { ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); }
+  const ib = sharedIndex || (index && gl.createBuffer()) || null;
+  if (ib) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  if (index) gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   return { vao, bufs, ib };
 }
@@ -15918,6 +15919,9 @@ function* iceShelfSamples(I,seg,pos,front){
   }
   return samples;
 }
+// The shoreline and slope attributes are local to each island, but every grid
+// with the same ring and sector counts joins exactly the same triangles.
+const islandTopologies = new Map();
 function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   const rho = [];
   for (let i = 0; i <= rings[0]; i++) rho.push(0.82 * Math.pow(i / rings[0], 0.85));
@@ -15953,12 +15957,6 @@ function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   }else{
     for(const r of rho)for(let j=0;j<seg;j++)pos.push(r,j*TAU/seg);
   }
-  const idx = [];
-  for (let i = 0; i < pos.length/(2*seg)-1; i++) for (let j = 0; j < seg; j++) {
-    if(!j)yield;
-    const a = i * seg + j, b = i * seg + (j + 1) % seg, c = (i + 1) * seg + j, d = (i + 1) * seg + (j + 1) % seg;
-    idx.push(a,c,b,b,c,d);
-  }
   const attributes=[{loc:0,size:2,data:new Float32Array(pos)}];
   if(survey?.iceCap && !survey.glacier){
     attributes.push({loc:1,size:4,data:yield* iceShelfSamples(survey,seg,pos,front)});
@@ -15993,7 +15991,31 @@ function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
     }
     attributes.push({loc:2,size:2,data:sourcePos},{loc:3,size:4,data:sourceSurvey});
   }
-  const m=makeVAO(attributes,new Uint32Array(idx)); m.count=idx.length;
+  const key=seg+'/'+rows, count=(rows-1)*seg*6;
+  const narrow=rows*seg<=65535; // the all-ones index is reserved for primitive restart
+  let indices;
+  if(!islandTopologies.has(key)){
+    indices=narrow?new Uint16Array(count):new Uint32Array(count);
+    let at=0;
+    for(let row=0;row<rows-1;row++){
+      yield;
+      for(let j=0;j<seg;j++){
+        const a=row*seg+j,b=row*seg+(j+1)%seg,c=a+seg,d=b+seg;
+        indices[at++]=a; indices[at++]=c; indices[at++]=b;
+        indices[at++]=b; indices[at++]=c; indices[at++]=d;
+      }
+    }
+  }
+  // Another island may have finished streaming this topology during a yield.
+  let topology=islandTopologies.get(key);
+  const m=makeVAO(attributes,topology?null:indices,topology?.buffer);
+  if(!topology){
+    topology={key,buffer:m.ib,users:0};
+    islandTopologies.set(key,topology);
+  }
+  topology.users++;
+  m.topology=topology; m.count=count;
+  m.indexType=narrow?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
   if(retainGrid) m.iceGrid={seg,rows,inlandRows,offshoreStart,pos:attributes[0].data,samples:attributes[1].data};
   return m;
 }
@@ -16474,7 +16496,12 @@ function releaseDistantScenery(x,z){
     if(m){
       gl.deleteVertexArray(m.vao);
       for(const buffer of Object.values(m.bufs))gl.deleteBuffer(buffer);
-      if(m.ib)gl.deleteBuffer(m.ib);
+      if(m.topology){
+        if(--m.topology.users===0){
+          gl.deleteBuffer(m.ib);
+          islandTopologies.delete(m.topology.key);
+        }
+      }else if(m.ib)gl.deleteBuffer(m.ib);
     }
     nearbyScenery.delete(key);
   }
@@ -31522,7 +31549,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
-    if(!hasSurvey){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0); }
+    if(!hasSurvey){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
     if(depthOnly)continue;
     const batch=sceneryBatches[batchCount] ||= {meshes:[], model:M4.ident()};
     const props=batch.meshes;
