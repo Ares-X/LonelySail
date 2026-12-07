@@ -4,7 +4,7 @@
 
 > ひとりの船乗り、一隻の帆船、果てしなく広がる海。
 
-[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [オフライン版](./lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
+[**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介（中国語）](https://lonelysail.app/discover/) · [オフライン版](./lonelysail.html) · [航海ガイド（中国語）](./docs/player-guide.md)
 
 [![LonelySail のゲームカバー](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 

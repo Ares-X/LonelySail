@@ -4,7 +4,7 @@
 
 > 一个人，一艘帆船，一片没有尽头般的海。
 
-[**启航 · 在线游玩**](https://lonelysail.app/) ｜ [离线版](./lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
+[**启航 · 在线游玩**](https://lonelysail.app/) ｜ [游戏宣传站](https://lonelysail.app/discover/) ｜ [离线版](./lonelysail.html) ｜ [航海手册](./docs/player-guide.md)
 
 [![孤帆游戏封面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
 

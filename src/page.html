@@ -18,19 +18,12 @@
 </head>
 <body>
 <div id="err" role="alert"></div>
-<!-- include views/icons.html -->
-<!-- include views/decision.html -->
-<dialog id="wreck-report" aria-labelledby="wreck-title">
-  <h2 id="wreck-title">沉船</h2>
-  <p id="wreck-reason"></p><p id="wreck-loss"></p>
-  <button type="button" class="hud-button" id="wreck-return">返回港口</button>
-</dialog>
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
 <div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
-    <div id="departure-name"><span lang="en">LonelySail</span><h1 id="departure-title">孤帆</h1></div>
-    <p id="departure-intro">掌舵穿过八片相连的海域。<br>捎一封信去邻港，或在浅湾收帆垂钓。</p>
+    <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
+    <p id="departure-intro">从起航港驶向八片海域。<br>去邻港捎信，或在浅湾收帆垂钓。</p>
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
     <div id="departure-actions">
       <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
@@ -38,10 +31,14 @@
     </div>
     <p id="launch-hint"><span class="key-hint"><kbd>A</kbd> <kbd>D</kbd> 掌舵 <span class="hint-separator">·</span> <kbd>W</kbd> <kbd>S</kbd> 加减速</span><span class="touch-hint">左手拖舵转向 <span class="hint-separator">·</span> 右下「帆装」升降帆</span></p>
   </section>
-  <div id="boot-feedback">
-    <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取游戏…</span>
-    <progress id="boot-progress" aria-label="海景加载进度"></progress>
-    <span id="boot-percent" aria-hidden="true" hidden></span>
+  <div id="departure-footer">
+    <div id="boot-feedback">
+      <strong id="boot-heading">正在进入海域</strong>
+      <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
+      <span id="boot-percent" aria-hidden="true" hidden></span>
+      <progress id="boot-progress" aria-label="海景准备进度"></progress>
+    </div>
+    <!-- discover-link -->
   </div>
   <div id="cover-art" aria-hidden="true"><img alt="" width="1680" height="1020" draggable="false" onerror="this.remove()" fetchpriority="high" src="assets/ui/harbour-cover.webp"></div>
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><strong id="deck-location">起航港</strong><bdi id="deck-vessel"></bdi></div></header>
@@ -232,6 +229,13 @@
     <p class="treasury-empty" hidden>买卖、借还之后，账目会记在这里。</p>
   </section>
 </template>
+<!-- include views/icons.html -->
+<!-- include views/decision.html -->
+<dialog id="wreck-report" aria-labelledby="wreck-title">
+  <h2 id="wreck-title">沉船</h2>
+  <p id="wreck-reason"></p><p id="wreck-loss"></p>
+  <button type="button" class="hud-button" id="wreck-return">返回港口</button>
+</dialog>
 <!-- include views/fleet.html -->
 <!-- include views/chart.html -->
 <!-- include views/sea-bottles.html -->
