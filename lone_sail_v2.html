@@ -1520,7 +1520,8 @@ const M4 = {
 
 /* ---------------- GL helpers ---------------- */
 const canvas = document.getElementById('c');
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+// Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
 if (!gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
 let runtimeHalted = false;
 function haltVoyage(message, details) {
@@ -22852,7 +22853,9 @@ const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
 let pineShadowSun=[0,0,0];
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-const RT = { w: 0, h: 0, quality: 1 };
+const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 1280*720 : Infinity,
+  skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
 // Sample an occasional sea frame only while cadence is low. Never wait for
 // the GPU; limited or disjoint timers fall back to the observed frame cadence.
 const seaFrameTimer = {
@@ -22941,33 +22944,53 @@ const RenderResolution = {
   }
 };
 new ResizeObserver(([entry]) => {
-  if (entry.contentRect.width!==RenderResolution.width || entry.contentRect.height!==RenderResolution.height) RenderResolution.observe(0);
+  if (entry.contentRect.width!==RenderResolution.width || entry.contentRect.height!==RenderResolution.height) {
+    RenderResolution.observe(0);
+    // The compositor can stretch the last allocation while the window is being dragged.
+    if (RT.w) RT.settleUntil=performance.now()+120;
+  }
   RenderResolution.width = entry.contentRect.width;
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
 function releaseMultisampleTarget() {
-  if (!RT.ms) return;
-  gl.deleteFramebuffer(RT.ms); gl.deleteRenderbuffer(RT.msC); gl.deleteRenderbuffer(RT.msD);
+  if (RT.ms) gl.deleteFramebuffer(RT.ms);
+  if (RT.msC) gl.deleteRenderbuffer(RT.msC);
+  if (RT.msD) gl.deleteRenderbuffer(RT.msD);
   RT.ms=RT.msC=RT.msD=null;
 }
-function resize() {
-  const dpr = RenderResolution.density();
-  const w = Math.max(16, Math.floor(RenderResolution.width * dpr)), h = Math.max(16, Math.floor(RenderResolution.height * dpr));
-  if (w === RT.w && h === RT.h) return false;
-  RT.w = w; RT.h = h; canvas.width = w; canvas.height = h;
-  if (RT.supportedSamples===undefined) {
-    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
-    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
-  }
-  const samples=RT.supportedSamples;
+function releaseSceneTargets() {
   releaseMultisampleTarget();
-  if (RT.sceneFBO) { gl.deleteTexture(RT.sceneTex); gl.deleteFramebuffer(RT.sceneFBO); RT.bl.forEach(b => { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }); }
-  if (RT.mistFBO) { gl.deleteTexture(RT.sceneDepth); gl.deleteTexture(RT.mistTex); gl.deleteFramebuffer(RT.mistFBO); gl.deleteFramebuffer(RT.mistComposite); }
-  if (RT.mirrorFBO) {
-    gl.deleteFramebuffer(RT.mirrorFBO); gl.deleteTexture(RT.mirrorTex); gl.deleteRenderbuffer(RT.mirrorDepth);
+  for (const key of ['sceneFBO','mistComposite','mistFBO','mirrorFBO']) {
+    if (RT[key]) gl.deleteFramebuffer(RT[key]);
+    RT[key]=null;
   }
+  for (const key of ['sceneTex','sceneDepth','mistTex','mirrorTex']) {
+    if (RT[key]) gl.deleteTexture(RT[key]);
+    RT[key]=null;
+  }
+  if (RT.mirrorDepth) gl.deleteRenderbuffer(RT.mirrorDepth);
+  RT.mirrorDepth=null;
+  for (const b of RT.bl) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
+  RT.bl=[];
+  RT.w=RT.h=0;
+}
+class SceneTargetUnavailable extends Error {}
+function requireSceneTarget(attachments,label) {
+  const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  if (attachments && status===gl.FRAMEBUFFER_COMPLETE) return;
+  // An incomplete allocation may also have set OUT_OF_MEMORY. Read it here,
+  // before trying a smaller backing store, so its cause is kept in diagnostics.
+  throw new SceneTargetUnavailable(label+' · framebuffer 0x'+status.toString(16)+' · GL 0x'+gl.getError().toString(16));
+}
+function allocateSceneTargets(w,h) {
+  // Shrink first when rotating the display. A wide width paired briefly with
+  // the previous portrait height would otherwise create an oversized canvas.
+  if (h<canvas.height) canvas.height=h;
+  if (w!==canvas.width) canvas.width=w;
+  if (h!==canvas.height) canvas.height=h;
+  if (gl.drawingBufferWidth!==w || gl.drawingBufferHeight!==h)
+    throw new SceneTargetUnavailable('画布 '+w+'×'+h+' 无法分配');
   const mirrorScale = Math.min(.5, 768 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
   RT.mirrorTex = makeTex(RT.mirrorW, RT.mirrorH, true);
@@ -22976,9 +22999,31 @@ function resize() {
   RT.mirrorDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.mirrorDepth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, RT.mirrorW, RT.mirrorH);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
-  checkFBO('水面倒影 ' + COLOR_FORMAT_NAME + '/DEPTH_COMPONENT16');
+  requireSceneTarget(RT.mirrorFBO && RT.mirrorTex && RT.mirrorDepth,'水面倒影');
+  RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
+  RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,RT.sceneDepth,0);
+  requireSceneTarget(RT.sceneFBO && RT.sceneTex && RT.sceneDepth,'场景合成');
+  const mistScale = Math.min(.26, 320 / Math.max(w,h));
+  RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
+  RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex);
+  requireSceneTarget(RT.mistFBO && RT.mistTex,'海雾');
+  // The depth-aware composite reads the resolved depth while writing scene colour.
+  RT.mistComposite = makeFBO(RT.sceneTex);
+  requireSceneTarget(RT.mistComposite,'海雾合成');
+  for (let i=0;i<6;i++) {
+    const bw=Math.max(2,w>>(i+1)), bh=Math.max(2,h>>(i+1));
+    const t=makeTex(bw,bh,true), f=makeFBO(t);
+    RT.bl.push({t,f,w:bw,h:bh});
+    requireSceneTarget(t && f,'辉光 '+i);
+  }
+  // Give single-sample scene, depth and postprocessing storage priority.
   // Some drivers advertise a multisample count that the colour/depth pair cannot use.
-  if (samples) {
+  const samples=RT.supportedSamples;
+  if (samples && !RT.skipMSAA) {
     const allocate = (format) => {
       const buffer = gl.createRenderbuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
@@ -22990,26 +23035,49 @@ function resize() {
     RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
-    if (!checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${samples}`, true)) {
+    if (!RT.ms || !RT.msC || !RT.msD || !checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${samples}`, true)) {
+      if (!gl.isContextLost()) console.warn('多采样已停用，GL 0x'+gl.getError().toString(16));
       releaseMultisampleTarget();
+      RT.skipMSAA=true;
     }
   }
-  RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
-  RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,RT.sceneDepth,0);
-  checkFBO('场景合成 ' + COLOR_FORMAT_NAME + '/DEPTH_COMPONENT24');
-  const mistScale = Math.min(.26, 320 / Math.max(w,h));
-  RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
-  RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex,'海雾 ' + COLOR_FORMAT_NAME);
-  // The depth-aware composite reads the resolved depth while writing scene colour.
-  RT.mistComposite = makeFBO(RT.sceneTex,'海雾合成 ' + COLOR_FORMAT_NAME);
-  RT.bl = []; let bw = w >> 1, bh = h >> 1;
-  for (let i = 0; i < 6; i++) { const t = makeTex(Math.max(bw, 2), Math.max(bh, 2), true); RT.bl.push({ t, f: makeFBO(t,'辉光 ' + i + ' ' + COLOR_FORMAT_NAME), w: Math.max(bw, 2), h: Math.max(bh, 2) }); bw >>= 1; bh >>= 1; }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return true;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  RT.w=w; RT.h=h;
+}
+function resize() {
+  if (RT.w && performance.now()<RT.settleUntil) return false;
+  if (RT.supportedSamples===undefined) {
+    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
+    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
+    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
+  }
+  if (!RT.maxExtent) {
+    const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+    RT.maxExtent=[Math.min(limit,viewport[0]),Math.min(limit,viewport[1])];
+  }
+  const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
+  const requested=Math.min(RenderResolution.density(),RT.maxExtent[0]/width,RT.maxExtent[1]/height);
+  for (let attempt=0;attempt<3;attempt++) {
+    const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
+    const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
+    if (w===RT.w && h===RT.h) return false;
+    releaseSceneTargets();
+    try {
+      allocateSceneTargets(w,h);
+      return true;
+    } catch (error) {
+      releaseSceneTargets();
+      if (!(error instanceof SceneTargetUnavailable) || gl.isContextLost()) throw error;
+      if (attempt===2 || w*h<=320*180) {
+        haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
+        throw error;
+      }
+      RT.skipMSAA=true;
+      RT.pixelLimit=Math.min(1280*720,w*h/2);
+      console.warn('降低场景分辨率以重试显存分配',error.message);
+    }
+  }
 }
 
 /* ---------- small systems ---------- */

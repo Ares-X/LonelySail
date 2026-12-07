@@ -1,0 +1,107 @@
+// Exercise bounded target-allocation failure and resize churn through the real scene.
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const url = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href;
+
+function installProbe({maxPixels,rgba8}) {
+  window.probe = {attempts:[],live:new Map(),limit:maxPixels};
+  const proto=WebGL2RenderingContext.prototype;
+  for (const kind of ['Texture','Framebuffer','Renderbuffer']) {
+    const create=proto['create'+kind], destroy=proto['delete'+kind];
+    proto['create'+kind]=function(...args){
+      const object=create.apply(this,args);
+      // Coast tiles can finish streaming during this test. Count only the display targets.
+      if(object && new Error().stack.includes('at allocateSceneTargets'))probe.live.set(object,kind);
+      return object;
+    };
+    proto['delete'+kind]=function(object){probe.live.delete(object);return destroy.call(this,object);};
+  }
+  const storage=proto.texStorage2D;
+  proto.texStorage2D=function(target,levels,format,w,h){
+    if (format===this.DEPTH_COMPONENT24 && w!==h) {
+      probe.attempts.push([w,h]);
+      if (w*h>probe.limit) return; // Leave a real incomplete depth attachment, like a rejected allocation.
+    }
+    return storage.apply(this,arguments);
+  };
+  if (rgba8) {
+    const get=proto.getExtension;
+    proto.getExtension=function(name){return name==='EXT_color_buffer_float' ? null : get.call(this,name);};
+  }
+}
+
+async function exercise(browser,mode) {
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  try {
+    await page.addInitScript(installProbe,mode);
+    await page.goto(url+'?test&scene=04');
+    if (!mode.maxPixels) {
+      await page.locator('#err button').waitFor();
+      const terminal=await page.evaluate(()=>({count:probe.attempts.length,halted:runtimeHalted,live:[RT.sceneFBO,RT.mirrorFBO,RT.bl.length],error:document.querySelector('#err').textContent}));
+      assert.equal(terminal.count,3);
+      assert.equal(terminal.halted,true);
+      assert.deepEqual(terminal.live,[null,null,0]);
+      assert.match(terminal.error,/无法分配航行画面/);
+      return;
+    }
+    await page.waitForFunction(()=>window.GAME && RT.w>0);
+    const start=await page.evaluate(()=>{
+      GAME.step(1/30);GAME.render();
+      return {attempts:probe.attempts,kind:COLOR_FORMAT_NAME,ms:!!RT.ms,depth:gl.getContextAttributes().depth,live:probe.live.size,gl:gl.getError()};
+    });
+    assert.ok(start.live>=20);
+    assert.equal(start.gl,0);
+    assert.equal(start.depth,false);
+    assert.equal(start.kind,mode.rgba8?'SRGB8_ALPHA8':'RGBA16F');
+    assert.deepEqual(start.attempts[0],[1366,768]);
+    assert.equal(start.attempts.length,mode.maxPixels<1366*768 ? 2 : 1);
+    if (start.attempts.length>1) assert.equal(start.ms,false);
+    await page.evaluate(()=>{probe.attempts.length=0;});
+    // Use the browser's resize notifications and give the renderer a turn during the drag.
+    for(let i=0;i<9;i++) {
+      await page.setViewportSize({width:1100+i*5,height:740-i*4});
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>{resize();done();})));
+    }
+    await page.waitForFunction(()=>{resize();return RenderResolution.width===1140 && performance.now()>RT.settleUntil && probe.attempts.length>0;});
+    const end=await page.evaluate(()=>{
+      GAME.step(1/30);GAME.render();
+      const draw={w:RT.w,h:RT.h};
+      for(let i=0;i<12;i++)resize();
+      return {...draw,live:probe.live.size,count:probe.attempts.length,gl:gl.getError()};
+    });
+    assert.equal(end.live,start.live,'size-dependent allocation must release every replaced resource');
+    assert.ok(end.count<9,'rapid resizing must coalesce allocations');
+    assert.ok(end.w*end.h<=mode.maxPixels);
+    assert.equal(end.gl,0);
+    console.log(start.kind,JSON.stringify({attempts:start.attempts,dragAllocations:end.count,live:end.live}));
+  } finally { await page.close(); }
+}
+async function recoveredTab(browser) {
+  const page=await browser.newPage({viewport:{width:1920,height:1080}});
+  try {
+    await page.addInitScript(()=>{
+      // The modular entry sets this lexical flag after a lost context.
+      window.graphicsRecoveryMode=true;
+      localStorage.setItem('lone-sail.quality','1.5');
+    });
+    await page.goto(url+'?graphics=safe');
+    await page.locator('#launch').click();
+    await page.waitForFunction(()=>S.dist>3 && document.documentElement.dataset.boot==='ready');
+    const safe=await page.evaluate(()=>[RT.w,RT.h,!!RT.ms,HAS_FLOAT,
+      localStorage.getItem('lone-sail.quality'),RenderResolution.automatic,gl.getError()]);
+    assert.deepEqual(safe,[1280,720,false,true,'1.5',false,0]);
+    console.log('Restored tab sails at 1280×720 with HDR; manual preference retained.');
+  } finally { await page.close(); }
+}
+(async()=>{
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    await exercise(browser,{maxPixels:2e6,rgba8:false});
+    for(const rgba8 of [false,true])await exercise(browser,{maxPixels:650000,rgba8});
+    await exercise(browser,{maxPixels:0,rgba8:false});
+    await recoveredTab(browser);
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});
