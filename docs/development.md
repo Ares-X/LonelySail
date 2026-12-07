@@ -6,6 +6,7 @@
 
 - 海图手写字使用马善政毛笔楷书的字形子集，依 SIL Open Font License 1.1 内嵌在离线 HTML 中。 [字体来源和许可证](https://github.com/googlefonts/mashanzheng)
 - 岸岩与地被贴图使用 Poly Haven 的 CC0 摄影材质（[Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05)、[Cliff Side](https://polyhaven.com/a/cliff_side)、[Coast Sand Rocks 02](https://polyhaven.com/a/coast_sand_rocks_02)，[许可说明](https://polyhaven.com/license)），已直接嵌入 HTML 以便离线使用。
+- 船身、帆布、拍舷、雨、阵风和远雷使用 ElevenLabs Sound Effects 生成的采样，经过剪辑后作为游戏音效使用。 [素材来源](https://elevenlabs.io/) · [使用条款](https://elevenlabs.io/creative-terms)
 
 ## 本地检查与复现
 
