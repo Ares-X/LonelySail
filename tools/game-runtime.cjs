@@ -38,20 +38,22 @@ function gameRuntime(scene, game, assetURL, observer = false) {
   return "'use strict';\nconst voyageModelFiles="+modelFiles+';\n'+sceneCode+prepare+'\n'+gameCode;
 }
 
-function observerPage(scene, asset, mediaURL) {
+function observerPage(scene, asset, mediaURL, passages) {
   const manifest = JSON.parse(read('manifest.json'));
   // The world up to the entry point is the game's own. Replace the interactive
   // startup rather than launching a saved voyage and hiding its controls.
   if (manifest.scripts.at(-1) !== 'startup/voyage.js') throw Error('Unknown sailing entry point');
   const scripts = [...manifest.scripts.slice(0,-1), ...observerSources.slice(1)];
-  const runtime = gameRuntime(scene,compileGameScripts(scripts),mediaURL,true);
+  const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
+  const program = 'const observerShots='+JSON.stringify(shots)+';\n'+compileGameScripts(scripts);
+  const runtime = gameRuntime(scene,program,mediaURL,true);
   const url = asset('assets/website/observer.js',runtime);
   // Shared modules still look up game DOM nodes. Keep them inert and strip UI
-  // art at build time; only the six renderer coastline layers get an image src.
+  // art at build time; only the renderer's coastline layers get an image src.
   const shell = pageTemplate().split('<body>')[1].split('<!-- game -->')[0]
     .replace(/\s(?:data-src|src)="assets\/[^"]*"/g,'')
     .replace(/\sstyle="[^"]*assets\/[^"]*"/g,'')
-    .replace(/data-coast-src="(assets\/coast\/[\w-]+\.jpg)"/g,(_,file) => 'src="'+mediaURL(file)+'"')
+    .replace(/data-coast-src="([^"]+)"/g,(_,file) => 'src="'+mediaURL(file)+'"')
     .replace('<!-- departure-passages -->','').replace('<!-- discover-link -->','');
   return '<!doctype html>\n<html lang="zh-CN" data-observer data-boot="loading"><head>\n'+
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+

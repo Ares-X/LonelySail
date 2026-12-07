@@ -45,7 +45,7 @@ function websiteFiles(preview = false, scene = bundleScene(root)) {
   const style = resource('site.css'), homeStyle = resource('home.css');
   const homeScript = resource('home.js'), readerScript = resource('reader.js'), languageScript = resource('language.js');
   const observer = mount+'observer/';
-  files.set(observer.slice(1)+'index.html',observerPage(scene,asset,mediaURL));
+  files.set(observer.slice(1)+'index.html',observerPage(scene,asset,mediaURL,passages));
   const layout = read('layout.html');
   const sitemap = [];
   const analytics = preview ? '' : webAnalytics('wiki', script => asset('assets/website/analytics.js', script));

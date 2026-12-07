@@ -1,13 +1,7 @@
 // The site calls the same fleet, chart, sailing dynamics and follow camera as a voyage.
 // Only the director's routes and composition belong to the observer.
 const ObserverScene = {
-  passages: {
-    polar:   {route:'polar-night',    fair:'微风', wet:'阴天', blend:[0,.29], orbit:-29, distance:21, pitch:.015},
-    dusk:    {route:'06',             fair:'晴朗', wet:'阴天', blend:[0,.44], orbit:-37,  distance:20, pitch:.04},
-    lagoon:  {route:'glass-lagoon',   fair:'微风', wet:'晨间薄雾', blend:[0,.72], orbit:46, distance:19, pitch:.24, dx:-14, dz:8, speed:2.4},
-    tempest: {route:'squall-passage', fair:'大风', wet:'风暴', blend:[.55,1], orbit:-46, distance:21, pitch:.07},
-    squall:  {route:'04',             fair:'大雨', wet:'雷暴', blend:[.68,1], orbit:44,  distance:21, pitch:.06}
-  },
+  passages: observerShots,
   preset:{name:'',f:{}},
   helm:{steer:0,sail:0,sheet:0,spill:false,ahead:false},
   present({id,hour,weather,phase}) {
@@ -57,7 +51,12 @@ const ObserverScene = {
     rebaseVoyage(landing);
     updateVoyageWaterEffects(dt,wind,slam,landing);
     const aspect=RT.w/RT.h;
-    Cam.frameY=aspect<1.06?-.32:.02;
+    // In a narrow frame a nearby crest can fill the lens. Bring the follow
+    // camera closer and higher as the game's measured wave height rises.
+    const roughPortrait=(1-smooth(1.02,1.42,aspect))*smooth(2.7,5.5,Waves.Hs);
+    Cam.dist=this.shot.distance-3.8*roughPortrait;
+    Cam.pitch=this.shot.pitch+.37*roughPortrait;
+    Cam.frameY=(aspect<1.06?-.32:.02)+.24*roughPortrait;
     Cam.yawRest=Cam.yawOff=this.shot.orbit*radiansPerDegree+Math.sin((this.phase+this.shotTime)*.13)*.07-
       (voyage ? 0 : Boat.ship.followQuarter || 0);
     Cam.update(dt);

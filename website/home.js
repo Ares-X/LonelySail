@@ -19,10 +19,20 @@
 
   // Remember only presentation choices. Private windows can still draw a fresh passage.
   function remembered(store) {
-    try { return JSON.parse(window[store].getItem(viewingKey)) || {}; } catch { return {}; }
+    const fallback = history.state?.[viewingKey]?.[store];
+    if (fallback) return fallback;
+    try { return JSON.parse(window[store].getItem(viewingKey)) || {}; }
+    catch { return {}; }
   }
   function remember(store, value) {
-    try { window[store].setItem(viewingKey, JSON.stringify(value)); } catch { /* Optional browser storage. */ }
+    try {
+      window[store].setItem(viewingKey, JSON.stringify(value));
+      if (!history.state?.[viewingKey]?.[store]) return;
+    } catch { /* A tab can remember its opening when Web Storage is unavailable. */ }
+    try {
+      const choices = {...history.state?.[viewingKey], [store]:value};
+      history.replaceState({...history.state, [viewingKey]:choices}, '');
+    } catch { /* With all storage disabled each visit still gets a random scene. */ }
   }
   function pick(items) { return items[Math.floor(Math.random() * items.length)]; }
 
