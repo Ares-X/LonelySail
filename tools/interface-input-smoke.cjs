@@ -12,6 +12,36 @@ async function elapsed(page) {
     return S.simT-t;
   });
 }
+async function checkTitlePanels(page) {
+  const launchHint=page.locator('#launch-hint'), toast=page.locator('#toast');
+  assert.ok(await launchHint.isVisible());
+  for (const [key,id] of [['h','help'],['g','chart'],['k','port-office']]) {
+    await page.evaluate(()=>UI.toast('航行提示'));
+    await page.keyboard.press(key);
+    assert.ok(await page.locator('#'+id).isVisible());
+    assert.ok(await launchHint.isHidden());
+    assert.ok(await toast.isHidden());
+    if (id==='port-office') {
+      await page.evaluate(()=>Ledger.ready);
+      assert.equal(await page.locator('#office-title').innerText(),'起航港');
+      assert.equal(await page.locator('#office-place').innerText(),'港务 · 港区内');
+      const otherPositions=await page.evaluate(()=>{
+        const [home,cape]=HARBOURS, {x,z}=Boat;
+        try {
+          return [cape,{x:home.x,z:home.z+home.radius+10}].map(p=>{
+            Boat.x=Globe.dx(p.x-Waves.originX); Boat.z=p.z-Waves.originZ;
+            PortOffice.refresh();
+            return [byId('office-title').textContent,byId('office-place').textContent];
+          });
+        } finally {Object.assign(Boat,{x,z}); PortOffice.refresh();}
+      });
+      assert.deepEqual(otherPositions,[['灯岬港','港务 · 港区内'],['海上翻看','港务 · 航行中']]);
+    }
+    await page.keyboard.press('Escape');
+    assert.ok(await launchHint.isVisible());
+    assert.ok(await toast.isVisible());
+  }
+}
 async function checkLegacyDeckTools(browser) {
   const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
@@ -54,6 +84,7 @@ async function main() {
     const page=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(url+'?test');
+    await checkTitlePanels(page);
     await page.locator('#launch').tap(); await elapsed(page);
     await page.getByRole('button',{name:'原速 1×',exact:true}).tap();
     await page.getByRole('button',{name:'快航 3×',exact:true}).tap();
