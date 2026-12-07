@@ -1077,13 +1077,16 @@ void main(){
     // Keep the directional metre waves, then hand the shorter crests to the
     // filtered high-precision spectral cascades so crossing trains never form a lattice.
     float bend=dot(transverse,warp)+.45*dot(w.xy,warp2);
+    float bandWeight=mix(.76,.22,smoothstep(3.,11.,band));
+    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.78+.32*bend);
+    unresolvedVariance+=.5*slopeAmplitude*slopeAmplitude*(1.-lod*lod);
+    // A fully filtered wave still broadens the highlight. Its phase and
+    // bound harmonic cannot contribute a slope to this pixel.
+    if(lod==0.)continue;
     float drift=mix(.72,1.28,smoothstep(0.,15.,band));
     float th=w.z*dot(w.xy,xz)+w2.z+drift*bend;
     float c=cos(th);
-    float bandWeight=mix(.76,.22,smoothstep(3.,11.,band));
-    float slopeAmplitude=w.z*w.w*bandWeight*(capillary+wake*.70+wakeC*.45)*(.78+.32*bend);
     float kA=slopeAmplitude*lod;
-    unresolvedVariance+=.5*slopeAmplitude*slopeAmplitude*(1.-lod*lod);
     // Parasitic ripples ride on the metre-scale carriers. The bound
     // harmonic steepens their advancing faces only where the carrier resolves.
     if(i<${NW+5}){
