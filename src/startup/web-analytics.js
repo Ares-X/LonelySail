@@ -4,6 +4,7 @@
   const url = new URL(location.href);
   const path = url.pathname === '/discover' ? '/discover/' : url.pathname;
   if (url.origin !== origin || (path !== '/' && path !== '/discover/') || url.searchParams.has('test')) return;
+  if (url.searchParams.get('practice') === 'companion' || url.hash.startsWith('#sail-with=')) return;
 
   const {measurementId, cloudflareToken} = document.currentScript.dataset;
   if (cloudflareToken) {
