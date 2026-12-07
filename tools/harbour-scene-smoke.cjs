@@ -185,7 +185,7 @@ function verifyDraws(frame, forceSrgb) {
     assert.ok(visible.count/visible.pixels > .003 && visible.luma > 0, 'Berth made no visible contribution to ' + target);
     assert.ok(pass, 'Close berth missing in ' + target);
     assert.ok(pass.rack && pass.expected.length >= 3,'The close berth and its two returned salvage items must join the same scene');
-    assert.ok(pass.cargoDraws>=5,'The textured berth supplies must draw in '+target);
+    assert.ok(pass.cargoDraws>=7,'The textured berth supplies must draw in '+target);
     assert.ok(pass.posesOK,'The shader must receive each visible prop’s own model transform');
     assert.deepEqual(pass.drawOrder, pass.expected, 'Exactly one actual GL draw per queued object in scene order');
     assert.deepEqual([pass.homeDraws,pass.three,pass.threeDraws],
@@ -257,7 +257,7 @@ async function readyCargo(page) {
     return harbourRenderer.cargo.assetState==='ready';
   },null,{timeout:45000});
   const names=await page.evaluate(()=>harbourRenderer.cargo.models.children.map(node=>node.name).sort());
-  assert.deepEqual(names,['交接木箱','抄网','果箱','橡木桶','缆绳'].sort());
+  assert.deepEqual(names,['交接木箱','抄网','果箱','橡木桶','缆绳','铁箍橡木桶','绳柄船箱'].sort());
 }
 
 async function entry(browser, base, forceSrgb=false) {

@@ -4,10 +4,12 @@ import {shadeVoyageObject} from './scene-material.js';
 
 const supplies=[
   {name:'交接木箱',url:'assets/harbour/delivery-crate.glb',x:-1.43,z:3.25,yaw:.16},
-  {name:'缆绳',url:'assets/harbour/coiled-rope.glb',x:-1.38,z:5.35,yaw:-.22},
+  {name:'缆绳',url:'assets/harbour/coiled-rope.glb',x:-1.24,z:5.86,yaw:-.22},
   {name:'抄网',url:'assets/harbour/landing-net.glb',x:-1.88,z:2.22,yaw:-.17},
   {name:'果箱',url:'assets/harbour/produce-crate.glb',x:1.49,z:4.45,yaw:-.21},
-  {name:'橡木桶',url:'assets/harbour/oak-barrel.glb',x:-1.48,z:-1.31,yaw:.44}
+  {name:'橡木桶',url:'assets/harbour/oak-barrel.glb',x:-1.48,z:-1.31,yaw:.44},
+  {name:'铁箍橡木桶',url:'assets/harbour/old-oak-bucket.glb',x:-2.02,z:4.02,yaw:.36},
+  {name:'绳柄船箱',url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14}
 ];
 
 function buildCargo(scene,deck) {

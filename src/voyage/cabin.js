@@ -41,6 +41,7 @@ const Cabin = {
     DeckWalk.close();
     closeDeckTools(); previewHarbour();
     this.interior=Boat.ship.id==='junk';
+    if(this.interior) CabinFittings.load();
     this.previous={mode:Cam.mode,encounter:Cam.encounter,frameX:Cam.frameX,frameY:Cam.frameY,
       minFrameAspect:Cam.minFrameAspect,yawOff:Cam.yawOff,pitch:Cam.pitch,lensScale:Cam.lensScale,deckEye:Cam.deckEye};
     this.beginShift(true);
