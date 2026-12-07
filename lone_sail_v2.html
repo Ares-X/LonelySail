@@ -11,6 +11,9 @@
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
+const graphicsRecoveryKey='lone-sail.graphics-recovery';
+let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
+try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
 bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart'));
 let queuedDeparture=false, earlyVoyageAudio=null;
 function bootStatus(text,completed,total) {
@@ -47,7 +50,7 @@ function queueEarlyDeparture(event) {
 document.addEventListener('click',queueEarlyDeparture);
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
-function showError(message, stack) {
+function showError(message, stack, retry) {
   bootRoot.dataset.boot='error';
   bootRoot.removeAttribute('data-departing');
   bootStatus('航行已暂停');
@@ -62,7 +65,8 @@ function showError(message, stack) {
     details.append(summary, code); box.append(details);
   }
   const reload = document.createElement('button');
-  reload.type = 'button'; reload.textContent = '刷新页面'; reload.onclick = () => location.reload();
+  reload.type = 'button'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
+  reload.onclick = retry || (() => location.reload());
   box.append(reload);
 }
 function startupError(event) {
@@ -1433,6 +1437,7 @@ SOFTWARE. -->
   <details><summary>天气与时段快捷键</summary><label><input id="preview-hotkeys" type="checkbox" checked>航行中启用天气、时段与鲸鸟快捷键</label><p>1 晴朗 · Y 阴天 · 3 暴雨 · 2 无风 · 4 浓雾 · 0 恢复自然天气<br>5 黄昏 · 6 深夜 · 7 清晨 · 8 鲸鱼 · 9 海鸟</p></details>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><label><input id="auto-quality" type="checkbox" checked>自动调整分辨率</label><label>手动分辨率 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></label>
+    <p id="graphics-recovery-note" hidden>显卡中断过画面，本页已启用低显存模式。<button type="button" id="graphics-normal">按原画质重新启航</button></p>
 </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档备份</summary><p>将港务账本（银币、货运、船坞、手记）与本机鱼类图鉴、船只设置打包保存，或从备份文件恢复。</p><div class="manual-backup"><button type="button" class="hud-button" id="save-export">导出存档</button><button type="button" class="hud-button" id="save-import">导入存档</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="save-status" role="status"></p></details>
 </div></dialog>
@@ -1523,17 +1528,47 @@ const canvas = document.getElementById('c');
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
 if (!gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
 let runtimeHalted = false;
-function haltVoyage(message, details) {
+function haltVoyage(message, details, retry) {
   runtimeHalted = true;
   // A context can be lost before the audio subsystem has finished initializing.
   try { Snd.ctx?.suspend().catch(error => console.warn('audio suspend', error)); } catch {}
-  showError(message, details);
+  showError(message, details, retry);
+}
+let graphicsRetryURL, graphicsRestarting=false, pendingVoyageWrites;
+async function restartGraphics() {
+  if (graphicsRestarting) return;
+  graphicsRestarting=true;
+  const reload=()=>{
+    if (graphicsRetryURL && graphicsRetryURL!==location.href) location.replace(graphicsRetryURL);
+    else location.reload();
+  };
+  if (pendingVoyageWrites) {
+    const notice=setTimeout(()=>{
+      showError('航簿仍在保存。可以继续等候，或从上次写入的进度重新启航。',undefined,reload);
+    },3000);
+    await pendingVoyageWrites;
+    clearTimeout(notice);
+  }
+  reload();
 }
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
-  haltVoyage('图形上下文已丢失。图形恢复后会自动刷新，也可以现在刷新。已写入航簿的进度会保留。');
+  // Remember the first failure before any reload, including a manual browser refresh.
+  try { sessionStorage.setItem(graphicsRecoveryKey,'1'); }
+  catch {
+    const url=new URL(location.href);
+    url.searchParams.set('graphics','safe');
+    graphicsRetryURL=url.href;
+    try { history.replaceState(history.state,'',url); } catch {}
+  }
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。关闭其他占用显卡的页面后，可以重新启航。' :
+    '显卡中断了画面。图形恢复后，将以低显存模式重新打开当前航线。';
+  haltVoyage(message+' 已写入航簿的进度会保留。',undefined,restartGraphics);
 });
-canvas.addEventListener('webglcontextrestored', () => location.reload());
+// Only the first failure can restart the page automatically. Repeated resets
+// on an unstable driver leave the message and a user-controlled retry in place.
+canvas.addEventListener('webglcontextrestored', () => { if (!graphicsRecoveryMode) restartGraphics(); });
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
 
@@ -25539,6 +25574,16 @@ const UI = {
     try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
     byId('music-toggle').onclick=()=>this.toggleMusic();
     this.applyVol();
+    if (graphicsRecoveryMode) {
+      byId('graphics-recovery-note').hidden=false;
+      byId('graphics-normal').onclick=()=>{
+        try { sessionStorage.removeItem(graphicsRecoveryKey); } catch {}
+        const url=new URL(location.href);
+        if (url.searchParams.get('graphics')==='safe') url.searchParams.delete('graphics');
+        if (url.href===location.href) location.reload();
+        else location.replace(url);
+      };
+    }
     const quality = byId('qual'), autoQuality = byId('auto-quality');
     try {
       const saved = Number(localStorage.getItem('lone-sail.quality'));
@@ -34642,6 +34687,17 @@ const FogVoyage = {
 /* ---------- boot ---------- */
 Galley.init(); ShoreSalvage.init(); MailRelay.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
+canvas.addEventListener('webglcontextlost', () => {
+  if (!Ledger.loaded) return;
+  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
+  // Ledger.change waits for ready before opening its write. This read is queued
+  // behind those transactions so an immediate driver restore cannot abort them.
+  pendingVoyageWrites=Ledger.ready.then(()=>new Promise(resolve=>{
+    const tx=Ledger.db.transaction('accounts','readonly');
+    tx.objectStore('accounts').getKey('captain');
+    tx.oncomplete=tx.onabort=resolve;
+  })).catch(error=>console.warn('voyage checkpoint',error));
+});
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();
   if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
