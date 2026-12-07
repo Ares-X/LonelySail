@@ -38,6 +38,7 @@ const DeckWalk = {
   close() {
     if(!this.previousView) return;
     this.cancelCut();
+    DeckFoley.cancelSteps();
     Object.assign(Cam,this.previousView);
     this.previousView=null; Cam.first=true;
     const returnFocus=this.controls.contains(document.activeElement);
@@ -59,15 +60,21 @@ const DeckWalk = {
   },
   async move(station) {
     this.cancelCut();
-    if(!this.previousView || station===this.station) return;
-    if(this.motion.matches || typeof this.veil.animate!=='function'){this.arrive(station);return;}
+    if(!this.previousView || station===this.station || !['helm','bow','mast','stern'].includes(station)) return;
+    if(!Snd.ready) activateVoyageAudio();
+    const relocate=()=>{
+      const previous=this.station;
+      this.arrive(station);
+      Cam.update(0);
+      DeckFoley.betweenStations(previous,station);
+    };
+    if(this.motion.matches || typeof this.veil.animate!=='function'){relocate();return;}
     // A short dip hides the change of vantage point across the cabin and rig.
     const cover=this.veil.animate([{opacity:0},{opacity:1}],{duration:118,fill:'forwards'});
     this.cut=cover;
     await cover.finished.catch(()=>{});
     if(this.cut!==cover) return;
-    this.arrive(station);
-    Cam.update(0);
+    relocate();
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       if(this.cut!==cover) return;
       const reveal=this.veil.animate([{opacity:1},{opacity:0}],{duration:152});
@@ -78,7 +85,12 @@ const DeckWalk = {
   },
   takeHelm() {
     if(!this.previousView || (this.station==='helm' && !this.spyglass && !this.cut)) return;
+    const previous=this.station;
     this.cancelCut(); this.arrive('helm');
+    if(previous!=='helm'){
+      Cam.update(0);
+      DeckFoley.betweenStations(previous,'helm');
+    }
   },
   toggleHUD() {
     closeDeckTools(); UI.hidden=!UI.hidden;

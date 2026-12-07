@@ -18,12 +18,26 @@ const decibels = power => 10 * Math.log10(Math.max(1e-20, power));
 async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) {
   const ctx = new OfflineAudioContext(2, Math.ceil((delay + 10) * rate), rate);
   const nativeContext = window.AudioContext, nativeRandom = Math.random;
+  const recordings=[];
   try {
     window.AudioContext = function () { return ctx; };
     Math.random = mulberry32(718);
     const synth = {...Snd, ready: false};
     synth.init();
     if (!(await synth.foleyReady)) throw Error('Unable to decode the offline thunder recording');
+    if (!(await synth.detailFoleyReady) || !['thunderCrackA','thunderCrackB','thunderCrackC','thunderLow'].every(name=>synth.foley[name]))
+      throw Error('Unable to decode the offline thunder variations');
+    const cues=new Map(Object.entries(synth.foley).map(([name,buffer])=>[buffer,name]));
+    const createSource=ctx.createBufferSource.bind(ctx);
+    ctx.createBufferSource=()=>{
+      const source=createSource(), start=source.start.bind(source);
+      source.start=(...args)=>{
+        const cue=cues.get(source.buffer);
+        if (cue) recordings.push(cue);
+        return start(...args);
+      };
+      return source;
+    };
     // Leave the music return open so a misplaced reverb send fails the mute check.
     synth.setVol(1, volume);
     Math.random = mulberry32(seed);
@@ -69,7 +83,7 @@ async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) 
     const data = new Uint8Array(pcm.buffer);
     for (let i=0; i<data.length; i+=8192) bytes += String.fromCharCode(...data.subarray(i,i+8192));
   }
-  return {peak, before, low, envelope: Array.from(envelope), bright: Array.from(bright), pcm: audio ? btoa(bytes) : null};
+  return {peak, before, low, recordings, envelope: Array.from(envelope), bright: Array.from(bright), pcm: audio ? btoa(bytes) : null};
 }
 
 function describe({envelope, bright, low, peak}) {
@@ -185,14 +199,18 @@ async function main() {
         const result = await page.evaluate(render,{kinds:[kind],seed,rate,delay,volume:.85,audio:!!sample && (seed===seeds[0] || seed===seeds[2])});
         assert.equal(result.before,0,'Sound before the lightning travel time');
         assert.ok(result.peak>.03 && result.peak<1,kind+' peak '+result.peak);
+        if (kind!=='roll')
+          assert.ok(new Set(result.recordings.filter(name=>name.startsWith('thunderCrack'))).size>=2,kind+' uses more than one recorded attack');
         if (result.pcm) clips[kind][seed] = result.pcm;
         const summary = describe(result);
         byKind[kind].push(summary);
         console.log(kind,seed,JSON.stringify(summary,(_,v)=>typeof v==='number'?+v.toFixed(3):v));
       }
     }
-    const nearRoll = describe(await page.evaluate(render,{kinds:['roll'],seed:seeds[0],rate,delay:.45,volume:.85}));
-    const farRoll = describe(await page.evaluate(render,{kinds:['roll'],seed:seeds[0],rate,delay:3.8,volume:.85}));
+    const near = await page.evaluate(render,{kinds:['roll'],seed:seeds[0],rate,delay:.45,volume:.85});
+    const far = await page.evaluate(render,{kinds:['roll'],seed:seeds[0],rate,delay:3.8,volume:.85});
+    assert.ok(near.recordings.includes('thunderRoll') && far.recordings.includes('thunderLow'));
+    const nearRoll = describe(near), farRoll = describe(far);
     console.log('Rolling thunder treble share, near/far',nearRoll.brightDb.toFixed(2),farRoll.brightDb.toFixed(2),'dB');
     assert.ok(farRoll.brightDb < nearRoll.brightDb - 1,'Distant rolling thunder kept all its treble');
     const silent = await page.evaluate(render,{kinds,seed:seeds[0],rate,delay,volume:0});

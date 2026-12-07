@@ -165,6 +165,7 @@ const CampShore = {
     const forward=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')+this.stick.y;
     const right=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')+this.stick.x;
     const length=Math.hypot(forward,right);
+    let footfall=false;
     if (length>.04) {
       this.seated=false;
       const sn=Math.sin(this.yaw), cs=Math.cos(this.yaw), step=1.75*viewDt/Math.max(1,length);
@@ -178,7 +179,7 @@ const CampShore = {
         if (this.stepDistance>=strideMetres) {
           this.stepDistance%=strideMetres;
           this.rightStep=!this.rightStep;
-          CampAudio.step(this.rightStep,Math.min(1,length),CampLife.sample().listener.wetness);
+          footfall=true;
         }
       }
       this.stride+=step*length*4.2;
@@ -186,6 +187,10 @@ const CampShore = {
     }
     this.bob=length>.04 ? Math.sin(this.stride)*.022 : 0;
     CampLife.update(dt);
+    if(footfall) {
+      const {wetness,sand}=CampLife.sample().listener;
+      CampAudio.step(this.rightStep,Math.min(1,length),wetness,sand);
+    }
   },
   camera(cam) {
     let x=Globe.dx(this.player.x-Waves.originX), z=this.player.z-Waves.originZ;
