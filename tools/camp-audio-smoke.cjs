@@ -97,7 +97,8 @@ async function main(){
       // Freeze the camera and drive the real fire simulation and 25 Hz mix
       // deterministically. Camp-voyage covers walking and boarding from the helm.
       const fire=new CampfireSimulation('steady'), glow=createFireIllumination('test-pines');
-      const frame={visit:1,elapsed:0,firePoint:[1,.15,-2],weather:{rain:0},listener:{roof:0},light:glow.state};
+      const frame={visit:1,elapsed:0,firePoint:[1,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
+        weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0},light:glow.state};
       const fixture=window.audioCamp={fire,frame,ashore:true};
       CampLife.sample=()=>fixture.ashore?frame:null;
       Cam.pos=[0,1.3,0]; Cam.view=M4.lookAt(Cam.pos,[0,1.3,-1],[0,1,0]);
@@ -128,6 +129,7 @@ async function main(){
     await page.locator('#launch').click();
     await page.waitForFunction(()=>Snd.ready && Snd.ctx.state==='running');
     assert.equal(await page.evaluate(()=>Snd.actionFoleyReady),true,'Camp sound samples decode');
+    assert.equal(await page.evaluate(()=>Snd.detailFoleyReady),true,'Camp detail samples decode');
     const capture=process.env.CAMP_AUDIO_CAPTURE;
     const r=await page.evaluate(async()=>{
       const {fire,frame,step}=audioCamp,ctx=Snd.ctx;
@@ -180,7 +182,7 @@ async function main(){
       const roof=await peak(CampAudio.loops.get('roof'),340);
       mark('添柴'); fire.addWood(frame.elapsed); step();
       const woodVoice=[...CampAudio.transients][0];
-      const sampledLog=woodVoice.source.buffer===Snd.foley.campLog;
+      const sampledLog=[Snd.foley.campLog,Snd.foley.campLogB].includes(woodVoice.source.buffer);
       const wood=await peak(woodVoice,320);
       const afterWood=CampAudio.stats().woodEvents;
       step();step();
@@ -224,10 +226,25 @@ async function main(){
         }
         audioCamp.ashore=false;step();
       }
+      audioCamp.ashore=true;frame.visit++;
+      Object.assign(frame.weather,{rain:0,windX:8,sunElevation:.3});
+      await run(150);
+      const scopedDay=[...CampAudio.loops.keys()];
+      const sampledPines=CampAudio.loops.get('pines')?.source.buffer===Snd.foley.campPines;
+      const sampledTarp=CampAudio.loops.get('tarp')?.source.buffer===Snd.foley.campTarpWind;
+      Object.assign(frame.weather,{windX:2,sunElevation:-.3});
+      await run(160);
+      const sampledNight=CampAudio.loops.get('night')?.source.buffer===Snd.foley.campNight;
+      const dryNight=CampAudio.loops.get('night')?.gain.gain.value ?? 0;
+      Object.assign(frame.weather,{rain:.82,windX:11});
+      await run(160);
+      const wetNight=CampAudio.loops.has('night');
+      audioCamp.ashore=false;step();
       await delay(150);
       return {contexts:campAudioContexts,before,retiringFallback,sampledFire,sampledRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
         embers,emberOnly,extinguished,roofMuted,roofRestored,aboard,afterMute,hidden,afterResume,stale,afterStemMute,
-        maxLoops,maxTransients,final:CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
+        maxLoops,maxTransients,scopedDay,sampledPines,sampledTarp,sampledNight,dryNight,wetNight,
+        final:CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
     });
     assert.equal(r.contexts,1);assert.equal(r.before,0);
     assert.ok(r.retiringFallback && r.sampledFire && r.sampledRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');
@@ -238,7 +255,9 @@ async function main(){
     for(const count of [r.repeated,r.afterMute,r.afterResume,r.stale,r.afterStemMute])assert.equal(count,1,'no repeated, stale or muted feed');
     assert.ok(r.emberOnly && r.roofMuted && r.roofRestored);
     assert.deepEqual(r.extinguished,['roof']);
-    assert.equal(r.maxLoops,3); assert.equal(r.maxTransients,2);
+    assert.ok(r.maxLoops<=7); assert.equal(r.maxTransients,2);
+    assert.ok(r.sampledPines && r.sampledTarp && !r.scopedDay.includes('night'),'Trees and canvas have distinct sounds in the wind');
+    assert.ok(r.sampledNight && r.dryNight>.01 && !r.wetNight,'Insects carry on calm nights and fade in rain');
     for(const phase of [r.aboard,r.hidden,r.final])assert.deepEqual([phase.loops,phase.transients,phase.nodes],[0,0,0]);
     assert.equal(r.connectedNodes,0);assert.deepEqual(errors,[]);
     await context.close();

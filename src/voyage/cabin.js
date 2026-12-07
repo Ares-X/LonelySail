@@ -48,15 +48,18 @@ const Cabin = {
     this.active=true; this.lookYaw=this.interior?-.20:0; this.lookPitch=this.interior?-.086:0;
     this.tea=false;
     Object.assign(Cam,{mode:2,encounter:false,glanceUntil:0,frameX:0,frameY:0,minFrameAspect:0,lensScale:1,deckEye:null,first:true});
+    if(this.interior && !this.shift) DeckFoley.doorway(true);
     this.sync(); byId('cabin-leave').focus({preventScroll:true});
   },
   close(immediate=true) {
     if(!this.active){if(immediate)this.shift=null;return;}
+    DeckFoley.cancelSteps();
     this.beginShift(false);
     if(immediate) this.shift=null;
     this.active=false;
     Object.assign(Cam,this.previous);
     this.previous=null; Cam.first=true;
+    if(this.interior && !immediate && !this.shift) DeckFoley.doorway(false);
     const restoreFocus=this.controls.contains(document.activeElement);
     this.sync();
     if(restoreFocus) byId('deck-tools-toggle').focus({preventScroll:true});
@@ -93,6 +96,10 @@ const Cabin = {
     const end=M4.xform(Boat.inv,cam.pos), heading=norm3(cam.tgt.map((v,i)=>v-cam.pos[i]));
     if(!shift.entering && shift.time===dt && this.interior) shift.duration+=Math.min(3.2,Math.max(0,Math.hypot(...end)-8)/27);
     const t=clamp(shift.time/shift.duration,0,1);
+    if(this.interior && !shift.steps && t>=(shift.entering ? 2/3 : 1/3)){
+      shift.steps=true;
+      DeckFoley.doorway(shift.entering);
+    }
     if(t>=1){this.shift=null;return;}
     let eye=mix3(shift.eye,end,smooth(0,1,t));
     if(this.interior){

@@ -172,6 +172,9 @@ const Snd = {
     };
     this.thunderSpace = this.g(1); this.thunderSpace.connect(this.amb);
     this.weatherBed = this.g(1); this.weatherBed.connect(this.thunderSpace);
+    this.seaRainLight = rainBed(null, 'lowpass', 4400, .65, this.weatherBed);
+    this.seaRainHeavy = rainBed(null, 'lowpass', 5300, .65, this.weatherBed);
+    this.cabinRain = rainBed(null, 'lowpass', 2900, .65, this.thunderSpace);
     // Three very short reflections soften the roof patter as the listener sits
     // under the shelter. The original weather sources never restart.
     this.cabinSend=this.g(0);
@@ -217,6 +220,9 @@ const Snd = {
     this.foley = {};
     this.windFoley = null;
     this.deckWater = null;
+    this.harbourLaps = null;
+    this.harbourCreakAt = 0;
+    this.harbourCreakIndex = 0;
     // Sound unlock and procedural fallback are immediate. The assets can
     // decode in the background even if the first gesture coincides with rain.
     this.foleyReady = this.loadFoley(VOYAGE_FOLEY_MP3, VOYAGE_FOLEY_CUES).then(foley => {
@@ -231,13 +237,28 @@ const Snd = {
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
+    this.detailFoleyReady = this.loadFoley(DETAIL_FOLEY_MP3, DETAIL_FOLEY_CUES).then(foley => {
+      this.seaRainLight.buffer = foley.rainSeaLight;
+      this.seaRainHeavy.buffer = foley.rainSeaHeavy;
+      this.cabinRain.buffer = foley.rainCabin;
+      this.harbourPan = this.fxPan(0, .08);
+      this.harbourLaps = bed(foley.quayWater, 'lowpass', 2350, .72, this.harbourPan, 1, .15);
+      this.sandWash = bed(foley.sandWash, 'lowpass', 2200, .68, this.shorePan, 1, .39);
+      this.rockWash = bed(foley.rockWash, 'lowpass', 2350, .68, this.shorePan, 1, .63);
+      Object.assign(this.foley, foley);
+      return true;
+    }).catch(() => false);
+    const quietLocalVoices = () => {
+      CampAudio.leave(true);
+      DeckFoley.cancelSteps();
+    };
     C.addEventListener('statechange',()=>{
       if (C.state==='running') return;
       this.strainRig=null;
-      CampAudio.leave(true);
+      quietLocalVoices();
     });
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)CampAudio.leave(true);});
-    window.addEventListener('pagehide',()=>CampAudio.leave(true));
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)quietLocalVoices();});
+    window.addEventListener('pagehide',quietLocalVoices);
     this.ready = true;
   },
   async loadFoley(encoded, cues) {
@@ -273,7 +294,10 @@ const Snd = {
     this.musicLevel = m;
     const wasMuted=!this.ambientLevel;
     this.ambientLevel=a;
-    if(!a)CampAudio.leave(true);
+    if(!a) {
+      CampAudio.leave(true);
+      DeckFoley.cancelSteps();
+    }
     else if(wasMuted)CampAudio.update(CampLife.sample());
     const t = this.ctx.currentTime;
     for (const [param, value] of [[this.mus.gain, this.musicOn ? m : 0], [this.amb.gain, a]]) {
@@ -328,9 +352,13 @@ const Snd = {
       source.connect(fade); fade.connect(sound.filter);
       fade.gain.setValueAtTime(0, t); fade.gain.linearRampToValueAtTime(1, t + .088);
       source.onended = () => { source.disconnect(); fade.disconnect(); };
-      source.start(t, voyageRandom() * sound.buffer.duration);
+      const continuous = sound === this.seaRainLight || sound === this.seaRainHeavy || sound === this.cabinRain;
+      // Recorded backgrounds are seamless and keep their own cadence; only
+      // the grain-driven detail needs periodic randomized crossfades.
+      const phase = continuous ? vnJ(t*.19, this.windTravel*.03, 887) : voyageRandom();
+      source.start(t, phase * sound.buffer.duration);
       sound.source = source; sound.fade = fade;
-      sound.nextTake = sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * voyageRandom());
+      sound.nextTake = continuous || sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * voyageRandom());
     }
     const rain = wet ? clamp(amount, 0, 1) : 0, shower = smooth(.13, .82, rain);
     // Sparse drops arrive in pockets. A downpour fills in the spaces, but its
@@ -346,27 +374,55 @@ const Snd = {
     const distance = Math.hypot(side, ear[2]-station, ear[1]-fleetDeck(ship, station));
     const deck = (TempleView.active ? .08 : 1) / (1 + (distance / 8)**1.55);
     const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
+    // Follow the ear into the actual shelter. On a camera transition the
+    // rain shifts to the roof as the camera clears the stern doorway.
+    const cabin = this.cabinRain?.source && ship.id === 'junk' && !TempleView.active && (Cabin.active || Cabin.shift)
+      ? smooth(junkShelter.stern-.25, junkShelter.stern+.45, ear[2])
+        * (1-smooth(junkShelter.bow-.27, junkShelter.bow+.18, ear[2]))
+        * (1-smooth(.65, 1.35, Math.abs(ear[0]))) * (1-smooth(1.93, 2.65, ear[1]))
+      : 0;
+    const open = sea * (1-.78*cabin);
     this.P(this.deckRainPan.pan, .62 * (1-deck) * this.directionPan(Boat.x-Cam.pos[0], Boat.z-Cam.pos[2]), .18);
     const showerStart = smooth(.15, .37, rain), film = smooth(.73, .98, rain);
     const patter = showerStart * (1 - smooth(.53, .82, rain));
+    const downpour = smooth(.32, .93, rain) * (.90+.10*gale);
+    const drizzle = smooth(.018, .29, rain) * (1-.97*downpour);
+    const seaLight = this.seaRainLight?.source ? drizzle : 0;
+    const seaHeavy = this.seaRainHeavy?.source ? downpour : 0;
+    const waterDetail = 1 - .57*Math.max(seaLight, seaHeavy);
+    if (this.seaRainLight?.source) {
+      this.P(this.seaRainLight.gain, .69*seaLight*open*(.55+.45*sheet), .20);
+      this.P(this.seaRainLight.source.playbackRate, .90+.15*rain+.07*eddy, .30);
+    }
+    if (this.seaRainHeavy?.source) {
+      this.P(this.seaRainHeavy.gain, .91*seaHeavy*open*(.42+.58*sheet), .22);
+      this.P(this.seaRainHeavy.source.playbackRate, .90+.12*gust+.045*pocket, .33);
+      this.P(this.seaRainHeavy.filter.frequency, 3300+1850*rain+550*gale, .22);
+    }
+    if (this.cabinRain?.source) {
+      this.P(this.cabinRain.gain, .79*cabin*smooth(.025,.72,rain)*(.66+.34*sheet), .18);
+      this.P(this.cabinRain.source.playbackRate, .89+.19*rain, .32);
+      this.P(this.cabinRain.filter.frequency, 1300+1460*rain, .24);
+    }
     const sampledRain = this.deckPatter.source ? smooth(.04, .48, rain) : 0;
     const deckDetail = 1 - .72*sampledRain;
     if (this.deckPatter.source) {
-      this.P(this.deckPatter.gain, 1.15*sampledRain * (.13 + .87*deck) * (.40 + .60*sheet));
+      this.P(this.deckPatter.gain, 1.15*sampledRain * (.13 + .87*deck) * (.40 + .60*sheet) * (1-.77*cabin));
       this.P(this.deckPatter.source.playbackRate, .83 + .24*rain + .08*pocket, .27);
       this.P(this.deckPatter.filter.frequency, 1550 + 3100*deck + 1250*film, .22);
     }
-    this.P(this.deckRain.gain, deckDetail * .38 * smooth(0, .14, rain) * (1 - .62*shower) * deck * (.30 + .70*sheet));
+    const openDeck = deck * (1-.72*cabin);
+    this.P(this.deckRain.gain, deckDetail * .38 * smooth(0, .14, rain) * (1 - .62*shower) * openDeck * (.30 + .70*sheet));
     this.P(this.deckRain.source.playbackRate, (.61 + .87 * Math.sqrt(rain)) * (.88 + .24*pocket), .25);
-    this.P(this.heavyDrops.gain, deckDetail * .97 * smooth(.39, .76, rain) * (1 - .70*film) * sheet * deck);
+    this.P(this.heavyDrops.gain, deckDetail * .97 * smooth(.39, .76, rain) * (1 - .70*film) * sheet * openDeck);
     this.P(this.heavyDrops.source.playbackRate, .57 + .79 * rain + .17 * rain * gust, .25);
-    this.P(this.waterDrops.gain, (1.12*smooth(0,.13,rain)*(1-.81*showerStart) + .29*shower) * sea * sheet);
+    this.P(this.waterDrops.gain, (1.12*smooth(0,.13,rain)*(1-.81*showerStart) + .29*shower) * open * sheet * waterDetail);
     this.P(this.waterDrops.source.playbackRate, (.53 + .82*Math.sqrt(rain)) * (.87 + .24*eddy), .25);
-    this.P(this.canvasRain.gain, deckDetail * .82 * patter * Math.sqrt(Boat.area) * deck * (.48+.52*sheet) * (1-.74*gale));
+    this.P(this.canvasRain.gain, deckDetail * .82 * patter * Math.sqrt(Boat.area) * openDeck * (.48+.52*sheet) * (1-.74*gale));
     this.P(this.canvasRain.source.playbackRate, .90 + .18*gust, .22);
-    this.P(this.runoff.gain, .87 * film * deck * (.55+.45*sheet), .38);
+    this.P(this.runoff.gain, .87 * film * openDeck * (.55+.45*sheet), .38);
     this.P(this.runoff.source.playbackRate, .80 + .36*pocket, .3);
-    this.P(this.rain.gain, (.12*rain**1.55 + .17*film + .09*rain*gale*gust) * sheet * sea);
+    this.P(this.rain.gain, (.12*rain**1.55 + .17*film + .09*rain*gale*gust) * sheet * open * waterDetail);
     this.P(this.rain.filter.frequency, 1900 + 1400*rain + 2200*film + 510*gale);
   },
   mixDeckWater(ashore) {
@@ -420,6 +476,40 @@ const Snd = {
     this.P(bed.rate, .82 + .041*wake.speed, .26);
     this.P(this.peerWakePan.pan, pan, .15);
   },
+  mixHarbour(waveH) {
+    const bed = this.harbourLaps;
+    if (!bed) return;
+    const [x, y, z] = Cam.pos;
+    let nearest = null, distance = 72;
+    if (!TempleView.active) for (const port of collisionPiers) {
+      const pier = port === homeBayBerth ? homeBayPier : harbourWorks[port.id];
+      const cx = Globe.dx(port.x - Waves.originX - x) + x + pier.x;
+      const cz = port.z - Waves.originZ + pier.z;
+      const px = clamp(x, cx-pier.halfWidth, cx+pier.halfWidth);
+      const pz = clamp(z, cz-pier.halfLength, cz+pier.halfLength);
+      const d = Math.hypot(px-x, pz-z, y);
+      if (d < distance) {
+        nearest = [px, pz];
+        distance = d;
+      }
+    }
+    if (!nearest) {
+      this.P(bed.gain, 0, .28);
+      return;
+    }
+    const [px, pz] = nearest, reach = 1-smooth(4, 72, distance);
+    const lap = smooth(-.22, .36, Waves.height(px, pz)/(.23+waveH));
+    const swell = smooth(.08, 2.2, waveH), now = this.ctx.currentTime;
+    this.P(this.harbourPan.pan, .82*this.directionPan(px-x, pz-z), .19);
+    this.P(bed.gain, .53*reach**2 * (.38+.38*lap+.24*swell), .18);
+    this.P(bed.filter.frequency, 950+2600*reach, .25);
+    this.P(bed.rate, .85+.16*swell+.05*lap, .35);
+    if (reach > .47 && swell > .10 && lap > .64 && this.ambientLevel && now > this.harbourCreakAt) {
+      const a = this.harbourCreakIndex++ % 2 === 0;
+      this.playFoley(a ? 'quayWoodA' : 'quayWoodB', now, .91+.12*swell, .48*reach*(.55+.45*swell), this.harbourPan);
+      this.harbourCreakAt = now + (a ? 5.8 : 8.3);
+    }
+  },
   update(dt, s) {
     if (!this.ready || this.ctx.state !== 'running') return;
     const H = s.waveH, relativeWind = Boat.aws, near = this.deckLevel();
@@ -431,6 +521,7 @@ const Snd = {
       CampAudio.update(camp);
       this.mixDeckWater(Boolean(camp));
       this.mixPeerWake(Boolean(camp));
+      this.mixHarbour(H);
       const shelter=camp?.listener.roof || 0;
       const elapsed = this.mixClock;
       this.mixClock = 0;
@@ -505,11 +596,18 @@ const Snd = {
       }
       this.swash += (breaker-this.swash) * -Math.expm1(-elapsed / (breaker > this.swash ? .34 : 1.7));
       const drawdown = Math.max(0, this.swash-breaker);
-      this.P(this.shore.gain, coast * (.30 + .60*swell) * (.86 + .22*rock) * breaker, .14);
+      const material = this.sandWash ? .67 : 1;
+      this.P(this.shore.gain, material * coast * (.30 + .60*swell) * (.86 + .22*rock) * breaker, .14);
       this.P(this.shore.filter.frequency, 310 + (1580 + 680*rock)*breaker, .18);
       this.P(this.shore.rate, .64 + .28*breaker, .23);
-      this.P(this.backwash.gain, coast*(.13+.24*swell)*drawdown*(1-.52*rock), .22);
+      this.P(this.backwash.gain, material*coast*(.13+.24*swell)*drawdown*(1-.52*rock), .22);
       this.P(this.backwash.filter.frequency, 990 + 1750*drawdown, .30);
+      if (this.sandWash) {
+        this.P(this.sandWash.gain, coast*(1-rock)*(.16+.80*breaker+.56*drawdown), .20);
+        this.P(this.rockWash.gain, coast*rock*(.09+1.06*breaker+.29*drawdown), .17);
+        this.P(this.sandWash.rate, .86+.14*swell+.09*drawdown, .35);
+        this.P(this.rockWash.rate, .89+.17*swell+.08*breaker, .29);
+      }
       if (Waves.surge) {
         const d = Waves.dir[SURGE_WAVE], k = Waves.k[SURGE_WAVE];
         const phase = k*(d[0]*Cam.pos[0] + d[1]*Cam.pos[2]) + Waves.ph[SURGE_WAVE];
@@ -688,17 +786,25 @@ const Snd = {
       const turn = travel*(1.4+.30*load), check = t+turn;
       boom.pan.setValueAtTime(-side*.48, t);
       boom.pan.linearRampToValueAtTime(side*.48, check);
-      this.burst(this.pink, t, turn+.06, 550*pitch, 1.4, .52*level, 'bandpass', boom, .05, 2130*pitch);
-      this.burst(this.white, t+.38*turn, .62*turn, 1920*pitch, 1.6, .22*level, 'bandpass', boom, .03, 730*pitch);
-      this.tone(check, .15+.12*load, 260*pitch, 199*pitch, .16*level, boom, 'triangle', .008);
+      const payOut = DeckFoley.cue(this, 'ease', t, 1.16+.14*load, .49*level, -side*.43);
+      const takeUp = DeckFoley.cue(this, 'haul', check-.06, .90+.14*load, .45*level, side*.43);
+      this.burst(this.pink, t, turn+.06, 550*pitch, 1.4, (payOut ? .19 : .52)*level, 'bandpass', boom, .05, 2130*pitch);
+      this.burst(this.white, t+.38*turn, .62*turn, 1920*pitch, 1.6, (takeUp ? .09 : .22)*level, 'bandpass', boom, .03, 730*pitch);
+      this.tone(check, .15+.12*load, 260*pitch, 199*pitch, .16*level, boom, 'triangle', .008)
+        .addEventListener('ended', () => boom.disconnect(), {once: true});
       return;
     }
     boom.pan.setValueAtTime(-side*.48, t);
     boom.pan.linearRampToValueAtTime(side*.48, catchTime);
-    this.burst(this.pink, t, travel+.04, 460, .64, .36*level, 'bandpass', boom, travel*.28, 1250+740*load);
-    this.tone(catchTime, .16+.06*load, 202*pitch, 101*pitch, (.14+.11*load)*level, boom, 'triangle', .004);
+    const ease = DeckFoley.cue(this, 'ease', t, 1.20+.17*load, .32*level, -side*.32);
+    this.burst(this.pink, t, travel+.04, 460, .64, (ease ? .16 : .36)*level, 'bandpass', boom, travel*.28, 1250+740*load);
+    const knockDuration = .16+.06*load;
+    const knock = this.tone(catchTime, knockDuration, 202*pitch, 101*pitch, (.14+.11*load)*level, boom, 'triangle', .004);
     this.burst(this.white, catchTime+.005, .08+.04*load, 1330+640*load, .9, .25*level, 'bandpass', boom, .005, 780);
-    this.tone(catchTime+.042+.036*(1-load), .12, 332*pitch, 253*pitch, .068*level, boom, 'triangle');
+    const echoDelay = .042+.036*(1-load);
+    const echo = this.tone(catchTime+echoDelay, .12, 332*pitch, 253*pitch, .068*level, boom, 'triangle');
+    const tail = knockDuration > echoDelay+.12 ? knock : echo;
+    tail.addEventListener('ended', () => boom.disconnect(), {once: true});
   },
   updateCanvas(dt) {
     // A slack leech rustles when it breaks loose. Its visual flutter can then
@@ -784,12 +890,20 @@ const Snd = {
     body.s.onended = () => out.disconnect();
   },
   haul(level, easing) {
-    const t = this.ctx.currentTime, line = this.fxPan(-.12);
+    const t = this.ctx.currentTime;
     const load = smooth(.5, 13, Boat.aws) * Math.abs(Boat.billow);
+    // Keep the procedural draw at the same point in the voyage's RNG stream.
+    const friction = voyageRandom();
+    const recording = DeckFoley.cue(this, easing ? 'ease' : 'haul', t,
+      easing ? 1.12 + .16*(1-load) : 1.02 - .13*load,
+      (.46 + .26*load)*level, -.12);
+    if (recording) return;
+    const line = this.fxPan(-.12);
     const lay = .5+.5*Math.sin(21*Boat.sheet+17*Boat.area);
     const hz = (790 + 350*load + 160*lay)*this.hullPitch();
     this.burst(this.pink, t, easing ? .14+.07*load : .12+.04*lay, hz, 1.1, .26*level,
-      'bandpass', line, easing ? .012 : .035, hz*(easing ? 1.42 : .57));
+      'bandpass', line, easing ? .012 : .035, hz*(easing ? 1.42 : .57), friction)
+      .s.addEventListener('ended', () => line.disconnect(), {once: true});
     this.tone(t+.025+.026*lay, .064+.019*load, hz*.58, hz*(easing ? .69 : .44), (.022+.032*load)*level, line, 'triangle', .012);
   },
   creak(level) {
@@ -938,19 +1052,47 @@ const Snd = {
 
     // The pressure front loses its sharp edge with distance. The middle band
     // remains audible through rain, even for a listener with little bass response.
-    const sampledRoll = kind === 'roll' && this.foley.thunderRoll;
+    const lowRoll = this.foley.thunderLow && (!this.foley.thunderRoll || near < .36 || (near < .70 && drift < 0));
+    const rollName = lowRoll ? 'thunderLow' : 'thunderRoll';
+    const sampledRoll = kind === 'roll' && this.foley[rollName];
     if (sampledRoll) {
-      const distance = this.flt('lowpass', 445 + 1600*near, .68);
+      const distance = this.flt('lowpass', lowRoll ? 360 + 1250*near : 445 + 1600*near, .68);
       distance.connect(sky);
-      const roll = this.playFoley('thunderRoll', t, (.94+.12*near)/mass,
-        level*(.70+.20*near), distance);
+      const roll = this.playFoley(rollName, t, (.94+.12*near)/mass,
+        level*(lowRoll ? .66+.17*near : .70+.20*near), distance);
       roll.onended = () => distance.disconnect();
     }
+    const cracks = ['thunderCrackA', 'thunderCrackB', 'thunderCrackC'].filter(name => this.foley[name]);
+    // Derive the first take from the existing strike mass. The simulation's
+    // random sequence stays identical when the recordings finish decoding.
+    let take = Math.floor(((mass-.79)/.50)*cracks.length);
+    if (cracks.length > 1 && cracks[take] === this.lastThunderReport) take++;
     const report = (at, weight, dur, hz) => {
       const attack = Math.min(dur*.25, .004+.043*(1-near));
-      this.burst(this.white, at, dur, hz*air, .68, weight*level, 'lowpass', sky, attack, hz*.24*air);
+      const name = cracks.length ? cracks[take++ % cracks.length] : null;
+      const buffer = name && this.foley[name];
+      const detail = buffer ? .82 : 1;
+      this.burst(this.white, at, dur, hz*air, .68, weight*level*detail, 'lowpass', sky, attack, hz*.24*air);
       this.burst(this.pink, at+.012, dur*1.48, hz*.43*air, .84,
         weight*level*1.86, 'bandpass', sky, attack+.009, hz*.13*air);
+      if (!buffer) return;
+      // Let the waveform colour the actual pressure front without borrowing
+      // the recording's timing. A splinter still ends before its next stroke.
+      const rate = (.97+.11*near)/mass;
+      const length = Math.min(buffer.duration/rate, dur*.77, kind === 'peel' ? .041*mass : .15);
+      const accent = this.ctx.createBufferSource(), gain = this.g(0);
+      const colour = this.flt('lowpass', hz*air, .67);
+      this.lastThunderReport = name;
+      accent.buffer = buffer; accent.playbackRate.value = rate;
+      const crest = weight*level*(.40+.40*near);
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(crest, at+Math.min(length*.23, attack*.75));
+      gain.gain.linearRampToValueAtTime(crest*.88, at+length*.53);
+      gain.gain.linearRampToValueAtTime(0, at+length);
+      colour.frequency.exponentialRampToValueAtTime(hz*.37*air, at+length);
+      accent.connect(colour); colour.connect(gain); gain.connect(sky);
+      accent.onended = () => { accent.disconnect(); colour.disconnect(); gain.disconnect(); };
+      accent.start(at); accent.stop(at+length);
     };
     const rumble = (at, dur, weight, rise, hz) => {
       const band = hz*(.76+.24*near), onset = rise+.035*(1-near);
@@ -1024,14 +1166,27 @@ const Snd = {
   },
   castOff() {
     if (!this.ready) return;
-    const t = this.ctx.currentTime, deck = this.fxPan(-.23), hull=this.hullPitch();
+    const ctx = this.ctx, t = ctx.currentTime, hull = this.hullPitch();
     const run=(.22+.11*voyageRandom())/Math.sqrt(hull);
+    const lineOffset = voyageRandom(), fiberOffset = voyageRandom(), cleatOffset = voyageRandom();
+    if (DeckFoley.cue(this, 'release', t, clamp(Math.sqrt(hull), .85, 1.18), .64, -.23)) return;
     // The mooring line runs over the cleat, then the shackle taps the deck.
-    this.burst(this.pink,t,run,850*hull,1.2,.24,'bandpass',deck,.04,420*hull);
-    this.burst(this.white,t+run*.46,run*.64,2100,.9,.081,'bandpass',deck,.024,1100);
-    this.tone(t+run,.14,190*hull,116*hull,.09,deck,'triangle');
-    this.burst(this.pink,t+run,.08,1650,1.5,.17,'bandpass',deck);
+    const deck = this.fxPan(-.23);
+    this.burst(this.pink,t,run,850*hull,1.2,.24,'bandpass',deck,.04,420*hull,lineOffset);
+    this.burst(this.white,t+run*.46,run*.64,2100,.9,.081,'bandpass',deck,.024,1100,fiberOffset);
+    this.burst(this.pink,t+run,.08,1650,1.5,.17,'bandpass',deck,.012,1650,cleatOffset);
     this.tone(t+run+.015,.09,2180,2140,.021,deck,'sine',.002);
+    this.tone(t+run,.14,190*hull,116*hull,.09,deck,'triangle')
+      .addEventListener('ended', () => deck.disconnect(), {once: true});
+    // The first rope movement is immediate. A take decoded during that
+    // movement can still add the texture of the cleat before we leave it.
+    const started = performance.now();
+    this.detailFoleyReady?.then(loaded => {
+      if (!loaded || this.ctx !== ctx || !this.ambientLevel || ctx.state !== 'running' ||
+          document.hidden || runtimeHalted || !underway || performance.now()-started > 180 ||
+          ctx.currentTime-t > .16) return;
+      DeckFoley.cue(this, 'release', Math.max(ctx.currentTime, t+.075), 1.14, .29, -.23);
+    });
   },
   handTempo() {
     const now=this.ctx.currentTime, pause=now-(this.lastHandAt ?? -10);

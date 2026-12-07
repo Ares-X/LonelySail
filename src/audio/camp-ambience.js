@@ -49,21 +49,36 @@ function makeCampSounds(ctx) {
   return {flame,embers,roof,wood,sizzle,stepA,stepB};
 }
 
-const CAMP_FOLEY_NAMES={
-  flame:'campFire', roof:'campRoof', wood:'campLog', sizzle:'campSizzle',
-  stepA:'campStepA', stepB:'campStepB'
+const CAMP_SOUNDS={
+  flame:{recording:'campFire',synth:'flame'}, embers:{synth:'embers'}, roof:{recording:'campRoof',synth:'roof'},
+  wood:{recording:'campLog',synth:'wood'}, woodB:{recording:'campLogB',alternate:'campLog',synth:'wood'},
+  sizzle:{recording:'campSizzle',synth:'sizzle'},
+  stepA:{recording:'campStepA',synth:'stepA'}, stepB:{recording:'campStepB',synth:'stepB'},
+  pineStepA:{recording:'campDryStepA',alternate:'campStepA',synth:'stepA'},
+  pineStepB:{recording:'campDryStepB',alternate:'campStepB',synth:'stepB'},
+  sandStepA:{recording:'campSandStepA',alternate:'campStepA',synth:'stepA'},
+  sandStepB:{recording:'campSandStepB',alternate:'campStepB',synth:'stepB'},
+  ignite:{recording:'campIgnite'}, grillSet:{recording:'campGrillSet'}, grillTurn:{recording:'campGrillTurn'},
+  pines:{recording:'campPines'}, night:{recording:'campNight'}, tarp:{recording:'campTarpWind'}
 };
 
 const CampAudio = {
   fireOn:true, rainOn:true, visit:null, lastFeed:0, elapsed:0,
   buffers:null, loops:new Map(), transients:new Set(), woodEvents:0,
 
+  recording(name) {
+    const {recording,alternate}=CAMP_SOUNDS[name];
+    return Snd.foley?.[recording] ?? Snd.foley?.[alternate];
+  },
+
   voice(name,loop,level,pan,offset,rate=1) {
     const ctx=Snd.ctx, now=ctx.currentTime;
-    let buffer=Snd.foley?.[CAMP_FOLEY_NAMES[name]];
+    let buffer=this.recording(name);
     if (!buffer) {
+      const {synth}=CAMP_SOUNDS[name];
+      if(!synth)return;
       this.buffers??=makeCampSounds(ctx);
-      buffer=this.buffers[name];
+      buffer=this.buffers[synth];
     }
     const source=ctx.createBufferSource(), gain=Snd.g(loop?0:level), spatial=Snd.fxPan(pan);
     source.buffer=buffer; source.loop=loop; source.playbackRate.value=rate;
@@ -87,13 +102,25 @@ const CampAudio = {
   },
 
   transient(name,level,pan,offset=0,rate=1) {
+    if(!CAMP_SOUNDS[name].synth && !this.recording(name))return;
     if(this.transients.size>=2)this.quiet(this.transients.values().next().value,true);
     this.voice(name,false,level,pan,offset,rate);
   },
 
-  step(right,pace,wetness) {
+  step(right,pace,wetness,sand) {
     if(!this.isAudible())return;
-    this.transient(right ? 'stepB' : 'stepA',.30+.15*pace,right ? .18 : -.18,0,.92+.11*pace-.07*wetness);
+    const surface=sand>.58 ? 'sandStep' : wetness>.35 ? 'step' : 'pineStep';
+    const name=surface+(right?'B':'A');
+    const rate=.92+.11*pace-.08*wetness+.035*Math.sin(this.elapsed*24.73);
+    this.transient(name,(.30+.15*pace)*(1-.16*wetness),right ? .18 : -.18,0,rate);
+  },
+
+  hearth(name,frame) {
+    if(!this.isAudible() || !frame || (name==='ignite' && !this.fireOn))return;
+    const [distance,pan]=Snd.location(...frame.firePoint);
+    const reach=1/(1+(distance/4)**1.7);
+    const level=name==='ignite' ? .48 : name==='grillSet' ? .46 : .40;
+    this.transient(name,reach*level,pan);
   },
 
   quiet(voice,immediate) {
@@ -109,7 +136,7 @@ const CampAudio = {
   bed(name,level,pan,rate,elapsed) {
     let voice=this.loops.get(name);
     if(level<=.0001){if(voice)this.quiet(voice,false);return;}
-    const recording=Snd.foley?.[CAMP_FOLEY_NAMES[name]];
+    const recording=this.recording(name);
     // The fallback can start during the audio-unlock gesture. Retire it
     // through its normal fade, then start the recording on the next mix.
     if(voice && recording && voice.source.buffer!==recording){
@@ -117,6 +144,7 @@ const CampAudio = {
     }
     if(voice?.stopping){voice.finish(true);voice=null;}
     if(!voice)voice=this.voice(name,true,level,pan,elapsed);
+    if(!voice)return;
     Snd.P(voice.gain.gain,level,.065);
     Snd.P(voice.spatial.pan,pan,.075);
     Snd.P(voice.source.playbackRate,rate,.14);
@@ -126,6 +154,25 @@ const CampAudio = {
     this.visit=null;
     for(const voice of this.loops.values())this.quiet(voice,immediate);
     for(const voice of this.transients)this.quiet(voice,immediate);
+  },
+
+  mixSite({elapsed,weather,listener,pinesPoint,canvasPoint}) {
+    const wind=Math.hypot(weather.windX,weather.windZ);
+    const [pineDistance,pinePan]=Snd.location(...pinesPoint);
+    const pineReach=1/(1+(pineDistance/15)**1.7);
+    const breeze=smooth(1.3,13,wind);
+    this.bed('pines',.46*pineReach*breeze*(1-.35*listener.roof),pinePan,.95+.13*breeze,elapsed);
+
+    // The coast is quiet at dawn. Night insects carry from the brush when
+    // neither the wind nor the rain drowns them out.
+    const darkness=1-smooth(-.20,-.045,weather.sunElevation);
+    const insectWeather=(1-smooth(.12,.58,weather.rain))*(1-smooth(6,15,wind));
+    this.bed('night',.29*pineReach*darkness*insectWeather,pinePan,.98,elapsed);
+
+    const [canvasDistance,canvasPan]=Snd.location(...canvasPoint);
+    const clothReach=1/(1+(canvasDistance/4)**2);
+    const flutter=smooth(4.4,15,wind);
+    this.bed('tarp',.42*clothReach*flutter*(.68+.32*listener.roof),canvasPan,.84+.24*flutter,elapsed);
   },
 
   update(frame) {
@@ -146,6 +193,7 @@ const CampAudio = {
     this.bed('embers',fireReach*fire.embers*(.19+.08*fire.flame),pan,.84+.18*fire.heat,elapsed);
     const patter=this.rainOn ? weather.rain*listener.roof : 0;
     this.bed('roof',.61*patter,0,.80+.36*weather.rain,elapsed);
+    this.mixSite(frame);
     // The wet side spits more than the browned side. Leaving the grill
     // or taking the fish off fades the sizzle even when the fire stays lit.
     const cooking=CampCooking.round;
@@ -153,7 +201,8 @@ const CampAudio = {
     const sizzle=cookingHeat>0 ? .44*reach*cookingHeat/(1+.9*cooking.faces[cooking.side]) : 0;
     this.bed('sizzle',sizzle,pan,.84+.24*cookingHeat,elapsed);
     if(newLog && fireReach>.006) {
-      this.transient('wood',fireReach*(.53+.26*fire.heat),pan,fire.feedAge);
+      const name=fire.feedId%2 ? 'woodB' : 'wood';
+      this.transient(name,fireReach*(.53+.26*fire.heat),pan,fire.feedAge);
       this.woodEvents++;
     }
   },
@@ -163,7 +212,7 @@ const CampAudio = {
     const frame=CampLife.sample();
     if(layer==='fireOn'){
       this.lastFeed=frame?.fire.feedId ?? 0;
-      if(!on)for(const voice of this.transients)if(voice.name==='wood')this.quiet(voice,false);
+      if(!on)for(const voice of this.transients)if(['wood','woodB','ignite'].includes(voice.name))this.quiet(voice,false);
     }
     this.update(frame);
   },

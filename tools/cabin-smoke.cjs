@@ -36,6 +36,8 @@ async function lightSample(page){
     const before=await page.evaluate(()=>({eye:Cam.pos.slice(),clock:S.simT,x:Weather.absX(),z:Weather.absZ()}));
     await enter(page);
     await page.waitForFunction(()=>CabinFittings.lantern.mesh && CabinFittings.spyglass.mesh);
+    await page.waitForFunction(()=>Snd.ctx?.state==='running');
+    assert.ok(await page.evaluate(()=>Snd.detailFoleyReady),'the roof recording is available offline');
     const voyage=await page.evaluate(initial=>{
       const points=[];
       for(let i=0;i<65;i++){GAME.step(1/60);points.push(Cam.pos.slice());}
@@ -53,6 +55,7 @@ async function lightSample(page){
     assert.ok(voyage.local.every((v,i)=>Math.abs(v-voyage.desired[i])<.001));
     assert.ok(voyage.dx>.25 && voyage.progress>1 && voyage.rain>.8);
     assert.ok(voyage.furthestJump<1.8,JSON.stringify(voyage));
+    await page.waitForFunction(()=>Snd.cabinRain.source?.buffer===Snd.foley.rainCabin && Snd.cabinRain.gain.value>.18);
     const lit=await lightSample(page);
     await page.locator('#cabin-lamp').click();
     const unlit=await lightSample(page);
@@ -71,6 +74,8 @@ async function lightSample(page){
     await page.locator('#cabin-notebook').waitFor({state:'hidden'});
     await page.keyboard.press('d');
     assert.equal(await page.evaluate(()=>Cabin.active || !!Cabin.shift),false,'steering immediately returns to the helm');
+    await page.evaluate(()=>{for(let i=0;i<10;i++) GAME.step(1/60);});
+    await page.waitForFunction(()=>Snd.cabinRain.gain.value<.005 && Snd.seaRainHeavy.gain.value>.11);
 
     await ready(page,'06',true);
     await enter(page);
