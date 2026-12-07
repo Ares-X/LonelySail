@@ -40,12 +40,12 @@ export function makeCampFurniture(ground,roof) {
     const delta=b.clone().sub(a), geometry=new CylinderGeometry(r1,r0,delta.length(),sides,3).toNonIndexed();
     rotation.setFromUnitVectors(axis,delta.normalize());
     transform.compose(a.clone().lerp(b,.5),rotation,new Vector3(1,1,1));
-    const attr=geometry.attributes.position,norm=geometry.attributes.normal,colors=[],color=new Color(),bark=new Color(tint);
+    const attr=geometry.attributes.position,norm=geometry.attributes.normal,colors=[],color=new Color(),bark=new Color(tint),heartwood=new Color(0x9f744b);
     for(let i=0;i<attr.count;i++) {
       const x=attr.getX(i),z=attr.getZ(i), angle=Math.atan2(z,x);
       const cut=Math.abs(norm.getY(i))>.93 && r0>.09;
       color.copy(bark);
-      if(cut) color.lerp(new Color(0x9f744b),.53);
+      if(cut) color.lerp(heartwood,.53);
       color.multiplyScalar(.87+.19*Math.cos(5*angle+.7)+.05*Math.sin(11*angle+attr.getY(i)*2.7));
       colors.push(color.r,color.g,color.b);
     }
@@ -66,10 +66,35 @@ export function makeCampFurniture(ground,roof) {
   }
   // A split, bark-edged pine bench on two sleepers. The sitting height is
   // measured at the centre of the registered seat, facing the beach.
-  const seatX=-1.3,seatZ=2.25,seatY=ground(seatX,seatZ)+.43;
-  for(const x of [seatX-.70,seatX+.70]) rod(foot(x,seatZ-.33,.12),foot(x,seatZ+.32,.12),.134,.12,0x594b3b,11);
+  const seatX=-1.3,seatZ=2.25;
+  for(const x of [seatX-.70,seatX+.70]) rod(foot(x,seatZ-.30,.08),foot(x,seatZ+.30,.09),.14,.13,0x594b3b,11);
   for(const [z,r] of [[seatZ-.10,.106],[seatZ+.085,.117]]) {
-    rod(new Vector3(seatX-.98,seatY-r,z),new Vector3(seatX+.98,seatY-r+.018,z+.016),r,r*.93,0x897450,14);
+    rod(foot(seatX-.98,z,.43-r),foot(seatX+.98,z+.016,.43-r),r,r*.93,0x897450,14);
+  }
+  // Twigs, gravel and salt-rounded chips interrupt the compacted track.
+  // The scatter is fixed in site coordinates and thins near the fire basin.
+  let seed=25467;
+  const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<68;i++){
+    const x=(random()-.5)*12,z=-5.8+11*random(),r=.021+.064*random()**2;
+    if(Math.hypot(x,z)<.85) continue;
+    const g=new IcosahedronGeometry(r,1);
+    g.scale(1.20+random()*.32,.51+random()*.26,.74+random()*.26);g.rotateY(random()*6.28);
+    g.translate(x,ground(x,z)-r*.23-.008,z);
+    const c=new Color(random()>.37?0x807869:0x9b8e78).multiplyScalar(.68+.52*random());
+    const colours=new Float32Array(g.attributes.position.count*3);
+    for(let k=0;k<colours.length;k+=3) c.toArray(colours,k);
+    g.setAttribute('color',new Float32BufferAttribute(colours,3));parts.push(g);
+  }
+  for(let i=0;i<8;i++){
+    const x=(random()-.5)*9,z=-4+8.8*random(),a=random()*6.28,len=.21+.39*random();
+    if(Math.hypot(x,z)<1.45) continue;
+    const fork=foot(x+len*.49*Math.cos(a),z+len*.49*Math.sin(a),.012);
+    rod(foot(x,z,.005),fork,.011+.008*random(),.009,0x796651,6);
+    for(const turn of [-.21,.53]){
+      const end=foot(fork.x+len*.49*Math.cos(a+turn),fork.z+len*.49*Math.sin(a+turn),.006);
+      rod(fork,end,.008,.002,0x796651,6);
+    }
   }
   // The wood pile is under the low eave; rough diameters and end grain stay
   // visible beside the seat. Only the four hearth billets change with feeding.

@@ -225,6 +225,7 @@ async function main(){
     assert.equal(r.maxLoops,3); assert.equal(r.maxTransients,2);
     for(const phase of [r.aboard,r.hidden,r.final])assert.deepEqual([phase.loops,phase.transients,phase.nodes],[0,0,0]);
     assert.equal(r.connectedNodes,0);assert.deepEqual(errors,[]);
+    await context.close();
     if(capture){
       await fs.mkdir(capture,{recursive:true});
       await recordVoyage(browser,file,capture);

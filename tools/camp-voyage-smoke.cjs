@@ -11,7 +11,7 @@ const {renderBuild} = require('./build-game.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
 const entry = '?test&scene=08&seed=154';
-const offline = pathToFileURL(path.resolve(__dirname,'../lone_sail_v2.html')).href;
+const offline = pathToFileURL(path.resolve(process.env.CAMP_TEST_FILE || path.join(__dirname,'../lone_sail_v2.html'))).href;
 
 async function openSite() {
   const files = renderBuild(true);
@@ -141,15 +141,25 @@ async function move(page,session,key,seconds,advance=tick) {
 }
 
 async function restoreAtAnchor(page) {
-  await page.evaluate(()=>{
+  const voyage=await page.evaluate(()=>{
+    const journal={id:VoyageLog.id,started:VoyageLog.started};
     window.campLoss=gl.getExtension('WEBGL_lose_context');
     if(!window.campLoss) throw Error('WEBGL_lose_context is required');
     window.campLoss.loseContext();
+    return journal;
   });
+  assert.ok(voyage.id && voyage.started);
   await page.waitForFunction(()=>gl.isContextLost() && runtimeHalted);
   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.evaluate(()=>window.campLoss.restoreContext())]);
   await page.waitForFunction(()=>window.GAME && !!Anchorage.point);
   assert.ok(await page.evaluate(()=>graphicsRecoveryMode && !CampShore.active && !harbourRenderer.camp.active));
+  const restored=await page.evaluate(async()=>{
+    await Ledger.ready;
+    GAME.render(); GAME.step(.02);
+    await VoyageLog.flush(true);
+    return {id:VoyageLog.id,started:VoyageLog.started,rows:Ledger.state.logbook.voyages.length};
+  });
+  assert.deepEqual(restored,{...voyage,rows:1},'Recovering graphics ashore must continue the same voyage journal');
 }
 
 function locationOnSite(page) {

@@ -142,13 +142,19 @@ const Anchorage = {
     }
     if (!raising) Snd.burst(Snd.brown,t+.43,.20,410,.65,.25,'lowpass',out,.016,190);
   },
+  contains(point,x,z) {
+    return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
+  },
   save() {
     try {
-      const state={...history.state};
-      if (this.point) {
-        state.loneSailAnchorage={x:this.point.x,z:this.point.z,cargoKg:Freight.cargoKg,
-          position:{...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast}};
+      const state={...history.state}, point=this.point;
+      if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
+        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint()};
       } else {
+        // An excursion beyond the swing circle cannot be restored. Retain the
+        // last usable position for this berth until the crew weighs anchor.
+        const previous=state.loneSailAnchorage;
+        if (point && previous?.x===point.x && previous.z===point.z && previous.position?.ship===Boat.ship.id) return true;
         if (!state.loneSailAnchorage) return;
         // A previous graphics checkpoint of this same anchored position
         // must not become a second source of truth after weighing anchor.
@@ -169,8 +175,7 @@ const Anchorage = {
         const ship=FLEET.find(s=>s.id===position.ship);
         const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
         const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
-        if (typeof survey!=='string' &&
-            Math.hypot(Globe.dx(position.x-point.x),position.z-point.z)<=survey.radius+1) return {position,point:survey,ship};
+        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) return {position,point:survey,ship};
       }
       this.save();
       return null;

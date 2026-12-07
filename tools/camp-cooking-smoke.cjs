@@ -140,15 +140,18 @@ async function accounting(page) {
     await cook(page);
     const seller=await context.newPage();
     await seller.goto(game.href); await seller.waitForFunction(()=>window.GAME && Ledger.loaded);
-    await seller.evaluate(async()=>{
+    const sale=await seller.evaluate(async()=>{
       const draft=Ledger.state, port=HARBOURS.find(p=>p.id==='home');
       Boat.x+=Globe.dx(port.x-Weather.absX()); Boat.z+=port.z-Weather.absZ();
-      const lot=draft.fishMarket.hold.sardine;
-      const offer=FishMarket.bid(draft,port.id,FishMarket.grade('sardine'),lot);
-      await FishMarket.sell('sardine',lot,offer,port.id);
+      const lot=draft.fishMarket.hold.sardine, grade=FishMarket.grade('sardine');
+      const offer=FishMarket.bid(draft,port.id,grade,lot), season=FishMarket.season(draft);
+      const quote=FishMarket.seasonQuote(draft,season,grade,lot);
+      await FishMarket.sell('sardine',lot,offer,port.id,quote);
+      return {amount:offer+quote.bonus,period:quote.period,posted:Ledger.state.fishMarket.lastSeasonSale};
     });
-    await seller.close();
     const sold=await accounting(page);
+    assert.equal(sale.posted,sale.period);
+    assert.equal(sold.coins,restored.coins+sale.amount);
     await page.evaluate(()=>CampCooking.serve());
     assert.equal((await accounting(page)).revision,sold.revision);
     assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
@@ -163,6 +166,26 @@ async function accounting(page) {
       await pending;
     });
     assert.deepEqual(await accounting(page),cancelled);
+
+    // A port may reserve the fish after it has been put on the grill. The
+    // account's current order still takes precedence at serving time.
+    await seller.evaluate(async()=>{
+      await Ledger.reload();
+      await FishMarket.finish(Ledger.state.fishMarket.order.ticket,false);
+    });
+    await accounting(page);
+    await page.evaluate(()=>{grillFixture.distance=0; grillFixture.advance(0);});
+    await page.locator('#camp-fish').selectOption('scad');
+    await cook(page);
+    await seller.evaluate(async()=>{
+      const recipe=FishMarket.menu.find(r=>r.id==='grill');
+      await FishMarket.accept(recipe,'home',FishMarket.terms(Ledger.state,'home',recipe));
+    });
+    const reserved=await accounting(page);
+    await page.evaluate(()=>CampCooking.serve());
+    assert.deepEqual(await accounting(page),reserved);
+    assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
+    await seller.close();
     console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、旧重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

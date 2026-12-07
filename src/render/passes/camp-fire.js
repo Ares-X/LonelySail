@@ -13,27 +13,43 @@ out vec4 o;
 const vec3 boundsMin=vec3(-1.4,-.12,-1.4),boundsMax=vec3(1.4,2.45,1.4);
 
 // Advection is evaluated in hearth-local metres. All modulation follows simulation time.
+float tongue(vec2 p,float y,vec2 root,vec2 lean,float span,float phase,vec2 eddy){
+  float wave=sin(uTime*3.7+phase),tip=span*(.88+.12*wave);
+  float h=y/max(.001,tip);
+  vec2 curl=vec2(sin(phase+h*7.-uTime*3.1),sin(h*9.+phase+uTime*2.6));
+  vec2 axis=root+lean*h+(.035*curl+eddy*.06)*h;
+  float width=(.096+.035*smoothstep(0.,.28,h))*(1.-smoothstep(.20,1.08,h));
+  vec2 d=(p-axis)/max(.009,width);
+  return (1.-smoothstep(.25,1.13,length(d*vec2(.86,1.12))))*
+    (1.-smoothstep(.65,1.,h))*smoothstep(-.035,.09,y);
+}
 vec4 density(vec3 p){
   float y=max(0.,p.y);
   vec2 centre=uWind*y*y/(1.+y)+uGlow.zw*y;
   vec3 q=vec3(p.x-centre.x,p.y,p.z-centre.y);
   vec4 noise=textureLod(uNoise,q*.24+vec3(.21,-uTime*.195,.67),0.);
-  vec2 curl=(noise.rg-.5)*(.12+.22*min(y,1.));
+  vec2 curl=(noise.rg-.5)*(.07+.15*min(y,1.));
   float radius=length(q.xz+curl);
   float height=max(.001,uFire.x), h=y/height;
-  float tongue=sin(q.x*19.+q.z*15.+4.5*noise.g+uTime*3.1);
-  float width=.245*max(0.,1.-h*.70)+.05*noise.b;
-  float body=(1.-smoothstep(width*.38,width+.065,radius))*
-    (1.-smoothstep(.47+.24*noise.r,1.02+.16*tongue,h))*smoothstep(-.10,.03,p.y);
-  float flame=body*(4.+3.*noise.r)*min(1.,uFire.y);
-  float coal=uGlow.y*(1.-smoothstep(.19,.43,length(p.xz)))*
-    exp(-abs(p.y+.045)*27.)*smoothstep(.22,.73,noise.r+.23*tongue)*4.;
+  vec2 curled=q.xz+curl;
+  float licks=0.;
+  if(uFire.y>.001 && y<height*1.17)licks=tongue(curled,y,vec2(-.18,-.082),vec2(.077,.013),height*1.16,.5,curl)
+    +tongue(curled,y,vec2(.175,-.055),vec2(-.041,.065),height*.88,3.6,curl)
+    +tongue(curled,y,vec2(.022,.16),vec2(.023,-.065),height*.99,1.8,curl);
+  float pulse=sin(q.x*21.+q.z*18.+y*22.-uTime*7.+3.*noise.g);
+  float body=min(1.,licks)*(.76+.24*pulse);
+  float flame=body*(4.+2.*noise.r)*min(1.,uFire.y);
+  // Scattered embers sit in the cracks around the dark logs, close to the ash bed.
+  vec2 grain=fract(p.xz*vec2(19.,16.)+noise.gb*1.6)-.5;
+  float broken=(1.-smoothstep(.20,.46,length(grain)))*(.38+.62*noise.r);
+  float coal=uGlow.y*(1.-smoothstep(.23,.43,length(p.xz)))*
+    exp(-abs(p.y+.043)*40.)*broken*7.;
   float plume=(1.-smoothstep(.10+.09*y,.29+.18*y,radius))*
     smoothstep(.15,.62,y)*(1.-smoothstep(1.3,2.45,y));
-  float smoke=uFire.z*.31*plume*smoothstep(.23,.76,noise.g+.18*tongue);
+  float smoke=uFire.z*.31*plume*smoothstep(.23,.76,noise.g+.16*pulse);
   float alpha=flame+coal+smoke;
-  vec3 fireColor=mix(vec3(4.1,.32,.026),vec3(6.7,6.8,3.)*uTint,body*(1.-smoothstep(.10,.85,h)))*(.86+.17*uGlow.x);
-  return vec4(flame*fireColor+coal*vec3(2.8,.28,.025)+smoke*uSmokeColor,alpha);
+  vec3 fireColor=mix(vec3(1.45,.115,.010),vec3(3.8,3.8,1.32)*uTint,body*(1.-smoothstep(.15,.80,h)))*(.86+.17*uGlow.x);
+  return vec4(flame*fireColor+coal*vec3(1.65,.145,.014)+smoke*uSmokeColor,alpha);
 }
 void accumulate(inout vec4 total,vec3 p,float stride){
   vec4 d=density(p);
@@ -82,7 +98,7 @@ void main(){
 }`;
 
 const CampFirePass={
-  target:null,volume:null,composite:null,
+  target:null,volume:null,composite:null,unavailable:false,
   stats:{draws:0,lastSteps:0,targets:0,programs:0},
   releaseTarget(){
     if(this.target){gl.deleteFramebuffer(this.target.fbo);gl.deleteTexture(this.target.tex);this.target=null;}
@@ -97,20 +113,33 @@ const CampFirePass={
     }
     if(this.volume)gl.deleteProgram(this.volume.p);
     if(this.composite)gl.deleteProgram(this.composite.p);
-    this.volume=this.composite=null;this.stats.programs=0;
+    this.volume=this.composite=null;this.stats.programs=0;this.unavailable=false;
   },
   prepare(size){
+    if(this.unavailable)return false;
     if(!this.volume){
       try {
         this.volume=sceneProgram(VS_FS,campVolumeFS,'camp flame and smoke');
         this.composite=program(VS_FS,campUpsampleFS,'camp fire composite');
         this.stats.programs=2;
-      } catch(error){this.release();throw error;}
+      } catch(error){this.release();this.unavailable=true;console.warn('Campfire shader unavailable',error);return false;}
     }
-    if(this.target?.size===size)return;
+    if(this.target?.size===size)return true;
     this.releaseTarget();
-    const tex=makeTex(size,size,true),fbo=makeFBO(tex,'营火');
-    this.target={size,tex,fbo};this.stats.targets=1;
+    const tex=gl.createTexture(), fbo=gl.createFramebuffer();
+    this.target={size,tex,fbo};
+    if(fbo && tex){
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+      gl.texStorage2D(gl.TEXTURE_2D,1,COLOR_FORMAT,size,size);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE){this.stats.targets=1;return true;}
+    }
+    this.release();this.unavailable=true;
+    console.warn('Campfire colour target unavailable for this visit');
+    return false;
   },
   pixels(center){
     const m=Cam.vp;
@@ -130,7 +159,7 @@ const CampFirePass={
   },
   draw(resolved,timer){
     const s=CampLife.sample();
-    if(!s || Math.max(s.light.intensity,s.light.coalHeat,s.light.smoke)<.002)return resolved;
+    if(!s || this.unavailable || Math.max(s.light.intensity,s.light.coalHeat,s.light.smoke)<.002)return resolved;
     const rect=this.pixels(s.firePoint);
     if(!rect)return resolved;
     const steps=RT.profile===renderProfiles.high?32:RT.profile===renderProfiles.medium?16:0;
@@ -138,7 +167,10 @@ const CampFirePass={
     const [x,y,w,h]=rect, scale=Math.min(.66,limit/Math.max(w,h));
     const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
     const uv=[x/RT.w,y/RT.h,w/RT.w,h/RT.h],projZ=[Cam.proj[10],Cam.proj[14]];
-    this.prepare(limit);
+    if(!this.prepare(limit)){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,resolved ? RT.sceneFBO : RT.ms || RT.sceneFBO);
+      return resolved;
+    }
     timer?.begin('campFire');
     if(!resolved)resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);

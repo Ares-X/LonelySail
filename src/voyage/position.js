@@ -21,6 +21,10 @@ function voyagePosition() {
   return {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
     u:Boat.u,v:Boat.v,sheet:Boat.sheet,autoTrim:Boat.autoTrim,hour:Weather.hour,hourTgt:Weather.hourTgt};
 }
+function voyageCheckpoint() {
+  return {...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
+    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started}};
+}
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
 function readGraphicsVoyage(saved) {
@@ -40,10 +44,8 @@ function saveGraphicsVoyage() {
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
-  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
-    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started}};
   try {
-    history.replaceState({...history.state,loneSailPosition:b},'');
+    history.replaceState({...history.state,loneSailPosition:voyageCheckpoint()},'');
     return true;
   } catch { return false; }
 }

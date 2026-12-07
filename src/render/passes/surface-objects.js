@@ -99,7 +99,7 @@ function bindCampGround(P) {
   campGroundActive=true;
   const {firePoint:p,roofAxes,weather,light}=sample,roof=CampLife.roof;
   setU(P,'uCampSite',[p[0],p[1],p[2],1]);setU(P,'uCampAxes',roofAxes);
-  setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]);
+  setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);

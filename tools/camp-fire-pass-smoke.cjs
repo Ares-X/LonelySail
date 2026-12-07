@@ -61,6 +61,7 @@ async function exercise({quality,samples}) {
     } finally {for(const [q] of queries)gl.deleteQuery(q);}
   }
   const stats={...CampFirePass.stats},side=CampFirePass.target.size;
+  const live=CampLife.sample;
   const programs=[CampFirePass.volume.p,CampFirePass.composite.p],tex=CampFirePass.target.tex,fbo=CampFirePass.target.fbo;
   const prevDraws=CampFirePass.stats.draws;
   CampLife.sample=()=>({light:{intensity:0,coalHeat:0,smoke:0}});
@@ -69,9 +70,27 @@ async function exercise({quality,samples}) {
   CampFirePass.release();CampLife.sample=()=>null;
   const before=CampFirePass.stats.draws;
   CampFirePass.draw(false);
+  let fallback;
+  if(quality==='high'){
+    const check=gl.checkFramebufferStatus.bind(gl);
+    let attempts=0,partialTexture,partialFBO;
+    gl.checkFramebufferStatus=()=>{
+      attempts++;
+      partialTexture=gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+      partialFBO=gl.getParameter(gl.FRAMEBUFFER_BINDING);
+      return gl.FRAMEBUFFER_INCOMPLETE_ATTACHMENT;
+    };
+    try {
+      CampLife.sample=live;clear(false);
+      const first=CampFirePass.draw(false),second=CampFirePass.draw(false);
+      fallback={attempts,active:!runtimeHalted,skipped:!first&&!second,programs:CampFirePass.stats.programs,
+        restored:gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)===(RT.ms || RT.sceneFBO),
+        freed:!gl.isTexture(partialTexture)&&!gl.isFramebuffer(partialFBO)};
+    } finally {gl.checkFramebufferStatus=check;CampFirePass.release();CampLife.sample=()=>null;}
+  }
   return {quality,storage:COLOR_FORMAT_NAME,msaa:!!RT.ms,open,screen,stats,side,timings,
     after:CampFirePass.stats.targets,afterPrograms:CampFirePass.stats.programs,coldKept,
-    freed:!gl.isTexture(tex) && !gl.isFramebuffer(fbo) && programs.every(p=>!gl.isProgram(p)),
+    fallback,freed:!gl.isTexture(tex) && !gl.isFramebuffer(fbo) && programs.every(p=>!gl.isProgram(p)),
     awayDraws:CampFirePass.stats.draws-before,error:gl.getError()};
 }
 
@@ -88,13 +107,13 @@ async function main(){
           const original=WebGL2RenderingContext.prototype.getExtension;
           WebGL2RenderingContext.prototype.getExtension=function(n){return n==='EXT_color_buffer_float'?null:original.call(this,n);};
         });
-        await page.route('http://camp.test/**',route=>{
+        await page.route('http://127.0.0.1:45276/**',route=>{
           const key=new URL(route.request().url()).pathname.slice(1)||'index.html';
           const body=files.get(key);
           return body===undefined ? route.fulfill({status:404}) : route.fulfill({body,
             contentType:key.endsWith('.js')?'application/javascript':key.endsWith('.html')?'text/html':'application/octet-stream'});
         });
-        await page.goto('http://camp.test/?test&seed=154',{waitUntil:'domcontentloaded'});
+        await page.goto('http://127.0.0.1:45276/?test&seed=154',{waitUntil:'domcontentloaded'});
         await page.waitForFunction(()=>window.GAME || document.documentElement.dataset.boot==='error',null,{timeout:120000});
         assert.ok(await page.evaluate(()=>!!window.GAME),await page.locator('#err').innerText());
         for(const [quality,steps] of [['high',32],['medium',16],['low',0]]){
@@ -102,6 +121,7 @@ async function main(){
           assert.equal(r.error,0);assert.equal(r.stats.lastSteps,steps);assert.equal(r.stats.targets,1);
           assert.ok(r.side<=256);assert.equal(r.after,0);assert.equal(r.awayDraws,0);
           assert.equal(r.afterPrograms,0);assert.ok(r.coldKept && r.freed);
+          if(quality==='high')assert.deepEqual(r.fallback,{attempts:1,active:true,skipped:true,programs:0,restored:true,freed:true});
           assert.equal(r.open.draws,2);assert.equal(r.screen.draws,2);
           assert.ok(r.open.lit.every(n=>n>=15),JSON.stringify(r.open));
           assert.ok(r.screen.lit[0]<=r.open.lit[0]*.04,'Fire leaked through opaque depth');

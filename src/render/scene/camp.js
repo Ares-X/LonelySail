@@ -58,6 +58,11 @@ function buildCamp(frame,countDraw) {
   prepare(camp.furniture,true);prepare(fallback);props.add(camp.furniture,fallback);
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
+    // The excavated pit follows the sandy slope. Bed the scanned stone
+    // bases into the survey so the downhill rim meets soil at grazing angles.
+    const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
+    asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
+    asset.position.y=-.035;
     asset.name='石圈火塘';prepare(asset);props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
@@ -68,13 +73,15 @@ function buildCamp(frame,countDraw) {
     group, get assetState(){return assetState;},
     update({sample,sky,storageScale}) {
       const {firePoint,light,weather}=sample;
-      group.position.set(firePoint[0],base,firePoint[2]);
+      // Keep the hemispherical sky oriented to world up as the floating
+      // origin shifts. Only the objects and point source are site-local.
+      props.matrix.setPosition(firePoint[0],base,firePoint[2]);props.matrixWorldNeedsUpdate=true;
       skyFill.color.fromArray(sky.ambTop).addScalar(weather.flash*.44);
       skyFill.groundColor.fromArray(sky.ambBot);
       sun.color.fromArray(sky.sunCol);sun.position.fromArray(sky.sunDir);
       moon.color.fromArray(sky.moonCol);moon.position.fromArray(sky.moonDir);
       fire.color.setRGB(light.red,light.green,light.blue);
-      fire.position.set(light.localX,firePoint[1]-base+light.localY,light.localZ);
+      fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
       fire.intensity=(light.intensity+.14*light.coalHeat)*.8;
       uniforms.campStorage.value=storageScale;
       uniforms.campWet.value=weather.wetOpen;
@@ -88,10 +95,16 @@ function buildCamp(frame,countDraw) {
   };
 }
 
-export function campScene(scene) {
+export function campScene(scene,renderer) {
   let camp=null,visit=null,pass='main';
   const drawCounts={main:0,mirror:0},passCounts={main:0,mirror:0};
-  function release() {if(camp) camp.dispose();camp=null;visit=null;}
+  function release() {
+    if (!camp) return;
+    camp.dispose();
+    // After leaving, open water may submit no Three objects for hours. Drop
+    // the last view's CPU references as well as the geometries and textures.
+    renderer.renderLists.dispose();camp=null;visit=null;
+  }
   return {
     get active(){return !!camp;}, get assetState(){return camp?.assetState??'idle';}, get group(){return camp?.group??null;},
     drawCounts,passCounts,release,

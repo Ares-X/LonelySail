@@ -36,7 +36,7 @@ const VoyageLog = {
   },
   begin() {
     if (this.id) return;
-    const resumed=recoveredVoyage?.logbook;
+    const resumed=resumeVoyage?.logbook;
     const restored=resumed && this.validId(resumed.id) && Number.isSafeInteger(resumed.started) &&
       resumed.started>0 && resumed.started<=8640000000000000;
     this.id=restored ? resumed.id : crypto.getRandomValues(new Uint32Array(3)).join('-');

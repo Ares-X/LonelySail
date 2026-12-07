@@ -28,13 +28,15 @@ async function returnTow(page, portId, weather) {
   await page.locator('#port-open').click();
   await page.locator('[data-office=mail]').click();
   await page.locator('[data-mail-office=resume]').click();
+  await page.waitForFunction(() => OffshoreMail.live?.stage === 'tow');
   if (weather) {
-    await page.keyboard.press('h');
-    await page.locator('#weather-mode').selectOption({label:weather});
-    await page.keyboard.press('g');
-  } else {
-    await page.locator('[data-mail-action=map]').click();
+    await page.evaluate(name => {
+      const index = OVR.findIndex(preset => preset.name === name);
+      if (index < 0) throw new Error('Missing weather preset ' + name);
+      Weather.setOverride(index);
+    }, weather);
   }
+  await page.locator('[data-mail-action=map]').click();
   const name = portId === 'home' ? '起航港' : '灯岬港';
   await page.locator('#places .place').filter({has:page.getByText(name, {exact:true})}).click();
   await page.locator('#passage-start').click();

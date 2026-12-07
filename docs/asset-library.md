@@ -18,3 +18,7 @@
 ## 风剪松岛火塘
 
 Sebastian Platen 的 Stone Fire Pit 以近乎原始尺度放在营地火位。作者提供的扫描保留了不规则石块、烟灰和菌斑，单个不透明材质即可绘制。加工时仅将网格原点移到底部中心，把原 ARM 纹理的红通道也接入环境遮蔽，并缩小三张贴图、预计算 MikkTSpace 法线切线。原始 1K glTF 的网格与贴图总计 2,535,945 字节，本地 GLB 为 386,172 字节。固定站点只加载近景版本，航海远处使用现有岛岸。火焰、余烬和声音继续消费游戏自己的燃烧状态。[原始模型](https://polyhaven.com/a/stone_fire_pit) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) · [加载与释放](../src/render/scene/camp-assets.js)
+
+同一机位对比 1K 原图和交付版，在模型覆盖的 35,847 个像素中，RGB 通道平均绝对差为 0.95 / 255。两版均为 3,887 个三角形、一个材质、一次绘制。网页与离线版在此机位逐像素一致。
+
+营地需要可以走入、坐下避雨的低矮开敞天幕。Tevy 的 Dome Tent 是高 1.1 米的双人圆顶帐，另一项 Orange Tarp Street Tent 是高 2.7 米的钢管街头摊位。本场景沿用游戏内天幕的顶点和遮雨边界，木凳和帆布保持同一套可通行尺寸。[Dome Tent](https://tevy.dev/models/camping-tent) · [Orange Tarp Street Tent](https://tevy.dev/models/orange-tarp-street-tent)

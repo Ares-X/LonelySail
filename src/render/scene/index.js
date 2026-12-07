@@ -61,7 +61,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   camera.matrixAutoUpdate = false;
   camera.matrixWorldAutoUpdate = false;
   scene.name = 'Harbour';
-  const camp=campScene(scene);
+  let camp;
   let writeObject;
   const warmGeometry = new BufferGeometry();
 
@@ -74,7 +74,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
       for (const [name] of attributes) geometry.deleteAttribute(name);
       geometry.dispose();
     }
-    camp.release();
+    camp?.release();
     geometries.clear();
     instances.clear();
     visible.length = 0;
@@ -86,6 +86,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
 
   try {
     renderer = new WebGLRenderer({canvas,context:gl,antialias:false});
+    camp=campScene(scene,renderer);
     renderer.autoClear = false;
     renderer.sortObjects = false;
     renderer.toneMapping = NoToneMapping;

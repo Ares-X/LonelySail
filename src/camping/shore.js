@@ -42,7 +42,7 @@ const CampShore = {
     const point=Anchorage.point;
     return !this.active && point && this.nearWater(point,25) && this.idle() &&
       Boat.area<=.08 && Math.hypot(Boat.u,Boat.v)<=.72 &&
-      Math.hypot(Globe.dx(Weather.absX()-point.x),Weather.absZ()-point.z)<=point.radius+1 &&
+      Anchorage.contains(point,Weather.absX(),Weather.absZ()) &&
       !Anchorage.exposed(point);
   },
   syncLanding() {
@@ -153,7 +153,7 @@ const CampShore = {
   },
   update(dt,viewDt) {
     if (this.anchor!==Anchorage.point || this.ship!==Boat.ship ||
-        Math.hypot(Globe.dx(Weather.absX()-this.anchor.x),Weather.absZ()-this.anchor.z)>this.anchor.radius+2) {
+        !Anchorage.contains(this.anchor,Weather.absX(),Weather.absZ())) {
       this.returnToBoat(); return;
     }
     if (this.crossing) {
