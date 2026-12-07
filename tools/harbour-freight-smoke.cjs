@@ -1,11 +1,11 @@
-/* Exercise both piers, the pilot and cross-tab settlement on the standalone game. */
+/* Sail both piers under long frames and settle each delivery once across tabs. */
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test';
+const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test&seed=9848';
 
 async function office(page) {
   await page.locator('#port-open').click();
@@ -26,11 +26,29 @@ async function sail(page,destination) {
   }
   for (let batch=0;batch<40;batch++) {
     const reached=await page.evaluate(id=>{
-      for (let i=0;i<300;i++) {
-        GAME.step(1/30,0);
-        if (PortOffice.atPort()?.id===id) return true;
-      }
-      return false;
+      const cargo=Freight.current(), clock=S.simT, elapsed=cargo.elapsed;
+      const completed=Ledger.state.freight.completed, coins=Ledger.state.coins;
+      const intervals=[.1,.25,.5,5.5,5.5];
+      let arrived=false;
+      // A fast passage can take several physics steps per displayed frame.
+      const update=Boat.update;
+      Boat.update=function(...args) {
+        const slam=update.apply(this,args);
+        if (this.ground>0 || Islands.heightAt(this.x,this.z)>=0)
+          throw Error('循标船在长帧中触岸');
+        return slam;
+      };
+      try {
+        for (let i=0;i<100 && !arrived;i++) {
+          advanceFrame(intervals[i%intervals.length]);
+          arrived=PortOffice.atPort()?.id===id;
+        }
+      } finally { Boat.update=update; }
+      if (Math.abs((S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)
+        throw Error('运单累计的航行时间与实际模拟时间不符');
+      if (Ledger.state.freight.completed!==completed || Ledger.state.coins!==coins)
+        throw Error('递交前运单已结算');
+      return arrived;
     },destination);
     if (reached) return;
   }
