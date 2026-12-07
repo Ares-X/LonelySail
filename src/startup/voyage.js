@@ -74,12 +74,14 @@ if (resumeVoyage) {
 }
 WMap.build();
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
+const ecoFrameInterval=1000/30;
+let nextEcoFrame=-Infinity;
 function voyageRate() {
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }
 function resetVoyageClock() {
-  last=null;
+  last=null; nextEcoFrame=-Infinity;
   S.clockSlowed=false;
 }
 function advanceFrame(elapsed) {
@@ -132,11 +134,17 @@ function frame(now) {
       }
       // Keep the clock running under the cover. The first frame, unlike
       // subsequent covered frames, must be drawn even with an open panel.
-      if ((!paused && !coverVisible) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
+      const eco=RenderResolution.eco;
+      const due=!eco || now>=nextEcoFrame-1;
+      if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
         const timed=!paused && !coverVisible && RenderResolution.automatic &&
           (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
+        // Align to the scheduled time on normal frames to avoid drifting to
+        // 20–25 FPS on screens whose refresh rate is not a multiple of 30.
+        nextEcoFrame=!eco ? -Infinity :
+          (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
       coverWasVisible=coverVisible;
     }

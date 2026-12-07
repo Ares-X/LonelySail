@@ -274,17 +274,31 @@ checkFBO('日影 DEPTH_COMPONENT24');
 // A sailor can turn through 360 degrees between atmospheric updates. The two
 // panoramic maps stay in world bearings. The sky, distant land and water
 // sample the same light across the longitude seam.
-const showerWidth=1536,showerHeight=384;
 const showerTarget=()=>{
-  const texture=makeTex(showerWidth,showerHeight,true);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,COLOR_FORMAT,SHOWER_WIDTH,SHOWER_HEIGHT,2);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   return texture;
 };
-const showerLight=showerTarget(), showerDepth=showerTarget(), showerFBO=makeFBO(showerLight);
-gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,showerDepth,0);
-gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME);
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false};
+const showerLight=showerTarget(), showerDepth=showerTarget();
+const showerFBO=[0,1].map(layer=>{
+  const fbo=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,showerLight,0,layer);
+  gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,showerDepth,0,layer);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME + '/' + layer);
+  return fbo;
+});
+// Each strip alternates between the layers. Light and premultiplied distances
+// always share the same history and weight, including on the sRGB path.
+const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+  changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
+  blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
 const reflectionTex = makeTex(reflectionW, reflectionH, true);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -296,8 +310,16 @@ let pineShadowSun=[0,0,0];
 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+const renderProfiles={
+  high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
+    multisample:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
+  medium:{sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
+    multisample:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
+  low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
+    multisample:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
+};
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 1280*720 : Infinity,
-  skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
+  profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
 // Sample an occasional sea frame only while cadence is low. Never wait for
 // the GPU; limited or disjoint timers fall back to the observed frame cadence.
 const seaFrameTimer = {
@@ -326,9 +348,14 @@ const seaFrameTimer = {
 };
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
-  automatic: true, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
-  slowFrames:0, cpuFrames:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
+  automatic: true, eco: false, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
+  slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   justRaised:false, rejectedLevel:0, raiseDelay:8,
+  profile() {
+    if (RT.pixelLimit<Infinity) return renderProfiles.low;
+    const scale=this.automatic ? this.level/6 : RT.quality;
+    return scale<=.7 ? renderProfiles.low : scale<.95 ? renderProfiles.medium : renderProfiles.high;
+  },
   density() {
     const dpr = window.devicePixelRatio || 1;
     if (!this.automatic) return Math.min(dpr, 1.25) * RT.quality;
@@ -341,10 +368,18 @@ const RenderResolution = {
     this.gpuSeconds=this.gpuSamples=0;
   },
   observe(elapsed,simulation=0,gpu=null) {
+    // One stall can be shader startup or a suspended page. A run of stalls
+    // during visible sailing needs a cheaper scene even without a GPU timer.
+    if(this.automatic && elapsed>.5 && simulation<elapsed*.6 && (gpu===null || gpu>=.015)){
+      if(++this.stalls===3){
+        this.level=Math.max(4,this.level-1);
+        this.stalls=0; this.trialCadence=0;
+      }
+    }else this.stalls=0;
     if (elapsed <= 0 || elapsed > .5) {
       this.clearWindow();
       this.fastSeconds=0;
-      if (this.trialCadence) this.level=Math.min(6,this.level+1);
+      if (elapsed<=0 && this.trialCadence) this.level=Math.min(6,this.level+1);
       this.trialCadence=this.unhelpfulCadence=0;
       this.justRaised=false; this.rejectedLevel=0; this.raiseDelay=8;
       seaFrameTimer.reset();
@@ -440,7 +475,7 @@ function requireSceneTarget(attachments,label) {
   // before trying a smaller backing store, so its cause is kept in diagnostics.
   throw new SceneTargetUnavailable(label+' · framebuffer 0x'+status.toString(16)+' · GL 0x'+gl.getError().toString(16));
 }
-function allocateSceneTargets(w,h) {
+function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
   if (h<canvas.height) canvas.height=h;
@@ -448,7 +483,7 @@ function allocateSceneTargets(w,h) {
   if (h!==canvas.height) canvas.height=h;
   if (gl.drawingBufferWidth!==w || gl.drawingBufferHeight!==h)
     throw new SceneTargetUnavailable('画布 '+w+'×'+h+' 无法分配');
-  const mirrorScale = Math.min(.5, 768 / Math.max(w, h));
+  const mirrorScale = Math.min(profile.mirrorScale, 768 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
   RT.mirrorTex = makeTex(RT.mirrorW, RT.mirrorH, true);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -464,15 +499,15 @@ function allocateSceneTargets(w,h) {
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,RT.sceneDepth,0);
   requireSceneTarget(RT.sceneFBO && RT.sceneTex && RT.sceneDepth,'场景合成');
-  const mistScale = Math.min(.26, 320 / Math.max(w,h));
+  const mistScale = Math.min(profile.mistScale, profile.mistLimit / Math.max(w,h));
   RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
   RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex);
   requireSceneTarget(RT.mistFBO && RT.mistTex,'海雾');
   // The depth-aware composite reads the resolved depth while writing scene colour.
   RT.mistComposite = makeFBO(RT.sceneTex);
   requireSceneTarget(RT.mistComposite,'海雾合成');
-  for (let i=0;i<6;i++) {
-    const bw=Math.max(2,w>>(i+1)), bh=Math.max(2,h>>(i+1));
+  for (let i=0;i<profile.bloomLevels;i++) {
+    const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
     const t=makeTex(bw,bh,true), f=makeFBO(t);
     RT.bl.push({t,f,w:bw,h:bh});
     requireSceneTarget(t && f,'辉光 '+i);
@@ -480,7 +515,7 @@ function allocateSceneTargets(w,h) {
   // Give single-sample scene, depth and postprocessing storage priority.
   // Some drivers advertise a multisample count that the colour/depth pair cannot use.
   const samples=RT.supportedSamples;
-  if (samples && !RT.skipMSAA) {
+  if (samples && !RT.skipMSAA && profile.multisample) {
     const allocate = (format) => {
       const buffer = gl.createRenderbuffer();
       gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
@@ -499,7 +534,7 @@ function allocateSceneTargets(w,h) {
     }
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  RT.w=w; RT.h=h;
+  RT.w=w; RT.h=h; RT.profile=profile;
 }
 function resize() {
   if (RT.w && performance.now()<RT.settleUntil) return false;
@@ -518,10 +553,11 @@ function resize() {
   for (let attempt=0;attempt<3;attempt++) {
     const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
     const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
-    if (w===RT.w && h===RT.h) return false;
+    const profile=RenderResolution.profile();
+    if (w===RT.w && h===RT.h && profile===RT.profile) return false;
     releaseSceneTargets();
     try {
-      allocateSceneTargets(w,h);
+      allocateSceneTargets(w,h,profile);
       return true;
     } catch (error) {
       releaseSceneTargets();
