@@ -347,7 +347,7 @@ const FogWater = (() => {
 })();
 
 function chartApproaches(I,nav,x,z) {
-  if (I === templeSite || I.kind==='harbour' || I.kind==='sounding') return [nav];
+  if (I === templeSite || I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint') return [nav];
   const centreX=Globe.xNear(I.x,x);
   if (I.kind==='sea') {
     // Approach the full-strength habitat. Hitting a faint outer wash is not
@@ -616,6 +616,8 @@ const Chart = {
     byId('clear-target').onclick = () => this.select(null);
     byId('chart-weather').addEventListener('toggle',()=>this.draw());
     byId('chart-share').onclick = () => this.copyMark();
+    byId('chart-share-position').onclick = () => this.copyPosition();
+    addEventListener('hashchange',()=>this.openSharedWaypoint(location.hash));
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -684,24 +686,62 @@ const Chart = {
     for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters || !ChartSurvey.knows(I);
     this.setScale(waters);
   },
-  async copyMark() {
+  markSharedWaypoint(x,z) {
+    if (!this.canMarkSharedWaypoint(x,z)) return false;
+    this.select({id:'shared-waypoint',kind:'waypoint',x,z,radius:25,
+      name:'共享航点',description:'玩家分享的游戏内坐标。'});
+    return true;
+  },
+  canMarkSharedWaypoint(x,z) {
+    return Number.isSafeInteger(x) && Number.isSafeInteger(z) &&
+      Globe.xNear(x,DEPARTURE.x)===x && Globe.clearLeg(x,z,x,z);
+  },
+  openSharedWaypoint(hash) {
+    const match=/^#waypoint=1,(-?\d{1,7}),(-?\d{1,7})$/.exec(hash);
+    return !!match && this.markSharedWaypoint(Number(match[1]),Number(match[2]));
+  },
+  copyMark() {
     const mark=this.target;
     if (!mark || !this.places.includes(mark)) return;
     const url=new URL(document.querySelector('link[rel="canonical"]').href);
     url.searchParams.set('mark',mark.id);
+    return this.copyShareLink(url,'已复制航标链接');
+  },
+  copyPosition() {
+    const x=Globe.xNear(Math.round(Weather.absX()),DEPARTURE.x), z=Math.round(Weather.absZ());
+    if (!this.canMarkSharedWaypoint(x,z)) {
+      this.clearShareLink();
+      const status=byId('chart-share-status');
+      status.textContent='此处无法标为安全航点，请驶到开阔水面后再分享。';
+      status.hidden=false;
+      return;
+    }
+    const url=new URL(document.querySelector('link[rel="canonical"]').href);
+    // The fragment lets the client read the coordinates without sending them to the host.
+    url.hash='#waypoint=1,'+x+','+z;
+    return this.copyShareLink(url,'已复制本船航点链接');
+  },
+  async copyShareLink(url,copied) {
+    this.clearShareLink();
+    this.shareRequest=url;
     const input=byId('chart-share-link'), status=byId('chart-share-status');
     try {
       await navigator.clipboard.writeText(url.href);
-      if (this.target!==mark) return;
-      status.textContent='已复制航标链接';
+      if (this.shareRequest!==url) return;
+      status.textContent=copied;
     } catch {
-      if (this.target!==mark) return;
+      if (this.shareRequest!==url) return;
       input.value=url.href;
       input.hidden=false;
+      input.focus();
       input.select();
       status.textContent='请选择并复制上方链接';
     }
     status.hidden=false;
+  },
+  clearShareLink() {
+    this.shareRequest=null;
+    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
   },
   select(I) {
     if (this.target !== I) {
@@ -711,14 +751,14 @@ const Chart = {
       this.passage=null; this.tacking=null; this.firstTack = null;
     }
     this.target = I;
-    if (I && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
+    if (I && I.kind!=='waypoint' && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
     this.focus = I; this.pan=null;
     byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-marginalia').open=false;
     byId('chart-share').hidden=!I || !this.places.includes(I);
-    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
+    this.clearShareLink();
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
@@ -746,7 +786,10 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.core || (I===templeSite ? TempleView.near : (I.kind==='harbour' || I.kind==='sounding') ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+    const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
+    const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
+      I.kind!=='sea' && nav.range<islandSightRange(I);
+    if (nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
@@ -856,7 +899,7 @@ const Chart = {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
         route = p.nav.core ? '已到近处' : '已抵近 · ' + distanceText(p.nav.range);
-        note = I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        note = I.kind==='waypoint' ? '已抵达共享航点。' : I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {
         route='航道受阻'; note='眼下没法直穿过去，先开向开阔水面，或换个航标。';
       } else if (p.mode === 'tack') {
@@ -1091,15 +1134,18 @@ const Chart = {
       c.restore();
     }
     if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
-    // Personal and commissioned soundings are charted only when disclosed.
+    // Chart the disclosed survey sites beside the player's own or shared mark.
     const surveyMarks=WeatherSurvey.active?.phase==='survey' ? WeatherSurvey.sites : [];
-    const personalMark=this.target?.journalMark && !overview && !surveyMarks.includes(this.target) ? this.target : null;
-    for (const I of personalMark ? [...surveyMarks,personalMark] : surveyMarks) {
-      const x=X(I.x),y=Y(I.z);
-      if(x>l && x<r && y>t && y<b){
+    const mark=this.target;
+    const showMark=(mark?.kind==='waypoint' || (mark?.journalMark && !overview)) && !surveyMarks.includes(mark);
+    for (const point of showMark ? [...surveyMarks,mark] : surveyMarks) {
+      const y=Y(point.z);
+      for (const copy of (point.kind==='waypoint' ? [-1,0,1] : [0])) {
+        const x=X(point.x)+copy*period;
+        if (x<l || x>r || y<t || y>b) continue;
         c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;
         c.beginPath(); c.arc(x,y,5,0,TAU); c.fill(); c.stroke(); c.restore();
-        this.hits.push({I,x,y,r:8,rise:0});
+        this.hits.push({I:point,x,y,r:8,rise:0});
       }
     }
     c.save();c.scale(w,h);
