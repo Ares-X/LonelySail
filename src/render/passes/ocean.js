@@ -1,3 +1,4 @@
+const oceanGridCenter=[0,0];
 function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
@@ -21,7 +22,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const oceanX=Math.round(Cam.pos[0]/.4)*.4,oceanZ=Math.round(Cam.pos[2]/.4)*.4;
-  setU(P, 'uVP', Cam.vp); setU(P,'uCenter',[oceanX,oceanZ]);
+  oceanGridCenter[0]=oceanX; oceanGridCenter[1]=oceanZ;
+  setU(P, 'uVP', Cam.vp); setU(P,'uCenter',oceanGridCenter);
   Waves.bind(P);
   setU(P, 'uWaterCol', W.water); setU(P, 'uSSSCol', W.sss); setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
   setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));

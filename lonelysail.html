@@ -6375,7 +6375,7 @@ function loadUniformLocations(p, uniforms={}) {
   }
   return uniforms;
 }
-function program(vs, fs, name) {
+function program(vs, fs, name, queue=startupPrograms) {
   const p=gl.createProgram(), u={};
   const vertex=compile(gl.VERTEX_SHADER,vs), fragment=compile(gl.FRAGMENT_SHADER,fs);
   gl.attachShader(p,vertex); gl.attachShader(p,fragment); gl.linkProgram(p);
@@ -6396,7 +6396,7 @@ function program(vs, fs, name) {
     gl.detachShader(p,vertex); gl.deleteShader(vertex);
     gl.detachShader(p,fragment); gl.deleteShader(fragment);
   }
-  if (startupPrograms) startupPrograms.push({p,finish}); else finish();
+  if (queue) queue.push({p,finish}); else finish();
   return {p,u};
 }
 // All scene layers share one linear exposure before the hardware sRGB write.
@@ -6408,8 +6408,8 @@ function sceneFragmentSource(fs) {
   }
   return fs;
 }
-function sceneProgram(vs, fs, name) {
-  return program(vs,sceneFragmentSource(fs),name);
+function sceneProgram(vs, fs, name, queue=startupPrograms) {
+  return program(vs,sceneFragmentSource(fs),name,queue);
 }
 // generic uniform setter by value shape
 function setU(prog, name, v) {
@@ -14206,6 +14206,251 @@ void main(){
              *smoothstep(0.,.14,age)*(1.-smoothstep(.43,.91,age));
   vec3 light=mix(uWater,uCol*.86,.27+.47*veins+.19*threads);
   o=vec4(light*alpha,alpha);
+}`;
+
+/* ---------- Local storm crest events ---------- */
+const BREAKER_LIMIT = 12, BREAKER_RIBS = 32, BREAKER_ROWS = 8;
+const BREAKER_CELL = 40, BREAKER_LIFE = 2.7;
+const BreakerEvents = {
+  events: [], cells:[], count:0,
+  buildCells(col,row,dir,k,omega) {
+    this.cells.length=0;
+    this.col=col; this.row=row; this.direction=dir;
+    const ncol=Globe.width/BREAKER_CELL;
+    for(let j=row-4;j<=row+4;j++)for(let i=col-4;i<=col+4;i++){
+      const key=(i%ncol+ncol)%ncol,seed=ihash(key,j,8071);
+      if(seed<.30)continue;
+      const x=(i+.16+.68*ihash(key,j,9713))*BREAKER_CELL;
+      const z=(j+.16+.68*ihash(key,j,4621))*BREAKER_CELL;
+      const phase=(k*(dir[0]*x+dir[1]*z)+Waves.phi0[SWELL_BANDS]-1.84)/omega;
+      this.cells.push({key,j,x,z,seed,phase});
+    }
+  },
+  collect(w, time) {
+    this.count=0;
+    const strength=smooth(7.5,12.7,w.wind)*smooth(.26,.55,w.storm)*smooth(1.4,3.4,Waves.Hs);
+    if (strength < .01) return;
+
+    // The longest wind-sea band gives every front a continuous position and
+    // release time. The whole resolved spectrum still shapes its root.
+    const band=SWELL_BANDS, dir=Waves.dir[band], k=Waves.k[band], omega=Waves.om[band];
+    const speed=omega/k, period=TAU/omega;
+    const px=Weather.absX(), pz=Weather.absZ(), col=Math.floor(px/BREAKER_CELL), row=Math.floor(pz/BREAKER_CELL);
+    const safe=Math.max(16,Boat.ship.length*.75+7);
+    if(this.col!==col || this.row!==row || this.direction!==dir)this.buildCells(col,row,dir,k,omega);
+    for (const {key,j,x,z,seed,phase} of this.cells) {
+      // Cross the front just after the unsharpened sine crest. Evaluating
+      // this at the fixed birth site avoids triggering waves by panning.
+      const cycle=Math.floor((time-phase)/period);
+      const born=phase+cycle*period, age=time-born;
+      if (age < 0 || age > BREAKER_LIFE) continue;
+      const cx=x+dir[0]*speed*age, cz=z+dir[1]*speed*age;
+      const range=Math.hypot(cx-px,cz-pz);
+      const halfSpan=3.7+6.4*seed;
+      const fade=smooth(safe+halfSpan,safe+halfSpan+12,range)*(1-smooth(101,126,range));
+      if (fade < .02) continue;
+      const lx=cx-Waves.originX, lz=cz-Waves.originZ;
+      let clearance=1;
+      for (let rib=-1;rib<=1;rib++) {
+        const offset=halfSpan*rib;
+        const depth=Islands.heightAt(lx+dir[1]*offset,lz-dir[0]*offset);
+        clearance=Math.min(clearance,1-smooth(-13,-5,depth));
+      }
+      if (clearance < .02) continue;
+      const event=this.events[this.count] ||= {};
+      this.count++;
+      event.x=x; event.z=z; event.born=born; event.cycle=cycle;
+      event.col=key; event.row=j; event.speed=speed; event.seed=seed;
+      event.dx=dir[0]; event.dz=dir[1]; event.halfSpan=halfSpan;
+      event.strength=strength*fade*clearance;
+      if(this.count===BREAKER_LIMIT)break;
+    }
+  },
+  // World-space material coordinate at any instant, including a section's
+  // actual release instant for future particle and whitewater consumers.
+  section(event, along, time, out) {
+    const travel=event.speed*(time-event.born), across=(2*along-1)*event.halfSpan;
+    const meander=.58*Math.sin(TAU*along+TAU*event.seed)*Math.sin(Math.PI*along);
+    out[0]=event.x+event.dx*(travel+meander)+event.dz*across;
+    out[1]=event.z+event.dz*(travel+meander)-event.dx*across;
+  }
+};
+
+const BREAKER_GEOMETRY = OCEAN_UNI + `
+uniform mat4 uVP;
+uniform vec2 uOceanCenter;
+uniform float uAngularPitch;
+uniform float uCrestSpeed;
+uniform vec4 uCrest[${BREAKER_LIMIT}]; // material centre, half span, age
+uniform vec4 uMotion[${BREAKER_LIMIT}]; // crest axis, strength, section seed
+
+// Match the base mesh's wave selection and horizontal compression at the
+// attachment. The small submerged foot also covers interpolation between
+// ocean-grid vertices; the wave field and buoyancy remain single-valued.
+vec3 breakerRoot(vec2 q,float age,float spacing) {
+  vec3 p=vec3(q.x,0.,q.y);
+  vec2 packet=vec2(0.);
+  for(int i=0;i<${NW};i++){
+    vec4 w=uW[i], b=uW2[i];
+    if(i==${SURGE_WAVE} && w.w==0.)break;
+    if(b.w<=2.5*spacing)continue;
+    float phase=w.z*dot(w.xy,q)+b.z+sqrt(9.81*w.z)*age, s=sin(phase), c=cos(phase);
+    float a=w.w*smoothstep(2.5*spacing,5.*spacing,b.w);
+    float harmonic=smoothstep(5.*spacing,10.*spacing,b.w);
+    if(inWindSet(i))packet+=a*harmonic*vec2(s,c);
+    p.xz+=b.x*a*c*w.xy;
+    p.y+=a*waveProfile(s,c,b.y*harmonic).x;
+  }
+  p.y+=boundSet(packet)+passageSwell(p.xz,age).x;
+  return p;
+}
+vec2 crestSection(vec4 crest,vec4 motion,float s) {
+  vec2 axis=motion.xy, tangent=vec2(axis.y,-axis.x);
+  float meander=.58*sin(6.2831853*(s+motion.w))*sin(3.14159265*s);
+  return crest.xy+tangent*((2.*s-1.)*crest.z)+axis*meander;
+}
+float crestPeelTime(float s,float seed) {
+  float peel=mix(s,1.-s,step(.69,seed));
+  return .20+.89*peel+.11*sin(12.*s+seed*6.2832);
+}
+float crestTaper(float s) {
+  return smoothstep(0.,.13,s)*smoothstep(0.,.13,1.-s);
+}
+`;
+
+const VS_BREAKER_LIP = PREC + BREAKER_GEOMETRY + `
+layout(location=0) in vec2 aPatch;
+out vec3 vWorld;
+out vec2 vPatch;
+out vec4 vEvent;
+void main(){
+  vec4 crest=uCrest[gl_InstanceID], motion=uMotion[gl_InstanceID];
+  vec2 axis=motion.xy;
+  float s=aPatch.x, v=aPatch.y, seed=motion.w;
+  // The falling sheet leaves a narrow band of whitewater at the landing
+  // position. It slows from phase speed to water transport.
+  float age=crest.w-crestPeelTime(s,seed);
+  float foam=smoothstep(.84,1.13,age), sinceLanding=max(0.,age-.94);
+  vec2 q=crestSection(crest,motion,s)
+        +axis*(foam*(.75+1.30*v)-uCrestSpeed*sinceLanding+.59*sinceLanding);
+  vec2 rel=q-uOceanCenter;
+  float range=length(rel);
+  // All tiers use the same near rings out to 240 m; only their azimuthal interval changes.
+  float radial=mix(.4,(.034/1.034)*range,smoothstep(26.,27.,range));
+  float spacing=max(radial,uAngularPitch*range);
+  vec3 root=breakerRoot(q,0.,spacing);
+  root.y-=dot(rel,rel)*7.848e-8;
+  // One side of the front rises while the earlier sections are already
+  // folding down. Each release travels across the same anchored ridge.
+  float life=smoothstep(0.,.42,age)*(1.-smoothstep(1.05,1.56,age));
+  float waterline=smoothstep(.17,1.29,root.y);
+  float crestLift=motion.z*life*crestTaper(s)*waterline;
+  float fold=smoothstep(.25,.93,age);
+  float angle=v*mix(2.03,3.78,fold);
+  float height=(.60+.57*seed)*crestLift;
+  float forward=height*(.59*(1.-cos(angle))+.45*v)+.20*height*v*v*fold;
+  float lift=height*(.96*sin(angle)+.74*v);
+  // Keep a sliver of the sheet submerged even between coarse base vertices.
+  float submerge=mix(.32,.64,smoothstep(34.,118.,range));
+  root.xz+=axis*forward*(1.-foam);
+  root.y+=mix(lift-submerge,.045,foam);
+  vPatch=aPatch; vWorld=root;
+  float wash=motion.z*foam*crestTaper(s)*(1.-smoothstep(1.18,1.53,age));
+  vEvent=vec4(crestLift*(1.-foam),age,seed,wash);
+  gl_Position=uVP*vec4(root,1.);
+}`;
+
+const FS_BREAKER_LIP = PREC + `
+in vec3 vWorld;
+in vec2 vPatch;
+in vec4 vEvent;
+uniform vec3 uCamPos,uWaterCol,uSSSCol,uSkyCol,uFogCol,uSunDir,uSunCol;
+uniform float uFogDen;
+out vec4 o;
+float flake(vec2 p){
+  vec3 a=fract(p.xyx*vec3(.1031,.1137,.0927));
+  a+=dot(a,a.yzx+19.19);
+  return fract((a.x+a.y)*a.z);
+}
+float fracture(vec2 p) {
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(flake(i),flake(i+vec2(1,0)),f.x),mix(flake(i+vec2(0,1)),flake(i+1.),f.x),f.y);
+}
+void main(){
+  float s=vPatch.x, v=vPatch.y, age=vEvent.y, seed=vEvent.z;
+  vec2 fibres=vec2(s*49.+seed*91.,v*4.-age*.82);
+  float coarse=fracture(fibres*vec2(.27,1.5));
+  float threads=fracture(fibres+vec2(coarse*5.,0.));
+  float edge=v-(.88+.13*coarse);
+  float shatter=smoothstep(.52,1.31,age);
+  float gaps=smoothstep(.22,.56,threads+(.44-v)*.95-.15*shatter);
+  // The lower, thicker body transmits the colour of the sea. Tears form only in the thin rim.
+  float skin=(1.-smoothstep(-.09,.045,edge))*mix(1.,gaps,smoothstep(.42,.88,v));
+  float white=smoothstep(.45,.88,v+.19*threads)*smoothstep(.13,.64,age);
+  float wash=vEvent.w*smoothstep(.30,.74,threads)
+             *smoothstep(0.,.24,v)*smoothstep(0.,.36,1.-v);
+  float body=smoothstep(.025,.42,vEvent.x);
+  float alpha=body*skin*mix(.95,.65,smoothstep(.35,.85,v))+.49*wash;
+  white=max(white,smoothstep(0.,.21,wash));
+  vec3 normal=normalize(cross(dFdx(vWorld),dFdy(vWorld))+vec3(0.,1e-9,0.));
+  if(alpha<.007)discard;
+  vec3 view=normalize(uCamPos-vWorld);
+  normal*=sign(dot(normal,view));
+  float glancing=1.-clamp(dot(normal,view),0.,1.);
+  float transmitted=pow(max(0.,dot(-normal,uSunDir))*.78+.15,2.);
+  vec3 water=mix(uWaterCol*.86,uSSSCol*(.51+transmitted*.84),.36+.31*v);
+  vec3 wet=mix(water,uSkyCol*.68,.15+.23*glancing*glancing);
+  vec3 froth=uSkyCol*1.5+uFogCol*.50+uSunCol*(.12+.24*max(0.,dot(normal,uSunDir)));
+  vec3 color=mix(wet,froth,white*(.35+.62*threads));
+  color=mix(color,uFogCol,1.-exp(-length(uCamPos-vWorld)*uFogDen));
+  o=vec4(color*alpha,alpha);
+}`;
+
+// A few fingers let go of the same local crest. The origin uses the phase
+// at that finger's release, so spray does not travel at crest phase speed.
+const VS_BREAKER_SPRAY = PREC + BREAKER_GEOMETRY + `
+uniform float uFocal,uAspect,uDropStride;
+uniform vec2 uWind;
+flat out vec4 vSpray;
+flat out vec4 vJet;
+float dropletRandom(float a){return fract(sin(a*22.489+3.87)*17943.216);}
+void main(){
+  vec4 crest=uCrest[gl_InstanceID], motion=uMotion[gl_InstanceID];
+  float id=float(gl_VertexID)*uDropStride, family=floor(id/4.);
+  float seed=motion.w*227.+family*4.92+id*.193;
+  float r=dropletRandom(seed), q=dropletRandom(seed+14.2);
+  float s=clamp((family+.35+.32*r)/8.,.01,.99);
+  float age=crest.w-crestPeelTime(s,motion.w)-(.48+.17*q);
+  vSpray=vec4(0.);vJet=vec4(0.);gl_PointSize=1.;
+  if(age<0. || age>1.14 || motion.z<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+  vec2 axis=motion.xy, tangent=vec2(axis.y,-axis.x);
+  vec2 release=crestSection(crest,motion,s)-axis*(uCrestSpeed*age);
+  // A fixed material footprint keeps the release height stable when the eye moves.
+  vec3 source=breakerRoot(release,age,1.);
+  float lift=motion.z*smoothstep(.17,1.29,source.y)*crestTaper(s);
+  float fade=smoothstep(0.,.11,age)*(1.-smoothstep(.66,1.14,age));
+  float opacity=lift*fade*(.18+.41*r);
+  if(opacity<.008){gl_Position=vec4(2.,2.,2.,1.);return;}
+  bool drop=mod(id,4.)<3.;
+  vec2 velocity=axis*(1.9+2.9*r)+tangent*(q-.5)*2.2;
+  float drag=drop?.11:.27;
+  float pull=age-(1.-exp(-age*3.))/3.;
+  vec2 travelled=velocity*age+uWind*drag*pull;
+  vec2 xz=source.xz+axis*.93*lift+travelled;
+  float up=.8+1.35*r, gravity=drop?8.5:3.2;
+  float y=source.y+.74*lift+up*age-.5*gravity*age*age;
+  gl_Position=uVP*vec4(xz.x,y,xz.y,1.);
+  float diameter=drop?(.026+.057*q):(.27+.62*age)*(.7+.5*r);
+  float pixel=uFocal*diameter/max(.2,gl_Position.w);
+  gl_PointSize=clamp(pixel,drop?1.2:2.,drop?10.:40.);
+  opacity*=smoothstep(3.,12.,gl_Position.w);
+  if(drop)opacity*=min(1.,pixel*pixel/1.44);
+  vec2 flow=velocity+uWind*drag*(1.-exp(-age*3.));
+  vec4 dir=uVP*vec4(flow.x,up-gravity*age,flow.y,0.);
+  vec2 projected=(dir.xy-gl_Position.xy*dir.w/max(.2,gl_Position.w))*vec2(uAspect,1.);
+  vJet=vec4(normalize(projected+vec2(.0001)),r*31.,q);
+  vSpray=vec4(opacity,age,q,drop?1.:0.);
 }`;
 
 /* ---------- post ---------- */
@@ -42825,6 +43070,7 @@ function drawNavigationLights(W, lights, lanternPos) {
   }
 }
 
+const oceanGridCenter=[0,0];
 function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
@@ -42848,7 +43094,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const oceanX=Math.round(Cam.pos[0]/.4)*.4,oceanZ=Math.round(Cam.pos[2]/.4)*.4;
-  setU(P, 'uVP', Cam.vp); setU(P,'uCenter',[oceanX,oceanZ]);
+  oceanGridCenter[0]=oceanX; oceanGridCenter[1]=oceanZ;
+  setU(P, 'uVP', Cam.vp); setU(P,'uCenter',oceanGridCenter);
   Waves.bind(P);
   setU(P, 'uWaterCol', W.water); setU(P, 'uSSSCol', W.sss); setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
   setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));
@@ -42893,6 +43140,133 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   oceanMesh.draw(oceanX,oceanZ);
   timer?.end();
 }
+
+/* ---------- Breaking wave surface sheets ---------- */
+const breakerLips = {
+  mesh:null, program:null, spray:null, pending:null, count:0, lastVisible:0,
+  crest: new Float32Array(BREAKER_LIMIT*4),
+  motion: new Float32Array(BREAKER_LIMIT*4),
+  center: [0,0],
+  makeMesh() {
+    const vertices=[], indices=[], stride=BREAKER_ROWS+1;
+    for (let i=0;i<=BREAKER_RIBS;i++) {
+      for (let j=0;j<=BREAKER_ROWS;j++) vertices.push(i/BREAKER_RIBS,j/BREAKER_ROWS);
+    }
+    // Both tiers share one vertex buffer. The medium index range skips every other rib and row.
+    for (const step of [1,2]){
+      for (let i=0;i<BREAKER_RIBS;i+=step) for (let j=0;j<BREAKER_ROWS;j+=step) {
+        const a=i*stride+j, b=a+stride*step;
+        indices.push(a,b,a+step,a+step,b,b+step);
+      }
+    }
+    this.mesh=makeVAO([{loc:0,size:2,data:new Float32Array(vertices)}],new Uint16Array(indices));
+    if(!this.mesh.vao || !this.mesh.ib || !this.mesh.bufs[0])throw Error('Incomplete breaker geometry');
+  },
+  ready() {
+    if(this.mesh)return true;
+    if(this.failed)return false;
+    try {
+      if(!this.pending){
+        this.pending=[];
+        this.program=sceneProgram(VS_BREAKER_LIP,FS_BREAKER_LIP,'breaking wave lips',this.pending);
+        this.spray=sceneProgram(VS_BREAKER_SPRAY,FS_SPINDRIFT,'released crest droplets',this.pending);
+      }
+      if(parallelCompile && this.pending.some(link=>!gl.getProgramParameter(link.p,parallelCompile.COMPLETION_STATUS_KHR)))return false;
+      for(const link of this.pending)link.finish();
+      this.pending=null;this.makeMesh();
+      return true;
+    } catch(error){
+      this.release();this.failed=true;console.warn('Wave lips unavailable',error);return false;
+    }
+  },
+  release(){
+    if(this.mesh){
+      gl.deleteVertexArray(this.mesh.vao); gl.deleteBuffer(this.mesh.ib); gl.deleteBuffer(this.mesh.bufs[0]);
+    }
+    // Parallel compilation may still own attached shader objects on a quality change.
+    if(this.pending)for(const {p} of this.pending)for(const shader of gl.getAttachedShaders(p) || [])gl.deleteShader(shader);
+    if(this.program)gl.deleteProgram(this.program.p);
+    if(this.spray)gl.deleteProgram(this.spray.p);
+    this.mesh=this.program=this.spray=this.pending=null;
+    this.count=0;
+  },
+  draw(w, oceanCenter, timer) {
+    this.count=0;
+    if (RT.profile.sectors<192 || RT.w<700 || CampShore.active) {
+      if(this.program)this.release();
+      return;
+    }
+    BreakerEvents.collect(w,S.simT);
+    if (!BreakerEvents.count) {
+      if(this.program && S.simT-this.lastVisible>25)this.release();
+      return;
+    }
+    const medium=RT.profile.sectors<320;
+    let count=0;
+    for (let i=0;i<BreakerEvents.count;i++) {
+      const event=BreakerEvents.events[i];
+      if(medium && event.seed<.52)continue;
+      BreakerEvents.section(event,.5,S.simT,this.center);
+      const x=this.center[0]-Waves.originX, z=this.center[1]-Waves.originZ;
+      const range=Math.hypot(x-Cam.pos[0],z-Cam.pos[2]);
+      const visible=event.strength*smooth(9,19,range)*(1-smooth(108,129,range));
+      if (visible<.02 || !inView(Cam.vp,x,z,event.halfSpan+6,12)) continue;
+      const n=count++*4;
+      // The shader bends sections independently around the uncurved centre.
+      const meander=.58*Math.sin(TAU*(.5+event.seed));
+      this.crest[n]=x-event.dx*meander; this.crest[n+1]=z-event.dz*meander;
+      this.crest[n+2]=event.halfSpan; this.crest[n+3]=S.simT-event.born;
+      this.motion[n]=event.dx; this.motion[n+1]=event.dz;
+      this.motion[n+2]=visible; this.motion[n+3]=event.seed;
+    }
+    if (!count) {
+      if(this.program && S.simT-this.lastVisible>25)this.release();
+      return;
+    }
+    this.lastVisible=S.simT;
+    if(!this.ready())return;
+    this.count=count;
+    const p=this.program;
+    timer?.begin('breakerLips');
+    this.bindEvents(p);
+    setU(p,'uOceanCenter',oceanCenter);
+    setU(p,'uAngularPitch',TAU/RT.profile.sectors);
+    setU(p,'uCamPos',Cam.pos); setU(p,'uWaterCol',w.water); setU(p,'uSSSCol',w.sss);
+    setU(p,'uSunDir',Sky.sunDir); setU(p,'uSunCol',Sky.sunCol); setU(p,'uSkyCol',Sky.ambTop);
+    setU(p,'uFogCol',Sky.fogCol); setU(p,'uFogDen',w.fog);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindVertexArray(this.mesh.vao);
+    const full=6*BREAKER_RIBS*BREAKER_ROWS;
+    gl.drawElementsInstanced(gl.TRIANGLES,medium?full/4:full,gl.UNSIGNED_SHORT,medium?2*full:0,count);
+    gl.disable(gl.BLEND);
+    timer?.end();
+  },
+  bindEvents(p) {
+    gl.useProgram(p.p); Waves.bind(p);
+    setU(p,'uVP',Cam.vp);
+    setU(p,'uCrestSpeed',Waves.om[SWELL_BANDS]/Waves.k[SWELL_BANDS]);
+    gl.uniform4fv(p.u.uCrest,this.crest,0,this.count*4);
+    gl.uniform4fv(p.u.uMotion,this.motion,0,this.count*4);
+  },
+  drawSpray(w,timer) {
+    if (!this.count) return;
+    const p=this.spray;
+    timer?.begin('breakerSpray');
+    this.bindEvents(p);
+    setU(p,'uWind',[Math.sin(Waves.windAng)*w.wind,Math.cos(Waves.windAng)*w.wind]);
+    setU(p,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov)); setU(p,'uAspect',RT.w/RT.h);
+    setU(p,'uTint',add3(scale3(Sky.ambTop,2.25),scale3(add3(Sky.sunCol,Sky.moonCol),.60)));
+    gl.uniform1i(p.u.uCloudNoise,7);
+    gl.bindVertexArray(emptyVAO);
+    gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    const stride=RT.profile.sectors<320?2:1;
+    setU(p,'uDropStride',stride);
+    gl.drawArraysInstanced(gl.POINTS,0,32/stride,this.count);
+    gl.disable(gl.BLEND);
+    timer?.end();
+  }
+};
 
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
@@ -43298,9 +43672,11 @@ function drawVoyageFrame(omit, timer) {
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
+  breakerLips.draw(W,oceanGridCenter,timer);
   const mistResolved = drawSeaMist(W, timer);
   const sceneResolved = CampFirePass.draw(mistResolved,timer);
   drawSpindrift(W, timer);
+  breakerLips.drawSpray(W,timer);
   gl.enable(gl.BLEND); gl.depthMask(false);
   drawNavigationLights(W, lights, lanternPos);
   drawRainAndSpray(W, omit);
