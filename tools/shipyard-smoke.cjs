@@ -72,19 +72,20 @@ async function dockPixels(page) {
 async function reopenAfterPreviewFailure(page) {
   await page.goto(url);
   await page.evaluate(()=>{
-    const read=gl.readPixels;
-    gl.readPixels=function(){
-      gl.readPixels=read;
-      throw Error('forced preview read failure');
+    const sync=gl.fenceSync;
+    gl.fenceSync=function(){
+      gl.fenceSync=sync;
+      throw Error('forced preview fence failure');
     };
   });
-  const failure=page.waitForEvent('console',{predicate:m=>m.text().includes('forced preview read failure')});
+  const failure=page.waitForEvent('console',{predicate:m=>m.text().includes('forced preview fence failure')});
   await page.keyboard.press('b');
   await failure;
   assert.equal(await page.evaluate(()=>gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)),null);
   await page.locator('#fleet .panel-close').click();
   await page.keyboard.press('b');
-  await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===FLEET.length);
+  // Each card blits, then redraws the whole sea. Software WebGL needs about ten seconds a hull.
+  await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===FLEET.length,null,{timeout:120000});
   assert.equal(await page.evaluate(()=>gl.getError()),0);
 }
 async function main() {
