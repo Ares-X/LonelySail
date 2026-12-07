@@ -167,6 +167,8 @@ async function checkPassages(browser) {
     await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
     const label=page.locator('#departure-weather');
     await label.waitFor();
+    const firstCanvas=await page.locator('#c').elementHandle();
+    assert.equal(await page.evaluate(c=>gl.canvas===c && harbourRenderer.renderer.getContext()===gl,firstCanvas),true);
     assert.ok(await label.evaluate(el=>el.tabIndex<0 && !el.matches('button,a,input,[role=button]')));
     const read=()=>page.evaluate(()=>({
       weather:OVR[Weather.ovr].name,selection:departurePassage.weather,
@@ -197,6 +199,8 @@ async function checkPassages(browser) {
         turn:Boat.heading-before.heading,clockShift:Weather.hour-before.hour};
     });
     assert.ok(passage.waiting && passage.underway);
+    assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && gl.canvas===c,firstCanvas),true);
+    await firstCanvas.dispose();
     assert.deepEqual([passage.positionShift,passage.turn,passage.clockShift],[0,0,0],'Castoff inherits the displayed vessel and clock');
     await page.evaluate(()=>{
       window.latePassages=0;

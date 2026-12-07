@@ -1,4 +1,4 @@
-// Both renderers follow the same selection and the same visible-page clock.
+// The harbour uses normal game weather presets. Count each scene from its first visible frame.
 const departurePassages=[
   {hour:6.35,period:'清晨',weather:'晨间薄雾'}, {hour:13.4,period:'午后',weather:'微风'},
   {hour:17.65,period:'黄昏',weather:'晴朗'}, {hour:21.2,period:'夜航',weather:'小雨'},
@@ -54,7 +54,7 @@ const stopDeparturePassages=(()=>{
   let remaining=all.filter(i=>i!==current), timer;
   function schedule() {
     clearTimeout(timer);
-    if (!document.hidden) timer=setTimeout(advance,11000);
+    if (!document.hidden && bootRoot.hasAttribute('data-scene-presented')) timer=setTimeout(advance,11000);
   }
   function advance() {
     if (document.hidden) return;
@@ -76,13 +76,13 @@ const stopDeparturePassages=(()=>{
     window.removeEventListener('pagehide',pause);
     window.removeEventListener('pageshow',restore);
   }
-  const observer=new MutationObserver(()=>{
+  const observer=new MutationObserver(records=>{
     if (queuedDeparture || bootRoot.matches('[data-underway],[data-direct-voyage],[data-boot="error"]')) stop();
+    else if (records.some(record=>record.attributeName==='data-scene-presented')) schedule();
   });
-  observer.observe(bootRoot,{attributes:true,attributeFilter:['data-underway','data-direct-voyage','data-departing','data-boot']});
+  observer.observe(bootRoot,{attributes:true,attributeFilter:['data-underway','data-direct-voyage','data-departing','data-boot','data-scene-presented']});
   document.addEventListener('visibilitychange',schedule);
   window.addEventListener('pagehide',pause);
   window.addEventListener('pageshow',restore);
-  schedule();
   return stop;
 })();

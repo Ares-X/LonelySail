@@ -48,9 +48,6 @@
   --cover-paper:#fff3db;
   --cover-brass:#edc991;
 }
-#departure-sea{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .38s ease}
-html[data-scene-presented] #departure-sea{opacity:0;visibility:hidden;transition:opacity .38s ease,visibility 0s .38s}
-html:is([data-direct-voyage],[data-boot="error"]) #departure-sea{display:none}
 #departure-weather:not([hidden]){display:block;margin:0 0 9px;color:var(--cover-paper);font:500 13px var(--sans);letter-spacing:.08em;text-shadow:0 1px 5px #10212c}
 #hud:not(.underway)::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0c202eab,transparent 68%),linear-gradient(0deg,#071a24ec,transparent 61%)}
 html:not([data-boot="ready"]):not([data-manual-frames]) :is(#actions,#keeper-call),html[data-boot="error"] :is(#actions,#departure-actions,#departure-weather,#launch-hint,#boot-feedback){visibility:hidden}
@@ -119,7 +116,7 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-headin
 }
 @media(max-height:540px) and (orientation:landscape){#departure-bearing{display:none}}
 @media(max-width:560px){#departure-bearing{gap:9px;margin-bottom:6px}#departure-bearing .cover-compass{width:30px}}
-@media(prefers-reduced-motion:reduce){#hud,#departure-sea{transition:none!important}}
+@media(prefers-reduced-motion:reduce){#hud{transition:none!important}}
 #hud.underway #departure,#hud.fishing-active #departure,#hud.observing :is(#departure,#helm),#hud:not(.underway) :is(#instruments,#sail-trim,#helm){display:none}
 #instruments,#sail-trim{bottom:max(20px,env(safe-area-inset-bottom));color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px;text-shadow:none;box-shadow:0 3px 18px #071c2738}
 #instruments{left:max(var(--deck-edge),env(safe-area-inset-left));padding:10px 14px 8px}
