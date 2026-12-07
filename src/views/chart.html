@@ -17,6 +17,12 @@
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
         <button id="chart-share-position" type="button">复制本船航点链接</button>
         <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
+        <details id="chart-encounters" hidden>
+          <summary>海上偶遇</summary>
+          <p>在正常速度自由航行时，向附近玩家共享游戏内船位。直连可能让对方看到你的网络地址。</p>
+          <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
+          <p id="encounter-chart-status" role="status"></p>
+        </details>
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
           <button id="chart-share" type="button" hidden>复制航标链接</button>
         <div id="chart-survey-place" hidden>

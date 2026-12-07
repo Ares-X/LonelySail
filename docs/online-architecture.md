@@ -52,14 +52,28 @@ node backend/prepare-staging.cjs "$staging_build"
 
 现行 Cloudflare Free 上限为 Workers 100,000 请求/日、每次 10ms CPU，D1 500 万行读取和 10 万行写入/日，账号总存储 5GB。读取一页发起一次 D1 批查询，最多九条有界索引查询，成功签名请求通常为挑战、操作和可能的 CORS 预检。D1 写入还包括索引、配额和过期清理。预生产限制每分钟每边缘节点每 IP 约 60 次动态请求，每天最多接受 2,300 次签名操作。只靠近似的边缘限流无法给公开读流量承诺总量。上线前在 Worker Analytics 和 D1 Row Metrics 记录 CPU 与实际行读写，参考每日额度的 50%/70%/85%/95% 分级观察并用上线开关限制高峰。Free 用完由 Cloudflare 停止服务。该实现使用 Workers 和 D1，未配置 TURN、SFU、R2 或付费兜底。[Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) · [边缘限流语义](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
-## 实时偶遇预留契约
+## 双人实时偶遇
 
-异步切片验收后，#105 先做双人偶遇。按相邻海区和地图版本发现候选。独立 Worker 将短期、经签名的会话加入请求路由到可休眠 SQLite Durable Objects。DO 仅保留有界候选、显式邀请和约 90 秒的租约，连接使用 WebSocket Hibernation。退出联机、跨海区、标签页隐藏和客户端故障应能让旧会话过期。注册、续约与断线重连采取有界退避，客户端按会话代次丢弃旧响应。[LonelySky DO 信令](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/backend/realtime-rendezvous.js) · [Cloudflare WebSocket Hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+「海图 → 海上偶遇」由玩家在每次航行中主动开启。正常速度自由航行时才加入发现。离开、切到后台、断网、进入特殊场景或使用快航/循标时，客户端关闭当前发现和船位连接。回到可用航行状态后可恢复当前标签页已同意的搜寻。关闭偶遇后停止网络请求和重试。两个浏览器各自运行原有的风浪、时间、船体物理和航簿。
 
-实时使用 WebRTC DataChannel 和 STUN。控制动作使用可靠通道，低频船位使用可丢弃、带序号的通道。船只状态包括有限位置、船型、航向、航速与帆态。远端船在本地插值，按当前波面放置，使用低细节模型。世界环绕使用相对本机的最短横向距离。快航倍率、时间与天气保持本机属性，只有双方接受同一个版本化共享海况会话才临时同步。停止、拒绝或掉线时恢复原先的本地设置。直连失败仍可使用航点和漂流瓶。实时时钟、船位、资产和收益均不写进社区 D1。[LonelySky 船位通道](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/docs/webrtc-pose-channel.md)
+| 接口 | 用途 |
+| --- | --- |
+| `GET /v1/encounters/health` | 试玩站检查功能开关及信令绑定。 |
+| `GET /v1/encounters/challenge` | 取得偶遇协议域独有的短期签名挑战。匿名密钥与漂流瓶共用，签名和凭证各自隔离。 |
+| `POST /v1/encounters/ticket` | 验证 P-256 签名，发放 30 秒、一次性的连接票据。 |
+| `WSS /v1/encounters/socket` | Cloudflare Worker 复核 Origin，通过子协议传递票据。SQLite Durable Object 验票并保持可休眠信令。 |
+
+预生产世界版本 1 使用一个有界协调器，最多接入 48 个连接。每个签名身份保留一个会话，每个会话最多配对一艘船。客户端按 2,400 米格发送粗略海区，约每 25 秒续约。服务端在本格和相邻格中配对，兼容东西环绕，租约 90 秒。连接退出或越出兴趣区时释放配对。协商失败后的冷却、连接代次及有界退避抑制重复握手。协调器把粗海区和配对放在短期 WebSocket 附件，SQLite 仅保存待用票据和防重放记录。[LonelySky DO 信令](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/backend/realtime-rendezvous.js) · [Cloudflare WebSocket Hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+
+双方只交换一次完整 offer 和 answer。ICE 只配置 Cloudflare STUN，直连可能向对端暴露网络地址。直连失败时继续单机航行。连通后水平位置、船型、航向和帆态每秒最多发送两次，经无序、零重传的 DataChannel 直达对端，附带单连接序号。信令服务只收海区与握手信息。对端限制单帧大小和输入频率，过期姿态自动消失。WebGL2 使用现有船型截面生成低细节船影，插值使用世界短弧，本地采样波面浮动。远端实体不会改变本船物理、任务或经济。[LonelySky 船位通道](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/docs/webrtc-pose-channel.md) · [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/faq/)
+
+与漂流瓶共用预生产域名 `api-staging.lonelysail.app`。设置 `LONELYSAIL_ENCOUNTERS_ENABLED=false` 重发 Worker 可单独暂停偶遇。费用按首次挑战和握手、DO 票据/租约操作、入站 WebSocket 消息与告警计量。连续 1 小时约 144 条续约/客户端。以 48 人全天在线估算，心跳约折合 8,300 次 DO 计费请求/日，另含握手、海区变化、SQLite 操作和告警。船位数据不会增加服务端帧流量。最终容量取决于边缘请求、DO 时长、SQLite 行操作及真实连接成功率。[Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+
+此切片之外包括双方同意后的共享海况、邀请、鸣笛挥手、临时船队和海难互助。跨 ISP、不同 NAT 与手机真机验证用于决定后续上线范围。
 
 ## 验收入口
 
 - `npm run check` 包含签名、重放、越权、限流、环绕分页和过期测试。
 - `npm test -- chart-share community-bottles` 检查离线链接和两个浏览器上下文的漂流瓶流程。设置 `LONELYSAIL_STAGING_URL=https://lonelysail-staging.pages.dev` 可用同一流程验证预生产，测试会撤回自己发布的短笺。
-- 实时进入预生产前增加双真机、跨网络及不同 NAT 的连接和异常回退验证。用同机位采样单机、空闲在线、同屏远端船的帧时、内存和网络流量。当前漂流瓶切片没有同屏远端船，浏览器模拟移动设备也无法代替真实手机性能测试。
+- `LONELYSAIL_ENCOUNTER_URL=https://lonelysail-staging.pages.dev node tools/encounters-e2e.cjs` 从正式游戏入口检查两浏览器实连、海区环绕、船位和帆态、退区、断网恢复及主动关闭。它通过 WebRTC 统计核对实际候选路径。可选 `LONELYSAIL_ENCOUNTER_CAPTURES` 保存屏幕截图。
+- 生产发布前仍需手机和桌面双真机、跨网络和不同 NAT 的测试，以及单机、空闲在线、同屏远端船的同机位帧时和内存对照。

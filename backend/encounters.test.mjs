@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {test} from 'node:test';
+import worker, {EncounterRendezvous} from './worker.mjs';
+import {ENCOUNTER_PROTOCOL, ENCOUNTER_SCOPE} from './encounter-rendezvous.mjs';
+
+const origin = 'https://staging.example.test', api = 'https://api.example.test';
+const ticketPath = '/v1/encounters/ticket';
+const encoder = new TextEncoder();
+
+function fixture() {
+  const db = new DatabaseSync(':memory:');
+  const sockets = [];
+  let alarm = null;
+  const ctx = {
+    storage: {
+      sql: {
+        exec(query, ...params) {
+          const statement = db.prepare(query);
+          return {
+            toArray: () => statement.all(...params),
+            one: () => statement.get(...params),
+            run: () => statement.run(...params)
+          };
+        }
+      },
+      getAlarm: async () => alarm,
+      setAlarm: async next => { alarm = next; }
+    },
+    getWebSockets: tag => sockets.filter(ws => tag === undefined || tag === ws.state?.session)
+  };
+  // Cloudflare executes mutating statements when exec is called.
+  const execute = ctx.storage.sql.exec;
+  ctx.storage.sql.exec = (query, ...params) => {
+    const cursor = execute(query, ...params);
+    if (!query.trimStart().startsWith('SELECT')) cursor.run();
+    return cursor;
+  };
+  const env = {ALLOWED_ORIGIN:origin, ENCOUNTERS_ENABLED:'true', CHALLENGE_SECRET:'a-local-test-secret-long-enough-for-hmac'};
+  let service = new EncounterRendezvous(ctx, env);
+  let lastInternal;
+  env.ENCOUNTERS = {getByName(name) {
+    assert.equal(name, 'world-1');
+    return {
+      fetch: (input, init) => {
+        lastInternal = new Request(input, init);
+        if (new URL(input).pathname === '/socket') return Response.json({handshake: true});
+        return service.fetch(lastInternal);
+      }
+    };
+  }};
+  function socket(owner = crypto.randomUUID()) {
+    const ws = {
+      state:{owner, session:crypto.randomUUID(), col:null, row:null, expires:Date.now() + 15_000,
+        pair:null, skipped:null, lastJoin:0, windowAt:Date.now(), windowCount:0},
+      readyState:1, messages:[],
+      send(raw) { this.messages.push(JSON.parse(raw)); },
+      close(code) { this.readyState = 3; this.closeCode = code; },
+      serializeAttachment(state) { this.state = structuredClone(state); },
+      deserializeAttachment() { return structuredClone(this.state); }
+    };
+    sockets.push(ws);
+    return ws;
+  }
+  return {
+    get service() { return service; },
+    get lastInternal() { return lastInternal; },
+    get alarm() { return alarm; },
+    env, db, socket,
+    restart: () => { service = new EncounterRendezvous(ctx, env); },
+    runAlarm: async () => { alarm = null; await service.alarm(); },
+    send(path, options = {}) {
+      const headers = new Headers({Origin:origin, ...options.headers});
+      return worker.fetch(new Request(api + path, {...options, headers}), env);
+    }
+  };
+}
+
+async function anonymousKey() {
+  const keys = await crypto.subtle.generateKey({name:'ECDSA', namedCurve:'P-256'}, true, ['sign', 'verify']);
+  return {key:keys.privateKey, publicKey:Buffer.from(await crypto.subtle.exportKey('raw', keys.publicKey)).toString('base64url')};
+}
+
+async function signature(keys, challenge, scope = ENCOUNTER_SCOPE) {
+  const proof = [scope, api, 'POST', ticketPath, challenge, ''].join('\n');
+  const signed = await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, keys.key, encoder.encode(proof));
+  return {'X-LS-Key':keys.publicKey, 'X-LS-Challenge':challenge, 'X-LS-Signature':Buffer.from(signed).toString('base64url')};
+}
+
+test('separates realtime and bottle challenges, bounds authorization, and forwards only a verified socket request', async () => {
+  const f = fixture();
+  try {
+    const {challenge} = await (await f.send('/v1/encounters/challenge')).json();
+    const {challenge:bottleChallenge} = await (await f.send('/v1/challenge', {headers:{Origin:'https://wrong.example.test'}})).json();
+    assert.equal(bottleChallenge, undefined);
+    const bottleFixture = {...f.env, DB:{}};
+    const bottleResponse = await worker.fetch(new Request(api + '/v1/challenge', {headers:{Origin:origin}}), bottleFixture);
+    const old = (await bottleResponse.json()).challenge;
+    const keys = await anonymousKey();
+    async function redeem(token, scope) {
+      return f.send(ticketPath, {method:'POST', headers:await signature(keys, token, scope)});
+    }
+    assert.equal((await redeem(old)).status, 401);
+    assert.equal((await redeem(challenge, 'lonelysail:bottles:v1')).status, 401);
+    const good = await redeem(challenge);
+    assert.equal(good.status, 200);
+    const {ticket} = await good.json();
+    assert.match(ticket, /^[0-9a-f-]{36}$/);
+    assert.equal((await redeem(challenge)).status, 409);
+
+    const socketPath = '/v1/encounters/socket';
+    const headers = {Upgrade:'websocket', 'Sec-WebSocket-Protocol':ENCOUNTER_PROTOCOL + ', ' + ticket, 'X-LS-Internal':'untrusted'};
+    assert.equal((await f.send(socketPath, {headers:{...headers, Origin:'https://wrong.example.test'}})).status, 403);
+    assert.equal((await f.send(socketPath + '?ticket=ignored', {headers})).status, 400);
+    assert.equal((await f.send(socketPath, {headers})).status, 200);
+    assert.equal(f.lastInternal.headers.get('X-LS-Internal'), null);
+    assert.equal(f.lastInternal.headers.get('X-LS-Encounter-Ticket'), ticket);
+    for (let i = 0; i < 6; i++) {
+      const next = await (await f.send('/v1/encounters/challenge')).json();
+      assert.equal((await redeem(next.challenge)).status, i < 5 ? 200 : 429);
+    }
+    f.env.ENCOUNTERS_ENABLED = 'false';
+    assert.equal((await f.send('/v1/encounters/challenge')).status, 503);
+  } finally { f.db.close(); }
+});
+
+test('pairs one adjacent peer across longitude wrap and restores pair fencing after sleeping', async () => {
+  const f = fixture();
+  try {
+    const write = (socket, message) => f.service.webSocketMessage(socket, JSON.stringify(message));
+    const join = (socket, col, row) => write(socket, {type:'join', col, row});
+    const a = f.socket(), b = f.socket(), c = f.socket();
+    await join(a, 31, 8);
+    await join(b, 0, 8);
+    await join(c, 0, 8);
+    assert.equal(c.messages.length, 0);
+    const pair = a.messages[0];
+    assert.equal(pair.type, 'pair');
+    assert.equal(b.messages[0].pairId, pair.pairId);
+    assert.notEqual(pair.offerer, b.messages[0].offerer);
+    const offerer = pair.offerer ? a : b, answerer = pair.offerer ? b : a;
+    const signal = (socket, type, pairId = pair.pairId) => write(socket, {type:'signal', pairId,
+      description:{type, sdp:'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'}});
+    f.restart();
+    await signal(c, 'offer');
+    await signal(answerer, 'offer');
+    assert.equal(offerer.messages.length, 1);
+    await signal(offerer, 'offer');
+    assert.equal(answerer.messages.at(-1).description.type, 'offer');
+    await signal(answerer, 'answer');
+    assert.equal(offerer.messages.at(-1).description.type, 'answer');
+    assert.equal(offerer.state.pair.deadline, 0);
+    await signal(answerer, 'answer');
+    assert.equal(offerer.messages.length, 2);
+
+    await write(a, {type:'leave',pairId:pair.pairId});
+    a.state.lastJoin = b.state.lastJoin = 0;
+    // Once the pair has released, its stale descriptions no longer reach either captain.
+    await signal(offerer, 'offer');
+    assert.equal(answerer.messages.at(-1).type, 'left');
+    await join(a, 31, 8);
+    assert.equal(a.state.pair.peer, c.state.session); // Both can still discover a different neighbor.
+    assert.notEqual(a.state.pair.id, pair.pairId);
+    a.state.lastJoin = 0;
+    await join(a, 10, 8);
+    assert.equal(a.state.pair, null);
+    assert.equal(c.messages.at(-1).type, 'left');
+
+    c.state.expires = Date.now() - 1;
+    await f.runAlarm();
+    assert.equal(c.closeCode, 1001);
+    assert.ok(f.alarm > Date.now());
+  } finally { f.db.close(); }
+});
+
+test('accepts data-only WebRTC descriptions and rejects anonymous WS abuse', async () => {
+  const f = fixture();
+  try {
+    const invalid = f.socket();
+    await f.service.webSocketMessage(invalid, JSON.stringify({type:'join',col:32,row:0}));
+    assert.equal(invalid.closeCode, 1008);
+    const media = f.socket();
+    await f.service.webSocketMessage(media, JSON.stringify({type:'signal',pairId:crypto.randomUUID(),
+      description:{type:'offer', sdp:'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n'}}));
+    assert.equal(media.closeCode, 1008);
+    const relay = f.socket();
+    await f.service.webSocketMessage(relay, JSON.stringify({type:'signal',pairId:crypto.randomUUID(),
+      description:{type:'offer', sdp:'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:9 1 udp 0 192.0.2.1 9 typ relay\r\n'}}));
+    assert.equal(relay.closeCode, 1008);
+    const burst = f.socket();
+    for (let i = 0; i < 13; i++) await f.service.webSocketMessage(burst, '{"type":"join","col":0,"row":0}');
+    assert.equal(burst.closeCode, 1008);
+  } finally { f.db.close(); }
+});

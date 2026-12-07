@@ -3,6 +3,7 @@
     "styles/hud.css",
     "styles/chart.css",
     "styles/sea-bottles.css",
+    "styles/encounters.css",
     "styles/fishing.css",
     "styles/journal.css",
     "styles/outfitters.css",
@@ -94,6 +95,7 @@
     "render/passes/dock-preview.js",
     "render/passes/apparitions.js",
     "render/passes/atmosphere.js",
+    "community/encounter-vessel.js",
     "render/passes/surface-objects.js",
     "render/passes/ocean.js",
     "render/passes/breakers.js",
@@ -118,6 +120,8 @@
     "startup/frame-loop.js",
     "render/coordinator.js",
     "community/bottles.js",
+    "community/encounter-network.js",
+    "community/encounter-watch.js",
     "startup/voyage.js"
   ]
 }

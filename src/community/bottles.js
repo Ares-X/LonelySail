@@ -114,15 +114,8 @@ const SeaBottles = {
       const headers={};
       if (data!==undefined) headers['Content-Type']='application/json';
       if (signed) {
-        const key=await SeaBottles.identity();
-        signal.throwIfAborted();
         const {challenge}=await request('/v1/challenge',{signal});
-        if (typeof challenge!=='string' || challenge.length>512) throw new Error('Invalid challenge');
-        const canonical=['lonelysail:bottles:v1',url.origin,method,url.pathname+url.search,challenge,body].join('\n');
-        const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
-        headers['X-LS-Key']=key.publicKey;
-        headers['X-LS-Challenge']=challenge;
-        headers['X-LS-Signature']=SeaBottles.encode(signature);
+        Object.assign(headers,await SeaBottles.signRequest({domain:'lonelysail:bottles:v1',url,method,challenge,body,signal}));
       }
       const result=await fetch(url,{method,headers,body:data===undefined ? undefined : body,
         credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal});
@@ -199,6 +192,17 @@ const SeaBottles = {
 
   encode(bytes) {
     return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  },
+
+  async signRequest({domain,url,method,challenge,body='',signal}) {
+    if (typeof challenge!=='string' || challenge.length>512) throw new Error('Invalid challenge');
+    signal.throwIfAborted();
+    const key=await this.identity();
+    signal.throwIfAborted();
+    const canonical=[domain,url.origin,method,url.pathname+url.search,challenge,body].join('\n');
+    const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
+    signal.throwIfAborted();
+    return {'X-LS-Key':key.publicKey,'X-LS-Challenge':challenge,'X-LS-Signature':this.encode(signature)};
   },
 
   async identity() {

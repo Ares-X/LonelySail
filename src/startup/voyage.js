@@ -167,6 +167,7 @@ if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
 SeaBottles.init();
+EncounterWatch.init();
 Chart.openSharedWaypoint(location.hash);
 const sharedMarkId=QS.get('mark');
 if (sharedMarkId && !Chart.target) {

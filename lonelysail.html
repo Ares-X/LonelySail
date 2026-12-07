@@ -447,6 +447,16 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #sea-bottles-list button{margin:0 6px 4px 0}
 @media(pointer:coarse){#sea-bottles button,#sea-bottles-open{min-height:44px}}
 
+#chart-encounters{margin-top:5px;padding:3px 0;border-top:1px solid #b8b29e}
+#chart-detail #chart-encounters summary{color:#244e59;font-weight:700}
+#encounter-toggle{min-height:38px;padding:5px 9px;color:#f9edd8;background:#284e58;border:1px solid #385f66;border-radius:4px;font:600 13px var(--sans)}
+#encounter-toggle[aria-pressed=true]{background:#f9f3e3;color:#29434a}
+#encounter-chart-status:empty{display:none}
+#encounter-watch:not([hidden]){display:flex;align-items:center;gap:8px;max-width:calc(100vw - 26px);padding:4px 6px 4px 9px;background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:5px;color:var(--deck-light);font:12px/1.35 var(--sans)}
+#encounter-watch[data-state=connected]{border-color:#88bdb1}
+#encounter-leave{pointer-events:auto;min-height:34px;padding:2px 7px;background:transparent;border:1px solid var(--deck-outline);border-radius:4px;color:inherit;font:inherit;white-space:nowrap}
+@media(pointer:coarse){#encounter-toggle,#encounter-leave{min-height:44px}}
+
 /* The rod takes the helm's place while the player faces the water. */
 #hud.fishing-active :is(#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
 #hud.fishing-active #actions > :not(#fish-open):not(#fish-view),#fish-view[hidden]{display:none}
@@ -1448,6 +1458,7 @@ SOFTWARE. -->
       <strong id="archaeology-title"></strong><p id="archaeology-prompt"></p>
       <div><button type="button" id="archaeology-act" hidden></button><button type="button" id="archaeology-notes" hidden>翻手记</button></div>
     </section>
+    <section id="encounter-watch" aria-label="海上偶遇" hidden><span id="encounter-deck-status" role="status"></span><button id="encounter-leave" type="button" aria-label="关闭海上偶遇">关闭</button></section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="相机取景" hidden>
     <div class="nature-finder-top">
@@ -1706,6 +1717,12 @@ SOFTWARE. -->
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
         <button id="chart-share-position" type="button">复制本船航点链接</button>
         <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
+        <details id="chart-encounters" hidden>
+          <summary>海上偶遇</summary>
+          <p>在正常速度自由航行时，向附近玩家共享游戏内船位。直连可能让对方看到你的网络地址。</p>
+          <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
+          <p id="encounter-chart-status" role="status"></p>
+        </details>
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
           <button id="chart-share" type="button" hidden>复制航标链接</button>
         <div id="chart-survey-place" hidden>
@@ -44561,6 +44578,170 @@ function drawLightning(vp, eye, width, height, mirrored) {
   gl.disable(gl.BLEND);
 }
 
+// The low-detail ships share the fleet's hull sections, proportions and rig
+// silhouettes. They stay outside physics, navigation hazards and the ledger.
+const encounterShipShapes = {
+  sloop: {wood:[.30,.25,.17], cloth:[.69,.68,.58], masts:[[1.04,6.63]]},
+  junk: {wood:[.31,.16,.079], cloth:[.56,.146,.058], masts:[[-.46,7.05],[2.72,4.86]]},
+  catamaran: {wood:[.23,.138,.067], cloth:[.49,.27,.105], masts:[[.42,5.1]]},
+  corsair: {wood:[.29,.21,.137], cloth:[.55,.48,.37], masts:[[-2.51,9.34],[1.57,11.70]]},
+  'black-pearl': {wood:[.098,.084,.070], cloth:[.15,.123,.097], masts:[[-7.4,16.1],[.22,24.15],[7.2,21.1]]}
+};
+
+function buildEncounterVessel(ship) {
+  const hull=new MeshBuilder(), sails=new MeshBuilder();
+  const {wood,cloth,masts}=encounterShipShapes[ship.id];
+  const keel=scale3(wood,.52), deck=mix3(wood,[.49,.37,.22],.46), timber=15;
+  const offsets=ship.hullOffset ? [-ship.hullOffset,ship.hullOffset] : [0];
+  const levels=[0,.38,.72,1], stations=12;
+  for (const center of offsets) {
+    const rings=Array.from({length:stations+1},(_,i)=>{
+      const z=ship.length*(i/stations-.5);
+      const sheer=ship.id==='junk' ? .29*smooth(ship.length*.23,ship.length*.50,Math.abs(z)) : 0;
+      return [-1,1].map(side=>levels.map(level=>{
+        const point=fleetHullSection(ship,center,z,level,side,0);
+        point[1]+=sheer*level;
+        return point;
+      }));
+    });
+    for (let i=1;i<rings.length;i++) {
+      const [a,b]=rings[i-1], [c,d]=rings[i];
+      for (let j=1;j<levels.length;j++) {
+        const tint=j===1 ? keel : j===2 ? wood : scale3(wood,1.26);
+        hull.quad(a[j-1],c[j-1],c[j],a[j],tint,timber);
+        hull.quad(d[j-1],b[j-1],b[j],d[j],tint,timber);
+      }
+      hull.quad(a.at(-1),c.at(-1),d.at(-1),b.at(-1),deck,timber);
+    }
+    const [a,b]=rings[0];
+    for (let j=1;j<levels.length;j++) hull.quad(a[j-1],a[j],b[j],b[j-1],wood,timber);
+  }
+  if (ship.hullOffset) {
+    const width=ship.hullOffset+.19, y=fleetDeck(ship,0);
+    hull.box(-width,y,-1.57,width,y+.18,1.57,deck,timber);
+  } else if (ship.id==='junk' || ship.id==='black-pearl') {
+    const width=ship.beam*.32, rock=fleetDeck(ship,-ship.length*.31);
+    hull.box(-width,rock,-ship.length*.43,width,rock+ship.depth*.72,-ship.length*.21,wood,timber);
+    hull.box(-width-.06,rock+ship.depth*.72,-ship.length*.45,width+.06,rock+ship.depth*.81,-ship.length*.19,deck,timber);
+  }
+
+  function clothFace(points,tint=cloth) {
+    if (points.length===3) {
+      sails.tri(points[0],points[1],points[2],tint,shoreCanvas);
+      return;
+    }
+    const across=norm3(cross3(add3(points[1],scale3(points[0],-1)),add3(points[2],scale3(points[0],-1))));
+    const bend=mix3(mix3(points[0],points[2],.5),mix3(points[1],points[3],.5),.5);
+    const belly=add3(bend,scale3(across,ship.beam*.06));
+    for (let i=0;i<4;i++) sails.tri(points[i],points[(i+1)%4],belly,tint,shoreCanvas);
+  }
+  for (const [z,top] of masts) {
+    hull.cyl([0,fleetDeck(ship,z),z],[0,top,z],ship.beam*.035,ship.beam*.017,6,deck,timber);
+    if (ship.squareRig) {
+      for (const [start,end,width] of [[.40,.65,.84],[.67,.84,.66],[.86,.96,.45]]) {
+        const span=ship.beam*width, foot=top*start, head=top*end;
+        hull.cyl([-span,head,z],[span,head,z],.045,.045,4,deck,timber);
+        clothFace([[-span*.88,head,z],[span*.88,head,z],[span,foot,z+.22],[-span,foot,z+.22]]);
+      }
+    } else if (ship.id==='junk') {
+      const width=top*.48;
+      for (let i=0;i<5;i++) {
+        const lower=i/5, upper=(i+1)/5, y=top*(.35+.61*lower), high=top*(.35+.61*upper);
+        const leech=z-width*(1-.41*lower), highLeech=z-width*(1-.41*upper);
+        const shade=i%2 ? cloth : scale3(cloth,.84);
+        clothFace([[0,y,z+.12],[0,high,z+.12],[.10,high+.23,highLeech],[.12,y+.23,leech]],shade);
+      }
+    } else if (ship.hullOffset) {
+      clothFace([[0,1.46,1.64],[.06,6.16,-1.88],[.18,3.05,4.13]]);
+    } else {
+      clothFace([[0,1.59,z],[0,5.28,z],[.14,6.35,z-1.71],[.22,1.63,z-3.85]]);
+    }
+  }
+  return {hull:hull.build(),sails:sails.build()};
+}
+
+const EncounterVessel = {
+  samples:[], meshes:new Map(), visible:false, framePose:null, frameTime:-Infinity, model:null,
+  receive({x,z,heading,ship,sail}, now=performance.now()) {
+    if (![x,z,heading,sail,now].every(Number.isFinite) || !Object.hasOwn(encounterShipShapes,ship) ||
+        Math.abs(heading)>TAU || sail<0 || sail>1 || Globe.xNear(x,DEPARTURE.x)!==x ||
+        Math.abs(z-DEPARTURE.z)>Globe.pole) return;
+    const latest=this.samples.at(-1);
+    if (latest && now<latest.now) return;
+    // A new hull or a large discontinuity can come from the other player's
+    // local travel. Never sail an interpolated line across that discontinuity.
+    if (latest && (latest.ship!==ship || now-latest.now>3500 ||
+        Math.hypot(Globe.dx(x-latest.x),z-latest.z)>120)) this.clear();
+    this.samples.push({x,z,heading,ship,sail,now});
+    if (this.samples.length>4) this.samples.shift();
+  },
+  clear() {
+    this.samples.length=0;
+    this.visible=false; this.framePose=null; this.frameTime=-Infinity; this.model=null;
+  },
+  sample(now=performance.now()) {
+    const rows=this.samples, newest=rows.at(-1);
+    if (!newest || now-newest.now>3500) return null;
+    const target=now-550;
+    let a=rows[0], b=a;
+    if (target<=a.now || rows.length===1) return a;
+    for (let i=1;i<rows.length;i++) {
+      a=b; b=rows[i];
+      if (target<=b.now) break;
+    }
+    const time=b.now-a.now;
+    if (time<=0) return b;
+    // Pose output lags the 2 Hz packet stream. A late packet can use at
+    // most 250 ms of capped prediction before the boat holds its position.
+    const dx=Globe.dx(b.x-a.x), dz=b.z-a.z;
+    const between=clamp((target-a.now)/time,0,1);
+    const beyond=clamp(target-b.now,0,250)/Math.max(time,250);
+    const prediction=Math.min(beyond,5/Math.max(1,Math.hypot(dx,dz)));
+    return {x:Globe.xNear(a.x+dx*(between+prediction),DEPARTURE.x),
+      z:clamp(a.z+dz*(between+prediction),DEPARTURE.z-Globe.pole,DEPARTURE.z+Globe.pole),
+      heading:angWrap(a.heading+angWrap(b.heading-a.heading)*between),
+      ship:b.ship,sail:lerp(a.sail,b.sail,between)};
+  },
+  draw(P,vp,eye,frameTime,mirrored) {
+    if (!this.samples.length) return;
+    if (this.frameTime!==frameTime) {
+      this.frameTime=frameTime;
+      this.framePose=this.sample(frameTime);
+      this.model=null;
+    }
+    if (!mirrored) this.visible=false;
+    const pose=this.framePose;
+    if (!pose) { this.clear(); return; }
+    const ship=FLEET.find(ship=>ship.id===pose.ship);
+    const x=Boat.x+Globe.dx(pose.x-Weather.absX()),z=pose.z-Waves.originZ;
+    const fromBoat=Math.hypot(x-Boat.x,z-Boat.z);
+    if (fromBoat<.31*(Boat.ship.length+ship.length) || Math.hypot(x-eye[0],z-eye[2])>1550 ||
+        !inView(vp,x,z,ship.length*.61,ship.rigHeight || ship.length*1.35)) return;
+    if (!this.model) {
+      const sn=Math.sin(pose.heading), cs=Math.cos(pose.heading), length=ship.length*.42, beam=ship.beam*.46+ship.hullOffset;
+      const bow=Waves.height(x+length*sn,z+length*cs), stern=Waves.height(x-length*sn,z-length*cs);
+      const star=Waves.height(x+beam*cs,z-beam*sn), port=Waves.height(x-beam*cs,z+beam*sn);
+      const pitch=clamp(Math.atan2(stern-bow,2*length),-.28,.28), roll=clamp(Math.atan2(star-port,2*beam),-.33,.33);
+      this.model=M4.trs([x,(bow+stern+star+port)*.25-.12*ship.depth,z],pose.heading,pitch,roll);
+    }
+    if (!this.meshes.has(ship.id)) this.meshes.set(ship.id,buildEncounterVessel(ship));
+    const {hull,sails}=this.meshes.get(ship.id);
+    setU(P,'uWet',Weather.cur.rain*.62);
+    setU(P,'uModel',this.model);
+    gl.bindVertexArray(hull.vao); gl.drawArrays(gl.TRIANGLES,0,hull.count);
+    if (pose.sail>.015) {
+      const rig=this.model.slice(), fraction=lerp(.13,1,pose.sail), foot=fleetDeck(ship,0);
+      for (let i=0;i<3;i++) {
+        rig[12+i]+=rig[4+i]*foot*(1-fraction);
+        rig[4+i]*=fraction;
+      }
+      setU(P,'uModel',rig);
+      gl.bindVertexArray(sails.vao); gl.drawArrays(gl.TRIANGLES,0,sails.count);
+    }
+    if (!mirrored) this.visible=true;
+  }
+};
+
 // A conservative box must overlap all six clip planes of the requested view.
 // Island boxes are centered on the sea; birds pass their altitude explicitly.
 function inView(vp, x, z, radius, height, y=0) {
@@ -44789,6 +44970,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   ShoreSalvage.draw(P);
+  EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
   setU(P,'uWet',1);
@@ -49204,15 +49386,8 @@ const SeaBottles = {
       const headers={};
       if (data!==undefined) headers['Content-Type']='application/json';
       if (signed) {
-        const key=await SeaBottles.identity();
-        signal.throwIfAborted();
         const {challenge}=await request('/v1/challenge',{signal});
-        if (typeof challenge!=='string' || challenge.length>512) throw new Error('Invalid challenge');
-        const canonical=['lonelysail:bottles:v1',url.origin,method,url.pathname+url.search,challenge,body].join('\n');
-        const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
-        headers['X-LS-Key']=key.publicKey;
-        headers['X-LS-Challenge']=challenge;
-        headers['X-LS-Signature']=SeaBottles.encode(signature);
+        Object.assign(headers,await SeaBottles.signRequest({domain:'lonelysail:bottles:v1',url,method,challenge,body,signal}));
       }
       const result=await fetch(url,{method,headers,body:data===undefined ? undefined : body,
         credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal});
@@ -49291,6 +49466,17 @@ const SeaBottles = {
     return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
   },
 
+  async signRequest({domain,url,method,challenge,body='',signal}) {
+    if (typeof challenge!=='string' || challenge.length>512) throw new Error('Invalid challenge');
+    signal.throwIfAborted();
+    const key=await this.identity();
+    signal.throwIfAborted();
+    const canonical=[domain,url.origin,method,url.pathname+url.search,challenge,body].join('\n');
+    const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
+    signal.throwIfAborted();
+    return {'X-LS-Key':key.publicKey,'X-LS-Challenge':challenge,'X-LS-Signature':this.encode(signature)};
+  },
+
   async identity() {
     const db=await new Promise((resolve,reject)=>{
       const open=indexedDB.open('lonelysail.community',1);
@@ -49321,6 +49507,412 @@ const SeaBottles = {
         return await read();
       }
     } finally { db.close(); }
+  }
+};
+
+// Signaling uses coarse chart cells. Precise boat poses travel on one WebRTC connection.
+class EncounterNetwork {
+  static protocol='lonelysail-encounters-v1';
+  static channelLabel='lonelysail-pose-v1';
+  static cellSize=2400;
+  static tickMs=500;
+  static renewMs=25000;
+  static poseTimeoutMs=6000;
+  static connectTimeoutMs=15000;
+  static peerTimeoutMs=22000;
+  static retryMs=[1500,4000,10000];
+  static id=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+  constructor({endpoint,getPose,onStatus,onPose,onPeerLost,isShip}) {
+    this.endpoint=new URL(endpoint);
+    this.getPose=getPose;
+    this.onStatus=onStatus;
+    this.onPose=onPose;
+    this.onPeerLost=onPeerLost;
+    this.isShip=isShip;
+    this.generation=0;
+    this.active=false;
+    this.status='idle';
+    this.retries=0;
+    this.socket=null;
+    this.peer=null;
+    this.attempt=null;
+  }
+
+  start() {
+    if (this.active) return;
+    this.active=true;
+    this.retries=0;
+    this.connect(++this.generation);
+  }
+
+  stop() {
+    if (!this.active) return;
+    this.active=false;
+    ++this.generation;
+    clearTimeout(this.retryTimer);
+    this.clearSocket();
+    this.setStatus('idle');
+  }
+
+  getStats() {
+    return this.peer?.pc.getStats().catch(()=>null) ?? Promise.resolve(null);
+  }
+
+  setStatus(status) {
+    if (this.status===status) return;
+    this.status=status;
+    this.onStatus(status);
+  }
+
+  sameGeneration(generation) {
+    return this.active && this.generation===generation;
+  }
+
+  async connect(generation) {
+    if (!this.sameGeneration(generation)) return;
+    this.setStatus('connecting');
+    const attempt=new AbortController();
+    const {signal}=attempt;
+    this.attempt=attempt;
+    const timeout=setTimeout(()=>{
+      if (this.attempt===attempt) this.retry(generation);
+    },EncounterNetwork.connectTimeoutMs);
+    signal.addEventListener('abort',()=>clearTimeout(timeout),{once:true});
+    const request=async(path,method='GET',makeHeaders)=>{
+      const url=new URL(path,this.endpoint);
+      const headers=makeHeaders ? await makeHeaders(url) : undefined;
+      const response=await fetch(url,{method,headers,credentials:'omit',cache:'no-store',
+        redirect:'error',referrerPolicy:'no-referrer',signal});
+      if (!response.ok) {
+        const error=new Error('Encounter authentication failed');
+        error.terminal=response.status<500 || response.headers.has('Retry-After');
+        throw error;
+      }
+      return response.json();
+    };
+    try {
+      if (!navigator.onLine) throw new Error('Offline');
+      const {challenge}=await request('/v1/encounters/challenge');
+      const {ticket}=await request('/v1/encounters/ticket','POST',url=>
+        SeaBottles.signRequest({domain:'lonelysail:encounters:v1',url,method:'POST',challenge,signal}));
+      if (signal.aborted || this.attempt!==attempt || !this.sameGeneration(generation)) return;
+      if (typeof ticket!=='string' || !EncounterNetwork.id.test(ticket)) throw new Error('Invalid encounter ticket');
+      const target=new URL('/v1/encounters/socket',this.endpoint);
+      target.protocol=target.protocol==='https:' ? 'wss:' : 'ws:';
+      const socket=new WebSocket(target,[EncounterNetwork.protocol,ticket]);
+      this.socket=socket;
+      socket.onopen=()=>{
+        if (socket!==this.socket || this.attempt!==attempt) return;
+        if (socket.protocol!==EncounterNetwork.protocol) { this.retry(generation); return; }
+        clearTimeout(timeout);
+        this.attempt=null;
+        this.openedAt=performance.now();
+        this.setStatus('searching');
+        this.tick(socket,generation);
+        if (this.socket===socket) this.ticker=setInterval(()=>this.tick(socket,generation),EncounterNetwork.tickMs);
+      };
+      socket.onmessage=event=>{
+        if (socket===this.socket) this.receiveSignal(event.data);
+      };
+      socket.onclose=event=>{
+        if (socket!==this.socket) return;
+        if (event.reason==='SUPERSEDED') {
+          this.clearSocket();
+          this.setStatus('superseded');
+        } else this.retry(generation);
+      };
+    } catch (error) {
+      if (this.attempt!==attempt) return;
+      if (error?.terminal) {
+        this.clearSocket();
+        this.setStatus('unavailable');
+      } else this.retry(generation);
+    }
+  }
+
+  clearSocket() {
+    this.attempt?.abort();
+    this.attempt=null;
+    clearInterval(this.ticker);
+    this.lastJoin=null;
+    const socket=this.socket;
+    this.socket=null;
+    this.clearPeer();
+    if (socket) {
+      socket.onopen=socket.onmessage=socket.onclose=null;
+      try { socket.close(1000,'Leaving encounters'); } catch {}
+    }
+  }
+
+  retry(generation) {
+    if (!this.sameGeneration(generation)) return;
+    this.clearSocket();
+    const wait=EncounterNetwork.retryMs[this.retries++];
+    if (wait===undefined) {
+      this.setStatus('unavailable');
+      return;
+    }
+    this.setStatus('retrying');
+    this.retryTimer=setTimeout(()=>this.connect(generation),wait*(.85+Math.random()*.3));
+  }
+
+  sendSignal(value) {
+    const socket=this.socket;
+    if (socket?.readyState!==WebSocket.OPEN || socket.bufferedAmount>32768) return false;
+    try { socket.send(JSON.stringify(value)); return true; }
+    catch { return false; }
+  }
+
+  sample() {
+    const value=this.getPose();
+    if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.heading)) return null;
+    const pose={x:Globe.xNear(value.x,DEPARTURE.x),z:value.z,
+      heading:Math.atan2(Math.sin(value.heading),Math.cos(value.heading)),ship:value.ship,sail:value.sail};
+    return this.validPose(pose) ? pose : null;
+  }
+
+  validPose({x,z,heading,ship,sail}) {
+    return [x,z,heading,sail].every(Number.isFinite) && Globe.xNear(x,DEPARTURE.x)===x &&
+      Math.abs(z-DEPARTURE.z)<=Globe.pole && Math.abs(heading)<=Math.PI &&
+      typeof ship==='string' && this.isShip(ship) && sail>=0 && sail<=1;
+  }
+
+  tick(socket,generation) {
+    if (this.socket!==socket) return;
+    const now=performance.now();
+    if (now-this.openedAt>=30000) this.retries=0;
+    const pose=this.sample(), last=this.lastJoin;
+    if (pose) {
+      const cell=EncounterNetwork.cellSize;
+      const col=Math.floor((pose.x-DEPARTURE.x+Globe.width/2)/cell);
+      const row=Math.min(Math.floor(2*Globe.pole/cell)-1,Math.floor((pose.z-DEPARTURE.z+Globe.pole)/cell));
+      const elapsed=last ? now-last.at : Infinity;
+      if (!last || elapsed>=EncounterNetwork.renewMs || elapsed>=1200 && (last.col!==col || last.row!==row)) {
+        if (!this.sendSignal({type:'join',col,row})) { this.retry(generation); return; }
+        this.lastJoin={col,row,at:now};
+      }
+    }
+    const peer=this.peer;
+    if (!peer || !peer.open) return;
+    if (now-peer.lastPoseAt>=EncounterNetwork.poseTimeoutMs) { this.failPeer(peer); return; }
+    if (!pose || peer.channel?.readyState!=='open' || peer.channel.bufferedAmount!==0) return;
+    try { peer.channel.send(JSON.stringify({v:1,seq:++peer.sent,...pose})); } catch {}
+  }
+
+  receiveSignal(data) {
+    if (typeof data!=='string' || data.length>16384) return;
+    let message;
+    try { message=JSON.parse(data); } catch { return; }
+    if (!message || typeof message.pairId!=='string' || !EncounterNetwork.id.test(message.pairId)) return;
+    if (message.type==='pair' && typeof message.offerer==='boolean') {
+      if (!this.peer) this.beginPeer(message.pairId,message.offerer);
+      return;
+    }
+    const peer=this.peer;
+    if (peer?.id!==message.pairId) return;
+    if (message.type==='left') {
+      this.clearPeer();
+      this.setStatus('searching');
+      return;
+    }
+    const desc=message.description;
+    if (message.type!=='signal' || peer.receivedDescription || desc?.type!==(peer.offerer ? 'answer' : 'offer') ||
+        typeof desc.sdp!=='string' || desc.sdp.length>16000) return;
+    peer.receivedDescription=true;
+    this.acceptDescription(peer,desc).catch(()=>this.failPeer(peer));
+  }
+
+  beginPeer(id,offerer) {
+    let pc;
+    try { pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]}); }
+    catch {
+      if (this.sendSignal({type:'leave',pairId:id})) this.setStatus('searching');
+      else this.retry(this.generation);
+      return;
+    }
+    const peer={id,offerer,pc,open:false,channel:null,receivedDescription:false,
+      sent:0,received:0,lastReadAt:-Infinity,lastPoseAt:0};
+    this.peer=peer;
+    this.setStatus('negotiating');
+    peer.deadline=setTimeout(()=>this.failPeer(peer),EncounterNetwork.peerTimeoutMs);
+    pc.onconnectionstatechange=()=>{
+      if (pc.connectionState==='failed' || pc.connectionState==='closed') this.failPeer(peer);
+    };
+    pc.ondatachannel=event=>this.attachChannel(peer,event.channel);
+    if (offerer) this.offer(peer).catch(()=>this.failPeer(peer));
+  }
+
+  async offer(peer) {
+    this.attachChannel(peer,peer.pc.createDataChannel(EncounterNetwork.channelLabel,{ordered:false,maxRetransmits:0}));
+    await this.sendDescription(peer,await peer.pc.createOffer());
+  }
+
+  async acceptDescription(peer,description) {
+    await peer.pc.setRemoteDescription(description);
+    if (this.peer===peer && !peer.offerer) await this.sendDescription(peer,await peer.pc.createAnswer());
+  }
+
+  async sendDescription(peer,description) {
+    if (this.peer!==peer) return;
+    const pc=peer.pc;
+    await pc.setLocalDescription(description);
+    if (this.peer!==peer) return;
+    // A single SDP includes the gathered ICE candidates, avoiding per-candidate Worker traffic.
+    await this.gatherIce(peer);
+    if (this.peer!==peer) return;
+    const {type,sdp}=pc.localDescription;
+    if (!this.sendSignal({type:'signal',pairId:peer.id,description:{type,sdp}})) this.retry(this.generation);
+  }
+
+  gatherIce(peer) {
+    const pc=peer.pc;
+    if (pc.iceGatheringState==='complete') return Promise.resolve();
+    return new Promise(resolve=>{
+      const changed=()=>{
+        if (pc.iceGatheringState==='complete') done();
+      };
+      const done=()=>{
+        clearTimeout(timeout);
+        pc.removeEventListener('icegatheringstatechange',changed);
+        peer.finishGathering=null;
+        resolve();
+      };
+      const timeout=setTimeout(done,6500);
+      peer.finishGathering=done;
+      pc.addEventListener('icegatheringstatechange',changed);
+    });
+  }
+
+  attachChannel(peer,channel) {
+    if (this.peer!==peer || peer.channel || channel.label!==EncounterNetwork.channelLabel ||
+        channel.ordered || channel.maxRetransmits!==0) {
+      channel.close();
+      return;
+    }
+    peer.channel=channel;
+    channel.onopen=()=>{
+      if (this.peer!==peer || peer.open) return;
+      clearTimeout(peer.deadline);
+      peer.open=true;
+      peer.lastPoseAt=performance.now();
+      this.setStatus('connected');
+    };
+    channel.onmessage=event=>this.receivePose(peer,event.data);
+    channel.onclose=channel.onerror=()=>this.failPeer(peer);
+    if (channel.readyState==='open') channel.onopen();
+  }
+
+  receivePose(peer,data) {
+    if (this.peer!==peer || typeof data!=='string' || data.length>380) return;
+    const now=performance.now();
+    if (now-peer.lastReadAt<80) return;
+    peer.lastReadAt=now;
+    let value;
+    try { value=JSON.parse(data); } catch { return; }
+    if (value?.v!==1 || !Number.isSafeInteger(value.seq) || value.seq<=peer.received || !this.validPose(value)) return;
+    peer.received=value.seq;
+    peer.lastPoseAt=now;
+    const {x,z,heading,ship,sail}=value;
+    this.onPose({x,z,heading,ship,sail});
+  }
+
+  clearPeer() {
+    const peer=this.peer;
+    if (!peer) return;
+    this.peer=null;
+    clearTimeout(peer.deadline);
+    peer.finishGathering?.();
+    if (peer.channel) {
+      peer.channel.onopen=peer.channel.onmessage=peer.channel.onclose=peer.channel.onerror=null;
+      peer.channel.close();
+    }
+    peer.pc.ondatachannel=peer.pc.onconnectionstatechange=null;
+    peer.pc.close();
+    this.onPeerLost();
+  }
+
+  failPeer(peer) {
+    if (this.peer!==peer) return;
+    this.clearPeer();
+    if (this.sendSignal({type:'leave',pairId:peer.id})) this.setStatus('searching');
+    else this.retry(this.generation);
+  }
+}
+
+const EncounterWatch = {
+  network:null,
+
+  init() {
+    const endpoint=bootRoot.dataset.communityApi;
+    if (!endpoint || !globalThis.RTCPeerConnection || !globalThis.crypto?.subtle || !globalThis.indexedDB) return;
+    const panel=byId('chart-encounters'), start=byId('encounter-toggle');
+    const watch=byId('encounter-watch'), leave=byId('encounter-leave');
+    const chartStatus=byId('encounter-chart-status'), deckStatus=byId('encounter-deck-status');
+    const messages={
+      idle:'', connecting:'正在连接信令…', searching:'正在搜寻附近玩家…',
+      negotiating:'发现船只，正在尝试直连…', connected:'已与附近玩家直连',
+      retrying:'连接中断，正在重试…', superseded:'已在另一个标签页开启偶遇。',
+      unavailable:'暂时无法联机，可以继续单机航行。',
+      paused:'回到正常速度自由航行后继续搜寻。',
+      offline:'网络已断开，可以继续单机航行。'
+    };
+    let requested=false, suspended=false, timer=null;
+    const show=state=>{
+      if (panel.dataset.state===state) return;
+      const message=messages[state] ?? messages.unavailable;
+      panel.dataset.state=state;
+      watch.dataset.state=state;
+      chartStatus.textContent=message;
+      deckStatus.textContent=message;
+    };
+    const eligible=()=>underway && !runtimeHalted && !fromRlyeh && voyage?.site!=='temple' &&
+      !TempleView.active && !CampShore.active && !PassagePilot.target && !manualPace.fast;
+    const network=new EncounterNetwork({
+      endpoint,
+      getPose:()=>eligible() && !document.hidden && !suspended ?
+        {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,ship:Boat.ship.id,sail:Boat.area} : null,
+      isShip:id=>FLEET.some(ship=>ship.id===id),
+      onStatus:state=>{ if (requested && state!=='idle') show(state); },
+      onPose:pose=>EncounterVessel.receive(pose),
+      onPeerLost:()=>EncounterVessel.clear()
+    });
+    this.network=network;
+
+    function sync() {
+      if (!requested) return;
+      if (document.hidden || suspended) { network.stop(); return; }
+      if (navigator.onLine===false) { network.stop(); show('offline'); return; }
+      if (!eligible()) { network.stop(); show('paused'); return; }
+      network.start();
+    }
+    function disable() {
+      requested=false;
+      clearInterval(timer);
+      timer=null;
+      network.stop();
+      watch.hidden=true;
+      start.textContent='开启偶遇';
+      start.setAttribute('aria-pressed','false');
+      show('idle');
+    }
+    start.addEventListener('click',()=>{
+      if (requested) { disable(); return; }
+      requested=true;
+      start.textContent='关闭偶遇';
+      start.setAttribute('aria-pressed','true');
+      watch.hidden=false;
+      sync();
+      timer=setInterval(sync,500);
+    });
+    leave.addEventListener('click',disable);
+    document.addEventListener('visibilitychange',sync);
+    addEventListener('online',sync);
+    addEventListener('offline',sync);
+    document.addEventListener('freeze',()=>{ suspended=true; sync(); });
+    document.addEventListener('resume',()=>{ suspended=false; sync(); });
+    addEventListener('pagehide',disable);
+    panel.hidden=false;
   }
 };
 
@@ -49493,6 +50085,7 @@ if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
 SeaBottles.init();
+EncounterWatch.init();
 Chart.openSharedWaypoint(location.hash);
 const sharedMarkId=QS.get('mark');
 if (sharedMarkId && !Chart.target) {
