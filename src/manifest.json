@@ -64,6 +64,7 @@
     "harbour/freight.js",
     "harbour/port-office.js",
     "voyage/position.js",
+    "voyage/anchorage.js",
     "harbour/offshore-mail.js",
     "harbour/fog-voyage.js",
     "startup/voyage.js"

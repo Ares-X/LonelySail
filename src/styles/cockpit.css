@@ -22,6 +22,12 @@
 #deck-tools .hud-button[hidden]{display:none}
 #sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
 #trial-panel:has(#trial-card[hidden]){display:none}
+#anchor-watch{padding:8px 10px;color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px}
+#anchor-watch strong{display:block;font:600 12px var(--sans);color:var(--deck-gold);margin-bottom:6px}
+#anchor-watch div{display:flex;gap:6px}
+#anchor-watch button{pointer-events:auto;min-height:38px;padding:0 8px;background:#1d3b48;border:1px solid var(--deck-outline);border-radius:4px;font:500 12px var(--sans)}
+#anchor-watch button:is(:hover,:focus-visible){background:#344c5a}
+@media(pointer:coarse){#anchor-watch button{min-height:44px}}
 #route,#trial-card,#quay-reply{background:var(--deck-surface);border-color:var(--deck-outline)}
 #hud{isolation:isolate;--cover-inset:max(clamp(30px,6.6vw,108px),env(safe-area-inset-left))}
 #cover-art{position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(165deg,#755e59,#384951 48%,#102b30 82%);opacity:1;transition:opacity .38s ease,visibility 0s}
