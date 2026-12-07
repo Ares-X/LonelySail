@@ -352,6 +352,10 @@ async function checkLoss(browser, base, requested) {
 
 (async () => {
   checkRouteSelection();
+  if (process.argv.includes('--routes-only')) {
+    console.log('Renderer selection and early departure routes passed.');
+    return;
+  }
   const site = await serveGame();
   let browser;
   try {
