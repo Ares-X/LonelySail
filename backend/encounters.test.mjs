@@ -7,8 +7,9 @@ import {ENCOUNTER_PROTOCOL, ENCOUNTER_SCOPE, UUID} from './encounter-rendezvous.
 const origin = 'https://staging.example.test', api = 'https://api.example.test';
 const ticketPath = '/v1/encounters/ticket';
 const encoder = new TextEncoder();
+const turnConfig = {endpoint:'free.expressturn.com:3478',username:'test-turn-user',password:'test-turn-password'};
 
-function fixture() {
+function fixture(overrides = {}) {
   const db = new DatabaseSync(':memory:');
   const sockets = [];
   let alarm = null;
@@ -36,7 +37,7 @@ function fixture() {
     if (!query.trimStart().startsWith('SELECT')) cursor.run();
     return cursor;
   };
-  const env = {ALLOWED_ORIGIN:origin, ENCOUNTERS_ENABLED:'true', CHALLENGE_SECRET:'a-local-test-secret-long-enough-for-hmac'};
+  const env = {ALLOWED_ORIGIN:origin, ENCOUNTERS_ENABLED:'true', CHALLENGE_SECRET:'a-local-test-secret-long-enough-for-hmac', ...overrides};
   let service = new EncounterRendezvous(ctx, env);
   let lastInternal;
   env.ENCOUNTERS = {getByName(name) {
@@ -316,6 +317,129 @@ test('an alarm removes unclaimed invitations and retires established rooms on sc
     await f.write(late, {type:'join',invite:waitingCode});
     assert.deepEqual(late.messages, [{type:'invite-rejected',reason:'expired'}]);
     assert.equal(late.readyState, 1);
+  } finally { f.db.close(); }
+});
+
+test('leaves private pairs direct-only if fallback is disabled or its secret is absent or invalid', async () => {
+  const invalid = [undefined, '{', JSON.stringify({...turnConfig, endpoint:'paid.example.test:3478'}),
+    JSON.stringify({...turnConfig, password:'  '}), JSON.stringify({...turnConfig, username:'abc\n'})];
+  const disabled = [
+    {ENCOUNTER_RELAY_ENABLED:'false', ENCOUNTER_EXPRESSTURN:JSON.stringify(turnConfig)},
+    ...invalid.map(value => ({ENCOUNTER_RELAY_ENABLED:'true', ENCOUNTER_EXPRESSTURN:value}))
+  ];
+  for (const settings of disabled) {
+    const f = fixture(settings);
+    try {
+      const host = f.socket(), guest = f.socket();
+      await f.write(host, {type:'invite-create'});
+      await f.write(guest, {type:'join',invite:host.messages[0].code});
+      const direct = host.messages.at(-1);
+      assert.equal(direct.type, 'pair');
+      assert.equal(direct.relayAvailable, undefined);
+      assert.equal(direct.iceServer, undefined);
+      const request = {type:'turn-request',pairId:direct.pairId};
+      await f.write(host, request);
+      await f.write(guest, request);
+      assert.equal(host.messages.length, 2);
+      assert.equal(guest.messages.length, 2);
+      assert.equal(host.state.pair.id, direct.pairId);
+      assert.equal(guest.state.pair.id, direct.pairId);
+    } finally { f.db.close(); }
+  }
+});
+
+test('requires both original private sockets and fences old signaling during a single TURN retry', async () => {
+  const f = fixture({ENCOUNTER_RELAY_ENABLED:'true', ENCOUNTER_EXPRESSTURN:JSON.stringify(turnConfig)});
+  try {
+    const host = f.socket(), guest = f.socket(), otherHost = f.socket();
+    const publicA = f.socket(), publicB = f.socket();
+    await f.write(publicA, {type:'join',col:1,row:8});
+    await f.write(publicB, {type:'join',col:0,row:8});
+    const publicPair = publicA.messages[0];
+    assert.deepEqual(publicPair, {type:'pair',pairId:publicPair.pairId,offerer:publicPair.offerer});
+    const publicRequest = {type:'turn-request',pairId:publicPair.pairId};
+    await f.write(publicA, publicRequest);
+    await f.write(publicB, publicRequest);
+    assert.equal(publicA.messages.length, 1);
+    assert.equal(publicB.messages.length, 1);
+
+    await f.write(host, {type:'invite-create'});
+    await f.write(guest, {type:'join',invite:host.messages[0].code});
+    await f.write(otherHost, {type:'invite-create'});
+    const direct = host.messages.at(-1), directGuest = guest.messages.at(-1);
+    assert.deepEqual(direct, {type:'pair',pairId:direct.pairId,offerer:direct.offerer,relayAvailable:true});
+    assert.deepEqual(directGuest, {...direct,offerer:!direct.offerer});
+    const request = {type:'turn-request',pairId:direct.pairId};
+    await f.write(host, request);
+    await f.write(host, request);
+    await f.write(otherHost, request);
+    assert.equal(host.messages.length, 2);
+    assert.equal(guest.messages.length, 2);
+    assert.equal(otherHost.messages.length, 1);
+
+    f.restart();
+    await f.write(guest, request);
+    const retry = host.messages.at(-1), retryGuest = guest.messages.at(-1);
+    assert.match(retry.pairId, UUID);
+    assert.notEqual(retry.pairId, direct.pairId);
+    assert.deepEqual(retry, {type:'pair',pairId:retry.pairId,offerer:direct.offerer,iceServer:{
+      urls:[`turn:${turnConfig.endpoint}?transport=udp`, `turn:${turnConfig.endpoint}?transport=tcp`],
+      username:turnConfig.username,credential:turnConfig.password
+    }});
+    assert.deepEqual(retryGuest, {...retry,offerer:!retry.offerer});
+    assert.ok(!JSON.stringify([host.state, guest.state]).includes(turnConfig.password));
+
+    for (const ws of [host, guest]) {
+      await f.write(ws, request);
+      await f.write(ws, {type:'turn-request',pairId:retry.pairId});
+    }
+    assert.equal(host.messages.length, 3);
+    assert.equal(guest.messages.length, 3);
+    const offerer = retry.offerer ? host : guest, answerer = retry.offerer ? guest : host;
+    const directSdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+    const stale = {type:'signal',pairId:direct.pairId,description:{type:'offer',sdp:directSdp}};
+    await f.write(offerer, stale);
+    await f.write(answerer, {type:'leave',pairId:direct.pairId});
+    assert.equal(answerer.messages.length, 3);
+    const sdp = directSdp + 'a=candidate:9 1 udp 0 192.0.2.1 9 typ relay\r\n';
+    const offer = {type:'signal',pairId:retry.pairId,description:{type:'offer',sdp}};
+    const answer = {...offer,description:{type:'answer',sdp}};
+    await f.write(offerer, offer);
+    await f.write(answerer, answer);
+    assert.deepEqual(answerer.messages.at(-1), offer);
+    assert.deepEqual(offerer.messages.at(-1), answer);
+    assert.equal(otherHost.messages.length, 1);
+
+    await f.write(offerer, {type:'leave',pairId:retry.pairId});
+    await f.write(offerer, offer);
+    await f.write(answerer, answer);
+    assert.ok(!offerer.state.pair && !answerer.state.pair);
+    host.state.skipped = guest.state.skipped = null;
+    host.state.lastPrivateJoin = 0;
+    await f.write(host, {type:'join',invite:host.messages[0].code});
+    const nextDirect = host.messages.at(-1);
+    assert.equal(nextDirect.relayAvailable, true);
+    assert.equal(nextDirect.iceServer, undefined);
+    await f.write(offerer, offer);
+    await f.write(answerer, answer);
+    assert.equal(offerer.state.pair.id, nextDirect.pairId);
+    assert.equal(answerer.state.pair.id, nextDirect.pairId);
+  } finally { f.db.close(); }
+});
+
+test('rejects relay candidates during the initial direct attempt of an eligible private pair', async () => {
+  const f = fixture({ENCOUNTER_RELAY_ENABLED:'true', ENCOUNTER_EXPRESSTURN:JSON.stringify(turnConfig)});
+  try {
+    const host = f.socket(), guest = f.socket();
+    await f.write(host, {type:'invite-create'});
+    await f.write(guest, {type:'join',invite:host.messages[0].code});
+    const direct = host.messages.at(-1);
+    assert.equal(direct.relayAvailable, true);
+    const offerer = direct.offerer ? host : guest, answerer = direct.offerer ? guest : host;
+    const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:9 1 udp 0 192.0.2.1 9 typ relay\r\n';
+    await f.write(offerer, {type:'signal',pairId:direct.pairId,description:{type:'offer',sdp}});
+    assert.equal(offerer.closeCode, 1008);
+    assert.deepEqual(answerer.messages.at(-1), {type:'left',pairId:direct.pairId});
   } finally { f.db.close(); }
 });
 

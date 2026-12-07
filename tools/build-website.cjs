@@ -109,7 +109,10 @@ function websiteFiles(preview = false) {
   if (!preview) {
     files.set('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + sitemap.join('') + '</urlset>\n');
     files.set('robots.txt', 'User-agent: *\nAllow: /\nSitemap: ' + official + 'sitemap.xml\n');
-    files.set('_headers', fs.readFileSync(path.join(root, '.github/cloudflare/_headers'), 'utf8'));
+    // Serve the same HTML to browsers and crawlers, including the site's explicit analytics exclusions.
+    const htmlHeaders = [...files.keys()].filter(name => name.endsWith('index.html')).map(name =>
+      '/' + name.slice(0,-'index.html'.length) + '\n  Cache-Control: public, max-age=0, must-revalidate, no-transform\n');
+    files.set('_headers', fs.readFileSync(path.join(root, '.github/cloudflare/_headers'), 'utf8') + '\n' + htmlHeaders.join('\n'));
     for (const locale of locales) {
       files.set(locale.prefix + '404.html', '<!doctype html><html lang="' + locale.lang + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
         escapeText(locale.notFound) + '</title><link rel="stylesheet" href="' + style + '"><main class="wrap article-head"><h1>' +
