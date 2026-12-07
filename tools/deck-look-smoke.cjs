@@ -1,6 +1,7 @@
 // Exercise the cockpit from a normal launch, then measure the same gaze in waves.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -36,6 +37,8 @@ async function run() {
 
     for(const id of ['04','09','15','18']) {
       await page.goto(game+'?test&practice&scene='+id);
+      // A key sent before the scene has its resources is only queued as a departure.
+      await waitForVoyageFrame(page);
       if (id==='04') { await page.keyboard.press('c'); await page.keyboard.press('c'); }
       const sample=await page.evaluate(()=>{
         let lo=90,hi=-90,clearance=Infinity;

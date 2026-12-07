@@ -23,13 +23,16 @@ function serve(page,files,missing=false) {
     return route.fulfill({body,contentType:types[key.split('.').at(-1)] || 'application/octet-stream'});
   });
 }
-async function ready(page,url,state='ready') {
-  await page.goto(url);
+async function settled(page,state='ready') {
   await page.waitForFunction(()=>!!window.sailQA?.rendererReady,undefined,{timeout:60000});
   await page.waitForFunction(expected=>{
     sailQA.render();
     return sailQA.harbourRenderer.turtle.assetState===expected;
   },state,{timeout:30000,polling:100});
+}
+async function ready(page,url,state='ready') {
+  await page.goto(url);
+  await settled(page,state);
 }
 async function capture(page,touch) {
   if(touch) {
@@ -106,16 +109,26 @@ async function main() {
     await ready(mobile,offline+scene.slice(1));
     const offlineTouch=await capture(mobile,true);
 
+    // Every voyage resource is prepared before departure, so a missing model stops at
+    // the notice instead of sailing without it. The retry loads it once the file is back.
     const missing=await browser.newPage();
     missing.on('pageerror',error=>errors.push(error.message));
     await serve(missing,files,true);
-    await ready(missing,origin+scene,'fallback');
-    assert.deepEqual(await missing.evaluate(()=>[sailQA.harbourRenderer.turtle.drawCount,!!sailQA.SeaTurtle.sighting(),sailQA.gl.getError()]),[0,false,0]);
+    await missing.goto(origin+scene);
+    const retry=missing.locator('#err button');
+    await retry.waitFor({timeout:60000});
+    assert.equal(await missing.locator('html').getAttribute('data-boot'),'error');
+    assert.match(await missing.locator('#err').innerText(),/航行资源未能载入/);
+    assert.equal(await missing.evaluate(()=>!!window.sailQA?.rendererReady),false);
+    await serve(missing,files);
+    await Promise.all([missing.waitForNavigation({waitUntil:'domcontentloaded'}),retry.click()]);
+    await settled(missing);
+    assert.ok(await missing.evaluate(()=>{sailQA.render();return sailQA.harbourRenderer.turtle.drawCount>0 && sailQA.gl.getError()===0;}),'retry draws the turtle');
     await missing.goto(origin+'/?test&scene=polar-drift');
     await missing.waitForFunction(()=>!!window.sailQA?.rendererReady,undefined,{timeout:60000});
     assert.equal(await missing.evaluate(()=>{sailQA.render();return sailQA.harbourRenderer.turtle.assetState;}),'idle');
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({online,offlineTouch,glide,unavailableAssetSafe:true}));
+    console.log(JSON.stringify({online,offlineTouch,glide,missingModelRetry:true}));
   } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,6 +1,7 @@
 // Paired sailing runs with the same departure, wind, waves and sheet setting.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const {waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -33,6 +34,8 @@ async function advance(page, seconds) {
 async function passage(page, ship, hold, auto, windAngle = 65) {
   // Practice mode lets these matched runs prescribe the wind independently of campaign shelter.
   await page.goto(url+'&practice&scene=01');
+  // Keys sent before the scene has its resources are only queued as a departure.
+  await waitForVoyageFrame(page);
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
   await waitForFixtureHull(page,ship);
@@ -65,6 +68,7 @@ async function passage(page, ship, hold, auto, windAngle = 65) {
 // Two patches in the same clear-water scene, close enough to share the weather.
 async function crossPatch(page, dx, dz) {
   await page.goto(url + '&practice&scene=11');
+  await waitForVoyageFrame(page);
   return page.evaluate(({dx, dz}) => {
     sailQA.Boat.x += dx; sailQA.Boat.z += dz;
     sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - 1.6;
