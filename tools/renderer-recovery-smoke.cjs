@@ -11,22 +11,74 @@ async function contextRestore(page) {
   await page.waitForFunction(() => !!window.GAME);
   await page.locator('#launch').click();
   await page.waitForFunction(() => S.simT > 1 && Snd.ctx?.state === 'running');
+  await page.keyboard.press('h');
+  await page.locator('#help[open]').waitFor();
   const saved = await page.evaluate(async () => {
     await Ledger.ready;
     await Ledger.change(draft => { draft.coins += 7; });
+    await Freight.start('mail');
     window.loss = gl.getExtension('WEBGL_lose_context');
+    // Leave some progress in the live cargo, between its periodic checkpoints.
+    const cargo=Freight.current();
+    cargo.elapsed=5.5; Freight.sinceSave=.5;
     loss.loseContext();
-    return Ledger.state.coins;
+    return {coins:Ledger.state.coins,id:cargo.id,elapsed:cargo.elapsed};
   });
   await page.locator('#err button').waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0,'the retry stays reachable over a modal');
   const time = await page.evaluate(() => S.simT);
   await page.locator('#c').dispatchEvent('pointerdown');
   await page.waitForTimeout(250);
   assert.deepEqual(await page.evaluate(() => [S.simT, gl.isContextLost(), Snd.ctx.state]), [time,true,'suspended']);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
   await page.waitForFunction(() => window.GAME && Ledger.loaded);
-  assert.deepEqual(await page.evaluate(() => [Ledger.state.coins,gl.isContextLost(),document.querySelector('#err').textContent]),[saved,false,'']);
-  console.log('Context loss stops the voyage and sound. Restoration reloads the saved ledger.');
+  assert.deepEqual(await page.evaluate(() => {
+    const cargo=Ledger.state.freight.cargo;
+    return [graphicsRecoveryMode,Ledger.state.coins,cargo.id,cargo.elapsed,gl.isContextLost(),document.querySelector('#err').textContent];
+  }),[true,saved.coins,saved.id,saved.elapsed,false,'']);
+
+  await page.locator('#launch').click();
+  await page.waitForFunction(()=>S.dist>1);
+  await page.keyboard.down('a');
+  await page.waitForFunction(()=>Math.abs(Boat.rudder)>.1);
+  await page.keyboard.up('a');
+  await page.evaluate(() => {
+    window.loss=gl.getExtension('WEBGL_lose_context');
+    window.secondDocument=performance.timeOrigin;
+    loss.loseContext();
+  });
+  await page.locator('#err button').waitFor();
+  await page.evaluate(() => loss.restoreContext());
+  await page.waitForFunction(()=>!gl.isContextLost());
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(()=>window.secondDocument===performance.timeOrigin),true);
+  assert.match(await page.locator('#err').textContent(),/再次/);
+  await Promise.all([page.waitForEvent('load'),page.locator('#err button').click()]);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[true,saved.coins,0]);
+  await page.keyboard.press('h');
+  await page.locator('#help[open]').waitFor();
+  await page.getByText('声音与画质',{exact:true}).click();
+  await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[false,saved.coins,0]);
+  console.log('One automatic recovery, then a manual retry. Helm, cargo checkpoint, balance and quality reset survive.');
+}
+
+async function blockedSessionStorage(page) {
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'sessionStorage',{get(){ throw new DOMException('blocked','SecurityError'); }});
+  });
+  await page.goto(url+'?scene=13#sea');
+  await page.waitForFunction(()=>window.GAME && underway);
+  await page.evaluate(()=>{ window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext(); });
+  await page.locator('#err button').waitFor();
+  const reload=page.waitForEvent('load');
+  await page.evaluate(()=>loss.restoreContext());
+  await reload;
+  await page.waitForFunction(()=>window.GAME && underway && S.dist>1);
+  assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,voyage.id,location.hash,gl.getError()]),[true,'13','#sea',0]);
+  console.log('A session with blocked storage can restore the same night voyage using the URL fallback.');
 }
 
 async function frameFailures(page) {
@@ -108,7 +160,7 @@ async function framebufferFailures(page) {
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   try {
-    for (const check of [contextRestore,frameFailures,framebufferFailures]) {
+    for (const check of [contextRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
       const page = await browser.newPage({viewport:{width:720,height:440}});
       try { await check(page); } finally { await page.close(); }
     }
