@@ -1,17 +1,6 @@
 /* ---------- boot ---------- */
 Galley.init(); ShoreSalvage.init(); MailRelay.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
-canvas.addEventListener('webglcontextlost', () => {
-  if (!Ledger.loaded) return;
-  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); OffshoreMail.checkpoint();
-  // Ledger.change waits for ready before opening its write. This read is queued
-  // behind those transactions so an immediate driver restore cannot abort them.
-  pendingVoyageWrites=Ledger.ready.then(()=>new Promise(resolve=>{
-    const tx=Ledger.db.transaction('accounts','readonly');
-    tx.objectStore('accounts').getKey('captain');
-    tx.oncomplete=tx.onabort=resolve;
-  })).catch(error=>console.warn('voyage checkpoint',error));
-});
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();
   if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
@@ -23,7 +12,8 @@ byId('quay-deliver').onclick=async function() {
   } catch (error) { UI.toast(error.message); }
   finally { this.disabled=false; }
 };
-Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
+if (useLegacyGraphics) { Spray.init(); Fish.init(); Birds.init(); }
+ UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();
 Anchorage.init();
@@ -74,93 +64,6 @@ if (resumeVoyage) {
   Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});
 }
 WMap.build();
-let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
-const ecoFrameInterval=1000/30;
-let nextEcoFrame=-Infinity;
-function voyageRate() {
-  if (PassagePilot.target) return PassagePilot.effectiveRate;
-  return manualPace.fast && manualPace.available() ? 3 : 1;
-}
-function resetVoyageClock() {
-  last=null; nextEcoFrame=-Infinity;
-  S.clockSlowed=false;
-}
-function advanceFrame(elapsed) {
-  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
-  const presentDt=Math.min(elapsed,.5);
-  const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
-  // The skipper still works the sheets at real-time speed in manual cruise.
-  // The pilot trims in simulation time and may downshift before landfall.
-  const inputScale=presentDt/interval;
-  const deadline=performance.now()+7;
-  let remaining=interval, simulated=0;
-  // Keep some progress after every visible stall. Discard the excess rather
-  // than carrying old inputs into later frames, which can lead to a second stall.
-  while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused()) {
-    const rate=voyageRate();
-    const piloting=!!PassagePilot.target;
-    const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
-    const wall=dt/rate;
-    const inputDt=wall*inputScale;
-    simulateVoyage(dt,piloting ? dt : inputDt,inputDt);
-    simulated+=dt;
-    remaining-=wall;
-    if (remaining>1e-7 && performance.now()>=deadline) break;
-  }
-  const advanced=interval-remaining;
-  // Fast passage already displays its measured multiplier. Surface overload
-  // for normal sailing and fishing when their clock has materially slowed.
-  if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
-  else if (elapsed-advanced<.025) S.clockSlowed=false;
-  presentVoyage(presentDt);
-}
-function frame(now) {
-  const paused = modalPaused();
-  const elapsed=last===null || paused ? 0 : (now-last)/1000;
-  last=document.hidden || paused ? null : now;
-  if (runtimeHalted) return;
-  try {
-    if (!document.hidden) {
-      const coverVisible=scenePresented && !underway && !UI.hidden && !Naturalist.active &&
-        Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
-      if (!paused) {
-        const measure=RenderResolution.automatic && !coverVisible;
-        const simStart=measure ? performance.now() : 0;
-        if (elapsed>0) {
-          const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(elapsed);
-          if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
-        }
-        if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
-      }
-      // Keep the clock running under the cover. The first frame, unlike
-      // subsequent covered frames, must be drawn even with an open panel.
-      const eco=RenderResolution.eco;
-      const due=!eco || now>=nextEcoFrame-1;
-      if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
-        const timed=!paused && !coverVisible && RenderResolution.automatic &&
-          (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
-        try { render(); }
-        finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
-        // Align to the scheduled time on normal frames to avoid drifting to
-        // 20–25 FPS on screens whose refresh rate is not a multiple of 30.
-        nextEcoFrame=!eco ? -Infinity :
-          (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
-      }
-      coverWasVisible=coverVisible;
-    }
-    if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
-  } catch (error) {
-    console.error(error);
-    if (runtimeHalted) return;
-    if (++faultStreak >= 3) {
-      haltVoyage('航行连续出错，已暂停。刷新后可重新启航，已写入航簿的进度会保留。', error?.stack || error);
-      return;
-    }
-    byId('err').textContent='航行画面暂时中断，正在恢复。';
-  }
-  if (running) requestAnimationFrame(frame);
-}
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
 const launch = byId('launch');
 function resumeVoyageAudio() {
@@ -255,58 +158,5 @@ if (!savedAnchorage) {
 }
 if(queuedDeparture) setSail(true);
 syncVoyageAudio();
-function finishStartupPrograms() {
-  startupPrograms=null;
-  // These samplers are active even on open ocean before the first coast tile.
-  // Unit 0 can hold the same scene colour texture the single-sample pass writes.
-  for (const program of [PR.boat, PR.isl, PR.islDepth]) {
-    gl.useProgram(program.p);
-    gl.uniform1i(program.u.uIslandReliefMap, 14);
-    gl.uniform1i(program.u.uLastReliefMap, 15);
-  }
-  bindWindPatches(PR.ocean);
-  // Water parcels use the same dispersion as boat physics at both foam ages.
-  const foamLag=new Float32Array(NW*4);
-  for(let i=0;i<NW;i++){
-    const w=Waves.om[i];
-    foamLag.set([Math.cos(.85*w),Math.sin(.85*w),Math.cos(2.4*w),Math.sin(2.4*w)],i*4);
-  }
-  gl.useProgram(PR.ocean.p);
-  gl.uniform4fv(PR.ocean.u.uFoamLag,foamLag);
-  Schools.bindPoses(PR.ocean);
-  bindSleeperRelief(PR.sleeper);
-  bindMantleSculpt(PR.sleeper);
-  seaFilm=bakeSurfaceTexture(seaFilmProgram,gl.RGBA8,'浪面纹理 RGBA8');
-  waveDetail=bakeSurfaceTexture(waveDetailProgram,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,'海浪频谱');
-}
-let linkedPrograms=0;
-function startRenderer() {
-  if (runtimeHalted || gl.isContextLost()) return;
-  try {
-    const testing=QS.has('test'), total=startupPrograms.length;
-    const deadline=performance.now()+8;
-    for(const link of startupPrograms){
-      if(link.finished) continue;
-      if(!testing && parallelCompile && !gl.getProgramParameter(link.p,parallelCompile.COMPLETION_STATUS_KHR)) continue;
-      link.finish(); link.finished=true; linkedPrograms++;
-      // Without parallel compilation, checking a link can block on the GPU.
-      // Give input and paint a turn between batches of completed programs.
-      if(!testing && performance.now()>=deadline) break;
-    }
-    if(linkedPrograms<total){
-      bootStatus('正在准备航行画面',linkedPrograms,total+2);
-      requestAnimationFrame(startRenderer); return;
-    }
-    finishStartupPrograms();
-    bootStatus('正在绘制海面',total+1,total+2);
-    window.GAME = { warm, step, render, Cam, Boat, Weather, Sky, Waves, Fish, Fishing, Birds, Whales, Islands, Schools, S, WMap, Globe, SeaRegions, Chart };
-    if (byId('fleet').open) showDockModels();
-    if (QS.has('test')) { running=false; resize(); } else requestAnimationFrame(frame);
-  } catch (error) {
-    haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
-    console.error(error);
-  }
-}
 bootRoot.setAttribute('data-controls-ready','');
-bootStatus('正在准备航行画面',0,startupPrograms.length+2);
-if(QS.has('test')) startRenderer(); else requestAnimationFrame(startRenderer);
+startVoyageRenderer();

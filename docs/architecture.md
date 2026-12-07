@@ -16,7 +16,7 @@
 
 ## 两种构建
 
-在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。生成网页或离线文件只用 Node.js 标准库。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
+在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。主游戏由 Node.js 按清单拼接，Three.js 实验模块由锁定版本的 esbuild 打包。开发前先运行 `npm ci`。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
 
 修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。Vercel 根据仓库根目录的 `vercel.json` 在 `main` 更新时运行 `npm run build:web`，将 `dist/` 发布到 `lonelysail.vercel.app`。原 GitHub Pages 地址保留书签跳转和旧域存档导出。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
 
@@ -24,11 +24,23 @@
 
 `src/manifest.json` 列出样式叠放顺序和游戏脚本的求值顺序。构建器将游戏脚本接成一个经典脚本，保留旧版的词法作用域、函数声明提升和帧循环顺序。添加脚本时，把它放在对应目录，并在清单中登记。修改 GLSL 时，同时核对渲染代码设置的 uniform 与顶点布局。
 
-首页在游戏初始化之前就能接受启航手势并解锁声音。网页优先呈现封面，海图和图鉴在用到时取图；离线版从内嵌数据读取。航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。渲染入口是 `src/startup/voyage.js`，其中 `frame` 调用模拟并绘制。物理更新和浮动原点的迁移在 `src/voyage/simulation.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。
+首页在游戏初始化之前就能接受启航手势并解锁声音。网页优先呈现封面，海图和图鉴在用到时取图；离线版从内嵌数据读取。航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点与船位恢复共用 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。
 
 航行循环用浏览器提供的单调帧时间。前台出现长帧时，最多处理半秒墙上时间，手动 3× 最多用其中 0.25 秒推进航行。每帧最多推进 1.2 秒模拟时间，船体每步最多 20 毫秒。每批模拟结束后检查 7 毫秒的处理预算，剩余时间舍弃。航行、测铅与任务按实际模拟时间推进，手舵和帆索按本帧处理的现实时间更新。页面隐藏、浏览器暂停和模态面板会停住模拟，恢复时从新的帧时间起算。
 
 每次帧回调最多更新一次音频与面板。天气图和飞沫缓冲在绘制时上传，追赶期间可以继续计算而无需反复上传。`npm test -- frame-pacing` 注入长帧并检查航行、测铅和恢复。
+
+## 修改渲染或玩法
+
+| 改动 | 所属模块和验证入口 |
+| --- | --- |
+| 改浪高、风向或浮力 | 先检查 `world/waves.js`、`voyage/sea-state.js` 和船体求解。后端只读取这一模拟步的结果。用相同浪相、航向和浮动原点对照 CPU 与画面 |
+| 加一个原生渲染通道 | 在 `render/legacy/` 对应职责中实现，明确读写的颜色、深度与历史，在 `render/frame.js` 放入正确顺序。阴影、倒影和主场景共享物体姿态 |
+| 改画质与资源寿命 | `render/targets.js` 决定共用像素预算并管理原生可变尺寸目标。`render/legacy/static-targets.js` 管原生固定目标。Three 的几何、材质和历史由 `experimental/three/` 的创建者释放 |
+| 改候选场景 | `render/coordinator.js` 提供当前帧的相机、天气、波参数和几何。`render/harbour-scene.js` 从现有地形与船港资料取得近景，Three 模块用显式 import 组合海面、云和物体 |
+| 玩法需要尚未迁移的视图 | 从玩法入口请求切回原生。首帧后只恢复已登记的用户操作，见 `voyage/renderer-actions.js`。港务账本和航程检查点仍由原有玩法模块写入 |
+
+默认进入原生 WebGL2。开发时可在同一航线分别追加 `renderer=webgpu` 或 `renderer=forceWebGL`。启动器先选后端，再创建绘图资源。Three 实验使用同一航行时钟，浏览器实际使用的后端、能力与回退原因可从 `window.LoneSailRenderer` 读取。详细的通道依赖、验收门槛与测试结果见 [#152 引擎决策记录](adr/0152-renderer-evaluation.md)。
 
 ## 显存与中断恢复
 

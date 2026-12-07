@@ -124,16 +124,24 @@ class MeshBuilder {
   build() {
     const solidCount = this.p.length / 3;
     for (const segment of this.stays || []) this.cyl(...segment);
-    const m = makeVAO([{ loc: 0, size: 3, data: new Float32Array(this.p) }, { loc: 1, size: 3, data: new Float32Array(this.n) },
-    { loc: 2, size: 3, data: new Float32Array(this.c) }, { loc: 3, size: 1, data: new Float32Array(this.m) }]);
+    const positions=new Float32Array(this.p), normals=new Float32Array(this.n);
+    const colors=new Float32Array(this.c), materials=new Float32Array(this.m);
+    // Each backend owns its buffers. The authoring data is also used to measure
+    // real sail area and place the camera, independently of GPU availability.
+    const m = useLegacyGraphics ? makeVAO([
+      {loc:0,size:3,data:positions}, {loc:1,size:3,data:normals},
+      {loc:2,size:3,data:colors}, {loc:3,size:1,data:materials}
+    ]) : {geometry:{positions,normals,colors,materials}};
     m.count = this.p.length / 3;
     m.solidCount = solidCount;
     if (this.stays) {
-      const spans = this.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
-        const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
-        return [...a,r0,...b,r1,...fiber,0];
-      });
-      m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
+      if (useLegacyGraphics) {
+        const spans = this.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
+          const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
+          return [...a,r0,...b,r1,...fiber,0];
+        });
+        m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
+      }
       this.p.length=this.n.length=this.c.length=solidCount*3;
       this.m.length=solidCount;
     }

@@ -33,6 +33,7 @@ const PortOffice = {
     this.content.scrollTop=0;
   },
   open(tab=this.tab,readLetter=false) {
+    if (!this.panel.open && handoffRenderer(readLetter ? 'keeper-letter' : 'office-' + tab)) return;
     this.tab=tab; this.readLetter=readLetter;
     if (!this.panel.open) {Freight.checkpoint(); OffshoreMail.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';

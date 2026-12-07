@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const bundleThree = require('./bundle-three.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -17,7 +18,7 @@ function assemble() {
   const join = files => files.map(read).join('\n');
   const template = read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
     (_, file) => read(file).trimEnd());
-  for (const slot of ['startup', 'styles', 'game']) {
+  for (const slot of ['startup', 'styles', 'renderer', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const styles = join(manifest.styles), startup = read('startup/cover.js'), game = join(manifest.scripts);
@@ -25,7 +26,7 @@ function assemble() {
   return {startup, game, page};
 }
 
-function renderBuild(online) {
+function renderBuild(online, experiment = bundleThree(root)) {
   const {startup, game, page} = assemble();
   const files = new Map(), media = new Map();
   function assetURL(file) {
@@ -41,7 +42,13 @@ function renderBuild(online) {
   }
 
   const runtime = game.replace(mediaReference, assetURL);
-  let html = page.replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
+  const experimentURL = 'assets/render/three.' + digest(experiment.code) + '.js';
+  if (online) files.set(experimentURL, experiment.code);
+  const rendererEntry = '<script' + (online ? ' data-three="' + experimentURL + '"' : '') + '>\n' + read('startup/renderer-loader.js') +
+    '\n' + read('startup/renderer-entry.js') + '</script>';
+  let html = page.replace(mediaReference, assetURL)
+    .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
+    .replace('<!-- renderer -->', () => rendererEntry);
   if (online) {
     const bundle = 'game.' + digest(runtime) + '.js';
     files.set(bundle, runtime);
@@ -49,9 +56,11 @@ function renderBuild(online) {
   } else {
     html = html.replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
-      .replace('<!-- game -->', () => '<script>\n' + runtime + '</script>');
+      .replace('<!-- game -->', () => '<script id="offline-game" type="text/plain">\n' + runtime +
+        '</script>\n<script>\n' + read('startup/offline-entry.js') +
+        '</script>\n<script id="three-experiment" type="text/plain">' + experiment.code + '</script>');
   }
-  files.set(online ? 'index.html' : 'lone_sail_v2.html', html.replace(mediaReference, assetURL));
+  files.set(online ? 'index.html' : 'lone_sail_v2.html', html);
   return files;
 }
 
@@ -67,26 +76,34 @@ function main() {
   const pages = path.join(root, 'dist');
   const command = process.argv[2];
   if (command === '--check') {
+    const experiment = bundleThree(root);
     const manifest = JSON.parse(read('manifest.json'));
-    const ordered = [...manifest.scripts, ...manifest.styles, 'startup/web-entry.js', 'startup/cover.js'];
+    const ordered = [...manifest.scripts, ...manifest.styles, ...experiment.sources, 'startup/web-entry.js',
+      'startup/offline-entry.js', 'startup/cover.js', 'startup/renderer-entry.js', 'startup/renderer-loader.js'];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
-    if (new Set(ordered).size !== ordered.length || sources.some(file => !ordered.includes(file)))
-      throw Error('Check src/manifest.json for duplicate or missing scripts and styles.');
+    const included = new Set();
+    for (const file of ordered) {
+      if (included.has(file)) throw Error('Source included more than once: ' + file);
+      included.add(file);
+    }
+    const orphans = sources.filter(file => !included.has(file));
+    if (orphans.length) throw Error('Source missing from the game manifest or renderer imports: ' + orphans.join(', '));
 
-    const [[file, expected]] = renderBuild(false);
+    const [[file, expected]] = renderBuild(false, experiment);
     if (fs.readFileSync(path.join(root, file), 'utf8') !== expected) {
       console.error('离线版与 src/ 不一致。请运行 npm run build 重新生成。');
       process.exitCode = 1;
     }
-    renderBuild(true);
+    renderBuild(true, experiment);
   } else if (!command || command === '--web' || command === '--pages') {
-    if (!command) write(renderBuild(false), root);
+    const experiment = bundleThree(root);
+    if (!command) write(renderBuild(false, experiment), root);
     // dist is generated. Only remove obsolete hashed files from our previous build.
-    const files = renderBuild(true);
+    const files = renderBuild(true, experiment);
     const record = path.join(root, '.pages-files.json');
     if (fs.existsSync(record)) {
       for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-        if (!files.has(name) && /^(?:game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2))$/.test(name))
+        if (!files.has(name) && /^(?:(?:game|assets\/render\/three)\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2))$/.test(name))
           fs.rmSync(path.join(pages, name), {force:true});
       }
     }

@@ -52,6 +52,7 @@ const SailTrial = {
     const reuse=comparable && Math.hypot(Globe.dx(x-this.startX),z-this.startZ)<this.gates[0].half;
     const gates=reuse?this.gates:this.lay(x,z,ship,wx,wz);
     if (!gates) return '附近水浅或回转余地不足，到开阔水面再试航';
+    if (handoffRenderer('trial')) return '正在切换试航画面';
     trialBuoys.prepare();
     if (!reuse) {this.startX=x; this.startZ=z;}
     this.windX=wx; this.windZ=wz; this.wind=wind;

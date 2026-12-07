@@ -73,6 +73,18 @@ async function queuedVoyage(page, site) {
   assert.ok(site.requests.includes(local));
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
   assert.equal(await page.evaluate(() => gl.getError()), 0);
+  await checkExperimentModule(page);
+  assert.equal(site.requests.filter(name => /^assets\/render\/three\.[\da-f]{16}\.js$/.test(name)).length, 1);
+}
+
+async function checkExperimentModule(page) {
+  // Importing the optional code must neither acquire the game's canvas nor start a second voyage.
+  await page.evaluate(async () => {
+    const game = window.GAME;
+    const [first, second] = await Promise.all([loadThreeExperiment(), loadThreeExperiment()]);
+    if (first !== second || typeof first.createRenderer !== 'function' || window.GAME !== game)
+      throw new Error('The optional renderer must be a shared, lazily initialized module');
+  });
 }
 
 async function checkIcons(page, online) {
@@ -104,6 +116,14 @@ async function retryAndDirectVoyage(page, site) {
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
 }
 
+async function missingExperiment(page, site) {
+  await page.route('**/assets/render/three.*.js', route => route.abort());
+  await page.goto(site.url + '?scene=13&renderer=webgpu');
+  await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
+  assert.deepEqual(await page.evaluate(() => [LoneSailRenderer.actual, voyage.id, underway]), ['legacy', '13', true]);
+  assert.match(await page.evaluate(() => LoneSailRenderer.fallbackReason), /Three\.js/);
+}
+
 async function offlineVoyage(page) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lone-sail-offline-'));
   try {
@@ -121,6 +141,7 @@ async function offlineVoyage(page) {
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
+    await checkExperimentModule(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     assert.equal(await page.evaluate(() => gl.getError()), 0);
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'sloop'));
@@ -136,7 +157,7 @@ async function offlineVoyage(page) {
   let site;
   try {
     site = await startSite();
-    for (const test of [queuedVoyage, retryAndDirectVoyage, offlineVoyage]) {
+    for (const test of [queuedVoyage, retryAndDirectVoyage, missingExperiment, offlineVoyage]) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));

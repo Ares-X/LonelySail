@@ -23,9 +23,13 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 #107 提供七场景基准、真实 rAF 和可选异步 GPU 查询。该 PR 的另一次 M3 Max 桌面长航使用无头 Chrome、自动画质，多数帧内部为 720p。#85 继续跟踪固定 1080p、移动设备、热量和功耗。#116 已在天空、海面和远景的采样点直接混合两层雨幕历史；其自然阵雨实测 3 轮 p95 的中位数由 28.0 变为 28.4 ms。#115 仍跟踪玩家端云运动及手机真机验收。[性能任务 #85](https://github.com/Ares-X/LonelySail/issues/85) · [工具与历史长航 #107](https://github.com/Ares-X/LonelySail/pull/107) · [雨幕实现及实测 #116](https://github.com/Ares-X/LonelySail/pull/116) · [云层验收 #115](https://github.com/Ares-X/LonelySail/issues/115)
 
-## A 的渲染通道和资源归属
+## 模拟与绘制的边界
 
-下表按海面视图的实际执行顺序列出共享附件。进水下遗址时改走水柱、浮游粒子和最终合成。船厂另在自己的预览目标绘制。原生 GPU 上下文拥有各通道的纹理和 FBO；窗口尺寸和质量档变化时由 `render/targets.js` 回收并重建动态目标。[原生帧图](../../src/render/frame.js) · [静态及动态目标](../../src/render/targets.js)
+`src/startup/frame-loop.js` 拥有时钟、暂停和模拟步进预算。模拟更新风、解析波、浮力、船位、相机和音频。绘制协调器从完成的模拟步借用相机、波形数组、船型几何、码头、水色、光照、风程、模拟时刻与实际尺寸。后端拥有自己的网格上传、材质、目标、历史和释放。重复绘制同一时刻须保持相同的船位、波相和云相。增加渲染后端时，航行时钟和 IndexedDB 存档仍由原有模块管理。[帧循环](../../src/startup/frame-loop.js) · [绘制协调器](../../src/render/coordinator.js) · [海况步进](../../src/voyage/sea-state.js)
+
+### A 的渲染通道和资源归属
+
+下表按海面视图的实际执行顺序列出共享附件。进水下遗址时改走水柱、浮游粒子和最终合成。船厂另在自己的预览目标绘制。原生 GPU 上下文拥有各通道的纹理和 FBO；窗口尺寸和质量档变化时由 `render/targets.js` 回收并重建动态目标。[原生帧图](../../src/render/frame.js) · [静态目标](../../src/render/legacy/static-targets.js) · [动态目标](../../src/render/targets.js)
 
 | 通道 | 主要输入 → 输出 | 下游约束和迁移成本 |
 | --- | --- | --- |
@@ -39,11 +43,19 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 原生颜色目标以 `EXT_color_buffer_float` 决定 `RGBA16F` 或 `SRGB8_ALPHA8`，兼容路径通过 `ColorStorage` UBO 同步写入和采样倍率。主深度是可采样的 `DEPTH_COMPONENT24`。多采样同时受颜色、深度的支持采样数和实际 FBO 完整性限制。材质贴图遵守颜色空间，法线、深度和数值历史应按数据读取。迁移时要用岸线、船帆和倒影镜头分别核查纹理 Y 方向、混合和遮挡。[原生 GL 与格式选择](../../src/render/webgl.js) · [深度雾及合成着色器](../../src/shaders/composite.js)
 
-## 候选实现
+## 候选实现及兼容范围
 
-原型锁定 Three.js 0.187.0 与 esbuild 0.28.2。在线实验模块按内容命名和按需加载，离线 HTML 内含相同的模块。引擎选择先于画布上下文和资源的创建；候选请求 adapter、device 并确认首帧后，才记录实际后端。初始化失败按 WebGPU、Three WebGL2、原生 WebGL2 的次序恢复，各次尝试分配独立画布。航行同时只使用一个后端、一套时钟和一个存档库。[Three WebGPURenderer](https://threejs.org/docs/pages/WebGPURenderer.html)
+固定 Three.js `0.187.0`，构建工具 esbuild `0.28.2`。候选使用 `three/webgpu`、`three/tsl` 和 node materials。Three 的 WebGPURenderer 要求迁移自定义 GLSL 材质和原有后处理。生产源码继续通过清单构建为经典脚本。候选模块单独打包并附 Three 的 MIT 许可，在线以哈希命名、按需加载；离线 HTML 内嵌同一模块。启动须分别验证 HTTPS 和本地文件的 adapter、device、上下文、编译与首帧。[Three 迁移指南](https://threejs.org/manual/pages/webgpurenderer) · [TSL API](https://threejs.org/docs/pages/TSL.html) · [候选打包入口](../../tools/bundle-three.cjs)
 
-首批对照移植真实解析波、云历史、船体和港口。需要分别验证线性颜色、WebGPU 与 WebGL 裁剪深度约定、独立的深度附件、MSAA、镜面倒影和历史读写。FFT 单独按 #114 评估。只有达到以下门槛才将完整玩法迁至新后端。
+| 请求 | 后端、坐标和资源 | 失败与诊断 |
+| --- | --- | --- |
+| 默认或 `?renderer=legacy` | 原生 WebGL2，裁剪深度 −1…1，沿用上表资源 | 沿用一次自动图形恢复、低显存档及航行检查点 |
+| `?renderer=webgpu` | 优先请求 adapter/device，通过 Three 的公开坐标系统确认后端。保留原镜头偏移，转换投影 Z 至 0…1，TSL 生成 WGSL | 初始化失败时在新画布试 Three WebGL2，再退原生。启动后可查询 `window.LoneSailRenderer` 的请求、实际后端和原因 |
+| `?renderer=forceWebGL` | Three WebGPURenderer 的 WebGL2 后端，GLSL、裁剪深度 −1…1，在独立画布创建全部资源 | 失败回原生。计时样本按实际后端标明。手动回到默认入口可移除 `renderer` 参数 |
+
+候选 PBR 船壳、帆和近港码头取自游戏的程序化几何。海面移植几何波段、风浪波包、浪峰泡沫近似和镜面反射。天空使用两张时间切片插值。原型的海网格密度、泡沫、天空历史和雾算法与 A 有差异；原生完整的雨幕体积、船尾流、海床折射、生物、景观、接触阴影和后处理仍需逐项对齐。即使同为 1280×720，当前场景的帧率也只能反映各自工作量。[候选场景与后端](../../src/experimental/three/index.js) · [海面](../../src/experimental/three/ocean.js) · [云历史](../../src/experimental/three/clouds.js) · [船与港口](../../src/experimental/three/scene-assets.js)
+
+容量验收需记录实际纹理尺寸上限、颜色格式的渲染/过滤能力、深度格式、MSAA 与成功分配的附件。WebGPU 的 `timestamp-query` 和 GL 的异步计时扩展各自探测；只有收到有效 GPU 查询结果才报告 GPU 毫秒。后续 compute 应另用同一后端的开关复测 dispatch 和内存，WebGL2 可选 fullscreen ping-pong 或解析波。FFT 继续由 #114 对照。Three 的 storage texture 仅适用于 WebGPU；保留 CPU 浮力，使 GPU 工作不阻塞操船。[WebGPURenderer 参数](https://threejs.org/docs/pages/WebGPURenderer.html) · [StorageTexture 适用范围](https://threejs.org/docs/pages/StorageTexture.html) · [波谱实验 #114](https://github.com/Ares-X/LonelySail/issues/114)
 
 ## 推广门槛
 

@@ -1,5 +1,5 @@
-gl.flush();
-const emptyVAO = gl.createVertexArray();
+if (gl) gl.flush();
+const emptyVAO = gl?.createVertexArray();
 const oceanMeshes = new Map();
 function currentOceanMesh() {
   const profile=RT.profile;
@@ -30,14 +30,6 @@ if (voyage || recoveredVoyage) {
   } catch {}
 }
 let vessel = vesselMeshes(Boat.ship);
-for (const I of outerSkerries) {
-  const b = new MeshBuilder();
-  addShoreRocks(b,I,[.077,.084,.078],Math.round(I.R*29),180);
-  I.scenery=b.build();
-}
-const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
-const islHorizon = buildIslandMesh(48, [13, 14, 3]);
-const mainlandCoast=buildIslandMesh(112,[30,26,3]);
 // Every vertex lands on the height lattice (or a power-of-two subset).
 // Cull mainland patches individually so a near cape never refines its far side.
 function buildReliefMesh(cells){
@@ -51,7 +43,6 @@ function buildReliefMesh(cells){
   }
   return {...makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices)),count:indices.length};
 }
-const reliefMesh=buildReliefMesh(32);
 const horizonReliefMeshes=new Map();
 
 // Project a native survey cell onto the screen. Between levels the new
@@ -98,33 +89,43 @@ function drawReliefPatches(P,I,lx,lz,vp,detail){
 }
 const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
-for(const I of Islands.worldLand){
-  if(I.grove) I.scenery=buildAtollGrove(I);
-  // Keep the actual ice front visible while its view-dependent rings stream.
-  if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
-}
-const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
-for(const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
-for (const I of Islands.landmarks) {
-  if (I.kind === 'arch') I.scenery = buildStoneArch(I);
-  if (I.kind === 'dagon-tablet') {
-    I.scenery=finishScenery(buildDagonTablet(I,false));
-    if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,2600,buildDagonTablet(I,true),true);
-  }
-  if (I.kind === 'devil-reef') {
-    const ledges=new MeshBuilder();
-    addShoreRocks(ledges,I,[.115,.135,.137],733,62,.44);
-    I.scenery=ledges.build();
-    if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,1100,ReefSwimmers.modelRows(),true);
-  }
-  if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
-  if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
-  if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
-  if (I.kind === 'needles' || I.kind === 'lighthouse') {
-    const basalt=I.kind === 'needles', b=new MeshBuilder();
-    if(!basalt){finishScenery(addIslandScrub(b,I));addCapeRockfall(b,I);addKeeperGrasses(b,I);}
-    addShoreRocks(b,I,basalt?[.13,.145,.148]:[.25,.235,.187],basalt?815:392,110);
+// Both renderers consume the port meshes. Their fenders also constrain the hull.
+for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
+
+const {islHi,islLo,islHorizon,mainlandCoast,reliefMesh,whaleMesh,lightMesh} =
+  useLegacyGraphics ? buildLegacyScenery() : {};
+function buildLegacyScenery() {
+  for (const I of outerSkerries) {
+    const b = new MeshBuilder();
+    addShoreRocks(b,I,[.077,.084,.078],Math.round(I.R*29),180);
     I.scenery=b.build();
   }
+  const islHi = buildIslandMesh(220, [56, 70, 8]), islLo = buildIslandMesh(100, [24, 30, 4]);
+  const islHorizon = buildIslandMesh(48, [13, 14, 3]);
+  const mainlandCoast=buildIslandMesh(112,[30,26,3]);
+  for(const I of Islands.worldLand){
+    if(I.grove) I.scenery=buildAtollGrove(I);
+    // Keep the actual ice front visible while its view-dependent rings stream.
+    if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
+  }
+  const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
+  for (const I of Islands.landmarks) {
+    if (I.kind === 'arch') I.scenery = buildStoneArch(I);
+    if (I.kind === 'dagon-tablet') {
+      I.scenery=finishScenery(buildDagonTablet(I,false));
+      if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,2600,buildDagonTablet(I,true),true);
+    }
+    if (I.kind === 'devil-reef') {
+      const ledges=new MeshBuilder();
+      addShoreRocks(ledges,I,[.115,.135,.137],733,62,.44);
+      I.scenery=ledges.build();
+      if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,1100,ReefSwimmers.modelRows(),true);
+    }
+    if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
+    if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
+    if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
+    if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
+  }
+  return {islHi,islLo,islHorizon,mainlandCoast,reliefMesh:buildReliefMesh(32),whaleMesh,lightMesh};
 }
 Waves.init(20261204);

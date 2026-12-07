@@ -34,7 +34,7 @@
         if (bootRoot.dataset.boot === 'loading' && !bootRoot.hasAttribute('data-controls-ready'))
           showError('航行程序未完整载入，请刷新页面。');
       };
-      document.head.appendChild(script);
+      startVoyageRuntime(() => document.head.appendChild(script));
     }
     if (direct || document.hidden) return run();
 

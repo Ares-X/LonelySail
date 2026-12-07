@@ -1,0 +1,314 @@
+// A conservative box must overlap all six clip planes of the requested view.
+// Island boxes are centered on the sea; birds pass their altitude explicitly.
+function inView(vp, x, z, radius, height, y=0) {
+  for (let axis = 0; axis < 3; axis++) for (let sign = -1; sign <= 1; sign += 2) {
+    const nx=vp[3]+sign*vp[axis], ny=vp[7]+sign*vp[axis+4], nz=vp[11]+sign*vp[axis+8];
+    const farCorner=nx*x+ny*y+nz*z+vp[15]+sign*vp[axis+12]+radius*(Math.abs(nx)+Math.abs(nz))+height*Math.abs(ny);
+    if (farCorner < 0) return false;
+  }
+  return true;
+}
+
+function buildTrialBuoy(port) {
+  const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
+  const paint = port ? [.69,.104,.038] : [.85,.76,.52];
+  const barrel = [[-.83,.42],[-.50,.65],[.09,.73],[.57,.66],[.82,.50]];
+  // Curved staves have individual faces and a narrow dark seam at each joint.
+  function stavePoint(angle, ring) {
+    return [ring[1]*Math.cos(angle),ring[0],ring[1]*Math.sin(angle)];
+  }
+  for (let i=0; i<16; i++) {
+    const a=i*TAU/16, end=(i+1)*TAU/16;
+    const shade=.80+.19*Math.sin(i*2.39);
+    for (let j=1; j<barrel.length; j++) {
+      const lo=barrel[j-1], hi=barrel[j], seam=end-.019;
+      const color=scale3(j<3 ? oak : paint,shade*(j===1?.54:1));
+      b.quad(stavePoint(a,lo),stavePoint(a,hi),stavePoint(seam,hi),stavePoint(seam,lo),color,15);
+      b.quad(stavePoint(seam,lo),stavePoint(seam,hi),stavePoint(end,hi),stavePoint(end,lo),iron,0);
+    }
+  }
+  const ring=(y0,y1,r0,r1,col,mat=0)=>b.cyl([0,y0,0],[0,y1,0],r0,r1,16,col,mat,true);
+  ring(-.25,-.15,.70,.71,iron);
+  ring(.49,.56,.681,.671,iron);
+  ring(.80,.84,.517,.497,oak,15);
+  ring(.84,3.86,.115,.057,oak,15);
+  ring(1.32,1.83,.108,.099,paint);
+  if (port) {
+    // The red mark carries the bronze passage bell below its lamp.
+    const bronze=[.48,.30,.105];
+    b.cyl([0,1.70,0],[.39,1.70,0],.045,.045,6,iron,0);
+    b.cyl([.34,1.64,0],[.34,1.48,0],.06,.12,9,bronze,2);
+    b.cyl([.34,1.48,0],[.34,1.40,0],.12,.19,9,bronze,2);
+    b.cyl([.34,1.46,0],[.34,1.36,0],.025,.035,6,iron,0);
+  }
+  // A caged oil light below the halyard keeps the entrance legible at night.
+  ring(1.96,2.04,.20,.235,iron);
+  ring(2.04,2.35,.19,.16,[.63,.45,.21],3);
+  ring(2.35,2.45,.24,.13,iron);
+  for (let i=0;i<6;i++) {
+    const a=i*TAU/6, x=Math.cos(a), z=Math.sin(a);
+    b.cyl([.20*x,2.03,.20*z],[.175*x,2.35,.175*z],.014,.014,5,iron,0);
+  }
+  for (const y of [2.70,3.78]) ring(y,y+.054,.085,.085,[.41,.31,.17],2);
+  // The free tip and both hems use the vessel pennant's wind deformation.
+  const length=2.05, top=3.80, hoist=1.05;
+  const vertex=(t,hem)=>[0,top-hoist*(.47*t+hem*(1-t)),-length*t];
+  for (let j=0;j<16;j++) {
+    const a=j/16, c=(j+1)/16, color=j===2 || j===3 ? (port?[.88,.74,.46]:[.51,.104,.038]) : paint;
+    b.tri(vertex(a,0),vertex(c,0),vertex(a,1),color,14,[[a,length,0],[c,length,0],[a,length,1]]);
+    if (j<15) b.tri(vertex(c,0),vertex(c,1),vertex(a,1),color,14,[[c,length,0],[c,length,1],[a,length,1]]);
+  }
+  return b.build();
+}
+const trialBuoys = {
+  prepare() {
+    if (!this.meshes) this.meshes=[buildTrialBuoy(true),buildTrialBuoy(false)];
+  },
+  draw(P, gate, lanternPos) {
+    if (!gate) return;
+    if (this.gate!==gate || this.time!==S.simT) {
+      this.gate=gate; this.time=S.simT;
+      const centerX=Boat.x + Globe.dx(gate.x - (Waves.originX+Boat.x)), centerZ=gate.z-Waves.originZ;
+      this.models=[1,-1].map(side=>{
+        const x=centerX + side*gate.dz*gate.half, z=centerZ - side*gate.dx*gate.half;
+        // Sample across the barrel footprint so short wavelets do not flick its mast.
+        const l=Waves.height(x-.64,z), r=Waves.height(x+.64,z), f=Waves.height(x,z+.64), a=Waves.height(x,z-.64);
+        return M4.trs([x,(l+r+f+a)*.25,z],0,-.68*Math.atan2(f-a,1.28),.68*Math.atan2(r-l,1.28));
+      });
+    }
+    setU(P,'uApparent',Boat.tw);
+    for (let i=0;i<2;i++) {
+      const m=this.meshes[i];
+      setU(P,'uT',S.t + i*.37);
+      setU(P,'uModel',this.models[i]);
+      setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
+      gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
+    }
+    setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
+  }
+};
+
+const sceneryBatches=[];
+function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
+  const W = Weather.cur, lights = [];
+  let batchCount=0;
+  let P = depthOnly ? PR.islDepth : PR.isl;
+  gl.useProgram(P.p);
+  const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
+  if(!depthOnly){
+    common(P,eye); setU(P,'uCamPos',eye);
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY,coastMaterials.texture);
+    gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
+    gl.activeTexture(gl.TEXTURE0);
+    setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
+  }
+  setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
+  const viewScale=.5/Math.tan(Cam.fov/2);
+  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?RT.mirrorH*.84*viewScale:mainFocalPixels;
+  for (const I of Islands.active) {
+    const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
+    if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
+    const d=Math.hypot(lx-eye[0],lz-eye[2]);
+    setU(P,'uSilt',I.silt ? 1 : 0);
+    setU(P,'uSandCay',I.sandCay ? 1 : 0);
+    setU(P,'uLimestone',I.kind === 'arch' ? 1 : 0);
+    setU(P,'uKeeperCape',I.kind === 'lighthouse' ? 1 : 0);
+    setU(P,'uNeedleCoast',I.kind === 'needles' ? 1 : 0);
+    setU(P,'uPineCoast',I.kind === 'pines' ? 1 : 0);
+    setU(P,'uWorldCoast',I.glacier?3:I.iceCap?(I.landGroup==='south-ice'?2.25:2):I.grove?1:0);
+    setU(P,'uBedrock',I.bedrock || [0,0,0]);
+    setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
+    setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
+    const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
+    const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
+    const ice=I.iceCap && polarSceneryView(I,I.R*mainFocalPixels/Math.max(d-I.R,1),frameTime);
+    setU(P,'uIceParentMix',ice?ice.parentMix:0);
+    let m=ice ? ice.mesh : I.surveyMeshes ? I.surveyMeshes[lod] :
+      lod===2 ? islHorizon : lod===1 ? islLo : islHi;
+    let surveyLevel=0, hasSurvey=false;
+    if(I.bedrock){
+      const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
+      const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
+      const mainPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
+      // Begin filling the next survey before new vertices become visible.
+      surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
+      hasSurvey=bindCoastalSurvey(P,I,surveyLevel,frameTime);
+      if(hasSurvey){
+        // In the mirror the eye is below the waterline and sees both sides
+        // of clipped shoreline triangles. The main view sees the upward face.
+        if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
+        drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
+        if(!mirrored)gl.disable(gl.CULL_FACE);
+      }else m=islHorizon;
+    }else{
+      bindCoastalSurvey(P,I,0,frameTime);
+    }
+    if(I.landGroup && !I.bedrock && !I.grove && !I.iceCap){
+      const coastDistance=d-I.R*1.42;
+      m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
+    }
+    if(!hasSurvey){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
+    if(depthOnly)continue;
+    const batch=sceneryBatches[batchCount] ||= {meshes:[], model:M4.ident()};
+    const props=batch.meshes;
+    props.length=0;
+    if(I.landGroup && I.bedrock && I.R>1250 && d<I.R*1.65+1800)
+      collectMainlandBanks(I,lx,lz,eye,vp,props);
+    // Mangrove foliage changes the skyline well beyond the range at which
+    // the thin roots resolve. Keep the same crowns in both colour passes.
+    if(I.grove && d<2300){
+      if(!I.groveWood)prepareGroveWood(I,true);
+      props.push(I.groveWood);
+    }
+    const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
+    if (I.scenery && d<sceneryRange) {
+      const relief=I.kind===tabletSite.kind && d<900 && nearbyScenery.get(tabletSite.id)?.mesh;
+      props.push(relief || I.scenery);
+    }
+    else if(!I.scenery && I.bedrock && I.R<=1250 && (I.sandCay?d<I.R+970:I.H>10 && d<I.R+3400)){
+      const scrub=nearbyScenery.get(I.s) ||
+        requestScenery(I.s,I.x,I.z,I.R+(I.sandCay?1800:4500),buildScrubMesh(I));
+      if(scrub.mesh?.count)props.push(scrub.mesh);
+    }
+    if(props.length){
+      batch.island=I;batch.surveyLevel=surveyLevel;
+      batch.model[12]=lx;batch.model[14]=lz;batchCount++;
+    }
+    if (I.light) lights.push({p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
+  }
+  if(depthOnly)return;
+  P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
+  gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
+  setU(P,'uBreakerReach',breakerReach);
+  setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
+  gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
+  const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
+  if(cabinWick) {
+    const wick=M4.xform(Boat.model,junkShelter.wick);
+    const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+    setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
+  }
+  drawVessel(P,vessel,Boat,!mirrored);
+  if(cabinWick) setU(P,'uSecondLamp',[0,0,0,0]);
+  Anchorage.draw(P);
+  const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
+  if (convoyLamp) {
+    if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
+    setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
+  }
+  const mailLamp=MailboatWater.draw(P,vp,eye,typeof OffshoreMail==='undefined'?null:OffshoreMail.live);
+  if (mailLamp) {
+    if (!mirrored) lights.push(mailLamp);
+    setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
+  }
+  trialBuoys.draw(P,SailTrial.currentGate,lanternPos);
+  const packetLamp=MailRelay.draw(P,vp,eye);
+  if (packetLamp) {
+    if (!mirrored && packetLamp.intensity>.05) lights.push(packetLamp);
+    setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
+  }
+  ShoreSalvage.draw(P);
+  setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
+  if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
+  setU(P,'uWet',1);
+  if (Fishing.phase !== 'off' || Schools.surfacing.length) FishingVisual.draw(P,mirrored,vp,eye);
+  if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
+  if(ReefSwimmers.bodies.length){ReefSwimmers.draw(vp,eye,mirrored);gl.useProgram(P.p);}
+  for (const whale of Whales.list) {
+    if (whale===omit) continue;
+    setU(P,'uWhaleGlow',whale.glow || 0);
+    setU(P,'uModel',whale.model); setU(P,'uBend',whale.bend); setU(P,'uFluke',whale.fluke);
+    gl.bindVertexArray(whaleMesh.vao); gl.drawArrays(gl.TRIANGLES,0,whaleMesh.count);
+  }
+  setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  for(let i=0;i<batchCount;i++){
+    const batch=sceneryBatches[i];
+    bindCoastalSurvey(P,batch.island,batch.surveyLevel,frameTime);
+    setU(P,'uModel',batch.model);
+    for(const mesh of batch.meshes){
+      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    }
+    batch.meshes.length=0;
+  }
+  setU(P,'uReliefSurvey',[0,0,0,0]);
+  gl.activeTexture(gl.TEXTURE0);
+  // Fixed pier and moored lighter participate in the normal reflection pass.
+  // Warm running lamp at home, paired green leading lights after the lens arrives.
+  for(const port of HARBOURS){
+    const work=harbourWorks[port.id], floating=port.id==='home';
+    const x=Globe.dx(port.x-Waves.originX)+work.x,z=port.z-Waves.originZ+work.z;
+    if(Math.hypot(x-eye[0],z-eye[2])>1200 || !inView(vp,x,z,work.gangway+11,13)) continue;
+    const model=harbourModel(x,z,floating);
+    const fitted=!!Ledger.state?.freight?.lensInstalled;
+    const escort=FogVoyage.live;
+    // Before the lens delivery the keeper puts one low oil wick in the near
+    // pier housing for the returning fishing boat. The paired greens stay earned.
+    const wick=!floating && !fitted && escort?.stage==='escort' && escort.leg===FogWater.routes[escort.route].length-1;
+    const colour=floating||wick?[1,.59,.22]:[.19,1,.60];
+    const lamps=work.lamps.map(p=>M4.xform(model,p));
+    const signal=fitted&&!floating?Freight.lampSignal():0;
+    const intensity=floating || fitted ? S.lanternOn+signal : (wick ? .72*S.lanternOn : 0);
+    const secondary=fitted?intensity:0;
+    setU(P,'uModel',model);setU(P,'uLanternCol',colour);setU(P,'uLanternOn',intensity);
+    setU(P,'uLanternPos',lamps[0]); setU(P,'uSecondLamp',lamps[1]?[...lamps[1],secondary]:[0,0,0,0]);
+    gl.bindVertexArray(work.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,work.mesh.count);
+    ShoreSalvage.drawRack(P,port,work,model);
+    if(!mirrored) for(let i=0;i<lamps.length;i++){
+      const power=i===0?intensity:secondary;
+      if(power>.05) lights.push({harbour:true,p:lamps[i],colour,intensity:power});
+    }
+  }
+  setU(P,'uSecondLamp',[0,0,0,0]);
+  setU(P,'uLanternCol',[1,.79,.48]);
+  for (const light of lights) {
+    if(light.harbour || light.vessel) continue;
+    const bearing=Math.atan2(eye[0]-light.p[0],eye[2]-light.p[2]);
+    // One sweep per revolution. The coast bears a faint pilot between flashes.
+    light.fl=Math.pow(Math.max(0,Math.cos((S.t+light.ph)*.8-bearing)),12);
+    setU(P,'uLanternPos',[light.p[0],light.p[1]+lighthouseLensY,light.p[2]]);
+    setU(P,'uModel',M4.trs(light.p,0,0,0)); setU(P,'uLanternOn',S.lanternOn*(.045+3.1*light.fl));
+    gl.bindVertexArray(lightMesh.vao); gl.drawArrays(gl.TRIANGLES,0,lightMesh.count);
+  }
+  return lights;
+}
+
+function drawNavigationLights(W, lights, lanternPos) {
+  const beacon = S.lanternOn;
+  gl.blendFunc(gl.ONE, gl.ONE);
+  if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
+    const P = PR.glow; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
+    const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
+    setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
+    gl.bindVertexArray(emptyVAO);
+    const toEye=Cam.pos.map((v,i)=>v-lanternPos[i]), range=Math.hypot(...toEye);
+    // Place the wick at the near face of its glass, still behind any intervening rail or sail.
+    setU(P,'uP',add3(lanternPos,scale3(toEye,.12/Math.max(range,.12))));
+    setU(P,'uSize',Math.min(.09*RT.h,3.+focal*(.41+.28*haze)/Math.max(1.,range)));
+    setU(P,'uCol',scale3([1.,.46,.14],beacon*.44*Math.exp(-range*W.fog)));
+    gl.drawArrays(gl.POINTS,0,1);
+    for (const L of lights) {
+      if(L.harbour || L.vessel){
+        const delta=Cam.pos.map((value,axis)=>value-L.p[axis]),d=Math.hypot(...delta);
+        setU(P,'uP',add3(L.p,scale3(delta,.32/Math.max(1,d))));
+        setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
+        setU(P,'uCol',scale3(L.colour,L.intensity*2.8*Math.exp(-d*W.fog)));
+        gl.drawArrays(gl.POINTS,0,1);
+        continue;
+      }
+      const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
+      const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
+      if (L.d<2500) {
+        const bearing=(S.t+L.ph)*.8, reach=310/(1.+W.fog*210.);
+        setU(P,'uP',gp); setU(P,'uBeam',[reach*Math.sin(bearing),-.012*reach,reach*Math.cos(bearing)]);
+        setU(P,'uCol',scale3([1.,.80,.57],beacon*(.025+.13*haze)*Math.exp(-L.d*W.fog)));
+        gl.drawArrays(gl.POINTS,0,48);
+        setU(P,'uBeam',[0,0,0]);
+      }
+      setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
+      const opticPixels=RT.h*.56/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
+      setU(P,'uSize',Math.max(2,Math.min(12,opticPixels)+(4.+(18.+7.*haze)*Math.sqrt(L.fl))*RT.h/900));
+      setU(P,'uCol',scale3([1,.79,.48],beacon*(.08+4.2*L.fl)*Math.exp(-L.d*W.fog*.8)));
+      gl.drawArrays(gl.POINTS, 0, 1);
+    }
+  }
+}

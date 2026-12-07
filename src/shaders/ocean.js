@@ -167,15 +167,6 @@ float sternRelief(vec3 p){
   return sternShoulder(p-vec3(gap,0.,0.),uSternHead.x,uSternHead.x,L,halfBeam)
        + sternShoulder(p+vec3(gap,0.,0.),uSternHead.y,uSternHead.y,L,halfBeam);
 }`;
-// The advected wind is periodic over 512 m. Its storm-dependent strength
-// is linear, so the ocean can interpolate two signed coefficients per site.
-function windPatch(x,z,storm){
-  const cross=TAU*(x-z)/512;
-  const phase=TAU*(x+2*z)/512+.85*Math.sin(cross);
-  const band=Math.sin(phase), shear=-.32*Math.sin(2*phase);
-  const eddy=Math.sin(TAU*(2*x-z)/128+.6*Math.sin(2*cross));
-  return {base:.72*band+.28*eddy, shear:.72*shear, turn:Math.sin(cross+band+storm*shear)};
-}
 function bindWindPatches(ocean){
   const field=new Uint32Array(64*64);
   for(let z=0;z<64;z++) for(let x=0;x<64;x++){
