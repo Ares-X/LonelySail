@@ -5,6 +5,10 @@ const EncounterWatch = {
     const endpoint=bootRoot.dataset.communityApi;
     if (!endpoint || !globalThis.RTCPeerConnection || !globalThis.crypto?.subtle || !globalThis.indexedDB) return;
     const panel=byId('chart-encounters'), start=byId('encounter-toggle');
+    const options=byId('encounter-options'), create=byId('encounter-invite-create');
+    const preview=byId('encounter-invite-preview'), join=byId('encounter-invite-join');
+    const share=byId('encounter-invite-share'), link=byId('encounter-invite-link');
+    const note=byId('encounter-invite-note'), revoke=byId('encounter-invite-revoke');
     const watch=byId('encounter-watch'), leave=byId('encounter-leave');
     const chartStatus=byId('encounter-chart-status'), deckStatus=byId('encounter-deck-status');
     const messages={
@@ -13,12 +17,27 @@ const EncounterWatch = {
       retrying:'连接中断，正在重试…', superseded:'已在另一个标签页开启偶遇。',
       unavailable:'暂时无法联机，可以继续单机航行。',
       paused:'回到正常速度自由航行后继续搜寻。',
-      offline:'网络已断开，可以继续单机航行。'
+      offline:'网络已断开，可以继续单机航行。',
+      creating:'正在准备私人邀请…', waiting:'等待朋友加入…',
+      joining:'正在加入结伴…', rejoining:'等待同行的朋友重新连接…',
+      introducing:'朋友已加入，正在尝试直连…', together:'已与朋友直连',
+      revoking:'正在撤销邀请…', revoked:'邀请已撤销。',
+      expired:'邀请已过期，或房主已结束邀请。', full:'这份邀请已有两位船长。',
+      shallows:'请驶到附近有足够水深的海域，再创建邀请。',
+      depart:'请先启航并恢复正常速度，再邀请朋友。',
+      invalid:'邀请链接无效。', left:'已离开结伴，链接会按原有效期失效。'
     };
-    let requested=false, suspended=false, timer=null;
+    let requested=false, suspended=false, timer=null, invitation=null, room=null, meeting=null;
+    let incoming=companionDeparture ? companionInvite : null;
     const show=state=>{
       if (panel.dataset.state===state) return;
-      const message=messages[state] ?? messages.unavailable;
+      const privateMessages={
+        connecting:invitation?.create?'creating':'joining',
+        searching:room ? room.host?'waiting':'rejoining' : invitation?.create?'creating':'joining',
+        negotiating:'introducing',connected:'together'
+      };
+      const key=(invitation && privateMessages[state]) || state;
+      const message=messages[key] ?? messages.unavailable;
       panel.dataset.state=state;
       watch.dataset.state=state;
       chartStatus.textContent=message;
@@ -33,43 +52,137 @@ const EncounterWatch = {
       isShip:id=>FLEET.some(ship=>ship.id===id),
       onStatus:state=>{ if (requested && state!=='idle') show(state); },
       onPose:pose=>EncounterVessel.receive(pose),
-      onPeerLost:()=>EncounterVessel.clear()
+      onPeerLost:()=>EncounterVessel.clear(),
+      onInvite:accepted=>{
+        room=accepted;
+        invitation={code:room.code};
+        if (room.host) {
+          link.value=EncounterInvite.link(room.code,meeting);
+          share.hidden=false;
+        }
+        show(room.host?'waiting':'rejoining');
+      },
+      onInviteRejected:reason=>{
+        const state=['revoked','expired','full'].includes(reason) ? reason : 'unavailable';
+        disable(state);
+        if (!byId('chart').open) UI.toast(messages[state]);
+      }
     });
     this.network=network;
 
     function sync() {
       if (!requested) return;
-      if (document.hidden || suspended) { network.stop(); return; }
-      if (navigator.onLine===false) { network.stop(); show('offline'); return; }
-      if (!eligible()) { network.stop(); show('paused'); return; }
-      network.start();
+      if (document.hidden || suspended || navigator.onLine===false || !eligible()) {
+        network.stop();
+        revoke.disabled=false;
+        if (navigator.onLine===false) show('offline');
+        else if (!eligible()) show('paused');
+        return;
+      }
+      network.start(invitation);
     }
-    function disable() {
+    function disable(state='idle') {
       requested=false;
       clearInterval(timer);
       timer=null;
       network.stop();
+      invitation=room=meeting=null;
+      share.hidden=true;
+      link.value=note.textContent='';
+      revoke.disabled=false;
+      options.hidden=!!incoming;
       watch.hidden=true;
       start.textContent='开启偶遇';
       start.setAttribute('aria-pressed','false');
-      show('idle');
+      show(state);
+    }
+    function enable(mode=null,point=null) {
+      disable();
+      requested=true;
+      invitation=mode;
+      meeting=point;
+      options.hidden=!!mode;
+      watch.hidden=false;
+      if (!mode) {
+        start.textContent='关闭偶遇';
+        start.setAttribute('aria-pressed','true');
+      }
+      sync();
+      timer=setInterval(sync,500);
+    }
+    function closePreview() {
+      incoming=null;
+      preview.hidden=true;
+      options.hidden=false;
+      if (location.hash.startsWith('#sail-with=')) {
+        history.replaceState(history.state,'',location.pathname+location.search);
+      }
+    }
+    function revokeRoom() {
+      if (!network.revokeInvite()) {
+        note.textContent='请恢复连接后再撤销邀请。';
+        return false;
+      }
+      revoke.disabled=true;
+      note.textContent='';
+      show('revoking');
+      return true;
     }
     start.addEventListener('click',()=>{
       if (requested) { disable(); return; }
-      requested=true;
-      start.textContent='关闭偶遇';
-      start.setAttribute('aria-pressed','true');
-      watch.hidden=false;
-      sync();
-      timer=setInterval(sync,500);
+      enable();
     });
-    leave.addEventListener('click',disable);
+    create.addEventListener('click',()=>{
+      if (!eligible()) { show('depart'); return; }
+      const point=EncounterInvite.meetingAt(Weather.absX(),Weather.absZ());
+      if (!point) { show('shallows'); return; }
+      enable({create:true},point);
+    });
+    join.addEventListener('click',()=>{
+      if (!incoming) return;
+      const {code}=incoming;
+      closePreview();
+      byId('chart').close();
+      setSail(true);
+      enable({code});
+    });
+    byId('encounter-invite-decline').addEventListener('click',closePreview);
+    byId('encounter-invite-copy').addEventListener('click',async()=>{
+      const value=link.value;
+      if (!value) return;
+      try {
+        await navigator.clipboard.writeText(value);
+        if (link.value===value) note.textContent='已复制邀请链接。';
+      } catch {
+        if (link.value!==value) return;
+        link.focus();
+        link.select();
+        note.textContent='请复制已选中的链接。';
+      }
+    });
+    revoke.addEventListener('click',revokeRoom);
+    leave.addEventListener('click',()=>{
+      if (revoke.disabled || room?.host && revokeRoom()) return;
+      const state=room?.host ? 'left' : 'idle';
+      disable(state);
+      if (state==='left') UI.toast(messages.left);
+    });
     document.addEventListener('visibilitychange',sync);
     addEventListener('online',sync);
     addEventListener('offline',sync);
     document.addEventListener('freeze',()=>{ suspended=true; sync(); });
     document.addEventListener('resume',()=>{ suspended=false; sync(); });
-    addEventListener('pagehide',disable);
+    addEventListener('pagehide',()=>disable());
     panel.hidden=false;
+    if (location.hash.startsWith('#sail-with=')) {
+      panel.open=true;
+      if (incoming) {
+        preview.hidden=false;
+        options.hidden=true;
+      } else show('invalid');
+      UI.togglePanel('chart');
+      panel.scrollIntoView({block:'nearest'});
+      if (incoming) join.focus();
+    }
   }
 };
