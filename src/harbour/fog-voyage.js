@@ -55,7 +55,7 @@ const FogVoyage = {
       throw Error('航簿缺少完整的船位或航迹，无法续航。');
   },
   recordBoat(t) {
-    t.boat=voyagePosition();
+    t.boat={...voyagePosition(),flood:VoyageSurvival.flood};
   },
   async save(t=this.live) {
     if (!t) return;
@@ -230,17 +230,11 @@ const FogVoyage = {
       const saved=this.book?.active;
       if (!saved) throw Error('航簿已经收好。');
       if (!t || t.rest) {
-        if (Freight.current() || MailRelay.live || OffshoreMail.live || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
-          throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
-        const restored=await Ledger.change(d=>{
-          const s=d.fogVoyage?.active;
-          if (!s || s.id!==saved.id || s.owner!==saved.owner) throw Error('航簿刚在别处接上了，再看一眼。');
-          this.validateWatch(s);
-          s.owner=Freight.owner; s.rest=false; s.seq++;
-          return structuredClone(s);
+        t=this.trip=await Ledger.change(d=>{
+          const trip=d.fogVoyage?.active;
+          if (trip) this.validateWatch(trip);
+          return Shipyard.resumeContract(d,trip,saved,d.offshoreMail.active);
         });
-        t=this.trip=restored;
-        returnToVoyage(t.boat);
         if (t.boat.hourTgt==null && t.stage==='escort' && t.atSea===0) Weather.jumpHour(17.65);
       } else {
         t=await this.changeTrip(next=>{next.rest=false;}); PortOffice.panel.close(); setSail();

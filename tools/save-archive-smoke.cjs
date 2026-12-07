@@ -45,7 +45,7 @@ async function classicFleetMigration(browser) {
       delete account.fleet; delete account.navigation; delete account.freight.voyages;
       account.coins=387; account.shipyard.junk={name:'归潮',hull:2,dye:'indigo',wardrobe:['indigo','madder']};
       account.homeBay={owned:true,lit:true,ornament:'shell'};
-      localStorage.setItem('lone-sail.ship','junk');
+      localStorage.removeItem('lone-sail.ship');
       await new Promise((resolve,reject)=>{
         const tx=Ledger.db.transaction('accounts','readwrite');
         tx.objectStore('accounts').put(account,'captain');
@@ -60,7 +60,21 @@ async function classicFleetMigration(browser) {
       home:Ledger.state.homeBay,loss:Ledger.state.navigation.cargoLoss}));
     const expected={db:'lone-sail.harbour',channel:'lone-sail.harbour',active:'junk',coins:387,
       owned:['black-pearl','catamaran','corsair','junk','sloop'],fit:old.account.shipyard.junk,home:old.account.homeBay,loss:0};
-    assert.deepEqual(await fleet(),expected,'Opening an old captain retains the original hulls, outfits and fitted home');
+    assert.deepEqual(await fleet(),expected,'A classic captain without a ship preference keeps the original default junk, outfits and fitted home');
+    const watchShips=await page.evaluate(backup=>{
+      function pick(offshore,fog,preference) {
+        const old=structuredClone(backup);
+        old.storage['lone-sail.ship']=preference;
+        old.account.offshoreMail.active=offshore;
+        old.account.fogVoyage={active:fog};
+        return SaveArchive.parse(JSON.stringify(old)).account.fleet.active;
+      }
+      const mail={boat:{ship:'corsair'},rest:true}, escort={boat:{ship:'catamaran'},rest:true};
+      return [pick(mail,null,'junk'),pick(null,escort,'junk'),pick(mail,escort,'catamaran'),
+        pick({...mail,rest:false},escort,'catamaran'),pick(mail,{...escort,rest:false},'corsair')];
+    },old);
+    assert.deepEqual(watchShips,['corsair','catamaran','catamaran','corsair','catamaran'],
+      'Saved mission hulls outrank stale preferences, and a voyage still under way outranks a parked one');
     await page.locator('#save-import-file').setInputFiles({name:'classic-v2.json',mimeType:'application/json',
       buffer:Buffer.from(JSON.stringify(old))});
     await confirmArchiveImport(page);

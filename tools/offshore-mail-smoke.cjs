@@ -100,7 +100,7 @@ async function move(page,leg) {
         let dest=leg.point, keep=.87, aim;
         if (leg.kind==='out' || leg.kind==='home') {
           dest=Chart.target; reached=leg.kind==='out' ? courseTo(dest).range<290 : fix.canLand;
-          shorten=leg.kind==='home' && trip.stage==='tow' && trip.line==='long' && fix.homeRange<105 && fix.range<15 && Math.abs(Boat.u)<1.5;
+          shorten=leg.kind==='home' && trip.stage==='tow' && trip.line==='long' && fix.homeRange<105 && fix.strain<.35 && Math.hypot(Boat.u,Boat.v)<1.5;
           if (reached || shorten) break;
           if (PassagePilot.target) {
             press('X',trip.stage==='tow' && (fix.strain>.55 || (Keys.KeyX && fix.strain>.35)));
@@ -128,8 +128,8 @@ async function move(page,leg) {
         const slip=clamp(Math.atan2(Boat.v, Math.max(1,Boat.u)),-.19,.19);
         const current=angWrap(Boat.heading-wind), target=angWrap(desired-wind);
         let turn=angWrap(target-current-slip);
-        // Gybe when the shorter turn would leave a slow hull head to wind.
-        if (current*target<0 && Math.abs(current-target)<Math.PI) turn-=Math.sign(turn)*TAU;
+        // A free hull can gybe around the lee. A boat under tow takes the short turn.
+        if (trip.stage!=='tow' && current*target<0 && Math.abs(current-target)<Math.PI) turn-=Math.sign(turn)*TAU;
         const error=(turn-1.5*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<-.07?-1:1);
         press('A',error>.04); press('D',error<-.04);
         press('W',Boat.area<keep-.03); press('S',Boat.area>keep+.03);
@@ -146,14 +146,6 @@ async function move(page,leg) {
         speed:Math.hypot(Boat.u,Boat.v).toFixed(1),area:Boat.area.toFixed(2),leg:Chart.pilotage().mode,chart:Chart.target?.name,port:PortOffice.atPort()?.id};
     },leg);
     total+=last.n*.05;
-    if (process.env.MAIL_TRACE && leg.towing && total%100<25) console.log('towTrace',total,JSON.stringify(await page.evaluate(()=>{
-      const p=Chart.pilotage(), fix=OffshoreMail.fix();
-      return {clock:S.wt,sim:S.simT,spd:Boat.u,wind:Weather.cur.wind,risk:SeaRisk.current.id,from:Weather.windBearing(Weather.cur.storm),
-        heading:Boat.heading,aim:PassagePilot.heading,pilot:!!PassagePilot.target,tack:p.tack,mode:p.mode,x:Weather.absX(),z:Weather.absZ(),
-        goal:Chart.target?.name,d:fix.homeRange,strain:fix.strain,watch:PassagePilot.towWatch,phase:VoyageSurvival.phase,
-        bearing:p.aim,turn:p.turn,waypoint:p.points?.[0],wpt:p.nav?.range};
-    })));
-
     assert.ok(!last.ground,'Grounded on '+leg.kind+' '+JSON.stringify(last));
     if (leg.towing && last.stage==='aboard') {
       assert.ok(++recoveries<=2,'The line kept slipping under load');

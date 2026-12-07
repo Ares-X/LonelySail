@@ -61,6 +61,7 @@ const VoyageSurvival = {
       this.resetAtPort(nav.berth);
       if (wasWrecked) byId('launch').focus();
     }
+    this.nextSave=S.simT+6;
   },
   applyPosition(position) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
@@ -92,7 +93,7 @@ const VoyageSurvival = {
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});
   },
-  checkpoint(force=false) {
+  checkpoint(force=false,rescued=false) {
     if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway ||
         (!force && S.simT<this.nextSave)) return;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
@@ -102,6 +103,8 @@ const VoyageSurvival = {
       const nav=draft.navigation;
       if (nav.epoch!==epoch || nav.casualty || draft.fleet.active!==position.ship ||
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
+      // A tab still counting down the same fall cannot wreck the recovered ship.
+      if (rescued && nav.position?.swimmer) nav.epoch++;
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
@@ -253,7 +256,7 @@ const VoyageSurvival = {
     if (!this.canClimb()) return;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     Cam.first=true; UI.toast('已攀回船 · 先稳住船身');
-    this.checkpoint(true); this.refresh();
+    this.checkpoint(true,true); this.refresh();
   },
   keyboard(event,pressed) {
     if (this.phase==='aboard') return false;
@@ -274,8 +277,11 @@ const VoyageSurvival = {
     if (isVoyagePreview()) return null;
     try {
       const record=JSON.parse(localStorage.getItem(this.wreckKey));
-      if (record?.id && Number.isSafeInteger(record.epoch) && FLEET.some(ship=>ship.id===record.ship) &&
-          typeof record.reason==='string' && HARBOURS.some(port=>port.id===record.berth)) return record;
+      if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
+          !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
+          !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth)) return null;
+      if (record.journal) VoyageLog.validate({voyages:[{...record.journal,note:''}]});
+      return record;
     } catch {}
     return null;
   },
@@ -287,8 +293,10 @@ const VoyageSurvival = {
       ship:Boat.ship.id, berth:this.berth, reason:(this.reason?this.reason+' · ':'')+reason, death, weatherTime:S.wt};
     if (!isVoyagePreview()) {
       VoyageLog.begin();
-      VoyageLog.add('wreck:'+casualty.id,'海难 · '+reason);
-      casualty.journal=VoyageLog.snapshot(VoyageLog.pending.slice());
+      const events=VoyageLog.pending.slice();
+      if (events.length===VoyageLog.eventLimit) events.splice(1,1);
+      events.push({id:'wreck:'+casualty.id,label:'海难 · '+reason,...VoyageLog.position()});
+      casualty.journal=VoyageLog.snapshot(events);
     }
     this.pending=casualty;
     this.phase='wrecked'; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();

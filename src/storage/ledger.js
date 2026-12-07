@@ -20,10 +20,15 @@ const Ledger = {
         try { legacyShip=localStorage.getItem('lone-sail.ship'); } catch {}
       }
       if (!saved && !classicHullIds.includes(legacyShip)) return this.fresh();
-      // All five original hulls were available before ownership was introduced.
       if (saved?.navigation!==undefined) throw Error('航程缺少船队记录。');
       saved ??= this.fresh();
-      saved.fleet={active:classicHullIds.includes(legacyShip)?legacyShip:'sloop',
+      // A voyage checkpoint records the actual hull, including ships chosen by
+      // an authored scene. The old ship preference only tracked manual changes.
+      const watches=[saved.offshoreMail?.active,saved.fogVoyage?.active].filter(watch=>classicHullIds.includes(watch?.boat?.ship));
+      const underway=watches.filter(watch=>!watch.rest);
+      const ships=(underway.length?underway:watches).map(watch=>watch.boat.ship);
+      const selected=ships.find(id=>id===legacyShip) ?? ships[0] ?? (classicHullIds.includes(legacyShip)?legacyShip:'junk');
+      saved.fleet={active:selected,
         owned:Object.fromEntries(classicHullIds.map(id=>[id,true]))};
     }
     if (!record(saved.fleet) || !record(saved.fleet.owned) || typeof saved.fleet.active!=='string')

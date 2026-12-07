@@ -19079,7 +19079,8 @@ const Shipyard = {
   },
   requireVoyage(account) {
     if (isVoyagePreview()) throw Error('试航场景中不办理正式港务。');
-    if (account.navigation?.casualty || !VoyageSurvival.canAct) throw Error('请先回到船上或完成海难结算。');
+    if (account.navigation?.casualty || account.navigation?.position?.swimmer || !VoyageSurvival.canAct)
+      throw Error('请先回到船上或完成海难结算。');
     if (account.fleet.active!==Boat.ship.id) throw Error('当前船只已在另一标签页变更。请刷新航程。');
   },
   berthBlock(ship,account=Ledger.state) {
@@ -19090,6 +19091,36 @@ const Shipyard = {
       return '先交接或撤销在途委托';
     if (FishMarket.holdKg(account.fishMarket)>ship.capacityKg) return '现有鱼获超过这艘船的装载上限';
     return '';
+  },
+  // Claim the recorded boat and the contract in one transaction. The epoch
+  // notifies every tab of this exact position, including the tab that resumed.
+  resumeContract(account,trip,saved,other) {
+    this.requireVoyage(account);
+    if (!trip || trip.id!==saved.id || trip.owner!==saved.owner || trip.seq!==saved.seq ||
+        account.navigation.epoch!==VoyageSurvival.epoch)
+      throw Error('船位刚在另一处更新，请重新打开航簿。');
+    if ((other && !other.rest) || account.freight.cargo || account.mailRelay?.active ||
+        Anchorage.point || HomeBay.held || CampShore.active ||
+        Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+      throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
+    const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
+    if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');
+    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获超过原船载重，先回港卸货。');
+    const {x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt}=b;
+    const position={...VoyageSurvival.position(),x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt,
+      ship:ship.id,swimmer:null,flood:ship===Boat.ship ? VoyageSurvival.flood : b.flood ?? 0};
+    if (!Number.isSafeInteger(trip.seq) || trip.seq<0 || trip.seq>=Number.MAX_SAFE_INTEGER ||
+        account.navigation.epoch>=Number.MAX_SAFE_INTEGER ||
+        !readGraphicsVoyage({...position,airTime:position.weatherTime,weather:Weather.ovr}))
+      throw Error('航簿缺少完整的船位，无法续航。');
+    account.fleet.active=ship.id;
+    account.navigation.epoch++;
+    account.navigation.position=position;
+    account.navigation.weatherTime=position.weatherTime;
+    trip.owner=Freight.owner;
+    trip.rest=false;
+    trip.seq++;
+    return structuredClone(trip);
   },
   canLoad(ship,amount,account=Ledger.state) {
     return FishMarket.holdKg(account.fishMarket)+amount<=ship.capacityKg;
@@ -34671,7 +34702,9 @@ const PassagePilot = {
       this.nextFix=.65;
       let p=Chart.pilotage();
       if(p.mode==='arrived') {
-        this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        if (this.target.kind==='harbour' && OffshoreMail.live?.stage==='tow' && !OffshoreMail.fix().canLand)
+          this.stop('主船已到'+this.target.name+'，请接管船舵，把拖艇带入泊区。');
+        else this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
         return;
       }
       if(!this.entered && p.nav?.inside) {
@@ -41734,6 +41767,7 @@ const VoyageSurvival = {
       this.resetAtPort(nav.berth);
       if (wasWrecked) byId('launch').focus();
     }
+    this.nextSave=S.simT+6;
   },
   applyPosition(position) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
@@ -41765,7 +41799,7 @@ const VoyageSurvival = {
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});
   },
-  checkpoint(force=false) {
+  checkpoint(force=false,rescued=false) {
     if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway ||
         (!force && S.simT<this.nextSave)) return;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
@@ -41775,6 +41809,8 @@ const VoyageSurvival = {
       const nav=draft.navigation;
       if (nav.epoch!==epoch || nav.casualty || draft.fleet.active!==position.ship ||
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
+      // A tab still counting down the same fall cannot wreck the recovered ship.
+      if (rescued && nav.position?.swimmer) nav.epoch++;
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
@@ -41926,7 +41962,7 @@ const VoyageSurvival = {
     if (!this.canClimb()) return;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     Cam.first=true; UI.toast('已攀回船 · 先稳住船身');
-    this.checkpoint(true); this.refresh();
+    this.checkpoint(true,true); this.refresh();
   },
   keyboard(event,pressed) {
     if (this.phase==='aboard') return false;
@@ -41947,8 +41983,11 @@ const VoyageSurvival = {
     if (isVoyagePreview()) return null;
     try {
       const record=JSON.parse(localStorage.getItem(this.wreckKey));
-      if (record?.id && Number.isSafeInteger(record.epoch) && FLEET.some(ship=>ship.id===record.ship) &&
-          typeof record.reason==='string' && HARBOURS.some(port=>port.id===record.berth)) return record;
+      if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
+          !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
+          !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth)) return null;
+      if (record.journal) VoyageLog.validate({voyages:[{...record.journal,note:''}]});
+      return record;
     } catch {}
     return null;
   },
@@ -41960,8 +41999,10 @@ const VoyageSurvival = {
       ship:Boat.ship.id, berth:this.berth, reason:(this.reason?this.reason+' · ':'')+reason, death, weatherTime:S.wt};
     if (!isVoyagePreview()) {
       VoyageLog.begin();
-      VoyageLog.add('wreck:'+casualty.id,'海难 · '+reason);
-      casualty.journal=VoyageLog.snapshot(VoyageLog.pending.slice());
+      const events=VoyageLog.pending.slice();
+      if (events.length===VoyageLog.eventLimit) events.splice(1,1);
+      events.push({id:'wreck:'+casualty.id,label:'海难 · '+reason,...VoyageLog.position()});
+      casualty.journal=VoyageLog.snapshot(events);
     }
     this.pending=casualty;
     this.phase='wrecked'; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
@@ -44122,10 +44163,15 @@ const Ledger = {
         try { legacyShip=localStorage.getItem('lone-sail.ship'); } catch {}
       }
       if (!saved && !classicHullIds.includes(legacyShip)) return this.fresh();
-      // All five original hulls were available before ownership was introduced.
       if (saved?.navigation!==undefined) throw Error('航程缺少船队记录。');
       saved ??= this.fresh();
-      saved.fleet={active:classicHullIds.includes(legacyShip)?legacyShip:'sloop',
+      // A voyage checkpoint records the actual hull, including ships chosen by
+      // an authored scene. The old ship preference only tracked manual changes.
+      const watches=[saved.offshoreMail?.active,saved.fogVoyage?.active].filter(watch=>classicHullIds.includes(watch?.boat?.ship));
+      const underway=watches.filter(watch=>!watch.rest);
+      const ships=(underway.length?underway:watches).map(watch=>watch.boat.ship);
+      const selected=ships.find(id=>id===legacyShip) ?? ships[0] ?? (classicHullIds.includes(legacyShip)?legacyShip:'junk');
+      saved.fleet={active:selected,
         owned:Object.fromEntries(classicHullIds.map(id=>[id,true]))};
     }
     if (!record(saved.fleet) || !record(saved.fleet.owned) || typeof saved.fleet.active!=='string')
@@ -46340,7 +46386,7 @@ const OffshoreMail = {
       canTow:onDeck && (t.stage==='aboard' || t.stage==='ride') && alongside && slow,canLand};
   },
   async save(t) {
-    t.boat=voyagePosition(); t.seq++;
+    t.boat={...voyagePosition(),flood:VoyageSurvival.flood}; t.seq++;
     const snapshot=structuredClone(t);
     await Ledger.change(d=>{
       const saved=d.offshoreMail.active;
@@ -46373,7 +46419,7 @@ const OffshoreMail = {
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
-      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:voyagePosition()};
+      bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
       PortOffice.requirePort(port.id);
@@ -46400,16 +46446,9 @@ const OffshoreMail = {
     const saved=this.book?.active;
     if (!saved) throw Error('这封邮报已经结清。');
     if (this.live) return;
-    if (Freight.current() || MailRelay.live || FogVoyage.live && !FogVoyage.live.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
-      throw Error('先收好眼下的运单或活动，再回到上次记下的船位。');
-    const t=await Ledger.change(d=>{
-      const a=d.offshoreMail.active;
-      if (a?.id!==saved.id || a.owner!==saved.owner || a.seq!==saved.seq) throw Error('船位刚更新，再翻开看看。');
-      a.owner=Freight.owner; a.rest=false; a.seq++;
-      return structuredClone(a);
-    });
-    this.trip=t; this.strain=0; this.saveAt=performance.now()+6000;
-    returnToVoyage(t.boat); return '接回航程。';
+    this.trip=await Ledger.change(d=>Shipyard.resumeContract(d,d.offshoreMail.active,saved,d.fogVoyage?.active));
+    this.strain=0; this.saveAt=performance.now()+6000;
+    return '接回航程。';
   },
   async land(t) {
     const story=this.stories[t.route], port=PortOffice.atPort();
@@ -46895,7 +46934,7 @@ const FogVoyage = {
       throw Error('航簿缺少完整的船位或航迹，无法续航。');
   },
   recordBoat(t) {
-    t.boat=voyagePosition();
+    t.boat={...voyagePosition(),flood:VoyageSurvival.flood};
   },
   async save(t=this.live) {
     if (!t) return;
@@ -47070,17 +47109,11 @@ const FogVoyage = {
       const saved=this.book?.active;
       if (!saved) throw Error('航簿已经收好。');
       if (!t || t.rest) {
-        if (Freight.current() || MailRelay.live || OffshoreMail.live || Fishing.phase!=='off' || SailTrial.phase==='sailing' || Naturalist.active || TempleView.active)
-          throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
-        const restored=await Ledger.change(d=>{
-          const s=d.fogVoyage?.active;
-          if (!s || s.id!==saved.id || s.owner!==saved.owner) throw Error('航簿刚在别处接上了，再看一眼。');
-          this.validateWatch(s);
-          s.owner=Freight.owner; s.rest=false; s.seq++;
-          return structuredClone(s);
+        t=this.trip=await Ledger.change(d=>{
+          const trip=d.fogVoyage?.active;
+          if (trip) this.validateWatch(trip);
+          return Shipyard.resumeContract(d,trip,saved,d.offshoreMail.active);
         });
-        t=this.trip=restored;
-        returnToVoyage(t.boat);
         if (t.boat.hourTgt==null && t.stage==='escort' && t.atSea===0) Weather.jumpHour(17.65);
       } else {
         t=await this.changeTrip(next=>{next.rest=false;}); PortOffice.panel.close(); setSail();
