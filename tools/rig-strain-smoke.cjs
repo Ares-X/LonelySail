@@ -3,10 +3,13 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 
 async function measure(page,id) {
+  await grantFixtureHull(page,id);
   await page.keyboard.press('b');
   await page.locator('#fleet-list [data-ship="'+id+'"]').click();
+  await waitForFixtureHull(page,id);
   const result=await page.evaluate(async()=>{
     const sails=vessel.sails, plan=vessel.flexMasts, dt=.02;
     const state=()=>({...Boat, model:M4.ident(), area:1, spill:0, boom:-.62, yard:.39, jib:.31,
