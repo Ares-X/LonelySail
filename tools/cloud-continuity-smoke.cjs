@@ -24,11 +24,17 @@ async function exercise(browser,rgba8){
       const original=PR.shower, saved={nearest:Weather.nearestShower,mix:Weather.skyMix[2],squall:Sky.squall};
       const fixture=program(VS_FS,PREC+`uniform float uTime;
         layout(location=0) out vec4 light;layout(location=1) out vec4 depths;
-        void main(){float v=step(1000.025,uTime);light=v*vec4(.8,.4,.2,1.);depths=v*vec4(.2,.3,.4,.5);}`,'cloud test front');
-      const probe=program(VS_FS,PREC+GLSL_SHOWER_ATLAS_SAMPLING+`
-        uniform highp sampler2DArray uLight,uDepth;
+        void main(){float v=step(1000.025,uTime);light=v*vec4(vec3(.8,.4,.2)*${HAS_FLOAT?'1.':'.25'},1.);depths=v*vec4(.2,.3,.4,.5);}`,'cloud test front');
+      const probe=program(VS_FS,PREC+'const vec3 storageScale=vec3(1.);\n'+GLSL_ANGWRAP+GLSL_COMMON+`
         uniform float uProbeX;out vec4 o;
-        void main(){vec2 uv=vec2(uProbeX,.5);vec4 l=sampleShowerAtlas(uLight,uv),d=sampleShowerAtlas(uDepth,uv);o=vec4(l.r,l.a,d.g,d.a);}`,'cloud test readback');
+        void main(){
+          float az=(uProbeX-.5)*6.2831853, el=mix(showerFloor,1.5707963,.25);
+          vec3 ray=vec3(sin(az)*cos(el),sin(el),cos(az)*cos(el)), col=vec3(0.);
+          float water=0.;
+          offshoreView(ray,32000.,0.,col,water);
+          vec4 depth=sampleShowerAtlas(uShowerDepth,vec2(uProbeX,.5));
+          o=vec4(col.r,1.-clearSun,depth.g,depth.a);
+        }`,'cloud test readback');
       const tex=makeTex(1,1,false), fbo=makeFBO(tex,'cloud test');
       let captures=0;
       const draw=gl.drawArrays;
@@ -39,8 +45,9 @@ async function exercise(browser,rgba8){
       };
       function read(x=10.5){
         gl.bindFramebuffer(gl.FRAMEBUFFER,fbo); gl.viewport(0,0,1,1); gl.useProgram(probe.p);
-        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);gl.uniform1i(probe.u.uLight,0);
-        gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);gl.uniform1i(probe.u.uDepth,1);
+        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);gl.uniform1i(probe.u.uShowerLight,0);
+        gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);gl.uniform1i(probe.u.uShowerDepth,1);
+        gl.uniform1f(probe.u.uShowerReady,1);
         gl.uniform1fv(probe.u.uShowerBlend,showerCapture.blend);
         gl.uniform1f(probe.u.uProbeX,x/SHOWER_WIDTH);
         drawFS(); const out=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,out);
@@ -63,10 +70,17 @@ async function exercise(browser,rgba8){
         S.t=999;updateShowerAtlas();const rollback=read();
         reset();S.t+=.05;updateShowerAtlas();S.t+=.06;updateShowerAtlas();const thirty=read();
         reset();S.t+=.05;updateShowerAtlas();for(let i=0;i<3;i++){S.t+=.02;updateShowerAtlas();}const fifty=read();
-        Weather.nearestShower=32000;updateShowerAtlas();const hidden=!showerCapture.ready;
-        Weather.nearestShower=0;updateShowerAtlas();const resumed=read();
+        // A change to the visible atlas must also reach the rough-water sky probe
+        // in this frame. Drive both passes in the same order as drawVoyageFrame.
+        updateSkyReflection();
+        Weather.nearestShower=32000;updateShowerAtlas();updateSkyReflection();const hidden=!showerCapture.ready;
+        const mirrorHidden=gl.getUniform(PR.reflection.p,PR.reflection.u.uShowerReady);
+        Weather.nearestShower=0;updateShowerAtlas();updateSkyReflection();const resumed=read();
+        const mirrorResumed=gl.getUniform(PR.reflection.p,PR.reflection.u.uShowerReady);
         reset();S.t+=.05;updateShowerAtlas();Cam.pos[0]+=100;S.t+=.01;updateShowerAtlas();const relocated=read();Cam.pos[0]-=100;
-        return {kind:COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:gl.getError()};
+        reset();S.t+=.05;updateShowerAtlas();S.t+=.025;updateShowerAtlas();
+        S.t-=.01;updateShowerAtlas();const subStripRollback=read();
+        return {mirrorHidden,mirrorResumed,subStripRollback,kind:COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:gl.getError()};
       }finally{
         gl.drawArrays=draw;PR.shower=original;
         Weather.nearestShower=saved.nearest;Weather.skyMix[2]=saved.mix;Sky.squall=saved.squall;
@@ -75,11 +89,18 @@ async function exercise(browser,rgba8){
       }
     });
     assert.equal(result.gl,0,JSON.stringify(result));
+    assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
+    assert.equal(result.mirrorResumed,1,'the water probe must pick up a new shower immediately');
+    assert.equal(result.subStripRollback[1],255,'rewinding between captures must discard the future presentation');
     assert.deepEqual(result.initial,[0,0,0,0]);
     assert.deepEqual(result.first,result.initial,'a new strip must begin at the previous coverage');
     for(let i=1;i<result.samples.length;i++)assert.ok(result.samples[i][1]>result.samples[i-1][1], 'cloud coverage must keep moving between raymarch captures');
     assert.equal(result.captureCounts[0],result.captureCounts[1],'first visible transition requires no additional capture');
+    const fullLight=result.resumed[0];
+    assert.ok(Math.abs(fullLight-204)<=2,'both storage formats must represent the same bright cloud');
     for(const sample of result.samples){
+      assert.ok(Math.abs(sample[0]-fullLight*sample[1]/255)<=3,
+        `cloud radiance must follow coverage: ${sample} at full radiance ${fullLight}`);
       assert.ok(Math.abs(sample[2]-.3*sample[1])<=3,'premultiplied distance tracks coverage');
       assert.ok(Math.abs(sample[3]-.5*sample[1])<=3,'last distance tracks coverage');
     }

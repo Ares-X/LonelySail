@@ -1540,6 +1540,28 @@ function* buildScrubMesh(I){
   }
   return b.build();
 }
+// Keep the surveyed silhouette available everywhere. Stream its original two
+// finer grids just ahead of their 36/210-pixel drawing thresholds.
+const needleSurveyLevels=[[200,[82,18,3]],[96,[44,9,2]]];
+function needleSurveyMesh(I,lod,mainPixels){
+  let mesh=I.needleHorizon;
+  // A close scene link (or a recovered position) draws its selected LOD
+  // immediately. Once sailing, fill the nearer levels between frames.
+  const firstFrame=!scenePresented;
+  const coarsest=firstFrame?Math.min(lod,1):1;
+  const prefetch=mainPixels>=165?0:mainPixels>=28?1:2;
+  const finest=firstFrame?lod:Math.min(lod,prefetch);
+  for(let level=coarsest;level>=finest;level--){
+    const key=I.id+'/survey/'+level;
+    let entry=nearbyScenery.get(key);
+    if(!entry){
+      const [sectors,rings]=needleSurveyLevels[level];
+      entry=requestScenery(key,I.x,I.z,27000,islandMeshRows(sectors,rings,I),firstFrame);
+    }
+    if(entry.mesh && level>=lod)mesh=entry.mesh;
+  }
+  return mesh;
+}
 function polarSceneryView(I,pixels,frameTime){
   const key=I.id+'/ice/',levels=I.glacier?glacierMeshLevels:polarShelfMeshLevels;
   let mesh=I.iceHorizon, ready=3;

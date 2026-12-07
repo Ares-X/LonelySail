@@ -7317,7 +7317,7 @@ void offshoreView(vec3 d,float range,float fairCover,inout vec3 col,inout float 
   float fraction=range<centre?.5*smoothstep(first,centre,range):.5+.5*smoothstep(centre,last,range);
   float fairRange=uCloudBase/max(.015,d.y);
   visible*=fraction*(1.-fairCover*smoothstep(.84*fairRange,1.24*fairRange,centre));
-  ${HAS_FLOAT?'':'cloud.rgb=cloud.rgb*cloud.rgb*4.;'}
+  ${HAS_FLOAT?'':'cloud.rgb*=4.;'}
   if(uStrike.w>.001)cloud.rgb+=cloud.a*lightningSource(uSkyEye+d*min(centre,range),.32*cloud.a);
   col+=visible*(cloud.rgb-col*cloud.a);
   clearSun*=1.-visible*cloud.a;
@@ -8012,7 +8012,9 @@ void main(){
   vec3 col=vec3(0.); float wet=0.;
   for(int i=0;i<6;i++) if(uShower[i].w>.01) offshoreShower(ray,uShower[i],col,wet);
   float cover=1.-clearSun;
-  light=vec4(${HAS_FLOAT?'col':'sqrt(max(vec3(0.),col*.25))'},cover);
+  // sRGB storage handles encoding and decoding. A fixed linear scale preserves
+  // radiance through the same texture filtering and strip fade as coverage.
+  light=vec4(${HAS_FLOAT?'col':'col*.25'},cover);
   depths=vec4(wet,cover*rainBounds.x/16000.,rainMoment/16000.,cover*rainBounds.y/16000.);
 }`;
 
@@ -22443,6 +22445,28 @@ function* buildScrubMesh(I){
   }
   return b.build();
 }
+// Keep the surveyed silhouette available everywhere. Stream its original two
+// finer grids just ahead of their 36/210-pixel drawing thresholds.
+const needleSurveyLevels=[[200,[82,18,3]],[96,[44,9,2]]];
+function needleSurveyMesh(I,lod,mainPixels){
+  let mesh=I.needleHorizon;
+  // A close scene link (or a recovered position) draws its selected LOD
+  // immediately. Once sailing, fill the nearer levels between frames.
+  const firstFrame=!scenePresented;
+  const coarsest=firstFrame?Math.min(lod,1):1;
+  const prefetch=mainPixels>=165?0:mainPixels>=28?1:2;
+  const finest=firstFrame?lod:Math.min(lod,prefetch);
+  for(let level=coarsest;level>=finest;level--){
+    const key=I.id+'/survey/'+level;
+    let entry=nearbyScenery.get(key);
+    if(!entry){
+      const [sectors,rings]=needleSurveyLevels[level];
+      entry=requestScenery(key,I.x,I.z,27000,islandMeshRows(sectors,rings,I),firstFrame);
+    }
+    if(entry.mesh && level>=lod)mesh=entry.mesh;
+  }
+  return mesh;
+}
 function polarSceneryView(I,pixels,frameTime){
   const key=I.id+'/ice/',levels=I.glacier?glacierMeshLevels:polarShelfMeshLevels;
   let mesh=I.iceHorizon, ready=3;
@@ -24726,6 +24750,10 @@ const Boat = {
 const SPRAY_N = 2400;
 const Spray = {
   p: new Float32Array(SPRAY_N * 4), sz: new Float32Array(SPRAY_N).fill(0.15), v: new Float32Array(SPRAY_N * 3), life: new Float32Array(SPRAY_N), g: new Float32Array(SPRAY_N), next: 0, mesh: null,
+  // The newest emissions form a circular span. Short-lived drops can expire
+  // inside it while an older drop is still airborne.
+  pointSpan: 0, pointsDirty: false,
+  get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
   sheets: new Float32Array(64 * 16), sheetCount: 0, sheetVAO: null, sheetBuffer: null,
   deckBursts: [],
   bowClock: new Float32Array(4), bowShip: null,
@@ -24747,6 +24775,7 @@ const Spray = {
       this.bowShip = ship; this.sheetCount = 0; this.deckBursts.length = 0; this.bowClock.set([.68, .17, .37, .84]);
       bowHead.fill(0);
       for (let i = 0; i < SPRAY_N; i++) if (this.sz[i] < 0) this.p[i * 4 + 3] = 0;
+      this.pointsDirty = true;
     }
     if (!Boat.waterborne) { bowHead.fill(0); return; }
     const f = Boat.fwd(), fore = waterplanes.get(ship)[0].z, water=Boat.waterFlow;
@@ -24893,6 +24922,8 @@ const Spray = {
   },
   emit(pos, vel, spread, life, g = 1, size = 0.15) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
+    this.pointSpan = Math.min(this.pointSpan + 1, SPRAY_N);
+    this.pointsDirty = true;
     this.p.set([pos[0], pos[1], pos[2], 1], i * 4);
     this.v[i * 3] = vel[0] + (voyageRandom() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (voyageRandom() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (voyageRandom() - .5) * spread;
     this.life[i] = life * (0.7 + voyageRandom() * 0.6); this.g[i] = g;
@@ -24905,7 +24936,11 @@ const Spray = {
         this.sheets.copyWithin(a, last, last + 16);
       }
     }
-    for (let i = 0; i < SPRAY_N; i++) {
+    if (!this.pointSpan) return;
+    this.pointsDirty = true;
+    const end = this.firstPoint + this.pointSpan;
+    for (let slot = this.firstPoint; slot < end; slot++) {
+      const i = slot < SPRAY_N ? slot : slot - SPRAY_N;
       if (this.p[i * 4 + 3] <= 0) continue;
       const g = this.g[i];
       this.v[i * 3 + 1] -= 9.81 * g * dt;
@@ -24915,8 +24950,10 @@ const Spray = {
       this.p[i * 4] += this.v[i * 3] * dt; this.p[i * 4 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 4 + 2] += this.v[i * 3 + 2] * dt;
       this.p[i * 4 + 3] = Math.max(0, this.p[i * 4 + 3] - dt / this.life[i]);
     }
+    while (this.pointSpan && this.p[this.firstPoint * 4 + 3] <= 0) this.pointSpan--;
   },
   shift(dx, dz) {
+    this.pointsDirty = true;
     for (let i = 0; i < SPRAY_N; i++) { this.p[i * 4] -= dx; this.p[i * 4 + 2] -= dz; }
     for (let i = 0; i < this.sheetCount; i++) { this.sheets[i * 16] -= dx; this.sheets[i * 16 + 2] -= dz; }
     for (const burst of this.deckBursts) { burst.origin[0] -= dx; burst.origin[2] -= dz; }
@@ -32090,7 +32127,7 @@ function buildScenery() {
     }
     if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
     if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
-    if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
+    if (I.kind === 'needles') I.needleHorizon=buildIslandMesh(56,[27,5,2],I);
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
   }
   return {islHi,islLo,islHorizon,mainlandCoast,reliefMesh:buildReliefMesh(32),whaleMesh,lightMesh};
@@ -32379,7 +32416,7 @@ function bakeShoreSurvey(){
 }
 // Each strip alternates between the layers. Light and premultiplied distances
 // always share the same history and weight, including on the sRGB path.
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
   changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
   blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
@@ -32504,10 +32541,16 @@ const RenderResolution = {
     this.seconds=this.frames=this.slowFrames=this.cpuFrames=0;
     this.gpuSeconds=this.gpuSamples=0;
   },
+  slowInterval() {
+    // A native 30 Hz callback can meet the eco target even on a fast GPU.
+    return this.eco ? 1/30+.003 : .028;
+  },
   observe(elapsed,simulation=0,gpu=null) {
+    const gpuBudget=this.eco ? .032 : .016;
+    const gpuHasRoom=gpu!==null && gpu<gpuBudget-.001;
     // One stall can be shader startup or a suspended page. A run of stalls
     // during visible sailing needs a cheaper scene even without a GPU timer.
-    if(this.automatic && elapsed>.5 && simulation<elapsed*.6 && (gpu===null || gpu>=.015)){
+    if(this.automatic && elapsed>.5 && simulation<elapsed*.6 && !gpuHasRoom){
       if(++this.stalls===3){
         this.level=Math.max(4,this.level-1);
         this.stalls=0; this.trialCadence=0;
@@ -32525,7 +32568,7 @@ const RenderResolution = {
     if (!this.automatic) return;
     this.seconds += elapsed;
     this.frames++;
-    if (elapsed>.028) this.slowFrames++;
+    if (elapsed>this.slowInterval()) this.slowFrames++;
     if (simulation>.016 && simulation>elapsed*.6) this.cpuFrames++;
     if (gpu!==null) { this.gpuSeconds+=gpu; this.gpuSamples++; }
     if (this.seconds < 2) return;
@@ -32533,14 +32576,15 @@ const RenderResolution = {
     this.justRaised=false;
     const average = this.seconds / this.frames;
     const gpuTime=this.gpuSamples ? this.gpuSeconds/this.gpuSamples : null;
-    const slow=average>.028 && this.slowFrames*3>=this.frames;
+    const slow=average>this.slowInterval() && this.slowFrames*3>=this.frames;
     const cpuBusy=this.cpuFrames*2>=this.frames;
     // Keep detail on a refresh-capped display, and during CPU/streaming stalls.
     // Where timers are unavailable, keep a lower level only if it helped.
-    const gpuHasRoom=gpuTime!==null && gpuTime<.015;
-    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<.016;
+    const spareGpuTime=gpuTime!==null && gpuTime<gpuBudget-.001;
+    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<gpuBudget;
     const retrying=this.rejectedLevel===this.level+1;
-    const fast=retrying && gpuTime!==null ? roomToRaise : (average<.019 || roomToRaise);
+    const fastCadence=average<(this.eco ? 1/30+.001 : .019);
+    const fast=gpuTime!==null && (retrying || this.eco) ? roomToRaise : (fastCadence || roomToRaise);
     this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
     if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
     if (this.trialCadence && average>this.trialCadence*.94) {
@@ -32548,7 +32592,7 @@ const RenderResolution = {
       this.unhelpfulCadence=this.trialCadence;
       this.trialCadence=0;
       this.fastSeconds=0;
-    } else if (slow && !cpuBusy && !gpuHasRoom && !this.unhelpfulCadence && this.level>4) {
+    } else if (slow && !cpuBusy && !spareGpuTime && !this.unhelpfulCadence && this.level>4) {
       if (raised) {
         // The larger targets just missed cadence. Recreating them every eight
         // seconds can churn hundreds of megabytes during an otherwise steady voyage.
@@ -36709,6 +36753,7 @@ const UI = {
     try { RenderResolution.eco=localStorage.getItem('lone-sail.eco-quality')==='1'; } catch {}
     eco.checked=RenderResolution.eco;
     eco.addEventListener('change', () => {
+      RenderResolution.observe(0);
       RenderResolution.eco=eco.checked;
       try { localStorage.setItem('lone-sail.eco-quality',String(+eco.checked)); } catch {}
     });
@@ -43696,12 +43741,14 @@ const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
+    if(cache.ready) skyCapture.time=-Infinity;
     cache.ready=false; return;
   }
   const x=Cam.pos[0]+Waves.originX,z=Cam.pos[2]+Waves.originZ;
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
-  const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  const refresh=!cache.ready || S.t<cache.presentedAt || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
   const width=SHOWER_WIDTH/SHOWER_STRIPS;
@@ -43714,6 +43761,7 @@ function updateShowerAtlas(){
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(refresh){
+      skyCapture.time=-Infinity;
       cache.layer.fill(0);
       cache.changed.fill(-Infinity);
     } else {
@@ -43870,7 +43918,6 @@ function drawRainAndSpray(W, omit) {
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
-  const mistColor=add3(diffuse,scale3(sprayDirect,.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
   if (Spray.sheetCount) {
@@ -43883,15 +43930,33 @@ function drawRainAndSpray(W, omit) {
   Fish.drawRings(sprayLight);
   Spray.drawOverBow(sprayAmbient,sprayDirect);
   Whales.drawBreaths(omit);
-  const P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
-  setU(P,'uWhaleImpact',Whales.impact);
-  setU(P, 'uViewport', [RT.w, RT.h]);
-  setU(P, 'uCol', mistColor); setU(P, 'uBowCol', sprayLight);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
-  gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
+  if (Spray.pointSpan) {
+    const P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
+    setU(P,'uWhaleImpact',Whales.impact);
+    setU(P, 'uViewport', [RT.w, RT.h]);
+    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5))); setU(P, 'uBowCol', sprayLight);
+    gl.bindVertexArray(Spray.mesh.vao);
+    const first=Spray.pointSpan===SPRAY_N ? 0 : Spray.firstPoint;
+    const end=first+Spray.pointSpan;
+    // Draw wrapped slots in ascending vertex-ID order, preserving their
+    // deterministic shapes and the original transparent blending order.
+    if (end>SPRAY_N) drawSprayRange(0,end-SPRAY_N);
+    drawSprayRange(first, Math.min(end,SPRAY_N)-first);
+    Spray.pointsDirty=false;
+  }
   gl.disable(gl.BLEND); gl.depthMask(true);
+}
+
+function drawSprayRange(first,count) {
+  if (Spray.pointsDirty) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, first*16, Spray.p, first*4, count*4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, first*4, Spray.sz, first, count);
+    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, first*12, Spray.v, first*3, count*3);
+  }
+  gl.drawArrays(gl.POINTS,first,count);
 }
 
 // Lightning is rendered into both current views, independently of the slower
@@ -44050,19 +44115,21 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uBedrock',I.bedrock || [0,0,0]);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
-    const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
+    const angularRadius=I.R/Math.max(d-I.R,1);
+    const radiusPixels=angularRadius*focalPixels;
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    const ice=I.iceCap && polarSceneryView(I,I.R*mainFocalPixels/Math.max(d-I.R,1),frameTime);
+    const mainPixels=angularRadius*mainFocalPixels;
+    const ice=I.iceCap && polarSceneryView(I,mainPixels,frameTime);
     setU(P,'uIceParentMix',ice?ice.parentMix:0);
-    let m=ice ? ice.mesh : I.surveyMeshes ? I.surveyMeshes[lod] :
+    let m=ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
       lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
       const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
       const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
-      const mainPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
+      const mainCellPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
       // Begin filling the next survey before new vertices become visible.
-      surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
+      surveyLevel=mainCellPixels<.38?2:mainCellPixels<1.?1:0;
       hasSurvey=bindCoastalSurvey(P,I,surveyLevel,frameTime);
       if(hasSurvey){
         // In the mirror the eye is below the waterline and sees both sides
@@ -46718,7 +46785,7 @@ function returnToVoyage(b) {
   setSail(); resetInput(); UI.board(ship);
   Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
-  Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+  Spray.p.fill(0); Spray.pointSpan=0; Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
   Fish.count=0; Fish.list.length=0; Fish.rings.length=0; Fish.passIn=.4;
   Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear();
   Whales.list.length=0; Whales.impactStrength=0; Whales.gyreIn=1.3;
@@ -48210,7 +48277,7 @@ function frame(now) {
       const due=!eco || now>=nextEcoFrame-1;
       if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
         const timed=!paused && !coverVisible && RenderResolution.automatic &&
-          (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
+          (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
         // Align to the scheduled time on normal frames to avoid drifting to

@@ -117,7 +117,7 @@ function buildScenery() {
     }
     if (I.kind === 'pines') I.scenery = buildCoastalPines(I);
     if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
-    if (I.kind === 'needles') I.surveyMeshes=[buildIslandMesh(200,[82,18,3],I),buildIslandMesh(96,[44,9,2],I),buildIslandMesh(56,[27,5,2],I)];
+    if (I.kind === 'needles') I.needleHorizon=buildIslandMesh(56,[27,5,2],I);
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
   }
   return {islHi,islLo,islHorizon,mainlandCoast,reliefMesh:buildReliefMesh(32),whaleMesh,lightMesh};

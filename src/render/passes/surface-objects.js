@@ -134,19 +134,21 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uBedrock',I.bedrock || [0,0,0]);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
-    const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
+    const angularRadius=I.R/Math.max(d-I.R,1);
+    const radiusPixels=angularRadius*focalPixels;
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    const ice=I.iceCap && polarSceneryView(I,I.R*mainFocalPixels/Math.max(d-I.R,1),frameTime);
+    const mainPixels=angularRadius*mainFocalPixels;
+    const ice=I.iceCap && polarSceneryView(I,mainPixels,frameTime);
     setU(P,'uIceParentMix',ice?ice.parentMix:0);
-    let m=ice ? ice.mesh : I.surveyMeshes ? I.surveyMeshes[lod] :
+    let m=ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
       lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
       const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
       const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
-      const mainPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
+      const mainCellPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
       // Begin filling the next survey before new vertices become visible.
-      surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
+      surveyLevel=mainCellPixels<.38?2:mainCellPixels<1.?1:0;
       hasSurvey=bindCoastalSurvey(P,I,surveyLevel,frameTime);
       if(hasSurvey){
         // In the mirror the eye is below the waterline and sees both sides

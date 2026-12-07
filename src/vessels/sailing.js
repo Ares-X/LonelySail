@@ -717,6 +717,10 @@ const Boat = {
 const SPRAY_N = 2400;
 const Spray = {
   p: new Float32Array(SPRAY_N * 4), sz: new Float32Array(SPRAY_N).fill(0.15), v: new Float32Array(SPRAY_N * 3), life: new Float32Array(SPRAY_N), g: new Float32Array(SPRAY_N), next: 0, mesh: null,
+  // The newest emissions form a circular span. Short-lived drops can expire
+  // inside it while an older drop is still airborne.
+  pointSpan: 0, pointsDirty: false,
+  get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
   sheets: new Float32Array(64 * 16), sheetCount: 0, sheetVAO: null, sheetBuffer: null,
   deckBursts: [],
   bowClock: new Float32Array(4), bowShip: null,
@@ -738,6 +742,7 @@ const Spray = {
       this.bowShip = ship; this.sheetCount = 0; this.deckBursts.length = 0; this.bowClock.set([.68, .17, .37, .84]);
       bowHead.fill(0);
       for (let i = 0; i < SPRAY_N; i++) if (this.sz[i] < 0) this.p[i * 4 + 3] = 0;
+      this.pointsDirty = true;
     }
     if (!Boat.waterborne) { bowHead.fill(0); return; }
     const f = Boat.fwd(), fore = waterplanes.get(ship)[0].z, water=Boat.waterFlow;
@@ -884,6 +889,8 @@ const Spray = {
   },
   emit(pos, vel, spread, life, g = 1, size = 0.15) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
+    this.pointSpan = Math.min(this.pointSpan + 1, SPRAY_N);
+    this.pointsDirty = true;
     this.p.set([pos[0], pos[1], pos[2], 1], i * 4);
     this.v[i * 3] = vel[0] + (voyageRandom() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (voyageRandom() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (voyageRandom() - .5) * spread;
     this.life[i] = life * (0.7 + voyageRandom() * 0.6); this.g[i] = g;
@@ -896,7 +903,11 @@ const Spray = {
         this.sheets.copyWithin(a, last, last + 16);
       }
     }
-    for (let i = 0; i < SPRAY_N; i++) {
+    if (!this.pointSpan) return;
+    this.pointsDirty = true;
+    const end = this.firstPoint + this.pointSpan;
+    for (let slot = this.firstPoint; slot < end; slot++) {
+      const i = slot < SPRAY_N ? slot : slot - SPRAY_N;
       if (this.p[i * 4 + 3] <= 0) continue;
       const g = this.g[i];
       this.v[i * 3 + 1] -= 9.81 * g * dt;
@@ -906,8 +917,10 @@ const Spray = {
       this.p[i * 4] += this.v[i * 3] * dt; this.p[i * 4 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 4 + 2] += this.v[i * 3 + 2] * dt;
       this.p[i * 4 + 3] = Math.max(0, this.p[i * 4 + 3] - dt / this.life[i]);
     }
+    while (this.pointSpan && this.p[this.firstPoint * 4 + 3] <= 0) this.pointSpan--;
   },
   shift(dx, dz) {
+    this.pointsDirty = true;
     for (let i = 0; i < SPRAY_N; i++) { this.p[i * 4] -= dx; this.p[i * 4 + 2] -= dz; }
     for (let i = 0; i < this.sheetCount; i++) { this.sheets[i * 16] -= dx; this.sheets[i * 16 + 2] -= dz; }
     for (const burst of this.deckBursts) { burst.origin[0] -= dx; burst.origin[2] -= dz; }

@@ -42,7 +42,7 @@ function summarize(frames,gpu,captureWallMs) {
   const simSeconds=frames.length>1?frames.at(-1).sim-frames[0].sim:0;
   const clockSeconds=frames.length>1?frames.at(-1).clock-frames[0].clock:0;
   const distance=frames.length>1?frames.at(-1).distance-frames[0].distance:0;
-  return {frameCount:frames.length,presentationCount:submitted.length,captureWallMs,observedSpanMs:span,
+  return {frameCount:frames.length,faultedFrames:frames.filter(f=>f.faulted).length,presentationCount:submitted.length,captureWallMs,observedSpanMs:span,
     averageFps:span>0?intervals.length*1000/span:null,
     averageSubmissionFps:submitSpan>0?submitIntervals.length*1000/submitSpan:null,
     observedSimulationSeconds:simSeconds,
@@ -98,6 +98,9 @@ function selfTest(){
   assert.equal(s.dimensionsAndQualityFrames['800x450@auto:6'],3);
   assert.equal(s.qualityChanges,1);
   assert.equal(s.presentationCount,4);
+  const recovered=summarize([{...rows[0],draws:0,faulted:true},rows[1]],[],40);
+  assert.equal(recovered.faultedFrames,1);
+  assert.equal(recovered.presentationCount,1);
   assert.equal(s.averageSubmissionFps,s.averageFps);
   const capped=summarize(rows.map((frame,index)=>({...frame,draws:index%2===0?1:0})),[],110);
   assert.equal(capped.averageFps,30);
@@ -296,6 +299,11 @@ async function measure(browser,o,name){
     page.on('pageerror',error=>errors.push(error.message));
     page.on('crash',()=>errors.push('page crashed'));
     let capturing=false;
+    // The game catches frame exceptions and clears the HUD as soon as a later
+    // frame succeeds. Keep the original error in the long-voyage report.
+    page.on('console',message=>{
+      if(capturing && message.type()==='error' && !errors.includes(message.text()))errors.push(message.text());
+    });
     page.on('framenavigated',frame=>{
       if(capturing && frame===page.mainFrame())errors.push('game navigated or reloaded during capture');
     });
@@ -324,6 +332,7 @@ async function measure(browser,o,name){
         if(cb.name!=='frame' && !state.steps && !state.draws)return;
         const callback=performance.now()-start;
         state.frames.push({ts:ts-state.start,callback,sim:GAME.S.simT,clock:GAME.S.wt,distance:GAME.S.dist,
+          faulted:typeof faultStreak!=='undefined' && faultStreak>0,
           simMs:state.simMs,renderMs:state.renderMs,steps:state.steps,draws:state.draws,
           width:state.canvas.width,height:state.canvas.height,quality:RenderResolution.automatic?'auto:'+RenderResolution.level:'manual:'+RT.quality});
       });
@@ -360,6 +369,7 @@ async function measure(browser,o,name){
     sharedTargets.estimatedStorageBytes=estimateTargetStorage(sharedTargets);
     if(o.harbourProfile)await page.evaluate(installHarbourProfile);
     const passes=scenarios[name].pine ? [...renderPasses,'campFire'] : renderPasses;
+    capturing=true;
     await page.evaluate(({gpuPasses,harbourProfile,renderPasses})=>{
       const state=window.__sailPerf,advance=advanceFrame,draw=render;
       state.contextLosses=0;
@@ -387,12 +397,12 @@ async function measure(browser,o,name){
         try{
           const value=draw.call(this,args[0],wholeFrame || harbourProfile ? null : timer);
           if(wholeFrame)timer.end();
+          state.draws++;
           return value;
         }finally{
           // If a draw faults halfway through a pass, close that query before
           // yielding to the browser and discard the incomplete measurement.
           timer?.end(false);
-          state.draws++;
           state.renderMs+=performance.now()-start;
         }
       };
@@ -415,7 +425,6 @@ async function measure(browser,o,name){
       state.start=performance.now();
       state.active=true;
     },{gpuPasses:o.gpuPasses,harbourProfile:o.harbourProfile,renderPasses:passes});
-    capturing=true;
     await page.waitForTimeout(o.seconds*1000);
     const capture=await page.evaluate(()=>{
       const s=window.__sailPerf;
@@ -433,6 +442,7 @@ async function measure(browser,o,name){
         final:{clock:GAME.S.wt,hour:GAME.Weather.hour,ship:GAME.Boat.ship.id,camera:Array.from(GAME.Cam.pos),
           ...s.harbourCounts()}};
     });
+    capturing=false;
     const summary=summarize(capture.frames,capture.gpu,capture.wall);
     if(scenarios[name].pine)summary.postCaptureDiagnostic=await page.evaluate(pineDrawCensus);
     const warnings=[];
@@ -471,7 +481,7 @@ async function measure(browser,o,name){
       warnings.push('ANGLE Metal times command-buffer intervals. Treat per-pass values as approximate and verify changes with a separate cadence capture.');
     if(!o.gpuPasses && !o.quality && summary.gpuSampleMs===null)
       warnings.push('No adaptive whole-frame GPU samples in this capture');
-    const runtimeError=!!(capture.contextLost||capture.contextLosses||capture.errorText||capture.glError||errors.length);
+    const runtimeError=!!(summary.faultedFrames||capture.contextLost||capture.contextLosses||capture.errorText||capture.glError||errors.length);
     if(runtimeError)warnings.push('Runtime error/context loss during run');
     return {scenario:name,query:new URL(url).search.slice(1),renderer,device,summary,gpuPasses,sharedTargets,harbourDraws,harbourPasses,harbourProfile,
       gpuTiming:{source:device.timerQuery?'EXT_disjoint_timer_query_webgl2':null,wholeFrameAvailable:summary.gpuSampleMs!==null || !!gpuPasses?.elapsedMs?.gameRender,
