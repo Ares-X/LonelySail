@@ -109,6 +109,8 @@ async function passage(page, interval, rate) {
 function resetVoyage(page) {
   return page.evaluate(async()=>{
     underway=false;
+    // The synthetic pagehide above also wrote the tab recovery position.
+    sessionStorage.removeItem(VoyageSurvival.departureKey);
     await Ledger.change(draft=>{
       draft.navigation.position=null;
       draft.navigation.weatherTime=0;
@@ -301,6 +303,8 @@ async function modalTransitions(page) {
       const request=window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame=callback=>{
         if(callback.name!=='frame') return request(callback);
+        // The real first presentation releases the loading cover before input.
+        if (!window.nextSailingFrame) GAME.render();
         window.nextSailingFrame=callback;
         return 0;
       };
