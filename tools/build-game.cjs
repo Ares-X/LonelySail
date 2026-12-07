@@ -5,6 +5,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {buildSync} = require('esbuild');
 const bundleGame = require('./bundle-game.cjs');
+const {bundleObserver, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
@@ -14,15 +15,13 @@ const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
-const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
 function assemble() {
   const css = buildSync({
     absWorkingDir: root, entryPoints: ['src/styles/game.css'],
     bundle: true, external: ['assets/*'], charset: 'utf8', metafile: true, write: false
   });
-  const template = read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
-    (_, file) => read(file).trimEnd());
+  const template = pageTemplate();
   for (const slot of ['startup', 'styles', 'departure-passages', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
@@ -30,7 +29,7 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, {page, startup}, previewWebsite) {
+function renderEdition(online, code, {page, startup}, previewSite) {
   const files = new Map(), media = new Map();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
@@ -44,13 +43,7 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
     return url;
   }
 
-  // Keep source model IDs in the module and store one URL (or offline data URI) per model.
-  const modelFiles = new Map();
-  const runtime = code.replace(mediaReference, file => {
-    if (!file.endsWith('.glb')) return assetURL(file);
-    modelFiles.set(file, assetURL(file));
-    return file;
-  });
+  const {runtime, modelFiles} = runtimeAssets(code, assetURL);
   const backgrounds = [];
   let html = page.replace(/url\((["']?)(assets\/[\w/-]+\.(?:webp|png|jpg))\1\)/g, (_, quote, file) => {
     const url = assetURL(file);
@@ -62,13 +55,13 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()] : [];
   const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
-    JSON.stringify(Object.fromEntries(modelFiles)) + "' data-images='" + JSON.stringify(backgrounds) + "'";
+    JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) + "'";
   if (online) {
-    if (previewWebsite) {
-      for (const [name, content] of websiteFiles(true)) files.set(name, content);
+    if (previewSite) {
+      for (const [name, content] of previewSite) files.set(name, content);
     }
     html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
-    const websiteURL = previewWebsite ? '/discover/' : 'https://wiki.lonelysail.app/';
+    const websiteURL = previewSite ? '/discover/' : 'https://wiki.lonelysail.app/';
     html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">认识孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
@@ -96,9 +89,14 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
 function renderBuild(online, options = {}) {
   const game = bundleGame(root, options);
   const shell = assemble();
+  const previewWebsite = online && (options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main'));
+  const observer = previewWebsite || options.checkSources ? bundleObserver() : null;
   if (options.checkSources) {
-    const included = new Set([...game.sources, ...shell.styles, 'src/startup/cover.js', 'src/startup/web-entry.js',
-      'src/startup/web-analytics.js', 'src/startup/departure-passages.js']);
+    if (game.sources.includes('src/startup/spectator.js') || observer.sources.includes('src/game-entry.js')) {
+      throw Error('The observer and player bundles must use separate entry points');
+    }
+    const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
+      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js']);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {
@@ -108,8 +106,8 @@ function renderBuild(online, options = {}) {
   }
   const offline = renderEdition(false, game.code, shell);
   if (!online) return offline;
-  const previewWebsite = options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main');
-  const files = renderEdition(true, game.code, shell, previewWebsite);
+  const previewSite = previewWebsite ? websiteFiles(true, observer) : null;
+  const files = renderEdition(true, game.code, shell, previewSite);
   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
   return files;
 }

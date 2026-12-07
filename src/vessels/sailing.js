@@ -465,7 +465,7 @@ function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
   const slope = Math.max(Math.hypot(gx, gz), .001);
   return {nx: gx / slope, nz: gz / slope, lever: (rz * gx - rx * gz) / slope, depth: (floor + draft) / slope, burial: floor + draft};
 }
-function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false) {
+function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, observer=false) {
   const f = boat.fwd(), sx = [Math.cos(boat.heading), -Math.sin(boat.heading)]; // sx = port (+x local)
   // wind (air velocity)
   const wa = Waves.windAng + gust.dir, ws = W.wind * gust.k;
@@ -594,7 +594,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false) {
   if (harbourCircuit) {
     boat.u=1.65; boat.v=0; boat.yawRate=-boat.u/16;
   }
-  const moored=(!underway && !harbourCircuit) || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+  const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
   if (anchored) Anchorage.restrain(boat,dt,f[0],f[1]);
   if (moored) { boat.u = 0; boat.v = 0; boat.yawRate = 0; }
   // Preserve earth-frame momentum through the turn. The keel then arrests
@@ -618,7 +618,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false) {
       vx -= hit.nx * impulse; vz -= hit.nz * impulse;
       boat.yawRate -= hit.lever * impulse / yawInertia;
       if (boat.ground <= 0 && closing > .4) {
-        if (closing>1 && fit.condition>0) Shipyard.strike(ship.id,closing);
+        if (closing>1 && fit.condition>0 && !observer) Shipyard.strike(ship.id,closing);
         if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
           Snd.directionPan(hit.nx, hit.nz));
         boat.ground = 1.2;

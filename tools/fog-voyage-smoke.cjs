@@ -2,6 +2,7 @@
    between inputs as it does in the simulation. Neither boat is inserted at a gate. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame}=require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -87,7 +88,10 @@ async function run(browser,route) {
   async function snap(name) {
     if (photos) {await page.evaluate(()=>sailQA.render()); await page.screenshot({path:path.join(photos,route+'-'+name+'.jpg'),quality:91});}
   }
-  const ready=()=>page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  const ready=async()=>{
+    await waitForVoyageFrame(page);
+    await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  };
   const office=()=>page.keyboard.press('k');
   const action=async id=>{
     const scope=await page.locator('#port-office').isVisible()?'#port-office':'#fog-watch';
@@ -160,7 +164,7 @@ async function run(browser,route) {
     await office(); await action('map');
     assert.ok(await page.locator('#fog-track-key').isVisible(),'local chart identifies both tracks');
     await snap('同行航迹');
-    const fishing=await checkCrewReturn(page,route,action,snap);
+    const fishing=await checkCrewReturn(page,route,action,snap,ready);
     await page.reload(); await ready();
     const archive=await page.evaluate(()=>({route:sailQA.FogVoyage.book.last.route,returns:sailQA.FogVoyage.book.returns,active:sailQA.FogVoyage.book.active,
       player:sailQA.FogVoyage.chartLog.player.length,follower:sailQA.FogVoyage.chartLog.follower.length}));

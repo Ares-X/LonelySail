@@ -58,9 +58,8 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        check: ${{ fromJSON(needs.check.outputs.gameplay) }}
-    name: Gameplay (${{ matrix.check }})
+      matrix: ${{ fromJSON(needs.check.outputs.gameplay) }}
+    name: Gameplay (${{ matrix.label }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -71,6 +70,7 @@ jobs:
       - name: Run headless gameplay
         env:
           SMOKE: ${{ matrix.check }}
+          WEB_ENTRY_GROUP: ${{ matrix.group }}
           PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
           google-chrome --version

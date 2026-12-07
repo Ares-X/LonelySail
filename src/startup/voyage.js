@@ -24,7 +24,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, TempleView, templeSite } from '../navigation/chart.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { resetInput } from '../input/helm.js';
+import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -135,6 +135,7 @@ function setSail(manual=false) {
 }
 
 function startVoyage() {
+  installHelmInput();
   const modelsReady=prepareVoyageModels(getModelFiles());
   restoreVoyageEntry();
   Boat.ship=FLEET[0];

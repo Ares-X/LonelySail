@@ -1,3 +1,4 @@
+import { spectatorMode } from '../startup/page-mode.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { mulberry32 } from '../core/math.js';
 import { feedingCell } from './grounds-and-gear.js';
@@ -21,6 +22,7 @@ const FishingEcology = {
   },
   load(wall=Date.now()) {
     const byId=new Map();
+    if (spectatorMode) return byId;
     try {
       const raw=localStorage.getItem(this.storageKey);
       if (!raw || raw.length>16384) return byId;
@@ -69,7 +71,7 @@ const FishingEcology = {
     this.flush();
   },
   flush() {
-    if (!this.records || ![...this.records.values()].some(record=>record.dirty)) return;
+    if (spectatorMode || !this.records || ![...this.records.values()].some(record=>record.dirty)) return;
     const stored=this.load();
     for (const [id,record] of this.records) {
       if (!record.dirty || stored.get(id)?.written>record.written) continue;
@@ -97,9 +99,9 @@ const FishingEcology = {
     this.flush();
   }
 };
-addEventListener('pagehide',()=>FishingEcology.checkpoint());
+if (!spectatorMode) addEventListener('pagehide',()=>FishingEcology.checkpoint());
 // Backup imports reload the voyage. The next survey restores its sparse table.
-addEventListener('storage',event=>{
+if (!spectatorMode) addEventListener('storage',event=>{
   if (event.key!==FishingEcology.storageKey || !FishingEcology.records) return;
   for (const [id,record] of FishingEcology.load()) {
     const own=FishingEcology.records.get(id);

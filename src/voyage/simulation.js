@@ -48,7 +48,7 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   Sky.updateLighting();
   if (presentDt) presentVoyage(presentDt);
 }
-function simulateVoyage(dt, helmDt, viewDt) {
+function advanceVoyageSea(dt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   const harbourCircuit=isDeparturePreview();
@@ -61,7 +61,41 @@ function simulateVoyage(dt, helmDt, viewDt) {
   if (harbourCircuit) Boat.area=lerp(Boat.area,departureSailArea(W.wind),-Math.expm1(-dt/1.3));
   Sky.sampleSun(W, Weather.hour);
   SleeperPassage.update(dt,W);
-  const wind = advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
+  return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
+}
+function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
+  const harbourCircuit=!observer && isDeparturePreview();
+  const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
+  for (let i = 0; i < n; i++) {
+    Waves.update(S.simT - dt + (i + 1) * dt / n);
+    if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
+    if (VoyageSurvival.phase==='overboard') Object.assign(controls,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
+    slam = Math.max(slam, updateBoat(Boat, dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
+    if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
+    if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
+  }
+  if (underway) S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
+  S.slam = Math.max(slam, landing?.strength || 0);
+  return {slam,landing};
+}
+function updateVoyageWaterEffects(dt,wind,slam,landing) {
+  Islands.update(dt);
+  Trail.update(dt, S.simT);
+  DriftIce.update();
+  StarTide.sampleBoat();
+  Spray.bow(dt, slam);
+  if (slam > 0) Spray.overBow(Boat.bowHit);
+  if (landing) {
+    Spray.reentry(landing);
+    S.lastLandingAt = S.simT;
+  }
+  Spray.update(dt, [wind[0] * 0.5, wind[1] * 0.5]);
+}
+function updateVoyageLantern(W) {
+  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+}
+function simulateVoyage(dt, helmDt, viewDt) {
+  const wind=advanceVoyageSea(dt), W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
   input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Fishing.phase==='off' && !TempleView.active && !Naturalist.active;
@@ -69,17 +103,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   input.spill = !!Keys.KeyX;
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
-  const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
-  for (let i = 0; i < n; i++) {
-    Waves.update(S.simT - dt + (i + 1) * dt / n);
-    if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
-    if (VoyageSurvival.phase==='overboard') Object.assign(input,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
-    slam = Math.max(slam, updateBoat(Boat, dt / n, input, W, S.gust, helmDt / n, harbourCircuit));
-    if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
-    if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
-  }
-  if (underway) S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
-  S.slam = Math.max(slam, landing?.strength || 0);
+  const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
   if (VoyageSurvival.phase==='aboard') {
     MailRelay.update(dt);
@@ -92,23 +116,13 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const approaching = SailTrial.currentGate;
   SailTrial.update(dt);
   if (approaching && SailTrial.currentGate !== approaching) Snd.trialBell(approaching,SailTrial.phase==='finished');
-  Islands.update(dt);
-  Trail.update(dt, S.simT);
-  DriftIce.update();
-  StarTide.sampleBoat();
-  Spray.bow(dt, slam);
-  if (slam > 0) Spray.overBow(Boat.bowHit);
-  if (landing) {
-    Spray.reentry(landing);
-    S.lastLandingAt = S.simT;
-  }
+  updateVoyageWaterEffects(dt,wind,slam,landing);
   // Catch-up steps can run without presenting audio. Keep one strike until the next mix.
   if (Snd.ready) {
     if (landing && (!S.pendingHullSound?.landing || landing.strength > S.pendingHullSound.strength)) S.pendingHullSound = landing;
     else if (slam > 0 && !settling && !S.pendingHullSound?.landing &&
         slam > (S.pendingHullSound?.strength || 0)) S.pendingHullSound = { ...Boat.bowHit, strength: slam };
   }
-  Spray.update(dt, [wind[0] * 0.5, wind[1] * 0.5]);
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
@@ -117,7 +131,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
   VoyageEncounters.update(W);
-  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  updateVoyageLantern(W);
 }
 function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
@@ -138,4 +152,4 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }
 
-export { presentVoyage, simulateVoyage, step };
+export { advanceVoyageHull, advanceVoyageSea, presentVoyage, simulateVoyage, step, updateVoyageLantern, updateVoyageWaterEffects };

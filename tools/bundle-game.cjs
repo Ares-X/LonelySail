@@ -4,11 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {buildSync} = require('esbuild');
 
-module.exports = function bundleGame(root, {diagnostics = false} = {}) {
+module.exports = function bundleGame(root, {diagnostics = false, entry} = {}) {
   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
   const options = {
     absWorkingDir: root,
-    entryPoints: ['src/game-entry.js'],
+    ...(entry ? {stdin: {...entry, resolveDir:root}} : {entryPoints: ['src/game-entry.js']}),
     bundle: true,
     format: 'iife',
     target: 'es2022',

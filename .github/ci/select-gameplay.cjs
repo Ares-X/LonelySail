@@ -1,10 +1,16 @@
-// Input: NUL-separated paths changed by this PR's merge. Output: smoke test names.
+// Input: NUL-separated paths changed by this PR's merge. Output: a GitHub Actions matrix.
 'use strict';
 
 const fs = require('node:fs');
 const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
-const promotion = process.argv[2] === 'main';
-const checks = ['web-entry'];
+const groups = ['departure', 'recovery', 'offline', 'website'];
+const checks = groups.map(group => ({label:'web-entry / '+group, check:'web-entry', group}));
+const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
+  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', '.github/ci/', '.github/workflows/check.yml'];
+function touched(paths) {
+  return paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path));
+}
+const runAll = process.argv[2] === 'main' || touched(shared);
 const scenarios = {
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
   'interface-input': [
@@ -27,8 +33,8 @@ const scenarios = {
 };
 for (const [name, inputs] of Object.entries(scenarios)) {
   const paths = [...inputs, 'tools/' + name + '-smoke.cjs'];
-  if (promotion || paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path))) {
-    checks.push(name);
+  if (runAll || touched(paths)) {
+    checks.push({label:name, check:name});
   }
 }
-process.stdout.write(JSON.stringify(checks));
+process.stdout.write(JSON.stringify({include:checks}));

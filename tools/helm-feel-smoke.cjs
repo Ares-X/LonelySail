@@ -1,7 +1,8 @@
 // Short and sustained helm orders at the same departure, with opposing orders to isolate the helm from the sea.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -25,7 +26,7 @@ async function advance(page, frames) {
 
 async function measure(page, ship, left) {
   await resetFixtureVoyage(page);
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   await grantFixtureHull(page,ship);
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
@@ -54,7 +55,7 @@ async function measure(page, ship, left) {
 
 async function checkInterframeTap(page) {
   await resetFixtureVoyage(page);
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
   // Both key transitions occur between physics frames.
   await page.keyboard.press('a');
@@ -77,7 +78,7 @@ async function checkSailOrders(page) {
   const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < .001,
     message + ': expected ' + expected.toFixed(3) + ', saw ' + actual.toFixed(3));
   await resetFixtureVoyage(page);
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
   close(await area(), .8, 'button casts off with working canvas');
   const helm = page.locator('#helm-read');
@@ -108,7 +109,7 @@ async function checkSailOrders(page) {
   assert.ok(readout.includes(String(Math.round(Math.abs(turn.rudder) * deg))), 'helm shows measured rudder angle: ' + readout);
   await page.keyboard.up('d');
   await resetFixtureVoyage(page);
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   await page.keyboard.press('w');
   close(await area(), .8, 'keyboard casts off with working canvas');
   close((await advance(page, 42)).area, 1, 'the same first W press also raises the sail');
@@ -129,7 +130,8 @@ async function checkSailOrders(page) {
   await page.keyboard.press('h');
   await page.locator('#help .panel-close').click();
   close((await advance(page, 42)).area, swapArea - .2, 'opening a dialog clears an unfinished sail order');
-  await page.goto(url + '&practice&scene=12');
+  await page.goto(url + '&practice&scene=12',{waitUntil:'domcontentloaded',timeout:90000});
+  await waitForVoyageFrame(page);
   close((await advance(page, 1)).area, 1, 'authored underway scene opens under its specified canvas');
   console.log('Button and keyboard cast-off, sail taps, repeats, reversal, hold and helm readout passed');
 }
@@ -138,7 +140,7 @@ async function checkSailOrders(page) {
 // handler and GAME.step. Only the controlled runs flatten the sea and hold course.
 async function sailAhead(page, windAngle, command) {
   await resetFixtureVoyage(page);
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   if (windAngle === null) {
     await grantFixtureHull(page,'black-pearl');
     await page.keyboard.press('b');
@@ -215,7 +217,7 @@ async function checkForwardCommand(page) {
 
 async function checkPilotTakeover(page) {
   await resetFixtureVoyage(page);
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
   await page.keyboard.press('r'); // leave auto-trim off before handing over
   await page.keyboard.press('g');
@@ -246,7 +248,7 @@ async function main() {
       // Subtract the opposite run to remove the turn induced by waves and wind at rest.
       const relative = left.coast.heading - right.coast.heading;
       const headingEffect = Math.atan2(Math.sin(relative), Math.cos(relative)) * deg / 2;
-      assert.ok(Math.abs(left.initial.speed - right.initial.speed) < .001, ship + ' matched entry speed');
+      assert.ok(Math.abs(left.initial.speed - right.initial.speed) < .001, ship + ' matched entry speed: ' + left.initial.speed + ' / ' + right.initial.speed);
       assert.ok(headingEffect > .02 && left.held.turn > right.held.turn, ship + ' answers a short and a sustained helm');
       for (const [run, side] of [[left, 1], [right, -1]]) {
         assert.ok(run.tap.rudder * side * deg > 1 && run.tap.rudder * side * deg < 8, ship + ' fine 100ms correction');

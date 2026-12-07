@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 
 // Start from the just-completed escort in fog-voyage-smoke. The guide moves
 // independently, and the player follows her using the normal sail and tiller.
-module.exports=async function checkCrewReturn(page,route,action,snap) {
+module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   const scene=await page.evaluate(route=>{
     const run=sailQA.FogWater.fishingRuns[route], end=run.course.at(-1);
     return {name:run.name,bait:run.bait,stock:sailQA.Ledger.state.fishMarket.bait[run.bait],ground:sailQA.fishingGroundAt(end).id,
@@ -35,7 +35,7 @@ module.exports=async function checkCrewReturn(page,route,action,snap) {
   await page.keyboard.press('k'); await action('rest');
   await page.waitForFunction(()=>sailQA.FogVoyage.live?.rest && !sailQA.FogVoyage.busy);
   const saved=await page.evaluate(()=>({...sailQA.FogVoyage.live.crew}));
-  await page.reload(); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await page.reload(); await ready();
   await page.keyboard.press('k'); await action('resume');
   await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='lead' && !sailQA.FogVoyage.busy);
   assert.deepEqual(await page.evaluate(()=>sailQA.FogVoyage.live.crew),saved);
@@ -94,7 +94,7 @@ module.exports=async function checkCrewReturn(page,route,action,snap) {
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
     assert.equal(await page.evaluate(bait=>sailQA.Ledger.state.fishMarket.bait[bait],scene.bait),scene.stock+2);
   }
-  await page.reload(); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await page.reload(); await ready();
   await page.keyboard.press('k'); await action('fishnote-'+route);
   assert.equal(await page.evaluate(()=>sailQA.Chart.target.name),scene.name);
   assert.ok(await page.evaluate(()=>sailQA.Chart.hits.some(hit=>hit.I===sailQA.Chart.target)),'the fishing ground is a selectable coastal chart mark');

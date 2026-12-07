@@ -3,6 +3,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const {createHash} = require('node:crypto');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
@@ -55,6 +56,22 @@ async function repeatVisits(page,site) {
   console.log('Consecutive visits:',openings.join(', '));
 }
 
+// Accelerate the shell's long timeout while the game script is held at the network.
+// Keep the GPU animation on the browser's own RAF timestamps and performance clock.
+async function installPassageClock(page) {
+  const graphicsClock=await page.evaluateHandle(()=>({
+    request:window.requestAnimationFrame,cancel:window.cancelAnimationFrame,performance:window.performance
+  }));
+  try {
+    await page.clock.install();
+    await graphicsClock.evaluate(clock=>{
+      window.requestAnimationFrame=clock.request;
+      window.cancelAnimationFrame=clock.cancel;
+      Object.defineProperty(window,'performance',{configurable:true,value:clock.performance});
+    });
+  } finally { await graphicsClock.dispose(); }
+}
+
 async function queuedVoyage(page, site) {
   let release, releaseAudio;
   const gameGate=new Promise(resolve=>{release=resolve;});
@@ -66,10 +83,10 @@ async function queuedVoyage(page, site) {
   await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
   await page.route('**/assets/audio/*.mp3',async route=>{await audioGate; await route.continue();});
   try {
-    await page.clock.install();
     await page.goto(site.url+'?seed=4', {waitUntil:'commit'});
     const label=page.locator('#departure-weather');
     await label.waitFor();
+    await installPassageClock(page);
     assert.ok((await label.textContent()).includes('风暴'));
     assert.equal(await page.evaluate(()=>window.renderSurfaces.size),0);
     assert.ok(!requests.some(name=>name.includes('harbour-cover')),'The old painted cover is not a startup resource');
@@ -114,7 +131,7 @@ async function queuedVoyage(page, site) {
   await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
-    await page.waitForFunction(() => /左舵 [1-9]/.test(document.querySelector('#helm-read').textContent));
+    await page.locator('#helm-read').filter({hasText:/左舵 [1-9]/}).waitFor({state:'attached'});
   } finally { await page.keyboard.up('a'); }
 
   assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
@@ -124,12 +141,16 @@ async function queuedVoyage(page, site) {
 // Keep the last map painting in flight after the production ocean starts drawing.
 async function delayedResource(page, site) {
   const asset='**/chart-landmarks.*.webp';
-  let release;
+  let release,releaseGame;
+  const gameGate=new Promise(resolve=>{releaseGame=resolve;});
+  await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
   const gate=new Promise(resolve=>{ release=resolve; });
   await page.route(asset,async route=>{await gate; await route.continue();});
   try {
-    await page.clock.install();
     await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+    await page.locator('#departure-weather').waitFor();
+    await installPassageClock(page);
+    releaseGame();
     await page.locator('html[data-scene-presented]').waitFor({state:'attached',timeout:90000});
     await checkScene(page);
     const sea=page.locator('#c'), beforeFrame=await sea.screenshot();
@@ -149,7 +170,7 @@ async function delayedResource(page, site) {
     await page.locator('#launch').tap();
     await page.evaluate(()=>document.getElementById('launch').click());
     assert.equal(await page.locator('html[data-departing][data-boot=loading]:not([data-underway])').count(),1);
-  } finally {release(); await page.unrouteAll({behavior:'wait'});}
+  } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForSailing(page);
   // Check the stored log after the double tap using the same account the player can export.
   await page.waitForFunction(async () => {
@@ -226,24 +247,70 @@ async function failedAsset(page,site) {
   assert.equal(await page.locator('#err').innerText(),'');
 }
 
-// The public introduction stays readable without fetching the game or the trailer.
+// Observe the real driver inputs in both public entries, without importing private game state.
+function observePassageGraphics() {
+  const api=WebGL2RenderingContext.prototype, sources=new Set();
+  const shaderSource=api.shaderSource, getLocation=api.getUniformLocation;
+  let hull;
+  api.shaderSource=function(shader,source) {
+    if (this.canvas.id==='c') sources.add(source);
+    return shaderSource.call(this,shader,source);
+  };
+  api.getUniformLocation=function(program,name) {
+    const location=getLocation.call(this,program,name);
+    if (name==='uHullSize' && location) hull={gl:this,program,location};
+    return location;
+  };
+  window.passageGraphics=()=>({
+    sources:[...sources],
+    hull:hull && Array.from(hull.gl.getUniform(hull.program,hull.location))
+  });
+}
+
+async function renderFingerprint(frame) {
+  const {sources}=await frame.evaluate(()=>window.passageGraphics());
+  const passes={vessel:'uniform vec3 uCanvasColor;',ocean:'uTrailFlow',sky:'#define SKY_METEOR',
+    lightning:'flat in float vWeight;',rain:'flat in vec3 vRainLight;'};
+  return Object.fromEntries(Object.entries(passes).map(([name,identifier])=>{
+    const matches=sources.filter(source=>source.includes(identifier)).sort();
+    assert.ok(matches.length>0,'Missing '+name+' shader');
+    return [name,createHash('sha256').update(matches.join('\n')).digest('hex')];
+  }));
+}
+
+async function checkBlackPearl(frame) {
+  // The sea receives the active hull's beam, depth, length and twin-hull offset for its wake.
+  const hull=await frame.evaluate(()=>window.passageGraphics().hull);
+  assert.deepEqual(hull?.map((value,i)=>Math.round(value*[2.24,1,7,1][i]*10)/10),[6.5,2.7,26,0]);
+}
+
+// The public introduction runs its own read-only view of the game's sea and ship.
 async function discoverVoyage(page, site) {
-  await page.goto(site.url);
-  await page.locator('#discover-link').waitFor();
-  site.requests.length = 0;
+  await page.addInitScript(observePassageGraphics);
+  await page.goto(site.url,{waitUntil:'commit'});
+  await page.locator('html[data-boot=ready]').waitFor();
+  const gameplayRenderer=await renderFingerprint(page);
+  site.requests.length=0;
   await page.locator('#discover-link').click();
-  assert.equal(new URL(page.url()).pathname, '/discover/');
-  assert.ok(!site.requests.some(name => /voyage-film.*\.mp4$/.test(name) || /^game\./.test(name)));
-  const cover = page.locator('.sail-cover');
-  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'live');
-  assert.equal(await page.locator('#c').count(), 0, 'The website must not mount the game canvas');
-  assert.ok(!site.requests.some(name => /-passage\..*\.mp4$|assets\/website\/(?:lagoon|dusk)\..*\.webp$/.test(name)),
-    'The first view loads only the selected environment and no fallback film');
-  await page.locator('[data-view="lagoon"]').click();
-  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.scene === 'lagoon');
+  assert.equal(new URL(page.url()).pathname,'/discover/');
+  assert.ok(!site.requests.some(name=>/voyage-film.*\.mp4$/.test(name) || /^game\./.test(name)));
+  const cover=page.locator('.sail-cover');
+  await page.locator('.sail-cover[data-surface=live]').waitFor();
+  assert.equal(await page.locator('#c').count(),0,'The website runs its observer inside the background frame');
+  const first=await cover.getAttribute('data-scene');
+  const observer=page.frames().find(frame=>new URL(frame.url()).pathname==='/discover/observer/');
+  assert.ok(observer,'The local website embeds its own game observer');
+  await checkScene(observer);
+  assert.deepEqual(await renderFingerprint(observer),gameplayRenderer,'Both entry points compile the same voyage shaders');
+  await checkBlackPearl(observer);
+  assert.equal(await page.locator('.sail-passage').evaluate(frame=>frame.inert && frame.tabIndex<0),true);
+  assert.ok(!site.requests.some(isRecording),'Watching the background does not fetch game audio');
+  assert.ok(!site.requests.some(name=>/-passage\..*\.mp4$/.test(name)));
+  assert.equal(await page.locator('.sail-controls button').count(),1,'Only pause is interactive');
+  await page.waitForFunction(previous=>document.querySelector('.sail-cover').dataset.scene!==previous,first,{polling:100});
   await page.locator('.sail-motion').click();
-  await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.motion === 'still');
-  assert.equal(await cover.getAttribute('data-surface'), 'live');
+  await page.locator('.sail-cover[data-motion=still][data-surface=live]').waitFor();
+  await checkBlackPearl(observer);
   await page.getByRole('navigation', {name:'主导航'}).getByRole('link', {name:'航海指南'}).click();
   await page.getByRole('heading', {name:'第一次出港'}).waitFor();
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://wiki.lonelysail.app/guide/');
@@ -262,11 +329,11 @@ async function discoverVoyage(page, site) {
 
 async function reducedMotionAndReplay(page, site) {
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.route('**/assets/website/sailing.*.js', route => route.abort());
+  await page.route('**/discover/observer/', route => route.fulfill({status:404, contentType:'text/html', body:'Observer unavailable'}));
   site.requests.length = 0;
   await page.goto(site.url + 'discover/');
   await page.getByRole('button', {name:'播放自动航行'}).waitFor();
-  assert.ok(!site.requests.some(name => /sailing\.[\da-f]+\.js$|-passage\..*\.mp4$/.test(name)),
+  assert.ok(!site.requests.some(name => name.includes('/observer/') || /-passage\..*\.mp4$/.test(name)),
     'Reduced motion should load the still cover without any moving background');
   await page.getByRole('button', {name:'播放自动航行'}).click();
   await page.waitForFunction(() => document.querySelector('.sail-cover').dataset.surface === 'replay'
@@ -274,7 +341,14 @@ async function reducedMotionAndReplay(page, site) {
   assert.deepEqual(await page.locator('.sail-replay').evaluate(video => [video.muted,video.loop,video.controls]), [true,true,false]);
   await page.getByRole('button', {name:'暂停自动航行'}).click();
   assert.equal(await page.locator('.sail-replay').evaluate(video => video.paused), true);
-  assert.equal(await page.evaluate(() => localStorage.length), 0, 'Watching the website must leave the save untouched');
+  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('lonelysail.website.opening')));
+  await page.reload();
+  await page.getByRole('button', {name:'播放自动航行'}).waitFor();
+  const next = await page.evaluate(() => JSON.parse(localStorage.getItem('lonelysail.website.opening')));
+  for (const key of ['id','hour','band']) assert.notEqual(first[key], next[key], key + ' changes on reopening');
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ['lonelysail.website.opening'],
+    'Only the website presentation preference may be written');
+
 }
 
 // Deep links and language choices must always keep the reader in the same chapter.
@@ -331,7 +405,7 @@ function observeFoleyBanks() {
 }
 
 async function waitForFoleyBanks(page) {
-  await page.waitForFunction(() => window.decodedFoleyBanks === 3);
+  await page.waitForFunction(() => window.decodedFoleyBanks === 3,null,{polling:100});
 }
 
 async function checkChartImages(page, ids) {
@@ -344,12 +418,15 @@ async function checkChartImages(page, ids) {
 }
 
 async function waitForCoast(page) {
-  await page.waitForFunction(() => [...document.querySelectorAll('#coast-materials img')].every(image => image.naturalWidth > 0));
+  const widths=await page.locator('#coast-materials img').evaluateAll(images=>Promise.all(images.map(async image=>{
+    await image.decode(); return image.naturalWidth;
+  })));
+  assert.ok(widths.length && widths.every(width=>width>0));
 }
 
 async function waitForSailing(page) {
   await page.locator('html[data-boot=ready][data-underway]').waitFor();
-  await page.waitForFunction(() => /已航 [1-9]/.test(document.querySelector('#status').textContent));
+  await page.locator('#status').filter({hasText:/已航 [1-9]/}).waitFor({state:'attached'});
 }
 
 async function checkBrand(page, online) {
@@ -412,7 +489,7 @@ async function missingAudio(page, site) {
     assert.equal(await page.locator('html[data-underway]').count(),0);
     site.audioFailure=false;
     await retry.click();
-    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    await page.locator('html[data-boot=ready]').waitFor({state:'attached'});
     await page.locator('#launch').tap();
     await waitForSailing(page);
     await waitForFoleyBanks(page);
@@ -476,8 +553,12 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,failedAsset,missingAudio],
+      offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
+    const group=process.env.WEB_ENTRY_GROUP;
+    if (group && !Object.hasOwn(groups,group)) throw Error('Unknown WEB_ENTRY_GROUP: '+group);
     const tests=remote ? [queuedVoyage,repeatVisits,delayedResource,failedAsset] :
-      [queuedVoyage,repeatVisits,delayedResource,failedAsset,retryAndDirectVoyage,offlineVoyage,missingAudio,discoverVoyage,reducedMotionAndReplay,localizedChapter];
+      group ? groups[group] : Object.values(groups).flat();
     for (const test of tests) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, locale:'zh-CN'});
       await page.addInitScript(watchVoyageFrame);

@@ -1,5 +1,6 @@
 'use strict';
 const {waitForVoyageFrame}=require('./game-ready.cjs');
+const assert=require('node:assert/strict');
 
 async function ensureUnderway(page,touch=false) {
   await waitForVoyageFrame(page);
@@ -27,6 +28,17 @@ async function waitForFixtureHull(page,id) {
   await page.waitForFunction(ship=>sailQA.Boat.ship.id===ship && !document.querySelector('#fleet').open,id);
 }
 
+// Give each hull the same real departure sky. Keep the carousel from changing it
+// while a software renderer draws the menu or the player changes ships.
+async function openBreezeDeparture(page,gameURL) {
+  const start=new URL(gameURL);
+  start.searchParams.set('seed','1');
+  await page.goto(start.href,{waitUntil:'domcontentloaded',timeout:90000});
+  await page.evaluate(()=>window.LoneSailCover.stopDeparturePassages());
+  await waitForVoyageFrame(page);
+  assert.equal(await page.evaluate(()=>sailQA.harbourPassage?.weather),'微风');
+}
+
 // Independent steering samples start at the same berth and clock even if a previous sample was saved.
 async function resetFixtureVoyage(page) {
   await page.evaluate(async()=>{
@@ -40,4 +52,4 @@ async function resetFixtureVoyage(page) {
   });
 }
 
-module.exports={ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage};
+module.exports={ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture};

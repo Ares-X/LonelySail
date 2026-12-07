@@ -5,11 +5,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {Script} = require('node:vm');
 const {websiteFiles} = require('./build-website.cjs');
+const {pageTemplate} = require('./game-runtime.cjs');
 const {locales} = require('./website-locales.cjs');
 const official = 'https://wiki.lonelysail.app';
 const routes = ['', 'guide/', 'journal/', 'changelog/', 'roadmap/'];
 const websiteSources = fs.readdirSync(path.join(__dirname, '../website'), {recursive:true})
   .filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
+const coastFiles = Array.from(pageTemplate().matchAll(/\bdata-coast-src="([^"]+)"/g), match => match[1]);
 
 for (const preview of [false, true]) {
   const origin = preview ? 'https://lonelysail-staging.pages.dev' : official;
@@ -23,6 +25,29 @@ for (const preview of [false, true]) {
     assert.ok(publishedAssets.has(name), 'Website script or stylesheet missing from the build: ' + name);
   }
   const chapters = new Map();
+  const observer = mount+'observer/';
+  const observerHTML = files.get(observer.slice(1)+'index.html');
+  assert.match(observerHTML, /<html\b[^>]*\bdata-observer\b/);
+  assert.match(observerHTML, /name="robots" content="noindex"/);
+  assert.doesNotMatch(observerHTML, /\bdata-(?:game|assets|images)=|rel="(?:preload|prefetch)"/);
+  const resources = Array.from(observerHTML.matchAll(/\ssrc="([^"]+)"/g), match => match[1]);
+  for (const url of resources) {
+    assert.ok(url.startsWith('/assets/') && files.has(url.slice(1)), 'Observer resource must ship on this host: '+url);
+    assert.match(url,/\.[\da-f]{16}\.[\w]+$/);
+  }
+  const scripts = resources.filter(url => url.endsWith('.js'));
+  assert.equal(scripts.length,1, 'One observer entry point');
+  const materialFiles = resources.filter(url => !url.endsWith('.js')).map(url => url.slice(1).replace(/\.[\da-f]{16}(?=\.[\w]+$)/,''));
+  assert.deepEqual(materialFiles,coastFiles, 'The observer must request exactly the game’s coastal material layers in order');
+  assert.match(scripts[0],/^\/assets\/website\/observer\.[\da-f]{16}\.js$/);
+  const program = files.get(scripts[0].slice(1)).replace(/\\\r?\n/g,'');
+  assert.ok(program.includes('lonelysail:scene'), 'Missing scene message handler in the observer entry');
+  const models = JSON.parse(observerHTML.match(/<script id="observer-runtime" data-models='([^']+)'/)[1]);
+  assert.ok(Object.keys(models).length, 'Observer must resolve the models referenced by its scenes');
+  for (const [id,url] of Object.entries(models)) {
+    assert.ok(program.includes(id), 'Missing model ID in the observer program: '+id);
+    assert.ok(url.startsWith('/assets/') && /\.[a-f0-9]{16}\.glb$/.test(url) && files.has(url.slice(1)), 'Missing observer model: '+id);
+  }
   for (const [name, content] of files) {
     if (name.endsWith('.js')) new Script(content, {filename:name});
   }
@@ -31,6 +56,7 @@ for (const preview of [false, true]) {
       const publicPath = '/' + locale.prefix + route, localPath = mount + locale.prefix + route;
       const html = files.get(localPath.slice(1) + 'index.html');
       assert.ok(html, 'Missing ' + localPath);
+      if (!route) assert.ok(html.includes('data-renderer="'+observer+'"'), 'Missing observer at '+localPath);
       assert.ok(html.includes('<html lang="' + locale.lang + '">'),localPath);
       assert.ok(html.includes('<link rel="canonical" href="' + official + publicPath + '">'),localPath);
       if (!preview) {

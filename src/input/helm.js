@@ -213,8 +213,7 @@ function resetInput() {
   if (Fishing.held) Fishing.actionUp();
   if (Fishing.phase==='fight' || Fishing.phase==='sound') FishingSound.stopSpool();
 }
-addEventListener('blur', resetInput);
-addEventListener('keydown', e => {
+function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
   if (bootRoot.dataset.boot!=='ready' && !bootRoot.hasAttribute('data-manual-frames')) {
     if (helmKeys.has(e.code) && !e.target.closest?.('button, a, select, input, textarea')) {
@@ -311,8 +310,8 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (k === 'u') DeckWalk.toggleHUD();
-});
-addEventListener('keyup', e => {
+}
+function onHelmKeyUp(e) {
   CampShore.releaseKey(e.code);
   if (VoyageSurvival.keyboard(e,false)) return;
   releaseSailingKey(e.code);
@@ -321,9 +320,9 @@ addEventListener('keyup', e => {
     if (FishingHUD.pointer === null) Fishing.actionUp(true);
     FishingHUD.update(0);
   }
-});
+}
 let drag = null;
-canvas.addEventListener('pointerdown', e => {
+function onHelmPointerDown(e) {
   if (e.button !== 0) return;
   if (drag) {
     if (drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
@@ -336,8 +335,8 @@ canvas.addEventListener('pointerdown', e => {
   drag={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Fishing.phase,
     lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
   canvas.setPointerCapture(e.pointerId);
-});
-canvas.addEventListener('pointermove', e => {
+}
+function onHelmPointerMove(e) {
   if (!drag) return;
   if (drag.second) {
     const finger=e.pointerId===drag.id ? drag : e.pointerId===drag.second.id ? drag.second : null;
@@ -391,10 +390,10 @@ canvas.addEventListener('pointermove', e => {
   }
   const inv = Cam.mode === 2 ? -1 : 1;
   Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -1.14 : -0.04, 1.35); Cam.idle = 0;
-});
-canvas.addEventListener('lostpointercapture', e => {
+}
+function onHelmPointerLost(e) {
   if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
-});
+}
 function zoomCamera(ratio) {
   if(Cabin.active || CampShore.active)return;
   if (TempleView.active) TempleView.zoom(TempleView.distance*(ratio-1));
@@ -402,10 +401,20 @@ function zoomCamera(ratio) {
   else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);
   else Cam.dist=clamp(Cam.dist*ratio,7,90);
 }
-canvas.addEventListener('wheel', e => {
+function onHelmWheel(e) {
   zoomCamera(Math.exp(clamp(e.deltaY*.001,-3,3)));
   e.preventDefault();
-}, { passive: false });
+}
+
+function installHelmInput() {
+  addEventListener('blur', resetInput);
+  addEventListener('keydown', onHelmKeyDown);
+  addEventListener('keyup', onHelmKeyUp);
+  canvas.addEventListener('pointerdown', onHelmPointerDown);
+  canvas.addEventListener('pointermove', onHelmPointerMove);
+  canvas.addEventListener('lostpointercapture', onHelmPointerLost);
+  canvas.addEventListener('wheel', onHelmWheel, {passive:false});
+}
 
 function shipClock(hour=Weather.hour) {
   const minutes=((Math.floor(hour*60)%1440)+1440)%1440;
@@ -414,5 +423,5 @@ function shipClock(hour=Weather.hour) {
 
 export {
   Keys, TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, keyHalyard,
-  keyHelm, resetInput, sailingKeySources, shipClock
+  installHelmInput, keyHelm, resetInput, sailingKeySources, shipClock
 };

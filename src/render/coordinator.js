@@ -1,3 +1,4 @@
+import { spectatorMode } from '../startup/page-mode.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
   bootRoot, bootStatus, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
@@ -49,7 +50,18 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
-  if (drawVoyageFrame(omit,timer) && !gl.isContextLost()) markScenePresented();
+  const presented=drawVoyageFrame(omit,timer) && !gl.isContextLost();
+  if (presented && !spectatorMode) markScenePresented();
+  return presented;
+}
+
+function initializeHarbourRenderer() {
+  harbourRenderer = createHarbourRenderer(harbourRendererOptions());
+  const capabilities = harbourRenderer.capabilities;
+  rendererInfo = Object.freeze({
+    actual:'three-webgl2', revision:capabilities.threeRevision,
+    capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
+  });
 }
 
 function startVoyageRenderer(modelsReady) {
@@ -61,12 +73,7 @@ function startVoyageRenderer(modelsReady) {
     if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error.stack || String(error));
   });
   startGameWebGL(() => {
-    harbourRenderer = createHarbourRenderer(harbourRendererOptions());
-    const capabilities = harbourRenderer.capabilities;
-    rendererInfo = Object.freeze({
-      actual:'three-webgl2', revision:capabilities.threeRevision,
-      capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
-    });
+    initializeHarbourRenderer();
     if (byId('fleet').open) showDockModels();
     if (QS.has('test')) {
       stopAnimationLoop();
@@ -84,4 +91,4 @@ function startVoyageRenderer(modelsReady) {
   });
 }
 
-export { harbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };
+export { harbourRenderer, initializeHarbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };
