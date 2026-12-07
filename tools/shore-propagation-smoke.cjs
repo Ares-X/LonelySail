@@ -94,11 +94,12 @@ function probe(kind){
     const ready=field.sites.map(site=>site.ready);
     try{
       field.sites.forEach(site=>site.ready=false);
-      const raw=evaluate(surface);
+      const raw=evaluate(surface),rawHit=evaluate(contact);
       for(let i=coastalCount;i<depths.length;i++){
         const p=4*i;
         const baseline=Waves.height(water[p],water[p+2]);
-        offshoreError=Math.max(offshoreError,Math.abs(offshore[i-coastalCount]-baseline),Math.abs(water[p+3]-raw[p+3]));
+        offshoreError=Math.max(offshoreError,Math.abs(offshore[i-coastalCount]-baseline));
+        for(let c=0;c<4;c++)offshoreError=Math.max(offshoreError,Math.abs(water[p+c]-raw[p+c]),Math.abs(hit[p+c]-rawHit[p+c]));
       }
     }finally{field.sites.forEach((site,i)=>site.ready=ready[i]);}
   }
