@@ -1,5 +1,5 @@
 /* ---------- boot ---------- */
-Galley.init(); ShoreSalvage.init(); MailRelay.init();
+Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); Ledger.init();
 canvas.addEventListener('webglcontextlost', () => {
   if (!Ledger.loaded) return;

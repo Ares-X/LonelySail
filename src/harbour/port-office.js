@@ -70,7 +70,10 @@ const PortOffice = {
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (this.tab==='mail') OffshoreMail.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
-    else if (this.tab==='journal') Naturalist.render(this.content);
+    else if (this.tab==='journal') {
+      Naturalist.render(this.content);
+      Archaeology.render(this.content,port);
+    }
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
