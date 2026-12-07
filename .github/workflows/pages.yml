@@ -4,7 +4,10 @@ on:
   push:
     branches: [main]
     paths:
-      - lone_sail_v2.html
+      - src/**
+      - assets/**
+      - tools/build-game.cjs
+      - package.json
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -26,12 +29,10 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Stage the standalone game as the site homepage
-        run: |
-          mkdir "$RUNNER_TEMP/site"
-          cp lone_sail_v2.html "$RUNNER_TEMP/site/index.html"
+      - name: Build the playable site
+        run: npm run build:pages
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: ${{ runner.temp }}/site
+          path: dist
       - id: deploy
         uses: actions/deploy-pages@v5

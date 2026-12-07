@@ -1,0 +1,113 @@
+/* Printed shop lists, sail cloth samples and fitted hardware in the port ledger. */
+.market-group,.yard-section{min-width:0}
+#office-content .market-group h3{display:flex;align-items:center;gap:9px}
+#office-content .market-promise{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;margin:0 0 8px;border:1px solid #c9bc9a;border-radius:3px;background:#e9e1c8}
+.market-group h3 svg{flex:none;width:19px;height:19px}
+#office-content .market-menu .market-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
+#office-content .market-menu .market-row:first-child{border:1px solid #ba9c6d;border-radius:3px;padding:12px;background:#fcf4dd}
+#office-content .market-menu .market-row+.market-row{margin-top:2px}
+#galley{width:min(490px,calc(100vw - 18px));max-height:calc(100dvh - 18px);padding:0;overflow:auto;color:#283d3d;background:#f5eddb;border:1px solid #657b78;border-radius:9px}
+#galley .panel-head{display:flex;align-items:center;justify-content:space-between;padding:12px 17px;background:#16333d;color:#fff1d8}#galley-place{font:12px var(--sans);color:#d4d9cc}#galley h2{margin:2px 0;font:600 23px var(--serif)}
+#galley-body{padding:12px 16px 16px}#galley-guest{margin:0 0 10px;font:15px/1.5 var(--serif)}#galley-sign{min-height:2.6em;margin:10px 0 6px;font:14px/1.45 var(--sans)}
+#hearth{height:clamp(108px,24dvh,178px);position:relative;overflow:hidden;isolation:isolate;background:#2e211b;border:5px ridge #745d48;border-radius:42% / 14%;box-shadow:inset 0 -14px 24px #100f0e}
+#hearth .coals,#hearth .rack{position:absolute;inset:0}
+#hearth .coals{width:100%;height:100%}
+#hearth .rack{background:repeating-linear-gradient(82deg,transparent 0 16px,#322c27 17px,#9a8570 19px,#463b31 21px,transparent 22px);box-shadow:inset 0 0 18px #201911}
+#grilling-fish{position:absolute;width:55%;height:70%;left:3%;top:9%;transition:left .35s ease,transform .28s ease;filter:drop-shadow(1px 5px 3px #17130ccc)}
+#hearth[data-zone=embers] #grilling-fish{left:42%}#hearth[data-side="1"] #grilling-fish{transform:scaleY(-1)}
+.heat-names{position:absolute;inset:auto 15% 6px;display:flex;justify-content:space-between;color:#fff1d7;font:600 12px var(--sans);text-shadow:0 1px 4px #170f0c}
+#galley-prep,#galley-tools,#galley-end{display:flex;flex-wrap:wrap;align-items:center;gap:7px}#galley-body [hidden]{display:none}
+#galley select,#galley-body button{min-height:44px;border-radius:4px;padding:5px 10px;border:1px solid #9d9a84;color:#253e46;background:#fff8e9;font:600 14px var(--sans)}
+#galley select{min-width:0;max-width:100%;flex:1}#galley-prep label{font:13px var(--sans)}
+#galley-tools button{flex:1}#galley-body :is(#galley-serve,#galley-start,#galley-done){background:#224753;color:#fff2db;border-color:#224753}
+#galley button:disabled{opacity:.5}#galley-end{justify-content:flex-end}
+#hearth[data-dish]{border:0;border-radius:5px}
+#hearth[data-dish] :is(.rack,.heat-names),#hearth[data-dish=tea] #grilling-fish{display:none}
+#hearth[data-dish] #grilling-fish{left:21%;top:15%;width:58%;height:70%;transform:none;transition:none}
+#hearth[data-cooking=true] .coals{animation:hearth-glow 1.7s ease-in-out infinite alternate}
+@keyframes hearth-glow{to{filter:brightness(1.18) saturate(1.18)}}
+#galley .panel-close{width:44px;min-height:44px;color:#fff2dc;border-color:#9ca8a788}
+@media(prefers-reduced-motion:reduce){#grilling-fish{transition:none}#hearth .coals{animation:none!important}}
+#office-content .market-menu .market-pay{color:#725528;font:600 12px/1.5 var(--sans);margin-top:4px}
+.market-actions{display:flex;gap:6px;align-items:center}
+#office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
+#office-content .market-served{margin:0 0 8px;color:#665337;font:14px/1.5 var(--serif)}
+.market-details{margin:6px 0;border-bottom:1px solid var(--ledger-rule)}
+.market-details summary{padding:8px 0;color:#4d634e;cursor:pointer;font:600 13px/1.5 var(--sans)}
+@media(pointer:coarse){.market-details summary{min-height:44px;align-content:center}}
+.market-quotes{border-collapse:collapse;width:100%;font:13px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+.market-quotes :is(td,th){padding:6px 8px;text-align:right;border-bottom:1px solid var(--ledger-rule)}
+.market-quotes th:first-child{text-align:left}.market-quotes thead{color:#52614f;background:#dedfc9}
+#office-content .market-explain{font-size:12px;color:var(--ledger-muted)}
+.market-shop .port-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,212px),1fr));gap:12px}
+#office-content .market-shop .market-row{display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:10px;padding:12px;border:1px solid #98856080;border-radius:4px;background:#fffcf43d}
+.market-field{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.market-field svg{width:18px;height:18px}.market-field label{font:600 12px/1.4 var(--sans);color:#514c3d}
+#office-content .market-field+select{max-width:100%;width:100%;min-height:40px}
+#office-content .yard-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px}
+.yard-row>svg{width:25px;height:25px;color:#346052}
+#office-content .yard-row .yard-item-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.yard-rank{display:inline-flex;align-items:center;gap:3px;color:#514c3d;font:600 11px/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.yard-rank i{width:8px;height:7px;border:1px solid #826f50;border-radius:1px}
+.yard-rank i:last-of-type{margin-right:3px}
+.yard-rank .yard-filled{background:#356653;border-color:#356653}
+.yard-condition{width:64px;height:8px;border:0;border-radius:3px;appearance:none;background:#b7ac92}
+.yard-condition::-webkit-meter-bar{height:8px;border:0;border-radius:3px;background:#b7ac92}
+.yard-condition::-webkit-meter-optimum-value{background:#356653}
+.yard-condition::-webkit-meter-suboptimum-value{background:#a26232}
+.yard-condition::-moz-meter-bar{background:#356653}
+.yard-swatch{width:25px;height:25px;border:1px solid #51493680;border-radius:2px;box-shadow:inset 0 0 0 2px #ffffff25}
+#office-content .yard-dyes>p{margin:3px 0 10px;font:12px/1.55 var(--sans);color:#565346}
+@media(min-width:665px){.yard-dyes .port-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  #office-content .yard-dyes .yard-row{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:0;border:0}
+  .yard-dyes .yard-swatch{width:100%;height:24px}
+}
+@media(max-width:420px){#office-content .market-menu .market-row{gap:7px}#office-content .market-active-order{grid-template-columns:1fr}.market-actions{flex-wrap:wrap}
+  #office-content .yard-row{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}.yard-row>svg,.yard-swatch{width:20px;height:20px}
+  .market-shop .port-list{gap:8px}.yard-rank i{width:6px}}
+#fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}
+/* The captain's cashbook and the port credit note. */
+.treasury-sheet header,.treasury-loan header,.treasury-log header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#office-content .treasury-sheet h3,#office-content .treasury-log h3{margin-bottom:6px}
+.treasury-sheet small,.treasury-standing,.treasury-totals,.treasury-empty{font-size:12px;color:var(--ledger-muted)}
+.treasury-cash{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 4px;padding:9px 0;border-block:1px solid var(--ledger-rule)}
+.treasury-cash div{min-width:0;padding-left:16px;border-left:1px solid var(--ledger-rule)}
+.treasury-cash div:first-child{border-left:0;padding-left:0}
+.treasury-cash dt{color:#495448;font-size:12px}
+.treasury-cash dd{margin:2px 0 0;color:#234c40;font:600 clamp(20px,4vw,29px)/1.15 var(--serif);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.treasury-cash [data-figure=debt][data-owing]{color:#85522f}
+.treasury-loan{margin-top:14px;padding:12px 16px 14px;background:#fffaf0a8;border:1px solid #beb08f;border-top:3px double #a3906a;border-radius:3px}
+#office-content .treasury-loan h3{margin:0}
+.treasury-rank{font:600 13px/1.4 var(--serif);color:#785825}
+#office-content .treasury-standing{margin:4px 0}
+#office-content .treasury-terms,#office-content .treasury-offshore{margin:6px 0;font-size:13px}
+.treasury-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px 12px;margin-top:8px}
+.treasury-option{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding-top:8px;border-top:1px dashed #c4b799}
+.treasury-option small{color:#554e40;font-size:12px;line-height:1.4}
+.treasury-option button{flex-shrink:0}
+.treasury-offshore{color:#82522f}
+#office-content .treasury-original{font-size:13px;font-weight:600}
+#office-content .treasury-next{margin:2px 0;color:#785825;font-size:12px}
+.treasury-share{border-block:1px solid #aa9b7b;margin-top:14px}
+.treasury-share summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 2px;cursor:pointer;list-style:none}
+.treasury-share summary::-webkit-details-marker{display:none}
+.treasury-share summary strong{font:650 17px/1.35 var(--serif)}
+.treasury-share summary span{margin-left:auto;color:#53624f;font-size:12px;text-align:right}
+.treasury-share summary::after{content:"";display:block;width:7px;height:7px;border:solid #5a6851;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;margin:-3px 4px 0 0}
+.treasury-share[open] summary::after{transform:rotate(225deg);margin-top:4px}
+#office-content .treasury-share-intro{margin:0 0 8px;font-size:13px}
+.treasury-offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;margin-bottom:12px}
+.treasury-offer{padding:10px 12px;border:1px solid var(--ledger-rule);border-radius:3px;background:#fffaf060}
+.treasury-offer header,.treasury-offer footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.treasury-offer h4{margin:0;font:600 16px/1.4 var(--serif)}
+.treasury-offer small,.treasury-offer header span{color:var(--ledger-muted);font-size:12px}
+#office-content .treasury-offer p{margin:5px 0 8px;font-size:13px}
+.treasury-offer button{flex-shrink:0}
+.treasury-log table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.treasury-log th,.treasury-log td{padding:5px 4px;border-bottom:1px solid var(--ledger-rule);text-align:right}
+.treasury-log th{font:600 12px/1.5 var(--sans);color:var(--ledger-muted);background:#ded4bd66}
+.treasury-log :is(th,td):nth-child(-n+2){text-align:left}
+.treasury-log td[data-direction=in]{color:#255d4a}.treasury-log td[data-direction=out]{color:#825136}
+@media(max-width:470px){
+  .treasury-loan{padding:10px}.treasury-cash div{padding-left:10px}.treasury-log table{font-size:12px}
+}

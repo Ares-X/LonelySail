@@ -1,0 +1,73 @@
+'use strict';
+// The cover can arrive well before the rest of this offline HTML document.
+const bootRoot=document.documentElement;
+const bootQuery=new URLSearchParams(location.search);
+const graphicsRecoveryKey='lone-sail.graphics-recovery';
+let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
+try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
+bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart'));
+let queuedDeparture=false, earlyVoyageAudio=null;
+function bootStatus(text,completed,total) {
+  const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');
+  if(label){
+    if(bootRoot.hasAttribute('data-departing') && bootRoot.dataset.boot==='loading') text='即将出港 · '+text;
+    if(label.textContent!==text) label.textContent=text;
+  }
+  if(!bar) return;
+  const percent=document.getElementById('boot-percent');
+  if(percent){
+    percent.hidden=total===undefined || bootRoot.dataset.boot!=='loading';
+    if(!percent.hidden){
+      const value=Math.round(completed/total*100)+'%';
+      if(percent.textContent!==value) percent.textContent=value;
+    }
+  }
+  if(total!==undefined){
+    if(bar.max!==total) bar.max=total;
+    if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
+  }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
+}
+function queueEarlyDeparture(event) {
+  if(!event.target.closest?.('#launch') || queuedDeparture || bootRoot.dataset.boot==='error') return;
+  queuedDeparture=true;
+  bootRoot.setAttribute('data-departing','');
+  bootStatus('正在读取航海资料');
+  // Unlock audio in the original gesture, even if the game arrives seconds later.
+  try {
+    earlyVoyageAudio=new (window.AudioContext || window.webkitAudioContext)();
+    earlyVoyageAudio.resume().catch(()=>{});
+  } catch {}
+}
+document.addEventListener('click',queueEarlyDeparture);
+// A failure the voyage cannot continue from: say what happened in plain words, keep the
+// stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
+function showError(message, stack, retry) {
+  bootRoot.dataset.boot='error';
+  bootRoot.removeAttribute('data-departing');
+  bootStatus('航行已暂停');
+  window.removeEventListener('error',startupError);
+  if(earlyVoyageAudio) { earlyVoyageAudio.close().catch(()=>{}); earlyVoyageAudio=null; }
+  const box = document.getElementById('err');
+  if(!box) return;
+  box.replaceChildren(message);
+  if (stack) {
+    const details = document.createElement('details'), summary = document.createElement('summary'), code = document.createElement('pre');
+    summary.textContent = '技术细节'; code.textContent = String(stack).slice(0, 4000);
+    details.append(summary, code); box.append(details);
+  }
+  const reload = document.createElement('button');
+  reload.type = 'button'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
+  reload.onclick = retry || (() => location.reload());
+  box.append(reload);
+}
+function startupError(event) {
+  if(bootRoot.dataset.boot==='loading' && event.error && document.getElementById('err')){
+    showError('海面未能启动，请重新加载。',event.error.stack || event.message);
+  }
+}
+window.addEventListener('error',startupError);
+document.addEventListener('DOMContentLoaded',()=>{
+  if(bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-entry-scheduled')){
+    showError('游戏资料未完整载入。请检查网络并刷新页面。');
+  }
+},{once:true});

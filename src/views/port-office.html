@@ -1,0 +1,30 @@
+<dialog id="port-office" aria-labelledby="office-title" style="--nature-site-image:url('assets/ui/nature-site.jpg');--office-frontispiece:url('assets/ui/port-office.webp');--goods-plate:url('assets/ui/cargo-plates.webp')">
+  <header class="panel-head">
+    <span class="keeper-postmark"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-anchor"/></svg>鸬鹚灯岬　托驳船转交</span>
+    <div class="office-heading"><div class="office-location"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-pin"/></svg><span id="office-place"></span></div>
+      <h2 id="office-title">港务</h2>
+    </div>
+    <span class="office-purse"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg><strong id="office-balance"></strong></span>
+    <button type="button" class="panel-close" aria-label="回到船上"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-back"/></svg><span>回到船上</span></button>
+  </header>
+  <nav id="office-tabs" aria-label="港务页签">
+    <div class="office-stations" role="group" aria-label="码头"><h3>码头</h3>
+      <button type="button" data-office="freight" aria-label="货运栈桥" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-crate"/></svg><span class="station-name">货运</span><span class="station-full">货运栈桥</span></button>
+      <button type="button" data-office="mail" aria-label="海上邮栈" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-post"/></svg><span class="station-name">邮栈</span><span class="station-full">海上邮栈</span></button>
+      <button type="button" data-office="market" aria-label="码头饭馆" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-soup"/></svg><span class="station-name">饭馆</span><span class="station-full">码头饭馆</span></button>
+      <button type="button" data-office="fishhold" aria-label="鱼市收购" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-fish"/></svg><span class="station-name">鱼市</span><span class="station-full">鱼市收购</span></button>
+    </div>
+    <div class="office-stations" role="group" aria-label="整备"><h3>整备</h3>
+      <button type="button" data-office="tackle" aria-label="钓具与饵料" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-rod"/></svg><span class="station-name">钓具</span><span class="station-full">钓具与饵料</span></button>
+      <button type="button" data-office="shipyard" aria-label="船匠工坊" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-helm"/></svg><span class="station-name">船匠</span><span class="station-full">船匠工坊</span></button>
+      <button type="button" data-office="finance" aria-label="港口钱庄" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg><span class="station-name">钱庄</span><span class="station-full">港口钱庄</span></button>
+    </div>
+    <div class="office-stations" role="group" aria-label="随船"><h3>随船</h3>
+      <button type="button" data-office="journal" aria-label="博物手记" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-book"/></svg><span class="station-name">手记</span><span class="station-full">博物手记</span></button>
+    </div>
+  </nav>
+  <main id="office-desk">
+    <div id="office-content"></div>
+    <p id="office-status" role="status" aria-live="polite"></p>
+  </main>
+</dialog>

@@ -1,6 +1,8 @@
 # 孤帆
 
-单文件纯代码 WebGL 2 航海游戏。**[在线启航](https://ares-x.github.io/LonelySail/)**，也可以下载 [lone_sail_v2.html](./lone_sail_v2.html)，在支持 WebGL 2 的浏览器里离线游玩。
+WebGL 2 航海游戏。**[在线启航](https://ares-x.github.io/LonelySail/)**，也可以下载 [lone_sail_v2.html](./lone_sail_v2.html)，在支持 WebGL 2 的浏览器里离线游玩。
+
+如果航行中反复提示图形上下文丢失，可以从[低显存入口](https://ares-x.github.io/LonelySail/?graphics=safe)启航。它减少画面缓冲的显存占用。要恢复原画质，打开手册里的「声音与画质」。
 
 在线版和离线版各自保存进度。要把已有航程带到另一边，在航海手册的「存档备份」里先导出，再到另一边导入。
 
@@ -72,7 +74,7 @@
 
 ## 本地检查与复现
 
-维护代码前可参考[架构与拆分计划](docs/architecture.md)，了解帧循环、海面渲染和存档之间的依赖，以及各阶段的验证方法。
+游戏源码在 `src/`，图片和字体在 `assets/`。网页与可下载的单文件离线版都由这些源文件生成。目录分工和发布方法见[项目架构](docs/architecture.md)。
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
@@ -80,6 +82,7 @@
 
 ```sh
 npm ci
+npm run build            # 生成网页 dist/，并更新根目录的离线 HTML
 npm run check            # 检查游戏和工具的 JavaScript 语法
 npm test                 # 顺序运行全部冒烟与航线检查
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集

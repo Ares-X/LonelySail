@@ -2,3 +2,5 @@
 node_modules/
 /output/
 /设计/
+/dist/
+/.pages-files.json

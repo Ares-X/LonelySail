@@ -1,0 +1,135 @@
+// Exercise the Pages project path and the separately downloadable offline game.
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {renderBuild} = require('./build-game.cjs');
+
+const prefix = '/LonelySail/';
+const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg',
+  '.webp':'image/webp', '.woff2':'font/woff2'};
+
+async function startSite() {
+  const files = renderBuild(true);
+  const requests = [];
+  const state = {requests, scriptFailure:null, gate:null};
+  const server = http.createServer(async (req, res) => {
+    const pathname = new URL(req.url, 'http://localhost').pathname;
+    if (pathname === '/favicon.ico') return res.writeHead(204).end();
+    if (!pathname.startsWith(prefix)) return res.writeHead(404).end();
+    const name = pathname.slice(prefix.length) || 'index.html';
+    requests.push(name);
+    if (!files.has(name)) return res.writeHead(404).end();
+    if (name.endsWith('.js')) {
+      if (state.gate) await state.gate;
+      if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
+      if (state.scriptFailure === 'empty') return res.writeHead(200, {'Content-Type':'text/javascript', 'Cache-Control':'no-store'}).end();
+    }
+    res.writeHead(200, {'Content-Type':fileTypes[path.extname(name)],
+      'Cache-Control':name === 'index.html' ? 'no-cache' : 'public, max-age=600'}).end(files.get(name));
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  return Object.assign(state, {url:'http://127.0.0.1:' + server.address().port + prefix, server});
+}
+
+async function queuedVoyage(page, site) {
+  let release;
+  site.gate = new Promise(resolve => { release = resolve; });
+  try {
+    await page.goto(site.url, {waitUntil:'commit'});
+    await page.waitForFunction(() => document.querySelector('#cover-art img')?.naturalWidth > 0);
+    await page.locator('#launch').tap();
+    assert.deepEqual(await page.evaluate(() => {
+      window.gestureAudio = earlyVoyageAudio;
+      return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
+    }), [true, false, 'loading']);
+  } finally {
+    release();
+    site.gate = null;
+  }
+  await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
+  assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
+  await page.keyboard.down('a');
+  try {
+    await page.waitForFunction(() => Math.abs(Boat.rudder) > .1);
+  } finally { await page.keyboard.up('a'); }
+
+  const chartImages = await page.evaluate(() => ['chart-paper', 'chart-world-paint', 'chart-landmarks'].map(id =>
+    new URL(document.getElementById(id).dataset.src, location.href).pathname));
+  const [paper, world, local] = chartImages.map(url => url.slice(prefix.length));
+  assert.ok([paper, world, local].every(name => !site.requests.includes(name)), 'Map art downloaded before opening the chart');
+  await page.keyboard.press('g');
+  await page.locator('#chart[open]').waitFor();
+  await page.waitForFunction(() => Chart.paper.naturalWidth && Chart.worldPlate.naturalWidth);
+  assert.ok(site.requests.includes(paper) && site.requests.includes(world));
+  assert.ok(!site.requests.includes(local), 'Local landmarks downloaded on the world chart');
+  await page.locator('#chart-local').click();
+  await page.waitForFunction(() => Chart.paintings.naturalWidth > 0);
+  assert.ok(site.requests.includes(local));
+  assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
+  assert.equal(await page.evaluate(() => gl.getError()), 0);
+}
+
+async function retryAndDirectVoyage(page, site) {
+  const retry = page.locator('#err button');
+  for (const [failure, message] of [['missing', /下载失败/], ['empty', /未完整载入/]]) {
+    site.scriptFailure = failure;
+    await page.goto(site.url + '?scene=13');
+    await retry.waitFor();
+    assert.match(await page.locator('#err').innerText(), message);
+    assert.equal(await page.evaluate(() => !!window.GAME), false);
+  }
+  site.scriptFailure = null;
+  site.requests.length = 0;
+  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), retry.click()]);
+  await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
+  assert.deepEqual(await page.evaluate(() => [voyage.id, underway, gl.getError()]), ['13', true, 0]);
+  assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
+}
+
+async function offlineVoyage(page) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lone-sail-offline-'));
+  try {
+    const file = 'lone_sail_v2.html', target = path.join(temp, file);
+    await fs.writeFile(target, renderBuild(false).get(file));
+    const external = [];
+    page.on('request', req => {
+      if (/^https?:/.test(req.url()) || req.url().startsWith('file:') && req.url() !== pathToFileURL(target).href)
+        external.push(req.url());
+    });
+    await page.goto(pathToFileURL(target).href);
+    await page.locator('#launch').click();
+    await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
+    await page.keyboard.press('g');
+    await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
+    assert.deepEqual(external, [], 'The standalone download must work with no companion files');
+    assert.equal(await page.evaluate(() => gl.getError()), 0);
+  } finally { await fs.rm(temp, {recursive:true, force:true}); }
+}
+
+(async () => {
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+    args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  let site;
+  try {
+    site = await startSite();
+    for (const test of [queuedVoyage, retryAndDirectVoyage, offlineVoyage]) {
+      const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true});
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      try {
+        await test(page, site);
+        assert.deepEqual(errors, []);
+      } finally { await page.close(); }
+    }
+    console.log('Pages keeps one game download, accepts an early touch, loads charts on demand and retries a failed scene link. The offline game sails without network requests.');
+  } finally {
+    await browser.close();
+    if (site) await new Promise(resolve => site.server.close(resolve));
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

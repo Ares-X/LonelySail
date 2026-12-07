@@ -1,0 +1,180 @@
+/* ---------------- Sky model (CPU) ---------------- */
+const SKYKEYS = [
+  { s: -0.40, zen: [0.0018, 0.0032, 0.0085], hor: [0.006, 0.0095, 0.019], glow: [0, 0, 0] },
+  { s: -0.20, zen: [0.003, 0.0055, 0.016], hor: [0.014, 0.019, 0.04], glow: [0.01, 0.01, 0.02] },
+  { s: -0.10, zen: [0.012, 0.02, 0.06], hor: [0.12, 0.08, 0.12], glow: [0.2, 0.08, 0.06] },
+  { s: -0.035, zen: [0.025, 0.04, 0.13], hor: [0.42, 0.19, 0.15], glow: [1.0, 0.3, 0.1] },
+  { s: 0.02, zen: [0.045, 0.08, 0.24], hor: [0.78, 0.36, 0.15], glow: [2.2, 0.75, 0.22] },
+  { s: 0.10, zen: [0.025, 0.095, 0.24], hor: [0.68, 0.37, 0.19], glow: [1.36, 0.61, 0.23] },
+  { s: 0.30, zen: [0.038, 0.17, 0.41], hor: [0.54, 0.65, 0.74], glow: [0.9, 0.7, 0.40] },
+  { s: 1.00, zen: [0.041, 0.19, 0.52], hor: [0.45, 0.64, 0.79], glow: [0.67, 0.69, 0.65] },
+];
+const Sky = {
+  fogReach: 0, sunDir: [0, 1, 0], moonDir: [0, -1, 0], zen: [0, 0, 0], hor: [0, 0, 0], glow: [0, 0, 0], sunCol: [0, 0, 0], sunDisk: [0, 0, 0],
+  moonCol: [0, 0, 0], moonDisk: [0, 0, 0], fogCol: [0, 0, 0], ambTop: [0, 0, 0], ambBot: [0, 0, 0], night: 0, expo: 1, stars: 0, cloudBase: 1250,
+  update(W, hour) {
+    const maxE = 62 * Math.PI / 180;
+    const e = maxE * Math.sin((hour - 6) / 12 * Math.PI);
+    // In this world north is +Z and east is -X. The sun moves east to west.
+    const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
+    const ce = Math.cos(e);
+    this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
+    // Outside the home archipelago, a low polar sun grazes the swells even
+    // at noon. Use a fixed northern spring declination for this voyage.
+    const latitude=Globe.latitude(Weather.absZ());
+    const highLat=smooth(.18,.61,Math.abs(latitude));
+    if(highLat>0){
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const meridian=Math.cos(dec)*Math.cos(hourAngle);
+      const solar=[Math.cos(dec)*Math.sin(hourAngle),
+        Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
+        Math.cos(lat)*Math.sin(dec)-Math.sin(lat)*meridian];
+      this.sunDir=norm3(mix3(this.sunDir,solar,highLat));
+    }
+    const s = this.sunDir[1];
+    const darkSky=smooth(-.055,-.25,s);
+    const polarNight=smooth(.49,.725,Math.abs(latitude))*darkSky;
+    const transparency=(1-smooth(.22,.81,W.skyFog))*(1-smooth(.22,.81,W.rain))*(1-.88*smooth(.46,.96,W.cloud));
+    const auroraTime=S.simT*.024;
+    const longitude=Globe.dx(Weather.absX()-DEPARTURE.x)*TAU/Globe.width;
+    this.aurora=[Math.sign(latitude)*polarNight*transparency,Math.sin(auroraTime),Math.cos(auroraTime*.66),Math.cos(longitude)];
+    let i = 0; while (i < SKYKEYS.length - 2 && s > SKYKEYS[i + 1].s) i++;
+    const a = SKYKEYS[i], b = SKYKEYS[i + 1]; const t = smooth(a.s, b.s, s);
+    let zen = mix3(a.zen, b.zen, t), hor = mix3(a.hor, b.hor, t), glow = mix3(a.glow, b.glow, t);
+    // sun light
+    const m = 1 / (Math.max(s, 0) + 0.035);
+    let sun = [1.0, 0.96 * Math.exp(-0.055 * m), 0.92 * Math.exp(-0.16 * m)];
+    const vis = smooth(-0.025, 0.03, s);
+    let sunI = 3.4 * vis;
+    // clouds / overcast
+    const ov = smooth(.39,.95,W.cloud);
+    const wet = .55 * W.storm + .45 * W.rain;
+    this.squall = smooth(.26,.88,wet);
+    this.stratus = smooth(.64,.92,W.cloud)*(1-smooth(.12,.52,wet))*(1-smooth(.30,.72,W.fogA));
+    const overhead = .65*smooth(-.17,.10,s)+.35*smooth(.02,.54,s);
+    this.cloudIllumination = .009 + .96*overhead;
+    this.cloudBase = 1250 - 360 * ov - 480 * wet;
+    const bankRange=Math.hypot(Globe.dx(Weather.absX()-sleeperBank.x),Weather.absZ()-sleeperBank.z);
+    // A non-convective marine layer scatters skylight from every bearing.
+    // Reserve the deep local shelf for the actual fog bank at the offshore ruins.
+    const marineLayer=smooth(.38,.91,W.fogA)*(1-smooth(.08,.43,W.storm));
+    // Only the outer approach catches low sun through the advecting marine layer.
+    this.fogReach=marineLayer*smooth(690,956,bankRange)*(1-smooth(1410,1940,bankRange));
+    this.bankCloud=elderWeather(W)*(1-smooth(920,2800,bankRange))*(1-marineLayer*smooth(800,1300,bankRange))*(1-.40*this.fogReach);
+    // Long optical paths separate the cool upper sky from the warm marine
+    // horizon. Evening aerosol carries more red light into the antisolar sky.
+    const pineDistance=Math.hypot(Globe.dx(Weather.absX()-pineIsland.x),Weather.absZ()-pineIsland.z);
+    // At high latitudes the sun can graze the horizon through midnight or
+    // noon. Its rising/setting phase changes gradually at either culmination.
+    const dailyRange=lerp(1,Math.cos(latitude*Math.PI*.5),highLat);
+    const morning=smooth(-.34,.34,Math.sin(hour*Math.PI/12)*dailyRange);
+    this.pineDawn=morning*smooth(.02,.079,s)*(1-smooth(.20,.34,s))*smooth(.15,.31,W.fogA)*
+      (1-smooth(.39,.65,W.fogA))*(1-smooth(.09,.36,W.storm))*(1-smooth(310,540,pineDistance));
+    const twilight=smooth(-.14,-.025,s)*(1-smooth(.11,.42,s))*
+      (1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
+    if (twilight>0) {
+      const height=smooth(-.09,.18,s);
+      const upper=mix3(mix3([.052,.068,.141],[.327,.236,.288],height),
+                       mix3([.049,.080,.162],[.193,.290,.459],height),morning);
+      const lower=mix3(mix3([.460,.204,.152],[.798,.348,.241],height),
+                       mix3([.276,.169,.192],[.466,.326,.309],height),morning);
+      zen=mix3(zen,upper,twilight*.96); hor=mix3(hor,lower,twilight*.94);
+      glow=mix3(glow,mix3([.96,.265,.104],[.74,.23,.113],morning),twilight*.91);
+      sun=mix3(sun,mix3([1.,.45,.28],[1.,.52,.36],morning),twilight*.68);
+      sunI*=1-twilight*lerp(.55,.62,morning);
+    }
+    if(this.pineDawn>0){
+      // Cool diffuse skylight remains visible outside the short forward lobe
+      // of the low sun that scatters through the humid shore air.
+      zen=mix3(zen,[.17,.26,.425],.69*this.pineDawn);
+      hor=mix3(hor,[.36,.39,.42],.76*this.pineDawn);
+      glow=mix3(glow,[1.07,.32,.083],.75*this.pineDawn);
+    }
+    const clearHighSun=smooth(.27,.65,s)*(1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
+    zen=mix3(zen,[zen[0]*.84,zen[1]*.80,zen[2]*.92],clearHighSun);
+    const grey = (c, d) => {
+      const lum = c[0] * .30 + c[1] * .55 + c[2] * .15;
+      return scale3([.84, .95, 1.07], lum * (1 - .56 * d));
+    };
+    zen = mix3(zen, grey(zen, W.dark), ov * .92);
+    hor = mix3(hor, grey(hor, W.dark * .75), ov * .88);
+    glow = scale3(glow, (1 - .78 * ov) * (1 - .72 * wet));
+    if (this.bankCloud > 0) {
+      // The local deck intercepts the direct sun while the open horizon still lights the swell.
+      const light=lerp(.045,.94,smooth(-.16,.28,s));
+      zen=mix3(zen,scale3([.041,.061,.071],light),this.bankCloud*.96);
+      hor=mix3(hor,scale3([.145,.193,.203],light),this.bankCloud*.95);
+      glow=scale3(glow,1-.95*this.bankCloud);
+      this.cloudBase=lerp(this.cloudBase,410,this.bankCloud*.85);
+    }
+    zen=mix3(zen,scale3([.047,.065,.073],this.cloudIllumination),this.squall*.88);
+    hor=mix3(hor,scale3([.124,.167,.177],this.cloudIllumination),this.squall*.88);
+    const diffuse=mix3([.004,.008,.015],[.29,.331,.349],smooth(-.14,.27,s));
+    zen=mix3(zen,scale3(diffuse,.76),marineLayer*.96);
+    hor=mix3(hor,diffuse,marineLayer*.98);
+    glow=scale3(glow,1-.97*marineLayer);
+    const mistLight=this.fogReach*smooth(-.02,.10,s)*(1-smooth(.31,.68,s));
+    zen=mix3(zen,[.36,.30,.22],.72*mistLight);
+    hor=mix3(hor,[.093,.099,.097],.90*mistLight);
+    glow=add3(glow,scale3([.43,.25,.095],.56*mistLight));
+    const transmission = Math.exp(-.25 * W.cloud - 1.7 * ov - 1.55 * wet - 2.6*this.bankCloud - 3.2*marineLayer);
+    sunI *= transmission * (1 - .5 * W.skyFog) * (1 - .66*this.stratus);
+    this.sunCol = scale3(sun, sunI);
+    this.sunDisk = scale3(sun, 26 * vis * transmission * (1 - .8 * W.skyFog));
+    // moon
+    // A low full-moon arc rises in the east, culminates over the southern
+    // sea near midnight and sets in the west. All passes share this direction.
+    const moonElevation=.32*Math.sin((hour-18)*Math.PI/12);
+    const moonAzimuth=az+Math.PI, moonHorizontal=Math.cos(moonElevation);
+    this.moonDir=[moonHorizontal*Math.sin(moonAzimuth), Math.sin(moonElevation), moonHorizontal*Math.cos(moonAzimuth)];
+    const mvis = smooth(-0.02, 0.08, this.moonDir[1]) * smooth(0.05, -0.12, s);
+    this.night = smooth(0.0, -0.18, s);
+    const moonHeight=smooth(.025,.28,this.moonDir[1]);
+    this.moonCol = scale3(mix3([.97,.86,.74],[.93,.95,1.0],moonHeight),.055*mvis*transmission);
+    this.moonDisk = scale3(mix3([1.0,.84,.69],[1.0,.98,.93],moonHeight),1.17*mvis*transmission);
+    zen = add3(zen, scale3([.0012,.0023,.0054], mvis*(1-ov)));
+    hor = add3(hor, scale3([.0018,.0030,.0062], mvis*(1-ov)));
+    // anti-solar horizon: cooler, pink-violet near sunset (belt of Venus), same as horizon at midday
+    const low = smooth(0.35, 0.0, Math.abs(s)) * (1 - ov) * (1-this.bankCloud);
+    const lum = hor[0] * 0.3 + hor[1] * 0.55 + hor[2] * 0.15;
+    const nightHaze = [lum * .55 + zen[0], lum * .55 + zen[1], lum * .70 + zen[2]];
+    const twilightHaze = [lum * .78 + zen[0] * .6, lum * .62 + zen[1] * .6, lum * .82 + zen[2] * .8];
+    this.horAnti = mix3(hor, mix3(nightHaze, twilightHaze, smooth(-.095, -.025, s)), low);
+    if (twilight>0) {
+      const anti=mix3(zen,hor,lerp(.28,.18,morning));
+      this.horAnti=mix3(this.horAnti,anti,twilight*.87);
+    }
+    this.horAnti=mix3(this.horAnti,[.265,.315,.39],.62*this.pineDawn);
+    // Low cloud over these outer shoals catches a strip of dawn below its base.
+    // The sky probe, waves and diffuse light use the same local weather window.
+    const vesselX=Weather.absX(), vesselZ=Weather.absZ();
+    const nearShoal=site=>1-smooth(280,1250,Math.hypot(Globe.dx(vesselX-site.x),vesselZ-site.z));
+    const tabletReach=nearShoal(tabletSite), reefReach=nearShoal(devilReef);
+    this.mythReef=reefReach>tabletReach ? 1 : 0;
+    this.mythBank=Math.max(tabletReach,reefReach)*smooth(.57,.91,W.cloud)
+      *smooth(-.38,-.15,s)*(1-smooth(.25,.50,s))*(1-.85*smooth(.48,.92,W.fogA));
+    if(this.mythBank>.001){
+      const cold=this.mythReef, bank=this.mythBank;
+      const illumination=lerp(.52,1.,smooth(-.145,.11,s));
+      const ceiling=mix3([.047,.054,.060],[.026,.041,.055],cold);
+      const opening=mix3([.167,.156,.136],[.099,.123,.139],cold);
+      zen=mix3(zen,scale3(ceiling,illumination),bank);
+      hor=mix3(hor,scale3(opening,illumination),bank);
+      this.horAnti=mix3(this.horAnti,scale3(opening,.74*illumination),bank);
+      glow=scale3(glow,1-.78*bank);
+      this.cloudBase=lerp(this.cloudBase,lerp(570,380,cold),bank);
+    }
+    this.zen = zen; this.hor = hor; this.glow = glow;
+    this.stars = this.night * transmission * (1-W.skyFog) * (1-.48*mvis);
+    const turn=(hour-.8)*Math.PI/12, poleLat=latitude*Math.PI*.5;
+    this.starFrame=[Math.cos(turn),Math.sin(turn),Math.sin(poleLat),Math.cos(poleLat)];
+    // fog colour: horizon with a bit of grey
+    this.fogCol = mix3(mix3(hor, this.horAnti, 0.5), scale3(add3(hor, zen), 0.55), 0.35);
+    this.fogCol = add3(this.fogCol, scale3(glow, 0.12));
+    this.ambTop = add3(scale3(zen, 0.95), scale3(mix3(hor,this.horAnti,.56*twilight), 0.45));
+    this.ambBot = scale3(add3(hor, W.water), 0.18);
+    const sideLight=smooth(-.18,-.045,s)*(1-smooth(.14,.58,s))*(1-.85*ov)*(1-marineLayer);
+    this.horizonBias=hor.map((c,i)=>sideLight*(.36*(c-this.horAnti[i])+.12*glow[i]));
+    this.expo = W.expo * (1-.15*this.bankCloud) * lerp(1.0, 2.15, this.night) * lerp(1, 1.25, smooth(0.15, -0.05, s) * (1 - this.night));
+  }
+};

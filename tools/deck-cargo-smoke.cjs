@@ -49,7 +49,8 @@ async function changedFraction(page,saveReference=false) {
   },saveReference);
 }
 // The first render at the cargo camera requests land for both the visible view
-// and its reflection. Uploading a completed tile can start another relief fade.
+// and its reflection. A ready tile may still be fading, and polar silhouettes
+// finish moving between mesh levels over several rendered frames.
 async function settledReference(page) {
   await page.waitForFunction(() => {
     const pending = () => pendingCoastalTiles.size ||
@@ -59,6 +60,9 @@ async function settledReference(page) {
     Cam.update(0);
     GAME.render();
     if (pending() || !coastMaterials.ready) return false;
+    for (const {view} of nearbyScenery.values()) {
+      if (view && view.time>=beforeRender && view.level!==view.goal) return false;
+    }
     return [...coastalSurveys.values()].every(s => !s.active ||
       beforeRender - Math.max(s.firstTileAt ?? s.changed, s.changed) >= 500);
   }, null, {polling: 100, timeout: 60000});

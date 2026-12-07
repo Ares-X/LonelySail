@@ -20,7 +20,8 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     await page.locator('#launch').click();
     await page.locator('#chart-open').click();
     const stationary=await page.evaluate(async()=>{
-      await Promise.all([Chart.paper,Chart.paintings,Chart.worldPlate].map(image=>image.decode()));
+      // The world chart opens first. Coastal landmarks load with the local chart.
+      await Promise.all([Chart.paper,Chart.worldPlate].map(image=>image.decode()));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       UI.update(.5,Weather.cur);
       const fields=['places','course-read','clock-read','rose','hour-hand','min-hand','helm-axis','manual-pace',

@@ -1,0 +1,225 @@
+const ShoreSalvage = {
+  finds:[
+    {kind:'keepsake',name:'刻了「禾」字的玻璃浮球',owner:'home',who:'禾婆婆',price:26,sign:'找浪里一截红布，底下系着青色玻璃。',
+      voice:'「妹妹嫁去灯岬那年，我们各刻了一颗网浮。昨晚我这一颗跑了。看见红布，替我捞一眼？」',
+      thanks:'禾婆婆擦亮那个「禾」字，挂在起航港驳船的船头。「妹妹下次过港，远远就能认出我。去灯岬吃饭，替我问问小禾，她那颗还在吗？」'},
+    {kind:'reel',name:'缠着蓝线的木绕筒',owner:'cape',who:'灯岬补网人',price:19,sign:'留意木片间一闪一闪的蓝线。',
+      voice:'「筒上的蓝线已经量好了。最近的破网有三道口子，正好够补。」',
+      thanks:'补网人抽下蓝线，把木筒穿在栈桥边的晒网架上。'},
+    {kind:'box',name:'白盖的船钉匣',owner:'home',who:'船具铺学徒',price:31,sign:'白木盖会在浪背上一闪。',
+      voice:'「师傅让我带一把旧船钉去量尺寸，盖子一扣，它倒比我先下了水。」',
+      thanks:'学徒在驳船边用绳扣住钉匣，再也不用怕它自己出海。'},
+    {kind:'float',name:'青玻璃网浮',owner:'cape',who:'灯岬补网人',price:22,sign:'青玻璃上缠着绳结，竹签上有红布。',
+      voice:'「捡回来的浮子我都会留着，等谁家新网少一颗，解绳就能带走。」',
+      thanks:'补网人给青浮球套上新绳，挂在灯岬的栈桥边。'}
+  ],
+  waters:[
+    [-88,-6,'从起航港往东出港约百米。'],
+    [-110,30,'从起航港驶向灯岬港，在两港之间偏灯岬的水面上找。'],
+    [-105,69,'从灯岬港向西，出泊位后放慢一点。'],
+    [-156,0,'到灯岬港以南，与起航港齐平的水面上找。'],
+    [-62,75,'从起航港向东北，注意散在水面上的软木片。']
+  ],
+  fresh() { return {landed:0,aboard:false,tipped:false,returned:{},last:''}; },
+  find(n) { return this.finds[n===0?0:1+(n-1)%(this.finds.length-1)]; },
+  clue(n) { return this.waters[n%this.waters.length][2]+this.find(n).sign; },
+  point(n) {
+    const [x,z]=this.waters[n%this.waters.length], t=S.simT*.075+n;
+    return {x:DEPARTURE.x+x+2.4*Math.sin(t), z:DEPARTURE.z+z+1.7*Math.sin(t*.68)};
+  },
+  fix(n) {
+    const p=this.point(n), dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
+    const sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
+    const fore=dx*sin+dz*cos, across=-dx*cos+dz*sin;
+    const alongside=Math.abs(fore)<=Math.max(4.2,Boat.ship.length*.4) && Math.abs(across)<=Boat.ship.beam*.5+5 && Math.abs(across)>=Boat.ship.beam*.25;
+    return {range:Math.hypot(dx,dz),side:across<0?'port':'starboard',fore,alongside,slow:Math.hypot(Boat.u,Boat.v)<=1.85};
+  },
+  freeDeck() { return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
+  async hook(side) {
+    const expected=Ledger.state.salvage.landed;
+    if (this.busy) return;
+    this.busy=true;
+    try {
+      const msg=await Ledger.change(draft=>{
+        const s=draft.salvage, f=this.fix(expected);
+        if (s.landed!==expected || s.aboard) throw Error('这件失物已被收起。');
+        if (!this.freeDeck() || !f.alongside) throw Error('钩尖落在空水里。转个弯，让失物贴着船侧过。');
+        if (!f.slow) throw Error('绳结擦过钩尖。按住卸风减到 3.6 节以内，再兜回来。');
+        if (side!==f.side) throw Error('钩子伸错了舷，绳尾还漂在另一侧。');
+        s.aboard=true;
+        return '已捞起'+this.find(expected).name+'。回港可找失主，也可出售。';
+      });
+      const at=this.point(expected), x=Globe.dx(at.x-Waves.originX), z=at.z-Waves.originZ;
+      this.lift={n:expected,at:S.simT,local:M4.xform(Boat.inv,[x,Waves.height(x,z),z])};
+      UI.toast(msg);
+    } catch(error) { UI.toast(error.message); }
+    finally {this.busy=false; this.hud();}
+  },
+  office(root,port) {
+    const s=Ledger.state.salvage, n=s.landed, item=this.find(n), owner=HARBOURS.find(p=>p.id===item.owner);
+    const section=document.createElement('article'), title=document.createElement('strong'), words=document.createElement('p'), choices=document.createElement('div');
+    section.className='shore-office'; section.append(officeIcon('anchor'),title,words,choices);
+    function action(key,label,fn) {
+      const button=document.createElement('button'); button.type='button'; button.dataset.officeKey='salvage-'+key;
+      button.textContent=label; button.onclick=()=>PortOffice.run(fn); choices.append(button);
+    }
+    title.textContent=s.aboard?item.name+' · 已上船':'沿岸拾物 · '+item.who;
+    words.textContent=s.aboard?(item.kind==='keepsake'?'禾婆婆还等着这颗独一份的网浮。送回起航港，她会托你去灯岬找妹妹；卖给船具铺后，得先花钱赎回来。':
+      '物件还在船上。'+owner.name+'的'+item.who+'正在等。两港的船具铺也收。'):
+      (s.tipped?this.clue(n)+' 从船侧贴近，按住卸风，再伸钩。':item.voice);
+    if (port && !s.aboard && !s.tipped) action('listen','听听落水的地方',()=>Ledger.change(d=>{
+      PortOffice.requirePort(port.id);
+      if (d.salvage.landed!==n || d.salvage.aboard || d.salvage.tipped) throw Error('岸上的口信已经更新。');
+      d.salvage.tipped=true; return '已记住找寻的水面。';
+    }));
+    if (s.aboard && port) {
+      if (port===owner) action('return','交还'+item.who,()=>this.land(n,port.id,true));
+      action('sell','卖给船具铺 · '+item.price+' 银币',()=>this.land(n,port.id,false));
+    }
+    const keepsake=this.finds[0];
+    if (port?.id===keepsake.owner && n>0 && !s.returned[port.id]?.includes(keepsake.kind)) {
+      action('redeem','赎回网浮，交还禾婆婆 · '+keepsake.price+' 银币',()=>Ledger.change(d=>{
+        PortOffice.requirePort(keepsake.owner);
+        const rack=d.salvage.returned[keepsake.owner] ??= [];
+        if (!d.salvage.landed || rack.includes(keepsake.kind)) throw Error('网浮已经交还。');
+        if (d.coins<keepsake.price) throw Error('赎回网浮还差 '+(keepsake.price-d.coins)+' 银币。');
+        Treasury.post(d,-keepsake.price,'赎回网浮'); rack.push(keepsake.kind);
+        d.salvage.last=keepsake.thanks; return keepsake.thanks;
+      }));
+    }
+    if (s.last && !s.aboard) {
+      const last=document.createElement('small'); last.textContent='上趟拾物 · '+s.last; section.append(last);
+    }
+    if (s.aboard || s.tipped) root.prepend(section); else root.append(section);
+  },
+  land(n,portId,giveBack) {
+    return Ledger.change(draft=>{
+      PortOffice.requirePort(portId);
+      const s=draft.salvage, item=this.find(n);
+      if (!s.aboard || s.landed!==n) throw Error('这件失物已经交割。');
+      if (giveBack && portId!==item.owner) throw Error('失主还在另一座港口等。');
+      if (giveBack) {
+        const rack=s.returned[portId] ??= [];
+        if (!rack.includes(item.kind)) rack.push(item.kind);
+        s.last=item.thanks;
+      } else {
+        Treasury.post(draft,item.price,'出售打捞物 · '+item.name);
+        s.last='船具铺收下'+item.name+'，付了 '+item.price+' 银币。';
+      }
+      s.aboard=false; s.tipped=false; s.landed++;
+      return giveBack?'已交还'+item.who+'。':'已入账 '+item.price+' 银币。';
+    });
+  },
+  init() {
+    this.card=byId('shore-watch');
+    this.card.onclick=e=>{const side=e.target.closest('[data-hook]')?.dataset.hook;if (side) this.hook(side);};
+  },
+  hud() {
+    if (!this.card) return;
+    const s=Ledger.state?.salvage;
+    let title='',words='',reach=false;
+    if (s && !s.aboard && this.freeDeck()) {
+      const f=this.fix(s.landed), adjacent=f.range<=19+Boat.ship.length*.45;
+      if (adjacent || (s.tipped && !Freight.current() && f.range<125)) {
+        const item=this.find(s.landed);
+        title=adjacent?'漂来的'+({keepsake:'玻璃浮球',float:'玻璃浮球',box:'船钉匣',reel:'绕线木筒'}[item.kind]):'寻物口信';
+        const rail=f.side==='port'?'左舷':'右舷';
+        words=adjacent?(f.alongside?(f.slow?'绳圈贴着'+rail+'，伸钩就能够到。':'失物在'+rail+'。按住卸风，减到 3.6 节以内。'):
+          (f.fore < -4?'失物已落在船尾。转回来，让它从舷边过。':'从'+rail+'一侧靠上，让绳圈和船身并排。')):this.clue(s.landed);
+        reach=adjacent;
+      }
+    }
+    this.card.hidden=!title;
+    if (!title) return;
+    if (byId('shore-title').textContent!==title) byId('shore-title').textContent=title;
+    if (byId('shore-words').textContent!==words) byId('shore-words').textContent=words;
+    byId('shore-hooks').hidden=!reach;
+  },
+  mesh(kind) {
+    this.meshes ??= new Map();
+    if (this.meshes.has(kind)) return this.meshes.get(kind);
+    const b=new MeshBuilder(), rope=[.53,.34,.15], wood=[.46,.26,.12], pale=[.87,.78,.54], sea=[.10,.59,.45];
+    if (kind==='float' || kind==='keepsake') {
+      const shell=(angle,lat,offset=0)=>[(.67+offset)*Math.cos(lat)*Math.cos(angle),
+        .18+(.49+offset)*Math.sin(lat),(.67+offset)*Math.cos(lat)*Math.sin(angle)];
+      const rings=[], tint=[];
+      for(let i=0;i<=32;i++){
+        const a=TAU*i/32, row=[], ink=[];
+        for(let j=0;j<=16;j++){
+          const lat=(j/16-.5)*(Math.PI-.002);
+          row.push(shell(a,lat));
+          ink.push(scale3(sea,.78+.12*Math.cos(2*a+.7)+.16*Math.sin(lat)));
+        }
+        rings.push(row); tint.push(ink);
+      }
+      b.grid(rings,tint,vesselMaterial.parcelGlass,true);
+      // Two crossing lengths of hemp cup the glass, tied to a small neck ring.
+      for(let i=0;i<7;i++){
+        for(const twist of [-1,1]){
+          const net=[];
+          for(let j=0;j<=18;j++){
+            const t=j/18;
+            net.push(shell(TAU*i/7+twist*(t-.50)*.95,-1.13+2.44*t,.016));
+          }
+          b.cord(net,.018,.34,5);
+        }
+      }
+      b.cord(Array.from({length:25},(_,i)=>shell(TAU*i/24,1.30,.021)),.027,.53,6);
+      if (kind==='keepsake') {
+        // Five pale cuts on the flat face of the potter's seal spell 禾.
+        b.box(-.15,.10,.647,.15,.43,.688,[.24,.169,.086],15);
+        for (const [x,y,ex,ey] of [[.086,.398,-.078,.36],[-.118,.31,.118,.31],[0,.364,0,.137],[0,.3,-.114,.172],[0,.3,.113,.178]])
+          b.cyl([x,y,.695],[ex,ey,.695],.010,.010,5,pale,0);
+      }
+    } else if (kind==='reel'){
+      b.cyl([-.63,.15,0],[.63,.15,0],.32,.32,12,[.09,.30,.40],0,true);
+      for (const x of [-.7,.63]) b.cyl([x,.15,0],[x+.08,.15,0],.56,.56,14,wood,2,true);
+    } else if (kind==='box') {
+      b.box(-.65,-.25,-.42,.65,.39,.42,wood,2); b.box(-.68,.39,-.45,.68,.49,.45,pale,2);
+      for (const x of [-.41,.38]) b.box(x,.485,-.45,x+.06,.51,.45,rope,0);
+    } else {
+      b.cyl([-.35,.08,0],[.35,.08,0],.16,.16,10,[.63,.39,.18],2,true);
+      for (const x of [-.24,.18]) b.cyl([x,.08,0],[x+.06,.08,0],.17,.17,10,pale,0);
+    }
+    if (kind!=='cork') {
+      b.cord([[-.53,.14,.25],[-.83,.08,.6],[-1.09,.08,.45],[-1.01,.08,.20],[-.56,.16,.11]],.055,.84);
+      b.cyl([.26,.31,0],[.42,1.58,0],.055,.035,7,wood,2);
+      addShorePennant(b,.40,1.33,0,.98,.48,[.56,.111,.057]);
+    }
+    const mesh=b.build(); this.meshes.set(kind,mesh); return mesh;
+  },
+  paint(P,kind,model) {
+    const mesh=this.mesh(kind);
+    setU(P,'uModel',model); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+  },
+  draw(P) {
+    const s=Ledger.state?.salvage;
+    if (!s) return;
+    const p=this.point(s.landed), x=Globe.dx(p.x-Waves.originX), z=p.z-Waves.originZ;
+    if (!s.aboard && Math.hypot(x-Boat.x,z-Boat.z)<500) {
+      const floating=(kind,x,z,yaw)=>{
+        const y=Waves.height(x,z), pitch=-Math.atan((Waves.height(x,z+.7)-Waves.height(x,z-.7))/1.4)*.65;
+        this.paint(P,kind,M4.trs([x,y,z],yaw,pitch,.10*Math.sin(S.simT*.87+x)));
+      };
+      floating(this.find(s.landed).kind,x,z,.76+.2*Math.sin(S.simT*.21));
+      floating('cork',x+3.8,z+1.6,.8); floating('cork',x+8.6,z+2.1,1.4);
+    } else if (s.aboard) {
+      // The opposite side of the existing cargo bed stays clear of the freight parcel.
+      const [cx,cy,cz]=vessel.cargoBed, lift=this.lift;
+      const t=lift?.n===s.landed?smooth(0,1.05,S.simT-lift.at):1;
+      const deck=[-cx,cy+.20,cz], pos=t<1?deck.map((end,i)=>lerp(lift.local[i],end,t)):deck;
+      pos[1]+=.9*Math.sin(Math.PI*t);
+      const local=M4.trs(pos,-.4*t,.92*t,0);
+      this.paint(P,this.find(s.landed).kind,M4.mul(Boat.model,local));
+    }
+  },
+  drawRack(P,port,work,model) {
+    const rack=Ledger.state?.salvage?.returned[port.id];
+    rack?.forEach((kind,i)=>{
+      const pos=[.45-work.halfWidth,work.deck+.24,work.halfLength*.59-i*1.7];
+      this.paint(P,kind,M4.mul(model,M4.trs(pos,-.65,.12,0)));
+    });
+  }
+};
+
+// A packet runs a printed circuit at sea. Its two turns are chart marks, not delivery zones.

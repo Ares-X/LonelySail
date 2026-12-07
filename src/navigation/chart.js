@@ -1,0 +1,1179 @@
+/* ---------- Nautical chart (north = +Z, east = -X) ---------- */
+const byId = id => document.getElementById(id);
+function setReadout(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+function setReadoutAttribute(el, name, value) {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+function deckToolsOpen() {
+  const menu=byId('deck-tools');
+  return menu.hasAttribute('popover') ? menu.matches(':popover-open') : menu.classList.contains('menu-open');
+}
+function closeDeckTools() {
+  const menu=byId('deck-tools');
+  if (menu.hasAttribute('popover')) menu.hidePopover?.();
+  else {
+    menu.classList.remove('menu-open');
+    byId('deck-tools-toggle').setAttribute('aria-expanded','false');
+  }
+}
+function confirmAction(title,message,accept) {
+  const dialog=byId('decision');
+  byId('decision-title').textContent=title;
+  byId('decision-message').textContent=message;
+  byId('decision-accept').textContent=accept;
+  dialog.returnValue='';
+  dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='accept'),{once:true}));
+}
+function officeIcon(name) {
+  const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), use=document.createElementNS(ns,'use');
+  svg.setAttribute('class','office-icon'); svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true'); svg.setAttribute('focusable','false');
+  use.setAttribute('href','#pi-'+name); svg.append(use);
+  return svg;
+}
+const radiansPerDegree = Math.PI / 180;
+const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
+const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
+const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
+const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
+const noGoAngle = ship => ship.squareRig ? .95 : .6;
+const harbourApproachRange=1800;
+function islandSightRange(I) { return I.R * 1.5 + 150; }
+// The frigate grounds in 3.72 m. Sound the centreline and both sides of a
+// turning ship, using the same seabed as the keel, including across 180°.
+const passageRoom = 16;
+Globe.clearLeg = function(x, z, goalX, goalZ) {
+  if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
+  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + passageRoom > this.pole) return false;
+  const dx = this.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
+  const deep = (x,z) => Islands.chartDepth(x,z) <= -4 && !harbourContact(x,z,0,1,0,0);
+  if (!length) {
+    return deep(x,z) && deep(x-passageRoom,z) && deep(x+passageRoom,z) &&
+      deep(x,z-passageRoom) && deep(x,z+passageRoom);
+  }
+  const sideX = -passageRoom*dz/length, sideZ = passageRoom*dx/length;
+  const steps = Math.ceil(length/20);
+  for (let i=0;i<=steps;i++) {
+    const atX=x+dx*i/steps, atZ=z+dz*i/steps;
+    if (!deep(atX,atZ) || !deep(atX+sideX,atZ+sideZ) || !deep(atX-sideX,atZ-sideZ)) return false;
+  }
+  return true;
+};
+
+Globe.passage = function(x, z, goalX, goalZ) {
+  if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
+  const goal = {x:this.xNear(goalX,x),z:goalZ};
+  if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
+  const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
+  const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+  // Recheck each proposed straightening against the seabed. Keep intermediate
+  // longitudes continuous even when the usable passage takes the longer way round.
+  const smoothRoute = (forward,backward) => {
+    const chain = [];
+    for (let p=forward; p.parent; p=p.parent) chain.push(p);
+    chain.reverse();
+    for (let p=backward.parent; p; p=p.parent) chain.push(p);
+    chain.push(goal);
+    const route = [];
+    let from=start, next=0;
+    while (next<chain.length) {
+      let far=chain.length-1;
+      while (far>next && !this.clearLeg(from.x,from.z,chain[far].x,chain[far].z)) far--;
+      from={x:this.xNear(chain[far].x,from.x),z:chain[far].z};
+      route.push(from); next=far+1;
+    }
+    return route;
+  };
+  const search = (cell, maxLength) => {
+    const columns=this.width/cell, south=DEPARTURE.z-this.pole+passageRoom, north=DEPARTURE.z+this.pole-passageRoom;
+    const rowsSouth=Math.ceil((south-z)/cell);
+    const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
+    const push = (front,n) => {
+      const heap=front.heap;
+      front.best.set(key(n.col,n.row),n);
+      let i=heap.length;
+      while (i && heap[(i-1)>>1].f>n.f) {
+        heap[i]=heap[(i-1)>>1]; i=(i-1)>>1;
+      }
+      heap[i]=n;
+    };
+    const pop = heap => {
+      const first=heap[0], last=heap.pop();
+      if (heap.length) {
+        let i=0;
+        while (2*i+1<heap.length) {
+          let child=2*i+1;
+          if (child+1<heap.length && heap[child+1].f<heap[child].f) child++;
+          if (heap[child].f>=last.f) break;
+          heap[i]=heap[child]; i=child;
+        }
+        heap[i]=last;
+      }
+      return first;
+    };
+    // Search from each harbour. An isolated basin then exhausts its own
+    // reachable water without visiting every cell of the outer ocean.
+    const outward={best:new Map(),heap:[],target:goal}, homeward={best:new Map(),heap:[],target:start};
+    push(outward,{x,z,col:0,row:0,g:0,f:distance,parent:null});
+    const nearCol=Math.round((goal.x-x)/cell), nearRow=Math.round((goal.z-z)/cell);
+    for (let row=nearRow-2;row<=nearRow+2;row++) for (let col=nearCol-2;col<=nearCol+2;col++) {
+      const nx=x+col*cell, nz=z+row*cell, g=Math.hypot(goal.x-nx,goal.z-nz);
+      if (nz<south || nz>north || g>cell*2 || !this.clearLeg(goal.x,goal.z,nx,nz)) continue;
+      push(homeward,{x:nx,z:nz,col,row,g,f:g+Math.hypot(this.dx(nx-x),nz-z),parent:null});
+    }
+    let front=outward, other=homeward;
+    while (outward.heap.length && homeward.heap.length) {
+      const p=pop(front.heap), at=key(p.col,p.row);
+      if (p!==front.best.get(at)) continue;
+      const meet=other.best.get(at);
+      if (meet) return front===outward ? smoothRoute(p,meet) : smoothRoute(meet,p);
+      for (const [dc,dr] of steps) {
+        const col=p.col+dc, row=p.row+dr, nx=x+col*cell, nz=z+row*cell;
+        if (nz<south || nz>north) continue;
+        const id=key(col,row), g=p.g+cell*(dc && dr ? Math.SQRT2 : 1);
+        if (g>=(front.best.get(id)?.g??Infinity)) continue;
+        const f=g+Math.hypot(this.dx(front.target.x-nx),front.target.z-nz);
+        if (f>maxLength || !this.clearLeg(p.x,p.z,nx,nz)) continue;
+        push(front,{x:nx,z:nz,col,row,g,f,parent:p});
+      }
+      [front,other]=[other,front];
+    }
+    return null;
+  };
+  if (distance<=3000) {
+    const coastal=search(60,distance+1600);
+    if (coastal) return coastal;
+  }
+  return search(600,Infinity) || search(150,Infinity);
+};
+
+// Store the very same boundary the climate model samples, in metres from the
+// area's centre. The map and its approach choices share this contour.
+const chartedRims = new WeakMap();
+function seaRim(I) {
+  if (!chartedRims.has(I)) {
+    const outline = Array.from({length:96}, (_, i) => {
+      const point = SeaRegions.rim(I, TAU*i/96);
+      return {x:Globe.dx(point.x-I.x), z:point.z-I.z};
+    });
+    chartedRims.set(I,outline);
+  }
+  return chartedRims.get(I);
+}
+function chartLeg(x,z,toX,toZ) {
+  const dx=Globe.dx(toX-x), dz=toZ-z;
+  return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
+}
+function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
+  const centre=chartLeg(x,z,I.x,I.z);
+  if (I.kind !== 'sea') return {...centre,inside:false};
+  const metric=SeaRegions.metric(I,x,z), inside=metric<=I.R, core=metric<=I.inner;
+  if (core) return {x,z,range:0,bearing:centre.bearing,inside,core};
+  const inner=I.inner/I.R, rim=seaRim(I), bx=(x-centre.x)/inner, bz=(z-I.z)/inner;
+  let nearX=0,nearZ=0,min=Infinity;
+  for (let i=0;i<rim.length;i++) {
+    const a=rim[i], b=rim[(i+1)%rim.length], dx=b.x-a.x,dz=b.z-a.z;
+    const t=clamp(((bx-a.x)*dx+(bz-a.z)*dz)/(dx*dx+dz*dz),0,1);
+    const px=a.x+t*dx,pz=a.z+t*dz,dist=(px-bx)**2+(pz-bz)**2;
+    if (dist<min) { min=dist; nearX=px; nearZ=pz; }
+  }
+  return {...chartLeg(x,z,centre.x+nearX*inner,I.z+nearZ*inner),inside,core};
+}
+// The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
+const FogWater = (() => {
+  const arch = Islands.landmarks.find(site=>site.kind==='arch');
+  const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
+  function onArch(u,v,name) {
+    const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
+    return {x:arch.x+c*u+s*v,z:arch.z-s*u+c*v,name};
+  }
+  const look=onArch(-36,116,'月门岩北望位');
+  const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
+  const meet=point(338,677,'收网的赭帆船');
+  const cape=HARBOURS.find(port=>port.id==='cape');
+  const routes={
+    inner:[point(243,634,'东湾口'),point(188,592,'东岸浅棚'),point(174,540,'贴岸弯'),point(161,489,'出湾角'),cape],
+    outer:[point(412,635,'外海转向处'),point(448,505,'迎涌水道'),point(410,401,'岩外宽水'),point(150,172,'灯岬外水'),cape]
+  };
+  // Both fishing runs leave the keeper's berth. The guide turns at the headland
+  // and heaves to if her guest falls behind. The fishing ground itself stays on the chart.
+  const fishingRuns={
+    inner:{name:'塔背沙槽',bait:'worm',baitName:'沙蚕',fish:'牙鲆',
+      course:[point(-111,111),point(-108,190),point(-141,247)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
+    outer:{name:'岬外鲭线',bait:'sardine',baitName:'沙丁鱼片',fish:'青花鲭',
+      course:[point(-96,38),point(-47,-40),point(-51,-158)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
+  };
+  for (const [route,run] of Object.entries(fishingRuns)) {
+    run.mark={...run.course.at(-1),kind:'sounding',id:'crew-fishing-'+route,R:8,radius:25,
+      name:run.name,description:run.baitName+'适合在这里钓'+run.fish+'。'};
+  }
+  function lead(dt,t,gap){
+    const crew=t.crew, course=fishingRuns[t.route].course;
+    if (crew.leg>=course.length) return;
+    if (gap>64) crew.hoveTo=true;
+    else if (gap<39) crew.hoveTo=false;
+    const next=course[crew.leg],dx=next.x-crew.x,dz=next.z-crew.z,d=Math.hypot(dx,dz);
+    const bearing=Math.atan2(dx,dz), turn=angWrap(bearing-crew.heading);
+    crew.heading=angWrap(crew.heading+clamp(turn,-.6*dt,.6*dt));
+    const wanted=crew.hoveTo?0:1.9*clamp(1-Math.abs(turn)*.55,.22,1)*clamp((70-gap)/28,.4,1);
+    crew.speed=lerp(crew.speed,wanted,1-Math.exp(-dt*1.15));
+    const step=Math.min(d,dt*crew.speed), factor=d>0?step/d:0;
+    crew.x+=dx*factor; crew.z+=dz*factor;
+    if (d-step<.1 && ++crew.leg===course.length) crew.speed=0;
+  }
+  const tracks={};
+  for(const [name,points] of Object.entries(routes)){
+    let from=meet,length=0;
+    tracks[name]=points.map(to=>{
+      const dx=to.x-from.x,dz=to.z-from.z,d=Math.hypot(dx,dz);
+      const leg={from,dx,dz,d,start:length,end:length+d};
+      length+=d;from=to;return leg;
+    });
+  }
+  function distanceAlong(track,point){
+    let best=Infinity,along=0;
+    for(const leg of track){
+      const x=point.x-leg.from.x,z=point.z-leg.from.z;
+      const t=clamp((x*leg.dx+z*leg.dz)/(leg.d*leg.d),0,1);
+      const error=(x-t*leg.dx)**2+(z-t*leg.dz)**2;
+      if(error<best){best=error;along=leg.start+t*leg.d;}
+    }
+    return along;
+  }
+  function position(track,along){
+    const leg=track.find(item=>along<item.end)||track[track.length-1];
+    const t=clamp((along-leg.start)/leg.d,0,1);
+    return {x:leg.from.x+leg.dx*t,z:leg.from.z+leg.dz*t};
+  }
+  function escort(dt,ship,leader,route){
+    const track=tracks[route]; if(!track || dt<=0) return;
+    const along=Number.isFinite(ship.along)?ship.along:distanceAlong(track,ship);
+    // The leader may tie up at the outer edge of the 40 m berth. Carry on
+    // to our own mooring so both boats can enter without the leader overshooting.
+    const atBerth=Math.hypot(leader.x-cape.x,leader.z-cape.z)<=cape.radius;
+    const ahead=(atBerth?track[track.length-1].end:distanceAlong(track,leader))-along-11;
+    const aim=position(track,along+6), bearing=Math.atan2(aim.x-ship.x,aim.z-ship.z);
+    const turn=angWrap(bearing-ship.heading);
+    ship.heading=angWrap(ship.heading+clamp(turn,-.40*dt,.40*dt));
+    // A laden fishing junk takes time to turn, and makes less headway beam-on to a swell.
+    const beam=Math.abs(Math.sin(ship.heading-Waves.windAng));
+    const shelter=route==='inner' && along<245 ? .46:1;
+    const cruise=clamp(2.15+.035*Weather.cur.wind-.35*Waves.Hs*beam*shelter,1.2,2.65);
+    const targetSpeed=cruise*smooth(.4,14,ahead)*clamp(1-Math.abs(turn)*.35,.35,1);
+    ship.speed=lerp(ship.speed||0,targetSpeed,1-Math.exp(-dt*.65));
+    const next=Math.min(track[track.length-1].end,along+Math.min(Math.max(0,ahead),dt*ship.speed));
+    const at=position(track,next);
+    if(Islands.chartDepth(at.x,at.z)>-2){ship.speed=0;return;}
+    ship.x=at.x;ship.z=at.z;ship.along=next;
+  }
+  const junk=FLEET.find(item=>item.id==='junk');
+  const canvas={cloth:[.58,.236,.092],jib:[.83,.68,.44]};
+  // A net mender sits on the forward hatch. Reuse the clothed sailor and
+  // bind the working hand to her wooden shuttle in deck coordinates.
+  let fisher;
+  function netMender(){
+    if(fisher) return fisher;
+    const b=new MeshBuilder(),grip=[.12,1.28,1.53],tip=[.13,1.32,1.67];
+    const {sleeve}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
+    b.cyl([.10,1.22,1.33],tip,.017,.013,7,[.39,.25,.11],15,true);
+    // Mesh net laid across the foredeck, with corks tied to its top rope.
+    for(let i=0;i<=8;i++){
+      const u=i/8;
+      b.cyl([.22+.56*u,.83,1.73],[.49+.48*u,.82,2.25],.007,.007,4,[.17,.16,.09],0);
+      b.cyl([.22+.27*u,.83,1.73+.52*u],[.78+.19*u,.83,1.73+.52*u],.007,.007,4,[.17,.16,.09],0);
+      if(i%2===0)b.cyl([.21+.56*u,.866,1.73],[.25+.56*u,.866,1.73],.027,.024,6,[.40,.245,.11],15,true);
+    }
+    sleeve.pose(0,M4.ident());
+    fisher={body:b.build(),sleeve};
+    return fisher;
+  }
+  function draw(P,vp,eye,ship,filtered){
+    if(!ship) return;
+    const x=Globe.dx(ship.x-Waves.originX),z=ship.z-Waves.originZ;
+    if(Math.hypot(x-eye[0],z-eye[2])>1100 || !inView(vp,x,z,12,19)) return;
+    const sn=Math.sin(ship.heading),cs=Math.cos(ship.heading),speed=ship.speed||0;
+    const bow=Waves.height(x+4*sn,z+4*cs),stern=Waves.height(x-4*sn,z-4*cs);
+    const star=Waves.height(x+1.4*cs,z-1.4*sn),port=Waves.height(x-1.4*cs,z+1.4*sn);
+    const pitch=clamp(Math.atan2(stern-bow,8),-.31,.31),roll=clamp(Math.atan2(star-port,2.8),-.36,.36);
+    const side=Math.sin(Waves.windAng-ship.heading);
+    const state={ship:junk,model:M4.trs([x,(bow+stern+star+port)*.25-.16,z],ship.heading,pitch,roll),
+      canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
+      billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
+      apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
+    const parts=vesselMeshes(junk), wick=M4.xform(state.model,parts.lantern);
+    const intensity=S.lanternOn, colour=[1,.55,.20];
+    setU(P,'uLanternPos',wick); setU(P,'uLanternOn',intensity); setU(P,'uLanternCol',colour);
+    drawVessel(P,parts,state,filtered);
+    if(Math.hypot(x-eye[0],z-eye[2])<180){
+      const {body,sleeve}=netMender();setU(P,'uModel',state.model);
+      gl.bindVertexArray(body.vao);gl.drawArrays(gl.TRIANGLES,0,body.count);
+      gl.bindVertexArray(sleeve.vao);gl.drawElements(gl.TRIANGLES,sleeve.count,gl.UNSIGNED_SHORT,0);
+    }
+    return {vessel:true,p:wick,colour,intensity};
+  }
+  function drawChart(c,X,Y,log){
+    if(!log) return;
+    c.save();c.lineWidth=1.8;c.lineJoin='round';c.lineCap='round';
+    for(const [points,ink,dash] of [[log.player,'#21545f',[]],[log.follower,'#a34a21',[3,4]]]){
+      if(!points?.length) continue;
+      c.beginPath();c.strokeStyle=ink;c.setLineDash(dash);
+      points.forEach((p,i)=>i?c.lineTo(X(p.x),Y(p.z)):c.moveTo(X(p.x),Y(p.z)));
+      c.stroke();
+    }
+    if(log.mark){
+      const mark=log.mark,x=X(mark.x),y=Y(mark.z),hd=mark.heading;
+      c.setLineDash([]);c.strokeStyle='#205461';c.fillStyle='#f4d793';
+      c.beginPath();c.moveTo(x,y);c.lineTo(x-11*Math.sin(hd),y-11*Math.cos(hd));c.stroke();
+      c.beginPath();c.arc(x,y,3.2,0,TAU);c.fill();c.stroke();
+    }
+    c.restore();
+  }
+  return {look,landmark,meet,routes,escort,draw,drawChart,fishingRuns,lead};
+})();
+
+function chartApproaches(I,nav,x,z) {
+  if (I === templeSite || I.kind==='harbour' || I.kind==='sounding') return [nav];
+  const centreX=Globe.xNear(I.x,x);
+  if (I.kind==='sea') {
+    // Approach the full-strength habitat. Hitting a faint outer wash is not
+    // arrival, and a cove's nearest shore may require another water approach.
+    const inner=I.inner/I.R;
+    return [nav,...seaRim(I).filter((_,i)=>i%8===0).map(p=>({x:centreX+p.x*inner,z:I.z+p.z*inner})),I]
+      .map(p=>chartLeg(x,z,centreX+Globe.dx(p.x-centreX)*.94,I.z+(p.z-I.z)*.94))
+      .sort((a,b)=>a.range-b.range);
+  }
+  const angle=Math.atan2(z-I.z,x-centreX);
+  return Array.from({length:12},(_,i)=>{
+    const a=angle+i*TAU/12, r=I.R*islShapeJ(I,a)+85;
+    return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
+  }).sort((a,b)=>a.range-b.range);
+}
+// Leave room to turn under sail in deep water before the final reach to a windward quay.
+function harbourFairway(x,z,port,wind) {
+  const offing=Math.min(800,60*Boat.ship.length);
+  const approach=chartLeg(x,z,port.x,port.z);
+  const closeHauled=Math.max(noGoAngle(Boat.ship)+.48,1.17);
+  if (approach.range<1.5*offing || Math.abs(angWrap(approach.bearing*radiansPerDegree-wind))>=closeHauled) return null;
+  let best=null, shortest=Infinity;
+  for (let sector=0;sector<24;sector++) {
+    const outward=sector*TAU/24;
+    if (Math.cos(outward+Math.PI-wind)>0) continue; // The final leg needs a beam or following wind.
+    const gate={x:port.x-offing*Math.sin(outward),z:port.z+offing*Math.cos(outward)};
+    const distance=Math.hypot(Globe.dx(gate.x-x),gate.z-z);
+    if (distance>=shortest || !Globe.clearLeg(gate.x,gate.z,gate.x,gate.z) ||
+        !Globe.clearLeg(x,z,gate.x,gate.z) || !Globe.clearLeg(gate.x,gate.z,port.x,port.z)) continue;
+    shortest=distance; best=gate;
+  }
+  return best && [best,port];
+}
+// An offshore skipper can make southing here before turning across the wind for either quay.
+const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
+  R:8,radius:45,description:'灯岬北侧水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
+// A submerged chart mark has no shoreline or collision surface.
+const templeSite = {
+  kind: 'temple', id: 'sunken-temple', name: '沉没神殿',
+  description: '月门岩南侧的旧神殿已埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
+  x: DEPARTURE.x + 298, z: DEPARTURE.z + 375, R: 65,
+};
+// A north-up survey in metres. Sampling the grounding surface also captures
+// intertidal cuts inside the nominal outline, including Moon Gate's channel.
+const chartLandTiles = new Map();
+let chartLandPixels = 0;
+function paintChartLand(I, size) {
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=size;
+  const ctx=tile.getContext('2d'), wash=ctx.createImageData(size,size);
+  const stride=size+2, heights=new Float32Array(stride*stride), metres=4*I.R/size;
+  const seed=Math.round(I.s[0]*1031), random=mulberry32(seed);
+  const neighbours=I.landGroup ? Islands.worldLand.filter(other=>other.id!==I.id).map(other=>({
+    other,x:Globe.dx(I.x-other.x),z:I.z-other.z,reach:1.64*other.R+25
+  })).filter(n=>Math.hypot(n.x,n.z)<2*I.R+n.reach) : [];
+  const ownership=neighbours.length ? ctx.createImageData(size,size) : null;
+
+  for (let j=0;j<stride;j++) for (let i=0;i<stride;i++) {
+    const x=(size*.5+.5-i)*metres, z=(size*.5+.5-j)*metres, k=j*stride+i;
+    const h=heights[k]=islHeightJ(I,x,z);
+    if (i===0 || j===0 || i>size || j>size) continue;
+    const dst=((j-1)*size+i-1)*4;
+    if (ownership) {
+      // Keep the uppermost survey. A cape never stamps a waterline across
+      // an emergent neighbour, including its image across the longitude seam.
+      let visible=true;
+      for (const n of neighbours) {
+        const dx=n.x+x, dz=n.z+z;
+        if (dx*dx+dz*dz<n.reach*n.reach && islHeightJ(n.other,dx,dz)>h) {visible=false;break;}
+      }
+      ownership.data[dst+3]=visible ? 255 : 0;
+    }
+  }
+
+  const relief=1.5/Math.sqrt(.25+I.H/I.R);
+  for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
+    const k=(j+1)*stride+i+1, h=heights[k];
+    if (h<0) continue;
+    const dx=(heights[k+1]-heights[k-1])*relief/(2*metres);
+    const dy=(heights[k+stride]-heights[k-stride])*relief/(2*metres);
+    const shade=clamp(.47-(.64*dx+.56*dy+.28)/Math.hypot(1,dx,dy),0,1);
+    const grain=vnJ(i*25/size,j*35/size,seed), dst=(j*size+i)*4;
+    // Dilute earth pigment lets the sheet's fibre, tide stains and creases
+    // pass through the land as well as through the entirely unpainted sea.
+    wash.data[dst]=116; wash.data[dst+1]=78; wash.data[dst+2]=40;
+    wash.data[dst+3]=(I.iceCap ? 7 : 18)+74*shade+12*grain;
+  }
+  ctx.putImageData(wash,0,0);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  const nib=Math.max(.65,size/175);
+
+  // Follow the zero crossing on each sampled cell. The broken strokes offshore
+  // trace distinct measured depths, so the inner shore of a tidal cut is inked too.
+  function depthLine(level,width,ink,broken) {
+    const path=new Path2D();
+    for (let j=0;j<=size;j++) for (let i=0;i<=size;i++) {
+      const k=j*stride+i, a=heights[k],b=heights[k+1],d=heights[k+stride],e=heights[k+stride+1];
+      if ((a<level)===(b<level) && (a<level)===(d<level) && (a<level)===(e<level)) continue;
+      if (broken && vnJ(i*25/size,j*25/size,seed+Math.round(level))<broken) continue;
+      const x=i-.5,y=j-.5, intersections=[];
+      if ((a<level)!==(b<level)) intersections.push([x+(level-a)/(b-a),y]);
+      if ((b<level)!==(e<level)) intersections.push([x+1,y+(level-b)/(e-b)]);
+      if ((d<level)!==(e<level)) intersections.push([x+(level-d)/(e-d),y+1]);
+      if ((a<level)!==(d<level)) intersections.push([x,y+(level-a)/(d-a)]);
+      for(let n=1;n<intersections.length;n+=2) {
+        path.moveTo(...intersections[n-1]);path.lineTo(...intersections[n]);
+      }
+    }
+    ctx.strokeStyle=ink;ctx.lineWidth=width*nib;ctx.stroke(path);
+  }
+  depthLine(-.041*I.R,.47,'rgba(88,61,35,.60)',.51);
+  depthLine(-.017*I.R,.55,'rgba(76,48,27,.75)',.30);
+  depthLine(0,1.20,'#51341e',0);
+  depthLine(.18*I.H,.51,'rgba(91,57,31,.71)',.32);
+
+  // Short quill cuts fan down the fall line on cliffs. Sparse dry strokes in
+  // the light turn into close parallel hatching on the leeward rock faces.
+  const lightStrokes=new Path2D(), darkStrokes=new Path2D(), stipple=new Path2D();
+  const pitch=Math.max(2.1,size/85);
+  for (let row=0;row<size;row+=pitch) for (let col=0;col<size;col+=pitch) {
+    const x=col+random()*pitch,y=row+random()*pitch;
+    if (x>=size || y>=size) continue;
+    const k=(Math.floor(y)+1)*stride+Math.floor(x)+1, h=heights[k];
+    if (h<=0) {
+      const depth=-h/I.R;
+      if(depth<.057 && random()<.23*(1-depth/.057)) {
+        const radius=nib*(.24+.19*random());
+        stipple.moveTo(x+radius,y);stipple.arc(x,y,radius,0,TAU);
+      }
+      continue;
+    }
+    const dx=(heights[k+1]-heights[k-1])*relief/(2*metres);
+    const dy=(heights[k+stride]-heights[k-stride])*relief/(2*metres);
+    const slope=Math.hypot(dx,dy), shadow=clamp(.48-(.67*dx+.52*dy+.23)/Math.hypot(1,slope),0,1);
+    if (random()>.08+.33*Math.min(slope,1)+.56*shadow) continue;
+    const angle=Math.atan2(-dy,-dx)+.38*(random()-.5);
+    const length=pitch*(.58+1.7*Math.min(slope,.95)+1.8*shadow)*(.6+.7*random());
+    const u=length*Math.cos(angle),v=length*Math.sin(angle);
+    const endX=clamp(x+u,.5,size-.5),endY=clamp(y+v,.5,size-.5);
+    if (heights[(Math.floor(endY)+1)*stride+Math.floor(endX)+1]<=0) continue;
+    const path=shadow>.50 ? darkStrokes : lightStrokes;
+    path.moveTo(x,y);path.quadraticCurveTo(x+.51*u-.10*v,y+.51*v+.10*u,endX,endY);
+  }
+  ctx.fillStyle='rgba(82,52,28,.68)';ctx.fill(stipple);
+  ctx.strokeStyle='rgba(91,61,33,.58)';ctx.lineWidth=.62*nib;ctx.stroke(lightStrokes);
+  ctx.strokeStyle='rgba(65,41,24,.86)';ctx.lineWidth=.84*nib;ctx.stroke(darkStrokes);
+  if (ownership) {
+    const clip=document.createElement('canvas');
+    clip.width=clip.height=size;clip.getContext('2d').putImageData(ownership,0,0);
+    ctx.globalCompositeOperation='destination-in';ctx.drawImage(clip,0,0);
+  }
+  return tile;
+}
+function drawChartLand(c,I,r) {
+  if (r<.45) return;
+  // Far-out surveys need only a thumbnail. Promote a visible island when the
+  // player zooms in; all sizes keep the same registered shoreline.
+  const size=r<9 ? 28 : r<24 ? 72 : r<65 ? 160 : r<140 ? 256 : 384;
+  let tile=chartLandTiles.get(I.id);
+  if (tile) {
+    chartLandTiles.delete(I.id);
+    chartLandPixels-=tile.width*tile.height;
+  }
+  if (!tile || tile.width<size) tile=paintChartLand(I,size);
+  chartLandTiles.set(I.id,tile);
+  chartLandPixels+=tile.width*tile.height;
+  while (chartLandPixels>3*1024*1024) {
+    const oldest=chartLandTiles.keys().next().value, evicted=chartLandTiles.get(oldest);
+    chartLandPixels-=evicted.width*evicted.height;
+    chartLandTiles.delete(oldest);
+  }
+  c.drawImage(tile,-2*r,-2*r,4*r,4*r);
+}
+const TempleView = {
+  active: false, visited: false, near: false, yaw: .16, distance: 29,
+  update() {
+    const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
+    const near = distance <= (this.active ? 105 : 80);
+    if (near === this.near) return;
+    this.near = near;
+    if (this.near) this.visited = true;
+    if (!this.near && this.active) this.toggle();
+    byId('temple-look').hidden = !this.near;
+  },
+  toggle() {
+    if (!this.near && !this.active) return;
+    this.active = !this.active;
+    if (this.active) { SailTrial.stop(); this.yaw = .16; this.distance = 29; }
+    Cam.first = true;
+    const toggle=byId('temple-look'), label=this.active ? '返回海面' : '潜入海底';
+    toggle.querySelector('.tool-label').textContent=label;
+    toggle.querySelector('use').setAttribute('href',this.active?'#pi-back':'#pi-eye');
+    toggle.title=label+'（V）';
+    toggle.setAttribute('aria-pressed', String(this.active));
+  },
+  zoom(metres) {
+    this.distance = clamp(this.distance+metres, 11, 39);
+  },
+  camera(cam) {
+    const x = Globe.dx(templeSite.x-Waves.originX), z = templeSite.z-Waves.originZ;
+    const r = this.distance;
+    // Travel inside the ravine with the surface above the viewer and both
+    // silt shelves beneath. The bounded lateral arc stays between its walls.
+    cam.pos = [x+Math.sin(this.yaw)*r*.21, -9.7+.029*r+.055*Math.sin(S.t*.53),
+      z-4+Math.cos(this.yaw)*r*.69];
+    const aspect=RenderResolution.width/Math.max(1,RenderResolution.height);
+    const narrow=1-smooth(.58,1.35,aspect);
+    cam.tgt = [x-2.15+7.4*narrow, -8.65, z-13]; cam.up = [0,1,0];
+    cam.fov=2*Math.atan(Math.max(Math.tan(27.5*Math.PI/180),.40/aspect));
+  }
+};
+byId('temple-look').onclick = () => TempleView.toggle();
+
+// The sheet stays fixed while the geographic survey and live navigation marks move.
+// A marked water view is a navigable sounding, with an arrival radius like a
+// fishing station. Its chart destination and sailing entry share one position.
+const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
+  ...v.waterMark, kind:'sounding', id:v.id, voyageId:v.id, R:8
+}));
+function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
+const Chart = {
+  places: [...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS],
+  firstTack: null,
+  target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, hits: [], areas: [], rows: new Map(), symbols: new Map(), pan:null,
+  init() {
+    this.plot = byId('chart-plot');
+    this.ctx = this.plot.getContext('2d');
+    this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
+    this.paper=byId('chart-paper');
+    this.paintings=byId('chart-landmarks');
+    this.worldPlate=byId('chart-world-paint');
+    // Supply the paper directly: SVG fragment masks on a modal can disappear in WebKit.
+    const showPaper=()=>{
+      this.plot.parentElement.style.setProperty('--chart-paper','url("'+this.paper.src+'")');
+      this.draw();
+    };
+    this.paper.addEventListener('load',showPaper,{once:true});
+    // The four stitches sit above the survey ink. The helm marks are drawn afterwards.
+    this.mend=new Path2D('M.609 .496 Q.634 .484 .667 .487 L.751 .484 L.758 .507 Q.711 .522 .613 .53 Z');
+    for (const image of [this.paintings,this.worldPlate]) image.addEventListener('load',()=>this.draw(),{once:true});
+    const home=Islands.landmarks.filter(I=>this.landmarkArt[I.kind]);
+    const west=Math.max(...home.map(I=>I.x+I.R)), east=Math.min(...home.map(I=>I.x-I.R));
+    const north=Math.max(...home.map(I=>I.z+I.R)), south=Math.min(...home.map(I=>I.z-I.R));
+    this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
+    for (const I of this.places) {
+      const button = document.createElement('button');
+      const symbol = I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      button.className = 'place'; button.setAttribute('aria-pressed', 'false');
+      button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
+      button.querySelector('.place-name').textContent = I.name;
+      this.symbols.set(symbol, new Path2D(byId('i-' + symbol).querySelector('path').getAttribute('d')));
+      button.hidden = !inWaterDirectory(I);
+      button.onclick = () => this.select(I);
+      byId('places').appendChild(button);
+      this.rows.set(I.id, button);
+    }
+    byId('chart-in').onclick = () => { this.zoom = Math.min(3, this.zoom+1); this.draw(); };
+    byId('chart-out').onclick = () => { this.zoom = Math.max(this.world ? 0 : -3,this.zoom-1); this.draw(); };
+    byId('chart-center').onclick = () => this.setScale(false,Boat);
+    byId('chart-world').onclick = () => this.setScale(true);
+    byId('chart-local').onclick = () => this.setScale(false);
+    byId('chart-waters').onclick = () => this.catalog(true);
+    byId('chart-coasts').onclick = () => this.catalog(false);
+    byId('clear-target').onclick = () => this.select(null);
+    byId('chart-steer').onclick = () => {
+      PassagePilot.stop('已接管船舵');
+      UI.leaveChart(); setSail();
+    };
+    byId('southern-approach').onclick=()=>{
+      const next=this.target===southernApproach ? this.approachPort : southernApproach;
+      if (OffshoreMail.live && OffshoreMail.mark===this.target) OffshoreMail.mark=next;
+      this.select(next); this.updateRoute();
+    };
+    byId('chart-nearest').onclick = () => { if(this.nearest)this.select(this.nearest); };
+    for (const side of ['port','starboard']) {
+      byId('tack-' + side).onclick = () => {
+        this.firstTack = side;
+        this.draw();
+      };
+    }
+    let drag=null, dragged=false;
+    this.plot.onpointerdown=e=>{
+      if(!e.isPrimary || e.button!==0 || !this.view)return;
+      dragged=false;
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,view:this.view};
+      this.plot.setPointerCapture(e.pointerId);
+    };
+    this.plot.onpointermove=e=>{
+      if(!drag || e.pointerId!==drag.id)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y,v=drag.view;
+      if(!dragged && Math.hypot(dx,dy)<5)return;
+      dragged=true;
+      this.pan={x:Globe.xNear(v.cx+dx/v.scale,DEPARTURE.x),z:v.cz+dy/v.scale,baseScale:v.baseScale};
+      if (!this.panFrame) this.panFrame=requestAnimationFrame(()=>{
+        this.panFrame=0;
+        this.draw(true);
+      });
+    };
+    this.plot.onlostpointercapture=()=>{drag=null;};
+    this.plot.onclick = e => {
+      if(dragged){dragged=false;return;}
+      const rect = this.plot.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top;
+      // At pocket-chart scale a text label can lie over another basin's icon.
+      // The nearest inked icon takes precedence over a touching label.
+      let icon=null,nearest=Infinity;
+      for(const hit of this.hits){
+        const d=Math.hypot(x-hit.x,y-hit.y);
+        if(d<=hit.r && d<nearest){icon=hit;nearest=d;}
+      }
+      const marker=icon || this.hits.find(hit=>x>=hit.left && x<=hit.right && y>=hit.top && y<=hit.bottom);
+      if (marker) { this.select(marker.I); return; }
+      const v=this.view;
+      if (!v || x<v.l || x>v.r || y<v.t || y>v.b) return;
+      const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,v.cz-(y-v.h/2)/v.scale);
+      if (area) this.select(area);
+    };
+    new ResizeObserver(() => { if (byId('chart').open) this.draw(); }).observe(this.plot);
+  },
+  setScale(world,focus=null) {
+    this.world=world; this.focus=focus; this.zoom=0; this.pan=null;
+    byId('chart-title').textContent=world ? '世界航海图' : '近海航行图';
+    byId('chart-world').setAttribute('aria-pressed',String(world));
+    byId('chart-local').setAttribute('aria-pressed',String(!world));
+    this.draw();
+  },
+  catalog(waters) {
+    this.waters = waters; this.focus = null; this.zoom = 0;
+    byId('chart-waters').setAttribute('aria-pressed',String(waters));
+    byId('chart-coasts').setAttribute('aria-pressed',String(!waters));
+    for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters;
+    this.setScale(waters);
+  },
+  select(I) {
+    if (this.target !== I) {
+      this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
+      this.zoom = 0;
+      Snd.markChart(!I);
+      this.passage=null; this.tacking=null; this.firstTack = null;
+    }
+    this.target = I;
+    if (I && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
+    this.focus = I; this.pan=null;
+    byId('chart-destination').textContent=I ? I.name : '选择目的地';
+    byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
+    byId('chart-marginalia').open=false;
+    if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
+    const detour=byId('southern-approach');
+    detour.hidden=!this.approachPort;
+    detour.textContent=I===southernApproach && this.approachPort ? '改标'+this.approachPort.name : '标出南侧转舷处';
+    byId('rlyeh-depart').hidden = I?.kind !== 'rlyeh';
+    const launch = byId('sea-depart');
+    const courseId = I && (I.voyageId || (I.kind==='sea' ? I.id : voyages.find(v=>v.mythSite===I)?.id));
+    launch.hidden = !courseId;
+    if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
+    byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
+    const water = fishingGrounds[I?.id];
+    byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
+    this.draw();
+    if (I) {
+      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id)?.getBoundingClientRect();
+      if (!row) return;
+      if (row.top < bounds.top) list.scrollTop += row.top-bounds.top;
+      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom-bounds.bottom;
+    }
+  },
+  pilotage() {
+    const I=this.target, x=Weather.absX(), z=Weather.absZ();
+    const nav=I && courseTo(I,x,z), [wx,wz]=Boat.tw, windSpeed=Math.hypot(wx,wz);
+    const wind=Math.atan2(wx,-wz), windFrom=windSpeed>=.6 ? bearingDeg(wind) : null;
+    const heading=bearingDeg(-Boat.heading);
+    const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
+    if (!nav) return p;
+    if (nav.core || (I===templeSite ? TempleView.near : (I.kind==='harbour' || I.kind==='sounding') ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+      this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
+    }
+    const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
+    let plan=this.passage;
+    if (checkFairway && !plan?.checkedFairway) plan=null;
+    const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
+    if (plan && moved>65) {
+      const next=plan.points[0];
+      if (!next || !Globe.clearLeg(x,z,next.x,next.z)) plan=null;
+      else { plan.x=x;plan.z=z; }
+    }
+    if (!plan) {
+      let points=[];
+      for (const goal of chartApproaches(I,nav,x,z)) {
+        if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
+        const fairway=checkFairway && harbourFairway(x,z,goal,wind);
+        const path=fairway || Globe.passage(x,z,goal.x,goal.z);
+        if (path?.length) { points=path.slice(); break; }
+      }
+      plan=this.passage={x,z,points,checkedFairway:checkFairway};this.tacking=null;
+    }
+    const points=plan.points;
+    if (!points.length) { p.mode='blocked'; return p; }
+    if (points.length>1 && chartLeg(x,z,points[0].x,points[0].z).range<80 &&
+        Globe.clearLeg(x,z,points[1].x,points[1].z)) { points.shift();this.tacking=null; }
+    const next=points[0], leg=chartLeg(x,z,next.x,next.z);
+    p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
+    for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
+    if (windFrom===null) { p.mode='calm';return p; }
+    // A loaded hull needs a wider true-wind angle than its luffing limit.
+    // Quantize the polar so gusts do not invalidate every safe layline sample.
+    // On a passage from open water, a light fore-and-aft rig can point higher
+    // as it closes the harbour. The plotted laylines and steering share that change.
+    const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
+      Freight.cargoKg<=Boat.massKg*.01 && OffshoreMail.live?.stage!=='tow';
+    p.helmReach=inshore ? 1 : Math.max(noGoAngle(Boat.ship)+.48,1.17);
+    const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    const offset=angWrap(leg.bearing*radiansPerDegree-wind);
+    if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
+      this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
+    }
+    // Each close-hauled leg must clear the same land and shoals as the voyage.
+    // In a narrow passage, take a shorter pair of tacks along its safe axis.
+    let tacks=this.tacking;
+    if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
+        Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
+      tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+      for (const key of ['port','starboard']) {
+        const side=key==='port'?1:-1, first=wind+side*angle;
+        const total=leg.range*Math.cos(offset)/Math.cos(angle);
+        const across=leg.range*Math.sin(offset)/Math.sin(angle);
+        for (let part=1;part>.007;part*=.5) {
+          const length=(total+side*across)*part*.5;
+          if (length<9) break;
+          const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
+          const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
+          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z)) {
+            tacks[key]={turn,end,short:part<1};break;
+          }
+        }
+      }
+    }
+    const preferred=this.firstTack || (angWrap(heading*radiansPerDegree-wind)>=0?'port':'starboard');
+    const back=preferred==='port'?'starboard':'port';
+    const key=tacks[preferred]?preferred:back, choice=tacks[key];
+    if (!choice) { p.mode='blocked';return p; }
+    this.firstTack=key;p.mode='tack';p.tack=key;
+    p.port=bearingDeg(wind+angle);p.starboard=bearingDeg(wind-angle);
+    p.options=tacks;p.turn=chartLeg(x,z,choice.turn.x,choice.turn.z);p.end=choice.end;p.aim=p.turn.bearing;
+    for(const side of ['port','starboard']){
+      const option=tacks[side];
+      if(option)p[side]=chartLeg(x,z,option.turn.x,option.turn.z).bearing;
+    }
+    p.nav.range+=p.turn.range+chartLeg(p.turn.x,p.turn.z,p.end.x,p.end.z).range-chartLeg(x,z,p.end.x,p.end.z).range;
+    if (choice.short) p.points=[choice.end,...points];
+    return p;
+  },
+  updateRoute(p = this.pilotage()) {
+    this.lastPilot=p;
+    const el = byId('route'), I = this.target;
+    const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
+    const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const unload=byId('quay-deliver'), reply=byId('quay-reply');
+    const arrived=sailing && cargo && berth?.id===cargo.destination;
+    unload.toggleAttribute('hidden', !arrived);
+    if (arrived) {
+      const label=cargo.kind==='mail'?'递交急信':cargo.kind==='trade'?'卸下玻璃':cargo.origin==='home'?'递上透镜':'递上浮球';
+      setReadout(unload.firstElementChild, label);
+    }
+    reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
+    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing');
+    const windBug = byId('wind-bug');
+    setReadoutAttribute(windBug, 'visibility', p.windFrom === null ? 'hidden' : 'visible');
+    if (p.windFrom !== null) setReadoutAttribute(windBug, 'transform', 'rotate(' + (p.windFrom-p.heading) + ' 32 32)');
+    const bug = byId('course-bug');
+    const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
+    setReadoutAttribute(bug, 'visibility', compassAim === null ? 'hidden' : 'visible');
+    if (compassAim !== null) setReadoutAttribute(bug, 'transform', 'rotate(' + (compassAim - p.heading) + ' 32 32)');
+    let steer = '', note = '在图上或目录中点选一处，标下目的地。';
+    if (p.aim !== null) {
+      const error = angWrap((p.aim - p.heading) * radiansPerDegree) / radiansPerDegree;
+      if (Math.abs(error) < 4) steer = '保持航向';
+      else if (Boat.backing) steer = error > 0 ? '倒航 · 压左舵' : '倒航 · 压右舵';
+      else steer = (error > 0 ? '右转 ' : '左转 ') + Math.round(Math.abs(error)) + '°';
+    }
+    if (p.nav) {
+      let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
+      if (p.mode === 'arrived') {
+        route = p.nav.core ? '已到近处' : '已抵近 · ' + distanceText(p.nav.range);
+        note = I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+      } else if (p.mode === 'blocked') {
+        route='航道受阻'; note='眼下没法直穿过去，先开向开阔水面，或换个航标。';
+      } else if (p.mode === 'tack') {
+        const tack = p.tack === 'port' ? '左舷' : '右舷';
+        route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
+          (p.turn ? ' · ' + distanceText(p.turn.range) + '后换舷' : ' · 一舷入海');
+        note = p.turn ? '先驶 ' + bearingText(p.aim) + '，约 ' + distanceText(p.turn.range) + '后换舷。' :
+          '靠' + tack + '受风，沿 ' + bearingText(p.aim) + ' 可驶入海域。';
+        if (Boat.backing) { route += '　' + steer; note += steer + '。'; }
+      } else if (p.mode === 'calm') {
+        route += '　等风';
+        note = '风太轻，等帆吃风后再定航向。';
+      } else {
+        route += '　' + steer;
+        note = '可直驶 ' + bearingText(p.aim) + '。' + steer + '，让罗盘菱标对准船首。';
+      }
+      if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续往近处开。'+note;
+      if (p.points.length>1 && p.mode!=='blocked') {
+        route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
+      }
+      if (cargo && I.id===cargo.destination) {
+        if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
+        else if (cargo.kind==='mail') route+=cargo.elapsed<=180 ? ' · 急信余 '+Math.ceil(180-cargo.elapsed)+' 秒' : ' · 急信已逾时';
+        else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
+        else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
+      }
+      if (!arrived) setReadout(el.lastElementChild, I.name + '　' + route);
+    }
+    if (arrived) setReadout(el.lastElementChild, berth.name+' · 栈桥有人接船');
+    if (byId('chart').open) {
+      const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
+      setReadout(byId('wind-reading'), (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed);
+      setReadout(byId('heading-reading'), compassPoint(p.heading) + ' ' + bearingText(p.heading));
+      if(!I && this.nearest) note='可从下方选择最近海区，也可点图中的航标。';
+      setReadout(byId('pilot-note'), note);
+      byId('tack-options').toggleAttribute('hidden', p.mode !== 'tack');
+      if (p.mode === 'tack') for (const side of ['port','starboard']) {
+        const btn = byId('tack-' + side);
+        btn.toggleAttribute('disabled', !p.options[side]);
+        setReadout(btn, (side === 'port' ? '左舷 ' : '右舷 ') + bearingText(p[side]));
+        setReadoutAttribute(btn, 'aria-pressed', String(p.tack === side));
+      }
+    }
+  },
+  draw(panOnly=false) {
+    if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
+    if (!byId('chart').open) return;
+    // The first draw can already show the survey, ports and routes as the manuscript downloads.
+    if (!this.paper.hasAttribute('src')) {
+      this.paper.src=this.paper.dataset.src;
+      document.fonts?.load('16px '+this.quill,'海图').then(()=>this.draw(),()=>{});
+    }
+    const plate=this.world ? this.worldPlate : this.paintings;
+    if (!plate.hasAttribute('src')) plate.src=plate.dataset.src;
+    const cv = this.plot, c = this.ctx, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    }
+    c.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
+    const pilot = panOnly && this.lastPilot ? this.lastPilot : this.pilotage();
+    if (!panOnly) this.updateRoute(pilot);
+    const ax = Weather.absX(), az = Weather.absZ();
+    const overview=this.world, compact=w<490, home=this.homeCoast;
+    const localScale=Math.min(w/1050,h/890);
+    let baseScale=localScale,cx=ax,cz=az;
+    if(this.pan) {
+      ({x:cx,z:cz,baseScale}=this.pan);
+    } else if(overview) {
+      baseScale=Math.min((w-32)/Globe.width,(h-32)/(2*Globe.pole));
+      if(!this.zoom){cx=DEPARTURE.x;cz=DEPARTURE.z;}
+      else if(this.focus && this.focus!==Boat){cx=this.focus.x;cz=this.focus.z;}
+    } else if(!this.focus && Math.abs(Globe.dx(ax-home.x))<home.width/2 && Math.abs(az-home.z)<home.height/2) {
+      baseScale=Math.min((w-(compact?34:96))/home.width,(h-(compact?54:85))/home.height);
+      cx=home.x;cz=home.z;
+    } else if(this.focus && this.focus!==Boat && this.focus.kind!=='sea' && courseTo(this.focus,ax,az).range<3200) {
+      const points=[{x:ax,z:az},this.focus,...(pilot.turn?[pilot.turn]:[]),...pilot.points];
+      const xs=points.map(p=>Globe.xNear(p.x,ax)),zs=points.map(p=>p.z);
+      const west=Math.max(...xs),east=Math.min(...xs),north=Math.max(...zs),south=Math.min(...zs);
+      cx=(east+west)/2;cz=(north+south)/2;
+      baseScale=Math.min(localScale,(w-74)/Math.max(1,west-east),(h-90)/Math.max(1,north-south));
+    }
+    const scale=baseScale*Math.pow(1.65,this.zoom),period=Globe.width*scale;
+    const polarRoom=Math.max(0,Globe.pole-(h-16)/(2*scale));
+    cz=clamp(cz,DEPARTURE.z-polarRoom,DEPARTURE.z+polarRoom);
+    const X=wx=>w/2-Globe.dx(wx-cx)*scale, Y=wz=>h/2-(wz-cz)*scale;
+    const gx=X(DEPARTURE.x),gy=Y(DEPARTURE.z);
+    const l=overview ? Math.max(8,(w-period)/2):8,r=overview ? Math.min(w-8,(w+period)/2):w-8;
+    const t=Math.max(8,Y(DEPARTURE.z+Globe.pole)),b=Math.min(h-8,Y(DEPARTURE.z-Globe.pole));
+    this.view={cx,cz,scale,baseScale,w,h,l,r,t,b};
+    c.clearRect(0,0,w,h);
+    const minUnit=49/scale,decade=10**Math.floor(Math.log10(minUnit));
+    const unit=[1,2,5,10].find(n=>n*decade>=minUnit)*decade,grid=unit*scale;
+    c.strokeStyle='#775a393d';c.lineWidth=.7;c.beginPath();
+    c.moveTo(l,t-2);c.lineTo(r,t-2);c.moveTo(l,b+2);c.lineTo(r,b+2);c.stroke();
+    // Longitude graduations are tied to the wrap, including after a drag or zoom.
+    if(overview && t>20){
+      c.font='10px Georgia,serif';c.textAlign='center';c.textBaseline='bottom';
+      c.fillStyle='#6c593b';c.strokeStyle='#887650';c.lineWidth=.8;c.beginPath();
+      const interval=compact?60:30;
+      for(let lon=-180;lon<180;lon+=interval){
+        const x=X(DEPARTURE.x-lon/360*Globe.width);
+        if(x<l+13 || x>r-13)continue;
+        c.moveTo(x,t-2);c.lineTo(x,t-6);
+        if(x>l+70)c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,t-7);
+      }
+      c.stroke();
+    }
+    const roseSize=compact?18:29,roseX=compact?39:57;
+    const roseY=overview && t>42 ? Math.max(28,t/2) : compact?38:55;
+    const rx=w/(2*scale),rz=h/(2*scale);
+    c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+    const illustrationBounds=[];
+    if(overview && this.worldPlate.naturalWidth) {
+      // Full longitude, north-up, from the same zero-elevation survey as the keel.
+      // The plate repeats at the date line while chart coordinates stay continuous.
+      for(const copy of [-1,0,1]){
+        const left=gx+(copy-.5)*period;
+        if(left>=r || left+period<=l)continue;
+        const top=Y(DEPARTURE.z+Globe.pole),height=2*Globe.pole*scale;
+        c.drawImage(this.worldPlate,left,top,period,height);
+        // These bounds follow the galleon and whale printed on the plate.
+        for(const [u,v,du,dv] of [[.153,.193,.050,.076],[.749,.829,.051,.053]]){
+          illustrationBounds.push({x:left+u*period,y:top+v*height,half:du*period,height:dv*height});
+        }
+      }
+    } else this.drawRhumbs(c,w,h,roseX,roseY);
+    const islands=[...this.places,...outerSkerries];
+    if (!overview && ISL_CELL*scale>=40) for(let i=Math.floor((cx-rx)/ISL_CELL)-1;i<=Math.floor((cx+rx)/ISL_CELL)+1;i++) {
+      for(let j=Math.floor((cz-rz)/ISL_CELL)-1;j<=Math.floor((cz+rz)/ISL_CELL)+1;j++){
+        const island=Islands.gen(i,j);if(island)islands.push(island);
+      }
+    }
+    this.hits=[];this.areas=[];
+    for (const I of SeaRegions.places) {
+      const rim=seaRim(I),y=Y(I.z),radius=I.R*scale;
+      for (const copy of [-1,0,1]) {
+        const x=X(I.x)+copy*period;
+        if(x+2*radius<l||x-2*radius>r||y+2*radius<t||y-2*radius>b)continue;
+        c.beginPath();
+        rim.forEach((p,k)=>{const px=x-p.x*scale,py=y-p.z*scale;k?c.lineTo(px,py):c.moveTo(px,py);});
+        c.closePath();
+        const selected=I===this.target;
+        if(selected){c.fillStyle='#94472515';c.fill();}
+        c.strokeStyle=selected?'#894025':'#73442041';c.lineWidth=selected?1.6:.65;
+        c.setLineDash(selected?[6,4]:[1,6]);c.stroke();c.setLineDash([]);
+        this.areas.push({I,x,y,r:radius});
+      }
+    }
+    const placed=this.drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b);
+    for (const I of islands) {
+      const x=X(I.x),y=Y(I.z),rad=I.R*scale;
+      if (x+rad*2<l||x-rad*2>r||y+rad*2<t||y-rad*2>b)continue;
+      c.save();c.translate(x,y);
+      const sea=I.kind==='sea',art=this.landmarkArt[I.kind];
+      if(!overview && !sea && I!==templeSite && I.kind!=='harbour' && I.kind!=='sounding')drawChartLand(c,I,rad);
+      let rise=0;
+      if(!overview && art && rad>=8 && this.paintings.naturalWidth){
+        const size=this.paintings.naturalWidth/2,width=Math.min(art.maxWidth,rad*art.span);
+        const ox=I.light?-I.light.lx*scale:0,oy=I.light?-I.light.lz*scale:0;
+        rise=width*.83-oy;
+        c.drawImage(this.paintings,art.col*size,art.row*size,size,size,ox-width/2,oy-width*.83,width,width);
+      }
+      if(this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
+        if(!sea && !art || sea && I===this.target){
+          const symbol=this.symbols.get(I.voyageId || (sea?I.id:I.kind));
+          c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
+          c.strokeStyle='#e8dec2';c.lineWidth=4.5;c.stroke(symbol);
+          c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
+        }
+        this.hits.push({I,x,y,r:sea?8:clamp(rad*.72,10,30),rise});
+      }
+      c.restore();
+    }
+    const log=FogVoyage.chartLog, showTracks=!overview && !!log?.follower?.length;
+    byId('fog-track-key').toggleAttribute('hidden', !showTracks); byId('chart-drag-hint').toggleAttribute('hidden', showTracks);
+    if(!overview) {
+      FogWater.drawChart(c,X,Y,log);
+      c.save();
+      for (const key of Object.keys(FogVoyage.book?.fishingNotes || {})) {
+        const run=FogWater.fishingRuns[key]; if (!run) continue;
+        const x=X(run.mark.x), y=Y(run.mark.z);
+        if (x<l || x>r || y<t || y>b) continue;
+        c.fillStyle='#28575a'; c.strokeStyle='#f8e2b6'; c.lineWidth=3;
+        c.beginPath(); c.arc(x,y,4,0,TAU); c.stroke(); c.fill();
+        this.hits.push({I:run.mark,x,y,r:8,rise:0});
+      }
+      c.restore();
+    }
+    c.save();c.scale(w,h);
+    c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill(this.mend);
+    c.restore();c.restore();
+    if (pilot.points.length) {
+      c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+      c.strokeStyle='#8b291e';c.fillStyle=c.strokeStyle;c.lineWidth=2;c.setLineDash([7,4]);
+      const points=[{x:ax,z:az},...(pilot.turn?[pilot.turn]:[]),...pilot.points];
+      // Unwrap each leg relative to its predecessor, then clip repeated ink at
+      // the date line. A safe crossing at the edge never cuts across the map.
+      for(const copy of [-1,0,1]){
+        let prev=Globe.xNear(ax,cx),sx=w/2-(prev-cx)*scale+copy*period;
+        c.beginPath();c.moveTo(sx,Y(az));
+        for(const p of points.slice(1)){prev=Globe.xNear(p.x,prev);sx=w/2-(prev-cx)*scale+copy*period;c.lineTo(sx,Y(p.z));}
+        c.stroke();
+      }
+      c.setLineDash([]);
+      for(const p of pilot.points){c.beginPath();c.arc(X(p.x),Y(p.z),2.6,0,TAU);c.fill();}
+      if(pilot.turn){
+        const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
+        c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
+        c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText('换舷',x+7,y);c.fillStyle='#863f2d';c.fillText('换舷',x+7,y);
+      }
+      c.restore();
+    }
+    this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
+    const labelSize=overview?(compact?13:20):(compact?17:22);
+    placed.push(...illustrationBounds);
+    const reserve=(x,y,half,height)=>placed.push({x,y,half,height});
+    const sx=17, sy=h-17, scaleText=unit>=1000?unit/1000+' km':unit+' m';
+    c.font='bold 11px Georgia';
+    const scaleWidth=Math.max(grid/2,c.measureText(scaleText).width);
+    reserve(sx+scaleWidth/2,sy-5,scaleWidth/2+3,10);
+    reserve(X(ax),Y(az),14,14);
+    reserve(w-70,h-31,66,22);
+    if (pilot.turn) reserve(X(pilot.turn.x)+14,Y(pilot.turn.z),23,8);
+    reserve(roseX,roseY,roseSize+11,roseSize+11);
+    for (const hit of this.hits) if(!overview)reserve(hit.x,hit.y-hit.rise/2,hit.r,hit.rise/2+hit.r*.5);
+    c.font = labelSize+'px '+this.quill; c.textAlign = 'center'; c.textBaseline='middle';
+    this.hits.sort((a,b)=>Number(b.I===this.target)-Number(a.I===this.target));
+    for (const hit of this.hits) {
+      const half=c.measureText(hit.I.name).width/2+4, gap=hit.r+labelSize/2+3;
+      const side=hit.r+half+2;
+      const spots=[...(overview?[[0,0]]:[]),[0,gap],[0,-hit.rise-gap],[side,0],[-side,0],[side,gap],[-side,gap],
+        [0,2*gap],[0,-2*gap],[side,-gap],[-side,-gap],[side,2*gap],[-side,2*gap]];
+      let tx,ty;
+      for (const [dx,dy] of spots) {
+        tx=clamp(hit.x+dx,l+half+2,r-half-2); ty=clamp(hit.y+dy,t+labelSize/2+2,b-labelSize/2-2);
+        if (!placed.some(b=>Math.abs(tx-b.x)<half+b.half && Math.abs(ty-b.y)<labelSize/2+b.height)) break;
+      }
+      if(overview && Math.hypot(tx-hit.x,ty-hit.y)>labelSize) {
+        c.strokeStyle='#643f20aa';c.lineWidth=.9;c.beginPath();
+        c.moveTo(hit.x,hit.y);c.lineTo(clamp(hit.x,tx-half+2,tx+half-2),clamp(hit.y,ty-labelSize/2,ty+labelSize/2));c.stroke();
+        c.fillStyle='#714926';c.beginPath();c.arc(hit.x,hit.y,1.8,0,TAU);c.fill();
+      }
+      const water=inWaterDirectory(hit.I);
+      c.lineJoin='round'; c.strokeStyle='#f4dba9c7'; c.lineWidth=compact?1.8:2.3; c.strokeText(hit.I.name,tx,ty);
+      c.fillStyle=hit.I===this.target?'#86291a':water?'#244951':'#3f281b'; c.fillText(hit.I.name,tx,ty);
+      reserve(tx,ty,half,labelSize/2+2); Object.assign(hit,{left:tx-half,right:tx+half,top:ty-labelSize/2,bottom:ty+labelSize/2});
+    }
+    // With north up the bow rotates clockwise with compass bearing.
+    c.save(); c.translate(X(ax),Y(az)); c.rotate(-Boat.heading);
+    c.strokeStyle='#87422d'; c.setLineDash([3,3]); c.beginPath(); c.moveTo(0,-12); c.lineTo(0,-27); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.moveTo(0,-11); c.lineTo(6,8); c.lineTo(0,5); c.lineTo(-6,8); c.closePath();
+    c.strokeStyle='#fff0d0'; c.lineWidth=3; c.stroke(); c.fillStyle='#963f2a'; c.fill(); c.restore();
+    c.fillStyle='#625338'; c.fillRect(sx,sy,grid/2,3); c.strokeStyle='#625338'; c.lineWidth=1; c.strokeRect(sx,sy,grid,3);
+    c.textAlign='left'; c.font='bold 11px Georgia'; c.strokeStyle='#e4cfaa'; c.lineWidth=2.5;
+    c.strokeText(scaleText,sx,sy-6);c.fillText(scaleText,sx,sy-6);
+    if (panOnly) return; // The directory follows the vessel, independently of the paper's position.
+    byId('chart-in').toggleAttribute('disabled', this.zoom === 3);
+    byId('chart-out').toggleAttribute('disabled', this.zoom === (this.world?0:-3));
+    const water=SeaRegions.at(ax,az), lon=-Globe.dx(ax-DEPARTURE.x)*360/Globe.width,lat=Globe.latitude(az)*90;
+    setReadout(byId('chart-position'), (water?.name || '公海')+' · '+Math.abs(lat).toFixed(1)+'°'+(lat<0?'S':'N')+
+      ' '+Math.abs(lon).toFixed(1)+'°'+(lon<0?'W':'E'));
+    setReadout(byId('chart-log'), '航程 ' + distanceText(S.dist,2) + ' · 已遇岛屿 ' + Islands.found.size);
+    const prev=this.directoryFix;
+    if (prev && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
+        prev.visited===TempleView.visited && prev.target===this.target) return;
+    this.directoryFix={x:ax,z:az,found:Islands.found.size,visited:TempleView.visited,target:this.target};
+    let nearest=null,best=Infinity,nearBearing=null;
+    for (const I of this.places) {
+      const row = this.rows.get(I.id), nav = courseTo(I,ax,az);
+      if(I.kind==='sea' && !nav.core && nav.range<best){best=nav.range;nearest=I;nearBearing=nav.bearing;}
+      setReadout(row.querySelector('.place-range'), nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : ''));
+      setReadoutAttribute(row, 'aria-pressed', String(I === this.target));
+    }
+    this.nearest=nearest;
+    const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
+    if(nearest) setReadout(nearestButton, '标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best));
+  },
+  drawWorldLand(c,scale,cx,cz,w,h,l,r,t,b) {
+    const period=Globe.width*scale,labels=[];
+    c.save();
+    for(const I of Islands.worldLand){
+      const rad=I.R*scale,y=h/2-(I.z-cz)*scale;
+      if(y+2*rad<t || y-2*rad>b)continue;
+      for(const copy of [-1,0,1]){
+        const x=w/2-Globe.dx(I.x-cx)*scale+copy*period;
+        if(x+2*rad<l || x-2*rad>r)continue;
+        if(!this.world || !this.worldPlate.naturalWidth){
+          c.save();c.translate(x,y);drawChartLand(c,I,rad);c.restore();
+        }
+        if(this.world && I.labelLand && rad>14 && x>=l && x<=r && y>t+10 && y<b-10){
+          const size=w<490?14:clamp(rad*.42,17,28);
+          c.font=size+'px '+this.quill;c.textAlign='center';c.textBaseline='middle';
+          const half=c.measureText(I.name).width/2+2,tx=clamp(x,l+half+2,r-half-2);
+          c.lineJoin='round';c.lineWidth=w<490?2:2.7;c.strokeStyle='#f3d59ed9';c.strokeText(I.name,tx,y);
+          c.fillStyle='#502814';c.fillText(I.name,tx,y);labels.push({x:tx,y,half,height:size/2+1});
+        }
+      }
+    }
+    c.restore();
+    return labels;
+  },
+  landmarkArt: {
+    lighthouse:{col:0,row:0,span:1.9,maxWidth:148}, arch:{col:1,row:0,span:2.26,maxWidth:190},
+    needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,span:2.14,maxWidth:202},
+  },
+  drawRhumbs(c,w,h,roseX,roseY) {
+    // Rhumb lines are ruled on the sheet. The soundings and islands move with the survey.
+    c.save();c.lineWidth=.72;
+    for(const [x,y] of [[roseX,roseY],[w*.77,h*.70]]){
+      for(let i=0;i<16;i++){
+        const a=i*TAU/32,length=w+h,dx=Math.cos(a)*length,dy=Math.sin(a)*length;
+        c.strokeStyle=i%4?'#80542f32':'#a04f2b4a';
+        c.beginPath();c.moveTo(x-dx,y-dy);c.lineTo(x+dx,y+dy);c.stroke();
+      }
+    }
+    c.restore();
+  },
+  drawRose(c,x,y,r,windFrom) {
+    c.save(); c.translate(x,y);
+    const ink='#5b381d', red='#913e28', paper='#efd5a4';
+    c.lineWidth=.85; c.strokeStyle=ink; c.fillStyle=paper;
+    for (const radius of [1.04,.94,.80]) {
+      c.beginPath(); c.arc(0,0,r*radius,0,TAU);
+      if (radius===1.04){c.save();c.globalAlpha=.44;c.fill();c.restore();}
+      c.stroke();
+    }
+    c.beginPath();
+    for (let i=0;i<64;i++) {
+      const a=i*TAU/64, outer=i%4 ? .99 : 1.04;
+      c.moveTo(Math.sin(a)*r*.94,Math.cos(a)*r*.94);
+      c.lineTo(Math.sin(a)*r*outer,Math.cos(a)*r*outer);
+    }
+    c.stroke();
+    // Print short diagonal points first; the cardinal points cross them.
+    for (const count of [8,4]) for (let i=0;i<count;i++) {
+      if (count===8 && i%2===0) continue;
+      c.save(); c.rotate(i*TAU/count);
+      const tip=r*(count===8 ? .72 : 1.15), base=r*(count===8 ? .12 : .19);
+      c.beginPath(); c.moveTo(0,-tip); c.lineTo(base,0); c.lineTo(0,base); c.closePath();
+      c.fillStyle=count===4 && i===0 ? red : ink; c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(0,-tip); c.lineTo(-base,0); c.lineTo(0,base); c.closePath();
+      c.fillStyle=paper; c.fill(); c.stroke(); c.restore();
+    }
+    c.textAlign='center'; c.textBaseline='middle'; c.font='bold '+(r<30 ? 9 : 12)+'px Georgia';
+    for (const [i,letter] of ['N','E','S','W'].entries()) {
+      c.fillStyle=i===0 ? red : ink;
+      c.fillText(letter,Math.sin(i*Math.PI/2)*(r*1.18+8),-Math.cos(i*Math.PI/2)*(r*1.18+8));
+    }
+    if (windFrom != null) {
+      c.rotate(windFrom*Math.PI/180); c.fillStyle='#2b615c'; c.strokeStyle='#f4e2b8'; c.lineWidth=1.3;
+      c.beginPath(); c.moveTo(0,-r*1.03); c.lineTo(r*.105,-r*.79); c.lineTo(0,1);
+      c.lineTo(-r*.105,-r*.79); c.closePath(); c.fill(); c.stroke();
+    }
+    c.fillStyle=ink;c.beginPath();c.arc(0,0,2.3,0,TAU);c.fill();c.restore();
+  }
+};
