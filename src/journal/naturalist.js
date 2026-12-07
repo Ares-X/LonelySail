@@ -25,7 +25,7 @@ const Naturalist = {
   },
   async readImage(entry,store) {
     if (entry.image) return entry.image;
-    store ??= Ledger.db.transaction('accounts').objectStore('accounts');
+    store ??= Ledger.transaction().objectStore('accounts');
     const req=store.get('photo:'+entry.id);
     return new Promise((resolve,reject)=>{
       req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
