@@ -13,7 +13,7 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 ## 读取报告
 
-报告记录首次画面就绪时间、rAF 帧间隔 p50/p95/p99、长帧比例、CPU 模拟和绘制提交耗时、游戏时间、有效航速、实际画布尺寸、画质变化、显卡与渲染器信息。首次就绪从页面导航开始计时，同一进程内的驱动缓存可能跨轮复用。CPU 提交时间可能包含驱动阻塞。无头 rAF 描述浏览器的帧调度，实体屏幕呈现、移动设备温度与功耗需在相应设备上测量。
+报告记录首次画面就绪时间、rAF 帧间隔 p50/p95/p99、长帧比例、CPU 模拟和绘制提交耗时、游戏时间、有效航速、实际画布尺寸、画质变化、显卡与渲染器信息。绘制提交频率与间隔单列，便于观察节能限帧或空回调。首次就绪从页面导航开始计时，同一进程内的驱动缓存可能跨轮复用。CPU 提交时间可能包含驱动阻塞。无头 rAF 描述浏览器的帧调度，实体屏幕呈现、移动设备温度与功耗需在相应设备上测量。
 
 `--raw` 保存逐帧数据和实际返回的 GPU 样本。每轮结束后工具写出 JSON，全部结束时 `complete` 为真。`acrossRounds` 汇总有效轮次的最小值、中位数和最大值。运行中出现页面隐藏、帧数不足、上下文丢失或脚本错误时，该轮标记为失败。构建文件、原始数据和截图可放在忽略跟踪的 `output/` 目录。
 
@@ -25,9 +25,18 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --gpu-passes --output=output/perf-storm-passes.json
 ```
 
-自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 单独在固定画质下轮流测量海面、阵雨图集、天空与场景倒影、船影、天空、海雾、飞沫和后处理。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
+自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 在固定画质下轮流测量整次绘制，以及海面、阵雨图集、天空与场景倒影、船影、天空、海雾、飞沫和后处理。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
 
 ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结合单独采集的正常帧间隔解读。[WebGL 计时扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) · [ANGLE Metal 查询实现](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/src/libANGLE/renderer/metal/QueryMtl.mm)
+
+## 同画布分辨率的画质对照
+
+```sh
+node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --render-scale=1 --warmup=30 --seconds=30 --output=output/perf-high.json
+node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=.5 --render-scale=1 --warmup=30 --seconds=30 --output=output/perf-low.json
+```
+
+`--render-scale` 将场景缓冲区固定为 CSS 视口尺寸乘以指定倍率，画质档继续由 `--quality` 控制。工具核对预热后和采样中的实际尺寸，尺寸变化或触发显存降级时将该轮标记为失败。报告列出实际画质档、海面扇区、MSAA 和尺寸相关渲染附件的理论字节数。附件估算覆盖场景、MSAA、含 mipmap 的倒影、海雾及辉光，24 位场景深度按 4 字节计。可以另跑 `--gpu-passes` 检查同配置的 GPU 开销。
 
 ## 起航港主画面与倒影
 
