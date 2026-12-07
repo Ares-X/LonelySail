@@ -206,8 +206,13 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .passage-controls :is(button,select){min-height:39px}
 .passage-controls #passage-rate{flex:.95}
 .passage-controls button:disabled{color:#818c88;background:#e1e3d9}
-#chart-marginalia summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
+#chart-detail details summary{cursor:pointer;color:#51636a;font:12px/1.5 var(--sans);padding:4px 0}
 #chart-marginalia[open]{max-height:140px;overflow:auto}
+#chart-detail #chart-weather summary{color:var(--sea-ink);font-weight:600}
+#chart-weather p{font-size:11px}
+#chart-weather-table{width:100%;border-collapse:collapse;text-align:left;font-size:11px;font-variant-numeric:tabular-nums}
+#chart-weather-table :is(th,td){padding:4px 3px;border-bottom:1px solid #d6cebb;vertical-align:top}
+#chart-weather-table th{font-weight:600;white-space:nowrap}
 #chart-detail a,#clear-target,#chart-nearest{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
 #chart-foot{display:flex;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid #c3beac;color:#4b5c61;background:#eeeade;font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .chart-key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -278,6 +283,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   #chart-log{margin-left:auto}
 }
 @media(pointer:coarse){.chart-control,.chart-catalog button,.passage-controls :is(button,select),#tack-options button,#chart .panel-close{min-height:44px}.chart-control,#chart .panel-close{min-width:44px}}
+@media(pointer:coarse){#chart-detail #chart-weather summary{min-height:44px;align-content:center}}
 @media(max-height:540px) and (min-width:561px){
   .panel-head{padding:6px 15px}.panel-head h2{font-size:18px}
   #chart .panel-head{padding:4px 12px;gap:10px}#chart-title{font-size:21px}.chart-seal{height:29px;width:29px}
@@ -1397,6 +1403,16 @@ SOFTWARE. -->
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button></details>
+        <details id="chart-weather"><summary>短期天气预报</summary>
+          <p id="chart-weather-note"></p>
+          <table id="chart-weather-table" aria-label="未来船时天气估计" hidden>
+            <thead><tr><th scope="col">船时</th><th scope="col">留在原地</th><th scope="col" id="chart-weather-route">沿领航线</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">+1 小时</th><td id="chart-weather-stay-1"></td><td id="chart-weather-ahead-1"></td></tr>
+              <tr><th scope="row">+3 小时</th><td id="chart-weather-stay-3"></td><td id="chart-weather-ahead-3"></td></tr>
+            </tbody>
+          </table>
+        </details>
       </section>
     </aside>
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
@@ -14858,26 +14874,27 @@ const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
 const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
+const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
 const Weather = {
   cur: null, F: null, hour: 16.4, hourTgt: null, hourRate: 0, timeFlow: 1 / 60, paused: false,
   ovr: -1, timer: 0, mood: 'sunset', natural: null, farStorm: 0, showers: new Float32Array(24),
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
-  preview: { amount: 0, cover: 0, storm: 0, fog: 0, calm: 0, windOffset: 0, swellOffset: 0, electric: 0 }, lead: {}, skyMix: [0,0,0,0],
+  preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
-  windBearing(storm) {
-    const offshore=.4*Math.sin(S.wt/900)+.6*(this.F.windN-.5)+.32*storm;
+  openWaterWindBearing(t, windNoise, storm, strait) {
+    const offshore=.4*Math.sin(t/900)+.6*(windNoise-.5)+.32*storm;
     const passage=SeaRegions.places[5];
     // X increases westward. Westerlies drive along the eastbound strait axis.
     const eastbound=Math.atan2(-passage.cos,-passage.sin);
-    const open=offshore+SeaRegions.weights[5]*(eastbound-.65*offshore);
+    return offshore+strait*(eastbound-.65*offshore);
+  },
+  windBearing(storm) {
+    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[5]);
     return open+angWrap(FogVoyage.localWind()-open)*FogVoyage.fairWater();
   },
-  sampleNatural() {
-    const x = this.absX(), z = this.absZ(), d = Field.drift(S.wt);
-    this.natural = Field.sample(x,z,S.wt);
-    SeaRegions.sample(x,z);
-    const [mirror, sunset, tide, shoal, gyre, passage, atoll, polar]=SeaRegions.weights, local=this.natural;
-    const visible=[];
+  naturalAt(x,z,t,weights,lee=0,visible=null) {
+    const d=Field.drift(t), local=Field.sample(x,z,t);
+    const [mirror,sunset,tide,shoal,gyre,passage,atoll,polar]=weights;
     const fair=1-smooth(.18,.68,local.storm);
     // A sheltered surface can keep a long swell. The arriving storm still builds its own wind sea.
     local.calm=lerp(local.calm,.72,mirror*fair);
@@ -14900,14 +14917,15 @@ const Weather = {
     local.calm=lerp(local.calm,.57,atoll*(1-.55*local.storm));
     local.swellN=lerp(local.swellN,.19,atoll);
     if(polar>0){
-      const drift=fbmJ((x-d[0]*.28)/1300,(z-d[1]*.28)/1300,2707,2);
+      const regionalX=Globe.xNear(x,SeaRegions.places[7].x);
+      const drift=fbmJ((regionalX-d[0]*.28)/1300,(z-d[1]*.28)/1300,2707,2);
       local.fog=lerp(local.fog,.21+.35*drift,polar);
       local.windN=lerp(local.windN,.64,polar);
     }
     if(passage>0){
       const port=SeaRegions.places[5], dx=Globe.dx(x-port.x), dz=z-port.z;
       const travelX=-port.cos, travelZ=-port.sin;
-      const along=travelX*dx+travelZ*dz, cross=-travelZ*dx+travelX*dz, travel=S.wt*10.6;
+      const along=travelX*dx+travelZ*dz, cross=-travelZ*dx+travelX*dz, travel=t*10.6;
       let rain=0, shield=0;
       // A train of finite showers crosses the passage. The first gaps still
       // carry swell left by the preceding storm. The shafts in the sky use
@@ -14922,7 +14940,7 @@ const Weather = {
         const strength=.69+.24*jitter;
         rain=Math.max(rain,(1-smooth(width*.18,width*1.8,range))*strength);
         shield=Math.max(shield,(1-smooth(width*.65,width*2.8,range))*strength);
-        if(range<6500){
+        if(visible && range<6500){
           const metric=SeaRegions.metric(port,x+offsetX,z+offsetZ);
           const wet=strength*passage*(1-smooth(5300,6500,range))*(1-smooth(port.inner*port.inner,port.R*port.R,metric*metric));
           if(wet>.015) visible.push({dx:offsetX,dz:offsetZ,range,width,strength:wet,score:wet/(1+range/5200)});
@@ -14935,13 +14953,17 @@ const Weather = {
     for (const bank of elderBanks) {
       const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
       if (range<1190) {
-        const front=.58+.42*Math.cos(S.wt*.013+bank.phase);
-        this.natural.fog=Math.max(this.natural.fog,front*(1-smooth(360,1190,range)));
+        const front=.58+.42*Math.cos(t*.013+bank.phase);
+        local.fog=Math.max(local.fog,front*(1-smooth(360,1190,range)));
       }
     }
-    const lee=FogVoyage.fairWater();
     local.storm*=1-.88*lee; local.cover=lerp(local.cover,.27,lee); local.windN=lerp(local.windN,.59,lee);
     local.calm=lerp(local.calm,.09,lee); local.swellN=lerp(local.swellN,.47,lee);
+    return local;
+  },
+  sampleNatural() {
+    const x=this.absX(), z=this.absZ(), d=Field.drift(S.wt), visible=[];
+    this.natural=this.naturalAt(x,z,S.wt,SeaRegions.sample(x,z),FogVoyage.fairWater(),visible);
     const sd = Sky.sunDir, l = Math.hypot(sd[0],sd[2]) || 1;
     // Rain occupies finite cores inside the wider weather front. Their
     // centres travel with its air mass, independently of the viewing angle.
@@ -14974,44 +14996,57 @@ const Weather = {
       p[key] = target + (p[key] - target + upstream*h) * decay;
       lead[key] = target + upstream*decay;
     }
+    this.F=this.mixField(this.natural,SeaRegions.weights,p,this.skyMix);
+  },
+  mixField(n,weights,p,m) {
     // The cloud shield arrives ahead of the wet core and outlasts the last shower.
     const shield = .91 * smooth(.035, .52, p.storm);
-    const m = this.skyMix;
     m[0] = lerp(p.amount,1,shield); m[1] = lerp(p.cover,1,shield);
     m[2] = p.amount; m[3] = p.storm;
-    const n = this.natural;
     // Feed a fair-weather break in the local cloud deck to the world-map sampler
     // and the atmosphere together. A selected weather preset retains precedence.
-    const [mirror,sunset,tide,shoal]=SeaRegions.weights;
+    const [mirror,sunset,tide,shoal]=weights;
     const free=(1-m[0])*(1-smooth(.18,.68,n.storm));
     m[0]+=free*(.58*mirror+.46*sunset+.83*tide+.55*shoal);
     m[1]+=free*(.58*.34*mirror+.46*.38*sunset+.83*.11*tide+.55*.22*shoal);
     // The deck and the sky see the same succession of local cloud shields.
-    const regionalCover=(1-m[0])*(SeaRegions.weights[5]*.86+SeaRegions.weights[6]*.82);
+    const regionalCover=(1-m[0])*(weights[5]*.86+weights[6]*.82);
     m[0]+=regionalCover; m[1]+=regionalCover*n.cover;
-    this.F = { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
+    return { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
       calm: n.calm*(1-p.amount)+p.calm, fog: n.fog*(1-p.amount)+p.fog };
   },
-  compute(F) {
+  conditions(F,weights,p,h,mist) {
     const s = F.storm, calm = F.calm * (1 - s);
     const o = {};
     o.storm = s; o.warm = F.warm;
-    const passage=SeaRegions.weights[5]*(1-this.preview.amount);
+    const passage=weights[5]*(1-p.amount);
     const breeze = 5.8*passage + 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
-    o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm), 19, s) + this.preview.windOffset);
-    o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + .80*passage + this.preview.swellOffset;
-    o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
-    o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
-    o.cloud = F.cover; o.dark = .27 * smooth(.54,.93,F.cover) + .71 * s;
-    o.cirrus = F.cirr * (1 - .83 * F.cover);
+    o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm), 19, s) + p.windOffset);
+    o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + .80*passage + p.swellOffset;
+    o.cloud = F.cover;
     o.rain = smooth(.36, .93, s);
-    const chargedCloud = 1 - this.preview.amount + this.preview.electric;
+    const chargedCloud = 1 - p.amount + p.electric;
     o.lightning = chargedCloud * smooth(.45,.92,s) * smooth(.24,.88,o.rain);
-    const h = this.hour;
     const morning = smooth(4.3, 5.8, h) * smooth(9.8, 7.6, h);
     const seaMist = F.fog * (.65 + .7 * morning) * (1.15 - .5 * F.warm) + morning * .3 * (1 - F.warm);
-    const fogA = Math.max(FogVoyage.mist(),clamp(Math.max(seaMist, this.preview.fog * .95), 0, 1) * (1 - .6 * s));
-    o.fogA = fogA;
+    o.fogA = Math.max(mist,clamp(Math.max(seaMist,p.fog*.95),0,1)*(1-.6*s));
+    return o;
+  },
+  forecastAt(x,z,t,hour) {
+    const weights=SeaRegions.sample(x,z,new Float32Array(SeaRegions.places.length));
+    const natural=this.naturalAt(x,z,t,weights);
+    const field=this.mixField(natural,weights,NATURAL_PREVIEW,[0,0,0,0]);
+    const conditions=this.conditions(field,weights,NATURAL_PREVIEW,hour,0);
+    const wind=this.openWaterWindBearing(t,field.windN,conditions.storm,weights[5]);
+    return {...conditions, windFrom:bearingDeg(Math.PI-wind)};
+  },
+  compute(F) {
+    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,FogVoyage.mist());
+    const s=F.storm, fogA=o.fogA;
+    o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
+    o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
+    o.dark = .27 * smooth(.54,.93,F.cover) + .71 * s;
+    o.cirrus = F.cirr * (1 - .83 * F.cover);
     // At full marine fog the near rigging retains contrast while the cape, a
     // few hundred metres away, becomes a soft silhouette against the horizon.
     o.fog = .00001+.00370*Math.pow(fogA,1.5)+.00036*smooth(.71,.97,fogA)*(1-s)+s*.0011;
@@ -15019,7 +15054,7 @@ const Weather = {
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);
     // rainbow: rain shaft in the antisolar direction, sun shining here
-    const p = this.preview, influence = 1 - smooth(2500, 19000, 3500);
+    const influence = 1 - smooth(2500, 19000, 3500);
     const distantRain = this.farStorm * (1 - p.amount * influence) + p.storm * influence;
     o.rainbow = smooth(.20, .61, distantRain) * (1 - smooth(.2, .45, s)) * smooth(.85, .55, F.cover);
     o.water = mix3(mixClimate(F.warm, [0.012, 0.036, 0.042], [0.006, 0.042, 0.072], [0.0, 0.12, 0.15]), [0.01, 0.035, 0.04], s);
@@ -15634,11 +15669,12 @@ const SeaRegions = {
     }
     return nearest;
   },
-  sample(x,z){
+  sample(x,z,weights=this.weights){
     for(const [i,a] of this.places.entries()){
       const m=this.metric(a,x,z);
-      this.weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,m*m);
+      weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,m*m);
     }
+    return weights;
   },
   relativeBounds(){
     for(const [i,a] of this.places.entries()){
@@ -23816,6 +23852,18 @@ function chartLeg(x,z,toX,toZ) {
   const dx=Globe.dx(toX-x), dz=toZ-z;
   return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
 }
+function chartPointAlongRoute(x,z,points,distance) {
+  for (const point of points) {
+    const leg=chartLeg(x,z,point.x,point.z);
+    if (distance<leg.range) {
+      const fraction=distance/leg.range;
+      return {x:lerp(x,leg.x,fraction),z:lerp(z,leg.z,fraction)};
+    }
+    distance-=leg.range;
+    x=leg.x; z=leg.z;
+  }
+  return {x,z};
+}
 function courseTo(I, x=Weather.absX(), z=Weather.absZ()) {
   const centre=chartLeg(x,z,I.x,I.z);
   if (I.kind !== 'sea') return {...centre,inside:false};
@@ -24249,6 +24297,7 @@ const Chart = {
     byId('chart-waters').onclick = () => this.catalog(true);
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
+    byId('chart-weather').addEventListener('toggle',()=>this.draw());
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -24512,6 +24561,46 @@ const Chart = {
       }
     }
   },
+  updateForecast(pilot) {
+    const forecast=byId('chart-weather');
+    if (!forecast.open) return [];
+    const table=byId('chart-weather-table'), note=byId('chart-weather-note');
+    let unavailable='';
+    if (Weather.ovr>=0) unavailable='当前为天气预览 · '+OVR[Weather.ovr].name+'。恢复自然天气后可查预报。';
+    else if (Weather.preview.amount>.02) unavailable='正在恢复自然天气，等预览天气散去后可查预报。';
+    else if (Weather.paused || Weather.hourTgt!==null) unavailable='船钟恢复正常走时后可查预报。';
+    else if (FogVoyage.live && !FogVoyage.live.rest) unavailable='当前航程的近岸雾情以同行渔船的观察为准。';
+    table.hidden=!!unavailable;
+    if (unavailable) {setReadout(note,unavailable);return [];}
+
+    const x=Weather.absX(), z=Weather.absZ();
+    const hasRoute=pilot.mode==='direct' || pilot.mode==='tack';
+    const points=hasRoute ? (pilot.turn ? [pilot.turn,...pilot.points] : pilot.points) : [];
+    const speed=Boat.u>.5 ? Boat.u : 2;
+    byId('chart-weather-route').hidden=!hasRoute;
+    const windKnots=wind=>Math.round(wind*1.944)+' 节';
+    setReadout(note,hasRoute ? '按 '+windKnots(speed)+' 沿图上航线估算。阵风、减速和改道会影响实际天气。' :
+      '估算原地天气。标出可航路线后可比较沿途天气。');
+    const format=weather=>{
+      const {wind,windFrom,swell}=weather;
+      const breeze=wind<CALM_WIND ? '风微' : compassPoint(windFrom)+'来风 '+windKnots(wind);
+      return skyReading(weather,0)[1]+' · '+breeze+(swell>=2.5?' · 大涌浪':'');
+    };
+    const marks=[];
+    for (const hours of [1,3]) {
+      const t=S.wt+hours*60, hour=(Weather.hour+hours)%24;
+      setReadout(byId('chart-weather-stay-'+hours),format(Weather.forecastAt(x,z,t,hour)));
+      const ahead=byId('chart-weather-ahead-'+hours);
+      ahead.hidden=!hasRoute;
+      if (!hasRoute) continue;
+      const point=chartPointAlongRoute(x,z,points,hours/Weather.timeFlow*speed);
+      const solarHour=(hour-24*Globe.dx(point.x-x)/Globe.width+24)%24;
+      const weather=Weather.forecastAt(point.x,point.z,t,solarHour);
+      setReadout(ahead,format(weather));
+      marks.push({...point,hours,wind:weather.wind,windFrom:weather.windFrom});
+    }
+    return marks;
+  },
   draw(panOnly=false) {
     if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
@@ -24531,6 +24620,7 @@ const Chart = {
     c.setTransform(cv.width / w, 0, 0, cv.height / h, 0, 0);
     const pilot = panOnly && this.lastPilot ? this.lastPilot : this.pilotage();
     if (!panOnly) this.updateRoute(pilot);
+    const weather=panOnly ? this.weatherMarks : (this.weatherMarks=this.updateForecast(pilot));
     const ax = Weather.absX(), az = Weather.absZ();
     const overview=this.world, compact=w<490, home=this.homeCoast;
     const localScale=Math.min(w/1050,h/890);
@@ -24679,6 +24769,26 @@ const Chart = {
         const x=X(pilot.turn.x),y=Y(pilot.turn.z);c.beginPath();c.arc(x,y,4,0,TAU);c.fillStyle='#f4dfb3';c.fill();c.stroke();
         c.font='14px '+this.quill;c.textAlign='left';c.textBaseline='middle';
         c.strokeStyle='#edd8ad';c.lineWidth=2;c.strokeText('换舷',x+7,y);c.fillStyle='#863f2d';c.fillText('换舷',x+7,y);
+      }
+      c.restore();
+    }
+    if (weather?.length) {
+      c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
+      c.strokeStyle='#275b69';c.fillStyle='#275b69';c.lineWidth=1.7;
+      c.font='600 11px '+this.quill;c.textAlign='left';c.textBaseline='middle';
+      let previousX=X(ax), previousY=Y(az);
+      for (const mark of weather) {
+        const x=X(mark.x), y=Y(mark.z);
+        if (Math.hypot(x-previousX,y-previousY)<26) continue;
+        previousX=x;previousY=y;
+        c.save();c.translate(x,y);
+        c.beginPath();c.arc(0,0,3,0,TAU);c.fill();
+        c.fillText('+'+mark.hours+' 时',7,9);
+        if (mark.wind>=CALM_WIND) {
+          c.rotate(mark.windFrom*radiansPerDegree);
+          c.beginPath();c.moveTo(0,-16);c.lineTo(0,-3);c.moveTo(-3,-7);c.lineTo(0,-3);c.lineTo(3,-7);c.stroke();
+        }
+        c.restore();
       }
       c.restore();
     }
@@ -25743,7 +25853,7 @@ const skySymbols = {
   fog: '<path d="M20 25h20m-16 5h21m-27 5h23m-18 5h20"/>',
   calm: '<path d="M18 29q5-4 10 0t10 0t9 0m-29 8q5-4 10 0t10 0t9 0"/>',
 };
-function skyReading(W) {
+function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
   if (W.rain > .90) return ['downpour','暴雨'];
@@ -25756,7 +25866,7 @@ function skyReading(W) {
   if (W.wind < 3.4) return ['breeze','微风'];
   if (W.cloud > .77) return ['overcast','阴天'];
   if (W.cloud > .47) return ['cloud','多云'];
-  return Sky.sunDir[1] < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
+  return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
 }
 const UI = {
   toastT: 0, t: 0, chartT: 0, hidden: false, weatherSign: '', previewHotkeys: true,

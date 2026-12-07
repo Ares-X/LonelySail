@@ -529,11 +529,12 @@ const SeaRegions = {
     }
     return nearest;
   },
-  sample(x,z){
+  sample(x,z,weights=this.weights){
     for(const [i,a] of this.places.entries()){
       const m=this.metric(a,x,z);
-      this.weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,m*m);
+      weights[i]=1-smooth(a.inner*a.inner,a.R*a.R,m*m);
     }
+    return weights;
   },
   relativeBounds(){
     for(const [i,a] of this.places.entries()){

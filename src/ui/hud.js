@@ -15,7 +15,7 @@ const skySymbols = {
   fog: '<path d="M20 25h20m-16 5h21m-27 5h23m-18 5h20"/>',
   calm: '<path d="M18 29q5-4 10 0t10 0t9 0m-29 8q5-4 10 0t10 0t9 0"/>',
 };
-function skyReading(W) {
+function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
   if (W.rain > .90) return ['downpour','暴雨'];
@@ -28,7 +28,7 @@ function skyReading(W) {
   if (W.wind < 3.4) return ['breeze','微风'];
   if (W.cloud > .77) return ['overcast','阴天'];
   if (W.cloud > .47) return ['cloud','多云'];
-  return Sky.sunDir[1] < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
+  return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
 }
 const UI = {
   toastT: 0, t: 0, chartT: 0, hidden: false, weatherSign: '', previewHotkeys: true,
