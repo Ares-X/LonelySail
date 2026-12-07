@@ -192,23 +192,26 @@ const Fishing = {
     this.pendingNotes.set(key,{id,note});
     return {key,note};
   },
+  passingSchool(origin,bearing,conditions) {
+    return Schools.list.find(s=>{
+      const dx=Globe.dx(s.x+Waves.originX-origin.x),dz=s.z+Waves.originZ-origin.z,range=Math.hypot(dx,dz);
+      if (!s.species || s.k<=.15 || range<=6 || range>=16 || Math.abs(angWrap(Math.atan2(dx,dz)-bearing))>=.94 ||
+          Islands.heightAt(s.x,s.z)>=-.38) return false;
+      const water=fishingGroundAt({x:s.x+Waves.originX,z:s.z+Waves.originZ}).id;
+      return feedingWeight(s.species,water,conditions)>0;
+    });
+  },
   findSchool() {
     const origin=FishingStation.origin, bearing=FishingStation.bearing;
     this.surveyOrigin={x:Weather.absX(),z:Weather.absZ()};
     this.ground=fishingGroundAt(origin);
     this.surveyConditions=fishingConditions();
-    const tide=Math.floor(Weather.hour/3), salt=feedingCell(Math.floor(origin.x/48),Math.floor(origin.z/48),48)+tide;
-    const shoals=[];
-    // Keep a passing, chart-space bait ball when it is within the casting arc.
-    const source=Schools.list.find(s=>{
-      const dx=s.x+Waves.originX-origin.x,dz=s.z+Waves.originZ-origin.z,range=Math.hypot(dx,dz);
-      const water=fishingGroundAt({x:s.x+Waves.originX,z:s.z+Waves.originZ}).id;
-      return feedingWeight(s.species,water,this.surveyConditions)>0 &&
-        (!s.predator || feedingWeight(s.predator,water,this.surveyConditions)>0) && s.k>.15 && range>6 && range<16 && Math.abs(angWrap(Math.atan2(dx,dz)-bearing))<.94 &&
-        Islands.heightAt(s.x,s.z)<-.38;
-    });
+    this.nextPassingSchool=S.simT+2;
+    const shoals=[], salt=feedingCell(Math.floor(origin.x/48),Math.floor(origin.z/48),48);
+    // Keep the same moving group once it enters the casting arc.
+    const source=this.passingSchool(origin,bearing,this.surveyConditions);
     if (source) {
-      const x=source.x+Waves.originX,z=source.z+Waves.originZ;
+      const x=Globe.xNear(source.x+Waves.originX,origin.x),z=source.z+Waves.originZ;
       shoals.push({...source,source,x,z,anchorX:x,anchorZ:z,radius:clamp(source.R*.40,2.6,4.5)});
     }
     const huntingIndex=Math.abs(salt)%3, spreads=[0,-.74,.74];
@@ -217,36 +220,31 @@ const Fishing = {
       const gx=origin.x+Math.sin(angle)*distance, gz=origin.z+Math.cos(angle)*distance;
       let best=null, score=Infinity;
       for (let ix=-2;ix<=2;ix++) for (let iz=-2;iz<=2;iz++) {
-        const cx=Math.floor(gx/4)+ix,cz=Math.floor(gz/4)+iz, seed=feedingCell(cx,cz,4)+tide;
-        const random=mulberry32(seed), x=(cx+.2+.6*random())*4,z=(cz+.2+.6*random())*4;
+        const cx=Math.floor(gx/4)+ix,cz=Math.floor(gz/4)+iz;
+        const candidate=FishingEcology.localCell(cx,cz);
+        const {x,z,radius}=candidate;
         const error=Math.hypot(x-gx,z-gz), range=Math.hypot(x-origin.x,z-origin.z);
         if (error>=score || range<6 || range>17 || Math.abs(angWrap(Math.atan2(x-origin.x,z-origin.z)-bearing))>1.04 ||
             shoals.some(s=>Math.hypot(s.x-x,s.z-z)<6)) continue;
-        const radius=2.1+random()*.7, clearance=radius*1.5+1.0;
+        const clearance=radius*1.5+1.0;
         if (![[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>this.overWater({x:x+dx*clearance,z:z+dz*clearance}))) continue;
-        best={x,z,anchorX:x,anchorZ:z,radius,seed}; score=error;
+        best=candidate; score=error;
       }
-      if (best) shoals.push(best);
+      if (best) {
+        best.schoolId=FishingEcology.identity('local',Math.floor(best.anchorX/4),Math.floor(best.anchorZ/4),4);
+        shoals.push(best);
+      }
     }
-    const assigned=shoals.filter(s=>s.source), local=shoals.filter(s=>!s.source);
-    const hunting=assigned.find(s=>s.predator) || (local.length ? local[huntingIndex%local.length] : null);
+    const local=shoals.filter(s=>!s.source);
+    const hunting=source?.predator ? null : (local.length ? local[huntingIndex%local.length] : null);
     for (const s of shoals) {
-      if (s.source) continue;
-      const ground=fishingGroundAt(s).id;
-      Object.assign(s,schoolProfile(ground,s.seed,s===hunting,assigned)); assigned.push(s);
-    }
-    // Putting the rod away and taking it out beside the same patch does not
-    // instantly calm those fish. Only the three most recent shoals travel with this survey.
-    if (this.restingShoals) {
-      const away=S.t-this.restingShoals.at;
-      for (const s of shoals) {
-        const old=this.restingShoals.group.find(p=>s.source ? p.source===s.source :
-          !p.source && p.seed===s.seed && p.anchorX===s.anchorX && p.anchorZ===s.anchorZ);
-        if (!old) continue;
-        s.pressure=Math.max(0,old.pressure-.004*away);
-        if (old.scatter && old.scatter.age+away<13) s.scatter={...old.scatter,age:old.scatter.age+away};
+      if (!s.source) {
+        const ground=fishingGroundAt(s).id;
+        // Group composition depends on its own habitat, not the order the
+        // surrounding schools happen to fall inside the player's casting arc.
+        Object.assign(s,schoolProfile(ground,s.seed,s===hunting,Boolean(s.seed&1)));
       }
-      this.restingShoals=null;
+      FishingEcology.attach(s);
     }
     this.shoals=shoals;
     this.school=this.aimedSchool();
@@ -254,7 +252,8 @@ const Fishing = {
   closestSchool(x,z) {
     let closest=null, best=Infinity;
     for (const s of this.shoals) {
-      const distance=Math.hypot(s.x-x,s.z-z);
+      if (s.source && (!Schools.list.includes(s.source) || s.source.k<=.06)) continue;
+      const distance=Math.hypot(Globe.dx(s.x-x),s.z-z);
       if (distance<best) { best=distance; closest=s; }
     }
     return closest;
@@ -266,15 +265,14 @@ const Fishing = {
   splashSchool(impact) {
     const p=this.target, school=this.closestSchool(p.x,p.z);
     if (!school) return;
-    const dx=school.x-p.x, dz=school.z-p.z, range=Math.hypot(dx,dz);
+    const dx=Globe.dx(school.x-p.x), dz=school.z-p.z, range=Math.hypot(dx,dz);
     const startle=impact*(1-smooth(.18,.90,range/school.radius));
     if (startle<.12) return;
-    school.pressure=Math.min(1,school.pressure+.32*startle);
-    if (school.scatter) return;
     const heading=range>.12?Math.atan2(dx,dz):school.heading;
     const flight=school.radius*1.7*startle;
-    school.scatter={age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,
+    const scatter=school.scatter ? null : {age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,
       splashX:-dx,splashZ:-dz,strength:startle};
+    FishingEcology.disturb(school,.32*startle,scatter);
   },
   updateShoals(dt) {
     // A towed boat can reach a new fishing ground. Resurvey after that fight,
@@ -282,16 +280,25 @@ const Fishing = {
     if (this.phase==='ready') {
       const c=fishingConditions(), surveyed=this.surveyConditions;
       if (c.period!==surveyed.period || c.weather!==surveyed.weather ||
-          Math.hypot(Weather.absX()-this.surveyOrigin.x,Weather.absZ()-this.surveyOrigin.z)>9) this.findSchool();
+          Math.hypot(Globe.dx(Weather.absX()-this.surveyOrigin.x),Weather.absZ()-this.surveyOrigin.z)>9) this.findSchool();
+      else if (S.simT>=this.nextPassingSchool) {
+        this.nextPassingSchool=S.simT+2;
+        const source=this.passingSchool(FishingStation.origin,FishingStation.bearing,c);
+        if (source && !this.shoals.some(s=>s.source===source)) this.findSchool();
+      }
     }
-    for (const s of this.shoals) {
+    for (let i=this.shoals.length-1;i>=0;i--) {
+      const s=this.shoals[i];
       const previousX=s.x, previousZ=s.z, hasVelocity=s.vx!==undefined;
       if (s.source) {
-        if (Schools.list.includes(s.source)) {
-          const x=s.source.x+Waves.originX,z=s.source.z+Waves.originZ;
-          if (this.overWater({x,z})) { s.anchorX=x; s.anchorZ=z; }
-          s.heading=s.source.heading;
+        if (!Schools.list.includes(s.source)) {
+          this.shoals.splice(i,1);
+          if (this.school===s) this.school=null;
+          continue;
         }
+        const x=Globe.xNear(s.source.x+Waves.originX,s.anchorX),z=s.source.z+Waves.originZ;
+        if (this.overWater({x,z})) { s.anchorX=x; s.anchorZ=z; }
+        s.heading=s.source.heading;
         s.x=s.anchorX; s.z=s.anchorZ;
       } else {
         const a=S.t*.095+s.seed, along=.92*Math.sin(a),cross=.47*Math.cos(1.3*a);
@@ -307,7 +314,7 @@ const Fishing = {
         s.alarm=drift*flurry.strength;
         if (flurry.age>=13) s.scatter=null;
       }
-      s.pressure=Math.max(0,s.pressure-dt*.004);
+      s.pressure=Math.max(0,s.pressure-dt*FishingEcology.decay);
       if (dt>0) {
         s.vx=hasVelocity?(s.x-previousX)/dt:0;
         s.vz=hasVelocity?(s.z-previousZ)/dt:0;
@@ -317,7 +324,7 @@ const Fishing = {
     if (this.phase==='ready') this.school=this.aimedSchool();
     else if (['wait','retrieve'].includes(this.phase) && this.target) this.school=this.closestSchool(this.target.x,this.target.z);
   },
-  overWater(point) { return Islands.heightAt(point.x-Waves.originX,point.z-Waves.originZ) < -.38; },
+  overWater(point) { return Islands.heightAt(Globe.dx(point.x-Waves.originX),point.z-Waves.originZ) < -.38; },
   exit() {
     this.pendingCast=null;
     FishingLead.stage=null;
@@ -326,7 +333,7 @@ const Fishing = {
     if (this.phase==='fight' && this.fightClass!=='small') {
       Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
     }
-    this.restingShoals={at:S.t,group:this.shoals.filter(s=>s.pressure>0 || s.scatter)};
+    FishingEcology.checkpoint();
     this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
   },
@@ -435,7 +442,8 @@ const Fishing = {
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
-    if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.4*this.nearness());
+    FishingEcology.disturb(this.school,.4*this.nearness());
+    this.catchFish.school=this.school;
     this.catchFish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
@@ -647,7 +655,7 @@ const Fishing = {
   },
   spookTake(message='饵从鱼嘴边蹿开了。缓收一段，还有机会引来下一尾。') {
     this.spookMessage=message;
-    if (this.school) this.school.pressure=Math.min(1,this.school.pressure+.20*this.nearness());
+    FishingEcology.disturb(this.school,.20*this.nearness());
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
   commitTake() {
@@ -1080,6 +1088,7 @@ const Fishing = {
   },
   finishLanding() {
     const fish=this.catchFish;
+    FishingEcology.disturb(fish.school,.16);
     FishingVisual.secureAtRail();
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');

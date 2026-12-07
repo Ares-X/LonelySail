@@ -376,6 +376,7 @@ const Schools = {
           const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
           const ground=fishingGroundAt({x:gx,z:gz}).id;
           Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),voyageRandom()<.43));
+          sc.schoolId=FishingEcology.roamingId(gx,gz);
           sc.course=sc.heading;
           this.list.push(sc);
           if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
@@ -477,7 +478,8 @@ const Schools = {
       const form=FishingVisual.forms[s.species.shape] || FishingVisual.forms.silver;
       this.poses.set([...flank,form[0]],(120+group)*4);
       this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
-      const near=angling?1:s.k*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
+      const visibility=angling ? s.source?.k ?? 1 : s.k;
+      const near=angling?visibility:visibility*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
       let extent=0;
       for(let i=0;i<s.count;i++){
         const turn=feedingTurn(s,i,S.t,radius),x=turn.x-originX,z=turn.z-originZ;
@@ -493,10 +495,10 @@ const Schools = {
           this.surfacing.push({species:s.species,x,y,z,water,length,turn});
         }
       }
-      this.u.set([s.x-originX,s.z-originZ,extent,angling?1:s.k],group*4);
+      this.u.set([s.x-originX,s.z-originZ,extent,visibility],group*4);
     };
     this.list.forEach((s,i)=>{if (!this.survey.some(p=>p.source===s)) write(s,i,false);});
-    this.survey.forEach((s,i)=>write(s,3+i,true));
+    this.survey.forEach((s,i)=>{if (!s.source || this.list.includes(s.source)) write(s,3+i,true);});
     gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
     gl.bufferSubData(gl.UNIFORM_BUFFER,0,this.poses);
     gl.bindBuffer(gl.UNIFORM_BUFFER,null);

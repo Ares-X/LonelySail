@@ -69,6 +69,7 @@
     "journal/voyage-journal.js",
     "ui/hud.js",
     "fishing/grounds-and-gear.js",
+    "fishing/school-ecology.js",
     "fishing/angling.js",
     "harbour/fish-market.js",
     "harbour/galley.js",
