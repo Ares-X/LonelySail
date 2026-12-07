@@ -1,5 +1,5 @@
 // Render the sky radiance field independently of display resolution or camera rotation.
-const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
+const skyCapture = { time: -Infinity, x: 0, z: 0, sun: new Float64Array(3), cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
@@ -51,7 +51,8 @@ function updateSkyReflection(timer) {
   gl.useProgram(PR.reflection.p); common(PR.reflection); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.generateMipmap(gl.TEXTURE_2D);
-  Object.assign(skyCapture, {time:S.t, x, z, sun:Sky.sunDir, cloud:Weather.cur.cloud});
+  skyCapture.sun.set(Sky.sunDir);
+  Object.assign(skyCapture, {time:S.t, x, z, cloud:Weather.cur.cloud});
   timer?.end();
 }
 
