@@ -79,6 +79,11 @@ async function lightSample(page){
     assert.equal(await page.locator('#cabin-log-text').inputValue(),'满舱雨声，海面还在走。');
     await page.keyboard.press('Escape');
     await page.locator('#cabin-notebook').waitFor({state:'hidden'});
+    await page.keyboard.press('l');
+    await page.locator('#deck-controls').waitFor();
+    assert.equal(await page.evaluate(()=>Cabin.active),false);
+    await enter(page);
+    assert.equal(await page.evaluate(()=>DeckWalk.previousView),null,'entering the cabin clears the deck camera');
     await page.keyboard.press('Escape');
     await page.locator('#cabin-controls').waitFor({state:'hidden'});
     await page.waitForFunction(()=>!Cabin.active && Snd.medium.frequency.value>5000);
