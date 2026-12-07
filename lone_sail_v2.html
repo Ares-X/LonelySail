@@ -574,6 +574,19 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #fish-range-control[hidden]{display:none}
 #fish-range{flex:1;min-width:0;height:18px;accent-color:#ddc495;margin:0;cursor:pointer}
 
+#archaeology-watch{pointer-events:auto;width:min(250px,calc(100vw - 34px));padding:9px 11px;background:#163038ed;border:1px solid #a8956580;border-radius:5px;font:13px/1.48 var(--sans);color:#f1e5cb}
+#archaeology-watch strong{color:#e3c896}
+#archaeology-watch p{margin:3px 0 7px}
+#archaeology-watch div{display:flex;flex-wrap:wrap;gap:5px}
+#archaeology-watch div:not(:has(button:not([hidden]))){display:none}
+#archaeology-watch button{min-height:38px;padding:4px 8px;border:1px solid #c8b47d70;background:#304942;border-radius:4px}
+#archaeology-watch button[hidden]{display:none}
+.archaeology-book{padding:14px 16px 17px;margin-bottom:16px;border:1px solid #b9a47e65;border-radius:5px;background:#283e3a;color:#f1e6cf}
+#office-content .archaeology-book h3{font-weight:500;margin:0 0 10px;color:#e7cea0}
+.archaeology-book details,.archaeology-book p{font:13px/1.7 var(--sans)}
+.archaeology-book details{padding:5px 0;border-bottom:1px solid #b9a47e30}
+.archaeology-book > button{margin-right:6px}
+
 /* Printed shop lists, sail cloth samples and fitted hardware in the port ledger. */
 .market-group,.yard-section{min-width:0}
 #office-content .market-group h3{display:flex;align-items:center;gap:9px}
@@ -1279,6 +1292,10 @@ SOFTWARE. -->
     </section>
     <section id="relay-watch" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button><button type="button" id="relay-glance" hidden aria-pressed="false">望邮船</button></section>
     <section id="shore-watch" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
+    <section id="archaeology-watch" aria-label="海上线索" hidden>
+      <strong id="archaeology-title"></strong><p id="archaeology-prompt"></p>
+      <div><button type="button" id="archaeology-act" hidden></button><button type="button" id="archaeology-notes" hidden>翻手记</button></div>
+    </section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="相机取景" hidden>
     <div class="nature-finder-top">
@@ -1536,6 +1553,7 @@ SOFTWARE. -->
   <p>水面成片密纹是阵风区。船稳时可以冲进去借风；侧倾压得太狠时按住 <kbd>X</kbd> 临时卸风，稳住了再松手。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
+  <p>起航港东口的青瓶会引出一条寻访旧窑的航线。捞到后可在「港务 → 手记」重读线索、标记外水和遗迹。</p>
   <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 取出相机拍鲸和海鸟。替阿岚捎去灯塔透镜后，夜里栈桥会亮起两盏绿灯。</p>
   <p>开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。</p>
   <p>在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。</p>
@@ -22333,6 +22351,88 @@ function buildCoastalPines(I) {
   return B.build();
 }
 
+/* ---------- Small fixed discoveries: carved stone, worn wood and glazed clay ---------- */
+function buildArchaeologyProp(kind) {
+  const b=new MeshBuilder(), tar=[.105,.072,.047], wood=[.293,.199,.118], copper=[.251,.149,.085];
+  const basalt=[.210,.204,.191], mortar=[.118,.111,.100], tile=[.68,.66,.54];
+  if(kind==='bottle'){
+    const glass=[.14,.39,.28], cord=[.531,.347,.173];
+    const rings=[[-.58,.083],[-.53,.22],[-.41,.27],[.24,.26],[.38,.17],[.49,.10],[.68,.088]];
+    for(let i=1;i<rings.length;i++){
+      const [a,r0]=rings[i-1], [z,r1]=rings[i];
+      b.cyl([a,.13,0],[z,.13,0],r0,r1,14,glass,vesselMaterial.parcelGlass,true);
+    }
+    b.cyl([.655,.13,0],[.82,.13,0],.083,.077,10,wood,0,true);
+    b.cord([[.54,.16,-.07],[.58,.23,.03],[.62,.12,.11],[.61,.05,-.02],
+      [.55,.18,-.08],[.56,.53,-.15],[.73,.66,-.42],[.32,.61,-.49],[.08,.40,-.30]],.029,.85,7);
+    b.cyl([.512,.13,0],[.56,.13,0],.116,.116,10,cord,0,true);
+  }else if(kind==='light'){
+    const octagon=(i,r,y)=>[r*Math.cos(i*TAU/8),y,r*Math.sin(i*TAU/8)];
+    b.cyl([0,-.20,0],[0,.48,0],2.25,2.12,8,basalt,0,true);
+    for(let ring=0;ring<13;ring++){
+      const y=.45+ring*.37, r=2.05-ring*.064;
+      for(let j=0;j<8;j++){
+        const notch=(j===2 || j===3) && ring>8 || (j===4 && ring>10) || (j===1 && ring>11);
+        if(notch)continue;
+        const tone=scale3(basalt,.80+.28*ihash(j,ring,261));
+        b.quad(octagon(j,r,y),octagon(j+1,r,y),octagon(j+1,r-.037,y+.342),octagon(j,r-.037,y+.342),tone,0);
+        if(ring<12) b.quad(octagon(j,r-.055,y+.337),octagon(j+1,r-.055,y+.337),
+          octagon(j+1,r-.063,y+.375),octagon(j,r-.063,y+.375),mortar,0);
+        b.quad(octagon(j,r-.32,y),octagon(j,r-.32,y+.37),octagon(j+1,r-.32,y+.37),octagon(j+1,r-.32,y),mortar,0);
+        b.quad(octagon(j,r,y+.343),octagon(j+1,r,y+.343),octagon(j+1,r-.32,y+.367),octagon(j,r-.32,y+.367),tone,0);
+      }
+    }
+    b.box(-.67,.77,1.33,.67,1.62,1.73,wood,15);
+    b.box(-.57,.86,1.72,.57,1.50,1.765,tile,0);
+    for(const sign of [-1,0,1])
+      b.cyl([sign*.24,1.01,1.776],[sign*.24,1.39,1.776],.036,.036,6,tar,0);
+    for(const offset of [-.23,.14])
+      b.cyl([-.22,1.12+offset,1.784],[.24,1.12+offset,1.784],.049,.035,6,copper,0);
+    b.cyl([-.30,5.16,-.63],[-.30,5.71,-.63],.24,.047,9,copper,0,true);
+    b.cyl([-.67,5.09,-.69],[.15,5.09,-.69],.056,.039,7,tar,0);
+  }else{
+    // Broken ribs lay over an exposed bedrock shelf. Offset the bottom
+    // of each rib into its surveyed foothold so none float over the reef.
+    const {x,z,yaw}=Archaeology.props.wreck, base=Islands.chartDepth(x,z);
+    const cos=Math.cos(yaw),sin=Math.sin(yaw);
+    const ground=(x0,z0)=>Islands.chartDepth(x+x0*cos+z0*sin,z-x0*sin+z0*cos)-base;
+    const curve=(z0,a,rise)=>{
+      const centre=-.7+.16*z0, breadth=2.1+.65*Math.sin(Math.PI*(z0+7)/15);
+      const x0=centre+breadth*Math.sin(a);
+      return [x0,ground(centre,z0)+.22+rise*(1-Math.cos(a)),z0];
+    };
+    for(let i=0;i<12;i++){
+      const z0=-7.2+i*1.31;
+      const start=-1.18-.22*ihash(i,0,475), end=.97+.38*ihash(i,1,475);
+      const rise=2.8+.54*ihash(i,2,475);
+      for(let j=0;j<12;j++){
+        const p=curve(z0,lerp(start,end,j/12),rise), q=curve(z0,lerp(start,end,(j+1)/12),rise);
+        b.cyl(p,q,.148,.136,7,i%3===0?tar:wood,15);
+      }
+    }
+    for(let j=0;j<7;j++){
+      const a=lerp(-.98,.75,j/6);
+      for(let i=0;i<5;i++){
+        const z0=-6.55+1.23*i, p=curve(z0,a,3.13), q=curve(z0+1.23,a,3.13);
+        b.cyl(p,q,.16,.18,7,scale3(wood,.62+.10*j),15);
+      }
+    }
+    const mastY=ground(-.2,-.87)+.62;
+    b.cyl([-.2,mastY,-.87],[-1.35,mastY+5.8,1.3],.195,.134,11,wood,15);
+    b.cyl([-1.35,mastY+5.8,1.3],[-1.64,mastY+6.45,1.94],.134,.023,8,tile,0);
+    b.cord([[-1.35,mastY+5.62,1.28],[-3.2,mastY+2.98,-1.06],[-2.9,mastY+.83,-2.7]],.047,.68,7);
+    b.box(-.52,mastY+.20,-1.48,.19,mastY+.28,-.61,tar,0);
+    b.cyl([-.16,mastY+.27,-1.07],[-.16,mastY+.46,-1.07],.32,.285,18,tile,pearlFinish.bronze,true);
+    const blue=[.065,.216,.28];
+    for(let j=0;j<24;j++){
+      const a=j*TAU/24;
+      b.cyl([-.16+.223*Math.cos(a),mastY+.46,-1.07+.223*Math.sin(a)],
+        [-.16+.224*Math.cos(a+.24),mastY+.46,-1.07+.224*Math.sin(a+.24)],.024,.024,5,blue,0);
+    }
+  }
+  return b.build();
+}
+
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 // Integrate the cut canvas once, before the CPU mesh is released. Spars, holes
 // and fittings carry no sail area. A differently dyed repair can share this plan.
@@ -32610,6 +32710,15 @@ const Chart = {
       }
       c.restore();
     }
+    // A personal sounding appears only after its clue is marked in the log.
+    if(this.target?.journalMark && !overview) {
+      const I=this.target,x=X(I.x),y=Y(I.z);
+      if(x>l && x<r && y>t && y<b){
+        c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;
+        c.beginPath(); c.arc(x,y,5,0,TAU); c.fill(); c.stroke(); c.restore();
+        this.hits.push({I,x,y,r:8,rise:0});
+      }
+    }
     c.save();c.scale(w,h);
     c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill(this.mend);
     c.restore();c.restore();
@@ -33723,6 +33832,177 @@ byId('nature-zoom').onclick=()=>{
   Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').lastElementChild.textContent=Naturalist.zoom+'×'; Cam.update(0);
 };
 
+/* ---------- From the broken light to the sunken kiln ---------- */
+const archaeologyMark=(id,name,dx,dz,radius,description)=>({
+  id:'archaeology-'+id, name, x:DEPARTURE.x+dx, z:DEPARTURE.z+dz,
+  kind:'sounding', R:8, radius, description, journalMark:true
+});
+const Archaeology = {
+  // Observe from surveyed water, while the masonry and the wreck sit on rock.
+  sites:[
+    archaeologyMark('bottle','起航港东口漂瓶',-74,17,17,'放慢船，找青瓶上系着的麻绳。'),
+    archaeologyMark('light','南角旧灯',-882,-235,29,'绕过暗礁，从北面看旧塔上那块未拆的引航牌。'),
+    archaeologyMark('wreck','云镜海南口 · 断桅',-514,190,27,'留在三针礁北侧的深水，辨认礁边搁着的船骨。'),
+  ],
+  approaches:{
+    2:archaeologyMark('north-offing','三针礁北外水',-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
+    3:archaeologyMark('cape-offing','灯岬北外水',-355,342,36,'从灯岬北面过。到外水再往月门岩南面的神殿标记。')
+  },
+  props:{
+    light:{x:DEPARTURE.x-946,z:DEPARTURE.z-314,yaw:.62},
+    wreck:{x:DEPARTURE.x-542,z:DEPARTURE.z+112,yaw:2.02}
+  },
+  chapters:[
+    {title:'瓶中的值夜簿', action:'捞起青瓶', clue:'起航港东口漂着一只系麻绳的青瓶，船慢一点就够得到。'},
+    {title:'南角残灯', action:'辨认旧引航牌', clue:'「南角的灯早不亮了。找最靠西的矮礁，从北面望，还能看见石塔墙上的牌。」灯岬港也留着一册那年的引航簿。'},
+    {title:'礁畔的窑船', action:'比对船骨与袖图', clue:'旧牌上三根直线是一排黑石柱，凹口开向云镜海。先从礁西绕到北外水，再向东看那副横着搁在浅岸上的船骨。'},
+    {title:'沉没神殿下的回潮窑', action:'测记沉没神殿', clue:'断桅旁的船腹还扣着一枚白瓷印。半圈釉纹对着月门岩，另一半刻进了南边的石梁。从灯岬北外水绕过浅岸，等风浪稍缓时在神殿上方比对水下刻纹，也可开潜望镜看清。'},
+  ],
+  findings:[
+    ['bottle','青瓶里是半张旧灯值夜簿。「替最后一趟窑船看着南角灯。牌上的缺口是北边，不是灯芯。」'],
+    ['tower','废灯台的引航牌写着「三针之北、云镜南口」。一段炭线画出避开黑礁的外水，末端画着断桅。'],
+    ['archive','灯岬港抄本保留了南角引航牌上的句子。「三针之北、云镜南口。」抄写人还在页边画了一截断桅。'],
+    ['wreck','船骨间压着瓷印和半幅海图。「回潮窑」三字仍辨得清，墨线绕过月门岩，落在南面的沉没神殿。'],
+    ['surface','风浪间看见石梁上的半圆。和断桅旁的瓷印对上，原来沉没神殿的廊道是回潮窑的旧卸货道。完整的印记留在手记，瓷片仍在原处。'],
+    ['below','潜望镜沿断层照见半圆窑印。它与窑船的瓷印接成整圆，所谓神殿的廊道正是回潮窑的旧卸货道。描下印记，瓷片仍在原处。']
+  ],
+  routes:[['bottle'],['tower','archive'],['wreck'],['surface','below']],
+  fresh(){return {finds:[]};},
+  validate(record) {
+    if(record.finds.length>this.routes.length || record.finds.some((entry,i)=>
+      !entry || !this.routes[i].includes(entry.id) || typeof entry.clock!=='string' || !/^\d\d:\d\d$/.test(entry.clock)))
+      throw Error('寻访手记格式无效。');
+  },
+  progress(){return Ledger.state?.archaeology?.finds.length??0;},
+  mark(stage=this.progress()){return stage===3?templeSite:this.sites[stage];},
+  range(place,x=Weather.absX(),z=Weather.absZ()){return Math.hypot(Globe.dx(place.x-x),place.z-z);},
+  bottle(){
+    const {x,z}=this.sites[0], wave=S.simT*.16;
+    return {x:x+1.85*Math.sin(wave),z:z+1.15*Math.cos(wave*.69)};
+  },
+  init(){
+    worldPropCollectors.add((pass,objects)=>this.collect(pass,objects));
+    this.watch=byId('archaeology-watch');
+    this.label=byId('archaeology-title');
+    this.prompt=byId('archaeology-prompt');
+    this.action=byId('archaeology-act');
+    this.action.onclick=async()=>{
+      try {UI.toast(await this.find(this.mode));}
+      catch(error){UI.toast(error.message);}
+      this.hud();
+    };
+    byId('archaeology-notes').onclick=()=>PortOffice.open('journal');
+    addEventListener('ledgerchange',()=>this.hud());
+  },
+  condition(stage) {
+    if(!underway || Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing') return null;
+    if(stage!==3 && TempleView.active) return null;
+    const mark=this.mark(stage);
+    if(!mark) return null;
+    const range=this.range(stage===0?this.bottle():mark);
+    const arrive=stage===3?TempleView.near:range<=mark.radius;
+    if(!arrive && (stage!==0 || range>122)) return null;
+    if(!arrive) return {hint:'有只系麻绳的青瓶在浪里。靠近些，放慢船。'};
+    const action=['bottle','tower','wreck',TempleView.active?'below':'surface'][stage];
+    if(stage===0 && Math.hypot(Boat.u,Boat.v)>2.15)
+      return {hint:'瓶已靠近船侧。收一点帆，船速降至 4 节再捞。'};
+    if(stage===3 && !TempleView.active && !(Sky.sunDir[1]>.02 && Weather.cur.rain<.57 && Waves.Hs<3.25))
+      return {hint:'浪面遮住了石梁。等天亮风浪转缓，或用潜望镜观察。'};
+    return {action,hint:['麻绳就在近处。','旧灯石座还留着一面引航牌。','断骨间露出一片釉白。','石梁的半圆与瓷印在同一处。'][stage]};
+  },
+  hud() {
+    if(!this.watch) return;
+    const stage=this.progress(), next=Ledger.loaded?this.condition(stage):null;
+    this.watch.hidden=!next;
+    if(!next)return;
+    setReadout(this.label,this.chapters[stage].title);
+    setReadout(this.prompt,next.hint);
+    this.mode=next.action;
+    this.action.hidden=!next.action;
+    this.action.disabled=!!this.busy;
+    if(next.action)setReadout(this.action,next.action==='below'?'临摹水下窑印':this.chapters[stage].action);
+    byId('archaeology-notes').hidden=stage===0;
+  },
+  async find(id) {
+    if(this.busy) throw Error('正在写入这页手记。');
+    const stage=this.progress();
+    const eligible=()=>{
+      if(id==='archive') return stage===1 && PortOffice.atPort()?.id==='cape';
+      return !document.querySelector('dialog[open]') && this.condition(stage)?.action===id;
+    };
+    if(!id || !this.routes[stage]?.includes(id) || !eligible()) throw Error('线索够不着了。回到标记的水面再看看。');
+    this.busy=true;
+    this.hud();
+    try{
+      await Ledger.change(draft=>{
+        if(draft.archaeology.finds.length!==stage || !eligible()) throw Error('这页线索已更新，打开手记查看。');
+        draft.archaeology.finds.push({id,clock:shipClock()});
+      });
+      if(this.sites.includes(Chart.target)) {
+        if(PassagePilot.target===Chart.target) PassagePilot.stop();
+        Chart.select(null); Chart.updateRoute();
+      }
+      Snd.unfoldPaper(false,'letter');
+      return (stage===3?'发现回潮窑':'已记下'+this.chapters[stage].title)+' · 可在港务手记重读';
+    }finally{this.busy=false;this.hud();}
+  },
+  render(root,port) {
+    const stage=this.progress(), mark=this.mark(stage);
+    if(!stage && !port)return;
+    const section=document.createElement('section');
+    section.className='archaeology-book';
+    const title=document.createElement('h3');
+    title.textContent='寻访回潮窑';
+    section.append(title);
+    for(const [i,entry] of Ledger.state.archaeology.finds.entries()){
+      const page=document.createElement('details'), heading=document.createElement('summary');
+      const text=document.createElement('p');
+      heading.textContent=this.chapters[i].title+' · '+entry.clock;
+      heading.dataset.officeKey='archaeology-page-'+i;
+      text.textContent=this.findings.find(([id])=>id===entry.id)[1];
+      page.append(heading,text); section.append(page);
+    }
+    if(mark){
+      const clue=document.createElement('p');
+      clue.textContent=this.chapters[stage].clue;
+      section.append(clue);
+      const add=(key,name,click)=>{
+        const button=document.createElement('button');
+        button.type='button'; button.className='nature-action'; button.dataset.officeKey='archaeology-'+key;
+        button.textContent=name; button.onclick=click; section.append(button);
+      };
+      const approach=this.approaches[stage];
+      if(approach) add('offing','先标外水 · '+approach.name,()=>UI.locateOnChart(approach));
+      add('mark','在海图标出水面',()=>UI.locateOnChart(mark));
+      if(stage===1 && port?.id==='cape') add('lookup','查灯岬引航簿',()=>PortOffice.run(()=>this.find('archive')));
+    }
+    root.prepend(section);
+  },
+  collect({vp,eye,lanternPos},objects) {
+    if(!Ledger.loaded)return;
+    const stage=this.progress();
+    const light={colour:[1,.6,.26],lamp:lanternPos,intensity:S.lanternOn,secondLamp:unlitSecondLamp};
+    if(stage===0) this.collectObject(objects,light,vp,eye,'bottle',this.bottle(),12,145);
+    this.collectObject(objects,light,vp,eye,'light',this.props.light,6,920);
+    this.collectObject(objects,light,vp,eye,'wreck',this.props.wreck,14,740);
+  },
+  collectObject(objects,light,vp,eye,id,place,radius,visibility) {
+    const x=Globe.dx(place.x-Waves.originX), z=place.z-Waves.originZ;
+    if(Math.abs(x-eye[0])>visibility || Math.abs(z-eye[2])>visibility ||
+       (x-eye[0])**2+(z-eye[2])**2>visibility**2 || !inView(vp,x,z,radius,8))return;
+    this.meshes??=new Map();
+    let asset=this.meshes.get(id);
+    if(!asset){
+      const y=id==='bottle'?0:Islands.chartDepth(place.x,place.z);
+      asset={mesh:buildArchaeologyProp(id),y}; this.meshes.set(id,asset);
+    }
+    const floating=id==='bottle', y=floating?Waves.height(x,z)+.11:asset.y;
+    const model=M4.trs([x,y,z],floating?.64+.22*Math.sin(S.simT*.27):place.yaw,0,
+      floating?.16*Math.sin(S.simT*1.8):0);
+    objects.push({key:'archaeology:'+id,name:place.name || id,mesh:asset.mesh,model,light});
+  }
+};
+
 /* ---------- HUD ---------- */
 const skySymbols = {
   clear: '<circle cx="32" cy="32" r="7"/><path d="M32 19v-3m0 32v-3M19 32h-3m32 0h-3M23 23l-2-2m22 22-2-2m0-18 2-2M23 41l-2 2"/>',
@@ -34145,7 +34425,7 @@ const UI = {
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
-    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync();
+    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
@@ -40811,7 +41091,7 @@ const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
     return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh(), homeBay:HomeBay.fresh()};
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh(), homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -40836,6 +41116,7 @@ const Ledger = {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
     }
     Naturalist.validateDiscoveries(saved.journal.discoveries);
+    Archaeology.validate(saved.archaeology);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
@@ -42162,7 +42443,10 @@ const PortOffice = {
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (this.tab==='mail') OffshoreMail.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
-    else if (this.tab==='journal') Naturalist.render(this.content);
+    else if (this.tab==='journal') {
+      Naturalist.render(this.content);
+      Archaeology.render(this.content,port);
+    }
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
@@ -43741,7 +44025,7 @@ function startVoyageRenderer() {
 }
 
 /* ---------- boot ---------- */
-Galley.init(); ShoreSalvage.init(); MailRelay.init();
+Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); DriftLantern.init(); Ledger.init();
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();

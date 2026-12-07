@@ -1,5 +1,5 @@
 /* ---------- boot ---------- */
-Galley.init(); ShoreSalvage.init(); MailRelay.init();
+Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); DriftLantern.init(); Ledger.init();
 byId('quay-deliver').onclick=async function() {
   const cargo=Freight.current();

@@ -1010,6 +1010,15 @@ const Chart = {
       }
       c.restore();
     }
+    // A personal sounding appears only after its clue is marked in the log.
+    if(this.target?.journalMark && !overview) {
+      const I=this.target,x=X(I.x),y=Y(I.z);
+      if(x>l && x<r && y>t && y<b){
+        c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;
+        c.beginPath(); c.arc(x,y,5,0,TAU); c.fill(); c.stroke(); c.restore();
+        this.hits.push({I,x,y,r:8,rise:0});
+      }
+    }
     c.save();c.scale(w,h);
     c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill(this.mend);
     c.restore();c.restore();
