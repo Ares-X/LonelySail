@@ -826,8 +826,25 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #deck-tools .hud-button{justify-content:flex-start;gap:13px;min-height:45px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:inherit;text-align:left;box-shadow:none;font:500 14px var(--sans)}
 #deck-tools .shortcut{display:inline-block;margin-left:auto;color:var(--deck-muted);border:0;font:11px var(--mono)}
 #deck-tools .hud-button[hidden]{display:none}
+#deck-veil{position:fixed;inset:0;pointer-events:none;background:#102936;opacity:0}
+#deck-controls{display:grid;justify-items:start;gap:4px;max-width:100%}
+#deck-controls[hidden],#deck-show-hud{display:none}
+#deck-controls>div{display:flex;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--deck-outline);border-radius:7px;background:var(--deck-surface)}
+#deck-controls button{pointer-events:auto;min-height:38px;padding:0 8px;border:1px solid transparent;border-radius:4px;background:none;color:var(--deck-light);font:500 12px var(--sans)}
+#deck-controls button:not(:disabled):is(:hover,:focus-visible,[aria-pressed=true]){background:#365361;border-color:var(--deck-outline)}
+#deck-controls button:disabled{opacity:.55;cursor:default}
+#hud:has(#deck-controls:not([hidden])) #departure{display:none}
+#hud.hud-hidden:has(#deck-controls:not([hidden])) ~ #deck-show-hud{display:inline-flex;position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));min-height:44px}
+#hud:has(#deck-controls:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+@media(pointer:coarse){#deck-controls button{min-width:44px;min-height:44px;padding-inline:6px}}
 #sail-orders{top:81px;left:max(var(--deck-edge),env(safe-area-inset-left))}
 #trial-panel:has(#trial-card[hidden]){display:none}
+#anchor-watch{padding:8px 10px;color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px}
+#anchor-watch strong{display:block;font:600 12px var(--sans);color:var(--deck-gold);margin-bottom:6px}
+#anchor-watch div{display:flex;gap:6px}
+#anchor-watch button{pointer-events:auto;min-height:38px;padding:0 8px;background:#1d3b48;border:1px solid var(--deck-outline);border-radius:4px;font:500 12px var(--sans)}
+#anchor-watch button:is(:hover,:focus-visible){background:#344c5a}
+@media(pointer:coarse){#anchor-watch button{min-height:44px}}
 #route,#trial-card,#quay-reply{background:var(--deck-surface);border-color:var(--deck-outline)}
 #hud{isolation:isolate;--cover-inset:max(clamp(30px,6.6vw,108px),env(safe-area-inset-left))}
 #cover-art{position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(165deg,#755e59,#384951 48%,#102b30 82%);opacity:1;transition:opacity .38s ease,visibility 0s}
@@ -1147,6 +1164,7 @@ SOFTWARE. -->
   </form>
 </dialog>
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
+<div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <div id="departure-name"><span lang="en">Lone Sail</span><h1 id="departure-title">孤帆</h1></div>
@@ -1171,16 +1189,34 @@ SOFTWARE. -->
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
-    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
+    <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
     <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="trial-start" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg><span class="tool-label">绕标试航</span></button>
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
   <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
     <div id="quay-reply" role="status" hidden><span></span><small></small></div>
+    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <section id="deck-controls" aria-label="甲板活动" hidden>
+      <div role="group" aria-label="甲板位置">
+        <button type="button" data-deck-station="helm">舵位</button>
+        <button type="button" data-deck-station="bow">船头</button>
+        <button type="button" data-deck-station="mast">桅旁</button>
+        <button type="button" data-deck-station="stern">船尾</button>
+      </div>
+      <div role="group" aria-label="甲板用具">
+        <button type="button" id="deck-seat">坐下</button>
+        <button type="button" id="deck-glass">望远镜</button>
+        <button type="button" id="deck-light">船灯 · 自动</button>
+        <button type="button" id="deck-hide-hud">隐藏界面</button>
+        <button type="button" id="deck-leave">离开甲板</button>
+      </div>
+    </section>
     <section id="trial-panel" aria-label="绕标试航">
       <div id="trial-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
@@ -1302,6 +1338,7 @@ SOFTWARE. -->
   </div>
 </dialog>
 </div>
+<button type="button" class="hud-button" id="deck-show-hud">显示界面</button>
 <template id="keeper-letter">
   <article class="keeper-letter">
     <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
@@ -1426,6 +1463,7 @@ SOFTWARE. -->
   <div class="manual-course"><label>场景航线 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a></div>
   <label>航行视角 <select id="sailing-view"><option value="0">追随镜头</option><option value="1">远景镜头</option><option value="2">甲板视角</option></select></label>
+  <p>在「航具」选择「甲板活动」（<kbd>L</kbd>），可去船头、桅旁或船尾。拖动画面环顾，掌舵时回到舵位。</p>
   <label>天气预览 <select id="weather-mode" title="选择后返回航行"><option value="-1">自然天气</option></select></label>
   </section>
 <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</summary>
@@ -1438,6 +1476,7 @@ SOFTWARE. -->
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
   <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 取出相机拍鲸和海鸟。替阿岚捎去灯塔透镜后，夜里栈桥会亮起两盏绿灯。</p>
   <p>开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。</p>
+  <p>在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>船边垂钓</summary>
   <p>按 <kbd>F</kbd> 收帆备竿，点「钓具」换竿、换饵或改钓法。<kbd>←</kbd> <kbd>→</kbd> 瞄准，<kbd>↑</kbd> <kbd>↓</kbd> 调抛距，轻点空格按预设抛投，按住蓄力松手出手。</p>
@@ -11419,6 +11458,10 @@ class MeshBuilder {
     return m;
   }
 }
+// Standing and seated eye heights are added above the same navigable deck point.
+function deckStation(x,y,z,yaw=0) {
+  return {foot:[x,y,z],yaw};
+}
 function fleetHalfBeam(ship, z) {
   return HULL.hb(z * 7 / ship.length, ship.sternTaper) * ship.beam / 2.24;
 }
@@ -12027,7 +12070,12 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55], helmParts: [
+  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55],
+    deckStations:{
+      bow:deckStation(.63,deck(4.22),4.22,.18),
+      mast:deckStation(-.80,deck(1.57),1.57,-1.08),
+      stern:deckStation(-.37,cabinTop+.10,-5.35,-Math.PI+.26)
+    }, helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
   ]};
@@ -13147,6 +13195,11 @@ function buildBlackPearl(ship) {
   }
   return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
+    deckStations:{
+      bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
+      mast:deckStation(-1.37,deck(.22),.22,-1.07),
+      stern:deckStation(-1.09,quarterLevel,-11.31,-Math.PI+.16)
+    },
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
       {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};
 }
@@ -13444,7 +13497,12 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
+    deckStations:{
+      bow:deckStation(.59,fleetDeck(ship,3.65),3.65,.2),
+      mast:deckStation(-.87,fleetDeck(ship,-.33),-.33,-1.1),
+      stern:deckStation(1.30,fleetDeck(ship,-2.95),-2.95,Math.PI-.35)
+    }, helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
@@ -13838,6 +13896,11 @@ function buildCatamaran(ship) {
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
   return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
+    deckStations:{
+      bow:deckStation(-.81,beamY+.24,1.95,-.21),
+      mast:deckStation(-.49,beamY+.24,.30,-1.1),
+      stern:deckStation(.42,beamY+.24,-2.73,Math.PI-.33)
+    },
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
 
@@ -14627,6 +14690,11 @@ function buildBoat(ship) {
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
   return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+    deckStations:{
+      bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),
+      mast:deckStation(-.83,fleetDeck(ship,.66),.66,-1.10),
+      stern:deckStation(.52,fleetDeck(ship,-2.83),-2.83,Math.PI-.2)
+    },
     helmParts:[{mesh:rudder.build(),pivot:[0,stockY,stockZ],axis:'rudder',gain:-1,sleeve}],
     sails:[{mesh:sail.build(),plan:measureCanvas(false,sail),z:mastZ,footY,rig:'gaff',color:flax,sheetLeads:leads,
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
@@ -18381,7 +18449,7 @@ const Boat = {
       if (newLee !== this.lee && ap[1] > .6 && this.area > .1) this.gybe = 1;
       this.lee = newLee;
     }
-    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id);
+    const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
     const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
     const cargoKg = Freight.cargoKg;
     const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
@@ -18391,7 +18459,7 @@ const Boat = {
     this.sheet = clamp(this.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
     this.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
     if (this.autoTrim) this.sheet += (this.ideal - this.sheet) * (1 - Math.exp(-dt * 1.5));
-    this.area = clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
+    this.area = anchored ? 0 : clamp(this.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
     // boom: pushed to leeward, limited by sheet and by the wind itself
     // Ease from the belayed sheet mark. Keep the jib drawing through the puff.
     // On square rigs the crew works the course clewlines, with a longer haul.
@@ -18489,7 +18557,8 @@ const Boat = {
     this.yawRate += massRatio*(((rigMoment+weatherMoment+lineYaw-lever*rudderSide)/yawInertia-yawDamping)/ship.inertia+
                      waterMoment/yawInertia)*dt;
     // Hold the starting mooring while the sea and the hull continue moving.
-    const moored=!underway || (Fishing.phase !== 'off' && !towing) || (FogVoyage.holding && !towing);
+    const moored=!underway || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+    if (anchored) Anchorage.restrain(this,dt,f[0],f[1]);
     if (moored) { this.u = 0; this.v = 0; this.yawRate = 0; }
     // Preserve earth-frame momentum through the turn. The keel then arrests
     // the lateral slip and gradually bends the track into the new heading.
@@ -21703,7 +21772,7 @@ bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 const manualPace = {
   fast: false,
   available() {
-    return underway && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
+    return underway && !Anchorage.point && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
   },
   sync() {
@@ -23546,6 +23615,116 @@ const Storm = {
   }
 };
 
+/* ---------- deck stations ---------- */
+const DeckWalk = {
+  previousView:null, station:'helm', sitting:false, spyglass:false, lantern:null, eyeHeight:1.52,
+  motion:matchMedia('(prefers-reduced-motion: reduce)'), cut:null,
+  init() {
+    this.controls=byId('deck-controls');
+    this.glass=byId('deck-glass');
+    this.seat=byId('deck-seat');
+    this.light=byId('deck-light');
+    this.veil=byId('deck-veil');
+    this.stations=this.controls.querySelectorAll('[data-deck-station]');
+    byId('deck-walk').onclick=()=>this.toggle();
+    byId('deck-leave').onclick=()=>this.close();
+    byId('deck-hide-hud').onclick=()=>this.toggleHUD();
+    byId('deck-show-hud').onclick=()=>{this.toggleHUD();byId('deck-hide-hud').focus();};
+    for(const button of this.stations) button.onclick=()=>this.move(button.dataset.deckStation);
+    this.seat.onclick=()=>{this.sitting=!this.sitting;this.sync();};
+    this.glass.onclick=()=>{this.spyglass=!this.spyglass;this.sync();};
+    this.light.onclick=()=>{
+      this.lantern=this.lantern===null ? 1 : this.lantern===1 ? 0 : null;
+      this.sync();
+    };
+    this.sync();
+  },
+  toggle() {
+    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active) return;
+    if(this.previousView){this.close();return;}
+    previewHarbour();
+    const {mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye}=Cam;
+    this.previousView={mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye};
+    Cam.mode=2; Cam.encounter=false; Cam.glanceUntil=0;
+    Cam.frameX=Cam.frameY=Cam.minFrameAspect=0; Cam.deckEye=null;
+    this.arrive('helm');
+    this.showControls(true);
+    this.controls.querySelector('[data-deck-station="helm"]').focus({preventScroll:true});
+  },
+  close() {
+    if(!this.previousView) return;
+    this.cancelCut();
+    Object.assign(Cam,this.previousView);
+    this.previousView=null; Cam.first=true;
+    const returnFocus=this.controls.contains(document.activeElement);
+    this.controls.hidden=true;
+    if(UI.hidden) this.toggleHUD();
+    if(returnFocus) byId('deck-tools-toggle').focus({preventScroll:true});
+  },
+  cancelCut() {
+    this.cut?.cancel();
+    this.cut=null;
+  },
+  arrive(station) {
+    this.station=station; this.sitting=this.spyglass=false;
+    this.eyeHeight=1.52;
+    Cam.yawOff=vessel.deckStations[station]?.yaw ?? 0;
+    Cam.pitch=station==='bow' ? -.12 : station==='helm' ? .1 : .02;
+    Cam.idle=0; Cam.lensScale=1; Cam.first=true;
+    this.sync();
+  },
+  async move(station) {
+    this.cancelCut();
+    if(!this.previousView || station===this.station) return;
+    if(this.motion.matches || typeof this.veil.animate!=='function'){this.arrive(station);return;}
+    // A short dip hides the change of vantage point across the cabin and rig.
+    const cover=this.veil.animate([{opacity:0},{opacity:1}],{duration:118,fill:'forwards'});
+    this.cut=cover;
+    await cover.finished.catch(()=>{});
+    if(this.cut!==cover) return;
+    this.arrive(station);
+    Cam.update(0);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(this.cut!==cover) return;
+      const reveal=this.veil.animate([{opacity:1},{opacity:0}],{duration:152});
+      this.cut=reveal;
+      cover.cancel();
+      reveal.finished.then(()=>{if(this.cut===reveal)this.cut=null;},()=>{});
+    }));
+  },
+  takeHelm() {
+    if(!this.previousView || (this.station==='helm' && !this.spyglass && !this.cut)) return;
+    this.cancelCut(); this.arrive('helm');
+  },
+  toggleHUD() {
+    closeDeckTools(); UI.hidden=!UI.hidden;
+    if(UI.hidden) cancelSailingButtons();
+    byId('hud').classList.toggle('hud-hidden',UI.hidden);
+  },
+  showControls(visible) {
+    const hidden=!visible;
+    if(this.controls.hidden===hidden) return;
+    this.cancelCut();
+    this.controls.hidden=hidden;
+  },
+  sync() {
+    for(const button of this.stations) button.setAttribute('aria-pressed',String(button.dataset.deckStation===this.station));
+    this.seat.disabled=this.station==='helm';
+    this.seat.setAttribute('aria-pressed',String(this.sitting));
+    this.seat.textContent=this.sitting?'站起':'坐下';
+    this.glass.setAttribute('aria-pressed',String(this.spyglass));
+    this.glass.textContent=this.spyglass?'收起望远镜':'望远镜';
+    this.light.textContent='船灯 · '+(this.lantern===null?'自动':this.lantern?'亮':'灭');
+  },
+  eye(dt) {
+    const point=vessel.deckStations[this.station];
+    if(!point) return vessel.eye;
+    const {foot}=point, height=this.sitting ? .94 : 1.52;
+    this.eyeHeight=this.motion.matches ? height : lerp(this.eyeHeight,height,-Math.expm1(-9*dt));
+    return [foot[0],foot[1]+this.eyeHeight,foot[2]];
+  }
+};
+
 /* ---------- camera ---------- */
 const Cam = {
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
@@ -23556,6 +23735,7 @@ const Cam = {
     this.first=true; this.update(0);
   },
   selectView(mode) {
+    DeckWalk.close();
     this.glanceUntil=0; this.lensScale=1;
     if (!PassagePilot.target) {
       this.frameX=this.frameY=this.minFrameAspect=0;
@@ -23569,10 +23749,12 @@ const Cam = {
     UI.toast(['追随镜头','远景镜头','甲板视角'][mode]);
   },
   enterPassage() {
+    DeckWalk.close();
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
     this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
   },
   leavePassage() {
+    DeckWalk.close();
     Object.assign(this,this.beforePassage);
     this.beforePassage=null; this.first=true;
   },
@@ -23590,6 +23772,8 @@ const Cam = {
         MailRelay.live && MailRelay.fix().boat : !FogVoyage.live?.rest && FogVoyage.companion);
     const glancing=companion && performance.now()<this.glanceUntil;
     if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
+    const deck=!!DeckWalk.previousView && !glancing && !TempleView.active && !fishing;
+    if (DeckWalk.previousView) DeckWalk.showControls(deck && !Naturalist.active);
     const sceneFrame = !glancing && !TempleView.active && !fishing && !passage;
     const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
     if (glancing) {
@@ -23701,8 +23885,8 @@ const Cam = {
     } else {
       const m = Boat.model;
       const yaw = Boat.heading + this.yawOff, p = this.pitch - 0.12;
-      let eye=this.deckEye || vessel.eye;
-      this.atCrewEye=!!vessel.neck && !this.deckEye;
+      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.eye;
+      this.atCrewEye=!!vessel.neck && !this.deckEye && (!deck || DeckWalk.station==='helm');
       if(this.atCrewEye) {
         // Turn about the nape. When glancing down the eyes move forward over
         // the collar, rather than pivoting in place inside the coat.
@@ -23714,9 +23898,11 @@ const Cam = {
           joint[2]+Math.cos(this.yawOff)*offset];
       }
       this.pos = M4.xform(m,eye);
+      if (deck) this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.42);
       // Brace against the deck while steadying the gaze on the horizon. A
       // beam sea tilts the view in a different direction when looking abeam.
-      this.up = norm3(mix3([0,1,0], M4.xdir(m,[0,1,0]), .36));
+      const sway=deck && DeckWalk.motion.matches ? 0 : deck && DeckWalk.spyglass ? .17 : .36;
+      this.up = norm3(mix3([0,1,0], M4.xdir(m,[0,1,0]),sway));
       const sx=Math.sin(yaw), cz=Math.cos(yaw);
       const ahead=norm3([sx,-(this.up[0]*sx+this.up[2]*cz)/this.up[1],cz]);
       this.tgt=add3(this.pos,add3(scale3(ahead,Math.cos(p)),scale3(this.up,Math.sin(p))));
@@ -23728,10 +23914,12 @@ const Cam = {
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
     if (!glancing && !TempleView.active && !this.encounter && !fishing && this.mode!==0 && this.lensScale!==1)
       this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
+    if (deck && DeckWalk.spyglass && !Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
     if (Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
-    // Only the downward cockpit view needs the shoulder and tiller closer
-    // than 30 cm. Keep offshore depth precision when sighting the coast.
-    const near=this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : .3;
+    // The downward cockpit view sees the shoulder and tiller at close range.
+    // Seated deck views also need room for nearby shrouds and cabin rails.
+    const onDeck=deck && DeckWalk.station!=='helm';
+    const near=this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
     this.proj = M4.persp(this.fov, aspect, near, 60000);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.
@@ -24973,6 +25161,7 @@ const SailTrial = {
   },
   start() {
     if (this.phase==='sailing') return '试航已在进行中';
+    if (Anchorage.point) return '先起锚，再开始试航';
     if (Fishing.phase!=='off') return '先收竿，再开始试航';
     if (TempleView.active) return '先回到水面，再开始试航';
     const x=Weather.absX(), z=Weather.absZ(), ship=Boat.ship;
@@ -25077,8 +25266,8 @@ const PassagePilot = {
       !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
-    this.button.toggleAttribute('disabled', !this.target && !available);
-    setReadout(this.button, this.target?'结束循标远航':wait?'守航候风':'循标远航');
+    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point));
+    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':wait?'守航候风':'循标远航');
     this.helm.toggleAttribute('hidden',!this.target);
     if(this.target) {
       const pace=this.measuredRate==null ? '最高 '+this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
@@ -25087,6 +25276,7 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
+    if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
@@ -25224,6 +25414,7 @@ const PassagePilot = {
 
 /* ---------- input ---------- */
 const Keys = {};
+const helmKeys=new Set(['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 const input = { steer: 0, sail: 0, sheet: 0, spill: false, ahead: false };
 // The helm command builds with a sustained press. The blade and the hull
 // still answer through the same rudder actuator and stern water flow.
@@ -25272,6 +25463,7 @@ const keyHalyard = {
 // A shortcut, a focused button and multiple fingers can hold the same order.
 const sailingKeySources = new Map();
 function pressSailingKey(code, source='shortcut') {
+  if (helmKeys.has(code)) DeckWalk.takeHelm();
   let sources=sailingKeySources.get(code);
   if (!sources) {
     sources=new Set();
@@ -25374,6 +25566,7 @@ const TouchHelm = {
     thumb.onpointerdown=e=>{
       if(this.pointer!==null || e.button!==0) return;
       e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
+      DeckWalk.takeHelm();
       this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
     };
     thumb.onpointermove=move;
@@ -25384,7 +25577,7 @@ const TouchHelm = {
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       if(this.pointer!==null) return;
-      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true);}
+      if(!e.repeat){PassagePilot.stop('已接管船舵'); setSail(true); DeckWalk.takeHelm();}
       if(e.key==='Home' || e.key==='End') this.set(e.key==='Home'?-1:1);
       else this.set(-(this.axis??0)+(e.key==='ArrowLeft'?-.1:.1));
     };
@@ -25471,7 +25664,7 @@ addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
-  if (['KeyA','KeyD','KeyW','KeyS','KeyQ','KeyE','KeyX','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.code)) {
+  if (helmKeys.has(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail(true);
   }
   pressSailingKey(e.code);
@@ -25495,11 +25688,11 @@ addEventListener('keydown', e => {
   if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
-  if (k === 'u') {
-    closeDeckTools(); UI.hidden = !UI.hidden;
-    if (UI.hidden) cancelSailingButtons();
-    byId('hud').classList.toggle('hud-hidden', UI.hidden);
+  if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Naturalist.active && !TempleView.active)) {
+    DeckWalk.toggle();
+    e.preventDefault(); return;
   }
+  if (k === 'u') DeckWalk.toggleHUD();
 });
 addEventListener('keyup', e => {
   releaseSailingKey(e.code);
@@ -26087,6 +26280,7 @@ const UI = {
       }
     }, true);
     byId('deck-camera').onclick = () => Naturalist.open();
+    DeckWalk.init();
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('rig-toggle').onclick = () => {
@@ -26234,6 +26428,11 @@ const UI = {
           <span class="ship-note">${ship.note}</span><span class="ship-board">换乘此船 <svg class="icon" aria-hidden="true"><use href="#i-course"/></svg></span>
         </span>`;
       card.onclick = () => {
+        if (Anchorage.point && ship!==Boat.ship) {
+          byId('fleet').close();
+          this.toast('先起锚，再换船');
+          return;
+        }
         this.board(ship);
         byId('fleet').close();
       };
@@ -26244,6 +26443,7 @@ const UI = {
   },
   board(ship) {
     if (ship===Boat.ship) return;
+    DeckWalk.close();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
@@ -26414,7 +26614,7 @@ const UI = {
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
-    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Archaeology.hud();
+    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
@@ -26719,11 +26919,11 @@ function fishingLayerWeight(species,depth,column) {
   }
 }
 const fishingBedNames={sand:'砂砾底',rock:'岩礁底',silt:'软泥底',deep:'未触底',dry:'岸石'};
-function fishingBedAt(point) {
+function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ)) {
   // The highest overlapping terrain surface carries both the seabed and the sounding lead.
   const bed={};
   const y=Islands.chartDepth(point.x,point.z,bed);
-  const depth=Math.max(0,Waves.height(point.x-Waves.originX,point.z-Waves.originZ)-y);
+  const depth=Math.max(0,surface-y);
   let kind='deep';
   if (y>=-.38) kind='dry';
   else if (bed.site) {
@@ -31441,7 +31641,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
-  S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
+  S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function presentVoyage(presentDt) {
   const W=Weather.cur;
@@ -32312,6 +32512,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   drawVessel(P,vessel,Boat,!mirrored);
+  Anchorage.draw(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -34441,9 +34642,9 @@ function voyagePosition() {
 }
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
-function readGraphicsVoyage() {
+function readGraphicsVoyage(saved) {
   try {
-    const b=history.state?.loneSailPosition;
+    const b=saved ?? history.state?.loneSailPosition;
     if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime].every(Number.isFinite) ||
         b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
         b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
@@ -34453,6 +34654,7 @@ function readGraphicsVoyage() {
   } catch { return null; }
 }
 function saveGraphicsVoyage() {
+  if (Anchorage.point) return Anchorage.save();
   if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
@@ -34464,6 +34666,7 @@ function saveGraphicsVoyage() {
   } catch { return false; }
 }
 function returnToVoyage(b) {
+  Anchorage.raise(true);
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
   setSail(); resetInput();
@@ -34479,6 +34682,216 @@ function returnToVoyage(b) {
   if (b.hourTgt!=null) Weather.jumpHour(b.hourTgt);
   PassagePilot.departureHeading=null; Cam.first=true; Trail.reset(); Islands.update(0);
 }
+
+const Anchorage = {
+  point:null, motion:null,
+  get bow() { return .38*Boat.ship.length; },
+  init() {
+    byId('anchor-drop').onclick=()=>this.drop();
+    byId('anchor-raise').onclick=()=>this.raise();
+    byId('anchor-rest').onclick=()=>this.rest();
+    addEventListener('pagehide',()=>this.save());
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) this.save();
+    });
+  },
+  sync() {
+    byId('anchor-drop').hidden=!underway || !!this.point || TempleView.active;
+    byId('anchor-watch').hidden=!this.point;
+    if (!this.point) return;
+    setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
+  },
+  survey(point,ship,cargoKg,position) {
+    // Sound from mean sea level so a passing crest cannot change a berth.
+    const bed=fishingBedAt(point,0);
+    if (bed.kind==='deep' || bed.depth>18) return '水太深，找一处浅湾再抛锚';
+    if (bed.kind==='rock') return '岩礁底容易挂锚，找砂砾或软泥底';
+    const sections=waterplanes.get(ship);
+    const draft=1.3*ship.depth+ship.loadDraft+cargoKg/(seaDensity*sections.hydro.waterplaneM2);
+    const safeDepth=draft+.55;
+    if (bed.depth<safeDepth) return '水太浅，船底留不出安全余量';
+    const bow=.38*ship.length, scope=clamp(.38*bed.depth,1.2,5);
+    // The entire swept berth has to clear the bed, including the loaded keel
+    // and stern as the boat swings around its bow. Test the same quay fenders
+    // used by steering and let normal collision resolution handle motion.
+    const radius=bow+scope;
+    const clear=(x,z,fx,fz)=>{
+      if (harbourContact(x,z,fx,fz,ship.length*.53,sections[1].edge+.7))
+        return '附近有码头或栈桥，留出回转余地再抛锚';
+      for (const section of sections) for (let side=-1;side<=1;side+=2) {
+        const edge=side*(section.edge+.7);
+        if (Islands.chartDepth(x+section.z*fx+edge*fz,z+section.z*fz-edge*fx)>-safeDepth)
+          return '附近有浅礁，留出回转余地再抛锚';
+      }
+      return '';
+    };
+    if (position) {
+      const danger=clear(position.x,position.z,Math.sin(position.heading),Math.cos(position.heading));
+      if (danger) return danger;
+    }
+    for (let i=0;i<16;i++) {
+      const angle=TAU*i/16, dx=Math.sin(angle), dz=Math.cos(angle);
+      const danger=clear(point.x+radius*dx,point.z+radius*dz,-dx,-dz);
+      if (danger) return danger;
+    }
+    return {...point,...bed,radius};
+  },
+  exposed(point) {
+    const W=Weather.cur;
+    if (W.storm>.50 || Waves.Hs>2.3 || W.wind>15) return true;
+    if (W.wind<10 && Waves.Hs<1.45) return false;
+    const dx=Math.sin(Waves.windAng), dz=Math.cos(Waves.windAng);
+    for (let d=35;d<=245;d+=15) {
+      if (Islands.chartDepth(point.x-d*dx,point.z-d*dz)>1) return false;
+    }
+    return true;
+  },
+  drop() {
+    if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
+    if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
+      UI.toast('先结束正在进行的试航或外海任务'); return;
+    }
+    if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { UI.toast('先收帆，等船慢下来再抛锚'); return; }
+    const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
+    const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
+    const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
+    if (typeof survey==='string') { UI.toast(survey); return; }
+    if (this.exposed(survey)) { UI.toast('这里风浪太大，找一处背风湾'); return; }
+    PassagePilot.stop(); PassagePilot.departureHeading=null;
+    resetInput();
+    this.point=survey;
+    this.motion={point:survey, started:S.simT, raising:false};
+    Boat.area=0;
+    this.play(false);
+    this.sync();
+    this.save();
+    UI.toast('锚已下水，可以留在湾里休息或钓鱼');
+  },
+  raise(quiet=false) {
+    if (!this.point) return;
+    this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    this.point=null;
+    if (!quiet) {
+      resetInput();
+      this.play(true);
+      UI.toast('已起锚，可以升帆');
+    }
+    this.sync();
+    this.save();
+  },
+  async rest() {
+    const point=this.point;
+    if (!point || modalPaused()) return;
+    if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
+    if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (point!==this.point || this.exposed(point)) return;
+    const dawn=6.1;
+    const hours=(dawn-Weather.hour+24)%24;
+    S.wt+=60*hours;
+    Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
+    Weather.sampleNatural(); Weather.advancePreview(0);
+    Object.assign(Weather.cur,Weather.compute(Weather.F));
+    Sky.update(Weather.cur,dawn);
+    WMap.build();
+    Storm.pending=null; Storm.seq=null; Storm.flash=0; Storm.bolt[2]=0;
+    showerCapture.ready=false; skyCapture.time=-Infinity;
+    this.save();
+    UI.toast('清晨已到 · 船仍在锚位');
+  },
+  // Damped restraint in earth coordinates. Keep normal heave and wave forces,
+  // and swing slowly toward the wind without bypassing keel or quay contact.
+  restrain(boat,dt,fx,fz) {
+    const point=this.point, wind=Weather.cur.wind<.7?boat.heading+Math.PI:Waves.windAng;
+    const downX=Math.sin(wind), downZ=Math.cos(wind);
+    const dx=Globe.dx(point.x-Weather.absX()), dz=point.z-Weather.absZ();
+    const aft=.70*point.radius;
+    const goalX=dx+aft*downX, goalZ=dz+aft*downZ;
+    const damp=Math.exp(-1.9*dt);
+    boat.u=boat.u*damp+.28*(goalX*fx+goalZ*fz)*dt;
+    boat.v=boat.v*damp+.28*(goalX*fz-goalZ*fx)*dt;
+    const speed=Math.hypot(boat.u,boat.v), scale=Math.min(1,.65/Math.max(.01,speed));
+    boat.u*=scale; boat.v*=scale;
+    const angle=angWrap(wind+Math.PI-boat.heading);
+    boat.yawRate=clamp(boat.yawRate*damp+.15*angle*dt,-.21,.21);
+  },
+  play(raising) {
+    if (!Snd.ready || Snd.ctx.state!=='running') return;
+    const t=Snd.ctx.currentTime, out=Snd.fxPan(Snd.directionPan(-Math.sin(Boat.heading),-Math.cos(Boat.heading))*.35);
+    for (let i=0;i<5;i++) {
+      const at=t+i*(raising?.13:.066);
+      Snd.burst(Snd.pink,at,.057,1250+210*i,2.2,.11,'bandpass',out,.004,550);
+      Snd.tone(at,.062,780+32*i,598,.024,out,'triangle',.002);
+    }
+    if (!raising) Snd.burst(Snd.brown,t+.43,.20,410,.65,.25,'lowpass',out,.016,190);
+  },
+  save() {
+    try {
+      const state={...history.state};
+      if (this.point) {
+        state.loneSailAnchorage={x:this.point.x,z:this.point.z,cargoKg:Freight.cargoKg,
+          position:{...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast}};
+      } else {
+        if (!state.loneSailAnchorage) return;
+        // A previous graphics checkpoint of this same anchored position
+        // must not become a second source of truth after weighing anchor.
+        delete state.loneSailAnchorage;
+        delete state.loneSailPosition;
+      }
+      history.replaceState(state,'');
+      return true;
+    } catch { return false; }
+  },
+  read() {
+    try {
+      const saved=history.state?.loneSailAnchorage;
+      if (!saved) return null;
+      const position=saved.position && readGraphicsVoyage(saved.position);
+      if (position && [saved.x,saved.z,saved.cargoKg].every(Number.isFinite) &&
+          saved.cargoKg>=0 && position.area<=.08) {
+        const ship=FLEET.find(s=>s.id===position.ship);
+        const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
+        const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
+        if (typeof survey!=='string' &&
+            Math.hypot(Globe.dx(position.x-point.x),position.z-point.z)<=survey.radius+1) return {position,point:survey,ship};
+      }
+      this.save();
+      return null;
+    } catch { return null; }
+  },
+  draw(P) {
+    const active=this.motion;
+    const elapsed=active ? S.simT-active.started : Infinity;
+    if (!this.point && elapsed>1.3) return;
+    const point=this.point || active.point;
+    const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
+    const bow=this.bow, ship=Boat.ship;
+    const start=M4.xform(Boat.model,[0,fleetDeck(ship,bow)+.03,bow]);
+    const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
+    const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
+    if (!this.chain) {
+      const chain=new MeshBuilder(), iron=[.23,.205,.167];
+      chain.cyl([0,0,0],[0,0,1],.021,.021,6,iron,0);
+      this.chain=chain.build();
+      const anchor=new MeshBuilder();
+      anchor.cyl([0,-.16,0],[0,.37,0],.038,.025,6,iron,0,true);
+      anchor.cyl([-.21,.28,0],[.21,.28,0],.025,.025,6,iron,0,true);
+      for (const side of [-1,1]) {
+        anchor.cyl([0,-.16,0],[side*.18,-.09,.02],.040,.035,6,iron,0);
+        anchor.cyl([side*.18,-.09,.02],[side*.26,.07,.06],.035,.012,6,iron,0,true);
+      }
+      this.iron=anchor.build();
+    }
+    const rise=end[1]-start[1], span=Math.hypot(end[0]-start[0],end[2]-start[2]);
+    const model=M4.trs(start,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
+    const length=Math.hypot(rise,span);
+    for (let i=8;i<=10;i++) model[i]*=length;
+    setU(P,'uModel',model); gl.bindVertexArray(this.chain.vao); gl.drawArrays(gl.TRIANGLES,0,this.chain.count);
+    if (elapsed<1.3) {
+      setU(P,'uModel',M4.trs(end,Boat.heading,0,0));
+      gl.bindVertexArray(this.iron.vao); gl.drawArrays(gl.TRIANGLES,0,this.iron.count);
+    }
+  }
+};
 
 const OffshoreMail = {
   trip:null, busy:false, writing:false, saveAt:0, strain:0,
@@ -35485,21 +35898,31 @@ byId('quay-deliver').onclick=async function() {
 };
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
+Anchorage.init();
+const savedAnchorage=Anchorage.read();
+const resumeVoyage=savedAnchorage?.position || recoveredVoyage;
+if (savedAnchorage) {
+  UI.board(savedAnchorage.ship);
+  underway=true;
+  bootRoot.setAttribute('data-direct-voyage','');
+  Anchorage.point=savedAnchorage.point;
+}
+Anchorage.sync();
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
 // Enter on the western shoulder of the swell, crossing the reef on a reach.
 const approachBearing = sleeperBank.yaw - 12 / 660;
 Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
 Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : station.z + (voyage?.dz || 0);
-if (recoveredVoyage) {
-  Waves.originX=recoveredVoyage.x; Waves.originZ=recoveredVoyage.z;
-  S.dist=recoveredVoyage.distance; S.wt=recoveredVoyage.airTime;
-  manualPace.fast=recoveredVoyage.fast===true; manualPace.sync();
+if (resumeVoyage) {
+  Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
+  S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
+  manualPace.fast=resumeVoyage.fast===true; manualPace.sync();
 }
 Islands.update(0);
-Weather.hour = recoveredVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
-Weather.init(recoveredVoyage ? OVR[recoveredVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
-if (recoveredVoyage?.hourTgt!=null) Weather.jumpHour(recoveredVoyage.hourTgt);
+Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+Weather.init(resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
+if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
@@ -35518,8 +35941,8 @@ if (voyage) {
     Cam.vistaRange = voyage.vistaRange; Cam.vistaEye = voyage.vistaEye; Cam.deckEye = voyage.deckEye;
   }
 }
-if (recoveredVoyage) {
-  const {heading,u,v,area,sheet,autoTrim}=recoveredVoyage;
+if (resumeVoyage) {
+  const {heading,u,v,area,sheet,autoTrim}=resumeVoyage;
   Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});
 }
 WMap.build();
@@ -35690,15 +36113,17 @@ byId('actions').addEventListener('click',previewHarbour);
 byId('keeper-call').addEventListener('click',previewHarbour);
 launch.addEventListener('click', () => setSail(true));
 resize();
-warm(recoveredVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
+warm(resumeVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
 // Scene links and the Rlyeh encounter open with the voyage already under way and never
 // pass through setSail(), so they get the same steady hand on the tiller. A scene that
 // opens at anchor does not: a hard-over rudder on a stopped boat only looks wrong.
-if (recoveredVoyage ? recoveredVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0)) steadyDeparture();
-if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
-if (voyage?.id === '15') Whales.surfacePass();
-if (voyage?.id === '16') Birds.morningPass();
-if (fromRlyeh) { underway = true; Boat.u = 2; }
+if (!Anchorage.point && (resumeVoyage ? resumeVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0))) steadyDeparture();
+if (!savedAnchorage) {
+  if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
+  if (voyage?.id === '15') Whales.surfacePass();
+  if (voyage?.id === '16') Birds.morningPass();
+  if (fromRlyeh) { underway = true; Boat.u = 2; }
+}
 if(queuedDeparture) setSail(true);
 syncVoyageAudio();
 function finishStartupPrograms() {

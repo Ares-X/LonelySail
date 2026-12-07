@@ -83,6 +83,7 @@ const UI = {
       }
     }, true);
     byId('deck-camera').onclick = () => Naturalist.open();
+    DeckWalk.init();
     byId('trial-start').onclick = byId('trial-again').onclick = () => this.startTrial();
     byId('trial-stop').onclick = () => { SailTrial.stop(); this.trialReadout(); };
     byId('rig-toggle').onclick = () => {
@@ -230,6 +231,11 @@ const UI = {
           <span class="ship-note">${ship.note}</span><span class="ship-board">换乘此船 <svg class="icon" aria-hidden="true"><use href="#i-course"/></svg></span>
         </span>`;
       card.onclick = () => {
+        if (Anchorage.point && ship!==Boat.ship) {
+          byId('fleet').close();
+          this.toast('先起锚，再换船');
+          return;
+        }
         this.board(ship);
         byId('fleet').close();
       };
@@ -240,6 +246,7 @@ const UI = {
   },
   board(ship) {
     if (ship===Boat.ship) return;
+    DeckWalk.close();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
     Trail.reset();
@@ -410,7 +417,7 @@ const UI = {
     }
     if (Naturalist.active) Naturalist.update();
     FogVoyage.hud();
-    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Archaeology.hud();
+    ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
