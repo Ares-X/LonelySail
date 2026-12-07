@@ -11192,7 +11192,14 @@ class MeshBuilder {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; }
   tri(a, b, c, col, mat, nrm) {
     const n = nrm || norm3(cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
-    [a, b, c].forEach((v, i) => { this.p.push(...v); this.n.push(...(Array.isArray(n[0]) ? n[i] : n)); this.c.push(...(Array.isArray(col[0]) ? col[i] : col)); this.m.push(mat); });
+    const smooth = Array.isArray(n[0]), shaded = Array.isArray(col[0]);
+    for (let i=0;i<3;i++) {
+      const point=i===0?a:i===1?b:c, normal=smooth?n[i]:n, color=shaded?col[i]:col;
+      this.p.push(point[0],point[1],point[2]);
+      this.n.push(normal[0],normal[1],normal[2]);
+      this.c.push(color[0],color[1],color[2]);
+      this.m.push(mat);
+    }
   }
   quad(a, b, c, d, col, mat) { this.tri(a, b, c, col, mat); this.tri(a, c, d, col, mat); }
   // grid of points P[i][j] with colours C[i][j]; smooth normals
@@ -11236,9 +11243,16 @@ class MeshBuilder {
     for (let i = 0; i < ni - 1; i++) {
       yield;
       for (let j = 0; j < nj - 1; j++) {
-        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        const tri = (x, y, z) => { const o = flip ? [x, z, y] : [x, y, z]; this.tri(...o.map(k => P[q[k][0]][q[k][1]]), o.map(k => C[q[k][0]][q[k][1]]), mat, o.map(k => N[q[k][0]][q[k][1]])); };
-        tri(0, 1, 2); tri(0, 2, 3);
+        const a=P[i][j], b=P[i+1][j], c=P[i+1][j+1], d=P[i][j+1];
+        const ca=C[i][j], cb=C[i+1][j], cc=C[i+1][j+1], cd=C[i][j+1];
+        const na=N[i][j], nb=N[i+1][j], nc=N[i+1][j+1], nd=N[i][j+1];
+        if (flip) {
+          this.tri(a,c,b,[ca,cc,cb],mat,[na,nc,nb]);
+          this.tri(a,d,c,[ca,cd,cc],mat,[na,nd,nc]);
+        } else {
+          this.tri(a,b,c,[ca,cb,cc],mat,[na,nb,nc]);
+          this.tri(a,c,d,[ca,cc,cd],mat,[na,nc,nd]);
+        }
       }
     }
   }
@@ -15351,7 +15365,7 @@ function surveyRow(tile){
 }
 // Complete a row at a time between frames. A coarse silhouette for a new
 // island takes priority over refining land already visible on the horizon.
-const pendingCoastalTiles=new Set();
+const pendingCoastalTiles=new Set(), pendingGroves=new Set();
 let coastWorkScheduled=false, sceneryTurn=false;
 function scheduleCoastWork(){
   if(coastWorkScheduled)return;
@@ -15368,10 +15382,11 @@ function scheduleCoastWork(){
         surveyRow(job);
         if(job.row===job.n)pendingCoastalTiles.delete(job);
         sceneryTurn=true;
-      }else break;
+      }else if(pendingGroves.size) stepSceneryWork(pendingGroves);
+      else break;
     }while(performance.now()<end);
     coastWorkScheduled=false;
-    if(pendingCoastalTiles.size || pendingScenery.size)scheduleCoastWork();
+    if(pendingCoastalTiles.size || pendingScenery.size || pendingGroves.size)scheduleCoastWork();
   }
   if(window.requestIdleCallback)window.requestIdleCallback(slice,{timeout:48});
   else setTimeout(slice,16);
@@ -15758,7 +15773,9 @@ const Islands = {
     const c0 = Math.floor((ax - RAD) / ISL_CELL), c1 = Math.floor((ax + RAD) / ISL_CELL), r0 = Math.floor((az - RAD) / ISL_CELL), r1 = Math.floor((az + RAD) / ISL_CELL);
     const out=[];
     const include=I=>{
-      if(Math.hypot(Globe.dx(I.x-ax),I.z-az)<RAD+I.R*1.65) out.push(this.imageNear(I,ax));
+      const range=Math.hypot(Globe.dx(I.x-ax),I.z-az);
+      if(I.grove && !I.groveWood && range<6000) prepareGroveWood(I,range<2600);
+      if(range<RAD+I.R*1.65) out.push(this.imageNear(I,ax));
     };
     for(const I of this.landmarks) include(I);
     for(const I of outerSkerries) include(I);
@@ -16494,12 +16511,12 @@ function requestScenery(key,x,z,keepRange,steps,immediate=false){
   else {pendingScenery.add(entry);scheduleCoastWork();}
   return entry;
 }
-function stepSceneryWork(){
-  const entry=pendingScenery.values().next().value;
+function stepSceneryWork(queue=pendingScenery){
+  const entry=queue.values().next().value;
   if(!entry)return;
   const part=entry.steps.next();
   if(part.done){
-    entry.mesh=part.value;entry.steps=null;pendingScenery.delete(entry);
+    entry.mesh=part.value;entry.steps=null;queue.delete(entry);
   }
 }
 function releaseDistantScenery(x,z){
@@ -16586,7 +16603,8 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
-  const B=new MeshBuilder(),wood=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const branches=[], B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  function branch(...cylinder){branches.push({cylinder});}
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
   function tree(x,z,ground,h,crownRadius,shoreline){
@@ -16594,7 +16612,7 @@ function buildAtollGrove(I) {
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
     const top=[x+dx*splay,ground+h*.76,z+dz*splay];
     if(shoreline){
-      wood.cyl(base,fork,h*.038,h*.030,6,bark,7); wood.cyl(fork,top,h*.030,h*.015,5,bark,7);
+      branch(base,fork,h*.038,h*.030,6,bark,7); branch(fork,top,h*.030,h*.015,5,bark,7);
       // Prop roots arch away from the bole and enter the tidal bank. The
       // surveyed footing follows the real slope even for the seaward legs.
       for(let leg=0;leg<4;leg++){
@@ -16602,14 +16620,14 @@ function buildAtollGrove(I) {
         const lx=distance*Math.cos(angle),lz=distance*Math.sin(angle);
         const knee=[x+.62*lx+.12*lz,ground+h*(.14+.13*r()),z+.62*lz-.12*lx];
         const toe=[x+lx,islHeightJ(I,x+lx,z+lz)-.33,z+lz];
-        wood.cyl([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
-        wood.cyl(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
+        branch([x+splay*.24,ground+h*(.31+.19*r()),z-splay*.11],knee,h*.029,h*.017,4,bark,7);
+        branch(knee,toe,h*.018,h*.009,4,scale3(bark,.77),7);
         if(leg===0){
           const tx=x+.92*lx+.39*lz,tz=z+.92*lz-.39*lx;
-          wood.cyl(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
+          branch(knee,[tx,islHeightJ(I,tx,tz)-.22,tz],h*.012,h*.004,4,scale3(bark,.71),7);
         }
       }
-    }else wood.cyl(base,top,h*.035,h*.013,5,bark,7);
+    }else branch(base,top,h*.035,h*.013,5,bark,7);
     const age=ihash(Math.round(x),Math.round(z),seed+85);
     const join=crownRadius*(.36+.37*age);
     for(let lobe=0;lobe<3;lobe++){
@@ -16618,8 +16636,8 @@ function buildAtollGrove(I) {
       const by=top[1]+h*((lobe===0?.19:.01)+.18*r()),size=crownRadius*(.61+.34*r());
       const first=[top[0]-.20*dx*splay,top[1]-h*(.12+.07*lobe),top[2]-.20*dz*splay];
       const elbow=[.5*(first[0]+bx),by-.12*h,.5*(first[2]+bz)];
-      wood.cyl(first,elbow,h*(.024+.005*age),h*.013,4,bark,7);
-      coastalTwig(wood,elbow,[bx,by,bz],h*.015,bark);
+      branch(first,elbow,h*(.024+.005*age),h*.013,4,bark,7);
+      branches.push({twig:[elbow,[bx,by,bz],h*.015,bark]});
       coastalCrown(B,r,bx,by,bz,size,size*(.43+.16*r()),arm,coastMaterial.mangroveLeaves);
     }
   }
@@ -16650,8 +16668,31 @@ function buildAtollGrove(I) {
     if(ground<-.05)continue;
     const h=3.7+3.7*r();tree(x,z,ground,h,h*(.59+.14*r()),true);
   }
-  I.groveWood=wood.build();
+  I.groveJob={steps:buildGroveWood(I,branches)};
   return B.build();
+}
+
+// Begin timber well outside its 2.3 km draw range. A voyage that starts
+// beside the roots or a camera already in range needs them on its first frame.
+function prepareGroveWood(I,immediate){
+  const job=I.groveJob;
+  if(immediate){
+    pendingGroves.delete(job);
+    job.mesh=finishScenery(job.steps); job.steps=null;
+  }else if(!pendingGroves.has(job)){
+    pendingGroves.add(job); scheduleCoastWork();
+  }
+}
+// The crowns define the distant silhouette. Timber is visible inside 2.3 km.
+function* buildGroveWood(I,branches){
+  const wood=new MeshBuilder();
+  for(const part of branches){
+    yield;
+    if(part.twig)coastalTwig(wood,...part.twig);
+    else wood.cyl(...part.cylinder);
+  }
+  I.groveWood=wood.build();
+  return I.groveWood;
 }
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
@@ -31646,7 +31687,10 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       collectMainlandBanks(I,lx,lz,eye,vp,props);
     // Mangrove foliage changes the skyline well beyond the range at which
     // the thin roots resolve. Keep the same crowns in both colour passes.
-    if(I.groveWood && d<2300)props.push(I.groveWood);
+    if(I.grove && d<2300){
+      if(!I.groveWood)prepareGroveWood(I,true);
+      props.push(I.groveWood);
+    }
     const sceneryRange=I.grove?Math.min(24000,32*focalPixels+I.R):8000;
     if (I.scenery && d<sceneryRange) {
       const relief=I.kind===tabletSite.kind && d<900 && nearbyScenery.get(tabletSite.id)?.mesh;
