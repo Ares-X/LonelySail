@@ -41709,7 +41709,7 @@ const BIO = [0.15, 0.75, 1.0];
 const VoyageSurvival = {
   phase:'aboard', flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
-  wreckKey:'lone-sail.wreck', ship:null, pending:null, practiceLoss:0,
+  wreckKey:'lone-sail.wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   fresh() { return {epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[]}; },
   init() {
     byId('voyage-climb').onclick=()=>this.climb();
@@ -41738,12 +41738,39 @@ const VoyageSurvival = {
     document.addEventListener('visibilitychange',()=>{
       if (document.hidden) this.checkpoint(true);
     });
-    addEventListener('pagehide',()=>this.checkpoint(true));
+    addEventListener('pagehide',()=>{
+      // The browser can discard the final IndexedDB callbacks during navigation.
+      // Keep this tab's last position until its next document can check ownership.
+      if (this.loaded && underway && !runtimeHalted && !Ledger.restarting && this.phase==='aboard' && !Anchorage.point) {
+        try {
+          sessionStorage.setItem(this.departureKey,JSON.stringify({url:location.href,
+            archive:Ledger.state.archiveId ?? null,savedAt:Date.now(),boat:voyageCheckpoint()}));
+        } catch {}
+      }
+      this.checkpoint(true);
+    });
   },
   get forcedPace() { return this.phase!=='aboard' || this.danger>0; },
   get canAct() { return this.phase==='aboard' && !this.wreckReceipt(); },
+  departingPosition(nav) {
+    try {
+      const raw=sessionStorage.getItem(this.departureKey);
+      if (!raw) return null;
+      sessionStorage.removeItem(this.departureKey);
+      const saved=JSON.parse(raw);
+      if (saved.url!==location.href || saved.archive!==(Ledger.state.archiveId ?? null) ||
+          !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
+          saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
+      const boat=readGraphicsVoyage(saved.boat);
+      if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
+        return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
+      }
+    } catch {}
+    return null;
+  },
   restore() {
     const nav=Ledger.state.navigation;
+    const leaving=!this.loaded && this.departingPosition(nav);
     const changed=this.loaded && this.epoch!==nav.epoch;
     const enteringRoute=!this.loaded && (voyage || fromRlyeh) && !nav.position?.swimmer;
     const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
@@ -41760,8 +41787,9 @@ const VoyageSurvival = {
       if (!this.sinkTime || this.sinkTime>=3) this.report();
     } else if (enteringRoute && !resumeVoyage) {
       this.ship=Boat.ship.id; this.flood=nav.position?.flood ?? 0;
-    } else if (nav.position && !graphicsValid) {
-      this.applyPosition(nav.position);
+    } else if ((leaving || nav.position) && !graphicsValid) {
+      this.applyPosition(leaving || nav.position);
+      if (leaving) this.checkpoint(true,false,leaving);
     } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
       this.resetAtPort(nav.berth);
@@ -41793,21 +41821,22 @@ const VoyageSurvival = {
   },
   position() {
     return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
-      weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
+      savedAt:Date.now(),weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
       swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z}};
   },
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});
   },
-  checkpoint(force=false,rescued=false) {
+  checkpoint(force=false,rescued=false,departing=null) {
     if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway ||
         (!force && S.simT<this.nextSave)) return;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
-    const epoch=this.epoch, position=this.position(), berth=this.berth, rescueId=this.rescueId;
+    const epoch=this.epoch, position=departing || this.position(), berth=this.berth, rescueId=this.rescueId;
     const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition};
     return Ledger.change(draft=>{
       const nav=draft.navigation;
-      if (nav.epoch!==epoch || nav.casualty || draft.fleet.active!==position.ship ||
+      if (nav.epoch!==epoch || nav.casualty || (departing && nav.position?.savedAt>=departing.savedAt) ||
+          draft.fleet.active!==position.ship ||
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
       // A tab still counting down the same fall cannot wreck the recovered ship.
       if (rescued && nav.position?.swimmer) nav.epoch++;
