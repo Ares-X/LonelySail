@@ -79,6 +79,17 @@ test('manifest is deterministic, fingerprinted and opt-in for web only', () => {
   assert.throws(()=>addLocalCache(new Map([['game.0000000000000000.js','wrong']]),'<body></body>',['game.0000000000000000.js']),/Invalid fingerprinted/);
 });
 
+test('only the published web game installs the service worker', () => {
+  const {renderBuild} = require('./build-game.cjs');
+  const web = renderBuild(true,{previewWebsite:false});
+  const diagnostics = renderBuild(true,{diagnostics:true,previewWebsite:false});
+  assert.ok(web.has('sw.js'));
+  assert.match(web.get('index.html'), /serviceWorker\.register\('\/sw\.js'/);
+  assert.doesNotMatch(web.get('download/lonelysail.html'), /serviceWorker\.register\('\/sw\.js'/);
+  assert.ok(!diagnostics.has('sw.js'),'instrumented runs must not install a release cache');
+  assert.doesNotMatch(diagnostics.get('index.html'), /serviceWorker\.register\('\/sw\.js'/);
+});
+
 test('offline warm launch, scope isolation, failed install, incremental update and cleanup', async () => {
   const e=environment(), a=fixture('v1'), b=fixture('v2');
   await e.caches.open('unrelated');
