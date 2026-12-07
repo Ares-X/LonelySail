@@ -26,6 +26,19 @@ async function startSite() {
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
+    const hold=state.loadingRetry;
+    if (hold && name==='index.html') hold.documents++;
+    if (hold && /^assets\/.*\/chart-landmarks\.[a-f0-9]+\.webp$/.test(name)) {
+      if (hold.documents===1) {
+        // Send the successful headers and a byte, then leave the response body in flight.
+        res.writeHead(200, {'Content-Type':'image/webp','Cache-Control':'no-store'});
+        res.write(files.get(name).subarray(0,1));
+        hold.responses.add(res);
+        res.once('close',()=>hold.responses.delete(res));
+        return;
+      }
+      hold.recovered++;
+    }
     if (name === 'download/lonelysail.html') res.setHeader('Content-Disposition', 'attachment; filename="lonelysail.html"');
     if (isRecording(name) && state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
     if (name.endsWith('.js')) {
@@ -180,12 +193,20 @@ async function delayedResource(page, site) {
     assert.equal(await selectedWeather(page),next);
     await page.clock.fastForward(2500);
     assert.notEqual(await selectedWeather(page),next);
+    assert.equal(await page.locator('#boot-reload').isVisible(),false,'No reload action before launch');
     await page.locator('#launch').tap();
     await page.evaluate(()=>document.getElementById('launch').click());
     assert.equal(await page.locator('html[data-departing][data-boot=loading]:not([data-underway])').count(),1);
+    await page.getByRole('button',{name:'重新加载',exact:true}).waitFor({state:'visible'});
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForSailing(page);
-  // Check the stored log after the double tap using the same account the player can export.
+  assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
+  await waitForOneDeparture(page);
+  await firstUseOffline(page);
+}
+
+// Read the actual stored log via the same account the player can export.
+async function waitForOneDeparture(page) {
   await page.waitForFunction(async () => {
     const db=await new Promise((resolve,reject)=>{
       const request=indexedDB.open('lone-sail.harbour');
@@ -202,7 +223,37 @@ async function delayedResource(page, site) {
       return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
     } finally { db.close(); }
   },null,{polling:150});
-  await firstUseOffline(page);
+}
+
+async function reloadDuringLoading(page,site) {
+  const url=site.url+'?seed=1#loading-retry-smoke';
+  const hold={documents:0,recovered:0,responses:new Set()};
+  site.loadingRetry=hold;
+  try {
+    await page.goto(url,{waitUntil:'commit'});
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
+    assert.ok(hold.responses.size>0,'The chart body is still streaming, not a 404');
+    await page.evaluate(()=>localStorage.setItem('lone-sail.test-loading-retry','keep'));
+    await page.locator('#launch').tap();
+    const reload=page.getByRole('button',{name:'重新加载',exact:true});
+    await reload.waitFor({state:'visible'});
+    assert.equal(hold.documents,1,'The waiting state has not refreshed by itself');
+    assert.equal(await page.locator('html[data-boot=loading][data-departing]:not([data-underway])').count(),1);
+    await Promise.all([page.waitForNavigation({waitUntil:'commit'}),reload.tap()]);
+    assert.equal(page.url(),url,'Reload keeps the query and fragment');
+    await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached'});
+    assert.equal(hold.documents,2,'Only the manual reload requests another document');
+    assert.ok(hold.recovered>0,'The new document fetched the full chart');
+    assert.equal(await reload.isVisible(),false);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.test-loading-retry')),'keep');
+    assert.equal(await page.locator('html[data-underway]').count(),0,'The previous click is not replayed on refresh');
+    await page.locator('#launch').tap();
+    await waitForSailing(page);
+    await waitForOneDeparture(page);
+  } finally {
+    site.loadingRetry=null;
+    for (const response of hold.responses) response.destroy();
+  }
 }
 
 async function firstUseOffline(page) {
@@ -566,7 +617,7 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,failedAsset,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,reloadDuringLoading,failedAsset,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
