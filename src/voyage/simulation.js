@@ -1,10 +1,11 @@
 // Authoritative voyage time and motion persist across presentation frames.
 const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 
+const voyagePausePanels = ['wreck-report','port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper'].map(id=>byId(id));
+const voyageChartPanel = byId('chart');
+
 function modalPaused() {
-  return byId('wreck-report').open || PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
-    (byId('chart').open && !PassagePilot.target);
+  return (voyageChartPanel.open && !PassagePilot.target) || voyagePausePanels.some(panel=>panel.open);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused()) return;
@@ -69,6 +70,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
+  SeaTurtle.update(W);
   TempleView.update();
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);

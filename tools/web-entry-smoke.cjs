@@ -63,7 +63,8 @@ async function queuedVoyage(page, site) {
   const chartImages = await page.evaluate(() => ['chart-paper', 'chart-world-paint', 'chart-landmarks'].map(id =>
     new URL(document.getElementById(id).dataset.src, location.href).pathname));
   const [paper, world, local] = chartImages.map(url => url.slice(1));
-  assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'Offshore sailing must not download camp models');
+  assert.ok(!site.requests.some(name => /assets\/(camp|wildlife|archaeology)\/.*\.glb$/.test(name)),
+    'Departing the harbour must not download the camp, turtle or wreck models');
   assert.ok([paper, world, local].every(name => !site.requests.includes(name)), 'Map art downloaded before opening the chart');
   await page.keyboard.press('g');
   await page.locator('#chart[open]').waitFor();
@@ -121,6 +122,7 @@ async function retryAndDirectVoyage(page, site) {
   await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
   assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
+  assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'An offshore entry must leave near-field models unloaded');
   await checkScene(page);
 }
 

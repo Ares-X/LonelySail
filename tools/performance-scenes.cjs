@@ -162,11 +162,15 @@ async function configureScene(page,o,name){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>GAME.Fishing.phase!=='off');
   }
-  if(o.quality)await page.evaluate(quality=>{
+  if(o.quality)await page.evaluate(({quality,renderScale})=>{
     RenderResolution.automatic=false;
     RT.quality=quality;
     RenderResolution.observe(0);
-  },o.quality);
+    if(renderScale!=null){
+      RenderResolution.density=()=>renderScale;
+      resize();
+    }
+  },{quality:o.quality,renderScale:o.renderScale});
   if(config.pine)await configurePines(page,config.pine);
 }
 
