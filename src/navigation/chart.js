@@ -1040,7 +1040,7 @@ const Chart = {
     const polarRoom=Math.max(0,Globe.pole-(h-16)/(2*scale));
     cz=clamp(cz,DEPARTURE.z-polarRoom,DEPARTURE.z+polarRoom);
     const X=wx=>w/2-Globe.dx(wx-cx)*scale, Y=wz=>h/2-(wz-cz)*scale;
-    const gx=X(DEPARTURE.x),gy=Y(DEPARTURE.z);
+    const gx=X(DEPARTURE.x);
     const l=overview ? Math.max(8,(w-period)/2):8,r=overview ? Math.min(w-8,(w+period)/2):w-8;
     const t=Math.max(8,Y(DEPARTURE.z+Globe.pole)),b=Math.min(h-8,Y(DEPARTURE.z-Globe.pole));
     this.view={cx,cz,scale,baseScale,w,h,l,r,t,b};
