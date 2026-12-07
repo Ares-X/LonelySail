@@ -11,13 +11,17 @@ function jobsFor(check) {
   if (!groups[check]) return [{label:check, check}];
   return groups[check].map(group => ({label:check+' / '+group, check, group}));
 }
-const checks = jobsFor('web-entry');
+const checks = [];
 const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
-  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', '.github/ci/', '.github/workflows/check.yml'];
+  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', '.github/ci/chromium.cjs', 'package.json', 'package-lock.json'];
 function touched(paths) {
   return paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path));
 }
 const runAll = process.argv[2] === 'main' || touched(shared);
+const entry = ['src/page.html', 'src/startup/', 'src/styles/', 'src/views/', 'tools/web-entry-smoke.cjs', 'tools/game-runtime.cjs'];
+const website = ['website/', 'assets/discover/', 'tools/build-website.cjs', 'tools/website-passages.cjs', 'tools/website-locales.cjs'];
+if (runAll || touched(entry)) checks.push(...jobsFor('web-entry'));
+else if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
 const scenarios = {
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
   'interface-input': [

@@ -3,6 +3,7 @@ name: Deploy Cloudflare Pages
 on:
   push:
     branches: [release/next, main]
+    paths-ignore: ['AGENTS.md', '.github/ci/**', '.github/workflows/check.yml']
   workflow_dispatch:
 
 permissions:
@@ -50,7 +51,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run check
+      - if: github.ref == 'refs/heads/main'
+        run: npm run check
       - name: Build the web and offline editions
         env:
           LONELYSAIL_COMMUNITY_API: ${{ vars.LONELYSAIL_COMMUNITY_API }}

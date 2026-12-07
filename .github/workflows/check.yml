@@ -1,12 +1,17 @@
 name: Source checks
 
-on: pull_request
+on:
+  pull_request:
+  push:
+    branches: [release/next]
+    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/chromium.cjs']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: source-checks-${{ github.event.pull_request.number }}
+  group: source-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,8 +41,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      gameplay: ${{ steps.suite.outputs.gameplay }}
+    if: github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -54,20 +58,38 @@ jobs:
             echo 'Generated builds, local captures and design drafts must stay out of Git.'
             exit 1
           fi
-      - name: Select gameplay checks for this merge
+
+  scenarios:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    outputs:
+      gameplay: ${{ steps.suite.outputs.gameplay }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+      - name: Select gameplay checks
         id: suite
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          set -o pipefail
-          checks=$(git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/ci/select-gameplay.cjs "$GITHUB_BASE_REF")
-          echo "gameplay=$checks" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ && ! "$BEFORE" =~ ^0+$ ]]; then
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
+            checks=$(git diff --name-only --no-renames -z "$BEFORE" "$GITHUB_SHA" | node .github/ci/select-gameplay.cjs)
+          else
+            checks=$(node .github/ci/select-gameplay.cjs main </dev/null)
+          fi
+          if [[ "$checks" != '{"include":[]}' ]]; then echo "gameplay=$checks" >> "$GITHUB_OUTPUT"; fi
 
   gameplay:
-    needs: check
+    needs: scenarios
+    if: needs.scenarios.outputs.gameplay != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.check.outputs.gameplay) }}
+      matrix: ${{ fromJSON(needs.scenarios.outputs.gameplay) }}
     name: Gameplay (${{ matrix.label }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
