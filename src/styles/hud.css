@@ -27,6 +27,7 @@ canvas#c:active{cursor:grabbing}
 #route{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:7px 10px;font:12px var(--sans)}
 #quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 #toast{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:13px var(--sans);color:var(--paper);background:var(--panel);padding:8px 14px;border-radius:3px;max-width:80vw;opacity:0;transition:opacity .4s;text-align:center}
+body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){visibility:hidden}
 @media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden]),#fog-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #instruments{position:absolute}
 #sail-trim{position:absolute}

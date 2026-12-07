@@ -10,7 +10,7 @@ const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 
-const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg',
+const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2'};
 
 async function startSite() {
@@ -52,6 +52,8 @@ async function queuedVoyage(page, site) {
   }
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
+  assert.equal(await page.evaluate(() => Boat.ship.id), 'junk', 'The first voyage starts aboard the cover ship');
+  await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
     await page.waitForFunction(() => Math.abs(Boat.rudder) > .1);
@@ -73,6 +75,18 @@ async function queuedVoyage(page, site) {
   assert.equal(await page.evaluate(() => gl.getError()), 0);
 }
 
+async function checkIcons(page, online) {
+  const icon = await page.locator('link[rel="icon"]').getAttribute('href');
+  assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), icon);
+  assert.match(icon, online ? /^assets\/ui\/favicon\.[\da-f]{16}\.png$/ : /^data:image\/png;base64,/);
+  assert.deepEqual(await page.evaluate(src => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
+    img.onerror = () => reject(new Error('The favicon did not load'));
+    img.src = src;
+  }), icon), [180, 180]);
+}
+
 async function retryAndDirectVoyage(page, site) {
   const retry = page.locator('#err button');
   for (const [failure, message] of [['missing', /下载失败/], ['empty', /未完整载入/]]) {
@@ -86,7 +100,7 @@ async function retryAndDirectVoyage(page, site) {
   site.requests.length = 0;
   await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}), retry.click()]);
   await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
-  assert.deepEqual(await page.evaluate(() => [voyage.id, underway, gl.getError()]), ['13', true, 0]);
+  assert.deepEqual(await page.evaluate(() => [voyage.id, Boat.ship.id, underway, gl.getError()]), ['13', 'sloop', true, 0]);
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
 }
 
@@ -103,10 +117,16 @@ async function offlineVoyage(page) {
     await page.goto(pathToFileURL(target).href);
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
+    assert.equal(await page.evaluate(() => Boat.ship.id), 'junk');
+    await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     assert.equal(await page.evaluate(() => gl.getError()), 0);
+    await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'sloop'));
+    await page.reload();
+    await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
+    assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'A previous selection takes priority over the cover ship');
   } finally { await fs.rm(temp, {recursive:true, force:true}); }
 }
 
