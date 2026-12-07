@@ -773,7 +773,15 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
+  const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
+  if(cabinWick) {
+    const wick=M4.xform(Boat.model,junkShelter.wick);
+    const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+    setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
+  }
   drawVessel(P,vessel,Boat,!mirrored);
+  if(cabinWick) setU(P,'uSecondLamp',[0,0,0,0]);
+  Anchorage.draw(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -1160,6 +1168,9 @@ function render(omit, timer) {
   if (W.rain > .001) {
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     P=PR.rain;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
+    const sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
+    setU(P,'uSheltered',+!!sheltered);
+    if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
     setU(P,'uT',S.simT%256);setU(P,'uRain',W.rain);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);

@@ -13,6 +13,8 @@ async function run() {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    // The seated helmsman and the gaze pivot exercised here belong to 白鹭.
+    await page.addInitScript(()=>localStorage.setItem('lone-sail.ship','sloop'));
     await page.goto(game);
     await page.locator('#launch').tap();
     const manual=page.locator('#help-open');
