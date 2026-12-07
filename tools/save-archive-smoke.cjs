@@ -34,6 +34,46 @@ async function unavailableDatabase(browser) {
   await context.close();
 }
 
+async function classicFleetMigration(browser) {
+  const context=await browser.newContext(), page=await voyage(context);
+  try {
+    const old=await page.evaluate(async()=>{
+      const {fleet,coins}=Ledger.state;
+      if (coins!==120 || fleet.active!=='sloop' || Object.keys(fleet.owned).length!==1)
+        throw Error('A new captain must start with 120 coins and only the sloop');
+      const account=structuredClone(Ledger.state);
+      delete account.fleet; delete account.navigation; delete account.freight.voyages;
+      account.coins=387; account.shipyard.junk={name:'归潮',hull:2,dye:'indigo',wardrobe:['indigo','madder']};
+      account.homeBay={owned:true,lit:true,ornament:'shell'};
+      localStorage.setItem('lone-sail.ship','junk');
+      await new Promise((resolve,reject)=>{
+        const tx=Ledger.db.transaction('accounts','readwrite');
+        tx.objectStore('accounts').put(account,'captain');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+      return {format:'lone-sail-save',version:2,account,storage:{'lone-sail.ship':'catamaran','lone-sail.volA':'.75'}};
+    });
+    await page.reload();
+    await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+    const fleet=()=>page.evaluate(()=>({db:Ledger.db.name,channel:Ledger.channel.name,active:Ledger.state.fleet.active,
+      owned:Object.keys(Ledger.state.fleet.owned).sort(),coins:Ledger.state.coins,fit:Ledger.state.shipyard.junk,
+      home:Ledger.state.homeBay,loss:Ledger.state.navigation.cargoLoss}));
+    const expected={db:'lone-sail.harbour',channel:'lone-sail.harbour',active:'junk',coins:387,
+      owned:['black-pearl','catamaran','corsair','junk','sloop'],fit:old.account.shipyard.junk,home:old.account.homeBay,loss:0};
+    assert.deepEqual(await fleet(),expected,'Opening an old captain retains the original hulls, outfits and fitted home');
+    await page.locator('#save-import-file').setInputFiles({name:'classic-v2.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify(old))});
+    await confirmArchiveImport(page);
+    assert.deepEqual(await fleet(),{...expected,active:'catamaran'},'An imported legacy captain uses the backup’s selected hull');
+    const current=await page.evaluate(()=>SaveArchive.snapshot());
+    assert.equal(current.version,3);
+    assert.equal(current.storage['lone-sail.volA'],'.75');
+    delete current.account.fleet;
+    await assert.rejects(page.evaluate(data=>SaveArchive.apply(data,false),current),/船队/);
+    assert.deepEqual(await fleet(),{...expected,active:'catamaran'});
+  } finally {await context.close();}
+}
+
 async function failedWrites(page) {
   const result=await page.evaluate(async()=>{
     await Ledger.change(d=>{d.coins=914;});
@@ -182,6 +222,7 @@ async function repairDamagedAccount(browser) {
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     await unavailableDatabase(browser);
+    await classicFleetMigration(browser);
     const context=await browser.newContext(), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
     await context.close(); await repairDamagedAccount(browser);

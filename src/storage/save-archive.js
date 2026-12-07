@@ -1,6 +1,9 @@
 const SaveArchive = {
-  format:'lone-sail-save', version:2,
-  isSetting(key) {return key.startsWith('lone-sail.') && !key.startsWith(FishMarket.receiptPrefix);},
+  format:'lone-sail-save', version:3,
+  isSetting(key) {
+    return key.startsWith('lone-sail.') && !key.startsWith('lone-sail.preview.') &&
+      !key.startsWith('lone-sail.voyage.') && key!==VoyageSurvival.wreckKey && !key.startsWith(FishMarket.receiptPrefix);
+  },
   settings() {
     const settings={};
     for (const key of Object.keys(localStorage)) {
@@ -17,7 +20,9 @@ const SaveArchive = {
     return keys;
   },
   async snapshot() {
+    if (isVoyagePreview()) throw Error('请在正式航程备份存档。');
     await Ledger.ready;
+    if (VoyageSurvival.settling || VoyageSurvival.wreckReceipt()) await VoyageSurvival.settle();
     await ChartSurvey.flush();
     if (await VoyageLog.flush(true)===false) throw Error('航海日志尚未保存，请稍后再备份。');
     await FishMarket.restore();
@@ -42,11 +47,12 @@ const SaveArchive = {
   parse(text) {
     let data;
     try { data=JSON.parse(text); } catch { throw Error('这份存档文件读不开，格式不对。'); }
-    if (data?.format!==this.format || ![1,this.version].includes(data.version))
+    if (data?.format!==this.format || ![1,2,this.version].includes(data.version))
       throw Error('这不是孤帆的存档备份。');
     if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error('存档里缺了港务账本。');
     const albumComplete=Naturalist.validateArchiveAlbum(data.account.journal,data.version);
-    const account=Ledger.readAccount(data.account);
+    if (data.version===3 && (!data.account.fleet || !data.account.navigation)) throw Error('备份缺少船队或航程记录。');
+    const account=Ledger.readAccount(data.account,data.storage?.['lone-sail.ship'] ?? null);
     if (data.version!==1 || data.storage!==undefined) {
       if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
         throw Error('存档里的本机设置读不出来。');
@@ -83,6 +89,7 @@ const SaveArchive = {
     for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
   },
   async apply(data,reload=true) {
+    if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
     try {await Ledger.ready; await FishMarket.restore();}
@@ -138,6 +145,7 @@ const SaveArchive = {
   async importFile(file) {
     const status=byId('save-status');
     try {
+      if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
       const text=await file.text(), parsed=this.parse(text);
       const album=parsed.albumComplete?'相册也会替换。':'这份旧备份缺少照片，保留本机相册。';
       const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';

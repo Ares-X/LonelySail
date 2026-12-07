@@ -5,10 +5,15 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {grantFixtureHull,waitForFixtureHull} = require('./fleet-fixture.cjs');
 const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sail_v2.html'));
 
 async function returnTow(page, portId, weather) {
   await page.goto(pathToFileURL(file).href + '?test');
+  await grantFixtureHull(page,'junk');
+  await page.keyboard.press('b');
+  await page.locator('#fleet [data-ship="junk"]').click();
+  await waitForFixtureHull(page,'junk');
   await page.evaluate(async () => {
     await Ledger.ready;
     const hull = Object.assign(MailboatWater.spawn('mirror', 203), {

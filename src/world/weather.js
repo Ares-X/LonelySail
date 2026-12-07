@@ -62,6 +62,112 @@ const Field = {
   }
 };
 
+const seaRiskLevels=[
+  null,
+  {label:'安全海域',chance:0,crest:0,ink:'#36625b'},
+  {label:'普通海域',chance:.05,crest:2.4,ink:'#755d3f'},
+  {label:'危险海域',chance:.25,crest:3.65,ink:'#984a32'},
+  {label:'深渊海域',chance:.50,crest:4.7,ink:'#62426a'}
+];
+const SeaRisk = {
+  window:360, cell:6400, areas:null,
+  openWater:{...seaRiskLevels[2],id:'open-water',name:'公海',level:2},
+  current:null, severity:0, fronts:[],
+  encounterState:{id:0,bearing:0,seconds:0,height:0,impact:false},
+  regions() {
+    if (this.areas) return this.areas;
+    const circle=(id,name,x,z,R,level)=>({id,name,x,z,R,aspect:1,cos:1,sin:0,phase:0,level});
+    const home=HARBOURS.find(port=>port.id==='home'), cape=HARBOURS.find(port=>port.id==='cape');
+    const [mirror]=SeaRegions.places;
+    const areas=[
+      circle('inner-harbour','两港内湾',(home.x+cape.x)*.5,(home.z+cape.z)*.5,375,1),
+      {...mirror,id:'mirror-lee',name:'云镜海背风区',R:mirror.inner,level:1},
+      circle('glass-lee','白沙浅湾',glassLagoon.x,glassLagoon.z,425,1),
+      circle('abyss','拉莱耶雾海',sleeperBank.x,sleeperBank.z,1150,4),
+      {...circle('ink-channel',inkSeaMark.name,inkSeaMark.x,inkSeaMark.z,inkSeaMark.along,3),
+        aspect:inkSeaMark.across/inkSeaMark.along},
+      ...SeaRegions.places.map(region=>({...region,
+        level:region.id==='squall-passage' || region.id==='polar-drift' ? 3 : 2}))
+    ];
+    const priority=[0,4,1,2,3];
+    this.areas=areas.map((area,i)=>({...area,...seaRiskLevels[area.level],seed:i+1}))
+      .sort((a,b)=>priority[b.level]-priority[a.level]);
+    return this.areas;
+  },
+  at(x,z) {
+    for (const area of this.regions()) {
+      const dx=Globe.dx(x-area.x), dz=z-area.z, limit=1.19*area.R;
+      if (Math.abs(dx)>limit || Math.abs(dz)>limit) continue;
+      if (SeaRegions.metric(area,x,z)<=area.R) return area;
+    }
+    return this.openWater;
+  },
+  chance(x,z) { return this.at(x,z).chance; },
+  openCell(i,j) {
+    const columns=Globe.width/this.cell;
+    i=(i%columns+columns)%columns;
+    return {id:'open-water',level:2,chance:seaRiskLevels[2].chance,
+      x:DEPARTURE.x-Globe.width*.5+(i+.5)*this.cell,z:DEPARTURE.z+(j+.5)*this.cell,
+      seed:100+i+columns*(j+3),R:this.cell*.5,aspect:1,cos:1,sin:0};
+  },
+  front(area,t) {
+    if (!area.chance) return null;
+    const slot=Math.floor(t/this.window);
+    if (ihash(area.seed,slot,6179)>=area.chance) return null;
+    const age=t-slot*this.window, activity=smooth(0,24,age)*(1-smooth(this.window-28,this.window,age));
+    if (activity<=0) return null;
+    const offset=area.R*(.44*(age/this.window-.5)+.12*(ihash(area.seed,slot,183)-.5));
+    const across=area.R*area.aspect*.34*(ihash(area.seed,slot,553)-.5);
+    return {area,slot,activity,x:area.x+area.cos*offset-area.sin*across,
+      z:area.z+area.sin*offset+area.cos*across,along:.74*area.R,across:.74*area.R*area.aspect};
+  },
+  strength(front,x,z) {
+    if (!front) return 0;
+    const {cos,sin}=front.area, dx=Globe.dx(x-front.x), dz=z-front.z;
+    const along=(dx*cos+dz*sin)/front.along, across=(-dx*sin+dz*cos)/front.across;
+    return front.activity*(1-smooth(.16,1,along*along+across*across));
+  },
+  forecast(x,z,t=S.wt,area=this.at(x,z)) {
+    if (area.id==='open-water') {
+      const i=Math.floor((Globe.dx(x-DEPARTURE.x)+Globe.width*.5)/this.cell);
+      const j=Math.floor((z-DEPARTURE.z)/this.cell);
+      area=this.openCell(i,j);
+    }
+    return this.strength(this.front(area,t),x,z);
+  },
+  activeFronts(t=S.wt) {
+    const fronts=this.regions().map(area=>this.front(area,t)).filter(Boolean);
+    for (let j=-3;j<3;j++) for (let i=0;i<Globe.width/this.cell;i++) {
+      const front=this.front(this.openCell(i,j),t);
+      if (front) fronts.push(front);
+    }
+    return fronts;
+  },
+  route(x,z,points) {
+    let level=1,storm=false;
+    const sample=(x,z)=>{
+      const area=this.at(x,z);
+      level=Math.max(level,area.level);
+      if (!storm) storm=this.forecast(x,z,S.wt,area)>.32;
+    };
+    sample(x,z);
+    for (const point of points) {
+      const dx=Globe.dx(point.x-x), dz=point.z-z;
+      const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/155));
+      for (let i=1;i<=steps;i++) sample(x+dx*i/steps,z+dz*i/steps);
+      x=point.x;
+      z=point.z;
+    }
+    return {level,storm,...seaRiskLevels[level]};
+  },
+  encounter() {
+    if (Waves.stormSwell[3]<1.11 && Waves.stormSwell[7]<1.11 &&
+        (!Waves.passageWater[2] || this.current?.level!==4)) return null;
+    if (Weather.sheltered() || !isVoyagePreview() && this.at(Weather.absX(),Weather.absZ()).level===1) return null;
+    return Waves.stormEncounter(this.encounterState);
+  }
+};
+
 /* ---------------- Weather state ---------------- */
 const rlyehFront = { name: '雾海风涌', f: { storm: .47, cover: .96, fog: .97, calm: .66 } };
 const OVR = [
@@ -81,6 +187,7 @@ const OVR = [
   { name: '晨间薄雾', f: { storm: 0, cover: .36, fog: .32, calm: .20 } },
   { name: '雾中长涌', f: { storm:.13, cover:.76, fog:1, calm:.27, windOffset:1.7, swellOffset:.9 } },
 ];
+const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
 const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
@@ -92,6 +199,14 @@ const Weather = {
   // Premultiplied preset contributions let a new choice start at any point in a passing front.
   preview: {...NATURAL_PREVIEW}, lead: {}, skyMix: [0,0,0,0],
   absX() { return Waves.originX + Boat.x; }, absZ() { return Waves.originZ + Boat.z; },
+  sheltered() {
+    return SeaRisk.current?.level===1 && this.ovr<0 && this.preview.amount<=.025 && !Waves.surge;
+  },
+  stormPractice() {
+    if (!isVoyagePreview()) return 0;
+    const name=OVR[this.ovr]?.name;
+    return name==='风暴' || name==='雷暴' ? this.preview.amount : 0;
+  },
   openWaterWindBearing(t, windNoise, storm, strait) {
     const offshore=.4*Math.sin(t/900)+.6*(windNoise-.5)+.32*storm;
     const passage=SeaRegions.places[5];
@@ -170,21 +285,44 @@ const Weather = {
     }
     local.storm*=1-.88*lee; local.cover=lerp(local.cover,.27,lee); local.windN=lerp(local.windN,.59,lee);
     local.calm=lerp(local.calm,.09,lee); local.swellN=lerp(local.swellN,.47,lee);
+    const area=SeaRisk.at(x,z);
+    local.riskArea=area;
+    local.frontSeverity=SeaRisk.forecast(x,z,t,area);
+    local.storm=Math.max(Math.min(local.storm,.60),.99*local.frontSeverity);
+    local.cover=Math.max(local.cover,.98*local.frontSeverity);
+    if (area.level===1) {
+      local.storm=Math.min(local.storm,.46);
+      if (area.id!=='inner-harbour') local.calm=Math.max(local.calm,.47);
+      local.swellN=Math.min(local.swellN,.20);
+    } else if (area.level===4) {
+      local.fog=Math.max(local.fog,.63);
+    }
     return local;
   },
   sampleNatural() {
     const x=this.absX(), z=this.absZ(), d=Field.drift(S.wt), visible=[];
     this.natural=this.naturalAt(x,z,S.wt,SeaRegions.sample(x,z),FogVoyage.fairWater(),visible);
+    SeaRisk.current=this.natural.riskArea;
+    SeaRisk.severity=this.natural.frontSeverity;
+    SeaRisk.fronts=SeaRisk.activeFronts();
     const sd = Sky.sunDir, l = Math.hypot(sd[0],sd[2]) || 1;
     // Rain occupies finite cores inside the wider weather front. Their
     // centres travel with its air mass, independently of the viewing angle.
     const ax=x-d[0], az=z-d[1], unit=3500, ci=Math.floor(ax/unit), cj=Math.floor(az/unit);
     this.farStorm=0;
+    for (const front of SeaRisk.fronts) {
+      const dx=Globe.dx(front.x-x), dz=front.z-z, range=Math.hypot(dx,dz);
+      if (range>14500 || SeaRisk.at(front.x,front.z).id!==front.area.id) continue;
+      const strength=front.activity*(1-smooth(9200,14500,range));
+      const width=Math.min(front.along,front.across)*.60;
+      visible.push({dx,dz,range,width,strength,score:strength/(1+range/5200)});
+    }
     for(let j=cj-3;j<=cj+3;j++) for(let i=ci-3;i<=ci+3;i++){
       const cx=unit*(i+.17+.66*ihash(i,j,161)), cz=unit*(j+.17+.66*ihash(i,j,193));
       const dx=cx-ax, dz=cz-az, range=Math.hypot(dx,dz);
       if(range>9400) continue;
-      const wet=Field.air(cx,cz).storm;
+      const shelter=SeaRisk.at(cx+d[0],cz+d[1]).level===1;
+      const wet=Math.min(Field.air(cx,cz).storm,shelter ? .46 : .65);
       const strength=smooth(.25,.80,wet)*(1-smooth(6300,9400,range));
       if(strength<.015) continue;
       const width=680+720*ihash(i,j,207);
@@ -199,7 +337,7 @@ const Weather = {
     this.nearestShower=cores.reduce((near,c)=>Math.min(near,c.range-c.width/SHOWER_INV_WIDTH),32000);
   },
   advancePreview(dt) {
-    const p = this.preview, lead = this.lead, goal = this.ovr < 0 ? null : OVR[this.ovr].f;
+    const p = this.preview, lead = this.lead, goal = OVR[this.ovr]?.f;
     const h = dt / 5.2, decay = Math.exp(-h);
     for (const key in p) {
       const target = goal ? (key === 'amount' ? 1 : goal[key] ?? 0) : 0;
@@ -226,7 +364,7 @@ const Weather = {
     return { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
       calm: n.calm*(1-p.amount)+p.calm, fog: n.fog*(1-p.amount)+p.fog };
   },
-  conditions(F,weights,p,h,mist) {
+  conditions(F,weights,p,h,mist,sheltered) {
     const s = F.storm, calm = F.calm * (1 - s);
     const o = {};
     o.storm = s; o.warm = F.warm;
@@ -234,9 +372,13 @@ const Weather = {
     const breeze = 5.8*passage + 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
     o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm), 19, s) + p.windOffset);
     o.swell = lerp(0.2 + 1.1 * F.swellN, 0.12, calm * 0.8) + 2.6 * s + .80*passage + p.swellOffset;
+    if (sheltered) {
+      o.wind=Math.min(o.wind,SHELTER_WIND_MAX);
+      o.swell=Math.min(o.swell,.55);
+    }
     o.cloud = F.cover;
     o.rain = smooth(.36, .93, s);
-    const chargedCloud = 1 - p.amount + p.electric;
+    const chargedCloud = (1-p.amount)*smooth(.25,.70,F.frontSeverity)+p.electric;
     o.lightning = chargedCloud * smooth(.45,.92,s) * smooth(.24,.88,o.rain);
     const morning = smooth(4.3, 5.8, h) * smooth(9.8, 7.6, h);
     const seaMist = F.fog * (.65 + .7 * morning) * (1.15 - .5 * F.warm) + morning * .3 * (1 - F.warm);
@@ -247,12 +389,12 @@ const Weather = {
     const weights=SeaRegions.sample(x,z,new Float32Array(SeaRegions.places.length));
     const natural=this.naturalAt(x,z,t,weights);
     const field=this.mixField(natural,weights,NATURAL_PREVIEW,[0,0,0,0]);
-    const conditions=this.conditions(field,weights,NATURAL_PREVIEW,hour,0);
+    const conditions=this.conditions(field,weights,NATURAL_PREVIEW,hour,0,natural.riskArea.level===1);
     const wind=this.openWaterWindBearing(t,field.windN,conditions.storm,weights[5]);
     return {...conditions, windFrom:bearingDeg(Math.PI-wind)};
   },
   compute(F) {
-    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,FogVoyage.mist());
+    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,FogVoyage.mist(),this.sheltered());
     const s=F.storm, fogA=o.fogA;
     o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
     o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
@@ -278,6 +420,8 @@ const Weather = {
   },
   init(preset) {
     this.lastSolarX=this.absX();
+    // Authored voyages and recovered scenes carry their sky into the first frame.
+    // The open sea starts on the local forecast when no preset was requested.
     if (preset) {
       this.setOverride(OVR.indexOf(preset));
       Object.assign(this.preview, preset.f, {amount:1});
@@ -298,6 +442,13 @@ const Weather = {
     const target = this.compute(this.F), k = -Math.expm1(-dt / .8);
     for (const n of W_NUM) this.cur[n] = lerp(this.cur[n], target[n], k);
     for (const n of W_VEC) this.cur[n] = mix3(this.cur[n], target[n], k);
+    if (this.sheltered()) {
+      // A queued offshore strike may still be audible. The local cloud above
+      // the shelter never charges, even as the previous sea state settles.
+      this.cur.lightning=0;
+      this.cur.wind=Math.min(this.cur.wind,SHELTER_WIND_MAX);
+      this.cur.swell=Math.min(this.cur.swell,.55);
+    }
     const solarX=this.absX(), longitudeHours=-24*Globe.dx(solarX-this.lastSolarX)/Globe.width;
     this.lastSolarX=solarX;
     if (this.hourTgt !== null) {
@@ -322,7 +473,7 @@ const Weather = {
 
 /* ---------------- Weather map texture (clouds / storms over 80 km) ---------------- */
 const WMap = {
-  N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null,
+  N: 128, size: 80000, cx: 0, cz: 0, tex: null, data: null, builtAt:-Infinity,
   init() {
     this.data = new Uint8Array(this.N * this.N * 4);
     this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
@@ -331,20 +482,33 @@ const WMap = {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   },
   build() {
-    // Snap in air-mass space. Overlapping texels are identical after a recenter.
+    // Snap the background in air-mass space. Regional extreme fronts remain
+    // anchored to world geography while drifting within their weather window.
     const N = this.N, D = this.data, cell = this.size / N, drift = Field.drift(S.wt);
+    const fronts=SeaRisk.fronts;
     this.cx = Math.round((Weather.absX()-drift[0])/cell)*cell;
     this.cz = Math.round((Weather.absZ()-drift[1])/cell)*cell;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = this.cx + (i+.5-N/2)*cell, z = this.cz + (j+.5-N/2)*cell;
       const air = Field.air(x,z), o = (j*N+i)*4;
-      D[o] = Math.round(air.cover*255); D[o+1] = Math.round(air.storm*255); D[o+3] = 255;
+      const wx=x+drift[0], wz=z+drift[1];
+      let storm=0;
+      for (const front of fronts) {
+        if (Math.abs(Globe.dx(wx-front.x))>front.along || Math.abs(wz-front.z)>front.along) continue;
+        const strength=SeaRisk.strength(front,wx,wz);
+        if (strength>storm && SeaRisk.at(wx,wz).id===front.area.id) storm=strength;
+      }
+      D[o] = Math.round(Math.max(air.cover,.98*storm)*255);
+      D[o+1] = Math.round(Math.max(Math.min(air.storm,.60),.99*storm)*255);
+      D[o+3] = 255;
     }
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, D);
+    this.builtAt=S.wt;
   },
   update() {
     const d = Field.drift(S.wt);
-    if (Math.max(Math.abs(Weather.absX()-d[0]-this.cx), Math.abs(Weather.absZ()-d[1]-this.cz)) > this.size*.085) this.build();
+    if (Math.abs(S.wt-this.builtAt)>50 ||
+        Math.max(Math.abs(Weather.absX()-d[0]-this.cx),Math.abs(Weather.absZ()-d[1]-this.cz))>this.size*.085) this.build();
   }
 };

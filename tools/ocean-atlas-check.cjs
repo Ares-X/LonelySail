@@ -127,7 +127,7 @@ async function midnightAndNoon(page) {
 }
 
 async function captureSea(page,id,stage) {
-  await page.goto(game+'?test&scene='+id);
+  await page.goto(game+'?test&practice&scene='+id);
   // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
   const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
   const jpeg=await page.evaluate(total=>{

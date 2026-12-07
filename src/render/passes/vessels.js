@@ -100,15 +100,17 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
-  // The wearer's own hood stays in reflections, shadows and external views.
-  if (filtered && state===Boat && Cam.atCrewEye && parts.headSpan) {
-    const [start,end]=parts.headSpan;
+  const emptySeat=state===Boat && VoyageSurvival.phase!=='aboard';
+  const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
+  // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
+  if (span) {
+    const [start,end]=span;
     gl.drawArrays(gl.TRIANGLES,0,start);
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
-  if (cargo && cargo.owner===Freight.owner) {
-    const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');
+  if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && VoyageSurvival.phase!=='wrecked') {
+    const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
     setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
     gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);
   }
@@ -120,7 +122,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
     gl.bindVertexArray(part.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, part.mesh.count);
-    if(part.sleeve){
+    if(part.sleeve && !emptySeat){
       part.sleeve.pose(angle,helm);
       setU(P,'uModel',model);gl.bindVertexArray(part.sleeve.vao);
       gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
@@ -191,4 +193,26 @@ function drawVesselShadow(timer) {
     timer?.end();
   }
   return lightVP;
+}
+
+let overboardBody;
+function drawOverboardSailor(P) {
+  const crew=VoyageSurvival.swimmer;
+  if (!crew) return;
+  if (!overboardBody) {
+    const mesh=new MeshBuilder(), coat=[.27,.135,.07], skin=[.36,.18,.11], hair=[.08,.054,.031];
+    mesh.cyl([0,-.33,-.27],[0,.02,-.07],.16,.215,16,coat,7,true);
+    for (const side of [-1,1]) {
+      mesh.cyl([side*.12,.01,-.1],[side*.28,-.04,.03],.075,.06,12,coat,7,true);
+      mesh.cyl([side*.28,-.04,.03],[side*.35,-.10,.22],.059,.036,10,skin,vesselMaterial.skin,true);
+    }
+    mesh.cyl([0,.04,.08],[0,.117,.12],.064,.105,14,skin,vesselMaterial.skin,true);
+    mesh.cyl([0,.117,.12],[0,.237,.105],.105,.10,14,skin,vesselMaterial.skin,true);
+    mesh.cyl([0,.20,.10],[0,.258,.088],.106,.072,14,hair,7,true);
+    mesh.cyl([0,.258,.088],[0,.28,.084],.072,.014,14,hair,7,true);
+    overboardBody=mesh.build();
+  }
+  const y=Waves.height(crew.x,crew.z)+.022*Math.sin(S.simT*5.2);
+  setU(P,'uModel',M4.trs([crew.x,y,crew.z],crew.heading,-.14,.14*Math.sin(S.simT*5.2)));
+  gl.bindVertexArray(overboardBody.vao); gl.drawArrays(gl.TRIANGLES,0,overboardBody.count);
 }

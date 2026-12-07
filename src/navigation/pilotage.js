@@ -156,6 +156,7 @@ const PassagePilot = {
   start(p=Chart.pilotage()) {
     if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
     if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
+    if (VoyageSurvival.forcedPace) { UI.toast('眼下有巨浪 · 请掌舵'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.

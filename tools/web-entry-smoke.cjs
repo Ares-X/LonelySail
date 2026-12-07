@@ -52,7 +52,7 @@ async function queuedVoyage(page, site) {
   }
   await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
-  assert.equal(await page.evaluate(() => Boat.ship.id), 'junk', 'The first voyage starts aboard the cover ship');
+  assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
   await checkIcons(page, true);
   await page.keyboard.down('a');
   try {
@@ -126,17 +126,18 @@ async function offlineVoyage(page) {
     await page.goto(pathToFileURL(target).href);
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
-    assert.equal(await page.evaluate(() => Boat.ship.id), 'junk');
+    assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop');
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await page.waitForFunction(() => Chart.worldPlate.naturalWidth > 0);
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     assert.equal(await page.evaluate(() => gl.getError()), 0);
-    await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'sloop'));
+    await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'black-pearl'));
     await page.reload();
-    await page.waitForFunction(() => window.GAME && document.documentElement.dataset.boot === 'ready');
-    assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'A previous selection takes priority over the cover ship');
+    await page.waitForFunction(() => window.GAME && Ledger.loaded && document.documentElement.dataset.boot === 'ready');
+    assert.deepEqual(await page.evaluate(() => [Boat.ship.id, Object.keys(Ledger.state.fleet.owned)]),
+      ['sloop',['sloop']], 'A new campaign cannot acquire an unpurchased ship through a stale local preference');
     await checkScene(page);
     assert.deepEqual(external, [], 'Reloading the offline voyage must also remain self-contained');
   } finally { await fs.rm(temp, {recursive:true, force:true}); }

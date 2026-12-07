@@ -12,8 +12,7 @@ byId('quay-deliver').onclick=async function() {
   } catch (error) { UI.toast(error.message); }
   finally { this.disabled=false; }
 };
-Spray.init(); Fish.init(); Birds.init();
- UI.init(); FishingHUD.init(); WMap.init();
+Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();
 HomeBay.init();
@@ -41,7 +40,9 @@ if (resumeVoyage) {
 }
 Islands.update(0);
 Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
-Weather.init(resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
+byId('practice-return').hidden=!isVoyagePreview();
+const practiceWeather=QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
+Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather)));
 if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
@@ -64,6 +65,8 @@ if (voyage) {
 if (resumeVoyage) {
   const {heading,u,v,area,sheet,autoTrim}=resumeVoyage;
   Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});
+  VoyageSurvival.ship=Boat.ship.id; VoyageSurvival.flood=resumeVoyage.flood;
+  S.simT=resumeVoyage.waveTime;
 }
 WMap.build();
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
@@ -124,6 +127,7 @@ function steadyDeparture() {
 }
 function setSail(manual=false) {
   if(manual) Cabin.close();
+  if (VoyageSurvival.phase!=='aboard') return;
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
@@ -159,6 +163,7 @@ if (!savedAnchorage) {
   if (voyage?.id === '16') Birds.morningPass();
   if (fromRlyeh) { underway = true; Boat.u = 2; }
 }
+if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
 const sharedMarkId=QS.get('mark');

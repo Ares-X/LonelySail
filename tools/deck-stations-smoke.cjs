@@ -63,7 +63,7 @@ async function environments(browser) {
   const page=await browser.newPage({viewport:{width:650,height:430},reducedMotion:'reduce'});
   try {
     for(const scene of ['02','04','09']) {
-      await page.goto(game+'?test&scene='+scene);
+      await page.goto(game+'?test&practice&scene='+scene);
       await page.waitForFunction(()=>window.GAME && !startupPrograms);
       const measurements=await page.evaluate(()=>{
         const output=[];

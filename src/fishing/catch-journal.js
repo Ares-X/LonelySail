@@ -100,7 +100,7 @@ function drawFishPlate(canvas, fish, unlocked) {
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
 const FishGuide = {
-  selected:null, target:null, targetGround:'', targetWeight:0, targetKey:'lone-sail.fishing-target',
+  selected:null, target:null, targetGround:'', targetWeight:0, targetKey:voyageProgressPrefix()+'fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
     for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));

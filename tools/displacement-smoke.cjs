@@ -1,5 +1,6 @@
 // Exercise the hull solver through the same shipyard and freight orders used in play.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -10,9 +11,11 @@ const ships = ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl'];
 const seawater = 1025;
 
 async function switchShip(page, id) {
+  await grantFixtureHull(page,id);
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + id + '"]').click();
+  await waitForFixtureHull(page,id);
 }
 
 // Independently integrate the drawn hull sections at the design waterline.
@@ -149,7 +152,7 @@ async function firstWindImpulse(page) {
 }
 
 async function stormRun(page, id) {
-  await page.goto(base+'?test&scene=squall-passage');
+  await page.goto(base+'?test&practice&scene=squall-passage');
   await switchShip(page, id);
   return page.evaluate(() => {
     GAME.warm(8); // allow the selected hull and the incident spectrum to settle

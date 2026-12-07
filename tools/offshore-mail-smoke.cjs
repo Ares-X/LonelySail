@@ -1,6 +1,7 @@
 // Sail from the normal harbour, read two replies and bring the postal crew home.
 // Simulation time is advanced between real inputs. Neither hull is moved by the test.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
@@ -145,6 +146,14 @@ async function move(page,leg) {
         speed:Math.hypot(Boat.u,Boat.v).toFixed(1),area:Boat.area.toFixed(2),leg:Chart.pilotage().mode,chart:Chart.target?.name,port:PortOffice.atPort()?.id};
     },leg);
     total+=last.n*.05;
+    if (process.env.MAIL_TRACE && leg.towing && total%100<25) console.log('towTrace',total,JSON.stringify(await page.evaluate(()=>{
+      const p=Chart.pilotage(), fix=OffshoreMail.fix();
+      return {clock:S.wt,sim:S.simT,spd:Boat.u,wind:Weather.cur.wind,risk:SeaRisk.current.id,from:Weather.windBearing(Weather.cur.storm),
+        heading:Boat.heading,aim:PassagePilot.heading,pilot:!!PassagePilot.target,tack:p.tack,mode:p.mode,x:Weather.absX(),z:Weather.absZ(),
+        goal:Chart.target?.name,d:fix.homeRange,strain:fix.strain,watch:PassagePilot.towWatch,phase:VoyageSurvival.phase,
+        bearing:p.aim,turn:p.turn,waypoint:p.points?.[0],wpt:p.nav?.range};
+    })));
+
     assert.ok(!last.ground,'Grounded on '+leg.kind+' '+JSON.stringify(last));
     if (leg.towing && last.stage==='aboard') {
       assert.ok(++recoveries<=2,'The line kept slipping under load');
@@ -187,8 +196,6 @@ async function play(browser,towing) {
   const context=await browser.newContext({viewport:towing?{width:1040,height:750}:{width:390,height:844},hasTouch:!towing});
   const page=await context.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  // Run the established tow recovery on 白鹭 and the boarding route on 丹霞.
-  await page.addInitScript(ship=>localStorage.setItem('lone-sail.ship',ship),towing?'sloop':'junk');
   // Both crews see the same report and drifting hull before making their choice.
   // Keep real owner and receipt tokens; only the one-word route seed is fixed.
   await page.addInitScript(()=>{
@@ -201,7 +208,15 @@ async function play(browser,towing) {
   const ready=()=>page.evaluate(()=>Ledger.ready.then(()=>true));
   const stage=name=>page.waitForFunction(s=>OffshoreMail.live?.stage===s,name);
   try {
-    await page.goto(game); await ready(); await visitOffice(page);
+    await page.goto(game); await ready();
+    if (!towing) {
+      await grantFixtureHull(page,'junk');
+      await page.keyboard.press('b');
+      await page.locator('[data-ship=junk]').click();
+      await waitForFixtureHull(page,'junk');
+    }
+    assert.equal(await page.evaluate(()=>Boat.ship.id),towing?'sloop':'junk');
+    await visitOffice(page);
     const migrated=await page.evaluate(()=>{
       const old=Ledger.fresh(); old.coins=137; delete old.offshoreMail;
       const read=Ledger.readAccount(old); return {active:read.offshoreMail.active,coins:read.coins};
@@ -298,6 +313,13 @@ async function play(browser,towing) {
     await page.reload(); await ready(); await visitOffice(page);
     assert.ok(await office(page,'land').count()===0 || await office(page,'land').isDisabled());
     assert.deepEqual(await page.evaluate(()=>({coins:Ledger.state.coins,last:Ledger.state.offshoreMail.last})),result);
+    assert.ok(await office(page,'start-squall').isDisabled(),'White’s nearshore grade cannot accept the storm run');
+    await page.keyboard.press('Escape');
+    await grantFixtureHull(page,'corsair');
+    await page.keyboard.press('b');
+    await page.locator('[data-ship=corsair]').click();
+    await page.waitForFunction(()=>Boat.ship.id==='corsair');
+    await visitOffice(page);
     await office(page,'start-squall').click(); await stage('search');
     const next=await page.evaluate(()=>({route:OffshoreMail.live.route,snubber:!!OffshoreMail.live.snubber,lines:OffshoreMail.live.bearings.length}));
     assert.equal(next.route,'squall');

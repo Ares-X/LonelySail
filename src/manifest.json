@@ -77,6 +77,7 @@
     "fishing/catch-journal.js",
     "voyage/sea-state.js",
     "render/voyage-uniforms.js",
+    "voyage/survival.js",
     "voyage/simulation.js",
     "render/performance.js",
     "render/passes/vessels.js",
