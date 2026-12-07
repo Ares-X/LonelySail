@@ -357,11 +357,12 @@ function scheduleCoastWork(){
         surveyRow(job);
         if(job.row===job.n)pendingCoastalTiles.delete(job);
         sceneryTurn=true;
-      }else if(pendingGroves.size) stepSceneryWork(pendingGroves);
+      }else if(ShorePropagation.jobs.length) ShorePropagation.step();
+      else if(pendingGroves.size) stepSceneryWork(pendingGroves);
       else break;
     }while(performance.now()<end);
     coastWorkScheduled=false;
-    if(pendingCoastalTiles.size || pendingScenery.size || pendingGroves.size)scheduleCoastWork();
+    if(pendingCoastalTiles.size || pendingScenery.size || pendingGroves.size || ShorePropagation.jobs.length)scheduleCoastWork();
   }
   if(window.requestIdleCallback)window.requestIdleCallback(slice,{timeout:48});
   else setTimeout(slice,16);
