@@ -57,6 +57,7 @@
     "fishing/station-and-sound.js",
     "fishing/catch-journal.js",
     "voyage/simulation.js",
+    "render/performance.js",
     "render/frame.js",
     "harbour/treasury.js",
     "storage/ledger.js",
