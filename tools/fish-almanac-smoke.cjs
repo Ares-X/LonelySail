@@ -3,17 +3,28 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const fs = require('node:fs/promises');
+const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
-const game = pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname, '..', 'lonelysail.html')));
+const target = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
+const game = /^https?:/.test(target) ? new URL(target) : pathToFileURL(path.resolve(target));
+const captures = process.env.FISH_SPECIMEN_CAPTURES;
 const hours = {dawn:6, day:12, dusk:18, night:23};
 const presets = {clear:'无风', cloud:'阴天', wind:'大风', rain:'中雨', fog:'浓雾', storm:'暴雨'};
 const groundRoutes = {coast:'fishing-ledge',offshore:'13'};
 
+async function openVoyage(page,route) {
+  const url=new URL(game);
+  url.searchParams.set('test','');
+  url.searchParams.set('scene',route);
+  await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:90000});
+  await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded && Ledger.loaded,null,{timeout:90000});
+}
+
 async function enter(page, ground, hour, preset, route=groundRoutes[ground] ?? ground) {
-  await page.goto(game.href + '?test&scene=' + route);
-  await page.waitForFunction(()=>window.GAME && VoyageSurvival.loaded);
+  await openVoyage(page,route);
   assert.equal(await page.evaluate(()=>underway && voyage?.id),route,'The selected fishing route starts under way');
   const sample = await page.evaluate(({hour, preset}) => {
     Weather.hour=hour; Weather.paused=true; Weather.init(OVR.find(p=>p.name===preset));
@@ -177,6 +188,14 @@ async function attempt(page, target, conditions, outcome) {
   });
   assert.equal(finish.phase,'landed',finish.msg);assert.equal(finish.gl,0);
   const record=finish.record;
+  const {seed,skin,drawn}=await page.evaluate(()=>{
+    const {p,u}=FishingVisual.shader, seed=Fishing.catchFish.visualSeed;
+    return {seed,skin:FishingVisual.skinMarking(seed).map(Math.fround),drawn:Array.from(gl.getUniform(p,u.uMarking))};
+  });
+  assert.deepEqual(drawn,skin,'The landed fish renderer draws this individual’s markings');
+  assert.ok(Number.isInteger(seed) && seed>=0 && seed<=0xffffffff,'Each landed fish has a uint32 marking seed');
+  assert.equal(record.latest.visualSeed,seed,'The journal kept the landed specimen');
+  if (captures) await page.screenshot({path:path.join(captures,outcome+'-landed.png')});
   assert.equal(finish.discovery.isNew,outcome==='first');
   assert.equal(finish.discovery.pursuit,outcome!=='smaller','只有接住目标鱼并超过目标门槛才结算');
   assert.equal(finish.discovery.weightRecord,outcome==='record');
@@ -200,12 +219,60 @@ async function attempt(page, target, conditions, outcome) {
   assert.equal(await page.locator('#fish-repeat').isVisible(),outcome!=='smaller');
   if(outcome==='record') assert.ok(facts.includes('最重一尾'));
   assert.ok(await page.locator('#fish-plate').isVisible(),'解锁的鱼有可见图版');
+  if (captures) await page.locator('#fish-plate').screenshot({path:path.join(captures,outcome+'-plate.png')});
   return record;
 }
 
 async function selectEntry(page,id) {
   const entry=page.locator('#fish-records [data-species="'+id+'"]');
   await entry.getByRole('button').click();
+}
+
+// Hash the actual pixels so a rerendered label or cache key cannot satisfy the comparison.
+async function plateHash(page) {
+  const uri=await page.locator('#fish-plate').evaluate(canvas=>canvas.toDataURL());
+  return createHash('sha256').update(Buffer.from(uri.split(',')[1],'base64')).digest('hex');
+}
+
+async function checkSpecimenBackup(page,fish,hash) {
+  const route=groundRoutes[fish.ground] ?? fish.ground;
+  await openVoyage(page,route);
+  await page.locator('#deck-tools-toggle').click();
+  await page.locator('#help-open').click();
+  await page.locator('#help summary').filter({hasText:'存档备份'}).click();
+  const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#save-export').click()]);
+  const data=JSON.parse(await fs.readFile(await file.path(),'utf8'));
+  const journal=data.account.fishMarket.log[fish.id];
+  assert.ok(journal.count>=2 && journal.latest.visualSeed!==journal.heaviest.visualSeed,
+    'A smaller later specimen survives export alongside the personal best');
+
+  const restored=await page.context().browser().newPage({viewport:page.viewportSize(),offline:game.protocol==='file:'});
+  try {
+    await openVoyage(restored,route);
+    async function importAndRead(archive) {
+      await restored.locator('#save-import-file').setInputFiles({name:'fish.json',mimeType:'application/json',
+        buffer:Buffer.from(JSON.stringify(archive))});
+      await Promise.all([restored.waitForEvent('domcontentloaded'),restored.locator('#decision-accept').click()]);
+      await restored.waitForFunction(()=>window.GAME && Ledger.loaded);
+      await restored.locator('#fish-open').click();
+      await restored.locator('#fish-journal').click();
+      await selectEntry(restored,fish.id);
+      return plateHash(restored);
+    }
+    assert.equal(await importAndRead(data),hash,'Restored ink drawing matches the latest catch pixel for pixel');
+    // Archives from before individual markings contain the same first and heaviest notes.
+    await restored.locator('#fish-book-close').click();
+    delete journal.latest;
+    for (const note of [journal.first,journal.heaviest]) delete note.visualSeed;
+    const oldPlate=await importAndRead(data);
+    await restored.reload();
+    await restored.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await restored.locator('#fish-open').click();
+    await restored.locator('#fish-journal').click();
+    await selectEntry(restored,fish.id);
+    assert.equal(await plateHash(restored),oldPlate,'An older specimen keeps its markings after reloading');
+    assert.equal(await restored.evaluate(id=>Fishing.records[id].count,fish.id),journal.count);
+  } finally {await restored.close();}
 }
 
 async function checkFishingDirections(page) {
@@ -435,7 +502,7 @@ async function main() {
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try{
-    const page=await browser.newPage({viewport:{width:1000,height:700}});
+    const page=await browser.newPage({viewport:{width:1000,height:700},offline:game.protocol==='file:'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     const samples={};
     for(const [code,preset] of Object.entries(presets)){
@@ -463,17 +530,23 @@ async function main() {
     }
     await checkFishingDirections(page);
     await checkBottomGuide(page);
-    const collection=await browser.newPage({viewport:{width:1100,height:760}});
+    const collection=await browser.newPage({viewport:{width:1100,height:760},offline:game.protocol==='file:'});
     collection.on('pageerror',e=>errors.push(e.message));
     await pursue(collection,t);
     await attempt(collection,t,t,'miss');
+    if (captures) await fs.mkdir(captures,{recursive:true});
     const first=await attempt(collection,t,t,'first');
+    const firstPlate=await plateHash(collection);
     await collection.locator('#fish-repeat').click();
     assert.equal(await collection.evaluate(()=>FishGuide.targetWeight),first.bestWeight);
     assert.equal(await collection.evaluate(()=>FishGuide.goalMet),false);
     const smaller=await attempt(collection,t,t,'smaller');
     assert.equal(smaller.bestWeight,first.bestWeight);
+    assert.notEqual(smaller.latest.visualSeed,first.latest.visualSeed);
+    const smallerPlate=await plateHash(collection);
+    assert.notEqual(smallerPlate,firstPlate,'Two fish of the same species produce different ink drawings');
     assert.equal(await collection.evaluate(()=>FishGuide.goalMet),false,'同种小鱼仍入册，追钓纪录仍待突破');
+    await checkSpecimenBackup(collection,t,smallerPlate);
     const best=await attempt(collection,t,t,'record');
     assert.deepEqual(best.first,first.first,'跨航程更新纪录保留第一尾标本');
     assert.ok(best.heaviest.weight>first.heaviest.weight);

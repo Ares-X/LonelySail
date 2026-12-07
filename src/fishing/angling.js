@@ -1,3 +1,22 @@
+// Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
+const fishingSkinRandom=mulberry32(voyageSeed===null ? crypto.getRandomValues(new Uint32Array(1))[0] :
+  Number(voyageSeed)^0x749e3a2b);
+
+function specimenVisualSeed(sample) {
+  if (!sample) return undefined;
+  if (Number.isInteger(sample.visualSeed) && sample.visualSeed>=0 && sample.visualSeed<=0xffffffff) return sample.visualSeed;
+  // Old field notes retain these measurements even across backup and recovery.
+  const key=[sample.length,sample.weight,sample.at || 0].join('/');
+  let hash=2166136261;
+  for (let i=0;i<key.length;i++) hash=Math.imul(hash^key.charCodeAt(i),16777619);
+  return hash>>>0;
+}
+
+function newerFishSample(candidate,previous) {
+  return candidate && (!Number.isSafeInteger(previous?.at) || candidate.at>previous.at ||
+    (candidate.at===previous.at && specimenVisualSeed(candidate)>specimenVisualSeed(previous)));
+}
+
 const Fishing = {
   floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking',
   phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
@@ -135,7 +154,9 @@ const Fishing = {
             !Number.isFinite(r.bestWeight) || r.bestWeight<=0) continue;
         const first=validNote(r.first)?r.first:null;
         const heaviest=validNote(r.heaviest) && r.heaviest.weight===r.bestWeight?r.heaviest:null;
+        const latest=validNote(r.latest)?r.latest:null;
         const total=totals[species.id] ||= {count:0,bestLength:0,bestWeight:0,first,heaviest:null,localBest:{}};
+        if (newerFishSample(latest,total.latest)) total.latest=latest;
         // Older voyages can place only their surviving specimen notes in a specific sea.
         for (const [ground,weight] of [...Object.entries(r.localBest || {}),
              ...[first,heaviest].filter(Boolean).map(n=>[n.ground,n.weight])]) {
@@ -171,6 +192,7 @@ const Fishing = {
   addSpecimen(log,id,note) {
     const r=log[id] ||= {count:0,bestLength:0,bestWeight:0,first:note,heaviest:null};
     if (r.first && note.at<r.first.at) r.first=note;
+    if (newerFishSample(note,r.latest)) r.latest=note;
     const local=r.localBest ||= {};
     local[note.ground]=Math.max(local[note.ground] || 0,note.weight);
     if (note.weight>r.bestWeight || (note.weight===r.bestWeight && (!r.heaviest || note.at<r.heaviest.at))) {
@@ -183,7 +205,7 @@ const Fishing = {
     const id=fish.species.id, previous=this.records[id];
     fish.discovery={isNew:!previous,lengthRecord:!!previous && fish.length>previous.bestLength,
       weightRecord:!!previous && fish.weight>previous.bestWeight, pursuit:FishGuide.meetsGoal(fish)};
-    const note={...fish.bite,at:Date.now(),length:fish.length,weight:fish.weight};
+    const note={...fish.bite,at:Date.now(),length:fish.length,weight:fish.weight,visualSeed:specimenVisualSeed(fish)};
     if (this.fightResponse) note.response=this.fightResponse;
     if (this.towedMetres>=1) note.tow=Math.round(this.towedMetres);
     this.addSpecimen(this.voyageLog,id,note);
@@ -528,7 +550,7 @@ const Fishing = {
     // Project the approach onto screen-right (the cast faces down its own bearing).
     const cross=school ? Math.cos(this.angle)*(this.target.x-school.x)-Math.sin(this.angle)*(this.target.z-school.z) : 0;
     const side=Math.abs(cross)>.12 ? -Math.sign(cross) : voyageRandom()<.5?-1:1;
-    const take={species,length,weight,kind,side,elapsed:0,duration,window};
+    const take={species,length,weight,visualSeed:Math.floor(fishingSkinRandom()*4294967296),kind,side,elapsed:0,duration,window};
     if (this.method!=='lure') { this.take=take; return; }
     // Pursuit starts outside the lure's wake. Ambush feeders rise from below;
     // fast pelagics cut across it. Keep the same eligible individual through the strike.
@@ -665,7 +687,7 @@ const Fishing = {
     const floating=this.method==='float', depth=this.hookDepth;
     this.take.lastSide=this.takeCue().side;
     this.biteWindow=this.take.window;
-    this.catchFish={species,length,weight,
+    this.catchFish={species,length,weight,visualSeed:specimenVisualSeed(this.take),
       bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId,takeKind:kind}};
     this.catchFish.bite.depth=Math.max(0,Math.round(depth*100)/100);
     if (this.method==='bottom') {

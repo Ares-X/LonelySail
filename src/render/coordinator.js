@@ -32,6 +32,8 @@ function startVoyageRenderer() {
     if (QS.has('test')) {
       running = false;
       resize();
+      // QA drives the helm and chooses when to present the first frame.
+      bootRoot.setAttribute('data-manual-frames','');
     } else {
       requestAnimationFrame(frame);
     }
