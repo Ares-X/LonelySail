@@ -12245,7 +12245,30 @@ const wheelWood = {felloe:36, spoke:37};
 // Mean albedo of the tarred hemp, shared by the tubes and the filtered sailing rig.
 const pearlHemp = [.8439,.7395,.5916], pearlSheetTone = .15;
 const pearlYardZ = .34;
-const VS_BOAT = PREC + `
+// The same boat-space shear follows the mast, its sail corners and every
+// standing and running rope span through colour, reflection and shadow.
+const GLSL_RIG_FLEX = `
+uniform vec4 uRigMastFrame[3],uRigMastBend[3],uRigFlexTransform;
+vec2 rigMastBend(int i,float height){
+  vec4 f=uRigMastFrame[i];
+  float h=clamp((height-f.y)*f.z,0.,1.);
+  return h*h*(2.-h)*uRigMastBend[i].xy;
+}
+vec2 rigFlexOffset(float z,float y){
+  if(uRigFlexTransform.w<.5) return vec2(0.);
+  if(uRigFlexTransform.w<1.5) return rigMastBend(0,y);
+  if(uRigFlexTransform.w<2.5 || z<uRigMastFrame[1].x)
+    return mix(rigMastBend(0,y),rigMastBend(1,y),smoothstep(uRigMastFrame[0].x,uRigMastFrame[1].x,z));
+  return mix(rigMastBend(1,y),rigMastBend(2,y),smoothstep(uRigMastFrame[1].x,uRigMastFrame[2].x,z));
+}
+vec3 flexRigPoint(vec3 p){
+  if(uRigFlexTransform.w<.5) return p;
+  float c=uRigFlexTransform.x,s=uRigFlexTransform.y;
+  vec2 d=rigFlexOffset(c*p.z-s*p.x+uRigFlexTransform.z,p.y);
+  p.xz+=vec2(c*d.x-s*d.y,s*d.x+c*d.y);
+  return p;
+}`;
+const VS_BOAT = PREC + GLSL_RIG_FLEX + `
 layout(location=4) in vec2 aSleeveUV;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in float aMat;
 layout(location=5) in vec2 aBatten; // junk sail: batten centre height and rake
@@ -12529,7 +12552,7 @@ void main(){
     float zt=max(-p.z-1.,0.);
     p.y+=uBend*zt*zt*.035+uFluke*smoothstep(4.,7.6,-p.z)*(-p.z-4.)*.35;
   }
-  vec4 w=uModel*vec4(p,1.);
+  vec4 w=uModel*vec4(flexRigPoint(p),1.);
   vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=washDeck || (uRigKind==4. && aMat==16.) ? 15. : aMat;
   if(aMat==${vesselMaterial.boltRope}.) vM=2.;
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
@@ -13609,13 +13632,14 @@ void main(){
 // A stay can be much narrower than a pixel. Project the physical diameter
 // and integrate its cross section over a pixel instead of rounding it to an
 // MSAA sample. The endpoints and sag come from the same rig as the shadow.
-const VS_RIGGING = PREC + `
+const VS_RIGGING = PREC + GLSL_RIG_FLEX + `
 layout(location=0) in vec4 aStart; layout(location=1) in vec4 aEnd; layout(location=2) in vec4 aFiberRun;
 uniform mat4 uVP,uModel; uniform vec2 uViewport; uniform float uFocalPixels;
 flat out vec4 vLine; flat out vec2 vRadii; flat out vec3 vAxis,vFiber;
 out vec3 vWorld; out float vTurns;
 void main(){
-  vec3 a=(uModel*vec4(aStart.xyz,1.)).xyz,b=(uModel*vec4(aEnd.xyz,1.)).xyz;
+  vec3 a=(uModel*vec4(flexRigPoint(aStart.xyz),1.)).xyz;
+  vec3 b=(uModel*vec4(flexRigPoint(aEnd.xyz),1.)).xyz;
   vec4 ca=uVP*vec4(a,1.), cb=uVP*vec4(b,1.);
   // Clip the centreline before the perspective divide, including deck views
   // where one end of a shroud can pass behind the eye.
@@ -17945,7 +17969,7 @@ function addPearlRig(B, ship, tip) {
   line(point(mizzen,mizzen.top-.61),mix3(heel,peak,.82),.031);
   const lateenTack=mix3(heel,peak,.035), lateenHead=mix3(heel,peak,.96);
   triangle('lateen',lateenTack,lateenHead,point(mizzen,6.55,-4.92),[.044,.041,.037],courses,-11.80);
-  return sails;
+  return {sails,flexMasts:[fore,main,mizzen].map(mast=>({z:mast.z,top:mast.top,base:mast.partners+.42}))};
 }
 
 function addPearlAnchor(B,ship,side) {
@@ -18103,7 +18127,7 @@ function buildBlackPearl(ship) {
   for(const side of [-1,1]) addPearlAnchor(hull,ship,side);
   const lantern=addPearlGallery(hull,ship,quarterLevel);
   addPearlProw(hull,ship);
-  const sails=addPearlRig(hull,ship,tip);
+  const {sails,flexMasts}=addPearlRig(hull,ship,tip);
   const hub=[0,quarterLevel+.94,-8.4],pivot=[0,deck(-13)-.24,-13.09];
   addWheelBitts(hull,hub,quarterLevel,oak,bronze);
   addRudderBlade(rudder,[[.78,.10],[.64,-.52],[-1.08,-1.02],[-2.43,-.85],[-2.66,-.30],[-1.47,.08]],.28,oak);
@@ -18111,7 +18135,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,flexMasts,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     deckStations:{
       bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
@@ -19690,6 +19714,7 @@ function buildBoat(ship) {
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
   return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+    flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     deckStations:{
       bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),
       mast:deckStation(-.83,fleetDeck(ship,.66),.66,-1.10),
@@ -19756,17 +19781,21 @@ function sailArea(sail, state){
   // The crew brails up the courses. Topsails and staysails keep drawing.
   return sail.rig==='square' && band?.[0]===0 ? area*(1-.76*state.spill) : area;
 }
-function updateRunningRig(rig, state, sagX, sagY, sagZ) {
+function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
   let cursor = 0, span = 0;
-  function rope(a, b, radius, slack) {
+  function rope(a, b, radius, slack, ripple, phase) {
     const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2], length2=dx*dx+dy*dy+dz*dz;
     const drop=Math.min(Math.sqrt(length2)*slack,.23*Math.abs(dy)+.09);
     const along=(sagX*dx+sagY*dy+sagZ*dz)/Math.max(.000001,length2);
     const cx=drop*(sagX-along*dx), cy=drop*(sagY-along*dy), cz=drop*(sagZ-along*dz);
+    const axis=ripple?(Math.hypot(dx,dz)||1):1, wiggleX=ripple*dz/axis, wiggleZ=-ripple*dx/axis;
+    const wave=7.7, origin=phase+.017*span;
     let lastX=a[0], lastY=a[1], lastZ=a[2], runLength=0;
     for (let j = 0; j <= RIG_SPANS; j++) {
       const t=j/RIG_SPANS, bend=4*t*(1-t);
-      const x=a[0]+dx*t+cx*bend, y=a[1]+dy*t+cy*bend, z=a[2]+dz*t+cz*bend;
+      const angle=origin-wave*t, oscillation=ripple?Math.sin(angle):0;
+      const x=a[0]+dx*t+(cx+wiggleX*oscillation)*bend, y=a[1]+dy*t+cy*bend;
+      const z=a[2]+dz*t+(cz+wiggleZ*oscillation)*bend;
       if (j) {
         const data=rig.spans;
         data[span]=lastX; data[span+1]=lastY; data[span+2]=lastZ; data[span+3]=radius;
@@ -19776,7 +19805,9 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ) {
         span+=12;
       }
       lastX=x; lastY=y; lastZ=z;
-      const gradient=4*(1-2*t), tx=dx+cx*gradient, ty=dy+cy*gradient, tz=dz+cz*gradient;
+      const gradient=4*(1-2*t);
+      const waveSlope=ripple?gradient*oscillation-bend*wave*Math.cos(angle):0;
+      const tx=dx+cx*gradient+wiggleX*waveSlope, ty=dy+cy*gradient, tz=dz+cz*gradient+wiggleZ*waveSlope;
       const run=Math.hypot(tx,tz), length=Math.hypot(run,ty)||1;
       const ux=run>.0001 ? tz/run : 1, uz=run>.0001 ? -tx/run : 0;
       // Unit binormal formed with the local tangent of this hanging span.
@@ -19813,17 +19844,19 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ) {
     const airLoad=state.sailLoads?.[sailIndex];
     const pressure=airLoad?.billow ?? state.billow;
     const load=clamp(Math.abs(pressure)*sailArea(sail,state)/1.4,0,1);
+    const ripple=motion*Math.min(.009,Math.abs(airLoad?.mast?.rate || 0)*.004)*(.55+.45*load);
+    const phase=airLoad?.phase || 0;
     if (gathered) {
       const ends = spars.map(sparPoint), euphroe = mix3(ends[1], deck, .62);
-      for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load));
-      rope(euphroe, deck, .022, .012 + .05 * (1 - load));
+      for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load),ripple,phase);
+      rope(euphroe, deck, .022, .012 + .05 * (1 - load),ripple,phase);
     } else {
       // As the spar swings over, the opposing brace or sheet pays out slack.
       const cross=airLoad ? (sail.rig==='square' ? airLoad.crossFlow : Math.tanh(2.5*pressure)) : s;
       const slackSide=Math.max(0,-Math.sign(deck[0])*cross);
       const end=toYard ? [deck[0]*c+deck[2]*s,deck[1],sail.z-deck[0]*s+deck[2]*c] : deck;
       rope(sparPoint(spars[0]),end,squareClew ? .017 : sail.rig==='square' ? .022 : .018,
-        .010+.093*slackSide+.067*(1-load));
+        .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
   gl.bindBuffer(gl.ARRAY_BUFFER,rig.strokes.buffer); gl.bufferSubData(gl.ARRAY_BUFFER,0,rig.spans);
@@ -19837,10 +19870,12 @@ function drawRunningRig(P, parts, state, filtered) {
   const windFactor=.004*Math.min(18,state.aws);
   const sagX=-state.model[1]+clamp(state.apparent[0]*windFactor,-1.1,1.1);
   const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
-  if (state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
+  const motion=RigStrain.enabled && state.airRig?.strain && !RigStrain.reducedMotion.matches ? (RT.profile===renderProfiles.low?.25:1) : 0;
+  if (motion !== rig.motion || state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
       state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
       state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
-    updateRunningRig(rig, state, sagX, sagY, sagZ);
+    updateRunningRig(rig, state, sagX, sagY, sagZ,motion);
+    rig.motion=motion;
     rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
     rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
@@ -23135,6 +23170,78 @@ const DeckWash = {
   }
 };
 
+/* Transient spar and rope response. Hull force still comes from sailForces. */
+const RigStrain = {
+  enabled:new URLSearchParams(location.search).get('rigload')!=='off',
+  reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'),
+  create(mastPlan,panels,ship,totalArea) {
+    if (!mastPlan?.length) return null;
+    const masts=mastPlan.slice().sort((a,b)=>a.z-b.z).map(mast=>({...mast,
+      invSpan:1/(mast.top-mast.base), area:0, x:0, zForce:0, bendX:0,bendZ:0, load:0, rate:0}));
+    const field=new Float32Array(12), bend=new Float32Array(12);
+    for (const panel of panels) {
+      const sail=panel.sail;
+      const hoist=sail.z+(sail.headZ ?? 0);
+      panel.mast=masts.reduce((nearest,mast)=>Math.abs(hoist-mast.z)<Math.abs(hoist-nearest.z)?mast:nearest);
+      panel.mast.area+=panel.plan.area;
+    }
+    for (const [i,mast] of masts.entries()) {
+      // The reference pressure uses the same area/displacement units as fx/fz.
+      mast.capacity=72*mast.area/totalArea*ship.drive*(.011/.6125);
+      mast.maxBend=Math.min(.28,.022*(mast.top-mast.base));
+      field.set([mast.z,mast.base,mast.invSpan,0],i*4);
+    }
+    return {plan:mastPlan,masts,field,bend,time:0,taut:false,random:mulberry32(0x51a17),
+      event:{id:0,time:-Infinity,mast:null,level:0}};
+  },
+  begin(state) {
+    for (const mast of state.masts) {mast.x=0; mast.zForce=0;}
+  },
+  load(panel,fx,fz) {
+    const mast=panel.mast;
+    const lever=clamp((panel.y-mast.base)*mast.invSpan,0,1);
+    mast.x+=fx*lever; mast.zForce+=fz*lever;
+  },
+  finish(state,dt) {
+    state.time+=dt;
+    let peak=null;
+    for (let i=0;i<state.masts.length;i++) {
+      const mast=state.masts[i], load=Math.hypot(mast.x,mast.zForce), target=clamp(load/Math.max(.01,mast.capacity),0,1);
+      const scale=target*mast.maxBend/Math.max(.001,load);
+      const gain=-Math.expm1(-dt/(target>mast.load?.11:.34)), previous=mast.load;
+      mast.load+=(target-mast.load)*gain;
+      mast.rate=dt>0?(mast.load-previous)/dt:0;
+      mast.bendX+=(mast.x*scale-mast.bendX)*gain;
+      mast.bendZ+=(mast.zForce*scale-mast.bendZ)*gain;
+      state.bend[i*4]=mast.bendX; state.bend[i*4+1]=mast.bendZ;
+      if (!peak || mast.load>peak.load) peak=mast;
+    }
+    const taut=state.taut?peak.load>.38:peak.load>=.64;
+    if (taut && !state.taut && state.time-state.event.time>.65) {
+      state.event.id++;
+      state.event.time=state.time;
+      state.event.mast=peak;
+      state.event.level=clamp(.43+.23*peak.rate,.38,1);
+    }
+    state.taut=taut;
+  },
+  // Match rigFlexOffset in the vertex shaders. All rest coordinates are in
+  // boat space, including sail corners moved by the sheet or halyard.
+  offset(strain,y,z) {
+    const masts=strain.masts;
+    const offset=mast=>{
+      const h=clamp((y-mast.base)*mast.invSpan,0,1);
+      const weight=h*h*(2-h);
+      return [weight*mast.bendX,weight*mast.bendZ];
+    };
+    if (masts.length===1) return offset(masts[0]);
+    const a=masts.length===2 || z<masts[1].z ? masts[0] : masts[1];
+    const b=a===masts[0]?masts[1]:masts[2];
+    const t=smooth(a.z,b.z,z), left=offset(a), right=offset(b);
+    return [lerp(left[0],right[0],t),lerp(left[1],right[1],t)];
+  }
+};
+
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 // Integrate the cut canvas once, before the CPU mesh is released. Spars, holes
 // and fittings carry no sail area. A differently dyed repair can share this plan.
@@ -23151,7 +23258,7 @@ function measureCanvas(square,...pieces) {
   }
   return {area,y:yMoment/area,z:zMoment/area,low,high,chord:area/(high-low)};
 }
-function rigAirState(sails) {
+function rigAirState(sails, ship, mastPlan) {
   const panels=[], byPlan=new Map();
   let area=0,height=0,balanceZ=0;
   const loads=sails.map(sail=>{
@@ -23162,7 +23269,8 @@ function rigAirState(sails) {
     area+=p.area; height+=p.area*p.y; balanceZ+=p.area*(sail.z+p.z);
     return panel;
   });
-  return {sails,panels,loads,area,height:height/area,balanceZ:balanceZ/area};
+  return {sails,panels,loads,area,height:height/area,balanceZ:balanceZ/area,
+    strain:RigStrain.create(mastPlan,panels,ship,area)};
 }
 function sailCoef(a) {
   // a: angle of attack (rad, 0..PI). returns [CL, CD]
@@ -23173,9 +23281,10 @@ function sailCoef(a) {
   const sa = Math.sin(a);
   return [CL, 0.06 + 0.15 * CL * CL + 1.25 * sa * sa];
 }
-function sailForces(boat,sails,windX,windZ,dt) {
-  if(boat.airRig?.sails!==sails) boat.airRig=rigAirState(sails);
-  const rig=boat.airRig, ship=boat.ship;
+function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
+  if(boat.airRig?.sails!==sails) boat.airRig=rigAirState(sails,boat.ship,mastPlan);
+  const rig=boat.airRig, ship=boat.ship, strain=RigStrain.enabled?rig.strain:null;
+  if (strain) RigStrain.begin(strain);
   const cr=Math.cos(boat.roll),sr=Math.sin(boat.roll),cp=Math.cos(boat.pitch),sp=Math.sin(boat.pitch);
   // Angular velocity in the rotating hull frame, for Ry(heading) Rx(pitch) Rz(roll).
   const wx=boat.pv*cr+boat.yawRate*cp*sr, wy=-boat.pv*sr+boat.yawRate*cp*cr, wz=boat.rv-boat.yawRate*sp;
@@ -23264,6 +23373,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
     // is integrated once per physical sail, including its exposed fraction.
     const areaShare=cut.area*p.open/rig.area, scale=areaShare*ship.drive*(.011/.6125);
     const fx=scale*(p.pressure*p.nx+qAir*tangent*p.cx), fz=scale*(p.pressure*p.nz+qAir*tangent*p.cz);
+    if (strain) RigStrain.load(p,fx,fz);
     side+=cr*fx; drive+=cp*fz+sr*sp*fx; vertical+=cp*sr*fx-sp*fz;
     heel+=fx*p.y/rig.height;
     yaw+=(p.z-rig.balanceZ-.018*ship.length)*fx-p.x*fz;
@@ -23273,6 +23383,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
       jibArea+=areaShare; jibBillow+=areaShare*p.billow; jibLuff+=areaShare*p.luff;
     }
   }
+  if (strain) RigStrain.finish(strain,dt);
   boat.billow=billow/Math.max(.001,openArea); boat.luff=luff/Math.max(.001,openArea);
   boat.jibBillow=jibBillow/Math.max(.001,jibArea); boat.jibLuff=jibLuff/Math.max(.001,jibArea);
   boat.alpha=alpha/Math.max(.001,openArea); boat.sailLoadRevision++;
@@ -23638,7 +23749,7 @@ const Boat = {
       const yard=lee*tack*clamp(Math.PI/2-bFree,0,1.04);
       this.yard+=(yard-this.yard)*-Math.expm1(-dt*1.9);
     }
-    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt);
+    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
     const windage=.0011*aws*aws;
     const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
     const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
@@ -29077,7 +29188,11 @@ const Snd = {
       this.foley = foley;
       return true;
     }).catch(() => false);
-    C.addEventListener('statechange',()=>{if(C.state!=='running')CampAudio.leave(true);});
+    C.addEventListener('statechange',()=>{
+      if (C.state==='running') return;
+      this.strainRig=null;
+      CampAudio.leave(true);
+    });
     document.addEventListener('visibilitychange',()=>{if(document.hidden)CampAudio.leave(true);});
     window.addEventListener('pagehide',()=>CampAudio.leave(true));
     this.ready = true;
@@ -29327,8 +29442,31 @@ const Snd = {
     if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.contact);
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
+    this.updateRigStrain();
     this.soundDeckMotion(near, s.rv);
     this.music();
+  },
+  updateRigStrain() {
+    const strain=RigStrain.enabled?Boat.airRig?.strain:null, event=strain?.event;
+    if (this.strainRig!==strain) {
+      this.strainRig=strain;
+      this.strainEventId=event?.id || 0;
+      return;
+    }
+    if (!event || event.id===this.strainEventId) return;
+    this.strainEventId=event.id;
+    if (strain.time-event.time>.85 || Boat.area<.04) return;
+    this.soundRigStrain(strain,event);
+  },
+  soundRigStrain(strain,event) {
+    const mast=event.mast, y=lerp(mast.base,mast.top,.68);
+    const shift=RigStrain.offset(strain,y,mast.z);
+    const [distance,pan]=this.location(...M4.xform(Boat.model,[shift[0],y,mast.z+shift[1]]));
+    const level=.37*event.level/(1+(distance/12)**1.35);
+    const out=this.fxPan(pan,.04), t=this.ctx.currentTime, pitch=this.hullPitch();
+    this.burst(this.pink,t,.093,750*pitch,1.4,level,'bandpass',out,.008,410*pitch,strain.random());
+    const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
+    ring.onended=()=>out.disconnect();
   },
   resetDeckMotion() {
     this.deckShip = Boat.ship;
@@ -29367,7 +29505,7 @@ const Snd = {
     param.exponentialRampToValueAtTime(Math.max(.000001, peak * .002), t + dur);
     param.linearRampToValueAtTime(0, t + dur + .009);
   },
-  burst(buf, t, dur, f, q, vol, type = 'bandpass', dest = this.amb, attack = .012, endHz = f) {
+  burst(buf, t, dur, f, q, vol, type = 'bandpass', dest = this.amb, attack = .012, endHz = f, offset = voyageRandom()) {
     const s = this.ctx.createBufferSource(), fl = this.flt(type, f, q), gg = this.g(0);
     s.buffer = buf; s.loop = true;
     fl.frequency.setValueAtTime(f, t);
@@ -29375,7 +29513,7 @@ const Snd = {
     this.envelope(gg.gain, t, dur, Math.max(.000001, vol), attack);
     s.connect(fl); fl.connect(gg); gg.connect(dest);
     s.addEventListener('ended', () => { s.disconnect(); fl.disconnect(); gg.disconnect(); }, {once:true});
-    s.start(t, voyageRandom() * buf.duration); s.stop(t + dur + .012);
+    s.start(t, offset * buf.duration); s.stop(t + dur + .012);
     return {s, fl, gg};
   },
   tone(t, dur, startHz, endHz, level, dest = this.amb, type = 'sine', attack = .008) {
@@ -41579,10 +41717,21 @@ function deckParcel(kind) {
   const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
 }
 
+const rigidSpars=[1,0,0,0];
+function bindRigFlex(P,state,parts) {
+  const strain=RigStrain.enabled ? state.airRig?.strain : null;
+  const count=strain && strain.plan===parts.flexMasts ? strain.masts.length : 0;
+  if (count) {
+    setU(P,'uRigMastFrame',strain.field);
+    setU(P,'uRigMastBend',strain.bend);
+  }
+  setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
+  return count;
+}
 function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uHullWash',state.hullWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
-  const model = state.model, apparent = state.apparent;
+  const model = state.model, apparent = state.apparent, mastCount=bindRigFlex(P,state,parts);
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
   if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
@@ -41595,6 +41744,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
   if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
+  if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.owner===Freight.owner) {
     const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');
@@ -41623,6 +41773,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
     const yaw = square ? state.yard : jib ? 0 : state.boom;
     const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
+    if (mastCount) setU(P,'uRigFlexTransform',[mast[0],mast[8],sail.z,mastCount]);
     setU(P, 'uModel', M4.mul(model,mast));
     setU(P, 'uRigKind', square ? 2 : jib ? 1 : sail.rig === 'claw' ? 4 : sail.rig === 'gaff' ? 5 : state.ship.id === 'junk' ? 3 : 0);
     setU(P, 'uReef', [sail.footY, area]);
@@ -41642,13 +41793,14 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
+  if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
   drawRunningRig(P,parts,state,filtered);
-
+  if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
 }
 
 function drawFilteredRigging(W, lightVP, lantern) {
   const p=PR.rigging; gl.useProgram(p.p);
-  boatCommon(p,W,lantern);
+  boatCommon(p,W,lantern); bindRigFlex(p,Boat,vessel);
   if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
   setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
   gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);

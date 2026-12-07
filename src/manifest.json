@@ -35,6 +35,7 @@
     "world/landmarks.js",
     "world/archaeology-props.js",
     "vessels/deck-wash.js",
+    "vessels/rig-strain.js",
     "vessels/sailing.js",
     "wildlife/flying-fish.js",
     "wildlife/ice-and-reef.js",

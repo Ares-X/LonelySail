@@ -17,7 +17,30 @@ const wheelWood = {felloe:36, spoke:37};
 // Mean albedo of the tarred hemp, shared by the tubes and the filtered sailing rig.
 const pearlHemp = [.8439,.7395,.5916], pearlSheetTone = .15;
 const pearlYardZ = .34;
-const VS_BOAT = PREC + `
+// The same boat-space shear follows the mast, its sail corners and every
+// standing and running rope span through colour, reflection and shadow.
+const GLSL_RIG_FLEX = `
+uniform vec4 uRigMastFrame[3],uRigMastBend[3],uRigFlexTransform;
+vec2 rigMastBend(int i,float height){
+  vec4 f=uRigMastFrame[i];
+  float h=clamp((height-f.y)*f.z,0.,1.);
+  return h*h*(2.-h)*uRigMastBend[i].xy;
+}
+vec2 rigFlexOffset(float z,float y){
+  if(uRigFlexTransform.w<.5) return vec2(0.);
+  if(uRigFlexTransform.w<1.5) return rigMastBend(0,y);
+  if(uRigFlexTransform.w<2.5 || z<uRigMastFrame[1].x)
+    return mix(rigMastBend(0,y),rigMastBend(1,y),smoothstep(uRigMastFrame[0].x,uRigMastFrame[1].x,z));
+  return mix(rigMastBend(1,y),rigMastBend(2,y),smoothstep(uRigMastFrame[1].x,uRigMastFrame[2].x,z));
+}
+vec3 flexRigPoint(vec3 p){
+  if(uRigFlexTransform.w<.5) return p;
+  float c=uRigFlexTransform.x,s=uRigFlexTransform.y;
+  vec2 d=rigFlexOffset(c*p.z-s*p.x+uRigFlexTransform.z,p.y);
+  p.xz+=vec2(c*d.x-s*d.y,s*d.x+c*d.y);
+  return p;
+}`;
+const VS_BOAT = PREC + GLSL_RIG_FLEX + `
 layout(location=4) in vec2 aSleeveUV;
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in float aMat;
 layout(location=5) in vec2 aBatten; // junk sail: batten centre height and rake
@@ -301,7 +324,7 @@ void main(){
     float zt=max(-p.z-1.,0.);
     p.y+=uBend*zt*zt*.035+uFluke*smoothstep(4.,7.6,-p.z)*(-p.z-4.)*.35;
   }
-  vec4 w=uModel*vec4(p,1.);
+  vec4 w=uModel*vec4(flexRigPoint(p),1.);
   vW=w.xyz; vN=mat3(uModel)*n; vC=aCol; vM=washDeck || (uRigKind==4. && aMat==16.) ? 15. : aMat;
   if(aMat==${vesselMaterial.boltRope}.) vM=2.;
   vec2 rel=w.xz-uCamXZ; w.y-=dot(rel,rel)*7.848e-8;
@@ -1381,13 +1404,14 @@ void main(){
 // A stay can be much narrower than a pixel. Project the physical diameter
 // and integrate its cross section over a pixel instead of rounding it to an
 // MSAA sample. The endpoints and sag come from the same rig as the shadow.
-const VS_RIGGING = PREC + `
+const VS_RIGGING = PREC + GLSL_RIG_FLEX + `
 layout(location=0) in vec4 aStart; layout(location=1) in vec4 aEnd; layout(location=2) in vec4 aFiberRun;
 uniform mat4 uVP,uModel; uniform vec2 uViewport; uniform float uFocalPixels;
 flat out vec4 vLine; flat out vec2 vRadii; flat out vec3 vAxis,vFiber;
 out vec3 vWorld; out float vTurns;
 void main(){
-  vec3 a=(uModel*vec4(aStart.xyz,1.)).xyz,b=(uModel*vec4(aEnd.xyz,1.)).xyz;
+  vec3 a=(uModel*vec4(flexRigPoint(aStart.xyz),1.)).xyz;
+  vec3 b=(uModel*vec4(flexRigPoint(aEnd.xyz),1.)).xyz;
   vec4 ca=uVP*vec4(a,1.), cb=uVP*vec4(b,1.);
   // Clip the centreline before the perspective divide, including deck views
   // where one end of a shroud can pass behind the eye.

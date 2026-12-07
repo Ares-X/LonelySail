@@ -222,7 +222,11 @@ const Snd = {
       this.foley = foley;
       return true;
     }).catch(() => false);
-    C.addEventListener('statechange',()=>{if(C.state!=='running')CampAudio.leave(true);});
+    C.addEventListener('statechange',()=>{
+      if (C.state==='running') return;
+      this.strainRig=null;
+      CampAudio.leave(true);
+    });
     document.addEventListener('visibilitychange',()=>{if(document.hidden)CampAudio.leave(true);});
     window.addEventListener('pagehide',()=>CampAudio.leave(true));
     this.ready = true;
@@ -472,8 +476,31 @@ const Snd = {
     if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.contact);
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
+    this.updateRigStrain();
     this.soundDeckMotion(near, s.rv);
     this.music();
+  },
+  updateRigStrain() {
+    const strain=RigStrain.enabled?Boat.airRig?.strain:null, event=strain?.event;
+    if (this.strainRig!==strain) {
+      this.strainRig=strain;
+      this.strainEventId=event?.id || 0;
+      return;
+    }
+    if (!event || event.id===this.strainEventId) return;
+    this.strainEventId=event.id;
+    if (strain.time-event.time>.85 || Boat.area<.04) return;
+    this.soundRigStrain(strain,event);
+  },
+  soundRigStrain(strain,event) {
+    const mast=event.mast, y=lerp(mast.base,mast.top,.68);
+    const shift=RigStrain.offset(strain,y,mast.z);
+    const [distance,pan]=this.location(...M4.xform(Boat.model,[shift[0],y,mast.z+shift[1]]));
+    const level=.37*event.level/(1+(distance/12)**1.35);
+    const out=this.fxPan(pan,.04), t=this.ctx.currentTime, pitch=this.hullPitch();
+    this.burst(this.pink,t,.093,750*pitch,1.4,level,'bandpass',out,.008,410*pitch,strain.random());
+    const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
+    ring.onended=()=>out.disconnect();
   },
   resetDeckMotion() {
     this.deckShip = Boat.ship;
@@ -512,7 +539,7 @@ const Snd = {
     param.exponentialRampToValueAtTime(Math.max(.000001, peak * .002), t + dur);
     param.linearRampToValueAtTime(0, t + dur + .009);
   },
-  burst(buf, t, dur, f, q, vol, type = 'bandpass', dest = this.amb, attack = .012, endHz = f) {
+  burst(buf, t, dur, f, q, vol, type = 'bandpass', dest = this.amb, attack = .012, endHz = f, offset = voyageRandom()) {
     const s = this.ctx.createBufferSource(), fl = this.flt(type, f, q), gg = this.g(0);
     s.buffer = buf; s.loop = true;
     fl.frequency.setValueAtTime(f, t);
@@ -520,7 +547,7 @@ const Snd = {
     this.envelope(gg.gain, t, dur, Math.max(.000001, vol), attack);
     s.connect(fl); fl.connect(gg); gg.connect(dest);
     s.addEventListener('ended', () => { s.disconnect(); fl.disconnect(); gg.disconnect(); }, {once:true});
-    s.start(t, voyageRandom() * buf.duration); s.stop(t + dur + .012);
+    s.start(t, offset * buf.duration); s.stop(t + dur + .012);
     return {s, fl, gg};
   },
   tone(t, dur, startHz, endHz, level, dest = this.amb, type = 'sine', attack = .008) {

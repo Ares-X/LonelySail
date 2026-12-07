@@ -1205,7 +1205,7 @@ function addPearlRig(B, ship, tip) {
   line(point(mizzen,mizzen.top-.61),mix3(heel,peak,.82),.031);
   const lateenTack=mix3(heel,peak,.035), lateenHead=mix3(heel,peak,.96);
   triangle('lateen',lateenTack,lateenHead,point(mizzen,6.55,-4.92),[.044,.041,.037],courses,-11.80);
-  return sails;
+  return {sails,flexMasts:[fore,main,mizzen].map(mast=>({z:mast.z,top:mast.top,base:mast.partners+.42}))};
 }
 
 function addPearlAnchor(B,ship,side) {
@@ -1363,7 +1363,7 @@ function buildBlackPearl(ship) {
   for(const side of [-1,1]) addPearlAnchor(hull,ship,side);
   const lantern=addPearlGallery(hull,ship,quarterLevel);
   addPearlProw(hull,ship);
-  const sails=addPearlRig(hull,ship,tip);
+  const {sails,flexMasts}=addPearlRig(hull,ship,tip);
   const hub=[0,quarterLevel+.94,-8.4],pivot=[0,deck(-13)-.24,-13.09];
   addWheelBitts(hull,hub,quarterLevel,oak,bronze);
   addRudderBlade(rudder,[[.78,.10],[.64,-.52],[-1.08,-1.02],[-2.43,-.85],[-2.66,-.30],[-1.47,.08]],.28,oak);
@@ -1371,7 +1371,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,flexMasts,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     deckStations:{
       bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
