@@ -23,7 +23,9 @@ async function checkShoal(page) {
     if(!hit) throw Error('no surfacing fish returned through the film in 90 seconds');
     const rate = 48000, ctx = new OfflineAudioContext(2, 5.7*rate, rate);
     window.AudioContext = function () { return ctx; };
-    Snd.init(); Snd.setVol(0, .85);
+    Snd.init();
+    if (Snd.ctx!==ctx) throw Error('Fish contacts must render into the OfflineAudioContext being measured');
+    Snd.setVol(0, .85);
     const events = [[.22,5,true], [.57,5,true], [.92,5,false], [2.25,5,true], [3.6,45,true], [4.8,45,false]];
     const waits = events.map(([when]) => ctx.suspend(when));
     const rendering = ctx.startRendering(), particles = [];
@@ -168,8 +170,14 @@ async function main() {
       'wind falls gradually, with spray fading as the wind sea subsides');
     assert.ok(cove.coast < 100 && calm.coast > 1000 && cove.shore < -49 &&
       surf.shore > -65 && surf.shore > cove.shore + 5, 'nearby run-up follows swell strength');
-    await page.goto(pathToFileURL(file).href + '?test');
-    await checkShoal(page);
+    // A saved voyage can resume its live sound graph on load. Give the separate
+    // offline fish-contact recording a fresh captain and its own Web Audio clock.
+    await page.close();
+    const shoal=await browser.newPage();
+    shoal.on('pageerror',e=>errors.push(e.message));
+    await shoal.goto(pathToFileURL(file).href+'?test');
+    await shoal.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await checkShoal(shoal);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
