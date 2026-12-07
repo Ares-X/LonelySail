@@ -7,7 +7,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const game=pathToFileURL(qaGamePath()).href+'?test';
 
 async function ready(page) {
-  await page.goto(game); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await page.goto(game);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  await page.evaluate(()=>sailQA.render());
 }
 
 async function verifyWatch(page) {
