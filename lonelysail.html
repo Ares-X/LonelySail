@@ -2165,13 +2165,25 @@ SOFTWARE. -->
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
-  function readFile(url) {
-    if (!downloads.has(url)) {
-      downloads.set(url,fetch(url).then(response=>{
+  // Leave bandwidth for the game while the first ship is on screen. Once the
+  // runtime arrives, fill the remaining connections with the whole voyage kit.
+  const waiting=[];
+  let active=0, parallel=2;
+  function pumpDownloads() {
+    while (active<parallel && waiting.length) {
+      const {url,resolve,reject}=waiting.shift();
+      active++;
+      fetch(url,{priority:'low'}).then(response=>{
         if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
           throw Error('航行资源读取失败：'+url+' ('+response.status+')');
         return response.blob();
-      }));
+      }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
+    }
+  }
+  function readFile(url) {
+    if (!downloads.has(url)) {
+      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); }));
+      pumpDownloads();
     }
     return downloads.get(url);
   }
@@ -2182,6 +2194,7 @@ SOFTWARE. -->
     script.src=bundle; script.fetchPriority='high';
     script.onerror=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
     script.onload=()=>{
+      parallel=6; pumpDownloads();
       if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
         showError('航行程序未完整载入，请刷新页面。');
     };
@@ -22513,24 +22526,25 @@ x+Math.sin(approachBearing)*660:station.x+(voyage?.dx||0);Waves.originZ=fromRlye
 distance;S.wt=resumeVoyage.airTime;manualPace.fast=resumeVoyage.fast===true;manualPace.sync()}if(companionDeparture){Waves.originX=companionDeparture.x;Waves.originZ=companionDeparture.z}Islands.update(0);Weather.hour=resumeVoyage?.hour??voyage?.
 hour??harbourPassage?.hour??(fromRlyeh?10.4:6.52);byId("practice-return").hidden=!isVoyagePreview();const practiceWeather=QS.has("weather-practice")&&isVoyagePreview()?OVR[Number(QS.get("weather-practice"))]:null;Weather.init(practiceWeather||
 (resumeVoyage?OVR[resumeVoyage.weather]:fromRlyeh?rlyehFront:OVR.find(p=>p.name===(harbourPassage?.weather||voyage?.weather))));if(resumeVoyage?.hourTgt!=null)Weather.jumpHour(resumeVoyage.hourTgt);byId("weather-mode").value=String(Weather.
-ovr);Waves.windAng=Weather.windBearing(0);Boat.heading=fromRlyeh?sleeperBank.yaw+Math.PI+.24:Waves.windAng-Math.PI/2-.07;if(companionDeparture)Boat.heading=companionDeparture.heading;if(fromRlyeh)Cam.yawOff=0;Boat.u=2;Boat.sheet=.9;Boat.autoTrim=
-true;if(harbourPassage){Boat.heading=-Math.PI/4;Boat.area=.8;Cam.yawRest=Cam.yawOff=38*radiansPerDegree;Cam.dist=14;Cam.pitch=.11}if(voyage){if(voyage.course!=null)Boat.heading=-voyage.course*Math.PI/180;Boat.u=voyage.speed??2.4;Boat.area=voyage.
-area??1;if(!fromRlyeh){Cam.mode=voyage.view??0;Cam.yawRest=Cam.yawOff=(voyage.orbit??24)*Math.PI/180;Cam.dist=voyage.distance??16;Cam.pitch=voyage.pitch??.1;Cam.frameX=voyage.frameX||0;Cam.frameY=voyage.frameY||0;Cam.minFrameAspect=voyage.minFrameAspect;
-Cam.vistaRange=voyage.vistaRange;Cam.vistaEye=voyage.vistaEye;Cam.deckEye=voyage.deckEye}}if(resumeVoyage){const{heading,u,v,area,sheet,autoTrim}=resumeVoyage;Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});VoyageSurvival.ship=Boat.ship.
-id;VoyageSurvival.flood=resumeVoyage.flood;S.simT=resumeVoyage.waveTime}WMap.build();function warm(sec){for(let i=0;i<sec*30;i++)step(1/30)}const launch=byId("launch");function resumeVoyageAudio(){const ctx=Snd.ctx;if(!runtimeHalted&&ctx&&!document.
-hidden&&ctx.state!=="running"&&ctx.state!=="closed"){ctx.resume().catch(e=>console.warn("audio resume",e))}}document.addEventListener("visibilitychange",()=>{resetVoyageClock();if(document.hidden){resetInput();Storm.pending=null;VoyageLog.flush(
-true)}if(!Snd.ready)return;if(document.hidden)Snd.ctx.suspend().catch(e=>console.warn("audio suspend",e));else resumeVoyageAudio()});addEventListener("pagehide",resetVoyageClock);addEventListener("pageshow",resetVoyageClock);document.addEventListener(
-"freeze",resetVoyageClock);document.addEventListener("resume",resetVoyageClock);function syncVoyageAudio(){bootRoot.toggleAttribute("data-underway",underway);if(underway){const hud=byId("hud");if(!hud.classList.contains("underway")){hud.classList.
-add("underway");byId("sail-orders").prepend(launch)}launch.hidden=Snd.ctx?.state==="running";if(!launch.hidden){launch.textContent="开启声音";launch.title="开启航行声音"}}Storm.resumeThunder()}function activateVoyageAudio(castOff=false){
+ovr);Waves.windAng=Weather.windBearing(0);const harbourReach=Waves.windAng-Math.PI/2-.07;Boat.heading=fromRlyeh?sleeperBank.yaw+Math.PI+.24:harbourReach;if(companionDeparture)Boat.heading=companionDeparture.heading;if(fromRlyeh)Cam.yawOff=0;
+Boat.u=2;Boat.sheet=.9;Boat.autoTrim=true;if(harbourPassage){Boat.area=.8;Cam.yawRest=Cam.yawOff=38*radiansPerDegree;Cam.dist=14;Cam.pitch=.11}if(voyage){if(voyage.course!=null)Boat.heading=-voyage.course*Math.PI/180;Boat.u=voyage.speed??2.4;
+Boat.area=voyage.area??1;if(!fromRlyeh){Cam.mode=voyage.view??0;Cam.yawRest=Cam.yawOff=(voyage.orbit??24)*Math.PI/180;Cam.dist=voyage.distance??16;Cam.pitch=voyage.pitch??.1;Cam.frameX=voyage.frameX||0;Cam.frameY=voyage.frameY||0;Cam.minFrameAspect=
+voyage.minFrameAspect;Cam.vistaRange=voyage.vistaRange;Cam.vistaEye=voyage.vistaEye;Cam.deckEye=voyage.deckEye}}if(resumeVoyage){const{heading,u,v,area,sheet,autoTrim}=resumeVoyage;Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});VoyageSurvival.
+ship=Boat.ship.id;VoyageSurvival.flood=resumeVoyage.flood;S.simT=resumeVoyage.waveTime}WMap.build();function warm(sec){for(let i=0;i<sec*30;i++)step(1/30)}const launch=byId("launch");function resumeVoyageAudio(){const ctx=Snd.ctx;if(!runtimeHalted&&
+ctx&&!document.hidden&&ctx.state!=="running"&&ctx.state!=="closed"){ctx.resume().catch(e=>console.warn("audio resume",e))}}document.addEventListener("visibilitychange",()=>{resetVoyageClock();if(document.hidden){resetInput();Storm.pending=null;
+VoyageLog.flush(true)}if(!Snd.ready)return;if(document.hidden)Snd.ctx.suspend().catch(e=>console.warn("audio suspend",e));else resumeVoyageAudio()});addEventListener("pagehide",resetVoyageClock);addEventListener("pageshow",resetVoyageClock);
+document.addEventListener("freeze",resetVoyageClock);document.addEventListener("resume",resetVoyageClock);function syncVoyageAudio(){bootRoot.toggleAttribute("data-underway",underway);if(underway){const hud=byId("hud");if(!hud.classList.contains(
+"underway")){hud.classList.add("underway");byId("sail-orders").prepend(launch)}launch.hidden=Snd.ctx?.state==="running";if(!launch.hidden){launch.textContent="开启声音";launch.title="开启航行声音"}}Storm.resumeThunder()}function activateVoyageAudio(castOff=false){
 if(runtimeHalted)return;try{if(!Snd.ready){Snd.init();Snd.ctx.addEventListener("statechange",syncVoyageAudio)}resumeVoyageAudio();UI.applyVol();if(castOff)Snd.castOff()}catch(e){console.warn("audio",e)}syncVoyageAudio()}function voyageGesture(){
 if(bootRoot.dataset.boot!=="ready")return;if(underway&&!Snd.ready)activateVoyageAudio();else resumeVoyageAudio()}addEventListener("click",voyageGesture,true);addEventListener("keydown",voyageGesture,true);addEventListener("pointerdown",resumeVoyageAudio,
-true);function steadyDeparture(){if(!PassagePilot.target&&SailTrial.phase!=="sailing")PassagePilot.departureHeading=Boat.heading}function setSail(manual=false){if(!scenePresented&&bootRoot.hasAttribute("data-manual-frames"))render();if(bootRoot.
-dataset.boot!=="ready"){requestDeparture();return}if(manual)Cabin.close();if(VoyageSurvival.phase!=="aboard")return;if(underway){if(Snd.ctx?.state!=="running")activateVoyageAudio();return}if(isDeparturePreview())finishDeparturePreview();else{
-Boat.u=manual?2.4:2;if(manual)Boat.area=.8}underway=true;byId("keeper-call").hidden=true;manualPace.sync();steadyDeparture();activateVoyageAudio(true);UI.toast(PassagePilot.departureHeading!==null?"已稳住出港航向 · 转舵即可接管":
-"已启航")}document.removeEventListener("click",queueEarlyDeparture);launch.addEventListener("click",()=>setSail(true));resize();warm(resumeVoyage?.1:fromRlyeh?4:voyage?2.4:.5);if(!Anchorage.point&&(resumeVoyage?resumeVoyage.u>0:fromRlyeh||
-voyage&&voyage.speed!==0))steadyDeparture();if(!savedAnchorage){if(voyage?.site==="temple"){TempleView.update();TempleView.toggle();Cam.update(0)}if(voyage?.id==="15")Whales.surfacePass();if(voyage?.id==="16")Birds.morningPass();if(fromRlyeh){
-underway=true;Boat.u=2}}if(isVoyagePreview()&&QS.has("swell-practice"))Waves.startSurge();syncVoyageAudio();SeaBottles.init();EncounterWatch.init();Chart.openSharedWaypoint(location.hash);const sharedMarkId=QS.get("mark");if(sharedMarkId&&!Chart.
-target){const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);if(sharedMark)Chart.select(sharedMark)}observeVoyagePauses();bootRoot.setAttribute("data-controls-ready","");startVoyageRenderer();
+true);function steadyDeparture(heading=Boat.heading){if(!PassagePilot.target&&SailTrial.phase!=="sailing")PassagePilot.departureHeading=heading}function setSail(manual=false){if(!scenePresented&&bootRoot.hasAttribute("data-manual-frames"))render();
+if(bootRoot.dataset.boot!=="ready"){requestDeparture();return}if(manual)Cabin.close();if(VoyageSurvival.phase!=="aboard")return;if(underway){if(Snd.ctx?.state!=="running")activateVoyageAudio();return}const departureHeading=isDeparturePreview()?
+harbourReach:Boat.heading;if(isDeparturePreview())finishDeparturePreview();else{Boat.u=manual?2.4:2;if(manual)Boat.area=.8}underway=true;byId("keeper-call").hidden=true;manualPace.sync();steadyDeparture(departureHeading);activateVoyageAudio(
+true);UI.toast(PassagePilot.departureHeading!==null?"已稳住出港航向 · 转舵即可接管":"已启航")}document.removeEventListener("click",queueEarlyDeparture);launch.addEventListener("click",()=>setSail(true));resize();warm(resumeVoyage?
+.1:fromRlyeh?4:voyage?2.4:.5);if(!Anchorage.point&&(resumeVoyage?resumeVoyage.u>0:fromRlyeh||voyage&&voyage.speed!==0))steadyDeparture();if(!savedAnchorage){if(voyage?.site==="temple"){TempleView.update();TempleView.toggle();Cam.update(0)}if(voyage?.
+id==="15")Whales.surfacePass();if(voyage?.id==="16")Birds.morningPass();if(fromRlyeh){underway=true;Boat.u=2}}if(isVoyagePreview()&&QS.has("swell-practice"))Waves.startSurge();syncVoyageAudio();SeaBottles.init();EncounterWatch.init();Chart.
+openSharedWaypoint(location.hash);const sharedMarkId=QS.get("mark");if(sharedMarkId&&!Chart.target){const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);if(sharedMark)Chart.select(sharedMark)}observeVoyagePauses();bootRoot.setAttribute(
+"data-controls-ready","");startVoyageRenderer();
 </script>
 </body>
 </html>

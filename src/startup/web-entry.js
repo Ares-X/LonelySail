@@ -5,13 +5,25 @@
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
-  function readFile(url) {
-    if (!downloads.has(url)) {
-      downloads.set(url,fetch(url).then(response=>{
+  // Leave bandwidth for the game while the first ship is on screen. Once the
+  // runtime arrives, fill the remaining connections with the whole voyage kit.
+  const waiting=[];
+  let active=0, parallel=2;
+  function pumpDownloads() {
+    while (active<parallel && waiting.length) {
+      const {url,resolve,reject}=waiting.shift();
+      active++;
+      fetch(url,{priority:'low'}).then(response=>{
         if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
           throw Error('航行资源读取失败：'+url+' ('+response.status+')');
         return response.blob();
-      }));
+      }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
+    }
+  }
+  function readFile(url) {
+    if (!downloads.has(url)) {
+      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); }));
+      pumpDownloads();
     }
     return downloads.get(url);
   }
@@ -22,6 +34,7 @@
     script.src=bundle; script.fetchPriority='high';
     script.onerror=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
     script.onload=()=>{
+      parallel=6; pumpDownloads();
       if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
         showError('航行程序未完整载入，请刷新页面。');
     };

@@ -94,12 +94,13 @@ if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
 // Begin on a beam reach through the water between the light and the needles.
-Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : Waves.windAng - Math.PI / 2 - .07;
+const harbourReach=Waves.windAng-Math.PI/2-.07;
+Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
 if (companionDeparture) Boat.heading=companionDeparture.heading;
 if (fromRlyeh) Cam.yawOff = 0;
 Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
 if (harbourPassage) {
-  Boat.heading=-Math.PI/4; Boat.area=.8;
+  Boat.area=.8;
   Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
   Cam.dist=14; Cam.pitch=.11;
 }
@@ -176,8 +177,8 @@ addEventListener('click', voyageGesture, true);
 addEventListener('keydown', voyageGesture, true);
 addEventListener('pointerdown', resumeVoyageAudio, true);
 // The helmsman holds the heading the voyage opens on until the player steers.
-function steadyDeparture() {
-  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
+function steadyDeparture(heading=Boat.heading) {
+  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=heading;
 }
 function setSail(manual=false) {
   if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
@@ -188,6 +189,9 @@ function setSail(manual=false) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
   }
+  // The harbour circuit can be on any tack when the player takes over.
+  // Keep the hull's momentum and let the tiller come onto the clear outbound reach.
+  const departureHeading=isDeparturePreview() ? harbourReach : Boat.heading;
   if (isDeparturePreview()) finishDeparturePreview();
   else {
     Boat.u=manual ? 2.4 : 2;
@@ -195,7 +199,7 @@ function setSail(manual=false) {
   }
   underway=true;
   byId('keeper-call').hidden=true; manualPace.sync();
-  steadyDeparture();
+  steadyDeparture(departureHeading);
   activateVoyageAudio(true);
   UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }

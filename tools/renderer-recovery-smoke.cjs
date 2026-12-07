@@ -134,13 +134,13 @@ async function contextRestore(page) {
   assert.equal(await page.evaluate(()=>window.secondDocument===performance.timeOrigin),true);
   assert.match(await page.locator('#err').textContent(),/再次/);
   await Promise.all([page.waitForEvent('load'),page.locator('#err button').click()]);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded && bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[true,saved.coins,0]);
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
   await page.getByText('声音与画质',{exact:true}).click();
   await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
-  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded && bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[graphicsRecoveryMode,Ledger.state.coins,gl.getError()]),[false,saved.coins,0]);
   console.log('One automatic recovery, then a manual retry. Helm, cargo checkpoint, balance and quality reset survive.');
 }

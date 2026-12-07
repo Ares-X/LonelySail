@@ -100,6 +100,8 @@ async function checkChart(page) {
 }
 
 async function checkPhysicalWave(page) {
+  await page.locator('#launch').click();
+  await page.waitForFunction(()=>underway && bootRoot.dataset.boot==='ready');
   const wave=await page.evaluate(()=>{
     const sea=SeaRegions.places.find(place=>place.id==='squall-passage');
     Object.assign(Boat,{x:0,z:0,heading:0,u:0,v:0});

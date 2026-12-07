@@ -206,7 +206,7 @@ async function checkBrand(page, online) {
 async function checkIcons(page, online) {
   const icon = await page.locator('link[rel="icon"]').getAttribute('href');
   assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), icon);
-  assert.match(icon, online ? /^assets\/ui\/favicon\.[\da-f]{16}\.png$/ : /^data:image\/png;base64,/);
+  assert.match(icon, online ? /^blob:/ : /^data:image\/png;base64,/);
   assert.deepEqual(await page.evaluate(src => new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
