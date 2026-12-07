@@ -23,10 +23,10 @@ function verify(quality){
     gl.disable(gl.BLEND);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
     function read(camera,bytes){
       const elements=gl.drawElements,batch=multi?.multiDrawElementsWEBGL;
-      let indices=0;
-      gl.drawElements=function(...a){indices+=a[1];return elements.apply(gl,a);};
+      let indices=0,calls=0;
+      gl.drawElements=function(...a){calls++;indices+=a[1];return elements.apply(gl,a);};
       if(multi)multi.multiDrawElementsWEBGL=function(mode,counts,first,type,offsets,start,n){
-        for(let i=0;i<n;i++)indices+=counts[first+i];
+        calls++;for(let i=0;i<n;i++)indices+=counts[first+i];
         return batch.call(multi,mode,counts,first,type,offsets,start,n);
       };
       try{
@@ -34,7 +34,7 @@ function verify(quality){
         mesh.draw(inputs[0],inputs[1],camera);
         gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
       }finally{gl.drawElements=elements;if(multi)multi.multiDrawElementsWEBGL=batch;}
-      return indices;
+      return {indices,calls};
     }
     const full=read(null,reference),clipped=read(inputs[2],visible);
     let changed=0,covered=0;
@@ -67,20 +67,24 @@ function verify(quality){
   url.search='?test&scene=04&seed=9848';
   try{
     for(const fallback of [false,true]){
-      const page=await browser.newPage({viewport:fallback?{width:390,height:650}:{width:768,height:432},offline:true});
+      const page=await browser.newPage({viewport:fallback?{width:390,height:844}:{width:768,height:432},offline:true});
       try{
         if(fallback)await page.addInitScript(()=>{
           const get=WebGL2RenderingContext.prototype.getExtension;
           WebGL2RenderingContext.prototype.getExtension=function(n){return n==='WEBGL_multi_draw'?null:get.call(this,n);};
         });
         await page.goto(url.href);await page.waitForFunction(()=>!!window.GAME);
-        for(const quality of fallback ? [.65] : [1,.85]){
+        for(const quality of fallback ? [1,.65] : [1,.85,.65]){
           const r=await page.evaluate(verify,quality);
           assert.equal(r.error,0);if(fallback)assert.equal(r.multi,false);
           for(const row of r.results){
             assert.equal(row.changed,0,JSON.stringify(row));
-            if(row.name==='nadir' || row.name==='zenith')assert.equal(row.full,row.clipped,JSON.stringify(row));
-            else assert.ok(row.clipped<row.full*.85,JSON.stringify(row));
+            if(!r.multi || row.name==='nadir' || row.name==='zenith'){
+              assert.deepEqual(row.clipped,row.full,JSON.stringify(row));
+            }else assert.ok(row.clipped.indices<row.full.indices*.85,JSON.stringify(row));
+          }
+          if(fallback && quality===1){
+            assert.deepEqual(r.results[0].full,{indices:566184,calls:28},'Ring-major contact draws at entry');
           }
           assert.ok(r.results[0].covered>1000);
           console.log(JSON.stringify({quality,...r}));
