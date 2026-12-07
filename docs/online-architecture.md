@@ -32,21 +32,24 @@
 
 签名采用 P-256 和 SHA-256。挑战用 HMAC 绑定站点和 API origin。客户端签名覆盖应用协议域、API origin、HTTP 方法、路径及查询、挑战和原始请求正文。服务端使用公钥摘要作为私有所有者 ID，并在同一个 D1 批事务中记录挑战、执行限流和应用操作。短笺返回字段只有 ID、文本、游戏坐标、创建及过期时间。页面以纯文本显示。边缘提供的 IP 仅用于突发限流和每日轮换的网络摘要，D1 不记录原始 IP。预生产密钥与数据库独立于生产和 LonelySky。[LonelySky 签名实现](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/src/identity-protocol.js) · [LonelySky 社区 Worker](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/backend/worker.js)
 
-## 预生产部署与费用边界
+## 部署与费用边界
 
-静态站继续由 Pages 工作流从 `release/next` 发布。Worker 使用独立的 `api-staging.lonelysail.app`，允许 `https://lonelysail-staging.pages.dev` 发起浏览器请求。生产 Pages 环境可留空 `LONELYSAIL_COMMUNITY_API`。预生产 Worker 发布使用 Cloudflare CLI 和项目现有的 esbuild。先确认 CLI 的所选专用账户与 Workers Free 订阅，再对目标 D1 应用迁移。
+静态站由 Pages 工作流发布。预生产使用 `api-staging.lonelysail.app`，只接受 `https://lonelysail-staging.pages.dev`。正式环境使用 `api.lonelysail.app`，只接受 `https://lonelysail.app`。两套环境各有 Worker、D1、SQLite Durable Object 命名空间、边缘限流命名空间及签名密钥，共用 LonelySail 专用账户的 Workers Free 配额。玩家存档与匿名身份随站点 origin 保存在浏览器。
+
+Worker 发布使用 Cloudflare CLI 和项目现有的 esbuild。先确认 CLI 的账户与 Workers Free 订阅。为所选环境应用 D1 迁移，并使用同一环境生成部署产物。
 
 ```sh
 export CLOUDFLARE_ACCOUNT_ID="$(gh variable get CLOUDFLARE_ACCOUNT_ID)"
-export LONELYSAIL_BOTTLES_DATABASE_ID='<staging D1 UUID>'
+environment=staging # 正式环境使用 production
+export LONELYSAIL_BOTTLES_DATABASE_ID='<所选环境的 D1 UUID>'
 cf d1 migrations apply "$LONELYSAIL_BOTTLES_DATABASE_ID" --dir backend/migrations
-staging_build="$(mktemp -d)"
-node backend/prepare-staging.cjs "$staging_build"
-(cd "$staging_build" && cf deploy --prebuilt --dry-run --no-provision)
-(cd "$staging_build" && cf deploy --prebuilt --no-provision)
+community_build="$(mktemp -d)"
+node backend/prepare-community.cjs "$environment" "$community_build"
+(cd "$community_build" && cf deploy --prebuilt --dry-run --no-provision)
+(cd "$community_build" && cf deploy --prebuilt --no-provision)
 ```
 
-首次发布时，最后一条命令需通过 `--secrets-file` 提供带有独立 32 字节以上随机 `CHALLENGE_SECRET` 的受限权限临时文件。后续发布沿用已注入的密钥。发布后用带试玩站 `Origin` 的 `GET /v1/health` 确认数据库连通，再设置 GitHub `cloudflare-staging` 环境的 `LONELYSAIL_COMMUNITY_API`。Worker 发布与 Pages 发布独立，API v1 兼容更新可先发 Worker。需要及时暂停时，用 `LONELYSAIL_COMMUNITY_ENABLED=false` 生成并发布 Worker，动态 API 返回 503。删除网页的环境变量并重新构建可隐藏整个入口。
+首次发布时，在最后一条命令通过 `--secrets-file` 提供含独立高熵 `CHALLENGE_SECRET` 的受限权限临时 JSON 文件。后续发布沿用该环境已注入的密钥。以对应站点 `Origin` 分别验证 `GET /v1/health` 与 `GET /v1/encounters/health` 后，在 GitHub 对应的 `cloudflare-staging` 或 `cloudflare-production` 环境配置 `LONELYSAIL_COMMUNITY_API`。正式网页随 `release/next → main` 发布接入。Worker 发布与 Pages 发布独立，兼容的 API 更新可先发布 Worker。设置 `LONELYSAIL_COMMUNITY_ENABLED=false` 重新部署 Worker 会暂停动态 API，`LONELYSAIL_ENCOUNTERS_ENABLED=false` 可单独暂停偶遇。删除网页的环境变量并重新部署可隐藏整个入口。
 
 审核员可在专用 D1 按 `reports.created_at` 查看举报并以 `bottle_id` 关联短笺。确认需要下架时，向对应 `bottles.id` 设置毫秒时间戳 `hidden_at`，作者仍可查看和撤回。服务每 30 分钟按有效期索引批量清理过期数据。
 
@@ -67,13 +70,13 @@ node backend/prepare-staging.cjs "$staging_build"
 
 双方只交换一次完整 offer 和 answer。ICE 只配置 Cloudflare STUN，直连可能向对端暴露网络地址。直连失败时继续单机航行。连通后水平位置、船型、航向和帆态每秒最多发送两次，经无序、零重传的 DataChannel 直达对端，附带单连接序号。信令服务只收海区与握手信息。对端限制单帧大小和输入频率，过期姿态自动消失。WebGL2 使用现有船型截面生成低细节船影，插值使用世界短弧，本地采样波面浮动。远端实体不会改变本船物理、任务或经济。传输层直接移植 LonelySky 的丢弃积压样本、序号检查、UTF-8 帧限长、通道属性校验与当前 ICE 路径读取。孤帆沿用自己的船位数据和 v1 信令格式。 [LonelySky 原生传输源码](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/src/native-broker-transport.js) · [LonelySky 船位通道](https://github.com/Ares-X/LonelySky/blob/d29858f322f735e122ef45c9c524f0ce104f5200/docs/webrtc-pose-channel.md) · [Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/faq/)
 
-与漂流瓶共用预生产域名 `api-staging.lonelysail.app`。设置 `LONELYSAIL_ENCOUNTERS_ENABLED=false` 重发 Worker 可单独暂停偶遇。费用按首次挑战和握手、DO 票据/租约操作、入站 WebSocket 消息与告警计量。连续 1 小时约 144 条续约/客户端。以 48 人全天在线估算，心跳约折合 8,300 次 DO 计费请求/日，另含握手、海区变化、SQLite 操作和告警。船位数据不会增加服务端帧流量。最终容量取决于边缘请求、DO 时长、SQLite 行操作及真实连接成功率。[Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+偶遇和漂流瓶共用各自环境的 Worker 域名。设置 `LONELYSAIL_ENCOUNTERS_ENABLED=false` 重发 Worker 可单独暂停偶遇。费用按首次挑战和握手、DO 票据/租约操作、入站 WebSocket 消息与告警计量。连续 1 小时约 144 条续约/客户端。以 48 人全天在线估算，心跳约折合 8,300 次 DO 计费请求/日，另含握手、海区变化、SQLite 操作和告警。船位数据不会增加服务端帧流量。最终容量取决于边缘请求、DO 时长、SQLite 行操作及真实连接成功率。[Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
 此切片之外包括双方同意后的共享海况、邀请、鸣笛挥手、临时船队和海难互助。跨 ISP、不同 NAT 与手机真机验证用于决定后续上线范围。
 
 ## 验收入口
 
 - `npm run check` 包含签名、重放、越权、限流、环绕分页和过期测试。
-- `npm test -- chart-share community-bottles` 检查离线链接和两个浏览器上下文的漂流瓶流程。设置 `LONELYSAIL_STAGING_URL=https://lonelysail-staging.pages.dev` 可用同一流程验证预生产，测试会撤回自己发布的短笺。
+- `npm test -- chart-share community-bottles` 检查离线链接和两个浏览器上下文的漂流瓶流程。设置 `LONELYSAIL_COMMUNITY_TEST_URL` 可用同一流程验证预生产或正式站，测试会撤回自己发布的短笺。
 - `LONELYSAIL_ENCOUNTER_URL=https://lonelysail-staging.pages.dev node tools/encounters-e2e.cjs` 从正式游戏入口检查两浏览器实连、海区环绕、船位和帆态、退区、断网恢复及主动关闭。它通过 WebRTC 统计核对实际候选路径。可选 `LONELYSAIL_ENCOUNTER_CAPTURES` 保存屏幕截图。
-- 生产发布前仍需手机和桌面双真机、跨网络和不同 NAT 的测试，以及单机、空闲在线、同屏远端船的同机位帧时和内存对照。
+- 跨运营商、不同 NAT、手机真机及同屏远端船的帧时仍需独立验收。可将上述验收命令指向正式站，漂流瓶测试会撤回自己发布的测试内容。
