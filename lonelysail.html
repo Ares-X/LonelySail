@@ -13794,12 +13794,14 @@ void main(){
   float fade=1.-smoothstep(spacing*8.,spacing*10.,range);
   if(ring==1)fade*=smoothstep(32.,46.,range);
   fade*=smoothstep(5.,12.,range);
+  // Late droplets can still be visible when the cell reseeds or reaches its age cap.
+  fade*=smoothstep(0.,.16,min(cadence,1.78)-age);
   float scale=(ring==0?1.:1.68)*(.77+.49*random.x)*(.77+.12*min(6.,uSeaHeight));
   vec4 centre=uVP*vec4(site.x,0.,site.y,1.);
   bool drops=float(vid)>=uAerosolCount;
   if(drops)vid+=int(uDropStart-uAerosolCount);
   vSpray=vec4(0.);vJet=vec4(0.);gl_PointSize=1.;
-  if(fade<.002 || age>1.78 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
+  if(fade<.002 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
   // Correlated groups follow fingers of water tearing off the same ridge.
@@ -46918,13 +46920,13 @@ canvas.addEventListener('webglcontextlost', checkpointVoyageWrites);
 
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
 const ecoFrameInterval=1000/30;
-let nextEcoFrame=-Infinity;
+let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }
 function resetVoyageClock() {
-  last=null; nextEcoFrame=-Infinity;
+  last=null; nextEcoFrame=-Infinity; lastSlowFrameEnd=null;
   S.clockSlowed=false;
 }
 function observeVoyagePauses() {
@@ -46935,14 +46937,17 @@ function observeVoyagePauses() {
     observer.observe(panel,{attributeFilter:['open']});
   }
 }
-function advanceFrame(elapsed) {
+function advanceFrame(elapsed, betweenFramesMs=0) {
   if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
   const presentDt=Math.min(elapsed,.5);
   const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
   // The skipper still works the sheets at real-time speed in manual cruise.
   // The pilot trims in simulation time and may downshift before landfall.
   const inputScale=presentDt/interval;
-  const deadline=performance.now()+7;
+  // Use at most 9 ms of the gap between slow game callbacks. Reserve the
+  // first 16 ms and keep the usual budget after an isolated stall.
+  const extraMs=betweenFramesMs>16 ? Math.min(9,(betweenFramesMs-16)*.25) : 0;
+  const deadline=performance.now()+7+extraMs;
   let remaining=interval, simulated=0;
   // Keep some progress after every visible stall. Discard the excess rather
   // than carrying old inputs into later frames, which can lead to a second stall.
@@ -46960,13 +46965,16 @@ function advanceFrame(elapsed) {
   const advanced=interval-remaining;
   // Fast passage already displays its measured multiplier. Surface overload
   // for normal sailing and fishing when their clock has materially slowed.
-  if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
-  else if (elapsed-advanced<.025) S.clockSlowed=false;
+  if (!PassagePilot.target && advanced<elapsed*.85) S.clockSlowed=true;
+  else if (PassagePilot.target || advanced>=elapsed*.95) S.clockSlowed=false;
   presentVoyage(presentDt,elapsed);
 }
 function frame(now) {
   const paused = modalPaused();
   const elapsed=last===null || paused ? 0 : (now-last)/1000;
+  const slowFrame=elapsed>=.04 && elapsed<=.5;
+  const betweenFramesMs=slowFrame && lastSlowFrameEnd!==null ? now-lastSlowFrameEnd : 0;
+  lastSlowFrameEnd=null;
   last=document.hidden || paused ? null : now;
   if (runtimeHalted) return;
   try {
@@ -46978,7 +46986,7 @@ function frame(now) {
         const simStart=measure ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(elapsed);
+          advanceFrame(elapsed,coverVisible ? 0 : betweenFramesMs);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
@@ -46998,6 +47006,7 @@ function frame(now) {
           (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
       coverWasVisible=coverVisible;
+      if (slowFrame && !coverVisible) lastSlowFrameEnd=performance.now();
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }
   } catch (error) {
