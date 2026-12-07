@@ -34204,6 +34204,8 @@ const PassagePilot = {
       if (castOffFromNet) FogVoyage.live.castOff=true;
       Boat.castOff(p.aim);
     }
+    // The chart was pausing the voyage until this handover to the pilot.
+    if (voyageChartPanel.open) resetVoyageClock();
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
@@ -41204,10 +41206,11 @@ const BIO = [0.15, 0.75, 1.0];
 // Authoritative voyage time and motion persist across presentation frames.
 const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 
+const voyagePausePanels = ['port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper'].map(id=>byId(id));
+const voyageChartPanel = byId('chart');
+
 function modalPaused() {
-  return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
-    (byId('chart').open && !PassagePilot.target);
+  return (voyageChartPanel.open && !PassagePilot.target) || voyagePausePanels.some(panel=>panel.open);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused()) return;
@@ -46223,6 +46226,14 @@ function resetVoyageClock() {
   last=null; nextEcoFrame=-Infinity;
   S.clockSlowed=false;
 }
+function observeVoyagePauses() {
+  const observer=new MutationObserver(records=>{
+    if (records.some(({target})=>target!==voyageChartPanel || !PassagePilot.target)) resetVoyageClock();
+  });
+  for (const panel of [...voyagePausePanels,voyageChartPanel]) {
+    observer.observe(panel,{attributeFilter:['open']});
+  }
+}
 function advanceFrame(elapsed) {
   if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
   const presentDt=Math.min(elapsed,.5);
@@ -46512,6 +46523,7 @@ if (sharedMarkId && !Chart.target) {
   const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
   if (sharedMark) Chart.select(sharedMark);
 }
+observeVoyagePauses();
 bootRoot.setAttribute('data-controls-ready','');
 startVoyageRenderer();
 </script>
