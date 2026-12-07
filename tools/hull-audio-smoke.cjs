@@ -61,6 +61,7 @@ async function measure(browser, file, name, scene, preset) {
     }
     const capture = !!process.env.HULL_AUDIO_CAPTURE;
     const row = await page.evaluate(async ({effects, rate, seconds, capture, name}) => {
+      if (!(await Snd.foleyReady)) throw Error('Unable to decode the offline voyage sound effects');
       const ctx = Snd.ctx, events = Object.fromEntries(effects.map(key => [key, []]));
       const heel = [];
       if (name === 'steady') {

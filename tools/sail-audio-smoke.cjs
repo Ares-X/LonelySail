@@ -15,6 +15,7 @@ async function main() {
     await page.goto(pathToFileURL(file).href + '?test');
     await page.locator('#launch').click();
     await page.waitForFunction(() => Snd.ready && Snd.ctx.state === 'running');
+    assert.ok(await page.evaluate(() => Snd.foleyReady), 'offline sail and rain recordings decode');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
     await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
