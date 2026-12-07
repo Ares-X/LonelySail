@@ -2,6 +2,7 @@ name: Source checks
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   push:
     branches: [release/next]
     paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/chromium.cjs']
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   release-source:
     name: Release from staging
-    if: github.base_ref == 'main'
+    if: github.base_ref == 'main' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - name: Verify release branch
@@ -41,7 +42,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && (github.base_ref != 'main' || !github.event.pull_request.draft)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -60,7 +61,7 @@ jobs:
           fi
 
   scenarios:
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    if: github.event_name != 'pull_request' || (github.base_ref == 'main' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     outputs:
       gameplay: ${{ steps.suite.outputs.gameplay }}
