@@ -60,6 +60,7 @@ async function check(page, storm) {
     }
     if(!breakerLips.mesh)throw Error('Storm programs did not produce visible wave geometry');
     const triangles=[], droplets=[];
+    let medium;
     const drawElements=gl.drawElementsInstanced, drawArrays=gl.drawArraysInstanced;
     gl.drawElementsInstanced=function(mode,n,type,offset,count){
       if(this.getParameter(this.CURRENT_PROGRAM)===breakerLips.program.p)
@@ -71,8 +72,25 @@ async function check(page, storm) {
         droplets.push(n*count);
       return drawArrays.call(this,mode,offset,n,count);
     };
-    try { GAME.render(); }
-    finally {
+    try {
+      GAME.render();
+      const actual=breakerLips.draw,spray=breakerLips.drawSpray;
+      const highProfile=RT.profile,highEye=Cam.dbgPos,highTarget=Cam.dbgTgt;
+      const selected=before.find(e=>e.seed>=.52 && e.strength>.20);
+      if(!selected)throw Error('Missing medium-tier fixture');
+      const point=[];BreakerEvents.section(selected,.5,S.simT,point);
+      const mx=point[0]-Waves.originX,mz=point[1]-Waves.originZ;
+      Cam.dbgPos=[mx-selected.dx*15+selected.dz*15,3,mz-selected.dz*15-selected.dx*15];
+      Cam.dbgTgt=[mx,Waves.height(mx,mz),mz];Cam.update(0);
+      // Use the native frame/depth targets; change only the supplemental draw tier.
+      breakerLips.draw=function(...args){RT.profile=renderProfiles.medium;try{return actual.apply(this,args);}finally{RT.profile=highProfile;}};
+      breakerLips.drawSpray=function(...args){RT.profile=renderProfiles.medium;try{return spray.apply(this,args);}finally{RT.profile=highProfile;}};
+      try{GAME.render();medium={count:breakerLips.count,triangles:triangles.pop(),droplets:droplets.pop()};}
+      finally{
+        breakerLips.draw=actual;breakerLips.drawSpray=spray;
+        Cam.dbgPos=highEye;Cam.dbgTgt=highTarget;Cam.update(0);
+      }
+    } finally {
       gl.drawElementsInstanced=drawElements;
       gl.drawArraysInstanced=drawArrays;
     }
@@ -83,6 +101,54 @@ async function check(page, storm) {
     const eventMotion=Math.hypot(later[0]-center[0],later[1]-center[1]);
     const maxLipTriangles=2*BREAKER_LIMIT*BREAKER_RIBS*BREAKER_ROWS;
 
+    // Sample the *drawn* scene depth with the production vertices. Ignore blended colour
+    // and separate the submerged first 2.5% of each active rib from its upper edge.
+    let contact;
+    if(COLOR_FORMAT_NAME==='RGBA16F'){
+      const probe=program(VS_BREAKER_LIP,PREC+`
+        in vec2 vPatch; in vec4 vEvent;
+        uniform vec2 uBand; out vec4 o;
+        void main(){
+          if(vEvent.x<.12 || vEvent.y>.79 || vPatch.y<uBand.x || vPatch.y>uBand.y)discard;
+          o=vec4(1.);
+        }`,'breaker contact probe',null);
+      const actual=breakerLips.draw,queries=[];
+      breakerLips.draw=function(weather,centre,timer){
+        actual.call(this,weather,centre,timer);
+        if(!this.count)return;
+        if(gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)!==(RT.ms || RT.sceneFBO) ||
+          !gl.isEnabled(gl.DEPTH_TEST) || gl.getParameter(gl.DEPTH_WRITEMASK))throw Error('Unexpected breaker depth state');
+        this.bindEvents(probe);
+        setU(probe,'uOceanCenter',centre);setU(probe,'uAngularPitch',TAU/RT.profile.sectors);
+        const full=6*BREAKER_RIBS*BREAKER_ROWS,medium=RT.profile.sectors<320;
+        const test=(lo,hi)=>{
+          setU(probe,'uBand',[lo,hi]);
+          const q=gl.createQuery();gl.beginQuery(gl.ANY_SAMPLES_PASSED,q);
+          gl.drawElementsInstanced(gl.TRIANGLES,medium?full/4:full,gl.UNSIGNED_SHORT,medium?2*full:0,this.count);
+          gl.endQuery(gl.ANY_SAMPLES_PASSED);return q;
+        };
+        gl.colorMask(false,false,false,false);
+        const foot=test(0,.025),lip=test(.45,.98);
+        gl.disable(gl.DEPTH_TEST);const projectedFoot=test(0,.025);
+        gl.enable(gl.DEPTH_TEST);gl.colorMask(true,true,true,true);
+        queries.push({foot,lip,projectedFoot});
+      };
+      try{
+        for(let i=0;i<64;i++){GAME.render();for(let j=0;j<6;j++)GAME.step(1/60);}
+        gl.flush();
+        const deadline=performance.now()+10000;
+        while(queries.some(({projectedFoot:q})=>!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))){
+          if(performance.now()>deadline)throw Error('Breaker contact queries timed out');
+          await new Promise(resolve=>setTimeout(resolve,8));
+        }
+        contact={samples:queries.length,foot:0,lip:0,projectedFoot:0};
+        for(const trio of queries)for(const [key,q] of Object.entries(trio))
+          contact[key]+=Number(gl.getQueryParameter(q,gl.QUERY_RESULT));
+      }finally{
+        for(const trio of queries)for(const q of Object.values(trio))gl.deleteQuery(q);
+        breakerLips.draw=actual;gl.deleteProgram(probe.p);
+      }
+    }
     const profile=RT.profile;
     RT.profile={sectors:128};
     breakerLips.draw(w.cur,oceanGridCenter);
@@ -93,7 +159,7 @@ async function check(page, storm) {
     Waves.setSea(w.cur.wind,w.cur.swell,w.cur.chop,w.cur.ripple);
     const calm=collect().length;
     return {before,turned,rebased,triangles,droplets,maxLipTriangles,low,calm,sameHull,sameBase,
-      eventMotion,speed:event.speed,range,format:COLOR_FORMAT_NAME,gl:gl.getError()};
+      contact,medium,eventMotion,speed:event.speed,range,format:COLOR_FORMAT_NAME,gl:gl.getError()};
   },storm);
   assert.deepEqual(errors,[]);
   assert.equal(result.gl,0);
@@ -124,7 +190,15 @@ async function main(){
         assert.equal(result.droplets.length,1);
         assert.ok(result.triangles[0]>0 && result.triangles[0]<=result.maxLipTriangles);
         assert.ok(result.droplets[0]>0 && result.droplets[0]<=384);
+        assert.ok(result.medium.count>0);
+        assert.equal(result.medium.triangles,2*16*4*result.medium.count);
+        assert.equal(result.medium.droplets,16*result.medium.count);
         assert.ok(result.sameHull && result.sameBase);
+        if(result.contact){
+          console.log('native ocean depth',result.contact);
+          assert.ok(result.contact.projectedFoot>0 && result.contact.lip>0,'Expected measurable projected roots and an emerging lip');
+          assert.equal(result.contact.foot,0,'An emerging crest has an exposed foot');
+        }
         assert.equal(result.low,0);
         assert.equal(result.calm,0);
         console.log(result.format,{events:result.before.length,triangles:result.triangles[0],droplets:result.droplets[0]});
