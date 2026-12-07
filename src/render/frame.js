@@ -961,6 +961,7 @@ function render(omit, timer) {
     Fish.prepareInstances(); Schools.prepareUniforms(); Birds.build();
     wildlifeFrameTime = S.simT;
   }
+  WMap.update();
   StarTide.update(W);
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
   const weatherVeil=elderWeather(W);
@@ -1175,6 +1176,9 @@ function render(omit, timer) {
   setU(P,'uWhaleImpact',Whales.impact);
   setU(P, 'uViewport', [RT.w, RT.h]);
   setU(P, 'uCol', mistColor); setU(P, 'uBowCol', sprayLight);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
   gl.disable(gl.BLEND); gl.depthMask(true);
   timer?.begin('postProcess');
