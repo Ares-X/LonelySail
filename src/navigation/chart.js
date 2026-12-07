@@ -615,6 +615,7 @@ const Chart = {
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
     byId('chart-weather').addEventListener('toggle',()=>this.draw());
+    byId('chart-share').onclick = () => this.copyMark();
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -683,6 +684,26 @@ const Chart = {
     for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters || !ChartSurvey.knows(I);
     this.setScale(waters);
   },
+  async copyMark() {
+    const mark=this.target;
+    if (!mark || !this.places.includes(mark)) return;
+    const site=location.protocol==='file:' ? 'https://lonelysail.ares-x.com/' : location.origin+location.pathname;
+    const url=new URL(site);
+    url.searchParams.set('mark',mark.id);
+    const input=byId('chart-share-link'), status=byId('chart-share-status');
+    try {
+      await navigator.clipboard.writeText(url.href);
+      if (this.target!==mark) return;
+      status.textContent='已复制航标链接';
+    } catch {
+      if (this.target!==mark) return;
+      input.value=url.href;
+      input.hidden=false;
+      input.select();
+      status.textContent='请选择并复制上方链接';
+    }
+    status.hidden=false;
+  },
   select(I) {
     if (this.target !== I) {
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
@@ -697,6 +718,8 @@ const Chart = {
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-marginalia').open=false;
+    byId('chart-share').hidden=!I || !this.places.includes(I);
+    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
