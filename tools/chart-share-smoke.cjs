@@ -6,7 +6,7 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const game=pathToFileURL(path.join(__dirname,'../lone_sail_v2.html'));

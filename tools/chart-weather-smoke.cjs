@@ -75,7 +75,7 @@ async function checkForecast(page) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     for (const viewport of [{width:1120,height:760},{width:390,height:844}]) {

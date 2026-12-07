@@ -142,7 +142,7 @@ async function verify(browser, compatibility){
   } finally {await page.close();}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {await verify(browser,false); await verify(browser,true);}
   finally {await browser.close();}

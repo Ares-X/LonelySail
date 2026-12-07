@@ -8,7 +8,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test';
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const page=await browser.newPage({viewport:{width:920,height:660},offline:true});

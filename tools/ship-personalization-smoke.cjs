@@ -133,7 +133,7 @@ async function restoring(browser,archive) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:
       process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
