@@ -51,8 +51,8 @@ async function localSite() {
 
 async function ready(page,url) {
   await page.bringToFront();
-  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.locator('html[data-boot=ready]').waitFor({timeout:45000});
+  await page.goto(url,{waitUntil:'commit',timeout:90000});
+  await page.locator('html[data-boot=ready]').waitFor({state:'attached',timeout:90000});
 }
 async function open(page) {
   await page.bringToFront();

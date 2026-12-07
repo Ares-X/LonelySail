@@ -137,11 +137,14 @@ async function retainedFish(page) {
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine.count),1);
 }
 
-async function waitForProps(page) {
-  await page.waitForFunction(()=>{
-    sailQA.render();
-    return sailQA.harbourRenderer.camp.assetState==='ready';
-  },undefined,{timeout:25000,polling:100});
+async function waitForProps(page,expected='ready') {
+  // One scene submission starts loading the props. Decoding then finishes asynchronously.
+  await page.evaluate(()=>sailQA.render());
+  await page.waitForFunction(expected=>{
+    const state=sailQA.harbourRenderer.camp.assetState;
+    if (state==='fallback' && expected==='ready') throw Error('The camp model could not be decoded');
+    return state===expected;
+  },expected,{polling:100});
 }
 
 async function move(page,session,key,seconds,advance=tick) {
@@ -510,7 +513,7 @@ async function run(browser,site,mobile) {
       });
       await pressControl(page,'#shore-land');
       await tick(page,.2);
-      await page.waitForFunction(()=>{sailQA.render(); return sailQA.harbourRenderer.camp.assetState==='fallback';},null,{polling:100});
+      await waitForProps(page,'fallback');
       assert.ok(await page.evaluate(()=>sailQA.harbourRenderer.camp.group.children.length>0 && !sailQA.gl.getError()));
       await capture(page,'desktop-missing-asset');
       await restoreAtAnchor(page);

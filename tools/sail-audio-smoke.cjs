@@ -1,6 +1,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
+const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -14,8 +14,8 @@ async function main() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const file = path.resolve(process.argv[2] || qaGamePath());
-    await page.goto(pathToFileURL(file).href + '?test');
-    await page.locator('#launch').click();
+    await page.goto(pathToFileURL(file).href + '?test',{waitUntil:'commit'});
+    await ensureUnderway(page);
     await page.waitForFunction(() => sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
     assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail and rain recordings decode');
     assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline rain variations decode');
