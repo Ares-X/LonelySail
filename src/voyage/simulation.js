@@ -1,3 +1,4 @@
+import { isDeparturePreview } from '../startup/departure-preview.js';
 import { Boat } from '../vessels/boat-state.js';
 import { modalPaused } from '../ui/voyage-pause.js';
 import { clamp, smooth } from '../core/math.js';
@@ -62,16 +63,17 @@ function simulateVoyage(dt, helmDt, viewDt) {
   input.spill = !!Keys.KeyX;
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
+  const harbourCircuit=isDeparturePreview();
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
     if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
     if (VoyageSurvival.phase==='overboard') Object.assign(input,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
-    slam = Math.max(slam, updateBoat(Boat, dt / n, input, W, S.gust, helmDt / n));
+    slam = Math.max(slam, updateBoat(Boat, dt / n, input, W, S.gust, helmDt / n, harbourCircuit));
     if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
-  S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
+  if (underway) S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
   S.slam = Math.max(slam, landing?.strength || 0);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
   if (VoyageSurvival.phase==='aboard') {

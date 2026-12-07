@@ -1,10 +1,9 @@
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { runtimeHalted } from './runtime-status.js';
-import { bootRoot, isDepartureQueued, releaseLaunchListener, requestDeparture } from './cover-state.js';
+import { bootRoot, getModelFiles, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
 import { DEPARTURE, sleeperBank } from '../world/geography.js';
-import { canvas } from '../render/context.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
@@ -47,13 +46,16 @@ import { CampShore } from '../camping/shore.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { watchGraphicsRecovery } from './graphics-recovery.js';
 import { observeVoyagePauses, resetVoyageClock, scenePresented } from './frame-loop.js';
-import { startVoyageRenderer } from '../render/coordinator.js';
+import { render, startVoyageRenderer } from '../render/coordinator.js';
 import { SeaBottles } from '../community/bottles.js';
 import { EncounterWatch } from '../community/encounter-watch.js';
 import { EncounterInvite } from '../community/encounter-invite.js';
 import { HarbourContracts } from '../harbour/contracts.js';
+import { angWrap, radiansPerDegree } from '../core/math.js';
+import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
+import { beginDeparturePreview, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 
-let resumeVoyage;
+let resumeVoyage, harbourReach;
 
 const launch=byId('launch');
 
@@ -94,37 +96,45 @@ function activateVoyageAudio(castOff=false) {
 }
 
 function voyageGesture() {
+  if (bootRoot.dataset.boot!=='ready') return;
   if (underway && !Snd.ready) activateVoyageAudio();
   else resumeVoyageAudio();
 }
 
-function steadyDeparture() {
-  if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
+// The helmsman holds the heading the voyage opens on until the player steers.
+function steadyDeparture(heading=Boat.heading) {
+  if (!PassagePilot.target && SailTrial.phase!=='sailing') {
+    PassagePilot.departureHeading=heading;
+    PassagePilot.turningOut=Math.abs(angWrap(heading-Boat.heading))>.12;
+  }
 }
-
 function setSail(manual=false) {
+  if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
+  if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
   if (VoyageSurvival.phase!=='aboard') return;
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
   }
+  // The harbour circuit can be on any tack when the player takes over.
+  // Keep the hull's momentum and let the tiller come onto the clear outbound reach.
+  const leavingCircuit=isDeparturePreview();
+  const departureHeading=leavingCircuit ? harbourReach : Boat.heading;
+  if (leavingCircuit) finishDeparturePreview();
+  else {
+    Boat.u=manual ? 2.4 : 2;
+    if (manual) Boat.area=.8;
+  }
   setUnderway(true);
-  if (manual && !scenePresented) requestDeparture();
-  if(bootRoot.dataset.boot==='loading') bootRoot.setAttribute('data-departing','');
-  Boat.u=manual ? 2.4 : 2;
-  if (manual) Boat.area=.8;
   byId('keeper-call').hidden=true; manualPace.sync();
-  steadyDeparture();
+  steadyDeparture(departureHeading);
   activateVoyageAudio(true);
   UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
 
-function previewHarbour() {
-  if (!underway) document.documentElement.toggleAttribute('data-preview-water',true);
-}
-
 function startVoyage() {
+  const modelsReady=prepareVoyageModels(getModelFiles());
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes();
@@ -159,7 +169,6 @@ function startVoyage() {
   if (companionDeparture) {
     setUnderway(false);
     bootRoot.removeAttribute('data-direct-voyage');
-    bootRoot.setAttribute('data-preview-water','');
   }
   if (savedAnchorage) {
     UI.board(savedAnchorage.ship);
@@ -167,6 +176,7 @@ function startVoyage() {
     bootRoot.setAttribute('data-direct-voyage','');
     Anchorage.point=savedAnchorage.point;
   }
+  const harbourPassage=beginDeparturePreview(resumeVoyage,companionDeparture);
   Anchorage.sync();
   const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
     voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
@@ -184,18 +194,24 @@ function startVoyage() {
     Waves.originZ=companionDeparture.z;
   }
   Islands.update(0);
-  Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+  Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? harbourPassage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
   byId('practice-return').hidden=!isVoyagePreview();
   const practiceWeather=QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
-  Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather)));
+  Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
   byId('weather-mode').value = String(Weather.ovr);
   Waves.windAng = Weather.windBearing(0);
   // Begin on a beam reach through the water between the light and the needles.
-  Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : Waves.windAng - Math.PI / 2 - .07;
+  harbourReach=Waves.windAng-Math.PI/2-.07;
+  Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
   if (companionDeparture) Boat.heading=companionDeparture.heading;
   if (fromRlyeh) Cam.yawOff = 0;
   Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+  if (harbourPassage) {
+    Boat.area=.8;
+    Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
+    Cam.dist=14; Cam.pitch=.11;
+  }
   if (voyage) {
     if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
     Boat.u = voyage.speed ?? 2.4; Boat.area = voyage.area ?? 1;
@@ -216,8 +232,6 @@ function startVoyage() {
   }
   WMap.build();
 
-
-
   document.addEventListener('visibilitychange', () => {
     resetVoyageClock();
     if (document.hidden) { resetInput(); Storm.pending = null; VoyageLog.flush(true); }
@@ -232,19 +246,10 @@ function startVoyage() {
 
 
   // Scene links begin underway. A gesture on any control can unlock their audio.
-
   addEventListener('click', voyageGesture, true);
   addEventListener('keydown', voyageGesture, true);
   addEventListener('pointerdown', resumeVoyageAudio, true);
-  // The helmsman holds the heading the voyage opens on until the player steers.
-
-
   releaseLaunchListener();
-
-  canvas.addEventListener('pointerdown',previewHarbour);
-  canvas.addEventListener('wheel',previewHarbour,{passive:true});
-  byId('actions').addEventListener('click',previewHarbour);
-  byId('keeper-call').addEventListener('click',previewHarbour);
   launch.addEventListener('click', () => setSail(true));
   resize();
   warm(resumeVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
@@ -259,7 +264,6 @@ function startVoyage() {
     if (fromRlyeh) { setUnderway(true); Boat.u = 2; }
   }
   if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
-  if (isDepartureQueued()) setSail(true);
   syncVoyageAudio();
   SeaBottles.init();
   EncounterWatch.init(companionDeparture ? companionInvite : null);
@@ -271,7 +275,7 @@ function startVoyage() {
   }
   observeVoyagePauses();
   bootRoot.setAttribute('data-controls-ready','');
-  startVoyageRenderer();
+  startVoyageRenderer(modelsReady);
 }
 
-export { activateVoyageAudio, previewHarbour, resumeVoyage, setSail, startVoyage };
+export { activateVoyageAudio, syncVoyageAudio, resumeVoyage, setSail, startVoyage };

@@ -1,3 +1,4 @@
+import { isDeparturePreview } from '../startup/departure-preview.js';
 import { Boat } from '../vessels/boat-state.js';
 import { fromRlyeh, voyage } from './catalog.js';
 import { Globe, sleeperBank } from '../world/geography.js';
@@ -62,6 +63,7 @@ const Cam = {
   },
   update(dt, helmDt=dt) {
     this.idle += helmDt;
+    this.departureFraming=isDeparturePreview() ? 1 : (this.departureFraming || 0)*Math.exp(-helmDt*2.8);
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
@@ -248,6 +250,11 @@ const Cam = {
     // the full sailing corridor on portrait screens and when changing camera.
     if (sceneFrame && this.frameX) this.proj[8] = this.frameX * smooth(.85,1.65,frameAspect);
     if (sceneFrame && this.frameY) this.proj[9] = this.frameY;
+    if (sceneFrame && this.departureFraming>.001) {
+      const landscape=smooth(.8,1.5,aspect);
+      this.proj[8]-=.40*landscape*this.departureFraming;
+      this.proj[9]-=.18*(1-landscape)*this.departureFraming;
+    }
     this.view = M4.lookAt(this.pos, this.tgt, this.up);
     this.vp = M4.mul(this.proj, this.view);
     const vr = this.view.slice(); vr[12] = vr[13] = vr[14] = 0;

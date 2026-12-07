@@ -9,7 +9,7 @@ import { cancelSailingButtons } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
-import { activateVoyageAudio, previewHarbour } from '../startup/voyage.js';
+import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 
 /* ---------- deck stations ---------- */
@@ -40,7 +40,6 @@ const DeckWalk = {
     if(Fishing.phase!=='off' || TempleView.active || Naturalist.active) return;
     if(this.previousView){this.close();return;}
     Cabin.close();
-    previewHarbour();
     const {mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye}=Cam;
     this.previousView={mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye};
     Cam.mode=2; Cam.encounter=false; Cam.glanceUntil=0;

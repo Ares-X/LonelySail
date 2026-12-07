@@ -1,7 +1,7 @@
 import { gl, parallelCompile } from './context.js';
 import { QS } from '../voyage/catalog.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
-import { bootStatus } from '../startup/cover-state.js';
+import { bootWork } from '../startup/cover-state.js';
 import { finishProgramQueue, startupPrograms } from './webgl.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
@@ -53,19 +53,19 @@ function startGameWebGL(onReady) {
         if (!testing && performance.now() >= deadline) break;
       }
       if (linked < total) {
-        bootStatus('正在准备航行画面',linked,total+2);
+        bootWork('renderer','正在准备航行画面',linked,total+2);
         requestAnimationFrame(linkPrograms);
         return;
       }
       finishStartupPrograms();
-      bootStatus('正在绘制海面',total+1,total+2);
+      bootWork('renderer','正在绘制海面',total+1,total+2);
       onReady();
     } catch (error) {
       haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
       console.error(error);
     }
   }
-  bootStatus('正在准备航行画面',0,total+2);
+  bootWork('renderer','正在准备航行画面',0,total+2);
   if (testing) linkPrograms();
   else requestAnimationFrame(linkPrograms);
 }

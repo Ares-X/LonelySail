@@ -48,12 +48,14 @@
   --cover-paper:#fff3db;
   --cover-brass:#edc991;
 }
-#cover-art{position:absolute;inset:0;z-index:-2;overflow:hidden;pointer-events:none;background:linear-gradient(165deg,#755e59,#384951 48%,#102b30 82%);opacity:1;transition:opacity .38s ease,visibility 0s}
-#cover-art img{width:100%;height:100%;display:block;object-fit:cover;object-position:61% 48%}
+#departure-sea{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .38s ease}
+html[data-scene-presented] #departure-sea{opacity:0;visibility:hidden;transition:opacity .38s ease,visibility 0s .38s}
+html:is([data-direct-voyage],[data-boot="error"]) #departure-sea{display:none}
+#departure-weather:not([hidden]){display:inline-flex;align-items:center;min-height:36px;margin:0 0 10px;padding:4px 12px;border:1px solid #f3e2c58c;border-radius:3px;color:var(--cover-paper);background:#122a34b0;font:500 13px var(--sans);letter-spacing:.04em;pointer-events:auto}
+#departure-weather:is(:hover,:focus-visible){background:#142d3aed;outline:2px solid var(--cover-brass);outline-offset:2px}
+@media(pointer:coarse){#departure-weather:not([hidden]){min-height:44px}}
 #hud:not(.underway)::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0c202eab,transparent 68%),linear-gradient(0deg,#071a24ec,transparent 61%)}
-html[data-boot="ready"]:is([data-underway],[data-preview-water]) #cover-art,
-#hud:is(.fishing-active,.observing) #cover-art{opacity:0;visibility:hidden;transition:opacity .38s ease,visibility 0s .38s}
-html:not([data-controls-ready]) :is(#actions,#keeper-call),html[data-boot="error"] :is(#actions,#departure-actions,#launch-hint,#boot-feedback){visibility:hidden}
+html:not([data-boot="ready"]):not([data-manual-frames]) :is(#actions,#keeper-call),html[data-boot="error"] :is(#actions,#departure-actions,#departure-weather,#launch-hint,#boot-feedback){visibility:hidden}
 html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:hidden}
 #departure{position:absolute;left:var(--cover-inset);bottom:max(17dvh,106px);max-width:calc(100% - var(--cover-inset) - var(--cover-right));color:var(--cover-paper)}
 /* An engraved wind rose sets the bearing before the harbour gives way to the sea. */
@@ -109,23 +111,17 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-feedba
 html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-heading{grid-column:1 / -1;display:flex;align-items:center;gap:12px;font:500 clamp(24px,2.4vw,36px)/1.35 var(--serif);letter-spacing:.04em}
 #boot-heading .cover-compass{width:30px}
 @media(prefers-reduced-motion:no-preference){
-  html:not([data-direct-voyage],[data-boot="error"]) #cover-art img{
-    animation:harbour-arrival 3.6s cubic-bezier(.18,.62,.24,1);transform-origin:73% 49%;
-  }
-  html:not([data-underway],[data-preview-water],[data-direct-voyage],[data-departing],[data-boot="error"]) #departure-bearing::after{animation:plot-bearing .9s ease-out}
-  html:not([data-underway],[data-preview-water],[data-direct-voyage],[data-departing],[data-boot="error"]) #departure-bearing .cover-compass::after,
+  html:not([data-underway],[data-direct-voyage],[data-departing],[data-boot="error"]) #departure-bearing::after{animation:plot-bearing .9s ease-out}
+  html:not([data-underway],[data-direct-voyage],[data-departing],[data-boot="error"]) #departure-bearing .cover-compass::after,
   html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-heading .cover-compass::after{animation:take-bearing 1.3s cubic-bezier(.2,.65,.25,1)}
   html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-feedback{animation:departure-note .32s ease-out}
-  html[data-boot="ready"][data-underway] #cover-art{animation:harbour-departure .38s ease-out;transform-origin:73% 49%}
-  @keyframes harbour-departure{to{transform:scale(1.035)}}
-  @keyframes harbour-arrival{from{scale:1.07}}
   @keyframes plot-bearing{from{transform:scaleX(.15);opacity:.35}}
   @keyframes take-bearing{from{transform:rotate(-58deg)}68%{transform:rotate(32deg)}}
   @keyframes departure-note{from{transform:translateY(7px);opacity:.8}}
 }
 @media(max-height:540px) and (orientation:landscape){#departure-bearing{display:none}}
 @media(max-width:560px){#departure-bearing{gap:9px;margin-bottom:6px}#departure-bearing .cover-compass{width:30px}}
-@media(prefers-reduced-motion:reduce){#hud,#cover-art{transition:none!important}}
+@media(prefers-reduced-motion:reduce){#hud,#departure-sea{transition:none!important}}
 #hud.underway #departure,#hud.fishing-active #departure,#hud.observing :is(#departure,#helm),#hud:not(.underway) :is(#instruments,#sail-trim,#helm){display:none}
 #instruments,#sail-trim{bottom:max(20px,env(safe-area-inset-bottom));color:var(--deck-light);background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:8px;text-shadow:none;box-shadow:0 3px 18px #071c2738}
 #instruments{left:max(var(--deck-edge),env(safe-area-inset-left));padding:10px 14px 8px}
@@ -272,8 +268,6 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-headin
 
 @media(max-width:660px) and (orientation:portrait){
   #hud{--cover-inset:max(22px,env(safe-area-inset-left));--cover-right:max(22px,env(safe-area-inset-right));--cover-foot:max(8px,env(safe-area-inset-bottom))}
-  #cover-art{background:#102934}
-  #cover-art img{height:73%;object-position:81% 45%;mask-image:linear-gradient(#000 56%,transparent)}
   #hud:not(.underway)::before{background:linear-gradient(0deg,#071a25b8,transparent 58%),linear-gradient(180deg,#16293052,transparent 22%)}
   #departure{bottom:max(11.7%,calc(env(safe-area-inset-bottom) + 72px))}
   #departure-title{font-size:clamp(62px,18vw,89px)}
@@ -286,7 +280,6 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-headin
 }
 @media(max-height:500px) and (orientation:landscape){
   #hud{--cover-inset:max(23px,env(safe-area-inset-left));--cover-right:max(23px,env(safe-area-inset-right));--cover-foot:max(2px,env(safe-area-inset-bottom))}
-  #cover-art img{object-position:61% 18%}
   #departure{bottom:calc(var(--cover-foot) + 55px)}
   #departure-name{gap:12px}
   #departure-title{font-size:clamp(36px,10dvh,52px)}

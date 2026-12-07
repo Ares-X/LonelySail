@@ -2,7 +2,7 @@ import { Boat } from './boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { gl } from '../render/context.js';
 import { loadVoyageSolid } from '../render/scene/index.js';
-import { M4, scale3 } from '../core/math.js';
+import { M4 } from '../core/math.js';
 import { makeVAO, setU } from '../render/webgl.js';
 import { junkShelter } from './junk-geometry.js';
 import { pearlFinish } from '../shaders/vessels.js';

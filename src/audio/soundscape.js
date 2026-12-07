@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { takeEarlyVoyageAudio } from '../startup/cover-state.js';
+import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
 import { Globe, homeBayBerth } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
@@ -255,21 +255,21 @@ const Snd = {
     this.harbourLaps = null;
     this.harbourCreakAt = 0;
     this.harbourCreakIndex = 0;
-    // Sound unlock and procedural fallback are immediate. The assets can
-    // decode in the background even if the first gesture coincides with rain.
-    this.foleyReady = this.loadFoley(VOYAGE_FOLEY_MP3, VOYAGE_FOLEY_CUES).then(foley => {
+    // Activating the device only connects clips already prepared for this voyage.
+    this.prepareFoley();
+    this.foleyReady = this.voyageBank.then(foley => {
       this.windFoley = bed(foley.wind, 'lowpass', 950, .70, this.windPan, 1, 0);
       this.deckPatter.buffer = foley.deckRain;
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
-    this.actionFoleyReady = this.loadFoley(CAMP_AND_DECK_FOLEY_MP3, CAMP_AND_DECK_FOLEY_CUES).then(foley => {
+    this.actionFoleyReady = this.actionBank.then(foley => {
       this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
       this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
-    this.detailFoleyReady = this.loadFoley(DETAIL_FOLEY_MP3, DETAIL_FOLEY_CUES).then(foley => {
+    this.detailFoleyReady = this.detailBank.then(foley => {
       this.seaRainLight.buffer = foley.rainSeaLight;
       this.seaRainHeavy.buffer = foley.rainSeaHeavy;
       this.cabinRain.buffer = foley.rainCabin;
@@ -293,10 +293,28 @@ const Snd = {
     window.addEventListener('pagehide',quietLocalVoices);
     this.ready = true;
   },
-  async loadFoley(url, cues) {
-    const ctx = this.ctx, response = await fetch(url);
-    if (!response.ok) throw Error('Unable to load voyage audio: ' + response.status);
-    const bank = await ctx.decodeAudioData(await response.arrayBuffer());
+  prepareFoley() {
+    if (this.banksReady) return this.banksReady;
+    // AudioBuffer can be played by the live context at any device sample rate.
+    // Decode without activating the speakers or requiring a departure gesture.
+    const ctx=new OfflineAudioContext(1,1,44100);
+    this.voyageBank=this.loadFoley(ctx,VOYAGE_FOLEY_MP3,VOYAGE_FOLEY_CUES);
+    this.actionBank=this.loadFoley(ctx,CAMP_AND_DECK_FOLEY_MP3,CAMP_AND_DECK_FOLEY_CUES);
+    this.detailBank=this.loadFoley(ctx,DETAIL_FOLEY_MP3,DETAIL_FOLEY_CUES);
+    this.banksReady=Promise.all([this.voyageBank,this.actionBank,this.detailBank]).then(()=>{});
+    this.banksReady.catch(()=>{});
+    return this.banksReady;
+  },
+  async loadFoley(ctx,url,cues) {
+    let bytes;
+    const file=readAssetFile(url);
+    if (file) bytes=await (await file).arrayBuffer();
+    else {
+      const response=await fetch(url);
+      if (!response.ok) throw Error('航行录音读取失败 ('+response.status+')');
+      bytes=await response.arrayBuffer();
+    }
+    const bank=await ctx.decodeAudioData(bytes);
     const clips = {};
     for (const [name, [offset, duration, channels]] of Object.entries(cues)) {
       const start = Math.round(offset * bank.sampleRate), length = Math.round(duration * bank.sampleRate);

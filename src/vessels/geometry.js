@@ -6,6 +6,7 @@ import { Waves } from '../world/waves.js';
 import { rigSpanBuffer } from './shipyard.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
+import { uploadTillerSleeve } from './tiller-sleeve.js';
 
 function uploadVesselGeometry(geometry) {
   const solidCount = geometry.p.length / 3;
@@ -28,6 +29,16 @@ function uploadVesselGeometry(geometry) {
   return m;
 }
 
+function uploadVessel(vessel) {
+  vessel.hull = uploadVesselGeometry(vessel.hull);
+  for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
+  for (const part of vessel.helmParts) {
+    part.mesh = uploadVesselGeometry(part.mesh);
+    if (part.sleeve) part.sleeve = uploadTillerSleeve(part.sleeve);
+  }
+  return vessel;
+}
+
 class MeshBuilder extends MeshGeometry {
   build() { return uploadVesselGeometry(this); }
 }
@@ -40,22 +51,6 @@ function hullWaterlineAt(m,x,z,guessY=0,materialXZ) {
   const localY=(waterY-m[13]-m[1]*x-m[9]*z)/m[5];
   return {x:baseX+m[4]*localY,z:baseZ+m[6]*localY,waterY,localY};
 }
-function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane) {
-  const point=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z+size*r*Math.cos(a)];
-  for(const [lo,hi,r0,r1,tone] of [
-    [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,frame],
-    [.130,.148,.142,.158,brass],[.148,.209,.158,.087,frame],
-    [.209,.242,.082,.061,brass],[.253,.269,.081,.042,frame]
-  ]) mesh.cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8, b=(i+1)*TAU/8;
-    const low=point(.099,-.124,a), high=point(.14,.130,a);
-    mesh.quad(low,point(.099,-.124,b),point(.14,.130,b),high,scale3(pane,.89+.09*Math.cos(i*2)),3);
-    mesh.cyl(low,high,.009*size,.008*size,6,brass,2);
-    if(i%2===0) mesh.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
-  }
-}
-
 function buildShipsWheel(oak, brass) {
   const wheel = new MeshBuilder();
   // Eight felloe pieces, each with a scarf and rounded, hand-worn arrises.
@@ -141,4 +136,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { MeshBuilder, addCapstan, addPaneLantern, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVesselGeometry };
+export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVessel };

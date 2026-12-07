@@ -47,33 +47,39 @@ async function queuedVoyage(page, site) {
   site.gate = new Promise(resolve => { release = resolve; });
   site.audioGate = new Promise(resolve => { releaseAudio = resolve; });
   try {
-    try {
-      await page.goto(site.url, {waitUntil:'commit'});
-      await page.waitForFunction(() => document.querySelector('#cover-art img')?.naturalWidth > 0);
-      assert.ok(!site.requests.some(name => name.startsWith('assets/coast/')), 'The six coast textures must leave bandwidth for the game download');
-      assert.ok(!site.requests.some(isRecording), 'Recordings stay off the initial page load');
-      await page.locator('#launch').tap();
-      assert.ok(await page.locator('#boot-heading').isVisible());
-      assert.ok(await page.locator('#boot-progress').isVisible());
-      assert.deepEqual(await page.evaluate(() => {
-        return [document.documentElement.hasAttribute('data-departing'), window.observedAudioContexts.length, document.documentElement.dataset.boot];
-      }), [true, 1, 'loading']);
-    } finally {
-      release();
-      site.gate = null;
-    }
-    await waitForSailing(page);
-    assert.equal(site.requests.filter(isRecording).length, 3, 'The audio gesture requests the three banks');
-    assert.equal(await page.evaluate(() => window.decodedFoleyBanks), 0, 'Sailing works while the recordings are held');
+    await page.goto(site.url, {waitUntil:'commit'});
+    const sea=page.locator('#departure-sea');
+    await sea.waitFor();
+    await page.waitForFunction(()=>Number(document.getElementById('departure-sea').dataset.frame)>0);
+    const before=await sea.screenshot();
+    await page.waitForTimeout(220);
+    assert.notDeepEqual(await sea.screenshot(),before,'The ship and sea move before the runtime arrives');
+    assert.ok(!site.requests.some(name=>name.includes('harbour-cover')),'The old painted cover is not a startup resource');
+    assert.equal(await page.locator('html[data-controls-ready]').count(),0);
+    await page.locator('#launch').tap();
+    assert.ok(await page.locator('#boot-heading').isVisible());
+    assert.ok(await page.locator('#boot-progress').isVisible());
+    assert.deepEqual(await page.evaluate(() => {
+      const root=document.documentElement;
+      return [root.hasAttribute('data-departing'),window.observedAudioContexts.length,root.dataset.boot];
+    }), [true, 1, 'loading']);
+    release(); site.gate=null;
+    await page.waitForFunction(()=>document.documentElement.hasAttribute('data-scene-presented'));
+    assert.equal(await page.locator('html[data-boot=loading][data-departing]:not([data-underway])').count(),1);
   } finally {
-    releaseAudio();
-    site.audioGate = null;
+    release(); site.gate=null;
+    releaseAudio(); site.audioGate=null;
   }
+  await waitForSailing(page);
   assert.deepEqual(await page.evaluate(() => window.observedAudioContexts.map(audio => audio.state)), ['running']);
   assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
   await waitForCoast(page);
   await waitForFoleyBanks(page);
-  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
+  assert.equal(site.requests.filter(isRecording).length, 3);
+  const assets=await page.locator('script[data-game]').evaluate(script=>JSON.parse(script.dataset.assets));
+  assert.ok(assets.some(name=>name.endsWith('.glb')) && assets.some(name=>name.includes('chart-world')));
+  assert.ok(assets.every(name=>site.requests.includes(new URL(name,site.url).pathname.slice(1))),'All packaged game assets arrived before the helm');
+  assert.ok(!site.requests.some(name=>name.startsWith('assets/discover/')),'Playing does not preload the separate promotional site');
   assert.ok(await page.locator('#departure-footer').isHidden());
   await checkBrand(page, true);
   await checkIcons(page, true);
@@ -82,22 +88,100 @@ async function queuedVoyage(page, site) {
     await page.waitForFunction(() => /左舵 [1-9]/.test(document.querySelector('#helm-read').textContent));
   } finally { await page.keyboard.up('a'); }
 
-  const chartImages = await page.evaluate(() => ['chart-paper', 'chart-world-paint', 'chart-landmarks'].map(id =>
-    new URL(document.getElementById(id).dataset.src, location.href).pathname));
-  const [paper, world, local] = chartImages.map(url => url.slice(1));
-  assert.ok(!site.requests.some(name => /assets\/(camp|wildlife|archaeology)\/.*\.glb$/.test(name)),
-    'Departing the harbour must not download the camp, turtle or wreck models');
-  assert.ok([paper, world, local].every(name => !site.requests.includes(name)), 'Map art downloaded before opening the chart');
-  await page.keyboard.press('g');
-  await page.locator('#chart[open]').waitFor();
-  await page.waitForFunction(() => document.querySelector('#chart-paper').naturalWidth && document.querySelector('#chart-world-paint').naturalWidth);
-  assert.ok(site.requests.includes(paper) && site.requests.includes(world));
-  assert.ok(!site.requests.includes(local), 'Local landmarks downloaded on the world chart');
-  await page.locator('#chart-local').click();
-  await page.waitForFunction(() => document.querySelector('#chart-landmarks').naturalWidth > 0);
-  assert.ok(site.requests.includes(local));
-  assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1, 'Preload and execution must share one game download');
+  assert.equal(site.requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
   await checkScene(page);
+}
+
+// Keep the last map painting in flight after the production ocean starts drawing.
+async function delayedResource(page, site) {
+  const asset='**/chart-landmarks.*.webp';
+  let release;
+  const gate=new Promise(resolve=>{ release=resolve; });
+  await page.route(asset,async route=>{await gate; await route.continue();});
+  try {
+    await page.goto(site.url+'?seed=1',{waitUntil:'domcontentloaded'});
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached',timeout:90000});
+    const draws=await page.evaluate(()=>window.voyageDraws);
+    await page.waitForFunction(previous=>window.voyageDraws>previous,draws,{polling:100});
+    assert.equal(await page.locator('html[data-boot=loading]:not([data-underway])').count(),1);
+    await page.locator('#launch').tap();
+    await page.evaluate(()=>document.getElementById('launch').click());
+    assert.equal(await page.locator('html[data-departing][data-boot=loading]:not([data-underway])').count(),1);
+  } finally {release(); await page.unrouteAll({behavior:'wait'});}
+  await waitForSailing(page);
+  // Check the stored log after the double tap using the same account the player can export.
+  await page.waitForFunction(async () => {
+    const db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('lone-sail.harbour');
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    try {
+      const account=await new Promise((resolve,reject)=>{
+        const request=db.transaction('accounts').objectStore('accounts').get('captain');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      const voyages=account?.logbook?.voyages;
+      return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
+    } finally { db.close(); }
+  },null,{polling:150});
+  await firstUseOffline(page);
+}
+
+async function firstUseOffline(page) {
+  const missing=[];
+  const watch=request=>{
+    if (/^https?:/.test(request.url()) && /\/assets\//.test(new URL(request.url()).pathname)) missing.push(request.url());
+  };
+  page.on('request',watch);
+  const session=await page.context().newCDPSession(page);
+  await session.send('Network.enable');
+  await session.send('Network.setCacheDisabled',{cacheDisabled:true});
+  await page.context().setOffline(true);
+  try {
+    if (await page.locator('#launch').isVisible()) await page.locator('#launch').tap();
+    await page.keyboard.press('g');
+    await page.locator('#chart[open]').waitFor();
+    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await page.locator('#chart-local').click();
+    await checkChartImages(page,['chart-landmarks']);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('b');
+    await page.locator('#fleet[open]').waitFor();
+    assert.ok(await page.locator('#fleet-list canvas').count()>0);
+    await page.keyboard.press('Escape');
+    await page.locator('#port-open').click();
+    await page.locator('[data-office=journal]').click();
+    await page.locator('#nature-open').waitFor();
+    await page.locator('#nature-open').click();
+    await page.locator('#nature-shutter').waitFor();
+    await page.locator('#nature-stow').click();
+    await waitForFoleyBanks(page);
+    await checkScene(page);
+    assert.deepEqual(missing,[],'First use made an external game-asset request after departure');
+  } finally {
+    page.off('request',watch);
+    await page.context().setOffline(false); await session.detach();
+  }
+}
+
+async function failedAsset(page,site) {
+  let fail=true, attempts=0;
+  await page.route('**/chart-landmarks.*.webp',route=>{
+    attempts++;
+    return fail ? route.fulfill({status:503,body:'temporarily unavailable'}) : route.continue();
+  });
+  await page.goto(site.url,{waitUntil:'domcontentloaded'});
+  await page.locator('#err button').waitFor();
+  assert.ok(attempts>0);
+  assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
+  assert.equal(await page.locator('html[data-underway]').count(),0);
+  const before=attempts;fail=false;
+  await page.locator('#err button').click();
+  await page.locator('html[data-boot=ready]').waitFor();
+  assert.ok(attempts>before);
+  assert.equal(await page.locator('#err').innerText(),'');
 }
 
 // The public introduction stays readable without fetching the game or the trailer.
@@ -166,24 +250,6 @@ async function localizedChapter(page, site) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
 }
 
-// A slow cover can still be in flight when the runtime and its texture decoder start.
-async function lateCover(page, site) {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  await page.route('**/harbour-cover.*.webp', async route => {
-    await gate;
-    await route.continue();
-  });
-  try {
-    await page.goto(site.url, {waitUntil:'commit'});
-    await waitForCoast(page);
-    assert.equal(await page.locator('#cover-art img').evaluate(img => img.complete), false);
-  } finally {
-    release();
-    await page.unrouteAll({behavior:'wait'});
-  }
-}
-
 // Observe real WebGL2 submissions on the voyage canvas from outside the application.
 function watchVoyageFrame() {
   window.voyageDraws=0;
@@ -208,12 +274,6 @@ async function checkScene(page) {
 function observeFoleyBanks() {
   const decode = BaseAudioContext.prototype.decodeAudioData;
   window.decodedFoleyBanks = 0;
-  window.startedAmbientVoices = 0;
-  const start = AudioBufferSourceNode.prototype.start;
-  AudioBufferSourceNode.prototype.start = function(...args) {
-    start.apply(this, args);
-    if (this.loop && this.buffer?.length) window.startedAmbientVoices++;
-  };
   BaseAudioContext.prototype.decodeAudioData = async function(...args) {
     const bank = await decode.apply(this, args);
     if (bank.length > 0) window.decodedFoleyBanks++;
@@ -223,6 +283,15 @@ function observeFoleyBanks() {
 
 async function waitForFoleyBanks(page) {
   await page.waitForFunction(() => window.decodedFoleyBanks === 3);
+}
+
+async function checkChartImages(page, ids) {
+  const widths=await page.evaluate(async names=>Promise.all(names.map(async id=>{
+    const image=document.getElementById(id);
+    await image.decode();
+    return image.naturalWidth;
+  })),ids);
+  assert.ok(widths.every(width=>width>0));
 }
 
 async function waitForCoast(page) {
@@ -254,7 +323,7 @@ async function checkBrand(page, online) {
 async function checkIcons(page, online) {
   const icon = await page.locator('link[rel="icon"]').getAttribute('href');
   assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), icon);
-  assert.match(icon, online ? /^assets\/ui\/favicon\.[\da-f]{16}\.png$/ : /^data:image\/png;base64,/);
+  assert.match(icon, online ? /^blob:/ : /^data:image\/png;base64,/);
   assert.deepEqual(await page.evaluate(src => new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
@@ -279,26 +348,26 @@ async function retryAndDirectVoyage(page, site) {
   assert.equal(await page.locator('#scene-course').inputValue(), '13');
   assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
   assert.equal(site.requests.filter(name => name.endsWith('.js')).length, 1);
-  assert.ok(!site.requests.some(name => name.endsWith('.glb')), 'An offshore entry must leave near-field models unloaded');
-  assert.ok(!site.requests.some(name => name.endsWith('.mp3')), 'Silent sailing must leave audio banks unloaded');
+  assert.ok(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('.glb'))));
   await checkScene(page);
+  await firstUseOffline(page);
 }
 
 async function missingAudio(page, site) {
   site.audioFailure = true;
-  const failures = new Set();
-  page.on('response', response => {
-    const name = new URL(response.url()).pathname.slice(1);
-    if (isRecording(name) && response.status() === 404) failures.add(name);
-  });
   try {
-    await page.goto(site.url);
+    await page.goto(site.url,{waitUntil:'domcontentloaded'});
+    const retry=page.locator('#err button');
+    await retry.waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
+    assert.equal(await page.locator('html[data-underway]').count(),0);
+    site.audioFailure=false;
+    await retry.click();
+    await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
     await page.locator('#launch').tap();
     await waitForSailing(page);
-    await page.waitForFunction(() => window.startedAmbientVoices >= 2 && window.observedAudioContexts[0]?.state === 'running');
-    assert.equal(failures.size, 3, 'The unavailable recordings must each return 404');
-    assert.equal(await page.evaluate(() => window.decodedFoleyBanks), 0);
-    assert.equal(await page.locator('#err').isVisible(), false);
+    await waitForFoleyBanks(page);
+    assert.deepEqual(await page.evaluate(()=>window.observedAudioContexts.map(audio=>audio.state)),['running']);
   } finally {
     site.audioFailure = false;
   }
@@ -331,7 +400,7 @@ async function offlineVoyage(page, site) {
     await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
-    await page.waitForFunction(() => document.querySelector('#chart-world-paint').naturalWidth > 0);
+    await checkChartImages(page,['chart-paper','chart-world-paint']);
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'black-pearl'));
@@ -354,8 +423,11 @@ async function offlineVoyage(page, site) {
     args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
   let site;
   try {
-    site = await startSite();
-    for (const test of [queuedVoyage, lateCover, retryAndDirectVoyage, offlineVoyage, missingAudio, discoverVoyage, reducedMotionAndReplay, localizedChapter]) {
+    const remote=process.argv[2];
+    if (!remote) site=await startSite();
+    const tests=remote ? [delayedResource,failedAsset] :
+      [queuedVoyage,delayedResource,failedAsset,retryAndDirectVoyage,offlineVoyage,missingAudio,discoverVoyage,reducedMotionAndReplay,localizedChapter];
+    for (const test of tests) {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, locale:'zh-CN'});
       await page.addInitScript(watchVoyageFrame);
       await page.addInitScript(observeBrowserAudio);
@@ -363,10 +435,11 @@ async function offlineVoyage(page, site) {
       page.setDefaultTimeout(process.env.CI ? 90000 : 30000);
       const pageError = new Promise((_, reject) => page.once('pageerror', reject));
       try {
-        await Promise.race([test(page, site), pageError]);
+        await Promise.race([test(page,remote ? {url:new URL(remote).href} : site),pageError]);
+        console.log(test.name+' passed');
       } finally { await page.close(); }
     }
-    console.log('The web build keeps one game download, accepts an early touch, loads charts on demand and retries a failed scene link. The offline game sails without network requests.');
+    console.log('Checked live departure, queued launches, first use offline, resource recovery, the downloadable game and the multilingual website.');
   } finally {
     await browser.close();
     if (site) await new Promise(resolve => site.server.close(resolve));

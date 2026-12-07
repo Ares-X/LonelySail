@@ -3,6 +3,19 @@ window.LoneSailCover = (() => {
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
+// Shared with the full simulation so the first light on the sails agrees with
+// the sea it hands over to. Seeded voyages remain reproducible.
+const departurePassages = [
+  {hour:6.35,weather:'晨间薄雾'}, {hour:13.4,weather:'微风'},
+  {hour:17.65,weather:'晴朗'}, {hour:21.2,weather:'小雨'}
+];
+const departurePassage = (() => {
+  const seed=bootQuery.get('seed');
+  const index=seed!==null && /^\d{1,10}$/.test(seed) && Number(seed)<=0xffffffff ?
+    Number(seed)%departurePassages.length : Math.floor(Math.random()*departurePassages.length);
+  return departurePassages[index];
+})();
+
 const voyageStoragePrefix='lone-sail.';
 const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
@@ -54,16 +67,30 @@ function bootStatus(text,completed,total) {
     if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
   }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
 }
-function queueEarlyDeparture(event) {
-  if(!event.target.closest?.('#launch') || queuedDeparture || bootRoot.dataset.boot==='error') return;
+// Downloads and GPU linking overlap. Show the active phase and its own units.
+const bootPhases=new Map();
+function bootWork(phase,text,completed,total) {
+  if (bootRoot.dataset.boot!=='loading') return;
+  bootPhases.set(phase,{text,completed,total});
+  const files=bootPhases.get('files'), renderer=bootPhases.get('renderer');
+  const current=files && files.completed<files.total ? files : renderer && renderer.completed<renderer.total ? renderer : null;
+  if (current) bootStatus(current.text,current.completed,current.total);
+  else bootStatus('正在整理航海装备');
+}
+
+function requestDeparture() {
+  if (queuedDeparture || bootRoot.dataset.boot!=='loading') return;
   queuedDeparture=true;
   bootRoot.setAttribute('data-departing','');
-  bootStatus('已收到启航指令，正在载入航行程序');
+  if (!bootPhases.size) bootStatus('启航后将接管船舵，正在载入航行程序');
   // Unlock audio in the original gesture, even if the game arrives seconds later.
   try {
     earlyVoyageAudio=new (window.AudioContext || window.webkitAudioContext)();
     earlyVoyageAudio.resume().catch(()=>{});
   } catch {}
+}
+function queueEarlyDeparture(event) {
+  if (event.target.closest?.('#launch')) requestDeparture();
 }
 document.addEventListener('click',queueEarlyDeparture);
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
@@ -104,11 +131,19 @@ function takeEarlyVoyageAudio() {
   earlyVoyageAudio=null;
   return audio;
 }
+// The document prepares this kit once, before starting the game module.
+let voyageAssets;
 return Object.freeze({
+  departurePassages, departurePassage, bootWork,
+  installAssets(assets) { voyageAssets=assets; },
+  getAssetsReady:()=>voyageAssets.ready,
+  getModelFiles:()=>voyageAssets.modelFiles,
+  readAssetFile:url=>voyageAssets.readFile(url),
+  imageReady:image=>voyageAssets.imageReady(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
-  requestDeparture:()=>{queuedDeparture=true;},
+  requestDeparture,
   releaseLaunchListener:()=>document.removeEventListener('click',queueEarlyDeparture)
 });
 })();

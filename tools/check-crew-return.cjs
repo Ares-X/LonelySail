@@ -41,8 +41,19 @@ module.exports=async function checkCrewReturn(page,route,action,snap) {
   assert.deepEqual(await page.evaluate(()=>sailQA.FogVoyage.live.crew),saved);
   await action('regroup');
   await page.evaluate(()=>{sailQA.step(.02); sailQA.UI.t=0; sailQA.UI.update(.12,sailQA.Weather.cur); sailQA.PassagePilot.sync();});
-  await page.locator('#passage-start').click();
-  await page.evaluate(()=>{for(let i=0;i<5200 && sailQA.PassagePilot.target;i++) sailQA.step(.05,0);});
+  const pilot=page.locator('#passage-start');
+  if (await pilot.isEnabled()) {
+    await pilot.click();
+    await page.evaluate(()=>{for(let i=0;i<5200 && sailQA.PassagePilot.target;i++) sailQA.step(.05,0);});
+  } else {
+    // A berth can be deep enough for this sloop but too narrow for the pilot to turn.
+    const shallowDeparture=await page.evaluate(()=>{
+      const x=sailQA.Weather.absX(), z=sailQA.Weather.absZ();
+      return sailQA.Chart.pilotage().mode==='blocked' && !sailQA.Globe.clearLeg(x,z,x,z);
+    });
+    assert.ok(shallowDeparture,'the pilot should start from navigable water');
+    await page.locator('#chart .panel-close').click();
+  }
   let outcome;
   for (let batch=0;batch<20;batch++) {
     outcome=await page.evaluate(()=>{

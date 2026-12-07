@@ -8,17 +8,38 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 function installProbe({maxPixels,rgba8}) {
-  window.probe = {attempts:[],live:new Map(),limit:maxPixels};
+  window.probe = {attempts:[],live:new Set(),released:0,limit:maxPixels};
   const proto=WebGL2RenderingContext.prototype;
+  let allocating=false;
+  // Display allocation starts with the reflection's colour texture and depth
+  // renderbuffer. Other targets (e.g. the dock previews) use different attachments.
+  const attach=proto.framebufferRenderbuffer;
+  proto.framebufferRenderbuffer=function(target,attachment,storage,buffer) {
+    attach.apply(this,arguments);
+    if (this.canvas.id!=='c' || attachment!==this.DEPTH_ATTACHMENT || !buffer ||
+        this.getRenderbufferParameter(storage,this.RENDERBUFFER_INTERNAL_FORMAT)!==this.DEPTH_COMPONENT16 ||
+        this.getFramebufferAttachmentParameter(target,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!==this.TEXTURE) return;
+    allocating=true;
+    probe.live.add(this.getParameter(this.FRAMEBUFFER_BINDING));
+    probe.live.add(this.getFramebufferAttachmentParameter(target,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME));
+    probe.live.add(buffer);
+  };
+  const bind=proto.bindFramebuffer;
+  proto.bindFramebuffer=function(target,fbo) {
+    if (this.canvas.id==='c' && !fbo) allocating=false;
+    return bind.apply(this,arguments);
+  };
   for (const kind of ['Texture','Framebuffer','Renderbuffer']) {
     const create=proto['create'+kind], destroy=proto['delete'+kind];
     proto['create'+kind]=function(...args){
       const object=create.apply(this,args);
-      // Coast tiles can finish streaming during this test. Count only the display targets.
-      if(object && new Error().stack.includes('at allocateSceneTargets'))probe.live.set(object,kind);
+      if(object && allocating && this.canvas.id==='c')probe.live.add(object);
       return object;
     };
-    proto['delete'+kind]=function(object){probe.live.delete(object);return destroy.call(this,object);};
+    proto['delete'+kind]=function(object){
+      if (probe.live.delete(object)) probe.released++;
+      return destroy.call(this,object);
+    };
   }
   const storage=proto.texStorage2D;
   proto.texStorage2D=function(target,levels,format,w,h){
@@ -41,11 +62,14 @@ async function exercise(browser,mode) {
     await page.goto(url+'?test&scene=04');
     if (!mode.maxPixels) {
       await page.locator('#err button').waitFor();
-      const terminal=await page.evaluate(()=>({count:probe.attempts.length,halted:sailQA.runtimeHalted,live:[sailQA.RT.sceneFBO,sailQA.RT.mirrorFBO,sailQA.RT.bl.length],error:document.querySelector('#err').textContent}));
+      const terminal=await page.evaluate(()=>({count:probe.attempts.length,boot:document.documentElement.dataset.boot,
+        live:probe.live.size,released:probe.released,error:document.querySelector('#err').textContent}));
       assert.equal(terminal.count,3);
-      assert.equal(terminal.halted,true);
-      assert.deepEqual(terminal.live,[null,null,0]);
+      assert.equal(terminal.boot,'error');
+      assert.ok(terminal.released>=terminal.count,'each unsuccessful depth allocation must release resources');
+      assert.equal(terminal.live,0,'terminal failure must delete all allocated GL objects');
       assert.match(terminal.error,/无法分配航行画面/);
+      console.log('Terminal allocation failure', JSON.stringify({attempts:terminal.count,released:terminal.released,live:terminal.live}));
       return;
     }
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
@@ -128,7 +152,7 @@ async function recoveredTab(browser) {
   } finally { await page.close(); }
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     await exercise(browser,{maxPixels:2e6,rgba8:false});
     for(const rgba8 of [false,true])await exercise(browser,{maxPixels:650000,rgba8});

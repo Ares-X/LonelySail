@@ -8,6 +8,11 @@ const {renderBuild} = require('./build-game.cjs');
 const root = path.resolve(__dirname, '..');
 
 // Share one current standalone build between individual tools and the full smoke suite.
+function cacheStamp(fingerprint, file) {
+  const stat=fs.statSync(file,{bigint:true});
+  return [fingerprint,stat.dev,stat.ino,stat.size,stat.mtimeNs].join(':');
+}
+
 function qaGamePath() {
   const dir = path.join(root, 'output', 'qa');
   const file = path.join(dir, 'lonelysail.html');
@@ -21,16 +26,22 @@ function qaGamePath() {
     } else hash.update(JSON.stringify([relative,stat.size,stat.mtimeMs,stat.ctimeMs]));
   }
   for (const source of ['src','assets','tools/runtime','package-lock.json','tools/build-game.cjs','tools/bundle-game.cjs',
-    'tools/qa-bundle.cjs','tools/qa-bindings.cjs']) track(source);
+    'tools/build-departure-sea.mjs','tools/qa-bundle.cjs','tools/qa-bindings.cjs','tools/qa-build.cjs']) track(source);
   const fingerprint = hash.digest('hex');
-  if (fs.existsSync(file) && fs.existsSync(stamp) && fs.readFileSync(stamp,'utf8')===fingerprint) return file;
+  if (fs.existsSync(file) && fs.existsSync(stamp) && fs.readFileSync(stamp,'utf8')===cacheStamp(fingerprint,file)) return file;
   fs.mkdirSync(dir,{recursive:true});
   const temporary = file + '.' + randomUUID();
   try {
     fs.writeFileSync(temporary, renderBuild(false,{diagnostics:true}).get('lonelysail.html'));
+    // Capture the new file's identity before publication so a concurrent build
+    // cannot leave a matching input stamp beside a different HTML file.
+    fs.writeFileSync(temporary+'.stamp',cacheStamp(fingerprint,temporary));
     fs.renameSync(temporary, file);
-    fs.writeFileSync(stamp, fingerprint);
-  } finally {fs.rmSync(temporary,{force:true});}
+    fs.renameSync(temporary+'.stamp', stamp);
+  } finally {
+    fs.rmSync(temporary,{force:true});
+    fs.rmSync(temporary+'.stamp',{force:true});
+  }
   return file;
 }
 

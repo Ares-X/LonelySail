@@ -2,18 +2,18 @@ import { TAU, add3, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../c
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { vesselMaterial } from './materials.js';
 import { HULL, addFleetHull, deckStation, fleetDeck, fleetHalfBeam } from './hull-geometry.js';
-import { MeshBuilder, uploadVesselGeometry } from './geometry.js';
+import { MeshBuilder, uploadVessel } from './geometry.js';
 import { buildBlackPearl, buildCorsair } from './square-riggers.js';
 import { junkSpecification, buildJunkGeometry } from './junk-geometry.js';
-import { buildBoat } from './shipyard.js';
+import { buildSloopGeometry, sloopSpecification } from './sloop-geometry.js';
 import { measureCanvas } from './sail-plan.js';
 
 function buildJunk(ship) {
-  const vessel = buildJunkGeometry(ship);
-  vessel.hull = uploadVesselGeometry(vessel.hull);
-  for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
-  for (const part of vessel.helmParts) part.mesh = uploadVesselGeometry(part.mesh);
-  return vessel;
+  return uploadVessel(buildJunkGeometry(ship));
+}
+
+function buildSloop(ship) {
+  return uploadVessel(buildSloopGeometry(ship));
 }
 
 function buildCatamaran(ship) {
@@ -415,10 +415,7 @@ function buildCatamaran(ship) {
 
 // Natural heave, pitch and roll periods in seconds and damping ratio.
 const FLEET = [
-  { id: 'sloop', name: '白鹭', handling: '灵活转舵', type: '单桅斜桁渔船', note: '掌舵人坐在艉板上，一面补过的灰麻帆撑开两根木桁。船轻，遇短浪抬头快。',
-    grade: 1, price: 0, capacityKg: 240, seaworthiness: 1,
-    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71},
-    length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1, build: buildBoat },
+  { ...sloopSpecification, build: buildSloop },
   { id: 'corsair', name: '夜鸦', handling: '顺风走货', type: '双桅海盗船', note: '烟褐横帆低悬，艏斜桅牵着一面盐白色前帆。顺风拉满横帆最省力，只是船重，转弯得早些打舵。',
     grade: 3, price: 460, capacityKg: 900, seaworthiness: 1.9,
     motion: {heave: 4.10, pitch: 4.65, roll: 5.80, damping: .78},

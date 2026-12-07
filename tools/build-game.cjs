@@ -5,6 +5,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {buildSync} = require('esbuild');
 const bundleGame = require('./bundle-game.cjs');
+const {buildDepartureSea} = require('./build-departure-sea.mjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
@@ -23,7 +24,7 @@ function assemble() {
   });
   const template = read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
     (_, file) => read(file).trimEnd());
-  for (const slot of ['startup', 'styles', 'game']) {
+  for (const slot of ['startup', 'styles', 'departure-sea', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const page = template.replace('<!-- styles -->', () => '<style>\n' + css.outputFiles[0].text + '</style>');
@@ -44,9 +45,25 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
     return url;
   }
 
-  const runtime = code.replace(mediaReference, assetURL);
-  let html = page.replace(mediaReference, assetURL)
-    .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
+  // Keep source model IDs in the module and store one URL (or offline data URI) per model.
+  const modelFiles = new Map();
+  const runtime = code.replace(mediaReference, file => {
+    if (!file.endsWith('.glb')) return assetURL(file);
+    modelFiles.set(file, assetURL(file));
+    return file;
+  });
+  const backgrounds = [];
+  let html = page.replace(/url\((["']?)(assets\/[\w/-]+\.(?:webp|png|jpg))\1\)/g, (_, quote, file) => {
+    const url = assetURL(file);
+    if (!backgrounds.includes(url)) backgrounds.push(url);
+    return 'var(--voyage-image-' + backgrounds.indexOf(url) + ')';
+  }).replace(mediaReference, assetURL)
+    .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
+    .replace('<!-- departure-sea -->', () => '<script>\n' + buildDepartureSea() + '</script>');
+  // The shell retains only game resources, before adding social images or the preview website.
+  const assets = online ? [...files.keys()] : [];
+  const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
+    JSON.stringify(Object.fromEntries(modelFiles)) + "' data-images='" + JSON.stringify(backgrounds) + "'";
   if (online) {
     if (previewWebsite) {
       for (const [name, content] of websiteFiles(true)) files.set(name, content);
@@ -66,11 +83,11 @@ function renderEdition(online, code, {page, startup}, previewWebsite) {
     }
     const bundle = 'game.' + digest(runtime) + '.js';
     files.set(bundle, runtime);
-    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '">\n' + read('startup/web-entry.js') + '</script>');
+    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
-      .replace('<!-- game -->', () => '<script>\n' + runtime + '</script>');
+      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script>\n' + runtime + '</script>');
   }
   files.set(online ? 'index.html' : 'lonelysail.html', html);
   return files;
@@ -81,7 +98,7 @@ function renderBuild(online, options = {}) {
   const shell = assemble();
   if (options.checkSources) {
     const included = new Set([...game.sources, ...shell.styles, 'src/startup/cover.js', 'src/startup/web-entry.js',
-      'src/startup/web-analytics.js']);
+      'src/startup/web-analytics.js', 'src/startup/departure-sea.js']);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {

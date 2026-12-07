@@ -62,6 +62,7 @@ module.exports = {
   "shaders/vessels.js": "GLSL_ISLAND_RELIEF GLSL_RIG_FLEX VS_BOAT junkDeckWashSpan",
   "shaders/weather.js": "FS_SPINDRIFT VS_SPINDRIFT",
   "startup/cover-state.js": "bootRoot graphicsRecoveryMode",
+  "startup/departure-preview.js": "harbourPassage",
   "startup/frame-loop.js": "advanceFrame faultStreak frame last resetVoyageClock running scenePresented voyageRate",
   "startup/graphics-recovery.js": "graphicsRestarting",
   "startup/runtime-status.js": "runtimeHalted",

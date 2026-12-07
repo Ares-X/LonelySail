@@ -141,7 +141,7 @@ const SailTrial = {
 
 // The pilot commands the same rudder, sheet and halyards as the helmsman.
 const PassagePilot = {
-  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, departureHeading:null,
+  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, departureHeading:null, turningOut:false,
   init() {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
@@ -243,6 +243,12 @@ const PassagePilot = {
          Fishing.phase!=='off' || TempleView.active || Boat.ground>0) this.departureHeading=null;
       else {
         const error=angWrap(this.departureHeading-Boat.heading);
+        // A boat leaving the harbour circle can still be crossing the eye of
+        // the wind. Maintain steerage for this one turn until the sails draw.
+        if (this.turningOut) {
+          this.turningOut=Math.abs(error)>.12;
+          input.ahead ||= this.turningOut;
+        }
         const ahead=Boat.u-Boat.waterFlow[5];
         input.steer=clamp(2.8*error-2.4*Boat.yawRate,-.55,.55)*(ahead<-.06?-1:1);
       }

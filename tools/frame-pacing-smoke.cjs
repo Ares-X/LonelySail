@@ -10,6 +10,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function wildlifeUploads(page) {
   await page.goto(url+'?test&scene=flying-fish');
+  await page.waitForFunction(()=>window.sailQA?.rendererReady);
   const counts=await page.evaluate(()=>{
     const fish=sailQA.Fish,birds=sailQA.Birds;
     fish.spawn(1); birds.morningPass();
@@ -40,12 +41,15 @@ async function wildlifeUploads(page) {
 }
 
 async function passage(page, interval, rate) {
-  await page.goto(url);
-  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.goto(url+'?seed=2');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && sailQA.bootRoot.dataset.boot==='ready');
   await page.locator('#launch').click();
+  await page.waitForFunction(()=>sailQA.underway && sailQA.bootRoot.dataset.boot==='ready');
   const pace=page.locator('#manual-pace');
   if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
   const result=await page.evaluate(ms=>{
+    // Compare both clocks on the same established reach, after casting off.
+    sailQA.warm(30);
     const workClock=performance.now, started=performance.now();
     let now=started;
     // Test work scheduled at a given timestamp independently from how
@@ -122,7 +126,7 @@ function resetVoyage(page) {
 
 async function cpuBudget(page) {
   await page.goto(url+'?scene=12');
-  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && sailQA.bootRoot.dataset.boot==='ready');
   const result=await page.evaluate(()=>{
     const workClock=performance.now, simulate=sailQA.simulateVoyage, present=sailQA.presentVoyage;
     const now=performance.now(), start=sailQA.S.simT;
@@ -148,7 +152,7 @@ async function cpuBudget(page) {
 async function idleBudget(page,mode) {
   const fishing=mode==='sounding',fast=mode==='fast';
   await page.goto(url+'?scene='+(fishing?'fishing-ledge':'12'));
-  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && sailQA.bootRoot.dataset.boot==='ready');
   if(fast) await page.locator('#manual-pace').click();
   if(fishing) {
     await page.keyboard.press('f');
@@ -193,7 +197,7 @@ async function idleBudget(page,mode) {
 
 async function stalledSounding(page) {
   await page.goto(url+'?scene=fishing-ledge');
-  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && sailQA.bootRoot.dataset.boot==='ready');
   await page.keyboard.press('f');
   await page.locator('#fish-sound').click();
   const result=await page.evaluate(()=>{
@@ -218,7 +222,7 @@ async function stalledSounding(page) {
 
 async function stalledPilot(page, rate) {
   await page.goto(url+'?scene=12');
-  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && sailQA.bootRoot.dataset.boot==='ready');
   await page.locator('#chart-open').click();
   await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.HARBOURS.find(p=>p.id==='cape')));
   await page.locator('#passage-rate').selectOption(String(rate));
@@ -254,7 +258,7 @@ async function stalledPilot(page, rate) {
 
 async function modalTransitions(page) {
   await page.goto(url+'?scene=12');
-  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function' && sailQA.bootRoot.dataset.boot==='ready');
   await page.evaluate(()=>{
     let now=performance.now();
     window.tickVoyage=ms=>{
@@ -308,12 +312,14 @@ async function modalTransitions(page) {
       for(let i=0;i<10;i++) sailQA.advanceFrame(.02);
       return Math.round((sailQA.S.simT-before)*1000);
     });
-    await page.goto(url); await page.locator('#launch').click();
+    await page.goto(url+'?seed=2'); await page.locator('#launch').click();
+    await page.waitForFunction(()=>sailQA.underway && sailQA.bootRoot.dataset.boot==='ready');
     assert.equal(await pace.textContent(),'原速 1×','a fresh voyage opens at normal pace');
     assert.equal(await elapsed(),200);
     await pace.click();
     await page.reload(); await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
+    await page.waitForFunction(()=>sailQA.underway && sailQA.bootRoot.dataset.boot==='ready');
     assert.equal(await pace.textContent(),'快航 3×','an explicitly selected fast pace survives reload');
     assert.equal(await elapsed(),600);
     await resetVoyage(page);
@@ -347,6 +353,7 @@ async function modalTransitions(page) {
       assert.ok(Math.max(...distances)-Math.min(...distances)<.05*Math.max(...distances));
     }
     await page.reload(); await page.locator('#launch').click();
+    await page.waitForFunction(()=>sailQA.underway && sailQA.bootRoot.dataset.boot==='ready');
     assert.equal(await pace.textContent(),'原速 1×','normal launch remembers the helm setting');
     await pace.click(); assert.equal(await elapsed(),600);
     const areaBefore=await page.evaluate(()=>sailQA.Boat.area);
@@ -371,7 +378,7 @@ async function modalTransitions(page) {
     assert.ok(await page.evaluate(()=>!!sailQA.PassagePilot.target));
     assert.equal(await elapsed(),200,'chart pilot keeps its own rate');
     await page.locator('#passage-helm').click(); assert.equal(await elapsed(),600);
-    await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');
+    await page.goto(url+'?scene=12'); await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready'); assert.equal(await elapsed(),200,'authored opening pace');
     assert.equal(await pace.textContent(),'原速 1×');
     await cpuBudget(page);
     for(const mode of ['normal','fast','sounding']) await idleBudget(page,mode);

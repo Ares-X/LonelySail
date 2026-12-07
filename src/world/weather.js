@@ -525,4 +525,4 @@ const WMap = {
   }
 };
 
-export { CALM_WIND, Field, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ };
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ };

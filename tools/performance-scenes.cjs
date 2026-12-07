@@ -215,12 +215,8 @@ async function captureVisuals(browser,o,scenario){
       return {simT:sailQA.S.simT,camera:Array.from(sailQA.Cam.pos),width:surface.width,height:surface.height,
         ship:sailQA.Boat.ship.id,hour:sailQA.Weather.hour,origin:[sailQA.Waves.originX,sailQA.Waves.originZ]};
     });
-    await page.waitForFunction(()=>{
-      const cover=document.getElementById('cover-art');
-      return !cover || (getComputedStyle(cover).visibility==='hidden' && Number(getComputedStyle(cover).opacity)===0);
-    });
     // Keep the same lens and gameplay state, and isolate the rendered world
-    // from the instruments, cover art, and browser overlays in both captures.
+    // from the instruments and browser overlays in both captures.
     await page.addStyleTag({content:'body > :not(#c) { display: none !important; }'});
     assert.ok(await page.evaluate(()=>{
       const hud=document.getElementById('hud');

@@ -71,7 +71,6 @@ const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
     assert.ok(result.frames.every(frame=>frame.identical && frame.error===0));
     assert.ok(result.frames.every((frame,i)=>i===0 || frame.time>result.frames[i-1].time));
     if(process.env.JELLY_CAPTURE){
-      await page.waitForFunction(()=>getComputedStyle(sailQA.byId('cover-art')).opacity==='0');
       await page.screenshot({path:process.env.JELLY_CAPTURE});
     }
     assert.deepEqual(errors,[]);

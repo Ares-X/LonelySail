@@ -13,7 +13,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { voyageProgressPrefix } from '../storage/keys.js';
-import { activateVoyageAudio, previewHarbour } from '../startup/voyage.js';
+import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 
 /* ---------- a seat under the stern shelter ---------- */
@@ -57,7 +57,7 @@ const Cabin = {
     if(this.active){this.close(false);return;}
     if(Fishing.phase!=='off' || TempleView.active || Naturalist.active || document.querySelector('dialog[open]')) return;
     DeckWalk.close();
-    closeDeckTools(); previewHarbour();
+    closeDeckTools();
     this.interior=Boat.ship.id==='junk';
     if(this.interior) CabinFittings.load();
     this.previous={mode:Cam.mode,encounter:Cam.encounter,frameX:Cam.frameX,frameY:Cam.frameY,

@@ -29,8 +29,8 @@ async function recoverEarlyDeparture(page) {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('hold-first-launch')) return;
       const raf = window.requestAnimationFrame.bind(window);
-      // Hold the initial program-link callback after the queued launch has been
-      // applied. Rendering cannot win a race against WEBGL_lose_context below.
+      // Hold the initial program-link callback while the queued launch waits for
+      // the first usable frame. Rendering cannot win a race against WEBGL_lose_context below.
       window.requestAnimationFrame = callback => {
         if (!document.currentScript || !document.documentElement.hasAttribute('data-controls-ready')) return raf(callback);
         window.requestAnimationFrame = raf;
@@ -45,12 +45,12 @@ async function recoverEarlyDeparture(page) {
     finishDownload();
     finishDownload = null;
 
-    await page.waitForFunction(() => window.sailQA?.Ledger && sailQA.Ledger.loaded && sailQA.underway);
+    await page.waitForFunction(() => window.sailQA?.Ledger && sailQA.Ledger.loaded && document.documentElement.hasAttribute('data-departing'));
     const account = await page.evaluate(async () => {
       await sailQA.Ledger.change(draft => { draft.coins += 7; });
       return {coins:sailQA.Ledger.state.coins, revision:sailQA.Ledger.state.revision};
     });
-    assert.deepEqual(await page.evaluate(() => [!!window.sailQA?.rendererReady, sailQA.scenePresented, sailQA.Boat.area]), [false, false, .8]);
+    assert.deepEqual(await page.evaluate(() => [!!window.sailQA?.rendererReady, sailQA.scenePresented, sailQA.underway]), [false, false, false]);
     await page.evaluate(() => {
       window.loss = sailQA.gl.getExtension('WEBGL_lose_context');
       loss.loseContext();
@@ -61,9 +61,9 @@ async function recoverEarlyDeparture(page) {
     await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.scenePresented && sailQA.Ledger.loaded &&
       sailQA.Ledger.state.logbook.voyages.some(v=>v.id===sailQA.VoyageLog.id));
     assert.deepEqual(await page.evaluate(() => [
-      location.search, sailQA.graphicsRecoveryMode, sailQA.underway, sailQA.Boat.area, sailQA.Boat.ship.id, sailQA.Ledger.state.coins,
+      location.search, sailQA.graphicsRecoveryMode, sailQA.underway, sailQA.Boat.ship.id, sailQA.Ledger.state.coins,
       sailQA.Ledger.state.revision, !history.state?.loneSailDeparture, sailQA.rendererInfo.actual, sailQA.gl.getError(),
-    ]), ['', true, true, .8, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    ]), ['', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
     assert.deepEqual(await page.evaluate(() => sailQA.Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
@@ -136,13 +136,13 @@ async function contextRestore(page) {
   assert.equal(await page.evaluate(()=>window.secondDocument===performance.timeOrigin),true);
   assert.match(await page.locator('#err').textContent(),/再次/);
   await Promise.all([page.waitForEvent('load'),page.locator('#err button').click()]);
-  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[true,saved.coins,0]);
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
   await page.getByText('声音与画质',{exact:true}).click();
   await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
-  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[false,saved.coins,0]);
   console.log('One automatic recovery, then a manual retry. Helm, cargo checkpoint, balance and quality reset survive.');
 }

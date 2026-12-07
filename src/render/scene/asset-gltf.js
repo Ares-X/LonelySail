@@ -1,11 +1,36 @@
+import { readAssetFile } from '../../startup/cover-state.js';
 import {Matrix3,Vector3} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
+const preparedModels=new Map();
+async function parseModel(url,signal) {
+  let bytes;
+  const downloaded=readAssetFile(url);
+  if (downloaded) {
+    const file=await downloaded;
+    if (signal?.aborted) throw signal.reason;
+    bytes=await file.arrayBuffer();
+  } else {
+    const response=await fetch(url,{signal});
+    if (!response.ok) throw Error('模型读取失败 ('+response.status+')');
+    bytes=await response.arrayBuffer();
+  }
+  return new GLTFLoader().parseAsync(bytes,'');
+}
+
+export function prepareVoyageModels(urls) {
+  for (const url of urls) preparedModels.set(url,parseModel(url));
+  return Promise.all(preparedModels.values()).then(()=>{});
+}
+
 export async function loadVoyageGLTF(url,signal) {
-  const response=await fetch(url,{signal});
-  if(!response.ok) throw Error('模型读取失败 ('+response.status+')');
-  const asset=await new GLTFLoader().parseAsync(await response.arrayBuffer(),'');
-  if(signal?.aborted) {
+  if (signal?.aborted) throw signal.reason;
+  // Each caller owns and disposes its own scene, including embedded bitmaps.
+  // Transfer the first copy and parse subsequent instances from the retained bytes.
+  const prepared=preparedModels.get(url);
+  preparedModels.delete(url);
+  const asset=await (prepared || parseModel(url,signal));
+  if (signal?.aborted) {
     disposeVoyageObject(asset.scene);
     throw signal.reason;
   }
