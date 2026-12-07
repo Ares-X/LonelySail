@@ -3,12 +3,14 @@ const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
+    if(cache.ready) skyCapture.time=-Infinity;
     cache.ready=false; return;
   }
   const x=Cam.pos[0]+Waves.originX,z=Cam.pos[2]+Waves.originZ;
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
-  const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  const refresh=!cache.ready || S.t<cache.presentedAt || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
   const width=SHOWER_WIDTH/SHOWER_STRIPS;
@@ -21,6 +23,7 @@ function updateShowerAtlas(){
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(refresh){
+      skyCapture.time=-Infinity;
       cache.layer.fill(0);
       cache.changed.fill(-Infinity);
     } else {

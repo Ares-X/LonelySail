@@ -7273,7 +7273,7 @@ void offshoreView(vec3 d,float range,float fairCover,inout vec3 col,inout float 
   float fraction=range<centre?.5*smoothstep(first,centre,range):.5+.5*smoothstep(centre,last,range);
   float fairRange=uCloudBase/max(.015,d.y);
   visible*=fraction*(1.-fairCover*smoothstep(.84*fairRange,1.24*fairRange,centre));
-  ${HAS_FLOAT?'':'cloud.rgb=cloud.rgb*cloud.rgb*4.;'}
+  ${HAS_FLOAT?'':'cloud.rgb*=4.;'}
   if(uStrike.w>.001)cloud.rgb+=cloud.a*lightningSource(uSkyEye+d*min(centre,range),.32*cloud.a);
   col+=visible*(cloud.rgb-col*cloud.a);
   clearSun*=1.-visible*cloud.a;
@@ -7968,7 +7968,9 @@ void main(){
   vec3 col=vec3(0.); float wet=0.;
   for(int i=0;i<6;i++) if(uShower[i].w>.01) offshoreShower(ray,uShower[i],col,wet);
   float cover=1.-clearSun;
-  light=vec4(${HAS_FLOAT?'col':'sqrt(max(vec3(0.),col*.25))'},cover);
+  // sRGB storage handles encoding and decoding. A fixed linear scale preserves
+  // radiance through the same texture filtering and strip fade as coverage.
+  light=vec4(${HAS_FLOAT?'col':'col*.25'},cover);
   depths=vec4(wet,cover*rainBounds.x/16000.,rainMoment/16000.,cover*rainBounds.y/16000.);
 }`;
 
@@ -31353,7 +31355,7 @@ function bakeShoreSurvey(){
 }
 // Each strip alternates between the layers. Light and premultiplied distances
 // always share the same history and weight, including on the sRGB path.
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
   changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
   blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
@@ -42058,12 +42060,14 @@ const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
+    if(cache.ready) skyCapture.time=-Infinity;
     cache.ready=false; return;
   }
   const x=Cam.pos[0]+Waves.originX,z=Cam.pos[2]+Waves.originZ;
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
-  const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  const refresh=!cache.ready || S.t<cache.presentedAt || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
   const width=SHOWER_WIDTH/SHOWER_STRIPS;
@@ -42076,6 +42080,7 @@ function updateShowerAtlas(){
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(refresh){
+      skyCapture.time=-Infinity;
       cache.layer.fill(0);
       cache.changed.fill(-Infinity);
     } else {
