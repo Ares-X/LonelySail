@@ -1,6 +1,6 @@
 # 孤帆的源码与发布
 
-游戏有两个入口。Vercel 在线版先发首页和封面，浏览器再取游戏脚本、海岸材质和当前用到的图版。离线版把同一份程序、样式、图片和字体嵌入 `lonelysail.html`，下载后可以直接双击。
+游戏有两个入口。Cloudflare Pages 在线版先发首页和封面，浏览器再取游戏脚本、海岸材质和当前用到的图版。离线版把同一份程序、样式、图片和字体嵌入 `lonelysail.html`，下载后可以直接双击。
 
 ## 从哪里改
 
@@ -19,7 +19,7 @@
 
 在仓库根目录运行 `npm run build`，生成 `dist/index.html`、带内容哈希的网页资源，以及根目录的离线 HTML。构建器用 esbuild 打包 Three 场景模块，再按清单合成完整游戏。网页下载一个带内容哈希的游戏脚本，离线版把相同场景代码直接嵌入页面。开发前先运行 `npm ci`。开发时可以用 `python3 -m http.server 8000 --directory dist` 启动本地网页，浏览器打开 `http://localhost:8000/`。离线文件可以直接在浏览器中打开。
 
-修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。小变更通过 PR 合入 `release/next` 后，Cloudflare Pages 自动构建同一份 `dist/`，可在[预生产试玩站](https://lonelysail-next.pages.dev/)验收。经过预生产验收的大版本再从 `release/next` 合入 `main`。Vercel 根据仓库根目录的 `vercel.json` 在 `main` 更新时运行 `npm run build:web`，将 `dist/` 发布到 [lonelysail.app](https://lonelysail.app/)。原 GitHub Pages 地址保留书签跳转和旧域存档导出。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
+修改源文件后重新构建，把源文件和更新过的离线 HTML 一起提交。`npm run check` 会从源码重新组装并逐字节核对离线版，也会检查脚本语法和资源引用。小变更通过 PR 合入 `release/next` 后，GitHub Actions 运行构建和源码检查，再用 `wrangler-action` 发布 `dist/`，可在[预生产试玩站](https://lonelysail-staging.pages.dev/)验收。经过预生产验收的大版本再从 `release/next` 合入 `main`。`main` 触发同一[部署工作流](../.github/workflows/cloudflare-pages.yml)，将网页发布到 [lonelysail.app](https://lonelysail.app/)。原 GitHub Pages 地址保留书签跳转和旧域存档导出。图片和字体按内容命名，单独改航线时浏览器可继续复用原来的岸岩贴图和海图。
 
 ## 运行顺序
 
