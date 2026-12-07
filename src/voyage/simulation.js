@@ -3,7 +3,7 @@ const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOf
 
 function modalPaused() {
   return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
-    byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
+    byId('home-bay-panel').open || byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
@@ -73,6 +73,7 @@ function presentVoyage(presentDt) {
   VoyageEncounters.cue();
   Storm.update(presentDt,W);
   ReefSwimmers.update();
+  HomeBay.updateSound();
   ElderGaze.update(presentDt,W);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;

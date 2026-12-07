@@ -62,6 +62,7 @@ const Anchorage = {
     return true;
   },
   drop() {
+    if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
     if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
     if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       UI.toast('先结束正在进行的试航或外海任务'); return;

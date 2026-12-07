@@ -246,6 +246,7 @@ const UI = {
   },
   board(ship) {
     if (ship===Boat.ship) return;
+    HomeBay.release();
     Cabin.close();
     DeckWalk.close();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;

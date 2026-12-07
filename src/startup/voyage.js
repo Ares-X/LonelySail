@@ -16,6 +16,7 @@ Spray.init(); Fish.init(); Birds.init();
  UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
 Cabin.init();
+HomeBay.init();
 Anchorage.init();
 const savedAnchorage=Anchorage.read();
 const resumeVoyage=savedAnchorage?.position || recoveredVoyage;

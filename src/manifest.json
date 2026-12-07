@@ -50,6 +50,7 @@
     "voyage/deck-walk.js",
     "voyage/camera.js",
     "voyage/cabin.js",
+    "voyage/home-bay.js",
     "navigation/chart.js",
     "navigation/pilotage.js",
     "input/helm.js",

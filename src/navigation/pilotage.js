@@ -38,6 +38,7 @@ const SailTrial = {
   },
   start() {
     if (this.phase==='sailing') return '试航已在进行中';
+    if (HomeBay.held) return '先解开归帆湾的缆绳';
     if (Anchorage.point) return '先起锚，再开始试航';
     if (Fishing.phase!=='off') return '先收竿，再开始试航';
     if (TempleView.active) return '先回到水面，再开始试航';
@@ -143,8 +144,8 @@ const PassagePilot = {
       !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
-    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point));
-    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':wait?'守航候风':'循标远航');
+    this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
+    setReadout(this.button, this.target?'结束循标远航':Anchorage.point?'起锚后可循标':HomeBay.held?'解缆后可循标':wait?'守航候风':'循标远航');
     this.helm.toggleAttribute('hidden',!this.target);
     if(this.target) {
       const pace=this.measuredRate==null ? '最高 '+this.effectiveRate : this.measuredRate.toFixed(1).replace(/\.0$/,'');
@@ -153,6 +154,7 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
+    if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
     if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
