@@ -35,6 +35,9 @@ async function probe() {
   for(const name of ['uIslandReliefMap','uLastReliefMap','uReliefBlend','uReliefSurvey','uLattice'])
     P.u[name]=gl.getUniformLocation(program,name);
   gl.useProgram(program);
+  // This probe has its own program, so mirror the live startup sampler units.
+  gl.uniform1i(P.u.uIslandReliefMap,14);
+  gl.uniform1i(P.u.uLastReliefMap,15);
   const results=[];
   for(const I of sites){
     const points=[], soundings=[];
