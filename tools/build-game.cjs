@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const bundleScene = require('./bundle-three.cjs');
-const buildDepartureSea = require('./build-departure-sea.cjs');
 const {compileGameScripts,gameRuntime,mediaReference,observerSources,pageTemplate} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
@@ -21,7 +20,7 @@ function assemble() {
   // Preserve declaration order and classic-script scope for offline saves and review tools.
   const join = files => files.map(read).join('\n');
   const template = pageTemplate();
-  for (const slot of ['startup', 'styles', 'departure-sea', 'game']) {
+  for (const slot of ['startup', 'styles', 'departure-passages', 'game']) {
     if (template.split('<!-- ' + slot + ' -->').length !== 2) throw Error('Missing or repeated template slot: ' + slot);
   }
   const styles = join(manifest.styles), startup = read('startup/cover.js');
@@ -55,7 +54,7 @@ function renderBuild(online, scene = bundleScene(root)) {
     return 'var(--voyage-image-'+backgrounds.indexOf(url)+')';
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
-    .replace('<!-- departure-sea -->', () => '<script>\n'+buildDepartureSea()+'</script>');
+    .replace('<!-- departure-passages -->', () => '<script>\n'+read('startup/departure-passages.js')+'</script>');
   // Capture only references made by the game before collecting website assets.
   const mediaList=online ? JSON.stringify([...files.keys()]) : '[]';
   const assetData=" data-assets='"+mediaList+"' data-images='"+JSON.stringify(backgrounds)+"'";
@@ -79,6 +78,8 @@ function renderBuild(online, scene = bundleScene(root)) {
     }
     const bundle = 'game.' + digest(runtime) + '.js';
     files.set(bundle, runtime);
+    // Discover the one shared game runtime before parsing the inline interface.
+    html=html.replace('<meta charset="utf-8">',tag=>tag+'\n<link rel="preload" as="script" fetchpriority="high" href="'+bundle+'">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"'+assetData+'>\n' + read('startup/web-entry.js') + '</script>');
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
@@ -104,7 +105,7 @@ function main() {
     const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
     const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js',
-      'startup/web-analytics.js', 'startup/departure-sea.js', ...observerSources];
+      'startup/web-analytics.js', 'startup/departure-passages.js', ...observerSources];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
     const included = new Set();
     for (const file of ordered) {

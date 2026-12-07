@@ -56,7 +56,7 @@
   const openingBag = ids.filter(id => previousBag.includes(id));
   let scene = drawScene(openingBag, lastOpening.id, lastViewed.id);
   let conditions = conditionsFor(scene, lastOpening, lastViewed);
-  const remaining = ids.filter(id => id !== scene.dataset.view);
+  let remaining = ids.filter(id => id !== scene.dataset.view);
   let paused = reduce.matches, visible = false, starting = false, useReplay = false;
   let ready = false, awaitingFrame = false, timer, watchdog, pending = false, request = 0, failedClip = '';
   const observerOrigin = location.origin;
@@ -98,7 +98,8 @@
     if (!shouldRun() || reduce.matches) return;
     pending = true;
     const ticket = ++request;
-    const next = drawScene(remaining,scene.dataset.view);
+    const nextBag = remaining.slice();
+    const next = drawScene(nextBag,scene.dataset.view);
     const valid = () => ticket === request && shouldRun() && !reduce.matches;
     try {
       const image = new Image();
@@ -109,11 +110,11 @@
       const surface = cover.dataset.surface === 'live' ? observer : replay;
       poster.src = image.src;
       cover.dataset.dissolving = '';
-      getComputedStyle(surface).opacity;
       await Promise.allSettled((surface.getAnimations?.() || []).map(animation => animation.finished));
       if (!valid()) return;
       conditions = conditionsFor(next, {hour:Math.floor(conditions.hour), band:conditions.band}, {});
       scene = next;
+      remaining = nextBag;
       delete cover.dataset.dissolving;
       describeScene();
       delete cover.dataset.surface;

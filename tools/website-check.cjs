@@ -12,6 +12,22 @@ for (const preview of [false, true]) {
   const mount = preview ? '/discover/' : '/';
   const files = websiteFiles(preview);
   const chapters = new Map();
+  const observer = mount+'observer/';
+  const observerHTML = files.get(observer.slice(1)+'index.html');
+  assert.match(observerHTML, /<html\b[^>]*\bdata-observer\b/);
+  assert.match(observerHTML, /name="robots" content="noindex"/);
+  assert.doesNotMatch(observerHTML, /\bdata-(?:game|assets|images)=|rel="(?:preload|prefetch)"/);
+  const resources = Array.from(observerHTML.matchAll(/\ssrc="([^"]+)"/g), match => match[1]);
+  for (const url of resources) {
+    assert.ok(url.startsWith('/assets/') && files.has(url.slice(1)), 'Observer resource must ship on this host: '+url);
+  }
+  const scripts = resources.filter(url => url.endsWith('.js'));
+  assert.equal(scripts.length,1, 'One observer entry point');
+  assert.equal(resources.filter(url => url.startsWith('/assets/coast/')).length,6, 'Six coast material layers');
+  assert.match(scripts[0],/^\/assets\/website\/observer\.[\da-f]{16}\.js$/);
+  const program = files.get(scripts[0].slice(1)).replace(/\\\r?\n/g,'');
+  assert.ok(program.includes('lonelysail:scene'), 'Missing scene message handler in the observer entry');
+  assert.ok(!program.includes('VoyageScene.prepareVoyageModels(voyageModelFiles)'), 'Observer models must load on demand');
   for (const [name, content] of files) {
     if (name.endsWith('.js')) new Script(content, {filename:name});
   }
@@ -20,6 +36,7 @@ for (const preview of [false, true]) {
       const publicPath = '/' + locale.prefix + route, localPath = mount + locale.prefix + route;
       const html = files.get(localPath.slice(1) + 'index.html');
       assert.ok(html, 'Missing ' + localPath);
+      if (!route) assert.ok(html.includes('data-renderer="'+observer+'"'), 'Missing observer at '+localPath);
       assert.ok(html.includes('<html lang="' + locale.lang + '">'),localPath);
       assert.ok(html.includes('<link rel="canonical" href="' + official + publicPath + '">'),localPath);
       if (!preview) {

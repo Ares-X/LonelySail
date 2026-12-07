@@ -52,7 +52,7 @@ function observerPage(scene, asset, mediaURL) {
     .replace(/\s(?:data-src|src)="assets\/[^"]*"/g,'')
     .replace(/\sstyle="[^"]*assets\/[^"]*"/g,'')
     .replace(/data-coast-src="(assets\/coast\/[\w-]+\.jpg)"/g,(_,file) => 'src="'+mediaURL(file)+'"')
-    .replace('<!-- departure-sea -->','').replace('<!-- discover-link -->','');
+    .replace('<!-- departure-passages -->','').replace('<!-- discover-link -->','');
   return '<!doctype html>\n<html lang="zh-CN" data-observer data-boot="loading"><head>\n'+
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta name="robots" content="noindex"><title>孤帆 · LonelySail</title>\n'+

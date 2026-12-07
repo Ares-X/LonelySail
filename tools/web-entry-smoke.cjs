@@ -18,19 +18,15 @@ const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 async function startSite() {
   const files = renderBuild(true);
   const requests = [];
-  const state = {requests, scriptFailure:null, gate:null, audioGate:null, audioFailure:false};
-  const server = http.createServer(async (req, res) => {
+  const state = {requests, scriptFailure:null, audioFailure:false};
+  const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
-    if (isRecording(name)) {
-      if (state.audioGate) await state.audioGate;
-      if (state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
-    }
+    if (isRecording(name) && state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
     if (name.endsWith('.js')) {
-      if (state.gate) await state.gate;
       if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
       if (state.scriptFailure === 'empty') return res.writeHead(200, {'Content-Type':'text/javascript', 'Cache-Control':'no-store'}).end();
     }
@@ -41,44 +37,73 @@ async function startSite() {
   return Object.assign(state, {url:'http://127.0.0.1:' + server.address().port + '/', server});
 }
 
+async function repeatVisits(page,site) {
+  const openings=[];
+  for(let i=0;i<7;i++) {
+    await page.goto(site.url,{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>document.documentElement.hasAttribute('data-scene-presented'));
+    const weather=await page.evaluate(()=>OVR[Weather.ovr].name);
+    assert.ok((await page.locator('#departure-weather').textContent()).includes(weather));
+    assert.notEqual(weather,openings.at(-1),'Consecutive unseeded visits must open on different skies');
+    openings.push(weather);
+  }
+  console.log('Consecutive visits:',openings.join(', '));
+}
+
 async function queuedVoyage(page, site) {
   let release, releaseAudio;
-  site.gate = new Promise(resolve => { release = resolve; });
-  site.audioGate = new Promise(resolve => { releaseAudio = resolve; });
+  const gameGate=new Promise(resolve=>{release=resolve;});
+  const audioGate=new Promise(resolve=>{releaseAudio=resolve;});
+  const requests=[];
+  page.on('request',request=>{
+    if (request.url().startsWith(site.url)) requests.push(new URL(request.url()).pathname.slice(1));
+  });
+  await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
+  await page.route('**/assets/audio/*.mp3',async route=>{await audioGate; await route.continue();});
   try {
-    await page.goto(site.url, {waitUntil:'commit'});
-    const sea=page.locator('#departure-sea');
-    await sea.waitFor();
-    await page.waitForFunction(()=>Number(document.getElementById('departure-sea').dataset.frame)>0);
-    const before=await sea.screenshot();
-    await page.waitForTimeout(220);
-    assert.notDeepEqual(await sea.screenshot(),before,'The ship and sea move before the runtime arrives');
-    assert.ok(!site.requests.some(name=>name.includes('harbour-cover')),'The old painted cover is not a startup resource');
+    await page.clock.install();
+    await page.goto(site.url+'?seed=4', {waitUntil:'commit'});
+    const label=page.locator('#departure-weather');
+    await label.waitFor();
+    assert.ok((await label.textContent()).includes('风暴'));
+    assert.equal(await page.evaluate(()=>window.renderSurfaces.size),0);
+    assert.ok(!requests.some(name=>name.includes('harbour-cover')),'The old painted cover is not a startup resource');
+    const locked=await label.textContent();
+    await page.clock.fastForward(22500);
+    assert.equal(await label.textContent(),locked,'The initial sky stays selected until the game draws its first frame');
     assert.equal(await page.evaluate(()=>!!window.GAME),false);
     await page.locator('#launch').tap();
+    await page.clock.fastForward(22500);
+    assert.equal(await label.textContent(),locked,'Requesting departure keeps this sky while downloads finish');
     assert.ok(await page.locator('#boot-heading').isVisible());
     assert.ok(await page.locator('#boot-progress').isVisible());
     assert.deepEqual(await page.evaluate(() => {
       window.gestureAudio = earlyVoyageAudio;
       return [queuedDeparture, !!window.GAME, document.documentElement.dataset.boot];
     }), [true, false, 'loading']);
-    release(); site.gate=null;
+    release();
     await page.waitForFunction(()=>document.documentElement.hasAttribute('data-scene-presented'));
     assert.deepEqual(await page.evaluate(()=>[bootRoot.dataset.boot,queuedDeparture,underway]),['loading',true,false]);
+    assert.ok(locked.includes(await page.evaluate(()=>OVR[Weather.ovr].name)),
+      'The game opens with the sky selected while the runtime was downloading');
+    await checkScene(page);
+    const position=await page.evaluate(()=>[Boat.x,Boat.z]);
+    await page.waitForFunction(([x,z])=>Math.hypot(Boat.x-x,Boat.z-z)>.05,position);
   } finally {
-    release(); site.gate=null;
-    releaseAudio(); site.audioGate=null;
+    release();
+    releaseAudio();
+    await page.unrouteAll({behavior:'wait'});
   }
   await page.waitForFunction(()=>window.GAME && underway && S.dist>1 && Snd.ctx?.state==='running');
   assert.equal(await page.evaluate(() => window.gestureAudio === Snd.ctx), true);
   assert.deepEqual(await page.evaluate(() => Promise.all([Snd.foleyReady, Snd.actionFoleyReady, Snd.detailFoleyReady])), [true,true,true]);
-  assert.equal(site.requests.filter(name => name.endsWith('.mp3')).length, 3);
+  assert.equal(requests.filter(name => name.endsWith('.mp3')).length, 3);
   assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop', 'New campaigns start aboard 白鹭');
   await page.waitForFunction(() => coastMaterials.ready);
   const assets=await page.locator('script[data-game]').evaluate(script=>JSON.parse(script.dataset.assets));
   assert.ok(assets.some(name=>name.endsWith('.glb')) && assets.some(name=>name.includes('chart-world')));
-  assert.ok(assets.every(name=>site.requests.includes(new URL(name,site.url).pathname.slice(1))),'All packaged game assets arrived before the helm');
-  assert.ok(!site.requests.some(name=>name.startsWith('assets/discover/')),'Playing does not preload the separate promotional site');
+  assert.ok(assets.every(name=>requests.includes(new URL(name,site.url).pathname.slice(1))),'All packaged game assets arrived before the helm');
+  assert.ok(!requests.some(name=>name.startsWith('assets/discover/')),'Playing does not preload the separate promotional site');
   assert.ok(await page.locator('#departure-footer').isHidden());
   await checkBrand(page, true);
   await checkIcons(page, true);
@@ -87,7 +112,7 @@ async function queuedVoyage(page, site) {
     await page.waitForFunction(() => Math.abs(Boat.rudder) > .1);
   } finally { await page.keyboard.up('a'); }
 
-  assert.equal(site.requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
+  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
   await checkScene(page);
 }
 
@@ -98,11 +123,24 @@ async function delayedResource(page, site) {
   const gate=new Promise(resolve=>{ release=resolve; });
   await page.route(asset,async route=>{await gate; await route.continue();});
   try {
+    await page.clock.install();
     await page.goto(site.url+'?seed=1',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.GAME && document.documentElement.hasAttribute('data-scene-presented'),null,{timeout:90000});
+    await checkScene(page);
+    const sea=page.locator('#c'), frame=await sea.screenshot();
     const start=await page.evaluate(()=>[Boat.x,Boat.z,S.simT,S.dist]);
     await page.waitForFunction(([x,z,t])=>S.simT>t && Math.hypot(Boat.x-x,Boat.z-z)>.05,start);
+    assert.notDeepEqual(await sea.screenshot(),frame,'The actual voyage canvas is already sailing during the download');
     assert.deepEqual(await page.evaluate(()=>[underway,bootRoot.dataset.boot,S.dist]),[false,'loading',start[3]]);
+    const before=await page.evaluate(()=>OVR[Weather.ovr].name);
+    await page.clock.fastForward(11000);
+    const after=await page.evaluate(()=>[OVR[Weather.ovr].name,departurePassage.weather]);
+    assert.equal(after[0],after[1]);
+    assert.notEqual(after[0],before,'The full renderer changes weather while the chart is downloading');
+    await page.clock.fastForward(9000);
+    assert.equal(await page.evaluate(()=>OVR[Weather.ovr].name),after[0]);
+    await page.clock.fastForward(2500);
+    assert.notEqual(await page.evaluate(()=>OVR[Weather.ovr].name),after[0]);
     await page.locator('#launch').tap();
     await page.evaluate(()=>document.getElementById('launch').click());
     assert.deepEqual(await page.evaluate(()=>[queuedDeparture,underway,bootRoot.dataset.boot]),[true,false,'loading']);
@@ -260,7 +298,8 @@ async function localizedChapter(page, site) {
 
 async function checkScene(page) {
   assert.equal(await page.evaluate(() => harbourRenderer.renderer.isWebGLRenderer &&
-    harbourRenderer.renderer.getContext() === gl && gl.canvas === document.getElementById('c')), true,
+    harbourRenderer.renderer.getContext() === gl && gl.canvas === document.getElementById('c') &&
+    window.renderSurfaces.size===1 && window.renderSurfaces.get(gl.canvas)===gl), true,
   'The production scene must draw on the voyage canvas.');
 }
 
@@ -345,6 +384,8 @@ async function offlineVoyage(page) {
         external.push(req.url());
     });
     await page.goto(pathToFileURL(target).href);
+    await page.waitForFunction(()=>document.documentElement.hasAttribute('data-scene-presented'));
+    await checkScene(page);
     await page.locator('#launch').click();
     await page.waitForFunction(() => window.GAME && underway && S.dist > 1 && Snd.ctx?.state === 'running');
     assert.equal(await page.evaluate(() => Boat.ship.id), 'sloop');
@@ -373,10 +414,19 @@ async function offlineVoyage(page) {
   try {
     const remote=process.argv[2];
     if (!remote) site = await startSite();
-    const tests=remote ? [delayedResource,failedAsset] :
-      [queuedVoyage,delayedResource,failedAsset,retryAndDirectVoyage,offlineVoyage,missingAudio,discoverVoyage,reducedMotionAndReplay,localizedChapter];
+    const tests=remote ? [queuedVoyage,repeatVisits,delayedResource,failedAsset] :
+      [queuedVoyage,repeatVisits,delayedResource,failedAsset,retryAndDirectVoyage,offlineVoyage,missingAudio,discoverVoyage,reducedMotionAndReplay,localizedChapter];
     for (const test of tests) {
       const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,locale:'zh-CN'});
+      await page.addInitScript(()=>{
+        window.renderSurfaces=new Map();
+        const getContext=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,...args) {
+          const context=getContext.call(this,type,...args);
+          if (context && (type==='webgl' || type==='webgl2')) window.renderSurfaces.set(this,context);
+          return context;
+        };
+      });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       try {

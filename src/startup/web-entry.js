@@ -5,10 +5,10 @@
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
-  // Leave bandwidth for the game while the first ship is on screen. Once the
-  // runtime arrives, fill the remaining connections with the whole voyage kit.
+  // The game paints the first sea. Give its high-priority preload a head start,
+  // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
-  let active=0, parallel=2;
+  let active=0, parallel=bundle ? 0 : 6;
   function pumpDownloads() {
     while (active<parallel && waiting.length) {
       const {url,resolve,reject}=waiting.shift();
@@ -30,10 +30,12 @@
   if (bundle) {
     window.voyageAssetFile=readFile;
     bootRoot.setAttribute('data-entry-scheduled','');
+    const pendingBundle=setTimeout(()=>{ parallel=1; pumpDownloads(); },1200);
     const script=document.createElement('script');
     script.src=bundle; script.fetchPriority='high';
     script.onerror=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
     script.onload=()=>{
+      clearTimeout(pendingBundle);
       parallel=6; pumpDownloads();
       if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
         showError('航行程序未完整载入，请刷新页面。');

@@ -36,39 +36,46 @@ if (savedAnchorage) {
 // Shared bearings, invitations and recovered boats retain their original starting position.
 let harbourPassage=!underway && !resumeVoyage && !fromRlyeh && !companionDeparture &&
   !isVoyagePreview() && !QS.has('mark') && !location.hash ? departurePassage : null;
+if (!harbourPassage) stopDeparturePassages();
+let harbourLight=null;
 function isDeparturePreview() {
   return !!harbourPassage && !underway && VoyageSurvival.phase==='aboard';
 }
 function refreshDepartureWeather() {
-  const button=byId('departure-weather');
-  button.hidden=!isDeparturePreview() || !scenePresented;
-  if (button.hidden) return;
-  const {hour,weather}=harbourPassage;
-  const period=hour<9?'清晨':hour<16?'午后':hour<19?'黄昏':'夜航';
-  button.textContent=period+' · '+weather+'　↻';
-  button.setAttribute('aria-label','当前为'+period+weather+'，切换首屏的天气与时段');
+  byId('departure-weather').hidden=!isDeparturePreview();
 }
 function finishDeparturePreview(restoring=false) {
   if (!harbourPassage) return;
-  harbourPassage=null;
+  stopDeparturePassages();
+  harbourPassage=null; harbourLight=null;
   byId('departure-weather').hidden=true;
   Weather.setOverride(-1);
   byId('weather-mode').value='-1';
   if (restoring) {
     Object.assign(Weather.preview,NATURAL_PREVIEW);
     Object.assign(Weather.lead,NATURAL_PREVIEW);
+    Storm.strike=null; Storm.flash=0;
     Cam.departureFraming=0; Cam.dist=16; Cam.pitch=.1;
     Cam.yawRest=Cam.yawOff=.45;
   }
 }
-byId('departure-weather').onclick=()=>{
+document.addEventListener('departurepassagechange',()=>{
   if (!isDeparturePreview()) return;
-  harbourPassage=departurePassages[(departurePassages.indexOf(harbourPassage)+1)%departurePassages.length];
-  Weather.hour=harbourPassage.hour;
+  harbourPassage=departurePassage;
+  // Use the shorter arc across midnight and start from the actual light on deck.
+  const distance=(harbourPassage.hour-Weather.hour+36)%24-12;
+  harbourLight={from:Weather.hour,distance,elapsed:0};
   Weather.setOverride(OVR.findIndex(p=>p.name===harbourPassage.weather));
   byId('weather-mode').value=String(Weather.ovr);
-  refreshDepartureWeather();
-};
+  Storm.departureTimer=2.3;
+});
+function advanceDepartureLight(dt) {
+  if (!harbourLight) return;
+  harbourLight.elapsed+=dt;
+  const blend=smooth(0,2.4,harbourLight.elapsed);
+  Weather.hour=(harbourLight.from+harbourLight.distance*blend+24)%24;
+  if (blend===1) harbourLight=null;
+}
 Anchorage.sync();
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
@@ -99,8 +106,22 @@ Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
 if (companionDeparture) Boat.heading=companionDeparture.heading;
 if (fromRlyeh) Cam.yawOff = 0;
 Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+function departureSailArea(wind) {
+  return lerp(.8,.42,smooth(9,19,wind));
+}
 if (harbourPassage) {
-  Boat.area=.8;
+  const W=Weather.cur;
+  Boat.area=departureSailArea(W.wind);
+  // Float the boat on the actual swell from its first frame, including when
+  // the starting berth happens to lie in the trough or on the face of a crest.
+  advanceSeaState(0,W,Waves.windAng,Weather.absX(),Weather.absZ());
+  Waves.update(S.simT);
+  const sx=Math.sin(Boat.heading),cz=Math.cos(Boat.heading);
+  const span=.33*Boat.ship.length,beam=.4*Boat.ship.beam;
+  const bow=Waves.height(Boat.x+sx*span,Boat.z+cz*span), stern=Waves.height(Boat.x-sx*span,Boat.z-cz*span);
+  const port=Waves.height(Boat.x+cz*beam,Boat.z-sx*beam), starboard=Waves.height(Boat.x-cz*beam,Boat.z+sx*beam);
+  Boat.y=(bow+stern+port+starboard)*.25-Boat.ship.loadDraft-.02;
+  Boat.pitch=Math.atan2(stern-bow,2*span); Boat.roll=Math.atan2(port-starboard,2*beam);
   Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
   Cam.dist=14; Cam.pitch=.11;
 }

@@ -16,11 +16,17 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
 function advanceVoyageSea(dt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
-  Weather.update(dt);
+  const harbourCircuit=isDeparturePreview();
+  // Each harbour sky lasts a few seconds. Bring the same cloud and wave spectra
+  // to their new equilibrium over that interval while the hull keeps sailing in real time.
+  const weatherDt=harbourCircuit ? dt*12 : dt;
+  Weather.update(dt,weatherDt);
+  if (harbourCircuit) advanceDepartureLight(dt);
   const W = Weather.cur;
+  if (harbourCircuit) Boat.area=lerp(Boat.area,departureSailArea(W.wind),-Math.expm1(-dt/1.3));
   Sky.sampleSun(W, Weather.hour);
   SleeperPassage.update(dt,W);
-  return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ());
+  return advanceSeaState(dt, W, Weather.windBearing(W.storm), Weather.absX(), Weather.absZ(), weatherDt);
 }
 function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
   const harbourCircuit=!observer && isDeparturePreview();
@@ -96,7 +102,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   const W=Weather.cur;
   VoyageEncounters.cue();
   VoyageLog.update();
-  Storm.update(presentDt,W,wallDt);
+  Storm.update(presentDt,W,wallDt,isDeparturePreview());
   NightMeteors.update(W);
   ReefSwimmers.update();
   HomeBay.updateSound();
