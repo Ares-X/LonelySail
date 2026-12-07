@@ -25,14 +25,20 @@ function setup({angle,enabled}){
   const submit=breakerLips.draw;
   window.showLips=on=>{breakerLips.draw=on?submit:function(){this.count=0;};};
   showLips(enabled);
-  return {eye:Cam.pos,target:Cam.tgt,drawSize:[RT.w,RT.h],storm:Weather.cur.storm,wind:Weather.cur.wind,hs:Waves.Hs};
+  const driver=gl.getExtension('WEBGL_debug_renderer_info');
+  return {eye:Cam.pos,target:Cam.tgt,renderer:driver?gl.getParameter(driver.UNMASKED_RENDERER_WEBGL):null,
+    sectors:RT.profile.sectors,auto:RenderResolution.automatic,drawSize:[RT.w,RT.h],storm:Weather.cur.storm,wind:Weather.cur.wind,hs:Waves.Hs};
 }
-async function pageFor(browser,enabled,angle='side'){
- const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true});
- await page.addInitScript(()=>{localStorage.setItem('lone-sail.quality','1');});
- await page.goto(url);await page.waitForFunction(()=>window.GAME || document.documentElement.dataset.boot==='error');
+async function pageFor(browser,enabled,angle='side',existing){
+ const page=existing || await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true});
+ if(existing)await page.reload();
+ else{
+   await page.addInitScript(()=>{localStorage.setItem('lone-sail.quality','1');});
+   await page.goto(url);
+ }
+ await page.waitForFunction(()=>window.GAME || document.documentElement.dataset.boot==='error');
  assert.ok(await page.evaluate(()=>!!window.GAME),await page.locator('#err').textContent());
- const pose=await page.evaluate(setup,{angle,enabled});assert.deepEqual(pose.drawSize,[1280,720]);
+ const pose=await page.evaluate(setup,{angle,enabled});assert.deepEqual(pose.drawSize,[1280,720]);assert.equal(pose.auto,false);assert.equal(pose.sectors,320);
  return {page,pose};
 }
 async function cadence({frames,warm}){
@@ -45,29 +51,73 @@ async function cadence({frames,warm}){
   }
   return {cpu,interval,drawn,gl:gl.getError()};
 }
-async function gpuCapture({frames,profile}){
+async function gpuCapture({frames,warm,samples}){
  const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
- if(!ext || !gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT))return {available:false};
- const all=[],sheet=[],spray=[];
- function query(bucket){const q=gl.createQuery();bucket.push(q);gl.beginQuery(ext.TIME_ELAPSED_EXT,q);}
- function end(){gl.endQuery(ext.TIME_ELAPSED_EXT);}
- const timer={active:false,begin(name){if(name==='breakerLips'||name==='breakerSpray'){query(name==='breakerLips'?sheet:spray);this.active=true;}},end(){if(this.active){end();this.active=false;}}};
- for(let i=0;i<30;i++){GAME.render();await new Promise(requestAnimationFrame);}
- for(let i=0;i<frames;i++){
-   GAME.step(1/60);
-   if(profile)GAME.render(null,timer);
-   else{query(all);GAME.render();end();}
-   if(i%15===14){gl.flush();await new Promise(requestAnimationFrame);}
+ const bits=ext && gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT);
+ if(!bits)return {available:false};
+ const pause=()=>new Promise(resolve=>setTimeout(resolve,2));
+ async function drain(){
+   const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+   const deadline=performance.now()+10000;
+   try{
+     gl.flush();
+     while(true){
+       const status=gl.clientWaitSync(sync,0,0);
+       if(status===gl.ALREADY_SIGNALED || status===gl.CONDITION_SATISFIED)return;
+       if(status===gl.WAIT_FAILED || gl.isContextLost() || performance.now()>deadline)throw Error('GPU fence failed');
+       await pause();
+     }
+   }finally{gl.deleteSync(sync);}
  }
- gl.flush();
- const queries=[...all,...sheet,...spray],limit=performance.now()+30000;
- while(queries.some(q=>!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))){
-   if(performance.now()>limit || gl.isContextLost())throw Error('GPU query timeout');
-   await new Promise(r=>setTimeout(r,5));
+ async function measure(draw,batch=1){
+   // Isolate command buffers on Metal. Pipelined timer queries on this driver
+   // can cover neighbouring submissions and even exceed the observed wall time.
+   await drain();
+   const q=gl.createQuery(),deadline=performance.now()+10000;
+   try{
+     gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
+     try{for(let i=0;i<batch;i++)draw();}finally{gl.endQuery(ext.TIME_ELAPSED_EXT);}
+     gl.flush();
+     while(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)){
+       if(performance.now()>deadline || gl.isContextLost())throw Error('GPU timer failed');
+       await pause();
+     }
+     if(gl.getParameter(ext.GPU_DISJOINT_EXT))throw Error('Disjoint timer sample');
+     return gl.getQueryParameter(q,gl.QUERY_RESULT)/(1e6*batch);
+   }finally{gl.deleteQuery(q);}
  }
- const disjoint=gl.getParameter(ext.GPU_DISJOINT_EXT);
- function collect(bucket){return bucket.map(q=>{const ns=disjoint?null:gl.getQueryParameter(q,gl.QUERY_RESULT);gl.deleteQuery(q);return ns===null?null:ns/1e6;});}
- return {available:true,disjoint,all:collect(all),sheet:collect(sheet),spray:collect(spray),gl:gl.getError()};
+ const result={available:true,bits,disjoint:false,baseline:[],lips:[],sheet:[],spray:[],batch:16};
+ const start=performance.now();
+ while(performance.now()-start<warm*1000){GAME.render();await new Promise(requestAnimationFrame);}
+ let step=0;
+ for(let i=0;i<samples;i++){
+   const target=Math.round((i+1)*frames/samples);
+   while(step<target){GAME.step(1/60);step++;}
+   for(const enabled of i%2?[true,false]:[false,true]){
+     showLips(enabled);
+     result[enabled?'lips':'baseline'].push(await measure(()=>GAME.render()));
+   }
+   showLips(true);
+   const targets={};
+   GAME.render(null,{begin(name){
+     if(name==='breakerLips' || name==='breakerSpray')
+       targets[name]=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+   },end(){}});
+   if(!targets.breakerLips)continue;
+   if(!targets.breakerSpray)throw Error('Missing matching spray draw');
+   // Keep the frame's original colour/depth attachments, MSAA and wave phase.
+   // A batch amortizes the timer and tile load/store. Both real draws keep depth read-only.
+   const prepare=fbo=>{
+     gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,RT.w,RT.h);
+     gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);gl.disable(gl.CULL_FACE);
+   };
+   prepare(targets.breakerLips);
+   result.sheet.push(await measure(()=>breakerLips.draw(Weather.cur,oceanGridCenter),result.batch));
+   prepare(targets.breakerSpray);
+   result.spray.push(await measure(()=>breakerLips.drawSpray(Weather.cur),result.batch));
+ }
+ result.gl=gl.getError();
+ return result;
 }
 async function visuals(browser){
  for(const angle of ['side','low']){
@@ -114,18 +164,32 @@ async function main(){
  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
  try{
    if(process.argv.includes('--visual')){await visuals(browser);return;}
-   const hardware=process.argv.includes('--gpu'),runs=[];
-   for(let r=0;r<(hardware?1:rounds);r++)for(const mode of hardware?['baseline','lips','passes']:r%2?['lips','baseline']:['baseline','lips']){
-     const enabled=mode!=='baseline',profile=mode==='passes';
-     const {page,pose}=await pageFor(browser,enabled);
-     let data;
-     try{data=await page.evaluate(hardware?gpuCapture:cadence,{frames,profile,warm});}finally{await page.close();}
-     if(data.gl!==undefined)assert.equal(data.gl,0);
-     if(data.disjoint)throw Error('Disjoint timestamps');
+   if(process.argv.includes('--gpu')){
+     const samples=Math.min(frames,Number(process.env.BREAKER_GPU_SAMPLES || 96));
+     const {page,pose}=await pageFor(browser,true),data=await page.evaluate(gpuCapture,{frames,warm,samples});
      const aggregate={};
-     for(const k of ['cpu','interval','all','sheet','spray'])if(data[k])aggregate[k]=summary(data[k]);
-     runs.push({round:r+1,enabled,profile,pose,aggregate,data});
-     fs.writeFileSync(path.join(out,hardware?'gpu.json':'cadence.json'),JSON.stringify({browser:browser.version(),warm,frames,runs}));
+     if(data.available){
+       assert.equal(data.gl,0);assert.equal(data.disjoint,false);
+       assert.equal(data.baseline.length,samples);assert.equal(data.lips.length,samples);
+       assert.ok(data.sheet.length && data.sheet.length===data.spray.length);
+       data.passes=data.sheet.map((x,i)=>x+data.spray[i]);
+       for(const key of ['baseline','lips','sheet','spray','passes'])aggregate[key]=summary(data[key]);
+     }
+     console.log(JSON.stringify(aggregate));
+     fs.writeFileSync(path.join(out,'gpu.json'),JSON.stringify({browser:browser.version(),warm,frames,pose,aggregate,data}));
+     return;
+   }
+   const runs=[];
+   let activePage;
+   for(let r=0;r<rounds;r++)for(const enabled of r%2?[true,false]:[false,true]){
+     const {page,pose}=await pageFor(browser,enabled,'side',activePage);
+     activePage=page;
+     const data=await page.evaluate(cadence,{frames,warm});
+     if(data.gl!==undefined)assert.equal(data.gl,0);
+     const aggregate={};
+     for(const k of ['cpu','interval'])if(data[k])aggregate[k]=summary(data[k]);
+     runs.push({round:r+1,enabled,pose,aggregate,data});
+     fs.writeFileSync(path.join(out,'cadence.json'),JSON.stringify({browser:browser.version(),warm,frames,runs}));
      console.log(enabled?'wave lips':'baseline',r+1,JSON.stringify(aggregate));
    }
  }finally{await browser.close();}
