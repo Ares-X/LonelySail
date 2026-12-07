@@ -11,6 +11,9 @@ uniform vec4 uMotion[${BREAKER_LIMIT}]; // crest axis, strength, section seed
 // ocean-grid vertices; the wave field and buoyancy remain single-valued.
 vec3 breakerRoot(vec2 q,float age,float spacing) {
   vec3 p=vec3(q.x,0.,q.y);
+  float swellLength=uW2[0].w;
+  p.y+=shoreSwell(q,age,smoothstep(2.5*spacing,5.*spacing,swellLength),
+    smoothstep(5.*spacing,10.*spacing,swellLength)).z;
   vec2 packet=vec2(0.);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i], b=uW2[i];

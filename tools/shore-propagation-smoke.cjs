@@ -54,6 +54,9 @@ function probe(kind){
     finally {gl.linkProgram=link;}
   }
   const surface=compileProbe(VS_OCEAN,['vWorld','vH']);
+  const breaker=compileProbe(PREC+BREAKER_GEOMETRY+`
+    layout(location=0)in vec3 aPos; out vec3 point; out float h;
+    void main(){point=breakerRoot(aPos.xy,0.,aPos.z);h=point.y;gl_Position=vec4(0.);}`,['point','h']);
   const contact=compileProbe(PREC+OCEAN_UNI+`
     layout(location=0)in vec3 aPos; out vec3 point; out float h;
     void main(){point=nearWavePoint(aPos.xy,0.);h=point.y;gl_Position=vec4(0.);}`,['point','h']);
@@ -70,17 +73,18 @@ function probe(kind){
     gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,out);
     return out.slice();
   }
-  let maxError=0, maxContactError=0, heightChange=0, changed=0,offshoreError=0;
+  let maxError=0, maxContactError=0, maxBreakerError=0, heightChange=0, changed=0,offshoreError=0;
   const xy=[];
   Waves.setSea(6,3.8,.65,.2);
   for(const t of [19.3,23.7,26.6]){
     Waves.update(t);
-    const water=evaluate(surface),hit=evaluate(contact);
+    const water=evaluate(surface),hit=evaluate(contact),root=evaluate(breaker);
     const offshore=[];
     for(let i=0;i<depths.length;i++){
       const p=4*i, x=water[p], z=water[p+2], h=Waves.height(x,z,xy);
       maxError=Math.max(maxError,Math.abs(water[p+3]-h));
       maxContactError=Math.max(maxContactError,Math.abs(hit[p+1]-h));
+      maxBreakerError=Math.max(maxBreakerError,Math.abs(root[p+3]-water[p+3]));
       const correction=Math.abs(field.correction(xy[0],xy[1]));
       if(i<coastalCount){
         heightChange=Math.max(heightChange,correction);
@@ -104,10 +108,10 @@ function probe(kind){
   Waves.originX-=256; Waves.originZ+=256; Waves.update(26.6);
   gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);
   gl.deleteBuffer(feedback);gl.deleteVertexArray(vbo.vao);gl.deleteBuffer(vbo.bufs[0]);
-  gl.deleteProgram(surface.p);gl.deleteProgram(contact.p);
+  gl.deleteProgram(surface.p);gl.deleteProgram(contact.p);gl.deleteProgram(breaker.p);
   GAME.render();GAME.step(1/30);GAME.render();
   const p90=a=>a.sort((a,b)=>a-b)[Math.floor(a.length*.9)];
-  return {kind,ks,points:coastalCount,maxError,maxContactError,heightChange,changed,offshoreError,
+  return {kind,ks,points:coastalCount,maxError,maxContactError,maxBreakerError,heightChange,changed,offshoreError,
     maxLag:maximumLag,maxGain:gain,leeScale,windwardScale,shallowWaveNumberRatioP90:p90(dispersions),
     turningDegreesP90:p90(turns)*180/Math.PI,wetTarget,rebaseError:Math.abs(old-shifted),err:gl.getError()};
 }
@@ -192,6 +196,7 @@ function drawnContact({x,z}){
         assert.ok(r.ks.every((w,i)=>w.error<1e-6 && (!i || w.k<r.ks[i-1].k)));
         assert.ok(r.maxError<.009 && r.maxContactError<.009,'rendered water and contact match CPU height');
         assert.ok(r.heightChange>.25 && r.maxLag>.8 && r.maxGain>1.05,'depth changes the actual height, phase and gain');
+        assert.ok(r.maxBreakerError<.005,'breaker roots follow the same surveyed surface as the ocean mesh');
         assert.equal(r.offshoreError,0,'offshore surface and buoyancy are bit-identical');
         assert.ok(r.shallowWaveNumberRatioP90>1.2 && r.turningDegreesP90>5,'shallow wavelength and arrival direction respond to the seabed');
         assert.ok(r.leeScale<r.windwardScale*.75,'the lee receives less energy than the windward shelf');
