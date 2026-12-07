@@ -2222,5 +2222,6 @@ void main(){
   col=mix(col,mix(uFogCol,horizon,uCoastalBank.z),fogF);
   float rainPath=0.;
   offshoreView(-V,dist,0.,col,rainPath);
+  deckRainView(-V,dist,col);
   o=vec4(col,1.);
 }`;
