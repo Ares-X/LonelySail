@@ -26026,7 +26026,8 @@ const UI = {
     const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Boat.ship.name);
-    setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2));
+    const clockNote=S.clockSlowed ? ' · 航行时钟已减速' : '';
+    setReadout(byId('status'), windName + (bft < 0 ? 12 : bft) + ' 级 · 浪高 ' + Waves.Hs.toFixed(1) + ' 米 · 已航 ' + distanceText(S.dist,2) + clockNote);
     Chart.updateRoute(pilot); this.gauge(); manualPace.sync(); this.trialReadout();
   },
   gauge() {
@@ -30852,8 +30853,9 @@ const FishingHUD = {
     if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
-    byId('fish-message').textContent = ready ? Fishing.castError || (Fishing.measuringCast ?
+    const message = ready ? Fishing.castError || (Fishing.measuringCast ?
       '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : Fishing.message;
+    byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
@@ -30888,7 +30890,7 @@ const FishingHUD = {
 
 /* ---------- uniforms ---------- */
 const cloudStreetAxes=[[0,1],[1,1],[1,0],[1,-1]];
-const S = { t: 0, simT: 0, wt: 0, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
+const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 function common(P, eye=Cam.pos) {
   const W = Weather.cur;
   setU(P,'uSeaRegion',nearSeaWeights);
@@ -30946,6 +30948,10 @@ function modalPaused() {
 }
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused()) return;
+  simulateVoyage(dt,helmDt,viewDt);
+  if (presentDt) presentVoyage(presentDt);
+}
+function simulateVoyage(dt, helmDt, viewDt) {
   S.t += dt; S.simT += dt;
   S.wt += dt * Weather.timeFlow * 60 * (Weather.paused ? 0 : 1);
   Weather.update(dt);
@@ -31008,7 +31014,6 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   SailTrial.update(dt);
   if (approaching && SailTrial.currentGate !== approaching) Snd.trialBell(approaching,SailTrial.phase==='finished');
   Islands.update(dt);
-  WMap.update();
   Trail.update(dt, S.simT);
   DriftIce.update();
   StarTide.sampleBoat();
@@ -31028,15 +31033,15 @@ function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  if (presentDt) Storm.update(presentDt, W);
   TempleView.update();
   Cam.update(dt,viewDt);
   S.lanternOn = clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
-  if (!presentDt) return;
+}
+function presentVoyage(presentDt) {
+  const W=Weather.cur;
+  Storm.update(presentDt,W);
   ReefSwimmers.update();
   ElderGaze.update(presentDt,W);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   if (Snd.ready) {
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
     Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, slam: hit?.strength || 0, entry: hit?.entry, impactSide: hit?.side, contact: hit, rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
@@ -31959,6 +31964,7 @@ function render(omit) {
     Fish.prepareInstances(); Schools.prepareUniforms(); Birds.build();
     wildlifeFrameTime = S.simT;
   }
+  WMap.update();
   StarTide.update(W);
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
   const weatherVeil=elderWeather(W);
@@ -32164,6 +32170,9 @@ function render(omit) {
   setU(P,'uWhaleImpact',Whales.impact);
   setU(P, 'uViewport', [RT.w, RT.h]);
   setU(P, 'uCol', mistColor); setU(P, 'uBowCol', sprayLight);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
+  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
   gl.disable(gl.BLEND); gl.depthMask(true);
   finishScene(W,sceneResolved);
@@ -34946,28 +34955,42 @@ if (recoveredVoyage) {
 }
 WMap.build();
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
-function advanceFrame(dt) {
-  if(!PassagePilot.target || PassagePilot.effectiveRate===1) {
-    // Fast cruising advances the sea and hull together. The player works
-    // the helm and halyards in real time; timed gate trials run at 1×.
-    // Following a long stall, cap fast-cruise catch-up at 15 physical steps.
-    const voyageDt=manualPace.fast && manualPace.available()?Math.min(dt,.25)*3:dt;
-    const steps=Math.ceil(voyageDt/.05);
-    for(let i=0;i<steps;i++) step(voyageDt/steps,i===steps-1?dt:0,dt/steps);
-    return;
+function voyageRate() {
+  if (PassagePilot.target) return PassagePilot.effectiveRate;
+  return manualPace.fast && manualPace.available() ? 3 : 1;
+}
+function resetVoyageClock() {
+  last=null;
+  S.clockSlowed=false;
+}
+function advanceFrame(elapsed) {
+  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
+  const presentDt=Math.min(elapsed,.5);
+  const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
+  // The skipper still works the sheets at real-time speed in manual cruise.
+  // The pilot trims in simulation time and may downshift before landfall.
+  const inputScale=presentDt/interval;
+  const deadline=performance.now()+7;
+  let remaining=interval, simulated=0;
+  // Keep some progress after every visible stall. Discard the excess rather
+  // than carrying old inputs into later frames, which can lead to a second stall.
+  while (remaining>1e-7 && simulated<1.2-1e-7 && !modalPaused()) {
+    const rate=voyageRate();
+    const piloting=!!PassagePilot.target;
+    const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
+    const wall=dt/rate;
+    const inputDt=wall*inputScale;
+    simulateVoyage(dt,piloting ? dt : inputDt,inputDt);
+    simulated+=dt;
+    remaining-=wall;
+    if (remaining>1e-7 && performance.now()>=deadline) break;
   }
-  let remaining=dt, batches=0;
-  const started=performance.now();
-  while(remaining>1e-7){
-    const rate=PassagePilot.effectiveRate;
-    const sim=Math.min(remaining*rate,.12);
-    remaining-=sim/rate;
-    // One render, audio update and GPU upload per frame. Leave time for input
-    // on slower devices instead of queuing unbounded catch-up frames.
-    const last=remaining<=1e-7 || ++batches>=10 || performance.now()-started>=7;
-    step(sim,last?dt:0,sim,sim/rate);
-    if(last) break;
-  }
+  const advanced=interval-remaining;
+  // Fast passage already displays its measured multiplier. Surface overload
+  // for normal sailing and fishing when their clock has materially slowed.
+  if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
+  else if (elapsed-advanced<.025) S.clockSlowed=false;
+  presentVoyage(presentDt);
 }
 function frame(now) {
   const paused = modalPaused();
@@ -34979,12 +35002,11 @@ function frame(now) {
       const coverVisible=scenePresented && !underway && !UI.hidden && !Naturalist.active &&
         Fishing.phase==='off' && !bootRoot.hasAttribute('data-preview-water');
       if (!paused) {
-        // Bound catch-up work on a stalling GPU. Drop a long sleep even if the tab stayed visible.
         const measure=RenderResolution.automatic && !coverVisible;
         const simStart=measure ? performance.now() : 0;
-        if (elapsed>0 && elapsed<5) {
+        if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(Math.min(elapsed,.5));
+          advanceFrame(elapsed);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
@@ -35020,12 +35042,16 @@ function resumeVoyageAudio() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  last=null;
+  resetVoyageClock();
   if (document.hidden) { resetInput(); Storm.pending = null; }
   if (!Snd.ready) return;
   if (document.hidden) Snd.ctx.suspend().catch(e => console.warn('audio suspend', e));
   else resumeVoyageAudio();
 });
+addEventListener('pagehide', resetVoyageClock);
+addEventListener('pageshow', resetVoyageClock);
+document.addEventListener('freeze', resetVoyageClock);
+document.addEventListener('resume', resetVoyageClock);
 function syncVoyageAudio() {
   bootRoot.toggleAttribute('data-underway',underway);
   if (underway) {

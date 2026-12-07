@@ -770,8 +770,9 @@ const FishingHUD = {
     if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
-    byId('fish-message').textContent = ready ? Fishing.castError || (Fishing.measuringCast ?
+    const message = ready ? Fishing.castError || (Fishing.measuringCast ?
       '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : Fishing.message;
+    byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
