@@ -8,6 +8,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
+const {setTimeout: delay} = require('node:timers/promises');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
@@ -207,22 +208,28 @@ async function delayedResource(page, site) {
 
 // Read the actual stored log via the same account the player can export.
 async function waitForOneDeparture(page) {
-  await page.waitForFunction(async () => {
-    const db=await new Promise((resolve,reject)=>{
-      const request=indexedDB.open('lone-sail.harbour');
-      request.onsuccess=()=>resolve(request.result);
-      request.onerror=()=>reject(request.error);
-    });
-    try {
-      const account=await new Promise((resolve,reject)=>{
-        const request=db.transaction('accounts').objectStore('accounts').get('captain');
+  const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
+  do {
+    const recorded=await page.evaluate(async () => {
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('lone-sail.harbour');
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const voyages=account?.logbook?.voyages;
-      return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
-    } finally { db.close(); }
-  },null,{polling:150});
+      try {
+        const account=await new Promise((resolve,reject)=>{
+          const request=db.transaction('accounts').objectStore('accounts').get('captain');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        const voyages=account?.logbook?.voyages;
+        return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
+      } finally { db.close(); }
+    });
+    if (recorded) return;
+    await delay(150);
+  } while (Date.now()<deadline);
+  assert.fail('Expected exactly one committed departure in the voyage log');
 }
 
 async function reloadDuringLoading(page,site) {
@@ -232,7 +239,10 @@ async function reloadDuringLoading(page,site) {
   try {
     await page.goto(url,{waitUntil:'commit'});
     await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
-    assert.ok(hold.responses.size>0,'The chart body is still streaming, not a 404');
+    // Rendering can start before Chromium requests the chart; await the server's witness too.
+    const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
+    while (!hold.responses.size && Date.now()<deadline) await delay(50);
+    assert.ok(hold.responses.size>0,'Expected a live partial HTTP 200 chart response');
     await page.evaluate(()=>localStorage.setItem('lone-sail.test-loading-retry','keep'));
     await page.locator('#launch').tap();
     const reload=page.getByRole('button',{name:'重新加载',exact:true});
