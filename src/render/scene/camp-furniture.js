@@ -60,7 +60,7 @@ export function makeCampFurniture(ground,roof) {
     const perimeter=9,levels=[0,.32,.68,1];
     const twist=.8*Math.sin(seed*2.7),width=1.07+.18*Math.cos(seed);
     for(let i=0;i<perimeter-1;i++) {
-      const angle=twist+(-.14+i*.32)*Math.PI,rough=.90+.11*Math.sin(i*2.54+seed);
+      const angle=twist+(-.14+i*.205)*Math.PI,rough=.90+.11*Math.sin(i*2.54+seed);
       section.push([Math.cos(angle)*width*rough,Math.sin(angle)*rough]);
     }
     section.push([.19*Math.cos(twist),-.06+.16*Math.sin(seed)]);
