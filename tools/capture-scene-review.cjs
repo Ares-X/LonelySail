@@ -94,8 +94,8 @@ async function checkChartSeam(page,base) {
   assert.equal(result.arrived,'arrived');
 }
 
-// Compare the rendered fold to intact paper, including when the sheet turns on a phone.
-async function checkChartTear(page) {
+// The aged paper stays legible on a phone and across different colours of sea.
+async function checkChartPaper(page) {
   await page.evaluate(async()=>{await Chart.paper.decode();Chart.draw();});
   const greens=[];
   for(const backdrop of ['#ff00ff','#00ff00']){
@@ -113,8 +113,7 @@ async function checkChartTear(page) {
       },shot.toString('base64')));
     } finally {await style.evaluate(el=>el.remove());}
   }
-  assert.ok(greens[1][0]-greens[0][0]>40,'海面应能从旧纸的折口透出');
-  assert.ok(Math.abs(greens[1][1]-greens[0][1])<24,'完整的纸面应遮住海面');
+  assert.deepEqual(greens[0],greens[1],'纸张折痕和图框下方均有完整底色');
 }
 
 async function checkPocketChart(browser,base) {
@@ -122,16 +121,26 @@ async function checkPocketChart(browser,base) {
   try {
     const page=await touch.newPage();
     await page.goto(base+'?test');await ready(page);await page.locator('#chart-open').tap();
-    await checkChartTear(page);
+    await checkChartPaper(page);
     const ids=await page.evaluate(()=>[...SeaRegions.places,...markedWaters].map(place=>place.id));
     for(const id of ids){
+      await page.locator('#chart-world').tap();
       const point=await page.evaluate(id=>{
         const hit=Chart.hits.find(h=>h.I.id===id),bounds=Chart.plot.getBoundingClientRect();
         return {x:bounds.left+hit.x,y:bounds.top+hit.y};
       },id);
       await page.touchscreen.tap(point.x,point.y);
       assert.equal(await page.evaluate(()=>Chart.target?.id),id,'触屏海图航标 '+id);
+      if (id==='squall-passage') assert.equal(await page.locator('#chart-title').textContent(),'风暴海峡');
     }
+    await page.locator('#chart-world').tap();
+    const session=await touch.newCDPSession(page);
+    const plot=await page.locator('#chart-plot').boundingBox();
+    const x=plot.x+plot.width/2,y=plot.y+plot.height/2;
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-30,y,id:1},{x:x+30,y,id:2}]});
+    await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-61,y,id:1},{x:x+61,y,id:2}]});
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    assert.equal(await page.evaluate(()=>Chart.world),false,'双指展开应离开世界全览');
     await page.locator('#chart-center').tap();
     assert.equal(await page.locator('#chart-local').getAttribute('aria-pressed'),'true');
   } finally {await touch.close();}
@@ -210,7 +219,7 @@ async function checkControls(context, base, record) {
   // Put the breeze directly on the selected bearing. The clock is stopped, so
   // changing the first leg must move the compass bug without moving the hull.
   await free.locator('#chart-coasts').click();
-  await checkChartTear(free);
+  await checkChartPaper(free);
   const islands=await free.evaluate(async()=>{
     await Promise.all([Chart.worldPlate.decode(),Chart.paintings.decode(),Chart.paper.decode()]);
     Chart.draw();

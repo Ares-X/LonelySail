@@ -16,7 +16,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     page.on('pageerror',error=>errors.push(error.message));
     const open=async()=>page.locator('#chart-open').click();
     const close=async()=>page.locator('#chart .panel-close').click();
-    const mode=page.locator('#chart-survey-mode'), basin=page.getByRole('button',{name:/风暴海峡/});
+    const mode=page.locator('#chart-survey-mode'), basin=page.locator('#places').getByRole('button',{name:/风暴海峡/});
     await page.goto(url);
     await page.evaluate(()=>Ledger.ready);
     await page.locator('#launch').click();

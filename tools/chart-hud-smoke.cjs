@@ -33,8 +33,39 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
       const count=observer.takeRecords().length; observer.disconnect();
       return count;
     });
-    const box=await page.locator('#chart-plot').boundingBox(), x=box.x+box.width/2,y=box.y+box.height/2;
-    await page.mouse.move(x,y); await page.mouse.down();
+    const box=await page.locator('#chart-plot').boundingBox();
+    const drag=async(x,y,dx,dy)=>{
+      await page.mouse.move(x,y);await page.mouse.down();
+      await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
+    };
+    const centre=await page.evaluate(()=>Chart.view.cx);
+    await drag(box.x+box.width*.45,box.y+box.height*.49,80,0);
+    assert.deepEqual(await page.evaluate(()=>[Chart.world,Chart.view.cx,Chart.target]),[true,centre,null]);
+    const entry=await page.evaluate(()=>{
+      const label=Chart.labels.find(label=>label.I?.id==='star-tide');
+      return [(label.left+label.right)/2,(label.top+label.bottom)/2];
+    });
+    await page.mouse.click(box.x+entry[0],box.y+entry[1]);
+    assert.equal(await page.locator('#chart-title').textContent(),'星潮海');
+    const scale=await page.evaluate(()=>Chart.view.scale);
+    await page.mouse.move(box.x+box.width*.6,box.y+box.height*.45);
+    await page.mouse.wheel(0,-120);
+    await page.waitForFunction(scale=>Chart.view.scale>scale,scale);
+    await page.mouse.click(box.x+box.width*.5,box.y+box.height*.5,{button:'right'});
+    assert.equal(await page.locator('#chart-title').textContent(),'世界航海图');
+    await page.locator('#chart-local').click();
+    const label=await page.evaluate(()=>{
+      const label=Chart.labels.find(label=>label.I);
+      return [(label.left+label.right)/2,(label.top+label.bottom)/2];
+    });
+    const local=await page.evaluate(()=>Chart.view.cx);
+    await drag(box.x+label[0],box.y+label[1],40,35);
+    assert.deepEqual(await page.evaluate(()=>[Chart.view.cx,Chart.target.id]),[local,'star-tide']);
+    const heading=await page.locator('#chart-title').boundingBox();
+    await drag(heading.x+3,heading.y+heading.height/2,heading.width-4,0);
+    assert.equal(await page.evaluate(()=>getSelection().toString()),'');
+    const x=box.x+box.width*.44,y=box.y+box.height*.47;
+    await page.mouse.move(x,y);await page.mouse.down();
     const pan=await page.evaluate(async({x,y})=>{
       const draw=Chart.draw, course=courseTo, cx=Chart.view.cx;
       let paints=0, courses=0;
