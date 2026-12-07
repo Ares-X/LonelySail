@@ -46,6 +46,16 @@ function renderBuild(online, scene = bundleScene(root)) {
   let html = page.replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>');
   if (online) {
+    const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
+    if (configuredApi) {
+      const api = new URL(configuredApi);
+      const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(api.hostname);
+      if ((api.protocol !== 'https:' && !(loopback && api.protocol === 'http:')) ||
+          api.username || api.password || api.pathname !== '/' || api.search || api.hash) {
+        throw Error('LONELYSAIL_COMMUNITY_API must be an HTTPS origin or an HTTP loopback origin');
+      }
+      html = html.replace('<html ', () => '<html data-community-api="' + api.origin + '" ');
+    }
     const bundle = 'game.' + digest(runtime) + '.js';
     files.set(bundle, runtime);
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '">\n' + read('startup/web-entry.js') + '</script>');
