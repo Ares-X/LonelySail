@@ -45955,8 +45955,22 @@ const Freight = {
     const cargo=Ledger.state.freight.cargo;
     if (cargo) PortOffice.mark(this.nextMark(cargo));
   },
+  surveySounding(point) {
+    if (SeaRisk.at(point.x,point.z).id!=='abyss') return {hint:'这页记录的是拉莱耶外礁，请回到测深航标。'};
+    const bed=fishingBedAt(point,0);
+    if (bed.kind==='deep' || !Number.isFinite(bed.depth)) return {hint:'测深铅还没触底，向外礁航标中心靠近。'};
+    if (bed.kind==='dry') return {hint:'这里是岸礁，退回航标旁的水道再测。'};
+    return {station:{x:point.x,z:point.z,depth:Math.round(bed.depth)}};
+  },
+  hasStation(cargo) {
+    const station=cargo.station;
+    if (!station || cargo.kind!=='survey') return !!station;
+    // Validate the recorded location, including soundings from before the buoy moved.
+    if (![station.x,station.z,station.depth].every(Number.isFinite)) return false;
+    return this.surveySounding(station).station?.depth===station.depth;
+  },
   nextMark(cargo) {
-    if (!this.routes[cargo.kind] || cargo.station) return HARBOURS.find(p=>p.id===cargo.destination);
+    if (!this.routes[cargo.kind] || this.hasStation(cargo)) return HARBOURS.find(p=>p.id===cargo.destination);
     if (cargo.kind==='offshore') return offshoreFreightMark;
     return rlyehSurveyMark;
   },
@@ -45965,18 +45979,18 @@ const Freight = {
     if (mark.kind!=='sounding' || courseTo(mark).range>mark.radius) return null;
     const x=Weather.absX(),z=Weather.absZ();
     if (cargo.kind!=='survey') return {station:{x,z,depth:null}};
-    const bed=fishingBedAt({x,z},0);
-    if (bed.kind==='deep' || !Number.isFinite(bed.depth)) return {hint:'测深铅还没触底，向外礁航标中心靠近。'};
-    if (bed.kind==='dry' || Boat.ground) return {hint:'船底贴着礁岸，退回航标旁的水道再测。'};
+    const reading=this.surveySounding({x,z});
+    if (!reading.station) return reading;
+    if (Boat.ground) return {hint:'船底贴着礁岸，退回航标旁的水道再测。'};
     if (Math.hypot(Boat.u,Boat.v)>1.2) return {hint:'收帆减速，稳住船再放测深铅。'};
-    return {station:{x,z,depth:Math.round(bed.depth)}};
+    return reading;
   },
   atMark(cargo) { return !!this.waypointReading(cargo)?.station; },
   async recordWaypoint(cargo) {
     const station=await Ledger.change(draft=>{
       Shipyard.requireVoyage(draft);
       const saved=draft.freight.cargo;
-      if (saved?.id!==cargo.id || saved.owner!==this.owner || saved.station)
+      if (saved?.id!==cargo.id || saved.owner!==this.owner || this.hasStation(saved))
         throw Error('这趟运单已经变更。');
       const reading=this.waypointReading(saved);
       if (!reading?.station) throw Error(reading?.hint || '到航标范围内稳住船，再记下这一站。');
@@ -46044,7 +46058,7 @@ const Freight = {
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
           PortOffice.atPort()?.id!==saved.destination) throw Error('把货送到收货港再交。');
       const route=this.routes[saved.kind];
-      if (route && (!saved.station || Boat.ship.grade<route.grade)) throw Error('先用合适的船完成海上这一站。');
+      if (route && (!this.hasStation(saved) || Boat.ship.grade<route.grade)) throw Error('先用合适的船完成海上这一站。');
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
       const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'卖出玻璃':'港口运费');
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
