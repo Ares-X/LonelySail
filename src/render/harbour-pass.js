@@ -25,7 +25,7 @@ const unlitWorldProp={colour:towerLight,lamp:[0,0,0],intensity:0,secondLamp:unli
 function lightHarbourPort(object) {
   const floating=object.port.id==='home', fitted=!!Ledger.state?.freight?.lensInstalled;
   const escort=FogVoyage.live;
-  // Before the lens is fitted the escort can earn a single guiding oil wick.
+  // Before the signal lamps are fitted the escort can earn a single guiding oil wick.
   const wick=!floating && !fitted && escort?.stage==='escort' && escort.leg===FogWater.routes[escort.route].length-1;
   const light=object.light;
   light.colour=floating||wick ? warmHarbourLight : greenHarbourLight;
@@ -109,10 +109,10 @@ function drawHarbourObjects(P,pass,lights) {
   }
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
-    const [x,y,z]=beacon.p, bearing=Math.atan2(eye[0]-x,eye[2]-z);
-    beacon.fl=Math.pow(Math.max(0,Math.cos((S.t+beacon.ph)*.8-bearing)),12);
+    const [x,y,z]=beacon.p;
+    beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
     objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:S.lanternOn*(.045+3.1*beacon.fl),secondLamp:unlitSecondLamp}});
+      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*S.lanternOn*beacon.flame,secondLamp:unlitSecondLamp}});
   }
   for (const collect of worldPropCollectors) collect(pass,objects,lights);
   drawHarbourPass(P,objects,pass);

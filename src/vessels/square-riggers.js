@@ -122,20 +122,8 @@ function buildCorsair(ship) {
   }
   const lantern = [cabinBeam, cabinTop + .63, aftZ + .24];
   const [lx, ly, lz] = lantern;
-  const lamp=(r,h,a)=>[lx+r*Math.sin(a),ly+h,lz+r*Math.cos(a)];
-  B.cyl([lx,cabinTop,lz],lamp(0,-.17,0),.048,.039,8,tar,2);
-  for(const [lo,hi,r0,r1,tone] of [
-    [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,tar],[.130,.148,.142,.158,brass],
-    [.148,.209,.158,.087,tar],[.209,.242,.082,.061,brass],[.253,.269,.081,.042,tar]]) {
-    B.cyl(lamp(0,lo,0),lamp(0,hi,0),r0,r1,8,tone,2,true);
-  }
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8, b=(i+1)*TAU/8;
-    const low=lamp(.099,-.124,a), high=lamp(.14,.130,a);
-    B.quad(low,lamp(.099,-.124,b),lamp(.14,.130,b),high,scale3(glass,.89+.09*Math.cos(i*2)),3);
-    B.cyl(low,high,.009,.008,6,brass,2);
-    if(i%2===0) B.cyl(lamp(.055,.23,a),lamp(.055,.259,a),.008,.008,5,brass,2);
-  }
+  B.cyl([lx,cabinTop,lz],[lx,ly-.17,lz],.048,.039,8,tar,2);
+  addPaneLantern(B,lantern,1,brass,tar,glass);
 
   // The wheel stands on the raised quarterdeck. A brass-bound king spoke marks amidships.
   const wheelHub = [0, cabinTop + .94, -4.13];

@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 - **Explore eight connected seas** — Discover tropical atolls, glaciers, volcanic islands, and offshore storms across a world spanning 76.8 km east to west and 38.4 km north to south.
 - **Go fishing** — Try float fishing, lure fishing, and bottom fishing. Learn to cast, play, and land your catch as you discover 125 fish species and fill your fish almanac.
 - **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, purchase and outfit new vessels, and discover the people and stories of coastal ports.
-- **Remember your voyage** — Choose from different sailing vessels and photograph whales, seabirds, and ocean scenery. Follow mysterious rumors into the fog to discover unusual ruins.
+- **Remember your voyage** — Sail different vessels, observe whales and seabirds through a spyglass, and record what you see in your journal. Follow mysterious rumors into the fog to discover unusual ruins.
 
 ## Where will the wind take you?
 
@@ -63,7 +63,7 @@ The following controls will help you navigate the current Chinese-language game 
 | Switch camera view | C |
 | Open the nautical chart | G |
 | Go fishing | F |
-| Take out the camera | P |
+| Look through the spyglass or record a sighting | P |
 | Hide the interface and enjoy the view | U |
 | Open the sailing guide | H |
 

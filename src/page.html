@@ -45,16 +45,16 @@
   <nav id="actions" aria-label="航行工具">
     <a id="practice-return" class="hud-button" href="?" hidden>正式航程</a>
     <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
-    <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
+    <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
-    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、相机、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
+    <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、望远镜、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
-    <button type="button" id="deck-camera" class="hud-button" ><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">取出相机</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="deck-camera" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#pi-zoom"/></svg><span class="tool-label">举起望远镜</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
     <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg>归帆湾</button>
     <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="cabin-open" class="hud-button" aria-controls="cabin-controls"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船上休息</span></button>
@@ -106,16 +106,16 @@
     </section>
     <section id="encounter-watch" aria-label="海上偶遇" hidden><span id="encounter-deck-status" role="status"></span><button id="encounter-leave" type="button" aria-label="关闭海上偶遇">关闭</button></section>
     <div id="toast" role="status"></div></div>
-  <section id="nature-camera" aria-label="相机取景" hidden>
+  <section id="nature-camera" aria-label="望远镜观察" hidden>
     <div class="nature-finder-top">
       <div class="nature-fix"><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><span id="nature-water"></span><time id="nature-clock"></time></div>
-      <button type="button" id="nature-stow" title="收起相机（Esc）"><svg class="icon" aria-hidden="true"><use href="#pi-back"/></svg>收起相机</button>
+      <button type="button" id="nature-stow" title="收起望远镜（Esc）"><svg class="icon" aria-hidden="true"><use href="#pi-back"/></svg>收起望远镜</button>
     </div>
     <div class="nature-finder-bottom">
       <p id="nature-trace" role="status"></p>
       <div class="nature-finder-controls">
-        <button type="button" id="nature-zoom" aria-label="切换取景倍率"><svg class="icon" aria-hidden="true"><use href="#pi-zoom"/></svg><span>1×</span></button>
-        <button type="button" id="nature-shutter"><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg>拍摄 <span class="shortcut" aria-hidden="true">P</span></button>
+        <button type="button" id="nature-zoom" aria-label="调节望远镜倍率"><svg class="icon" aria-hidden="true"><use href="#pi-zoom"/></svg><span>1×</span></button>
+        <button type="button" id="nature-shutter"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>记入手记 <span class="shortcut" aria-hidden="true">P</span></button>
       </div>
     </div>
   </section>
@@ -184,15 +184,15 @@
 <template id="keeper-letter">
   <article class="keeper-letter">
     <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
-      <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。新磨的透镜搁在你那边的驳船上。船长，路过时能帮我捎来吗？</blockquote>
+      <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。驳船上有一箱给栈桥备的引航灯。船长，路过时能帮我捎来吗？</blockquote>
       <cite>灯岬栈桥　阿岚</cite>
     </div>
-    <span class="cargo-art" data-goods="lens" aria-hidden="true"></span>
+    <span class="cargo-art" data-goods="lens" aria-hidden="true"><svg class="office-icon" viewBox="0 0 24 24"><use href="#pi-crate"/></svg></span>
     <footer><small>送到栈桥<br>按成色付 24–96 银币</small></footer>
   </article>
 </template>
 <!-- include views/galley.html -->
-<template id="mail-identity"><figure class="mail-identity"><img src="assets/ui/mail-boat.webp" alt="蓝篷邮艇，半截主桅向右斜出，艇首留着信号灯"><figcaption>认艇 · 蓝篷、断桅，灯连闪两下</figcaption></figure></template>
+<template id="mail-identity"><figure class="mail-identity"><img src="assets/ui/mail-boat.webp" alt="木舷蓝篷邮艇，断桅上挂着信号灯"><figcaption>认艇 · 蓝篷、断桅，灯连闪两下</figcaption></figure></template>
 <!-- include views/port-office.html -->
 <!-- include views/home-bay.html -->
 <template id="treasury-page">
