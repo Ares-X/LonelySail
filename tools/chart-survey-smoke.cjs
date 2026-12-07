@@ -48,6 +48,8 @@ const url=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..'
     assert.equal(png.readUInt32BE(16),960);
     if (process.env.CHART_SURVEY_CAPTURE) await page.locator('#chart').screenshot({path:process.env.CHART_SURVEY_CAPTURE});
     await close();
+    // Launch may be queued while the offline resources finish decoding.
+    await page.waitForFunction(()=>underway);
     const result=await page.evaluate(async()=>{
       await ChartSurvey.flush();
       const local=ChartSurvey.count;
