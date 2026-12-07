@@ -45,8 +45,9 @@ const HomeBay={
     };
     addEventListener('ledgerchange',()=>{if(this.panel.open)this.refresh();});
   },
+  release() { this.tiedShip=null; },
   toggleTie() {
-    if (this.held) {this.tiedShip=null;this.refresh();return;}
+    if (this.held) {this.release();this.refresh();return;}
     if (!this.canTie()) return;
     PassagePilot.stop();
     PassagePilot.departureHeading=null;

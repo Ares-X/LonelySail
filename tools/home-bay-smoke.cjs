@@ -94,6 +94,17 @@ const href=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..
     await page.locator('#home-bay-tie').click();
     assert.equal(await page.evaluate(()=>HomeBay.held),false);
     await page.locator('#home-bay-panel .panel-close').click();
+    await page.evaluate(()=>{
+      Boat.heading=Math.atan2(-.88,.46); Boat.u=.1;
+      PassagePilot.departureHeading=Boat.heading;
+    });
+    await page.keyboard.down('w');
+    const departing=await page.evaluate(()=>{
+      for(let i=0;i<240;i++) step(.05,0);
+      return {dist:HomeBay.range,sail:Boat.area,ground:Boat.ground};
+    });
+    await page.keyboard.up('w');
+    assert.ok(departing.sail>.5 && departing.dist>8 && departing.ground===0,JSON.stringify(departing));
     await page.reload();
     await page.evaluate(()=>Ledger.ready);
     assert.deepEqual(await page.evaluate(()=>HomeBay.state),data.account.homeBay);
