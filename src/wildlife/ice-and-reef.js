@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions, devilReef } from '../world/geography.js';
 import { gl } from '../render/context.js';
-import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { makeVAO, sceneProgram, setU } from '../render/webgl.js';
 import { CLOUD_LIGHT, NW, PREC } from '../shaders/sky.js';
 import { OCEAN_UNI } from '../shaders/ocean.js';
@@ -15,7 +15,6 @@ import { seaFilm } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
 import { common } from '../render/voyage-uniforms.js';
 import { S } from '../voyage/state.js';
-import { inView } from '../render/passes/surface-objects.js';
 
 /* ---------------- drifting brash ice ---------------- */
 const DriftIce = {

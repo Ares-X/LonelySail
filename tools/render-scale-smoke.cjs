@@ -1,6 +1,7 @@
 // Exercise canvas sizing through the sailing frame and the player's quality controls.
 'use strict';
 const {holdVoyageFrames}=require('./manual-voyage-frames.cjs');
+const {waitForGameControls}=require('./game-ready.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -18,8 +19,9 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     await page.context().setOffline(true);
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
-    await page.addInitScript(holdVoyageFrames,{slot:'drawSailingFrame'});
+    await page.addInitScript(holdVoyageFrames,{slot:'drawSailingFrame',presentFirst:true});
     await page.goto(game + '?scene=12');
+    await waitForGameControls(page);
     await page.waitForFunction(() => typeof window.drawSailingFrame === 'function');
     assert.deepEqual(await dimensions(page), [1920, 1080]);
     const windows = await page.evaluate(() => {
@@ -79,6 +81,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     await page.evaluate(() => sailQA.render());
     assert.deepEqual(await dimensions(page), [2304,1296]);
     await page.reload();
+    await waitForGameControls(page);
     assert.equal(await page.locator('#auto-quality').isChecked(), false);
     assert.deepEqual(await dimensions(page), [2304,1296]);
     await page.keyboard.press('h');
@@ -86,6 +89,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     await page.locator('#auto-quality').check();
     await page.locator('#eco-quality').check();
     await page.reload();
+    await waitForGameControls(page);
     assert.deepEqual(await dimensions(page), [1920,1080]);
     assert.equal(await page.locator('#qual').isDisabled(), true);
     assert.equal(await page.locator('#eco-quality').isChecked(), true);

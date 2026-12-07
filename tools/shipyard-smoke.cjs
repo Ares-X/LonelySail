@@ -1,14 +1,21 @@
 /* Buy fittings in port, compare controlled sailing runs and strike the same charted reef. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+const {openBreezeDeparture} = require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+async function enterVoyage(page,entry=url) {
+  await page.goto(entry);
+  await waitForVoyageFrame(page);
+  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+}
 async function harbour(page) {
-  await page.goto(url);
+  await openBreezeDeparture(page,url);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
   await page.locator('#port-open').click();
   await page.locator('button[data-office="shipyard"]').click();
@@ -18,8 +25,7 @@ async function buy(page, part, expected) {
   await page.waitForFunction(coins=>sailQA.Ledger.state.coins===coins,expected);
 }
 async function sail(page, steering) {
-  await page.goto(url+'&nostart');
-  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await enterVoyage(page,url+'&nostart');
   return page.evaluate(steer=>{
     // Repeat the same straight beam reach or short rudder input in calm water.
     sailQA.Islands.active=[];
@@ -35,8 +41,7 @@ async function sail(page, steering) {
   },steering);
 }
 async function reef(page) {
-  await page.goto(url+'&nostart');
-  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await enterVoyage(page,url+'&nostart');
   await page.evaluate(()=>{
     const island=sailQA.Islands.landmarks.find(i=>i.kind==='lighthouse'), ship=sailQA.Boat.ship;
     sailQA.Waves.originX=island.x; sailQA.Waves.originZ=island.z; sailQA.Islands.active=[island];
@@ -75,7 +80,7 @@ async function reopenAfterPreviewFailure(page) {
   page.on('console',message=>{
     if (message.text().includes('READ-usage buffer was written, then fenced')) shadowWarnings.push(message.text());
   });
-  await page.goto(url);
+  await enterVoyage(page);
   await page.evaluate(()=>{
     const copy=sailQA.gl.getBufferSubData;
     sailQA.gl.getBufferSubData=function(){

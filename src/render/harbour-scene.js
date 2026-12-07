@@ -1,8 +1,7 @@
 import { Globe, HARBOURS } from '../world/geography.js';
-import { M4 } from '../core/math.js';
+import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { harbourModel, harbourWorks } from '../world/landmarks.js';
-import { inView } from './passes/surface-objects.js';
 
 // One record per charted berth. The colour pass and water reflection share the
 // same mesh, floating pose, lamp positions and saved cargo.

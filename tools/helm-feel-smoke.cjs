@@ -25,11 +25,13 @@ async function advance(page, frames) {
 }
 
 async function measure(page, ship, left) {
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await grantFixtureHull(page,ship);
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
+  await waitForFixtureHull(page,ship);
+  await openBreezeDeparture(page,url);
   await waitForFixtureHull(page,ship);
   await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   await page.evaluate(() => {
@@ -54,7 +56,7 @@ async function measure(page, ship, left) {
 }
 
 async function checkInterframeTap(page) {
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
   // Both key transitions occur between physics frames.
@@ -77,7 +79,7 @@ async function checkSailOrders(page) {
   const area = () => page.evaluate(() => sailQA.Boat.area);
   const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < .001,
     message + ': expected ' + expected.toFixed(3) + ', saw ' + actual.toFixed(3));
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
   close(await area(), .8, 'button casts off with working canvas');
@@ -108,7 +110,7 @@ async function checkSailOrders(page) {
   assert.match(readout, /右/);
   assert.ok(readout.includes(String(Math.round(Math.abs(turn.rudder) * deg))), 'helm shows measured rudder angle: ' + readout);
   await page.keyboard.up('d');
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.keyboard.press('w');
   close(await area(), .8, 'keyboard casts off with working canvas');
@@ -139,7 +141,7 @@ async function checkSailOrders(page) {
 // Compare the same wind, course and displacement through the ordinary keyboard
 // handler and GAME.step. Only the controlled runs flatten the sea and hold course.
 async function sailAhead(page, windAngle, command) {
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   if (windAngle === null) {
     await grantFixtureHull(page,'black-pearl');
@@ -216,7 +218,7 @@ async function checkForwardCommand(page) {
 }
 
 async function checkPilotTakeover(page) {
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   await page.locator('#launch').click();
   await page.keyboard.press('r'); // leave auto-trim off before handing over

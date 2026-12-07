@@ -2,7 +2,7 @@ import { spectatorMode } from '../startup/page-mode.js';
 import { Boat } from '../vessels/boat-state.js';
 import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
-import { TAU, smooth } from '../core/math.js';
+import { inView, TAU, smooth } from '../core/math.js';
 import { makeVAO, setU } from './webgl.js';
 import { Waves } from '../world/waves.js';
 import { buildOcean } from './ocean-mesh.js';
@@ -20,7 +20,6 @@ import { ReefSwimmers } from '../wildlife/ice-and-reef.js';
 import { recoveredVoyage } from '../voyage/routes.js';
 import { HarbourScene } from './harbour-scene.js';
 import { RT } from './targets.js';
-import { inView } from './passes/surface-objects.js';
 
 let emptyVAO, vessel, islHi, islLo, islHorizon, mainlandCoast, reliefMesh, whaleMesh, lightMesh;
 let sceneResourcesReady=false;

@@ -1,7 +1,7 @@
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
-import { M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
+import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
 import { setU } from '../webgl.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -42,17 +42,6 @@ import { Anchorage } from '../../voyage/anchorage.js';
 import { OffshoreMail } from '../../harbour/offshore-mail.js';
 import { FogVoyage } from '../../harbour/fog-voyage.js';
 import { MailboatRenderer } from './mailboat.js';
-
-// A conservative box must overlap all six clip planes of the requested view.
-// Island boxes are centered on the sea; birds pass their altitude explicitly.
-function inView(vp, x, z, radius, height, y=0) {
-  for (let axis = 0; axis < 3; axis++) for (let sign = -1; sign <= 1; sign += 2) {
-    const nx=vp[3]+sign*vp[axis], ny=vp[7]+sign*vp[axis+4], nz=vp[11]+sign*vp[axis+8];
-    const farCorner=nx*x+ny*y+nz*z+vp[15]+sign*vp[axis+12]+radius*(Math.abs(nx)+Math.abs(nz))+height*Math.abs(ny);
-    if (farCorner < 0) return false;
-  }
-  return true;
-}
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -340,4 +329,4 @@ function drawNavigationLights(W, lights, lanternPos) {
   }
 }
 
-export { drawNavigationLights, drawSurfaceObjects, inView, trialBuoys };
+export { drawNavigationLights, drawSurfaceObjects, trialBuoys };

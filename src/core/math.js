@@ -17,6 +17,17 @@ const angWrap = a => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += T
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
+// A conservative box must overlap all six clip planes of the requested view.
+// Island boxes are centered on the sea; birds pass their altitude explicitly.
+function inView(vp, x, z, radius, height, y=0) {
+  for (let axis = 0; axis < 3; axis++) for (let sign = -1; sign <= 1; sign += 2) {
+    const nx=vp[3]+sign*vp[axis], ny=vp[7]+sign*vp[axis+4], nz=vp[11]+sign*vp[axis+8];
+    const farCorner=nx*x+ny*y+nz*z+vp[15]+sign*vp[axis+12]+radius*(Math.abs(nx)+Math.abs(nz))+height*Math.abs(ny);
+    if (farCorner < 0) return false;
+  }
+  return true;
+}
+
 const M4 = {
   ident() { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; },
   persp(fovy, asp, n, f) {
@@ -79,4 +90,4 @@ const M4 = {
   xdir(m, v) { return [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]]; },
 };
 
-export { TAU, radiansPerDegree, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, M4 };
+export { TAU, radiansPerDegree, clamp, lerp, smooth, mix3, scale3, add3, norm3, cross3, dot3, angWrap, mulberry32, inView, M4 };

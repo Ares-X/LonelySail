@@ -11,14 +11,16 @@ const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
 
 async function castOff(page, ship='sloop') {
-  if (new URL(page.url()).searchParams.has('scene')) await openBreezeDeparture(page,url);
-  await resetFixtureVoyage(page);
+  await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
   if (await page.evaluate(()=>sailQA.Boat.ship.id)!==ship) {
     await grantFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#fleet-open').click();
     await page.locator('[data-ship="'+ship+'"]').click();
+    await waitForFixtureHull(page,ship);
+    // Boarding resets the boat at the quay. Re-enter with the chosen hull to sail the opening circuit.
+    await openBreezeDeparture(page,url);
     await waitForFixtureHull(page,ship);
   }
   const circuit=await page.evaluate(()=>{
@@ -136,7 +138,7 @@ async function main() {
     const phone=await mobile.newPage();
     phone.on('pageerror',e=>errors.push(e.message));
     await checkTakeover(phone,true);
-    await resetFixtureVoyage(phone);
+    await resetFixtureVoyage(phone,url);
     await openBreezeDeparture(phone,url);
     assert.ok(await phone.locator('#instruments').isHidden());
     assert.ok(await phone.locator('#helm').isHidden());

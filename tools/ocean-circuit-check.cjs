@@ -3,6 +3,7 @@
 // offline and renders a frame every five simulated minutes.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
@@ -77,6 +78,7 @@ async function main() {
     });
     const url = pathToFileURL(gameFile).href;
     await page.goto(url + '?test');
+    await waitForVoyageFrame(page);
     await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
     // Provision the purchase at the home shipyard before entering Star Tide.
     await page.evaluate(() => sailQA.Ledger.change(draft => {
@@ -86,6 +88,7 @@ async function main() {
     await page.locator('#fleet [data-ship="black-pearl"]').click();
     await page.waitForFunction(() => sailQA.Ledger.state.fleet.owned['black-pearl'] && sailQA.Boat.ship.id === 'black-pearl');
     await page.goto(url + '?test&scene=star-tide');
+    await waitForVoyageFrame(page);
     await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === 'black-pearl');
     const {start,width} = await page.evaluate(() => ({
       width: sailQA.Globe.width,

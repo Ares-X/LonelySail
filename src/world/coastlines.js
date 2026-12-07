@@ -4,7 +4,7 @@ import {
   sleeperBank, tabletSite
 } from './geography.js';
 import { gl } from '../render/context.js';
-import { TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { inView, TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { makeVAO, setU } from '../render/webgl.js';
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
@@ -20,7 +20,6 @@ import { islandSightRange } from '../navigation/chart.js';
 import { UI } from '../ui/hud.js';
 import { S } from '../voyage/state.js';
 import { elderWeather } from '../render/passes/apparitions.js';
-import { inView } from '../render/passes/surface-objects.js';
 import { scenePresented } from '../startup/frame-loop.js';
 
 /* ---------------- Islands (deterministic, infinite) ---------------- */

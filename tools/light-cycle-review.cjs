@@ -19,6 +19,9 @@ const root = path.join(__dirname,'..');
 const output = path.join(root,'output','全天候光影');
 const viewport = {width:1280,height:720};
 const sourceFile = 'lonelysail.html';
+// A practice session without a course keeps the ship at the departure mooring.
+// The live cover now sails between seven weather presets.
+const mooringQuery = '?test&practice';
 const camera = {eye:[-14,4.9,3],target:[2,2.6,3],fov:46};
 const clock = [
   ['dawn','黎明',5.60],['morning','晨光',6.60],['noon','正午',12],
@@ -76,7 +79,7 @@ async function photographs(browser,file,dest) {
   try {
     const frames=[];
     for(const item of photos){
-      await page.goto(file+'?test');
+      await page.goto(file+mooringQuery);
       const recorded=await page.evaluate(({item,camera})=>{
         const {Weather,Cam,Boat,warm,step,render}=window.sailQA ?? window.GAME;
         const storm=window.sailQA?.Storm ?? Storm;
@@ -152,7 +155,7 @@ async function checkPlayback(browser,file) {
     try{await page.waitForFunction(s=>sailQA.S.simT>s+.65,start);}finally{await page.keyboard.up('d');}
     result.ordinary=await page.evaluate(()=>({clock:sailQA.Weather.hour,sim:sailQA.S.simT,dist:sailQA.S.dist,rudder:sailQA.Boat.rudder}));
     assert.ok(result.ordinary.dist>0 && result.ordinary.rudder<-.05);
-    await page.goto(file+'?test');
+    await page.goto(file+mooringQuery);
     const options=await page.locator('#weather-mode option').evaluateAll(list=>list.map(o=>({name:o.textContent,value:Number(o.value)})));
     assert.ok(options.some(o=>o.value===-1));assert.equal(new Set(options.map(o=>o.value)).size,options.length);
     result.presets=[];
@@ -187,7 +190,7 @@ async function checkPlayback(browser,file) {
       return {wraps,worst,atMidnight,step:1/30,clockRate:Weather.timeFlow};
     });
     assert.ok(result.continuity.wraps>=1&&Number.isFinite(result.continuity.worst));assert.ok(result.continuity.atMidnight<.1);
-    await page.goto(file+'?test');
+    await page.goto(file+mooringQuery);
     result.polarContinuity=await page.evaluate(()=>{
       const {Weather,Sky,Boat,Waves,Globe}=sailQA;
       const clear=Array.from(document.querySelector('#weather-mode').options).find(o=>o.textContent==='晴朗');
@@ -195,6 +198,7 @@ async function checkPlayback(browser,file) {
       const air=structuredClone(Weather.cur),samples=[];
       for(const latitude of [83,90]){
         Waves.originZ=sailQA.DEPARTURE.z+Globe.pole*(latitude/90)-Boat.z;
+        Weather.update(0); // Settle the observing position before timing the fixed meridian.
         for(const hour of [12,0]){
           Weather.hour=(hour+24-10/60)%24;
           const first=Weather.hour,check={latitude:Globe.latitude(Weather.absZ())*90,center:hour,first};
@@ -213,8 +217,8 @@ async function checkPlayback(browser,file) {
       return samples;
     });
     for(const s of result.polarContinuity){
-      assert.ok(Math.abs(((s.crossing-s.center+36)%24)-12)<1e-6);
-      assert.ok(Math.abs((s.end-s.first+24)%24-20/60)<1e-6);
+      assert.ok(Math.abs(((s.crossing-s.center+36)%24)-12)<1e-6,JSON.stringify(s));
+      assert.ok(Math.abs((s.end-s.first+24)%24-20/60)<1e-6,JSON.stringify(s));
       assert.ok(Number.isFinite(s.maxDelta)&&s.maxDelta<.02,JSON.stringify(s));
     }
     await page.goto(file+'?test&practice&scene=10');
@@ -235,23 +239,26 @@ async function checkPlayback(browser,file) {
     await p.waitForFunction(()=>!!window.sailQA?.rendererReady);
     await p.locator('#deck-tools-toggle').tap();
     await p.locator('#help-open').tap();await p.locator('#weather-mode').selectOption({label:'雷暴'});
-    const btn=p.locator('#helm button[data-steer="KeyD"]'),box=await btn.boundingBox();assert.ok(box);
-    const cdp=await mobile.newCDPSession(p),point={x:box.x+box.width/2,y:box.y+box.height/2};
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await p.waitForFunction(()=>window.sailQA?.rendererReady && document.documentElement.dataset.boot==='ready');
+    const box=await p.locator('#helm-axis').boundingBox();assert.ok(box);
+    const cdp=await mobile.newCDPSession(p),point={x:box.x+box.width*.85,y:box.y+box.height/2};
     const t=await p.evaluate(()=>sailQA.S.simT);
-    try{await p.waitForFunction(t=>sailQA.S.simT>t+.8,t);}finally{await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
-    result.mobile=await p.evaluate(()=>{
-      sailQA.render();const gl=document.querySelector('#c').getContext('webgl2');
-      const programs=__lightPrograms.get(gl).filter(p=>gl.isProgram(p));
-      const prior=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,sailQA.RT.sceneFBO);
-      const rgbaBits=['RED','GREEN','BLUE','ALPHA'].map(c=>gl.getFramebufferAttachmentParameter(
-        gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl['FRAMEBUFFER_ATTACHMENT_'+c+'_SIZE']));
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,prior);
-      return {viewport:[innerWidth,innerHeight],floatColor:sailQA.HAS_FLOAT,rgbaBits,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
-        programs:programs.length,mode:sailQA.Weather.ovr,rudder:sailQA.Boat.rudder,sailed:sailQA.S.dist,
-        glError:gl.getError(),lost:gl.isContextLost()};
-    });
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    try {
+      await p.waitForFunction(t=>sailQA.S.simT>t+.8 && sailQA.Boat.rudder<-.05,t);
+      result.mobile=await p.evaluate(()=>{
+        sailQA.render();const gl=document.querySelector('#c').getContext('webgl2');
+        const programs=__lightPrograms.get(gl).filter(p=>gl.isProgram(p));
+        const prior=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,sailQA.RT.sceneFBO);
+        const rgbaBits=['RED','GREEN','BLUE','ALPHA'].map(c=>gl.getFramebufferAttachmentParameter(
+          gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl['FRAMEBUFFER_ATTACHMENT_'+c+'_SIZE']));
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,prior);
+        return {viewport:[innerWidth,innerHeight],floatColor:sailQA.HAS_FLOAT,rgbaBits,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
+          programs:programs.length,mode:sailQA.Weather.ovr,rudder:sailQA.Boat.rudder,sailed:sailQA.S.dist,
+          glError:gl.getError(),lost:gl.isContextLost()};
+      });
+    } finally {await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     const m=result.mobile;
     assert.equal(m.floatColor,false);assert.deepEqual(m.rgbaBits,[8,8,8,8]);assert.ok(m.programs>10&&m.linked===m.programs,JSON.stringify(m));assert.ok(m.sailed>0&&m.rudder<-.05);
     assert.equal(m.glError,0);assert.equal(m.lost,false);
@@ -430,7 +437,7 @@ async function timelapse(browser,file,dest) {
   const name='出发港-昼夜实机延时.mp4',frames=432;
   let encoder;
   try{
-    const page=await ctx.newPage();await page.goto(file+'?test');
+    const page=await ctx.newPage();await page.goto(file+mooringQuery);
     await page.evaluate(camera=>{
       const {Weather,Cam}=sailQA;
       const clear=Array.from(document.querySelector('#weather-mode').options).find(o=>o.textContent==='晴朗');

@@ -32,10 +32,12 @@ function observeContexts(denyFloat) {
 // even when a software renderer gives the browser almost no idle opportunities.
 function observeIdleWork() {
   const jobs=new Map();
+  let completed=0;
   const request=window.requestIdleCallback.bind(window), cancel=window.cancelIdleCallback.bind(window);
   window.requestIdleCallback=(work,options)=>{
-    const id=request(deadline=>{jobs.delete(id); work(deadline);},options);
-    jobs.set(id,work);
+    const run=deadline=>{jobs.delete(id); work(deadline); completed++;};
+    const id=request(run,options);
+    jobs.set(id,run);
     return id;
   };
   window.cancelIdleCallback=id=>{jobs.delete(id); cancel(id);};
@@ -47,26 +49,32 @@ function observeIdleWork() {
       window.cancelIdleCallback(id);
       work(deadline);
     }
+    return completed;
   };
 }
 
 async function settle() {
   const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size;
   sailQA.render();
-  const start=performance.now();
+  let lastWork=-1, lastProgress=performance.now();
   do {
-    window.advanceCoastWork();
+    const completed=window.advanceCoastWork();
+    if (lastWork!==completed) {
+      lastWork=completed;
+      lastProgress=performance.now();
+    }
     if (!pending() && sailQA.coastMaterials.ready) {
       // Drawing the finished silhouette can request a closer level of detail.
       sailQA.render();
       if (!pending()) return;
+      lastProgress=performance.now();
     }
     await new Promise(resolve=>setTimeout(resolve,0));
-  } while (performance.now()-start<40000);
+  } while (performance.now()-lastProgress<40000);
   throw Error('Coast streaming did not settle: '+JSON.stringify({
     tiles:sailQA.pendingCoastalTiles.size, scenery:sailQA.pendingScenery.size, groves:sailQA.pendingGroves.size,
     materials:sailQA.coastMaterials.ready, contexts:[...gameContexts].map(gl=>[gl.canvas.id,gl.isContextLost()]),
-    boot:document.documentElement.dataset.boot, error:document.querySelector('#err').textContent
+    callbacks:lastWork, boot:document.documentElement.dataset.boot, error:document.querySelector('#err').textContent
   }));
 }
 

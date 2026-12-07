@@ -5,7 +5,7 @@ import {
 import { gl } from '../render/context.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
-import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree } from '../core/math.js';
+import { inView, M4, TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree } from '../core/math.js';
 import { setU } from '../render/webgl.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -28,7 +28,6 @@ import { fishingGrounds } from '../fishing/grounds-and-gear.js';
 import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { drawVessel } from '../render/passes/vessels.js';
-import { inView } from '../render/passes/surface-objects.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';

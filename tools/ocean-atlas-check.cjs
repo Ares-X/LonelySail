@@ -3,6 +3,7 @@
    PLAYWRIGHT_PATH and CHROME_CHANNEL work as in capture-scene-review.cjs. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -242,9 +243,15 @@ async function realEntrances(page,gallery) {
   })));
   assert.deepEqual(images,ids.map(()=>[1280,763,true]));
   await page.locator('header a').click(); await page.locator('#launch').click();
-  const port=await state(page); await page.keyboard.down('d');
-  try{await page.waitForFunction(start=>sailQA.S.simT>start+.55,port.sim);}finally{await page.keyboard.up('d');}
-  const moved=await state(page);
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(()=>sailQA.underway && sailQA.VoyageSurvival.loaded);
+  const port=await state(page);
+  let moved;
+  await page.keyboard.down('d');
+  try {
+    await page.waitForFunction(start=>sailQA.S.simT>start+.55,port.sim);
+    moved=await state(page);
+  } finally {await page.keyboard.up('d');}
   assert.ok(moved.rudder<-.04 && Math.hypot(moved.x-port.x,moved.z-port.z)>.05);
   await page.keyboard.press('g');
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();

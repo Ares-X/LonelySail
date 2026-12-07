@@ -40,7 +40,13 @@ async function openBreezeDeparture(page,gameURL) {
 }
 
 // Independent steering samples start at the same berth and clock even if a previous sample was saved.
-async function resetFixtureVoyage(page) {
+async function resetFixtureVoyage(page,gameURL) {
+  if (gameURL && new URL(page.url()).searchParams.has('practice')) {
+    // Leave the isolated practice account before resetting the ordinary captain.
+    await page.goto(gameURL,{waitUntil:'domcontentloaded',timeout:90000});
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(()=>sailQA.VoyageSurvival.loaded,null,{polling:100,timeout:90000});
+  }
   await page.evaluate(async()=>{
     if (!window.sailQA?.Ledger || sailQA.isVoyagePreview()) return;
     await sailQA.Ledger.ready;

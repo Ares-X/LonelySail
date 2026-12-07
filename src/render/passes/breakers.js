@@ -1,5 +1,5 @@
 import { gl, parallelCompile } from '../context.js';
-import { TAU, add3, scale3, smooth } from '../../core/math.js';
+import { inView, TAU, add3, scale3, smooth } from '../../core/math.js';
 import { makeVAO, sceneProgram, setU } from '../webgl.js';
 import { SWELL_BANDS } from '../../shaders/sky.js';
 import { FS_SPINDRIFT } from '../../shaders/weather.js';
@@ -11,7 +11,6 @@ import { emptyVAO } from '../scene-resources.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
-import { inView } from './surface-objects.js';
 import { CampShore } from '../../camping/shore.js';
 
 /* ---------- Breaking wave surface sheets ---------- */

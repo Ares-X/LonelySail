@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, homeBayBerth, homeBayShore } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
-import { M4, smooth } from '../core/math.js';
+import { inView, M4, smooth } from '../core/math.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -20,7 +20,6 @@ import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { S } from './state.js';
 import { unlitSecondLamp, unlitWorldProp } from '../render/harbour-pass.js';
-import { inView } from '../render/passes/surface-objects.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { Anchorage } from './anchorage.js';

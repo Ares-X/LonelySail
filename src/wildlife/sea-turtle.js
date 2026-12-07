@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, turtleHabitat } from '../world/geography.js';
 import { storageScale } from '../render/context.js';
-import { lerp, smooth } from '../core/math.js';
+import { inView, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
@@ -9,7 +9,6 @@ import { Fish } from './flying-fish.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { bearingDeg, compassPoint } from '../navigation/chart.js';
 import { S } from '../voyage/state.js';
-import { inView } from '../render/passes/surface-objects.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
 // A resident turtle forages in the sheltered, charted reef channel.
