@@ -16,7 +16,7 @@ async function rig(page, ship, size) {
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + ship + '"]').click();
   await page.evaluate(({legacy, seed, target}) => {
-    localStorage.setItem('lone-sail.fishing-log.older-voyage', JSON.stringify({scad: legacy}));
+    localStorage.setItem(Fishing.logPrefix+'older-voyage', JSON.stringify({scad: legacy}));
     const selectBite = Fishing.beginBite;
     Fishing.beginBite = function () {
       const previous=Math.random, draw=pickFeedingFish;

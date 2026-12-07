@@ -174,7 +174,7 @@ const TouchHelm = {
 };
 function resetInput() {
   TouchHelm.release();
-  sailingKeySources.clear();
+  sailingKeySources.clear(); VoyageSurvival.swimKeys.clear();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
   keyHalyard.target=null;
@@ -188,7 +188,7 @@ function resetInput() {
 addEventListener('blur', resetInput);
 addEventListener('keydown', e => {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
-  if (byId('decision').open) return;
+  if (VoyageSurvival.keyboard(e,true) || byId('decision').open) return;
   // All sailing shortcuts use physical keys, including on non-QWERTY layouts.
   const k=e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() :
     e.code.startsWith('Digit') ? e.code.slice(5) : e.code.startsWith('Numpad') && /^\d$/.test(e.key) ? e.key : e.code;
@@ -254,7 +254,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
   if (k === 'Escape' && Naturalist.active) Naturalist.close();
-  if (UI.previewHotkeys) {
+  if (UI.previewHotkeys && (isVoyagePreview() || QS.has('test'))) {
     if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
     if (k === 'y') UI.previewWeather(4);
     if (k === '0') UI.previewWeather(-1);
@@ -267,9 +267,9 @@ addEventListener('keydown', e => {
   if (k === 'r') UI.toggleTrim();
   if (k === 'v' || ((k === 'c' || k === 'Escape') && TempleView.active)) { TempleView.toggle(); return; }
   if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
-  if (k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
-  if (k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
-  if (k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
+  if ((isVoyagePreview() || QS.has('test')) && k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
   if (k === 'u') {
     closeDeckTools(); UI.hidden = !UI.hidden;
@@ -278,6 +278,7 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => {
+  if (VoyageSurvival.keyboard(e,false)) return;
   releaseSailingKey(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {

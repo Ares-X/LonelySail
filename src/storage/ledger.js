@@ -1,8 +1,13 @@
+function voyageProgressPrefix() {
+  return voyageStoragePrefix+(isVoyagePreview()?'preview.':'');
+}
+
 const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
   fresh() {
-    return {revision:0, coins:120, freight:{cargo:null, completed:0, lensInstalled:false},
-      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
+    return {revision:0, coins:120, navigation:VoyageSurvival.fresh(), freight:{cargo:null, completed:0, lensInstalled:false,voyages:{}},
+      offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
+      fleet:Shipyard.freshFleet(), journal:Naturalist.fresh(), finance:Treasury.fresh()};
   },
   readAccount(saved) {
     if (saved===undefined) return this.fresh();
@@ -26,6 +31,25 @@ const Ledger = {
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
     }
+    const fleet=saved.fleet;
+    if (fleet.owned.sloop!==true || fleet.owned[fleet.active]!==true ||
+        Object.entries(fleet.owned).some(([id,owned])=>owned!==true || !FLEET.some(ship=>ship.id===id)))
+      throw Error('船队记录无效。');
+    const nav=saved.navigation, position=nav.position;
+    if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
+        !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
+        nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)))
+      throw Error('航程记录无效。');
+    if (position!==null && (!record(position) || !FLEET.some(ship=>ship.id===position.ship) ||
+        ![position.x,position.z,position.heading,position.u,position.v,position.area,position.sheet,position.hour,
+          position.weatherTime,position.waveTime,position.flood].every(Number.isFinite) ||
+        position.flood<0 || position.flood>1 || position.weatherTime<0 || position.waveTime<0 ||
+        (position.swimmer && (!record(position.swimmer) ||
+         ![position.swimmer.x,position.swimmer.z,position.swimmer.heading,position.swimmer.seconds].every(Number.isFinite)))))
+      throw Error('航行坐标无效。');
+    if (nav.casualty!==null && (!record(nav.casualty) || (!FLEET.some(ship=>ship.id===nav.casualty.ship)) ||
+        ![nav.casualty.id,nav.casualty.reason,nav.casualty.death].every(value=>typeof value==='string') ||
+        !Number.isFinite(nav.casualty.weatherTime))) throw Error('海难记录无效。');
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
@@ -36,7 +60,7 @@ const Ledger = {
   init() {
     this.state=this.fresh();
     this.ready=new Promise((resolve,reject)=>{
-      const req=indexedDB.open('lone-sail.harbour',1);
+      const req=indexedDB.open(voyageProgressPrefix()+'harbour',1);
       req.onupgradeneeded=()=>req.result.createObjectStore('accounts');
       req.onerror=()=>reject(req.error);
       req.onsuccess=()=>{this.db=req.result; resolve();};
@@ -49,7 +73,7 @@ const Ledger = {
       PortOffice.refresh();
     });
     if (typeof BroadcastChannel==='function') {
-      this.channel=new BroadcastChannel('lone-sail.harbour');
+      this.channel=new BroadcastChannel(voyageProgressPrefix()+'harbour');
       this.channel.onmessage=()=>this.sync();
     }
     addEventListener('focus',()=>this.sync());
@@ -66,7 +90,9 @@ const Ledger = {
   checkArchive(state) {
     if (this.restarting) throw Error('存档已恢复，正在刷新。');
     if (this.loaded && state.archiveId!==this.state.archiveId) {
-      this.restarting=true; location.reload();
+      this.restarting=true;
+      clearGraphicsVoyage();
+      location.reload();
       throw Error('另一标签页已恢复存档，正在刷新。');
     }
   },

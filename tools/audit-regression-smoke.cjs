@@ -154,7 +154,9 @@ async function main() {
     });
     assert.equal(resizeSafe, true, 'resize() handles null getInternalformatParameter');
 
-    // 11. The manual controls the weather shortcuts and remembers the choice on reload.
+    // 11. Weather shortcuts apply in a practice scene and persist across its reload.
+    await page.goto(url+'?scene=cloud-mirror');
+    await page.waitForFunction(() => window.GAME && Ledger.loaded);
     await page.keyboard.press('h');
     await page.getByText('天气与船钟', { exact: true }).click();
     await page.getByText('天气与时段快捷键', { exact: true }).click();
@@ -174,11 +176,15 @@ async function main() {
     assert.equal(await page.evaluate(() => Weather.ovr), 2);
     await page.keyboard.press('0');
     assert.equal(await page.evaluate(() => Weather.ovr), -1);
+    await page.goto(url);
+    await page.waitForFunction(() => window.GAME && Ledger.loaded);
+    await page.keyboard.press('3');
+    assert.equal(await page.evaluate(() => Weather.ovr), -1,'campaign weather does not use the practice shortcuts');
 
     // 12. Exercise the actual download, file picker, cancel, confirmation and reload.
     await page.evaluate(async () => {
       await Ledger.change(d => { d.coins = 777; });
-      localStorage.setItem('lone-sail.ship', 'junk');
+      localStorage.setItem('lone-sail.volA', '.6');
     });
     await page.keyboard.press('h');
     await page.getByText('存档备份', { exact: true }).click();
@@ -193,7 +199,7 @@ async function main() {
     assert.equal(account.coins, 777);
     await page.evaluate(async () => {
       await Ledger.change(d => { d.coins = 50; });
-      localStorage.setItem('lone-sail.ship', 'sloop');
+      localStorage.setItem('lone-sail.volA', '.4');
     });
     async function selectBackup(file) {
       const event = page.waitForEvent('filechooser');
@@ -205,13 +211,13 @@ async function main() {
     await selectBackup(backup);
     await page.locator('#decision button[value="cancel"]').click();
     assert.equal(await page.evaluate(() => Ledger.state.coins), 50);
-    assert.equal(await page.evaluate(() => localStorage.getItem('lone-sail.ship')), 'sloop');
+    assert.equal(await page.evaluate(() => localStorage.getItem('lone-sail.volA')), '.4');
     await selectBackup(backup);
     const reload = page.waitForEvent('load');
     await page.locator('#decision-accept').click();
     await reload;
     await page.waitForFunction(() => window.GAME && Ledger.loaded);
-    assert.deepEqual(await page.evaluate(() => [Ledger.state.coins, Boat.ship.id]), [777, 'junk']);
+    assert.deepEqual(await page.evaluate(() => [Ledger.state.coins, byId('volA').value]), [777, '0.6']);
 
     // 13. Synchronous throw from indexedDB.open rejects Ledger.ready cleanly instead of crashing boot
     const idbPage = await browser.newPage({ viewport: { width: 800, height: 500 } });

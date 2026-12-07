@@ -7,32 +7,41 @@ function voyagePosition() {
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
 function readGraphicsVoyage() {
   try {
-    const b=history.state?.loneSailPosition;
-    if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime].every(Number.isFinite) ||
+    const b=history.state?.loneSailVoyagePosition;
+    if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime,b.flood].every(Number.isFinite) ||
         b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
         b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
+        b.flood<0 || b.flood>1 || !Number.isSafeInteger(b.epoch) || b.epoch<0 ||
         b.distance<0 || b.airTime<0 || !Number.isInteger(b.weather) || b.weather< -1 || b.weather>=OVR.length ||
         !FLEET.some(ship=>ship.id===b.ship)) return null;
     return b;
   } catch { return null; }
 }
+function clearGraphicsVoyage() {
+  try {
+    if (!history.state?.loneSailVoyagePosition) return;
+    const state={...history.state};
+    delete state.loneSailVoyagePosition;
+    history.replaceState(state,'');
+  } catch {}
+}
 function saveGraphicsVoyage() {
-  if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
+  if (!scenePresented || !underway || VoyageSurvival.phase!=='aboard' || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
       Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
-  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast};
+  const b={...voyagePosition(),distance:S.dist,airTime:S.wt,flood:VoyageSurvival.flood,epoch:VoyageSurvival.epoch,weather:Weather.ovr,fast:manualPace.fast};
   try {
-    history.replaceState({...history.state,loneSailPosition:b},'');
+    history.replaceState({...history.state,loneSailVoyagePosition:b},'');
     return true;
   } catch { return false; }
 }
 function returnToVoyage(b) {
+  const ship=isVoyagePreview()?FLEET.find(hull=>hull.id===b.ship):Shipyard.active();
+  if (!ship || ship.id!==b.ship) throw Error('这趟航程需要原来的船只。');
   if (PassagePilot.target) PassagePilot.stop();
   if (PortOffice.panel.open) PortOffice.panel.close();
-  setSail(); resetInput();
-  const ship=FLEET.find(s=>s.id===b.ship);
-  if (ship) UI.board(ship);
+  setSail(); resetInput(); UI.board(ship);
   Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
   Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;

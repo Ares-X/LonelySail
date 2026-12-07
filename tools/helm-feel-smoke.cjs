@@ -1,5 +1,6 @@
 // Short and sustained helm orders at the same departure, with opposing orders to isolate the helm from the sea.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -22,10 +23,13 @@ async function advance(page, frames) {
 }
 
 async function measure(page, ship, left) {
+  await resetFixtureVoyage(page);
   await page.goto(url);
-  await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
+  await grantFixtureHull(page,ship);
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
+  await waitForFixtureHull(page,ship);
+  await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   await page.evaluate(() => {
     Boat.u = 3.2;
     Boat.heading = Waves.windAng + Math.PI - Math.PI / 2;
@@ -48,6 +52,7 @@ async function measure(page, ship, left) {
 }
 
 async function checkInterframeTap(page) {
+  await resetFixtureVoyage(page);
   await page.goto(url);
   await page.locator('#launch').click();
   // Both key transitions occur between physics frames.
@@ -70,6 +75,7 @@ async function checkSailOrders(page) {
   const area = () => page.evaluate(() => Boat.area);
   const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < .001,
     message + ': expected ' + expected.toFixed(3) + ', saw ' + actual.toFixed(3));
+  await resetFixtureVoyage(page);
   await page.goto(url);
   await page.locator('#launch').click();
   close(await area(), .8, 'button casts off with working canvas');
@@ -100,6 +106,7 @@ async function checkSailOrders(page) {
   assert.match(readout, /右/);
   assert.ok(readout.includes(String(Math.round(Math.abs(turn.rudder) * deg))), 'helm shows measured rudder angle: ' + readout);
   await page.keyboard.up('d');
+  await resetFixtureVoyage(page);
   await page.goto(url);
   await page.keyboard.press('w');
   close(await area(), .8, 'keyboard casts off with working canvas');
@@ -129,10 +136,13 @@ async function checkSailOrders(page) {
 // Compare the same wind, course and displacement through the ordinary keyboard
 // handler and GAME.step. Only the controlled runs flatten the sea and hold course.
 async function sailAhead(page, windAngle, command) {
+  await resetFixtureVoyage(page);
   await page.goto(url);
   if (windAngle === null) {
+    await grantFixtureHull(page,'black-pearl');
     await page.keyboard.press('b');
     await page.locator('[data-ship="black-pearl"]').click();
+    await waitForFixtureHull(page,'black-pearl');
   }
   await page.locator('#launch').click();
   if (windAngle !== null) await page.evaluate(degrees => {
@@ -203,6 +213,7 @@ async function checkForwardCommand(page) {
 }
 
 async function checkPilotTakeover(page) {
+  await resetFixtureVoyage(page);
   await page.goto(url);
   await page.locator('#launch').click();
   await page.keyboard.press('r'); // leave auto-trim off before handing over
@@ -229,7 +240,6 @@ async function main() {
     const page = await browser.newPage({viewport: {width: 840, height: 560}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.addInitScript(() => localStorage.removeItem('lone-sail.ship'));
     for (const ship of ['sloop','junk','catamaran','corsair','black-pearl']) {
       const left = await measure(page, ship, true), right = await measure(page, ship, false);
       // Subtract the opposite run to remove the turn induced by waves and wind at rest.

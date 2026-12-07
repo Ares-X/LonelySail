@@ -4,6 +4,7 @@
    --baseline-frames=DIR adds detail comparisons from local 1440 × 810 PNG frames.
    CHROME_CHANNEL defaults to chrome. The game runs in a disposable browser context. */
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -151,10 +152,13 @@ async function checkControls(context, base, record) {
   await ready(free);
   await free.locator('#launch').click();
   const startShip = await free.evaluate(() => GAME.Boat.ship.id);
+  await grantFixtureHull(free,'black-pearl');
   await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   const pearl=free.locator('#fleet-list button[data-ship="black-pearl"]');
   await pearl.click();
+  await waitForFixtureHull(free,'black-pearl');
+  await free.keyboard.press('w');
   assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),'black-pearl');
   const raised=await free.evaluate(()=>GAME.Boat.area);
   await free.keyboard.down('s'); await progress(free,2); await free.keyboard.up('s');
@@ -164,6 +168,8 @@ async function checkControls(context, base, record) {
   await free.locator('#deck-tools-toggle').click();
   await free.locator('#fleet-open').click();
   await free.locator('#fleet-list button[data-ship="'+startShip+'"]').click();
+  await waitForFixtureHull(free,startShip);
+  await free.keyboard.press('w');
   assert.equal(await free.evaluate(()=>GAME.Boat.ship.id),startShip);
   record.push('船坞中切换至第五艘黑珍珠号，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。');
   const controls = await free.evaluate(() => ({mode:GAME.Cam.mode, rudder:GAME.Boat.rudder, heading:GAME.Boat.heading}));

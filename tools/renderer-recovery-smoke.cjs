@@ -26,7 +26,7 @@ async function contextRestore(page) {
   });
   await page.locator('#err button').waitFor();
   assert.equal(await page.locator('dialog[open]').count(),0,'the retry stays reachable over a modal');
-  assert.ok(await page.evaluate(()=>!history.state?.loneSailPosition),'freight uses its own checkpoint');
+  assert.ok(await page.evaluate(()=>!history.state?.loneSailVoyagePosition),'freight uses its own checkpoint');
   const time = await page.evaluate(() => S.simT);
   await page.locator('#c').dispatchEvent('pointerdown');
   await page.waitForTimeout(250);
@@ -38,8 +38,7 @@ async function contextRestore(page) {
     return [graphicsRecoveryMode,Ledger.state.coins,cargo.id,cargo.elapsed,gl.isContextLost(),document.querySelector('#err').textContent];
   }),[true,saved.coins,saved.id,saved.elapsed,false,'']);
 
-  await page.locator('#launch').click();
-  await page.waitForFunction(()=>S.dist>1);
+  await page.waitForFunction(()=>underway && S.dist>1);
   await page.keyboard.down('a');
   await page.waitForFunction(()=>Math.abs(Boat.rudder)>.1);
   await page.keyboard.up('a');
@@ -80,6 +79,7 @@ async function underwayRestore(page) {
   await page.keyboard.down('a'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.14); await page.keyboard.up('a');
   await page.keyboard.press('h'); await page.locator('#help[open]').waitFor();
   const saved=await page.evaluate(()=>{
+    VoyageSurvival.flood=.43;
     const here={...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,coins:Ledger.state.coins};
     window.loss=gl.getExtension('WEBGL_lose_context'); loss.loseContext();
     return here;
@@ -87,18 +87,20 @@ async function underwayRestore(page) {
   const sailed=Math.hypot(saved.x-original.position.x,saved.z-original.position.z);
   assert.ok(sailed>540,'should be well clear of the original berth: '+sailed);
   await page.locator('#err button').waitFor();
-  assert.ok(await page.evaluate(()=>!!history.state?.loneSailPosition),'free sailing has a tab-only position');
+  assert.ok(await page.evaluate(()=>!!history.state?.loneSailVoyagePosition),'free sailing has a tab-only position');
   await Promise.all([page.waitForEvent('load'),page.evaluate(()=>loss.restoreContext())]);
   await page.waitForFunction(()=>bootRoot.dataset.boot==='ready' && underway && Ledger.loaded);
-  const restored=await page.evaluate(()=>({...voyagePosition(),distance:S.dist,revision:Ledger.state.revision,
-    coins:Ledger.state.coins,consumed:!history.state?.loneSailPosition,gl:gl.getError()}));
+  const restored=await page.evaluate(()=>({...voyagePosition(),distance:S.dist,flood:VoyageSurvival.flood,revision:Ledger.state.revision,
+    coins:Ledger.state.coins,consumed:!history.state?.loneSailVoyagePosition,gl:gl.getError()}));
   const delta=Math.hypot(restored.x-saved.x,restored.z-saved.z);
   assert.ok(delta<4,'restored position moved '+delta+' m');
   const angle=restored.heading-saved.heading, degrees=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)))*180/Math.PI;
   assert.ok(degrees<3,'heading changed by '+degrees+' degrees');
   assert.ok(Math.abs(restored.distance-saved.distance)<4);
-  assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.revision,restored.coins,restored.consumed,restored.gl],
-    [saved.ship,saved.area,saved.autoTrim,saved.revision,saved.coins,true,0]);
+  assert.ok(Math.abs(restored.flood-.43)<.015,'graphics recovery keeps water in the hull');
+  assert.ok(restored.revision>=saved.revision,'recovery does not roll back the latest ledger');
+  assert.deepEqual([restored.ship,restored.area,restored.autoTrim,restored.coins,restored.consumed,restored.gl],
+    [saved.ship,saved.area,saved.autoTrim,saved.coins,true,0]);
   await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(Boat.rudder)>.15); await page.keyboard.up('d');
   console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+delta.toFixed(2)+' m, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
 }

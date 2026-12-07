@@ -10,7 +10,7 @@ const FishMarket = {
     const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
     return {bait,rods:[],hold:{},order:null};
   },
-  receiptPrefix:'lone-sail.pending-fish.',
+  receiptPrefix:voyageProgressPrefix()+'pending-fish.',
   baseValue:{common:4,uncommon:9,rare:18},
   lotKg(id,lot) {
     if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;
@@ -24,18 +24,18 @@ const FishMarket = {
   },
   recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
-    const slip={species,value,kg,note,kept,archiveId:Ledger.state?.archiveId};
+    const slip={species,value,kg,note,kept,archiveId:Ledger.state?.archiveId,cargoLoss:Ledger.state.navigation.cargoLoss};
     try { localStorage.setItem(key,JSON.stringify(slip)); }
     catch {
       // With no localStorage slip, retire the optimistic note at commit before
       // the open guide combines the new ledger with this tab's pending catches.
-      return Ledger.change(({fishMarket})=>this.credit(fishMarket,slip),()=>Fishing.pendingNotes.delete(key));
+      return Ledger.change(({fishMarket,navigation})=>this.credit(fishMarket,slip,navigation),()=>Fishing.pendingNotes.delete(key));
     }
     return Ledger.ready.then(()=>this.settle([key]));
   },
-  credit(market,slip) {
+  credit(market,slip,navigation) {
     if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
-    if (slip.kept===false) return;
+    if (slip.kept===false || slip.cargoLoss!==navigation.cargoLoss || navigation.casualty) return;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
     lot.kg=this.lotKg(species,lot)+this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
@@ -48,7 +48,7 @@ const FishMarket = {
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
-    const settled=await Ledger.write(({fishMarket,archiveId},store)=>{
+    const settled=await Ledger.write(({fishMarket,archiveId,navigation},store)=>{
       const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
       const done=[];
       for (const key of keys) {
@@ -70,7 +70,7 @@ const FishMarket = {
           }
           // Skip a previous voyage's catch if it landed during restoration. Keep
           // the receipt until localStorage cleanup succeeds, as for credited fish.
-          if (slip.archiveId===archiveId) this.credit(fishMarket,slip);
+          if (slip.archiveId===archiveId) this.credit(fishMarket,slip,navigation);
           receipts.push(key);
         }
         done.push(key);

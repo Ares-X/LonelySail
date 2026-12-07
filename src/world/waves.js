@@ -8,9 +8,13 @@ const Waves = {
   originX: 0, originZ: 0, windAng: 0, Hs: 0, windSeaHeight: 0, steepness: 0, settled: false,
   weights: new Float64Array(NW),
   surge: null,
+  stormSwell:new Float32Array(STORM_WAVE_TRAINS*4),
+  stormSwellCycles:new Float64Array(STORM_WAVE_TRAINS),
+  stormSwellKey:'',
   passageWater:new Float32Array(3), passageHull:new Float32Array(3),
   passageFront:new Float32Array(PASSAGE_FRONTS*4),
   passageAxis:new Float32Array(PASSAGE_FRONTS*2),
+  passageCrestIds:new Float64Array(PASSAGE_FRONTS),
   passageHistory:Array.from({length:PASSAGE_FRONTS},()=>({id:NaN,x:0,z:0,vx:0,vz:0})),
   init(seed) {
     const r = mulberry32(seed);
@@ -57,6 +61,7 @@ const Waves = {
   // crests travelling on their original bearings as the new waves build.
   setSea(wind, swell, chop, ripple, dt) {
     const immediate = !this.settled || dt === undefined;
+    const sheltered=Weather.sheltered();
     const peakLength = clamp(.78 * wind * wind, 3, 85);
     const targetHeight = Math.min(.021 * wind * wind, 5.2) + .015;
     const gale = smooth(6.8, 13, wind);
@@ -90,7 +95,7 @@ const Waves = {
         target = .075 / this.k[i] * ripple * (.6 + .4 * (i - NW) / ND);
         growTime = 1.4; decayTime = 3.2;
       }
-      const response = target > this.A[i] ? growTime : decayTime;
+      const response = target > this.A[i] ? growTime : sheltered ? Math.min(decayTime,1.8) : decayTime;
       const a = immediate ? target : lerp(this.A[i], target, -Math.expm1(-dt / response));
       this.A[i] = a;
       if (i < NW) {
@@ -154,6 +159,7 @@ const Waves = {
         origin.amplitude=(4.2+Math.min(speed,8)*.47)*smooth(.2,2.8,speed);
       }
       const k=i*4, radius=age*PASSAGE_WAVE_SPEED;
+      this.passageCrestIds[i]=id;
       this.passageFront[k]=Globe.dx(origin.x-this.originX);
       this.passageFront[k+1]=origin.z-this.originZ;
       this.passageFront[k+2]=radius;
@@ -164,6 +170,90 @@ const Waves = {
   passageProfile(a) {
     const b=(a+1.35)*.64, lip=Math.max(0,1-a*a), lee=Math.max(0,1-b*b);
     return lip*lip*lip-.59*lee*lee*lee;
+  },
+  updateStormSwell(t) {
+    const area=SeaRisk.current;
+    const practice=Weather.stormPractice();
+    const severity=Weather.sheltered() ? 0 : Math.max(practice,SeaRisk.severity*(1-Weather.preview.amount));
+    const swell=this.stormSwell;
+    if (!area || severity<=.24) {
+      swell[3]=swell[7]=0;
+      return;
+    }
+    const slot=Math.floor(S.wt/SeaRisk.window), seed=area.seed ?? 97;
+    const waveHeight=practice>0 ? 3.35 : area.crest;
+    const amplitude=waveHeight*smooth(.24,.78,severity);
+    const anchorX=area.x ?? DEPARTURE.x, anchorZ=area.z ?? DEPARTURE.z;
+    const x=Globe.dx(this.originX-anchorX), z=this.originZ-anchorZ;
+    const passage=area.id==='squall-passage';
+    const travel=practice>0 ? 2.72 : passage ? Math.atan2(-area.cos,-area.sin) :
+      .45+.90*(ihash(seed,slot,2107)-.5);
+    this.stormSwellKey=practice>0 ? 'practice' : seed+':'+slot;
+    for (let i=0;i<STORM_WAVE_TRAINS;i++) {
+      const k=i*4, angle=travel+i*1.32, dx=Math.sin(angle), dz=Math.cos(angle);
+      const position=dx*x+dz*z-STORM_WAVE_SPEED*t+STORM_WAVE_SPACING*(.34+i*.42);
+      const cycle=Math.floor(position/STORM_WAVE_SPACING+.5);
+      this.stormSwellCycles[i]=cycle;
+      swell[k]=dx;
+      swell[k+1]=dz;
+      swell[k+2]=position-cycle*STORM_WAVE_SPACING;
+      swell[k+3]=amplitude*(i===0 ? 1 : smooth(2,4,area.level)*.68);
+    }
+  },
+  stormPhase(k,x,z) {
+    const wave=this.stormSwell;
+    return wave[k]*x+wave[k+1]*z+wave[k+2];
+  },
+  stormHeight(x,z) {
+    if (!this.stormSwell[3] && !this.stormSwell[7]) return 0;
+    let y=0;
+    for (let i=0;i<STORM_WAVE_TRAINS;i++) {
+      const k=i*4, amplitude=this.stormSwell[k+3];
+      if (amplitude<=0) continue;
+      const phase=this.stormPhase(k,x,z);
+      const crest=phase-STORM_WAVE_SPACING*Math.floor(phase/STORM_WAVE_SPACING+.5);
+      const a=crest/STORM_WAVE_WIDTH;
+      if (a<=1 && a>=-3) y+=amplitude*this.passageProfile(a);
+    }
+    return y;
+  },
+  readStormCrest(result,found,id,dx,dz,crest,reach,speed,height) {
+    const seconds=Math.max(0,crest-reach)/Math.max(.8,speed);
+    const impact=crest>=-2 && crest<=reach;
+    if (crest<-2 || seconds>13) return found;
+    if (found && result.impact && (!impact || result.height>=height)) return true;
+    if (found && !impact && result.seconds<=seconds) return true;
+    Object.assign(result,{id,bearing:Math.atan2(-dx,-dz),seconds,height,impact});
+    return true;
+  },
+  stormEncounter(result) {
+    const x=Boat.x,z=Boat.z, fwdX=Math.sin(Boat.heading), fwdZ=Math.cos(Boat.heading);
+    const vx=fwdX*Boat.u+fwdZ*Boat.v,vz=fwdZ*Boat.u-fwdX*Boat.v;
+    let found=false;
+    for (let i=0;i<STORM_WAVE_TRAINS;i++) {
+      const k=i*4,wave=this.stormSwell,height=1.48*wave[k+3];
+      if (height<1.65) continue;
+      const dx=wave[k],dz=wave[k+1],speed=STORM_WAVE_SPEED-dx*vx-dz*vz;
+      const phase=this.stormPhase(k,x,z),cycle=Math.floor((phase+2)/STORM_WAVE_SPACING);
+      const crest=phase-cycle*STORM_WAVE_SPACING;
+      const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+2;
+      const id='swell:'+this.stormSwellKey+':'+i+':'+(this.stormSwellCycles[i]+cycle);
+      found=this.readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
+    }
+    if (!this.passageWater[2] || SeaRisk.current?.level!==4) return found ? result : null;
+    for (let i=0;i<PASSAGE_FRONTS;i++) {
+      const k=i*4, packet=this.passageFront;
+      const xFrom=x-packet[k],zFrom=z-packet[k+1],distance=Math.sqrt(xFrom*xFrom+zFrom*zFrom+16);
+      const dx=xFrom/distance,dz=zFrom/distance;
+      const spread=.5+.5*(dx*this.passageAxis[2*i]+dz*this.passageAxis[2*i+1]);
+      const height=1.48*packet[k+3]*(.20+.80*spread*spread);
+      if (height<1.9) continue;
+      const crest=distance-packet[k+2],speed=PASSAGE_WAVE_SPEED-dx*vx-dz*vz;
+      const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+3;
+      const id='abyss:'+this.passageCrestIds[i];
+      found=this.readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
+    }
+    return found ? result : null;
   },
   passageHeight(x,z) {
     const water=this.passageWater;
@@ -186,6 +276,7 @@ const Waves = {
   },
   update(t) {
     this.updatePassage(t);
+    this.updateStormSwell(t);
     const age = this.surge ? t - this.surge.start : 0;
     if (this.surge && age >= 48) this.surge = null;
     this.A[SURGE_WAVE] = this.surge ? this.surge.peak * smooth(0, 7, age) * (1 - smooth(24, 48, age)) : 0;
@@ -205,6 +296,7 @@ const Waves = {
   bind(P) {
     gl.uniform4fv(P.u.uW, this.uW); gl.uniform4fv(P.u.uW2, this.uW2);
     gl.uniform1f(P.u.uSetBound, this.setBound);
+    if(P.u.uStormSwell) gl.uniform4fv(P.u.uStormSwell,this.stormSwell);
     if(P.u.uPassageWater){
       gl.uniform3fv(P.u.uPassageWater,this.passageWater);
       if(this.passageWater[2]){
@@ -239,6 +331,7 @@ const Waves = {
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
-    return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z);
+    return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) +
+      this.passageHeight(x,z)+this.stormHeight(x,z);
   }
 };

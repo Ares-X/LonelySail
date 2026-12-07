@@ -124,7 +124,11 @@ async function main() {
     await page.locator('[data-office-key=borrow-140]').click();
     await page.waitForFunction(()=>Ledger.state.finance.debt===152);
     assert.ok(await page.evaluate(old=>Treasury.repay('cape',20,old,70).then(()=>false,()=>true),note));
-    await load(page,'&scene=polar-drift'); await openOffice(page,'finance');
+    await page.evaluate(()=>{
+      const polar=SeaRegions.places.find(region=>region.id==='polar-drift');
+      Boat.x=Globe.dx(polar.x-Waves.originX); Boat.z=polar.z-Waves.originZ;
+    });
+    await openOffice(page,'finance');
     assert.ok(await page.locator('[data-office-key=repay-20]').isDisabled());
     assert.deepEqual(await page.evaluate(()=>[Ledger.state.coins,Ledger.state.finance.debt,Treasury.terms(Ledger.state).rate]),[229,152,8]);
     assert.ok(await page.evaluate(()=>Treasury.repay('home',20).then(()=>false,()=>true)));

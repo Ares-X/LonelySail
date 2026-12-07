@@ -1,5 +1,6 @@
 // Paired sailing runs with the same departure, wind, waves and sheet setting.
 'use strict';
+const {waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -29,17 +30,21 @@ async function advance(page, seconds) {
 }
 
 async function passage(page, ship, hold, auto, windAngle = 65) {
-  await page.goto(url);
-  await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
+  // Practice mode lets these matched runs prescribe the wind independently of campaign shelter.
+  await page.goto(url+'&scene=01');
   await page.keyboard.press('b');
   await page.locator('[data-ship="' + ship + '"]').click();
+  await waitForFixtureHull(page,ship);
+  await page.keyboard.press('a'); // Cast off under hand steering before setting the paired runs.
   // Start on a close reach. Use the game's wind, waves, heel and speed
   // integration throughout. Leave the rudder free equally on both runs.
   await page.evaluate(windAngle => {
+    Waves.originX=DEPARTURE.x; Waves.originZ=DEPARTURE.z;
+    Boat.x=Boat.z=0; Islands.update(0);
     Weather.init(OVR.find(preset => preset.name === '大风'));
     Waves.windAng = Weather.windBearing(Weather.cur.storm);
     Boat.heading = Waves.windAng + Math.PI - windAngle * Math.PI / 180;
-    Boat.sheet = .66; Boat.u = 3.2;
+    Boat.sheet = .66; Boat.area=.8; Boat.u = 3.2; Boat.autoTrim=true;
   }, windAngle);
   if (!auto) await page.keyboard.press('r');
   const entry = await advance(page, 2);
@@ -121,12 +126,11 @@ async function main() {
     const page = await browser.newPage({viewport: {width: 800, height: 500}});
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
-    // A previous dock selection must not change the starting physics of the other run.
-    await page.addInitScript(() => localStorage.removeItem('lone-sail.ship'));
     for (const ship of ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl']) {
       const auto = ship === 'junk' || ship === 'black-pearl';
-      const baseline = await passage(page, ship, false, auto);
-      const trial = await passage(page, ship, true, auto);
+      const windAngle = ship === 'black-pearl' ? 75 : 65;
+      const baseline = await passage(page, ship, false, auto, windAngle);
+      const trial = await passage(page, ship, true, auto, windAngle);
       assert.ok(Math.abs(baseline.entry.speed - trial.entry.speed) < .01, 'matched entry speed');
       assert.ok(trial.held.spill > .2 && trial.free.spill < .05, ship + ' responds and recovers');
       assert.ok(!trial.gust.ground && !trial.held.ground && !trial.free.ground, 'clear of shoals');

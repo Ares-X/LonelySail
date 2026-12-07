@@ -83,8 +83,11 @@ async function main() {
     });
     const older=await browser.newPage();
     older.on('pageerror',err=>errors.push(err.message));
-    await older.addInitScript(log=>localStorage.setItem('lone-sail.fishing-log.old',JSON.stringify(log)),legacy);
     await older.goto(game.href+'?test');
+    await older.evaluate(log=>{
+      localStorage.setItem(Fishing.logPrefix+'old',JSON.stringify(log));
+      Fishing.readLog();
+    },legacy);
     await older.locator('#fish-open').click(); await older.locator('#fish-journal').click();
     await older.locator('#fish-records button').filter({hasText:fish.name}).first().click();
     const note=await older.locator('#fish-first-note').innerText();

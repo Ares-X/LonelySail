@@ -23,7 +23,7 @@ byId('quay-deliver').onclick=async function() {
   } catch (error) { UI.toast(error.message); }
   finally { this.disabled=false; }
 };
-Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
+Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();
 byId('fish-open').onclick = toggleFishing;
 const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
   voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
@@ -38,7 +38,9 @@ if (recoveredVoyage) {
 }
 Islands.update(0);
 Weather.hour = recoveredVoyage?.hour ?? voyage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
-Weather.init(recoveredVoyage ? OVR[recoveredVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather));
+byId('practice-return').hidden=!isVoyagePreview();
+const practiceWeather=QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
+Weather.init(practiceWeather || (recoveredVoyage ? OVR[recoveredVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === voyage?.weather)));
 if (recoveredVoyage?.hourTgt!=null) Weather.jumpHour(recoveredVoyage.hourTgt);
 byId('weather-mode').value = String(Weather.ovr);
 Waves.windAng = Weather.windBearing(0);
@@ -61,12 +63,14 @@ if (voyage) {
 if (recoveredVoyage) {
   const {heading,u,v,area,sheet,autoTrim}=recoveredVoyage;
   Object.assign(Boat,{heading,u,v,area,sheet,autoTrim});
+  VoyageSurvival.ship=Boat.ship.id; VoyageSurvival.flood=recoveredVoyage.flood || 0;
 }
 WMap.build();
 let last = null, running = true, faultStreak = 0, scenePresented = false, coverWasVisible=false;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity;
 function voyageRate() {
+  if (VoyageSurvival.forcedPace) return 1;
   if (PassagePilot.target) return PassagePilot.effectiveRate;
   return manualPace.fast && manualPace.available() ? 3 : 1;
 }
@@ -207,6 +211,7 @@ function steadyDeparture() {
   if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
 }
 function setSail(manual=false) {
+  if (VoyageSurvival.phase!=='aboard') return;
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
@@ -239,6 +244,7 @@ if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.u
 if (voyage?.id === '15') Whales.surfacePass();
 if (voyage?.id === '16') Birds.morningPass();
 if (fromRlyeh) { underway = true; Boat.u = 2; }
+if (isVoyagePreview() && QS.has('swell-practice')) Waves.startSurge();
 if(queuedDeparture) setSail(true);
 syncVoyageAudio();
 function finishStartupPrograms() {

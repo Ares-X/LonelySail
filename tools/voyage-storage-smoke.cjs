@@ -79,11 +79,11 @@ async function verifyFishLog(context,page) {
       req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
     });
     return {count:Fishing.records.scad.count,persisted:m.log.scad.count,kept:m.hold.scad.count,
-      legacy:Object.keys(localStorage).filter(k=>k.startsWith(Fishing.logPrefix)),
+      legacy:Object.keys(localStorage).filter(k=>k.startsWith(Fishing.logPrefix)).map(k=>k.slice(Fishing.logPrefix.length)),
       pending:Object.keys(localStorage).filter(k=>k.startsWith(FishMarket.receiptPrefix)),
       rejected};
   });
-  assert.deepEqual(logs,{count:4,persisted:2,kept:1,legacy:['lone-sail.fishing-log.previous-watch'],pending:[],rejected:'{broken'});
+  assert.deepEqual(logs,{count:4,persisted:2,kept:1,legacy:['previous-watch'],pending:[],rejected:'{broken'});
 }
 
 async function verifyQuotaFallback(page) {

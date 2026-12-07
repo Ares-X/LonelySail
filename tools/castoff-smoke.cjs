@@ -1,5 +1,6 @@
 // The normal launch controls, with the sailing clock advanced at a repeatable rate.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -8,11 +9,15 @@ const file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'lone_sa
 const url = pathToFileURL(file).href + '?test';
 
 async function castOff(page, ship='sloop') {
+  if (new URL(page.url()).searchParams.has('scene')) await page.goto(url);
+  await resetFixtureVoyage(page);
   await page.goto(url);
   if (await page.evaluate(()=>Boat.ship.id)!==ship) {
+    await grantFixtureHull(page,ship);
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#fleet-open').click();
     await page.locator('[data-ship="'+ship+'"]').click();
+    await waitForFixtureHull(page,ship);
   }
   await page.locator('#launch').click();
   assert.deepEqual(await page.evaluate(()=>[Boat.ship.id, underway, Boat.autoTrim]), [ship,true,true]);
@@ -105,6 +110,7 @@ async function main() {
     const phone=await mobile.newPage();
     phone.on('pageerror',e=>errors.push(e.message));
     await checkTakeover(phone,true);
+    await resetFixtureVoyage(phone);
     await phone.goto(url);
     assert.ok(await phone.locator('#instruments').isHidden());
     assert.ok(await phone.locator('#helm').isHidden());

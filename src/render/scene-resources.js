@@ -1,16 +1,6 @@
 gl.flush();
 const emptyVAO = gl.createVertexArray();
-const oceanMeshes = new Map();
-function currentOceanMesh() {
-  const profile=RT.profile;
-  let mesh=oceanMeshes.get(profile);
-  if(!mesh){
-    mesh=buildOcean(profile.sectors,profile.farSpacing);
-    oceanMeshes.set(profile,mesh);
-  }
-  return mesh;
-}
-const oceanMesh={draw(cx,cz){currentOceanMesh().draw(cx,cz);}};
+const oceanMesh = buildOcean();
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
   if (!fleetMeshes.has(ship)) {
@@ -22,12 +12,6 @@ function vesselMeshes(ship) {
 }
 if (voyage || recoveredVoyage) {
   Boat.ship = FLEET.find(ship => ship.id === (recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
-} else if (!fromRlyeh) {
-  Boat.ship = FLEET.find(ship => ship.id === 'junk');
-  try {
-    const savedShip = localStorage.getItem('lone-sail.ship');
-    Boat.ship = FLEET.find(ship => ship.id === savedShip) || Boat.ship;
-  } catch {}
 }
 let vessel = vesselMeshes(Boat.ship);
 for (const I of outerSkerries) {

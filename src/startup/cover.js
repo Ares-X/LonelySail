@@ -2,7 +2,8 @@
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
-const graphicsRecoveryKey='lone-sail.graphics-recovery';
+const voyageStoragePrefix='lone-sail.voyage.';
+const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
 bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' || bootQuery.has('nostart'));

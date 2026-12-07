@@ -22,7 +22,7 @@ async function unavailableDatabase(browser) {
   await page.evaluate(()=>SaveArchive.exportFile());
   assert.match(await page.locator('#save-status').textContent(),/导出失败.*access denied/);
   await assert.rejects(page.evaluate(()=>SaveArchive.apply({
-    format:SaveArchive.format,version:1,account:{coins:50},storage:{}
+    format:SaveArchive.format,version:SaveArchive.version,account:Ledger.fresh(),storage:{}
   },false)),/access denied/);
   assert.equal(downloaded,false);
   await context.close();
@@ -36,7 +36,7 @@ async function failedWrites(page) {
     localStorage.setItem('other-app','preserve');
     const original=SaveArchive.settings(), backup=await SaveArchive.snapshot();
     backup.account.coins=391;
-    backup.storage={'lone-sail.volA':'.8','lone-sail.testQuota':'new'};
+    backup.storage={'lone-sail.volA':'.8','lone-sail.volM':'.3'};
     const unchanged=async()=>{
       await Ledger.reload();
       const current=SaveArchive.settings();
@@ -51,7 +51,7 @@ async function failedWrites(page) {
         if (failure==='missing account') delete data.account;
         if (failure==='missing settings') delete data.storage;
         if (failure==='quota') store.setItem=function(k,v){
-          if (k==='lone-sail.testQuota') throw new DOMException('quota fixture','QuotaExceededError');
+          if (k==='lone-sail.volM') throw new DOMException('quota fixture','QuotaExceededError');
           return set.call(this,k,v);
         };
         if (failure==='writes denied') store.setItem=function(){throw new DOMException('denied fixture','SecurityError');};
@@ -66,8 +66,7 @@ async function failedWrites(page) {
       finally {store.getItem=get;store.setItem=set;db.put=put;}
       if (!await unchanged()) throw Error('restore modified existing data after '+failure);
     }
-    const incomplete={...backup,version:1}; delete incomplete.storage;
-    await SaveArchive.apply(incomplete,false);
+    await SaveArchive.apply(backup,false);
     return {outcomes,coins:Ledger.state.coins,unchangedShip:localStorage.getItem('lone-sail.ship')};
   });
   assert.equal(result.outcomes.length,6);
@@ -86,7 +85,7 @@ async function restoredTabs(context,page) {
   });
   const before=await page.evaluate(async()=>{
     const key=FishMarket.receiptPrefix+'before-export';
-    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5,archiveId:Ledger.state.archiveId}));
+    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5,archiveId:Ledger.state.archiveId,cargoLoss:Ledger.state.navigation.cargoLoss}));
     const backup=await SaveArchive.snapshot();
     backup.account.revision=Number.MAX_SAFE_INTEGER;
     backup.account.coins=603;
@@ -98,7 +97,7 @@ async function restoredTabs(context,page) {
   const oldObserver=await observer.evaluate(()=>Freight.owner);
   await page.evaluate(data=>SaveArchive.apply(data,false),before.backup);
   await observer.waitForFunction(prior=>window.GAME && Ledger.loaded && Freight.owner!==prior && Ledger.state.coins===603,oldObserver);
-  assert.deepEqual(await observer.evaluate(()=>[UI.previewHotkeys,byId('volA').value,localStorage.getItem('lone-sail.ship')]),[false,'0.25',null]);
+  assert.deepEqual(await observer.evaluate(()=>[UI.previewHotkeys,byId('volA').value,Boat.ship.id]),[false,'0.25','sloop']);
   await owner.evaluate(()=>{
     const cargo=Freight.current(); cargo.elapsed=8181; Freight.sinceSave=5; Freight.checkpoint();
   });
@@ -129,7 +128,7 @@ async function repairDamagedAccount(browser) {
     return archive;
   });
   await page.reload(); await page.waitForFunction(()=>Ledger.damagedAccount);
-  await assert.rejects(page.evaluate(b=>SaveArchive.apply({version:1,format:b.format,account:{coins:45}},false),backup),/完整备份/);
+  await assert.rejects(page.evaluate(b=>SaveArchive.apply({...b,version:1},false),backup),/版本.*不兼容/);
   await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await page.locator('#decision-accept').click();
   await page.waitForFunction(()=>window.GAME && Ledger.loaded && Ledger.state.coins===513);
@@ -146,14 +145,57 @@ async function repairDamagedAccount(browser) {
   await context.close();
 }
 
+async function isolatedProgress(browser) {
+  const context=await browser.newContext(), page=await voyage(context);
+  await page.evaluate(async()=>{
+    await new Promise((resolve,reject)=>{
+      const open=indexedDB.open('lone-sail.harbour',1);
+      open.onupgradeneeded=()=>open.result.createObjectStore('accounts');
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{
+        const db=open.result, tx=db.transaction('accounts','readwrite');
+        tx.objectStore('accounts').put({coins:912,freight:{completed:8}},'captain');
+        tx.oncomplete=()=>{db.close();resolve();}; tx.onabort=()=>reject(tx.error);
+      };
+    });
+    localStorage.setItem('lone-sail.ship','black-pearl');
+    localStorage.setItem('lone-sail.fishing-log.old',JSON.stringify({scad:{count:3,bestLength:.36}}));
+    localStorage.setItem('lone-sail.pending-fish.old',JSON.stringify({species:'sardine',value:5}));
+    localStorage.setItem('lone-sail.fishing-target','scad@coast@.5');
+  });
+  await page.reload();
+  await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+  const booted=await page.evaluate(async()=>{
+    const backup=await SaveArchive.snapshot();
+    return {coins:Ledger.state.coins,ship:Boat.ship.id,completed:Ledger.state.freight.completed,
+      fish:Object.keys(Fishing.records),target:localStorage.getItem(FishingHUD.targetKey),
+      hold:Ledger.state.fishMarket.hold,settings:Object.keys(backup.storage),version:backup.version,
+      oldShip:localStorage.getItem('lone-sail.ship'),oldFish:localStorage.getItem('lone-sail.pending-fish.old')!==null};
+  });
+  assert.deepEqual(booted,{coins:120,ship:'sloop',completed:0,fish:[],target:null,hold:{},settings:[],version:3,
+    oldShip:'black-pearl',oldFish:true});
+  for (const version of [1,2]) {
+    await assert.rejects(page.evaluate(async version=>SaveArchive.apply({...await SaveArchive.snapshot(),version},false),version),/版本.*不兼容/);
+  }
+  const preview=await context.newPage();
+  await preview.goto(game+'&scene=15');
+  await preview.waitForFunction(()=>window.GAME && Ledger.loaded);
+  await preview.evaluate(()=>Ledger.change(d=>{d.coins=817;}));
+  await assert.rejects(preview.evaluate(()=>SaveArchive.snapshot()),/正式航程/);
+  await page.evaluate(()=>Ledger.reload());
+  assert.equal(await page.evaluate(()=>Ledger.state.coins),120);
+  assert.notEqual(await page.evaluate(()=>Ledger.db.name),await preview.evaluate(()=>Ledger.db.name));
+  await context.close();
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
-    await unavailableDatabase(browser);
+    await unavailableDatabase(browser); await isolatedProgress(browser);
     const context=await browser.newContext(), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
     await context.close(); await repairDamagedAccount(browser);
-    console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts and active voyages across restored tabs.');
+    console.log('Verified old-campaign and preview isolation, database denial, damaged account repair, storage rollback, fish receipts and active voyages across restored tabs.');
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

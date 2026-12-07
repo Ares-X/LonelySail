@@ -2,8 +2,7 @@
 const Naturalist = {
   active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0, capacity:8,
   fresh() { return {photos:[]}; },
-  // Old saves embed photographs in captain. Move each image on the next successful
-  // ledger write, in the same transaction as its metadata.
+  // Store new and imported photographs with their metadata in one transaction.
   storeImages(journal,store) {
     for (const entry of journal?.photos || []) {
       if (entry.id && typeof entry.image==='string') {
@@ -24,27 +23,21 @@ const Naturalist = {
     await Promise.all(journal.photos.map(async entry=>{
       if (entry && !entry.image) entry.image=await this.readImage(entry,store);
     }));
-    this.validateArchiveAlbum(journal,2);
+    this.validateArchiveAlbum(journal);
   },
-  validateArchiveAlbum(journal,version) {
-    if (version===1 && journal?.photos===undefined) return false;
+  validateArchiveAlbum(journal) {
     if (!Array.isArray(journal?.photos) || journal.photos.length>this.capacity) throw Error('备份的相册格式无效。');
     const ids=new Set(), prefix='data:image/jpeg;base64,';
-    let complete=true;
     for (const photo of journal.photos) {
       if (typeof photo?.id!=='string' || !photo.id.trim() || ids.has(photo.id)) throw Error('备份的相片编号无效或重复。');
       ids.add(photo.id);
-      if (photo.image==null) {
-        if (version!==1) throw Error('备份缺少相片原图。');
-        complete=false; continue;
-      }
+      if (photo.image==null) throw Error('备份缺少相片原图。');
       let jpeg='';
       if (typeof photo.image==='string' && photo.image.startsWith(prefix)) {
         try { jpeg=atob(photo.image.slice(prefix.length)); } catch {}
       }
       if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的相片原图不是完整的 JPEG。');
     }
-    return complete;
   },
   async verifyArchiveImages(journal) {
     for (const photo of journal.photos) {
@@ -54,11 +47,7 @@ const Naturalist = {
       catch { throw Error('备份的相片原图无法读取。'); }
     }
   },
-  restoreArchiveAlbum(next,current,store,complete) {
-    if (!complete) {
-      next.journal.photos=current.journal.photos;
-      return;
-    }
+  restoreArchiveAlbum(next,current,store) {
     const incoming=new Set(next.journal.photos.map(photo=>photo.id));
     for (const photo of current.journal.photos) {
       if (!incoming.has(photo.id)) store.delete('photo:'+photo.id);

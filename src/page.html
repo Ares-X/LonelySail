@@ -15,6 +15,11 @@
 <div id="err" role="alert"></div>
 <!-- include views/icons.html -->
 <!-- include views/decision.html -->
+<dialog id="wreck-report" aria-labelledby="wreck-title">
+  <h2 id="wreck-title">沉船</h2>
+  <p id="wreck-reason"></p><p id="wreck-loss"></p>
+  <button type="button" class="hud-button" id="wreck-return">返回港口</button>
+</dialog>
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
@@ -35,6 +40,7 @@
   <div id="cover-art" aria-hidden="true"><img alt="" width="1680" height="1020" draggable="false" onerror="this.remove()" fetchpriority="high" src="assets/ui/harbour-cover.webp"></div>
   <header id="masthead"><svg id="brand-mark" aria-hidden="true"><use href="#i-sail"/></svg><div><strong id="deck-location">起航港</strong><span id="deck-vessel"></span></div></header>
   <nav id="actions" aria-label="航行工具">
+    <a id="practice-return" class="hud-button" href="?" hidden>正式航程</a>
     <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-camera"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
@@ -84,11 +90,19 @@
       </div>
     </div>
   </section>
+  <section id="voyage-swim" aria-labelledby="swim-title" hidden>
+    <div><strong id="swim-title">落水 · 游回船边</strong> <time id="swim-seconds">15 秒</time></div>
+    <div id="swim-controls" role="group" aria-label="游泳方向">
+      <button type="button" data-swim="left" aria-label="向左游">←</button><button type="button" data-swim="ahead" aria-label="向前游">↑</button>
+      <button type="button" data-swim="back" aria-label="向后游">↓</button><button type="button" data-swim="right" aria-label="向右游">→</button>
+      <button type="button" id="voyage-climb" aria-keyshortcuts="Space">攀回船</button>
+    </div>
+  </section>
   <section id="instruments" aria-label="航海仪表"><div id="dials">
-    <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">航向</span><span id="course-read" class="inst-value"></span></div>
+    <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="rose"><text class="dial-text" x="32" y="16" style="fill:#ffc195">N</text><path d="m32 18 5 14-5-2-5 2z" fill="#e6a26e"/><path d="m32 46 5-14-5 2-5-2z" fill="#d9dfd0"/><path d="m18 32 14-3 14 3-14 3z" fill="#849892"/></g><path id="wind-bug" visibility="hidden" d="m32 7 2.2 5-2.2 9-2.2-9z" fill="#71caba" stroke="#13323a" stroke-width="1"/><path id="course-bug" visibility="hidden" d="m32 8 3.2 4-3.2 4-3.2-4z" fill="#f3ca78" stroke="#483f2a" stroke-width=".65"/><path id="wave-bug" visibility="hidden" d="m25 17 7-7 7 7-7-2z" fill="#ffac76" stroke="#552c2b" stroke-width="1"/><circle cx="32" cy="32" r="2" fill="#fbe0a8"/><path d="m29 2 3 5 3-5" fill="#f5dcad"/></svg><span class="inst-label">航向</span><span id="course-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><g id="sky-sign" stroke="#edd3a1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"></g></svg><span class="inst-label">天气</span><span id="weather-read" class="inst-value"></span></div>
     <div class="instrument"><svg class="dial" viewBox="0 0 64 64" aria-hidden="true"><g class="dial-case"></g><path id="hour-hand" d="M32 34V22" stroke="#efd09a" stroke-width="3" stroke-linecap="round"/><path id="min-hand" d="M32 36V15" stroke="#eee9d6" stroke-width="1.5" stroke-linecap="round"/><circle cx="32" cy="32" r="2.3" fill="#cf9c63"/></svg><span class="inst-label">船钟</span><span id="clock-read" class="inst-value"></span></div>
-  </div><div id="status"></div></section>
+  </div><div id="status"></div><div id="voyage-danger" hidden></div><div id="voyage-waterline" hidden></div></section>
   <section id="sail-trim" aria-label="航速与帆况"><canvas id="gauge" width="190" height="186" aria-label="帆角与风向仪"></canvas><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="false" title="在原速与三倍快航间切换，表上仍显示实际船速">原速 1×</button></div><div id="trim-read"></div>
     <div id="helm-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>

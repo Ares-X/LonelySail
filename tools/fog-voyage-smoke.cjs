@@ -130,8 +130,10 @@ async function run(browser,route) {
       await action('later'); await page.waitForFunction(()=>FogVoyage.live?.rest && !FogVoyage.busy);
       assert.ok(await page.locator('#fog-watch').isHidden());
       await page.reload(); await ready();
-      await page.keyboard.press('b'); await page.locator('.fleet-ship[data-ship]:not([aria-pressed=true])').first().click();
-      assert.notEqual(await page.evaluate(()=>Boat.ship.id),record.ship);
+      await page.keyboard.press('b');
+      assert.ok(await page.locator('.fleet-ship[data-ship]:not([aria-pressed=true])').first().isDisabled(),
+        'A paused escort keeps its assigned boat');
+      await page.keyboard.press('Escape');
       await office(); await action('resume');
       await page.waitForFunction(()=>FogVoyage.live?.stage==='meet' && !FogVoyage.busy);
       assert.deepEqual(await page.evaluate(()=>({id:FogVoyage.live.id,ship:Boat.ship.id,mark:FogVoyage.live.log.mark})),record);

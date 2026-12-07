@@ -20,7 +20,7 @@ There is no rush to be anywhere. Explore the far side of the chart when you feel
 - **Chase the changing light** — Experience dawn, sunsets, moonlit waters, thick fog, and thunderstorms. Watch the ocean reflect the changing sky, with bioluminescent waters and the northern lights on night voyages.
 - **Explore eight connected seas** — Discover tropical atolls, glaciers, volcanic islands, and offshore storms across a world spanning 76.8 km east to west and 38.4 km north to south.
 - **Go fishing** — Try float fishing, lure fishing, and bottom fishing. Learn to cast, play, and land your catch as you discover 125 fish species and fill your fish almanac.
-- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, upgrade your boat, and discover the people and stories of coastal ports.
+- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, purchase and outfit new vessels, and discover the people and stories of coastal ports.
 - **Remember your voyage** — Choose from different sailing vessels and photograph whales, seabirds, and ocean scenery. Follow mysterious rumors into the fog to discover unusual ruins.
 
 ## Where will the wind take you?

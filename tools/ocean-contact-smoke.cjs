@@ -1,5 +1,6 @@
 // Read the drawn water triangles back at fixed world coordinates while changing the mesh's camera origin.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
@@ -66,9 +67,11 @@ function measure() {
       });
       await page.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lone_sail_v2.html'))).href+'?test');
       await page.waitForFunction(()=>!!window.GAME);
+      await grantFixtureHull(page,id);
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#fleet-open').click();
       await page.locator('[data-ship="'+id+'"]').click();
+      await waitForFixtureHull(page,id);
       if(id==='black-pearl'){
         const moved=await page.evaluate(()=>{
           Waves.originX=DEPARTURE.x+Globe.width/2-514;

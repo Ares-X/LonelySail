@@ -1,5 +1,6 @@
 /* Exercise both piers, the pilot and cross-tab settlement on the standalone game. */
 'use strict';
+const {grantFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -208,6 +209,12 @@ async function main() {
     await page.getByRole('button',{name:'撤单',exact:true}).click();
     await page.waitForFunction(()=>Ledger.state.freight.cargo===null);
     assert.equal(await page.evaluate(()=>Ledger.state.coins),coins);
+    await page.keyboard.press('Escape');
+    await grantFixtureHull(page,'junk');
+    await page.keyboard.press('b');
+    await page.locator('[data-ship=junk]').click();
+    await page.waitForFunction(()=>Boat.ship.id==='junk');
+    await office(page);
     const merchant=await merchantTrips(page,other,coins);
     // Competing quotes must read the committed balance, including when one sale is rejected.
     const spend=tab=>tab.evaluate(async price=>{

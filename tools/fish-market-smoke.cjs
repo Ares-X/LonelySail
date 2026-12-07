@@ -170,7 +170,7 @@ async function main() {
     const page=await context.newPage(), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test');
-    await page.evaluate(()=>localStorage.setItem('lone-sail.fishing-log.legacy-test',
+    await page.evaluate(()=>localStorage.setItem(Fishing.logPrefix+'legacy-test',
       JSON.stringify({scad:{count:38,bestLength:.40,bestWeight:.74}})));
     await market(page);
     assert.deepEqual(await page.evaluate(()=>Ledger.state.fishMarket.hold),{},'旧鱼谱不兑换成货物');

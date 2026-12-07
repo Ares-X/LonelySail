@@ -1,4 +1,5 @@
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -17,7 +18,9 @@ async function main() {
     await page.waitForFunction(() => Snd.ready && Snd.ctx.state === 'running');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
+    await grantFixtureHull(page,ship);
     await page.locator('[data-ship=' + JSON.stringify(ship) + ']').click();
+    await waitForFixtureHull(page,ship);
     const result = await page.evaluate(async () => {
       const probe = Snd.ctx.createAnalyser(), wave = new Float32Array(2048);
       Snd.canvasBus.connect(probe); // upstream of the sea, score and master fader

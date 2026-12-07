@@ -51,6 +51,7 @@ for (const region of SeaRegions.places) {
 }
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
+function isVoyagePreview() { return !!voyage || fromRlyeh; }
 const recoveredVoyage=graphicsRecoveryMode ? readGraphicsVoyage() : null;
 let underway = !!voyage || !!recoveredVoyage || QS.has('nostart');
 bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
@@ -58,7 +59,7 @@ bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 const manualPace = {
   fast: false,
   available() {
-    return underway && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
+    return underway && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
   },
   sync() {

@@ -1,5 +1,6 @@
 // Exercise the hull solver through the same shipyard and freight orders used in play.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -10,9 +11,11 @@ const ships = ['sloop', 'junk', 'catamaran', 'corsair', 'black-pearl'];
 const seawater = 1025;
 
 async function switchShip(page, id) {
+  await grantFixtureHull(page,id);
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + id + '"]').click();
+  await waitForFixtureHull(page,id);
 }
 
 // Independently integrate the drawn hull sections at the design waterline.

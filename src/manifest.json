@@ -54,6 +54,7 @@
     "fishing/tackle-renderer.js",
     "fishing/station-and-sound.js",
     "fishing/catch-journal.js",
+    "voyage/survival.js",
     "voyage/simulation.js",
     "render/performance.js",
     "render/frame.js",

@@ -53,7 +53,7 @@ function common(P, eye=Cam.pos) {
 /* ---------- simulation step ---------- */
 const BIO = [0.15, 0.75, 1.0];
 function modalPaused() {
-  return PortOffice.panel.open || byId('help').open || byId('fleet').open ||
+  return byId('wreck-report').open || PortOffice.panel.open || byId('help').open || byId('fleet').open ||
     byId('fish-book').open || byId('galley').open || byId('decision').open || byId('mail-paper').open ||
     (byId('chart').open && !PassagePilot.target);
 }
@@ -98,16 +98,22 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
+    if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
+    if (VoyageSurvival.phase==='overboard') Object.assign(input,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
     slam = Math.max(slam, Boat.update(dt / n, input, W, S.gust, helmDt / n));
+    if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
   }
   S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
   S.slam = Math.max(slam, landing?.strength || 0);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
-  MailRelay.update(dt);
-  Freight.update(dt,settling ? 0 : S.slam,!!landing);
-  FogVoyage.update(dt);
-  OffshoreMail.update(dt);
+  if (VoyageSurvival.phase==='aboard') {
+    MailRelay.update(dt);
+    Freight.update(dt,settling ? 0 : S.slam,!!landing);
+    FogVoyage.update(dt);
+    OffshoreMail.update(dt);
+  }
+  VoyageSurvival.checkpoint();
   if (Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512) {
     const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
     Boat.x -= dx; Boat.z -= dz;
@@ -118,6 +124,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
     Boat.model[12] = Boat.x; Boat.model[14] = Boat.z; Boat.inv = M4.inv(Boat.model);
     Cam.pos[0] -= dx; Cam.pos[2] -= dz; Cam.tgt[0] -= dx; Cam.tgt[2] -= dz;
     Waves.originX += dx; Waves.originZ += dz;
+    VoyageSurvival.shift(dx,dz);
     [Trail, Spray, Fish, Schools, Birds, Whales].forEach(o => o.shift(dx, dz));
     Waves.update(S.simT);
   }
@@ -159,5 +166,5 @@ function presentVoyage(presentDt) {
   }
   S.pendingHullSound = null;
   Boat.gybe = 0;
-  UI.update(presentDt, W); FishingHUD.update(presentDt);
+  UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }
