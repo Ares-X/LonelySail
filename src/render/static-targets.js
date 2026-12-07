@@ -248,7 +248,7 @@ function bakeShoreSurvey(){
 }
 // Each strip alternates between the layers. Light and premultiplied distances
 // always share the same history and weight, including on the sRGB path.
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
   changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
   blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;
