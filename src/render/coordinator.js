@@ -24,10 +24,18 @@ import { coastMaterials } from './static-targets.js';
 let harbourRenderer;
 let rendererReady=false, rendererInfo=null;
 let departureResourcesReady=false;
+const bootTrace=QS.get('boottrace')==='1';
+
+function traceBoot(stage) {
+  if (!bootTrace) return;
+  try { performance.mark('ls.boot.'+stage); }
+  catch { /* Diagnostics must not interfere with startup. */ }
+}
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
   bootRoot.dataset.boot='ready';
+  traceBoot('ready');
   resetVoyageClock();
   if (recoveredVoyage) {
     clearGraphicsVoyage();
@@ -44,6 +52,7 @@ function markScenePresented() {
   if (scenePresented || runtimeHalted) return;
   presentFirstFrame();
   bootRoot.setAttribute('data-scene-presented','');
+  traceBoot('first-scene');
   refreshDepartureWeather();
   bootWork('renderer','海面就绪',1,1);
   finishVoyageStartup();
@@ -65,15 +74,25 @@ function initializeHarbourRenderer() {
 }
 
 function startVoyageRenderer(modelsReady) {
-  const resources=Promise.all([getAssetsReady(), modelsReady, coastMaterials.prepared, Snd.prepareFoley()]);
+  traceBoot('start');
+  const branches=[getAssetsReady(), modelsReady, coastMaterials.prepared, Snd.prepareFoley()];
+  const resources=Promise.all(branches);
   resources.then(()=>{
     departureResourcesReady=true;
     finishVoyageStartup();
   }).catch(error=>{
     if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error.stack || String(error));
   });
+  if (bootTrace) {
+    const names=['assets','models','coast','foley'];
+    branches.forEach((branch,index)=>{
+      const name=names[index];
+      branch.then(()=>traceBoot(name+'.resolved'),()=>traceBoot(name+'.rejected'));
+    });
+  }
   startGameWebGL(() => {
     initializeHarbourRenderer();
+    traceBoot('renderer-initialized');
     if (byId('fleet').open) showDockModels();
     if (QS.has('test')) {
       stopAnimationLoop();
