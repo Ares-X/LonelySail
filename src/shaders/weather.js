@@ -140,6 +140,7 @@ uniform mat4 uVP; uniform vec3 uCamPos; uniform float uT,uCount,uFocal,uRain;
 uniform vec2 uWindV,uTravel,uViewport;
 uniform vec3 uRainKey,uRainDirect;
 uniform vec4 uRainBolt;
+uniform mat4 uShelterFromWorld; uniform float uSheltered;
 flat out vec3 vRainLight;
 out vec2 vDrop; out float vA,vBead,vFlash;
 void main(){
@@ -197,6 +198,12 @@ void main(){
     shutter=mix(.019,.046,calibre)*(.87+.26*rainUnit(seed+6u));
   }
   float range=length(p-uCamPos);
+  if(uSheltered>.5 && range<6.){
+    vec3 local=(uShelterFromWorld*vec4(p,1.)).xyz;
+    if(abs(local.x)<1.13 && local.y>.75 && local.y<2.25 && local.z>${junkShelter.stern} && local.z<${junkShelter.bow}){
+      vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;
+    }
+  }
   shutter=min(shutter,range*.042/max(.1,length(vel)));
   vec4 head=uVP*vec4(p,1.),tail=uVP*vec4(p-vel*shutter,1.);
   if(min(head.w,tail.w)<.23 || weight<.001){vA=0.;gl_Position=vec4(2.,2.,2.,1.);return;}
