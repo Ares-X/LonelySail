@@ -252,7 +252,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #chart-weather-table{width:100%;border-collapse:collapse;text-align:left;font-size:11px;font-variant-numeric:tabular-nums}
 #chart-weather-table :is(th,td){padding:4px 3px;border-bottom:1px solid #d6cebb;vertical-align:top}
 #chart-weather-table th{font-weight:600;white-space:nowrap}
-#chart-detail a,#clear-target,#chart-nearest,#chart-share{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
+#chart-detail a,#clear-target,#chart-nearest,#chart-share,#chart-share-position{display:inline-block;margin-right:9px;background:none;border:0;padding:4px 0;color:#7c452e;font:600 12px/1.5 var(--sans);text-decoration:underline;text-underline-offset:3px}
 #chart-share-link{box-sizing:border-box;width:100%;border:1px solid #9caa9f;border-radius:4px;padding:5px;color:var(--chart-ink);background:#f8f6ef;font:12px var(--sans)}
 #chart-foot{display:flex;align-items:center;gap:12px;padding:6px 14px;border-top:1px solid #c3beac;color:#4b5c61;background:#eeeade;font:11px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .chart-key{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -404,6 +404,28 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .fleet-ship[aria-pressed=true] .ship-state{float:none;display:flex;font-size:11px}
 }
 @media(max-height:450px){.fleet-ship canvas{height:74px}#fleet .panel-head{padding:3px 10px}}
+
+#sea-bottles{
+  width:min(485px,calc(100vw - 24px));max-height:calc(100dvh - 24px);
+  color:#233b43;background:#f6efde;border:1px solid #8a948d;border-radius:9px;
+}
+#sea-bottles .panel-head{background:#142d39;color:#fff3d9;padding:12px 18px}
+#sea-bottles h2{font:400 25px/1.2 "Sail Chart",serif;margin:0}
+#sea-bottles .panel-close{color:inherit;border:1px solid #9ca8a766;border-radius:5px;background:transparent;font-size:24px}
+.sea-bottles-paper{padding:16px 18px;font:14px/1.5 var(--sans)}
+.sea-bottles-paper p{margin:6px 0 12px}
+.sea-bottles-switch{display:flex;align-items:center;gap:7px;font-weight:650}
+#sea-bottles-form{display:grid;gap:5px}
+#sea-bottles-message{width:100%;box-sizing:border-box;resize:vertical;padding:8px;background:#fffaf0;color:inherit;border:1px solid #a7aaa0;border-radius:5px;font:inherit}
+#sea-bottles button,#sea-bottles-open{min-height:40px;cursor:pointer}
+.sea-bottles-paper button,#sea-bottles-open{padding:5px 9px;background:#faf5e9;border:1px solid #a7aaa0;border-radius:5px;color:#233b43;font:600 13px var(--sans)}
+#sea-bottles-send{justify-self:start;background:#284c56;color:#fff6df}
+.sea-bottles-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+#sea-bottles-list{padding:0;margin:0;list-style:none}
+#sea-bottles-list li{padding:8px 0;border-top:1px solid #c6bfae}
+#sea-bottles-list p{white-space:pre-wrap;overflow-wrap:anywhere}
+#sea-bottles-list button{margin:0 6px 4px 0}
+@media(pointer:coarse){#sea-bottles button,#sea-bottles-open{min-height:44px}}
 
 /* The rod takes the helm's place while the player faces the water. */
 #hud.fishing-active :is(#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
@@ -1645,15 +1667,17 @@ SOFTWARE. -->
       <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
+        <button id="chart-share-position" type="button">复制本船航点链接</button>
+        <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
           <button id="chart-share" type="button" hidden>复制航标链接</button>
-          <input id="chart-share-link" type="url" aria-label="航标链接" readonly hidden>
-          <p id="chart-share-status" role="status" hidden></p>
         <div id="chart-survey-place" hidden>
           <form id="chart-survey-alias-form"><label for="chart-survey-alias">本机别名</label><input id="chart-survey-alias" maxlength="24" autocomplete="off" placeholder="保留原名"><button type="submit">保存</button></form>
           <label for="chart-survey-coordinate">坐标</label><input id="chart-survey-coordinate" readonly>
           <button id="chart-survey-card" type="button">下载海图明信片</button><p id="chart-survey-status" role="status"></p>
         </div></details>
+        <input id="chart-share-link" type="url" aria-label="航点分享链接" readonly hidden>
+        <p id="chart-share-status" role="status" hidden></p>
         <details id="chart-weather"><summary>短期天气预报</summary>
           <p id="chart-weather-note"></p>
           <table id="chart-weather-table" aria-label="未来船时天气估计" hidden>
@@ -1669,6 +1693,30 @@ SOFTWARE. -->
   </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
   </div>
 </div>
+</dialog>
+<dialog id="sea-bottles" aria-labelledby="sea-bottles-title">
+  <header class="panel-head">
+    <h2 id="sea-bottles-title">漂流瓶</h2>
+    <button type="button" class="panel-close" aria-label="返回海图">×</button>
+  </header>
+  <div class="sea-bottles-paper">
+    <label class="sea-bottles-switch"><input id="sea-bottles-enabled" type="checkbox"> 开启匿名漂流瓶</label>
+    <p>短笺与游戏内坐标会公开至多 30 天，可随时撤回。请勿填写个人信息。</p>
+    <div id="sea-bottles-controls" hidden>
+      <form id="sea-bottles-form">
+        <label for="sea-bottles-message">留给海上的短笺</label>
+        <textarea id="sea-bottles-message" maxlength="160" rows="3" required></textarea>
+        <button id="sea-bottles-send" type="submit">投放漂流瓶</button>
+      </form>
+      <div class="sea-bottles-actions">
+        <button id="sea-bottles-nearby" type="button">查找附近</button>
+        <button id="sea-bottles-mine" type="button">我的漂流瓶</button>
+      </div>
+      <p id="sea-bottles-status" role="status"></p>
+      <ul id="sea-bottles-list"></ul>
+      <button id="sea-bottles-more" type="button" hidden>查看更多</button>
+    </div>
+  </div>
 </dialog>
 <dialog id="help" aria-labelledby="help-title"><header class="panel-head"><div><h2 id="help-title">航海手册</h2></div><button class="panel-close" aria-label="关闭手册">×</button></header>
 <div id="help-body">
@@ -33498,7 +33546,7 @@ const FogWater = (() => {
 })();
 
 function chartApproaches(I,nav,x,z) {
-  if (I === templeSite || I.kind==='harbour' || I.kind==='sounding') return [nav];
+  if (I === templeSite || I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint') return [nav];
   const centreX=Globe.xNear(I.x,x);
   if (I.kind==='sea') {
     // Approach the full-strength habitat. Hitting a faint outer wash is not
@@ -33767,6 +33815,8 @@ const Chart = {
     byId('clear-target').onclick = () => this.select(null);
     byId('chart-weather').addEventListener('toggle',()=>this.draw());
     byId('chart-share').onclick = () => this.copyMark();
+    byId('chart-share-position').onclick = () => this.copyPosition();
+    addEventListener('hashchange',()=>this.openSharedWaypoint(location.hash));
     byId('chart-steer').onclick = () => {
       PassagePilot.stop('已接管船舵');
       UI.leaveChart(); setSail();
@@ -33835,24 +33885,62 @@ const Chart = {
     for (const I of this.places) this.rows.get(I.id).hidden = inWaterDirectory(I) !== waters || !ChartSurvey.knows(I);
     this.setScale(waters);
   },
-  async copyMark() {
+  markSharedWaypoint(x,z) {
+    if (!this.canMarkSharedWaypoint(x,z)) return false;
+    this.select({id:'shared-waypoint',kind:'waypoint',x,z,radius:25,
+      name:'共享航点',description:'玩家分享的游戏内坐标。'});
+    return true;
+  },
+  canMarkSharedWaypoint(x,z) {
+    return Number.isSafeInteger(x) && Number.isSafeInteger(z) &&
+      Globe.xNear(x,DEPARTURE.x)===x && Globe.clearLeg(x,z,x,z);
+  },
+  openSharedWaypoint(hash) {
+    const match=/^#waypoint=1,(-?\d{1,7}),(-?\d{1,7})$/.exec(hash);
+    return !!match && this.markSharedWaypoint(Number(match[1]),Number(match[2]));
+  },
+  copyMark() {
     const mark=this.target;
     if (!mark || !this.places.includes(mark)) return;
     const url=new URL(document.querySelector('link[rel="canonical"]').href);
     url.searchParams.set('mark',mark.id);
+    return this.copyShareLink(url,'已复制航标链接');
+  },
+  copyPosition() {
+    const x=Globe.xNear(Math.round(Weather.absX()),DEPARTURE.x), z=Math.round(Weather.absZ());
+    if (!this.canMarkSharedWaypoint(x,z)) {
+      this.clearShareLink();
+      const status=byId('chart-share-status');
+      status.textContent='此处无法标为安全航点，请驶到开阔水面后再分享。';
+      status.hidden=false;
+      return;
+    }
+    const url=new URL(document.querySelector('link[rel="canonical"]').href);
+    // The fragment lets the client read the coordinates without sending them to the host.
+    url.hash='#waypoint=1,'+x+','+z;
+    return this.copyShareLink(url,'已复制本船航点链接');
+  },
+  async copyShareLink(url,copied) {
+    this.clearShareLink();
+    this.shareRequest=url;
     const input=byId('chart-share-link'), status=byId('chart-share-status');
     try {
       await navigator.clipboard.writeText(url.href);
-      if (this.target!==mark) return;
-      status.textContent='已复制航标链接';
+      if (this.shareRequest!==url) return;
+      status.textContent=copied;
     } catch {
-      if (this.target!==mark) return;
+      if (this.shareRequest!==url) return;
       input.value=url.href;
       input.hidden=false;
+      input.focus();
       input.select();
       status.textContent='请选择并复制上方链接';
     }
     status.hidden=false;
+  },
+  clearShareLink() {
+    this.shareRequest=null;
+    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
   },
   select(I) {
     if (this.target !== I) {
@@ -33862,14 +33950,14 @@ const Chart = {
       this.passage=null; this.tacking=null; this.firstTack = null;
     }
     this.target = I;
-    if (I && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
+    if (I && I.kind!=='waypoint' && inWaterDirectory(I) !== this.waters) this.catalog(inWaterDirectory(I));
     this.focus = I; this.pan=null;
     byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-marginalia').open=false;
     byId('chart-share').hidden=!I || !this.places.includes(I);
-    byId('chart-share-link').hidden=byId('chart-share-status').hidden=true;
+    this.clearShareLink();
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
@@ -33897,7 +33985,10 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
-    if (nav.core || (I===templeSite ? TempleView.near : (I.kind==='harbour' || I.kind==='sounding') ? nav.range<=I.radius : I.kind!=='sea' && nav.range<islandSightRange(I))) {
+    const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
+    const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
+      I.kind!=='sea' && nav.range<islandSightRange(I);
+    if (nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
@@ -34007,7 +34098,7 @@ const Chart = {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
       if (p.mode === 'arrived') {
         route = p.nav.core ? '已到近处' : '已抵近 · ' + distanceText(p.nav.range);
-        note = I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
+        note = I.kind==='waypoint' ? '已抵达共享航点。' : I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {
         route='航道受阻'; note='眼下没法直穿过去，先开向开阔水面，或换个航标。';
       } else if (p.mode === 'tack') {
@@ -34242,13 +34333,16 @@ const Chart = {
       c.restore();
     }
     if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
-    // A personal sounding appears only after its clue is marked in the log.
-    if(this.target?.journalMark && !overview) {
-      const I=this.target,x=X(I.x),y=Y(I.z);
-      if(x>l && x<r && y>t && y<b){
+    // Personal soundings belong to the local chart; shared waypoints can also guide an ocean crossing.
+    const point=this.target, shared=point?.kind==='waypoint';
+    if (shared || (point?.journalMark && !overview)) {
+      const y=Y(point.z);
+      for (const copy of (shared ? [-1,0,1] : [0])) {
+        const x=X(point.x)+copy*period;
+        if (x<l || x>r || y<t || y>b) continue;
         c.save(); c.fillStyle='#713222'; c.strokeStyle='#f2dbab'; c.lineWidth=2.5;
         c.beginPath(); c.arc(x,y,5,0,TAU); c.fill(); c.stroke(); c.restore();
-        this.hits.push({I,x,y,r:8,rise:0});
+        this.hits.push({I:point,x,y,r:8,rise:0});
       }
     }
     c.save();c.scale(w,h);
@@ -41767,7 +41861,7 @@ const BIO = [0.15, 0.75, 1.0];
 // Authoritative voyage time and motion persist across presentation frames.
 const S = { t: 0, simT: 0, wt: 0, clockSlowed: false, windTravel: [0,0], cloudOff: [0, 0], gust: { k: 1, dir: 0, shiftX:0, shiftZ:0 }, lanternOn: 0, slam: 0, pendingHullSound: null, lastLandingAt: -Infinity, dist: 0 };
 
-const voyagePausePanels = ['port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper'].map(id=>byId(id));
+const voyagePausePanels = ['port-office','help','fleet','home-bay-panel','fish-book','galley','decision','mail-paper','sea-bottles'].map(id=>byId(id));
 const voyageChartPanel = byId('chart');
 
 function modalPaused() {
@@ -46962,6 +47056,242 @@ function startVoyageRenderer() {
   });
 }
 
+const SeaBottles = {
+  init() {
+    const entry=byId('sea-bottles-open'), panel=byId('sea-bottles');
+    const endpoint=bootRoot.dataset.communityApi;
+    if (!entry || !endpoint || !globalThis.crypto?.subtle || !globalThis.indexedDB) return;
+    const preference='lonelysail.bottles.enabled', blockKey='lonelysail.bottles.hidden';
+    const enabled=byId('sea-bottles-enabled'), controls=byId('sea-bottles-controls');
+    const list=byId('sea-bottles-list'), status=byId('sea-bottles-status');
+    const more=byId('sea-bottles-more'), message=byId('sea-bottles-message');
+    const actions=[byId('sea-bottles-nearby'),byId('sea-bottles-mine'),byId('sea-bottles-send'),more];
+    const readLocal=(key,fallback)=>{
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+    };
+    const writeLocal=(key,value)=>{
+      try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
+    };
+    const savedBlocks=readLocal(blockKey,[]);
+    const blocked=new Set(Array.isArray(savedBlocks) ? savedBlocks.filter(id=>typeof id==='string').slice(-200) : []);
+    let controller=null, mode=null, area=null, cursor=null, rows=[];
+    const position=()=>{
+      return {x:Globe.xNear(Math.round(Weather.absX()),DEPARTURE.x),z:Math.round(Weather.absZ())};
+    };
+    const isCurrent=signal=>panel.open && enabled.checked && !signal.aborted;
+    const stop=()=>{
+      controller?.abort();
+      controller=null;
+      actions.forEach(button=>{ button.disabled=false; });
+      rows=[]; mode=area=cursor=null;
+      list.replaceChildren();
+      more.hidden=true;
+      status.textContent='';
+    };
+    const hide=(id,article)=>{
+      blocked.delete(id);
+      blocked.add(id);
+      if (blocked.size>200) blocked.delete(blocked.values().next().value);
+      writeLocal(blockKey,[...blocked]);
+      article.remove();
+    };
+
+    function open() {
+      panel.showModal();
+      if (enabled.checked) status.textContent='可查看附近海域，或投放一封短笺。';
+    }
+    function render(next,nextMode,append=false) {
+      mode=nextMode;
+      rows=append ? [...new Map([...rows,...next].map(bottle=>[bottle.id,bottle])).values()] : next;
+      list.replaceChildren();
+      more.hidden=mode!=='nearby' || !cursor;
+      for (const bottle of rows) {
+        if (mode==='nearby' && blocked.has(bottle.id)) continue;
+        const article=document.createElement('li');
+        const text=document.createElement('p');
+        text.textContent=bottle.text;
+        article.append(text);
+        const button=(label,click)=>{
+          const control=document.createElement('button');
+          control.type='button';
+          control.textContent=label;
+          control.addEventListener('click',click);
+          return control;
+        };
+        if (mode==='mine') {
+          article.append(button('撤回',()=>run(async signal=>{
+            await request('/v1/bottles/'+encodeURIComponent(bottle.id),{method:'DELETE',signed:true,signal});
+            if (!isCurrent(signal)) return;
+            render(rows.filter(item=>item.id!==bottle.id),'mine');
+            status.textContent='已撤回漂流瓶。';
+          })));
+        } else {
+          article.append(button('标到海图',()=>{
+            if (!Chart.markSharedWaypoint(bottle.x,bottle.z)) {
+              status.textContent='瓶子的位置无法设为安全航点。';
+              return;
+            }
+            panel.close();
+          }),button('屏蔽',()=>{
+            hide(bottle.id,article);
+            status.textContent='已在此浏览器屏蔽这只瓶子。';
+          }),button('举报',()=>run(async signal=>{
+            await request('/v1/bottles/'+encodeURIComponent(bottle.id)+'/report',{method:'POST',signed:true,signal});
+            if (!isCurrent(signal)) return;
+            hide(bottle.id,article);
+            status.textContent='已提交举报，并在此浏览器屏蔽这只瓶子。';
+          })));
+        }
+        list.append(article);
+      }
+    }
+    function run(action) {
+      if (!panel.open || !enabled.checked || controller) return;
+      const pending=new AbortController();
+      controller=pending;
+      const timeout=setTimeout(()=>pending.abort(new DOMException('请求超时','TimeoutError')),10000);
+      actions.forEach(button=>{ button.disabled=true; });
+      status.textContent='正在连接……';
+      action(pending.signal).catch(error=>{
+        if (controller!==pending || !panel.open) return;
+        if (error.status===429) status.textContent='漂流瓶请求已达限额，请稍后再试。';
+        else if (error.status===404) status.textContent='这只瓶子已漂远、过期或被撤回。';
+        else if (error.status===400) status.textContent=error.message;
+        else if (error.status===409) status.textContent='请求已处理，请查看漂流瓶状态。';
+        else status.textContent='暂时无法连接漂流瓶服务。可以继续航行。';
+      }).finally(()=>{
+        clearTimeout(timeout);
+        if (controller===pending) {
+          controller=null;
+          actions.forEach(button=>{ button.disabled=false; });
+        }
+      });
+    }
+    async function request(path,{method='GET',data,signed=false,signal}={}) {
+      const url=new URL(path,endpoint), body=data===undefined ? '' : JSON.stringify(data);
+      const headers={};
+      if (data!==undefined) headers['Content-Type']='application/json';
+      if (signed) {
+        const key=await SeaBottles.identity();
+        signal.throwIfAborted();
+        const {challenge}=await request('/v1/challenge',{signal});
+        if (typeof challenge!=='string' || challenge.length>512) throw new Error('Invalid challenge');
+        const canonical=['lonelysail:bottles:v1',url.origin,method,url.pathname+url.search,challenge,body].join('\n');
+        const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key.privateKey,new TextEncoder().encode(canonical));
+        headers['X-LS-Key']=key.publicKey;
+        headers['X-LS-Challenge']=challenge;
+        headers['X-LS-Signature']=SeaBottles.encode(signature);
+      }
+      const result=await fetch(url,{method,headers,body:data===undefined ? undefined : body,
+        credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal});
+      if (!result.ok) {
+        const fallback='短笺或当前位置无法投放。';
+        const detail=result.status===400 ? await result.json().catch(()=>null) : null;
+        throw Object.assign(new Error(typeof detail?.message==='string' ? detail.message : fallback),{status:result.status});
+      }
+      return result.json();
+    }
+    async function nearby(signal,append=false) {
+      if (!append) { area=position(); cursor=null; }
+      const query=new URLSearchParams({...area,world:1});
+      if (append && cursor) query.set('cursor',cursor);
+      const result=await request('/v1/bottles?'+query,{signal});
+      if (!isCurrent(signal)) return;
+      cursor=result.nextCursor ?? null;
+      render(result.bottles,'nearby',append);
+      status.textContent=list.childElementCount ? '附近海域的漂流瓶' : '这片海域暂时没有漂流瓶。';
+    }
+
+    entry.hidden=false;
+    entry.addEventListener('click',()=>{
+      byId('chart').close();
+      open();
+    });
+    panel.querySelector('.panel-close').addEventListener('click',()=>panel.close());
+    panel.addEventListener('close',()=>{
+      if (panel.open) return;
+      stop();
+      message.value='';
+      if (!document.querySelector('dialog[open]:not(#port-office)')) {
+        UI.togglePanel('chart',byId('port-office').open);
+      }
+      if (byId('chart').open) entry.focus();
+    });
+    enabled.checked=readLocal(preference,false)===true;
+    controls.hidden=!enabled.checked;
+    enabled.addEventListener('change',()=>{
+      writeLocal(preference,enabled.checked);
+      controls.hidden=!enabled.checked;
+      if (!enabled.checked) { stop(); message.value=''; }
+    });
+    actions[0].addEventListener('click',()=>run(nearby));
+    actions[1].addEventListener('click',()=>run(async signal=>{
+      const {bottles}=await request('/v1/bottles/mine',{signed:true,signal});
+      if (!isCurrent(signal)) return;
+      cursor=null;
+      render(bottles,'mine');
+      status.textContent=bottles.length ? '我的漂流瓶' : '你还没有投放漂流瓶。';
+    }));
+    more.addEventListener('click',()=>{
+      if (mode==='nearby' && cursor) run(signal=>nearby(signal,true));
+    });
+    byId('sea-bottles-form').addEventListener('submit',event=>{
+      event.preventDefault();
+      const text=message.value.trim();
+      if (!text) { status.textContent='请先写一封短笺。'; return; }
+      run(async signal=>{
+        await request('/v1/bottles',{method:'POST',data:{...position(),text,world:1},signed:true,signal});
+        if (!isCurrent(signal)) return;
+        if (message.value.trim()===text) message.value='';
+        rows=[]; mode=area=cursor=null;
+        list.replaceChildren();
+        more.hidden=true;
+        status.textContent='已投放漂流瓶。';
+      });
+    });
+    document.addEventListener('visibilitychange',()=>{
+      if (document.hidden) stop();
+    });
+    addEventListener('pagehide',stop);
+  },
+
+  encode(bytes) {
+    return btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+  },
+
+  async identity() {
+    const db=await new Promise((resolve,reject)=>{
+      const open=indexedDB.open('lonelysail.community',1);
+      open.onupgradeneeded=()=>open.result.createObjectStore('keys');
+      open.onsuccess=()=>resolve(open.result);
+      open.onerror=()=>reject(open.error);
+    });
+    try {
+      const read=()=>new Promise((resolve,reject)=>{
+        const query=db.transaction('keys','readonly').objectStore('keys').get('captain-v1');
+        query.onsuccess=()=>resolve(query.result);
+        query.onerror=()=>reject(query.error);
+      });
+      const existing=await read();
+      if (existing) return existing;
+      const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+      const identity={privateKey:pair.privateKey,publicKey:this.encode(await crypto.subtle.exportKey('raw',pair.publicKey))};
+      try {
+        await new Promise((resolve,reject)=>{
+          const write=db.transaction('keys','readwrite');
+          write.objectStore('keys').add(identity,'captain-v1');
+          write.oncomplete=resolve;
+          write.onabort=()=>reject(write.error);
+        });
+        return identity;
+      } catch (error) {
+        if (error?.name!=='ConstraintError') throw error;
+        return await read();
+      }
+    } finally { db.close(); }
+  }
+};
+
 /* ---------- boot ---------- */
 Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
 PortOffice.init(); FogVoyage.init(); OffshoreMail.init(); Mailwatch.init(); DriftLantern.init(); Ledger.init();
@@ -47125,6 +47455,8 @@ if (!savedAnchorage) {
 }
 if (queuedDeparture) setSail(true);
 syncVoyageAudio();
+SeaBottles.init();
+Chart.openSharedWaypoint(location.hash);
 const sharedMarkId=QS.get('mark');
 if (sharedMarkId && !Chart.target) {
   const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);

@@ -37,6 +37,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
       - name: Build the web edition
+        env:
+          LONELYSAIL_COMMUNITY_API: ${{ vars.LONELYSAIL_COMMUNITY_API }}
         run: |
           npm run build:web
           cp .github/cloudflare/_headers .github/cloudflare/404.html dist/
