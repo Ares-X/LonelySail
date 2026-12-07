@@ -78,7 +78,7 @@ async function shot(page,id){
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   const failures=[];
   try{
-    const page=await browser.newPage({viewport:{width:880,height:525},offline:true});
+    const page=await browser.newPage({viewport:{width:880,height:525},offline:true,reducedMotion:'reduce'});
     page.on('pageerror',error=>failures.push(error.message));
     await page.goto(url+'?test');
     await page.waitForFunction(()=>window.GAME && Ledger.loaded);
@@ -135,6 +135,26 @@ async function shot(page,id){
     await page.waitForFunction(()=>window.GAME && Ledger.loaded && Archaeology.progress()===4);
     assert.deepEqual(failures,[]);
     console.log('Entire clue trail, offshore waypoints, alternate underwater discovery and saved notebook passed.');
+
+    // The same archived chart can be read in the harbour without visiting the old light.
+    const alternate=await browser.newPage({viewport:{width:880,height:525},offline:true});
+    await alternate.goto(url+'?test&nostart');
+    await alternate.waitForFunction(()=>window.GAME && Ledger.loaded);
+    await alternate.evaluate(async snap=>{await SaveArchive.apply(snap,false);GAME.render();},snapshots[0]);
+    await alternate.keyboard.press('Digit1');
+    await alternate.keyboard.press('g');
+    await alternate.locator('#chart-coasts').click();
+    await alternate.locator('#places .place').filter({hasText:'灯岬港'}).click();
+    await pilot(alternate);
+    for(let i=0;i<20 && !await alternate.evaluate(()=>PortOffice.atPort()?.id==='cape');i++){
+      await alternate.evaluate(()=>{for(let n=0;n<300 && PortOffice.atPort()?.id!=='cape';n++) GAME.step(.075,0);});
+    }
+    assert.equal(await alternate.evaluate(()=>PortOffice.atPort()?.id),'cape');
+    await openLog(alternate);
+    await alternate.locator('[data-office-key="archaeology-lookup"]').click();
+    await alternate.waitForFunction(()=>Ledger.state.archaeology.finds[1]?.id==='archive');
+    assert.equal(await alternate.evaluate(()=>Archaeology.mark().id),'archaeology-wreck');
+    await alternate.close();
 
     // Render each clue asset at the same world coordinates used by normal play.
     if(process.env.ARCHAEOLOGY_CAPTURE_DIR){

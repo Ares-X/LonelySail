@@ -1474,6 +1474,7 @@ SOFTWARE. -->
   <p>水面成片密纹是阵风区。船稳时可以冲进去借风；侧倾压得太狠时按住 <kbd>X</kbd> 临时卸风，稳住了再松手。</p>
   </details>
   <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
+  <p>起航港东口的青瓶会引出一条寻访旧窑的航线。捞到后可在「港务 → 手记」重读线索、标记外水和遗迹。</p>
   <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 取出相机拍鲸和海鸟。替阿岚捎去灯塔透镜后，夜里栈桥会亮起两盏绿灯。</p>
   <p>开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。</p>
   <p>在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。</p>
@@ -17920,6 +17921,8 @@ function buildArchaeologyProp(kind) {
         if(notch)continue;
         const tone=scale3(basalt,.80+.28*ihash(j,ring,261));
         b.quad(octagon(j,r,y),octagon(j+1,r,y),octagon(j+1,r-.037,y+.342),octagon(j,r-.037,y+.342),tone,0);
+        if(ring<12) b.quad(octagon(j,r-.055,y+.337),octagon(j+1,r-.055,y+.337),
+          octagon(j+1,r-.063,y+.375),octagon(j,r-.063,y+.375),mortar,0);
         b.quad(octagon(j,r-.32,y),octagon(j,r-.32,y+.37),octagon(j+1,r-.32,y+.37),octagon(j+1,r-.32,y),mortar,0);
         b.quad(octagon(j,r,y+.343),octagon(j+1,r,y+.343),octagon(j+1,r-.32,y+.367),octagon(j,r-.32,y+.367),tone,0);
       }

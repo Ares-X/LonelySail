@@ -23,6 +23,8 @@ function buildArchaeologyProp(kind) {
         if(notch)continue;
         const tone=scale3(basalt,.80+.28*ihash(j,ring,261));
         b.quad(octagon(j,r,y),octagon(j+1,r,y),octagon(j+1,r-.037,y+.342),octagon(j,r-.037,y+.342),tone,0);
+        if(ring<12) b.quad(octagon(j,r-.055,y+.337),octagon(j+1,r-.055,y+.337),
+          octagon(j+1,r-.063,y+.375),octagon(j,r-.063,y+.375),mortar,0);
         b.quad(octagon(j,r-.32,y),octagon(j,r-.32,y+.37),octagon(j+1,r-.32,y+.37),octagon(j+1,r-.32,y),mortar,0);
         b.quad(octagon(j,r,y+.343),octagon(j+1,r,y+.343),octagon(j+1,r-.32,y+.367),octagon(j,r-.32,y+.367),tone,0);
       }
