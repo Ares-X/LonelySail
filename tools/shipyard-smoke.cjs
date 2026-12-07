@@ -110,7 +110,8 @@ async function main() {
     await page.locator('[data-shipyard="original"]').click();
     await page.waitForFunction(()=>Shipyard.fit(Boat.ship.id).dye==='original');
     assert.deepEqual(await dockPixels(page),original);
-    assert.equal(await page.evaluate(()=>Shipyard.fit('junk').rig),0,'Fittings belong to the purchased hull');
+    assert.equal(await page.evaluate(()=>Shipyard.fit(FLEET.find(ship=>ship!==Boat.ship).id).rig),0,
+      'Fittings belong to the purchased hull');
     const plainCondition=await reef(page);
     // A second captain can spend the same starting balance on protection and repair.
     const other=await browser.newPage(); other.on('pageerror',e=>errors.push(e.message));
