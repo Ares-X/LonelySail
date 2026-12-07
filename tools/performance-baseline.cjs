@@ -16,7 +16,7 @@ const vm = require('node:vm');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
-const renderPasses = ['ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
+const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
 
 function distribution(values) {
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -28,10 +28,12 @@ function distribution(values) {
 function summarize(frames,gpu,captureWallMs) {
   const intervals=frames.slice(1).map((f,i)=>f.ts-frames[i].ts);
   const span=frames.length>1?frames.at(-1).ts-frames[0].ts:0;
+  const submitted=frames.filter(f=>f.draws>0);
+  const submitIntervals=submitted.slice(1).map((f,i)=>f.ts-submitted[i].ts);
+  const submitSpan=submitted.length>1?submitted.at(-1).ts-submitted[0].ts:0;
   const dimensions={};
-  let qualityChanges=0, presentationCount=0, previousQuality;
+  let qualityChanges=0, previousQuality;
   for(const f of frames){
-    if (f.draws>0) presentationCount++;
     const key=f.width+'x'+f.height+'@'+f.quality;
     dimensions[key]=(dimensions[key]||0)+1;
     if (previousQuality!==undefined && previousQuality!==key) qualityChanges++;
@@ -40,22 +42,48 @@ function summarize(frames,gpu,captureWallMs) {
   const simSeconds=frames.length>1?frames.at(-1).sim-frames[0].sim:0;
   const clockSeconds=frames.length>1?frames.at(-1).clock-frames[0].clock:0;
   const distance=frames.length>1?frames.at(-1).distance-frames[0].distance:0;
-  return {frameCount:frames.length,faultedFrames:frames.filter(f=>f.faulted).length,presentationCount,captureWallMs,observedSpanMs:span,
+  return {frameCount:frames.length,faultedFrames:frames.filter(f=>f.faulted).length,presentationCount:submitted.length,captureWallMs,observedSpanMs:span,
     averageFps:span>0?intervals.length*1000/span:null,
+    averageSubmissionFps:submitSpan>0?submitIntervals.length*1000/submitSpan:null,
     observedSimulationSeconds:simSeconds,
     simulationSecondsPerWallSecond:span>0?simSeconds*1000/span:null,
     clockSecondsPerWallSecond:span>0?clockSeconds*1000/span:null,
     distanceMeters:distance,effectiveSpeedKnots:span>0?distance*1943.844/span:null,
     frameIntervalMs:distribution(intervals),
+    submissionIntervalMs:distribution(submitIntervals),
     frameCallbackWallMs:distribution(frames.map(f=>f.callback)),
     simulationCallbackWallMs:distribution(frames.filter(f=>f.steps>0).map(f=>f.simMs)),
-    renderSubmissionWallMs:distribution(frames.filter(f=>f.draws>0).map(f=>f.renderMs)),
+    renderSubmissionWallMs:distribution(submitted.map(f=>f.renderMs)),
     gpuSampleMs:distribution(gpu),
     longFrameOver33msRatio:intervals.length?intervals.filter(v=>v>33.34).length/intervals.length:null,
     longFrameOver50msRatio:intervals.length?intervals.filter(v=>v>50).length/intervals.length:null,
     maxGapIncludingCaptureEndMs:frames.length?intervals.reduce((max,value)=>Math.max(max,value),Math.max(frames[0].ts,captureWallMs-frames.at(-1).ts)):captureWallMs,
     dimensionsAndQualityFrames:dimensions,qualityChanges};
 }
+
+function estimateTargetStorage({canvas,mirror,mist,bloom,colorFormat,samples}) {
+  const colorBytes=({RGBA16F:8,SRGB8_ALPHA8:4,RGBA8:4})[colorFormat];
+  if(!colorBytes || ![...canvas,...mirror,...mist,...bloom.flat(),samples].every(Number.isSafeInteger))return null;
+  const scenePixels=canvas[0]*canvas[1];
+  const mirrorPixels=mirror[0]*mirror[1];
+  let mirrorMipPixels=mirrorPixels;
+  for(let [w,h]=mirror;w>1 || h>1;){
+    w=Math.max(1,w>>1);
+    h=Math.max(1,h>>1);
+    mirrorMipPixels+=w*h;
+  }
+  // Use four bytes for a DEPTH_COMPONENT24 pixel. The estimate covers shared
+  // scene-sized attachments and counts the mirror mip chain once.
+  const attachments={
+    scene:scenePixels*(colorBytes+4),
+    multisample:scenePixels*samples*(colorBytes+4),
+    mirror:mirrorMipPixels*colorBytes+mirrorPixels*2,
+    mist:mist[0]*mist[1]*colorBytes,
+    bloom:bloom.reduce((pixels,[w,h])=>pixels+w*h,0)*colorBytes
+  };
+  return {...attachments,total:Object.values(attachments).reduce((sum,bytes)=>sum+bytes,0)};
+}
+
 function selfTest(){
   assert.equal(distribution([]),null);
   assert.deepEqual(distribution([5,1,3,2,4]),{count:5,mean:3,p50:3,p95:5,p99:5,max:5});
@@ -73,6 +101,11 @@ function selfTest(){
   const recovered=summarize([{...rows[0],draws:0,faulted:true},rows[1]],[],40);
   assert.equal(recovered.faultedFrames,1);
   assert.equal(recovered.presentationCount,1);
+  assert.equal(s.averageSubmissionFps,s.averageFps);
+  const capped=summarize(rows.map((frame,index)=>({...frame,draws:index%2===0?1:0})),[],110);
+  assert.equal(capped.averageFps,30);
+  assert.equal(capped.averageSubmissionFps,25);
+  assert.equal(capped.submissionIntervalMs.p95,40);
   assert.ok(Math.abs(s.effectiveSpeedKnots-5.831532)<1e-9);
   assert.ok(Math.abs(s.simulationSecondsPerWallSecond-.75)<1e-9);
   assert.equal(summarize([],[],100).averageFps,null);
@@ -82,6 +115,9 @@ function selfTest(){
   assert.equal(options(['--scenario=home-landing','--harbour-profile']).quality,1);
   assert.equal(options(['--gpu-passes']).quality,1);
   assert.equal(options(['--gpu-passes','--quality=.75']).quality,.75);
+  assert.equal(options(['--quality=.5','--render-scale=1']).renderScale,1);
+  assert.throws(()=>options(['--render-scale=1']),/requires --quality/);
+  assert.throws(()=>options(['--quality=1','--render-scale=0']),/Invalid render scale/);
   assert.throws(()=>options(['--quality=.1']),/Invalid quality/);
   assert.throws(()=>options(['--rounds=1.5']),/Invalid rounds/);
   const route={scenario:'storm'};
@@ -89,6 +125,9 @@ function selfTest(){
   assert.deepEqual(rounds.rafP95Ms,{min:1,median:1.5,max:2});
   assert.equal(rounds.excludedRounds,1);
   assert.equal(rounds.gpuP95Ms,null);
+  const example={canvas:[8,4],mirror:[4,2],mist:[2,2],bloom:[[4,2],[2,1]],samples:4,colorFormat:'RGBA16F'};
+  assert.deepEqual(estimateTargetStorage(example),{scene:384,multisample:1536,mirror:104,mist:32,bloom:80,total:2136});
+  assert.equal(estimateTargetStorage({...example,samples:0,colorFormat:'SRGB8_ALPHA8'}).total,372);
   const seededURL=gameURL(options([]),'harbour',true);
   assert.equal(new URL(seededURL).searchParams.get('seed'),String(captureSeed));
   assert.deepEqual([...new URL(seededURL).searchParams.keys()],['nostart','seed','test']);
@@ -189,14 +228,15 @@ function testPassProfiler() {
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
     file:path.resolve(__dirname,'..','lonelysail.html'),output:null,
-    quality:0,gpuPasses:false,harbourProfile:false,rounds:1,raw:false,visuals:null};
+    quality:0,renderScale:null,gpuPasses:false,harbourProfile:false,rounds:1,raw:false,visuals:null};
   for(const a of args){
     if(a==='--headless')continue;
     if(a==='--gpu-passes'){o.gpuPasses=true;continue;}
     if(a==='--harbour-profile'){o.harbourProfile=true;continue;}
     if(a==='--raw'){o.raw=true;continue;}
     const m=/^--([^=]+)=(.+)$/.exec(a);
-    if(!m||!Object.hasOwn(o,m[1])||typeof o[m[1]]==='boolean')throw Error('Unknown option: '+a);
+    if(m?.[1]==='render-scale'){o.renderScale=Number(m[2]);continue;}
+    if(!m||m[1]==='renderScale'||!Object.hasOwn(o,m[1])||typeof o[m[1]]==='boolean')throw Error('Unknown option: '+a);
     o[m[1]]=typeof o[m[1]]==='number'?Number(m[2]):m[2];
   }
   for(const k of ['seconds','warmup','width','height','dpr']){
@@ -204,6 +244,10 @@ function options(args){
   }
   if(!Number.isSafeInteger(o.width)||!Number.isSafeInteger(o.height)||o.width>7680||o.height>4320||o.dpr>4||o.seconds>3600||o.warmup>120)throw Error('Invalid size or capture duration');
   if(o.quality!==0 && (!Number.isFinite(o.quality)||o.quality<.5||o.quality>1.5))throw Error('Invalid quality');
+  if(o.renderScale!==null){
+    if(!Number.isFinite(o.renderScale)||o.renderScale<.5||o.renderScale>2)throw Error('Invalid render scale');
+    if(!o.quality)throw Error('--render-scale requires --quality');
+  }
   if((o.gpuPasses || o.harbourProfile) && !o.quality)o.quality=1;
   if(o.scenario!=='all'&&!Object.hasOwn(scenarios,o.scenario))throw Error('Unknown scenario '+o.scenario);
   if(!Number.isInteger(o.rounds)||o.rounds<1||o.rounds>30)throw Error('Invalid rounds');
@@ -238,8 +282,10 @@ function summarizeRounds(runs){
       excludedRounds:group.length-valid.length,firstFrameReadyMs:spread(valid.map(r=>r.firstFrameReadyMs)),
       averageFps:spread(valid.map(r=>r.summary.averageFps)),cpuSubmitMeanMs:spread(valid.map(r=>r.summary.renderSubmissionWallMs?.mean)),
       rafP95Ms:spread(valid.map(r=>r.summary.frameIntervalMs?.p95)),
+      submissionP95Ms:spread(valid.map(r=>r.summary.submissionIntervalMs?.p95)),
       cpuSubmitP95Ms:spread(valid.map(r=>r.summary.renderSubmissionWallMs?.p95)),
-      gpuP95Ms:spread(valid.map(r=>r.summary.gpuSampleMs?.p95))};
+      gpuP95Ms:spread(valid.map(r=>r.summary.gpuSampleMs?.p95)),
+      renderGpuP95Ms:spread(valid.map(r=>r.gpuPasses?.elapsedMs?.gameRender?.p95))};
   });
 }
 async function measure(browser,o,name){
@@ -312,10 +358,13 @@ async function measure(browser,o,name){
       }
       return {canvas:[RT.w,RT.h],mirror:[RT.mirrorW,RT.mirrorH],mist:[RT.mistW,RT.mistH],
         bloom:RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof COLOR_FORMAT_NAME==='string'?COLOR_FORMAT_NAME:null,
-        samples:RT.ms?RT.supportedSamples:0,waveAnisotropy,profile:RT.profile};
+        samples:RT.ms?RT.supportedSamples:0,waveAnisotropy,profile:RT.profile,
+        tier:typeof renderProfiles==='undefined'?null:Object.keys(renderProfiles).find(key=>renderProfiles[key]===RT.profile)??null,
+        memoryFallback:Number.isFinite(RT.pixelLimit)};
     });
+    sharedTargets.estimatedStorageBytes=estimateTargetStorage(sharedTargets);
     if(o.harbourProfile)await page.evaluate(installHarbourProfile);
-    const passes=scenarios[name].pine ? ['gameRender','campFire',...renderPasses] : renderPasses;
+    const passes=scenarios[name].pine ? [...renderPasses,'campFire'] : renderPasses;
     capturing=true;
     await page.evaluate(({gpuPasses,harbourProfile,renderPasses})=>{
       const state=window.__sailPerf,advance=advanceFrame,draw=render;
@@ -397,6 +446,13 @@ async function measure(browser,o,name){
     if(/swiftshader|llvmpipe|software|softpipe/i.test(device.renderer||''))warnings.push('Software renderer: not representative of hardware performance');
     const insufficient=capture.frames.length<2 || summary.presentationCount<2 || capture.wall<o.seconds*1000*.95;
     if(insufficient)warnings.push('Insufficient frame capture');
+    if(o.renderScale!==null){
+      sharedTargets.requestedCanvas=[o.width,o.height].map(size=>Math.max(16,Math.floor(size*o.renderScale)));
+    }
+    const fixedSizeMiss=o.renderScale!==null && (
+      sharedTargets.memoryFallback || sharedTargets.requestedCanvas.some((size,index)=>size!==sharedTargets.canvas[index]) ||
+      capture.frames.some(f=>f.width!==sharedTargets.requestedCanvas[0] || f.height!==sharedTargets.requestedCanvas[1]));
+    if(fixedSizeMiss)warnings.push('Scene size differed from the fixed request or graphics memory fallback was active');
     if(capture.hidden)warnings.push('Page was hidden during capture');
     const counterDelta=key=>{
       const initial=capture.initial[key],final=capture.final[key];
@@ -426,7 +482,7 @@ async function measure(browser,o,name){
     return {scenario:name,query:new URL(url).search.slice(1),renderer,device,summary,gpuPasses,sharedTargets,harbourDraws,harbourPasses,harbourProfile,
       gpuTiming:{source:device.timerQuery?'EXT_disjoint_timer_query_webgl2':null,wholeFrameAvailable:summary.gpuSampleMs!==null || !!gpuPasses?.elapsedMs?.gameRender,
         passStatus:!gpuPasses?'not-requested':Object.keys(gpuPasses.elapsedMs).length?'sampled':'unavailable'},
-      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||capture.hidden||!landingDrawn||!bothViews,
+      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||fixedSizeMiss||capture.hidden||!landingDrawn||!bothViews,
       raw:o.raw?{frames:capture.frames,wholeFrameGpuMs:capture.gpu,passGpuMs:capture.passSamples??{},harbourDraws:capture.harbour}:undefined,
       contextLost:capture.contextLost,contextLosses:capture.contextLosses,glError:capture.glError,errorText:capture.errorText,errors,
       initial:capture.initial,final:capture.final};
@@ -454,7 +510,7 @@ async function main(){
   const bytes=await fs.readFile(o.file);
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
     headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
-  const report={schemaVersion:4,createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
+  const report={schemaVersion:5,createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
     harnessCheckout:checkoutRevision(),gameBytes:bytes.length,
     gameSha256:createHash('sha256').update(bytes).digest('hex'),
     host:{platform:os.platform(),kernel:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,memoryBytes:os.totalmem(),browser:browser.version()},
@@ -463,7 +519,8 @@ async function main(){
       'Actual requestAnimationFrame cadence, not synthetic ?test frames.',
       'CPU callback wall time can include driver blocking; render submission is not GPU elapsed time.',
       'Adaptive-quality GPU samples come from the existing conditional whole-frame timer.',
-      'Pass capture rotates one asynchronous WebGL2 timer query per sampled frame. Pass durations exclude time between passes.',
+      'GPU diagnostics rotate one asynchronous WebGL2 timer query per sampled frame through the full render and individual passes.',
+      'Target storage is a nominal byte estimate for the scene, MSAA, mirror mip chain, sea mist and bloom attachments.',
       'Browser viewport/DPR emulation is not physical mobile testing. No cross-device FPS pass/fail threshold.'],
     complete:false,scenarios:[]};
   try{

@@ -186,6 +186,49 @@ async function stalledPilot(page, rate) {
   console.log('pilot '+rate+'×, simulated seconds:',result.frames.map(f=>f.advance.toFixed(3)).join(', '));
 }
 
+async function modalTransitions(page) {
+  await page.goto(url+'?scene=12');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.evaluate(()=>{
+    let now=performance.now();
+    window.tickVoyage=ms=>{
+      const before=S.simT;
+      window.nextSailingFrame(now+=ms);
+      return S.simT-before;
+    };
+    window.tickVoyage(0);
+  });
+  const tick=ms=>page.evaluate(ms=>window.tickVoyage(ms),ms);
+  assert.ok(await tick(100)>0);
+
+  // A long draw can leave time for both input events between frame callbacks.
+  await page.keyboard.press('h');
+  await page.locator('#help[open] .panel-close').click();
+  assert.equal(await tick(5500),0,'a closed help dialog never charges paused time to the following frame');
+  assert.ok(Math.abs(await tick(100)-.1)<1e-6);
+
+  const chart=page.locator('#chart');
+  await page.locator('#chart-open').click();
+  await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+  await page.locator('#passage-rate').selectOption('1');
+  await page.locator('#passage-start').click();
+  assert.ok(await page.evaluate(()=>!!PassagePilot.target));
+  assert.equal(await tick(5500),0,'starting the pilot from a paused chart resets the clock');
+  assert.ok(await tick(100)>0);
+
+  await page.locator('#chart-open').click();
+  assert.ok(await chart.isVisible());
+  assert.ok(Math.abs(await tick(100)-.1)<1e-6,'the chart stays live on the pilot');
+  await chart.locator('.panel-close').click();
+  assert.ok(Math.abs(await tick(100)-.1)<1e-6,'closing a live chart does not discard a frame');
+
+  await page.locator('#chart-open').click();
+  await page.evaluate(()=>PassagePilot.stop());
+  await page.locator('#passage-start').click();
+  assert.equal(await tick(5500),0,'changing from a live chart to manual and back does not charge the paused time');
+  assert.ok(await tick(100)>0);
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -271,6 +314,7 @@ async function stalledPilot(page, rate) {
     await cpuBudget(page);
     await stalledSounding(page);
     for (const rate of [1,8,24]) await stalledPilot(page,rate);
+    await modalTransitions(page);
     await wildlifeUploads(page);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

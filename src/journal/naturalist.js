@@ -107,7 +107,7 @@ const Naturalist = {
       const toward=compassPoint(bearingDeg(-nearby.heading));
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
-    let text=VoyageEncounters.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
@@ -147,6 +147,8 @@ const Naturalist = {
       }
     }
     for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    const turtle=SeaTurtle.sighting();
+    if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
     if (lantern?.id===DriftLantern.id) {
       const light=DriftLantern.sighting(lantern);

@@ -9,6 +9,14 @@ function resetVoyageClock() {
   last=null; nextEcoFrame=-Infinity;
   S.clockSlowed=false;
 }
+function observeVoyagePauses() {
+  const observer=new MutationObserver(records=>{
+    if (records.some(({target})=>target!==voyageChartPanel || !PassagePilot.target)) resetVoyageClock();
+  });
+  for (const panel of [...voyagePausePanels,voyageChartPanel]) {
+    observer.observe(panel,{attributeFilter:['open']});
+  }
+}
 function advanceFrame(elapsed) {
   if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused()) return;
   const presentDt=Math.min(elapsed,.5);
