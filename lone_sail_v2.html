@@ -3246,11 +3246,40 @@ vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
   return vesselLightAt(world,sun,moon,.73);
 }`;
 
+// An opt-in replacement for the vertical part of the leading swell band.
+const shorePropagationEnabled=new URLSearchParams(location.search).has('shore-waves');
+const SHORE_RAY_SIZE=64, SHORE_RAY_LAYERS=2;
+const SHORE_WAVE_GLSL=shorePropagationEnabled?`
+uniform highp sampler2DArray uShoreTravel;
+uniform vec4 uShoreRays[${SHORE_RAY_LAYERS}]; // local centre, metres per square, active
+vec4 shoreSwellControl(vec2 material,vec2 axis) {
+  for(int layer=0;layer<${SHORE_RAY_LAYERS};layer++){
+    vec4 field=uShoreRays[layer];
+    if(field.w<.5)continue;
+    vec2 d=material-field.xy;
+    vec2 uv=vec2(dot(d,axis),dot(d,vec2(axis.y,-axis.x)))/field.z+.5;
+    float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+    if(edge<=.035)continue;
+    vec2 samplePos=clamp(uv*float(${SHORE_RAY_SIZE})-.5,vec2(0.),vec2(${SHORE_RAY_SIZE-1}.));
+    ivec2 ip=min(ivec2(samplePos),ivec2(${SHORE_RAY_SIZE-2}));
+    vec2 f=samplePos-vec2(ip);
+    vec4 a=mix(texelFetch(uShoreTravel,ivec3(ip,layer),0),
+               texelFetch(uShoreTravel,ivec3(ip+ivec2(1,0),layer),0),f.x);
+    vec4 b=mix(texelFetch(uShoreTravel,ivec3(ip+ivec2(0,1),layer),0),
+               texelFetch(uShoreTravel,ivec3(ip+1,layer),0),f.x);
+    return vec4(mix(a,b,f.y).xyz,smoothstep(.035,.19,edge));
+  }
+  return vec4(0.,1.,512.,0.);
+}
+`: `
+vec4 shoreSwellControl(vec2 material,vec2 axis) { return vec4(0.,1.,512.,0.); }
+`;
+
 /* ---------- ocean ---------- */
 // Two faces on a monohull, or the outer and inner faces of each canoe.
 const bowHead = new Float32Array(4);
 const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
-const OCEAN_UNI = `
+const OCEAN_UNI = SHORE_WAVE_GLSL + `
 uniform vec4 uW[${NW + ND}]; // dir.x, dir.z, k, A
 uniform vec4 uW2[${NW + ND}]; // horizontal steepness, bound harmonic, phase, wavelength
 uniform float uSetBound;
@@ -3314,15 +3343,23 @@ vec2 waveProfile(float s,float c,float shape){
   return vec2(s+shape*(.82*(s*s-c*c)-1.36*s*c),
               c+shape*(3.28*s*c-1.36*(c*c-s*s)));
 }
+vec2 propagatedSwell(float phase,float amplitude,float raw,float shape,vec4 coast){
+  float moved=phase+coast.x*coast.w;
+  float scale=mix(1.,min(coast.y,coast.z/max(.00001,raw)),coast.w);
+  return amplitude*scale*waveProfile(sin(moved),cos(moved),shape);
+}
 // Position of the near-field mesh at contact. A positive age reconstructs a past wave phase.
 vec3 nearWavePoint(vec2 q,float age){
   vec2 xz=q,packet=vec2(0.); float y=0.;
+  vec4 shoreState=shoreSwellControl(q,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],b=uW2[i]; if(i==${SURGE_WAVE} && w.w==0.)break;
     float th=w.z*dot(w.xy,q)+b.z+sqrt(9.81*w.z)*age;
     float s=sin(th),c=cos(th),a=w.w*smoothstep(1.,2.,b.w);
     if(inWindSet(i))packet+=a*vec2(s,c);
-    xz+=b.x*a*c*w.xy; y+=a*waveProfile(s,c,b.y*smoothstep(2.,4.,b.w)).x;
+    xz+=b.x*a*c*w.xy;
+    float shape=b.y*smoothstep(2.,4.,b.w);
+    y+=i==0 && shoreState.w>0.?propagatedSwell(th,a,w.w,shape,shoreState).x:a*waveProfile(s,c,shape).x;
   }
   return vec3(xz.x,y+boundSet(packet)+passageSwell(xz,age).x,xz.y);
 }
@@ -3473,6 +3510,7 @@ void main(){
   vPastCompression=vec2(0.);
   vec3 P=vec3(xz.x,0.,xz.y);
   vec2 packet=vec2(0.),gradSin=vec2(0.),gradCos=vec2(0.);
+  vec4 shoreState=shoreSwellControl(xz,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],w2=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.) break;
@@ -3491,7 +3529,8 @@ void main(){
       vec2 sc=A*harmonicLod*vec2(s,c);
       packet+=sc; gradSin+=w.xy*(w.z*sc.y); gradCos-=w.xy*(w.z*sc.x);
     }
-    P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c; P.y+=A*waveProfile(s,c,bound).x;
+    P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c;
+    P.y+=i==0 && shoreState.w>0.?propagatedSwell(th,A,w.w,bound,shoreState).x:A*waveProfile(s,c,bound).x;
   }
   vec4 passage=passageSwell(P.xz,0.);
   vPassageFace=passage.yzw;
@@ -4218,6 +4257,7 @@ void main(){
   vec2 keyBearing=key.xz/max(.001,length(key.xz));
   vec3 upwaveSlope=vec3(0.);
   vec3 N=vec3(0.,1.,0.), oceanSwell=N; float jxx=1.,jzz=1.,jxz=0., shoulder=0.;
+  vec4 shoreState=shoreSwellControl(xz,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],w2=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.) break;
@@ -4225,7 +4265,8 @@ void main(){
     float th=w.z*dot(w.xy,xz)+w2.z; float s=sin(th),c=cos(th);
     float kA=w.z*w.w*lod, qk=w2.x*kA*s;
     float bound=w2.y*smoothstep(5.*fp,10.*fp,w2.w);
-    float dh=kA*waveProfile(s,c,bound).y;
+    float dh=i==0 && shoreState.w>0.?w.z*propagatedSwell(th,w.w*lod,w.w,bound,shoreState).y
+                           :kA*waveProfile(s,c,bound).y;
     N.x-=w.x*dh; N.z-=w.y*dh; N.y-=qk;
     if(grazingKey>.001){
       // Exponentially average the rise toward the light over three reaches.
@@ -8979,6 +9020,7 @@ void main(){
                   +uWind*(.38*sin(along*5.+6.28*random.y)+family*.46)*scale;
   vec2 offset=vec2(0.),packet=vec2(0.); float elevation=0.,jxx=1.,jzz=1.,jxz=0.,orbital=0.;
   float footprint=mix(max(.4,.019635*range),.034*range,smoothstep(25.,28.,range));
+  vec4 shoreState=shoreSwellControl(source,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],q=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.)break;
@@ -8987,7 +9029,9 @@ void main(){
     float A=w.w*smoothstep(2.5*footprint,5.*footprint,q.w);
     float harmonicLod=smoothstep(5.*footprint,10.*footprint,q.w);
     if(inWindSet(i))packet+=A*harmonicLod*vec2(s,co);
-    elevation+=A*waveProfile(s,co,q.y*harmonicLod).x;
+    float shape=q.y*harmonicLod;
+    elevation+=i==0 && shoreState.w>0.?propagatedSwell(theta,A,w.w,shape,shoreState).x
+                                :A*waveProfile(s,co,shape).x;
     offset+=q.x*A*co*w.xy;
     jxx-=compression*w.x*w.x; jzz-=compression*w.y*w.y; jxz-=compression*w.x*w.y;
     orbital+=q.x*w.w*omega*s*dot(w.xy,uWind);
@@ -10932,6 +10976,7 @@ const Waves = {
     }
   },
   bind(P) {
+    if(shorePropagationEnabled)ShorePropagation.bind(P);
     gl.uniform4fv(P.u.uW, this.uW); gl.uniform4fv(P.u.uW2, this.uW2);
     gl.uniform1f(P.u.uSetBound, this.setBound);
     if(P.u.uPassageWater){
@@ -10968,6 +11013,7 @@ const Waves = {
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
+    if(shorePropagationEnabled)y+=ShorePropagation.correction(x0,z0);
     return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z);
   }
 };
@@ -16956,6 +17002,106 @@ function* buildGroveWood(I,branches){
   I.groveWood=wood.build();
   return I.groveWood;
 }
+
+/* ---------- A local straight-ray trial for the leading swell band ---------- */
+const ShorePropagation={
+  texture:null, data:null, sites:[], uniforms:new Float32Array(4*SHORE_RAY_LAYERS),
+  sample:new Float32Array(4),
+  // At fixed angular frequency, solve k*tanh(k*h)=kDeep. Shallow phase
+  // speed then approaches sqrt(g*h) without imposing that speed offshore.
+  waveNumber(kDeep,depth){
+    let low=kDeep, high=Math.max(2*kDeep,4*Math.sqrt(kDeep/depth));
+    for(let i=0;i<20;i++){
+      const k=.5*(low+high);
+      if(k*Math.tanh(k*depth)<kDeep)low=k;
+      else high=k;
+    }
+    return .5*(low+high);
+  },
+  bake(I,layer,bed,size,bedSpan){
+    if(!shorePropagationEnabled)return;
+    if(!this.data)this.data=new Float32Array(4*SHORE_RAY_SIZE**2*SHORE_RAY_LAYERS);
+    const [dx,dz]=Waves.dir[0], kDeep=Waves.k[0];
+    const span=2.4*I.R;
+    this.sites[layer]={x:I.x,z:I.z,span};
+    const step=span/SHORE_RAY_SIZE;
+    for(let j=0;j<SHORE_RAY_SIZE;j++){
+      const across=(j+.5)*step-span*.5;
+      let lag=0, previous=0, cap=512;
+      for(let i=0;i<SHORE_RAY_SIZE;i++){
+        const along=(i+.5)*step-span*.5;
+        const x=dx*along+dz*across, z=dz*along-dx*across;
+        const u=clamp((x/bedSpan+.5)*size-.5,0,size-1);
+        const v=clamp((z/bedSpan+.5)*size-.5,0,size-1);
+        const ix=Math.min(Math.floor(u),size-2), iz=Math.min(Math.floor(v),size-2);
+        const at=iz*size+ix;
+        // Use the same sampled terrain as the shore optics.
+        const h=-lerp(lerp(bed[at],bed[at+1],u-ix),
+                      lerp(bed[at+size],bed[at+size+1],u-ix),v-iz);
+        const depth=Math.max(.7,h), k=this.waveNumber(kDeep,depth), kd=k*depth;
+        const excess=k-kDeep;
+        if(i)lag+=.5*(previous+excess)*step;
+        previous=excess;
+        const groupRatio=kd>8?1:1+2*kd/Math.sinh(2*kd);
+        const shoaling=clamp(Math.sqrt(k/(kDeep*groupRatio)),.75,1.6);
+        // Keep the minimum travel-path amplitude limit after a shallow bank.
+        // .42 is a prototype breaker cap, not a universal wave-height law.
+        cap=Math.min(cap,.42*Math.max(0,h));
+        const p=4*((layer*SHORE_RAY_SIZE+j)*SHORE_RAY_SIZE+i);
+        this.data[p]=lag; this.data[p+1]=shoaling; this.data[p+2]=cap;
+      }
+    }
+  },
+  upload(){
+    if(!this.data)return;
+    this.texture=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.texture);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA32F,SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS,
+      gl.RGBA,gl.FLOAT,this.data);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
+  },
+  bind(P){
+    if(!P.u.uShoreTravel)return;
+    this.sites.forEach((site,i)=>{
+      const p=4*i;
+      this.uniforms[p]=Globe.dx(site.x-Waves.originX); this.uniforms[p+1]=site.z-Waves.originZ;
+      this.uniforms[p+2]=site.span; this.uniforms[p+3]=+!!this.texture;
+    });
+    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.texture); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(P.u.uShoreTravel,14); gl.uniform4fv(P.u.uShoreRays,this.uniforms);
+  },
+  at(x,z,out){
+    const [dx,dz]=Waves.dir[0], size=SHORE_RAY_SIZE;
+    for(let layer=0;layer<this.sites.length;layer++){
+      const site=this.sites[layer];
+      const lx=x-Globe.dx(site.x-Waves.originX), lz=z-(site.z-Waves.originZ);
+      const u=(dx*lx+dz*lz)/site.span+.5, v=(dz*lx-dx*lz)/site.span+.5;
+      const edge=Math.min(u,v,1-u,1-v);
+      if(edge<=.035)continue;
+      const sx=clamp(u*size-.5,0,size-1), sz=clamp(v*size-.5,0,size-1);
+      const ix=Math.min(Math.floor(sx),size-2), iz=Math.min(Math.floor(sz),size-2);
+      const at=4*((layer*size+iz)*size+ix), row=4*size;
+      for(let c=0;c<3;c++)out[c]=lerp(lerp(this.data[at+c],this.data[at+c+4],sx-ix),
+        lerp(this.data[at+c+row],this.data[at+c+row+4],sx-ix),sz-iz);
+      out[3]=smooth(.035,.19,edge);
+      return true;
+    }
+    return false;
+  },
+  correction(x,z){
+    const v=this.sample;
+    if(!this.at(x,z,v))return 0;
+    const [dx,dz]=Waves.dir[0], raw=Waves.A[0], shape=Waves.shape[0]*Waves.nearBound[0];
+    const phase=Waves.k[0]*(dx*x+dz*z)+Waves.ph[0];
+    const next=phase+v[0]*v[3], a=lerp(raw,Math.min(raw*v[1],v[2]),v[3]);
+    const s=Math.sin(phase), c=Math.cos(phase), sn=Math.sin(next), cn=Math.cos(next);
+    return a*(sn+shape*(.82*(sn*sn-cn*cn)-1.36*sn*cn))
+        - raw*(s+shape*(.82*(s*s-c*c)-1.36*s*c));
+  }
+};
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
@@ -25846,6 +25992,7 @@ function bakeShoreSurvey(){
     const cell=shoreEncoding.span*I.R/n, bed=new Float32Array(n*n), dist=new Float32Array(n*n);
     for(let y=0;y<n;y++)for(let x=0;x<n;x++)
       bed[y*n+x]=islHeightJ(I,(x+.5-n*.5)*cell,(y+.5-n*.5)*cell);
+    ShorePropagation.bake(I,layer,bed,n,shoreEncoding.span*I.R);
     dist.fill(shoreEncoding.distanceRange);
     for(let k=0;k<bed.length;k++){
       const h=bed[k];
@@ -25886,6 +26033,7 @@ function bakeShoreSurvey(){
   return tex;
 }
 const shoreSurvey=bakeShoreSurvey();
+ShorePropagation.upload();
 
 const shadowSize = 512;
 const shadowTex = gl.createTexture();

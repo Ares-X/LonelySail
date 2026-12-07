@@ -203,6 +203,7 @@ const Waves = {
     }
   },
   bind(P) {
+    if(shorePropagationEnabled)ShorePropagation.bind(P);
     gl.uniform4fv(P.u.uW, this.uW); gl.uniform4fv(P.u.uW2, this.uW2);
     gl.uniform1f(P.u.uSetBound, this.setBound);
     if(P.u.uPassageWater){
@@ -239,6 +240,7 @@ const Waves = {
       z0 -= (jxx * dz - jxz * dx) / det;
     }
     if(materialXZ){ materialXZ[0]=x0; materialXZ[1]=z0; }
+    if(shorePropagationEnabled)y+=ShorePropagation.correction(x0,z0);
     return y + this.setBound*(.82*(setSin*setSin-setCos*setCos) - 1.36*setSin*setCos) + this.passageHeight(x,z);
   }
 };

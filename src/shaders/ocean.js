@@ -2,7 +2,7 @@
 // Two faces on a monohull, or the outer and inner faces of each canoe.
 const bowHead = new Float32Array(4);
 const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
-const OCEAN_UNI = `
+const OCEAN_UNI = SHORE_WAVE_GLSL + `
 uniform vec4 uW[${NW + ND}]; // dir.x, dir.z, k, A
 uniform vec4 uW2[${NW + ND}]; // horizontal steepness, bound harmonic, phase, wavelength
 uniform float uSetBound;
@@ -66,15 +66,23 @@ vec2 waveProfile(float s,float c,float shape){
   return vec2(s+shape*(.82*(s*s-c*c)-1.36*s*c),
               c+shape*(3.28*s*c-1.36*(c*c-s*s)));
 }
+vec2 propagatedSwell(float phase,float amplitude,float raw,float shape,vec4 coast){
+  float moved=phase+coast.x*coast.w;
+  float scale=mix(1.,min(coast.y,coast.z/max(.00001,raw)),coast.w);
+  return amplitude*scale*waveProfile(sin(moved),cos(moved),shape);
+}
 // Position of the near-field mesh at contact. A positive age reconstructs a past wave phase.
 vec3 nearWavePoint(vec2 q,float age){
   vec2 xz=q,packet=vec2(0.); float y=0.;
+  vec4 shoreState=shoreSwellControl(q,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],b=uW2[i]; if(i==${SURGE_WAVE} && w.w==0.)break;
     float th=w.z*dot(w.xy,q)+b.z+sqrt(9.81*w.z)*age;
     float s=sin(th),c=cos(th),a=w.w*smoothstep(1.,2.,b.w);
     if(inWindSet(i))packet+=a*vec2(s,c);
-    xz+=b.x*a*c*w.xy; y+=a*waveProfile(s,c,b.y*smoothstep(2.,4.,b.w)).x;
+    xz+=b.x*a*c*w.xy;
+    float shape=b.y*smoothstep(2.,4.,b.w);
+    y+=i==0 && shoreState.w>0.?propagatedSwell(th,a,w.w,shape,shoreState).x:a*waveProfile(s,c,shape).x;
   }
   return vec3(xz.x,y+boundSet(packet)+passageSwell(xz,age).x,xz.y);
 }
@@ -225,6 +233,7 @@ void main(){
   vPastCompression=vec2(0.);
   vec3 P=vec3(xz.x,0.,xz.y);
   vec2 packet=vec2(0.),gradSin=vec2(0.),gradCos=vec2(0.);
+  vec4 shoreState=shoreSwellControl(xz,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],w2=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.) break;
@@ -243,7 +252,8 @@ void main(){
       vec2 sc=A*harmonicLod*vec2(s,c);
       packet+=sc; gradSin+=w.xy*(w.z*sc.y); gradCos-=w.xy*(w.z*sc.x);
     }
-    P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c; P.y+=A*waveProfile(s,c,bound).x;
+    P.x+=w2.x*A*w.x*c; P.z+=w2.x*A*w.y*c;
+    P.y+=i==0 && shoreState.w>0.?propagatedSwell(th,A,w.w,bound,shoreState).x:A*waveProfile(s,c,bound).x;
   }
   vec4 passage=passageSwell(P.xz,0.);
   vPassageFace=passage.yzw;
@@ -970,6 +980,7 @@ void main(){
   vec2 keyBearing=key.xz/max(.001,length(key.xz));
   vec3 upwaveSlope=vec3(0.);
   vec3 N=vec3(0.,1.,0.), oceanSwell=N; float jxx=1.,jzz=1.,jxz=0., shoulder=0.;
+  vec4 shoreState=shoreSwellControl(xz,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],w2=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.) break;
@@ -977,7 +988,8 @@ void main(){
     float th=w.z*dot(w.xy,xz)+w2.z; float s=sin(th),c=cos(th);
     float kA=w.z*w.w*lod, qk=w2.x*kA*s;
     float bound=w2.y*smoothstep(5.*fp,10.*fp,w2.w);
-    float dh=kA*waveProfile(s,c,bound).y;
+    float dh=i==0 && shoreState.w>0.?w.z*propagatedSwell(th,w.w*lod,w.w,bound,shoreState).y
+                           :kA*waveProfile(s,c,bound).y;
     N.x-=w.x*dh; N.z-=w.y*dh; N.y-=qk;
     if(grazingKey>.001){
       // Exponentially average the rise toward the light over three reaches.

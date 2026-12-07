@@ -65,3 +65,9 @@ node tools/mail-relay-smoke.cjs
 node tools/shipyard-smoke.cjs
 node tools/naturalist-smoke.cjs
 ```
+
+### 近岸涌浪原型
+
+为离线版或本地预览追加 `?scene=06&shore-waves` 可在月门岩试航，`scene=07` 对应三针礁。靠近两处已有测深地形时，第一组长涌浪按水深缩短波长，并限制越过浅礁后的振幅。海面与船体水位使用同一张传播图。试验保留其余波组及原水平水粒子映射。支持的两处礁岛采用沿原来浪向的独立直线积分，全场绕射和真机性能仍待验证。
+
+`npm test -- shore-propagation` 检查频率与水深对应的波数、沿射线的振幅上限、实际海面顶点与 CPU 水高以及浮动原点。

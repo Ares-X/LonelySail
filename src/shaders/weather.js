@@ -47,6 +47,7 @@ void main(){
                   +uWind*(.38*sin(along*5.+6.28*random.y)+family*.46)*scale;
   vec2 offset=vec2(0.),packet=vec2(0.); float elevation=0.,jxx=1.,jzz=1.,jxz=0.,orbital=0.;
   float footprint=mix(max(.4,.019635*range),.034*range,smoothstep(25.,28.,range));
+  vec4 shoreState=shoreSwellControl(source,uW[0].xy);
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],q=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.)break;
@@ -55,7 +56,9 @@ void main(){
     float A=w.w*smoothstep(2.5*footprint,5.*footprint,q.w);
     float harmonicLod=smoothstep(5.*footprint,10.*footprint,q.w);
     if(inWindSet(i))packet+=A*harmonicLod*vec2(s,co);
-    elevation+=A*waveProfile(s,co,q.y*harmonicLod).x;
+    float shape=q.y*harmonicLod;
+    elevation+=i==0 && shoreState.w>0.?propagatedSwell(theta,A,w.w,shape,shoreState).x
+                                :A*waveProfile(s,co,shape).x;
     offset+=q.x*A*co*w.xy;
     jxx-=compression*w.x*w.x; jzz-=compression*w.y*w.y; jxz-=compression*w.x*w.y;
     orbital+=q.x*w.w*omega*s*dot(w.xy,uWind);

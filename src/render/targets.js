@@ -216,6 +216,7 @@ function bakeShoreSurvey(){
     const cell=shoreEncoding.span*I.R/n, bed=new Float32Array(n*n), dist=new Float32Array(n*n);
     for(let y=0;y<n;y++)for(let x=0;x<n;x++)
       bed[y*n+x]=islHeightJ(I,(x+.5-n*.5)*cell,(y+.5-n*.5)*cell);
+    ShorePropagation.bake(I,layer,bed,n,shoreEncoding.span*I.R);
     dist.fill(shoreEncoding.distanceRange);
     for(let k=0;k<bed.length;k++){
       const h=bed[k];
@@ -256,6 +257,7 @@ function bakeShoreSurvey(){
   return tex;
 }
 const shoreSurvey=bakeShoreSurvey();
+ShorePropagation.upload();
 
 const shadowSize = 512;
 const shadowTex = gl.createTexture();
