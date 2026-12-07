@@ -29,7 +29,7 @@ async function trial(page,id,play) {
       const rail=FishingStation.origin;
       Boat.x+=rock.x-14-rail.x; Boat.z+=z-rail.z;
       Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,0,0);
-    } else f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,14);
+    } else f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,play==='tight-line'?1.6:14);
     const origin=FishingStation.origin;
     f.angle=Math.atan2(f.target.x-origin.x,f.target.z-origin.z);
     f.distance=Math.hypot(f.target.x-origin.x,f.target.z-origin.z);
@@ -39,6 +39,19 @@ async function trial(page,id,play) {
     const cover=f.cover?{...f.cover}:null, start={...f.target};
     const key=(code,value,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
       {code,key:value,bubbles:true,cancelable:true}));
+    if (play==='tight-line') {
+      // The rail has risen after the line was reeled near the net. The
+      // minimum winding length can rise above the line already on the spool.
+      const step=1/60;
+      const water=Waves.height(f.target.x-Waves.originX,f.target.z-Waves.originZ);
+      const drop=FishingStation.grip[1]-water+f.fishDepth;
+      f.lineOut=Math.max(.2,Math.hypot(f.landingReach*.38,drop)-.4);
+      const before=f.lineOut;
+      key('Space',' ',true);
+      GAME.step(step,0);
+      key('Space',' ',false);
+      return {phase:f.phase, before, after:f.lineOut, moved:(f.payoutRate-f.windRate)*step};
+    }
     const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,slackFrames=0,readAt=null,openedSpool=false;
     const max=play==='deep'?2:32;
     for(let n=0;n<max/dt && f.phase==='fight';n++) {
@@ -130,6 +143,10 @@ async function main(){
   try {
     const page=await browser.newPage({viewport:{width:920,height:620}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
+    const tightLine=await trial(page,'scad','tight-line');
+    assert.equal(tightLine.phase,'fight');
+    assert.ok(Math.abs(tightLine.after-tightLine.before-tightLine.moved)<1e-7,
+      'when the rail rises, only the slipping clutch pays out line: '+JSON.stringify(tightLine));
     const tests=[['grouper','follow'],['grouper','counter'],['grouper','recover'],['grouper','deep'],['mahi','high'],['mahi','lower'],['mahi','recover'],['scad','reel'],['scad','gather'],['pacific-saury','reel']];
     const outcomes=[];
     for(const [id,play] of tests) outcomes.push(await trial(page,id,play));

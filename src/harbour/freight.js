@@ -1,9 +1,23 @@
+const offshoreFreightMark={id:'offshore-freight',kind:'sounding',name:'云镜海口转运标',
+  x:DEPARTURE.x-800,z:DEPARTURE.z+1100,R:8,radius:95,description:'驶入航标范围，在港务核对补给箱封条。'};
+const rlyehSurveyMark={
+  id:'rlyeh-soundings',kind:'sounding',name:'拉莱耶外礁测深点',
+  x:sleeperBank.x-376,z:sleeperBank.z-976,R:8,radius:60,description:'进外礁水道后收帆减速，在港务记下这处水深。'
+};
+
 const Freight = {
   owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
   voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
+  routes:{
+    offshore:{name:'云镜海外运单',kg:220,grade:2,pay:182,minPay:90,
+      note:'绕过云镜海口的外海航标，在转运点核对封条，再把补给送进收货港。'},
+    survey:{name:'拉莱耶测绘',kg:12,grade:4,pay:310,minPay:310,
+      note:'驶入拉莱耶断城外的测深点，减速记下水深，带着测绘簿回港。'}
+  },
   job(kind, origin) {
+    if (this.routes[kind]) return this.routes[kind];
     if (kind==='mail') return {name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
-    return origin==='home' ? {name:'灯塔透镜',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留块备用透镜，下次起风时就能换上。':'阿岚在栈桥等这块透镜。保住六成完好，两盏引航灯就能亮起来。'} :
+    return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用引航灯，下次起风时就能换上。':'阿岚在栈桥等这箱引航灯。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
   manifestKg(cargo) {
@@ -41,17 +55,23 @@ const Freight = {
     return percent;
   },
   payment(cargo) {
+    const route=this.routes[cargo.kind];
+    if (route) return Math.round(lerp(route.minPay,route.pay,cargo.condition));
     if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
     return cargo.kind==='mail' ? (cargo.elapsed<=180 ? 72 : 40) : 24+Math.round(72*cargo.condition);
   },
   start(kind,order) {
     return Ledger.change(draft=>{
+      Shipyard.requireVoyage(draft);
       const from=PortOffice.atPort();
       if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
       const to=HARBOURS.find(p=>p!==from);
       const cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
         owner:this.owner, kind, origin:from.id, destination:to.id,
         x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
+      const route=this.routes[kind];
+      if (route && Boat.ship.grade<route.grade) throw Error('这份委托需要 '+Shipyard.grades[route.grade]+'船。');
+      if (kind==='survey' && draft.freight.voyages.survey) throw Error('拉莱耶的测绘簿已经交回港务。');
       if (kind==='trade') {
         const lot=this.lots[order.size];
         if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('这批货眼下还接不了。');
@@ -61,24 +81,72 @@ const Freight = {
         if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
         cargo.terms=terms;
       }
+      if (!Shipyard.canLoad(Boat.ship,this.manifestKg(cargo),draft)) throw Error('超出本船的装载上限。');
       draft.freight.cargo=cargo;
     }).then(()=>this.markDestination());
   },
   current() {
     const saved=Ledger.state.freight.cargo;
-    if (!saved || saved.owner!==this.owner) {this.voyage=null; return null;}
+    if (!saved || saved.id===this.lostCargoId || saved.owner!==this.owner) {this.voyage=null; return null;}
     if (this.voyage?.id!==saved.id) {this.voyage={...saved}; this.sinceSave=0;}
     return this.voyage;
   },
   markDestination() {
     const cargo=Ledger.state.freight.cargo;
-    if (cargo) PortOffice.mark(HARBOURS.find(p=>p.id===cargo.destination));
+    if (cargo) PortOffice.mark(this.nextMark(cargo));
+  },
+  surveySounding(point) {
+    if (SeaRisk.at(point.x,point.z).id!=='abyss') return {hint:'这页记录的是拉莱耶外礁，请回到测深航标。'};
+    const bed=fishingBedAt(point,0);
+    if (bed.kind==='deep' || !Number.isFinite(bed.depth)) return {hint:'测深铅还没触底，向外礁航标中心靠近。'};
+    if (bed.kind==='dry') return {hint:'这里是岸礁，退回航标旁的水道再测。'};
+    return {station:{x:point.x,z:point.z,depth:Math.round(bed.depth)}};
+  },
+  hasStation(cargo) {
+    const station=cargo.station;
+    if (!station || cargo.kind!=='survey') return !!station;
+    // Validate the recorded location, including soundings from before the buoy moved.
+    if (![station.x,station.z,station.depth].every(Number.isFinite)) return false;
+    return this.surveySounding(station).station?.depth===station.depth;
+  },
+  nextMark(cargo) {
+    if (!this.routes[cargo.kind] || this.hasStation(cargo)) return HARBOURS.find(p=>p.id===cargo.destination);
+    if (cargo.kind==='offshore') return offshoreFreightMark;
+    return rlyehSurveyMark;
+  },
+  waypointReading(cargo) {
+    const mark=this.nextMark(cargo);
+    if (mark.kind!=='sounding' || courseTo(mark).range>mark.radius) return null;
+    const x=Weather.absX(),z=Weather.absZ();
+    if (cargo.kind!=='survey') return {station:{x,z,depth:null}};
+    const reading=this.surveySounding({x,z});
+    if (!reading.station) return reading;
+    if (Boat.ground) return {hint:'船底贴着礁岸，退回航标旁的水道再测。'};
+    if (Math.hypot(Boat.u,Boat.v)>1.2) return {hint:'收帆减速，稳住船再放测深铅。'};
+    return reading;
+  },
+  atMark(cargo) { return !!this.waypointReading(cargo)?.station; },
+  async recordWaypoint(cargo) {
+    const station=await Ledger.change(draft=>{
+      Shipyard.requireVoyage(draft);
+      const saved=draft.freight.cargo;
+      if (saved?.id!==cargo.id || saved.owner!==this.owner || this.hasStation(saved))
+        throw Error('这趟运单已经变更。');
+      const reading=this.waypointReading(saved);
+      if (!reading?.station) throw Error(reading?.hint || '到航标范围内稳住船，再记下这一站。');
+      saved.station=reading.station;
+      return saved.station;
+    });
+    const live=this.current();
+    if (live?.id===cargo.id) live.station=station;
+    this.markDestination();
+    return cargo.kind==='survey'?'记下水深 '+station.depth+' 米，返港交测绘簿。':'补给箱封条已经核对，接着驶向收货港。';
   },
   update(dt, slam, landing = false) {
     const c=this.current();
     if (!c || !underway) return;
     c.elapsed+=dt;
-    if (c.kind!=='mail') {
+    if (c.kind!=='mail' && c.kind!=='survey') {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
       const previous=c.condition;
       const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
@@ -111,6 +179,7 @@ const Freight = {
   },
   resume(id) {
     return Ledger.change(d=>{
+      Shipyard.requireVoyage(d);
       const c=d.freight.cargo;
       if (c?.id!==id || chartLeg(Weather.absX(),Weather.absZ(),c.x,c.z).range>40) throw Error('靠近货物上次记录的船位后可接续');
       c.owner=this.owner;
@@ -124,26 +193,36 @@ const Freight = {
   },
   deliver(id,fromDeck=false) {
     return Ledger.change(d=>{
+      Shipyard.requireVoyage(d);
       const saved=d.freight.cargo, live=this.current();
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
           PortOffice.atPort()?.id!==saved.destination) throw Error('把货送到收货港再交。');
+      const route=this.routes[saved.kind];
+      if (route && (!this.hasStation(saved) || Boat.ship.grade<route.grade)) throw Error('先用合适的船完成海上这一站。');
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
       const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'卖出玻璃':'港口运费');
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
       const firstLight=lit && !d.freight.lensInstalled;
       d.freight.completed++;
       d.freight.lensInstalled ||= lit;
+      if (route) d.freight.voyages[saved.kind]={...saved.station,pay:receipt.gross,port:saved.destination};
       d.freight.cargo=null;
+      // The receiving berth is confirmed in the same transaction as the freight payment.
+      VoyageSurvival.recordBerth(d,saved.destination);
       const amount=trade?'货款 '+trade.sale+' · 赔付 '+trade.claim+' · 本航'+
         (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':'交货收入 '+receipt.gross+' 银币';
       let words;
-      if (firstLight) words='阿岚举起透镜。「朝栈桥看，我试两下灯。」';
+      if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
+      else if (saved.kind==='survey') words='制图员把水深添到雾海图上。「这页航海记录留在这里。」';
+      else if (saved.kind==='offshore') words='伙计验过封条和转运记号，开始把补给抬下船。';
       else if (saved.kind==='mail') words=live.elapsed<=180?'「来得正好！」岸上的人接过信，拆开了封蜡。':'「还以为信丢了。」收信人把信揣进了怀里。';
       else if (trade) words=live.condition<.6?'货商拨开碎玻璃，逐件验了剩下的货。':'货商揭开草垫，招呼伙计把玻璃抬上岸。';
-      else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这块备用，下回起风我就放心了。」':'阿岚捧起裂了的透镜。「可惜，这一块装不上。」';
+      else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这箱留着备用，下回起风我就放心了。」':'阿岚看了看摔裂的灯罩。「可惜，这次点不起来了。」';
       else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';
-      return {firstLight,words,amount:amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};
+      return {firstLight,words,berth:saved.destination,
+        amount:amount+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};
     }).then(result=>{
+      VoyageSurvival.berth=result.berth;
       if (result.firstLight) this.litAt=S.simT;
       if (fromDeck) {
         const el=byId('quay-reply');

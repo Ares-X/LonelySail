@@ -37,9 +37,11 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check
       - name: Build the web edition
+        env:
+          LONELYSAIL_COMMUNITY_API: ${{ vars.LONELYSAIL_COMMUNITY_API }}
         run: |
           npm run build:web
-          cp .github/cloudflare/_headers .github/cloudflare/_redirects dist/
+          cp .github/cloudflare/_headers .github/cloudflare/404.html dist/
       - name: Publish the current commit
         id: pages
         env:
@@ -59,3 +61,6 @@ jobs:
           for bundle in dist/game.*.js; do
             curl --fail --silent --show-error --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${bundle##*/}" | cmp "$bundle" -
           done
+          status=$(curl --silent --show-error --output "$RUNNER_TEMP/missing-page" --write-out '%{http_code}' "$DEPLOYMENT_URL/missing-page")
+          test "$status" = 404
+          cmp dist/404.html "$RUNNER_TEMP/missing-page"

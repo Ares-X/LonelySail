@@ -13,6 +13,7 @@ const LanternJellies = {
     this.mesh.count=indices.length;
     // A seven-by-seven neighborhood with at most four animals per cell.
     this.poses=new Float32Array(49*4*8);this.buffer=Fish.instanceBuffer(this.mesh.vao,this.poses,1,2);
+    this.uploadedPoses=[];
     this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
       uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
@@ -158,13 +159,30 @@ const LanternJellies = {
     if(!this.shader)this.init();
     const ix=Math.floor(x/this.spacing),iz=Math.floor(z/this.spacing);
     if(ix!==this.cx||iz!==this.cz)this.populate(ix,iz,area);
-    let n=0;
-    for(const pose of this.cells)if(Math.hypot(pose[0]-x,pose[1]-z)<50)this.poses.set(pose,8*n++);
+    // A pose is fixed for its cell. The shader animates the drift and pulse,
+    // so only a change in draw membership requires updating the GPU buffer.
+    let n=0, firstDirty=-1, lastDirty=-1;
+    for(const pose of this.cells){
+      if(Math.hypot(pose[0]-x,pose[1]-z)>=50)continue;
+      if(this.uploadedPoses[n]!==pose){
+        this.uploadedPoses[n]=pose;
+        this.poses.set(pose,8*n);
+        if(firstDirty<0)firstDirty=n;
+        lastDirty=n;
+      }
+      n++;
+    }
+    this.uploadedPoses.length=n;
     if(!n)return;
     const P=this.shader;gl.useProgram(P.p);Waves.bind(P);setU(P,'uVP',Cam.vp);setU(P,'uEye',Cam.pos);
     setU(P,'uTime',S.simT);setU(P,'uOffset',[ox,oz]);setU(P,'uAmbient',Sky.ambTop);setU(P,'uSunlight',Sky.sunCol);
     setU(P,'uVis',[1-smooth(-.13,.08,Sky.sunDir[1]),1-.76*Math.max(W.storm,.70*W.rain,.70*W.fogA)]);
-    gl.bindVertexArray(this.mesh.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.poses,0,8*n);
+    gl.bindVertexArray(this.mesh.vao);
+    if(firstDirty>=0){
+      const start=8*firstDirty, length=8*(lastDirty-firstDirty+1);
+      gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,this.poses,start,length);
+    }
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,n);
     gl.depthMask(true);gl.disable(gl.BLEND);
@@ -358,6 +376,7 @@ const Schools = {
           const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
           const ground=fishingGroundAt({x:gx,z:gz}).id;
           Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),voyageRandom()<.43));
+          sc.schoolId=FishingEcology.roamingId(gx,gz);
           sc.course=sc.heading;
           this.list.push(sc);
           if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
@@ -397,8 +416,32 @@ const Schools = {
       if (Islands.heightAt(nx,nz)<-.38) { s.x=nx; s.z=nz; }
       else { s.vx=0; s.vz=0; }
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
-      if (s.k>.06 && !Fishing.shoals.some(survey=>survey.source===s)) this.waterContacts(s,dt,false);
-      if (s.t > s.life || Math.hypot(s.x - Boat.x, s.z - Boat.z) > 2500) this.list.splice(i, 1);
+      const range=Math.hypot(s.x-Boat.x,s.z-Boat.z);
+      if (s.t>s.life || range>2500) { this.list.splice(i,1); continue; }
+      if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
+      // Near the boat, actual fins and bodies generate the short contacts.
+      // Mid-distance shoals leave a few wider swirls without simulating every fin.
+      if (range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48) this.waterContacts(s,dt,false);
+      this.feedingSigns(s,W,range);
+    }
+  },
+  feedingSigns(s,W,range) {
+    if (!s.schoolId || s.k<.25) return;
+    const period=8.6+.40*s.seed;
+    const window=Math.floor((s.t-5+s.seed*.52)/period);
+    if (window<0 || window===s.lastFeedingWindow) return;
+    s.lastFeedingWindow=window;
+    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42 || Sky.sunDir[1]<-.055) return;
+    const directionX=Math.sin(s.heading),directionZ=Math.cos(s.heading);
+    const radius=clamp(s.R*.40,2.6,4.5);
+    const first=(Math.floor(s.seed*97)+window*3)%s.count;
+    let emitted=0;
+    for (let i=0;i<s.count && emitted<2;i++) {
+      const fish=feedingTurn(s,(first+i)%s.count,S.t,radius);
+      if (fish.depth>Math.max(.12,.56*fish.length) || Islands.heightAt(fish.x,fish.z)>-.40) continue;
+      Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
+      if (!emitted) s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
+      emitted++;
     }
   },
   surfaceTracks:new WeakMap(),
@@ -434,7 +477,7 @@ const Schools = {
         const speed=Math.abs(gap-prev.gap)/dt, entry=gap<0;
         const since=gap/(gap-prev.gap);
         const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
-        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91));
+        Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91),s.schoolId);
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);
           splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,
@@ -459,7 +502,8 @@ const Schools = {
       const form=FishingVisual.forms[s.species.shape] || FishingVisual.forms.silver;
       this.poses.set([...flank,form[0]],(120+group)*4);
       this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
-      const near=angling?1:s.k*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
+      const visibility=angling ? s.source?.k ?? 1 : s.k;
+      const near=angling?visibility:visibility*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
       let extent=0;
       for(let i=0;i<s.count;i++){
         const turn=feedingTurn(s,i,S.t,radius),x=turn.x-originX,z=turn.z-originZ;
@@ -475,10 +519,10 @@ const Schools = {
           this.surfacing.push({species:s.species,x,y,z,water,length,turn});
         }
       }
-      this.u.set([s.x-originX,s.z-originZ,extent,angling?1:s.k],group*4);
+      this.u.set([s.x-originX,s.z-originZ,extent,visibility],group*4);
     };
     this.list.forEach((s,i)=>{if (!this.survey.some(p=>p.source===s)) write(s,i,false);});
-    this.survey.forEach((s,i)=>write(s,3+i,true));
+    this.survey.forEach((s,i)=>{if (!s.source || this.list.includes(s.source)) write(s,3+i,true);});
     gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
     gl.bufferSubData(gl.UNIFORM_BUFFER,0,this.poses);
     gl.bindBuffer(gl.UNIFORM_BUFFER,null);

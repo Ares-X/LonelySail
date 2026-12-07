@@ -8,6 +8,11 @@ const game=pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..
 
 async function contact(page,scene,id,bait) {
   await page.goto(game.href+'?test&scene='+scene);
+  // Each species/presentation case starts on an unworked patch. Miss and
+  // recapture steps inside a case retain pressure from their own cast.
+  await page.evaluate(()=>{
+    if (typeof FishingEcology!=='undefined') localStorage.removeItem(FishingEcology.storageKey);
+  });
   await page.locator('#fish-open').click();
   const lure=await page.evaluate(id=>Fishing.baits.find(b=>b.id===id).method==='lure',bait);
   await page.locator('#fish-kit').click();

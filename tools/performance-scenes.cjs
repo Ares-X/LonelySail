@@ -8,14 +8,14 @@ const captureSeed = 9848;
 const scenarios = {
   harbour: {query:'nostart'},
   'home-landing': {query:'nostart',action:'home-landing',focused:true},
-  calm: {query:'scene=02'},
-  storm: {query:'scene=04'},
-  glacier: {query:'scene=glacier-approach'},
-  fishing: {query:'scene=fishing-ledge', action:'fishing'},
-  'pine-approach': {query:'scene=08',pine:'sailing'},
-  'pine-camp': {query:'scene=08',pine:'ashore'},
-  myth: {query:'scene=17'},
-  'black-pearl': {query:'nostart',action:'black-pearl'}
+  calm: {query:'practice&scene=02'},
+  storm: {query:'practice&scene=04'},
+  glacier: {query:'practice&scene=glacier-approach'},
+  fishing: {query:'practice&scene=fishing-ledge', action:'fishing'},
+  'pine-approach': {query:'practice&scene=08',pine:'sailing'},
+  'pine-camp': {query:'practice&scene=08',pine:'ashore'},
+  myth: {query:'practice&scene=17'},
+  'black-pearl': {query:'practice&nostart',action:'black-pearl'}
 };
 
 function seedGame(seed){
@@ -156,18 +156,21 @@ async function configureScene(page,o,name){
   if(config.action==='black-pearl'){
     await page.keyboard.press('b');
     await page.locator('#fleet-list button[data-ship="black-pearl"]').click();
-    if(await page.locator('#fleet').evaluate(el=>el.open))await page.locator('#fleet .panel-close').click();
-    assert.equal(await page.evaluate(()=>GAME.Boat.ship.id),'black-pearl');
+    await page.waitForFunction(()=>GAME.Boat.ship.id==='black-pearl' && !document.getElementById('fleet').open);
   }
   if(config.action==='fishing'){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>GAME.Fishing.phase!=='off');
   }
-  if(o.quality)await page.evaluate(quality=>{
+  if(o.quality)await page.evaluate(({quality,renderScale})=>{
     RenderResolution.automatic=false;
     RT.quality=quality;
     RenderResolution.observe(0);
-  },o.quality);
+    if(renderScale!=null){
+      RenderResolution.density=()=>renderScale;
+      resize();
+    }
+  },{quality:o.quality,renderScale:o.renderScale});
   if(config.pine)await configurePines(page,config.pine);
 }
 

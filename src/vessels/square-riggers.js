@@ -122,20 +122,8 @@ function buildCorsair(ship) {
   }
   const lantern = [cabinBeam, cabinTop + .63, aftZ + .24];
   const [lx, ly, lz] = lantern;
-  const lamp=(r,h,a)=>[lx+r*Math.sin(a),ly+h,lz+r*Math.cos(a)];
-  B.cyl([lx,cabinTop,lz],lamp(0,-.17,0),.048,.039,8,tar,2);
-  for(const [lo,hi,r0,r1,tone] of [
-    [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,tar],[.130,.148,.142,.158,brass],
-    [.148,.209,.158,.087,tar],[.209,.242,.082,.061,brass],[.253,.269,.081,.042,tar]]) {
-    B.cyl(lamp(0,lo,0),lamp(0,hi,0),r0,r1,8,tone,2,true);
-  }
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8, b=(i+1)*TAU/8;
-    const low=lamp(.099,-.124,a), high=lamp(.14,.130,a);
-    B.quad(low,lamp(.099,-.124,b),lamp(.14,.130,b),high,scale3(glass,.89+.09*Math.cos(i*2)),3);
-    B.cyl(low,high,.009,.008,6,brass,2);
-    if(i%2===0) B.cyl(lamp(.055,.23,a),lamp(.055,.259,a),.008,.008,5,brass,2);
-  }
+  B.cyl([lx,cabinTop,lz],[lx,ly-.17,lz],.048,.039,8,tar,2);
+  addPaneLantern(B,lantern,1,brass,tar,glass);
 
   // The wheel stands on the raised quarterdeck. A brass-bound king spoke marks amidships.
   const wheelHub = [0, cabinTop + .94, -4.13];
@@ -1205,7 +1193,7 @@ function addPearlRig(B, ship, tip) {
   line(point(mizzen,mizzen.top-.61),mix3(heel,peak,.82),.031);
   const lateenTack=mix3(heel,peak,.035), lateenHead=mix3(heel,peak,.96);
   triangle('lateen',lateenTack,lateenHead,point(mizzen,6.55,-4.92),[.044,.041,.037],courses,-11.80);
-  return sails;
+  return {sails,flexMasts:[fore,main,mizzen].map(mast=>({z:mast.z,top:mast.top,base:mast.partners+.42}))};
 }
 
 function addPearlAnchor(B,ship,side) {
@@ -1363,7 +1351,7 @@ function buildBlackPearl(ship) {
   for(const side of [-1,1]) addPearlAnchor(hull,ship,side);
   const lantern=addPearlGallery(hull,ship,quarterLevel);
   addPearlProw(hull,ship);
-  const sails=addPearlRig(hull,ship,tip);
+  const {sails,flexMasts}=addPearlRig(hull,ship,tip);
   const hub=[0,quarterLevel+.94,-8.4],pivot=[0,deck(-13)-.24,-13.09];
   addWheelBitts(hull,hub,quarterLevel,oak,bronze);
   addRudderBlade(rudder,[[.78,.10],[.64,-.52],[-1.08,-1.02],[-2.43,-.85],[-2.66,-.30],[-1.47,.08]],.28,oak);
@@ -1371,7 +1359,7 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,flexMasts,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
     deckStations:{
       bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),

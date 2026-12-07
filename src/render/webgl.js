@@ -88,7 +88,7 @@ function loadUniformLocations(p, uniforms={}) {
   }
   return uniforms;
 }
-function program(vs, fs, name) {
+function program(vs, fs, name, queue=startupPrograms) {
   const p=gl.createProgram(), u={};
   const vertex=compile(gl.VERTEX_SHADER,vs), fragment=compile(gl.FRAGMENT_SHADER,fs);
   gl.attachShader(p,vertex); gl.attachShader(p,fragment); gl.linkProgram(p);
@@ -109,7 +109,7 @@ function program(vs, fs, name) {
     gl.detachShader(p,vertex); gl.deleteShader(vertex);
     gl.detachShader(p,fragment); gl.deleteShader(fragment);
   }
-  if (startupPrograms) startupPrograms.push({p,finish}); else finish();
+  if (queue) queue.push({p,finish}); else finish();
   return {p,u};
 }
 // All scene layers share one linear exposure before the hardware sRGB write.
@@ -121,8 +121,8 @@ function sceneFragmentSource(fs) {
   }
   return fs;
 }
-function sceneProgram(vs, fs, name) {
-  return program(vs,sceneFragmentSource(fs),name);
+function sceneProgram(vs, fs, name, queue=startupPrograms) {
+  return program(vs,sceneFragmentSource(fs),name,queue);
 }
 // generic uniform setter by value shape
 function setU(prog, name, v) {

@@ -3,12 +3,14 @@ const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
+    if(cache.ready) skyCapture.time=-Infinity;
     cache.ready=false; return;
   }
   const x=Cam.pos[0]+Waves.originX,z=Cam.pos[2]+Waves.originZ;
   const age=S.t-cache.time;
   const relocated=Math.hypot(Globe.dx(x-cache.x),z-cache.z,Cam.pos[1]-cache.y)>48;
-  const refresh=!cache.ready || age<0 || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  const refresh=!cache.ready || S.t<cache.presentedAt || age>1.2 || relocated || dot3(Sky.sunDir,cache.sun)<.9995;
+  cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
   const width=SHOWER_WIDTH/SHOWER_STRIPS;
@@ -21,6 +23,7 @@ function updateShowerAtlas(){
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     if(refresh){
+      skyCapture.time=-Infinity;
       cache.layer.fill(0);
       cache.changed.fill(-Infinity);
     } else {
@@ -177,7 +180,6 @@ function drawRainAndSpray(W, omit) {
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
-  const mistColor=add3(diffuse,scale3(sprayDirect,.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
   if (Spray.sheetCount) {
@@ -190,15 +192,33 @@ function drawRainAndSpray(W, omit) {
   Fish.drawRings(sprayLight);
   Spray.drawOverBow(sprayAmbient,sprayDirect);
   Whales.drawBreaths(omit);
-  const P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
-  setU(P,'uWhaleImpact',Whales.impact);
-  setU(P, 'uViewport', [RT.w, RT.h]);
-  setU(P, 'uCol', mistColor); setU(P, 'uBowCol', sprayLight);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.p);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sz);
-  gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
-  gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
+  if (Spray.pointSpan) {
+    const P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
+    setU(P,'uWhaleImpact',Whales.impact);
+    setU(P, 'uViewport', [RT.w, RT.h]);
+    setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5))); setU(P, 'uBowCol', sprayLight);
+    gl.bindVertexArray(Spray.mesh.vao);
+    const first=Spray.pointSpan===SPRAY_N ? 0 : Spray.firstPoint;
+    const end=first+Spray.pointSpan;
+    // Draw wrapped slots in ascending vertex-ID order, preserving their
+    // deterministic shapes and the original transparent blending order.
+    if (end>SPRAY_N) drawSprayRange(0,end-SPRAY_N);
+    drawSprayRange(first, Math.min(end,SPRAY_N)-first);
+    Spray.pointsDirty=false;
+  }
   gl.disable(gl.BLEND); gl.depthMask(true);
+}
+
+function drawSprayRange(first,count) {
+  if (Spray.pointsDirty) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, first*16, Spray.p, first*4, count*4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, first*4, Spray.sz, first, count);
+    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, first*12, Spray.v, first*3, count*3);
+  }
+  gl.drawArrays(gl.POINTS,first,count);
 }
 
 // Lightning is rendered into both current views, independently of the slower

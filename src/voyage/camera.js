@@ -41,7 +41,7 @@ const Cam = {
     this.ty += (Boat.y - this.ty) * (1 - Math.exp(-dt * 2.5));
     const aspect = RT.w / RT.h;
     this.atCrewEye=false;
-    if (CampShore.active) {
+    if (CampShore.active && !VoyageSurvival.swimmer) {
       CampShore.camera(this);
       this.near=.09;
       this.updateMatrices(aspect);
@@ -58,9 +58,17 @@ const Cam = {
     if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
     const deck=!!DeckWalk.previousView && !glancing && !TempleView.active && !fishing;
     if (DeckWalk.previousView) DeckWalk.showControls(deck && !Naturalist.active);
-    const sceneFrame = !glancing && !TempleView.active && !fishing && !passage;
+    const sceneFrame = !VoyageSurvival.swimmer && !glancing && !TempleView.active && !fishing && !passage;
     const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
-    if (glancing) {
+    if (VoyageSurvival.swimmer) {
+      const crew=VoyageSurvival.swimmer, heading=crew.heading;
+      const h=Waves.height(crew.x,crew.z), sx=Math.sin(heading), cz=Math.cos(heading);
+      const want=[crew.x-3.7*sx,h+1.38,crew.z-3.7*cz];
+      want[1]=Math.max(want[1],Waves.height(want[0],want[2])+.5);
+      this.pos=this.first?want:mix3(this.pos,want,1-Math.exp(-dt*8));
+      this.tgt=[crew.x+2.2*sx,h+.85,crew.z+2.2*cz];
+      this.up=[0,1,0]; this.fov=62*radiansPerDegree;
+    } else if (glancing) {
       const x=Globe.dx(companion.x-Waves.originX), z=companion.z-Waves.originZ;
       const bearing=Math.atan2(x-Boat.x,z-Boat.z);
       const rail=Boat.ship.beam*.5, h=Boat.ship.depth+1.3;
@@ -194,8 +202,8 @@ const Cam = {
       this.tgt=add3(this.pos,add3(scale3(ahead,Math.cos(p)),scale3(this.up,Math.sin(p))));
       this.fov = (this.deckEye && voyage?.deckFov || 66) * Math.PI / 180;
     }
-    if (!fishing && !TempleView.active && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
-    if (Cabin.shift) Cabin.animateCamera(this,helmDt);
+    if (!VoyageSurvival.swimmer && !fishing && !TempleView.active && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
+    if (!VoyageSurvival.swimmer && Cabin.shift) Cabin.animateCamera(this,helmDt);
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);

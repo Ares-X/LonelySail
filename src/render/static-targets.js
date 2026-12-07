@@ -177,6 +177,10 @@ let seaFilm, waveDetail;
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
+  // In the web build, start the requests before decode(), even if the cover is still loading.
+  for (const image of images) {
+    if (image.dataset.coastSrc) image.src=image.dataset.coastSrc;
+  }
   const surface={texture:gl.createTexture(),ready:false};
   function upload(){
     if(!images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))return;
@@ -207,6 +211,7 @@ function bakeShoreSurvey(){
     const cell=shoreEncoding.span*I.R/n, bed=new Float32Array(n*n), dist=new Float32Array(n*n);
     for(let y=0;y<n;y++)for(let x=0;x<n;x++)
       bed[y*n+x]=islHeightJ(I,(x+.5-n*.5)*cell,(y+.5-n*.5)*cell);
+    ShorePropagation.queue(I,layer,bed,n,shoreEncoding.span*I.R);
     dist.fill(shoreEncoding.distanceRange);
     for(let k=0;k<bed.length;k++){
       const h=bed[k];
@@ -248,7 +253,7 @@ function bakeShoreSurvey(){
 }
 // Each strip alternates between the layers. Light and premultiplied distances
 // always share the same history and weight, including on the sRGB path.
-const showerCapture={time:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
+const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0],strip:0,ready:false,
   changed:new Float64Array(SHOWER_STRIPS), layer:new Uint8Array(SHOWER_STRIPS),
   blend:new Float32Array(SHOWER_STRIPS)};
 const reflectionW = 512, reflectionH = 128;

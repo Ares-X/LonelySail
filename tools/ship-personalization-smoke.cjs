@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const {grantFixtureHull}=require('./fleet-fixture.cjs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
@@ -17,6 +18,7 @@ async function openFleet(page) {
   await page.locator('#fleet[open]').waitFor();
 }
 async function aboard(page,id) {
+  await grantFixtureHull(page,id);
   await openFleet(page);
   await page.locator('#fleet-list [data-ship="'+id+'"]').click();
   await page.locator('#fleet[open]').waitFor({state:'hidden'});

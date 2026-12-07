@@ -65,7 +65,7 @@ async function inventory(browser,game) {
       if(scripts.includes("QS.has('nostart')"))entries.push({id:'harbour-underway',title:'起航港 · 直接在航',query:'nostart',group:'港口与航行'});
       const actions=[
         ['buoy-trial','起航港 · 三门绕标','trial-start','','trial','打开航具后点「绕标试航」。'],
-        ['keeper-letter','起航港 · 捎上透镜','keeper-call','','letter','打开「灯岬来信」后点「捎上透镜，出港」。'],
+        ['keeper-letter','起航港 · 捎上引航灯','keeper-call','','letter','打开「灯岬来信」后点「捎上引航灯，出港」。'],
         ['manual-surge','起航港 · 异常长浪','sea-surge','','surge','打开航海手册，在海况操作中体验长浪。'],
         ['ledge-cast','灯岬礁坡 · 船边抛竿','fish-open','scene=fishing-ledge','cast','抵达钓位后按 F 备竿，点抛竿操作。']
       ];

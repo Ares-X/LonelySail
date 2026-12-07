@@ -80,8 +80,23 @@ async function main(){
     await page.keyboard.press('n');
     const ended=await seek(page,'landed',2);
     assert.deepEqual(await count(page,giant.name),{guide:before.guide+1,hold:before.hold},'巨鱼只在水里完成称量');
+    const markings=await page.evaluate(()=>{
+      GAME.render();
+      const shader=FishingVisual.shader, seed=Fishing.catchFish.visualSeed;
+      return {seed,expected:Array.from(new Float32Array(FishingVisual.skinMarking(seed))),
+        actual:Array.from(gl.getUniform(shader.p,shader.u.uMarking))};
+    });
+    assert.ok(Number.isInteger(markings.seed));
+    assert.deepEqual(markings.actual,markings.expected,'船舷称量时，鱼皮着色器使用这尾鱼的纹样');
     await page.locator('#fish-action').click(); await page.keyboard.press('n');
     assert.equal(await page.evaluate(()=>Fishing.phase),'ready');
+    const released=await page.evaluate(()=>{
+      GAME.render();
+      const fish=FishingVisual.freeSwimmer(), shader=FishingVisual.shader;
+      return {seed:fish?.visualSeed,actual:Array.from(gl.getUniform(shader.p,shader.u.uMarking))};
+    });
+    assert.equal(released.seed,markings.seed);
+    assert.deepEqual(released.actual,markings.actual,'游离船舷的鱼仍显示同一组花纹');
     assert.deepEqual(await count(page,giant.name),{guide:before.guide+1,hold:before.hold},'放流与重复按键不重复结算');
     await page.waitForFunction(()=>Ledger.state.logbook.voyages.some(v=>v.events.some(e=>e.label.startsWith('放流'))));
     const release=await page.evaluate(()=>Ledger.state.logbook.voyages.flatMap(v=>v.events).filter(e=>e.id.startsWith('fish:')));

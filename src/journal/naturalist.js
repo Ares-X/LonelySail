@@ -40,21 +40,21 @@ const Naturalist = {
   },
   validateArchiveAlbum(journal,version) {
     if (version===1 && journal?.photos===undefined) return false;
-    if (!Array.isArray(journal?.photos) || journal.photos.length>this.capacity) throw Error('备份的相册格式无效。');
+    if (!Array.isArray(journal?.photos) || journal.photos.length>this.capacity) throw Error('备份的图册格式无效。');
     const ids=new Set(), prefix='data:image/jpeg;base64,';
     let complete=true;
     for (const photo of journal.photos) {
-      if (typeof photo?.id!=='string' || !photo.id.trim() || ids.has(photo.id)) throw Error('备份的相片编号无效或重复。');
+      if (typeof photo?.id!=='string' || !photo.id.trim() || ids.has(photo.id)) throw Error('备份的图册记录编号无效或重复。');
       ids.add(photo.id);
       if (photo.image==null) {
-        if (version!==1) throw Error('备份缺少相片原图。');
+        if (version!==1) throw Error('备份缺少图册原图。');
         complete=false; continue;
       }
       let jpeg='';
       if (typeof photo.image==='string' && photo.image.startsWith(prefix)) {
         try { jpeg=atob(photo.image.slice(prefix.length)); } catch {}
       }
-      if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的相片原图不是完整的 JPEG。');
+      if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的图册原图不是完整的 JPEG。');
     }
     return complete;
   },
@@ -63,7 +63,7 @@ const Naturalist = {
       const image=new Image();
       image.src=photo.image;
       try { await image.decode(); }
-      catch { throw Error('备份的相片原图无法读取。'); }
+      catch { throw Error('备份的图册原图无法读取。'); }
     }
   },
   restoreArchiveAlbum(next,current,store,complete) {
@@ -77,7 +77,7 @@ const Naturalist = {
     }
   },
   open() {
-    if (Fishing.phase!=='off') { UI.toast('先收竿，再取出相机。'); return; }
+    if (Fishing.phase!=='off') { UI.toast('先收竿，再举起望远镜。'); return; }
     Cabin.close();
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
@@ -107,7 +107,7 @@ const Naturalist = {
       const toward=compassPoint(bearingDeg(-nearby.heading));
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
-    let text=VoyageEncounters.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
@@ -147,6 +147,8 @@ const Naturalist = {
       }
     }
     for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    const turtle=SeaTurtle.sighting();
+    if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
     if (lantern?.id===DriftLantern.id) {
       const light=DriftLantern.sighting(lantern);
@@ -157,7 +159,7 @@ const Naturalist = {
   async capture() {
     if (!window.GAME || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
     const subject=this.subject();
-    if (!subject) { this.report('取景框里没有可以记录的发现，转转视角或拉近试试。'); return; }
+    if (!subject) { this.report('望远镜里没有可记下的发现，转个方向或调高倍率试试。'); return; }
     this.saving=true; byId('nature-shutter').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));
@@ -182,12 +184,12 @@ const Naturalist = {
         }
         return false;
       });
-      if (!visible) { this.report('船帆或山影挡着了，换个角度再拍。'); return; }
+      if (!visible) { this.report('船帆或山影挡住了，换个方向再看。'); return; }
       const photo={id:crypto.getRandomValues(new Uint32Array(4)).join('-'),title:subject.title,
         ...VoyageLog.position(),ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
       const observation=VoyageLog.photoEvent(photo);
       const discovered=await Ledger.change(draft=>{
-        if (draft.journal.photos.length>=this.capacity) throw new Error('相册已满，请在手记中移除一张照片。');
+        if (draft.journal.photos.length>=this.capacity) throw new Error('图册已满，请先移除一条记录。');
         draft.journal.photos.unshift(photo);
         VoyageLog.merge(draft.logbook,observation);
         const id=subject.encounter;
@@ -197,7 +199,7 @@ const Naturalist = {
       });
       this.report(discovered ? '记下了海上发现 · '+VoyageEncounters.names[subject.encounter] :
         '已收入手记 · '+photo.title+' · '+photo.clock);
-    } catch(error) { this.report(error.message || '照片未能保存。'); }
+    } catch(error) { this.report(error.message || '记录未能保存。'); }
     finally { this.saving=false; byId('nature-shutter').disabled=false; }
   },
   render(root) {
@@ -214,8 +216,8 @@ const Naturalist = {
       return button;
     };
     const head=make('div','nature-head'), names=make('div');
-    names.append(make('h3','','航海相册'),make('span','nature-count',photos.length+' / '+this.capacity+' 张'));
-    const start=action('camera',Fishing.phase==='off'?'取出相机':'先收竿再取景',()=>this.open());
+    names.append(make('h3','','航海图册'),make('span','nature-count',photos.length+' / '+this.capacity+' 张'));
+    const start=action('zoom',Fishing.phase==='off'?'举起望远镜':'先收竿再观察',()=>this.open());
     start.id='nature-open'; start.disabled=Fishing.phase!=='off'; head.append(names,start);
     const waters=action('map','海图上标记观鲸水域',()=>{
       UI.locateOnChart(SeaRegions.places.find(sea=>sea.id==='lantern-gyre'));
@@ -230,15 +232,15 @@ const Naturalist = {
       }
       text.append(make('strong','',entry.title),meta);
       const remove=make('button','nature-remove'); remove.type='button';
-      remove.append(officeIcon('trash')); remove.title='移除照片'; remove.setAttribute('aria-label','移除照片 · '+entry.title);
+      remove.append(officeIcon('trash')); remove.title='移除记录'; remove.setAttribute('aria-label','移除记录 · '+entry.title);
       remove.onclick=async ()=>{
-        if (!await confirmAction('移除照片','从相册中移除「'+entry.title+'」？','移除')) return;
+        if (!await confirmAction('移除记录','从图册中移除「'+entry.title+'」？','移除')) return;
         try { await Ledger.change((d,store)=>{
           d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); store.delete('photo:'+entry.id);
         }); }
         catch(error) { UI.toast(error.message); }
       };
-      const postcard=action('camera','明信片',()=>{
+      const postcard=action('post','明信片',()=>{
         VoyageJournal.photo=entry;
         PortOffice.visit('postcard');
       });
@@ -252,7 +254,7 @@ const Naturalist = {
       const site=make('section','nature-site'), image=make('div','nature-site-image'), copy=make('div','nature-site-copy');
       image.setAttribute('aria-hidden','true');
       copy.append(make('small','','观鲸海域'),make('strong','','南回海盆'),
-        make('p','','听到鲸息后循游向取景，等鲸背浮出或鲸尾入水时拍摄。照片会收入相册。'),waters);
+        make('p','','循着鲸息举镜观察，等鲸背浮出或鲸尾入水时把所见记入图册。'),waters);
       site.append(image,copy); root.replaceChildren(head,site,index);
     } else {
       index.append(waters);

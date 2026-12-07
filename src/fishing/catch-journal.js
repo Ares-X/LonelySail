@@ -2,13 +2,14 @@
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
 // that was landed. Project just the selected specimen into paper and ink;
 // browsing the book does not allocate sailing meshes or touch the live GL state.
-function drawFishPlate(canvas, fish, unlocked) {
+function drawFishPlate(canvas, fish, unlocked, visualSeed) {
   const rect=canvas.getBoundingClientRect(), dpr=clamp(window.devicePixelRatio||1,1.5,2);
   const w=Math.round(rect.width*dpr), h=Math.round(rect.height*dpr);
   if (!w || !h) return;
-  const key=[fish.id,unlocked,w,h].join('/');
+  const key=[fish.id,unlocked,w,h,visualSeed].join('/');
   if (canvas.dataset.plate===key) return;
   const mesh=FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
+  const marking=FishingVisual.skinMarking(visualSeed);
   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
   const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
   const ct=Math.cos(tilt), st=Math.sin(tilt), eel=fish.shape==='eel';
@@ -45,7 +46,7 @@ function drawFishPlate(canvas, fish, unlocked) {
       if (near<=depth[idx]) continue;
       depth[idx]=near;rgba[out+3]=255;
       if (!unlocked) continue;
-      const z=a*pos[i+2]+u*pos[i+5]+v*pos[i+8], fy=a*pos[i+1]+u*pos[i+4]+v*pos[i+7];
+      const bodyZ=a*pos[i+2]+u*pos[i+5]+v*pos[i+8], z=bodyZ+marking[0], fy=a*pos[i+1]+u*pos[i+4]+v*pos[i+7];
       let wash=1;
       if (mat===1) {
         const flank=smooth(-.32,-.20,z)*(1-smooth(.23,.33,z));
@@ -72,6 +73,15 @@ function drawFishPlate(canvas, fish, unlocked) {
         const row=Math.floor(fy*77), lx=z*88+(row%2)*.5, ly=fy*77-row;
         const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
         wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
+      }
+      if ((mat===1 || mat===8) && marking[3]>0) {
+        const qx=(bodyZ-marking[1])/marking[3];
+        if (qx>=-1 && qx<2.2) {
+          const height=pattern===9?a*pos[i]+u*pos[i+3]+v*pos[i+6]:fy;
+          const qy=(height-marking[2])/(.22*marking[3])+qx*(.35+marking[0]*21);
+          const flecks=Math.max(1-smooth(.40,1,qx*qx+qy*qy),.76*(1-smooth(.08,.64,(qx-1.36)**2+(qy-.75)**2)));
+          wash*=Math.pow(1-.43*flecks*(pattern===9?smooth(0,.02,fy):1),1/2.2);
+        }
       }
       for(let c=0;c<3;c++) rgba[out+c]=(a*tone[i+c]+u*tone[i+3+c]+v*tone[i+6+c])*wash;
     }
@@ -100,7 +110,7 @@ function drawFishPlate(canvas, fish, unlocked) {
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
 const FishGuide = {
-  selected:null, target:null, targetGround:'', targetWeight:0, targetKey:'lone-sail.fishing-target',
+  selected:null, target:null, targetGround:'', targetWeight:0, targetKey:voyageProgressPrefix()+'fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
     for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));
@@ -249,8 +259,14 @@ const FishGuide = {
   },
   paint() {
     const plate=byId('fish-plate');
-    if (this.selected && plate.clientWidth && byId('fish-book').open && !byId('fish-folio').hidden)
-      drawFishPlate(plate,this.selected,!!Fishing.records[this.selected.id]);
+    if (this.selected && plate.clientWidth && byId('fish-book').open && !byId('fish-folio').hidden) {
+      const record=Fishing.records[this.selected.id], sample=this.plateSample(record);
+      drawFishPlate(plate,this.selected,!!record,specimenVisualSeed(sample));
+    }
+  },
+  plateSample(record) {
+    if (Fishing.phase==='landed' && Fishing.catchFish?.species===this.selected) return Fishing.catchFish;
+    return record?.latest || record?.heaviest || record?.first;
   },
   suggestBait(fish) {
     const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id));
@@ -307,7 +323,10 @@ const FishGuide = {
     el.dataset.unlocked=String(found);
     byId('fish-name').textContent=f.name; byId('fish-seal').textContent=found?'已入册':'待发现';
     byId('fish-plate').setAttribute('aria-label',f.name+(found?'的彩色标本图':'的待发现轮廓'));
-    byId('fish-caption').textContent=fishingRarities[f.rarity]+' · '+fishingGrounds[home].name;
+    const sample=this.plateSample(r);
+    const label=sample===Fishing.catchFish?'本次鱼获':r?.latest?'最近一尾':r?.heaviest?'最重一尾':'首获';
+    byId('fish-caption').textContent=sample?label+' · '+fishingGrounds[sample.bite?.ground ?? sample.ground].name+
+      ' · '+Math.round(sample.length*100)+' 厘米':fishingRarities[f.rarity]+' · '+fishingGrounds[home].name;
     const facts=byId('fish-facts'), rows=document.createDocumentFragment();
     const add=(label,text)=>{
       const pair=document.createElement('div'), term=document.createElement('dt'), value=document.createElement('dd');

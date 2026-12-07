@@ -194,6 +194,57 @@ async function walkTo(page,session,axes,u,v,advance=tick) {
   assert.fail(`Could not walk to ${u},${v} from ${JSON.stringify(await locationOnSite(page))}`);
 }
 
+function fireState(page) {
+  return page.evaluate(()=>{
+    const {fire,light,elapsed}=CampLife.sample();
+    return {fire,light,elapsed};
+  });
+}
+
+async function fireCycle(page,press) {
+  await page.waitForFunction(()=>{
+    GAME.step(.05);
+    return Snd.ready && Snd.ctx.state==='running' && CampAudio.visit===CampLife.sample().visit;
+  });
+  const before=await fireState(page);
+  const soundBefore=await page.evaluate(()=>CampAudio.stats().woodEvents);
+  await page.locator('#camp-add-wood')[press]();
+  await page.evaluate(()=>GAME.step(.05));
+  const cold=await fireState(page);
+  assert.equal(cold.fire.state,'out');
+  assert.equal(cold.fire.feedId,before.fire.feedId+1);
+  assert.equal(cold.fire.addedLogs,before.fire.addedLogs+1);
+  assert.deepEqual([cold.fire.flame,cold.fire.heat,cold.light.intensity,cold.light.coalHeat],[0,0,0,0]);
+  assert.equal(await page.evaluate(()=>CampAudio.stats().woodEvents),soundBefore+1);
+
+  await page.locator('#camp-ignite')[press]();
+  await tick(page,2);
+  const lit=await fireState(page);
+  assert.equal(lit.fire.state,'small');
+  assert.ok(lit.fire.flame>0 && lit.light.intensity>0 && lit.light.coalHeat>0);
+
+  await page.locator('#camp-bank')[press]();
+  const banked=await fireState(page);
+  assert.equal(banked.fire.state,'embers');
+  assert.deepEqual([banked.fire.flame,banked.light.intensity],[0,0]);
+  assert.ok(banked.fire.embers>0 && banked.light.coalHeat>0);
+
+  await page.locator('#camp-add-wood')[press]();
+  await tick(page,2);
+  const relit=await fireState(page);
+  assert.equal(relit.fire.state,'small');
+  assert.equal(relit.fire.feedId,banked.fire.feedId+1);
+  assert.ok(relit.fire.flame>0 && relit.light.intensity>0);
+
+  await page.locator('#camp-extinguish')[press]();
+  const out=await fireState(page);
+  assert.equal(out.fire.state,'out');
+  assert.deepEqual([out.fire.flame,out.fire.embers,out.fire.heat,out.light.intensity,out.light.coalHeat],[0,0,0,0,0]);
+  assert.ok(out.fire.smoke>0 && out.light.smoke>0);
+  await tick(page,6);
+  assert.ok((await fireState(page)).fire.smoke<out.fire.smoke);
+}
+
 async function cook(page,press) {
   await page.locator('#camp-ignite')[press]();
   await tick(page,.5);
@@ -207,7 +258,10 @@ async function cook(page,press) {
   await page.evaluate(()=>{
     for(let i=0;i<600 && CampCooking.round.faces[0]<.40;i++) GAME.step(.1,0);
     if(CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
+    GAME.step(.05);
   });
+  assert.ok(await page.evaluate(()=>CampAudio.loops.get('sizzle')?.source.buffer===Snd.foley.campSizzle),
+    'Fish on the grill plays the sampled sizzle');
   await page.locator('#camp-turn')[press]();
   await page.evaluate(()=>{
     for(let i=0;i<600 && byId('camp-serve').disabled;i++) GAME.step(.1,0);
@@ -215,7 +269,23 @@ async function cook(page,press) {
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
   await page.locator('#camp-serve')[press]();
   await page.waitForFunction(()=>!Ledger.state.fishMarket.hold.sardine && !CampCooking.round);
+  await page.waitForFunction(()=>{GAME.step(.05); return !CampAudio.loops.has('sizzle');});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
+}
+
+async function fillHearth(page,press) {
+  const button=page.locator('#camp-add-wood');
+  await button[press]();
+  await page.evaluate(()=>GAME.step(.05));
+  assert.equal(await button.isDisabled(),true,'A full hearth disables the wood control');
+  const full=await fireState(page);
+  const audio=await page.evaluate(()=>CampAudio.stats().woodEvents);
+  // The action also has to reject stale or duplicate input at the capacity limit.
+  assert.equal(await page.evaluate(()=>CampLife.act('add')),false);
+  await page.evaluate(()=>GAME.step(.05));
+  const rejected=await fireState(page);
+  assert.deepEqual([rejected.fire.feedId,rejected.fire.addedLogs],[full.fire.feedId,4]);
+  assert.equal(await page.evaluate(()=>CampAudio.stats().woodEvents),audio);
 }
 
 async function ashore(page,session,anchor,mode) {
@@ -227,10 +297,30 @@ async function ashore(page,session,anchor,mode) {
   await capture(page,mode+'-dawn');
   const landing=await locationOnSite(page);
   assert.ok(Math.hypot(landing.u,landing.v)>4,'Arrive on the beach and walk to the hearth');
+  assert.equal(await page.evaluate(()=>Snd.actionFoleyReady),true,'Camp sound samples decode');
+  await page.evaluate(()=>{
+    window.campFootsteps=[];
+    const voice=CampAudio.voice;
+    CampAudio.voice=function(name,...args){
+      const audio=voice.call(this,name,...args);
+      if (name==='stepA' || name==='stepB') {
+        const cue=name==='stepA'?'campStepA':'campStepB';
+        campFootsteps.push({name,sampled:audio.source.buffer===Snd.foley[cue]});
+      }
+      return audio;
+    };
+  });
   const axes=await walkingAxes(page,session);
   await walkTo(page,session,axes,1.3,-.8);
+  const footsteps=await page.evaluate(()=>campFootsteps.slice());
+  assert.deepEqual([...new Set(footsteps.map(step=>step.name))].sort(),['stepA','stepB'],'Walking alternates footsteps');
+  assert.ok(footsteps.every(step=>step.sampled),'Walking plays the camp recordings');
+  await tick(page,.5);
+  assert.equal(await page.evaluate(()=>campFootsteps.length),footsteps.length,'Stationary sailors make no footsteps');
   assert.equal(await page.evaluate(()=>CampLife.inReach()),true);
+  await fireCycle(page,press);
   await cook(page,press);
+  await fillHearth(page,press);
   await walkTo(page,session,axes,1.3,-3.5);
   await page.evaluate(()=>Weather.jumpHour(22));
   await tick(page,12);
@@ -239,9 +329,10 @@ async function ashore(page,session,anchor,mode) {
     objects:harbourRenderer.camp.drawCounts.main,clock:Weather.hour}));
   assert.ok(flame.draws>0 && flame.objects>0 && flame.clock>21,JSON.stringify(flame));
   await page.locator('#shore-help')[press]();
-  const pausedAt=await page.evaluate(()=>S.simT);
+  const paused=await fireState(page);
   await tick(page,.5);
-  assert.equal(await page.evaluate(()=>S.simT),pausedAt,'Shoreside help must pause the voyage and camp clock');
+  assert.equal(await page.evaluate(()=>S.simT),paused.elapsed,'Shoreside help must pause the voyage clock');
+  assert.deepEqual(await fireState(page),paused,'Shoreside help must preserve the shared fire and light sample');
   await page.locator('#weather-mode').selectOption({label:'中雨'});
   await page.evaluate(()=>Weather.jumpHour(9));
   await tick(page,30);
@@ -296,9 +387,22 @@ async function repeatedVisits(page,baseline) {
     assert.ok(ready.ready && !ready.hidden,JSON.stringify({n,ready}));
     await page.locator('#shore-land').click();
     await tick(page,.1);
-    // Alternate fully loaded and immediate exits to cover late GLTF callbacks.
-    if(n%2===0) await waitForProps(page);
-    await page.evaluate(()=>GAME.render());
+    // Alternate a fully rendered fire with an immediate exit during GLTF loading.
+    if(n%2===0) {
+      await waitForProps(page);
+      const axes=await walkingAxes(page,null);
+      await walkTo(page,null,axes,1.3,-.8);
+      await page.locator('#camp-ignite').click();
+      await tick(page,2);
+      const active=await page.evaluate(()=>{
+        const before=CampFirePass.stats.draws;
+        GAME.render();
+        const {draws,targets,programs}=CampFirePass.stats;
+        return {submissions:draws-before,targets,programs,error:gl.getError()};
+      });
+      assert.ok(active.submissions>0 && active.targets>0 && active.programs>0 && !active.error,
+        `Fire must render before leaving visit ${n+1}: ${JSON.stringify(active)}`);
+    }
     const stats=await leave(page,'click');
     assert.deepEqual([stats.geometry,stats.textures],[baseline.geometry,baseline.textures],`Resource count after visit ${n+1}: ${JSON.stringify(stats)}`);
   }

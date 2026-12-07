@@ -56,7 +56,7 @@ async function log(page) {
     await log(page);
     const entries=page.locator('.voyage-log-history li');
     assert.equal(await entries.count(),2);
-    assert.match(await entries.last().textContent(),/拍下鲸/);
+    assert.match(await entries.last().textContent(),/记下鲸/);
     await page.locator('.voyage-log-history textarea').fill('清晨遇见鲸，回航再去寻它。');
     await page.getByRole('button',{name:'保存笔记'}).click();
     await page.waitForFunction(()=>Ledger.state.logbook.voyages[0]?.note.includes('清晨遇见鲸'));
@@ -72,7 +72,7 @@ async function log(page) {
     await page.locator('#chart').waitFor();
     const mark=await page.evaluate(()=>({name:Chart.target.name,
       x:Chart.target.x,z:Chart.target.z,photo:Ledger.state.journal.photos[0],pilot:PassagePilot.target}));
-    assert.match(mark.name,/拍下鲸/);
+    assert.match(mark.name,/记下鲸/);
     assert.equal(mark.x,mark.photo.x);
     assert.equal(mark.z,mark.photo.z);
     assert.equal(mark.pilot,null);
@@ -111,6 +111,14 @@ async function log(page) {
     await page.waitForFunction(()=>window.GAME && Ledger.loaded);
     await log(page);
     assert.match(await page.locator('.voyage-log-history textarea').first().inputValue(),/清晨遇见鲸/);
+    await page.evaluate(()=>Ledger.change(draft=>{
+      const event=draft.logbook.voyages[0].events.find(e=>e.id.startsWith('photo:'));
+      event.label='拍下鲸息';
+    }));
+    await page.locator('#voyage-log-search').fill('记下鲸息');
+    await page.locator('.voyage-log-history li').filter({hasText:'记下鲸息'}).waitFor();
+    assert.equal(await page.evaluate(()=>Ledger.state.logbook.voyages[0].events.find(e=>e.id.startsWith('photo:')).label),'拍下鲸息');
+    await page.locator('#voyage-log-search').fill('');
 
     const persistence=await page.evaluate(async()=>{
       const book=Ledger.state.logbook;

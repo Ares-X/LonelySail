@@ -1,7 +1,7 @@
 /* ---------- a seat under the stern shelter ---------- */
 const Cabin = {
   active:false, interior:false, lit:true, steady:false, tea:false, lookYaw:.18, lookPitch:-.047, shift:null,
-  preference:'lone-sail.cabin-steady', notebook:'lone-sail.cabin-note',
+  preference:'lone-sail.cabin-steady', notebook:voyageProgressPrefix()+'cabin-note',
   preferenceMedia:matchMedia('(prefers-reduced-motion: reduce)'),
   init() {
     this.controls=byId('cabin-controls');
@@ -41,6 +41,7 @@ const Cabin = {
     DeckWalk.close();
     closeDeckTools(); previewHarbour();
     this.interior=Boat.ship.id==='junk';
+    if(this.interior) CabinFittings.load();
     this.previous={mode:Cam.mode,encounter:Cam.encounter,frameX:Cam.frameX,frameY:Cam.frameY,
       minFrameAspect:Cam.minFrameAspect,yawOff:Cam.yawOff,pitch:Cam.pitch,lensScale:Cam.lensScale,deckEye:Cam.deckEye};
     this.beginShift(true);
@@ -117,12 +118,17 @@ const Cabin = {
     this.tea=!this.tea;
     this.lookYaw=this.tea&&this.interior?-.55:-.20;
     this.lookPitch=this.tea&&this.interior?-.33:-.086;
-    if(this.tea && this.interior) {
+    if(this.tea && this.active && this.interior) {
       activateVoyageAudio();
       if(Snd.ready && Snd.ctx.state==='running'){
         const t=Snd.ctx.currentTime,out=Snd.fxPan(-.18,.12);
-        Snd.tone(t,.12,1570,910,.028,out,'sine',.006);
-        Snd.burst(Snd.pink,t+.13,.29,980,.85,.044,'bandpass',out,.06,620);
+        const recording=Snd.playFoley('cabinCup',t,1,.33,out);
+        if(recording) recording.onended=()=>out.disconnect();
+        else {
+          Snd.tone(t,.12,1570,910,.028,out,'sine',.006);
+          const tail=Snd.burst(Snd.pink,t+.13,.29,980,.85,.044,'bandpass',out,.06,620);
+          tail.s.addEventListener('ended',()=>out.disconnect(),{once:true});
+        }
       }
     }
     this.sync();

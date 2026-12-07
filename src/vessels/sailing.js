@@ -14,7 +14,7 @@ function measureCanvas(square,...pieces) {
   }
   return {area,y:yMoment/area,z:zMoment/area,low,high,chord:area/(high-low)};
 }
-function rigAirState(sails) {
+function rigAirState(sails, ship, mastPlan) {
   const panels=[], byPlan=new Map();
   let area=0,height=0,balanceZ=0;
   const loads=sails.map(sail=>{
@@ -25,7 +25,8 @@ function rigAirState(sails) {
     area+=p.area; height+=p.area*p.y; balanceZ+=p.area*(sail.z+p.z);
     return panel;
   });
-  return {sails,panels,loads,area,height:height/area,balanceZ:balanceZ/area};
+  return {sails,panels,loads,area,height:height/area,balanceZ:balanceZ/area,
+    strain:RigStrain.create(mastPlan,panels,ship,area)};
 }
 function sailCoef(a) {
   // a: angle of attack (rad, 0..PI). returns [CL, CD]
@@ -36,9 +37,10 @@ function sailCoef(a) {
   const sa = Math.sin(a);
   return [CL, 0.06 + 0.15 * CL * CL + 1.25 * sa * sa];
 }
-function sailForces(boat,sails,windX,windZ,dt) {
-  if(boat.airRig?.sails!==sails) boat.airRig=rigAirState(sails);
-  const rig=boat.airRig, ship=boat.ship;
+function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
+  if(boat.airRig?.sails!==sails) boat.airRig=rigAirState(sails,boat.ship,mastPlan);
+  const rig=boat.airRig, ship=boat.ship, strain=RigStrain.enabled?rig.strain:null;
+  if (strain) RigStrain.begin(strain);
   const cr=Math.cos(boat.roll),sr=Math.sin(boat.roll),cp=Math.cos(boat.pitch),sp=Math.sin(boat.pitch);
   // Angular velocity in the rotating hull frame, for Ry(heading) Rx(pitch) Rz(roll).
   const wx=boat.pv*cr+boat.yawRate*cp*sr, wy=-boat.pv*sr+boat.yawRate*cp*cr, wz=boat.rv-boat.yawRate*sp;
@@ -127,6 +129,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
     // is integrated once per physical sail, including its exposed fraction.
     const areaShare=cut.area*p.open/rig.area, scale=areaShare*ship.drive*(.011/.6125);
     const fx=scale*(p.pressure*p.nx+qAir*tangent*p.cx), fz=scale*(p.pressure*p.nz+qAir*tangent*p.cz);
+    if (strain) RigStrain.load(p,fx,fz);
     side+=cr*fx; drive+=cp*fz+sr*sp*fx; vertical+=cp*sr*fx-sp*fz;
     heel+=fx*p.y/rig.height;
     yaw+=(p.z-rig.balanceZ-.018*ship.length)*fx-p.x*fz;
@@ -136,6 +139,7 @@ function sailForces(boat,sails,windX,windZ,dt) {
       jibArea+=areaShare; jibBillow+=areaShare*p.billow; jibLuff+=areaShare*p.luff;
     }
   }
+  if (strain) RigStrain.finish(strain,dt);
   boat.billow=billow/Math.max(.001,openArea); boat.luff=luff/Math.max(.001,openArea);
   boat.jibBillow=jibBillow/Math.max(.001,jibArea); boat.jibLuff=jibLuff/Math.max(.001,jibArea);
   boat.alpha=alpha/Math.max(.001,openArea); boat.sailLoadRevision++;
@@ -406,8 +410,9 @@ function sampleHullFlow(state, sections, sinH, cosH) {
   }
   return waveResistance;
 }
+function keelDraft(ship) { return 1.3*ship.depth+ship.loadDraft; }
 function keelContact(x, z, sinH, cosH, ship, sections, extraDraft=0) {
-  const draft = 1.3 * ship.depth + ship.loadDraft + extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
+  const draft = keelDraft(ship)+extraDraft, wx = x + Waves.originX, wz = z + Waves.originZ;
   let floor = -draft, contact = null;
   for (const I of Islands.active) {
     const dx = wx - I.x, dz = wz - I.z, reach = I.R * 1.6 + ship.length;
@@ -474,7 +479,8 @@ const Boat = {
     }
     const lee = this.lee, ship = this.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
     const sections = waterplanes.get(ship), sameHull = this.waterShip === ship;
-    const cargoKg = Freight.cargoKg;
+    const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30;
+    const cargoKg = Freight.cargoKg+waterKg;
     const massKg = this.massKg = sections.hydro.dryMassKg + cargoKg;
     // Horizontal force coefficients are calibrated at the design displacement.
     const massRatio = sections.hydro.dryMassKg / massKg;
@@ -501,7 +507,7 @@ const Boat = {
       const yard=lee*tack*clamp(Math.PI/2-bFree,0,1.04);
       this.yard+=(yard-this.yard)*-Math.expm1(-dt*1.9);
     }
-    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt);
+    const rigForce=sailForces(this,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
     const windage=.0011*aws*aws;
     const propulsion=(1+.12*fit.rig)*(1-.003*Math.max(0,70-fit.condition));
     const Fx=rigForce.side+windage*uF[0], Fz=rigForce.drive*propulsion+windage*uF[1];
@@ -682,6 +688,7 @@ const Boat = {
     this.wet = clamp(this.wet + W.rain * .8 * dt - dt * .03, 0, 1);
     this.model = M4.trs([this.x, this.y, this.z], this.heading, this.pitch, this.roll);
     this.inv = M4.inv(this.model);
+    DeckWash.update(this,dt,W.wind);
     // The buoyancy probes already have water height and vertical velocity.
     // Keep the highest soaked fibres longer than the free film draining below.
     for(const row of sections.hydro.rows){
@@ -715,6 +722,10 @@ const Boat = {
 const SPRAY_N = 2400;
 const Spray = {
   p: new Float32Array(SPRAY_N * 4), sz: new Float32Array(SPRAY_N).fill(0.15), v: new Float32Array(SPRAY_N * 3), life: new Float32Array(SPRAY_N), g: new Float32Array(SPRAY_N), next: 0, mesh: null,
+  // The newest emissions form a circular span. Short-lived drops can expire
+  // inside it while an older drop is still airborne.
+  pointSpan: 0, pointsDirty: false,
+  get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
   sheets: new Float32Array(64 * 16), sheetCount: 0, sheetVAO: null, sheetBuffer: null,
   deckBursts: [],
   bowClock: new Float32Array(4), bowShip: null,
@@ -736,6 +747,7 @@ const Spray = {
       this.bowShip = ship; this.sheetCount = 0; this.deckBursts.length = 0; this.bowClock.set([.68, .17, .37, .84]);
       bowHead.fill(0);
       for (let i = 0; i < SPRAY_N; i++) if (this.sz[i] < 0) this.p[i * 4 + 3] = 0;
+      this.pointsDirty = true;
     }
     if (!Boat.waterborne) { bowHead.fill(0); return; }
     const f = Boat.fwd(), fore = waterplanes.get(ship)[0].z, water=Boat.waterFlow;
@@ -882,6 +894,8 @@ const Spray = {
   },
   emit(pos, vel, spread, life, g = 1, size = 0.15) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
+    this.pointSpan = Math.min(this.pointSpan + 1, SPRAY_N);
+    this.pointsDirty = true;
     this.p.set([pos[0], pos[1], pos[2], 1], i * 4);
     this.v[i * 3] = vel[0] + (voyageRandom() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (voyageRandom() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (voyageRandom() - .5) * spread;
     this.life[i] = life * (0.7 + voyageRandom() * 0.6); this.g[i] = g;
@@ -894,7 +908,11 @@ const Spray = {
         this.sheets.copyWithin(a, last, last + 16);
       }
     }
-    for (let i = 0; i < SPRAY_N; i++) {
+    if (!this.pointSpan) return;
+    this.pointsDirty = true;
+    const end = this.firstPoint + this.pointSpan;
+    for (let slot = this.firstPoint; slot < end; slot++) {
+      const i = slot < SPRAY_N ? slot : slot - SPRAY_N;
       if (this.p[i * 4 + 3] <= 0) continue;
       const g = this.g[i];
       this.v[i * 3 + 1] -= 9.81 * g * dt;
@@ -904,8 +922,10 @@ const Spray = {
       this.p[i * 4] += this.v[i * 3] * dt; this.p[i * 4 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 4 + 2] += this.v[i * 3 + 2] * dt;
       this.p[i * 4 + 3] = Math.max(0, this.p[i * 4 + 3] - dt / this.life[i]);
     }
+    while (this.pointSpan && this.p[this.firstPoint * 4 + 3] <= 0) this.pointSpan--;
   },
   shift(dx, dz) {
+    this.pointsDirty = true;
     for (let i = 0; i < SPRAY_N; i++) { this.p[i * 4] -= dx; this.p[i * 4 + 2] -= dz; }
     for (let i = 0; i < this.sheetCount; i++) { this.sheets[i * 16] -= dx; this.sheets[i * 16 + 2] -= dz; }
     for (const burst of this.deckBursts) { burst.origin[0] -= dx; burst.origin[2] -= dz; }

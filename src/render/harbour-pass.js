@@ -25,7 +25,7 @@ const unlitWorldProp={colour:towerLight,lamp:[0,0,0],intensity:0,secondLamp:unli
 function lightHarbourPort(object) {
   const floating=object.port.id==='home', fitted=!!Ledger.state?.freight?.lensInstalled;
   const escort=FogVoyage.live;
-  // Before the lens is fitted the escort can earn a single guiding oil wick.
+  // Before the signal lamps are fitted the escort can earn a single guiding oil wick.
   const wick=!floating && !fitted && escort?.stage==='escort' && escort.leg===FogWater.routes[escort.route].length-1;
   const light=object.light;
   light.colour=floating||wick ? warmHarbourLight : greenHarbourLight;
@@ -65,21 +65,27 @@ function bindHarbourPass(P,pass) {
 function drawHarbourPass(P,objects,pass) {
   const sample=CampLife.sample();
   const campFrame=sample && {sample,site:CampLife.site,roof:CampLife.roof,sky:Sky,storageScale:storageScale[0]};
-  harbourRenderer.drawPass({
-    objects,campFrame,camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
+  const berth=HarbourScene.ports[0], {port,work}=berth;
+  const berthX=Globe.dx(port.x-Waves.originX)+work.x, berthZ=port.z-Waves.originZ+work.z;
+  const closeToCargo=Math.hypot(berthX-pass.eye[0],berthZ-pass.eye[2])<115;
+  const cargoFrame=closeToCargo && {berth,visible:objects.includes(berth),sky:Sky,weather:Weather.cur,
+    flash:Storm.flash,storageScale:storageScale[0]};
+  const texturedProps=harbourRenderer.drawPass({
+    objects,campFrame,cargoFrame,turtleFrame:SeaTurtle.frame(pass),
+    camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
     framebuffer:pass.framebuffer,width:pass.width,height:pass.height,
     writePassUniforms:program=>bindHarbourPass(program,pass),
     writeObjectUniforms:bindHarbourObject
   });
-  if (campFrame) {
-    // Three uploads the stone's base colour, normals and packed material
-    // maps on its low texture units. The atmosphere and ocean share 3–5.
+  if (texturedProps) {
+    // Three uploads model material maps on its low texture units. Restore
+    // the voyage's atmosphere, reflection and shadow inputs on units 3–5.
     gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,WMap.tex);
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
     gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,shadowTex);
     gl.activeTexture(gl.TEXTURE0);
   }
-  if (objects.length || campFrame) gl.useProgram(P.p);
+  if (objects.length || texturedProps) gl.useProgram(P.p);
 }
 
 // Reused synchronously by both colour passes. Each record has its own model
@@ -103,10 +109,10 @@ function drawHarbourObjects(P,pass,lights) {
   }
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
-    const [x,y,z]=beacon.p, bearing=Math.atan2(eye[0]-x,eye[2]-z);
-    beacon.fl=Math.pow(Math.max(0,Math.cos((S.t+beacon.ph)*.8-bearing)),12);
+    const [x,y,z]=beacon.p;
+    beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
     objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:S.lanternOn*(.045+3.1*beacon.fl),secondLamp:unlitSecondLamp}});
+      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*S.lanternOn*beacon.flame,secondLamp:unlitSecondLamp}});
   }
   for (const collect of worldPropCollectors) collect(pass,objects,lights);
   drawHarbourPass(P,objects,pass);

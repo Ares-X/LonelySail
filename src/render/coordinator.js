@@ -5,11 +5,7 @@ function markScenePresented() {
   scenePresented = true;
   bootRoot.dataset.boot = 'ready';
   if (recoveredVoyage) {
-    try {
-      const state = {...history.state};
-      delete state.loneSailPosition;
-      history.replaceState(state, '');
-    } catch {}
+    clearGraphicsVoyage();
     UI.toast('已接回中断时的船位');
   }
   consumeRecoveredDeparture();
@@ -36,6 +32,8 @@ function startVoyageRenderer() {
     if (QS.has('test')) {
       running = false;
       resize();
+      // QA drives the helm and chooses when to present the first frame.
+      bootRoot.setAttribute('data-manual-frames','');
     } else {
       requestAnimationFrame(frame);
     }

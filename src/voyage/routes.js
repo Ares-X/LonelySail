@@ -13,7 +13,13 @@ const campRoadstead = {
   ...PineCampSite.landingWater, name:'风剪松岛 · 林边锚地', symbol:'pines', radius:15,
   description:'松林下的背风沙底。收帆减速，抛锚后可从这里登岸，沿小径走到火塘。'
 };
+const turtleReef = {
+  x:turtleHabitat.x,z:turtleHabitat.z-5, name:'浮翠环礁 · 海龟浅沟',symbol:'verdant-atoll',radius:14,
+  description:'林岛外的浅沟。收帆减速，留意水面换气的绿海龟，用望远镜观察，把所见记入手记。'
+};
 const voyages = [
+  {id:'turtle-reef',title:turtleReef.name,waterMark:turtleReef,weather:'微风',hour:15.50,course:326,
+    view:2,deckEye:[.72,1.55,1.15],deckFov:51,orbit:-5,pitch:.030,speed:0,area:0},
   { id:'pine-camp', title:campRoadstead.name, waterMark:campRoadstead, dx:4, dz:-3,
     weather:'微风', hour:16.6, course:75, orbit:-24, distance:10, pitch:.13, speed:.35, area:0 },
   { id:'glass-lagoon', title:glassLagoon.name, waterMark:glassLagoon, dx:6,dz:-17, weather:'微风', hour:13.30,
@@ -57,6 +63,7 @@ for (const region of SeaRegions.places) {
 }
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
+function isVoyagePreview() { return QS.has('practice'); }
 const recoveredVoyage=graphicsRecoveryMode ? readGraphicsVoyage() : null;
 let underway = !!voyage || !!recoveredVoyage || QS.has('nostart');
 bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
@@ -64,7 +71,7 @@ bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 const manualPace = {
   fast: false,
   available() {
-    return underway && !Anchorage.point && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
+    return underway && !Anchorage.point && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
       !Naturalist.active && !TempleView.active && !document.querySelector('dialog[open]');
   },
   sync() {

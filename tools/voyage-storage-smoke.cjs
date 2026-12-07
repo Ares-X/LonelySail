@@ -135,7 +135,7 @@ async function verifyQuotaFallback(page) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
   try {
     const context=await browser.newContext(), page=await context.newPage(), errors=[];

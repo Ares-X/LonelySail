@@ -1,0 +1,9 @@
+#chart-encounters{margin-top:5px;padding:3px 0;border-top:1px solid #b8b29e}
+#chart-detail #chart-encounters summary{color:#244e59;font-weight:700}
+#encounter-toggle{min-height:38px;padding:5px 9px;color:#f9edd8;background:#284e58;border:1px solid #385f66;border-radius:4px;font:600 13px var(--sans)}
+#encounter-toggle[aria-pressed=true]{background:#f9f3e3;color:#29434a}
+#encounter-chart-status:empty{display:none}
+#encounter-watch:not([hidden]){display:flex;align-items:center;gap:8px;max-width:calc(100vw - 26px);padding:4px 6px 4px 9px;background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:5px;color:var(--deck-light);font:12px/1.35 var(--sans)}
+#encounter-watch[data-state=connected]{border-color:#88bdb1}
+#encounter-leave{pointer-events:auto;min-height:34px;padding:2px 7px;background:transparent;border:1px solid var(--deck-outline);border-radius:4px;color:inherit;font:inherit;white-space:nowrap}
+@media(pointer:coarse){#encounter-toggle,#encounter-leave{min-height:44px}}

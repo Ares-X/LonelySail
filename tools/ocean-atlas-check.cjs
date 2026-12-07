@@ -105,12 +105,24 @@ async function state(page) {
   });
 }
 
-async function midnightAndNoon(page) {
+async function midnightAndNoon(page,id) {
+  // The polar departure initially runs before the swell with all canvas set.
+  // Shorten sail after the photograph, before leaving the helm for the long watch.
+  if(id==='polar-drift'){
+    await page.keyboard.down('s');
+    try {
+      const area=await page.evaluate(()=>{
+        for(let i=0;i<120;i++) GAME.step(1/30);
+        return GAME.Boat.area;
+      });
+      assert.equal(area,0,id+' 未完成收帆');
+    } finally {await page.keyboard.up('s');}
+  }
   // Use the same clock-speed control a player can use; never move the ship or assign the time.
   for(let i=0;i<5;i++) await page.keyboard.press(']');
   return page.evaluate(()=>{
     const {Weather,Sky,S,SeaRegions}=GAME;
-    let midnight;
+    let midnight,noon,elapsedHours=0;
     function observation() {
       const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
       return {hour:Weather.hour,sim:S.simT,x:Weather.absX(),z:Weather.absZ(),
@@ -119,15 +131,19 @@ async function midnightAndNoon(page) {
     }
     for(let tick=0;tick<30*90;tick++){
       const previous=Weather.hour; GAME.step(1/30);
+      if(VoyageSurvival.phase!=='aboard')
+        throw Error(voyage.id+' 跨日航行中断：'+VoyageSurvival.phase+' · '+VoyageSurvival.reason);
+      elapsedHours+=(Weather.hour-previous+24)%24;
       if(!midnight && previous>23 && Weather.hour<1) {GAME.render();midnight=observation();}
-      if(midnight && Weather.hour>=12) {GAME.render();return {midnight,noon:observation()};}
+      if(midnight && !noon && previous<12 && Weather.hour>=12) {GAME.render();noon=observation();}
+      if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours};
     }
     throw Error('同一航程未跨过午夜和次日正午');
   });
 }
 
 async function captureSea(page,id,stage) {
-  await page.goto(game+'?test&scene='+id);
+  await page.goto(game+'?test&practice&scene='+id);
   // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
   const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
   const jpeg=await page.evaluate(total=>{
@@ -148,7 +164,7 @@ with Image.open(sys.argv[1]) as source:
     assert source.size == (1440, 858)
     photo = source.resize((1280, 763), Image.Resampling.LANCZOS)
 photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
-  const cycle=await midnightAndNoon(page);
+  const cycle=await midnightAndNoon(page,id);
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
   assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
   assert.ok(cycle.noon.sim>cycle.midnight.sim && cycle.midnight.sim>snapshot.sim);
@@ -232,12 +248,13 @@ async function realEntrances(page,gallery) {
   const entries=await page.locator('#places .place:visible .place-name').allTextContents();
   const soundings=await page.evaluate(()=>markedWaters.map(mark=>mark.name));
   assert.deepEqual(entries,[...links.map(l=>l.name),...soundings]);
+  const seaMark=name=>page.locator('#places').getByRole('button').filter({has:page.getByText(name,{exact:true})});
   for(const l of links){
-    await page.locator('#places').getByRole('button',{name:new RegExp(l.name)}).click();
+    await seaMark(l.name).click();
     assert.equal(await page.locator('#sea-depart').getAttribute('href'),'?scene='+l.id);
     assert.match(await page.locator('#route').textContent(),new RegExp(l.name));
   }
-  await page.locator('#places').getByRole('button',{name:new RegExp(links[0].name)}).click();
+  await seaMark(links[0].name).click();
   await page.locator('#chart .panel-close').click();
   const passage=await page.evaluate(harborPassage);
   assert.ok(passage.sameDocument && passage.sceneInUrl===null && passage.start.weight<.1 && passage.finish.weight>.6);
@@ -349,8 +366,9 @@ async function main() {
   let revision;
   if(capture){
     revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
-    const recorded=execFileSync('git',['show',revision+':lonelysail.html'],{cwd:root,maxBuffer:8e6});
-    assert.ok(source.equals(recorded),'正式出图需锁定游戏源码');
+    const recorded=execFileSync('git',['rev-parse',revision+':lonelysail.html'],{cwd:root,encoding:'utf8'}).trim();
+    const actual=execFileSync('git',['hash-object','--stdin'],{cwd:root,input:source,encoding:'utf8'}).trim();
+    assert.equal(actual,recorded,'正式出图需锁定游戏源码');
     await fs.mkdir(path.dirname(atlas),{recursive:true});
   }
   // A captured page moves to a sibling directory, so its relative game link stays valid.

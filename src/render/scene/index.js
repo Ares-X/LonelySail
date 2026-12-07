@@ -6,6 +6,9 @@ import {
   Scene, Sphere, Vector3, WebGLRenderer
 } from 'three';
 import {campScene} from './camp.js';
+import {harbourCargoScene} from './harbour-cargo.js';
+import {seaTurtleScene} from './sea-turtle.js';
+export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid} from './asset-gltf.js';
 
 const attributes = [['aPos',3], ['aNor',3], ['aCol',3], ['aMat',1]];
 const shaderBody = source => source.replace(/^\s*#version 300 es\s*\n/, '');
@@ -61,7 +64,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   camera.matrixAutoUpdate = false;
   camera.matrixWorldAutoUpdate = false;
   scene.name = 'Harbour';
-  let camp;
+  let camp,cargo,turtle;
   let writeObject;
   const warmGeometry = new BufferGeometry();
 
@@ -75,6 +78,8 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
       geometry.dispose();
     }
     camp?.release();
+    cargo?.release();
+    turtle?.release();
     geometries.clear();
     instances.clear();
     visible.length = 0;
@@ -87,6 +92,8 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   try {
     renderer = new WebGLRenderer({canvas,context:gl,antialias:false});
     camp=campScene(scene,renderer);
+    cargo=harbourCargoScene(scene,renderer);
+    turtle=seaTurtleScene(scene,renderer);
     renderer.autoClear = false;
     renderer.sortObjects = false;
     renderer.toneMapping = NoToneMapping;
@@ -172,17 +179,21 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   }
 
   return {
-    renderer, scene, camera, camp, drawCounts, passCounts,
+    renderer, scene, camera, camp, cargo, turtle, drawCounts, passCounts,
     capabilities:{
       harbourRenderer:'WebGLRenderer', threeRevision:REVISION, sharedContext:true,
       baseHarbourMeshes:meshes.length, drawCounts:readCounts(drawCounts), passCounts:readCounts(passCounts)
     },
     dispose,
-    drawPass({objects, campFrame, camera:source, projectionScale, framebuffer, width, height, mirrored, writePassUniforms, writeObjectUniforms}) {
+    drawPass({objects, campFrame, cargoFrame, turtleFrame, camera:source, projectionScale,
+      framebuffer, width, height, mirrored, writePassUniforms, writeObjectUniforms}) {
       if (disposed) throw Error('Harbour renderer has been disposed');
       prepareScene(objects);
       const hasCamp=camp.prepare(campFrame,mirrored);
-      if (!objects.length && !hasCamp) return;
+      const hasCargo=cargo.prepare(cargoFrame);
+      const hasTurtle=turtle.prepare(turtleFrame,mirrored);
+      const texturedProps=hasCamp||hasCargo||hasTurtle;
+      if (!objects.length && !texturedProps) return false;
       // Keep Three's world and projection transforms in sync with the pass,
       // including the wider, reflected view and off-centre voyage framing.
       camera.matrixWorldInverse.fromArray(source.view);
@@ -221,6 +232,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
         gl.bindVertexArray(null);
         opaquePassState(gl,framebuffer,width,height,mirrored);
       }
+      return texturedProps;
     }
   };
 }

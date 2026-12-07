@@ -1,7 +1,10 @@
 const SaveArchive = {
   // Keep the format and storage keys stable for archives created before the rename.
-  format:'lone-sail-save', version:2,
-  isSetting(key) {return key.startsWith('lone-sail.') && !key.startsWith(FishMarket.receiptPrefix);},
+  format:'lone-sail-save', version:3,
+  isSetting(key) {
+    return key.startsWith('lone-sail.') && !key.startsWith('lone-sail.preview.') &&
+      !key.startsWith('lone-sail.voyage.') && key!==VoyageSurvival.wreckKey && !key.startsWith(FishMarket.receiptPrefix);
+  },
   settings() {
     const settings={};
     for (const key of Object.keys(localStorage)) {
@@ -18,7 +21,9 @@ const SaveArchive = {
     return keys;
   },
   async snapshot() {
+    if (isVoyagePreview()) throw Error('请在正式航程备份存档。');
     await Ledger.ready;
+    if (VoyageSurvival.settling || VoyageSurvival.wreckReceipt()) await VoyageSurvival.settle();
     await ChartSurvey.flush();
     if (await VoyageLog.flush(true)===false) throw Error('航海日志尚未保存，请稍后再备份。');
     await FishMarket.restore();
@@ -43,11 +48,12 @@ const SaveArchive = {
   parse(text) {
     let data;
     try { data=JSON.parse(text); } catch { throw Error('这份存档文件读不开，格式不对。'); }
-    if (data?.format!==this.format || ![1,this.version].includes(data.version))
+    if (data?.format!==this.format || ![1,2,this.version].includes(data.version))
       throw Error('这不是孤帆的存档备份。');
     if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error('存档里缺了港务账本。');
     const albumComplete=Naturalist.validateArchiveAlbum(data.account.journal,data.version);
-    const account=Ledger.readAccount(data.account);
+    if (data.version===3 && (!data.account.fleet || !data.account.navigation)) throw Error('备份缺少船队或航程记录。');
+    const account=Ledger.readAccount(data.account,data.storage?.['lone-sail.ship'] ?? null);
     if (data.version!==1 || data.storage!==undefined) {
       if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
         throw Error('存档里的本机设置读不出来。');
@@ -84,6 +90,7 @@ const SaveArchive = {
     for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
   },
   async apply(data,reload=true) {
+    if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
     try {await Ledger.ready; await FishMarket.restore();}
@@ -91,7 +98,7 @@ const SaveArchive = {
     const archiveId=crypto.getRandomValues(new Uint32Array(4)).join('-');
     let damagedSlips;
     const repair=(raw,store)=>{
-      if (!parsed.albumComplete || !parsed.storage) throw Error('本机账本已损坏，请选择包含相册与设置的完整备份。');
+      if (!parsed.albumComplete || !parsed.storage) throw Error('本机账本已损坏，请选择包含图册与设置的完整备份。');
       const prefix='recovery:'+archiveId+':';
       store.put(raw,prefix+'captain');
       // Keep unreadable records and any originals the restored album would
@@ -130,7 +137,7 @@ const SaveArchive = {
       throw err;
     }
     if (reload) {
-      const notice='存档已恢复。'+(parsed.albumComplete?'':'已保留本机相册。')+(parsed.storage?'':'已保留本机设置。');
+      const notice='存档已恢复。'+(parsed.albumComplete?'':'已保留本机图册。')+(parsed.storage?'':'已保留本机设置。');
       try {sessionStorage.setItem('lone-sail.import-result',notice);} catch {}
       location.reload();
     }
@@ -139,8 +146,9 @@ const SaveArchive = {
   async importFile(file) {
     const status=byId('save-status');
     try {
+      if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
       const text=await file.text(), parsed=this.parse(text);
-      const album=parsed.albumComplete?'相册也会替换。':'这份旧备份缺少照片，保留本机相册。';
+      const album=parsed.albumComplete?'图册也会替换。':'这份旧备份缺少图册原图，保留本机图册。';
       const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';
       if (!await confirmAction('导入存档','将恢复银币、港务与图鉴。'+album+settings+'其他航程标签页也会刷新。','导入并刷新')) return;
       status.textContent='正在恢复存档…';
@@ -228,9 +236,9 @@ const MailboatWater = (() => {
   const lamp=[.36,2.95,1.42], amber=[1,.48,.12];
   let hullMesh,brokenRig,postalRig,crew,lineMesh;
   function build() {
-    const b=new MeshBuilder(), wood=[.23,.135,.074], pale=[.68,.61,.41], blue=[.066,.128,.155], ochre=[.68,.24,.035];
+    const b=new MeshBuilder(), wood=[.23,.135,.074], pale=[.68,.61,.41], blue=[.059,.116,.182], ochre=[.68,.24,.035];
     const ship={length:6.8,beam:2.06,depth:.91,sternTaper:.62};
-    addFleetHull(b,ship,0,{side:[.09,.24,.24],sideAlt:[.08,.19,.20],bottom:[.07,.085,.074],deck:[.40,.29,.169],deckAlt:wood});
+    addFleetHull(b,ship,0,{side:[.24,.14,.076],sideAlt:[.19,.11,.063],bottom:[.081,.065,.048],deck:[.40,.29,.169],deckAlt:wood});
     // An indigo mail awning stays up after the mast has split. Its port eave
     // sags where one stay came undone, while the ridge and after hoop hold.
     for (const z of [-2.28,-.18]) {
@@ -249,7 +257,7 @@ const MailboatWater = (() => {
       }
       roof.push(row); dyes.push(colors);
     }
-    b.grid(roof,dyes,0,false);b.grid(roof,dyes,0,true);
+    b.grid(roof,dyes,shoreCanvas,false);b.grid(roof,dyes,shoreCanvas,true);
     for(const side of [-1,1]){
       b.cord([[-.8*side,1.55,-2.35],[-.88*side,.85,-2.62]],.019,.55);
       for(const z of [-2.2,-.2]) {

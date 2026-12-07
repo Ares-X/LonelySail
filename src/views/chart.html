@@ -12,18 +12,26 @@
   <div class="chart-body"><div id="plot-wrap"><div class="chart-sheet"><canvas id="chart-plot" aria-label="海图上北朝上。拖动看图，用缩放按钮查看海岸，在图上或目录中选择航标。罗盘青针指向来风。"></canvas></div>
     <div class="chart-tools"><button id="chart-out" class="chart-control" aria-label="缩小海图">−</button><button id="chart-in" class="chart-control" aria-label="放大海图">+</button><button id="chart-center" class="chart-control" aria-label="定位本船" title="定位本船"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg></button></div></div>
     <aside class="chart-aside"><h3>航标目录</h3><button id="chart-survey-mode" type="button" aria-pressed="false">探索海图</button><p id="chart-survey-empty" hidden>驶近地标或海域后，名称和航标会记入海图。灰色为未探索水域。</p><div class="chart-catalog" role="group" aria-label="海图目录"><button id="chart-waters" aria-pressed="true">开放海域</button><button id="chart-coasts" aria-pressed="false">沿岸地标</button></div><div id="places"></div>
-      <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
+      <section id="chart-detail" aria-label="领航手记"><h3 id="chart-destination">选择目的地</h3><p id="chart-risk"></p><p id="pilot-note">在图上或目录中点选一处，标下目的地。</p>
         <div id="tack-options" role="group" aria-label="选择迎风航段" hidden><button id="tack-port" aria-pressed="false">左舷受风</button><button id="tack-starboard" aria-pressed="false">右舷受风</button></div>
         <div class="passage-controls"><button id="chart-steer" type="button" hidden>亲自掌舵</button><button id="passage-start" type="button" hidden>循标远航</button><select id="passage-rate" aria-label="远航倍速" hidden></select></div>
+        <button id="chart-share-position" type="button">复制本船航点链接</button>
+        <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
+        <details id="chart-encounters" hidden>
+          <summary>海上偶遇</summary>
+          <p>在正常速度自由航行时，向附近玩家共享游戏内船位。直连可能让对方看到你的网络地址。</p>
+          <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
+          <p id="encounter-chart-status" role="status"></p>
+        </details>
         <button id="chart-nearest" type="button" hidden></button><details id="chart-marginalia" hidden><summary>海域笔记</summary><p id="chart-note"></p><button type="button" id="southern-approach" hidden>标出南侧转舷处</button><a id="sea-depart" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从这里启航 ↗</a><a id="rlyeh-depart" href="?encounter=rlyeh" target="_blank" rel="noopener" title="在新标签页开始航行" hidden>从雾海外缘启航 ↗</a> <button id="clear-target" hidden>撤下航标</button>
           <button id="chart-share" type="button" hidden>复制航标链接</button>
-          <input id="chart-share-link" type="url" aria-label="航标链接" readonly hidden>
-          <p id="chart-share-status" role="status" hidden></p>
         <div id="chart-survey-place" hidden>
           <form id="chart-survey-alias-form"><label for="chart-survey-alias">本机别名</label><input id="chart-survey-alias" maxlength="24" autocomplete="off" placeholder="保留原名"><button type="submit">保存</button></form>
           <label for="chart-survey-coordinate">坐标</label><input id="chart-survey-coordinate" readonly>
           <button id="chart-survey-card" type="button">下载海图明信片</button><p id="chart-survey-status" role="status"></p>
         </div></details>
+        <input id="chart-share-link" type="url" aria-label="航点分享链接" readonly hidden>
+        <p id="chart-share-status" role="status" hidden></p>
         <details id="chart-weather"><summary>短期天气预报</summary>
           <p id="chart-weather-note"></p>
           <table id="chart-weather-table" aria-label="未来船时天气估计" hidden>
@@ -36,7 +44,7 @@
         </details>
       </section>
     </aside>
-  </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
+  </div><footer id="chart-foot"><div class="chart-key"><span><b>▲</b>本船</span><span><b class="wind-key">◆</b>来风</span><span><b class="storm-key">◌</b>风暴区</span><span id="chart-drag-hint">拖动看图</span><span id="fog-track-key" hidden><b class="own-trace" aria-hidden="true">━</b>我的航迹 <b class="crew-trace" aria-hidden="true">┄</b>同行船</span><span id="route-key" hidden><b>┄</b>领航线</span></div><span id="chart-position"></span><span id="chart-log"></span></footer>
   </div>
 </div>
 </dialog>

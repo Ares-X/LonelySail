@@ -14,7 +14,7 @@ async function capture(page,name) {
 async function cast(browser,{scene,id,bait,fall=0}) {
   const page=await browser.newPage({hasTouch:true,viewport:{width:1200,height:800}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(game.href+'?test&scene='+scene); await page.locator('#fish-open').click();
+  await page.goto(game.href+'?test&seed=43&scene='+scene); await page.locator('#fish-open').click();
   await page.locator('#fish-kit').click(); await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption(bait); await page.locator('#fish-kit-done').click();
   await page.evaluate(id=>{
@@ -60,7 +60,7 @@ async function approach(page) {
       const pose=FishingVisual.waterAnimal(),[x,surface,z]=FishingRodMotion.waterPoint();
       const hook=[x,surface-(Fishing.phase==='bite'?Fishing.biteDepth:Fishing.hookDepth),z];
       const distance=Math.hypot(...pose.mouth.map((v,i)=>v-hook[i]));
-      return {age:Fishing.age,phase:Fishing.phase,id:pose.species.id,distance,length:pose.length,
+      return {age:Fishing.age,phase:Fishing.phase,id:pose.species.id,visualSeed:pose.visualSeed,distance,length:pose.length,
         cue:!!Fishing.takeCue(),p:pose.p,mouth:pose.mouth,yaw:pose.yaw,pitch:pose.pitch,depth:Fishing.hookDepth};
     };
     for(let i=0;i<180 && !Fishing.takeCue();i++){
@@ -75,7 +75,8 @@ async function testCase(browser,options) {
   const {page,errors}=await cast(browser,options);
   const states=await approach(page);
   assert.ok(states.length>3 && states[0].distance>1 && states.at(-1).distance<states[0].distance-.55);
-  assert.ok(states.every(p=>p.id===options.id && !p.cue));
+  const seed=states[0].visualSeed;
+  assert.ok(Number.isInteger(seed) && states.every(p=>p.id===options.id && p.visualSeed===seed && !p.cue));
   await capture(page,options.id+'-follow');
   const contact=await page.evaluate(()=>{
     for(let i=0;i<160 && !Fishing.takeCue();i++) GAME.step(1/30);
@@ -90,6 +91,7 @@ async function testCase(browser,options) {
     if(Fishing.phase!=='bite')throw Error(Fishing.message);
     GAME.warm(.13);return trackLure();
   });
+  assert.equal(contact.visualSeed,seed); assert.equal(bite.visualSeed,seed);
   assert.equal(bite.id,options.id); assert.ok(bite.cue && bite.distance<.001);
   await capture(page,options.id+'-bite');
   if (heldTouch) {
@@ -104,8 +106,8 @@ async function testCase(browser,options) {
     assert.ok(await page.evaluate(()=>Fishing.sideTarget>0 && Fishing.liftTarget>0),'抽饵、扬竿和侧牵只用一次触摸');
     await heldTouch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   } else await page.keyboard.press('j');
-  const hit=await page.evaluate(()=>({phase:Fishing.phase,pose:FishingVisual.fightPose(),wakes:window.followWakes,gl:gl.getError()}));
-  assert.equal(hit.phase,'fight');assert.equal(hit.gl,0);
+  const hit=await page.evaluate(()=>({phase:Fishing.phase,visualSeed:Fishing.catchFish.visualSeed,pose:FishingVisual.fightPose(),wakes:window.followWakes,gl:gl.getError()}));
+  assert.equal(hit.phase,'fight');assert.equal(hit.gl,0);assert.equal(hit.visualSeed,seed,'跟饵的鱼保留身上的花纹');
   assert.ok(Math.hypot(...hit.pose.mouth.map((v,i)=>v-bite.mouth[i]))<.03);
   assert.ok(Math.hypot(...hit.pose.p.map((v,i)=>v-bite.p[i]))<.04,'扬竿时同一尾鱼不跳位');
   assert.ok(hit.wakes.every(r=>r.clearance<.035+.09*r.length+.001));

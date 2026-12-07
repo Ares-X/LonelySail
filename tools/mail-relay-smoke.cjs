@@ -13,14 +13,23 @@ async function main(){
     const p=await context.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
     const url=pathToFileURL(path.resolve(process.argv[2]||path.join(__dirname,'..','lonelysail.html'))).href+'?test';
-    const load=async()=>{await p.goto(url);await p.evaluate(()=>Ledger.ready.then(()=>true));};
-    const office=async()=>{
-      await p.locator('#port-open').click();
-      await p.locator('[data-office="mail"]').click();
+    const ready=async page=>{
+      await page.waitForFunction(()=>window.GAME && Ledger.loaded && VoyageSurvival.loaded);
+      // The test clock owns the first frame. Present the restored voyage before using its cockpit.
+      await page.evaluate(()=>GAME.render());
+      await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
+    };
+    const office=async(page=p)=>{
+      await page.locator('#port-open').click();
+      await page.locator('[data-office="mail"]').click();
     };
     const btn=key=>p.locator('[data-relay="'+key+'"]:visible');
     const photo=async name=>{if(process.env.RELAY_PHOTOS){await p.evaluate(()=>GAME.render());await p.screenshot({path:path.join(process.env.RELAY_PHOTOS,(touch?'手机':'')+name+'.jpg')});}};
-    await load();await office();
+    await p.goto(url);await ready(p);await office();
+    const waiting=await context.newPage();
+    waiting.on('pageerror',e=>errors.push(e.message));
+    await waiting.goto(url);await ready(waiting);
+    assert.equal(await waiting.evaluate(()=>PortOffice.atPort()?.id),'home');
     assert.equal(await btn('start-sound').count(),0,'旧存档还没有修好的邮路');
     await p.evaluate(()=>Ledger.change(d=>{d.offshoreMail={active:null,last:null,log:{mirror:{id:'first',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:42},squall:{id:'second',route:'squall',outcome:'tow',port:'cape',bearings:2,pay:95}}};}));
     const deep=await p.evaluate(()=>Object.keys(MailRelay.lines).map(line=>{
@@ -87,14 +96,32 @@ async function main(){
     await p.evaluate(()=>{for(let n=0;n<7;n++)GAME.step(.1);GAME.render();});
     await photo('邮袋过舷');
     const money=await p.evaluate(()=>Ledger.state.coins);
-    await load();await office();
-    assert.ok(await btn('resume').isDisabled(),'船不在邮袋上次的位置');
-    await btn('mark').click();assert.equal(await p.evaluate(()=>Chart.target.id),'relay-pickup');
-    // Take the new session back to the location in the account. The resume action
-    // must leave the hull where the player brought it, even when the origin was rebased.
-    await p.locator('#chart .panel-close').click();
-    await p.evaluate(()=>{const j=MailRelay.job;Boat.x=Globe.dx(j.x-Waves.originX);Boat.z=j.z-Waves.originZ;PortOffice.refresh();});
+    const bag=await p.evaluate(()=>({id:MailRelay.job.id,owner:MailRelay.job.owner,x:Weather.absX(),z:Weather.absZ()}));
+    // The crew that stayed in port can mark the bag but cannot claim it remotely.
+    await waiting.waitForFunction(id=>MailRelay.job?.id===id && MailRelay.job.phase==='back',bag.id);
+    await office(waiting);
+    assert.ok(await waiting.evaluate(()=>courseTo(MailRelay.job).range>40));
+    assert.ok(await waiting.locator('[data-relay=resume]:visible').isDisabled());
+    const refused=await waiting.evaluate(async()=>{
+      try {await MailRelay.act('resume');} catch(error){return {reason:error.message,owner:MailRelay.job.owner};}
+    });
+    assert.match(refused.reason,/四十米/);
+    assert.equal(refused.owner,bag.owner);
+    await waiting.locator('[data-relay=mark]:visible').click();
+    assert.equal(await waiting.evaluate(()=>Chart.target.id),'relay-pickup');
+    await waiting.close();
+
+    // Reload restores this hull at sea. Custody still requires an explicit handover.
+    await p.reload();await ready(p);await office();
+    const resumed=await p.evaluate(()=>({id:MailRelay.job.id,owner:MailRelay.job.owner,claimed:!!MailRelay.live,
+      session:Freight.owner,range:courseTo(MailRelay.job).range,x:Weather.absX(),z:Weather.absZ()}));
+    assert.equal(resumed.id,bag.id);assert.equal(resumed.owner,bag.owner);
+    assert.notEqual(resumed.session,bag.owner);assert.equal(resumed.claimed,false);
+    assert.ok(resumed.range<=40 && Math.hypot(resumed.x-bag.x,resumed.z-bag.z)<1,JSON.stringify(resumed));
+    assert.ok(await btn('resume').isEnabled());
     await btn('resume').click();await p.waitForFunction(()=>!!MailRelay.live);
+    assert.deepEqual(await p.evaluate(()=>[MailRelay.live.id,MailRelay.live.owner,Weather.absX(),Weather.absZ()]),
+      [bag.id,resumed.session,resumed.x,resumed.z]);
     await btn('mark').click();
     await p.evaluate(()=>{Boat.area=.13;}); // A short sail is enough for the exchange.
     await p.locator('#passage-start').click();
@@ -106,12 +133,14 @@ async function main(){
     });
     assert.equal(ret.port,'cape',JSON.stringify(ret));assert.ok(!ret.grounded);
     await office();
-    await p.evaluate(()=>MailRelay.checkpoint());await p.waitForFunction(()=>!MailRelay.saving && courseTo(MailRelay.job).range<1);
+    await p.evaluate(async()=>{MailRelay.checkpoint();await VoyageSurvival.checkpoint(true);});
+    await p.waitForFunction(()=>!MailRelay.saving && courseTo(MailRelay.job).range<1);
     // A second session comes alongside the recorded bag and assumes responsibility for it.
     // The old captain's open counter cannot settle that same id even at the correct berth.
     const peer=await context.newPage();peer.on('pageerror',e=>errors.push(e.message));await peer.goto(url);
-    await peer.evaluate(async()=>{await Ledger.ready;const j=MailRelay.job;Boat.x=Globe.dx(j.x-Waves.originX);Boat.z=j.z-Waves.originZ;});
-    await peer.locator('#port-open').click();await peer.locator('[data-office="mail"]').click();
+    await ready(peer);
+    assert.ok(await peer.evaluate(()=>PortOffice.atPort()?.id==='cape' && courseTo(MailRelay.job).range<=40));
+    await office(peer);
     await peer.locator('[data-relay=resume]:visible').click();await peer.waitForFunction(()=>!!MailRelay.live);
     assert.ok(await p.evaluate(async()=>{try{await MailRelay.act('deliver');return false;}catch{return true;}}));
     // A queued duplicate from the live tab must also lose the race to the visible handover.

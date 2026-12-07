@@ -213,7 +213,7 @@ async function checkPlayback(browser,file) {
       assert.ok(Math.abs((s.end-s.first+24)%24-20/60)<1e-6);
       assert.ok(Number.isFinite(s.maxDelta)&&s.maxDelta<.02,JSON.stringify(s));
     }
-    await page.goto(file+'?test&scene=10');
+    await page.goto(file+'?test&practice&scene=10');
     result.naturalRainEdge=await page.evaluate(()=>{
       GAME.warm(10);GAME.render();
       const w=GAME.Weather;

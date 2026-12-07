@@ -23,12 +23,14 @@ void main(){
   float fade=1.-smoothstep(spacing*8.,spacing*10.,range);
   if(ring==1)fade*=smoothstep(32.,46.,range);
   fade*=smoothstep(5.,12.,range);
+  // Late droplets can still be visible when the cell reseeds or reaches its age cap.
+  fade*=smoothstep(0.,.16,min(cadence,1.78)-age);
   float scale=(ring==0?1.:1.68)*(.77+.49*random.x)*(.77+.12*min(6.,uSeaHeight));
   vec4 centre=uVP*vec4(site.x,0.,site.y,1.);
   bool drops=float(vid)>=uAerosolCount;
   if(drops)vid+=int(uDropStart-uAerosolCount);
   vSpray=vec4(0.);vJet=vec4(0.);gl_PointSize=1.;
-  if(fade<.002 || age>1.78 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
+  if(fade<.002 || centre.w< -12. || abs(centre.x)>max(0.,centre.w)+24.){
     gl_Position=vec4(2.,2.,2.,1.);return;
   }
   // Correlated groups follow fingers of water tearing off the same ridge.
@@ -47,6 +49,8 @@ void main(){
                   +uWind*(.38*sin(along*5.+6.28*random.y)+family*.46)*scale;
   vec2 offset=vec2(0.),packet=vec2(0.); float elevation=0.,jxx=1.,jzz=1.,jxz=0.,orbital=0.;
   float footprint=mix(max(.4,.019635*range),.034*range,smoothstep(25.,28.,range));
+  elevation+=shoreSwell(source,t,smoothstep(2.5*footprint,5.*footprint,uW2[0].w),
+                                  smoothstep(5.*footprint,10.*footprint,uW2[0].w)).z;
   for(int i=0;i<${NW};i++){
     vec4 w=uW[i],q=uW2[i];
     if(i==${SURGE_WAVE} && w.w==0.)break;
@@ -55,7 +59,8 @@ void main(){
     float A=w.w*smoothstep(2.5*footprint,5.*footprint,q.w);
     float harmonicLod=smoothstep(5.*footprint,10.*footprint,q.w);
     if(inWindSet(i))packet+=A*harmonicLod*vec2(s,co);
-    elevation+=A*waveProfile(s,co,q.y*harmonicLod).x;
+    float shape=q.y*harmonicLod;
+    elevation+=A*waveProfile(s,co,shape).x;
     offset+=q.x*A*co*w.xy;
     jxx-=compression*w.x*w.x; jzz-=compression*w.y*w.y; jxz-=compression*w.x*w.y;
     orbital+=q.x*w.w*omega*s*dot(w.xy,uWind);

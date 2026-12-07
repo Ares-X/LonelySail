@@ -18,7 +18,7 @@ function deckParcel(kind) {
   const rope=[.39,.28,.14], brass=[.36,.222,.078], rim=[.165,.113,.058];
   const cord=(a,c,r=.012)=>b.cyl(a,c,r,r,6,rope,0);
   // A lathed rim can turn inwards across the lip. Its slope supplies the
-  // optical normals for the prism steps and the curved shoulders of a float.
+  // normals for the metal rims and the curved shoulders of a float.
   const stave=(y0,y1,r0,r1,color,mat=pearlFinish.bronze)=>{
     for (let j=0;j<32;j++) {
       const a=j*TAU/32,c=(j+1)*TAU/32;
@@ -47,27 +47,19 @@ function deckParcel(kind) {
     for (const x of [-.271,.271]) b.box(x-.024,.105,-.275,x+.024,.167,.275,wood,15);
     if (kind==='lens') {
       stave(.075,.154,.195,.230,rim); stave(.154,.184,.233,.235,brass);
-      // Stepped facets catch different sky and sun angles on each glass prism.
-      for (let i=0;i<7;i++) {
-        const y=.184+i*.048, r=.190+.022*Math.sin(Math.PI*(i+.5)/7);
-        stave(y,y+.033,r-.014,r+.008,[.38,.76,.64],vesselMaterial.parcelGlass);
-        stave(y+.033,y+.048,r+.008,r-.014,[.39,.69,.52],vesselMaterial.parcelGlass);
+      const glass=[.33,.62,.46], corner=.149;
+      const panes=[[-corner,-corner],[corner,-corner],[corner,corner],[-corner,corner]];
+      for (let i=0;i<panes.length;i++) {
+        const [x,z]=panes[i], [a,c]=panes[(i+1)%panes.length];
+        b.quad([x,.188,z],[a,.188,c],[a,.501,c],[x,.501,z],glass,vesselMaterial.parcelGlass);
+        b.cyl([x,.174,z],[x,.519,z],.018,.017,7,brass,pearlFinish.bronze);
       }
-      stave(.520,.55,.22,.229,brass); stave(.55,.565,.229,.184,rim);
-      stave(.565,.549,.184,.172,rim);
-      // A shallow convex optical crown closes the drum, within its metal rim.
-      for(let i=0;i<5;i++) {
-        const r=.172*(1-i/5),next=.172*(1-(i+1)/5);
-        const top=r=>.55+.077*Math.sqrt(Math.max(0,1-(r/.172)**2));
-        stave(top(r),top(next),r,next,[.34,.68,.53],vesselMaterial.parcelGlass);
-      }
+      stave(.501,.529,.221,.231,brass);
+      stave(.529,.589,.231,.122,rim);
+      b.cyl([0,.589,0],[0,.616,0],.122,.109,14,brass,pearlFinish.bronze,true);
       for (let i=0;i<14;i++) {
         const bail=a=>[.04,.548+.147*Math.sin(a),.20*Math.cos(a)];
         b.cyl(bail(i*Math.PI/14),bail((i+1)*Math.PI/14),.011,.011,7,rim,pearlFinish.bronze);
-      }
-      for (let j=0;j<4;j++) {
-        const a=(j+.5)*TAU/4, x=.214*Math.cos(a),z=.214*Math.sin(a);
-        b.cyl([x,.167,z],[x,.538,z],.012,.012,8,brass,pearlFinish.bronze);
       }
     } else {
       const radius=.222, middle=.298;
@@ -93,22 +85,40 @@ function deckParcel(kind) {
   const mesh=b.build(); freightMeshes.set(kind,mesh); return mesh;
 }
 
+const rigidSpars=[1,0,0,0];
+function bindRigFlex(P,state,parts) {
+  const strain=RigStrain.enabled ? state.airRig?.strain : null;
+  const count=strain && strain.plan===parts.flexMasts ? strain.masts.length : 0;
+  if (count) {
+    setU(P,'uRigMastFrame',strain.field);
+    setU(P,'uRigMastBend',strain.bend);
+  }
+  setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
+  return count;
+}
 function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   setU(P,'uHullWash',state.hullWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
-  const model = state.model, apparent = state.apparent;
+  const model = state.model, apparent = state.apparent, mastCount=bindRigFlex(P,state,parts);
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
+  const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
-  // The wearer's own hood stays in reflections, shadows and external views.
-  if (filtered && state===Boat && Cam.atCrewEye && parts.headSpan) {
-    const [start,end]=parts.headSpan;
+  const emptySeat=state===Boat && VoyageSurvival.phase!=='aboard';
+  const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
+  // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
+  if (span) {
+    const [start,end]=span;
     gl.drawArrays(gl.TRIANGLES,0,start);
     gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
   } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
+  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
+  if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
+  if(state.ship.id==='junk') CabinFittings.draw(P,state);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
-  if (cargo && cargo.owner===Freight.owner) {
-    const parcel=deckParcel(cargo.kind==='mail'?'mail':cargo.origin==='home'?'lens':'float');
+  if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && VoyageSurvival.phase!=='wrecked') {
+    const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
     setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
     gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);
   }
@@ -120,7 +130,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
     gl.bindVertexArray(part.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, part.mesh.count);
-    if(part.sleeve){
+    if(part.sleeve && !emptySeat){
       part.sleeve.pose(angle,helm);
       setU(P,'uModel',model);gl.bindVertexArray(part.sleeve.vao);
       gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
@@ -134,6 +144,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
     const yaw = square ? state.yard : jib ? 0 : state.boom;
     const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
+    if (mastCount) setU(P,'uRigFlexTransform',[mast[0],mast[8],sail.z,mastCount]);
     setU(P, 'uModel', M4.mul(model,mast));
     setU(P, 'uRigKind', square ? 2 : jib ? 1 : sail.rig === 'claw' ? 4 : sail.rig === 'gaff' ? 5 : state.ship.id === 'junk' ? 3 : 0);
     setU(P, 'uReef', [sail.footY, area]);
@@ -153,13 +164,14 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
+  if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
   drawRunningRig(P,parts,state,filtered);
-
+  if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
 }
 
 function drawFilteredRigging(W, lightVP, lantern) {
   const p=PR.rigging; gl.useProgram(p.p);
-  boatCommon(p,W,lantern);
+  boatCommon(p,W,lantern); bindRigFlex(p,Boat,vessel);
   if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
   setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
   gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);
@@ -191,4 +203,26 @@ function drawVesselShadow(timer) {
     timer?.end();
   }
   return lightVP;
+}
+
+let overboardBody;
+function drawOverboardSailor(P) {
+  const crew=VoyageSurvival.swimmer;
+  if (!crew) return;
+  if (!overboardBody) {
+    const mesh=new MeshBuilder(), coat=[.27,.135,.07], skin=[.36,.18,.11], hair=[.08,.054,.031];
+    mesh.cyl([0,-.33,-.27],[0,.02,-.07],.16,.215,16,coat,7,true);
+    for (const side of [-1,1]) {
+      mesh.cyl([side*.12,.01,-.1],[side*.28,-.04,.03],.075,.06,12,coat,7,true);
+      mesh.cyl([side*.28,-.04,.03],[side*.35,-.10,.22],.059,.036,10,skin,vesselMaterial.skin,true);
+    }
+    mesh.cyl([0,.04,.08],[0,.117,.12],.064,.105,14,skin,vesselMaterial.skin,true);
+    mesh.cyl([0,.117,.12],[0,.237,.105],.105,.10,14,skin,vesselMaterial.skin,true);
+    mesh.cyl([0,.20,.10],[0,.258,.088],.106,.072,14,hair,7,true);
+    mesh.cyl([0,.258,.088],[0,.28,.084],.072,.014,14,hair,7,true);
+    overboardBody=mesh.build();
+  }
+  const y=Waves.height(crew.x,crew.z)+.022*Math.sin(S.simT*5.2);
+  setU(P,'uModel',M4.trs([crew.x,y,crew.z],crew.heading,-.14,.14*Math.sin(S.simT*5.2)));
+  gl.bindVertexArray(overboardBody.vao); gl.drawArrays(gl.TRIANGLES,0,overboardBody.count);
 }

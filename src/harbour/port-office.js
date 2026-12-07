@@ -34,6 +34,7 @@ const PortOffice = {
     this.content.scrollTop=0;
   },
   open(tab=this.tab,readLetter=false) {
+    if (!VoyageSurvival.canAct) return;
     this.tab=tab; this.readLetter=readLetter;
     if (!this.panel.open) {Freight.checkpoint(); OffshoreMail.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
@@ -78,6 +79,7 @@ const PortOffice = {
     }
     else if (this.tab==='voyages') VoyageJournal.render(this.content);
     else if (this.tab==='postcard') VoyageJournal.postcard(this.content);
+    else if (this.tab==='weather-survey') WeatherSurvey.office(this.content,port);
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
@@ -131,7 +133,8 @@ const PortOffice = {
       const job=Freight.job(kind,origin), card=document.createElement('article');
       card.className='port-row cargo-offer';
       const art=document.createElement('span'), copy=document.createElement('div');
-      art.className='cargo-art'; art.dataset.goods=kind==='mail' ? 'mail' : origin==='home' ? 'lens' : 'float'; art.setAttribute('aria-hidden','true');
+      art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : origin==='home' ? 'lens' : 'float'; art.setAttribute('aria-hidden','true');
+      if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
       const title=document.createElement('strong'), note=document.createElement('small');
       title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
       copy.className='cargo-copy'; copy.append(title,note);
@@ -151,10 +154,13 @@ const PortOffice = {
     let berths=root;
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
+      const mark=Freight.nextMark(cargo), station=mark.kind==='sounding';
       heading(cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
-      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : '货物成色 '+Math.round(cargo.condition*100)+'%';
-      parcel(root,cargo.kind,cargo.origin,from.name+' → '+dest.name+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),
-        button('deliver','交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest));
+      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : cargo.kind==='survey' ?
+        (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
+      const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name;
+      parcel(root,cargo.kind,cargo.origin,leg+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),
+        button('deliver',cargo.kind==='survey'?'交测绘簿':'交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest || station));
       if (cargo.kind==='trade') {
         const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
         const note=document.createElement('p'); note.className='trade-terms';
@@ -167,7 +173,12 @@ const PortOffice = {
         entry('compass','接回在途货物','上次船位在 '+bearingText(back.bearing)+' · '+distanceText(back.range)+'。靠近 40 米接回后，可继续运送或撤单。',
           button('resume','接续运单',()=>this.run(()=>Freight.resume(cargo.id),'已接回货物'),back.range>40));
       }
-      if (live && port===from) {
+      if (station) {
+        const reading=live && Freight.waypointReading(cargo);
+        entry('compass',mark.name,reading?.hint || mark.description,
+          reading?.station?button('record-waypoint',cargo.kind==='survey'?'记录水深':'核对封条',()=>this.run(()=>Freight.recordWaypoint(cargo))):
+            button('mark-waypoint',port===from?'循标出港':'标出'+mark.name,()=>this.mark(mark,port===from)));
+      } else if (live && port===from) {
         entry('helm','港口领航','沿标自动行驶，也可收起港务，亲自掌舵。',button('pilot','循标出港',()=>this.mark(dest,true)));
       } else entry('pin','收货泊位',dest.description,button('mark-receiver','标往收货港',()=>this.mark(dest)));
       const merchant=cargo.kind==='trade';
@@ -184,13 +195,13 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
-        card.querySelector('footer').append(button('accept-glass','捎上透镜，出港',()=>this.run(async()=>{
+        card.querySelector('footer').append(button('accept-glass','捎上引航灯，出港',()=>this.run(async()=>{
           // Open audio on the actual touch, before waiting on the cargo transaction.
           activateVoyageAudio();
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          UI.toast('透镜装好了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          UI.toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;
@@ -199,6 +210,19 @@ const PortOffice = {
       for (const kind of letter?['mail']:['mail','glass']) {
         parcel(offers,kind,port.id,'',kind==='mail'?'40–72':'24–96',
           button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
+      }
+      if (!this.readLetter) {
+        heading('远航委托','compass');
+        const voyages=document.createElement('div');
+        voyages.className='freight-offers'; root.append(voyages);
+        for (const [kind,route] of Object.entries(Freight.routes)) {
+          const locked=Boat.ship.grade<route.grade, done=kind==='survey' && ledger.voyages.survey;
+          const full=!Shipyard.canLoad(Boat.ship,route.kg);
+          const charge=route.minPay===route.pay?route.pay:route.minPay+'–'+route.pay;
+          const label=done?'已完成':locked?'需要 '+Shipyard.grades[route.grade]:full?'装载空间不足':'接下委托';
+          parcel(voyages,kind,port.id,route.kg+' 公斤 · '+route.note,charge,
+            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full)));
+        }
       }
       this.tradeOffer(other || counter('自购玻璃 · 看进价'),port,dest,button);
     }
@@ -222,16 +246,18 @@ const PortOffice = {
     root.append(total);
   },
   tradeOffer(root,port,dest,button) {
-    const lotId=this.tradeSize || 'small', insured=!!this.tradeInsured;
+    const lotId=this.tradeSize==='large' && Ledger.state.finance.turn>=Freight.lots.large.turn &&
+      Shipyard.canLoad(Boat.ship,Freight.lots.large.kg) ? 'large' : 'small';
+    const insured=!!this.tradeInsured;
     const terms=Freight.terms(lotId,insured), lot=Freight.lots[lotId];
     const card=document.createElement('section'); card.className='trade-offer'; root.append(card);
     const title=document.createElement('strong'); title.textContent=Freight.job('glass',port.id).name+' · '+dest.name+'收货';
     const choices=document.createElement('div'); choices.className='trade-choices';
     const size=document.createElement('select'); size.id='trade-size'; size.setAttribute('aria-label','采购批量');
     for (const [id,l] of Object.entries(Freight.lots)) {
-      const locked=Ledger.state.finance.turn<l.turn;
-      const option=new Option(l.name+(locked?' · 跑满 '+l.turn+' 笔后开放':''),id);
-      option.disabled=locked; size.add(option);
+      const locked=Ledger.state.finance.turn<l.turn, full=!Shipyard.canLoad(Boat.ship,l.kg);
+      const option=new Option(l.name+(locked?' · 跑满 '+l.turn+' 笔后开放':full?' · 本船载重不足':''),id);
+      option.disabled=locked || full; size.add(option);
     }
     size.value=lotId;
     size.onchange=()=>{this.tradeSize=size.value; this.refresh();};
@@ -243,14 +269,14 @@ const PortOffice = {
     const pricing=document.createElement('p');
     pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币。';
     const policy=document.createElement('small');
-    policy.textContent='货损超过 '+terms.deductible+'% 的部分按比例赔，全损最多赔 '+lot.limit+' 银币。';
+    policy.textContent='互保在抵港交货时按成色结算，超过 '+terms.deductible+'% 的破损按比例赔，最高 '+lot.limit+' 银币。货物落海或沉船时运单作废。';
     const quote=document.createElement('p'); quote.className='trade-forecast';
     quote.textContent='完好赚 '+Freight.proceeds(terms,1).profit+' · 全损亏 '+(-Freight.proceeds(terms,0).profit)+
       ' · 保本完好 '+Freight.breakEven(terms)+'%';
-    const total=terms.cost+terms.premium, enough=Ledger.state.coins>=total;
-    const buy=button('buy-glass',enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
+    const total=terms.cost+terms.premium, enough=Ledger.state.coins>=total, full=!Shipyard.canLoad(Boat.ship,lot.kg);
+    const buy=button('buy-glass',full?'装载空间不足':enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
       this.run(()=>Freight.start('trade',{size:lotId,insured,origin:port.id}),'货本已付，抵港按成色结算。');
-    },!enough);
+    },!enough || full);
     card.append(title,pricing,choices,policy,quote,buy);
   }
 };

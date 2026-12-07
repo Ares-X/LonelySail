@@ -55,7 +55,7 @@ async function main() {
     const bytes=await fs.readFile(await download.path()), backup=JSON.parse(bytes);
     assert.equal(backup.account.coins,271,'export must read the persisted account');
     assert.deepEqual(backup.account.journal.photos.map(p=>[p.id,p.image]),[photo,['old-'+photo[0],photo[1]]]);
-    assert.equal(backup.version,2);
+    assert.equal(backup.version,3);
     await source.close();
 
     const fresh=await browser.newContext({viewport:{width:1024,height:640}}), target=await voyage(fresh);
@@ -64,7 +64,7 @@ async function main() {
     await openBackup(target);
     await target.locator('#save-import-file').setInputFiles({name:'sea.json',mimeType:'application/json',buffer:bytes});
     await target.locator('#decision[open]').waitFor();
-    assert.match(await target.locator('#decision-message').innerText(),/相册/);
+    assert.match(await target.locator('#decision-message').innerText(),/图册/);
     await Promise.all([target.waitForEvent('load'),target.locator('#decision-accept').click()]);
     await target.waitForFunction(()=>window.GAME && Ledger.loaded);
     await openAlbum(target);
@@ -86,7 +86,7 @@ async function main() {
       name:'old-sea.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(old))
     });
     await target.locator('#decision[open]').waitFor();
-    assert.match(await target.locator('#decision-message').innerText(),/保留本机相册/);
+    assert.match(await target.locator('#decision-message').innerText(),/保留本机图册/);
     await target.locator('#decision button[value=cancel]').click();
     assert.equal(await target.evaluate(()=>Ledger.state.coins),271);
     await target.evaluate(data=>SaveArchive.apply(data,false),old);
@@ -98,9 +98,9 @@ async function main() {
 
     const invalid=structuredClone(backup);
     delete invalid.account.journal.photos[0].image;
-    await assert.rejects(target.evaluate(data=>SaveArchive.apply(data,false),invalid),/相片|相册/);
+    await assert.rejects(target.evaluate(data=>SaveArchive.apply(data,false),invalid),/图册/);
     invalid.account.journal.photos[0].image='data:image/jpeg;base64,'+Buffer.from([255,216,255,0,255,217]).toString('base64');
-    await assert.rejects(target.evaluate(data=>SaveArchive.apply(data,false),invalid),/相片|相册/);
+    await assert.rejects(target.evaluate(data=>SaveArchive.apply(data,false),invalid),/图册/);
     assert.equal(await target.evaluate(()=>Ledger.state.coins),93);
     assert.deepEqual(await readAlbum(target),restored,'invalid JPEGs must leave the database untouched');
 
@@ -114,7 +114,7 @@ async function main() {
     assert.deepEqual(await readAlbum(target),[photo],'old inline backups remain portable');
     assert.equal(await target.evaluate(id=>Naturalist.readImage({id}),'old-'+photo[0]),undefined);
     await target.evaluate(()=>Ledger.change((d,s)=>s.delete('photo:'+d.journal.photos[0].id)));
-    await assert.rejects(target.evaluate(()=>SaveArchive.snapshot()),/相片|相册/);
+    await assert.rejects(target.evaluate(()=>SaveArchive.snapshot()),/图册/);
     console.log('Verified a portable two-photo album across fresh profiles, old inline and incomplete backups, damaged JPEG rejection, and removal of replaced image rows.');
   } finally { await browser.close(); }
 }

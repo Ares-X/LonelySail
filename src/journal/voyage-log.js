@@ -36,7 +36,8 @@ const VoyageLog = {
   },
   begin() {
     if (this.id) return;
-    const resumed=resumeVoyage?.logbook;
+    const resumed=this.mayResume!==false && (resumeVoyage?.logbook || VoyageSurvival.resumedLog);
+    this.mayResume=false;
     const restored=resumed && this.validId(resumed.id) && Number.isSafeInteger(resumed.started) &&
       resumed.started>0 && resumed.started<=8640000000000000;
     this.id=restored ? resumed.id : crypto.getRandomValues(new Uint32Array(3)).join('-');
@@ -47,12 +48,16 @@ const VoyageLog = {
     if (restored) this.savedDistance=Math.floor(S.dist);
     else this.add('departure','启航 · '+this.weather);
   },
+  finish() {
+    // The final entry is already part of the committed wreck receipt.
+    this.mayResume=false; this.id=null; this.pending=[]; this.savedDistance=0; this.nextSample=0; this.lastWrite=-Infinity;
+  },
   add(id,label,position=this.position()) {
     this.pending.push({id,label,x:position.x,z:position.z,water:position.water,clock:position.clock});
     if (this.pending.length>this.eventLimit) this.pending.splice(1,1);
   },
   update() {
-    if (!underway || !scenePresented || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
+    if (!underway || !scenePresented || !VoyageSurvival.loaded || VoyageSurvival.phase==='wrecked' || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
     this.begin();
     this.nextSample=S.simT+2;
     const port=PortOffice.atPort();
@@ -104,7 +109,7 @@ const VoyageLog = {
     const record=this.snapshot(batch);
     this.lastWrite=performance.now();
     this.writing=Ledger.change(draft=>this.merge(draft.logbook,record)).then(()=>{
-      this.savedDistance=Math.max(this.savedDistance,record.distance);
+      if (this.id===record.id) this.savedDistance=Math.max(this.savedDistance,record.distance);
     }).catch(error=>{
       this.pending=batch.concat(this.pending).slice(-this.eventLimit);
       console.warn('航海日志',error);
@@ -114,7 +119,7 @@ const VoyageLog = {
   },
   photoEvent(photo) {
     this.begin();
-    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:'拍下'+photo.title,
+    return this.snapshot([...this.pending,{id:'photo:'+photo.id,label:'记下'+photo.title,
       x:photo.x,z:photo.z,water:photo.water,clock:photo.clock}]);
   },
   fishEvent(key,label) {

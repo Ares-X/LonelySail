@@ -64,6 +64,7 @@ const Anchorage = {
   },
   drop() {
     if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
+    if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused() || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
     if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       UI.toast('先结束正在进行的试航或外海任务'); return;
@@ -99,10 +100,10 @@ const Anchorage = {
   },
   async rest() {
     const point=this.point;
-    if (!point || modalPaused()) return;
+    if (!point || !VoyageSurvival.canAct || modalPaused()) return;
     if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
     if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
-    if (point!==this.point || this.exposed(point)) return;
+    if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
     S.wt+=60*hours;
@@ -134,19 +135,29 @@ const Anchorage = {
   },
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
-    const t=Snd.ctx.currentTime, out=Snd.fxPan(Snd.directionPan(-Math.sin(Boat.heading),-Math.cos(Boat.heading))*.35);
+    const bow=this.bow;
+    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,fleetDeck(Boat.ship,bow),bow]));
+    const reach=1/(1+(distance/20)**1.3);
+    const t=Snd.ctx.currentTime, out=Snd.fxPan(pan,.06);
+    const recording=Snd.playFoley(raising?'anchorRaise':'anchorDrop',t,1,.59*reach,out);
+    if (recording) {
+      recording.onended=()=>out.disconnect();
+      return;
+    }
+    let tail;
     for (let i=0;i<5;i++) {
       const at=t+i*(raising?.13:.066);
-      Snd.burst(Snd.pink,at,.057,1250+210*i,2.2,.11,'bandpass',out,.004,550);
-      Snd.tone(at,.062,780+32*i,598,.024,out,'triangle',.002);
+      Snd.burst(Snd.pink,at,.057,1250+210*i,2.2,.11*reach,'bandpass',out,.004,550);
+      tail=Snd.tone(at,.062,780+32*i,598,.024*reach,out,'triangle',.002);
     }
-    if (!raising) Snd.burst(Snd.brown,t+.43,.20,410,.65,.25,'lowpass',out,.016,190);
+    if (!raising) tail=Snd.burst(Snd.brown,t+.43,.20,410,.65,.25*reach,'lowpass',out,.016,190).s;
+    tail.addEventListener('ended',()=>out.disconnect(),{once:true});
   },
   contains(point,x,z) {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
   save() {
-    if (Ledger.restarting) return;
+    if (Ledger.restarting || (this.point && VoyageSurvival.phase!=='aboard')) return;
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
@@ -163,6 +174,7 @@ const Anchorage = {
         delete state.loneSailPosition;
       }
       history.replaceState(state,'');
+      VoyageSurvival.checkpoint(true);
       return true;
     } catch { return false; }
   },

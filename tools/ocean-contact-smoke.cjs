@@ -1,5 +1,6 @@
 // Read the drawn water triangles back at fixed world coordinates while changing the mesh's camera origin.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
@@ -61,7 +62,7 @@ function measure() {
     Waves.surge=surge;
     draw(time,x+far,z,x,z);
     gl.readPixels(pixel,pixel,1,1,gl.RGBA,gl.FLOAT,pixels);
-    if(!pixels[3])throw Error('Surge contact sample is outside the water mesh');
+    if(!pixels[3])throw Error('Contact sample is outside the water mesh');
     return {gpu:pixels[0],cpu:Waves.height(x+pixelOffset,z+pixelOffset)};
   };
   const surge=[0,10,20,30,48].map(age=>{
@@ -69,8 +70,40 @@ function measure() {
     const without=sample(time,null), withSurge=sample(time,event);
     return {age,active:Waves.surge!==null,cpu:withSurge.cpu-without.cpu,gpu:withSurge.gpu-without.gpu};
   });
+  // A real forecast window in the strait launches this wave. Read the hull's
+  // pixel at the warning and impact, with the identical ordinary sea underneath.
+  const origin=[Waves.originX,Waves.originZ], previousTime=S.wt;
+  const strait=SeaRegions.places.find(sea=>sea.id==='squall-passage');
+  Waves.originX=strait.x-x; Waves.originZ=strait.z-z;
+  S.wt=Array.from({length:96},(_,i)=>i*SeaRisk.window+SeaRisk.window/2)
+    .find(t=>SeaRisk.forecast(strait.x,strait.z,t)>.8);
+  if(S.wt===undefined)throw Error('No forecasted storm reached the strait');
+  Weather.sampleNatural();
+  const stormAt=time=>{
+    const live=sample(time,null), severity=SeaRisk.severity;
+    SeaRisk.severity=0;
+    const calm=sample(time,null);
+    SeaRisk.severity=severity;
+    return {cpu:live.cpu-calm.cpu,gpu:live.gpu-calm.gpu};
+  };
+  const warnings=new Map();
+  let storm=null;
+  for(let i=0;i<50*30;i++){
+    const t=i/30;
+    Waves.update(t);
+    const crest=SeaRisk.encounter();
+    if(!crest)continue;
+    if(crest.seconds>4 && !warnings.has(crest.id))
+      warnings.set(crest.id,{...stormAt(t),seconds:crest.seconds});
+    if(crest.impact && warnings.has(crest.id) && Waves.stormHeight(x,z)>1.5){
+      storm={id:crest.id,warning:warnings.get(crest.id),impact:stormAt(t)};
+      break;
+    }
+  }
+  [Waves.originX,Waves.originZ]=origin; S.wt=previousTime;
+  Weather.sampleNatural(); Waves.update(S.simT);
   gl.deleteProgram(probe.p);gl.deleteFramebuffer(fbo);gl.deleteTexture(texture);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {results,surge,gl:gl.getError()};
+  return {results,surge,storm,gl:gl.getError()};
 }
 (async()=>{
   const browser=await chromium.launch({channel:'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -85,9 +118,11 @@ function measure() {
       });
       await page.goto(pathToFileURL(path.resolve(process.argv[2] || path.join(__dirname,'..','lonelysail.html'))).href+'?test');
       await page.waitForFunction(()=>!!window.GAME);
+      await grantFixtureHull(page,id);
       await page.locator('#deck-tools-toggle').click();
       await page.locator('#fleet-open').click();
       await page.locator('[data-ship="'+id+'"]').click();
+      await waitForFixtureHull(page,id);
       if(id==='black-pearl'){
         const moved=await page.evaluate(()=>{
           Waves.originX=DEPARTURE.x+Globe.width/2-514;
@@ -102,10 +137,14 @@ function measure() {
       }else await page.evaluate(()=>GAME.render());
       for(const level of id==='sloop' ? [6,5,4] : [4]){
         await page.evaluate(level=>{RenderResolution.level=level;GAME.render();},level);
-        const {results,surge,gl}=await page.evaluate(measure);
+        const {results,surge,storm,gl}=await page.evaluate(measure);
         console.log(id,level,JSON.stringify(results));
         console.log(id,level,'manual surge',JSON.stringify(surge));
+        console.log(id,level,'forecast storm wave',JSON.stringify(storm));
         assert.equal(gl,0);
+        assert.ok(storm,'The warned crest must physically reach the hull');
+        assert.ok(storm.impact.gpu>1.35 && storm.impact.gpu-storm.warning.gpu>1,JSON.stringify(storm));
+        for(const q of [storm.warning,storm.impact])assert.ok(Math.abs(q.cpu-q.gpu)<.045,JSON.stringify(storm));
         for(const q of results){
           assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
           assert.ok(q.stern>.10,JSON.stringify(q));

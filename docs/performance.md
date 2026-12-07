@@ -1,6 +1,6 @@
 # 航行性能基线
 
-性能工具通过无头 Chrome 运行正式游戏的动画帧循环。海况、船钟、船只与周围生物在预热和采样期间照常推进。每轮独立创建浏览器上下文，使用相同的玩法随机种子 9848 和场景起点。
+性能工具通过无头 Chrome 运行正式游戏的动画帧循环。海况、船钟、船只与周围生物在预热和采样期间照常推进。每轮独立创建浏览器上下文，使用相同的玩法随机种子 9848 和场景起点。固定航线和黑珍珠号通过试航入口复现作者设定的船型与海况。港口和栈桥保留新玩家入口的船型。跨版本对照时，请核对报告中的 `initial.ship`、`final.ship` 及场景画面。
 
 ```sh
 npm ci
@@ -13,7 +13,7 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 ## 读取报告
 
-报告记录首次画面就绪时间、rAF 帧间隔 p50/p95/p99、长帧比例、CPU 模拟和绘制提交耗时、游戏时间、有效航速、实际画布尺寸、画质变化、显卡与渲染器信息。首次就绪从页面导航开始计时，同一进程内的驱动缓存可能跨轮复用。CPU 提交时间可能包含驱动阻塞。无头 rAF 描述浏览器的帧调度，实体屏幕呈现、移动设备温度与功耗需在相应设备上测量。
+报告记录首次画面就绪时间、rAF 帧间隔 p50/p95/p99、长帧比例、CPU 模拟和绘制提交耗时、游戏时间、有效航速、实际画布尺寸、画质变化、显卡与渲染器信息。绘制提交频率与间隔单列，便于观察节能限帧或空回调。首次就绪从页面导航开始计时，同一进程内的驱动缓存可能跨轮复用。CPU 提交时间可能包含驱动阻塞。无头 rAF 描述浏览器的帧调度，实体屏幕呈现、移动设备温度与功耗需在相应设备上测量。
 
 `--raw` 保存逐帧数据和实际返回的 GPU 样本。每轮结束后工具写出 JSON，全部结束时 `complete` 为真。`acrossRounds` 汇总有效轮次的最小值、中位数和最大值。运行中出现页面隐藏、帧数不足、上下文丢失或脚本错误时，该轮标记为失败。构建文件、原始数据和截图可放在忽略跟踪的 `output/` 目录。
 
@@ -25,9 +25,27 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --gpu-passes --output=output/perf-storm-passes.json
 ```
 
-自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 单独在固定画质下轮流测量海面、阵雨图集、天空与场景倒影、船影、天空、海雾、飞沫和后处理。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
+自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 在固定画质下轮流测量整次绘制，以及海面、阵雨图集、天空与场景倒影、船影、天空、海雾、飞沫和后处理。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
 
 ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结合单独采集的正常帧间隔解读。[WebGL 计时扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) · [ANGLE Metal 查询实现](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/src/libANGLE/renderer/metal/QueryMtl.mm)
+
+## 同画布分辨率的画质对照
+
+```sh
+node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --render-scale=1 --warmup=30 --seconds=30 --output=output/perf-high.json
+node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=.5 --render-scale=1 --warmup=30 --seconds=30 --output=output/perf-low.json
+```
+
+`--render-scale` 将场景缓冲区固定为 CSS 视口尺寸乘以指定倍率，画质档继续由 `--quality` 控制。工具核对预热后和采样中的实际尺寸，尺寸变化或触发显存降级时将该轮标记为失败。报告列出实际画质档、海面扇区、MSAA 和尺寸相关渲染附件的理论字节数。附件估算覆盖场景、MSAA、含 mipmap 的倒影、海雾及辉光，24 位场景深度按 4 字节计。可以另跑 `--gpu-passes` 检查同配置的 GPU 开销。
+
+2026-12-07 用 `release/next` 的 `1fbf72a` 在 Apple M3 Max、无头 Chrome 158 和 ANGLE Metal 上复测灯岬暴雨。两档固定实渲 1280×720 和随机种子。每档正常帧循环预热 3 秒、采样 8 秒，另开会话采样 10 秒 GPU 查询。两个档位在正常帧循环里均以 1.00× 推进模拟。
+
+| 画质 | 海面扇区 | MSAA | 理论附件大小 | 平均 FPS | rAF p95 | GPU 整次绘制 p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 高 | 320 | 4× | 58.30 MiB | 29.9 | 50.0 ms | 109.4 ms（17 个样本） |
+| 低 | 128 | 关 | 12.19 MiB | 52.5 | 33.4 ms | 43.5 ms（20 个样本） |
+
+GPU 列为 ANGLE Metal 命令缓冲区间隔，正常帧间隔来自独立录像前的采样。固定同一机位与浪相时，低档保留船体水线和远岸轮廓，雨线更稀疏，桅杆与地平线边缘的锯齿较明显。桌面 1080p 均衡档的 60 FPS 目标、半小时长航及移动真机仍需单独验收。
 
 ## 起航港主画面与倒影
 

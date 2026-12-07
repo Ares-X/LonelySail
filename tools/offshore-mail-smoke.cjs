@@ -1,6 +1,7 @@
 // Sail from the normal harbour, read two replies and bring the postal crew home.
 // Simulation time is advanced between real inputs. Neither hull is moved by the test.
 'use strict';
+const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
@@ -99,7 +100,7 @@ async function move(page,leg) {
         let dest=leg.point, keep=.87, aim;
         if (leg.kind==='out' || leg.kind==='home') {
           dest=Chart.target; reached=leg.kind==='out' ? courseTo(dest).range<290 : fix.canLand;
-          shorten=leg.kind==='home' && trip.stage==='tow' && trip.line==='long' && fix.homeRange<105 && fix.range<15 && Math.abs(Boat.u)<1.5;
+          shorten=leg.kind==='home' && trip.stage==='tow' && trip.line==='long' && fix.homeRange<105 && fix.strain<.35 && Math.hypot(Boat.u,Boat.v)<1.5;
           if (reached || shorten) break;
           if (PassagePilot.target) {
             press('X',trip.stage==='tow' && (fix.strain>.55 || (Keys.KeyX && fix.strain>.35)));
@@ -127,8 +128,8 @@ async function move(page,leg) {
         const slip=clamp(Math.atan2(Boat.v, Math.max(1,Boat.u)),-.19,.19);
         const current=angWrap(Boat.heading-wind), target=angWrap(desired-wind);
         let turn=angWrap(target-current-slip);
-        // Gybe when the shorter turn would leave a slow hull head to wind.
-        if (current*target<0 && Math.abs(current-target)<Math.PI) turn-=Math.sign(turn)*TAU;
+        // A free hull can gybe around the lee. A boat under tow takes the short turn.
+        if (trip.stage!=='tow' && current*target<0 && Math.abs(current-target)<Math.PI) turn-=Math.sign(turn)*TAU;
         const error=(turn-1.5*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<-.07?-1:1);
         press('A',error>.04); press('D',error<-.04);
         press('W',Boat.area<keep-.03); press('S',Boat.area>keep+.03);
@@ -187,8 +188,6 @@ async function play(browser,towing) {
   const context=await browser.newContext({viewport:towing?{width:1040,height:750}:{width:390,height:844},hasTouch:!towing});
   const page=await context.newPage(), errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  // Run the established tow recovery on 白鹭 and the boarding route on 丹霞.
-  await page.addInitScript(ship=>localStorage.setItem('lone-sail.ship',ship),towing?'sloop':'junk');
   // Both crews see the same report and drifting hull before making their choice.
   // Keep real owner and receipt tokens; only the one-word route seed is fixed.
   await page.addInitScript(()=>{
@@ -201,7 +200,15 @@ async function play(browser,towing) {
   const ready=()=>page.evaluate(()=>Ledger.ready.then(()=>true));
   const stage=name=>page.waitForFunction(s=>OffshoreMail.live?.stage===s,name);
   try {
-    await page.goto(game); await ready(); await visitOffice(page);
+    await page.goto(game); await ready();
+    if (!towing) {
+      await grantFixtureHull(page,'junk');
+      await page.keyboard.press('b');
+      await page.locator('[data-ship=junk]').click();
+      await waitForFixtureHull(page,'junk');
+    }
+    assert.equal(await page.evaluate(()=>Boat.ship.id),towing?'sloop':'junk');
+    await visitOffice(page);
     const migrated=await page.evaluate(()=>{
       const old=Ledger.fresh(); old.coins=137; delete old.offshoreMail;
       const read=Ledger.readAccount(old); return {active:read.offshoreMail.active,coins:read.coins};
@@ -298,6 +305,13 @@ async function play(browser,towing) {
     await page.reload(); await ready(); await visitOffice(page);
     assert.ok(await office(page,'land').count()===0 || await office(page,'land').isDisabled());
     assert.deepEqual(await page.evaluate(()=>({coins:Ledger.state.coins,last:Ledger.state.offshoreMail.last})),result);
+    assert.ok(await office(page,'start-squall').isDisabled(),'White’s nearshore grade cannot accept the storm run');
+    await page.keyboard.press('Escape');
+    await grantFixtureHull(page,'corsair');
+    await page.keyboard.press('b');
+    await page.locator('[data-ship=corsair]').click();
+    await page.waitForFunction(()=>Boat.ship.id==='corsair');
+    await visitOffice(page);
     await office(page,'start-squall').click(); await stage('search');
     const next=await page.evaluate(()=>({route:OffshoreMail.live.route,snubber:!!OffshoreMail.live.snubber,lines:OffshoreMail.live.bearings.length}));
     assert.equal(next.route,'squall');

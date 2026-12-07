@@ -1,0 +1,165 @@
+// Replay identical tackle, hooked specimens and timed player inputs through the
+// foreground frame scheduler. The sea-finding tests cover the cast and bite.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+
+const entry = process.argv[2] || path.join(__dirname, '..', 'lonelysail.html');
+const url = /^(https?|file):/.test(entry) ? new URL(entry) : pathToFileURL(path.resolve(entry));
+url.searchParams.set('scene', 'flying-fish');
+url.searchParams.set('test', '');
+const capture = process.env.FISH_CADENCE_CAPTURE;
+
+async function replay(browser, hz, stall, tactic) {
+  const page = await browser.newPage({viewport:{width:840,height:560}});
+  try {
+    if (url.protocol==='file:') await page.context().setOffline(true);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      let seed = 707;
+      Math.random = () => {
+        seed = Math.imul(seed,1664525) + 1013904223 >>> 0;
+        return seed / 4294967296;
+      };
+    });
+    await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:90000});
+    await page.waitForFunction(() => window.GAME && Ledger.loaded,null,{timeout:90000});
+    // Test mode holds requestAnimationFrame until the first frame is drawn.
+    await page.evaluate(() => GAME.render());
+    await page.locator('#fish-open').click();
+    const result = await page.evaluate(({hz,stall,tactic}) => {
+      Weather.hour=12; Weather.paused=true; Weather.init(OVR.find(p=>p.name==='无风'));
+      Waves.setSea(Weather.cur.wind,Weather.cur.swell,Weather.cur.chop,Weather.cur.ripple);
+      GAME.warm(1.5);
+      const f=Fishing, heavy=tactic==='overload' || tactic==='give-line';
+      const species=f.species.find(s=>s.id===(heavy?'black-marlin':'scad'));
+      f.rodId=heavy?'boat':'shore';
+      const length=heavy?2.5:.30;
+      f.catchFish={species,length,weight:species.mass*length**3,
+        bite:{...fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
+      f.target=f.castPoint(FishingStation.origin,FishingStation.bearing,14);
+      f.floatDepth=.7;
+      f.angle=Math.atan2(f.target.x-FishingStation.origin.x,f.target.z-FishingStation.origin.z);
+      f.distance=14;
+      const key=(code,down)=>dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{
+        code,key:{Space:' ',KeyN:'n'}[code] || code,bubbles:true,cancelable:true
+      }));
+      // Wildlife and spray can draw different quantities of random numbers at
+      // different cadences. Give only the fish's successive runs the same draws.
+      const nextRun=f.newRun, fishRandom=mulberry32(27);
+      f.newRun=function() {
+        const random=Math.random;
+        try {Math.random=fishRandom; return nextRun.call(this);}
+        finally {Math.random=random;}
+      };
+      f.transition('bite','');
+      key('Space',true); key('Space',false);
+      if (f.phase!=='fight') throw Error('Hook input did not start the fight');
+      const id=species.id, before={guide:f.records[id]?.count||0,hold:Ledger.state.fishMarket.hold[id]?.count||0};
+      const kg=f.catchFish.weight, samples=[];
+      if (heavy) {
+        key('ArrowRight',true); key('ArrowRight',false);
+        key('ArrowUp',true); key('ArrowUp',false);
+        key('Space',true);
+      }
+      let tick=0;
+      // Use integer ticks divisible by each cadence. The 250 ms gap replaces
+      // ordinary frames between 0.50 and 0.75 s, when no input changes.
+      const increment=120/hz, start=S.simT, workClock=performance.now;
+      const started=performance.now();
+      const fightStartLine=f.lineOut;
+      let slipped=0, wound=0;
+      const update=f.fight;
+      f.fight=function(dt) {
+        update.call(this,dt);
+        if (this.phase==='fight') {slipped+=this.payoutRate*dt; wound+=this.windRate*dt;}
+      };
+      try {
+        // Keep CPU-budget exhaustion out of the frame-frequency comparison.
+        // frame-pacing-smoke exercises slow CPU budgets independently.
+        performance.now=()=>started;
+        const limit=tactic==='give-line'?3:20;
+        while (tick<120*limit && f.phase==='fight') {
+          if (tactic==='land' && tick===120) key('Space',true);
+          if (tactic==='land' && tick===1200) {key('KeyN',true); key('KeyN',false);}
+          if (tactic==='give-line' && tick===120) {
+            key('Space',false);
+            key('ArrowDown',true); key('ArrowDown',false);
+          }
+          const ticks=stall && tick===60?30:increment;
+          advanceFrame(ticks/120);
+          tick+=ticks;
+          if (tick<=360 && tick%60===0)
+            samples.push({seconds:tick/120,line:f.lineOut,tension:f.tension,stamina:f.stamina});
+          if (![f.lineOut,f.stamina,f.tension].every(Number.isFinite) || f.lineOut<0 || f.stamina<0)
+            throw Error('Invalid fight state at '+tick/120+' s');
+        }
+        key('Space',false);
+        if (f.phase!=='fight') {
+          for(let i=0;i<3;i++) {key('KeyN',true); key('KeyN',false); advanceFrame(1/60);}
+        }
+      } finally {performance.now=workClock; f.newRun=nextRun; f.fight=update;}
+      GAME.render();
+      return {hz,stall,tactic,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
+        elapsed:tick/120,simulated:S.simT-start-(f.phase==='fight'?0:.05),
+        phase:f.phase,message:f.message,gl:gl.getError(),bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
+    },{hz,stall,tactic});
+    if (result.phase==='landed') await page.waitForFunction(id=>Ledger.state.fishMarket.hold[id]?.count>0,result.id);
+    result.after=await page.evaluate(id=>({
+      guide:Fishing.records[id]?.count||0,hold:Ledger.state.fishMarket.hold[id]?.count||0
+    }),result.id);
+    if (capture && hz===60 && !stall) {
+      fs.mkdirSync(capture,{recursive:true});
+      await page.screenshot({path:path.join(capture,tactic+'.png')});
+    }
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify(result));
+    return result;
+  } finally {await page.close();}
+}
+
+async function main() {
+  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
+    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  try {
+    for (const tactic of ['land','overload','give-line','slack']) {
+      const runs=[];
+      for (const [hz,stall] of [[60,false],[30,false],[120,false],[60,true]]) {
+        const r=await replay(browser,hz,stall,tactic);
+        const label=tactic+' at '+hz+' Hz'+(stall?' with 250 ms gap':'');
+        assert.equal(r.gl,0,label);
+        assert.ok(Math.abs(r.elapsed-r.simulated)<1e-5,label+' ran at normal voyage speed');
+        const landed=tactic==='land'?1:0;
+        assert.deepEqual(r.after,{guide:r.before.guide+landed,hold:r.before.hold+landed},label+' settlement');
+        if (tactic==='land') {
+          assert.equal(r.phase,'landed',label);
+          assert.ok(r.wound>8,label+' reels to the gunwale');
+        } else if (tactic==='give-line') {
+          assert.equal(r.phase,'fight',label+' survives the run');
+          assert.ok(r.slipped>.4 && r.wound>.3,label+' clutch and reel both work');
+        } else {
+          assert.equal(r.phase,'lost',label);
+          assert.match(r.message,tactic==='overload'?/线绷断/:/线松.*脱钩/,label);
+        }
+        runs.push(r);
+      }
+      const reference=runs[0];
+      for (const r of runs.slice(1)) {
+        assert.equal(r.kg,reference.kg);
+        assert.ok(Math.abs(r.elapsed-reference.elapsed)<=1/30+1e-6,'the outcome stays within one 30 Hz frame');
+        assert.equal(r.samples.length,reference.samples.length);
+        for (const [i,s] of r.samples.entries()) {
+          const base=reference.samples[i];
+          assert.equal(s.seconds,base.seconds);
+          assert.ok(Math.abs(s.line-base.line)<.1 && Math.abs(s.tension-base.tension)<.04 &&
+            Math.abs(s.stamina-base.stamina)<.03,'rod response at '+s.seconds+' s: '+JSON.stringify({s,base}));
+        }
+      }
+    }
+  } finally {await browser.close();}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

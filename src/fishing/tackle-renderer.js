@@ -324,7 +324,7 @@ const FishingVisual = {
       }`,PREC+`
       in vec3 vP,vN,vC,vLocal;flat in float vM;
       uniform vec3 uEye,uSun,uMoon,uDirect,uMoonlight,uAmbient,uLower,uFog;
-      uniform vec4 uLamp,uSkinWater;uniform vec3 uSeaTint;
+      uniform vec4 uLamp,uSkinWater,uMarking;uniform vec3 uSeaTint;
       uniform float uMirror,uDensity,uPattern,uKind;
       ${SKY_RADIANCE}
       out vec4 o;
@@ -333,7 +333,7 @@ const FishingVisual = {
         vec3 V=normalize(uEye-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;
         vec3 alb=vC;float shine=27.,metal=.11,edge=(1.-max(0.,dot(N,V)))*(1.-max(0.,dot(N,V)));
         if(vM==1.){ // scales overlap, following the lateral line, leaving the head smooth
-          float z=vLocal.z,y=vLocal.y;
+          float z=vLocal.z+(uKind==1.?uMarking.x:0.),y=vLocal.y;
           float flank=(1.-smoothstep(.23,.31,z))*smoothstep(-.27,-.18,z);
           float bars=sin(z*112.+2.2*sin(47.*y+z*19.)+1.3*sin(z*61.+y*25.));
           if(uPattern==1.)alb*=1.-.51*flank*smoothstep(.003,.065,y)*smoothstep(.34,.88,bars);
@@ -389,6 +389,16 @@ const FishingVisual = {
           vec2 uv=vec2(vLocal.z+.82*vLocal.x,vLocal.z-.82*vLocal.x)*17.;
           vec2 cell=fract(uv),d=min(cell,1.-cell);if(min(d.x,d.y)>.040)discard;
           alb=vec3(.034,.058,.044)*(.78+.22*cos(uv.x*3.14));metal=.023;
+        }
+        if(uKind==1. && (vM==1. || vM==8.) && uMarking.w>0.){
+          // Two broken flank flecks ride on the skin as it flexes. Flatfish show them on the eyed side.
+          float y=uPattern==9.?vLocal.x:vLocal.y;
+          vec2 q=vec2((vLocal.z-uMarking.y)/uMarking.w,(y-uMarking.z)/(.22*uMarking.w));
+          q.y+=q.x*(.35+uMarking.x*21.);
+          float flecks=max(1.-smoothstep(.40,1.,dot(q,q)),
+            .76*(1.-smoothstep(.08,.64,dot(q-vec2(1.36,.75),q-vec2(1.36,.75)))));
+          if(uPattern==9.) flecks*=smoothstep(.0,.02,vLocal.y);
+          alb*=1.-.43*flecks;
         }
         vec3 lambert=mix(uLower,uAmbient,.30+.70*max(N.y,0.))*.86;
         lambert+=uDirect*(.055+.55*max(dot(N,uSun),0.))+uMoonlight*(.13+.53*max(dot(N,uMoon),0.));
@@ -456,6 +466,13 @@ const FishingVisual = {
     const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
     return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
       flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
+  },
+  neutralMarking:[0,0,0,0],
+  skinMarking(seed){
+    if (seed===undefined) return this.neutralMarking;
+    // Longitudinal pattern offset, flank position, height and width in body-length units.
+    return [((seed&255)/255-.5)*.064,((seed>>>8&255)/255-.5)*.39,
+      ((seed>>>16&255)/255-.5)*.036,.032+(seed>>>24)/255*.019];
   },
   buildFish(species){
     const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
@@ -1036,7 +1053,7 @@ const FishingVisual = {
     const h=Waves.height(pos[0],pos[2]),nose=Waves.height(pos[0]+dx,pos[2]+dz),tail=Waves.height(pos[0]-dx,pos[2]-dz);
     pos[1]=h+L*(-.021+.009*Math.sin(Fishing.age*2.1));
     return this.transferPose({p:pos,yaw,pitch:clamp(-Math.atan2(nose-tail,L*.64),-.48,.48),
-      roll:-.38+.10*Math.sin(Fishing.age*1.29),species:fish.species,length:L});
+      roll:-.38+.10*Math.sin(Fishing.age*1.29),species:fish.species,length:L,visualSeed:fish.visualSeed});
   },
   trophyCamera(pose=this.specimenPose()){
     // Stand off the port quarter so the real hull and waterline give the animal scale.
@@ -1064,7 +1081,7 @@ const FishingVisual = {
     }
     const jaw=this.jawLength(fish),forward=jaw*Math.cos(p.pitch);
     const centre=[mouth[0]-forward*Math.sin(p.yaw),mouth[1]+jaw*Math.sin(p.pitch),mouth[2]-forward*Math.cos(p.yaw)];
-    return {p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,swim:p.beat,
+    return {p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,swim:p.beat,
       visibility:smooth(0,.42,p.age)*(1-smooth(1.48,2.2,p.away))};
   },
   jawLength(fish){
@@ -1102,7 +1119,7 @@ const FishingVisual = {
   waterAnimal(){
     if(Fishing.phase==='fight'){
       const fish=Fishing.catchFish;
-      return {...this.fightPose(),species:fish.species,length:fish.length};
+      return {...this.fightPose(),species:fish.species,length:fish.length,visualSeed:fish.visualSeed};
     }
     if(Fishing.phase==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
     return this.freeSwimmer();
@@ -1129,7 +1146,7 @@ const FishingVisual = {
   nettedPose(){
     const fish=Fishing.catchFish;
     return this.transferPose({p:this.landingPoint(),yaw:Boat.heading+.10,pitch:-.065,
-      roll:fish.species.shape==='flatfish'?-.78:.32,species:fish.species,length:fish.length});
+      roll:fish.species.shape==='flatfish'?-.78:.32,species:fish.species,length:fish.length,visualSeed:fish.visualSeed});
   },
   fightPose(){
     const f=Fishing, motion=FishingRodMotion, [x,water,z]=motion.waterPoint();
@@ -1271,8 +1288,9 @@ const FishingVisual = {
         draw(this.netHand,rig.grip,yaw,pitch,0,1,0,[0,0,1,0]);
       }
     };
-    const drawFish=(s,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight)=>{
-      const pattern=this.skinPattern(s);
+    const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight)=>{
+      const s=fish.species,pattern=this.skinPattern(s);
+      setU(P,'uMarking',this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
       else if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
@@ -1286,18 +1304,18 @@ const FishingVisual = {
     if(m!=='landed'){
       for(const fish of Schools.surfacing){
         const {x,y,z,turn,length}=fish;
-        drawFish(fish.species,[x,y,z],turn.yaw,turn.pitch,turn.roll,length,turn.swim,turn.amplitude,fish.water);
+        drawFish(fish,[x,y,z],turn.yaw,turn.pitch,turn.roll,length,turn.swim,turn.amplitude,fish.water);
       }
       if(m==='off'){gl.useProgram(boatShader.p);return;}
       if(m!=='fight'){
         const fish=this.freeSwimmer();
-        if(fish)drawFish(fish.species,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,.14);
+        if(fish)drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,.14);
       }
     }
     if(m==='landed' && f.catchFish){
       const fish=f.alongside(f.catchFish)?this.specimenPose():this.nettedPose();
       gear(fish);
-      drawFish(fish.species,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,
+      drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,
         f.age*3.1,.05+.03*Math.sin(f.age*1.7)**2);
       gl.useProgram(boatShader.p);return;
     }
@@ -1328,7 +1346,7 @@ const FishingVisual = {
       if(m==='fight' && f.catchFish){
         pose=this.fightPose();
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose);
-        drawFish(f.catchFish.species,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
+        drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude);
         end=pose.mouth;
       }else{

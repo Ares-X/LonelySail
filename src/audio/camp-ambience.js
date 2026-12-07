@@ -3,6 +3,7 @@ function makeCampSounds(ctx) {
   const rate=24000, random=mulberry32(163048);
   const buffer=seconds=>ctx.createBuffer(1,Math.round(seconds*rate),rate);
   const flame=buffer(4.71), embers=buffer(6.23), roof=buffer(4.37), wood=buffer(.43);
+  const sizzle=buffer(3.13), stepA=buffer(.30), stepB=buffer(.32);
   const fire=flame.getChannelData(0);
   let slow=0, fast=0;
   for (let i=0;i<fire.length;i++) {
@@ -36,20 +37,38 @@ function makeCampSounds(ctx) {
   grain(wood,0,162,.030,.58,.34);
   grain(wood,.038,285,.014,.25,.65);
   for(let i=0;i<12;i++)grain(wood,.062+random()*.24,800+random()*1600,.0012+random()*.003,.02+random()*.08,1.3);
-  return {flame,embers,roof,wood};
+  for (let i=0;i<210;i++) {
+    grain(sizzle,random()*sizzle.duration,1250+random()*2800,.0015+.003*random(),.028+.12*random(),1.45);
+  }
+  for (const [step,weight] of [[stepA,1],[stepB,.87]]) {
+    grain(step,.008,185*weight,.017,.30*weight,1);
+    for (let i=0;i<19;i++) {
+      grain(step,.019+random()*.15,540+random()*1480,.002+.003*random(),.035+.10*random(),1.5);
+    }
+  }
+  return {flame,embers,roof,wood,sizzle,stepA,stepB};
 }
+
+const CAMP_FOLEY_NAMES={
+  flame:'campFire', roof:'campRoof', wood:'campLog', sizzle:'campSizzle',
+  stepA:'campStepA', stepB:'campStepB'
+};
 
 const CampAudio = {
   fireOn:true, rainOn:true, visit:null, lastFeed:0, elapsed:0,
   buffers:null, loops:new Map(), transients:new Set(), woodEvents:0,
 
-  voice(name,loop,level,pan,offset) {
+  voice(name,loop,level,pan,offset,rate=1) {
     const ctx=Snd.ctx, now=ctx.currentTime;
-    this.buffers??=makeCampSounds(ctx);
+    let buffer=Snd.foley?.[CAMP_FOLEY_NAMES[name]];
+    if (!buffer) {
+      this.buffers??=makeCampSounds(ctx);
+      buffer=this.buffers[name];
+    }
     const source=ctx.createBufferSource(), gain=Snd.g(loop?0:level), spatial=Snd.fxPan(pan);
-    source.buffer=this.buffers[name]; source.loop=loop;
+    source.buffer=buffer; source.loop=loop; source.playbackRate.value=rate;
     source.connect(gain); gain.connect(spatial);
-    const voice={source,gain,spatial,stopping:false,finish:stop=>{
+    const voice={name,source,gain,spatial,stopping:false,finish:stop=>{
       source.onended=null;
       if(stop)source.stop();
       source.disconnect(); gain.disconnect(); spatial.disconnect();
@@ -59,8 +78,22 @@ const CampAudio = {
     if(loop)this.loops.set(name,voice);
     else this.transients.add(voice);
     source.onended=()=>voice.finish(false);
-    source.start(now,offset%source.buffer.duration);
+    source.start(now,loop ? offset%buffer.duration : Math.min(offset,buffer.duration));
     return voice;
+  },
+
+  isAudible() {
+    return Snd.ready && Snd.ambientLevel && Snd.ctx.state==='running' && !document.hidden;
+  },
+
+  transient(name,level,pan,offset=0,rate=1) {
+    if(this.transients.size>=2)this.quiet(this.transients.values().next().value,true);
+    this.voice(name,false,level,pan,offset,rate);
+  },
+
+  step(right,pace,wetness) {
+    if(!this.isAudible())return;
+    this.transient(right ? 'stepB' : 'stepA',.30+.15*pace,right ? .18 : -.18,0,.92+.11*pace-.07*wetness);
   },
 
   quiet(voice,immediate) {
@@ -76,6 +109,12 @@ const CampAudio = {
   bed(name,level,pan,rate,elapsed) {
     let voice=this.loops.get(name);
     if(level<=.0001){if(voice)this.quiet(voice,false);return;}
+    const recording=Snd.foley?.[CAMP_FOLEY_NAMES[name]];
+    // The fallback can start during the audio-unlock gesture. Retire it
+    // through its normal fade, then start the recording on the next mix.
+    if(voice && recording && voice.source.buffer!==recording){
+      this.quiet(voice,false);return;
+    }
     if(voice?.stopping){voice.finish(true);voice=null;}
     if(!voice)voice=this.voice(name,true,level,pan,elapsed);
     Snd.P(voice.gain.gain,level,.065);
@@ -91,7 +130,7 @@ const CampAudio = {
 
   update(frame) {
     if(!frame){if(this.visit!==null)this.leave();return;}
-    if(!Snd.ready || !Snd.ambientLevel || Snd.ctx.state!=='running' || document.hidden){
+    if(!this.isAudible()){
       this.leave(true); return;
     }
     const {visit,elapsed,fire,weather,listener,firePoint}=frame;
@@ -101,15 +140,20 @@ const CampAudio = {
     this.visit=visit; this.lastFeed=fire.feedId; this.elapsed=elapsed;
 
     const [distance,pan]=Snd.location(...firePoint);
-    const reach=this.fireOn ? 1/(1+(distance/4)**1.7) : 0;
+    const reach=1/(1+(distance/4)**1.7), fireReach=this.fireOn ? reach : 0;
     const flutter=clamp(frame.light.height,0,1.6);
-    this.bed('flame',reach*fire.flame*(.57+.20*flutter),pan,.9+.19*fire.heat,elapsed);
-    this.bed('embers',reach*fire.embers*(.19+.08*fire.flame),pan,.84+.18*fire.heat,elapsed);
+    this.bed('flame',fireReach*fire.flame*(.57+.20*flutter),pan,.9+.19*fire.heat,elapsed);
+    this.bed('embers',fireReach*fire.embers*(.19+.08*fire.flame),pan,.84+.18*fire.heat,elapsed);
     const patter=this.rainOn ? weather.rain*listener.roof : 0;
     this.bed('roof',.61*patter,0,.80+.36*weather.rain,elapsed);
-    if(newLog && reach>.006) {
-      if(this.transients.size>=2)this.quiet(this.transients.values().next().value,true);
-      this.voice('wood',false,reach*(.53+.26*fire.heat),pan,fire.feedAge);
+    // The wet side spits more than the browned side. Leaving the grill
+    // or taking the fish off fades the sizzle even when the fire stays lit.
+    const cooking=CampCooking.round;
+    const cookingHeat=cooking?.visit===visit && !cooking.serving ? fire.heat : 0;
+    const sizzle=cookingHeat>0 ? .44*reach*cookingHeat/(1+.9*cooking.faces[cooking.side]) : 0;
+    this.bed('sizzle',sizzle,pan,.84+.24*cookingHeat,elapsed);
+    if(newLog && fireReach>.006) {
+      this.transient('wood',fireReach*(.53+.26*fire.heat),pan,fire.feedAge);
       this.woodEvents++;
     }
   },
@@ -119,7 +163,7 @@ const CampAudio = {
     const frame=CampLife.sample();
     if(layer==='fireOn'){
       this.lastFeed=frame?.fire.feedId ?? 0;
-      if(!on)for(const voice of this.transients)this.quiet(voice,false);
+      if(!on)for(const voice of this.transients)if(voice.name==='wood')this.quiet(voice,false);
     }
     this.update(frame);
   },

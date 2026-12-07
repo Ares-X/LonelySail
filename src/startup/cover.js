@@ -2,7 +2,8 @@
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
-const graphicsRecoveryKey='lone-sail.graphics-recovery';
+const voyageStoragePrefix='lone-sail.';
+const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
 // A real context loss can arrive between the launch click and the first
@@ -36,7 +37,6 @@ function consumeRecoveredDeparture() {
 function bootStatus(text,completed,total) {
   const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');
   if(label){
-    if(bootRoot.hasAttribute('data-departing') && bootRoot.dataset.boot==='loading') text='即将出港 · '+text;
     if(label.textContent!==text) label.textContent=text;
   }
   if(!bar) return;
@@ -57,7 +57,7 @@ function queueEarlyDeparture(event) {
   if(!event.target.closest?.('#launch') || queuedDeparture || bootRoot.dataset.boot==='error') return;
   queuedDeparture=true;
   bootRoot.setAttribute('data-departing','');
-  bootStatus('正在读取航海资料');
+  bootStatus('已收到启航指令，正在载入航行程序');
   // Unlock audio in the original gesture, even if the game arrives seconds later.
   try {
     earlyVoyageAudio=new (window.AudioContext || window.webkitAudioContext)();

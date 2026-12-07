@@ -19,12 +19,7 @@
   }
 
   afterCover(() => {
-    for (const image of document.querySelectorAll('[data-coast-src]')) {
-      image.src = image.dataset.coastSrc;
-    }
-  }, 750);
-
-  afterCover(() => {
+    if (!queuedDeparture) bootStatus('正在载入航行程序');
     function run() {
       const script = document.createElement('script');
       script.src = url;

@@ -1,4 +1,5 @@
 const Shipyard = {
+  grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
   standard:{helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[]},
   fittings:{
     helm:{name:'转向 · 舵叶', detail:'加宽舵叶，每级增加 22% 舵力。', prices:[36,64,96]},
@@ -25,6 +26,8 @@ const Shipyard = {
     const custom=this.cleanName(name);
     if ([...custom].length>this.nameLimit) throw Error('船名最多 '+this.nameLimit+' 个字符。');
     return Ledger.change(draft=>{
+      this.requireVoyage(draft);
+      if (draft.fleet.active!==ship.id) throw Error('请重新打开当前船只的档案。');
       const fit={...this.fit(ship.id,draft.shipyard)};
       if (name!==undefined) {
         if (custom) fit.name=custom;
@@ -39,6 +42,76 @@ const Shipyard = {
       draft.shipyard[ship.id]=fit;
     });
   },
+  freshFleet() { return {active:'sloop',owned:{sloop:true}}; },
+  active(account=Ledger.state) {
+    return FLEET.find(ship=>ship.id===account.fleet.active);
+  },
+  requireVoyage(account) {
+    if (isVoyagePreview()) throw Error('试航场景中不办理正式港务。');
+    if (account.navigation?.casualty || account.navigation?.position?.swimmer || !VoyageSurvival.canAct)
+      throw Error('请先回到船上或完成海难结算。');
+    if (account.fleet.active!==Boat.ship.id) throw Error('当前船只已在另一标签页变更。请刷新航程。');
+  },
+  berthBlock(ship,account=Ledger.state) {
+    if (account.navigation?.casualty || !VoyageSurvival.canAct) return '请先回到船上或完成海难结算';
+    if (Anchorage.point) return '先起锚，再换船';
+    if (!PortOffice.atPort()) return '靠港后才能换船';
+    if (account.freight.cargo || account.offshoreMail.active || account.mailRelay?.active || account.fogVoyage?.active)
+      return '先交接或撤销在途委托';
+    if (FishMarket.holdKg(account.fishMarket)>ship.capacityKg) return '现有鱼获超过这艘船的装载上限';
+    return '';
+  },
+  // Claim the recorded boat and the contract in one transaction. The epoch
+  // notifies every tab of this exact position, including the tab that resumed.
+  resumeContract(account,trip,saved,other) {
+    this.requireVoyage(account);
+    if (!trip || trip.id!==saved.id || trip.owner!==saved.owner || trip.seq!==saved.seq ||
+        account.navigation.epoch!==VoyageSurvival.epoch)
+      throw Error('船位刚在另一处更新，请重新打开航簿。');
+    if ((other && !other.rest) || account.freight.cargo || account.mailRelay?.active ||
+        Anchorage.point || HomeBay.held || CampShore.active ||
+        Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+      throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
+    const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
+    if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');
+    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获超过原船载重，先回港卸货。');
+    const {x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt}=b;
+    const position={...VoyageSurvival.position(),x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt,
+      ship:ship.id,swimmer:null,flood:ship===Boat.ship ? VoyageSurvival.flood : b.flood ?? 0};
+    if (!Number.isSafeInteger(trip.seq) || trip.seq<0 || trip.seq>=Number.MAX_SAFE_INTEGER ||
+        account.navigation.epoch>=Number.MAX_SAFE_INTEGER ||
+        !readGraphicsVoyage({...position,airTime:position.weatherTime,weather:Weather.ovr}))
+      throw Error('航簿缺少完整的船位，无法续航。');
+    account.fleet.active=ship.id;
+    account.navigation.epoch++;
+    account.navigation.position=position;
+    account.navigation.weatherTime=position.weatherTime;
+    trip.owner=Freight.owner;
+    trip.rest=false;
+    trip.seq++;
+    return structuredClone(trip);
+  },
+  canLoad(ship,amount,account=Ledger.state) {
+    return FishMarket.holdKg(account.fishMarket)+amount<=ship.capacityKg;
+  },
+  board(ship,purchase) {
+    const port=PortOffice.atPort();
+    return Ledger.change(draft=>{
+      PortOffice.requirePort(port?.id);
+      this.requireVoyage(draft);
+      const block=this.berthBlock(ship,draft);
+      if (block) throw Error(block+'。');
+      if (!draft.fleet.owned[ship.id]) {
+        if (!purchase) throw Error('这艘船须先从船坞购买。');
+        Treasury.post(draft,-ship.price,'购买'+ship.name);
+        draft.fleet.owned[ship.id]=true;
+      }
+      draft.fleet.active=ship.id;
+      draft.navigation.epoch++;
+      draft.navigation.berth=port.id;
+      draft.navigation.position=null;
+    });
+  },
   fit(shipId, yard=Ledger.state.shipyard) {
     const saved=yard[shipId];
     if (!saved) return this.standard;
@@ -49,14 +122,18 @@ const Shipyard = {
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition) { return Math.ceil((100-condition)*.45); },
   async strike(shipId, closing) {
+    const epoch=Ledger.state.navigation.epoch;
     try {
-      await Ledger.change(draft=>{
+      const applied=await Ledger.change(draft=>{
+        if (draft.navigation.epoch!==epoch || draft.navigation.casualty ||
+            (!isVoyagePreview() && draft.fleet.active!==shipId)) return false;
         const fit=this.fit(shipId,draft.shipyard);
         const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard));
         draft.shipyard[shipId]={...fit, condition:Math.max(0,fit.condition-loss)};
+        return true;
       });
       const ship=FLEET.find(vessel=>vessel.id===shipId);
-      UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
+      if (applied) UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
   render(root) {
@@ -65,6 +142,10 @@ const Shipyard = {
     heading.append(document.createElement('bdi'), ' · '+ship.type);
     heading.firstElementChild.textContent=this.displayName(ship);
     root.append(heading);
+    const fleet=document.createElement('button');
+    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.textContent='选购或换乘船只';
+    fleet.onclick=()=>UI.togglePanel('fleet');
+    root.append(fleet);
     const group=(title,kind)=>{
       const section=document.createElement(title?'section':'div');
       section.className='yard-section yard-'+kind;
@@ -84,6 +165,7 @@ const Shipyard = {
       if (available && !port) button.title='靠港后才能办';
       else if (balance<price) button.title='银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
+        this.requireVoyage(draft);
         if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
@@ -95,7 +177,7 @@ const Shipyard = {
     };
     const repairs=group(null,'repairs');
     const repair=this.repairPrice(fit.condition);
-    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '触礁会磕坏船板，低于七成后航速会掉下来。',
+    const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%', '巨浪和触礁都会伤船。船况低于七成后航速会下降。',
       repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
         if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
         return {...current,condition:100};
@@ -660,30 +742,14 @@ function buildBoat(ship) {
   const heel=[0,.18,.40], tip=[.017,.28,1.17], grip=mix3(heel,tip,.625);
   rudder.cyl([0,.04,0],heel,.064,.045,9,oak,15,true);
   rudder.cyl(heel,tip,.046,.031,9,wornOak,15,true);
+  const crewStart=hull.m.length;
   const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,-.30,seatY,seatZ,rudder,grip,tip);
+  const crewSpan=[crewStart,hull.m.length];
 
   const lantern=[.63,1.13,stern+.27];
   hull.cyl([.72,1.306,lantern[2]],[.63,1.306,lantern[2]],.018,.014,6,iron,2);
   hull.cyl([.72,transomY,lantern[2]],[.72,1.38,lantern[2]],.030,.023,7,oak,15);
-  // A bulged globe sits above the oil reservoir. Its guard wires clear the
-  // glass, and the carrying bail hangs over the bracket at the transom.
-  const brass=[.158,.119,.062], smokedGlass=[.37,.255,.128], lampWire=[.067,.059,.043];
-  const lampAt=(r,y,a=0)=>[lantern[0]+r*Math.cos(a),y,lantern[2]+r*Math.sin(a)];
-  for(const [a,b,r0,r1,col,mat] of [
-    [.975,.994,.073,.101,iron,2],[.994,1.029,.101,.085,brass,2],[1.029,1.051,.085,.058,iron,2],
-    [1.051,1.086,.058,.083,smokedGlass,3],[1.086,1.124,.083,.087,[.51,.33,.143],3],
-    [1.124,1.182,.087,.062,smokedGlass,3],[1.182,1.195,.062,.103,iron,2],
-    [1.195,1.227,.103,.054,brass,2],[1.227,1.254,.049,.043,iron,2]])
-    hull.cyl(lampAt(0,a),lampAt(0,b),r0,r1,12,col,mat,true);
-  for(let i=0;i<4;i++){
-    const a=Math.PI*(.25+i*.5),mid=lampAt(.099,1.104,a+.35);
-    hull.cyl(lampAt(.085,1.030,a),mid,.0065,.007,5,lampWire,2);
-    hull.cyl(mid,lampAt(.098,1.194,a+.63),.007,.0065,5,lampWire,2);
-  }
-  for(let i=0;i<10;i++){
-    const bail=t=>[lantern[0],1.222+.087*Math.sin(t),lantern[2]+.061*Math.cos(t)];
-    hull.cyl(bail(Math.PI*i/10),bail(Math.PI*(i+1)/10),.006,.006,5,iron,2);
-  }
+  addPaneLantern(hull,lantern,.68,[.158,.119,.062],iron,[.47,.326,.166]);
 
   // The outer stem ties the plank ends together. The iron shoe follows its
   // leading edge; the forestay is seized through the head of the timber.
@@ -791,7 +857,8 @@ function buildBoat(ship) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+  return {hull:hull.build(), lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+    flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     deckStations:{
       bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),
       mast:deckStation(-.83,fleetDeck(ship,.66),.66,-1.10),
@@ -858,17 +925,21 @@ function sailArea(sail, state){
   // The crew brails up the courses. Topsails and staysails keep drawing.
   return sail.rig==='square' && band?.[0]===0 ? area*(1-.76*state.spill) : area;
 }
-function updateRunningRig(rig, state, sagX, sagY, sagZ) {
+function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
   let cursor = 0, span = 0;
-  function rope(a, b, radius, slack) {
+  function rope(a, b, radius, slack, ripple, phase) {
     const dx=b[0]-a[0], dy=b[1]-a[1], dz=b[2]-a[2], length2=dx*dx+dy*dy+dz*dz;
     const drop=Math.min(Math.sqrt(length2)*slack,.23*Math.abs(dy)+.09);
     const along=(sagX*dx+sagY*dy+sagZ*dz)/Math.max(.000001,length2);
     const cx=drop*(sagX-along*dx), cy=drop*(sagY-along*dy), cz=drop*(sagZ-along*dz);
+    const axis=ripple?(Math.hypot(dx,dz)||1):1, wiggleX=ripple*dz/axis, wiggleZ=-ripple*dx/axis;
+    const wave=7.7, origin=phase+.017*span;
     let lastX=a[0], lastY=a[1], lastZ=a[2], runLength=0;
     for (let j = 0; j <= RIG_SPANS; j++) {
       const t=j/RIG_SPANS, bend=4*t*(1-t);
-      const x=a[0]+dx*t+cx*bend, y=a[1]+dy*t+cy*bend, z=a[2]+dz*t+cz*bend;
+      const angle=origin-wave*t, oscillation=ripple?Math.sin(angle):0;
+      const x=a[0]+dx*t+(cx+wiggleX*oscillation)*bend, y=a[1]+dy*t+cy*bend;
+      const z=a[2]+dz*t+(cz+wiggleZ*oscillation)*bend;
       if (j) {
         const data=rig.spans;
         data[span]=lastX; data[span+1]=lastY; data[span+2]=lastZ; data[span+3]=radius;
@@ -878,7 +949,9 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ) {
         span+=12;
       }
       lastX=x; lastY=y; lastZ=z;
-      const gradient=4*(1-2*t), tx=dx+cx*gradient, ty=dy+cy*gradient, tz=dz+cz*gradient;
+      const gradient=4*(1-2*t);
+      const waveSlope=ripple?gradient*oscillation-bend*wave*Math.cos(angle):0;
+      const tx=dx+cx*gradient+wiggleX*waveSlope, ty=dy+cy*gradient, tz=dz+cz*gradient+wiggleZ*waveSlope;
       const run=Math.hypot(tx,tz), length=Math.hypot(run,ty)||1;
       const ux=run>.0001 ? tz/run : 1, uz=run>.0001 ? -tx/run : 0;
       // Unit binormal formed with the local tangent of this hanging span.
@@ -915,17 +988,19 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ) {
     const airLoad=state.sailLoads?.[sailIndex];
     const pressure=airLoad?.billow ?? state.billow;
     const load=clamp(Math.abs(pressure)*sailArea(sail,state)/1.4,0,1);
+    const ripple=motion*Math.min(.009,Math.abs(airLoad?.mast?.rate || 0)*.004)*(.55+.45*load);
+    const phase=airLoad?.phase || 0;
     if (gathered) {
       const ends = spars.map(sparPoint), euphroe = mix3(ends[1], deck, .62);
-      for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load));
-      rope(euphroe, deck, .022, .012 + .05 * (1 - load));
+      for (const end of ends) rope(end, euphroe, .014, .014 + .065 * (1 - load),ripple,phase);
+      rope(euphroe, deck, .022, .012 + .05 * (1 - load),ripple,phase);
     } else {
       // As the spar swings over, the opposing brace or sheet pays out slack.
       const cross=airLoad ? (sail.rig==='square' ? airLoad.crossFlow : Math.tanh(2.5*pressure)) : s;
       const slackSide=Math.max(0,-Math.sign(deck[0])*cross);
       const end=toYard ? [deck[0]*c+deck[2]*s,deck[1],sail.z-deck[0]*s+deck[2]*c] : deck;
       rope(sparPoint(spars[0]),end,squareClew ? .017 : sail.rig==='square' ? .022 : .018,
-        .010+.093*slackSide+.067*(1-load));
+        .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
   gl.bindBuffer(gl.ARRAY_BUFFER,rig.strokes.buffer); gl.bufferSubData(gl.ARRAY_BUFFER,0,rig.spans);
@@ -939,10 +1014,12 @@ function drawRunningRig(P, parts, state, filtered) {
   const windFactor=.004*Math.min(18,state.aws);
   const sagX=-state.model[1]+clamp(state.apparent[0]*windFactor,-1.1,1.1);
   const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
-  if (state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
+  const motion=RigStrain.enabled && state.airRig?.strain && !RigStrain.reducedMotion.matches ? (RT.profile===renderProfiles.low?.25:1) : 0;
+  if (motion !== rig.motion || state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
       state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
       state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
-    updateRunningRig(rig, state, sagX, sagY, sagZ);
+    updateRunningRig(rig, state, sagX, sagY, sagZ,motion);
+    rig.motion=motion;
     rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
     rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;

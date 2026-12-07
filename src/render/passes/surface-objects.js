@@ -134,19 +134,21 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uBedrock',I.bedrock || [0,0,0]);
     setU(P,'uIsl',[lx,lz,I.R,I.H]); setU(P,'uIslA2',I.a); setU(P,'uIslP',I.p);
     setU(P,'uIslS',I.s); setU(P,'uIslType',I.type); setU(P,'uWarm',I.warm);
-    const radiusPixels = I.R * focalPixels / Math.max(d - I.R, 1);
+    const angularRadius=I.R/Math.max(d-I.R,1);
+    const radiusPixels=angularRadius*focalPixels;
     const lod=radiusPixels<36 ? 2 : radiusPixels<210 || mirrored ? 1 : 0;
-    const ice=I.iceCap && polarSceneryView(I,I.R*mainFocalPixels/Math.max(d-I.R,1),frameTime);
+    const mainPixels=angularRadius*mainFocalPixels;
+    const ice=I.iceCap && polarSceneryView(I,mainPixels,frameTime);
     setU(P,'uIceParentMix',ice?ice.parentMix:0);
-    let m=ice ? ice.mesh : I.surveyMeshes ? I.surveyMeshes[lod] :
+    let m=ice ? ice.mesh : I.needleHorizon ? needleSurveyMesh(I,lod,mainPixels) :
       lod===2 ? islHorizon : lod===1 ? islLo : islHi;
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
       const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
       const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
-      const mainPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
+      const mainCellPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
       // Begin filling the next survey before new vertices become visible.
-      surveyLevel=mainPixels<.38?2:mainPixels<1.?1:0;
+      surveyLevel=mainCellPixels<.38?2:mainCellPixels<1.?1:0;
       hasSurvey=bindCoastalSurvey(P,I,surveyLevel,frameTime);
       if(hasSurvey){
         // In the mirror the eye is below the waterline and sees both sides
@@ -199,13 +201,14 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
   const cabinWick=Boat.ship.id==='junk' && Cabin.lit;
   if(cabinWick) {
-    const wick=M4.xform(Boat.model,junkShelter.wick);
+    const wick=M4.xform(Boat.model,CabinFittings.wick);
     const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
     setU(P,'uSecondLamp',[...wick,flame*lerp(1.12,.42,Sky.night)]);
   }
   drawVessel(P,vessel,Boat,!mirrored);
   if(cabinWick) setU(P,'uSecondLamp',[0,0,0,0]);
   Anchorage.draw(P);
+  drawOverboardSailor(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
   if (convoyLamp) {
     if (!mirrored && convoyLamp.intensity>.05) lights.push(convoyLamp);
@@ -223,6 +226,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   ShoreSalvage.draw(P);
+  EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
   setU(P,'uWet',1);
@@ -276,17 +280,10 @@ function drawNavigationLights(W, lights, lanternPos) {
       }
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
-      if (L.d<2500) {
-        const bearing=(S.t+L.ph)*.8, reach=310/(1.+W.fog*210.);
-        setU(P,'uP',gp); setU(P,'uBeam',[reach*Math.sin(bearing),-.012*reach,reach*Math.cos(bearing)]);
-        setU(P,'uCol',scale3([1.,.80,.57],beacon*(.025+.13*haze)*Math.exp(-L.d*W.fog)));
-        gl.drawArrays(gl.POINTS,0,48);
-        setU(P,'uBeam',[0,0,0]);
-      }
       setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
-      const opticPixels=RT.h*.56/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
-      setU(P,'uSize',Math.max(2,Math.min(12,opticPixels)+(4.+(18.+7.*haze)*Math.sqrt(L.fl))*RT.h/900));
-      setU(P,'uCol',scale3([1,.79,.48],beacon*(.08+4.2*L.fl)*Math.exp(-L.d*W.fog*.8)));
+      const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
+      setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
+      setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
       gl.drawArrays(gl.POINTS, 0, 1);
     }
   }

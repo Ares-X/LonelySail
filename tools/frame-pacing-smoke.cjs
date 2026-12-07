@@ -24,15 +24,17 @@ async function wildlifeUploads(page) {
     try{
       for(let i=0;i<4;i++) GAME.step(1/40,i===3?.1:0);
       const simulated=[fishWrites,birdWrites,sprayWrites];
-      GAME.render(); GAME.render();
-      return {simulated,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:gl.getError()};
+      GAME.render();
+      const firstSprayWrites=sprayWrites;
+      GAME.render();
+      return {simulated,firstSprayWrites,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:gl.getError()};
     } finally {gl.bufferSubData=upload;}
   });
   assert.ok(counts.live>0 && counts.glError===0,JSON.stringify(counts));
   assert.deepEqual(counts.simulated,[0,0,0],'substeps retain wildlife and spray on the CPU');
   assert.equal(counts.drawn[0],1,'fish share one pose upload across all draws of the same state');
   assert.equal(counts.drawn[1],1,'birds share one mesh across all draws of the same state');
-  assert.equal(counts.drawn[2],6,'three spray buffers are uploaded once per draw');
+  assert.equal(counts.drawn[2],counts.firstSprayWrites,'unchanged spray is reused on the second draw');
 }
 
 async function passage(page, interval, rate) {
@@ -41,7 +43,7 @@ async function passage(page, interval, rate) {
   await page.locator('#launch').click();
   const pace=page.locator('#manual-pace');
   if ((await pace.getAttribute('aria-pressed')==='true')!==(rate===3)) await pace.click();
-  return page.evaluate(ms=>{
+  const result=await page.evaluate(ms=>{
     const workClock=performance.now, started=performance.now();
     let now=started;
     // Test work scheduled at a given timestamp independently from how
@@ -96,6 +98,20 @@ async function passage(page, interval, rate) {
     result.errors=[gl.getError(),document.getElementById('err').textContent];
     return result;
   },interval);
+  await resetVoyage(page);
+  return result;
+}
+
+// Compare frame cadence from one departure and one weather window. Campaign
+// reloads resume an active position, which belongs to a different test case.
+function resetVoyage(page) {
+  return page.evaluate(async()=>{
+    underway=false;
+    await Ledger.change(draft=>{
+      draft.navigation.position=null;
+      draft.navigation.weatherTime=0;
+    });
+  });
 }
 
 async function cpuBudget(page) {
@@ -121,6 +137,52 @@ async function cpuBudget(page) {
   });
   assert.ok(result.steps===1 && result.presentations===1 && Math.abs(result.advanced-.04)<1e-6,JSON.stringify(result));
   assert.ok(Math.abs(result.recovery-.016)<1e-6 && result.gl===0,JSON.stringify(result));
+}
+
+async function idleBudget(page,mode) {
+  const fishing=mode==='sounding',fast=mode==='fast';
+  await page.goto(url+'?scene='+(fishing?'fishing-ledge':'12'));
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  if(fast) await page.locator('#manual-pace').click();
+  if(fishing) {
+    await page.keyboard.press('f');
+    await page.locator('#fish-sound').click();
+  }
+  const ms=fast?50:100;
+  const result=await page.evaluate(ms=>{
+    const clock=performance.now, simulate=simulateVoyage, draw=render;
+    let now=performance.now(),work=0,minimumWork=0;
+    const tick=interval=>{
+      const start=S.simT;
+      now+=interval; work=0; window.nextSailingFrame(now);
+      return S.simT-start;
+    };
+    try {
+      performance.now=()=>now+work;
+      simulateVoyage=(...args)=>{simulate(...args);work+=8;};
+      render=(...args)=>{draw(...args);work=Math.max(work,minimumWork);};
+      resetVoyageClock(); tick(0);
+      // Keep the whole callback busy, leaving only 2 ms before the next one.
+      minimumWork=ms-2;
+      const busy=[tick(ms),tick(ms),tick(ms)];
+      const warned=S.clockSlowed, message=byId('fish-message').textContent;
+      // The first cheap render must finish before its spare time can be used.
+      minimumWork=0;
+      const idle=[tick(ms),tick(ms),tick(ms)];
+      const isolated=tick(1500);
+      const recovered=tick(10);
+      return {busy,idle,warned,message,isolated,recovered,slowAfterRecovery:S.clockSlowed,gl:gl.getError()};
+    } finally {
+      performance.now=clock; simulateVoyage=simulate; render=draw;
+    }
+  },ms);
+  const near=(a,b)=>Math.abs(a-b)<1e-6;
+  assert.ok(result.busy.every(t=>near(t,.04)) && result.warned,JSON.stringify(result));
+  if(fishing) assert.match(result.message,/帧率过低，动作暂时放慢/);
+  assert.ok(near(result.idle[0],.04) && result.idle.slice(1).every(t=>near(t,.08)),JSON.stringify(result));
+  assert.ok(near(result.isolated,.04) && near(result.recovered,fast?.03:.01) && !result.slowAfterRecovery && !result.gl,JSON.stringify(result));
+  console.log(mode+' under budget pressure, busy and idle simulation rates:',
+    (result.busy[2]*1000/ms).toFixed(2),(result.idle[2]*1000/ms).toFixed(2));
 }
 
 async function stalledSounding(page) {
@@ -184,6 +246,49 @@ async function stalledPilot(page, rate) {
   console.log('pilot '+rate+'×, simulated seconds:',result.frames.map(f=>f.advance.toFixed(3)).join(', '));
 }
 
+async function modalTransitions(page) {
+  await page.goto(url+'?scene=12');
+  await page.waitForFunction(()=>typeof window.nextSailingFrame==='function');
+  await page.evaluate(()=>{
+    let now=performance.now();
+    window.tickVoyage=ms=>{
+      const before=S.simT;
+      window.nextSailingFrame(now+=ms);
+      return S.simT-before;
+    };
+    window.tickVoyage(0);
+  });
+  const tick=ms=>page.evaluate(ms=>window.tickVoyage(ms),ms);
+  assert.ok(await tick(100)>0);
+
+  // A long draw can leave time for both input events between frame callbacks.
+  await page.keyboard.press('h');
+  await page.locator('#help[open] .panel-close').click();
+  assert.equal(await tick(5500),0,'a closed help dialog never charges paused time to the following frame');
+  assert.ok(Math.abs(await tick(100)-.1)<1e-6);
+
+  const chart=page.locator('#chart');
+  await page.locator('#chart-open').click();
+  await page.evaluate(()=>PortOffice.mark(HARBOURS.find(p=>p.id==='cape')));
+  await page.locator('#passage-rate').selectOption('1');
+  await page.locator('#passage-start').click();
+  assert.ok(await page.evaluate(()=>!!PassagePilot.target));
+  assert.equal(await tick(5500),0,'starting the pilot from a paused chart resets the clock');
+  assert.ok(await tick(100)>0);
+
+  await page.locator('#chart-open').click();
+  assert.ok(await chart.isVisible());
+  assert.ok(Math.abs(await tick(100)-.1)<1e-6,'the chart stays live on the pilot');
+  await chart.locator('.panel-close').click();
+  assert.ok(Math.abs(await tick(100)-.1)<1e-6,'closing a live chart does not discard a frame');
+
+  await page.locator('#chart-open').click();
+  await page.evaluate(()=>PassagePilot.stop());
+  await page.locator('#passage-start').click();
+  assert.equal(await tick(5500),0,'changing from a live chart to manual and back does not charge the paused time');
+  assert.ok(await tick(100)>0);
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
     args:process.platform==='darwin'?['--use-angle=metal']:[]});
@@ -208,9 +313,11 @@ async function stalledPilot(page, rate) {
     assert.equal(await pace.textContent(),'原速 1×','a fresh voyage opens at normal pace');
     assert.equal(await elapsed(),200);
     await pace.click();
-    await page.reload(); await page.locator('#launch').click();
+    await page.reload(); await page.waitForFunction(()=>window.GAME && Ledger.loaded);
+    if (!await page.evaluate(()=>underway)) await page.locator('#launch').click();
     assert.equal(await pace.textContent(),'快航 3×','an explicitly selected fast pace survives reload');
     assert.equal(await elapsed(),600);
+    await resetVoyage(page);
     const fastDistances={};
     let fastTurn;
     for(const rate of [3,1]){
@@ -267,8 +374,10 @@ async function stalledPilot(page, rate) {
     await page.goto(url+'?scene=12'); assert.equal(await elapsed(),200,'authored opening pace');
     assert.equal(await pace.textContent(),'原速 1×');
     await cpuBudget(page);
+    for(const mode of ['normal','fast','sounding']) await idleBudget(page,mode);
     await stalledSounding(page);
     for (const rate of [1,8,24]) await stalledPilot(page,rate);
+    await modalTransitions(page);
     await wildlifeUploads(page);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}

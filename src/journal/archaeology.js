@@ -154,17 +154,29 @@ const Archaeology = {
   },
   collectObject(objects,light,vp,eye,id,place,radius,visibility) {
     const x=Globe.dx(place.x-Waves.originX), z=place.z-Waves.originZ;
-    if(Math.abs(x-eye[0])>visibility || Math.abs(z-eye[2])>visibility ||
-       (x-eye[0])**2+(z-eye[2])**2>visibility**2 || !inView(vp,x,z,radius,8))return;
+    const distanceSquared=(x-eye[0])**2+(z-eye[2])**2;
+    if(distanceSquared>visibility**2 || !inView(vp,x,z,radius,8))return;
     this.meshes??=new Map();
     let asset=this.meshes.get(id);
     if(!asset){
       const y=id==='bottle'?0:Islands.chartDepth(place.x,place.z);
       asset={mesh:buildArchaeologyProp(id),y}; this.meshes.set(id,asset);
     }
+    if (id==='wreck' && !asset.wreckRequested && distanceSquared<270**2) {
+      // The distant mast remains legible before we need the hull's detail.
+      asset.wreckRequested=true;
+      loadKilnWreck().then(hull=>{asset.wreckHull=hull;}).catch(error=>{
+        console.warn('断桅船壳暂不可用，使用船骨轮廓',error);
+      });
+    }
+    if (asset.wreckHull) {
+      asset.wreckMesh=buildArchaeologyProp(id,asset.wreckHull);
+      delete asset.wreckHull;
+    }
     const floating=id==='bottle', y=floating?Waves.height(x,z)+.11:asset.y;
     const model=M4.trs([x,y,z],floating?.64+.22*Math.sin(S.simT*.27):place.yaw,0,
       floating?.16*Math.sin(S.simT*1.8):0);
-    objects.push({key:'archaeology:'+id,name:place.name || id,mesh:asset.mesh,model,light});
+    const wet=asset.wreckMesh ? .24+.65*Weather.cur.rain : undefined;
+    objects.push({key:'archaeology:'+id,name:place.name || id,mesh:asset.wreckMesh || asset.mesh,model,light,wet});
   }
 };
