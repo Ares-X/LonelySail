@@ -124,7 +124,7 @@ function main() {
     const scene = bundleScene(root);
     const manifest = JSON.parse(read('manifest.json'));
     const ordered = [...manifest.scripts, ...manifest.styles, ...scene.sources, 'startup/web-entry.js', 'startup/cover.js',
-      'startup/web-analytics.js', 'startup/departure-sea.js'];
+      'startup/web-analytics.js', 'startup/departure-passages.js', 'startup/departure-sea.js'];
     const sources = fs.readdirSync(src, {recursive:true}).filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
     const included = new Set();
     for (const file of ordered) {

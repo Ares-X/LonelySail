@@ -51,9 +51,7 @@
 #departure-sea{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .38s ease}
 html[data-scene-presented] #departure-sea{opacity:0;visibility:hidden;transition:opacity .38s ease,visibility 0s .38s}
 html:is([data-direct-voyage],[data-boot="error"]) #departure-sea{display:none}
-#departure-weather:not([hidden]){display:inline-flex;align-items:center;min-height:36px;margin:0 0 10px;padding:4px 12px;border:1px solid #f3e2c58c;border-radius:3px;color:var(--cover-paper);background:#122a34b0;font:500 13px var(--sans);letter-spacing:.04em;pointer-events:auto}
-#departure-weather:is(:hover,:focus-visible){background:#142d3aed;outline:2px solid var(--cover-brass);outline-offset:2px}
-@media(pointer:coarse){#departure-weather:not([hidden]){min-height:44px}}
+#departure-weather:not([hidden]){display:block;margin:0 0 9px;color:var(--cover-paper);font:500 13px var(--sans);letter-spacing:.08em;text-shadow:0 1px 5px #10212c}
 #hud:not(.underway)::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0c202eab,transparent 68%),linear-gradient(0deg,#071a24ec,transparent 61%)}
 html:not([data-boot="ready"]):not([data-manual-frames]) :is(#actions,#keeper-call),html[data-boot="error"] :is(#actions,#departure-actions,#departure-weather,#launch-hint,#boot-feedback){visibility:hidden}
 html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:hidden}

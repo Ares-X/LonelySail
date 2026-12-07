@@ -81,7 +81,8 @@ function thunderDelay(source, eye) {
   return Math.hypot(Globe.dx(source.x-eye.x),source.y-eye.y,source.z-eye.z)/343;
 }
 const Storm = {
-  timer:6, strike:null, flash:0, pending:null, kind:null, remainingKinds:[],
+  timer:6, departureTimer:2.3, motion:matchMedia('(prefers-reduced-motion: reduce)'),
+  strike:null, flash:0, pending:null, kind:null, remainingKinds:[],
   light:new Float32Array(4), segments:new Float32Array(8*LIGHTNING_SEGMENTS), segmentCount:0,
   nextKind() {
     if (!this.remainingKinds.length) this.remainingKinds = ['crack', 'double', 'roll', 'peel'];
@@ -137,20 +138,32 @@ const Storm = {
     const remaining=(strike.due-performance.now())/1000;
     if (remaining>=0) this.playThunder(strike,remaining);
   },
-  discharge(charge, offset, frameTime) {
-    const kind=this.nextKind(), strokes=lightningStrokes(kind);
-    const range=275+voyageRandom()*1450, bearing=Waves.windAng+(voyageRandom()-.5)*TAU;
+  discharge(charge, offset, frameTime, inView=false) {
+    const kind=inView?'crack':this.nextKind(), strokes=lightningStrokes(kind);
+    let range,bearing;
+    if (inView) {
+      // Put a distant single channel in the open sky beside the rig, accounting
+      // for the harbour camera's asymmetric lens in both orientations.
+      const aspect=RT.w/RT.h, screenX=aspect<.9 ? .47 : -.06;
+      range=clamp((Sky.cloudBase+55)/.30,1000,2000);
+      bearing=Math.atan2(Cam.dir[0],Cam.dir[2])-
+        Math.atan((screenX+Cam.proj[8])*Math.tan(Cam.fov*.5)*aspect);
+    } else {
+      range=275+voyageRandom()*1450;
+      bearing=Waves.windAng+(voyageRandom()-.5)*TAU;
+    }
     const strike={
       x:Weather.absX()+Math.sin(bearing)*range, y:Math.max(160,Sky.cloudBase)+(kind==='roll'?180:40)+130*voyageRandom(),
       z:Weather.absZ()+Math.cos(bearing)*range, seed:Math.floor(voyageRandom()*0xffffffff),
-      kind, strokes, age:-offset, decay:kind==='roll'?.145:.059,
-      strength:.9*(.4+.6*charge), level:.63+.37*charge
+      kind, strokes, age:-offset, decay:inView?.16:kind==='roll'?.145:.059,
+      strength:inView?.68:.9*(.4+.6*charge), level:.63+.37*charge
     };
+    this.generateChannel(strike);
+    this.strike=strike;
+    if (inView) return strike;
     strike.delay=thunderDelay(strike,this.listener());
     const wait=Math.max(0,strike.delay-(frameTime-offset));
     strike.due=performance.now()+1000*wait;
-    this.generateChannel(strike);
-    this.strike=strike;
     if (Snd.ctx?.state==='running') this.playThunder(strike,wait);
     else this.pending=strike;
     return strike;
@@ -163,18 +176,28 @@ const Storm = {
     this.light[2]=strike.z-Waves.originZ;
     this.light[3]=this.flash;
   },
-  update(dt, W, wallDt=dt) {
+  update(dt, W, wallDt=dt, departureWeather=null) {
     this.flash=0;
     const charge=W.lightning;
-    const until=charge>0?Math.max(0,this.timer/charge):Infinity;
-    this.timer-=dt*charge;
+    let until=Infinity;
+    if (departureWeather) {
+      if (this.motion.matches) { this.strike=null; return; }
+      if (departureWeather==='雷暴') {
+        until=Math.max(0,this.departureTimer);
+        this.departureTimer-=Math.min(wallDt,2);
+      }
+    } else {
+      if (charge>0) until=Math.max(0,this.timer/charge);
+      this.timer-=dt*charge;
+    }
     let strike=this.strike;
     // The audio clock keeps running through a visible render stall. Let an
     // existing flash expire there without triggering unseen new strikes.
     if (strike) strike.age+=Math.max(0,wallDt-dt);
     if (until<=dt) {
-      this.timer=5+voyageRandom()*14;
-      strike=this.discharge(charge,until,dt);
+      if (departureWeather) this.departureTimer=6.2;
+      else this.timer=5+voyageRandom()*14;
+      strike=this.discharge(charge,until,dt,!!departureWeather);
     }
     if (!strike) return;
     const begin=strike.age, end=begin+dt;

@@ -104,5 +104,5 @@ function packBoat() {
 let packed;
 module.exports = function buildDepartureSea() {
   packed ||= packBoat();
-  return read('startup/departure-sea.js').replace('/* STARTER_BOAT */ null',()=>JSON.stringify(packed));
+  return read('startup/departure-passages.js')+'\n'+read('startup/departure-sea.js').replace('/* STARTER_BOAT */ null',()=>JSON.stringify(packed));
 };
