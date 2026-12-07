@@ -639,6 +639,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 @media(prefers-reduced-motion:reduce){#grilling-fish{transition:none}#hearth .coals{animation:none!important}}
 #office-content .market-menu .market-pay{color:#725528;font:600 12px/1.5 var(--sans);margin-top:4px}
 .market-actions{display:flex;gap:6px;align-items:center}
+.market-season-row .market-actions{flex-direction:column;align-items:stretch;flex-shrink:0}
 #office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
 #office-content .market-served{margin:0 0 8px;color:#665337;font:14px/1.5 var(--serif)}
 .market-details{margin:6px 0;border-bottom:1px solid var(--ledger-rule)}
@@ -672,6 +673,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
   .yard-dyes .yard-swatch{width:100%;height:24px}
 }
 @media(max-width:420px){#office-content .market-menu .market-row{gap:7px}#office-content .market-active-order{grid-template-columns:1fr}.market-actions{flex-wrap:wrap}
+  .market-hold .market-season-row{display:grid;grid-template-columns:minmax(0,1fr)}
+  .market-season-row .market-actions{flex-direction:row}.market-season-row button{flex:1}
   #office-content .yard-row{grid-template-columns:22px minmax(0,1fr) auto;gap:7px}.yard-row>svg,.yard-swatch{width:20px;height:20px}
   .market-shop .port-list{gap:8px}.yard-rank i{width:6px}}
 #fish-range-read{min-width:34px;text-align:right;color:var(--brass);font-variant-numeric:tabular-nums}
@@ -36316,6 +36319,13 @@ const FishMarket = {
   // uses the next demand step, including when one boat unloads the whole hold.
   grades:{coast:{name:'近岸鱼',home:100,cape:130}, offshore:{name:'外海鱼',home:130,cape:100}},
   stockCap:8, discount:5, recovery:2,
+  seasonTurns:4, seasonBonusRate:.35, seasonBonusCap:12,
+  seasons:[
+    {name:'春汛',port:'home',grade:'coast',reason:'船具铺旁的鱼贩开了盐坛，要收近岸鱼。'},
+    {name:'夏汛',port:'cape',grade:'offshore',reason:'白昼长，往来船多，灯岬饭馆添收外海鱼。'},
+    {name:'秋汛',port:'home',grade:'coast',reason:'起航港的晒鱼架腾了地方，正收近岸鱼。'},
+    {name:'冬汛',port:'cape',grade:'offshore',reason:'灯岬的热汤锅缺外海鱼。'},
+  ],
   // A lot left by an older build can name a fish this build no longer lists. It still
   // sells, at the offshore rate, instead of taking the whole market panel down with it.
   unlisted:{name:'未登记的鱼'},
@@ -36333,6 +36343,20 @@ const FishMarket = {
     let totalRate=(lot.count-steps)*(this.grades[grade][portId]-this.stockCap*this.discount);
     for (let i=0;i<steps;i++) totalRate+=firstRate-i*this.discount;
     return Math.round(lot.value*(totalRate/lot.count)/100);
+  },
+  season(draft) {
+    // Trading turns commit with the contract receipt and survive reload and
+    // fast sail. The weather clock and civil time cannot advance this window.
+    const turn=Number.isSafeInteger(draft.finance.turn) ? Math.max(0,draft.finance.turn) : 0;
+    const index=Math.floor(turn/this.seasonTurns);
+    return {...this.seasons[index%this.seasons.length],index,left:this.seasonTurns-turn%this.seasonTurns};
+  },
+  seasonQuote(draft,season,grade,lot) {
+    if (grade!==season.grade || draft.fishMarket.lastSeasonSale>=season.index) return null;
+    const count=Math.min(lot.count,this.stockCap-this.supply(draft,season.port,grade));
+    if (count<=0) return null;
+    const bonus=Math.min(this.seasonBonusCap,Math.round(lot.value*count/lot.count*this.seasonBonusRate));
+    return bonus ? {period:season.index,count,bonus} : null;
   },
   terms(draft,portId,recipe) {
     if (recipe.species) {
@@ -36362,19 +36386,28 @@ const FishMarket = {
     const id=recipe.species || this.ingredients(recipe,market.hold)?.id;
     return id ? {id,quantity:recipe.quantity} : null;
   },
-  sell(id,lot,offer,portId) {
+  sell(id,lot,offer,portId,seasonOffer) {
     return Ledger.change(draft=>{
       PortOffice.requirePort(portId);
       const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
       if (this.reservation(market)?.id===id) throw Error('这批鱼要交给饭馆，退单后才能整批卖出。');
       if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
         throw new Error('鱼舱或收购价已有变动，请查看新报价。');
+      let bonus=0;
+      if (seasonOffer) {
+        const season=this.season(draft), quote=this.seasonQuote(draft,season,grade,current);
+        if (season.port!==portId || !quote || quote.period!==seasonOffer.period ||
+            quote.bonus!==seasonOffer.bonus || quote.count!==seasonOffer.count)
+          throw Error('航季收购已变动，请重看报价。');
+        bonus=quote.bonus;
+        market.lastSeasonSale=quote.period;
+      }
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
       const ports=market.stock ||= {}, stock=ports[portId] ||= {};
       stock[grade]={turn:draft.finance.turn,count};
-      Treasury.post(draft,offer,'鱼市卖鱼');
+      Treasury.post(draft,offer+bonus,bonus?'鱼市航季收购':'鱼市卖鱼');
       delete market.hold[id];
-      return '鱼贩已付 '+offer+' 银币。';
+      return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。';
     });
   },
   accept(recipe,portId,offer) {
@@ -36500,6 +36533,9 @@ const FishMarket = {
     if (desk==='fishhold') {
       const hold=group('随船鱼舱','fish','hold');
       const order=market.order, reserved=this.reservation(market);
+      const season=this.season(Ledger.state), buyer=HARBOURS.find(h=>h.id===season.port);
+      const usedSeason=market.lastSeasonSale>=season.index;
+      const demand=this.stockCap-this.supply(Ledger.state,buyer.id,season.grade);
       if (reserved && market.hold[reserved.id]) {
         const promise=el('div','','market-promise'), go=el('button','查看委托','office-secondary');
         go.type='button'; go.dataset.officeKey='meal-promise';
@@ -36529,14 +36565,38 @@ const FishMarket = {
         const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
         const offer=port && this.bid(Ledger.state,portId,grade,lot);
         const promised=reserved?.id===id;
-        button(line,promised?'留给饭馆':port?'卖出 · '+offer+' 银币':'靠港卖鱼',
+        const seasonal=promised ? null : this.seasonQuote(Ledger.state,season,grade,lot);
+        let actions=line;
+        if (seasonal) {
+          const total=this.bid(Ledger.state,buyer.id,grade,lot)+seasonal.bonus;
+          if (buyer===port) {
+            line.classList.add('market-season-row');
+            line.querySelector('.port-copy').append(el('small','航季加价 '+seasonal.bonus+' 银币'));
+            actions=el('div','','market-actions'); line.append(actions);
+            button(actions,'航季卖出 · '+total+' 银币',()=>this.sell(id,lot,offer,portId,seasonal),false,'market-season-sell-'+id);
+          } else line.querySelector('.port-copy').append(el('small',buyer.name+'航季价 '+total+' 银币（加 '+seasonal.bonus+'）'));
+        }
+        const regular=button(actions,promised?'留给饭馆':port?'卖出 · '+offer+' 银币':'靠港卖鱼',
           ()=>this.sell(id,lot,offer,portId),promised || !port,'market-sell-'+id);
+        if (actions!==line) regular.className='office-secondary';
       }
       const details=el('details','','market-details');
       details.open=this.showQuotes;
       details.ontoggle=()=>{if (details.isConnected) this.showQuotes=details.open;};
       const summary=el('summary','两港行情与饭馆约价'); summary.dataset.officeKey='market-quotes';
-      details.append(summary,quotes,el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
+      details.append(summary);
+      const demandNote=usedSeason?'本季加价已用。':demand>0?'还收 '+demand+' 尾。':'收购港这类鱼暂时收满。';
+      const marketWindow=row(details,season.name+' · '+buyer.name+'收'+this.grades[season.grade].name,
+        season.reason+demandNote+'再交 '+season.left+' 笔货运、邮班或饭馆委托后换季。');
+      if (!usedSeason && demand>0 && buyer!==port) {
+        const nav=courseTo(buyer);
+        marketWindow.querySelector('.port-copy').append(el('small','收购港直线距离 '+distanceText(nav.range,2)));
+        const mark=el('button','标出收购港','office-secondary');
+        mark.id='market-season-route'; mark.type='button'; mark.onclick=()=>PortOffice.mark(buyer); marketWindow.append(mark);
+      }
+      details.append(el('p','航季加价只用于未预留的一批鱼。按鱼贩剩余收量给这部分鱼加 '+Math.round(100*this.seasonBonusRate)+
+        '% 基价，最多加 '+this.seasonBonusCap+' 银币。靠港按当时报价结算。','market-explain'),quotes,
+        el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
         ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。每交一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
       const quoteNotes=[];
       for (const recipe of this.menu) {
