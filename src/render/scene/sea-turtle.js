@@ -1,6 +1,6 @@
-import {AnimationMixer,DirectionalLight,Group,HemisphereLight,Vector3} from 'three';
+import {AnimationMixer,Group,Vector3} from 'three';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
-import {shadeVoyageObject} from './scene-material.js';
+import {TEXTURED_PROP_RENDER_ORDER,shadeVoyageObject} from './scene-material.js';
 
 const turtleURL='assets/wildlife/green-sea-turtle.glb';
 
@@ -26,10 +26,9 @@ function turtleMaterial(material,uniforms) {
 }
 
 export function seaTurtleScene(scene,renderer) {
-  const group=new Group(), skyFill=new HemisphereLight(0,0,Math.PI);
-  const sun=new DirectionalLight(0,Math.PI), moon=new DirectionalLight(0,Math.PI);
-  group.name='绿海龟';group.renderOrder=10000;group.visible=false;
-  group.add(skyFill,sun,moon);scene.add(group);
+  const group=new Group();
+  group.name='绿海龟';group.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.visible=false;
+  scene.add(group);
   const uniforms={
     sceneFog:{value:0},sceneWet:{value:.16},sceneStorage:{value:1},sceneFogColor:{value:new Vector3()},
     turtleSurface:{value:new Vector3()},turtleWater:{value:new Vector3()}
@@ -47,7 +46,7 @@ export function seaTurtleScene(scene,renderer) {
       asset=gltf.scene;
       asset.rotation.order='YXZ';
       asset.traverse(node=>{
-        if(node.isGroup || node.isMesh) node.renderOrder=10000;
+        if(node.isGroup || node.isMesh) node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
         if(!node.isMesh) return;
         // A skinned bound taken in one pose may cut off a flipper in another.
         // The voyage already culls a box enclosing the whole animal.
@@ -80,7 +79,7 @@ export function seaTurtleScene(scene,renderer) {
       if(!frame) {release();return false;}
       if(state==='idle') start();
       if(!frame.visible || state!=='ready') return false;
-      const {p,sea,yaw,pitch,roll,time,surface,slopeX,slopeZ,sky,weather,flash,storageScale}=frame;
+      const {p,sea,yaw,pitch,roll,time,surface,slopeX,slopeZ,sky,weather,storageScale}=frame;
       if (poseTime!==time) {
         poseTime=time;
         swim.setEffectiveWeight(1-.88*surface);
@@ -89,10 +88,6 @@ export function seaTurtleScene(scene,renderer) {
         asset.position.fromArray(p);
         asset.rotation.set(-pitch,yaw,roll);
       }
-      skyFill.color.fromArray(sky.ambTop).addScalar(flash*.44);
-      skyFill.groundColor.fromArray(sky.ambBot);
-      sun.color.fromArray(sky.sunCol);sun.position.fromArray(sky.sunDir);
-      moon.color.fromArray(sky.moonCol);moon.position.fromArray(sky.moonDir);
       uniforms.sceneStorage.value=storageScale;
       uniforms.sceneFog.value=weather.fog;uniforms.sceneFogColor.value.fromArray(sky.fogCol);
       uniforms.turtleSurface.value.set(p[0],sea,p[2]);

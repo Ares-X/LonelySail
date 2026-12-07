@@ -20,7 +20,7 @@ import { underway } from '../voyage/routes.js';
 import { Storm, Trail } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { input } from '../input/helm.js';
 import { CampLife } from '../camping/life.js';
 import { S } from '../voyage/state.js';
@@ -1393,7 +1393,7 @@ const Snd = {
         });
         this.motif = motif;
       }
-      motif.forEach(([b, d, deg], i) => {
+      motif.forEach(([b, d, deg]) => {
         if (voyageRandom() > 0.55 + M.density * 0.5) return;
         let m = root + M.oct - 12 + 12 * Math.floor(deg / n) + sc[((deg % n) + n) % n];
         if (b % 2 === 0 && !pcs.includes(((m - root) % 12 + 12) % 12)) { // snap strong beats to chord tones

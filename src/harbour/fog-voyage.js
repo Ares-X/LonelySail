@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { Globe, HARBOURS } from '../world/geography.js';
@@ -7,9 +8,9 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
-import {
-  Chart, FogWater, TempleView, bearingText, chartLeg, courseTo, distanceText
-} from '../navigation/chart.js';
+import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
+import { FogWater } from './fog-water.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
@@ -210,7 +211,7 @@ const FogVoyage = {
       const run=FogWater.fishingRuns[last.route], tie=last.tie || this.berth;
       const first=run.course[0];
       const crew={x:tie.x,z:tie.z,heading:Math.atan2(first.x-tie.x,first.z-tie.z),speed:0,leg:0,hoveTo:false};
-      t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,seq:0,stage:'lead',
+      t={id:randomId(),owner:Freight.owner,seq:0,stage:'lead',
         route:last.route,rest:false,crew,log:{player:[],follower:[]}};
       this.recordBoat(t);
       await Ledger.change(d=>{
@@ -238,7 +239,7 @@ const FogVoyage = {
       const port=PortOffice.atPort();
       if (!port) throw Error('先回到港口，向阿岚借岸图。');
       const crew={x:FogWater.meet.x,z:FogWater.meet.z,heading:.4,speed:0};
-      t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
+      t={id:randomId(),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
         crew,atSea:0,log:{mark:null,player:[],follower:[]}};
       this.recordBoat(t);
       await Ledger.change(d=>{

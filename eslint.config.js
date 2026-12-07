@@ -9,6 +9,7 @@ export default [{
   },
   rules: {
     'no-undef': ['error', {typeof: true}],
+    'no-unused-vars': ['error', {ignoreRestSiblings: true, caughtErrors: 'none'}],
     'no-import-assign': 'error',
     'no-global-assign': 'error'
   }

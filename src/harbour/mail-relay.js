@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
@@ -9,7 +10,8 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, TempleView, bearingDeg, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingDeg, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
@@ -122,7 +124,7 @@ const MailRelay = {
     if (key.startsWith('start-')) {
       const line=key.slice(6), l=this.lines[line];
       if (!l || !port) throw Error('靠港领取邮袋。');
-      const id=crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const id=randomId(4);
       return Ledger.change(d=>{
         PortOffice.requirePort(port.id);
         if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');

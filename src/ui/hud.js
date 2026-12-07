@@ -21,9 +21,8 @@ import { DeckWalk } from '../voyage/deck-walk.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import {
-  Chart, TempleView, bearingDeg, bearingText, compassPoint, distanceText, noGoAngle
-} from '../navigation/chart.js';
+import { Chart, bearingDeg, bearingText, compassPoint, distanceText, noGoAngle } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
   TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
@@ -36,7 +35,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { S } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -148,13 +147,11 @@ const UI = {
     };
     byId('trim-mode').onclick = () => this.toggleTrim();
     if (!voyage && !fromRlyeh) {
-      try { manualPace.fast=localStorage.getItem('lone-sail.manual-pace')==='3'; } catch {}
+      manualPace.fast=readLocal('lone-sail.manual-pace')==='3';
     }
     byId('manual-pace').onclick=()=>{
       manualPace.fast=!manualPace.fast;
-      if (!voyage && !fromRlyeh) {
-        try { localStorage.setItem('lone-sail.manual-pace',manualPace.fast?'3':'1'); } catch {}
-      }
+      if (!voyage && !fromRlyeh) writeLocal('lone-sail.manual-pace',manualPace.fast?'3':'1');
       manualPace.sync();
     };
     TouchHelm.init();
@@ -164,31 +161,29 @@ const UI = {
     });
     for (const id of ['volM','volA']) {
       const slider=byId(id), key='lone-sail.'+id;
-      try {
-        const raw=localStorage.getItem(key), value=Number(raw);
-        if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
-      } catch {}
+      const raw=readLocal(key), value=Number(raw);
+      if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
       slider.addEventListener('input', () => {
-        try { localStorage.setItem(key,slider.value); } catch {}
+        writeLocal(key,slider.value);
         this.applyVol();
       });
     }
     for(const [id,layer] of [['camp-fire-sound','fireOn'],['camp-roof-sound','rainOn']]){
       const input=byId(id), key='lone-sail.'+id;
-      try { input.checked=localStorage.getItem(key)!=='0'; } catch {}
+      input.checked=readLocal(key)!=='0';
       CampAudio[layer]=input.checked;
       input.addEventListener('change',()=>{
-        try { localStorage.setItem(key,input.checked?'1':'0'); } catch {}
+        writeLocal(key,input.checked?'1':'0');
         CampAudio.setEnabled(layer,input.checked);
       });
     }
-    try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
+    Snd.musicOn=readLocal('lone-sail.music-muted')!=='1';
     byId('music-toggle').onclick=()=>this.toggleMusic();
     this.applyVol();
     if (graphicsRecoveryMode) {
       byId('graphics-recovery-note').hidden=false;
       byId('graphics-normal').onclick=()=>{
-        try { sessionStorage.removeItem(graphicsRecoveryKey); } catch {}
+        removeSession(graphicsRecoveryKey);
         const url=new URL(location.href);
         if (url.searchParams.get('graphics')==='safe') url.searchParams.delete('graphics');
         if (url.href===location.href) location.reload();
@@ -197,40 +192,36 @@ const UI = {
     }
     const quality = byId('qual'), autoQuality = byId('auto-quality');
     const eco = byId('eco-quality');
-    try {
-      const saved = Number(localStorage.getItem('lone-sail.quality'));
-      if (saved >= +quality.min && saved <= +quality.max) {
-        quality.value = String(saved); RT.quality = +quality.value;
-        RenderResolution.automatic = false;
-      }
-    } catch {}
-    try { RenderResolution.eco=localStorage.getItem('lone-sail.eco-quality')==='1'; } catch {}
+    const saved = Number(readLocal('lone-sail.quality'));
+    if (saved >= +quality.min && saved <= +quality.max) {
+      quality.value = String(saved); RT.quality = +quality.value;
+      RenderResolution.automatic = false;
+    }
+    RenderResolution.eco=readLocal('lone-sail.eco-quality')==='1';
     eco.checked=RenderResolution.eco;
     eco.addEventListener('change', () => {
       RenderResolution.observe(0);
       RenderResolution.eco=eco.checked;
-      try { localStorage.setItem('lone-sail.eco-quality',String(+eco.checked)); } catch {}
+      writeLocal('lone-sail.eco-quality',String(+eco.checked));
     });
     autoQuality.checked = quality.disabled = RenderResolution.automatic;
     autoQuality.addEventListener('change', () => {
       RenderResolution.automatic = quality.disabled = autoQuality.checked;
       RenderResolution.level = 6;
       RenderResolution.observe(0);
-      try {
-        if (autoQuality.checked) localStorage.removeItem('lone-sail.quality');
-        else localStorage.setItem('lone-sail.quality', quality.value);
-      } catch {}
+      if (autoQuality.checked) removeLocal('lone-sail.quality');
+      else writeLocal('lone-sail.quality', quality.value);
     });
     quality.addEventListener('input', () => {
       RT.quality = +quality.value;
-      try { localStorage.setItem('lone-sail.quality', quality.value); } catch {}
+      writeLocal('lone-sail.quality', quality.value);
     });
-    try { this.previewHotkeys = localStorage.getItem('lone-sail.preview-hotkeys') !== '0'; } catch {}
+    this.previewHotkeys = readLocal('lone-sail.preview-hotkeys') !== '0';
     const previewKeys = byId('preview-hotkeys');
     previewKeys.checked = this.previewHotkeys;
     previewKeys.addEventListener('change', () => {
       this.previewHotkeys = previewKeys.checked;
-      try { localStorage.setItem('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0'); } catch {}
+      writeLocal('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0');
     });
     byId('save-export').onclick = () => SaveArchive.exportFile();
     if (isVoyagePreview()) {
@@ -244,13 +235,11 @@ const UI = {
       e.target.value = '';
       if (file) await SaveArchive.importFile(file);
     };
-    try {
-      const notice=sessionStorage.getItem(voyageStoragePrefix+'import-result');
-      if (notice) {
-        sessionStorage.removeItem(voyageStoragePrefix+'import-result');
-        byId('save-status').textContent=notice; this.toast(notice);
-      }
-    } catch {}
+    const notice=readSession(voyageStoragePrefix+'import-result');
+    if (notice) {
+      removeSession(voyageStoragePrefix+'import-result');
+      byId('save-status').textContent=notice; this.toast(notice);
+    }
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
     const course = byId('scene-course'), depart = byId('scene-sail');
@@ -556,7 +545,7 @@ const UI = {
   },
   toggleMusic() {
     Snd.musicOn=!Snd.musicOn;
-    try { localStorage.setItem('lone-sail.music-muted',Snd.musicOn?'0':'1'); } catch {}
+    writeLocal('lone-sail.music-muted',Snd.musicOn?'0':'1');
     this.applyVol();
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
   },

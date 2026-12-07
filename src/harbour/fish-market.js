@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { courseTo, distanceText } from '../navigation/chart.js';
@@ -208,7 +209,7 @@ const FishMarket = {
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
       market.order={recipe:recipe.id,port:port.id,place:port.name,terms,
-        ticket:crypto.getRandomValues(new Uint32Array(3)).join('-')};
+        ticket:randomId()};
     });
   },
   ingredients(recipe,hold) {

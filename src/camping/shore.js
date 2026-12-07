@@ -11,7 +11,7 @@ import { underway } from '../voyage/routes.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Keys, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';

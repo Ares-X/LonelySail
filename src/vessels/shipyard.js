@@ -12,7 +12,7 @@ import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';

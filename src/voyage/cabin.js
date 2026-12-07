@@ -7,7 +7,8 @@ import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
-import { TempleView } from '../navigation/chart.js';
+import { writeLocal } from '../storage/keys.js';
+import { TempleView } from './temple-view.js';
 import { shipClock } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
@@ -36,7 +37,7 @@ const Cabin = {
     byId('cabin-log').onclick=()=>this.openLog();
     byId('cabin-steady').onclick=()=>{
       this.steady=!this.steady;
-      try {localStorage.setItem(this.preference,String(this.steady));} catch {}
+      writeLocal(this.preference,String(this.steady));
       this.sync();
     };
     byId('cabin-log-form').onsubmit=e=>{

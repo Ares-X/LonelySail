@@ -8,7 +8,7 @@ import { reflectionTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
-import { TempleView } from '../../navigation/chart.js';
+import { TempleView } from '../../voyage/temple-view.js';
 import { ElderGaze } from './apparitions.js';
 
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
