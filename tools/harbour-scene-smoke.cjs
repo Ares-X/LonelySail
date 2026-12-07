@@ -8,6 +8,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
 const {renderBuild} = require('./build-game.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const {captureSeed, seedGame, frameHomeLanding} = require('./performance-scenes.cjs');
 
 function observeContexts(denyFloat) {
@@ -22,37 +23,50 @@ function observeContexts(denyFloat) {
   window.gameContexts = new Set();
   HTMLCanvasElement.prototype.getContext = function(type, ...args) {
     const context = original.call(this, type, ...args);
-    if (context && ['webgl', 'webgl2', 'webgpu'].includes(type) && !gameContexts.has(context)) {
-      gameContexts.add(context);
-      if (this.id==='departure-sea') {
-        this.addEventListener('webglcontextlost',()=>gameContexts.delete(context),{once:true});
-      }
-    }
+    if (context && ['webgl', 'webgl2', 'webgpu'].includes(type)) gameContexts.add(context);
     return context;
   };
 }
 
+// Manual-frame voyages drive the real coastal survey, mesh upload and scenery callbacks
+// even when a software renderer gives the browser almost no idle opportunities.
+function observeIdleWork() {
+  const jobs=new Map();
+  const request=window.requestIdleCallback.bind(window), cancel=window.cancelIdleCallback.bind(window);
+  window.requestIdleCallback=(work,options)=>{
+    const id=request(deadline=>{jobs.delete(id); work(deadline);},options);
+    jobs.set(id,work);
+    return id;
+  };
+  window.cancelIdleCallback=id=>{jobs.delete(id); cancel(id);};
+  window.advanceCoastWork=()=>{
+    const end=performance.now()+16;
+    const deadline={didTimeout:false,timeRemaining:()=>Math.max(0,end-performance.now())};
+    while (jobs.size && deadline.timeRemaining()>0) {
+      const [id,work]=jobs.entries().next().value;
+      window.cancelIdleCallback(id);
+      work(deadline);
+    }
+  };
+}
+
 async function settle() {
-  // One frame requests the coast for both views. Give its idle callbacks time to build
-  // the meshes without submitting the same expensive frame again on a software GPU.
   const pending=()=>sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size;
-  const firstFrame=performance.now();
   sailQA.render();
-  const drainStart=performance.now();
-  let polls=0;
+  const start=performance.now();
   do {
-    polls++;
-    await new Promise(resolve=>setTimeout(resolve,30));
-    if (pending() || !sailQA.coastMaterials.ready || gameContexts.size>1) continue;
-    // A completed silhouette can uncover another level of detail in the next real draw.
-    sailQA.render();
-    if (!pending()) return;
-  } while (performance.now()-drainStart<40000);
+    window.advanceCoastWork();
+    if (!pending() && sailQA.coastMaterials.ready) {
+      // Drawing the finished silhouette can request a closer level of detail.
+      sailQA.render();
+      if (!pending()) return;
+    }
+    await new Promise(resolve=>setTimeout(resolve,0));
+  } while (performance.now()-start<40000);
   throw Error('Coast streaming did not settle: '+JSON.stringify({
     tiles:sailQA.pendingCoastalTiles.size, scenery:sailQA.pendingScenery.size, groves:sailQA.pendingGroves.size,
     materials:sailQA.coastMaterials.ready, contexts:[...gameContexts].map(gl=>[gl.canvas.id,gl.isContextLost()]),
-    firstDrawMs:Math.round(drainStart-firstFrame),polls,boot:document.documentElement.dataset.boot,
-    error:document.querySelector('#err').textContent
+    boot:document.documentElement.dataset.boot, error:document.querySelector('#err').textContent
   }));
 }
 
@@ -286,12 +300,17 @@ async function entry(browser, base, forceSrgb=false) {
   try {
     await page.addInitScript(seedGame, captureSeed);
     await page.addInitScript(observeContexts,forceSrgb);
+    await page.addInitScript(observeIdleWork);
     const url = new URL(base);
     url.search = new URLSearchParams({seed:String(captureSeed),test:''});
     await page.goto(url.href,{timeout:120000});
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded || document.querySelector('#err button'),null,{timeout:120000});
     assert.ok(await page.evaluate(()=>!!window.sailQA?.rendererReady),await page.locator('#err').innerText());
 
+    // Take the helm before fixing the ship clock for the two lighting measurements.
+    await waitForVoyageFrame(page);
+    await page.locator('#launch').click();
+    assert.ok(await page.evaluate(()=>sailQA.underway && !sailQA.harbourPassage));
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.salvage.returned.home=['keepsake','box'];}));
     await page.evaluate(frameHomeLanding);
     const frames = [];
@@ -306,6 +325,7 @@ async function entry(browser, base, forceSrgb=false) {
         'reflection pixels',frame.visible.mirror.count);
     }
     const [day,night] = frames;
+    assert.deepEqual([day.hour,night.hour],[15,1]);
     assert.ok(night.lantern > .8 && day.lantern < night.lantern, 'Dock lamps must respond to solar time');
     assert.ok(day.visible.main.luma > night.visible.main.luma, 'The lit daytime berth must differ from the night image');
 
@@ -319,7 +339,7 @@ async function entry(browser, base, forceSrgb=false) {
     }
 
     await page.setViewportSize({width:540,height:350});
-    await page.locator('#launch').click();
+    await page.waitForFunction(()=>sailQA.RenderResolution.width===innerWidth && performance.now()>=sailQA.RT.settleUntil);
     const voyage = await page.evaluate(()=>{
       const before=sailQA.S.dist;
       sailQA.warm(4); sailQA.render();

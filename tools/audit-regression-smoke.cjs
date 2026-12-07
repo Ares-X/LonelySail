@@ -2,6 +2,7 @@
 // non-secure-context mail IDs, legacy browser API guards, and mode transitions.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -21,7 +22,7 @@ async function main() {
     page.on('pageerror', e => pageErrors.push(e.message));
 
     await page.goto(url);
-    await page.waitForFunction(() => !!window.sailQA?.rendererReady);
+    await waitForVoyageFrame(page);
 
     // 1. Circumnavigation must preserve FogVoyage.sightLine()
     const sight = await page.evaluate(() => {
@@ -44,7 +45,7 @@ async function main() {
     await page.evaluate(() => {
       sailQA.Waves.originX = sailQA.templeSite.x; sailQA.Waves.originZ = sailQA.templeSite.z; sailQA.Boat.x = 0; sailQA.Boat.z = 0;
     });
-    // Arrival starts the underwater shaders. The dive prompt appears once they finish linking.
+    // Wait for the live navigation update to report arrival at the temple.
     await page.waitForFunction(() => !document.getElementById('temple-look').hidden);
     await page.keyboard.press('v');
     assert.equal(await page.evaluate(() => sailQA.TempleView.active), true, 'V opens the dive at the temple');
@@ -157,7 +158,8 @@ async function main() {
 
     // 11. Weather shortcuts apply in a practice scene and persist across its reload.
     await page.goto(url+'?practice&scene=cloud-mirror');
-    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded);
     await page.keyboard.press('h');
     await page.getByText('天气与船钟', { exact: true }).click();
     await page.getByText('天气与时段快捷键', { exact: true }).click();
@@ -166,7 +168,8 @@ async function main() {
     await page.keyboard.press('3');
     assert.equal(await page.evaluate(() => sailQA.Weather.ovr), -1);
     await page.reload();
-    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded);
     assert.equal(await page.locator('#preview-hotkeys').isChecked(), false);
     await page.keyboard.press('h');
     await page.getByText('天气与船钟', { exact: true }).click();
@@ -178,7 +181,8 @@ async function main() {
     await page.keyboard.press('0');
     assert.equal(await page.evaluate(() => sailQA.Weather.ovr), -1);
     await page.goto(url);
-    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded);
     await page.keyboard.press('3');
     assert.equal(await page.evaluate(() => sailQA.Weather.ovr), -1,'campaign weather does not use the practice shortcuts');
 
@@ -217,7 +221,8 @@ async function main() {
     const reload = page.waitForEvent('load');
     await page.locator('#decision-accept').click();
     await reload;
-    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded);
     assert.deepEqual(await page.evaluate(() => [sailQA.Ledger.state.coins, sailQA.byId('volA').value]), [777, '0.6']);
 
     // 13. Synchronous throw from indexedDB.open rejects Ledger.ready cleanly instead of crashing boot

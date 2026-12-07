@@ -18,20 +18,16 @@ const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 async function startSite() {
   const files = renderBuild(true, {previewWebsite:true});
   const requests = [];
-  const state = {requests, scriptFailure:null, gate:null, audioGate:null, audioFailure:false};
-  const server = http.createServer(async (req, res) => {
+  const state = {requests, scriptFailure:null, audioFailure:false};
+  const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
     if (name === 'download/lonelysail.html') res.setHeader('Content-Disposition', 'attachment; filename="lonelysail.html"');
-    if (isRecording(name)) {
-      if (state.audioGate) await state.audioGate;
-      if (state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
-    }
+    if (isRecording(name) && state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
     if (name.endsWith('.js')) {
-      if (state.gate) await state.gate;
       if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
       if (state.scriptFailure === 'empty') return res.writeHead(200, {'Content-Type':'text/javascript', 'Cache-Control':'no-store'}).end();
     }
