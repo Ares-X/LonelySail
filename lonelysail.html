@@ -2198,6 +2198,13 @@ SOFTWARE. -->
       images.get(url).push(image);
     }
   }
+  const icons=new Map();
+  for (const link of document.querySelectorAll('link[rel~="icon"],link[rel="apple-touch-icon"]')) {
+    const url=link.getAttribute('href');
+    if (!files.has(url)) continue;
+    if (!icons.has(url)) icons.set(url,[]);
+    icons.get(url).push(link);
+  }
   const fonts=Array.from(document.fonts || []);
   const fontFiles=new Set([...files].filter(url=>url.endsWith('.woff2')));
   const resources=new Set([...files,...images.keys(),...backgrounds]);
@@ -2209,8 +2216,9 @@ SOFTWARE. -->
   progress();
   async function prepare(url) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
-    if (targets.length || background>=0) {
+    if (targets.length || background>=0 || icons.has(url)) {
       const src=bundle ? URL.createObjectURL(await readFile(url)) : url;
+      for (const icon of icons.get(url) || []) icon.href=src;
       if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');
       // A template belongs to an inert document. Decode its image in the live
       // document and let the visible clone keep the same local URL.
