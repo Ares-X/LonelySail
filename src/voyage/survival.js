@@ -194,7 +194,7 @@ const VoyageSurvival = {
     if (Fishing.phase!=='off') toggleFishing();
     if (Naturalist.active) Naturalist.close();
     if (TempleView.active) TempleView.toggle();
-    closeDeckTools();
+    DeckWalk.close(); closeDeckTools();
     if (closePanels) {
       for (const panel of document.querySelectorAll('dialog[open]')) if (panel.id!=='wreck-report') panel.close();
     }

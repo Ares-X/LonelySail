@@ -41,6 +41,7 @@
     "render/scene-resources.js",
     "render/targets.js",
     "world/trail-and-storm.js",
+    "voyage/deck-walk.js",
     "voyage/camera.js",
     "navigation/chart.js",
     "navigation/pilotage.js",

@@ -8,6 +8,7 @@ const Cam = {
     this.first=true; this.update(0);
   },
   selectView(mode) {
+    DeckWalk.close();
     this.glanceUntil=0; this.lensScale=1;
     if (!PassagePilot.target) {
       this.frameX=this.frameY=this.minFrameAspect=0;
@@ -21,10 +22,12 @@ const Cam = {
     UI.toast(['追随镜头','远景镜头','甲板视角'][mode]);
   },
   enterPassage() {
+    DeckWalk.close();
     this.beforePassage = {mode:this.mode, encounter:this.encounter, yawOff:this.yawOff, pitch:this.pitch, idle:this.idle};
     this.mode=0; this.encounter=false; this.yawOff=0; this.pitch=.1; this.first=true;
   },
   leavePassage() {
+    DeckWalk.close();
     Object.assign(this,this.beforePassage);
     this.beforePassage=null; this.first=true;
   },
@@ -42,6 +45,8 @@ const Cam = {
         MailRelay.live && MailRelay.fix().boat : !FogVoyage.live?.rest && FogVoyage.companion);
     const glancing=companion && performance.now()<this.glanceUntil;
     if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
+    const deck=!!DeckWalk.previousView && !glancing && !TempleView.active && !fishing;
+    if (DeckWalk.previousView) DeckWalk.showControls(deck && !Naturalist.active);
     const sceneFrame = !glancing && !TempleView.active && !fishing && !passage;
     const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
     if (VoyageSurvival.swimmer) {
@@ -161,8 +166,8 @@ const Cam = {
     } else {
       const m = Boat.model;
       const yaw = Boat.heading + this.yawOff, p = this.pitch - 0.12;
-      let eye=this.deckEye || vessel.eye;
-      this.atCrewEye=!!vessel.neck && !this.deckEye;
+      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.eye;
+      this.atCrewEye=!!vessel.neck && !this.deckEye && (!deck || DeckWalk.station==='helm');
       if(this.atCrewEye) {
         // Turn about the nape. When glancing down the eyes move forward over
         // the collar, rather than pivoting in place inside the coat.
@@ -174,9 +179,11 @@ const Cam = {
           joint[2]+Math.cos(this.yawOff)*offset];
       }
       this.pos = M4.xform(m,eye);
+      if (deck) this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.42);
       // Brace against the deck while steadying the gaze on the horizon. A
       // beam sea tilts the view in a different direction when looking abeam.
-      this.up = norm3(mix3([0,1,0], M4.xdir(m,[0,1,0]), .36));
+      const sway=deck && DeckWalk.motion.matches ? 0 : deck && DeckWalk.spyglass ? .17 : .36;
+      this.up = norm3(mix3([0,1,0], M4.xdir(m,[0,1,0]),sway));
       const sx=Math.sin(yaw), cz=Math.cos(yaw);
       const ahead=norm3([sx,-(this.up[0]*sx+this.up[2]*cz)/this.up[1],cz]);
       this.tgt=add3(this.pos,add3(scale3(ahead,Math.cos(p)),scale3(this.up,Math.sin(p))));
@@ -188,10 +195,12 @@ const Cam = {
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
     if (!glancing && !TempleView.active && !this.encounter && !fishing && this.mode!==0 && this.lensScale!==1)
       this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
+    if (deck && DeckWalk.spyglass && !Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
     if (Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
-    // Only the downward cockpit view needs the shoulder and tiller closer
-    // than 30 cm. Keep offshore depth precision when sighting the coast.
-    const near=this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : .3;
+    // The downward cockpit view sees the shoulder and tiller at close range.
+    // Seated deck views also need room for nearby shrouds and cabin rails.
+    const onDeck=deck && DeckWalk.station!=='helm';
+    const near=this.atCrewEye ? lerp(.3,.075,smooth(.10,.78,-this.dir[1])) : onDeck ? .13 : .3;
     this.proj = M4.persp(this.fov, aspect, near, 60000);
     // Horizontal lens shift composes the landmark alongside the hull. Keep
     // the full sailing corridor on portrait screens and when changing camera.

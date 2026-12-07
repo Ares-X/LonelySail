@@ -291,7 +291,12 @@ function buildJunk(ship) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25], helmParts: [
+  return { hull: hull.build(), sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
+    deckStations:{
+      bow:deckStation(.59,fleetDeck(ship,3.65),3.65,.2),
+      mast:deckStation(-.87,fleetDeck(ship,-.33),-.33,-1.1),
+      stern:deckStation(1.30,fleetDeck(ship,-2.95),-2.95,Math.PI-.35)
+    }, helmParts: [
     {mesh: sweep.build(), pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };
 }
@@ -685,6 +690,11 @@ function buildCatamaran(ship) {
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
   return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
+    deckStations:{
+      bow:deckStation(-.81,beamY+.24,1.95,-.21),
+      mast:deckStation(-.49,beamY+.24,.30,-1.1),
+      stern:deckStation(.42,beamY+.24,-2.73,Math.PI-.33)
+    },
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }
 

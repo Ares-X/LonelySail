@@ -1,6 +1,16 @@
 gl.flush();
 const emptyVAO = gl.createVertexArray();
-const oceanMesh = buildOcean();
+const oceanMeshes = new Map();
+function currentOceanMesh() {
+  const profile=RT.profile;
+  let mesh=oceanMeshes.get(profile);
+  if(!mesh){
+    mesh=buildOcean(profile.sectors,profile.farSpacing);
+    oceanMeshes.set(profile,mesh);
+  }
+  return mesh;
+}
+const oceanMesh={draw(cx,cz){currentOceanMesh().draw(cx,cz);}};
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
   if (!fleetMeshes.has(ship)) {

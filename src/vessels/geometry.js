@@ -140,6 +140,10 @@ class MeshBuilder {
     return m;
   }
 }
+// Standing and seated eye heights are added above the same navigable deck point.
+function deckStation(x,y,z,yaw=0) {
+  return {foot:[x,y,z],yaw};
+}
 function fleetHalfBeam(ship, z) {
   return HULL.hb(z * 7 / ship.length, ship.sternTaper) * ship.beam / 2.24;
 }
