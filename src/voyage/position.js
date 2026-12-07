@@ -59,7 +59,7 @@ function returnToVoyage(b) {
   if (ship) UI.board(ship);
   Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
     u:b.u,v:b.v,area:b.area,autoTrim:b.autoTrim,sheet:b.sheet,yawRate:0,roll:0,pitch:0,rv:0,pv:0});
-  Spray.p.fill(0); Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
+  Spray.p.fill(0); Spray.pointSpan=0; Spray.sheetCount=0; Spray.deckBursts.length=0; S.pendingHullSound=null;
   Fish.count=0; Fish.list.length=0; Fish.rings.length=0; Fish.passIn=.4;
   Schools.list.length=0; Birds.list.length=0; Birds.flocked.clear();
   Whales.list.length=0; Whales.impactStrength=0; Whales.gyreIn=1.3;

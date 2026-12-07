@@ -24,15 +24,17 @@ async function wildlifeUploads(page) {
     try{
       for(let i=0;i<4;i++) GAME.step(1/40,i===3?.1:0);
       const simulated=[fishWrites,birdWrites,sprayWrites];
-      GAME.render(); GAME.render();
-      return {simulated,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:gl.getError()};
+      GAME.render();
+      const firstSprayWrites=sprayWrites;
+      GAME.render();
+      return {simulated,firstSprayWrites,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:gl.getError()};
     } finally {gl.bufferSubData=upload;}
   });
   assert.ok(counts.live>0 && counts.glError===0,JSON.stringify(counts));
   assert.deepEqual(counts.simulated,[0,0,0],'substeps retain wildlife and spray on the CPU');
   assert.equal(counts.drawn[0],1,'fish share one pose upload across all draws of the same state');
   assert.equal(counts.drawn[1],1,'birds share one mesh across all draws of the same state');
-  assert.equal(counts.drawn[2],6,'three spray buffers are uploaded once per draw');
+  assert.equal(counts.drawn[2],counts.firstSprayWrites,'unchanged spray is reused on the second draw');
 }
 
 async function passage(page, interval, rate) {
