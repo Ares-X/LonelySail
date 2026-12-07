@@ -172,6 +172,15 @@ const Snd = {
     };
     this.thunderSpace = this.g(1); this.thunderSpace.connect(this.amb);
     this.weatherBed = this.g(1); this.weatherBed.connect(this.thunderSpace);
+    // Three very short reflections soften the roof patter as the listener sits
+    // under the shelter. The original weather sources never restart.
+    this.cabinSend=this.g(0);
+    this.weatherBed.connect(this.cabinSend);
+    for(const [seconds,level] of [[.012,.20],[.024,.11],[.039,.064]]){
+      const delay=C.createDelay(.08), returnGain=this.g(level);
+      delay.delayTime.value=seconds;
+      this.cabinSend.connect(delay); delay.connect(returnGain); returnGain.connect(this.amb);
+    }
     this.windPan = this.fxPan(0, 0, this.weatherBed); this.shorePan = this.fxPan(0, .16);
     this.ocean = bed(this.brown, 'bandpass', 140, .60, this.amb, .81);
     this.wash = bed(this.pink, 'bandpass', 620, .55);
@@ -444,7 +453,9 @@ const Snd = {
       }
       this.surgeSoundActive = Boolean(Waves.surge);
       const submerged = TempleView.active;
-      this.P(this.medium.frequency, submerged ? 490 : Math.min(18000, this.ctx.sampleRate * .45), .10);
+      const sheltered=Cabin.active && Cabin.interior;
+      this.P(this.medium.frequency, submerged ? 490 : sheltered ? 1850 : Math.min(18000, this.ctx.sampleRate * .45), .10);
+      this.P(this.cabinSend.gain,sheltered?1:0,.15);
       this.P(this.deep.gain, submerged ? .61 : 0, .27);
       this.P(this.deep.filter.frequency, 82 + 39*crest, .32);
     }

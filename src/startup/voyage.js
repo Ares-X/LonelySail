@@ -25,6 +25,7 @@ byId('quay-deliver').onclick=async function() {
 };
 Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init();
 byId('fish-open').onclick = toggleFishing;
+Cabin.init();
 Anchorage.init();
 const savedAnchorage=Anchorage.read();
 const resumeVoyage=savedAnchorage?.position || recoveredVoyage;
@@ -217,6 +218,7 @@ function steadyDeparture() {
   if (!PassagePilot.target && SailTrial.phase!=='sailing') PassagePilot.departureHeading=Boat.heading;
 }
 function setSail(manual=false) {
+  if(manual) Cabin.close();
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;

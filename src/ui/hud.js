@@ -246,6 +246,7 @@ const UI = {
   },
   board(ship) {
     if (ship===Boat.ship) return;
+    Cabin.close();
     DeckWalk.close();
     SailTrial.stop(); vessel = vesselMeshes(ship); Boat.ship = ship; Boat.airRig = null; Boat.spill = 0;
     Boat.billow=Boat.jibBillow=Boat.luff=Boat.jibLuff=0; Cam.first = true; Cam.deckEye = null;
@@ -262,6 +263,7 @@ const UI = {
   },
   startTrial() {
     if (Fishing.phase !== 'off' || TempleView.active) { this.toast('先回水面再试航'); return; }
+    Cabin.close();
     const reason = SailTrial.start();
     if (reason) { this.toast(reason); return; }
     PassagePilot.stop('已接管船舵'); setSail();
