@@ -64,3 +64,9 @@ node tools/mail-relay-smoke.cjs
 node tools/shipyard-smoke.cjs
 node tools/naturalist-smoke.cjs
 ```
+
+### 局部破浪原型
+
+在离线版或本地预览打开 `?scene=squall-passage&breakers`，从天气菜单选择「风暴」，在水面上方低机位观察前方的浪脊。原型使用既有风浪的相位，按世界位置生成逐段翻落的浪唇与飞滴。每帧最多绘制 12 片浪唇及 384 个额外飞滴。靠船、浅滩及低画质时淡出或停用。船的浮力继续从原波面取样。
+
+`npm test -- breaker-lips` 会核对两种渲染格式、转镜与浮动原点下的事件稳定性、绘制上限，以及低画质和晴海的停用行为。真机验收完成前请使用入口参数启用。

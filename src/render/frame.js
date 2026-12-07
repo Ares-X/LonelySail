@@ -1096,10 +1096,16 @@ function render(omit, timer) {
   timer?.end();
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
+  timer?.begin('breakerLips');
+  breakerLips.draw(W,oceanX,oceanZ);
+  timer?.end();
   const beacon = S.lanternOn;
   drawFilteredRigging(W,lightVP,lanternPos);
   const sceneResolved = drawSeaMist(W, timer);
   drawSpindrift(W, timer);
+  timer?.begin('breakerSpray');
+  breakerLips.drawSpray(W);
+  timer?.end();
   // glows
   gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE, gl.ONE);
   if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
