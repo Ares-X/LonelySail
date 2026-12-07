@@ -1,6 +1,7 @@
 const PR = {
   sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
   reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
+  lightning: sceneProgram(VS_LIGHTNING, FS_LIGHTNING, 'lightning channel'),
   spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
   rigging: sceneProgram(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
   whaleBreath: sceneProgram(VS_BREATH, FS_BREATH, 'whale exhalation'),

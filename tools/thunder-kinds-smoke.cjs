@@ -138,7 +138,7 @@ async function checkStormSelection(page) {
         Storm.timer = 0;
         Storm.update(.02, {lightning:1});
         seen.push(Storm.kind);
-        if (Storm.pending?.kind!==Storm.kind || Storm.pending?.strokes!==Storm.seq)
+        if (Storm.pending?.kind!==Storm.kind || Storm.pending?.strokes!==Storm.strike.strokes)
           throw new Error('The pending sound lost its flash pattern');
         if (seen.length>=24 && Storm.pending.delay>2.5) break;
       }
@@ -163,7 +163,7 @@ async function checkStormSelection(page) {
   const immediate = await page.evaluate(()=>{
     Storm.timer=0;
     Storm.update(.02,{lightning:1});
-    return {kind:Storm.kind,strokes:Storm.seq,sound:window.thunderCalls.at(-1)};
+    return {kind:Storm.kind,strokes:Storm.strike.strokes,sound:window.thunderCalls.at(-1)};
   });
   assert.equal(immediate.kind,immediate.sound.kind);
   assert.deepEqual(immediate.strokes,immediate.sound.strokes);

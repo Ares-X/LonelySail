@@ -1,5 +1,5 @@
 // Render the sky radiance field independently of display resolution or camera rotation.
-const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0, flash: 0 };
+const skyCapture = { time: -Infinity, x: 0, z: 0, sun: [0,0,0], cloud: 0 };
 function updateShowerAtlas(){
   const cache=showerCapture;
   if(Weather.nearestShower>=32000 || Weather.skyMix[2]>.998 || Sky.squall>.999){
@@ -40,7 +40,7 @@ function updateSkyReflection(timer) {
   const x = Cam.pos[0] + Waves.originX, z = Cam.pos[2] + Waves.originZ;
   const age = S.t - skyCapture.time;
   if (age >= 0 && age < 1/12 && dot3(Sky.sunDir, skyCapture.sun) > .999998 && Math.abs(Weather.cur.cloud - skyCapture.cloud) < .015 &&
-      Math.abs(Storm.flash - skyCapture.flash) < .08 && Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
+      Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
   timer?.begin('skyReflection');
   // The probe is cached between frames. Decode its RGB with its last captured range.
   if (!HAS_FLOAT) setStorageRange(storageScale[1], storageScale[1]);
@@ -48,7 +48,7 @@ function updateSkyReflection(timer) {
   gl.useProgram(PR.reflection.p); common(PR.reflection); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.generateMipmap(gl.TEXTURE_2D);
-  Object.assign(skyCapture, {time:S.t, x, z, sun:Sky.sunDir, cloud:Weather.cur.cloud, flash:Storm.flash});
+  Object.assign(skyCapture, {time:S.t, x, z, sun:Sky.sunDir, cloud:Weather.cur.cloud});
   timer?.end();
 }
 
@@ -117,13 +117,13 @@ function drawSeaMist(W, timer) {
   setU(P,'uCoastalFog',[Sky.bankCloud,stillFog]);setU(P,'uSea',Waves.Hs);
   for(let i=0;i<3;i++)setU(P,'uSwell'+i,Waves.uW.subarray(i*4,i*4+4));
   setU(P,'uPhase',[Waves.ph[0],Waves.ph[1],Waves.ph[2]]);
-  const amb=Sky.ambTop, fog=Sky.fogCol, flash=Storm.flash;
+  const amb=Sky.ambTop, fog=Sky.fogCol;
   setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   setU(P,'uSunCol',Sky.sunCol); setU(P,'uMoonCol',Sky.moonCol);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
-  setU(P,'uMistBolt',[Math.sin(Storm.bolt[0]),Math.cos(Storm.bolt[0]),flash]);
+  setU(P,'uStrike',Storm.light);
   drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
   P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
@@ -151,8 +151,7 @@ function drawRainAndSpray(W, omit) {
     setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
-    const bearing=Storm.bolt[0];
-    setU(P,'uRainBolt',[Math.sin(bearing)*.982,.189,Math.cos(bearing)*.982,Storm.flash]);
+    setU(P,'uStrike',Storm.light);
     setU(P,'uCount',count);
     gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,576+Math.ceil(count));
   }
@@ -182,4 +181,24 @@ function drawRainAndSpray(W, omit) {
   gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.v);
   gl.bindVertexArray(Spray.mesh.vao); gl.drawArrays(gl.POINTS, 0, SPRAY_N);
   gl.disable(gl.BLEND); gl.depthMask(true);
+}
+
+// Lightning is rendered into both current views, independently of the slower
+// cloud radiance probe. Opaque sea, land and rig depth still occlude the bolt.
+let drawnStrike=null;
+function drawLightning(vp, eye, width, height, mirrored) {
+  if(Storm.light[3]<=.001)return;
+  const P=PR.lightning;
+  gl.useProgram(P.p); common(P,eye);
+  setU(P,'uVP',vp); setU(P,'uViewport',[width,height]);
+  if(drawnStrike!==Storm.strike){
+    setU(P,'uSegments',Storm.segments);
+    drawnStrike=Storm.strike;
+  }
+  gl.enable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
+  if(mirrored)gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  else gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);
+  gl.bindVertexArray(emptyVAO);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Storm.segmentCount);
+  gl.disable(gl.BLEND);
 }

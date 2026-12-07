@@ -36,7 +36,7 @@ function advanceFrame(elapsed) {
   // for normal sailing and fishing when their clock has materially slowed.
   if (elapsed>.5 || (elapsed-advanced>.075 && !PassagePilot.target)) S.clockSlowed=true;
   else if (elapsed-advanced<.025) S.clockSlowed=false;
-  presentVoyage(presentDt);
+  presentVoyage(presentDt,elapsed);
 }
 function frame(now) {
   const paused = modalPaused();

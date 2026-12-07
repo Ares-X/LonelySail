@@ -765,7 +765,7 @@ void main(){
   }
   vec3 sunlight=uSunCol*clouds.x, moonlight=uMoonCol*clouds.y;
   vec3 lit=sunlight*ndl*.9+moonlight*max(dot(N,uMoonDir),0.)+diffuseSky(N,uSunDir,uAmbBot,uAmbTop)*(.9*skyVisibility);
-  if(uFlash>.001) lit+=uFlash*flashIrradiance(N,boltDirection(uBolt.x));
+  if(uStrike.w>.001)lit+=strikeSurfaceLight(N,vW);
   vec3 col=alb*lit;
   if(tide>.001) col+=ledgeSky(N,V,tide)*(1.-beach*.8);
   if(wetMirror>.005){
