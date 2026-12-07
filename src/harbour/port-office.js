@@ -79,6 +79,7 @@ const PortOffice = {
     }
     else if (this.tab==='voyages') VoyageJournal.render(this.content);
     else if (this.tab==='postcard') VoyageJournal.postcard(this.content);
+    else if (this.tab==='weather-survey') WeatherSurvey.office(this.content,port);
     else this.freight(port);
     if (restoreFocus) {
       const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');

@@ -10,7 +10,7 @@ const Ledger = {
       freight:{cargo:null, completed:0, lensInstalled:false,voyages:{}},
       offshoreMail:OffshoreMail.fresh(), salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
       journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
-      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()};
+      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh(), weatherSurvey:WeatherSurvey.fresh()};
   },
   readAccount(saved,legacyShip) {
     const record=value=>value!==null && typeof value==='object' && Object.getPrototypeOf(value)===Object.prototype;
@@ -78,6 +78,7 @@ const Ledger = {
     if (nav.casualty!==null && (!record(nav.casualty) || (!FLEET.some(ship=>ship.id===nav.casualty.ship)) ||
         ![nav.casualty.id,nav.casualty.reason,nav.casualty.death].every(value=>typeof value==='string') ||
         !Number.isFinite(nav.casualty.weatherTime))) throw Error('海难记录无效。');
+    WeatherSurvey.validate(saved.weatherSurvey);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
