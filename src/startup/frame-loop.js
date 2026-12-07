@@ -63,7 +63,7 @@ function frame(now) {
       const due=!eco || now>=nextEcoFrame-1;
       if ((!paused && !coverVisible && due) || (!coverVisible && coverWasVisible) || !scenePresented || resize() || faultStreak) {
         const timed=!paused && !coverVisible && RenderResolution.automatic &&
-          (elapsed>.028 || RenderResolution.level<6) && seaFrameTimer.begin(now);
+          (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
         // Align to the scheduled time on normal frames to avoid drifting to
