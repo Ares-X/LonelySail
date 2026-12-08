@@ -1,0 +1,249 @@
+// Real story controls and IndexedDB transactions. Coordinates and previously
+// completed coastal/postal work are fixtures; the existing camp-voyage smoke
+// separately drives the sailing, anchoring and walking route with normal input.
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {launchBrowser}=require('./browser.cjs');
+const {qaGamePath}=require('./qa-build.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
+
+const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
+entry.search='?test&nostart&seed=154&graphics=safe';
+const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true};
+const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');
+const shots=process.env.STORY_QA_DIR;
+
+async function state(page) {
+  return page.evaluate(async()=>{
+    await sailQA.Ledger.reload();
+    const {ninthLight,coins,revision,freight,offshoreMail}=sailQA.Ledger.state;
+    return {book:structuredClone(ninthLight),coins,revision,
+      freight:structuredClone(freight),mail:structuredClone(offshoreMail)};
+  });
+}
+
+async function boot(page,url=entry.href) {
+  await page.goto(url,{waitUntil:'domcontentloaded',timeout:120000});
+  await ensureUnderway(page,true);
+  await page.waitForFunction(()=>!!sailQA.NinthLight);
+}
+
+async function atPort(page,id='cape') {
+  await page.evaluate(id=>{
+    for (const panel of document.querySelectorAll('dialog[open]')) panel.close();
+    if (sailQA.CampShore.active) sailQA.CampShore.returnToBoat();
+    if (sailQA.Anchorage.point) sailQA.Anchorage.raise(true);
+    const port=sailQA.HARBOURS.find(p=>p.id===id);
+    sailQA.Waves.originX=port.x; sailQA.Waves.originZ=port.z;
+    sailQA.Boat.x=sailQA.Boat.z=sailQA.Boat.u=sailQA.Boat.v=0;
+    sailQA.Boat.area=0; sailQA.Boat.ground=0;
+    sailQA.PortOffice.refresh();
+  },id);
+}
+
+async function office(page) {
+  if (!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').tap();
+  await page.locator('[data-office="story"]').tap();
+}
+
+async function nearBench(page,near=true) {
+  await page.evaluate(near=>{
+    sailQA.CampShore.player=sailQA.PineCampSite.world(...(near?[-1.3,2.25]:[2.4,-7]));
+    sailQA.CampLife.refresh(0);
+    sailQA.CampShore.syncSeat();
+  },near);
+}
+
+async function island(page) {
+  const berth=await page.evaluate(()=>{
+    for (const panel of document.querySelectorAll('dialog[open]')) panel.close();
+    if (sailQA.CampShore.active) sailQA.CampShore.returnToBoat();
+    if (sailQA.Anchorage.point) sailQA.Anchorage.raise(true);
+    const point=sailQA.PineCampSite.landingWater;
+    sailQA.Waves.originX=point.x; sailQA.Waves.originZ=point.z;
+    sailQA.Boat.heading=0; sailQA.Boat.x=0; sailQA.Boat.z=-sailQA.Anchorage.bow;
+    sailQA.Boat.area=0; sailQA.Boat.u=sailQA.Boat.v=0; sailQA.Boat.ground=0;
+    sailQA.Weather.setOverride(sailQA.OVR.findIndex(p=>p.name==='微风'));
+    for (let i=0;i<60;i++) sailQA.Weather.update(1);
+    sailQA.Anchorage.drop();
+    return {anchor:sailQA.Anchorage.point,canLand:!!sailQA.CampShore.canLand(),
+      storm:sailQA.Weather.cur.storm,wind:sailQA.Weather.cur.wind,waves:sailQA.Waves.Hs};
+  });
+  assert.ok(berth.anchor && berth.canLand,JSON.stringify(berth));
+  await page.locator('#shore-land').tap();
+  await page.waitForFunction(()=>sailQA.CampShore.active);
+  await nearBench(page,false);
+  assert.equal(await page.locator('#ninth-light-pine-open').isVisible(),false,
+    'The notebook is not reachable from the landing beach');
+  await nearBench(page);
+  assert.equal(await page.locator('#ninth-light-pine-open').isVisible(),true);
+  await page.locator('#ninth-light-pine-open').tap();
+  await page.locator('[data-office="story"][aria-pressed="true"]').waitFor();
+}
+
+async function choose(page,key,predicate) {
+  await action(page,key).tap();
+  await page.waitForFunction(predicate,null,{polling:50});
+  await page.waitForFunction(()=>!sailQA.PortOffice.busy,null,{polling:50});
+}
+
+async function capture(page,name) {
+  if (!shots) return;
+  await fs.mkdir(shots,{recursive:true});
+  await page.screenshot({path:path.join(shots,name+'.png')});
+}
+
+async function checkLayout(page) {
+  const layout=await page.locator('#port-office').evaluate(panel=>{
+    const content=panel.querySelector('#office-content'), title=panel.querySelector('#office-title');
+    const r=panel.getBoundingClientRect();
+    return {left:r.left,right:r.right,width:innerWidth,overflow:content.scrollWidth-content.clientWidth,
+      titleOverflow:title.scrollWidth-title.clientWidth};
+  });
+  assert.ok(layout.left>=-1 && layout.right<=layout.width+1 && layout.overflow<=1 && layout.titleOverflow<=1,JSON.stringify(layout));
+}
+
+async function run() {
+  const options=process.env.BROWSER_BIN?{executablePath:process.env.BROWSER_BIN,
+    args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']}:{};
+  const browser=await launchBrowser(options);
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,offline:true});
+  context.setDefaultNavigationTimeout(120000);
+  context.setDefaultTimeout(20000);
+  const errors=[];
+  context.on('page',page=>page.on('pageerror',error=>errors.push(error.message)));
+  const page=await context.newPage();
+  try {
+    await boot(page);
+    await atPort(page,'home');
+    await office(page);
+    assert.deepEqual((await state(page)).book,blank);
+    assert.equal(await action(page,'accept').isDisabled(),true);
+    await assert.rejects(page.evaluate(()=>sailQA.NinthLight.accept()),/先跑一趟船|鱼获|见闻/);
+
+    // Importing an older archive adds the new section without replaying work.
+    const legacy=await page.evaluate(async()=>{
+      const backup=await sailQA.SaveArchive.snapshot();
+      delete backup.account.ninthLight;
+      backup.account.coins=421; backup.account.freight.completed=2;
+      await sailQA.SaveArchive.apply(backup,false);
+      return {book:sailQA.Ledger.state.ninthLight,coins:sailQA.Ledger.state.coins,
+        completed:sailQA.Ledger.state.freight.completed};
+    });
+    assert.deepEqual(legacy,{book:blank,coins:421,completed:2});
+    await office(page);
+    assert.equal(await action(page,'accept').isEnabled(),true);
+    const browsed=await state(page);
+    await page.evaluate(()=>{for(let i=0;i<8;i++) sailQA.PortOffice.refresh();});
+    assert.equal((await state(page)).revision,browsed.revision,'Reading the story must not write to storage');
+
+    // Reset only the completed-work fixture. An early island visit itself is
+    // enough to introduce the letter; exploration must not require a freight job.
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.freight.completed=0;}));
+    assert.equal(await action(page,'accept').isDisabled(),true);
+    await island(page);
+    const beforeWalk=await state(page);
+    const queued=await page.evaluate(async()=>{
+      const pending=sailQA.NinthLight.findPine('copy');
+      sailQA.CampShore.player=sailQA.PineCampSite.world(2.4,-7);
+      sailQA.CampLife.refresh(0);
+      try {await pending;return false;} catch {return true;}
+    });
+    assert.equal(queued,true,'Walking away before the transaction prevents remote collection');
+    assert.deepEqual(await state(page),beforeWalk);
+    await nearBench(page);
+    await page.evaluate(()=>sailQA.PortOffice.refresh());
+
+    // Two already-open menus contend for the same first discovery. Keep their
+    // actual button handles so a refresh cannot silently replace the stale UI.
+    const contender=await context.newPage();
+    await boot(contender);
+    await island(contender);
+    const copy=await action(page,'pine-copy').elementHandle();
+    const original=await action(contender,'pine-original').elementHandle();
+    assert.ok(copy && original);
+    await Promise.all([copy.evaluate(button=>button.click()),original.evaluate(button=>button.click())]);
+    await Promise.all([page,contender].map(p=>p.waitForFunction(()=>!sailQA.PortOffice.busy && !!sailQA.Ledger.state.ninthLight.pine)));
+    const chosen=await state(page), other=await state(contender);
+    assert.ok(['copy','original'].includes(chosen.book.pine));
+    assert.equal(chosen.book.letter,false);
+    assert.deepEqual(other.book,chosen.book);
+    await contender.evaluate(source=>sailQA.NinthLight.findPine(source),chosen.book.pine==='copy'?'original':'copy');
+    assert.deepEqual((await state(contender)).book,chosen.book,'A stale choice cannot replace the first island choice');
+    assert.equal((await state(contender)).coins,421);
+    await contender.close();
+    await page.evaluate(()=>sailQA.PortOffice.refresh());
+    await choose(page,'note-welcome',()=>sailQA.Ledger.state.ninthLight.note==='welcome');
+    assert.equal(await page.locator('#office-place').innerText(),'手记 · 岸上');
+    assert.equal(await page.locator('#port-office .panel-close').getAttribute('aria-label'),'回到营地');
+    await checkLayout(page);
+    await capture(page,'ninth-light-island');
+
+    await atPort(page,'home');
+    await office(page);
+    assert.equal(await action(page,'accept').isEnabled(),true,'The actual island discovery qualifies without another coastal job');
+    await choose(page,'accept',()=>sailQA.Ledger.state.ninthLight.letter);
+    assert.equal(await action(page,'compare').isDisabled(),true);
+    await assert.rejects(page.evaluate(()=>sailQA.NinthLight.compare()),/灯岬|原来那座港/);
+    await atPort(page);
+    await office(page);
+    await choose(page,'compare',()=>sailQA.Ledger.state.ninthLight.compared);
+    await assert.rejects(page.evaluate(()=>sailQA.NinthLight.mail('captain')),/阿穗|信袋|还没到港/);
+
+    // The old postal receipt is an existing-domain fixture, not a second
+    // payment. The chapter must recognise both its origin and towing choice.
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+      draft.offshoreMail.log.mirror={id:'story-smoke-mail',route:'mirror',outcome:'tow',
+        port:'home',bearings:2,pay:96,withheld:0};
+    }));
+    await choose(page,'mail-captain',()=>sailQA.Ledger.state.ninthLight.mail==='captain');
+    const completed=await state(page);
+    assert.equal(completed.coins,421);
+    assert.equal(completed.freight.completed,0);
+    assert.equal(completed.mail.log.mirror.outcome,'tow');
+    await choose(page,'track',()=>!sailQA.Ledger.state.ninthLight.tracking);
+    await capture(page,'ninth-light-mail');
+    await checkLayout(page);
+
+    const backup=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
+    assert.deepEqual(backup.account.ninthLight,{...completed.book,tracking:false});
+    await page.evaluate(async backup=>{
+      await sailQA.Ledger.change(draft=>{draft.ninthLight=sailQA.AccountSchema.fresh().ninthLight;});
+      await sailQA.SaveArchive.apply(backup,false);
+    },backup);
+    assert.deepEqual((await state(page)).book,backup.account.ninthLight);
+    await boot(page);
+    assert.deepEqual((await state(page)).book,backup.account.ninthLight,'Reload preserves chapter and player choices');
+
+    // The existing practice prefix must keep story writes out of this account.
+    const practice=new URL(entry.href); practice.searchParams.set('practice','story-smoke');
+    await boot(page,practice.href);
+    assert.deepEqual((await state(page)).book,blank);
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.freight.completed=1;}));
+    await atPort(page);
+    await office(page);
+    await choose(page,'accept',()=>sailQA.Ledger.state.ninthLight.letter);
+    await choose(page,'pine-archive',()=>sailQA.Ledger.state.ninthLight.pine==='archive');
+    await choose(page,'compare',()=>sailQA.Ledger.state.ninthLight.compared);
+    await choose(page,'mail-archive',()=>sailQA.Ledger.state.ninthLight.mail==='archive');
+    assert.equal((await state(page)).coins,120);
+    await island(page);
+    await choose(page,'pine-original',()=>sailQA.Ledger.state.ninthLight.pine==='original');
+    await choose(page,'note-weather',()=>sailQA.Ledger.state.ninthLight.note==='weather');
+    assert.equal((await state(page)).book.mail,'archive','A later island visit enriches the source without resetting later progress');
+    await boot(page);
+    assert.deepEqual((await state(page)).book,backup.account.ninthLight,'Practice story choices leave the formal account intact');
+    assert.equal((await state(page)).coins,421);
+    assert.deepEqual(errors,[]);
+    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapter 1–3, archive route, backup/reload, practice isolation and mobile layout passed.');
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+}
+
+run().catch(error=>{console.error(error);process.exitCode=1;});

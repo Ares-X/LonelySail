@@ -8,7 +8,7 @@ const path = require('node:path');
 // cases do not need a physical pixel per CSS pixel. Image checks choose their own density.
 const functionalCases = new Set([
   'castoff','chart-share','community-bottles','fish-take','interface-input',
-  'sail-audio','save-archive','weather-survey','web-entry',
+  'sail-audio','save-archive','weather-survey','web-entry','ninth-light',
   'voyage-storage','ledger-upgrade','save-album','post-office','port-finance','mail-relay'
 ]);
 

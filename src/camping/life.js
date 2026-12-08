@@ -12,6 +12,7 @@ import { S } from '../voyage/state.js';
 import { CampFirePass } from '../render/passes/camp-fire.js';
 import { CampShore } from './shore.js';
 import { harbourRenderer } from '../render/coordinator.js';
+import { NinthLight } from '../harbour/ninth-light.js';
 
 // The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
 const CampLife = {
@@ -51,6 +52,7 @@ const CampLife = {
     const actions=document.getElementById('camp-actions');
     this.mount(actions);
     CampCooking.mount(actions);
+    NinthLight.mountCamp(actions);
   },
   advanceWetness(value,target,dt) {
     return lerp(value,target,-Math.expm1(-dt/(target>value?25:180)));
@@ -90,6 +92,7 @@ const CampLife = {
     listener.distance=Math.hypot(uv.u,uv.v);
     this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
     this.syncControls();
+    NinthLight.syncCamp();
   },
   update(dt) {
     if (!this.current) return;
@@ -140,6 +143,7 @@ const CampLife = {
   leave() {
     if (!this.current) return;
     CampCooking.leave();
+    NinthLight.leaveCamp();
     this.controls?.group.remove();
     this.controls=null;
     this.lastGround={site:this.site,time:S.simT,open:this.current.weather.wetOpen,covered:this.current.weather.wetCovered};

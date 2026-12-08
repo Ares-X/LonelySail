@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { AccountSchema } from '../src/storage/account-schema.js';
+import {
+  ninthLightBook,coastalWork,acceptKeeperLetter,recordPineLog,comparePineLog,
+  recordMailDates,leaveCampNote,storyChapter
+} from '../src/harbour/ninth-light-book.js';
+
+const fresh=()=>AccountSchema.fresh();
+const readBack=account=>AccountSchema.readAccount(JSON.parse(JSON.stringify(account)));
+const arrivedMail={id:'old-post',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:96};
+
+test('old accounts gain an empty story without replaying or rewarding their completed work',()=>{
+  const old=fresh();
+  delete old.ninthLight;
+  old.coins=640; old.freight.completed=7; old.freight.lensInstalled=true;
+  const account=readBack(old);
+  assert.deepEqual(account.ninthLight,ninthLightBook.fresh());
+  assert.equal(storyChapter(account),1);
+  assert.equal(coastalWork(account),'freight');
+  assert.equal(acceptKeeperLetter(account),true);
+  assert.equal(acceptKeeperLetter(account),false);
+  assert.equal(account.coins,640);
+  assert.equal(account.freight.completed,7);
+  assert.equal(storyChapter(readBack(account)),2);
+});
+
+test('the first letter recognises real work across the existing ways to play',()=>{
+  for (const [kind,record] of [
+    ['freight',a=>{a.freight.completed=1;}],
+    ['freight',a=>{a.freight.lensInstalled=true;}],
+    ['mail',a=>{a.offshoreMail.log.mirror={...arrivedMail};}],
+    ['salvage',a=>{a.salvage.landed=1;}],
+    ['salvage',a=>{a.salvage.returned.home=['keepsake'];}],
+    ['fish',a=>{a.fishMarket.hold.sardine={count:1,kg:.2,value:5};}],
+    ['journal',a=>{a.journal.discoveries.push({id:'whale',water:'云镜海',clock:'08:20'});}],
+    ['journal',a=>{a.journal.photos.push({id:'photo-1',title:'鲸背'});}]
+  ]) {
+    const account=fresh(); record(account);
+    const before=structuredClone(account);
+    assert.equal(coastalWork(account),kind);
+    assert.deepEqual(account,before,'reading an accomplishment must not mutate its account');
+    assert.equal(acceptKeeperLetter(account),true);
+  }
+  const waiting=fresh();
+  waiting.coins=900;
+  waiting.freight.cargo={id:'not-delivered'};
+  waiting.offshoreMail.active={id:'not-landed'};
+  waiting.salvage.aboard=true;
+  waiting.fishMarket.hold.sardine={count:0,kg:0,value:0};
+  assert.equal(coastalWork(waiting),null);
+  assert.throws(()=>acceptKeeperLetter(waiting),/鱼获、见闻/);
+  assert.equal(waiting.ninthLight.letter,false);
+});
+
+test('completed freight wins when several existing accomplishments could introduce the letter',()=>{
+  const account=fresh();
+  account.freight.completed=1;
+  account.offshoreMail.log.mirror={...arrivedMail};
+  account.salvage.landed=2;
+  assert.equal(coastalWork(account),'freight');
+});
+
+test('an island discovery and a note survive before the player takes up the story',()=>{
+  const account=fresh();
+  assert.equal(recordPineLog(account,'copy'),true);
+  assert.equal(coastalWork(account),'journal');
+  assert.equal(leaveCampNote(account,'welcome'),true);
+  assert.equal(storyChapter(account),1);
+  assert.equal(recordPineLog(account,'original'),false,'the first island choice remains the player’s choice');
+  assert.equal(recordPineLog(account,'archive'),false);
+  acceptKeeperLetter(account);
+  assert.equal(comparePineLog(account),true);
+  assert.equal(comparePineLog(account),false);
+  const restored=readBack(account);
+  assert.equal(storyChapter(restored),3);
+  assert.equal(restored.ninthLight.pine,'copy');
+  assert.equal(restored.ninthLight.note,'welcome');
+});
+
+test('a harbour copy can later be replaced with a first-hand island source',()=>{
+  for (const choice of ['original','copy']) {
+    const account=fresh();
+    assert.equal(recordPineLog(account,'archive'),true);
+    assert.equal(coastalWork(account),null,'reading a harbour copy is not a voyage accomplishment');
+    assert.equal(recordPineLog(account,'archive'),false);
+    assert.throws(()=>leaveCampNote(account,'weather'),/木凳/);
+    assert.equal(recordPineLog(account,choice),true);
+    assert.equal(coastalWork(account),'journal');
+    assert.equal(recordPineLog(account,'archive'),false);
+    assert.equal(recordPineLog(account,choice==='copy'?'original':'copy'),false);
+    assert.equal(readBack(account).ninthLight.pine,choice);
+  }
+});
+
+test('unfinished comparisons and undelivered mail cannot advance the later chapters',()=>{
+  const account=fresh(), before=structuredClone(account);
+  assert.throws(()=>comparePineLog(account),/老周的信/);
+  assert.throws(()=>recordMailDates(account,'archive'),/对照/);
+  assert.throws(()=>recordPineLog(account,'unknown'),/来处/);
+  assert.throws(()=>recordMailDates(account,'unknown'),/交接/);
+  assert.throws(()=>leaveCampNote(account,'unknown'),/便条/);
+  assert.deepEqual(account,before);
+  account.freight.completed=1;
+  acceptKeeperLetter(account); recordPineLog(account,'original'); comparePineLog(account);
+  const ready=structuredClone(account);
+  assert.throws(()=>recordMailDates(account,'captain'),/还没到港/);
+  assert.deepEqual(account,ready);
+});
+
+test('a historical mirror delivery supplies the dates, with an archive route that can be enriched later',()=>{
+  for (const outcome of ['ride','tow']) {
+    const account=fresh();
+    account.offshoreMail.log.mirror={...arrivedMail,outcome};
+    acceptKeeperLetter(account); recordPineLog(account,'archive'); comparePineLog(account);
+    assert.equal(recordMailDates(account,'captain'),true);
+    assert.equal(recordMailDates(account,'captain'),false);
+    assert.equal(recordMailDates(account,'archive'),false);
+    assert.equal(storyChapter(readBack(account)),4);
+    assert.equal(account.offshoreMail.log.mirror.outcome,outcome);
+  }
+  const account=fresh();
+  account.freight.completed=1;
+  acceptKeeperLetter(account); recordPineLog(account,'copy'); comparePineLog(account);
+  assert.equal(recordMailDates(account,'archive'),true);
+  assert.equal(storyChapter(account),4);
+  account.offshoreMail.log.mirror={...arrivedMail};
+  assert.equal(recordMailDates(account,'captain'),true);
+  assert.equal(readBack(account).ninthLight.mail,'captain');
+});
+
+test('camp notes can change and story choices never change money, freight or insurance',()=>{
+  const account=fresh();
+  account.freight.completed=1;
+  account.shipyard.sloop={policy:{remaining:3,total:4}};
+  const {ninthLight:oldStory,...before}=structuredClone(account);
+  assert.equal(oldStory.note,null);
+  acceptKeeperLetter(account); recordPineLog(account,'original'); comparePineLog(account);
+  recordMailDates(account,'archive');
+  assert.equal(leaveCampNote(account,'welcome'),true);
+  assert.equal(leaveCampNote(account,'welcome'),false);
+  assert.equal(leaveCampNote(account,'weather'),true);
+  account.ninthLight.tracking=false;
+  const {ninthLight:story,...after}=structuredClone(account);
+  assert.deepEqual(after,before);
+  assert.equal(story.note,'weather');
+  assert.equal(readBack(account).ninthLight.tracking,false);
+});
+
+test('account reads reject damaged story values and impossible saved combinations',()=>{
+  for (const damage of [
+    b=>{b.letter=1;}, b=>{b.tracking='yes';}, b=>{b.pine='wet';}, b=>{b.compared=1;},
+    b=>{b.mail=true;}, b=>{b.note='farewell';}, b=>{b.compared=true;},
+    b=>{b.mail='archive';}, b=>{b.note='welcome';}, b=>{b.pine='archive';b.note='weather';}
+  ]) {
+    const account=fresh(); damage(account.ninthLight);
+    assert.throws(()=>readBack(account),/第九盏灯/);
+  }
+  const old=fresh(); delete old.ninthLight.tracking;
+  assert.equal(readBack(old).ninthLight.tracking,true);
+});

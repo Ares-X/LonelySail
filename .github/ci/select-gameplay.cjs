@@ -44,6 +44,11 @@ const scenarios = {
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],
   'harbour-freight': ['src/harbour/'],
+  'ninth-light': [
+    'src/harbour/ninth-light.js', 'src/harbour/ninth-light-book.js', 'src/harbour/ninth-light-text.js',
+    'src/harbour/contracts.js', 'src/harbour/contract-books.js', 'src/harbour/port-office.js',
+    'src/camping/life.js', 'src/camping/shore.js', 'src/storage/', 'src/styles/port.css'
+  ],
   'weather-survey': [
     'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',

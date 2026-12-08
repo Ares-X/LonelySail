@@ -1,4 +1,5 @@
 import { Globe, SeaRegions } from '../world/geography.js';
+import { ninthLightBook } from './ninth-light-book.js';
 
 // Each commission's ledger section: its blank form and what a stored one must hold.
 // The commission spreads its book into the object it registers in contracts.js.
@@ -47,4 +48,4 @@ export const weatherSurveyBook={
   }
 };
 
-export const contractBooks=[fogVoyageBook,mailRelayBook,offshoreMailBook,weatherSurveyBook];
+export const contractBooks=[fogVoyageBook,mailRelayBook,offshoreMailBook,weatherSurveyBook,ninthLightBook];
