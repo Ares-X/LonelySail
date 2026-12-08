@@ -783,7 +783,8 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading],
+      retry:[failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
@@ -794,7 +795,6 @@ async function offlineVoyage(page, site) {
       await page.addInitScript(watchVoyageFrame);
       await page.addInitScript(observeBrowserAudio);
       await page.addInitScript(observeFoleyBanks);
-      page.setDefaultTimeout(process.env.CI ? 90000 : 30000);
       const pageError = new Promise((_, reject) => page.once('pageerror', reject));
       try {
         await Promise.race([test(page,remote ? {url:new URL(remote).href} : site),pageError]);
