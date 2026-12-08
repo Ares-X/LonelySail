@@ -13,7 +13,7 @@ const Treasury = {
     {id:'fleet',name:'船队整份',capital:240,periods:6,percent:5,cap:42,early:216}
   ],
   fresh(turn=0) {
-    return {turn,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null};
+    return {turn,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null,noClaimStreak:0,claimPenalty:0};
   },
   terms(draft) {
     const next=this.creditTiers.findIndex(tier=>tier.turn>draft.finance.turn);
@@ -50,9 +50,24 @@ const Treasury = {
     const share=book.share;
     if (share && book.turn-share.start<share.periods) share.turnover+=gross;
     book.turn++;
+    book.noClaimStreak=(book.noClaimStreak || 0)+1;
+    const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
+    if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
+      fit.policy.remaining--;
+      if (fit.policy.remaining<=0) fit.policy=null;
+    }
     this.post(draft,gross,label);
     if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
     return {gross,withheld,net:gross-withheld};
+  },
+  issueSalvageLoan(draft,principal,shipId,shipName) {
+    const book=draft.finance;
+    if (book.debt) throw Error('先还清现有船贷，再申请打捞急救贷。');
+    if (!Number.isSafeInteger(principal) || principal<=0) throw Error('打捞贷款数目不对。');
+    const {fee,total}=this.quote(draft,principal);
+    this.post(draft,principal,'打捞急救贷 · '+shipName+'（票费 '+fee+'）',false);
+    book.debt=total; book.loanId=draft.revision+1; book.loan={principal,fee,total,kind:'salvage',ship:shipId};
+    return {principal,fee,total};
   },
   position(account) {
     const book=account.finance, share=book.share;

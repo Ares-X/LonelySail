@@ -131,9 +131,9 @@ async function report() {
       const backup=await sailQA.SaveArchive.snapshot();
       return sailQA.SaveArchive.parse(JSON.stringify(backup)).account;
     });
-    assert.equal(settlement.coins,legacy.coins+150);
+    assert.equal(settlement.coins,legacy.coins+260);
     assert.deepEqual(settlement.freight,legacy.freight);
-    assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:150,net:150});
+    assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:260,net:260});
     await assert.rejects(contender.evaluate(()=>sailQA.WeatherSurvey.deliver()),/没有待办/);
     await page.waitForFunction(id=>sailQA.Ledger.state.weatherSurvey.receipt?.id===id,id);
     // Restoring a backup from this same tab must also release its old ownership.

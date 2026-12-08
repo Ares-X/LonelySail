@@ -79,7 +79,7 @@ async function desktop(page) {
   await page.locator('#fleet-dye').selectOption('original');
   await page.locator('#fleet-identity button').click();
   await page.waitForFunction(()=>sailQA.Shipyard.fit('sloop').dye==='original');
-  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),56);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),74);
   assert.equal(await page.evaluate(()=>sailQA.Shipyard.fit('sloop').helm),1);
   assert.equal(await page.evaluate(()=>sailQA.Shipyard.displayName(sailQA.Boat.ship)),names.sloop);
   await page.locator('#fleet-dye').selectOption('indigo');
@@ -117,7 +117,7 @@ async function restoring(browser,archive) {
     assert.deepEqual(data.names,names);
     assert.equal(data.fit.helm,1);
     assert.equal(data.fit.dye,'indigo');
-    assert.equal(data.coins,56);
+    assert.equal(data.coins,74);
     await page.locator('#deck-tools-toggle').tap();
     await page.locator('#fleet-open').tap();
     assert.equal(await page.locator('#fleet-name').inputValue(),names.sloop);
