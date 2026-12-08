@@ -6,7 +6,7 @@ const path = require('node:path');
 const {renderBuild} = require('./build-game.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
-const usage = 'Usage: node tools/startup-profile.cjs [--mode=normal|safe] [--rounds=1..10] [--seed=0..9999999] [--headed]';
+const usage = 'Usage: node tools/startup-profile.cjs [--mode=normal|safe] [--rounds=1..10] [--seed=0..9999999] [--angle=swiftshader|metal|d3d11|vulkan|gl] [--headed]';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.jpg':'image/jpeg',
   '.webp':'image/webp','.png':'image/png','.woff2':'font/woff2','.mp3':'audio/mpeg',
   '.mp4':'video/mp4','.glb':'model/gltf-binary','.svg':'image/svg+xml'};
@@ -16,10 +16,15 @@ function options(args) {
   const seen = new Set();
   for (const arg of args) {
     if (arg==='--headed' && !seen.has(arg)) {seen.add(arg);out.headed=true;continue;}
-    const match = /^--(mode|rounds|seed)=([^=]+)$/.exec(arg);
+    const match = /^--(mode|rounds|seed|angle)=([^=]+)$/.exec(arg);
     if (!match || seen.has(match[1])) throw Error(usage);
     const [,key,value] = match;
     seen.add(key);
+    if (key==='angle') {
+      if (!['swiftshader','metal','d3d11','vulkan','gl'].includes(value)) throw Error(usage);
+      out.angle=value;
+      continue;
+    }
     if (key==='mode') {
       if (!['normal','safe'].includes(value)) throw Error(usage);
       out.mode=value;
@@ -107,7 +112,8 @@ function installProbe() {
 }
 
 async function sample(site, config) {
-  const browser=await launchBrowser({headless:!config.headed});
+  const browser=await launchBrowser({headless:!config.headed,...(config.angle && {args:['--use-angle='+config.angle,
+    ...(config.angle==='swiftshader' ? ['--enable-unsafe-swiftshader'] : [])]})});
   const contextLifecycle=[], navigations=[], start=performance.now();
   const startup=()=>({contextLifecycle:contextLifecycle.slice(),mainNavigationsMs:navigations.slice()});
   try {
