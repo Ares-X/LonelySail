@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { runtimeHalted } from './runtime-status.js';
-import { bootRoot, getModelFiles, releaseLaunchListener, requestDeparture } from './cover-state.js';
+import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
 import { DEPARTURE, sleeperBank } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
@@ -137,7 +137,9 @@ function setSail(manual=false) {
 
 function startVoyage() {
   installHelmInput();
-  const modelsReady=prepareVoyageModels(getModelFiles());
+  // The berth cargo is in the first frame. The camp, turtle, cabin and wreck models
+  // parse when their scene first asks for them, from the file this document retained.
+  const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>!isOnDemandModel(url)));
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes();

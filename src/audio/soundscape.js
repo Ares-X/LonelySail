@@ -999,16 +999,16 @@ const Snd = {
     this.tone(when+.013+.02*jet, .055+.025*spread, f*.47, f*.92, .092*level, water);
     if (jet > .25) this.burst(this.pink, when+drain, .055+.09*jet, f*.78, 1.3, .16*jet*level, 'bandpass', water, .009, f*.35);
   },
-  gull(level, pan = 0, kind = 'gull', bird = this) {
+  gull(level, pan, kind, bird, random) {
     const t = this.ctx.currentTime, tern = kind === 'tern', goose = kind === 'goose';
     const throat = this.fxPan(pan, .16);
-    bird.callRegister ??= .91+.18*voyageRandom();
+    bird.callRegister ??= .91+.18*random();
     const f = (goose ? 360 : tern ? 1910 : 1090)*bird.callRegister;
     // Each bird keeps its register, but can answer with either of its other calls.
-    const phrase = bird.callPhrase === undefined ? Math.floor(voyageRandom()*3)
-      : (bird.callPhrase + 1 + Math.floor(voyageRandom()*2))%3;
+    const phrase = bird.callPhrase === undefined ? Math.floor(random()*3)
+      : (bird.callPhrase + 1 + Math.floor(random()*2))%3;
     bird.callPhrase = phrase;
-    const breath = .84 + .35*voyageRandom(), inflection = .90 + .22*voyageRandom();
+    const breath = .84 + .35*random(), inflection = .90 + .22*random();
     // A single carrying call, a clipped contact call and a repeated answer.
     const diving = bird.mode === 'hunt' && bird.dive > 0;
     const count = diving ? 1 : goose ? [1,2,2][phrase] : tern ? [2,1,3][phrase] : [1,3,2][phrase];
@@ -1028,7 +1028,7 @@ const Snd = {
       gain.gain.linearRampToValueAtTime(.10*level, at+dur*.62); gain.gain.linearRampToValueAtTime(0, at+dur);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
       voice.start(at); voice.stop(at+dur+.005);
-      this.burst(this.pink, at+.012, dur*.75, f*2.3, 1.6, .08*level, 'bandpass', throat);
+      this.burst(this.pink, at+.012, dur*.75, f*2.3, 1.6, .08*level, 'bandpass', throat, .012, f*2.3, random());
       at += dur + ((phrase === 2 ? .17 : .068) + (goose ? .05 : 0))/breath;
     }
   },

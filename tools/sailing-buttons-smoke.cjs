@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function exercise(page) {
@@ -103,7 +103,7 @@ async function exercise(page) {
   assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     await exercise(await context.newPage());

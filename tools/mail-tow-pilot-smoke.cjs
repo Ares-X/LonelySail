@@ -5,7 +5,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {grantFixtureHull,waitForFixtureHull} = require('./fleet-fixture.cjs');
 const file = path.resolve(process.argv[2] || qaGamePath());
 
@@ -96,8 +96,7 @@ async function returnTow(page, portId, weather) {
 }
 
 (async () => {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome', headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     for (const [port, weather] of [['home'], ['cape'], ['home','晴朗']]) {
       const page=await browser.newPage({viewport:{width:950,height:680}});

@@ -126,6 +126,45 @@ const FS_ISL_DEPTH = PREC + ISLAND_BED_CLIP + `
 out vec4 o;
 void main(){clipIslandBed();o=vec4(0.);}
 `;
+// Edge-on terrain projects to slivers, so a multisampled pixel is covered by
+// several triangles and would run the full land shader once for each of them.
+// The land is shaded once per pixel into a single-sample image whose alpha is
+// the distance to the eye. Each multisampled fragment then takes the shaded
+// pixel on its own surface: its own pixel, or the neighbour nearest in distance
+// where a ridge, the sky or the sea owns the pixel centre.
+const FS_ISL_RESOLVE = PREC + ISLAND_BED_CLIP + `
+in vec3 vW;
+uniform vec3 uCamPos; uniform sampler2D uLand;
+out vec4 o;
+void nearestLand(ivec2 p,float range,inout vec4 best,inout float error){
+  vec4 land=texelFetch(uLand,p,0);
+  float e=land.a>0. ? abs(log2(land.a)-range) : 1e9;
+  if(e<error){error=e;best=land;}
+}
+void main(){
+  clipIslandBed();
+  float range=log2(length(uCamPos-vW));
+  ivec2 p=ivec2(gl_FragCoord.xy), last=textureSize(uLand,0)-1;
+  vec4 best=vec4(0.); float error=1e8;
+  nearestLand(p,range,best,error);
+  // A matching centre is this fragment's own triangle or its smooth neighbour.
+  if(error>.004){
+    nearestLand(clamp(p+ivec2(0,1),ivec2(0),last),range,best,error);
+    nearestLand(clamp(p-ivec2(0,1),ivec2(0),last),range,best,error);
+    nearestLand(clamp(p+ivec2(1,0),ivec2(0),last),range,best,error);
+    nearestLand(clamp(p-ivec2(1,0),ivec2(0),last),range,best,error);
+    if(error>1e7){
+      nearestLand(clamp(p+ivec2(1,1),ivec2(0),last),range,best,error);
+      nearestLand(clamp(p+ivec2(-1,1),ivec2(0),last),range,best,error);
+      nearestLand(clamp(p+ivec2(1,-1),ivec2(0),last),range,best,error);
+      nearestLand(clamp(p-ivec2(1,1),ivec2(0),last),range,best,error);
+      // A spur thinner than a pixel that reaches none of its neighbours' centres.
+      if(error>1e7)discard;
+    }
+  }
+  o=vec4(best.rgb,1.);
+}
+`;
 const FS_ISL = PREC + ISLAND_BED_CLIP + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast, uKeeperCape;
 uniform vec3 uBedrock; uniform vec4 uIslS;
@@ -484,6 +523,7 @@ vec3 outletIce(vec2 ground,float h, inout vec3 N){
   N=normalize(N-sign(det)*(dFdx(relief)*tx+dFdy(relief)*ty)/max(.001,abs(det)));
   return mix(ice,firn,top*top);
 }
+uniform float uLandRange; // 1 while shading the single-sample land image
 void main(){
   clipIslandBed();
   vec3 N=normalize(vN); vec3 V=uCamPos-vW; float dist=length(V); V/=dist;
@@ -873,11 +913,11 @@ void main(){
   col=mix(col,horizonFog,1.-exp(-dist*uFogDen*(1.-.63*localMist)*(1.-.52*dryHeight)));
   float rainPath=0.;
   offshoreView(-V,dist,0.,col,rainPath);
-  o=vec4(col,1.);
+  o=vec4(col,uLandRange>0. ? dist : 1.);
 }`;
 
 /* ============================================================
    world: waves, weather & sky model, meshes, boat physics
    ============================================================ */
 
-export { FS_ISL, FS_ISL_DEPTH, VS_ISL };
+export { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL };

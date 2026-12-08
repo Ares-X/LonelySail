@@ -1,11 +1,11 @@
 /* A cargo mesh counts as loaded only when the helmsman's ordinary deck camera can see it. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
+const {grantFixtureHull,waitForFixtureHull,openBreezeDeparture}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 
 // The former 250 × 165 sample required the visible load to change over 250 pixels.
@@ -71,13 +71,15 @@ async function settledReference(page) {
   await changedFraction(page,true);
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     for (const ship of ['sloop','corsair','junk','catamaran','black-pearl']) {
       const page=await browser.newPage({viewport:{width:1000,height:660}}),errors=[];
       page.on('pageerror',error=>errors.push(error.message));
-      await page.goto(game); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+      // The opening is a live harbour passage in one of seven weathers. Keep the
+      // same daytime breeze for every hull, and wait until the scene takes the helm:
+      // keys sent earlier are only queued as a departure.
+      await openBreezeDeparture(page,game); await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
       if (ship!=='sloop') {
         await grantFixtureHull(page,ship);
         await page.locator('#deck-tools-toggle').click();

@@ -7,7 +7,7 @@ const http=require('node:http');
 const {observeBrowserAudio}=require('./observe-browser-audio.cjs');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function checkDownload(browser) {
@@ -89,7 +89,7 @@ async function check(browser,mode) {
     if (mode==='invalid' || mode==='no-webgl') {
       const detail=page.locator('#err');
       await detail.waitFor({state:'visible'});
-      assert.match(await detail.textContent(),mode==='invalid'?/Shader sky\.(vs|fs)/:/WebGL2/);
+      assert.match(await detail.textContent(),mode==='invalid'?/Shader sky\.(vs|fs)/:/WebGL ?2/);
       assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
       return;
@@ -247,7 +247,7 @@ async function checkTempleEntry(browser) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     await checkDownload(browser);
     await checkPassages(browser);

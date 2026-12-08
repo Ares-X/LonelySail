@@ -159,11 +159,13 @@ const EncounterWatch = {
     });
     join.addEventListener('click',()=>{
       if (!incoming) return;
-      const {code}=incoming;
+      const {code,x,z}=incoming;
       closePreview();
       byId('chart').close();
       setSail(true);
-      enable({code});
+      // An invitation can be opened by its creator in the same browser.
+      // Preserve the meeting point so a host rejoin can rebuild the share link.
+      enable({code},{x,z});
     });
     byId('encounter-invite-decline').addEventListener('click',closePreview);
     byId('encounter-invite-copy').addEventListener('click',async()=>{

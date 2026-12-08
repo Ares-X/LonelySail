@@ -1,9 +1,10 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 // Find a real re-entry, then listen to the same contact at two distances.
 async function checkShoal(page) {
@@ -57,8 +58,7 @@ async function checkShoal(page) {
 
 async function main() {
   const file = path.resolve(process.argv[2] || qaGamePath());
-  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome', headless: true,
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({viewport: {width: 960, height: 680}});
     const errors = [];
@@ -76,6 +76,8 @@ async function main() {
     });
     async function open(scene) {
       await page.goto(pathToFileURL(file).href + '?test&scene=' + scene);
+      // The scene takes the helm only once its resources are ready; keys sent before are queued as a departure.
+      await waitForVoyageFrame(page);
       await page.keyboard.press('h');
       await page.locator('#sailing-view').selectOption('2');
       await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');

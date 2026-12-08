@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild}=require('./build-game.cjs');
 
 const origin='http://127.0.0.1:46128';
@@ -83,9 +83,8 @@ async function capture(page,touch) {
 }
 
 async function main() {
-  const files=renderBuild(true,{diagnostics:true}),launch={channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]};
-  const browser=await chromium.launch(launch);
+  const files=renderBuild(true,{diagnostics:true});
+  const browser=await launchBrowser();
   try {
     const desktop=await browser.newPage({viewport:{width:1280,height:720}}),errors=[];
     desktop.on('pageerror',error=>errors.push(error.message));

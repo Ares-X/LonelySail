@@ -7,8 +7,10 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+const {launchBrowser} = require('./browser.cjs');
+// The voyage random stream is seeded: the passage home runs on natural weather, and
+// an unseeded draw can park the boat in a light-wind lull for longer than the leg allows.
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=154';
 const office=(page,key)=>page.locator('[data-mail-office="'+key+'"]');
 const deck=(page,key)=>page.locator('[data-mail-action="'+key+'"]');
 
@@ -324,7 +326,7 @@ async function play(browser,towing) {
   } finally {await context.close();}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const ride=await play(browser,false), tow=await play(browser,true);
     assert.notDeepEqual(ride,tow);

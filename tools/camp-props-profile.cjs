@@ -5,7 +5,7 @@
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild}=require('./build-game.cjs');
 
 async function placeCamera() {
@@ -82,8 +82,7 @@ async function measure() {
 }
 
 async function main() {
-  const files=renderBuild(true,{diagnostics:true}),browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal','--enable-webgl-draft-extensions']:[]});
+  const files=renderBuild(true,{diagnostics:true}),browser=await launchBrowser({args:process.platform==='darwin'?['--use-angle=metal','--enable-webgl-draft-extensions']:[]});
   try {
     const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1});
     await page.route('http://127.0.0.1:45182/**',route=>{

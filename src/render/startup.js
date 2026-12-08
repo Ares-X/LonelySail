@@ -15,7 +15,7 @@ function finishStartupPrograms() {
   finishProgramQueue();
   // These samplers are active even on open ocean before the first coast tile.
   // Unit 0 can hold the same scene colour texture the single-sample pass writes.
-  for (const program of [PR.boat, PR.isl, PR.islDepth]) {
+  for (const program of [PR.boat, PR.isl, PR.islDepth, PR.islResolve]) {
     gl.useProgram(program.p);
     gl.uniform1i(program.u.uIslandReliefMap, 14);
     gl.uniform1i(program.u.uLastReliefMap, 15);
