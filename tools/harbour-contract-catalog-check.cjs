@@ -18,7 +18,8 @@ test('a new harbour commission supplies its own station, save section, chart and
   };
   const existing={section:'oldCharter',station:{tab:'old-charter'},fresh:()=>({active:null}),live:true};
   const registrations=[existing,charter];
-  const catalogue=createHarbourContracts(registrations);
+  const catalogue=createHarbourContracts(()=>registrations);
+  assert.equal(catalogue.entries.length,2);
   registrations.length=0;
   const oldReceipt={id:'crossing-12',coins:4};
   const account=catalogue.addSections({coins:184});
@@ -38,14 +39,14 @@ test('a new harbour commission supplies its own station, save section, chart and
   assert.equal(catalogue.sailing,true);
   assert.equal(catalogue.towing,false);
   const quiet={section:'deskNote',fresh:()=>({active:null})};
-  const mixed=createHarbourContracts([quiet,charter]);
+  const mixed=createHarbourContracts(()=>[quiet,charter]);
   assert.deepEqual(mixed.entries,[charter]);
   assert.deepEqual(mixed.addSections({}).deskNote,{active:null});
   catalogue.init();
   catalogue.update(.02);
   catalogue.checkpoint();
   assert.deepEqual(seen,['init',.02,'checkpoint']);
-  assert.throws(()=>createHarbourContracts([charter,{...charter,section:'other'}]),/重复/);
-  assert.throws(()=>createHarbourContracts([charter,{...charter,station:{tab:'other'}}]),/重复/);
+  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,section:'other'}]).entries,/重复/);
+  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,station:{tab:'other'}}]).entries,/重复/);
   assert.throws(()=>catalogue.addSections({islandCharter:{active:'old-record'}}),/重复/);
 });
