@@ -185,10 +185,8 @@ const MailRelay = {
     box.className='fog-office relay-office';
     const title=document.createElement('strong'),words=document.createElement('p'),actions=document.createElement('div');
     title.textContent='外海交邮'; box.append(officeIcon('route'),title);
-    if (typeof renderWaveDifficulty==='function') {
-      const lv=j?.line==='mirror'?3:2;
-      box.append(renderWaveDifficulty({level:lv, tags:['涌浪 '+(lv===3?'中涌':'微涌'),'货约 并舷换袋']}));
-    }
+    const lv=j?.line==='mirror'?3:2;
+    box.append(renderWaveDifficulty({level:lv, tags:['涌浪 '+(lv===3?'中涌':'微涌'),'货约 并舷换袋']}));
     box.append(words,actions);
     const button=(key,label,disabled=false)=>{
       const btn=document.createElement('button');btn.type='button';btn.dataset.relay=key;btn.dataset.officeKey='relay-'+key;btn.textContent=label;btn.disabled=disabled;

@@ -50,7 +50,7 @@ const WeatherSurvey = {
     if (book.version!==1 || active && receipt ||
         active!==null && (!idOK(active?.id) || typeof active.owner!=='string' || !active.owner ||
           (active.phase==='survey' ? active.reading!==null : active.phase!=='return' || !readingOK(active.reading,active.id))) ||
-        receipt!==null && (!idOK(receipt?.id) || receipt.port!==this.portId || receipt.gross!==this.pay ||
+        receipt!==null && (!idOK(receipt?.id) || receipt.port!==this.portId || ![150,this.pay].includes(receipt.gross) || // 150: pay before the rebalance
           !Number.isSafeInteger(receipt.net) || !numberIn(receipt.net,0,receipt.gross) || !readingOK(receipt.reading,receipt.id)))
       throw Error('外海测候簿记录无效。');
   },
@@ -128,9 +128,7 @@ const WeatherSurvey = {
     const heading=document.createElement('h3'), words=document.createElement('p');
     heading.className='freight-section-title'; heading.append(officeIcon('compass'),'外海测候');
     root.append(heading);
-    if (typeof renderWaveDifficulty==='function') {
-      root.append(renderWaveDifficulty({level:3, tags:['涌浪 强涌','能见 雨雾','续航 跨海','货约 减速观测']}));
-    }
+    root.append(renderWaveDifficulty({level:3, tags:['涌浪 强涌','能见 雨雾','续航 跨海','货约 减速观测']}));
     root.append(words);
     if (receipt) {
       words.textContent='已在'+this.port.name+'交回测候簿，实收 '+receipt.net+' 银币。';

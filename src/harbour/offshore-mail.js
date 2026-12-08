@@ -289,7 +289,7 @@ const OffshoreMail = {
     }
     card.prepend(title);
     const activeRoute=active?.route || (book.log.mirror?'squall':'mirror');
-    if (typeof renderWaveDifficulty==='function' && (active || !book.log.squall)) {
+    if (active || !book.log.squall) {
       title.after(renderWaveDifficulty(activeRoute==='squall'
         ? {level:4, tags:['涌浪 巨浪','能见 听铃','续航 远洋','船级 III+']}
         : {level:2, tags:['涌浪 长涌','能见 听铃','货约 载人/拖艇']}));

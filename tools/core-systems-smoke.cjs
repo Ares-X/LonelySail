@@ -47,6 +47,9 @@ async function main() {
       delete legacy.finance.noClaimStreak;
       delete legacy.finance.claimPenalty;
       legacy.coins=420;
+      const id='squall-observation-v1/'+'a'.repeat(32), site=sailQA.WeatherSurvey.sites[0];
+      legacy.weatherSurvey.receipt={id,port:'cape',gross:150,net:150,reading:{id:id+'/reading',site:site.id,
+        x:site.x,z:site.z,hour:12,time:30,wind:8,from:90,waves:1.5,rain:.2,fog:.1}};
       legacy.shipyard.sloop={helm:1,rig:0,hull:0,condition:92,dye:'original',wardrobe:[]};
       await new Promise((resolve,reject)=>{
         const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
@@ -57,6 +60,7 @@ async function main() {
     await boot(page); await boot(other);
     const migrated=await page.evaluate(()=>({
       coins:sailQA.Ledger.state.coins,
+      surveyGross:sailQA.Ledger.state.weatherSurvey.receipt.gross,
       salvage:sailQA.Ledger.state.fleet.salvage,
       wrecks:sailQA.Ledger.state.navigation.wrecks,
       ncd:sailQA.Ledger.state.finance.noClaimStreak,
@@ -65,7 +69,7 @@ async function main() {
       policy:sailQA.Shipyard.fit('sloop').policy
     }));
     assert.deepEqual(migrated,{
-      coins:420, salvage:{}, wrecks:[], ncd:0, penalty:0,
+      coins:420, surveyGross:150, salvage:{}, wrecks:[], ncd:0, penalty:0,
       tradeSeason:{index:0,small:0,large:0}, policy:null
     });
 
