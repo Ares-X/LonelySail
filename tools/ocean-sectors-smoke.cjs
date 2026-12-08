@@ -4,7 +4,7 @@ const {qaGamePath}=require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 function verify(quality){
   sailQA.RenderResolution.automatic=false;sailQA.RT.quality=quality;sailQA.warm(2);sailQA.render();
@@ -62,8 +62,7 @@ function verify(quality){
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
   url.search='?test&scene=04&seed=9848';
   try{

@@ -5,7 +5,7 @@ const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 
 // The former 250 × 165 sample required the visible load to change over 250 pixels.
@@ -71,8 +71,7 @@ async function settledReference(page) {
   await changedFraction(page,true);
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     for (const ship of ['sloop','corsair','junk','catamaran','black-pearl']) {
       const page=await browser.newPage({viewport:{width:1000,height:660}}),errors=[];

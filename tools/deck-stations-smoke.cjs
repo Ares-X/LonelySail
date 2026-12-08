@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 const captureDir=process.env.DECK_CAPTURE_DIR;
 
@@ -152,8 +152,7 @@ async function touch(browser){
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {await desktop(browser); await touch(browser); await environments(browser);}
   finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

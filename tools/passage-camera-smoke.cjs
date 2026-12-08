@@ -5,7 +5,7 @@ const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixt
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function check(page, ship, rate, touch, scene) {
@@ -84,8 +84,7 @@ async function checkHarbourReentry(browser) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     await checkHarbourReentry(browser);
     const desktop=await browser.newPage({viewport:{width:1000,height:680}});

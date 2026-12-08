@@ -5,7 +5,7 @@ const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function voyage(browser,touch) {
@@ -123,6 +123,6 @@ async function voyage(browser,touch) {
   } finally {await page.close();}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {await voyage(browser,false);await voyage(browser,true);} finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

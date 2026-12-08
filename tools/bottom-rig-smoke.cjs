@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const {land} = require('./fishing-smoke.cjs');
 
 const game = pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
@@ -104,8 +104,7 @@ async function landFromBed(page) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const light=await cast(browser,{scene:'19',grams:15,wind:true});
     const rolling=await stroke(light,15,'rolling');

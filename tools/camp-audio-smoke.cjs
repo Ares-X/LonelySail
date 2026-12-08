@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 // Capture the ambience bus in the actual world as the player walks and sits.
 // Between input changes advance gameplay against the existing audio clock.
@@ -75,8 +75,7 @@ async function recordVoyage(browser,file,dir){
 }
 
 async function main(){
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     const context=await browser.newContext({offline:true,viewport:{width:800,height:560}});
     const page=await context.newPage(),errors=[];
