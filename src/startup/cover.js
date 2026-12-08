@@ -80,6 +80,12 @@ function queueEarlyDeparture(event) {
   if (event.target.closest?.('#launch')) requestDeparture();
 }
 document.addEventListener('click',queueEarlyDeparture);
+// A player can retry a stuck load without imposing a deadline on a slow one.
+// The launch listener is removed when controls bind, but this action is still needed then.
+document.addEventListener('click',event=>{
+  if (event.target.closest?.('#boot-reload') &&
+      bootRoot.matches('html[data-boot="loading"]:is([data-direct-voyage],[data-departing])')) location.reload();
+});
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
 function showError(message, stack, retry) {
@@ -128,8 +134,10 @@ return Object.freeze({
   installAssets(assets) { voyageAssets=assets; },
   getAssetsReady:()=>voyageAssets.ready,
   getModelFiles:()=>voyageAssets.modelFiles,
+  isOnDemandModel:url=>voyageAssets.onDemandModels.has(url),
   readAssetFile:url=>voyageAssets.readFile(url),
   imageReady:image=>voyageAssets.imageReady(image),
+  imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,

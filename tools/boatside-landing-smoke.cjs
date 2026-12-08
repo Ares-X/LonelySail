@@ -1,7 +1,7 @@
 /* A real cast through the final run, a missed landing and a second opportunity. */
 'use strict';
 const assert = require('node:assert/strict');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const {rig} = require('./big-water-smoke.cjs');
 
 async function seek(page, until, seconds=140) {
@@ -52,8 +52,7 @@ async function count(page,id) {
 }
 
 async function main(){
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const errors=[],page=await browser.newPage({viewport:{width:1000,height:710}});
     page.on('pageerror',e=>errors.push(e.message));

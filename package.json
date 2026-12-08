@@ -9,7 +9,7 @@
     "build:wiki": "node tools/build-website.cjs",
     "build:pages": "npm run build:web",
     "test": "node tools/run-all-smoke.cjs",
-    "check": "eslint src && node tools/build-game.cjs --check && node tools/website-check.cjs && node tools/performance-baseline.cjs --self-test && node tools/qa-bindings-check.cjs && node --test tools/boat-state-check.cjs tools/mailboat-physics-check.cjs tools/campfire-simulation-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs tools/harbour-contract-catalog-check.cjs tools/web-seo.test.cjs tools/web-analytics.test.cjs tools/release-docs.test.cjs tools/local-cache.test.cjs tools/gameplay-selection.test.cjs",
+    "check": "eslint src && node tools/build-game.cjs --check && node tools/website-check.cjs && node tools/performance-baseline.cjs --self-test && node tools/qa-bindings-check.cjs && node --test tools/boat-state-check.cjs tools/mailboat-physics-check.cjs tools/campfire-simulation-check.cjs tools/shore-gait-check.cjs tools/shore-propagation-check.cjs backend/bottles.test.mjs backend/encounters.test.mjs tools/encounter-pose-check.cjs tools/harbour-contract-catalog-check.cjs tools/web-seo.test.cjs tools/web-analytics.test.cjs tools/release-docs.test.cjs tools/local-cache.test.cjs tools/gameplay-selection.test.cjs tools/on-demand-assets.test.cjs tools/smoke-runner.test.cjs",
     "pretest": "npm run build"
   },
   "devDependencies": {

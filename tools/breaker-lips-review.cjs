@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 // Matched production frames. The baseline skips only the new supplementary geometry.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const root=path.resolve(__dirname,'..'),out=process.env.BREAKER_OUTPUT || path.join(root,'output','wave-lips');
 const url=pathToFileURL(qaGamePath()).href+'?test&scene=squall-passage&seed=132';
 const frames=Number(process.env.BREAKER_FRAMES || 600),rounds=Number(process.env.BREAKER_ROUNDS || 3);
@@ -162,7 +162,7 @@ async function visuals(browser){
 }
 async function main(){
  fs.mkdirSync(out,{recursive:true});
- const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+ const browser=await launchBrowser();
  try{
    if(process.argv.includes('--visual')){await visuals(browser);return;}
    if(process.argv.includes('--gpu')){

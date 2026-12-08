@@ -1,15 +1,15 @@
 // Exercise the cockpit from a normal launch, then measure the same gaze in waves.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2]||qaGamePath())).href;
 
 async function run() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     const errors=[];
@@ -37,6 +37,8 @@ async function run() {
 
     for(const id of ['04','09','15','18']) {
       await page.goto(game+'?test&practice&scene='+id);
+      // A key sent before the scene has its resources is only queued as a departure.
+      await waitForVoyageFrame(page);
       if (id==='04') { await page.keyboard.press('c'); await page.keyboard.press('c'); }
       const sample=await page.evaluate(()=>{
         let lo=90,hi=-90,clearance=Infinity;

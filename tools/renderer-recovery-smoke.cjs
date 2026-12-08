@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const {fileURLToPath, pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function recoverEarlyDeparture(page) {
@@ -88,8 +88,9 @@ async function recoverEarlyDeparture(page) {
   }
 }
 
+// The openings are live harbour passages; keep the seeded noon breeze for every restore.
 async function contextRestore(page) {
-  await page.goto(url);
+  await page.goto(url+'?seed=154');
   await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   await page.locator('#launch').click();
   await page.waitForFunction(() => sailQA.S.simT > 1 && sailQA.Snd.ctx?.state === 'running');
@@ -148,7 +149,7 @@ async function contextRestore(page) {
 }
 
 async function underwayRestore(page) {
-  await page.goto(url);
+  await page.goto(url+'?seed=154');
   await page.locator('#launch').click();
   await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded);
   const original=await page.evaluate(()=>{
@@ -238,7 +239,7 @@ async function blockedSessionStorage(page) {
 
 async function frameFailures(page) {
   await page.addInitScript(holdVoyageFrames,{slot:'nextFrame'});
-  await page.goto(url);
+  await page.goto(url+'?seed=154');
   await page.waitForFunction(() => window.sailQA?.rendererReady && typeof window.nextFrame === 'function');
   await page.locator('#launch').click();
   const states = await page.evaluate(() => {
@@ -282,7 +283,7 @@ async function framebufferFailures(page) {
       return check.call(this,target);
     };
   });
-  await page.goto(url+'?test');
+  await page.goto(url+'?test&seed=154');
   await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   const result = await page.evaluate(() => {
     let copies=0;
@@ -296,7 +297,7 @@ async function framebufferFailures(page) {
   });
   assert.ok(result[0]>0,'test backend must offer an MSAA sample count');
   assert.deepEqual(result.slice(1),[true,true,0,0,'']);
-  await page.goto(url+'?test&failRain');
+  await page.goto(url+'?test&seed=154&failRain');
   await page.locator('#err button').waitFor();
   assert.match(await page.locator('#err').textContent(),/雨幕.*0x8cdd/s);
   assert.equal(await page.locator('#err button').count(),1);
@@ -305,8 +306,7 @@ async function framebufferFailures(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     for (const check of [recoverEarlyDeparture,contextRestore,underwayRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
       const page = await browser.newPage({viewport:{width:720,height:440}});

@@ -1,6 +1,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const fs=require('node:fs/promises');
@@ -75,13 +75,14 @@ async function shot(page,id){
 }
 
 (async()=>{
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   const failures=[];
   try{
     const page=await browser.newPage({viewport:{width:880,height:525},offline:true,reducedMotion:'reduce'});
     page.on('pageerror',error=>failures.push(error.message));
-    await page.goto(url+'?test');
+    // The opening is one of seven live harbour passages. Keep the seeded noon breeze: the
+    // night passage reaches the temple after dark, when there is nothing to bring up.
+    await page.goto(url+'?test&seed=154');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.evaluate(()=>sailQA.render());
     const saveFromBeforeArchaeology=await page.evaluate(async()=>{
