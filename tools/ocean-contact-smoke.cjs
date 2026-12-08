@@ -111,12 +111,6 @@ function measure() {
   try{
     for(const [id,width,height] of [['sloop',1024,640],['black-pearl',390,844]]){
       const page=await browser.newPage({viewport:{width,height}});
-      if(id==='black-pearl')await page.addInitScript(()=>{
-        const get=WebGL2RenderingContext.prototype.getExtension;
-        WebGL2RenderingContext.prototype.getExtension=function(name){
-          return name==='WEBGL_multi_draw' ? null : get.call(this,name);
-        };
-      });
       // The forecast crest needs natural weather from the first physics step.
       await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&nostart');
       await grantFixtureHull(page,id);
