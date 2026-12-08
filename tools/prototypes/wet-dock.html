@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>孤帆 · 雨夜码头材质 A/B</title>
+<style>
+  :root{color-scheme:dark} body{max-width:960px;margin:24px auto;padding:0 16px;background:#101a21;color:#e4e9e9;font:16px/1.5 system-ui,sans-serif}
+  h1{font-size:1.35rem;margin:0 0 .25rem} p{margin:.3rem 0 .8rem;color:#c6d0d1}
+  .view{position:relative;border:1px solid #3b4d51;border-radius:8px;overflow:hidden}
+  canvas{display:block;width:100%;aspect-ratio:16/9;background:#131f27}
+  .labels{position:absolute;inset:8px 12px auto;display:flex;justify-content:space-between;pointer-events:none}
+  .labels span{background:#111a21dd;border-radius:4px;padding:.2rem .5rem}
+  .controls{display:flex;gap:.5rem 1rem;flex-wrap:wrap;align-items:center;margin:.8rem 0}
+  button,label{min-height:44px;display:inline-flex;align-items:center;gap:.4rem}button{padding:0 .75rem}
+  .readout{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<h1>雨夜码头 · 材质原型</h1>
+<p>左右是同一个镜头。下雨时观察积水范围，停雨后观察涟漪和湿痕是否分开衰减。</p>
+<div class="view">
+  <canvas width="768" height="432" aria-label="干燥码头与湿润码头的材质对照"></canvas>
+  <div class="labels"><span>原版 · 干燥</span><span>候选 · 湿润与积水</span></div>
+</div>
+<div class="controls">
+  <button id="rain" type="button">下雨</button>
+  <button id="stop" type="button">停雨</button>
+  <button id="reset" type="button">重置干地</button>
+  <button id="pause" type="button" aria-pressed="false">暂停</button>
+  <label>镜头 <input id="camera" type="range" min="-40" max="40" value="0"></label>
+</div>
+<p id="status" class="readout" role="status">正在启动 WebGL2…</p>
+<script id="fragment" type="x-shader/x-fragment">
+#version 300 es
+precision highp float;
+uniform vec2 uSize;
+uniform float uTime,uWet,uRain,uYaw;
+out vec4 outColor;
+
+float hash(vec2 p) {
+  vec3 q=fract(vec3(p.xyx)*.1031);
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float valueNoise(vec2 p) {
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+// Candidate core. Supply stable local/world XZ and game wetness, not screen UV.
+float dockPool(vec2 xz, float wet) {
+  float basin=.68*valueNoise(xz*.64)+.32*valueNoise(xz*1.7+4.);
+  return smoothstep(.37,.48,wet)*smoothstep(.68,.8,basin+.18*wet);
+}
+vec2 dockRipples(vec2 xz, float t, float intensity) {
+  vec2 p=xz*2.,id=floor(p),q=fract(p)-vec2(.27+.46*hash(id),.27+.46*hash(id+5.));
+  float age=fract(t*.98+hash(id+12.)), dist=length(q);
+  float band=1.-smoothstep(.018,.085,abs(dist-age*.49));
+  float edge=1.-smoothstep(.33,.49,max(abs(fract(p.x)-.5),abs(fract(p.y)-.5)));
+  return q/max(dist,.012)*band*sin((dist-age*.49)*86.)*edge*(1.-age)*intensity;
+}
+vec3 lightDeck(vec3 p, vec3 view, vec3 base, vec3 n, float rough) {
+  vec3 lamp=vec3(-1.6,2.7,-8.8)-p;
+  float attenuation=14./(dot(lamp,lamp)+5.);
+  vec3 l=normalize(lamp),h=normalize(l+view);
+  float diffuse=max(dot(n,l),0.);
+  float nDotH=max(dot(n,h),0.);
+  float exponent=mix(110.,7.,rough);
+  float spec=pow(nDotH,exponent)*(1.-.82*rough);
+  return base*(vec3(.36,.49,.62)+vec3(1.95,1.18,.6)*diffuse*attenuation)
+         +vec3(1.35,.71,.32)*spec*attenuation;
+}
+void main(){
+  bool candidate=gl_FragCoord.x>=uSize.x*.5;
+  vec2 st=vec2(fract(gl_FragCoord.x/(uSize.x*.5)),gl_FragCoord.y/uSize.y)*2.-1.;
+  st.x*=uSize.x*.5/uSize.y;
+  vec3 eye=vec3(2.4*sin(uYaw),2.6,4.2+cos(uYaw));
+  vec3 f=normalize(vec3(0.,-.5,-9.)-eye),right=normalize(cross(f,vec3(0.,1.,0.)));
+  vec3 ray=normalize(f+.82*(st.x*right+st.y*cross(right,f)));
+  vec3 col=vec3(.075,.136,.19)+max(ray.y,0.)*vec3(.06,.07,.075);
+  if(ray.y<-.012){
+    vec3 p=eye+ray*(-eye.y/ray.y);
+    if(abs(p.x)<3.75 && p.z<6. && p.z>-26.){
+      vec2 board=vec2(p.x*.84,(p.z+floor(p.x*1.2)*.58)*.39);
+      vec2 seams=min(fract(board),1.-fract(board));
+      float joint=smoothstep(.014,.035,min(seams.x,seams.y));
+      float grain=valueNoise(vec2(p.x*40.,p.z*2.1));
+      vec3 base=mix(vec3(.04,.031,.023),vec3(.29,.20,.128),joint*(.6+.4*grain));
+      base*=.78+.30*hash(floor(board));
+      float wet=candidate?uWet:0.,pool=dockPool(p.xz,wet);
+      vec2 ripple=dockRipples(p.xz,uTime,uRain)*pool*.14;
+      vec3 n=normalize(vec3(ripple.x,1.,ripple.y));
+      float rough=mix(mix(.77,.51,wet),.14,pool);
+      col=lightDeck(p,-ray,base*(1.-.27*wet),n,rough);
+      col+=pool*.11*pow(1.-max(dot(n,-ray),0.),3.)*vec3(.31,.53,.72);
+    }else{
+      col=vec3(.044,.087,.12)+.023*valueNoise(p.xz*.23);
+    }
+    col=mix(col,vec3(.085,.145,.19),1.-exp(-length(p-eye)*.021));
+  }
+  if(abs(gl_FragCoord.x-uSize.x*.5)<1.) col=vec3(.34,.42,.45);
+  outColor=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.);
+}
+</script>
+<script>
+'use strict';
+const canvas=document.querySelector('canvas');
+const status=document.querySelector('#status');
+const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});
+try {
+  if(!gl) throw new Error('这个诊断需要 WebGL2');
+  const program=gl.createProgram();
+  const source=document.querySelector('#fragment').textContent.trim();
+  const vertex='#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}';
+  for(const [kind,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,source]]){
+    const shader=gl.createShader(kind);gl.shaderSource(shader,code);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const u=Object.fromEntries(['Size','Time','Wet','Rain','Yaw'].map(k=>[k,gl.getUniformLocation(program,'u'+k)]));
+  let time=0,wet=.7,rain=1,yaw=0,paused=false,last=null;
+  function advance(dt){
+    time+=dt;
+    wet+=(rain-wet)*-Math.expm1(-dt/(rain>wet?3.5:11));
+  }
+  function draw(){
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.uniform2f(u.Size,canvas.width,canvas.height);
+    gl.uniform1f(u.Time,time);gl.uniform1f(u.Rain,rain);gl.uniform1f(u.Wet,wet);gl.uniform1f(u.Yaw,yaw);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+  }
+  function report(){
+    const next=(rain?'下雨':'干燥中')+' · 湿润 '+Math.round(wet*100)+'%';
+    if(status.textContent!==next) status.textContent=next;
+  }
+  function frame(ms){
+    if(!paused && last!==null) advance(Math.min(.1,(ms-last)/1000));
+    last=ms;draw();report();requestAnimationFrame(frame);
+  }
+  for(const [id,handler] of Object.entries({
+    rain:()=>{rain=1;},
+    stop:()=>{rain=0;},
+    reset:()=>{time=0;wet=0;rain=0;},
+    pause:()=>{paused=!paused;const b=document.querySelector('#pause');b.textContent=paused?'继续':'暂停';b.setAttribute('aria-pressed',String(paused));}
+  })){
+    document.querySelector('#'+id).addEventListener('click',()=>{handler();draw();report();});
+  }
+  document.querySelector('#camera').addEventListener('input',e=>{yaw=Number(e.target.value)*Math.PI/180;draw();});
+  if(new URLSearchParams(location.search).has('qa')){
+    window.wetDockQA={
+      advance:seconds=>{advance(seconds);draw();report();},
+      state:()=>({time,wet,rain,yaw,paused}),
+      pixels:()=>{draw();const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return Array.from(p);},
+      error:()=>gl.getError(),
+    };
+  }else requestAnimationFrame(frame);
+  draw();report();
+}catch(error){status.textContent=error.message;throw error;}
+</script>
+</body>
+</html>
