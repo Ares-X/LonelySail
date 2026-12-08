@@ -101,6 +101,16 @@
 body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + 104px)}
 body:has(>#voyage-danger:not([hidden])) #toast{position:static;transform:none;justify-self:start}
 
+/* Task cards share one quiet surface; the left rule says what kind of note it is.
+   Order inside #sail-orders: active work first, navigation next, passing notes last. */
+.hud-card{box-sizing:border-box;max-width:min(300px,calc(100vw - 32px));padding:9px 12px 9px 13px;color:var(--hud-ink);
+  background:linear-gradient(90deg,#08191fdb,#08191fa8);border:0;border-left:2px solid var(--hud-brass);border-radius:2px;box-shadow:none;text-shadow:none;font:13px/1.45 var(--sans)}
+:is(#fog-watch,#mail-watch,#relay-watch,#shore-watch,#archaeology-watch){width:min(290px,calc(100vw - 32px))}
+:is(#route,#quay-reply){border-left-color:var(--hud-wind)}
+:is(#anchor-watch,#shore-approach,#archaeology-watch,#encounter-watch){border-left-color:var(--hud-line)}
+#route,#quay-reply,#archaeology-watch,#encounter-watch{order:1}
+#toast{order:2}
+
 /* View mode (U): everything but urgent warnings fades; a faint control brings it back. */
 #hud.hud-hidden~#deck-show-hud{display:inline-flex;position:fixed;top:var(--hud-top);right:var(--hud-right);min-height:44px;padding:0 14px;border:1px solid var(--hud-line);border-radius:22px;
   background:var(--hud-glass);box-shadow:none;color:var(--hud-ink);font:500 12px var(--sans);opacity:.6}

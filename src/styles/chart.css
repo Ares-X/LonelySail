@@ -82,10 +82,9 @@
 #chart :focus-visible{outline:2px solid #b4753d;outline-offset:-3px}
 
 #passage-helm{pointer-events:auto;flex:none;font:inherit;color:var(--gold,#f4d492);background:transparent;border:1px solid var(--line);border-radius:3px;padding:4px 7px;cursor:pointer}
-#route{max-width:calc(100vw - 32px);line-height:1.5}
+#route{line-height:1.5}
 #quay-deliver{order:1;pointer-events:auto;min-height:44px;flex:none;padding:0 12px;background:#e8cd97;color:#1a3630;border:1px solid #f7e3ba;border-radius:3px;font:600 14px var(--sans)}
 #quay-deliver .shortcut{color:inherit;border-color:#887e62}
-#quay-reply{max-width:min(30em,calc(100vw - 32px));padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:3px;font:14px/1.55 var(--serif)}
 #quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
 #hud.fishing-active #quay-reply{display:none}
 #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}

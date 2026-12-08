@@ -20,7 +20,7 @@ canvas#c:active{cursor:grabbing}
 .hud-button:hover,.panel-close:hover,.chart-control:hover{background:#23484a;border-color:var(--brass)}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .shortcut,#help kbd{font:11px var(--mono);color:#e6d7b8;border:1px solid var(--line);border-radius:3px;padding:1px 4px}
-#route{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:7px 10px;font:12px var(--sans)}
+#route{display:flex;align-items:center;gap:8px}
 #practice-return[hidden],#quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){visibility:hidden}
 @media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden]),#fog-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
@@ -29,7 +29,7 @@ body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){v
 @media(pointer:coarse){#launch-hint .key-hint{display:none}#launch-hint .touch-hint{display:inline}}
 #trial-panel [hidden]{display:none}
 #trial-start{min-height:34px;color:#f3dfb5}
-#trial-card{pointer-events:auto;max-width:min(310px,calc(100vw - 30px));box-sizing:border-box;background:rgba(15,38,42,.92);border:1px solid var(--line);border-radius:4px;padding:8px 10px 9px;color:var(--paper);box-shadow:0 2px 12px #09232930}
+#trial-card{pointer-events:auto}
 .trial-heading{display:flex;align-items:center;gap:13px}.trial-heading strong{font:600 15px var(--serif);color:#ffe4af}.trial-heading time{margin-left:auto;font:12px var(--mono);color:#eed6a8}
 #trial-stop{pointer-events:auto;color:inherit;background:transparent;border:0}
 #trial-stop{font:21px/1 var(--sans);min-width:30px;min-height:28px}

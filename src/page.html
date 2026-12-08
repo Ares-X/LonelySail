@@ -65,10 +65,10 @@
     <button type="button" id="view-toggle" class="hud-button" aria-keyshortcuts="U"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">观景</span> <kbd class="shortcut" aria-hidden="true">U</kbd></button>
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
-  <div id="sail-orders"><div id="route" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
-    <div id="quay-reply" role="status" hidden><span></span><small></small></div>
-    <section id="anchor-watch" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
-    <p id="shore-approach" hidden>林边有处营地。收帆减速，在沙底抛锚可登岸。</p>
+  <div id="sail-orders"><div id="route" class="hud-card" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
+    <div id="quay-reply" class="hud-card" role="status" hidden><span></span><small></small></div>
+    <section id="anchor-watch" class="hud-card" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <p id="shore-approach" class="hud-card" hidden>林边有处营地。收帆减速，在沙底抛锚可登岸。</p>
     <section id="deck-controls" aria-label="甲板活动" hidden>
       <div role="group" aria-label="甲板位置">
         <button type="button" data-deck-station="helm">舵位</button>
@@ -85,13 +85,13 @@
       </div>
     </section>
     <section id="trial-panel" aria-label="绕标试航">
-      <div id="trial-card" hidden>
+      <div id="trial-card" class="hud-card" hidden>
         <div class="trial-heading"><strong id="trial-leg" aria-live="polite"></strong><time id="trial-time"></time><button id="trial-stop" type="button" title="结束试航" aria-label="结束试航">×</button></div>
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
-    <section id="fog-watch" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
-    <section id="mail-watch" hidden aria-label="海上邮班">
+    <section id="fog-watch" class="hud-card" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
+    <section id="mail-watch" class="hud-card" hidden aria-label="海上邮班">
       <header><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><strong id="mail-heading"></strong><button type="button" id="mail-fold" aria-expanded="true" aria-controls="mail-controls" aria-label="收起邮艇提示">收起</button></header>
       <div id="mail-controls">
         <p id="mail-cue"></p><p id="mail-reply" role="status" hidden></p>
@@ -102,13 +102,13 @@
         </div>
       </div>
     </section>
-    <section id="relay-watch" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button><button type="button" id="relay-glance" hidden aria-pressed="false">望邮船</button></section>
-    <section id="shore-watch" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
-    <section id="archaeology-watch" aria-label="海上线索" hidden>
+    <section id="relay-watch" class="hud-card" aria-label="外海交邮" hidden><strong>外海交邮</strong><p id="relay-note"></p><button type="button" id="relay-mark" data-relay="mark">标折返点</button><button type="button" id="relay-hand" data-relay="exchange" hidden>两舷换袋</button><button type="button" id="relay-glance" hidden aria-pressed="false">望邮船</button></section>
+    <section id="shore-watch" class="hud-card" aria-label="沿岸拾物" hidden><strong id="shore-title"></strong><p id="shore-words"></p><div id="shore-hooks" hidden><button type="button" data-hook="port">左舷伸钩</button><button type="button" data-hook="starboard">右舷伸钩</button></div></section>
+    <section id="archaeology-watch" class="hud-card" aria-label="海上线索" hidden>
       <strong id="archaeology-title"></strong><p id="archaeology-prompt"></p>
       <div><button type="button" id="archaeology-act" hidden></button><button type="button" id="archaeology-notes" hidden>翻手记</button></div>
     </section>
-    <section id="encounter-watch" aria-label="海上偶遇" hidden><span id="encounter-deck-status" role="status"></span><button id="encounter-leave" type="button" aria-label="关闭海上偶遇">关闭</button></section>
+    <section id="encounter-watch" class="hud-card" aria-label="海上偶遇" hidden><span id="encounter-deck-status" role="status"></span><button id="encounter-leave" type="button" aria-label="关闭海上偶遇">关闭</button></section>
     <div id="toast" role="status"></div></div>
   <section id="nature-camera" aria-label="望远镜观察" hidden>
     <div class="nature-finder-top">
