@@ -29,9 +29,9 @@ function resetVoyageClock() {
 }
 function observeVoyagePauses() {
   const observer=new MutationObserver(records=>{
-    if (records.some(({target})=>target!==voyageChartPanel || !PassagePilot.target)) resetVoyageClock();
+    if (records.some(({target})=>target!==voyageChartPanel() || !PassagePilot.target)) resetVoyageClock();
   });
-  for (const panel of [...voyagePausePanels,voyageChartPanel]) {
+  for (const panel of [...voyagePausePanels(),voyageChartPanel()]) {
     observer.observe(panel,{attributeFilter:['open']});
   }
 }

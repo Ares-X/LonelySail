@@ -1,4 +1,3 @@
-import { spectatorMode } from '../startup/page-mode.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
   bootRoot, bootStatus, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
@@ -51,7 +50,7 @@ function markScenePresented() {
 
 function render(omit, timer) {
   const presented=drawVoyageFrame(omit,timer) && !gl.isContextLost();
-  if (presented && !spectatorMode) markScenePresented();
+  if (presented) markScenePresented();
   return presented;
 }
 

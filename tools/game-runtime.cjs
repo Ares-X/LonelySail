@@ -48,19 +48,15 @@ function bundleObserver() {
 function observerPage(bundle, asset, mediaURL) {
   const {runtime, modelFiles} = runtimeAssets(bundle.code,mediaURL);
   const url = asset('assets/website/observer.js',runtime);
-  // Shared modules still look up game DOM nodes. Keep them inert and strip UI
-  // art at build time; only the renderer's coastline layers get an image src.
-  const shell = pageTemplate().split('<body>')[1].split('<!-- game -->')[0]
-    .replace(/\s(?:data-src|src)="assets\/[^"]*"/g,'')
-    .replace(/\sstyle="[^"]*assets\/[^"]*"/g,'')
-    .replace(/data-coast-src="([^"]+)"/g,(_,file) => 'src="'+mediaURL(file)+'"')
-    .replace('<!-- departure-passages -->','').replace('<!-- discover-link -->','');
+  // The renderer needs its canvas and the coastline layers, nothing else.
+  const coast = pageTemplate().match(/<div id="coast-materials"[\s\S]*?<\/div>/)[0]
+    .replace(/data-coast-src="([^"]+)"/g,(_,file) => 'src="'+mediaURL(file)+'"');
   return '<!doctype html>\n<html lang="zh-CN" data-observer data-boot="loading"><head>\n'+
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta name="robots" content="noindex"><title>孤帆 · LonelySail</title>\n'+
     '<style>html,body,#c{margin:0;width:100%;height:100%;overflow:hidden;background:#112027}'+
-    'body>:not(#c){display:none!important}#c{display:block;pointer-events:none}</style>\n'+
-    '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert>'+shell+
+    '#c{display:block;pointer-events:none}</style>\n'+
+    '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
     '<script id="observer-runtime" data-models=\''+JSON.stringify(modelFiles)+'\' src="'+url+'"></script>\n</body></html>\n';
 }
 
