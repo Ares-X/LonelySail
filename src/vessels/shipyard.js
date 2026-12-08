@@ -225,7 +225,7 @@ const Shipyard = {
     if (account.navigation?.casualty || !VoyageSurvival.canAct) return '请先回到船上或完成海难结算';
     if (Anchorage.point) return '先起锚，再换船';
     if (!PortOffice.atPort()) return '靠港后才能换船';
-    if (account.freight.cargo || account.offshoreMail.active || account.mailRelay?.active || account.fogVoyage?.active)
+    if (account.freight.cargo || account.offshoreMail.active || account.mailRelay.active || account.fogVoyage.active)
       return '先交接或撤销在途委托';
     if (account.fleet.salvage?.[ship.id]) return '该船待打捞';
     if (FishMarket.holdKg(account.fishMarket)>ship.capacityKg) return '现有鱼获超过这艘船的装载上限';
@@ -238,7 +238,7 @@ const Shipyard = {
     if (!trip || trip.id!==saved.id || trip.owner!==saved.owner || trip.seq!==saved.seq ||
         account.navigation.epoch!==VoyageSurvival.epoch)
       throw Error('船位刚在另一处更新，请重新打开航簿。');
-    if ((other && !other.rest) || account.freight.cargo || account.mailRelay?.active ||
+    if ((other && !other.rest) || account.freight.cargo || account.mailRelay.active ||
         Anchorage.point || HomeBay.held || CampShore.active ||
         Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
       throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
@@ -248,8 +248,7 @@ const Shipyard = {
     const {x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt}=b;
     const position={...VoyageSurvival.position(),x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt,
       ship:ship.id,swimmer:null,flood:ship===Boat.ship ? VoyageSurvival.flood : b.flood ?? 0};
-    if (!Number.isSafeInteger(trip.seq) || trip.seq<0 || trip.seq>=Number.MAX_SAFE_INTEGER ||
-        account.navigation.epoch>=Number.MAX_SAFE_INTEGER ||
+    if (!Number.isSafeInteger(trip.seq) || trip.seq<0 ||
         !readGraphicsVoyage({...position,airTime:position.weatherTime,weather:Weather.ovr}))
       throw Error('航簿缺少完整的船位，无法续航。');
     account.fleet.active=ship.id;

@@ -39,12 +39,10 @@ import { S } from '../voyage/state.js';
 import { step } from '../voyage/simulation.js';
 import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
-import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { watchGraphicsRecovery } from './graphics-recovery.js';
 import { observeVoyagePauses, resetVoyageClock, scenePresented } from './frame-loop.js';
 import { render, startVoyageRenderer } from '../render/coordinator.js';
@@ -147,8 +145,8 @@ function startVoyage() {
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
-  Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
-  PortOffice.init(); FogVoyage.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
+  Galley.init(); ShoreSalvage.init(); Archaeology.init();
+  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
