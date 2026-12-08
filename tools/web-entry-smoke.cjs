@@ -168,7 +168,9 @@ async function queuedVoyage(page, site) {
   }),packaged.assets);
   assert.ok(timing.every(Boolean),'Every packaged game asset was requested');
   const lastStartup=Math.max(...timing.filter((_,i)=>!packaged.onDemand.includes(packaged.assets[i])).map(([,end])=>end));
-  const firstOnDemand=Math.min(...timing.filter((_,i)=>packaged.onDemand.includes(packaged.assets[i])).map(([start])=>start));
+  // The browser requests the page icon from its <link> by itself; only the game's own downloads are ordered.
+  const gameDownload=name=>packaged.onDemand.includes(name) && !name.includes('/favicon.');
+  const firstOnDemand=Math.min(...timing.filter((_,i)=>gameDownload(packaged.assets[i])).map(([start])=>start));
   assert.ok(firstOnDemand>=lastStartup,`On-demand files waited for the startup files (${firstOnDemand} < ${lastStartup})`);
   assert.ok(!requests.some(name=>name.startsWith('assets/discover/')),'Playing does not preload the separate promotional site');
   assert.ok(await page.locator('#departure-footer').isHidden());
