@@ -30,6 +30,12 @@ test('recordings load in both editions and exercise the sound mixer', () => {
   }
 });
 
+test('bird scheduling and soundscape changes exercise actual seabird audio', () => {
+  assert.deepEqual(select(['src/wildlife/seabirds.js']), ['bird-night-audio', 'fish-take']);
+  assert.deepEqual(select(['src/audio/soundscape.js']), ['bird-night-audio', 'sail-audio']);
+  assert.deepEqual(select(['tools/bird-night-audio-smoke.cjs']), ['bird-night-audio']);
+});
+
 test('chart images and fonts select chart interaction plus resource loading', () => {
   for (const file of ['assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp',
     'assets/fonts/sail-chart.woff2']) {
@@ -49,7 +55,7 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 17);
+  assert.equal(release.length, 18);
   assert.ok(release.includes('local-cache'));
   assert.deepEqual(select(['src/game-entry.js']), release);
 });
