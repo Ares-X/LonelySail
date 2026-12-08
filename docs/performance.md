@@ -82,3 +82,15 @@ node tools/performance-baseline.cjs --scenario=home-landing --rounds=3 --width=1
 node tools/performance-baseline.cjs --scenario=pine-approach --width=1600 --height=900 --dpr=1 --quality=0.8 --warmup=30 --seconds=30 --gpu-passes --raw --output=output/perf-pine-approach.json
 node tools/performance-baseline.cjs --scenario=pine-camp --width=1600 --height=900 --dpr=1 --quality=0.8 --warmup=30 --seconds=30 --gpu-passes --raw --output=output/perf-pine-camp.json
 ```
+
+
+## Tidewright 对照实验：隔离场景镜面通道（#326）
+
+仅本地 QA 构建可通过 `--no-scene-mirror` 关闭 planar scene mirror；不改变正式游戏默认行为。原天空 probe、月日高光、船影、海岸、模拟与后处理仍保留，镜面 FBO 暂不释放，以隔离每帧提交及海面镜面采样的成本（不是显存降级方案）。
+
+```sh
+node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=.5 --render-scale=1 --warmup=30 --seconds=30 --rounds=3 --gpu-passes --output=output/mirror-on.json
+node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=.5 --render-scale=1 --warmup=30 --seconds=30 --rounds=3 --gpu-passes --no-scene-mirror --output=output/mirror-off.json
+```
+
+核对 `sharedTargets.sceneMirrorEnabled`、实际尺寸、GPU `sceneReflection` 无采样（未绘制留空）、`ocean`、`gameRender`、rAF p95/p99、context loss；普通 cadence 另做不带 GPU probes 的 A/B。用 `--visuals=output/mirror-off` 另录同机位视频，检查海上月光、船侧/近岸缺少真实倒影的视觉代价。home-landing 双视图基准故意禁止该开关。此实验不代表视觉或真实核显性能已验收，不能据此默认关闭镜面或关闭 #298。

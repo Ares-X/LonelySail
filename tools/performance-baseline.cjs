@@ -117,6 +117,9 @@ function selfTest(){
   assert.throws(()=>options(['--harbour-profile']),/requires --scenario=home-landing/);
   assert.equal(options(['--scenario=home-landing','--harbour-profile']).quality,1);
   assert.equal(options(['--gpu-passes']).quality,1);
+  assert.equal(options([]).noSceneMirror,false);
+  assert.equal(options(['--scenario=storm','--no-scene-mirror']).noSceneMirror,true);
+  assert.throws(()=>options(['--scenario=home-landing','--no-scene-mirror']),/incompatible/);
   assert.equal(options(['--gpu-passes','--quality=.75']).quality,.75);
   assert.equal(options(['--quality=.5','--render-scale=1']).renderScale,1);
   assert.throws(()=>options(['--render-scale=1']),/requires --quality/);
@@ -236,11 +239,12 @@ function testPassProfiler() {
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
     file:path.resolve(__dirname,'..','lonelysail.html'),output:null,
-    quality:0,renderScale:null,gpuPasses:false,harbourProfile:false,rounds:1,raw:false,visuals:null};
+    quality:0,renderScale:null,gpuPasses:false,harbourProfile:false,noSceneMirror:false,rounds:1,raw:false,visuals:null};
   for(const a of args){
     if(a==='--headless')continue;
     if(a==='--gpu-passes'){o.gpuPasses=true;continue;}
     if(a==='--harbour-profile'){o.harbourProfile=true;continue;}
+    if(a==='--no-scene-mirror'){o.noSceneMirror=true;continue;}
     if(a==='--raw'){o.raw=true;continue;}
     const m=/^--([^=]+)=(.+)$/.exec(a);
     if(m?.[1]==='render-scale'){o.renderScale=Number(m[2]);continue;}
@@ -261,6 +265,8 @@ function options(args){
   if(!Number.isInteger(o.rounds)||o.rounds<1||o.rounds>30)throw Error('Invalid rounds');
   if(o.harbourProfile && (o.gpuPasses || o.scenario!=='home-landing'))
     throw Error('--harbour-profile requires --scenario=home-landing and a separate run from --gpu-passes');
+  if(o.noSceneMirror && (o.harbourProfile || o.scenario==='home-landing'))
+    throw Error('--no-scene-mirror is incompatible with the home-landing dual-view benchmark');
   return o;
 }
 function measurements(o) {
@@ -371,6 +377,7 @@ async function measure(browser,o,name){
         bloom:sailQA.RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof sailQA.COLOR_FORMAT_NAME==='string'?sailQA.COLOR_FORMAT_NAME:null,
         samples:sailQA.RT.ms?sailQA.RT.supportedSamples:0,waveAnisotropy,profile:sailQA.RT.profile,
         tier:typeof sailQA.renderProfiles==='undefined'?null:Object.keys(sailQA.renderProfiles).find(key=>sailQA.renderProfiles[key]===sailQA.RT.profile)??null,
+        sceneMirrorEnabled:sailQA.RT.sceneMirrorEnabled!==false,
         memoryFallback:Number.isFinite(sailQA.RT.pixelLimit)};
     });
     sharedTargets.estimatedStorageBytes=estimateTargetStorage(sharedTargets);

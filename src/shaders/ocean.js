@@ -720,6 +720,7 @@ float causticLight(vec2 sunFoot,vec2 wind,vec2 dx,vec2 dy){
 uniform vec3 uDaySea; // daylight in fair seas, wind chop, overcast
 uniform vec2 uWindDir,uWindTravel,uGaleSea; // developed wind sea, local storm
 uniform highp sampler2D uSceneReflection; uniform mat4 uReflectionVP;
+uniform float uSceneMirrorEnabled;
 uniform vec2 uTempleXZ; uniform float uTempleVis,uTrenchDay,uElderWeather;
 out vec4 o;
 uniform float uCoaming; uniform vec4 uBridgeDeck;
@@ -1585,64 +1586,69 @@ void main(){
     reflectedTrough=mix(reflectedTrough,bounce,uDaySea.x*grazing*(.15+.28*unresolved));
   }
   vec3 refl=mix(reflectedTrough,reflectedSky,openSky);
-  // Project the outgoing ray into the mirrored scene. Near the hull its
-  // finite distance limits parallax. Distant silhouettes follow the wave slope.
-  vec3 flatRay=reflect(-V,vec3(0.,1.,0.));
-  float bend=mix(.28,.78,smoothstep(5.,85.,length(bd)));
-  // Windless long swell changes the reflected direction twice per cycle;
-  // calm water can still split a headland's reflection into moving strips.
-  float coast=smoothstep(7.,65.,length(bd));
-  vec3 coastRay=mix(flatRay,R,bend);
-  // R already includes the long swell. Counting it again would stretch
-  // the shoreline into dark parallel bands beneath the island.
-  float slack=(1.-uDaySea.y)*coast;
-  vec3 dayRay=mix(flatRay,R,mix(.50,.92,coast));
-  vec4 rc=uReflectionVP*vec4(mix(coastRay,dayRay,uDaySea.x),0.);
-  vec2 coastUV=.5+.5*rc.xy/max(rc.w,.001);
-  vec2 border=min(coastUV,1.-coastUV);
-  float inView=smoothstep(0.,.045,min(border.x,border.y))*step(.001,rc.w);
-  // A pixel covers both lit water and land at a broken shoreline. Include
-  // the optical width of unresolved wind facets when filtering its coverage.
-  vec2 mirrorSize=vec2(textureSize(uSceneReflection,0));
-  vec2 coastDx=dFdx(coastUV)*mirrorSize, coastDy=dFdy(coastUV)*mirrorSize;
-  float shoreSpread=.24*sqrt(opticalVariance);
-  float shoreRadius=shoreSpread*mirrorSize.y/max(.27,rc.w);
-  float projected=max(length(coastDx),length(coastDy));
-  float coastLod=log2(max(1.,sqrt(shoreRadius*shoreRadius+projected*projected)));
-  coastLod+=mix(1.+6.*uRough,.18+.60*uDaySea.y,uDaySea.x);
-  vec4 reflectedScene=textureLod(uSceneReflection,coastUV,coastLod);
-  // A close reflection originates at this displaced water parcel. Reproject
-  // the point on the neighboring plank or deck into the actual mirrored boat.
-  if(wallGap<1.4*uHullSize.y || nearBridge){
-    vec3 ray=(uBoatInv*vec4(R,0.)).xyz;
-    float toWall=-ray.x*sign(bl.x)*sign(hullLocal.x), hit=10000.;
-    if(toWall>.025 && wallGap<1.4*uHullSize.y){
-      float reach=wallGap/toWall;
-      vec3 point=hullLocal+reach*ray;
-      if(point.y<wallTop && abs(point.z)<3.48*uHullSize.z) hit=reach;
+  // This branch is uniform across the draw, so its texture derivatives remain valid.
+  // With no scene mirror, the existing sky radiance and glints are authoritative.
+  float cover=0.;
+  if(uSceneMirrorEnabled>.5){
+    // Project the outgoing ray into the mirrored scene. Near the hull its
+    // finite distance limits parallax. Distant silhouettes follow the wave slope.
+    vec3 flatRay=reflect(-V,vec3(0.,1.,0.));
+    float bend=mix(.28,.78,smoothstep(5.,85.,length(bd)));
+    // Windless long swell changes the reflected direction twice per cycle;
+    // calm water can still split a headland's reflection into moving strips.
+    float coast=smoothstep(7.,65.,length(bd));
+    vec3 coastRay=mix(flatRay,R,bend);
+    // R already includes the long swell. Counting it again would stretch
+    // the shoreline into dark parallel bands beneath the island.
+    float slack=(1.-uDaySea.y)*coast;
+    vec3 dayRay=mix(flatRay,R,mix(.50,.92,coast));
+    vec4 rc=uReflectionVP*vec4(mix(coastRay,dayRay,uDaySea.x),0.);
+    vec2 coastUV=.5+.5*rc.xy/max(rc.w,.001);
+    vec2 border=min(coastUV,1.-coastUV);
+    float inView=smoothstep(0.,.045,min(border.x,border.y))*step(.001,rc.w);
+    // A pixel covers both lit water and land at a broken shoreline. Include
+    // the optical width of unresolved wind facets when filtering its coverage.
+    vec2 mirrorSize=vec2(textureSize(uSceneReflection,0));
+    vec2 coastDx=dFdx(coastUV)*mirrorSize, coastDy=dFdy(coastUV)*mirrorSize;
+    float shoreSpread=.24*sqrt(opticalVariance);
+    float shoreRadius=shoreSpread*mirrorSize.y/max(.27,rc.w);
+    float projected=max(length(coastDx),length(coastDy));
+    float coastLod=log2(max(1.,sqrt(shoreRadius*shoreRadius+projected*projected)));
+    coastLod+=mix(1.+6.*uRough,.18+.60*uDaySea.y,uDaySea.x);
+    vec4 reflectedScene=textureLod(uSceneReflection,coastUV,coastLod);
+    // A close reflection originates at this displaced water parcel. Reproject
+    // the point on the neighboring plank or deck into the actual mirrored boat.
+    if(wallGap<1.4*uHullSize.y || nearBridge){
+      vec3 ray=(uBoatInv*vec4(R,0.)).xyz;
+      float toWall=-ray.x*sign(bl.x)*sign(hullLocal.x), hit=10000.;
+      if(toWall>.025 && wallGap<1.4*uHullSize.y){
+        float reach=wallGap/toWall;
+        vec3 point=hullLocal+reach*ray;
+        if(point.y<wallTop && abs(point.z)<3.48*uHullSize.z) hit=reach;
+      }
+      if(nearBridge && overhead>0. && ray.y>.035){
+        float reach=overhead/ray.y;
+        vec3 point=hullLocal+reach*ray;
+        if(abs(point.x)<uBridgeDeck.x && point.z>uBridgeDeck.z && point.z<uBridgeDeck.w) hit=min(hit,reach);
+      }
+      if(hit<2.6*uHullSize.y){
+        vec4 clip=uReflectionVP*vec4(vWorld+R*hit,1.);
+        vec2 uv=.5+.5*clip.xy/max(.001,clip.w), edge=min(uv,1.-uv);
+        float valid=smoothstep(0.,.045,min(edge.x,edge.y))*step(.001,clip.w);
+        vec4 local=textureLod(uSceneReflection,uv,min(3.2,coastLod));
+        reflectedScene=mix(reflectedScene,local,valid*local.a*(1.-smoothstep(1.6,2.6,hit/uHullSize.y)));
+      }
     }
-    if(nearBridge && overhead>0. && ray.y>.035){
-      float reach=overhead/ray.y;
-      vec3 point=hullLocal+reach*ray;
-      if(abs(point.x)<uBridgeDeck.x && point.z>uBridgeDeck.z && point.z<uBridgeDeck.w) hit=min(hit,reach);
-    }
-    if(hit<2.6*uHullSize.y){
-      vec4 clip=uReflectionVP*vec4(vWorld+R*hit,1.);
-      vec2 uv=.5+.5*clip.xy/max(.001,clip.w), edge=min(uv,1.-uv);
-      float valid=smoothstep(0.,.045,min(edge.x,edge.y))*step(.001,clip.w);
-      vec4 local=textureLod(uSceneReflection,uv,min(3.2,coastLod));
-      reflectedScene=mix(reflectedScene,local,valid*local.a*(1.-smoothstep(1.6,2.6,hit/uHullSize.y)));
-    }
+    // In calm water the coast stays crisp on the upward-facing part of
+    // a swell; its leeward shoulder reflects the sky above the shoreline.
+    float swellFace=dot(swellNormal.xz,R.xz);
+    float shoreWindow=smoothstep(-.048,.039,swellFace+.024)+.19;
+    inView*=mix(1.,visibleHorizon*mix(1.,min(1.,shoreWindow),slack),uDaySea.x*coast*.94*resolvedCrests);
+    // Linear filtering and mipmaps average covered radiance and coverage together.
+    ${HAS_FLOAT ? '' : 'reflectedScene.rgb*=storageScale.y;'}
+    cover=reflectedScene.a*inView;
+    refl=refl*(1.-cover)+reflectedScene.rgb*inView;
   }
-  // In calm water the coast stays crisp on the upward-facing part of
-  // a swell; its leeward shoulder reflects the sky above the shoreline.
-  float swellFace=dot(swellNormal.xz,R.xz);
-  float shoreWindow=smoothstep(-.048,.039,swellFace+.024)+.19;
-  inView*=mix(1.,visibleHorizon*mix(1.,min(1.,shoreWindow),slack),uDaySea.x*coast*.94*resolvedCrests);
-  // Linear filtering and mipmaps average covered radiance and coverage together.
-  ${HAS_FLOAT ? '' : 'reflectedScene.rgb*=storageScale.y;'}
-  float cover=reflectedScene.a*inView;
-  refl=refl*(1.-cover)+reflectedScene.rgb*inView;
   float NV=clamp(dot(envN,V)*.78+max(V.y,0.)*.22,0.,1.);
   NV=mix(NV,clamp(dot(envN,V),0.,1.),resolvedWind*.92);
   float F=.022+.94*pow(1.-NV,5.);

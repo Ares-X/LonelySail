@@ -155,6 +155,11 @@ function pineDrawCensus(){
 }
 async function configureScene(page,o,name){
   const config=scenarios[name];
+  if(o.noSceneMirror)await page.evaluate(()=>{
+    if(sailQA.PR.ocean.u.uSceneMirrorEnabled==null)
+      throw Error('This QA build does not support --no-scene-mirror');
+    sailQA.RT.sceneMirrorEnabled=false;
+  });
   if(config.action==='home-landing'){
     // Both home salvage returns are reachable in the real game. Include the
     // rack to exercise multiple neighbouring draws in each shared target.

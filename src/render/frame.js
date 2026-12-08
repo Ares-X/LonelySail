@@ -79,20 +79,30 @@ function drawVoyageFrame(omit, timer) {
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
-  timer?.begin('sceneReflection');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
-  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
-  gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
-  const coastFrameTime=performance.now();
-  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
-  DriftIce.prepare();
-  DriftIce.draw(mirrorVP,mirrorEye,true);
-  drawLightning(mirrorVP,mirrorEye,RT.mirrorW,RT.mirrorH,true);
-  drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
-  timer?.end();
+  // The QA benchmark may isolate the planar mirror from the sky-reflection path.
+  // Live play leaves the mirror enabled; the same flag controls ocean sampling.
+  const sceneMirrorEnabled = RT.sceneMirrorEnabled !== false;
+  if (sceneMirrorEnabled) {
+    timer?.begin('sceneReflection');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
+    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+    gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
+    const coastFrameTime=performance.now();
+    drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
+    DriftIce.prepare();
+    DriftIce.draw(mirrorVP,mirrorEye,true);
+    drawLightning(mirrorVP,mirrorEye,RT.mirrorW,RT.mirrorH,true);
+    drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
+    timer?.end();
+  } else {
+    DriftIce.prepare();
+    // Keep the active sampler complete even after a resize, without generating
+    // mipmaps for an unused mirror texture. The ocean branch never samples it.
+    gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
+  }
   gl.activeTexture(gl.TEXTURE0);
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0, 0, RT.w, RT.h);
   gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -103,7 +113,7 @@ function drawVoyageFrame(omit, timer) {
   gl.colorMask(false,false,false,false);
   drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,true);
   gl.colorMask(true,true,true,true);
-  drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer);
+  drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, sceneMirrorEnabled);
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);

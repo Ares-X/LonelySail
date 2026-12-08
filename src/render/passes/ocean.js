@@ -23,7 +23,7 @@ import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 
 const oceanGridCenter=[0,0];
-function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
+function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, sceneMirrorEnabled=true) {
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
@@ -42,6 +42,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,waveDetail); gl.uniform1i(P.u.uWaveDetail,1);
   gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uBoatShadow, 5);
   gl.uniform1i(P.u.uSceneReflection,8); setU(P,'uReflectionVP',mirrorVP);
+  setU(P,'uSceneMirrorEnabled',Number(sceneMirrorEnabled));
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
   setU(P, 'uLightVP', lightVP); setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
