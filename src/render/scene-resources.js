@@ -57,7 +57,16 @@ function buildReliefMesh(cells){
     // edges. The finer mesh can exactly reproduce its parent's two planes.
     if(((x+z)&1)===0)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
   }
-  return {...makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices)),count:indices.length};
+  const mesh=makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices));
+  // Every patch drawn with this lattice is one instance: its placement, then its geomorph.
+  const placements=gl.createBuffer();
+  gl.bindVertexArray(mesh.vao); gl.bindBuffer(gl.ARRAY_BUFFER,placements);
+  for(const loc of [4,5]){
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,16*(loc-4));
+    gl.vertexAttribDivisor(loc,1);
+  }
+  gl.bindVertexArray(null);
+  return {...mesh,count:indices.length,placements,patches:new Float32Array(8*64),patchCount:0};
 }
 const reliefMeshes=new Map();
 function reliefLattice(quads){
@@ -71,7 +80,6 @@ function reliefLattice(quads){
 // their facets. Each vertex rises from the next coarser lattice by its own
 // distance, so neighbouring patches at adjacent levels share edges.
 const reliefMorphPixels=2.5, reliefFullPixels=4.3, finestPatchQuads=64;
-const reliefMorph=[0,reliefMorphPixels,reliefFullPixels,1];
 function reliefPatches(s,I){
   if(s.patches) return s.patches;
   const count=s.cells/finestPatchQuads, width=s.span/count, patches=s.patches=[];
@@ -89,20 +97,21 @@ function reliefPatches(s,I){
   }
   return patches;
 }
-function drawReliefLattice(P,s,level,maxLevel,focalPixels,x,z,width){
+function addReliefLattice(s,level,maxLevel,focalPixels,x,z,width){
   const cell=s.span/s.cells*(1<<level), m=reliefLattice(Math.round(width/cell));
-  gl.bindVertexArray(m.vao);
+  if(8*m.patchCount===m.patches.length){
+    const grown=new Float32Array(2*m.patches.length); grown.set(m.patches); m.patches=grown;
+  }
   // A finer neighbour ends on this lattice across its whole width, up to a
   // patch diagonal beyond its range. This level starts to morph after that.
   const finerRange=cell*focalPixels/reliefMorphPixels*.5;
-  reliefMorph[0]=cell*focalPixels;
-  reliefMorph[2]=level && width<s.span
+  const patch=m.patches, at=8*m.patchCount++;
+  patch[at]=x; patch[at+1]=z; patch[at+2]=width; patch[at+3]=cell;
+  patch[at+4]=cell*focalPixels; patch[at+5]=reliefMorphPixels;
+  patch[at+6]=level && width<s.span
     ? Math.min(reliefFullPixels,Math.max(1.08*reliefMorphPixels,2*reliefMorphPixels/(1+width*Math.SQRT2/finerRange)))
     : reliefFullPixels;
-  reliefMorph[3]=level<maxLevel ? 1 : 0;
-  setU(P,'uReliefMesh',[cell,s.span*.5]); setU(P,'uReliefMorph',reliefMorph);
-  setU(P,'uReliefPatch',[x,z,width]);
-  gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
+  patch[at+7]=level<maxLevel ? 1 : 0;
 }
 function drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels){
   const s=coastalSurvey(I), cell=s.span/s.cells, fullDistance=cell*focalPixels/reliefMorphPixels;
@@ -112,14 +121,23 @@ function drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels){
   const nearest=(x,z,half)=>Math.hypot(Math.max(Math.abs(lx+x-eye[0])-half,0),Math.max(Math.abs(lz+z-eye[2])-half,0));
   const islandLevel=levelAt(nearest(0,0,s.span*.5));
   if(islandLevel>=patchLevels){
-    drawReliefLattice(P,s,islandLevel,maxLevel,focalPixels,-s.span*.5,-s.span*.5,s.span);
+    addReliefLattice(s,islandLevel,maxLevel,focalPixels,-s.span*.5,-s.span*.5,s.span);
   }else{
     const width=s.span*finestPatchQuads/s.cells, top=I.H*1.9+25;
     for(const [cx,cz] of reliefPatches(s,I)){
       if(!inView(vp,lx+cx,lz+cz,width*.5,top))continue;
       const level=Math.min(patchLevels,levelAt(nearest(cx,cz,width*.5)));
-      drawReliefLattice(P,s,level,maxLevel,focalPixels,cx-width*.5,cz-width*.5,width);
+      addReliefLattice(s,level,maxLevel,focalPixels,cx-width*.5,cz-width*.5,width);
     }
+  }
+  setU(P,'uReliefHalf',s.span*.5);
+  for(const m of reliefMeshes.values()){
+    if(!m.patchCount)continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER,m.placements);
+    gl.bufferData(gl.ARRAY_BUFFER,m.patches,gl.STREAM_DRAW,0,8*m.patchCount);
+    gl.bindVertexArray(m.vao);
+    gl.drawElementsInstanced(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0,m.patchCount);
+    m.patchCount=0;
   }
 }
 const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
