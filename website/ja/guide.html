@@ -90,6 +90,14 @@
     <p>オフラインで遊ぶには、接続中に下のダウンロードリンクから<code>lonelysail.html</code> を端末に保存してください。WebGL 2 対応のブラウザーで開けば出航できます。画面が繰り返し途切れる場合は、下の低メモリーモードからお試しください。乗船後は「航海手册 → 声音与画质」で画質を調整できます。</p>
     <p><a href="{{GAME}}download/lonelysail.html">オフライン版をダウンロード</a> · <a href="{{GAME}}?graphics=safe">低メモリーモードで起動する</a></p>
   </section>
+  <section aria-labelledby="graphics-troubleshooting">
+    <h2 id="graphics-troubleshooting">Chrome で画面が止まったり消えたりしたときは？</h2>
+    <p>出航準備中に止まったのか、出航後に画面が消えたのか、低メモリモードを押してから表示が出たのかを記録します。まず普段どおりのハードウェアアクセラレーション設定で再現してください。</p>
+    <ol>
+      <li>Chrome の別タブでアドレスバーに <code>chrome://gpu</code> と入力し、Graphics Feature Status を撮影して GPU とドライバーのバージョンを控えます。異常が出たあとも Chrome が使える場合は、同じ箇所をもう一度撮影します。</li>
+      <li>必要に応じて <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>（Mac は <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>J</kbd>）でコンソールを開き、設定で Preserve Log をオンにして再現し、エラーを撮影します。スクリーンショットだけでも構いません。ブラウザーレポート全体や非公開の招待リンクは投稿しないでください。 <a href="https://developer.chrome.com/docs/devtools/console/reference">Chrome のコンソール設定</a></li>
+    </ol>
+  </section>
   <section aria-labelledby="questions">
     <h2 id="questions">よくある質問</h2>
     <details>
