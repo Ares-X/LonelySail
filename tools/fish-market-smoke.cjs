@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const {cast,findBite,land}=require('./fishing-smoke.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
@@ -265,8 +265,7 @@ async function checkSeasonalBuyer(browser) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:950,height:700}});
     const page=await context.newPage(), errors=[];

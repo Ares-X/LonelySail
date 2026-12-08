@@ -4,7 +4,7 @@ const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {devices, launchBrowser} = require('./browser.cjs');
 
 const site=process.env.LONELYSAIL_ENCOUNTER_URL;
 const captures=process.env.LONELYSAIL_ENCOUNTER_CAPTURES;
@@ -39,12 +39,10 @@ async function consent(page) {
 const stats=page=>page.evaluate(()=>sailQA.EncounterWatch.network.inspectPeerPath());
 
 (async()=>{
-  const launch={headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []};
-  const desktop=await chromium.launch(launch);
+  const desktop=await launchBrowser();
   let mobile;
   try {
-    mobile=await chromium.launch(launch);
+    mobile=await launchBrowser();
     const a=await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
     const b=await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
     const instrument=instrumentEncounterSite(site);

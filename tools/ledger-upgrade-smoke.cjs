@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const game=new URL(process.argv[2] || pathToFileURL(qaGamePath()));
 game.searchParams.set('test','');
 const future=new URL(game);
@@ -74,8 +74,7 @@ async function upgrade(context) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:640,height:400},offline:game.protocol==='file:'});
     const errors=[];

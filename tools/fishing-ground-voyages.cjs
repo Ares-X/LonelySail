@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 const game = new URL(process.argv[2] || pathToFileURL(qaGamePath()));
 const output = process.env.FISHING_VOYAGE_OUTPUT;
@@ -207,8 +207,7 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
 
 async function main(){
   if(output) fs.mkdirSync(output,{recursive:true});
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     const result=[];
     for(const [i,spec] of voyages.entries()) {

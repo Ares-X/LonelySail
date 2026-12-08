@@ -5,7 +5,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {buildSync} = require('esbuild');
 const bundleGame = require('./bundle-game.cjs');
-const {bundleObserver, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
+const {bundleObserver, isOnDemand, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
@@ -55,8 +55,11 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
     .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()] : [];
+  // On-demand files never hold back the helm; the shell streams them after the startup files.
   const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
-    JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) + "'";
+    JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) +
+    "' data-on-demand='" + JSON.stringify(assets.filter(isOnDemand)) +
+    "' data-on-demand-models='" + JSON.stringify(Object.keys(modelFiles).filter(isOnDemand)) + "'";
   if (online) {
     if (previewSite) {
       for (const [name, content] of previewSite) files.set(name, content);

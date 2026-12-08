@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 
 async function measure(page,id) {
@@ -154,9 +154,7 @@ async function measure(page,id) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.env.RIG_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:
-      process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser({args:process.env.RIG_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
   try {
     const page=await browser.newPage({viewport:{width:580,height:380}}), errors=[];
     page.on('pageerror',error=>errors.push(error.message));

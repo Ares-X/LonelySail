@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const effects = ['creak', 'haul', 'gybeSnd', 'slap', 'soundCanvas', 'thud', 'glassTap'];
 const rate = 32000, seconds = 30;
@@ -153,8 +153,7 @@ async function measure(browser, file, name, scene, preset) {
 }
 
 async function main() {
-  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     const file = path.resolve(process.argv[2] || qaGamePath());
     const results = {};

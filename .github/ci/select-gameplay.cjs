@@ -13,23 +13,33 @@ function jobsFor(check) {
 }
 const checks = [];
 const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
-  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', '.github/ci/chromium.cjs', 'package.json', 'package-lock.json'];
+  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', 'tools/browser.cjs', 'tools/run-all-smoke.cjs',
+  '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs', 'package.json', 'package-lock.json'];
 function touched(paths) {
   return paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path));
 }
 const runAll = process.argv[2] === 'main' || touched(shared);
 const entry = ['src/page.html', 'src/startup/', 'src/styles/', 'src/views/', 'tools/web-entry-smoke.cjs', 'tools/game-runtime.cjs'];
+const entryAssets = ['assets/audio/', 'assets/ui/', 'assets/fonts/'];
 const website = ['website/', 'assets/discover/', 'tools/build-website.cjs', 'tools/website-passages.cjs', 'tools/website-locales.cjs'];
 if (runAll || touched(entry)) checks.push(...jobsFor('web-entry'));
-else if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
+else {
+  // This group loads the web edition and the downloaded HTML, then opens
+  // images and decodes the recordings with external requests disabled.
+  if (touched(entryAssets)) checks.push({label:'web-entry / offline', check:'web-entry', group:'offline'});
+  if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
+}
 const scenarios = {
   'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', '.github/cloudflare/_headers'],
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
   'interface-input': [
-    'src/input/', 'src/ui/voyage-pause.js', 'src/voyage/state.js', 'src/voyage/simulation.js',
+    'src/input/', 'src/ui/', 'src/voyage/state.js', 'src/voyage/simulation.js',
     'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
   ],
-  'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
+  'chart-share': [
+    'src/navigation/', 'src/views/chart.html', 'src/styles/chart.css', 'assets/fonts/',
+    'assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp'
+  ],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],
   'harbour-freight': ['src/harbour/'],
@@ -40,7 +50,7 @@ const scenarios = {
   ],
   'camp-voyage': ['src/camping/', 'src/render/scene/camp.js', 'assets/camp/'],
   'harbour-scene': ['src/render/', 'src/shaders/', 'assets/coast/', 'assets/harbour/'],
-  'sail-audio': ['src/audio/'],
+  'sail-audio': ['src/audio/', 'assets/audio/'],
   'community-bottles': ['backend/', 'src/community/']
 };
 for (const [name, inputs] of Object.entries(scenarios)) {

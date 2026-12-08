@@ -11,7 +11,7 @@ const { execFileSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const {reviewArtifact} = require('./review-artifact.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 const args=process.argv.slice(2).map(p=>path.resolve(p));
 if (args.length<2 || args.length>4) throw Error('Expected [GAME.html] EXTERNAL_RAW_DIR REVIEW_DIR [WORKING_GAME.html]');
@@ -280,7 +280,7 @@ function pageHTML(rows, game, working, extras, screening) {
 (async()=>{
   await Promise.all([fs.mkdir(rawDir,{recursive:true}),fs.mkdir(path.join(reviewDir,'frames'),{recursive:true})]);
   const game=await snapshot(primary,'game'),working=workingSource?await snapshot(secondary,'working'):game;
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']});
+  const browser=await launchBrowser({args:['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']});
   try {
     const actual=await inventory(browser,game),local=working.sha256===game.sha256?actual:await inventory(browser,working);
     const extras=[...local.entries.filter(e=>!actual.entries.some(a=>a.id===e.id)).map(e=>e.title),...local.stories.filter(s=>!actual.stories.includes(s))];
