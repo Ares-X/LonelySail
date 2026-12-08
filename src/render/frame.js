@@ -82,13 +82,14 @@ function drawVoyageFrame(omit, timer) {
   // The QA benchmark may isolate the planar mirror from the sky-reflection path.
   // Live play leaves the mirror enabled; the same flag controls ocean sampling.
   const sceneMirrorEnabled = RT.sceneMirrorEnabled !== false;
+  let coastFrameTime;
   if (sceneMirrorEnabled) {
     timer?.begin('sceneReflection');
     gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
     gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
-    const coastFrameTime=performance.now();
+    coastFrameTime=performance.now();
     drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
     DriftIce.prepare();
     DriftIce.draw(mirrorVP,mirrorEye,true);
@@ -98,6 +99,7 @@ function drawVoyageFrame(omit, timer) {
     gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
     timer?.end();
   } else {
+    coastFrameTime=performance.now();
     DriftIce.prepare();
     // Keep the active sampler complete even after a resize, without generating
     // mipmaps for an unused mirror texture. The ocean branch never samples it.
