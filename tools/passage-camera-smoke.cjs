@@ -2,6 +2,7 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -62,6 +63,8 @@ async function checkHarbourReentry(browser) {
   try {
     await page.goto(url+'?test');
     await page.evaluate(()=>sailQA.Ledger.ready);
+    // Keys sent before the scene has its resources are only queued as a departure.
+    await waitForVoyageFrame(page);
     await page.locator('#launch').click();
     await page.keyboard.press('r');
     await page.keyboard.press('c');

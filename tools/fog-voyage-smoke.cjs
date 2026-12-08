@@ -98,7 +98,8 @@ async function run(browser,route) {
     await page.locator(scope+' [data-fog-action="'+id+'"]').click();
   };
   try {
-    await page.goto(pathToFileURL(qaGamePath()).href+'?test');
+    // The opening is one of seven live harbour passages; keep the same noon breeze on both routes.
+    await page.goto(pathToFileURL(qaGamePath()).href+'?test&seed=154');
     await ready(); await office(); await action('start');
     await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='out' && !sailQA.FogVoyage.busy);
     const outward=await sailUntil(page,'out');
