@@ -69,9 +69,10 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .panel-close{padding:0;width:36px;min-height:36px;background:transparent;font:24px/1 var(--sans)}
 #voyage-waterline{margin:4px auto 0;padding:4px 7px;border-radius:4px;background:var(--panel);text-align:center;font:12px var(--sans)}
 #voyage-danger{position:fixed;z-index:3;top:max(63px,calc(env(safe-area-inset-top) + 55px));left:50%;transform:translateX(-50%);max-width:calc(100vw - 28px);width:max-content;padding:7px 12px;border-radius:4px;background:#142f34;color:#ffd4a4;border:1px solid #a36d53;font:500 13px/1.4 var(--sans);text-align:center;pointer-events:none}
-/* Keep fixed feedback below an incoming-wave warning. In-flow mission toasts keep their own layout. */
-body:has(>#voyage-danger:not([hidden])) #toast{top:max(14%,105px,calc(env(safe-area-inset-top) + 97px))}
-@media(max-width:320px){body:has(>#voyage-danger:not([hidden])) #toast{top:max(14%,124px,calc(env(safe-area-inset-top) + 116px))}}
+/* Leave the top band clear for an incoming-wave warning, then stack sailing orders and feedback. */
+body:has(>#voyage-danger:not([hidden])) #sail-orders{top:max(105px,calc(env(safe-area-inset-top) + 97px))}
+body:has(>#voyage-danger:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+@media(max-width:320px){body:has(>#voyage-danger:not([hidden])) #sail-orders{top:max(124px,calc(env(safe-area-inset-top) + 116px))}}
 #voyage-waterline{color:#eee0c1}
 #wreck-report{width:min(380px,calc(100% - 32px));padding:22px;background:#142f34}
 #wreck-report h2{margin:0 0 10px;font-size:24px}

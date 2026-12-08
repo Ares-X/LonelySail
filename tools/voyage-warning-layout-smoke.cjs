@@ -28,7 +28,7 @@ async function main() {
         document.documentElement.dataset.underway='';
         document.querySelector('#hud').classList.add('underway');
         const toast=document.querySelector('#toast');
-        toast.textContent='已放下船锚';
+        toast.textContent='来浪逼近 · 已交还船舵';
         toast.style.opacity='1';
         return {top:toast.getBoundingClientRect().top, height:innerHeight};
       });
@@ -51,6 +51,22 @@ async function main() {
       assert.ok(incoming.warningTop>0 && incoming.warningLeft>=0 && incoming.warningRight<=width,label);
       assert.equal(incoming.pointerEvents,'none',label);
       assert.equal(incoming.hit,false,label);
+      const orders=await page.evaluate(()=>{
+        const alert=document.querySelector('#voyage-danger'), route=document.querySelector('#route'),
+          mission=document.querySelector('#fog-watch'), toast=document.querySelector('#toast');
+        route.hidden=false;
+        route.lastElementChild.textContent='循标远航 · 灯岬港 · 2.8 海里';
+        mission.hidden=false;
+        mission.querySelector('strong').textContent='雾里回灯岬';
+        mission.querySelector('p').textContent='跟着同行渔船，从薄雾里返回灯岬。';
+        const r=route.getBoundingClientRect(), m=mission.getBoundingClientRect(),
+          w=alert.getBoundingClientRect(), t=toast.getBoundingClientRect();
+        route.hidden=mission.hidden=true;
+        return {warningBottom:w.bottom,routeTop:r.top,routeBottom:r.bottom,missionTop:m.top,
+          missionBottom:m.bottom,toastTop:t.top,toastBottom:t.bottom,viewportBottom:innerHeight};
+      });
+      assert.ok(orders.routeTop-orders.warningBottom>=6 && orders.missionTop>=orders.routeBottom &&
+        orders.toastTop>=orders.missionBottom && orders.toastBottom<=orders.viewportBottom,JSON.stringify({width,height,...orders}));
       await page.evaluate(()=>{
         const hud=document.querySelector('#hud');
         hud.classList.add('hud-hidden');
