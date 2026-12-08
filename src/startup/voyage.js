@@ -2,8 +2,9 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { runtimeHalted } from './runtime-status.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
-import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
-import { DEPARTURE, sleeperBank } from '../world/geography.js';
+import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
+import { chooseRainStart, rainApproachHeading } from '../voyage/rain-lighthouse.js';
+import { DEPARTURE, Globe, HARBOURS, sleeperBank } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
@@ -167,7 +168,7 @@ function startVoyage() {
   const companionInvite=bootRoot.dataset.communityApi && QS.get('practice')==='companion' &&
     !voyage && !fromRlyeh && EncounterInvite.read(location.hash);
   const companionDeparture=companionInvite && EncounterInvite.departureNear(companionInvite);
-  const savedAnchorage=companionDeparture ? null : Anchorage.read();
+  const savedAnchorage=companionDeparture || rainLighthouseTrial ? null : Anchorage.read();
   resumeVoyage=companionDeparture ? null : savedAnchorage?.position || recoveredVoyage;
   if (companionDeparture) {
     setUnderway(false);
@@ -187,6 +188,15 @@ function startVoyage() {
   const approachBearing = sleeperBank.yaw - 12 / 660;
   Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
   Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : station.z + (voyage?.dz || 0);
+  const rainCape=rainLighthouseTrial && HARBOURS.find(p=>p.id==='cape');
+  if (rainCape && !resumeVoyage) {
+    const start=chooseRainStart(rainCape,(...args)=>Globe.clearLeg(...args));
+    // If no long corridor passes the chart clearance check, retain the
+    // existing Cape scene's short starting position and label it as such.
+    if (start) {
+      Waves.originX=start.x; Waves.originZ=start.z;
+    } else byId('rain-guide-title').textContent='雨中的灯塔 · 短程试航';
+  }
   if (resumeVoyage) {
     Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
     S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
@@ -199,7 +209,7 @@ function startVoyage() {
   Islands.update(0);
   Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? harbourPassage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
   byId('practice-return').hidden=!isVoyagePreview();
-  const practiceWeather=QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
+  const practiceWeather=!rainLighthouseTrial && QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
   Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
   byId('weather-mode').value = String(Weather.ovr);
@@ -227,7 +237,8 @@ function startVoyage() {
     Cam.dist=14; Cam.pitch=.11;
   }
   if (voyage) {
-    if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
+    if (rainCape) Boat.heading=rainApproachHeading(Waves.originX,Waves.originZ,rainCape)+.24;
+    else if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
     Boat.u = voyage.speed ?? 2.4; Boat.area = voyage.area ?? 1;
     if (!fromRlyeh) {
       Cam.mode = voyage.view ?? 0;
@@ -270,7 +281,7 @@ function startVoyage() {
   // Scene links and the Rlyeh encounter open with the voyage already under way and never
   // pass through setSail(), so they get the same steady hand on the tiller. A scene that
   // opens at anchor does not: a hard-over rudder on a stopped boat only looks wrong.
-  if (!Anchorage.point && (resumeVoyage ? resumeVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0))) steadyDeparture();
+  if (!rainLighthouseTrial && !Anchorage.point && (resumeVoyage ? resumeVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0))) steadyDeparture();
   if (!savedAnchorage) {
     if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
     if (voyage?.id === '15') Whales.surfacePass();
@@ -286,6 +297,10 @@ function startVoyage() {
   if (sharedMarkId && !Chart.target) {
     const sharedMark=Chart.places.find(place=>place.id===sharedMarkId);
     if (sharedMark) Chart.select(sharedMark);
+  }
+  if (rainCape) {
+    Chart.select(rainCape);
+    byId('rain-lighthouse-guide').hidden=false;
   }
   observeVoyagePauses();
   bootRoot.setAttribute('data-controls-ready','');
