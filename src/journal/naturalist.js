@@ -8,6 +8,9 @@ import { M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { StarTide } from '../wildlife/schools.js';
+import { recordMigrationSighting, migrationWaters } from '../harbour/ninth-light-book.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
@@ -90,7 +93,10 @@ const Naturalist = {
   },
   update() {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
-    byId('nature-water').textContent=SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    const water=SeaRegions.at(Weather.absX(),Weather.absZ());
+    byId('nature-water').textContent=water?.name || '公海';
+    const field=water?.id===migrationWaters.star || water?.id===migrationWaters.fish;
+    byId('nature-field-note').hidden=!field;
     byId('nature-clock').textContent=shipClock();
     const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
     if (nearby) {
@@ -102,6 +108,7 @@ const Naturalist = {
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
+    if (field && !this.lastSighting && !VoyageEncounters.cameraClue()) text=water.id===migrationWaters.star?'夜里看近处水面，找游动的蓝光。':'留意船首两侧贴浪飞过的鱼。';
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
     if (byId('nature-trace').textContent!==note) byId('nature-trace').textContent=note;
   },
@@ -109,18 +116,24 @@ const Naturalist = {
     this.feedback=text; this.feedbackUntil=S.t+5;
     byId('nature-trace').textContent=text;
   },
-  subject() {
+  subject(fieldOnly=false) {
     let best=null;
-    const vp=Cam.vp, flock=[];
-    function consider(omit,title,p,span,encounter) {
+    const vp=Cam.vp, groups=new Map();
+    const water=SeaRegions.at(Weather.absX(),Weather.absZ())?.id;
+    const direction=(dx,dz)=>Math.round(bearingDeg(Math.atan2(-dx,dz)))%360;
+    function consider(omit,title,p,span,encounter,field,bearing) {
+      if (fieldOnly && !field) return;
       const depth=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];
       if (depth<1 || depth>280) return;
       const q=M4.xform(vp,p), x=q[0]/depth, y=q[1]/depth;
       const size=.5*vpixel*span/(Math.tan(Cam.fov/2)*depth);
       if (Math.abs(x)>.96 || Math.abs(y)>.92 || size<7) return;
       const score=Math.hypot(x,y)-Math.min(size,90)/240;
-      const patch={omit,title,x,y,size,score,encounter};
-      if (omit===Birds) flock.push(patch);
+      const patch={omit,title,x,y,size,score,encounter,field,bearing};
+      if (omit===Birds || omit===Fish || omit===StarTide) {
+        if (!groups.has(omit)) groups.set(omit,[]);
+        groups.get(omit).push(patch);
+      }
       if (!best || score<best.score) best=patch;
     }
     const vpixel=canvas.height*Math.min(1,720/Math.max(canvas.width,canvas.height));
@@ -138,6 +151,22 @@ const Naturalist = {
       }
     }
     for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    if (water===migrationWaters.fish) {
+      for (const f of Fish.list) {
+        if (f.launched && f.clearance>.08) consider(Fish,'飞鱼掠浪',f.p,.68*f.scale,undefined,'fish',direction(f.v[0],f.v[2]));
+      }
+    }
+    if (water===migrationWaters.star && StarTide.visible>.08 && StarTide.count) {
+      // These are the same head/tail segments submitted to the night-swimmer map.
+      const p=StarTide.positions, ox=StarTide.cx-Waves.originX, oz=StarTide.cz-Waves.originZ;
+      for (let i=0;i<StarTide.count*8;i+=8) {
+        if (p[i+6]<1) continue;
+        const x=ox+(p[i]+p[i+2])*.5,z=oz+(p[i+1]+p[i+3])*.5;
+        if (Math.hypot(x-Boat.x,z-Boat.z)>43) continue;
+        consider(StarTide,'星潮夜游',[x,Waves.height(x,z),z],
+          Math.hypot(p[i+2]-p[i],p[i+3]-p[i+1]),undefined,'star',direction(p[i+2]-p[i],p[i+3]-p[i+1]));
+      }
+    }
     const turtle=SeaTurtle.sighting();
     if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
@@ -145,13 +174,14 @@ const Naturalist = {
       const light=DriftLantern.sighting(lantern);
       if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
     }
-    return best && {omit:best.omit,title:best.title,encounter:best.encounter,patches:best.omit===Birds ? flock : [best]};
+    return best && {omit:best.omit,title:best.title,encounter:best.encounter,field:best.field,
+      patches:(groups.get(best.omit) || [best]).sort((a,b)=>a.score-b.score).slice(0,16)};
   },
-  async capture() {
+  async capture(asNote=false) {
     if (!rendererReady || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
-    const subject=this.subject();
+    const subject=this.subject(asNote);
     if (!subject) { this.report('望远镜里没有可记下的发现，转个方向或调高倍率试试。'); return; }
-    this.saving=true; byId('nature-shutter').disabled=true;
+    this.saving=true; byId('nature-shutter').disabled=true; byId('nature-field-note').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));
       picture.width=Math.max(1,Math.round(canvas.width*scale)); picture.height=Math.max(1,Math.round(canvas.height*scale));
@@ -163,10 +193,12 @@ const Naturalist = {
         const x=Math.max(0,cx-radius), y=Math.max(0,cy-radius);
         return [x,y,Math.min(w,cx+radius)-x,Math.min(h,cy+radius)-y];
       });
-      render(subject.omit); ctx.drawImage(canvas,0,0,w,h);
+      if (!render(subject.omit)) return;
+      ctx.drawImage(canvas,0,0,w,h);
       const masked=patches.map(rect=>ctx.getImageData(...rect).data);
-      render(); ctx.drawImage(canvas,0,0,w,h);
-      const visible=patches.some((rect,index)=>{
+      if (!render()) return;
+      ctx.drawImage(canvas,0,0,w,h);
+      const visibleIndex=patches.findIndex((rect,index)=>{
         const shot=ctx.getImageData(...rect).data, without=masked[index];
         let pixels=0;
         for (let i=0;i<without.length;i+=4) {
@@ -175,14 +207,22 @@ const Naturalist = {
         }
         return false;
       });
-      if (!visible) { this.report('船帆或山影挡住了，换个方向再看。'); return; }
+      if (visibleIndex<0) { this.report('没能辨清，换个方向再看。'); return; }
+      const position=VoyageLog.position();
+      const field=subject.field && {...position,title:subject.title,source:asNote?'note':'photo',bearing:subject.patches[visibleIndex].bearing};
+      if (asNote) {
+        const changed=await Ledger.change(draft=>recordMigrationSighting(draft,subject.field,field));
+        this.report(changed?'见闻已夹进迁徙图页。':'这片水的见闻已经记过了。');
+        return;
+      }
       const photo={id:randomId(4),title:subject.title,
-        ...VoyageLog.position(),ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
+        ...position,ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
       const observation=VoyageLog.photoEvent(photo);
       const discovered=await Ledger.change(draft=>{
         if (draft.journal.photos.length>=this.capacity) throw new Error('图册已满，请先移除一条记录。');
         draft.journal.photos.unshift(photo);
         VoyageLog.merge(draft.logbook,observation);
+        if (field) recordMigrationSighting(draft,subject.field,field);
         const id=subject.encounter;
         if (!id || draft.journal.discoveries.some(entry=>entry.id===id)) return false;
         draft.journal.discoveries.push({id,water:photo.water,clock:photo.clock});
@@ -191,7 +231,7 @@ const Naturalist = {
       this.report(discovered ? '记下了海上发现 · '+VoyageEncounters.names[subject.encounter] :
         '已收入手记 · '+photo.title+' · '+photo.clock);
     } catch(error) { this.report(error.message || '记录未能保存。'); }
-    finally { this.saving=false; byId('nature-shutter').disabled=false; }
+    finally { this.saving=false; byId('nature-shutter').disabled=false; byId('nature-field-note').disabled=false; }
   },
   render(root) {
     const photos=Ledger.state.journal.photos;
@@ -267,6 +307,7 @@ const Naturalist = {
   },
   init() {
     byId('nature-shutter').onclick=()=>Naturalist.capture();
+    byId('nature-field-note').onclick=()=>Naturalist.capture(true);
     byId('nature-stow').onclick=()=>Naturalist.close();
     byId('nature-zoom').onclick=()=>{
       Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').lastElementChild.textContent=Naturalist.zoom+'×'; Cam.update(0);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { AccountSchema } from '../src/storage/account-schema.js';
 import {
   ninthLightBook,coastalWork,acceptKeeperLetter,recordPineLog,comparePineLog,
-  recordMailDates,leaveCampNote,storyChapter
+  recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady
 } from '../src/harbour/ninth-light-book.js';
 
 const fresh=()=>AccountSchema.fresh();
@@ -158,4 +158,43 @@ test('account reads reject damaged story values and impossible saved combination
   }
   const old=fresh(); delete old.ninthLight.tracking;
   assert.equal(readBack(old).ninthLight.tracking,true);
+});
+
+test('migration accepts a real regional sighting before the letter, and keeps it after album removal',()=>{
+  const a=fresh(), old=fresh();
+  delete old.ninthLight.migration;
+  assert.deepEqual(readBack(old).ninthLight.migration,ninthLightBook.fresh().migration);
+  const star={source:'note',title:'星潮夜游',clock:'00:42',x:-285412,z:60816,bearing:72};
+  const fish={source:'photo',title:'飞鱼掠浪',clock:'14:20',x:-268712,z:55516,bearing:91};
+  assert.throws(()=>recordMigrationSighting(a,'star',{...star,x:fish.x,z:fish.z}),/海域/);
+  assert.throws(()=>recordMigrationSighting(a,'star',{...star,bearing:360}),/海域/);
+  assert.equal(recordMigrationSighting(a,'star',star),true);
+  assert.equal(recordMigrationSighting(a,'star',{...star,bearing:180}),false);
+  assert.equal(recordMigrationSighting(a,'fish',fish),true);
+  assert.equal(storyChapter(a),1);
+  assert.throws(()=>compareMigration(a),/先带/);
+  a.freight.completed=1;acceptKeeperLetter(a);recordPineLog(a,'archive');comparePineLog(a);recordMailDates(a,'archive');
+  assert.equal(storyChapter(a),4);
+  assert.equal(migrationReady(a.ninthLight.migration),true);
+  assert.equal(compareMigration(a),true);
+  assert.equal(compareMigration(a),false);
+  a.journal.photos=[];
+  assert.equal(storyChapter(readBack(a)),5);
+  assert.deepEqual(readBack(a).ninthLight.migration.star,star);
+  assert.deepEqual(readBack(a).ninthLight.migration.fish,fish);
+});
+test('migration archive is an alternative, and later direct observations can supplement it',()=>{
+  const a=fresh();
+  assert.throws(()=>readMigrationArchive(a),/日期/);
+  a.freight.completed=1;acceptKeeperLetter(a);recordPineLog(a,'archive');comparePineLog(a);recordMailDates(a,'archive');
+  assert.throws(()=>compareMigration(a),/先带/);
+  assert.equal(readMigrationArchive(a),true);
+  assert.equal(readMigrationArchive(a),false);
+  assert.equal(compareMigration(a),true);
+  const fish={source:'note',title:'飞鱼掠浪',clock:'14:20',x:-268712,z:55516,bearing:91};
+  assert.equal(recordMigrationSighting(a,'fish',fish),true);
+  assert.equal(readBack(a).ninthLight.migration.archived,true);
+  assert.equal(storyChapter(readBack(a)),5);
+  const broken=fresh();broken.ninthLight.migration.compared=true;
+  assert.throws(()=>readBack(broken),/迁徙图页/);
 });

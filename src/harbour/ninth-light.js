@@ -9,9 +9,11 @@ import {
   ninthLightBook, coastalWork, acceptKeeperLetter, recordPineLog,
   comparePineLog, recordMailDates, leaveCampNote, storyChapter
 } from './ninth-light-book.js';
+import { migrationReady, readMigrationArchive, compareMigration } from './ninth-light-book.js';
+import { VoyageLog } from '../journal/voyage-log.js';
 import { ninthLightText as words } from './ninth-light-text.js';
 
-const chapters=['靠海而生','岛上的一夜','云镜海的邮差'];
+const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光'];
 const pineNames={original:'松岛原件',copy:'松岛亲手抄页',archive:'灯岬旧抄本'};
 const mailNames={captain:'阿穗核对的信封',archive:'港口交接抄录'};
 
@@ -82,6 +84,18 @@ const NinthLight={
       return recordMailDates(account,source)?'旧落款和这次交接的邮戳，都记下来了。':'两枚日期已经记下了。';
     });
   },
+  migrationArchive() {
+    return Ledger.change(account=>{
+      PortOffice.requirePort('cape');
+      return readMigrationArchive(account)?'旧图已夹进手记。':'这张旧图已经收好了。';
+    });
+  },
+  compareMigration() {
+    return Ledger.change(account=>{
+      PortOffice.requirePort('cape');
+      return compareMigration(account)?'伊莱在旧航迹旁画了两道铅笔线。':'这页图已经对过了。';
+    });
+  },
   leaveNote(note) {
     return Ledger.change(account=>{
       this.requirePineLog();
@@ -98,10 +112,12 @@ const NinthLight={
     UI.locateOnChart(Chart.places.find(place=>place.id===id));
   },
   quayNotice(port) {
-    if (!port || !this.book.tracking || this.book.mail || !this.book.letter && !coastalWork(Ledger.state)) return null;
+    if (!port || !this.book.tracking || this.book.migration.compared || !this.book.letter && !coastalWork(Ledger.state)) return null;
     const detail=!this.book.letter?'灯时表里夹着老周留给你的信。':
       !this.book.pine?'松岛木凳旁的旧手记，还没翻过。':
-      !this.book.compared?'带来的纸页可以和灯岬值夜簿对一对。':'四十七号邮袋的去处，在海上邮栈。';
+      !this.book.compared?'带来的纸页可以和灯岬值夜簿对一对。':
+      !this.book.mail?'四十七号邮袋的去处，在海上邮栈。':
+      migrationReady(this.book.migration)?'伊莱在灯岬等着对一对那页图。':'信背的鱼群记号，伊莱在灯岬认得。';
     return {key:'open-story',action:'翻开手记',detail};
   },
   mountCamp(parent) {
@@ -146,7 +162,7 @@ const NinthLight={
     if (isVoyagePreview()) text(section,'独立试航手记','story-source');
     const run=action=>PortOffice.run(action);
     const current=document.createElement('article'); current.className='story-current'; section.append(current);
-    heading(current,chapter<=3?'第'+chapter+'章 · '+chapters[chapter-1]:'已收好的三页旧事');
+    heading(current,chapter<=4?'第'+chapter+'章 · '+chapters[chapter-1]:'旧航迹的两端');
     if (!book.letter) {
       text(current,port?words.intro:'老周的信留在港务柜台。下次靠港时，可以问问。');
       const work=coastalWork(account);
@@ -191,10 +207,30 @@ const NinthLight={
       }
     } else {
       text(current,words.mailRecorded);
-      text(current,words.afterMail);
+      const page=book.migration;
+      if (!page.compared) {
+        text(current,words.afterMail);
+        text(current,words.migrationIntro);
+        text(current,'星潮海选晴朗的夜，长屿水道选风浪较小的白天。举镜对准近处的游鱼，拍进图册，或只记一页见闻。两处任选其一。');
+        const choices=actions(current);
+        button(choices,'star-map','标出星潮海',()=>this.mark('star-tide'));
+        button(choices,'fish-map','标出长屿水道',()=>this.mark('flying-fish'));
+        button(choices,'journal','翻开航海图册',()=>PortOffice.visit('journal'));
+        if (!page.archived) button(choices,'migration-archive','读伊莱留在灯岬的旧图',()=>run(()=>this.migrationArchive()),port?.id!=='cape');
+        if (migrationReady(page)) button(choices,'migration-compare','在灯岬对照迁徙图页',()=>run(()=>this.compareMigration()),port?.id!=='cape');
+        if (port?.id!=='cape') button(choices,'cape-map','标出灯岬港',()=>this.mark('cape'));
+      } else {
+        text(current,words.migrationCompare);
+        text(current,words.migrationEast);
+        const east=actions(current);
+        button(east,'east-map','标出南回海盆',()=>this.mark('lantern-gyre'));
+        button(east,'atoll-map','标出浮翠环礁',()=>this.mark('verdant-atoll'));
+        text(current,words.migrationWest);
+        const west=actions(current);
+        button(west,'swell-map','标出回帆海盆',()=>this.mark('rose-swell'));
+        button(west,'west-map','标出风暴海峡',()=>this.mark('squall-passage'));
+      }
       const choices=actions(current);
-      button(choices,'journal','翻开图册，看看沿途见闻',()=>PortOffice.visit('journal'));
-      button(choices,'mail-desk','去邮栈看看',()=>PortOffice.visit('mail'));
       if (book.mail==='archive' && account.offshoreMail.log.mirror) {
         text(current,words.mailCaptain);
         button(choices,'mail-captain','再请阿穗核对原封',()=>run(()=>this.mail('captain')),!port);
@@ -238,10 +274,25 @@ const NinthLight={
       this.paper(collected,'mail','两枚日期',[words.mailOldDate,words.mailNewDate,words.mailRecorded],mailNames[book.mail]);
       if (book.mail==='archive') this.paper(collected,'mail-source','这封信的抄录来源',words.mailArchive,mailNames.archive);
     }
+    const migration=book.migration;
+    for (const [kind,label] of [['star','星潮海'],['fish','长屿水道']]) {
+      const entry=migration[kind];
+      if (!entry) continue;
+      this.paper(collected,'migration-'+kind,entry.title,
+        [label+' · '+entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z),
+          '这一刻游向 '+String(entry.bearing).padStart(3,'0')+'°。'],
+        entry.source==='photo'?'亲历 · 摄影记录':'亲历 · 观察笔记');
+      button(actions(collected),'migration-mark-'+kind,'标记这次见闻的船位',()=>UI.locateOnChart({
+        id:'migration-'+kind,kind:'sounding',name:entry.title,x:entry.x,z:entry.z,R:8,radius:25,description:label+' · '+entry.clock
+      }));
+    }
+    if (migration.archived) this.paper(collected,'migration-archive','旧船队的迁徙图',words.migrationArchive,'灯岬旧档 · 伊莱抄录');
+    if (migration.compared) this.paper(collected,'migration-compared','对过的两条旧航迹',
+      [words.migrationCompare,words.migrationEast,words.migrationWest],'灯岬 · 伊莱');
     if (book.note) this.paper(collected,'note','留在木凳下的便条',
       book.note==='welcome'?words.noteWelcome:words.noteWeather,'你在风剪松岛留下的字');
-    if (!book.letter && !book.pine) text(collected,'纸页还空着。');
-    if (book.letter || book.pine) {
+    if (!book.letter && !book.pine && !migrationReady(migration)) text(collected,'纸页还空着。');
+    if (book.letter || book.pine || migrationReady(migration)) {
       button(actions(section),'track',book.tracking?'收起靠港提醒':'恢复靠港提醒',()=>run(()=>this.toggleTracking()));
     }
   },

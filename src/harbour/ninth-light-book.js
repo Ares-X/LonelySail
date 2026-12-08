@@ -1,3 +1,5 @@
+import { SeaRegions } from '../world/geography.js';
+
 // Story choices live in the account; completed voyages remain in their own books.
 const pineSources=['original','copy','archive'];
 const mailSources=['captain','archive'];
@@ -5,9 +7,10 @@ const campNotes=['welcome','weather'];
 
 export const ninthLightBook={
   section:'ninthLight',
-  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true}; },
+  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,migration:{star:null,fish:null,archived:false,compared:false}}; },
   validate(book) {
-    const {letter,pine,compared,mail,note,tracking}=book;
+    const {letter,pine,compared,mail,note,tracking,migration}=book;
+    validateMigration(migration,mail);
     if (typeof letter!=='boolean' || typeof compared!=='boolean' || typeof tracking!=='boolean' ||
         pine!==null && !pineSources.includes(pine) || mail!==null && !mailSources.includes(mail) ||
         note!==null && !campNotes.includes(note) || compared && (!letter || !pine) ||
@@ -71,5 +74,51 @@ export function leaveCampNote(account,note) {
 
 export function storyChapter(account) {
   const book=account.ninthLight;
-  return book.mail ? 4 : book.compared ? 3 : book.letter ? 2 : 1;
+  return book.migration.compared ? 5 : book.mail ? 4 : book.compared ? 3 : book.letter ? 2 : 1;
+}
+
+// A sighting is a dated local observation, not proof of a migration route.
+// Keep the first valid record of each animal even after the album is cleared.
+export const migrationWaters={star:'star-tide',fish:'flying-fish'};
+const migrationTitles={star:'星潮夜游',fish:'飞鱼掠浪'};
+const validSighting=(kind,entry)=>!!entry && ['note','photo'].includes(entry.source) &&
+  entry.title===migrationTitles[kind] && typeof entry.clock==='string' &&
+  /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.clock) &&
+  Number.isFinite(entry.x) && Number.isFinite(entry.z) &&
+  SeaRegions.at(entry.x,entry.z)?.id===migrationWaters[kind] &&
+  Number.isInteger(entry.bearing) && entry.bearing>=0 && entry.bearing<360;
+
+function validateMigration(page,mail) {
+  if (!page || typeof page.archived!=='boolean' || typeof page.compared!=='boolean' ||
+      (page.star!==null && !validSighting('star',page.star)) ||
+      (page.fish!==null && !validSighting('fish',page.fish)) ||
+      (page.archived && !mail) || (page.compared && (!mail || !migrationReady(page))))
+    throw Error('第九盏灯的迁徙图页无效。');
+}
+
+export function migrationReady(page) {
+  return !!(page.star || page.fish || page.archived);
+}
+export function recordMigrationSighting(account,kind,entry) {
+  if (!Object.hasOwn(migrationWaters,kind) || !validSighting(kind,entry))
+    throw Error('这次见闻的海域或时刻对不上。');
+  const page=account.ninthLight.migration;
+  if (page[kind]) return false;
+  const {source,title,clock,x,z,bearing}=entry;
+  page[kind]={source,title,clock,x,z,bearing};
+  return true;
+}
+export function readMigrationArchive(account) {
+  if (!account.ninthLight.mail) throw Error('先核对信上的两枚日期。');
+  const page=account.ninthLight.migration;
+  if (page.archived) return false;
+  page.archived=true;
+  return true;
+}
+export function compareMigration(account) {
+  const book=account.ninthLight;
+  if (!book.mail || !migrationReady(book.migration)) throw Error('先带一份见闻或旧图回来。');
+  if (book.migration.compared) return false;
+  book.migration.compared=true;
+  return true;
 }
