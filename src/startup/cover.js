@@ -173,7 +173,7 @@ return Object.freeze({
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
-  startGraphics, openVoyageContext,
+  startGraphics, preparedVoyageContext:()=>voyageGL,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,

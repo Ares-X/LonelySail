@@ -1,9 +1,12 @@
-import { openVoyageContext, showError } from '../startup/cover-state.js';
+import { preparedVoyageContext, showError } from '../startup/cover-state.js';
 
 /* ---------------- GL helpers ---------------- */
 const canvas = document.getElementById('c');
 // Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
-const gl = openVoyageContext();
+// The separate watch-only page has no previous voyage to recover.
+const gl = preparedVoyageContext?.() ?? canvas.getContext('webgl2', {
+  antialias:false,alpha:false,depth:false,powerPreference:'high-performance',preserveDrawingBuffer:false
+});
 if (!gl) { showError('当前无法建立 WebGL 2 图形上下文。请检查浏览器的硬件加速和显卡状态后刷新。'); throw new Error('no webgl2'); }
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
 gl.getExtension('OES_texture_float_linear');
