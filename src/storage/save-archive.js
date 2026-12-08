@@ -155,7 +155,11 @@ const SaveArchive = {
     return parsed;
   },
   async importFile(file) {
-    const status=byId('save-status');
+    // One selection owns the confirmation and restore until it settles.
+    if (this.importing) return;
+    this.importing=true;
+    const status=byId('save-status'), button=byId('save-import');
+    button.disabled=true;
     try {
       if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
       const text=await file.text(), parsed=this.parse(text);
@@ -166,6 +170,9 @@ const SaveArchive = {
       await this.apply(text);
     } catch (err) {
       status.textContent='导入失败 · '+(err?.message || err);
+    } finally {
+      this.importing=false;
+      button.disabled=false;
     }
   }
 };
