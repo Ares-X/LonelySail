@@ -1,4 +1,4 @@
-import { GLSL_ANGWRAP, GLSL_COMMON, PREC } from './sky.js';
+import { BOAT_SHADOW, GLSL_ANGWRAP, GLSL_COMMON, PREC } from './sky.js';
 import { COASTAL_STONE, GLSL_COAST_LIGHT, GLSL_ISLAND_RELIEF, SURFACE_LIGHT } from './vessels.js';
 
 /* ---------- islands ---------- */
@@ -172,7 +172,7 @@ void main(){
   o=vec4(best.rgb,1.);
 }
 `;
-const FS_ISL = PREC + ISLAND_BED_CLIP + GLSL_ANGWRAP + GLSL_COMMON + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
+const FS_ISL = PREC + ISLAND_BED_CLIP + GLSL_ANGWRAP + GLSL_COMMON + BOAT_SHADOW + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
 uniform vec4 uIsl; uniform float uIslType, uWarm, uWet, uSilt, uLimestone, uPineCoast, uWorldCoast, uSandCay, uNeedleCoast, uKeeperCape;
 uniform vec3 uBedrock; uniform vec4 uIslS;
 uniform vec4 uCampSite,uCampAxes,uCampRoof,uCampRain,uCampFire,uCampGlow; uniform vec2 uCampRoofY;
@@ -859,7 +859,7 @@ void main(){
     }
   }
   float ndl=max(dot(N,uSunDir),0.);
-  vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
+  vec2 clouds=cloudLightAt(vW-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*solidLightAt(vW,N,uSunDir,uMoonDir);
   float skyVisibility=1.;
   if(uReliefSurvey.x>0.){
     bool moonlit=uMoonCol.r>uSunCol.r;

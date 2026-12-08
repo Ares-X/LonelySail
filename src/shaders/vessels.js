@@ -146,7 +146,7 @@ void main(){
     vUV=aSleeveUV.y>0. ? aSleeveUV : vec2(aPos.x*.87+aPos.z*.52,aPos.y+aPos.z*.38);
   }
   bool tarredSide=aMat==${vesselMaterial.tarredPlank}., tarredEnd=aMat==${vesselMaterial.tarredTransom}.;
-  if(tarredSide || tarredEnd || aMat==5. || aMat==15. || aMat==${vesselMaterial.planking}. || aMat==${vesselMaterial.transom}.){
+  if(tarredSide || tarredEnd || aMat==5. || aMat==15. || aMat==${vesselMaterial.planking}. || aMat==${vesselMaterial.transom}. || aMat==${vesselMaterial.paintedPlank}.){
     // Grain follows the cut of the timber, across the transom and along the sides.
     if(tarredSide || aMat==${vesselMaterial.planking}.){
       float along=aPos.z*uWashStation;
@@ -172,6 +172,14 @@ void main(){
     vUV=vec2(dot(aPos.xy,vec2(sin(a),cos(a))),dot(aPos.xy,vec2(cos(a),-sin(a)))+.65*aPos.z);
   }
   if(aMat==${vesselMaterial.cabinPane}.) vUV=aPos.xy;
+  if(aMat==${vesselMaterial.uprightBoard}.) vUV=abs(aNor.y)>.72 ? aPos.xz : abs(aNor.x)>.72 ? aPos.yz : aPos.yx;
+  if(aMat==${vesselMaterial.towerPaint}.){
+    // The shaft is measured round its arc and up its height. The cottage,
+    // plinth and roofs take the metres of whichever wall they face, lifted a
+    // hundred metres so the shaft's damp foot and gallery streaks leave them alone.
+    vUV=length(aPos.xz)<2.6 && aPos.y>.2 ? vec2(atan(aPos.z,aPos.x)*2.3,aPos.y)
+      : abs(aNor.y)>.6 ? vec2(aPos.x,aPos.z+100.) : abs(aNor.x)>.6 ? vec2(aPos.z,aPos.y+100.) : vec2(aPos.x,aPos.y+100.);
+  }
   // Sail vertices carry the chord and hoist fractions. Bamboo battens move with
   // the hard sail; the booms and square yards keep their section when reefed.
   if(uRigKind==5.){
@@ -533,7 +541,7 @@ void main(){
   vec3 V=normalize(uCamPos-vW);
   if(dot(N,V)<0.) N=-N;
   float vaultShade=0.; vec2 vaultLight=vec2(1.);
-  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0., timberFilm=0., hullFilm=0.; vec3 emit=vec3(0.);
+  vec3 alb=vC; float gloss=24., specK=.25, trans=0., relief=0., timberFilm=0., hullFilm=0., envK=-1.; vec3 emit=vec3(0.);
   bool rubbedOak=vM==${wheelWood.felloe}. || vM==${wheelWood.spoke}.;
   if(vM>.5 && vM<1.5 && uRigKind==4.){
     // Palm strips are plaited into mats, then the mats are lapped and stitched
@@ -872,7 +880,7 @@ void main(){
     float resolved=1.-smoothstep(.16,.5,fwidth(rings));
     alb*=.95+.13*(bend-.5)+.052*cos(6.2831853*rings)*resolved;
     timberFilm=.11+.26*uWet; gloss=36.; specK=.088;
-  } else if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.){
+  } else if(vM==5. || vM==15. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.uprightBoard}.){
     bool shell=vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.;
     float bend=stoneNoise(vUV*vec2(.94,3.1));
     vec2 poreUV=vUV*vec2(4.1,70.)+2.6*bend;
@@ -998,7 +1006,7 @@ void main(){
     float join=abs(fract(uv.x/.54+.24)-.5)*.54;
     float folded=(1.-smoothstep(.004,.010+fwidth(uv.x),join))*(1.-smoothstep(.012,.09,fwidth(uv.x)));
     alb*=.89+.14*fade+.068*nap-.047*folded+.015*wale-.075*uWet;
-    gloss=8.;specK=.011;
+    gloss=8.;specK=.011; trans=.13*(1.-.6*uWet);
   } else if(vM==${vesselMaterial.skin}.){ // weathered hands and face
     float shade=stoneNoise(vUV*vec2(118.,95.))*.55+stoneNoise(vUV*43.)*.45;
     alb*=.88+.18*shade; gloss=13.; specK=.019;
@@ -1113,6 +1121,53 @@ void main(){
     emit=(vec3(.53,.170,.035)+vec3(1.25,.60,.196)*pool*pool)*clear*evening*(1.+.22*uLanternOn)
        +mix(uAmbBot,uAmbTop,.7)*(.011+.095*grazing)*(.7+.3*ripple);
     gloss=54.; specK=.12;
+  } else if(vM==${vesselMaterial.paintedPlank}.){
+    // Planking under paint. The grain only rides faintly under a skin of oil
+    // paint. The foot of the hull stays wet, takes the neighbouring sea on its
+    // sheen, and collects a pale salt line where the water dries.
+    vec2 uv=vUV;
+    float localY=vW.y-uModel[3].y;
+    float bend=stoneNoise(uv*vec2(.94,3.1));
+    vec2 poreUV=uv*vec2(4.1,70.)+2.6*bend;
+    float fine=1.-smoothstep(.15,.65,max(fwidth(poreUV.x),fwidth(poreUV.y)));
+    float pores=mix(.5,stoneNoise(poreUV),fine);
+    float brush=stoneNoise(uv*vec2(9.,2.2)+.8*bend);
+    float paint=smoothstep(.06,.16,max(vC.r,vC.g));
+    float runs=stoneNoise(uv*vec2(7.3,.55)+.4*bend);
+    float wet=smoothstep(.46,.04,localY);
+    float scum=exp(-pow((localY-.30+.035*(bend-.5))/.045,2.))*smoothstep(.35,.70,stoneNoise(uv*vec2(2.4,9.)));
+    alb=vC*(1.+.075*(brush-.5)+.035*(bend-.5)+paint*.05*(pores-.5));
+    alb*=1.-.13*smoothstep(.50,.82,runs)*smoothstep(.35,1.1,localY);
+    alb=mix(alb,vec3(.40,.415,.34),.42*scum*paint);
+    alb*=mix(vec3(1.),vec3(.56,.60,.62),wet*(.78+.22*stoneNoise(uv*vec2(3.1,1.4))));
+    float film=wet*(.62+.38*stoneNoise(uv*vec2(1.8,5.5)+1.7*bend));
+    relief=(.00035*(pores-.5)+.00025*(brush-.5))*(1.-.6*film);
+    gloss=mix(mix(16.,30.,paint),84.,film); specK=mix(mix(.03,.10,paint),.52,film);
+    hullFilm=film; envK=mix(.5,1.,paint);
+  } else if(vM==${vesselMaterial.towerPaint}.){
+    // Limewash over masonry, banded in red lead. Rain carries rust and soot
+    // from the gallery down the shaft; salt and damp darken the foot. The
+    // paint keeps a satin skin, so the round tower carries the sky on its flank.
+    vec2 uv=vUV;
+    float red=smoothstep(.40,.14,vC.g);
+    float wash=stoneNoise(uv*vec2(.55,.21)), bloom=stoneNoise(uv*vec2(3.1,1.7)+2.2*wash);
+    float runs=stoneNoise(uv*vec2(11.,.42)+.61*wash), runEdge=stoneNoise(uv*vec2(23.,.9)+1.3*runs);
+    float streak=smoothstep(.52,.80,.46*runs+.30*runEdge+.24*wash);
+    float belowGallery=smoothstep(12.6,17.6,uv.y)*(1.-smoothstep(17.9,18.2,uv.y));
+    float foot=1.-smoothstep(.6,3.4,uv.y);
+    float soot=smoothstep(.46,.78,stoneNoise(uv*vec2(1.3,2.9)+7.));
+    alb=vC*(.90+.13*bloom+.07*(wash-.5))*(1.-.05*red*stoneNoise(uv*vec2(2.,9.)));
+    alb=mix(alb,vec3(.235,.128,.066),streak*(.12+.46*belowGallery)*(1.-.55*red));
+    alb=mix(alb,vec3(.036,.037,.034),soot*belowGallery*.38*(1.-red));
+    alb*=mix(vec3(1.),vec3(.70,.74,.68),foot*(.55+.45*wash));
+    // Turned octaves of trowel grain: no single lattice reads as courses.
+    float trowel=stoneNoise(mat2(.76,-.65,.65,.76)*uv*vec2(2.3,5.1)+2.2*bloom);
+    float grit=stoneNoise(mat2(.42,.91,-.91,.42)*uv*vec2(17.,13.)+1.3*trowel);
+    float cut=.00045*bloom+.00035*wash+.00030*trowel+.00012*grit;
+    vec3 dxT=dFdx(vW),dyT=dFdy(vW),txT=cross(dyT,N),tyT=cross(N,dxT);
+    float detT=dot(dxT,txT);
+    N=normalize(N-sign(detT)*(dFdx(cut)*txT+dFdy(cut)*tyT)/max(.00001,abs(detT)));
+    gloss=mix(34.,22.,foot); specK=mix(.075,.03,foot); envK=1.;
   } else if(vM>2.5&&vM<3.5){
     float strength=vM==${farPierLens}?uSecondLamp.w:uLanternOn;
     vec3 glass=vW-(vM==${farPierLens}?uSecondLamp.xyz:uLanternPos);
@@ -1272,7 +1327,7 @@ void main(){
     vec3 opening=normalize(vec3(uSunDir.x,.46,uSunDir.z+.42));
     float raking=max(0.,dot(N,opening));
     emit=ledgeSky(N,V,tide)*.57+alb*(uAmbTop+uFogCol)*vec3(.86,.91,1.13)*(.26+1.20*raking);
-    gloss=mix(5.,31.,tide); specK=mix(.004,.044,tide);
+    gloss=mix(5.,31.,tide); specK=mix(.004,.044,tide); envK=mix(.15,1.,tide);
   } else if(vM>7.5&&vM<8.5){ // Marine limestone: horizontal beds, solution pits and salt bleached faces.
     vec2 uv=vec2(dot(vUV,vec2(.87,.49)),vW.y+.29*dot(vUV,vec2(-.49,.87)));
     float erosion=stoneNoise(uv*.36), chip=stoneNoise(uv*1.63+1.2*erosion);
@@ -1318,10 +1373,10 @@ void main(){
     vec3 damp=mix(vec3(.20,.28,.245),vec3(.54,.61,.54),erosion);
     alb*=mix(vec3(1.),damp,tide)*(.75+.27*erosion+.18*chip);
     if(tide>.001) emit=ledgeSky(N,V,tide)*(1.-.75*vaultShade);
-    gloss=mix(5.,39.,tide); specK=mix(.014,.095,tide);
+    gloss=mix(5.,39.,tide); specK=mix(.014,.095,tide); envK=mix(.15,1.,tide);
   } else if(vM>6.5){ gloss=4.; specK=.02; }
   // Convert the fibre or timber relief in metres into a geometric normal.
-  if((vM==1. && uCanvasMetres.x==0.) || vM==5. || vM==15. || vM==${vesselMaterial.cabinTable}. || vM==${pearlDeckMaterial}. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.reedMat}.){
+  if((vM==1. && uCanvasMetres.x==0.) || vM==5. || vM==15. || vM==${vesselMaterial.cabinTable}. || vM==${vesselMaterial.uprightBoard}. || vM==${pearlDeckMaterial}. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. || vM==${vesselMaterial.oilskin}. || vM==${vesselMaterial.reedMat}.){
     vec3 dx=dFdx(vW),dy=dFdy(vW),across=cross(dy,N),along=cross(N,dx);
     float det=dot(dx,across);
     vec3 slope=sign(det)*(dFdx(relief)*across+dFdy(relief)*along)/max(abs(det),.00000001);
@@ -1340,6 +1395,28 @@ void main(){
   if(vM==${pearlFinish.carved}. || vM==${pearlFinish.bronze}. || vM==${pearlFinish.shingle}. ||
      vM==${pearlGlass.sash}. || vM==${pearlGlass.lantern}.) surfaceWet*=.24;
   bool cloth=vM>.5 && vM<1.5;
+  // How much of the prefiltered sky each finish returns, unless the finish has
+  // already said so. Cloth and foliage are matte; the glass, lamp and whale
+  // finishes already trace the sky themselves; tarred and shell-planked hulls
+  // take their sheen from the water film alone.
+  if(envK>=0.) {}
+  else if(cloth || vM==14.) envK=.10;
+  else if(vM==${vesselMaterial.forgedIron}.) envK=.35;
+  else if(vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}. || vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}.) envK=.22;
+  else if(vM==${pearlGlass.sash}. || vM==${pearlGlass.lantern}. || vM==${vesselMaterial.cabinPane}. || vM==${vesselMaterial.cabinWick}. ||
+          vM==${vesselMaterial.parcelGlass}. || (vM>5.5&&vM<6.5) || vM==${coastMaterial.flightFeathers} || vM==${coastMaterial.pineNeedles} ||
+          vM==${coastMaterial.hillsideTrees} || vM==${coastMaterial.coastalScrub} || vM==${coastMaterial.mangroveLeaves}) envK=0.;
+  else if(vM==${pearlCordMaterial}. || vM==${shoreCanvas} || vM==${vesselMaterial.skin}.) envK=.25;
+  else if(vM==${vesselMaterial.oilskin}. || vM==2. || vM==${vesselMaterial.reedMat}. || vM==${pearlFinish.carved}. || vM==${pearlFinish.shingle}.) envK=.55;
+  else if(vM==${pearlMastMaterial}.) envK=.45;
+  else if(vM==${vesselMaterial.uprightBoard}.) envK=.75;
+  else if(vM==${pearlFinish.bronze}.) envK=.6;
+  else if(vM==${coastMaterial.talus} || vM==${coastMaterial.coastalBed} || vM==${coastMaterial.quayStone}) envK=.16;
+  else if(vM==${coastMaterial.drownedStone}) envK=.7;
+  else if((vM>3.5&&vM<4.5)) envK=.8;
+  else if(vM>6.5) envK=.5;
+  // Plain vertex colour and anything unnamed keeps only the old rim.
+  else envK=0.;
   // Rain darkens fibres through their thickness. A soaked sail does not
   // acquire the broad bright reflection of an oiled plank.
   gloss=mix(gloss,90.,surfaceWet*(cloth?.11:.5));
@@ -1351,7 +1428,7 @@ void main(){
   vec3 hemi=diffuseSky(N,L,uAmbBot,uAmbTop);
   hemi=hemi*(1.-.88*vaultShade)+uAmbTop*vec3(.034,.25,.235)*vaultShade;
   vec2 clouds=cloudLightAt(vW-uCamPos,L,uMoonDir,vec2(uSunCol.r,uMoonCol.r));
-  vec2 direct=clouds*vesselLightAt(vW,L,uMoonDir);
+  vec2 direct=clouds*solidLightAt(vW,N,L,uMoonDir);
   if(uReliefSurvey.x>0.){
     bool moonlit=uMoonCol.r>uSunCol.r;
     vec2 visibility=coastalVisibility(vW.xz-uModel[3].xz,vW.y,moonlit?uMoonDir:L);
@@ -1367,7 +1444,7 @@ void main(){
   vec3 col=alb*lit;
   bool vesselHull=vM==${vesselMaterial.planking}. || vM==${vesselMaterial.transom}. ||
                   vM==${vesselMaterial.tarredPlank}. || vM==${vesselMaterial.tarredTransom}. ||
-                  vM==5. || vM==15. || rubbedOak;
+                  vM==${vesselMaterial.paintedPlank}. || vM==5. || vM==15. || rubbedOak;
   if((vesselHull || cloth) && vW.y>-.6 && vW.y<8.5){
     float nearSea=exp(-max(vW.y,0.)*(cloth?.34:.62));
     float seaFace=smoothstep(-.22,.82,-N.y*(cloth?.65:.82)+(cloth?.35:.24));
@@ -1446,7 +1523,16 @@ void main(){
     nightCoat+=moonlight*pow(max(dot(N,Hm),0.),max(gloss,20.))*max(specK,.12)*ndm*.78;
     col+=nightCoat*nightFinish;
   }
-  float fr=pow(1.-ndv,5.); col+=hemi*fr*min(specK,.5)*.6;
+  float fr=pow(1.-ndv,5.);
+  // The same prefiltered sky the water mirrors. A painted, oiled or wet surface
+  // returns it in proportion to its gloss and to the grazing angle, so a hull
+  // carries the sky on its flank instead of ending in a matte edge. The ray
+  // just below the horizon meets the neighbouring sea, as on a wet flank.
+  vec3 skyRay=reflect(-V,N);
+  vec3 skyEnv=skyRadianceAt(skyProbeUV(skyRay),mix(5.,1.4,smoothstep(3.,110.,gloss)));
+  vec3 nearSea=uWaterCol*(uAmbTop+.30*uSunCol*max(0.,uSunDir.y)+.60*uMoonCol*max(0.,uMoonDir.y));
+  skyEnv=mix(skyEnv,mix(skyEnv,nearSea,.86),1.-smoothstep(-.30,.16,skyRay.y));
+  col+=hemi*fr*min(specK,.5)*.6*(1.-envK)+skyEnv*(.04+.96*fr)*envK;
   col+=emit;
   if(uStrike.w>.001){
     vec3 delta=lightningDelta(vW), strike=delta/max(length(delta),1.);
@@ -1533,7 +1619,7 @@ void main(){
   float arc=clamp((d-slice.y/max(slice.x,.00001))/max(r,.001),-.999,.999);
   vec3 normal=cross(vAxis,side)*sqrt(max(0.,1.-arc*arc))+side*arc;
   vec3 light=diffuseSky(normal,uSunDir,uAmbBot,uAmbTop);
-  vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*vesselLightAt(vWorld,uSunDir,uMoonDir);
+  vec2 direct=cloudLightAt(vWorld-uCamPos,uSunDir,uMoonDir,vec2(uSunCol.r,uMoonCol.r))*solidLightAt(vWorld,normal,uSunDir,uMoonDir);
   light+=direct.x*uSunCol*max(dot(normal,uSunDir),0.)+direct.y*uMoonCol*max(dot(normal,uMoonDir),0.);
   vec3 lamp=uLanternPos-vWorld;
   light+=vec3(1.,.60,.26)*uLanternOn*.5*max(dot(normal,normalize(lamp)),0.)/(1.+1.5*dot(lamp,lamp));

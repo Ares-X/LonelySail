@@ -281,11 +281,13 @@ const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0
 const reflectionW = 512, reflectionH = 128;
 
 
+// One depth array holds two sun shadows: layer 0 follows the vessel, layer 1 the
+// harbour works and lighthouses near the camera.
 const shadowSize=512, pineShadowSize=192;
-let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
 function initializeStaticTargets(){
-  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO}=createStaticTargets());
 }
 
@@ -300,18 +302,21 @@ function createStaticTargets(){
   const shoreSurvey=bakeShoreSurvey();
 
   const shadowTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  const shadowFBO = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
-  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-  checkFBO('日影 DEPTH_COMPONENT24');
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize, 2);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  const shadowFBO = [0,1].map(layer=>{
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, shadowTex, 0, layer);
+    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+    checkFBO('日影 DEPTH_COMPONENT24 · ' + layer);
+    return fbo;
+  }), worksFBO = shadowFBO[1];
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
@@ -342,12 +347,12 @@ function createStaticTargets(){
   const pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
   const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO:shadowFBO[0],worksFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
   bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
   pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW, seaFilm, shadowFBO, shadowSize,
-  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail
+  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

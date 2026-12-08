@@ -1524,20 +1524,42 @@ void main(){
 }`;
 
 const BOAT_SHADOW = `
-uniform mat4 uLightVP; uniform highp sampler2DShadow uBoatShadow;
-// One depth map follows the higher light. At the horizon its contrast fades
-// to zero before the map changes direction, leaving diffuse twilight.
+uniform mat4 uLightVP; uniform highp sampler2DArrayShadow uBoatShadow;
+// Two layers of one depth array follow the higher light. Layer 0 is fitted to
+// the vessel. Layer 1 holds the harbour works and lighthouses near the camera,
+// so a pier, its cargo or a tower shade themselves, each other and the shore.
+// At the horizon both lose their contrast before the map changes direction,
+// and each shadow thins out toward the edge of its fitted volume.
+float shadowLayer(vec3 p,int layer,float radius,float slope){
+  if(any(lessThanEqual(p,vec3(0.))) || any(greaterThanEqual(p,vec3(1.)))) return 1.;
+  vec2 texel=1./vec2(textureSize(uBoatShadow,0).xy);
+  float vis=0.;
+  for(int x=-1;x<=1;x+=2) for(int y=-1;y<=1;y+=2)
+    vis+=texture(uBoatShadow,vec4(p.xy+vec2(x,y)*texel*radius,float(layer),p.z-.00035-slope));
+  return mix(1.,vis*.25,smoothstep(0.,.07,min(min(p.x,1.-p.x),min(p.y,1.-p.y))));
+}
 vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon,float radius){
   float contrast=smoothstep(0.,.046,max(sun.y,moon.y));
   if(contrast==0.) return vec2(1.);
-  vec3 p=(uLightVP*vec4(world,1.)).xyz*.5+.5;
-  if(any(lessThanEqual(p,vec3(0.))) || any(greaterThanEqual(p,vec3(1.)))) return vec2(1.);
-  vec2 texel=1./vec2(textureSize(uBoatShadow,0));
-  float vis=0.;
-  for(int x=-1;x<=1;x+=2) for(int y=-1;y<=1;y+=2)
-    vis+=texture(uBoatShadow,vec3(p.xy+vec2(x,y)*texel*radius,p.z-.00035));
-  float beam=mix(1.,vis*.25,contrast);
+  float beam=mix(1.,shadowLayer((uLightVP*vec4(world,1.)).xyz*.5+.5,0,radius,0.),contrast);
   return sun.y>=moon.y ? vec2(beam,1.) : vec2(1.,beam);
+}
+uniform mat4 uWorksLightVP; uniform float uWorksReady, uWorksTexel, uWorksDepth;
+// The works layer is coarser than the vessel's and lights walls, posts and the
+// round tower almost edge-on. A receiver steps one texel along its normal and
+// takes a depth bias that grows with the slope, so a lit flank never shades itself.
+vec2 worksLightAt(vec3 world,vec3 normal,vec3 sun,vec3 moon){
+  float contrast=smoothstep(0.,.046,max(sun.y,moon.y));
+  if(contrast==0. || uWorksReady<.5) return vec2(1.);
+  float ndl=max(dot(normal,sun.y>=moon.y?sun:moon),0.);
+  float slope=uWorksTexel*uWorksDepth*min(3.,sqrt(max(0.,1.-ndl*ndl))/max(.25,ndl));
+  vec3 p=(uWorksLightVP*vec4(world+normal*uWorksTexel,1.)).xyz*.5+.5;
+  float beam=mix(1.,shadowLayer(p,1,.9,slope),contrast);
+  return sun.y>=moon.y ? vec2(beam,1.) : vec2(1.,beam);
+}
+// Light that reaches a solid surface past the vessel and the works beside it.
+vec2 solidLightAt(vec3 world,vec3 normal,vec3 sun,vec3 moon){
+  return vesselLightAt(world,sun,moon,.73)*worksLightAt(world,normal,sun,moon);
 }
 vec2 vesselLightAt(vec3 world,vec3 sun,vec3 moon){
   return vesselLightAt(world,sun,moon,.73);

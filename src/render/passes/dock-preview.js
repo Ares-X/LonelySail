@@ -51,7 +51,9 @@ function drawDockedShip(ship, framebuffer, width, height) {
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
   for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.uniform1i(P.u.uSkyReflection, 4);
-  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(P.u.uBoatShadow, 5);
+  // The card has its own light; the voyage's harbour shadow does not reach into it.
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex); gl.uniform1i(P.u.uBoatShadow, 5);
+  setU(P,'uWorksReady',0);
   gl.activeTexture(gl.TEXTURE0);
   drawVessel(P, parts, state);
 }

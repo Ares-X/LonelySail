@@ -19,7 +19,8 @@ import { templeSite } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
-import { drawFilteredRigging, drawVesselShadow } from './passes/vessels.js';
+import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
 import { ElderGaze, drawUndersea, drawVeils, elderWeather } from './passes/apparitions.js';
 import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
@@ -75,9 +76,12 @@ function drawVoyageFrame(omit, timer) {
   gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection(timer);
+  const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
+  const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
+  drawWorksShadow(timer, works);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
-  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
@@ -86,7 +90,6 @@ function drawVoyageFrame(omit, timer) {
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
-  const coastFrameTime=performance.now();
   // Overlapping ridges and both faces of the clipped shore would each run the
   // whole land shader. Their depth goes first, as it does for the main view.
   gl.colorMask(false,false,false,false);
