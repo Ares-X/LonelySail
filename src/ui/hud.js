@@ -1,9 +1,10 @@
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute } from './dom.js';
-import { QS, fromRlyeh, isVoyagePreview, voyage, voyages } from '../voyage/catalog.js';
+import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
+import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
-import { Globe, SeaRegions } from '../world/geography.js';
+import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -224,6 +225,10 @@ const UI = {
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
     const course = byId('scene-course'), depart = byId('scene-sail');
+    if (graphicsRecoveryMode) {
+      const trial=byId('rain-lighthouse-start'), url=new URL(trial.href);
+      url.searchParams.set('graphics','safe'); trial.href=url.href;
+    }
     const seaCourses=document.createElement('optgroup'); seaCourses.label='海图航线';
     const mythCourses=document.createElement('optgroup'); mythCourses.label='海上异闻';
     for (const v of voyages) {
@@ -662,12 +667,33 @@ const UI = {
     music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
   },
   toast(s,kind='') { const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; this.toastT=2.4; },
+  updateRainLighthouse() {
+    const guide=byId('rain-lighthouse-guide');
+    guide.hidden=VoyageSurvival.phase!=='aboard' || Fishing.phase!=='off' ||
+      TempleView.active || Naturalist.active || CampShore.active || Cabin.active;
+    if (guide.hidden) return;
+    const cape=HARBOURS.find(p=>p.id==='cape');
+    const range=Math.hypot(Globe.dx(cape.x-Weather.absX()),cape.z-Weather.absZ());
+    // One gentle scripted weather transition in this practice only.
+    if (!this.rainEased && range<=130) {
+      this.rainEased=true;
+      Weather.setOverride(OVR.findIndex(p=>p.name==='小雨'));
+      byId('weather-mode').value=String(Weather.ovr);
+    }
+    const cue=rainCue({range,inPort:PortOffice.atPort()?.id===cape.id,
+      speed:Math.hypot(Boat.u,Boat.v),area:Boat.area,roll:Boat.roll,
+      heading:Boat.heading,windSeaAngle:Waves.windAng,
+      danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout,arrived:this.rainArrived});
+    if (cue==='arrived') this.rainArrived=true;
+    setReadout(byId('rain-guide-words'),rainWords[cue]);
+  },
   update(dt, W) {
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) byId('toast').style.opacity = 0; }
     this.chartT -= dt;
     if (byId('chart').open && this.chartT <= 0) { Chart.draw(); this.chartT = .3; }
     this.t -= dt; if (this.hidden || this.t > 0) return; this.t = .1;
     this.quiet += .1; byId('hud').classList.toggle('settled', this.quiet > 6);
+    if (rainLighthouseTrial) this.updateRainLighthouse();
     if (this.surgeButton.disabled && !Waves.surge) {
       this.surgeButton.disabled = false;
       this.surgeButton.textContent = '试一次海啸长浪';
