@@ -108,3 +108,63 @@ test('a healthy on-demand image keeps a single retained file and Blob URL', asyn
   assert.deepEqual(result.revoked,[]);
   assert.deepEqual(result.remainingRetries,[]);
 });
+
+async function checkModelRetry(webSource,modelSource,{badResponses=1,concurrent=false,offline=false,abortOnParse=false}={}) {
+  const id='assets/camp/test.glb', source=offline?'data:model/gltf-binary;base64,AAAA':'assets/camp/test.abcd.glb';
+  const calls=[], parses=[];
+  let assets, script;
+  const root={dataset:{boot:'ready'},setAttribute(){},hasAttribute(){return false;},style:{setProperty(){}}};
+  const document={currentScript:{dataset:{game:offline?'':'game.test.js',models:JSON.stringify({[id]:source}),
+    assets:'[]',images:'[]',onDemand:'[]',onDemandModels:JSON.stringify([id])}},fonts:[],
+    querySelectorAll(){return [];},createElement(){return {};},head:{appendChild(value){script=value;}}};
+  const window={LoneSailCover:{bootRoot:root,bootWork(){},showError(message){throw Error(message);},
+    installAssets(value){assets=value;}}};
+  const fetch=async (requested,options)=>{
+    calls.push({requested,cache:options.cache});
+    const valid=calls.length>badResponses;
+    return {ok:true,headers:{get:()=> 'model/gltf-binary'},blob:async()=>({arrayBuffer:async()=>({valid})})};
+  };
+  const console={warn(){}}, AbortSignal={timeout(){return {};}};
+  new Function('window','document','fetch','setTimeout','clearTimeout','console','AbortSignal',webSource)(
+    window,document,fetch,()=>1,()=>{},console,AbortSignal);
+  script?.onload();
+  await assets.ready;
+  const signal={aborted:false,reason:Error('aborted')};
+  class GLTFLoader {
+    async parseAsync(bytes) {
+      parses.push(bytes.valid);
+      if (abortOnParse) signal.aborted=true;
+      if (!bytes.valid) throw Error('invalid GLB');
+      return {scene:{valid:true}};
+    }
+  }
+  // Run the real loader module body with only its import boundaries substituted.
+  const body=modelSource.replace(/^import .*;\s*$/gm,'').replace(/^export /gm,'');
+  const load=new Function('readAssetFile','GLTFLoader',body+'\nreturn loadVoyageGLTF;')(
+    (...args)=>assets.readFile(...args),GLTFLoader);
+  const results=await Promise.allSettled(Array.from({length:concurrent?2:1},()=>load(id,signal)));
+  return {calls,parses,results:results.map(result=>result.status==='fulfilled'?'ok':result.reason.message)};
+}
+
+test('bad retained GLB is replaced once and concurrent decoders share the fresh download', async () => {
+  const fs=require('node:fs'), path=require('node:path');
+  const web=fs.readFileSync(path.join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const model=fs.readFileSync(path.join(__dirname,'../src/render/scene/asset-gltf.js'),'utf8');
+  const result=await checkModelRetry(web,model,{concurrent:true});
+  assert.deepEqual(result.calls.map(call=>call.cache),['default','reload']);
+  assert.deepEqual(result.results,['ok','ok']);
+  assert.equal(result.parses.filter(Boolean).length,2);
+  assert.equal(result.parses.length,4);
+});
+
+test('model retry is bounded; healthy, aborted and immutable offline loads do not redownload', async () => {
+  const fs=require('node:fs'), path=require('node:path');
+  const web=fs.readFileSync(path.join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const model=fs.readFileSync(path.join(__dirname,'../src/render/scene/asset-gltf.js'),'utf8');
+  for (const [options,count,outcome] of [[{badResponses:2},2,'invalid GLB'],
+    [{badResponses:0},1,'ok'],[{abortOnParse:true},1,'aborted'],[{offline:true},1,'invalid GLB']]) {
+    const result=await checkModelRetry(web,model,options);
+    assert.equal(result.calls.length,count);
+    assert.deepEqual(result.results,[outcome]);
+  }
+});

@@ -4,18 +4,31 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
 const preparedModels=new Map();
 async function parseModel(url,signal) {
-  let bytes;
-  const downloaded=readAssetFile(url);
-  if (downloaded) {
-    const file=await downloaded;
+  async function readBytes(pending) {
+    const file=await pending;
     if (signal?.aborted) throw signal.reason;
-    bytes=await file.arrayBuffer();
-  } else {
+    const bytes=await file.arrayBuffer();
+    if (signal?.aborted) throw signal.reason;
+    return bytes;
+  }
+  const downloaded=readAssetFile(url);
+  let bytes;
+  if (downloaded) bytes=await readBytes(downloaded);
+  else {
     const response=await fetch(url,{signal});
     if (!response.ok) throw Error('模型读取失败 ('+response.status+')');
     bytes=await response.arrayBuffer();
   }
-  return new GLTFLoader().parseAsync(bytes,'');
+  try {
+    return await new GLTFLoader().parseAsync(bytes,'');
+  } catch (error) {
+    if (signal?.aborted) throw signal.reason;
+    // Transport success does not guarantee that the GLB is decodable. Retry
+    // once from a fresh retained file; an embedded offline file cannot change.
+    const retry=downloaded && readAssetFile(url,downloaded);
+    if (!retry) throw error;
+    return new GLTFLoader().parseAsync(await readBytes(retry),'');
+  }
 }
 
 export function prepareVoyageModels(urls) {

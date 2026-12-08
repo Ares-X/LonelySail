@@ -169,7 +169,7 @@ return Object.freeze({
   getAssetsReady:()=>voyageAssets.ready,
   getModelFiles:()=>voyageAssets.modelFiles,
   isOnDemandModel:url=>voyageAssets.onDemandModels.has(url),
-  readAssetFile:url=>voyageAssets.readFile(url),
+  readAssetFile:(url,failed)=>voyageAssets.readFile(url,failed),
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,

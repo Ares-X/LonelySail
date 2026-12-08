@@ -150,9 +150,13 @@
   installAssets({
     ready, modelFiles:Object.keys(modelFiles),
     onDemandModels:new Set(JSON.parse(entry.dataset.onDemandModels || '[]')),
-    readFile(url) {
-      if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
-      return bundle ? readFile(url) : null;
+    readFile(url,failed) {
+      const source=Object.hasOwn(modelFiles,url) ? modelFiles[url] : bundle ? url : null;
+      if (!source || (failed && !bundle)) return null;
+      // A decoder can reject a successfully downloaded file. Replace only that
+      // copy; concurrent decoders share the new request instead of invalidating it.
+      if (failed && downloads.get(source)===failed) downloads.delete(source);
+      return readFile(source,Boolean(failed));
     },
     imageReady:image=>imageRequests.get(image),
     imageFile:image=>imageFiles.get(image) || null

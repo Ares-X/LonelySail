@@ -12,8 +12,8 @@
     if (!models) models=JSON.parse(document.getElementById('observer-runtime').dataset.models);
     return models;
   }
-  async function fetchModel(url) {
-    const response=await fetch(url);
+  async function fetchModel(url,reload) {
+    const response=await fetch(url,{cache:reload ? 'reload' : 'default'});
     if (!response.ok) throw Error('模型读取失败 ('+response.status+')');
     return response.blob();
   }
@@ -21,9 +21,9 @@
     bootRoot,bootQuery:new URLSearchParams(),graphicsRecoveryMode:false,
     bootWork() { /* The site displays the passage poster until the first frame. */ },
     getModelFiles:()=>Object.keys(modelFiles()),
-    readAssetFile(id) {
+    readAssetFile(id,failed) {
       const files=modelFiles();
-      return Object.hasOwn(files,id) ? fetchModel(files[id]) : null;
+      return Object.hasOwn(files,id) ? fetchModel(files[id],Boolean(failed)) : null;
     },
     imageReady:image=>image.decode(),
     showError
