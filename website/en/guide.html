@@ -90,6 +90,14 @@
     <p>Before going offline, use the download link below to save <code>lonelysail.html</code> to your device, then open it in a browser that supports WebGL 2. If graphics keep cutting out, try the low-memory launch link. In the game, open Sailing handbook → Sound and graphics (航海手册 → 声音与画质) to change the graphics settings.</p>
     <p><a href="{{GAME}}download/lonelysail.html">Download the offline edition</a> · <a href="{{GAME}}?graphics=safe">Launch in low-memory mode</a></p>
   </section>
+  <section aria-labelledby="graphics-troubleshooting">
+    <h2 id="graphics-troubleshooting">What if the game freezes or loses its picture in Chrome?</h2>
+    <p>Note where it stopped: preparing the voyage, after sailing began, or after clicking Low-memory mode. Keep your usual hardware acceleration setting for the first reproduction.</p>
+    <ol>
+      <li>In another Chrome tab, type <code>chrome://gpu</code> in the address bar. Capture Graphics Feature Status and note the GPU and driver version. If Chrome still responds afterward, capture the same details again.</li>
+      <li>Optional: open the console with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> (<kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>J</kbd> on Mac), enable Preserve Log in its settings, then reproduce the issue and capture the error. Screenshots are enough. Don’t post the full browser report or a private invitation link. <a href="https://developer.chrome.com/docs/devtools/console/reference">Chrome’s console settings</a></li>
+    </ol>
+  </section>
   <section aria-labelledby="questions">
     <h2 id="questions">Common questions</h2>
     <details>

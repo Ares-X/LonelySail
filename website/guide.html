@@ -90,6 +90,14 @@
     <p>断网前，点击下方的离线版下载链接，把 <code>lonelysail.html</code> 保存到本机，再用支持 WebGL 2 的浏览器打开。画面反复中断时，可以从低显存入口启航；进游戏后，在「航海手册 → 声音与画质」里调整画质。</p>
     <p><a href="{{GAME}}download/lonelysail.html">下载离线版</a> · <a href="{{GAME}}?graphics=safe">以低显存画质启动</a></p>
   </section>
+  <section aria-labelledby="graphics-troubleshooting">
+    <h2 id="graphics-troubleshooting">Chrome 画面卡住或中断怎么办？</h2>
+    <p>先记下停在哪一步：是「正在准备航行画面」不动、出航后丢画面，还是点「低显存模式」才出现提示。第一次复现时保持原有硬件加速设置。</p>
+    <ol>
+      <li>在另一个 Chrome 标签页的地址栏输入 <code>chrome://gpu</code>，截下 Graphics Feature Status，记下显卡和驱动版本。异常后 Chrome 还能操作的话，再截一次同样的内容。</li>
+      <li>选做：按 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd>（Mac 用 <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>J</kbd>）打开控制台，在设置里勾选「保留日志」（Preserve Log），再复现并截下报错。截图即可，不要贴整份浏览器报告或私人邀请链接。 <a href="https://developer.chrome.com/docs/devtools/console/reference">Chrome 控制台说明</a></li>
+    </ol>
+  </section>
   <section aria-labelledby="questions">
     <h2 id="questions">常见问题</h2>
     <details>
