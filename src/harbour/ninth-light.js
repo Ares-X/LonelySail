@@ -4,16 +4,29 @@ import { Chart } from '../navigation/chart.js';
 import { UI } from '../ui/hud.js';
 import { byId, officeIcon, setReadout } from '../ui/dom.js';
 import { CampShore } from '../camping/shore.js';
+import { Boat } from '../vessels/boat-state.js';
+import { Weather } from '../world/weather.js';
+import { Waves } from '../world/waves.js';
+import { Globe, homeBayBerth } from '../world/geography.js';
+import { underway } from '../voyage/routes.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { Fishing } from '../fishing/angling.js';
+import { TempleView } from '../voyage/temple-view.js';
+import { SailTrial } from '../navigation/pilotage.js';
+import { HomeBay } from '../voyage/home-bay.js';
+import { shipClock } from '../input/helm.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import {
   ninthLightBook, coastalWork, acceptKeeperLetter, recordPineLog,
   comparePineLog, recordMailDates, leaveCampNote, storyChapter
 } from './ninth-light-book.js';
-import { migrationReady, readMigrationArchive, compareMigration, readRouteEvidence, compareNorthRoute } from './ninth-light-book.js';
+import { migrationReady, readMigrationArchive, compareMigration, readRouteEvidence, compareNorthRoute,
+  iceStations, atIceStation, iceReady, recordIceReading, readNorthernArchive, finishNinthLight } from './ninth-light-book.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { ninthLightText as words } from './ninth-light-text.js';
 
-const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光','旧航迹的两端','风暴海峡','海图之外','世界尽头的冰川'];
+const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光','旧航迹的两端','风暴海峡','海图之外','世界尽头的冰川','归帆'];
+const endingNames={private:'只留在自己的手记',public:'留一份航海记录',warning:'留一条避冰提醒',lamp:'点亮归帆湾的灯'};
 const pineNames={original:'松岛原件',copy:'松岛亲手抄页',archive:'灯岬旧抄本'};
 const mailNames={captain:'阿穗核对的信封',archive:'港口交接抄录'};
 
@@ -37,7 +50,7 @@ function button(parent,key,label,click,disabled=false) {
   parent.append(control); return control;
 }
 
-// Three chapters use the existing harbour, camping and mail systems.
+// The story uses the existing harbour, camping, survey and home bay systems.
 // Only deliberate story actions write the account; opening a page never does.
 const NinthLight={
   ...ninthLightBook,
@@ -108,6 +121,57 @@ const NinthLight={
       return compareNorthRoute(account,side)?'伊莱把北行航迹描进了海图。':'北行航迹已经记好了。';
     });
   },
+  iceBlock(site) {
+    const x=Weather.absX(), z=Weather.absZ();
+    if (!atIceStation(site,x,z)) return '先驶入冰缘测候区。';
+    if (!underway || !VoyageSurvival.canAct || Fishing.phase!=='off' || TempleView.active || CampShore.active || SailTrial.phase==='sailing')
+      return '回到船上，收好手边的东西再记录。';
+    if (Weather.ovr!==-1 || Weather.preview.amount>.02) return '等自然天气恢复。';
+    if (Boat.ground || !Globe.clearLeg(x,z,x,z)) return '离开浅水，找一处开阔水面。';
+    if (Math.hypot(Boat.u,Boat.v)>2.5) return '收一点帆，降到约五节以下。';
+    if (Waves.Hs>2.3) return '浪还太大，先等一等或往外海走。';
+    return '';
+  },
+  iceMark(site) {
+    // Locate a sounded point inside the area, not the glacier or its beach.
+    for (const [dx,dz] of [[0,0],[-120,0],[120,0],[0,-120],[0,120],[-120,-120],[120,-120],[-120,120],[120,120]]) {
+      const x=site.x+dx,z=site.z+dz;
+      if (atIceStation(site,x,z) && Globe.clearLeg(x,z,x,z)) return {
+        id:'ice-'+site.id,kind:'sounding',name:site.name+'测候区',x,z,R:8,radius:site.radius,
+        description:'冰川外围水域。低速、浪高不超过 2.3 米时记下实况。'
+      };
+    }
+    return null;
+  },
+  observeIce(id) {
+    return Ledger.change(account=>{
+      const site=iceStations.find(s=>s.id===id), blocked=this.iceBlock(site);
+      if (blocked) throw Error(blocked);
+      const {x,z,clock}=VoyageLog.position();
+      return recordIceReading(account,id,{x,z,clock,wind:Math.hypot(...Boat.tw),waves:Waves.Hs})?
+        '船位、风和浪都记下了。':'这页实况已经收在手记里。';
+    });
+  },
+  northernArchive() {
+    return Ledger.change(account=>{
+      PortOffice.requirePort('cape');
+      return readNorthernArchive(account)?'最后手记和南归签收条已经夹好。':'这两页纸已经收好了。';
+    });
+  },
+  endingPlace() {
+    if (!VoyageSurvival.canAct || CampShore.active) return null;
+    if (HomeBay.held || HomeBay.anchored) return 'bay';
+    if (PortOffice.atPort()?.id==='cape' && Math.hypot(Boat.u,Boat.v)<=.72 && Boat.area<=.10 && !Boat.ground) return 'cape';
+    return null;
+  },
+  finish(kind) {
+    return Ledger.change(account=>{
+      const place=this.endingPlace();
+      if (!place) throw Error('在灯岬收帆停稳，或系好归帆湾的浮标，再整理手记。');
+      return finishNinthLight(account,kind,place,shipClock())?
+        (kind==='lamp'?'归帆湾的灯已点亮。':'最后一页已经写好。'):'这一页没有改动。';
+    });
+  },
   leaveNote(note) {
     return Ledger.change(account=>{
       this.requirePineLog();
@@ -124,11 +188,13 @@ const NinthLight={
     UI.locateOnChart(Chart.places.find(place=>place.id===id));
   },
   quayNotice(port) {
-    if (!port || !this.book.tracking || this.book.routes.north || !this.book.letter && !coastalWork(Ledger.state)) return null;
+    if (!port || !this.book.tracking || this.book.ending.choice || !this.book.letter && !coastalWork(Ledger.state)) return null;
     const detail=!this.book.letter?'灯时表里夹着老周留给你的信。':
       !this.book.pine?'松岛木凳旁的旧手记，还没翻过。':
       !this.book.compared?'带来的纸页可以和灯岬值夜簿对一对。':
       !this.book.mail?'四十七号邮袋的去处，在海上邮栈。':
+      this.book.ending.archive?'回到灯岬或归帆湾，给手记写完最后一页。':
+      this.book.routes.north?(iceReady(this.book.ending)?'冰缘的实况可以带给灯岬的伊莱。':'北行航迹还夹在手记里。'):
       this.book.routes.east || this.book.routes.west?'伊莱在灯岬等着核对北行航迹。':
       this.book.migration.compared?'旧邮站登记和救援回执留在灯岬。':
       migrationReady(this.book.migration)?'伊莱在灯岬等着对一对那页图。':'信背的鱼群记号，伊莱在灯岬认得。';
@@ -176,7 +242,7 @@ const NinthLight={
     if (isVoyagePreview()) text(section,'独立试航手记','story-source');
     const run=action=>PortOffice.run(action);
     const current=document.createElement('article'); current.className='story-current'; section.append(current);
-    heading(current,chapter===5?'第五、六章 · 旧航迹的两端':'第'+chapter+'章 · '+chapters[chapter-1]);
+    heading(current,chapter===9?'终章 · 归帆':chapter===5?'第五、六章 · 旧航迹的两端':'第'+chapter+'章 · '+chapters[chapter-1]);
     if (!book.letter) {
       text(current,port?words.intro:'老周的信留在港务柜台。下次靠港时，可以问问。');
       const work=coastalWork(account);
@@ -243,6 +309,10 @@ const NinthLight={
       }
     }
 
+    if (!book.routes.north && iceStations.some(site=>atIceStation(site,Weather.absX(),Weather.absZ()))) {
+      const field=document.createElement('article'); field.className='story-current'; section.insertBefore(field,current);
+      heading(field,'冰缘见闻'); this.iceOffice(field,account,run);
+    }
     if (this.atPineLog()) {
       const found=document.createElement('article'); found.className='story-current story-camp'; section.insertBefore(found,current);
       heading(found,words.pineTitle);
@@ -296,9 +366,10 @@ const NinthLight={
     if (migration.compared) this.paper(collected,'migration-compared','对过的两条旧航迹',
       [words.migrationCompare,words.migrationEast,words.migrationWest],'灯岬 · 伊莱');
     this.routePapers(collected,account);
+    this.endingPapers(collected,account);
     if (book.note) this.paper(collected,'note','留在木凳下的便条',
       book.note==='welcome'?words.noteWelcome:words.noteWeather,'你在风剪松岛留下的字');
-    if (!book.letter && !book.pine && !migrationReady(migration)) text(collected,'纸页还空着。');
+    if (!book.letter && !book.pine && !migrationReady(migration) && !iceReady(book.ending)) text(collected,'纸页还空着。');
     if (book.letter || book.pine || migrationReady(migration)) {
       button(actions(section),'track',book.tracking?'收起靠港提醒':'恢复靠港提醒',()=>run(()=>this.toggleTracking()));
     }
@@ -306,10 +377,12 @@ const NinthLight={
   routeOffice(parent,account,port,run) {
     const routes=account.ninthLight.routes, cape=port?.id==='cape';
     if (routes.north) {
-      text(parent,words.northRoute);
-      const controls=actions(parent);
-      button(controls,'north-map','标出北冕外海',()=>this.mark('polar-drift'));
-      text(parent,'可以继续查另一条旧航迹，再出发。');
+      this.endingOffice(parent,account,port,run);
+      const old=document.createElement('details'), summary=document.createElement('summary');
+      summary.textContent='再看看东、西两条旧航迹'; old.className='story-paper'; old.append(summary);
+      old.open=this.openPages.has('remaining-routes');
+      old.ontoggle=()=>{if(old.isConnected) {if(old.open)this.openPages.add('remaining-routes');else this.openPages.delete('remaining-routes');}};
+      parent.append(old); parent=old;
     }
     if (!cape) button(actions(parent),'cape-map','标出灯岬港',()=>this.mark('cape'));
     heading(parent,'第五章 · 鲸群经过的地方');
@@ -341,6 +414,66 @@ const NinthLight={
       if (routes.east) button(controls,'north-east','用东线登记与旧信对图',()=>run(()=>this.northRoute('east')),!cape);
       if (routes.west) button(controls,'north-west','用西线回执与旧信对图',()=>run(()=>this.northRoute('west')),!cape);
     }
+  },
+  iceOffice(parent,account,run) {
+    const ending=account.ninthLight.ending;
+    text(parent,'两处冰缘水域，任选一处减速记下实况。风浪不合适就往外退，改天再来。');
+    for (const site of iceStations) {
+      const recorded=ending[site.id], mark=this.iceMark(site), blocked=recorded?'':this.iceBlock(site);
+      const group=actions(parent);
+      if (mark) button(group,'ice-map-'+site.id,'标出'+site.name,()=>UI.locateOnChart(mark));
+      if (!recorded) {
+        button(group,'ice-read-'+site.id,'记录'+site.name+'实况',()=>run(()=>this.observeIce(site.id)),!!blocked);
+        text(parent,site.name+'：'+(blocked || '现在可以记录。'),'story-source');
+      } else text(parent,site.name+' · '+recorded.clock+' 已记下。','story-source');
+    }
+  },
+  endingOffice(parent,account,port,run) {
+    const ending=account.ninthLight.ending;
+    if (!ending.archive) {
+      text(parent,words.iceIntro);
+      const controls=actions(parent);
+      button(controls,'north-map','标出北冕外海',()=>this.mark('polar-drift'));
+      this.iceOffice(parent,account,run);
+      if (iceReady(ending)) {
+        text(parent,words.iceReturn);
+        button(actions(parent),'north-archive','与伊莱核对最后手记和南归签收条',()=>run(()=>this.northernArchive()),port?.id!=='cape');
+      }
+      return;
+    }
+    text(parent,[words.finalJournal,words.returnReceipt,words.keeperReturn]);
+    const place=this.endingPlace(), controls=actions(parent);
+    button(controls,'bay-map','标出归帆湾泊位',()=>UI.locateOnChart(homeBayBerth));
+    if (place==='bay') {
+      text(parent,account.homeBay.owned?'船已停在归帆湾。灯塔就在栈桥后面。':'可以在归帆湾面板记下这个泊位，也可以只在这里写一页手记。');
+      button(controls,'finish-lamp',endingNames.lamp,()=>run(()=>this.finish('lamp')),!account.homeBay.owned);
+    } else if (!place) text(parent,'在灯岬收帆停稳，或到归帆湾系好浮标，再写最后一页。');
+    for (const kind of ['public','warning','private']) {
+      button(controls,'finish-'+kind,endingNames[kind],()=>run(()=>this.finish(kind)),!place || (ending.choice?.kind===kind && ending.choice?.place===place));
+    }
+    if (ending.choice) text(parent,words['finish_'+ending.choice.kind]);
+    if (ending.choice) text(parent,'手记仍随船保存。出海、回港、补完旧航迹，都照常。');
+  },
+  endingPapers(parent,account) {
+    const ending=account.ninthLight.ending;
+    for (const site of iceStations) {
+      const entry=ending[site.id];
+      if (!entry) continue;
+      this.paper(parent,'ice-'+site.id,site.name+'实况',[entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z),
+        '风速 '+Math.round(entry.wind*1.944)+' 节，浪高 '+entry.waves.toFixed(1)+' 米。'],'亲历 · 船上测候');
+      button(actions(parent),'ice-mark-'+site.id,'标记这次测候的船位',()=>UI.locateOnChart({
+        id:'ice-reading-'+site.id,kind:'sounding',name:site.name+'实况',x:entry.x,z:entry.z,R:8,radius:25,description:entry.clock+' · 冰缘测候'
+      }));
+    }
+    if (ending.archive) {
+      this.paper(parent,'final-journal','观测站最后手记',words.finalJournal,'灯岬留底 · 北方观测站抄录');
+      this.paper(parent,'return-receipt','南归签收条',words.returnReceipt,'灯岬留底 · 补给船签收抄录');
+    }
+    if (ending.first) this.paper(parent,'first-ending','第一次写下的归帆记录',words['finish_'+ending.first.kind],
+      ending.first.clock+' · '+(ending.first.place==='bay'?'归帆湾':'灯岬港'));
+    if (ending.choice && (ending.first.kind!==ending.choice.kind || ending.first.place!==ending.choice.place))
+      this.paper(parent,'current-ending','后来添上的一页',words['finish_'+ending.choice.kind],
+        ending.choice.clock+' · '+(ending.choice.place==='bay'?'归帆湾':'灯岬港'));
   },
   routePapers(parent,account) {
     const routes=account.ninthLight.routes, whale=routes.whale;

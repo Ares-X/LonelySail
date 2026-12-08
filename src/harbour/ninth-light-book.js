@@ -1,4 +1,4 @@
-import { SeaRegions } from '../world/geography.js';
+import { SeaRegions, Globe, chartedWorldLand } from '../world/geography.js';
 
 // Story choices live in the account; completed voyages remain in their own books.
 const pineSources=['original','copy','archive'];
@@ -7,11 +7,12 @@ const campNotes=['welcome','weather'];
 
 export const ninthLightBook={
   section:'ninthLight',
-  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null}}; },
+  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},ending:{south:null,west:null,archive:false,first:null,choice:null}}; },
   validate(book) {
     const {letter,pine,compared,mail,note,tracking,migration}=book;
     validateMigration(migration,mail);
     validateRoutes(book.routes,migration.compared);
+    validateEnding(book.ending,book.routes.north);
     if (typeof letter!=='boolean' || typeof compared!=='boolean' || typeof tracking!=='boolean' ||
         pine!==null && !pineSources.includes(pine) || mail!==null && !mailSources.includes(mail) ||
         note!==null && !campNotes.includes(note) || compared && (!letter || !pine) ||
@@ -26,7 +27,7 @@ export function coastalWork(account) {
   if (account.salvage.landed>0 || Object.values(account.salvage.returned).some(items=>items.length>0)) return 'salvage';
   if (Object.values(account.fishMarket.hold).some(lot=>lot.count>0)) return 'fish';
   if (account.journal.discoveries.length || account.journal.photos.length ||
-      account.ninthLight.migration.star || account.ninthLight.migration.fish || account.ninthLight.routes.whale ||
+      account.ninthLight.migration.star || account.ninthLight.migration.fish || account.ninthLight.routes.whale || account.ninthLight.ending.south || account.ninthLight.ending.west ||
       account.ninthLight.pine==='original' || account.ninthLight.pine==='copy') return 'journal';
   return null;
 }
@@ -76,7 +77,7 @@ export function leaveCampNote(account,note) {
 
 export function storyChapter(account) {
   const book=account.ninthLight;
-  return book.routes.north ? 8 : book.routes.east || book.routes.west ? 7 : book.migration.compared ? 5 : book.mail ? 4 : book.compared ? 3 : book.letter ? 2 : 1;
+  return book.ending.archive ? 9 : book.routes.north ? 8 : book.routes.east || book.routes.west ? 7 : book.migration.compared ? 5 : book.mail ? 4 : book.compared ? 3 : book.letter ? 2 : 1;
 }
 
 // A sighting is a dated local observation, not proof of a migration route.
@@ -174,5 +175,67 @@ export function compareNorthRoute(account,side) {
     throw Error('先把一份旧登记或救援回执带来。');
   if (routes.north) return false;
   routes.north=side;
+  return true;
+}
+
+ 
+// Two survey areas outside the existing glacier geometry. The runtime also
+// sounds the actual coast and checks conditions before writing a reading.
+const glacier=chartedWorldLand.find(part=>part.glacier);
+export const iceStations=[
+  {id:'south',name:'冰川南缘',x:glacier.x-250,z:glacier.z-1620,radius:230},
+  {id:'west',name:'冰川西缘',x:glacier.x-1560,z:glacier.z-480,radius:230}
+];
+export function atIceStation(site,x,z) {
+  return !!site && Number.isFinite(x) && Number.isFinite(z) &&
+    Math.hypot(Globe.dx(x-site.x),z-site.z)<=site.radius &&
+    SeaRegions.at(x,z)?.id==='polar-drift';
+}
+function validClock(clock) {return typeof clock==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock);}
+function validIceReading(site,reading) {
+  return !!reading && atIceStation(site,reading.x,reading.z) && validClock(reading.clock) &&
+    Number.isFinite(reading.wind) && reading.wind>=0 && reading.wind<=100 &&
+    Number.isFinite(reading.waves) && reading.waves>=0 && reading.waves<=2.3;
+}
+export function iceReady(ending) {return !!(ending.south || ending.west);}
+export const endingChoices=['private','public','warning','lamp'];
+function validEndingChoice(value) {
+  return !!value && endingChoices.includes(value.kind) && ['cape','bay'].includes(value.place) &&
+    validClock(value.clock) && (value.kind!=='lamp' || value.place==='bay');
+}
+function validateEnding(ending,north) {
+  if (!ending || typeof ending.archive!=='boolean' ||
+      iceStations.some(site=>ending[site.id]!==null && !validIceReading(site,ending[site.id])) ||
+      (ending.archive && (!north || !iceReady(ending))) ||
+      (!!ending.first!==!!ending.choice) ||
+      (ending.first!==null && (!ending.archive || !validEndingChoice(ending.first) || !validEndingChoice(ending.choice))))
+    throw Error('第九盏灯的北行与归帆记录无效。');
+}
+export function recordIceReading(account,id,reading) {
+  const site=iceStations.find(s=>s.id===id);
+  if (!validIceReading(site,reading)) throw Error('这页冰缘记录的船位或海况对不上。');
+  const ending=account.ninthLight.ending;
+  if (ending[id]) return false;
+  const {x,z,clock,wind,waves}=reading;
+  ending[id]={x,z,clock,wind,waves};
+  return true;
+}
+export function readNorthernArchive(account) {
+  const book=account.ninthLight;
+  if (!book.routes.north || !iceReady(book.ending)) throw Error('先带回北行航迹与一页冰缘实况。');
+  if (book.ending.archive) return false;
+  book.ending.archive=true;
+  return true;
+}
+export function finishNinthLight(account,kind,place,clock) {
+  const ending=account.ninthLight.ending, choice={kind,place,clock};
+  if (!ending.archive || !validEndingChoice(choice)) throw Error('先把北方的手记和签收条整理好。');
+  if (kind==='lamp' && !account.homeBay.owned) throw Error('在归帆湾记下自己的泊位后，就能点灯。');
+  // Lighting the real home bay lamp is part of the same ledger transaction.
+  const lightChanged=kind==='lamp' && !account.homeBay.lit;
+  if (kind==='lamp') account.homeBay.lit=true;
+  if (ending.choice?.kind===kind && ending.choice?.place===place) return lightChanged;
+  ending.first ??= choice;
+  ending.choice=choice;
   return true;
 }

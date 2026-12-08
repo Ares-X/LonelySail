@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { AccountSchema } from '../src/storage/account-schema.js';
 import {
   ninthLightBook,coastalWork,acceptKeeperLetter,recordPineLog,comparePineLog,
-  recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady,recordWhaleSighting,readRouteEvidence,compareNorthRoute
+  recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady,recordWhaleSighting,readRouteEvidence,compareNorthRoute,
+  iceStations,atIceStation,recordIceReading,readNorthernArchive,finishNinthLight
 } from '../src/harbour/ninth-light-book.js';
 
 import { SeaRegions } from '../src/world/geography.js';
@@ -259,5 +260,64 @@ test('old fourth-chapter saves migrate and damaged route combinations are reject
   for (const damage of [r=>r.north='east',r=>r.east='field',r=>r.west='unknown']) {
     const broken=fresh();afterMigration(broken);damage(broken.ninthLight.routes);
     assert.throws(()=>readBack(broken),/旧航迹/);
+  }
+});
+
+function northbound(a,side='west') {
+  afterMigration(a);readRouteEvidence(a,side,'archive');compareNorthRoute(a,side);
+}
+const iceReading=(site)=>({x:site.x,z:site.z,clock:'07:40',wind:6,waves:1.2});
+test('ice observations are real regional records, independent of quest order',()=>{
+  const a=fresh(), old=fresh();delete old.ninthLight.ending;
+  assert.deepEqual(readBack(old).ninthLight.ending,ninthLightBook.fresh().ending);
+  for (const site of iceStations) assert.equal(atIceStation(site,site.x,site.z),true);
+  const [south,west]=iceStations;
+  assert.throws(()=>recordIceReading(a,'south',iceReading(west)),/船位/);
+  assert.throws(()=>recordIceReading(a,'south',{...iceReading(south),waves:2.31}),/海况/);
+  assert.throws(()=>recordIceReading(a,'south',{...iceReading(south),clock:'29:00'}),/海况/);
+  assert.equal(recordIceReading(a,'south',iceReading(south)),true);
+  assert.equal(recordIceReading(a,'south',{...iceReading(south),wind:8}),false);
+  assert.equal(coastalWork(a),'journal');
+  assert.throws(()=>readNorthernArchive(a),/北行/);
+  northbound(a);
+  assert.equal(storyChapter(a),8);
+  assert.equal(readNorthernArchive(a),true);
+  assert.equal(readNorthernArchive(a),false);
+  assert.equal(storyChapter(readBack(a)),9);
+  assert.equal(recordIceReading(a,'west',iceReading(west)),true);
+  assert.deepEqual(readBack(a).ninthLight.ending.south,iceReading(south));
+});
+test('the finale can be finished at the public cape without property, and choices remain editable',()=>{
+  const a=fresh(), coins=a.coins;
+  northbound(a,'east');
+  assert.throws(()=>readNorthernArchive(a),/冰缘/);
+  recordIceReading(a,'west',iceReading(iceStations[1]));readNorthernArchive(a);
+  assert.throws(()=>finishNinthLight(a,'lamp','cape','10:00'),/签收/);
+  assert.throws(()=>finishNinthLight(a,'lamp','bay','10:00'),/泊位/);
+  assert.equal(finishNinthLight(a,'private','cape','10:00'),true);
+  assert.equal(finishNinthLight(a,'private','cape','11:00'),false);
+  assert.equal(finishNinthLight(a,'warning','cape','11:00'),true);
+  const b=readBack(a);
+  assert.equal(b.ninthLight.ending.first.kind,'private');
+  assert.equal(b.ninthLight.ending.choice.kind,'warning');
+  assert.equal(b.coins,coins);assert.equal(b.homeBay.owned,false);
+});
+test('an existing home bay lamp is lit atomically, with no purchase or repeat reward',()=>{
+  const a=fresh(),coins=a.coins;northbound(a);
+  recordIceReading(a,'south',iceReading(iceStations[0]));readNorthernArchive(a);
+  a.homeBay.owned=true;
+  assert.equal(finishNinthLight(a,'lamp','bay','22:30'),true);
+  assert.equal(a.homeBay.lit,true);
+  assert.equal(finishNinthLight(a,'lamp','bay','23:00'),false);
+  a.homeBay.lit=false;
+  assert.equal(finishNinthLight(a,'lamp','bay','23:00'),true);
+  assert.equal(a.homeBay.lit,true);assert.equal(readBack(a).coins,coins);
+  assert.equal(readBack(a).ninthLight.ending.first.clock,'22:30');
+  a.homeBay.lit=false;assert.equal(readBack(a).homeBay.lit,false);
+});
+test('broken northern or finale records fail the same account validation',()=>{
+  for (const change of [e=>e.archive=true,e=>e.south={x:0,z:0},e=>e.choice={kind:'public',place:'cape',clock:'12:00'}]) {
+    const a=fresh();northbound(a);change(a.ninthLight.ending);
+    assert.throws(()=>readBack(a),/北行与归帆/);
   }
 });
