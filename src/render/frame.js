@@ -26,7 +26,8 @@ import {
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
-import { drawOceanSurface, oceanGridCenter } from './passes/ocean.js';
+import { drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
+import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, sceneStorageRange } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
@@ -81,7 +82,7 @@ function drawVoyageFrame(omit, timer) {
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
+  beginMirror(mirrorBlurLevels(W));
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
@@ -89,10 +90,9 @@ function drawVoyageFrame(omit, timer) {
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
-  drawLightning(mirrorVP,mirrorEye,RT.mirrorW,RT.mirrorH,true);
+  drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
+  finishMirror();
   timer?.end();
   gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);

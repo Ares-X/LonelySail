@@ -176,6 +176,10 @@ function releaseSceneTargets() {
   }
   if (RT.mirrorDepth) gl.deleteRenderbuffer(RT.mirrorDepth);
   RT.mirrorDepth=null;
+  if (RT.mirrorHalf) {
+    gl.deleteFramebuffer(RT.mirrorHalf.fbo); gl.deleteTexture(RT.mirrorHalf.tex); gl.deleteRenderbuffer(RT.mirrorHalf.depth);
+  }
+  RT.mirrorHalf=null;
   for (const b of RT.bl) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
   RT.bl=[];
   RT.w=RT.h=0;
@@ -205,6 +209,18 @@ function allocateSceneTargets(w,h,profile) {
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, RT.mirrorW, RT.mirrorH);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
   requireSceneTarget(RT.mirrorFBO && RT.mirrorTex && RT.mirrorDepth,'水面倒影');
+  // Rough or unlit water blurs the mirror by a whole mip level or more;
+  // the mirrored scene is then drawn at half size.
+  const halfW=RT.mirrorW>>1, halfH=RT.mirrorH>>1;
+  if (Math.min(halfW,halfH)>=48) {
+    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:makeTex(halfW,halfH,true)};
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    half.fbo=makeFBO(half.tex);
+    half.depth=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, half.depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, halfW, halfH);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, half.depth);
+    requireSceneTarget(half.fbo && half.tex && half.depth,'半幅水面倒影');
+  }
   RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
   RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
   gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);

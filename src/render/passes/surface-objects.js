@@ -20,10 +20,11 @@ import { Birds } from '../../wildlife/seabirds.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
-  coastalDetail, drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
+  drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
 } from '../scene-resources.js';
 import { coastMaterials } from '../static-targets.js';
 import { RT } from '../targets.js';
+import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
 import { Cabin } from '../../voyage/cabin.js';
 import { FogWater } from '../../harbour/fog-water.js';
@@ -164,7 +165,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
-  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?RT.mirrorH*.84*viewScale:mainFocalPixels;
+  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
   for (const I of Islands.active) {
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
     if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
@@ -190,7 +191,6 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
       const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
-      const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
       const mainCellPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
       // Begin filling the next survey before new vertices become visible.
       surveyLevel=mainCellPixels<.38?2:mainCellPixels<1.?1:0;
@@ -199,7 +199,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
         // In the mirror the eye is below the waterline and sees both sides
         // of clipped shoreline triangles. The main view sees the upward face.
         if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-        if(drawLand)drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
+        if(drawLand)drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels);
         if(!mirrored)gl.disable(gl.CULL_FACE);
       }else m=islHorizon;
     }else{

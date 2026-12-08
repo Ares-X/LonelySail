@@ -14,6 +14,7 @@ import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
 import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import { RT } from './targets.js';
+import { MirrorView } from './mirror-target.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { FogWater } from '../harbour/fog-water.js';
@@ -122,9 +123,9 @@ const harbourPassObjects=[];
 function drawHarbourObjects(P,pass,lights) {
   const {vp,eye,frameTime,mirrored}=pass, objects=harbourPassObjects;
   objects.length=0;
-  pass.framebuffer=mirrored ? RT.mirrorFBO : RT.ms || RT.sceneFBO;
-  pass.width=mirrored ? RT.mirrorW : RT.w;
-  pass.height=mirrored ? RT.mirrorH : RT.h;
+  pass.framebuffer=mirrored ? MirrorView.fbo : RT.ms || RT.sceneFBO;
+  pass.width=mirrored ? MirrorView.w : RT.w;
+  pass.height=mirrored ? MirrorView.h : RT.h;
   for (const port of HarbourScene.ports) {
     if (!visibleHarbourPort(port,eye,vp,frameTime)) continue;
     lightHarbourPort(port);
