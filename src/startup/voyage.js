@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { runtimeHalted } from './runtime-status.js';
-import { bootRoot, getModelFiles, releaseLaunchListener, requestDeparture } from './cover-state.js';
+import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
 import { DEPARTURE, sleeperBank } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
@@ -22,7 +22,8 @@ import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, TempleView, templeSite } from '../navigation/chart.js';
+import { Chart, templeSite } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -38,12 +39,10 @@ import { S } from '../voyage/state.js';
 import { step } from '../voyage/simulation.js';
 import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
-import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { watchGraphicsRecovery } from './graphics-recovery.js';
 import { observeVoyagePauses, resetVoyageClock, scenePresented } from './frame-loop.js';
 import { render, startVoyageRenderer } from '../render/coordinator.js';
@@ -136,7 +135,9 @@ function setSail(manual=false) {
 
 function startVoyage() {
   installHelmInput();
-  const modelsReady=prepareVoyageModels(getModelFiles());
+  // The berth cargo is in the first frame. The camp, turtle, cabin and wreck models
+  // parse when their scene first asks for them, from the file this document retained.
+  const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>!isOnDemandModel(url)));
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes();
@@ -144,8 +145,8 @@ function startVoyage() {
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
-  Galley.init(); ShoreSalvage.init(); MailRelay.init(); Archaeology.init();
-  PortOffice.init(); FogVoyage.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
+  Galley.init(); ShoreSalvage.init(); Archaeology.init();
+  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||

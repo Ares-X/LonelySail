@@ -1,4 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
+import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage, voyages } from '../voyage/catalog.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
@@ -21,9 +22,8 @@ import { DeckWalk } from '../voyage/deck-walk.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import {
-  Chart, TempleView, bearingDeg, bearingText, compassPoint, distanceText, noGoAngle
-} from '../navigation/chart.js';
+import { Chart, bearingDeg, bearingText, compassPoint, distanceText, noGoAngle } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
   TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
@@ -36,7 +36,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { S } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -49,22 +49,6 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { activateVoyageAudio, setSail } from '../startup/voyage.js';
 
 /* ---------- HUD ---------- */
-const skySymbols = {
-  clear: '<circle cx="32" cy="32" r="7"/><path d="M32 19v-3m0 32v-3M19 32h-3m32 0h-3M23 23l-2-2m22 22-2-2m0-18 2-2M23 41l-2 2"/>',
-  night: '<path d="M39 20a13 13 0 1 0 5 21 14 14 0 0 1-5-21Z"/><path d="M44 23v5m-2.5-2.5h5"/>',
-  cloud: '<path d="M20 39a6 6 0 0 1 0-12 9 9 0 0 1 17-3 7.5 7.5 0 1 1 5 15Z"/>',
-  overcast: '<path d="M25 25a6 6 0 0 1 11-4 5 5 0 0 1 7 5m-21 12a5 5 0 0 1 0-10 7 7 0 0 1 13-2 6 6 0 1 1 4 12Z"/><path d="M23 42h16"/>',
-  drizzle: '<path d="M22 33a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 4 12Zm5 6-1 2m10-1-1 2"/>',
-  rain: '<path d="M21 34a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 5 12Zm4 5-2 5m10-5-2 5m10-5-2 5"/>',
-  heavyRain: '<path d="M21 32a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 5 12Zm1 5-3 6m10-7-4 8m11-7-3 6m10-7-4 8"/>',
-  downpour: '<path d="M21 30a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 5 12Zm2 5-3 6m10-7-5 10m12-9-3 6m10-7-5 10m-17 0-1 2m11-2-1 2"/>',
-  storm: '<path d="M22 33a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 4 12h-4"/><path d="m31 29-6 10h7l-3 8 12-13h-8l3-5" fill="#d5ad69" stroke-width="1"/>',
-  gale: '<path d="M17 28h18a5 5 0 1 0-5-5m-10 11h23a4 4 0 1 0-4-4m-22 9h14a4 4 0 1 1-4 4"/>',
-  tempest: '<path d="M17 26h17a5 5 0 1 0-5-5m-10 11h24a4 4 0 1 0-4-4m-21 14q5 1 10-5-1 5 3 6 5 1 12-5"/>',
-  breeze: '<path d="M19 30h17a4 4 0 1 0-4-4m-11 10h10q5 0 7-3"/>',
-  fog: '<path d="M20 25h20m-16 5h21m-27 5h23m-18 5h20"/>',
-  calm: '<path d="M18 29q5-4 10 0t10 0t9 0m-29 8q5-4 10 0t10 0t9 0"/>',
-};
 function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
@@ -81,16 +65,12 @@ function skyReading(W, sunY=Sky.sunDir[1]) {
   return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
 }
 const UI = {
-  toastT: 0, t: 0, chartT: 0, hidden: false, weatherSign: '', previewHotkeys: true,
+  toastT: 0, t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
-    let ticks = '';
-    for (let i = 0; i < 36; i++) {
-      const len = i%3 === 0 ? 4 : 1.8;
-      ticks += '<path class="ticks" d="M32 7v' + len + '" transform="rotate(' + i*10 + ' 32 32)"/>';
-    }
-    for (const g of document.querySelectorAll('.dial-case')) {
-      g.innerHTML = '<circle class="rim" cx="32" cy="32" r="30"/><circle class="track" cx="32" cy="32" r="27"/>' + ticks;
-    }
+    CompassTape.init();
+    // Secondary readouts settle back after a few quiet seconds; any input brings them forward.
+    const wake = () => { this.quiet = 0; };
+    for (const type of ['pointerdown','pointermove','keydown','wheel']) addEventListener(type, wake, {passive:true});
     for (const id of ['chart','help','fleet']) {
       const panel = byId(id);
       byId(id+'-open').onclick = () => this.togglePanel(id);
@@ -148,13 +128,11 @@ const UI = {
     };
     byId('trim-mode').onclick = () => this.toggleTrim();
     if (!voyage && !fromRlyeh) {
-      try { manualPace.fast=localStorage.getItem('lone-sail.manual-pace')==='3'; } catch {}
+      manualPace.fast=readLocal('lone-sail.manual-pace')==='3';
     }
     byId('manual-pace').onclick=()=>{
       manualPace.fast=!manualPace.fast;
-      if (!voyage && !fromRlyeh) {
-        try { localStorage.setItem('lone-sail.manual-pace',manualPace.fast?'3':'1'); } catch {}
-      }
+      if (!voyage && !fromRlyeh) writeLocal('lone-sail.manual-pace',manualPace.fast?'3':'1');
       manualPace.sync();
     };
     TouchHelm.init();
@@ -164,31 +142,29 @@ const UI = {
     });
     for (const id of ['volM','volA']) {
       const slider=byId(id), key='lone-sail.'+id;
-      try {
-        const raw=localStorage.getItem(key), value=Number(raw);
-        if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
-      } catch {}
+      const raw=readLocal(key), value=Number(raw);
+      if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
       slider.addEventListener('input', () => {
-        try { localStorage.setItem(key,slider.value); } catch {}
+        writeLocal(key,slider.value);
         this.applyVol();
       });
     }
     for(const [id,layer] of [['camp-fire-sound','fireOn'],['camp-roof-sound','rainOn']]){
       const input=byId(id), key='lone-sail.'+id;
-      try { input.checked=localStorage.getItem(key)!=='0'; } catch {}
+      input.checked=readLocal(key)!=='0';
       CampAudio[layer]=input.checked;
       input.addEventListener('change',()=>{
-        try { localStorage.setItem(key,input.checked?'1':'0'); } catch {}
+        writeLocal(key,input.checked?'1':'0');
         CampAudio.setEnabled(layer,input.checked);
       });
     }
-    try { Snd.musicOn=localStorage.getItem('lone-sail.music-muted')!=='1'; } catch {}
+    Snd.musicOn=readLocal('lone-sail.music-muted')!=='1';
     byId('music-toggle').onclick=()=>this.toggleMusic();
     this.applyVol();
     if (graphicsRecoveryMode) {
       byId('graphics-recovery-note').hidden=false;
       byId('graphics-normal').onclick=()=>{
-        try { sessionStorage.removeItem(graphicsRecoveryKey); } catch {}
+        removeSession(graphicsRecoveryKey);
         const url=new URL(location.href);
         if (url.searchParams.get('graphics')==='safe') url.searchParams.delete('graphics');
         if (url.href===location.href) location.reload();
@@ -197,40 +173,36 @@ const UI = {
     }
     const quality = byId('qual'), autoQuality = byId('auto-quality');
     const eco = byId('eco-quality');
-    try {
-      const saved = Number(localStorage.getItem('lone-sail.quality'));
-      if (saved >= +quality.min && saved <= +quality.max) {
-        quality.value = String(saved); RT.quality = +quality.value;
-        RenderResolution.automatic = false;
-      }
-    } catch {}
-    try { RenderResolution.eco=localStorage.getItem('lone-sail.eco-quality')==='1'; } catch {}
+    const saved = Number(readLocal('lone-sail.quality'));
+    if (saved >= +quality.min && saved <= +quality.max) {
+      quality.value = String(saved); RT.quality = +quality.value;
+      RenderResolution.automatic = false;
+    }
+    RenderResolution.eco=readLocal('lone-sail.eco-quality')==='1';
     eco.checked=RenderResolution.eco;
     eco.addEventListener('change', () => {
       RenderResolution.observe(0);
       RenderResolution.eco=eco.checked;
-      try { localStorage.setItem('lone-sail.eco-quality',String(+eco.checked)); } catch {}
+      writeLocal('lone-sail.eco-quality',String(+eco.checked));
     });
     autoQuality.checked = quality.disabled = RenderResolution.automatic;
     autoQuality.addEventListener('change', () => {
       RenderResolution.automatic = quality.disabled = autoQuality.checked;
       RenderResolution.level = 6;
       RenderResolution.observe(0);
-      try {
-        if (autoQuality.checked) localStorage.removeItem('lone-sail.quality');
-        else localStorage.setItem('lone-sail.quality', quality.value);
-      } catch {}
+      if (autoQuality.checked) removeLocal('lone-sail.quality');
+      else writeLocal('lone-sail.quality', quality.value);
     });
     quality.addEventListener('input', () => {
       RT.quality = +quality.value;
-      try { localStorage.setItem('lone-sail.quality', quality.value); } catch {}
+      writeLocal('lone-sail.quality', quality.value);
     });
-    try { this.previewHotkeys = localStorage.getItem('lone-sail.preview-hotkeys') !== '0'; } catch {}
+    this.previewHotkeys = readLocal('lone-sail.preview-hotkeys') !== '0';
     const previewKeys = byId('preview-hotkeys');
     previewKeys.checked = this.previewHotkeys;
     previewKeys.addEventListener('change', () => {
       this.previewHotkeys = previewKeys.checked;
-      try { localStorage.setItem('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0'); } catch {}
+      writeLocal('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0');
     });
     byId('save-export').onclick = () => SaveArchive.exportFile();
     if (isVoyagePreview()) {
@@ -244,13 +216,11 @@ const UI = {
       e.target.value = '';
       if (file) await SaveArchive.importFile(file);
     };
-    try {
-      const notice=sessionStorage.getItem(voyageStoragePrefix+'import-result');
-      if (notice) {
-        sessionStorage.removeItem(voyageStoragePrefix+'import-result');
-        byId('save-status').textContent=notice; this.toast(notice);
-      }
-    } catch {}
+    const notice=readSession(voyageStoragePrefix+'import-result');
+    if (notice) {
+      removeSession(voyageStoragePrefix+'import-result');
+      byId('save-status').textContent=notice; this.toast(notice);
+    }
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
     const course = byId('scene-course'), depart = byId('scene-sail');
@@ -308,12 +278,16 @@ const UI = {
       finally { delete form.dataset.saving; this.syncFleetIdentity(); }
     };
     for (const ship of [...FLEET].sort((a,b)=>a.price-b.price)) {
+      const wrap = document.createElement('article');
+      wrap.className = 'fleet-card';
+      wrap.dataset.vessel = ship.id;
       const card = document.createElement('button'); card.className = 'fleet-ship';
       card.type='button';
       card.dataset.ship = ship.id;
       card.innerHTML = `<canvas width="320" height="196" aria-hidden="true"></canvas>
         <span class="ship-profile"><span class="ship-state"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>驾驶中</span>
           <bdi class="ship-name"></bdi><span class="ship-handling">${ship.handling}</span>
+          <span class="ship-pills"></span>
           <span class="ship-spec"><span class="ship-type">${Shipyard.grades[ship.grade]} · ${ship.type}</span><span class="ship-length">船长 ${ship.length} 米</span><span class="ship-length">空载 ${(waterplanes.get(ship).hydro.dryMassKg/1000).toFixed(1)} 吨</span><span class="ship-length">载重 ${ship.capacityKg} 公斤</span><span class="ship-length">吃水 ${keelDraft(ship).toFixed(2)} 米</span><span class="ship-length">抗浪 ${Math.round(ship.seaworthiness*100)}</span><span class="ship-length">舵效 ${Math.round(ship.helm*100/ship.inertia)}</span><span class="ship-length" data-load hidden></span></span>
           <span class="ship-note">${ship.note}</span><span class="ship-board"></span>
         </span>`;
@@ -341,7 +315,11 @@ const UI = {
           this.markShip();
         }
       };
-      list.append(card);
+      const extra = document.createElement('div');
+      extra.className = 'ship-extra';
+      extra.hidden = true;
+      wrap.append(card, extra);
+      list.append(wrap);
     }
     this.markShip();
     addEventListener('ledgerchange',()=>{
@@ -468,22 +446,137 @@ const UI = {
     this.toast(i < 0 ? '逐渐恢复自然天气' : '天气渐转' + OVR[i].name);
   },
   markShip(resetIdentity=false) {
-    const list=byId('fleet-list');
-    const preview=isVoyagePreview(), account=Ledger.state;
-    for (const card of list.children) {
+    const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
+    const preview=isVoyagePreview(), account=Ledger.state, port=PortOffice.atPort();
+    const runFleetAction=async fn=>{
+      if (this.fleetBusy) return;
+      this.fleetBusy=true; this.markShip();
+      try {
+        const msg=await fn();
+        byId('fleet-status').textContent=typeof msg==='string'?msg:'';
+      } catch (err) { byId('fleet-status').textContent=err.message; }
+      finally { this.fleetBusy=false; this.markShip(); }
+    };
+    if (seaStrip) {
+      if (preview || !Ledger.loaded) {
+        seaStrip.hidden=true;
+      } else {
+        seaStrip.hidden=false;
+        const s=Shipyard.seamanship(account);
+        const salvageCount=Object.keys(account.fleet.salvage || {}).length;
+        const wrecks=(account.navigation?.wrecks || []).length;
+        seaStrip.replaceChildren();
+        const items=[
+          ['领航历', s.helm.turn+' 笔交割'+(s.helm.lens?' · 灯塔已亮':'')],
+          ['渔火历', '鱼谱 '+s.hearth.species+' 种 · 交菜 '+s.hearth.orders+' 次'],
+          ['博物历', '实拍 '+s.lore.photos+' · 发现 '+s.lore.discoveries+(s.lore.weather?' · 已测候':'')],
+          ['钱袋与船险', account.coins+' 银币'+(salvageCount?' · 待打捞 '+salvageCount:'')+(wrecks?' · 沉船标 '+wrecks:'')]
+        ];
+        for (const [label,val] of items) {
+          const cell=document.createElement('div'); cell.className='seamanship-cell';
+          const dt=document.createElement('span'); dt.textContent=label;
+          const dd=document.createElement('strong'); dd.textContent=val;
+          cell.append(dt,dd); seaStrip.append(cell);
+        }
+      }
+    }
+    for (const wrap of list.children) {
+      const card=wrap.querySelector('.fleet-ship');
+      const extra=wrap.querySelector('.ship-extra');
       const ship=FLEET.find(item=>item.id===card.dataset.ship);
       const aboard=ship===Boat.ship, owned=!!account.fleet.owned[ship.id];
+      const salvage=!preview && account.fleet.salvage?.[ship.id];
+      const unlock=Shipyard.unlockStatus(ship,account);
+      const val=Shipyard.valuation(ship,account.shipyard);
+      const policy=owned && ship.price>0 ? Shipyard.policyOf(ship.id,account.shipyard) : null;
+      const wasOpen=!!extra.querySelector('details.ship-unlock')?.open;
+      wrap.dataset.aboard=String(aboard);
+      wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':unlock.unlocked?'unlocked':'locked';
       card.setAttribute('aria-pressed', String(aboard));
-      setReadout(card.querySelector('.ship-name'), Shipyard.displayName(ship));
-      const block=!preview && (Shipyard.berthBlock(ship,account) || (!owned && account.coins<ship.price?'银币不足':''));
+      setReadout(card.querySelector('.ship-name'), salvage?.name || Shipyard.displayName(ship));
+      const pills=card.querySelector('.ship-pills');
+      pills.replaceChildren();
+      const addPill=(text,tone)=>{
+        const tag=document.createElement('span'); tag.className='ship-pill'; tag.dataset.tone=tone; tag.textContent=text; pills.append(tag);
+      };
+      if (!preview && Ledger.loaded) {
+        if (salvage) {
+          addPill('待打捞 · 30% = '+salvage.fee+' 银币','salvage');
+        } else if (owned && ship.price>0) {
+          addPill(policy?'已投保 · 余 '+policy.remaining+'/'+policy.total+' 期':'未投保 · 海难即失船', policy?'insured':'uninsured');
+          addPill('总值 '+val.total+' · 捞 '+val.salvageFee,'value');
+        } else if (owned && !ship.price) {
+          addPill('免费兜底船','free');
+        } else if (ship.price>0) {
+          addPill(unlock.unlocked?'优待凭照已解锁':'可商行直购 · 免任务', unlock.unlocked?'voucher':'direct');
+          if (!unlock.unlocked) addPill('优待价 '+unlock.price,'muted');
+        }
+      }
+      const needCoins=!owned && !salvage && account.coins<unlock.activePrice;
+      const block=!preview && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
       card.disabled=!aboard && (this.fleetBusy || (!preview && (!Ledger.loaded || !!block)));
-      const action=preview?'试航':owned?'已购 · 换乘':'购买 · '+ship.price+' 银币';
-      card.querySelector('.ship-board').textContent=block?action+' · '+block:action;
+      let action;
+      if (preview) action='试航';
+      else if (salvage) action='沉没待打捞 · '+salvage.fee+' 银币';
+      else if (owned) action='已购 · 换乘';
+      else if (unlock.unlocked) action='优待购船 · '+unlock.price+' 银币';
+      else action='商行直购 · '+unlock.directPrice+' 银币';
+      card.querySelector('.ship-board').textContent=block && !salvage?action+' · '+block:action;
       const load=card.querySelector('[data-load]');
       load.hidden=!aboard || !Freight.cargoKg;
       if (!load.hidden) load.textContent='载货 '+Number(Freight.cargoKg.toFixed(2))+' 公斤';
+
+      extra.replaceChildren();
+      if (preview || !Ledger.loaded) {
+        extra.hidden=true;
+      } else if (salvage) {
+        extra.hidden=false;
+        Shipyard.renderSalvageEntries(extra, {...account, fleet:{...account.fleet, salvage:{[ship.id]:salvage}}}, port, 'fleet', runFleetAction);
+      } else if (!owned && ship.price>0) {
+        extra.hidden=false;
+        if (unlock.unlocked) {
+          const line=document.createElement('p'); line.className='ship-voucher-ready';
+          const saved=unlock.directPrice-unlock.price;
+          line.textContent='已达优待凭照（三线任一即可），省 '+saved+' 银币（原商行直购 '+unlock.directPrice+'）。';
+          extra.append(line);
+        } else {
+          const details=document.createElement('details'); details.className='ship-unlock'; details.open=wasOpen;
+          const summary=document.createElement('summary');
+          summary.textContent='任务解锁优待价 '+unlock.price+' 银币（省 '+(unlock.directPrice-unlock.price)+'，三线任一即可）';
+          const ul=document.createElement('ul'); ul.className='ship-unlock-list'; ul.setAttribute('role','list');
+          for (const path of unlock.paths) {
+            const li=document.createElement('li'); li.dataset.done=String(path.done);
+            const tag=document.createElement('strong'); tag.textContent=(path.done?'✓ ':'○ ')+path.label;
+            const desc=document.createElement('span'); desc.textContent=path.summary;
+            li.append(tag,desc); ul.append(li);
+          }
+          details.append(summary,ul);
+          extra.append(details);
+        }
+      } else if (owned && ship.price>0) {
+        extra.hidden=false;
+        const bar=document.createElement('div'); bar.className='ship-policy-bar';
+        const info=document.createElement('small');
+        const quote=Shipyard.insuranceQuote(ship,account);
+        info.textContent=policy
+          ? '按船船险余 '+policy.remaining+'/'+policy.total+' 期 · 总费用 '+val.total+'（30% 打捞 '+val.salvageFee+'）'
+          : '未投保 · 总费用 '+val.total+' 银币（投保 4 期需 '+quote.premium+' 银币，沉船可花 '+val.salvageFee+' 打捞）';
+        bar.append(info);
+        if (!policy || policy.remaining<=1) {
+          const ins=document.createElement('button'); ins.type='button'; ins.className='ship-insure-btn';
+          ins.dataset.fleetInsure=ship.id;
+          ins.textContent=(policy?'续保 ':'投保 ')+quote.premium+' 银币';
+          ins.setAttribute('aria-label',Shipyard.displayName(ship)+' · '+ins.textContent);
+          ins.disabled=!port || this.fleetBusy || account.coins<quote.premium;
+          ins.onclick=()=>runFleetAction(()=>Shipyard.insure(port.id,ship.id,quote.premium));
+          bar.append(ins);
+        }
+        extra.append(bar);
+      } else {
+        extra.hidden=true;
+      }
     }
-    const current=list.querySelector('[aria-pressed=true]');
+    const current=list.querySelector('.fleet-card[data-aboard=true]');
     if (current && list.firstElementChild!==current) {
       const focus=current.contains(document.activeElement) && document.activeElement;
       list.prepend(current);
@@ -491,7 +584,9 @@ const UI = {
     }
     this.syncFleetIdentity(resetIdentity);
     const name=Shipyard.displayName(Boat.ship);
-    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type;
+    const activePolicy=Boat.ship.price>0 ? Shipyard.policyOf(Boat.ship.id) : null;
+    const riskSuffix=!preview && Ledger.loaded && Boat.ship.price>0 ? (activePolicy?' · 已投保':' · 未投保') : '';
+    byId('fleet-open').title = '船坞（B） · ' + name + ' · ' + Boat.ship.type + riskSuffix;
     setReadout(byId('deck-vessel'),name);
   },
   syncFleetIdentity(resetFields=false) {
@@ -556,7 +651,7 @@ const UI = {
   },
   toggleMusic() {
     Snd.musicOn=!Snd.musicOn;
-    try { localStorage.setItem('lone-sail.music-muted',Snd.musicOn?'0':'1'); } catch {}
+    writeLocal('lone-sail.music-muted',Snd.musicOn?'0':'1');
     this.applyVol();
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
   },
@@ -572,6 +667,7 @@ const UI = {
     this.chartT -= dt;
     if (byId('chart').open && this.chartT <= 0) { Chart.draw(); this.chartT = .3; }
     this.t -= dt; if (this.hidden || this.t > 0) return; this.t = .1;
+    this.quiet += .1; byId('hud').classList.toggle('settled', this.quiet > 6);
     if (this.surgeButton.disabled && !Waves.surge) {
       this.surgeButton.disabled = false;
       this.surgeButton.textContent = '试一次海啸长浪';
@@ -583,12 +679,9 @@ const UI = {
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
     setReadout(byId('course-read'), bearingText(deg) + ' ' + dir);
-    setReadoutAttribute(byId('rose'), 'transform', 'rotate(' + Boat.heading*180/Math.PI + ' 32 32)');
-    setReadoutAttribute(byId('hour-hand'), 'transform', 'rotate(' + Weather.hour*30 + ' 32 32)');
-    setReadoutAttribute(byId('min-hand'), 'transform', 'rotate(' + (Weather.hour%1)*360 + ' 32 32)');
+    CompassTape.setHeading(deg);
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
-    const [sign, name] = skyReading(W);
-    if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; setReadout(byId('weather-read'), name); }
+    setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
@@ -603,7 +696,7 @@ const UI = {
     const c = this.cx, cx = 95, cy = 92, R = 70;
     c.clearRect(0, 0, this.cv.width, this.cv.height);
     c.save(); c.translate(cx, cy);
-    c.fillStyle = 'rgba(15,42,49,.74)'; c.beginPath(); c.arc(0, 0, R+3, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(6,21,27,.34)'; c.beginPath(); c.arc(0, 0, R+3, 0, TAU); c.fill();
     c.strokeStyle = 'rgba(228,199,143,.75)'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
     // No-go zone and wind arrows: convert world dir to screen (bow up, port left)
     const f = Boat.fwd(), sx = [Math.cos(Boat.heading), -Math.sin(Boat.heading)];

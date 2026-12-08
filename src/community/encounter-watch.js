@@ -6,7 +6,7 @@ import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { manualPace, underway } from '../voyage/routes.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { UI } from '../ui/hud.js';
 import { EncounterVessel } from './encounter-vessel.js';
@@ -159,11 +159,13 @@ const EncounterWatch = {
     });
     join.addEventListener('click',()=>{
       if (!incoming) return;
-      const {code}=incoming;
+      const {code,x,z}=incoming;
       closePreview();
       byId('chart').close();
       setSail(true);
-      enable({code});
+      // An invitation can be opened by its creator in the same browser.
+      // Preserve the meeting point so a host rejoin can rebuild the share link.
+      enable({code},{x,z});
     });
     byId('encounter-invite-decline').addEventListener('click',closePreview);
     byId('encounter-invite-copy').addEventListener('click',async()=>{

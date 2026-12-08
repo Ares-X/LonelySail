@@ -20,13 +20,14 @@ import { Birds } from '../../wildlife/seabirds.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
-  coastalDetail, drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
+  drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
 } from '../scene-resources.js';
 import { coastMaterials } from '../static-targets.js';
 import { RT } from '../targets.js';
+import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
 import { Cabin } from '../../voyage/cabin.js';
-import { FogWater } from '../../navigation/chart.js';
+import { FogWater } from '../../harbour/fog-water.js';
 import { SailTrial } from '../../navigation/pilotage.js';
 import { Fishing } from '../../fishing/angling.js';
 import { CampLife } from '../../camping/life.js';
@@ -138,10 +139,18 @@ function bindCampGround(P) {
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
 }
-function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
+// terrain selects what the land contributes to this draw:
+//   undefined  shaded land, then every object standing on the sea or shore
+//   'depth'    land depth only
+//   'shade'    shaded land only, with its distance from the eye in alpha
+//   'resolve'  land only, copying the pixels shaded by 'shade'
+//   'objects'  the objects alone, over land already in the target
+function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, terrain) {
   const W = Weather.cur, lights = [];
   let batchCount=0;
-  let P = depthOnly ? PR.islDepth : PR.isl;
+  const depthOnly=terrain==='depth' || terrain==='resolve', landOnly=depthOnly || terrain==='shade';
+  const drawLand=terrain!=='objects';
+  let P = terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
   gl.useProgram(P.p);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   if(!depthOnly){
@@ -153,10 +162,13 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
     gl.uniform1i(P.u.uBoatShadow,5); setU(P,'uLightVP',lightVP);
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
+    setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
+  }else if(terrain==='resolve'){
+    setU(P,'uCamPos',eye); gl.uniform1i(P.u.uLand,0);
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
-  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?RT.mirrorH*.84*viewScale:mainFocalPixels;
+  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
   for (const I of Islands.active) {
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
     if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
@@ -182,7 +194,6 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     let surveyLevel=0, hasSurvey=false;
     if(I.bedrock){
       const survey=coastalSurvey(I), nearEdge=Math.max(d-I.R*1.35,I.R*.35);
-      const cellPixels=survey.span/survey.cells*focalPixels/nearEdge;
       const mainCellPixels=survey.span/survey.cells*mainFocalPixels/nearEdge;
       // Begin filling the next survey before new vertices become visible.
       surveyLevel=mainCellPixels<.38?2:mainCellPixels<1.?1:0;
@@ -191,7 +202,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
         // In the mirror the eye is below the waterline and sees both sides
         // of clipped shoreline triangles. The main view sees the upward face.
         if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-        drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
+        if(drawLand)drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels);
         if(!mirrored)gl.disable(gl.CULL_FACE);
       }else m=islHorizon;
     }else{
@@ -201,8 +212,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
-    if(!hasSurvey){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
-    if(depthOnly)continue;
+    if(!hasSurvey && drawLand){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
+    if(landOnly)continue;
     const batch=sceneryBatches[batchCount] ||= {meshes:[], model:M4.ident()};
     const props=batch.meshes;
     props.length=0;
@@ -229,7 +240,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       batch.model[12]=lx;batch.model[14]=lz;batchCount++;
     }
   }
-  if(depthOnly)return;
+  if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
   gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);

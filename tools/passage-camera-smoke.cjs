@@ -2,10 +2,11 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {ensureUnderway,grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function check(page, ship, rate, touch, scene) {
@@ -62,6 +63,8 @@ async function checkHarbourReentry(browser) {
   try {
     await page.goto(url+'?test');
     await page.evaluate(()=>sailQA.Ledger.ready);
+    // Keys sent before the scene has its resources are only queued as a departure.
+    await waitForVoyageFrame(page);
     await page.locator('#launch').click();
     await page.keyboard.press('r');
     await page.keyboard.press('c');
@@ -84,8 +87,7 @@ async function checkHarbourReentry(browser) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     await checkHarbourReentry(browser);
     const desktop=await browser.newPage({viewport:{width:1000,height:680}});

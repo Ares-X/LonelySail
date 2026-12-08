@@ -6,16 +6,19 @@
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
-  const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
+  const downloads=new Map(), images=new Map(), imageRequests=new WeakMap(), imageFiles=new WeakMap();
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
   let active=0, parallel=bundle ? 0 : 6;
+  const downloadTimeoutMs=120000;
   function pumpDownloads() {
     while (active<parallel && waiting.length) {
       const {url,resolve,reject}=waiting.shift();
       active++;
-      fetch(url,{priority:'low'}).then(response=>{
+      // A request that never finishes would hold the helm forever. Give up on it
+      // so a startup file reaches the retry notice and an on-demand one retries.
+      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs)}).then(response=>{
         if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
           throw Error('航行资源读取失败：'+url+' ('+response.status+')');
         return response.blob();
@@ -24,7 +27,9 @@
   }
   function readFile(url) {
     if (!downloads.has(url)) {
-      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); }));
+      // A failed request is not retained: the next reader, or the retry below, asks again.
+      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); })
+        .catch(error=>{ downloads.delete(url); throw error; }));
       pumpDownloads();
     }
     return downloads.get(url);
@@ -38,7 +43,7 @@
     script.onload=()=>{
       clearTimeout(pendingBundle);
       parallel=6; pumpDownloads();
-      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
+      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-graphics-pending'))
         showError('航行程序未完整载入，请刷新页面。');
     };
     document.head.appendChild(script);
@@ -66,53 +71,81 @@
   const resources=new Set([...files,...images.keys(),...backgrounds]);
   // The @font-face owns the decoded typeface and reuses it with HTTP caching disabled.
   for (const url of fontFiles) resources.delete(url);
-  const total=resources.size+fonts.length;
+  const onDemand=new Set(JSON.parse(entry.dataset.onDemand || '[]'));
+  // The helm waits for the startup files alone. The rest stream in once those
+  // are in the document and are retained the same way, so a first use never
+  // needs the network, and a late one only waits for its own copy.
+  const startup=[], later=[];
+  for (const url of resources) (onDemand.has(url) ? later : startup).push(url);
+  const total=startup.length+fonts.length;
   let done=0;
   function progress() {bootWork('files','正在准备航行资源',done,total);}
   progress();
-  async function prepare(url) {
+  async function prepare(url,count) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
     if (targets.length || background>=0 || icons.has(url)) {
-      const src=bundle ? URL.createObjectURL(await readFile(url)) : url;
+      const file=bundle ? await readFile(url) : null;
+      const src=file ? URL.createObjectURL(file) : url;
       for (const icon of icons.get(url) || []) icon.href=src;
       if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');
       // A template belongs to an inert document. Decode its image in the live
       // document and let the visible clone keep the same local URL.
-      const active=[];
+      const live=[];
       for (const image of targets) {
         if (image.dataset.src) image.dataset.src=src;
         if (image.dataset.coastSrc) image.dataset.coastSrc=src;
         if (image.getAttribute('src')!==src) image.src=src;
-        if (image.isConnected) active.push(image);
+        // The renderer uploads the coast scans from the retained file itself, so
+        // decoding the hidden element as well would only repeat that work.
+        if (file && image.dataset.coastSrc) imageFiles.set(image,file);
+        else if (image.isConnected) live.push(image);
       }
-      if (!active.length) {
+      if (targets.length && !targets.some(image=>image.isConnected)) {
         const image=new Image();
         image.src=src;
-        active.push(image);
+        live.push(image);
       }
-      await Promise.all(active.map(image=>image.decode()));
+      await Promise.all(live.map(image=>image.decode()));
     } else {
       await readFile(url);
     }
-    done++;progress();
+    if (count) {done++;progress();}
   }
-  const preparation=Array.from(resources,url=>{
-    const ready=prepare(url);
+  const preparation=startup.map(url=>{
+    const ready=prepare(url,true);
     for (const image of images.get(url) || []) imageRequests.set(image,ready);
     return ready;
   });
-  // The renderer must await the same decode before uploading all six coast layers.
   const ready=Promise.all([...preparation,
     ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
+  // An on-demand file retries on its own. A reader that needs it first shares the
+  // request, and one that comes after a failed attempt fetches it again.
+  const retryAfter=[2000,8000,30000];
+  async function stream(url,attempt=0) {
+    try { await prepare(url,false); }
+    catch (error) {
+      for (const image of images.get(url) || []) imageRequests.delete(image);
+      if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }
+      console.warn('按需资源暂不可用，下次使用时再试：'+url,error);
+    }
+  }
+  ready.then(()=>{
+    for (const url of later) {
+      const pending=stream(url);
+      for (const image of images.get(url) || []) imageRequests.set(image,pending);
+    }
+  },()=>{});
   // A slow runtime download must not hide an earlier file failure. Once the
   // game controls exist, its startup gate also stops the renderer on failure.
   installAssets({
     ready, modelFiles:Object.keys(modelFiles),
+    onDemandModels:new Set(JSON.parse(entry.dataset.onDemandModels || '[]')),
     readFile(url) {
       if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
       return bundle ? readFile(url) : null;
     },
-    imageReady:image=>imageRequests.get(image)
+    imageReady:image=>imageRequests.get(image),
+    imageFile:image=>imageFiles.get(image) || null
   });
   ready.catch(error=>{
     if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))

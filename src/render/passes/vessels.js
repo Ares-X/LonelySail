@@ -22,7 +22,7 @@ import { VoyageSurvival } from '../../voyage/survival.js';
 import { S } from '../../voyage/state.js';
 import { Ledger } from '../../storage/ledger.js';
 import { Freight } from '../../harbour/freight.js';
-import { drawHarbourShadow } from '../harbour-pass.js';
+import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
 
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
 // glints use tenths of a radian/s. Their shared phase repeats at 100 turns.
@@ -271,11 +271,14 @@ export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, 
 // alongside; it reaches far enough for a tall tower to lay its shadow on the
 // shore. Open water leaves the layer empty, and every shader then skips it.
 let worksLightVP=M4.ident(), worksReady=0, worksTexel=0, worksDepth=0, worksAnchorKey=null, worksAboard=false;
-export { worksDepth, worksLightVP, worksReady, worksTexel };
+// The works stand still, so the layer keeps its depth and fit until the light
+// turns by a fraction of a texel, the world origin shifts, the berth cargo in
+// the cast changes, or the fit has to grow or move to keep a vessel alongside.
+const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,originX:0,originZ:0};
+export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
-  worksReady=0;
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
-  if (!works?.length || lightDir[1] <= 0) return;
+  if (!works?.length || lightDir[1] <= 0) { worksReady=0; return; }
   const eye=Cam.pos;
   const solids=works.map(object=>{
     const {c,r,h=0}=object.mesh.bounds || {c:[0,0,0],r:0};
@@ -285,7 +288,7 @@ function drawWorksShadow(timer, works) {
   // Keep the current group until another is clearly the nearer.
   let anchor=solids.find(s=>s.object.key===worksAnchorKey);
   if (!anchor || anchor.d>solids[0].d*.8) { anchor=solids[0]; worksAnchorKey=anchor.object.key; }
-  if (anchor.d>700) return;
+  if (anchor.d>700) { worksReady=0; return; }
   const group=solids.filter(s=>Math.hypot(s.p[0]-anchor.p[0],s.p[2]-anchor.p[2])<70);
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z], span=Math.max(10,Boat.ship.length*1.2);
   const mooring=Math.hypot(target[0]-anchor.p[0],target[2]-anchor.p[2]);
@@ -309,6 +312,13 @@ function drawWorksShadow(timer, works) {
   centre[0]-=lightDir[0]/flat*reach*.42; centre[2]-=lightDir[2]/flat*reach*.42;
   radius+=reach*.5;
   const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
+  const cargo=harbourCargoCasters();
+  if (worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
+    dot3(lightDir,worksFit.light)>1-2e-7 && radius<=worksFit.radius &&
+    Math.hypot(centre[0]-worksFit.centre[0],centre[2]-worksFit.centre[2])<worksFit.radius-radius+.05*radius) return;
+  // The fit keeps a margin so a vessel working at its moorings stays inside it.
+  radius*=1.05;
+  Object.assign(worksFit,{target:worksFBO,cargo,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
   const lightProj=M4.ident();
   lightProj[0]=lightProj[5]=1/radius; lightProj[10]=-2/range; lightProj[14]=-1;
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));
@@ -317,9 +327,6 @@ function drawWorksShadow(timer, works) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, worksFBO); gl.viewport(0,0,shadowSize,shadowSize);
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5,2);
-  const caster=PR.shadow; gl.useProgram(caster.p);
-  setU(caster,'uVP',worksLightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',S.t);
-  if (worksAboard) drawVessel(caster);
   drawHarbourShadow(worksFBO, worksLightVP, group.map(s=>s.object));
   gl.disable(gl.POLYGON_OFFSET_FILL);
   timer?.end();

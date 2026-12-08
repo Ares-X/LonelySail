@@ -14,3 +14,30 @@ test('boat position and cast-off heading are available without a renderer or bro
   const [x,z]=Boat.fwd();
   assert.ok(Math.abs(x+1)<1e-12 && Math.abs(z)<1e-12);
 });
+
+function fixture(solveHullWaterline, heel, pitch, guess, wave) {
+  const c=Math.cos(heel), s=Math.sin(heel), p=Math.cos(pitch), q=Math.sin(pitch);
+  const m=[c,p*s,q*s,0,-s,p*c,q*c,0,0,-q,p,0,2,.4,-3,1];
+  const x=1.2,z=-.8, material=[0,0];let calls=0;
+  const sample=(wx,wz,out)=>{calls++;if(out){out[0]=wx+.31;out[1]=wz-.27;}return wave(wx,wz);};
+  const hit=solveHullWaterline(m,x,z,guess,sample,material);
+  const baseY=m[13]+m[1]*x+m[9]*z;
+  return {hit,calls,residual:Math.abs(wave(hit.x,hit.z)-baseY-m[5]*hit.localY),
+    materialError:Math.hypot(material[0]-hit.x-.31,material[1]-hit.z+.27),
+    sampleError:Math.abs(hit.waterY-wave(hit.x,hit.z))};
+}
+test('hull waterline resolves tilted contacts and preserves matching material coordinates',async()=>{
+  const {solveHullWaterline}=await import('../src/vessels/waterline.js');
+  for(const heel of [0,.25,.55,-.55,.75])for(const pitch of [0,.15,-.2])for(const guess of [-.4,.5,1.4]){
+    const r=fixture(solveHullWaterline,heel,pitch,guess,(x,z)=>.6+.22*x-.18*z);
+    assert.ok(r.residual<=.006,JSON.stringify({heel,pitch,guess,r}));
+    assert.ok(r.materialError<=.0021 && r.sampleError<=.001);
+    assert.ok(r.calls<=4);
+    if(heel===0 && pitch===0)assert.equal(r.calls,1);
+  }
+  for(const heel of [.35,-.35,.6])for(const pitch of [.1,-.1])for(const guess of [-.4,.5,1.4]){
+    const r=fixture(solveHullWaterline,heel,pitch,guess,(x,z)=>.7+.4*Math.sin(.7*x+.25*z));
+    assert.ok(r.residual<=.02,JSON.stringify({heel,pitch,guess,r}));
+    assert.ok(r.materialError<=.0021 && r.sampleError<=.001 && r.calls<=4);
+  }
+});

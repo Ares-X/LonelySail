@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild}=require('./build-game.cjs');
 
 // Use the shipping programs, framebuffers, quality settings and colour encoding.
@@ -116,8 +116,7 @@ async function exercise({quality,samples}) {
 async function main(){
   const samples=Number(process.env.CAMP_GPU_SAMPLES || 0),files=renderBuild(true,{diagnostics:true});
   assert.ok(Number.isSafeInteger(samples) && samples>=0 && samples<=300);
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     for(const rgba8 of [false,true]){
       const page=await browser.newPage({viewport:{width:640,height:360}});

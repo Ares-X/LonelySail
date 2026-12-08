@@ -9,7 +9,7 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const gameFile = qaGamePath();
 
 function sailLeg({start, width}) {
@@ -66,8 +66,7 @@ function sailLeg({start, width}) {
 
 async function main() {
   const source = fs.readFileSync(gameFile);
-  const browser = await chromium.launch({ headless: true, channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : [] });
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({viewport:{width:480,height:283}});
     const errors = [];

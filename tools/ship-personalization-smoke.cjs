@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {grantFixtureHull}=require('./fleet-fixture.cjs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 const names={sloop:'夜潮',corsair:'Marea Alta',junk:'<b>青湾</b>',catamaran:'آفتاب', 'black-pearl':'极夜船 🌙'};
 
@@ -79,7 +79,7 @@ async function desktop(page) {
   await page.locator('#fleet-dye').selectOption('original');
   await page.locator('#fleet-identity button').click();
   await page.waitForFunction(()=>sailQA.Shipyard.fit('sloop').dye==='original');
-  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),56);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),74);
   assert.equal(await page.evaluate(()=>sailQA.Shipyard.fit('sloop').helm),1);
   assert.equal(await page.evaluate(()=>sailQA.Shipyard.displayName(sailQA.Boat.ship)),names.sloop);
   await page.locator('#fleet-dye').selectOption('indigo');
@@ -117,7 +117,7 @@ async function restoring(browser,archive) {
     assert.deepEqual(data.names,names);
     assert.equal(data.fit.helm,1);
     assert.equal(data.fit.dye,'indigo');
-    assert.equal(data.coins,56);
+    assert.equal(data.coins,74);
     await page.locator('#deck-tools-toggle').tap();
     await page.locator('#fleet-open').tap();
     assert.equal(await page.locator('#fleet-name').inputValue(),names.sloop);
@@ -136,9 +136,7 @@ async function restoring(browser,archive) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:
-      process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser({args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
   try {
     const page=await browser.newPage({viewport:{width:900,height:640}}), errors=[];
     page.on('pageerror',error=>errors.push(error.message));

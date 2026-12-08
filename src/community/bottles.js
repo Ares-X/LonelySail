@@ -1,4 +1,5 @@
 import { byId } from '../ui/dom.js';
+import { readLocal as readStorage, writeLocal as writeStorage } from '../storage/keys.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { Weather } from '../world/weather.js';
@@ -16,11 +17,9 @@ const SeaBottles = {
     const more=byId('sea-bottles-more'), message=byId('sea-bottles-message');
     const actions=[byId('sea-bottles-nearby'),byId('sea-bottles-mine'),byId('sea-bottles-send'),more];
     const readLocal=(key,fallback)=>{
-      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+      try { return JSON.parse(readStorage(key)) ?? fallback; } catch { return fallback; }
     };
-    const writeLocal=(key,value)=>{
-      try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
-    };
+    const writeLocal=(key,value)=>writeStorage(key,JSON.stringify(value));
     const savedBlocks=readLocal(blockKey,[]);
     const blocked=new Set(Array.isArray(savedBlocks) ? savedBlocks.filter(id=>typeof id==='string').slice(-200) : []);
     let controller=null, mode=null, area=null, cursor=null, rows=[];
@@ -101,9 +100,15 @@ const SeaBottles = {
       const timeout=setTimeout(()=>pending.abort(new DOMException('请求超时','TimeoutError')),10000);
       actions.forEach(button=>{ button.disabled=true; });
       status.textContent='正在连接……';
-      action(pending.signal).catch(error=>{
+      // Aborting fetch cannot interrupt a pending IndexedDB or WebCrypto operation.
+      // Settle the UI deadline independently; aborted work cannot publish stale results.
+      const aborted=new Promise((_,reject)=>{
+        pending.signal.addEventListener('abort',()=>reject(pending.signal.reason),{once:true});
+      });
+      Promise.race([aborted,action(pending.signal)]).catch(error=>{
         if (controller!==pending || !panel.open) return;
-        if (error.status===429) status.textContent='漂流瓶请求已达限额，请稍后再试。';
+        if (error?.name==='TimeoutError') status.textContent='漂流瓶请求超时。若刚才投放或撤回，请先查看我的漂流瓶确认状态。';
+        else if (error.status===429) status.textContent='漂流瓶请求已达限额，请稍后再试。';
         else if (error.status===404) status.textContent='这只瓶子已漂远、过期或被撤回。';
         else if (error.status===400) status.textContent=error.message;
         else if (error.status===409) status.textContent='请求已处理，请查看漂流瓶状态。';
@@ -134,11 +139,13 @@ const SeaBottles = {
       return result.json();
     }
     async function nearby(signal,append=false) {
-      if (!append) { area=position(); cursor=null; }
-      const query=new URLSearchParams({...area,world:1});
+      const nextArea=append ? area : position();
+      const query=new URLSearchParams({...nextArea,world:1});
       if (append && cursor) query.set('cursor',cursor);
       const result=await request('/v1/bottles?'+query,{signal});
       if (!isCurrent(signal)) return;
+      // Commit the query position and cursor together with the displayed page.
+      area=nextArea;
       cursor=result.nextCursor ?? null;
       render(result.bottles,'nearby',append);
       status.textContent=list.childElementCount ? '附近海域的漂流瓶' : '这片海域暂时没有漂流瓶。';

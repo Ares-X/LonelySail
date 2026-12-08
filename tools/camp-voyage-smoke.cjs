@@ -8,7 +8,7 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
@@ -42,6 +42,28 @@ function countContexts() {
     return instance;
   }});
   window.campContextCounts = () => [gl.size,audio.size];
+}
+
+function countCampModelReads() {
+  const campBlobs=new WeakSet();
+  const readBlob=Response.prototype.blob;
+  const readBytes=Blob.prototype.arrayBuffer;
+  let reads=0;
+  Response.prototype.blob=async function() {
+    const url=this.url;
+    const blob=await readBlob.call(this);
+    if (url.includes('stone-fire-pit.') || url.startsWith('data:model/gltf-binary;')) {
+      const loader=document.querySelector('script[data-models]');
+      const campFile=JSON.parse(loader.dataset.models)['assets/camp/stone-fire-pit.glb'];
+      if (url===new URL(campFile,document.baseURI).href) campBlobs.add(blob);
+    }
+    return blob;
+  };
+  Blob.prototype.arrayBuffer=function() {
+    if (campBlobs.has(this)) reads++;
+    return readBytes.call(this);
+  };
+  window.campModelReads=()=>reads;
 }
 
 function tick(page, seconds) {
@@ -527,6 +549,7 @@ async function run(browser,site,mobile) {
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},deviceScaleFactor,isMobile:mobile,hasTouch:mobile,offline:mobile});
   try {
     await context.addInitScript(countContexts);
+    await context.addInitScript(countCampModelReads);
     const page=await context.newPage(), errors=[],unexpected=[], requests=[];
     page.on('pageerror',error=>errors.push(error.message));
     page.on('request',req=>{
@@ -538,19 +561,27 @@ async function run(browser,site,mobile) {
     });
     const session=mobile?await context.newCDPSession(page):null;
     const mode=mobile?'touch-offline':'desktop-web';
+    const progress=step=>{ if (!mobile && process.env.CI) console.log(`camp-voyage ${mode}: ${step}`); };
+    progress('loading voyage');
     await page.goto((mobile?offline:site.origin+'/')+entry,{waitUntil:'commit'});
     await waitForVoyageFrame(page);
     const campRequests=()=>requests.filter(name=>/^\/assets\/camp\/stone-fire-pit\.[a-f0-9]{16}\.glb$/.test(name)).length;
-    assert.equal(campRequests(),mobile?0:1,'The voyage prepares the camp model before handing over the helm');
+    const campModelReads=()=>page.evaluate(()=>window.campModelReads());
+    assert.equal(await campModelReads(),0,'The helm does not wait for camp model decoding');
     const idle=await resources(page);
     assert.ok(!idle.active && !idle.group && !idle.life && !idle.targets && !idle.programs && !idle.draws && !idle.props && !idle.voices,JSON.stringify(idle));
     await retainedFish(page);
     const leg=await approach(page,session);
-    assert.equal(campRequests(),mobile?0:1,'Passing the island reuses the prepared camp model');
+    assert.equal(await campModelReads(),0,'Approaching the island does not decode its camp model');
+    progress('approached island');
     const ashoreResult=await ashore(page,session,leg.anchor,mode);
+    assert.ok(await campModelReads()>0,'First landing decodes the retained camp model');
+    assert.equal(campRequests(),mobile?0:1,'First landing uses the embedded or once-downloaded model');
     const baseline=await leave(page,session);
     if(!mobile) {
+      progress('first visit complete; starting 20 repeat visits');
       await repeatedVisits(page,baseline);
+      progress('20 repeat visits complete; checking model fallback');
       assert.equal(campRequests(),1,'Repeated visits must reuse the retained model bytes');
       // Simulate a read failure after the voyage has already retained and used the file.
       await page.evaluate(async()=>{
@@ -594,7 +625,7 @@ async function main() {
   if(shots) await fs.mkdir(shots,{recursive:true});
   const site=await openSite();
   try {
-    const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+    const browser=await launchBrowser();
     try {
       if (!group || group==='desktop-web') await run(browser,site,false);
       if (!group || group==='touch-offline') await run(browser,site,true);

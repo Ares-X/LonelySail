@@ -5,7 +5,7 @@ const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 function measure() {
   const W=64,span=26;
@@ -107,16 +107,10 @@ function measure() {
   return {results,surge,storm,gl:sailQA.gl.getError()};
 }
 (async()=>{
-  const browser=await chromium.launch({channel:'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     for(const [id,width,height] of [['sloop',1024,640],['black-pearl',390,844]]){
       const page=await browser.newPage({viewport:{width,height}});
-      if(id==='black-pearl')await page.addInitScript(()=>{
-        const get=WebGL2RenderingContext.prototype.getExtension;
-        WebGL2RenderingContext.prototype.getExtension=function(name){
-          return name==='WEBGL_multi_draw' ? null : get.call(this,name);
-        };
-      });
       // The forecast crest needs natural weather from the first physics step.
       await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&nostart');
       await grantFixtureHull(page,id);

@@ -9,6 +9,18 @@ const source = path.resolve(__dirname, '../src');
 const read = file => fs.readFileSync(path.join(source, file), 'utf8');
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
+// Files that no first frame draws or sounds: the chart, journal and office art,
+// and the models for the camp, the turtle, the cabin and the wreck. The shell
+// keeps them out of its startup gate and streams them once the voyage's own
+// files are in the document; each consumer awaits its copy, or keeps its
+// fallback, when one is still late. Anything unlisted stays a startup resource.
+const onDemandPrefixes = [
+  'assets/ui/favicon', 'assets/ui/chart-', 'assets/ui/logbook-paper', 'assets/ui/nature-site', 'assets/ui/port-office',
+  'assets/ui/cargo-plates', 'assets/ui/mail-boat', 'assets/camp/', 'assets/wildlife/', 'assets/vessels/cabin-',
+  'assets/archaeology/'
+];
+function isOnDemand(url) { return onDemandPrefixes.some(prefix => url.startsWith(prefix)); }
+
 function pageTemplate() {
   return read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
     (_, file) => read(file).trimEnd());
@@ -52,4 +64,4 @@ function observerPage(bundle, asset, mediaURL) {
     '<script id="observer-runtime" data-models=\''+JSON.stringify(modelFiles)+'\' src="'+url+'"></script>\n</body></html>\n';
 }
 
-module.exports = {bundleObserver, mediaReference, observerPage, pageTemplate, runtimeAssets};
+module.exports = {bundleObserver, isOnDemand, mediaReference, observerPage, onDemandPrefixes, pageTemplate, runtimeAssets};

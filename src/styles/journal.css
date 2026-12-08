@@ -58,7 +58,7 @@
 
 
 #nature-camera{position:absolute;inset:0;pointer-events:none;color:#fff6df;font-family:var(--sans)}
-#nature-camera[hidden],#hud.observing :is(#masthead,#actions,#sail-orders,#instruments,#sail-trim,#launch,#launch-hint){display:none}
+#nature-camera[hidden],#hud.observing :is(#masthead,#compass,#actions,#sail-orders,#instruments,#sail-trim,#launch,#launch-hint){display:none}
 .nature-finder-top,.nature-finder-bottom{position:absolute;left:0;right:0;display:flex;align-items:center;gap:12px}
 .nature-finder-top{top:max(16px,env(safe-area-inset-top));justify-content:space-between;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left))}
 .nature-finder-bottom{bottom:max(22px,env(safe-area-inset-bottom));flex-direction:column;gap:7px}

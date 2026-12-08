@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
@@ -9,7 +10,8 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, TempleView, bearingDeg, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingDeg, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
@@ -17,18 +19,20 @@ import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
-import { Freight } from './freight.js';
+import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
 
 const MailRelay = {
+  section:'mailRelay',
+  fresh() { return {done:{},active:null}; },
   lines:{
-    sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:38,
+    sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:48,
       stops:['近灯折返点','西滩折返点'],letters:[
         ['cape','栈桥木匠','帆骨纸样','木匠把纸样压在船板上，用炭笔圈住要削薄的一截。'],
         ['home','禾婆婆','灯岬家书','禾婆婆把信念给饭馆的人听，末尾的两行留到回家再读。']]},
-    mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:83,
+    mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:145,
       stops:['云影折返点','西洋折返点'],letters:[
         ['home','港口掌勺','盐货回信','掌勺读完价目，当晚把腌好的青鱼挂上梁。'],
         ['cape','守灯的阿岚','镜海外灯表','阿岚把新的灯时抄在塔门里，给晚归的海员留了一盏。']]}
@@ -85,7 +89,7 @@ const MailRelay = {
     const snapshot={travel:this.track(j).travel,x:Weather.absX(),z:Weather.absZ()};
     this.saving=true;
     Ledger.change(d=>{
-      const a=d.mailRelay?.active;
+      const a=d.mailRelay.active;
       if (a?.id===j.id && a.owner===Freight.owner && a.phase===j.phase) Object.assign(a,snapshot);
     }).catch(e=>UI.toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
   },
@@ -103,8 +107,6 @@ const MailRelay = {
       const key=e.target.closest('[data-relay]')?.dataset.relay;
       if (key) this.run(key);
     };
-    addEventListener('pagehide',()=>this.checkpoint());
-    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
     addEventListener('ledgerchange',()=>this.hud());
   },
   async run(key) {
@@ -122,11 +124,11 @@ const MailRelay = {
     if (key.startsWith('start-')) {
       const line=key.slice(6), l=this.lines[line];
       if (!l || !port) throw Error('靠港领取邮袋。');
-      const id=crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const id=randomId(4);
       return Ledger.change(d=>{
         PortOffice.requirePort(port.id);
         if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');
-        const b=d.mailRelay ??= {done:{},active:null};
+        const b=d.mailRelay;
         if (b.active) throw Error('已有一袋邮要递。');
         const n=b.done[line]||0;
         b.active={id,line,delivery:n%l.letters.length,phase:'out',owner:Freight.owner,
@@ -143,7 +145,7 @@ const MailRelay = {
       UI.locateOnChart(goal); return;
     }
     const result=await Ledger.change(d=>{
-      const b=d.mailRelay,a=b?.active;
+      const b=d.mailRelay,a=b.active;
       if (!a || a.id!==j.id || a.phase!==j.phase || a.owner!==j.owner) throw Error('邮袋已交接，请查看柜台记录。');
       if (key==='resume') {
         if (a.owner===Freight.owner || courseTo(a).range>40) throw Error('请驶回邮袋上次所在的水面，靠近四十米内接回。');
@@ -182,7 +184,10 @@ const MailRelay = {
     const j=this.job,b=Ledger.state.mailRelay, box=document.createElement('section');
     box.className='fog-office relay-office';
     const title=document.createElement('strong'),words=document.createElement('p'),actions=document.createElement('div');
-    title.textContent='外海交邮'; box.append(officeIcon('route'),title,words,actions);
+    title.textContent='外海交邮'; box.append(officeIcon('route'),title);
+    const lv=j?.line==='mirror'?3:2;
+    box.append(renderWaveDifficulty({level:lv, tags:['涌浪 '+(lv===3?'中涌':'微涌'),'货约 并舷换袋']}));
+    box.append(words,actions);
     const button=(key,label,disabled=false)=>{
       const btn=document.createElement('button');btn.type='button';btn.dataset.relay=key;btn.dataset.officeKey='relay-'+key;btn.textContent=label;btn.disabled=disabled;
       actions.append(btn);

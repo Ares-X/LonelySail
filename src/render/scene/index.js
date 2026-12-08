@@ -8,6 +8,7 @@ import {
 import {PREC} from '../../shaders/sky.js';
 import {campScene} from './camp.js';
 import {harbourCargoScene} from './harbour-cargo.js';
+import {createVoyageSkyRig} from './scene-material.js';
 import {seaTurtleScene} from './sea-turtle.js';
 export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid} from './asset-gltf.js';
 
@@ -67,7 +68,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
   camera.matrixAutoUpdate = false;
   camera.matrixWorldAutoUpdate = false;
   scene.name = 'Harbour';
-  let camp,cargo,turtle;
+  let camp,cargo,turtle,skyRig;
   // The program record of the pass in progress: its uniforms take each object's pose.
   let writeObject, current = null;
   const warmGeometry = new BufferGeometry();
@@ -97,6 +98,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
 
   try {
     renderer = new WebGLRenderer({canvas,context:gl,antialias:false});
+    skyRig=createVoyageSkyRig(scene);
     camp=campScene(scene,renderer);
     cargo=harbourCargoScene(scene,renderer,cargoShadows);
     turtle=seaTurtleScene(scene,renderer);
@@ -213,6 +215,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
 
   return {
     renderer, scene, camera, camp, cargo, turtle, drawCounts, passCounts,
+    get cargoCasters() {return cargo?.casting ?? 0;},
     capabilities:{
       harbourRenderer:'WebGLRenderer', threeRevision:REVISION, sharedContext:true,
       baseHarbourMeshes:meshes.length, drawCounts:readCounts(drawCounts), passCounts:readCounts(passCounts)
@@ -272,6 +275,10 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
       const hasTurtle=turtle.prepare(turtleFrame,mirrored);
       const texturedProps=hasCamp||hasCargo||hasTurtle;
       if (!objects.length && !texturedProps) return false;
+      if (hasCamp) skyRig.update(campFrame.sky,campFrame.sample.weather.flash);
+      else if (hasCargo) skyRig.update(cargoFrame.sky,cargoFrame.flash);
+      else if (hasTurtle) skyRig.update(turtleFrame.sky,turtleFrame.flash);
+      else skyRig.hide();
       // Keep Three's world and projection transforms in sync with the pass,
       // including the wider, reflected view and off-centre voyage framing.
       camera.matrixWorldInverse.fromArray(source.view);

@@ -354,7 +354,7 @@ async function measure(browser,o,name){
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
         vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
-        timerQuery:!!seaFrameTimer.ext,multiDraw:!!gl.getExtension('WEBGL_multi_draw'),devicePixelRatio:window.devicePixelRatio,
+        timerQuery:!!seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
         secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);
@@ -549,9 +549,8 @@ async function main(){
   if(!explicit)o.file=require('./qa-build.cjs').qaGamePath();
   const bytes=await fs.readFile(o.file);
   if(explicit && /window\.GAME\s*=\s*\{\s*warm\b/.test(bytes.toString('utf8')))return measureClassicFile(args,o);
-  const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const {launchBrowser} = require('./browser.cjs');
+  const browser=await launchBrowser();
   const report={schemaVersion:5,instrumentation:explicit?null:'esm-qa',createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,
     harnessCheckout:checkoutRevision(),gameBytes:bytes.length,
     gameSha256:createHash('sha256').update(bytes).digest('hex'),

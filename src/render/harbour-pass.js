@@ -3,7 +3,6 @@ import { HAS_FLOAT, canvas, colorStorageBinding, gl, storageScale } from './cont
 import { Globe } from '../world/geography.js';
 import { inView, M4 } from '../core/math.js';
 import { loadUniformLocations, sceneFragmentSource, setU } from './webgl.js';
-import { PR } from './programs.js';
 import { FS_BOAT, VS_BOAT } from '../shaders/vessels.js';
 import { PREC } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
@@ -17,9 +16,10 @@ import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
 import { coastMaterials, reflectionTex, shadowSize, shadowTex } from './static-targets.js';
 import { RT } from './targets.js';
+import { MirrorView } from './mirror-target.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { FogWater } from '../navigation/chart.js';
+import { FogWater } from '../harbour/fog-water.js';
 import { CampLife } from '../camping/life.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
@@ -168,15 +168,18 @@ function lighthouseBeacons(eye,vp) {
 
 function drawHarbourObjects(P,pass,lights) {
   const {vp,eye,frameTime,mirrored}=pass;
-  pass.framebuffer=mirrored ? RT.mirrorFBO : RT.ms || RT.sceneFBO;
-  pass.width=mirrored ? RT.mirrorW : RT.w;
-  pass.height=mirrored ? RT.mirrorH : RT.h;
+  pass.framebuffer=mirrored ? MirrorView.fbo : RT.ms || RT.sceneFBO;
+  pass.width=mirrored ? MirrorView.w : RT.w;
+  pass.height=mirrored ? MirrorView.h : RT.h;
   const objects=collectHarbourObjects(eye,vp,frameTime,lights,mirrored);
   for (const collect of worldPropCollectors) collect(pass,objects,lights);
   drawHarbourPass(P,objects,pass);
 }
 
-export { collectHarbourObjects, drawHarbourShadow, drawHarbourObjects, lighthouseBeacons, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };
+// The berth cargo the works' shadow layer last cast, or would cast now.
+function harbourCargoCasters() { return harbourRenderer.cargoCasters; }
+
+export { collectHarbourObjects, drawHarbourShadow, harbourCargoCasters, drawHarbourObjects, lighthouseBeacons, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };
 
 // The Three materials that shade the cargo on the berth read the same two layers.
 function cargoShadowUniforms() {
@@ -188,7 +191,6 @@ function cargoShadowUniforms() {
 // the apparent wind that pose the pennants.
 function drawHarbourShadow(framebuffer, lightVP, objects) {
   if (!objects.length) return;
-  const caster=PR.shadow;
   harbourRenderer.drawShadow({
     objects,lightVP,framebuffer,width:shadowSize,height:shadowSize,
     writePassUniforms(P){
@@ -196,5 +198,4 @@ function drawHarbourShadow(framebuffer, lightVP, objects) {
     },
     writeObjectUniforms:(P,object)=>setU(P,'uModel',object.model)
   });
-  gl.useProgram(caster.p);
 }

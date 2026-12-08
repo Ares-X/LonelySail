@@ -22,6 +22,14 @@ import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
+import { MirrorView } from '../mirror-target.js';
+
+function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
+function daySeaLight(W) {
+  return smooth(-.025,.17,Sky.sunDir[1])*(1-smooth(.18,.57,W.storm))*(1-smooth(.32,.83,W.fogA));
+}
+// Mip levels by which the water blurs every sample of the mirrored scene.
+function mirrorBlurLevels(W) { return lerp(1+6*seaRoughness(W), .18+.6*smooth(.55,6.9,W.wind), daySeaLight(W)); }
 
 const oceanGridCenter=[0,0];
 function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
@@ -59,13 +67,13 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   const shoalBreak=Sky.mythBank*smooth(.60,1.75,Waves.Hs)*smooth(1.5,6.4,breakingWind);
   setU(P, 'uGaleSea', [Math.max(smooth(8,16.5,breakingWind),fogSea*.92,spilling,shoalBreak*.90),
     Math.max(smooth(.20,.90,W.storm),fogSea*.83,shoalBreak*.66)]);
-  const daySea=smooth(-.025,.17,Sky.sunDir[1])*(1-smooth(.18,.57,W.storm))*(1-smooth(.32,.83,W.fogA));
+  const daySea=daySeaLight(W);
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);
   setU(P,'uGustWater',[Waves.originX%512-S.gust.shiftX,Waves.originZ%512-S.gust.shiftZ,
     W.storm,smooth(.8,4.2,W.wind)*(1-.43*smooth(11,24,W.wind))]);
   setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', Waves.foamAmount);
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
-  setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind));
+  setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   gl.uniform4fv(P.u.uTrail, Trail.u); gl.uniform4uiv(P.u.uTrailFlow, Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
   setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0); setU(P, 'uCoaming', Boat.ship.coaming || 0);
@@ -95,4 +103,4 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   timer?.end();
 }
 
-export { drawOceanSurface, oceanGridCenter };
+export { drawOceanSurface, mirrorBlurLevels, oceanGridCenter };

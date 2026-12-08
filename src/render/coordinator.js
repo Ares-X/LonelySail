@@ -65,7 +65,9 @@ function initializeHarbourRenderer() {
 }
 
 function startVoyageRenderer(modelsReady) {
-  const resources=Promise.all([getAssetsReady(), modelsReady, coastMaterials.prepared, Snd.prepareFoley()]);
+  // Recorded ambience can decode independently; the audio mixer keeps its synthetic beds.
+  Snd.prepareFoley();
+  const resources=Promise.all([getAssetsReady(), modelsReady, coastMaterials.prepared]);
   resources.then(()=>{
     departureResourcesReady=true;
     finishVoyageStartup();

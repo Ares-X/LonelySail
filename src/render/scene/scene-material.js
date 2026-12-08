@@ -1,9 +1,33 @@
-import {ShaderChunk} from 'three';
+import {DirectionalLight,HemisphereLight,ShaderChunk} from 'three';
 import {BOAT_SHADOW} from '../../shaders/sky.js';
 
 const directionalLightInfo='getDirectionalLightInfo( directionalLight, directLight );';
 if (ShaderChunk.lights_fragment_begin.split(directionalLightInfo).length!==2)
   throw Error('Three changed its directional light loop');
+
+export const TEXTURED_PROP_RENDER_ORDER=10000;
+
+// One shared sky-light rig illuminates all textured Three sub-scenes in the
+// harbour Scene without doubling sunlight when multiple groups are visible.
+export function createVoyageSkyRig(scene) {
+  const fill=new HemisphereLight(0,0,Math.PI);
+  const sun=new DirectionalLight(0,Math.PI);
+  const moon=new DirectionalLight(0,Math.PI);
+  fill.visible=sun.visible=moon.visible=false;
+  scene.add(fill,sun,moon);
+  return {
+    update(sky,flash=0) {
+      fill.color.fromArray(sky.ambTop).addScalar(flash*.44);
+      fill.groundColor.fromArray(sky.ambBot);
+      sun.color.fromArray(sky.sunCol); sun.position.fromArray(sky.sunDir);
+      moon.color.fromArray(sky.moonCol); moon.position.fromArray(sky.moonDir);
+      fill.visible=sun.visible=moon.visible=true;
+    },
+    hide() {
+      fill.visible=sun.visible=moon.visible=false;
+    }
+  };
+}
 
 // The voyage composites scene-linear colour and applies exposure after the
 // ocean. Match its storage encoding, distance fog and rain-darkened surfaces.
