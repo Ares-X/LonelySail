@@ -6,7 +6,7 @@
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
-  const downloads=new Map(), images=new Map(), imageRequests=new WeakMap();
+  const downloads=new Map(), images=new Map(), imageRequests=new WeakMap(), imageFiles=new WeakMap();
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
@@ -81,7 +81,8 @@
   async function prepare(url,count) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
     if (targets.length || background>=0 || icons.has(url)) {
-      const src=bundle ? URL.createObjectURL(await readFile(url)) : url;
+      const file=bundle ? await readFile(url) : null;
+      const src=file ? URL.createObjectURL(file) : url;
       for (const icon of icons.get(url) || []) icon.href=src;
       if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');
       // A template belongs to an inert document. Decode its image in the live
@@ -91,7 +92,10 @@
         if (image.dataset.src) image.dataset.src=src;
         if (image.dataset.coastSrc) image.dataset.coastSrc=src;
         if (image.getAttribute('src')!==src) image.src=src;
-        if (image.isConnected) live.push(image);
+        // The renderer uploads the coast scans from the retained file itself, so
+        // decoding the hidden element as well would only repeat that work.
+        if (file && image.dataset.coastSrc) imageFiles.set(image,file);
+        else if (image.isConnected) live.push(image);
       }
       if (targets.length && !targets.some(image=>image.isConnected)) {
         const image=new Image();
@@ -109,7 +113,6 @@
     for (const image of images.get(url) || []) imageRequests.set(image,ready);
     return ready;
   });
-  // The renderer must await the same decode before uploading all six coast layers.
   const ready=Promise.all([...preparation,
     ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
   // An on-demand file retries on its own. A reader that needs it first shares the
@@ -138,7 +141,8 @@
       if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
       return bundle ? readFile(url) : null;
     },
-    imageReady:image=>imageRequests.get(image)
+    imageReady:image=>imageRequests.get(image),
+    imageFile:image=>imageFiles.get(image) || null
   });
   ready.catch(error=>{
     if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
