@@ -649,6 +649,57 @@ async function retryAndDirectVoyage(page, site) {
   await firstUseOffline(page);
 }
 
+async function failedFoleyDecode(page,site) {
+  await page.addInitScript(() => {
+    const decode=BaseAudioContext.prototype.decodeAudioData;
+    const createBuffer=BaseAudioContext.prototype.createBuffer;
+    const start=AudioBufferSourceNode.prototype.start, synthesized=new WeakSet();
+    window.syntheticAmbienceLoops=0;
+    BaseAudioContext.prototype.createBuffer=function(...args) {
+      const buffer=createBuffer.apply(this,args);
+      if (window.observedAudioContexts.includes(this)) synthesized.add(buffer);
+      return buffer;
+    };
+    AudioBufferSourceNode.prototype.start=function(...args) {
+      if (this.loop && synthesized.has(this.buffer)) window.syntheticAmbienceLoops++;
+      return start.apply(this,args);
+    };
+    window.rejectedFoleyBanks=0;
+    window.unhandledFoleyErrors=[];
+    window.addEventListener('unhandledrejection',event=>window.unhandledFoleyErrors.push(String(event.reason)));
+    BaseAudioContext.prototype.decodeAudioData=async function(...args) {
+      try { return await decode.apply(this,args); }
+      catch(error) {window.rejectedFoleyBanks++;throw error;}
+    };
+  });
+  let release, attempts=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route('**/assets/audio/detail-foley.*.mp3',async route=>{
+    attempts++;
+    await gate;
+    await route.fulfill({status:200,contentType:'audio/mpeg',body:Buffer.from('invalid sample bank')});
+  });
+  try {
+    await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
+    await checkScene(page);
+    await page.locator('#launch').tap();
+    assert.equal(await page.locator('html[data-departing][data-boot=loading]').count(),1);
+    release();
+    await page.locator('html:not([data-boot=loading])').waitFor({state:'attached'});
+    await page.waitForFunction(()=>window.rejectedFoleyBanks===1 && window.decodedFoleyBanks===2,null,{polling:100});
+    const boot=await page.locator('html').getAttribute('data-boot');
+    console.log('Corrupt recorded detail bank:',JSON.stringify({boot,requests:attempts,decoded:2,rejected:1}));
+    assert.equal(boot,'ready','A rejected optional Foley decode must not block the first voyage');
+    await waitForSailing(page);
+    await checkScene(page);
+    assert.equal(attempts,1);
+    assert.ok(await page.evaluate(()=>window.syntheticAmbienceLoops>0),'Synthetic ambience still starts');
+    assert.deepEqual(await page.evaluate(()=>window.observedAudioContexts.map(audio=>audio.state)),['running']);
+    assert.deepEqual(await page.evaluate(()=>window.unhandledFoleyErrors),[]);
+  } finally {release(); await page.unrouteAll({behavior:'wait'});}
+}
+
 async function missingAudio(page, site) {
   site.audioFailure = true;
   try {
@@ -722,7 +773,7 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,lateAsset,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,lateAsset,failedFoleyDecode,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);

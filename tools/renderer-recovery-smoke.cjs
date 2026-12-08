@@ -18,7 +18,7 @@ async function recoverEarlyDeparture(page) {
   assert.ok(split > html.indexOf('id="launch"'));
   let finishDownload, documents = 0;
   const server = http.createServer((request, response) => {
-    if (request.url !== '/') return response.writeHead(404).end();
+    if (new URL(request.url,'http://localhost').pathname !== '/') return response.writeHead(404).end();
     response.writeHead(200, {'Content-Type':'text/html;charset=utf-8', 'Cache-Control':'no-store'});
     if (++documents > 1) return response.end(html);
     response.write(html.slice(0, split));
@@ -63,7 +63,7 @@ async function recoverEarlyDeparture(page) {
     assert.deepEqual(await page.evaluate(() => [
       location.search, sailQA.graphicsRecoveryMode, sailQA.underway, sailQA.Boat.ship.id, sailQA.Ledger.state.coins,
       sailQA.Ledger.state.revision, !history.state?.loneSailDeparture, sailQA.rendererInfo.actual, sailQA.gl.getError(),
-    ]), ['', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    ]), ['?graphics=safe', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
     assert.deepEqual(await page.evaluate(() => sailQA.Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
@@ -88,8 +88,9 @@ async function recoverEarlyDeparture(page) {
   }
 }
 
+// The openings are live harbour passages; keep the seeded noon breeze for every restore.
 async function contextRestore(page) {
-  await page.goto(url);
+  await page.goto(url+'?seed=154');
   await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   await page.locator('#launch').click();
   await page.waitForFunction(() => sailQA.S.simT > 1 && sailQA.Snd.ctx?.state === 'running');
@@ -148,7 +149,7 @@ async function contextRestore(page) {
 }
 
 async function underwayRestore(page) {
-  await page.goto(url);
+  await page.goto(url+'?seed=154');
   await page.locator('#launch').click();
   await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded);
   const original=await page.evaluate(()=>{
@@ -238,7 +239,7 @@ async function blockedSessionStorage(page) {
 
 async function frameFailures(page) {
   await page.addInitScript(holdVoyageFrames,{slot:'nextFrame'});
-  await page.goto(url);
+  await page.goto(url+'?seed=154');
   await page.waitForFunction(() => window.sailQA?.rendererReady && typeof window.nextFrame === 'function');
   await page.locator('#launch').click();
   const states = await page.evaluate(() => {
@@ -282,7 +283,7 @@ async function framebufferFailures(page) {
       return check.call(this,target);
     };
   });
-  await page.goto(url+'?test');
+  await page.goto(url+'?test&seed=154');
   await page.waitForFunction(() => !!window.sailQA?.rendererReady);
   const result = await page.evaluate(() => {
     let copies=0;
@@ -296,7 +297,7 @@ async function framebufferFailures(page) {
   });
   assert.ok(result[0]>0,'test backend must offer an MSAA sample count');
   assert.deepEqual(result.slice(1),[true,true,0,0,'']);
-  await page.goto(url+'?test&failRain');
+  await page.goto(url+'?test&seed=154&failRain');
   await page.locator('#err button').waitFor();
   assert.match(await page.locator('#err').textContent(),/雨幕.*0x8cdd/s);
   assert.equal(await page.locator('#err button').count(),1);
