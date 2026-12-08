@@ -96,3 +96,5 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 核对 `sharedTargets.sceneMirrorEnabled`、实际尺寸、GPU `sceneReflection` 无采样（未绘制留空）、`ocean`、`gameRender`、rAF p95/p99、context loss；普通 cadence 另做不带 GPU probes 的 A/B。用 `--visuals=output/mirror-off` 另录同机位视频，检查海上月光、船侧/近岸缺少真实倒影的视觉代价。home-landing 双视图基准故意禁止该开关。此实验不代表视觉或真实核显性能已验收，不能据此默认关闭镜面或关闭 #298。
 
 快速功能回归：`npm test -- scene-mirror-smoke`。独立 Chrome 页面检查默认开启、关闭、关时改尺寸及恢复，覆盖可用的默认颜色格式与强制 8-bit 回退；只验证提交、mipmap、着色器开关和 WebGL 错误，不做耗时断言。
+
+`--no-scene-mirror-allocation` 是另一组 QA 对照：从首次分配起省略镜面附件，同时关闭镜面场景提交和采样；`--no-scene-mirror` 仍然只关闭提交和采样。核对 `sharedTargets.sceneMirrorAllocated` 和实际内部像素，别把可选附件故障隔离当作广泛的显存或核显改善。普通游戏不读取 QA 设置。

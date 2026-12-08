@@ -152,18 +152,24 @@ function releaseMultisampleTarget() {
   if (RT.msD) gl.deleteRenderbuffer(RT.msD);
   RT.ms=RT.msC=RT.msD=null;
 }
+function releaseMirrorTarget() {
+  if (RT.mirrorFBO) gl.deleteFramebuffer(RT.mirrorFBO);
+  if (RT.mirrorTex) gl.deleteTexture(RT.mirrorTex);
+  if (RT.mirrorDepth) gl.deleteRenderbuffer(RT.mirrorDepth);
+  RT.mirrorFBO=RT.mirrorTex=RT.mirrorDepth=null;
+  RT.mirrorW=RT.mirrorH=0;
+}
 function releaseSceneTargets() {
   releaseMultisampleTarget();
-  for (const key of ['sceneFBO','mistComposite','mistFBO','mirrorFBO']) {
+  releaseMirrorTarget();
+  for (const key of ['sceneFBO','mistComposite','mistFBO']) {
     if (RT[key]) gl.deleteFramebuffer(RT[key]);
     RT[key]=null;
   }
-  for (const key of ['sceneTex','sceneDepth','mistTex','mirrorTex']) {
+  for (const key of ['sceneTex','sceneDepth','mistTex']) {
     if (RT[key]) gl.deleteTexture(RT[key]);
     RT[key]=null;
   }
-  if (RT.mirrorDepth) gl.deleteRenderbuffer(RT.mirrorDepth);
-  RT.mirrorDepth=null;
   for (const b of RT.bl) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
   RT.bl=[];
   RT.w=RT.h=0;
@@ -176,14 +182,7 @@ function requireSceneTarget(attachments,label) {
   // before trying a smaller backing store, so its cause is kept in diagnostics.
   throw new SceneTargetUnavailable(label+' · framebuffer 0x'+status.toString(16)+' · GL 0x'+gl.getError().toString(16));
 }
-function allocateSceneTargets(w,h,profile) {
-  // Shrink first when rotating the display. A wide width paired briefly with
-  // the previous portrait height would otherwise create an oversized canvas.
-  if (h<canvas.height) canvas.height=h;
-  if (w!==canvas.width) canvas.width=w;
-  if (h!==canvas.height) canvas.height=h;
-  if (gl.drawingBufferWidth!==w || gl.drawingBufferHeight!==h)
-    throw new SceneTargetUnavailable('画布 '+w+'×'+h+' 无法分配');
+function allocateMirrorTarget(w,h,profile) {
   const mirrorScale = Math.min(profile.mirrorScale, 768 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
   RT.mirrorTex = makeTex(RT.mirrorW, RT.mirrorH, true);
@@ -193,6 +192,16 @@ function allocateSceneTargets(w,h,profile) {
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, RT.mirrorW, RT.mirrorH);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
   requireSceneTarget(RT.mirrorFBO && RT.mirrorTex && RT.mirrorDepth,'水面倒影');
+}
+function allocateSceneTargets(w,h,profile) {
+  // Shrink first when rotating the display. A wide width paired briefly with
+  // the previous portrait height would otherwise create an oversized canvas.
+  if (h<canvas.height) canvas.height=h;
+  if (w!==canvas.width) canvas.width=w;
+  if (h!==canvas.height) canvas.height=h;
+  if (gl.drawingBufferWidth!==w || gl.drawingBufferHeight!==h)
+    throw new SceneTargetUnavailable('画布 '+w+'×'+h+' 无法分配');
+  if (RT.sceneMirrorAllocation!==false) allocateMirrorTarget(w,h,profile);
   RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
   RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
   gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);
@@ -258,7 +267,21 @@ function resize() {
     const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
     const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
     const profile=RenderResolution.profile();
-    if (w===RT.w && h===RT.h && profile===RT.profile) return false;
+    if (w===RT.w && h===RT.h && profile===RT.profile) {
+      const wantMirror=RT.sceneMirrorAllocation!==false;
+      if (wantMirror===!!RT.mirrorFBO) return false;
+      if (!wantMirror) { releaseMirrorTarget(); return true; }
+      // QA opt-in: avoid replacing a working scene just to restore its mirror.
+      try { allocateMirrorTarget(w,h,profile); }
+      catch(error) {
+        releaseMirrorTarget();
+        if (!(error instanceof SceneTargetUnavailable) || gl.isContextLost()) throw error;
+        RT.sceneMirrorAllocation=false; // require a fresh explicit request to try again
+        console.warn('倒影附件未恢复，保留当前画面。',error.message);
+        return false;
+      } finally {gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+      return true;
+    }
     releaseSceneTargets();
     try {
       allocateSceneTargets(w,h,profile);

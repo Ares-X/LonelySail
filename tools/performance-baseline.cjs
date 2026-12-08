@@ -119,6 +119,10 @@ function selfTest(){
   assert.equal(options(['--gpu-passes']).quality,1);
   assert.equal(options([]).noSceneMirror,false);
   assert.equal(options(['--scenario=storm','--no-scene-mirror']).noSceneMirror,true);
+  const mirrorless=options(['--scenario=storm','--no-scene-mirror-allocation']);
+  assert.equal(mirrorless.noSceneMirrorAllocation,true);
+  assert.equal(mirrorless.noSceneMirror,true);
+  assert.throws(()=>options(['--scenario=home-landing','--no-scene-mirror-allocation']),/incompatible/);
   assert.throws(()=>options(['--scenario=home-landing','--no-scene-mirror']),/incompatible/);
   assert.equal(options(['--gpu-passes','--quality=.75']).quality,.75);
   assert.equal(options(['--quality=.5','--render-scale=1']).renderScale,1);
@@ -239,12 +243,13 @@ function testPassProfiler() {
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
     file:path.resolve(__dirname,'..','lonelysail.html'),output:null,
-    quality:0,renderScale:null,gpuPasses:false,harbourProfile:false,noSceneMirror:false,rounds:1,raw:false,visuals:null};
+    quality:0,renderScale:null,gpuPasses:false,harbourProfile:false,noSceneMirror:false,noSceneMirrorAllocation:false,rounds:1,raw:false,visuals:null};
   for(const a of args){
     if(a==='--headless')continue;
     if(a==='--gpu-passes'){o.gpuPasses=true;continue;}
     if(a==='--harbour-profile'){o.harbourProfile=true;continue;}
     if(a==='--no-scene-mirror'){o.noSceneMirror=true;continue;}
+    if(a==='--no-scene-mirror-allocation'){o.noSceneMirror=true;o.noSceneMirrorAllocation=true;continue;}
     if(a==='--raw'){o.raw=true;continue;}
     const m=/^--([^=]+)=(.+)$/.exec(a);
     if(m?.[1]==='render-scale'){o.renderScale=Number(m[2]);continue;}
@@ -319,6 +324,9 @@ async function measure(browser,o,name){
     });
     // Capture the actual game callback. No manual rendering, no synthetic clock and no readPixels.
     await page.addInitScript(seedGame,captureSeed);
+    if(o.noSceneMirrorAllocation)await page.addInitScript(()=>{
+      window.__lonelySailColdMirrorQA={mode:'omit',events:[]};
+    });
     await page.addInitScript(()=>{
       const state=window.__sailPerf={active:false,inFrame:false,hidden:false,frames:[],gpu:[],simMs:0,renderMs:0,steps:0,draws:0,start:0};
       const ready=new MutationObserver(()=>{
@@ -377,7 +385,8 @@ async function measure(browser,o,name){
         bloom:sailQA.RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof sailQA.COLOR_FORMAT_NAME==='string'?sailQA.COLOR_FORMAT_NAME:null,
         samples:sailQA.RT.ms?sailQA.RT.supportedSamples:0,waveAnisotropy,profile:sailQA.RT.profile,
         tier:typeof sailQA.renderProfiles==='undefined'?null:Object.keys(sailQA.renderProfiles).find(key=>sailQA.renderProfiles[key]===sailQA.RT.profile)??null,
-        sceneMirrorEnabled:sailQA.RT.sceneMirrorEnabled!==false,
+        sceneMirrorEnabled:sailQA.RT.sceneMirrorEnabled!==false&&!!sailQA.RT.mirrorFBO,
+        sceneMirrorAllocated:!!sailQA.RT.mirrorFBO,
         memoryFallback:Number.isFinite(sailQA.RT.pixelLimit)};
     });
     sharedTargets.estimatedStorageBytes=estimateTargetStorage(sharedTargets);

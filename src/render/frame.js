@@ -81,7 +81,7 @@ function drawVoyageFrame(omit, timer) {
   Birds.build(Cam.vp, mirrorVP);
   // The QA benchmark may isolate the planar mirror from the sky-reflection path.
   // Live play leaves the mirror enabled; the same flag controls ocean sampling.
-  const sceneMirrorEnabled = RT.sceneMirrorEnabled !== false;
+  const sceneMirrorEnabled = RT.sceneMirrorEnabled !== false && !!RT.mirrorFBO;
   let coastFrameTime;
   if (sceneMirrorEnabled) {
     timer?.begin('sceneReflection');

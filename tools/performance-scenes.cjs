@@ -155,11 +155,13 @@ function pineDrawCensus(){
 }
 async function configureScene(page,o,name){
   const config=scenarios[name];
-  if(o.noSceneMirror)await page.evaluate(()=>{
+  if(o.noSceneMirror)await page.evaluate(omitAllocation=>{
     if(sailQA.PR.ocean.u.uSceneMirrorEnabled==null)
       throw Error('This QA build does not support --no-scene-mirror');
+    if(omitAllocation && (sailQA.RT.sceneMirrorAllocation!==false || sailQA.RT.mirrorFBO))
+      throw Error('This QA build did not omit initial mirror allocation');
     sailQA.RT.sceneMirrorEnabled=false;
-  });
+  },o.noSceneMirrorAllocation);
   if(config.action==='home-landing'){
     // Both home salvage returns are reachable in the real game. Include the
     // rack to exercise multiple neighbouring draws in each shared target.
@@ -199,6 +201,9 @@ async function captureVisuals(browser,o,scenario){
     const page=await context.newPage(),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(seedGame,captureSeed);
+    if(o.noSceneMirrorAllocation)await page.addInitScript(()=>{
+      window.__lonelySailColdMirrorQA={mode:'omit',events:[]};
+    });
     await page.goto(gameURL(o,scenario,true),{timeout:120000});
     await page.waitForFunction(()=>window.sailQA?.rendererReady,null,{timeout:120000});
     await configureScene(page,o,scenario);

@@ -40,7 +40,28 @@ async function compile(options) {
         const descriptors = names.map(symbol =>
           symbol + ':{get:()=>' + symbol + (writable.has(symbol) ? ',set:value=>{' + symbol + '=value;}' : '') + '}'
         );
-        const contents = fs.readFileSync(args.path, 'utf8') + '\n' + definition + '{' + descriptors.join(',') + '};\nexport {' + checkedExports + '};';
+        let source=fs.readFileSync(args.path, 'utf8');
+        // Local cold-allocation fixture; only the diagnostic bundle contains this hook.
+        if (name==='render/targets.js') {
+          const sceneState='// Sample an occasional sea frame';
+          const fboCheck='const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);';
+          if(!source.includes(sceneState)||!source.includes(fboCheck))throw Error('The QA mirror fixture needs its original allocation anchors');
+          source=source.replace(sceneState,`
+const coldMirrorQA=window.__lonelySailColdMirrorQA;
+if (coldMirrorQA?.mode==='omit') {RT.sceneMirrorAllocation=false;RT.sceneMirrorEnabled=false;}
+else if (coldMirrorQA?.mode==='drawOff') RT.sceneMirrorEnabled=false;
+`+sceneState).replace(fboCheck,`
+const nativeStatus=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+const kind=label==='水面倒影'?'mirror':label==='场景合成'?'scene':null;
+const reject=kind!==null && nativeStatus===gl.FRAMEBUFFER_COMPLETE && coldMirrorQA?.fail===kind && !coldMirrorQA.rejected;
+if (kind!==null && coldMirrorQA && coldMirrorQA.events.length<24) {
+  if(reject)coldMirrorQA.rejected=true;
+  coldMirrorQA.events.push({kind,reject,canvas:[gl.drawingBufferWidth,gl.drawingBufferHeight],phase:document.documentElement?.dataset.boot??null});
+}
+const status=reject?gl.FRAMEBUFFER_UNSUPPORTED:nativeStatus;
+`);
+        }
+        const contents = source + '\n' + definition + '{' + descriptors.join(',') + '};\nexport {' + checkedExports + '};';
         return {contents, loader:'js', resolveDir:path.dirname(args.path)};
       });
     }
