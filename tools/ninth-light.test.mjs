@@ -4,7 +4,7 @@ import { AccountSchema } from '../src/storage/account-schema.js';
 import {
   ninthLightBook,coastalWork,acceptKeeperLetter,recordPineLog,comparePineLog,
   recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady,recordWhaleSighting,readRouteEvidence,compareNorthRoute,
-  iceStations,atIceStation,recordIceReading,readNorthernArchive,finishNinthLight
+  iceStations,atIceStation,recordIceReading,readNorthernArchive,finishNinthLight,recordSextantCase
 } from '../src/harbour/ninth-light-book.js';
 
 import { SeaRegions } from '../src/world/geography.js';
@@ -320,4 +320,26 @@ test('broken northern or finale records fail the same account validation',()=>{
     const a=fresh();northbound(a);change(a.ninthLight.ending);
     assert.throws(()=>readBack(a),/北行与归帆/);
   }
+});
+
+test('sextant case: old save migration, early find, archive upgrade and first route preserved',()=>{
+  const a=fresh(),old=fresh();delete old.ninthLight.relic;
+  assert.equal(readBack(old).ninthLight.relic,null);
+  const item={x:-298612,z:59616,clock:'14:30'};
+  assert.throws(()=>recordSextantCase(a,{...item,x:0}),/旧匣/);
+  assert.equal(recordSextantCase(a,item),true);
+  assert.equal(coastalWork(a),'journal');
+  assert.equal(recordSextantCase(a,{...item,clock:'15:00'}),false);
+  const coins=a.coins,salvage=structuredClone(a.salvage);
+  afterMigration(a);readRouteEvidence(a,'east','archive');compareNorthRoute(a,'east');
+  assert.equal(readRouteEvidence(a,'west','archive'),true);
+  assert.equal(readRouteEvidence(a,'west','relic'),true);
+  assert.equal(readRouteEvidence(a,'west','archive'),false);
+  assert.equal(readBack(a).ninthLight.routes.north,'east');
+  assert.deepEqual(readBack(a).ninthLight.relic,item);
+  assert.deepEqual(a.salvage,salvage);assert.equal(a.coins,coins);
+  const broken=fresh();afterMigration(broken);
+  assert.throws(()=>readRouteEvidence(broken,'west','relic'),/旧匣/);
+  broken.ninthLight.routes.west='relic';
+  assert.throws(()=>readBack(broken),/旧航迹/);
 });

@@ -23,6 +23,11 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
+import { VoyageSurvival } from '../voyage/survival.js';
+import { CampShore } from '../camping/shore.js';
+import { shipClock } from '../input/helm.js';
+import { relicArea, relicSite, alongsideFix } from './ninth-light-relic.js';
+import { recordSextantCase } from './ninth-light-book.js';
 
 const ShoreSalvage = {
   finds:[
@@ -53,11 +58,35 @@ const ShoreSalvage = {
     return {x:DEPARTURE.x+x+2.4*Math.sin(t), z:DEPARTURE.z+z+1.7*Math.sin(t*.68)};
   },
   fix(n) {
-    const p=this.point(n), dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
-    const sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
-    const fore=dx*sin+dz*cos, across=-dx*cos+dz*sin;
-    const alongside=Math.abs(fore)<=Math.max(4.2,Boat.ship.length*.4) && Math.abs(across)<=Boat.ship.beam*.5+5 && Math.abs(across)>=Boat.ship.beam*.25;
-    return {range:Math.hypot(dx,dz),side:across<0?'port':'starboard',fore,alongside,slow:Math.hypot(Boat.u,Boat.v)<=1.85};
+    return this.fixAt(this.point(n));
+  },
+  fixAt(p) {
+    return alongsideFix(p,Weather.absX(),Weather.absZ(),Boat.heading,Boat.ship.length,Boat.ship.beam,Math.hypot(Boat.u,Boat.v));
+  },
+  nearbyRelic() {
+    if (!Ledger.state?.ninthLight || Ledger.state.ninthLight.relic ||
+        Math.hypot(Globe.dx(relicArea.x-Weather.absX()),relicArea.z-Weather.absZ())>760) return null;
+    return relicSite();
+  },
+  relicDeck() {
+    return this.freeDeck() && VoyageSurvival.canAct && !CampShore.active && !Boat.ground;
+  },
+  async hookRelic(side) {
+    if (this.busy) return;
+    this.busy=true;
+    try {
+      const msg=await Ledger.change(draft=>{
+        if (draft.ninthLight.relic) throw Error('旧匣已经收起。');
+        const p=this.nearbyRelic();
+        if (!p || !this.relicDeck()) throw Error('回到船上，再靠近红浮标。');
+        const f=this.fixAt(p);
+        if (!f.alongside || !f.slow || side!==f.side) throw Error('把浮标带到正确的船舷，减到 3.6 节以内再伸钩。');
+        recordSextantCase(draft,{x:p.x,z:p.z,clock:shipClock()});
+        return '六分仪旧匣已捞起，铜牌上的四十七还看得清。回灯岬找沈木辨认。';
+      });
+      UI.toast(msg);
+    } catch(error) { UI.toast(error.message); }
+    finally { this.busy=false; this.hud(); }
   },
   freeDeck() { return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
   async hook(side) {
@@ -138,7 +167,7 @@ const ShoreSalvage = {
   init() {
     if (this.card) return;
     this.card=byId('shore-watch');
-    this.card.onclick=e=>{const side=e.target.closest('[data-hook]')?.dataset.hook;if (side) this.hook(side);};
+    this.card.onclick=e=>{const side=e.target.closest('[data-hook]')?.dataset.hook;if (side) this.card.dataset.target==='relic'?this.hookRelic(side):this.hook(side);};
     HarbourScene.addPortProps((berth,objects)=>this.collectRack(berth,objects));
   },
   hud() {
@@ -156,6 +185,18 @@ const ShoreSalvage = {
         reach=adjacent;
       }
     }
+    let target='shore';
+    const relic=this.nearbyRelic();
+    if (relic && this.relicDeck()) {
+      const f=this.fixAt(relic),adjacent=f.range<=19+Boat.ship.length*.45;
+      if (adjacent || f.range<125) {
+        const rail=f.side==='port'?'左舷':'右舷';
+        title=adjacent?'红浮标 · 六分仪旧匣':'海峡南缘 · 红浮标';
+        words=adjacent?(f.alongside?(f.slow?'绳圈贴着'+rail+'，伸钩就能够到。':'先卸风减到 3.6 节以内。'):'让红布浮标从'+rail+'并着船身过。'):'浪背上有一截红布。留意浮标下面的旧匣。';
+        target='relic'; reach=adjacent;
+      }
+    }
+    this.card.dataset.target=target;
     this.card.hidden=!title;
     if (!title) return;
     if (byId('shore-title').textContent!==title) byId('shore-title').textContent=title;
@@ -201,9 +242,13 @@ const ShoreSalvage = {
     } else if (kind==='reel'){
       b.cyl([-.63,.15,0],[.63,.15,0],.32,.32,12,[.09,.30,.40],0,true);
       for (const x of [-.7,.63]) b.cyl([x,.15,0],[x+.08,.15,0],.56,.56,14,wood,2,true);
-    } else if (kind==='box') {
+    } else if (kind==='box' || kind==='sextant-case') {
       b.box(-.65,-.25,-.42,.65,.39,.42,wood,2); b.box(-.68,.39,-.45,.68,.49,.45,pale,2);
       for (const x of [-.41,.38]) b.box(x,.485,-.45,x+.06,.51,.45,rope,0);
+      if (kind==='sextant-case') {
+        b.box(-.26,.08,.42,.26,.26,.45,[.56,.39,.16],15);
+        b.box(-.08,.35,-.10,.08,.52,.12,[.56,.39,.16],15);
+      }
     } else {
       b.cyl([-.35,.08,0],[.35,.08,0],.16,.16,10,[.63,.39,.18],2,true);
       for (const x of [-.24,.18]) b.cyl([x,.08,0],[x+.06,.08,0],.17,.17,10,pale,0);
@@ -239,6 +284,15 @@ const ShoreSalvage = {
       const local=M4.trs(pos,-.4*t,.92*t,0);
       this.paint(P,this.find(s.landed).kind,M4.mul(Boat.model,local));
     }
+    this.drawRelic(P);
+  },
+  drawRelic(P) {
+    const p=this.nearbyRelic();
+    if (!p) return;
+    const x=Globe.dx(p.x-Waves.originX),z=p.z-Waves.originZ;
+    if (Math.hypot(x-Boat.x,z-Boat.z)>=500) return;
+    const y=Waves.height(x,z),pitch=-Math.atan((Waves.height(x,z+.7)-Waves.height(x,z-.7))/1.4)*.65;
+    this.paint(P,'sextant-case',M4.trs([x,y,z],.76,pitch,.10*Math.sin(S.simT*.87+x)));
   },
   racks:{},
   collectRack(berth,objects) {

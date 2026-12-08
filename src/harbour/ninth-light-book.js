@@ -1,4 +1,5 @@
 import { SeaRegions, Globe, chartedWorldLand } from '../world/geography.js';
+import { validRelic } from './ninth-light-relic.js';
 
 // Story choices live in the account; completed voyages remain in their own books.
 const pineSources=['original','copy','archive'];
@@ -7,11 +8,12 @@ const campNotes=['welcome','weather'];
 
 export const ninthLightBook={
   section:'ninthLight',
-  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},ending:{south:null,west:null,archive:false,first:null,choice:null}}; },
+  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},ending:{south:null,west:null,archive:false,first:null,choice:null}}; },
   validate(book) {
     const {letter,pine,compared,mail,note,tracking,migration}=book;
     validateMigration(migration,mail);
-    validateRoutes(book.routes,migration.compared);
+    if (book.relic!==null && !validRelic(book.relic)) throw Error('第九盏灯的六分仪旧匣记录无效。');
+    validateRoutes(book.routes,migration.compared,book.relic);
     validateEnding(book.ending,book.routes.north);
     if (typeof letter!=='boolean' || typeof compared!=='boolean' || typeof tracking!=='boolean' ||
         pine!==null && !pineSources.includes(pine) || mail!==null && !mailSources.includes(mail) ||
@@ -27,7 +29,7 @@ export function coastalWork(account) {
   if (account.salvage.landed>0 || Object.values(account.salvage.returned).some(items=>items.length>0)) return 'salvage';
   if (Object.values(account.fishMarket.hold).some(lot=>lot.count>0)) return 'fish';
   if (account.journal.discoveries.length || account.journal.photos.length ||
-      account.ninthLight.migration.star || account.ninthLight.migration.fish || account.ninthLight.routes.whale || account.ninthLight.ending.south || account.ninthLight.ending.west ||
+      account.ninthLight.migration.star || account.ninthLight.migration.fish || account.ninthLight.routes.whale || account.ninthLight.relic || account.ninthLight.ending.south || account.ninthLight.ending.west ||
       account.ninthLight.pine==='original' || account.ninthLight.pine==='copy') return 'journal';
   return null;
 }
@@ -135,10 +137,11 @@ function validWhale(entry) {
     SeaRegions.at(entry.x,entry.z)?.id===whaleWater &&
     Number.isInteger(entry.bearing) && entry.bearing>=0 && entry.bearing<360;
 }
-function validateRoutes(routes,compared) {
+function validateRoutes(routes,compared,relic) {
   if (!routes || (routes.whale!==null && !validWhale(routes.whale)) ||
       ![null,'archive','field'].includes(routes.east) ||
-      ![null,'archive','survey'].includes(routes.west) ||
+      ![null,'archive','survey','relic'].includes(routes.west) ||
+      (routes.west==='relic' && !relic) ||
       ![null,'east','west'].includes(routes.north) ||
       ((routes.east || routes.west) && !compared) ||
       (routes.east==='field' && !routes.whale) ||
@@ -155,6 +158,15 @@ export function recordWhaleSighting(account,entry) {
 }
 // The old records are actual Cape archive proxies until distant stations exist.
 // Survey and wildlife evidence enrich their provenance, never re-settle a voyage.
+export function recordSextantCase(account,entry) {
+  if (!validRelic(entry)) throw Error('六分仪旧匣的拾取记录对不上。');
+  const book=account.ninthLight;
+  if (book.relic) return false;
+  const {x,z,clock}=entry;
+  book.relic={x,z,clock};
+  return true;
+}
+
 export function readRouteEvidence(account,side,source) {
   const book=account.ninthLight, routes=book.routes;
   if (!book.migration.compared) throw Error('先对照迁徙图页。');
@@ -162,10 +174,12 @@ export function readRouteEvidence(account,side,source) {
     if (!['archive','field'].includes(source)) throw Error('旧登记的来处对不上。');
     if (source==='field' && !routes.whale) throw Error('先带回南回海盆的鲸群见闻。');
   } else if (side==='west') {
-    if (!['archive','survey'].includes(source)) throw Error('旧回执的来处对不上。');
+    if (!['archive','survey','relic'].includes(source)) throw Error('旧回执的来处对不上。');
     if (source==='survey' && !account.weatherSurvey.receipt) throw Error('先交回外海测候簿。');
+    if (source==='relic' && !book.relic) throw Error('先把六分仪旧匣带回灯岬。');
   } else throw Error('旧航迹的方向对不上。');
-  if (routes[side]===source || routes[side] && source==='archive') return false;
+  if (routes[side]===source || routes[side] && source==='archive' ||
+      side==='west' && routes.west==='relic') return false;
   routes[side]=source;
   return true;
 }

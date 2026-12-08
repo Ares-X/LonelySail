@@ -23,6 +23,7 @@ import {
 import { migrationReady, readMigrationArchive, compareMigration, readRouteEvidence, compareNorthRoute,
   iceStations, atIceStation, iceReady, recordIceReading, readNorthernArchive, finishNinthLight } from './ninth-light-book.js';
 import { VoyageLog } from '../journal/voyage-log.js';
+import { relicSite } from './ninth-light-relic.js';
 import { ninthLightText as words } from './ninth-light-text.js';
 
 const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光','旧航迹的两端','风暴海峡','海图之外','世界尽头的冰川','归帆'];
@@ -112,7 +113,7 @@ const NinthLight={
   routeEvidence(side,source) {
     return Ledger.change(account=>{
       PortOffice.requirePort('cape');
-      return readRouteEvidence(account,side,source)?(side==='east'?'旧邮站登记已夹进手记。':'旧救援回执已夹进手记。'):'这份纸页已经收好了。';
+      return readRouteEvidence(account,side,source)?(side==='east'?'旧邮站登记已夹进手记。':source==='relic'?'旧匣上的船队号与救援回执对上了。':'旧救援回执已夹进手记。'):'这份纸页已经收好了。';
     });
   },
   northRoute(side) {
@@ -403,7 +404,17 @@ const NinthLight={
     button(west,'swell-map','标出回帆海盆',()=>this.mark('rose-swell'));
     button(west,'west-map','标出风暴海峡',()=>this.mark('squall-passage'));
     button(west,'survey-desk','翻开外海测候簿',()=>PortOffice.visit('weather-survey'));
-    if (account.weatherSurvey.receipt && routes.west!=='survey')
+    if (!account.ninthLight.relic) {
+      text(parent,words.relicRequest);
+      const mark=relicSite();
+      if (mark) button(west,'relic-map','标出渔船留下的红浮标',()=>UI.locateOnChart(mark));
+      else text(parent,'这片水暂未找到安全的靠近点。也可走测候或旧档路线。','story-source');
+    } else {
+      text(parent,words.relicFound);
+      if (routes.west!=='relic') button(west,'west-relic','请沈木辨认六分仪旧匣',()=>run(()=>this.routeEvidence('west','relic')),!cape);
+      else text(parent,words.relicCompared);
+    }
+    if (account.weatherSurvey.receipt && !['survey','relic'].includes(routes.west))
       button(west,'west-survey','请沈木对照测候簿与旧回执',()=>run(()=>this.routeEvidence('west','survey')),!cape);
     if (!routes.west) button(west,'west-archive','查船匠留存的旧救援回执',()=>run(()=>this.routeEvidence('west','archive')),!cape);
     if (routes.west) text(parent,words.westReceipt);
@@ -494,10 +505,17 @@ const NinthLight={
     }
     if (routes.east) this.paper(parent,'east-register','旧邮站登记',words.eastRegister,
       routes.east==='field'?'灯岬旧档 · 附本人鲸群见闻':'灯岬旧档 · 邮站抄录');
-    if (routes.west) this.paper(parent,'west-receipt','旧救援回执',words.westReceipt,
-      routes.west==='survey'?'船匠旧档 · 附本人测候回执':'船匠旧档 · 救援抄录');
+    if (account.ninthLight.relic) {
+      const item=account.ninthLight.relic;
+      this.paper(parent,'sextant-case','六分仪旧匣',[words.relicFound,item.clock+' · '+VoyageLog.coordinates(item.x,item.z)],'亲历 · 海峡南缘拾物');
+      button(actions(parent),'relic-mark','标记拾取旧匣的水面',()=>UI.locateOnChart({
+        id:'relic-found',kind:'sounding',name:'六分仪旧匣拾取处',x:item.x,z:item.z,R:8,radius:20,description:'海峡南缘 · '+item.clock
+      }));
+    }
+    if (routes.west) this.paper(parent,'west-receipt','旧救援回执',routes.west==='relic'?[words.westReceipt,words.relicCompared]:words.westReceipt,
+      routes.west==='relic'?'船匠旧档 · 与实物核对':routes.west==='survey'?'船匠旧档 · 附本人测候回执':'船匠旧档 · 救援抄录');
     const reading=account.weatherSurvey.receipt?.reading;
-    if (routes.west==='survey' && reading) {
+    if (['survey','relic'].includes(routes.west) && reading) {
       this.paper(parent,'west-reading','这一次的海峡实况',[
         (reading.site==='channel-station'?'风口测候区':'海峡南缘测候区')+' · '+VoyageLog.coordinates(reading.x,reading.z),
         '风速 '+Math.round(reading.wind*1.944)+' 节，浪高 '+reading.waves.toFixed(1)+' 米。'
