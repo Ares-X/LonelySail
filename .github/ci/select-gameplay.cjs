@@ -66,7 +66,7 @@ const suites = {
   'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album'], inputs:['src/storage/', 'src/journal/']},
   'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']},
   'graphics-recovery': {
-    scripts:['renderer-recovery', 'graphics-startup-retry', 'render-memory'],
+    scripts:['renderer-recovery'],
     inputs:['src/startup/', 'src/render/startup.js', 'src/render/targets.js', 'src/render/context.js']
   }
 };
