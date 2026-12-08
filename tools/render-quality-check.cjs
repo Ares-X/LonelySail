@@ -135,3 +135,81 @@ test('reset after an explicit user choice preserves full quality',()=>{
   resolution.observe(0);
   assert.equal(resolution.level,6);
 });
+
+
+const spectatorCode=transformSync(fs.readFileSync(path.join(__dirname,'../src/startup/spectator.js'),'utf8'),{format:'cjs'}).code;
+async function observerClock(hz) {
+  let callback=null, id=0, frame=0, now=0;
+  const draws=[], steps=[], handlers={};
+  const parent={postMessage(){}}, window={}, location={origin:'https://observer.example'};
+  const document={hidden:false,addEventListener:(type,fn)=>handlers[type]=fn};
+  const resolution=controller(true);
+  const imports={
+    '../core/math.js':{clamp:(v,a,b)=>Math.min(b,Math.max(a,v))},
+    '../render/coordinator.js':{initializeHarbourRenderer(){}},
+    '../render/context.js':{canvas:{addEventListener(){}},gl:{isContextLost:()=>false}},
+    '../render/frame.js':{drawVoyageFrame(){draws.push(now);return true;}},
+    '../render/scene-resources.js':{initializeSceneResources(){}},
+    '../render/startup.js':{startGameWebGL:fn=>fn()},
+    '../render/static-targets.js':{coastMaterials:{prepared:Promise.resolve()},initializeStaticTargets(){}},
+    '../render/targets.js':{RenderResolution:resolution,resize(){}},
+    '../vessels/sailing.js':{initializeWaterplanes(){},Spray:{init(){}}},
+    '../vessels/boat-state.js':{Boat:{}},
+    '../vessels/junk-and-catamaran.js':{FLEET:[{id:'black-pearl'}]},
+    '../voyage/observer-scene.js':{createObserverScene:()=>({present(){},tick(dt){steps.push(dt);}})},
+    '../wildlife/flying-fish.js':{Fish:{init(){}}},
+    '../wildlife/seabirds.js':{Birds:{init(){}}},
+    '../world/weather.js':{WMap:{init(){}}},
+    './cover-state.js':{bootRoot:{dataset:{}}},
+    './runtime-status.js':{runtimeHalted:false,haltVoyage(message,detail){throw Error(message+detail);}}
+  };
+  const module={exports:{}};
+  vm.runInNewContext(spectatorCode,{
+    module,exports:module.exports,require:name=>{
+      assert.ok(Object.hasOwn(imports,name),'Unexpected spectator dependency '+name);
+      return imports[name];
+    },
+    parent,window,location,document,performance:{now:()=>now},
+    requestAnimationFrame(fn){callback=fn;return ++id;},
+    cancelAnimationFrame(){callback=null;},
+    addEventListener(type,fn){handlers[type]=fn;}
+  });
+  module.exports.startSpectator({a:{},b:{}});
+  const send=data=>handlers.message({source:parent,origin:location.origin,data});
+  const motion=running=>send({type:'lonelysail:motion',running});
+  const scene=id=>send({type:'lonelysail:scene',id,hour:1,weather:0,phase:0});
+  const run=count=>{
+    for(let i=0;i<count;i++){
+      now=++frame*1000/hz;
+      const fn=callback;callback=null;if(fn)fn(now);
+    }
+  };
+  scene('a');motion(true);
+  // Wait for the asynchronous coast asset gate, not a wall-clock sleep.
+  await new Promise(resolve=>setImmediate(resolve));
+  return {run,motion,scene,draws,steps,resolution,document,handlers};
+}
+
+test('observer follows a 30 Hz deadline on non-multiple display refresh rates',async()=>{
+  for(const hz of [30,60,75,90,120,144,165,240]){
+    const clock=await observerClock(hz);
+    clock.run(hz*10);
+    assert.ok(Math.abs(clock.draws.length-300)<=1,`${hz} Hz: ${clock.draws.length} draws`);
+    assert.ok(clock.steps.reduce((a,b)=>a+b,0)>9.9,'Do not slow the simulation');
+    assert.equal(clock.resolution.level,6,'Do not lower quality for scheduler-induced slow cadence');
+    const before=clock.draws.length,steps=clock.steps.length;
+    clock.motion(false);clock.run(hz*2);
+    assert.equal(clock.draws.length,before,'Paused scene does not keep drawing');
+    clock.scene('b');clock.run(hz);
+    assert.equal(clock.draws.length,before+1,'A new still scene is drawn exactly once');
+    assert.equal(clock.steps.length,steps,'A still scene does not advance motion');
+    clock.motion(true);clock.run(hz);
+    assert.ok(Math.abs(clock.draws.length-before-31)<=1,'Resume starts a new cadence');
+    assert.ok(clock.steps.slice(steps).every(dt=>dt<=.12),'No paused wall-time catchup');
+    clock.document.hidden=true;clock.handlers.visibilitychange();clock.run(hz);
+    const hidden=clock.draws.length;
+    clock.run(hz);assert.equal(clock.draws.length,hidden);
+    clock.document.hidden=false;clock.handlers.visibilitychange();clock.run(hz);
+    assert.ok(Math.abs(clock.draws.length-hidden-30)<=1,'Visibility resumes a new cadence');
+  }
+});
