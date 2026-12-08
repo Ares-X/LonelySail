@@ -87,7 +87,8 @@ jobs:
     needs: scenarios
     if: needs.scenarios.outputs.gameplay != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Leave room for setup and the runner to print its own timeout failure.
+    timeout-minutes: 17
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.scenarios.outputs.gameplay) }}
