@@ -203,7 +203,9 @@ test('observer follows a 30 Hz deadline on non-multiple display refresh rates',a
     clock.scene('b');clock.run(hz);
     assert.equal(clock.draws.length,before+1,'A new still scene is drawn exactly once');
     assert.equal(clock.steps.length,steps,'A still scene does not advance motion');
-    clock.motion(true);clock.run(hz);
+    clock.motion(true);clock.run(1);
+    assert.equal(clock.steps.length,steps,'First resumed frame does not catch up paused wall time');
+    clock.run(hz-1);
     assert.ok(Math.abs(clock.draws.length-before-31)<=1,'Resume starts a new cadence');
     assert.ok(clock.steps.slice(steps).every(dt=>dt<=.12),'No paused wall-time catchup');
     clock.document.hidden=true;clock.handlers.visibilitychange();clock.run(hz);

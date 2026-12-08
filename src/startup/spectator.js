@@ -89,6 +89,7 @@ export function startSpectator(passages) {
     if (event.source!==parent || event.origin!==location.origin || parent===window) return;
     const message=event.data;
     if (message?.type==='lonelysail:motion' && typeof message.running==='boolean') {
+      if (message.running && !moving) { lastDraw=null; nextDraw=-Infinity; }
       moving=message.running;
       syncMotion();
     } else if (message?.type==='lonelysail:scene' && Object.hasOwn(passages,message.id) &&
