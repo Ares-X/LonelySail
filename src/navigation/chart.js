@@ -1,3 +1,4 @@
+import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -822,13 +823,9 @@ const Chart = {
     }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
     el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing');
-    const windBug = byId('wind-bug');
-    setReadoutAttribute(windBug, 'visibility', p.windFrom === null ? 'hidden' : 'visible');
-    if (p.windFrom !== null) setReadoutAttribute(windBug, 'transform', 'rotate(' + (p.windFrom-p.heading) + ' 32 32)');
-    const bug = byId('course-bug');
+    CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
-    setReadoutAttribute(bug, 'visibility', compassAim === null ? 'hidden' : 'visible');
-    if (compassAim !== null) setReadoutAttribute(bug, 'transform', 'rotate(' + (compassAim - p.heading) + ' 32 32)');
+    CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
     let steer = '', note = '在图上或目录中点选一处，标下目的地。';
     if (p.aim !== null) {
       const error = angWrap((p.aim - p.heading) * radiansPerDegree) / radiansPerDegree;

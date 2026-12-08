@@ -1,4 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
+import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage, voyages } from '../voyage/catalog.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
@@ -48,22 +49,6 @@ import { FogVoyage } from '../harbour/fog-voyage.js';
 import { activateVoyageAudio, setSail } from '../startup/voyage.js';
 
 /* ---------- HUD ---------- */
-const skySymbols = {
-  clear: '<circle cx="32" cy="32" r="7"/><path d="M32 19v-3m0 32v-3M19 32h-3m32 0h-3M23 23l-2-2m22 22-2-2m0-18 2-2M23 41l-2 2"/>',
-  night: '<path d="M39 20a13 13 0 1 0 5 21 14 14 0 0 1-5-21Z"/><path d="M44 23v5m-2.5-2.5h5"/>',
-  cloud: '<path d="M20 39a6 6 0 0 1 0-12 9 9 0 0 1 17-3 7.5 7.5 0 1 1 5 15Z"/>',
-  overcast: '<path d="M25 25a6 6 0 0 1 11-4 5 5 0 0 1 7 5m-21 12a5 5 0 0 1 0-10 7 7 0 0 1 13-2 6 6 0 1 1 4 12Z"/><path d="M23 42h16"/>',
-  drizzle: '<path d="M22 33a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 4 12Zm5 6-1 2m10-1-1 2"/>',
-  rain: '<path d="M21 34a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 5 12Zm4 5-2 5m10-5-2 5m10-5-2 5"/>',
-  heavyRain: '<path d="M21 32a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 5 12Zm1 5-3 6m10-7-4 8m11-7-3 6m10-7-4 8"/>',
-  downpour: '<path d="M21 30a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 5 12Zm2 5-3 6m10-7-5 10m12-9-3 6m10-7-5 10m-17 0-1 2m11-2-1 2"/>',
-  storm: '<path d="M22 33a5 5 0 0 1 0-10 8 8 0 0 1 15-2 6 6 0 1 1 4 12h-4"/><path d="m31 29-6 10h7l-3 8 12-13h-8l3-5" fill="#d5ad69" stroke-width="1"/>',
-  gale: '<path d="M17 28h18a5 5 0 1 0-5-5m-10 11h23a4 4 0 1 0-4-4m-22 9h14a4 4 0 1 1-4 4"/>',
-  tempest: '<path d="M17 26h17a5 5 0 1 0-5-5m-10 11h24a4 4 0 1 0-4-4m-21 14q5 1 10-5-1 5 3 6 5 1 12-5"/>',
-  breeze: '<path d="M19 30h17a4 4 0 1 0-4-4m-11 10h10q5 0 7-3"/>',
-  fog: '<path d="M20 25h20m-16 5h21m-27 5h23m-18 5h20"/>',
-  calm: '<path d="M18 29q5-4 10 0t10 0t9 0m-29 8q5-4 10 0t10 0t9 0"/>',
-};
 function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
@@ -80,16 +65,12 @@ function skyReading(W, sunY=Sky.sunDir[1]) {
   return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
 }
 const UI = {
-  toastT: 0, t: 0, chartT: 0, hidden: false, weatherSign: '', previewHotkeys: true,
+  toastT: 0, t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
-    let ticks = '';
-    for (let i = 0; i < 36; i++) {
-      const len = i%3 === 0 ? 4 : 1.8;
-      ticks += '<path class="ticks" d="M32 7v' + len + '" transform="rotate(' + i*10 + ' 32 32)"/>';
-    }
-    for (const g of document.querySelectorAll('.dial-case')) {
-      g.innerHTML = '<circle class="rim" cx="32" cy="32" r="30"/><circle class="track" cx="32" cy="32" r="27"/>' + ticks;
-    }
+    CompassTape.init();
+    // Secondary readouts settle back after a few quiet seconds; any input brings them forward.
+    const wake = () => { this.quiet = 0; };
+    for (const type of ['pointerdown','pointermove','keydown','wheel']) addEventListener(type, wake, {passive:true});
     for (const id of ['chart','help','fleet']) {
       const panel = byId(id);
       byId(id+'-open').onclick = () => this.togglePanel(id);
@@ -686,6 +667,7 @@ const UI = {
     this.chartT -= dt;
     if (byId('chart').open && this.chartT <= 0) { Chart.draw(); this.chartT = .3; }
     this.t -= dt; if (this.hidden || this.t > 0) return; this.t = .1;
+    this.quiet += .1; byId('hud').classList.toggle('settled', this.quiet > 6);
     if (this.surgeButton.disabled && !Waves.surge) {
       this.surgeButton.disabled = false;
       this.surgeButton.textContent = '试一次海啸长浪';
@@ -697,12 +679,9 @@ const UI = {
     const deg = bearingDeg(-Boat.heading);
     const dir = compassPoint(deg);
     setReadout(byId('course-read'), bearingText(deg) + ' ' + dir);
-    setReadoutAttribute(byId('rose'), 'transform', 'rotate(' + Boat.heading*180/Math.PI + ' 32 32)');
-    setReadoutAttribute(byId('hour-hand'), 'transform', 'rotate(' + Weather.hour*30 + ' 32 32)');
-    setReadoutAttribute(byId('min-hand'), 'transform', 'rotate(' + (Weather.hour%1)*360 + ' 32 32)');
+    CompassTape.setHeading(deg);
     setReadout(byId('clock-read'), shipClock() + (Weather.paused ? ' Ⅱ' : ''));
-    const [sign, name] = skyReading(W);
-    if (sign !== this.weatherSign) { this.weatherSign = sign; byId('sky-sign').innerHTML = skySymbols[sign]; setReadout(byId('weather-read'), name); }
+    setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
@@ -717,7 +696,7 @@ const UI = {
     const c = this.cx, cx = 95, cy = 92, R = 70;
     c.clearRect(0, 0, this.cv.width, this.cv.height);
     c.save(); c.translate(cx, cy);
-    c.fillStyle = 'rgba(15,42,49,.74)'; c.beginPath(); c.arc(0, 0, R+3, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(6,21,27,.34)'; c.beginPath(); c.arc(0, 0, R+3, 0, TAU); c.fill();
     c.strokeStyle = 'rgba(228,199,143,.75)'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke();
     // No-go zone and wind arrows: convert world dir to screen (bow up, port left)
     const f = Boat.fwd(), sx = [Math.cos(Boat.heading), -Math.sin(Boat.heading)];

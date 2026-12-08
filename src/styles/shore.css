@@ -3,7 +3,7 @@
   background:var(--deck-surface);color:var(--deck-light);font:13px/1.5 var(--sans);
 }
 #shore-controls[hidden],#shore-controls [hidden],#shore-land[hidden],#shore-approach[hidden] {display:none}
-html[data-ashore] #hud > :is(#masthead,#actions,#deck-tools,#instruments,#sail-trim,#helm),
+html[data-ashore] #hud > :is(#masthead,#compass,#actions,#deck-tools,#instruments,#sail-trim,#helm),
 html[data-ashore] #sail-orders > :not(#toast) {display:none}
 #shore-controls {
   position:absolute;inset:0;pointer-events:none;font:14px/1.4 var(--sans);
