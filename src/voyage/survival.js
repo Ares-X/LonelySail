@@ -1,3 +1,4 @@
+import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -558,11 +559,10 @@ const VoyageSurvival = {
       const port=PortOffice.atPort();
       if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
     }
-    const a=this.lookout, notice=byId('voyage-danger'), bug=byId('wave-bug');
+    const a=this.lookout, notice=byId('voyage-danger');
     notice.hidden=!underway || !a || this.phase!=='aboard' || a.seconds<=0;
-    bug.setAttribute('visibility',notice.hidden?'hidden':'visible');
+    CompassTape.mark('wave-mark',notice.hidden?null:-(a.bearing-Boat.heading)/radiansPerDegree);
     if (!notice.hidden) {
-      bug.setAttribute('transform',`rotate(${-(a.bearing-Boat.heading)/radiansPerDegree} 32 32)`);
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
       const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
       setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);

@@ -253,7 +253,7 @@ async function checkControls(context, base, record) {
       return {aim, plotted:sailQA.bearingDeg(Math.atan2(sailQA.Weather.absX()-turn.x,turn.z-sailQA.Weather.absZ()))};
     });
     assert.ok(Math.abs(leg.aim-leg.plotted)<.01);
-    bugs.push(await free.locator('#course-bug').getAttribute('transform'));
+    bugs.push(await free.locator('#course-mark').getAttribute('style'));
   }
   assert.notEqual(bugs[0],bugs[1]);
   assert.equal(await free.evaluate(()=>sailQA.Boat.heading),beforeTack);
