@@ -317,7 +317,10 @@ function* paintChartLand(I, size, divisions, column, row) {
   }
   yield* depthLine(-.041*I.R,.56,'#3b675d67',.48);
   yield* depthLine(-.017*I.R,.69,'#41695993',.20);
-  yield* depthLine(0,1.25,I.iceCap?'#5d756c':'#5c4d32',0);
+  // Hand-drawn shore ripples: unbroken pale rings that fade out to sea.
+  // The offshore bed falls .18 R per radius, so these sit about a fifth, a third and half a radius out.
+  for (const [depth,ink] of [[.032,'#3d5f5c66'],[.058,'#3d5f5c47'],[.09,'#3d5f5c2c']]) yield* depthLine(-depth*I.R,.85,ink,0);
+  yield* depthLine(0,1.6,I.iceCap?'#4f6a62':'#3d2f1e',0);
   const contourInk=I.iceCap?'#586e6969':'#574b3477';
   for (const height of [.12,.26,.42,.59,.76]) yield* depthLine(height*I.H,.61,contourInk,.17);
 
@@ -1370,12 +1373,28 @@ const Chart = {
   },
   drawSea(c,X,Y,grid,period,l,r,t,b,compact) {
     const wash=c.createLinearGradient(0,t,0,b);
-    for (const [stop,ink] of [[0,'#5c8b8450'],[.24,'#79a19b64'],[.61,'#65908881'],[1,'#608c845e']]) wash.addColorStop(stop,ink);
+    for (const [stop,ink] of [[0,'#6a999a58'],[.3,'#83aeab6c'],[.65,'#6c9a9584'],[1,'#66938d64']]) wash.addColorStop(stop,ink);
     c.fillStyle=wash;c.fillRect(l,t,r-l,b-t);
-    c.strokeStyle='#365e5642';c.lineWidth=.55;c.beginPath();
-    for (let x=l+((X(DEPARTURE.x)-l)%grid+grid)%grid;x<r;x+=grid) {c.moveTo(x,t);c.lineTo(x,b);}
-    for (let y=t+((Y(DEPARTURE.z)-t)%grid+grid)%grid;y<b;y+=grid) {c.moveTo(l,y);c.lineTo(r,y);}
-    c.stroke();
+    // Watercolour blooms are fixed to the chart, so they pan with the sea.
+    const bloomStep=Math.max(grid*3,180), phaseBX=X(DEPARTURE.x), phaseBY=Y(DEPARTURE.z);
+    for (let x=l+((phaseBX-l)%bloomStep+bloomStep)%bloomStep-bloomStep;x<r+bloomStep;x+=bloomStep)
+      for (let y=t+((phaseBY-t)%bloomStep+bloomStep)%bloomStep-bloomStep;y<b+bloomStep;y+=bloomStep) {
+        const k=Math.round((x-phaseBX)/bloomStep)*7+Math.round((y-phaseBY)/bloomStep)*13;
+        const jx=((k*37)%23-11)/23*bloomStep, jy=((k*53)%19-9)/19*bloomStep, size=bloomStep*(.55+((k*29)%10)/20);
+        const bloom=c.createRadialGradient(x+jx,y+jy,0,x+jx,y+jy,size);
+        bloom.addColorStop(0,k%3?'#3f7a7c14':'#2d5f6a1c');bloom.addColorStop(1,'#3f7a7c00');
+        c.fillStyle=bloom;c.fillRect(x+jx-size,y+jy-size,2*size,2*size);
+      }
+    // Portolan rhumb lines from compass hubs replace a square grid.
+    const reach=Math.hypot(r-l,b-t), hubStep=Math.max(period/4,reach*.6);
+    c.lineWidth=.6;
+    for (let hx=l+((phaseBX-l)%hubStep+hubStep)%hubStep-hubStep;hx<r+hubStep;hx+=hubStep) {
+      for (let i=0;i<16;i++) {
+        const a=i*Math.PI/8;
+        c.strokeStyle=i%4 ? '#6b4e3024' : '#8a3b2433';
+        c.beginPath();c.moveTo(hx,phaseBY);c.lineTo(hx+Math.cos(a)*reach,phaseBY+Math.sin(a)*reach);c.stroke();
+      }
+    }
     // Engraved wave strokes repeat with the chart coordinates at the date line.
     const pitch=Math.min(78,period/Math.ceil(period/78)), phaseX=X(DEPARTURE.x),phaseY=Y(DEPARTURE.z);
     const rowHeight=compact?30:39;
@@ -1392,17 +1411,26 @@ const Chart = {
     c.stroke();
   },
   drawFrame(c,X,l,r,t,b,overview,compact) {
-    c.save();c.strokeStyle='#765b3f88';c.lineWidth=.85;
+    c.save();c.strokeStyle='#5a4026b0';c.lineWidth=.9;
     c.strokeRect(l-.5,t-.5,r-l+1,b-t+1);
-    c.strokeStyle='#765b3f48';c.strokeRect(l-3.5,t-3.5,r-l+7,b-t+7);
+    // An old chart's border: a chequered band between two ruled lines, with knots at the corners.
+    const band=compact?3:4, seg=compact?18:26;
+    c.strokeRect(l-band-2.5,t-band-2.5,r-l+2*band+5,b-t+2*band+5);
+    c.fillStyle='#5a40269a';
+    for (let x=l,k=0;x<r;x+=seg,k++) if (k%2) {c.fillRect(x,t-band-2,Math.min(seg,r-x),band);c.fillRect(x,b+2,Math.min(seg,r-x),band);}
+    for (let y=t,k=0;y<b;y+=seg,k++) if (k%2) {c.fillRect(l-band-2,y,band,Math.min(seg,b-y));c.fillRect(r+2,y,band,Math.min(seg,b-y));}
+    for (const [x,y] of [[l,t],[r,t],[l,b],[r,b]]) {
+      c.save();c.translate(x,y);c.rotate(Math.PI/4);c.fillStyle='#efe0bd';c.fillRect(-5,-5,10,10);c.strokeRect(-5,-5,10,10);
+      c.fillStyle='#8a3b24c0';c.fillRect(-2,-2,4,4);c.restore();
+    }
     if (overview) {
       c.font='10px Georgia,serif';c.textAlign='center';c.textBaseline='bottom';
       c.fillStyle='#655039';c.strokeStyle='#8a6d47';c.beginPath();
       for (let lon=-180+(compact?60:30);lon<180;lon+=compact?60:30) {
         const x=X(DEPARTURE.x-lon/360*Globe.width);
         if (x<=l+44 || x>=r-12) continue;
-        c.moveTo(x,t-2);c.lineTo(x,t-7);
-        c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,t-9);
+        c.moveTo(x,t-band-3);c.lineTo(x,t-band-8);
+        c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,t-band-10);
       }
       c.stroke();
     }
