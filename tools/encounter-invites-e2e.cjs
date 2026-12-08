@@ -211,6 +211,19 @@ let stage = 'browser startup';
       frame.type==='join' && frame.sameRoom).length>=2,'The guest must rejoin the same room on a fresh signaling socket.');
     assert.equal(thirdTraffic.sockets,refusedSockets,'A rejected captain must wait for explicit action.');
 
+    stage = 'host reopens own invitation';
+    // A navigation in the original browser context keeps the same anonymous
+    // captain key. The room admits this captain as host, not as a guest.
+    await boot(host,invite);
+    await waitForInvitePrompt(host);
+    await host.locator('#encounter-invite-join').click();
+    await host.waitForFunction(()=>sailQA.underway);
+    await openEncounters(host);
+    await link.waitFor({state:'visible'});
+    assert.equal(await link.inputValue(),href,'The host must recover the original meeting link.');
+    await Promise.all([status(host,'connected'),status(guest,'connected')]);
+    assert.deepEqual(hostTraffic.errors,[]);
+
     stage = 'revoke and revisit';
     await openEncounters(host);
     await host.locator('#encounter-invite-revoke').click();
@@ -234,7 +247,7 @@ let stage = 'browser startup';
     assert.ok(frames.some(frame=>frame.event==='framesent' && frame.description==='answer'));
     assert.deepEqual(traces.flatMap(trace=>trace.errors),[]);
     console.log(JSON.stringify({direct:paths,signalFrames:frames.length,
-      flows:['create','copy','consent','spawn','position','heading','sail','full','reconnect','revoke','expired']}));
+      flows:['create','copy','consent','spawn','position','heading','sail','full','reconnect','host-rejoin','revoke','expired']}));
   } finally {
     await Promise.all([desktop.close(),mobile?.close(),thirdBrowser?.close()]);
   }
