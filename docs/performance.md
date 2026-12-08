@@ -29,7 +29,7 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --gpu-passes --output=output/perf-storm-passes.json
 ```
 
-自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 在固定画质下轮流测量整次绘制，以及海面、阵雨图集、天空与场景倒影、船影、港口物件与灯塔的阴影、天空、海雾、飞沫和后处理。港口阴影只在相机 700 米内有可投影物件时绘制，远海场景该项留空。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
+自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 在固定画质下轮流测量整次绘制，以及海面、阵雨图集、天空与场景倒影、船影、港口物件与灯塔的阴影、天空、海雾、飞沫和后处理。港口阴影只在相机 700 米内有可投影物件、且光线或视野变化后才重画，远海场景该项留空，靠港时样本数也远少于其他通道。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
 
 ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结合单独采集的正常帧间隔解读。[WebGL 计时扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) · [ANGLE Metal 查询实现](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/src/libANGLE/renderer/metal/QueryMtl.mm)
 
