@@ -14,22 +14,6 @@ export function createHarbourContracts(registrations) {
   return {
     entries:Object.freeze(contracts.filter(contract=>contract.station)),
     forTab(tab) { return stations.get(tab); },
-    addSections(account) {
-      for (const contract of contracts) {
-        if (Object.hasOwn(account,contract.section)) throw Error('重复的港务存档分节：'+contract.section);
-        account[contract.section]=contract.fresh();
-      }
-      return account;
-    },
-    validate(account) {
-      for (const contract of contracts) contract.validate?.(account[contract.section]);
-    },
-    releaseOwners(account,archiveId) {
-      for (const contract of contracts) {
-        const active=account[contract.section]?.active;
-        if (active?.owner) active.owner=archiveId;
-      }
-    },
     chartMarks() {
       return contracts.flatMap(contract=>contract.chartMarks?.() || []);
     },

@@ -1,6 +1,7 @@
 import { Ledger } from '../storage/ledger.js';
 import { AccountSchema } from '../storage/account-schema.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { readLocal, voyageProgressPrefix } from '../storage/keys.js';
+import { isVoyagePreview } from '../voyage/catalog.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { UI } from '../ui/hud.js';
@@ -18,6 +19,7 @@ function presentLedgerNotice({message,refresh}) {
 
 export function openVoyageLedger() {
   Ledger.open(voyageProgressPrefix()+'harbour',AccountSchema,{
+    legacyShip:isVoyagePreview() ? null : readLocal('lone-sail.ship'),
     recoverPending:recoverFishReceipts,notify:presentLedgerNotice,beforeArchiveReload:clearGraphicsVoyage
   });
 }

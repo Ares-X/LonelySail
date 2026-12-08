@@ -1,3 +1,4 @@
+import { mailRelayBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
@@ -25,8 +26,7 @@ import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
 
 const MailRelay = {
-  section:'mailRelay',
-  fresh() { return {done:{},active:null}; },
+  ...mailRelayBook,
   lines:{
     sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:48,
       stops:['近灯折返点','西滩折返点'],letters:[

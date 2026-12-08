@@ -46,7 +46,6 @@ const ShoreSalvage = {
     [-156,0,'到灯岬港以南，与起航港齐平的水面上找。'],
     [-62,75,'从起航港向东北，注意散在水面上的软木片。']
   ],
-  fresh() { return {landed:0,aboard:false,tipped:false,returned:{},last:''}; },
   find(n) { return this.finds[n===0?0:1+(n-1)%(this.finds.length-1)]; },
   clue(n) { return this.waters[n%this.waters.length][2]+this.find(n).sign; },
   point(n) {

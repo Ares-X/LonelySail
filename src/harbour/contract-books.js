@@ -1,0 +1,50 @@
+import { Globe, SeaRegions } from '../world/geography.js';
+
+// Each commission's ledger section: its blank form and what a stored one must hold.
+// The commission spreads its book into the object it registers in contracts.js.
+export const fogVoyageBook={
+  section:'fogVoyage',
+  fresh() { return {active:null,last:null,returns:0,fishingNotes:{}}; }
+};
+export const mailRelayBook={
+  section:'mailRelay',
+  fresh() { return {done:{},active:null}; }
+};
+export const offshoreMailBook={
+  section:'offshoreMail',
+  fresh() { return {active:null,log:{},last:null}; }
+};
+export const weatherSurveyBook={
+  section:'weatherSurvey',
+  id:'squall-observation-v1', portId:'cape', pay:260,
+  sites:[
+    {id:'channel-station', name:'风口测候区', dx:2700, dz:-850,
+      description:'驶入海峡风口。雨墙和涌浪变化快，靠近前先看短期预报。'},
+    {id:'south-station', name:'海峡南缘测候区', dx:3100, dz:-4400,
+      description:'沿海峡南缘绕过风口，也能交回有效记录。'}
+  ].map(({dx,dz,...site})=>({...site,x:SeaRegions.places[5].x+dx,z:SeaRegions.places[5].z+dz,
+    kind:'sounding', journalMark:true, R:240, radius:240})),
+  fresh() { return {version:1,active:null,receipt:null}; },
+  site(id) {return this.sites.find(site=>site.id===id);},
+  inZone(site,x,z) {return Math.hypot(Globe.dx(site.x-x),site.z-z)<=site.radius;},
+  validate(book) {
+    const {active,receipt}=book;
+    const numberIn=(value,min,max)=>Number.isFinite(value) && value>=min && value<=max;
+    const idOK=id=>typeof id==='string' && /^squall-observation-v1\/[\da-f]{32}$/.test(id);
+    const readingOK=(record,id)=>{
+      const site=this.site(record?.site);
+      return site && record.id===id+'/reading' && Number.isFinite(record.x) && Number.isFinite(record.z) &&
+        this.inZone(site,record.x,record.z) && numberIn(record.hour,0,24) && numberIn(record.time,0,Infinity) &&
+        numberIn(record.wind,0,Infinity) && (record.from===null || numberIn(record.from,0,360)) &&
+        numberIn(record.waves,0,Infinity) && numberIn(record.rain,0,1) && numberIn(record.fog,0,1);
+    };
+    if (book.version!==1 || active && receipt ||
+        active!==null && (!idOK(active?.id) || typeof active.owner!=='string' || !active.owner ||
+          (active.phase==='survey' ? active.reading!==null : active.phase!=='return' || !readingOK(active.reading,active.id))) ||
+        receipt!==null && (!idOK(receipt?.id) || receipt.port!==this.portId || ![150,this.pay].includes(receipt.gross) || // 150: pay before the rebalance
+          !Number.isSafeInteger(receipt.net) || !numberIn(receipt.net,0,receipt.gross) || !readingOK(receipt.reading,receipt.id)))
+      throw Error('外海测候簿记录无效。');
+  }
+};
+
+export const contractBooks=[fogVoyageBook,mailRelayBook,offshoreMailBook,weatherSurveyBook];
