@@ -25,8 +25,8 @@ const DeckWalk = {
     this.stations=this.controls.querySelectorAll('[data-deck-station]');
     byId('deck-walk').onclick=()=>this.toggle();
     byId('deck-leave').onclick=()=>this.close();
-    byId('deck-hide-hud').onclick=()=>this.toggleHUD();
-    byId('deck-show-hud').onclick=()=>{this.toggleHUD();byId('deck-hide-hud').focus();};
+    byId('deck-hide-hud').onclick=byId('view-toggle').onclick=()=>this.toggleHUD();
+    byId('deck-show-hud').onclick=()=>{this.toggleHUD();byId(this.controls.hidden?'deck-tools-toggle':'deck-hide-hud').focus();};
     for(const button of this.stations) button.onclick=()=>this.move(button.dataset.deckStation);
     this.seat.onclick=()=>{this.sitting=!this.sitting;this.sync();};
     this.glass.onclick=()=>{this.spyglass=!this.spyglass;this.sync();};

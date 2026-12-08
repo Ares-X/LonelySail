@@ -32,9 +32,13 @@ npm ci
 npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
 npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
-npm test                 # 顺序运行全部冒烟与航线检查
+npm test                 # 顺序运行全部冒烟与航线检查（耗时长，优先交给 CI）
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
+
+本机只跑和改动直接相关的少数浏览器脚本，全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。启动浏览器测试前先看 `/tmp/lonelysail-gpu-quiet`：文件存在表示正在精确计时，等它消失；超过 30 分钟的视为残留。
+
+没有 DRI3 的 Xvfb（例如容器里的 Chrome）上不要有头运行：ANGLE Vulkan 会退回逐帧同步读回，GPU 进程以 exit 512 退出。这类机器只用无头模式（`--headless=new`），其崩溃不能当作玩家设备故障。
 
 构建后可以断网，双击根目录的 `lonelysail.html` 试玩。该文件和 `dist/` 都是本地生成物。Pages 将相同的离线 HTML 随网页一起发布，在[预生产下载](https://lonelysail-staging.pages.dev/download/lonelysail.html)或[正式下载](https://lonelysail.app/download/lonelysail.html)取得对应版本。通过 GitHub 查看 README 时，离线版链接指向正式下载。
 

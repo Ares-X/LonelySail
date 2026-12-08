@@ -17,7 +17,7 @@ function installProbe({maxPixels,rgba8}) {
   proto.framebufferRenderbuffer=function(target,attachment,storage,buffer) {
     attach.apply(this,arguments);
     if (this.canvas.id!=='c' || attachment!==this.DEPTH_ATTACHMENT || !buffer ||
-        this.getRenderbufferParameter(storage,this.RENDERBUFFER_INTERNAL_FORMAT)!==this.DEPTH_COMPONENT16 ||
+        this.getRenderbufferParameter(storage,this.RENDERBUFFER_INTERNAL_FORMAT)!==this.DEPTH_COMPONENT24 ||
         this.getFramebufferAttachmentParameter(target,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!==this.TEXTURE) return;
     allocating=true;
     probe.live.add(this.getParameter(this.FRAMEBUFFER_BINDING));

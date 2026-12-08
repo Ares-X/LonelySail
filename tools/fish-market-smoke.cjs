@@ -114,7 +114,10 @@ async function checkPrices(browser) {
     return [market.hold.sardine,sailQA.FishMarket.holdKg(market),localStorage.getItem(key)];
   });
   assert.deepEqual(oldHold,[{count:3,value:19,kg:1.75},1.75,null],'旧鱼舱和旧小票按原计价推算重量');
-  assert.equal(await page.evaluate(()=>sailQA.FishMarket.holdKg({hold:{sardine:{count:4,value:16}}})),.25,'旧小鱼即使按底价计价也有重量');
+  assert.equal(await page.evaluate(()=>{
+    const old=sailQA.AccountSchema.fresh(); old.fishMarket.hold={sardine:{count:4,value:16}};
+    return sailQA.FishMarket.holdKg(sailQA.AccountSchema.readAccount(old).fishMarket);
+  }),.25,'旧小鱼即使按底价计价也有重量');
   await page.close();
 }
 

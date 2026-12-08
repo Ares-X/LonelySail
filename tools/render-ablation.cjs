@@ -53,7 +53,7 @@ function installSwitches() {
     const draw = owner[method];
     owner[method] = function(...args) {
       const program = programName(), target = targetName();
-      if (state.skipPrograms.has(program) || state.skipTargets.has(target)) return;
+      if (state.skipPrograms.has(program) || state.skipTargets.has(target) || state.skipPrograms.has(program + '@' + target)) return;
       if (state.census) {
         const row = state.census[program + '@' + target] ??= {draws:0, elements:0};
         row.draws++; row.elements += elements(args);
@@ -181,6 +181,7 @@ async function main() {
 
     const configs = [];
     if (targets.includes('mirror')) configs.push({name:'no mirror scene', skipTargets:['mirror']});
+    for (const key of Object.keys(census)) if (key.endsWith('@mirror')) configs.push({name:'no ' + key, skipPrograms:[key]});
     // Reallocating the scene targets is slow, so these alternate in longer batches.
     if (await page.evaluate(() => !!sailQA.RT.landImage)) configs.push({name:'land shaded per MSAA fragment', landInScene:true});
     configs.push({name:'no MSAA', noMSAA:true, realloc:true}, {name:'half resolution', scale:.5, realloc:true},

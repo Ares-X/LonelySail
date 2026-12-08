@@ -15,7 +15,7 @@ const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')]
 // files are in the document; each consumer awaits its copy, or keeps its
 // fallback, when one is still late. Anything unlisted stays a startup resource.
 const onDemandPrefixes = [
-  'assets/ui/chart-', 'assets/ui/logbook-paper', 'assets/ui/nature-site', 'assets/ui/port-office',
+  'assets/ui/favicon', 'assets/ui/chart-', 'assets/ui/logbook-paper', 'assets/ui/nature-site', 'assets/ui/port-office',
   'assets/ui/cargo-plates', 'assets/ui/mail-boat', 'assets/camp/', 'assets/wildlife/', 'assets/vessels/cabin-',
   'assets/archaeology/'
 ];

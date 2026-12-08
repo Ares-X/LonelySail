@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
-import { gl, oceanMultiDraw as multi } from './context.js';
+import { gl } from './context.js';
 import { TAU, angWrap, clamp, lerp } from '../core/math.js';
 import { makeVAO } from './webgl.js';
 
@@ -34,12 +34,10 @@ function buildOcean(sectors, farSpacing) {
       vertices[v++]=cos[j]*radius; vertices[v++]=sin[j]*radius; vertices[v++]=filter;
     }
   }
-  // Keep the near disk contiguous: it contains the hull cutout in common
-  // helm views. Farther rings run outwards in wedges to merge offscreen ranges.
-  // Without multi-draw keep the original ring order and its compact hull ranges.
-  const wedgeCount=multi && sectors%OCEAN_WEDGES===0 ? OCEAN_WEDGES : 1;
-  const wedgeWidth=sectors/wedgeCount, nearRing=radii.findIndex(radius=>radius>=16);
-  const nearSize=sectors*(3+6*(nearRing-1)),wedgeSize=(indices.length-nearSize)/wedgeCount;
+  // The near disk stays contiguous. Farther rings run outwards in wedges, so
+  // the part of a wedge inside the view is one prefix of its index range.
+  const wedgeWidth=sectors/OCEAN_WEDGES, nearRing=radii.findIndex(radius=>radius>=16);
+  const nearSize=sectors*(3+6*(nearRing-1)),wedgeSize=(indices.length-nearSize)/OCEAN_WEDGES;
   for(let j=0;j<sectors;j++){
     indices[k++]=0;indices[k++]=1+(j+1)%sectors;indices[k++]=1+j;
   }
@@ -58,7 +56,7 @@ function buildOcean(sectors, farSpacing) {
   const mesh=makeVAO([{loc:0,size:3,data:vertices}],indices);
   mesh.vertexCount=vertexCount; mesh.count=indices.length;
   const patch=makeVAO([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
-  const scratch={cells:new Uint8Array(radii.length*sectors),ordered:[],offsets:[],counts:[]};
+  const scratch={cells:new Uint8Array(radii.length*sectors),ordered:[]};
   const capacities={};
   function upload(target, slot, data) {
     if (data.byteLength>(capacities[slot] || 0)) {
@@ -67,9 +65,16 @@ function buildOcean(sectors, farSpacing) {
     }
     gl.bufferSubData(target,0,data);
   }
-  const allCounts=Int32Array.of(mesh.count),allOffsets=Int32Array.of(0);
-  const visibleEnds=new Int32Array(wedgeCount);
-  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,counts=allCounts,offsets=allOffsets,patchCount=0,patchType;
+  // Cells under the hull stay in the index buffer as zero-area triangles, so
+  // the sea is the near disk and at most one index range per wedge.
+  const blank=new IndexArray(6*sectors);
+  function rewrite(runs, source) {
+    for (const [first,count] of runs)
+      gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,first*indexBytes,source,source===blank?0:first,count);
+  }
+  const visibleEnds=new Int32Array(OCEAN_WEDGES);
+  const lengths=new Int32Array(OCEAN_WEDGES+1),starts=new Int32Array(OCEAN_WEDGES+1);
+  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,hidden=[],patchCount=0,patchType;
   mesh.draw=(cx,cz,camera)=>{
     const bx=Boat.x-cx,bz=Boat.z-cz,ship=Boat.ship;
     // Leave a guard beyond the hull and recent tail so a turn or translation
@@ -77,7 +82,11 @@ function buildOcean(sectors, farSpacing) {
     if(Math.hypot(bx-x,bz-z)>3 || length!==ship.length || beam!==ship.beam ||
        Math.abs(angWrap(Boat.heading-heading))*ship.length>1.5){
       x=bx; z=bz; heading=Boat.heading; length=ship.length; beam=ship.beam;
-      const cut=oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,indexBytes,scratch,x,z,heading,length,beam);
+      const cut=oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,scratch,x,z,heading,length,beam);
+      gl.bindVertexArray(mesh.vao);
+      rewrite(hidden,indices);
+      hidden=cut.runs;
+      rewrite(hidden,blank);
       patchCount=cut.indices.length;
       if(patchCount){
         patchType=cut.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
@@ -85,32 +94,22 @@ function buildOcean(sectors, farSpacing) {
         gl.bindBuffer(gl.ARRAY_BUFFER,patch.bufs[0]);
         upload(gl.ARRAY_BUFFER,'vertices',cut.positions);
         upload(gl.ELEMENT_ARRAY_BUFFER,'indices',cut.indices);
-        counts=cut.counts; offsets=cut.offsets;
-      }else{counts=allCounts;offsets=allOffsets;}
-    }
-    gl.bindVertexArray(mesh.vao);
-    let lengths=counts,starts=offsets,n=counts.length;
-    if(camera && wedgeCount>1 && oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,wedgeWidth,wedgeSize,visibleEnds)){
-      // Intersect the visible radial prefixes with the disjoint hull-cut ranges.
-      // One interval can cross many wedges, and adjacent pieces remain one draw.
-      lengths=oceanScratch(scratch,'visibleCounts',Int32Array,n+1+wedgeCount);
-      starts=oceanScratch(scratch,'visibleOffsets',Int32Array,n+1+wedgeCount);
-      n=0;
-      let cut=0;
-      for(let w=-1;w<wedgeCount;w++){
-        const first=w<0 ? 0 : nearSize+w*wedgeSize, stop=w<0 ? nearSize : first+visibleEnds[w];
-        while(cut<counts.length && offsets[cut]/indexBytes+counts[cut]<=first)cut++;
-        for(let i=cut;i<counts.length && offsets[i]/indexBytes<stop;i++){
-          const begin=Math.max(first,offsets[i]/indexBytes);
-          const end=Math.min(stop,offsets[i]/indexBytes+counts[i]);
-          if(end<=begin)continue;
-          if(n && starts[n-1]/indexBytes+lengths[n-1]===begin)lengths[n-1]+=end-begin;
-          else{starts[n]=begin*indexBytes;lengths[n++]=end-begin;}
-        }
       }
     }
-    if(multi && n>1)multi.multiDrawElementsWEBGL(gl.TRIANGLES,lengths,0,indexType,starts,0,n);
-    else for(let i=0;i<n;i++)gl.drawElements(gl.TRIANGLES,lengths[i],indexType,starts[i]);
+    gl.bindVertexArray(mesh.vao);
+    let n=1;
+    starts[0]=0; lengths[0]=mesh.count;
+    if(camera && oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,wedgeWidth,wedgeSize,visibleEnds)){
+      // Adjacent wedges that are visible to the horizon remain one draw.
+      lengths[0]=nearSize;
+      for(let w=0;w<OCEAN_WEDGES;w++){
+        if(!visibleEnds[w])continue;
+        const begin=nearSize+w*wedgeSize;
+        if(starts[n-1]/indexBytes+lengths[n-1]===begin)lengths[n-1]+=visibleEnds[w];
+        else{starts[n]=begin*indexBytes;lengths[n++]=visibleEnds[w];}
+      }
+    }
+    for(let i=0;i<n;i++)gl.drawElements(gl.TRIANGLES,lengths[i],indexType,starts[i]);
     if(patchCount){
       gl.bindVertexArray(patch.vao);
       gl.drawElements(gl.TRIANGLES,patchCount,patchType,0);
@@ -171,14 +170,14 @@ function oceanScratch(scratch, key, ArrayType, length) {
 // Replace just the coarse polar cells that cover the hull, bow and stern wake.
 // The outer edges keep their original endpoints and wavelength filter, so the
 // contact mesh and the camera-centred sea share one watertight surface.
-function oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,indexBytes,scratch,x,z,yaw,length,beam){
+function oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,scratch,x,z,yaw,length,beam){
   const fore=.65*length,aft=2.8*length,side=beam*.7+7;
   const d=Math.hypot(x,z),reach=aft+side,angle=TAU/sectors;
   const alongX=Math.sin(yaw),alongZ=Math.cos(yaw);
-  const {cells,ordered,offsets,counts}=scratch;
+  const {cells,ordered}=scratch;
   cells.fill(0);
-  ordered.length=offsets.length=counts.length=0;
-  let first=0,outerRadius=0;
+  ordered.length=0;
+  let outerRadius=0;
   const cell=(r,j)=>r*sectors+(j+sectors)%sectors;
   const vertex=(r,j)=>3*(1+(r-1)*sectors+(j+sectors)%sectors);
   const bearing=Math.round(Math.atan2(z,x)/angle);
@@ -254,28 +253,21 @@ function oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,indexBytes
       }
     }
   }
-  // Ring-major cell IDs are already sorted. Reorder only a subdivided buffer.
+  // Where each replaced cell lies in the sea's index buffer, as contiguous runs.
   const nearSize=sectors*(3+6*(nearRing-1)), wedgeSize=6*wedgeWidth*(radii.length-1-nearRing);
-  if(wedgeWidth<sectors){
-    for(let i=0;i<ordered.length;i++){
-      const id=ordered[i],ring=Math.floor(id/sectors),j=id%sectors;
-      ordered[i]=ring<nearRing ? 3*sectors+6*((ring-1)*sectors+j)
-        : nearSize+Math.floor(j/wedgeWidth)*wedgeSize+6*((ring-nearRing)*wedgeWidth+j%wedgeWidth);
-    }
-    ordered.sort((a,b)=>a-b);
+  for(let i=0;i<ordered.length;i++){
+    const id=ordered[i],ring=Math.floor(id/sectors),j=id%sectors;
+    ordered[i]=ring<nearRing ? 3*sectors+6*((ring-1)*sectors+j)
+      : nearSize+Math.floor(j/wedgeWidth)*wedgeSize+6*((ring-nearRing)*wedgeWidth+j%wedgeWidth);
   }
-  for(const cellOrIndex of ordered){
-    const at=wedgeWidth===sectors ? 3*sectors+6*(cellOrIndex-sectors) : cellOrIndex;
-    if(at>first){offsets.push(indexBytes*first);counts.push(at-first);}
-    first=at+6;
+  ordered.sort((a,b)=>a-b);
+  const runs=[];
+  for(const at of ordered){
+    const last=runs[runs.length-1];
+    if(last && last[0]+last[1]===at && last[1]<6*sectors)last[1]+=6;
+    else runs.push([at,6]);
   }
-  const end=sectors*(3+6*(radii.length-2));
-  if(first<end){offsets.push(indexBytes*first);counts.push(end-first);}
-  const ranges=oceanScratch(scratch,'drawCounts',Int32Array,counts.length);
-  const starts=oceanScratch(scratch,'drawOffsets',Int32Array,offsets.length);
-  ranges.set(counts); starts.set(offsets);
-  return {positions:positions.subarray(0,vpos),indices:indices.subarray(0,ipos),
-    counts:ranges.subarray(0,counts.length),offsets:starts.subarray(0,offsets.length)};
+  return {positions:positions.subarray(0,vpos),indices:indices.subarray(0,ipos),runs};
 }
 
 export { buildOcean };

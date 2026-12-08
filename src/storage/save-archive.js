@@ -129,11 +129,10 @@ const SaveArchive = {
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
         HarbourContracts.releaseOwners(next,archiveId);
-        for (const voyage of [next.freight.cargo,next.fogVoyage?.active,next.mailRelay?.active]) {
-          if (voyage?.owner) voyage.owner=next.archiveId;
-        }
+        if (next.freight.cargo?.owner) next.freight.cargo.owner=archiveId;
         Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
-        const revision=draft.revision<Number.MAX_SAFE_INTEGER-1?draft.revision:0;
+        // The local counter outlives the restore; an imported revision is never used.
+        const {revision}=draft;
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft,next,{revision});
         if (parsed.storage) this.replaceSettings(parsed.storage,undo);
