@@ -222,7 +222,10 @@ function verifyDraws(frame, forceSrgb) {
   for (const target of ['main','mirror']) {
     const pass = stats.frame[target];
     const visible = frame.visible[target];
-    assert.ok(visible.count/visible.pixels > .003 && visible.luma > 0, 'Berth made no visible contribution to ' + target);
+    // A missing berth changes no pixels. At night in the half-size mirror the berth
+    // covers about 0.29% of it.
+    assert.ok(visible.count/visible.pixels > .002 && visible.luma > 0, 
+      'Berth made no visible contribution to ' + target + ' at ' + frame.hour + 'h: ' + JSON.stringify(visible));
     assert.ok(pass, 'Close berth missing in ' + target);
     assert.ok(pass.rack && pass.expected.length >= 3,'The close berth and its two returned salvage items must join the same scene');
     assert.ok(pass.cargoDraws>=7,'The textured berth supplies must draw in '+target);
