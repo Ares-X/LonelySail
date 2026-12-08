@@ -53,6 +53,7 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
     .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
+  const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()] : [];
   // On-demand files never hold back the helm; the shell streams them after the startup files.
@@ -77,15 +78,15 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
       }
       html = html.replace('<html ', () => '<html data-community-api="' + api.origin + '" ');
     }
-    const bundle = 'game.' + digest(runtime) + '.js';
-    files.set(bundle, runtime);
+    const bundle = 'game.' + digest(gameScript) + '.js';
+    files.set(bundle, gameScript);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
     if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
-      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script>\n' + runtime + '</script>');
+      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script>\n' + gameScript + '</script>');
   }
   files.set(online ? 'index.html' : 'lonelysail.html', html);
   return files;

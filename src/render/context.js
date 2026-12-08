@@ -1,10 +1,13 @@
-import { showError } from '../startup/cover-state.js';
+import { preparedVoyageContext, showError } from '../startup/cover-state.js';
 
 /* ---------------- GL helpers ---------------- */
 const canvas = document.getElementById('c');
 // Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-if (!gl) { showError('需要支持 WebGL2 的浏览器（Chrome / Edge / Firefox / Safari 15+）。'); throw new Error('no webgl2'); }
+// The separate watch-only page has no previous voyage to recover.
+const gl = preparedVoyageContext?.() ?? canvas.getContext('webgl2', {
+  antialias:false,alpha:false,depth:false,powerPreference:'high-performance',preserveDrawingBuffer:false
+});
+if (!gl) { showError('当前无法建立 WebGL 2 图形上下文。请检查浏览器的硬件加速和显卡状态后刷新。'); throw new Error('no webgl2'); }
 // Check the optional ocean draw path before queued GPU work can block the query.
 const oceanMultiDraw=gl.getExtension('WEBGL_multi_draw');
 const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');

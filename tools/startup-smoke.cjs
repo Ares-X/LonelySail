@@ -89,7 +89,7 @@ async function check(browser,mode) {
     if (mode==='invalid' || mode==='no-webgl') {
       const detail=page.locator('#err');
       await detail.waitFor({state:'visible'});
-      assert.match(await detail.textContent(),mode==='invalid'?/Shader sky\.(vs|fs)/:/WebGL2/);
+      assert.match(await detail.textContent(),mode==='invalid'?/Shader sky\.(vs|fs)/:/WebGL ?2/);
       assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
       return;

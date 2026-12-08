@@ -40,7 +40,7 @@
     script.onload=()=>{
       clearTimeout(pendingBundle);
       parallel=6; pumpDownloads();
-      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready'))
+      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-graphics-pending'))
         showError('航行程序未完整载入，请刷新页面。');
     };
     document.head.appendChild(script);
