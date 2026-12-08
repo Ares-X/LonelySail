@@ -108,16 +108,16 @@ async function merchantTrips(page,other,opening) {
   await page.getByRole('button',{name:'交货收款'}).click();
   await page.waitForFunction(()=>sailQA.Ledger.state.finance.turn===3);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening+first.profit);
-  assert.ok(first.profit>96,'安全自营航次比免费玻璃委托多获利');
+  assert.ok(first.profit>48,'安全自营航次比免费玻璃委托多获利');
 
   if (!await buy.isVisible()) await page.locator('.freight-counter summary').click();
   await page.locator('#trade-size').selectOption('large');
   await page.locator('[data-office-key=trade-insure]').click();
-  assert.match(await buy.innerText(),/202/);
+  assert.match(await buy.innerText(),/174/);
   await buy.click();
   await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.kind==='trade');
   const insured=await page.evaluate(()=>sailQA.Freight.current().terms);
-  assert.equal(insured.cost+insured.premium,202);
+  assert.equal(insured.cost+insured.premium,174);
   await sail(page,'home');
   // Repeated heavy wave impacts run through the same cargo-damage function as a storm at sea.
   const damaged=await page.evaluate(()=>{
@@ -126,9 +126,9 @@ async function merchantTrips(page,other,opening) {
     return {id:c.id,condition:c.condition,...result};
   });
   assert.equal(damaged.condition,0);
-  assert.deepEqual([damaged.sale,damaged.claim,damaged.profit],[20,114,-68]);
+  assert.deepEqual([damaged.sale,damaged.claim,damaged.profit],[24,76,-74]);
   await office(page);
-  assert.match(await page.locator('.trade-terms').innerText(),/预计亏 68/);
+  assert.match(await page.locator('.trade-terms').innerText(),/预计亏 74/);
   await page.getByRole('button',{name:'交货收款'}).click();
   await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening+first.profit+damaged.profit);
@@ -225,7 +225,7 @@ async function main() {
     await office(page);
     await page.getByRole('button',{name:'接续运单'}).click();
     await page.waitForFunction(()=>!!sailQA.Freight.current());
-    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:181})),40);
+    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:181})),20);
     await page.getByRole('button',{name:'撤单',exact:true}).click();
     await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),coins);

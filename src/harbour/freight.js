@@ -1,12 +1,15 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
 import { byId, confirmAction } from '../ui/dom.js';
 import { clamp, lerp, smooth } from '../core/math.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
-import { Chart, TempleView, chartLeg, courseTo } from '../navigation/chart.js';
+import { Chart, chartLeg, courseTo } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { fishingBedAt } from '../fishing/grounds-and-gear.js';
@@ -26,13 +29,32 @@ const rlyehSurveyMark={
 };
 
 const Freight = {
-  owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  owner:randomId(4),
   voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
   routes:{
-    offshore:{name:'云镜海外运单',kg:220,grade:2,pay:182,minPay:90,
+    offshore:{name:'云镜海外运单',kg:220,grade:2,pay:210,minPay:105,
+      difficulty:{level:2,tags:['涌浪 长涌','续航 近外海','货约 核对封条','船级 II+']},
       note:'绕过云镜海口的外海航标，在转运点核对封条，再把补给送进收货港。'},
-    survey:{name:'拉莱耶测绘',kg:12,grade:4,pay:310,minPay:310,
+    survey:{name:'拉莱耶测绘',kg:12,grade:4,pay:680,minPay:680,
+      difficulty:{level:5,tags:['涌浪 深渊浪','能见 浓雾凝视','续航 远征','船级 IV']},
       note:'驶入拉莱耶断城外的测深点，减速记下水深，带着测绘簿回港。'}
+  },
+  firstLightBonus:72,
+  difficulty(kind) {
+    if (this.routes[kind]) return this.routes[kind].difficulty;
+    if (kind==='mail') return {level:1,tags:['涌浪 平缓','货约 180 秒急件']};
+    if (kind==='trade') return {level:1,tags:['涌浪 平缓','货约 易碎自营']};
+    return {level:1,tags:['涌浪 平缓','货约 易碎']};
+  },
+  seasonIndex(account=Ledger.state) {
+    return Math.floor((account?.finance?.turn || 0)/4);
+  },
+  tradeQuota(size, account=Ledger.state) {
+    const lot=this.lots[size];
+    if (!lot) return {cap:0,used:0,left:0,season:0};
+    const season=this.seasonIndex(account), rec=account?.freight?.tradeSeason;
+    const used=rec && rec.index===season ? (rec[size] || 0) : 0;
+    return {cap:lot.seasonCap, used, left:Math.max(0,lot.seasonCap-used), season};
   },
   job(kind, origin) {
     if (this.routes[kind]) return this.routes[kind];
@@ -53,8 +75,8 @@ const Freight = {
     return this.loadedKg;
   },
   lots:{
-    small:{name:'小批',kg:180,turn:0,cost:72,full:192,salvage:12,premium:8,limit:45},
-    large:{name:'整舱',kg:480,turn:3,cost:184,full:364,salvage:20,premium:18,limit:114}
+    small:{name:'小批',kg:180,turn:0,cost:60,full:116,salvage:12,premium:6,limit:28,seasonCap:2},
+    large:{name:'整舱',kg:480,turn:3,cost:160,full:256,salvage:24,premium:14,limit:76,seasonCap:1}
   },
   terms(size,insured) {
     const lot=this.lots[size];
@@ -74,11 +96,15 @@ const Freight = {
     while (percent<100 && this.proceeds(terms,percent/100).profit<0) percent++;
     return percent;
   },
-  payment(cargo) {
+  payment(cargo, account=Ledger.state) {
     const route=this.routes[cargo.kind];
     if (route) return Math.round(lerp(route.minPay,route.pay,cargo.condition));
     if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
-    return cargo.kind==='mail' ? (cargo.elapsed<=180 ? 72 : 40) : 24+Math.round(72*cargo.condition);
+    if (cargo.kind==='mail') return cargo.elapsed<=180 ? 36 : 20;
+    const base=16+Math.round(32*cargo.condition);
+    const bonus=cargo.kind==='glass' && cargo.destination==='cape' && cargo.condition>=.60 && !account?.freight?.lensInstalled
+      ? this.firstLightBonus : 0;
+    return base+bonus;
   },
   start(kind,order) {
     return Ledger.change(draft=>{
@@ -86,7 +112,7 @@ const Freight = {
       const from=PortOffice.atPort();
       if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
       const to=HARBOURS.find(p=>p!==from);
-      const cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
+      const cargo={id:randomId(),
         owner:this.owner, kind, origin:from.id, destination:to.id,
         x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
       const route=this.routes[kind];
@@ -95,10 +121,15 @@ const Freight = {
       if (kind==='trade') {
         const lot=this.lots[order.size];
         if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('这批货眼下还接不了。');
+        const quota=this.tradeQuota(order.size,draft);
+        if (quota.left<=0) throw Error('本航季'+lot.name+'玻璃配额已售罄（换季后补货）。');
         const terms=this.terms(order.size,order.insured);
         if (draft.coins<terms.cost+terms.premium) throw Error('随身银币不够货本和保费。');
         Treasury.post(draft,-terms.cost,'买进玻璃');
         if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
+        const season=draft.freight.tradeSeason ||= {index:quota.season,small:0,large:0};
+        if (season.index!==quota.season) draft.freight.tradeSeason={index:quota.season,small:0,large:0};
+        draft.freight.tradeSeason[order.size]++;
         cargo.terms=terms;
       }
       if (!Shipyard.canLoad(Boat.ship,this.manifestKg(cargo),draft)) throw Error('超出本船的装载上限。');
@@ -220,9 +251,9 @@ const Freight = {
       const route=this.routes[saved.kind];
       if (route && (!this.hasStation(saved) || Boat.ship.grade<route.grade)) throw Error('先用合适的船完成海上这一站。');
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
-      const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live),trade?'卖出玻璃':'港口运费');
       const lit=saved.kind==='glass' && saved.destination==='cape' && live.condition>=.60;
       const firstLight=lit && !d.freight.lensInstalled;
+      const receipt=Treasury.settle(d,trade?trade.gross:this.payment(live,d),trade?'卖出玻璃':firstLight?'引航灯运费与亮灯礼金':'港口运费');
       d.freight.completed++;
       d.freight.lensInstalled ||= lit;
       if (route) d.freight.voyages[saved.kind]={...saved.station,pay:receipt.gross,port:saved.destination};
@@ -230,7 +261,8 @@ const Freight = {
       // The receiving berth is confirmed in the same transaction as the freight payment.
       VoyageSurvival.recordBerth(d,saved.destination);
       const amount=trade?'货款 '+trade.sale+' · 赔付 '+trade.claim+' · 本航'+
-        (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':'交货收入 '+receipt.gross+' 银币';
+        (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':
+        firstLight?'交货收入 '+receipt.gross+' 银币（含首次亮灯礼金 '+this.firstLightBonus+'）':'交货收入 '+receipt.gross+' 银币';
       let words;
       if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
       else if (saved.kind==='survey') words='制图员把水深添到雾海图上。「这页航海记录留在这里。」';
@@ -260,6 +292,73 @@ const Freight = {
     });
   }
 };
+
+const waveDifficultyLevels=[
+  null,
+  {roman:'Ⅰ',name:'港湾微澜',tone:'safe'},
+  {roman:'Ⅱ',name:'浅海长涌',tone:'fair'},
+  {roman:'Ⅲ',name:'跨海起风',tone:'wind'},
+  {roman:'Ⅳ',name:'风暴险道',tone:'danger'},
+  {roman:'Ⅴ',name:'迷雾深渊',tone:'abyss'}
+];
+function renderWaveDifficulty(spec) {
+  const level=clamp(spec?.level || 1,1,5), meta=waveDifficultyLevels[level];
+  const bar=document.createElement('div');
+  bar.className='wave-rating'; bar.dataset.level=String(level); bar.dataset.tone=meta.tone;
+  const badge=document.createElement('span'); badge.className='wave-badge';
+  const pips=document.createElement('span'); pips.className='wave-pips'; pips.setAttribute('aria-hidden','true');
+  for (let i=1;i<=5;i++) {
+    const pip=document.createElement('i'); if (i<=level) pip.className='wave-on'; pips.append(pip);
+  }
+  badge.append(pips,document.createTextNode(meta.roman+' 浪 · '+meta.name));
+  bar.append(badge);
+  for (const tag of spec?.tags || []) {
+    const chip=document.createElement('span'); chip.className='wave-tag'; chip.textContent=tag; bar.append(chip);
+  }
+  return bar;
+}
+
+function renderFleetInsurance(root, account, port) {
+  const ncd=root.querySelector('.treasury-ncd');
+  if (ncd) ncd.textContent=Shipyard.ncdText(account);
+  const salvageBox=root.querySelector('.treasury-salvage');
+  if (salvageBox) {
+    const count=Shipyard.renderSalvageEntries(salvageBox,account,port,'treasury');
+    salvageBox.hidden=!count;
+  }
+  const list=root.querySelector('.treasury-policies');
+  if (!list) return;
+  const owned=FLEET.filter(ship=>ship.price>0 && account.fleet.owned[ship.id]).sort((a,b)=>a.price-b.price);
+  if (!owned.length) {
+    const empty=document.createElement('p'); empty.className='treasury-empty';
+    empty.textContent='当前只有免费白鹭（海难后船坞另备新船，免投保）。购入丹霞或更高级船后可在此按船投保。';
+    list.append(empty);
+    return;
+  }
+  for (const ship of owned) {
+    const quote=Shipyard.insuranceQuote(ship,account), policy=Shipyard.policyOf(ship.id,account.shipyard);
+    const name=Shipyard.displayName(ship,account), aboard=account.fleet.active===ship.id;
+    const row=document.createElement('div'); row.className='treasury-option treasury-policy-row';
+    const copy=document.createElement('div'); copy.className='treasury-policy-copy';
+    const head=document.createElement('strong');
+    head.textContent=name+(aboard?'（驾驶中）':'');
+    head.append(' ',Shipyard.policyPips(policy));
+    const note=document.createElement('small');
+    note.id='policy-note-'+ship.id;
+    note.textContent='总费用 '+quote.total+'（船体 '+quote.hull+' + 改装 '+quote.fittings+(quote.dyes?' + 帆布 '+quote.dyes:'')+'）· 30% 打捞费 '+quote.salvageFee+' 银币';
+    copy.append(head,note);
+    const canBuy=!policy || policy.remaining<=1;
+    const btn=document.createElement('button');
+    btn.type='button'; btn.dataset.officeKey='insure-'+ship.id;
+    btn.setAttribute('aria-describedby',note.id);
+    btn.textContent=!canBuy?'余 '+policy.remaining+' 期':(policy?'续保 ':'投保 ')+quote.premium;
+    btn.setAttribute('aria-label',name+' · '+btn.textContent);
+    btn.disabled=!port || !canBuy || account.coins<quote.premium;
+    btn.onclick=()=>PortOffice.run(()=>Shipyard.insure(port.id,ship.id,quote.premium));
+    row.append(copy,btn);
+    list.append(row);
+  }
+}
 
 function renderPartnership(details,account,port,wasOpen) {
   const holding=Treasury.position(account);
@@ -321,8 +420,8 @@ function renderTreasury(root,shareOpen) {
     preview.textContent='下档可借 '+number(terms.nextTier.limit)+' 银币，票费降至 '+terms.nextTier.rate+'%。';
   }
   if (debt && finance.loan) {
-    const {principal,fee,total}=finance.loan, original=field('.treasury-original');
-    original.hidden=false; original.textContent='原借据 · 本金 '+number(principal)+' + 票费 '+number(fee)+' · 已还 '+number(total-debt)+' 银币';
+    const {principal,fee,total,kind}=finance.loan, original=field('.treasury-original');
+    original.hidden=false; original.textContent=(kind==='salvage'?'打捞急救贷 · ':'原借据 · ')+'本金 '+number(principal)+' + 票费 '+number(fee)+' · 已还 '+number(total-debt)+' 银币';
   }
   field('.treasury-offshore').hidden=!!port;
   const paymentRule='交货、交邮或给饭馆交鱼时，拿这笔收入的 25% 还款。有零头按一枚银币算，直到还清。';
@@ -353,6 +452,7 @@ function renderTreasury(root,shareOpen) {
     }
   }
 
+  renderFleetInsurance(field('.treasury-insurance'),account,port);
   renderPartnership(field('.treasury-share'),account,port,shareOpen);
   field('.treasury-totals').textContent='一共进账 '+number(finance.income)+' · 花出 '+number(finance.expense)+' 银币';
   const table=field('.treasury-log table'), body=table.tBodies[0];
@@ -368,4 +468,4 @@ function renderTreasury(root,shareOpen) {
   }
 }
 
-export { Freight, renderTreasury };
+export { Freight, renderTreasury, renderWaveDifficulty };

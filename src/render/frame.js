@@ -15,7 +15,8 @@ import { cloudNoise, reflectionTex, shadowTex, showerDepth, showerLight } from '
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { TempleView, templeSite } from '../navigation/chart.js';
+import { templeSite } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow } from './passes/vessels.js';

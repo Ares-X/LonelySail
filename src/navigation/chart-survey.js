@@ -6,6 +6,7 @@ import { Islands } from '../world/coastlines.js';
 import { underway } from '../voyage/routes.js';
 import { Chart, islandSightRange } from './chart.js';
 import { UI } from '../ui/hud.js';
+import { readLocal, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
 
 // Chart pixels and saved cell indices both run east and south from the map's upper-left corner.
@@ -60,11 +61,11 @@ const ChartSurvey={
     byId('chart-survey-alias-form').onsubmit=event=>{event.preventDefault();this.rename();};
     byId('chart-survey-coordinate').onfocus=event=>event.target.select();
     byId('chart-survey-card').onclick=()=>this.postcard();
-    try {this.enabled=localStorage.getItem('lone-sail.chart-survey')==='1';} catch {}
+    this.enabled=readLocal('lone-sail.chart-survey')==='1';
     this.button.setAttribute('aria-pressed',String(this.enabled));
     this.button.onclick=()=>{
       this.enabled=!this.enabled;
-      try {localStorage.setItem('lone-sail.chart-survey',this.enabled?'1':'0');} catch {}
+      writeLocal('lone-sail.chart-survey',this.enabled?'1':'0');
       this.button.setAttribute('aria-pressed',String(this.enabled));
       if (this.enabled) this.record();
       Chart.directoryFix=null;

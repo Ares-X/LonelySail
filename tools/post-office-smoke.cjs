@@ -49,7 +49,7 @@ async function shoot(page,file) {
     await second.locator('[data-mail-action=land]').click();
     await second.locator('#port-office[open] [data-relay=start-sound]').waitFor();
     assert.match(await second.locator('.mail-receipt').innerText(),/修好的艇/);
-    assert.equal(await second.evaluate(()=>sailQA.Ledger.state.coins),before+120);
+    assert.equal(await second.evaluate(()=>sailQA.Ledger.state.coins),before+380);
     await shoot(second,'修复邮路后的第一班');
     await second.reload(); await second.evaluate(()=>sailQA.Ledger.ready.then(()=>true)); await post(second);
     assert.equal(await second.locator('[data-relay=start-mirror]').count(),1);
@@ -57,7 +57,7 @@ async function shoot(page,file) {
     assert.match(await second.locator('.offshore-post details').innerText(),/一袋迟到的信/);
     assert.match(await second.locator('.offshore-post details').innerText(),/风口换班/);
     await second.setViewportSize({width:390,height:844}); await shoot(second,'手机邮班柜台');
-    assert.deepEqual(await second.evaluate(()=>[sailQA.Ledger.state.coins,Object.keys(sailQA.Ledger.state.offshoreMail.log).length,sailQA.Ledger.state.offshoreMail.active]),[before+120,2,null]);
+    assert.deepEqual(await second.evaluate(()=>[sailQA.Ledger.state.coins,Object.keys(sailQA.Ledger.state.offshoreMail.log).length,sailQA.Ledger.state.offshoreMail.active]),[before+380,2,null]);
     assert.deepEqual(errors,[]); console.log('通过双标签接续、末次交接、两封回执、一次入账与邮班开放。');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
