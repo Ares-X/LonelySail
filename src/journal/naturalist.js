@@ -264,12 +264,14 @@ const Naturalist = {
     }
     index.prepend(action('book','航海日志',()=>PortOffice.visit('voyages')));
     index.append(action('book','翻阅鱼类图鉴',()=>FishingHUD.openBook(false)));
+  },
+  init() {
+    byId('nature-shutter').onclick=()=>Naturalist.capture();
+    byId('nature-stow').onclick=()=>Naturalist.close();
+    byId('nature-zoom').onclick=()=>{
+      Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').lastElementChild.textContent=Naturalist.zoom+'×'; Cam.update(0);
+    };
   }
-};
-byId('nature-shutter').onclick=()=>Naturalist.capture();
-byId('nature-stow').onclick=()=>Naturalist.close();
-byId('nature-zoom').onclick=()=>{
-  Naturalist.zoom=Naturalist.zoom%3+1; byId('nature-zoom').lastElementChild.textContent=Naturalist.zoom+'×'; Cam.update(0);
 };
 
 export { Naturalist };

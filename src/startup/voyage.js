@@ -30,6 +30,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
+import { FishingEcology } from '../fishing/school-ecology.js';
 import { Fishing } from '../fishing/angling.js';
 import { Galley } from '../harbour/galley.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
@@ -57,8 +58,6 @@ import { advanceSeaState } from '../voyage/sea-state.js';
 
 let resumeVoyage, harbourReach;
 
-const launch=byId('launch');
-
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
 
 function resumeVoyageAudio() {
@@ -74,8 +73,9 @@ function syncVoyageAudio() {
     const hud=byId('hud');
     if (!hud.classList.contains('underway')) {
       hud.classList.add('underway');
-      byId('sail-orders').prepend(launch);
+      byId('sail-orders').prepend(byId('launch'));
     }
+    const launch=byId('launch');
     launch.hidden = Snd.ctx?.state === 'running';
     if (!launch.hidden) { launch.textContent='开启声音'; launch.title='开启航行声音'; }
   }
@@ -145,7 +145,7 @@ function startVoyage() {
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
-  Galley.init(); ShoreSalvage.init(); Archaeology.init();
+  Galley.init(); ShoreSalvage.init(); Archaeology.init(); Naturalist.init(); TempleView.init(); FishingEcology.init();
   PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
@@ -264,7 +264,7 @@ function startVoyage() {
   addEventListener('keydown', voyageGesture, true);
   addEventListener('pointerdown', resumeVoyageAudio, true);
   releaseLaunchListener();
-  launch.addEventListener('click', () => setSail(true));
+  byId('launch').addEventListener('click', () => setSail(true));
   resize();
   warm(resumeVoyage ? .1 : fromRlyeh ? 4 : voyage ? 2.4 : .5);
   // Scene links and the Rlyeh encounter open with the voyage already under way and never

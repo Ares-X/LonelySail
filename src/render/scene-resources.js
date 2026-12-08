@@ -1,4 +1,3 @@
-import { spectatorMode } from '../startup/page-mode.js';
 import { Boat } from '../vessels/boat-state.js';
 import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
@@ -163,9 +162,7 @@ function initializeSceneResources() {
   if (sceneResourcesReady) return;
   gl.flush();
   emptyVAO=gl.createVertexArray();
-  if (spectatorMode) {
-    Boat.ship=FLEET.find(ship=>ship.id==='black-pearl');
-  } else if (voyage || recoveredVoyage) {
+  if (voyage || recoveredVoyage) {
     Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
   }
   selectVesselMesh(Boat.ship);
