@@ -3,6 +3,24 @@
   <p>一条鱼的斑纹、一座岛的火光，还有点下「启航」的那一刻。这些细节是怎么做进《孤帆》的？</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="hud">
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 航行界面</p>
+    <h2 id="hud">让海面占回屏幕</h2>
+    <p>原先的仪表是一组带框的面板和三只圆表盘，压住了不少海。这一版改成贴在上下两道淡影上的文字，航向、风和来浪合到一条航向带上。航向带只在读数变化时移动，不重建节点。检查了桌面、手机竖屏和横屏；还没有在真实 iPhone 上长时间航行过。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/338">航行界面</a> · <a href="https://github.com/Ares-X/LonelySail/pull/340">任务短笺</a> · <a href="https://github.com/Ares-X/LonelySail/pull/348">手绘海图</a></p>
+  </section>
+  <section aria-labelledby="wreck">
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 船险与打捞</p>
+    <h2 id="wreck">沉船不该只有一种结局</h2>
+    <p>以前沉一次船，改装和货全没了。现在保单、待打捞记录和扣款在同一次账本事务里完成，停坞和看海不消耗保期。浏览器回归覆盖旧存档升级、并发投保、打捞、急救贷、放弃领残值和手机布局。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/229">航海系统一期</a></p>
+  </section>
+  <section aria-labelledby="boot">
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 启动与画面</p>
+    <h2 id="boot">先接舵，其余边走边装</h2>
+    <p>启航只等首帧要画、要听的资源，其余随后下载；缓存按版本整套校验，失败就保留旧版。陆地在多重采样下每个像素只着色一次，远海岸按距离细分。帧耗时对比是在 M3 Max 上做的交替测量，弱机上的实际提升还要看反馈。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/304">按需加载</a> · <a href="https://github.com/Ares-X/LonelySail/pull/241">离线缓存</a> · <a href="https://github.com/Ares-X/LonelySail/pull/330">陆地着色</a> · <a href="https://github.com/Ares-X/LonelySail/pull/331">海岸细分</a></p>
+  </section>
   <section aria-labelledby="offline-chart">
     <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
     <h2 id="offline-chart">让同一张海图随船离线</h2>
