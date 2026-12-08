@@ -783,12 +783,8 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-<<<<<<< HEAD
     const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading],
-      retry:[failedAsset,lateAsset,failedFoleyDecode,missingAudio],
-=======
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio],
->>>>>>> origin/release/next
+      retry:[failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
