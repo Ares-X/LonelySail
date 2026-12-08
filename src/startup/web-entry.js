@@ -14,21 +14,21 @@
   const downloadTimeoutMs=120000;
   function pumpDownloads() {
     while (active<parallel && waiting.length) {
-      const {url,resolve,reject}=waiting.shift();
+      const {url,reload,resolve,reject}=waiting.shift();
       active++;
       // A request that never finishes would hold the helm forever. Give up on it
       // so a startup file reaches the retry notice and an on-demand one retries.
-      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs)}).then(response=>{
+      fetch(url,{priority:'low',cache:reload ? 'reload' : 'default',signal:AbortSignal.timeout(downloadTimeoutMs)}).then(response=>{
         if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
           throw Error('航行资源读取失败：'+url+' ('+response.status+')');
         return response.blob();
       }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
     }
   }
-  function readFile(url) {
+  function readFile(url,reload=false) {
     if (!downloads.has(url)) {
       // A failed request is not retained: the next reader, or the retry below, asks again.
-      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); })
+      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,reload,resolve,reject}); })
         .catch(error=>{ downloads.delete(url); throw error; }));
       pumpDownloads();
     }
@@ -81,10 +81,11 @@
   let done=0;
   function progress() {bootWork('files','正在准备航行资源',done,total);}
   progress();
-  async function prepare(url,count) {
+  async function prepare(url,count,reload=false) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
     if (targets.length || background>=0 || icons.has(url)) {
-      const file=bundle ? await readFile(url) : null;
+      const pending=bundle ? readFile(url,reload) : null;
+      const file=pending ? await pending : null;
       const src=file ? URL.createObjectURL(file) : url;
       for (const icon of icons.get(url) || []) icon.href=src;
       if (background>=0) bootRoot.style.setProperty('--voyage-image-'+background,'url("'+src+'")');
@@ -105,7 +106,16 @@
         image.src=src;
         live.push(image);
       }
-      await Promise.all(live.map(image=>image.decode()));
+      try { await Promise.all(live.map(image=>image.decode())); }
+      catch (error) {
+        // A successful HTTP response can still contain an undecodable image.
+        // Drop only this failed copy, not a newer request, and release its URL.
+        if (file) {
+          if (downloads.get(url)===pending) downloads.delete(url);
+          URL.revokeObjectURL(src);
+        }
+        throw error;
+      }
     } else {
       await readFile(url);
     }
@@ -122,7 +132,7 @@
   // request, and one that comes after a failed attempt fetches it again.
   const retryAfter=[2000,8000,30000];
   async function stream(url,attempt=0) {
-    try { await prepare(url,false); }
+    try { await prepare(url,false,attempt>0); }
     catch (error) {
       for (const image of images.get(url) || []) imageRequests.delete(image);
       if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }

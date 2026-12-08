@@ -44,3 +44,67 @@ test('the published build marks every on-demand file and keeps the startup set c
   assert.deepEqual(offline.assets, []);
   assert.deepEqual(offline.models, web.models);
 });
+
+async function checkImageRetry(source,failFirst=true) {
+  const url='assets/ui/chart-landmarks.test.webp', calls=[], revoked=[], timers=new Map(), blobs=new Map();
+  let seq=0, blobSeq=0, script, assets;
+  const image={dataset:{src:url},isConnected:true,src:'',
+    getAttribute(name){return name==='src' ? this.src : null;},
+    async decode(){if (!blobs.get(this.src)?.valid) throw Error('undecodable image');}};
+  const root={dataset:{boot:'ready'},setAttribute(){},hasAttribute(){return false;},style:{setProperty(){}}};
+  const document={currentScript:{dataset:{game:'game.test.js',models:'{}',assets:JSON.stringify([url]),
+    images:'[]',onDemand:JSON.stringify([url]),onDemandModels:'[]'}},
+    fonts:[],querySelectorAll(selector){return selector==='img' ? [image] : [];},
+    createElement(){return {};},head:{appendChild(value){script=value;}}};
+  const window={LoneSailCover:{bootRoot:root,bootWork(){},showError(message){throw Error(message);},
+    installAssets(value){assets=value;}}};
+  const fetch=async (requested,options)=>{
+    calls.push({requested,cache:options.cache});
+    const valid=!failFirst || calls.length>1;
+    return {ok:true,headers:{get:()=> 'image/webp'},blob:async()=>({valid})};
+  };
+  const URL={createObjectURL(file){const id='blob:test-'+(++blobSeq);blobs.set(id,file);return id;},
+    revokeObjectURL(id){revoked.push(id);blobs.delete(id);}};
+  const setTimeout=(callback,delay)=>{const id=++seq;timers.set(id,{callback,delay});return id;};
+  const clearTimeout=id=>timers.delete(id);
+  const console={warn(){}};
+  const AbortSignal={timeout(){return {};}};
+  new Function('window','document','fetch','URL','setTimeout','clearTimeout','console','AbortSignal',source)(
+    window,document,fetch,URL,setTimeout,clearTimeout,console,AbortSignal);
+  script.onload();
+  await assets.ready;
+  // All the fixture's requests and decodes are microtasks, not real I/O.
+  async function settle(){for(let i=0;i<64;i++)await Promise.resolve();}
+  await settle();
+  const firstRetry=[...timers].find(([,timer])=>timer.delay===2000);
+  if (failFirst) {
+    if (!firstRetry) throw Error('No bounded retry was scheduled');
+    timers.delete(firstRetry[0]);firstRetry[1].callback();
+    await settle();
+  }
+  return {calls,revoked,valid:blobs.get(image.src)?.valid===true,activeUrls:blobs.size,
+    retainedValid:(await assets.readFile(url)).valid,remainingRetries:[...timers.values()].map(t=>t.delay)};
+}
+
+test('an HTTP 200 image that fails decoding is refetched and its invalid Blob URL released', async () => {
+  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const result=await checkImageRetry(source);
+  assert.deepEqual(result.calls.map(call=>call.cache),['default','reload']);
+  assert.ok(result.calls.every(call=>call.requested==='assets/ui/chart-landmarks.test.webp'));
+  assert.deepEqual(result.revoked,['blob:test-1']);
+  assert.equal(result.activeUrls,1);
+  assert.equal(result.valid,true);
+  assert.equal(result.retainedValid,true);
+  assert.deepEqual(result.remainingRetries,[]);
+});
+
+test('a healthy on-demand image keeps a single retained file and Blob URL', async () => {
+  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const result=await checkImageRetry(source,false);
+  assert.equal(result.calls.length,1);
+  assert.equal(result.valid,true);
+  assert.equal(result.retainedValid,true);
+  assert.equal(result.activeUrls,1);
+  assert.deepEqual(result.revoked,[]);
+  assert.deepEqual(result.remainingRetries,[]);
+});
