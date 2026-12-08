@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, confirmAction, officeIcon } from '../ui/dom.js';
 import { canvas } from '../render/context.js';
@@ -13,7 +14,8 @@ import { DriftLantern } from '../world/drift-lantern.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
-import { TempleView, bearingDeg, compassPoint } from '../navigation/chart.js';
+import { bearingDeg, compassPoint } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { cancelSailingButtons, shipClock } from '../input/helm.js';
 import { VoyageLog } from './voyage-log.js';
 import { VoyageJournal } from './voyage-journal.js';
@@ -205,7 +207,7 @@ const Naturalist = {
         return false;
       });
       if (!visible) { this.report('船帆或山影挡住了，换个方向再看。'); return; }
-      const photo={id:crypto.getRandomValues(new Uint32Array(4)).join('-'),title:subject.title,
+      const photo={id:randomId(4),title:subject.title,
         ...VoyageLog.position(),ship:Shipyard.displayName(Boat.ship),image:picture.toDataURL('image/jpeg',.82)};
       const observation=VoyageLog.photoEvent(photo);
       const discovered=await Ledger.change(draft=>{

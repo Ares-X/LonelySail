@@ -2,7 +2,7 @@ import { spectatorMode } from '../startup/page-mode.js';
 import { Boat } from '../vessels/boat-state.js';
 import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
-import { inView, TAU, smooth } from '../core/math.js';
+import { inView, TAU } from '../core/math.js';
 import { makeVAO, setU } from './webgl.js';
 import { Waves } from '../world/waves.js';
 import { buildOcean } from './ocean-mesh.js';

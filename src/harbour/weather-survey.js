@@ -5,9 +5,8 @@ import { Waves } from '../world/waves.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { underway } from '../voyage/routes.js';
-import {
-  Chart, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText
-} from '../navigation/chart.js';
+import { Chart, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
 import { UI } from '../ui/hud.js';

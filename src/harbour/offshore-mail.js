@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -9,9 +10,8 @@ import { Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
-import {
-  Chart, TempleView, bearingText, chartLeg, compassPoint, courseTo, distanceText
-} from '../navigation/chart.js';
+import { Chart, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -114,7 +114,7 @@ const OffshoreMail = {
     const story=this.stories[route], port=PortOffice.atPort();
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
-    const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
+    const t={id:randomId(),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
       bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);

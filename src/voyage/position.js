@@ -18,7 +18,7 @@ import { Whales } from '../wildlife/whales.js';
 import { manualPace, setUnderway, underway } from './routes.js';
 import { Trail } from '../world/trail-and-storm.js';
 import { Cam } from './camera.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';

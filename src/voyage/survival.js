@@ -23,7 +23,9 @@ import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
 import { HomeBay } from './home-bay.js';
-import { TempleView, bearingText } from '../navigation/chart.js';
+import { bearingText } from '../navigation/chart.js';
+import { removeLocal, writeLocal } from '../storage/keys.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -398,7 +400,7 @@ const VoyageSurvival = {
     Boat.area=0;
     this.refresh();
     if (isVoyagePreview()) return;
-    try { localStorage.setItem(this.wreckKey,JSON.stringify(casualty)); } catch {}
+    writeLocal(this.wreckKey,JSON.stringify(casualty));
     this.settle().catch(error=>{UI.toast(error.message); this.report();});
   },
   settle() {
@@ -419,7 +421,7 @@ const VoyageSurvival = {
       if (draft.fogVoyage) draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty,crests:[]});
     }).then(()=>{
-      if (this.wreckReceipt()?.id===casualty.id) try { localStorage.removeItem(this.wreckKey); } catch {}
+      if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;
     }).finally(()=>{ this.settling=null; this.refresh(); });
     return this.settling;

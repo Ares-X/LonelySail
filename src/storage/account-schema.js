@@ -12,6 +12,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { Treasury } from '../harbour/treasury.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { HarbourContracts } from '../harbour/contracts.js';
+import { readLocal } from './keys.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
 
@@ -29,7 +30,7 @@ export const AccountSchema = {
     if (saved!==undefined && !record(saved)) throw Error('港务账本不是存档格式。');
     if (saved?.fleet===undefined) {
       if (legacyShip===undefined && !isVoyagePreview()) {
-        try { legacyShip=localStorage.getItem('lone-sail.ship'); } catch {}
+        legacyShip=readLocal('lone-sail.ship');
       }
       if (!saved && !classicHullIds.includes(legacyShip)) return this.fresh();
       if (saved?.navigation!==undefined) throw Error('航程缺少船队记录。');

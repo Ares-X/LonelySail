@@ -22,7 +22,7 @@ import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { HomeBay } from './home-bay.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';

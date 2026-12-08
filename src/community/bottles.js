@@ -1,4 +1,5 @@
 import { byId } from '../ui/dom.js';
+import { readLocal as readStorage, writeLocal as writeStorage } from '../storage/keys.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { Weather } from '../world/weather.js';
@@ -16,11 +17,9 @@ const SeaBottles = {
     const more=byId('sea-bottles-more'), message=byId('sea-bottles-message');
     const actions=[byId('sea-bottles-nearby'),byId('sea-bottles-mine'),byId('sea-bottles-send'),more];
     const readLocal=(key,fallback)=>{
-      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+      try { return JSON.parse(readStorage(key)) ?? fallback; } catch { return fallback; }
     };
-    const writeLocal=(key,value)=>{
-      try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
-    };
+    const writeLocal=(key,value)=>writeStorage(key,JSON.stringify(value));
     const savedBlocks=readLocal(blockKey,[]);
     const blocked=new Set(Array.isArray(savedBlocks) ? savedBlocks.filter(id=>typeof id==='string').slice(-200) : []);
     let controller=null, mode=null, area=null, cursor=null, rows=[];

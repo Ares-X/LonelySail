@@ -6,7 +6,7 @@ import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { manualPace, underway } from '../voyage/routes.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { UI } from '../ui/hud.js';
 import { EncounterVessel } from './encounter-vessel.js';
