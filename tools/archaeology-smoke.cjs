@@ -80,7 +80,9 @@ async function shot(page,id){
   try{
     const page=await browser.newPage({viewport:{width:880,height:525},offline:true,reducedMotion:'reduce'});
     page.on('pageerror',error=>failures.push(error.message));
-    await page.goto(url+'?test');
+    // The opening is one of seven live harbour passages. Keep the seeded noon breeze: the
+    // night passage reaches the temple after dark, when there is nothing to bring up.
+    await page.goto(url+'?test&seed=154');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.evaluate(()=>sailQA.render());
     const saveFromBeforeArchaeology=await page.evaluate(async()=>{

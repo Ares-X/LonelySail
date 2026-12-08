@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { inView, TAU, add3, angWrap, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { inView, TAU, add3, angWrap, clamp, cross3, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -12,10 +12,14 @@ import { Snd } from '../audio/soundscape.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { voyageRandom } from '../core/voyage-seed.js';
+import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
 
 /* ---------------- seabirds ---------------- */
 const BIRD_MAX = 80;
+// A suppressed call must not change the random stream used by flight and fishing.
+const birdSoundRandom = mulberry32(
+  (voyageSeed === null ? Math.random()*0x100000000 : Number(voyageSeed)) ^ 0x25a9f348
+);
 // A nearby albatross needs a neck, curved airfoils and dark primaries that survive a bank.
 // Positions are fractions of half-span in the bird's moving frame.
 function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
@@ -228,19 +232,21 @@ const Birds = {
     // calls
     this.callT -= dt;
     if (this.callT <= 0) {
-      this.callT = 2 + voyageRandom() * 5;
-      if (Snd.ready) {
+      this.callT = 2 + birdSoundRandom() * 5;
+      // Daytime colonies can remain aloft after dusk; do not schedule new calls
+      // in deep night. Leave existing short phrases and the visible birds alone.
+      if (Snd.ready && sy > -.10) {
         let calling = null, distance = 0, best = Infinity;
         for (const bird of this.list) {
           if (bird.kind === 'alba') continue;
           const d = Math.hypot(bird.p[0]-Cam.pos[0], bird.p[1]-Cam.pos[1], bird.p[2]-Cam.pos[2]);
           if (d >= 220) continue;
           // Near birds carry, but neighbours in a flock can answer from their own bearing.
-          const score = d*(.75+.5*voyageRandom())*(bird === this.lastCaller ? 1.6 : 1);
+          const score = d*(.75+.5*birdSoundRandom())*(bird === this.lastCaller ? 1.6 : 1);
           if (score < best) { calling = bird; distance = d; best = score; }
         }
         this.lastCaller = calling;
-        if (calling) Snd.gull(1-distance/240, Snd.location(...calling.p)[1], calling.kind, calling);
+        if (calling) Snd.gull(1-distance/240, Snd.location(...calling.p)[1], calling.kind, calling, birdSoundRandom);
       }
     }
   },
