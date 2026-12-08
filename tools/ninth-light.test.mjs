@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { AccountSchema } from '../src/storage/account-schema.js';
 import {
   ninthLightBook,coastalWork,acceptKeeperLetter,recordPineLog,comparePineLog,
-  recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady
+  recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady,recordWhaleSighting,readRouteEvidence,compareNorthRoute
 } from '../src/harbour/ninth-light-book.js';
 
+import { SeaRegions } from '../src/world/geography.js';
 const fresh=()=>AccountSchema.fresh();
 const readBack=account=>AccountSchema.readAccount(JSON.parse(JSON.stringify(account)));
 const arrivedMail={id:'old-post',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:96};
@@ -198,4 +199,65 @@ test('migration archive is an alternative, and later direct observations can sup
   assert.equal(storyChapter(readBack(a)),5);
   const broken=fresh();broken.ninthLight.migration.compared=true;
   assert.throws(()=>readBack(broken),/迁徙图页/);
+});
+
+function afterMigration(a) {
+  a.freight.completed=1;acceptKeeperLetter(a);recordPineLog(a,'archive');comparePineLog(a);
+  recordMailDates(a,'archive');readMigrationArchive(a);compareMigration(a);
+}
+test('east whale observation can precede the story and enrich archived evidence',()=>{
+  const a=fresh(), site=SeaRegions.places.find(p=>p.id==='lantern-gyre');
+  const whale={source:'note',title:'鲸背出水',clock:'12:30',x:site.x,z:site.z,bearing:30};
+  assert.throws(()=>recordWhaleSighting(a,{...whale,x:SeaRegions.places[0].x,z:SeaRegions.places[0].z}),/海域/);
+  assert.equal(recordWhaleSighting(a,whale),true);
+  assert.equal(recordWhaleSighting(a,{...whale,bearing:40}),false);
+  assert.equal(coastalWork(a),'journal');
+  assert.throws(()=>readRouteEvidence(a,'east','field'),/迁徙/);
+  afterMigration(a);
+  assert.equal(readRouteEvidence(a,'east','archive'),true);
+  assert.equal(readRouteEvidence(a,'east','field'),true);
+  assert.equal(readRouteEvidence(a,'east','archive'),false);
+  assert.equal(compareNorthRoute(a,'east'),true);
+  assert.equal(storyChapter(readBack(a)),8);
+  assert.deepEqual(readBack(a).ninthLight.routes.whale,whale);
+});
+test('either route unlocks north and the first comparison survives later enrichment',()=>{
+  for (const side of ['east','west']) {
+    const a=fresh(); afterMigration(a);
+    const coins=a.coins;
+    assert.throws(()=>compareNorthRoute(a,side),/先把/);
+    assert.throws(()=>readRouteEvidence(a,'west','survey'),/测候/);
+    assert.equal(readRouteEvidence(a,side,'archive'),true);
+    assert.equal(storyChapter(a),7);
+    assert.equal(compareNorthRoute(a,side),true);
+    const other=side==='east'?'west':'east';
+    assert.equal(readRouteEvidence(a,other,'archive'),true);
+    assert.equal(compareNorthRoute(a,other),false);
+    assert.equal(readBack(a).ninthLight.routes.north,side);
+    assert.equal(a.coins,coins);
+  }
+});
+test('completed weather survey can supply west evidence without settling twice',()=>{
+  const a=fresh(); afterMigration(a);
+  const survey=a.weatherSurvey, id='squall-observation-v1/'+ 'a'.repeat(32);
+  const squall=SeaRegions.places[5];
+  survey.receipt={id,port:'cape',gross:260,net:260,reading:{
+    id:id+'/reading',site:'south-station',x:squall.x+3100,z:squall.z-4400,
+    hour:8,time:10,wind:5,from:90,waves:1,rain:0,fog:0
+  }};
+  const before=structuredClone(survey), coins=a.coins;
+  assert.equal(readRouteEvidence(a,'west','survey'),true);
+  assert.equal(readRouteEvidence(a,'west','survey'),false);
+  assert.equal(readRouteEvidence(a,'west','archive'),false);
+  assert.equal(compareNorthRoute(a,'west'),true);
+  assert.deepEqual(readBack(a).weatherSurvey,before);
+  assert.equal(a.coins,coins);
+});
+test('old fourth-chapter saves migrate and damaged route combinations are rejected',()=>{
+  const a=fresh(); afterMigration(a); delete a.ninthLight.routes;
+  assert.deepEqual(readBack(a).ninthLight.routes,ninthLightBook.fresh().routes);
+  for (const damage of [r=>r.north='east',r=>r.east='field',r=>r.west='unknown']) {
+    const broken=fresh();afterMigration(broken);damage(broken.ninthLight.routes);
+    assert.throws(()=>readBack(broken),/旧航迹/);
+  }
 });

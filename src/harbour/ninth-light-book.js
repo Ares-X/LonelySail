@@ -7,10 +7,11 @@ const campNotes=['welcome','weather'];
 
 export const ninthLightBook={
   section:'ninthLight',
-  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,migration:{star:null,fish:null,archived:false,compared:false}}; },
+  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null}}; },
   validate(book) {
     const {letter,pine,compared,mail,note,tracking,migration}=book;
     validateMigration(migration,mail);
+    validateRoutes(book.routes,migration.compared);
     if (typeof letter!=='boolean' || typeof compared!=='boolean' || typeof tracking!=='boolean' ||
         pine!==null && !pineSources.includes(pine) || mail!==null && !mailSources.includes(mail) ||
         note!==null && !campNotes.includes(note) || compared && (!letter || !pine) ||
@@ -25,7 +26,7 @@ export function coastalWork(account) {
   if (account.salvage.landed>0 || Object.values(account.salvage.returned).some(items=>items.length>0)) return 'salvage';
   if (Object.values(account.fishMarket.hold).some(lot=>lot.count>0)) return 'fish';
   if (account.journal.discoveries.length || account.journal.photos.length ||
-      account.ninthLight.migration.star || account.ninthLight.migration.fish ||
+      account.ninthLight.migration.star || account.ninthLight.migration.fish || account.ninthLight.routes.whale ||
       account.ninthLight.pine==='original' || account.ninthLight.pine==='copy') return 'journal';
   return null;
 }
@@ -75,7 +76,7 @@ export function leaveCampNote(account,note) {
 
 export function storyChapter(account) {
   const book=account.ninthLight;
-  return book.migration.compared ? 5 : book.mail ? 4 : book.compared ? 3 : book.letter ? 2 : 1;
+  return book.routes.north ? 8 : book.routes.east || book.routes.west ? 7 : book.migration.compared ? 5 : book.mail ? 4 : book.compared ? 3 : book.letter ? 2 : 1;
 }
 
 // A sighting is a dated local observation, not proof of a migration route.
@@ -121,5 +122,57 @@ export function compareMigration(account) {
   if (!book.mail || !migrationReady(book.migration)) throw Error('先带一份见闻或旧图回来。');
   if (book.migration.compared) return false;
   book.migration.compared=true;
+  return true;
+}
+
+export const whaleWater='lantern-gyre';
+const whaleTitles=['鲸息','鲸尾入水','鲸跃','鲸背出水'];
+function validWhale(entry) {
+  return !!entry && ['note','photo'].includes(entry.source) && whaleTitles.includes(entry.title) &&
+    typeof entry.clock==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.clock) &&
+    Number.isFinite(entry.x) && Number.isFinite(entry.z) &&
+    SeaRegions.at(entry.x,entry.z)?.id===whaleWater &&
+    Number.isInteger(entry.bearing) && entry.bearing>=0 && entry.bearing<360;
+}
+function validateRoutes(routes,compared) {
+  if (!routes || (routes.whale!==null && !validWhale(routes.whale)) ||
+      ![null,'archive','field'].includes(routes.east) ||
+      ![null,'archive','survey'].includes(routes.west) ||
+      ![null,'east','west'].includes(routes.north) ||
+      ((routes.east || routes.west) && !compared) ||
+      (routes.east==='field' && !routes.whale) ||
+      (routes.north && !routes[routes.north]))
+    throw Error('第九盏灯的旧航迹记录无效。');
+}
+export function recordWhaleSighting(account,entry) {
+  if (!validWhale(entry)) throw Error('这份鲸群见闻的海域或时刻对不上。');
+  const routes=account.ninthLight.routes;
+  if (routes.whale) return false;
+  const {source,title,clock,x,z,bearing}=entry;
+  routes.whale={source,title,clock,x,z,bearing};
+  return true;
+}
+// The old records are actual Cape archive proxies until distant stations exist.
+// Survey and wildlife evidence enrich their provenance, never re-settle a voyage.
+export function readRouteEvidence(account,side,source) {
+  const book=account.ninthLight, routes=book.routes;
+  if (!book.migration.compared) throw Error('先对照迁徙图页。');
+  if (side==='east') {
+    if (!['archive','field'].includes(source)) throw Error('旧登记的来处对不上。');
+    if (source==='field' && !routes.whale) throw Error('先带回南回海盆的鲸群见闻。');
+  } else if (side==='west') {
+    if (!['archive','survey'].includes(source)) throw Error('旧回执的来处对不上。');
+    if (source==='survey' && !account.weatherSurvey.receipt) throw Error('先交回外海测候簿。');
+  } else throw Error('旧航迹的方向对不上。');
+  if (routes[side]===source || routes[side] && source==='archive') return false;
+  routes[side]=source;
+  return true;
+}
+export function compareNorthRoute(account,side) {
+  const book=account.ninthLight, routes=book.routes;
+  if (!['east','west'].includes(side) || !book.mail || !book.migration.compared || !routes[side])
+    throw Error('先把一份旧登记或救援回执带来。');
+  if (routes.north) return false;
+  routes.north=side;
   return true;
 }

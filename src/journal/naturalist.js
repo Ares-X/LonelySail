@@ -10,7 +10,7 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { StarTide } from '../wildlife/schools.js';
-import { recordMigrationSighting, migrationWaters } from '../harbour/ninth-light-book.js';
+import { recordMigrationSighting, migrationWaters, recordWhaleSighting, whaleWater } from '../harbour/ninth-light-book.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
@@ -95,7 +95,7 @@ const Naturalist = {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
     const water=SeaRegions.at(Weather.absX(),Weather.absZ());
     byId('nature-water').textContent=water?.name || '公海';
-    const field=water?.id===migrationWaters.star || water?.id===migrationWaters.fish;
+    const field=water?.id===migrationWaters.star || water?.id===migrationWaters.fish || water?.id===whaleWater;
     byId('nature-field-note').hidden=!field;
     byId('nature-clock').textContent=shipClock();
     const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
@@ -109,7 +109,7 @@ const Naturalist = {
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
-    if (field && (!this.lastSighting || S.t-this.lastSighting.time>=42) && !encounterClue) text=water.id===migrationWaters.star?'夜里看近处水面，找游动的蓝光。':'留意船首两侧贴浪飞过的鱼。';
+    if (field && (!this.lastSighting || S.t-this.lastSighting.time>=42) && !encounterClue) text=water.id===migrationWaters.star?'夜里看近处水面，找游动的蓝光。':water.id===whaleWater?'留意鲸息，收帆远观下一次浮头。':'留意船首两侧贴浪飞过的鱼。';
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
     if (byId('nature-trace').textContent!==note) byId('nature-trace').textContent=note;
   },
@@ -142,13 +142,14 @@ const Naturalist = {
     for (const w of Whales.list) {
       const b=w.breath;
       const encounter=VoyageEncounters.sighting(w);
-      if (b && b.age>.18 && b.age<2.85) consider(b,'鲸息',[b.p[0],b.p[1]+1.6,b.p[2]],4,encounter);
+      const field=water===whaleWater?'whale':undefined, bearing=Math.round(bearingDeg(-w.heading))%360;
+      if (b && b.age>.18 && b.age<2.85) consider(b,'鲸息',[b.p[0],b.p[1]+1.6,b.p[2]],4,encounter,field,bearing);
       if (w.state==='surface' || w.state==='fluke' || w.state==='breach') {
         const fluke=w.state==='fluke';
         const p=M4.xform(w.model,fluke?[0,.15,-8.4]:[0,1.35,-.8]);
         if (p[1]>Waves.height(p[0],p[2])-.12) {
           const title=fluke?'鲸尾入水':w.state==='breach'?'鲸跃':'鲸背出水';
-          if (!b || b.age>=2.85 || best?.omit!==b) consider(w,title,p,fluke?6:12,encounter);
+          if (!b || b.age>=2.85 || best?.omit!==b) consider(w,title,p,fluke?6:12,encounter,field,bearing);
         }
       }
     }
@@ -214,9 +215,10 @@ const Naturalist = {
       if (visibleIndex<0) { this.report('没能辨清，换个方向再看。'); return; }
       const position=VoyageLog.position();
       const field=subject.field && {...position,title:subject.title,source:asNote?'note':'photo',bearing:subject.patches[visibleIndex].bearing};
+      const recordField=draft=>subject.field==='whale'?recordWhaleSighting(draft,field):recordMigrationSighting(draft,subject.field,field);
       if (asNote) {
-        const changed=await Ledger.change(draft=>recordMigrationSighting(draft,subject.field,field));
-        this.report(changed?'见闻已夹进迁徙图页。':'这片水的见闻已经记过了。');
+        const changed=await Ledger.change(recordField);
+        this.report(changed?(subject.field==='whale'?'鲸群见闻已夹进手记。':'见闻已夹进迁徙图页。'):'这片水的见闻已经记过了。');
         return;
       }
       const photo={id:randomId(4),title:subject.title,
@@ -226,7 +228,7 @@ const Naturalist = {
         if (draft.journal.photos.length>=this.capacity) throw new Error('图册已满，请先移除一条记录。');
         draft.journal.photos.unshift(photo);
         VoyageLog.merge(draft.logbook,observation);
-        if (field) recordMigrationSighting(draft,subject.field,field);
+        if (field) recordField(draft);
         const id=subject.encounter;
         if (!id || draft.journal.discoveries.some(entry=>entry.id===id)) return false;
         draft.journal.discoveries.push({id,water:photo.water,clock:photo.clock});
