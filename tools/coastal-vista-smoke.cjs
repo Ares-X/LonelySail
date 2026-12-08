@@ -13,7 +13,8 @@ async function voyage(browser,touch) {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   try {
-    await page.goto(url+'?test');
+    // The opening is one of seven live harbour passages; keep the seeded noon breeze.
+    await page.goto(url+'?test&seed=154');
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
     if(touch){
       await grantFixtureHull(page,'black-pearl');
