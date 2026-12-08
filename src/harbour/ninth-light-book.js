@@ -207,7 +207,7 @@ function validateEnding(ending,north) {
   if (!ending || typeof ending.archive!=='boolean' ||
       iceStations.some(site=>ending[site.id]!==null && !validIceReading(site,ending[site.id])) ||
       (ending.archive && (!north || !iceReady(ending))) ||
-      (!!ending.first!==!!ending.choice) ||
+      ((ending.first===null)!==(ending.choice===null)) ||
       (ending.first!==null && (!ending.archive || !validEndingChoice(ending.first) || !validEndingChoice(ending.choice))))
     throw Error('第九盏灯的北行与归帆记录无效。');
 }

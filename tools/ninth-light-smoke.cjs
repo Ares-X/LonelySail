@@ -14,7 +14,8 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 entry.search='?test&nostart&seed=154&graphics=safe';
 const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,
-  migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null}};
+  migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},
+  ending:{south:null,west:null,archive:false,first:null,choice:null}};
 const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');
 const shots=process.env.STORY_QA_DIR;
 
@@ -227,6 +228,38 @@ async function run() {
     await office(page);
     await checkLayout(page);
     await capture(page,'ninth-light-north-west');
+    // Sounded chart target and live field guards; coordinates and the calm
+    // wave state are fixtures, not a test of the entire polar voyage.
+    await assert.rejects(page.evaluate(()=>sailQA.NinthLight.observeIce('south')),/冰缘测候区/);
+    await assert.rejects(page.evaluate(()=>sailQA.NinthLight.northernArchive()),/冰缘/);
+    await action(page,'ice-map-south').tap();
+    await page.locator('#chart').waitFor();
+    const ice=await page.evaluate(()=>{const target=sailQA.Chart.target;return {id:target.id,x:target.x,z:target.z};});
+    assert.equal(ice.id,'ice-south');
+    await page.evaluate(ice=>{
+      for(const panel of document.querySelectorAll('dialog[open]')) panel.close();
+      sailQA.Waves.originX=ice.x;sailQA.Waves.originZ=ice.z;
+      sailQA.Boat.x=sailQA.Boat.z=sailQA.Boat.u=sailQA.Boat.v=0;
+      sailQA.Boat.area=0;sailQA.Boat.ground=0;
+      sailQA.Weather.setOverride(-1);sailQA.Weather.preview.amount=0;
+      sailQA.Waves.Hs=1.2;
+    },ice);
+    await office(page);
+    // Set deterministic conditions immediately before the real DOM click.
+    await page.evaluate(()=>{
+      sailQA.Boat.u=sailQA.Boat.v=0;sailQA.Waves.Hs=1.2;
+      sailQA.Weather.setOverride(-1);sailQA.Weather.preview.amount=0;
+      sailQA.PortOffice.refresh();
+    });
+    await choose(page,'ice-read-south',()=>!!sailQA.Ledger.state.ninthLight.ending.south);
+    assert.equal((await state(page)).book.ending.archive,false);
+    await atPort(page);
+    await office(page);
+    await choose(page,'north-archive',()=>sailQA.Ledger.state.ninthLight.ending.archive);
+    await choose(page,'finish-private',()=>sailQA.Ledger.state.ninthLight.ending.choice?.kind==='private');
+    await choose(page,'finish-warning',()=>sailQA.Ledger.state.ninthLight.ending.choice?.kind==='warning');
+    assert.equal((await state(page)).book.ending.first.kind,'private');
+    await capture(page,'ninth-light-finale');
     const completed=await state(page);
     assert.equal(completed.coins,421);
     assert.equal(completed.freight.completed,0);
@@ -274,6 +307,7 @@ async function run() {
       const sea=sailQA.SeaRegions.places.find(s=>s.id==='lantern-gyre');
       draft.ninthLight.routes.whale={title:'鲸背出水',source:'note',clock:'08:30',x:sea.x,z:sea.z,bearing:32};
     }));
+    await action(page,'remaining-routes').tap();
     await choose(page,'east-field',()=>sailQA.Ledger.state.ninthLight.routes.east==='field');
     assert.equal((await state(page)).book.routes.west,null,'West route is optional');
     assert.equal((await state(page)).book.routes.north,'east');
@@ -294,7 +328,7 @@ async function run() {
     assert.deepEqual((await state(page)).book,backup.account.ninthLight,'Practice story choices leave the formal account intact');
     assert.equal((await state(page)).coins,421);
     assert.deepEqual(errors,[]);
-    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapters 1–7, east/west alternatives and prior-observation routes, backup/reload, practice isolation and mobile layout passed.');
+    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapters 1–8 and public-cape finale, east/west alternatives and prior-observation routes, backup/reload, practice isolation and mobile layout passed.');
   } finally {
     await context.close();
     await browser.close();

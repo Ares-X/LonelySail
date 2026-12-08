@@ -7,7 +7,7 @@ import { CampShore } from '../camping/shore.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Weather } from '../world/weather.js';
 import { Waves } from '../world/waves.js';
-import { Globe, homeBayBerth } from '../world/geography.js';
+import { Globe, DEPARTURE, homeBayBerth } from '../world/geography.js';
 import { underway } from '../voyage/routes.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Fishing } from '../fishing/angling.js';
@@ -147,7 +147,7 @@ const NinthLight={
     return Ledger.change(account=>{
       const site=iceStations.find(s=>s.id===id), blocked=this.iceBlock(site);
       if (blocked) throw Error(blocked);
-      const {x,z,clock}=VoyageLog.position();
+      const x=Globe.xNear(Weather.absX(),DEPARTURE.x),z=Weather.absZ(),clock=shipClock();
       return recordIceReading(account,id,{x,z,clock,wind:Math.hypot(...Boat.tw),waves:Waves.Hs})?
         '船位、风和浪都记下了。':'这页实况已经收在手记里。';
     });
@@ -379,7 +379,7 @@ const NinthLight={
     if (routes.north) {
       this.endingOffice(parent,account,port,run);
       const old=document.createElement('details'), summary=document.createElement('summary');
-      summary.textContent='再看看东、西两条旧航迹'; old.className='story-paper'; old.append(summary);
+      summary.textContent='再看看东、西两条旧航迹'; summary.dataset.officeKey='story-remaining-routes'; old.className='story-paper'; old.append(summary);
       old.open=this.openPages.has('remaining-routes');
       old.ontoggle=()=>{if(old.isConnected) {if(old.open)this.openPages.add('remaining-routes');else this.openPages.delete('remaining-routes');}};
       parent.append(old); parent=old;
@@ -446,13 +446,21 @@ const NinthLight={
     button(controls,'bay-map','标出归帆湾泊位',()=>UI.locateOnChart(homeBayBerth));
     if (place==='bay') {
       text(parent,account.homeBay.owned?'船已停在归帆湾。灯塔就在栈桥后面。':'可以在归帆湾面板记下这个泊位，也可以只在这里写一页手记。');
-      button(controls,'finish-lamp',endingNames.lamp,()=>run(()=>this.finish('lamp')),!account.homeBay.owned);
+      button(controls,'finish-lamp',endingNames.lamp,()=>run(()=>this.finish('lamp')),!account.homeBay.owned || (ending.choice?.kind==='lamp' && account.homeBay.lit));
     } else if (!place) text(parent,'在灯岬收帆停稳，或到归帆湾系好浮标，再写最后一页。');
     for (const kind of ['public','warning','private']) {
       button(controls,'finish-'+kind,endingNames[kind],()=>run(()=>this.finish(kind)),!place || (ending.choice?.kind===kind && ending.choice?.place===place));
     }
     if (ending.choice) text(parent,words['finish_'+ending.choice.kind]);
     if (ending.choice) text(parent,'手记仍随船保存。出海、回港、补完旧航迹，都照常。');
+    if (!ending.south || !ending.west) {
+      const detail=document.createElement('details'), summary=document.createElement('summary');
+      detail.className='story-paper'; summary.textContent='再去看看另一片冰缘水域';
+      summary.dataset.officeKey='story-remaining-ice'; detail.append(summary); parent.append(detail);
+      detail.open=this.openPages.has('remaining-ice');
+      detail.ontoggle=()=>{if(detail.isConnected) {if(detail.open)this.openPages.add('remaining-ice');else this.openPages.delete('remaining-ice');}};
+      this.iceOffice(detail,account,run);
+    }
   },
   endingPapers(parent,account) {
     const ending=account.ninthLight.ending;
