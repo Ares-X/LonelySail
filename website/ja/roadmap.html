@@ -1,6 +1,6 @@
 <header class="article-head">
   <h1>ロードマップ</h1>
-  <p class="article-meta">最終更新 <time datetime="2026-12-07">2026年12月7日</time></p>
+  <p class="article-meta">最終更新 <time datetime="2026-12-08">2026年12月8日</time></p>
   <p>ひとりでも完結する航海を出発点に、沖で出会う風景、港での生業、ほかの船とめぐり合う機会を少しずつ広げていきます。</p>
 </header>
 <div class="article-body">
@@ -9,7 +9,7 @@
     <h2 id="already-sailing">いま楽しめる海の暮らし</h2>
     <p>八つの海域は、一枚の海図の上で途切れることなくつながっています。二つの港の間で手紙や荷物を運ぶ。入り江に釣り糸を垂らす。風に吹かれる松の島に錨を下ろし、釣れた魚を林のそばの焚き火へ持っていく。この航海は、一つのファイルで遊べるオフライン版でも楽しめます。</p>
     <p>12月7日のアップデートでは、もう一人の船長との出会い、匿名のボトルメール、沖合の気象観測、船を買い足していく仕組みが正式版に入りました。魚群がいる場所には水面に手がかりが現れ、釣れた魚には一尾ごとに違う模様があります。<a href="https://github.com/Ares-X/LonelySail/pull/202">正式版リリースノート</a> · <a href="{{SITE}}guide/">航海ガイドを読む</a></p>
-    <p>出航時の天気選択と海図の段階別ズームが完成しました。次は港の影と、船の保険・引き揚げをそれぞれ先行版で検証する予定です。</p>
+    <p>正式版では、桟橋で海の様子を見ながら天気を選び、海図を拡大して近くの島や港を確認できます。 <a href="https://github.com/Ares-X/LonelySail/pull/227">正式版リリースノート</a></p>
   </section>
   <section aria-labelledby="on-trial">
     <p class="article-meta">正式版に追加</p>
@@ -19,9 +19,16 @@
     <p>「丹霞」の後部船室では、明かりをつけたり消したりして、卓の縁や望遠鏡の筒、ガラスの質感を見比べられます。はしけの木樽と船箱にはやわらかな影が落ちます。<a href="https://github.com/Ares-X/LonelySail/pull/205">船上の素材の変更</a></p>
     <p>出航前の表紙と読み込み中の表示には、目盛り付きのコンパスが現れます。端末で動きを減らす設定を有効にしても、針が止まるだけで、出航準備の状況は引き続き読み取れます。<a href="https://github.com/Ares-X/LonelySail/pull/222">最新の正式版リリースノート</a></p>
   </section>
+  <section aria-labelledby="preview-priorities">
+    <p class="article-meta">公開テスト中 · 正式版には未反映</p>
+    <h2 id="preview-priorities">まずは安定して出航できるように</h2>
+    <p>キャッシュが確実に更新されること、オフラインでも出航できること、必要時の読み込みで航海の途中に待ち時間が増えないことを検証しています。グラフィックスメモリの少ない端末での起動や画面の復旧は、引き続き調査・修正中です。</p>
+    <p><a href="https://lonelysail-staging.pages.dev/">公開テスト版で遊ぶ</a> · <a href="{{SITE}}changelog/#preview-loading">更新履歴を読む</a></p>
+  </section>
   <section aria-labelledby="in-discussion">
     <p class="article-meta">公開提案 · リリース日未定</p>
     <h2 id="in-discussion">検討中の航路</h2>
+    <p>港の影、船の保険と引き揚げは開発中で、正式版への追加日は未定です。</p>
     <dl>
       <dt>次の港まで、ひとりの乗客を招く</dt>
       <dd>港に、ひと区間だけ船に乗りたい人がいる。船長が声を掛ければ甲板の決まった席に座り、話しかけたときに言葉を返し、約束の港で別れます。そんな短い同行が提案されています。<a href="https://github.com/Ares-X/LonelySail/issues/158">短い船旅の同行者について</a></dd>
