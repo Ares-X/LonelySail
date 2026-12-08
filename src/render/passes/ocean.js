@@ -21,6 +21,7 @@ import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
+import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
@@ -52,7 +53,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   gl.uniform1i(P.u.uSceneReflection,8); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
-  setU(P, 'uLightVP', lightVP); setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
+  setU(P, 'uLightVP', lightVP); setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
+  setU(P, 'uWindDir', [Math.sin(Waves.windAng),Math.cos(Waves.windAng)]);
   const oceanX=Math.round(Cam.pos[0]/.4)*.4,oceanZ=Math.round(Cam.pos[2]/.4)*.4;
   oceanGridCenter[0]=oceanX; oceanGridCenter[1]=oceanZ;
   setU(P, 'uVP', Cam.vp); setU(P,'uCenter',oceanGridCenter);

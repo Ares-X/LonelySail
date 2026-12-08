@@ -14,7 +14,7 @@ const os = require('node:os');
 const {createHash} = require('node:crypto');
 const {execFileSync,spawnSync} = require('node:child_process');
 const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
-const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
+const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','worksShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
 
 function distribution(values) {
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -354,7 +354,7 @@ async function measure(browser,o,name){
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
         vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
-        timerQuery:!!seaFrameTimer.ext,multiDraw:!!gl.getExtension('WEBGL_multi_draw'),devicePixelRatio:window.devicePixelRatio,
+        timerQuery:!!seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
         secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);

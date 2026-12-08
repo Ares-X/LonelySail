@@ -16,7 +16,8 @@ test('a new harbour commission supplies its own station, chart and voyage hooks'
   };
   const existing={section:'oldCharter',station:{tab:'old-charter'},live:true};
   const registrations=[existing,charter];
-  const catalogue=createHarbourContracts(registrations);
+  const catalogue=createHarbourContracts(()=>registrations);
+  assert.equal(catalogue.entries.length,2);
   registrations.length=0;
   const desk=[];
   catalogue.forTab('island-charter').office(desk);
@@ -25,12 +26,12 @@ test('a new harbour commission supplies its own station, chart and voyage hooks'
   assert.equal(catalogue.sailing,true);
   assert.equal(catalogue.towing,false);
   const quiet={section:'deskNote'};
-  const mixed=createHarbourContracts([quiet,charter]);
+  const mixed=createHarbourContracts(()=>[quiet,charter]);
   assert.deepEqual(mixed.entries,[charter]);
   catalogue.init();
   catalogue.update(.02);
   catalogue.checkpoint();
   assert.deepEqual(seen,['init',.02,'checkpoint']);
-  assert.throws(()=>createHarbourContracts([charter,{...charter,section:'other'}]),/重复/);
-  assert.throws(()=>createHarbourContracts([charter,{...charter,station:{tab:'other'}}]),/重复/);
+  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,section:'other'}]).entries,/重复/);
+  assert.throws(()=>createHarbourContracts(()=>[charter,{...charter,station:{tab:'other'}}]).entries,/重复/);
 });

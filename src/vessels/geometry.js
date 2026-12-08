@@ -18,6 +18,14 @@ function uploadVesselGeometry(geometry) {
   const m = makeVAO(attributes);
   m.count = geometry.p.length / 3;
   m.solidCount = solidCount;
+  // A sphere round the rest pose, in the mesh's own metres, lets the sun
+  // shadow fit the harbour works and vessels that stand beside each other.
+  let lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<geometry.p.length;i+=3) for(let a=0;a<3;a++){
+    if(geometry.p[i+a]<lo[a]) lo[a]=geometry.p[i+a];
+    if(geometry.p[i+a]>hi[a]) hi[a]=geometry.p[i+a];
+  }
+  m.bounds=lo[0]<=hi[0] ? {c:lo.map((v,a)=>(v+hi[a])*.5),r:.5*Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]),h:hi[1]-lo[1]} : {c:[0,0,0],r:0,h:0};
   if (geometry.stays) {
     const spans = geometry.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
       const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;

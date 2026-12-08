@@ -1,5 +1,5 @@
 /* The rod takes the helm's place while the player faces the water. */
-#hud.fishing-active :is(#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
+#hud.fishing-active :is(#compass,#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
 #hud.fishing-active #actions > :not(#fish-open):not(#fish-view),#fish-view[hidden]{display:none}
 #fishing-hud[hidden],#fishing-hud [hidden],#fish-book [hidden]{display:none}
 #fishing-hud{pointer-events:auto;position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:max(22px,env(safe-area-inset-left));width:min(345px,calc(100vw - 32px));padding:9px 15px 13px;border:1px solid #91a5a46b;border-radius:8px;background:linear-gradient(120deg,#102733f5,#193340f0);box-shadow:0 8px 24px #071c293d;color:#f8f0df}

@@ -21,7 +21,23 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 `--visuals=目录` 在全部计时结束后另开会话，将同一模拟步数的世界画面保存为 PNG，再用正常 rAF 录制 10 秒 WebM。对照不同构建时分别指定录像目录。录像使用 Playwright 的 FFmpeg，可通过 `npx playwright-core install ffmpeg` 安装。
 
-可用两位航线编号（`--scenario=01` 至 `--scenario=20`）单独复测同一条试玩航线。例如，`--scenario=04` 会按设计的船只和天气进入灯岬暴雨。对照海面裁剪时，同时核对 `device.multiDraw` 和实际画布尺寸。支持 `WEBGL_multi_draw` 的驱动会合并可见扇区；缺少扩展时，海面按原来的环带顺序提交。
+可用两位航线编号（`--scenario=01` 至 `--scenario=20`）单独复测同一条试玩航线。例如，`--scenario=04` 会按设计的船只和天气进入灯岬暴雨。对照海面裁剪时，同时核对实际画布尺寸。海面按 16 个扇区提交视野内的部分，船体接触区的网格在索引缓冲里留作零面积三角形，一帧通常是 3 到 4 次绘制。
+
+## 首次启航的阶段诊断
+
+```sh
+mkdir -p output
+node tools/startup-profile.cjs --mode=normal --rounds=4 > output/startup-normal.jsonl
+node tools/startup-profile.cjs --mode=safe --rounds=4 > output/startup-safe.jsonl
+# 可切换为有窗口的 Chrome，核对正常桌面路径实际使用的 GPU（需图形会话）
+node tools/startup-profile.cjs --mode=normal --rounds=4 --headed > output/startup-normal-headed.jsonl
+# 用 CPU 软件渲染粗略模拟弱显卡的着色器编译排队（不能代替真机）
+node tools/startup-profile.cjs --mode=normal --rounds=4 --angle=swiftshader > output/startup-swiftshader.jsonl
+```
+
+采样器以 960×600 CSS 像素在本机回环地址提供当前源码的网页构建，关闭 Service Worker、阻断外部请求，每轮重新启动 Chrome，默认无头运行。`bootMs` 分别记录 WebGL 上下文、首帧提交、界面就绪与工具发起启航后的实际开船；「首帧提交」不等于实体屏幕完成呈现。WebGL 调用毫秒数是 JavaScript 观测到的阻塞时间，也可能包含等候之前提交的 GPU 工作，不能直接当作着色器执行耗时。输出仅写本机；报告可能包含显卡/驱动名称，分享前先自行核对。跨版本请在同一台机器、同一浏览器、同一种子与画质交错运行，保留失败和慢样本。软件渲染对比不能代替发生故障的设备，也不衡量长时间航行稳定性。
+
+`startup` 同时记录初始化前安装的 WebGL 上下文丢失/恢复监听、主文档导航与事件当时的启动状态。只观察，不触发恢复；失败样本也保留该记录。
 
 ## GPU 通道
 
@@ -29,7 +45,7 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --gpu-passes --output=output/perf-storm-passes.json
 ```
 
-自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 在固定画质下轮流测量整次绘制，以及海面、阵雨图集、天空与场景倒影、船影、天空、海雾、飞沫和后处理。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
+自动画质使用游戏按需返回的整帧 GPU 样本。`--gpu-passes` 在固定画质下轮流测量整次绘制，以及海面、阵雨图集、天空与场景倒影、船影、港口物件与灯塔的阴影、天空、海雾、飞沫和后处理。港口阴影只在相机 700 米内有可投影物件、且光线或视野变化后才重画，远海场景该项留空，靠港时样本数也远少于其他通道。每个采样帧至多提交一次异步 GPU 查询。报告记录各通道样本数、计时中断和丢弃的查询。某个通道未绘制时，其耗时留空。驱动缺少计时能力时，CPU 与 rAF 数据仍可使用。
 
 ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结合单独采集的正常帧间隔解读。[WebGL 计时扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) · [ANGLE Metal 查询实现](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/src/libANGLE/renderer/metal/QueryMtl.mm)
 

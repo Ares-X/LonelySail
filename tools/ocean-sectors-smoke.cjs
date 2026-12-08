@@ -9,7 +9,7 @@ const {launchBrowser} = require('./browser.cjs');
 function verify(quality){
   sailQA.RenderResolution.automatic=false;sailQA.RT.quality=quality;sailQA.warm(2);sailQA.render();
   sailQA.Waves.setSea(24,8,1,1);sailQA.Waves.startSurge();sailQA.Waves.update(sailQA.S.simT+12);
-  const w=sailQA.canvas.width,h=sailQA.canvas.height,mesh=sailQA.currentOceanMesh(),multi=sailQA.gl.getExtension('WEBGL_multi_draw');
+  const w=sailQA.canvas.width,h=sailQA.canvas.height,mesh=sailQA.currentOceanMesh();
   const tex=sailQA.makeTex(w,h,false),target=sailQA.makeFBO(tex,'sector readback'),depth=sailQA.gl.createRenderbuffer();
   sailQA.gl.bindRenderbuffer(sailQA.gl.RENDERBUFFER,depth);sailQA.gl.renderbufferStorage(sailQA.gl.RENDERBUFFER,sailQA.gl.DEPTH_COMPONENT24,w,h);
   sailQA.gl.framebufferRenderbuffer(sailQA.gl.FRAMEBUFFER,sailQA.gl.DEPTH_ATTACHMENT,sailQA.gl.RENDERBUFFER,depth);sailQA.checkFBO('sector readback');
@@ -23,18 +23,14 @@ function verify(quality){
     sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,target);sailQA.gl.viewport(0,0,w,h);
     sailQA.gl.disable(sailQA.gl.BLEND);sailQA.gl.depthMask(true);sailQA.gl.enable(sailQA.gl.DEPTH_TEST);
     function read(camera,bytes){
-      const elements=sailQA.gl.drawElements,batch=multi?.multiDrawElementsWEBGL;
+      const elements=sailQA.gl.drawElements;
       let indices=0,calls=0;
       sailQA.gl.drawElements=function(...a){calls++;indices+=a[1];return elements.apply(sailQA.gl,a);};
-      if(multi)multi.multiDrawElementsWEBGL=function(mode,counts,first,type,offsets,start,n){
-        calls++;for(let i=0;i<n;i++)indices+=counts[first+i];
-        return batch.call(multi,mode,counts,first,type,offsets,start,n);
-      };
       try{
         sailQA.gl.clearColor(.9,0,.4,1);sailQA.gl.clear(sailQA.gl.COLOR_BUFFER_BIT|sailQA.gl.DEPTH_BUFFER_BIT);
         mesh.draw(inputs[0],inputs[1],camera);
         sailQA.gl.readPixels(0,0,w,h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
-      }finally{sailQA.gl.drawElements=elements;if(multi)multi.multiDrawElementsWEBGL=batch;}
+      }finally{sailQA.gl.drawElements=elements;}
       return {indices,calls};
     }
     const full=read(null,reference),clipped=read(inputs[2],visible);
@@ -58,7 +54,7 @@ function verify(quality){
     sailQA.Cam.updateMatrices(w/h);sample(name);
   }
   sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,null);sailQA.gl.deleteFramebuffer(target);sailQA.gl.deleteTexture(tex);sailQA.gl.deleteRenderbuffer(depth);
-  return {results,multi:!!multi,error:sailQA.gl.getError()};
+  return {results,error:sailQA.gl.getError()};
 }
 
 (async()=>{
@@ -66,25 +62,21 @@ function verify(quality){
   const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
   url.search='?test&scene=04&seed=9848';
   try{
-    for(const fallback of [false,true]){
-      const page=await browser.newPage({viewport:fallback?{width:390,height:844}:{width:768,height:432},offline:true});
+    for(const viewport of [{width:768,height:432},{width:390,height:844}]){
+      const page=await browser.newPage({viewport,offline:true});
       try{
-        if(fallback)await page.addInitScript(()=>{
-          const get=WebGL2RenderingContext.prototype.getExtension;
-          WebGL2RenderingContext.prototype.getExtension=function(n){return n==='WEBGL_multi_draw'?null:get.call(this,n);};
-        });
         await page.goto(url.href);await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
-        for(const quality of fallback ? [1,.65] : [1,.85,.65]){
+        for(const quality of [1,.85,.65]){
           const r=await page.evaluate(verify,quality);
-          assert.equal(r.error,0);if(fallback)assert.equal(r.multi,false);
+          assert.equal(r.error,0);
           for(const row of r.results){
             assert.equal(row.changed,0,JSON.stringify(row));
-            if(!r.multi || row.name==='nadir' || row.name==='zenith'){
+            if(row.name==='nadir' || row.name==='zenith'){
               assert.deepEqual(row.clipped,row.full,JSON.stringify(row));
             }else assert.ok(row.clipped.indices<row.full.indices*.85,JSON.stringify(row));
-          }
-          if(fallback && quality===1){
-            assert.deepEqual(r.results[0].full,{indices:566184,calls:28},'Ring-major contact draws at entry');
+            // The whole sea and the contact patch, then the near disk and one range per wedge at most.
+            assert.equal(row.full.calls,2,JSON.stringify(row));
+            assert.ok(row.clipped.calls<=18,JSON.stringify(row));
           }
           assert.ok(r.results[0].covered>1000);
           console.log(JSON.stringify({quality,...r}));

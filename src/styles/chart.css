@@ -82,10 +82,9 @@
 #chart :focus-visible{outline:2px solid #b4753d;outline-offset:-3px}
 
 #passage-helm{pointer-events:auto;flex:none;font:inherit;color:var(--gold,#f4d492);background:transparent;border:1px solid var(--line);border-radius:3px;padding:4px 7px;cursor:pointer}
-#route{max-width:calc(100vw - 32px);line-height:1.5}
+#route{line-height:1.5}
 #quay-deliver{order:1;pointer-events:auto;min-height:44px;flex:none;padding:0 12px;background:#e8cd97;color:#1a3630;border:1px solid #f7e3ba;border-radius:3px;font:600 14px var(--sans)}
 #quay-deliver .shortcut{color:inherit;border-color:#887e62}
-#quay-reply{max-width:min(30em,calc(100vw - 32px));padding:8px 12px;background:var(--panel);border:1px solid var(--line);border-radius:3px;font:14px/1.55 var(--serif)}
 #quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
 #hud.fishing-active #quay-reply{display:none}
 #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}
@@ -150,36 +149,6 @@
   .chart-body{height:calc(100dvh - 104px);grid-template-columns:minmax(0,1fr) clamp(245px,32vw,310px)}
   .chart-aside{padding:6px 9px}.chart-aside>h3{display:none}
   #chart-detail{padding-top:5px;margin-top:4px}#chart-detail h3{font-size:19px}
-  #instruments{bottom:8px}.dial{width:44px;height:44px}#gauge{width:72px;height:71px}
-}
-@media(pointer:coarse){
-  #helm{display:flex;align-items:stretch;position:absolute;left:max(13px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));
-    width:clamp(176px,54vw,220px);height:46px;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;
-    border:1px solid var(--line);border-radius:7px;background:var(--panel);color:#f3dfb5}
-  #helm button{width:44px;flex:none;border:0;border-radius:6px;background:transparent;color:inherit;font-size:13px;touch-action:none}
-  #helm button:active{background:#47605a}
-  #helm-axis{position:relative;flex:1;touch-action:none;cursor:ew-resize}
-  #helm-axis:focus-visible{outline:2px solid var(--brass);outline-offset:-3px}
-  #helm-rail{position:absolute;inset:50% 7px auto;height:3px;transform:translateY(-50%);border-radius:2px;
-    background:linear-gradient(to right,#81745c,#cfc2a2 50%,#81745c);pointer-events:none}
-  #helm-rail::before{content:"";position:absolute;left:50%;top:-6px;height:15px;border-left:1px solid #e4c488}
-  #helm-rail::after{content:"";position:absolute;left:var(--grip,50%);top:50%;width:14px;height:20px;transform:translate(-50%,-50%);
-    border:1px solid #f2daaa;border-radius:5px;background:linear-gradient(90deg,#9a7953,#dcc393 47%,#b7976a);box-shadow:0 1px 3px #132826}
-  #helm-axis:active #helm-rail::after{border-color:#fff4d4}
-  #instruments{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 54px)}
-  #sail-trim{bottom:max(14px,env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right))}
-}
-@media(pointer:coarse) and (orientation:landscape) and (max-height:540px){
-  #instruments{left:max(13px,env(safe-area-inset-left))}
-  #dials{gap:5px}.dial{width:34px;height:34px}.instrument{width:52px;gap:1px}.inst-label{font-size:10px;line-height:12px}.inst-value{font-size:11px;line-height:13px}
-  #status{max-width:220px;font-size:10px;line-height:12px;margin-top:4px;padding-top:3px}
-}
-@media(pointer:coarse) and (orientation:landscape) and (max-height:360px){
-  #hud:has(#trial-card:not([hidden])) #instruments{left:calc(max(13px,env(safe-area-inset-left)) + 232px);bottom:max(14px,env(safe-area-inset-bottom))}
-}
-@media(max-width:450px){
-  #actions #temple-look:not([hidden]){position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px;min-height:44px;padding:0 11px;background:#142d39;border:1px solid #bdaf827a}
-  #hud:has(#temple-look:not([hidden])) #sail-orders{max-width:calc(100vw - 134px)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #fleet{width:860px;color:#253d44;background:#f2eee3;border:1px solid #748284;border-radius:9px;overflow:hidden}

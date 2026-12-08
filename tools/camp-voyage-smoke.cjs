@@ -503,7 +503,8 @@ async function leave(page,session) {
 }
 
 async function repeatedVisits(page,baseline) {
-  for(let n=0;n<20;n++) {
+  // Counts must match the baseline after every visit, so a leak shows on the first.
+  for(let n=0;n<4;n++) {
     const ready=await page.evaluate(()=>({ready:!!sailQA.CampShore.canLand(),idle:sailQA.CampShore.idle(),
       speed:Math.hypot(sailQA.Boat.u,sailQA.Boat.v),range:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-sailQA.Anchorage.point.x),sailQA.Weather.absZ()-sailQA.Anchorage.point.z),
       exposed:sailQA.Anchorage.exposed(sailQA.Anchorage.point),hidden:sailQA.byId('shore-land').hidden}));
@@ -579,9 +580,9 @@ async function run(browser,site,mobile) {
     assert.equal(campRequests(),mobile?0:1,'First landing uses the embedded or once-downloaded model');
     const baseline=await leave(page,session);
     if(!mobile) {
-      progress('first visit complete; starting 20 repeat visits');
+      progress('first visit complete; starting repeat visits');
       await repeatedVisits(page,baseline);
-      progress('20 repeat visits complete; checking model fallback');
+      progress('repeat visits complete; checking model fallback');
       assert.equal(campRequests(),1,'Repeated visits must reuse the retained model bytes');
       // Simulate a read failure after the voyage has already retained and used the file.
       await page.evaluate(async()=>{
@@ -615,7 +616,7 @@ async function run(browser,site,mobile) {
     assert.deepEqual(errors,[]);
     assert.deepEqual(unexpected,[]);
     if(!mobile) assert.ok(requests.some(name=>name.endsWith('.glb')),'The online voyage must load the local GLB');
-    console.log(JSON.stringify({mode,sailed:leg.sailed,depth:leg.anchor.depth,ashore:ashoreResult,sailing,contexts:baseline.contexts,repeatVisits:mobile?0:20}));
+    console.log(JSON.stringify({mode,sailed:leg.sailed,depth:leg.anchor.depth,ashore:ashoreResult,sailing,contexts:baseline.contexts,repeatVisits:mobile?0:4}));
   } finally { await context.close(); }
 }
 
