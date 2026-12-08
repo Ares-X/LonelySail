@@ -4,10 +4,8 @@ import { haltVoyage } from './runtime-status.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
-import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { saveGraphicsVoyage } from '../voyage/position.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { scenePresented } from './frame-loop.js';
 import { rendererReady } from '../render/coordinator.js';
 import { HarbourContracts } from '../harbour/contracts.js';
@@ -17,8 +15,14 @@ async function restartGraphics() {
   if (graphicsRestarting) return;
   graphicsRestarting=true;
   const reload=()=>{
-    if (graphicsRetryURL && graphicsRetryURL!==location.href) location.replace(graphicsRetryURL);
-    else location.reload();
+    const url=new URL(graphicsRetryURL || location.href);
+    url.searchParams.set('graphics','safe');
+    if (url.href!==location.href) {
+      // Keep the current history entry and its pending departure/position.
+      try { history.replaceState(history.state,'',url); }
+      catch { if (graphicsRetryURL) { location.replace(url.href); return; } }
+    }
+    location.reload();
   };
   if (pendingVoyageWrites) {
     const notice=setTimeout(()=>{
@@ -33,8 +37,8 @@ let pendingVoyageWrites;
 function checkpointVoyageWrites() {
   if (!Ledger.loaded) return;
   const saveAtSea=scenePresented && (VoyageSurvival.phase==='overboard' || Freight.current() ||
-    FogVoyage.live || MailRelay.live || HarbourContracts.sailing);
-  Freight.checkpoint(); FogVoyage.checkpoint(); MailRelay.checkpoint(); HarbourContracts.checkpoint();
+    HarbourContracts.sailing);
+  Freight.checkpoint(); HarbourContracts.checkpoint();
   // Ledger.change waits for ready before opening its write. This read is queued
   // behind those transactions so an immediate driver restore cannot abort them.
   pendingVoyageWrites=Promise.all([Ledger.ready,VoyageLog.flush(true),saveAtSea && VoyageSurvival.checkpoint(true)]).then(()=>new Promise(resolve=>{

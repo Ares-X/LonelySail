@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { Globe, HARBOURS } from '../world/geography.js';
@@ -7,9 +8,9 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
-import {
-  Chart, FogWater, TempleView, bearingText, chartLeg, courseTo, distanceText
-} from '../navigation/chart.js';
+import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
+import { FogWater } from './fog-water.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
@@ -25,6 +26,8 @@ import { voyagePosition } from '../voyage/position.js';
 import { setSail } from '../startup/voyage.js';
 
 const FogVoyage = {
+  section:'fogVoyage',
+  fresh() { return {active:null,last:null,returns:0,fishingNotes:{}}; },
   trip:null, busy:false, saveAt:0, writing:false,
   get book() { return Ledger.state?.fogVoyage; },
   get live() {
@@ -73,7 +76,7 @@ const FogVoyage = {
       ['out','meet','escort'].includes(t.stage) && Number.isFinite(t.atSea) && t.atSea>=0 &&
       (t.stage!=='escort' || (route && Number.isInteger(t.leg) && t.leg>=0 && t.leg<route.length));
     if (!stageOK || typeof t.id!=='string' || !t.id || typeof t.owner!=='string' || !t.owner ||
-        !Number.isSafeInteger(t.seq) || t.seq<0 || t.seq>=Number.MAX_SAFE_INTEGER || !point(crew) || !Number.isFinite(crew.heading) ||
+        !Number.isSafeInteger(t.seq) || t.seq<0 || !point(crew) || !Number.isFinite(crew.heading) ||
         !Number.isFinite(crew.speed) || !track(t.log?.player) || !track(t.log?.follower) ||
         (t.log.mark && (!point(t.log.mark) || !Number.isFinite(t.log.mark.heading))) ||
         !point(b) || ![b.heading,b.u,b.v,b.area,b.sheet].every(Number.isFinite) || typeof b.autoTrim!=='boolean' ||
@@ -88,7 +91,7 @@ const FogVoyage = {
     this.recordBoat(t);
     t.seq++; const snapshot=structuredClone(t);
     await Ledger.change(d=>{
-      const active=d.fogVoyage?.active;
+      const active=d.fogVoyage.active;
       if (active?.id!==snapshot.id || active.owner!==Freight.owner) throw Error('这本航簿已经在别的标签页接上了。');
       if (active.seq<snapshot.seq) d.fogVoyage.active=snapshot;
     });
@@ -112,8 +115,6 @@ const FogVoyage = {
       if (id) this.run(id);
     });
     addEventListener('ledgerchange',()=>this.hud());
-    addEventListener('pagehide',()=>this.checkpoint());
-    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
   },
   goal(t) {
     if (t.stage==='out') return FogWater.look;
@@ -210,13 +211,13 @@ const FogVoyage = {
       const run=FogWater.fishingRuns[last.route], tie=last.tie || this.berth;
       const first=run.course[0];
       const crew={x:tie.x,z:tie.z,heading:Math.atan2(first.x-tie.x,first.z-tie.z),speed:0,leg:0,hoveTo:false};
-      t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,seq:0,stage:'lead',
+      t={id:randomId(),owner:Freight.owner,seq:0,stage:'lead',
         route:last.route,rest:false,crew,log:{player:[],follower:[]}};
       this.recordBoat(t);
       await Ledger.change(d=>{
         const book=d.fogVoyage;
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('先在邮栈记下船位，再来赴约。');
-        if (book?.active || book?.last?.route!==t.route || book.fishingNotes?.[t.route] || PortOffice.atPort()?.id!=='cape')
+        if (book.active || book.last?.route!==t.route || book.fishingNotes[t.route] || PortOffice.atPort()?.id!=='cape')
           throw Error('这趟约定刚改过，翻开航簿再看。');
         book.active=structuredClone(t);
       });
@@ -238,12 +239,11 @@ const FogVoyage = {
       const port=PortOffice.atPort();
       if (!port) throw Error('先回到港口，向阿岚借岸图。');
       const crew={x:FogWater.meet.x,z:FogWater.meet.z,heading:.4,speed:0};
-      t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
+      t={id:randomId(),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
         crew,atSea:0,log:{mark:null,player:[],follower:[]}};
       this.recordBoat(t);
       await Ledger.change(d=>{
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('邮艇还有一封信等你。先记下船位、收起邮报，再来借岸图。');
-        d.fogVoyage ??= {active:null,last:null,returns:0};
         if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这本航簿已经翻开了，接上去就行。');
         d.fogVoyage.active=structuredClone(t);
       });
@@ -257,7 +257,7 @@ const FogVoyage = {
       if (!saved) throw Error('航簿已经收好。');
       if (!t || t.rest) {
         t=this.trip=await Ledger.change(d=>{
-          const trip=d.fogVoyage?.active;
+          const trip=d.fogVoyage.active;
           if (trip) this.validateWatch(trip);
           return Shipyard.resumeContract(d,trip,saved,d.offshoreMail.active);
         });
@@ -285,8 +285,8 @@ const FogVoyage = {
       if (t.crew.leg!==run.course.length || this.range(t.crew)>38) throw Error('靠近她收帆的地方再接饵。');
       await Ledger.change(d=>{
         const b=d.fogVoyage;
-        if (b?.active?.id!==t.id || b.active.owner!==Freight.owner || b.fishingNotes?.[t.route]) throw Error('这处钓位已经记下。');
-        b.fishingNotes ??={}; b.fishingNotes[t.route]={crew:{...t.crew}};
+        if (b.active?.id!==t.id || b.active.owner!==Freight.owner || b.fishingNotes[t.route]) throw Error('这处钓位已经记下。');
+        b.fishingNotes[t.route]={crew:{...t.crew}};
         d.fishMarket.bait[run.bait]+=3; b.active=null;
       });
       this.trip=null; this.clearMark();
@@ -331,7 +331,7 @@ const FogVoyage = {
       const route=t.route,log=t.log;
       await Ledger.change(d=>{
         const b=d.fogVoyage;
-        if (b?.active?.id!==t.id || b.active.owner!==Freight.owner) throw Error('这趟返航已经记入航簿。');
+        if (b.active?.id!==t.id || b.active.owner!==Freight.owner) throw Error('这趟返航已经记入航簿。');
         b.last={route,log,mooring,tie:{...t.crew,speed:0}}; b.returns++; b.active=null;
       });
       this.trip=null; this.clearMark(); this.arrivedUntil=S.simT+18;

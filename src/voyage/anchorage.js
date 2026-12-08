@@ -18,7 +18,7 @@ import { underway } from './routes.js';
 import { showerCapture } from '../render/static-targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { HomeBay } from './home-bay.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';

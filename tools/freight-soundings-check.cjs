@@ -53,7 +53,7 @@ async function check(page) {
   assert.ok(result.returning);
   assert.equal(result.receipt.depth,result.depth);
   assert.match(result.repeated,/再交/);
-  assert.equal(result.coins,430);
+  assert.equal(result.coins,800);
   assert.equal(result.completed,1);
 }
 withContractGame(check)

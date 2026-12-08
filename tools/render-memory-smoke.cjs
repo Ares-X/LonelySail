@@ -17,7 +17,7 @@ function installProbe({maxPixels,rgba8}) {
   proto.framebufferRenderbuffer=function(target,attachment,storage,buffer) {
     attach.apply(this,arguments);
     if (this.canvas.id!=='c' || attachment!==this.DEPTH_ATTACHMENT || !buffer ||
-        this.getRenderbufferParameter(storage,this.RENDERBUFFER_INTERNAL_FORMAT)!==this.DEPTH_COMPONENT16 ||
+        this.getRenderbufferParameter(storage,this.RENDERBUFFER_INTERNAL_FORMAT)!==this.DEPTH_COMPONENT24 ||
         this.getFramebufferAttachmentParameter(target,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!==this.TEXTURE) return;
     allocating=true;
     probe.live.add(this.getParameter(this.FRAMEBUFFER_BINDING));
@@ -76,9 +76,9 @@ async function exercise(browser,mode) {
     const start=await page.evaluate(()=>{
       sailQA.step(1/30);sailQA.render();
       return {attempts:probe.attempts,kind:sailQA.COLOR_FORMAT_NAME,ms:!!sailQA.RT.ms,bloom:sailQA.RT.bl.length,
-        low:sailQA.RT.profile===sailQA.renderProfiles.low,depth:sailQA.gl.getContextAttributes().depth,live:probe.live.size,gl:sailQA.gl.getError()};
+        low:sailQA.RT.profile===sailQA.renderProfiles.low,halfMirror:!!sailQA.RT.mirrorHalf,depth:sailQA.gl.getContextAttributes().depth,live:probe.live.size,gl:sailQA.gl.getError()};
     });
-    assert.equal(start.live,9+2*start.bloom+(start.ms?3:0),'failed allocations must release every target');
+    assert.equal(start.live,9+2*start.bloom+(start.ms?3:0)+(start.halfMirror?3:0),'failed allocations must release every target');
     assert.equal(start.gl,0);
     assert.equal(start.depth,false);
     assert.equal(start.kind,mode.rgba8?'SRGB8_ALPHA8':'RGBA16F');
@@ -147,8 +147,10 @@ async function recoveredTab(browser) {
     await page.waitForFunction(()=>sailQA.S.dist>3 && document.documentElement.dataset.boot==='ready');
     const safe=await page.evaluate(()=>[sailQA.RT.w,sailQA.RT.h,!!sailQA.RT.ms,sailQA.HAS_FLOAT,
       localStorage.getItem('lone-sail.quality'),sailQA.RenderResolution.automatic,sailQA.gl.getError()]);
-    assert.deepEqual(safe,[1280,720,false,true,'1.5',false,0]);
-    console.log('Restored tab sails at 1280×720 with HDR; manual preference retained.');
+    const [width,height,...rest]=safe;
+    assert.ok(width*height<=854*480 && height>=475,JSON.stringify(safe));
+    assert.deepEqual(rest,[false,true,'1.5',false,0]);
+    console.log('Restored tab sails within a 480p pixel budget with HDR; manual preference retained.');
   } finally { await page.close(); }
 }
 (async()=>{

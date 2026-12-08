@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -50,7 +51,7 @@ const Fishing = {
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
-  logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:randomId(4),
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔韧，卸力顺手，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},

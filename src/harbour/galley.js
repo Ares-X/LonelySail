@@ -21,7 +21,7 @@ const Galley = {
   },
   takePortion(market,id,kg) {
     const lot=this.portions(market).find(([key])=>key===id)?.[1];
-    if (!lot || Math.abs(FishMarket.lotKg(id,lot)/lot.count-kg)>.001)
+    if (!lot || Math.abs(lot.kg/lot.count-kg)>.001)
       throw Error('舱里的鱼刚动过，重挑一尾。');
     FishMarket.take(market,id,1,Math.round(lot.value/lot.count));
   },
@@ -103,7 +103,7 @@ const Galley = {
     r.practice=id==='practice';
     r.species=Fishing.species.find(f=>f.id===(r.practice?'sardine':id));
     const lot=Ledger.state.fishMarket.hold[id];
-    r.kg=r.practice ? .18 : lot ? FishMarket.lotKg(id,lot)/lot.count : 0;
+    r.kg=r.practice ? .18 : lot ? lot.kg/lot.count : 0;
     r.thickness=this.thickness(r.kg);
     const canvas=byId('grilling-fish');
     delete canvas.dataset.plate;

@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { byId, confirmAction } from '../ui/dom.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
@@ -5,6 +6,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
+import { writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
 import { HarbourContracts } from '../harbour/contracts.js';
@@ -106,7 +108,7 @@ const SaveArchive = {
     if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
     try {await Ledger.ready; await FishMarket.restore();}
     catch (err) {if (!Ledger.damagedAccount || !Ledger.db) throw err;}
-    const archiveId=crypto.getRandomValues(new Uint32Array(4)).join('-');
+    const archiveId=randomId(4);
     let damagedSlips;
     const repair=(raw,store)=>{
       if (!parsed.albumComplete || !parsed.storage) throw Error('本机账本已损坏，请选择包含图册与设置的完整备份。');
@@ -127,11 +129,10 @@ const SaveArchive = {
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
         HarbourContracts.releaseOwners(next,archiveId);
-        for (const voyage of [next.freight.cargo,next.fogVoyage?.active,next.mailRelay?.active]) {
-          if (voyage?.owner) voyage.owner=next.archiveId;
-        }
+        if (next.freight.cargo?.owner) next.freight.cargo.owner=archiveId;
         Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
-        const revision=draft.revision<Number.MAX_SAFE_INTEGER-1?draft.revision:0;
+        // The local counter outlives the restore; an imported revision is never used.
+        const {revision}=draft;
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft,next,{revision});
         if (parsed.storage) this.replaceSettings(parsed.storage,undo);
@@ -150,7 +151,7 @@ const SaveArchive = {
     }
     if (reload) {
       const notice='存档已恢复。'+(parsed.albumComplete?'':'已保留本机图册。')+(parsed.storage?'':'已保留本机设置。');
-      try {sessionStorage.setItem('lone-sail.import-result',notice);} catch {}
+      writeSession('lone-sail.import-result',notice);
       location.reload();
     }
     return parsed;

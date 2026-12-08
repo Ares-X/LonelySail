@@ -1,9 +1,9 @@
 // Close-range contents of the windward-pines clearing. The voyage provides
 // terrain, trees, climate and a site-local fire sample for both colour passes.
-import {DirectionalLight,Group,HemisphereLight,PointLight,Vector3} from 'three';
+import {Group,PointLight,Vector3} from 'three';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
-import {shadeVoyageObject} from './scene-material.js';
+import {TEXTURED_PROP_RENDER_ORDER,shadeVoyageObject} from './scene-material.js';
 
 function campMaterial(material,uniforms,furniture) {
   material.onBeforeCompile=shader=>{
@@ -40,21 +40,20 @@ function buildCamp(frame,countDraw) {
   const {site,roof,sample}=frame, base=site.ground(0,0);
   const ground=(x,z)=>site.ground(x,z)-base;
   const group=new Group(), props=new Group();
-  group.name='风剪松岛营地';group.renderOrder=10000;
+  group.name='风剪松岛营地';group.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   const [ux,uz,vx,vz]=sample.roofAxes;
   props.matrix.makeBasis(new Vector3(ux,0,uz),new Vector3(0,1,0),new Vector3(vx,0,vz));
-  props.matrixAutoUpdate=false;props.renderOrder=10000;group.add(props);
-  const skyFill=new HemisphereLight(0,0,Math.PI), sun=new DirectionalLight(0,Math.PI), moon=new DirectionalLight(0,Math.PI);
+  props.matrixAutoUpdate=false;props.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.add(props);
   const fire=new PointLight(0,0,9,2);
-  group.add(skyFill,sun,moon,fire);sun.target=moon.target=group;
+  group.add(fire);
   const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
   const controller=new AbortController(), camp=makeCampFurniture(ground,roof), fallback=makeHearthFallback(ground);
   let pit=fallback,assetState='loading';
   function prepare(object,isFurniture=false) {
     object.traverse(node=>{
-      if(node.isGroup) node.renderOrder=10000;
+      if(node.isGroup) node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
       if(!node.isMesh) return;
-      node.renderOrder=10000;
+      node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
       node.onAfterRender=countDraw;
       for(const material of Array.isArray(node.material)?node.material:[node.material]) campMaterial(material,uniforms,isFurniture);
     });
@@ -77,13 +76,8 @@ function buildCamp(frame,countDraw) {
     group, get assetState(){return assetState;},
     update({sample,sky,storageScale}) {
       const {firePoint,light,weather}=sample;
-      // Keep the hemispherical sky oriented to world up as the floating
-      // origin shifts. Only the objects and point source are site-local.
+      // Only the objects and point source are site-local; the shared sky rig stays world-aligned.
       props.matrix.setPosition(firePoint[0],base,firePoint[2]);props.matrixWorldNeedsUpdate=true;
-      skyFill.color.fromArray(sky.ambTop).addScalar(weather.flash*.44);
-      skyFill.groundColor.fromArray(sky.ambBot);
-      sun.color.fromArray(sky.sunCol);sun.position.fromArray(sky.sunDir);
-      moon.color.fromArray(sky.moonCol);moon.position.fromArray(sky.moonDir);
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
       fire.intensity=(light.intensity+.14*light.coalHeat)*.8;

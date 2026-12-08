@@ -22,7 +22,7 @@ import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { HomeBay } from './home-bay.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -35,11 +35,9 @@ import { S } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { VoyageSurvival } from './survival.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { rebaseVoyage } from './position.js';
 import { CampShore } from '../camping/shore.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
@@ -106,9 +104,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
   if (VoyageSurvival.phase==='aboard') {
-    MailRelay.update(dt);
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
-    FogVoyage.update(dt);
     HarbourContracts.update(dt);
   }
   VoyageSurvival.checkpoint();

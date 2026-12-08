@@ -51,6 +51,7 @@ const scenarios = {
   'camp-voyage': ['src/camping/', 'src/render/scene/camp.js', 'assets/camp/'],
   'harbour-scene': ['src/render/', 'src/shaders/', 'assets/coast/', 'assets/harbour/'],
   'sail-audio': ['src/audio/', 'assets/audio/'],
+  'bird-night-audio': ['src/wildlife/seabirds.js', 'src/audio/soundscape.js'],
   'community-bottles': ['backend/', 'src/community/']
 };
 for (const [name, inputs] of Object.entries(scenarios)) {

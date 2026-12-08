@@ -1,9 +1,9 @@
 import {
-  Box3,BufferGeometry,DirectionalLight,DoubleSide,Float32BufferAttribute,Group,HemisphereLight,
+  Box3,BufferGeometry,DoubleSide,Float32BufferAttribute,Group,
   Mesh,PointLight,ShaderMaterial,Vector3
 } from 'three';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
-import {shadeVoyageObject} from './scene-material.js';
+import {TEXTURED_PROP_RENDER_ORDER,shadeVoyageObject} from './scene-material.js';
 
 const supplies=[
   {name:'交接木箱',url:'assets/harbour/delivery-crate.glb',x:-1.43,z:3.25,yaw:.16},
@@ -65,12 +65,11 @@ function buildCargo(scene,deck) {
   const controller=new AbortController(), {signal}=controller;
   const group=new Group(), models=new Group();
   group.name='起航港货具';
-  group.renderOrder=models.renderOrder=10000;
+  group.renderOrder=models.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   models.matrixAutoUpdate=false;
-  const fill=new HemisphereLight(0,0,Math.PI), sun=new DirectionalLight(0,Math.PI), moon=new DirectionalLight(0,Math.PI);
   const lantern=new PointLight(0,0,11,2);
   const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
-  group.add(models,fill,sun,moon,lantern);
+  group.add(models,lantern);
   scene.add(group);
   const contactSpecs=[];
   let state='loading', contact;
@@ -84,7 +83,7 @@ function buildCargo(scene,deck) {
     object.traverse(node=>{
       // The borrowed berth geometry binds its uniforms before Three changes
       // programs. Complete those draws before entering textured materials.
-      if(node.isGroup||node.isMesh) node.renderOrder=10000;
+      if(node.isGroup||node.isMesh) node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
       if(!node.isMesh) return;
       for(const material of Array.isArray(node.material)?node.material:[node.material]) {
         material.onBeforeCompile=shader=>shadeVoyageObject(shader,uniforms);
@@ -92,7 +91,7 @@ function buildCargo(scene,deck) {
       }
     });
     slot.name=spec.name;
-    slot.renderOrder=10000;
+    slot.renderOrder=TEXTURED_PROP_RENDER_ORDER;
     slot.position.set(spec.x,deck+(spec.footprint ? .002 : .012),spec.z);slot.rotation.y=spec.yaw;
     slot.add(object);models.add(slot);
     if(spec.footprint) contactSpecs.push(spec);
@@ -108,13 +107,9 @@ function buildCargo(scene,deck) {
   });
   return {
     group,models,get assetState(){return state;},
-    update({berth,sky,weather,flash,storageScale}) {
+    update({berth,sky,weather,storageScale}) {
       models.matrix.fromArray(berth.model);models.matrixWorldNeedsUpdate=true;
       if(contact) {contact.matrix.copy(models.matrix);contact.matrixWorldNeedsUpdate=true;}
-      fill.color.fromArray(sky.ambTop).addScalar(flash*.44);
-      fill.groundColor.fromArray(sky.ambBot);
-      sun.color.fromArray(sky.sunCol);sun.position.fromArray(sky.sunDir);
-      moon.color.fromArray(sky.moonCol);moon.position.fromArray(sky.moonDir);
       lantern.color.fromArray(berth.light.colour);lantern.position.fromArray(berth.light.lamp);
       lantern.intensity=berth.light.intensity*4.2;
       uniforms.sceneStorage.value=storageScale;

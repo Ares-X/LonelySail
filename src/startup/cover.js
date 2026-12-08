@@ -9,6 +9,39 @@ let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
 // A real context loss can arrive between the launch click and the first
 // presented frame. At that point there is no free-sailing position to save.
+// Reuse the real game canvas. A recovered GPU process can briefly refuse a
+// context even though the same browser rendered the preceding voyage.
+let voyageGL;
+function openVoyageContext() {
+  if (!voyageGL) voyageGL=document.getElementById('c').getContext('webgl2',{
+    antialias:false,alpha:false,depth:false,powerPreference:'high-performance',preserveDrawingBuffer:false
+  });
+  return voyageGL;
+}
+
+function startGraphics(start) {
+  if (!graphicsRecoveryMode) { start(); return; }
+  bootRoot.setAttribute('data-entry-scheduled','');
+  bootRoot.setAttribute('data-graphics-pending','');
+  bootStatus('正在等待显卡恢复');
+  const retryDelays=[350,1000,2000];
+  function attempt(index) {
+    if (bootRoot.dataset.boot!=='loading') {
+      bootRoot.removeAttribute('data-graphics-pending');
+      return;
+    }
+    if (openVoyageContext()) {
+      bootRoot.removeAttribute('data-graphics-pending');
+      start();
+      return;
+    }
+    if (index<retryDelays.length) { setTimeout(()=>attempt(index+1),retryDelays[index]); return; }
+    bootRoot.removeAttribute('data-graphics-pending');
+    showError('已尝试以低显存模式重新启航，但浏览器暂时无法建立 WebGL 2 图形上下文。请等显卡恢复后重试；低显存模式仍需要 WebGL 2。');
+  }
+  attempt(0);
+}
+
 const departureRecoveryKey='lone-sail.pending-departure';
 let queuedDeparture=graphicsRecoveryMode && history.state?.loneSailDeparture===true;
 try { queuedDeparture ||= graphicsRecoveryMode && sessionStorage.getItem(departureRecoveryKey)===location.href; } catch {}
@@ -59,6 +92,7 @@ const bootPhases=new Map();
 function bootWork(phase,text,completed,total) {
   if (bootRoot.dataset.boot!=='loading') return;
   bootPhases.set(phase,{text,completed,total});
+  if (bootRoot.hasAttribute('data-graphics-pending')) return;
   const files=bootPhases.get('files'), renderer=bootPhases.get('renderer');
   const current=files && files.completed<files.total ? files : renderer && renderer.completed<renderer.total ? renderer : null;
   if (current) bootStatus(current.text,current.completed,current.total);
@@ -139,6 +173,7 @@ return Object.freeze({
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
+  startGraphics, preparedVoyageContext:()=>voyageGL,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,
