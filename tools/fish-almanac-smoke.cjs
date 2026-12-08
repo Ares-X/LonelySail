@@ -8,7 +8,7 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const target = process.argv[2] || qaGamePath();
 const game = /^https?:/.test(target) ? new URL(target) : pathToFileURL(path.resolve(target));
@@ -542,8 +542,7 @@ async function checkSubmergedStrike(page) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     const page=await browser.newPage({viewport:{width:1000,height:700},offline:game.protocol==='file:'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));

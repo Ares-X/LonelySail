@@ -7,7 +7,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const checkCrewReturn=require('./check-crew-return.cjs');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 async function sailUntil(page, stage) {
   let elapsed=0, starts=0, chartedHandover=false;
@@ -174,8 +174,7 @@ async function run(browser,route) {
   } finally {await context.close();}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {for (const route of ['inner','outer']) await run(browser,route);}
   finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

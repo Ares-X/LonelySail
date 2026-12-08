@@ -2,12 +2,11 @@
 
 const assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 
 async function withContractGame(check) {
-  const browser = await chromium.launch({headless:true, channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({viewport:{width:640,height:480}});
     const errors = [];

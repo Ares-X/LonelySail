@@ -8,7 +8,7 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 
 const shots = process.env.CAMP_QA_DIR;
@@ -594,7 +594,7 @@ async function main() {
   if(shots) await fs.mkdir(shots,{recursive:true});
   const site=await openSite();
   try {
-    const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+    const browser=await launchBrowser();
     try {
       if (!group || group==='desktop-web') await run(browser,site,false);
       if (!group || group==='touch-offline') await run(browser,site,true);
