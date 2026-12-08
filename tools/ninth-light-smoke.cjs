@@ -14,7 +14,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 entry.search='?test&nostart&seed=154&graphics=safe';
 const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,
-  migration:{star:null,fish:null,archived:false,compared:false}};
+  migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null}};
 const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');
 const shots=process.env.STORY_QA_DIR;
 
@@ -209,6 +209,24 @@ async function run() {
     assert.equal(await action(page,'east-map').isVisible(),true);
     assert.equal(await action(page,'west-map').isVisible(),true);
     await capture(page,'ninth-light-migration');
+    // An already-delivered survey is a fixture for the existing commission,
+    // but the story comparison and chart navigation are real UI operations.
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+      const squall=sailQA.SeaRegions.places[5], id='squall-observation-v1/'+'a'.repeat(32);
+      draft.weatherSurvey.receipt={id,port:'cape',gross:260,net:260,reading:{
+        id:id+'/reading',site:'south-station',x:squall.x+3100,z:squall.z-4400,
+        hour:8,time:10,wind:5,from:90,waves:1,rain:0,fog:0
+      }};
+    }));
+    await choose(page,'west-survey',()=>sailQA.Ledger.state.ninthLight.routes.west==='survey');
+    await choose(page,'north-west',()=>sailQA.Ledger.state.ninthLight.routes.north==='west');
+    assert.equal((await state(page)).book.routes.east,null,'East route is optional');
+    await action(page,'north-map').tap();
+    assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),'polar-drift');
+    await page.evaluate(()=>document.getElementById('chart').close());
+    await office(page);
+    await checkLayout(page);
+    await capture(page,'ninth-light-north-west');
     const completed=await state(page);
     assert.equal(completed.coins,421);
     assert.equal(completed.freight.completed,0);
@@ -248,6 +266,22 @@ async function run() {
     }));
     await choose(page,'migration-compare',()=>sailQA.Ledger.state.ninthLight.migration.compared);
     assert.equal((await state(page)).book.migration.archived,false);
+    await choose(page,'east-archive',()=>sailQA.Ledger.state.ninthLight.routes.east==='archive');
+    await choose(page,'north-east',()=>sailQA.Ledger.state.ninthLight.routes.north==='east');
+    // An earlier camera observation is represented by a fixture; rendering
+    // acceptance for the actual whale capture remains a separate test.
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+      const sea=sailQA.SeaRegions.places.find(s=>s.id==='lantern-gyre');
+      draft.ninthLight.routes.whale={title:'鲸背出水',source:'note',clock:'08:30',x:sea.x,z:sea.z,bearing:32};
+    }));
+    await choose(page,'east-field',()=>sailQA.Ledger.state.ninthLight.routes.east==='field');
+    assert.equal((await state(page)).book.routes.west,null,'West route is optional');
+    assert.equal((await state(page)).book.routes.north,'east');
+    await action(page,'whale-mark').tap();
+    assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),'route-whale');
+    await page.evaluate(()=>document.getElementById('chart').close());
+    await office(page);
+    await checkLayout(page);
     await action(page,'migration-mark-star').tap();
     await page.locator('#chart').waitFor();
     assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),'migration-star');
@@ -260,7 +294,7 @@ async function run() {
     assert.deepEqual((await state(page)).book,backup.account.ninthLight,'Practice story choices leave the formal account intact');
     assert.equal((await state(page)).coins,421);
     assert.deepEqual(errors,[]);
-    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapter 1–4, archive and prior-observation routes, backup/reload, practice isolation and mobile layout passed.');
+    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapters 1–7, east/west alternatives and prior-observation routes, backup/reload, practice isolation and mobile layout passed.');
   } finally {
     await context.close();
     await browser.close();
