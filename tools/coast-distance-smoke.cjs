@@ -36,20 +36,28 @@ async function checkTransitions() {
     sailQA.setU(P,'uSurveyArrival',1);
     sailQA.setU(P,'uIsl',[0,0,I.R,I.H]);sailQA.setU(P,'uIslA2',I.a);sailQA.setU(P,'uIslP',I.p);
     sailQA.setU(P,'uIslS',I.s);sailQA.setU(P,'uIslType',I.type);
+    const focalPixels=height*.5/Math.tan(.315), cell=survey.span/survey.cells, half=survey.span*.5;
     for(const boundary of [0,1]){
-      // Keep the on-screen size fixed for both frames. The optical zoom
-      // magnifies any disagreement near the horizon to expose small seams.
-      const eye=[I.R*1.47,4,-I.R*2.1];
-      const vp=sailQA.M4.mul(sailQA.M4.persp(.63,width/height,Math.max(.3,I.R*.05),90000),sailQA.M4.lookAt(eye,[0,I.H*.43,0],[0,1,0]));
-      sailQA.setU(P,'uVP',vp);sailQA.setU(P,'uCamXZ',[eye[0],eye[2]]);
-      function pixels(detail) {
+      // Stand where the nearest edge of the survey sits exactly on a change of
+      // lattice: between two patch levels, then between patches and one sheet.
+      const range=cell*focalPixels/2.5*2**(boundary ? 3 : 1);
+      const nearest=k=>Math.hypot(Math.max(1.47*I.R*k-half,0),Math.max(2.1*I.R*k-half,0));
+      let low=0,high=64;
+      for(let i=0;i<60;i++){const middle=(low+high)/2; if(nearest(middle)<range)low=middle;else high=middle;}
+      function pixels(k) {
+        const eye=[I.R*1.47*k,4+I.H*.2,-I.R*2.1*k], distance=Math.hypot(eye[0],eye[2]);
+        // The lattice is chosen for the game's lens. A longer one keeps the island
+        // filling the frame, which magnifies any disagreement near the horizon.
+        const vp=sailQA.M4.mul(sailQA.M4.persp(Math.min(.63,2*Math.atan(.9*I.R/distance)),width/height,Math.max(.3,distance*.05),2*distance+4*I.R),
+          sailQA.M4.lookAt(eye,[0,I.H*.43,0],[0,1,0]));
+        sailQA.setU(P,'uVP',vp);sailQA.setU(P,'uCamXZ',[eye[0],eye[2]]);
         sailQA.gl.clear(sailQA.gl.COLOR_BUFFER_BIT|sailQA.gl.DEPTH_BUFFER_BIT);
-        sailQA.drawReliefPatches(P,I,0,0,vp,detail);
+        sailQA.drawReliefPatches(P,I,0,0,vp,eye,focalPixels);
         const bytes=new Uint8Array(width*height*4);
         sailQA.gl.readPixels(0,0,width,height,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
         return bytes;
       }
-      const a=pixels(boundary),b=pixels(boundary+.000001);
+      const a=pixels(low*.999999),b=pixels(high*1.000001);
       let covered=0,changedCoverage=0,changedNormals=0;
       for(let i=0;i<a.length;i+=4){
         if(a[i+3]!==b[i+3])changedCoverage++;
