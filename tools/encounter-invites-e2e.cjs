@@ -112,8 +112,9 @@ let stage = 'browser startup';
   let mobile, thirdBrowser, code;
   try {
     mobile = await launchBrowser();
-    const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
-    const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
+    // A cached release bundle would bypass the diagnostic route on same-context reload.
+    const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce',serviceWorkers:'block'});
+    const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce',serviceWorkers:'block'});
     await Promise.all([host,guest].map(instrument));
     const hostTraffic = observe(host,()=>code), guestTraffic = observe(guest,()=>code);
     if (forceRelay) await Promise.all([host,guest].map(page=>page.addInitScript(()=>{
@@ -187,7 +188,7 @@ let stage = 'browser startup';
 
     stage = 'third captain rejected';
     thirdBrowser = await launchBrowser();
-    const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce'});
+    const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce',serviceWorkers:'block'});
     await instrument(third);
     const thirdTraffic = observe(third,()=>code);
     await boot(third,invite);
