@@ -49,7 +49,7 @@ module.exports = {
   "render/mirror-target.js": "MirrorView",
   "render/passes/ocean.js": "oceanGridCenter",
   "render/passes/surface-objects.js": "bindCampGround",
-  "render/passes/vessels.js": "bindRigFlex drawWorksShadow worksDepth worksLightVP worksReady worksTexel",
+  "render/passes/vessels.js": "bindRigFlex drawWorksShadow worksDepth worksFit worksLightVP worksReady worksTexel",
   "render/programs.js": "PR",
   "render/scene-resources.js": "currentOceanMesh drawReliefPatches lightMesh oceanMesh vessel",
   "render/static-targets.js": "cloudNoise coastMaterials shadowSize showerCapture showerDepth showerLight waveDetail worksFBO",

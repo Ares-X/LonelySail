@@ -222,15 +222,17 @@ function captureBerth() {
       inThree = true;
       try { return render.apply(this,args); } finally { inThree = false; }
     };
-    sailQA.render();
+    // The works layer is cached across frames. Each capture casts it afresh.
+    const castFrame = () => { sailQA.worksFit.target = null; sailQA.render(); };
+    castFrame();
     const shown = readTargets();
     omit = true;
-    sailQA.render();
+    castFrame();
     const hidden = readTargets();
     // The unshaded frame only feeds the pixel comparison; its passes are not counted again.
     const passes = stats.frame; stats.frame = {};
     omit = false; shadowOff = true;
-    sailQA.render();
+    castFrame();
     stats.frame = passes;
     const unshaded = readTargets();
     const visible = {main:visibleDock(shown.main,hidden.main),mirror:visibleDock(shown.mirror,hidden.mirror)};

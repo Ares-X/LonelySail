@@ -3,7 +3,6 @@ import { HAS_FLOAT, canvas, colorStorageBinding, gl, storageScale } from './cont
 import { Globe } from '../world/geography.js';
 import { inView, M4 } from '../core/math.js';
 import { loadUniformLocations, sceneFragmentSource, setU } from './webgl.js';
-import { PR } from './programs.js';
 import { FS_BOAT, VS_BOAT } from '../shaders/vessels.js';
 import { PREC } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
@@ -183,7 +182,6 @@ export { collectHarbourObjects, drawHarbourShadow, drawHarbourObjects, lighthous
 // the apparent wind that pose the pennants.
 function drawHarbourShadow(framebuffer, lightVP, objects) {
   if (!objects.length) return;
-  const caster=PR.shadow;
   harbourRenderer.drawShadow({
     objects,framebuffer,width:shadowSize,height:shadowSize,
     writePassUniforms(P){
@@ -191,5 +189,4 @@ function drawHarbourShadow(framebuffer, lightVP, objects) {
     },
     writeObjectUniforms:(P,object)=>setU(P,'uModel',object.model)
   });
-  gl.useProgram(caster.p);
 }

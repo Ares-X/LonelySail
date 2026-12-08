@@ -283,7 +283,7 @@ const reflectionW = 512, reflectionH = 128;
 
 // One depth array holds two sun shadows: layer 0 follows the vessel, layer 1 the
 // harbour works and lighthouses near the camera.
-const shadowSize=1024, pineShadowSize=192;
+const shadowSize=512, pineShadowSize=192;
 let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
 function initializeStaticTargets(){
