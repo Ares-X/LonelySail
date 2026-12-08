@@ -76,9 +76,9 @@ async function exercise(browser,mode) {
     const start=await page.evaluate(()=>{
       sailQA.step(1/30);sailQA.render();
       return {attempts:probe.attempts,kind:sailQA.COLOR_FORMAT_NAME,ms:!!sailQA.RT.ms,bloom:sailQA.RT.bl.length,
-        low:sailQA.RT.profile===sailQA.renderProfiles.low,depth:sailQA.gl.getContextAttributes().depth,live:probe.live.size,gl:sailQA.gl.getError()};
+        low:sailQA.RT.profile===sailQA.renderProfiles.low,halfMirror:!!sailQA.RT.mirrorHalf,depth:sailQA.gl.getContextAttributes().depth,live:probe.live.size,gl:sailQA.gl.getError()};
     });
-    assert.equal(start.live,9+2*start.bloom+(start.ms?3:0),'failed allocations must release every target');
+    assert.equal(start.live,9+2*start.bloom+(start.ms?3:0)+(start.halfMirror?3:0),'failed allocations must release every target');
     assert.equal(start.gl,0);
     assert.equal(start.depth,false);
     assert.equal(start.kind,mode.rgba8?'SRGB8_ALPHA8':'RGBA16F');

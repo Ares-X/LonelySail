@@ -45,7 +45,7 @@ function installSwitches() {
   };
   const targetName = () => {
     const RT = sailQA.RT, t = state.target;
-    return t === null ? 'canvas' : t === RT.mirrorFBO ? 'mirror' : t === RT.ms || t === RT.sceneFBO ? 'scene' :
+    return t === null ? 'canvas' : t === RT.mirrorFBO || t === RT.mirrorHalf?.fbo ? 'mirror' : t === RT.ms || t === RT.sceneFBO ? 'scene' :
       t === RT.mistFBO ? 'mist' : t === RT.mistComposite ? 'mistComposite' : RT.bl.some(b => b.f === t) ? 'bloom' : 'other';
   };
   const programName = () => state.names.get(state.program) ?? 'three';

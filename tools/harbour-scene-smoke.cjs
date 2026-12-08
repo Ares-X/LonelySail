@@ -109,9 +109,9 @@ function captureBerth() {
       if (buffer !== home.bufs[0]) return draw.apply(sailQA.gl,args);
       owner.homeDraws++;
       const target = sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING);
-      const size = mirror ? [sailQA.RT.mirrorW, sailQA.RT.mirrorH] : [sailQA.RT.w, sailQA.RT.h];
+      const size = mirror ? [sailQA.MirrorView.w, sailQA.MirrorView.h] : [sailQA.RT.w, sailQA.RT.h];
       const viewport = sailQA.gl.getParameter(sailQA.gl.VIEWPORT);
-      owner.targetOK &&= target === (mirror ? sailQA.RT.mirrorFBO : sailQA.RT.ms || sailQA.RT.sceneFBO);
+      owner.targetOK &&= target === (mirror ? sailQA.MirrorView.fbo : sailQA.RT.ms || sailQA.RT.sceneFBO);
       owner.viewportOK &&= viewport[0] === 0 && viewport[1] === 0 && viewport[2] === size[0] && viewport[3] === size[1];
       owner.depthOK &&= sailQA.gl.isEnabled(sailQA.gl.DEPTH_TEST) && sailQA.gl.getParameter(sailQA.gl.DEPTH_WRITEMASK);
       owner.colorOK &&= sailQA.gl.getParameter(sailQA.gl.COLOR_WRITEMASK).every(Boolean);
@@ -146,11 +146,11 @@ function captureBerth() {
     copy.drawImage(canvas, 0, 0);
     const main = copy.getImageData(0, 0, canvas.width, canvas.height).data;
     const previous = sailQA.gl.getParameter(sailQA.gl.READ_FRAMEBUFFER_BINDING);
-    sailQA.gl.bindFramebuffer(sailQA.gl.READ_FRAMEBUFFER, sailQA.RT.mirrorFBO);
-    const pixels = sailQA.RT.mirrorW * sailQA.RT.mirrorH;
+    sailQA.gl.bindFramebuffer(sailQA.gl.READ_FRAMEBUFFER, sailQA.MirrorView.fbo);
+    const pixels = sailQA.MirrorView.w * sailQA.MirrorView.h;
     const hdr = sailQA.HAS_FLOAT;
     const mirror = hdr ? new Float32Array(pixels * 4) : new Uint8Array(pixels * 4);
-    sailQA.gl.readPixels(0, 0, sailQA.RT.mirrorW, sailQA.RT.mirrorH, sailQA.gl.RGBA, hdr ? sailQA.gl.FLOAT : sailQA.gl.UNSIGNED_BYTE, mirror);
+    sailQA.gl.readPixels(0, 0, sailQA.MirrorView.w, sailQA.MirrorView.h, sailQA.gl.RGBA, hdr ? sailQA.gl.FLOAT : sailQA.gl.UNSIGNED_BYTE, mirror);
     sailQA.gl.bindFramebuffer(sailQA.gl.READ_FRAMEBUFFER, previous);
     // The reflection target holds scene-linear RGB in HDR. Compress once to
     // 8-bit for comparison. Alpha remains an independent coverage channel.
