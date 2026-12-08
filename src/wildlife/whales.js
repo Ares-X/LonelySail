@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
-import { M4, TAU, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, angWrap, clamp, lerp, mulberry32, scale3, smooth } from '../core/math.js';
 import { setU } from '../render/webgl.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -12,9 +12,12 @@ import { PR } from '../render/programs.js';
 import { emptyVAO } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
-import { voyageRandom } from '../core/voyage-seed.js';
+import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
 
 /* ---------------- whales ---------------- */
+const whaleSongRandom=mulberry32(
+  (voyageSeed===null?Math.random()*0x100000000:Number(voyageSeed)) ^ 0x5768616c
+);
 const Whales = {
   list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
@@ -131,9 +134,9 @@ const Whales = {
     // song
     this.songT -= dt;
     if (this.songT <= 0) {
-      this.songT = 9 + voyageRandom() * 16;
+      this.songT = 9 + whaleSongRandom() * 16;
       const singer = this.list[0];
-      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || voyageRandom() < 0.5)) {
+      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || whaleSongRandom() < 0.5)) {
         Snd.song(...Snd.location(singer.x, singer.y, singer.z), singer);
       }
     }

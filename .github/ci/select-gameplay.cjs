@@ -52,6 +52,7 @@ const scenarios = {
   'camp-voyage': ['src/camping/', 'src/render/scene/camp.js', 'assets/camp/'],
   'harbour-scene': ['src/render/', 'src/shaders/', 'assets/coast/', 'assets/harbour/'],
   'sail-audio': ['src/audio/', 'assets/audio/'],
+  'audio-random': ['src/audio/soundscape.js', 'src/core/voyage-seed.js', 'src/core/voyage-random.js', 'src/core/math.js'],
   'bird-night-audio': ['src/wildlife/seabirds.js', 'src/audio/soundscape.js'],
   'community-bottles': ['backend/', 'src/community/']
 };

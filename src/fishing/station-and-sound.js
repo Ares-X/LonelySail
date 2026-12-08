@@ -159,6 +159,7 @@ const FishingStation = {
 };
 
 const fishingSprayRandom = mulberry32(0x641bf85a);
+const fishingSoundRandom = mulberry32(0x506c6f70);
 function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle) {
   const x = worldX - Waves.originX, z = worldZ - Waves.originZ;
   const y = Waves.height(x,z), dx=Math.sin(heading), dz=Math.cos(heading);
@@ -196,7 +197,7 @@ const FishingSound = {
       wash.s.onended=()=>out.disconnect();
       return;
     }
-    const spread=(.90+.20*fishingSprayRandom())/(.83+.46*scale);
+    const spread=(.90+.20*fishingSoundRandom())/(.83+.46*scale);
     // The sharp leading edge of the fin, followed by displaced water. A returning
     // body pushes a broader, lower pulse; the tip of a departing tail is brighter.
     Snd.burst(Snd.white,t,tail?.054:.080,(tail?2850:2050)*spread,.86,
@@ -212,7 +213,7 @@ const FishingSound = {
     }
     const drops=plunge?3:tail?1:2;
     for (let i=0;i<drops;i++) {
-      const r=fishingSprayRandom(), at=t+.040+foamTime*(i+.46*r)/(drops+1), hz=(1300+1550*r)*spread;
+      const r=fishingSoundRandom(), at=t+.040+foamTime*(i+.46*r)/(drops+1), hz=(1300+1550*r)*spread;
       Snd.burst(Snd.white,at,.017+.015*r,hz,2.4,.26*force,'bandpass',out,.002,hz*.74);
     }
     foam.s.onended=()=>out.disconnect();
