@@ -1,13 +1,13 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser}=require('./browser.cjs');
 const {qaGamePath}=require('./qa-build.cjs');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 
 (async()=>{
   const url=pathToFileURL(process.env.QA_HTML_PATH || qaGamePath()).href;
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome'});
+  const browser=await launchBrowser();
   try {
     const modes=process.argv[2]==='normal' ? [false] : process.argv[2]==='safe' ? [true] : [true,false];
     for(const safe of modes){
