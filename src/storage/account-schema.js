@@ -1,37 +1,72 @@
 import { HARBOURS } from '../world/geography.js';
-import { isVoyagePreview } from '../voyage/catalog.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
-import { Shipyard } from '../vessels/shipyard.js';
-import { HomeBay } from '../voyage/home-bay.js';
-import { ChartSurvey } from '../navigation/chart-survey.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { Archaeology } from '../journal/archaeology.js';
-import { VoyageLog } from '../journal/voyage-log.js';
-import { FishMarket } from '../harbour/fish-market.js';
-import { VoyageSurvival } from '../voyage/survival.js';
-import { Treasury } from '../harbour/treasury.js';
-import { ShoreSalvage } from '../harbour/shore-salvage.js';
-import { HarbourContracts } from '../harbour/contracts.js';
-import { readLocal } from './keys.js';
+import { FLEET_SPECS } from '../vessels/fleet-catalog.js';
+import { fishingBaits } from '../fishing/species.js';
+import { contractBooks } from '../harbour/contract-books.js';
+import {
+  archaeologyRoutes, fishRecord, homeBayOrnaments, shipRecord, surveyBytes, surveyRecord, voyageLogRecord
+} from './account-records.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
+const knownShip=id=>FLEET_SPECS.some(ship=>ship.id===id);
+
+function validateDiscoveries(discoveries) {
+  const ids=new Set();
+  if (discoveries.length>64) throw Error('海上发现记录过多。');
+  for (const discovery of discoveries) {
+    const {id,water,clock}=discovery || {};
+    if (typeof id!=='string' || !/^[a-z0-9-]{1,48}$/.test(id) || ids.has(id) ||
+        typeof water!=='string' || !water || water.length>32 ||
+        typeof clock!=='string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock))
+      throw Error('海上发现记录格式无效。');
+    ids.add(id);
+  }
+}
+function validateArchaeology({finds}) {
+  if (finds.length>archaeologyRoutes.length || finds.some((entry,i)=>
+    !entry || !archaeologyRoutes[i].includes(entry.id) || typeof entry.clock!=='string' || !/^\d\d:\d\d$/.test(entry.clock)))
+    throw Error('寻访手记格式无效。');
+}
+function validateHomeBay(state) {
+  if (typeof state.owned!=='boolean' || typeof state.lit!=='boolean' ||
+      !homeBayOrnaments.includes(state.ornament) || (!state.owned && (state.lit || state.ornament!=='none')))
+    throw Error('归帆湾存档无效。');
+}
+function validateSurvey({cells,places}) {
+  if (typeof cells!=='string' || (cells!=='' &&
+      (cells.length!==4*Math.ceil(surveyBytes/3) || !/^[a-zA-Z0-9+/]+={0,2}$/.test(cells) || atob(cells).length!==surveyBytes)))
+    throw Error('海图探索格无效。');
+  const ids=Object.keys(places);
+  if (ids.length>128 || ids.some(id=>!/^[a-z0-9-]{1,64}$/.test(id) || !surveyRecord.validName(places[id])))
+    throw Error('海图发现记录无效。');
+}
 
 // The on-disk account, its legacy migrations and its related photo records.
+// Runs without a page: the caller supplies the pre-account ship preference.
 export const AccountSchema = {
   fresh() {
-    return HarbourContracts.addSections({revision:0, coins:120, navigation:VoyageSurvival.fresh(), fleet:Shipyard.freshFleet(),
+    const account={revision:0, coins:120,
+      navigation:{epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
+      fleet:{active:'sloop', owned:{sloop:true}, salvage:{}},
       freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
-      salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
-      journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
-      homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()});
+      salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
+      fishMarket:{bait:Object.fromEntries(fishingBaits.filter(b=>b.method==='float').map(b=>[b.id,fishRecord.packSize])),
+        rods:[],hold:{},order:null},
+      shipyard:{}, journal:{photos:[],discoveries:[]}, logbook:{voyages:[]},
+      finance:{turn:0,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null,noClaimStreak:0,claimPenalty:0},
+      exploration:{cells:'',places:{}}, homeBay:{owned:false,lit:false,ornament:'none'}, archaeology:{finds:[]}};
+    for (const book of contractBooks) account[book.section]=book.fresh();
+    return account;
   },
-  readAccount(saved,legacyShip) {
+  // Hand work in progress to the document that restored this account.
+  releaseOwners(account,archiveId) {
+    for (const voyage of [account.freight.cargo,...contractBooks.map(book=>account[book.section].active)]) {
+      if (voyage?.owner) voyage.owner=archiveId;
+    }
+  },
+  readAccount(saved,legacyShip=null) {
     const record=value=>value!==null && typeof value==='object' && Object.getPrototypeOf(value)===Object.prototype;
     if (saved!==undefined && !record(saved)) throw Error('港务账本不是存档格式。');
     if (saved?.fleet===undefined) {
-      if (legacyShip===undefined && !isVoyagePreview()) {
-        legacyShip=readLocal('lone-sail.ship');
-      }
       if (!saved && !classicHullIds.includes(legacyShip)) return this.fresh();
       if (saved?.navigation!==undefined) throw Error('航程缺少船队记录。');
       saved ??= this.fresh();
@@ -64,24 +99,24 @@ export const AccountSchema = {
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
       if (Object.hasOwn(fit,'name')) {
-        const name=Shipyard.cleanName(fit.name);
-        if (name && [...name].length<=Shipyard.nameLimit) fit.name=name;
+        const name=shipRecord.cleanName(fit.name);
+        if (name && [...name].length<=shipRecord.nameLimit) fit.name=name;
         else delete fit.name;
       }
       if (fit.policy!==undefined && fit.policy!==null && (!record(fit.policy) ||
-          !Number.isSafeInteger(fit.policy.remaining) || fit.policy.remaining<1 || fit.policy.remaining>Shipyard.insuranceTerm ||
+          !Number.isSafeInteger(fit.policy.remaining) || fit.policy.remaining<1 || fit.policy.remaining>shipRecord.insuranceTerm ||
           !Number.isSafeInteger(fit.policy.total) || fit.policy.total<fit.policy.remaining))
         throw Error('船险保单无效：'+id);
     }
-    Naturalist.validateDiscoveries(saved.journal.discoveries);
-    Archaeology.validate(saved.archaeology);
-    VoyageLog.validate(saved.logbook);
+    validateDiscoveries(saved.journal.discoveries);
+    validateArchaeology(saved.archaeology);
+    voyageLogRecord.validate(saved.logbook);
     const fleet=saved.fleet;
     if (fleet.owned.sloop!==true || fleet.owned[fleet.active]!==true ||
-        Object.entries(fleet.owned).some(([id,owned])=>owned!==true || !FLEET.some(ship=>ship.id===id)))
+        Object.entries(fleet.owned).some(([id,owned])=>owned!==true || !knownShip(id)))
       throw Error('船队记录无效。');
     for (const [id,item] of Object.entries(fleet.salvage)) {
-      if (id==='sloop' || fleet.owned[id] || !FLEET.some(ship=>ship.id===id) || !record(item) ||
+      if (id==='sloop' || fleet.owned[id] || !knownShip(id) || !record(item) ||
           typeof item.id!=='string' || !item.id || item.ship!==id || !record(item.fit) ||
           !Number.isSafeInteger(item.fee) || item.fee<0 || !Number.isSafeInteger(item.scrap) || item.scrap<0 ||
           !Number.isFinite(item.x) || !Number.isFinite(item.z))
@@ -92,7 +127,7 @@ export const AccountSchema = {
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
         nav.wrecks.length>24 || nav.wrecks.some(w=>!record(w) || typeof w.id!=='string' || !w.id ||
-          !FLEET.some(ship=>ship.id===w.ship) || typeof w.name!=='string' || typeof w.reason!=='string' ||
+          !knownShip(w.ship) || typeof w.name!=='string' || typeof w.reason!=='string' ||
           !Number.isFinite(w.x) || !Number.isFinite(w.z)))
       throw Error('航程记录无效。');
     if (!Number.isSafeInteger(saved.finance.noClaimStreak) || saved.finance.noClaimStreak<0 ||
@@ -101,25 +136,25 @@ export const AccountSchema = {
     const ts=saved.freight.tradeSeason;
     if (![ts.index,ts.small,ts.large].every(n=>Number.isSafeInteger(n) && n>=0))
       throw Error('航季贸易配额无效。');
-    if (position!==null && (!record(position) || !FLEET.some(ship=>ship.id===position.ship) ||
+    if (position!==null && (!record(position) || !knownShip(position.ship) ||
         ![position.x,position.z,position.heading,position.u,position.v,position.area,position.sheet,position.hour,
           position.weatherTime,position.waveTime,position.flood].every(Number.isFinite) ||
         position.flood<0 || position.flood>1 || position.weatherTime<0 || position.waveTime<0 ||
         (position.swimmer && (!record(position.swimmer) ||
          ![position.swimmer.x,position.swimmer.z,position.swimmer.heading,position.swimmer.seconds].every(Number.isFinite)))))
       throw Error('航行坐标无效。');
-    if (nav.casualty!==null && (!record(nav.casualty) || (!FLEET.some(ship=>ship.id===nav.casualty.ship)) ||
+    if (nav.casualty!==null && (!record(nav.casualty) || !knownShip(nav.casualty.ship) ||
         ![nav.casualty.id,nav.casualty.reason,nav.casualty.death].every(value=>typeof value==='string') ||
         !Number.isFinite(nav.casualty.weatherTime))) throw Error('海难记录无效。');
-    HarbourContracts.validate(saved);
+    for (const book of contractBooks) book.validate?.(saved[book.section]);
     const bait=saved.fishMarket.bait;
     for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
       if (bait[id]===undefined) bait[id]=amount;
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
-    for (const [id,lot] of Object.entries(saved.fishMarket.hold)) lot.kg=FishMarket.lotKg(id,lot);
-    HomeBay.validate(saved.homeBay);
-    ChartSurvey.validate(saved.exploration);
+    for (const [id,lot] of Object.entries(saved.fishMarket.hold)) lot.kg=fishRecord.lotKg(id,lot);
+    validateHomeBay(saved.homeBay);
+    validateSurvey(saved.exploration);
     return saved;
   },
   prepareWrite(draft,store) {

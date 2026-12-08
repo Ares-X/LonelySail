@@ -1,3 +1,4 @@
+import { offshoreMailBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
@@ -30,7 +31,7 @@ import { MailboatWater } from '../vessels/mailboat.js';
 const mailboatDepthAt=(x,z)=>Islands.chartDepth(x,z);
 
 const OffshoreMail = {
-  section:'offshoreMail',
+  ...offshoreMailBook,
   station:{tab:'mail',group:'quay',label:'海上邮栈',short:'邮栈',icon:'post'},
   quayNotice() {
     return {key:'open-post',action:'去邮栈',detail:this.book.active ? '寻船簿还夹在邮栈。' :
@@ -53,7 +54,6 @@ const OffshoreMail = {
       ride:'小满把涌向一页页贴在栈桥。过路船认得了背风水道，挂起邮旗，接走了头一袋信。',
       tow:'小满把测候艇交还船匠。修好的艇接了下一班，外海邮路重新开始换袋。'}
   },
-  fresh() { return {active:null,log:{},last:null}; },
   get book() {return Ledger.state?.offshoreMail;},
   get live() {
     const a=this.book?.active;

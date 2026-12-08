@@ -1,3 +1,4 @@
+import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
@@ -13,25 +14,14 @@ import { PortOffice } from './port-office.js';
 
 /* The hold tracks retained fish separately from the lifetime angling journal. */
 const FishMarket = {
-  packSize:6, selectedBait:'shrimp', selectedRod:'surf', showQuotes:false,
+  ...fishRecord,
+  selectedBait:'shrimp', selectedRod:'surf', showQuotes:false,
   menu:[
     {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12,request:'给刚靠岸的船工煮锅热汤，捎一尾小鱼就成。'},
     {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32,request:'客人要一人一尾的盐烤，正差两尾竹荚鱼。'},
     {id:'stew',name:'味噌青花鲭',species:'mackerel',quantity:2,bonus:40,request:'味噌汤底备好了，等两尾青花鲭切段入锅。'},
   ],
-  fresh() {
-    const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
-    return {bait,rods:[],hold:{},order:null};
-  },
   receiptPrefix:voyageProgressPrefix()+'pending-fish.',
-  baseValue:{common:4,uncommon:9,rare:18},
-  // Old holds and delivery slips kept only the value rounded at four coins per kg.
-  lotKg(id,lot) {
-    if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;
-    const species=Fishing.species.find(f=>f.id===id);
-    // A fish that rounded to zero extra coins still weighed up to 0.125 kg.
-    return species ? Math.max(.0625*lot.count,(lot.value-this.baseValue[species.rarity]*lot.count)/4) : 0;
-  },
   holdKg(market) {
     return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0);
   },

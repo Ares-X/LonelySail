@@ -1,8 +1,8 @@
 // IndexedDB transactions, archive identity and cross-tab publication.
 export const Ledger = {
   state:null, ready:null, db:null, channel:null, loaded:false, error:'',
-  open(name,schema,{recoverPending,notify,beforeArchiveReload}) {
-    this.schema=schema;
+  open(name,schema,{legacyShip,recoverPending,notify,beforeArchiveReload}) {
+    this.schema=schema; this.legacyShip=legacyShip;
     this.notify=notify;
     this.beforeArchiveReload=beforeArchiveReload;
     this.state=schema.fresh();
@@ -86,7 +86,7 @@ export const Ledger = {
       // callback would settle nothing and leave every "await Ledger.ready" hanging.
       req.onsuccess=()=>{
         let saved;
-        try {saved=this.schema.readAccount(req.result);} catch (err) {this.damagedAccount=true;reject(err);return;}
+        try {saved=this.schema.readAccount(req.result,this.legacyShip);} catch (err) {this.damagedAccount=true;reject(err);return;}
         try {
           if (this.damagedAccount) {this.prepareArchiveReload();location.reload();}
           else {this.checkArchive(saved); this.publish(saved);}
@@ -110,7 +110,7 @@ export const Ledger = {
           if (this.restarting) throw Error('存档已恢复，正在刷新。');
           const raw=req.result;
           let replacingDamage=false;
-          try {draft=this.schema.readAccount(repair?structuredClone(raw):raw);}
+          try {draft=this.schema.readAccount(repair?structuredClone(raw):raw,this.legacyShip);}
           catch (err) {
             this.damagedAccount=true;
             if (!repair) throw err;

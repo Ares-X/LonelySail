@@ -1,4 +1,4 @@
-// One contract owns one account section. Most also own a station in the harbour
+// One contract owns one account section (see contract-books.js). Most also own a station in the harbour
 // office; the others render inside an existing desk. Optional voyage hooks run in
 // catalogue order, with the contract as their receiver.
 function index(registrations) {
@@ -24,22 +24,6 @@ export function createHarbourContracts(register) {
   return {
     get entries() { return read().entries; },
     forTab(tab) { return read().stations.get(tab); },
-    addSections(account) {
-      for (const contract of read().contracts) {
-        if (Object.hasOwn(account,contract.section)) throw Error('重复的港务存档分节：'+contract.section);
-        account[contract.section]=contract.fresh();
-      }
-      return account;
-    },
-    validate(account) {
-      for (const contract of read().contracts) contract.validate?.(account[contract.section]);
-    },
-    releaseOwners(account,archiveId) {
-      for (const contract of read().contracts) {
-        const active=account[contract.section]?.active;
-        if (active?.owner) active.owner=archiveId;
-      }
-    },
     chartMarks() {
       return read().contracts.flatMap(contract=>contract.chartMarks?.() || []);
     },

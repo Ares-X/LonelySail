@@ -1,3 +1,4 @@
+import { shipRecord } from '../storage/account-records.js';
 import { Boat } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
@@ -31,7 +32,7 @@ import { CampShore } from '../camping/shore.js';
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
   gradeScale:[0,.5,.9,1.35,2],
-  insuranceTerm:4,
+  ...shipRecord,
   insuranceRates:[0,0,.06,.07,.08],
   salvageRate:.30,
   scrapRate:.10,
@@ -45,16 +46,6 @@ const Shipyard = {
     original:{name:'原装帆布', price:0},
     indigo:{name:'海靛蓝帆', price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
     madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
-  },
-  fresh() { return {}; },
-  nameLimit:24,
-  cleanName(value) {
-    if (typeof value!=='string') return '';
-    // Strip control and bidi formatting characters, retaining joiners for
-    // scripts and emoji. Render names as text and isolate their direction.
-    return value.normalize('NFC')
-      .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu,'')
-      .replace(/\s+/gu,' ').trim();
   },
   displayName(ship, account=Ledger.state) { return account?.shipyard?.[ship.id]?.name || ship.name; },
   fittingPrice(ship, partId, level) {
@@ -211,7 +202,6 @@ const Shipyard = {
       draft.shipyard[ship.id]=fit;
     });
   },
-  freshFleet() { return {active:'sloop', owned:{sloop:true}, salvage:{}}; },
   active(account=Ledger.state) {
     return FLEET.find(ship=>ship.id===account.fleet.active);
   },

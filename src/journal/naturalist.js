@@ -1,3 +1,4 @@
+import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, confirmAction, officeIcon } from '../ui/dom.js';
@@ -29,20 +30,8 @@ import { render, rendererReady } from '../render/coordinator.js';
 
 /* ---------- field observations ---------- */
 const Naturalist = {
-  active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0, capacity:8,
-  fresh() { return {photos:[],discoveries:[]}; },
-  validateDiscoveries(discoveries) {
-    const ids=new Set();
-    if (discoveries.length>64) throw Error('海上发现记录过多。');
-    for (const discovery of discoveries) {
-      const {id,water,clock}=discovery || {};
-      if (typeof id!=='string' || !/^[a-z0-9-]{1,48}$/.test(id) || ids.has(id) ||
-          typeof water!=='string' || !water || water.length>32 ||
-          typeof clock!=='string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock))
-        throw Error('海上发现记录格式无效。');
-      ids.add(id);
-    }
-  },
+  active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
+  ...albumRecord,
   // Old saves embed photographs in captain. Move each image on the next successful
   // ledger write, in the same transaction as its metadata.
   async readImage(entry,store) {
@@ -59,26 +48,6 @@ const Naturalist = {
       if (entry && !entry.image) entry.image=await this.readImage(entry,store);
     }));
     this.validateArchiveAlbum(journal,2);
-  },
-  validateArchiveAlbum(journal,version) {
-    if (version===1 && journal?.photos===undefined) return false;
-    if (!Array.isArray(journal?.photos) || journal.photos.length>this.capacity) throw Error('备份的图册格式无效。');
-    const ids=new Set(), prefix='data:image/jpeg;base64,';
-    let complete=true;
-    for (const photo of journal.photos) {
-      if (typeof photo?.id!=='string' || !photo.id.trim() || ids.has(photo.id)) throw Error('备份的图册记录编号无效或重复。');
-      ids.add(photo.id);
-      if (photo.image==null) {
-        if (version!==1) throw Error('备份缺少图册原图。');
-        complete=false; continue;
-      }
-      let jpeg='';
-      if (typeof photo.image==='string' && photo.image.startsWith(prefix)) {
-        try { jpeg=atob(photo.image.slice(prefix.length)); } catch {}
-      }
-      if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的图册原图不是完整的 JPEG。');
-    }
-    return complete;
   },
   async verifyArchiveImages(journal) {
     for (const photo of journal.photos) {
