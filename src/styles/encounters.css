@@ -5,7 +5,7 @@
 .encounter-actions{display:flex;flex-wrap:wrap;gap:5px}
 #encounter-invite-link{box-sizing:border-box;width:100%;min-height:34px;margin:4px 0;padding:4px 6px;border:1px solid #a79d88;border-radius:4px;background:#fffaf0;color:#29434a;font:13px var(--sans)}
 #encounter-chart-status:empty,#encounter-invite-note:empty{display:none}
-#encounter-watch:not([hidden]){display:flex;align-items:center;gap:8px;max-width:calc(100vw - 26px);padding:4px 6px 4px 9px;background:var(--deck-surface);border:1px solid var(--deck-outline);border-radius:5px;color:var(--deck-light);font:12px/1.35 var(--sans)}
-#encounter-watch[data-state=connected]{border-color:#88bdb1}
+#encounter-watch:not([hidden]){display:flex;align-items:center;gap:8px}
+#encounter-watch[data-state=connected]{border-left-color:#88bdb1}
 #encounter-leave{pointer-events:auto;min-height:34px;padding:2px 7px;background:transparent;border:1px solid var(--deck-outline);border-radius:4px;color:inherit;font:inherit;white-space:nowrap}
 @media(pointer:coarse){#chart-encounters button,#encounter-leave{min-height:44px}}
