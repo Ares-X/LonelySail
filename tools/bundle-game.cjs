@@ -23,5 +23,5 @@ module.exports = function bundleGame(root, {diagnostics = false, entry} = {}) {
   const build = buildSync(options);
   const [output] = Object.values(build.metafile.outputs);
   if (output.imports.length) throw Error('The voyage bundle must be self-contained');
-  return {code: build.outputFiles[0].text, sources: Object.keys(build.metafile.inputs)};
+  return {code: build.outputFiles[0].text, sources: Object.keys(build.metafile.inputs), metafile: build.metafile};
 };

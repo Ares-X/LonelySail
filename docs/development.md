@@ -36,6 +36,16 @@ npm test                 # 顺序运行全部冒烟与航线检查（耗时长�
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
+修改模块依赖时，用下面的工具比较正式游戏与官网观景入口。它复用正式打包配置，输出包字节数、最大循环依赖分量和观景入口到指定模块的最短导入链；不生成网页、不启动浏览器，也不作为全局 CI 门禁。
+
+```sh
+node tools/dependency-report.cjs
+node tools/dependency-report.cjs src/storage/account-schema.js src/startup/frame-loop.js
+node tools/dependency-report.cjs --json > /tmp/lonelysail-dependencies.json
+```
+
+`importedModules`、循环和路径统计静态导入图，`retainedModules` 与各模块字节数表示 tree shaking 后实际保留的代码；第三方依赖只计入包总字节数。请同时比较两项，移除一条 import 不一定能减少最终产物。该报告不测量启动耗时、GPU 或显存。
+
 本机只跑和改动直接相关的少数浏览器脚本，全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留）。启动浏览器测试时，在同一条命令里先等它消失：
 
 ```sh
