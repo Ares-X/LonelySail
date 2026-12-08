@@ -232,7 +232,7 @@ async function delayedResource(page, site) {
       'The map painting is still in flight');
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForChartImage(page,'chart-landmarks');
-  await checkChartImages(page,['chart-paper','chart-landmarks','chart-world-paint']);
+  await checkChartImages(page,['chart-landmarks','chart-world-paint']);
   await page.keyboard.press('Escape');
   await waitForOneDeparture(page);
   await firstUseOffline(page);
@@ -346,7 +346,7 @@ async function firstUseOffline(page) {
     if (await page.locator('#launch').isVisible()) await page.locator('#launch').tap();
     await page.keyboard.press('g');
     await page.locator('#chart[open]').waitFor();
-    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await checkChartImages(page,['chart-world-paint']);
     await page.locator('#chart-local').click();
     await checkChartImages(page,['chart-landmarks']);
     await page.keyboard.press('Escape');
@@ -759,7 +759,7 @@ async function offlineVoyage(page, site) {
     await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
-    await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await checkChartImages(page,['chart-world-paint']);
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'black-pearl'));

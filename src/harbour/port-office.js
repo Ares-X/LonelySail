@@ -148,7 +148,7 @@ const PortOffice = {
       this.panel.close(); PassagePilot.start(pilot);
     } else {
       PassagePilot.sync(pilot);
-      this.status.textContent=depart?'眼下风向或水深不便引航，先自己掌舵。':'已在罗盘标出'+port.name;
+      this.status.textContent=depart?'眼下风向或水深不便引航，先自己掌舵。':'已在航向带标出'+port.name;
     }
   },
   freight(port) {
@@ -241,7 +241,7 @@ const PortOffice = {
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          UI.toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          UI.toast('引航灯装船了。朝航向带上的金标掌舵，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;
@@ -250,7 +250,7 @@ const PortOffice = {
       for (const kind of letter?['mail']:['mail','glass']) {
         const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
-          button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
+          button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在航向带上')));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');
@@ -262,7 +262,7 @@ const PortOffice = {
           const charge=route.minPay===route.pay?route.pay:route.minPay+'–'+route.pay;
           const label=done?'已完成':locked?'需要 '+Shipyard.grades[route.grade]:full?'装载空间不足':'接下委托';
           parcel(voyages,kind,port.id,route.kg+' 公斤 · '+route.note,charge,
-            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full)));
+            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在航向带上'),!!(locked || done || full)));
         }
       }
       this.tradeOffer(other || counter('自购玻璃 · 看进价'),port,dest,button);

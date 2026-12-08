@@ -148,7 +148,7 @@ const FogWater = (() => {
   function drawChart(c,X,Y,log){
     if(!log) return;
     c.save();c.lineWidth=1.8;c.lineJoin='round';c.lineCap='round';
-    for(const [points,ink,dash] of [[log.player,'#21545f',[]],[log.follower,'#a34a21',[3,4]]]){
+    for(const [points,ink,dash] of [[log.player,'#8fd3c4',[]],[log.follower,'#ffb08a',[3,4]]]){
       if(!points?.length) continue;
       c.beginPath();c.strokeStyle=ink;c.setLineDash(dash);
       points.forEach((p,i)=>i?c.lineTo(X(p.x),Y(p.z)):c.moveTo(X(p.x),Y(p.z)));
@@ -156,7 +156,7 @@ const FogWater = (() => {
     }
     if(log.mark){
       const mark=log.mark,x=X(mark.x),y=Y(mark.z),hd=mark.heading;
-      c.setLineDash([]);c.strokeStyle='#205461';c.fillStyle='#f4d793';
+      c.setLineDash([]);c.strokeStyle='#8fd3c4';c.fillStyle='#e8c27a';
       c.beginPath();c.moveTo(x,y);c.lineTo(x-11*Math.sin(hd),y-11*Math.cos(hd));c.stroke();
       c.beginPath();c.arc(x,y,3.2,0,TAU);c.fill();c.stroke();
     }

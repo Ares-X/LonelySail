@@ -4,7 +4,7 @@ const test = require('node:test');
 const {isOnDemand, onDemandPrefixes} = require('./game-runtime.cjs');
 
 test('on-demand files are the favicon, the chart, journal and office art and the models of scenes away from the berth', () => {
-  for (const file of ['assets/ui/favicon.39d666af0a0e3cd4.png', 'assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.66913a67fac9f681.webp',
+  for (const file of ['assets/ui/favicon.39d666af0a0e3cd4.png', 'assets/ui/chart-landmarks.66913a67fac9f681.webp',
     'assets/ui/chart-world.74ebfb808677672a.webp', 'assets/ui/logbook-paper.2a59b88754be3f8f.webp',
     'assets/ui/nature-site.8d8744125ea699b1.jpg', 'assets/ui/port-office.ba2b1dbfbd41adca.webp',
     'assets/ui/cargo-plates.d89ea4cc6aae6bb8.webp', 'assets/ui/mail-boat.3158fafe681d0cdb.webp',

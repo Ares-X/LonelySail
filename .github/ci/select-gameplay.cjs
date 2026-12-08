@@ -39,7 +39,7 @@ const scenarios = {
   ],
   'chart-share': [
     'src/navigation/', 'src/views/chart.html', 'src/styles/chart.css', 'assets/fonts/',
-    'assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp'
+    'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp'
   ],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],

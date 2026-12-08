@@ -37,7 +37,7 @@ test('bird scheduling and soundscape changes exercise actual seabird audio', () 
 });
 
 test('chart images and fonts select chart interaction plus resource loading', () => {
-  for (const file of ['assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp',
+  for (const file of ['assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp',
     'assets/fonts/sail-chart.woff2']) {
     assert.deepEqual(select([file]), ['chart-share', 'web-entry / offline'], file);
   }

@@ -196,7 +196,7 @@ const ChartSurvey={
       mask.width=surveyColumns;
       mask.height=surveyRows;
       const ctx=mask.getContext('2d');
-      ctx.fillStyle='#4b5551a0';
+      ctx.fillStyle='#061419b8';
       ctx.fillRect(0,0,mask.width,mask.height);
       for (let id=0;id<surveyColumns*surveyRows;id++)
         if (this.has(id)) ctx.clearRect(id%surveyColumns,Math.floor(id/surveyColumns),1,1);

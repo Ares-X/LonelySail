@@ -97,7 +97,7 @@ async function checkChartSeam(page,base) {
 
 // The aged paper stays legible on a phone and across different colours of sea.
 async function checkChartPaper(page) {
-  await page.evaluate(async()=>{await sailQA.Chart.paper.decode();sailQA.Chart.draw();});
+  await page.evaluate(async()=>{await sailQA.Chart.worldPlate.decode();sailQA.Chart.draw();});
   const greens=[];
   for(const backdrop of ['#ff00ff','#00ff00']){
     const style=await page.addStyleTag({content:'#chart::backdrop{background:'+backdrop+'}'});
@@ -222,7 +222,7 @@ async function checkControls(context, base, record) {
   await free.locator('#chart-coasts').click();
   await checkChartPaper(free);
   const islands=await free.evaluate(async()=>{
-    await Promise.all([sailQA.Chart.worldPlate.decode(),sailQA.Chart.paintings.decode(),sailQA.Chart.paper.decode()]);
+    await Promise.all([sailQA.Chart.worldPlate.decode(),sailQA.Chart.paintings.decode()]);
     sailQA.Chart.draw();
     return sailQA.Chart.hits.filter(hit=>hit.rise>0).map(hit=>hit.I.kind).sort();
   });
@@ -260,7 +260,7 @@ async function checkControls(context, base, record) {
   await free.locator('#chart-marginalia summary').click();
   await free.locator('#clear-target').click();
   assert.ok(await free.locator('#route').isHidden());
-  record.push('将真风设在目标来向后，两种换舷选择分别更新图上线段和罗盘菱标。船首未被自动转向，撤标后航线提示消失。');
+  record.push('将真风设在目标来向后，两种换舷选择分别更新图上线段和航向带金标。船首未被自动转向，撤标后航线提示消失。');
   await free.locator('#chart .panel-close').click();
   await selectCourse(free, '04');
   const values = await free.locator('#scene-course option').evaluateAll(options => options.map(o => o.value).filter(v => /^\d{2}$/.test(v)));

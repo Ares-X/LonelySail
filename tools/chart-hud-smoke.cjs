@@ -18,7 +18,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
     await page.locator('#chart-open').click();
     const stationary=await page.evaluate(async()=>{
       // The world chart opens first. Coastal landmarks load with the local chart.
-      await Promise.all([sailQA.Chart.paper,sailQA.Chart.worldPlate].map(image=>image.decode()));
+      await sailQA.Chart.worldPlate.decode();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       sailQA.UI.update(.5,sailQA.Weather.cur);
       const fields=['places','course-read','clock-read','weather-read','compass-scale','course-mark','wind-mark','helm-axis','manual-pace',

@@ -393,7 +393,7 @@ const UI = {
     }
     else if (trial.index === 1) setReadout(tip, '斜迎风走，留足船速再换舷');
     else if (trial.index === 2) setReadout(tip, '转向最后一道门，斜顺风可松索');
-    else setReadout(tip, '沿罗盘金标寻找双旗，留意下一门的转向');
+    else setReadout(tip, '沿航向带金标寻找双旗，留意下一门的转向');
   },
   trialPlot(trial) {
     const plot = byId('trial-plot'), ctx = plot.getContext('2d'), w = plot.width, h = plot.height;
