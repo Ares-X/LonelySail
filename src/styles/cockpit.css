@@ -307,3 +307,30 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-headin
 .cabin-log-body textarea{width:100%;min-height:110px;resize:vertical;border:0;border-radius:4px;padding:10px 12px;background:#e9dcc0;color:#262823;font:15px/1.65 var(--serif)}
 .cabin-log-body button{justify-self:end}
 html:not([data-ashore]) #camp-audio-options { display:none; }
+
+/* Cinematic HUD — desktop visual foundation. Keep existing controls, hit targets,
+   responsive layout and state ownership; touch and active special modes stay unchanged. */
+@media (hover:hover) and (pointer:fine) and (min-width:1000px) and (min-height:560px){
+  #hud.underway:not(.fishing-active,.observing){
+    --cinema-ink:#f2e9d8;
+    --cinema-muted:#deded6;
+    --cinema-gold:#e8c58f;
+    --cinema-edge-shadow:0 1px 3px #06141e,0 2px 9px #06141e;
+    --cinema-scrim:linear-gradient(180deg,#10232dcf,#10232df0);
+  }
+  #hud.underway:not(.fishing-active,.observing) #masthead{color:var(--cinema-ink);text-shadow:var(--cinema-edge-shadow)}
+  #hud.underway:not(.fishing-active,.observing) #deck-location{font-weight:500;font-size:22px;letter-spacing:.12em}
+  #hud.underway:not(.fishing-active,.observing) #brand-mark{width:27px;height:32px;color:var(--cinema-ink)}
+  #hud.underway:not(.fishing-active,.observing) #actions{background:linear-gradient(180deg,#10232de8,#10232dbd);border-color:transparent;border-radius:4px;box-shadow:none;gap:4px;padding:3px 5px}
+  #hud.underway:not(.fishing-active,.observing) #actions .hud-button{color:var(--cinema-ink);text-shadow:var(--cinema-edge-shadow)}
+  #hud.underway:not(.fishing-active,.observing) #actions .icon{color:var(--cinema-ink)}
+  #hud.underway:not(.fishing-active,.observing) #actions .shortcut{color:var(--cinema-muted);border-color:#e7dbc64d}
+  #hud.underway:not(.fishing-active,.observing) #actions .hud-button:is(:hover,:focus-visible,[aria-pressed=true]),#hud.underway:not(.fishing-active,.observing) #deck-tools-toggle[aria-expanded=true]{background:#344c5a;color:#fff4db}
+  #hud.underway:not(.fishing-active,.observing) :is(#instruments,#sail-trim){background:var(--cinema-scrim);color:var(--cinema-ink);border-color:transparent;border-radius:4px;box-shadow:none;text-shadow:var(--cinema-edge-shadow)}
+  #hud.underway:not(.fishing-active,.observing) .instrument .inst-label{color:var(--cinema-muted);font-size:11px;letter-spacing:.09em}
+  #hud.underway:not(.fishing-active,.observing) .instrument .inst-value{font-weight:500;font-size:14px;color:var(--cinema-ink)}
+  #hud.underway:not(.fishing-active,.observing) #status{color:var(--cinema-muted);border-top-color:#f2e9d826;text-shadow:inherit}
+  #hud.underway:not(.fishing-active,.observing) #speed-read{font:500 26px/1 var(--serif);font-variant-numeric:tabular-nums}
+  #hud.underway:not(.fishing-active,.observing) #speed-read small{font:500 12px var(--sans)}
+  #hud.underway:not(.fishing-active,.observing) #trim-read{color:var(--cinema-gold)}
+}
