@@ -72,6 +72,8 @@ async function main() {
       coins:420, surveyGross:150, salvage:{}, wrecks:[], ncd:0, penalty:0,
       tradeSeason:{index:0,small:0,large:0}, policy:null
     });
+    // A cashed survey counts toward the lore track; later steps start without it.
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.weatherSurvey.receipt=null;}));
 
     // 2. Check tier-scaled pricing & flood threshold formula.
     const scaling=await page.evaluate(()=>{
