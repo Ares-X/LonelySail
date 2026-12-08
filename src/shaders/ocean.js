@@ -720,6 +720,7 @@ float causticLight(vec2 sunFoot,vec2 wind,vec2 dx,vec2 dy){
 uniform vec3 uDaySea; // daylight in fair seas, wind chop, overcast
 uniform vec2 uWindDir,uWindTravel,uGaleSea; // developed wind sea, local storm
 uniform highp sampler2D uSceneReflection; uniform mat4 uReflectionVP;
+uniform float uMirrorBase; // mip level rendered as the mirror's base, already part of the blur below
 uniform vec2 uTempleXZ; uniform float uTempleVis,uTrenchDay,uElderWeather;
 out vec4 o;
 uniform float uCoaming; uniform vec4 uBridgeDeck;
@@ -1609,7 +1610,7 @@ void main(){
   float shoreRadius=shoreSpread*mirrorSize.y/max(.27,rc.w);
   float projected=max(length(coastDx),length(coastDy));
   float coastLod=log2(max(1.,sqrt(shoreRadius*shoreRadius+projected*projected)));
-  coastLod+=mix(1.+6.*uRough,.18+.60*uDaySea.y,uDaySea.x);
+  coastLod+=max(0.,mix(1.+6.*uRough,.18+.60*uDaySea.y,uDaySea.x)-uMirrorBase);
   vec4 reflectedScene=textureLod(uSceneReflection,coastUV,coastLod);
   // A close reflection originates at this displaced water parcel. Reproject
   // the point on the neighboring plank or deck into the actual mirrored boat.

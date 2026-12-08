@@ -24,6 +24,7 @@ import {
 } from '../scene-resources.js';
 import { coastMaterials } from '../static-targets.js';
 import { RT } from '../targets.js';
+import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
 import { Cabin } from '../../voyage/cabin.js';
 import { FogWater } from '../../navigation/chart.js';
@@ -164,7 +165,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
-  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?RT.mirrorH*.84*viewScale:mainFocalPixels;
+  const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
   for (const I of Islands.active) {
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
     if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
