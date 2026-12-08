@@ -205,8 +205,10 @@ function allocateSceneTargets(w,h,profile) {
   RT.mirrorTex = makeTex(RT.mirrorW, RT.mirrorH, true);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   RT.mirrorFBO = makeFBO(RT.mirrorTex);
+  // Sixteen bits cannot separate land beyond a few hundred metres: every distant
+  // ridge then passes the depth test and runs the whole land shader.
   RT.mirrorDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.mirrorDepth);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, RT.mirrorW, RT.mirrorH);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, RT.mirrorW, RT.mirrorH);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
   requireSceneTarget(RT.mirrorFBO && RT.mirrorTex && RT.mirrorDepth,'水面倒影');
   // Rough or unlit water blurs the mirror by a whole mip level or more;
@@ -217,7 +219,7 @@ function allocateSceneTargets(w,h,profile) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     half.fbo=makeFBO(half.tex);
     half.depth=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, half.depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, halfW, halfH);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, halfW, halfH);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, half.depth);
     requireSceneTarget(half.fbo && half.tex && half.depth,'半幅水面倒影');
   }
