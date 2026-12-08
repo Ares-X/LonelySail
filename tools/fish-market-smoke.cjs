@@ -51,8 +51,6 @@ async function checkPrices(browser) {
   await page.locator('#market-sell-sardine').click();
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine);
   const homeRates=page.locator('.market-quotes tbody tr').first().locator('td');
-  assert.equal(await page.locator('.market-details').evaluate(el=>el.open),false,'行情默认收起');
-  await page.locator('.market-details summary').click();
   assert.deepEqual(await homeRates.allTextContents(),['70%','130%'],'本港仅已卸货鱼类降价');
   assert.deepEqual(await page.locator('.market-quotes tbody tr').last().locator('td').allTextContents(),['130%','100%']);
   await staleSale.evaluate(b=>b.click());
@@ -80,8 +78,7 @@ async function checkPrices(browser) {
   await page.reload(); await market(page);
   assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾竹荚鱼，共 36 银币/);
   await market(page,'fishhold');
-  await page.locator('.market-details summary').click();
-  assert.match(await page.locator('.market-details').innerText(),/签约鱼价 70% · 赏金 22 银币/);
+  assert.match(await page.locator('.market-board').innerText(),/签约鱼价 70% · 赏金 22 银币/);
   const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
   assert.match(await page.locator('.market-promise').innerText(),/起航港饭馆在等 2 尾竹荚鱼/);
   await page.locator('[data-office-key=meal-promise]').click();
@@ -99,8 +96,7 @@ async function checkPrices(browser) {
   await page.reload(); await market(page);
   assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾青花鲭，共 60 银币/);
   await market(page,'fishhold');
-  await page.locator('.market-details summary').click();
-  assert.match(await page.locator('.market-details').innerText(),/签约鱼价 100% · 赏金 40 银币/);
+  assert.match(await page.locator('.market-board').innerText(),/签约鱼价 100% · 赏金 40 银币/);
   await market(page);
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.order);
@@ -182,10 +178,9 @@ async function checkSeasonalBuyer(browser) {
       fishMarket.stock={home:{offshore:{turn:3,count:8}}};
     }));
     await market(page,'fishhold');
-    await page.locator('.market-details summary').click();
-    assert.match(await page.locator('.market-details').innerText(),/春汛 · 起航港收近岸鱼/);
+    assert.match(await page.locator('.market-board').innerText(),/春汛 · 起航港收近岸鱼/);
     await page.evaluate(()=>sailQA.Ledger.change(draft=>sailQA.Treasury.settle(draft,1,'商期测试交割')));
-    assert.match(await page.locator('.market-details').innerText(),/夏汛 · 灯岬港收外海鱼/);
+    assert.match(await page.locator('.market-board').innerText(),/夏汛 · 灯岬港收外海鱼/);
     assert.match(await page.locator('.market-hold').innerText(),/起航港 34 银币 ／ 灯岬港 33 银币/);
     assert.match(await page.locator('.market-hold').innerText(),/灯岬港航季价 45 银币（加 12）/);
     assert.equal(await page.locator('#market-season-sell-mackerel').count(),0,'只能在收购港接受航季价');
@@ -263,8 +258,7 @@ async function checkSeasonalBuyer(browser) {
     });
     assert.deepEqual(exported,[1,1,state.coins]);
     await page.reload(); await market(page,'fishhold');
-    await page.locator('.market-details summary').click();
-    assert.match(await page.locator('.market-details').innerText(),/本季加价已用/);
+    assert.match(await page.locator('.market-board').innerText(),/本季加价已用/);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),state.coins);
     console.log(`航季收购: ${voyage.metres.toFixed(1)} 米靠泊，普通价 34 / 33，灯岬港季价 45。并发仅收一次，备份保留期限。`);
   } finally {await context.close();}

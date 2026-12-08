@@ -33,9 +33,12 @@
 .market-season-row .market-actions{flex-direction:column;align-items:stretch;flex-shrink:0}
 #office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
 #office-content .market-served{margin:0 0 8px;color:#665337;font:14px/1.5 var(--serif)}
-.market-details{margin:6px 0;border-bottom:1px solid var(--ledger-rule)}
-.market-details summary{padding:8px 0;color:#4d634e;cursor:pointer;font:600 13px/1.5 var(--sans)}
-@media(pointer:coarse){.market-details summary{min-height:44px;align-content:center}}
+.market-rules summary{padding:8px 0;color:#4d634e;cursor:pointer;font:600 13px/1.5 var(--sans)}
+@media(pointer:coarse){.market-rules summary{min-height:44px;align-content:center}}
+#office-content .market-season{padding:10px 12px;border:1px solid #c9ab76;border-left:3px solid var(--ledger-brass);border-radius:3px;background:#f8edd2}
+.market-quotes{margin-top:10px}
+.market-quotes td.market-best{color:#1f5546;font-weight:700}
+.market-quotes td[data-season]::before{content:attr(data-season);margin-right:6px;padding:1px 5px;border-radius:2px;color:#fff6df;background:var(--ledger-brass);font:600 10px/1.4 var(--sans);vertical-align:1px}
 .market-quotes{border-collapse:collapse;width:100%;font:13px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .market-quotes :is(td,th){padding:6px 8px;text-align:right;border-bottom:1px solid var(--ledger-rule)}
 .market-quotes th:first-child{text-align:left}.market-quotes thead{color:#52614f;background:#dedfc9}
