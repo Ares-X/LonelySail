@@ -120,6 +120,24 @@ async function main() {
     await page.keyboard.press('Escape'); await page.keyboard.press('a');
 
     const client=await page.context().newCDPSession(page);
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    const canvasStyle = await page.locator('#c').evaluate(el => {
+      const css=getComputedStyle(el);
+      return {select:css.userSelect, touch:css.touchAction,
+        callout:CSS.supports('-webkit-touch-callout','none') ? css.getPropertyValue('-webkit-touch-callout') : null};
+    });
+    assert.equal(canvasStyle.select,'none');
+    assert.equal(canvasStyle.touch,'none');
+    if (canvasStyle.callout!==null) assert.equal(canvasStyle.callout,'none');
+    assert.equal(await page.evaluate(()=>document.elementFromPoint(195,320).id),'c');
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:195,y:320,id:1}]});
+    try {
+      // Chrome checks the DOM-side interaction only. Native Safari callouts need a device.
+      await page.waitForTimeout(750);
+      assert.notEqual(await page.evaluate(()=>getSelection()?.isCollapsed),false);
+    } finally {
+      await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }
     const pinch=async()=>{
       const points=gap=>[0,1].map(i=>({x:195+(i?1:-1)*gap,y:320,id:i+1}));
       const send=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
