@@ -28,6 +28,7 @@ import { PortOffice } from '../harbour/port-office.js';
 import { readGraphicsVoyage } from '../voyage/position.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
+import { rigSpanBuffer } from './geometry.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -571,20 +572,6 @@ const Shipyard = {
   }
 };
 
-// One instanced screen footprint per physical span. Keep the original tubes
-// for depth maps, planar reflections and the independent dock camera.
-function rigSpanBuffer(data, usage) {
-  const vao = gl.createVertexArray(), buffer = gl.createBuffer();
-  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, data, usage);
-  for (const [loc, size, offset] of [[0,4,0],[1,4,16],[2,4,32]]) {
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc,size,gl.FLOAT,false,48,offset);
-    gl.vertexAttribDivisor(loc,1);
-  }
-  gl.bindVertexArray(null);
-  return {vao,buffer,count:data.length/12};
-}
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
 const RIG_SPANS = 7, RIG_SIDES = 4;
@@ -737,4 +724,4 @@ function drawRunningRig(P, parts, state, filtered) {
   gl.drawElements(gl.TRIANGLES, rig.count, gl.UNSIGNED_SHORT, 0);
 }
 
-export { Shipyard, drawRunningRig, gaffHeadShift, rigSpanBuffer, sailArea };
+export { Shipyard, drawRunningRig, gaffHeadShift, sailArea };

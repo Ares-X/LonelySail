@@ -7,9 +7,9 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { saveGraphicsVoyage } from '../voyage/position.js';
-import { scenePresented } from './frame-loop.js';
 import { rendererReady } from '../render/coordinator.js';
 import { HarbourContracts } from '../harbour/contracts.js';
+import { scenePresented } from '../voyage/state.js';
 
 let graphicsRetryURL, graphicsRestarting=false;
 async function restartGraphics() {

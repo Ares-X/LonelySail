@@ -1,12 +1,12 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
-import { TAU, angWrap, clamp, smooth, radiansPerDegree } from '../core/math.js';
+import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, bearingDeg, chartLeg, courseTo, passageRoom } from './chart.js';
+import { Chart, chartLeg, courseTo, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm } from '../input/helm.js';

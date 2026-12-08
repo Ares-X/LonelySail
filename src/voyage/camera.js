@@ -6,7 +6,6 @@ import { M4, add3, angWrap, clamp, lerp, mix3, norm3, scale3, smooth, radiansPer
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { underway } from './routes.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { DeckWalk } from './deck-walk.js';
@@ -22,6 +21,7 @@ import { MailRelay } from '../harbour/mail-relay.js';
 import { CampShore } from '../camping/shore.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
+import { underway } from './state.js';
 
 /* ---------- camera ---------- */
 const Cam = {
