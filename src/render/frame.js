@@ -87,6 +87,11 @@ function drawVoyageFrame(omit, timer) {
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
   const coastFrameTime=performance.now();
+  // Overlapping ridges and both faces of the clipped shore would each run the
+  // whole land shader. Their depth goes first, as it does for the main view.
+  gl.colorMask(false,false,false,false);
+  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
+  gl.colorMask(true,true,true,true);
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
