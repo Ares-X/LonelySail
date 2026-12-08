@@ -420,14 +420,15 @@ const Shipyard = {
     wrap.append(left?('余 '+left+'/'+total+' 期'):'未投保');
     return wrap;
   },
-  fit(shipId, yard=Ledger.state.shipyard) {
+  // No ledger (the website observer) means every hull is as built.
+  fit(shipId, yard=Ledger.state?.shipyard) {
     const saved=yard?.[shipId];
     if (!saved) return this.standard;
     // A fit recorded before a standard field existed gets that field's default instead of a hole.
     for (const field in this.standard) if (!(field in saved)) return {...this.standard, ...saved};
     return saved;
   },
-  impactFactor(shipId=Boat.ship.id, yard=Ledger.state.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
+  impactFactor(shipId=Boat.ship.id, yard=Ledger.state?.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition) { return Math.ceil((100-condition)*.45); },
   async strike(shipId, closing) {
     const epoch=Ledger.state.navigation.epoch;
