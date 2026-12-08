@@ -506,12 +506,13 @@ const VoyageSurvival = {
       if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
     }
     const a=this.lookout, notice=byId('voyage-danger'), bug=byId('wave-bug');
-    notice.hidden=!a || this.phase!=='aboard' || a.seconds<=0;
+    notice.hidden=!underway || !a || this.phase!=='aboard' || a.seconds<=0;
     bug.setAttribute('visibility',notice.hidden?'hidden':'visible');
     if (!notice.hidden) {
       bug.setAttribute('transform',`rotate(${-(a.bearing-Boat.heading)/radiansPerDegree} 32 32)`);
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · 收帆迎浪`);
+      const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
+      setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
     }
     const water=byId('voyage-waterline');
     const condition=this.condition();
