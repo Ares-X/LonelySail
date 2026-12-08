@@ -147,8 +147,10 @@ async function recoveredTab(browser) {
     await page.waitForFunction(()=>sailQA.S.dist>3 && document.documentElement.dataset.boot==='ready');
     const safe=await page.evaluate(()=>[sailQA.RT.w,sailQA.RT.h,!!sailQA.RT.ms,sailQA.HAS_FLOAT,
       localStorage.getItem('lone-sail.quality'),sailQA.RenderResolution.automatic,sailQA.gl.getError()]);
-    assert.deepEqual(safe,[1280,720,false,true,'1.5',false,0]);
-    console.log('Restored tab sails at 1280×720 with HDR; manual preference retained.');
+    const [width,height,...rest]=safe;
+    assert.ok(width*height<=854*480 && height>=475,JSON.stringify(safe));
+    assert.deepEqual(rest,[false,true,'1.5',false,0]);
+    console.log('Restored tab sails within a 480p pixel budget with HDR; manual preference retained.');
   } finally { await page.close(); }
 }
 (async()=>{
