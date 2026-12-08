@@ -89,6 +89,52 @@ async function classicFleetMigration(browser) {
   } finally {await context.close();}
 }
 
+async function concurrentImports(page) {
+  const result=await page.evaluate(async()=>{
+    const archive=sailQA.SaveArchive, originalApply=archive.apply;
+    const button=document.getElementById('save-import'), decision=document.getElementById('decision');
+    const backup=await archive.snapshot();
+    const a=JSON.stringify(backup), b=JSON.stringify({...backup,account:{...backup.account,coins:backup.account.coins+1}});
+    let finishRead, finishWrite, beganWrite, secondReads=0, readsDuringWrite=0;
+    const read=new Promise(resolve=>{finishRead=resolve;});
+    const write=new Promise(resolve=>{finishWrite=resolve;});
+    const started=new Promise(resolve=>{beganWrite=resolve;});
+    const applied=[];
+    archive.apply=async text=>{applied.push(text===a?'A':'B');beganWrite();await write;};
+    try {
+      const first=archive.importFile({text:()=>read});
+      const lockedReading=button.disabled;
+      const second=archive.importFile({text:async()=>{secondReads++;return b;}});
+      await Promise.resolve();
+      finishRead(a);
+      await Promise.resolve();
+      const confirmed=decision.open;
+      decision.close('accept');
+      await started;
+      const lockedWriting=button.disabled;
+      // A new file must not enter the restore while the accepted write is pending.
+      const third=archive.importFile({text:async()=>{readsDuringWrite++;return b;}});
+      await Promise.resolve();
+      if(decision.open) decision.close('cancel');
+      finishWrite();
+      await Promise.all([first,second,third]);
+      const unlockedAfterWrite=!button.disabled;
+      const cancelled=archive.importFile({text:async()=>a});
+      await Promise.resolve();
+      decision.close('cancel');
+      await cancelled;
+      const unlockedAfterCancel=!button.disabled;
+      await archive.importFile({text:async()=>{throw Error('read fixture');}});
+      return {lockedReading,lockedWriting,confirmed,secondReads,readsDuringWrite,applied,
+        unlockedAfterWrite,unlockedAfterCancel,unlockedAfterFailure:!button.disabled,
+        readFailure:document.getElementById('save-status').textContent.includes('read fixture')};
+    } finally {archive.apply=originalApply;}
+  });
+  assert.deepEqual(result,{lockedReading:true,lockedWriting:true,confirmed:true,secondReads:0,
+    readsDuringWrite:0,applied:['A'],unlockedAfterWrite:true,unlockedAfterCancel:true,
+    unlockedAfterFailure:true,readFailure:true});
+}
+
 async function failedWrites(page) {
   const result=await page.evaluate(async()=>{
     await sailQA.Ledger.change(d=>{d.coins=914;});
@@ -243,7 +289,7 @@ async function repairDamagedAccount(browser) {
     await unavailableDatabase(browser);
     await classicFleetMigration(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
-    await failedWrites(page); await restoredTabs(context,page);
+    await concurrentImports(page); await failedWrites(page); await restoredTabs(context,page);
     await context.close(); await repairDamagedAccount(browser);
     console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts and active voyages across restored tabs.');
   } finally {await browser.close();}
