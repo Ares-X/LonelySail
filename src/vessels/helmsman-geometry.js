@@ -2,8 +2,10 @@ import { TAU, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js
 import { vesselMaterial } from './materials.js';
 
 export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
-  const oilskin=[.066,.064,.052], shoulder=[.086,.079,.064], trousers=[.062,.058,.048];
-  const leather=[.049,.039,.031], wool=[.029,.034,.031], skin=[.31,.205,.14];
+  // Tung-oiled cotton over indigo-dyed cotton: the coat, cape and hood keep the
+  // amber of the oil, the lining, neck cloth and trousers the faded blue of the dye.
+  const oilskin=[.150,.104,.050], shoulder=[.122,.084,.040], trousers=[.050,.062,.090];
+  const leather=[.062,.041,.027], wool=[.030,.040,.066], skin=[.31,.205,.14];
   const seatPoint=(dx,dy,dz)=>[x+dx,seatY+dy,z+dz];
   let at=seatPoint;
   // Closed cross-sections keep an unbroken silhouette around elbows, coat and hood.
