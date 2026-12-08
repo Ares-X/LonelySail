@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const {mkdir}=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(qaGamePath()).href+'?test';
 async function post(page) {
   await page.locator('#port-open').click();
@@ -18,7 +18,7 @@ async function shoot(page,file) {
   await page.screenshot({path:path.join(dir,file+'.jpg'),quality:89});
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:1100,height:760}});
     const first=await context.newPage(),second=await context.newPage();

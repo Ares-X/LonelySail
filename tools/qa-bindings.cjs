@@ -46,6 +46,7 @@ module.exports = {
   "render/passes/camp-fire.js": "CampFirePass",
   "render/passes/composite.js": "drawFS resolveSea",
   "render/passes/dock-preview.js": "drawDockedShip showDockModels",
+  "render/mirror-target.js": "MirrorView",
   "render/passes/ocean.js": "oceanGridCenter",
   "render/passes/surface-objects.js": "bindCampGround",
   "render/passes/vessels.js": "bindRigFlex drawWorksShadow worksDepth worksLightVP worksReady worksTexel",

@@ -5,10 +5,11 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {buildSync} = require('esbuild');
 const bundleGame = require('./bundle-game.cjs');
-const {bundleObserver, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
+const {bundleObserver, isOnDemand, mediaReference, pageTemplate, runtimeAssets} = require('./game-runtime.cjs');
 const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
+const {addLocalCache} = require('./local-cache.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -29,7 +30,7 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, {page, startup}, previewSite) {
+function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false) {
   const files = new Map(), media = new Map();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
@@ -52,10 +53,14 @@ function renderEdition(online, code, {page, startup}, previewSite) {
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
     .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
+  const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()] : [];
+  // On-demand files never hold back the helm; the shell streams them after the startup files.
   const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
-    JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) + "'";
+    JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) +
+    "' data-on-demand='" + JSON.stringify(assets.filter(isOnDemand)) +
+    "' data-on-demand-models='" + JSON.stringify(Object.keys(modelFiles).filter(isOnDemand)) + "'";
   if (online) {
     if (previewSite) {
       for (const [name, content] of previewSite) files.set(name, content);
@@ -73,14 +78,15 @@ function renderEdition(online, code, {page, startup}, previewSite) {
       }
       html = html.replace('<html ', () => '<html data-community-api="' + api.origin + '" ');
     }
-    const bundle = 'game.' + digest(runtime) + '.js';
-    files.set(bundle, runtime);
+    const bundle = 'game.' + digest(gameScript) + '.js';
+    files.set(bundle, gameScript);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
-      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script>\n' + runtime + '</script>');
+      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script>\n' + gameScript + '</script>');
   }
   files.set(online ? 'index.html' : 'lonelysail.html', html);
   return files;
@@ -107,7 +113,10 @@ function renderBuild(online, options = {}) {
   const offline = renderEdition(false, game.code, shell);
   if (!online) return offline;
   const previewSite = previewWebsite ? websiteFiles(true, observer) : null;
-  const files = renderEdition(true, game.code, shell, previewSite);
+  // A diagnostic run measures its own network requests and can publish a
+  // different bundle on the same fixture origin. Only player builds should
+  // install an origin-wide cache.
+  const files = renderEdition(true, game.code, shell, previewSite, !options.diagnostics);
   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
   return files;
 }
@@ -127,7 +136,10 @@ function main() {
     throw Error('Usage: node tools/build-game.cjs [--web|--check]');
   }
   const files = renderBuild(true, {checkSources: true});
-  if (command === '--check') require('./check-source.cjs')(files);
+  if (command === '--check') {
+    require('./check-source.cjs')(files);
+    return;
+  }
   const record = path.join(root, '.pages-files.json');
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.
@@ -138,9 +150,9 @@ function main() {
     }
   }
   write(files, pages);
-  fs.writeFileSync(path.join(root, 'lonelysail.html'), files.get('download/lonelysail.html'));
+  if (!command) fs.writeFileSync(path.join(root, 'lonelysail.html'), files.get('download/lonelysail.html'));
   fs.writeFileSync(record, JSON.stringify([...files.keys()]));
-  console.log('已生成网页、发布下载和本地离线版。');
+  console.log(command ? '已生成网页与发布下载。' : '已生成网页、发布下载和本地离线版。');
 }
 
 module.exports = {renderBuild};

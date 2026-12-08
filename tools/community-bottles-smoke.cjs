@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {devices, launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 
 async function serve(handler) {
@@ -86,8 +86,7 @@ async function status(page,message) {
   const fixture=deployed ? null : await localSite();
   const site=deployed || fixture.url;
   const url=new URL('/?nostart',site).href;
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
+  const browser=await launchBrowser();
   try {
     const captain=await browser.newPage(), visitor=await browser.newPage(devices['Pixel 7']);
     const errors=[], calls=[];
@@ -149,6 +148,51 @@ async function status(page,message) {
     await visitor.route(api+'/v1/bottles?*',route=>route.abort('internetdisconnected'));
     await visitor.locator('#sea-bottles-nearby').click();
     await status(visitor,'可以继续航行');
+    await visitor.unroute(api+'/v1/bottles?*');
+
+    // A failed refresh must not discard the cursor associated with the old list.
+    let pageCount=0, originalQuery, nextQuery;
+    const cors={'Access-Control-Allow-Origin':new URL(site).origin};
+    const firstId=crypto.randomUUID(), secondId=crypto.randomUUID();
+    await visitor.route(api+'/v1/bottles?*',route=>{
+      const query=new URL(route.request().url()).searchParams;
+      pageCount++;
+      if (pageCount===1) {
+        originalQuery=query.toString();
+        return route.fulfill({status:200,headers:cors,json:{bottles:[{id:firstId,text:'分页样本一'}],nextCursor:'test-page-two'}});
+      }
+      if (pageCount===2) return route.fulfill({status:503,headers:cors,json:{code:'UNAVAILABLE'}});
+      nextQuery=query;
+      return route.fulfill({status:200,headers:cors,json:{bottles:[{id:secondId,text:'分页样本二'}],nextCursor:null}});
+    });
+    await visitor.locator('#sea-bottles-nearby').click();
+    await status(visitor,'附近海域');
+    await visitor.locator('#sea-bottles-nearby').click();
+    await status(visitor,'可以继续航行');
+    await visitor.locator('#sea-bottles-more').click();
+    await visitor.locator('#sea-bottles-list li').filter({hasText:'分页样本二'}).waitFor();
+    assert.equal(nextQuery.get('cursor'),'test-page-two');
+    nextQuery.delete('cursor');
+    assert.equal(nextQuery.toString(),originalQuery);
+    assert.equal(await visitor.locator('#sea-bottles-list li').filter({hasText:'分页样本一'}).count(),1);
+    await visitor.unroute(api+'/v1/bottles?*');
+
+    // Simulate an IndexedDB open that never invokes success or error. No real
+    // authenticated mutation is sent. The UI deadline must still release.
+    await visitor.route(api+'/v1/challenge',route=>route.fulfill({status:200,headers:cors,json:{challenge:'fixture-challenge'}}));
+    await visitor.evaluate(()=>{
+      const open=indexedDB.open.bind(indexedDB);
+      indexedDB.open=(name,...args)=>name==='lonelysail.community' ? {} : open(name,...args);
+    });
+    try {
+      await visitor.locator('#sea-bottles-mine').click();
+      await status(visitor,'漂流瓶请求超时');
+      await visitor.waitForFunction(()=>!document.getElementById('sea-bottles-mine').disabled);
+      assert.ok(await visitor.locator('#sea-bottles-nearby').isEnabled());
+    } finally {
+      await visitor.evaluate(()=>{delete indexedDB.open;});
+      await visitor.unroute(api+'/v1/challenge');
+    }
     await visitor.locator('#sea-bottles .panel-close').click();
     await visitor.locator('#chart .panel-close').click();
     if (!await visitor.locator('html[data-underway]').count()) await visitor.locator('#launch').tap();

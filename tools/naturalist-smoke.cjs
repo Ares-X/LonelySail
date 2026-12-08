@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const file = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function album(page) {
@@ -42,8 +42,7 @@ async function capture(page, scene, expected, touch) {
   return {scene,title:shot.title,clock:shot.clock,water:shot.water,bytes:Buffer.byteLength(shot.image.split(',')[1],'base64')};
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:1024,height:640}}), page=await context.newPage(), errors=[];
     page.on('pageerror',error=>errors.push(error.message));

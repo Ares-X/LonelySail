@@ -4,14 +4,13 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 async function main() {
   const entry=process.argv[2] || qaGamePath();
   const url=/^https?:\/\//.test(entry) ? new URL(entry) : pathToFileURL(path.resolve(entry));
   url.search='test&scene=fishing-ledge&seed=9848';
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({offline:url.protocol==='file:',viewport:{width:640,height:360}});
     const page=await context.newPage();

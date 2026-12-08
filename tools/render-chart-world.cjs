@@ -6,17 +6,14 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const root = path.resolve(__dirname, '..');
 const build = () => execFileSync(process.execPath, ['tools/build-game.cjs'], { cwd: root, stdio: 'inherit' });
 
 (async () => {
-  const browser = await chromium.launch({
-    headless:true, channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : [],
-  });
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({ offline: true });
     await page.goto(pathToFileURL(qaGamePath()).href + '?test&nostart');

@@ -6,7 +6,7 @@ const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDepartur
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
 const deg = 180 / Math.PI;
@@ -239,8 +239,7 @@ async function checkPilotTakeover(page) {
 }
 
 async function main() {
-  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({viewport: {width: 840, height: 560}});
     const errors = [];
