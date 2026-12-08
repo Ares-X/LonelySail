@@ -65,14 +65,18 @@ function runOne(name) {
     const child = spawn(process.execPath, args, { stdio: ['ignore', fd, fd] });
     let timedOut = false;
     let settled = false;
+    let killTimer;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill('SIGTERM');
+      // Like the serial path, do not let a child that ignores SIGTERM block the pool.
+      killTimer = setTimeout(() => child.kill('SIGKILL'), 1000);
     }, timeout);
     const done = result => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(killTimer);
       fs.closeSync(fd);
       resolve({ name, log, started, result });
     };
