@@ -45,6 +45,7 @@ const RenderResolution = {
   automatic: true, eco: false, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   justRaised:false, rejectedLevel:0, raiseDelay:8,
+  trialStartLevel:0, trialStartGpu:null, rejectedGpuTime:null,
   profile() {
     if (RT.pixelLimit<Infinity) return renderProfiles.low;
     const scale=this.automatic ? this.level/6 : RT.quality;
@@ -79,8 +80,9 @@ const RenderResolution = {
     if (elapsed <= 0 || elapsed > .5) {
       this.clearWindow();
       this.fastSeconds=0;
-      if (elapsed<=0 && this.trialCadence) this.level=Math.min(6,this.level+1);
+      if (elapsed<=0 && this.trialCadence) this.level=Math.min(6,Math.max(this.level+1,this.trialStartLevel));
       this.trialCadence=this.unhelpfulCadence=0;
+      this.trialStartLevel=0; this.trialStartGpu=this.rejectedGpuTime=null;
       this.justRaised=false; this.rejectedLevel=0; this.raiseDelay=8;
       seaFrameTimer.reset();
       return;
@@ -101,14 +103,23 @@ const RenderResolution = {
     // Keep detail on a refresh-capped display, and during CPU/streaming stalls.
     // Where timers are unavailable, keep a lower level only if it helped.
     const spareGpuTime=gpuTime!==null && gpuTime<gpuBudget-.001;
+    const gpuOverBudget=gpuTime!==null && gpuTime>=gpuBudget;
     const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<gpuBudget;
     const retrying=this.rejectedLevel===this.level+1;
     const fastCadence=average<(this.eco ? 1/30+.001 : .019);
     const fast=gpuTime!==null && (retrying || this.eco) ? roomToRaise : (fastCadence || roomToRaise);
     this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
-    if (this.unhelpfulCadence && Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence) this.unhelpfulCadence=0;
-    if (this.trialCadence && average>this.trialCadence*.94) {
-      this.level++;
+    const strongerGpuEvidence=gpuOverBudget && (this.rejectedGpuTime===null || gpuTime>this.rejectedGpuTime*1.2);
+    if (this.unhelpfulCadence && (strongerGpuEvidence || Math.abs(average-this.unhelpfulCadence)>.2*this.unhelpfulCadence)) this.unhelpfulCadence=0;
+    if (this.trialCadence && average<=this.trialCadence*.94) {this.trialStartLevel=0; this.trialStartGpu=null;}
+    // Adjacent GPU-bound tiers can both miss the same display refresh. Keep
+    // lowering while measured GPU work exceeds the budget, even if rAF has
+    // not crossed its next cadence step yet. Unknown/capped displays still
+    // undo a trial that brought no observable improvement.
+    if (this.trialCadence && !gpuOverBudget && average>this.trialCadence*.94) {
+      this.level=this.trialStartLevel || this.level+1;
+      this.rejectedGpuTime=this.trialStartGpu;
+      this.trialStartLevel=0; this.trialStartGpu=null;
       this.unhelpfulCadence=this.trialCadence;
       this.trialCadence=0;
       this.fastSeconds=0;
@@ -119,10 +130,11 @@ const RenderResolution = {
         this.raiseDelay=this.rejectedLevel===this.level ? Math.min(64,this.raiseDelay*2) : 16;
         this.rejectedLevel=this.level;
       }
+      if (!this.trialStartLevel){ this.trialStartLevel=this.level; this.trialStartGpu=gpuTime; }
       this.trialCadence=average;
       this.level--;
     } else {
-      this.trialCadence=0;
+      this.trialCadence=0; this.trialStartLevel=0; this.trialStartGpu=null;
       if (raised && !slow && this.rejectedLevel===this.level) {
         this.rejectedLevel=0; this.raiseDelay=8;
       }
