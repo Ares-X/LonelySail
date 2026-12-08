@@ -33,6 +33,29 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结合单独采集的正常帧间隔解读。[WebGL 计时扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) · [ANGLE Metal 查询实现](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/src/libANGLE/renderer/metal/QueryMtl.mm)
 
+## 逐项开关归因
+
+```sh
+node tools/render-ablation.cjs --scenario=storm --width=1280 --height=720 --quality=1 --output=output/ablation-storm.json
+node tools/render-ablation.cjs --scenario=16 --only=land,MSAA,mirror --pairs=32
+```
+
+`render-ablation.cjs` 停在同一个模拟步，逐项关掉一个着色程序、一个渲染目标或一项设置，比较整帧耗时。每一小批帧以 GPU fence 结束：Chrome 的 `finish()` 只做 flush，Metal 上的 `readPixels` 只等它依赖的命令缓冲区，两者都不能代表整帧完成。基线与变体相隔几帧交替提交，结果取相邻批次比值的中位数和四分位，机器上其他应用占用 GPU 时两边同样变慢。展示时间仍按 60 Hz 推进，12 Hz 的天空探针和阵雨条带按各自的节奏摊入。
+
+报告末尾按着色程序和目标列出绘制次数与索引数。各行的节省互相重叠：去掉海面会露出原本被深度剔除的天空，所有场景通道共用多重采样。绝对毫秒数随机器负载漂移，对照同一份报告内的比值。
+
+2026-12-09 在 Apple M3 Max、无头 Chrome 158（ANGLE Metal）、高档 1280×720 上，晨航 16 的整帧约一半花在已测绘岛屿的片元着色上，而这些岛屿只占画面一条窄带。贴近海平面看地形时三角形被压成细条，4× 多重采样下一个像素被几个三角形各着色一次。关掉多重采样后同一着色约为原来的五分之一。
+
+多重采样且使用半浮点颜色时，陆地先在单采样的合成目标里逐像素着色一次，alpha 写入到眼睛的距离；多重采样通道再用同一套顶点画一遍，每个片元取距离最接近自己的那个像素（本像素或四邻），因此山脊、海岸线对天空和海面的覆盖率仍由多重采样决定。合成目标本来要等场景画完才接收解析结果，这一步不增加附件。单采样的低档与 8 位回退路径保持原样。
+
+| 场景 | 陆地在多重采样通道内着色时的整帧耗时（相对现在） | 四分位 |
+| --- | ---: | --- |
+| 晨航 16 | ×1.67 | ×1.52–×1.96 |
+| 风剪松岛 08 | ×1.37 | ×1.33–×1.51 |
+| 灯岬暴雨 04 | ×1.23 | ×1.18–×1.31 |
+
+`node tools/land-image-smoke.cjs` 在同一帧上对照两条路径：灯岬暴雨 26,058 个陆地像素最大相差 3/255；风剪松岛 80,718 个陆地像素中 141 个相差超过 3/255，最大 14/255。此后同样的开关显示，灯岬暴雨里场景倒影占整帧一半以上，海面着色约三成。
+
 ## 同画布分辨率的画质对照
 
 ```sh
