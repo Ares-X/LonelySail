@@ -12,12 +12,12 @@ const renderProfiles={
   low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
     multisample:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
-const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 1280*720 : Infinity,
+const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
   profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
 // Sample an occasional sea frame only while cadence is low. Never wait for
 // the GPU; limited or disjoint timers fall back to the observed frame cadence.
 const seaFrameTimer = {
-  ext:gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
+  ext:recoveringGraphics ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
   reset() {
     if (this.query) gl.deleteQuery(this.query);
     this.query=null; this.next=0;
@@ -238,6 +238,7 @@ function allocateSceneTargets(w,h,profile) {
   RT.w=w; RT.h=h; RT.profile=profile;
 }
 function inspectTargetLimits() {
+  if (RT.supportedSamples===undefined && RT.skipMSAA) RT.supportedSamples=0;
   if (RT.supportedSamples===undefined) {
     const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
     const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
