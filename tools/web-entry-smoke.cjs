@@ -8,6 +8,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
+const {setTimeout: delay} = require('node:timers/promises');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
@@ -26,6 +27,19 @@ async function startSite() {
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
+    const hold=state.loadingRetry;
+    if (hold && name==='index.html') hold.documents++;
+    if (hold && /^assets\/.*\/chart-landmarks\.[a-f0-9]+\.webp$/.test(name)) {
+      if (hold.documents===1) {
+        // Send the successful headers and a byte, then leave the response body in flight.
+        res.writeHead(200, {'Content-Type':'image/webp','Cache-Control':'no-store'});
+        res.write(files.get(name).subarray(0,1));
+        hold.responses.add(res);
+        res.once('close',()=>hold.responses.delete(res));
+        return;
+      }
+      hold.recovered++;
+    }
     if (name === 'download/lonelysail.html') res.setHeader('Content-Disposition', 'attachment; filename="lonelysail.html"');
     if (isRecording(name) && state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
     if (name.endsWith('.js')) {
@@ -151,6 +165,14 @@ async function queuedVoyage(page, site) {
   await checkScene(page);
 }
 
+async function canvasCrop(page, canvas) {
+  const clip=await canvas.boundingBox();
+  assert.ok(clip && clip.width>0 && clip.height>0,'Expected a visible voyage canvas');
+  // The canvas fills the viewport; clipping captures its real pixels without entering
+  // the locator scroll/stability animation loop while the render clock is being driven.
+  return page.screenshot({clip});
+}
+
 // Keep the last map painting in flight after the production ocean starts drawing.
 async function delayedResource(page, site) {
   const asset='**/chart-landmarks.*.webp';
@@ -166,10 +188,10 @@ async function delayedResource(page, site) {
     releaseGame();
     await page.locator('html[data-scene-presented]').waitFor({state:'attached',timeout:90000});
     await checkScene(page);
-    const sea=page.locator('#c'), beforeFrame=await sea.screenshot();
+    const sea=page.locator('#c'), beforeFrame=await canvasCrop(page,sea);
     const draws=await page.evaluate(()=>window.voyageDraws);
     await page.waitForFunction(previous=>window.voyageDraws>previous,draws,{polling:100});
-    assert.notDeepEqual(await sea.screenshot(),beforeFrame,'The voyage canvas animates before the chart arrives');
+    assert.notDeepEqual(await canvasCrop(page,sea),beforeFrame,'The voyage canvas animates before the chart arrives');
     assert.equal(await page.locator('html[data-boot=loading]:not([data-underway])').count(),1);
     const weather=await selectedWeather(page);
     await page.clock.fastForward(11000);
@@ -180,29 +202,76 @@ async function delayedResource(page, site) {
     assert.equal(await selectedWeather(page),next);
     await page.clock.fastForward(2500);
     assert.notEqual(await selectedWeather(page),next);
+    assert.equal(await page.locator('#boot-reload').isVisible(),false,'No reload action before launch');
     await page.locator('#launch').tap();
     await page.evaluate(()=>document.getElementById('launch').click());
     assert.equal(await page.locator('html[data-departing][data-boot=loading]:not([data-underway])').count(),1);
+    await page.getByRole('button',{name:'重新加载',exact:true}).waitFor({state:'visible'});
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForSailing(page);
-  // Check the stored log after the double tap using the same account the player can export.
-  await page.waitForFunction(async () => {
-    const db=await new Promise((resolve,reject)=>{
-      const request=indexedDB.open('lone-sail.harbour');
-      request.onsuccess=()=>resolve(request.result);
-      request.onerror=()=>reject(request.error);
-    });
-    try {
-      const account=await new Promise((resolve,reject)=>{
-        const request=db.transaction('accounts').objectStore('accounts').get('captain');
+  assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
+  await waitForOneDeparture(page);
+  await firstUseOffline(page);
+}
+
+// Read the actual stored log via the same account the player can export.
+async function waitForOneDeparture(page) {
+  const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
+  do {
+    const recorded=await page.evaluate(async () => {
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('lone-sail.harbour');
         request.onsuccess=()=>resolve(request.result);
         request.onerror=()=>reject(request.error);
       });
-      const voyages=account?.logbook?.voyages;
-      return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
-    } finally { db.close(); }
-  },null,{polling:150});
-  await firstUseOffline(page);
+      try {
+        const account=await new Promise((resolve,reject)=>{
+          const request=db.transaction('accounts').objectStore('accounts').get('captain');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        const voyages=account?.logbook?.voyages;
+        return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
+      } finally { db.close(); }
+    });
+    if (recorded) return;
+    await delay(150);
+  } while (Date.now()<deadline);
+  assert.fail('Expected exactly one committed departure in the voyage log');
+}
+
+async function reloadDuringLoading(page,site) {
+  const url=site.url+'?seed=1#loading-retry-smoke';
+  const hold={documents:0,recovered:0,responses:new Set()};
+  site.loadingRetry=hold;
+  try {
+    await page.goto(url,{waitUntil:'commit'});
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
+    // Rendering can start before Chromium requests the chart; await the server's witness too.
+    const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
+    while (!hold.responses.size && Date.now()<deadline) await delay(50);
+    assert.ok(hold.responses.size>0,'Expected a live partial HTTP 200 chart response');
+    await page.evaluate(()=>localStorage.setItem('lone-sail.test-loading-retry','keep'));
+    await page.locator('#launch').tap();
+    const reload=page.getByRole('button',{name:'重新加载',exact:true});
+    await reload.waitFor({state:'visible'});
+    assert.equal(hold.documents,1,'The waiting state has not refreshed by itself');
+    assert.equal(await page.locator('html[data-boot=loading][data-departing]:not([data-underway])').count(),1);
+    await Promise.all([page.waitForNavigation({waitUntil:'commit'}),reload.tap()]);
+    assert.equal(page.url(),url,'Reload keeps the query and fragment');
+    await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached'});
+    assert.equal(hold.documents,2,'Only the manual reload requests another document');
+    assert.ok(hold.recovered>0,'The new document fetched the full chart');
+    assert.equal(await reload.isVisible(),false);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.test-loading-retry')),'keep');
+    assert.equal(await page.locator('html[data-underway]').count(),0,'The previous click is not replayed on refresh');
+    await page.locator('#launch').tap();
+    await waitForSailing(page);
+    await waitForOneDeparture(page);
+  } finally {
+    site.loadingRetry=null;
+    for (const response of hold.responses) response.destroy();
+  }
 }
 
 async function firstUseOffline(page) {
@@ -565,7 +634,7 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,failedAsset,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,reloadDuringLoading,failedAsset,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
