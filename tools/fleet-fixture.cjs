@@ -52,7 +52,7 @@ async function resetFixtureVoyage(page,gameURL) {
     await sailQA.Ledger.ready;
     sailQA.VoyageSurvival.placeAtPort('home');
     await sailQA.Ledger.change(draft=>{
-      draft.navigation=sailQA.VoyageSurvival.fresh();
+      draft.navigation=sailQA.AccountSchema.fresh().navigation;
       draft.fleet.active='sloop';
     });
   });

@@ -3,6 +3,24 @@
   <p>魚の背に走る縞、島の焚き火、初めて出航ボタンを押す瞬間。『孤帆』の小さな風景ができるまでを綴ります。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="hud">
+    <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 航海画面</p>
+    <h2 id="hud">画面を海に返す</h2>
+    <p>以前の計器は枠付きのパネルと三つの丸い文字盤で、海がずいぶん隠れていました。今は上下の淡い陰の上に文字を置き、方位・風・波を一本の帯にまとめています。パソコンと縦横のスマートフォン表示を確認しましたが、実機の iPhone で長時間は未確認です。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/338">航海画面</a> · <a href="https://github.com/Ares-X/LonelySail/pull/340">依頼メモ</a> · <a href="https://github.com/Ares-X/LonelySail/pull/348">海図</a></p>
+  </section>
+  <section aria-labelledby="wreck">
+    <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 保険と引き揚げ</p>
+    <h2 id="wreck">沈んだあとの道を増やす</h2>
+    <p>保険契約、引き揚げ記録、支払いは帳簿の一回の処理で書き込みます。停泊中は契約回数が減りません。ブラウザ試験で旧セーブの移行、同時加入、引き揚げ、融資、放棄、スマートフォン表示を確かめました。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/229">航海システム第一期</a></p>
+  </section>
+  <section aria-labelledby="boot">
+    <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 起動と描画</p>
+    <h2 id="boot">先に舵を、残りはあとから</h2>
+    <p>出航は最初の画面に必要な素材だけを待ちます。キャッシュは版ごとにまとめて検証し、失敗すれば前の版を使います。陸地はマルチサンプルでも画素ごとに一度だけ陰影を計算し、遠い海岸は距離に応じて分割します。描画時間の比較は M3 Max で交互に測ったもので、遅い端末での効果はこれから確認します。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/304">必要時の読み込み</a> · <a href="https://github.com/Ares-X/LonelySail/pull/241">オフラインキャッシュ</a> · <a href="https://github.com/Ares-X/LonelySail/pull/330">陸地の描画</a> · <a href="https://github.com/Ares-X/LonelySail/pull/331">海岸の分割</a></p>
+  </section>
   <section aria-labelledby="offline-chart">
     <p class="article-meta"><time datetime="2026-12-07">2026年12月7日</time></p>
     <h2 id="offline-chart">海図を船に積んでオフラインへ</h2>

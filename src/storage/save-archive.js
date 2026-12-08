@@ -9,7 +9,6 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
-import { HarbourContracts } from '../harbour/contracts.js';
 
 const SaveArchive = {
   // Keep the format and storage keys stable for archives created before the rename.
@@ -46,7 +45,7 @@ const SaveArchive = {
       req.onerror=()=>reject(req.error);
       req.onsuccess=async()=>{
         try {
-          const account=AccountSchema.readAccount(req.result);
+          const account=AccountSchema.readAccount(req.result,Ledger.legacyShip);
           Ledger.checkArchive(account);
           this.settledSlips(account.fishMarket);
           delete account.fishMarket.receipts;
@@ -128,8 +127,7 @@ const SaveArchive = {
         const next=parsed.account;
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
-        HarbourContracts.releaseOwners(next,archiveId);
-        if (next.freight.cargo?.owner) next.freight.cargo.owner=archiveId;
+        AccountSchema.releaseOwners(next,archiveId);
         Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
         // The local counter outlives the restore; an imported revision is never used.
         const {revision}=draft;

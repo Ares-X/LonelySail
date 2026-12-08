@@ -66,6 +66,7 @@ const Freight = {
     return cargo.kind==='trade' ? this.lots[cargo.terms.size].kg : this.job(cargo.kind,cargo.origin).kg;
   },
   get cargoKg() {
+    if (!Ledger.state) return 0; // The website observer sails without a ledger.
     // Ledger publishes a new snapshot after each committed load, sale or handover.
     if (this.weighedAccount !== Ledger.state) {
       const cargo=this.current();

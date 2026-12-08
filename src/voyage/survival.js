@@ -52,7 +52,6 @@ const VoyageSurvival = {
   phase:'aboard', flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   wreckKey:'lone-sail.wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
-  fresh() { return {epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]}; },
   init() {
     byId('voyage-climb').onclick=()=>this.climb();
     byId('wreck-return').onclick=()=>this.returnToPort();

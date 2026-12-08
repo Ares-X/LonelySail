@@ -47,9 +47,8 @@ const TempleView = {
     const narrow=1-smooth(.58,1.35,aspect);
     cam.tgt = [x-2.15+7.4*narrow, -8.65, z-13]; cam.up = [0,1,0];
     cam.fov=2*Math.atan(Math.max(Math.tan(27.5*Math.PI/180),.40/aspect));
-  }
+  },
+  init() { byId('temple-look').onclick=()=>this.toggle(); }
 };
-const templeToggle = byId('temple-look');
-if (templeToggle) templeToggle.onclick = () => TempleView.toggle();
 
 export { TempleView };

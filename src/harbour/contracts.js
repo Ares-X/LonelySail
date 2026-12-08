@@ -6,6 +6,6 @@ import { createHarbourContracts } from './contract-catalog.js';
 
 // Register harbour commissions here. Their station, save section, chart marks and
 // voyage hooks travel together. Preserve section names when changing existing content.
-const HarbourContracts=createHarbourContracts([FogVoyage,MailRelay,OffshoreMail,WeatherSurvey]);
+const HarbourContracts=createHarbourContracts(()=>[FogVoyage,MailRelay,OffshoreMail,WeatherSurvey]);
 
 export { HarbourContracts };

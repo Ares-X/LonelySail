@@ -1,13 +1,14 @@
 import { clamp } from '../core/math.js';
-import { initializeHarbourRenderer, render } from '../render/coordinator.js';
-import { canvas } from '../render/context.js';
+import { initializeHarbourRenderer } from '../render/coordinator.js';
+import { canvas, gl } from '../render/context.js';
+import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { startGameWebGL } from '../render/startup.js';
 import { coastMaterials, initializeStaticTargets } from '../render/static-targets.js';
 import { RenderResolution, resize } from '../render/targets.js';
-import { AccountSchema } from '../storage/account-schema.js';
-import { Ledger } from '../storage/ledger.js';
 import { initializeWaterplanes, Spray } from '../vessels/sailing.js';
+import { Boat } from '../vessels/boat-state.js';
+import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { createObserverScene } from '../voyage/observer-scene.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -45,7 +46,7 @@ export function startSpectator(passages) {
           director.tick(Math.min(.12,elapsed));
           RenderResolution.observe(elapsed,(performance.now()-start)/1000);
         }
-        if (render() && changed) {
+        if (drawVoyageFrame() && !gl.isContextLost() && changed) {
           presented=scene;
           notifyParent('presented',{id:scene.id});
         }
@@ -58,13 +59,12 @@ export function startSpectator(passages) {
     preparing=true;
     try {
       initializeWaterplanes();
+      Boat.ship=FLEET.find(ship=>ship.id==='black-pearl');
       initializeSceneResources();
       initializeStaticTargets();
       await coastMaterials.prepared;
       if (runtimeHalted || bootRoot.dataset.boot==='error') return;
       startGameWebGL(()=>{
-        // Hull physics reads the standard shipyard fit from the in-memory ledger.
-        Ledger.state=AccountSchema.fresh();
         initializeHarbourRenderer();
         Spray.init(); Fish.init(); Birds.init(); WMap.init();
         RenderResolution.eco=true;

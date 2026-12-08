@@ -36,7 +36,11 @@ npm test                 # 顺序运行全部冒烟与航线检查（耗时长�
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
-本机只跑和改动直接相关的少数浏览器脚本，全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。启动浏览器测试前先看 `/tmp/lonelysail-gpu-quiet`：文件存在表示正在精确计时，等它消失；超过 30 分钟的视为残留。
+本机只跑和改动直接相关的少数浏览器脚本，全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留）。启动浏览器测试时，在同一条命令里先等它消失：
+
+```sh
+while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo
+```
 
 没有 DRI3 的 Xvfb（例如容器里的 Chrome）上不要有头运行：ANGLE Vulkan 会退回逐帧同步读回，GPU 进程以 exit 512 退出。这类机器只用无头模式（`--headless=new`），其崩溃不能当作玩家设备故障。
 

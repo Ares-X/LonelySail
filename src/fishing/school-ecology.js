@@ -1,4 +1,3 @@
-import { spectatorMode } from '../startup/page-mode.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { mulberry32 } from '../core/math.js';
 import { feedingCell } from './grounds-and-gear.js';
@@ -20,9 +19,25 @@ const FishingEcology = {
   roamingId(x,z) {
     return this.identity('roaming',Math.floor(x/8),Math.floor(z/8),8)+':'+Math.floor(S.simT/24);
   },
+  // Only a played voyage keeps the table between visits.
+  init() {
+    this.persists=true;
+    addEventListener('pagehide',()=>this.checkpoint());
+    // Backup imports reload the voyage. The next survey restores its sparse table.
+    addEventListener('storage',event=>{
+      if (event.key!==this.storageKey || !this.records) return;
+      for (const [id,record] of this.load()) {
+        const own=this.records.get(id);
+        if (own && own.written>=record.written) continue;
+        this.records.delete(id);
+        this.records.set(id,record);
+      }
+      while (this.records.size>this.limit) this.records.delete(this.records.keys().next().value);
+    });
+  },
   load(wall=Date.now()) {
     const byId=new Map();
-    if (spectatorMode) return byId;
+    if (!this.persists) return byId;
     try {
       const raw=localStorage.getItem(this.storageKey);
       if (!raw || raw.length>16384) return byId;
@@ -71,7 +86,7 @@ const FishingEcology = {
     this.flush();
   },
   flush() {
-    if (spectatorMode || !this.records || ![...this.records.values()].some(record=>record.dirty)) return;
+    if (!this.persists || !this.records || ![...this.records.values()].some(record=>record.dirty)) return;
     const stored=this.load();
     for (const [id,record] of this.records) {
       if (!record.dirty || stored.get(id)?.written>record.written) continue;
@@ -99,18 +114,5 @@ const FishingEcology = {
     this.flush();
   }
 };
-if (!spectatorMode) addEventListener('pagehide',()=>FishingEcology.checkpoint());
-// Backup imports reload the voyage. The next survey restores its sparse table.
-if (!spectatorMode) addEventListener('storage',event=>{
-  if (event.key!==FishingEcology.storageKey || !FishingEcology.records) return;
-  for (const [id,record] of FishingEcology.load()) {
-    const own=FishingEcology.records.get(id);
-    if (own && own.written>=record.written) continue;
-    FishingEcology.records.delete(id);
-    FishingEcology.records.set(id,record);
-  }
-  while (FishingEcology.records.size>FishingEcology.limit)
-    FishingEcology.records.delete(FishingEcology.records.keys().next().value);
-});
 
 export { FishingEcology };

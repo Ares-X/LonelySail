@@ -109,7 +109,7 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     await page.evaluate(()=>sailQA.Ledger.ready);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
     await page.evaluate(async data=>{
-      await sailQA.Ledger.change(account=>{account.homeBay=sailQA.HomeBay.fresh();});
+      await sailQA.Ledger.change(account=>{account.homeBay=sailQA.AccountSchema.fresh().homeBay;});
       await sailQA.SaveArchive.apply(data,false);
     },data);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);

@@ -12,9 +12,6 @@ const Treasury = {
     {id:'coaster',name:'沿岸小份',capital:100,periods:4,percent:4,cap:16,early:90},
     {id:'fleet',name:'船队整份',capital:240,periods:6,percent:5,cap:42,early:216}
   ],
-  fresh(turn=0) {
-    return {turn,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null,noClaimStreak:0,claimPenalty:0};
-  },
   terms(draft) {
     const next=this.creditTiers.findIndex(tier=>tier.turn>draft.finance.turn);
     const tier=next<0 ? this.creditTiers[this.creditTiers.length-1] : this.creditTiers[next-1];

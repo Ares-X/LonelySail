@@ -233,7 +233,8 @@ const templeSite = {
 const beachPigment=[215,186,133];
 const chartLandTiles = new Map();
 let chartLandPixels = 0;
-function paintChartLand(I, size, divisions, column, row) {
+// A generator, so a coast survey can be painted in slices between frames.
+function* paintChartLand(I, size, divisions, column, row) {
   const warm = I.warm ?? .65;
   const foothills = I.iceCap ? [191,200,186] : I.grove ? [113,140,93] :
     I.landGroup==='red-coast' || I.landGroup==='west-fells' ? [181,134,81] :
@@ -251,7 +252,7 @@ function paintChartLand(I, size, divisions, column, row) {
   })).filter(n=>Math.hypot(n.x,n.z)<2*I.R+n.reach) : [];
   const ownership=neighbours.length ? ctx.createImageData(size,size) : null;
 
-  for (let j=0;j<stride;j++) for (let i=0;i<stride;i++) {
+  for (let j=0;j<stride;j++, yield) for (let i=0;i<stride;i++) {
     const x=west+(.5-i)*metres, z=north+(.5-j)*metres, k=j*stride+i;
     const h=heights[k]=islHeightJ(I,x,z);
     if (i===0 || j===0 || i>size || j>size) continue;
@@ -297,9 +298,9 @@ function paintChartLand(I, size, divisions, column, row) {
 
   // Follow the zero crossing on each sampled cell. The broken strokes offshore
   // trace distinct measured depths, so the inner shore of a tidal cut is inked too.
-  function depthLine(level,width,ink,broken) {
+  function* depthLine(level,width,ink,broken) {
     const path=new Path2D();
-    for (let j=0;j<=size;j++) for (let i=0;i<=size;i++) {
+    for (let j=0;j<=size;j++, j%32 || (yield)) for (let i=0;i<=size;i++) {
       const k=j*stride+i, a=heights[k],b=heights[k+1],d=heights[k+stride],e=heights[k+stride+1];
       if ((a<level)===(b<level) && (a<level)===(d<level) && (a<level)===(e<level)) continue;
       if (broken && vnJ((column+i/size)*42/divisions,(row+j/size)*42/divisions,seed+Math.round(level))<broken) continue;
@@ -314,17 +315,20 @@ function paintChartLand(I, size, divisions, column, row) {
     }
     ctx.strokeStyle=ink;ctx.lineWidth=width*nib;ctx.stroke(path);
   }
-  depthLine(-.041*I.R,.56,'#3b675d67',.48);
-  depthLine(-.017*I.R,.69,'#41695993',.20);
-  depthLine(0,1.25,I.iceCap?'#5d756c':'#5c4d32',0);
+  yield* depthLine(-.041*I.R,.56,'#3b675d67',.48);
+  yield* depthLine(-.017*I.R,.69,'#41695993',.20);
+  // Hand-drawn shore ripples: unbroken pale rings that fade out to sea.
+  // The offshore bed falls .18 R per radius, so these sit about a fifth, a third and half a radius out.
+  for (const [depth,ink] of [[.032,'#3d5f5c66'],[.058,'#3d5f5c47'],[.09,'#3d5f5c2c']]) yield* depthLine(-depth*I.R,.85,ink,0);
+  yield* depthLine(0,1.6,I.iceCap?'#4f6a62':'#3d2f1e',0);
   const contourInk=I.iceCap?'#586e6969':'#574b3477';
-  for (const height of [.12,.26,.42,.59,.76]) depthLine(height*I.H,.61,contourInk,.17);
+  for (const height of [.12,.26,.42,.59,.76]) yield* depthLine(height*I.H,.61,contourInk,.17);
 
   // Short quill cuts fan down the fall line on cliffs. Sparse dry strokes in
   // the light turn into close parallel hatching on the leeward rock faces.
   const lightStrokes=new Path2D(), darkStrokes=new Path2D(), stipple=new Path2D();
   const pitch=Math.max(3.2,size/65);
-  for (let row=0;row<size;row+=pitch) for (let col=0;col<size;col+=pitch) {
+  for (let row=0;row<size;row+=pitch, yield) for (let col=0;col<size;col+=pitch) {
     const x=col+random()*pitch,y=row+random()*pitch;
     if (x>=size || y>=size) continue;
     const k=(Math.floor(y)+1)*stride+Math.floor(x)+1, h=heights[k];
@@ -358,6 +362,57 @@ function paintChartLand(I, size, divisions, column, row) {
   }
   return tile;
 }
+// Full surveys are painted a few milliseconds per frame. Until one is ready the
+// chart shows the best sheet it has: the same tile at a lower resolution, the
+// quarter of the coarser tile that covers it, or a quick 72-pixel sketch.
+const chartLandQueue = new Map();
+let chartLandPump = 0, chartLandRequest = 0;
+function keepChartTile(key,tile) {
+  const previous=chartLandTiles.get(key);
+  if (previous) { chartLandTiles.delete(key); chartLandPixels-=previous.width*previous.height; }
+  chartLandTiles.set(key,tile);
+  chartLandPixels+=tile.width*tile.height;
+  while (chartLandPixels>5*1024*1024) {
+    const oldest=chartLandTiles.keys().next().value, evicted=chartLandTiles.get(oldest);
+    chartLandPixels-=evicted.width*evicted.height;
+    chartLandTiles.delete(oldest);
+  }
+}
+function paintChartLandNow(I,size,divisions,column,row) {
+  const painting=paintChartLand(I,size,divisions,column,row);
+  let step;
+  do step=painting.next(); while (!step.done);
+  return step.value;
+}
+function pumpChartLand() {
+  chartLandPump=0;
+  // The voyage pauses under the chart, so most of each frame is free.
+  const deadline=performance.now()+10;
+  let painted=false;
+  for (const [key,job] of chartLandQueue) {
+    // A tile the last chart draw no longer asked for is dropped unfinished.
+    if (job.request<chartLandRequest) { chartLandQueue.delete(key); continue; }
+    let step;
+    do step=job.painting.next(); while (!step.done && performance.now()<deadline);
+    if (!step.done) break;
+    chartLandQueue.delete(key);
+    keepChartTile(key,step.value);
+    painted=true;
+  }
+  if (chartLandQueue.size) chartLandPump=requestAnimationFrame(pumpChartLand);
+  if (painted) Chart.draw(true);
+}
+function chartLandStand(I,key,divisions,column,row) {
+  for (let coarser=divisions>>1, c=column>>1, r=row>>1, part=1; coarser>=1; coarser>>=1, c>>=1, r>>=1, part*=2) {
+    const tile=chartLandTiles.get(I.id+':'+coarser+':'+c+':'+r);
+    if (!tile) continue;
+    const quarter=tile.width/part;
+    return [tile,(column%part)*quarter,(row%part)*quarter,quarter];
+  }
+  const sketch=paintChartLandNow(I,72,divisions,column,row);
+  keepChartTile(key,sketch);
+  return [sketch,0,0,72];
+}
 function drawChartLand(c,I,r,left,top,right,bottom) {
   if (r<.45) return;
   // Refine visible slopes in patches at close range. Opening a coastal chart
@@ -370,22 +425,22 @@ function drawChartLand(c,I,r,left,top,right,bottom) {
   const firstRow=Math.max(0,Math.floor((top+2*r)/span));
   const lastRow=Math.min(divisions-1,Math.floor((bottom+2*r)/span));
   const size=span<36?28:span<96?72:span<260?160:span<450?320:448;
+  // Land and its soundings stay within the reach the ownership survey uses.
+  // A large coast's square also covers open sea that needs no survey.
+  const reach=r*1.64+25*r/I.R;
   for (let row=firstRow;row<=lastRow;row++) for (let column=firstCol;column<=lastCol;column++) {
+    const x0=column*span-2*r, y0=row*span-2*r;
+    if (Math.hypot(Math.max(x0,0,-x0-span),Math.max(y0,0,-y0-span))>reach) continue;
     const key=I.id+':'+divisions+':'+column+':'+row;
     let tile=chartLandTiles.get(key);
-    if (tile) {
-      chartLandTiles.delete(key);
-      chartLandPixels-=tile.width*tile.height;
-    }
-    if (!tile || tile.width<size) tile=paintChartLand(I,size,divisions,column,row);
-    chartLandTiles.set(key,tile);
-    chartLandPixels+=tile.width*tile.height;
-    while (chartLandPixels>5*1024*1024) {
-      const oldest=chartLandTiles.keys().next().value, evicted=chartLandTiles.get(oldest);
-      chartLandPixels-=evicted.width*evicted.height;
-      chartLandTiles.delete(oldest);
-    }
-    c.drawImage(tile,column*span-2*r,row*span-2*r,span,span);
+    if (tile) keepChartTile(key,tile);
+    if (tile && tile.width>=size) { c.drawImage(tile,x0,y0,span,span); continue; }
+    const job=chartLandQueue.get(key);
+    if (job) job.request=chartLandRequest;
+    else chartLandQueue.set(key,{painting:paintChartLand(I,size,divisions,column,row),request:chartLandRequest});
+    chartLandPump ||= requestAnimationFrame(pumpChartLand);
+    const [sheet,sx,sy,sw]=tile ? [tile,0,0,tile.width] : chartLandStand(I,key,divisions,column,row);
+    c.drawImage(sheet,sx,sy,sw,sw,x0,y0,span,span);
   }
 }
 // The sheet stays fixed while the geographic survey and live navigation marks move.
@@ -935,6 +990,7 @@ const Chart = {
   draw(panOnly=false) {
     if (this.panFrame) { cancelAnimationFrame(this.panFrame); this.panFrame=0; }
     if (!byId('chart').open) return;
+    chartLandRequest++;
     const exploring=ChartSurvey.enabled;
     const cv = this.plot, c = this.ctx, w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
@@ -1317,12 +1373,28 @@ const Chart = {
   },
   drawSea(c,X,Y,grid,period,l,r,t,b,compact) {
     const wash=c.createLinearGradient(0,t,0,b);
-    for (const [stop,ink] of [[0,'#5c8b8450'],[.24,'#79a19b64'],[.61,'#65908881'],[1,'#608c845e']]) wash.addColorStop(stop,ink);
+    for (const [stop,ink] of [[0,'#6a999a58'],[.3,'#83aeab6c'],[.65,'#6c9a9584'],[1,'#66938d64']]) wash.addColorStop(stop,ink);
     c.fillStyle=wash;c.fillRect(l,t,r-l,b-t);
-    c.strokeStyle='#365e5642';c.lineWidth=.55;c.beginPath();
-    for (let x=l+((X(DEPARTURE.x)-l)%grid+grid)%grid;x<r;x+=grid) {c.moveTo(x,t);c.lineTo(x,b);}
-    for (let y=t+((Y(DEPARTURE.z)-t)%grid+grid)%grid;y<b;y+=grid) {c.moveTo(l,y);c.lineTo(r,y);}
-    c.stroke();
+    // Watercolour blooms are fixed to the chart, so they pan with the sea.
+    const bloomStep=Math.max(grid*3,180), phaseBX=X(DEPARTURE.x), phaseBY=Y(DEPARTURE.z);
+    for (let x=l+((phaseBX-l)%bloomStep+bloomStep)%bloomStep-bloomStep;x<r+bloomStep;x+=bloomStep)
+      for (let y=t+((phaseBY-t)%bloomStep+bloomStep)%bloomStep-bloomStep;y<b+bloomStep;y+=bloomStep) {
+        const k=Math.round((x-phaseBX)/bloomStep)*7+Math.round((y-phaseBY)/bloomStep)*13;
+        const jx=((k*37)%23-11)/23*bloomStep, jy=((k*53)%19-9)/19*bloomStep, size=bloomStep*(.55+((k*29)%10)/20);
+        const bloom=c.createRadialGradient(x+jx,y+jy,0,x+jx,y+jy,size);
+        bloom.addColorStop(0,k%3?'#3f7a7c14':'#2d5f6a1c');bloom.addColorStop(1,'#3f7a7c00');
+        c.fillStyle=bloom;c.fillRect(x+jx-size,y+jy-size,2*size,2*size);
+      }
+    // Portolan rhumb lines from compass hubs replace a square grid.
+    const reach=Math.hypot(r-l,b-t), hubStep=Math.max(period/4,reach*.6);
+    c.lineWidth=.6;
+    for (let hx=l+((phaseBX-l)%hubStep+hubStep)%hubStep-hubStep;hx<r+hubStep;hx+=hubStep) {
+      for (let i=0;i<16;i++) {
+        const a=i*Math.PI/8;
+        c.strokeStyle=i%4 ? '#6b4e3024' : '#8a3b2433';
+        c.beginPath();c.moveTo(hx,phaseBY);c.lineTo(hx+Math.cos(a)*reach,phaseBY+Math.sin(a)*reach);c.stroke();
+      }
+    }
     // Engraved wave strokes repeat with the chart coordinates at the date line.
     const pitch=Math.min(78,period/Math.ceil(period/78)), phaseX=X(DEPARTURE.x),phaseY=Y(DEPARTURE.z);
     const rowHeight=compact?30:39;
@@ -1339,17 +1411,26 @@ const Chart = {
     c.stroke();
   },
   drawFrame(c,X,l,r,t,b,overview,compact) {
-    c.save();c.strokeStyle='#765b3f88';c.lineWidth=.85;
+    c.save();c.strokeStyle='#5a4026b0';c.lineWidth=.9;
     c.strokeRect(l-.5,t-.5,r-l+1,b-t+1);
-    c.strokeStyle='#765b3f48';c.strokeRect(l-3.5,t-3.5,r-l+7,b-t+7);
+    // An old chart's border: a chequered band between two ruled lines, with knots at the corners.
+    const band=compact?3:4, seg=compact?18:26;
+    c.strokeRect(l-band-2.5,t-band-2.5,r-l+2*band+5,b-t+2*band+5);
+    c.fillStyle='#5a40269a';
+    for (let x=l,k=0;x<r;x+=seg,k++) if (k%2) {c.fillRect(x,t-band-2,Math.min(seg,r-x),band);c.fillRect(x,b+2,Math.min(seg,r-x),band);}
+    for (let y=t,k=0;y<b;y+=seg,k++) if (k%2) {c.fillRect(l-band-2,y,band,Math.min(seg,b-y));c.fillRect(r+2,y,band,Math.min(seg,b-y));}
+    for (const [x,y] of [[l,t],[r,t],[l,b],[r,b]]) {
+      c.save();c.translate(x,y);c.rotate(Math.PI/4);c.fillStyle='#efe0bd';c.fillRect(-5,-5,10,10);c.strokeRect(-5,-5,10,10);
+      c.fillStyle='#8a3b24c0';c.fillRect(-2,-2,4,4);c.restore();
+    }
     if (overview) {
       c.font='10px Georgia,serif';c.textAlign='center';c.textBaseline='bottom';
       c.fillStyle='#655039';c.strokeStyle='#8a6d47';c.beginPath();
       for (let lon=-180+(compact?60:30);lon<180;lon+=compact?60:30) {
         const x=X(DEPARTURE.x-lon/360*Globe.width);
         if (x<=l+44 || x>=r-12) continue;
-        c.moveTo(x,t-2);c.lineTo(x,t-7);
-        c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,t-9);
+        c.moveTo(x,t-band-3);c.lineTo(x,t-band-8);
+        c.fillText(Math.abs(lon)+'°'+(lon<0?'W':lon>0?'E':''),x,t-band-10);
       }
       c.stroke();
     }

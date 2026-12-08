@@ -1,3 +1,4 @@
+import { fogVoyageBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, officeIcon } from '../ui/dom.js';
@@ -26,8 +27,7 @@ import { voyagePosition } from '../voyage/position.js';
 import { setSail } from '../startup/voyage.js';
 
 const FogVoyage = {
-  section:'fogVoyage',
-  fresh() { return {active:null,last:null,returns:0,fishingNotes:{}}; },
+  ...fogVoyageBook,
   trip:null, busy:false, saveAt:0, writing:false,
   get book() { return Ledger.state?.fogVoyage; },
   get live() {
