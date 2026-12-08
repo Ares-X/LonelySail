@@ -29,9 +29,11 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 mkdir -p output
 node tools/startup-profile.cjs --mode=normal --rounds=4 > output/startup-normal.jsonl
 node tools/startup-profile.cjs --mode=safe --rounds=4 > output/startup-safe.jsonl
+# 可切换为有窗口的 Chrome，核对正常桌面路径实际使用的 GPU（需图形会话）
+node tools/startup-profile.cjs --mode=normal --rounds=4 --headed > output/startup-normal-headed.jsonl
 ```
 
-采样器以 960×600 CSS 像素在本机回环地址提供当前源码的网页构建，关闭 Service Worker、阻断外部请求，每轮重新启动无头 Chrome。`bootMs` 分别记录 WebGL 上下文、首帧提交、界面就绪与工具发起启航后的实际开船；「首帧提交」不等于实体屏幕完成呈现。WebGL 调用毫秒数是 JavaScript 观测到的阻塞时间，也可能包含等候之前提交的 GPU 工作，不能直接当作着色器执行耗时。输出仅写本机；报告可能包含显卡/驱动名称，分享前先自行核对。跨版本请在同一台机器、同一浏览器、同一种子与画质交错运行，保留失败和慢样本。软件渲染对比不能代替发生故障的设备，也不衡量长时间航行稳定性。
+采样器以 960×600 CSS 像素在本机回环地址提供当前源码的网页构建，关闭 Service Worker、阻断外部请求，每轮重新启动 Chrome，默认无头运行。`bootMs` 分别记录 WebGL 上下文、首帧提交、界面就绪与工具发起启航后的实际开船；「首帧提交」不等于实体屏幕完成呈现。WebGL 调用毫秒数是 JavaScript 观测到的阻塞时间，也可能包含等候之前提交的 GPU 工作，不能直接当作着色器执行耗时。输出仅写本机；报告可能包含显卡/驱动名称，分享前先自行核对。跨版本请在同一台机器、同一浏览器、同一种子与画质交错运行，保留失败和慢样本。软件渲染对比不能代替发生故障的设备，也不衡量长时间航行稳定性。
 
 ## GPU 通道
 

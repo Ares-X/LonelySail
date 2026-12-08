@@ -6,15 +6,16 @@ const path = require('node:path');
 const {renderBuild} = require('./build-game.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
-const usage = 'Usage: node tools/startup-profile.cjs [--mode=normal|safe] [--rounds=1..10] [--seed=0..9999999]';
+const usage = 'Usage: node tools/startup-profile.cjs [--mode=normal|safe] [--rounds=1..10] [--seed=0..9999999] [--headed]';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.jpg':'image/jpeg',
   '.webp':'image/webp','.png':'image/png','.woff2':'font/woff2','.mp3':'audio/mpeg',
   '.mp4':'video/mp4','.glb':'model/gltf-binary','.svg':'image/svg+xml'};
 
 function options(args) {
-  const out = {mode:'normal',rounds:1,seed:1};
+  const out = {mode:'normal',rounds:1,seed:1,headed:false};
   const seen = new Set();
   for (const arg of args) {
+    if (arg==='--headed' && !seen.has(arg)) {seen.add(arg);out.headed=true;continue;}
     const match = /^--(mode|rounds|seed)=([^=]+)$/.exec(arg);
     if (!match || seen.has(match[1])) throw Error(usage);
     const [,key,value] = match;
@@ -96,7 +97,7 @@ function installProbe() {
 }
 
 async function sample(site, config) {
-  const browser=await launchBrowser();
+  const browser=await launchBrowser({headless:!config.headed});
   try {
     const page=await browser.newPage({viewport:{width:960,height:600},serviceWorkers:'block'});
     const bad=[];
@@ -111,7 +112,14 @@ async function sample(site, config) {
     url.searchParams.set('seed',config.seed);
     if (config.mode==='safe') url.searchParams.set('graphics','safe');
     await page.goto(url.href,{waitUntil:'commit'});
-    await page.locator('html[data-boot=ready]').waitFor({state:'attached',timeout:120000});
+    await page.locator('html:is([data-boot=ready],[data-boot=error])').waitFor({state:'attached',timeout:120000});
+    const bootState=await page.evaluate(()=>({
+      state:document.documentElement.dataset.boot,
+      message:document.getElementById('err')?.textContent?.trim(),
+      webglCreated:!!window.lonelySailStartupContext
+    }));
+    if (bootState.state!=='ready') throw Error('Game reported a startup error (WebGL2 context '+
+      (bootState.webglCreated?'created':'not created')+'): '+(bootState.message||'no visible message'));
     await page.locator('#launch').press('Enter',{timeout:20000});
     await page.locator('html[data-underway]').waitFor({state:'attached',timeout:30000});
     const result=await page.evaluate(()=>{
