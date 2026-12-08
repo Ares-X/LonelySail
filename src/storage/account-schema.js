@@ -117,13 +117,13 @@ export const AccountSchema = {
       if (bait[id]===undefined) bait[id]=amount;
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
+    for (const [id,lot] of Object.entries(saved.fishMarket.hold)) lot.kg=FishMarket.lotKg(id,lot);
     HomeBay.validate(saved.homeBay);
     ChartSurvey.validate(saved.exploration);
     return saved;
   },
   prepareWrite(draft,store) {
     if (!Number.isSafeInteger(draft.coins) || draft.coins<0) throw Error('银币余额无效');
-    if (draft.revision>=Number.MAX_SAFE_INTEGER) throw Error('账本修订号已满，请导出并恢复备份。');
     for (const photo of draft.journal?.photos || []) {
       if (photo.id && typeof photo.image==='string') {
         store.put(photo.image,'photo:'+photo.id);

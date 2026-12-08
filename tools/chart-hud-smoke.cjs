@@ -21,7 +21,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
       await Promise.all([sailQA.Chart.paper,sailQA.Chart.worldPlate].map(image=>image.decode()));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       sailQA.UI.update(.5,sailQA.Weather.cur);
-      const fields=['places','course-read','clock-read','rose','hour-hand','min-hand','helm-axis','manual-pace',
+      const fields=['places','course-read','clock-read','weather-read','compass-scale','course-mark','wind-mark','helm-axis','manual-pace',
         'speed-read','rig-read','trim-read','trim-mode','wind-reading','heading-reading','status',
         'passage-start','passage-rate','passage-helm','pilot-note','chart-nearest','trial-card','route'];
       const observer=new MutationObserver(()=>{});

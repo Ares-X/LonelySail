@@ -388,6 +388,16 @@ async function failedAsset(page,site) {
   assert.equal(await page.locator('#err').innerText(),'');
 }
 
+// The page icon is decoration. A missing one leaves the helm to the sea.
+async function missingIcon(page,site) {
+  await page.route('**/assets/ui/favicon.*.png',route=>route.fulfill({status:404,body:''}));
+  try {
+    await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+    await page.locator('html[data-boot=ready]').waitFor({state:'attached'});
+    assert.equal(await page.locator('#err').innerText(),'');
+  } finally { await page.unrouteAll({behavior:'wait'}); }
+}
+
 // An on-demand file that fails once stops nothing: it is fetched again on its
 // own, and the chart has its painting when it opens.
 async function lateAsset(page,site) {
@@ -773,7 +783,7 @@ async function offlineVoyage(page, site) {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,lateAsset,failedFoleyDecode,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);

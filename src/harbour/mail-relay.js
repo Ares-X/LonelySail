@@ -25,6 +25,8 @@ import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
 
 const MailRelay = {
+  section:'mailRelay',
+  fresh() { return {done:{},active:null}; },
   lines:{
     sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:48,
       stops:['近灯折返点','西滩折返点'],letters:[
@@ -87,7 +89,7 @@ const MailRelay = {
     const snapshot={travel:this.track(j).travel,x:Weather.absX(),z:Weather.absZ()};
     this.saving=true;
     Ledger.change(d=>{
-      const a=d.mailRelay?.active;
+      const a=d.mailRelay.active;
       if (a?.id===j.id && a.owner===Freight.owner && a.phase===j.phase) Object.assign(a,snapshot);
     }).catch(e=>UI.toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
   },
@@ -105,8 +107,6 @@ const MailRelay = {
       const key=e.target.closest('[data-relay]')?.dataset.relay;
       if (key) this.run(key);
     };
-    addEventListener('pagehide',()=>this.checkpoint());
-    document.addEventListener('visibilitychange',()=>{if (document.hidden) this.checkpoint();});
     addEventListener('ledgerchange',()=>this.hud());
   },
   async run(key) {
@@ -128,7 +128,7 @@ const MailRelay = {
       return Ledger.change(d=>{
         PortOffice.requirePort(port.id);
         if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');
-        const b=d.mailRelay ??= {done:{},active:null};
+        const b=d.mailRelay;
         if (b.active) throw Error('已有一袋邮要递。');
         const n=b.done[line]||0;
         b.active={id,line,delivery:n%l.letters.length,phase:'out',owner:Freight.owner,
@@ -145,7 +145,7 @@ const MailRelay = {
       UI.locateOnChart(goal); return;
     }
     const result=await Ledger.change(d=>{
-      const b=d.mailRelay,a=b?.active;
+      const b=d.mailRelay,a=b.active;
       if (!a || a.id!==j.id || a.phase!==j.phase || a.owner!==j.owner) throw Error('邮袋已交接，请查看柜台记录。');
       if (key==='resume') {
         if (a.owner===Freight.owner || courseTo(a).range>40) throw Error('请驶回邮袋上次所在的水面，靠近四十米内接回。');

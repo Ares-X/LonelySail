@@ -11,11 +11,14 @@
   // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
   let active=0, parallel=bundle ? 0 : 6;
+  const downloadTimeoutMs=120000;
   function pumpDownloads() {
     while (active<parallel && waiting.length) {
       const {url,resolve,reject}=waiting.shift();
       active++;
-      fetch(url,{priority:'low'}).then(response=>{
+      // A request that never finishes would hold the helm forever. Give up on it
+      // so a startup file reaches the retry notice and an on-demand one retries.
+      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs)}).then(response=>{
         if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
           throw Error('航行资源读取失败：'+url+' ('+response.status+')');
         return response.blob();

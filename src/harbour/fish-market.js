@@ -25,15 +25,15 @@ const FishMarket = {
   },
   receiptPrefix:voyageProgressPrefix()+'pending-fish.',
   baseValue:{common:4,uncommon:9,rare:18},
+  // Old holds and delivery slips kept only the value rounded at four coins per kg.
   lotKg(id,lot) {
     if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;
-    // Old holds and delivery slips kept only the value rounded at four coins per kg.
     const species=Fishing.species.find(f=>f.id===id);
     // A fish that rounded to zero extra coins still weighed up to 0.125 kg.
     return species ? Math.max(.0625*lot.count,(lot.value-this.baseValue[species.rarity]*lot.count)/4) : 0;
   },
   holdKg(market) {
-    return Object.entries(market.hold).reduce((kg,[id,lot])=>kg+this.lotKg(id,lot),0);
+    return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0);
   },
   recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
@@ -55,7 +55,7 @@ const FishMarket = {
     if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
     if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
-    lot.kg=this.lotKg(species,lot)+this.lotKg(species,{count:1,value,kg:slip.kg});
+    lot.kg+=this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
   },
   async restore() {
@@ -223,7 +223,7 @@ const FishMarket = {
   },
   take(market,id,quantity,value) {
     const lot=market.hold[id];
-    lot.kg=this.lotKg(id,lot)*(lot.count-quantity)/lot.count;
+    lot.kg*=(lot.count-quantity)/lot.count;
     lot.count-=quantity; lot.value-=value;
     if (!lot.count) delete market.hold[id];
   },

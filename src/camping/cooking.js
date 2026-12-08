@@ -1,7 +1,6 @@
 import { byId } from '../ui/dom.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Fishing } from '../fishing/angling.js';
-import { FishMarket } from '../harbour/fish-market.js';
 import { Galley } from '../harbour/galley.js';
 import { CampLife } from './life.js';
 import { Ledger } from '../storage/ledger.js';
@@ -54,7 +53,7 @@ const CampCooking = {
     if (this.round || !sample || !Ledger.loaded) return;
     const id=this.select.value, lot=Galley.portions(market).find(([key])=>key===id)?.[1];
     if (!lot) { this.clear('这份鱼已不在舱里，或已留给饭馆。'); return; }
-    const kg=FishMarket.lotKg(id,lot)/lot.count;
+    const kg=lot.kg/lot.count;
     this.round={id,kg,name:Fishing.species.find(f=>f.id===id).name,visit:sample.visit,archiveId:Ledger.state.archiveId,
       hot:true,thickness:Galley.thickness(kg),side:0,faces:[0,0],core:0,serving:false};
     CampAudio.hearth('grillSet',sample);
