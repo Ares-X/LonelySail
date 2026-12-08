@@ -53,14 +53,15 @@ vec4 blendShowerLayers(highp sampler2DArray atlas,vec2 uv,float amount){
   return mix(textureLod(atlas,vec3(uv,0.),0.),textureLod(atlas,vec3(uv,1.),0.),amount);
 }
 vec4 sampleShowerAtlas(highp sampler2DArray atlas,vec2 uv){
-  const float width=${SHOWER_WIDTH}.;
-  const int stripWidth=${SHOWER_WIDTH / SHOWER_STRIPS};
+  int pixelWidth=textureSize(atlas,0).x;
+  int stripWidth=pixelWidth/${SHOWER_STRIPS};
+  float width=float(pixelWidth);
   float x=uv.x*width-.5;
   int left=int(floor(x)), right=left+1;
   // Wrap azimuth, including between the final and first strip. Interpolate
   // each neighbour at its own time before filtering across a strip boundary.
-  int leftStrip=((left+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
-  int rightStrip=((right+${SHOWER_WIDTH})%${SHOWER_WIDTH})/stripWidth;
+  int leftStrip=((left+pixelWidth)%pixelWidth)/stripWidth;
+  int rightStrip=((right+pixelWidth)%pixelWidth)/stripWidth;
   float a=uShowerBlend[leftStrip], b=uShowerBlend[rightStrip];
   if(a==b) return blendShowerLayers(atlas,uv,a);
   vec2 leftUV=vec2((float(left)+.5)/width,uv.y);

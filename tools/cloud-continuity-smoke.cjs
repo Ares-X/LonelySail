@@ -58,6 +58,50 @@ async function exercise(browser,rgba8){
         sailQA.Weather.nearestShower=0;sailQA.Weather.skyMix[2]=0;sailQA.Sky.squall=0;
         sailQA.S.t=1000;sailQA.showerCapture.ready=false;sailQA.gl.disable(sailQA.gl.BLEND);sailQA.gl.disable(sailQA.gl.DEPTH_TEST);sailQA.updateShowerAtlas();
       }
+      function checkAtlasSizes(){
+        // Exercise the production sampler at reduced widths without resizing
+        // the voyage's targets or changing its fixed-width capture scheduler.
+        const p=sailQA.program(sailQA.VS_FS,sailQA.PREC+'const vec3 storageScale=vec3(1.);\n'+sailQA.GLSL_COMMON+`
+          uniform highp sampler2DArray uAtlas;uniform float uProbeX;out vec4 o;
+          void main(){o=sampleShowerAtlas(uAtlas,vec2(uProbeX,.5));}`,'cloud atlas size test');
+        const gl=sailQA.gl, texture=gl.createTexture(), results=[];
+        try{
+          gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,1,1);gl.useProgram(p.p);
+          gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);gl.uniform1i(p.u.uAtlas,0);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
+          const float=sailQA.HAS_FLOAT, scale=float?1:255, strips=sailQA.SHOWER_STRIPS;
+          for(const width of [sailQA.SHOWER_WIDTH,1024,sailQA.SHOWER_WIDTH/2]){
+            const data=float?new Float32Array(width*8):new Uint8Array(width*8);
+            for(let i=0;i<width;i++){
+              data.set([scale,0,0,scale],4*i);
+              data.set([0,scale,scale,0],4*(width+i));
+            }
+            gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,float?gl.RGBA16F:gl.SRGB8_ALPHA8,width,1,2,0,gl.RGBA,
+              float?gl.FLOAT:gl.UNSIGNED_BYTE,data);
+            let maxError=0,samples=0;
+            for(const values of [[0,1],[.125,.375,.625,.875],[.5]]){
+              const blend=Float32Array.from({length:strips},(_,i)=>values[i%values.length]);
+              gl.uniform1fv(p.u.uShowerBlend,blend);
+              for(let boundary=0;boundary<=strips;boundary++)for(const offset of [-.49,-.25,0,.25,.49]){
+                const uv=boundary/strips+offset/width, x=uv*width-.5,left=Math.floor(x),f=x-left;
+                const strip=i=>Math.floor(((i%width)+width)%width/(width/strips));
+                const amount=blend[strip(left)]*(1-f)+blend[strip(left+1)]*f;
+                gl.uniform1f(p.u.uProbeX,uv);sailQA.drawFS();
+                const out=new Uint8Array(4);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,out);
+                for(let channel=0;channel<4;channel++)
+                  maxError=Math.max(maxError,Math.abs(out[channel]-255*(channel===0||channel===3?1-amount:amount)));
+                samples++;
+              }
+            }
+            results.push({width,samples,maxError});
+          }
+          return results;
+        }finally{
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteTexture(texture);gl.deleteProgram(p.p);
+        }
+      }
       try{
         sailQA.PR.shower=fixture;reset(); const initial=read();
         sailQA.S.t+=.05;sailQA.updateShowerAtlas();const first=read();
@@ -88,7 +132,8 @@ async function exercise(browser,rgba8){
         reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.Cam.pos[0]+=100;sailQA.S.t+=.01;sailQA.updateShowerAtlas();const relocated=read();sailQA.Cam.pos[0]-=100;
         reset();sailQA.S.t+=.05;sailQA.updateShowerAtlas();sailQA.S.t+=.025;sailQA.updateShowerAtlas();
         sailQA.S.t-=.01;sailQA.updateShowerAtlas();const subStripRollback=read();
-        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,kind:sailQA.COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:sailQA.gl.getError()};
+        const atlasSizes=checkAtlasSizes();
+        return {atlasSizes,sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,kind:sailQA.COLOR_FORMAT_NAME,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,gl:sailQA.gl.getError()};
       }finally{
         sailQA.gl.drawArrays=draw;sailQA.PR.shower=original;
         sailQA.Weather.nearestShower=saved.nearest;sailQA.Weather.skyMix[2]=saved.mix;sailQA.Sky.squall=saved.squall;
@@ -97,6 +142,10 @@ async function exercise(browser,rgba8){
       }
     });
     assert.equal(result.gl,0,JSON.stringify(result));
+    for(const size of result.atlasSizes){
+      assert.equal(size.samples,255);
+      assert.ok(size.maxError<=1,JSON.stringify({kind:result.kind,...size}));
+    }
     assert.equal(result.sunUpdates,1,'in-place sun rotation must refresh the probe exactly once at the same timestamp');
     assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
     assert.equal(result.mirrorResumed,1,'the water probe must pick up a new shower immediately');
