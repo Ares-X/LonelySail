@@ -675,7 +675,7 @@ const UI = {
     const cape=HARBOURS.find(p=>p.id==='cape');
     const range=Math.hypot(Globe.dx(cape.x-Weather.absX()),cape.z-Weather.absZ());
     // One gentle scripted weather transition in this practice only.
-    if (!this.rainEased && range<=130) {
+    if (!this.rainEased && range<=85) {
       this.rainEased=true;
       Weather.setOverride(OVR.findIndex(p=>p.name==='小雨'));
       byId('weather-mode').value=String(Weather.ovr);
