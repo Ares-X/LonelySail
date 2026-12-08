@@ -8,7 +8,9 @@ const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
+// The voyage random stream is seeded: the passage home runs on natural weather, and
+// an unseeded draw can park the boat in a light-wind lull for longer than the leg allows.
+const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=154';
 const office=(page,key)=>page.locator('[data-mail-office="'+key+'"]');
 const deck=(page,key)=>page.locator('[data-mail-action="'+key+'"]');
 

@@ -36,7 +36,7 @@ async function holdAccount(tab) {
 // Quote, accept and handover still go through the visible controls and IndexedDB.
 async function checkPrices(browser) {
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
-  await page.goto(game.href+'?test');
+  await page.goto(game.href+'?test&seed=154');
   await market(page);
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
     fishMarket.hold={sardine:{count:6,value:60},scad:{count:2,value:20},
@@ -121,7 +121,7 @@ async function checkPrices(browser) {
 // Load through IndexedDB, including an account written before harbour subsections existed.
 async function checkLegacyAccount(browser) {
   const page=await browser.newPage();
-  await page.goto(game.href+'?test');
+  await page.goto(game.href+'?test&seed=154');
   const replaceAccount=async value=>{
     await page.evaluate(value=>new Promise((resolve,reject)=>{
       const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
@@ -168,7 +168,10 @@ async function checkSeasonalBuyer(browser) {
   const context=await browser.newContext({viewport:{width:320,height:660},hasTouch:true});
   const page=await context.newPage(), peer=await context.newPage();
   try {
-    await page.goto(game.href+'?test');
+    // The openings are live harbour passages that keep rotating in real time; the seasonal
+    // voyage prescribes its own weather, so hold the carousel on the seeded noon breeze.
+    await page.goto(game.href+'?test&seed=154');
+    await page.evaluate(()=>window.LoneSailCover.stopDeparturePassages());
     await page.evaluate(()=>sailQA.Ledger.change(({fishMarket,finance})=>{
       // A save from before seasonal quotes with three receipts and a full buyer.
       finance.turn=3;
@@ -224,7 +227,7 @@ async function checkSeasonalBuyer(browser) {
     if (process.env.SEASONAL_MARKET_SCREENSHOT) await page.screenshot({path:process.env.SEASONAL_MARKET_SCREENSHOT});
 
     // A peer listing a different lot must not use the same season's allowance.
-    await peer.goto(game.href+'?test');
+    await peer.goto(game.href+'?test&seed=154');
     await peer.evaluate(async()=>{
       await sailQA.Ledger.ready;
       const port=sailQA.HARBOURS[1]; sailQA.Waves.originX=port.x; sailQA.Waves.originZ=port.z; sailQA.Boat.x=sailQA.Boat.z=0;
@@ -270,7 +273,7 @@ async function main() {
     const context=await browser.newContext({viewport:{width:950,height:700}});
     const page=await context.newPage(), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(game.href+'?test');
+    await page.goto(game.href+'?test&seed=154');
     await page.evaluate(()=>localStorage.setItem('lone-sail.fishing-log.legacy-test',
       JSON.stringify({scad:{count:38,bestLength:.40,bestWeight:.74}})));
     await market(page);
@@ -300,7 +303,7 @@ async function main() {
     await page.locator('#fish-kit-done').click();
     const other=await context.newPage();
     other.on('pageerror',e=>errors.push(e.message));
-    await other.goto(game.href+'?test');
+    await other.goto(game.href+'?test&seed=154');
     await holdAccount(other);
     const startBait=await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]);
     await page.locator('#fish-action').click();
@@ -409,7 +412,7 @@ async function main() {
     await market(page,'tackle');
     assert.ok(await page.locator('#market-buy-selectedBait').isDisabled(),'海上不能购买饵料');
     const phone=await browser.newPage({viewport:{width:320,height:568},hasTouch:true});
-    await phone.goto(game.href+'?test');
+    await phone.goto(game.href+'?test&seed=154');
     await market(phone,'tackle');
     const layout=await phone.locator('#port-office').evaluate(panel=>{
       const content=panel.querySelector('#office-content');

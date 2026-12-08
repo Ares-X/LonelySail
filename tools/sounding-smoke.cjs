@@ -1,6 +1,7 @@
 /* Exercise the handheld sounding lead from the casting station with real player inputs. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -110,6 +111,8 @@ async function main() {
     const page=await browser.newPage({viewport:{width:1080,height:720}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test&scene=fishing-ledge');
+    // Keys sent before the scene has its resources are only queued as a departure.
+    await waitForVoyageFrame(page);
     await page.keyboard.press('f');
     const before=await assets(page);
     assert.equal(await page.locator('#fish-sound-note').isVisible(),false);
