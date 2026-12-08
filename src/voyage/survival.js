@@ -446,8 +446,8 @@ const VoyageSurvival = {
       draft.fleet.owned.sloop=true; draft.fleet.active='sloop';
       draft.freight.cargo=null; draft.fishMarket.hold={}; draft.salvage.aboard=false;
       draft.offshoreMail.active=null;
-      if (draft.mailRelay) draft.mailRelay.active=null;
-      if (draft.fogVoyage) draft.fogVoyage.active=null;
+      draft.mailRelay.active=null;
+      draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
     }).then(()=>{
       if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
