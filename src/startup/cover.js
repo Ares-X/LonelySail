@@ -134,6 +134,7 @@ return Object.freeze({
   installAssets(assets) { voyageAssets=assets; },
   getAssetsReady:()=>voyageAssets.ready,
   getModelFiles:()=>voyageAssets.modelFiles,
+  isOnDemandModel:url=>voyageAssets.onDemandModels.has(url),
   readAssetFile:url=>voyageAssets.readFile(url),
   imageReady:image=>voyageAssets.imageReady(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
