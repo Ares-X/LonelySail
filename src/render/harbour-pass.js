@@ -22,7 +22,7 @@ import { Cam } from '../voyage/camera.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { CampLife } from '../camping/life.js';
 import { S } from '../voyage/state.js';
-import { boatCommon, dryWash } from './passes/vessels.js';
+import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
 import { mirrorProjectionScale } from './frame.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
@@ -36,6 +36,7 @@ function harbourRendererOptions() {
     canvas, gl, vertexShader:VS_BOAT, fragmentShader:sceneFragmentSource(FS_BOAT),
     depthFragmentShader:PREC + 'void main(){}',
     meshes:[...HarbourScene.ports.map(port=>port.mesh),lightMesh],
+    cargoShadows:cargoShadowUniforms,
     initializeProgram(p) {
       const u=loadUniformLocations(p);
       if (!HAS_FLOAT) gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
@@ -175,7 +176,15 @@ function drawHarbourObjects(P,pass,lights) {
   drawHarbourPass(P,objects,pass);
 }
 
-export { collectHarbourObjects, drawHarbourShadow, drawHarbourObjects, lighthouseBeacons, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };
+// The berth cargo the works' shadow layer last cast, or would cast now.
+function harbourCargoCasters() { return harbourRenderer.cargoCasters; }
+
+export { collectHarbourObjects, drawHarbourShadow, harbourCargoCasters, drawHarbourObjects, lighthouseBeacons, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };
+
+// The Three materials that shade the cargo on the berth read the same two layers.
+function cargoShadowUniforms() {
+  return {shadow:shadowTex, vessel:vesselLightVP, works:worksLightVP, ready:worksReady, texel:worksTexel, depth:worksDepth};
+}
 
 // The same berth meshes stand in the sun's depth map. Only the vertex stream
 // matters here, so the depth program receives the fitted light, the clock and
@@ -183,7 +192,7 @@ export { collectHarbourObjects, drawHarbourShadow, drawHarbourObjects, lighthous
 function drawHarbourShadow(framebuffer, lightVP, objects) {
   if (!objects.length) return;
   harbourRenderer.drawShadow({
-    objects,framebuffer,width:shadowSize,height:shadowSize,
+    objects,lightVP,framebuffer,width:shadowSize,height:shadowSize,
     writePassUniforms(P){
       setU(P,'uVP',lightVP); setU(P,'uCamXZ',[Boat.x,Boat.z]); setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent);
     },

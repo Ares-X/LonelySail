@@ -258,7 +258,9 @@ function verifyDraws(frame, forceSrgb) {
   if (stats.cast) {
     const cast = stats.cast;
     assert.ok(cast.targetOK && cast.viewportOK && cast.depthOK, 'The works must cast depth into their own shadow layer: ' + JSON.stringify(cast));
-    assert.deepEqual([cast.homeDraws,cast.three,cast.draws],[1,1,cast.draws], 'The home berth must cast exactly once through the scene renderer');
+    // The berth's instances go in first, then the cargo models on it in a second scene render.
+    assert.deepEqual([cast.homeDraws,cast.three],[1,2], 'The home berth and its cargo must each cast exactly once through the scene renderer');
+    assert.ok(cast.draws>0, 'The home berth must cast through the scene renderer');
   }
   for (const target of ['main','mirror']) {
     const pass = stats.frame[target];
