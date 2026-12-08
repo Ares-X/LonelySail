@@ -1,5 +1,6 @@
-import { graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
-import { canvas } from '../render/context.js';
+import { bootRoot, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
+import { canvas, gl } from '../render/context.js';
+import { RT, RenderResolution } from '../render/targets.js';
 import { haltVoyage } from './runtime-status.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageSurvival } from '../voyage/survival.js';
@@ -49,7 +50,22 @@ function checkpointVoyageWrites() {
     tx.oncomplete=tx.onabort=resolve;
   })).catch(error=>console.warn('voyage checkpoint',error));
 }
+// A player can copy this from the notice. It stays on the page and names no person.
+function graphicsLossReport(event, renderer) {
+  const ms=Math.round(performance.now());
+  return [
+    'WebGL context lost at '+(ms/1000).toFixed(1)+' s, '+location.host,
+    'renderer: '+renderer,
+    'browser: '+navigator.userAgent,
+    'startup: '+(bootRoot.dataset.boot||'')+(scenePresented?', scene presented':', before first scene')+(rendererReady?', renderer ready':''),
+    'graphics: '+(graphicsRecoveryMode?'safe':'normal')+', canvas '+canvas.width+'×'+canvas.height+', dpr '+devicePixelRatio+
+      ', level '+RenderResolution.level+(RT.pixelLimit<Infinity?', pixel limit '+RT.pixelLimit:''),
+    event.statusMessage ? 'status: '+event.statusMessage : ''
+  ].filter(Boolean).join('\n');
+}
 function watchGraphicsRecovery(){
+// The renderer name is unavailable once the context is gone.
+const renderer=String(gl.getParameter(gl.RENDERER));
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   // Remember the first failure before any reload, including a manual browser refresh.
@@ -66,7 +82,7 @@ canvas.addEventListener('webglcontextlost', event => {
   const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。' :
     '显卡中断了画面，图形恢复后会自动重启一次。';
   const restartAt=savedPosition ? '低显存模式将从刚才的船位续航。' : '重新启航会打开当前航线。';
-  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',undefined,restartGraphics);
+  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',graphicsLossReport(event,renderer),restartGraphics);
 });
 // Only the first failure can restart the page automatically. Repeated resets
 // on an unstable driver leave the message and a user-controlled retry in place.
