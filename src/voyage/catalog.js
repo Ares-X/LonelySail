@@ -1,4 +1,5 @@
 import { bootQuery as QS } from '../startup/cover-state.js';
+import { isRainLighthousePractice } from './rain-lighthouse.js';
 import {
   DEPARTURE, SeaRegions, chartedWorldLand, devilReef, inkSeaMark, pineLandingWater, tabletSite,
   turtleHabitat
@@ -66,8 +67,14 @@ for (const region of SeaRegions.places) {
       course:335,orbit:-25,distance:15,pitch:-.075,frameX:.37,speed:1.8});
   }
 }
+const rainLighthouseTrial=isRainLighthousePractice(QS);
+// Never expose the trial as a formal scene; reuse the existing practice storage prefix.
+if (rainLighthouseTrial) voyages.push({
+  ...capeCourse, id:'rain-lighthouse', title:'雨中的灯塔 · 序章试航',
+  weather:'大雨',hour:18.2,area:.58,speed:1.9,orbit:0,distance:14
+});
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
 function isVoyagePreview() { return QS.has('practice'); }
 
-export { QS, fromRlyeh, glassLagoon, isVoyagePreview, voyage, voyages };
+export { QS, fromRlyeh, glassLagoon, isVoyagePreview, rainLighthouseTrial, voyage, voyages };
