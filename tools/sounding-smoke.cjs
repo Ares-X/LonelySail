@@ -1,10 +1,11 @@
 /* Exercise the handheld sounding lead from the casting station with real player inputs. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -105,12 +106,13 @@ async function choose(page,mark) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:1080,height:720}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test&scene=fishing-ledge');
+    // Keys sent before the scene has its resources are only queued as a departure.
+    await waitForVoyageFrame(page);
     await page.keyboard.press('f');
     const before=await assets(page);
     assert.equal(await page.locator('#fish-sound-note').isVisible(),false);

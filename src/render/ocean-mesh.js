@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
-import { gl } from './context.js';
+import { gl, oceanMultiDraw as multi } from './context.js';
 import { TAU, angWrap, clamp, lerp } from '../core/math.js';
 import { makeVAO } from './webgl.js';
 
@@ -37,7 +37,6 @@ function buildOcean(sectors, farSpacing) {
   // Keep the near disk contiguous: it contains the hull cutout in common
   // helm views. Farther rings run outwards in wedges to merge offscreen ranges.
   // Without multi-draw keep the original ring order and its compact hull ranges.
-  const multi=gl.getExtension('WEBGL_multi_draw');
   const wedgeCount=multi && sectors%OCEAN_WEDGES===0 ? OCEAN_WEDGES : 1;
   const wedgeWidth=sectors/wedgeCount, nearRing=radii.findIndex(radius=>radius>=16);
   const nearSize=sectors*(3+6*(nearRing-1)),wedgeSize=(indices.length-nearSize)/wedgeCount;

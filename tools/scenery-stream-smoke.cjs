@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 // Streaming two neighbouring coastlines must not duplicate their index store.
 function sharedCoastIndices(){
@@ -87,8 +87,7 @@ function firstNeedleFrame(){
 
 (async()=>{
   const file=process.argv[2]||qaGamePath();
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     const page=await browser.newPage({viewport:{width:720,height:420}});
     await page.goto(pathToFileURL(path.resolve(file))+'?test&scene=01');

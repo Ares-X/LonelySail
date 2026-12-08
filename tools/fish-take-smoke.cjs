@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
 async function contact(page,scene,id,bait,nextFish) {
@@ -43,12 +43,18 @@ async function contact(page,scene,id,bait,nextFish) {
     };
   },nextFish?[id,nextFish]:[id]);
   await page.locator('#fish-action').click();
-  await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
+  const landedPhase=lure?'retrieve':'wait';
+  // A real-bait cast starts before its IndexedDB debit finishes. Let the
+  // transaction settle before stepping synchronously; it cannot complete in that loop.
+  await page.waitForFunction(expected=>{
+    const {phase,pendingCast}=sailQA.Fishing;
+    return !pendingCast && (phase==='cast' || phase===expected);
+  },landedPhase);
   const phase=await page.evaluate(()=>{
     for (let i=0;i<150 && sailQA.Fishing.phase==='cast';i++) sailQA.step(1/30);
     return sailQA.Fishing.phase;
   });
-  assert.equal(phase,lure?'retrieve':'wait');
+  assert.equal(phase,landedPhase);
   if (lure) {
     // Keep enough line out for both fish to follow and reach the lure.
     if (nextFish) await page.keyboard.press('ArrowLeft');
@@ -72,8 +78,7 @@ const sample=page=>page.evaluate(()=>{
 });
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[],results={};
     page.on('pageerror',e=>errors.push(e.message));

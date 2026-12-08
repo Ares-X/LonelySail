@@ -537,7 +537,7 @@ async function overview(browser, scenes, dir, output, paired = false) {
 }
 
 async function main() {
-  const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+  const {launchBrowser} = require('./browser.cjs');
   const filename=qaGamePath();
   const html=await fs.readFile(filename);
   const check=process.argv.includes('--check');
@@ -559,7 +559,7 @@ async function main() {
   let browser;
   try {
     const channel=process.env.CHROME_CHANNEL || 'chrome';
-    browser=await chromium.launch({headless:true,channel,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+    browser=await launchBrowser({channel});
     const context=await browser.newContext({viewport,deviceScaleFactor:1});
     context.setDefaultTimeout(30000); context.setDefaultNavigationTimeout(90000);
     const errors=[];

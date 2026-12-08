@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const effects = ['creak', 'haul', 'gybeSnd', 'slap', 'soundCanvas', 'thud', 'glassTap'];
 const rate = 32000, seconds = 30;
@@ -41,8 +41,12 @@ async function measure(browser, file, name, scene, preset) {
         return ctx;
       };
     }, {effects, rate, seconds});
-    await page.goto(pathToFileURL(file).href + '?test' + (scene ? '&scene=' + scene : ''));
+    // The opening is a live harbour passage that rotates through seven weathers.
+    // The moored and departure trials keep to the noon breeze.
+    await page.goto(pathToFileURL(file).href + '?test' + (scene ? '&scene=' + scene : '&seed=1'));
+    if (!scene) await page.evaluate(() => window.LoneSailCover.stopDeparturePassages());
     await page.waitForFunction(() => window.sailQA?.rendererReady);
+    if (!scene) assert.equal(await page.evaluate(() => sailQA.harbourPassage?.weather), '微风');
     if (name === 'moored') {
       await page.keyboard.press('g'); await page.keyboard.press('g');
     } else {
@@ -153,8 +157,7 @@ async function measure(browser, file, name, scene, preset) {
 }
 
 async function main() {
-  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     const file = path.resolve(process.argv[2] || qaGamePath());
     const results = {};

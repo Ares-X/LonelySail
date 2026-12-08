@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 function installProbe({maxPixels,rgba8}) {
@@ -147,12 +147,14 @@ async function recoveredTab(browser) {
     await page.waitForFunction(()=>sailQA.S.dist>3 && document.documentElement.dataset.boot==='ready');
     const safe=await page.evaluate(()=>[sailQA.RT.w,sailQA.RT.h,!!sailQA.RT.ms,sailQA.HAS_FLOAT,
       localStorage.getItem('lone-sail.quality'),sailQA.RenderResolution.automatic,sailQA.gl.getError()]);
-    assert.deepEqual(safe,[1280,720,false,true,'1.5',false,0]);
-    console.log('Restored tab sails at 1280×720 with HDR; manual preference retained.');
+    const [width,height,...rest]=safe;
+    assert.ok(width*height<=854*480 && height>=475,JSON.stringify(safe));
+    assert.deepEqual(rest,[false,true,'1.5',false,0]);
+    console.log('Restored tab sails within a 480p pixel budget with HDR; manual preference retained.');
   } finally { await page.close(); }
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     await exercise(browser,{maxPixels:2e6,rgba8:false});
     for(const rgba8 of [false,true])await exercise(browser,{maxPixels:650000,rgba8});

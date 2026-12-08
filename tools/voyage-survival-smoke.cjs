@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
@@ -189,6 +189,10 @@ async function warningAndCasualty(page,other,balance) {
     return sailQA.VoyageLog.id;
   });
   assert.ok(journal,'The departing captain has a voyage journal');
+  assert.equal(await page.locator('#voyage-danger').isVisible(),false,'No warning when no crest is approaching.');
+  // Exercise the real keyboard shortcut before the crest appears.
+  await page.keyboard.press('u');
+  assert.equal(await page.locator('#hud').evaluate(el=>el.classList.contains('hud-hidden')),true);
   const warning=await page.evaluate(()=>{
     const original=sailQA.SeaRisk.encounter;
     const crest={id:'voyage-smoke-warning',height:4,bearing:Math.PI/2,seconds:5,impact:false};
@@ -203,6 +207,17 @@ async function warningAndCasualty(page,other,balance) {
   });
   assert.ok(warning.underway && warning.danger>0 && Math.abs(warning.elapsed-.1)<1e-6,
     'A warned player sails at real time even with fast cruising selected: '+JSON.stringify(warning));
+  assert.ok(await page.locator('#voyage-danger').isVisible(),'The imminent crest warning must remain visible in cinematic view.');
+  await page.keyboard.press('u');
+  assert.ok(await page.locator('#voyage-danger').isVisible(),'The warning must also remain visible with the normal sailing HUD.');
+  await page.keyboard.press('f');
+  assert.equal(await page.locator('#hud').evaluate(el=>el.classList.contains('fishing-active')),true);
+  await page.evaluate(()=>sailQA.VoyageSurvival.refresh());
+  assert.ok(await page.locator('#voyage-danger').isVisible(),'Fishing must not hide the imminent crest warning.');
+  assert.match(await page.locator('#voyage-danger').textContent(),/退出船钓/);
+  await page.keyboard.press('f');
+  await page.evaluate(()=>sailQA.VoyageSurvival.refresh());
+  assert.doesNotMatch(await page.locator('#voyage-danger').textContent(),/退出船钓/);
   await capture(page,'incoming-wave');
 
   const accident=await page.evaluate(()=>{
@@ -412,8 +427,7 @@ async function compareSameCrest(browser) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const errors=[];
     const viewport={width:1080,height:720};

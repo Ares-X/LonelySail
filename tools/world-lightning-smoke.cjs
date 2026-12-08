@@ -3,7 +3,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 function exerciseLightning() {
   const weather={lightning:1};
@@ -93,8 +93,7 @@ function exerciseLightning() {
 
 async function main(){
   const {env}=process;
-  const args=process.platform==='darwin'?['--use-angle=metal']:[];
-  const browser=await chromium.launch({channel:env.CHROME_CHANNEL || 'chrome',args});
+  const browser=await launchBrowser({channel:env.CHROME_CHANNEL || 'chrome'});
   try{
     for(const compatibility of [false,true]){
       const page=await browser.newPage({viewport:{width:640,height:360}});
