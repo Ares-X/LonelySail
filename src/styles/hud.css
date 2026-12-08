@@ -1,6 +1,8 @@
 :root{--paper:#f3ebd7;--brass:#e6c487;--line:rgba(228,202,153,.37);--ink:#142d31;--panel:rgba(12,34,39,.89);--serif:"Songti SC","STSong","Noto Serif SC","SimSun",Georgia,serif;--sans:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif;--mono:"SFMono-Regular",Consolas,monospace}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#152b32;color:var(--paper);font-family:var(--serif);user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#152b32;color:var(--paper);font-family:var(--serif);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Safari ignores unprefixed user-select; editable fields keep native text selection. */
+:is(input,textarea,[contenteditable]){-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 button{font:inherit;color:inherit;cursor:pointer}
 button,summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid #e9ae50;outline-offset:3px}
