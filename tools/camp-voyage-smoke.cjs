@@ -527,6 +527,15 @@ async function run(browser,site,mobile) {
   const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},deviceScaleFactor,isMobile:mobile,hasTouch:mobile,offline:mobile});
   try {
     await context.addInitScript(countContexts);
+    const {size:campGLBSize}=await fs.stat(path.resolve(__dirname,'../assets/camp/stone-fire-pit.glb'));
+    await context.addInitScript(campGLBSize=>{
+      const arrayBuffer=Blob.prototype.arrayBuffer;
+      window.campBufferReads=0;
+      Blob.prototype.arrayBuffer=function(){
+        if(this.size===campGLBSize) window.campBufferReads++;
+        return arrayBuffer.call(this);
+      };
+    },campGLBSize);
     const page=await context.newPage(), errors=[],unexpected=[], requests=[];
     page.on('pageerror',error=>errors.push(error.message));
     page.on('request',req=>{
@@ -541,13 +550,16 @@ async function run(browser,site,mobile) {
     await page.goto((mobile?offline:site.origin+'/')+entry,{waitUntil:'commit'});
     await waitForVoyageFrame(page);
     const campRequests=()=>requests.filter(name=>/^\/assets\/camp\/stone-fire-pit\.[a-f0-9]{16}\.glb$/.test(name)).length;
-    assert.equal(campRequests(),mobile?0:1,'The voyage prepares the camp model before handing over the helm');
+    assert.equal(campRequests(),mobile?0:1,'The voyage retains the camp file before handing over the helm');
+    assert.equal(await page.evaluate(()=>window.campBufferReads),0,'First launch does not prepare an unvisited camp model');
     const idle=await resources(page);
     assert.ok(!idle.active && !idle.group && !idle.life && !idle.targets && !idle.programs && !idle.draws && !idle.props && !idle.voices,JSON.stringify(idle));
     await retainedFish(page);
     const leg=await approach(page,session);
-    assert.equal(campRequests(),mobile?0:1,'Passing the island reuses the prepared camp model');
+    assert.equal(campRequests(),mobile?0:1,'Passing the island keeps the one retained camp file');
+    assert.equal(await page.evaluate(()=>window.campBufferReads),0,'Approaching an island does not decode its unvisited camp model');
     const ashoreResult=await ashore(page,session,leg.anchor,mode);
+    assert.ok(await page.evaluate(()=>window.campBufferReads>0),'First landing decodes the retained camp model');
     const baseline=await leave(page,session);
     if(!mobile) {
       await repeatedVisits(page,baseline);

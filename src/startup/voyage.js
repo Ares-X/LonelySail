@@ -53,6 +53,7 @@ import { EncounterInvite } from '../community/encounter-invite.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 import { angWrap, radiansPerDegree } from '../core/math.js';
 import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
+import { campPropsFile } from '../render/scene/camp-assets.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 
@@ -136,7 +137,8 @@ function setSail(manual=false) {
 
 function startVoyage() {
   installHelmInput();
-  const modelsReady=prepareVoyageModels(getModelFiles());
+  // Keep camp bytes available offline, but the camp owns decoding and disposal.
+  const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>url!==campPropsFile));
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes();
