@@ -37,6 +37,10 @@ test('a new harbour commission supplies its own station, save section, chart and
   assert.deepEqual(catalogue.chartMarks(),[mark]);
   assert.equal(catalogue.sailing,true);
   assert.equal(catalogue.towing,false);
+  const quiet={section:'deskNote',fresh:()=>({active:null})};
+  const mixed=createHarbourContracts([quiet,charter]);
+  assert.deepEqual(mixed.entries,[charter]);
+  assert.deepEqual(mixed.addSections({}).deskNote,{active:null});
   catalogue.init();
   catalogue.update(.02);
   catalogue.checkpoint();
