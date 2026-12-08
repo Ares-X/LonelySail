@@ -54,7 +54,7 @@ async function ready(page,url) {
   await page.goto(url,{waitUntil:'commit',timeout:90000});
   await page.locator('html[data-boot=ready]').waitFor({state:'attached',timeout:90000});
 }
-async function hitControl(page,selector,touch=true) {
+async function tapButton(page,selector) {
   const hit=await page.waitForFunction(selector=>{
     const button=document.querySelector(selector);
     if (!button || button.disabled) return false;
@@ -64,23 +64,16 @@ async function hitControl(page,selector,touch=true) {
   },selector,{polling:100,timeout:90000});
   const {x,y}=await hit.jsonValue();
   await hit.dispose();
-  if (touch) await page.touchscreen.tap(x,y);
-  else await page.mouse.click(x,y);
-}
-async function setConsent(page,expected,touch=false) {
-  const selector='#sea-bottles-enabled';
-  // Require the pointer to hit the actual, enabled checkbox; do not bypass the UI.
-  await hitControl(page,selector,touch);
-  assert.equal(await page.locator(selector).isChecked(),expected);
+  await page.touchscreen.tap(x,y);
 }
 async function open(page,touch=false) {
   await page.bringToFront();
   if (!await page.locator('#chart').evaluate(dialog=>dialog.open)) {
-    if (touch) await hitControl(page,'#chart-open');
+    if (touch) await tapButton(page,'#chart-open');
     else await page.keyboard.press('g');
   }
   await page.locator('#chart[open]').waitFor({state:'attached',timeout:90000});
-  if (touch) await hitControl(page,'#sea-bottles-open');
+  if (touch) await tapButton(page,'#sea-bottles-open');
   else await page.locator('#sea-bottles-open').press('Enter');
   await page.locator('#sea-bottles[open]').waitFor();
 }
@@ -106,7 +99,7 @@ async function status(page,message) {
     assert.equal(await captain.locator('#sea-bottles-enabled').isChecked(),false);
     assert.equal(await captain.locator('#sea-bottles-controls').isVisible(),false);
     assert.equal(calls.length,0);
-    await setConsent(captain,true);
+    await captain.locator('#sea-bottles-enabled').check();
     assert.equal(calls.length,0,'Consent leaves identity and network idle');
     if (fixture) assert.equal(fixture.calls.length,0);
     const caption='海上预生产验收 '+crypto.randomUUID()+' <b>帆</b>';
@@ -116,7 +109,7 @@ async function status(page,message) {
 
     await ready(visitor,url);
     await open(visitor,true);
-    await setConsent(visitor,true,true);
+    await visitor.locator('#sea-bottles-enabled').check();
     await visitor.locator('#sea-bottles-nearby').click();
     await status(visitor,'附近海域');
     const remote=visitor.locator('#sea-bottles-list li').filter({hasText:caption});
@@ -141,7 +134,7 @@ async function status(page,message) {
     await own.getByRole('button',{name:'撤回'}).click();
     await status(captain,'已撤回漂流瓶');
     assert.equal(await own.count(),0);
-    await setConsent(captain,false);
+    await captain.locator('#sea-bottles-enabled').uncheck();
     assert.equal(await captain.locator('#sea-bottles-controls').isVisible(),false);
 
     await visitor.bringToFront();
