@@ -18,7 +18,7 @@ async function recoverEarlyDeparture(page) {
   assert.ok(split > html.indexOf('id="launch"'));
   let finishDownload, documents = 0;
   const server = http.createServer((request, response) => {
-    if (request.url !== '/') return response.writeHead(404).end();
+    if (new URL(request.url,'http://localhost').pathname !== '/') return response.writeHead(404).end();
     response.writeHead(200, {'Content-Type':'text/html;charset=utf-8', 'Cache-Control':'no-store'});
     if (++documents > 1) return response.end(html);
     response.write(html.slice(0, split));
@@ -63,7 +63,7 @@ async function recoverEarlyDeparture(page) {
     assert.deepEqual(await page.evaluate(() => [
       location.search, sailQA.graphicsRecoveryMode, sailQA.underway, sailQA.Boat.ship.id, sailQA.Ledger.state.coins,
       sailQA.Ledger.state.revision, !history.state?.loneSailDeparture, sailQA.rendererInfo.actual, sailQA.gl.getError(),
-    ]), ['', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
+    ]), ['?graphics=safe', true, true, 'sloop', account.coins, account.revision+1, true, 'three-webgl2', 0]);
     assert.deepEqual(await page.evaluate(() => sailQA.Ledger.state.logbook.voyages.map(
       v=>v.events.filter(e=>e.id==='departure').length)), [1]);
     await page.locator('#departure').waitFor({state:'hidden'});
