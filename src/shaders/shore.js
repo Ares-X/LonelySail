@@ -64,6 +64,8 @@ uniform mat4 uVP; uniform vec2 uCamXZ;
 uniform vec3 uReliefPatch; // southwest corner and width in island metres
 uniform vec3 uReliefMesh; // cell width, lattice half extent, blend onto parent triangles
 uniform float uSurveyArrival;
+// x: native cell width times focal pixels; y/z: cell-pixel range of the geomorph; w: per-vertex morph enabled.
+uniform vec4 uReliefMorph;
 out vec3 vW, vN; out vec2 vLP; out float vH;
 vec4 surveyedVertex(vec2 lp,float delta){
   float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
@@ -76,7 +78,15 @@ void main(){
   if(uReliefSurvey.x>0.){
     lp=uReliefPatch.xy+uReliefPatch.z*aPos;
     vec4 vertex=surveyedVertex(lp,uReliefSurvey.y);
-    if(uReliefMesh.z>0.){
+    float morph=uReliefMesh.z;
+    if(uReliefMorph.w>0.){
+      // Fine patches beside coarser ones blend by each vertex's own distance.
+      // Shared edges lie beyond the coarse patch's selection range, so they
+      // land exactly on the parent lattice and the seam stays closed.
+      float cellPixels=uReliefMorph.x/max(length(uIsl.xy+lp-uCamXZ),1.);
+      morph=1.-smoothstep(uReliefMorph.y,uReliefMorph.z,cellPixels);
+    }
+    if(morph>0.){
       // A new edge vertex starts on its parent edge. A new cell centre
       // starts on the parent's diagonal, including its interpolated normal.
       vec2 node=round((lp+uReliefMesh.y)/uReliefMesh.x);
@@ -85,10 +95,10 @@ void main(){
         vec2 parent=floor(node*.5);
         if(offset.x*offset.y>.5 && mod(parent.x+parent.y,2.)>.5)offset.y=-offset.y;
         offset*=uReliefMesh.x;
-        parentDrop=dot(offset,offset)*uReliefMesh.z;
+        parentDrop=dot(offset,offset)*morph;
         vec4 a=surveyedVertex(lp-offset,uReliefSurvey.y);
         vec4 b=surveyedVertex(lp+offset,uReliefSurvey.y);
-        vertex=mix(vertex,.5*(a+b),uReliefMesh.z);
+        vertex=mix(vertex,.5*(a+b),morph);
       }
     }
     vN=vertex.xyz; h=vertex.w;
