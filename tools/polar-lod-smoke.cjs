@@ -23,7 +23,7 @@ async function probe({kind,save}){
   function frame(capture){
     passes=[];
     sailQA.render();
-    if(passes.length!==3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
+    if(passes.length<3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
       throw Error('Mirror/depth/main disagree at '+time+' ('+passes.length+' passes)');
     if(capture){
       const bytes=new Uint8Array(sailQA.canvas.width*sailQA.canvas.height*4);

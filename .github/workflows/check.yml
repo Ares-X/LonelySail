@@ -119,4 +119,4 @@ jobs:
           PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
           google-chrome --version
-          node "tools/$SMOKE-smoke.cjs"
+          for name in $SMOKE; do SMOKE="$name" node "tools/$name-smoke.cjs"; done

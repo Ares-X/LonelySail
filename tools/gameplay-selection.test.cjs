@@ -55,7 +55,7 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 21);
+  assert.equal(release.length, 24);
   assert.ok(release.includes('local-cache'));
   assert.deepEqual(select(['src/game-entry.js']), release);
 });
