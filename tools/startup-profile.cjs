@@ -50,6 +50,16 @@ function installProbe() {
   const boot={},calls={},slow=[],top=[];
   window.lonelySailStartupProfile={boot,calls,slow,top};
   let first;
+  for (const type of ['webglcontextlost','webglcontextrestored']) {
+    document.addEventListener(type,event=>{
+      if (event.target?.id!=='c') return;
+      // Preserve events across a document reload without altering restoration.
+      window.reportLonelySailStartupContext({
+        type, atMs:performance.now(), timeOrigin:performance.timeOrigin,
+        boot:document.documentElement?.dataset.boot??null
+      }).catch(()=>{});
+    },true);
+  }
   const create=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(kind,...args) {
     const context=create.call(this,kind,...args);
@@ -98,9 +108,17 @@ function installProbe() {
 
 async function sample(site, config) {
   const browser=await launchBrowser({headless:!config.headed});
+  const contextLifecycle=[], navigations=[], start=performance.now();
+  const startup=()=>({contextLifecycle:contextLifecycle.slice(),mainNavigationsMs:navigations.slice()});
   try {
     const page=await browser.newPage({viewport:{width:960,height:600},serviceWorkers:'block'});
     const bad=[];
+    await page.exposeBinding('reportLonelySailStartupContext',({frame},event)=>{
+      if (frame===page.mainFrame() && contextLifecycle.length<24) contextLifecycle.push(event);
+    });
+    page.on('framenavigated',frame=>{
+      if (frame===page.mainFrame() && navigations.length<24) navigations.push(performance.now()-start);
+    });
     page.on('pageerror',error=>bad.push(error.message));
     await page.route('**/*',route=>{
       const url=route.request().url();
@@ -137,7 +155,11 @@ async function sample(site, config) {
       'Expected real frame submission, ready state and departure in order');
     assert.equal(result.contextStatus.error,0);
     assert.deepEqual(bad,[]);
-    return {browser:browser.version(),...result};
+    assert.ok(!contextLifecycle.some(event=>event.type==='webglcontextlost'),'WebGL2 context lost during startup');
+    return {browser:browser.version(),...result,startup:startup()};
+  } catch (error) {
+    error.startup=startup();
+    throw error;
   } finally {await browser.close();}
 }
 
@@ -151,7 +173,7 @@ async function main() {
       try {
         console.log(JSON.stringify({schema:1,round,config,...await sample(server,config)}));
       } catch (error) {
-        console.log(JSON.stringify({schema:1,round,config,error:String(error)}));
+        console.log(JSON.stringify({schema:1,round,config,error:String(error),startup:error.startup}));
         process.exitCode=1;
       }
     }
