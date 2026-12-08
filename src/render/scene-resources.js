@@ -67,10 +67,10 @@ function reliefLattice(quads){
 }
 
 // Continuous distance LOD for surveyed coasts. A lattice cell stays at least
-// reliefMorphPixels wide on screen: one- and two-pixel triangles shade every
-// fragment several times over. Each vertex rises from the next coarser lattice
-// by its own distance, so neighbouring patches at adjacent levels share edges.
-const reliefMorphPixels=3.5, reliefFullPixels=6, finestPatchQuads=64;
+// reliefMorphPixels wide on screen; at 3.5 px ridgelines against the sky show
+// their facets. Each vertex rises from the next coarser lattice by its own
+// distance, so neighbouring patches at adjacent levels share edges.
+const reliefMorphPixels=2.5, reliefFullPixels=4.3, finestPatchQuads=64;
 const reliefMorph=[0,reliefMorphPixels,reliefFullPixels,1];
 function reliefPatches(s,I){
   if(s.patches) return s.patches;
@@ -92,8 +92,15 @@ function reliefPatches(s,I){
 function drawReliefLattice(P,s,level,maxLevel,focalPixels,x,z,width){
   const cell=s.span/s.cells*(1<<level), m=reliefLattice(Math.round(width/cell));
   gl.bindVertexArray(m.vao);
-  reliefMorph[0]=cell*focalPixels; reliefMorph[3]=level<maxLevel ? 1 : 0;
-  setU(P,'uReliefMesh',[cell,s.span*.5,0]); setU(P,'uReliefMorph',reliefMorph);
+  // A finer neighbour ends on this lattice across its whole width, up to a
+  // patch diagonal beyond its range. This level starts to morph after that.
+  const finerRange=cell*focalPixels/reliefMorphPixels*.5;
+  reliefMorph[0]=cell*focalPixels;
+  reliefMorph[2]=level && width<s.span
+    ? Math.min(reliefFullPixels,Math.max(1.08*reliefMorphPixels,2*reliefMorphPixels/(1+width*Math.SQRT2/finerRange)))
+    : reliefFullPixels;
+  reliefMorph[3]=level<maxLevel ? 1 : 0;
+  setU(P,'uReliefMesh',[cell,s.span*.5]); setU(P,'uReliefMorph',reliefMorph);
   setU(P,'uReliefPatch',[x,z,width]);
   gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0);
 }
@@ -114,7 +121,6 @@ function drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels){
       drawReliefLattice(P,s,level,maxLevel,focalPixels,cx-width*.5,cz-width*.5,width);
     }
   }
-  reliefMorph[3]=0; setU(P,'uReliefMorph',reliefMorph);
 }
 const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
