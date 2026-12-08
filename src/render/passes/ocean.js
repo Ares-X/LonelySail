@@ -71,7 +71,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
     W.storm,smooth(.8,4.2,W.wind)*(1-.43*smooth(11,24,W.wind))]);
   setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', Waves.foamAmount);
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
-  setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBase', MirrorView.level);
+  setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   gl.uniform4fv(P.u.uTrail, Trail.u); gl.uniform4uiv(P.u.uTrailFlow, Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
   setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0); setU(P, 'uCoaming', Boat.ship.coaming || 0);
