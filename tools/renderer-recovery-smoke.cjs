@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
 const {fileURLToPath, pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function recoverEarlyDeparture(page) {
@@ -305,8 +305,7 @@ async function framebufferFailures(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   try {
     for (const check of [recoverEarlyDeparture,contextRestore,underwayRestore,blockedSessionStorage,frameFailures,framebufferFailures]) {
       const page = await browser.newPage({viewport:{width:720,height:440}});

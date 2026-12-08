@@ -4,12 +4,10 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
 
 async function main() {
-  const args = ['--autoplay-policy=user-gesture-required'];
-  if (process.platform === 'darwin') args.push('--use-angle=metal');
-  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || 'chrome', args});
+  const browser = await launchBrowser({args: ['--autoplay-policy=user-gesture-required', ...defaultBrowserArgs()]});
   try {
     const file = path.resolve(process.argv[2] || qaGamePath());
     const url = pathToFileURL(file).href;

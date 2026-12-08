@@ -6,7 +6,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const {captureSeed, seedGame, frameHomeLanding} = require('./performance-scenes.cjs');
@@ -377,8 +377,7 @@ async function main() {
     await fs.writeFile(offline,html);
     await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
     const online = 'http://127.0.0.1:' + server.address().port + '/';
-    browser = await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-      args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+    browser = await launchBrowser();
     await entry(browser,online);
     await entry(browser,pathToFileURL(offline).href);
     await entry(browser,online,true);

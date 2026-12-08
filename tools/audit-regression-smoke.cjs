@@ -6,16 +6,13 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 const file = path.resolve(process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href;
 
 async function main() {
-  const browser = await chromium.launch({
-    channel: process.env.CHROME_CHANNEL || 'chrome',
-    args: process.platform === 'darwin' ? ['--use-angle=metal'] : []
-  });
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
     const pageErrors = [];

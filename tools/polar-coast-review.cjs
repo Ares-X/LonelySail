@@ -5,7 +5,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const routes = [
   {scene:'north-ice-approach', name:'北冕冰原', coast:'charted-north-ice-6', mark:[-6530,16675]},
@@ -65,7 +65,7 @@ async function sail(page,route){
 
 (async()=>{
   fs.mkdirSync(targetDir,{recursive:true});
-  const browser=await chromium.launch({channel:'chrome',args:['--use-angle=metal','--ignore-gpu-blocklist']});
+  const browser=await launchBrowser({args:['--use-angle=metal','--ignore-gpu-blocklist']});
   try{
     const result={},routesIndex=[];
     for(const route of routes){

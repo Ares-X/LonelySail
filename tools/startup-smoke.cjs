@@ -7,7 +7,7 @@ const http=require('node:http');
 const {observeBrowserAudio}=require('./observe-browser-audio.cjs');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function checkDownload(browser) {
@@ -247,7 +247,7 @@ async function checkTempleEntry(browser) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     await checkDownload(browser);
     await checkPassages(browser);

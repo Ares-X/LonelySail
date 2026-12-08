@@ -8,7 +8,8 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {setTimeout: delay} = require('node:timers/promises');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 
@@ -26,6 +27,19 @@ async function startSite() {
     const name = pathname.endsWith('/') ? pathname.slice(1) + 'index.html' : pathname.slice(1);
     requests.push(name);
     if (!files.has(name)) return res.writeHead(404).end();
+    const hold=state.loadingRetry;
+    if (hold && name==='index.html') hold.documents++;
+    if (hold && /^assets\/audio\/detail-foley\.[a-f0-9]+\.mp3$/.test(name)) {
+      if (hold.documents===1) {
+        // Send the successful headers and a byte, then leave the response body in flight.
+        res.writeHead(200, {'Content-Type':'image/webp','Cache-Control':'no-store'});
+        res.write(files.get(name).subarray(0,1));
+        hold.responses.add(res);
+        res.once('close',()=>hold.responses.delete(res));
+        return;
+      }
+      hold.recovered++;
+    }
     if (name === 'download/lonelysail.html') res.setHeader('Content-Disposition', 'attachment; filename="lonelysail.html"');
     if (isRecording(name) && state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
     if (name.endsWith('.js')) {
@@ -135,9 +149,27 @@ async function queuedVoyage(page, site) {
   await waitForCoast(page);
   await waitForFoleyBanks(page);
   assert.equal(requests.filter(isRecording).length, 3);
-  const assets=await page.locator('script[data-game]').evaluate(script=>JSON.parse(script.dataset.assets));
-  assert.ok(assets.some(name=>name.endsWith('.glb')) && assets.some(name=>name.includes('chart-world')));
-  assert.ok(assets.every(name=>requests.includes(new URL(name,site.url).pathname.slice(1))),'All packaged game assets arrived before the helm');
+  const packaged=await page.locator('script[data-game]').evaluate(script=>({assets:JSON.parse(script.dataset.assets),
+    onDemand:JSON.parse(script.dataset.onDemand)}));
+  const path=name=>new URL(name,site.url).pathname.slice(1);
+  assert.ok(packaged.assets.some(name=>name.endsWith('.glb')) && packaged.assets.some(name=>name.includes('chart-world')));
+  const startup=packaged.assets.filter(name=>!packaged.onDemand.includes(name));
+  assert.ok(startup.every(name=>requests.includes(path(name))),'Every startup game asset arrived before the helm');
+  assert.ok(startup.some(name=>name.startsWith('assets/coast/')) && startup.some(name=>name.startsWith('assets/audio/')) &&
+    startup.some(name=>name.startsWith('assets/harbour/')) && packaged.onDemand.some(name=>name.includes('chart-world')),
+    'The coast, the recordings and the berth cargo gate the helm; the chart art does not');
+  // On-demand files start once every startup file is in the document, and every file is then retained.
+  const retained=()=>page.evaluate(names=>names.every(name=>performance.getEntriesByType('resource').some(entry=>entry.name.endsWith(name))),packaged.assets);
+  for (const deadline=Date.now()+60000; !await retained() && Date.now()<deadline;)
+    await new Promise(resolve=>setTimeout(resolve,100));
+  const timing=await page.evaluate(names=>names.map(name=>{
+    const entry=performance.getEntriesByType('resource').find(entry=>entry.name.endsWith(name));
+    return entry && [entry.startTime,entry.responseEnd];
+  }),packaged.assets);
+  assert.ok(timing.every(Boolean),'Every packaged game asset was requested');
+  const lastStartup=Math.max(...timing.filter((_,i)=>!packaged.onDemand.includes(packaged.assets[i])).map(([,end])=>end));
+  const firstOnDemand=Math.min(...timing.filter((_,i)=>packaged.onDemand.includes(packaged.assets[i])).map(([start])=>start));
+  assert.ok(firstOnDemand>=lastStartup,`On-demand files waited for the startup files (${firstOnDemand} < ${lastStartup})`);
   assert.ok(!requests.some(name=>name.startsWith('assets/discover/')),'Playing does not preload the separate promotional site');
   assert.ok(await page.locator('#departure-footer').isHidden());
   await checkBrand(page, true);
@@ -149,6 +181,14 @@ async function queuedVoyage(page, site) {
 
   assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
   await checkScene(page);
+}
+
+async function canvasCrop(page, canvas) {
+  const clip=await canvas.boundingBox();
+  assert.ok(clip && clip.width>0 && clip.height>0,'Expected a visible voyage canvas');
+  // The canvas fills the viewport; clipping captures its real pixels without entering
+  // the locator scroll/stability animation loop while the render clock is being driven.
+  return page.screenshot({clip});
 }
 
 // Keep the last map painting in flight after the production ocean starts drawing.
@@ -166,11 +206,10 @@ async function delayedResource(page, site) {
     releaseGame();
     await page.locator('html[data-scene-presented]').waitFor({state:'attached',timeout:90000});
     await checkScene(page);
-    const sea=page.locator('#c'), beforeFrame=await sea.screenshot();
+    const sea=page.locator('#c'), beforeFrame=await canvasCrop(page,sea);
     const draws=await page.evaluate(()=>window.voyageDraws);
     await page.waitForFunction(previous=>window.voyageDraws>previous,draws,{polling:100});
-    assert.notDeepEqual(await sea.screenshot(),beforeFrame,'The voyage canvas animates before the chart arrives');
-    assert.equal(await page.locator('html[data-boot=loading]:not([data-underway])').count(),1);
+    assert.notDeepEqual(await canvasCrop(page,sea),beforeFrame,'The voyage canvas animates before the chart arrives');
     const weather=await selectedWeather(page);
     await page.clock.fastForward(11000);
     const next=await selectedWeather(page);
@@ -180,32 +219,120 @@ async function delayedResource(page, site) {
     assert.equal(await selectedWeather(page),next);
     await page.clock.fastForward(2500);
     assert.notEqual(await selectedWeather(page),next);
+    // The painting is on demand: it holds back neither the ready voyage nor its departure.
+    assert.equal(await page.locator('#boot-reload').isVisible(),false,'No reload action before launch');
+    await page.locator('html[data-boot=ready]:not([data-underway])').waitFor({state:'attached'});
     await page.locator('#launch').tap();
-    await page.evaluate(()=>document.getElementById('launch').click());
-    assert.equal(await page.locator('html[data-departing][data-boot=loading]:not([data-underway])').count(),1);
+    await waitForSailing(page);
+    // A chart opened while the painting is still in flight receives it when it arrives.
+    await page.keyboard.press('g');
+    await page.locator('#chart[open]').waitFor();
+    await page.locator('#chart-local').click();
+    assert.equal(await page.evaluate(()=>!!document.getElementById('chart-landmarks').getAttribute('src')),false,
+      'The map painting is still in flight');
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
-  await waitForSailing(page);
-  // Check the stored log after the double tap using the same account the player can export.
-  await page.waitForFunction(async () => {
-    const db=await new Promise((resolve,reject)=>{
-      const request=indexedDB.open('lone-sail.harbour');
-      request.onsuccess=()=>resolve(request.result);
-      request.onerror=()=>reject(request.error);
-    });
-    try {
-      const account=await new Promise((resolve,reject)=>{
-        const request=db.transaction('accounts').objectStore('accounts').get('captain');
-        request.onsuccess=()=>resolve(request.result);
-        request.onerror=()=>reject(request.error);
-      });
-      const voyages=account?.logbook?.voyages;
-      return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
-    } finally { db.close(); }
-  },null,{polling:150});
+  await waitForChartImage(page,'chart-landmarks');
+  await checkChartImages(page,['chart-paper','chart-landmarks','chart-world-paint']);
+  await page.keyboard.press('Escape');
+  await waitForOneDeparture(page);
   await firstUseOffline(page);
 }
 
+// A startup file that stays in flight keeps the voyage loading after the launch
+// tap. Waiting remains the default; the reload action is the player's to use.
+async function stalledStartup(page, site) {
+  const asset='**/assets/audio/detail-foley.*.mp3';
+  let release,releaseGame;
+  const gameGate=new Promise(resolve=>{releaseGame=resolve;});
+  await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
+  const gate=new Promise(resolve=>{ release=resolve; });
+  await page.route(asset,async route=>{await gate; await route.continue();});
+  try {
+    await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+    await page.locator('#departure-weather').waitFor();
+    await installPassageClock(page);
+    releaseGame();
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached',timeout:90000});
+    await checkScene(page);
+    assert.equal(await page.locator('html[data-boot=loading]:not([data-underway])').count(),1);
+    assert.equal(await page.locator('#boot-reload').isVisible(),false,'No reload action before launch');
+    await page.locator('#launch').tap();
+    await page.evaluate(()=>document.getElementById('launch').click());
+    assert.equal(await page.locator('html[data-departing][data-boot=loading]:not([data-underway])').count(),1);
+    await page.getByRole('button',{name:'重新加载',exact:true}).waitFor({state:'visible'});
+  } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
+  await waitForSailing(page);
+  assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
+  await waitForOneDeparture(page);
+}
+
+// Read the actual stored log via the same account the player can export.
+async function waitForOneDeparture(page) {
+  const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
+  do {
+    const recorded=await page.evaluate(async () => {
+      const db=await new Promise((resolve,reject)=>{
+        const request=indexedDB.open('lone-sail.harbour');
+        request.onsuccess=()=>resolve(request.result);
+        request.onerror=()=>reject(request.error);
+      });
+      try {
+        const account=await new Promise((resolve,reject)=>{
+          const request=db.transaction('accounts').objectStore('accounts').get('captain');
+          request.onsuccess=()=>resolve(request.result);
+          request.onerror=()=>reject(request.error);
+        });
+        const voyages=account?.logbook?.voyages;
+        return voyages?.length===1 && voyages[0].events.filter(event=>event.id==='departure').length===1;
+      } finally { db.close(); }
+    });
+    if (recorded) return;
+    await delay(150);
+  } while (Date.now()<deadline);
+  assert.fail('Expected exactly one committed departure in the voyage log');
+}
+
+async function reloadDuringLoading(page,site) {
+  const url=site.url+'?seed=1#loading-retry-smoke';
+  const hold={documents:0,recovered:0,responses:new Set()};
+  site.loadingRetry=hold;
+  try {
+    await page.goto(url,{waitUntil:'commit'});
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
+    // Rendering can start before Chromium requests the recording; await the server's witness too.
+    const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
+    while (!hold.responses.size && Date.now()<deadline) await delay(50);
+    assert.ok(hold.responses.size>0,'Expected a live partial HTTP 200 recording response');
+    await page.evaluate(()=>localStorage.setItem('lone-sail.test-loading-retry','keep'));
+    await page.locator('#launch').tap();
+    const reload=page.getByRole('button',{name:'重新加载',exact:true});
+    await reload.waitFor({state:'visible'});
+    assert.equal(hold.documents,1,'The waiting state has not refreshed by itself');
+    assert.equal(await page.locator('html[data-boot=loading][data-departing]:not([data-underway])').count(),1);
+    await Promise.all([page.waitForNavigation({waitUntil:'commit'}),reload.tap()]);
+    assert.equal(page.url(),url,'Reload keeps the query and fragment');
+    await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached'});
+    assert.equal(hold.documents,2,'Only the manual reload requests another document');
+    assert.ok(hold.recovered>0,'The new document fetched the full recording');
+    assert.equal(await reload.isVisible(),false);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.test-loading-retry')),'keep');
+    assert.equal(await page.locator('html[data-underway]').count(),0,'The previous click is not replayed on refresh');
+    await page.locator('#launch').tap();
+    await waitForSailing(page);
+    await waitForOneDeparture(page);
+  } finally {
+    site.loadingRetry=null;
+    for (const response of hold.responses) response.destroy();
+  }
+}
+
 async function firstUseOffline(page) {
+  // The document retains every packaged file, on demand included, before the network leaves.
+  const packaged=await page.evaluate(()=>JSON.parse(document.querySelector('script[data-assets]').dataset.assets));
+  const retained=()=>page.evaluate(names=>names.every(name=>performance.getEntriesByType('resource').some(entry=>entry.name.endsWith(name))),packaged);
+  for (const deadline=Date.now()+60000; !await retained() && Date.now()<deadline;)
+    await new Promise(resolve=>setTimeout(resolve,100));
+  assert.ok(await retained(),'Every packaged game asset is retained');
   const missing=[];
   const watch=request=>{
     if (/^https?:/.test(request.url()) && /\/assets\//.test(new URL(request.url()).pathname)) missing.push(request.url());
@@ -244,7 +371,8 @@ async function firstUseOffline(page) {
 
 async function failedAsset(page,site) {
   let fail=true, attempts=0;
-  await page.route('**/chart-landmarks.*.webp',route=>{
+  // A startup file still stops the voyage before the helm; the on-demand case is lateAsset.
+  await page.route('**/assets/coast/bedrock-albedo.*.jpg',route=>{
     attempts++;
     return fail ? route.fulfill({status:503,body:'temporarily unavailable'}) : route.continue();
   });
@@ -260,7 +388,29 @@ async function failedAsset(page,site) {
   assert.equal(await page.locator('#err').innerText(),'');
 }
 
-// Observe the real driver inputs in both public entries, without importing private game state.
+// An on-demand file that fails once stops nothing: it is fetched again on its
+// own, and the chart has its painting when it opens.
+async function lateAsset(page,site) {
+  let attempts=0;
+  await page.route('**/chart-landmarks.*.webp',route=>{
+    attempts++;
+    return attempts===1 ? route.fulfill({status:503,body:'temporarily unavailable'}) : route.continue();
+  });
+  try {
+    await page.goto(site.url,{waitUntil:'domcontentloaded'});
+    await page.locator('html[data-boot=ready]').waitFor();
+    assert.equal(await page.locator('#err').innerText(),'');
+    assert.equal(attempts,1,'The failed painting is not refetched at once');
+    await waitForChartImage(page,'chart-landmarks');
+    assert.ok(attempts>=2,'The painting was requested again');
+    await page.locator('#launch').tap();
+    await waitForSailing(page);
+    await page.keyboard.press('g');
+    await page.locator('#chart[open]').waitFor();
+    await checkChartImages(page,['chart-landmarks']);
+  } finally { await page.unrouteAll({behavior:'wait'}); }
+}
+
 function observePassageGraphics() {
   const api=WebGL2RenderingContext.prototype, sources=new Set();
   const shaderSource=api.shaderSource, getLocation=api.getUniformLocation;
@@ -430,6 +580,13 @@ async function checkChartImages(page, ids) {
   assert.ok(widths.every(width=>width>0));
 }
 
+async function waitForChartImage(page, id) {
+  await page.waitForFunction(id=>{
+    const image=document.getElementById(id);
+    return !!image?.getAttribute('src') && image.naturalWidth>0;
+  },id,{polling:100,timeout:90000});
+}
+
 async function waitForCoast(page) {
   const widths=await page.locator('#coast-materials img').evaluateAll(images=>Promise.all(images.map(async image=>{
     await image.decode(); return image.naturalWidth;
@@ -560,13 +717,12 @@ async function offlineVoyage(page, site) {
 }
 
 (async () => {
-  const browser = await chromium.launch({headless:true, channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform === 'darwin' ? ['--use-angle=metal'] : []});
+  const browser = await launchBrowser();
   let site;
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,failedAsset,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,failedAsset,lateAsset,missingAudio],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);

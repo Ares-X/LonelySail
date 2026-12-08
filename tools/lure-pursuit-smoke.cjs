@@ -5,7 +5,7 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 const out=process.env.FISH_PURSUIT_CAPTURE_DIR;
 async function capture(page,name) {
@@ -119,7 +119,7 @@ async function testCase(browser,options) {
   return {id:options.id,from:states[0].distance,to:contact.distance,depth:bite.depth,wakes:hit.wakes.length};
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     const shallow=await testCase(browser,{scene:'flying-fish',id:'mahi',bait:'spoon'});
     const deep=await testCase(browser,{scene:'fishing-ledge',id:'grouper',bait:'jig',fall:14});
