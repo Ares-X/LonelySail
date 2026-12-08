@@ -196,7 +196,7 @@ const ShoreSalvage = {
         target='relic'; reach=adjacent;
       }
     }
-    this.card.dataset.target=target;
+    if (this.card.dataset.target!==target) this.card.dataset.target=target;
     this.card.hidden=!title;
     if (!title) return;
     if (byId('shore-title').textContent!==title) byId('shore-title').textContent=title;

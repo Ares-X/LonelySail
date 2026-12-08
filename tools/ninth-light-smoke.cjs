@@ -13,7 +13,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 
 const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 entry.search='?test&nostart&seed=154&graphics=safe';
-const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,
+const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,
   migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},
   ending:{south:null,west:null,archive:false,first:null,choice:null}};
 const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');
@@ -220,6 +220,40 @@ async function run() {
       }};
     }));
     await choose(page,'west-survey',()=>sailQA.Ledger.state.ninthLight.routes.west==='survey');
+    // The actual map target must be safely sounded. Position is a fixture;
+    // use the existing shore HUD and live hook transaction (not a save edit).
+    await action(page,'relic-map').tap();
+    await page.locator('#chart').waitFor();
+    const relic=await page.evaluate(()=>{
+      const p=sailQA.Chart.target;
+      return {id:p.id,x:p.x,z:p.z,clear:sailQA.Globe.clearLeg(p.x,p.z,p.x,p.z)};
+    });
+    assert.equal(relic.id,'sextant-case');assert.equal(relic.clear,true);
+    const beforeRelic=await state(page);
+    await page.evaluate(relic=>{
+      for (const panel of document.querySelectorAll('dialog[open]')) panel.close();
+      const boat=sailQA.Boat;
+      sailQA.Waves.originX=relic.x;sailQA.Waves.originZ=relic.z;
+      boat.heading=0;boat.x=Math.max(2,boat.ship.beam*.5);boat.z=0;
+      boat.area=0;boat.u=boat.v=0;boat.ground=0;
+      sailQA.ShoreSalvage.hud();
+    },relic);
+    assert.equal(await page.locator('#shore-watch').getAttribute('data-target'),'relic');
+    // Wrong-side hook does not write; correct-side hook uses the same DOM as ordinary salvage.
+    await page.evaluate(async()=>{await sailQA.ShoreSalvage.hookRelic('port');});
+    assert.equal((await state(page)).book.relic,null);
+    await page.evaluate(async relic=>{
+      const boat=sailQA.Boat;
+      sailQA.Waves.originX=relic.x;sailQA.Waves.originZ=relic.z;
+      boat.heading=0;boat.x=Math.max(2,boat.ship.beam*.5);boat.z=0;
+      boat.area=0;boat.u=boat.v=0;boat.ground=0;
+      sailQA.ShoreSalvage.hud();
+      document.querySelector('#shore-watch [data-hook="starboard"]').click();
+    },relic);
+    await page.waitForFunction(()=>!!sailQA.Ledger.state.ninthLight.relic && !sailQA.ShoreSalvage.busy);
+    assert.equal((await state(page)).coins,beforeRelic.coins);
+    await atPort(page);await office(page);
+    await choose(page,'west-relic',()=>sailQA.Ledger.state.ninthLight.routes.west==='relic');
     await choose(page,'north-west',()=>sailQA.Ledger.state.ninthLight.routes.north==='west');
     assert.equal((await state(page)).book.routes.east,null,'East route is optional');
     await action(page,'north-map').tap();
