@@ -108,6 +108,11 @@ async function contextRestore(page) {
     return {coins:sailQA.Ledger.state.coins,id:cargo.id,elapsed:cargo.elapsed};
   });
   await page.locator('#err button').waitFor();
+  const report=await page.locator('#err pre').textContent();
+  assert.match(report,/^WebGL context lost at [\d.]+ s/);
+  assert.match(report,/renderer: \S/);
+  assert.match(report,/startup: ready, scene presented, renderer ready/);
+  assert.match(report,/graphics: normal, canvas \d+×\d+/);
   assert.equal(await page.locator('dialog[open]').count(),0,'the retry stays reachable over a modal');
   assert.ok(await page.evaluate(()=>!history.state?.loneSailPosition),'freight uses its own checkpoint');
   const time = await page.evaluate(() => sailQA.S.simT);
