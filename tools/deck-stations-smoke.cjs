@@ -1,6 +1,7 @@
 // Drive deck stations through the same controls a desktop or touch player uses.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -20,8 +21,11 @@ async function desktop(browser) {
   const page=await browser.newPage({viewport:{width:810,height:510}});
   const errors=[]; page.on('pageerror',error=>errors.push(error.message));
   try {
-    await page.goto(game);
+    // The opening is one of seven live harbour passages; keep the seeded noon breeze.
+    await page.goto(game+'?seed=154');
     await page.locator('#launch').click();
+    // A key sent before the scene has its resources is only queued as a departure.
+    await waitForVoyageFrame(page);
     await page.keyboard.press('l');
     await station(page,'helm').waitFor();
     assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'deck recordings decode after launch');
@@ -125,7 +129,7 @@ async function environments(browser) {
 async function touch(browser){
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   try {
-    await page.goto(game+'?test');
+    await page.goto(game+'?test&seed=154');
     await page.locator('#launch').tap();
     await page.locator('#chart-open').tap(); await page.locator('#chart-coasts').tap();
     await page.getByRole('button',{name:/灯岬港/}).tap(); await page.locator('#passage-start').tap();

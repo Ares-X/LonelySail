@@ -41,8 +41,12 @@ async function measure(browser, file, name, scene, preset) {
         return ctx;
       };
     }, {effects, rate, seconds});
-    await page.goto(pathToFileURL(file).href + '?test' + (scene ? '&scene=' + scene : ''));
+    // The opening is a live harbour passage that rotates through seven weathers.
+    // The moored and departure trials keep to the noon breeze.
+    await page.goto(pathToFileURL(file).href + '?test' + (scene ? '&scene=' + scene : '&seed=1'));
+    if (!scene) await page.evaluate(() => window.LoneSailCover.stopDeparturePassages());
     await page.waitForFunction(() => window.sailQA?.rendererReady);
+    if (!scene) assert.equal(await page.evaluate(() => sailQA.harbourPassage?.weather), '微风');
     if (name === 'moored') {
       await page.keyboard.press('g'); await page.keyboard.press('g');
     } else {

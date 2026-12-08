@@ -1,5 +1,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -75,6 +76,8 @@ async function main() {
     });
     async function open(scene) {
       await page.goto(pathToFileURL(file).href + '?test&scene=' + scene);
+      // The scene takes the helm only once its resources are ready; keys sent before are queued as a departure.
+      await waitForVoyageFrame(page);
       await page.keyboard.press('h');
       await page.locator('#sailing-view').selectOption('2');
       await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');

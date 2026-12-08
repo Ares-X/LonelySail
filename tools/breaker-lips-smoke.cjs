@@ -1,5 +1,6 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {waitForGameControls} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -9,6 +10,8 @@ const url=pathToFileURL(qaGamePath()).href;
 async function check(page, storm) {
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
   await page.goto(url+'?test&scene=squall-passage&seed=132');
+  // The manual-frame renderer is ready only after every voyage resource is in place.
+  await waitForGameControls(page);
   const result=await page.evaluate(async storm=>{
     if (!window.sailQA?.rendererReady) throw Error(document.querySelector('#err').textContent);
     const w=sailQA.Weather;

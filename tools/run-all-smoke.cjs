@@ -111,7 +111,8 @@ for (const name of tools) {
   process.stdout.write(name.padEnd(38));
   let result;
   try {
-    result = spawnSync(process.execPath, args, { timeout, stdio: ['ignore', fd, fd] });
+    // spawnSync waits for exit even after its timeout. A child may ignore SIGTERM.
+    result = spawnSync(process.execPath, args, { timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd] });
   } finally {
     fs.closeSync(fd);
   }

@@ -14,7 +14,8 @@ const game = pathToFileURL(path.resolve(file));
 const phase = page => page.evaluate(() => sailQA.Fishing.phase);
 
 async function enter(page) {
-  await page.goto(game.href + '?test');
+  // The opening is one of seven live harbour passages; a storm opens with different canvas.
+  await page.goto(game.href + '?test&seed=154');
   await ensureUnderway(page);
   await page.keyboard.down('s'); await advance(page, .7); await page.keyboard.up('s');
   const sailingArea = await page.evaluate(() => sailQA.Boat.area);
@@ -251,7 +252,7 @@ async function main() {
     const desktop = await browser.newContext({viewport: {width: 1000, height: 680}});
     const page = await desktop.newPage();
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto(game.href);
+    await page.goto(game.href+'?seed=154');
     await page.locator('#launch').click();
     await page.locator('#fish-open').click();
     await page.locator('#fish-action').click();
@@ -328,7 +329,7 @@ async function main() {
 
     const mobile = await browser.newPage({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
     mobile.on('pageerror', e => errors.push(e.message));
-    await mobile.goto(game.href + '?test');
+    await mobile.goto(game.href + '?test&seed=154');
     await mobile.locator('#launch').tap(); await mobile.locator('#fish-open').tap();
     await mobile.locator('#fish-action').tap();
     await mobile.waitForFunction(() => sailQA.Fishing.phase === 'cast');
