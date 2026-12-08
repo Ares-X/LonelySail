@@ -1,5 +1,5 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
-import { COLOR_FORMAT, COLOR_FORMAT_NAME, canvas, gl } from './context.js';
+import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, canvas, gl } from './context.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { checkFBO, makeFBO, makeTex } from './webgl.js';
 
@@ -235,6 +235,9 @@ function allocateSceneTargets(w,h,profile) {
     }
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  // The single-sample composite target can first carry the land shaded once per
+  // pixel. Its alpha then stores a distance, which needs the half-float format.
+  RT.landImage=!!RT.ms && HAS_FLOAT;
   RT.w=w; RT.h=h; RT.profile=profile;
 }
 function inspectTargetLimits() {

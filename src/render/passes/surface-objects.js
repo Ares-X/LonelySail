@@ -138,10 +138,18 @@ function bindCampGround(P) {
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
 }
-function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, depthOnly=false) {
+// terrain selects what the land contributes to this draw:
+//   undefined  shaded land, then every object standing on the sea or shore
+//   'depth'    land depth only
+//   'shade'    shaded land only, with its distance from the eye in alpha
+//   'resolve'  land only, copying the pixels shaded by 'shade'
+//   'objects'  the objects alone, over land already in the target
+function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, terrain) {
   const W = Weather.cur, lights = [];
   let batchCount=0;
-  let P = depthOnly ? PR.islDepth : PR.isl;
+  const depthOnly=terrain==='depth' || terrain==='resolve', landOnly=depthOnly || terrain==='shade';
+  const drawLand=terrain!=='objects';
+  let P = terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
   gl.useProgram(P.p);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   if(!depthOnly){
@@ -150,6 +158,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
     gl.activeTexture(gl.TEXTURE0);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
+    setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
+  }else if(terrain==='resolve'){
+    setU(P,'uCamPos',eye); gl.uniform1i(P.u.uLand,0);
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
@@ -188,7 +199,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
         // In the mirror the eye is below the waterline and sees both sides
         // of clipped shoreline triangles. The main view sees the upward face.
         if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-        drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
+        if(drawLand)drawReliefPatches(P,I,lx,lz,vp,coastalDetail(cellPixels));
         if(!mirrored)gl.disable(gl.CULL_FACE);
       }else m=islHorizon;
     }else{
@@ -198,8 +209,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
-    if(!hasSurvey){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
-    if(depthOnly)continue;
+    if(!hasSurvey && drawLand){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
+    if(landOnly)continue;
     const batch=sceneryBatches[batchCount] ||= {meshes:[], model:M4.ident()};
     const props=batch.meshes;
     props.length=0;
@@ -227,7 +238,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     }
     if (I.light) lights.push({key:I.light,p:[lx+I.light.lx,I.light.h,lz+I.light.lz], ph:I.light.ph, d});
   }
-  if(depthOnly)return;
+  if(landOnly)return;
   P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
   gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);
