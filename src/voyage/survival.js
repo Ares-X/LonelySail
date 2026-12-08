@@ -51,7 +51,7 @@ const VoyageSurvival = {
   phase:'aboard', flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   wreckKey:'lone-sail.wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
-  fresh() { return {epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[]}; },
+  fresh() { return {epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]}; },
   init() {
     byId('voyage-climb').onclick=()=>this.climb();
     byId('wreck-return').onclick=()=>this.returnToPort();
@@ -217,7 +217,8 @@ const VoyageSurvival = {
     }
     const condition=this.condition();
     const listing=Math.abs(Boat.roll);
-    if (condition<36) this.flood=Math.min(1,this.flood+dt*(36-condition)*.0013);
+    const floodLine=Shipyard.floodThreshold(Boat.ship.id);
+    if (condition<floodLine) this.flood=Math.min(1,this.flood+dt*(floodLine-condition)*.0013);
     else if (listing<.25) this.flood=Math.max(0,this.flood-dt*.005);
     const dangerousSea=SeaRisk.current?.level>=3 && Waves.Hs>=2.3;
     const canCapsize=dangerousSea || this.flood>=.45;
@@ -384,7 +385,8 @@ const VoyageSurvival = {
     const death=this.phase==='overboard'?'溺亡':'沉船 · 船长遇难';
     this.clearDeck(true);
     const casualty={id:crypto.randomUUID(),epoch:this.epoch,archive:Ledger.state?.archiveId ?? null,
-      ship:Boat.ship.id, berth:this.berth, reason:(this.reason?this.reason+' · ':'')+reason, death, weatherTime:S.wt};
+      ship:Boat.ship.id, berth:this.berth, x:Weather.absX(), z:Weather.absZ(),
+      reason:(this.reason?this.reason+' · ':'')+reason, death, weatherTime:S.wt};
     if (!isVoyagePreview()) {
       VoyageLog.begin();
       const events=VoyageLog.pending.slice();
@@ -412,6 +414,33 @@ const VoyageSurvival = {
       if (nav.casualty?.id===casualty.id || nav.epoch!==casualty.epoch ||
           (draft.archiveId ?? null)!==casualty.archive || draft.fleet.active!==casualty.ship) return;
       if (casualty.journal) VoyageLog.merge(draft.logbook,casualty.journal);
+      const lostShip=FLEET.find(hull=>hull.id===casualty.ship);
+      const outcome={...casualty};
+      if (lostShip && lostShip.price>0) {
+        const fit=structuredClone(Shipyard.fit(lostShip.id,draft.shipyard));
+        const val=Shipyard.valuation(lostShip,draft.shipyard);
+        const shipName=Shipyard.displayName(lostShip,draft);
+        const wx=Number.isFinite(casualty.x)?casualty.x:Weather.absX();
+        const wz=Number.isFinite(casualty.z)?casualty.z:Weather.absZ();
+        if (fit.policy && fit.policy.remaining>0) {
+          fit.condition=25; fit.policy=null;
+          draft.fleet.salvage[lostShip.id]={
+            id:casualty.id, ship:lostShip.id, name:shipName, fit, valuation:val,
+            fee:val.salvageFee, scrap:val.scrap, berth:casualty.berth,
+            reason:casualty.reason, x:wx, z:wz, turn:draft.finance.turn
+          };
+          draft.finance.noClaimStreak=0;
+          draft.finance.claimPenalty=2;
+          outcome.insured=true; outcome.salvageFee=val.salvageFee; outcome.totalValue=val.total; outcome.shipName=shipName;
+        } else {
+          nav.wrecks.push({
+            id:casualty.id, ship:lostShip.id, name:shipName, reason:casualty.reason,
+            x:wx, z:wz, turn:draft.finance.turn, totalValue:val.total
+          });
+          if (nav.wrecks.length>24) nav.wrecks.shift();
+          outcome.insured=false; outcome.totalValue=val.total; outcome.shipName=shipName;
+        }
+      }
       delete draft.fleet.owned[casualty.ship];
       delete draft.shipyard[casualty.ship];
       draft.fleet.owned.sloop=true; draft.fleet.active='sloop';
@@ -419,7 +448,7 @@ const VoyageSurvival = {
       draft.offshoreMail.active=null;
       if (draft.mailRelay) draft.mailRelay.active=null;
       if (draft.fogVoyage) draft.fogVoyage.active=null;
-      Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty,crests:[]});
+      Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
     }).then(()=>{
       if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;
@@ -464,17 +493,39 @@ const VoyageSurvival = {
     bootRoot.removeAttribute('data-direct-voyage');
     PortOffice.refresh(); manualPace.sync();
   },
+  paintWreck(casualty) {
+    const ship=FLEET.find(hull=>hull.id===casualty.ship);
+    const badge=byId('wreck-badge');
+    const name=casualty.shipName || ship.name;
+    byId('wreck-title').textContent=casualty.death;
+    byId('wreck-reason').textContent=casualty.reason;
+    if (isVoyagePreview()) {
+      if (badge) badge.hidden=true;
+      byId('wreck-loss').textContent='试航结束';
+      return;
+    }
+    if (!ship.price) {
+      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent='免费兜底船'; }
+      byId('wreck-loss').textContent=`${name}与随船货物已损失。船坞备有一艘新的白鹭。`;
+      return;
+    }
+    if (casualty.insured) {
+      if (badge) { badge.hidden=false; badge.dataset.status='insured'; badge.textContent='已投保 · 登记待打捞'; }
+      byId('wreck-loss').textContent=`${name}总费用 ${casualty.totalValue} 银币，改装与帆柜已保留。回港后在船坞或钱庄付 30%（${casualty.salvageFee} 银币）即可打捞；银币不足可借打捞急救贷。随船货物与鱼获已损失。`;
+    } else if (casualty.insured===false) {
+      if (badge) { badge.hidden=false; badge.dataset.status='lost'; badge.textContent='未投保 · 永久沉没'; }
+      byId('wreck-loss').textContent=`${name}（总费用 ${casualty.totalValue} 银币）与随船货物已永久损失，海图已落下一枚沉船标。船坞备有一艘白鹭。`;
+    } else {
+      if (badge) badge.hidden=true;
+      byId('wreck-loss').textContent=`${name}与随船货物已损失，正在结算保单…`;
+    }
+  },
   report() {
-    const casualty=this.pending || Ledger.state?.navigation.casualty;
+    const casualty=Ledger.state?.navigation.casualty || this.pending;
     if (!casualty) return;
     const panel=byId('wreck-report');
-    if (!panel.open) {
-      const ship=FLEET.find(hull=>hull.id===casualty.ship);
-      byId('wreck-title').textContent=casualty.death;
-      byId('wreck-reason').textContent=casualty.reason;
-      byId('wreck-loss').textContent=isVoyagePreview()?'试航结束':`${ship.name}与随船货物已损失。船坞备有一艘白鹭。`;
-      panel.showModal();
-    }
+    this.paintWreck(casualty);
+    if (!panel.open) panel.showModal();
     this.refresh();
   },
   resetAtPort(berth) {
@@ -527,7 +578,11 @@ const VoyageSurvival = {
       setReadout(byId('swim-seconds'),`${seconds} 秒`);
       byId('voyage-climb').disabled=!this.canClimb();
     }
-    if (byId('wreck-report').open) byId('wreck-return').disabled=!!this.settling;
+    if (byId('wreck-report').open) {
+      const latest=Ledger.state?.navigation.casualty || this.pending;
+      if (latest) this.paintWreck(latest);
+      byId('wreck-return').disabled=!!this.settling;
+    }
   }
 };
 

@@ -36,20 +36,20 @@ async function takeCargo(page,kind) {
   await page.waitForFunction(expected=>sailQA.Ledger.state.freight.cargo?.kind===expected,kind);
 }
 
-async function toCape(page) {
-  await page.keyboard.press('Escape');
+async function toPort(page,id) {
+  if (await page.locator('#port-office').evaluate(el=>el.open)) await page.keyboard.press('Escape');
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
   for (let batch=0;batch<30;batch++) {
-    if (await page.evaluate(()=>{
+    if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
-        if (sailQA.PortOffice.atPort()?.id==='cape') return true;
+        if (sailQA.PortOffice.atPort()?.id===target) return true;
       }
       return false;
-    })) return;
+    },id)) return;
   }
-  throw Error('The inaugural lens shipment did not reach Cape Harbour');
+  throw Error('The voyage did not reach '+id);
 }
 
 async function regionForecast(page) {
@@ -137,23 +137,31 @@ async function earnAndBuy(page) {
   await page.keyboard.press('b');
   const danxia=page.locator('button[data-ship=junk]');
   assert.ok(await danxia.isDisabled(),'The starting 120 silver cannot buy 丹霞');
-  assert.match(await danxia.innerText(),/190/);
+  assert.match(await danxia.innerText(),/340/);
   await page.keyboard.press('Escape');
 
   await office(page);
   await takeCargo(page,'glass');
-  await toCape(page);
+  await toPort(page,'cape');
   await page.evaluate(()=>sailQA.warm(.7));
   await page.locator('#quay-deliver').waitFor();
   await page.keyboard.press('j');
   await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+  await office(page);
+  await takeCargo(page,'mail');
+  await toPort(page,'home');
+  await office(page);
+  await page.locator('[data-office-key=deliver]').click();
+  await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===2);
+  await page.keyboard.press('Escape');
   const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
-  assert.ok(before>=190,'One careful lens delivery affords 丹霞');
+  assert.ok(before>=240,'Lens + first-light bonus + return mail affords voucher 丹霞: '+before);
 
   await page.keyboard.press('b');
+  assert.match(await danxia.innerText(),/240/);
   await danxia.click();
   await page.waitForFunction(()=>sailQA.Boat.ship.id==='junk' && sailQA.Ledger.state.fleet.owned.junk);
-  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before-190);
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before-240);
   if (await page.locator('#fleet').evaluate(panel=>panel.open)) await page.keyboard.press('Escape');
   await page.keyboard.press('b');
   if (process.env.SURVIVAL_PHOTOS) {
@@ -178,7 +186,7 @@ async function earnAndBuy(page) {
   await page.keyboard.press('b');
   assert.ok(await page.locator('button[data-ship=sloop]').isDisabled(),'A ship can only be changed while docked');
   await page.keyboard.press('Escape');
-  return before-190;
+  return before-240;
 }
 
 async function warningAndCasualty(page,other,balance) {
@@ -244,7 +252,9 @@ async function warningAndCasualty(page,other,balance) {
   await page.locator('#wreck-return').waitFor();
   await other.waitForFunction(()=>!sailQA.Ledger.state.fleet.owned.junk && sailQA.Ledger.state.freight.cargo===null);
   assert.equal(await other.evaluate(()=>sailQA.Ledger.state.coins),balance);
-  assert.equal(await other.evaluate(()=>sailQA.Ledger.state.freight.completed),1);
+  assert.equal(await other.evaluate(()=>sailQA.Ledger.state.freight.completed),2);
+  assert.equal(await other.evaluate(()=>sailQA.Ledger.state.navigation.wrecks.length),1,'Uninsured wreck pins a chart marker');
+  assert.deepEqual(await other.evaluate(()=>sailQA.Ledger.state.fleet.salvage),{},'Uninsured wreck is permanently lost');
   const casualty=await other.evaluate(()=>sailQA.Ledger.state.navigation.casualty.id);
   const eventsFor=(target,id)=>target.evaluate(key=>sailQA.Ledger.state.logbook.voyages
     .find(record=>record.id===key)?.events.map(event=>event.id),id);
@@ -255,10 +265,11 @@ async function warningAndCasualty(page,other,balance) {
 
   await boot(page);
   if (await page.locator('#wreck-return').isVisible()) await page.locator('#wreck-return').click();
-  await page.waitForFunction(()=>sailQA.Boat.ship.id==='sloop' && sailQA.PortOffice.atPort()?.id==='cape');
+  await page.waitForFunction(()=>sailQA.Boat.ship.id==='sloop' && sailQA.PortOffice.atPort()?.id==='home');
   const record=await page.evaluate(()=>({active:sailQA.Boat.ship.id,junk:!!sailQA.Ledger.state.fleet.owned.junk,
-    coins:sailQA.Ledger.state.coins,cargo:sailQA.Ledger.state.freight.cargo,completed:sailQA.Ledger.state.freight.completed}));
-  assert.deepEqual(record,{active:'sloop',junk:false,coins:balance,cargo:null,completed:1});
+    coins:sailQA.Ledger.state.coins,cargo:sailQA.Ledger.state.freight.cargo,completed:sailQA.Ledger.state.freight.completed,
+    wrecks:sailQA.Ledger.state.navigation.wrecks.length}));
+  assert.deepEqual(record,{active:'sloop',junk:false,coins:balance,cargo:null,completed:2,wrecks:1});
   await page.locator('#launch').click();
   await page.waitForFunction(()=>sailQA.underway);
   const nextJournal=await page.evaluate(async()=>{

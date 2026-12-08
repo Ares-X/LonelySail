@@ -19,18 +19,18 @@ import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
-import { Freight } from './freight.js';
+import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
 
 const MailRelay = {
   lines:{
-    sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:38,
+    sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:48,
       stops:['近灯折返点','西滩折返点'],letters:[
         ['cape','栈桥木匠','帆骨纸样','木匠把纸样压在船板上，用炭笔圈住要削薄的一截。'],
         ['home','禾婆婆','灯岬家书','禾婆婆把信念给饭馆的人听，末尾的两行留到回家再读。']]},
-    mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:83,
+    mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:145,
       stops:['云影折返点','西洋折返点'],letters:[
         ['home','港口掌勺','盐货回信','掌勺读完价目，当晚把腌好的青鱼挂上梁。'],
         ['cape','守灯的阿岚','镜海外灯表','阿岚把新的灯时抄在塔门里，给晚归的海员留了一盏。']]}
@@ -184,7 +184,10 @@ const MailRelay = {
     const j=this.job,b=Ledger.state.mailRelay, box=document.createElement('section');
     box.className='fog-office relay-office';
     const title=document.createElement('strong'),words=document.createElement('p'),actions=document.createElement('div');
-    title.textContent='外海交邮'; box.append(officeIcon('route'),title,words,actions);
+    title.textContent='外海交邮'; box.append(officeIcon('route'),title);
+    const lv=j?.line==='mirror'?3:2;
+    box.append(renderWaveDifficulty({level:lv, tags:['涌浪 '+(lv===3?'中涌':'微涌'),'货约 并舷换袋']}));
+    box.append(words,actions);
     const button=(key,label,disabled=false)=>{
       const btn=document.createElement('button');btn.type='button';btn.dataset.relay=key;btn.dataset.officeKey='relay-'+key;btn.textContent=label;btn.disabled=disabled;
       actions.append(btn);

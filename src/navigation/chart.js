@@ -1139,6 +1139,30 @@ const Chart = {
       ],
     });
     this.drawRose(c,roseX,roseY,roseSize,pilot.windFrom);
+    const wrecks=Ledger.state?.navigation?.wrecks;
+    if (wrecks?.length) {
+      c.save();
+      c.strokeStyle='#6c382bb8'; c.fillStyle='#5c2f24d4';
+      c.font=(compact?10:11)+'px '+this.quill; c.textAlign='left'; c.textBaseline='middle';
+      for (const wreck of wrecks) {
+        const wy=Y(wreck.z);
+        if (wy<t-14 || wy>b+14) continue;
+        for (const copy of [-1,0,1]) {
+          const wx=X(wreck.x)+copy*period;
+          if (wx<l-14 || wx>r+14) continue;
+          c.lineWidth=1.6;
+          c.beginPath();
+          c.moveTo(wx-4,wy-4); c.lineTo(wx+4,wy+4);
+          c.moveTo(wx+4,wy-4); c.lineTo(wx-4,wy+4);
+          c.stroke();
+          c.lineWidth=2; c.strokeStyle='#f4dba9cc';
+          c.strokeText('沉 · '+wreck.name,wx+6,wy);
+          c.strokeStyle='#6c382bb8';
+          c.fillText('沉 · '+wreck.name,wx+6,wy);
+        }
+      }
+      c.restore();
+    }
     // With north up the bow rotates clockwise with compass bearing.
     c.save(); c.translate(X(ax),Y(az)); c.rotate(-Boat.heading);
     c.strokeStyle='#87422d'; c.setLineDash([3,3]); c.beginPath(); c.moveTo(0,-12); c.lineTo(0,-27); c.stroke(); c.setLineDash([]);
