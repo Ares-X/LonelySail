@@ -17,7 +17,7 @@ import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 
 /* ---------- tackle, fishing controls and the catch journal ---------- */
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
@@ -197,10 +197,8 @@ const FishGuide = {
   track(fish,ground) {
     this.target=fish; this.targetGround=fish ? ground : '';
     this.targetWeight=this.bestFor(fish,ground);
-    try {
-      if (fish) localStorage.setItem(this.targetKey,[fish.id,ground,this.targetWeight].join('@'));
-      else localStorage.removeItem(this.targetKey);
-    } catch {}
+    if (fish) writeLocal(this.targetKey,[fish.id,ground,this.targetWeight].join('@'));
+    else removeLocal(this.targetKey);
   },
   readTarget() {
     try {
@@ -698,10 +696,10 @@ const FishingHUD = {
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
     const assistKey=voyageProgressPrefix()+'fishing-line-assist';
-    try { Fishing.lineAssist=localStorage.getItem(assistKey)==='on'; } catch {}
+    Fishing.lineAssist=readLocal(assistKey)==='on';
     byId('fish-line-assist').onchange=e=>{
       Fishing.lineAssist=e.target.value==='on';
-      try { localStorage.setItem(assistKey,e.target.value); } catch {}
+      writeLocal(assistKey,e.target.value);
     };
     byId('fish-sinker').onchange = e => { Fishing.sinkerGrams=Number(e.target.value); this.update(0); };
     byId('fish-kit').onclick = () => this.openBook(true);

@@ -27,7 +27,7 @@ import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
 import { Cabin } from '../../voyage/cabin.js';
-import { FogWater } from '../../navigation/chart.js';
+import { FogWater } from '../../harbour/fog-water.js';
 import { SailTrial } from '../../navigation/pilotage.js';
 import { Fishing } from '../../fishing/angling.js';
 import { CampLife } from '../../camping/life.js';

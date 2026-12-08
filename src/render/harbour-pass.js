@@ -19,7 +19,7 @@ import { RT } from './targets.js';
 import { MirrorView } from './mirror-target.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { FogWater } from '../navigation/chart.js';
+import { FogWater } from '../harbour/fog-water.js';
 import { CampLife } from '../camping/life.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash } from './passes/vessels.js';

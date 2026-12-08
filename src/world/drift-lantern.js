@@ -1,4 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
+import { readLocal, writeLocal } from '../storage/keys.js';
 import { driftLanternId, driftLanternName } from './drift-lantern-identity.js';
 import { byId } from '../ui/dom.js';
 import { DEPARTURE, Globe } from './geography.js';
@@ -26,14 +27,12 @@ const DriftLantern = {
   init() {
     worldPropCollectors.add((pass,objects,lights)=>this.collect(pass,objects,lights));
     const select=byId('drift-lantern-mode');
-    try {
-      const saved=localStorage.getItem(this.setting);
-      if (saved==='off' || saved==='quiet') this.mode=saved;
-    } catch {}
+    const saved=readLocal(this.setting);
+    if (saved==='off' || saved==='quiet') this.mode=saved;
     select.value=this.mode;
     select.addEventListener('change',()=>{
       this.mode=select.value;
-      try { localStorage.setItem(this.setting,this.mode); } catch {}
+      writeLocal(this.setting,this.mode);
       if (this.mode==='off' && VoyageEncounters.active?.id===this.id) VoyageEncounters.end();
     });
   },

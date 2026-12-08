@@ -141,7 +141,7 @@ async function main() {
     const baseTurn=await sail(page,true), baseSpeed=await sail(page,false);
     await harbour(page);
     const original=await dockPixels(page);
-    await buy(page,'helm',84); await buy(page,'rig',36); await buy(page,'indigo',8);
+    await buy(page,'helm',102); await buy(page,'rig',78); await buy(page,'indigo',50); await buy(page,'helm',18);
     assert.ok(await page.locator('[data-shipyard="hull"]').isDisabled());
     const blue=await dockPixels(page);
     let coloured=0;
@@ -162,12 +162,12 @@ async function main() {
     const plainCondition=await reef(page);
     // A second captain can spend the same starting balance on protection and repair.
     const other=await browser.newPage(); other.on('pageerror',e=>errors.push(e.message));
-    await harbour(other); await buy(other,'hull',80);
+    await harbour(other); await buy(other,'hull',100);
     const strongCondition=await reef(other);
     assert.ok(strongCondition>plainCondition,'Stronger planks must take less damage at the same speed');
     await harbour(other);
     const repair=await other.evaluate(()=>sailQA.Shipyard.repairPrice(sailQA.Shipyard.fit(sailQA.Boat.ship.id).condition));
-    await buy(other,'repair',80-repair);
+    await buy(other,'repair',100-repair);
     assert.equal(await other.evaluate(()=>sailQA.Shipyard.fit(sailQA.Boat.ship.id).condition),100);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({baseTurn,newTurn,baseSpeed,newSpeed,plainCondition,strongCondition,coloured,repair}));

@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { courseTo, distanceText } from '../navigation/chart.js';
@@ -192,6 +193,7 @@ const FishMarket = {
           throw Error('航季收购已变动，请重看报价。');
         bonus=quote.bonus;
         market.lastSeasonSale=quote.period;
+        market.seasonSales=(market.seasonSales || 0)+1;
       }
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
       const ports=market.stock ||= {}, stock=ports[portId] ||= {};
@@ -208,7 +210,7 @@ const FishMarket = {
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
       market.order={recipe:recipe.id,port:port.id,place:port.name,terms,
-        ticket:crypto.getRandomValues(new Uint32Array(3)).join('-')};
+        ticket:randomId()};
     });
   },
   ingredients(recipe,hold) {
@@ -241,6 +243,7 @@ const FishMarket = {
         const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
         const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
         (market.lastDish ||= {})[order.port]=dish;
+        market.ordersCompleted=(market.ordersCompleted || 0)+1;
         market.order=null;
         return dish+'端上桌了。掌勺付了 '+receipt.gross+' 银币'+
           (receipt.withheld?'，其中 '+receipt.withheld+' 还了船贷，实收 '+receipt.net:'')+'。';

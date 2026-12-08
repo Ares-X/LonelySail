@@ -12,6 +12,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { Treasury } from '../harbour/treasury.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { HarbourContracts } from '../harbour/contracts.js';
+import { readLocal } from './keys.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
 
@@ -19,7 +20,7 @@ const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
 export const AccountSchema = {
   fresh() {
     return HarbourContracts.addSections({revision:0, coins:120, navigation:VoyageSurvival.fresh(), fleet:Shipyard.freshFleet(),
-      freight:{cargo:null, completed:0, lensInstalled:false,voyages:{}},
+      freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
       salvage:ShoreSalvage.fresh(), fishMarket:FishMarket.fresh(), shipyard:Shipyard.fresh(),
       journal:Naturalist.fresh(), logbook:VoyageLog.fresh(), finance:Treasury.fresh(), exploration:ChartSurvey.fresh(),
       homeBay:HomeBay.fresh(), archaeology:Archaeology.fresh()});
@@ -29,7 +30,7 @@ export const AccountSchema = {
     if (saved!==undefined && !record(saved)) throw Error('港务账本不是存档格式。');
     if (saved?.fleet===undefined) {
       if (legacyShip===undefined && !isVoyagePreview()) {
-        try { legacyShip=localStorage.getItem('lone-sail.ship'); } catch {}
+        legacyShip=readLocal('lone-sail.ship');
       }
       if (!saved && !classicHullIds.includes(legacyShip)) return this.fresh();
       if (saved?.navigation!==undefined) throw Error('航程缺少船队记录。');
@@ -67,6 +68,10 @@ export const AccountSchema = {
         if (name && [...name].length<=Shipyard.nameLimit) fit.name=name;
         else delete fit.name;
       }
+      if (fit.policy!==undefined && fit.policy!==null && (!record(fit.policy) ||
+          !Number.isSafeInteger(fit.policy.remaining) || fit.policy.remaining<1 || fit.policy.remaining>Shipyard.insuranceTerm ||
+          !Number.isSafeInteger(fit.policy.total) || fit.policy.total<fit.policy.remaining))
+        throw Error('船险保单无效：'+id);
     }
     Naturalist.validateDiscoveries(saved.journal.discoveries);
     Archaeology.validate(saved.archaeology);
@@ -75,11 +80,27 @@ export const AccountSchema = {
     if (fleet.owned.sloop!==true || fleet.owned[fleet.active]!==true ||
         Object.entries(fleet.owned).some(([id,owned])=>owned!==true || !FLEET.some(ship=>ship.id===id)))
       throw Error('船队记录无效。');
+    for (const [id,item] of Object.entries(fleet.salvage)) {
+      if (id==='sloop' || fleet.owned[id] || !FLEET.some(ship=>ship.id===id) || !record(item) ||
+          typeof item.id!=='string' || !item.id || item.ship!==id || !record(item.fit) ||
+          !Number.isSafeInteger(item.fee) || item.fee<0 || !Number.isSafeInteger(item.scrap) || item.scrap<0 ||
+          !Number.isFinite(item.x) || !Number.isFinite(item.z))
+        throw Error('待打捞记录无效：'+id);
+    }
     const nav=saved.navigation, position=nav.position;
     if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
-        nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)))
+        nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
+        nav.wrecks.length>24 || nav.wrecks.some(w=>!record(w) || typeof w.id!=='string' || !w.id ||
+          !FLEET.some(ship=>ship.id===w.ship) || typeof w.name!=='string' || typeof w.reason!=='string' ||
+          !Number.isFinite(w.x) || !Number.isFinite(w.z)))
       throw Error('航程记录无效。');
+    if (!Number.isSafeInteger(saved.finance.noClaimStreak) || saved.finance.noClaimStreak<0 ||
+        !Number.isSafeInteger(saved.finance.claimPenalty) || saved.finance.claimPenalty<0)
+      throw Error('船险优待记录无效。');
+    const ts=saved.freight.tradeSeason;
+    if (![ts.index,ts.small,ts.large].every(n=>Number.isSafeInteger(n) && n>=0))
+      throw Error('航季贸易配额无效。');
     if (position!==null && (!record(position) || !FLEET.some(ship=>ship.id===position.ship) ||
         ![position.x,position.z,position.heading,position.u,position.v,position.area,position.sheet,position.hour,
           position.weatherTime,position.waveTime,position.flood].every(Number.isFinite) ||

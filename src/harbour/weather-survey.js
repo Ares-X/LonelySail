@@ -5,9 +5,8 @@ import { Waves } from '../world/waves.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { underway } from '../voyage/routes.js';
-import {
-  Chart, TempleView, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText
-} from '../navigation/chart.js';
+import { Chart, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
@@ -15,7 +14,7 @@ import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
-import { Freight } from './freight.js';
+import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { CampShore } from '../camping/shore.js';
 
@@ -24,7 +23,7 @@ const WeatherSurvey = {
   section:'weatherSurvey',
   station:{tab:'weather-survey',group:'aboard',label:'外海测候',short:'测候',icon:'compass'},
   chartMarks() { return this.active?.phase==='survey' ? this.sites : []; },
-  id:'squall-observation-v1', portId:'cape', pay:150, minDepth:4, maxSpeed:2.5,
+  id:'squall-observation-v1', portId:'cape', pay:260, minDepth:4, maxSpeed:2.5,
   sites:[
     {id:'channel-station', name:'风口测候区', dx:2700, dz:-850,
       description:'驶入海峡风口。雨墙和涌浪变化快，靠近前先看短期预报。'},
@@ -51,7 +50,7 @@ const WeatherSurvey = {
     if (book.version!==1 || active && receipt ||
         active!==null && (!idOK(active?.id) || typeof active.owner!=='string' || !active.owner ||
           (active.phase==='survey' ? active.reading!==null : active.phase!=='return' || !readingOK(active.reading,active.id))) ||
-        receipt!==null && (!idOK(receipt?.id) || receipt.port!==this.portId || receipt.gross!==this.pay ||
+        receipt!==null && (!idOK(receipt?.id) || receipt.port!==this.portId || ![150,this.pay].includes(receipt.gross) || // 150: pay before the rebalance
           !Number.isSafeInteger(receipt.net) || !numberIn(receipt.net,0,receipt.gross) || !readingOK(receipt.reading,receipt.id)))
       throw Error('外海测候簿记录无效。');
   },
@@ -127,7 +126,10 @@ const WeatherSurvey = {
   office(root,port) {
     const {active,receipt}=Ledger.state.weatherSurvey;
     const heading=document.createElement('h3'), words=document.createElement('p');
-    heading.className='freight-section-title'; heading.append(officeIcon('compass'),'外海测候'); root.append(heading,words);
+    heading.className='freight-section-title'; heading.append(officeIcon('compass'),'外海测候');
+    root.append(heading);
+    root.append(renderWaveDifficulty({level:3, tags:['涌浪 强涌','能见 雨雾','续航 跨海','货约 减速观测']}));
+    root.append(words);
     if (receipt) {
       words.textContent='已在'+this.port.name+'交回测候簿，实收 '+receipt.net+' 银币。';
       const reading=document.createElement('p'); reading.textContent=this.readingText(receipt.reading); root.append(reading);

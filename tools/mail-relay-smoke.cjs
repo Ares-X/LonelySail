@@ -152,7 +152,7 @@ async function main(){
     await peer.locator('[data-relay=deliver]').click();await peer.waitForFunction(()=>!sailQA.MailRelay.job);
     assert.ok(await peer.evaluate(()=>window.duplicatePost));
     const settled=await peer.evaluate(()=>({coins:sailQA.Ledger.state.coins,done:sailQA.Ledger.state.mailRelay.done.sound,reply:sailQA.Ledger.state.mailRelay.last.reply}));
-    assert.equal(settled.coins-money,38);assert.equal(settled.done,1);
+    assert.equal(settled.coins-money,48);assert.equal(settled.done,1);
     await peer.locator('[data-relay=start-sound]').click();await peer.waitForFunction(()=>!!sailQA.MailRelay.live);
     assert.equal(await peer.evaluate(()=>sailQA.MailRelay.letter(sailQA.MailRelay.live)[1]),'禾婆婆');
     await peer.locator('[data-relay=cancel]').click();await peer.waitForFunction(()=>!sailQA.MailRelay.job);

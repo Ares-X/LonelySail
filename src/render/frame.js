@@ -15,7 +15,8 @@ import { cloudNoise, reflectionTex, shadowTex, showerDepth, showerLight } from '
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { TempleView, templeSite } from '../navigation/chart.js';
+import { templeSite } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
@@ -89,6 +90,11 @@ function drawVoyageFrame(omit, timer) {
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
+  // Overlapping ridges and both faces of the clipped shore would each run the
+  // whole land shader. Their depth goes first, as it does for the main view.
+  gl.colorMask(false,false,false,false);
+  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
+  gl.colorMask(true,true,true,true);
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
