@@ -1,7 +1,7 @@
 import { bootRoot, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { QS, fromRlyeh, voyage } from './catalog.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Fishing } from '../fishing/angling.js';

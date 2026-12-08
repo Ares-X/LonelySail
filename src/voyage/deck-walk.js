@@ -4,7 +4,7 @@ import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { cancelSailingButtons } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';

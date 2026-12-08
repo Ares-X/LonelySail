@@ -13,7 +13,7 @@ import { seaDensity, waterplanes } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from './routes.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { UI } from '../ui/hud.js';

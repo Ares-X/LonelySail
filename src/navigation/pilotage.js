@@ -6,9 +6,9 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import {
-  Chart, FogWater, TempleView, bearingDeg, chartLeg, courseTo, passageRoom
-} from './chart.js';
+import { Chart, bearingDeg, chartLeg, courseTo, passageRoom } from './chart.js';
+import { FogWater } from '../harbour/fog-water.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';

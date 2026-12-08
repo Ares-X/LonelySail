@@ -316,7 +316,7 @@ class EncounterNetwork {
     }
     const desc=message.description;
     if (message.type!=='signal' || peer.receivedDescription || desc?.type!==(peer.offerer ? 'answer' : 'offer') ||
-        typeof desc.sdp!=='string' || desc.sdp.length>16000) return;
+        typeof desc.sdp!=='string' || desc.sdp.length>12000) return;
     peer.receivedDescription=true;
     this.acceptDescription(peer,desc).catch(()=>this.failPeer(peer));
   }

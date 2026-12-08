@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
@@ -57,7 +58,7 @@ const VoyageLog = {
     this.mayResume=false;
     const restored=resumed && this.validId(resumed.id) && Number.isSafeInteger(resumed.started) &&
       resumed.started>0 && resumed.started<=8640000000000000;
-    this.id=restored ? resumed.id : crypto.getRandomValues(new Uint32Array(3)).join('-');
+    this.id=restored ? resumed.id : randomId();
     this.started=restored ? resumed.started : Date.now();
     this.port=this.portCandidate=PortOffice.atPort();
     this.weather=skyReading(Weather.cur)[1];

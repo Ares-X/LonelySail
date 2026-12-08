@@ -5,7 +5,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   push:
     branches: [release/next]
-    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/chromium.cjs']
+    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs']
   workflow_dispatch:
 
 permissions:
@@ -87,7 +87,8 @@ jobs:
     needs: scenarios
     if: needs.scenarios.outputs.gameplay != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Leave room for setup and the runner to print its own timeout failure.
+    timeout-minutes: 17
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.scenarios.outputs.gameplay) }}

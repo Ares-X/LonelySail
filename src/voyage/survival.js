@@ -23,7 +23,9 @@ import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
 import { HomeBay } from './home-bay.js';
-import { TempleView, bearingText } from '../navigation/chart.js';
+import { bearingText } from '../navigation/chart.js';
+import { removeLocal, writeLocal } from '../storage/keys.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -400,7 +402,7 @@ const VoyageSurvival = {
     Boat.area=0;
     this.refresh();
     if (isVoyagePreview()) return;
-    try { localStorage.setItem(this.wreckKey,JSON.stringify(casualty)); } catch {}
+    writeLocal(this.wreckKey,JSON.stringify(casualty));
     this.settle().catch(error=>{UI.toast(error.message); this.report();});
   },
   settle() {
@@ -448,7 +450,7 @@ const VoyageSurvival = {
       if (draft.fogVoyage) draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
     }).then(()=>{
-      if (this.wreckReceipt()?.id===casualty.id) try { localStorage.removeItem(this.wreckKey); } catch {}
+      if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;
     }).finally(()=>{ this.settling=null; this.refresh(); });
     return this.settling;
@@ -557,12 +559,13 @@ const VoyageSurvival = {
       if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
     }
     const a=this.lookout, notice=byId('voyage-danger'), bug=byId('wave-bug');
-    notice.hidden=!a || this.phase!=='aboard' || a.seconds<=0;
+    notice.hidden=!underway || !a || this.phase!=='aboard' || a.seconds<=0;
     bug.setAttribute('visibility',notice.hidden?'hidden':'visible');
     if (!notice.hidden) {
       bug.setAttribute('transform',`rotate(${-(a.bearing-Boat.heading)/radiansPerDegree} 32 32)`);
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
-      setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · 收帆迎浪`);
+      const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
+      setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
     }
     const water=byId('voyage-waterline');
     const condition=this.condition();

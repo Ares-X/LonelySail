@@ -5,7 +5,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 const action=(page,key)=>page.locator('[data-office-key="weather-survey-'+key+'"]');
 
@@ -25,8 +25,7 @@ async function stationFixture(page,id,period=0) {
 }
 
 async function report() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   await context.route(/^https?:/,request=>request.abort());
   const page=await context.newPage(), errors=[];

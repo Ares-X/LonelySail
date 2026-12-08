@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {grantFixtureHull}=require('./fleet-fixture.cjs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 const names={sloop:'夜潮',corsair:'Marea Alta',junk:'<b>青湾</b>',catamaran:'آفتاب', 'black-pearl':'极夜船 🌙'};
 
@@ -136,9 +136,7 @@ async function restoring(browser,archive) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:
-      process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser({args:process.env.SHIP_IDENTITY_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
   try {
     const page=await browser.newPage({viewport:{width:900,height:640}}), errors=[];
     page.on('pageerror',error=>errors.push(error.message));

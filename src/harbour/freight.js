@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
 import { byId, confirmAction } from '../ui/dom.js';
@@ -7,7 +8,8 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
-import { Chart, TempleView, chartLeg, courseTo } from '../navigation/chart.js';
+import { Chart, chartLeg, courseTo } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { fishingBedAt } from '../fishing/grounds-and-gear.js';
@@ -27,7 +29,7 @@ const rlyehSurveyMark={
 };
 
 const Freight = {
-  owner:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  owner:randomId(4),
   voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
   routes:{
     offshore:{name:'云镜海外运单',kg:220,grade:2,pay:210,minPay:105,
@@ -110,7 +112,7 @@ const Freight = {
       const from=PortOffice.atPort();
       if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
       const to=HARBOURS.find(p=>p!==from);
-      const cargo={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),
+      const cargo={id:randomId(),
         owner:this.owner, kind, origin:from.id, destination:to.id,
         x:Weather.absX(), z:Weather.absZ(), elapsed:0, condition:1};
       const route=this.routes[kind];

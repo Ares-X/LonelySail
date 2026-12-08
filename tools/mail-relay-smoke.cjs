@@ -4,16 +4,17 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 async function main(){
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     const touch=!!process.env.RELAY_TOUCH;
     const context=await browser.newContext({viewport:touch?{width:390,height:844}:{width:1060,height:740},hasTouch:touch});
     const p=await context.newPage(),errors=[];
     p.on('pageerror',e=>errors.push(e.message));
-    const url=pathToFileURL(path.resolve(process.argv[2]||qaGamePath())).href+'?test';
+    // The opening is one of seven live harbour passages. Keep the seeded dusk clearing: the
+    // sloop can only match the mail boat's pace once the wind has filled in.
+    const url=pathToFileURL(path.resolve(process.argv[2]||qaGamePath())).href+'?test&seed=2';
     const ready=async page=>{
       await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
       // The test clock owns the first frame. Present the restored voyage before using its cockpit.

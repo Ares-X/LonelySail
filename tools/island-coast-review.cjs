@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const routes = [
   {id:'ordinary', name:'普通山岛', start:[-273773,55115]},
@@ -151,8 +151,7 @@ async function main() {
   fs.mkdirSync(output,{recursive:true});
   const url=pathToFileURL(html); url.searchParams.set('test',''); url.searchParams.set('scene','01');
   const sourceSha256=hashGame(), index=[];
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     let candidates=routes;
     if(generated){

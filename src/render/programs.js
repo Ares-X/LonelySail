@@ -14,7 +14,7 @@ import {
   FS_BRIGHT, FS_COMP, FS_DOWN, FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, FS_UP,
   VS_GLOW
 } from '../shaders/composite.js';
-import { FS_ISL, FS_ISL_DEPTH, VS_ISL } from '../shaders/shore.js';
+import { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL } from '../shaders/shore.js';
 
 const PR = {
   sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
@@ -30,6 +30,7 @@ const PR = {
   plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
   shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
   islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
+  islResolve: program(VS_ISL, FS_ISL_RESOLVE, 'island resolve'),
   isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
   rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),

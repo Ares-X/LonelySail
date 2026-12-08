@@ -17,8 +17,14 @@ async function restartGraphics() {
   if (graphicsRestarting) return;
   graphicsRestarting=true;
   const reload=()=>{
-    if (graphicsRetryURL && graphicsRetryURL!==location.href) location.replace(graphicsRetryURL);
-    else location.reload();
+    const url=new URL(graphicsRetryURL || location.href);
+    url.searchParams.set('graphics','safe');
+    if (url.href!==location.href) {
+      // Keep the current history entry and its pending departure/position.
+      try { history.replaceState(history.state,'',url); }
+      catch { if (graphicsRetryURL) { location.replace(url.href); return; } }
+    }
+    location.reload();
   };
   if (pendingVoyageWrites) {
     const notice=setTimeout(()=>{
