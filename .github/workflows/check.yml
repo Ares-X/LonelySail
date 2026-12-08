@@ -5,7 +5,7 @@ on:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   push:
     branches: [release/next]
-    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs']
+    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/**', '.github/workflows/check.yml']
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,9 @@ permissions:
 
 concurrency:
   group: source-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A merge burst must not keep restarting the release/next regression. Let the
+  # running one finish; GitHub replaces the pending one with the newest push.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   release-source:
@@ -63,6 +65,9 @@ jobs:
   scenarios:
     if: github.event_name != 'pull_request' || (github.base_ref == 'main' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
       gameplay: ${{ steps.suite.outputs.gameplay }}
     steps:
@@ -72,12 +77,18 @@ jobs:
       - name: Select gameplay checks
         id: suite
         env:
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ && ! "$BEFORE" =~ ^0+$ ]]; then
-            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
-            checks=$(git diff --name-only --no-renames -z "$BEFORE" "$GITHUB_SHA" | node .github/ci/select-gameplay.cjs)
+          # Compare with the last push that passed, so changes whose run failed
+          # or was replaced while pending are still covered.
+          base=''
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          fi
+          if [[ -n "$base" ]]; then
+            git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base"
+            checks=$(git diff --name-only --no-renames -z "$base" "$GITHUB_SHA" | node .github/ci/select-gameplay.cjs)
           else
             checks=$(node .github/ci/select-gameplay.cjs main </dev/null)
           fi
@@ -87,8 +98,7 @@ jobs:
     needs: scenarios
     if: needs.scenarios.outputs.gameplay != ''
     runs-on: ubuntu-latest
-    # Leave room for setup and the runner to print its own timeout failure.
-    timeout-minutes: 17
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.scenarios.outputs.gameplay) }}
@@ -100,6 +110,8 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      # Run the one script directly: its progress reaches the log with timestamps.
       - name: Run headless gameplay
         env:
           SMOKE: ${{ matrix.check }}
@@ -107,4 +119,4 @@ jobs:
           PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
           google-chrome --version
-          npm test -- "$SMOKE-smoke.cjs"
+          node "tools/$SMOKE-smoke.cjs"

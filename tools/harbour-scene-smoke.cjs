@@ -362,6 +362,8 @@ async function entry(browser, base, forceSrgb=false) {
 }
 
 async function main() {
+  const group=process.env.SMOKE_GROUP;
+  if (group && !['web','offline','srgb-recovery'].includes(group)) throw Error('Unknown SMOKE_GROUP: '+group);
   const pages = renderBuild(true,{diagnostics:true});
   const server = http.createServer((request,response) => {
     const name = new URL(request.url,'http://localhost').pathname.slice(1) || 'index.html';
@@ -378,10 +380,10 @@ async function main() {
     await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
     const online = 'http://127.0.0.1:' + server.address().port + '/';
     browser = await launchBrowser();
-    await entry(browser,online);
-    await entry(browser,pathToFileURL(offline).href);
-    await entry(browser,online,true);
-    console.log('Online and offline Three harbour, night lamps, main and mirror geometry, sRGB storage and voyage recovery passed.');
+    if (!group || group==='web') await entry(browser,online);
+    if (!group || group==='offline') await entry(browser,pathToFileURL(offline).href);
+    if (!group || group==='srgb-recovery') await entry(browser,online,true);
+    console.log('Harbour scene passed:',group || 'web, offline and srgb-recovery');
   } finally {
     await browser?.close();
     if (server.listening) await new Promise(resolve=>server.close(resolve));

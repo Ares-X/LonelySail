@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
 const groups = {
-  'web-entry': ['departure', 'recovery', 'offline', 'website'],
+  'web-entry': ['departure', 'recovery', 'retry', 'offline', 'website'],
+  'harbour-scene': ['web', 'offline', 'srgb-recovery'],
   'camp-voyage': ['desktop-web', 'touch-offline']
 };
 function jobsFor(check) {
@@ -13,7 +14,7 @@ function jobsFor(check) {
 }
 const checks = [];
 const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
-  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', 'tools/browser.cjs', 'tools/run-all-smoke.cjs',
+  'tools/qa-build.cjs', 'tools/qa-bundle.cjs', 'tools/browser.cjs', '.github/workflows/check.yml',
   '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs', 'package.json', 'package-lock.json'];
 function touched(paths) {
   return paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path));

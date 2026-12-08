@@ -55,14 +55,14 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 18);
+  assert.equal(release.length, 21);
   assert.ok(release.includes('local-cache'));
   assert.deepEqual(select(['src/game-entry.js']), release);
 });
 
 test('shared browser harness and selector changes trigger the full matrix', () => {
   const expected = select([], 'main');
-  for (const file of ['tools/browser.cjs','tools/run-all-smoke.cjs','.github/ci/select-gameplay.cjs']) {
+  for (const file of ['tools/browser.cjs','.github/workflows/check.yml','.github/ci/select-gameplay.cjs']) {
     assert.deepEqual(select([file]), expected, file);
   }
 });

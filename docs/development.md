@@ -38,7 +38,9 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 
 构建后可以断网，双击根目录的 `lonelysail.html` 试玩。该文件和 `dist/` 都是本地生成物。Pages 将相同的离线 HTML 随网页一起发布，在[预生产下载](https://lonelysail-staging.pages.dev/download/lonelysail.html)或[正式下载](https://lonelysail.app/download/lonelysail.html)取得对应版本。通过 GitHub 查看 README 时，离线版链接指向正式下载。
 
-每个 PR 都会运行网页启动与单文件断网开航检查。PR 涉及的模块决定其余无头玩法检查；从 `release/next` 晋级 `main` 时会覆盖全部代表场景。CI 检查交互和游戏状态，帧时间仍通过本机 GPU 性能评估。
+目标为 `release/next` 的 PR 只运行 `npm run check`。合入后，CI 按上一次通过以来改动的模块选择无头玩法检查（`.github/ci/select-gameplay.cjs`）；`release/next → main` 的待审发布 PR 和手动运行覆盖全部代表场景。CI 检查交互和游戏状态，帧时间仍通过本机 GPU 性能评估。
+
+CI 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；新增等待沿用默认值，不要写更短的超时。单个玩法任务超过 12 分钟会被终止，接近时拆成 `SMOKE_GROUP`。
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 
