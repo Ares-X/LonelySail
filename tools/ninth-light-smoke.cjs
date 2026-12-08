@@ -13,7 +13,8 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 
 const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 entry.search='?test&nostart&seed=154&graphics=safe';
-const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true};
+const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,
+  migration:{star:null,fish:null,archived:false,compared:false}};
 const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');
 const shots=process.env.STORY_QA_DIR;
 
@@ -201,6 +202,13 @@ async function run() {
         port:'home',bearings:2,pay:96,withheld:0};
     }));
     await choose(page,'mail-captain',()=>sailQA.Ledger.state.ninthLight.mail==='captain');
+    // Actual fourth-chapter archive controls, not a simulated story-completion flag.
+    assert.equal(await action(page,'migration-compare').count(),0);
+    await choose(page,'migration-archive',()=>sailQA.Ledger.state.ninthLight.migration.archived);
+    await choose(page,'migration-compare',()=>sailQA.Ledger.state.ninthLight.migration.compared);
+    assert.equal(await action(page,'east-map').isVisible(),true);
+    assert.equal(await action(page,'west-map').isVisible(),true);
+    await capture(page,'ninth-light-migration');
     const completed=await state(page);
     assert.equal(completed.coins,421);
     assert.equal(completed.freight.completed,0);
@@ -231,6 +239,19 @@ async function run() {
     await choose(page,'compare',()=>sailQA.Ledger.state.ninthLight.compared);
     await choose(page,'mail-archive',()=>sailQA.Ledger.state.ninthLight.mail==='archive');
     assert.equal((await state(page)).coins,120);
+    // A field-note fixture represents a prior successful observation. This
+    // checks the real harbour comparison, chart marker and save restoration;
+    // it does not substitute for a camera-render acceptance test.
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+      const star=sailQA.SeaRegions.places.find(sea=>sea.id==='star-tide');
+      draft.ninthLight.migration.star={title:'星潮夜游',source:'note',clock:'00:48',x:star.x,z:star.z,bearing:72};
+    }));
+    await choose(page,'migration-compare',()=>sailQA.Ledger.state.ninthLight.migration.compared);
+    assert.equal((await state(page)).book.migration.archived,false);
+    await action(page,'migration-mark-star').tap();
+    await page.locator('#chart').waitFor();
+    assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),'migration-star');
+    await page.evaluate(()=>document.getElementById('chart').close());
     await island(page);
     await choose(page,'pine-original',()=>sailQA.Ledger.state.ninthLight.pine==='original');
     await choose(page,'note-weather',()=>sailQA.Ledger.state.ninthLight.note==='weather');
@@ -239,7 +260,7 @@ async function run() {
     assert.deepEqual((await state(page)).book,backup.account.ninthLight,'Practice story choices leave the formal account intact');
     assert.equal((await state(page)).coins,421);
     assert.deepEqual(errors,[]);
-    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapter 1–3, archive route, backup/reload, practice isolation and mobile layout passed.');
+    console.log('Ninth Light: real harbour and island controls, old archive, early discovery, movement race, cross-tab choice, chapter 1–4, archive and prior-observation routes, backup/reload, practice isolation and mobile layout passed.');
   } finally {
     await context.close();
     await browser.close();

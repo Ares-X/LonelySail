@@ -169,6 +169,7 @@ test('migration accepts a real regional sighting before the letter, and keeps it
   assert.throws(()=>recordMigrationSighting(a,'star',{...star,x:fish.x,z:fish.z}),/海域/);
   assert.throws(()=>recordMigrationSighting(a,'star',{...star,bearing:360}),/海域/);
   assert.equal(recordMigrationSighting(a,'star',star),true);
+  assert.equal(coastalWork(a),'journal','a written field observation is a real voyage accomplishment');
   assert.equal(recordMigrationSighting(a,'star',{...star,bearing:180}),false);
   assert.equal(recordMigrationSighting(a,'fish',fish),true);
   assert.equal(storyChapter(a),1);

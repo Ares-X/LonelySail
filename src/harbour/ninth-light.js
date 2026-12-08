@@ -280,7 +280,7 @@ const NinthLight={
       if (!entry) continue;
       this.paper(collected,'migration-'+kind,entry.title,
         [label+' · '+entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z),
-          '这一刻游向 '+String(entry.bearing).padStart(3,'0')+'°。'],
+          '镜内游向约 '+String(entry.bearing).padStart(3,'0')+'°。'],
         entry.source==='photo'?'亲历 · 摄影记录':'亲历 · 观察笔记');
       button(actions(collected),'migration-mark-'+kind,'标记这次见闻的船位',()=>UI.locateOnChart({
         id:'migration-'+kind,kind:'sounding',name:entry.title,x:entry.x,z:entry.z,R:8,radius:25,description:label+' · '+entry.clock

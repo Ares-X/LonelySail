@@ -25,6 +25,7 @@ export function coastalWork(account) {
   if (account.salvage.landed>0 || Object.values(account.salvage.returned).some(items=>items.length>0)) return 'salvage';
   if (Object.values(account.fishMarket.hold).some(lot=>lot.count>0)) return 'fish';
   if (account.journal.discoveries.length || account.journal.photos.length ||
+      account.ninthLight.migration.star || account.ninthLight.migration.fish ||
       account.ninthLight.pine==='original' || account.ninthLight.pine==='copy') return 'journal';
   return null;
 }

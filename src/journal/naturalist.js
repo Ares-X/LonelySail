@@ -104,11 +104,12 @@ const Naturalist = {
       const toward=compassPoint(bearingDeg(-nearby.heading));
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
-    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    const encounterClue=VoyageEncounters.cameraClue();
+    let text=encounterClue || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
-    if (field && !this.lastSighting && !VoyageEncounters.cameraClue()) text=water.id===migrationWaters.star?'夜里看近处水面，找游动的蓝光。':'留意船首两侧贴浪飞过的鱼。';
+    if (field && (!this.lastSighting || S.t-this.lastSighting.time>=42) && !encounterClue) text=water.id===migrationWaters.star?'夜里看近处水面，找游动的蓝光。':'留意船首两侧贴浪飞过的鱼。';
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
     if (byId('nature-trace').textContent!==note) byId('nature-trace').textContent=note;
   },
@@ -119,7 +120,8 @@ const Naturalist = {
   subject(fieldOnly=false) {
     let best=null;
     const vp=Cam.vp, groups=new Map();
-    const water=SeaRegions.at(Weather.absX(),Weather.absZ())?.id;
+    const where=VoyageLog.position();
+    const water=SeaRegions.at(where.x,where.z)?.id;
     const direction=(dx,dz)=>Math.round(bearingDeg(Math.atan2(-dx,dz)))%360;
     function consider(omit,title,p,span,encounter,field,bearing) {
       if (fieldOnly && !field) return;
@@ -174,8 +176,10 @@ const Naturalist = {
       const light=DriftLantern.sighting(lantern);
       if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
     }
-    return best && {omit:best.omit,title:best.title,encounter:best.encounter,field:best.field,
-      patches:(groups.get(best.omit) || [best]).sort((a,b)=>a.score-b.score).slice(0,16)};
+    if (!best) return null;
+    const patches=groups.get(best.omit) || [best];
+    return {omit:best.omit,title:best.title,encounter:best.encounter,field:best.field,
+      patches:best.field ? patches.sort((a,b)=>a.score-b.score).slice(0,16) : patches};
   },
   async capture(asNote=false) {
     if (!rendererReady || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
