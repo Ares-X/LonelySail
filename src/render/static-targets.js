@@ -1,4 +1,4 @@
-import { imageReady } from '../startup/cover-state.js';
+import { graphicsRecoveryMode, imageReady } from '../startup/cover-state.js';
 import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, gl } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { checkFBO, makeFBO, makeTex, program } from './webgl.js';
@@ -167,9 +167,11 @@ void main(){
   o=${HAS_FLOAT ? 'vec4(sMed,sCap)' : 'clamp(vec4(.5)+vec4(sMed,sCap)*.5,0.,1.)'};
 }`, 'ocean spectral detail');
 function bakeSurfaceTexture(material,format,label) {
-  const size=1024, tex=gl.createTexture();
+  // Recovery keeps the same periodic spectra at a lower sampling density.
+  // This cuts startup fragment work without changing simulation or normal quality.
+  const size=graphicsRecoveryMode ? 512 : 1024, tex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.texStorage2D(gl.TEXTURE_2D,11,format,size,size);
+  gl.texStorage2D(gl.TEXTURE_2D,Math.log2(size)+1,format,size,size);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   const filter=gl.getExtension('EXT_texture_filter_anisotropic');
