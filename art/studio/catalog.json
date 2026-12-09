@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "treasure-chest",
+    "version": "v2-saltworn-static",
+    "title": "宝箱 · 盐蚀船用静态版",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "封闭船用静态陈设，保留拱盖、锁扣及铆钉；盐蚀近景及远景两个档位。不带开箱动作或玩法。",
+    "model": "art/studio/treasure-chest/v2-saltworn-static/model.glb",
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/treasure-chest/v2-saltworn-static/lod-2.glb"
+      }
+    ],
+    "images": [
+      {
+        "file": "art/studio/treasure-chest/v2-saltworn-static/preview.webp",
+        "label": "接地预览",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/treasure-chest/v2-saltworn-static/preview-compare.webp",
+        "label": "同机位三档对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/treasure-chest/v2-saltworn-static/preview-detail.webp",
+        "label": "锁扣和铆钉近景",
+        "kind": "preview"
+      }
+    ]
   }
 ]

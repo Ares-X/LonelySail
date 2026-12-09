@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "treasure-chest",
+    "version": "v2-saltworn-static",
+    "publish": false,
+    "thumbnail": "art/studio/treasure-chest/v2-saltworn-static/preview.webp"
   }
 ]
