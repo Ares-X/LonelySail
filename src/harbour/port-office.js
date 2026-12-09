@@ -21,6 +21,9 @@ import { Freight, renderTreasury, renderWaveDifficulty } from './freight.js';
 import { FogVoyage } from './fog-voyage.js';
 import { activateVoyageAudio, setSail } from '../startup/voyage.js';
 import { HarbourContracts } from './contracts.js';
+import { FLEET_SPECS } from '../vessels/fleet-catalog.js';
+import { isVoyagePreview } from '../voyage/catalog.js';
+import { nextVoyageChoices, renderNextVoyage } from './next-voyage.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
@@ -112,6 +115,7 @@ const PortOffice = {
     const contract=HarbourContracts.forTab(this.tab);
     if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
+    else if (this.tab==='next') this.nextVoyage(port);
     else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
     else if (this.tab==='journal') {
@@ -150,6 +154,26 @@ const PortOffice = {
       PassagePilot.sync(pilot);
       this.status.textContent=depart?'眼下风向或水深不便引航，先自己掌舵。':'已在罗盘标出'+port.name;
     }
+  },
+  nextVoyage(port) {
+    const account=Ledger.state, preview=isVoyagePreview();
+    const nearest=port || HARBOURS.reduce((a,b)=>courseTo(a).range<=courseTo(b).range?a:b);
+    const available=FLEET_SPECS.filter(ship=>!account.fleet.owned[ship.id] && !account.fleet.salvage?.[ship.id])
+      .map(ship=>({name:ship.name,price:Shipyard.unlockStatus(ship,account).activePrice}))
+      .filter(ship=>ship.price<=account.coins).sort((a,b)=>a.price-b.price);
+    const choices=nextVoyageChoices(account,{
+      preview,portId:port?.id,nearestPortId:nearest.id,grade:Boat.ship.grade,
+      condition:Shipyard.fit(Boat.ship.id,account.shipyard).condition,
+      affordableShip:available[0],knownMarks:Chart.places.map(place=>place.id)
+    });
+    renderNextVoyage(this.content,choices,choice=>{
+      if (choice.close) this.panel.close();
+      else if (choice.tab) this.visit(choice.tab);
+      else if (choice.mark) {
+        const place=Chart.places.find(p=>p.id===choice.mark);
+        if (place) UI.locateOnChart(place);
+      }
+    },preview,account.freight.lensInstalled);
   },
   freight(port) {
     const root=this.content, ledger=Ledger.state.freight;
@@ -192,6 +216,10 @@ const PortOffice = {
 
     const live=Freight.current(), cargo=live || ledger.cargo;
     let berths=root;
+    if (port && !cargo && !this.readLetter && !isVoyagePreview()) {
+      entry('compass','下一程','找一件想做的事；也可以直接出海。',
+        button('open-next-voyage','查看方向',()=>this.visit('next')));
+    }
     if (cargo) {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding';
