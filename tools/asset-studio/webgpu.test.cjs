@@ -63,7 +63,7 @@ test('real WebGPU gallery thumbnail, model inspection, comparison, LOD and snaps
   console.log('WebGPU CI adapter:',adapter.description);
   await page.locator('#model-controls').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('#runtime').textContent.includes('WebGPU'));
-  assert.match(await page.locator('#runtime').textContent,/纹理估算/);
+  assert.match(await page.locator('#runtime').textContent(),/纹理估算/);
   assert.ok(await page.locator('#inspect-node option').count()>1);
   assert.ok(await page.locator('#inspect-material option').count()>0);
   assert.match(await page.locator('#material-info').textContent(),/Roughness/);
