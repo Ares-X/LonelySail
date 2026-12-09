@@ -2,7 +2,7 @@ import { bootRoot, requestDeparture } from '../startup/cover-state.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, deckToolsOpen } from '../ui/dom.js';
 import { QS, isVoyagePreview } from '../voyage/catalog.js';
-import { underway } from '../voyage/routes.js';
+import { underway } from '../voyage/state.js';
 import { canvas } from '../render/context.js';
 import { clamp, smooth } from '../core/math.js';
 import { Weather } from '../world/weather.js';
