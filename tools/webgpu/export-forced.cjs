@@ -2,7 +2,7 @@
 // The programs three compiled for the harbour cargo and the sea turtle. inventory.cjs never draws them: the cargo only
 // exists beside the home berth and the turtle only when one is sighted. This drives the frozen baseline into that
 // state (home berth in view, its cargo loaded, a turtle placed before the camera), records the programs with the
-// inventory's own hooks, and writes their GLSL under output/webgpu/glsl-extra (a directory of this checkout: the
+// inventory's own hooks, and writes their GLSL under tools/webgpu/extra-glsl (a directory of this checkout: the
 // inventory's output/webgpu/glsl is shared). The programs are added to docs/webgpu/shader-inventory.json, marked as
 // exported in a forced state; tools/webgpu/translate.cjs reads both directories.
 // usage: node tools/webgpu/export-forced.cjs
@@ -17,7 +17,7 @@ const {launchBrowser, defaultBrowserArgs} = require('../browser.cjs');
 const text = fs.readFileSync(path.join(__dirname, 'inventory.cjs'), 'utf8');
 const hooks = new Function('return ' + text.slice(text.indexOf('function inventoryHooks()'), text.indexOf('\nconst runs = []')))();
 const hash = source => createHash('sha256').update(source).digest('hex').slice(0, 12);
-const out = path.join(root, 'output/webgpu/glsl-extra'), inventoryFile = path.join(root, 'docs/webgpu/shader-inventory.json');
+const out = path.join(__dirname, 'extra-glsl'), inventoryFile = path.join(root, 'docs/webgpu/shader-inventory.json');
 
 // The id of a program, by what three compiled into it (the defines at the head of the stage).
 function identify(record) {

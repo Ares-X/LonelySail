@@ -19,7 +19,8 @@ const option = (name, fallback) => { const arg = process.argv.find(arg => arg.st
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
 const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire', 'breakerLips', 'breakerSpray', 'spindrift', 'sleeper',
-  'driftIce', 'tackle', 'flyingFish', 'flyingRings', 'plankton', 'whaleBreath', 'undersea', 'deepOne'];
+  'driftIce', 'tackle', 'flyingFish', 'flyingRings', 'plankton', 'whaleBreath', 'undersea', 'deepOne',
+  'jellies', 'nightSwimmers', 'reefSkin', 'reefWake'];
 // The programs three's renderer built: the camp's props, the berth's cargo and the sea turtle.
 PORTED.push('three');
 
@@ -30,7 +31,9 @@ function installBaseline(ported) {
     breakerLips:() => sailQA.breakerLips.program, breakerSpray:() => sailQA.breakerLips.spray,
     // Made inside their modules, which the baseline's diagnostic bindings do not all expose: found by the name they were linked under.
     driftIce:() => ({p:window.__programs.get('drifting sea ice')}), tackle:() => ({p:window.__programs.get('fishing tackle')}),
-    flyingFish:() => ({p:window.__programs.get('flying fish')}), flyingRings:() => ({p:window.__programs.get('flying fish surface rings')})};
+    flyingFish:() => ({p:window.__programs.get('flying fish')}), flyingRings:() => ({p:window.__programs.get('flying fish surface rings')}),
+    jellies:() => ({p:window.__programs.get('lantern jellyfish')}), nightSwimmers:() => ({p:window.__programs.get('night swimmers')}),
+    reefSkin:() => ({p:window.__programs.get('reef swimmers')}), reefWake:() => ({p:window.__programs.get('reef swimmer wakes')})};
   const gl = sailQA.gl, keep = new Set(ported.filter(name => name !== 'three' && !(name in lazy)).map(name => sailQA.PR[name].p));
   // 'three': every program three's renderer built.
   const harbour = ported.includes('three') ? sailQA.harbourRenderer : null;
@@ -62,8 +65,10 @@ function installMigration() {
   sailQA.device.onuncapturederror = event => window.__faults.push(event.error.message.slice(0, 800));
   window.__sync = () => sailQA.device.queue.onSubmittedWorkDone();
 }
-// The same simulation steps and draws on both sides.
-function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); } }
+// The same simulation steps and draws on both sides. Each frame is waited for: the answers to the game's own
+// asynchronous queries (the gaze's occlusion test, WebGL's query result, WebGPU's buffer map) only arrive
+// when the page yields, and a loop that never yields leaves each side with the answers of its last pause.
+async function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); await window.__sync(); } }
 function installTimer() {
   let tick = 0;
   const base = sailQA.S.t;
@@ -122,7 +127,7 @@ function digest() {
     sun:[...Sky.sunDir], flash:Storm.flash, weather:{...Weather.cur}, hour:Weather.hour, target:[RT.w, RT.h], samples:RT.ms ? 4 : 1,
     shadedImage:!!RT.shadedImage, mirror:[sailQA.MirrorView.level, sailQA.MirrorView.w, sailQA.MirrorView.h], canvas:[canvas.width, canvas.height],
     // Work that arrives in idle time must have ended, and faded in, alike on both sides.
-    coastWork:sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length,
+    coastWork:window.__coastPending(),
     shoreFields:[...sailQA.ShorePropagation.uniforms]};
 }
 function canvasPixels() {
@@ -366,10 +371,17 @@ async function main() {
       await gpu.page.evaluate(settle, settleFrames);
       // Sailing on brings new coast into range. Finish that too, then let its swell fields fade in on both sides.
       for (let round = 0; round < 6; round++) {
-        const pending = async side => side.page.evaluate(() => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length);
+        const pending = async side => side.page.evaluate(() => window.__coastPending());
         if (!(await pending(gl) + await pending(gpu))) break;
         await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
         await gl.page.evaluate(settle, 45); await gpu.page.evaluate(settle, 45);
+      }
+      // The gaze's answers arrive asynchronously, a different number of frames after the question on each API, so a
+      // sighting in the early frames can leave one side with a gaze level the other never had. It decays with a
+      // time constant of a couple of seconds; let it (a level that is held by a sighting in sight is left alone).
+      const gazeDecaying = side => side.page.evaluate(() => { const g = sailQA.ElderGaze; return g.level > 0 && !(g.site && g.visible === g.site); });
+      for (let round = 0; round < 20 && (await gazeDecaying(gl) || await gazeDecaying(gpu)); round++) {
+        await gl.page.evaluate(settle, 30); await gpu.page.evaluate(settle, 30);
       }
       const drawsAfter = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
       const settleDraws = drawsAfter.map((n, i) => n - drawsBefore[i]);

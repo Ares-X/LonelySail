@@ -22,12 +22,12 @@ npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
 | `comparison.json` | 同一冻结帧 WebGL2 基线与 WebGPU 的逐像素差和整帧耗时 |
 | `src/shaders/wgsl/` | 脚本生成的 WGSL，文件头记来源、工具版本和接线补丁。不手改，改脚本后重新生成 |
 | `src/render/gpu.js` | 设备之上的程序、布局反射、uniform 暂存、管线缓存、目标与通道 |
-| `src/render/unported-gl.js` | 还没移植的通道调用的空 WebGL 对象；全部移植后删除 |
 
 ## 工具
 
 ```bash
 node tools/webgpu/inventory.cjs          # 重建着色器清单（写 output/webgpu/glsl 和 shader-inventory.json）
+node tools/webgpu/inventory-forced.cjs   # 补导出完整清单没跑到的程序（水母、星潮、礁石泅群），GLSL 存 tools/webgpu/extra-glsl，并入清单
 node tools/webgpu/translate.cjs          # 重新生成 src/shaders/wgsl
 node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍，结果在 output/webgpu/wgsl/report.json
 node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图

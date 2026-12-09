@@ -40,8 +40,6 @@ function seaReflectionView(vp) {
 }
 
 let wildlifeFrameTime = -1;
-// Passes marked 未移植 still issue WebGL calls, which do nothing (see unported-gl.js): they keep
-// their CPU side — poses, streaming, light and mirror matrices — and draw nothing yet.
 function drawVoyageFrame(omit, timer) {
   if(!pipelinesReady || runtimeHalted) return false;
   resize();
@@ -67,7 +65,7 @@ function drawVoyageFrame(omit, timer) {
     wildlifeFrameTime = S.simT;
   }
   WMap.update();
-  StarTide.update(W); // 未移植
+  StarTide.update(W);
   const weatherVeil=elderWeather(W);
   timer?.begin('showerAtlas');
   updateShowerAtlas();
@@ -117,7 +115,6 @@ function drawVoyageFrame(omit, timer) {
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  // 未移植：灯笼水母。
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
