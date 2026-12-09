@@ -1,6 +1,6 @@
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from './port-office.js';
-import { Chart, bearingDeg } from '../navigation/chart.js';
+import { Chart } from '../navigation/chart.js';
 import { UI } from '../ui/hud.js';
 import { byId, officeIcon, setReadout } from '../ui/dom.js';
 import { CampShore } from '../camping/shore.js';
@@ -26,10 +26,6 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { relicSite } from './ninth-light-relic.js';
 import { stationMark } from './ninth-light-stations.js';
 import { ninthLightText as words } from './ninth-light-text.js';
-import { fishSpan, fishSeparation, fishDirectionDifference, fileFishReport, oarMark, returnOar } from './longisles-stories.js';
-
-import { S } from '../voyage/state.js';
-import { gateFor, gateDistance, passageSite, gateRadius, recordPassage, abandonPassage, filePassages, passageSummary } from './homeward-stories.js';
 
 const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光','旧航迹的两端','风暴海峡','海图之外','世界尽头的冰川','归帆'];
 const endingNames={private:'只留在自己的手记',public:'留一份航海记录',warning:'留一条避冰提醒',lamp:'点亮归帆湾的灯'};
@@ -231,7 +227,7 @@ const NinthLight={
     };
     label.textContent=title; label.dataset.officeKey='story-page-'+id; page.append(label);
     if (source) text(page,source,'story-source');
-    text(page,body); parent.append(page); return page;
+    text(page,body); parent.append(page);
   },
   office(root,port) {
     const account=Ledger.state, book=this.book, chapter=storyChapter(account);
@@ -339,8 +335,6 @@ const NinthLight={
       }
     }
 
-    this.longislesOffice(section,account,port,run);
-    this.homewardOffice(section,account,port,run);
     const collected=document.createElement('div'); collected.className='story-collected'; section.append(collected);
     heading(collected,'夹在手记里的纸页');
     if (book.letter) this.paper(collected,'letter',words.letterTitle,words.letter,'老周的信');
@@ -381,131 +375,6 @@ const NinthLight={
     if (book.letter || book.pine || migrationReady(migration)) {
       button(actions(section),'track',book.tracking?'收起靠港提醒':'恢复靠港提醒',()=>run(()=>this.toggleTracking()));
     }
-  },
-  longislesOffice(parent,account,port,run) {
-    const state=account.ninthLight.longisles, first=account.ninthLight.migration.fish, second=state.fishSecond;
-    const section=document.createElement('article'); section.className='story-current'; parent.append(section);
-    heading(section,'长屿水道 · 航途短篇');
-    const fish=this.paper(section,'longisles-fish','飞鱼经过的航线 · '+(state.fishReport?'已归档':second?'待回港':first?'已记一处':'尚未记录'),
-      '伊莱在一张空海图上画了两个小圈。「同一处看得再多，也是同一处。你去长屿时，隔一段水再看一次，记船位和游向。我想把这两页放在一起。」');
-    text(fish,'两处相隔至少 '+fishSpan+' 米。举镜拍摄或只记见闻；没遇到飞鱼，改天再来。');
-    const fishActions=actions(fish);
-    button(fishActions,'longisles-fish-map','标出长屿水道',()=>this.mark('flying-fish'));
-    button(fishActions,'longisles-fish-journal','翻开航海图册',()=>PortOffice.visit('journal'));
-    for (const [index,entry] of [first,second].entries()) {
-      if (!entry) continue;
-      text(fish,'第 '+(index+1)+' 处 · '+entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z)+' · 镜内游向 '+String(entry.bearing).padStart(3,'0')+'°','story-source');
-      button(actions(fish),'longisles-fish-point-'+index,'标出第 '+(index+1)+' 处船位',()=>UI.locateOnChart({
-        id:'longisles-fish-'+index,kind:'sounding',name:'飞鱼见闻 '+(index+1),x:entry.x,z:entry.z,R:8,radius:25,description:'观察时的船位，不是鱼群航线。'
-      }));
-    }
-    if (second) {
-      text(fish,'两处船位相隔 '+Math.round(fishSeparation(first,second))+' 米，镜内游向相差 '+fishDirectionDifference(first,second)+'°。');
-      if (!state.fishReport) {
-        button(actions(fish),'longisles-fish-report','请伊莱把两页合在一起',()=>run(()=>Ledger.change(draft=>{
-          PortOffice.requirePort('cape');
-          return fileFishReport(draft)?'飞鱼的两处见闻已夹入航海手记。':'这张图已经画好了。';
-        })),port?.id!=='cape');
-        if (port?.id!=='cape') button(actions(fish),'longisles-fish-cape','标出灯岬港',()=>this.mark('cape'));
-      } else text(fish,'伊莱在两处船位旁各画了一支短箭头。「先这样留着。下回有人去，再添一笔。」图页留在你的手记里。','story-handwriting');
-    }
-    const oar=this.paper(section,'longisles-oar','潮道里的木桨 · '+(state.oarReturn?'已交还':state.oar?'已捞起':'寻物口信'),
-      '灯岬柜台上有张失物条：长屿水道丢了一支木桨，桨柄刻着两道横线，缠着褪色的布。沈木在下面添了一行：「别往浅礁里追，桨丢了还能再削。」');
-    if (!state.oar) {
-      const mark=oarMark();
-      if (mark) button(actions(oar),'longisles-oar-map','标出可能漂过的水域',()=>UI.locateOnChart(mark));
-      text(oar,'从舷侧低速伸钩。若浪大，先离开浅水，等海面平些。');
-    } else {
-      text(oar,'桨柄上的两道刻痕都在，布条泡得发白。'+state.oar.clock+' · '+VoyageLog.coordinates(state.oar.x,state.oar.z),'story-source');
-      if (!state.oarReturn) {
-        text(oar,'可交给灯岬船匠，也可在起航港托柜台转交。');
-        const choices=actions(oar);
-        if (port) button(choices,'longisles-oar-return',port.id==='cape'?'把桨交给沈木':'托起航港柜台转交',()=>run(()=>Ledger.change(draft=>{
-          PortOffice.requirePort(port.id);
-          return returnOar(draft,port.id)?'木桨交出去了，失物条已收好。':'木桨已经交还。';
-        })));
-        button(choices,'longisles-oar-home','标出起航港',()=>this.mark('home'));
-        button(choices,'longisles-oar-cape','标出灯岬港',()=>this.mark('cape'));
-      } else text(oar,state.oarReturn==='direct'?'沈木把湿桨立在门外，指了指桨柄。「是这支。人家左手劲小，刻两道线就知道握在哪儿。」他把失物条还给你。':'柜台把桨裹进麻布，系好去灯岬的木签。「下班船就带过去。」你收下签条的副联。','story-handwriting');
-    }
-  },
-  passageBlock(gate) {
-    if (!gate || gateDistance({x:Weather.absX(),z:Weather.absZ()},gate)>gateRadius) return '先驶到海图标记附近。';
-    if (isVoyagePreview() || !underway || !VoyageSurvival.canAct || CampShore.active ||
-      TempleView.active || Fishing.phase!=='off' || SailTrial.phase==='sailing') return '回到正式航行再记。';
-    if (Weather.ovr!==-1 || Weather.preview.amount>.02) return '等自然天气恢复。';
-    const x=Weather.absX(),z=Weather.absZ();
-    if (Boat.ground || !Globe.clearLeg(x,z,x,z)) return '离开浅水，找一处开阔水面。';
-    return '';
-  },
-  observePassage(id,direction) {
-    const expected=JSON.stringify(this.book.homeward);
-    return Ledger.change(account=>{
-      const state=account.ninthLight.homeward;
-      if (JSON.stringify(state)!==expected) throw Error('航记已更新，请重新翻开这一页。');
-      if (account.navigation.epoch!==VoyageSurvival.epoch || account.fleet.active!==Boat.ship.id)
-        throw Error('船况已变，回到船上再记。');
-      if (id!== (state.site ?? passageSite())) throw Error('这条航线还没测好。');
-      const gate=gateFor(id,direction,state.active?.samples.length ?? 0), blocked=this.passageBlock(gate);
-      if (blocked) throw Error(blocked);
-      const wind=Math.hypot(...Boat.tw);
-      const count=recordPassage(account,id,direction,{
-        x:Globe.xNear(Weather.absX(),DEPARTURE.x),z:Weather.absZ(),clock:shipClock(),
-        time:S.wt,distance:S.dist,wind,from:wind<.7?null:bearingDeg(Math.atan2(Boat.tw[0],-Boat.tw[1])),
-        heading:bearingDeg(-Boat.heading),speed:Math.hypot(Boat.u,Boat.v),sail:Boat.area,
-        ship:Boat.ship.id,epoch:VoyageSurvival.epoch
-      });
-      return count===3?'这一程记齐了。':'风和船位已记下，接着去下一处。';
-    });
-  },
-  homewardOffice(parent,account,port,run) {
-    const state=account.ninthLight.homeward;
-    const section=document.createElement('article'); section.className='story-current'; parent.append(section);
-    heading(section,'回帆海盆 · 航途短篇');
-    const page=this.paper(section,'homeward-wind','同一条路，两种风 · '+(state.filed?'已归档':state.legs.length===2?'待回港':state.active?'航行中':state.legs.length?'还差返程':'阿岚的航记'),
-      '阿岚把尺子横在海图上。「回帆海盆有段开阔水面。我去的时候几乎没动舵，回来却换了好几次舷。你若路过，从两头各跑一遍，帮我记记风。」');
-    const id=state.site ?? passageSite();
-    if (id===null) {text(page,'这段水道暂未测出合适的净空。先留着这张纸。');return;}
-    text(page,'南、北端相距960米，中间记一次。可以换舷绕行、暂停或择日再走；不用赶时间。两程都记好后带回灯岬。');
-    for (const leg of state.legs) {
-      const result=passageSummary(leg), label=leg.direction==='north'?'北行':'南行';
-      text(page,label+' · 实航 '+Math.round(result.distance)+' 米 · 首末船位相距 '+Math.round(result.direct)+' 米','story-source');
-      for (const [i,sample] of leg.samples.entries()) {
-        const angle=result.angles[i];
-        text(page,sample.clock+' · '+VoyageLog.coordinates(sample.x,sample.z)+' · '+(angle===null?'风微':Math.round(sample.wind*1.944)+'节，航线'+(angle<0?'左':'右')+Math.round(Math.abs(angle))+'°来风')+' · 船首 '+Math.round(sample.heading)+'° · 船速 '+(sample.speed*1.944).toFixed(1)+'节 · 帆量 '+Math.round(sample.sail*100)+'%','story-source');
-        button(actions(page),'homeward-point-'+leg.direction+'-'+i,'标出'+label+'第'+(i+1)+'处船位',()=>UI.locateOnChart({
-          id:'homeward-log-'+leg.direction+'-'+i,kind:'sounding',name:label+'见闻 '+(i+1),x:sample.x,z:sample.z,R:8,radius:25,description:sample.clock
-        }));
-      }
-    }
-    if (state.active) {
-      text(page,'本程已记 '+state.active.samples.length+'/3 处。');
-      const last=state.active.samples.at(-1);
-      if (last.ship!==Boat.ship.id || last.epoch!==VoyageSurvival.epoch)
-        text(page,'这次换了船或航程已中断。前一程的记录还在，可重记这一程。');
-      button(actions(page),'homeward-restart','重新记这一程',()=>run(()=>Ledger.change(draft=>{
-        if (JSON.stringify(draft.ninthLight.homeward.active)!==JSON.stringify(state.active))
-          throw Error('航记已更新，请重新翻开这一页。');
-        return abandonPassage(draft)?'这一程的草稿已收起。':'没有未完的航记。';
-      })));
-    }
-    if (state.legs.length<2) {
-      const directions=state.active?[state.active.direction]:['north','south'].filter(d=>!state.legs.some(l=>l.direction===d));
-      for (const direction of directions) {
-        const gate=gateFor(id,direction,state.active?.samples.length ?? 0), blocked=this.passageBlock(gate);
-        const label=direction==='north'?'北行':'南行';
-        const controls=actions(page);
-        button(controls,'homeward-map-'+direction,'标出'+label+'下一处 · '+gate.name.split(' · ')[1],()=>UI.locateOnChart(gate));
-        button(controls,'homeward-record-'+direction,'记下'+label+'这一处',()=>run(()=>this.observePassage(id,direction)),!!blocked);
-        if (blocked) text(page,blocked,'story-source');
-      }
-    } else if (!state.filed) {
-      button(actions(page),'homeward-cape','标出灯岬港',()=>this.mark('cape'));
-      button(actions(page),'homeward-file','给阿岚看两程航记',()=>run(()=>Ledger.change(draft=>{
-        PortOffice.requirePort('cape');
-        return filePassages(draft)?'两程航记夹在了一起。':'这两页已经收好了。';
-      })),port?.id!=='cape');
-    } else text(page,'阿岚把两页纸并排摆好。「下回我跑这段，先看看风，再看看你的航记。」她把尺子收回抽屉。两程的船位和风都留在手记里。','story-handwriting');
   },
   routeOffice(parent,account,port,run) {
     const routes=account.ninthLight.routes, cape=port?.id==='cape';

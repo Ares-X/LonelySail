@@ -53,8 +53,7 @@ test('mixed changes preserve independent website checks without duplicate groups
 
 test('story content, island interaction and saved choices exercise the chapter journey', () => {
   for (const file of ['src/harbour/ninth-light-text.js','src/harbour/ninth-light-book.js',
-    'src/harbour/homeward-stories.js','src/harbour/longisles-stories.js','src/harbour/ninth-light-stations.js',
-    'src/harbour/ninth-light-relic.js','src/harbour/shore-salvage.js','src/camping/life.js','src/storage/account-schema.js']) {
+    'src/camping/life.js','src/storage/account-schema.js']) {
     assert.ok(select([file]).includes('ninth-light'),file);
   }
   assert.deepEqual(select(['tools/ninth-light-smoke.cjs']),['ninth-light']);
