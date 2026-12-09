@@ -18,7 +18,7 @@ const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts'];
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
@@ -132,11 +132,13 @@ function captureBaseline(sizes) {
   let disagree = 0;
   for (let i = 0; i < drawn.length; i++) if (i % 4 !== 3 && drawn[i] !== canvas[i]) disagree++;
   // The mirror is whichever of its two sizes the frame drew into.
-  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex};
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex,
+    showerLight:sailQA.showerLight, showerDepth:sailQA.showerDepth};
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   for (const [name, size] of Object.entries(sizes)) {
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textures[size.texture], size.level);
+    if (size.layer === undefined) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textures[size.texture], size.level);
+    else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, textures[size.texture], size.level, size.layer);
     const float = size.format === 'rgba16float', data = float ? new Float32Array(size.width * size.height * 4) : new Uint8Array(size.width * size.height * 4);
     gl.readPixels(0, 0, size.width, size.height, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
     grabs[name] = {...size, data};
@@ -150,16 +152,18 @@ async function captureMigration() {
   sailQA.render();
   grabs.canvas = {width:sailQA.canvas.width, height:sailQA.canvas.height, format:'rgba8unorm', data:window.__canvasPixels()};
   // The mirror is whichever of its two sizes the frame drew into.
-  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex};
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex,
+    showerLight:sailQA.showerLight, showerDepth:sailQA.showerDepth};
   const sizes = {};
-  // Mip chains are targets too: the top level, the next one and a far one.
-  const reads = Object.entries(textures).flatMap(([name, t]) => t.levels > 1 ? [0, 1, 4].map(level => [level ? name + ' mip ' + level : name, name, level]) : [[name, name, 0]]);
-  for (const [name, key, level] of reads) {
+  // Mip chains are targets too: the top level, the next one and a far one. The shower atlases are arrays of two layers.
+  const reads = Object.entries(textures).flatMap(([name, t]) => name.startsWith('shower') ? [0, 1].map(layer => [name + ' ' + layer, name, 0, layer]) :
+    t.levels > 1 ? [0, 1, 4].map(level => [level ? name + ' mip ' + level : name, name, level]) : [[name, name, 0]]);
+  for (const [name, key, level, layer] of reads) {
     const {texture, format} = textures[key], width = textures[key].width >> level, height = textures[key].height >> level;
     const pixel = format === 'rgba16float' ? 8 : 4, stride = Math.ceil(width * pixel / 256) * 256;
     const buffer = device.createBuffer({size:stride * height, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
     const encoder = device.createCommandEncoder();
-    encoder.copyTextureToBuffer({texture, mipLevel:level}, {buffer, bytesPerRow:stride}, [width, height]);
+    encoder.copyTextureToBuffer({texture, mipLevel:level, origin:[0, 0, layer ?? 0]}, {buffer, bytesPerRow:stride}, [width, height]);
     device.queue.submit([encoder.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);
     const mapped = buffer.getMappedRange();
@@ -173,7 +177,7 @@ async function captureMigration() {
     }
     buffer.destroy();
     grabs[name] = {width, height, format, data};
-    sizes[name] = {width, height, format, texture:key, level};
+    sizes[name] = {width, height, format, texture:key, level, layer};
   }
   return {sizes, faults:window.__faults, pipelineMs:+document.documentElement.dataset.pipelineMs, adapter:{vendor:device.adapterInfo.vendor, architecture:device.adapterInfo.architecture}};
 }
@@ -307,13 +311,16 @@ async function open(browser, file, scene, quality, width, height, install, insta
   // this one is Three, four numbers for each object it names, and the WebGPU side creates no Three renderer yet.
   await page.addInitScript(() => { const random = Math.random; window.__randomDraws = 0; Math.random = () => { window.__randomDraws++; return random(); }; });
   const o = {width, height, dpr:1, renderScale:1, quality, file};
-  await page.goto(scenes.gameURL(o, scene, true), {timeout:120000});
+  // "storm-night" is the scene "storm" with the ship's clock at 23:00.
+  const night = scene.endsWith('-night'), base = night ? scene.slice(0, -6) : scene;
+  await page.goto(scenes.gameURL(o, base, true), {timeout:120000});
   await page.waitForFunction(() => window.sailQA?.rendererReady || document.documentElement.dataset.boot === 'error', null, {timeout:240000});
   if (!await page.evaluate(() => !!window.sailQA?.rendererReady)) throw Error(file + ' did not start: ' + errors.join('\n'));
   // Before the first frame, so nothing an unported pass caches is ever drawn on the baseline side.
   await page.evaluate(install, installArg);
   await page.evaluate(() => sailQA.render());
-  await scenes.configureScene(page, o, scene);
+  await scenes.configureScene(page, o, base);
+  if (night) await page.evaluate(() => { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; });
   return {context, page, errors};
 }
 

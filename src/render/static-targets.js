@@ -178,11 +178,12 @@ function createStaticTargets(){
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
-  // 未移植：雨幕图集（offshore air）还没有通道往里画，两张图保持全零。
   const showerTarget=label=>makeTexture({label,size:[SHOWER_WIDTH,SHOWER_HEIGHT,2],format:COLOR_FORMAT,view:'2d-array',target:true,
     filter:{...linear,addressModeU:'repeat'}});
   const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
-  const showerFBO=[0,1].map(()=>gl.createFramebuffer());
+  // One target per layer, writing the light and the distance maps together.
+  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(({texture})=>({format:COLOR_FORMAT,width:SHOWER_WIDTH,height:SHOWER_HEIGHT,
+    view:texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1})}))}));
   const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});
   const top={format:COLOR_FORMAT,width:reflectionW,height:reflectionH,view:reflectionTex.texture.createView({baseMipLevel:0,mipLevelCount:1})};

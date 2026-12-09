@@ -3,7 +3,7 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
-import { State, bindTexture, draw, makeTexture, setU } from '../gpu.js';
+import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -21,7 +21,7 @@ import { Birds } from '../../wildlife/seabirds.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
-  drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
+  drawReliefPatches, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
 } from '../scene-resources.js';
 import { coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
@@ -303,25 +303,23 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
 
 function drawNavigationLights(W, lights, lanternPos) {
   const beacon = S.lanternOn;
-  gl.blendFunc(gl.ONE, gl.ONE);
   if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
-    const P = PR.glow; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
+    const P = PR.glow; setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
     const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
     setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
-    gl.bindVertexArray(emptyVAO);
     const toEye=Cam.pos.map((v,i)=>v-lanternPos[i]), range=Math.hypot(...toEye);
     // Place the wick at the near face of its glass, still behind any intervening rail or sail.
     setU(P,'uP',add3(lanternPos,scale3(toEye,.12/Math.max(range,.12))));
     setU(P,'uSize',Math.min(.09*RT.h,3.+focal*(.41+.28*haze)/Math.max(1.,range)));
     setU(P,'uCol',scale3([1.,.46,.14],beacon*.44*Math.exp(-range*W.fog)));
-    gl.drawArrays(gl.POINTS,0,1);
+    drawPoints(P,fullscreen,State.additiveTested,0,1);
     for (const L of lights) {
       if(L.harbour || L.vessel){
         const delta=Cam.pos.map((value,axis)=>value-L.p[axis]),d=Math.hypot(...delta);
         setU(P,'uP',add3(L.p,scale3(delta,.32/Math.max(1,d))));
         setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
         setU(P,'uCol',scale3(L.colour,L.intensity*2.8*Math.exp(-d*W.fog)));
-        gl.drawArrays(gl.POINTS,0,1);
+        drawPoints(P,fullscreen,State.additiveTested,0,1);
         continue;
       }
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
@@ -330,7 +328,7 @@ function drawNavigationLights(W, lights, lanternPos) {
       const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
       setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
-      gl.drawArrays(gl.POINTS, 0, 1);
+      drawPoints(P,fullscreen,State.additiveTested,0,1);
     }
   }
 }

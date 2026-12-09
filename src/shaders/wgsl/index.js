@@ -23,6 +23,18 @@ import filteredRiggingVert from './filtered-rigging.vert.wgsl';
 import filteredRiggingFrag from './filtered-rigging.frag.wgsl';
 import ptsVert from './pts.vert.wgsl';
 import ptsFrag from './pts.frag.wgsl';
+import offshoreAirFrag from './offshore-air.frag.wgsl';
+import rainVert from './rain.vert.wgsl';
+import rainFrag from './rain.frag.wgsl';
+import bowSheetsVert from './bow-sheets.vert.wgsl';
+import bowSheetsFrag from './bow-sheets.frag.wgsl';
+import foredeckSprayVert from './foredeck-spray.vert.wgsl';
+import foredeckSprayFrag from './foredeck-spray.frag.wgsl';
+import glowVert from './glow.vert.wgsl';
+import glowFrag from './glow.frag.wgsl';
+import lightningChannelVert from './lightning-channel.vert.wgsl';
+import lightningChannelFrag from './lightning-channel.frag.wgsl';
+import retinalAdaptationFrag from './retinal-adaptation.frag.wgsl';
 
 export const WGSL = {
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
@@ -41,5 +53,12 @@ export const WGSL = {
   "island-depth": {vert:islandVert, frag:islandDepthFrag},
   "island-resolve": {vert:islandVert, frag:islandResolveFrag},
   "filtered-rigging": {vert:filteredRiggingVert, frag:filteredRiggingFrag},
-  "pts": {vert:ptsVert, frag:ptsFrag}
+  "pts": {vert:ptsVert, frag:ptsFrag},
+  "offshore-air": {vert:seaSurfaceFilmVert, frag:offshoreAirFrag},
+  "rain": {vert:rainVert, frag:rainFrag},
+  "bow-sheets": {vert:bowSheetsVert, frag:bowSheetsFrag},
+  "foredeck-spray": {vert:foredeckSprayVert, frag:foredeckSprayFrag},
+  "glow": {vert:glowVert, frag:glowFrag},
+  "lightning-channel": {vert:lightningChannelVert, frag:lightningChannelFrag},
+  "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag}
 };

@@ -67,7 +67,7 @@ function drawVoyageFrame(omit, timer) {
   StarTide.update(W); // 未移植
   const weatherVeil=elderWeather(W);
   timer?.begin('showerAtlas');
-  updateShowerAtlas(); // 未移植
+  updateShowerAtlas();
   timer?.end();
   updateSkyReflection(timer);
   const coastFrameTime=performance.now();
@@ -105,7 +105,7 @@ function drawVoyageFrame(omit, timer) {
     drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
     endPass();
   }
-  beginPass(RT.ms || RT.sceneFBO,{clear:[0,0,0,1],depth:1,label:'scene'});
+  beginPass(RT.ms || RT.sceneFBO,{clear:[0,0,0,1],depth:1,label:'scene',occlusion:true});
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
   if(shadedImage){
@@ -121,7 +121,7 @@ function drawVoyageFrame(omit, timer) {
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
-  // 未移植：闪电、凝视、碎浪、海雾、营火、飞沫、航行灯、雨。海雾和营火原本会提前解析场景，移植时接回 finishScene。
+  // 未移植：碎浪、海雾、营火、飞沫。海雾和营火原本会提前解析场景，移植时接回 finishScene。
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
@@ -131,6 +131,7 @@ function drawVoyageFrame(omit, timer) {
   drawSpindrift(W, timer);
   breakerLips.drawSpray(W,timer);
   drawNavigationLights(W, lights, lanternPos);
+  // Rain and spray should move to the single-sample pass after a sea mist or camp fire resolve (manual 5, step 6); for now they stay here.
   drawRainAndSpray(W, omit);
   endPass();
   timer?.begin('postProcess');

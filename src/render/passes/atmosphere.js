@@ -2,15 +2,14 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
-import { updateBuffer } from '../webgl.js';
-import { State, beginPass, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU } from '../gpu.js';
+import { State, beginPass, draw, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
 import { Weather } from '../../world/weather.js';
 import { SPRAY_N, Spray } from '../../vessels/sailing.js';
-import { sprayPointMesh } from '../../vessels/vessel-mesh.js';
+import { bowSheetMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -46,12 +45,9 @@ function updateShowerAtlas(){
   const width=SHOWER_WIDTH/SHOWER_STRIPS;
   if(refresh || age>=.045){
     const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
-    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO[layer]);
-    gl.viewport(0,0,SHOWER_WIDTH,SHOWER_HEIGHT);
-    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(strip*width,0,width,SHOWER_HEIGHT);}
-    const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
-    gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    // A strip redraws alone into its layer; a refresh redraws the whole layer.
+    const P=PR.shower; common(P);
+    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,SHOWER_HEIGHT]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
       cache.layer.fill(0);
@@ -181,8 +177,7 @@ function drawSeaMist(W, timer) {
 
 function drawRainAndSpray(W, omit) {
   if (W.rain > .001) {
-    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    const P=PR.rain;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
+    const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
     setU(P,'uSheltered',camp?2:+!!sheltered);
     if(camp){
@@ -201,19 +196,17 @@ function drawRainAndSpray(W, omit) {
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
     setU(P,'uStrike',Storm.light);
     setU(P,'uCount',count);
-    gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,576+Math.ceil(count));
+    draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
   }
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
   if (Spray.sheetCount) {
-    const P = PR.bowSheets; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+    const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
-    gl.bindVertexArray(Spray.sheetVAO); updateBuffer(Spray.sheetBuffer, Spray.sheets, Spray.sheetCount * 16);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 20 * 7 * 6, Spray.sheetCount);
+    draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,Spray.sheetCount,{data:Spray.sheets,length:Spray.sheetCount * 16});
   }
   Fish.drawRings(sprayLight);
   Spray.drawOverBow(sprayAmbient,sprayDirect);
@@ -230,7 +223,6 @@ function drawRainAndSpray(W, omit) {
     if (end>SPRAY_N) drawSprayRange(P,0,end-SPRAY_N);
     drawSprayRange(P,first, Math.min(end,SPRAY_N)-first);
   }
-  gl.disable(gl.BLEND); gl.depthMask(true);
 }
 
 // The drops move every frame, so each range goes out with its draw, interleaved as the mesh reads it. A drop's index
@@ -250,18 +242,13 @@ let drawnStrike=null;
 function drawLightning(vp, eye, width, height, mirrored) {
   if(Storm.light[3]<=.001)return;
   const P=PR.lightning;
-  gl.useProgram(P.p); common(P,eye);
+  common(P,eye);
   setU(P,'uVP',vp); setU(P,'uViewport',[width,height]);
   if(drawnStrike!==Storm.strike){
     setU(P,'uSegments',Storm.segments);
     drawnStrike=Storm.strike;
   }
-  gl.enable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
-  if(mirrored)gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  else gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);
-  gl.bindVertexArray(emptyVAO);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Storm.segmentCount);
-  gl.disable(gl.BLEND);
+  draw(P,stripQuad,mirrored?State.blended:State.lightning,0,4,Storm.segmentCount);
 }
 
 export {

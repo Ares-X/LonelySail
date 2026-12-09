@@ -1,7 +1,7 @@
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
-import { State, canvasTarget, fullscreen, preparePipelines, setU, targetFormat, vertexLayout } from './gpu.js';
+import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
@@ -9,7 +9,8 @@ import { PR } from './programs.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures } from './static-targets.js';
 import { bindWindPatches } from './voyage-uniforms.js';
-import { rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { showerFBO } from './static-targets.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
 let pipelinesReady=false;
@@ -36,7 +37,11 @@ function startupPipelines() {
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
-    [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended]
+    [PR.shower,showerFBO[0],fullscreen,State.overlay], [PR.retina,targetFormat(['rgba8unorm']),fullscreen,State.overlay],
+    [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
+    [PR.rain,sceneSamples,stripQuad,State.blended], [PR.bowSheets,sceneSamples,bowSheetMesh,State.blended], [PR.overBow,sceneSamples,fullscreen,State.blended],
+    [PR.glow,sceneSamples,fullscreen,State.additiveTested], [PR.glow,sceneSamples,fullscreen,State.probe],
+    [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended]
   ];
 }
 function finishStartupPrograms() {

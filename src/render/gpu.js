@@ -51,6 +51,9 @@ const arena = {bytes:new Uint8Array(1 << 20), used:0, epoch:0,
 const instanceArena = {bytes:new Uint8Array(1 << 20), used:0,
   buffer:device.createBuffer({label:'draw instances', size:1 << 20, usage:GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST})};
 let encoder = null, pass = null, target = null;
+// An occlusion query: whether any sample of the draws between beginOcclusion and endOcclusion passed the depth test.
+const occlusion = {set:device.createQuerySet({type:'occlusion', count:1}), waiting:null, read:null,
+  resolved:device.createBuffer({label:'occlusion result', size:8, usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC})};
 function beginCommands() {
   encoder = device.createCommandEncoder();
   arena.used = 0; arena.epoch++; instanceArena.used = 0;
@@ -62,8 +65,17 @@ function submitCommands() {
   const read = frameTiming && resolveTimes(frameTiming);
   device.queue.submit([encoder.finish()]);
   encoder = null;
+  if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
+  occlusion.read = occlusion.waiting = null;
   if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
   frameTiming = null;
+}
+
+async function readOcclusion(read, resolve) {
+  await read.mapAsync(GPUMapMode.READ);
+  const passed = new BigUint64Array(read.getMappedRange())[0] > 0n;
+  read.destroy();
+  resolve(passed);
 }
 
 /* ---------------- GPU timing ---------------- */
@@ -241,17 +253,32 @@ function makeTarget({color = [], depth = null, samples = 1}) {
 // The canvas hands out a new texture every frame.
 const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
 // clear: colour to clear to, otherwise the attachment is loaded. depth: likewise. resolve: single-sample texture
-// that receives the multisampled colour when the pass ends.
-// label: names the pass in GPU timings and validation messages.
-function beginPass(to, {clear, depth, resolve, keepColor = true, label} = {}) {
+// that receives the multisampled colour when the pass ends. scissor: [x, y, width, height] in pixels.
+// occlusion: the pass may hold one occlusion query. label: names the pass in GPU timings and validation messages.
+function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor, occlusion:queried = false} = {}) {
   target = to;
   pass = beginRenderPass({
+    occlusionQuerySet:queried ? occlusion.set : undefined,
     colorAttachments:to.views.map(view => ({view:typeof view === 'function' ? view() : view, resolveTarget:resolve?.view,
       loadOp:clear ? 'clear' : 'load', clearValue:clear, storeOp:keepColor ? 'store' : 'discard'})),
     depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
   }, label);
+  if (scissor) pass.setScissorRect(...scissor);
 }
-function endPass() { pass.end(); pass = null; target = null; }
+function endPass() {
+  pass.end(); pass = null; target = null;
+  if (occlusion.waiting) {
+    occlusion.read = device.createBuffer({label:'occlusion read', size:8, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+    encoder.resolveQuerySet(occlusion.set, 0, 1, occlusion.resolved, 0);
+    encoder.copyBufferToBuffer(occlusion.resolved, 0, occlusion.read, 0, 8);
+  }
+}
+function beginOcclusion() { pass.beginOcclusionQuery(0); }
+// Resolves with whether any sample passed, after the submission that holds the pass has finished.
+function endOcclusion() {
+  pass.endOcclusionQuery();
+  return new Promise(resolve => { occlusion.waiting = resolve; });
+}
 
 // depth: comparison, or null to ignore depth. write: store the fragment's depth. blend: GPUBlendState.
 // bias: {constant, slope}, WebGL's polygonOffset(slope, constant).
@@ -263,6 +290,12 @@ const State = {
   overlay:renderState(), opaque:renderState({depth:'less-equal', write:true}), behind:renderState({depth:'less-equal'}),
   // Premultiplied alpha over what is drawn, without writing depth: the rigging.
   blended:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  // Light sprites over the scene, behind what is in front of them: additive and depth-tested, writing no depth.
+  additiveTested:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}}),
+  // Lightning in the main view adds its light and leaves alpha as it was.
+  lightning:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'zero', dstFactor:'one'}}}),
+  // Depth test only, nothing written: what an occlusion query counts.
+  probe:renderState({depth:'less-equal', colorMask:0}),
   additive:renderState({blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}}),
   // Casters into a shadow map: polygonOffset(1.5, 2).
   caster:renderState({depth:'less-equal', write:true, bias:{constant:2, slope:1.5}}),
@@ -277,7 +310,7 @@ function pipelineDescriptor(P, to, mesh, state) {
     vertex:{module:P.modules.vert, entryPoint:'main', buffers:mesh.layouts},
     fragment:{module:P.modules.frag, entryPoint:'main', targets:to.colorFormats.map(format => ({format, blend:state.blend, writeMask:state.colorMask}))},
     // The translated vertex stages negate clip Y for every target but the canvas, which mirrors the winding.
-    primitive:{topology:'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
+    primitive:{topology:mesh.topology ?? 'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
     depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always',
       depthBias:state.bias.constant, depthBiasSlopeScale:state.bias.slope} : undefined,
     multisample:{count:to.samples}
@@ -387,6 +420,8 @@ function makeMesh(attributes, index, stream) {
 }
 // The full-screen triangle takes its corners from the vertex index.
 const fullscreen = {buffers:[], layouts:[], index:null, count:3, key:'fullscreen'};
+// A quad as a triangle strip of four vertices, which the shader places from the vertex index; one instance per quad.
+const stripQuad = {buffers:[], layouts:[], index:null, count:4, key:'strip', topology:'triangle-strip'};
 function drawFS(P, state = State.overlay) { draw(P, fullscreen, state); }
 
 /* ---------------- helpers WebGL had built in ---------------- */
@@ -438,7 +473,7 @@ function resolveDepth(from, to) {
 }
 
 export {
-  State, beginCommands, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
+  State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
+  makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture
 };

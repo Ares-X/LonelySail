@@ -95,7 +95,7 @@ node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的�
 
 WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附件；多重采样的解析发生在通道结束时。按顺序：
 
-1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）、松林日影。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
+1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集（已移植：每层一个两颜色目标 `showerFBO[layer]`，补条带时用 `beginPass` 的 `scissor`）、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）、松林日影。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
 2. **倒影通道**（已做）：颜色是倒影纹理的第 0 级（`makeTarget` 收 `{format, view}`，视图只含第 0 级，整条 mip 链的视图不能当附件），深度是一张 `depth24plus` 纹理。通道内顺序与现在相同（陆地深度、陆地、船与岛上物体、浮冰、闪电、幻象，后三项未移植时落在空 `gl` 上）。通道结束后 `generateMips`。倒影有两种尺寸（`RT.mirrorTex` 和半幅的 `RT.mirrorHalf.tex`），两张图的目标、深度和 mip 都要建；海面采样的是这一帧画过的那张（`MirrorView.tex`），不是固定的 `RT.mirrorTex`。倒影里不剔除背面（清单上没有 `cull`），所以浮雕面片用平的状态。
 3. **着色图通道**（仅 4×MSAA 档，`RT.sceneFBO`，单采样）：陆地深度 → 海面 → 陆地着色。已有。
 4. **场景通道**（`RT.ms`，没有多重采样时是 `RT.sceneFBO`）：陆地与海面的覆盖率拷贝 → 浮冰、水母、船、岛上物体（含原来由 three 画的道具，第 8 节）→ 天空 → 闪电、幻象、帆索、碎浪。
@@ -132,6 +132,11 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **只要深度、不要颜色**的程序但目标带颜色（陆地深度）：`State.depthOnly`（颜色写掩码 0），按基线清单里的 `mask 0000` 选。
 - **`depth24plus` 读不回来**，阴影图这类只有深度的目标只能从采样它的画面间接核对。
 - **每帧变的实例数据不必自己建缓冲**：网格可以只有实例属性（`makeMesh([], null, stream)`），数据是普通的 `{data, count}`，每次绘制作为 `draw` 的最后一个参数交进去（帆索就是这样）。
+- **三角带**：清单里 `primitive` 为 `triangle_strip` 的程序（雨、闪电）用 `gpu.js` 的 `stripQuad`（四个顶点的三角带，只有顶点序号，没有属性）：`draw(P, stripQuad, state, 0, 4, 实例数)`。`makeMesh` 的网格不带拓扑，需要别的拓扑就像 `stripQuad` 这样在网格对象上写 `topology`。
+- **遮挡查询**（`ANY_SAMPLES_PASSED`，凝视的可见性测试）：通道要用 `beginPass(…, {occlusion:true})` 开出查询集，通道内 `beginOcclusion()` … `endOcclusion()`，后者返回在提交完成后给出“有没有样本通过”的 Promise。结果晚几帧到，与 WebGL 的轮询一样。场景通道（`frame.js`）一直带着查询集。
+- **单个点精灵的绘制**（航行灯、辉光）没有顶点属性：`drawPoints(P, fullscreen, state, 0, 1)`，每个点之间改 uniform（`uP`、`uSize`、`uCol`）。要深度测试、相加混合用 `State.additiveTested`；只测深度不写颜色（遮挡查询）用 `State.probe`。
+- **色板之外的场景名**：`run.cjs` 与 `compare.cjs` 认 `<场景>-night`（把船钟拨到 23:00，如 `storm-night`）。`run.cjs --eval=JS` 在稳定帧之前执行，`--final=JS` 在之后执行并再画一帧后截图（触发一次闪电：`--final="sailQA.Storm.discharge(1,0,1/30,true);sailQA.Storm.flash=.8"`）。
+- 雨幕图集只在附近有阵雨时才画（`calm`、`storm` 里 `showerCapture.ready` 为假，图是全零），对照要看它用 `harbour`（`compare.cjs` 读回 `showerLight 0/1`、`showerDepth 0/1`）。
 - `run.cjs` 截图前和 `compare.cjs` 一样等岸线任务做完（共用 `finishCoastWork`），否则岛是低细节的替身网格。
 
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
