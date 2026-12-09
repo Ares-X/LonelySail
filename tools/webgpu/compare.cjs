@@ -62,8 +62,10 @@ function installMigration() {
   sailQA.device.onuncapturederror = event => window.__faults.push(event.error.message.slice(0, 800));
   window.__sync = () => sailQA.device.queue.onSubmittedWorkDone();
 }
-// The same simulation steps and draws on both sides.
-function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); } }
+// The same simulation steps and draws on both sides. Each frame is waited for: the answers to the game's own
+// asynchronous queries (the gaze's occlusion test, WebGL's query result, WebGPU's buffer map) only arrive
+// when the page yields, and a loop that never yields leaves each side with the answers of its last pause.
+async function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); await window.__sync(); } }
 function installTimer() {
   let tick = 0;
   const base = sailQA.S.t;
@@ -370,6 +372,13 @@ async function main() {
         if (!(await pending(gl) + await pending(gpu))) break;
         await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
         await gl.page.evaluate(settle, 45); await gpu.page.evaluate(settle, 45);
+      }
+      // The gaze's answers arrive asynchronously, a different number of frames after the question on each API, so a
+      // sighting in the early frames can leave one side with a gaze level the other never had. It decays with a
+      // time constant of a couple of seconds; let it (a level that is held by a sighting in sight is left alone).
+      const gazeDecaying = side => side.page.evaluate(() => { const g = sailQA.ElderGaze; return g.level > 0 && !(g.site && g.visible === g.site); });
+      for (let round = 0; round < 20 && (await gazeDecaying(gl) || await gazeDecaying(gpu)); round++) {
+        await gl.page.evaluate(settle, 30); await gpu.page.evaluate(settle, 30);
       }
       const drawsAfter = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
       const settleDraws = drawsAfter.map((n, i) => n - drawsBefore[i]);

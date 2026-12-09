@@ -133,9 +133,18 @@ async function configurePines(page,station){
   }finally{await page.keyboard.up('w');}
   await page.locator('#camp-ignite').click();
   await page.locator('#camp-add-wood').click();
+  // The art arrives in wall-clock time, so nothing steps the simulation until it is here: the number of steps
+  // taken must not depend on how many polls the download took (a comparison of two builds needs the same frame).
   await page.waitForFunction(()=>{
-    if(sailQA.QS.has('test')){sailQA.step(.05);sailQA.render();}
-    return sailQA.harbourRenderer.camp.assetState==='ready' && sailQA.CampFirePass.stats.draws>0;
+    if(sailQA.QS.has('test'))sailQA.render();
+    return sailQA.harbourRenderer.camp.assetState==='ready';
+  });
+  await page.evaluate(()=>{
+    for(let frames=0;sailQA.CampFirePass.stats.draws<=0;frames++){
+      if(frames>600)throw Error('The camp fire never drew');
+      if(sailQA.QS.has('test'))sailQA.step(.05);
+      sailQA.render();
+    }
   });
 }
 
