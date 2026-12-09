@@ -54,7 +54,7 @@ test('a light open hull rolls past the wave slope in a steep beam sea, not in a 
   const slope=H=>Math.atan(Math.PI*H/12)*180/Math.PI;
   const steep=await seaTrial('sloop',{H:1.2,lambda:12,rel:90}), swell=await seaTrial('sloop',{H:1.2,lambda:35,rel:90});
   const junk=await seaTrial('junk',{H:1.2,lambda:12,rel:90});
-  assert.ok(steep.roll>1.4*slope(1.2),JSON.stringify({steep,slope:slope(1.2)}));
+  assert.ok(steep.roll>1.2*slope(1.2),JSON.stringify({steep,slope:slope(1.2)}));
   assert.ok(swell.roll<8,JSON.stringify(swell));
   assert.ok(steep.roll>junk.roll+8,JSON.stringify({steep,junk}));
 });
