@@ -1,57 +1,24 @@
 import { Boat } from '../vessels/boat-state.js';
-import { HAS_FLOAT, canvas, colorStorageBinding, gl, storageScale } from './context.js';
-import { Globe } from '../world/geography.js';
+import { storageScale } from './context.js';
 import { inView, M4 } from '../core/math.js';
-import { loadUniformLocations, sceneFragmentSource, setU } from './webgl.js';
-import { FS_BOAT, VS_BOAT } from '../shaders/vessels.js';
-import { PREC } from '../shaders/sky.js';
+import { State, bindTexture, draw, setU } from './gpu.js';
+import { PR } from './programs.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
-import { WMap, Weather } from '../world/weather.js';
+import { Weather } from '../world/weather.js';
 import { lighthouseLensY } from '../world/landmarks.js';
 import { waterplanes } from '../vessels/hull-dynamics.js';
-import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
-import { coastMaterials, reflectionTex, shadowSize, shadowTex } from './static-targets.js';
-import { RT } from './targets.js';
-import { MirrorView } from './mirror-target.js';
-import { Storm } from '../world/trail-and-storm.js';
+import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
+import { boatCommon, dryWash } from './passes/vessels.js';
+import { noRelief } from './passes/surface-objects.js';
 import { mirrorProjectionScale } from './frame.js';
 import { harbourRenderer } from './coordinator.js';
 import { FogWater, CampLife, Ledger, Freight, FogVoyage } from '../voyage/aboard.js';
-
-// Berths, cargo and lighthouses share the vessel material. Their colour and
-// depth go straight into the voyage's opaque pass and its water reflection.
-function harbourRendererOptions() {
-  return {
-    canvas, gl, vertexShader:VS_BOAT, fragmentShader:sceneFragmentSource(FS_BOAT),
-    depthFragmentShader:PREC + 'void main(){}',
-    meshes:[...HarbourScene.ports.map(port=>port.mesh),lightMesh],
-    cargoShadows:cargoShadowUniforms,
-    // The prefiltered sky the voyage draws each frame, its storage scale and the clouds.
-    skyProbe:()=>[reflectionTex,HAS_FLOAT?1:storageScale[2],Sky],
-    initializeProgram(p) {
-      const u=loadUniformLocations(p);
-      if (!HAS_FLOAT) gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
-      gl.useProgram(p);
-      gl.uniform1i(u.uSkyReflection,4);
-      gl.uniform1i(u.uBoatShadow,5);
-      gl.uniform1i(u.uCoastSurface,6);
-      gl.uniform1i(u.uIslandReliefMap,14);
-      gl.uniform1i(u.uLastReliefMap,15);
-      return {p,u};
-    },
-    // The depth stream only takes the fitted light, the clock and each pose.
-    initializeDepthProgram(p) {
-      return {p,u:loadUniformLocations(p)};
-    }
-  };
-}
 
 const warmHarbourLight=[1,.59,.22], greenHarbourLight=[.19,1,.60], towerLight=[1,.79,.48];
 const unlitSecondLamp=[0,0,0,0];
@@ -94,34 +61,25 @@ function bindHarbourPass(P,pass) {
   setU(P,'uHullWash',Boat.hullWash || dryWash);
   setU(P,'uBreakerReach',.36+.65*Math.min(Waves.Hs,3.8));
   P.propWet=null;
-  gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
+  setU(P,'uSurfaceReady',+coastMaterials.ready);
+  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCoastSurface',coastMaterials.texture);
+  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
 }
 
-function drawHarbourPass(P,objects,pass) {
-  if (!harbourRenderer) return; // 未移植
-  const sample=CampLife.sample();
-  const campFrame=sample && {sample,site:CampLife.site,roof:CampLife.roof,sky:Sky,storageScale:storageScale[0]};
-  const berth=HarbourScene.ports[0], {port,work}=berth;
-  const berthX=Globe.dx(port.x-Waves.originX)+work.x, berthZ=port.z-Waves.originZ+work.z;
-  const closeToCargo=Math.hypot(berthX-pass.eye[0],berthZ-pass.eye[2])<115;
-  const cargoFrame=closeToCargo && {berth,visible:objects.includes(berth),sky:Sky,weather:Weather.cur,
-    flash:Storm.flash,storageScale:storageScale[0]};
-  const texturedProps=harbourRenderer.drawPass({
-    objects,campFrame,cargoFrame,turtleFrame:SeaTurtle.frame(pass),
-    camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
-    framebuffer:pass.framebuffer,width:pass.width,height:pass.height,
-    writePassUniforms:program=>bindHarbourPass(program,pass),
-    writeObjectUniforms:bindHarbourObject
-  });
-  if (texturedProps) {
-    // Three uploads model material maps on its low texture units. Restore
-    // the voyage's atmosphere, reflection and shadow inputs on units 3–5.
-    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,WMap.tex);
-    gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
-    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D_ARRAY,shadowTex);
-    gl.activeTexture(gl.TEXTURE0);
+// Berths and lighthouses draw with the vessel shader, then the camp's props (src/render/props.js) in the same pass.
+function drawHarbourPass(objects,pass) {
+  if (objects.length) {
+    const P=PR.harbour;
+    bindHarbourPass(P,pass);
+    for (const object of objects) { bindHarbourObject(P,object); draw(P,object.mesh,State.opaque); }
   }
-  if (objects.length || texturedProps) gl.useProgram(P.p);
+  const sample=CampLife.sample();
+  harbourRenderer.draw({
+    campFrame:sample && {sample,site:CampLife.site,roof:CampLife.roof,sky:Sky,storageScale:storageScale[0]},
+    camera:Cam,mirrored:pass.mirrored,projectionScale:mirrorProjectionScale,
+    // The prefiltered sky the voyage draws each frame and the clouds.
+    skyProbe:()=>[reflectionTex,1,Sky]
+  });
 }
 
 // Reused synchronously by both colour passes and the sun shadow. Each record
@@ -165,36 +123,19 @@ function lighthouseBeacons(eye,vp) {
   return lights;
 }
 
-function drawHarbourObjects(P,pass,lights) {
+function drawHarbourObjects(pass,lights) {
   const {vp,eye,frameTime,mirrored}=pass;
-  pass.framebuffer=mirrored ? MirrorView.fbo : RT.ms || RT.sceneFBO;
-  pass.width=mirrored ? MirrorView.w : RT.w;
-  pass.height=mirrored ? MirrorView.h : RT.h;
   const objects=collectHarbourObjects(eye,vp,frameTime,lights,mirrored);
   for (const collect of worldPropCollectors) collect(pass,objects,lights);
-  drawHarbourPass(P,objects,pass);
+  drawHarbourPass(objects,pass);
 }
 
-// The berth cargo the works' shadow layer last cast, or would cast now.
-function harbourCargoCasters() { return harbourRenderer?.cargoCasters; }
+export { collectHarbourObjects, drawHarbourShadow, drawHarbourObjects, lighthouseBeacons, unlitSecondLamp, unlitWorldProp };
 
-export { collectHarbourObjects, drawHarbourShadow, harbourCargoCasters, drawHarbourObjects, lighthouseBeacons, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };
-
-// The Three materials that shade the cargo on the berth read the same two layers.
-function cargoShadowUniforms() {
-  return {shadow:shadowTex, vessel:vesselLightVP, works:worksLightVP, ready:worksReady, texel:worksTexel, depth:worksDepth};
-}
-
-// The same berth meshes stand in the sun's depth map. Only the vertex stream
-// matters here, so the depth program receives the fitted light, the clock and
-// the apparent wind that pose the pennants.
-function drawHarbourShadow(framebuffer, lightVP, objects) {
-  if (!objects.length || !harbourRenderer) return; // 未移植
-  harbourRenderer.drawShadow({
-    objects,lightVP,framebuffer,width:shadowSize,height:shadowSize,
-    writePassUniforms(P){
-      setU(P,'uVP',lightVP); setU(P,'uCamXZ',[Boat.x,Boat.z]); setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent);
-    },
-    writeObjectUniforms:(P,object)=>setU(P,'uModel',object.model)
-  });
+// The same berth meshes stand in the sun's depth map. Only the vertex stream matters here, so the program
+// receives the fitted light, the clock and the apparent wind that pose the pennants.
+function drawHarbourShadow(lightVP, objects) {
+  const P=PR.worksShadow;
+  setU(P,'uVP',lightVP); setU(P,'uCamXZ',[Boat.x,Boat.z]); setU(P,'uT',S.t); setU(P,'uApparent',Boat.apparent);
+  for (const object of objects) { setU(P,'uModel',object.model); draw(P,object.mesh,State.caster); }
 }

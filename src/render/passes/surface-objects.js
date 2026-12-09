@@ -296,8 +296,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     batch.meshes.length=0;
   }
   setU(P,'uReliefSurvey',[0,0,0,0]);
-  gl.activeTexture(gl.TEXTURE0);
-  drawHarbourObjects(P,{vp,eye,lightVP,lanternPos,frameTime,mirrored,omit},lights);
+  drawHarbourObjects({vp,eye,lightVP,lanternPos,frameTime,mirrored,omit},lights);
   return lights;
 }
 
@@ -335,4 +334,4 @@ function drawNavigationLights(W, lights, lanternPos) {
   }
 }
 
-export { drawNavigationLights, drawSurfaceObjects, trialBuoys };
+export { drawNavigationLights, drawSurfaceObjects, noRelief, trialBuoys };

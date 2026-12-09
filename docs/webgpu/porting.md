@@ -166,19 +166,26 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 验收同第 4 节，场景选点精灵可见的（风暴的船首飞沫、港口、深海）。**核对点的方法**：对照工具的 `--eval` 在两边各执行同一段脚本，把一批已知大小、方向和位置的粒子放到镜头前（含半个在屏幕外的、带运动方向的船首水滴），比单靠场景里零星几十个粒子灵敏。点的位置和大小明显不对时，先核对点径范围和 `vPointCoord` 的方向；边缘零星的差异记账。注意：对照之外自己截画布时，`render()` 之后到读画布之间不能有 `await`，否则读到的是已过期的空画布。
 
-## 8. 原来由 three 画的道具（已定）
+## 8. 原来由 three 画的道具（已定，已按此移植营地部分）
 
-清单里的 5 个 three 程序（货物、营地、海龟、船坞船模等 GLB 道具和帆的两个 `ShaderMaterial` 变体）。three 以后只做 GLTF 加载和矩阵运算，不再创建 `WebGLRenderer`。
+清单里的 5 个 three 程序，实际是两类：
 
-- **着色器照样机器翻译。** 清单已导出 three 生成的最终 GLSL（`output/webgpu/glsl/three*.vert|frag`），当作冻结源交给 `translate.cjs`，公式逐字保留。重名问题用接线补丁解决：翻译前把与内建冲突的函数名（`average` 等）统一加后缀。不手写一套新的 PBR。
-- **自己写供数的那一层**，新文件 `src/render/props.js`，接口：
-  - `propMesh(geometry)`：从 `BufferGeometry` 的属性按清单里的位置建 `makeMesh`，按几何体缓存。
-  - `propProgram(material)`：按材质的特性组合（清单里的 5 个变体）取对应的 `PR` 程序；遇到清单外的组合直接抛错。
-  - `drawProps(scene, camera, lights)`：遍历 `scene`（three 的 `matrixWorld` 照用），不透明的先画，透明的按 three 的规则（`renderOrder`，再按视空间深度从远到近）排序后画；每个物体写 `modelMatrix`、`modelViewMatrix`、`normalMatrix`，每个材质写 `diffuse`、`emissive`、`roughness`、`metalness`、`opacity` 和贴图。
-  - 灯光 uniform 按 three 的 `WebGLLights` 的算法算：方向光与半球光的方向变到视空间，颜色乘强度；点光位置变到视空间。场景级的自定义 uniform（`sceneWet`、`sceneFog`、`uSceneSunDir` 等）仍由 `harbour-pass.js` 现有的代码提供。
-- **`gpu.js` 的反射要先支持结构体成员**：three 的灯光是 `directionalLights[0].direction` 这样的结构体数组。反射时把成员展平成与 WebGL 相同的带点名字，`setU(P, 'directionalLights[0].direction', v)` 照常用。翻译脚本的步长检查要加上结构体元素（结构体在 uniform 里的对齐本来就是 16）。这是共用文件的改动，单独一个提交先做。
-- 道具画在第 5 节的场景通道里，与船、岛上物体同一段。
-- 验收同第 4 节，场景用 `pine-camp` 和船坞。若某个变体因为 three 运行时状态（阴影、环境贴图）在清单之外，停下来报告。
+- **three、three-4、three-5**：营地的道具（`pine-camp`）。`three` 是单面、顶点色的备用火塘石；`three-4` 是双面、顶点色加 uv 的天幕与座木；`three-5` 是双面、带底色、遮蔽、法线、粗糙度、金属度贴图和切线的石圈火塘 GLB。three 以后只做 GLTF 加载、场景图和矩阵运算，不再创建 `WebGLRenderer`。
+- **three-2、three-3 不是 three 的材质，也不是帆**：它们是港口的泊位和灯塔（`harbourRenderer` 的 `RawShaderMaterial`）用的 `VS_BOAT` 加 `FS_BOAT`，以及阴影用的空片元，GLSL 与 `boat`、`vessel-shadow` 只差 `#define SHADER_TYPE`、`#define SHADER_NAME` 两行，所以不另翻译：`PR.harbour`、`PR.worksShadow` 用同一份 WGSL，只是各自有一份 uniform 状态（原来 three 的程序与 `PR.boat` 也是两个程序，没有被船的 uniform 残值污染）。`three-3` 画进 `worksFBO`，即阴影数组的第 1 层（港口物体影）。
+
+- **着色器照样机器翻译。** 清单导出 three 生成的最终 GLSL（`output/webgpu/glsl/three*.vert|frag`），公式逐字保留。重名问题（`average`）用 `ported` 表的 `rename` 接线补丁解决。不手写一套新的 PBR。
+- **供数的那一层**是 `src/render/props.js`：
+  - `propMesh`：从 `BufferGeometry` 的属性按着色器的位置建 `makeMesh`，按几何体缓存，几何体 `dispose` 时释放。着色器声明但几何体没有的属性（`three` 的 uv）用 `constant`。16 位索引个数为奇数时补一个空位（缓冲写入要整字）。
+  - `propProgram` / `propKind`：按材质特性（有无 `map`、`vertexColors`、`side`）取对应的 `PR` 程序；半透明、蒙皮、多材质、清单外的组合直接抛错。
+  - `drawProps(scene, camera, sky)`：遍历 `scene`（`matrixWorld` 照用），用 three 的视锥剔除，按 three 的不透明排序（组序、`renderOrder`、材质 id、由近到远）画；每个物体写 `modelMatrix`、`modelViewMatrix`、`normalMatrix`，每个材质写 `diffuse`、`emissive`、`roughness`、`metalness`、`opacity`、贴图与贴图变换。单面网格的矩阵行列式为负时 three 用 `frontFace(CW)`，这里用 `cull:'front'`。**倒影里单面（`FrontSide`）的网格会整个被剔除**，基线如此（倒影的视图是镜像的，three 没有补偿绕向），所以 `three` 与 `three-5` 的倒影里没有画，`three-4`（双面）有。
+  - 灯光 uniform 按 `WebGLLights` 的算法算（`gatherLights`）：颜色乘强度，方向光与半球光的方向变到视空间，点光位置变到视空间；程序是按营地的灯组（2 个方向光、1 个点光、1 个半球光）编的，灯数不同直接抛错。
+  - **场景级的自定义 uniform**（`sceneStorage`、`sceneWet`、`sceneFog`、`sceneFogColor`）放在 `material.userData.scene`，天空与日月方向（`sceneSkyReady`、`uSceneSunDir`、`uSceneMoonDir`、`uCloudBase`）由 `scene/scene-material.js` 的 `voyageSky` 提供，原来的 `onBeforeCompile` 补丁随 `WebGLRenderer` 一起删了（它改的 GLSL 已在冻结的导出里）。
+  - `dfgLUT` 是 three 的静态表（`DFGLUTData.js`，MIT），抄成 `src/render/dfg-lut.js`；`uSkyReflection` 是 `reflectionTex`。
+  - 贴图（`ImageBitmap`）用 `copyExternalImageToTexture` 上传，颜色空间决定 `-srgb` 格式，mip 由 `generateMips` 做，所以要在帧外：`prepareProps(root)`（在 GLB 载入完成时调用）里用 `withCommands` 自己开一次提交。
+- **`gpu.js` 的反射支持结构体成员**：three 的灯光是 `directionalLights[0].direction` 这样的结构体数组。反射时把成员展平成与 WebGL 相同的带点名字，`setU(P, 'directionalLights[0].direction', v)` 照常用。结构体在 uniform 里按 16 字节对齐，`translate.cjs` 的步长检查也认结构体元素。
+- 道具画在第 5 节的场景通道里，与船、岛上物体同一段（`drawHarbourPass`，倒影通道同样）。
+- **货物（`harbour-cargo`）和海龟（`sea-turtle`）没有移植，源文件已删除（在提交 59dde8f 的历史里可取回）**：它们的着色器变体（带 `uBoatShadow` 的货物材质、蒙皮海龟、半透明的货物接触影）不在清单里，要先扩充清单（`inventory.cjs` 跑到货物与海龟可见的场景）再翻译，同时补上对应的 `drawProps` 分支。`wildlife/sea-turtle.js` 靠 `harbourRenderer.turtle` 判断海龟资源是否就绪，现在恒为否，所以海龟不会被“看见”。
+- 验收同第 4 节，场景用 `pine-camp` 和 `harbour`。对照工具的 `PORTED` 里的 `three` 表示“three 的渲染器建的所有程序”，基线一侧把货物与海龟关掉。
 
 ## 9. GPU 计时（已定）
 
@@ -199,7 +206,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 所以通道按顺序移植，不并行。可以并行的只有不碰这些文件的事：查清单、量基线数据（点径上限、某个纹理的参数）、写某个通道私有文件里的资源转换。
 
-建议顺序（前面的解锁后面的）：结构体 uniform 反射 → 点精灵机制（先做 `pts`）→ 船影与港口物体影 → 陆地（isl、islDepth、islResolve）→ 船与帆索 → 倒影通道 → 雨幕图集与雨 → 海雾与营火（含中途解析）→ 其余粒子 → three 的道具 → 神殿与海底。
+建议顺序（前面的解锁后面的）：结构体 uniform 反射 → 点精灵机制（先做 `pts`）→ 船影与港口物体影 → 陆地（isl、islDepth、islResolve）→ 船与帆索 → 倒影通道 → 雨幕图集与雨 → 海雾与营火（含中途解析）→ 其余粒子 → three 的道具（营地与港口，已做；货物与海龟待扩充清单）→ 神殿与海底。
 
 ## 11. 什么时候停下来
 
