@@ -54,6 +54,14 @@ export default [{
     {selector: ":not(CallExpression) > MemberExpression[object.name='Math'][property.name='random']", message: randomDraw}
   ]}
 }, {
+  files: ['src/**/*.js'],
+  // An empty catch hides the cause and gets copied. Handle the error once at the boundary that owns it.
+  // These files predate the rule; the list only shrinks.
+  ignores: ['src/{community/encounter-network,fishing/angling,fishing/catch-journal,fishing/school-ecology,harbour/fish-market}.js',
+    'src/{startup/cover,startup/departure-passages,startup/graphics-recovery,storage/account-records,ui/hud}.js',
+    'src/voyage/{cabin,position,survival}.js'],
+  rules: {'no-empty': ['error', {allowEmptyCatch: false}]}
+}, {
   files: ['tools/*-smoke.cjs'],
   rules: {'no-restricted-syntax': ['error',
     {selector: "CallExpression[callee.property.name='waitForTimeout']", message: fixedWait},
