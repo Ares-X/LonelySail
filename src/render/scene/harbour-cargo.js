@@ -71,7 +71,7 @@ function buildCargo(scene,deck,shadows) {
   const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
   // The sun and moon beams come from the voyage's own two shadow layers.
   if (shadows) Object.assign(uniforms,{uBoatShadow:{value:null},uLightVP:{value:null},uWorksLightVP:{value:null},
-    uWorksReady:{value:0},uWorksTexel:{value:0},uWorksDepth:{value:0},uSceneSunDir:{value:new Vector3()},uSceneMoonDir:{value:new Vector3()}});
+    uWorksReady:{value:0},uWorksTexel:{value:0},uWorksDepth:{value:0}});
   group.add(models,lantern);
   scene.add(group);
   const contactSpecs=[];
@@ -126,7 +126,6 @@ function buildCargo(scene,deck,shadows) {
           uniforms.uBoatShadow.value ??= new ExternalTexture(fit.shadow);
           uniforms.uLightVP.value=fit.vessel; uniforms.uWorksLightVP.value=fit.works;
           uniforms.uWorksReady.value=fit.ready; uniforms.uWorksTexel.value=fit.texel; uniforms.uWorksDepth.value=fit.depth;
-          uniforms.uSceneSunDir.value.fromArray(sky.sunDir); uniforms.uSceneMoonDir.value.fromArray(sky.moonDir);
         }
       }
     },
