@@ -1,5 +1,6 @@
 import { WebGPURenderer, Scene, Group, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Box3, Vector3, AnimationMixer, GridHelper, UnsignedByteType, RGBAFormat } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { parseGLTF, disposeVoyageObject } from '../../src/render/scene/gltf-resource.js';
 
 const presets={day:[0xc8e4ff,0x635341,1.8,0xffe0ba,3,0x253238],moon:[0x7797d7,0x252a42,.65,0xb3cbff,1.3,0x101b2b],storm:[0xa5b4c6,0x4a4e52,.9,0xdbe7ef,1.5,0x30393f]};
@@ -94,7 +95,7 @@ async function loadSlot(url,signal){
   abort(signal);
   const response=await fetch(url,{signal});
   if(!response.ok)throw Error('模型读取失败 ('+response.status+')');
-  const asset=await parseGLTF(await response.arrayBuffer());
+  const asset=await parseGLTF(await response.arrayBuffer(),MeshoptDecoder);
   try{
     abort(signal);asset.scene.updateMatrixWorld(true);
     const bounds=new Box3().setFromObject(asset.scene);

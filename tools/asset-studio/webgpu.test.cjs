@@ -111,6 +111,14 @@ test('real WebGPU gallery thumbnail, model inspection, comparison, LOD and snaps
   });
   console.log('Rendered GLB thumbnail:',thumbnail);
   assert.equal(thumbnail.width,320);assert.equal(thumbnail.height,200);assert.ok(thumbnail.colors>10);
+
+  // This published candidate requires EXT_meshopt_compression.
+  await page.goto('http://127.0.0.1:4174/?asset=gothic-church--v1');
+  await page.waitForFunction(()=>document.querySelector('#hero').naturalWidth>0);
+  await page.locator('#show-model').click();
+  await page.locator('#model-controls').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#runtime').textContent.includes('纹理估算'));
+  assert.ok(await page.locator('#inspect-node option').count()>1);
   assert.deepEqual(errors,[]);
   assert.deepEqual(consoleErrors.filter(e=>/WebGPU|GPUValidationError|THREE\./.test(e)),[]);
 });

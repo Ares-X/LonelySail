@@ -1,7 +1,7 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
-export function parseGLTF(bytes) {
-  return new GLTFLoader().parseAsync(bytes, '');
+export function parseGLTF(bytes, meshoptDecoder = null) {
+  return new GLTFLoader().setMeshoptDecoder(meshoptDecoder).parseAsync(bytes, '');
 }
 
 export function disposeVoyageObject(group) {
