@@ -1,0 +1,311 @@
+import { canvasContext, canvasFormat, device } from './context.js';
+
+/* ---------------- WGSL reflection ---------------- */
+// Sizes and offsets follow WGSL's own rules (with uniform_buffer_standard_layout, an array of
+// f32 steps by 4 bytes), which is how the translated modules read their uniform blocks.
+function typeLayout(type) {
+  let m;
+  if (/^[fiu]32$/.test(type)) return {align:4, size:4, scalar:type, count:1};
+  if ((m = /^vec([234])<([fiu]32)>$/.exec(type))) return {align:m[1] === '2' ? 8 : 16, size:4 * m[1], scalar:m[2], count:+m[1]};
+  if ((m = /^mat([234])x([234])<f32>$/.exec(type))) {
+    const column = typeLayout(`vec${m[2]}<f32>`), stride = Math.ceil(column.size / column.align) * column.align;
+    return {align:column.align, size:stride * m[1], scalar:'f32', count:+m[2], columns:+m[1], stride};
+  }
+  if ((m = /^array<(.+), (\d+)>$/.exec(type))) {
+    const element = typeLayout(m[1]), stride = Math.ceil(element.size / element.align) * element.align;
+    return {align:element.align, size:stride * m[2], scalar:element.scalar, element, length:+m[2], stride};
+  }
+  throw Error('WGSL uniform type not handled: ' + type);
+}
+// The resource declarations of one module: uniform blocks with their members, textures, samplers.
+function reflect(code) {
+  const structs = {}, bindings = [];
+  for (const m of code.matchAll(/^struct (\w+) \{\n([\s\S]*?)\n\}/gm)) structs[m[1]] = m[2];
+  for (const m of code.matchAll(/@group\((\d+)\) @binding\((\d+)\)\s+var(<uniform>)? (\w+): ([^;]+);/g)) {
+    const entry = {group:+m[1], binding:+m[2], name:m[4], type:m[5]};
+    if (m[3]) {
+      let offset = 0, align = 1;
+      entry.members = structs[entry.type].split('\n').map(line => {
+        const [, name, type] = /^\s*(\w+): (.+),$/.exec(line), layout = typeLayout(type);
+        offset = Math.ceil(offset / layout.align) * layout.align;
+        const member = {name:name.replace(/(\d)_$/, '$1'), layout, offset}; // naga appends "_" to names ending in a digit
+        offset += layout.size; align = Math.max(align, layout.align);
+        return member;
+      });
+      entry.size = Math.ceil(offset / align) * align;
+    }
+    bindings.push(entry);
+  }
+  return bindings;
+}
+
+/* ---------------- commands ---------------- */
+// Uniform values of every draw in one submission, copied to the GPU together.
+const uniformAlign = device.limits.minUniformBufferOffsetAlignment;
+const arena = {bytes:new Uint8Array(1 << 20), used:0, epoch:0,
+  buffer:device.createBuffer({label:'draw uniforms', size:1 << 20, usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST})};
+let encoder = null, pass = null, target = null;
+function beginCommands() {
+  encoder = device.createCommandEncoder();
+  arena.used = 0; arena.epoch++;
+}
+function submitCommands() {
+  if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
+  device.queue.submit([encoder.finish()]);
+  encoder = null;
+}
+
+/* ---------------- programs ---------------- */
+const emptyLayout = device.createBindGroupLayout({entries:[]}), emptyGroup = device.createBindGroup({layout:emptyLayout, entries:[]});
+const textureKinds = {
+  'texture_2d<f32>':['float', '2d'], 'texture_2d_array<f32>':['float', '2d-array'], 'texture_3d<f32>':['float', '3d'],
+  'texture_depth_2d':['depth', '2d'], 'texture_depth_2d_array':['depth', '2d-array'], 'texture_depth_multisampled_2d':['depth', '2d']
+};
+// wgsl: {vert, frag}. Vertex resources sit in bind group 0, fragment resources in group 1.
+// unfilterable: samplers that read a depth texture without comparing.
+function program(wgsl, name, {unfilterable = [], present = false} = {}) {
+  const P = {name, present, u:{}, groups:[], modules:{}, pipelines:new Map()};
+  for (const stage of ['vert', 'frag']) {
+    const visibility = stage === 'vert' ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT, entries = [];
+    const group = {slots:{}, blocks:{}, block:null, resources:[], bound:null};
+    P.modules[stage] = device.createShaderModule({label:name + '.' + stage, code:wgsl[stage]});
+    for (const b of reflect(wgsl[stage])) {
+      if (b.members && b.type === 'gl_DefaultUniformBlock') {
+        const data = new ArrayBuffer(b.size);
+        group.block = {bytes:new Uint8Array(data), f32:new Float32Array(data), i32:new Int32Array(data), u32:new Uint32Array(data), dirty:true, epoch:-1, offset:0};
+        for (const member of b.members) (P.u[member.name] ??= []).push({block:group.block, at:member.offset >> 2, layout:member.layout});
+        entries.push({binding:b.binding, visibility, buffer:{type:'uniform', hasDynamicOffset:true, minBindingSize:b.size}});
+        group.resources[b.binding] = {buffer:arena.buffer, size:b.size};
+      } else if (b.members) {
+        entries.push({binding:b.binding, visibility, buffer:{type:'uniform', minBindingSize:b.size}});
+        group.blocks[b.type] = b.binding;
+      } else {
+        const [, uniform, part] = /^(\w+)_(sampler|image)$/.exec(b.name), slot = group.slots[uniform] ??= {}, plain = unfilterable.includes(uniform);
+        slot[part] = b.binding;
+        if (part === 'sampler') entries.push({binding:b.binding, visibility, sampler:{type:b.type === 'sampler_comparison' ? 'comparison' : plain ? 'non-filtering' : 'filtering'}});
+        else {
+          const [sampleType, viewDimension] = textureKinds[b.type];
+          entries.push({binding:b.binding, visibility, texture:{sampleType:plain ? 'unfilterable-float' : sampleType, viewDimension}});
+        }
+      }
+    }
+    group.count = entries.length;
+    group.layout = entries.length ? device.createBindGroupLayout({label:name + '.' + stage, entries}) : emptyLayout;
+    P.groups.push(group);
+  }
+  P.layout = device.createPipelineLayout({bindGroupLayouts:P.groups.map(group => group.layout)});
+  return P;
+}
+// Uniform setter by name. Arrays take a flat list of their elements; a shorter list sets the leading elements.
+function setU(P, name, v) {
+  const places = P.u[name];
+  if (!places) return;
+  for (const {block, at, layout} of places) {
+    const view = layout.scalar === 'f32' ? block.f32 : layout.scalar === 'i32' ? block.i32 : block.u32;
+    block.dirty = true;
+    if (typeof v === 'number') view[at] = v;
+    else if (layout.element) {
+      const n = layout.element.count * (layout.element.columns ?? 1), step = layout.stride >> 2, count = Math.min(layout.length, Math.floor(v.length / n));
+      if (step === n) for (let i = 0; i < count * n; i++) view[at + i] = v[i];
+      else for (let i = 0; i < count; i++) for (let c = 0; c < n; c++) view[at + i * step + c] = v[i * n + c];
+    } else if (layout.columns) {
+      const step = layout.stride >> 2;
+      for (let column = 0; column < layout.columns; column++) for (let row = 0; row < layout.count; row++) view[at + column * step + row] = v[column * layout.count + row];
+    } else for (let c = 0; c < layout.count; c++) view[at + c] = v[c];
+  }
+}
+// A texture carries its own sampler, as a WebGL texture carried its filtering.
+function bindTexture(P, name, texture) {
+  for (const group of P.groups) {
+    const slot = group.slots[name];
+    if (!slot || group.resources[slot.image] === texture.view) continue;
+    group.resources[slot.image] = texture.view; group.bound = null;
+    if ('sampler' in slot) group.resources[slot.sampler] = texture.sampler; // a texture only read by textureLoad has none
+  }
+}
+// A named uniform block ("WindPatches") with a buffer of its own.
+function bindBlock(P, type, buffer) {
+  for (const group of P.groups) if (type in group.blocks) { group.resources[group.blocks[type]] = {buffer}; group.bound = null; }
+}
+function bindGroup(P, group) {
+  if (!group.count) return emptyGroup;
+  if (!group.bound) {
+    const entries = [];
+    group.resources.forEach((resource, binding) => entries.push({binding, resource}));
+    if (entries.length !== group.count) throw Error(`${P.name}: ${group.count - entries.length} texture or block binding(s) not set`);
+    group.bound = device.createBindGroup({label:P.name, layout:group.layout, entries});
+  }
+  return group.bound;
+}
+// The arena offset of a block's current values in this submission.
+function uniformOffset(block) {
+  if (block.dirty || block.epoch !== arena.epoch) {
+    if (arena.used + block.bytes.length > arena.bytes.length) throw Error('Draw uniforms exceed the arena');
+    arena.bytes.set(block.bytes, arena.used);
+    block.offset = arena.used; block.epoch = arena.epoch; block.dirty = false;
+    arena.used = Math.ceil((arena.used + block.bytes.length) / uniformAlign) * uniformAlign;
+  }
+  return block.offset;
+}
+
+/* ---------------- textures ---------------- */
+const samplers = new Map();
+function sampler(descriptor) {
+  const key = JSON.stringify(descriptor);
+  if (!samplers.has(key)) samplers.set(key, device.createSampler(descriptor));
+  return samplers.get(key);
+}
+const linear = {magFilter:'linear', minFilter:'linear'}, trilinear = {...linear, mipmapFilter:'linear'};
+const repeat = {addressModeU:'repeat', addressModeV:'repeat', addressModeW:'repeat'};
+// size: [width, height] or [width, height, layers|depth]. view: '2d' | '2d-array' | '3d'.
+// mips: true for a full chain. filter: sampler descriptor. target: can be drawn into.
+function makeTexture({label, size, format, view = '2d', mips = false, samples = 1, filter = linear, target = false, copySource = false}) {
+  const levels = mips ? Math.floor(Math.log2(Math.max(size[0], size[1]))) + 1 : 1;
+  const texture = device.createTexture({label, size, format, dimension:view === '3d' ? '3d' : '2d', mipLevelCount:levels, sampleCount:samples,
+    usage:GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_DST) | (target ? GPUTextureUsage.RENDER_ATTACHMENT : 0) |
+      (copySource ? GPUTextureUsage.COPY_SRC : 0)});
+  return {texture, format, width:size[0], height:size[1], levels, view:texture.createView({dimension:view}), sampler:sampler(filter)};
+}
+function writeTexture(texture, data, [width, height, depth = 1], origin = [0, 0, 0]) {
+  device.queue.writeTexture({texture:texture.texture, origin}, data, {bytesPerRow:data.byteLength / (height * depth), rowsPerImage:height}, [width, height, depth]);
+}
+
+/* ---------------- targets, passes, draws ---------------- */
+// What a pipeline needs to know of its target.
+function targetFormat(colorFormats, depthFormat = null, samples = 1) {
+  return {colorFormats, depthFormat, samples, key:[colorFormats, depthFormat, samples].join()};
+}
+// colour and depth: textures, or {format, view} for one layer or level of a texture.
+function makeTarget({color = [], depth = null, samples = 1}) {
+  return {...targetFormat(color.map(c => c.format), depth?.format, samples), views:color.map(c => c.view), depthView:depth?.view ?? null};
+}
+// The canvas hands out a new texture every frame.
+const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
+// clear: colour to clear to, otherwise the attachment is loaded. depth: likewise. resolve: single-sample texture
+// that receives the multisampled colour when the pass ends.
+function beginPass(to, {clear, depth, resolve, keepColor = true} = {}) {
+  target = to;
+  pass = encoder.beginRenderPass({
+    colorAttachments:to.views.map(view => ({view:typeof view === 'function' ? view() : view, resolveTarget:resolve?.view,
+      loadOp:clear ? 'clear' : 'load', clearValue:clear, storeOp:keepColor ? 'store' : 'discard'})),
+    depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
+  });
+}
+function endPass() { pass.end(); pass = null; target = null; }
+
+// depth: comparison, or null to ignore depth. write: store the fragment's depth. blend: GPUBlendState.
+function renderState({depth = null, write = false, blend, cull = 'none'} = {}) {
+  return Object.freeze({depth, write, blend, cull, key:JSON.stringify([depth, write, blend, cull])});
+}
+const State = {
+  overlay:renderState(), opaque:renderState({depth:'less-equal', write:true}), behind:renderState({depth:'less-equal'}),
+  additive:renderState({blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}})
+};
+function pipelineDescriptor(P, to, mesh, state) {
+  return {
+    label:P.name, layout:P.layout,
+    vertex:{module:P.modules.vert, entryPoint:'main', buffers:mesh.layouts},
+    fragment:{module:P.modules.frag, entryPoint:'main', targets:to.colorFormats.map(format => ({format, blend:state.blend}))},
+    // The translated vertex stages negate clip Y for every target but the canvas, which mirrors the winding.
+    primitive:{topology:'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
+    depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always'} : undefined,
+    multisample:{count:to.samples}
+  };
+}
+const pipelineKey = (to, mesh, state) => to.key + '|' + mesh.key + '|' + state.key;
+// Compile ahead of the first frame, off the main thread. uses: [program, target, mesh, state].
+function preparePipelines(uses, progress) {
+  let done = 0;
+  return Promise.all(uses.map(async ([P, to, mesh, state]) => {
+    const key = pipelineKey(to, mesh, state);
+    if (!P.pipelines.has(key)) P.pipelines.set(key, await device.createRenderPipelineAsync(pipelineDescriptor(P, to, mesh, state)));
+    progress?.(++done, uses.length);
+  }));
+}
+function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1) {
+  const key = pipelineKey(target, mesh, state);
+  let pipeline = P.pipelines.get(key);
+  if (!pipeline) P.pipelines.set(key, pipeline = device.createRenderPipeline(pipelineDescriptor(P, target, mesh, state)));
+  pass.setPipeline(pipeline);
+  P.groups.forEach((group, index) => pass.setBindGroup(index, bindGroup(P, group), group.block ? [uniformOffset(group.block)] : []));
+  mesh.buffers.forEach((buffer, slot) => pass.setVertexBuffer(slot, buffer));
+  if (mesh.index) {
+    pass.setIndexBuffer(mesh.index, mesh.indexFormat);
+    pass.drawIndexed(count, instances, first);
+  } else pass.draw(count, instances, first);
+}
+
+/* ---------------- meshes ---------------- */
+const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
+function makeBuffer(data, usage, capacity = data.byteLength) {
+  const buffer = device.createBuffer({size:paddedSize(capacity), usage:usage | GPUBufferUsage.COPY_DST});
+  if (data.byteLength) updateBuffer(buffer, data);
+  return buffer;
+}
+// Refresh `length` elements of a buffer from the same offset of its CPU copy;
+// `at` places them elsewhere in the buffer. Runs of 16-bit indices must cover whole 32-bit words.
+function updateBuffer(buffer, data, length = data.length, first = 0, at = first) {
+  device.queue.writeBuffer(buffer, at * data.BYTES_PER_ELEMENT, data, first, length);
+}
+// One float buffer per attribute {loc, size, data}, and an optional 16- or 32-bit index list.
+function vertexLayout(attributes) {
+  const layouts = attributes.map(a => ({arrayStride:4 * a.size, attributes:[{shaderLocation:a.loc, offset:0, format:a.size === 1 ? 'float32' : 'float32x' + a.size}]}));
+  return {layouts, key:JSON.stringify(layouts)};
+}
+function makeMesh(attributes, index) {
+  return {...vertexLayout(attributes), buffers:attributes.map(a => makeBuffer(a.data, GPUBufferUsage.VERTEX)),
+    index:index ? makeBuffer(index, GPUBufferUsage.INDEX) : null, indexFormat:index instanceof Uint16Array ? 'uint16' : 'uint32', count:index ? index.length : 0};
+}
+// The full-screen triangle takes its corners from the vertex index.
+const fullscreen = {buffers:[], layouts:[], index:null, count:3, key:'fullscreen'};
+function drawFS(P, state = State.overlay) { draw(P, fullscreen, state); }
+
+/* ---------------- helpers WebGL had built in ---------------- */
+const utilityVertex = `@vertex fn main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}`;
+const utility = (label, fragment) => {
+  const P = {name:label, present:true, groups:[], pipelines:new Map(),
+    modules:{vert:device.createShaderModule({label, code:utilityVertex}), frag:device.createShaderModule({label, code:fragment})}};
+  return P;
+};
+// generateMipmap: each level is the 2×2 box average of the one above it.
+const mipShader = utility('mip level', `@group(0) @binding(0) var source: texture_2d<f32>;
+@fragment fn main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  let p = vec2<i32>(at.xy) * 2; let last = vec2<i32>(textureDimensions(source)) - 1;
+  return (textureLoad(source, p, 0) + textureLoad(source, min(p + vec2<i32>(1, 0), last), 0) +
+          textureLoad(source, min(p + vec2<i32>(0, 1), last), 0) + textureLoad(source, min(p + vec2<i32>(1, 1), last), 0)) * 0.25;
+}`);
+function utilityPipeline(P, descriptor, key) {
+  if (!P.pipelines.has(key)) P.pipelines.set(key, device.createRenderPipeline({label:P.name, layout:'auto',
+    vertex:{module:P.modules.vert, entryPoint:'main'}, primitive:{topology:'triangle-list'}, ...descriptor}));
+  return P.pipelines.get(key);
+}
+// Call between beginCommands and submitCommands, outside a pass.
+function generateMips(texture) {
+  const pipeline = utilityPipeline(mipShader, {fragment:{module:mipShader.modules.frag, entryPoint:'main', targets:[{format:texture.format}]}}, texture.format);
+  for (let level = 1; level < texture.levels; level++) {
+    const from = texture.texture.createView({baseMipLevel:level - 1, mipLevelCount:1}), to = texture.texture.createView({baseMipLevel:level, mipLevelCount:1});
+    const mip = encoder.beginRenderPass({colorAttachments:[{view:to, loadOp:'clear', storeOp:'store'}]});
+    mip.setPipeline(pipeline);
+    mip.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from}]}));
+    mip.draw(3); mip.end();
+  }
+}
+// blitFramebuffer(DEPTH_BUFFER_BIT) from a multisampled depth buffer: WebGPU resolves colour only.
+const depthShader = utility('depth resolve', `@group(0) @binding(0) var source: texture_depth_multisampled_2d;
+@fragment fn main(@builtin(position) at: vec4<f32>) -> @builtin(frag_depth) f32 { return textureLoad(source, vec2<i32>(at.xy), 0); }`);
+function resolveDepth(from, to) {
+  const pipeline = utilityPipeline(depthShader, {fragment:{module:depthShader.modules.frag, entryPoint:'main', targets:[]},
+    depthStencil:{format:to.format, depthWriteEnabled:true, depthCompare:'always'}}, to.format);
+  const resolve = encoder.beginRenderPass({colorAttachments:[], depthStencilAttachment:{view:to.view, depthLoadOp:'clear', depthClearValue:1, depthStoreOp:'store'}});
+  resolve.setPipeline(pipeline);
+  resolve.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from.view}]}));
+  resolve.draw(3); resolve.end();
+}
+
+export {
+  State, beginCommands, beginPass, bindBlock, bindTexture, canvasTarget, draw, drawFS, endPass, fullscreen, generateMips, linear, makeBuffer,
+  makeMesh, makeTarget, makeTexture, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
+  trilinear, updateBuffer, vertexLayout, writeTexture
+};

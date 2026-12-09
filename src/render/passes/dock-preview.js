@@ -2,7 +2,7 @@ import { gl } from '../context.js';
 import { runtimeHalted } from '../../startup/runtime-status.js';
 import { byId } from '../../ui/dom.js';
 import { M4, add3, norm3, scale3 } from '../../core/math.js';
-import { setU, startupPrograms } from '../webgl.js';
+import { setU } from '../webgl.js';
 import { FLEET } from '../../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../../vessels/shipyard.js';
 import { PR } from '../programs.js';
@@ -59,10 +59,11 @@ function drawDockedShip(ship, framebuffer, width, height) {
 }
 
 // Render and transfer one card at a time without touching the voyage canvas.
+// 未移植：船模预览仍是 WebGL 的绘制和回读，移植前不画。
+const dockPreviewPorted=false;
 let cancelDockModels;
 function showDockModels() {
-  if (runtimeHalted) return;
-  if (startupPrograms || gl.isContextLost()) return;
+  if (!dockPreviewPorted || runtimeHalted) return;
   const panel = byId('fleet');
   const cards = [...panel.querySelectorAll('canvas')].filter(card =>
     card.dataset.drawn !== Shipyard.fit(card.parentNode.dataset.ship).dye);

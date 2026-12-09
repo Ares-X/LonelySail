@@ -2,26 +2,26 @@ import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
   bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
-import { COLOR_FORMAT_NAME, gl } from './context.js';
+import { COLOR_FORMAT_NAME, adapter } from './context.js';
 import { byId } from '../ui/dom.js';
 import { QS } from '../voyage/catalog.js';
-import { createHarbourRenderer } from './scene/index.js';
 import { resize } from './targets.js';
-import { harbourRendererOptions } from './harbour-pass.js';
 import { showDockModels } from './passes/dock-preview.js';
-import { startGameWebGL } from './startup.js';
+import { startRenderer } from './startup.js';
 import { drawVoyageFrame } from './frame.js';
 import { coastMaterials } from './static-targets.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
+// 未移植：three 的港口、营地、货物和海龟渲染器本轮不创建，用到它的绘制都跳过。
 let harbourRenderer;
-let rendererReady=false, rendererInfo=null;
+let rendererReady=false;
+const rendererInfo=Object.freeze({actual:'webgpu', capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
 let departureResourcesReady=false;
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
-  window.recordLonelySailDevice?.(gl,graphicsRecoveryMode);
+  window.recordLonelySailDevice?.(adapter.info.vendor+' '+adapter.info.description,graphicsRecoveryMode);
   bootRoot.dataset.boot='ready';
   resetVoyageClock();
   if (recoveredVoyage) {
@@ -45,18 +45,9 @@ function markScenePresented() {
 }
 
 function render(omit, timer) {
-  const presented=drawVoyageFrame(omit,timer) && !gl.isContextLost();
+  const presented=drawVoyageFrame(omit,timer);
   if (presented) markScenePresented();
   return presented;
-}
-
-function initializeHarbourRenderer() {
-  harbourRenderer = createHarbourRenderer(harbourRendererOptions());
-  const capabilities = harbourRenderer.capabilities;
-  rendererInfo = Object.freeze({
-    actual:'three-webgl2', revision:capabilities.threeRevision,
-    capabilities:Object.freeze({...capabilities, sceneColor:COLOR_FORMAT_NAME})
-  });
 }
 
 function startVoyageRenderer(modelsReady) {
@@ -69,8 +60,7 @@ function startVoyageRenderer(modelsReady) {
   }).catch(error=>{
     if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error.stack || String(error));
   });
-  startGameWebGL(() => {
-    initializeHarbourRenderer();
+  startRenderer(() => {
     if (byId('fleet').open) showDockModels();
     if (QS.has('test')) {
       stopAnimationLoop();
@@ -88,4 +78,4 @@ function startVoyageRenderer(modelsReady) {
   });
 }
 
-export { harbourRenderer, initializeHarbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };
+export { harbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };

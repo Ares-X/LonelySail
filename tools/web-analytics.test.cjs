@@ -79,9 +79,7 @@ test('ready, entering a voyage, and elapsed sailing milestones emit once', () =>
 
 test('performance and stability events carry only coarse classes', () => {
   const page = run('https://lonelysail.app/');
-  const gl = {RENDERER: 1, getExtension: () => ({UNMASKED_RENDERER_WEBGL: 2}),
-    getParameter: id => id === 2 ? 'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11)' : 'masked'};
-  page.window.recordLonelySailDevice(gl, true);
+  page.window.recordLonelySailDevice('intel Intel(R) UHD Graphics 630', true);
   page.root.dataset.boot = 'ready';
   page.root.underway = true;
   page.notify();

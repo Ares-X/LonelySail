@@ -13,39 +13,34 @@ function browserCall(action,fallback=null) {
   catch { return fallback; }
 }
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
-// A real context loss can arrive between the launch click and the first
-// presented frame. At that point there is no free-sailing position to save.
-// Reuse the real game canvas. A recovered GPU process can briefly refuse a
-// context even though the same browser rendered the preceding voyage.
-let voyageGL;
-function openVoyageContext() {
-  if (!voyageGL) voyageGL=document.getElementById('c').getContext('webgl2',{
-    antialias:false,alpha:false,depth:false,powerPreference:'high-performance',preserveDrawingBuffer:false
-  });
-  return voyageGL;
+// WebGPU is the only renderer. The adapter and device are requested here, before the game
+// script runs, so its modules can create GPU resources as they load.
+let voyageGraphics;
+async function openVoyageGraphics() {
+  if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
+  const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+  if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
+  // The frame timer uses timestamp queries where the adapter offers them.
+  const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))});
+  return {adapter,device};
 }
-
 function startGraphics(start) {
-  if (!graphicsRecoveryMode) { start(); return; }
   bootRoot.setAttribute('data-entry-scheduled','');
   bootRoot.setAttribute('data-graphics-pending','');
-  bootStatus('正在等待显卡恢复');
-  const retryDelays=[350,1000,2000];
-  function attempt(index) {
-    if (bootRoot.dataset.boot!=='loading') {
-      bootRoot.removeAttribute('data-graphics-pending');
-      return;
-    }
-    if (openVoyageContext()) {
-      bootRoot.removeAttribute('data-graphics-pending');
-      start();
-      return;
-    }
-    if (index<retryDelays.length) { setTimeout(()=>attempt(index+1),retryDelays[index]); return; }
+  bootStatus('正在连接显卡');
+  const unavailable=(reason,detail)=>{
     bootRoot.removeAttribute('data-graphics-pending');
-    showError('已尝试以低显存模式重新启航，但浏览器暂时无法建立 WebGL 2 图形上下文。请等显卡恢复后重试；低显存模式仍需要 WebGL 2。');
-  }
-  attempt(0);
+    showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
+      '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',detail);
+  };
+  openVoyageGraphics().then(graphics=>{
+    if (bootRoot.dataset.boot!=='loading') return;
+    if (!graphics.device) { unavailable(graphics.missing); return; }
+    bootRoot.removeAttribute('data-graphics-pending');
+    voyageGraphics=graphics;
+    // An exception while the game script loads must reach the startup error handler, not this promise.
+    setTimeout(start);
+  },error=>unavailable('',error.stack || String(error)));
 }
 
 const departureRecoveryKey='lone-sail.pending-departure';
@@ -177,7 +172,7 @@ return Object.freeze({
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall,
-  startGraphics, preparedVoyageContext:()=>voyageGL,
+  startGraphics, preparedGraphics:()=>voyageGraphics,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,

@@ -13,6 +13,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry} = {}) {
     format: 'iife',
     target: 'es2022',
     charset: 'utf8',
+    loader: {'.wgsl': 'text'},
     minify: true,
     legalComments: 'eof',
     banner: {js: '/*! Three.js\n' + license + '*/'},

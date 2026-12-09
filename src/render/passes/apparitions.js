@@ -2,7 +2,8 @@ import { Activity } from '../../voyage/activity.js';
 import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { inView, clamp, dot3, smooth } from '../../core/math.js';
-import { makeFBO, makeTex, setU } from '../webgl.js';
+import { makeFBO, makeTex } from '../webgl.js';
+import { bindTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather, elderWeather } from '../../world/weather.js';
@@ -155,7 +156,8 @@ const ElderGaze={
     const breath=moving ? .49+.30*Math.sin(phase*1.42+.67*Math.sin(phase*.48))+.16*Math.sin(phase*2.18+.8) : .45;
     setU(p,'uGaze',[this.level,breath,moving?1:0,echo]);
     setU(p,'uWatch',this.watch); setU(p,'uFixation',this.focus); setU(p,'uRetinalField',this.lastField);
-    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.texture || RT.sceneTex); gl.uniform1i(p.u.uRetina,3);
+    // 未移植：凝视残像（retina）还没有通道往里画，先一律读场景图。
+    bindTexture(p,'uRetina',RT.sceneTex);
   }
 };
 function drawVeils(vp, eye, mirrored, weather) {

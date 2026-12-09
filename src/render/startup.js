@@ -1,8 +1,7 @@
-import { gl, parallelCompile } from './context.js';
-import { QS } from '../voyage/catalog.js';
+import { canvasFormat, COLOR_FORMAT, DEPTH_FORMAT, gl } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
-import { finishProgramQueue, startupPrograms } from './webgl.js';
+import { State, canvasTarget, fullscreen, preparePipelines, setU, targetFormat, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
@@ -11,10 +10,20 @@ import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js'
 import { bakeOceanTextures } from './static-targets.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 
+let pipelinesReady=false;
+// Every pipeline of the high and medium tiers' frame. Another combination of program, target and
+// state (the low tier draws the sky without multisampling) compiles when it is first drawn.
+function startupPipelines() {
+  const sea=vertexLayout([{loc:0,size:3}]), image=targetFormat([COLOR_FORMAT]);
+  const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4);
+  return [
+    [PR.ocean,scene,sea,State.opaque], [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind],
+    [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
+    [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay]
+  ];
+}
 function finishStartupPrograms() {
-  finishProgramQueue();
-  // These samplers are active even on open ocean before the first coast tile.
-  // Unit 0 can hold the same scene colour texture the single-sample pass writes.
+  // 未移植：船和岛的浮雕贴图槽位。
   for (const program of [PR.boat, PR.isl, PR.islDepth, PR.islResolve]) {
     gl.useProgram(program.p);
     gl.uniform1i(program.u.uIslandReliefMap, 14);
@@ -27,47 +36,28 @@ function finishStartupPrograms() {
     const w=Waves.om[i];
     foamLag.set([Math.cos(.85*w),Math.sin(.85*w),Math.cos(2.4*w),Math.sin(2.4*w)],i*4);
   }
-  gl.useProgram(PR.ocean.p);
-  gl.uniform4fv(PR.ocean.u.uFoamLag,foamLag);
+  setU(PR.ocean,'uFoamLag',foamLag);
   Schools.bindPoses(PR.ocean);
   bindSleeperRelief(PR.sleeper);
   bindMantleSculpt(PR.sleeper);
   bakeOceanTextures();
 }
 
-function startGameWebGL(onReady) {
-  const testing=QS.has('test'), total=startupPrograms.length;
-  let linked=0;
-  function linkPrograms() {
-    if (runtimeHalted || gl.isContextLost()) return;
-    try {
-      const deadline=performance.now()+8;
-      for (const link of startupPrograms) {
-        if (link.finished) continue;
-        if (!testing && parallelCompile && !gl.getProgramParameter(link.p,parallelCompile.COMPLETION_STATUS_KHR)) continue;
-        link.finish();
-        link.finished=true;
-        linked++;
-        // Without parallel compilation, checking a link can block on the GPU.
-        // Yield to input and paint between batches of completed programs.
-        if (!testing && performance.now() >= deadline) break;
-      }
-      if (linked < total) {
-        bootWork('renderer','正在准备航行画面',linked,total+2);
-        requestAnimationFrame(linkPrograms);
-        return;
-      }
-      finishStartupPrograms();
-      bootWork('renderer','正在绘制海面',total+1,total+2);
-      onReady();
-    } catch (error) {
-      haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
-      console.error(error);
-    }
-  }
-  bootWork('renderer','正在准备航行画面',0,total+2);
-  if (testing) linkPrograms();
-  else requestAnimationFrame(linkPrograms);
+// Pipelines compile off the main thread while the CPU builds the world.
+function startRenderer(onReady) {
+  const uses=startupPipelines(), started=performance.now();
+  bootWork('renderer','正在准备航行画面',0,uses.length+2);
+  preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2)).then(()=>{
+    if (runtimeHalted) return;
+    document.documentElement.dataset.pipelineMs=Math.round(performance.now()-started);
+    finishStartupPrograms();
+    pipelinesReady=true;
+    bootWork('renderer','正在绘制海面',uses.length+1,uses.length+2);
+    onReady();
+  }).catch(error=>{
+    haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
+    console.error(error);
+  });
 }
 
-export { startGameWebGL };
+export { pipelinesReady, startRenderer };

@@ -1,5 +1,7 @@
 import { FS_BREATH, VS_BREATH } from '../shaders/whale-breath.js';
 import { program, sceneProgram } from './webgl.js';
+import { program as wgslProgram } from './gpu.js';
+import { WGSL } from '../shaders/wgsl/index.js';
 import {
   FS_LIGHTNING, FS_OFFSHORE_ATLAS, FS_SKY, FS_SKY_REFLECTION, PREC, VS_FS, VS_LIGHTNING
 } from '../shaders/sky.js';
@@ -17,8 +19,8 @@ import {
 import { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL } from '../shaders/shore.js';
 
 const PR = {
-  sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
-  reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
+  sky: wgslProgram(WGSL.sky, 'sky'), ocean: wgslProgram(WGSL.ocean, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
+  reflection: wgslProgram(WGSL['sky-reflection'], 'sky reflection'),
   lightning: sceneProgram(VS_LIGHTNING, FS_LIGHTNING, 'lightning channel'),
   spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
   rigging: sceneProgram(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
@@ -31,14 +33,16 @@ const PR = {
   shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
   islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
   islResolve: program(VS_ISL, FS_ISL_RESOLVE, 'island resolve'),
-  oceanResolve: program(VS_OCEAN, FS_OCEAN_RESOLVE, 'ocean resolve'),
+  oceanResolve: wgslProgram(WGSL['ocean-resolve'], 'ocean resolve'),
   isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
   rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
   pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
   shower: program(VS_FS, FS_OFFSHORE_ATLAS, 'offshore air'),
   mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
-  bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
+  bright: wgslProgram(WGSL.bright, 'bright'), down: wgslProgram(WGSL.down, 'down'), up: wgslProgram(WGSL.up, 'up'),
+  // The composite reads the resolved depth as plain values and draws to the canvas.
+  comp: wgslProgram(WGSL.comp, 'comp', {unfilterable:['uDepth'], present:true}),
 };
 
 export { PR };

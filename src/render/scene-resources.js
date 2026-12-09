@@ -32,7 +32,7 @@ function currentOceanMesh() {
   }
   return mesh;
 }
-const oceanMesh={draw(cx,cz,camera){currentOceanMesh().draw(cx,cz,camera);}};
+const oceanMesh={draw(P,state,cx,cz,camera){currentOceanMesh().draw(P,state,cx,cz,camera);}};
 const fleetMeshes = new Map();
 function vesselMeshes(ship) {
   if (!fleetMeshes.has(ship)) {

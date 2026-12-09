@@ -1,8 +1,9 @@
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
-import { HAS_FLOAT, gl, setStorageRange, storageScale } from '../context.js';
+import { gl } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
-import { setU, updateBuffer } from '../webgl.js';
+import { updateBuffer } from '../webgl.js';
+import { State, beginPass, drawFS as drawFullscreen, endPass, generateMips, setU } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -14,7 +15,7 @@ import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import { emptyVAO } from '../scene-resources.js';
 import {
-  pineShadowFBO, pineShadowSize, pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW,
+  pineShadowFBO, pineShadowSize, pineShadowTex, reflectionFBO, reflectionTex,
   showerCapture, showerFBO
 } from '../static-targets.js';
 import { RT } from '../targets.js';
@@ -73,28 +74,24 @@ function updateSkyReflection(timer) {
   if (age >= 0 && age < 1/12 && dot3(Sky.sunDir, skyCapture.sun) > .999998 && Math.abs(Weather.cur.cloud - skyCapture.cloud) < .015 &&
       Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
   timer?.begin('skyReflection');
-  // The probe is cached between frames. Decode its RGB with its last captured range.
-  if (!HAS_FLOAT) setStorageRange(storageScale[1], storageScale[1]);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, reflectionFBO); gl.viewport(0,0,reflectionW,reflectionH);
-  gl.useProgram(PR.reflection.p); common(PR.reflection); drawFS();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.generateMipmap(gl.TEXTURE_2D);
+  common(PR.reflection);
+  beginPass(reflectionFBO); drawFullscreen(PR.reflection); endPass();
+  generateMips(reflectionTex);
   skyCapture.sun.set(Sky.sunDir);
   Object.assign(skyCapture, {time:S.t, x, z, cloud:Weather.cur.cloud});
   timer?.end();
 }
 
+// The sky sits on the far plane: opaque depth rejects its samples behind the water and land.
 function drawVoyageSky(timer) {
-  gl.depthMask(false);
   timer?.begin('sky');
   const sky = PR.sky;
-  gl.useProgram(sky.p);
   common(sky);
-  gl.uniform4fv(sky.u.uMeteorHead, NightMeteors.head);
-  gl.uniform4fv(sky.u.uMeteorTail, NightMeteors.tail);
+  setU(sky, 'uMeteorHead', NightMeteors.head);
+  setU(sky, 'uMeteorTail', NightMeteors.tail);
   setU(sky, 'uInvVP', Cam.invVProt);
   setU(sky, 'uCamPos', [0,0,0]);
-  drawFS();
+  drawFullscreen(sky, State.behind);
   timer?.end();
 }
 

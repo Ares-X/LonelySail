@@ -1,7 +1,7 @@
 import { Activity } from '../../voyage/activity.js';
-import { HAS_FLOAT, gl, setStorageRange } from '../context.js';
+import { gl } from '../context.js';
 import { clamp, scale3, smooth } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, makeTarget, resolveDepth, setU } from '../gpu.js';
 import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
 import { emptyVAO } from '../scene-resources.js';
@@ -11,8 +11,9 @@ import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { ElderGaze } from './apparitions.js';
 
-
+// 未移植的通道还在用这两个 WebGL 版本；空壳上下文下它们什么都不做。
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+function resolveSea() {}
 
 function sceneStorageRange(W) {
   const direct = smooth(.02,.20,Sky.sunDir[1]) * (1-smooth(.30,.78,Math.max(W.fogA,W.rain)));
@@ -20,52 +21,48 @@ function sceneStorageRange(W) {
   return 1.25+6.75*Math.max(direct,clamp(Storm.flash,0,1));
 }
 
-function resolveSea(mask) {
-  // Single-sample drivers already drew into the composite textures.
+// WebGL resolved with a blit at the end of the frame. A WebGPU resolve belongs to a pass, and the
+// sea's copy samples the composite texture inside the scene pass, so the resolve is a pass of its own.
+function resolveScene(depth) {
+  // Single-sample tiers already drew into the composite textures.
   if (!RT.ms) return;
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
-  gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,mask,gl.NEAREST);
+  beginPass(makeTarget({color:[RT.msC],samples:4}),{resolve:RT.sceneTex,keepColor:false}); endPass();
+  if (depth) resolveDepth(RT.msD,RT.sceneDepth);
 }
-function finishScene(W,sceneResolved=false) {
+// Call after the scene pass has ended.
+function finishScene(W) {
   let P;
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
   const humidAir=.18+.60*cloudBreaks+.72*W.skyFog;
   const air=!Activity.temple && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
-  if (!sceneResolved) {
-    resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));
-  }
-  gl.disable(gl.DEPTH_TEST);
+  resolveScene(air>0);
   ElderGaze.remember();
   const B = RT.bl;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, B[0].f); gl.viewport(0, 0, B[0].w, B[0].h);
-  P = PR.bright; gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex); gl.uniform1i(P.u.uTex, 0); setU(P, 'uTh', 1.1 / Sky.expo); drawFS();
-  P = PR.down; gl.useProgram(P.p);
-  for (let i = 1; i < B.length; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, B[i].f); gl.viewport(0, 0, B[i].w, B[i].h); gl.bindTexture(gl.TEXTURE_2D, B[i - 1].t); gl.uniform1i(P.u.uTex, 0); drawFS(); }
-  P = PR.up; gl.useProgram(P.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  for (let i = B.length - 1; i > 0; i--) { gl.bindFramebuffer(gl.FRAMEBUFFER, B[i - 1].f); gl.viewport(0, 0, B[i - 1].w, B[i - 1].h); gl.bindTexture(gl.TEXTURE_2D, B[i].t); gl.uniform1i(P.u.uTex, 0); setU(P, 'uW', 0.85); drawFS(); }
-  gl.disable(gl.BLEND);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, RT.w, RT.h);
-  P = PR.comp; gl.useProgram(P.p);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex); gl.uniform1i(P.u.uScene, 0);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B[0].t); gl.uniform1i(P.u.uBloom, 1);
+  P = PR.bright; bindTexture(P,'uTex',RT.sceneTex); setU(P, 'uTh', 1.1 / Sky.expo);
+  beginPass(B[0].f); drawFullscreen(P); endPass();
+  P = PR.down;
+  for (let i = 1; i < B.length; i++) { bindTexture(P,'uTex',B[i - 1].t); beginPass(B[i].f); drawFullscreen(P); endPass(); }
+  P = PR.up;
+  for (let i = B.length - 1; i > 0; i--) {
+    bindTexture(P,'uTex',B[i].t); setU(P, 'uW', 0.85);
+    beginPass(B[i - 1].f); drawFullscreen(P,State.additive); endPass();
+  }
+  P = PR.comp;
+  bindTexture(P,'uScene',RT.sceneTex); bindTexture(P,'uBloom',B[0].t);
   ElderGaze.bind(P);
   setU(P,'uAir',air);
-  gl.uniform1i(P.u.uDepth,2); gl.uniform1i(P.u.uSkyReflection,4);
+  // Both are only read when uAir is positive.
+  bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uSkyReflection',reflectionTex);
   if(air>0){
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
     setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uForward',Cam.dir);
     setU(P,'uProjZ',[Cam.proj[10],Cam.proj[14]]); setU(P,'uCloudBase',Sky.cloudBase);
     setU(P,'uSunDir',sun); setU(P,'uShaftLight',scale3(Sky.sunCol,.105+.18*(1-smooth(.12,.60,sun[1]))));
   }
-  gl.activeTexture(gl.TEXTURE0);
   setU(P, 'uExpo', Sky.expo); setU(P, 'uBloomK', 0.06); setU(P, 'uSat', W.sat);
   setU(P, 'uLift', W.lift); setU(P, 'uGain', W.gain);
-  drawFS();
-  // Independently rendered shipyard cards use unit exposure.
-  if (!HAS_FLOAT) setStorageRange(1);
+  beginPass(canvasTarget); drawFullscreen(P); endPass();
 }
 
 export { drawFS, finishScene, resolveSea, sceneStorageRange };

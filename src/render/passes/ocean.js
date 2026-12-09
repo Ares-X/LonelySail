@@ -1,9 +1,8 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds, templeSite } from '../../world/geography.js';
-import { gl } from '../context.js';
 import { clamp, lerp, scale3, smooth } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { State, bindTexture, setU } from '../gpu.js';
 import { bowHead } from '../../shaders/ocean.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -13,7 +12,8 @@ import { Schools, StarTide } from '../../wildlife/schools.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import { oceanMesh, vessel } from '../scene-resources.js';
-import { seaFilm, shoreSurvey, waveDetail } from '../static-targets.js';
+import { seaFilm, shadowTex, shoreSurvey, waveDetail } from '../static-targets.js';
+import { RT } from '../targets.js';
 import { Trail } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
@@ -39,8 +39,8 @@ function placeSea(P) {
   setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
-  gl.uniform4fv(P.u.uBowHead,bowHead);
-  gl.uniform2fv(P.u.uSternHead,Trail.sternHead);
+  setU(P,'uBowHead',bowHead);
+  setU(P,'uSternHead',Trail.sternHead);
 }
 // image: shade into the single-sample image for copyOceanSurface.
 function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, image) {
@@ -48,20 +48,20 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
   timer?.begin('ocean');
-  const P = PR.ocean; gl.useProgram(P.p); common(P);
-  gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D,StarTide.tex || seaFilm); gl.uniform1i(P.u.uSwimmerMap,10);
+  const P = PR.ocean; common(P);
+  // 未移植：星潮航迹图还没有通道往里画；存在时按全零的倒影图处理（等于只清屏）。
+  bindTexture(P,'uSwimmerMap',StarTide.tex ? RT.mirrorTex : seaFilm);
   setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
   SeaRegions.relativeBounds(Waves.originX,Waves.originZ);
-  gl.uniform4f(P.u.uInkBasin,Globe.dx(inkSeaMark.x-Waves.originX),inkSeaMark.z-Waves.originZ,
-    1/inkSeaMark.along,1/inkSeaMark.across);
-  gl.uniform4fv(P.u.uSeaArea,nearSeaBounds);
-  if(P.u.uFarSeaArea) gl.uniform4fv(P.u.uFarSeaArea,distantSeaBounds);
-  if(P.u.uSeaShape) gl.uniform4fv(P.u.uSeaShape,SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
-  gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,seaFilm); gl.uniform1i(P.u.uSeaFilm,9);
-  // Keep the rain depth on unit 13 for the water, land and sky draws that follow.
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,waveDetail); gl.uniform1i(P.u.uWaveDetail,1);
-  gl.activeTexture(gl.TEXTURE0); gl.uniform1i(P.u.uBoatShadow, 5);
-  gl.uniform1i(P.u.uSceneReflection,8); setU(P,'uReflectionVP',mirrorVP);
+  setU(P,'uInkBasin',[Globe.dx(inkSeaMark.x-Waves.originX),inkSeaMark.z-Waves.originZ,
+    1/inkSeaMark.along,1/inkSeaMark.across]);
+  setU(P,'uSeaArea',nearSeaBounds);
+  setU(P,'uFarSeaArea',distantSeaBounds);
+  setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
+  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail);
+  bindTexture(P,'uBoatShadow',shadowTex);
+  // 未移植：倒影场景。镜像图保持全零。
+  bindTexture(P,'uSceneReflection',RT.mirrorTex); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
   setU(P, 'uLightVP', lightVP); setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
@@ -84,14 +84,14 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
-  gl.uniform4fv(P.u.uTrail, Trail.u); gl.uniform4uiv(P.u.uTrailFlow, Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
+  setU(P, 'uTrail', Trail.u); setU(P, 'uTrailFlow', Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
   setU(P, 'uCoaming', Boat.ship.coaming || 0);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   const IU = Islands.uniforms(Cam.vp);
-  gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D_ARRAY,shoreSurvey); gl.uniform1i(P.u.uShoreSurvey,11);
-  gl.uniform1iv(P.u.uSurveyLayer,IU.survey); gl.activeTexture(gl.TEXTURE0);
-  if (P.u.uIslA) { gl.uniform4fv(P.u.uIslA, IU.A); gl.uniform4fv(P.u.uIslB, IU.B); gl.uniform4fv(P.u.uIslC, IU.C); } setU(P, 'uIslN', IU.n);
-  if (P.u.uSchool) gl.uniform4fv(P.u.uSchool, Schools.u);
+  bindTexture(P,'uShoreSurvey',shoreSurvey);
+  setU(P,'uSurveyLayer',IU.survey);
+  setU(P, 'uIslA', IU.A); setU(P, 'uIslB', IU.B); setU(P, 'uIslC', IU.C); setU(P, 'uIslN', IU.n);
+  setU(P, 'uSchool', Schools.u);
   const swimmer=FishingVisual.waterAnimal();
   if(swimmer){
     const shape=swimmer.species.shape,width=FishingVisual.forms[shape]?.[0]??.186;
@@ -104,15 +104,14 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  oceanMesh.draw(oceanGridCenter[0],oceanGridCenter[1],Cam);
+  oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
 }
 // Give the image drawn by drawOceanSurface its multisample coverage and depth.
-// The image is bound to unit 0.
 function copyOceanSurface() {
-  const P = PR.oceanResolve; gl.useProgram(P.p);
-  placeSea(P); setU(P,'uCamPos',Cam.pos); gl.uniform1i(P.u.uShaded,0);
-  oceanMesh.draw(oceanGridCenter[0],oceanGridCenter[1],Cam);
+  const P = PR.oceanResolve;
+  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.sceneTex);
+  oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
 }
 
 export { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter };

@@ -98,6 +98,7 @@ function bindHarbourPass(P,pass) {
 }
 
 function drawHarbourPass(P,objects,pass) {
+  if (!harbourRenderer) return; // 未移植
   const sample=CampLife.sample();
   const campFrame=sample && {sample,site:CampLife.site,roof:CampLife.roof,sky:Sky,storageScale:storageScale[0]};
   const berth=HarbourScene.ports[0], {port,work}=berth;
@@ -175,7 +176,7 @@ function drawHarbourObjects(P,pass,lights) {
 }
 
 // The berth cargo the works' shadow layer last cast, or would cast now.
-function harbourCargoCasters() { return harbourRenderer.cargoCasters; }
+function harbourCargoCasters() { return harbourRenderer?.cargoCasters; }
 
 export { collectHarbourObjects, drawHarbourShadow, harbourCargoCasters, drawHarbourObjects, lighthouseBeacons, harbourRendererOptions, unlitSecondLamp, unlitWorldProp };
 
@@ -188,7 +189,7 @@ function cargoShadowUniforms() {
 // matters here, so the depth program receives the fitted light, the clock and
 // the apparent wind that pose the pennants.
 function drawHarbourShadow(framebuffer, lightVP, objects) {
-  if (!objects.length) return;
+  if (!objects.length || !harbourRenderer) return; // 未移植
   harbourRenderer.drawShadow({
     objects,lightVP,framebuffer,width:shadowSize,height:shadowSize,
     writePassUniforms(P){

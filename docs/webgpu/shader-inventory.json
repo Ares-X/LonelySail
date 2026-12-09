@@ -1,0 +1,4663 @@
+{
+ "baseline": "5d56a383d966a319b7b0bdd0f1c87bae5ffb8678",
+ "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)",
+ "runs": [
+  "harbour@high",
+  "harbour@medium",
+  "harbour@low",
+  "calm@high",
+  "calm@medium",
+  "calm@low",
+  "storm@high",
+  "storm@medium",
+  "storm@low",
+  "glacier@high",
+  "glacier@medium",
+  "glacier@low",
+  "fishing@high",
+  "fishing@medium",
+  "fishing@low",
+  "pine-camp@high",
+  "pine-camp@medium",
+  "pine-camp@low",
+  "myth@high",
+  "myth@medium",
+  "myth@low",
+  "black-pearl@high",
+  "black-pearl@medium",
+  "black-pearl@low",
+  "storm-night@high",
+  "calm-night@high",
+  "harbour-dock@high",
+  "harbour-dock@low"
+ ],
+ "failedRuns": [],
+ "framesPerRun": 24,
+ "programs": [
+  {
+   "id": "three",
+   "name": null,
+   "source": "three",
+   "hash": {
+    "vert": "0dae330609cf",
+    "frag": "0db3c2b66f9d"
+   },
+   "bytes": {
+    "vert": 19869,
+    "frag": 82102
+   },
+   "linkedIn": [
+    "pine-camp@high",
+    "pine-camp@medium",
+    "pine-camp@low"
+   ],
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write · cull BACK",
+     "layout": "position@0 floatx3 stride12; normal@1 floatx3 stride12; color@3 floatx3 stride12",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write · cull BACK",
+     "layout": "position@0 floatx3 stride12; normal@1 floatx3 stride12; color@3 floatx3 stride12",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "ambientLightColor:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uSkyReflection:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "color:FLOAT_VEC3@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-2",
+   "name": null,
+   "source": "three",
+   "hash": {
+    "vert": "cfda3c7fe19f",
+    "frag": "5e0e635db4b2"
+   },
+   "bytes": {
+    "vert": 16776,
+    "frag": 71885
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride12; aNor@1 floatx3 stride12; aCol@2 floatx3 stride12; aMat@3 floatx1 stride4; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride12; aNor@1 floatx3 stride12; aCol@2 floatx3 stride12; aMat@3 floatx1 stride4; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride12; aNor@1 floatx3 stride12; aCol@2 floatx3 stride12; aMat@3 floatx1 stride4; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "harbour@low",
+      "calm@low",
+      "storm@low",
+      "fishing@low",
+      "startup",
+      "pine-camp@low",
+      "myth@low",
+      "black-pearl@low",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride12; aNor@1 floatx3 stride12; aCol@2 floatx3 stride12; aMat@3 floatx1 stride4; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uRigMastFrame:FLOAT_VEC4[3]",
+    "uRigMastBend:FLOAT_VEC4[3]",
+    "uRigFlexTransform:FLOAT_VEC4",
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uBillow:FLOAT",
+    "uLuff:FLOAT",
+    "uT:FLOAT",
+    "uRigKind:FLOAT",
+    "uBend:FLOAT",
+    "uFluke:FLOAT",
+    "uReef:FLOAT_VEC2",
+    "uApparent:FLOAT_VEC2",
+    "uCamXZ:FLOAT_VEC2",
+    "uCanvasMetres:FLOAT_VEC2",
+    "uGaskets:FLOAT_VEC2",
+    "uSailSize:FLOAT_VEC2",
+    "uJib:FLOAT_VEC3",
+    "uSailFlow:FLOAT_VEC3",
+    "uGaffFoot:FLOAT_VEC4",
+    "uGaffHead:FLOAT_VEC4",
+    "uGaffShift:FLOAT_VEC4",
+    "uHullWash:FLOAT_VEC4[5]",
+    "uWashStation:FLOAT",
+    "uDeckWash:FLOAT_VEC4[3]",
+    "uSurfaceReady:BOOL",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uBreakerReach:FLOAT",
+    "uHorizonBias:FLOAT_VEC3",
+    "uReliefBlend:FLOAT_VEC2",
+    "uReliefSurvey:FLOAT_VEC4",
+    "uCamPos:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uAmbBot:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uLanternPos:FLOAT_VEC3",
+    "uLanternCol:FLOAT_VEC3",
+    "uSecondLamp:FLOAT_VEC4",
+    "uShelterLight:FLOAT_VEC4",
+    "uWaterCol:FLOAT_VEC3",
+    "uReflectionPass:FLOAT",
+    "uFogDen:FLOAT",
+    "uLanternOn:FLOAT",
+    "uWet:FLOAT",
+    "uClothSeed:FLOAT",
+    "uPineDawn:FLOAT",
+    "uWhaleGlow:FLOAT",
+    "uCanvasColor:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uIslandReliefMap:SAMPLER_2D",
+    "uLastReliefMap:SAMPLER_2D",
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "uCoastSurface:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aSleeveUV:FLOAT_VEC2@4",
+    "aPos:FLOAT_VEC3@0",
+    "aNor:FLOAT_VEC3@1",
+    "aCol:FLOAT_VEC3@2",
+    "aMat:FLOAT@3",
+    "aBatten:FLOAT_VEC2@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-3",
+   "name": null,
+   "source": "three",
+   "hash": {
+    "vert": "cfda3c7fe19f",
+    "frag": "65d90a2f4f35"
+   },
+   "bytes": {
+    "vert": 16776,
+    "frag": 132
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride12; aNor@1 floatx3 stride12; aCol@2 floatx3 stride12; aMat@3 floatx1 stride4; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "storm-night@high",
+      "calm-night@high"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uRigMastFrame:FLOAT_VEC4[3]",
+    "uRigMastBend:FLOAT_VEC4[3]",
+    "uRigFlexTransform:FLOAT_VEC4",
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uBillow:FLOAT",
+    "uLuff:FLOAT",
+    "uT:FLOAT",
+    "uRigKind:FLOAT",
+    "uBend:FLOAT",
+    "uFluke:FLOAT",
+    "uReef:FLOAT_VEC2",
+    "uApparent:FLOAT_VEC2",
+    "uCamXZ:FLOAT_VEC2",
+    "uCanvasMetres:FLOAT_VEC2",
+    "uGaskets:FLOAT_VEC2",
+    "uSailSize:FLOAT_VEC2",
+    "uJib:FLOAT_VEC3",
+    "uSailFlow:FLOAT_VEC3",
+    "uGaffFoot:FLOAT_VEC4",
+    "uGaffHead:FLOAT_VEC4",
+    "uGaffShift:FLOAT_VEC4",
+    "uHullWash:FLOAT_VEC4[5]",
+    "uWashStation:FLOAT",
+    "uDeckWash:FLOAT_VEC4[3]"
+   ],
+   "samplers": [],
+   "attributes": [
+    "aSleeveUV:FLOAT_VEC2@4",
+    "aPos:FLOAT_VEC3@0",
+    "aNor:FLOAT_VEC3@1",
+    "aCol:FLOAT_VEC3@2",
+    "aMat:FLOAT@3",
+    "aBatten:FLOAT_VEC2@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-4",
+   "name": null,
+   "source": "three",
+   "hash": {
+    "vert": "ceaafd7111f2",
+    "frag": "d61b7cde39e1"
+   },
+   "bytes": {
+    "vert": 19930,
+    "frag": 83211
+   },
+   "linkedIn": [
+    "pine-camp@high",
+    "pine-camp@medium",
+    "pine-camp@low"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride12; normal@1 floatx3 stride12; uv@2 floatx2 stride8; color@3 floatx3 stride12",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride12; normal@1 floatx3 stride12; uv@2 floatx2 stride8; color@3 floatx3 stride12",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride12; normal@1 floatx3 stride12; uv@2 floatx2 stride8; color@3 floatx3 stride12",
+     "primitive": "triangles",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "pine-camp@low"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "ambientLightColor:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uSkyReflection:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2",
+    "color:FLOAT_VEC3@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-5",
+   "name": null,
+   "source": "three",
+   "hash": {
+    "vert": "f009b2c28311",
+    "frag": "ff375303cdc8"
+   },
+   "bytes": {
+    "vert": 20163,
+    "frag": 82280
+   },
+   "linkedIn": [
+    "pine-camp@high",
+    "pine-camp@medium",
+    "pine-camp@low"
+   ],
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride48; normal@1 floatx3 stride48; uv@2 floatx2 stride48; tangent@3 floatx4 stride48",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride48; normal@1 floatx3 stride48; uv@2 floatx2 stride48; tangent@3 floatx4 stride48",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "startup",
+      "pine-camp@low"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "aoMapTransform:FLOAT_MAT3",
+    "normalMapTransform:FLOAT_MAT3",
+    "metalnessMapTransform:FLOAT_MAT3",
+    "roughnessMapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "aoMapIntensity:FLOAT",
+    "ambientLightColor:FLOAT_VEC3",
+    "normalScale:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "aoMap:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D",
+    "normalMap:SAMPLER_2D",
+    "roughnessMap:SAMPLER_2D",
+    "metalnessMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2",
+    "tangent:FLOAT_VEC4@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "boat",
+   "name": "boat",
+   "source": "program()",
+   "hash": {
+    "vert": "0a9604fb1be0",
+    "frag": "8606fb27882a"
+   },
+   "bytes": {
+    "vert": 16717,
+    "frag": 71826
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 floatx2 stride0; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 constant; aMat@3 constant; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawRunningRig < drawVessel < drawSurfaceObjects",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 floatx2 stride0; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "harbour@low",
+      "calm@low",
+      "storm@low",
+      "glacier@low",
+      "fishing@low",
+      "startup",
+      "pine-camp@low",
+      "myth@low",
+      "black-pearl@low",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 floatx2 stride0; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "harbour@low",
+      "calm@low",
+      "storm@low",
+      "glacier@low",
+      "fishing@low",
+      "startup",
+      "pine-camp@low",
+      "myth@low",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 floatx2 stride0; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawVessel < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 constant; aMat@3 constant; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawRunningRig < drawVessel < drawSurfaceObjects",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "other unorm8rgba-srgb depth16",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "drawVessel < drawDockedShip < next",
+     "scenes": [
+      "startup",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "other unorm8rgba-srgb depth16",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 floatx2 stride0; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawVessel < drawDockedShip < next",
+     "scenes": [
+      "startup"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "other unorm8rgba-srgb depth16",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 constant; aMat@3 constant; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawRunningRig < drawVessel < drawDockedShip",
+     "scenes": [
+      "startup",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "other unorm8rgba-srgb depth16",
+     "state": "depth LEQUAL write",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 floatx2 stride0",
+     "primitive": "triangles",
+     "from": "drawVessel < drawDockedShip < next",
+     "scenes": [
+      "startup",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uRigMastFrame:FLOAT_VEC4[3]",
+    "uRigMastBend:FLOAT_VEC4[3]",
+    "uRigFlexTransform:FLOAT_VEC4",
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uBillow:FLOAT",
+    "uLuff:FLOAT",
+    "uT:FLOAT",
+    "uRigKind:FLOAT",
+    "uBend:FLOAT",
+    "uFluke:FLOAT",
+    "uReef:FLOAT_VEC2",
+    "uApparent:FLOAT_VEC2",
+    "uCamXZ:FLOAT_VEC2",
+    "uCanvasMetres:FLOAT_VEC2",
+    "uGaskets:FLOAT_VEC2",
+    "uSailSize:FLOAT_VEC2",
+    "uJib:FLOAT_VEC3",
+    "uSailFlow:FLOAT_VEC3",
+    "uGaffFoot:FLOAT_VEC4",
+    "uGaffHead:FLOAT_VEC4",
+    "uGaffShift:FLOAT_VEC4",
+    "uHullWash:FLOAT_VEC4[5]",
+    "uWashStation:FLOAT",
+    "uDeckWash:FLOAT_VEC4[3]",
+    "uSurfaceReady:BOOL",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uBreakerReach:FLOAT",
+    "uHorizonBias:FLOAT_VEC3",
+    "uReliefBlend:FLOAT_VEC2",
+    "uReliefSurvey:FLOAT_VEC4",
+    "uCamPos:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uAmbBot:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uLanternPos:FLOAT_VEC3",
+    "uLanternCol:FLOAT_VEC3",
+    "uSecondLamp:FLOAT_VEC4",
+    "uShelterLight:FLOAT_VEC4",
+    "uWaterCol:FLOAT_VEC3",
+    "uReflectionPass:FLOAT",
+    "uFogDen:FLOAT",
+    "uLanternOn:FLOAT",
+    "uWet:FLOAT",
+    "uClothSeed:FLOAT",
+    "uPineDawn:FLOAT",
+    "uWhaleGlow:FLOAT",
+    "uCanvasColor:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uIslandReliefMap:SAMPLER_2D",
+    "uLastReliefMap:SAMPLER_2D",
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "uCoastSurface:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aSleeveUV:FLOAT_VEC2@4",
+    "aPos:FLOAT_VEC3@0",
+    "aNor:FLOAT_VEC3@1",
+    "aCol:FLOAT_VEC3@2",
+    "aMat:FLOAT@3",
+    "aBatten:FLOAT_VEC2@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "bow-sheets",
+   "name": "bow sheets",
+   "source": "program()",
+   "hash": {
+    "vert": "452efc95d98b",
+    "frag": "b4bd13b235f9"
+   },
+   "bytes": {
+    "vert": 1292,
+    "frag": 1234
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aOrigin@0 floatx4 stride64 instance; aDrift@1 floatx4 stride64 instance; aLaunch@2 floatx4 stride64 instance; aTime@3 floatx4 stride64 instance",
+     "primitive": "triangles",
+     "from": "drawRainAndSpray < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "glacier@high",
+      "glacier@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "harbour-dock@high"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aOrigin@0 floatx4 stride64 instance; aDrift@1 floatx4 stride64 instance; aLaunch@2 floatx4 stride64 instance; aTime@3 floatx4 stride64 instance",
+     "primitive": "triangles",
+     "from": "drawRainAndSpray < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@low",
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "glacier@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@low",
+      "storm-night@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uVP:FLOAT_MAT4",
+    "uCol:FLOAT_VEC3",
+    "uWater:FLOAT_VEC3"
+   ],
+   "samplers": [],
+   "attributes": [
+    "aOrigin:FLOAT_VEC4@0",
+    "aDrift:FLOAT_VEC4@1",
+    "aLaunch:FLOAT_VEC4@2",
+    "aTime:FLOAT_VEC4@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "breaking-wave-lips",
+   "name": "breaking wave lips",
+   "source": "program()",
+   "hash": {
+    "vert": "9f9fd580d9ea",
+    "frag": "43742050ae8c"
+   },
+   "bytes": {
+    "vert": 9455,
+    "frag": 2055
+   },
+   "linkedIn": [
+    "storm@high",
+    "storm@medium",
+    "storm@low",
+    "storm-night@high"
+   ],
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aPatch@0 floatx2 stride0",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "storm@high",
+      "storm@medium",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uOceanCenter:FLOAT_VEC2",
+    "uAngularPitch:FLOAT",
+    "uCrestSpeed:FLOAT",
+    "uCrest:FLOAT_VEC4[12]",
+    "uMotion:FLOAT_VEC4[12]",
+    "uCamPos:FLOAT_VEC3",
+    "uWaterCol:FLOAT_VEC3",
+    "uSSSCol:FLOAT_VEC3",
+    "uSkyCol:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uFogDen:FLOAT"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aPatch:FLOAT_VEC2@0"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "bright",
+   "name": "bright",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "bf56873d8fdd"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 463
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "bloom float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "finishScene < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uTex": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uTh:FLOAT"
+   ],
+   "samplers": [
+    "uTex:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "camp-fire-composite",
+   "name": "camp fire composite",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "d9fd3263237c"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 793
+   },
+   "linkedIn": [
+    "pine-camp@high",
+    "pine-camp@medium",
+    "pine-camp@low"
+   ],
+   "draws": [
+    {
+     "target": "mistComposite float16rgba",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVoyageFrame < eval < predicate",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low"
+     ],
+     "samplers": {
+      "uFireImage": "RGBA16F 160x160 levels=1 min=nearest mag=nearest wrap=repeat/repeat",
+      "uDepth": "DEPTH_COMPONENT24 1280x720 levels=1 min=nearest mag=nearest wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uProjZ:FLOAT_VEC2",
+    "uRect:FLOAT_VEC4",
+    "uSize:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uFireImage:SAMPLER_2D",
+    "uDepth:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "camp-flame-and-smoke",
+   "name": "camp flame and smoke",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "4de3936b91f8"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 3918
+   },
+   "linkedIn": [
+    "pine-camp@high",
+    "pine-camp@medium",
+    "pine-camp@low"
+   ],
+   "draws": [
+    {
+     "target": "other float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVoyageFrame < eval < predicate",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low"
+     ],
+     "samplers": {
+      "uDepth": "DEPTH_COMPONENT24 1280x720 levels=1 min=nearest mag=nearest wrap=clamp_to_edge/clamp_to_edge",
+      "uNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uProjZ:FLOAT_VEC2",
+    "uRect:FLOAT_VEC4",
+    "uGlow:FLOAT_VEC4",
+    "uFire:FLOAT_VEC3",
+    "uTint:FLOAT_VEC3",
+    "uOrigin:FLOAT_VEC3",
+    "uForward:FLOAT_VEC3",
+    "uSmokeColor:FLOAT_VEC3",
+    "uWind:FLOAT_VEC2",
+    "uTime:FLOAT",
+    "uSteps:INT",
+    "uInvRotationVP:FLOAT_MAT4"
+   ],
+   "samplers": [
+    "uDepth:SAMPLER_2D",
+    "uNoise:SAMPLER_3D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "comp",
+   "name": "comp",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "13beb9f4ecb9"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 5485
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "canvas RGBA8",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "finishScene < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uScene": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uBloom": "RGBA16F 640x360 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uRetina": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uDepth": "DEPTH_COMPONENT24 1280x720 levels=1 min=nearest mag=nearest wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uProjZ:FLOAT_VEC2",
+    "uCloudBase:FLOAT",
+    "uExpo:FLOAT",
+    "uBloomK:FLOAT",
+    "uSat:FLOAT",
+    "uAir:FLOAT",
+    "uWatch:FLOAT",
+    "uGaze:FLOAT_VEC4",
+    "uFixation:FLOAT_VEC2",
+    "uRetinalField:FLOAT_VEC4",
+    "uLift:FLOAT_VEC3",
+    "uGain:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uShaftLight:FLOAT_VEC3",
+    "uForward:FLOAT_VEC3",
+    "uInvRotationVP:FLOAT_MAT4"
+   ],
+   "samplers": [
+    "uScene:SAMPLER_2D",
+    "uBloom:SAMPLER_2D",
+    "uRetina:SAMPLER_2D",
+    "uDepth:SAMPLER_2D",
+    "uSkyReflection:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "down",
+   "name": "down",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "891aa4ca933c"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 361
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "bloom float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "finishScene < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uTex": "RGBA16F 640x360 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [],
+   "samplers": [
+    "uTex:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "drifting-sea-ice",
+   "name": "drifting sea ice",
+   "source": "program()",
+   "hash": {
+    "vert": "2941bdcce0cb",
+    "frag": "120da562a7af"
+   },
+   "bytes": {
+    "vert": 8070,
+    "frag": 3048
+   },
+   "linkedIn": [
+    "glacier@high",
+    "glacier@medium",
+    "glacier@low"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aRim@0 floatx3 stride0; aSlab@1 floatx4 stride32 instance; aBreak@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "startup",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uGrain": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend SRC_ALPHA,ONE_MINUS_SRC_ALPHA · depth GREATER",
+     "layout": "aRim@0 floatx3 stride0; aSlab@1 floatx4 stride32 instance; aBreak@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "startup",
+      "glacier@high",
+      "glacier@medium"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uGrain": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aRim@0 floatx3 stride0; aSlab@1 floatx4 stride32 instance; aBreak@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "startup",
+      "glacier@high",
+      "glacier@medium"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uGrain": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend SRC_ALPHA,ONE_MINUS_SRC_ALPHA · depth GREATER",
+     "layout": "aRim@0 floatx3 stride0; aSlab@1 floatx4 stride32 instance; aBreak@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "glacier@low"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uGrain": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aRim@0 floatx3 stride0; aSlab@1 floatx4 stride32 instance; aBreak@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "glacier@low"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uGrain": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uEye:FLOAT_VEC3",
+    "uPack:FLOAT_VEC4",
+    "uAmbient:FLOAT_VEC3",
+    "uDirect:FLOAT_VEC3",
+    "uSun:FLOAT_VEC3",
+    "uMoonlight:FLOAT_VEC3",
+    "uMoon:FLOAT_VEC3",
+    "uFog:FLOAT_VEC3",
+    "uPass:FLOAT",
+    "uFogDensity:FLOAT"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY",
+    "uGrain:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aRim:FLOAT_VEC3@0",
+    "aSlab:FLOAT_VEC4@1",
+    "aBreak:FLOAT_VEC4@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "filtered-rigging",
+   "name": "filtered rigging",
+   "source": "program()",
+   "hash": {
+    "vert": "7687eeec3d8b",
+    "frag": "a26e8ceff815"
+   },
+   "bytes": {
+    "vert": 2409,
+    "frag": 6620
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aStart@0 floatx4 stride48 instance; aEnd@1 floatx4 stride48 instance; aFiberRun@2 floatx4 stride48 instance",
+     "primitive": "triangles",
+     "from": "drawFilteredRigging < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aStart@0 floatx4 stride48 instance; aEnd@1 floatx4 stride48 instance; aFiberRun@2 floatx4 stride48 instance",
+     "primitive": "triangles",
+     "from": "drawFilteredRigging < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@low",
+      "calm@low",
+      "storm@low",
+      "glacier@low",
+      "fishing@low",
+      "startup",
+      "pine-camp@low",
+      "myth@low",
+      "black-pearl@low",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uRigMastFrame:FLOAT_VEC4[3]",
+    "uRigMastBend:FLOAT_VEC4[3]",
+    "uRigFlexTransform:FLOAT_VEC4",
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uViewport:FLOAT_VEC2",
+    "uFocalPixels:FLOAT",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uHorizonBias:FLOAT_VEC3",
+    "uCamPos:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uAmbBot:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uLanternPos:FLOAT_VEC3",
+    "uFogDen:FLOAT",
+    "uWet:FLOAT",
+    "uLanternOn:FLOAT"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aStart:FLOAT_VEC4@0",
+    "aEnd:FLOAT_VEC4@1",
+    "aFiberRun:FLOAT_VEC4@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "fishing-tackle",
+   "name": "fishing tackle",
+   "source": "program()",
+   "hash": {
+    "vert": "09a97d86439a",
+    "frag": "8b55e5a477d8"
+   },
+   "bytes": {
+    "vert": 3651,
+    "frag": 6648
+   },
+   "linkedIn": [
+    "fishing@high",
+    "fishing@medium",
+    "fishing@low"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aP@0 floatx3 stride0; aN@1 floatx3 stride0; aC@2 floatx3 stride0; aM@3 floatx1 stride0",
+     "primitive": "triangles",
+     "from": "drawFish < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aP@0 floatx3 stride0; aN@1 floatx3 stride0; aC@2 floatx3 stride0; aM@3 floatx1 stride0",
+     "primitive": "triangles",
+     "from": "drawFish < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "fishing@high",
+      "fishing@medium"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aP@0 floatx3 stride0; aN@1 floatx3 stride0; aC@2 floatx3 stride0; aM@3 floatx1 stride0",
+     "primitive": "triangles",
+     "from": "drawFish < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "fishing@low"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uPose:FLOAT_VEC4",
+    "uLineA:FLOAT_VEC3",
+    "uLineB:FLOAT_VEC3",
+    "uPixels:FLOAT_VEC2",
+    "uKind:FLOAT",
+    "uBlank:FLOAT_VEC3[17]",
+    "uTurns:FLOAT_VEC3",
+    "uWheelParts:FLOAT_VEC4",
+    "uPalm:FLOAT_VEC2",
+    "uEye:FLOAT_VEC3",
+    "uSun:FLOAT_VEC3",
+    "uMoon:FLOAT_VEC3",
+    "uDirect:FLOAT_VEC3",
+    "uMoonlight:FLOAT_VEC3",
+    "uAmbient:FLOAT_VEC3",
+    "uLower:FLOAT_VEC3",
+    "uFog:FLOAT_VEC3",
+    "uLamp:FLOAT_VEC4",
+    "uSkinWater:FLOAT_VEC4",
+    "uMarking:FLOAT_VEC4",
+    "uSeaTint:FLOAT_VEC3",
+    "uMirror:FLOAT",
+    "uDensity:FLOAT",
+    "uPattern:FLOAT"
+   ],
+   "samplers": [
+    "uSkyReflection:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aP:FLOAT_VEC3@0",
+    "aN:FLOAT_VEC3@1",
+    "aC:FLOAT_VEC3@2",
+    "aM:FLOAT@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "flying-fish",
+   "name": "flying fish",
+   "source": "program()",
+   "hash": {
+    "vert": "67009767d42f",
+    "frag": "ae4e5e3e5ea6"
+   },
+   "bytes": {
+    "vert": 991,
+    "frag": 896
+   },
+   "linkedIn": "every run",
+   "draws": [],
+   "pointSprite": false
+  },
+  {
+   "id": "flying-fish-surface-rings",
+   "name": "flying fish surface rings",
+   "source": "program()",
+   "hash": {
+    "vert": "cfd717ced845",
+    "frag": "e34bbee055d3"
+   },
+   "bytes": {
+    "vert": 6440,
+    "frag": 1233
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aGrid@0 floatx2 stride0; aSource@1 floatx4 stride32 instance; aDir@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawRings < drawRainAndSpray < drawVoyageFrame",
+     "scenes": [
+      "fishing@high",
+      "fishing@medium"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aGrid@0 floatx2 stride0; aSource@1 floatx4 stride32 instance; aDir@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawRings < drawRainAndSpray < drawVoyageFrame",
+     "scenes": [
+      "fishing@low"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uLight:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aGrid:FLOAT_VEC2@0",
+    "aSource:FLOAT_VEC4@1",
+    "aDir:FLOAT_VEC4@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "foredeck-spray",
+   "name": "foredeck spray",
+   "source": "program()",
+   "hash": {
+    "vert": "858ef009c24c",
+    "frag": "8d135d661ce5"
+   },
+   "bytes": {
+    "vert": 6189,
+    "frag": 2346
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawOverBow < drawRainAndSpray < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uCloudBase:FLOAT",
+    "uWaistRise:FLOAT",
+    "uVP:FLOAT_MAT4",
+    "uInvBoat:FLOAT_MAT4",
+    "uKeyDir:FLOAT_VEC3",
+    "uEye:FLOAT_VEC3",
+    "uOrigin:FLOAT_VEC4",
+    "uSide:FLOAT_VEC4",
+    "uFore:FLOAT_VEC4",
+    "uShape:FLOAT_VEC4",
+    "uHit:FLOAT_VEC4",
+    "uVelocity:FLOAT_VEC3",
+    "uAir:FLOAT_VEC3",
+    "uRight:FLOAT_VEC3",
+    "uUp:FLOAT_VEC3",
+    "uSlip:FLOAT_VEC2",
+    "uWaterY:FLOAT_VEC2",
+    "uPlatform:FLOAT_VEC4",
+    "uAftTaper:FLOAT",
+    "uFoam:FLOAT_VEC3",
+    "uWater:FLOAT_VEC3",
+    "uDirect:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uSkyReflection:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "glow",
+   "name": "glow",
+   "source": "program()",
+   "hash": {
+    "vert": "889be11a6fcb",
+    "frag": "9690559fa1d8"
+   },
+   "bytes": {
+    "vert": 954,
+    "frag": 389
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE · depth LEQUAL",
+     "layout": "",
+     "primitive": "points",
+     "from": "drawNavigationLights < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "storm-night@high"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL · mask 0000",
+     "layout": "",
+     "primitive": "points",
+     "from": "testDepth < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL · mask 0000",
+     "layout": "",
+     "primitive": "points",
+     "from": "testDepth < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "pine-camp@low",
+      "myth@low"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE · depth LEQUAL",
+     "layout": "",
+     "primitive": "points",
+     "from": "drawNavigationLights < drawVoyageFrame < eval",
+     "scenes": [
+      "calm-night@high"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uVP:FLOAT_MAT4",
+    "uP:FLOAT_VEC3",
+    "uEye:FLOAT_VEC3",
+    "uBeam:FLOAT_VEC3",
+    "uSize:FLOAT",
+    "uFocal:FLOAT",
+    "uCol:FLOAT_VEC3",
+    "uHaze:FLOAT"
+   ],
+   "samplers": [],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": true
+  },
+  {
+   "id": "island",
+   "name": "island",
+   "source": "program()",
+   "hash": {
+    "vert": "1feb0143bd4a",
+    "frag": "7c20214168bf"
+   },
+   "bytes": {
+    "vert": 6462,
+    "frag": 123710
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write · cull BACK",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uCoastSurface": "RGBA8 512x512x6 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uIsl:FLOAT_VEC4",
+    "uIslA2:FLOAT_VEC4",
+    "uIslP:FLOAT_VEC4",
+    "uIslS:FLOAT_VEC4",
+    "uIslType:FLOAT",
+    "uLimestone:FLOAT",
+    "uPineCoast:FLOAT",
+    "uBedrock:FLOAT_VEC3",
+    "uReliefBlend:FLOAT_VEC2",
+    "uReliefSurvey:FLOAT_VEC4",
+    "uIceParentMix:FLOAT",
+    "uVP:FLOAT_MAT4",
+    "uCamXZ:FLOAT_VEC2",
+    "uReliefHalf:FLOAT",
+    "uSurveyArrival:FLOAT",
+    "uSurfaceReady:BOOL",
+    "uReflectionPass:FLOAT",
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uSeaRegion:FLOAT_VEC4",
+    "uTime:FLOAT",
+    "uSunDir:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uSunDisk:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uMoonDisk:FLOAT_VEC3",
+    "uZenith:FLOAT_VEC3",
+    "uHorizon:FLOAT_VEC3",
+    "uHorAnti:FLOAT_VEC3",
+    "uGlowCol:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uAmbBot:FLOAT_VEC3",
+    "uCirrus:FLOAT",
+    "uStars:FLOAT",
+    "uFogDen:FLOAT",
+    "uSkyFog:FLOAT",
+    "uRainbow:FLOAT",
+    "uFlash:FLOAT",
+    "uPixAngle:FLOAT",
+    "uNight:FLOAT",
+    "uStarFrame:FLOAT_VEC4",
+    "uCloudOff:FLOAT_VEC2",
+    "uCloudWind:FLOAT_VEC2",
+    "uSkyEye:FLOAT_VEC3",
+    "uCamMap:FLOAT_VEC2",
+    "uCloudOrigin:FLOAT_VEC2",
+    "uMapSize:FLOAT",
+    "uSquall:FLOAT_VEC2",
+    "uCloudWeather:FLOAT_VEC4",
+    "uCloudAxes:FLOAT_VEC4",
+    "uStratus:FLOAT",
+    "uMirrorSkyCenter:FLOAT_VEC2",
+    "uAurora:FLOAT_VEC4",
+    "uWeatherMix:FLOAT_VEC4",
+    "uMythBank:FLOAT_VEC4",
+    "uCoastalBank:FLOAT_VEC4",
+    "uPineDawn:FLOAT",
+    "uNearestShower:FLOAT",
+    "uWeatherEye:FLOAT_VEC3",
+    "uShowerBlend:FLOAT[16]",
+    "uShowerReady:FLOAT",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "uBreakerReach:FLOAT",
+    "uHorizonBias:FLOAT_VEC3",
+    "uWarm:FLOAT",
+    "uWet:FLOAT",
+    "uSilt:FLOAT",
+    "uWorldCoast:FLOAT",
+    "uSandCay:FLOAT",
+    "uNeedleCoast:FLOAT",
+    "uKeeperCape:FLOAT",
+    "uCampSite:FLOAT_VEC4",
+    "uCampAxes:FLOAT_VEC4",
+    "uCampRoof:FLOAT_VEC4",
+    "uCampRain:FLOAT_VEC4",
+    "uCampFire:FLOAT_VEC4",
+    "uCampGlow:FLOAT_VEC4",
+    "uCampRoofY:FLOAT_VEC2",
+    "uCamPos:FLOAT_VEC3",
+    "uLandRange:FLOAT"
+   ],
+   "samplers": [
+    "uIslandReliefMap:SAMPLER_2D",
+    "uLastReliefMap:SAMPLER_2D",
+    "uWMap:SAMPLER_2D",
+    "uSkyReflection:SAMPLER_2D",
+    "uCloudNoise:SAMPLER_3D",
+    "uShowerLight:SAMPLER_2D_ARRAY",
+    "uShowerDepth:SAMPLER_2D_ARRAY",
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uCoastSurface:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aPos:FLOAT_VEC2@0",
+    "aSurvey:FLOAT_VEC4@1",
+    "aIceParentPos:FLOAT_VEC2@2",
+    "aIceParentSurvey:FLOAT_VEC4@3",
+    "aReliefPatch:FLOAT_VEC4@4",
+    "aReliefMorph:FLOAT_VEC4@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "island-depth",
+   "name": "island depth",
+   "source": "program()",
+   "hash": {
+    "vert": "1feb0143bd4a",
+    "frag": "be59835b79b2"
+   },
+   "bytes": {
+    "vert": 6462,
+    "frag": 225
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < landDepth < drawVoyageFrame",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < landDepth < drawVoyageFrame",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write · cull BACK · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < landDepth",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < landDepth < drawVoyageFrame",
+     "scenes": "every run",
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "depth LEQUAL write · mask 0000",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uIsl:FLOAT_VEC4",
+    "uIslA2:FLOAT_VEC4",
+    "uIslP:FLOAT_VEC4",
+    "uIslS:FLOAT_VEC4",
+    "uIslType:FLOAT",
+    "uLimestone:FLOAT",
+    "uPineCoast:FLOAT",
+    "uReliefBlend:FLOAT_VEC2",
+    "uReliefSurvey:FLOAT_VEC4",
+    "uIceParentMix:FLOAT",
+    "uVP:FLOAT_MAT4",
+    "uCamXZ:FLOAT_VEC2",
+    "uReliefHalf:FLOAT",
+    "uSurveyArrival:FLOAT",
+    "uReflectionPass:FLOAT"
+   ],
+   "samplers": [
+    "uIslandReliefMap:SAMPLER_2D",
+    "uLastReliefMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aPos:FLOAT_VEC2@0",
+    "aSurvey:FLOAT_VEC4@1",
+    "aIceParentPos:FLOAT_VEC2@2",
+    "aIceParentSurvey:FLOAT_VEC4@3",
+    "aReliefPatch:FLOAT_VEC4@4",
+    "aReliefMorph:FLOAT_VEC4@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "island-resolve",
+   "name": "island resolve",
+   "source": "program()",
+   "hash": {
+    "vert": "1feb0143bd4a",
+    "frag": "3b2c32839a6c"
+   },
+   "bytes": {
+    "vert": 6462,
+    "frag": 1754
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uShaded": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "unbound",
+      "uLastReliefMap": "unbound",
+      "uShaded": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write · cull BACK",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 constant; aIceParentPos@2 constant; aIceParentSurvey@3 constant; aReliefPatch@4 floatx4 stride32 instance; aReliefMorph@5 floatx4 stride32 instance",
+     "primitive": "triangles indexed u32",
+     "from": "drawReliefPatches < drawSurfaceObjects < drawVoyageFrame",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 49x49 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uShaded": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx2 stride0; aSurvey@1 floatx4 stride0; aIceParentPos@2 floatx2 stride0; aIceParentSurvey@3 floatx4 stride0; aReliefPatch@4 constant; aReliefMorph@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uIslandReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uLastReliefMap": "RG8 97x97 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uShaded": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uIsl:FLOAT_VEC4",
+    "uIslA2:FLOAT_VEC4",
+    "uIslP:FLOAT_VEC4",
+    "uIslS:FLOAT_VEC4",
+    "uIslType:FLOAT",
+    "uLimestone:FLOAT",
+    "uPineCoast:FLOAT",
+    "uReliefBlend:FLOAT_VEC2",
+    "uReliefSurvey:FLOAT_VEC4",
+    "uIceParentMix:FLOAT",
+    "uVP:FLOAT_MAT4",
+    "uCamXZ:FLOAT_VEC2",
+    "uReliefHalf:FLOAT",
+    "uSurveyArrival:FLOAT",
+    "uReflectionPass:FLOAT",
+    "uCamPos:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uIslandReliefMap:SAMPLER_2D",
+    "uLastReliefMap:SAMPLER_2D",
+    "uShaded:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aPos:FLOAT_VEC2@0",
+    "aSurvey:FLOAT_VEC4@1",
+    "aIceParentPos:FLOAT_VEC2@2",
+    "aIceParentSurvey:FLOAT_VEC4@3",
+    "aReliefPatch:FLOAT_VEC4@4",
+    "aReliefMorph:FLOAT_VEC4@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "lightning-channel",
+   "name": "lightning channel",
+   "source": "program()",
+   "hash": {
+    "vert": "78eff6038400",
+    "frag": "27a6d1c8005a"
+   },
+   "bytes": {
+    "vert": 824,
+    "frag": 71295
+   },
+   "linkedIn": "every run",
+   "draws": [],
+   "pointSprite": false
+  },
+  {
+   "id": "low-sea-mist",
+   "name": "low sea mist",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "3010543ed743"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 19042
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mist float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawSeaMist < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uPineShadow": "RGBA8 192x192 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uDepth": "DEPTH_COMPONENT24 1280x720 levels=1 min=nearest mag=nearest wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uProjZ:FLOAT_VEC2",
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uInvRotationVP:FLOAT_MAT4",
+    "uEye:FLOAT_VEC3",
+    "uForward:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uShade:FLOAT_VEC3",
+    "uLit:FLOAT_VEC3",
+    "uWorldOrigin:FLOAT_VEC2",
+    "uTravel:FLOAT_VEC2",
+    "uWind:FLOAT_VEC2",
+    "uMist:FLOAT_VEC4",
+    "uFogBank:FLOAT_VEC4",
+    "uCoastalFog:FLOAT_VEC2",
+    "uPineMist:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uTabletSpray:FLOAT_VEC3",
+    "uSwell0:FLOAT_VEC4",
+    "uSwell1:FLOAT_VEC4",
+    "uSwell2:FLOAT_VEC4",
+    "uPhase:FLOAT_VEC3",
+    "uSea:FLOAT"
+   ],
+   "samplers": [
+    "uPineShadow:SAMPLER_2D",
+    "uDepth:SAMPLER_2D",
+    "uSkyReflection:SAMPLER_2D",
+    "uNoise:SAMPLER_3D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "marine-snow",
+   "name": "marine snow",
+   "source": "program()",
+   "hash": {
+    "vert": "5c8c6f7aa77f",
+    "frag": "e067a411376a"
+   },
+   "bytes": {
+    "vert": 722,
+    "frag": 187
+   },
+   "linkedIn": "every run",
+   "draws": [],
+   "pointSprite": true
+  },
+  {
+   "id": "ocean",
+   "name": "ocean",
+   "source": "program()",
+   "hash": {
+    "vert": "3aebfde769b9",
+    "frag": "96d6f2bb3cd1"
+   },
+   "bytes": {
+    "vert": 13907,
+    "frag": 195695
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx3 stride0",
+     "primitive": "triangles indexed u32",
+     "from": "drawOceanSurface < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "calm@high",
+      "storm@high",
+      "glacier@high",
+      "fishing@high",
+      "pine-camp@high",
+      "myth@high",
+      "black-pearl@high",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSwimmerMap": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uShoreSurvey": "RGBA8 256x256x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSeaFilm": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "uWaveDetail": "RGBA16F 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "uSceneReflection": "RGBA16F 640x360 levels=generated min=linear_mipmap_linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx3 stride0",
+     "primitive": "triangles indexed u16",
+     "from": "drawOceanSurface < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSwimmerMap": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uShoreSurvey": "RGBA8 256x256x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uSeaFilm": "RGBA8 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "uWaveDetail": "RGBA16F 1024x1024 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "uSceneReflection": "RGBA16F 640x360 levels=generated min=linear_mipmap_linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uWaistRise:FLOAT",
+    "uBoatInv:FLOAT_MAT4",
+    "uHullSize:FLOAT_VEC4",
+    "uBoatPos:FLOAT_VEC3",
+    "uBowHead:FLOAT_VEC4",
+    "uAftTaper:FLOAT",
+    "uSternHead:FLOAT_VEC2",
+    "uVP:FLOAT_MAT4",
+    "uCenter:FLOAT_VEC2",
+    "uFoamLag:FLOAT_VEC4[17]",
+    "uGaleSea:FLOAT_VEC2",
+    "uGustWater:FLOAT_VEC4",
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uSeaRegion:FLOAT_VEC4",
+    "uTime:FLOAT",
+    "uSunDir:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uSunDisk:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uMoonDisk:FLOAT_VEC3",
+    "uZenith:FLOAT_VEC3",
+    "uHorizon:FLOAT_VEC3",
+    "uHorAnti:FLOAT_VEC3",
+    "uGlowCol:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uCirrus:FLOAT",
+    "uStars:FLOAT",
+    "uFogDen:FLOAT",
+    "uSkyFog:FLOAT",
+    "uRainbow:FLOAT",
+    "uFlash:FLOAT",
+    "uPixAngle:FLOAT",
+    "uNight:FLOAT",
+    "uStarFrame:FLOAT_VEC4",
+    "uCloudOff:FLOAT_VEC2",
+    "uCloudWind:FLOAT_VEC2",
+    "uSkyEye:FLOAT_VEC3",
+    "uCamMap:FLOAT_VEC2",
+    "uCloudOrigin:FLOAT_VEC2",
+    "uMapSize:FLOAT",
+    "uSquall:FLOAT_VEC2",
+    "uCloudWeather:FLOAT_VEC4",
+    "uCloudAxes:FLOAT_VEC4",
+    "uStratus:FLOAT",
+    "uMirrorSkyCenter:FLOAT_VEC2",
+    "uAurora:FLOAT_VEC4",
+    "uWeatherMix:FLOAT_VEC4",
+    "uMythBearing:FLOAT_VEC2",
+    "uMythBank:FLOAT_VEC4",
+    "uCoastalBank:FLOAT_VEC4",
+    "uPineDawn:FLOAT",
+    "uNearestShower:FLOAT",
+    "uWeatherEye:FLOAT_VEC3",
+    "uShowerBlend:FLOAT[16]",
+    "uShowerReady:FLOAT",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "uSeaImage:FLOAT",
+    "uSeaArea:FLOAT_VEC4[4]",
+    "uFarSeaArea:FLOAT_VEC4[4]",
+    "uSeaShape:FLOAT_VEC4[8]",
+    "uInkBasin:FLOAT_VEC4",
+    "uCamPos:FLOAT_VEC3",
+    "uWaterCol:FLOAT_VEC3",
+    "uSSSCol:FLOAT_VEC3",
+    "uBioCol:FLOAT_VEC3",
+    "uLanternPos:FLOAT_VEC3",
+    "uLanternCol:FLOAT_VEC3",
+    "uDetail:FLOAT",
+    "uFoamTh:FLOAT",
+    "uFoamAmt:FLOAT",
+    "uStreak:FLOAT",
+    "uBio:FLOAT",
+    "uRain:FLOAT",
+    "uWaveH:FLOAT",
+    "uRough:FLOAT",
+    "uMirror:FLOAT",
+    "uWorldT:FLOAT",
+    "uTrail:FLOAT_VEC4[40]",
+    "uTrailBounds:FLOAT_VEC4",
+    "uTrailFlow:UNSIGNED_INT_VEC4[10]",
+    "uTrailN:FLOAT",
+    "uIslA:FLOAT_VEC4[6]",
+    "uIslB:FLOAT_VEC4[6]",
+    "uIslC:FLOAT_VEC4[6]",
+    "uIslN:FLOAT",
+    "uShallow:FLOAT_VEC3",
+    "uSurveyLayer:INT[6]",
+    "uSchool:FLOAT_VEC4[6]",
+    "uWhale:FLOAT_VEC4",
+    "uHookFish:FLOAT_VEC4",
+    "uHookHeading:FLOAT_VEC4",
+    "uWhaleImpact:FLOAT_VEC4",
+    "uWhaleGlow:FLOAT",
+    "uSwimmerLight:FLOAT_VEC2",
+    "uSwimmerArea:FLOAT_VEC4",
+    "uDaySea:FLOAT_VEC3",
+    "uWindDir:FLOAT_VEC2",
+    "uWindTravel:FLOAT_VEC2",
+    "uReflectionVP:FLOAT_MAT4",
+    "uMirrorBlur:FLOAT_VEC2",
+    "uTempleXZ:FLOAT_VEC2",
+    "uTempleVis:FLOAT",
+    "uTrenchDay:FLOAT",
+    "uElderWeather:FLOAT",
+    "uCoaming:FLOAT",
+    "uBridgeDeck:FLOAT_VEC4"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY",
+    "uWMap:SAMPLER_2D",
+    "uSwimmerMap:SAMPLER_2D",
+    "uSkyReflection:SAMPLER_2D",
+    "uCloudNoise:SAMPLER_3D",
+    "uShowerLight:SAMPLER_2D_ARRAY",
+    "uShowerDepth:SAMPLER_2D_ARRAY",
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uShoreSurvey:SAMPLER_2D_ARRAY",
+    "uSeaFilm:SAMPLER_2D",
+    "uWaveDetail:SAMPLER_2D",
+    "uSceneReflection:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aPos:FLOAT_VEC3@0"
+   ],
+   "blocks": [
+    {
+     "name": "WindPatches",
+     "bytes": 16384,
+     "members": [
+      "uPatchGrid[0]:UNSIGNED_INT_VEC4[1024]"
+     ]
+    },
+    {
+     "name": "SchoolPoses",
+     "bytes": 2112,
+     "members": [
+      "uSchoolFish[0]:FLOAT_VEC4[60]",
+      "uSchoolStroke[0]:FLOAT_VEC4[60]",
+      "uSchoolFlank[0]:FLOAT_VEC4[6]",
+      "uSchoolBelly[0]:FLOAT_VEC4[6]"
+     ]
+    }
+   ],
+   "pointSprite": false
+  },
+  {
+   "id": "ocean-resolve",
+   "name": "ocean resolve",
+   "source": "program()",
+   "hash": {
+    "vert": "3aebfde769b9",
+    "frag": "eb83a80ce762"
+   },
+   "bytes": {
+    "vert": 13907,
+    "frag": 1648
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx3 stride0",
+     "primitive": "triangles indexed u32",
+     "from": "copyOceanSurface < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "calm@high",
+      "storm@high",
+      "glacier@high",
+      "fishing@high",
+      "pine-camp@high",
+      "myth@high",
+      "black-pearl@high",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uShaded": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "aPos@0 floatx3 stride0",
+     "primitive": "triangles indexed u16",
+     "from": "copyOceanSurface < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uShaded": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uWaistRise:FLOAT",
+    "uBoatInv:FLOAT_MAT4",
+    "uHullSize:FLOAT_VEC4",
+    "uBoatPos:FLOAT_VEC3",
+    "uBowHead:FLOAT_VEC4",
+    "uAftTaper:FLOAT",
+    "uSternHead:FLOAT_VEC2",
+    "uVP:FLOAT_MAT4",
+    "uCenter:FLOAT_VEC2",
+    "uFoamLag:FLOAT_VEC4[17]",
+    "uGaleSea:FLOAT_VEC2",
+    "uGustWater:FLOAT_VEC4",
+    "uCamPos:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY",
+    "uShaded:SAMPLER_2D"
+   ],
+   "attributes": [
+    "aPos:FLOAT_VEC3@0"
+   ],
+   "blocks": [
+    {
+     "name": "WindPatches",
+     "bytes": 16384,
+     "members": [
+      "uPatchGrid[0]:UNSIGNED_INT_VEC4[1024]"
+     ]
+    }
+   ],
+   "pointSprite": false
+  },
+  {
+   "id": "ocean-spectral-detail",
+   "name": "ocean spectral detail",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "170d72b8a6a5"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 2347
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "startup float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "bakeSurfaceTexture < bakeOceanTextures < finishStartupPrograms",
+     "scenes": [
+      "startup"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [],
+   "samplers": [],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "offshore-air",
+   "name": "offshore air",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "03fd84f88c72"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 6312
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "other float16rgba+float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "updateShowerAtlas < drawVoyageFrame < eval",
+     "scenes": [
+      "startup"
+     ],
+     "samplers": {
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "other float16rgba+float16rgba",
+     "state": "no depth · scissor_test",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "updateShowerAtlas < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low"
+     ],
+     "samplers": {
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShower:FLOAT_VEC4[6]",
+    "uWeatherEye:FLOAT_VEC3",
+    "uSunDir:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uCloudOff:FLOAT_VEC2",
+    "uCloudWind:FLOAT_VEC2",
+    "uNight:FLOAT",
+    "uSkyFog:FLOAT"
+   ],
+   "samplers": [
+    "uCloudNoise:SAMPLER_3D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "pine-mist-sunlight",
+   "name": "pine mist sunlight",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "d21285a9331d"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 698
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "other unorm8rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawSeaMist < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low"
+     ],
+     "samplers": {
+      "uPineHeights": "RG8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uLight:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uPineHeights:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "pts",
+   "name": "pts",
+   "source": "program()",
+   "hash": {
+    "vert": "862d31995d2e",
+    "frag": "e28fcbfde897"
+   },
+   "bytes": {
+    "vert": 1283,
+    "frag": 1517
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aP@0 floatx4 stride0; aS@1 floatx1 stride0; aVelocity@2 floatx3 stride0",
+     "primitive": "points",
+     "from": "drawSprayRange < drawRainAndSpray < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "harbour-dock@high"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aP@0 floatx4 stride0; aS@1 floatx1 stride0; aVelocity@2 floatx3 stride0",
+     "primitive": "points",
+     "from": "drawSprayRange < drawRainAndSpray < drawVoyageFrame",
+     "scenes": [
+      "harbour@low",
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "glacier@low",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@low",
+      "storm-night@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uVP:FLOAT_MAT4",
+    "uCamPos:FLOAT_VEC3",
+    "uViewport:FLOAT_VEC2",
+    "uPixH:FLOAT",
+    "uWhaleImpact:FLOAT_VEC4",
+    "uCol:FLOAT_VEC3",
+    "uBowCol:FLOAT_VEC3"
+   ],
+   "samplers": [],
+   "attributes": [
+    "aP:FLOAT_VEC4@0",
+    "aS:FLOAT@1",
+    "aVelocity:FLOAT_VEC3@2"
+   ],
+   "blocks": [],
+   "pointSprite": true
+  },
+  {
+   "id": "rain",
+   "name": "rain",
+   "source": "program()",
+   "hash": {
+    "vert": "f3c41221085a",
+    "frag": "1ea8673f9424"
+   },
+   "bytes": {
+    "vert": 12276,
+    "frag": 468
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "",
+     "primitive": "triangle_strip",
+     "from": "drawRainAndSpray < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uStrike:FLOAT_VEC4",
+    "uVP:FLOAT_MAT4",
+    "uCamPos:FLOAT_VEC3",
+    "uT:FLOAT",
+    "uCount:FLOAT",
+    "uFocal:FLOAT",
+    "uRain:FLOAT",
+    "uWindV:FLOAT_VEC2",
+    "uTravel:FLOAT_VEC2",
+    "uViewport:FLOAT_VEC2",
+    "uRainKey:FLOAT_VEC3",
+    "uRainDirect:FLOAT_VEC3",
+    "uShelterFromWorld:FLOAT_MAT4",
+    "uSheltered:FLOAT",
+    "uCampAxes:FLOAT_VEC4",
+    "uCampBounds:FLOAT_VEC4",
+    "uCampOrigin:FLOAT_VEC2",
+    "uCampHeights:FLOAT_VEC2",
+    "uCol:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "reef-apparition",
+   "name": "reef apparition",
+   "source": "program()",
+   "hash": {
+    "vert": "bd67bd13e31b",
+    "frag": "344e844d0eac"
+   },
+   "bytes": {
+    "vert": 797,
+    "frag": 6816
+   },
+   "linkedIn": "every run",
+   "draws": [],
+   "pointSprite": false
+  },
+  {
+   "id": "released-crest-droplets",
+   "name": "released crest droplets",
+   "source": "program()",
+   "hash": {
+    "vert": "99a27f82650c",
+    "frag": "6acd3df1a527"
+   },
+   "bytes": {
+    "vert": 9645,
+    "frag": 1736
+   },
+   "linkedIn": [
+    "storm@high",
+    "storm@medium",
+    "storm@low",
+    "storm-night@high"
+   ],
+   "draws": [
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "",
+     "primitive": "points",
+     "from": "drawSpray < drawVoyageFrame < eval",
+     "scenes": [
+      "storm@high",
+      "storm@medium",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uCrestSpeed:FLOAT",
+    "uCrest:FLOAT_VEC4[12]",
+    "uMotion:FLOAT_VEC4[12]",
+    "uFocal:FLOAT",
+    "uAspect:FLOAT",
+    "uDropStride:FLOAT",
+    "uWind:FLOAT_VEC2",
+    "uTint:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY",
+    "uCloudNoise:SAMPLER_3D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": true
+  },
+  {
+   "id": "retinal-adaptation",
+   "name": "retinal adaptation",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "69504bc4bab8"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 409
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "other unorm8rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "remember < finishScene < drawVoyageFrame",
+     "scenes": [
+      "myth@high",
+      "myth@medium",
+      "myth@low"
+     ],
+     "samplers": {
+      "uScene": "RGBA16F 1280x720 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [],
+   "samplers": [
+    "uScene:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "sea-mist-depth-resolve",
+   "name": "sea mist depth resolve",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "92b872f3f131"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 1235
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mistComposite float16rgba",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawSeaMist < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uMistImage": "RGBA16F 320x180 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uDepth": "DEPTH_COMPONENT24 1280x720 levels=1 min=nearest mag=nearest wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uProjZ:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uMistImage:SAMPLER_2D",
+    "uDepth:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "sea-surface-film",
+   "name": "sea surface film",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "504683cd8664"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 2593
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "startup unorm8rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "bakeSurfaceTexture < bakeOceanTextures < finishStartupPrograms",
+     "scenes": [
+      "startup"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [],
+   "samplers": [],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "sky",
+   "name": "sky",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "4fabcc12e21c"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 70942
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVoyageSky < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "calm@high",
+      "calm@medium",
+      "storm@high",
+      "storm@medium",
+      "glacier@high",
+      "glacier@medium",
+      "fishing@high",
+      "fishing@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high"
+     ],
+     "samplers": {
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "depth LEQUAL",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVoyageSky < drawVoyageFrame < eval",
+     "scenes": [
+      "harbour@low",
+      "calm@low",
+      "storm@low",
+      "glacier@low",
+      "fishing@low",
+      "startup",
+      "pine-camp@low",
+      "myth@low",
+      "black-pearl@low",
+      "harbour-dock@low"
+     ],
+     "samplers": {
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uSeaRegion:FLOAT_VEC4",
+    "uTime:FLOAT",
+    "uSunDir:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uSunDisk:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uMoonDisk:FLOAT_VEC3",
+    "uZenith:FLOAT_VEC3",
+    "uHorizon:FLOAT_VEC3",
+    "uHorAnti:FLOAT_VEC3",
+    "uGlowCol:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uCirrus:FLOAT",
+    "uStars:FLOAT",
+    "uSkyFog:FLOAT",
+    "uRainbow:FLOAT",
+    "uFlash:FLOAT",
+    "uPixAngle:FLOAT",
+    "uNight:FLOAT",
+    "uStarFrame:FLOAT_VEC4",
+    "uCloudOff:FLOAT_VEC2",
+    "uCloudWind:FLOAT_VEC2",
+    "uSkyEye:FLOAT_VEC3",
+    "uCamMap:FLOAT_VEC2",
+    "uCloudOrigin:FLOAT_VEC2",
+    "uMapSize:FLOAT",
+    "uSquall:FLOAT_VEC2",
+    "uCloudWeather:FLOAT_VEC4",
+    "uCloudAxes:FLOAT_VEC4",
+    "uStratus:FLOAT",
+    "uMirrorSkyCenter:FLOAT_VEC2",
+    "uAurora:FLOAT_VEC4",
+    "uWeatherMix:FLOAT_VEC4",
+    "uMythBearing:FLOAT_VEC2",
+    "uMythBank:FLOAT_VEC4",
+    "uCoastalBank:FLOAT_VEC4",
+    "uPineDawn:FLOAT",
+    "uNearestShower:FLOAT",
+    "uWeatherEye:FLOAT_VEC3",
+    "uShowerBlend:FLOAT[16]",
+    "uShowerReady:FLOAT",
+    "uMeteorHead:FLOAT_VEC4",
+    "uMeteorTail:FLOAT_VEC4",
+    "uInvVP:FLOAT_MAT4",
+    "uCamPos:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uWMap:SAMPLER_2D",
+    "uCloudNoise:SAMPLER_3D",
+    "uShowerLight:SAMPLER_2D_ARRAY",
+    "uShowerDepth:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "sky-reflection",
+   "name": "sky reflection",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "c470527775d0"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 70940
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "other float16rgba",
+     "state": "no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "updateSkyReflection < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "black-pearl@high",
+      "black-pearl@medium",
+      "black-pearl@low",
+      "storm-night@high",
+      "calm-night@high"
+     ],
+     "samplers": {
+      "uWMap": "RGBA8 128x128 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat",
+      "uShowerLight": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge",
+      "uShowerDepth": "RGBA16F 1536x384x2 levels=1 min=linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uCloudBase:FLOAT",
+    "uStrike:FLOAT_VEC4",
+    "uSeaRegion:FLOAT_VEC4",
+    "uTime:FLOAT",
+    "uSunDir:FLOAT_VEC3",
+    "uMoonDir:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uSunDisk:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uMoonDisk:FLOAT_VEC3",
+    "uZenith:FLOAT_VEC3",
+    "uHorizon:FLOAT_VEC3",
+    "uHorAnti:FLOAT_VEC3",
+    "uGlowCol:FLOAT_VEC3",
+    "uFogCol:FLOAT_VEC3",
+    "uAmbTop:FLOAT_VEC3",
+    "uCirrus:FLOAT",
+    "uStars:FLOAT",
+    "uSkyFog:FLOAT",
+    "uRainbow:FLOAT",
+    "uFlash:FLOAT",
+    "uPixAngle:FLOAT",
+    "uNight:FLOAT",
+    "uStarFrame:FLOAT_VEC4",
+    "uCloudOff:FLOAT_VEC2",
+    "uCloudWind:FLOAT_VEC2",
+    "uSkyEye:FLOAT_VEC3",
+    "uCamMap:FLOAT_VEC2",
+    "uCloudOrigin:FLOAT_VEC2",
+    "uMapSize:FLOAT",
+    "uSquall:FLOAT_VEC2",
+    "uCloudWeather:FLOAT_VEC4",
+    "uCloudAxes:FLOAT_VEC4",
+    "uStratus:FLOAT",
+    "uMirrorSkyCenter:FLOAT_VEC2",
+    "uAurora:FLOAT_VEC4",
+    "uWeatherMix:FLOAT_VEC4",
+    "uMythBearing:FLOAT_VEC2",
+    "uMythBank:FLOAT_VEC4",
+    "uCoastalBank:FLOAT_VEC4",
+    "uPineDawn:FLOAT",
+    "uNearestShower:FLOAT",
+    "uWeatherEye:FLOAT_VEC3",
+    "uShowerBlend:FLOAT[16]",
+    "uShowerReady:FLOAT"
+   ],
+   "samplers": [
+    "uWMap:SAMPLER_2D",
+    "uCloudNoise:SAMPLER_3D",
+    "uShowerLight:SAMPLER_2D_ARRAY",
+    "uShowerDepth:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "sleeper-in-fog",
+   "name": "sleeper in fog",
+   "source": "program()",
+   "hash": {
+    "vert": "bd67bd13e31b",
+    "frag": "065e1fea568d"
+   },
+   "bytes": {
+    "vert": 797,
+    "frag": 100600
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "mirrorHalf float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL · cull BACK",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVeils < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "storm-night@high"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL · cull FRONT",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVeils < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "myth@high",
+      "myth@medium",
+      "storm-night@high"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL · cull FRONT",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVeils < drawVoyageFrame < eval",
+     "scenes": [
+      "storm@low",
+      "startup",
+      "pine-camp@low",
+      "myth@low"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL · cull BACK",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "drawVeils < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uVP:FLOAT_MAT4",
+    "uAnchor:FLOAT_VEC3",
+    "uLocalEye:FLOAT_VEC3",
+    "uTurn:FLOAT_VEC2",
+    "uScale:FLOAT",
+    "uMantlePulse:FLOAT_VEC2",
+    "uHeadJoint:FLOAT_VEC4",
+    "uWingFold:FLOAT_VEC2",
+    "uArmStroke:FLOAT_VEC4",
+    "uT:FLOAT",
+    "uWeather:FLOAT",
+    "uFlash:FLOAT",
+    "uFogDen:FLOAT",
+    "uPassFade:FLOAT",
+    "uFogReach:FLOAT",
+    "uDrift:FLOAT_VEC2",
+    "uMist:FLOAT_VEC3",
+    "uOverhead:FLOAT_VEC3",
+    "uReefAir:FLOAT_VEC4"
+   ],
+   "samplers": [],
+   "attributes": [],
+   "blocks": [
+    {
+     "name": "MantleSegments",
+     "bytes": 16384,
+     "members": [
+      "foldSegments[0]:UNSIGNED_INT_VEC4[1024]"
+     ]
+    },
+    {
+     "name": "MantleGrid",
+     "bytes": 16384,
+     "members": [
+      "foldGrid[0]:UNSIGNED_INT_VEC4[1024]"
+     ]
+    },
+    {
+     "name": "SculptForms",
+     "bytes": 16384,
+     "members": [
+      "sculptForms[0]:UNSIGNED_INT_VEC4[1024]"
+     ]
+    },
+    {
+     "name": "SculptGrid",
+     "bytes": 16384,
+     "members": [
+      "sculptGrid[0]:UNSIGNED_INT_VEC4[1024]"
+     ]
+    }
+   ],
+   "pointSprite": false
+  },
+  {
+   "id": "up",
+   "name": "up",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "58f835aaf4f0"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 527
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "bloom float16rgba",
+     "state": "blend ONE,ONE · no depth",
+     "layout": "",
+     "primitive": "triangles",
+     "from": "finishScene < drawVoyageFrame < eval",
+     "scenes": "every run",
+     "samplers": {
+      "uTex": "RGBA16F 20x11 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uW:FLOAT"
+   ],
+   "samplers": [
+    "uTex:SAMPLER_2D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "vessel-shadow",
+   "name": "vessel shadow",
+   "source": "program()",
+   "hash": {
+    "vert": "0a9604fb1be0",
+    "frag": "e88be19ee6db"
+   },
+   "bytes": {
+    "vert": 16717,
+    "frag": 73
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write · offset 1.5,2",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles",
+     "from": "drawVessel < drawVesselShadow < drawVoyageFrame",
+     "scenes": "every run",
+     "samplers": {}
+    },
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write · offset 1.5,2",
+     "layout": "aSleeveUV@4 floatx2 stride0; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawVessel < drawVesselShadow < drawVoyageFrame",
+     "scenes": [
+      "startup",
+      "harbour@high",
+      "harbour@medium",
+      "harbour@low",
+      "calm@high",
+      "calm@medium",
+      "calm@low",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "glacier@high",
+      "glacier@medium",
+      "glacier@low",
+      "fishing@high",
+      "fishing@medium",
+      "fishing@low",
+      "pine-camp@high",
+      "pine-camp@medium",
+      "pine-camp@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "storm-night@high",
+      "calm-night@high",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write · offset 1.5,2",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 constant; aMat@3 constant; aBatten@5 constant",
+     "primitive": "triangles indexed u16",
+     "from": "drawRunningRig < drawVessel < drawVesselShadow",
+     "scenes": "every run",
+     "samplers": {}
+    },
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write · offset 1.5,2",
+     "layout": "aSleeveUV@4 constant; aPos@0 floatx3 stride0; aNor@1 floatx3 stride0; aCol@2 floatx3 stride0; aMat@3 floatx1 stride0; aBatten@5 floatx2 stride0",
+     "primitive": "triangles",
+     "from": "drawVessel < drawDockedShip < next",
+     "scenes": [
+      "startup",
+      "harbour-dock@high",
+      "harbour-dock@low"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uRigMastFrame:FLOAT_VEC4[3]",
+    "uRigMastBend:FLOAT_VEC4[3]",
+    "uRigFlexTransform:FLOAT_VEC4",
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uBillow:FLOAT",
+    "uLuff:FLOAT",
+    "uT:FLOAT",
+    "uRigKind:FLOAT",
+    "uBend:FLOAT",
+    "uFluke:FLOAT",
+    "uReef:FLOAT_VEC2",
+    "uApparent:FLOAT_VEC2",
+    "uCamXZ:FLOAT_VEC2",
+    "uCanvasMetres:FLOAT_VEC2",
+    "uGaskets:FLOAT_VEC2",
+    "uSailSize:FLOAT_VEC2",
+    "uJib:FLOAT_VEC3",
+    "uSailFlow:FLOAT_VEC3",
+    "uGaffFoot:FLOAT_VEC4",
+    "uGaffHead:FLOAT_VEC4",
+    "uGaffShift:FLOAT_VEC4",
+    "uHullWash:FLOAT_VEC4[5]",
+    "uWashStation:FLOAT",
+    "uDeckWash:FLOAT_VEC4[3]"
+   ],
+   "samplers": [],
+   "attributes": [
+    "aSleeveUV:FLOAT_VEC2@4",
+    "aPos:FLOAT_VEC3@0",
+    "aNor:FLOAT_VEC3@1",
+    "aCol:FLOAT_VEC3@2",
+    "aMat:FLOAT@3",
+    "aBatten:FLOAT_VEC2@5"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "water-column",
+   "name": "water column",
+   "source": "program()",
+   "hash": {
+    "vert": "e0ec00ed98db",
+    "frag": "259471998989"
+   },
+   "bytes": {
+    "vert": 172,
+    "frag": 18158
+   },
+   "linkedIn": "every run",
+   "draws": [],
+   "pointSprite": false
+  },
+  {
+   "id": "whale-exhalation",
+   "name": "whale exhalation",
+   "source": "program()",
+   "hash": {
+    "vert": "dc96cbdffbf7",
+    "frag": "210d7b0f0d21"
+   },
+   "bytes": {
+    "vert": 1295,
+    "frag": 385
+   },
+   "linkedIn": "every run",
+   "draws": [],
+   "pointSprite": true
+  },
+  {
+   "id": "windblown-sea-spray",
+   "name": "windblown sea spray",
+   "source": "program()",
+   "hash": {
+    "vert": "e86b8dc4317f",
+    "frag": "6acd3df1a527"
+   },
+   "bytes": {
+    "vert": 11349,
+    "frag": 1736
+   },
+   "linkedIn": "every run",
+   "draws": [
+    {
+     "target": "scene float16rgba depth24",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "",
+     "primitive": "points",
+     "from": "drawSpindrift < drawVoyageFrame < eval",
+     "scenes": [
+      "startup",
+      "storm@high",
+      "storm@medium",
+      "storm@low",
+      "myth@high",
+      "myth@medium",
+      "myth@low",
+      "storm-night@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "uCloudNoise": "RGBA8 32x32x32 levels=1 min=linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uCamPos:FLOAT_VEC3",
+    "uOrigin:FLOAT_VEC2",
+    "uGridId:FLOAT_VEC2",
+    "uWind:FLOAT_VEC2",
+    "uT:FLOAT",
+    "uSeaHeight:FLOAT",
+    "uWindSpeed:FLOAT",
+    "uStrength:FLOAT",
+    "uAerosolCount:FLOAT",
+    "uDropStart:FLOAT",
+    "uFocal:FLOAT",
+    "uAspect:FLOAT",
+    "uTint:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY",
+    "uCloudNoise:SAMPLER_3D"
+   ],
+   "attributes": [],
+   "blocks": [],
+   "pointSprite": true
+  }
+ ]
+}

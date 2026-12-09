@@ -67,12 +67,7 @@
   let activeSeconds = 0;
   // Only coarse classes leave the page: never the renderer string, model or exact numbers.
   let device = {};
-  window.recordLonelySailDevice = (gl, safe) => {
-    let name = '';
-    try {
-      const info = gl.getExtension('WEBGL_debug_renderer_info');
-      name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    } catch { /* An unreadable renderer is reported as other. */ }
+  window.recordLonelySailDevice = (name, safe) => {
     const vendor = [['apple', /apple/i], ['intel', /intel/i], ['amd', /amd|radeon|ati\b/i], ['nvidia', /nvidia|geforce/i],
       ['qualcomm', /qualcomm|adreno/i], ['arm', /\barm\b|mali/i]].find(([, pattern]) => pattern.test(name));
     device = {gpu_vendor: vendor ? vendor[0] : 'other', safe_mode: Boolean(safe)};

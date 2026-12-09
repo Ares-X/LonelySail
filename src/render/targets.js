@@ -1,7 +1,7 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
-import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, canvas, gl } from './context.js';
-import { haltVoyage } from '../startup/runtime-status.js';
-import { checkFBO, makeFBO, makeTex } from './webgl.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device, gl } from './context.js';
+import { makeFBO, makeTex } from './webgl.js';
+import { linear, makeTarget, makeTexture, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
 const renderProfiles={
@@ -158,39 +158,16 @@ new ResizeObserver(([entry]) => {
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
-function releaseMultisampleTarget() {
-  if (RT.ms) gl.deleteFramebuffer(RT.ms);
-  if (RT.msC) gl.deleteRenderbuffer(RT.msC);
-  if (RT.msD) gl.deleteRenderbuffer(RT.msD);
-  RT.ms=RT.msC=RT.msD=null;
-}
+// 未移植：倒影的深度与半幅目标、海雾目标仍是空壳，等对应通道移植时改成 WebGPU 目标。
 function releaseSceneTargets() {
-  releaseMultisampleTarget();
-  for (const key of ['sceneFBO','mistComposite','mistFBO','mirrorFBO']) {
-    if (RT[key]) gl.deleteFramebuffer(RT[key]);
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','msC','msD']) {
+    RT[key]?.texture.destroy();
     RT[key]=null;
   }
-  for (const key of ['sceneTex','sceneDepth','mistTex','mirrorTex']) {
-    if (RT[key]) gl.deleteTexture(RT[key]);
-    RT[key]=null;
-  }
-  if (RT.mirrorDepth) gl.deleteRenderbuffer(RT.mirrorDepth);
-  RT.mirrorDepth=null;
-  if (RT.mirrorHalf) {
-    gl.deleteFramebuffer(RT.mirrorHalf.fbo); gl.deleteTexture(RT.mirrorHalf.tex); gl.deleteRenderbuffer(RT.mirrorHalf.depth);
-  }
-  RT.mirrorHalf=null;
-  for (const b of RT.bl) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
+  for (const b of RT.bl) b.t.texture.destroy();
+  for (const key of ['sceneFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorDepth','mirrorHalf']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
-}
-class SceneTargetUnavailable extends Error {}
-function requireSceneTarget(attachments,label) {
-  const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-  if (attachments && status===gl.FRAMEBUFFER_COMPLETE) return;
-  // An incomplete allocation may also have set OUT_OF_MEMORY. Read it here,
-  // before trying a smaller backing store, so its cause is kept in diagnostics.
-  throw new SceneTargetUnavailable(label+' · framebuffer 0x'+status.toString(16)+' · GL 0x'+gl.getError().toString(16));
 }
 function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
@@ -198,117 +175,58 @@ function allocateSceneTargets(w,h,profile) {
   if (h<canvas.height) canvas.height=h;
   if (w!==canvas.width) canvas.width=w;
   if (h!==canvas.height) canvas.height=h;
-  if (gl.drawingBufferWidth!==w || gl.drawingBufferHeight!==h)
-    throw new SceneTargetUnavailable('画布 '+w+'×'+h+' 无法分配');
   const mirrorScale = Math.min(profile.mirrorScale, 768 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
-  RT.mirrorTex = makeTex(RT.mirrorW, RT.mirrorH, true);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  // 未移植：倒影场景还没有通道往里画，这张图保持全零（等于只清屏）。
+  RT.mirrorTex = makeTexture({label:'水面倒影',size:[RT.mirrorW,RT.mirrorH],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
   RT.mirrorFBO = makeFBO(RT.mirrorTex);
-  // Sixteen bits cannot separate land beyond a few hundred metres: every distant
-  // ridge then passes the depth test and runs the whole land shader.
-  RT.mirrorDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.mirrorDepth);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, RT.mirrorW, RT.mirrorH);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
-  requireSceneTarget(RT.mirrorFBO && RT.mirrorTex && RT.mirrorDepth,'水面倒影');
+  RT.mirrorDepth = gl.createRenderbuffer();
   // Rough or unlit water blurs the mirror by a whole mip level or more;
   // the mirrored scene is then drawn at half size.
   const halfW=RT.mirrorW>>1, halfH=RT.mirrorH>>1;
   if (Math.min(halfW,halfH)>=48) {
     const half=RT.mirrorHalf={w:halfW,h:halfH,tex:makeTex(halfW,halfH,true)};
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     half.fbo=makeFBO(half.tex);
-    half.depth=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, half.depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, halfW, halfH);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, half.depth);
-    requireSceneTarget(half.fbo && half.tex && half.depth,'半幅水面倒影');
+    half.depth=gl.createRenderbuffer();
   }
-  RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
-  RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,RT.sceneDepth,0);
-  requireSceneTarget(RT.sceneFBO && RT.sceneTex && RT.sceneDepth,'场景合成');
+  RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true,copySource:true});
+  // The composite reads depth as plain values, which a depth texture only gives unfiltered.
+  RT.sceneDepth = makeTexture({label:'场景深度',size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});
+  RT.sceneFBO = makeTarget({color:[RT.sceneTex],depth:RT.sceneDepth});
   const mistScale = Math.min(profile.mistScale, profile.mistLimit / Math.max(w,h));
   RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
   RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex);
-  requireSceneTarget(RT.mistFBO && RT.mistTex,'海雾');
   // The depth-aware composite reads the resolved depth while writing scene colour.
   RT.mistComposite = makeFBO(RT.sceneTex);
-  requireSceneTarget(RT.mistComposite,'海雾合成');
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
-    const t=makeTex(bw,bh,true), f=makeFBO(t);
-    RT.bl.push({t,f,w:bw,h:bh});
-    requireSceneTarget(t && f,'辉光 '+i);
+    const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,copySource:true,filter:linear});
+    RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
-  // Give single-sample scene, depth and postprocessing storage priority.
-  // Some drivers advertise a multisample count that the colour/depth pair cannot use.
-  const samples=RT.supportedSamples;
-  if (samples && !RT.skipMSAA && profile.multisample) {
-    const allocate = (format) => {
-      const buffer = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
-      return buffer;
-    };
-    RT.msC = allocate(COLOR_FORMAT);
-    RT.msD = allocate(gl.DEPTH_COMPONENT24);
-    RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
-    if (!RT.ms || !RT.msC || !RT.msD || !checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${samples}`, true)) {
-      if (!gl.isContextLost()) console.warn('多采样已停用，GL 0x'+gl.getError().toString(16));
-      releaseMultisampleTarget();
-      RT.skipMSAA=true;
-    }
+  if (!RT.skipMSAA && profile.multisample) {
+    RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
+    RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
+    RT.ms = makeTarget({color:[RT.msC],depth:RT.msD,samples:4});
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   // The single-sample composite target can first carry the land shaded once per
   // pixel. Its alpha then stores a distance, which needs the half-float format.
-  RT.shadedImage=!!RT.ms && HAS_FLOAT;
+  RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
 }
-function inspectTargetLimits() {
-  if (RT.supportedSamples===undefined && RT.skipMSAA) RT.supportedSamples=0;
-  if (RT.supportedSamples===undefined) {
-    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
-    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
-  }
-  if (!RT.maxExtent) {
-    const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
-    const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
-    RT.maxExtent=[Math.min(limit,viewport[0]),Math.min(limit,viewport[1])];
-  }
-}
+// 未移植：显存不足时降分辨率重试。WebGL 靠帧缓冲状态同步判断，WebGPU 要用 out-of-memory 错误作用域异步判断。
 function resize() {
   if (RT.w && performance.now()<RT.settleUntil) return false;
-  inspectTargetLimits();
+  RT.supportedSamples=RT.skipMSAA ? 0 : 4;
+  const limit=device.limits.maxTextureDimension2D;
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
-  const requested=Math.min(RenderResolution.density(),(RT.maxExtent?.[0] ?? Infinity)/width,(RT.maxExtent?.[1] ?? Infinity)/height);
-  for (let attempt=0;attempt<3;attempt++) {
-    const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
-    const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
-    const profile=RenderResolution.profile();
-    if (w===RT.w && h===RT.h && profile===RT.profile) return false;
-    releaseSceneTargets();
-    try {
-      allocateSceneTargets(w,h,profile);
-      return true;
-    } catch (error) {
-      releaseSceneTargets();
-      if (!(error instanceof SceneTargetUnavailable) || gl.isContextLost()) throw error;
-      if (attempt===2 || w*h<=320*180) {
-        haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
-        throw error;
-      }
-      RT.skipMSAA=true;
-      RT.pixelLimit=Math.min(1280*720,w*h/2);
-      console.warn('降低场景分辨率以重试显存分配',error.message);
-    }
-  }
+  const requested=Math.min(RenderResolution.density(),limit/width,limit/height);
+  const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
+  const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
+  const profile=RenderResolution.profile();
+  if (w===RT.w && h===RT.h && profile===RT.profile) return false;
+  releaseSceneTargets();
+  allocateSceneTargets(w,h,profile);
+  return true;
 }
 
 export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer };

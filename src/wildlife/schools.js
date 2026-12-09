@@ -1,6 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
+import { bindBlock, makeBuffer, updateBuffer as writeBuffer } from '../render/gpu.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { instanceBuffer, makeFBO, makeTex, makeVAO, program, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
 import { PREC } from '../shaders/sky.js';
@@ -364,12 +365,8 @@ const StarTide = {
 const Schools = {
   list: [], timer: 18, u: new Float32Array(24), poses: new Float32Array((60*2+6*2)*4), surfacing: [],
   bindPoses(ocean) {
-    this.buffer=gl.createBuffer();
-    gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
-    gl.bufferData(gl.UNIFORM_BUFFER,this.poses.byteLength,gl.DYNAMIC_DRAW);
-    gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'SchoolPoses'),6);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER,6,this.buffer);
-    gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+    this.buffer=makeBuffer(this.poses,GPUBufferUsage.UNIFORM);
+    bindBlock(ocean,'SchoolPoses',this.buffer);
   },
   update(dt, W) {
     this.timer -= dt;
@@ -533,9 +530,7 @@ const Schools = {
     };
     this.list.forEach((s,i)=>{if (!this.survey.some(p=>p.source===s)) write(s,i,false);});
     this.survey.forEach((s,i)=>{if (!s.source || this.list.includes(s.source)) write(s,3+i,true);});
-    gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER,0,this.poses);
-    gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+    writeBuffer(this.buffer,this.poses);
   },
   shift(dx, dz) { this.list.forEach(s => { s.x -= dx; s.z -= dz; }); }
 };

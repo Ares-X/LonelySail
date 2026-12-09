@@ -2,46 +2,10 @@ import { COLOR_FORMAT, COLOR_STORAGE, HAS_FLOAT, colorStorageBinding, gl } from 
 import { haltVoyage } from '../startup/runtime-status.js';
 import { PREC } from '../shaders/sky.js';
 
-let startupPrograms=[];
-function finishProgramQueue(){startupPrograms=null;}
-function compile(type, source) {
-  const shader=gl.createShader(type);
-  gl.shaderSource(shader,source);
-  gl.compileShader(shader);
-  return shader;
-}
-function loadUniformLocations(p, uniforms={}) {
-  const count = gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
-  for (let i=0;i<count;i++) {
-    const info = gl.getActiveUniform(p,i);
-    uniforms[info.name.replace(/\[0\]$/,'')] = gl.getUniformLocation(p,info.name);
-  }
-  return uniforms;
-}
-function program(vs, fs, name, queue=startupPrograms) {
-  const p=gl.createProgram(), u={};
-  const vertex=compile(gl.VERTEX_SHADER,vs), fragment=compile(gl.FRAGMENT_SHADER,fs);
-  gl.attachShader(p,vertex); gl.attachShader(p,fragment); gl.linkProgram(p);
-  function finish() {
-    if (!gl.getProgramParameter(p,gl.LINK_STATUS)) {
-      for (const [shader,stage] of [[vertex,'.vs'],[fragment,'.fs']]) {
-        if (gl.getShaderParameter(shader,gl.COMPILE_STATUS)) continue;
-        const log=gl.getShaderInfoLog(shader), match=/0:(\d+)/.exec(log);
-        const lines=gl.getShaderSource(shader).split('\n'), line=match?Number(match[1]):0;
-        const first=Math.max(0,line-3), context=line?lines.slice(first,line+2).map((text,i)=>(first+i+1)+': '+text).join('\n'):'';
-        throw new Error('Shader '+name+stage+':\n'+log+'\n'+context);
-      }
-      throw new Error('Link '+name+': '+gl.getProgramInfoLog(p));
-    }
-    if (!HAS_FLOAT && fs.includes(COLOR_STORAGE))
-      gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);
-    loadUniformLocations(p,u);
-    gl.detachShader(p,vertex); gl.deleteShader(vertex);
-    gl.detachShader(p,fragment); gl.deleteShader(fragment);
-  }
-  if (queue) queue.push({p,finish}); else finish();
-  return {p,u};
-}
+// What is left of the WebGL2 layer, for the passes not yet moved to WebGPU (see unported-gl.js).
+// Their programs are empty shells: no uniform is active, so every setU on them is a no-op.
+function loadUniformLocations(p, uniforms={}) { return uniforms; }
+function program() { return {p:null,u:{},groups:[]}; }
 // All scene layers share one linear exposure before the hardware sRGB write.
 // Leaving alpha in its original units preserves coverage and premultiplied blending.
 function sceneFragmentSource(fs) {
@@ -51,9 +15,7 @@ function sceneFragmentSource(fs) {
   }
   return fs;
 }
-function sceneProgram(vs, fs, name, queue=startupPrograms) {
-  return program(vs,sceneFragmentSource(fs),name,queue);
-}
+function sceneProgram() { return program(); }
 // generic uniform setter by value shape
 function setU(prog, name, v) {
   const loc = prog.u[name]; if (loc == null) return;
@@ -122,6 +84,6 @@ function makeFBO(tex, label) {
 }
 
 export {
-  checkFBO, finishProgramQueue, instanceBuffer, loadUniformLocations, makeFBO, makeTex, makeVAO, program,
-  sceneFragmentSource, sceneProgram, setU, startupPrograms, updateBuffer
+  checkFBO, instanceBuffer, loadUniformLocations, makeFBO, makeTex, makeVAO, program,
+  sceneFragmentSource, sceneProgram, setU, updateBuffer
 };

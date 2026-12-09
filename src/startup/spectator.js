@@ -1,9 +1,8 @@
 import { clamp } from '../core/math.js';
-import { initializeHarbourRenderer } from '../render/coordinator.js';
 import { canvas, gl } from '../render/context.js';
 import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
-import { startGameWebGL } from '../render/startup.js';
+import { startRenderer } from '../render/startup.js';
 import { coastMaterials, initializeStaticTargets } from '../render/static-targets.js';
 import { RenderResolution, resize } from '../render/targets.js';
 import { Spray } from '../vessels/sailing.js';
@@ -47,7 +46,7 @@ export function startSpectator(passages) {
           director.tick(Math.min(.12,elapsed));
           RenderResolution.observe(elapsed,(performance.now()-start)/1000);
         }
-        if (drawVoyageFrame() && !gl.isContextLost() && changed) {
+        if (drawVoyageFrame() && changed) {
           presented=scene;
           notifyParent('presented',{id:scene.id});
         }
@@ -68,8 +67,7 @@ export function startSpectator(passages) {
       initializeStaticTargets();
       await coastMaterials.prepared;
       if (runtimeHalted || bootRoot.dataset.boot==='error') return;
-      startGameWebGL(()=>{
-        initializeHarbourRenderer();
+      startRenderer(()=>{
         Spray.init(); Fish.init(); Birds.init(); WMap.init();
         RenderResolution.eco=true;
         resize();
