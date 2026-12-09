@@ -57,6 +57,8 @@ while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-carg
 
 `npm run check` 里的 ESLint 另有三条项目规则（`eslint.config.js`）：模块导入时不访问 `document`/`window`/`localStorage`；`src` 里随机数走 `voyageRandom` 或独立随机流；冒烟脚本不写 `waitForTimeout` 和 200 毫秒以上的固定等待。确有例外时在该行上方写明原因。
 
+官网观景包有体积和模块预算（`tools/observer-budget.test.cjs`）：玩法目录里的文件数只减不增。清掉一部分后随手下调数字。
+
 CI 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；新增等待沿用默认值，不要写更短的超时。单个玩法任务超过 12 分钟会被终止，接近时拆成 `SMOKE_GROUP`。
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
