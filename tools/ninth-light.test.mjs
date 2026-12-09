@@ -435,3 +435,38 @@ test('longisles oar: sounded candidates, early recovery, direct or forwarded han
     b.ninthLight.longisles.oar=null;assert.throws(()=>readBack(b),/长屿/);
   }
 });
+
+import { choosePassage, passageGates, gateFor, gateDistance, recordPassage, abandonPassage, filePassages, passageSummary } from '../src/harbour/homeward-stories.js';
+
+test('homeward reciprocal passage: surveyed route, real checkpoints, round trip and archive',()=>{
+  assert.equal(choosePassage(()=>false),null);
+  const id=choosePassage(()=>true);assert.notEqual(id,null);
+  const gates=passageGates(id);assert.equal(gateDistance(gates[0],gates[2]),960);
+  const old=fresh();delete old.ninthLight.homeward;
+  assert.deepEqual(readBack(old).ninthLight.homeward,fresh().ninthLight.homeward);
+  let a=fresh();
+  const sample=(direction,i,distance,time)=>({...gateFor(id,direction,i),clock:'08:20',time,distance,wind:5,from:10,heading:direction==='north'?0:180,speed:2,sail:.5,ship:'sloop',epoch:0});
+  assert.throws(()=>filePassages(a),/往返/);
+  assert.throws(()=>recordPassage(a,id,'north',sample('north',1,0,1)),/标记/);
+  assert.equal(recordPassage(a,id,'north',sample('north',0,0,1)),1);
+  assert.throws(()=>recordPassage(a,id,'south',sample('south',0,0,1)),/下一处/);
+  assert.throws(()=>recordPassage(a,id,'north',sample('north',1,100,2)),/接不上/);
+  assert.throws(()=>recordPassage(a,id,'north',{...sample('north',1,480,2),epoch:1}),/接不上/);
+  a=readBack(a);
+  assert.equal(recordPassage(a,id,'north',sample('north',1,520,100)),2);
+  assert.equal(recordPassage(a,id,'north',sample('north',2,1050,200)),3);
+  assert.equal(coastalWork(a),'journal');
+  assert.throws(()=>recordPassage(a,id,'north',sample('north',0,1200,201)),/下一处/);
+  assert.equal(recordPassage(a,id,'south',sample('south',0,1050,201)),1);
+  assert.equal(abandonPassage(a),true);assert.equal(a.ninthLight.homeward.legs.length,1);
+  assert.equal(recordPassage(a,id,'south',sample('south',0,1050,202)),1);
+  assert.equal(recordPassage(a,id,'south',sample('south',1,1600,300)),2);
+  assert.equal(recordPassage(a,id,'south',sample('south',2,2100,400)),3);
+  assert.deepEqual(passageSummary(a.ninthLight.homeward.legs[0]).angles,[10,10,10]);
+  assert.deepEqual(passageSummary(a.ninthLight.homeward.legs[1]).angles,[-170,-170,-170]);
+  assert.equal(filePassages(a),true);assert.equal(filePassages(a),false);
+  assert.equal(readBack(a).ninthLight.homeward.filed,true);
+  assert.equal(a.coins,120);assert.equal(a.ninthLight.letter,false);
+  a.ninthLight.homeward.legs[1].samples[1].distance=1100;
+  assert.throws(()=>readBack(a),/两程航记/);
+});
