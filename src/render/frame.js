@@ -75,7 +75,7 @@ function drawVoyageFrame(omit, timer) {
   const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
-  drawWorksShadow(timer, works); // 未移植
+  drawWorksShadow(timer, works);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);

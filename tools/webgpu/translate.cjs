@@ -9,15 +9,20 @@ const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 const {BASELINE} = require('./baseline.cjs');
-const glslDir = path.join(root, 'output/webgpu/glsl'), work = path.join(root, 'output/webgpu/spirv');
-// Programs the full inventory never built are exported in a forced state by inventory-forced.cjs and kept in the repository.
-const extraDir = path.join(__dirname, 'extra-glsl');
-const glslFile = (id, stage) => { const extra = path.join(extraDir, id + '.' + stage); return fs.existsSync(extra) ? extra : path.join(glslDir, id + '.' + stage); };
+const glslDir = path.join(root, 'output/webgpu/glsl'), extraDir = path.join(root, 'output/webgpu/glsl-extra'), work = path.join(root, 'output/webgpu/spirv');
+// Programs exported in a forced state by tools/webgpu/inventory-forced.cjs are kept in the repository.
+const trackedDir = path.join(__dirname, 'extra-glsl');
 
+// Programs the inventory never drew are exported in a forced state by export-forced.cjs into extraDir (glslDir is shared and is not written to).
+const sourceDir = id => [trackedDir, extraDir].find(dir => fs.existsSync(path.join(dir, id + '.frag'))) ?? glslDir;
 // Programs wired into the WebGPU frame so far. `present` marks the one that draws to the canvas:
 // its fragment stage reads gl_FragCoord, and the named texture has the canvas's size.
 // `points` marks a point-sprite program (see pointSprite).
+// `rename` lists user functions whose name is also a GLSL ES 3.10 built-in (three's `average`): they get a trailing underscore before glslang.
 const ported = {
+  three:{rename:['average']},
+  'three-4':{rename:['average']},
+  'three-5':{rename:['average']},
   'sea-surface-film':{}, 'ocean-spectral-detail':{}, ocean:{}, 'ocean-resolve':{}, sky:{}, 'sky-reflection':{},
   bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{},
   pts:{points:true}, 'offshore-air':{}, rain:{}, 'bow-sheets':{}, 'foredeck-spray':{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{},
@@ -25,7 +30,16 @@ const ported = {
   'breaking-wave-lips':{}, 'released-crest-droplets':{points:true}, 'windblown-sea-spray':{points:true}, 'sleeper-in-fog':{},
   'drifting-sea-ice':{}, 'fishing-tackle':{}, 'flying-fish':{}, 'flying-fish-surface-rings':{},
   'marine-snow':{points:true}, 'whale-exhalation':{points:true}, 'water-column':{}, 'reef-apparition':{},
-  'lantern-jellyfish':{}, 'night-swimmers':{}, 'reef-swimmers':{}, 'reef-swimmer-wakes':{}
+  'lantern-jellyfish':{}, 'night-swimmers':{}, 'reef-swimmers':{}, 'reef-swimmer-wakes':{},
+  'three-cargo-ma':{rename:['average']},
+  'three-cargo-manc':{rename:['average']},
+  'three-cargo-manrx':{rename:['average']},
+  'three-cargo-manrxc':{rename:['average']},
+  'three-cargo-mnrx':{rename:['average']},
+  'three-cargo-mt':{rename:['average']},
+  'three-cargo-contact':{},
+  'three-cargo-depth':{},
+  'three-turtle':{rename:['average']}
 };
 
 const run = (tool, args) => execFileSync(tool, args, {stdio:['ignore', 'pipe', 'pipe'], maxBuffer:256 << 20}).toString();
@@ -87,12 +101,14 @@ function pointSprite(id, stage, source) {
     .replace(/\bvoid\s+main\s*\(\s*\)/, 'void pointMain()') + '\n' + main + '\n';
 }
 
-function translate(id, {present, points} = {}) {
+function translate(id, {present, points, rename = []} = {}) {
   fs.mkdirSync(work, {recursive:true});
   const base = stage => path.join(work, id + '.' + stage), patches = {vert:[], frag:[]}, out = {};
   for (const stage of ['vert', 'frag']) {
-    const source = fs.readFileSync(glslFile(id, stage), 'utf8');
-    fs.writeFileSync(base(stage), points ? pointSprite(id, stage, source) : source);
+    const source = fs.readFileSync(path.join(sourceDir(id), id + '.' + stage), 'utf8');
+    const renamed = rename.reduce((text, name) => text.replace(new RegExp(`\\b${name}\\b`, 'g'), name + '_'), source);
+    fs.writeFileSync(base(stage), points ? pointSprite(id, stage, renamed) : renamed);
+    for (const name of rename) if (renamed !== source && new RegExp(`\\b${name}\\b`).test(source)) patches[stage].push(`function ${name} renamed ${name}_ (clashes with a GLSL ES 3.10 built-in)`);
     if (points) patches[stage].push(stage === 'vert' ? 'point sprite: six corners of an instanced quad (gl_PointSize, gl_VertexID rewritten, main wrapped)' : 'point sprite: gl_PointCoord read from the corner varying');
     // -R gathers loose uniforms into gl_DefaultUniformBlock. GLSL ES 3.00 is accepted once the version is overridden.
     // Vertex resources take bind group 0 and fragment resources group 1, so their automatic binding numbers cannot collide.
@@ -165,7 +181,27 @@ function elementStride(type, structs) {
   if ((m = /^mat([234])x([234])<f32>$/.exec(type))) return m[1] * (m[2] === '2' ? 8 : 16);
   if ((m = /^array<(.+), (\d+)>$/.exec(type))) return m[2] * elementStride(m[1], structs);
   if (type.startsWith(PADDED) && /^value: vec4<[fiu]32>,$/.test(structs[type].trim())) return 16;
+  // A struct (three's light structs): a uniform buffer aligns it to 16 bytes, so its stride is its size rounded up to 16.
+  if (structs[type]) return Math.ceil(structSize(type, structs) / 16) * 16;
   throw Error('Uniform array element not handled: ' + type);
+}
+// Size in bytes of a struct by WGSL's layout rules: members in order at their own alignment.
+function structSize(type, structs) {
+  let offset = 0;
+  for (const [, member] of structs[type].matchAll(/^\s*\w+: (.+),$/gm)) {
+    const {size, align} = sizeAlign(member, structs);
+    offset = Math.ceil(offset / align) * align + size;
+  }
+  return offset;
+}
+function sizeAlign(type, structs) {
+  let m;
+  if (/^[fiu]32$/.test(type)) return {size:4, align:4};
+  if ((m = /^vec([234])<[fiu]32>$/.exec(type))) return {size:4 * m[1], align:m[1] === '2' ? 8 : 16};
+  if ((m = /^mat([234])x([234])<f32>$/.exec(type))) return {size:elementStride(type, structs), align:m[2] === '2' ? 8 : 16};
+  if ((m = /^array<(.+), (\d+)>$/.exec(type))) { const {align} = sizeAlign(m[1], structs); return {size:elementStride(type, structs), align}; }
+  if (structs[type]) return {size:Math.ceil(structSize(type, structs) / 16) * 16, align:16};
+  throw Error('Struct member not handled: ' + type);
 }
 // Every array member of the module's uniform blocks: [struct, member, element type, length].
 function uniformArrays(code) {
@@ -211,7 +247,7 @@ function checkUniformArrays(label, code) {
 
 const sha = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
 function header(id, name, stage, t, patches) {
-  return `// Machine-translated, unedited. Source: WebGL2 baseline ${BASELINE.slice(0, 7)}, program "${name}" (${stage}, GLSL sha256 ${sha(fs.readFileSync(glslFile(id, stage)))}).\n` +
+  return `// Machine-translated, unedited. Source: WebGL2 baseline ${BASELINE.slice(0, 7)}, program "${name ?? id}" (${stage}, GLSL sha256 ${sha(fs.readFileSync(path.join(sourceDir(id), id + '.' + stage)))}).\n` +
     `// glslang ${t.glslang} → spirv-opt ${t['spirv-tools']} --split-combined-image-sampler → naga ${t.naga} --compact, by tools/webgpu/translate.cjs.\n` +
     `// Patches made by the script: ${patches.join('; ')}.\n` +
     '// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.\n';
@@ -219,9 +255,10 @@ function header(id, name, stage, t, patches) {
 
 function main() {
   const inventory = JSON.parse(fs.readFileSync(path.join(glslDir, 'inventory.json'), 'utf8')), t = tools();
+  if (fs.existsSync(path.join(extraDir, 'inventory.json'))) inventory.programs.push(...JSON.parse(fs.readFileSync(path.join(extraDir, 'inventory.json'), 'utf8')).programs);
   // The forced-state programs are in the tracked manifest, whether or not the output copy has them.
   for (const p of JSON.parse(fs.readFileSync(path.join(root, 'docs/webgpu/shader-inventory.json'), 'utf8')).programs)
-    if (fs.existsSync(path.join(extraDir, p.id + '.vert')) && !inventory.programs.some(q => q.id === p.id)) inventory.programs.push(p);
+    if (fs.existsSync(path.join(trackedDir, p.id + '.vert')) && !inventory.programs.some(q => q.id === p.id)) inventory.programs.push(p);
   if (process.argv.includes('--survey')) {
     const dir = path.join(root, 'output/webgpu/wgsl'), report = {};
     fs.mkdirSync(dir, {recursive:true});

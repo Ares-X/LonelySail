@@ -4892,6 +4892,913 @@
    "attributes": [],
    "blocks": [],
    "pointSprite": true
+  },
+  {
+   "id": "three-cargo-contact",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "6d7281ae112c",
+    "frag": "61aef9184185"
+   },
+   "bytes": {
+    "vert": 1798,
+    "frag": 2164
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "blend SRC_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "position@0 floatx3 stride12; contactOpacity@3 floatx1 stride4",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend SRC_ALPHA,ONE_MINUS_SRC_ALPHA,ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "position@0 floatx3 stride12; contactOpacity@3 floatx1 stride4",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "sceneStorage:FLOAT",
+    "sceneFog:FLOAT"
+   ],
+   "samplers": [],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "contactOpacity:FLOAT@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-depth",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "33444ed7c35c",
+    "frag": "65d90a2f4f35"
+   },
+   "bytes": {
+    "vert": 277,
+    "frag": 132
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {}
+    },
+    {
+     "target": "other no colour depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride44",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4"
+   ],
+   "samplers": [],
+   "attributes": [
+    "position:FLOAT_VEC3@0"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-ma",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "d27fbd52bf7c",
+    "frag": "a310f4ce9645"
+   },
+   "bytes": {
+    "vert": 19986,
+    "frag": 84617
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "aoMapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "ior:FLOAT",
+    "specularIntensity:FLOAT",
+    "specularColor:FLOAT_VEC3",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "aoMapIntensity:FLOAT",
+    "ambientLightColor:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "aoMap:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-manc",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "a97794a4b995",
+    "frag": "f50dd252c2c1"
+   },
+   "bytes": {
+    "vert": 20070,
+    "frag": 84677
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride44; normal@1 floatx3 stride44; uv@2 floatx2 stride44; color@3 floatx3 stride44",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride44; normal@1 floatx3 stride44; uv@2 floatx2 stride44; color@3 floatx3 stride44",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "aoMapTransform:FLOAT_MAT3",
+    "normalMapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "ior:FLOAT",
+    "specularIntensity:FLOAT",
+    "specularColor:FLOAT_VEC3",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "aoMapIntensity:FLOAT",
+    "ambientLightColor:FLOAT_VEC3",
+    "normalScale:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "aoMap:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D",
+    "normalMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2",
+    "color:FLOAT_VEC3@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-manrx",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "099e15ba7b6b",
+    "frag": "d76f24ed5f53"
+   },
+   "bytes": {
+    "vert": 20144,
+    "frag": 84697
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 320x320 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "aoMapTransform:FLOAT_MAT3",
+    "normalMapTransform:FLOAT_MAT3",
+    "metalnessMapTransform:FLOAT_MAT3",
+    "roughnessMapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "aoMapIntensity:FLOAT",
+    "ambientLightColor:FLOAT_VEC3",
+    "normalScale:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "aoMap:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D",
+    "normalMap:SAMPLER_2D",
+    "roughnessMap:SAMPLER_2D",
+    "metalnessMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-manrxc",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "49969e65d616",
+    "frag": "aed0da83568e"
+   },
+   "bytes": {
+    "vert": 20179,
+    "frag": 84732
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride44; normal@1 floatx3 stride44; uv@2 floatx2 stride44; color@3 floatx3 stride44",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 181x224 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 136x168 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 155x192 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 136x168 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 136x168 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride44; normal@1 floatx3 stride44; uv@2 floatx2 stride44; color@3 floatx3 stride44",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 181x224 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "aoMap": "RGBA8 136x168 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 155x192 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 136x168 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 136x168 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "aoMapTransform:FLOAT_MAT3",
+    "normalMapTransform:FLOAT_MAT3",
+    "metalnessMapTransform:FLOAT_MAT3",
+    "roughnessMapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "ior:FLOAT",
+    "specularIntensity:FLOAT",
+    "specularColor:FLOAT_VEC3",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "aoMapIntensity:FLOAT",
+    "ambientLightColor:FLOAT_VEC3",
+    "normalScale:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "aoMap:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D",
+    "normalMap:SAMPLER_2D",
+    "roughnessMap:SAMPLER_2D",
+    "metalnessMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2",
+    "color:FLOAT_VEC3@3"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-mnrx",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "c2c7ddbf762d",
+    "frag": "7a501996f8ea"
+   },
+   "bytes": {
+    "vert": 20106,
+    "frag": 84679
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "normalMapTransform:FLOAT_MAT3",
+    "metalnessMapTransform:FLOAT_MAT3",
+    "roughnessMapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "ambientLightColor:FLOAT_VEC3",
+    "normalScale:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D",
+    "normalMap:SAMPLER_2D",
+    "roughnessMap:SAMPLER_2D",
+    "metalnessMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-cargo-mt",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "49c3c2827540",
+    "frag": "cdd099fb3873"
+   },
+   "bytes": {
+    "vert": 19922,
+    "frag": 84595
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 128x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "position@0 floatx3 stride32; normal@1 floatx3 stride32; uv@2 floatx2 stride32",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "uBoatShadow": "DEPTH_COMPONENT24 512x512x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge compare=lequal",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 128x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "uLightVP:FLOAT_MAT4",
+    "uWorksLightVP:FLOAT_MAT4",
+    "uWorksReady:FLOAT",
+    "uWorksTexel:FLOAT",
+    "uWorksDepth:FLOAT",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "alphaTest:FLOAT",
+    "ambientLightColor:FLOAT_VEC3"
+   ],
+   "samplers": [
+    "uBoatShadow:SAMPLER_2D_ARRAY_SHADOW",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2"
+   ],
+   "blocks": [],
+   "pointSprite": false
+  },
+  {
+   "id": "three-turtle",
+   "name": null,
+   "source": "three",
+   "note": "Exported in a forced state (tools/webgpu/export-forced.cjs): home-landing with the berth cargo loaded and a turtle placed before the camera.",
+   "hash": {
+    "vert": "f40018143426",
+    "frag": "6cbda1695918"
+   },
+   "bytes": {
+    "vert": 20216,
+    "frag": 82545
+   },
+   "linkedIn": [
+    "forced state"
+   ],
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write · cull BACK",
+     "layout": "position@0 floatx3 stride52; normal@1 floatx3 stride52; uv@2 floatx2 stride52; skinIndex@3 unsigned_bytex4 stride52; skinWeight@4 floatx4 stride52",
+     "primitive": "triangles indexed u16",
+     "from": "render2 < renderBufferDirect < renderObject",
+     "scenes": [
+      "forced state"
+     ],
+     "samplers": {
+      "boneTexture": "RGBA32F 8x8 levels=1 min=nearest mag=nearest wrap=clamp_to_edge/clamp_to_edge",
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge",
+      "map": "SRGB8_ALPHA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "dfgLUT": "RG16F 16x16 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge",
+      "normalMap": "RGBA8 512x512 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "roughnessMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat",
+      "metalnessMap": "RGBA8 256x256 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/repeat"
+     }
+    }
+   ],
+   "uniforms": [
+    "isOrthographic:BOOL",
+    "modelMatrix:FLOAT_MAT4",
+    "modelViewMatrix:FLOAT_MAT4",
+    "projectionMatrix:FLOAT_MAT4",
+    "viewMatrix:FLOAT_MAT4",
+    "normalMatrix:FLOAT_MAT3",
+    "cameraPosition:FLOAT_VEC3",
+    "mapTransform:FLOAT_MAT3",
+    "normalMapTransform:FLOAT_MAT3",
+    "metalnessMapTransform:FLOAT_MAT3",
+    "roughnessMapTransform:FLOAT_MAT3",
+    "bindMatrix:FLOAT_MAT4",
+    "bindMatrixInverse:FLOAT_MAT4",
+    "directionalLights[0].direction:FLOAT_VEC3",
+    "directionalLights[0].color:FLOAT_VEC3",
+    "directionalLights[1].direction:FLOAT_VEC3",
+    "directionalLights[1].color:FLOAT_VEC3",
+    "pointLights[0].position:FLOAT_VEC3",
+    "pointLights[0].color:FLOAT_VEC3",
+    "pointLights[0].distance:FLOAT",
+    "pointLights[0].decay:FLOAT",
+    "hemisphereLights[0].direction:FLOAT_VEC3",
+    "hemisphereLights[0].skyColor:FLOAT_VEC3",
+    "hemisphereLights[0].groundColor:FLOAT_VEC3",
+    "diffuse:FLOAT_VEC3",
+    "emissive:FLOAT_VEC3",
+    "roughness:FLOAT",
+    "metalness:FLOAT",
+    "opacity:FLOAT",
+    "ior:FLOAT",
+    "specularIntensity:FLOAT",
+    "specularColor:FLOAT_VEC3",
+    "sceneStorage:FLOAT",
+    "sceneWet:FLOAT",
+    "sceneFog:FLOAT",
+    "sceneFogColor:FLOAT_VEC3",
+    "sceneSkyReady:FLOAT",
+    "uSceneSunDir:FLOAT_VEC3",
+    "uSceneMoonDir:FLOAT_VEC3",
+    "uCloudBase:FLOAT",
+    "turtleSurface:FLOAT_VEC3",
+    "turtleWater:FLOAT_VEC3",
+    "ambientLightColor:FLOAT_VEC3",
+    "normalScale:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "boneTexture:SAMPLER_2D",
+    "uSkyReflection:SAMPLER_2D",
+    "map:SAMPLER_2D",
+    "dfgLUT:SAMPLER_2D",
+    "normalMap:SAMPLER_2D",
+    "roughnessMap:SAMPLER_2D",
+    "metalnessMap:SAMPLER_2D"
+   ],
+   "attributes": [
+    "position:FLOAT_VEC3@0",
+    "normal:FLOAT_VEC3@1",
+    "uv:FLOAT_VEC2@2",
+    "skinIndex:FLOAT_VEC4@3",
+    "skinWeight:FLOAT_VEC4@4"
+   ],
+   "blocks": [],
+   "pointSprite": false
   }
  ],
  "forcedRuns": [

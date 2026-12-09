@@ -2,7 +2,7 @@ import { canvasContext, canvasFormat, device } from './context.js';
 
 /* ---------------- WGSL reflection ---------------- */
 // Sizes and offsets follow WGSL's own rules, which is how the translated modules read their uniform blocks.
-function typeLayout(type) {
+function typeLayout(type, structs) {
   let m;
   if (/^[fiu]32$/.test(type)) return {align:4, size:4, scalar:type, count:1};
   if ((m = /^vec([234])<([fiu]32)>$/.exec(type))) return {align:m[1] === '2' ? 8 : 16, size:4 * m[1], scalar:m[2], count:+m[1]};
@@ -11,13 +11,33 @@ function typeLayout(type) {
     return {align:column.align, size:stride * m[1], scalar:'f32', count:+m[2], columns:+m[1], stride};
   }
   if ((m = /^array<(.+), (\d+)>$/.exec(type))) {
-    const element = typeLayout(m[1]), stride = Math.ceil(element.size / element.align) * element.align;
+    const element = typeLayout(m[1], structs), stride = Math.ceil(element.size / element.align) * element.align;
     return {align:element.align, size:stride * m[2], scalar:element.scalar, element, length:+m[2], stride};
   }
   // An array element the translation padded to a 16-byte stride (tools/webgpu/translate.cjs): a vec4 in a struct
   // named after the element it stands for, whose value fills the leading components.
   if ((m = /^Padded_(?:(vec2)_)?([fiu]32)$/.exec(type))) return {...typeLayout(m[1] ? `${m[1]}<${m[2]}>` : m[2]), align:16, size:16};
+  // A struct: its members in order, at 16-byte alignment, which is what a uniform buffer asks of a struct (and of the
+  // member that follows it). Three's lights are arrays of these.
+  if (structs[type]) {
+    let offset = 0;
+    const fields = structs[type].split('\n').map(line => {
+      const [, name, memberType] = /^\s*(\w+): (.+),$/.exec(line), layout = typeLayout(memberType, structs);
+      offset = Math.ceil(offset / layout.align) * layout.align;
+      const field = {name, layout, offset};
+      offset += layout.size;
+      return field;
+    });
+    return {align:16, size:Math.ceil(offset / 16) * 16, fields};
+  }
   throw Error('WGSL uniform type not handled: ' + type);
+}
+// A struct member, or each element of an array of structs, becomes one uniform per field under the dotted name WebGL
+// reported: "directionalLights[0].direction". Fields that are structs or arrays of structs expand in turn.
+function flatten({name, layout, offset}) {
+  if (layout.fields) return layout.fields.flatMap(field => flatten({name:`${name}.${field.name}`, layout:field.layout, offset:offset + field.offset}));
+  if (layout.element?.fields) return Array.from({length:layout.length}, (_, i) => flatten({name:`${name}[${i}]`, layout:layout.element, offset:offset + i * layout.stride})).flat();
+  return [{name, layout, offset}];
 }
 // The resource declarations of one module: uniform blocks with their members, textures, samplers.
 function reflect(code) {
@@ -28,12 +48,12 @@ function reflect(code) {
     if (m[3]) {
       let offset = 0, align = 1;
       entry.members = structs[entry.type].split('\n').map(line => {
-        const [, name, type] = /^\s*(\w+): (.+),$/.exec(line), layout = typeLayout(type);
+        const [, name, type] = /^\s*(\w+): (.+),$/.exec(line), layout = typeLayout(type, structs);
         offset = Math.ceil(offset / layout.align) * layout.align;
         const member = {name:name.replace(/(\d)_$/, '$1'), layout, offset}; // naga appends "_" to names ending in a digit
         offset += layout.size; align = Math.max(align, layout.align);
         return member;
-      });
+      }).flatMap(flatten);
       entry.size = Math.ceil(offset / align) * align;
     }
     bindings.push(entry);
@@ -58,6 +78,16 @@ function beginCommands() {
   encoder = device.createCommandEncoder();
   arena.used = 0; arena.epoch++; instanceArena.used = 0;
   if (timeRequest) { frameTiming = {labels:[], ...timeRequest}; timeRequest = null; }
+}
+// Work done outside a frame (an asset's textures, mip levels included): its own commands, submitted at once,
+// without taking a pending frame timing.
+function withCommands(work) {
+  const timed = timeRequest;
+  timeRequest = null;
+  beginCommands();
+  work();
+  submitCommands();
+  timeRequest = timed;
 }
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
@@ -490,7 +520,7 @@ function resolveDepth(from, to) {
 
 export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
-  timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture,
+  makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
+  timeNextFrame, trilinear, updateBuffer, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
 };

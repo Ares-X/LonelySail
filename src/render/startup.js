@@ -6,6 +6,7 @@ import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
 import { PR } from './programs.js';
+import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures } from './static-targets.js';
 import { bindWindPatches } from './voyage-uniforms.js';
@@ -32,6 +33,11 @@ function startupPipelines() {
   const terrain=[...[land,surveyed,ice].map(attributes=>[vertexLayout(islandAttributes(attributes)),State.opaque,State.depthOnly]),[lattice,State.opaqueCulled,State.depthOnlyCulled]];
   // The mirror has no culling, so its relief lattice draws with the flat states; its single-sample target is the same format as the shaded image's.
   return [
+    // Berths and lighthouses (the mirror and the shaded image take the single-sample target), their shadow, and the camp's props.
+    [PR.harbour,scene,vessels[0],State.opaque],
+    [PR.harbour,sceneSamples,vessels[0],State.opaque],
+    [PR.worksShadow,shadow,vessels[0],State.caster],
+    ...propPipelines(scene,sceneSamples),
     [PR.isl,scene,lattice,State.opaque], [PR.islDepth,scene,lattice,State.depthOnly],
     ...vessels.map(mesh=>[PR.boat,scene,mesh,State.opaque]),
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),

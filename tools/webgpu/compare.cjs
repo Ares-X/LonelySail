@@ -4,7 +4,7 @@
 // this branch under WebGPU — and compares the canvas and the intermediate targets value by value.
 // Then times the same frame on both, alternating batches between the two pages.
 //   node tools/webgpu/compare.cjs [--scenes=calm,storm] [--sizes=1280x720,2560x1440] [--quality=high]
-//     [--settle=90] [--pairs=16] [--frames=20] [--no-timing] [--dump] [--baseline-mips] [--webgpu-eval=JS] [--eval=JS]
+//     [--settle=90] [--pairs=16] [--frames=20] [--no-timing] [--dump] [--baseline-mips] [--webgpu-eval=JS] [--force=JS] [--eval=JS]
 // Results: docs/webgpu/comparison.json; difference images: output/webgpu/compare/.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), zlib = require('node:zlib');
 const {launchBrowser} = require('../browser.cjs');
@@ -21,6 +21,8 @@ const option = (name, fallback) => { const arg = process.argv.find(arg => arg.st
 const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire', 'breakerLips', 'breakerSpray', 'spindrift', 'sleeper',
   'driftIce', 'tackle', 'flyingFish', 'flyingRings', 'plankton', 'whaleBreath', 'undersea', 'deepOne',
   'jellies', 'nightSwimmers', 'reefSkin', 'reefWake'];
+// The programs three's renderer built: the camp's props, the berth's cargo and the sea turtle.
+PORTED.push('three');
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
@@ -32,8 +34,11 @@ function installBaseline(ported) {
     flyingFish:() => ({p:window.__programs.get('flying fish')}), flyingRings:() => ({p:window.__programs.get('flying fish surface rings')}),
     jellies:() => ({p:window.__programs.get('lantern jellyfish')}), nightSwimmers:() => ({p:window.__programs.get('night swimmers')}),
     reefSkin:() => ({p:window.__programs.get('reef swimmers')}), reefWake:() => ({p:window.__programs.get('reef swimmer wakes')})};
-  const gl = sailQA.gl, keep = new Set(ported.filter(name => !(name in lazy)).map(name => sailQA.PR[name].p));
-  const keeping = p => keep.has(p) || ported.some(name => name in lazy && p === lazy[name]()?.p);
+  const gl = sailQA.gl, keep = new Set(ported.filter(name => name !== 'three' && !(name in lazy)).map(name => sailQA.PR[name].p));
+  // 'three': every program three's renderer built.
+  const harbour = ported.includes('three') ? sailQA.harbourRenderer : null;
+  const threePrograms = () => new Set(harbour.renderer.info.programs.map(program => program.program));
+  const keeping = p => keep.has(p) || harbour && threePrograms().has(p) || ported.some(name => name in lazy && p === lazy[name]()?.p);
   let current = null;
   const useProgram = gl.useProgram;
   gl.useProgram = function(p) { current = p; return useProgram.call(this, p); };
@@ -356,6 +361,8 @@ async function main() {
       const gpu = await open(browser, migrationFile, scene, quality, width, height, installMigration);
       // A diagnosis aid: script run on the WebGPU page before it settles, to try a hypothesis without rebuilding.
       if (option('webgpu-eval')) await gpu.page.evaluate(option('webgpu-eval'));
+      // A state forced on both pages before they settle (a turtle sighted, say).
+      if (option('force')) for (const side of [gl, gpu]) await side.page.evaluate(option('force'));
       await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
       const drawsBefore = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
       await gl.page.evaluate(settle, settleFrames);
@@ -370,7 +377,7 @@ async function main() {
       const drawsAfter = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
       const settleDraws = drawsAfter.map((n, i) => n - drawsBefore[i]);
       // The other diagnosis aid: script run on both pages once they have settled, to see what a difference depends on.
-      if (option('eval')) for (const side of [gl, gpu]) await side.page.evaluate(option('eval'));
+      if (option('eval')) for (const side of [gl, gpu]) console.log('eval', JSON.stringify(await side.page.evaluate(option('eval'))));
       const stateGL = await gl.page.evaluate(digest), stateGPU = await gpu.page.evaluate(digest);
       if (baselineMips) {
         const levels = await gpu.page.evaluate(mipSizes);
@@ -394,7 +401,7 @@ async function main() {
       const run = {scene, width, height, sameFrame:same(stateGL, stateGPU), state:stateGPU,
         ...(same(stateGL, stateGPU) ? {} : {baselineState:stateGL}), randomDraws:{startup:drawsBefore, settle:settleDraws}, baselineCheck:check, faults:captured.faults,
         pipelineMs:captured.pipelineMs, adapter:captured.adapter, targets, errors:{baseline:gl.errors, webgpu:gpu.errors}};
-      if (!run.sameFrame) console.log(label, 'the two sides are NOT on the same frame');
+      if (!run.sameFrame) console.log(label, 'the two sides are NOT on the same frame; differing:', Object.keys(stateGL).filter(key => !same(stateGL[key], stateGPU[key])).map(key => key + ' ' + JSON.stringify(stateGL[key]) + ' vs ' + JSON.stringify(stateGPU[key])).join('; ').slice(0, 600));
       if (timing) {
         await gl.page.evaluate(installTimer); await gpu.page.evaluate(installTimer);
         await gl.page.evaluate(installBaselineGpuTimer); await gpu.page.evaluate(installMigrationGpuTimer);

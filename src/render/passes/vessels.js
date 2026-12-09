@@ -1,6 +1,5 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
-import { gl } from '../context.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -213,7 +212,7 @@ function drawFilteredRigging(W, lightVP, lantern) {
   }
 }
 
-// The vessel layer's fit, for the Three materials that shade the harbour cargo.
+// The vessel layer's fit, for the materials that shade the harbour cargo.
 let vesselLightVP=M4.ident();
 export { vesselLightVP };
 function drawVesselShadow(timer) {
@@ -266,8 +265,8 @@ export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, 
 // shore. Open water leaves the layer empty, and every shader then skips it.
 let worksLightVP=M4.ident(), worksReady=0, worksTexel=0, worksDepth=0, worksAnchorKey=null, worksAboard=false;
 // The works stand still, so the layer keeps its depth and fit until the light
-// turns by a fraction of a texel, the world origin shifts, the berth cargo in
-// the cast changes, or the fit has to grow or move to keep a vessel alongside.
+// turns by a fraction of a texel, the world origin shifts, the berth cargo in the cast changes, or the fit has to grow or move to keep
+// a vessel alongside.
 const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,originX:0,originZ:0};
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
@@ -318,11 +317,9 @@ function drawWorksShadow(timer, works) {
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));
   worksTexel=2*radius/shadowSize; worksDepth=1/range;
   timer?.begin('worksShadow');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, worksFBO); gl.viewport(0,0,shadowSize,shadowSize);
-  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5,2);
-  drawHarbourShadow(worksFBO, worksLightVP, group.map(s=>s.object));
-  gl.disable(gl.POLYGON_OFFSET_FILL);
+  beginPass(worksFBO,{depth:1,label:'works shadow'});
+  drawHarbourShadow(worksLightVP, group.map(s=>s.object));
+  endPass();
   timer?.end();
   worksReady=1;
 }

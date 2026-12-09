@@ -8,13 +8,14 @@ import { QS } from '../voyage/catalog.js';
 import { resize } from './targets.js';
 import { showDockModels } from './passes/dock-preview.js';
 import { startRenderer } from './startup.js';
+import { createHarbourProps } from './scene/index.js';
 import { drawVoyageFrame } from './frame.js';
 import { coastMaterials } from './static-targets.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
-// 未移植：three 的港口、营地、货物和海龟渲染器本轮不创建，用到它的绘制都跳过。
-let harbourRenderer;
+// 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
+const harbourRenderer=createHarbourProps();
 let rendererReady=false;
 const rendererInfo=Object.freeze({actual:'webgpu', capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
 let departureResourcesReady=false;
