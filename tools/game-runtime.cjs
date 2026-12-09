@@ -57,7 +57,7 @@ function observerPage(bundle, asset, mediaURL) {
     '<style>html,body,#c{margin:0;width:100%;height:100%;overflow:hidden;background:#112027}'+
     '#c{display:block;pointer-events:none}</style>\n'+
     '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
-    '<script id="observer-runtime" data-models=\''+JSON.stringify(modelFiles)+'\' src="'+url+'"></script>\n</body></html>\n';
+    '<script id="observer-runtime" type="application/json" data-models=\''+JSON.stringify(modelFiles)+'\' data-src="'+url+'"></script>\n</body></html>\n';
 }
 
 module.exports = {bundleObserver, isOnDemand, mediaReference, observerPage, onDemandPrefixes, pageTemplate, runtimeAssets};

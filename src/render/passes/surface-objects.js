@@ -333,4 +333,4 @@ function drawNavigationLights(W, lights, lanternPos) {
   }
 }
 
-export { drawNavigationLights, drawSurfaceObjects, trialBuoys };
+export { drawNavigationLights, drawSurfaceObjects, noRelief, trialBuoys };

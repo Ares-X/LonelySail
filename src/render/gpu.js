@@ -429,6 +429,12 @@ const fullscreen = {buffers:[], layouts:[], index:null, count:3, key:'fullscreen
 const stripQuad = {buffers:[], layouts:[], index:null, count:4, key:'strip', topology:'triangle-strip'};
 function drawFS(P, state = State.overlay) { draw(P, fullscreen, state); }
 
+// readPixels: copy a single-sample texture (made with target:true) into a buffer that can be mapped for reading. Call
+// between beginCommands and submitCommands, outside a pass. bytesPerRow is a multiple of 256.
+function copyTextureToBuffer(texture, buffer, bytesPerRow) {
+  encoder.copyTextureToBuffer({texture:texture.texture}, {buffer, bytesPerRow}, [texture.width, texture.height]);
+}
+
 /* ---------------- helpers WebGL had built in ---------------- */
 const utilityVertex = `@vertex fn main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
   return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
@@ -480,5 +486,6 @@ function resolveDepth(from, to) {
 export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
-  timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture
+  timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture,
+  copyTextureToBuffer
 };

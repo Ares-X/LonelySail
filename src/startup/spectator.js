@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.js';
-import { canvas } from '../render/context.js';
+import { device } from '../render/context.js';
 import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { startRenderer } from '../render/startup.js';
@@ -97,9 +97,8 @@ export function startSpectator(passages) {
       else schedule();
     }
   });
-  canvas.addEventListener('webglcontextlost',event=>{
-    event.preventDefault();
-    haltVoyage('观景画面已中断。');
+  device.lost.then(({reason,message})=>{
+    if (reason!=='destroyed') haltVoyage('观景画面已中断。',message);
   });
   document.addEventListener('visibilitychange',syncMotion);
   notifyParent('ready');
