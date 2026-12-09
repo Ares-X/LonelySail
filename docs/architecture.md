@@ -10,7 +10,7 @@
 | --- | --- |
 | 首屏航行、进度、提前启航与重试 | `src/page.html`、`src/startup/departure-passages.js`、`src/startup/cover.js` 和 `src/startup/web-entry.js` |
 | 手册、海图、港务和垂钓面板 | `src/views/` 保存 HTML，`src/styles/` 保存样式，`src/ui/` 管仪表 |
-| 海色、近岸光照和帆面 | `src/shaders/` 定义着色器；`src/render/` 负责网格、帧缓冲和每帧绘制 |
+| 海色、近岸光照和帆面 | `src/shaders/wgsl/` 是由冻结基线翻译出的 WGSL（脚本生成，不手改）；`src/shaders/*.js` 只留 CPU 与着色器共用的常量，以及还没移植的通道仍链接的 GLSL 片段；`src/render/` 负责网格、帧缓冲和每帧绘制 |
 | 风浪、岛岸、船体和生物 | `src/world/`、`src/vessels/`、`src/wildlife/`；`src/core/math.js` 提供共享数学函数 |
 | 航线、掌舵、镜头和海图 | `src/voyage/`、`src/input/`、`src/navigation/` |
 | 港务、鱼市、垂钓、相册及存档 | `src/harbour/`、`src/fishing/`、`src/journal/`、`src/storage/` |
@@ -74,13 +74,13 @@
 
 港口物件与灯塔的日照阴影和船影共用一张两层的 `TEXTURE_2D_ARRAY` 深度图（`render/static-targets.js`，各 512²）。第 0 层照旧只套住船体；第 1 层由 `drawWorksShadow` 套住离相机最近的一组港口物件或灯塔，船停靠在旁边时视野范围扩大到船体，船本身的投影仍只画在第 0 层。港口物件不会移动，第 1 层的深度和视野一直保留，直到光线转过不到一个纹素的角度、世界原点平移，停靠的船移出留有 5% 余量的范围，或泊位上投影的货具数量变化（模型载入完成、泊位进出视野）才重画。船体、港口、岛屿和海面着色器通过 `solidLightAt` 读取同一张图，所以浮驳的立柱、货箱和遮阳篷会在甲板与海面上留下影子，灯塔把影子铺到草坡上。接收面沿法线退后一个纹素，并按受光斜率加大深度偏置，圆柱形的塔身和竖直的板墙在受光面不再出现自阴影条纹。远海没有可投影的物件时第 1 层留空，`uWorksReady` 让所有着色器跳过取样。起航港泊位上的 GLTF 货具两头都接上这一层：木桶、果箱、船箱等在场景渲染器里用一层只写深度的材质补画进第 1 层（Three 的相机直接带上拟合好的光线矩阵，模型矩阵不用再传一套），它们的 PBR 材质经 `shadeVoyageObject` 用同一套 `solidLightAt` 读取两层，所以邻箱和遮阳篷的影子会落到货具上，货具也在甲板与海面上留影；缆绳、抄网这类细件的影子小于一个纹素，分辨不出。风剪松岛营地和漂流灯等世界物件保留各自的着色器，不参与这一层。第二层多占约 1 MiB。
 
-实体材质对天空的反射由 `envK` 统一分类：每种船体材质在 `src/shaders/vessels.js` 的材质分支里说明自己返回多少预过滤天空，分类表列出未自行说明的材质；没有列出的材质只保留原有的边缘光，不会扣减天空。新增材质 `towerPaint`（石灰浆与红丹分色的灯塔、灯廊下的锈迹与烟灰）、`paintedPlank`（油漆之下的浮驳壳板，水线以下保持湿润并积出盐线）和 `uprightBoard`（竖板货箱）。灯塔的灯廊、栏杆与顶盖改用 `forgedIron`。[阴影取样](../src/shaders/sky.js) · [物件阴影的拟合](../src/render/passes/vessels.js)
+实体材质对天空的反射由 `envK` 统一分类：每种船体材质在 `src/shaders/wgsl/` 里船体着色器的材质分支里说明自己返回多少预过滤天空，分类表列出未自行说明的材质；没有列出的材质只保留原有的边缘光，不会扣减天空。新增材质 `towerPaint`（石灰浆与红丹分色的灯塔、灯廊下的锈迹与烟灰）、`paintedPlank`（油漆之下的浮驳壳板，水线以下保持湿润并积出盐线）和 `uprightBoard`（竖板货箱）。灯塔的灯廊、栏杆与顶盖改用 `forgedIron`。[阴影取样](../src/shaders/sky.js) · [物件阴影的拟合](../src/render/passes/vessels.js)
 
 ## 显存与中断恢复
 
 `src/render/targets.js` 负责画面尺寸、抗锯齿和缓冲区寿命。调整窗口会合并相邻的重建请求。显存紧张时先保留必需的颜色和深度目标，申请失败才降低像素预算。首次上下文丢失后，本标签页会以低显存配置重启一次；再次中断会等待玩家手动重试。
 
-自由航行把中断时的绝对船位、航向和帆态临时放在当前浏览器历史条目，恢复首帧后消费。货运、邮班等任务沿用自己的航簿检查点。中断处理在 `src/render/webgl.js`、`src/startup/graphics-recovery.js`，船位的保存和恢复在 `src/voyage/position.js`。
+自由航行把中断时的绝对船位、航向和帆态临时放在当前浏览器历史条目，恢复首帧后消费。货运、邮班等任务沿用自己的航簿检查点。中断处理在 `src/startup/graphics-recovery.js`，船位的保存和恢复在 `src/voyage/position.js`。
 
 锚泊记录另存锚点，刷新时用当前船型和载荷复核水深与回转余量。从营地恢复会回到锚位，可再次登岸。自由航行和锚泊的船位检查点都携带本航次的日志标识和启航时间。日志正文、发现、归帆湾装饰和海图实测记录由 IndexedDB 航簿保存，随存档备份导出。[锚泊检查点](../src/voyage/anchorage.js) · [日志](../src/journal/voyage-log.js) · [航簿](../src/storage/ledger.js)
 
@@ -88,9 +88,9 @@
 
 ## 验证
 
-`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup renderer-recovery render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。网页入口测试操作正式产物的按钮、海图和下载文件。需要固定海况、推进模拟或读 GPU 计数器的检查使用单独的诊断构建，相应探针在 `tools/qa-bindings.cjs` 中声明。
+`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复；设备丢失另用 `node tools/webgpu/robustness.cjs --test=loss`。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。网页入口测试操作正式产物的按钮、海图和下载文件。需要固定海况、推进模拟或读 GPU 计数器的检查使用单独的诊断构建，相应探针在 `tools/qa-bindings.cjs` 中声明。
 
-`npm test -- cloud-continuity film-response` 检查云雨捕获之间的逐帧变化、半浮点/兼容路径的预乘距离、暂停/回退/迁移后的缓存，以及天空和海面读取的雨幕纹理。固定前沿回归可以证明不再硬切换，不能代替自然云运动的实机录像和性能对照。
+`npm test -- film-response` 检查最终合成的有限场景色、雨弓，以及暮光与风的逐帧连续。
 
 ## 海水与云光的实现参考
 
