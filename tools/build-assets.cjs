@@ -7,6 +7,32 @@ const {buildSync} = require('esbuild');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist-assets');
 
+// A draft version is public only when the author explicitly opts in.
+// This controls Studio publication, not privacy of the public Git repository.
+function publishedDrafts(catalog, publish) {
+  const idPattern = /^[a-z0-9][a-z0-9-]*$/;
+  const states = ['参考阶段','效果图','建模中','待审核','待集成'];
+  const imagePath = /^(?:assets\/discover|art\/studio)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i;
+  const modelPath = /^art\/studio\/[\w./-]+\.glb$/i;
+  const keys = new Set();
+  return catalog.filter(entry=>entry.publish === true).map(entry=>{
+    const {id:assetId,version,title,category,status,description,images=[],model,author,license,source,issue} = entry;
+    if (!idPattern.test(assetId) || typeof assetId !== 'string' ||
+        !idPattern.test(version) || typeof version !== 'string' ||
+        !title || !category || !states.includes(status))
+      throw Error('Invalid public draft metadata: ' + assetId);
+    if ((!images.length && !model) || (status === '待集成' && !model))
+      throw Error('Draft requires actual media/model: ' + assetId);
+    const id = assetId + '--' + version;
+    if (keys.has(id)) throw Error('Duplicate draft version: ' + id);
+    keys.add(id);
+    return {id,assetId,version,kind:'draft',title,category,status,description,author,license,source,issue,
+      catalogPath:'art/studio/catalog.json',
+      images:images.map(({file,label})=>({...publish(file,imagePath),label})),
+      ...(model ? {model:publish(model,modelPath)} : {})};
+  });
+}
+
 function buildStudio({directory = out} = {}) {
   fs.rmSync(directory, {recursive:true, force:true});
   fs.mkdirSync(directory, {recursive:true});
@@ -26,18 +52,15 @@ function buildStudio({directory = out} = {}) {
     fs.writeFileSync(path.join(directory, url), data);
     return {url, bytes:data.length, sha256:digest};
   }
-  const modelPath = /^(?:assets|art\/studio)\/[\w./-]+\.glb$/i;
-  const imagePath = /^(?:assets\/discover|art\/studio)\/[\w./-]+\.(?:png|jpe?g|webp|avif)$/i;
+  const modelPath = /^assets\/[\w./-]+\.glb$/i;
   const official = readJSON('assets/catalog.json').map(({id,file,usage,triangles,vertices,materialPrimitives,dimensionsMetersXYZ,license,author,source,lod,animation,sha256}) => {
     const model = publish('assets/' + file, modelPath);
     if (model.sha256 !== sha256) throw Error('Catalog hash mismatch: ' + id);
-    return {id,title:usage,category:file.split('/')[0],status:'已集成',description:usage,model,triangles,vertices,materialPrimitives,dimensionsMetersXYZ,license,author,source,lod,animation,images:[]};
+    return {id,assetId:id,version:sha256.slice(0,12),kind:'official',title:usage,category:file.split('/')[0],
+      status:'已集成',description:usage,model,triangles,vertices,materialPrimitives,dimensionsMetersXYZ,license,author,source,lod,animation,
+      catalogPath:'assets/catalog.json',images:[]};
   });
-  const drafts = readJSON('art/studio/catalog.json').map(({id,title,category,status,description,images = [],model}) => {
-    if (!['效果图','建模中','待集成'].includes(status)) throw Error('Invalid candidate status: ' + id);
-    return {id,title,category,status,description,images:images.map(({file,label})=>({...publish(file,imagePath),label})),
-      ...(model ? {model:publish(model, /^art\/studio\/[\w./-]+\.glb$/i)} : {})};
-  });
+  const drafts = publishedDrafts(readJSON('art/studio/catalog.json'), publish);
   const assets = [...drafts,...official];
   const ids = new Set();
   for (const asset of assets) {
@@ -62,7 +85,7 @@ function buildStudio({directory = out} = {}) {
   console.log('Asset Studio: ' + assets.length + ' assets at ' + directory);
   return manifest;
 }
-module.exports = {buildStudio};
+module.exports = {buildStudio,publishedDrafts};
 if (require.main === module) {
   buildStudio();
   if (process.argv.includes('--serve')) {
