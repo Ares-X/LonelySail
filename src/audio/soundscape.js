@@ -1,4 +1,5 @@
 import { Activity } from '../voyage/activity.js';
+import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
@@ -19,12 +20,8 @@ import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-de
 import { CampAudio } from './camp-ambience.js';
 import { Storm, Trail, lightningStrokes } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { Cabin } from '../voyage/cabin.js';
 
-import { input } from '../input/helm.js';
-import { CampLife } from '../camping/life.js';
 import { S, underway } from '../voyage/state.js';
-import { EncounterVessel } from '../community/encounter-vessel.js';
 import { DeckFoley } from './deck-detail.js';
 import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
 import { sideRandom } from '../core/voyage-seed.js';
