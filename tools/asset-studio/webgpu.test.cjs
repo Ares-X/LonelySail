@@ -100,6 +100,7 @@ test('real WebGPU gallery thumbnail, model inspection, comparison, LOD and snaps
   assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
   await page.locator('#overview-button').click();
   await page.locator('#search').fill('coiled-rope');
+  await page.locator('#gallery-grid .gallery-card').scrollIntoViewIfNeeded();
   await page.locator('#gallery-grid img[data-generated=true]').waitFor({state:'visible'});
   const thumbnail=await page.locator('#gallery-grid img[data-generated=true]').evaluate(async img=>{
     await img.decode();
