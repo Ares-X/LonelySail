@@ -46,7 +46,8 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
 import { Mailwatch } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { activateVoyageAudio, setSail } from '../startup/voyage.js';
+import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-audio.js';
+import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
 function skyReading(W, sunY=Sky.sunDir[1]) {
@@ -152,7 +153,7 @@ const UI = {
       if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
       slider.addEventListener('input', () => {
         writeLocal(key,slider.value);
-        this.applyVol();
+        applyVolume();
       });
     }
     for(const [id,layer] of [['camp-fire-sound','fireOn'],['camp-roof-sound','rainOn']]){
@@ -166,7 +167,7 @@ const UI = {
     }
     Snd.musicOn=readLocal('lone-sail.music-muted')!=='1';
     byId('music-toggle').onclick=()=>this.toggleMusic();
-    this.applyVol();
+    applyVolume();
     if (graphicsRecoveryMode) {
       byId('graphics-recovery-note').hidden=false;
       byId('graphics-normal').onclick=()=>{
@@ -640,7 +641,7 @@ const UI = {
     }
     resetInput(); this.hidden = false; byId('hud').classList.remove('hud-hidden');
     panel.showModal();
-    if (id === 'chart' || id === 'help') Snd.unfoldPaper(id === 'chart');
+    if (id === 'chart' || id === 'help') unfoldPaper(id === 'chart');
     if (id === 'help') {
       const view=byId('sailing-view');
       view.value=String(Cam.mode);
@@ -658,14 +659,8 @@ const UI = {
   toggleMusic() {
     Snd.musicOn=!Snd.musicOn;
     writeLocal('lone-sail.music-muted',Snd.musicOn?'0':'1');
-    this.applyVol();
+    applyVolume();
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
-  },
-  applyVol() {
-    Snd.setVol(+byId('volM').value, +byId('volA').value);
-    const music=byId('music-toggle');
-    music.setAttribute('aria-pressed',String(Snd.musicOn));
-    music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
   },
   toast,
   update(dt, W) {

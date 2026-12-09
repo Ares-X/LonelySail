@@ -19,7 +19,7 @@ import { Fishing } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingHUD } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {

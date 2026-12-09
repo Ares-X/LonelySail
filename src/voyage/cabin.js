@@ -14,7 +14,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { voyageProgressPrefix } from '../storage/keys.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
+import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 
 /* ---------- a seat under the stern shelter ---------- */
@@ -165,7 +165,7 @@ const Cabin = {
     try {saved=JSON.parse(localStorage.getItem(this.notebook));} catch {}
     byId('cabin-log-text').value=typeof saved?.text==='string'?saved.text.slice(0,1200):'';
     byId('cabin-log-status').textContent=typeof saved?.clock==='string'?'上次笔记 · 船钟 '+saved.clock:'船钟 '+shipClock();
-    Snd.unfoldPaper(false);
+    unfoldPaper(false);
     this.note.showModal();
   },
   sync() {

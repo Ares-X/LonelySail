@@ -33,7 +33,7 @@ import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from './anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { syncVoyageAudio } from '../startup/voyage.js';
+import { syncVoyageAudio } from '../audio/voyage-audio.js';
 
 // Shift every local-space consumer by the same number of metres. The landing
 // and any queued hull sound may outlive the physics substep that created them.

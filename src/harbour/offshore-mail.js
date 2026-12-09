@@ -24,7 +24,7 @@ import { MailRelay } from './mail-relay.js';
 import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
+import { activateVoyageAudio } from '../audio/voyage-audio.js';
 import { MailboatWater } from '../vessels/mailboat.js';
 import { underway } from '../voyage/state.js';
 

@@ -10,10 +10,9 @@ import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import { skyReading } from '../ui/hud.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S, scenePresented, underway } from '../voyage/state.js';
+import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
-import { resumeVoyage } from '../startup/voyage.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {

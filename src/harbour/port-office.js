@@ -3,7 +3,6 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, officeIcon } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { Snd } from '../audio/soundscape.js';
 import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -18,7 +17,8 @@ import { Ledger } from '../storage/ledger.js';
 import { ShoreSalvage } from './shore-salvage.js';
 import { Freight, renderTreasury, renderWaveDifficulty } from './freight.js';
 import { FogVoyage } from './fog-voyage.js';
-import { activateVoyageAudio, setSail } from '../startup/voyage.js';
+import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
+import { setSail } from '../voyage/aboard.js';
 import { HarbourContracts } from './contracts.js';
 import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
@@ -38,7 +38,7 @@ const PortOffice = {
     this.content=byId('office-content');
     this.status=byId('office-status');
     byId('port-open').onclick=()=>this.open();
-    byId('keeper-call').onclick=()=>{this.open('freight',true); Snd.unfoldPaper(false,'letter');};
+    byId('keeper-call').onclick=()=>{this.open('freight',true); unfoldPaper(false,'letter');};
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
     this.panel.addEventListener('click',e=>{
       if (e.target===this.panel) {

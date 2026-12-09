@@ -6,7 +6,7 @@ import { FishMarket } from './fish-market.js';
 import { drawFishPlate } from '../fishing/catch-journal.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from './port-office.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
+import { activateVoyageAudio } from '../audio/voyage-audio.js';
 
 const sizzleRandom=mulberry32(0x53697a7a);
 
