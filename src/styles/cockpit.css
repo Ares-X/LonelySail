@@ -189,7 +189,8 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-reload
 #cabin-controls button{min-height:39px;padding:0 9px;border:0;box-shadow:none;background:transparent}
 #cabin-controls button:hover,#cabin-controls button[aria-pressed=true]{background:#493d2c;color:#ffebc3}
 #cabin-controls #cabin-leave{color:#ffe8af}
-@media(pointer:coarse){#cabin-controls{bottom:max(82px,calc(env(safe-area-inset-bottom) + 69px))}#cabin-controls button{min-height:44px}}
+/* Clear the helm and the readouts the touch HUD stacks above it (instruments top + 6px). */
+@media(pointer:coarse){#cabin-controls{bottom:calc(var(--hud-foot) + 129px)}#cabin-controls button{min-height:44px}}
 #cabin-notebook{width:min(420px,calc(100vw - 32px));background:#263334}
 .cabin-log-body{display:grid;gap:9px;padding:14px 19px}
 .cabin-log-body p{margin:0;font:12px var(--sans);color:#e7cf9e}

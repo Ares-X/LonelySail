@@ -104,6 +104,8 @@ async function lightSample(page){
     await phone.waitForFunction(()=>sailQA.CabinFittings.lantern.mesh && sailQA.CabinFittings.spyglass.mesh);
     const controls=await phone.locator('#cabin-controls').boundingBox();
     assert.ok(controls.x>=0 && controls.x+controls.width<=393 && controls.y+controls.height<852);
+    const instruments=await phone.locator('#instruments').boundingBox(), trim=await phone.locator('#sail-trim').boundingBox();
+    assert.ok(controls.y+controls.height<=Math.min(instruments.y,trim.y),JSON.stringify({controls,instruments,trim}));
     await phone.locator('#cabin-leave').tap();
     await phone.locator('#cabin-controls').waitFor({state:'hidden'});
     await ready(phone,'02');
