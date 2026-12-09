@@ -45,6 +45,7 @@ let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
   if(!pipelinesReady || runtimeHalted) return false;
   resize();
+  if (RT.confirming) return false;
   Storm.prepareLight();
   const W = Weather.cur;
   beginCommands();

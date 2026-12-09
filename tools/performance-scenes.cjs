@@ -183,6 +183,9 @@ async function configureScene(page,o,name){
       sailQA.resize();
     }
   },{quality:o.quality,renderScale:o.renderScale});
+  // A change of tier waits for its pipelines and the device's answer on the new targets, none of which a synchronous
+  // frame loop would ever see: let them arrive before the first frame.
+  if(o.quality)await page.waitForFunction(()=>{sailQA.resize();return !sailQA.RT.confirming && sailQA.RT.profile===sailQA.RenderResolution.profile();},null,{timeout:60000});
   if(config.pine)await configurePines(page,config.pine);
 }
 

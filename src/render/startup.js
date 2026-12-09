@@ -1,6 +1,7 @@
 import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
+import { RT, RenderResolution, tierPipelines } from './targets.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
@@ -14,11 +15,12 @@ import { showerFBO } from './static-targets.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
 let pipelinesReady=false;
-// Every pipeline of the high and medium tiers' frame. Another combination of program, target and
-// state (the low tier draws the sky without multisampling) compiles when it is first drawn.
-function startupPipelines() {
+// Every pipeline of one tier's frame: with the scene drawn into a multisampled target (the high and medium tiers), or
+// without (the low tier and the safe mode, which draw every program into the single-sample target). Another combination
+// of program, target and state compiles when it is first drawn.
+function startupPipelines(multisampled) {
   const sea=vertexLayout([{loc:0,size:3}]), lip=vertexLayout([{loc:0,size:2}]), image=targetFormat([COLOR_FORMAT]);
-  const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4), shadow=targetFormat([],DEPTH_FORMAT);
+  const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=multisampled ? targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4) : scene, shadow=targetFormat([],DEPTH_FORMAT);
   // Vessel meshes: the hull, a mesh with a tiller sleeve, one with sail battens, and the running rig (casts a shadow only).
   const solid=[{loc:0,size:3},{loc:1,size:3},{loc:2,size:3},{loc:3,size:1}];
   const vessels=[vesselLayout(solid), vesselLayout([...solid,{loc:4,size:2}]), vesselLayout([...solid,{loc:5,size:2}])];
@@ -85,11 +87,16 @@ function finishStartupPrograms() {
   bakeOceanTextures();
 }
 
-// Pipelines compile off the main thread while the CPU builds the world.
+// Pipelines compile off the main thread while the CPU builds the world. The tier compiled here is the one the first
+// scene targets are allocated for; targets.js asks for the other when the adaptive quality is about to switch to it.
 function startRenderer(onReady) {
-  const uses=startupPipelines(), started=performance.now();
+  const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
+  const uses=startupPipelines(multisampled), started=performance.now();
+  tierPipelines.compile=tier=>preparePipelines(startupPipelines(tier));
   bootWork('renderer','正在准备航行画面',0,uses.length+2);
-  preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2)).then(()=>{
+  const compiled=preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2));
+  tierPipelines.begin(multisampled,compiled);
+  compiled.then(()=>{
     if (runtimeHalted) return;
     document.documentElement.dataset.pipelineMs=Math.round(performance.now()-started);
     finishStartupPrograms();

@@ -30,7 +30,16 @@ const failAllocations = failures => {
 const countLatePipelines = () => {
   const device = sailQA.device, create = device.createRenderPipeline.bind(device);
   window.__latePipelines = [];
-  device.createRenderPipeline = descriptor => { window.__latePipelines.push(descriptor.label + ' x' + descriptor.multisample.count); return create(descriptor); };
+  device.createRenderPipeline = descriptor => { window.__latePipelines.push(descriptor.label + ' x' + (descriptor.multisample?.count ?? 1) + ' ' + (descriptor.fragment?.targets.map(t => t.format) ?? []) + ' ' + (descriptor.depthStencil?.format ?? '') + ' buffers ' + JSON.stringify((descriptor.vertex.buffers ?? []).map(b => b.attributes.map(a => a.shaderLocation + a.format.slice(0, 1))) ) + ' blend ' + !!descriptor.fragment?.targets[0]?.blend + ' cull ' + descriptor.primitive.cullMode); return create(descriptor); };
+};
+const countLatePipelinesAtStart = () => {
+  const create = GPUDevice.prototype.createRenderPipeline;
+  window.__latePipelines = [];
+  window.__lateCounting = false;
+  GPUDevice.prototype.createRenderPipeline = function (descriptor) {
+    if (window.__lateCounting) window.__latePipelines.push(descriptor.label + ' x' + (descriptor.multisample?.count ?? 1) + ' ' + (descriptor.fragment?.targets.map(t => t.format) ?? []) + ' ' + (descriptor.depthStencil?.format ?? '') + ' buffers ' + JSON.stringify((descriptor.vertex.buffers ?? []).map(b => b.attributes.map(a => a.shaderLocation + a.format.slice(0, 1))) ) + ' blend ' + !!descriptor.fragment?.targets[0]?.blend + ' cull ' + descriptor.primitive.cullMode);
+    return create.call(this, descriptor);
+  };
 };
 const frames = (count) => sailQA.step && (async () => {
   for (let i = 0; i < count; i++) { sailQA.step(1 / 30); sailQA.render(); }
@@ -80,13 +89,18 @@ async function main() {
       });
       console.log(JSON.stringify({test, drawn, after:await snapshot()}, null, 1));
     } else if (test === 'tier-low') {
-      await page.evaluate(countLatePipelines);
+      // Safe mode starts on the low tier: no multisampling, the pixel cap of the recovery tab.
+      await page.addInitScript(countLatePipelinesAtStart);
+      await page.goto(page.url() + '&graphics=safe');
+      await page.waitForFunction(() => window.sailQA?.rendererReady, null, {timeout:180000});
+      await page.evaluate(() => { window.__lateCounting = true; });
       await page.evaluate(frames, 20);
       console.log(JSON.stringify({test, quality, after:await snapshot()}, null, 1));
     } else if (test === 'tier-switch') {
       await page.evaluate(countLatePipelines);
       const log = await page.evaluate(async () => {
         const out = [];
+        sailQA.RenderResolution.automatic = false;
         for (const quality of [.7, 1, .7]) {
           sailQA.RT.quality = quality;
           const start = performance.now();

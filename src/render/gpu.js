@@ -342,9 +342,13 @@ async function pipelineFailure(P, key, error) {
 // Compile ahead of the first frame, off the main thread. uses: [program, target, mesh, state].
 function preparePipelines(uses, progress) {
   let done = 0;
+  // A table can name one pipeline twice: the tier without multisampling has no separate multisampled target.
+  const started = new Map();
   return Promise.all(uses.map(async ([P, to, mesh, state]) => {
     const key = pipelineKey(to, mesh, state);
-    if (!P.pipelines.has(key)) {
+    if (!started.has(P)) started.set(P, new Set());
+    if (!P.pipelines.has(key) && !started.get(P).has(key)) {
+      started.get(P).add(key);
       try { P.pipelines.set(key, await device.createRenderPipelineAsync(pipelineDescriptor(P, to, mesh, state))); }
       catch (error) { throw await pipelineFailure(P, key, error); }
     }
