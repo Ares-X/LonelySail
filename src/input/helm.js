@@ -2,6 +2,7 @@ import { bootRoot, requestDeparture } from '../startup/cover-state.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, deckToolsOpen } from '../ui/dom.js';
 import { QS, isVoyagePreview } from '../voyage/catalog.js';
+import { underway } from '../voyage/state.js';
 import { canvas } from '../render/context.js';
 import { clamp, smooth } from '../core/math.js';
 import { Weather } from '../world/weather.js';
@@ -215,7 +216,10 @@ function resetInput() {
 }
 function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
-  if (bootRoot.dataset.boot!=='ready' && !bootRoot.hasAttribute('data-manual-frames')) {
+  // A recovered or linked voyage sails as soon as its sea is drawn, while the
+  // rest of the startup files may still arrive. Its helm answers from then on.
+  const sailingDrawn=underway && bootRoot.hasAttribute('data-scene-presented');
+  if (bootRoot.dataset.boot!=='ready' && !sailingDrawn && !bootRoot.hasAttribute('data-manual-frames')) {
     if (helmKeys.has(e.code) && !e.target.closest?.('button, a, select, input, textarea')) {
       e.preventDefault();
       requestDeparture();

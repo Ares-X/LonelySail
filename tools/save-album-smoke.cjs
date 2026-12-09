@@ -23,7 +23,7 @@ async function openAlbum(page) {
 async function openBackup(page) {
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#help-open').click();
-  await page.locator('details').filter({has:page.locator('#save-export')}).locator('summary').click();
+  await page.locator('#help-tabs [data-manual="save"]').click();
 }
 
 async function readAlbum(page) {
