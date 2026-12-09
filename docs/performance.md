@@ -31,13 +31,11 @@ node tools/startup-profile.cjs --mode=normal --rounds=4 > output/startup-normal.
 node tools/startup-profile.cjs --mode=safe --rounds=4 > output/startup-safe.jsonl
 # 可切换为有窗口的 Chrome，核对正常桌面路径实际使用的 GPU（需图形会话）
 node tools/startup-profile.cjs --mode=normal --rounds=4 --headed > output/startup-normal-headed.jsonl
-# 用 CPU 软件渲染粗略模拟弱显卡的着色器编译排队（不能代替真机）
-node tools/startup-profile.cjs --mode=normal --rounds=4 --angle=swiftshader > output/startup-swiftshader.jsonl
 ```
 
 采样器以 960×600 CSS 像素在本机回环地址提供当前源码的网页构建，关闭 Service Worker、阻断外部请求，每轮重新启动 Chrome，默认无头运行。`bootMs` 分别记录 WebGL 上下文、首帧提交、界面就绪与工具发起启航后的实际开船；「首帧提交」不等于实体屏幕完成呈现。WebGL 调用毫秒数是 JavaScript 观测到的阻塞时间，也可能包含等候之前提交的 GPU 工作，不能直接当作着色器执行耗时。输出仅写本机；报告可能包含显卡/驱动名称，分享前先自行核对。跨版本请在同一台机器、同一浏览器、同一种子与画质交错运行，保留失败和慢样本。软件渲染对比不能代替发生故障的设备，也不衡量长时间航行稳定性。
 
-`startup` 同时记录初始化前安装的 WebGL 上下文丢失/恢复监听、主文档导航与事件当时的启动状态。只观察，不触发恢复；失败样本也保留该记录。
+`startup` 同时记录初始化前安装的 GPU 设备丢失监听、主文档导航与事件当时的启动状态。只观察，不触发恢复；失败样本也保留该记录。
 
 ## GPU 通道
 
@@ -51,14 +49,7 @@ ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结�
 
 ## 逐项开关归因
 
-```sh
-node tools/render-ablation.cjs --scenario=storm --width=1280 --height=720 --quality=1 --output=output/ablation-storm.json
-node tools/render-ablation.cjs --scenario=16 --only=land,MSAA,mirror --pairs=32
-```
-
-`render-ablation.cjs` 停在同一个模拟步，逐项关掉一个着色程序、一个渲染目标或一项设置，比较整帧耗时。每一小批帧以 GPU fence 结束：Chrome 的 `finish()` 只做 flush，Metal 上的 `readPixels` 只等它依赖的命令缓冲区，两者都不能代表整帧完成。基线与变体相隔几帧交替提交，结果取相邻批次比值的中位数和四分位，机器上其他应用占用 GPU 时两边同样变慢。展示时间仍按 60 Hz 推进，12 Hz 的天空探针和阵雨条带按各自的节奏摊入。
-
-倒影目标里的每个着色程序另有一行 `no <程序>@mirror`，只关掉它在倒影里的绘制。报告末尾按着色程序和目标列出绘制次数与索引数。各行的节省互相重叠：去掉海面会露出原本被深度剔除的天空，所有场景通道共用多重采样。绝对毫秒数随机器负载漂移，对照同一份报告内的比值。
+`render-ablation.cjs` 靠包装 WebGL 的绘制调用逐项关掉着色程序，随 WebGL 一起移除。下面的数字是迁移前 WebGL 基线上的测量，没有 WebGPU 上的对应复测。
 
 2026-12-09 在 Apple M3 Max、无头 Chrome 158（ANGLE Metal）、高档 1280×720 上，晨航 16 的整帧约一半花在已测绘岛屿的片元着色上，而这些岛屿只占画面一条窄带。贴近海平面看地形时三角形被压成细条，4× 多重采样下一个像素被几个三角形各着色一次。关掉多重采样后同一着色约为原来的五分之一。
 
@@ -127,12 +118,10 @@ GPU 列为 ANGLE Metal 命令缓冲区间隔，正常帧间隔来自独立录像
 
 ```sh
 node tools/performance-baseline.cjs --scenario=home-landing --rounds=3 --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --raw --output=output/harbour-cadence.json
-node tools/performance-baseline.cjs --scenario=home-landing --rounds=3 --width=1280 --height=720 --quality=1 --warmup=5 --seconds=10 --harbour-profile --raw --output=output/harbour-profile.json
 ```
 
 `home-landing` 将相机固定在起航港驳船前方，在独立测试存档中把玻璃浮球和船钉匣放回货架。报告记录海浪细节纹理的实际各向异性参数、主画面与镜面目标、MSAA、辉光和海雾分辨率，以及港口物件在两个视图的绘制次数和批次数。
 
-`--harbour-profile` 测量主画面和倒影中整批可见港口物件的 Three WebGLRenderer 提交，记录驳船出现次数、物件次序与三角形数。GPU 查询轮流测主画面港口批次、镜面港口批次和整次游戏渲染。在未发起 GPU 查询的帧，工具记录每次港口提交的 CPU 墙钟耗时。短调用可能低于浏览器时钟粒度，分析时应核对样本数、均值和原始零值。
 
 ## 风剪松岛航行与营地
 

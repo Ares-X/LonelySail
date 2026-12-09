@@ -23,7 +23,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     await waitForGameControls(page);
     await page.waitForFunction(() => typeof window.drawSailingFrame === 'function');
     assert.deepEqual(await dimensions(page), [1920, 1080]);
-    const windows = await page.evaluate(() => {
+    const windows = await page.evaluate(async () => {
       let reads = 0;
       for (const prop of ['clientWidth', 'clientHeight']) {
         const getter = Object.getOwnPropertyDescriptor(Element.prototype, prop).get;
@@ -34,20 +34,24 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
       const originalRender = sailQA.render, originalAdvance = sailQA.advanceFrame;
       // Replay sustained cadence without submitting hundreds of synthetic GPU frames.
       sailQA.render = sailQA.resize; sailQA.advanceFrame = () => {};
-      function draw(interval, count) {
-        for (let i = 0; i < count; i++) window.drawSailingFrame(now += typeof interval==='function' ? interval() : interval);
+      // A tier whose pipelines are not compiled yet is entered a few milliseconds later, so each frame gives the device a turn.
+      async function draw(interval, count) {
+        for (let i = 0; i < count; i++) {
+          window.drawSailingFrame(now += typeof interval==='function' ? interval() : interval);
+          await new Promise(done => setTimeout(done));
+        }
         return [sailQA.RT.w, sailQA.RT.h];
       }
       try {
-        const afterSleep = draw(1500, 1);
-        const slow = draw(()=>({6:45,5:34,4:24}[sailQA.RenderResolution.level]), 125);
-        const shortRecovery = draw(16, 130);
-        const fast = draw(16, 1100);
-        return {afterSleep, slow, shortRecovery, fast, reads, error: sailQA.gl.getError()};
+        const afterSleep = await draw(1500, 1);
+        const slow = await draw(()=>({6:45,5:34,4:24}[sailQA.RenderResolution.level]), 125);
+        const shortRecovery = await draw(16, 130);
+        const fast = await draw(16, 1100);
+        return {afterSleep, slow, shortRecovery, fast, reads, halted: sailQA.runtimeHalted};
       } finally { sailQA.render = originalRender; sailQA.advanceFrame = originalAdvance; }
     });
     assert.deepEqual(windows, {afterSleep: [1920,1080], slow: [1280,720],
-      shortRecovery: [1280,720], fast: [1920,1080], reads: 0, error: 0});
+      shortRecovery: [1280,720], fast: [1920,1080], reads: 0, halted: false});
 
     const cadence=await page.evaluate(()=>{
       function run(intervals,cpu,gpu) {
@@ -92,7 +96,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     assert.deepEqual(await dimensions(page), [1920,1080]);
     assert.equal(await page.locator('#qual').isDisabled(), true);
     assert.equal(await page.locator('#eco-quality').isChecked(), true);
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && !sailQA.startupPrograms);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
     const ecoBudgets=await page.evaluate(()=>{
       function sample(initial,interval,gpu){
         sailQA.RenderResolution.observe(0);
@@ -138,44 +142,43 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
 
     const phone = await browser.newPage({viewport:{width:390,height:844}, deviceScaleFactor:3, isMobile:true, hasTouch:true});
     phone.on('pageerror', err => errors.push(err.message));
-    await phone.addInitScript(() => {
-      const getExtension = WebGL2RenderingContext.prototype.getExtension;
-      WebGL2RenderingContext.prototype.getExtension = function(name) {
-        return name === 'EXT_color_buffer_float' ? null : getExtension.call(this, name);
-      };
-    });
     await phone.goto(game + '?test&scene=09');
-    assert.equal(await phone.evaluate(() => sailQA.HAS_FLOAT), false);
     assert.deepEqual(await dimensions(phone), [780,1688]);
     await phone.setViewportSize({width:844,height:390});
     await phone.waitForFunction(() => { sailQA.render(); return sailQA.canvas.width === 1688 && sailQA.canvas.height === 780; });
-    const profiles=await phone.evaluate(()=>{
+    const profiles=await phone.evaluate(async()=>{
       // Hold pixel work constant to prove that changing quality also scales
-      // geometry and offscreen targets, even on the 8-bit fallback path.
+      // geometry and offscreen targets.
       sailQA.RenderResolution.automatic=false;
       sailQA.RenderResolution.density=()=>2;
       const meshes=[];
-      const profiles=[1,.85,.5,1].map(scale=>{
+      const profiles=[];
+      for(const scale of [1,.85,.5,1]){
         sailQA.RT.quality=scale;
+        // The new tier's pipelines compile first; the old targets draw until they are ready.
+        while(sailQA.RT.profile!==sailQA.RenderResolution.profile() || sailQA.RT.confirming){
+          sailQA.render();
+          await new Promise(done=>setTimeout(done));
+        }
         sailQA.render();
         const mesh=sailQA.currentOceanMesh();
         meshes.push(mesh);
-        return {pixels:[sailQA.RT.w,sailQA.RT.h],vertices:mesh.vertexCount,mirror:sailQA.RT.mirrorW,mist:sailQA.RT.mistW,
-          bloom:sailQA.RT.bl[0].w,ms:!!sailQA.RT.ms};
-      });
+        profiles.push({pixels:[sailQA.RT.w,sailQA.RT.h],vertices:mesh.vertexCount,mirror:sailQA.RT.mirrorW,mist:sailQA.RT.mistW,
+          bloom:sailQA.RT.bl[0].w,ms:!!sailQA.RT.ms});
+      }
       return {profiles,reused:meshes[0]===meshes[3]};
     });
     const [high,medium,low,highAgain]=profiles.profiles;
     assert.deepEqual(high,highAgain);
-    assert.equal(profiles.reused,true,'returning to an existing quality tier must reuse its ocean VAO');
+    assert.equal(profiles.reused,true,'returning to an existing quality tier must reuse its ocean mesh');
     assert.deepEqual(high.pixels,low.pixels);
     assert.ok(high.vertices>medium.vertices && medium.vertices>low.vertices && low.vertices<high.vertices*.5);
     assert.ok(high.mirror>medium.mirror && medium.mirror>low.mirror);
     assert.ok(high.mist>medium.mist && medium.mist>low.mist);
     assert.equal(low.bloom,high.bloom/2);
     assert.equal(low.ms,false);
-    assert.equal(await phone.evaluate(() => sailQA.gl.getError()), 0);
+    assert.equal(await phone.evaluate(() => sailQA.runtimeHalted), false);
     assert.deepEqual(errors, []);
-    console.log('4K 自动画质、连续长帧与恢复、手动设置、30 帧节能模式及手机 RGBA8 横竖屏通过');
+    console.log('4K 自动画质、连续长帧与恢复、手动设置、30 帧节能模式及手机横竖屏与各画质档通过');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

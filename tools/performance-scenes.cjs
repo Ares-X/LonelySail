@@ -72,39 +72,6 @@ function frameHomeLanding(){
   }
   sailQA.Cam.update(0);
 }
-// A separate --harbour-profile run wraps the same group of visible objects
-// at the shared submission boundary; ordinary cadence has no draw wrapper.
-function installHarbourProfile(fixture){
-  const state=fixture?.state ?? window.__sailPerf;
-  const original=fixture?.draw ?? sailQA.drawHarbourPass;
-  const works=fixture?.works ?? sailQA.harbourWorks;
-  const home=works.home.mesh;
-  const names=new Map(Object.entries(works).map(([id,work])=>[work.mesh,id]));
-  names.set(fixture?.light ?? sailQA.lightMesh,'lighthouse');
-  const stats=()=>({calls:0,homeVisiblePasses:0,cpuMs:[],meshGroups:{}});
-  state.harbour={homeMain:stats(),homeMirror:stats()};
-  const measured=function(P,objects,pass){
-    if(!state.inFrame || !objects.length)return original.apply(this,arguments);
-    const key=pass.mirrored?'homeMirror':'homeMain',data=state.harbour[key],timer=state.harbourTimer;
-    const sampled=timer?.selected===key && !state.harbourQueryIssued;
-    if(sampled){timer.begin(key);state.harbourQueryIssued=true;}
-    const start=performance.now();
-    try{
-      const value=original.apply(this,arguments);
-      const elapsed=performance.now()-start;
-      if(sampled)timer.end();
-      if(!timer)data.cpuMs.push(elapsed);
-      data.calls++;
-      if(objects.some(object=>object.mesh===home))data.homeVisiblePasses++;
-      const group=objects.map(({mesh,kind})=>(names.get(mesh) || kind || 'fixture')+'@'+mesh.count/3).join('+');
-      data.meshGroups[group]=(data.meshGroups[group] || 0)+1;
-      if(!data.target)data.target={width:pass.width,height:pass.height};
-      return value;
-    }finally{if(sampled)timer.end(false);}
-  };
-  if(fixture)return measured;
-  sailQA.drawHarbourPass=measured;
-}
 async function configurePines(page,station){
   // Both builds start with the charted morning course and an unlocked sound bus.
   await page.keyboard.press('Alt');
@@ -139,14 +106,14 @@ async function configurePines(page,station){
   });
 }
 
-// One additional frame after recording: GL draw wrappers do not affect timing.
+// One additional frame after recording: draw wrappers do not affect timing.
 function pineDrawCensus(){
   const calls={}, originals=new Map();
-  for(const name of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']){
-    const draw=sailQA.gl[name]; originals.set(name,draw);
-    sailQA.gl[name]=function(...args){calls[name]=(calls[name]||0)+1;return draw.apply(this,args);};
+  for(const name of ['draw','drawIndexed']){
+    const draw=GPURenderPassEncoder.prototype[name]; originals.set(name,draw);
+    GPURenderPassEncoder.prototype[name]=function(...args){calls[name]=(calls[name]||0)+1;return draw.apply(this,args);};
   }
-  try{sailQA.render();}finally{for(const [name,draw] of originals)sailQA.gl[name]=draw;}
+  try{sailQA.render();}finally{for(const [name,draw] of originals)GPURenderPassEncoder.prototype[name]=draw;}
   const camp=sailQA.harbourRenderer.camp;
   return {calls,total:Object.values(calls).reduce((sum,n)=>sum+n,0),
     art:camp?.assetState??null,draws:camp?.drawCounts??null,
@@ -250,4 +217,4 @@ async function captureVisuals(browser,o,scenario){
   }finally{await context.close();}
 }
 
-module.exports={captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,installHarbourProfile,pineDrawCensus};
+module.exports={captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,pineDrawCensus};

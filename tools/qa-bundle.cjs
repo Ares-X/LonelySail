@@ -33,10 +33,8 @@ module.exports = function bundleDiagnostics(root, options) {
     }
     const entry = [
       'import "./src/game-entry.js";',
-      'import {RenderPassProfiler} from ' + JSON.stringify(path.join(root, 'tools/runtime/render-pass-profiler.mjs')) + ';',
       ...modules.map((file, i) => 'import {browserProbeBindings as probe' + i + '} from "./src/' + file + '";'),
       'const diagnostics=Object.create(null);',
-      'Object.defineProperty(diagnostics,"RenderPassProfiler",{value:RenderPassProfiler});',
       ...modules.map((_, i) => 'Object.defineProperties(diagnostics,probe' + i + ');'),
       'Object.defineProperty(window,"sailQA",{value:Object.freeze(diagnostics)});'
     ].join('\n');

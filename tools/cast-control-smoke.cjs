@@ -40,9 +40,9 @@ async function checkRodAction(page) {
   const pose=(dt=0)=>page.evaluate(dt=>{
     if (dt) sailQA.step(dt);
     sailQA.render();
-    const {p,u}=sailQA.FishingVisual.shader;
-    // A submerged leader has its own draw call starting below the rod tip.
-    return {tip:Array.from(sailQA.FishingRodMotion.pose().tip),hook:Array.from(sailQA.gl.getUniform(p,u.uLineB))};
+    // The CPU-side block still holds the last line the tackle drew; a submerged leader has its own draw call below the rod tip.
+    const {block,at}=sailQA.PR.tackle.u.uLineB[0];
+    return {tip:Array.from(sailQA.FishingRodMotion.pose().tip),hook:Array.from(block.f32.subarray(at,at+3))};
   },dt);
   const span=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
   const rest=await pose();

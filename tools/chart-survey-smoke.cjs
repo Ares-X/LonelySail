@@ -64,13 +64,12 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
       await sailQA.ChartSurvey.flush();
       const saved=sailQA.Ledger.state.exploration.cells;
       return {local, west, east, edges:[sailQA.ChartSurvey.has(row*sailQA.surveyColumns),sailQA.ChartSurvey.has(row*sailQA.surveyColumns+sailQA.surveyColumns-1)],
-        count:sailQA.ChartSurvey.count,saved,gl:sailQA.gl.getError()};
+        count:sailQA.ChartSurvey.count,saved};
     });
     assert.equal(result.local,9);
     assert.equal(Math.abs(result.west-result.east),255);
     assert.deepEqual(result.edges,[true,true]);
     assert.ok(result.count>9 && result.count<30);
-    assert.equal(result.gl,0);
     const download=page.waitForEvent('download');
     await page.evaluate(()=>sailQA.SaveArchive.exportFile());
     const snapshot=JSON.parse(await fs.readFile(await (await download).path(),'utf8'));

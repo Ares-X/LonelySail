@@ -77,10 +77,9 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
       sailQA.Sky.update(sailQA.Weather.cur,sailQA.Weather.hour);
       sailQA.Cam.update(.05);sailQA.render();
       sailQA.HomeBay.collect=original;
-      return {glows,gl:sailQA.gl.getError(),lod:!!sailQA.HomeBay.models?.towerLow};
+      return {glows,lod:!!sailQA.HomeBay.models?.towerLow};
     });
     assert.ok(lantern.glows.length && lantern.glows[0].intensity>.05 && lantern.lod,JSON.stringify(lantern));
-    assert.equal(lantern.gl,0);
     if(process.env.HOME_BAY_CAPTURE) {
       for (const [hour,suffix] of [[22,''],[17.7,'-dusk']]) {
         const picture=await page.evaluate(hour=>{

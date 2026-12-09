@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
 const groups = {
   'web-entry': ['departure', 'recovery', 'retry', 'offline', 'website'],
-  'harbour-scene': ['web', 'offline', 'srgb-recovery'],
+  'harbour-scene': ['web', 'offline'],
   'camp-voyage': ['desktop-web', 'touch-offline']
 };
 function jobsFor(check) {
@@ -64,11 +64,7 @@ for (const [name, inputs] of Object.entries(scenarios)) {
 // Short related scripts share one job and run in turn.
 const suites = {
   'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album'], inputs:['src/storage/', 'src/journal/']},
-  'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']},
-  'graphics-recovery': {
-    scripts:['renderer-recovery'],
-    inputs:['src/startup/', 'src/render/startup.js', 'src/render/targets.js', 'src/render/context.js']
-  }
+  'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']}
 };
 for (const [label, {scripts, inputs}] of Object.entries(suites)) {
   if (runAll || touched([...inputs, ...scripts.map(name => 'tools/' + name + '-smoke.cjs')])) {

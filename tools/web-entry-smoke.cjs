@@ -429,39 +429,22 @@ async function lateAsset(page,site) {
 }
 
 function observePassageGraphics() {
-  const api=WebGL2RenderingContext.prototype, sources=new Set();
-  const shaderSource=api.shaderSource, getLocation=api.getUniformLocation;
-  let hull;
-  api.shaderSource=function(shader,source) {
-    if (this.canvas.id==='c') sources.add(source);
-    return shaderSource.call(this,shader,source);
+  const sources=new Set(), create=GPUDevice.prototype.createShaderModule;
+  GPUDevice.prototype.createShaderModule=function(descriptor) {
+    sources.add(descriptor.code);
+    return create.call(this,descriptor);
   };
-  api.getUniformLocation=function(program,name) {
-    const location=getLocation.call(this,program,name);
-    if (name==='uHullSize' && location) hull={gl:this,program,location};
-    return location;
-  };
-  window.passageGraphics=()=>({
-    sources:[...sources],
-    hull:hull && Array.from(hull.gl.getUniform(hull.program,hull.location))
-  });
+  window.passageGraphics=()=>({sources:[...sources]});
 }
 
 async function renderFingerprint(frame) {
   const {sources}=await frame.evaluate(()=>window.passageGraphics());
-  const passes={vessel:'uniform vec3 uCanvasColor;',ocean:'uTrailFlow',sky:'#define SKY_METEOR',
-    lightning:'flat in float vWeight;',rain:'flat in vec3 vRainLight;'};
+  const passes={vessel:'uCanvasColor',ocean:'uTrailFlow',sky:'uMeteorHead',lightning:'vWeight',rain:'vRainLight'};
   return Object.fromEntries(Object.entries(passes).map(([name,identifier])=>{
     const matches=sources.filter(source=>source.includes(identifier)).sort();
     assert.ok(matches.length>0,'Missing '+name+' shader');
     return [name,createHash('sha256').update(matches.join('\n')).digest('hex')];
   }));
-}
-
-async function checkBlackPearl(frame) {
-  // The sea receives the active hull's beam, depth, length and twin-hull offset for its wake.
-  const hull=await frame.evaluate(()=>window.passageGraphics().hull);
-  assert.deepEqual(hull?.map((value,i)=>Math.round(value*[2.24,1,7,1][i]*10)/10),[6.5,2.7,26,0]);
 }
 
 // The public introduction runs its own read-only view of the game's sea and ship.
@@ -482,7 +465,6 @@ async function discoverVoyage(page, site) {
   assert.ok(observer,'The local website embeds its own game observer');
   await checkScene(observer);
   assert.deepEqual(await renderFingerprint(observer),gameplayRenderer,'Both entry points compile the same voyage shaders');
-  await checkBlackPearl(observer);
   assert.equal(await page.locator('.sail-passage').evaluate(frame=>frame.inert && frame.tabIndex<0),true);
   assert.ok(!site.requests.some(isRecording),'Watching the background does not fetch game audio');
   assert.ok(!site.requests.some(name=>/-passage\..*\.mp4$/.test(name)));
@@ -490,7 +472,6 @@ async function discoverVoyage(page, site) {
   await page.waitForFunction(previous=>document.querySelector('.sail-cover').dataset.scene!==previous,first,{polling:100});
   await page.locator('.sail-motion').click();
   await page.locator('.sail-cover[data-motion=still][data-surface=live]').waitFor();
-  await checkBlackPearl(observer);
   await page.getByRole('navigation', {name:'主导航'}).getByRole('link', {name:'航海指南'}).click();
   await page.getByRole('heading', {name:'第一次出港'}).waitFor();
   assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'), 'https://wiki.lonelysail.app/guide/');
@@ -546,31 +527,39 @@ async function localizedChapter(page, site) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
 }
 
-// Observe real WebGL2 submissions on the voyage canvas from outside the application.
+// Observe real WebGPU presentation on the voyage canvas from outside the application.
 function watchVoyageFrame() {
+  if (!navigator.gpu) return; // about:blank pages are not secure contexts and have no WebGPU to observe
   window.voyageDraws=0;
   window.renderSurfaces=new Map();
+  window.deviceLost=null;
+  window.gpuErrors=[];
   const get=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(type,...args) {
     const context=get.call(this,type,...args);
-    if (context && (type==='webgl' || type==='webgl2')) window.renderSurfaces.set(this,context);
+    if (context && type==='webgpu') window.renderSurfaces.set(this,context);
     return context;
   };
-  for (const method of ['drawArrays','drawElements']) {
-    const draw=WebGL2RenderingContext.prototype[method];
-    WebGL2RenderingContext.prototype[method]=function(...args) {
-      if (this.canvas.id==='c') window.voyageDraws++;
-      return draw.apply(this,args);
-    };
-  }
+  const present=GPUCanvasContext.prototype.getCurrentTexture;
+  GPUCanvasContext.prototype.getCurrentTexture=function() {
+    if (this.canvas.id==='c') window.voyageDraws++;
+    return present.call(this);
+  };
+  const request=GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice=async function(...args) {
+    const device=await request.apply(this,args);
+    device.lost.then(info=>{window.deviceLost=info.reason;});
+    device.addEventListener('uncapturederror',event=>window.gpuErrors.push(event.error.message));
+    return device;
+  };
 }
 
 async function checkScene(page) {
   assert.deepEqual(await page.evaluate(() => {
-    const context=document.querySelector('#c').getContext('webgl2');
-    return [window.voyageDraws > 0, window.renderSurfaces.size, window.renderSurfaces.get(context.canvas) === context, !context.isContextLost(), context.getError(),
+    const canvas=document.querySelector('#c');
+    return [window.voyageDraws > 0, window.renderSurfaces.size, window.renderSurfaces.get(canvas)?.canvas === canvas, window.deviceLost, window.gpuErrors.length,
       typeof window.sailQA, typeof window.GAME, typeof Boat, typeof Ledger];
-  }), [true,1,true,true,0,'undefined','undefined','undefined','undefined']);
+  }), [true,1,true,null,0,'undefined','undefined','undefined','undefined']);
 }
 
 // Count decoded banks on the browser's audio context, including embedded offline data.

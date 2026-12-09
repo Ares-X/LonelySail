@@ -59,9 +59,7 @@ async function sail(page,destination) {
 async function pierView(page) {
   return page.evaluate(()=>{
     sailQA.render();
-    const gl=document.querySelector('#c').getContext('webgl2');
-    if (gl.getError()!==gl.NO_ERROR) throw Error('栈桥渲染错误');
-    const canvas=gl.canvas, sample=document.createElement('canvas');
+    const canvas=sailQA.canvas, sample=document.createElement('canvas');
     sample.width=canvas.width; sample.height=canvas.height;
     const ctx=sample.getContext('2d'); ctx.drawImage(canvas,0,0);
     const lamps=[.334,.7].map(x=>{
