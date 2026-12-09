@@ -225,7 +225,7 @@ const UI = {
     const notice=readSession(voyageStoragePrefix+'import-result');
     if (notice) {
       removeSession(voyageStoragePrefix+'import-result');
-      byId('save-status').textContent=notice; this.toast(notice);
+      byId('save-status').textContent=notice; this.toast(notice,'success');
     }
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
@@ -302,7 +302,7 @@ const UI = {
         if (ship===Boat.ship) {byId('fleet').close(); return;}
         if (Anchorage.point && ship!==Boat.ship) {
           byId('fleet').close();
-          this.toast('先起锚，再换船');
+          this.toast('先起锚，再换船','warn');
           return;
         }
         this.fleetBusy=true;
@@ -354,10 +354,10 @@ const UI = {
     this.gauge();
   },
   startTrial() {
-    if (Fishing.phase !== 'off' || TempleView.active) { this.toast('先回水面再试航'); return; }
+    if (Fishing.phase !== 'off' || TempleView.active) { this.toast('先回水面再试航','warn'); return; }
     Cabin.close();
     const reason = SailTrial.start();
-    if (reason) { this.toast(reason); return; }
+    if (reason) { this.toast(reason,'warn'); return; }
     PassagePilot.stop('已接管船舵'); setSail();
     this.trialIndex = SailTrial.index;
     this.trialReadout();

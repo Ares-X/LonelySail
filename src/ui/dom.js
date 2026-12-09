@@ -6,9 +6,13 @@ function setReadoutAttribute(el, name, value) {
   if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 }
 // UI.update runs the clock down and fades the line.
+// Kinds: '' note, 'success', 'warn' (an action was refused), 'danger' (loss or failure), 'landmark'.
 const toastClock = {left: 0};
+const toastHold = {warn: 3.6, danger: 5};
 function toast(s,kind='') {
-  const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; toastClock.left=2.4;
+  const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1;
+  c.setAttribute('role',kind==='danger'?'alert':'status');
+  toastClock.left=toastHold[kind] ?? 2.4;
 }
 function deckToolsOpen() {
   const menu=byId('deck-tools');
