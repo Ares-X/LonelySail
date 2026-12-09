@@ -142,6 +142,9 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **色板之外的场景名**：`run.cjs` 与 `compare.cjs` 认 `<场景>-night`（把船钟拨到 23:00，如 `storm-night`）。`run.cjs --eval=JS` 在稳定帧之前执行，`--final=JS` 在之后执行并再画一帧后截图（触发一次闪电：`--final="sailQA.Storm.discharge(1,0,1/30,true);sailQA.Storm.flash=.8"`）。
 - 雨幕图集只在附近有阵雨时才画（`calm`、`storm` 里 `showerCapture.ready` 为假，图是全零），对照要看它用 `harbour`（`compare.cjs` 读回 `showerLight 0/1`、`showerDepth 0/1`）。
 - `run.cjs` 截图前和 `compare.cjs` 一样等岸线任务做完（共用 `finishCoastWork`），否则岛是低细节的替身网格。
+- **画质档与管线**：管线表（`startup.js` 的 `startupPipelines(multisampled)`）按场景目标是否多重采样分两张，高、中档同一张，低档和安全模式一张；启动预编译当前档的，`targets.js` 的 `tierPipelines` 在运行时换档前异步编译另一张，没编译完旧目标继续画。往表里加行时两张都要对：写成 `sceneSamples` 的目标在低档自动变成单采样目标。`compare.cjs --quality=medium|low` 对照这两档；`robustness.cjs` 里 `tier-switch` 与 `tier-low` 数换档后有没有绘制时才编译的管线。
+- **场景目标的显存分配**：`resize()` 在 `pushErrorScope('out-of-memory')` 里分配，答复异步，`RT.confirming` 为真时 `drawVoyageFrame` 不画；失败就按基线的降档重试。同步跑帧的脚本（`sailQA.render()` 循环）换档或改尺寸后要先让微任务跑一轮（`configureScene` 已经等了）。
+- **设备丢失**：`device.lost`（原因不是 `destroyed`）走 `haltVoyage` 与自动重载一次，见 `graphics-recovery.js`；不在原地重建资源。
 
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
 
