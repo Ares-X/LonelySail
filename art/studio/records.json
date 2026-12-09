@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "three-mast-ship",
+    "version": "v2-static-exterior",
+    "publish": false,
+    "thumbnail": "art/studio/three-mast-ship/v2-static-exterior/preview.webp"
   }
 ]

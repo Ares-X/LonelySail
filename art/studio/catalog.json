@@ -608,5 +608,32 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "three-mast-ship",
+    "version": "v2-static-exterior",
+    "title": "浅帆三桅船 · 远景外观",
+    "category": "vessels",
+    "status": "待审核",
+    "publish": false,
+    "description": "保持原浅色帆、桅杆和船壳轮廓，只作为远景静态船型；不含操帆、碰撞或可通行甲板。",
+    "model": "art/studio/three-mast-ship/v2-static-exterior/model.glb",
+    "images": [
+      {
+        "file": "art/studio/three-mast-ship/v2-static-exterior/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/three-mast-ship/v2-static-exterior/preview-compare.webp",
+        "label": "原版同机位与细桅特写",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/three-mast-ship/v2-static-exterior/preview-distance.webp",
+        "label": "同距离同布景实绘",
+        "kind": "preview"
+      }
+    ]
   }
 ]
