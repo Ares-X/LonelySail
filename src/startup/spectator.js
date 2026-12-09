@@ -5,7 +5,7 @@ import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { startGameWebGL } from '../render/startup.js';
 import { coastMaterials, initializeStaticTargets } from '../render/static-targets.js';
-import { RenderResolution, resize } from '../render/targets.js';
+import { RT, RenderResolution, resize } from '../render/targets.js';
 import { initializeWaterplanes, Spray } from '../vessels/sailing.js';
 import { Boat } from '../vessels/boat-state.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -26,11 +26,11 @@ export function startSpectator(passages) {
   const director=createObserverScene(passages);
   let scene, presented, initialized=false, preparing=false, moving=false;
   const frameInterval=1000/30;
-  let nextFrame=0, lastDraw=null, nextDraw=-Infinity;
+  let nextFrame=0, lastDraw=null, nextDraw=-Infinity, resizePending=false;
 
   function schedule() {
     if (!nextFrame && initialized && scene && !document.hidden && !runtimeHalted &&
-        bootRoot.dataset.boot!=='error' && (moving || scene!==presented)) {
+        bootRoot.dataset.boot!=='error' && (moving || scene!==presented || resizePending)) {
       nextFrame=requestAnimationFrame(draw);
     }
   }
@@ -40,16 +40,21 @@ export function startSpectator(passages) {
     try {
       const changed=scene!==presented;
       const elapsed=lastDraw===null ? 0 : (now-lastDraw)/1000;
-      if (changed || lastDraw===null || now>=nextDraw-1) {
+      const resized=resizePending && now>=RT.settleUntil;
+      if (changed || (moving ? lastDraw===null || now>=nextDraw-1 : resized)) {
+        if (resized) resize();
         if (changed) director.present(scene);
         else if (moving && elapsed>0) {
           const start=performance.now();
           director.tick(Math.min(.12,elapsed));
           RenderResolution.observe(elapsed,(performance.now()-start)/1000);
-        }
-        if (drawVoyageFrame() && !gl.isContextLost() && changed) {
-          presented=scene;
-          notifyParent('presented',{id:scene.id});
+        } else if (resized) director.reframe();
+        if (drawVoyageFrame() && !gl.isContextLost()) {
+          if (resized) resizePending=false;
+          if (changed) {
+            presented=scene;
+            notifyParent('presented',{id:scene.id});
+          }
         }
         lastDraw=now;
         // Keep the deadline on the 30 Hz grid rather than rounding every interval up to a display refresh.
@@ -104,6 +109,8 @@ export function startSpectator(passages) {
     event.preventDefault();
     haltVoyage('观景画面已中断。');
   });
+  // A stopped observer still needs one correctly framed image after targets settle.
+  new ResizeObserver(()=>{resizePending=true; schedule();}).observe(canvas);
   document.addEventListener('visibilitychange',syncMotion);
   notifyParent('ready');
 }

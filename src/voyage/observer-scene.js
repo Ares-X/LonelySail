@@ -68,6 +68,15 @@ export function createObserverScene(passages) {
       const {slam,landing}=advanceVoyageHull(dt,dt,w,this.helm,true);
       rebaseVoyage(landing);
       updateVoyageWaterEffects(dt,wind,slam,landing);
+      this.frameCamera(dt);
+      updateVoyageLantern(w); Sky.updateLighting();
+      Storm.update(dt,w,seconds,true);
+    },
+    reframe() {
+      Cam.first=true;
+      this.frameCamera(0);
+    },
+    frameCamera(dt) {
       const aspect=RT.w/RT.h;
       // In a narrow frame a nearby crest can fill the lens. Bring the follow
       // camera closer and higher as the game's measured wave height rises.
@@ -78,8 +87,6 @@ export function createObserverScene(passages) {
       Cam.yawRest=Cam.yawOff=this.shot.orbit*radiansPerDegree+Math.sin((this.phase+this.shotTime)*.13)*.07-
         (voyage ? 0 : Boat.ship.followQuarter || 0);
       Cam.update(dt);
-      updateVoyageLantern(w); Sky.updateLighting();
-      Storm.update(dt,w,seconds,true);
     }
   };
 }

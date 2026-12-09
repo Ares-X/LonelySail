@@ -140,23 +140,27 @@ test('reset after an explicit user choice preserves full quality',()=>{
 const spectatorCode=transformSync(fs.readFileSync(path.join(__dirname,'../src/startup/spectator.js'),'utf8'),{format:'cjs'}).code;
 async function observerClock(hz) {
   let callback=null, id=0, frame=0, now=0;
-  const draws=[], steps=[], handlers={};
-  const parent={postMessage(){}}, window={}, location={origin:'https://observer.example'};
+  const draws=[], steps=[], handlers={}, frames=[], notices=[];
+  let resizeObserver, requested=[1600,900], cameraSize;
+  const RT={w:1600,h:900,settleUntil:0};
+  const resize=()=>{if(now>=RT.settleUntil) [RT.w,RT.h]=requested;};
+  const frameCamera=()=>{cameraSize=[RT.w,RT.h];};
+  const parent={postMessage:m=>{if(m.type==='lonelysail:presented') notices.push(m.id);}}, window={}, location={origin:'https://observer.example'};
   const document={hidden:false,addEventListener:(type,fn)=>handlers[type]=fn};
   const resolution=controller(true);
   const imports={
     '../core/math.js':{clamp:(v,a,b)=>Math.min(b,Math.max(a,v))},
     '../render/coordinator.js':{initializeHarbourRenderer(){}},
     '../render/context.js':{canvas:{addEventListener(){}},gl:{isContextLost:()=>false}},
-    '../render/frame.js':{drawVoyageFrame(){draws.push(now);return true;}},
+    '../render/frame.js':{drawVoyageFrame(){resize();draws.push(now);frames.push({target:[RT.w,RT.h],camera:cameraSize});return true;}},
     '../render/scene-resources.js':{initializeSceneResources(){}},
     '../render/startup.js':{startGameWebGL:fn=>fn()},
     '../render/static-targets.js':{coastMaterials:{prepared:Promise.resolve()},initializeStaticTargets(){}},
-    '../render/targets.js':{RenderResolution:resolution,resize(){}},
+    '../render/targets.js':{RT,RenderResolution:resolution,resize},
     '../vessels/sailing.js':{initializeWaterplanes(){},Spray:{init(){}}},
     '../vessels/boat-state.js':{Boat:{}},
     '../vessels/junk-and-catamaran.js':{FLEET:[{id:'black-pearl'}]},
-    '../voyage/observer-scene.js':{createObserverScene:()=>({present(){},tick(dt){steps.push(dt);}})},
+    '../voyage/observer-scene.js':{createObserverScene:()=>({present:frameCamera,reframe:frameCamera,tick(dt){steps.push(dt);frameCamera();}})},
     '../wildlife/flying-fish.js':{Fish:{init(){}}},
     '../wildlife/seabirds.js':{Birds:{init(){}}},
     '../world/weather.js':{WMap:{init(){}}},
@@ -172,6 +176,7 @@ async function observerClock(hz) {
     parent,window,location,document,performance:{now:()=>now},
     requestAnimationFrame(fn){callback=fn;return ++id;},
     cancelAnimationFrame(){callback=null;},
+    ResizeObserver:class{constructor(fn){resizeObserver=fn;} observe(){}},
     addEventListener(type,fn){handlers[type]=fn;}
   });
   module.exports.startSpectator({a:{},b:{}});
@@ -187,7 +192,8 @@ async function observerClock(hz) {
   scene('a');motion(true);
   // Wait for the asynchronous coast asset gate, not a wall-clock sleep.
   await new Promise(resolve=>setImmediate(resolve));
-  return {run,motion,scene,draws,steps,resolution,document,handlers};
+  const viewport=(w,h)=>{requested=[w,h];RT.settleUntil=now+120;resolution.observe(0);resizeObserver?.();};
+  return {run,motion,scene,draws,steps,resolution,document,handlers,frames,notices,viewport};
 }
 
 test('observer follows a 30 Hz deadline on non-multiple display refresh rates',async()=>{
@@ -214,4 +220,56 @@ test('observer follows a 30 Hz deadline on non-multiple display refresh rates',a
     clock.document.hidden=false;clock.handlers.visibilitychange();clock.run(hz);
     assert.ok(Math.abs(clock.draws.length-hidden-30)<=1,'Visibility resumes a new cadence');
   }
+});
+
+
+test('paused observer redraws settled viewport without advancing voyage or duplicating scene acknowledgement',async()=>{
+  const clock=await observerClock(60);
+  clock.run(60);clock.motion(false);
+  const draws=clock.draws.length, steps=clock.steps.length;
+  clock.viewport(900,1200);clock.run(3);
+  clock.viewport(600,1200);clock.run(6);
+  assert.equal(clock.draws.length,draws,'Wait for target settle, including repeated resize');
+  clock.run(30);
+  assert.equal(clock.draws.length,draws+1);
+  assert.deepEqual(clock.frames.at(-1),{target:[600,1200],camera:[600,1200]});
+  assert.equal(clock.steps.length,steps);
+  assert.deepEqual(clock.notices,['a']);
+  clock.document.hidden=true;clock.handlers.visibilitychange();
+  clock.viewport(1600,900);clock.run(30);
+  assert.equal(clock.draws.length,draws+1);
+  clock.document.hidden=false;clock.handlers.visibilitychange();clock.run(30);
+  assert.equal(clock.draws.length,draws+2);
+  assert.deepEqual(clock.frames.at(-1),{target:[1600,900],camera:[1600,900]});
+  clock.viewport(700,1000);clock.scene('b');clock.run(3);
+  assert.deepEqual(clock.notices,['a','b']);
+  clock.run(30);
+  assert.deepEqual(clock.frames.at(-1),{target:[700,1000],camera:[700,1000]});
+  assert.deepEqual(clock.notices,['a','b']);
+  assert.equal(clock.steps.length,steps);
+  const settled=clock.draws.length;
+  clock.run(60);assert.equal(clock.draws.length,settled,'No idle GPU work');
+  clock.motion(true);clock.run(60);
+  assert.ok(Math.abs(clock.draws.length-settled-30)<=1);
+});
+
+test('observer reframe recomputes portrait framing without advancing shot time',()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../src/voyage/observer-scene.js'),'utf8');
+  const {code}=transformSync(source,{format:'cjs'});
+  const module={exports:{}}, RT={w:1600,h:900}, calls=[];
+  const Cam={update(dt){calls.push({dt,first:this.first});this.first=false;}};
+  const imports={
+    '../core/math.js':{smooth:(a,b,x)=>{const v=Math.min(1,Math.max(0,(x-a)/(b-a)));return v*v*(3-2*v);},radiansPerDegree:Math.PI/180},
+    '../render/targets.js':{RT}, '../vessels/boat-state.js':{Boat:{ship:{}}},
+    '../world/waves.js':{Waves:{Hs:5}}, './camera.js':{Cam}, './catalog.js':{voyage:null}
+  };
+  vm.runInNewContext(code,{module,exports:module.exports,require:name=>imports[name]||{}});
+  const director=module.exports.createObserverScene({});
+  director.shot={distance:14,pitch:.1,orbit:20};director.phase=2;director.shotTime=7;
+  director.reframe();const landscape=Cam.dist;
+  RT.w=600;RT.h=1200;director.reframe();
+  assert.ok(Cam.dist<landscape,'Use the portrait storm framing');
+  assert.ok(Cam.pitch>.1);
+  assert.equal(director.shotTime,7);
+  assert.deepEqual(calls,[{dt:0,first:true},{dt:0,first:true}]);
 });
