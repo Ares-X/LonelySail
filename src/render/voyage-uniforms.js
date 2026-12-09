@@ -72,7 +72,7 @@ function common(P, eye=Cam.pos) {
 
 const BIO = [0.15, 0.75, 1.0];
 
-function bindWindPatches(ocean){
+function bindWindPatches(programs){
   const field=new Uint32Array(64*64);
   for(let z=0;z<64;z++) for(let x=0;x<64;x++){
     const {base,shear}=windPatch(8*x,8*z,0);
@@ -81,7 +81,7 @@ function bindWindPatches(ocean){
   const buffer=gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
   gl.bufferData(gl.UNIFORM_BUFFER,field,gl.STATIC_DRAW);
-  gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'WindPatches'),4);
+  for(const {p} of programs)gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'WindPatches'),4);
   gl.bindBufferBase(gl.UNIFORM_BUFFER,4,buffer);
   gl.bindBuffer(gl.UNIFORM_BUFFER,null);
 }
